@@ -45,8 +45,8 @@ public static class HomeHaulTrip
     public enum Way { Delivery, Hands, Car, Worker }
 
     /// <summary>A escolha e a conta dela: os minutos da ida própria, a taxa da entrega e o quanto o tempo de quem vai custa (moedas; #503: o do ajudante também). <c>Helper</c>: quem da casa vai junto para
-    /// erguer a peça pesada (0 = ninguém).</summary>
-    public readonly record struct Choice(Way Way, double Minutes, long Fee, double TimeCost, long Helper = 0);
+    /// erguer a peça pesada (nulo: ninguém).</summary>
+    public readonly record struct Choice(Way Way, double Minutes, long Fee, double TimeCost, long? Helper = null);
 
     /// <summary>O que o balão diz de quem busca o móvel ("Buscar Tapete na loja", "Levar Tapete para casa") e para onde o corpo anda (em células); nulo fora da ida.</summary>
     public static (string Label, double Fx, double Fy)? ViewOf(WorldState world, BodyTask task)
@@ -112,7 +112,7 @@ public static class HomeHaulTrip
             if (!heavy || helper is not null)
             {
                 double cost = minutes / 60.0 * (perHour + (helper is null ? 0 : PerHour(world, rule, helper)));
-                if (cost < fee) return new Choice(Way.Car, minutes, fee, cost, helper?.Id.Value ?? 0); // na chuva, o carro antes da caminhada
+                if (cost < fee) return new Choice(Way.Car, minutes, fee, cost, helper?.Id.Value); // na chuva, o carro antes da caminhada
             }
         }
 
@@ -189,7 +189,7 @@ public static class HomeHaulTrip
 
     /// <summary>Sai de casa para a loja: a pé até a soleira dela, ou de carro até a vaga em frente. As guardas comuns da ida (<see cref="ShopTrip.Plan"/>: acordado, a loja aberta na chegada, a volta antes
     /// do próximo compromisso, a refeição da casa primeiro). Falso se não deu para sair agora.</summary>
-    private static bool Begin(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, Way way, long helperId, HomeHaulChoice rule, long nowMs)
+    private static bool Begin(WorldState world, TickContext ctx, Npc npc, Building home, Parcel parcel, Way way, long? helperId, HomeHaulChoice rule, long nowMs)
     {
         if (npc.ControllerId is not null || world.ObjectCatalog?.Home is not { Haul: { } haul } catalog || HomeCommands.Shop(world, catalog) is not { } shop || HomeFreight.FrontOf(world, home) is not { } front) return false;
         if (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || Fainting.Holds(npc)) return false; // com sede, fome ou bexiga no limite (ou no chão), o móvel espera: primeiro o corpo
@@ -202,9 +202,9 @@ public static class HomeHaulTrip
         if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
         if (way == Way.Car && (DailyCar.Out(world, home) is not null || HomeFreight.CarCell(world, home) != front.Park)) return false; // o carro não está em frente de casa (#296: ou saiu com alguém)
         Npc? companion = null;
-        if (helperId != 0) // #503: a peça pesada: quem ajuda a erguer precisa poder sair agora também; senão a ida espera
+        if (helperId is { } helper) // #503: a peça pesada: quem ajuda a erguer precisa poder sair agora também; senão a ida espera
         {
-            if (world.FindNpc(new NpcId(helperId)) is not { } c || !Adult(world, c, npc, nowMs) || !FreeToGo(world, c, goMs, rule, shop, nowMs) || HomePlan.MealAtHand(world, c, plan.BackMs)) return false;
+            if (world.FindNpc(new NpcId(helper)) is not { } c || !Adult(world, c, npc, nowMs) || !FreeToGo(world, c, goMs, rule, shop, nowMs) || HomePlan.MealAtHand(world, c, plan.BackMs)) return false;
             companion = c;
         }
 
@@ -404,7 +404,7 @@ public static class HomeHaulTrip
     /// <summary>#503: a carona anda com o carro (a mesma célula de quem dirige) e diz a fase; a que o jogador assumiu sai da ida onde está.</summary>
     private static void Ride(WorldState world, TickContext ctx, Npc driver, long partner, BodyTask task, long nowMs)
     {
-        if (partner == 0 || world.FindNpc(new NpcId(partner)) is not { } c || c.BodyTask is not { Action: RideAction } ride || ride.Partner != driver.Id.Value) return;
+        if (world.FindNpc(new NpcId(partner)) is not { } c || c.BodyTask is not { Action: RideAction } ride || ride.Partner != driver.Id.Value) return;
         if (c.ControllerId is not null || !c.IsAlive) { c.SetBodyTask(null); return; }
         if (c.CurrentLocation != driver.CurrentLocation) c.MoveTo(driver.CurrentLocation, ctx.CurrentTick);
         c.SetBodyTask(ride with { Use = task.Use, CellX = task.CellX, CellY = task.CellY, LastMs = nowMs, UntilMs = Math.Max(ride.UntilMs, task.UntilMs) });
@@ -413,7 +413,7 @@ public static class HomeHaulTrip
     /// <summary>#503: a ida acabou: a carona desce do carro e entra em casa (ou, se a ida parou no caminho, volta à rotina de onde está).</summary>
     private static void Release(WorldState world, TickContext ctx, Npc driver, long partner)
     {
-        if (partner == 0 || world.FindNpc(new NpcId(partner)) is not { } c || c.BodyTask is not { Action: RideAction } ride || ride.Partner != driver.Id.Value) return;
+        if (world.FindNpc(new NpcId(partner)) is not { } c || c.BodyTask is not { Action: RideAction } ride || ride.Partner != driver.Id.Value) return;
         c.SetBodyTask(null);
         if (c.ControllerId is null && c.CurrentLocation == driver.CurrentLocation) ShopTrip.Return(world, ctx, c);
     }

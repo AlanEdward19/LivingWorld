@@ -1,0 +1,21 @@
+{
+  "media": { "village.webp": "client/godot/Scenes/menu/title_still.webp" },
+  "menu": ["play", "create", "wiki/index", "faq"],
+  "order": ["play", "controls", "create", "faq", "wiki/index", "wiki/people", "wiki/economy", "wiki/memory", "wiki/sky", "wiki/time", "wiki/powers", "wiki/engine"],
+  "langs": {
+    "en": {
+      "code": "en", "name": "English", "guide": "Guide", "wiki": "Wiki", "prev": "Previous", "next": "Next",
+      "on_page": "On this page", "sections": "Sections", "continue": "Continue reading", "language": "Language",
+      "skip": "Skip to content", "source": "Source on GitHub", "issues": "Report a problem",
+      "foot": "Images are captured in the game, from development builds that may run slightly ahead of the main branch.",
+      "license": "© 2026 Alan Edward da Silva Oliveira. All rights reserved."
+    },
+    "pt": {
+      "code": "pt-BR", "name": "Português", "guide": "Guia", "wiki": "Wiki", "prev": "Anterior", "next": "Próxima",
+      "on_page": "Nesta página", "sections": "Seções", "continue": "Continuar lendo", "language": "Idioma",
+      "skip": "Ir para o conteúdo", "source": "Código no GitHub", "issues": "Relatar um problema",
+      "foot": "As imagens foram capturadas no jogo, em versões de desenvolvimento que podem estar um pouco à frente da main.",
+      "license": "© 2026 Alan Edward da Silva Oliveira. Todos os direitos reservados."
+    }
+  }
+}

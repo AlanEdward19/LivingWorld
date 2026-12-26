@@ -75,7 +75,8 @@ Bloco opcional `Players.Possession.Rite` (`PossessionRite`), que só age onde h�
   expulsa segue sendo a pessoa. Errado: −12 de saúde (nunca mata) e −10 de resistência. `RiteHeld` diz como acabou.
 - **Quem possui** pode levar o corpo embora antes do fim (`escapou`). A posse plena não tem disputa: o ritual não a alcança.
 - **Preso ou sequestrado** (`PossessionTreatment.Held`): quem trata, quem chama e o corpo não saem dali nem recebem ritual; o caso espera
-  a soltura, e a prisão no meio o encerra (`interrompido`).
+  a soltura, e a prisão no meio o encerra (`interrompido`). Quem trata e cai
+  (desmaio, arremesso) também o interrompe; caído a caminho, ninguém chega, e quem chamou tenta de novo na hora seguinte.
 - **Jogador** (`PlayerRite`, oferta `rite`): o corpo que concluiu só chama quem trate se ele pedir (`seek`, com a paga e o material dele);
   o corpo tido por possuído recusa (`refuse`, `recusou`), e recusar se estranha. A ficha traz `riteNote`: quem vem e por que falhou.
 - **Sem cultura**: a crença é a do mundo (1 ou 0,5), a disputa segue e ninguém trata; um ritual salvo no meio solta todos no fim.

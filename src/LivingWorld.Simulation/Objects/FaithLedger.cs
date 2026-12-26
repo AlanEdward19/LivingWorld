@@ -31,6 +31,15 @@ public sealed class FaithLedger
         return fresh;
     }
 
+    /// <summary>Quem morreu sai do livro (a conta das práticas fica). Verdadeiro se estava nele.</summary>
+    internal bool Forget(long npc)
+    {
+        int at = Index(npc);
+        if (at < 0) return false;
+        Shifts.RemoveAt(at);
+        return true;
+    }
+
     private int Index(long npc)
     {
         int low = 0, high = Shifts.Count - 1;

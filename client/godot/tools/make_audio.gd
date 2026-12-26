@@ -13,7 +13,7 @@ const SOUNDS := {
 	"wind": [12.0, true, -22.0], "rain": [10.0, true, -22.0], "rain_roof": [10.0, true, -23.0], "stream": [10.0, true, -24.0],
 	"crickets": [8.0, true, -27.0], "murmur": [12.0, true, -25.0],
 	"bird_1": [1.6, false, -24.0], "bird_2": [2.2, false, -24.0], "bird_3": [2.6, false, -24.0], "owl": [4.6, false, -24.0],
-	"thunder_near": [6.5, false, -17.0], "thunder_far": [7.5, false, -21.0],
+	"thunder_near": [6.5, false, -17.0], "thunder_far": [7.5, false, -21.0], "rift": [12.0, true, -18.0],
 	"skyfall_near": [8.0, false, -16.0], "skyfall_far": [9.0, false, -20.0],
 }
 
@@ -92,6 +92,7 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 		"rain_roof": _rain_roof(x, rng)
 		"stream": _stream(x, rng)
 		"crickets": _crickets(x, rng)
+		"rift": _rift(x, rng)
 		"murmur": _murmur(x, rng)
 		"skyfall_near": _skyfall(x, rng, true)
 		"skyfall_far": _skyfall(x, rng, false)
@@ -206,6 +207,24 @@ static func _stream(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	for _d in int(x.size() / float(RATE) * 95.0):
 		var freq := 380.0 * pow(5.5, rng.randf())
 		_drop(x, rng.randi_range(0, x.size() - 1), freq, rng.randf_range(0.008, 0.03) * 700.0 / freq + 0.004, pow(rng.randf(), 2.2) * 0.17, rng.randf_range(0.0, 0.0007))
+
+
+## #912: o céu rachado: um ronco grave (notas que batem entre si, com harmônicos que uma caixa pequena alcança) sobre pedra rangendo.
+## As frequências são múltiplos de 1/12 Hz: o laço de 12 s fecha sem emenda.
+static func _rift(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var low := 0.0
+	var slow := 0.0
+	for i in x.size():
+		var t := float(i) / RATE
+		var swell := 0.7 + 0.3 * sin(TAU * t / 6.0)
+		var v := 0.0
+		for note: Array in [[36.5, 0.5], [37.0, 0.45], [55.25, 0.3], [73.5, 0.26], [110.25, 0.14], [147.5, 0.07]]:
+			v += sin(TAU * float(note[0]) * t) * float(note[1])
+		low += (rng.randf() * 2.0 - 1.0 - low) * 0.03
+		slow += (low - slow) * 0.08
+		x[i] = v * swell * 0.4 + slow * 2.2 * (0.6 + 0.4 * sin(TAU * t / 4.0 + 1.0))
+	for _d in 26: # estalos de vidro ao longe
+		_drop(x, rng.randi_range(0, x.size() - 1), rng.randf_range(900.0, 2600.0), rng.randf_range(0.02, 0.09), pow(rng.randf(), 2.0) * 0.1)
 
 
 ## Grilos: três bichos, cada um com a sua altura e o seu passo; cada canto são três ou quatro pulsos.

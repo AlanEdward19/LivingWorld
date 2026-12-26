@@ -20,12 +20,13 @@ public sealed partial class MultiverseService
     private MultiverseJobView? _job;
     private string? _jobPlayer;
     private volatile bool _cancel, _calledAway;
+    private volatile string? _leaving; // o jogador que o hospedeiro está levando agora
     private Guid _cancelled, _chain; // o andamento cancelado; o que segue em rodadas (a travessia longa de um poder), enquanto segue
 
-    public MultiverseJobView? Job(Guid id) => _job is { } job && job.JobId == id ? job : null;
+    public MultiverseJobView? Job(Guid id) => _job is { } job && job.JobId == id ? job : _slice is { } slice && slice.JobId == id ? slice : null;
 
     /// <summary>O andamento da travessia ou simulação mais recente: quem abriu a passagem por poder, dentro do mundo, não recebeu id nenhum.</summary>
-    public MultiverseJobView? CurrentJob => _job;
+    public MultiverseJobView? CurrentJob => !Busy && !_slicing.IsCompleted ? _slice : _job;
 
     /// <summary>A última simulação sob demanda terminou (os testes esperam por ela; o cliente consulta o andamento).</summary>
     public Task Running { get; private set; } = Task.CompletedTask;
@@ -36,6 +37,11 @@ public sealed partial class MultiverseService
     {
         lock (_library.Gate)
         {
+            if (_slice is { Done: false } slice && slice.JobId == jobId) // o mundo é de quem o joga: quem espera por ela a para
+            {
+                _sliceStop = true;
+                return slice;
+            }
             if (Job(jobId) is not { } job) return Outcome<MultiverseJobView>.Refuse(404, "jobId: simulação desconhecida");
             if (player is not null && player != _jobPlayer) return Outcome<MultiverseJobView>.Refuse(403, "Só quem pediu a simulação a cancela.");
             if (job.Done && _chain != jobId) return Outcome<MultiverseJobView>.Refuse(409, "A simulação já terminou.");
@@ -52,6 +58,7 @@ public sealed partial class MultiverseService
 
     private Outcome<JumpResponse> Jump(long toMs, bool enter, string? name, string source, Voyager? voyager, FactRewrite? rewrite)
     {
+        Quiet();
         lock (_doors)
         {
             using var hold = Hold(waits: enter || voyager is not null);
@@ -59,13 +66,13 @@ public sealed partial class MultiverseService
             WorldState world;
             Guid here;
             CrossingAttempt attempt;
-            CrossingPrice? paid = null;
             long? traveler = null;
             lock (_library.Gate)
             {
                 if (Registry() is not { } open) return Outcome<JumpResponse>.Refuse(409, OffError);
-                if (Busy) return Outcome<JumpResponse>.Refuse(409, BusyError);
+                if (Busy || Slicing) return Outcome<JumpResponse>.Refuse(409, BusyError);
                 (registry, world, here) = (open, _host.Current, _library.CurrentId);
+                if (registry.Find(here) is { } mine && !Stands(registry, mine)) return Outcome<JumpResponse>.Refuse(409, EndedError); // #691
                 if (toMs > world.CurrentDate.TotalMilliseconds)
                     return voyager is null ? Forward(registry, toMs) : Outcome<JumpResponse>.Refuse(409, "toMs: para a frente não se salta, se vive");
                 Npc? npc = null;
@@ -82,27 +89,34 @@ public sealed partial class MultiverseService
                 {
                     var tried = Try(world, npc, voyager!, toMs);
                     if (!tried.Ok) return Outcome<JumpResponse>.Refuse(tried.Status, tried.Error);
-                    (attempt, paid) = tried.Value!;
+                    attempt = tried.Value!.Attempt;
                     traveler = npc.Id.Value;
                     if (!attempt.Opened) return new JumpResponse(null, world.CurrentDate.TotalMilliseconds, null, Label(attempt.Result), Detail(attempt), traveler);
                 }
             }
             var opened = OpenBranch(registry, here, world, () => _library.Save(world), attempt.ToMs!.Value, name, source, rewrite: rewrite);
-            if (!opened.Ok)
-            {
-                GiveBack(world, voyager, paid);
-                return Outcome<JumpResponse>.Refuse(opened.Status, opened.Error);
-            }
+            if (!opened.Ok) return Outcome<JumpResponse>.Refuse(opened.Status, opened.Error);
             var (id, child, at) = opened.Value!;
             NpcId? body;
             var lost = new List<LeftBehind>();
             try { body = enter || voyager is not null ? Arrive(registry, world, id, child, voyager, lost) : null; }
-            catch (WorldBusyException e) // a linha fica; quem ia, não foi
+            catch (WorldBusyException e) // quem ia não foi, e quem o chamou devolve o que custou: a linha que só se abriu para isso não fica guardada à toa
             {
-                GiveBack(world, voyager, paid);
+                Unopen(registry, id);
                 return Outcome<JumpResponse>.Refuse(409, e.Message);
             }
             lock (_library.Gate) return new JumpResponse(View(registry, registry.Find(id)!), at, null, Label(attempt.Result), Detail(Detail(attempt), lost), body?.Value);
+        }
+    }
+
+    /// <summary>Desfaz a linha que este pedido abriu e em que ninguém chegou. Se algo já a segura (alguém a caminho, uma marca), ela fica.</summary>
+    private void Unopen(MultiverseRegistry registry, Guid line)
+    {
+        lock (_library.Gate)
+        {
+            if (HeldBy(line) is not null || !_library.DropLine(line)) return;
+            if (registry.Find(line) is { } gone) Collapsed(registry, gone);
+            Persist(registry);
         }
     }
 
@@ -111,7 +125,7 @@ public sealed partial class MultiverseService
     /// <summary>Abre a linha a partir do último instante que <paramref name="here"/> tem gravado até <paramref name="toMs"/> e a registra, sem ir para
     /// ela. Lê e grava com o portão preso; montar, que é o que demora, fica fora dele.</summary>
     private Outcome<Branch> OpenBranch(MultiverseRegistry registry, Guid here, WorldState world, Action save, long toMs, string? name, string source, bool numbered = true,
-        FactRewrite? rewrite = null)
+        FactRewrite? rewrite = null, bool ready = false)
     {
         try
         {
@@ -145,6 +159,7 @@ public sealed partial class MultiverseService
                     }
                     registry.Append("branched", [plan.Owner, info.WorldId], info.Name, [at, at]);
                     Persist(registry);
+                    if (ready) Ready(new Near(info.WorldId, built.World, new BufferingWorldEventSink()));
                     return new Branch(info.WorldId, built.World, at);
                 }
             }
@@ -162,6 +177,7 @@ public sealed partial class MultiverseService
 
     private Outcome<MultiverseJobView> Enter(Guid id, Voyager? voyager, Guid jobId)
     {
+        Quiet();
         lock (_doors)
         {
             using var hold = Hold(waits: true);
@@ -171,13 +187,15 @@ public sealed partial class MultiverseService
             lock (_library.Gate)
             {
                 if (Registry() is not { } open) return Outcome<MultiverseJobView>.Refuse(409, OffError);
-                if (Busy) return Outcome<MultiverseJobView>.Refuse(409, BusyError);
-                if (open.Find(id) is null) return Outcome<MultiverseJobView>.Refuse(404, "universo desconhecido");
+                if (Busy || Slicing) return Outcome<MultiverseJobView>.Refuse(409, BusyError);
+                if (open.Find(id) is not { } target) return Outcome<MultiverseJobView>.Refuse(404, "universo desconhecido");
+                if (!Stands(open, target)) return Outcome<MultiverseJobView>.Refuse(409, EndedError); // #691
                 if (id == _library.CurrentId) return Outcome<MultiverseJobView>.Refuse(409, "este já é o universo aberto");
                 (registry, origin) = (open, _host.Current);
                 Npc? npc = null;
                 if (voyager is not null && Unfit(origin, voyager, out npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
-                if (npc is not null && Prepare(origin, npc, voyager!, null, open.Find(id)!.Seed, null) is { } prepared)
+                if (npc is not null && HeldAtRift(open, origin, npc, voyager!, id)) return Outcome<MultiverseJobView>.Refuse(409, HeldAtRiftError);
+                if (npc is not null && !ByRift(open, origin, npc, voyager!, id) && Prepare(origin, npc, voyager!, null, open.Find(id)!.Seed, null) is { } prepared)
                 {
                     long at = origin.CurrentDate.TotalMilliseconds; // não vira o andamento atual: nada corre ainda
                     return prepared.Ok ? new MultiverseJobView(jobId, id, prepared.Value!.Outcome == Preparing ? Preparing : "refused", at, at, at, 0, true, false, false, false, "", npc.Id.Value, prepared.Value.Outcome, prepared.Value.Detail)
@@ -189,7 +207,6 @@ public sealed partial class MultiverseService
             }
             bool living = false;
             var lost = new List<LeftBehind>();
-            CrossingPrice? paid = null;
             try
             {
                 var restored = RestoredWorld.Of(blocks);
@@ -207,16 +224,17 @@ public sealed partial class MultiverseService
                     if (voyager is not null && !job.Partial)
                     {
                         if (Unfit(origin, voyager, out var body, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
-                        var tried = Try(origin, body!, voyager, null);
+                        if (HeldAtRift(registry, origin, body!, voyager, id)) return Outcome<MultiverseJobView>.Refuse(409, HeldAtRiftError);
+                        var tried = ByRift(registry, origin, body!, voyager, id) ? new Rolled(new CrossingAttempt(ResolutionResult.Success, null, 0)) : Try(origin, body!, voyager, null);
                         if (!tried.Ok) return Outcome<MultiverseJobView>.Refuse(tried.Status, tried.Error);
-                        (var attempt, paid) = tried.Value!;
+                        var attempt = tried.Value!.Attempt;
                         job = job with { Outcome = Label(attempt.Result), Detail = Detail(attempt) };
                         if (!attempt.Opened) return _job = job with { Stage = "refused", Done = true, ToMs = from, Progress = 1 };
                     }
                     if (to > from)
                     {
                         living = true;
-                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager, lost), lost, () => GiveBack(origin, voyager, paid));
+                        Start(job, world, sink, voyager, () => Arrive(registry, origin, id, world, voyager, lost), lost);
                         return job;
                     }
                 }
@@ -225,7 +243,6 @@ public sealed partial class MultiverseService
             }
             catch (Exception e) when (e is InvalidDataException or WorldBusyException)
             {
-                GiveBack(origin, voyager, paid);
                 return Outcome<MultiverseJobView>.Refuse(409, e.Message);
             }
             finally { if (!living) _library.KeepOpen(null); }
@@ -241,13 +258,13 @@ public sealed partial class MultiverseService
         long from = world.CurrentDate.TotalMilliseconds;
         long to = Math.Min(toMs, from + world.Multiverse!.Rules.CatchUpMaxDays * DayMs(world));
         var job = new MultiverseJobView(Guid.NewGuid(), registry.ActiveId, "simulating", from, from, to, 0, false, false, to < toMs, false, "");
-        Start(job, world, null, null, null, [], null);
+        Start(job, world, null, null, null, []);
         return new JumpResponse(View(registry, registry.Find(registry.ActiveId)!), from, job);
     }
 
     /// <summary>Enquanto a simulação corre, o mundo aberto espera (<see cref="SavedWorldLibrary.Waits"/>) e não pode ser trocado
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
-    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost, Action? giveBack)
+    private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost)
     {
         (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
         Running = Task.Run(() =>
@@ -271,27 +288,29 @@ public sealed partial class MultiverseService
                         Detail = Detail(_job.Detail, lost),
                     };
             }
+            catch (WorldBusyException e) // não foi, e há o que dizer a quem ia: não é defeito
+            {
+                lock (_library.Gate) _job = _job! with { Stage = "refused", Done = true, Failed = true, Error = e.Message };
+            }
             catch (Exception e)
             {
-                lock (_library.Gate)
-                {
-                    _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
-                    giveBack?.Invoke();
-                }
+                lock (_library.Gate) _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
             }
-            finally { _library.KeepOpen(null); }
+            finally { if (sink is not null) _library.KeepOpen(null); } // só o parado tem arquivo preso; o do aberto não é daqui, e pode ser o de uma fatia
         });
     }
 
     /// <summary>Vive <paramref name="world"/> hora a hora até o alvo; falso se parou antes (cancelado). O aberto (sem
     /// <paramref name="sink"/>) anda com o relógio dele; o parado anda à parte, com relógio próprio, fora do portão. Em qualquer dos dois a virada
     /// do dia atende as travessias, e a do mês grava. Determinística: parar no meio e continuar depois dá o mesmo mundo.</summary>
-    private bool Live(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink)
+    /// <paramref name="aside"/>: é uma fatia da #691, vivida ao lado do mundo aberto.
+    private bool Live(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, bool aside = false, bool stopping = true)
     {
         var clock = sink is null ? _host.Clock : new WorldClock(ScenarioRunner.DefaultSystems(conversationSessions: new ConversationSessionStore(),
             chronicles: new ChronicleGenerationSystem(), extraordinary: world.Extraordinary), sink: sink)
         {
             DayTurned = w => DayTurnedDormant(job.UniverseId, w, sink),
+            HourTurned = w => HourTurnedDormant(job.UniverseId, w, sink),
         };
         bool whole = true; // quem parou no meio de uma hora (alguém jogava lá) a completa no primeiro passo: o tick não passa da hora cheia
         while (world.CurrentDate.TotalMilliseconds < job.ToMs)
@@ -305,8 +324,10 @@ public sealed partial class MultiverseService
             }
             if (!InstantGrid.IsDayTurn(world.Calendar, tick)) continue;
             long at = world.CurrentDate.TotalMilliseconds;
-            _job = _job! with { AtMs = at, Progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4) };
-            if (at < job.ToMs && _cancel)
+            double progress = Math.Round((double)(at - job.FromMs) / Math.Max(1, job.ToMs - job.FromMs), 4);
+            if (aside) _slice = job with { AtMs = at, Progress = progress };
+            else _job = _job! with { AtMs = at, Progress = progress };
+            if (at < job.ToMs && (aside ? _sliceStop && stopping : _cancel))
             {
                 whole = false;
                 break;
@@ -318,7 +339,15 @@ public sealed partial class MultiverseService
 
         void Step(int ms)
         {
-            if (sink is not null) { clock.Tick(world, ms); return; }
+            if (sink is not null)
+            {
+                clock.Tick(world, ms);
+                if (!aside) return;
+                if (Interlocked.Increment(ref _sliceLived) == 1) Interlocked.Exchange(ref _livingBegan, Time.GetTimestamp());
+                HourAside?.Invoke();
+                return;
+            }
+            if (LastHour(world)) Quiet(); // #691: a virada do dia espera a fatia, como no laço
             lock (_library.Gate)
             {
                 SameWorld(world);
@@ -348,6 +377,7 @@ public sealed partial class MultiverseService
         {
             if (_store.Of(id) is not { } registry) return;
             registry.Simulated(id, world.CurrentDate.TotalMilliseconds);
+            if (world.Multiverse is { } state) registry.Incursions?.Saved(id, state, world.CurrentDate.TotalMilliseconds, DayMs(world));
             Persist(registry);
         }
     }

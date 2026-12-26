@@ -74,6 +74,7 @@ public enum LifeEventKind : byte
     /// <summary>ADR-0073: viu alguém mostrar um poder (o impacto vem da reação da cultura de quem viu; <c>Other</c> é o portador).</summary>
     SawPower = 41,
 
+    // 42: reservado no épico #687
     /// <summary>#176: viu uma peça inventada em uso ou exposta; <c>Other</c> é o design com o sinal trocado (nunca uma pessoa).</summary>
     SawDesign = 43,
 
@@ -85,6 +86,12 @@ public enum LifeEventKind : byte
 
     /// <summary>#217: foi reconhecido por uma criança que diz tê-lo conhecido noutra vida, ou reconheceu alguém assim.</summary>
     PastLifeMet = 46,
+
+    /// <summary>#691: viu o céu ou a terra de outro universo (impacto em <c>Multiverse.Incursions.Seen</c>).</summary>
+    RiftSeen = 47,
+
+    /// <summary>#691: estava onde o chão cedeu entre dois universos, ou perdeu o seu (impacto em <c>Multiverse.Incursions.Struck</c>).</summary>
+    RiftStruck = 48,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

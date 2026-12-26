@@ -1,0 +1,39 @@
+title: Questions
+nav: FAQ
+desc: Short answers about the state of the project, language, AI, license and how to help.
+---
+## Can I download the game?
+
+Not as a finished package yet. Today you [run it from source](page:play), on Windows, macOS or Linux.
+
+## Is the game in English?
+
+The interface is in Portuguese only for now. This site and the main project pages are in English, and most internal documents are in Portuguese.
+
+## Do the people use AI?
+
+No. Everything they do comes from rules and seeded chance inside the engine. A language model is optional and only helps with conversation. Without one, people still talk. See [engine and AI](page:wiki/engine).
+
+## Does it cost anything?
+
+There is no charge to run it. If you choose to connect a Claude account for conversations, that usage is billed to your own account. The [server guide](repo:docs/server.md) (in Portuguese) explains the setup and the spending limits.
+
+## Is it open source?
+
+The code is public to read, but all rights are reserved. Copying, changing or distributing it requires written permission from the author. The exact terms are in the [license](repo:LICENSE).
+
+## Is there multiplayer?
+
+Not as a finished feature. The world runs on a server that a separate client can connect to, but full multiplayer is still on the [roadmap](repo:ROADMAP.md).
+
+## What is being worked on?
+
+- [Colliding universes](https://github.com/AlanEdward19/LivingWorld/issues/691): another world breaks through the sky.
+- [Time travel that you live through](https://github.com/AlanEdward19/LivingWorld/issues/695), instead of choosing it from a menu.
+- [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/111): culture, government, law and diplomacy.
+
+![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "In development, not in the main version yet: two universes collide, seen from the street.")
+
+## How can I help?
+
+Play it and [report what goes wrong](https://github.com/AlanEdward19/LivingWorld/issues/new/choose). If you want to change something, read the [contributing guide](repo:CONTRIBUTING.md) and look at the [issues for newcomers](https://github.com/AlanEdward19/LivingWorld/labels/good%20first%20issue). Security problems should be reported [privately](repo:SECURITY.md).

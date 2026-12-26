@@ -40,7 +40,7 @@ public sealed class Npc
     [JsonIgnore]
     public Action<Npc, CityId>? CityObserver { get; set; }
 
-    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta: quem precisa dos corpos conduzidos não varre os vivos.</summary>
+    /// <summary>#956: avisa o índice dos vivos (derivado) quando alguém passa a conduzir este corpo ou o solta, e (#1246) quando o corpo conduzido morre: quem precisa dos corpos conduzidos não varre os vivos.</summary>
     [JsonIgnore]
     public Action<Npc>? ControllerObserver { get; set; }
 
@@ -1071,6 +1071,7 @@ public sealed class Npc
         if (deathDate < BirthDate)
             throw new ArgumentOutOfRangeException(nameof(deathDate), deathDate, "DeathDate não pode ser anterior a BirthDate");
         DeathDate = deathDate;
+        if (ControllerId is not null) ControllerObserver?.Invoke(this);
         LivingWorld.Domain.Population.Family.Household.TouchResidents();
         TouchCanonical();
     }
