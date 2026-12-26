@@ -34,7 +34,10 @@ quantos sustenta, até `MaxPerHouse`: na fonte, a casa que tinha criado tinha pe
   depende e lá ninguém cuida, e quem já cuida de um velho não vai servir. A casa do dono não conta como casa de parente do criado.
 - Volta para a casa de origem (ou a de um parente) se a casa acaba, muda de cidade ou não paga, se engravida, se os irmãos
   pequenos ficaram sós, ou aos `LeaveAge` anos. Quem casa sai da casa dele, não da do patrão. Quem morre servindo recebe o que
-  lhe devem (vai aos herdeiros). O personagem de um jogador nunca é mandado a servir, nem com o dono ausente.
+  lhe devem (vai aos herdeiros). O personagem de um jogador nunca é mandado a servir, nem com o dono ausente; quem servia e está fora
+  com o jogador ausente não ganha soldada por esse tempo.
+- O que é do patrão não fica com o criado: se quem morre, é banido ou parte só morava com ele, a despensa e a casa seguem para os
+  herdeiros ou a cidade, e o criado é dispensado.
 - Consequências: menos bocas na casa cheia, braço na casa que falta, irmãos criados separados, moeda para o casamento, laço entre
   as famílias, lembrança de quem serviu e linha no diário.
 

@@ -53,6 +53,7 @@ extinta. Ao lado, as medidas com fonte: 57,1% dos jovens de 15 a 24 anos servind
 (Laslett 1972: 28,5%). A primeira medida dava 61,8% de irmãos separados porque servia gente demais (78,5% dos jovens, 56,6% das casas).
 A faixa do teste está em `tests/baselines/siblings-apart.json`.
 
-Mundo de 100 pessoas (`default.json` com `InitialPopulation` 100), 4 sementes × 8 anos: sem a regra nascem 5 "vilas" de zero moradores (um aglomerado
-de oficinas fora da cidade); com ela, nenhuma. Hoje as casas cabem perto da rua, e nenhum aglomerado chega a 12 moradores. Num motor anterior, em que
-famílias iam morar longe (20 sementes × 10 anos): vilas novas 157 → 26, nascidas com menos de 12 pessoas 153 → **0**, mundos extintos 4 → **0**.
+Vilas novas em `default.json`, sem a regra → com ela: 100 pessoas, 8 sementes × 10 anos: 10 → **0**; 8 das 10 nunca tiveram ninguém e as outras duas
+tiveram um morador. 400 pessoas, 4 × 30 anos: 5 → **0**; uma só teve gente (até 12, 3 no fim). Eram aglomerados de oficinas, não cidades. Num motor
+anterior, em que famílias iam morar longe (20 × 10 anos): 157 → 26, nascidas com menos de 12 pessoas 153 → **0**, mundos extintos 4 → **0**.
+Fundar de verdade, com famílias que saem por falta de terra, ainda não existe no motor: é a [#1265](https://github.com/AlanEdward19/LivingWorld/issues/1265).
