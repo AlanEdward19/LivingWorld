@@ -47,7 +47,15 @@ Aldeia de código (não o mapa de cada época) com o costume de cada linha, 6 se
 | Coletores | 17,0 / 21,9 | 48,2‰ | 184 (145) | 0 |
 
 ### Mundos do menu, 20 sementes × 100 anos
-@MENU@
+| Mundo | Começa com | Vivas no ano 100 | Pessoas no ano 100, média (menor–maior) | Menor população em qualquer ano |
+|---|---|---|---|---|
+| `vila-pequena` | 40 | 20 de 20 | 102 (70–166) | 36 |
+| `vale-da-serra` | 60 | 20 de 20 | 145 (40–189) | 40 |
+| `cidade-media` | 150 | 20 de 20 | 310 (265–367) | 137 |
+| `grande-metropole` | 400 | 20 de 20 | 912 (646–993) | 379 |
+
+As três primeiras linhas, e 12 sementes da `grande-metropole` (1–4, 7–10 e 13–16), rodaram no commit `5a749115f`; as outras 8, no `4e73299bc`, que devolve ao
+celeiro a semente que sobra na carestia. A 15 rodou nos dois: 672 e 646 pessoas no ano 100, iguais até o ano 80. A tabela traz a mais nova.
 
 **Limites.** A mediana moderna fica 4 anos abaixo da fonte e a natalidade é a da mortalidade pré-industrial do motor, não a de um país
 moderno: não há contracepção nem medicina de época na regra. "Nunca casou aos 50" não tem gente bastante em 50 anos para medir.
