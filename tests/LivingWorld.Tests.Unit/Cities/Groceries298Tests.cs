@@ -18,7 +18,7 @@ public class Groceries298Tests
 {
     private static readonly ResourceType Food = new(1), Water = new(2), Basic = new(4), Clothes = new(47), Medicine = new(60);
 
-    private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned, double MinHunger);
+    private sealed record Measure(WorldState World, Dictionary<long, long> EmptyTicks, long MinFood, long MinClothes, long MinMedicine, long Till0, long Stock0, HashSet<long> Pensioned, double MinHunger, int TillRose, int TillFell);
 
     private static Action<JsonObject> NoFreezer => root =>
     {
@@ -50,7 +50,8 @@ public class Groceries298Tests
         var empty = world.Households.ToDictionary(h => h.Id.Value, _ => 0L);
         long minFood = long.MaxValue, minClothes = long.MaxValue, minMedicine = long.MaxValue;
         var pensioned = new HashSet<long>();
-        long seen = -1;
+        long seen = -1, till = till0;
+        int rose = 0, fell = 0;
         double minHunger = 100;
         Live(run, days, w =>
         {
@@ -65,11 +66,14 @@ public class Groceries298Tests
 
             foreach (var h in w.Households) // #360: o arroz e feijão do aperto (o básico seco) também é comida em casa
                 if (h.Members.Any(m => w.FindNpc(m) is { IsAlive: true }) && h.Stock.GetValueOrDefault(Food) + h.Stock.GetValueOrDefault(new ResourceType(3)) + h.Stock.GetValueOrDefault(Basic) == 0) empty[h.Id.Value]++;
+            if (market.Treasury.Amount > till) rose++;
+            else if (market.Treasury.Amount < till) fell++;
+            till = market.Treasury.Amount;
             minFood = Math.Min(minFood, market.Stock.GetValueOrDefault(Food));
             minClothes = Math.Min(minClothes, market.Stock.GetValueOrDefault(Clothes));
             minMedicine = Math.Min(minMedicine, market.Stock.GetValueOrDefault(Medicine));
         });
-        return new Measure(world, empty, minFood, minClothes, minMedicine, till0, stock0, pensioned, minHunger);
+        return new Measure(world, empty, minFood, minClothes, minMedicine, till0, stock0, pensioned, minHunger, rose, fell);
     }
 
     [Theory]
@@ -92,7 +96,7 @@ public class Groceries298Tests
         }
 
         var market = world.Workplaces.OrderBy(w => w.Id.Value).First();
-        Assert.NotEqual(m.Till0, market.Treasury.Amount); // o caixa do mercado mudou com as vendas e a entrega do fornecedor
+        Assert.True(m.TillRose >= 14 && m.TillFell > 0, $"caixa: de {m.Till0} a {market.Treasury.Amount}, subiu {m.TillRose} vezes, desceu {m.TillFell}"); // as vendas de todo dia e a entrega do fornecedor passam pelo caixa (o saldo final pode coincidir com o do começo)
         Assert.True(m.MinFood > 0);
         Assert.True(m.MinHunger > 5, $"fome mínima {m.MinHunger:F0}"); // com comida em casa ninguém chega à fome zero
         // a conta de luz chega a toda casa, a da Dona Lúcia também (sem emprego), e a aposentadoria dela cai do tesouro
