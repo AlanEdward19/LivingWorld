@@ -1,5 +1,7 @@
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Cosmos;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 
 namespace LivingWorld.Tests.Shared.Cities;
 
@@ -27,5 +29,22 @@ public static class MenuSkies
         IReadOnlyList<Castaway> Coming(CosmosWorld sky) => sky.Events.Castaways(0, 360 * Day);
         ulong seed = FirstSeed(period, "uma criança, sozinha, que chega no primeiro ano", sky => Coming(sky) is [{ ArriveAgeYears: < 10 }]);
         return (seed, Coming(MenuWorlds.Load(period, seed).World.Cosmos!)[0]);
+    }
+
+    /// <summary>As primeiras sementes em que <paramref name="artifact"/> cai do céu no primeiro ano, e o tick em que isso é sorteado (a queda é de um a dois dias
+    /// depois). O sorteio é o do motor, e só depende da semente: nenhum mundo roda para procurar.</summary>
+    public static IReadOnlyList<(ulong Seed, long Tick)> FirstFalls(string period, string artifact, int count)
+    {
+        var (world, _) = MenuWorlds.Load(period, 1);
+        long day = world.Calendar.HoursPerDay, year = world.Calendar.HoursPerYear;
+        double perDay = PowerArrivals.FallsPerDay(world, world.CosmosRules!, world.Extraordinary.Origins!.Artifacts.Single(a => a.Id == artifact).Arrival!);
+        var found = Enumerable.Range(1, 60 * Seeds).AsParallel().AsOrdered().WithMergeOptions(ParallelMergeOptions.NotBuffered).Select(s =>
+        {
+            var rng = new WorldRngRegistry((ulong)s);
+            for (long tick = day; tick < year; tick += day)
+                if (rng.OneShot(PowerArrivals.FallKey(artifact, tick)).NextDouble() < perDay) return ((ulong)s, tick);
+            return (0UL, 0L);
+        }).Where(x => x.Item2 > 0).Take(count).ToList();
+        return found.Count == count ? found : throw new InvalidOperationException($"Só {found.Count} sementes de '{period}' têm '{artifact}' no primeiro ano. A taxa do dado mudou?");
     }
 }
