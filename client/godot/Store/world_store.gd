@@ -20,6 +20,7 @@ signal crops_changed()
 signal fauna_changed() ## animais (cidade) ou bandos (mundo)
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
+signal cars_changed ## #296: um carro saiu, voltou ou mudou de vaga
 signal fairs_changed ## #788: uma feira de rua abriu, fechou ou esgotou
 signal works_changed(ids: Array) ## AD-193: obras em andamento (fração, turma, quem está no lote, parada) mudaram
 signal wells_changed() ## #194: poços e chafarizes (água, acesso, estado, novo, abandonado) mudaram
@@ -34,6 +35,7 @@ const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
 const Wells := preload("res://Store/well_book.gd")
 const Fairs := preload("res://Store/fair_book.gd")
+const Cars := preload("res://Store/car_book.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
 var kind := ""
@@ -58,6 +60,7 @@ var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
+var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
 var fairs: Dictionary = {} ## #788: id do local -> feira de rua aberta agora (Fairs.parse), só no escopo Cidade
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
 var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
@@ -193,6 +196,7 @@ func _adopt(draft, scope: String) -> void:
 	works = draft.works
 	wells = draft.wells
 	fairs = draft.fairs
+	cars = draft.cars
 	climate = draft.climate
 	body_reach = draft.body_reach
 	if scope == "City":
@@ -304,7 +308,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works, wells, fairs]:
+	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works, wells, fairs, cars]:
 		bag.clear()
 	climate = {}
 
@@ -331,6 +335,7 @@ func _load_observable(state: Dictionary) -> void:
 	Works.load_snapshot(self, state)
 	Wells.load_snapshot(self, state)
 	Fairs.load_snapshot(self, state)
+	Cars.load_snapshot(self, state)
 
 
 func _load_roads(state: Variant, layer: Variant = null) -> void:
@@ -573,6 +578,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	Works.apply_delta(self, delta)
 	Wells.apply_delta(self, delta)
 	Fairs.apply_delta(self, delta)
+	Cars.apply_delta(self, delta)
 	if kind == "City" and not delta.get("indicators", []).is_empty() and city.has("indicators"):
 		for update in delta.indicators:
 			if update.get("key") != null and update.get("value") != null:

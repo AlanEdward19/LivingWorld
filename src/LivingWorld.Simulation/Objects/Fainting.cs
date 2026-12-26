@@ -133,6 +133,7 @@ public static class Fainting
     {
         if (npc.Combat?.Thrown is not null && Impacts.Down(world, npc) && npc.Combat.Thrown is { How: >= Domain.Population.ThrownHow.Fall } thrown) // #1191
             return thrown.Out ? new BodyView("fainted", "Sem sentidos", "fallen", null) : new BodyView("down", LivingWorld.Domain.Objects.Gendered.Pick("Caído", "Caída", npc.Sex), "fallen", null);
+        if (PossessionTreatment.ViewOf(world, npc) is { } rite) return rite; // #208
         if (npc.BodyTask is not { Action: FaintAction or AidAction or RetchAction } task) return npc.BodyTask is { } other && WashWork.ViewOf(world, other) is { } service ? service : PregnancyBody.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds); // #323: a gestante com as mãos nas costas
         if (task.Action == RetchAction) return new BodyView("retching", BodySymptoms.RulesOf(world)?.Vomit?.Texts?.GetValueOrDefault("label") ?? "Vomitando", "retch", null);
         var faint = BodySymptoms.RulesOf(world)?.Faint;

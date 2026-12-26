@@ -97,6 +97,7 @@ public static class NpcInspectionQuery
             SocialNote: LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, 5 * 60_000),
             SocialBusy: LivingWorld.Simulation.Objects.SocialInteractions.Active(npc),
             Custody: LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
+            RiteNote: LivingWorld.Simulation.Players.PlayerRite.NoteFor(world, npc), // #208
             Mood: LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, nowMs),
             Career: LivingWorld.Simulation.Careers.CareerViews.Of(world, npc),
             Home: LivingWorld.Simulation.Objects.HomeFreightViews.SheetOf(world, npc),
@@ -106,7 +107,8 @@ public static class NpcInspectionQuery
             Outfit: LivingWorld.Simulation.Objects.Wardrobe.View(world, npc, nowMs),
             Clothesline: LivingWorld.Simulation.Objects.Wardrobe.Clothesline(world, npc, nowMs),
             Pack: NpcPackView.Of(world, npc),
-            TradeHistory: NpcTradeHistoryDto.Of(world, npc));
+            TradeHistory: NpcTradeHistoryDto.Of(world, npc),
+            Faith: LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, nowMs));
     }
 
     /// <summary>#321: a doença na ficha, do sintoma até a cura (na incubação a pessoa ainda não sabe); nula sem doença ou sem o perfil no dado.</summary>

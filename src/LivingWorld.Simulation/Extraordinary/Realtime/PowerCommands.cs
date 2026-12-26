@@ -69,7 +69,7 @@ public static class PowerCommands
         if (target is { } wanted && world.FindNpc(wanted) is not { IsAlive: true }) return $"{PlayerCommands.NotFound} npcId: alvo ausente ou morto";
         if (cell is { } at && !world.Map.TryGetCell(at, out _)) return "x, y: fora do mapa";
         return target is null && PowerEffects.Find(world, powerId) is { } power && !AreaTargetResolver.HasSelector(power.Effects)
-            && power.Effects.Any(PowerCombat.IsContact) ? "npcId: diga em quem" : null; // sem alvo o dano cairia em quem usa
+            && power.Effects.Any(PowerCombat.Touches) ? "npcId: diga em quem" : null; // sem alvo o dano cairia em quem usa
     }
 
     /// <summary>Usa o poder. Passada a recusa, a tentativa aconteceu (custo e registro): o resultado diz se pegou e, se não, por quê.</summary>

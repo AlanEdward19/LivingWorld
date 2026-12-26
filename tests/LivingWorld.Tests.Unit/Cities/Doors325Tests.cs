@@ -536,6 +536,7 @@ public class Doors325Tests
     {
         var run = Couple(body: false, startHour: 22, seed: seed, edit: root =>
         {
+            SandboxFixtures.WithoutFaith(root); // #305: a cena troca o plano do dia, e a fé pede os passatempos dela
             // #289: a manhã desta semente é a do dado de antes (a campainha da madrugada acordava o Rafael e ele voltava do largo às 12h32, decidindo o almoço na chegada); no mundo de hoje ele dorme
             // mais, a janela abre 12h25 com ele à toa em casa e a fome posta à mão pelo teste não remarca o despertar: a medida da espera precisa da história em que ele decide na abertura
             SmallRealisms289Tests.Before(root);
