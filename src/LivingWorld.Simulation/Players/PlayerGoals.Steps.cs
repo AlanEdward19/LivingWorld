@@ -49,6 +49,22 @@ public static partial class PlayerGoals
     private static InteractionOffer? Offered(Scene c, string kind, string verb, Func<InteractionOffer, bool>? where = null) =>
         c.Offers.FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb) && (where?.Invoke(o) ?? true));
 
+    /// <summary>#1065: sem teto: quem está na rua com ele, que a decisão é dele, e o que dá para fazer agora (a casa vazia, a encomenda ou o dinheiro que falta).</summary>
+    private static PlayerGoal Homeless(Scene c)
+    {
+        var (world, npc) = (c.World, c.Npc);
+        var others = c.Household?.Members.Where(m => m != npc.Id).OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive)
+            .Select(n => PossessorLore.NameFor(world, npc, n)).ToList() ?? [];
+        string who = others.Count == 0 ? "Você está sem teto" : $"Você está sem teto com {(others.Count == 1 ? others[0] : $"{string.Join(", ", others.Take(others.Count - 1))} e {others[^1]}")}. A família espera a sua decisão";
+        var life = LifeRequests.ForSelf(world, npc);
+        var vacant = life.Where(u => u.Id.StartsWith("occupy:", StringComparison.Ordinal)).ToList();
+        if (vacant.Count > 0)
+            return new PlayerGoal("home.homeless", $"{who}: há {(vacant.Count == 1 ? "uma casa vazia" : $"{vacant.Count} casas vazias")} para ocupar", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, vacant[0].Id, vacant[0].Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        if (life.Find(u => u.Id == "house-price") is { } price)
+            return new PlayerGoal("home.homeless", $"{who}: não há casa vazia, mas dá para encomendar uma", 70, new GoalStep("interact", LifeRequests.Kind, LifeRequests.Self, price.Id, price.Name, c.Pose.X, c.Pose.Y, 0, Here: true));
+        return new PlayerGoal("home.homeless", who, 70, WorkStep(c));
+    }
+
     private static GoalStep? FoodStep(Scene c)
     {
         var (world, npc) = (c.World, c.Npc);

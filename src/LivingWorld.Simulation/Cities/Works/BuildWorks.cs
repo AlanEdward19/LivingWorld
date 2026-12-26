@@ -88,7 +88,10 @@ public static class BuildWorks
             var shopId = new LivingWorld.Domain.Shared.WorkplaceId(leave[i][1]);
             leave.RemoveAt(i);
             if (npc is not { IsAlive: true, Employer: null } || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id) || world.FindWorkplace(shopId) is not { Closed: false } shop
-                || shop.Employees.Count >= shop.MaxVacancies) continue;
+                || shop.Employees.Count >= shop.MaxVacancies
+                || (world.EconomyRules.Credit is { HiringPayrollMonths: > 0 } && !LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, shop, npc.Profession))) continue; // #903: não é mão nova, a folha já o contava; só a que falhou o manda procurar outra
+            // #170: o salário que cede manda mais gente da fazenda à obra; a vaga já tomada não é dele se a terra não paga mais uma mão
+            if (world.EconomyRules.Reactive?.Wage is not null && !LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, shop)) continue;
             shop.Hire(npc.Id);
             npc.Hire(shop.Id);
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{shop.Id.Value}", sourceSystem: SiteWork.SourceSystem);
@@ -118,6 +121,7 @@ public static class BuildWorks
     {
         BuildKind.House => "casa",
         BuildKind.Repair => "reparo",
+        BuildKind.Granary => "celeiro",
         BuildKind.Well => "poco",
         BuildKind.Fountain => "chafariz",
         _ => "oficina",
@@ -126,12 +130,14 @@ public static class BuildWorks
     /// <summary>Ninguém responde pela obra. O reparo o idoso também encomenda: ele mora ali e paga.</summary>
     internal static bool OwnerGone(WorldState world, BuildWork work)
     {
+        if (work.Kind == BuildKind.Granary) return FarmOf(world, work) is null; // #168: a cidade paga; some só se a fazenda some
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
         if (work.ByCity) return false; // #194: a cidade encomenda
         if (MovedAway(world, work)) return true;
-        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair);
+        return world.FindHousehold(new HouseholdId(work.Household)) is not { } home
+            || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair || world.FindNpc(new NpcId(work.Owner)) is { PlayerCharacterOf: not null } or { ControllerId: not null }); // #1065: o idoso que um jogador conduz também encomenda
     }
 
     /// <summary>#194: a família que abria o poço no quintal já não mora naquela casa: a obra não é mais dela.</summary>
@@ -183,8 +189,17 @@ public static class BuildWorks
                     members.Add(npc);
                     adult |= IsAdult(world, npc);
                 }
-            if (!adult || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household)) continue;
-            if (TakeVacant(world, city, household, tenants, members)) continue;
+            var asked = LivingWorld.Simulation.Players.LifeOfferActs.DeciderOf(world, household); // #1065: quem um jogador conduz
+            if (!adult && asked is null || household.Dwelling is { } roof && world.FindBuilding(roof) is not null && asked is not null) continue;
+            if (asked is not null && LivingWorld.Simulation.Players.LifeOfferActs.Waiting(world, household) && BestVacant(world, city, household, tenants, members, asked) is { } vacant) // o personagem próprio escolhe
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, vacant.House, vacant.Deal);
+                continue;
+            }
+            if (TakeVacant(world, ctx, city, household, tenants, members)) continue;
+            // #171: ninguém assina aluguel nem compra pelo corpo possuído; a casa que custa vira proposta
+            if (asked is not null && world.TenureOn && BestVacant(world, city, household, tenants, members, asked) is { } priced)
+                LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, priced.House, priced.Deal);
             if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
         }
     }
@@ -212,33 +227,95 @@ public static class BuildWorks
         world.FindNpc(household.Head) is { IsAlive: true, Spouse: { } spouse } && household.Members.Contains(spouse);
 
     /// <summary>Uma casa pronta e vazia da cidade (a do falecido, a que alguém deixou): a família muda para ela sem obra.</summary>
-    private static bool TakeVacant(WorldState world, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
+    private static bool TakeVacant(WorldState world, TickContext ctx, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members)
+    {
+        if (BestVacant(world, city, household, tenants, members) is not var (best, deal)) return false;
+        if (deal is { } agreed) LivingWorld.Simulation.Economy.Tenure.HouseMarket.Take(world, ctx, household, best, agreed);
+        if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
+        MoveInto(world, household, best);
+        tenants[best.Id] = 1;
+        return true;
+    }
+
+    private static void MoveInto(WorldState world, Household household, Building house)
+    {
+        world.MoveHousehold(household, house.Id, DwellingCapacity.InteriorCellOf(house, house.Position!.Value));
+        Founding.FounderHouse.MovedIn(world, household, house.Id); // #195
+    }
+
+    /// <summary>#1065: as casas prontas e vazias da cidade que a família pode ocupar, em ordem de id.</summary>
+    internal static List<Building> VacantHouses(WorldState world, City city)
+    {
+        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
+        return world.Buildings.Where(b => IsVacant(world, city, b, tenants, bounds)).OrderBy(b => b.Id.Value).ToList();
+    }
+
+    private static bool IsVacant(WorldState world, City city, Building b, Dictionary<BuildingId, int> tenants, LivingWorld.Domain.Cities.Spatial.CityBounds bounds) =>
+        b.City == city.Id && b.UnderWork is null && b.Position is { } at && (!world.CityRules.Enabled || bounds.Contains(at)) && IsHouseType(world, b.BuildingTypeId)
+        && tenants.GetValueOrDefault(b.Id) == 0 && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id);
+
+    /// <summary>#1065, #171: quem um jogador conduz leva a família para a casa vazia, no mesmo trato de qualquer morador (é da família, abrigo da
+    /// comuna, compra ou aluguel). O motivo, se ela já não está livre, não cabe na bolsa ou custa mais que <paramref name="most"/>, o combinado.</summary>
+    internal static string? Occupy(WorldState world, TickContext ctx, Npc orderer, Household household, long building, long? most = null)
+    {
+        if (world.FindActiveCity(household.City) is not { } city) return "a cidade já não existe";
+        if (VacantHouses(world, city).Find(b => b.Id.Value == building) is not { } house) return "a casa já não está vazia";
+        if (world.TenureOn)
+        {
+            if (DealFor(world, household, house, orderer) is not { } deal) return "o preço e o aluguel não cabem no que vocês têm";
+            if (most is { } agreed && deal.Price + deal.Rent > agreed) return $"o trato mudou: agora são {deal.Price + deal.Rent} moedas";
+            if (!LivingWorld.Simulation.Economy.Tenure.HouseMarket.Take(world, ctx, household, house, deal, orderer)) return "o preço não cabe no que vocês têm";
+        }
+        MoveInto(world, household, house);
+        return null;
+    }
+
+    /// <summary>#171: o trato que o dono desta casa vazia faz com a família, por ordem de <paramref name="orderer"/>; nulo se não cabe.</summary>
+    internal static LivingWorld.Simulation.Economy.Tenure.HomeOffer? DealFor(WorldState world, Household household, Building house, Npc orderer) =>
+        LivingWorld.Simulation.Economy.Tenure.HouseMarket.OfferFor(world, household, house,
+            LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, house.City, LivingWorld.Simulation.Economy.Tenure.HousePricing.Tenants(world)), orderer);
+
+    /// <summary>A casa vazia mais conveniente para esta família e o trato dela; nula se não há, ou se não compensa mudar. <paramref name="orderer"/>:
+    /// quem um jogador conduz e responderia pela compra ou pelo aluguel.</summary>
+    private static (Building House, LivingWorld.Simulation.Economy.Tenure.HomeOffer? Deal)? BestVacant(WorldState world, City city, Household household, Dictionary<BuildingId, int> tenants, List<Npc> members, Npc? orderer = null)
     {
         // a mais conveniente das vazias para quem vai morar (água, mercado, trabalho de cada um), não a primeira
         Building? best = null;
         double bestCost = double.MaxValue;
         HomePlaces? places = null;
         double? quarter = null;
+        LivingWorld.Simulation.Economy.Tenure.HomeOffer? deal = null; // #171: a casa vazia tem dono: comprar, alugar, ou é de parente
+        double demand = 0;
         // só as de dentro da cidade de agora: morar na casa largada fora dela vira aglomerado e funda cidade-filha longe do trabalho
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         foreach (var b in world.Buildings.OrderBy(b => b.Id.Value))
         {
-            if (b.City != city.Id || b.UnderWork is not null || b.Position is not { } at || (world.CityRules.Enabled && !bounds.Contains(at))
-                || !IsHouseType(world, b.BuildingTypeId)) continue;
-            if (tenants.GetValueOrDefault(b.Id) > 0 || LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id)) continue;
+            if (!IsVacant(world, city, b, tenants, bounds)) continue;
             places ??= HomePlaces.Of(world, city.Id, members);
             quarter ??= QuarterYearly(world, city, bounds, members);
-            double cost = places.YearlyCost(world, b.Position.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
+            LivingWorld.Simulation.Economy.Tenure.HomeOffer? offer = null;
+            if (world.TenureOn)
+            {
+                if (demand == 0) demand = LivingWorld.Simulation.Economy.Tenure.HousePricing.Demand(world, city.Id, tenants);
+                offer = LivingWorld.Simulation.Economy.Tenure.HouseMarket.OfferFor(world, household, b, demand, orderer);
+                if (offer is null) continue;
+            }
+            double cost = (offer?.Yearly ?? 0) + places.YearlyCost(world, b.Position!.Value) + quarter.Value * Quarter.PlaceSqualor(world, b) + WorkPlaces.NuisanceYearly(world, b.Position.Value); // #195
             if (cost >= bestCost) continue;
             best = b;
             bestCost = cost;
+            deal = offer;
         }
-        if (best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0)) return false;
-        if (household.Dwelling is { } old) tenants[old] = Math.Max(0, tenants.GetValueOrDefault(old) - 1);
-        world.MoveHousehold(household, best.Id, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
-        Founding.FounderHouse.MovedIn(world, household, best.Id); // #195
-        tenants[best.Id] = 1;
-        return true;
+        return best is null || !WorthMoving(world, household, places!, bestCost, quarter ?? 0) ? null : (best, deal);
+    }
+
+    /// <summary>#1065: o que a casa encomendada custaria a esta família: o lote, o foro do quintal e o que ela tem.</summary>
+    internal sealed class HouseQuote
+    {
+        public LivingWorld.Domain.Geography.CellCoord? At { get; set; }
+        public long Fee { get; set; }
+        public long Means { get; set; }
     }
 
     private static bool IsHouseType(WorldState world, int typeId) =>
@@ -262,7 +339,7 @@ public static class BuildWorks
     }
 
     /// <summary>#923: o preço de uma casa na cidade: as horas dela na diária de hoje e o material de quem vende mais barato (sem quem venda, busca-se na natureza).</summary>
-    private static long PriceOf(WorldState world, City city)
+    internal static long PriceOf(WorldState world, City city)
     {
         var resource = new ResourceType(world.StreetRules.HouseMaterialResourceId);
         long unit = !world.StreetRules.MaterialOnSite ? 0 : world.Workplaces.Where(w => w.City == city.Id && !w.Closed && w.Stock.GetValueOrDefault(resource) > 0)
@@ -273,9 +350,9 @@ public static class BuildWorks
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
-    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members)
+    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members, long? by = null, HouseQuote? quote = null)
     {
-        if (OrdererOf(world, household, members) is not { } orderer) return false;
+        if ((by ?? OrdererOf(world, household, members)) is not { } orderer) return false;
         var rules = world.StreetRules;
         long now = ctx.CurrentTick;
         int typeId = HouseTypeOf(world);
@@ -287,7 +364,7 @@ public static class BuildWorks
         long dayWage = PavingDecision.DayWage(world);
         long means = PavingDecision.MeansOf(world, household.Id.Value, orderer);
         long budget = Math.Max(0, means - dayWage * rules.SiteReserveDays);
-        if (LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
+        if (by is null && LivingWorld.Simulation.Cities.Migration.MigrationSystem.HasConductedAdult(world, household))
         {
             // #923: sem o dinheiro de quem é conduzido, os outros precisam cobrir a casa inteira; o que sobra do preço é o que o quintal pode custar
             long left = means - PriceOf(world, city);
@@ -329,8 +406,13 @@ public static class BuildWorks
                     fee = lotFee;
                 }
         }
+        if (quote is not null) // #1065: só a conta, sem abrir nada
+        {
+            (quote.At, quote.Fee, quote.Means) = (chosen?.Position, fee, means);
+            return chosen is not null;
+        }
         if (chosen is null) return false; // sem lote de rua que a casa possa ter: segue apertada
-        if (!WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
+        if (by is null && !WorthMoving(world, household, places, (best - fee) / Math.Max(1, rules.PaybackYears), quarter)) return false; // longe demais: vale mais seguir apertada onde está
         if (fee > 0 && PavingDecision.PayFrom(world, ctx, city, [household.Id.Value], fee, orderer))
         {
             city.CreditTreasury(new Money(fee));
@@ -679,6 +761,14 @@ public static class BuildWorks
             return;
         }
         if (world.FindBuilding(new BuildingId(work.Building)) is not { } building) return;
+        if (work.Kind == BuildKind.Granary)
+        {
+            FarmOf(world, work)?.RenewGranary(now);
+            world.PurchaseTally.GranariesRenewed++;
+            if (work.Escrow > 0) Refund(world, ctx, work); // o jornal que sobrou volta ao cofre
+            LogDone(world, ctx, work, building, now);
+            return;
+        }
         if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, building, work);
         else building.Complete(now);
         Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
@@ -691,9 +781,48 @@ public static class BuildWorks
             }
         }
         else if (work.Kind == BuildKind.Workshop) LivingWorld.Simulation.Economy.Venture.VentureFounding.OpenBuilt(world, ctx, work, building);
+        LogDone(world, ctx, work, building, now);
+    }
+
+    private static void LogDone(WorldState world, TickContext ctx, BuildWork work, Building building, long now) =>
         WorkEvents.Log(ctx, WorldEventKind.BuildWorkDone, work.Id, work.City, TypeOf(work), work.X, work.Y,
             $"{building.Id.Value}|{work.HoursByCrew}|{work.HoursByHelpers}|{work.Paid}|{(now - work.StartTick) / world.Calendar.HoursPerDay}",
             cause: work.StartEventId);
+
+    /// <summary>#168: a fazenda cujo celeiro a obra reforma.</summary>
+    private static LivingWorld.Domain.Economy.Workplace? FarmOf(WorldState world, BuildWork work)
+    {
+        foreach (var w in world.Workplaces)
+            if (w.Building is { } b && b.Value == work.Building) return w;
+        return null;
+    }
+
+    /// <summary>#168: abre a reforma do celeiro, paga pela cidade (o dinheiro já saiu do cofre e fica guardado na obra para a turma). O prédio
+    /// já existe e continua em uso; o material vai nas horas.</summary>
+    internal static void OpenGranary(WorldState world, TickContext ctx, City city, LivingWorld.Domain.Economy.Workplace farm, BuildingId barn,
+        long hours, long escrow, string payload)
+    {
+        var ground = world.Ground!;
+        var work = new BuildWork
+        {
+            Id = ground.NextWorkId++,
+            City = city.Id.Value,
+            Kind = BuildKind.Granary,
+            Building = barn.Value,
+            X = farm.Location.X,
+            Y = farm.Location.Y,
+            Household = BuildWork.CityPays,
+            Owner = BuildWork.CityPays,
+            HoursTotal = Math.Max(1, hours),
+            HoursLeft = Math.Max(1, hours),
+            Escrow = escrow,
+            StartTick = ctx.CurrentTick,
+            LastProgressTick = ctx.CurrentTick,
+        };
+        ground.Builds.Add(work);
+        work.StartEventId = WorkEvents.Log(ctx, WorldEventKind.BuildWorkStarted, work.Id, work.City, TypeOf(work), work.X, work.Y, payload);
+        SiteWork.Touch(world);
+        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
 
     /// <summary>Obra abandonada (sem mão por meses, sem dono, cidade desfeita): o canteiro sai e o lote volta a ser livre; o que o
@@ -757,7 +886,7 @@ internal sealed class HomePlaces
         var economy = world.EconomyRules;
         var water = new ResourceType(economy.WaterResourceId);
         var food = new ResourceType(economy.FoodResourceId);
-        foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
+        foreach (var w in world.Workplaces) // em ordem de id: o livro das oficinas só cresce no fim
         {
             if (w.City != city || w.Closed || !world.EconomyCatalog.MarketLocationTypeIds.Contains(w.LocationType.Id)) continue;
             if (w.Prices.ContainsKey(water)) places._water.Add(w.Location);

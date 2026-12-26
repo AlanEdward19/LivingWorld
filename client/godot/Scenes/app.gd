@@ -22,6 +22,8 @@ const ScopeObserver := preload("res://Contract/scope_observer.gd")
 const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
+const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -285,6 +287,8 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), _load_relief.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
+	LooseWire.attach(self) # #1192
+	SpeedFeel.attach(self) # #1164
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
 	CavePlaces.use(relief_view)
 	world_view.mines.show_caves(relief_view.get("caveMouths", []))
@@ -432,7 +436,11 @@ func note_home_food(sheet: Dictionary) -> void:
 		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
 
 
+var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
+
+
 func _on_clock_status(status: Dictionary) -> void:
+	SpeedFeel.heard(self, float(status.worldScale) if status.get("worldScale") != null else 1.0)
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
@@ -710,6 +718,10 @@ func refresh_trees() -> void:
 
 func _process(delta: float) -> void:
 	_step_glide(delta)
+	if speed_feel != null:
+		speed_feel.step(delta)
+	elif SpeedFeel.wanted(self):
+		speed_feel = SpeedFeel.new(self)
 	_trees_clock += delta
 	if _trees_clock >= TREES_EVERY:
 		refresh_trees()
@@ -2351,7 +2363,9 @@ func _player_view_effects() -> void:
 			_eye_hidden[id] = true
 	if own != null: # #224: em 1ª pessoa o corpo olha para onde a câmera olha (as mãos entram no quadro); correr vem do motor
 		if rig.mode == rig.FIRST:
-			own.rotation.y = rig.yaw + PI
+			own.aim(rig.yaw + PI)
+		else:
+			own.aimed = false
 		own.running = player_hud.running and own.is_moving()
 	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo

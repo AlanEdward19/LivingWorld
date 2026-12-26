@@ -92,6 +92,31 @@ public class FishingOutingTests
         Assert.NotEqual(LivingWorld.Simulation.Crime.Theft.PriceOf(world, home.City, Fish.Id), price);
     }
 
+    /// <summary>#1088: o peixe do vizinho não sai da carteira de quem um jogador conduz: vira oferta, e só o sim paga.</summary>
+    [Fact]
+    public void Fish_for_a_driven_neighbour_is_an_offer_and_only_the_yes_pays()
+    {
+        var (world, _, ctx) = NewWorld();
+        world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default);
+        var home = world.Households.OrderBy(h => h.Id.Value).First();
+        var others = world.Npcs.Where(n => n.IsAlive && n.Household is { } h && h != home.Id).ToList();
+        foreach (var other in others)
+        {
+            other.CreditWallet(new LivingWorld.Domain.Shared.Money(500)); // todos podem pagar: só a condução muda a cena
+            Assert.True(other.Incarnate($"jogador-{other.Id.Value}").IsSuccess);
+        }
+        var before = others.ToDictionary(n => n.Id, n => n.Wallet.Amount);
+        home.Deposit(Fish, home.Members.Count + 6);
+        FishingOuting.Day(world, ctx);
+        Assert.All(others, n => Assert.Equal(before[n.Id], n.Wallet.Amount));
+        var buyer = others.First(n => LivingWorld.Simulation.Players.LifeOffers.For(world, n).Any(o => o.Kind == "fish"));
+        var asked = LivingWorld.Simulation.Players.LifeOffers.For(world, buyer).Single(o => o.Kind == "fish");
+        long eaten = world.FindHousehold(buyer.Household!.Value)!.Stock.GetValueOrDefault(Fish);
+        Assert.True(LivingWorld.Simulation.Players.LifeOffers.Answer(world, ctx, buyer, asked.Id, "accept").IsSuccess);
+        Assert.True(buyer.Wallet.Amount < before[buyer.Id]);
+        Assert.True(world.FindHousehold(buyer.Household!.Value)!.Stock.GetValueOrDefault(Fish) > eaten);
+    }
+
     [Fact]
     public void Fish_price_rises_when_the_water_empties()
     {

@@ -390,6 +390,7 @@ public sealed partial class BehaviorDecisionSystem
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
+            if (isFood) quantity = (long)Math.Ceiling(quantity * LivingWorld.Simulation.Economy.Market.CraftPricing.DemandShare(world, market, unitPrice)); // #170: caro, compra menos
             var provisioning = world.NeedsRules.Provisioning;
             if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }

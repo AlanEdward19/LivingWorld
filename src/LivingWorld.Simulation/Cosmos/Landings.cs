@@ -212,6 +212,16 @@ public static class Landings
     private static CellCoord? PlaceOf(WorldState world, SkyFall fall) => fall.Npc is not { } id ? new CellCoord(fall.X, fall.Y)
         : world.FindNpc(new NpcId(id)) is { IsAlive: true } npc ? npc.CurrentLocation : null;
 
+    /// <summary>#1191: quem leva esta pessoa nos braços, ou nulo; e quem esta pessoa leva.</summary>
+    internal static Npc? CarrierOf(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried, Seeker: { } by } && carried == npc.Id.Value
+        ? world.FindNpc(new NpcId(by)) : null;
+
+    internal static Npc? CarriedBy(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried } && carried != npc.Id.Value
+        ? world.FindNpc(new NpcId(carried)) : null;
+
+    /// <summary>#1191: o que caiu do céu e ainda está ali, à espera de quem foi buscar.</summary>
+    internal static bool Awaits(WorldState world, long leaving) => world.Sky?.Falls?.Any(f => f.Stage == SkyFallStage.Waiting && f.Leaving == leaving) == true;
+
     /// <summary>Para onde esta pessoa vai por causa de uma queda; nulo = nenhuma a leva a lugar nenhum.</summary>
     internal static CellCoord? Heading(WorldState world, Npc npc)
     {

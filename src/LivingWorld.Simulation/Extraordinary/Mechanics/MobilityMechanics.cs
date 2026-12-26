@@ -133,6 +133,49 @@ public sealed class ClimbMechanic : LaunchMechanic
     }
 }
 
+/// <summary>#1163: um degrau da percepção de quem corre: a partir de <paramref name="FromMps"/> m/s o mundo dele anda a <paramref name="Percent"/>% do tempo.</summary>
+public readonly record struct PowerTimeStep(double FromMps, double Percent);
+
+/// <summary><c>time.scale:&lt;m/s&gt;:&lt;% do mundo&gt;</c>: contínuo; um token por degrau. Para quem joga sozinho o relógio de todos anda devagar enquanto ele corre a essa
+/// velocidade (<see cref="Players.HighSpeed.ScalePercent"/>); o mundo que sai é o mesmo.</summary>
+public sealed class TimeScaleMechanic : LaunchMechanic
+{
+    public const string Key = "time.scale";
+    private const string Format = "time.scale:<m/s>:<% do mundo, 1 a 99>";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<PowerTimeStep> Step = new(Key, Format, false, "carrier", PrimitiveSyntax.From<PowerTimeStep>(
+        (string token, out PowerTimeStep value) =>
+        {
+            bool ok = TokenNumbers.TryRead(token, Key, 2, 0, out var n) && n[1] is >= 1 and <= 99;
+            value = ok ? new PowerTimeStep(n[0], n[1]) : default;
+            return ok;
+        },
+        token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Step];
+
+    /// <summary>Algum poder do cenário pede a escala?</summary>
+    internal static bool Exists(Core.WorldState world)
+    {
+        var powers = world.Extraordinary.Descriptors;
+        for (int i = 0; i < powers.Count; i++)
+        {
+            var power = powers[i];
+            if (Has(power.Effects) || power.Forms is { } forms && forms.Any(f => Has(f.Effects))) return true;
+        }
+        return false;
+
+        static bool Has(IReadOnlyList<string>? effects)
+        {
+            for (int i = 0; effects is not null && i < effects.Count; i++)
+                if (effects[i].StartsWith(Key, StringComparison.Ordinal)) return true;
+            return false;
+        }
+    }
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
+        Step.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+}
+
 /// <summary><c>movement.sprint:&lt;m/s&gt;[:&lt;energia/s&gt;]</c>: contínuo; quem corre com energia vai a essa velocidade sem cansar.</summary>
 public sealed class SprintMechanic : LaunchMechanic
 {

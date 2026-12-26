@@ -35,8 +35,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static IReadOnlyList<(string Id, string Token, bool Cost)> Tokens { get; } =
         [.. Catalog.Select((p, i) => ($"p{i}", ExtraordinaryPrimitiveCatalogTests.CaseFor(p.Prefix).Valid, p.Kind == "cost"))];
 
-    /// <summary>Golpe e movimento só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
-    private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal);
+    /// <summary>Golpe, movimento e o alívio de uma doença (#305) só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
+    private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal) && !token.StartsWith("illness.", StringComparison.Ordinal);
 
     /// <summary>#217: o que a carga exige no mesmo poder (o que volta e em que prazo; o que passa a outra vida; o fantasma que assombra e parte).</summary>
     private static readonly Dictionary<string, string[]> Partners = new()
@@ -196,6 +196,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["luck.capacity-bonus:"] = ("ExtraordinaryInvocationEngine e o combate: a chance de acertar", typeof(LuckMechanicTests)),
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
+        ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
         ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),
@@ -287,6 +288,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 (used, error, done) = (result.IsSuccess, result.Error, result.Value);
                 if (used) break;
             }
+            if (Catalog[i].Prefix == "illness.ease:") // #305: a doença vive no corpo do sandbox (o bloco Needs) e nesta vila ninguém adoece: o dom recusa e diz por quê; o alívio de fato é de Faith305Tests
+            {
+                if (used || error?.Contains("não tem doença", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem está são: {(used ? "foi usado" : error)}");
+                continue;
+            }
+
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
             if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");

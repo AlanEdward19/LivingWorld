@@ -28,6 +28,9 @@ public static class ScenarioLoaderV2
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    private static System.Text.Json.Nodes.JsonNode? Named(System.Text.Json.Nodes.JsonNode? node, string key) => // o bloco Players não distingue maiúsculas
+        (node as System.Text.Json.Nodes.JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
     /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
@@ -182,16 +185,31 @@ public static class ScenarioLoaderV2
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
         {
             var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            // #208: a crença saiu daqui para a cultura; o número antigo não some calado
+            if (Named(Named(playersNode, "Possession"), "Belief") is not null)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {LivingWorld.Domain.Cultures.CultureTargets.PossessionBelief})");
             if (players is { Possession: null })
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
             if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
                 return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
+            if (players?.Possession.Rite?.Validate(id => world.PopulationCatalog.IsValidProfession(new LivingWorld.Domain.Population.ProfessionType(id)), id => world.Map.Catalog.IsValidResource(new LivingWorld.Domain.Geography.ResourceType(id)), ScenarioRunner.DefaultSkillsRules.Cap) is { } badRite)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Rite.{badRite}");
             if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
             if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
+            if (players is { Time.EarlyNeedDeficit: { } early } && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)");
+            if (players?.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail("Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C");
+            if (players?.Offers?.Problem() is { } unfair) // #955
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Offers.{unfair}");
+            if (players?.Impact?.Validate() is { } unfit) // #1191
+                return Result<(WorldState, WorldClock)>.Fail(unfit);
+            if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
+                return Result<(WorldState, WorldClock)>.Fail(wrong);
             world.UsePlayers(players);
         }
 

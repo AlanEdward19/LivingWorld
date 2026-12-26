@@ -234,6 +234,7 @@ public static class Illness
         if (ledger.ErrandOf(npc.Id.Value) is not null) return;
         foreach (var e in ledger.Errands) if (e.For == npc.Id.Value) return; // alguém já foi buscar o remédio (ou ele foi ao médico)
         double felt = Felt(npc, profile, ms);
+        if (c.EasedMs == 0 && Able(world, rules, npc, ms, resting: true) && SocialGifts.Seek(world, ctx, npc, c, felt, ms)) return; // #305: quem tem fé procura primeiro quem tem o dom
         if (rules.Doctor is { } doctor && c.DoctorMs == 0 && NeedsDoctor(world, doctor, npc, c, profile, felt, ms) && TryDoctor(world, ctx, rules, doctor, npc, ms, urgent: false)) return;
         if (rules.Medicine is not { } medicine || c.LastDoseMs > 0 && ms - c.LastDoseMs < medicine.EveryH * HourMs || Treated(world, npc, medicine, ms) < medicine.TakeAbove) return;
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } home) return;
@@ -259,7 +260,7 @@ public static class Illness
     /// larga o que fazia como larga para o turno; antes a ligação esperava cada uso acabar e o doente deitava com o posto fechando.</summary>
     private static bool Able(WorldState world, IllnessRules rules, Npc npc, long ms, bool resting, bool urgent = false)
     {
-        if (npc.ControllerId is not null || !npc.IsAlive || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Fainting.Holds(npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
+        if (npc.ControllerId is not null || !npc.IsAlive || world.IsHeld(npc.Id) || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Fainting.Holds(npc) || !CriticalNeeds.AtHomeNow(world, npc)) return false;
         if (!urgent && (npc.BodyTask is { Auto: false } || npc.UseQueue is { Count: > 0 })) return false;
         if (npc.CurrentAction != ActionType.Sleep) return true;
         int hour = (int)(ms % DayMs(world) / HourMs);
@@ -467,7 +468,15 @@ public static class Illness
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
         PlayerCommands.WakeNow(world, npc);
         CareerWork.EnterHome(world, ctx, npc);
-        if (errand.Kind == ErrandMedicine && rules?.Medicine is { } med && world.FindNpc(new NpcId(errand.For)) is { IsAlive: true } sick) TryDose(world, ctx, rules, med, sick, now); // trouxe o remédio: toma já
+        if (errand.Kind == ErrandMedicine && rules?.Medicine is { } med && world.FindNpc(new NpcId(errand.For)) is { IsAlive: true } sick && !world.IsHeld(sick.Id)) TryDose(world, ctx, rules, med, sick, now); // trouxe o remédio: toma já
+    }
+
+    /// <summary>#1264: pega no meio da ida ao médico ou à farmácia: acaba ali.</summary>
+    internal static void CutErrand(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Illness?.ErrandOf(npc.Id.Value) is not { } errand) return;
+        errand.BackMs = world.CurrentDate.TotalMilliseconds;
+        ErrandStep(world, ctx, npc, errand.BackMs, "ib");
     }
 
     /// <summary>Na loja: compra as doses (moeda e estoque mudam de mão, como a compra de qualquer um) e quem atende é um contato.</summary>
@@ -537,6 +546,24 @@ public static class Illness
             return e with { HoldMin = e.HoldMin - fromHold, FallMin = e.FallMin - fromFall };
         });
         if (npc.Symptoms?.Episodes.FirstOrDefault(e => e.Cause == profile.Cause) is { } now) c.EndMs = now.EndMs;
+    }
+
+    /// <summary>#305: quanto a doença da pessoa pesa agora; 0 sem doença.</summary>
+    internal static double FeltNow(WorldState world, Npc npc, long ms) => CaseOf(world, npc) is { } c && RulesOf(world)?.Find(c.Profile) is { } profile ? Felt(npc, profile, ms) : 0;
+
+    /// <summary>#305: há uma doença sentida agora que um dom ainda pode aliviar? Cada uma cede uma vez só.</summary>
+    internal static bool CanEase(WorldState world, Npc npc, long ms) =>
+        CaseOf(world, npc) is { EasedMs: 0 } c && ms >= c.OnsetMs && ms < c.EndMs && RulesOf(world)?.Find(c.Profile) is not null;
+
+    /// <summary>#305: um dom tira <paramref name="fraction"/> do que falta da doença, pelo mesmo caminho do tratamento do posto. Falso sem doença sentida, ou se ela já cedeu uma vez.</summary>
+    internal static bool Ease(WorldState world, Npc npc, double fraction, long ms)
+    {
+        if (!CanEase(world, npc, ms) || CaseOf(world, npc) is not { } c || RulesOf(world)!.Find(c.Profile) is not { } profile) return false;
+        Shorten(npc, c, profile, fraction, ms);
+        c.EasedMs = ms;
+        world.IllnessLedger().Count("eased");
+        world.IllnessChanged();
+        return true;
     }
 
     // ---------------- quem fica longe ----------------

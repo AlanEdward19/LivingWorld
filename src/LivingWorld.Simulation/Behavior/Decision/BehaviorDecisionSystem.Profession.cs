@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Scheduling;
@@ -34,7 +35,8 @@ public sealed partial class BehaviorDecisionSystem
         if (stage != LifeStage.Adult || !world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate))) return; // #532 (AD-375): nem antes da idade de ofício
         if (LivingWorld.Simulation.Careers.CareerWork.CatalogOf(world) is not null) return; // #285: com o catálogo de carreiras (o sandbox) o emprego é o da carreira (jornal, candidatura): a vaga do prédio não é tomada pela troca de ofício
 
-        if (npc.ControllerId is not null && npc.Employer is not null) return; // #923: largar o emprego é de quem conduz
+        bool asks = npc.ControllerId is not null && (npc.Employer is not null || LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)); // #923, #955: largar o emprego (e, no personagem próprio, tomar um) é de quem conduz
+        if (asks && !world.EconomyRules.Enabled) return;
 
         long now = ctx.CurrentTick;
         long cooldown = (long)JobChangeCooldownDays * world.CurrentDate.Calendar.HoursPerDay;
@@ -50,7 +52,7 @@ public sealed partial class BehaviorDecisionSystem
         // emprego que não paga não vale nada para quem trabalha: é o que faz o trabalhador sair da oficina falida
         double currentValue = current is null || !LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, current, npc.Profession)
             ? 0
-            : PersonalValue(npc, rules, catalog, labor, current);
+            : PersonalValue(npc, rules, catalog, labor, current) * PayPull(world, current);
         // E20 (AD-155): o dono não larga a própria oficina enquanto ela paga: a oficina é dele, não um emprego a trocar
         if (currentValue > 0 && current!.Owner == npc.Id && world.EconomyRules.Venture is { OwnerKeepsShop: true }) return;
 
@@ -65,11 +67,11 @@ public sealed partial class BehaviorDecisionSystem
             var workplace = candidates[i];
             if (workplace == current || workplace.Employees.Count >= workplace.MaxVacancies) continue;
             if (ProfessionFor(catalog, labor, workplace.LocationType.Id, npc.Profession) is not { } offered) continue;
-            if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, workplace, offered)) continue;
+            if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanTakeOn(world, workplace, offered, npc)) continue;
             // AD-149: a terra cheia não toma mais uma mão que não paga o que come (a mesma regra da contratação)
             if (!LivingWorld.Simulation.Economy.Production.CropSystem.LandNeedsHands(world, workplace)) continue;
 
-            double value = PersonalValue(npc, rules, catalog, labor, workplace);
+            double value = PersonalValue(npc, rules, catalog, labor, workplace) * PayPull(world, workplace);
             if (value > bestValue)
             {
                 best = workplace;
@@ -95,7 +97,22 @@ public sealed partial class BehaviorDecisionSystem
             return;
         }
 
+        if (asks)
+        {
+            LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, best, profession, current);
+            return;
+        }
         MoveToJob(ctx, npc, current, best, profession, now);
+    }
+
+    /// <summary>#955: a vaga aceita por quem um jogador conduz: a mesma troca do morador. O motivo, se ela já não está de pé.</summary>
+    internal static string? TakeJob(WorldState world, TickContext ctx, Npc npc, long workplace, int profession)
+    {
+        if (world.FindWorkplace(new WorkplaceId(workplace)) is not { Closed: false } to || to.City != npc.City) return "a oficina já não está lá";
+        if (to.Employees.Count >= to.MaxVacancies) return "a vaga já foi preenchida";
+        if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, to, new ProfessionType(profession))) return "a oficina já não tem como pagar";
+        MoveToJob(ctx, npc, npc.Employer is { } id ? world.FindWorkplace(id) : null, to, new ProfessionType(profession), ctx.CurrentTick);
+        return null;
     }
 
     private static void MoveToJob(
@@ -114,6 +131,9 @@ public sealed partial class BehaviorDecisionSystem
         npc.MarkJobChange(now);
         ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{to.Id.Value}", sourceSystem: "LaborAllocation");
     }
+
+    /// <summary>#170: a oficina que paga acima da tabela puxa gente, a que paga abaixo a perde.</summary>
+    private static double PayPull(WorldState world, Workplace workplace) => LivingWorld.Simulation.Economy.Labor.WageMarket.PmOf(world, workplace) / 1000.0;
 
     private static double PersonalValue(
         Npc npc, SkillsRules rules, EconomyCatalog catalog, LaborValueIndex labor, Workplace workplace)

@@ -102,8 +102,17 @@ internal static class Debts
 
     /// <summary>Calote: o credor perde o saldo; o devedor ganha a fama de mau pagador; o credor deixa de confiar e de gostar dele
     /// (traição, confiança a zero) e, com a justiça ligada, guarda mágoa (a dívida vira motivo de briga).</summary>
-    public static void WriteOff(WorldState world, TickContext ctx, Loan loan, long seized, string how, bool markDebtor = true)
+    public static void WriteOff(WorldState world, TickContext ctx, Loan loan, long seized, string how, bool markDebtor = true, bool? lenderWill = null, long maxBack = long.MaxValue)
     {
+        // #1187: quando um jogador conduz o credor, tomar a garantia ou ir à corte é escolha dele (true cobra, false perdoa); até lá a dívida espera
+        bool driven = !loan.FromCity && world.FindNpc(new NpcId(loan.Lender)) is { IsAlive: true, ControllerId: not null };
+        if (driven && markDebtor && lenderWill is null && Players.LifeOfferActs.AskDebt(world, loan)) return;
+        if (world.TenureOn && lenderWill != false) // #171: antes de perder o resto, a casa ou a terra em garantia e a corte
+        {
+            seized += Tenure.Pledges.Foreclose(world, ctx, loan, ordered: !driven || lenderWill == true, maxBack);
+            if (loan.Balance <= 0) { Repaid(world, ctx, loan); return; }
+            if (markDebtor && (!driven || lenderWill == true) && Tenure.Pledges.TakeToCourt(world, ctx, loan)) return;
+        }
         var rules = world.EconomyRules.Credit!;
         var book = world.CreditBook;
         long vouched = Organizations.OrganizationMechanic.DrawGuarantee(world, loan.Guarantor, Math.Max(0, loan.Balance)); // #786

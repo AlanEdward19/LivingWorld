@@ -22,9 +22,12 @@ public static class PlayerAway
     public static void Leave(WorldState world, TickContext ctx, Npc npc)
     {
         var rules = world.Players;
+        Impacts.CutShort(world, ctx, npc);
+        if (!npc.IsAlive) return; // a queda o matou: é a morte de sempre, com quem responde por ela, e não um sumiço
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
+        Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
         PowerAbsence.Leave(world, npc);

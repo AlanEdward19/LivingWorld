@@ -60,14 +60,24 @@ public static class PlayerCustody
     internal static string? ActRefusal(WorldState world, Npc npc, ActionType? action) =>
         action is null or ActionType.Idle or ActionType.Sleep or ActionType.Cry || HoldOf(world, npc) is null ? null : Refused(world, npc);
 
-    /// <summary>A interação que o tiraria dali ou que não há numa cela. Conversar, bater em quem está junto e os pedidos à corte valem.</summary>
+    /// <summary>A interação que o tiraria dali ou que não há numa cela. Conversar, bater em quem está junto, os pedidos à corte e
+    /// responder a uma proposta (#955) valem.</summary>
     internal static string? InteractRefusal(WorldState world, Npc npc, string kind) =>
         HoldOf(world, npc) is { } hold && !Allows(hold, kind) ? Refused(world, npc) : null;
 
-    private static bool Allows(Hold hold, string kind) => kind is Kind or PlayerInteractions.WillKind or "queue" or "person" or DialogueOffers.Kind
+    private static bool Allows(Hold hold, string kind) => kind is Kind or PlayerInteractions.WillKind or "queue" or "person" or DialogueOffers.Kind or LifeOffers.Kind
         || hold.WholeBuilding && kind is "object" or "stock" or "bed" or "item" or "stairs";
 
     private static string Refused(WorldState world, Npc npc) => $"{PlayerCommands.Conflict} {View(world, npc)!.Text}: não dá para sair daqui";
+
+    /// <summary>Como a pessoa está quando não sai dali ("preso", "sequestrada"...), para a frase que recusa; nulo para quem está livre.</summary>
+    internal static string? WordOf(WorldState world, Npc npc) => HoldOf(world, npc) is not { } hold ? null : hold.Court switch
+    {
+        null => Gendered.Pick("sequestrado", "sequestrada", npc.Sex),
+        { Kind: CustodyKind.Asylum } => "no asilo",
+        { Kind: CustodyKind.Hidden } => Gendered.Pick("escondido", "escondida", npc.Sex),
+        _ => Gendered.Pick("preso", "presa", npc.Sex),
+    };
 
     /// <summary>O estado de quem está preso para a tela, ou nulo para quem está livre.</summary>
     public static CustodyView? View(WorldState world, Npc npc)

@@ -403,6 +403,9 @@ public static class WorldSnapshot
         rehydrated.RestoreDayLabour( // #172: ausente = ninguém por dia nem parado
             node.TryGetPropertyValue("DayLabour", out var dayLabourNode) && dayLabourNode is not null
                 ? dayLabourNode.Deserialize<LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger>(JsonOptions) : null);
+        rehydrated.RestoreTitles( // #171: ausente = ninguém é dono de casa nem de terra
+            node.TryGetPropertyValue("Titles", out var titlesNode) && titlesNode is not null
+                ? titlesNode.Deserialize<LivingWorld.Simulation.Economy.Tenure.TitleLedger>(JsonOptions) : null);
         rehydrated.RestorePossession( // AD-197f: ausente = ninguém estranhou ninguém
             node.TryGetPropertyValue("Possession", out var possessionNode) && possessionNode is not null
                 ? possessionNode.Deserialize<LivingWorld.Simulation.Players.PossessionLedger>(JsonOptions) : null);
@@ -412,6 +415,9 @@ public static class WorldSnapshot
         rehydrated.RestoreReturnNews( // #63: ausente = nenhuma notícia de volta corre
             node.TryGetPropertyValue("ReturnNews", out var returnNewsNode) && returnNewsNode is not null
                 ? returnNewsNode.Deserialize<LivingWorld.Simulation.Players.ReturnNewsLedger>(JsonOptions) : null);
+        rehydrated.RestoreLifeOffers( // #955: ausente = nenhuma proposta a quem um jogador conduz
+            node.TryGetPropertyValue("LifeOffers", out var lifeOffersNode) && lifeOffersNode is not null
+                ? lifeOffersNode.Deserialize<LivingWorld.Simulation.Players.LifeOfferLedger>(JsonOptions) : null);
         rehydrated.RestoreDeathNews( // #144: ausente = ninguém espera notícia de morte
             node.TryGetPropertyValue("DeathNews", out var deathNewsNode) && deathNewsNode is not null
                 ? deathNewsNode.Deserialize<LivingWorld.Simulation.Cognition.DeathNewsLedger>(JsonOptions) : null);
@@ -433,6 +439,9 @@ public static class WorldSnapshot
         rehydrated.RestoreFood( // #322: ausente = a comida das casas não estraga
             node.TryGetPropertyValue("Food", out var foodNode) && foodNode is not null
                 ? foodNode.Deserialize<LivingWorld.Simulation.Objects.FoodLedger>(JsonOptions) : null);
+        rehydrated.RestoreFaith( // #305: ausente = ninguém praticou nada
+            node.TryGetPropertyValue("Faith", out var faithNode) && faithNode is not null
+                ? faithNode.Deserialize<LivingWorld.Simulation.Objects.FaithLedger>(JsonOptions) : null);
         rehydrated.RestoreIllness( // #321: ausente = ninguém adoeceu no sandbox
             node.TryGetPropertyValue("Illness", out var illnessNode) && illnessNode is not null
                 ? illnessNode.Deserialize<LivingWorld.Simulation.Objects.IllnessLedger>(JsonOptions) : null);

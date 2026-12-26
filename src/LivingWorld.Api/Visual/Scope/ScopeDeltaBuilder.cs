@@ -51,6 +51,8 @@ public static class ScopeDeltaBuilder
             WellRemoved = Removed(before.Wells, after.Wells, item => item.Id),
             FairUpserts = Changed(before.Fairs, after.Fairs, item => item.Id),
             FairRemoved = Removed(before.Fairs, after.Fairs, item => item.Id),
+            CarUpserts = Changed(before.Cars, after.Cars, item => item.Id),
+            CarRemoved = Removed(before.Cars, after.Cars, item => item.Id),
         };
     }
 
@@ -229,6 +231,7 @@ public static class LivingDeltaReducer
             Works = Merge(state.Works, delta.WorkUpserts, delta.WorkRemoved, item => item.Id),
             Wells = Merge(state.Wells, delta.WellUpserts, delta.WellRemoved, item => item.Id),
             Fairs = Merge(state.Fairs, delta.FairUpserts, delta.FairRemoved, item => item.Id),
+            Cars = Merge(state.Cars, delta.CarUpserts, delta.CarRemoved, item => item.Id),
             Tick = delta.Tick,
         };
 

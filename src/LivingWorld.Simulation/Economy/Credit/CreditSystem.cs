@@ -140,7 +140,7 @@ public sealed class CreditSystem : ISimulationSystem
         {
             var shop = world.FindWorkplace(new WorkplaceId(group.Key));
             if (shop is null || shop.Closed) continue;
-            long spare = shop.Treasury.Amount - Payroll.Due(world, shop).Sum(d => d.Wage.Amount);
+            long spare = shop.Treasury.Amount - Payroll.Total(world, shop);
             foreach (var arrear in group.OrderBy(a => a.Npc))
             {
                 if (world.FindNpc(new NpcId(arrear.Npc)) is not { IsAlive: true } worker) { book.Arrears.Remove(arrear); continue; }

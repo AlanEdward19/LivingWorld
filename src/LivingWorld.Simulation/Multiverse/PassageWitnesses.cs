@@ -57,7 +57,7 @@ internal static class PassageWitnesses
     }
 
     /// <summary>Quanto leva uma célula correndo.</summary>
-    private static long StrideMs(WorldState world) => Math.Max(50, (long)Math.Round(world.Players.CellM / world.Players.RunMaxMps * 1000));
+    internal static long StrideMs(WorldState world) => Math.Max(50, (long)Math.Round(world.Players.CellM / world.Players.RunMaxMps * 1000));
 
     private static int Cells(WorldState world, double meters) => (int)Math.Ceiling(meters / world.Players.CellM);
 
@@ -116,7 +116,7 @@ internal static class PassageWitnesses
     }
 
     /// <summary>Dá para correr até lá: no mesmo chão, a uma corrida de distância e livre para ir.</summary>
-    private static bool Reaches(WorldState world, Npc npc, Npc other) =>
+    internal static bool Reaches(WorldState world, Npc npc, Npc other) =>
         Free(world, other) && PlayerGround.InsideBuilding(world, other) == PlayerGround.InsideBuilding(world, npc) && PlayerGround.FloorOf(other) == PlayerGround.FloorOf(npc)
         && PlayerCombat.MetersBetween(world, other, npc) <= RunToM;
 
@@ -152,7 +152,7 @@ internal static class PassageWitnesses
         return witness with { Moves = witness.Moves - 1 };
     }
 
-    private static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
+    internal static bool StepToward(WorldState world, TickContext ctx, Npc who, CellCoord to)
     {
         var from = PlayerGround.PoseOf(world, who);
         if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
@@ -163,7 +163,7 @@ internal static class PassageWitnesses
 
     private static long Distance(CellCoord a, CellCoord b) => (long)(a.X - b.X) * (a.X - b.X) + (long)(a.Y - b.Y) * (a.Y - b.Y);
 
-    private static bool IsBeside(WorldState world, Npc npc, Npc other) =>
+    internal static bool IsBeside(WorldState world, Npc npc, Npc other) =>
         PlayerGround.SameLevel(npc, other) && PlayerGround.PoseOf(world, npc) is var a && PlayerGround.PoseOf(world, other) is var b
         && Math.Abs(a.X - b.X) <= 1 && Math.Abs(a.Y - b.Y) <= 1;
 

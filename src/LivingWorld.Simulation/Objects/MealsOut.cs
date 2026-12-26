@@ -30,16 +30,17 @@ public static class MealsOut
     internal static bool ChoresWait(WorldState world, Npc npc) =>
         RulesOf(world) is { ChoresWait: true } && npc.Household is { } hid && world.FindHousehold(hid) is { } household && Groceries.MealUnderWay(world, household);
 
-    /// <summary>Um lugar de comer com refeição no estoque, a caminhada até ele e o preço.</summary>
-    private readonly record struct Eatery(MealPlace Place, Workplace Store, long WalkMs, long Price);
+    /// <summary>Um lugar de comer com refeição no estoque, a caminhada até ele, a ida (#296: de carro, se é de carro que ela vai) e o preço.</summary>
+    private readonly record struct Eatery(MealPlace Place, Workplace Store, long WalkMs, long GoMs, long Price);
 
-    private static IEnumerable<Eatery> Eateries(WorldState world, MealsOutRules m, Npc npc)
+    private static IEnumerable<Eatery> Eateries(WorldState world, MealsOutRules m, Npc npc, long nowMs, bool home = true)
     {
         var meal = new ResourceType(m.Resource);
         foreach (var place in m.Places)
             foreach (var store in world.Workplaces)
-                if (!store.Closed && store.LocationType.Id == place.LocationType && store.Stock.GetValueOrDefault(meal) >= 1 && store.Prices.GetValueOrDefault(meal) is > 0 and var price)
-                    yield return new Eatery(place, store, ShopTrip.WalkToMs(world, npc, store, place.WalkMin), price);
+                if (!store.Closed && store.LocationType.Id == place.LocationType && store.Stock.GetValueOrDefault(meal) >= 1 && store.Prices.GetValueOrDefault(meal) is > 0 and var price
+                    && ShopTrip.WalkToMs(world, npc, store, place.WalkMin) is var walk)
+                    yield return new Eatery(place, store, walk, home ? ShopTrip.GoMs(world, npc, walk, 0, place.StayMin, nowMs) : walk, price);
     }
 
     // ------------------------------------------------------------------------------------------------ sair para comer
@@ -63,10 +64,10 @@ public static class MealsOut
         Eatery? best = null;
         (long AtMs, long BackMs) when = default;
         double bestScore = double.MaxValue;
-        foreach (var e in Eateries(world, m, npc))
+        foreach (var e in Eateries(world, m, npc, nowMs))
         {
-            if (e.Price > money || ShopTrip.Plan(world, npc, e.WalkMs, e.Place.StayMin, m.SlackMin, nowMs, e.Place.LocationType, hungry: reason == Empty, noMeal: true, woke: woke) is not { } plan) continue;
-            double score = e.Price + 2.0 * e.WalkMs / MinuteMs * g.MinuteCost - m.PointCoins * Worth(world, npc, e.Place, nowMs);
+            if (e.Price > money || ShopTrip.Plan(world, npc, e.GoMs, e.Place.StayMin, m.SlackMin, nowMs, e.Place.LocationType, hungry: reason == Empty, noMeal: true, woke: woke) is not { } plan) continue;
+            double score = e.Price + 2.0 * e.GoMs / MinuteMs * g.MinuteCost - m.PointCoins * Worth(world, npc, e.Place, nowMs);
             if (score < bestScore) (best, when, bestScore) = (e, plan, score);
         }
 
@@ -98,19 +99,19 @@ public static class MealsOut
         world.FoodLedger().Out++;
         world.FoodChanged();
         Wardrobe.Outing(world, npc, nowMs, to.Store.Location);
-        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, to.Store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "ga", "gb", nowMs, to.Store.Location, to.Store, to.WalkMs);
         string? text = reason switch { Empty => "eatOutEmpty", NoTime => "eatOutTime", Tired => "eatOutTired", _ => null };
         if (text is not null) Groceries.Say(world, npc, nowMs, text, 0, 0, Groceries.PlaceName(world, to.Store));
     }
 
-    /// <summary>Os lugares de comer que o corpo do jogador pode escolher agora (abertos na chegada, com volta antes do turno): o tipo, o nome, o preço e os minutos a pé.</summary>
-    public static IReadOnlyList<(int Type, string Name, long Price, int WalkMin)> Offers(WorldState world, Npc npc, long nowMs)
+    /// <summary>Os lugares de comer que o corpo do jogador pode escolher agora (abertos na chegada, com volta antes do turno): o tipo, o nome, o preço, os minutos da ida e se é de carro (#296).</summary>
+    public static IReadOnlyList<(int Type, string Name, long Price, int GoMin, bool Car)> Offers(WorldState world, Npc npc, long nowMs)
     {
         if (RulesOf(world) is not { } m) return [];
-        var list = new List<(int, string, long, int)>();
-        foreach (var e in Eateries(world, m, npc))
-            if (ShopTrip.Plan(world, npc, e.WalkMs, e.Place.StayMin, m.SlackMin, nowMs, e.Place.LocationType, ordered: true) is not null)
-                list.Add((e.Place.LocationType, Groceries.PlaceName(world, e.Store), e.Price, (int)Math.Ceiling(e.WalkMs / (double)MinuteMs)));
+        var list = new List<(int, string, long, int, bool)>();
+        foreach (var e in Eateries(world, m, npc, nowMs))
+            if (ShopTrip.Plan(world, npc, e.GoMs, e.Place.StayMin, m.SlackMin, nowMs, e.Place.LocationType, ordered: true) is not null)
+                list.Add((e.Place.LocationType, Groceries.PlaceName(world, e.Store), e.Price, (int)Math.Ceiling(e.GoMs / (double)MinuteMs), e.GoMs < e.WalkMs));
         return list;
     }
 
@@ -122,12 +123,12 @@ public static class MealsOut
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || FoodSpoilage.Open(world, household, nowMs) is not { } house) return "sem casa";
         if (house.Trip is not null) return "alguém da casa já saiu para comprar ou comer";
         if (!CriticalNeeds.AtHomeNow(world, npc)) return "precisa estar em casa (a ida sai da porta de casa)";
-        foreach (var e in Eateries(world, m, npc))
+        foreach (var e in Eateries(world, m, npc, nowMs))
         {
             if (e.Place.LocationType != locationType) continue;
             if (npc.Wallet.Amount < e.Price) return $"a refeição custa {e.Price}";
-            if (ShopTrip.Plan(world, npc, e.WalkMs, e.Place.StayMin, m.SlackMin, nowMs, locationType, ordered: true) is not { } plan)
-                return CareerWork.PlaceIsOpen(world, careers, locationType, nowMs + e.WalkMs) ? "não dá tempo antes do turno" : "está fechado na chegada";
+            if (ShopTrip.Plan(world, npc, e.GoMs, e.Place.StayMin, m.SlackMin, nowMs, locationType, ordered: true) is not { } plan)
+                return CareerWork.PlaceIsOpen(world, careers, locationType, nowMs + e.GoMs) ? "não dá tempo antes do turno" : "está fechado na chegada";
             Begin(world, ctx, npc, house, e, plan, Ordered, nowMs);
             return null;
         }
@@ -317,7 +318,7 @@ public static class MealsOut
         bool faint = plate is not null && CriticalNeeds.RulesOf(world) is { } body && body.Below.TryGetValue(Hunger, out double low) && (HomeLife.Value(world, npc, Hunger, nowMs) ?? 100) < low;
         long money = !faint && npc.Household is { } own && world.FindHousehold(own) is { } family && Groceries.RulesOf(world)?.Groceries is { } g ? Affordable(world, g, npc, family, Empty, atMs) : npc.Wallet.Amount; // a comida da casa até a renda vem antes
         if (CareerWork.CatalogOf(world) is { } careers)
-            foreach (var e in Eateries(world, m, npc))
+            foreach (var e in Eateries(world, m, npc, nowMs, home: false))
                 if (e.Price <= money && CareerWork.PlaceIsOpen(world, careers, e.Place.LocationType, atMs) && (best is not { } b || e.Price < b.Price)) best = e;
         if (best is { } to && Pay(world, npc, to.Store, m.Resource, 1) is { } coins)
         {

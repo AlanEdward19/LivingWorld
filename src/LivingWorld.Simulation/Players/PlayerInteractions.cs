@@ -45,6 +45,10 @@ public sealed record InteractionOffer(
     /// <summary>#209 (pessoa): o corpo a conhece, mas quem o possui ainda não sabe o nome (o <c>Label</c> diz isso no lugar dele).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Unnamed { get; init; }
+
+    /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LifeOfferView? Proposal { get; init; }
 }
 
 /// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
@@ -152,9 +156,11 @@ public static partial class PlayerInteractions
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
+        LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
         if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
             offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
+        PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
@@ -185,10 +191,13 @@ public static partial class PlayerInteractions
         int? resourceId = null, long? quantity = null)
     {
         if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
+        if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
+        if (kind == LifeOffers.Kind) return LifeAnswered(LifeOffers.Answer(world, ctx, npc, id, verb), kind, id, verb); // #955
+        if (kind == LifeRequests.Kind) return LifeAsked(world, ctx, npc, id, verb);
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -360,11 +369,11 @@ public static partial class PlayerInteractions
     private static Result<InteractionResult> Talk(WorldState world, Npc npc, Npc other, InteractionOffer offer)
     {
         long hours = world.CurrentDate.TotalHours;
-        var toward = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var bond) ? bond : null;
         var decision = LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.Evaluate(other, world.NeedsRules,
-            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules, toward, hours);
+            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
+            LivingWorld.Simulation.Llm.Hostility.Against(world, other, npc, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules), hours);
         if (decision.Result != LivingWorld.Domain.Llm.ConversationStartDecision.Accepted)
-            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}");
+            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}{(decision.Why is { } why ? $": {why}" : "")}");
         foreach (var key in new[] { new RelationshipKey(npc.Id, other.Id), new RelationshipKey(other.Id, npc.Id) })
         {
             var relationship = world.GetOrCreateRelationship(key, hours);
@@ -385,7 +394,7 @@ public static partial class PlayerInteractions
     private static int Chebyshev(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>Casa própria: não é vaga de hospedagem (essas são da oficina que aluga).</summary>
-    private static bool OwnedHome(WorldState world, BuildingId dwelling) =>
+    internal static bool OwnedHome(WorldState world, BuildingId dwelling) =>
         world.FindBuilding(dwelling) is { } building
         && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null);
 

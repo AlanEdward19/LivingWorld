@@ -96,6 +96,8 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? SocialNote = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool SocialBusy = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null,
+    // #208, só acréscimo: o ritual sobre este corpo, ou o que ele pediu para alguém: quem vem, o que começou e como (e por que) acabou
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.RiteNote? RiteNote = null,
     // #262, só acréscimo: o humor (nota, emoção dominante, momentos com causa e tempo, aspiração, desejos); omitido sem catálogo de humor
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.MoodView? Mood = null,
     // #263, só acréscimo: o emprego (cargo, salário, horário, próximo turno, desempenho), as contas abertas da casa, os avisos e as vagas achadas; omitido sem carreira no mundo
@@ -115,6 +117,8 @@ public sealed record NpcInspectionDto(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcPackDto? Pack = null,
     // #449 (AD-348), só acréscimo: o ofício que a pessoa deixou e desde quando tem o atual; omitido em quem nunca trocou de ofício
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] NpcTradeHistoryDto? TradeHistory = null,
+    // #305, só acréscimo: a fé da pessoa (a faixa, o nível de 0 a 100) e os dons que ela oferece a quem está doente; omitido no mundo sem o bloco Faith
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.FaithView? Faith = null,
     // #534, só acréscimo: o nome do ofício no gênero da pessoa ("Lavradora"), pelos nomes do período; a API o põe, omitido sem nome
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? ProfessionName = null);
 

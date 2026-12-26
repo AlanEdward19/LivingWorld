@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -111,6 +112,7 @@ public static class PowerWitness
             bool through = SeeThroughMechanic.Exists(world);
             present = present.Union(Around(world, here, sight).Where(n => InView(world, n, offender, here, inside, sight, through)));
         }
+        if (world.Players.Fast is not null) present = present.Where(n => HighSpeed.Recognizes(world, n, offender)); // #1163: quem só viu um rastro não sabe quem foi
         return present.OrderBy(n => n.Id.Value).ToList();
     }
 
@@ -156,7 +158,7 @@ public static class PowerWitness
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;
@@ -204,8 +206,9 @@ public static class PowerWitness
                     new LifeEventImpact(60, Fear: 0.6));
                 break;
             case PowerReactionKind.Awe:
-                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0),
+                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0) * FaithMechanic.AweOf(world, observer, ctx.CurrentMs), // #305: quem crê se admira mais
                     new LifeEventImpact(60, Joy: 0.4));
+                FaithMechanic.Practiced(world, observer, Domain.Objects.FaithRules.Witness, ctx.CurrentMs);
                 Bond(RelationshipEventType.Help);
                 break;
             default:
