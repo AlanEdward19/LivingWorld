@@ -35,10 +35,10 @@
     "MostBeliefs": 1
   },
   "6": {
-    "MeanPerAdult": 1026,
+    "MeanPerAdult": 1012,
     "Most": 12,
-    "WithPlace": 5,
-    "Beliefs": 7,
+    "WithPlace": 7,
+    "Beliefs": 5,
     "MostBeliefs": 1
   },
   "7": {
@@ -91,9 +91,9 @@
     "MostBeliefs": 1
   },
   "14": {
-    "MeanPerAdult": 1039,
+    "MeanPerAdult": 1054,
     "Most": 12,
-    "WithPlace": 1,
+    "WithPlace": 2,
     "Beliefs": 2,
     "MostBeliefs": 1
   },
@@ -105,10 +105,10 @@
     "MostBeliefs": 1
   },
   "16": {
-    "MeanPerAdult": 950,
+    "MeanPerAdult": 948,
     "Most": 12,
     "WithPlace": 3,
-    "Beliefs": 4,
+    "Beliefs": 5,
     "MostBeliefs": 1
   },
   "17": {
@@ -133,10 +133,10 @@
     "MostBeliefs": 2
   },
   "20": {
-    "MeanPerAdult": 931,
+    "MeanPerAdult": 940,
     "Most": 12,
-    "WithPlace": 3,
-    "Beliefs": 3,
+    "WithPlace": 4,
+    "Beliefs": 2,
     "MostBeliefs": 1
   }
 }
