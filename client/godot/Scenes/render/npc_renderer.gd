@@ -1561,6 +1561,9 @@ func _keep_place(by: float, seen: Callable) -> void:
 			var spent := minf(walk.early, by)
 			walk.from_tick += spent
 			walk.early -= spent
+			walk._last_tick += spent # #615: o salto do relógio não é tempo de pé: contava duas vezes e puxava para trás quem esperava
+			if spent > 0.0: # #615: o motor já o alcançou nesse tanto: a espera encurta
+				walk.halt = minf(walk.halt, maxf(walk.due - walk.from_tick, 0.0))
 		elif seen.call(nodes[id]):
 			walk.from_tick += by
 			walk.early -= by

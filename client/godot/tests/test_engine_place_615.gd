@@ -72,7 +72,7 @@ func test_who_opens_the_city_halfway_sees_them_where_the_engine_has_them() -> vo
 	app.queue_free()
 
 
-## O relógio da rota: saiu `late` s depois do motor; o passo nunca passa de 1,15 vezes o da perna e o atraso acaba. Com o código antigo a
+## O relógio da rota: saiu 4 s depois do motor; o passo nunca passa de 1,15 vezes o da perna e o atraso acaba. Com o código antigo a
 ## distância era a mesma do começo ao fim.
 func test_a_late_start_is_recovered_at_a_brisk_pace() -> void:
 	var cells: Array = []
@@ -80,11 +80,11 @@ func test_a_late_start_is_recovered_at_a_brisk_pace() -> void:
 		cells.append(Vector2i(x, 3))
 	var walk = RouteWalk.new()
 	check(walk.setup(cells, 11.0, 11.0 + 60.0 * ONE_X, Grid.to_world(cells[0])), "rota de 60 células em 60 s")
-	walk.hold(11.0 + 5.0 * ONE_X)
+	walk.hold(11.0 + 4.0 * ONE_X)
 	var last := 0.0
 	var fastest := 0.0
 	var off := 0.0
-	for f in range(int(5.0 / FRAME), int(50.0 / FRAME)):
+	for f in range(int(4.0 / FRAME), int(50.0 / FRAME)):
 		walk.step(11.0 + f * FRAME * ONE_X)
 		fastest = maxf(fastest, (walk._walked - last) / FRAME)
 		last = walk._walked

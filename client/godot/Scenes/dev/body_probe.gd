@@ -54,6 +54,62 @@ static func run(app: Node, arg: String) -> void:
 			print("bodies-pior: %s %.2f m id=%d %s %s %s" % [label, entry[0], entry[1], entry[2], "andando" if entry[3] else "parado", entry[4]])
 
 
+## #615: `slowwalk:<segundos>[,rótulo]`: quadro a quadro, o tempo (de mundo) que cada um passa a andar a menos de SLOW_MPS sem estar de pé, por
+## motivo: `adiantado` (espera o motor), `cede` a passagem, ou `perna` (o passo que o motor deu à rota já é esse).
+const SLOW_MPS := 0.8
+
+
+static func slow(app: Node, arg: String) -> void:
+	var label := arg.get_slice(",", 1) if "," in arg else ""
+	var npcs = app.world_view.npcs
+	var last := {} # id -> [rota, andado]
+	var runs := {} # id -> [motivo, segundos]
+	var ended := {"adiantado": [], "cede": [], "perna": []}
+	var walked_s := 0.0
+	var stood_s := 0.0
+	var tick: float = npcs.clock.tick
+	var until := Time.get_ticks_msec() + int(float(arg.get_slice(",", 0)) * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await app.get_tree().process_frame
+		var dt: float = (npcs.clock.tick - tick) * 3600.0
+		tick = npcs.clock.tick
+		if dt <= 0.0:
+			continue
+		for id in npcs.nodes:
+			var walk = npcs.nodes[id].walk
+			var why := ""
+			if walk != null and not walk.done and not npcs.interior_hidden.has(id):
+				var was = last.get(id)
+				if was != null and was[0] == walk and walk._walked > 0.0:
+					var mps: float = (walk._walked - was[1]) * Grid.cell_meters / dt
+					if walk.waiting:
+						stood_s += dt
+					else:
+						walked_s += dt
+						if mps < SLOW_MPS:
+							why = "perna" if walk.pace_mps() < SLOW_MPS + 0.02 else ("cede" if walk.give > 0.0 or walk.halt > 0.0 else "adiantado")
+				last[id] = [walk, walk._walked]
+			else:
+				last.erase(id)
+			if runs.has(id) and runs[id][0] != why:
+				ended[runs[id][0]].append(runs[id][1])
+				runs.erase(id)
+			if why != "":
+				runs[id] = [why, float(runs[id][1]) + dt if runs.has(id) else dt]
+	for id in runs:
+		ended[runs[id][0]].append(runs[id][1])
+	var text := ""
+	for why in ended:
+		var spans: Array = ended[why]
+		spans.sort()
+		var sum := 0.0
+		for s in spans:
+			sum += s
+		text += " | %s: %d vezes, %.1f s (%.2f%%), p95 %.2f s, max %.2f s" % [why, spans.size(), sum, 100.0 * sum / maxf(walked_s, 0.01),
+			spans[int(spans.size() * 0.95)] if not spans.is_empty() else 0.0, spans[-1] if not spans.is_empty() else 0.0]
+	print("slowwalk: %s andando=%.0f s de_pe=%.0f s%s" % [label, walked_s, stood_s, text])
+
+
 static func _drawn(npcs) -> Dictionary:
 	var out := {}
 	for id in npcs.nodes:

@@ -118,6 +118,8 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			await app.clock_panel.refresh()
 		"bodies": # #615: `bodies:<s>[,rótulo]`: a distância entre onde cada um está desenhado e onde o motor o tem
 			await preload("res://Scenes/dev/body_probe.gd").run(app, arg)
+		"slowwalk": # #615: `slowwalk:<s>[,rótulo]`: quanto tempo alguém anda a menos de 0,8 m/s, e por quê
+			await preload("res://Scenes/dev/body_probe.gd").slow(app, arg)
 		"creatorlook": # `creatorlook:<semente>`: o "Tudo aleatório" do criador com o sorteio semeado (a mesma pessoa em toda gravação)
 			var designer = app.creator.designer
 			designer._rng.seed = int(arg)

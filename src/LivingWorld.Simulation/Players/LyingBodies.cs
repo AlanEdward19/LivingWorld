@@ -33,7 +33,8 @@ public static class LyingBodies
         long now = world.CurrentDate.TotalMilliseconds;
         return new LyingBody(npc.Id.Value, now, now + rules.Hours * WorldMillis.PerHour, Milli(x), Milli(y))
         {
-            WayX = (int)Milli(wx), WayY = (int)Milli(wy),
+            WayX = (int)Milli(wx),
+            WayY = (int)Milli(wy),
             Inside = PlayerGround.InsideBuilding(world, npc) is { } building && npc.Interior is { } inside && inside.Building.Value == building ? inside with { Walk = null } : null,
         };
     }
