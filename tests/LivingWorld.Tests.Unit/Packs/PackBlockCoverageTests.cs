@@ -20,6 +20,7 @@ public class PackBlockCoverageTests
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),
+        ["CultureValues"] = new("""{"Axes":[{"Id":"apego"}],"Cultures":[{"Culture":1,"Values":{"apego":70}}],"Effects":[{"Target":"belief.possession","Axis":"apego","Weight":0.1}],"Experiences":[]}"""),
         ["PoolLife"] = new("""{"Families":{"ChildMaxAge":19},"Memories":{"MinAgeYears":9}}"""),
         ["TownHistory"] = new("""{"Events":[{"Milestone":"founded","Weight":0.8}]}""", "\"TownHistory.Events/founded\""),
         ["Multiverse"] = new("""{"AbandonDays":7,"Travel":{"DriftDays":3},"Artifacts":[{"ResourceId":1,"Consumed":true}],"Passages":[{"Id":"p","Resources":[1],"Prepare":{"Ms":2000,"Breaks":{"Energy":{}}},"Open":{"Breaks":{"Energy":{}}}}]}"""),

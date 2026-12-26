@@ -765,7 +765,7 @@ public class DailyCar296Tests
         {
             if (when == OffMap) Assert.Contains("o carro saiu com Marina: volta", DailyCar.Out(world, home)); // só o que a casa sabe
             Assert.Equal(0, marina.Id.Value); // os ids começam em 0: ninguém é -1
-            Assert.Equal(CarProjector.NoDriver, CarProjector.InCity(world, home.City).Single(c => c.Id == home.Id.Value).Trip!.Driver);
+            Assert.Equal(-1, CarProjector.InCity(world, home.City).Single(c => c.Id == home.Id.Value).Trip!.Driver);
             Assert.True(HomeView.Of(world, run.Rafael)!.Haul!.Car is { Driving: false, Driver: < 0 }, "sem ninguém ao volante");
         }
 
