@@ -64,7 +64,8 @@ public static class PlayerGround
     /// fino, o ponto da rota; senão o lugar dele.</summary>
     public static CellCoord PoseOf(WorldState world, Npc npc)
     {
-        if (npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(world, npc) is { } carrier) return PoseOf(world, carrier); // #201: no colo
+        // #201: no colo, a caminho; no passo fino, também ao lado dele no posto a que a ida o levou (#772)
+        if (npc.CarriedBy is not null && (world.FineTime ? Population.Family.ChildCare.BearerOf(world, npc) : Population.Family.ChildCare.OnTheWayWith(world, npc)) is { } bearer) return PoseOf(world, bearer);
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
             return new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
         return world.FineTime && npc.CurrentAction == ActionType.Travel

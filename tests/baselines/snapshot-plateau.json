@@ -1,111 +1,111 @@
 {
   "Relationships": {
-    "BytesPerAlive": 30.8,
-    "SlopePerYear": 0.00258,
-    "SlopeError": 0.00036
+    "BytesPerAlive": 30.9,
+    "SlopePerYear": 0.00246,
+    "SlopeError": 0.00045
   },
   "Sections": {
     "ActionCatalog": {
-      "BytesPerAlive": 11.1,
+      "BytesPerAlive": 11,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 1241
     },
     "AgricultureRules": {
-      "BytesPerAlive": 7.3,
+      "BytesPerAlive": 7.2,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 813
     },
     "AnimalSpeciesRules": {
-      "BytesPerAlive": 6.9,
+      "BytesPerAlive": 6.8,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 767
     },
     "BodyRules": {
-      "BytesPerAlive": 33.2,
+      "BytesPerAlive": 32.7,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 3708
     },
     "BrainRules": {
-      "BytesPerAlive": 5.9,
+      "BytesPerAlive": 5.8,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 657
     },
     "Buildings": {
-      "BytesPerAlive": 106.2,
-      "SlopePerYear": -0.0011,
-      "SlopeError": 0.00129
+      "BytesPerAlive": 104.8,
+      "SlopePerYear": -0.0021,
+      "SlopeError": 0.0018
     },
     "Careers": {
-      "BytesPerAlive": 20.5,
-      "SlopePerYear": -0.00174,
-      "SlopeError": 0.00123
+      "BytesPerAlive": 20.8,
+      "SlopePerYear": -0.00238,
+      "SlopeError": 0.00113
     },
     "Cities": {
       "BytesPerAlive": 4.4,
-      "SlopePerYear": -0,
-      "SlopeError": 0,
-      "FixedBytes": 485.5
+      "SlopePerYear": 1E-05,
+      "SlopeError": 1E-05,
+      "FixedBytes": 503.1
     },
     "CityRules": {
-      "BytesPerAlive": 44.6,
+      "BytesPerAlive": 43.9,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 4969
     },
     "ClimateRules": {
-      "BytesPerAlive": 20.8,
+      "BytesPerAlive": 20.5,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 2322
     },
     "ClimateYears": {
-      "BytesPerAlive": 228.7,
+      "BytesPerAlive": 225,
       "SlopePerYear": -0,
       "SlopeError": 2E-05,
       "FixedBytes": 25498.3
     },
     "ColdArchive": {
-      "BytesPerAlive": 765.2,
-      "SlopePerYear": 0.01445,
-      "SlopeError": 0.00164
+      "BytesPerAlive": 742,
+      "SlopePerYear": 0.01323,
+      "SlopeError": 0.00208
     },
     "Credit": {
-      "BytesPerAlive": 4.7,
-      "SlopePerYear": 0.00608,
-      "SlopeError": 0.00521
+      "BytesPerAlive": 4.5,
+      "SlopePerYear": -0.00357,
+      "SlopeError": 0.00355
     },
     "Crime": {
-      "BytesPerAlive": 74.9,
-      "SlopePerYear": 0.00124,
-      "SlopeError": 0.00137
+      "BytesPerAlive": 71.8,
+      "SlopePerYear": 0.00132,
+      "SlopeError": 0.00156
     },
     "CrimeRules": {
-      "BytesPerAlive": 31,
+      "BytesPerAlive": 30.5,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 3461
     },
     "CropBatches": {
-      "BytesPerAlive": 3.2,
+      "BytesPerAlive": 3.1,
       "SlopePerYear": 1E-05,
       "SlopeError": 1E-05,
       "FixedBytes": 352.1
     },
     "DiseaseRules": {
-      "BytesPerAlive": 77.7,
+      "BytesPerAlive": 76.5,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 8664
     },
     "Diseases": {
-      "BytesPerAlive": 21.2,
-      "SlopePerYear": 0.0007,
-      "SlopeError": 0.00471
+      "BytesPerAlive": 18.3,
+      "SlopePerYear": 0.00161,
+      "SlopeError": 0.00404
     },
     "EconomyCatalog": {
       "BytesPerAlive": 3.1,
@@ -114,7 +114,7 @@
       "FixedBytes": 351
     },
     "EconomyRules": {
-      "BytesPerAlive": 27.3,
+      "BytesPerAlive": 26.8,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 3039
@@ -126,96 +126,96 @@
       "FixedBytes": 281
     },
     "FamilyRules": {
-      "BytesPerAlive": 48.2,
+      "BytesPerAlive": 47.9,
       "SlopePerYear": 0,
       "SlopeError": 0,
-      "FixedBytes": 5376
+      "FixedBytes": 5426
     },
     "Fauna": {
-      "BytesPerAlive": 746.3,
-      "SlopePerYear": -0.0261,
-      "SlopeError": 0.01234
+      "BytesPerAlive": 959.4,
+      "SlopePerYear": -0.02293,
+      "SlopeError": 0.01128
     },
     "Flora": {
-      "BytesPerAlive": 616.4,
+      "BytesPerAlive": 606,
       "SlopePerYear": 0.00024,
       "SlopeError": 2E-05,
       "FixedBytes": 68676
     },
     "Ground": {
-      "BytesPerAlive": 900.2,
-      "SlopePerYear": 0.0004,
-      "SlopeError": 0.0011
+      "BytesPerAlive": 906.9,
+      "SlopePerYear": -0.00071,
+      "SlopeError": 0.00097
     },
     "Honor": {
-      "BytesPerAlive": 63.8,
-      "SlopePerYear": -0.00107,
-      "SlopeError": 0.0009
+      "BytesPerAlive": 62.7,
+      "SlopePerYear": -0.00179,
+      "SlopeError": 0.00068
     },
     "Households": {
-      "BytesPerAlive": 96.4,
-      "SlopePerYear": -0.00122,
-      "SlopeError": 0.00046
+      "BytesPerAlive": 95.8,
+      "SlopePerYear": -0.00131,
+      "SlopeError": 0.00059
     },
     "Immunities": {
-      "BytesPerAlive": 60.7,
-      "SlopePerYear": 0.00303,
-      "SlopeError": 0.00144
+      "BytesPerAlive": 60.2,
+      "SlopePerYear": 0.00332,
+      "SlopeError": 0.00088
     },
     "Infections": {
-      "BytesPerAlive": 7.4,
-      "SlopePerYear": 0.00757,
-      "SlopeError": 0.00478
+      "BytesPerAlive": 7.7,
+      "SlopePerYear": 0.00256,
+      "SlopeError": 0.00357
     },
     "Invention": {
-      "BytesPerAlive": 136.9,
-      "SlopePerYear": 0.00746,
-      "SlopeError": 0.00244
+      "BytesPerAlive": 120.7,
+      "SlopePerYear": 0.00241,
+      "SlopeError": 0.00207
     },
     "InventionRules": {
-      "BytesPerAlive": 32.5,
+      "BytesPerAlive": 32,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 3622
     },
     "LaborOfDay": {
-      "BytesPerAlive": 5,
-      "SlopePerYear": -0.00107,
-      "SlopeError": 0.00168
+      "BytesPerAlive": 4.8,
+      "SlopePerYear": -0.00258,
+      "SlopeError": 0.00274
     },
     "Map": {
-      "BytesPerAlive": 7971.6,
+      "BytesPerAlive": 7845.5,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 888995.6
     },
     "NaturalWaterRules": {
-      "BytesPerAlive": 2.8,
+      "BytesPerAlive": 2.7,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 309
     },
     "NeedsRules": {
-      "BytesPerAlive": 56,
+      "BytesPerAlive": 55.1,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 6247
     },
     "Npcs": {
-      "BytesPerAlive": 6535.6,
-      "SlopePerYear": 0.00265,
-      "SlopeError": 0.00036
+      "BytesPerAlive": 6543.9,
+      "SlopePerYear": 0.00222,
+      "SlopeError": 0.00046
     },
     "OntogenyRules": {
-      "BytesPerAlive": 33.7,
+      "BytesPerAlive": 33.2,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 3760
     },
     "PendingEvents": {
       "BytesPerAlive": 4,
-      "SlopePerYear": 0.00412,
-      "SlopeError": 0.00191
+      "SlopePerYear": 0.00132,
+      "SlopeError": 0.00193
     },
     "PendingNpcWakes": {
       "BytesPerAlive": 54,
@@ -223,20 +223,20 @@
       "SlopeError": 0
     },
     "PopulationRules": {
-      "BytesPerAlive": 13.7,
+      "BytesPerAlive": 13.4,
       "SlopePerYear": 0,
       "SlopeError": 0,
       "FixedBytes": 1523
     },
     "Relationships": {
-      "BytesPerAlive": 3369.9,
-      "SlopePerYear": 0.00246,
-      "SlopeError": 0.00035
+      "BytesPerAlive": 3374,
+      "SlopePerYear": 0.00233,
+      "SlopeError": 0.00043
     },
     "StringTable": {
       "BytesPerAlive": 4.7,
-      "SlopePerYear": -0.00202,
-      "SlopeError": 0.00111
+      "SlopePerYear": -0.00376,
+      "SlopeError": 0.00125
     },
     "TheftRules": {
       "BytesPerAlive": 4,
@@ -245,31 +245,31 @@
       "FixedBytes": 449
     },
     "Titles": {
-      "BytesPerAlive": 104.6,
-      "SlopePerYear": -0.00199,
-      "SlopeError": 0.00127
+      "BytesPerAlive": 103.3,
+      "SlopePerYear": -0.00334,
+      "SlopeError": 0.00165
     },
     "TradeLedger": {
-      "BytesPerAlive": 353.7,
-      "SlopePerYear": -0.00249,
-      "SlopeError": 0.00125
+      "BytesPerAlive": 347.4,
+      "SlopePerYear": -0.00409,
+      "SlopeError": 0.00151
     },
     "TreasuryLedger": {
-      "BytesPerAlive": 106.6,
-      "SlopePerYear": 0.00019,
-      "SlopeError": 5E-05,
-      "FixedBytes": 11891.5
+      "BytesPerAlive": 105,
+      "SlopePerYear": 0.00026,
+      "SlopeError": 7E-05,
+      "FixedBytes": 11915.2
     },
     "Weather": {
-      "BytesPerAlive": 682,
+      "BytesPerAlive": 671.2,
       "SlopePerYear": 2E-05,
       "SlopeError": 1E-05,
       "FixedBytes": 76058.6
     },
     "Workplaces": {
-      "BytesPerAlive": 38.3,
-      "SlopePerYear": -0.00186,
-      "SlopeError": 0.00086
+      "BytesPerAlive": 37.6,
+      "SlopePerYear": -0.0022,
+      "SlopeError": 0.00129
     }
   }
 }

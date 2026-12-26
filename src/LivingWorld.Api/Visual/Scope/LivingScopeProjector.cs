@@ -274,7 +274,8 @@ public static class LivingScopeProjector
     /// <summary>#223: onde o corpo fica desenhado. Quem trabalha no prédio do ofício fica no posto que o motor lhe deu (a célula do campo
     /// ou do piso, com lotação por célula) em vez de no ladrilho do prédio inteiro; o resto, no lugar de sempre.</summary>
     private static CellCoord StandOf(WorldState world, Npc npc) =>
-        npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
+        npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.BearerOf(world, npc) is { } bearer ? StandOf(world, bearer) // #201: a pequena fica com quem a tem
+        : npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
             ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
             : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
 

@@ -189,6 +189,14 @@ public sealed class GaleTests
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 var pose = PlayerGround.PoseOf(world, npc);
+                if (npc.CarriedBy is { } arms) // #201: a do colo não anda: está onde está quem a leva, e é o passo dele que se mede
+                {
+                    var who = world.FindNpc(new NpcId(arms))!;
+                    Assert.True(PlayerGround.PoseOf(world, who) == pose, $"{s} s, {npc.Id} {npc.CurrentAction} {npc.CurrentLocation} {npc.Interior} pose {pose}; quem leva {who.CurrentAction} {who.CurrentLocation} {who.Interior} pose {PlayerGround.PoseOf(world, who)}");
+                    last.Remove(npc.Id.Value);
+                    continue;
+                }
+
                 if (last.TryGetValue(npc.Id.Value, out var was) && was.Outside)
                 {
                     double Meters(CellCoord to) => Math.Sqrt(Math.Pow(to.X - was.Pose.X, 2) + Math.Pow(to.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;

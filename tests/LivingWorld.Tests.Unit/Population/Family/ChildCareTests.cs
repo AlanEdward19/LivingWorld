@@ -401,6 +401,26 @@ public class ChildCareTests
         Assert.Equal(home.Location, PlayerGround.PoseOf(world, child));
     }
 
+    /// <summary>#772: a ida ao trabalho acaba no posto, que fica longe da entrada (na lavoura, até 48 células): a pequena que a mãe levou está com ela, no
+    /// motor e no desenho. Antes ficava na entrada.</summary>
+    [Fact]
+    public void At_the_post_the_child_is_beside_who_took_it()
+    {
+        var (world, _, mother, child, far) = House(SmallChildRules.Default);
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        new WorldClock([]).Tick(world, 600_000);
+        var field = world.Buildings.First(b => b.Position is not null);
+        mother.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
+        mother.EnterBuilding(field.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(-9, -9)); // o posto no campo, fora da planta
+        var post = new CellCoord(field.Position!.Value.X - 9, field.Position.Value.Y - 9);
+        Assert.Equal((far, far), (mother.CurrentLocation, child.CurrentLocation));
+        Assert.Equal((post, post), (PlayerGround.PoseOf(world, mother), PlayerGround.PoseOf(world, child)));
+        var seen = LivingWorld.Api.Visual.Scope.LivingScopeProjector.Build(world, new LivingWorld.Api.Visual.Scope.VisualScope(
+            LivingWorld.Api.Visual.Scope.VisualScopeKind.City, mother.City.Value.ToString()));
+        Assert.Equal((post, post), (seen.Npcs.Single(n => n.Id == mother.Id).Location, seen.Npcs.Single(n => n.Id == child.Id).Location));
+    }
+
     /// <summary>Quem larga a viagem no meio (o vendaval, um susto, um jogador que passa a conduzir) para onde o corpo está: a do colo para com ele, não
     /// volta sozinha para o ponto de partida; e quem segue a pé conduzido a leva até em casa.</summary>
     [Fact]
