@@ -74,7 +74,7 @@ public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, lon
 /// <c>ReachM</c> a distância (m) da porta da loja ou da casa em que se pega e se deixa a carga. Sem o bloco, comprar põe o móvel na casa de uma vez (o mundo de antes).</summary>
 public sealed record HomeHaul(
     HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25,
-    HomeHaulChoice? Choice = null)
+    HomeHaulChoice? Choice = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeDaily? Daily = null)
 {
     public HomeHeft? HeftOf(string objectId) => Heft.GetValueOrDefault(objectId);
     public HomeVehicle? Vehicle(string id) => Vehicles.FirstOrDefault(v => v.Id == id);
@@ -85,6 +85,11 @@ public sealed record HomeHaul(
 /// <c>StayMin</c> no balcão (e, de carro, para pôr e tirar do porta-malas); sem dar para ir agora, o pedido espera até <c>WaitHours</c> antes de virar entrega (também o prazo do morador que trabalha na
 /// loja e leva a peça pequena na volta do turno). Sem o bloco, o plano sempre pede a entrega (o mundo de antes).</summary>
 public sealed record HomeHaulChoice(int WalkMaxMin = 20, double IdleCoinsPerHour = 4, int StayMin = 5, int WaitHours = 30);
+
+/// <summary>#296: o carro da casa no dia a dia (<c>Home.haul.daily</c>): a pessoa vai de carro se a caminhada passa de <c>MinWalkMin</c> minutos; com a compra de <c>LoadUnits</c> ou mais, ou na chuva, basta passar de
+/// <c>ShortWalkMin</c>. <c>ParkMin</c>: entrar, sair da vaga e estacionar; <c>StreetMps</c>: a velocidade na rua do bairro (fora dele, a do veículo); <c>CallWalkMin</c>: a que distância a pé ficam os chamados de fora
+/// do bairro; <c>SlackMin</c>: com quanta folga o carro volta antes de quem depende dele para o turno; <c>MinAgeYears</c>: quem dirige. Sem o bloco, o carro só busca móvel (o mundo de antes).</summary>
+public sealed record HomeDaily(double MinWalkMin = 12, double ShortWalkMin = 5, int LoadUnits = 10, double ParkMin = 2, double StreetMps = 4, int CallWalkMin = 25, int SlackMin = 10, int MinAgeYears = 18);
 
 /// <summary>Peso (kg) e volume (litros) de um móvel.</summary>
 public sealed record HomeHeft(double Kg, double Liters);

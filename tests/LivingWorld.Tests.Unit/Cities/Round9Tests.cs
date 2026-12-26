@@ -75,6 +75,7 @@ public class Round9Tests
     {
         var (world, clock, _, _, rafael) = Playing(edit: root =>
         {
+            SandboxFixtures.WithoutFaith(root); // #305: sem o plano do dia não há onde pôr a reza
             root["NeedCritical"] = new JsonObject
             {
                 ["below"] = new JsonObject { ["hygiene"] = 14, ["fun"] = 10, ["hunger"] = 18, ["thirst"] = 18, ["sleep"] = 12, ["social"] = 8 }, // #275: o parceiro se cuida pelo mesmo caminho do corpo livre: sem a bexiga no dado crítico (nem o interrupt) a refeição segue

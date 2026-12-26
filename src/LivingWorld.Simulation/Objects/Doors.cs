@@ -297,9 +297,8 @@ internal static class Doors
     {
         if (Rules(world) is not { } rules || task.Use is not { } use || !rules.PrivateUses.Contains(use) || world.DoorStates is not { } ledger) return;
         long now = world.CurrentDate.TotalMilliseconds;
-        foreach (var mark in ledger.Marks.ToList())
-            if (mark.Building == task.Building && mark.Who == npc.Id.Value && mark.Why == WhyPrivacy)
-                Set(world, rules, mark.Building, mark.Floor, new WallEdge(new CellCoord(mark.Ax, mark.Ay), new CellCoord(mark.Bx, mark.By)), false, Open, npc.Id.Value, WhyPass, now);
+        foreach (var mark in ledger.Marks.FindAll(m => m.Building == task.Building && m.Who == npc.Id.Value && m.Why == WhyPrivacy))
+            Set(world, rules, mark.Building, mark.Floor, new WallEdge(new CellCoord(mark.Ax, mark.Ay), new CellCoord(mark.Bx, mark.By)), false, Open, npc.Id.Value, WhyPass, now);
     }
 
     /// <summary>A porta fechada por quem está num uso privado no cômodo da célula (<paramref name="local"/>), e quem está lá dentro; nulo se o cômodo está livre (ou a porta aberta). Quem está lá dentro não se barra.</summary>

@@ -188,7 +188,7 @@ public static class ExtraordinaryInvocationEngine
         WorldState world, NpcId targetId, PowerDescriptor descriptor, Npc carrier, IReadOnlyList<string> effects)
     {
         bool contact = false;
-        for (int i = 0; i < effects.Count && !contact; i++) contact = PowerCombat.IsContact(effects[i]);
+        for (int i = 0; i < effects.Count && !contact; i++) contact = PowerCombat.Touches(effects[i]);
         if (AreaTargetResolver.HasSelector(descriptor.Effects))
         {
             var ids = AreaTargetResolver.Resolve(world, carrier, descriptor.Effects);

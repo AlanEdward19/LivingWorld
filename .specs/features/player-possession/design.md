@@ -34,8 +34,8 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
 - **Quem repara**: quem mora com ela (peso 1) e quem tem vínculo próximo e está na mesma célula (peso do vínculo); quem vigia
   repara sempre.
 - **Boato**: a 40, o observador comenta (`PossessionSuspected`) e quem mora com ele ouve pela metade.
-- **Conclusão** (crença, não verdade): a 100 / crença do lugar (1 onde o extraordinário existe, 0,5 onde não; o cenário declara
-  `Belief`). Lembrança "não é mais ele" (`PossessionConcluded`).
+- **Conclusão** (crença, não verdade): a 100 / crença de quem estranha (1 onde o extraordinário existe, 0,5 onde não, vezes o fator dos
+  valores dele no alvo `belief.possession` da cultura; crença 0 nunca conclui). Lembrança "não é mais ele" (`PossessionConcluded`).
 - **Reação** (`PossessionConfronted`): quem se importa (cuidado ≥ 50) apoia — a resistência da pessoa sobe e ela pode expulsar;
   quem não se importa e tem propensão à violência ≥ 1,5 ataca o corpo (`Violence.Fight`: ferimento, justiça, mágoa); o resto
   vigia. Violência contra família só como registro abstrato.
@@ -63,9 +63,25 @@ possessão dentro do jogo, inclusive de um personagem de jogador. ADR-0049.
 - **Aprende-se** errando (a pessoa corrige), estando em casa e persuadindo (a pessoa que cede lembra casa, ofício ou um nome).
   O que cada jogador sabe de cada corpo fica em `PossessionLedger.Lore`; só comando aceito ensina (replay igual).
 
+## Tratamento (#208) — `PossessionTreatment`
+Bloco opcional `Players.Possession.Rite` (`PossessionRite`), que só age onde há `CultureValues`:
+`{"Players": {"Possession": {"Rite": {"Profession": 3, "Skill": 9, "Material": 4, "MaterialUnits": 2, "Fee": 10}}}}`
+- **Ofício**: `Profession` e a habilidade `Skill` entram nas regras de habilidade do mundo (`WorldState.TradesOf`): escolhido na
+  juventude, aprendido em casa e com mestre, praticado na oficina e a cada ritual, esquecido sem uso.
+- **Procura**: o adulto que concluiu, se importa e crê ao menos `SeekBelief` vai a quem mais saiba na cidade (habilidade ≥
+  `MinSkill`, que também creia e esteja livre): `RiteSought`. Sem ninguém que saiba, volta a procurar a cada `EveryHours`.
+- **Ritual**: os dois andam até o corpo e ficam com ele `Hours` (nesse tempo não trabalham); gasta a paga e o material. A chance é
+  `SuccessBase` + `SuccessPerSkill` × habilidade. Certo: resistência +30 e controle −40% por 48 h, na medida da habilidade; quem
+  expulsa segue sendo a pessoa. Errado: −12 de saúde (nunca mata) e −10 de resistência. `RiteHeld` diz como acabou.
+- **Quem possui** pode levar o corpo embora antes do fim (`escapou`). A posse plena não tem disputa: o ritual não a alcança.
+- **Preso ou sequestrado** (`PossessionTreatment.Held`): quem trata, quem chama e o corpo não saem dali nem recebem ritual; o caso espera
+  a soltura, e a prisão no meio o encerra (`interrompido`).
+- **Jogador** (`PlayerRite`, oferta `rite`): o corpo que concluiu só chama quem trate se ele pedir (`seek`, com a paga e o material dele);
+  o corpo tido por possuído recusa (`refuse`, `recusou`), e recusar se estranha. A ficha traz `riteNote`: quem vem e por que falhou.
+- **Sem cultura**: a crença é a do mundo (1 ou 0,5), a disputa segue e ninguém trata; um ritual salvo no meio solta todos no fim.
+- Medido (20 seeds, 5 possuídos de vontade fraca cada, 7 dias): 57% expulsam com quem trate, 0% sem.
+
 ## Fora desta fatia (issues)
-- **Ritual**: o mundo não tem religião nem ofício de quem trata possessão. Precisa de crença por cultura (quem acredita em
-  quê), ofício de curandeiro/sacerdote e uma ação de tratar que, como o apoio, mexa na resistência e no controle; nada fixo.
 - ~~Outras ordens contra a vontade~~: feito na AD-197d (`OrderHarm`, `PossessionContest.OrderWeight`/`RefusesOrder`, `PlayerOrders`):
   o peso sai do que a ordem faz (quem fere e quanto, se tira a casa), sem lista por ação; vender a casa e abandonar o filho
   dependente recusam pela mesma disputa (ADR-0051).

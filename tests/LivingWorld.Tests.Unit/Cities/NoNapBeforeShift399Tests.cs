@@ -27,7 +27,8 @@ public class NoNapBeforeShift399Tests
 
     private static void SetSleep(WorldState world, Npc npc, double level) => HomeLife.Add(world, npc, "sleep", level - (HomeLife.Value(world, npc, "sleep", Now(world)) ?? 0), Now(world));
 
-    /// <summary>Quantas vezes quem trabalha de dia deita com a luz do dia e o compromisso a menos de 2,5 h (o ciclo de 90 min e o preparo de 60) em <paramref name="days"/> dias.</summary>
+    /// <summary>Quantas vezes quem trabalha de dia deita com a luz do dia e o compromisso a menos de 2,5 h (o ciclo de 90 min e o preparo de 60) em <paramref name="days"/> dias.
+    /// Quem passa mal e deita porque o corpo pede (#320) não é o cochilo que se conta.</summary>
     private static int BedsBeforeShift(Run run, int days)
     {
         var world = run.World;
@@ -41,7 +42,7 @@ public class NoNapBeforeShift399Tests
             long now = Now(world);
             for (int i = 0; i < day.Length; i++)
             {
-                if (day[i].CurrentAction == ActionType.Sleep && prev[i] != ActionType.Sleep && !HomeTending.IsDarkAt(world, now)
+                if (day[i].CurrentAction == ActionType.Sleep && prev[i] != ActionType.Sleep && !BodySymptoms.WantsRest(world, day[i], now) && !HomeTending.IsDarkAt(world, now)
                     && HomePlan.NextCommitment(world, day[i], now) is { } next && next.Leave - now < 150 * 60_000L)
                     count++;
                 prev[i] = day[i].CurrentAction;
@@ -73,7 +74,7 @@ public class NoNapBeforeShift399Tests
     [Trait("Speed", "Slow")]
     public void Control_without_the_cycle_day_workers_lie_down_before_the_shift()
     {
-        int beds = new[] { 11UL, 275UL, 5UL }.Sum(seed => BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); NoCycle(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutMealsOut349(root); }), 7)); // #349: nem a comida de fora (a manhã muda de novo e a volta à cama não cai nas três); #505 (AD-365): o controle no mundo de antes da comida por tipo (com ela nenhuma volta à cama antes do turno cai nas três sementes: a agenda do dia muda)
+        int beds = new[] { 11UL, 275UL, 5UL }.Sum(seed => BedsBeforeShift(Couple(body: false, 7, seed, root => { SmallRealisms289Tests.Before(root); NoAbstractMeal410Tests.Before(root); NoCycle(root); SandboxFixtures.WithoutPastimes297(root); SandboxFixtures.WithoutFoodKinds505(root); SandboxFixtures.WithoutMealsOut349(root); SandboxFixtures.WithoutFaith(root); }), 7)); // #349: nem a comida de fora (a manhã muda de novo e a volta à cama não cai nas três); #505 (AD-365): o controle no mundo de antes da comida por tipo (com ela nenhuma volta à cama antes do turno cai nas três sementes: a agenda do dia muda)
         Assert.True(beds >= 1, "controle: sem o ciclo, quem trabalha de dia volta à cama antes do turno");
     }
 

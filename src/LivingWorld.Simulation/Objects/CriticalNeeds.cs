@@ -220,7 +220,7 @@ public static class CriticalNeeds
 
         string label;
         BodyTask? stopped = null;
-        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs, CellCoord? From)? interrupted = null;
+        (ActionType Action, long StartedMs, ActionType? Purpose, CellCoord? LegTo, long LegEndMs, CellCoord? From, CellCoord? Stand)? interrupted = null;
         List<QueuedUse>? queue = npc.UseQueue?.ToList();
         bool atHome = AtHome(world, npc);
         if (npc.BodyTask is { } task && PlayerTasks.Of(world, npc) is not null)
@@ -261,7 +261,7 @@ public static class CriticalNeeds
             needs.RemoveAll(n => Serves(action.ToString(), n) || action == ActionType.Travel && npc.TravelPurpose is { } purpose && Serves("Travel:" + purpose, n));
             if (!atHome || needs.Count == 0) return false;
             label = it.Labels?.GetValueOrDefault(action.ToString()) ?? action.ToString();
-            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs, npc.TravelFrom);
+            interrupted = (action, npc.ActionStartedAtMs, npc.TravelPurpose, npc.TravelLegTo, npc.TravelLegEndMs, npc.TravelFrom, npc.TravelStand);
             if (action == ActionType.Work) CareerWork.ClosePlain(world, npc, nowMs); // #279 (15c): quem larga o turno comum para se cuidar recebe o pedaço que trabalhou (o que já foi pago não se repete: se a ação voltar, o estado "pago até" cobre)
             npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
         }
@@ -284,7 +284,7 @@ public static class CriticalNeeds
                 var rest = ObjectUsage.Leftover(world, stopped, nowMs);
                 ObjectUsage.Begin(world, ctx, npc, stopped.Building, stopped.Piece, back, rest?.LeftMs ?? 0, leftover: rest is not null);
             }
-            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); npc.SetTravelFrom(before.From); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
+            if (interrupted is { } before) { npc.SetCurrentActionAtMs(before.Action, before.StartedMs); npc.SetTravelPurpose(before.Purpose); if (before.LegTo is { } legTo) npc.SetTravelLeg(legTo, before.LegEndMs); npc.SetTravelFrom(before.From); npc.SetTravelStand(before.Stand); } // a perna da viagem (para onde e até quando) volta junto: sem ela o viajante ficava sem pose no caminho // #279: a ação que cedeu sem que nada a atendesse volta (antes ficava à toa)
             if (queue is not null && stopped is not null) npc.SetUseQueue(queue);
             return false;
         }
@@ -547,7 +547,7 @@ public static class CriticalNeeds
         if (PlayerStance.Holds(world, npc)) return CareForDeadly(world, ctx, npc, rules, ledger, catalog, nowMs); // #958
         // #274: a conta da casa vencida, se há com que pagar (dado `payBills`): sem isso a água e a luz cortadas fechavam o vaso e o banho do corpo livre
         if (rules.PayBills && world.Careers is { Bills.Count: > 0 } books && npc.Household is { } billHome)
-            foreach (var bill in books.Bills.Where(b => b.Household == billHome.Value && b.Open > 0 && nowMs >= b.DueMs).ToList())
+            foreach (var bill in books.Bills.FindAll(b => b.Household == billHome.Value && b.Open > 0 && nowMs >= b.DueMs))
                 if (!Groceries.FoodBeforeBill(world, npc, bill, nowMs) && CareerWork.PayBill(world, ctx, npc, bill.Bill, nowMs).IsSuccess)
                     Say(world, npc, catalog, nowMs, $"{npc.GivenName} pagou a conta de {CareerWork.CatalogOf(world)?.FindBill(bill.Bill)?.Name ?? bill.Bill}.");
         // #274: a fila que sobrou sem nada em curso trancava o livre-arbítrio para sempre (o corpo parado fora de casa chegava a tudo 0 e saúde 0 em dias): começa o que dá, descarta o que não dá

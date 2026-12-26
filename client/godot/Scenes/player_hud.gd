@@ -1402,6 +1402,7 @@ func _refresh_body(delta: float) -> void:
 			_ended_use = {}
 		_note_mood(body.get("mood")) # #262: desejo cumprido e marco de aspiração viram aviso
 		_note_social(body.get("socialNote")) # #259: o que aconteceu entre este corpo e alguém (a interação que o outro começou inclusive)
+		_note_rite(body.get("riteNote")) # #208: quem vem tratar, e como e por que o ritual acabou
 		custody = body.custody if body.get("custody") is Dictionary else {} # #165: preso sem ter dado ordem nenhuma: a barra aparece, conta e some por aqui
 		_show_busy(float(Time.get_ticks_msec()))
 		if bool(body.get("socialBusy", false)) and not busy.active():
@@ -1559,8 +1560,8 @@ func _someone_home(list: Variant) -> bool:
 	return false
 
 
-const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
-const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
+const ERRAND_WHERE := {"market": "foi ao mercado", "fair": "foi à feira", "stall": "foi vender na feira", "store": "foi às compras", "meal": "foi comer fora", "doctor": "foi ao posto de saúde", "remedy": "foi comprar remédio", "clothes": "foi à loja de roupa", "walk": "foi caminhar pelo bairro", "trip": "foi passear de carro", "shop": "foi olhar a loja", "parts": "foi buscar a peça do conserto", "call": "foi atender um chamado fora do bairro"} ## #298: o `kind` da ida do motor
+const ERRAND_AT := {"market": "No mercado", "fair": "Na feira", "stall": "Vendendo na feira", "store": "Nas compras", "meal": "Comendo fora", "doctor": "No posto de saúde", "remedy": "Comprando remédio", "clothes": "Na loja de roupa", "walk": "Caminhando pelo bairro", "trip": "Passeando de carro", "shop": "Olhando a loja", "parts": "Buscando a peça do conserto", "call": "Num chamado fora do bairro"}
 
 
 ## #298: "Marina foi ao mercado — volta às 10:40" (o lugar com nome vem do motor: o posto do dado).
@@ -1663,6 +1664,20 @@ func _note_social(event: Variant) -> void:
 	_social_seen = at
 	warning.emit(String(event.get("text", "")))
 	_refresh_relation_soon()
+
+
+var _rite_seen := -1 ## #208: o instante (ms de mundo) do último aviso de ritual já dado
+var _rite_said := "" ## #208: o que a resposta de "Recusar" ou "Chamar quem trate" já disse
+
+
+## #208: o ritual sobre este corpo, ou o que ele pediu (o texto e o motivo são do motor): avisa uma vez por mudança.
+func _note_rite(note: Variant) -> void:
+	if not note is Dictionary or int(note.get("atMs", 0)) <= _rite_seen:
+		return
+	_rite_seen = int(note.get("atMs", 0))
+	if String(note.get("text", "")) != _rite_said: # a resposta do próprio pedido já disse isto
+		warning.emit(String(note.get("text", "")))
+	_rite_said = ""
 
 
 ## A relação da pessoa sob a mira muda com o fato: pede outra leitura da oferta já.
@@ -2754,7 +2769,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
@@ -3012,6 +3027,8 @@ func interact(entry: Dictionary) -> void:
 			_refresh_relation_soon()
 		elif rpg: # #222: o que aconteceu, num aviso curto (quanto levou e por quanto), sem abrir painel
 			var said := done_text(entry, response.body)
+			if String(entry.kind) == "rite":
+				_rite_said = String(response.body.get("note", ""))
 			if String(entry.get("verb", "")) == CHAT_VERB and response.body.get("outcome") is String and String(response.body.outcome) == "done":
 				_chat_with = int(entry.id) # #261: o "Bater papo" do catálogo oferece abrir a conversa por texto (T) por um tempo
 				_chat_until = Time.get_ticks_msec() + CHAT_OFFER_MS

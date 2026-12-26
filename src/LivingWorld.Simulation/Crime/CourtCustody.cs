@@ -103,8 +103,7 @@ internal static class CourtCustody
             X = cell.X,
             Y = cell.Y,
         });
-        Kidnapping.Put(npc, cell, now); // #1050: levado de dentro de casa, sai do cômodo
-        npc.SetCurrentAction(ActionType.Sleep, now);
+        Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
         CellNursling.Follow(world, npc, now);
     }
 

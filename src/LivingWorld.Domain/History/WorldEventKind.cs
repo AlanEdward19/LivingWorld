@@ -692,6 +692,15 @@ public enum WorldEventKind
     /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou, sem-resposta ou partiu (um dos dois deixou este universo, #691)</c>.</summary>
     LifeProposalAnswered,
 
+    /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
+    /// cidade não tem ninguém que saiba)</c>.</summary>
+    RiteSought,
+
+    /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
+    /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata morreu).</summary>
+    RiteHeld,
+
     /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
     /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
     IncursionStage,

@@ -394,6 +394,7 @@ public static class ObjectUsage
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
+            FaithMechanic.Practiced(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #305: rezar
             if (target.Use.Toggle == ObjectToggles.JobSearch) LivingWorld.Simulation.Multiverse.LostInTime.Learn(world, npc, "no jornal"); // #1167
             if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
             bool repaired = HomeRepair.RulesOf(world)?.Use.Id == target.Use.Id;
@@ -652,18 +653,16 @@ public static class ObjectUsage
             var options = new List<(double Rate, int Piece, string Use)>();
             bool topUp = before?.ContainsKey(def.Id) == true && CriticalNeeds.RulesOf(world)?.Bedtime?.TopUp == true; // #289 (AD-321): o que o dado manda antes de deitar é completar o que falta (com fome de verdade nenhum uso curto enche, e a refeição segue)
             int shortest = int.MaxValue;
-            for (int i = 0; i < pieces.Count; i++)
+            foreach (var (i, use, rate) in PieceIndex.Of(pieces, catalog).Raising(def.Id))
             {
-                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
-                foreach (var use in uses)
-                    if (use is { Action: null, Hidden: false } && (pressing || use.Consumes is not { Count: > 0 }) && Raises(use, def.Id) is > 0 and var rate)
-                    {
-                        options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
-                        if (topUp && rate * use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, use.DurationMin);
-                    }
+                if (use.Action is null && (pressing || use.Consumes is not { Count: > 0 }))
+                {
+                    options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
+                    if (topUp && rate * use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, use.DurationMin);
+                }
             }
 
-            var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+            var ordered = Drawn(options, rng);
             if (shortest < int.MaxValue) TopUpFirst(catalog, pieces, ordered, def.Id, missing, shortest, static o => (o.Piece, o.Use)); // #289 (AD-321): antes de deitar, o lanche que já enche o que falta vem antes de uma segunda janta
             foreach (var option in ordered)
                 if (Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use).IsSuccess) return true;
@@ -673,11 +672,27 @@ public static class ObjectUsage
     }
 
     /// <summary>#412: quanto o uso sobe a necessidade por hora (sem closure nem enumerador: a procura do cuidado passa por todos os usos da casa a cada volta).</summary>
-    private static double Raises(ObjectUseDef use, string need)
+    internal static double Raises(ObjectUseDef use, string need)
     {
         double sum = 0;
         for (int i = 0; i < use.Effects.Count; i++) if (use.Effects[i] is { PerHour: > 0 } effect && effect.Need == need) sum += effect.PerHour;
         return sum;
+    }
+
+    /// <summary>As opções na ordem do sorteio: a taxa de cada uma vezes 0,7 a 1,3 (um número por opção, na ordem em que vieram), da maior para a menor; no empate, a peça de menor índice. Ordena a própria lista.</summary>
+    private static List<(double Rate, int Piece, T Use)> Drawn<T>(List<(double Rate, int Piece, T Use)> options, WorldRng rng)
+    {
+        if (options.Count < 2) return options; // com uma só não se sorteia: o número tirado à toa mudaria o sorteio da próxima necessidade
+        for (int i = 0; i < options.Count; i++)
+        {
+            var (rate, piece, use) = options[i];
+            rate *= 0.7 + 0.6 * rng.NextDouble();
+            int at = i;
+            for (; at > 0 && (options[at - 1].Rate < rate || options[at - 1].Rate == rate && options[at - 1].Piece > piece); at--) options[at] = options[at - 1];
+            options[at] = (rate, piece, use);
+        }
+
+        return options;
     }
 
     /// <summary>#289 (AD-321): põe na frente, na ordem que já tinham, os usos mais curtos que sozinhos enchem o que falta de <paramref name="need"/> (o lanche antes de deitar de quem jantou há 3 h), e os outros depois
@@ -708,23 +723,17 @@ public static class ObjectUsage
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
-        var rng = world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}");
         var options = new List<(double Rate, int Piece, ObjectUseDef Use)>();
         int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? Math.Min(shortMin, night.MaxMin) : shortMin; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
-        for (int i = 0; i < pieces.Count; i++)
+        foreach (var (i, use, rate) in PieceIndex.Of(pieces, catalog).Raising(needId)) // o uso à vista que a sobe; o que delega à ação do motor, só dormir (#273: a cama melhor pesa mais na escolha)
         {
-            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
-            foreach (var use in uses)
-            {
-                if (use.Hidden || use.DurationMin > maxMin) continue;
-                if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
-                double rate = Raises(use, needId);
-                if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha
-                if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)) * FoodSpoilage.Priority(world, npc, use, now), i, use)); // #322: a sobra que está passando vai antes
-            }
+            if (use.DurationMin > maxMin) continue;
+            if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
+            options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)) * FoodSpoilage.Priority(world, npc, use, now), i, use)); // #322: a sobra que está passando vai antes
         }
 
-        var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+        if (options.Count == 0) return null;
+        var ordered = Drawn(options, world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}"));
         if (topUp) // #289 (AD-321): antes de deitar (a ceia do NPC e o bedtime do corpo do jogador, a mesma regra do TryCare), o uso mais curto que já enche o que falta vem antes da refeição inteira
         {
             int shortest = int.MaxValue;
