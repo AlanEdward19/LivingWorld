@@ -198,6 +198,7 @@ public class HomeFreightTests
             var first = members[0];
             members.RemoveAt(0);
             members.Add(first);
+            (members[0]!["Spouse"], members[1]!["Spouse"]) = (1, 0); // o vínculo é pela posição
         });
         Assert.Equal(0, partner.Id.Value);
         int plant = Buy(service, world, house, "plant"), tv = Buy(service, world, house, "tv");
