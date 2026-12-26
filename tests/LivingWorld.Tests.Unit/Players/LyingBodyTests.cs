@@ -251,6 +251,37 @@ public class LyingBodyTests
         Assert.InRange(a.World.CurrentDate.TotalMilliseconds - start, 1, 10_000);
     }
 
+    /// <summary>No pulo do tempo a hora de ir vence no último instante do tick: as decisões do tick seguinte correm antes do primeiro passo e não o desviam.</summary>
+    [Fact]
+    public void Called_at_the_very_end_of_a_big_tick_the_taker_still_goes()
+    {
+        const int Delta = 300_000;
+        var a = Arena(new LyingDeadRules { TakeAfterMinutes = Delta / 60_000 });
+        var near = Near(a, Kill(a, 30), 23);
+        long died = a.World.LyingDead![0].DiedMs;
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", Delta).IsSuccess);
+        a.Clock.Tick(a.World, Delta);
+        Assert.Equal(died + Delta, a.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal(near.Id.Value, Assert.Single(a.World.LyingDead!).Taker); // chamado, e ainda sem um passo
+        long? held = a.World.PendingWakeMsOf(near.Id.Value);
+        a.Clock.Tick(a.World, Delta);
+        Assert.Equal(near.Id.Value.ToString(), Taken(a)?[1]);
+        Assert.True(held > died + 2 * Delta, $"{held}");
+        Assert.True(a.World.PendingWakeMsOf(near.Id.Value) <= a.World.CurrentDate.TotalMilliseconds + 1); // levado o corpo, decide logo
+    }
+
+    /// <summary>A 1× a reserva é a de sempre: o tempo da ida, e não o do tick.</summary>
+    [Fact]
+    public void At_normal_speed_the_reservation_is_the_length_of_the_way()
+    {
+        var a = Arena(Soon);
+        var near = Near(a, Kill(a));
+        long died = a.World.LyingDead![0].DiedMs;
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 250).IsSuccess);
+        for (int i = 0; i < 400 && a.World.LyingDead![0].Taker is null; i++) a.Clock.Tick(a.World, 250);
+        Assert.Equal(died + 60_000 + 62 * PassageWitnesses.StrideMs(a.World), a.World.PendingWakeMsOf(near.Id.Value));
+    }
+
     [Theory]
     [InlineData("turno")]
     [InlineData("jogador")]

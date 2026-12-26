@@ -102,7 +102,8 @@ public static class LyingBodies
         }
         long stride = PassageWitnesses.StrideMs(world);
         Put(world, body with { Taker = taker.Id.Value });
-        world.ReplaceNpcWakeAtMs(taker.Id.Value, now + (MostSteps + 2) * stride); // vai buscá-lo: não decide outra coisa até chegar ou desistir
+        // vai buscá-lo: não decide outra coisa até chegar ou desistir. As decisões correm antes dos eventos, então a reserva cobre o tick seguinte inteiro
+        world.ReplaceNpcWakeAtMs(taker.Id.Value, Math.Max(now + (MostSteps + 2) * stride, world.CurrentDate.TotalMilliseconds + world.TickDeltaMs + 1));
         ctx.ScheduleEventAtMs(now + stride, LyingBodySystem.SystemName, Payload("go", body) + "|0");
     }
 
