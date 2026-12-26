@@ -91,6 +91,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.OrphanTakenIn] = "Uma criança sem família foi acolhida por um adulto",
             [WorldEventKind.ServiceBegan] = "Um jovem foi servir na casa de outra família",
             [WorldEventKind.ServiceEnded] = "Um jovem deixou a casa em que servia",
+            [WorldEventKind.ChildStranded] = "Uma criança pequena ficou só, longe de casa",
+            [WorldEventKind.ChildFound] = "Alguém achou uma criança que estava só",
             [WorldEventKind.EngagementStrained] = "Alguém cobrou o casamento que não chega",
             [WorldEventKind.DowryPaid] = "Os pais deram o dote do casamento",
             [WorldEventKind.UnionEnded] = "Um casal se separou",

@@ -222,12 +222,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             LivingWorld.Simulation.Population.Presence.Encounters.Settle(world, ctx, npc); // #68: quem leva algo a alguém que está aqui entrega
             SettleCarried(world, npc, now); // AD-147: devolve em casa; longe, bebe do que leva se a sede é crítica
             // #201: a pequena que alguém leva segue com ele: come e bebe do que ele tem, dorme ou fica quieta
-            if (npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.CarrierOf(world, npc) is { } carrier)
+            var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.CarrierOf(world, npc);
+            // e a que ainda não anda e ficou só fora de casa fica onde está, até alguém achá-la
+            if ((carrier is not null ? LivingWorld.Simulation.Population.Family.ChildCare.Held(world, npc, carrier, now)
+                : world.Stranded is null ? null : LivingWorld.Simulation.Population.Family.StrandedChildren.Keep(world, ctx, npc, now)) is { } held)
             {
-                var held = LivingWorld.Simulation.Population.Family.ChildCare.Held(world, npc, carrier, now);
                 if (justCompleted || held != npc.CurrentAction) StartAction(world, ctx, npc, held, now, nowMs, fine);
                 world.WakeCounters.RecordWake(npc.Id.Value, actionBefore, npc.CurrentAction, withoutEffect: !justCompleted && npc.ActionStartedAtTick == startedBefore);
-                if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
+                if (carrier is null) world.ReplaceNpcWakeAtMs(npc.Id.Value, nowMs + LivingWorld.Simulation.Population.Family.StrandedChildren.StepMs(world));
+                else if (fine) NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, null, stage);
                 else NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }

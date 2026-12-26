@@ -17,8 +17,23 @@
 - Bebe e come do que ele tem: o peito, a água da célula, a carga (o lanche conta a boca dela), a despensa ao alcance, a ração do trabalho.
 - Antes de um sono que passaria da hora da refeição ou do copo, come e bebe, no colo ou ao ser posta na cama. Sem isso chegava
   dormindo com fome e só acordava no aperto.
-- Em casa (qualquer cômodo), desce. Se quem a leva morre, muda de casa ou decide não sair, ou se a sequestram, o vínculo acaba e o peso
-  sai dos braços; ela fica onde está.
+- Em casa (qualquer cômodo), desce. Se quem a leva muda de casa ou decide não sair, ou se a sequestram, o vínculo acaba e o peso
+  sai dos braços. Se morre na rua, ela fica só ali.
+
+## Só fora de casa (`StrandedChildren`)
+- Até os 3 anos ela não anda para casa: fica na célula onde quem a levava caiu (no meio do caminho, se foi no caminho). Sede, fome,
+  frio e doença contam como sempre, e ela pode morrer ali. Não há prazo nem sorteio que a salve. Dos 3 em diante age por conta própria.
+- **Quem pode saber**: quem está ou passa a até 60 m dela acordada (o choro) ou 15 m dela dormindo; quem se separou dela no caminho; e
+  o parente da casa a quem a notícia da morte já chegou. O bebê não conta como testemunha. Sem notícia, a casa dá falta em 24 h e
+  quem sai a procurar o morto (#144) vai até lá. De longe, ninguém sabe.
+- **Quem vai**: o choro que puxa, o laço e a generosidade, contra a cautela, os nervos e o medo do momento. Vai quem passa de zero, o
+  de mais vontade e mais perto primeiro; quem não quer passa reto. Quem desiste ou não chega em 12 h libera a vaga.
+- **Para onde a leva**: a casa dela, se tem quem a crie (se quem achou não conhece a família, pergunta antes, 24 h: `StrangerHours`); senão a que já
+  acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem achou. Ela só muda de família ao chegar; até lá, a regra
+  dos órfãos não a toca.
+- **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la; ninguém decide por ele, e ele não é mandado.
+- Eventos: `ChildStranded` (causa: a morte) → `ChildFound` → `OrphanTakenIn`, se for o caso. O estado (`Stranded`) só existe
+  enquanto há alguém assim.
 
 ## Na mudança de cidade
 A pequena espera em casa até quem pode levá-la sair com ela; se ele está fora, ou já chegou lá sem ela, passa em casa antes. Quem chega
@@ -35,7 +50,7 @@ de todas. A mudança só se completa quando não ficou nenhuma para trás que al
   pequenas que ela levava ficam com quem é da casa. Quem está preso não conta como guarda de quem ficou.
 
 ## Números
-Escolhas sem fonte exata: risco por hora 0,15, necessidade 0,4, peso 0,5, fator do acidente 10, vizinho em 80. Os estudos dos róis de
+Escolhas sem fonte exata: ouvir a 60 m, ver a 15 m, força do choro 0,5; risco por hora 0,15, necessidade 0,4, peso 0,5, fator do acidente 10, vizinho em 80. Os estudos dos róis de
 legistas ingleses ligam as mortes por acidente no campo a crianças deixadas sem ninguém enquanto os pais trabalhavam, com pico aos 2–4
 anos nas meninas e 5–7 nos meninos (Hanawalt 1977 e trabalhos seguintes); não dão a razão entre só e acompanhada.
 

@@ -26,7 +26,7 @@ public static class PlayerDiary
         WorldEventKind.Birth, WorldEventKind.Marriage, WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.VocationChosen,
         WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily, WorldEventKind.HouseSold, WorldEventKind.UnionEnded,
         WorldEventKind.PlayerIncarnated, WorldEventKind.Returned, WorldEventKind.Banished,
-        WorldEventKind.ServiceBegan, WorldEventKind.ServiceEnded,
+        WorldEventKind.ServiceBegan, WorldEventKind.ServiceEnded, WorldEventKind.ChildFound,
         WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned,
     };
 

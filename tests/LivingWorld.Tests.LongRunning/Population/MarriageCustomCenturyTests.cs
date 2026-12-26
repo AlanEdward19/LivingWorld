@@ -46,4 +46,22 @@ public class MarriageCustomCenturyTests
         double mean = DefaultVillageCentury.Runs.Average(r => r.Alive[^1]);
         Assert.True(mean >= MinimumMeanPopulation, $"população média {mean:F1} no ano 100");
     }
+
+    /// <summary>A mesma vila sem o costume, que é a de todo mundo que não o declara: nenhuma morre, a população se mantém e casa-se mais cedo.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    public void Without_the_custom_no_village_dies_and_people_marry_younger()
+    {
+        var plain = DefaultVillageCentury.Runs.Select(r => r.Plain!).ToList();
+        Assert.All(DefaultVillageCentury.Runs, r => Assert.True(r.Plain!.Alive[^1] > 0, $"seed {r.Seed} extinta sem o costume"));
+        double mean = plain.Average(p => p.Alive[^1]);
+        Assert.True(mean >= MinimumMeanPopulation, $"população média {mean:F1} no ano 100 sem o costume");
+        Assert.True(Median(plain.Select(p => p.Nuptiality)) < Median(All), $"{Median(plain.Select(p => p.Nuptiality)):F1} contra {Median(All):F1} anos");
+    }
+
+    private static double Median(IEnumerable<NuptialityTally> tallies)
+    {
+        var ages = tallies.SelectMany(t => t.WomenFirstMarriageAges).OrderBy(a => a).ToList();
+        return ages[ages.Count / 2];
+    }
 }

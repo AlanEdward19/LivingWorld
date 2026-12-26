@@ -219,7 +219,7 @@ public static partial class PlayerInteractions
             ("nature", "gather") => Gather(world, ctx, npc, offer, quantity),
             ("water", _) => Water(world, npc, offer, verb),
             ("leaving", _) => Collect(world, ctx, npc, offer),
-            (FallenKind, _) => PickUp(world, ctx, npc, offer),
+            (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
             ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),

@@ -19,7 +19,8 @@ public static class HouseholdRedistribution
             .Where(n => n is { IsAlive: true })
             .Cast<Npc>()
             .Where(n => !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)
-                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, n, now.TotalHours) is null) // #165: o preso segue dono da casa; #1258: e o lactente está com ela
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, n, now.TotalHours) is null // #165: o preso segue dono da casa; #1258: e o lactente está com ela
+                && !StrandedChildren.Holds(world, n)) // #201: a que ficou só na rua espera ser achada
             .ToList();
 
         foreach (var child in survivors)

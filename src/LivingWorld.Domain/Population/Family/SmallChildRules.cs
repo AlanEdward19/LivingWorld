@@ -41,6 +41,13 @@ public sealed record SmallChildRules
     /// <summary>Sem ninguém que dê de comer e beber, o choro traz um vizinho quando o déficit chega aqui (0–100).</summary>
     public int NeighbourHearsDeficit { get; init; } = 80;
 
+    /// <summary>A que ficou só fora de casa: a quantos metros se ouve o choro dela, e a quantos se vê quem está quieta no chão.</summary>
+    public double CryHeardMeters { get; init; } = 60;
+    public double SeenMeters { get; init; } = 15;
+
+    /// <summary>Quanto o choro puxa quem a nota, contra a cautela e o medo (o laço e a generosidade somam); vai quem passa de zero.</summary>
+    public double CryPull { get; init; } = 0.5;
+
     /// <summary>Erro que cita o campo, ou nulo se os números servem.</summary>
     public string? Validate()
     {
@@ -54,6 +61,9 @@ public sealed record SmallChildRules
         if (UnmetNeedRisk is not (>= 0 and <= 10)) return "SmallChild.UnmetNeedRisk: deve estar em [0,10]";
         if (BurdenWeight is not (>= 0 and <= 10)) return "SmallChild.BurdenWeight: deve estar em [0,10]";
         if (AloneAccidentFactor is not (>= 1 and <= 1000)) return "SmallChild.AloneAccidentFactor: deve estar em [1,1000]";
+        if (CryHeardMeters is not (>= 0 and <= 1000)) return "SmallChild.CryHeardMeters: deve estar em [0,1000]";
+        if (SeenMeters is not (>= 0 and <= 1000)) return "SmallChild.SeenMeters: deve estar em [0,1000]";
+        if (CryPull is not (>= -2 and <= 5)) return "SmallChild.CryPull: deve estar em [-2,5]";
         return NeighbourHearsDeficit is < 50 or > 100 ? "SmallChild.NeighbourHearsDeficit: deve estar em [50,100]" : null;
     }
 }

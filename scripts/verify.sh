@@ -7,7 +7,7 @@
 #              Antes de fechar fase / abrir PR grande.
 #   --nightly  --full + `Category=Heavy` (10 mil NPCs, 100x, sensor de 5 mil).
 #   --only <suíte>  roda só uma suíte do modo (docs e build continuam): é o que cada job da matriz noturna da CI chama, um
-#              runner por suíte (#521). Suítes: lint unit unit-scenarios integration longrunning
+#              runner por suíte (#521). Suítes: lint unit unit-scenarios chemistry integration longrunning
 #              century longrunning-performance heavy reference report heavy-timing.
 # Um build só (build.sh); os `dotnet test` rodam com --no-build. As suítes independentes rodam em paralelo, cada uma
 # com o seu log; os testes `Category=Timing` (asserts e medidas de tempo de relógio) rodam depois, sozinhos na máquina. Qualquer suíte reprovada derruba o gate e tem o log impresso. Logs: $LW_VERIFY_LOGS (padrão: dir temporário).
@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "uso: verify.sh [--lote|--full|--nightly] [--only <suíte>]" >&2; exit 2;;
 esac; shift; done
 SUITES="lint unit"
-[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios integration longrunning longrunning-performance"
+[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios chemistry integration longrunning longrunning-performance"
 [ -n "$MODE" ] && [ "$MODE" != "--lote" ] && SUITES="$SUITES century"
 [ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy reference report heavy-timing"
 case " $SUITES " in *" ${ONLY:-lint} "*) ;; *) echo "verify: suíte '$ONLY' não existe em '${MODE:-padrão}' ($SUITES)" >&2; exit 2;; esac
@@ -90,7 +90,8 @@ else
   fi
   # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.
   start unit test.sh --no-build
-  start unit-scenarios test.sh --scenarios --no-build
+  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds"
+  start chemistry test.sh --scenarios --no-build --filter "Baseline=ChemistrySeeds" # #177: 120 vilas × 12 anos, um runner só para elas na noite
   start integration test.sh --project integration --no-build
   start lint lint.sh --full
   wait_all

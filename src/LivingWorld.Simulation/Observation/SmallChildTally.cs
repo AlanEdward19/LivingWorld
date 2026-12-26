@@ -69,6 +69,7 @@ public sealed class SmallChildTally(WorldState world)
         P("sede5_acordado", ThirstAwake); P("sede5_dormindo", ThirstAsleep); P("sede5_so", ThirstAlone); P("sede5_fora", ThirstAway);
         P("sede5_seca", ThirstDry); P("sede5_criancadorme", ThirstChildAsleep); P("fome5_sem", HungerDry); P("fome5_so", HungerAlone);
         P("levadas", world.InventionTally.ChildrenTaken); P("deixadas", world.InventionTally.ChildrenLeftAlone);
+        P("na_rua", world.InventionTally.ChildrenStranded); P("achadas", world.InventionTally.ChildrenFound);
         return sb.ToString();
     }
 }

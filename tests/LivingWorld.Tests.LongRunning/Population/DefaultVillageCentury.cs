@@ -43,7 +43,12 @@ public static class DefaultVillageCentury
         public LaborCentury? Labor { get; init; }
         /// <summary>#170: ver <see cref="MarketCentury"/>.</summary>
         public MarketCentury? Market { get; init; }
+        /// <summary>#192: o mesmo século na vila que não declara o costume de casar tarde (é como nasce um mundo sem o bloco <c>Marriage</c>).</summary>
+        public PlainCentury? Plain { get; init; }
     }
+
+    /// <summary>A vila sem o costume: quantos vivos no fim de cada ano (0 = criação), e casamentos e nascimentos do século.</summary>
+    public sealed record PlainCentury(int[] Alive, NuptialityTally Nuptiality);
 
     /// <summary>#170: salário, preço e mobilidade no século: a moeda por década, a correlação da habilidade com o salário entre colegas da mesma oficina no mesmo ano e a do berço com a
     /// riqueza aos 40, os donos de oficina nascidos na metade pobre e na rica.</summary>
@@ -156,6 +161,23 @@ public static class DefaultVillageCentury
         public void Record(WorldEvent evt) { a.Record(evt); b.Record(evt); }
     }
 
+    private static PlainCentury SimulatePlain(ulong seed)
+    {
+        var (world, _) = ScenarioRunner.Create(seed);
+        var nuptiality = new NuptialityTally();
+        var marriages = new NuptialitySink(world, nuptiality);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: marriages);
+        var alive = new int[CenturyYears + 1];
+        alive[0] = world.Npcs.Count(n => n.IsAlive);
+        for (int year = 1; year <= CenturyYears; year++)
+        {
+            clock.Run(world, world.Calendar.HoursPerYear);
+            marriages.EndOfYear(year);
+            alive[year] = world.Npcs.Count(n => n.IsAlive);
+        }
+        return new PlainCentury(alive, nuptiality);
+    }
+
     private static Run Simulate(ulong seed)
     {
         var (real, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
@@ -238,6 +260,7 @@ public static class DefaultVillageCentury
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
             skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart))
         {
+            Plain = SimulatePlain(seed),
             Snapshot = snapshot.ToArray(),
             Coin = coin.Samples.ToArray(),
             HomeWaresUnits = real.PurchaseTally.HomeWaresUnits,

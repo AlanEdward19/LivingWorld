@@ -42,6 +42,21 @@ public sealed partial class BehaviorDecisionSystem
         PayRoad(world, null, npc, road);
     }
 
+    /// <summary>#201: viu ou ouviu alguém ao passar por <paramref name="cell"/> e parou ali: larga a ida e paga o trecho andado.</summary>
+    internal static void StopOnTheWay(WorldState world, Npc npc, CellCoord cell, long now, long nowMs)
+    {
+        var road = RoadOf(world, npc);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        var from = npc.CurrentLocation;
+        npc.ExitBuilding();
+        if (cell != from)
+        {
+            npc.MoveTo(cell, now);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, now);
+        }
+        PayRoad(world, null, npc, road is { } walked ? walked with { Here = cell } : null);
+    }
+
     private static string AmbientPurpose(ActionType action) => action switch
     {
         ActionType.Idle => "ambient-Idle",
@@ -75,6 +90,7 @@ public sealed partial class BehaviorDecisionSystem
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
         // o punha na rua no meio do uso; no posto (a lavoura, a oficina), o passo da lida tirava a célula do posto e a passada horária o soltava do prédio. Sair do prédio é a ida (a viagem tira dele na saída)
         if (npc.Interior is not null || npc.CarriedBy is not null) return; // #201: a pequena no colo não anda por conta
+        if (world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.Holds(world, npc)) return; // nem a que ficou só
         if (LivingWorld.Simulation.Climate.Gales.Threat(world) > 0) return; // #317: no vendaval ninguém sai a passo
         // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
         // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama

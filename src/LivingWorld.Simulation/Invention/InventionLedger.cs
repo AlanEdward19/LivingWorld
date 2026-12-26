@@ -1128,6 +1128,8 @@ public sealed class InventionTally
     // idas de quem tem emprego, socorro de água a casa sem quem busque e unidades dele)
     /// <summary>#201: pequenas levadas na saída e as que ficaram sem ninguém em casa (por saída).</summary>
     public long ChildrenTaken, ChildrenLeftAlone;
+    /// <summary>#201: as que ficaram sós fora de casa e as que alguém achou.</summary>
+    public long ChildrenStranded, ChildrenFound;
     /// <summary>#194: horas de rota (ida e volta) das idas de água que chegaram em casa.</summary>
     public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;

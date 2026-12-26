@@ -27,13 +27,15 @@ public static class NpcDeath
         NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
         ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
         LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
-        ChildCare.HandOver(world, ctx, npc); // #201: quem ia no colo fica com alguém da casa, ou com quem a acolhe, e não na rua
+        bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
+        if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
         npc.Die(world.CurrentDate);
         EstateSystem.Settle(world, ctx, npc);
         SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
         long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        if (leavesChild) StrandedChildren.CausedBy(world, npc, deathEvent);
         LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);

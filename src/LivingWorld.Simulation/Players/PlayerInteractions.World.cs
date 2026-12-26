@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -100,6 +101,9 @@ public static partial class PlayerInteractions
         // #697: quem caiu do céu e ninguém achou ainda: levar nos braços, a pé, até uma casa
         if (inside is null && Cosmos.Landings.Within(world, npc, at) is { Npc: { } fallen } && world.FindNpc(new NpcId(fallen)) is { } child)
             offers.Add(Offer(FallenKind, fallen, "", ["carry"], child.CurrentLocation));
+        // #201: a pequena que ficou só fora de casa: o mesmo gesto, e a escolha é dele
+        if (inside is null && StrandedChildren.Within(world, npc, at) is { } lone)
+            offers.Add(Offer(StrandedChildren.OfferKind, lone.Child, "", ["carry"], world.FindNpc(new NpcId(lone.Child))!.CurrentLocation));
     }
 
     /// <summary>AD-197k: a mobília do prédio onde o corpo está (a casa dele ou a oficina em que trabalha), pelo catálogo de objetos
@@ -366,6 +370,12 @@ public static partial class PlayerInteractions
     /// <summary>#697: toma nos braços quem caiu: o achado é dele, e a casa também, se tem uma; senão, a de quem a acolher. A entrega é ao chegar lá.</summary>
     private static Result<InteractionResult> PickUp(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
     {
+        if (offer.Kind == StrandedChildren.OfferKind)
+        {
+            if (StrandedChildren.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } lone) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
+            StrandedChildren.Take(world, ctx, lone, npc);
+            return Done(offer, "carry", 1, 0);
+        }
         if (Cosmos.Landings.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } fall) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
         Cosmos.Strangers.Found(world, ctx, fall, npc);
         return Done(offer, "carry", 1, 0);

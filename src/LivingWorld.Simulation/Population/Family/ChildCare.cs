@@ -52,7 +52,7 @@ public static class ChildCare
         npc.AgeYears(world.CurrentDate) >= rules.MinderFromAgeYears && !HouseholdCare.IsDependent(world, npc.Id);
 
     /// <summary>O lactente que está na cela com a mãe (#1258): é ela quem cuida dele, e ninguém o leva nem o espera em casa.</summary>
-    private static bool InCell(WorldState world, Npc child) =>
+    internal static bool InCell(WorldState world, Npc child) =>
         LivingWorld.Simulation.Crime.CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is not null;
 
     private static bool StaysBehind(WorldState world, SmallChildRules rules, Household home, Npc leaving, NpcId id, out Npc child)
@@ -89,8 +89,7 @@ public static class ChildCare
         bool canCarry = npc.AgeYears(world.CurrentDate) >= rules.CarrierFromAgeYears && !HouseholdCare.IsDependent(world, npc.Id);
         double care = 0.5 + (npc.Personality.Conscientiousness + npc.Personality.RiskAversion) / 200.0;
         int body = world.InventionRules!.FootCarryKg * 1000;
-        List<long>? taken = null;
-        int grams = 0;
+        var taken = Rescued(world, npc, out int grams); // a que ele achou na rua continua nos braços
         // a mais nova primeiro: é a que corre mais risco só
         if (small.Count > 1) small.Sort(static (a, b) => b.BirthDate.TotalHours != a.BirthDate.TotalHours ? b.BirthDate.TotalHours.CompareTo(a.BirthDate.TotalHours) : a.Id.Value.CompareTo(b.Id.Value));
         foreach (var child in small)
@@ -106,6 +105,51 @@ public static class ChildCare
         if (taken is not null) PickUp(world, npc, taken, grams, now);
     }
 
+    /// <summary>As que <paramref name="npc"/> achou sós e ainda leva (<see cref="StrandedChildren"/>), e quanto pesam; nulo = nenhuma.</summary>
+    private static List<long>? Rescued(WorldState world, Npc npc, out int grams)
+    {
+        grams = 0;
+        if (world.Stranded is null || npc.Arms is not { } arms || world.FamilyRules.SmallChild is not { } rules) return null;
+        List<long>? kept = null;
+        foreach (long id in arms.Children)
+            if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && StrandedChildren.RescuedBy(world, npc, child))
+            {
+                (kept ??= []).Add(id);
+                grams += GramsOf(world, rules, child);
+            }
+        return kept;
+    }
+
+    /// <summary>Quem a achou só a toma nos braços, junto das que já leva.</summary>
+    internal static void Lift(WorldState world, Npc finder, Npc child, long now)
+    {
+        if (RulesOf(world) is { } rules)
+            PickUp(world, finder, [.. finder.Arms?.Children ?? [], child.Id.Value], (finder.Arms?.Grams ?? 0) + GramsOf(world, rules, child), now);
+    }
+
+    /// <summary>Põe no chão só esta: o peso dela sai dos braços.</summary>
+    internal static void SetDown(WorldState world, Npc carrier, Npc child)
+    {
+        child.SetCarriedBy(null);
+        Settle(world, carrier);
+    }
+
+    /// <summary>Está em casa.</summary>
+    internal static bool IsHome(WorldState world, Npc npc) => HomeOf(world, npc) is { IsHomeless: false } home && AtHome(world, npc, home);
+
+    /// <summary><paramref name="npc"/> está nessa casa: na célula dela ou noutra da planta.</summary>
+    internal static bool IsAt(WorldState world, Npc npc, Household home) => AtHome(world, npc, home)
+        || home.Dwelling is { } dwelling && LivingWorld.Simulation.Players.PlayerGround.BuildingIdAt(world, npc.CurrentLocation) == dwelling.Value;
+
+    /// <summary>Quem da casa está ali e pode ficar com ela; nulo = ninguém.</summary>
+    internal static Npc? MinderAt(WorldState world, Household home, Npc child)
+    {
+        if (RulesOf(world) is not { } rules) return null;
+        foreach (var id in home.Members)
+            if (id != child.Id && !world.IsTakenAway(id) && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home) && m.CurrentAction != ActionType.Travel && Minds(world, rules, m)) return m;
+        return null;
+    }
+
     private static void PickUp(WorldState world, Npc npc, List<long> taken, int grams, long now)
     {
         taken.Sort();
@@ -113,10 +157,10 @@ public static class ChildCare
         {
             if (world.FindNpc(new NpcId(id)) is not { } child) continue;
             if (child.CurrentLocation != npc.CurrentLocation) child.MoveTo(npc.CurrentLocation, now); // do quarto para a porta
+            if (child.CarriedBy != npc.Id.Value) world.InventionTally.ChildrenTaken++;
             child.SetCarriedBy(npc.Id.Value);
         }
         npc.SetArms(new ArmsLoad(taken, grams));
-        world.InventionTally.ChildrenTaken += taken.Count;
     }
 
     // ---------------------------------------------------------------- mudança de cidade
@@ -182,8 +226,7 @@ public static class ChildCare
         if (RulesOf(world) is not { } rules || HomeOf(world, npc) is not { IsHomeless: false } home || !AtHome(world, npc, home) || npc.ControlledAction is not null
             || npc.CarriedBy is not null || SickBehavior.IsBedridden(world, npc.Id) || npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears
             || HouseholdCare.IsDependent(world, npc.Id)) return;
-        List<long>? taken = null;
-        int grams = 0;
+        var taken = Rescued(world, npc, out int grams);
         foreach (var id in home.Members)
             if (id != npc.Id && world.FindNpc(id) is { } child && Waits(world, rules, child) && AtHome(world, child, home))
             {
@@ -226,9 +269,10 @@ public static class ChildCare
     {
         if (child.CarriedBy is not { } id) return null;
         if (world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier && arms.Children.Contains(child.Id.Value)
-            && carrier.Household == child.Household && carrier.CurrentLocation == child.CurrentLocation
-            && !(HomeOf(world, child) is { IsHomeless: false } home && AtHome(world, child, home) && carrier.CurrentAction != ActionType.Travel)) return carrier;
+            && carrier.CurrentLocation == child.CurrentLocation && (StrandedChildren.RescuedBy(world, carrier, child) || carrier.Household == child.Household
+            && !(HomeOf(world, child) is { IsHomeless: false } home && AtHome(world, child, home) && carrier.CurrentAction != ActionType.Travel))) return carrier;
         Release(world, child);
+        StrandedChildren.Open(world, child, id, world.CurrentDate.TotalHours); // fora de casa e sem andar, fica onde está
         return null;
     }
 
@@ -276,8 +320,10 @@ public static class ChildCare
     /// peso é o das que ainda estão com ele.</summary>
     internal static void OnDecided(WorldState world, Npc carrier)
     {
-        if (HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home)) Release(world, carrier);
-        else Settle(world, carrier);
+        if (carrier.Arms is { } arms && HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home))
+            foreach (long id in arms.Children)
+                if (world.FindNpc(new NpcId(id)) is { } child && child.CarriedBy == carrier.Id.Value && !StrandedChildren.RescuedBy(world, carrier, child)) child.SetCarriedBy(null);
+        Settle(world, carrier);
     }
 
     /// <summary><paramref name="npc"/> saiu de <paramref name="from"/> fora da viagem do motor (agarrado ou assustado no caminho, conduzido por
@@ -351,21 +397,23 @@ public static class ChildCare
             {
                 child.SetCarriedBy(null);
                 parted = true;
+                StrandedChildren.Open(world, child, npc.Id.Value, tick);
                 continue;
             }
-            if (child.Household == npc.Household)
+            bool rescued = StrandedChildren.RescuedBy(world, npc, child); // a que ele achou só: a entrega é na casa para onde a leva
+            if (rescued || child.Household == npc.Household)
             {
                 LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.StepOutFor(world, child, cell);
                 child.MoveTo(cell, tick);
                 occupancy?.Add(cell);
             }
-            if (!home && child.Household == npc.Household) continue;
+            if (rescued || (!home && child.Household == npc.Household)) continue;
             child.SetCarriedBy(null);
             parted = true; // já é de outra casa: o peso sai dos braços na hora
+            StrandedChildren.Open(world, child, npc.Id.Value, tick);
             if (home && child.CurrentAction == ActionType.Sleep) PutToBed(world, child, npc, tick);
         }
-        if (home) npc.SetArms(null);
-        else if (parted) Settle(world, npc);
+        if (home || parted) Settle(world, npc);
     }
 
     /// <summary>Chegou dormindo: come e bebe antes da cama se o sono passaria da hora, e o sono do colo conta. Se já passou do que a cama de
