@@ -57,11 +57,11 @@ public static class IncursionReaction
             bool inside = rift.Covers(npc.CurrentLocation, radius);
             if (Tied(world, npc, tick)) return false;
             bool lives = npc.Household is { } hh && world.FindHousehold(hh) is { IsHomeless: false } home && rift.Covers(home.Location, radius);
-            if (Investigates(world, rules, npc, tick))
+            if (Investigates(world, rules, npc, tick) && !Mourns(world, npc, tick))
             {
                 int hour = world.CurrentDate.Hour;
                 long day = tick / world.Calendar.HoursPerDay;
-                if (rift.Over || hour is < LookFrom or > LookUntil || world.Rng.DrawFor("multiverse-rift-look", unchecked(npc.Id.Value * 1_000_003L + day)) >= LookShare) return false;
+                if (rift.Over || hour is < LookFrom or > LookUntil || world.Rng.DrawFor("multiverse-rift-look", unchecked(npc.Id.Value * 1_000_003L + day)) >= LookShare || IncursionSystem.AloneWithChild(world, npc)) return false;
                 if (Walkable(world, npc, rift.Spot, Math.Min(radius, 6)) is not { } edge) return false;
                 to = edge == npc.CurrentLocation ? null : edge;
                 return true;
@@ -78,6 +78,10 @@ public static class IncursionReaction
     private static bool Tied(WorldState world, Npc npc, long tick) =>
         world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child || !world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel)
         || world.IsCaregiver(npc.Id) || world.HouseholdCare?.IsCaregiver(npc.Id.Value) == true || HouseholdCare.StaysHome(world, npc, tick);
+
+    /// <summary>Recolhido pelo luto, não passeia para ver a fenda; do perigo ele foge como qualquer um.</summary>
+    private static bool Mourns(WorldState world, Npc npc, long tick) =>
+        npc.Psyche is { } psyche && tick < psyche.CalmFromTick && PsycheMechanic.SocialWithdrawal(world, npc, tick) > 0;
 
     /// <summary>A rua logo fora da região, do lado em que a pessoa está.</summary>
     private static CellCoord? Refuge(WorldState world, Npc npc, WorldIncursion rift, int radius)

@@ -24,9 +24,9 @@ O tempo cura a fronteira (`RecoverPerYear`). Cada universo tem no máximo uma in
 | Contato | 10 | uma região se sobrepõe: casas caem, alguém acorda do outro lado |
 | Sobreposição | 10 | a região cresce, há incêndio; soltar agora deixa cicatriz |
 
-- O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força. A criança não vai sozinha, e quem cuida de um doente, de um idoso ou, sozinho, de uma criança fica com ele.
+- O medroso sai da região na folga e não volta; o curioso vai olhar, e o que ele aprende tira um pouco da força. A criança não vai sozinha, e quem cuida de um doente, de um idoso ou, sozinho, de uma criança fica com ele. De luto ninguém passeia para ver a fenda, mas foge dela.
 - Casa que cai usa a mesma regra do impacto e do terremoto do céu: ferido, morto e sem-teto são de verdade.
-- Quem está no contato pode passar a pé para o outro universo, sem poder e sem rolagem. Isso vem antes de qualquer [passagem em etapas](timelines-passages.md): em cima da
+- Quem está no contato e consegue andar pode passar a pé para o outro universo, sem poder e sem rolagem. Isso vem antes de qualquer [passagem em etapas](timelines-passages.md): em cima da
   fenda não se prepara nem se paga. A fenda também leva gente, uma de cada vez: quem entra nela andando, nunca quem alguém conduz, o preso, o cativo, o caído ou o acamado.
 - Os mundos se tocam em chão firme perto do centro: nunca na água, numa encosta ou numa mina.
 
@@ -47,7 +47,7 @@ Nos últimos `Debt.LeadDays` (4) dias, a reta final, ele é montado antes de ter
 O aberto anda mais devagar enquanto a fatia vive ao lado (40 ms por hora; da metade do dia em diante, até 120 se ela ainda corre; numa máquina em que ela não cabe no dia, até 200 em todas) e só a última hora do dia espera por ela. A virada do dia é gravada uma vez, no save do dia: o
 registro aprende quem atravessou, e a fatia começa, quando esse save entra no banco.
 Pedir o começo, o remendo ou o fim de uma colisão espera o save em curso sem parar o relógio. Se o banco recusar um save, o mundo se grava de novo em dois segundos: o que se pediu não se perde. O parado
-que não se gravou revive o dia: cada ato sobre a fronteira tem número (`Acts`), e o registro (`Weighed`) o conta uma vez só.
+que não se gravou revive o dia: cada ato sobre a fronteira tem número (`Acts`), e o registro guarda os que já contou e nenhum save traz (`Unsaved`): conta-os uma vez só, também se o universo for aberto pelo menu. Um save anterior aberto de propósito conta de novo.
 Quem deve mais que `Debt.MaxDays` só colide se não houver outro par.
 
 ## Como acaba

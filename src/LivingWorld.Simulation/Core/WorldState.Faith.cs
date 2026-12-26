@@ -17,10 +17,12 @@ public sealed partial class WorldState
     /// <summary>O livro mudou: o hash recalcula.</summary>
     internal void FaithChanged() => CanonicalHashCache.MarkPropertyDirty(nameof(Faith));
 
-    /// <summary>Quem morreu sai do livro.</summary>
+    /// <summary>Quem morreu ou foi para outro universo sai do livro. Vazio, ele volta a nulo, como ao abrir o save: senão o hash gravado não seria o do mundo reaberto.</summary>
     internal void ForgetFaithOf(NpcId npc)
     {
-        if (Faith?.Forget(npc.Value) == true) FaithChanged();
+        if (Faith?.Forget(npc.Value) != true) return;
+        if (Faith.IsEmpty) Faith = null;
+        FaithChanged();
     }
 
     /// <summary>Restaura do snapshot; vazio volta a nulo.</summary>

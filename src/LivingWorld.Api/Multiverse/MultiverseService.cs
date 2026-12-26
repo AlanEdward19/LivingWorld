@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LivingWorld.Api.Packs;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.Visual.Catalogs;
@@ -139,7 +138,6 @@ public sealed partial class MultiverseService
         if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
-        registry.Incursions?.Count(id, world.Multiverse.Acts - (world.Multiverse.Deeds?.Count ?? 0)); // o aberto pode ser um save anterior: o que ele ainda vai fazer não foi contado
         Prune(registry, keep: id);
         return registry;
     }
@@ -182,12 +180,13 @@ public sealed partial class MultiverseService
         if (_turn is { } turn && ReferenceEquals(turn.World, world))
         {
             _turn = null;
-            _saveTookMs = Math.Max(Stopwatch.GetElapsedTime(turn.Began).TotalMilliseconds, _saveTookMs * 0.8);
+            _saveTookMs = Math.Max(Time.GetElapsedTime(turn.Began).TotalMilliseconds, _saveTookMs * 0.8);
             turn.Then();
         }
         if (id == _library.CurrentId) Restored(id); // o que estava pronto para abrir abriu
         if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
+        registry.Incursions?.Saved(id, world.Multiverse!.Acts, _library.Info(id)!.CurrentDate * WorldMillis.PerHour); // o save do dia corre ao lado: o mundo pode já estar adiante dele
         if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }

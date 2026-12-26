@@ -87,6 +87,33 @@ public class Faith305Tests
         Assert.Null(bare.Faith);
     }
 
+    /// <summary>#691: quem chegou com fé a um mundo em que ninguém praticou, e depois saiu ou morreu, não deixa um livro vazio: o hash gravado é o do mundo reaberto, nos dois formatos do banco.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_book_of_faith_emptied_by_who_left_or_died_reopens_with_the_same_hash(bool dies)
+    {
+        var (home, away) = (Couple(body: false).World, Couple(body: false, seed: 11).World);
+        foreach (var world in new[] { home, away }) world.UseMultiverse(new());
+        var paulo = Who(home, "Paulo");
+        FaithMechanic.Practiced(home, paulo, "relief", Now(home));
+        Assert.Null(away.Faith);
+        var there = Crossing.Arrive(away, Ctx(away), Crossing.Leave(home, Ctx(home), paulo, away.Seed));
+        Assert.NotNull(away.Faith!.Of(there.Id.Value));
+        Reopens();
+        if (dies) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(away, Ctx(away), there, LivingWorld.Domain.History.WorldEventKind.Death, "teste");
+        else Crossing.Leave(away, Ctx(away), there, home.Seed);
+        Reopens();
+        Assert.Null(away.Faith);
+
+        void Reopens()
+        {
+            string hash = WorldSnapshot.CanonicalHash(away);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(away, out _))));
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(away))));
+        }
+    }
+
     // ---------------- 30 dias: decisões, não rótulo ----------------
 
     /// <summary>O aceite: em 30 dias quem crê reza e vai à roda; quem crê pouco nunca; e no mundo sem o bloco ninguém faz nada disso.</summary>

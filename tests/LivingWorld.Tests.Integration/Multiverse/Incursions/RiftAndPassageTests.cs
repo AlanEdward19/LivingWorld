@@ -133,6 +133,52 @@ public class RiftAndPassageTests
         int Radius() => host.World.Multiverse!.Incursions?.FirstOrDefault(i => !i.Over)?.RadiusAt(host.World.CurrentDate.TotalMilliseconds, DayMs) ?? 0;
     }
 
+    /// <summary>Preso ou de cama em cima da fenda: não passa a pé, e lê por quê. Com um poder, valem as regras do poder; por ordem de quem administra, passa.</summary>
+    [Fact]
+    public void Who_cannot_walk_does_not_step_through_the_rift()
+    {
+        using var host = Host();
+        host.Live(4);
+        var (home, other) = (host.Library.CurrentId, Line(host, "Irmã"));
+        host.Enter(other);
+        host.Enter(home);
+        Assert.True(host.Service.StartIncursion(new StartIncursionRequest(other)).Ok);
+        for (int day = 0; day < 12 && Radius() == 0; day++) host.LiveWaiting(1);
+        host.LiveWaiting(0, hours: 10);
+        var me = Embodied(host);
+        var world = host.World;
+        world.RemoveExtraordinaryCarrier(me.Id);
+        Ready(world, me, world.Multiverse!.Incursions!.Single(i => !i.Over).Spot);
+
+        var custody = new LivingWorld.Simulation.Crime.Custody { Npc = me.Id.Value, X = me.CurrentLocation.X, Y = me.CurrentLocation.Y, UntilTick = world.CurrentDate.TotalHours + 240 };
+        (world.Crime!.Court ??= new()).Custody.Add(custody);
+        Refused();
+        Ready(world, me, me.CurrentLocation, gifted: true);
+        host.Service.Enter(other, host.Service.VoyagerOf(Player)); // o poder decide: abre, cobra ou recusa, mas não passa na hora
+        host.Wait();
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.False(me.IsAway);
+        LivingWorld.Simulation.Multiverse.Passages.Drop(world, me.Id);
+        world.RemoveExtraordinaryCarrier(me.Id);
+        world.Crime.Court.Custody.Remove(custody);
+
+        var ill = new LivingWorld.Domain.Health.Infection(me.Id, 0, world.CurrentDate.TotalHours + 240) { Symptomatic = true, Bedridden = true };
+        world.AddInfection(ill);
+        Refused();
+        Assert.True(host.Service.Enter(other, new Voyager(me.Id, ByOrder: true)).Ok);
+        host.Wait();
+        Assert.Equal(other, host.Library.CurrentId);
+
+        void Refused()
+        {
+            var asked = host.Service.Enter(other, host.Service.VoyagerOf(Player));
+            Assert.Equal((false, 409, MultiverseService.HeldAtRiftError), (asked.Ok, asked.Status, asked.Error));
+            Assert.Equal(home, host.Library.CurrentId);
+        }
+
+        int Radius() => host.World.Multiverse!.Incursions?.FirstOrDefault(i => !i.Over)?.RadiusAt(host.World.CurrentDate.TotalMilliseconds, DayMs) ?? 0;
+    }
+
     /// <summary>Dois pedidos com o mesmo destino: o da fenda leva quem ninguém conduz, sem cobrar; quem joga ela não leva, e a passagem dele parte com o preço dela.</summary>
     [Fact]
     public void Rift_takes_who_nobody_plays_for_free_and_never_the_player()

@@ -516,7 +516,7 @@ public class IncursionHostTests
                 Assert.Equal(refused, host.View(line).SimulatedToMs == lived); // o dia recusado ficou por viver
                 if (refused)
                 {
-                    Assert.Contains(host.Service.Registry()!.Incursions!.Weighed!, w => w.Universe == line && w.Through > 0);
+                    Assert.Contains(host.Service.Registry()!.Incursions!.Unsaved!, u => u.Universe == line && u.Acts.Count > 0);
                     host.Accept(directory);
                 }
                 Calm(6);
@@ -532,6 +532,60 @@ public class IncursionHostTests
 
             void Calm(int days) => host.LiveWaiting(days, () => host.Service.Remove(Guid.NewGuid())); // cada fatia acaba antes do dia seguinte
         }
+    }
+
+    /// <summary>O mesmo universo, aberto pelo menu antes de a fatia seguinte o refazer. Se o save falhou, o remendo do dia revivido já estava na conta; se alguém voltou de propósito a um save anterior, o dia
+    /// é outra história, e o remendo dela conta.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    [Trait("Speed", "Slow")]
+    public void An_act_lived_again_by_who_loads_the_universe_counts_again_only_from_an_older_save(bool refused)
+    {
+        var rules = Short with
+        {
+            Stages = [.. Short.Stages.Select(s => s with { Days = 6 })],
+            Relief = new() { StudyPerPersonDay = 0, MendPerDay = 1 },
+            Debt = new() { WaitDays = 1, LeadDays = 1 },
+        };
+        string directory = Directory.CreateTempSubdirectory("lw-abre-").FullName;
+        var host = new MultiverseHost(directory, With(rules), powers: Powers("multiverse.mend:1"));
+        try
+        {
+            foreach (var npc in host.World.Npcs.Where(n => n.IsAlive && n.AgeYears(host.World.CurrentDate) > 20)) Give(host.World, npc);
+            host.Live(3, wait: true);
+            var line = Sibling(host);
+            Ordered(host, force: 5, with: line);
+            Calm(4);
+            long lived = host.View(line).SimulatedToMs / WorldMillis.PerHour;
+            var before = Mends();
+            if (refused) host.Refuse(directory, line);
+            Calm(1);
+            var once = Mends();
+            Assert.True(once.Told > before.Told, "ninguém remendou no dia");
+            int counted = host.Service.Registry()!.Incursions!.Unsaved?.Single(u => u.Universe == line).Acts.Count ?? 0; // do dia que não se gravou
+            Assert.Equal(refused, counted > 0);
+            if (refused) host.Accept(directory);
+            else host.GoBack(directory, line, lived);
+
+            Assert.True(host.Library.Load(line, host.Host, host.Simulation, host.ClockFor));
+            host.Library.Opened!();
+            Assert.Equal((line, lived), (host.Library.CurrentId, host.World.CurrentDate.TotalHours));
+            Assert.Equal(once, Mends()); // abrir não conta nada
+            long acts = host.World.Multiverse!.Acts;
+            host.LiveWaiting(1);
+            int mended = (int)(host.World.Multiverse!.Acts - acts);
+            Assert.True(mended > counted, $"{mended} {counted}");
+            Assert.Equal(once.Told + mended - counted, Mends().Told);
+        }
+        finally
+        {
+            host.Dispose();
+            Directory.Delete(directory, recursive: true);
+        }
+
+        void Calm(int days) => host.LiveWaiting(days, () => host.Service.Remove(Guid.NewGuid()));
+        (double Mended, int Told) Mends() => (Math.Round(host.Service.Registry()!.Incursions!.Records.Single().Mended, 6), host.Service.Registry()!.Journal.Count(e => e.Kind == "incursion.mended"));
     }
 
     [Fact]

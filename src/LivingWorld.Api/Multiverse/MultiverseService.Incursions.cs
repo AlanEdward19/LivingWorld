@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Multiverse.Incursions;
@@ -42,7 +41,7 @@ public sealed partial class MultiverseService
         {
             Persist(registry);
             press();
-        }, Stopwatch.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
+        }, Time.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
         (_hourOpen, _openedAt) = (-1, _turn.Began);
     }
 
@@ -88,11 +87,14 @@ public sealed partial class MultiverseService
         if (world.Multiverse!.Deeds is { Count: > 0 })
             foreach (var deed in world.TouchMultiverse().TakeDeeds())
             {
-                if (open || !book.Counted(id, deed)) changed |= Weigh(place, book, rules, deed, elapsed);
-                else changed |= Again(place, book, deed);
-                book.Count(id, deed.Number);
+                if (book.Counted(id, deed, open))
+                {
+                    changed |= Again(place, book, deed);
+                    continue;
+                }
+                changed |= Weigh(place, book, rules, deed, elapsed);
+                book.Count(id, deed);
             }
-        if (open) book.Count(id, world.Multiverse.Acts); // quem abriu um save anterior recomeça a contar dele
         if (open)
         {
             book.Catch(registry, rules, (long)world.Calendar.HoursPerYear * WorldMillis.PerHour);
@@ -144,7 +146,7 @@ public sealed partial class MultiverseService
         }
     }
 
-    /// <summary>Um ato que o livro já contou, num dia revivido porque o save do parado falhou: o livro fica como está, e o mundo refaz a parte dele.</summary>
+    /// <summary>Um ato que o livro já contou, num dia revivido porque o save dele falhou: o livro fica como está, e o mundo refaz a parte dele.</summary>
     private static bool Again(Place place, IncursionBook book, IncursionDeed deed)
     {
         if (deed.Kind == IncursionDeedKind.Tear && deed.Npc is { } who && book.OngoingOf(place.Id) is null && place.World.FindNpc(who) is { IsAlive: true } npc)
@@ -208,14 +210,21 @@ public sealed partial class MultiverseService
     private static IncursionOutcomeRule OutcomeOf(IncursionRules rules, IncursionRecord record) =>
         rules.Outcomes.FirstOrDefault(o => o.Id == record.OutcomeId) ?? new IncursionOutcomeRule { Id = record.OutcomeId!, Name = record.OutcomeId!, Kind = record.Outcome!.Value };
 
-    /// <summary>Quem está onde os mundos se tocam passa a pé: sem poder, sem rolagem.</summary>
+    /// <summary>Quem está onde os mundos se tocam e consegue andar passa a pé: sem poder, sem rolagem.</summary>
     private static bool OnBreach(MultiverseRegistry registry, WorldState world, Npc npc, Guid to) =>
         IncursionActs.Ongoing(world) is { } rift && registry.Find(to) is { Ended: null } other && other.Seed == rift.OtherSeed
         && rift.RadiusAt(world.CurrentDate.TotalMilliseconds, DayMs(world)) is > 0 and var radius && rift.Covers(npc.CurrentLocation, radius);
 
     /// <summary>Passa pela fenda, e não pelo meio que tem: vem antes de começar a abrir uma passagem. Quem já passou por uma traz a resposta dela.</summary>
     private static bool ByRift(MultiverseRegistry registry, WorldState world, Npc npc, Voyager voyager, Guid to) =>
-        voyager.Request?.Rolled is null && OnBreach(registry, world, npc, to);
+        voyager.Request?.Rolled is null && (voyager.ByOrder || IncursionSystem.Walks(world, npc)) && OnBreach(registry, world, npc, to);
+
+    /// <summary>Em cima da fenda, sem poder andar e sem outro meio de atravessar: a recusa diz por quê. Com um poder ou um objeto, valem as regras dele.</summary>
+    private static bool HeldAtRift(MultiverseRegistry registry, WorldState world, Npc npc, Voyager voyager, Guid to) =>
+        voyager is { ByOrder: false, Paid: false } && voyager.Request?.Rolled is null && !IncursionSystem.Walks(world, npc) && OnBreach(registry, world, npc, to)
+        && CrossingMeans.Of(world, npc, jump: false, voyager.PowerId) is null;
+
+    public const string HeldAtRiftError = "Pela fenda só passa quem anda até ela. Quem está preso, seguro, caído ou de cama não chega lá.";
 
     /// <summary>O que o dia pede ao lado do mundo aberto: o universo que acaba, a fatia de quem está parado e deve, e, na véspera, o refúgio pronto. O prazo que chegou sem que o outro lado
     /// tenha vivido até ele espera mais um dia.</summary>
@@ -340,8 +349,8 @@ public sealed partial class MultiverseService
         long hours = world.Calendar.HoursPerDay, total = world.CurrentDate.TotalHours, hour = total % hours;
         if (hour == hours - 1) return true;
         if (_hourOpen == total) return false;
-        if (Stopwatch.GetElapsedTime(_openedAt).TotalMilliseconds < HourFor(LeftMs(hours) / (hours - 1 - hour), early: hour * 2 < hours)) return true;
-        (_hourOpen, _openedAt) = (total, Stopwatch.GetTimestamp());
+        if (Time.GetElapsedTime(_openedAt).TotalMilliseconds < HourFor(LeftMs(hours) / (hours - 1 - hour), early: hour * 2 < hours)) return true;
+        (_hourOpen, _openedAt) = (total, Time.GetTimestamp());
         return false;
     }
 
@@ -352,10 +361,10 @@ public sealed partial class MultiverseService
     /// <summary>Quanto ainda falta, em tempo real, do que a virada de hoje pôs ao lado do mundo: o save dela e a fatia que só começa depois dele, ou o resto da fatia.</summary>
     private double LeftMs(long hours)
     {
-        if (_turn is { } turn) return Math.Max(0, _saveTookMs - Stopwatch.GetElapsedTime(turn.Began).TotalMilliseconds) + turn.SliceMs;
-        double spent = Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
+        if (_turn is { } turn) return Math.Max(0, _saveTookMs - Time.GetElapsedTime(turn.Began).TotalMilliseconds) + turn.SliceMs;
+        double spent = Time.GetElapsedTime(_sliceBegan).TotalMilliseconds, lived = Interlocked.Read(ref _sliceLived) / (double)Math.Max(1, _sliceDays * hours);
         if (lived < 0.1) return Math.Max(0, Math.Max(_sliceTookMs, spent * 2) - spent); // cedo demais para medir o passo dela: vale o que a anterior levou
-        return Stopwatch.GetElapsedTime(Interlocked.Read(ref _livingBegan)).TotalMilliseconds * Math.Max(0, 1 - lived) / lived; // montar o mundo não conta como passo
+        return Time.GetElapsedTime(Interlocked.Read(ref _livingBegan)).TotalMilliseconds * Math.Max(0, 1 - lived) / lived; // montar o mundo não conta como passo
     }
 
     private const double Slack = 1.5; // folga: a fatia que demora mais do que a anterior acaba antes da última hora; a que acaba cedo solta as horas que faltam
@@ -363,6 +372,9 @@ public sealed partial class MultiverseService
     private double _saveTookMs = 250; // quanto a última virada esperou o save do dia
     private double _sliceTookMs = 2500; // quanto levou a última fatia; a primeira, sem medida, conta como longa
     private long _sliceBegan, _livingBegan, _openedAt, _hourOpen;
+
+    /// <summary>O relógio que mede o passo das horas; um teste põe o dele.</summary>
+    public TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>A cada hora vivida ao lado, para os testes: uma máquina lenta.</summary>
     public Action? HourAside { get; set; }
@@ -412,7 +424,7 @@ public sealed partial class MultiverseService
         _slice = null;
         _sliceTo.Clear();
         foreach (var (universe, to) in slices) _sliceTo[universe] = to;
-        _sliceBegan = Stopwatch.GetTimestamp(); // a hora que já espera (desde a virada) não recomeça a contar
+        _sliceBegan = Time.GetTimestamp(); // a hora que já espera (desde a virada) não recomeça a contar
         _slicing = Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
@@ -450,7 +462,7 @@ public sealed partial class MultiverseService
                 lock (_library.Gate)
                 {
                     foreach (var (universe, _) in slices.Skip(lived)) _sliceTo.Remove(universe);
-                    _sliceTookMs = Math.Max(Stopwatch.GetElapsedTime(_sliceBegan).TotalMilliseconds, _sliceTookMs * 0.8); // desce devagar: uma fatia curta não encurta a próxima
+                    _sliceTookMs = Math.Max(Time.GetElapsedTime(_sliceBegan).TotalMilliseconds, _sliceTookMs * 0.8); // desce devagar: uma fatia curta não encurta a próxima
                 }
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);

@@ -9,6 +9,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Mining;
 using LivingWorld.Simulation.Extraordinary.Engine;
@@ -313,6 +314,38 @@ public class IncursionWorldTests
         var (with, without) = (Tell(true), Tell(false));
         Assert.True(with.Studied > 0 && without.Studied == 0, $"foram ver: {with.Studied} contra {without.Studied}");
         Assert.True(with.Inside < without.Inside, $"com medo, na região, de {afraid.Count} horas de gente: {with.Inside} ({with.Doing}) contra {without.Inside} ({without.Doing})");
+    }
+
+    /// <summary>O curioso que é o único adulto com uma criança não vai ver a fenda, nem quem está recolhido pelo luto; mas do perigo quem está de luto foge.</summary>
+    [Fact]
+    public void Curiosity_waits_for_who_minds_a_child_or_mourns_and_fear_does_not()
+    {
+        var rules = Rules() with { Harm = new() { FleeBelow = 0.35, InvestigateFrom = 0 }, Stages = [.. IncursionRules.Default.Stages.Select(s => s with { Fall = 0, Burn = 0, CrossPerDay = 0, Radius = 30 })] };
+        var (world, clock, _) = Village(rules, people: 60);
+        Days(world, clock, 3);
+        while (world.CurrentDate.Hour != 12) clock.Tick(world);
+        Collide(world, rules);
+        long now = world.CurrentDate.TotalHours;
+        bool Leaves(Npc n) => IncursionReaction.Decides(world, n, out var to) && to is not null;
+        bool Grown(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) != LifeStage.Child;
+        var curious = world.Npcs.Where(n => n.IsAlive && Leaves(n)).ToList();
+        Assert.True(curious.Count > 1, $"{curious.Count}");
+
+        var mourner = curious.First(n => (n.Personality.Openness + 100 - n.Personality.RiskAversion) / 200.0 is > 0.4 and < 0.7);
+        var calm = mourner.Psyche;
+        mourner.SetPsyche(new PsycheState([], now, now + 240, Grief: 1000));
+        Assert.True(PsycheMechanic.SocialWithdrawal(world, mourner, now) > 0);
+        Assert.False(Leaves(mourner));
+        mourner.SetPsyche(new PsycheState([], now, now + 240, Grief: 1000, Fear: 1000));
+        Assert.True(Leaves(mourner));
+        mourner.SetPsyche(calm);
+
+        var parent = curious.First(n => n.Household is { } hh && world.FindHousehold(hh)!.Members.Any(m => world.FindNpc(m) is { IsAlive: true } c && !Grown(c)));
+        foreach (var other in world.FindHousehold(parent.Household!.Value)!.Members.Select(m => world.FindNpc(m)!).Where(a => a != parent && a.IsAlive && Grown(a)).ToList())
+            LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), other, WorldEventKind.Death, "teste");
+        parent.SetPsyche(null); // sem o luto que a morte lhe deu: o que o segura é a criança
+        Assert.True(IncursionSystem.AloneWithChild(world, parent));
+        Assert.False(Leaves(parent));
     }
 
     /// <summary>Com medo de sobra em todos, só foge na folga quem é livre: não a criança, nem quem cuida de alguém, nem quem está no turno.</summary>

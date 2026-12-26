@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
@@ -195,6 +194,7 @@ public sealed partial class MultiverseService
                 (registry, origin) = (open, _host.Current);
                 Npc? npc = null;
                 if (voyager is not null && Unfit(origin, voyager, out npc, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
+                if (npc is not null && HeldAtRift(open, origin, npc, voyager!, id)) return Outcome<MultiverseJobView>.Refuse(409, HeldAtRiftError);
                 if (npc is not null && !ByRift(open, origin, npc, voyager!, id) && Prepare(origin, npc, voyager!, null, open.Find(id)!.Seed, null) is { } prepared)
                 {
                     long at = origin.CurrentDate.TotalMilliseconds; // não vira o andamento atual: nada corre ainda
@@ -224,6 +224,7 @@ public sealed partial class MultiverseService
                     if (voyager is not null && !job.Partial)
                     {
                         if (Unfit(origin, voyager, out var body, out int status) is { } unfit) return Outcome<MultiverseJobView>.Refuse(status, unfit);
+                        if (HeldAtRift(registry, origin, body!, voyager, id)) return Outcome<MultiverseJobView>.Refuse(409, HeldAtRiftError);
                         var tried = ByRift(registry, origin, body!, voyager, id) ? new Rolled(new CrossingAttempt(ResolutionResult.Success, null, 0)) : Try(origin, body!, voyager, null);
                         if (!tried.Ok) return Outcome<MultiverseJobView>.Refuse(tried.Status, tried.Error);
                         var attempt = tried.Value!.Attempt;
@@ -342,7 +343,7 @@ public sealed partial class MultiverseService
             {
                 clock.Tick(world, ms);
                 if (!aside) return;
-                if (Interlocked.Increment(ref _sliceLived) == 1) Interlocked.Exchange(ref _livingBegan, Stopwatch.GetTimestamp());
+                if (Interlocked.Increment(ref _sliceLived) == 1) Interlocked.Exchange(ref _livingBegan, Time.GetTimestamp());
                 HourAside?.Invoke();
                 return;
             }
@@ -376,6 +377,7 @@ public sealed partial class MultiverseService
         {
             if (_store.Of(id) is not { } registry) return;
             registry.Simulated(id, world.CurrentDate.TotalMilliseconds);
+            if (world.Multiverse is { } state) registry.Incursions?.Saved(id, state.Acts, world.CurrentDate.TotalMilliseconds);
             Persist(registry);
         }
     }

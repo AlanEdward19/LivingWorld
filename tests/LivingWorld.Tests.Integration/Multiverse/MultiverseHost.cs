@@ -184,6 +184,13 @@ internal sealed class MultiverseHost : IDisposable
             Sql(directory, Service.Registry()!.RootId, $"CREATE TRIGGER recusa{write} BEFORE {write} ON Snapshots WHEN NEW.BranchId = {branch} AND NEW.Tick > {after} BEGIN SELECT RAISE(ABORT, 'disco cheio'); END");
     }
 
+    /// <summary>O disco volta a um save anterior deste universo: os instantes e os eventos depois de <paramref name="after"/> (em horas) somem.</summary>
+    public void GoBack(string directory, Guid universe, long after)
+    {
+        foreach (string table in new[] { "Snapshots", "EventLog" })
+            Sql(directory, Service.Registry()!.RootId, $"DELETE FROM {table} WHERE BranchId = {Library.Info(universe)!.Line?.Branch ?? 0} AND Tick > {after}");
+    }
+
     public void Accept(string directory) => Accept(directory, Service.Registry()!.RootId);
 
     public static void Accept(string directory, Guid root) => Sql(directory, root, "DROP TRIGGER IF EXISTS recusaINSERT; DROP TRIGGER IF EXISTS recusaUPDATE");

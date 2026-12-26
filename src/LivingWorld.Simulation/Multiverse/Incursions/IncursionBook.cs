@@ -68,8 +68,8 @@ public static class IncursionTimes
 /// <summary>Quanto do desgaste de um universo veio de cada causa: é daqui que sai a causa de uma fronteira que cede sozinha.</summary>
 public sealed record WearShare(Guid Universe, string CauseId, double Amount);
 
-/// <summary>Até que ato de um universo o livro já contou (<see cref="IncursionDeed.Number"/>).</summary>
-public sealed record WeighedActs(Guid Universe, long Through);
+/// <summary>Os atos de um universo que o livro já contou e nenhum save dele traz: se o save falhou, ele os vive de novo ao ser reaberto.</summary>
+public sealed record UnsavedActs(Guid Universe, IReadOnlyList<IncursionDeed> Acts);
 
 /// <summary>O livro das incursões de um multiverso, dentro do registro. Lógica pura: quem hospeda diz que dia é e aplica o que ele decide aos mundos.</summary>
 public sealed class IncursionBook
@@ -79,15 +79,15 @@ public sealed class IncursionBook
 
     private readonly List<IncursionRecord> _records;
     private readonly List<WearShare> _wear;
-    private readonly List<WeighedActs> _weighed;
+    private readonly List<UnsavedActs> _unsaved;
 
     public IncursionBook(long next = 1, long wornToEvent = 0, long healedToMs = 0, IReadOnlyList<IncursionRecord>? records = null, IReadOnlyList<WearShare>? wear = null,
-        IReadOnlyList<WeighedActs>? weighed = null)
+        IReadOnlyList<UnsavedActs>? unsaved = null)
     {
         (Next, WornToEvent, HealedToMs) = (next, wornToEvent, healedToMs);
         _records = [.. records ?? []];
         _wear = [.. wear ?? []];
-        _weighed = [.. weighed ?? []];
+        _unsaved = [.. unsaved ?? []];
     }
 
     public long Next { get; private set; }
@@ -97,18 +97,29 @@ public sealed class IncursionBook
     public IReadOnlyList<IncursionRecord> Records => _records;
     public IReadOnlyList<WearShare> Wear => _wear;
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<WeighedActs>? Weighed => _weighed.Count == 0 ? null : _weighed;
+    public IReadOnlyList<UnsavedActs>? Unsaved => _unsaved.Count == 0 ? null : _unsaved;
 
-    /// <summary>O ato já foi contado? Só um universo parado o revive: se o save dele falha, o dia se refaz do disco e o livro já o tinha somado.</summary>
-    internal bool Counted(Guid universe, IncursionDeed deed) => _weighed.Find(w => w.Universe == universe) is { } known && deed.Number <= known.Through;
+    /// <summary>O ato já foi contado, num dia que não chegou ao disco? O universo parado o revive igual, e basta o número; o <paramref name="open"/> pode viver outra história, e só o mesmo ato
+    /// é o mesmo. Quem abre de propósito um save anterior refaz atos que já estavam gravados: esses contam de novo.</summary>
+    internal bool Counted(Guid universe, IncursionDeed deed, bool open) =>
+        _unsaved.Find(u => u.Universe == universe) is { } known && (open ? known.Acts.Contains(deed) : known.Acts.Any(a => a.Number == deed.Number));
 
-    /// <summary>O livro está em dia com os atos de <paramref name="universe"/> até <paramref name="through"/>. Para trás também: o aberto pode voltar a um save anterior, e o que fizer dali é outro ato.</summary>
-    internal void Count(Guid universe, long through)
+    /// <summary>O ato entrou na conta, e o save que o traz ainda não.</summary>
+    internal void Count(Guid universe, IncursionDeed deed)
     {
-        int at = _weighed.FindIndex(w => w.Universe == universe);
-        if (at >= 0 && _weighed[at].Through == through || at < 0 && through == 0) return;
-        if (at >= 0) _weighed[at] = _weighed[at] with { Through = through };
-        else _weighed.Add(new WeighedActs(universe, through));
+        int at = _unsaved.FindIndex(u => u.Universe == universe);
+        if (at < 0) _unsaved.Add(new UnsavedActs(universe, [deed]));
+        else _unsaved[at] = _unsaved[at] with { Acts = [.. _unsaved[at].Acts, deed] };
+    }
+
+    /// <summary>O instante <paramref name="atMs"/> de <paramref name="universe"/> está no disco, com os atos até <paramref name="through"/>: esses ninguém revive.</summary>
+    internal void Saved(Guid universe, long through, long atMs)
+    {
+        int at = _unsaved.FindIndex(u => u.Universe == universe);
+        if (at < 0) return;
+        var left = _unsaved[at].Acts.Where(a => a.Number > through || a.AtMs > atMs).ToArray();
+        if (left.Length > 0) _unsaved[at] = _unsaved[at] with { Acts = left };
+        else _unsaved.RemoveAt(at);
     }
 
     public IncursionRecord? Find(string id) => _records.Find(r => r.Id == id);
@@ -285,7 +296,7 @@ public sealed class IncursionBook
     internal void Vanished(MultiverseRegistry registry, Guid gone)
     {
         _wear.RemoveAll(w => w.Universe == gone);
-        _weighed.RemoveAll(w => w.Universe == gone);
+        _unsaved.RemoveAll(w => w.Universe == gone);
         for (int i = 0; i < _records.Count; i++)
             if (!_records[i].Over && _records[i].Involves(gone)) _records[i] = _records[i] with { OutcomeId = "gone", Outcome = IncursionOutcomeKind.Averted, EndedElapsedMs = registry.ElapsedMs };
     }

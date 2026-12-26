@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Multiverse;
@@ -392,7 +391,7 @@ public sealed partial class MultiverseService
         if (_library.SavesDay && !_calledAway)
         {
             _library.SaveDaily(world);
-            _turn = new Turn(world, Then, Stopwatch.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
+            _turn = new Turn(world, Then, Time.GetTimestamp(), OwesToday(registry) ? _sliceTookMs : 0);
             (_hourOpen, _openedAt) = (-1, _turn.Began);
             return;
         }

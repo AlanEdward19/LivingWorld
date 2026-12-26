@@ -3,7 +3,7 @@ using LivingWorld.Api.Multiverse;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
-/// <summary>Mede tempo de relógio de uma fatia que corre com prioridade baixa: ao lado de outros testes ela fica sem processador, e o número seria o da bateria.</summary>
+/// <summary>A fatia corre com prioridade baixa: ao lado de outros testes ela fica sem processador, e as guardas de tempo destes testes contariam a bateria.</summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public class SlowSliceCollection
 {
@@ -77,9 +77,10 @@ public class SlowSliceTests(Xunit.Abstractions.ITestOutputHelper output)
         }
     }
 
-    /// <summary>Uma máquina lenta: a fatia não cabe no dia. A espera vem em pedaços, hora a hora, e não inteira na última.</summary>
+    /// <summary>Uma máquina lenta: a fatia não cabe no dia. A espera vem em pedaços, hora a hora, e não inteira na última. O tempo é o do teste: só anda quando a fatia vive uma hora, e a conta é a mesma
+    /// em qualquer máquina (os 60 segundos só impedem que uma espera dure para sempre).</summary>
     [Theory]
-    [InlineData(45, 450)] // uns três segundos ao lado de um dia que correria em um: repartida, a maior parada medida foi 209 ms; inteira no fim do dia, 690
+    [InlineData(45, 250)] // uns três segundos ao lado de um dia que correria em um: repartida, nenhuma parada passa do limite do jogo
     [InlineData(90, int.MaxValue)] // nem repartido cabe: a última hora espera, e a colisão acaba na mesma
     [Trait("Speed", "Slow")]
     public void A_slice_slower_than_the_day_is_waited_in_pieces(int hourAsideMs, int longestMs)
@@ -89,53 +90,69 @@ public class SlowSliceTests(Xunit.Abstractions.ITestOutputHelper output)
         var line = host.Service.Jump(DayMs, enter: false, null, "admin").Value!.Universe!.Id;
         host.Live(5);
         var id = host.Service.StartIncursion(new StartIncursionRequest(line)).Value!.Id;
-        host.Service.HourAside = () => Thread.Sleep(hourAsideMs);
-        Assert.True(host.Service.EndIncursion(id, "cicatriz").Ok);
-
-        double answer = 0, cycle = 0, still = 0;
-        bool over = false;
-        var asking = new Thread(() =>
+        var time = new SliceTime();
+        host.Service.Time = time;
+        using var lived = new SemaphoreSlim(0);
+        using var go = new SemaphoreSlim(0);
+        bool asked = false, over = false;
+        host.Service.HourAside = () => // a fatia vive uma hora e para, até o laço precisar da seguinte
         {
-            while (!Volatile.Read(ref over))
-            {
-                long from = Stopwatch.GetTimestamp();
-                host.Service.Incursions(); // o que a tela pede, com o portão do mundo
-                answer = Math.Max(answer, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
-                Thread.Sleep(5);
-            }
-        });
-        asking.Start();
-        long moved = Stopwatch.GetTimestamp(), until = Stopwatch.GetTimestamp() + 60 * Stopwatch.Frequency;
-        int waited = 0;
-        for (int hour = 0; hour < 5 * MultiverseHost.Day && Stopwatch.GetTimestamp() < until;) // o laço: cada volta pega o portão, e larga
+            if (!Volatile.Read(ref asked) || Volatile.Read(ref over)) return;
+            time.Pass(hourAsideMs);
+            lived.Release();
+            go.Wait();
+        };
+        double still = 0;
+        var pieces = new HashSet<long>(); // as horas do mundo que esperaram por ela
+        try
         {
-            long from = Stopwatch.GetTimestamp();
-            bool waits;
-            lock (host.Library.Gate)
+            Assert.True(host.Service.EndIncursion(id, "cicatriz").Ok);
+            Volatile.Write(ref asked, true);
+            long moved = time.GetTimestamp(), until = Stopwatch.GetTimestamp() + 60 * Stopwatch.Frequency;
+            for (int hour = 0; hour < 5 * MultiverseHost.Day;) // o laço: cada volta pega o portão, e larga
             {
-                host.Library.FinishDailySave();
-                if (!(waits = host.Library.Waits!()))
+                Assert.True(Stopwatch.GetTimestamp() < until, "o laço ficou preso");
+                bool waits;
+                lock (host.Library.Gate)
                 {
-                    host.LoopTick();
-                    if (host.World.CurrentDate.TotalHours % MultiverseHost.Day == 0) host.Library.SaveDaily(host.World);
+                    host.Library.FinishDailySave();
+                    if (!(waits = host.Library.Waits!()))
+                    {
+                        host.LoopTick();
+                        if (host.World.CurrentDate.TotalHours % MultiverseHost.Day == 0) host.Library.SaveDaily(host.World);
+                    }
                 }
+                if (waits)
+                {
+                    if (lived.Wait(1))
+                    {
+                        pieces.Add(host.World.CurrentDate.TotalHours);
+                        go.Release();
+                    }
+                    continue;
+                }
+                still = Math.Max(still, time.GetElapsedTime(moved).TotalMilliseconds);
+                moved = time.GetTimestamp();
+                hour++;
             }
-            cycle = Math.Max(cycle, Stopwatch.GetElapsedTime(from).TotalMilliseconds);
-            if (waits)
-            {
-                waited++;
-                Thread.Sleep(1);
-                continue;
-            }
-            still = Math.Max(still, Stopwatch.GetElapsedTime(moved).TotalMilliseconds);
-            moved = Stopwatch.GetTimestamp();
-            hour++;
         }
-        Volatile.Write(ref over, true);
-        asking.Join();
-        output.WriteLine($"maior parada do relógio {still:F0} ms, maior volta do laço {cycle:F0} ms, maior resposta {answer:F0} ms, {waited} voltas em espera");
+        finally
+        {
+            Volatile.Write(ref over, true);
+            go.Release();
+        }
+        output.WriteLine($"maior parada do relógio {still:F0} ms, {pieces.Count} horas esperaram a sua parte");
         Assert.NotNull(Assert.Single(host.Service.Incursions()).EndedMs);
-        Assert.True(waited > 50, $"{waited}");
-        Assert.True(still < longestMs, $"{still:F0} ms parado");
+        Assert.True(pieces.Count >= MultiverseHost.Day / 2, $"{pieces.Count}");
+        Assert.True(still <= longestMs, $"{still:F0} ms parado");
+    }
+
+    /// <summary>O tempo do teste, em milissegundos.</summary>
+    private sealed class SliceTime : TimeProvider
+    {
+        private long _ms = 1;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Interlocked.Read(ref _ms);
+        public void Pass(int ms) => Interlocked.Add(ref _ms, ms);
     }
 }
