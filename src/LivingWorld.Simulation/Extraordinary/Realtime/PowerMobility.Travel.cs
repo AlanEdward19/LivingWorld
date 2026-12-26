@@ -108,7 +108,8 @@ public static partial class PowerMobility
 
     /// <summary>As células do caminho de quem viaja: as do voo, se vai voando, ou as do chão.</summary>
     internal static IReadOnlyList<CellCoord> TripCells(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
-        FlightPlan(world, npc, from, to)?.Cells ?? TravelPose.PathOf(world, from, to);
+        FlightPlan(world, npc, from, to)?.Cells
+        ?? (npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772
 
     /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
     public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>
@@ -118,7 +119,8 @@ public static partial class PowerMobility
     /// <summary>Quanto a viagem dura em ms: a de qualquer pessoa, na proporção da linha reta (quem voa) e da velocidade do poder.</summary>
     internal static long TripMs(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
-        long walk = Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
+        bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
+        long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
         double ms = walk;
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to, stairs: true).Count - 1);

@@ -57,18 +57,21 @@ public sealed partial class BehaviorDecisionSystem
     /// (<see cref="Mobility.TravelMs"/>, a mesma conta de <see cref="TryCompleteAction"/>). Nulo como <see cref="TravelArrivalTick"/>.</summary>
     internal static long? TravelArrivalMs(WorldState world, Npc npc, MarketIndex marketIndex) => TravelLegNow(world, npc, marketIndex)?.EndMs;
 
-    /// <summary>AD-197h: destino e chegada (ms) da viagem em curso, calculados agora.</summary>
-    internal static (CellCoord To, long EndMs)? TravelLegNow(WorldState world, Npc npc, MarketIndex marketIndex)
+    /// <summary>AD-197h: destino e chegada (ms) da viagem em curso, calculados agora. #772: a ida ao trabalho acaba no posto guardado;
+    /// com <paramref name="reserve"/> (só a decisão do viajante) o posto é escolhido aqui.</summary>
+    internal static (CellCoord To, long EndMs)? TravelLegNow(WorldState world, Npc npc, MarketIndex marketIndex, bool reserve = false)
     {
         if (npc.CurrentAction != ActionType.Travel) return null;
         long now = world.CurrentDate.TotalHours;
         var departed = _departure;
         bool known = ReferenceEquals(departed.World, world) && departed.Npc == npc.Id.Value && departed.AtMs == world.CurrentDate.TotalMilliseconds && departed.From == npc.TravelOrigin && departed.Purpose == npc.TravelPurpose;
         var destination = known ? departed.Destination : TravelDestinationOf(world, npc, marketIndex) ?? npc.CurrentLocation;
+        if (destination != npc.CurrentLocation && OnHourlyLegTo(npc, destination)) return (destination, npc.TravelLegEndMs);
+        if (reserve) LivingWorld.Simulation.Cities.StandReservation.Hold(world, npc, destination);
         if (destination == npc.CurrentLocation) return null;
-        if (OnHourlyLegTo(npc, destination)) return (destination, npc.TravelLegEndMs);
-        return (destination, npc.ActionStartedAtMs
-            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, destination)); // ADR-0073: a de quem voa ou corre por poder também é em ms
+        var end = LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, destination);
+        return (end, npc.ActionStartedAtMs
+            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, end)); // ADR-0073: a de quem voa ou corre por poder também é em ms
     }
 
     /// <summary>#660: quem saiu de hora em hora e segue para o mesmo lugar termina a ida que foi gravada (<see cref="TravelPose.HourlyLeg"/>),
@@ -82,8 +85,10 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (npc.CurrentAction != ActionType.Travel) return null;
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return null;
-        return (destination, npc.ActionStartedAtMs
-            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, destination)); // ADR-0073: a de quem voa ou corre por poder também é em ms
+        LivingWorld.Simulation.Cities.StandReservation.Hold(world, npc, destination); // #772
+        var end = LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, destination);
+        return (end, npc.ActionStartedAtMs
+            + LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, end)); // ADR-0073: a de quem voa ou corre por poder também é em ms
     }
 
     /// <summary>Necessidade urgente que faz o NPC largar a rotina: fome, sede e sono sempre; solidão só
@@ -509,8 +514,9 @@ public sealed partial class BehaviorDecisionSystem
         CellCoord destination, ActionType target)
     {
         if (destination == npc.CurrentLocation) return false;
+        if (target == ActionType.Work) destination = LivingWorld.Simulation.Cities.StandReservation.FarthestOf(world, npc, destination); // #772: como CommuteLeadMs
         double body = BodyMechanic.MovementCostMultiplier(world, npc);
-        long horizon = (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, body) ?? world.Calendar.HoursPerDay)
+        long horizon = (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, body, toWork: target == ActionType.Work) ?? world.Calendar.HoursPerDay)
             * LivingWorld.Domain.Shared.WorldMillis.PerHour;
         long startMs = NextStartMs(world, npc, catalog, profession, stage, nowMs, target, horizon);
         return startMs != long.MaxValue && startMs - nowMs <= Mobility.TravelMs(world, npc, npc.CurrentLocation, destination, body);
@@ -546,7 +552,8 @@ public sealed partial class BehaviorDecisionSystem
         return home != workplace && changeMs - nowMs <= Mobility.TravelTicks(world, npc, home, workplace, BodyMechanic.MovementCostMultiplier(world, npc)) * H;
     }
 
-    /// <summary>#594: o caminho (ms) até onde <paramref name="action"/> acontece (trabalho ou cama); 0 para as demais ou já lá.</summary>
+    /// <summary>#594: o caminho (ms) até onde <paramref name="action"/> acontece (trabalho ou cama); 0 para as demais ou já lá. #772: no
+    /// trabalho, até o posto mais longe da turma: quem tem o canteiro no fundo da roça sai a tempo de estar nele no começo do turno.</summary>
     internal static long CommuteLeadMs(WorldState world, Npc npc, ActionType action)
     {
         CellCoord? to = action switch
@@ -555,8 +562,9 @@ public sealed partial class BehaviorDecisionSystem
             ActionType.Sleep => SleepDestinationOf(world, npc),
             _ => null,
         };
-        return to is { } cell && cell != npc.CurrentLocation
-            ? Mobility.TravelMs(world, npc, npc.CurrentLocation, cell, BodyMechanic.MovementCostMultiplier(world, npc)) : 0;
+        if (to is not { } cell || cell == npc.CurrentLocation) return 0;
+        if (action == ActionType.Work) cell = LivingWorld.Simulation.Cities.StandReservation.FarthestOf(world, npc, cell);
+        return Mobility.TravelMs(world, npc, npc.CurrentLocation, cell, BodyMechanic.MovementCostMultiplier(world, npc));
     }
 
     /// <summary>AD-287 (#245): a ida até <paramref name="destination"/> pode cair na hora em que a rotina é <paramref name="target"/>? Falso
@@ -609,7 +617,7 @@ public sealed partial class BehaviorDecisionSystem
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(date));
         if (fine)
         {
-            var leg = TravelLegNow(world, npc, index);
+            var leg = TravelLegNow(world, npc, index, reserve: true);
             if (leg is { } planned) npc.SetTravelLeg(planned.To, planned.EndMs);
             NpcWakeScheduler.RescheduleAtMs(world, npc, world.NeedsRules, world.ActionCatalog, leg?.EndMs, stage);
         }
@@ -661,7 +669,7 @@ public sealed partial class BehaviorDecisionSystem
     private static bool BreaksOff(WorldState world, Npc npc, ActionType candidate, MarketIndex marketIndex) =>
         RefineForLocation(world, npc, candidate, marketIndex) != ActionType.Travel
         || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.FlightOf(world, npc) is not null
-            && (candidate != ActionType.Travel && candidate != npc.TravelPurpose || TravelDestinationOf(world, npc, marketIndex) != npc.TravelLegTo);
+            && (candidate != ActionType.Travel && candidate != npc.TravelPurpose || (TravelDestinationOf(world, npc, marketIndex) is { } to ? LivingWorld.Simulation.Cities.StandReservation.EndOf(world, npc, to) : (CellCoord?)null) != npc.TravelLegTo);
 
     /// <summary>#872: quem larga a ida no meio passa a estar onde o corpo está, à toa, como o corpo que o jogador toma na rua (<see cref="LivingWorld.Simulation.Players.PlayerCommands.TakeTheWheel"/>);
     /// quem ia voando desce ali. Falso se não estava no caminho ou se ainda não saiu do lugar.</summary>
@@ -680,16 +688,21 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#614: quem muda de destino no meio do caminho vira ali, de onde o corpo está: a ida nova começa neste instante e nesta célula. Antes ela recomeçava da origem com a
-    /// saída antiga: a pessoa saltava para a rota nova (até 50 células) ou já "chegava". Falso se o destino é o mesmo, ou se ela já passa por ele (chega no próximo tick).</summary>
-    internal static bool TurnOnTheWay(WorldState world, TickContext ctx, Npc npc, CellCoord to, long nowMs)
+    /// saída antiga: a pessoa saltava para a rota nova (até 50 células) ou já "chegava". Falso se o destino é o mesmo, ou se ela já passa por ele (chega no próximo tick).
+    /// #772: <paramref name="held"/> é o posto para onde ela ia: o corpo está no caminho dele, que contorna os prédios; o posto guardado agora vale para a ida nova.</summary>
+    internal static bool TurnOnTheWay(WorldState world, TickContext ctx, Npc npc, CellCoord to, long nowMs, CellCoord? held = null)
     {
         if (npc.TravelLegTo is not { } heading || heading == to) return false;
+        var stand = npc.TravelStand;
+        npc.SetTravelStand(held);
         var here = TravelPose.CellAt(world, npc, nowMs);
-        if (here == to) return false;
         var road = RoadOf(world, npc);
+        npc.SetTravelStand(stand);
+        if (here == to) return false;
         var purpose = npc.TravelPurpose;
         npc.SetCurrentActionAtMs(ActionType.Travel, nowMs);
         npc.SetTravelPurpose(purpose);
+        npc.SetTravelStand(stand);
         npc.SetTravelFrom(here);
         PayRoad(world, ctx, npc, road);
         return true;
