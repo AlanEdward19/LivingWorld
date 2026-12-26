@@ -70,7 +70,9 @@ public static class FaithMechanic
         if (RulesOf(world) is not { } rules || share <= 0 || !rules.Practices.TryGetValue(id, out double points)) return;
         var ledger = world.FaithLedger();
         var shift = ledger.Ensure(npc.Id.Value);
-        shift.Points = Math.Clamp(Lived(rules, shift, nowMs) + points * Math.Min(1, share), -100, 100);
+        double lived = Lived(rules, shift, nowMs), room = rules.ShiftMax is { } full && lived * points > 0 ? Math.Max(0, 1 - Math.Abs(lived) / full) : 1; // rende menos a quem já se deslocou nesse sentido
+        double most = Math.Max(rules.ShiftMax ?? 100, Math.Abs(lived)); // quem já passou do teto volta com o tempo, não de uma vez ao rezar
+        shift.Points = Math.Clamp(lived + points * Math.Min(1, share) * room, -most, most);
         shift.AtMs = nowMs;
         ledger.Tally[id] = ledger.Tally.GetValueOrDefault(id) + 1;
         world.FaithChanged();

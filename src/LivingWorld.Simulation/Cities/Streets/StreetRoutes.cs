@@ -193,13 +193,13 @@ internal sealed class StreetRouteState
 
     /// <summary>#525 (custo): o último teto de ida de cada pessoa ao posto e à cama (<see cref="StreetRoutes.CostCeiling(WorldState, CellCoord, CellCoord, long, bool)"/>):
     /// a hora repete a pergunta de sempre, e a resposta vem de um lugar só em vez do cache de pares, dos donos das células e das soleiras.</summary>
-    private (long Pair, long Version, double Cost)[] _commutes = [];
+    private (long Pair, long Version, double Cost, double Inside)[] _commutes = [];
 
     /// <summary>O lugar guardado da pessoa, ou nulo para id fora da faixa guardada.</summary>
-    internal ref (long Pair, long Version, double Cost) Commute(long npc, bool toWork)
+    internal ref (long Pair, long Version, double Cost, double Inside) Commute(long npc, bool toWork)
     {
         long at = npc * 2 + (toWork ? 1 : 0);
-        if ((ulong)at >= 1 << 21) return ref System.Runtime.CompilerServices.Unsafe.NullRef<(long, long, double)>();
+        if ((ulong)at >= 1 << 21) return ref System.Runtime.CompilerServices.Unsafe.NullRef<(long, long, double, double)>();
         if (at >= _commutes.Length) Array.Resize(ref _commutes, (int)Math.Max(at + 1, Math.Min(1 << 21, _commutes.Length * 2L)));
         return ref _commutes[at];
     }
@@ -406,19 +406,20 @@ public static partial class StreetRoutes
     }
 
     /// <summary>#525 (custo): o teto de <see cref="CostCeiling(WorldState, CellCoord, CellCoord)"/> para a ida da pessoa ao posto ou à cama, guardado
-    /// até as rotas mudarem. Continua um teto quando a rota do par é achada depois (só fica mais folgado).</summary>
-    internal static double? CostCeiling(WorldState world, CellCoord origin, CellCoord destination, long npc, bool toWork)
+    /// até as rotas mudarem. Continua um teto quando a rota do par é achada depois (só fica mais folgado).
+    /// #772 (custo): com <paramref name="inside"/>, já somado o chão de dentro do lote (<see cref="InsideCost"/>), guardado junto.</summary>
+    internal static double? CostCeiling(WorldState world, CellCoord origin, CellCoord destination, long npc, bool toWork, bool inside)
     {
         var state = StateOf(world);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0 || o == d) return null;
         ref var kept = ref state.Commute(npc, toWork);
-        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref kept)) return CostCeiling(world, origin, destination);
+        if (System.Runtime.CompilerServices.Unsafe.IsNullRef(ref kept)) return CostCeiling(world, origin, destination) + (inside ? InsideCost(world, origin, destination) : 0);
         long pair = ((long)o << 32) | (uint)d;
-        if (kept.Version == state.RouteVersion && kept.Pair == pair) return kept.Cost;
+        if (kept.Version == state.RouteVersion && kept.Pair == pair) return inside ? kept.Cost + kept.Inside : kept.Cost;
         if (CostCeiling(world, origin, destination) is not { } cost) return null;
-        kept = (pair, state.RouteVersion, cost);
-        return cost;
+        kept = (pair, state.RouteVersion, cost, InsideCost(world, origin, destination));
+        return inside ? cost + kept.Inside : cost;
     }
 
     /// <summary>AD-192 (08d 177), diagnóstico: o custo que a rota de <paramref name="origin"/> a <paramref name="destination"/> minimiza
@@ -1640,7 +1641,6 @@ public static partial class StreetRoutes
 
     internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false)
     {
-        var cells = new List<int>();
         if (!world.StreetsOn || origin == destination)
             return origin == destination ? [origin] : LinePath(null, world.Map.Width, origin, destination, stairs);
         var state = StateOf(world);
@@ -1648,13 +1648,13 @@ public static partial class StreetRoutes
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
         if (route.Internal) return LinePath(state, state.W, origin, destination, stairs);
-        var all = new List<int> { o };
+        var all = _walked ??= []; // #772 (custo): a lista é a da rota anterior; só o caminho pronto é alocado
+        all.Clear();
+        all.Add(o);
         void Add(int c) { if (all[^1] != c) all.Add(c); }
         void Line(int a, int b)
         {
-            var tmp = new List<int>();
-            if (stairs) LineCells(state, a, b, tmp, all: true); else WalkCells(state, state.W, a, b, tmp);
-            foreach (int c in tmp) Add(c);
+            if (stairs) LineCells(state, a, b, all, skipFirst: all[^1] == a, all: true); else WalkCells(state, state.W, a, b, all);
         }
         Line(o, route.A); // de dentro do prédio até a soleira
         if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Line(trail[i - 1], trail[i]);
@@ -1676,16 +1676,32 @@ public static partial class StreetRoutes
         }
         Line(route.B, d); // da soleira até onde chega
         Add(d);
-        return [.. all.Select(c => new CellCoord(c % state.W, c / state.W))];
+        return CellsAt(all, state.W);
     }
 
-    private static List<CellCoord> LinePath(StreetRouteState? state, int w, CellCoord a, CellCoord b, bool stairs)
+    [ThreadStatic] private static List<int>? _walked;
+
+    /// <summary>As células dos índices de um caminho; a linha só é refeita quando ele muda de linha.</summary>
+    private static CellCoord[] CellsAt(List<int> indices, int w)
+    {
+        var cells = new CellCoord[indices.Count];
+        int y = 0, start = 0;
+        for (int i = 0; i < cells.Length; i++)
+        {
+            int c = indices[i];
+            if ((uint)(c - start) >= (uint)w) (y, start) = (c / w, c / w * w);
+            cells[i] = new CellCoord(c - start, y);
+        }
+        return cells;
+    }
+
+    private static IReadOnlyList<CellCoord> LinePath(StreetRouteState? state, int w, CellCoord a, CellCoord b, bool stairs)
     {
         if (!stairs)
         {
             var cells = new List<int>();
             WalkCells(state, w, a.Y * w + a.X, b.Y * w + b.X, cells);
-            return [.. cells.Select(c => new CellCoord(c % w, c / w))];
+            return CellsAt(cells, w);
         }
         var result = new List<CellCoord> { a };
         int dx = Math.Abs(b.X - a.X), dy = Math.Abs(b.Y - a.Y);

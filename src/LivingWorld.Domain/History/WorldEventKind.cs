@@ -698,7 +698,7 @@ public enum WorldEventKind
 
     /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
     /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
-    /// interrompido = quem trata ou o corpo foi preso, ou quem trata morreu).</summary>
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
     RiteHeld,
 
     /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:

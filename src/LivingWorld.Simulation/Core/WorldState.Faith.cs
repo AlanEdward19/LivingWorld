@@ -17,6 +17,12 @@ public sealed partial class WorldState
     /// <summary>O livro mudou: o hash recalcula.</summary>
     internal void FaithChanged() => CanonicalHashCache.MarkPropertyDirty(nameof(Faith));
 
+    /// <summary>Quem morreu sai do livro.</summary>
+    internal void ForgetFaithOf(NpcId npc)
+    {
+        if (Faith?.Forget(npc.Value) == true) FaithChanged();
+    }
+
     /// <summary>Restaura do snapshot; vazio volta a nulo.</summary>
     internal void RestoreFaith(FaithLedger? ledger)
     {
