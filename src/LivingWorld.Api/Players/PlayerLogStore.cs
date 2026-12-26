@@ -18,7 +18,8 @@ public sealed class PlayerLogStore(string? directory)
 
     private string? _worldKey;
     private WorldState? _world;
-    private Task<string>? _base;
+    private Task<string>? _text; // a cópia do mundo de antes do primeiro comando, já em texto
+    private Task<string>? _base; // a mesma, no disco
     private readonly List<PlayerCommandRecord> _records = [];
 
     public string? BaseSnapshot => _base?.GetAwaiter().GetResult();
@@ -30,32 +31,44 @@ public sealed class PlayerLogStore(string? directory)
 
     /// <summary>Antes de aplicar um comando ao mundo <paramref name="worldKey"/>: na primeira vez desde que o mundo foi aberto
     /// (ou trocado), fixa a base com o mundo como está e começa um registro novo. Se o mundo já roda com Δ diferente de uma hora
-    /// (ADR-0050), o registro começa com essa duração (sequência -1), porque o replay parte de uma hora.</summary>
+    /// (ADR-0050), o registro começa com essa duração (sequência -1), porque o replay parte de uma hora. Se o disco recusou a base, ela se grava de novo aqui: é a mesma cópia,
+    /// e o registro que já corre continua a ser o dela. Se nem a cópia saiu, base e registro recomeçam deste instante.</summary>
     public void BeforeCommand(string worldKey, WorldState world, int tickDeltaMs = WorldMillis.HourTick)
     {
-        if (_worldKey == worldKey && ReferenceEquals(_world, world) && _base is not null) return;
+        string? path = directory is null ? null : BasePath(worldKey);
+        if (_worldKey == worldKey && ReferenceEquals(_world, world) && _base is not null)
+        {
+            if (!_base.IsFaulted) return;
+            if (_text!.IsCompletedSuccessfully)
+            {
+                _base = Write(_text, path!);
+                return;
+            }
+        }
         Settle(); // a do mundo anterior, se ainda se escreve
         _worldKey = worldKey;
         _world = world;
         _records.Clear();
-        string? path = directory is null ? null : BasePath(worldKey);
+        _base = null; // se apagar a de antes falhar, o próximo comando recomeça daqui
         if (path is not null)
         {
             File.Delete(path);
             File.WriteAllText(LogPath(worldKey), "");
         }
         var write = WorldSnapshot.SerializeAside(world);
-        _base = Task.Run(() =>
-        {
-            string text = write();
-            if (path is null) return text;
-            File.WriteAllText(path + ".tmp", text);
-            File.Move(path + ".tmp", path, overwrite: true);
-            return text;
-        });
+        _text = Task.Run(write);
+        _base = path is null ? _text : Write(_text, path);
         if (tickDeltaMs != WorldMillis.HourTick)
             Append(new PlayerCommandRecord(world.CurrentDate.TotalMilliseconds, -1, "host", PlayerCommandKind.TickDelta, DeltaMs: tickDeltaMs));
     }
+
+    private static Task<string> Write(Task<string> copy, string path) => Task.Run(async () =>
+    {
+        string text = await copy;
+        File.WriteAllText(path + ".tmp", text);
+        File.Move(path + ".tmp", path, overwrite: true);
+        return text;
+    });
 
     public void Append(PlayerCommandRecord record)
     {
