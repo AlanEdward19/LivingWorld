@@ -25,7 +25,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.NpcObservable Npc = new(
             "Ana", "Female",
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
-            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77));
+            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
@@ -405,6 +405,7 @@ public class ApiContractTests
         var started = ShapeOf(JsonNode.Parse(await start.Content.ReadAsStringAsync()))!;
         long sessionId = JsonNode.Parse(await start.Content.ReadAsStringAsync())!["sessionId"]!.GetValue<long>();
         Optional(started, "sessionId", "number"); // nulo quando o NPC recusa
+        Optional(started, "why", "string"); // #1295: o motivo, só na recusa hostil
         AssertMatchesContract("shape.conversation-start.json", started);
 
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
@@ -611,7 +612,7 @@ public class ApiContractTests
         ("actionTarget", () => new JsonObject { ["id"] = "string", ["kind"] = "string" }),
         ("pregnancy", () => new JsonObject { ["babies"] = "number", ["fraction"] = "number" }),
         ("illness", () => new JsonObject { ["bedridden"] = "boolean", ["diseaseId"] = "number", ["symptomatic"] = "boolean" }),
-        ("held", () => new JsonObject { ["designId"] = "number", ["itemId"] = "number" }),
+        ("held", () => new JsonObject { ["designId"] = "number", ["itemId"] = "number", ["pose?"] = "string" }),
         ("dominantEmotion", () => "string"), ("typeName", () => "string"), ("locationTypeName", () => "string"),
         ("workplaceId", () => "number"), ("locationTypeId", () => "number"), ("ownerId", () => "number"), ("treasuryCents", () => "number"),
         ("resourceName", () => "string"), ("farmId", () => "number"), ("resourceId", () => "number"),
@@ -657,6 +658,14 @@ public class ApiContractTests
                     obj["body?"] = new JsonObject { ["label"] = "string", ["pose"] = "string", ["state"] = "string", ["with?"] = "number" };
                     obj["combat?"] = "string";
                     obj["outfit?"] = new JsonObject { ["color"] = "string", ["condition"] = "number", ["dirt"] = "number", ["kind"] = "string", ["name"] = "string" };
+                    var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
+                    obj.Clear();
+                    foreach (var (key, value) in ordered) obj[key] = value;
+                }
+                // #904: `fellMs` do objeto no chão só vem no que caiu do céu (a amostra não tem): opcional tipado
+                if (obj.ContainsKey("deadId") && obj.ContainsKey("units") && !obj.ContainsKey("fellMs?"))
+                {
+                    obj["fellMs?"] = "number";
                     var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
                     obj.Clear();
                     foreach (var (key, value) in ordered) obj[key] = value;

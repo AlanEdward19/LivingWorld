@@ -9,7 +9,8 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Api.Visual.Projection;
 
 /// <summary>Ocupante projetado de um interior — id do NPC + andar/célula
-/// locais, mesmo shape que <see cref="InteriorOccupancy"/> sem expor tipo de Domain cru.</summary>
+/// locais, mesmo shape que <see cref="InteriorOccupancy"/> sem expor tipo de Domain cru. #722: <c>Power</c> é o mesmo
+/// <c>power</c> de quem está na rua (ADR-0073), ausente em quem não porta poder.</summary>
 public sealed record InteriorOccupant(
     NpcId Npc, FloorLevel Floor, CellCoord LocalCell, ActionType? Action = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Domain.Population.Appearance? Appearance = null,
@@ -20,7 +21,9 @@ public sealed record InteriorOccupant(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] OccupantMood? Mood = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.BodyView? Body = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.SymptomReading>? Symptoms = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.OutfitView? Outfit = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Api.Visual.Catalogs.PowerVisual? Power = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Api.Visual.Catalogs.ThrownVisual? Thrown = null);
 
 /// <summary>#316: <c>Outfit</c> é a roupa vestida (<c>{kind, name, color?, dirt 0-100+, condition 0-100}</c>); nula sem o catálogo de roupa. A troca aparece como o uso do guarda-roupa (<c>usingUse</c>) e o <c>kind</c> muda ao fim dele.</summary>
 internal static class InteriorOutfit
@@ -90,7 +93,7 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n)))
             .ToArray();
     }
 
@@ -107,7 +110,7 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n)))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n)))
             .ToArray();
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
@@ -124,9 +127,9 @@ public static class InteriorProjector
             && LivingWorld.Simulation.Objects.ObjectUsage.Resolve(world, task.Building, task.Piece, use) is { IsSuccess: true } resolved)
             return resolved.Value!.Descriptor.Id;
         if (LivingWorld.Simulation.Objects.SleepPlace.Of(world, building, npc) is { } bed) return bed.Descriptor.Id; // #314: quem dorme aparece na peça em que o motor o deitou (a cama comprada, o sofá), não na primeira cama do tipo de prédio
-        if (npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog?.FamilyBedsFor(building.BuildingTypeId) is not null) return null; // #516: com a cama de cada um, quem está fora das peças de dormir dorme no chão, e não na cama de outro
+        if (npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog?.FamilyBedsFor(building) is not null) return null; // #516: com a cama de cada um, quem está fora das peças de dormir dorme no chão, e não na cama de outro
         return world.ObjectCatalog is { } catalog && npc.CurrentAction is { } action
-            ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building.BuildingTypeId, action, npc)?.Id
+            ? LivingWorld.Simulation.Objects.ObjectUse.Serving(catalog, building, action, npc)?.Id
             : null;
     }
 

@@ -115,8 +115,8 @@ public static class HomeFreightViews
             var course = driver?.Fine is { } moving && (moving.HeadingX != 0 || moving.HeadingY != 0) ? new HomeSpotView(moving.HeadingX, moving.HeadingY) : null; // #306: o rumo andando é o do motor
             if (road is { } dir) course = new HomeSpotView(dir.DirX * 1000, dir.DirY * 1000);
             if (trip is { Route.Count: > 1 } && road is null) heading = (Math.Sign(trip.Route[^1].X - trip.Route[^2].X), Math.Sign(trip.Route[^1].Y - trip.Route[^2].Y)); // parado no destino, como chegou
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null || road is not null, driver?.Id.Value ?? (road is null ? 0 : trip!.Driver), v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course,
-                trip is { Off: true } && road is null, trip is null ? null : NameOf(trip.Driver), trip is null ? null : LivingWorld.Simulation.Careers.CareerWork.When(world, trip.HomeMs));
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null || road is not null, driver?.Id.Value ?? (road is null ? -1 : trip!.Driver), v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course,
+                trip is { Off: true } && road is null, trip is null ? null : NameOf(trip.Driver), trip is null || trip.Lost && now >= trip.HomeMs ? null : LivingWorld.Simulation.Careers.CareerWork.When(world, trip.HomeMs));
         }
 
         var items = new Dictionary<string, HomeHeftView>();

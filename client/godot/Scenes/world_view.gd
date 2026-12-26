@@ -20,6 +20,7 @@ const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherRenderer := preload("res://Scenes/render/weather_renderer.gd")
+const DawnMist := preload("res://Scenes/render/dawn_mist.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -54,6 +55,7 @@ var followed_npc := -1 ## o app informa: pessoa seguida (F) — a rota dela tamb
 var registry ## EntityRegistry (nomes dos tipos de prédio para os rótulos)
 var zoom_size := 20.0 ## o app informa: rótulos só aparecem perto
 var _ground_dirty := false
+var mist: DawnMist ## #926: a névoa baixa do amanhecer e do anoitecer
 var weather: WeatherRenderer ## chuva, neve e granizo do tempo do motor (AD-180)
 var snow: GPUParticles3D:
 	get:
@@ -161,6 +163,9 @@ func build_next() -> bool:
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
+			mist = DawnMist.new()
+			terrain.land_drawn.connect(mist.set_land)
+			add_child(mist)
 			weather = WeatherRenderer.new()
 			weather.name = "Weather"
 			add_child(weather)
@@ -354,19 +359,30 @@ func _on_terrain() -> void:
 		_rebuild_fauna()
 
 
-var _houses = null ## #611: as células dos prédios (para a margem); null = mudaram, refaz na próxima
+var _houses = null ## #611: célula -> prédio (para a margem e a névoa); null = mudaram, refaz na próxima
+
+
+func _house_cells() -> Dictionary:
+	if _houses == null:
+		_houses = {}
+		for building in store.buildings.values():
+			for entry in building.footprint:
+				_houses[building.cell + entry.cell] = int(building.id)
+	return _houses
+
+
+## #926: a caixa do prédio em volta do ponto (o olho de quem está dentro de casa); vazia na rua.
+func house_box_at(point: Vector3) -> AABB:
+	var node = buildings.nodes.get(_house_cells().get(Grid.to_cell(point), -1))
+	var box: AABB = node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+	return box if box.has_point(point) else AABB()
 
 
 ## #611: a margem se acerta ao que é construído na beira dela (as ruas, os lotes e os prédios de agora).
 func _fit_shore() -> void:
 	if store == null or terrain.quoin_count() == 0:
 		return
-	if _houses == null:
-		_houses = {}
-		for building in store.buildings.values():
-			for entry in building.footprint:
-				_houses[building.cell + entry.cell] = true
-	var houses: Dictionary = _houses
+	var houses := _house_cells()
 	terrain.fit_shore(func(cell: Vector2i) -> bool: return ground.drawn_roads.has(cell) or ground.lot_cells.has(cell) or houses.has(cell))
 	_reground()
 

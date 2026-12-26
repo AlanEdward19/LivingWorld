@@ -27,15 +27,18 @@ internal static class SmallMaps
     }
 
     /// <summary>O bairro do sandbox de antes da #468 (24×24 células, ruas de 1,5 m, planta antiga). É o mundo dos controles "sem o dado" achados na semana de uma semente dele: em metros reais
-    /// a pessoa anda mais e a mesma semente tem outra semana. O comportamento com o dado se mede no bairro de hoje.</summary>
-    public static JsonObject OldNeighborhood(JsonObject root)
+    /// a pessoa anda mais e a mesma semente tem outra semana. O comportamento com o dado se mede no bairro de hoje. É também o de antes do carro no dia a dia (#296) e da fé (#305): os dois
+    /// ocupam parte da semana, e a cena achada nela cai noutra hora.</summary>
+    public static JsonObject OldNeighborhood(JsonObject root) => SandboxFixtures.WithoutFaith(SandboxFixtures.WithoutDailyCar(OldMap(root)));
+
+    /// <summary>Só o chão do bairro de antes da #468, com o que o sandbox tem hoje.</summary>
+    public static JsonObject OldMap(JsonObject root)
     {
         (root["Width"], root["Height"], root["RegionSize"], root["VillageX"], root["VillageY"]) = (24, 24, 24, 12, 12);
         root["Settlements"]!.AsArray().Single()!["X"] = 12;
         root["Settlements"]!.AsArray().Single()!["Y"] = 12;
         (root["Cities"]!.AsArray().Single()!["X"], root["Cities"]!.AsArray().Single()!["Y"]) = (12, 12);
         root.Remove("SeekCompanyMaxCells");
-        SandboxFixtures.WithoutDailyCar(root); // #296: essas semanas são também de antes do carro no dia a dia
         // a visita de antes: de vizinho a até 30 m, com a vontade que cabia nessa distância
         bool own = root["Social"] is not null;
         var social = root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.DeepClone();

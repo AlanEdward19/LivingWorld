@@ -48,7 +48,7 @@ public static class PastimeOuting
     /// <summary>O passatempo de saída cabe agora? (as guardas além das do ranking: ninguém já fora, a luz do dia e a chuva que ela vê, o lugar existe e a volta cabe antes do próximo compromisso).</summary>
     public static bool Can(WorldState world, Npc npc, PlanPastime item, int slackMin, long nowMs)
     {
-        if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)) return false;
+        if (item.Outing is not { } o || npc.ControllerId is not null || Of(world, npc) is not null || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc) || Visits.Receives(world, npc)) return false;
         if (!Sky(world, npc, o, nowMs)) return false;
         return o.Place switch
         {
@@ -105,6 +105,15 @@ public static class PastimeOuting
         Settle(world, npc, trip.Item, trip.BackMs - trip.LeftMs, atMs);
     }
 
+    /// <summary>#1264: pega no meio da saída: conta o tempo que ficou fora. Quem vendia na feira larga a banca (o que vendeu já é dela).</summary>
+    internal static void Cut(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (Of(world, npc) is not { } trip) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        Remove(world, trip);
+        if (trip.Stage != Go && trip.Place != FairSellers.Selling) Settle(world, npc, trip.Item, Math.Min(nowMs, trip.BackMs) - trip.LeftMs, nowMs);
+    }
+
     /// <summary>A ida ao largo começou e a pessoa ainda está em casa: este despertar é a saída (o decisor troca o cuidado pela viagem da folga).</summary>
     public static bool HeadsOut(WorldState world, Npc npc) => npc.ControllerId is null && Of(world, npc) is { Stage: Go } && CriticalNeeds.AtHomeNow(world, npc);
 
@@ -156,6 +165,7 @@ public static class PastimeOuting
         if (o.Practice is { } practice)
             foreach (var p in practice) npc.GainSkill(new SkillType(p.Skill), p.PerHour * hours, 100);
         MoodMechanic.OnUse(world, npc, itemId, nowMs);
+        FaithMechanic.Practiced(world, npc, itemId, nowMs, spentMs / (double)Math.Max(MinuteMs, o.StayMinMin * MinuteMs)); // #305: a roda de oração
     }
 
     private static bool Fits(WorldState world, Npc npc, long needMs, long nowMs) =>

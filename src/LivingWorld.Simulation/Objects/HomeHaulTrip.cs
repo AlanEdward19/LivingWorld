@@ -29,6 +29,9 @@ public static class HomeHaulTrip
     public const string EventKind = "pw";
 
     private const string Go = "go", Back = "back", DriveGo = "drive-go", DriveBack = "drive-back";
+    /// <summary>#296: o <c>Use</c> de quem vai buscar o carro que ficou na rua sem ninguém (<see cref="DailyCar"/>): nenhum pedido, e o passo é o do carro.</summary>
+    internal const string FetchCar = "car";
+
     private const string Board = "board", Alight = "alight"; // #296: da porta ao carro na vaga e dele à porta, a pé, quem dirige e a carona
 
     /// <summary>#296: o corpo está dentro do carro da busca (e não andando até ele ou dele até a porta).</summary>
@@ -48,6 +51,7 @@ public static class HomeHaulTrip
     /// <summary>O que o balão diz de quem busca o móvel ("Buscar Tapete na loja", "Levar Tapete para casa") e para onde o corpo anda (em células); nulo fora da ida.</summary>
     public static (string Label, double Fx, double Fy)? ViewOf(WorldState world, BodyTask task)
     {
+        if (task is { Action: WalkAction, Use: FetchCar }) return ("Buscar o carro", task.CellX + 0.5, task.CellY + 0.5);
         if (task is not ({ Action: WalkAction or RideAction } or { Action: HomeFreight.DriveAction, Use: DriveGo or DriveBack }) || world.FindBuilding(new BuildingId(task.Building)) is not { } home
             || HomeFreight.Find(home, (int)task.Units) is not { } parcel || world.ObjectCatalog is not { } catalog) return null;
         string name = HomeFreight.Name(catalog, parcel.Id);
@@ -236,7 +240,7 @@ public static class HomeHaulTrip
     /// <summary>Quem trabalha na loja larga o turno: com o pedido pequeno da casa pronto ali, sai pela porta da loja com ele nas mãos (o mesmo <c>fetch</c>) e vai para casa a pé, mais devagar.</summary>
     public static void AfterShift(WorldState world, TickContext ctx, Npc npc, long employer, long nowMs)
     {
-        if (npc.ControllerId is not null || !npc.IsAlive || ChoiceOf(world) is null || world.ObjectCatalog?.Home is not { } catalog || HomeCommands.Shop(world, catalog) is not { } shop || shop.Id.Value != employer
+        if (npc.ControllerId is not null || !npc.IsAlive || world.IsHeld(npc.Id) || ChoiceOf(world) is null || world.ObjectCatalog?.Home is not { } catalog || HomeCommands.Shop(world, catalog) is not { } shop || shop.Id.Value != employer
             || HomeLife.HomeOf(world, npc) is not { Edit.Parcels.Count: > 0 } home || HomeFreight.ShopBuilding(world, shop) is not { } shopBuilding || PlayerGround.DoorOf(shopBuilding) is not { } shopDoor
             || HomeFreight.FrontOf(world, home) is not { } front) return;
         Parcel? pick = null;
@@ -412,6 +416,20 @@ public static class HomeHaulTrip
         if (partner == 0 || world.FindNpc(new NpcId(partner)) is not { } c || c.BodyTask is not { Action: RideAction } ride || ride.Partner != driver.Id.Value) return;
         c.SetBodyTask(null);
         if (c.ControllerId is null && c.CurrentLocation == driver.CurrentLocation) ShopTrip.Return(world, ctx, c);
+    }
+
+    /// <summary>#1264: pega no meio da busca do móvel: a carona volta à vida dela, o pedido volta a esperar e o carro que ficou na rua volta à vaga (#296).</summary>
+    internal static void Cut(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!IsAway(npc) || npc.BodyTask is not { } task) return;
+        if (task.Action == RideAction) { npc.SetBodyTask(null); return; } // só ia junto
+        if (world.FindBuilding(new BuildingId(task.Building)) is not { } home) { npc.SetBodyTask(null); return; }
+        Release(world, ctx, npc, task.Partner);
+        Drop(world, npc, home, (int)task.Units);
+        if (task.Action != HomeFreight.DriveAction || home.Edit is not { Car: not null } edit) return;
+        edit.Car = null;
+        edit.Touch();
+        world.TouchBuildings();
     }
 
     private static void Drop(WorldState world, Npc npc, Building home, int seq)

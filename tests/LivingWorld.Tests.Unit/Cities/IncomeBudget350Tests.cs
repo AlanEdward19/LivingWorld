@@ -117,9 +117,7 @@ public class IncomeBudget350Tests
             Assert.Equal(0, a.Debts); // nem fiado nem empréstimo
             Assert.Equal(0, a.LateLight); // a luz sempre paga em dia
             Assert.True(a.MinWallet > 0 && a.At14 > 0 && a.At30 > 0, $"semente {seeds[i]}: carteira mínima {a.MinWallet}, dia 14 {a.At14}, dia 30 {a.At30}");
-            // #296: a menor fome de cada semente nas semanas sem o carro: em 38 sementes ela passa da linha em uma com o carro (39,6) e em uma sem ele (39,5), e a média é 45,6 contra 46,0
-            double hunger = Measure(seeds[i], budget: true, emptyCity: true, edit: root => SandboxFixtures.WithoutDailyCar(root)).MinHunger;
-            Assert.True(hunger > 40 && a.MinHunger > 35, $"semente {seeds[i]}: a menor fome {hunger:F1}, com o carro {a.MinHunger:F1} (antes {b.MinHunger:F1})"); // #297: a sacola enxuta e a ida que espera a renda não passam fome (a linha do Shortfall360)
+            Assert.True(a.MinHunger > 40, $"semente {seeds[i]}: a menor fome {a.MinHunger:F1} (antes {b.MinHunger:F1})"); // #297: a sacola enxuta e a ida que espera a renda não passam fome (a linha do Shortfall360)
             var paid = Measure(seeds[i], budget: true); // #382: com o caixa da cidade a aposentadoria cai no dia 1, e o mesmo vale
             Assert.True(paid.Short30 == 0 && paid.Debts == 0 && paid.LateLight == 0 && paid.MinWallet > 0, $"semente {seeds[i]}, com o caixa da cidade: {paid}");
         }

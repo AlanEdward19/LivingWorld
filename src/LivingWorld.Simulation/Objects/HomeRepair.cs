@@ -271,11 +271,19 @@ public static class HomeRepair
         world.FoodLedger().PartsOut--;
         world.FoodChanged();
         ShopTrip.Return(world, ctx, npc);
-        if (!npc.IsAlive || RulesOf(world) is not { } rules || house.Broken?.FirstOrDefault(x => x.Object == trip.Object && x.By == npc.Id.Value && !x.Pro && x.PartCoins > 0) is not { } b
+        if (!npc.IsAlive || Crime.Seizure.Holds(world, npc) || RulesOf(world) is not { } rules || house.Broken?.FirstOrDefault(x => x.Object == trip.Object && x.By == npc.Id.Value && !x.Pro && x.PartCoins > 0) is not { } b
             || rules.Item(b.Object) is not { } item) return; // sem a peça (a loja sem ela, a casa sem dinheiro): o conserto espera
         bool ownChoice = npc.ControllerId is null || CriticalNeeds.FreeBody(world, npc);
         if (ownChoice && ObjectUsage.HasCriticalNeed(world, npc, nowMs)) return; // o crítico primeiro; a hora seguinte retoma o conserto com a peça já em casa
         Begin(world, ctx, rules, household, house, b, item, npc, nowMs); // a peça na mão: o conserto (o jogador mandou; o NPC foi para isso)
+    }
+
+    /// <summary>#1264: pega no meio da ida: a peça já paga fica com a casa, que a põe quando puder.</summary>
+    internal static void CutTrip(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (TripOf(world, npc) is not { } trip) return;
+        trip.BackMs = world.CurrentDate.TotalMilliseconds;
+        TripEvent(world, ctx, npc, trip.BackMs, "rb");
     }
 
     /// <summary>No balcão: a loja aberta com a peça no estoque e a casa com com que pagar; a peça sai do estoque, as moedas vão ao caixa e a peça fica comprada (fora do custo que falta).</summary>

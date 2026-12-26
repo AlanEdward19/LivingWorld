@@ -59,10 +59,9 @@ public class BodyCare908Tests(ITestOutputHelper output)
         return TakeOver(world, clock, Adult(world));
     }
 
-    private static Left Sandbox(ulong seed, bool car = true)
+    private static Left Sandbox(ulong seed)
     {
         var root = SandboxFixtures.Parse();
-        if (!car) SandboxFixtures.WithoutDailyCar(root);
         root["Seed"] = seed;
         SmallMaps.OldNeighborhood(root); // #468: no bairro em que o piso foi medido: quem chega sem casa quase morre em dez dias na maioria das sementes, nos dois bairros (#1223)
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
@@ -191,8 +190,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
 
     private static (Left Left, LivingWorld.Domain.Cities.City City) Newcomer(string scenario, ulong seed)
     {
-        // #296: no sandbox, sem o carro: a semente 11 é das poucas em que a recém-chegada solta não adoece de sujeira, com ou sem ele (abaixo do piso em 19 de 24 sementes sem o carro e em 18 com ele: #1223)
-        var (world, clock, _, service) = scenario == "sandbox" ? Sandbox(seed, car: false) : Load(scenario, seed);
+        var (world, clock, _, service) = Load(scenario, seed);
         Assert.True(service.Logout(world, "alan").IsSuccess);
         var city = world.Cities.OrderBy(c => c.FoundedAtTick).ThenBy(c => c.Id.Value).First();
         var made = service.Character(world, "bia", new CharacterSpec(city.Id.Value, Seed: 1));
@@ -210,6 +208,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
     {
         var (left, city) = Newcomer(scenario, seed);
         var (world, _, npc, _) = left;
+        npc.ChooseCare(true); // #1187: criada pelo jogador, é personagem próprio: só se cuida sozinha com o cuidado automático ligado
 
         Leave(left, TenDays, $"recém-chegada {scenario}/{seed}");
 

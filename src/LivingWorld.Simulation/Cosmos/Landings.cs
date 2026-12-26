@@ -93,6 +93,13 @@ public static class Landings
         return leaving;
     }
 
+    /// <summary>#904: quando este objeto do chão caiu do céu; nulo = não veio de lá.</summary>
+    public static long? FellMs(WorldState world, long leavingId)
+    {
+        foreach (var f in world.Sky?.Falls ?? []) if (f.Leaving == leavingId) return f.AtMs;
+        return null;
+    }
+
     /// <summary>Isto não se leva: o casco não sai do lugar, e a pedra só vai com quem tem casa onde a guardar.</summary>
     internal static bool StaysPut(WorldState world, long leavingId, Npc npc)
     {
@@ -204,6 +211,16 @@ public static class Landings
 
     private static CellCoord? PlaceOf(WorldState world, SkyFall fall) => fall.Npc is not { } id ? new CellCoord(fall.X, fall.Y)
         : world.FindNpc(new NpcId(id)) is { IsAlive: true } npc ? npc.CurrentLocation : null;
+
+    /// <summary>#1191: quem leva esta pessoa nos braços, ou nulo; e quem esta pessoa leva.</summary>
+    internal static Npc? CarrierOf(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried, Seeker: { } by } && carried == npc.Id.Value
+        ? world.FindNpc(new NpcId(by)) : null;
+
+    internal static Npc? CarriedBy(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried } && carried != npc.Id.Value
+        ? world.FindNpc(new NpcId(carried)) : null;
+
+    /// <summary>#1191: o que caiu do céu e ainda está ali, à espera de quem foi buscar.</summary>
+    internal static bool Awaits(WorldState world, long leaving) => world.Sky?.Falls?.Any(f => f.Stage == SkyFallStage.Waiting && f.Leaving == leaving) == true;
 
     /// <summary>Para onde esta pessoa vai por causa de uma queda; nulo = nenhuma a leva a lugar nenhum.</summary>
     internal static CellCoord? Heading(WorldState world, Npc npc)
@@ -319,10 +336,12 @@ public static class Landings
             if (f.Kind != CosmosEventKind.Fall || f.AtMs < from || f.AtMs >= to) continue;
             var (azimuth, altitude) = cosmos.Events.Entry(f.Id);
             var (lat, lon) = SkyDamage.At(world, SkyDamage.Site(world), cosmos.World.RadiusKm, new CellCoord(f.X, f.Y));
+            double? size = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts);
             events.Add(new CosmosEvent(f.Id, f.Kind, cosmos.WorldBodyId, f.AtMs, f.AtMs, lat, lon, 0, new CosmosEventData
             {
                 PeakMs = f.AtMs,
-                DiameterM = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts),
+                DiameterM = size,
+                CraterKm = cosmos.Events.PitKm(size),
                 EntryAzimuthDeg = azimuth,
                 EntryAltitudeDeg = altitude,
                 Cell = [f.X, f.Y],

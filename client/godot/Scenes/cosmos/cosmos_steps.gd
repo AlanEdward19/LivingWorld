@@ -103,6 +103,8 @@ static func go(app, view, look: Dictionary) -> bool:
 ## #1181: segue uma nave. Sem nenhuma a caminho, ou com `anos`, usa a do exemplo, com `luz=1` (a olho nu) ou `luz=2` (observatório) como quem joga a vê.
 static func _craft(app, view, extra: Dictionary) -> void:
 	var data = view.data
+	if not extra.has("anos") and not extra.has("luz"):
+		await data.load_crafts()
 	if data.underway > 0 and not extra.has("anos") and not extra.has("luz"):
 		view.hud.oversee(true)
 		var limit := Time.get_ticks_msec() + 20000
@@ -123,6 +125,8 @@ static func _craft(app, view, extra: Dictionary) -> void:
 		data.overseeing = true # também sem o token: a lista é a de exemplo
 		data._pick_crafts()
 	if extra.has("nivel"): # sem seguir nenhuma: o céu cheio, da altura pedida
+		view.release_craft() # a de um passo anterior puxava a câmera de volta
+		view.hud.card.hide_card()
 		await go(app, view, {"level": extra.nivel, "yaw": extra.get("yaw", 0.0), "pitch": extra.get("pitch", 0.0)})
 		print("cosmos: naves=%d nivel=%.2f draw_calls=%d" % [data.crafts.size(), view.camera.level, view.draw_calls()])
 		return

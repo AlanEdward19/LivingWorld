@@ -36,6 +36,26 @@ public sealed record TimeRules
     /// sobrevivência deixa de competir como preferência na decisão (<c>BehaviorDecisionSystem.CriticalDeficit</c>).</summary>
     public int CriticalNeedDeficit { get; init; } = 80;
 
+    /// <summary>#1187: déficit (0–100) de sede, fome ou sono em que o personagem próprio que espera a ordem ouve o primeiro aviso, antes do perigo
+    /// (<see cref="CriticalNeedDeficit"/>). Nulo = 60.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? EarlyNeedDeficit { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public int EarlyDeficit => EarlyNeedDeficit ?? Math.Min(60, CriticalNeedDeficit);
+
+    /// <summary>#1187: sensação (°C) da noite ao relento abaixo da qual o personagem próprio sem teto ouve o primeiro aviso do frio, antes da geada
+    /// que mata (abaixo de 0). Nulo = 8.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? EarlyColdNightC { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public double EarlyColdC => EarlyColdNightC ?? 8;
+
+    /// <summary>#1187: com um jogador sozinho, o tempo volta a 1× no primeiro aviso e para no perigo do corpo que espera a ordem. Nulo = sim.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HoldOnDanger { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore] public bool HoldsOnDanger => HoldOnDanger ?? true;
+
     /// <summary>Temperatura do lugar (°C) a partir da qual quem dorme acorda queimando: o motor ainda não tem incêndio, só o calor
     /// do lugar (clima, poder de temperatura). 50 °C queima a pele em minutos (escolha do modelo).</summary>
     public double BurnTemperatureC { get; init; } = 50;
@@ -119,6 +139,15 @@ public sealed record TimeRules
         return (delta, Math.Max(1000.0 / Math.Max(1, FineTickRealMs), worldMsPerRealSecond / delta));
     }
 
+    /// <summary>#1163: o plano do tick com o mundo a <paramref name="percent"/>% do tempo: o mesmo número de ticks por segundo real, cada um com menos mundo, para
+    /// quem corre continuar a dirigir o corpo em cada curva.</summary>
+    public (int DeltaMs, double TicksPerSecond) SlowPlan(double percent)
+    {
+        double share = Math.Clamp(percent, 1, 100) / 100;
+        int delta = DivisorNear(FineTickRealMs * TimeScale * share, MaxStepMs);
+        return (delta, 1000.0 * TimeScale * share / delta);
+    }
+
     public static readonly TimeRules Default = new();
 
     /// <summary>O Δ de mundo do tick fino: <see cref="FineTickRealMs"/> × <see cref="TimeScale"/>, ajustado ao divisor da hora mais
@@ -131,7 +160,12 @@ public sealed record TimeRules
     /// <summary>#261: o Δ da velocidade, nunca acima de <paramref name="maxMs"/> (ainda um divisor da hora).</summary>
     public int FineDeltaMs(double speed, int maxMs)
     {
-        double wanted = Math.Clamp(FineTickRealMs * TimeScale * Math.Max(1.0, speed), 1, Math.Min(maxMs, WorldMillis.PerHour));
+        return DivisorNear(FineTickRealMs * TimeScale * Math.Max(1.0, speed), maxMs);
+    }
+
+    private static int DivisorNear(double ms, int maxMs)
+    {
+        double wanted = Math.Clamp(ms, 1, Math.Min(maxMs, WorldMillis.PerHour));
         int best = 1;
         double bestGap = double.MaxValue;
         for (int d = 1; (long)d * d <= WorldMillis.PerHour; d++)

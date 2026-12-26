@@ -235,8 +235,9 @@ const TALK_REFUSALS := {
 }
 
 
-static func talk_refusal(decision: String, name: String) -> String:
-	return String(TALK_REFUSALS.get(decision, "%s não pode conversar agora.")) % name
+static func talk_refusal(decision: String, name: String, why := "") -> String:
+	var text := String(TALK_REFUSALS.get(decision, "%s não pode conversar agora.")) % name
+	return text if why == "" else text.trim_suffix(".") + ": " + why + "." # #1295: o motivo vem do motor
 
 
 static var _talk_refused: RegEx = null
@@ -246,11 +247,11 @@ static var _raw_target: RegEx = null
 ## #1244: o que o motor escreve com nome interno vira frase: o código da conversa recusada e o alvo cru ("person 12 talk fora do alcance").
 static func _plain(text: String) -> String:
 	if _talk_refused == null:
-		_talk_refused = RegEx.create_from_string("^conversa recusada: (\\w+)$")
+		_talk_refused = RegEx.create_from_string("^conversa recusada: (\\w+)(?:: (.+))?$")
 		_raw_target = RegEx.create_from_string("^[a-z_]+ (?:-?\\d+ )?[a-z_:-]+ ((?:fora do alcance ou )?indisponível.*)$")
 	var talk := _talk_refused.search(text)
 	if talk != null:
-		return talk_refusal(talk.get_string(1), "Essa pessoa")
+		return talk_refusal(talk.get_string(1), "Essa pessoa", talk.get_string(2))
 	var target := _raw_target.search(text)
 	return target.get_string(1) if target != null else text
 

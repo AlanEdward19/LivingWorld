@@ -133,12 +133,11 @@ public sealed class OrphanCareSystem : ISimulationSystem
         foreach (var c in group) brought += c.Wallet.Amount;
         var groupIds = new HashSet<long>(group.Select(g => g.Id.Value));
 
-        Npc? best = null;
+        Npc? best = null, asked = null;
         string bestBond = "";
-        double bestScore = 0;
+        double bestScore = 0, askedScore = 0;
         foreach (var adult in adults)
         {
-            if (adult.ControllerId is not null) continue; // #923: acolher uma criança é de quem conduz
             if (groupIds.Contains(adult.Id.Value) || !adult.IsAlive || adult.Household is not { } hid) continue;
             if (world.FindHousehold(hid) is not { IsHomeless: false } home || group.Any(g => g.Household == hid)) continue;
             double bond;
@@ -153,8 +152,14 @@ public sealed class OrphanCareSystem : ISimulationSystem
             double perMouth = wealth / (double)Math.Max(1, mouths);
             double means = perMouth / (perMouth + half);
             double score = bond * (0.3 + 0.7 * means) * (0.5 + adult.Personality.Altruism / 100.0) / (1 + 0.15 * home.Members.Count);
+            if (adult.ControllerId is not null) // #923, #955: acolher uma criança é de quem conduz: se seria ele, a cidade pergunta, e ela vai para o seguinte enquanto isso
+            {
+                if (score > askedScore) (asked, askedScore) = (adult, score);
+                continue;
+            }
             if (score > bestScore) (best, bestBond, bestScore) = (adult, name, score);
         }
+        if (asked is not null && askedScore > bestScore) LivingWorld.Simulation.Players.LifeOfferActs.AskOrphan(world, asked, child);
         return best is null ? null : (best, bestBond);
     }
 
@@ -208,7 +213,7 @@ public sealed class OrphanCareSystem : ISimulationSystem
         return community is null ? null : (community, "comunidade");
     }
 
-    private static IEnumerable<NpcId> KinIds(WorldState world, Npc child)
+    internal static IEnumerable<NpcId> KinIds(WorldState world, Npc child)
     {
         var seen = new HashSet<NpcId>();
         foreach (var id in HouseholdRedistribution.GrandparentIds(child, world))

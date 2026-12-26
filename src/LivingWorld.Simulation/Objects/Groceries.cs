@@ -135,14 +135,10 @@ public static class Groceries
     {
         var resource = new ResourceType(g.Resource);
         var careers = CareerWork.CatalogOf(world);
-        foreach (var w in world.Workplaces.OrderBy(w => w.Id.Value))
-        {
-            if (w.Closed || w.LocationType.Id != g.LocationType || w.Stock.GetValueOrDefault(resource) < 1 || w.Prices.GetValueOrDefault(resource) <= 0) continue;
-            if (open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, ms)) continue;
-            return w;
-        }
-
-        return null;
+        Workplace? first = null; // a de menor id, sem ordenar todas
+        foreach (var w in world.Workplaces)
+            if (w.LocationType.Id == g.LocationType && !w.Closed && (first is null || w.Id.Value < first.Id.Value) && w.Stock.GetValueOrDefault(resource) >= 1 && w.Prices.GetValueOrDefault(resource) > 0) first = w;
+        return first is not null && open && careers is not null && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, ms) ? null : first; // o horário é do tipo de lugar: o mesmo para todas
     }
 
     // ------------------------------------------------------------------------------------------------ onde comprar (#349)
@@ -591,6 +587,16 @@ public static class Groceries
         PutAway(world, g, npc, household, house, trip, from, nowMs);
         world.FoodChanged();
         if (!trip.Delivery) ShopTrip.Return(world, ctx, npc);
+    }
+
+    /// <summary>#1264: pega no meio da ida: a sacola já paga vai à despensa e a casa deixa de esperar; sem ter chegado ao balcão, a casa pode mandar outro.</summary>
+    internal static void CutTrip(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!IsAway(world, npc) || world.Food!.Of(npc.Household!.Value.Value) is not { Trip: { } trip } house) return;
+        long last = house.LastRunMs;
+        trip.BackMs = world.CurrentDate.TotalMilliseconds;
+        TripEvent(world, ctx, npc, trip.BackMs, "gb");
+        if (!trip.Done) house.LastRunMs = last;
     }
 
     /// <summary>O que a sacola trouxe vai à despensa e à geladeira, com o aviso.</summary>

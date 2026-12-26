@@ -284,6 +284,8 @@ public static class CareerWork
         if (CatalogOf(world) is not { } catalog || world.Careers?.JobOf(npc.Id.Value) is not { } job || Resolve(catalog, job) is not { } r) return "sem emprego";
         if (job.ReturnMs > 0) return "já está no trabalho";
         if (Fainting.Down(npc)) return "sem sentidos"; // #320; #593: sem gênero
+        if (Crime.Seizure.Holds(world, npc)) return Held(npc); // #1264
+        if (PossessionTreatment.Busy(npc)) return "está num ritual"; // #208
         if (world.Illness is { Errands.Count: > 0 } illness && illness.ErrandOf(npc.Id.Value) is not null) return "foi à loja ou ao médico"; // #321
         long day = DayOf(world, nowMs);
         if (!IsWorkday(world, catalog, r.Level, day)) return "hoje não é dia de trabalho";
@@ -386,7 +388,7 @@ public static class CareerWork
     /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
     private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
     {
-        if (Fainting.Holds(npc)) return; // #320: caído, ou acudindo quem caiu
+        if (Fainting.Holds(npc) || PossessionTreatment.Busy(npc)) return; // #320: caído, ou acudindo quem caiu; #208: num ritual
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
         if (npc.ExtraNeeds is not null && (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || CriticalNeeds.InCare(world, npc, nowMs))) return; // #368: nem desmancha o cuidado já começado
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
@@ -668,10 +670,39 @@ public static class CareerWork
         EnterHome(world, ctx, npc);
 
         long net = Pay(world, ctx, npc, job, gross, nowMs);
-        Notify(world, ledger, catalog, nowMs, npc, "returned", $"Voltou do trabalho. Desempenho do dia: {score}%.", 0, null);
+        Notify(world, ledger, catalog, nowMs, npc, "returned", $"{(world.IsHeld(npc.Id) ? "O turno acabou no meio" : "Voltou do trabalho")}. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
         world.CareersChanged();
+    }
+
+    private static string Held(Npc npc) => Agreed(npc, "preso", "presa");
+
+    /// <summary>#1264: a pessoa foi pega no meio do turno, do chamado ou da candidatura: acabam ali. O empregador paga as horas feitas, e o desempenho do dia é a parte do turno que ela fez; o chamado
+    /// que não terminou ninguém paga. O turno no bairro (<see cref="TickOnSite"/>) já só conta a hora com o corpo no posto.</summary>
+    internal static void CutAway(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Careers is not { } ledger) return;
+        long nowMs = world.CurrentDate.TotalMilliseconds;
+        if (ledger.SearchOf(npc.Id.Value) is { Out: true } search) CancelTrip(world, search);
+        if (ledger.JobOf(npc.Id.Value) is not { } job) return;
+        if (job.CallBackMs > 0)
+        {
+            job.CallBackMs = job.CallLabor = 0;
+            world.CareersChanged();
+        }
+
+        if (job.ReturnMs <= 0) return;
+        if (nowMs < job.WorkEndMs)
+        {
+            double span = Math.Max(1, job.WorkEndMs - job.ArriveMs);
+            job.ArriveMs = Math.Min(job.ArriveMs, nowMs);
+            job.WorkEndMs = nowMs;
+            job.PendingScore = (int)Math.Round(job.PendingScore * Math.Clamp((nowMs - job.ArriveMs) / span, 0, 1));
+        }
+
+        job.ReturnMs = nowMs;
+        Return(world, ctx, npc, nowMs);
     }
 
     /// <summary>#322: passou mal no turno fora do mapa (vomitou): larga o trabalho agora e volta para casa. O empregador paga só as horas feitas (a volta usa o fim do trabalho de agora); quem ainda
@@ -718,6 +749,8 @@ public static class CareerWork
     /// na célula logo depois da porta; quem ninguém conduz entra no prédio. Casa sem posição ou sem planta deixa o corpo onde estava.</summary>
     internal static void EnterHome(WorldState world, TickContext ctx, Npc npc)
     {
+        if (Crime.Seizure.Holds(world, npc)) return; // #1264: preso ou sequestrado, ninguém o põe em casa
+        if (DailyCar.LeftElsewhere(world, ctx, npc)) return; // #296: veio com o carro da casa que deixou
         if (npc.Household is not { } h || world.FindHousehold(h)?.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { Position: { } origin } home
             || PlayerGround.DoorOf(home) is not { } door) return;
         var inner = new CellCoord(door.Door.X + (door.Door.X - door.Doorstep.X), door.Door.Y + (door.Door.Y - door.Doorstep.Y));
@@ -867,7 +900,7 @@ public static class CareerWork
         }
         else
         {
-            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho: {npc.GivenName} perdeu o turno de hoje ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento; com {catalog.Rules.AbsencesToFire} faltas seguidas, a demissão.", 0, null);
+            Notify(world, ledger, catalog, nowMs, npc, "absent", $"Faltou ao trabalho: {npc.GivenName} perdeu o turno de hoje{(world.IsHeld(npc.Id) ? $", {Held(npc)}" : "")} ({job.Absences} de {catalog.Rules.AbsencesToFire}). Sem pagamento; com {catalog.Rules.AbsencesToFire} faltas seguidas, a demissão.", 0, null);
             Evaluate(world, ctx, ledger, catalog, npc, job, r.Def, r.Level, 0, nowMs);
         }
 
@@ -914,7 +947,7 @@ public static class CareerWork
             return true;
         }
 
-        if (!BodySymptoms.SkipsShift(world, npc, nowMs)) return false;
+        if (world.IsHeld(npc.Id) || !BodySymptoms.SkipsShift(world, npc, nowMs)) return false; // #1264: da cela ninguém avisa que está doente: é falta
         job.ShiftDay = DayOf(world, nowMs);
         double share = Illness.SickPay(world, npc, nowMs, out bool note); // #321: o dia de quem avisou é pago pela fração do dado (com atestado do médico, sem atestado)
         string text = (note ? Illness.SickNoteText(world) : null) ?? BodySymptoms.RulesOf(world)?.Texts?.GetValueOrDefault("sickCall") ?? "{who} avisou o trabalho: está doente e não vai hoje.";
@@ -1053,7 +1086,7 @@ public static class CareerWork
     internal static void LeaveToApply(WorldState world, TickContext ctx, Npc npc, long leaveMs)
     {
         if (world.Careers?.SearchOf(npc.Id.Value) is not { PendingCareer: not null } search || search.LeaveMs != leaveMs || search.Out) return;
-        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
+        if (npc.ControllerId is not null || npc.CurrentAction == ActionType.Sleep || Crime.Seizure.Holds(world, npc) || PossessionTreatment.Busy(npc) || IsAway(world, npc) || world.Careers.JobOf(npc.Id.Value) is not null || world.FindWorkplace(new WorkplaceId(search.PendingEmployer)) is not { } employer)
         {
             CancelTrip(world, search);
             return;

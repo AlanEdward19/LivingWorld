@@ -10,6 +10,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Api.Visual.Observable;
@@ -75,6 +76,10 @@ public static class ObservableProjector
 
     public static NpcObservable Npc(ObservableContext ctx, Npc npc) => Npc(ctx, npc, null);
 
+    /// <summary>#47: só na troca de peça (a mesma peça reaproveita a anterior): o design é imutável, a pose também.</summary>
+    private static HeldObjectVisual HeldVisual(WorldState world, long item, int design) =>
+        new(item, design, LivingWorld.Simulation.Invention.DesignObjects.Of(world, design)?.UsePoints[0].Name);
+
     /// <summary>AD-172: com o observável do tick anterior, devolve o mesmo registro quando nada visível mudou (e reaproveita as
     /// partes que não mudaram): sem alocar por NPC parado e o diff compara por referência.</summary>
     public static NpcObservable Npc(ObservableContext ctx, Npc npc, NpcObservable? previous)
@@ -92,7 +97,7 @@ public static class ObservableProjector
         HeldObjectVisual? held = ctx.HeldOf(npc.Id.Value) is { } itemId
             ? previous?.Held is { } h && h.ItemId == itemId && h.DesignId == (ctx.Item(itemId)?.DesignId ?? 0)
                 ? h
-                : new HeldObjectVisual(itemId, ctx.Item(itemId)?.DesignId ?? 0)
+                : HeldVisual(world, itemId, ctx.Item(itemId)?.DesignId ?? 0)
             : null;
         IllnessVisual? illness = ctx.InfectionOf(npc.Id.Value) is { } infection
             ? previous?.Illness is { } i && i.DiseaseId == infection.Disease && i.Symptomatic == infection.Symptomatic
@@ -111,7 +116,9 @@ public static class ObservableProjector
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
         var outfit = OutfitOf(world, npc, previous?.Outfit);
         var body = BodyOf(world, npc, previous?.Body);
-        if (previous is not null && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var thrown = LivingWorld.Api.Visual.Catalogs.ThrownVisual.Of(world, npc, previous?.Thrown); // #1191
+        bool? blur = LivingWorld.Simulation.Players.HighSpeed.Blurred(world, npc) ? true : null; // #1163
+        if (previous is not null && previous.Blur == blur && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -119,7 +126,7 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur);
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
@@ -335,18 +342,20 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
+            // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
+            long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
                 && previous.BuildingTypeId == building.BuildingTypeId && previous.TypeName == typeName && previous.Function == function
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
-                && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
+                && previous.LocationTypeName == locationName && previous.OwnerId == ownerId
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
-                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
+                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit);
         }
 
@@ -480,7 +489,7 @@ public static class ObservableProjector
 
     public static IReadOnlyList<LeavingVisual> Leavings(ObservableContext ctx, Func<CellCoord, bool> inScope) =>
         ctx.World.Invention?.Leavings is { } leavings
-            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y))).Select(l => Leaving(ctx, l)).ToList()
+            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y)) || Landings.FellMs(ctx.World, l.Id) is not null).Select(l => Leaving(ctx, l)).ToList()
             : [];
 
     public static LeavingVisual Leaving(ObservableContext ctx, Leaving l)
@@ -490,7 +499,8 @@ public static class ObservableProjector
             l.Id, new CellCoord(l.X, l.Y), l.DeadId, l.HouseholdId >= 0 ? l.HouseholdId : null,
             l.HeirHouseholdId >= 0 ? l.HeirHouseholdId : null, l.Tick, units,
             l.ItemId != 0 ? l.ItemId : null, l.ItemId != 0 ? ctx.Item(l.ItemId)?.DesignId : null,
-            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null);
+            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null)
+        { FellMs = Landings.FellMs(ctx.World, l.Id) };
     }
 
     /// <summary>Peças inventadas da cidade em uso ou posse (não vencidas).</summary>

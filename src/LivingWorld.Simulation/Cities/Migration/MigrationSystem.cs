@@ -92,7 +92,7 @@ public sealed class MigrationSystem : ISimulationSystem
             if (household.PendingRelocationCity is not null || SoloHousehold.IsConductedAlone(world, household)) continue;
             var head = world.FindNpc(household.Head);
             if (head is not { IsAlive: true }) continue; // só household materializado decide
-            if (HasConductedAdult(world, household)) continue; // #923: a mudança levaria junto quem é conduzido
+            bool conducted = HasConductedAdult(world, household); // #923, #955: a mudança levaria junto quem é conduzido: vira proposta a ele
 
             var currentCity = head.City;
             bool landScarce = IsLandScarce(currentCity);
@@ -126,14 +126,20 @@ public sealed class MigrationSystem : ISimulationSystem
 
             if (bestCity is null) continue;
 
-            household.BeginRelocation(bestCity.Id);
-            foreach (var memberId in household.Members)
-            {
-                var member = world.FindNpc(memberId);
-                if (member is not { IsAlive: true } || member.City != currentCity) continue;
-                member.JoinHousehold(household.Id);
-                member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
-            }
+            if (conducted) LivingWorld.Simulation.Players.LifeOfferActs.AskMove(world, household, head, bestCity);
+            else Relocate(world, ctx, household, currentCity, bestCity.Id);
+        }
+    }
+
+    internal static void Relocate(WorldState world, TickContext ctx, Household household, CityId from, CityId to)
+    {
+        household.BeginRelocation(to);
+        foreach (var memberId in household.Members)
+        {
+            var member = world.FindNpc(memberId);
+            if (member is not { IsAlive: true } || member.City != from) continue;
+            member.JoinHousehold(household.Id);
+            member.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
         }
     }
 

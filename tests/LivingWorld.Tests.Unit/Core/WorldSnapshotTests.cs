@@ -155,6 +155,7 @@ public class WorldSnapshotTests
             Hauntings = [new() { Ghost = 1, Building = 1, X = 1, Y = 1, EveryHours = 6, Strength = 50, AppearedAtTick = 3, DepartsAtTick = 90, RetryTick = 4, Witnesses = [2], Dread = [new() { Household = 1, Value = 10 }] }],
             PastLives = [new() { Child = 2, Donor = 1, X = 1, Y = 1, Kept = new([new(3, 10, 10, 10)], [new(LivingWorld.Domain.Extraordinary.PastLifeTrace.Mother, 40, 3)], [new(LivingWorld.Domain.Cognition.LifeEventKind.PastLifeMet, 1, 2, 3, 4)]) }],
         });
+        world.RestoreLifeOffers(new LivingWorld.Simulation.Players.LifeOfferLedger { NextId = 2 }); // #955: sem proposta some do snapshot
         world.RestoreReturnNews(new LivingWorld.Simulation.Players.ReturnNewsLedger { Entries = [new() { Npc = 1, BackTick = 2, Days = 3, Unaware = [new() { Id = 2, Strength = 50 }], Knowers = [3] }] }); // #63: sem notícia correndo o livro some do snapshot
         world.RestoreDeathNews(new LivingWorld.Simulation.Cognition.DeathNewsLedger { Entries = [new() { Dead = 1, Tick = 2, Home = 3, Waiting = [new() { Id = 2, Scale = 1 }], Knowers = [3] }] }); // #144: sem morte por saber o livro some do snapshot
         world.RestoreTrees(new LivingWorld.Simulation.Players.TreeLedger { Cuts = [new() { X = 3, Y = 4, Left = 2, AtMs = 5000 }] }); // #243: livro de árvores vazio some do snapshot
@@ -166,9 +167,10 @@ public class WorldSnapshotTests
             NextSeq = 2,
             Houses = [new() { Household = 1, Storage = "fridge", SinceMs = 1, Lots = [new() { Seq = 1, Resource = 1, Units = 3, Wear = 0.5, AtMs = 2, UnitCostMilli = 400 }], Bought = 1, BoughtCoins = 2, Eaten = 3, EatenMilli = 4, Wasted = 5, WastedMilli = 6, Sick = 1, PendingBy = 1, PendingWear = 0.2, PendingCostMilli = 7 }],
         });
+        world.RestoreFaith(new LivingWorld.Simulation.Objects.FaithLedger { Shifts = [new() { Npc = 1, Points = 2.5, AtMs = 7 }], Tally = new(StringComparer.Ordinal) { ["pray"] = 1 } }); // #305: sem prática o livro some do snapshot
         world.RestoreIllness(new LivingWorld.Simulation.Objects.IllnessLedger // #321: sem doença no livro some do snapshot
         {
-            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4 }],
+            Cases = [new() { Npc = 1, Profile = "cold", InfectedMs = 1, OnsetMs = 2, EndMs = 3, Via = "visit", Source = 2, Carer = 2, Told = true, Doses = 1, LastDoseMs = 2, DoctorMs = 2, NoteUntilMs = 4, EasedMs = 3, SoughtMs = 2 }],
             Immune = [new() { Npc = 2, Profile = "flu", UntilMs = 9 }],
             Errands = [new() { Npc = 2, For = 1, Kind = "remedy", Place = 1, AtMs = 5, BackMs = 6, Done = true }],
             Tally = new(StringComparer.Ordinal) { ["cold|visit"] = 1 },
@@ -194,6 +196,10 @@ public class WorldSnapshotTests
         world.RestoreCredit(credit);
         // #172: um trato por dia, para o mutador ter folha em DayLabour.
         world.RestoreDayLabour(new LivingWorld.Simulation.Economy.Labor.Daily.DayLabourLedger { Jobs = [new() { Npc = 1, Payer = 2, UntilTick = 3 }] });
+        // #171: uma casa com dono, para o mutador ter folha em Titles.
+        var titles = new LivingWorld.Simulation.Economy.Tenure.TitleLedger();
+        titles.Add(new LivingWorld.Simulation.Economy.Tenure.HomeTitle { Building = 1, City = new Guid("00000000-0000-0000-0000-000000000001"), Owner = 1 });
+        world.RestoreTitles(titles);
         world.AssignPacks([new LivingWorld.Simulation.Packs.AppliedPack("exemplo", 1, "Exemplo")]); // #106: sem pacote some do snapshot
         world.DeclareNames(new LivingWorld.Domain.Naming.WorldNames(Professions: new Dictionary<int, string> { [91] = "Faroleiro" })); // #732: sem nome próprio some do snapshot
         world.UsePresentation(new LivingWorld.Simulation.Packs.Presentation.WorldPresentation([], [new("forma", "Forma", 1, null, null, null, null, null, [], null)])); // #106: sem o bloco some do snapshot

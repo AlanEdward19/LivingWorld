@@ -108,13 +108,28 @@ const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado",
 ## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
 const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
 	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
-	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal.",
+	"aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.", "perigo": "Seu personagem está em perigo e acordou."}
 const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
 	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
-	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal."}
+	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal.", "aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.",
+	"perigo": "Seu personagem está em perigo: o tempo parou."}
 var body_sex: Variant = null ## #593: o sexo do corpo conduzido, como a ficha do motor o diz (0 mulher, 1 homem); nulo até a primeira leitura
+const LifeMenu := preload("res://Scenes/life_menu.gd")
+const OWN_WAITS := "Seu personagem só faz o que você manda. %s liga o cuidado automático."
+const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir. Quando houver, aparece aqui."
+const HELD_TEXT := "O tempo parou: "
+const HELD_WHY := "seu personagem precisa de você."
+const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
+var proposal_count := 0
+var _proposals: Dictionary = {}
+var _held_for_care := false
 var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
+var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
+var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
+var scale_heard := Callable() ## (escala, instante do motor em ms)
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
 var hours_per_day := 24
 var rhythm_label: Label
@@ -296,7 +311,10 @@ func apply_time(view: Dictionary) -> void:
 	wake_button.text = "Acordar" if bool(view.get("sleeping", false)) else ("Parar de crescer" if bool(view.get("growing", false)) else "Parar de acelerar")
 	growth_row.apply(view, is_active)
 	_note_dangers(view.get("danger"))
+	_note_proposals(view.get("proposals"))
+	_note_own_care(view.get("selfCare"), bool(view.get("heldForCare", false)))
 	_note_lodging(view.get("lodging"))
+	_note_home(view.get("homeNotice"))
 	var reason := String(view.get("lastWakeReason", "")) if view.get("lastWakeReason") != null else ""
 	if _wake_status_until_ms > 0 and Time.get_ticks_msec() >= _wake_status_until_ms:
 		_wake_status_until_ms = 0
@@ -357,12 +375,78 @@ func _note_dangers(list: Variant) -> void:
 	_dangers = now
 
 
+## #955: cada proposta nova é dita uma vez, com o prazo; a respondida ou vencida sai da tela.
+func _note_proposals(list: Variant) -> void:
+	proposal_count = list.size() if list is Array and is_active else 0
+	var now := LifeMenu.notices(list if is_active else null, PlayPrefs.label("person_menu"))
+	for id in _proposals:
+		if not now.has(id):
+			warning_gone.emit(_proposals[id])
+	for id in now:
+		if not _proposals.has(id):
+			held_warning.emit(now[id])
+		elif _proposals[id] != now[id]:
+			now[id] = _proposals[id] # o prazo anda; o aviso que está na tela é o mesmo
+	_proposals = now
+
+
+## #1187: o personagem próprio espera a ordem: diz isso ao tomar o corpo, e por que o tempo parou.
+func _note_own_care(care: Variant, held: bool) -> void:
+	if care is bool:
+		if own_care == null and not care:
+			warning.emit(OWN_WAITS % PlayPrefs.label("free_will"))
+		free_will = care
+		if frame != null:
+			frame.set_free_will(care, true)
+	own_care = care if care is bool else null
+	if held != _held_for_care:
+		_held_for_care = held
+		if held:
+			held_warning.emit(HELD_TEXT + _worst_danger() + HELD_THEN)
+		else:
+			warning_gone.emit(HELD_TEXT)
+
+
+## O perigo que parou o tempo, na frase do motor: antes o que já é perigo, depois o aviso cedo.
+func _worst_danger() -> String:
+	for text in _dangers.values():
+		if String(text).begins_with("Perigo"):
+			return text
+	return HELD_WHY if _dangers.is_empty() else String(_dangers.values()[0])
+
+
+## #955: a roda com as propostas e o que dá para pedir à própria vida (menu do personagem).
+func open_life() -> void:
+	if _busy:
+		return # outro pedido ainda sem resposta: não dá para dizer que não há nada
+	await _reach_entries()
+	for entry in LifeMenu.root_entries(offers):
+		if String(entry.verb) == "life_menu" and frame != null:
+			frame.show_menu(LifeMenu.entries(entry))
+			menu_toggled.emit(true)
+			return
+	if is_active:
+		warning.emit(LIFE_EMPTY)
+
+
 ## #908: a pensão que acolheu o corpo, dita uma vez ao mudar para lá (ou ao tomar o corpo): onde mora e quanto paga. Depois fica nas metas (J).
 func _note_lodging(lodging: Variant) -> void:
 	var id := int(lodging.get("buildingId", -1)) if lodging is Dictionary and is_active else -1
 	if id != _lodging_id and id != -1:
 		held_warning.emit(String(lodging.get("text", "")))
 	_lodging_id = id
+
+
+## #171: a família tem de sair da casa: o aviso é dito quando chega e na última semana, e o prazo fica na barra enquanto o corpo está livre.
+func _note_home(notice: Variant) -> void:
+	home_notice = notice if notice is Dictionary and is_active else {}
+	var stage := -1
+	if not home_notice.is_empty():
+		stage = 0 if float(home_notice.get("remainingMs", 0)) > HOME_LAST_WEEK_MS else 1
+	if stage > _home_stage:
+		held_warning.emit(String(home_notice.get("text", "")))
+	_home_stage = stage
+	_show_busy(float(Time.get_ticks_msec()))
 
 
 ## #908: "Ana morreu de sede. Você não controla mais Ana.", pela causa que o motor diz; "" se a morte não é deste corpo.
@@ -790,6 +874,7 @@ func _became(id: int, name: String) -> void:
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
+	scale_house({}, false)
 	body.ground = null
 	_inputs.clear()
 	current_action = ""
@@ -1313,6 +1398,7 @@ func _refresh_body(delta: float) -> void:
 			_ended_use = {}
 		_note_mood(body.get("mood")) # #262: desejo cumprido e marco de aspiração viram aviso
 		_note_social(body.get("socialNote")) # #259: o que aconteceu entre este corpo e alguém (a interação que o outro começou inclusive)
+		_note_rite(body.get("riteNote")) # #208: quem vem tratar, e como e por que o ritual acabou
 		custody = body.custody if body.get("custody") is Dictionary else {} # #165: preso sem ter dado ordem nenhuma: a barra aparece, conta e some por aqui
 		_show_busy(float(Time.get_ticks_msec()))
 		if bool(body.get("socialBusy", false)) and not busy.active():
@@ -1339,9 +1425,9 @@ func _note_career(view: Variant) -> void:
 	var was_primed := _career_primed
 	var someone_returned := false
 	var read_the_paper := false
-	free_will = view.get("freeWill") if view.get("freeWill") is bool else null
+	free_will = own_care if own_care is bool else (view.get("freeWill") if view.get("freeWill") is bool else null)
 	if frame != null:
-		frame.set_free_will(free_will)
+		frame.set_free_will(free_will, own_care is bool)
 	stop_kinds = view.get("stopKinds", []) if view.get("stopKinds") is Array else []
 	var hold_kinds: Array = view.get("holdKinds", []) if view.get("holdKinds") is Array else []
 	for notice in CareerPanel.all_notices(view): # #298: os da pessoa e os da casa que caíram para outro morador, pela ordem do motor
@@ -1576,6 +1662,20 @@ func _note_social(event: Variant) -> void:
 	_refresh_relation_soon()
 
 
+var _rite_seen := -1 ## #208: o instante (ms de mundo) do último aviso de ritual já dado
+var _rite_said := "" ## #208: o que a resposta de "Recusar" ou "Chamar quem trate" já disse
+
+
+## #208: o ritual sobre este corpo, ou o que ele pediu (o texto e o motivo são do motor): avisa uma vez por mudança.
+func _note_rite(note: Variant) -> void:
+	if not note is Dictionary or int(note.get("atMs", 0)) <= _rite_seen:
+		return
+	_rite_seen = int(note.get("atMs", 0))
+	if String(note.get("text", "")) != _rite_said: # a resposta do próprio pedido já disse isto
+		warning.emit(String(note.get("text", "")))
+	_rite_said = ""
+
+
 ## A relação da pessoa sob a mira muda com o fato: pede outra leitura da oferta já.
 func _refresh_relation_soon() -> void:
 	_reach_at = Vector2.INF
@@ -1744,6 +1844,7 @@ func _fetch_ground() -> void:
 		if grid.is_valid():
 			ground = grid
 			body.ground = grid
+			scale_house(_house, _on_top)
 
 
 ## #229: a vizinhança do corpo (paredes e gente por perto) só é relida a cada NEIGHBORHOOD_EVERY s ou ao mudar de célula.
@@ -1756,7 +1857,22 @@ func _refresh_neighborhood(delta: float) -> void:
 	_near_clock = 0.0
 	var near: Array = neighborhood.call(body.pos)
 	body.set_neighborhood(near[0], near[1])
-	body.furniture.assign(near[2] if near.size() > 2 else [])
+	body.furniture.assign(near[2] if near.size() > 2 and _house.is_empty() else [])
+
+
+## #953: a casa que o corpo escala (as células dela) e se está de pé no telhado; {} = nenhuma. Quem chama é a chegada do observável, não o quadro.
+func scale_house(cells: Dictionary, on_top: bool) -> void:
+	if not cells.is_empty():
+		body.furniture.clear() # os móveis são os de dentro, lá embaixo
+	_house = cells
+	_on_top = on_top
+	if ground != null:
+		ground.over = cells
+		ground.on_top = on_top
+
+
+var _house: Dictionary = {}
+var _on_top := false
 
 
 var _walk_run := false
@@ -1950,7 +2066,7 @@ func _search_over() -> void:
 
 func _time_scale() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
-	return base * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
+	return base * world_scale * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
 
 
 ## O ritmo do relógio do motor (`hours_per_second` do status): quanto do mundo passa por segundo real agora. O mundo acelera para a
@@ -2049,7 +2165,8 @@ func _show_busy(now: float) -> void:
 	if busy.active():
 		frame.set_busy(busy.text(now), busy.fraction(now))
 	else:
-		frame.set_busy(String(custody.get("text", "")), float(custody.get("progress", 0.0)))
+		var why := custody if not custody.is_empty() else home_notice # #171: preso vem antes do prazo da casa
+		frame.set_busy(String(why.get("text", "")), float(why.get("progress", 0.0)))
 
 
 func _busy_ended() -> void:
@@ -2149,6 +2266,9 @@ func interrupt() -> void:
 			busy_changed.emit("", 0.0)
 	_stopping = false
 
+const HOME_LAST_WEEK_MS := 7.0 * 24 * 3600 * 1000
+var home_notice := {} ## #171: o aviso de despejo do motor (`text`, `remainingMs`, `progress`); vazio = nenhum
+var _home_stage := -1 ## o que já foi dito dele: -1 nada, 0 que chegou, 1 a última semana
 var custody := {} ## #165: preso, em asilo ou escondido, como o motor disse na pose (`text`, `remainingMs`, `progress`); vazio = livre
 var combat := CombatView.new() ## #234: recarga, guarda, alcance e último golpe recebido, como o motor disse
 var _guard_shown := "" ## a guarda que o app já mostra no corpo (para avisar só quando muda)
@@ -2174,6 +2294,12 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		frame.set_ground(pose.get("ground")) # #238: o chão sob o corpo e o que atrasa o passo, como o motor diz
 	if pose.has("fx"):
 		var server := Vector2(float(pose.fx), float(pose.fy))
+		var heard := float(pose.worldScale) if pose.get("worldScale") != null else 1.0
+		if heard != world_scale:
+			world_scale = heard
+			if scale_heard.is_valid():
+				scale_heard.call(heard, float(pose.get("atMs", 0)))
+		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))
 		speed_cells = float(pose.get("speedMps", 0.0)) / maxf(_cell_meters, 0.01) * scale
@@ -2625,6 +2751,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 	var leave: Array = [] ## #298: "Sair ▸" vai por último: sair de casa é escolha, nunca a ação principal do E
 	for offer in from:
 		var kind := String(offer.get("kind", ""))
+		if LifeMenu.is_life(kind): # #955: no fim da roda, num item só
+			continue
 		if kind == ERRANDS_KIND and offer.get("uses") is Array and not (offer.uses as Array).is_empty():
 			leave.append({"text": "%s ▸" % (String(offer.get("label", "")) if String(offer.get("label", "")) != "" else "Sair"), "kind": kind, "id": int(offer.id), "verb": "errands_menu",
 				"resource": -1, "uses": offer.uses, "shelf": (offer.resources as Array)[0] if offer.get("resources") is Array and not (offer.resources as Array).is_empty() else {}})
@@ -2637,7 +2765,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
@@ -2661,7 +2789,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			var social := SocialMenu.main_entry(offer, title)
 			if not social.is_empty():
 				entries.append(social)
-	return entries + leave
+	return entries + leave + LifeMenu.root_entries(from)
 
 
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
@@ -2790,6 +2918,10 @@ func interact(entry: Dictionary) -> void:
 		if frame != null:
 			frame.show_menu(use_entries(entry, busy.active() or frame.queue_size() > 0))
 		return
+	if LifeMenu.opens(entry): # #955
+		if frame != null:
+			frame.show_menu(LifeMenu.entries(entry))
+		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim
 	match String(entry.get("verb", "")): # #298: "Sair ▸": as idas, a lista do mercado e a volta
@@ -2875,6 +3007,8 @@ func interact(entry: Dictionary) -> void:
 			_refresh_relation_soon()
 		elif rpg: # #222: o que aconteceu, num aviso curto (quanto levou e por quanto), sem abrir painel
 			var said := done_text(entry, response.body)
+			if String(entry.kind) == "rite":
+				_rite_said = String(response.body.get("note", ""))
 			if String(entry.get("verb", "")) == CHAT_VERB and response.body.get("outcome") is String and String(response.body.outcome) == "done":
 				_chat_with = int(entry.id) # #261: o "Bater papo" do catálogo oferece abrir a conversa por texto (T) por um tempo
 				_chat_until = Time.get_ticks_msec() + CHAT_OFFER_MS

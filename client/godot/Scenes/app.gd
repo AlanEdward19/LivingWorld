@@ -22,6 +22,8 @@ const ScopeObserver := preload("res://Contract/scope_observer.gd")
 const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
+const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
+const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -46,6 +48,7 @@ const RoadSync := preload("res://Scenes/road_sync.gd")
 const RoadBook := preload("res://Store/road_book.gd")
 const DeltaPrep := preload("res://Store/delta_prep.gd")
 const CosmosGate := preload("res://Scenes/cosmos/cosmos_gate.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 
 var transport
 var api ## WorldReader: a camada única de leitura (todo painel recebe este objeto)
@@ -93,6 +96,7 @@ var technology
 var society ## história da cidade (#125)
 var timeline ## linha do tempo dos acontecimentos (EventTimeline)
 var reading ## CityReading (AD-177): pilha sob o cursor (Tab), raio-x (X) e planta (P)
+var sky_watch ## #904: SkyWatch, o que cai e o que risca o céu, visto do chão
 var cosmos ## #689: CosmosGate, a porta do mapa para o planeta, o sistema, a galáxia e o multiverso
 var road_sync ## RoadSync: relê a camada `Roads` sem recarregar a cena
 var period_id := "" ## período de origem do mundo em andamento (GET /world/info); vazio se desconhecido
@@ -254,6 +258,9 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if cosmos != null:
 		cosmos.shutdown()
 	cosmos = CosmosGate.new(self) # #689: nada nasce aqui; a visão só existe quando a câmera passa do mapa
+	if sky_watch != null:
+		sky_watch.close()
+	sky_watch = SkyWatch.new(self) # #904: também sem nó: só quando algo cai ou risca o céu
 	size_windows()
 	observer = ScopeObserver.new()
 	observer.api = api
@@ -279,6 +286,8 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	await all_of([_load_actions.bind(mine), _load_calendar.bind(mine), _load_world_info.bind(mine), _load_relief.bind(mine), PowerWire.load_into.bind(self, mine)])
 	if mine != _starts:
 		return
+	LooseWire.attach(self) # #1192
+	SpeedFeel.attach(self) # #1164
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
 	CavePlaces.use(relief_view)
 	world_view.mines.show_caves(relief_view.get("caveMouths", []))
@@ -396,6 +405,8 @@ func refresh_relief() -> void:
 		CavePlaces.use(relief_view)
 		world_view.relief_changed()
 		session.relief_changed()
+		if sky_watch != null: # #904
+			sky_watch.relief_changed()
 
 
 ## #238: a chave do mundo (o nome, ou o período) das preferências locais; #563: o Continuar a espera para achar o corpo lembrado.
@@ -424,7 +435,11 @@ func note_home_food(sheet: Dictionary) -> void:
 		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
 
 
+var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
+
+
 func _on_clock_status(status: Dictionary) -> void:
+	SpeedFeel.heard(self, float(status.worldScale) if status.get("worldScale") != null else 1.0)
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
@@ -442,6 +457,8 @@ func _on_clock_status(status: Dictionary) -> void:
 	world_view.npcs.clock.set_status(WorldTime.hours_f(status.get("atMs"), -1.0), hours_per_second(status), clock_paused(status),
 		WorldTime.hours_f(status.get("tickDeltaMs"), 0.0))
 	sky_life.paused = clock_paused(status)
+	if sky_watch != null:
+		sky_watch.tick(hours_per_second(status), clock_paused(status)) # #904
 	_update_time_label(status)
 
 
@@ -486,6 +503,21 @@ static func lamp_level(daylight: float, occupied: bool) -> float:
 	if not occupied:
 		return 0.0
 	return clampf((LAMP_OFF_ABOVE - daylight) / (LAMP_OFF_ABOVE - LAMP_FULL_BELOW), 0.0, 1.0)
+
+
+## #926: o ar da vila pelo tempo do motor e a hora da luz: a névoa baixa, a deriva dela e a fumaça das chaminés com o vento.
+func _update_air(delta: float) -> void:
+	var mist = world_view.mist
+	var now: Dictionary = world_view.weather.weather
+	mist.in_city = store.kind == "City"
+	mist.apply(now, day_cycle.hour, day_cycle.sunrise, day_cycle.sunset)
+	var open_house: AABB = world_view.weather.room
+	if mist.visible and open_house == AABB() and rig.mode != rig.ISO: # dentro de casa não há névoa
+		open_house = world_view.house_box_at(rig.camera.global_position)
+	mist.shelter(open_house)
+	mist.step(delta)
+	world_view.buildings.blow(WeatherLook.wind_push(now))
+	world_view.buildings.set_smoke_light(day_cycle.daylight())
 
 
 func _update_house_lights() -> void:
@@ -645,6 +677,8 @@ func _exit_tree() -> void:
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
 		cosmos.shutdown()
+	if sky_watch != null:
+		sky_watch.close()
 
 
 ## #243: as árvores cortadas vêm do motor (`GET /world/trees`) a cada TREES_EVERY s (e logo que uma unidade de madeira sai); só reaplica
@@ -676,6 +710,10 @@ func refresh_trees() -> void:
 
 func _process(delta: float) -> void:
 	_step_glide(delta)
+	if speed_feel != null:
+		speed_feel.step(delta)
+	elif SpeedFeel.wanted(self):
+		speed_feel = SpeedFeel.new(self)
 	_trees_clock += delta
 	if _trees_clock >= TREES_EVERY:
 		refresh_trees()
@@ -693,6 +731,8 @@ func _process(delta: float) -> void:
 	if _soundscape_clock >= Soundscape.EVERY and ambience != null:
 		_soundscape_clock = 0.0
 		ambience.place = Soundscape.read(self) # #540: o rio, as pessoas e a casa em volta do ponto de vista
+		if sky_watch != null: # #904
+			sky_watch.look()
 	if world_view != null and rig != null:
 		world_view.view_center = rig.target
 		world_view.view_radius = rig.zoom_size * 1.5
@@ -701,9 +741,11 @@ func _process(delta: float) -> void:
 		world_view.bubble_zoom = store.kind == "World" and rig.zoom_size > rig.bubble_size
 		world_view.set_lod(WorldView.lod_for(store.kind if not stage.active else "Interior", rig.zoom_size, rig.mode != rig.ISO))
 		var iso_city: bool = store.kind == "City" and rig.mode == rig.ISO and not rig.build_view and not stage.active
-		world_view.terrain.cut_view(rig.target if iso_city else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
+		var open_wood: bool = iso_city or store.kind == "World" and rig.mode == rig.ISO and sky_watch != null and sky_watch.near(rig.target, rig.zoom_size * 0.35) # #904
+		world_view.terrain.cut_view(rig.target if open_wood else Vector3.INF, rig.zoom_size, rig.yaw, rig.iso_pitch) # #448: copa que tapa o foco
 		world_view.weather.shelter(_open_house_box()) # #540: não chove dentro da casa aberta
 		world_view.weather.set_daylight(day_cycle.daylight())
+		_update_air(delta)
 		world_view.followed_npc = int(director.target.id) if director != null and String(director.target.get("kind", "")) == Registry.PERSON else -1
 	if world_button != null:
 		world_button.visible = store.kind == "City" and not stage.active
@@ -2151,6 +2193,8 @@ func _reconcile_placement() -> void:
 
 
 const BodyScope := preload("res://Scenes/body_scope.gd")
+const PowerClimb := preload("res://Scenes/power/power_climb.gd")
+const ClimbSkin := preload("res://Scenes/power/climb_skin.gd")
 var body_scope := BodyScope.new() ## #237: ponto de apoio da câmera e o escopo que a posição do corpo pede
 var _last_body_height := 0.0
 var _last_body_scale := Vector3.ONE
@@ -2248,7 +2292,10 @@ func _cover_followed() -> void:
 ## do recorte não vale, e a fachada pisca quando a câmera passa por uma quina.
 func _cover_body(body: Node3D) -> void:
 	if body != null and rig.camera.is_inside_tree():
-		world_view.buildings.set_cover_segment(rig.camera.global_position, body.position + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
+		var at := body.global_position if body.is_inside_tree() else body.position # #308: o morador da casa aberta é filho dela, que fica no patamar do lote
+		if body.get("power") != null:
+			at += body.power.drawn_at() - body.position
+		world_view.buildings.set_cover_segment(rig.camera.global_position, at + Vector3(0, rig.eye_height() * 0.55, 0), maxf(get_process_delta_time(), 0.001))
 	else:
 		world_view.buildings.clear_cover_segment()
 
@@ -2304,7 +2351,9 @@ func _player_view_effects() -> void:
 			_eye_hidden[id] = true
 	if own != null: # #224: em 1ª pessoa o corpo olha para onde a câmera olha (as mãos entram no quadro); correr vem do motor
 		if rig.mode == rig.FIRST:
-			own.rotation.y = rig.yaw + PI
+			own.aim(rig.yaw + PI)
+		else:
+			own.aimed = false
 		own.running = player_hud.running and own.is_moving()
 	_cover_body(own if not inside and rig.mode == rig.THIRD else null) # #227: a translucidez só no que fica entre a câmera e o corpo
 	if own != null: # #268: visto de cima (câmera alta ou dentro de casa) o corpo conduzido leva o realce, com tamanho aparente mínimo
@@ -2341,10 +2390,11 @@ func _near_buildings() -> Array:
 	var near: Vector3 = rig.target
 	var covered: int = stage.covered_building if stage != null and stage.active else -2
 	var slack: float = Grid.units(NEAR_SLACK_M)
-	if _near_key.size() == 3 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered \
+	var climbed: int = PowerClimb.building_of(rig.following) if rig.fx_lifts else -1 # #953
+	if _near_key.size() == 4 and int(_near_key[0]) == world_view.buildings.revision and int(_near_key[1]) == covered and int(_near_key[3]) == climbed \
 			and near.distance_to(_near_key[2]) < slack:
 		return _near_list
-	_near_key = [world_view.buildings.revision, covered, near]
+	_near_key = [world_view.buildings.revision, covered, near, climbed]
 	_near_list = []
 	for id in world_view.buildings.nodes:
 		if id == covered:
@@ -2356,6 +2406,10 @@ func _near_buildings() -> Array:
 		var center := box.get_center()
 		var reach: float = rig.third_distance() * rig.THIRD_SCALE_MAX + box.size.length() * 0.5 + 1.0 + slack
 		if absf(center.x - near.x) > reach or absf(center.z - near.z) > reach:
+			continue
+		if id == climbed: # quem está agarrado nele ou no telhado está fora dele: contam a parede e as águas, não a caixa até a cumeeira
+			for slab in ClimbSkin.slabs(ClimbSkin.of(node)):
+				_near_list.append([id, slab, slab, []])
 			continue
 		_near_list.append([id, box, node.get_meta("shell", box.grow(Grid.units(0.3))), node.get_meta("walls", [])]) # AD-197s: [id, caixa (onde o corpo está), casca (o que a câmera não toca), paredes (AD-197s2)]
 	return _near_list

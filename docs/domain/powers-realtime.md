@@ -28,7 +28,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
-| `movement.sprint:<m/s>[:<energia/s>]` | corrida longa, também nas viagens do NPC |
+| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre ([impact-and-speed](impact-and-speed.md)) |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
@@ -37,6 +37,9 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `perception.see-through:<m>` | vê através de parede até essa distância: reage ao poder, é olhar de que o portador se esconde e testemunha o crime |
 
 - O projétil para no primeiro corpo ou parede do caminho. A parede também abriga da área e do dano direto.
+- Dentro do prédio (#722) valem a parede do cômodo, a porta fechada e a laje; a porta aberta deixa passar. A janela conta como parede: o motor não tem janela que abre. A altura do disparo conta o andar.
+- Quem é teleportado, ou passa por um portal, chega de pé no chão do destino: o cômodo, o telhado, o salto e a viagem em curso ficam para trás.
+  O dano continua do prédio inteiro (`damagePm`), não por cômodo.
 - `combat.strike`, `npc.health:-n` e `transfer.*:from-target` pedem o alcance do braço (2,2 m por padrão) e linha de visão.
 - Todo dano dá guarda a quem é atingido, mágoa, caso com testemunha e, se matar, homicídio.
 - O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no

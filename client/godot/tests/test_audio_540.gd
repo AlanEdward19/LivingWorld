@@ -14,7 +14,7 @@ const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 
 const PATH := "user://test_audio_540.cfg"
 const LOOPS: Array[String] = ["wind", "rain", "rain_roof", "stream", "crickets", "murmur"]
-const CALLS: Array[String] = ["bird_1", "bird_2", "bird_3", "owl", "thunder_near", "thunder_far"]
+const CALLS: Array[String] = ["bird_1", "bird_2", "bird_3", "owl", "thunder_near", "thunder_far", "skyfall_near", "skyfall_far"]
 
 
 static func _now(extra := {}) -> Dictionary:

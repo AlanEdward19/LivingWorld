@@ -103,7 +103,8 @@ public class CareBeforeLeaving508Tests
                 if (i % 2 != 0) WithoutWorth(r);
                 if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
-                SandboxFixtures.WithoutDailyCar(r); // #296: as manhãs em que o vaivém foi medido; com o carro, em 24 sementes de 56 dias, 11 voltas contra 7 sem ele
+                if (k >= n) SandboxFixtures.WithoutDailyCar(r); // #296: nem carro; hoje, com ele
+                SandboxFixtures.WithoutFaith(r); // #305: a roda de domingo é uma ida a mais ao largo (pior dia 6 na semente 3); em 8 sementes com ela, 1 volta em menos de 15 min contra 2 sem
             });
         });
         string table = $"com o dado {string.Join(" ", with)}; sem {string.Join(" ", without)}";

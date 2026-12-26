@@ -175,6 +175,18 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#772: o posto (célula do mundo) guardado na saída para o trabalho, no passo fino: a viagem acaba nele e a lotação já o conta.
+    /// Vale até a chegada, que o ocupa, ou até a pessoa mudar de ação. Fora do JSON quando é nulo (de hora em hora, sempre).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelStand { get; private set; }
+
+    public void SetTravelStand(CellCoord? stand)
+    {
+        if (TravelStand == stand) return;
+        TravelStand = stand;
+        TouchCanonical();
+    }
+
     /// <summary>#614: a célula de onde o corpo partiu na viagem em curso, quando não é a do lugar em que estava (<see cref="CurrentLocation"/>): o canteiro da roça, a bancada, a
     /// cama, ou o ponto da rua em que mudou de destino. Vale só enquanto viaja, no passo fino. Fora do JSON quando nula: o mundo de hora em hora tem os bytes de antes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -297,6 +309,17 @@ public sealed class Npc
     /// (<see cref="AwaySinceMs"/>); a pessoa possuída retoma a própria vida. Omitido enquanto nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PlayerCharacterOf { get; private set; }
+
+    /// <summary>#1187: o jogador escolheu se o personagem próprio se cuida sozinho sem ordem. Nulo (omitido) = vale o padrão do mundo
+    /// (<c>Players.OwnCharacterCare</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? CareChoice { get; private set; }
+
+    public void ChooseCare(bool on)
+    {
+        CareChoice = on;
+        TouchCanonical();
+    }
 
     /// <summary>#63 (AD-366): desde quando (ms) o personagem próprio está fora do mundo: nenhum sistema o vê (<see cref="IsAlive"/> é
     /// falso), ele não envelhece e as necessidades não andam; volta no mesmo lugar. Omitido enquanto nulo.</summary>
@@ -819,10 +842,12 @@ public sealed class Npc
         LivingWorld.Domain.Objects.MoodState? moods = null, double sleepRecoverPerHour = 0, double sleepRestRate = 0, double sleepHungerFactor = 0, double sleepThirstFactor = 0,
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
-        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null)
+        IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, bool? careChoice = null, CellCoord? travelStand = null)
     {
+        TravelStand = travelStand;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
+        CareChoice = careChoice;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -1508,6 +1533,7 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelStand = null; // #772: quem muda de rumo devolve o posto guardado
         TravelFrom = null;
         if (action != ActionType.Travel)
             TravelPurpose = null;

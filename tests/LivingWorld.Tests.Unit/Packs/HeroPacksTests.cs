@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
@@ -116,7 +115,7 @@ public class HeroPacksTests
         foreach (string scenario in (string[])[PackFixtures.Village, PackFixtures.Sandbox, .. DefaultPeriodSeeder.PresetIds.Select(DefaultPeriodSeeder.PayloadFor)])
         {
             var (world, _) = PackFixtures.World(scenario, pack);
-            int own = JsonNode.Parse(scenario)!["Extraordinary"]?["Descriptors"]?.AsArray().Count ?? 0; // #697: o cenário já pode ter os dele
+            int own = PackFixtures.World(scenario).World.Extraordinary.Descriptors.Count; // o cenário já pode ter os dele, também pelo catálogo do período (#305, #697)
             Assert.Equal(own + PowersOf(pack).Count, world.Extraordinary.Descriptors.Count);
         }
     }
@@ -409,6 +408,7 @@ public class HeroPacksTests
             "combat.resist" => PowerCombat.Passes(world, hero, parts[1] == "all" ? "qualquer" : parts[1]) <= 1 - number / 100 + 1e-6,
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
+            "time.scale" => PowerMobility.SprintOf(world, hero) is { } run && run.Mps >= double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), // a escala em si: HighSpeedTests
             "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
             "body.native" => AttributeMechanic.StrengthMultiplier(world, hero) > 1.5 && PowerBody.StarFactor(world, s.State) > 1.5,
             _ => throw new InvalidOperationException($"efeito sem prova: {effect}"),

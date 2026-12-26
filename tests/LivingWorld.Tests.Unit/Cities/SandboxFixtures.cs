@@ -260,8 +260,8 @@ public static class SandboxFixtures
     /// <summary>#296: o período sem o carro no dia a dia: ele só busca móvel, como antes (o passeio de carro, sem carro, não sai).</summary>
     public static JsonObject WithoutDailyCar(JsonObject root)
     {
-        if (root["Home"] is null) Daily296(root);
-        root["Home"]!["haul"]?.AsObject().Remove("daily"); // sem reclamar de quem já o tirou
+        if (root["Home"] is null) Daily296(root); // quem já tirou o carro pode tirar de novo (o bairro antigo o tira por conta própria)
+        root["Home"]!["haul"]!.AsObject().Remove("daily");
         return root;
     }
 
@@ -295,6 +295,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#305: o sandbox sem a fé e sem o dom (o catálogo <c>faith</c> e os <c>Powers</c> das famílias): o mundo de antes, controle das medidas desta issue e chão das que são de outra coisa.</summary>
+    public static JsonObject WithoutFaith(JsonObject root)
+    {
+        var catalogs = root["CatalogExtends"]!.AsArray();
+        foreach (var node in catalogs.Where(n => n!.ToString() == "faith").ToList()) catalogs.Remove(node);
+        foreach (var family in root["AuthoredHouseholds"]!.AsArray())
+            foreach (var member in family!["Members"]!.AsArray()) member!.AsObject().Remove("Powers");
+        return root;
+    }
+
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {
@@ -303,6 +313,7 @@ public static class SandboxFixtures
         root.Remove("CareerStart"); // #263: o emprego do Rafael mora num empregador que o casal sozinho não tem
         root["CatalogExtends"] = new JsonArray("home-life", "social", "moods"); // sem carreiras nem contas (#263): os testes de vida em casa não as querem; o humor (#262) fica
         WithoutClothes(root); // #316: nem a roupa
+        WithoutFaith(root); // #305: nem a fé
         root["InitialPantryPerMember"] = 400; // #298: sem mercado o casal não tem onde comprar; a despensa longa de antes (a casa sozinha vive dela)
         var furnished = root["Furnishings"]!["-1"]!.AsArray();
         foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);

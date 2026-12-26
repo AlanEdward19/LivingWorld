@@ -356,6 +356,7 @@ public static class HomeFreight
         if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir o {car.Name.ToLowerInvariant()} até a loja" : $"Dirigir o {car.Name.ToLowerInvariant()} para casa");
 
         long now = world.CurrentDate.TotalMilliseconds;
+        DailyCar.TakeOver(world, building); // #296: o que ficou na rua sem ninguém
         PlayerCommands.TakeTheWheel(world, npc);
         npc.SetFine(new FinePose(carCell.X * FinePose.PerCell + 500, carCell.Y * FinePose.PerCell + 500, 0, 0, now)); // entra no carro: o corpo vai para onde ele está
         if (PlayerGround.PoseOf(world, npc) != carCell) npc.MoveTo(carCell, world.CurrentDate.TotalHours);
@@ -492,18 +493,25 @@ public static class HomeFreight
     public static long TravelMs(WorldState world, HomeHaul haul, int cells) => Math.Max(1000, (long)(cells * world.Players.CellM / haul.Delivery.Mps * 1000));
 
     /// <summary>A rota do entregador de uma soleira a outra pela regra do chão do passo do jogador (a mesma busca do <c>Approach</c>); nula sem caminho.</summary>
-    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue)
+    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null)
     {
         if (from == to) return [];
-        var cache = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
+        _spots = null;
+        cache.Clear();
         PlayerGround.Spot? At(CellCoord c)
         {
             if (!cache.TryGetValue(c, out var spot)) cache[c] = spot = PlayerGround.At(world, c, 0);
             return spot;
         }
 
-        return blocked is null && maxSteps == int.MaxValue ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked, maxSteps);
+        var path = blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        cache.Clear(); // não segura os prédios do mundo que acabou
+        _spots = cache;
+        return path;
     }
+
+    [ThreadStatic] private static Dictionary<CellCoord, PlayerGround.Spot?>? _spots;
 
     /// <summary>O primeiro instante a partir de <paramref name="at"/> em que a loja <paramref name="shop"/> despacha (#281: o horário e os dias do tipo de lugar dela, em <c>Careers.places</c>; sem horário no dado, a qualquer hora).</summary>
     public static long NextDeparture(WorldState world, Workplace shop, long at) =>

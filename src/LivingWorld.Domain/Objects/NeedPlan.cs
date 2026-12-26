@@ -48,12 +48,14 @@ public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SettleDark = false);
 
 /// <summary>#297 (AD-326): o gosto da pessoa por um passatempo, que soma ao peso (nunca portão): <c>Traits</c> (peso × (traço − 50)/50, como a afinidade da aspiração), <c>Aspirations</c> (pontos a mais para quem tem
-/// aquela aspiração do catálogo de humor) e a prática (<c>Skill</c>, <c>PerSkill</c> pontos por ponto da habilidade: quem já ficou bom numa coisa a escolhe mais; o hábito se firma com o tempo).</summary>
+/// aquela aspiração do catálogo de humor) e a prática (<c>Skill</c>, <c>PerSkill</c> pontos por ponto da habilidade: quem já ficou bom numa coisa a escolhe mais; o hábito se firma com o tempo).
+/// #305: <c>Faith</c>: peso × (fé − 50)/50, como um traço (a pessoa devota reza, quem não tem fé nem pensa nisso).</summary>
 public sealed record PlanTaste(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Traits = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, double>? Aspirations = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Skill = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerSkill = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double PerSkill = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double Faith = 0);
 
 /// <summary>#297 (AD-326): o passatempo que sai de casa (<c>kind: outing</c>). <c>Place</c>: <c>walk</c> (caminhar pelo bairro: fora do mapa, a pé, sem loja), <c>shop</c> (ir olhar a loja do tipo de lugar <c>Store</c>, fora do mapa
 /// pelo caminho das idas às lojas, só aberta na chegada) <c>trip</c> (#296: um passeio longe, <c>WalkMin</c> a pé, que só se faz com o carro da casa) ou <c>square</c> (o largo da cidade, no mapa: a saída para ver gente de #378, pelo costume que a pessoa lembra e pelo que ela vê ao chegar). <c>StayMin</c>: quanto fica
@@ -87,6 +89,10 @@ public sealed record PlanPastime(
     /// #289 (AD-321): <see cref="AfterMeal"/>: o afazer espera a refeição da casa que está para começar (a comida no fogão, o cônjuge chegando à mesa): a louça se lava depois de comer, uma vez.
     /// #397: <see cref="ReadyWithinMin"/>: e a comida pronta (o alimento <c>ready</c> da despensa) feita em casa há menos que isso, à espera de quem vai comer, também segura o afazer; 0 desliga.</summary>
     public bool HasSession => SessionMaxMin > 0;
+
+    /// <summary>A chave do item no livro de hábitos (<see cref="OncePerDay"/>), feita uma vez: o ranking a consulta a cada escolha.</summary>
+    [JsonIgnore] public string DoneKey { get; } = DonePrefix + Id;
+    public const string DonePrefix = "pastime:";
 
     // #300: Invite = id da interação conjunta do catálogo social (ver TV junto): quem começa este lazer chama antes o cônjuge livre em casa; aceito, os dois fazem a atividade a dois; recusado, a pessoa segue sozinha.
 }
@@ -155,7 +161,8 @@ public sealed record PlanGoal(
 
 /// <summary>Uma condição do motivo: <c>Kind</c> <c>need</c> (nível de <c>Id</c> abaixo de <c>Below</c> ou acima de <c>Above</c>), <c>owns</c> (quantas peças de <c>Id</c> a casa tem: no máximo <c>Max</c>, no mínimo <c>Min</c>),
 /// <c>spouse</c> (tem cônjuge em casa), <c>mood</c> (nota do humor abaixo ou acima), <c>trait</c> (traço <c>Id</c> abaixo ou acima), <c>moment</c> (#279: o momento do humor <c>Id</c> está vivo: <c>Min</c> 1; ou não: <c>Max</c> 0; a experiência
-/// que vira desejo: ficou exausto, entediado, o cômodo feio) e <c>unemployed</c>/<c>employed</c>.</summary>
+/// que vira desejo: ficou exausto, entediado, o cômodo feio) e <c>unemployed</c>/<c>employed</c>.
+/// #305: <c>faith</c> (a fé da pessoa abaixo ou acima), <c>weekday</c> (o dia da semana do mundo, de <c>Min</c> a <c>Max</c>, 0 = o primeiro) e <c>hour</c> (a hora do dia, de <c>Above</c> até antes de <c>Below</c>).</summary>
 public sealed record PlanClause(
     string Kind, string Id = "", double? Below = null, double? Above = null, int? Max = null, int? Min = null);
 

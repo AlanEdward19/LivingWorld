@@ -15,11 +15,11 @@ internal static class PowerRealtimeLoader
     private const long MaxMs = 86_400_000;
 
     /// <summary>Efeitos que algum sistema lê enquanto a forma está ativa. O resto só age ao ser usado e numa forma não faria nada.</summary>
-    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
+    private static readonly string[] Passive = ["attribute.", "gravity.self", "movement.", "skill.learn-rate", TimeScaleMechanic.Key, ResistMechanic.Key, DangerSenseMechanic.Key, SeeThroughMechanic.Key];
 
     /// <summary>O que só sai quando o poder é usado: nem poder que age sozinho nem forma os declara.</summary>
     private static readonly string[] Willed =
-        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ClimbMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key];
+        [AscendMechanic.Key, LeapMechanic.Key, TetherMechanic.Key, ClimbMechanic.Key, ProjectileMechanic.Key, BeamMechanic.Key, BurstMechanic.Key, GrabMechanic.Key, IllnessEaseMechanic.Key];
 
     internal static bool IsWilled(string token) => Willed.Any(key => token.StartsWith(key, StringComparison.Ordinal));
 

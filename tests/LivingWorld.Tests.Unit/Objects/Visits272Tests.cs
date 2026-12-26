@@ -122,13 +122,8 @@ public class Visits272Tests
     {
         var (world, clock, _) = Load();
         var marcos = Who(world, "Marcos");
-        var wallet = new HashSet<long>();
-        for (int half = 0; half < 6; half++)
-        {
-            wallet.Add(marcos.Wallet.Amount);
-            Run(world, clock, 12L * 3_600_000, 1000);
-        }
-
+        long wallet = marcos.Wallet.Amount;
+        Run(world, clock, 3L * 24 * 3_600_000, 1000);
         foreach (var name in new[] { "Helena", "Marcos", "Dona Lúcia" })
         {
             var npc = Who(world, name);
@@ -138,7 +133,7 @@ public class Visits272Tests
         }
 
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Earned > 0); // o emprego é do motor: o salário veio do escritório (#298: a carteira também paga o mercado da casa)
-        Assert.True(wallet.Count > 1, "a carteira do Marcos não se mexeu em três dias"); // a cada meio dia: gasto e salário podem se igualar no fim (#296: 120 moedas no começo e no terceiro dia)
+        Assert.NotEqual(wallet, marcos.Wallet.Amount);
         Assert.True(world.Careers!.JobOf(marcos.Id.Value)!.Shifts >= 2);
     }
 
@@ -151,17 +146,19 @@ public class Visits272Tests
     [InlineData(false)]
     public void With_the_house_meal_about_to_start_the_neighbor_eats_before_visiting(bool rule)
     {
-        var (world, clock, _) = Load(rule ? root => SandboxFixtures.WithoutTradesman(root) : root => // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
+        var (world, clock, _) = Load(root => // #431: o elenco medido (o Paulo renumera as ids e a agenda de cada um)
         {
             SandboxFixtures.WithoutTradesman(root);
-            var social = JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"]!.AsObject();
-            social["rules"]!["visits"]!["custom"]!.AsObject().Remove("afterMeal");
-            root["Social"] = social.DeepClone();
+            CustomVisit(root, custom =>
+            {
+                custom["darkFactor"] = 1; // o jantar chega ao anoitecer: o costume do escuro (#281, #297) sortearia a ida, e a medida aqui é a refeição
+                if (!rule) custom.Remove("afterMeal");
+            });
         });
         RunToHour(world, clock, 15);
         var lucia = Who(world, "Dona Lúcia");
-        // #468: e com as mãos livres: na agenda de hoje, no primeiro instante com o jantar à mão, é ela quem o cozinha, e quem cozinha não decide visita
-        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null || lucia.BodyTask is { Auto: false }); i++)
+        // #468: e com as mãos livres: na agenda de hoje, no primeiro instante com o jantar à mão, é ela quem o cozinha, e quem cozinha não decide visita. #297: e já de volta do passeio da tarde, que pode acabar depois de o jantar ficar pronto
+        for (int i = 0; i < 40_000 && (!HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds) || Visit(world, lucia) is not null || lucia.BodyTask is { Auto: false } || LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia)); i++)
         {
             if (Visit(world, lucia) is null) Home(world, lucia); // a visita da tarde, se houve, termina antes
             clock.Tick(world, Step);
@@ -169,6 +166,7 @@ public class Visits272Tests
 
         Assert.True(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), $"o jantar não chegou: hora {Hour(world)}");
         Assert.Null(Visit(world, lucia)); // a cena: em casa, sem visita em curso
+        Assert.False(LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia), "ainda no passeio");
         lucia.SetSocial(45, world.CurrentDate.TotalHours);
         Home(world, lucia);
         bool went = Visits.TryDecide(world, Ctx(world), lucia, planned: true);
@@ -180,6 +178,38 @@ public class Visits272Tests
         RunUntil(world, clock, () => Visit(world, lucia) is not null, 6 * 3_600_000L);
         Assert.NotNull(Visit(world, lucia)); // depois de comer, vai
         Assert.False(HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), "saiu antes de comer");
+    }
+
+    private static void CustomVisit(JsonObject root, Action<JsonObject> edit)
+    {
+        var social = (root["Social"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "social.json")))!["Social"])!.DeepClone();
+        edit(social["rules"]!["visits"]!["custom"]!.AsObject());
+        root["Social"] = social;
+    }
+
+    /// <summary>#277, #296: sem ninguém que receba, a vontade de visitar não se gasta nem vira desistência: quando um vizinho volta para casa, a pessoa vai.</summary>
+    [Fact]
+    public void With_nobody_to_open_the_door_the_wish_to_visit_waits_for_someone_to_come_home()
+    {
+        var (world, clock, _) = Load();
+        RunToHour(world, clock, 15);
+        var lucia = Who(world, "Dona Lúcia");
+        RunUntil(world, clock, () => Visit(world, lucia) is null && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, lucia) && lucia.BodyTask is not { Auto: false } && !HomePlan.MealAtHand(world, lucia, world.CurrentDate.TotalMilliseconds), 2 * 3_600_000L);
+        lucia.SetSocial(45, world.CurrentDate.TotalHours);
+        Home(world, lucia);
+        foreach (var npc in world.Npcs.Where(n => n.Household != lucia.Household))
+        {
+            npc.ExitBuilding();
+            npc.SetFine(null);
+            npc.MoveTo(new(0, 0), 0);
+        }
+
+        Assert.False(Visits.TryDecide(world, Ctx(world), lucia, planned: true));
+        Assert.DoesNotContain(world.Careers?.VisitIntents ?? [], i => i.Visitor == lucia.Id.Value && i.GaveUpMs != 0);
+        Assert.Equal(45, lucia.SocialNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), 1);
+        Home(world, Who(world, "Seu Joaquim"));
+        Assert.True(Visits.TryDecide(world, Ctx(world), lucia, planned: true));
+        Assert.Equal(Who(world, "Seu Joaquim").Id.Value, Visit(world, lucia)!.Host);
     }
 
     [Fact]

@@ -119,8 +119,10 @@ public static partial class PlayerGoals
             goals.Add(new PlayerGoal("money.rent-arrears",
                 $"O aluguel está atrasado há {home.RentArrearsMonths} {(home.RentArrearsMonths == 1 ? "mês" : "meses")}",
                 Math.Min(95, 50 + 15 * home.RentArrearsMonths), WorkStep(c)));
+        if (PlayerHome.NoticeOf(world, npc) is { } notice)
+            goals.Add(new PlayerGoal("home.notice", notice.Text, 96, WorkStep(c))); // #171: o aviso de despejo, com o prazo
         if (c.Household is null || c.Household.IsHomeless)
-            goals.Add(new PlayerGoal("home.homeless", "Você está sem teto", 70, WorkStep(c)));
+            goals.Add(Homeless(c)); // #1065
         if (PlayerHome.LodgingOf(world, npc) is { } lodging)
             goals.Add(new PlayerGoal("home.lodging", lodging.Text, 10, null)); // #908: a pensão o acolheu: onde mora e quanto paga
         if (adult && npc.Wallet.Amount == 0 && world.EconomyRules.Enabled)

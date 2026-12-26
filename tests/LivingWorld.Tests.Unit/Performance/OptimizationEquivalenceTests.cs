@@ -46,10 +46,12 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "733f9ab01c245dea6ef35385ff3b0719d6228a1e191ce1fe26343b0c63cc98f6", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9")]
+    [InlineData(1UL, "62f5158cf6cfbec8d680391ff14f9d48083a9fd37a926fb3599c7d09ac9596bb", "16c155e61240976c9682f2554e172709734166eb04aba85f878bb4f3781f95bb")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
+    // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
+    // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "45b1c028e81cf2a6486f3a7588b4c0fce09e4fd7313c328dbf96dc761f55365f", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b")]
+    [InlineData(2UL, "418c0ef0fca0e9264c27d31d1433975406445fff65238c7c5140e8069d8e2e1d", "9b92fe0d37acc9266642a4504eacce6c20800dc344f83356b935f63136bfc303")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -59,13 +61,33 @@ public class OptimizationEquivalenceTests
         Assert.Equal(volatileHash, actualVolatile);
     }
 
-    /// <summary>#172: com <c>DayLabour = null</c> a vila é a de antes da regra, byte a byte: os hashes são os que a <c>main</c> tinha sem ela.</summary>
+    /// <summary>A economia padrão sem a #903, a #168, a #170 e a #171.</summary>
+    private static readonly LivingWorld.Domain.Economy.EconomyRules BeforeTheEconomySlice = ScenarioRunner.DefaultEconomyRules with
+    {
+        Credit = LivingWorld.Domain.Economy.CreditRules.Default,
+        Circulation = null,
+        InitialCoin = null,
+        Reactive = null,
+        Tenure = null,
+    };
+
+    /// <summary>#903, #168, #170 e #171 desligadas: a vila é a que a <c>main</c> tinha antes delas, byte a byte (os hashes são os dela).</summary>
+    [Theory]
+    [InlineData("733f9ab01c245dea6ef35385ff3b0719d6228a1e191ce1fe26343b0c63cc98f6", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9", 1UL)]
+    [InlineData("45b1c028e81cf2a6486f3a7588b4c0fce09e4fd7313c328dbf96dc761f55365f", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
+    public void Without_the_economy_slice_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed) =>
+        AssertNinetyDays(BeforeTheEconomySlice, canonical, volatileHash, seed);
+
+    /// <summary>#172: sem ela também (<c>DayLabour = null</c>), a vila é a de antes do trabalho por dia, byte a byte.</summary>
     [Theory]
     [InlineData("086d9762700b21d22fdc3b607462b1193bac166152dbae07a8a3c0ca0a7ef280", "ccafc1e6d7b413dfd27292dd54cdecc4c88aafcb9367c7640574dbebd9e641f9", 1UL)]
     [InlineData("77d084172acf264e9dd01f0bf8c69d40561ebef190a8e0b91bac7c0ad29ca835", "cf35469bf2524b2924467593e410d3e508a3ed08b3a746d3fb94fbabb56a736b", 2UL)]
-    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed)
+    public void Without_day_labour_the_village_keeps_the_hashes_from_before_it(string canonical, string volatileHash, ulong seed) =>
+        AssertNinetyDays(BeforeTheEconomySlice with { DayLabour = null }, canonical, volatileHash, seed);
+
+    private static void AssertNinetyDays(LivingWorld.Domain.Economy.EconomyRules economy, string canonical, string volatileHash, ulong seed)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, economyRules: ScenarioRunner.DefaultEconomyRules with { DayLabour = null });
+        var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy);
         clock.Run(world, 90 * 24);
 
         Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));

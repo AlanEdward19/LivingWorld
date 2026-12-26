@@ -44,6 +44,14 @@ public class ScaleScenarioSensorTests
         AssertWithinBaseline(initialPopulation);
     }
 
+    /// <summary>#583: o disco é conta exata e não depende da máquina: conferido em todo PR (scripts/world-baselines.sh), com a mesma folga de 1%.</summary>
+    [Theory]
+    [Trait("Baseline", "World")]
+    [InlineData(ScaleScenarioFixture.PopulationSmall)]
+    [InlineData(ScaleScenarioFixture.PopulationLarge)]
+    public void Stored_bytes_per_person_stay_at_the_recorded_level(int population) => AssertInRelativeBand(
+        MeasureDiskBytesPerAliveNpcPerYear(population), LoadBaseline()[population.ToString()].BytesPerAliveNpcPerYear, 0.01);
+
     [Fact]
     public void Scale_fixture_seeds_fauna_and_flora_at_declared_mass()
     {

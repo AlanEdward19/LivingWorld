@@ -752,7 +752,8 @@ public static class Wardrobe
         if (Rhythm.WantsBed(world, owner, nowMs)) return true; // #607: já quer a cama agora, a caminho do guarda-roupa: o vigia que voltou do turno às 6:05 achava o único pijama lavado às 6:15 e deitava de roupa de casa
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
             if (Asleep(world, owner, rules, ms) || Rhythm.WantsBed(world, owner, ms)) return true; // #961: e o sono que ele terá até lá (o vigia que deita à tarde, antes do turno, fora do hábito): os dois pijamas iam ao varal e ele deitava de roupa de casa
-        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs);
+        long tired = Rhythm.Rules(world) is { Bed.NeedMarginMin: > 0 and var margin } ? margin * MinuteMs : 0;
+        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs, tired); // #384: a folga da cama: uma saída cansa mais que a conta, e o vigia deitava antes do turno com os dois no varal
     }
 
     /// <summary>#416 (AD-327): o dono está no turno, volta antes de <paramref name="untilMs"/> e chega com o sono (a queda de vigília até a volta) abaixo de <c>bed.neverAbove</c>: deita ao chegar (o turno da noite).</summary>
@@ -1016,6 +1017,12 @@ public static class Wardrobe
         if (stage != "cb" || trip.BackMs != atMs) return;
         npc.SetWardrobe(npc.Wardrobe! with { Trip = null });
         ShopTrip.Return(world, ctx, npc);
+    }
+
+    /// <summary>#1264: pega no meio da ida à loja de roupa: o que comprou está com ela, e a volta não acontece.</summary>
+    internal static void CutTrip(WorldState world, Npc npc)
+    {
+        if (npc.Wardrobe is { Trip: { Out: true } } state) npc.SetWardrobe(state with { Trip = null });
     }
 
     // ------------------------------------------------------------------------------------------------ despertar

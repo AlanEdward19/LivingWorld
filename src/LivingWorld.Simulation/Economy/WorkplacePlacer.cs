@@ -15,8 +15,18 @@ namespace LivingWorld.Simulation.Economy;
 /// <see cref="BuildingPlacementResolver"/> achar espaço. Usado pelo cenário (criar mundo) e pela rota ao vivo (#46 fatia 4).</summary>
 public static class WorkplacePlacer
 {
-    public static Result<Workplace> Place(WorldState world, InitialWorkplace workplace)
+    public static Result<Workplace> Place(WorldState world, InitialWorkplace workplace) => Place(world, workplace, raised: null);
+
+    /// <summary><paramref name="raised"/>: o prédio que <see cref="RaiseDrawn"/> já ergueu para este local; sem ele, um local com planta ergue o seu aqui.</summary>
+    internal static Result<Workplace> Place(WorldState world, InitialWorkplace workplace, Building? raised)
     {
+        if (workplace.Plan is { } drawn)
+        {
+            if (raised is not null) return OpenIn(world, workplace, raised, drawn);
+            var risen = RaiseDrawn(world, workplace, settled: true);
+            return risen.IsSuccess ? OpenIn(world, workplace, risen.Value!, drawn) : Result<Workplace>.Fail(risen.Error!);
+        }
+
         if (!world.ActiveCities().Any())
         {
             // SPEC_DEVIATION: um cenário autorado sem nenhuma cidade não oferece a entidade
@@ -83,6 +93,51 @@ public static class WorkplacePlacer
         var placed = new Workplace(
             world.NextWorkplaceIdAndAdvance(), workplace.LocationType, position, workplace.MaxVacancies,
             employees: [], workplace.Stock, workplace.Treasury, workplace.Prices, city.Id, building: building.Id, owner: workplace.Owner);
+        world.AddWorkplace(placed);
+        return Result<Workplace>.Ok(placed);
+    }
+
+    /// <summary>#46: ergue o prédio desenhado na célula e no giro pedidos, ou o recusa com o motivo; nulo sem planta. O cenário ergue os desenhados antes de
+    /// colocar os outros locais: quem não tem planta pode ir para um lote vizinho, e não pode tomar o lugar do desenho.</summary>
+    /// <param name="settled">A gente da cidade já está no mundo: dá para dizer se o limite dela chega ao lugar. Na criação quem confere é o fim da carga.</param>
+    internal static Result<Building?> RaiseDrawn(WorldState world, InitialWorkplace workplace, bool settled = false)
+    {
+        if (workplace.Plan is not { } plan) return Result<Building?>.Ok(null);
+        const string At = "Workplaces[].Plan";
+        if (DrawnPlanRules.InteriorError(plan, world.ObjectCatalog) is { } interior) return Result<Building?>.Fail($"{At}.{interior}");
+        if (VacanciesError(workplace, PostsOf(world, plan)) is { } vacancies) return Result<Building?>.Fail(vacancies);
+        if (!world.ActiveCities().Any()) return Result<Building?>.Fail($"{At}: o prédio desenhado precisa de uma cidade");
+        var city = NearestCity(world.ActiveCities(), workplace.Location);
+        var id = new BuildingId(world.NextBuildingId);
+        // #308: a casa da mina, desenhada ou não, vai para junto do veio; sem chão que sirva lá, vale a célula pedida
+        var footprint = BuildingFootprintGenerator.Generate(id, workplace.LocationType.Id, workplace.Orientation, plan.Shape).Select(c => c.Cell).ToList();
+        if (MineSite.Near(world, world.EconomyCatalog.Recipes.GetValueOrDefault(workplace.LocationType.Id), workplace.Location, footprint) is { } vein
+            && Refused(vein) is null)
+            workplace = workplace with { Location = vein };
+        if (Refused(workplace.Location) is { } site) return Result<Building?>.Fail($"{At}: {site}");
+        var building = new Building(
+            world.NextBuildingIdAndAdvance(), city.Id, workplace.LocationType.Id, completedAtTick: 0, workplace.Location, workplace.Orientation, shape: plan.Shape);
+        world.AddBuilding(building);
+        return Result<Building?>.Ok(building);
+
+        string? Refused(CellCoord at) => DrawnPlanRules.SiteError(world, city, plan, at, workplace.Orientation, id)
+            ?? (settled ? DrawnPlanRules.ReachError(world, city, plan, at, workplace.Orientation, id) : null);
+    }
+
+    private static int PostsOf(WorldState world, DrawnPlan plan) => DrawnPlanRules.CountsOf(plan, world.ObjectCatalog).Posts;
+
+    /// <summary>As vagas saem dos postos de trabalho da planta: o local abre no máximo um emprego por posto.</summary>
+    private static string? VacanciesError(InitialWorkplace workplace, int posts) =>
+        workplace.MaxVacancies == 0 && posts == 0 ? "Workplaces[].MaxVacancies: a planta não tem móvel de trabalho; diga quantas vagas o local abre"
+        : posts > 0 && workplace.MaxVacancies > posts ? $"Workplaces[].MaxVacancies: {workplace.MaxVacancies} vagas, mas a planta só tem {posts} postos de trabalho"
+        : null;
+
+    private static Result<Workplace> OpenIn(WorldState world, InitialWorkplace workplace, Building building, DrawnPlan plan)
+    {
+        int vacancies = workplace.MaxVacancies == 0 ? PostsOf(world, plan) : workplace.MaxVacancies;
+        var placed = new Workplace(
+            world.NextWorkplaceIdAndAdvance(), workplace.LocationType, building.Position ?? workplace.Location, vacancies,
+            employees: [], workplace.Stock, workplace.Treasury, workplace.Prices, building.City, building: building.Id, owner: workplace.Owner);
         world.AddWorkplace(placed);
         return Result<Workplace>.Ok(placed);
     }

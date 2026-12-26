@@ -1,5 +1,15 @@
 {
-  "Players": { "LogoutKeepsLife": true, "SessionDeadAfterSeconds": 45, "WalkMetersPerSecond": 1.1, "Time": { "TimeScale": 1, "IdleRhythm": "RealTime", "Speeds": [1, 3, 10, 60, 300], "AcceleratedStepMsValue": 300000 } },
+  "Players": { "LogoutKeepsLife": true, "SessionDeadAfterSeconds": 45, "WalkMetersPerSecond": 1.1, "Time": { "TimeScale": 1, "IdleRhythm": "RealTime", "Speeds": [1, 3, 10, 60, 300], "AcceleratedStepMsValue": 300000 },
+    "Possession": { "Rite": { "Profession": 4, "Skill": 9, "SeekBelief": 0.8, "Hours": 2 } } },
+  "CultureValues": {
+    "Axes": [{ "Id": "crenca" }],
+    "Cultures": [],
+    "Effects": [{ "Target": "belief.possession", "Axis": "crenca", "Weight": 1 }],
+    "Experiences": [],
+    "TemperamentShift": 0,
+    "PersonalSpread": 0,
+    "SplitDistance": 100
+  },
   "Presentation": {
     "Wardrobe": "modern",
     "Name": "Sandbox: casal",
@@ -226,7 +236,8 @@
   "ProfessionIds": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "LocationTypeIds": [],
   "Dynamics": {
@@ -241,6 +252,12 @@
         "ProfessionId": 2,
         "Weight": 0.01,
         "Name": "Comerciante"
+      },
+      {
+        "ProfessionId": 4,
+        "Weight": 0.01,
+        "Name": "Benzedor",
+        "NameFemale": "Benzedeira"
       }
     ],
     "SkillBiases": [
@@ -258,6 +275,11 @@
         "SkillId": 2,
         "Weight": 0.01,
         "Name": "Didática"
+      },
+      {
+        "SkillId": 9,
+        "Weight": 0.01,
+        "Name": "Benzimento"
       }
     ]
   },
@@ -270,6 +292,7 @@
       "Members": [
         {
           "Name": "Marina",
+          "Powers": ["benzer"],
           "Appearance": { "SkinTone": 30, "HairTone": 12, "HairCurl": 62, "Build": 34, "EyeTone": 72, "FaceShape": 34, "Outfit": 2, "BodyFrame": 30 },
           "Sex": "Female",
           "AgeYears": 32,
@@ -438,10 +461,14 @@
       "Members": [
         {
           "Name": "Dona Lúcia",
+          "Powers": ["benzer"],
           "Appearance": { "SkinTone": 60, "HairTone": 92, "HairCurl": 54, "Build": 40, "EyeTone": 56, "FaceShape": 50, "Outfit": 0, "BodyFrame": 38 },
           "Sex": "Female",
           "AgeYears": 67,
-          "ProfessionId": 1,
+          "ProfessionId": 4,
+          "Skills": {
+            "9": 70
+          },
           "Personality": {
             "Extroversion": 82,
             "Agreeableness": 72,
@@ -704,7 +731,7 @@
   "MaterializationIdleTicksBeforeEligible": 1,
   "BuildingRecipes": {},
   "StartHour": 7,
-  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "making"],
+  "CatalogExtends": ["home-life", "social", "moods", "careers", "home-build", "clothes", "faith", "making"],
   "Furnishings": {
     "default": [
       "table",

@@ -18,6 +18,11 @@ const THUMP := {"id": "thump", "wave": "sine", "baseHz": 62.0, "sweep": 0.0, "no
 
 static var _made: Dictionary = {} ## som|camada -> AudioStreamWAV (da sessão)
 
+const OPEN_HZ := 7000.0
+const WALL_HZ := 1200.0 ## o que passa da primeira parede; cada uma a mais corta mais
+const WALL_DB := -11.0
+const WALLS_MAX := 3
+
 var layer
 var played: Array = [] ## [id do som, camada, onde] dos últimos toques (testes)
 var _voices: Array[AudioStreamPlayer3D] = []
@@ -42,7 +47,7 @@ func _ready() -> void:
 		voice.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
 		voice.unit_size = Grid.units(NEAR_M)
 		voice.max_distance = Grid.units(FAR_M)
-		voice.attenuation_filter_cutoff_hz = 7000.0
+		voice.attenuation_filter_cutoff_hz = OPEN_HZ
 		voice.max_db = 3.0
 		add_child(voice)
 		if i < VOICES:
@@ -107,8 +112,15 @@ func _play(sound: Dictionary, stage: String, at: Vector3, more_db: float = 0.0) 
 	_next = (_next + 1) % VOICES
 	voice.stream = made
 	voice.position = at
-	voice.volume_db = linear_to_db(maxf(float(sound.gain), 0.001)) + more_db
+	voice.volume_db = linear_to_db(maxf(float(sound.gain), 0.001)) + more_db + _behind(voice, layer.walls_to.call(at) if layer.walls_to.is_valid() else 0)
 	voice.play()
+
+
+## #722: atrás de parede o som perde o agudo e o volume. Devolve os dB a somar.
+static func _behind(voice: AudioStreamPlayer3D, walls: int) -> float:
+	walls = mini(walls, WALLS_MAX)
+	voice.attenuation_filter_cutoff_hz = OPEN_HZ if walls == 0 else WALL_HZ / walls
+	return WALL_DB * walls
 
 
 func _hold(fx) -> void:
@@ -146,6 +158,8 @@ func _rank() -> void:
 	var order := _held.duplicate()
 	order.sort_custom(func(a, b) -> bool: return gap[a] < gap[b] or (gap[a] == gap[b] and a.id < b.id))
 	var chosen := order.slice(0, DRONES)
+	for fx in chosen:
+		fx.walls = layer.walls_to.call(fx.from) if layer.walls_to.is_valid() else 0
 	var sounding: Array = _drones.map(func(slot: Array) -> Variant: return slot[1])
 	var waiting: Array = chosen.filter(func(fx) -> bool: return not sounding.has(fx))
 	for slot in _drones:
@@ -184,7 +198,7 @@ func _drone(slot: Array, delta: float) -> void:
 		voice.play()
 	voice.position = fx.from
 	voice.pitch_scale = 1.0 + 0.35 * fx.charge
-	voice.volume_db = linear_to_db(maxf(float(fx.data.sound.gain) * fx.presence() * slot[2] * (1.0 + 0.6 * fx.charge), 0.001)) + DRONE_DB
+	voice.volume_db = linear_to_db(maxf(float(fx.data.sound.gain) * fx.presence() * slot[2] * (1.0 + 0.6 * fx.charge), 0.001)) + DRONE_DB + _behind(voice, fx.walls)
 
 
 ## Uma camada por vez, fora do quadro.
