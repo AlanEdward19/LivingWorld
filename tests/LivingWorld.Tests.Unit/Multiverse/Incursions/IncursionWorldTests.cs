@@ -316,6 +316,39 @@ public class IncursionWorldTests
         Assert.True(with.Inside < without.Inside, $"com medo, na região, de {afraid.Count} horas de gente: {with.Inside} ({with.Doing}) contra {without.Inside} ({without.Doing})");
     }
 
+    /// <summary>O save do dia falhou com dois atos já contados, e quem abre o universo vive o dia com um só. Gravado esse dia, o segundo ato nunca existiu: o próximo ato real recebe o número dele, e conta.</summary>
+    [Fact]
+    public void An_act_only_the_lost_day_had_never_hides_the_next_real_one()
+    {
+        var (book, universe) = (new IncursionBook(), Guid.NewGuid());
+        IncursionDeed Mend(long number, long atMs) => new(IncursionDeedKind.Mend, 0.01, atMs, IncursionId: "incursion-1", Npc: new NpcId(3), Number: number);
+        var (fifth, lost, real) = (Mend(5, DayMs + 9 * WorldMillis.PerHour), Mend(6, DayMs + 15 * WorldMillis.PerHour), Mend(6, 2 * DayMs + 9 * WorldMillis.PerHour));
+        book.Count(universe, fifth);
+        book.Count(universe, lost);
+        Assert.True(book.Counted(universe, fifth) && book.Counted(universe, lost)); // o mesmo dia, vivido igual
+        Assert.False(book.Counted(universe, lost with { AtMs = lost.AtMs + 1 })); // vivido de outro jeito, já antes de gravar
+        book.Saved(universe, new MultiverseState(new(), acts: 5), 2 * DayMs, DayMs);
+        Assert.Null(book.Unsaved);
+        Assert.False(book.Counted(universe, real));
+    }
+
+    /// <summary>Um ato revivido que o save leva ainda por entregar já estava na conta: o save não o esquece, e quem o entrega depois, aqui ou ao reabrir, não o conta de novo. O save da meia-noite o solta.</summary>
+    [Theory]
+    [InlineData(9, true)] // gravado de manhã, por entregar
+    [InlineData(9, false)] // o save corre ao lado, e o mundo já o entregou
+    [InlineData(0, true)] // feito na própria meia-noite, depois da entrega do dia
+    public void An_act_saved_before_its_delivery_is_still_the_one_already_counted(int hour, bool pending)
+    {
+        var (book, universe) = (new IncursionBook(), Guid.NewGuid());
+        long at = DayMs + hour * WorldMillis.PerHour;
+        var deed = new IncursionDeed(IncursionDeedKind.Wear, 0.3, at, "travessias", Number: 7);
+        book.Count(universe, deed);
+        book.Saved(universe, new MultiverseState(new(), deeds: pending ? [deed with { }] : null, acts: 7), at, DayMs);
+        Assert.True(book.Counted(universe, deed));
+        book.Saved(universe, new MultiverseState(new(), acts: 7), 2 * DayMs, DayMs);
+        Assert.Null(book.Unsaved);
+    }
+
     /// <summary>O curioso que é o único adulto com uma criança não vai ver a fenda, nem quem está recolhido pelo luto; mas do perigo quem está de luto foge.</summary>
     [Fact]
     public void Curiosity_waits_for_who_minds_a_child_or_mourns_and_fear_does_not()
@@ -340,12 +373,22 @@ public class IncursionWorldTests
         Assert.True(Leaves(mourner));
         mourner.SetPsyche(calm);
 
-        var parent = curious.First(n => n.Household is { } hh && world.FindHousehold(hh)!.Members.Any(m => world.FindNpc(m) is { IsAlive: true } c && !Grown(c)));
-        foreach (var other in world.FindHousehold(parent.Household!.Value)!.Members.Select(m => world.FindNpc(m)!).Where(a => a != parent && a.IsAlive && Grown(a)).ToList())
-            LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), other, WorldEventKind.Death, "teste");
-        parent.SetPsyche(null); // sem o luto que a morte lhe deu: o que o segura é a criança
+        // adulto e sem medo: o que o leva é a curiosidade, e não a fuga, que tem a própria trava
+        bool Child(NpcId m) => world.FindNpc(m) is { IsAlive: true } c && !Grown(c);
+        var parent = curious.First(n => IncursionReaction.Investigates(world, rules, n, now) && IncursionReaction.Courage(world, n, now) >= rules.Harm.FleeBelow
+            && n.Household is { } hh && world.FindHousehold(hh)!.Members.Any(Child));
+        var family = world.FindHousehold(parent.Household!.Value)!.Members.Where(m => m != parent.Id && world.FindNpc(m)!.IsAlive).ToList();
+        Bury(family.Where(m => !Child(m)));
         Assert.True(IncursionSystem.AloneWithChild(world, parent));
         Assert.False(Leaves(parent));
+        Bury(family.Where(Child)); // o par: a mesma pessoa, na mesma hora, sem a criança
+        Assert.True(Leaves(parent), "outra coisa o segurava, e não a criança");
+
+        void Bury(IEnumerable<NpcId> gone)
+        {
+            foreach (var id in gone.ToList()) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Context(world), world.FindNpc(id)!, WorldEventKind.Death, "teste");
+            parent.SetPsyche(null); // sem o luto que a morte lhe deu
+        }
     }
 
     /// <summary>Com medo de sobra em todos, só foge na folga quem é livre: não a criança, nem quem cuida de alguém, nem quem está no turno.</summary>

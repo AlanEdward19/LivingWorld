@@ -377,7 +377,7 @@ public sealed partial class MultiverseService
         {
             if (_store.Of(id) is not { } registry) return;
             registry.Simulated(id, world.CurrentDate.TotalMilliseconds);
-            if (world.Multiverse is { } state) registry.Incursions?.Saved(id, state.Acts, world.CurrentDate.TotalMilliseconds);
+            if (world.Multiverse is { } state) registry.Incursions?.Saved(id, state, world.CurrentDate.TotalMilliseconds, DayMs(world));
             Persist(registry);
         }
     }

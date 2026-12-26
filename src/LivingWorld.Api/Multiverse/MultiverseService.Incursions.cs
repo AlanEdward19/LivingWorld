@@ -87,7 +87,7 @@ public sealed partial class MultiverseService
         if (world.Multiverse!.Deeds is { Count: > 0 })
             foreach (var deed in world.TouchMultiverse().TakeDeeds())
             {
-                if (book.Counted(id, deed, open))
+                if (book.Counted(id, deed))
                 {
                     changed |= Again(place, book, deed);
                     continue;

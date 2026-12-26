@@ -99,10 +99,9 @@ public sealed class IncursionBook
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<UnsavedActs>? Unsaved => _unsaved.Count == 0 ? null : _unsaved;
 
-    /// <summary>O ato já foi contado, num dia que não chegou ao disco? O universo parado o revive igual, e basta o número; o <paramref name="open"/> pode viver outra história, e só o mesmo ato
-    /// é o mesmo. Quem abre de propósito um save anterior refaz atos que já estavam gravados: esses contam de novo.</summary>
-    internal bool Counted(Guid universe, IncursionDeed deed, bool open) =>
-        _unsaved.Find(u => u.Universe == universe) is { } known && (open ? known.Acts.Contains(deed) : known.Acts.Any(a => a.Number == deed.Number));
+    /// <summary>O ato já foi contado, num dia que não chegou ao disco? Só o mesmo ato é o mesmo: quem abre o universo pode viver o dia de outro jeito, e o número volta a ser usado por outro. Quem abre de
+    /// propósito um save anterior refaz atos que já estavam gravados: esses contam de novo.</summary>
+    internal bool Counted(Guid universe, IncursionDeed deed) => _unsaved.Find(u => u.Universe == universe) is { } known && known.Acts.Contains(deed);
 
     /// <summary>O ato entrou na conta, e o save que o traz ainda não.</summary>
     internal void Count(Guid universe, IncursionDeed deed)
@@ -112,12 +111,14 @@ public sealed class IncursionBook
         else _unsaved[at] = _unsaved[at] with { Acts = [.. _unsaved[at].Acts, deed] };
     }
 
-    /// <summary>O instante <paramref name="atMs"/> de <paramref name="universe"/> está no disco, com os atos até <paramref name="through"/>: esses ninguém revive.</summary>
-    internal void Saved(Guid universe, long through, long atMs)
+    /// <summary>O instante <paramref name="atMs"/> de <paramref name="universe"/> está no disco: o que veio antes dele ninguém revive, nem os atos que só o dia perdido teve. Ficam os de depois, os que o
+    /// save traz ainda por entregar (<see cref="MultiverseState.Deeds"/>) e, num save fora da meia-noite, os do dia: ele corre ao lado do relógio, e o que ainda ia por entregar pode já ter sido entregue.</summary>
+    internal void Saved(Guid universe, MultiverseState state, long atMs, long dayMs)
     {
         int at = _unsaved.FindIndex(u => u.Universe == universe);
         if (at < 0) return;
-        var left = _unsaved[at].Acts.Where(a => a.Number > through || a.AtMs > atMs).ToArray();
+        long since = atMs % dayMs == 0 ? long.MaxValue : atMs - atMs % dayMs;
+        var left = _unsaved[at].Acts.Where(a => a.AtMs > atMs || a.AtMs >= since || (a.AtMs == atMs && a.Number > state.Acts) || state.Deeds?.Contains(a) == true).ToArray();
         if (left.Length > 0) _unsaved[at] = _unsaved[at] with { Acts = left };
         else _unsaved.RemoveAt(at);
     }

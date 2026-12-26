@@ -186,7 +186,7 @@ public sealed partial class MultiverseService
         if (id == _library.CurrentId) Restored(id); // o que estava pronto para abrir abriu
         if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
-        registry.Incursions?.Saved(id, world.Multiverse!.Acts, _library.Info(id)!.CurrentDate * WorldMillis.PerHour); // o save do dia corre ao lado: o mundo pode já estar adiante dele
+        registry.Incursions?.Saved(id, world.Multiverse!, _library.Info(id)!.CurrentDate * WorldMillis.PerHour, DayMs(world)); // o save do dia corre ao lado: o mundo pode já estar adiante dele
         if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
