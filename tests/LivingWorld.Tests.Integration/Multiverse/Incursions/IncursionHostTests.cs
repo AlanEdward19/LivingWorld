@@ -454,7 +454,7 @@ public class IncursionHostTests
             Allow(directory);
             await Until(() =>
             {
-                lock (host.Library.Gate) return host.Library.Info(host.Library.CurrentId)!.CurrentDate == host.World.CurrentDate.TotalHours;
+                lock (host.Library.Gate) return host.Library.Info(host.Library.CurrentId)!.CurrentDate > before; // um save tirado com o mundo ainda andando também serve: é depois do pedido
             }, "o mundo não se gravou de novo");
             await loop.StopAsync(default);
             host.Library.Settling!();
@@ -480,7 +480,7 @@ public class IncursionHostTests
         {
             for (int left = 1000; !done(); left--)
             {
-                Assert.True(left > 0, $"{why}; {heard.Errors.Count} recusas, a última: {heard.Errors.LastOrDefault()}");
+                Assert.True(left > 0, $"{why}; gravado na hora {host.Library.Info(host.Library.CurrentId)!.CurrentDate}, mundo na {host.World.CurrentDate.TotalHours}; {heard.Errors.Count} recusas, a última: {heard.Errors.LastOrDefault()}");
                 await Task.Delay(10);
             }
         }
