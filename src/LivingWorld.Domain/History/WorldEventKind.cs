@@ -711,4 +711,7 @@ public enum WorldEventKind
     /// <summary>#691 (ADR-0069): uma leva de quem fugiu de um universo que acabou chegou a este — payload:
     /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
     RefugeesArrived,
+
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
 }

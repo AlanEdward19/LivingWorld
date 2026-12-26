@@ -31,6 +31,10 @@ public static partial class AdminEndpoints
         admin.MapGet("/history/truth", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library, long? fromMs, int? take, string? after) =>
             Read(http, config, audit, library, host, "history.truth", "*", FormattableString.Invariant($"fromTick={From(fromMs)}{After(after)}"),
                 (world, access) => AdminHistory.Truth(world, access, From(fromMs), take, after), page => page.Items.Count));
+
+        // #615: onde o motor tem o corpo de cada um agora (a mesma conta do alcance do golpe), para conferir com o que a tela desenha
+        admin.MapGet("/bodies", (HttpContext http, IConfiguration config, AdminAuditStore audit, SavedWorldLibrary library) =>
+            Read(http, config, audit, library, host, "bodies", "*", "", (world, _) => Result<AdminBodies>.Ok(AdminBodies.Of(world)), found => found.Bodies.Count));
     }
 
     /// <summary>Reescrever um fato (#62, fatia D): a intervenção abre uma linha nova e deixa a gênese nela; a auditoria só diz que houve o pedido. E comparar
