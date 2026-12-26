@@ -207,6 +207,7 @@ public class VillageStreets659Tests
                     var root = JsonNode.Parse(modern)!;
                     (root["Width"], root["Height"], root["Seed"]) = (size, size, seed);
                     root["CityLayout"] = new JsonObject { ["SquareMapShare"] = share };
+                    root.AsObject().Remove("Marriage"); // as 45 casas são da vila em que todo adulto já casou; com o costume (#192) o solteiro mora com os pais e pede menos casas
                     var (world, _) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
                     homes += world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).Select(h => h.Dwelling!.Value).Distinct().Count();
                 }
