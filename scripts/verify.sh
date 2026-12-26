@@ -39,6 +39,7 @@ bash test-gameplay-reel.sh # #591: o roteiro da gravação de gameplay e o corte
 bash test-package.sh
 bash build.sh
 bash test-python-utf8.sh # #581: todo Python dos scripts declara UTF-8 e escreve LF (sem PYTHONUTF8 no Windows)
+bash test-incursion-pauses.sh # #691: o medidor da colisão de universos conta a última parada e não cala com erro do status
 bash test-llm-benchmark.sh # #60: o benchmark da conta do jogador contra um servidor falso local (sem rede, sem credencial)
 
 PIDS=(); NAMES=()

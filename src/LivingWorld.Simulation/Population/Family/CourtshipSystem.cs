@@ -132,7 +132,7 @@ public sealed class CourtshipSystem : ISimulationSystem
         // #955: a espera de um namoro que a resposta do jogador já encerrou: não mexe no namoro novo de ninguém
         if (parts.Length > 2 && a.CourtingWith != b.Id && b.CourtingWith != a.Id) return;
 
-        if (a is not { IsAlive: true } || b is not { IsAlive: true })
+        if (!(a.IsAlive || a.IsAway) || !(b.IsAlive || b.IsAway)) // #691: quem está fora do mundo não morreu: a espera por ele é logo abaixo
         {
             if (a.IsAlive) a.EndCourtship();
             if (b.IsAlive) b.EndCourtship();
@@ -155,10 +155,11 @@ public sealed class CourtshipSystem : ISimulationSystem
 
         // #923, #955: casar é de quem conduz: ele recebe a proposta, e o casamento espera a resposta dele ou que ele solte o corpo. Quem ninguém conduz desiste
         // quando a paciência dele acaba (#1186, <see cref="EngagementPatience"/>), contada só enquanto há um lado livre esperando; é ela que dá o prazo da proposta
-        if (a.ControllerId is not null || b.ControllerId is not null)
+        // #691: quem deixou este universo, ou saiu do jogo, não casa à distância: quem ficou, conduzido ou não, espera por ele com a mesma paciência
+        if (a.ControllerId is not null || b.ControllerId is not null || a.IsAway || b.IsAway)
         {
             int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
-            var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            var waiting = a.IsAway || b.IsAway ? (!a.IsAway ? a : !b.IsAway ? b : null) : a.ControllerId is null ? a : b.ControllerId is null ? b : null;
             var patience = PatienceOf(world);
             long next = patience.Enabled ? (long)patience.ReviewDays * world.Calendar.HoursPerDay : world.Calendar.HoursPerMonth;
             long until;
@@ -187,6 +188,7 @@ public sealed class CourtshipSystem : ISimulationSystem
             // o terceiro campo conta os meses de quem espera calado e marca o evento como espera; com a paciência, o tempo fica em quem espera
             ctx.ScheduleEvent(ctx.CurrentTick + next, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null || patience.Enabled ? waited : waited + 1)}")
                 + (parts.Length > 3 ? "|" + parts[3] : ""));
+            if (a.IsAway || b.IsAway) return; // não há a quem perguntar
             // com os dois conduzidos não há paciência de ninguém para refazer: vale o prazo do primeiro pedido
             if (a.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, a, b, until, moves: waiting is not null);
             if (b.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, b, a, until, moves: waiting is not null);

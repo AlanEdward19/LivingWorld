@@ -36,7 +36,7 @@ public sealed class MultiverseStore
     {
         if (_directory is null) return;
         string path = Path.Combine(_directory, $"{registry.RootId:D}{Suffix}");
-        File.WriteAllText(path + ".tmp", JsonSerializer.Serialize(registry));
+        File.WriteAllBytes(path + ".tmp", JsonSerializer.SerializeToUtf8Bytes(registry));
         File.Move(path + ".tmp", path, overwrite: true);
     }
 

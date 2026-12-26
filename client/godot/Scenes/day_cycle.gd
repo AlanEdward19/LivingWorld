@@ -244,6 +244,30 @@ func set_flash(level: float) -> void:
 	_apply()
 
 
+## #912: a incursão no céu (`incursion_sky.gd`): quanto ela pesa (0..1), a cor dela e o clarão de agora. 0 = o céu de sempre.
+var _omen := 0.0
+var _omen_tint := Color.WHITE
+var _omen_flash := 0.0
+
+
+func set_omen(level: float, tint: Color, flash := 0.0) -> void:
+	if level == _omen and flash == _omen_flash and tint == _omen_tint:
+		return
+	_omen = level
+	_omen_tint = tint
+	_omen_flash = flash
+	_apply()
+
+
+## O sol perde força e a cor da rachadura toma a sombra, o fundo e a névoa.
+func _darken_by_omen() -> void:
+	sun.light_energy *= 1.0 - 0.45 * _omen
+	sun.light_color = sun.light_color.lerp(_omen_tint, 0.3 * _omen)
+	environment.background_color = environment.background_color.lerp(_omen_tint.darkened(0.55), 0.55 * _omen)
+	environment.ambient_light_color = environment.ambient_light_color.lerp(_omen_tint, 0.35 * _omen)
+	environment.ambient_light_energy += _omen_flash
+
+
 func _apply() -> void:
 	if sun == null:
 		return
@@ -270,6 +294,8 @@ func _apply() -> void:
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
 	environment.ambient_light_color = NIGHT_AMBIENT.lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
 	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, 0.5, light) + _flash * 1.1
+	if _omen > 0.0 or _omen_flash > 0.0:
+		_darken_by_omen()
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
 	# fica como era (a claridade mínima da noite é do motor, #225 motor). #452: saturação e contraste leves pela hora e estação.
 	var graded := grade(light, night, season)
@@ -287,4 +313,6 @@ func _apply() -> void:
 			environment.ambient_light_color, environment.ambient_light_energy)
 		drawn.haze_reach = _haze
 		drawn.flash = _flash * 0.5
+		if _omen > 0.0:
+			drawn.zenith = (drawn.zenith as Color).lerp(_omen_tint.darkened(0.8), 0.6 * _omen)
 		backdrop.apply(drawn)

@@ -46,7 +46,9 @@ uma travessia o mundo aberto espera, e abrir ou criar outro save responde 409.
   o que não tem par fica para trás com aviso, e o que ela sabe espera até existir.
 - **É materializado sempre**: um viajante agregado perderia quem é.
 - Em casa ele consta como sumido; na volta retoma o próprio corpo, com a idade e as marcas do que viveu.
-- Queda no meio da travessia: sem a cápsula no registro, a pessoa volta à origem; com ela, a chegada se repete sem duplicar.
+- **Nem toda partida rende um viajante**: ninguém parte no ar. Se um impacto ainda move a pessoa, o desfecho da queda vale antes de sair; se ela morre, morre na
+  origem, sem cápsula, e a passagem se fecha: quem ia junto fica, e a linha aberta só para isso se desfaz.
+- Processo derrubado no meio da travessia: sem a cápsula no registro, a pessoa volta à origem; com ela, a chegada se repete sem duplicar.
 
 **Rolagem.** Poder e artefato rolam no perfil `Dramático` contra a inércia: distância no tempo e peso dos fatos
 entre o destino e agora (o escrito em livro pesa mais). O sorteio usa um **stream próprio da travessia**, na origem.
@@ -60,7 +62,7 @@ entre o destino e agora (o escrito em livro pesa mais). O sorteio usa um **strea
 
 **Âncora e coleta.** Seguram: ser raiz ou universo próprio, estar aberto, ter viajante, **ser a casa de um viajante**
 (a ausência não solta a âncora: sempre há para onde voltar), ter linha viva saída dela, e ser fixado. Sem âncora a
-estabilidade cai até zero em `AbandonDays` e a linha fica *coletável*. **Nada é apagado sozinho**: quem apaga é o admin, uma linha
+estabilidade cai até zero em `AbandonDays` e a linha fica *coletável*. **Nenhuma linha vivida é apagada sozinha**: quem apaga é o admin, uma linha
 ou todas as coletáveis (da mais esquecida à mais recente, empate por id). Teto cheio recusa a linha nova com o motivo;
 para um NPC, a passagem falha nele, com ferimento e notícia. *(Escolha feita na revisão do PR; falta o dono confirmar.)*
 

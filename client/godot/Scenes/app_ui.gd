@@ -40,6 +40,7 @@ const Underground := preload("res://Scenes/underground.gd")
 const SkyLife := preload("res://Scenes/sky_life.gd")
 const Ambience := preload("res://Scenes/ambience.gd")
 const DayCycle := preload("res://Scenes/day_cycle.gd")
+const IncursionSky := preload("res://Scenes/incursion_sky.gd")
 const EventTimeline := preload("res://Scenes/event_timeline.gd")
 const PauseMenu := preload("res://Scenes/pause_menu.gd")
 const MultiverseGate := preload("res://Scenes/multiverse/multiverse_gate.gd")
@@ -248,7 +249,10 @@ static func _top_bar(app, ui: Control) -> void:
 	backing.content_margin_top = 2
 	backing.content_margin_bottom = 3
 	notices.resized.connect(func(): for notice: Label in notices.get_children(): notice.queue_redraw())
-	for notice: Label in [app.pause_label, app.spectator_banner, app.banner]:
+	app.clash_banner = Label.new() # #695
+	app.clash_banner.visible = false
+	app.clash_banner.add_theme_color_override("font_color", Color("ff9d7a"))
+	for notice: Label in [app.pause_label, app.spectator_banner, app.clash_banner, app.banner]:
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		notice.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -360,6 +364,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.released.connect(func(): app.player_released())
 	app.player_hud.return_requested.connect(func(id: int): app.incarnate(id)) # #63: "Voltar como Ana" (o personagem próprio volta onde estava)
 	app.player_hud.switched.connect(app._on_player_switched)
+	app.player_hud.passage_wanted.connect(func(means: Dictionary): app.multiverse.open_means(means)) # #1167
 	app.player_hud.body_away.connect(app._on_player_away) # #263: o corpo no turno de trabalho some do mapa
 	app.player_hud.set_anchors_preset(Control.PRESET_TOP_WIDE)
 	app.player_hud.offset_left = 310
@@ -382,7 +387,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 		app.conversation.player_id = app.player_hud.player_id # #455: as falas são do corpo de quem joga, do motor
 		app.frame_conversation(id) # #631: a câmera põe os dois no quadro (o painel fica na coluna da direita)
 		app.conversation.attach(id, name if name != "" else app.registry.person_name(id), session)) # #631: o T não passa pela lista de ofertas: o nome vem de quem é
-	app.player_hud.input_blocked = func() -> bool: return app.modal.active or app.multiverse.passage != null # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
+	app.player_hud.input_blocked = func() -> bool: return app.modal.active or (app.multiverse != null and app.multiverse.holds_body()) # #240: qualquer popup aberto, não só a conversa; #695: sob a passagem o corpo não anda
+	app.player_hud.crossing = func() -> bool: return app.multiverse != null and app.multiverse.holds_body()
 	app.player_hud.target_changed.connect(app._on_player_target)
 	app.player_hud.placed.connect(app._on_player_placed)
 	app.player_hud.carried.connect(app._on_body_carried) # #956
@@ -750,6 +756,8 @@ static func _popups(app) -> void:
 	app.popup_hold.api = app.api
 	app.popup_hold.bind(app.modal)
 	app.add_child(app.popup_hold)
+	if bool(app.arrival.get("landed", false)):
+		app.popup_hold.set_reason("arrival", true) # #1167: a tontura de quem chegou espera o lugar aparecer
 
 
 ## Por cima de tudo: dicas dos primeiros passos, ajuda, menu de pausa e a cortina que abre suave ao entrar no mundo.
@@ -765,6 +773,7 @@ static func _overlays(app, ui: Control) -> void:
 	app.pause_menu.help_pressed.connect(func(): app.first_steps.open_help())
 	ui.add_child(app.pause_menu)
 	app.multiverse = MultiverseGate.new(app) # #695
+	app.incursion_sky.told.connect(app.multiverse.hear_sky) # o céu vem antes (`build_scene`)
 	_popups(app)
 	app.curtain = ColorRect.new()
 	app.curtain.color = Color("0d1420")
@@ -854,6 +863,9 @@ static func build_scene(app) -> void:
 	app.sky_life.lightning.connect(app.day_cycle.set_flash)
 	app.sky_life.struck.connect(app.ambience.thunder)
 	app.day_cycle.bind(app._sun, app._environment, app.world_view.window_material, app.world_view.lamp_material)
+	app.incursion_sky = IncursionSky.new() # #912: outro universo no céu, quando houver
+	app.incursion_sky.setup(app)
+	app.add_child(app.incursion_sky)
 	app.world_view.weather_changed.connect(app._on_weather) # AD-180: sol do motor e indicador do tempo
 	FrameCost.add("app.build_scene", started)
 

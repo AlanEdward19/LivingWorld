@@ -274,6 +274,7 @@ public class ApiContractTests
             Optional(shape!, "speeds", new JsonArray { "number" });
             Optional(shape!, "speed", "number");
             Optional(shape!, "skipHoursPerSecond", "number");
+            Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
         if (name == "world-info")

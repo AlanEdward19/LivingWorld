@@ -15,7 +15,10 @@ public sealed class WorldHost(WorldState initialWorld, WorldClock initialClock)
     /// <summary>Quem atende a virada do dia do mundo aberto, qualquer que ele seja (<see cref="WorldClock.DayTurned"/>).</summary>
     public void OnDayTurned(Action<WorldState> attend) => Clock.DayTurned = _dayTurned = attend;
 
-    private Action<WorldState>? _dayTurned;
+    /// <summary>O mesmo para cada hora cheia fora dela (<see cref="WorldClock.HourTurned"/>).</summary>
+    public void OnHourTurned(Action<WorldState> attend) => Clock.HourTurned = _hourTurned = attend;
+
+    private Action<WorldState>? _dayTurned, _hourTurned;
 
     /// <summary>Avisado depois de o mundo aberto ser trocado por outro.</summary>
     public Action? Replaced { get; set; }
@@ -24,7 +27,7 @@ public sealed class WorldHost(WorldState initialWorld, WorldClock initialClock)
     {
         Current = world;
         Clock = clock;
-        Clock.DayTurned = _dayTurned;
+        (Clock.DayTurned, Clock.HourTurned) = (_dayTurned, _hourTurned);
         Replaced?.Invoke();
     }
 }

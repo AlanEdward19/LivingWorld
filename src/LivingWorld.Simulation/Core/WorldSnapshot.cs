@@ -71,6 +71,17 @@ public static class WorldSnapshot
         return json.ToJsonString(JsonOptions);
     }
 
+    /// <summary>Copia o mundo agora e devolve a escrita do texto, que corre em qualquer thread enquanto ele segue. <see cref="Deserialize"/> lê o mesmo mundo que leria de
+    /// <see cref="Serialize"/>; só as strings repetidas não vão para a tabela.</summary>
+    public static Func<string> SerializeAside(WorldState world)
+    {
+        var capture = Snapshot.WorldJsonCapture.Of(world);
+        return () =>
+        {
+            using (capture) return capture.Text();
+        };
+    }
+
     public static string CanonicalHash(WorldState world) =>
         Snapshot.IncrementalHasher.Compute(world, useCache: true);
 

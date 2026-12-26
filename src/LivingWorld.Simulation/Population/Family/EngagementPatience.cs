@@ -11,9 +11,9 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Family;
 
-/// <summary>A paciência de quem espera um noivo que um jogador conduz (#1186). Nada é sorteado nem marcado de antemão: a cada revisão a
+/// <summary>A paciência de quem espera um noivo que um jogador conduz (#1186) ou que deixou este universo (#691). Nada é sorteado nem marcado de antemão: a cada revisão a
 /// pessoa pesa de novo quem é, o que sente e o que vive, e sobe um degrau (pergunta, cobra, magoa-se, dá o ultimato) antes de desistir.
-/// Mundo sem jogador nunca passa por aqui.</summary>
+/// Mundo sem jogador nem outros universos nunca passa por aqui.</summary>
 public static class EngagementPatience
 {
     private const double Half = 50, Full = 100;

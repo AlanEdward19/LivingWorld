@@ -5,6 +5,7 @@ using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure;
 using LivingWorld.Simulation.Core;
@@ -29,23 +30,37 @@ public sealed partial class MultiverseService
     private readonly PresentationNameResolver _names;
     private readonly Func<WorldState, WorldClock> _clockFor;
     private readonly MultiverseStore _store;
+    private readonly ILogger? _log;
+    private readonly LinePastCache _pasts = new();
     private readonly object _doors = new(); // uma travessia por vez; sempre antes do Gate, nunca com ele preso
     private int _moving, _waiting;
 
     public MultiverseService(WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PlayerCommandGateway players, PackLibrary packs,
-        PresentationNameResolver names, Func<WorldState, WorldClock> clockFor)
+        PresentationNameResolver names, Func<WorldState, WorldClock> clockFor, ILogger<MultiverseService>? log = null)
     {
-        (_host, _library, _simulation, _players, _packs, _names, _clockFor) = (host, library, simulation, players, packs, names, clockFor);
+        (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
-        library.Moving = () => Busy || _moving > 0 ? BusyError : null;
-        library.Waits = () => Busy || _waiting > 0;
+        library.Adopted = Restored;
+        library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
+        library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
+        library.Settling = Quiet;
+        library.Closing = Finish;
+        library.Opened = Reopened;
         library.Held = HeldBy;
         library.Deleted = OnDeleted;
         host.OnDayTurned(DayTurned);
+        host.OnHourTurned(HourTurned);
         players.LostAbroad = LostAbroad;
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
+        Reopened();
+    }
+
+    private void Reopened()
+    {
+        LeaveEnded();
+        Resume();
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>
@@ -68,8 +83,44 @@ public sealed partial class MultiverseService
     /// <summary>Grava o registro e, no cartão da raiz, os números já usados (o que não pode se perder com ele).</summary>
     private void Persist(MultiverseRegistry registry)
     {
+        if (_gathering || _behindWorld)
+        {
+            _gathered = registry;
+            return;
+        }
         _library.Mark(registry.RootId, registry.NextFork - 1, registry.NextEvent - 1);
         _store.Save(registry);
+    }
+
+    private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
+    private bool _behindWorld; // um parado se grava fora do portão, e o registro já sabe do dia dele: ninguém o grava antes (KeepAside). Só com o portão
+    private MultiverseRegistry? _gathered;
+
+    private void Flush()
+    {
+        if (_gathered is not { } registry || _gathering || _behindWorld) return;
+        _gathered = null;
+        Persist(registry);
+    }
+
+    /// <summary>Grava um parado que mudou, sem o portão (com mil pessoas são 0,1 a 0,4 s, e o mundo aberto anda enquanto isso), e só depois o registro. Quem chama já pôs
+    /// <see cref="_behindWorld"/>, no mesmo portão em que mudou o registro.</summary>
+    private void KeepAside(Place place, Action? then = null)
+    {
+        try { place.Save(); }
+        finally
+        {
+            lock (_library.Gate)
+            {
+                _behindWorld = false;
+                Flush();
+            }
+        }
+        lock (_library.Gate)
+        {
+            Persist(place.Registry);
+            then?.Invoke();
+        }
     }
 
     /// <summary>O registro do multiverso do mundo aberto, com o relógio acertado; nulo com o bloco desligado.</summary>
@@ -78,11 +129,13 @@ public sealed partial class MultiverseService
         lock (_library.Gate) return Sync(_library.CurrentId, _host.Current);
     }
 
-    private MultiverseRegistry? Sync(Guid id, WorldState world)
+    /// <param name="turning">A virada do dia, que acerta o relógio sempre. Fora dela ele espera a fatia em curso: o que o parado vive não pode depender de quem olhou o registro
+    /// no meio, nem da hora do save de que uma fatia interrompida vai ser retomada.</param>
+    private MultiverseRegistry? Sync(Guid id, WorldState world, bool turning = false)
     {
         if (world.Multiverse is null) return null;
         var registry = _store.Of(id) ?? Rebuild(id, world);
-        registry.Sync(id, world.CurrentDate.TotalMilliseconds);
+        if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
         Prune(registry, keep: id);
@@ -108,8 +161,33 @@ public sealed partial class MultiverseService
 
     private void OnSaved(Guid id, WorldState world)
     {
+        if (_gathering) // dentro de outra: ela grava
+        {
+            Told(id, world);
+            return;
+        }
+        _gathering = true;
+        try { Told(id, world); }
+        finally
+        {
+            _gathering = false;
+            Flush();
+        }
+    }
+
+    private void Told(Guid id, WorldState world)
+    {
+        if (_turn is { } turn && ReferenceEquals(turn.World, world))
+        {
+            _turn = null;
+            _saveTookMs = Math.Max(Time.GetElapsedTime(turn.Began).TotalMilliseconds, _saveTookMs * 0.8);
+            turn.Then();
+        }
+        if (id == _library.CurrentId) Restored(id); // o que estava pronto para abrir abriu
+        if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
-        Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        registry.Incursions?.Saved(id, world.Multiverse!, _library.Info(id)!.CurrentDate * WorldMillis.PerHour, DayMs(world)); // o save do dia corre ao lado: o mundo pode já estar adiante dele
+        if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
 
@@ -148,6 +226,7 @@ public sealed partial class MultiverseService
     /// tocada: some o ramo, fica a notícia no diário. Devolve as apagadas.</summary>
     public Outcome<CollectResponse> Collect()
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<CollectResponse>.Refuse(409, OffError);
@@ -172,6 +251,7 @@ public sealed partial class MultiverseService
     /// <paramref name="evenPinned"/>, a marca de fixado também não o segura; se outra coisa o segura, a marca fica.</summary>
     public Outcome<UniverseView> Remove(Guid id, bool evenPinned = false)
     {
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);
@@ -249,17 +329,30 @@ public sealed partial class MultiverseService
         return new UniverseView(u.Id, u.ParentId, MultiverseStore.KindOf(u), u.Name, u.DivergeMs, registry.NowMs(u), u.SimulatedToMs, Text(u.Seed), u.PackIds,
             anchors.Count, Math.Round(registry.Stability(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), 4), registry.PositionOf(u),
             u.Id == registry.ActiveId, [.. anchors.Select(Name)], _library.BytesOf(u.Id),
-            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), u.CosmosId);
+            registry.IsLoose(u, _host.Current.Multiverse!.Rules, DayMs(_host.Current)), u.CosmosId,
+            u.Ended is { } end ? new UniverseEndView(end.AtMs, end.IncursionId, end.Outcome, end.Population, end.Refugees, end.Dead, end.Coin, end.Goods) : null);
     }
 
     /// <summary>A seed em texto: 64 bits não cabem no número de um cliente JSON.</summary>
     private static string Text(ulong seed) => seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     /// <summary>A linha do tempo de um universo (o aberto, sem id): instantes a que dá para voltar, ramos, os <paramref name="limit"/>
-    /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.</summary>
-    public TimelineView? Timeline(Guid? universeId, int limit)
+    /// fatos mais pesados em ordem de data e o que atravessou. Universo parado é lido do disco sem ser montado.
+    /// Com <paramref name="playerId"/>, só os fatos de quem o personagem conhece, os que a cidade dele conta e os que não são de ninguém (#1167).</summary>
+    public TimelineView? Timeline(Guid? universeId, int limit, string? playerId = null)
     {
+        Dictionary<long, (string Name, WorldDate Birth)>? known = null;
+        EventPerson[] people = [];
+        HashSet<Guid>? lines = null;
+        (ulong HomeSeed, NpcId Home, ulong? SplitAt) self = default;
+        // de gente, só de quem ele conhece; de uma cidade inteira (#827), só o que a cidade dele conta; o que não é de ninguém nem de lugar nenhum, todos veem
+        bool Tells(Fact f, Func<long, bool> knows, IReadOnlySet<FactId> told) =>
+            known is null || (f.Participants.Count > 0 ? f.Participants.Any(p => knows(p.Value)) : f.Location is null || told.Contains(f.Id));
+        bool Reads(Guid line) => lines?.Contains(line) != false;
         TimelineView view;
+        Npc? me = null;
+        ulong seed;
+        bool sprung;
         SnapshotBlocks? blocks = null;
         IReadOnlyList<Fact> facts = [];
         Dictionary<long, string> names = [];
@@ -271,30 +364,60 @@ public sealed partial class MultiverseService
             var record = registry?.Find(id);
             bool open = id == _library.CurrentId;
             if (record is null && !open) return null;
+            if (playerId is not null)
+            {
+                known = KnownTo(playerId);
+                people = [.. known.Select(p => PersonOf(world, new NpcId(p.Key), p.Value.Birth))];
+                me = VoyagerOf(playerId) is { } voyager ? world.FindNpc(voyager.Npc) : null;
+                if (me is not null) self = world.Multiverse?.LinkOf(me.Id) is { } link ? (link.HomeSeed, link.Home, link.SplitAt) : (world.Seed, me.Id, null);
+                lines = [_library.CurrentId, .. (KnownLines(playerId) ?? []).Select(l => l.Id)];
+                if (!Reads(id)) return null; // a que ele não conhece, para ele não existe
+            }
+            sprung = record?.ParentId is not null;
+            seed = record?.Seed ?? world.Seed;
             long now = record is null ? world.CurrentDate.TotalMilliseconds : registry!.NowMs(record);
             if (open)
             {
-                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id)), limit)];
+                var told = (me is null ? null : world.FindCity(me.City))?.CanonSlots.Select(s => s.OriginFactId).ToHashSet() ?? [];
+                facts = [.. Notable(world.Facts.Where(f => world.HistoryIndex.Reads(f.Id) && Tells(f, id => known!.ContainsKey(id), told)), limit)];
                 foreach (var who in facts.SelectMany(f => f.Participants))
                     if (world.FindNpc(who) is { } npc) names[who.Value] = npc.Name;
             }
             else blocks = _library.ReadBlocks(id);
             var instants = _library.Instants(id);
             _library.CloseIdleFiles();
-            view = new TimelineView(id, record?.ParentId, record?.Name ?? world.Name, record?.DivergeMs ?? 0, now, record?.SimulatedToMs ?? now,
+            view = new TimelineView(id, record?.ParentId is { } parent && Reads(parent) ? parent : null, record?.Name ?? world.Name, record?.DivergeMs ?? 0, now, record?.SimulatedToMs ?? now,
                 [.. instants.Select(i => new TimelineInstant(i.Tick * WorldMillis.PerHour, i.Owner))],
-                [.. (registry?.Universes ?? []).Where(u => u.ParentId == id).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
+                [.. (registry?.Universes ?? []).Where(u => u.ParentId == id && Reads(u.Id)).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
                 [],
-                [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id)).Select(e =>
+                [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id) && (known is null || Heard(e))).Select(e =>
                     new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
         }
-        if (blocks is not null) facts = PersistentWorldRunner.FactsOf(blocks); // fora do portão: abrir o bloco é o que demora
+        if (blocks is not null) // fora do portão: abrir o bloco é o que demora
+        {
+            var past = _pasts.Of(blocks);
+            var there = past.BodyOf(self, seed); // o corpo dele lá tem outro número
+            var told = past.ToldTo(there);
+            facts = [.. past.Facts.Where(f => Tells(f, Knows, told))];
+
+            // depois da separação o mesmo id pode ser de outra pessoa
+            bool Knows(long id) => id == there?.Value || known!.TryGetValue(id, out var person) && past.People.TryGetValue(id, out var same) && LineDigest.Same(person, same);
+        }
         return view with
         {
             Facts = [.. Notable(facts, limit).Select(f => new TimelineFact(f.Id.Value, f.Tick * WorldMillis.PerHour, f.Kind.ToString(),
                 LivingEventPresentationCatalog.Describe(f), Math.Round(f.Significance, 4), [.. f.Participants.Select(p => p.Value)],
-                view.ParentId is not null && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
+                sprung && f.Tick * WorldMillis.PerHour <= view.DivergeMs,
                 [.. f.Participants.Where(p => names.ContainsKey(p.Value)).Select(p => names[p.Value])]))],
+        };
+
+        // de quem passou de uma linha a outra, só o que ele sabe: entre linhas que conhece e, se há um nome, de quem conhece; quem só olhou não deixa rastro
+        bool Heard(MultiversalEvent e) => e.Universes.All(Reads) && e.Kind switch
+        {
+            "crossed" or StayedEvent => e.Who is { } who ? people.Any(p => p.Same(who))
+                : known!.Values.Any(p => p.Name == e.Payload), // gravado antes de o evento dizer quem é
+            "entered" => false,
+            _ => true,
         };
     }
 
@@ -322,6 +445,7 @@ public sealed partial class MultiverseService
         var loaded = _packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, names: _names.OwnOf(periodId)));
         if (!loaded.IsSuccess) return Outcome<UniverseView>.Refuse(400, loaded.Error!);
         var world = loaded.Value.World;
+        Quiet();
         lock (_library.Gate)
         {
             if (Registry() is not { } registry) return Outcome<UniverseView>.Refuse(409, OffError);

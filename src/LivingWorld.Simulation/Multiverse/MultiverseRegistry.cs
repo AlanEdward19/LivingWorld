@@ -3,20 +3,28 @@ using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse.Incursions;
 
 namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Viagem em aberto, vista de fora: alguém de <paramref name="Home"/> está em <paramref name="To"/>. As duas pontas ficam
 /// ancoradas até a volta (ou a morte dele). Com <paramref name="Waiting"/>, ele ainda está no caminho: o destino está parado, e ele
-/// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>.</summary>
+/// chega quando a história de lá passar por <paramref name="ArrivesAtMs"/>. <paramref name="Seat"/>: ele foge de um universo que acabou, e chega com a leva dele.</summary>
 public sealed record OpenCrossing(string Id, Guid Home, NpcId Person, Guid To,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), JsonConverter(typeof(CapsuleOnce))] TravelerCapsule? Waiting = null, long ArrivesAtMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] FlightSeat? Seat = null);
+
+/// <summary>O lugar de alguém numa fuga (#691): de que incursão, em que leva e com que família.</summary>
+public sealed record FlightSeat(string Incursion, int Wave, int Family);
 
 /// <summary>Quem é de <paramref name="Home"/> e morreu em <paramref name="In"/>: em casa ninguém sabe (consta como sumido), mas o jogador dele sabe.
 /// Com <paramref name="SplitAt"/>, é a cópia que uma linha fez dele, e não ele.</summary>
 public sealed record LostTraveler(Guid Home, NpcId Person, Guid In, string InName,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ulong? SplitAt = null);
+
+/// <summary>Até que data um universo parado vive na fatia de hoje (#691).</summary>
+public sealed record UniverseSlice(Guid Universe, long ToMs);
 
 /// <summary>O registro de universos de um multiverso (ADR-0068): fichas, relógio comum, âncoras, coleta e o diário do que atravessa.
 /// Lógica pura, sem disco nem relógio de máquina; quem hospeda guarda o JSON. Universo parado é só a ficha: nada aqui percorre
@@ -33,7 +41,9 @@ public sealed class MultiverseRegistry
 
     public MultiverseRegistry(Guid rootId, Guid activeId, long elapsedMs = 0, long nextFork = 1, long nextEvent = 1,
         IReadOnlyList<UniverseRecord>? universes = null, IReadOnlyList<MultiversalEvent>? journal = null, IReadOnlyList<OpenCrossing>? crossings = null,
-        IReadOnlyList<LostTraveler>? lost = null)
+        IncursionBook? incursions = null,
+        IReadOnlyList<LostTraveler>? lost = null,
+        IReadOnlyList<UniverseSlice>? slices = null)
     {
         RootId = rootId;
         ActiveId = activeId;
@@ -43,7 +53,9 @@ public sealed class MultiverseRegistry
         foreach (var record in universes ?? []) _universes[record.Id] = record;
         _journal = [.. journal ?? []];
         _crossings = [.. crossings ?? []];
+        Incursions = incursions;
         _lost = [.. lost ?? []];
+        Slices = slices;
     }
 
     public Guid RootId { get; }
@@ -55,12 +67,30 @@ public sealed class MultiverseRegistry
     public IReadOnlyList<UniverseRecord> Universes => [.. _universes.Values];
     public IReadOnlyList<MultiversalEvent> Journal => _journal;
     public IReadOnlyList<OpenCrossing> Crossings => _crossings;
+    /// <summary>As colisões entre universos (#691); nulo enquanto nenhum mundo daqui as liga.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IncursionBook? Incursions { get; private set; }
+
+    public IncursionBook UseIncursions() => Incursions ??= new IncursionBook(wornToEvent: 0, healedToMs: ElapsedMs);
     public IReadOnlyList<LostTraveler> Lost => _lost;
+
+    /// <summary>A fatia que hoje ainda está sendo vivida; nulo sem nenhuma. Fica gravada para que uma queda no meio dela não mude a história: ao reabrir, ela é vivida até aqui.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<UniverseSlice>? Slices { get; private set; }
+
+    public void Slicing(IReadOnlyList<UniverseSlice>? slices) => Slices = slices;
 
     public UniverseRecord? Find(Guid id) => _universes.GetValueOrDefault(id);
 
     /// <summary>Que data é agora no universo (vivida ou não).</summary>
-    public long NowMs(UniverseRecord universe) => ElapsedMs + universe.OffsetMs;
+    public long NowMs(UniverseRecord universe) => universe.Ended?.AtMs ?? ElapsedMs + universe.OffsetMs;
+
+    /// <summary>O universo acabou: a data dele para, o save fica. Quem era de lá e está fora não tem mais para onde voltar.</summary>
+    public void End(Guid id, UniverseEnd end)
+    {
+        Change(id, r => r with { Ended = end });
+        _crossings.RemoveAll(c => c.Waiting is null && (c.Home == id || c.To == id));
+    }
 
     /// <summary>Que data é em <paramref name="to"/> quando em <paramref name="from"/> é <paramref name="fromMs"/>. Um universo parado é vivido depois:
     /// o que acontece nele tem a hora dele, não a de agora.</summary>
@@ -110,12 +140,12 @@ public sealed class MultiverseRegistry
 
     /// <summary>O ponto único por onde um acontecimento entra na história de dois (ou mais) universos: aparece na linha do tempo de cada
     /// um, com a data local. A data omitida é a de agora em cada lado.</summary>
-    public MultiversalEvent Append(string kind, IReadOnlyList<Guid> universes, string payload, IReadOnlyList<long>? atMs = null, long? causeId = null)
+    public MultiversalEvent Append(string kind, IReadOnlyList<Guid> universes, string payload, IReadOnlyList<long>? atMs = null, long? causeId = null, EventPerson? who = null)
     {
         if (universes.Count == 0) throw new ArgumentException("evento multiversal sem universo", nameof(universes));
         if (atMs is not null && atMs.Count != universes.Count) throw new ArgumentException("uma data por universo", nameof(atMs));
         var evt = new MultiversalEvent(NextEvent++, kind, [.. universes],
-            atMs is not null ? [.. atMs] : [.. universes.Select(id => Find(id) is { } u ? NowMs(u) : 0)], payload, causeId);
+            atMs is not null ? [.. atMs] : [.. universes.Select(id => Find(id) is { } u ? NowMs(u) : 0)], payload, causeId, who);
         _journal.Add(evt);
         if (_journal.Count > JournalCap) _journal.RemoveRange(0, _journal.Count - JournalCap);
         return evt;
@@ -129,12 +159,12 @@ public sealed class MultiverseRegistry
         _crossings.Add(crossing);
     }
 
-    /// <summary>Ele chegou. De volta à própria casa a viagem acabou; em qualquer outro lugar ela segue aberta.</summary>
+    /// <summary>Ele chegou. De volta à própria casa, ou sem casa para onde voltar (o universo dela acabou), a viagem acabou; em qualquer outro lugar ela segue aberta.</summary>
     public void Arrived(string crossingId)
     {
         int at = _crossings.FindIndex(c => c.Id == crossingId);
         if (at < 0) return;
-        if (_crossings[at].Home == _crossings[at].To) _crossings.RemoveAt(at);
+        if (_crossings[at].Home == _crossings[at].To || Find(_crossings[at].Home) is { Ended: not null }) _crossings.RemoveAt(at);
         else _crossings[at] = _crossings[at] with { Waiting = null };
     }
 
@@ -163,15 +193,17 @@ public sealed class MultiverseRegistry
         if (universe.ParentId is null) anchors.Add(UniverseAnchor.Root); // a raiz e o universo próprio: só saem por ordem
         if (universe.Id == ActiveId) anchors.Add(UniverseAnchor.Active);
         if (_crossings.Any(c => c.To == universe.Id)) anchors.Add(UniverseAnchor.Traveler);
-        if (_crossings.Any(c => c.Home == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
+        if (universe.Ended is null && _crossings.Any(c => c.Home == universe.Id)) anchors.Add(UniverseAnchor.HomeOfTraveler);
         if (_universes.Values.Any(u => u.ParentId == universe.Id)) anchors.Add(UniverseAnchor.LivingBranch);
         if (universe.Pinned) anchors.Add(UniverseAnchor.Pinned);
+        if (Incursions?.OngoingOf(universe.Id) is not null) anchors.Add(UniverseAnchor.Incursion);
         return anchors;
     }
 
     /// <summary>1 = firme; ancorado, só o desgaste o baixa. Sem âncora, cai com o tempo até o prazo de abandono.</summary>
     public double Stability(UniverseRecord universe, MultiverseRules rules, long dayMs)
     {
+        if (universe.Ended is not null) return 0;
         double held = 1 - universe.Strain;
         if (AnchorsOf(universe).Count > 0) return held;
         double grace = (double)rules.AbandonDays * dayMs;
@@ -180,7 +212,7 @@ public sealed class MultiverseRegistry
 
     /// <summary>Ninguém a segura e o prazo passou: a próxima coleta pedida a leva.</summary>
     public bool IsLoose(UniverseRecord universe, MultiverseRules rules, long dayMs) =>
-        ElapsedMs - universe.LastVisitMs >= rules.AbandonDays * dayMs && AnchorsOf(universe).Count == 0;
+        universe.Ended is null && ElapsedMs - universe.LastVisitMs >= rules.AbandonDays * dayMs && AnchorsOf(universe).Count == 0;
 
     /// <summary>Quem uma coleta pedida leva, do esquecido há mais tempo ao mais recente (empate pelo id).</summary>
     public IReadOnlyList<UniverseRecord> Collectable(MultiverseRules rules, long dayMs) =>
@@ -191,6 +223,7 @@ public sealed class MultiverseRegistry
     {
         if (id == ActiveId) ActiveId = RootId;
         _universes.Remove(id);
+        Incursions?.Vanished(this, id);
         _crossings.RemoveAll(c => c.Home == id || c.To == id);
         _lost.RemoveAll(l => l.Home == id);
     }

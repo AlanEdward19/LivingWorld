@@ -205,7 +205,7 @@ public class EventPeopleTests
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "deId", "paraId", "quemDecidiuId", "doenteId",
         "jovemId", "chefeId", "quemDáId", "filhoId", "cônjugeId", // #192
         "quemEsperaId", "quemNãoRespondeId", // #1186
-        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
+        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId", "testemunhaId",
         "quemPede", "quemOuviu",
         "quemProcuraId", "quemTrataId", "quemChamouId", "corpoId", // #208
     ];

@@ -77,9 +77,9 @@ static func handle(app, event: InputEvent) -> void:
 		match event.keycode:
 			KEY_ESCAPE:
 				escape(app)
-			KEY_F6: # #695: viajar no tempo
+			KEY_F6: # #1167: o diário das linhas (sem corpo, a tela de quem administra)
 				if not app.modal.active and not app.player_hud.typing():
-					app.multiverse.open()
+					app.multiverse.visit()
 			KEY_F1:
 				app.first_steps.toggle_help()
 			KEY_BACKSPACE:

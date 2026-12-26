@@ -34,6 +34,9 @@ public static class SignificanceCalculator
             [WorldEventKind.PassageStage] = 0.1, // #1166: o que marca é a partida, a chegada ou a interrupção
             [WorldEventKind.PassageBroken] = 0.5,
             [WorldEventKind.PassageWitnessed] = 0.2,
+            [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
+            [WorldEventKind.IncursionEnded] = 1.0,
+            [WorldEventKind.RefugeesArrived] = 0.85,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
