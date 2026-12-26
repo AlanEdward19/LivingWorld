@@ -329,6 +329,10 @@ public sealed partial class CropSystem
         // AD-182 (08c item 148): a venda sabe que o celeiro está racionando (o vendedor reparte a compra; ver DearthSaleDays)
         farm.SetRationedSale(ag.DearthSaleDays > 0 && missing > ration);
         long pot = Relief.DearthKitchen.Open(world, farm, missing > ration, cityBarn, seedMissing, plenty ? 1 : days); // #191: a parte da ração do dia que vira refeição
+        // #192: com o campo já semeado, o que sobrou da semente volta ao celeiro e entra na ração de amanhã. Trancada até o outono seguinte, a vila de
+        // quarenta pessoas morria até a última com 1.700 grãos guardados ao lado
+        if (pot > 0 && field.SeedReserve > 0 && field.Status == CropStatus.Growing && field.LastSeedSown > 0 && !ag.IsSowingMonth(world.SeasonDate().Month))
+            field.StoreBarn(field.TakeSeed(field.SeedReserve));
         missing = Math.Min(missing, Math.Max(0, ration - pot));
         if (missing <= 0) return;
 
