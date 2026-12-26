@@ -117,7 +117,7 @@
     },
     "Ground": {
       "BytesPerAlive": 918.3,
-      "SlopePerYear": 0.00434,
+      "SlopePerYear": 0.00295,
       "SlopeError": 0.00071
     },
     "Honor": {
