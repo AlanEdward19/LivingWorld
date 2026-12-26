@@ -78,6 +78,24 @@ public static class FaithMechanic
         world.FaithChanged();
     }
 
+    /// <summary>Quem sai deste universo leva o que ainda resta do deslocamento dele, e sai do livro daqui. Nulo sem o bloco ou sem nada vivido.</summary>
+    internal static double? Pack(WorldState world, NpcId id)
+    {
+        double left = RulesOf(world) is { } rules ? Lived(rules, world.Faith?.Of(id.Value), world.CurrentDate.TotalMilliseconds) : 0;
+        world.ForgetFaithOf(id);
+        return left == 0 ? null : left;
+    }
+
+    /// <summary>Quem chega segue com a fé com que saiu: para ele não passou tempo nenhum. Onde não há o bloco <c>Faith</c>, ela se perde.</summary>
+    internal static void Unpack(WorldState world, NpcId id, double? points)
+    {
+        world.ForgetFaithOf(id);
+        if (points is not { } left || RulesOf(world) is null) return;
+        var shift = world.FaithLedger().Ensure(id.Value);
+        (shift.Points, shift.AtMs) = (left, world.CurrentDate.TotalMilliseconds);
+        world.FaithChanged();
+    }
+
     /// <summary>Quanto a admiração por um dom pesa em quem o vê: 1 sem o bloco; com ele, de 0,5 (não crê em nada) a 1,5 (devoto).</summary>
     internal static double AweOf(WorldState world, Npc observer, long nowMs) => LevelOf(world, observer, nowMs) is { } level ? 0.5 + level / 100 : 1;
 }

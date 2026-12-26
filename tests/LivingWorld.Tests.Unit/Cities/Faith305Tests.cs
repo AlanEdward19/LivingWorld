@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using LivingWorld.Domain.Behavior;
@@ -7,6 +8,7 @@ using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
@@ -49,6 +51,40 @@ public class Faith305Tests
         Assert.Equal(before.World.Extraordinary.Enabled ? 1 : 0.5, plain);
         double none = Belief(0), some = Belief(40);
         Assert.True(none < some && none < 1, $"{none} {some}");
+    }
+
+    /// <summary>#691: quem troca de universo leva a fé que viveu e sai do livro de onde partiu; em trânsito não envelhece, e volta com ela. Onde não há o bloco <c>Faith</c> ela se perde, sem erro.</summary>
+    [Fact]
+    public void The_lived_faith_goes_with_who_changes_universe()
+    {
+        var other = Couple(body: false, seed: 11);
+        var (home, away, bare) = (Couple(body: false).World, other.World, Couple(body: false, edit: r => SandboxFixtures.WithoutFaith(r)).World);
+        foreach (var world in new[] { home, away, bare }) world.UseMultiverse(new());
+        var paulo = Who(home, "Paulo");
+        double Lived(WorldState w, Npc n) => w.Faith?.Of(n.Id.Value)?.Points ?? 0;
+        for (int i = 0; i < 2; i++) FaithMechanic.Practiced(home, paulo, "relief", Now(home));
+        double lived = Lived(home, paulo), level = Faith(home, paulo);
+        Assert.True(lived > 5);
+
+        var gone = Crossing.Leave(home, Ctx(home), paulo, away.Seed);
+        Assert.Null(home.Faith!.Of(paulo.Id.Value));
+        Live(other, 2, _ => { });
+        var there = Crossing.Arrive(away, Ctx(away), JsonSerializer.Deserialize<TravelerCapsule>(JsonSerializer.Serialize(gone, WorldSnapshot.SnapshotJsonOptions), WorldSnapshot.SnapshotJsonOptions)!);
+        Assert.Equal((lived, Now(away)), (Lived(away, there), away.Faith!.Of(there.Id.Value)!.AtMs));
+        Crossing.Settle(home, gone.CrossingId);
+
+        var back = Crossing.Arrive(home, Ctx(home), Crossing.Leave(away, Ctx(away), there, home.Seed));
+        Assert.Equal(paulo.Id, back.Id);
+        Assert.Null(away.Faith!.Of(there.Id.Value));
+        Assert.Equal(level, Faith(home, back), 6);
+
+        Crossing.Leave(home, Ctx(home), back, away.Seed); // a travessia caiu no meio: ele volta a si com a fé que tinha
+        back = Crossing.Undo(home, Ctx(home), home.Multiverse!.Absent.Single(a => a.Home == paulo.Id));
+        Assert.Equal(level, Faith(home, back), 6);
+
+        var lost = Crossing.Arrive(bare, Ctx(bare), Crossing.Leave(home, Ctx(home), back, bare.Seed));
+        Assert.True(lost.IsAlive);
+        Assert.Null(bare.Faith);
     }
 
     // ---------------- 30 dias: decisões, não rótulo ----------------
