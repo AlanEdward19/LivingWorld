@@ -91,7 +91,7 @@
   "AnnualConceptionChance": 0.25,
   "GestationDays": 270,
   "ConditionalInitialMortality": true,
-  "MaxBytesPerNpcPerYear": 17000,
+  "MaxBytesPerNpcPerYear": 15300,
   "_professionComment": "1 = lavrador, 2 = ferreiro — nome só neste comentário, o motor só vê o id (AD-023/AD-025)",
   "HungerDecayPerHour": 2.0,
   "ThirstDecayPerHour": 3.0,

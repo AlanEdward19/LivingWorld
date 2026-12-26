@@ -1,26 +1,47 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Extraordinary;
 
 /// <summary>#697 (ADR-0076): as origens acontecem num mundo que o jogador cria pelo menu, sem pacote nem dado do teste, e cada elo fica no registro de
-/// fatos. A da pedra é uma semente que a tem cedo; a do ofício e quem vem de fora se procuram; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
+/// fatos. A da pedra, a do ofício e a de quem vem de fora se procuram; a frequência em 20 sementes está em <c>docs/domain/power-arrivals.md</c>.</summary>
 public sealed class MenuWorldOriginsTests
 {
     private static bool Fact(WorldState world, WorldEventKind kind, string part) => world.Facts.Any(f => f.Kind == kind && f.Payload.Contains(part, StringComparison.Ordinal));
 
+    /// <summary>Quem desperta é quem morou perto da pedra o bastante e tem as duas cópias do gene, e isso muda com a casa que a acha: numa semente só, a cadeia
+    /// inteira é sorte (#583). São as 48 primeiras sementes em que ela cai no primeiro ano. Medido: achada em 48, aro em 47, alguém desperta em 12 a 14.</summary>
     [Fact]
     public void A_rock_from_the_sky_changes_who_lives_near_and_becomes_an_object()
     {
-        var (world, clock) = MenuWorlds.Load("vila-pequena", 5);
-        clock.Run(world, 10 * world.Calendar.HoursPerYear);
-        Assert.True(Fact(world, WorldEventKind.RelicFell, "|rocha-viva|"));
-        Assert.True(Fact(world, WorldEventKind.RelicFound, "|rocha-viva|"));
-        Assert.True(Fact(world, WorldEventKind.PowerAwakened, "|sentido-da-rocha|exposure:"));
-        Assert.True(Fact(world, WorldEventKind.RelicMade, "|aro-da-rocha|"));
+        const string rock = "rocha-viva", power = "sentido-da-rocha";
+        var falls = MenuSkies.FirstFalls("vila-pequena", rock, 48);
+        var rows = new (bool Found, bool Made, int Woke, string? Wrong)[falls.Count];
+        Parallel.For(0, falls.Count, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            var (world, clock) = MenuWorlds.Load("vila-pequena", falls[i].Seed);
+            clock.Run(world, falls[i].Tick + 95 * world.Calendar.HoursPerDay); // o aro pede 60 dias com a pedra em casa
+            var exposure = world.Extraordinary.Origins!.Exposures.Single(e => e.Type == rock);
+            int locus = PowerGenome.Find(world, power)!.FirstLocus;
+            bool Both(long id) => world.FindNpc(new NpcId(id)) is { } npc && PowerGenome.Copies(PowerGenome.Of(world, npc), locus) == 2;
+            var woke = world.Facts.Where(f => f.Kind == WorldEventKind.PowerAwakened && f.Payload.Contains($"|{power}|exposure:", StringComparison.Ordinal))
+                .Select(f => long.Parse(f.Payload.Split('|')[0], System.Globalization.CultureInfo.InvariantCulture)).ToHashSet();
+            var due = world.PowerOrigins!.Doses.Where(d => d.Type == rock && d.Milli >= exposure.Threshold * 1000 && Both(d.NpcId)).Select(d => d.NpcId);
+            string? wrong = !Fact(world, WorldEventKind.RelicFell, $"|{rock}|") ? "a pedra sorteada não caiu"
+                : woke.Any(id => !Both(id)) ? "despertou quem não tem o gene" : due.Any(id => !woke.Contains(id)) ? "não despertou quem tem o gene e a dose" : null;
+            rows[i] = (Fact(world, WorldEventKind.RelicFound, $"|{rock}|"), Fact(world, WorldEventKind.RelicMade, "|aro-da-rocha|"), woke.Count,
+                wrong is null ? null : $"semente {falls[i].Seed}: {wrong}");
+        });
+
+        Assert.Empty(rows.Where(r => r.Wrong is not null).Select(r => r.Wrong));
+        Assert.Contains(rows, r => r.Found && r.Woke > 0 && r.Made); // a cadeia inteira num mundo só
+        // folga para a sorte: com as taxas medidas, cada um destes limites falha em menos de 1 em 300
+        string seen = $"achada em {rows.Count(r => r.Found)}, aro em {rows.Count(r => r.Made)}, despertar em {rows.Count(r => r.Woke > 0)} de {rows.Length} mundos";
+        Assert.True(rows.Count(r => r.Found) >= 44 && rows.Count(r => r.Made) >= 44 && rows.Count(r => r.Woke > 0) >= 4, seen);
     }
 
     [Fact]

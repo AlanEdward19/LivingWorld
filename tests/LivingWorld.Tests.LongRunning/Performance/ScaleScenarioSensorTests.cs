@@ -36,6 +36,8 @@ public class ScaleScenarioSensorTests
         double BytesAllocPerTick,
         double BytesPerAliveNpcPerYear);
 
+    private sealed record Ticks(double MicrosPerAliveNpcTick, double BytesPerTick, double OwnBytesPerTick);
+
     [Theory]
     [InlineData(ScaleScenarioFixture.PopulationSmall)]
     /// <summary>Disco é determinístico; µs/alloc só teto absoluto (variância de GC/carga).</summary>
@@ -118,8 +120,15 @@ public class ScaleScenarioSensorTests
 
     private static void AssertWithinBaseline(int initialPopulation)
     {
-        var sample = Measure(initialPopulation);
         var baseline = LoadBaseline()[initialPopulation.ToString()];
+        double micros = double.PositiveInfinity;
+        var allocation = SteadyAllocation.Of(baseline.BytesAllocPerTick * 1.05, () =>
+        {
+            var ticks = MeasureTicks(initialPopulation);
+            if (double.IsInfinity(micros)) micros = ticks.MicrosPerAliveNpcTick; // o tempo vale da primeira, como antes
+            return (ticks.BytesPerTick, ticks.OwnBytesPerTick);
+        });
+        var sample = new ScaleSensorSample(micros, allocation.BytesPerTick, MeasureDiskBytesPerAliveNpcPerYear(initialPopulation));
 
         AssertInRelativeBand(
             sample.BytesPerAliveNpcPerYear, baseline.BytesPerAliveNpcPerYear, 0.01);
@@ -128,7 +137,7 @@ public class ScaleScenarioSensorTests
         // tempo só com folga larga (10x) porque µs varia com a máquina e a carga — pega regressão grosseira, não ruído.
         Assert.True(
             sample.BytesAllocPerTick <= baseline.BytesAllocPerTick * 1.05,
-            $"BytesAllocPerTick={sample.BytesAllocPerTick:F0} passa de 105% da baseline {baseline.BytesAllocPerTick:F0}");
+            $"BytesAllocPerTick={sample.BytesAllocPerTick:F0} passa de 105% da baseline {baseline.BytesAllocPerTick:F0} ({allocation.Seen})");
         Assert.True(
             sample.MicrosPerAliveNpcTick <= baseline.MicrosPerAliveNpcTick * 10,
             $"MicrosPerAliveNpcTick={sample.MicrosPerAliveNpcTick:F2} passa de 10x a baseline {baseline.MicrosPerAliveNpcTick:F2}");
@@ -172,11 +181,11 @@ public class ScaleScenarioSensorTests
 
     private static ScaleSensorSample Measure(int initialPopulation)
     {
-        var (micros, bytes) = MeasureTicks(initialPopulation);
-        return new ScaleSensorSample(micros, bytes, MeasureDiskBytesPerAliveNpcPerYear(initialPopulation));
+        var ticks = MeasureTicks(initialPopulation);
+        return new ScaleSensorSample(ticks.MicrosPerAliveNpcTick, ticks.BytesPerTick, MeasureDiskBytesPerAliveNpcPerYear(initialPopulation));
     }
 
-    private static (double MicrosPerAliveNpcTick, double BytesPerTick) MeasureTicks(int initialPopulation)
+    private static Ticks MeasureTicks(int initialPopulation)
     {
         var (world, clock) = ScaleScenarioFixture.CreateWorld((ulong)Seed, initialPopulation);
 
@@ -185,7 +194,7 @@ public class ScaleScenarioSensorTests
         GC.Collect();
 
         long aliveNpcTicks = 0;
-        long beforeAlloc = GC.GetTotalAllocatedBytes(precise: true);
+        long beforeAlloc = GC.GetTotalAllocatedBytes(precise: true), beforeOwn = GC.GetAllocatedBytesForCurrentThread();
         var sw = Stopwatch.StartNew();
 
         for (long t = 0; t < OneMonthTicks; t++)
@@ -195,9 +204,10 @@ public class ScaleScenarioSensorTests
         }
 
         sw.Stop();
+        long ownDelta = GC.GetAllocatedBytesForCurrentThread() - beforeOwn;
         long allocDelta = GC.GetTotalAllocatedBytes(precise: true) - beforeAlloc;
 
-        return (sw.Elapsed.TotalMicroseconds / Math.Max(1, aliveNpcTicks), (double)allocDelta / OneMonthTicks);
+        return new Ticks(sw.Elapsed.TotalMicroseconds / Math.Max(1, aliveNpcTicks), (double)allocDelta / OneMonthTicks, (double)ownDelta / OneMonthTicks);
     }
 
     private static double MeasureDiskBytesPerAliveNpcPerYear(int initialPopulation)
