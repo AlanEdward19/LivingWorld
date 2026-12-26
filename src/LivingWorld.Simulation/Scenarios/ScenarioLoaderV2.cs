@@ -412,7 +412,10 @@ public static class ScenarioLoaderV2
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
             foreach (var (id, powers) in gifted)
+            {
+                LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
                 LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
+            }
         LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
