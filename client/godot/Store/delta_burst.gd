@@ -6,7 +6,7 @@ extends RefCounted
 ## A ordem dos avisos no fim da fatia: a de um delta em `WorldStore.apply_delta`.
 const ORDER: Array[StringName] = [&"buildings_changed", &"processes_changed", &"building_states_changed", &"crops_changed",
 	&"fauna_changed", &"items_changed", &"climate_changed", &"roads_changed", &"works_changed", &"indicators_changed",
-	&"cities_changed", &"interior_changed", &"fairs_changed"]
+	&"cities_changed", &"interior_changed", &"cars_changed", &"fairs_changed"]
 
 var holding := false
 var _npcs: Dictionary = {} ## id -> [célula do primeiro aviso, célula, ação, o observável mudou]

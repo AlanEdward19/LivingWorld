@@ -45,7 +45,9 @@ public class Shortfall360Tests
             SandboxFixtures.WithoutHaulChoice(root); // #422: as duas pontas sem a busca do móvel (a taxa de entrega poupada dá à casa a moeda que o controle não tinha); a busca é medida na NpcFetchesFurniture422Tests
             SandboxFixtures.WithoutFoodKinds505(root); // #505 (AD-365): as duas pontas sem a comida por tipo: a cesta barata do aperto estica o dinheiro (na 99 ela chega à aposentadoria sem fiar) e a reserva da proteína segura a fome (o controle passava 0 a 2 dias com fome sem dinheiro nas seis sementes); o aperto da cesta é medido em FoodKinds505Tests
             SandboxFixtures.WithoutCityTreasury(root); // #382: o aperto é o da cidade sem caixa (a aposentadoria só no dia 8); com o caixa do período ela não chega a fiar (CityTreasury382Tests)
+            if (!today) SandboxFixtures.WithoutFaith(root); // #305: a agenda em que o aperto foi achado; o mundo de hoje se mede com ela
             if (!today) SandboxFixtures.WithoutMealsOut349(root); // #349: o aperto (o fiado, o básico) é o de um mercado só: com o supermercado barato ninguém fica sem dinheiro para comer; o mundo de hoje se mede à parte
+            if (!today) SandboxFixtures.WithoutDailyCar(root); // #296: a agenda em que o aperto foi achado; o mundo de hoje se mede com o carro
             if (!shortfall) SandboxFixtures.WithoutShortfall(SandboxFixtures.WithoutIncomeBudget(root)); // #350: o controle é o mundo de antes do aperto e do orçamento até a renda (a reserva da roupa e dos desejos com a comida até a renda já poupa a casa do aperto)
         });
         setup?.Invoke(run);

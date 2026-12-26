@@ -110,6 +110,11 @@ public static class PeriodDefinitionValidator
         if (!objectsResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(objectsResult.Error!);
 
+        if (objectsResult.Value?.Social is { } social) // #305: a interação que usa um dom cita um poder do cenário
+            foreach (var interaction in social.Interactions)
+                if (interaction.Gift is { } gift && extraordinaryResult.Value!.Descriptors.All(d => d.Id != gift.Power))
+                    return Result<PeriodDefinition>.Fail($"Social.interactions[{interaction.Id}].gift.power: poder ausente em Extraordinary.Descriptors[]: {gift.Power}");
+
         var diseaseResult = LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadDisease(json);
         if (!diseaseResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(diseaseResult.Error!);

@@ -27,6 +27,7 @@ public static class PlayerAway
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
+        Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
         PowerAbsence.Leave(world, npc);

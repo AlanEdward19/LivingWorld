@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Objects;
 /// recusam o cenário com a mensagem (nada some em silêncio nem estoura). O móvel citado é conferido por <see cref="CheckItems"/> quando o catálogo de compra já está lido.</summary>
 public static partial class HomePlanLoader
 {
-    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock", "spared", "broken", "beauty", "aspiration", "worn"]; // #299: broken/beauty/aspiration são de FurnitureLack; #424: worn também; #297: stock
+    private static readonly string[] ClauseKinds = ["need", "owns", "spouse", "mood", "trait", "unemployed", "employed", "moment", "workingAge", "mark", "laundry", "outerDue", "needed", "stock", "spared", "broken", "beauty", "aspiration", "worn", "faith", "weekday", "hour"]; // #305: faith/weekday/hour; #299: broken/beauty/aspiration são de FurnitureLack; #424: worn também; #297: stock
     private static readonly string[] TextKeys = ["anticipated", "bought", "placed", "oldSold", "oldBroken", "nowhere", "habit", "pastime", "saving", "helped", "noiseWoke", "noiseWokeAnon", "knocked", "idleLeave", "idleShift", "idleMeal", "idleRest", "idleOut"];
     private const string Root = "DayPlan";
 
@@ -500,6 +500,9 @@ public static partial class HomePlanLoader
             else if (kind is "broken" or "aspiration" && cid.Length == 0) error = $"{cat}: {kind} pede id ({(kind == "broken" ? "objeto que quebra, do bloco Spoilage ou Wear" : "aspiração do catálogo de humor")})"; // #299
             else if (kind == "worn" && (cid.Length == 0 || cbelow is null && cabove is null)) error = $"{cat}: worn pede id (objeto que gasta, do bloco Wear) e below ou above (a fração da vida já usada)"; // #424
             else if (kind == "beauty" && cbelow is null && cabove is null) error = $"{cat}: beauty pede below ou above (a beleza do cômodo menos a esperada; id = tipo de cômodo, vazio = a casa)"; // #299
+            else if (kind == "faith" && cbelow is null && cabove is null) error = $"{cat}: faith pede below ou above (0 a 100)"; // #305
+            else if (kind == "weekday" && (cmax is null && cmin is null || cmax < 0 || cmin < 0)) error = $"{cat}: weekday pede max ou min (o dia da semana do mundo, 0 = o primeiro)";
+            else if (kind == "hour" && (cbelow is null && cabove is null || cbelow is < 0 or > 24 || cabove is < 0 or > 24)) error = $"{cat}: hour pede below ou above (0 a 24: a hora do dia, de above até antes de below)";
             else if (kind == "trait" && (!HomeLifeLoader.Traits.Contains(cid) || cbelow is null && cabove is null)) error = $"{cat}: trait pede id de traço ({string.Join("|", HomeLifeLoader.Traits)}) e below ou above";
             if (error is not null) return null;
             clauses.Add(new PlanClause(kind, cid, cbelow, cabove, cmax, cmin));

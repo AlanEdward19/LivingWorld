@@ -39,11 +39,14 @@ public static class HomeLifeLoader
         if (root["CatalogExtends"] is not JsonArray names) return Result<Unit>.Fail("CatalogExtends: precisa ser uma lista de nomes");
         var pending = new List<JsonObject>();
         var fragments = new List<(string Block, JsonObject Piece)>();
+        var extraUses = new List<JsonObject>();
         foreach (var node in names)
         {
             if (node is not JsonValue v || !v.TryGetValue(out string? name) || Embedded(name) is not { } catalog)
                 return Result<Unit>.Fail($"CatalogExtends: catálogo '{node}' não existe");
             Merge(root, catalog);
+            Extraordinary.Culture.ExtraordinaryScenarioLoader.AddCatalog(root, catalog); // #305: o dom vem com a fé
+            if (catalog["ObjectUses"] is JsonObject objectUses) extraUses.Add(objectUses); // #305: rezar é um uso da cadeira que já existe
             if (catalog["BillUses"] is JsonObject billUses) pending.Add(billUses); // #316: a máquina de lavar entra na conta de água e de luz
             foreach (var block in FragmentBlocks)
                 if (catalog[block] is JsonObject piece && piece["fragment"] is not null) fragments.Add((block, piece)); // #428: o desgaste e o conserto da máquina de lavar vêm com ela
@@ -52,6 +55,7 @@ public static class HomeLifeLoader
         root.Remove("CatalogExtends");
         foreach (var billUses in pending) AddBillUses(root, billUses);
         foreach (var (block, piece) in fragments) AddItems(root, block, piece);
+        foreach (var uses in extraUses) AddObjectUses(root, uses);
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -65,6 +69,19 @@ public static class HomeLifeLoader
         if (root[block] is not JsonObject own || own["items"] is not JsonArray items || piece["items"] is not JsonArray extra) return;
         foreach (var item in extra)
             if (item is JsonObject o && items.All(i => i?["object"]?.ToString() != o["object"]?.ToString())) items.Add(o.DeepClone());
+    }
+
+    /// <summary>#305: <c>ObjectUses</c> de um catálogo (objeto → usos) acrescenta os usos dele ao objeto que o mundo já tem, pelo id do uso (o que o objeto já declara vence), depois de todos os catálogos; sem o objeto, nada.</summary>
+    private static void AddObjectUses(JsonObject root, JsonObject objectUses)
+    {
+        if (root["Objects"] is not JsonArray objects) return;
+        foreach (var (id, extra) in objectUses)
+        {
+            if (extra is not JsonArray list || objects.FirstOrDefault(o => o?["id"]?.ToString() == id) is not JsonObject target) continue;
+            var uses = target["uses"] as JsonArray ?? (JsonArray)(target["uses"] = new JsonArray());
+            foreach (var use in list)
+                if (use is JsonObject u && uses.All(h => h?["id"]?.ToString() != u["id"]?.ToString())) uses.Add(u.DeepClone());
+        }
     }
 
     /// <summary>#316: <c>BillUses</c> de um catálogo (conta → usos) acrescenta os usos dele à medição e ao corte da conta de mesmo id, depois de todos os catálogos
@@ -89,7 +106,13 @@ public static class HomeLifeLoader
     /// <summary>#316: o pedaço de plano de outro catálogo (<c>"fragment": true</c>) acrescenta as metas de compra (<c>goals.items</c>) que o plano ainda não tem, pelo id; nunca vira o plano sozinho.</summary>
     private static void MergePlanFragment(JsonObject plan, JsonObject piece)
     {
-        if (piece["goals"]?["items"] is not JsonArray extra || plan["goals"] is not JsonObject goals || goals["items"] is not JsonArray items) return;
+        AddPlanItems(plan, piece, "goals");
+        AddPlanItems(plan, piece, "pastimes"); // #305: rezar e a roda de domingo
+    }
+
+    private static void AddPlanItems(JsonObject plan, JsonObject piece, string part)
+    {
+        if (piece[part]?["items"] is not JsonArray extra || plan[part] is not JsonObject own || own["items"] is not JsonArray items) return;
         foreach (var item in extra)
             if (item is JsonObject o && items.All(i => i?["id"]?.ToString() != o["id"]?.ToString())) items.Add(o.DeepClone());
     }
@@ -125,6 +148,7 @@ public static class HomeLifeLoader
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
+        if (catalog["Faith"] is { } faith && root["Faith"] is null) root["Faith"] = faith.DeepClone(); // #305: a fé
         if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
         if (catalog["Wear"] is { } wear && wear["fragment"] is null && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso (#428: o pedaço de outro catálogo só completa, em Extend)
         if (catalog["Repair"] is { } repair && repair["fragment"] is null && root["Repair"] is null) root["Repair"] = repair.DeepClone(); // #427: quem conserta é uma pessoa

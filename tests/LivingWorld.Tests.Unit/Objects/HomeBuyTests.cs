@@ -107,6 +107,7 @@ public class HomeBuyTests
     {
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
         root["Seed"] = 1;
+        LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutFaith(root); // #305: o dom vem com o catálogo dele
         var items = root["CatalogExtends"]!.AsArray();
         items.Clear();
         foreach (var name in new[] { "home-life", "social", "moods", "careers" }) items.Add(name);

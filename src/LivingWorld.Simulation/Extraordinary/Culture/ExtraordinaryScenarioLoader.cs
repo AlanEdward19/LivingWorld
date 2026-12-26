@@ -22,6 +22,7 @@ public static class ExtraordinaryScenarioLoader
             return Result<ExtraordinaryScenarioData>.Fail($"json: {ex.Message}");
         }
 
+        AddCatalogs(root);
         if (root["Extraordinary"] is null)
             return Result<ExtraordinaryScenarioData>.Ok(ExtraordinaryScenarioData.Disabled);
         if (root["Extraordinary"] is not JsonObject block)
@@ -81,6 +82,37 @@ public static class ExtraordinaryScenarioLoader
 
         return Result<ExtraordinaryScenarioData>.Ok(
             new ExtraordinaryScenarioData(enabled, descriptors, culturalResponses.Value, prevalence, genetics.Value) { Origins = origins.Value, Afterlife = afterlife, Conduct = conduct.Value });
+    }
+
+    /// <summary>#305: o bloco <c>Extraordinary</c> dos catálogos embutidos que o cenário estende (<c>CatalogExtends</c>): sem bloco próprio, vale o do catálogo; com ele, entram os poderes que ele ainda não tem, pelo id
+    /// (com a genética de cada um), e as respostas das culturas a manifestações que ele não trata. O resto (ligado ou não, prevalência, genética geral) é sempre do cenário. Nome desconhecido é erro de quem lê os catálogos.</summary>
+    private static void AddCatalogs(JsonObject root)
+    {
+        if (root["CatalogExtends"] is not JsonArray names) return;
+        foreach (var name in names)
+            if (name is JsonValue v && v.TryGetValue(out string? id) && LivingWorld.Simulation.Objects.HomeLifeLoader.Embedded(id) is { } catalog) AddCatalog(root, catalog);
+    }
+
+    /// <summary>O bloco de um catálogo, somado ao do cenário (<see cref="AddCatalogs"/>); também quando os catálogos entram no JSON de uma vez (os pacotes).</summary>
+    internal static void AddCatalog(JsonObject root, JsonObject catalog)
+    {
+        if (catalog["Extraordinary"] is not JsonObject extra) return;
+        if (root["Extraordinary"] is null) root["Extraordinary"] = extra.DeepClone();
+        else if (root["Extraordinary"] is JsonObject own)
+        {
+            Append(own, extra, "Descriptors", item => item["Id"]?.ToString());
+            Append(own, extra, "CulturalResponses", item => $"{item["CultureId"]}|{item["Manifestation"]}");
+        }
+
+        static void Append(JsonObject own, JsonObject extra, string key, Func<JsonObject, string?> idOf)
+        {
+            if (extra[key] is not JsonArray more) return;
+            if (own[key] is null) { own[key] = more.DeepClone(); return; }
+            if (own[key] is not JsonArray list) return; // o erro é de quem valida
+            var have = list.OfType<JsonObject>().Select(idOf).ToHashSet();
+            foreach (var item in more.OfType<JsonObject>())
+                if (have.Add(idOf(item))) list.Add(item.DeepClone());
+        }
     }
 
     private static Result<IReadOnlyList<ExtraordinaryCulturalResponseRule>> ParseCulturalResponses(JsonObject block)

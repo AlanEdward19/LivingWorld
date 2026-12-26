@@ -31,6 +31,17 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
 public sealed record CarSpot(int X, int Y);
 
+/// <summary>#296: o carro da casa na rua numa ida do dia a dia. <c>Route</c>: da vaga de casa até onde ele para ou, com <c>Off</c>, até onde deixa o mapa; anda uma célula a cada <c>CellMs</c>, de <c>OutMs</c> em
+/// diante na ida e chegando à vaga em <c>HomeMs</c> na volta (a posição é conta do relógio). <c>RestX</c>, <c>RestY</c>: onde o corpo de quem dirige fica enquanto está fora, como em toda ida fora do mapa.
+/// <c>Foot</c>: o que quem dirige anda a pé antes de <c>OutMs</c> e, ao contrário, depois de <c>HomeMs</c> (da porta de casa, ou do posto no chamado, até o carro na vaga), uma célula a cada <c>FootCellMs</c>; nulo: sem caminho a pé até ele.
+/// <c>Lost</c>: quem dirigia não volta com o carro (preso, sequestrado, morto ou fora do mundo no meio da ida): o corpo já não é da ida, e o carro está parado no fim de <c>Route</c>, cortada onde a pessoa foi pega
+/// (com <c>Off</c>, fora do mapa), até alguém da casa ir buscá-lo, de <c>HomeMs</c> em diante. <c>Fetch</c>: é essa busca: <c>Driver</c> anda pela rota até o carro, desde <c>OutMs</c>, e volta nele até <c>HomeMs</c>.</summary>
+public sealed record CarTrip(long Driver, long OutMs, long HomeMs, long CellMs, int RestX, int RestY, IReadOnlyList<CellCoord> Route, bool Off,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CellCoord>? Foot = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long FootCellMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Lost = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fetch = false);
+
 /// <summary>#264: o que o morador mudou na casa (nulo no prédio = nada mudou, fora do snapshot e do hash). Móveis comprados (índice depois dos do catálogo, só cresce), movidos
 /// e vendidos; paredes levantadas ou derrubadas, portas, células de piso novas e pinturas; encomendas a caminho. A planta base e os cômodos do planejador continuam funções puras
 /// do prédio; isto é o que se aplica por cima (<see cref="HomeEditor"/>).</summary>
@@ -50,11 +61,14 @@ public sealed class HomeEdit
     /// <summary>Onde o carro da casa está, se alguém o dirigiu.</summary>
     public CarSpot? Car { get; set; }
 
+    /// <summary>#296: a ida em curso com o carro da casa (<see cref="CarTrip"/>); nula com ele parado.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CarTrip? Trip { get; set; }
+
     /// <summary>Contador de execução (fora do snapshot): invalida os caches derivados da planta e dos cômodos.</summary>
     [JsonIgnore] public int Version { get; private set; }
 
     public void Touch() => Version++;
 
     [JsonIgnore]
-    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null;
+    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null;
 }

@@ -38,8 +38,8 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.False(string.IsNullOrWhiteSpace(village.StartingTechnology));
         Assert.Equal(40, village.InitialPopulation);
         Assert.Equal(1, village.SettlementCount);
-        Assert.Equal(["Lavrador", "Artesão"], village.Professions);
-        Assert.Equal(2, village.ProfessionCount);
+        Assert.Equal(["Lavrador", "Artesão", "Curandeiro"], village.Professions);
+        Assert.Equal(3, village.ProfessionCount);
         Assert.True(village.InventionEnabled);
         Assert.Equal(400, Assert.Single(periods, p => p.PeriodId == "grande-metropole").Card.InitialPopulation);
     }

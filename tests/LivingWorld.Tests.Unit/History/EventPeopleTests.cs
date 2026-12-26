@@ -242,6 +242,7 @@ public class EventPeopleTests
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "deId", "paraId", "quemDecidiuId", "doenteId",
         "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
         "quemPede", "quemOuviu",
+        "quemProcuraId", "quemTrataId", "quemChamouId", "corpoId", // #208
     ];
 
     private static readonly HashSet<string> Things =
