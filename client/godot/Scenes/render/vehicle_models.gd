@@ -6,11 +6,15 @@ extends RefCounted
 
 const Grid := preload("res://Scenes/grid.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
+const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
 
 const FALLBACK_SIZE_M := [4.2, 1.8, 1.5] ## só para catálogo antigo sem `sizeM`: um sedã de verdade
 const WHEEL_R := 0.31 ## m: pneu de passeio
 const WHEEL_W := 0.22 ## m: largura do pneu
 const GROUND_GAP := 0.2 ## m: vão do chão à soleira da lataria
+const DRIVER_SEAT_M := Vector3(0.12, -0.24, -0.38) ## #296: onde fica quem dirige (m, no referencial do carro): à esquerda, atrás do para-brisa e baixo o bastante para o chapéu caber sob o teto
+
+static var _merged: Dictionary = {} ## #296: desenho do veículo -> malha única (uma por aparência na sessão)
 
 
 ## O veículo do motor traz o que precisamos desenhar: pelo menos a cor.
@@ -65,6 +69,44 @@ static func build(data: Dictionary) -> Node3D:
 	return root
 
 
+## #296: o mesmo carro numa malha só, em metros: a superfície 0 é a lataria (as cores no vértice) e a 1 os vidros, translúcidos, com os bancos à vista: quem
+## dirige aparece lá dentro. Os carros da rua são desenhados assim (dois desenhos cada, em vez de um por peça).
+static func merged(data: Dictionary) -> ArrayMesh:
+	var key := JSON.stringify([data.get("color"), data.get("sizeM"), data.get("style")])
+	if _merged.has(key):
+		return _merged[key]
+	var style: Dictionary = data.get("style", {}) if data.get("style") is Dictionary else {}
+	var holder := Node3D.new()
+	_sedan(holder, size_m(data), Color(String(data.get("color", "5b7fa6"))), style, true)
+	var solid: Array = []
+	var glass: Array = []
+	var colors := PackedColorArray()
+	for part: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		var paint: StandardMaterial3D = part.material_override if part.material_override != null else part.mesh.surface_get_material(0)
+		if paint.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			glass.append([part.mesh, part.transform])
+			continue
+		solid.append([part.mesh, part.transform])
+		var tint := PackedColorArray()
+		tint.resize((MeshArrays.indexed(part.mesh)[0] as PackedVector3Array).size())
+		tint.fill(paint.albedo_color)
+		colors.append_array(tint)
+	holder.free()
+	var arrays := MeshArrays.merged_arrays(solid)
+	arrays[Mesh.ARRAY_COLOR] = colors
+	var mesh := MeshArrays.mesh_from(arrays)
+	var body := StandardMaterial3D.new()
+	body.vertex_color_use_as_albedo = true
+	body.vertex_color_is_srgb = true
+	body.metallic = 0.25
+	body.roughness = 0.42
+	mesh.surface_set_material(0, body)
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, MeshArrays.merged_arrays(glass))
+	mesh.surface_set_material(1, FurnitureModels._mat("glass", FurnitureModels._color(style, "glass", "34495c")))
+	_merged[key] = mesh
+	return mesh
+
+
 static func _box(parent: Node3D, size: Vector3, pos: Vector3, material: Material, bevel: float = 0.02, rot_deg: Vector3 = Vector3.ZERO, detail: bool = false) -> void:
 	FurnitureModels._box(parent, size, pos, material, bevel, rot_deg, detail)
 
@@ -73,7 +115,7 @@ static func _paint(color: Color) -> Material:
 	return FurnitureModels._mat("metal", color)
 
 
-static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary) -> void:
+static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary, open_cabin := false) -> void:
 	var length := s.x
 	var height := s.y
 	var width := s.z
@@ -81,7 +123,7 @@ static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary) -> void:
 	var hz := width / 2.0
 	var paint := _paint(color)
 	var roof_paint := _paint(color.darkened(0.04))
-	var glass := FurnitureModels._mat("screen", FurnitureModels._color(st, "glass", "34495c"))
+	var glass := FurnitureModels._mat("glass" if open_cabin else "screen", FurnitureModels._color(st, "glass", "34495c"))
 	var tire := FurnitureModels._mat("rubber", FurnitureModels._color(st, "tire", "17181a"))
 	var rim := FurnitureModels._mat("metal", FurnitureModels._color(st, "rim", "b9bfc7"))
 	var trim := FurnitureModels._mat("plastic", FurnitureModels._color(st, "trim", "2a2d31"))
@@ -103,7 +145,14 @@ static func _sedan(b: Node3D, s: Vector3, color: Color, st: Dictionary) -> void:
 	var cabin_x := -length * 0.04 # um pouco para trás do meio
 	var cabin_w := width - 0.22
 	var mid_y := sill_top + cabin_h / 2.0 + 0.045
-	_box(b, Vector3(cabin_len, cabin_h, cabin_w - 0.04), Vector3(cabin_x, mid_y, 0), glass, 0.03) # o miolo escuro dos vidros
+	if open_cabin: # #296: vidros de verdade: o assoalho escuro, os bancos e quem dirige aparecem
+		_box(b, Vector3(cabin_len + 0.3, 0.02, cabin_w - 0.06), Vector3(cabin_x, sill_top + 0.012, 0), trim, 0.004)
+		for sz in [-1.0, 1.0]:
+			_box(b, Vector3(cabin_len, cabin_h, 0.015), Vector3(cabin_x, mid_y, sz * (cabin_w / 2.0 - 0.03)), glass, 0.004)
+			_box(b, Vector3(0.12, 0.42, 0.46), Vector3(cabin_x - 0.02, sill_top + 0.2, sz * 0.38), trim, 0.04) # encosto do banco da frente
+		_box(b, Vector3(0.12, 0.34, cabin_w - 0.2), Vector3(cabin_x - cabin_len / 2.0 + 0.04, sill_top + 0.17, 0), trim, 0.04) # banco de trás
+	else:
+		_box(b, Vector3(cabin_len, cabin_h, cabin_w - 0.04), Vector3(cabin_x, mid_y, 0), glass, 0.03) # o miolo escuro dos vidros
 	var slope := atan2(0.4 * cabin_h, cabin_h) # quanto o para-brisa inclina
 	var glass_len := cabin_h / cos(slope)
 	var front_x := cabin_x + cabin_len / 2.0 + 0.2 * cabin_h

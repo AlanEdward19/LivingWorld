@@ -79,6 +79,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
 
             // Andar e célula são puros em (NpcId, BuildingId): quem já está no prédio certo não muda de lugar.
             if (npc.Interior?.Building == target.Value.Building.Id) continue;
+            if (npc.Interior is null && DailyCar.Drives(world, npc)) continue; // #296: num chamado longe com o carro da casa: a hora cheia não o põe no posto antes de ele voltar
             if (target.Value.Workplace is { } workplace && target.Value.Building.Position is not null)
             {
                 // #223: o posto vem do ofício e do lugar, com lotação por célula
@@ -114,6 +115,7 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
     /// <summary>Quantos NPCs vivos estão em cada célula do térreo (a pose dentro de prédio, em coordenadas do mundo).</summary>
     private Dictionary<CellCoord, int> CrowdOnGround(WorldState world) => CrowdOnGround(world, _crowd);
 
+    /// <summary>A mesma conta em <paramref name="crowd"/>. #772: no passo fino, o posto guardado por quem está a caminho também conta.</summary>
     internal static Dictionary<CellCoord, int> CrowdOnGround(WorldState world, Dictionary<CellCoord, int> crowd)
     {
         crowd.Clear();
@@ -127,6 +129,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
                     crowd[at] = crowd.GetValueOrDefault(at) + 1;
                 }
         }
+        if (world.FineTime)
+            foreach (var npc in world.AliveNpcIndex.Travellers())
+                if (npc.TravelStand is { } held) crowd[held] = crowd.GetValueOrDefault(held) + 1;
 
         return crowd;
     }

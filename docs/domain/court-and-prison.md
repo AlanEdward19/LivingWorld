@@ -43,6 +43,8 @@ briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho
 - O preso come da própria casa; se falta, da casa de um parente; se falta, a cidade compra na banca. Sem ninguém, sai sob palavra. Na carestia ele não entra no rol da cozinha do celeiro (#191); ao banido escondido, alguém da casa leva o prato.
 - Quem está preso, em asilo, escondido ou sequestrado não leva frete nem trabalha em obra, rua ou poço (`WorldState.IsHeld`). O portador
   preso antes de pegar a carga perde a encomenda, e outro vai.
+- Quem é pego no meio de um turno ou de uma ida (compras, médico, passeio, visita, carro) larga tudo ali (`Seizure`, #1264): o empregador paga
+  as horas feitas, a compra já paga vai à despensa e a casa deixa de esperar. Preso, não sai para nenhuma ida, e o dia de trabalho é falta.
 - A casa de todo preso: se quem ficou não tem um dia de comida nem salário, a cidade compra 14 dias (até onde o caixa dá). Criança
   sem outro adulto em casa vai para quem a acolha (`OrphanCareSystem`) e volta quando quem cuida dela sai (`CourtLedger.Wards`).
 - **Lactente** (`CellNursling`, #1258): vai com a mãe para a cela ou o asilo, mama nela e volta com ela quando é solta, banida ou morre, ou

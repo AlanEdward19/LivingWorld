@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -205,8 +206,9 @@ public static class PowerWitness
                     new LifeEventImpact(60, Fear: 0.6));
                 break;
             case PowerReactionKind.Awe:
-                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0),
+                PsycheMechanic.Experience(world, observer, LifeEventKind.SawPower, npc.Id.Value, now, strength * (0.5 + p.Openness / 100.0) * FaithMechanic.AweOf(world, observer, ctx.CurrentMs), // #305: quem crê se admira mais
                     new LifeEventImpact(60, Joy: 0.4));
+                FaithMechanic.Practiced(world, observer, Domain.Objects.FaithRules.Witness, ctx.CurrentMs);
                 Bond(RelationshipEventType.Help);
                 break;
             default:

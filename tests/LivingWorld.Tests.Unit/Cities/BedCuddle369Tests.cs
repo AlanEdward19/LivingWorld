@@ -76,6 +76,29 @@ public class BedCuddle369Tests
         Assert.True(todayCuddled < cuddled, $"hoje, sem a proposta: {todayCuddled} noites, com ela {cuddled}");
     }
 
+    /// <summary>Sem a proposta na hora de deitar o carinho é a minoria das noites. #772: a conta é a soma das três sementes: uma noite a mais numa delas (a 123 foi de 6 para 7 de 14, com a ida ao posto
+    /// alguns segundos mais longa) não é a regra mudando. Em 12 sementes o controle dá 49 noites antes e 50 depois, de 167.</summary>
+    [Fact]
+    public void Without_the_bedtime_proposal_the_cuddle_is_the_minority_of_the_nights()
+    {
+        int nights = 0, cuddled = 0;
+        foreach (ulong seed in new[] { 275UL, 11UL, 123UL })
+        {
+            var control = Control369(seed);
+            nights += control.Nights;
+            cuddled += control.Cuddled;
+        }
+
+        Assert.True(cuddled * 2 < nights, $"o controle (sem a proposta na hora de deitar): {cuddled} de {nights}");
+    }
+
+    /// <summary>#349: o controle no mundo em que foi medido (#304: também não inventava).</summary>
+    private static (int Nights, int Cuddled) Control369(ulong seed)
+    {
+        var (nights, cuddled, _, _) = Nights(seed, 14, r => WithoutBedtime(SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)))));
+        return (nights, cuddled);
+    }
+
     [Fact]
     public void A_recent_quarrel_takes_the_bedtime_cuddle_away()
     {

@@ -165,6 +165,9 @@ public sealed record LivingScopeState(
     /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
 
+    /// <summary>#296: o carro de cada casa da cidade em foco: parado na vaga ou numa ida (rota e horários). Sem o carro do dia a dia no dado, e no mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> Cars { get; init; } = [];
+
     /// <summary>#956: até quantas células da borda o corpo conduzido ainda é desenhado nesta cidade (ver <see cref="Scope.BodyReach"/>).
     /// Constante: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
     public int BodyReach { get; init; }
@@ -193,6 +196,7 @@ public sealed record LivingScopeState(
         && Works.SequenceEqual(other.Works)
         && Wells.SequenceEqual(other.Wells)
         && Fairs.SequenceEqual(other.Fairs)
+        && Cars.SequenceEqual(other.Cars)
         && Equals(Climate, other.Climate);
 
     public override int GetHashCode()
@@ -215,6 +219,7 @@ public sealed record LivingScopeState(
         AddRange(ref hash, Works);
         AddRange(ref hash, Wells);
         AddRange(ref hash, Fairs);
+        AddRange(ref hash, Cars);
         hash.Add(Climate);
         return hash.ToHashCode();
     }

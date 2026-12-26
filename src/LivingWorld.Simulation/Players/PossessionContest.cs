@@ -46,7 +46,7 @@ public static class PossessionContest
     public static double Control(WorldState world, Npc npc, long tick)
     {
         long since = npc.Will is { Controlled: true } will ? will.SinceTick : tick;
-        return PowerControl(world, npc, tick - since) ?? PlayerControl(world, tick - since);
+        return (PowerControl(world, npc, tick - since) ?? PlayerControl(world, tick - since)) * PossessionTreatment.ControlLeft(world, npc, tick);
     }
 
     /// <summary>Jogador: <see cref="PossessionRules.ControlBase"/> mais a perícia que ganha com as horas naquele corpo.</summary>

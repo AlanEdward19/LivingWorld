@@ -287,6 +287,37 @@
           }
         }
       ],
+      "cars?": [
+        {
+          "color": "string",
+          "headX": "number",
+          "headY": "number",
+          "id": "number",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "sizeM": [
+            "number"
+          ],
+          "style?": {
+            "glass": "string"
+          },
+          "trip?": {
+            "cellMs": "number",
+            "driver": "number",
+            "homeMs": "number",
+            "off": "boolean",
+            "outMs": "number",
+            "route": [
+              {
+                "x": "number",
+                "y": "number"
+              }
+            ]
+          }
+        }
+      ],
       "cities": [
         {
           "bounds": {

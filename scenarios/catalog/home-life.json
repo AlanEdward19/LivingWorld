@@ -1721,7 +1721,9 @@
     {"id": "square", "kind": "outing", "afterSession": true, "name": "ir à praça ver gente", "weight": 3, "need": "social", "perDeficit": 0.4, "oncePerDay": true, "taste": {"traits": {"extroversion": 5}, "aspirations": {"romance": 2, "family": 1}},
      "outing": {"place": "square", "walkMin": 5, "stayMin": [30, 90], "effects": [{"need": "fun", "perHour": 15}]}, "when": []},
     {"id": "window-shop", "kind": "outing", "afterSession": true, "name": "olhar a loja de móveis", "weight": 2, "need": "fun", "perDeficit": 0.15, "oncePerDay": true, "taste": {"traits": {"openness": 2, "impulsivity": 3}, "aspirations": {"comfort": 3, "creativity": 2}},
-     "outing": {"place": "shop", "store": 4, "walkMin": 10, "stayMin": [15, 30], "effects": [{"need": "fun", "perHour": 20}, {"need": "sleep", "perHour": -3}]}, "when": []}
+     "outing": {"place": "shop", "store": 4, "walkMin": 10, "stayMin": [15, 30], "effects": [{"need": "fun", "perHour": 20}, {"need": "sleep", "perHour": -3}]}, "when": []},
+    {"id": "day-trip", "kind": "outing", "afterSession": true, "name": "passear de carro", "weight": 1, "need": "fun", "perDeficit": 0.15, "oncePerDay": true, "taste": {"traits": {"openness": 4, "extroversion": 1}, "aspirations": {"comfort": 1, "romance": 1}},
+     "outing": {"place": "trip", "walkMin": 40, "stayMin": [40, 90], "daylight": true, "effects": [{"need": "fun", "perHour": 22}, {"need": "hunger", "perHour": -3}]}, "when": [{"kind": "need", "id": "sleep", "above": 45}]}
    ]
   },
   "habits": [

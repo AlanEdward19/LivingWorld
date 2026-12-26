@@ -1589,6 +1589,8 @@ func held() -> bool:
 func is_moving() -> bool:
 	if routed:
 		return stepping
+	if seated:
+		return false
 	return _t < 1.0 or (walk != null and not walk.done) or aside != aside_goal
 
 
@@ -1618,6 +1620,30 @@ func set_route(cells: Array, start: float, arrival: float, heights: Dictionary =
 
 func clear_route() -> void:
 	walk = null
+
+
+var seated := false ## #296: ao volante: quem põe o corpo é o carro (`CarLayer`), não a célula nem a rota
+
+
+## Ao volante: sentado em `at`, virado para `yaw` e inclinado com o banco (`pitch`, a ladeira), até `leave_seat`.
+func sit_in(at: Vector3, yaw: float, pitch := 0.0) -> void:
+	if not seated:
+		seated = true
+		walk = null
+		set_use_motion("sit")
+	position = at
+	rotation.y = yaw
+	rotation.x = pitch
+
+
+## Desceu do carro: em pé na célula onde o motor o tem.
+func leave_seat() -> void:
+	if not seated:
+		return
+	seated = false
+	set_use_motion("")
+	rotation.x = 0.0
+	settle_on_hill()
 
 
 func set_selected(selected: bool) -> void:
@@ -1685,7 +1711,7 @@ func _on_slope(at: Vector3) -> Vector3:
 ## Movimento (posição e rumo): roda todo quadro para todo NPC, assim a caminhada dura exatamente o passo do servidor.
 func advance_motion(dt: float, plain := false) -> void:
 	_drawn = true
-	if routed: # #1192: um impacto o move: quem o põe no lugar é `loose_people.gd`, pelo trajeto do motor
+	if routed or seated: # #1192: um impacto o move, quem o põe no lugar é `loose_people.gd`, pelo trajeto do motor; #296: ao volante, é o carro
 		return
 	# #1129: parado, assentado e sem nada mudado desde o último quadro: não há conta a refazer (com véu, só quando é ele quem pede)
 	if _calm and (plain or veil == null) and avoid == avoid_goal and _halted() \

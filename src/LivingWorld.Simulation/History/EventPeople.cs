@@ -37,6 +37,7 @@ public static class EventPeople
         WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
+        WorldEventKind.RiteSought or WorldEventKind.RiteHeld => [0, 1, 2], // #208: quem procura ou trata, o corpo, e quem trata ou chamou (-1 = ninguém)
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
         WorldEventKind.DiseaseIntroduced => [3], // #166: doença|nome|cidade|quem adoeceu primeiro

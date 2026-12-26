@@ -1331,6 +1331,8 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 	if actor.walk != null: # #597: ainda no caminho: termina a rota andando no passo dela, sem correr até a chegada
 		actor.cell = to_cell
 		_finishing[id] = to_cell
+		if actor.walk.cells[-1] == to_cell: # #772: a rota do motor já acaba no posto: sai dele pelo caminho até a entrada (`set_route`)
+			actor.post_way = store.npcs[id].get("post_route", [])
 		return
 	_go(id, actor, was, to_cell)
 
