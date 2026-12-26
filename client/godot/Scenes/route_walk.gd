@@ -51,7 +51,8 @@ const FACING := -0.3 ## cosseno entre os rumos: abaixo disto, um vem de frente p
 var early := 0.0 ## #653: horas que anda à frente do motor, porque estava à vista quando o relógio voltou a ele (`npc_renderer._keep_place`)
 var due := 0.0 ## #615: a hora de saída que o põe onde o motor o tem agora (descontado o trecho até a rota; na fila, atrás de quem vai na frente)
 const CATCH := 0.10 ## #615: quanto do passo a mais (ou a menos, se está adiantado) para voltar ao ponto do motor: um passo vivo, sem corrida nem salto
-const HURRY := 0.5 ## ... enquanto deve o que esperou por alguém: aperta o passo, como quem se atrasou
+const HURRY := 0.3 ## ... enquanto deve o que esperou por alguém: aperta o passo, como quem se atrasou
+const BRISK_MPS := 2.1 ## ... sem passar disto (m/s de mundo): quem já anda depressa só anda vivo (`CATCH`), ninguém corre para se acertar com o motor
 const EASE := 0.4 ## ... e quanto do passo deixa de andar quem está adiantado (o relógio voltou com ele à vista): anda devagar, ainda um passo de gente
 const AHEAD_S := 2.0 ## ... mais adiantado que isto (segundos de mundo), para de pé até o motor o alcançar, em vez de arrastar o passo
 var owed := 0.0 ## horas de mundo que perdeu a esperar e a ceder e ainda não recuperou
@@ -199,10 +200,15 @@ func _catch_up(passed: float) -> void:
 		waiting = true
 		return
 	var goal := clampf(from_tick, due - SLACK / pace, due + SLACK / pace)
-	from_tick = move_toward(from_tick, goal, passed * (EASE if goal > from_tick else (HURRY if owed > 0.0 else CATCH)))
+	from_tick = move_toward(from_tick, goal, passed * (EASE if goal > from_tick else (_hurry() if owed > 0.0 else CATCH)))
 	owed = 0.0 if from_tick == goal else maxf(0.0, owed - absf(from_tick - was))
 	if early > 0.0:
 		early = maxf(0.0, early - maxf(from_tick - was, 0.0))
+
+
+## #615: quanto do passo a mais anda quem deve uma espera.
+func _hurry() -> float:
+	return clampf(BRISK_MPS * 3600.0 / (Grid.cell_meters * pace) - 1.0, CATCH, HURRY)
 
 
 ## #653: o que a espera (`halt`) e a passagem (`give`) atrasam desde o último quadro.

@@ -305,7 +305,11 @@ static func choose_period(boot: Node, id: String) -> bool:
 			break
 		await boot.get_tree().create_timer(0.1).timeout
 	if id in wizard.period_ids:
-		await wizard.select_period(id)
+		for _i in 10: # #615: a escolha do 1º período, ainda à espera do rascunho, podia terminar por cima desta: pede de novo
+			await wizard.select_period(id)
+			if wizard.selected_period == id and wizard.draft != "":
+				break
+			await boot.get_tree().create_timer(0.5).timeout
 	return period_ok(boot)
 
 

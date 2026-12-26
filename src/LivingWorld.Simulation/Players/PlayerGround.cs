@@ -65,9 +65,7 @@ public static class PlayerGround
     public static CellCoord PoseOf(WorldState world, Npc npc)
     {
         if (npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin })
-            return inside.Walk is not null && BodyPoint.OnTheWay(world, npc) is { } way // #615: ainda a caminho do posto
-                ? new CellCoord((int)Math.Floor(way.X), (int)Math.Floor(way.Y))
-                : new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
+            return new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y);
         return world.FineTime && npc.CurrentAction == ActionType.Travel
             ? TravelPose.CellAt(world, npc, world.CurrentDate.TotalMilliseconds)
             : npc.CurrentLocation;
