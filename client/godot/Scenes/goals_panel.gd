@@ -4,6 +4,7 @@ extends PanelContainer
 ## aconteceu enquanto o jogador controla e os marcos da vida. Nada aqui é escrito à mão nem inventado pelo cliente.
 
 const Grid := preload("res://Scenes/grid.gd")
+const FaithText := preload("res://Scenes/faith_text.gd") ## #305
 const URGENT := 70 ## fallback da linha de urgência; o motor manda a dele em `urgencyLine`
 const DIARY_SHOWN := 14 ## linhas do diário na tela (o motor manda até 60; o resto fica de fora, as mais novas primeiro)
 const PRACTICE_ICON := "▲"
@@ -13,6 +14,7 @@ var goals: Array = []
 var skills: Array = []
 var entries: Array = []
 var urgent_line := URGENT
+var faith: Dictionary = {} ## #305: a fé do corpo e o dom que ele tem (`faith` da resposta de metas)
 var mood: Dictionary = {} ## #262: aspiração, pontos, desejos e o que acabou de cumprir (`mood` da resposta de metas)
 
 
@@ -136,6 +138,7 @@ static func plain_goals(list: Array) -> Array:
 
 func set_goals(body: Dictionary) -> void:
 	mood = body.get("mood", {}) if body.get("mood") is Dictionary else {}
+	faith = body.get("faith", {}) if body.get("faith") is Dictionary else {}
 	goals = plain_goals(body.get("goals", []) if body.get("goals") is Array else [])
 	skills = body.get("skills", []) if body.get("skills") is Array else []
 	urgent_line = int(body.get("urgencyLine", URGENT))
@@ -167,6 +170,8 @@ func _rebuild() -> void:
 			box.add_child(_label("★ " + wish_line(wish), 14, Color("ffd27a")))
 		for done in (mood.get("recent", []) if mood.get("recent") is Array else []).slice(0, 2):
 			box.add_child(_label("✓ " + done_line(done), 13, Color("8fdc9a")))
+	if not faith.is_empty(): # #305
+		box.add_child(_label(FaithText.line(faith), 14, Color("d8c7ff")))
 	if not skills.is_empty():
 		box.add_child(_label("O que você sabe fazer", 14, Color(1, 1, 1, 0.6)))
 		for skill in skills:

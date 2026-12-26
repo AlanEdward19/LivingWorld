@@ -7,11 +7,11 @@ namespace LivingWorld.Simulation.Players;
 
 /// <summary>Dono da capacidade POSSESSION (AD-197f). A disputa de vontade roda quando o possuído desperta
 /// (<see cref="PossessionContest.OnWake"/>, chamado pela decisão) e o estranhamento quando o controlador age
-/// (<see cref="PossessionWitness"/>): nada por tick, nada agendado; sem posse, nada roda. Este sistema só declara a capacidade e
-/// seus eventos para o catálogo.</summary>
+/// (<see cref="PossessionWitness"/>): nada por tick; sem posse, nada roda. O que se agenda é o ritual (#208,
+/// <see cref="PossessionTreatment"/>), só onde o cenário o declara. No mais, este sistema declara a capacidade e seus eventos.</summary>
 [LivingCapability("POSSESSION",
     Events = [WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, WorldEventKind.PossessionConfronted,
-        WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned],
+        WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, WorldEventKind.RiteSought, WorldEventKind.RiteHeld],
     Consumers = ["timeline.knowledge"])]
 public sealed class PossessionSystem : ISimulationSystem
 {
@@ -23,4 +23,6 @@ public sealed class PossessionSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
     }
+
+    public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt) => PossessionTreatment.OnEvent(world, ctx, evt.Payload);
 }

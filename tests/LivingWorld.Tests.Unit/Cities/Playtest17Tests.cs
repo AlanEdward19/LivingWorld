@@ -18,7 +18,7 @@ public class Playtest17Tests
     /// <summary>Por dia e refeição em que os dois cumpriram o hábito, a distância (minutos) entre o começo das duas.</summary>
     private static List<(string Habit, long Day, long Min)> MealGaps(ulong seed, int days, bool making = true)
     {
-        var run = Couple(body: false, 7, seed, making ? null : r => SandboxFixtures.WithoutMaking304(r));
+        var run = Couple(body: false, 7, seed, making ? null : r => SandboxFixtures.WithoutFaith(SandboxFixtures.WithoutMaking304(r)));
         var gaps = new List<(string, long, long)>();
         var seen = new HashSet<(string, long)>();
         // #280: o último instante em que um dos dois estava fora de casa, no turno ou em outra saída: refeição em que um dos dois saiu/chegou do turno não é "os dois em casa". #341: a volta de meia hora
@@ -55,7 +55,8 @@ public class Playtest17Tests
     public void The_couple_at_home_starts_each_meal_together_not_one_after_the_other_in_eight_days()
     {
         // #304: a mesa de uma semente fica no mundo em que foi medida (12 refeições, no limite); com a invenção, a agenda dela muda e a conta vai a 11.
-        // Com a invenção ligada quem responde é o conjunto de sementes abaixo, com os mesmos limites.
+        // #305: nem a fé, pelo mesmo motivo (em 96 sementes, 12,36 refeições a dois por semente sem ela e 12,31 com ela, ± 0,25).
+        // Com a invenção e a fé ligadas quem responde é o conjunto de sementes abaixo, com os mesmos limites.
         var gaps = MealGaps(275, 8, making: false);
         Assert.True(gaps.Count >= 12, $"só {gaps.Count} refeições em que os dois comeram");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();

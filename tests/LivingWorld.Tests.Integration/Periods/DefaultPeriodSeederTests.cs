@@ -703,6 +703,41 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#208: o preset de antes do curandeiro, com ou sem o bloco do jogador, vira o de hoje numa versão nova; o que alguém editou nos ofícios fica como está.</summary>
+    [Theory]
+    [InlineData(null, 2)]
+    [InlineData("sem o bloco do jogador", 2)]
+    [InlineData("ofício renomeado", 1)]
+    public void SeedIfEmpty_gives_the_healer_the_belief_and_the_rite_to_a_stored_preset_only_if_nobody_edited_its_trades(string? how, int version)
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        var old = today.DeepClone().AsObject();
+        old.Remove("CultureValues");
+        old["ProfessionIds"] = new JsonArray(1, 2);
+        old["Players"]!["Possession"]!.AsObject().Remove("Rite");
+        old["Dynamics"]!["ProfessionBiases"]!.AsArray().RemoveAt(2);
+        old["Dynamics"]!["SkillBiases"]!.AsArray().RemoveAt(2);
+        if (how == "sem o bloco do jogador") old.Remove("Players");
+        if (how == "ofício renomeado") old["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = "Hortelão";
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(version, latest.Version);
+        Assert.True(JsonNode.DeepEquals(version == 2 ? today : old, JsonNode.Parse(latest.PayloadJson)));
+    }
+
     [Fact]
     public void SeedIfEmpty_gives_a_stored_rhythm_without_the_street_near_home_the_outdoors_rules_as_a_new_version()
     {

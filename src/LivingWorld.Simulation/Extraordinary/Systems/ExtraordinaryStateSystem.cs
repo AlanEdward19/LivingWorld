@@ -154,6 +154,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     internal static void Hold(WorldState world, Npc npc, IReadOnlyList<string> powers, long tick)
     {
         var ids = (world.CarrierOf(npc.Id)?.PowerIds ?? []).Concat(powers).Distinct(StringComparer.Ordinal).ToList();
+        PowerGenome.Explain(world, npc, powers);
         world.UpsertExtraordinaryCarrier(Endowed(world, npc, ids));
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, tick);
     }

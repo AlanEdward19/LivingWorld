@@ -25,7 +25,7 @@ public static class WorldCatalogEndpoints
 
     public static WorldCatalog Of(WorldState world, PresentationNames names)
     {
-        var rules = world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
+        var rules = world.TradesOf(ScenarioRunner.DefaultSkillsRules);
         var born = world.TradeBook?.Trades ?? [];
         var holders = new Dictionary<int, int>();
         foreach (var npc in world.AliveNpcIndex.Alive)

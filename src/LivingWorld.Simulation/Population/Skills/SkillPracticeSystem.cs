@@ -36,7 +36,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
     public void Tick(WorldState world, TickContext ctx)
     {
         if (!_rules.Enabled) return; // flag de teste desliga o sistema
-        var rules = world.SkillsFor(_rules);
+        var rules = world.TradesOf(_rules); // #96, #208: com os ofícios do mundo
 
         foreach (var npc in world.AliveNpcIndex.Alive) // vivos em ordem de id, sem lista nova por dia
         {
