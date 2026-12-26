@@ -51,6 +51,9 @@ public class DefaultVillageCenturyShardTests
         Assert.All(shards, seeds => Assert.Equal(5, seeds.Length));
         Assert.Equal(Enumerable.Range(1, DefaultVillageCentury.Seeds).Select(s => (ulong)s), shards.SelectMany(s => s).Order());
         Assert.Equal(Enumerable.Range(1, DefaultVillageCentury.Seeds).Select(s => (ulong)s), DefaultVillageCentury.SeedsOf("0/1"));
+        int first = DefaultVillageCentury.Seeds + 1, last = FamilyDiversityCalibrationTests.GateSeeds;
+        Assert.Equal(Enumerable.Range(first, last - first + 1).Select(s => (ulong)s),
+            Enumerable.Range(0, 4).SelectMany(k => DefaultVillageCentury.SeedsOf($"{k}/4", first, last)).Order());
         foreach (var bad in new[] { "4/4", "-1/4", "1/0", "x", "1/2/3" })
             Assert.Throws<ArgumentException>(() => DefaultVillageCentury.SeedsOf(bad));
     }

@@ -48,15 +48,19 @@ public class WindowedHistoryAggregatorTests
     [InlineData(0, long.MaxValue)]
     [InlineData(long.MinValue, long.MaxValue)]
     [InlineData(0, 18_554_258_710_081)] // o último ano caía no maior inteiro, e o laço não acabava
-    public async Task An_absurd_window_costs_only_the_years_that_have_facts(long from, long to)
+    public void An_absurd_window_costs_only_the_years_that_have_facts(long from, long to)
     {
         var (world, _) = ScenarioRunner.Create(1, historyRules: HistoryRules.Default);
         world.AddFact(new Fact(world.NextFactIdAndAdvance(), 10, WorldEventKind.Death, [], null, 0.9, "cedo"));
         world.AddFact(new Fact(world.NextFactIdAndAdvance(), world.Calendar.HoursPerYear * 300L, WorldEventKind.Death, [], null, 0.8, "tarde"));
 
-        var top = await Task.Run(() => WindowedHistoryAggregator.TopFacts(world, null, from, to, topK: 10)).WaitAsync(TimeSpan.FromSeconds(20));
+        // thread própria: com a máquina cheia, a fila do Task.Run gastava os 20 s antes de a conta começar (#583)
+        IReadOnlyList<Fact>? top = null;
+        var reading = new Thread(() => top = WindowedHistoryAggregator.TopFacts(world, null, from, to, topK: 10)) { IsBackground = true };
+        reading.Start();
+        Assert.True(reading.Join(TimeSpan.FromSeconds(20)), "a janela absurda custa mais que os anos que têm fato");
 
-        Assert.Equal(["cedo", "tarde"], top.Select(f => f.Payload));
+        Assert.Equal(["cedo", "tarde"], top!.Select(f => f.Payload));
         Assert.Equal([0, 300], world.HistoryIndex.YearsBetween(from, to / world.Calendar.HoursPerYear));
         Assert.Equal([300], world.HistoryIndex.YearsBetween(1, 300));
         Assert.Equal([0], world.HistoryIndex.YearsBetween(0, 299));

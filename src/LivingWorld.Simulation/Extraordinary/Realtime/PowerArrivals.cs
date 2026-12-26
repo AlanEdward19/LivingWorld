@@ -47,10 +47,9 @@ internal static class PowerArrivals
     private static void Fall(WorldState world, TickContext ctx, PowerArtifact artifact, PowerArrival arrival)
     {
         if (world.CosmosRules is not { } cosmos || PowerArtifacts.Problem(world) is not null) return;
-        double area = CosmosMath.TwoPi / 2 * arrival.SeenKm * arrival.SeenKm;
-        double perDay = arrival.PerKm2Year * area * cosmos.Events.Impacts.PerYearAbove1Kt / EarthRate * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
+        double perDay = FallsPerDay(world, cosmos, arrival);
         if (perDay <= 0) return;
-        var rng = ctx.OneShot($"{FallKind}-{artifact.Id}-{ctx.CurrentTick}");
+        var rng = ctx.OneShot(FallKey(artifact.Id, ctx.CurrentTick));
         if (rng.NextDouble() >= perDay) return;
         // qualquer célula do mapa vale igual: além dele não há chão onde andar
         long x = (long)(rng.NextDouble() * world.Map.Width), y = (long)(rng.NextDouble() * world.Map.Height);
@@ -59,6 +58,16 @@ internal static class PowerArrivals
         Landings.Aim(world, id, CosmosEventKind.Fall, WorldMillis.FromHours(hour), x, y, artifact.Id);
         ctx.ScheduleEvent(hour, Source, $"{FallKind}|{id}");
     }
+
+    /// <summary>A chance de uma cair num dia: a área em que alguém a veria, vezes a taxa por km² e ano, na proporção das pedras deste céu.</summary>
+    internal static double FallsPerDay(WorldState world, CosmosRules cosmos, PowerArrival arrival)
+    {
+        double area = CosmosMath.TwoPi / 2 * arrival.SeenKm * arrival.SeenKm;
+        return arrival.PerKm2Year * area * cosmos.Events.Impacts.PerYearAbove1Kt / EarthRate * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
+    }
+
+    /// <summary>A chave do sorteio do dia: o primeiro número diz se cai. Só depende da semente, do objeto e da hora.</summary>
+    internal static string FallKey(string artifact, long tick) => $"{FallKind}-{artifact}-{tick}";
 
     /// <summary>Caiu: a pedra fica no chão, sem dono, e quem viu decide se vai lá.</summary>
     internal static void Land(WorldState world, TickContext ctx, string id)
