@@ -42,4 +42,12 @@ public sealed class StrandedChild
 
     /// <summary>Não a leva antes disto: pergunta de quem ela é, ou espera alguém chegar em casa.</summary>
     public long NotBeforeTick { get; set; }
+
+    /// <summary>A espera é por não haver quem a recebesse (e não por não saber de quem ela é): quem passa a ser conduzido tenta de novo quando quiser.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool NobodyIn { get; set; }
+
+    /// <summary>Não ficou só: está na casa de quem a acolheu, à espera de que a levem de volta para a dela. Não conta como criança que ficou sozinha.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Hosted { get; set; }
 }

@@ -88,11 +88,16 @@ public static class StrandedChildren
     }
 
     /// <summary><paramref name="npc"/> passa a ser conduzido por um jogador, ou some: se ia buscá-la, já não vai, e outro pode ir na mesma hora. A que
-    /// ele já leva segue nos braços dele.</summary>
+    /// ele já leva segue nos braços dele, e a hora de tentar de novo a porta passa a ser a que o jogador quiser.</summary>
     internal static void CallOff(WorldState world, Npc npc)
     {
-        if (SoughtBy(world, npc.Id) is not { Carried: false } e) return;
+        if (SoughtBy(world, npc.Id) is not { } e || e.Carried && !e.NobodyIn) return;
         world.StrandedBook();
+        if (e.Carried)
+        {
+            (e.NobodyIn, e.NotBeforeTick) = (false, 0);
+            return;
+        }
         LetGo(e);
         world.ReplaceNpcWake(e.Child, world.CurrentDate.TotalHours + 1);
     }
@@ -113,7 +118,19 @@ public static class StrandedChildren
         !child.IsAlive || child.AgeYears(world.CurrentDate) >= rules.WalksFromAgeYears || child.ControlledAction is not null || child.ControllerId is not null
         || child.IsAway || child.DisappearedAtTick is not null || world.IsHeld(child.Id) || ChildCare.InCell(world, child) || ChildCare.IsHome(world, child);
 
-    private static void LetGo(StrandedChild e) => (e.Seeker, e.Carried, e.House, e.Caregiver, e.Bond, e.NotBeforeTick) = (null, false, null, null, null, 0);
+    /// <summary>Ninguém vai mais, ou quem a levava a largou: neste caso, ainda que viesse da casa de quem a acolheu, agora está só de verdade.</summary>
+    private static void LetGo(StrandedChild e) =>
+        (e.Hosted, e.Seeker, e.Carried, e.House, e.Caregiver, e.Bond, e.NotBeforeTick, e.NobodyIn) = (e.Hosted && !e.Carried, null, false, null, null, null, 0, false);
+
+    /// <summary>A pequena voltou a ser da casa de <paramref name="parent"/>, que saiu da cadeia ou do cativeiro, e ainda está na de quem a acolheu: não anda
+    /// até lá sozinha. Ele vai buscá-la, se pode; senão, quem está perto dela a leva.</summary>
+    internal static void AwaitFetching(WorldState world, Npc child, Npc parent)
+    {
+        long now = world.CurrentDate.TotalHours;
+        if (!Open(world, child, parent.Id.Value, now) || Of(world, child.Id) is not { } e) return;
+        e.Hosted = true;
+        if (CanGo(world, ChildCare.RulesOf(world)!, parent, now, going: false, asleep: true)) Send(world, e, parent, now);
+    }
 
     private static void Close(WorldState world, StrandedChild e)
     {
@@ -150,7 +167,7 @@ public static class StrandedChildren
     /// <summary>O registro de que ficou só, uma vez.</summary>
     private static void Note(WorldState world, TickContext ctx, StrandedChild e, Npc child)
     {
-        if (e.Event is not null) return;
+        if (e.Event is not null || e.Hosted) return;
         e.Event = ctx.LogEvent(WorldEventKind.ChildStranded, string.Create(CultureInfo.InvariantCulture,
             $"{child.Id.Value}|{e.Carrier}|{child.CurrentLocation.X}|{child.CurrentLocation.Y}"), Source, e.Cause);
         world.InventionTally.ChildrenStranded++;
@@ -340,7 +357,7 @@ public static class StrandedChildren
         Note(world, ctx, e, child);
         (e.Seeker, e.SeekTick, e.Carried) = (finder.Id.Value, now, true);
         ChildCare.Lift(world, finder, child, now);
-        if (e.FoundEvent is null)
+        if (e.FoundEvent is null && !e.Hosted)
         {
             e.FoundEvent = ctx.LogEvent(WorldEventKind.ChildFound, string.Create(CultureInfo.InvariantCulture,
                 $"{child.Id.Value}|{finder.Id.Value}|{child.CurrentLocation.X}|{child.CurrentLocation.Y}|{now - e.SinceTick}"), Source, e.Event);
@@ -353,11 +370,11 @@ public static class StrandedChildren
     /// família: a casa de quem o jogador conduz, se foi ele; a que já acolheu os irmãos; quem a acolheria hoje; ou só o teto de quem a achou.</summary>
     private static void Destine(WorldState world, StrandedChild e, Npc child, Npc finder, long now)
     {
-        (e.House, e.Caregiver, e.Bond) = (null, null, null);
+        (e.House, e.Caregiver, e.Bond, e.NobodyIn) = (null, null, null, false);
         if (FamilyOf(world, child) is { } family)
         {
             e.House = family.Id.Value;
-            e.NotBeforeTick = now + (KnowsFamily(world, e, child, finder) ? 0 : world.NeedsRules.Psyche.GossipOrDefault.StrangerHours);
+            e.NotBeforeTick = now + (e.Hosted || KnowsFamily(world, e, child, finder) ? 0 : world.NeedsRules.Psyche.GossipOrDefault.StrangerHours);
             return;
         }
         var own = finder.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } roof ? roof : null;
@@ -365,7 +382,8 @@ public static class StrandedChildren
             && !world.IsTakenAway(caregiver.Id))
             (e.House, e.Caregiver, e.Bond) = (caregiver.Household!.Value.Value, caregiver.Id.Value, bond);
         else e.House = own?.Id.Value;
-        e.NotBeforeTick = now + (e.House is null ? RetryHours : 0);
+        e.NobodyIn = e.House is null;
+        e.NotBeforeTick = now + (e.NobodyIn ? RetryHours : 0);
     }
 
     /// <summary>A casa dela, se há ali um adulto que a possa receber: quem está preso ou em cativeiro não está lá.</summary>
@@ -427,7 +445,7 @@ public static class StrandedChildren
         {
             if (ChildCare.MinderAt(world, home, child) is not { } family)
             {
-                if (!ordered) e.NotBeforeTick = ctx.CurrentTick + RetryHours;
+                if (!ordered) (e.NobodyIn, e.NotBeforeTick) = (true, ctx.CurrentTick + RetryHours);
                 return;
             }
             MutualAidSystem.Thank(world, ctx, family, finder);

@@ -277,7 +277,8 @@ internal static class CourtCustody
                 court.Wards.Add(new Ward { Child = child.Id.Value, Held = member.Value, Home = host.Value });
                 return;
             }
-            if (crime.CaptivityOf(member.Value) is { } captive) // #201: volta quando a vítima voltar
+            if (crime.CaptivityOf(member.Value) is { } captive && world.FindNpc(member) is { } victim // #201: volta quando a vítima voltar, se era o adulto da casa
+                && world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder)
             {
                 (captive.Wards ??= []).Add(new Ward { Child = child.Id.Value, Held = member.Value, Home = host.Value });
                 return;
@@ -302,13 +303,14 @@ internal static class CourtCustody
     /// <summary>A criança volta à casa de quem cuidava dela, se ele está vivo e ela ainda é criança e está com quem a acolheu.</summary>
     internal static void GoBack(WorldState world, Ward ward)
     {
-        if (world.FindNpc(new NpcId(ward.Held)) is not { IsAlive: true, Household: { } homeId } || world.FindHousehold(homeId) is not { } home
+        if (world.FindNpc(new NpcId(ward.Held)) is not { IsAlive: true, Household: { } homeId } parent || world.FindHousehold(homeId) is not { } home
             || world.FindNpc(new NpcId(ward.Child)) is not { IsAlive: true, Household: { } hostId } child || hostId.Value != ward.Home
             || world.LifeStageRules.LifeStageOf(child.AgeYears(world.CurrentDate)) != LifeStage.Child || hostId == homeId) return;
         if (world.FindHousehold(hostId) is { } host) LivingWorld.Simulation.Population.Family.HouseholdHead.Leave(world, host, child);
         child.LeaveHousehold(world.CurrentDate);
         home.AddMember(child.Id);
         child.JoinHousehold(homeId);
+        LivingWorld.Simulation.Population.Family.StrandedChildren.AwaitFetching(world, child, parent); // #201: a que ainda não anda não volta sozinha
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, child, world.CurrentDate.TotalHours); // #1258: volta ao peito da mãe, se o leite não secou
     }
 

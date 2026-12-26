@@ -31,7 +31,8 @@
   de mais vontade e mais perto primeiro; quem não quer passa reto. Quem desiste ou não chega em 12 h libera a vaga.
 - **Para onde a leva**: a casa dela, se há ali um adulto (quem está preso ou em cativeiro não conta). Se quem achou não conhece a família,
   pergunta antes, 24 h (`StrangerHours`). Sem adulto, a casa que já acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem
-  achou. Ela só muda de família ao chegar; até lá, a regra dos órfãos não a toca. Quando a mãe volta da cadeia ou do cativeiro, ela volta também.
+  achou. Ela só muda de família ao chegar; até lá, a regra dos órfãos não a toca. Quando a mãe volta da cadeia ou
+  do cativeiro, vai buscá-la e a traz nos braços (ou alguém por perto a leva).
 - **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Enquanto não sabe
   de quem ela é, "Entregar" aparece em qualquer casa alheia e diz por que ainda não pode. Quem ia buscá-la e passa a ser
   conduzido já não vai, e outro pode ir; se já a levava, ela segue nos braços dele.

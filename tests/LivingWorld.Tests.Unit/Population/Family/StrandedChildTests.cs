@@ -365,6 +365,88 @@ public class StrandedChildTests
         LivingWorld.Simulation.Crime.Kidnapping.Escape(s.World, s.Ctx, s.World.Crime!.CaptivityOf(s.Mother.Id.Value)!, s.Mother);
         Assert.Equal(s.Home.Id, s.Child.Household!.Value);
         Assert.DoesNotContain(s.Child.Id, host.Members);
+        ComesBackInSomeonesArms(s, host.Location);
+    }
+
+    /// <summary>De quem a acolheu até a casa da mãe ela vai nos braços de alguém: nunca muda de lugar sozinha, e isso não conta como criança que ficou só.</summary>
+    private static void ComesBackInSomeonesArms(Scene s, CellCoord from)
+    {
+        Assert.Equal(from, s.Child.CurrentLocation);
+        int alone = s.Log.Events.Count(e => e.Kind == WorldEventKind.ChildStranded);
+        bool carried = false;
+        for (int h = 0; h < 48 && s.World.Stranded is not null; h++)
+        {
+            var before = s.Child.CurrentLocation;
+            var by = s.Child.CarriedBy;
+            s.Hour();
+            carried |= s.Child.CarriedBy is not null;
+            if (s.Child.CurrentLocation != before) Assert.True(by is not null || s.Child.CarriedBy is not null, $"andou só na hora {h}");
+        }
+        Assert.Null(s.World.Stranded);
+        Assert.True(carried);
+        Assert.True(s.Child.IsAlive);
+        Assert.True(s.Child.CurrentLocation == s.Home.Location || s.Child.CarriedBy == s.Mother.Id.Value, "nem em casa nem com a mãe, que pode já ter saído com ela");
+        Assert.Equal(alone, s.Log.Events.Count(e => e.Kind == WorldEventKind.ChildStranded));
+    }
+
+    /// <summary>O mesmo com quem sai da cadeia: a guarda da corte também devolvia a criança andando.</summary>
+    [Fact]
+    public void Whose_mother_leaves_the_jail_is_fetched_too()
+    {
+        var s = Build(father: false, dies: false);
+        s.World.UseCrime(s.World.CrimeRules! with { Court = new LivingWorld.Domain.Crime.CourtRules() }, s.World.Crime);
+        var host = s.World.AliveNpcIndex.Alive.First(n => n.ControllerId is null && n.AgeYears(s.World.CurrentDate) >= 25 && n.Household is { } h && h != s.Home.Id
+            && s.World.FindHousehold(h) is { IsHomeless: false } home && home.Location != s.Home.Location);
+        var place = s.World.FindHousehold(host.Household!.Value)!.Location;
+        ChildCare.Release(s.World, s.Mother);
+        s.Child.MoveTo(place, 0);
+        s.World.Crime!.Court ??= new LivingWorld.Simulation.Crime.CourtLedger();
+        LivingWorld.Simulation.Crime.CourtCustody.Put(s.World, s.Mother, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, s.Mother.CurrentLocation, s.World.CurrentDate.TotalHours + 24 * 60, s.World.CurrentDate.TotalHours);
+        OrphanCareSystem.Move(s.World, s.Ctx, s.Child, host, "comunidade", detach: true);
+        var court = s.World.Crime.Court;
+        Assert.Equal(host.Household!.Value.Value, court.Wards!.Single().Home);
+        court.Custody.Clear();
+        s.Mother.MoveTo(s.Home.Location, 0);
+        LivingWorld.Simulation.Crime.CourtCustody.SendHome(s.World, court);
+        Assert.Equal(s.Home.Id, s.Child.Household!.Value);
+        ComesBackInSomeonesArms(s, place);
+    }
+
+    /// <summary>Só a volta de um adulto traz a criança de volta: o irmão pequeno que também estava em cativeiro não é quem cuidava dela.</summary>
+    [Fact]
+    public void The_return_of_a_kidnapped_little_brother_does_not_take_the_child_from_who_took_it_in()
+    {
+        var s = Build(father: false);
+        var brother = Person(s.World, Sex.Male, 8, s.Home, s.Home.Location, s.Mother);
+        Kidnap(s, brother);
+        for (int h = 0; h < 72 && s.World.Stranded is not null; h++) s.Hour();
+        var host = s.Child.Household!.Value;
+        Assert.NotEqual(s.Home.Id, host);
+        Assert.Null(s.World.Crime!.WardOf(s.Child.Id.Value));
+        LivingWorld.Simulation.Crime.Kidnapping.Escape(s.World, s.Ctx, s.World.Crime.CaptivityOf(brother.Id.Value)!, brother);
+        Assert.Equal(host, s.Child.Household.Value);
+    }
+
+    /// <summary>Quem a levava bateu e não havia ninguém, e ia esperar 3 h; passa a ser conduzido: a oferta está ali na hora, com o motivo certo, e serve assim
+    /// que chega alguém.</summary>
+    [Fact]
+    public void Who_found_nobody_at_the_door_and_is_now_driven_by_a_player_can_try_again_at_once()
+    {
+        var s = Build();
+        s.Father!.MoveTo(Wild(), 0);
+        for (int h = 0; h < 24 && s.Entry is not { Carried: true }; h++) StepUntilTaken(s);
+        var npc = s.World.FindNpc(new NpcId(s.Child.CarriedBy!.Value))!;
+        Assert.NotEqual(s.Father.Id, npc.Id);
+        s.Entry!.NotBeforeTick = 0;
+        Walk(s, npc, s.Home.Location);
+        Assert.Equal(s.World.CurrentDate.TotalHours + 3, s.Entry!.NotBeforeTick);
+        var service = new PlayerService(s.Log);
+        Assert.True(service.Incarnate(s.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        var refused = service.Interact(s.World, "alan", StrandedChildren.OfferKind, s.Child.Id.Value, "handover");
+        Assert.EndsWith("não há ninguém em casa que a receba agora", refused.Error);
+        s.Father.MoveTo(s.Home.Location, 0);
+        GiveBack(service, s);
+        Assert.Null(s.World.Stranded);
     }
 
     /// <summary>O jogador ia entregá-la ao pai, e o pai é sequestrado: naquela casa já não há a quem entregar, e ele pode ficar com ela na dele.</summary>
