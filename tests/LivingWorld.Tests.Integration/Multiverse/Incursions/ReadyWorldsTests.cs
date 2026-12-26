@@ -1,9 +1,7 @@
 using LivingWorld.Api.Multiverse;
-using LivingWorld.Domain.Multiverse;
 using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
