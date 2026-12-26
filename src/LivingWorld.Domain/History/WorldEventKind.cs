@@ -689,7 +689,7 @@ public enum WorldEventKind
     /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
     LifeProposalMade,
 
-    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou ou sem-resposta</c>.</summary>
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou, sem-resposta ou partiu (um dos dois deixou este universo, #691)</c>.</summary>
     LifeProposalAnswered,
 
     /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
@@ -700,4 +700,15 @@ public enum WorldEventKind
     /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
     /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
     RiteHeld,
+
+    /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
+    /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
+    IncursionStage,
+
+    /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
+    IncursionEnded,
+
+    /// <summary>#691 (ADR-0069): uma leva de quem fugiu de um universo que acabou chegou a este — payload:
+    /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
+    RefugeesArrived,
 }

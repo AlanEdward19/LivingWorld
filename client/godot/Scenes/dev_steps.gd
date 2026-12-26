@@ -13,6 +13,7 @@ const HouseScene := preload("res://Scenes/dev/house_scene.gd") ## #828: a casa m
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
+const RiftStep := preload("res://Scenes/dev/rift_step.gd")
 const ReelSteps := preload("res://Scenes/dev/reel_steps.gd") ## #591: os passos da gravação de gameplay (rec, cut, snap, orbit...)
 const MultiverseSteps := preload("res://Scenes/multiverse/multiverse_steps.gd") ## #695
 const BankScene := preload("res://Scenes/dev/bank_scene.gd") ## #611: gente na beira do rio (captura e varredura)
@@ -1008,6 +1009,7 @@ static func run(app: Node, steps: Array) -> void:
 						app.store.climate.weather = dressed
 					if light_args.size() > 2 and light_args[2] == "clear": # céu limpo e chão seco, nascer 6 h e pôr 18 h (mesma cena antes/depois)
 						var clear_sky: Dictionary = (app.store.climate.get("weather", {}) as Dictionary).duplicate()
+						clear_sky.merge({"now_c": 18.0, "feels_c": 18.0, "min_c": 12.0, "max_c": 22.0, "mm": 0.0, "wind": 0.0, "daylight": 12.0, "wet_pm": 0, "lost_days": 0}) # mundo cujo clima ainda não chegou
 						clear_sky.merge({"precipitation": "none", "intensity": "", "storm": false, "ground": "dry", "snow_cm": 0.0, "frost": false, "sunrise": 6.0, "sunset": 18.0}, true)
 						app.store.climate.weather = clear_sky
 						app.store.climate_regions = []
@@ -1019,6 +1021,8 @@ static func run(app: Node, steps: Array) -> void:
 				app.day_cycle.hold(float(light_args[0]))
 				print("light: janelas acesas=", _window_light(app), " de ", app.store.buildings.size())
 				print("light: hora=", app.day_cycle.hour, " estação=", app.day_cycle.season, " fase=", app.day_cycle.phase_name(), " exposição=", snappedf(app.day_cycle.environment.tonemap_exposure, 0.01))
+			"rift": # #912: a incursão no céu, de ensaio ou de verdade (formas no alto de `dev/rift_step.gd`)
+				await RiftStep.run(app, arg)
 			"sky": # #269: o céu que o cliente usa agora (hora, nascer e pôr do sol, fase, luz) e o tempo do motor que chegou
 				var cycle = app.day_cycle
 				print("sky: hora=", snapped(cycle.hour, 0.01), " nascer=", cycle.sunrise, " pôr=", cycle.sunset, " fase=", cycle.phase_name(), " luz=", snapped(cycle.daylight(), 0.01),
@@ -2084,7 +2088,7 @@ static func run(app: Node, steps: Array) -> void:
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
 			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
 				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
-			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor": # #695: a viagem no tempo
+			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo
 				if await MultiverseSteps.run_step(app, name, arg, steps.slice(steps.find(step) + 1)):
 					return
 			_: # #591: os passos da gravação (scripts/gameplay-reel.sh) moram em Scenes/dev/reel_steps.gd

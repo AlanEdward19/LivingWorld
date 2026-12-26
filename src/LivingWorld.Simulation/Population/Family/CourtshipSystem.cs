@@ -128,7 +128,7 @@ public sealed class CourtshipSystem : ISimulationSystem
         // #955: a espera de um namoro que a resposta do jogador já encerrou: não mexe no namoro novo de ninguém
         if (parts.Length > 2 && a.CourtingWith != b.Id && b.CourtingWith != a.Id) return;
 
-        if (a is not { IsAlive: true } || b is not { IsAlive: true })
+        if (!(a.IsAlive || a.IsAway) || !(b.IsAlive || b.IsAway)) // #691: quem está fora do mundo não morreu: a espera por ele é logo abaixo
         {
             if (a.IsAlive) a.EndCourtship();
             if (b.IsAlive) b.EndCourtship();
@@ -151,10 +151,11 @@ public sealed class CourtshipSystem : ISimulationSystem
 
         // #923, #955: casar é de quem conduz: ele recebe a proposta, e o casamento espera, mês a mês, a resposta dele ou que ele solte o corpo. Quem ninguém conduz desiste
         // quando a paciência acaba (<see cref="PatienceMonths"/>), contada só enquanto há um lado livre esperando. Os meses de espera vão no próprio evento (o terceiro campo)
-        if (a.ControllerId is not null || b.ControllerId is not null)
+        // #691: quem deixou este universo, ou saiu do jogo, não casa à distância: quem ficou, conduzido ou não, espera por ele até a paciência acabar
+        if (a.ControllerId is not null || b.ControllerId is not null || a.IsAway || b.IsAway)
         {
             int waited = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : 0;
-            var waiting = a.ControllerId is null ? a : b.ControllerId is null ? b : null;
+            var waiting = a.IsAway || b.IsAway ? (!a.IsAway ? a : !b.IsAway ? b : null) : a.ControllerId is null ? a : b.ControllerId is null ? b : null;
             int left = waiting is null ? 0 : PatienceMonths(world, waiting) - waited;
             if (waiting is not null && left <= 0)
             {
@@ -162,6 +163,7 @@ public sealed class CourtshipSystem : ISimulationSystem
                 return;
             }
             ctx.ScheduleEvent(ctx.CurrentTick + world.Calendar.HoursPerMonth, Name, FormattableString.Invariant($"{parts[0]}|{parts[1]}|{(waiting is null ? waited : waited + 1)}"));
+            if (a.IsAway || b.IsAway) return; // não há a quem perguntar
             if (a.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, a, b, waiting is null ? PatienceMonths(world, b) : left);
             if (b.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskMarriage(world, b, a, waiting is null ? PatienceMonths(world, a) : left);
             return;

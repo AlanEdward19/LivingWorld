@@ -82,7 +82,7 @@ const SHORTCUTS: Array[Array] = [
 	["Som liga/desliga", "M"],
 	["Minimapa", "K"],
 	["Fechar janela ou ficha · menu de pausa", "Esc"],
-	["Viajar no tempo (mundo com linhas do tempo)", "F6"], # #695
+	["Diário das linhas do tempo (mundo que as tem)", "F6"], # #1167
 	["Console do mundo", "F8"],
 	["Esta ajuda", "F1"],
 	["Voltar ao menu principal", "F10"],

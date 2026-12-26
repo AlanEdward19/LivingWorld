@@ -1,5 +1,6 @@
 using System.Text.Json;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.History.Distortion;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
@@ -26,6 +27,7 @@ public sealed class PersistentWorldRunner(
     private long _inheritedLimit, _lastBlock; // #690: base da mãe vale até o diff passar de metade dela; 0 = base própria
     private IReadOnlySet<long>? _inheritedCold;
     private Frozen? _pending;
+    private long? _savedTick; // o instante que este objeto deixou ou leu por último no banco; nulo = nenhum, ou a gravação falhou
     private IReadOnlyList<WorldEvent> _unsaved = []; // de uma gravação que o banco recusou: vão na próxima
 
     /// <summary>Uma gravação congelada numa fronteira: o bloco, os hashes e o arquivo frio ainda sendo codificados, e tudo o mais que a
@@ -173,6 +175,7 @@ public sealed class PersistentWorldRunner(
     private void Refused(IReadOnlyList<WorldEvent> events)
     {
         _base = null;
+        _savedTick = null;
         _unsaved = events;
     }
 
@@ -194,6 +197,7 @@ public sealed class PersistentWorldRunner(
                 Refused(ready.Events);
                 throw;
             }
+            _savedTick = ready.Tick;
             LastEventBytes = ready.EventBytes;
             if (ready.Cold is { } cold) coldTier!.Write(cold);
             if (line is not null && ready.Instants is { } rules && InstantGrid.IsMonthTurn(ready.Calendar, ready.Tick))
@@ -228,6 +232,12 @@ public sealed class PersistentWorldRunner(
         }
     }
 
+    /// <summary>O último instante no banco é o de <paramref name="tick"/> e foi este objeto que o deixou ou leu? Falso se a gravação falhou ou se outra, mais nova, chegou lá.</summary>
+    public bool IsAt(long tick)
+    {
+        lock (_repositoryGate) return _pending is null && _savedTick == tick && line?.Repository.LatestTick(branch) == tick;
+    }
+
     /// <summary>As próximas gravações deste ramo continuam a partir de <paramref name="restored"/>.</summary>
     public WorldState Adopt(RestoredWorld restored)
     {
@@ -236,6 +246,7 @@ public sealed class PersistentWorldRunner(
             CommitPending();
             _unsaved = []; // o mundo volta ao que está no disco
             _diffsSinceBase = 0;
+            _savedTick = restored.World.CurrentDate.TotalHours;
             _base = restored.Base;
             _inheritedLimit = restored.InheritedLimit;
             _lastBlock = restored.LastBlock;
@@ -268,23 +279,24 @@ public sealed class PersistentWorldRunner(
         return first;
     }
 
-    /// <summary>Os fatos de gente de um instante lido, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
-    /// cada morte antiga (#856) dizem as pessoas gravadas ali, lidas só se houver o que perguntar, e, de quem já foi para o arquivo frio, os outros fatos.</summary>
-    public static IReadOnlyList<Fact> FactsOf(SnapshotBlocks blocks)
+    /// <summary>Os fatos de gente de um instante lido, com o nome e o nascimento de quem está gravado ali, sem montar o mundo (um universo dormente é consultado sem acordar). De quem era
+    /// cada morte antiga (#856) dizem as pessoas gravadas ali e, de quem já foi para o arquivo frio, os outros fatos.</summary>
+    internal static LinePast PastOf(SnapshotBlocks blocks)
     {
-        if (blocks.Record.Binary is not { } block) return [];
+        if (blocks.Record.Binary is not { } block) return LinePast.Empty;
         var tree = PositionalSnapshot.ReadTree(block, blocks.Record.BaseTick, _ => blocks.Base);
         T? Read<T>(string name) => tree[name] is { } node ? node.Deserialize<T>(WorldSnapshot.PersistedJson) : default;
         var facts = Read<List<Fact>>(nameof(WorldState.Facts)) ?? [];
-        Dictionary<long, long?>? people = null;
-        PeopleHistory.Life Life(long id)
-        {
-            people ??= (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value, p => p.DeathDate?.TotalHours);
-            return people.TryGetValue(id, out long? end) ? new PeopleHistory.Life(true, end) : default;
-        }
+        var people = (Read<List<StoredPerson>>(nameof(WorldState.Npcs)) ?? []).ToDictionary(p => p.Id.Value);
+        PeopleHistory.Life Life(long id) => people.TryGetValue(id, out var person) ? new PeopleHistory.Life(true, person.DeathDate?.TotalHours) : default;
         var creatures = PeopleHistory.OfCreatures(facts, Read<long>(nameof(WorldState.NextNpcId)), Read<WorldCalendar>(nameof(WorldState.Calendar))!, Life);
-        return creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))];
+        return new LinePast(creatures.Count == 0 ? facts : [.. facts.Where(f => !creatures.Contains(f.Id))], people.ToDictionary(p => p.Key, p => (p.Value.Name, p.Value.BirthDate)),
+            people.ToDictionary(p => p.Key, p => p.Value.City),
+            (Read<List<StoredCity>>(nameof(WorldState.Cities)) ?? []).ToDictionary(c => c.Id, c => (IReadOnlySet<FactId>)(c.CanonSlots ?? []).Select(s => s.OriginFactId).ToHashSet()),
+            Read<StoredTravelers>(nameof(WorldState.Multiverse))?.Travelers ?? []);
     }
 
-    private sealed record StoredPerson(NpcId Id, WorldDate? DeathDate);
+    private sealed record StoredPerson(NpcId Id, string Name, WorldDate BirthDate, WorldDate? DeathDate, CityId City);
+    private sealed record StoredCity(CityId Id, List<ReportState>? CanonSlots);
+    private sealed record StoredTravelers(List<TravelerLink>? Travelers);
 }

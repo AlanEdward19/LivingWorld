@@ -88,6 +88,16 @@ func _init() -> void:
 	_build_audit_tab()
 
 
+## #1167: este mundo tem linhas do tempo, e quem administra vai a qualquer dia e a qualquer linha por aqui.
+func offer_lines(action: Callable) -> void:
+	var lines := Button.new()
+	lines.text = "Linhas do tempo"
+	lines.tooltip_text = "Voltar a um dia, mudar de linha, comparar e apagar"
+	lines.pressed.connect(action)
+	actor_input.get_parent().add_child(lines)
+	actor_input.get_parent().move_child(lines, 1)
+
+
 func open() -> void:
 	is_open = true
 	visible = true

@@ -69,6 +69,7 @@ var day_cycle
 var minimap
 var toasts
 var sky_life
+var incursion_sky ## #912
 var ambience
 var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
@@ -88,6 +89,7 @@ var creator ## AD-197q: criador de personagem pelo motor
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
 var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
+var clash_banner: Label ## #695: outro universo vem vindo, e quanto falta
 const SPECTATOR_TEXT := "Modo espectador: você vê o mundo como ele é (a verdade, não o que alguém acredita). Nada aqui age no mundo."
 var admin_window
 var family_builder
@@ -156,6 +158,7 @@ var quick_start := false
 var quick_entered := false ## a entrada do início rápido terminou (entrou no corpo ou desistiu)
 signal quick_entry_done
 var resume_body := false ## #273: veio do Continuar: ao abrir, reencarna o corpo da última sessão (guardado nas preferências), sem escolher de novo
+var date_known := true ## #1167: falso = quem você conduz caiu em outro tempo e ainda não sabe que dia é
 var arrival := {} ## #695: {npcId, text, view}: este App nasceu de uma travessia (o servidor já pôs o jogador no corpo que chegou)
 var multiverse ## #695: MultiverseGate
 var settled := false ## #695: a entrada terminou (mundo desenhado e, se houver, corpo enquadrado)
@@ -302,6 +305,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	loading.set_stage(AppUi.LoadingScreen.RECEIVING) # #536: a barra anda com o trabalho de verdade
 	await stream.subscribe("World")
 	mark_entry("mundo")
+	incursion_sky.start(api)
 
 
 ## #179: quem joga agora, para a ficha de um objeto; "" quando só se observa.
@@ -442,6 +446,7 @@ func _on_clock_status(status: Dictionary) -> void:
 	SpeedFeel.heard(self, float(status.worldScale) if status.get("worldScale") != null else 1.0)
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
+	incursion_sky.heard(status.get("incursion") == true) # #912
 	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
@@ -617,6 +622,12 @@ static func hours_per_second(status: Dictionary) -> float:
 	return float(status.get("ticksPerSecond", 1.0)) / DevSteps.ReelSteps.pace
 
 
+func set_date_known(known: bool) -> void:
+	if known != date_known:
+		date_known = known
+		_update_time_label()
+
+
 func _update_time_label(status: Dictionary = {}) -> void:
 	var s: Dictionary = status if not status.is_empty() else clock_panel.status
 	if s.is_empty():
@@ -625,11 +636,12 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	var weather := Season.hud_text(store.climate) if store != null else ""
 	# #557: o ano também sai da data mostrada (a partir de 1, `calendar_text.gd`) e do mesmo relógio do dia e da hora: na virada do ano,
 	# no pulo, o `year` do status ficava para trás do "Mês 1 · Dia 1"
-	time_label.text = "Ano %d · Mês %d · Dia %d · %s · %s%s" % [date.year, date.month, date.day, day_cycle.clock_text(),
+	var day: String = ("Ano %d · Mês %d · Dia %d" % [date.year, date.month, date.day]) if date_known else "Que dia é hoje?"
+	time_label.text = "%s · %s · %s%s" % [day, day_cycle.clock_text(),
 		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
-		player_frame.set_clock("Dia %d · %s · %s%s%s" % [date.day, day_cycle.clock_text(), day_cycle.phase_name(),
+		player_frame.set_clock("%s · %s · %s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", day_cycle.clock_text(), day_cycle.phase_name(),
 			(" · " + weather) if weather != "" else "", player_suffix(s, player_frame.clock_state())])
 
 
@@ -805,6 +817,7 @@ func _on_events(events: Array) -> void:
 		registry.remember_event(event)
 		toasts.record(registry.event_title(event)) # #222: acontecimento não vira aviso no meio da tela; a lista conta os novos
 		world_view.events.add(event)
+		multiverse.note(event)
 		ids.append(int(event.id))
 	if timeline != null:
 		timeline.refresh()
@@ -1561,6 +1574,8 @@ var _curtain_tween: Tween
 ## O corpo encarnado: a câmera o segue em 3ª pessoa e o HUD mostra os poderes que ele porta.
 func _drive(id: int) -> void:
 	_take_body(id)
+	if multiverse != null:
+		multiverse.watch_date()
 	await _load_powers(id)
 
 
@@ -1706,6 +1721,7 @@ func _end_glide() -> void:
 
 ## Saiu do personagem: a câmera volta à isométrica do espectador e para de segui-lo.
 func player_released() -> void:
+	set_date_known(true) # #1167: quem não sabia era ele
 	if _glide_t >= 0.0: # #252: saiu no meio do deslize da troca de corpo
 		_glide_t = -1.0
 		if _glide_anchor != null and is_instance_valid(_glide_anchor):
@@ -1842,7 +1858,8 @@ func aim_point() -> Vector2:
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
-	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest"}
+	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
+	"tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo

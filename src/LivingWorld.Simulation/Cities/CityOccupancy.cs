@@ -467,17 +467,21 @@ public static class CityOccupancy
 
     /// <summary>AD-184: até <paramref name="max"/> lotes de rua possíveis no degrau <paramref name="level"/>, do mais perto do largo
     /// para fora (a mesma ordem de <see cref="FindPlacement"/>), para quem constrói escolher entre eles pelo que pesa para ela
-    /// (água, mercado, trabalho, foro). Só lê o chão: não marca o passe, então a busca de sempre não muda.</summary>
+    /// (água, mercado, trabalho, foro). Só lê o chão: não marca o passe, então a busca de sempre não muda.
+    /// <paramref name="barren"/> guarda, de uma família para a seguinte, as plantas para as quais não há lote nenhum: a cidade cheia responde a todas as que se apertam nela com
+    /// uma varredura só (#691). Quem chama o esvazia quando o chão muda.</summary>
     internal static List<(CellCoord Origin, int Croft, int Orientation)> CandidateLots(
         WorldState world, City city, CityBounds bounds, BuildingId id, int buildingTypeId, int orientation, LotProfile profile,
-        int level, int max, IReadOnlyList<CellCoord>? anchors = null, BuildingShape? shape = null)
+        int level, int max, IReadOnlyList<CellCoord>? anchors = null, BuildingShape? shape = null, HashSet<(CityId City, ulong Plan)>? barren = null)
     {
         var found = new List<(CellCoord Origin, int Croft, int Orientation)>();
         var network = CityStreets.Of(world, city);
         if (network.Count == 0 || level >= PlacementPolicy.StreetLevels) return found;
-        var ground = Barred(world, city, network, GroundOfCity(world, city, bounds, id));
         var options = OptionsOf(id, buildingTypeId, orientation, choose: true, shape);
         var layout = world.CityRules.EffectiveLayout();
+        var plan = (city.Id, LotPlanner.Key(options, layout, profile, level));
+        if (barren?.Contains(plan) == true) return found;
+        var ground = Barred(world, city, network, GroundOfCity(world, city, bounds, id));
         // um candidato por trecho da rede, espalhados do largo para fora (o primeiro é o lote de sempre)
         int perStreet = (layout.MaxFrontYardCells() + 1) * options.Length;
         int total = network.Count * perStreet;
@@ -494,6 +498,11 @@ public static class CityOccupancy
                 if (!found.Exists(l => Math.Max(Math.Abs(l.Origin.X - lot.Origin.X), Math.Abs(l.Origin.Y - lot.Origin.Y)) < 3)) { found.Add(lot); taken++; }
                 start = Math.Max(at + 1, start + (order is null ? stride : perStreet));
             }
+        }
+        if (LotPlanner.Find(ground, network, world.Map, layout, options, profile, level, 0, out _) is null)
+        {
+            barren?.Add(plan);
+            return found; // nenhum candidato da rede inteira serve: procurar de novo a partir de cada lugar que pesa daria o mesmo
         }
         Sample(null, max);
         // perto de cada lugar que pesa para quem constrói (o trabalho, a fonte): os lotes de rua mais perto dele primeiro

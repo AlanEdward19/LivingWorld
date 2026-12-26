@@ -23,12 +23,20 @@ public static class Passages
 
     /// <summary>A passagem de uma travessia em curso. Se o cenário deixou de a declarar, as etapas que faltam não duram nem se interrompem.</summary>
     public static PassageRules RulesOf(WorldState world, OngoingCrossing crossing) =>
-        crossing.Rules ?? world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == crossing.Passage) ?? new PassageRules { Id = crossing.Passage };
+        crossing.Rules ?? RulesOf(world, crossing.Passage) ?? new PassageRules { Id = crossing.Passage };
+
+    internal static PassageRules? RulesOf(WorldState world, string id) =>
+        id == PassageRules.Plain.Id ? PassageRules.Plain : world.Multiverse!.Rules.Passages?.FirstOrDefault(p => p.Id == id);
+
+    /// <summary>A passagem de <paramref name="npc"/> por este meio: a que o cenário declara ou, se alguém o conduz, a comum (#1167). Nulo = na hora.</summary>
+    internal static PassageRules? For(WorldState world, Npc npc, string? power, int? resource) =>
+        world.Multiverse is not { } state ? null : state.Rules.PassageOf(power, resource) ?? (npc.ControllerId is null ? null : PassageRules.Plain);
 
     /// <summary>Por que <paramref name="npc"/> não pode começar agora, com o preparo somado ao que o próprio poder ainda vai cobrar
     /// (<paramref name="price"/>); nulo = pode.</summary>
     internal static string? Refusal(WorldState world, TickContext ctx, Npc npc, PassageRules passage, string source, IReadOnlyList<string> price) =>
         world.Multiverse!.OngoingOf(npc.Id) is not null || world.Multiverse.Requests.Any(r => r.Npc == npc.Id) ? "Multiverse: já há uma travessia aberta"
+        : Impacts.Down(world, npc) ? "Multiverse: quem foi derrubado não abre passagem: espere levantar"
         : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
@@ -39,11 +47,18 @@ public static class Passages
         if (world.Multiverse!.OngoingOf(npc.Id) is not null) return;
         long now = world.CurrentDate.TotalMilliseconds;
         StandStill(world, ctx, npc);
+        AtOwnPace(world, npc);
         var state = world.TouchMultiverse();
         var crossing = new OngoingCrossing(npc.Id, state.TakeCrossingNumber(), passage.Id, source, PassageStep.Prepare, now, now, PlayerGround.PoseOf(world, npc),
             npc.Health, toMs, toSeed, lineName, artifact);
         Enter(world, ctx, npc, crossing, PassageStep.Prepare, now);
         Start(world, ctx, npc.Id, now);
+    }
+
+    /// <summary>A 300× as etapas de quem joga passariam num piscar: o hospedeiro volta o tempo a 1×, como na campainha (#272).</summary>
+    private static void AtOwnPace(WorldState world, Npc npc)
+    {
+        if (npc.ControllerId is not null) world.SlowRequested = true;
     }
 
     /// <summary>O uso de <paramref name="power"/> que abriu a passagem acabou de cobrar do corpo (#1158): essa ferida é preço, não agressão. Se matou, ela não começou.</summary>
@@ -59,6 +74,16 @@ public static class Passages
     {
         if (world.Multiverse?.OngoingOf(npc.Id) is not { PausedMs: null } crossing) return "Não há travessia em curso.";
         return Break(world, ctx, npc, crossing, BreakCause.GiveUp) ? null : "Agora já não dá para voltar atrás.";
+    }
+
+    /// <summary>#691: o lugar para onde ela se abria deixou de existir: não é culpa de quem a abria, e o que ela cobrou volta inteiro, diga o dado o que disser das interrupções.</summary>
+    public static bool Unmake(WorldState world, TickContext ctx, OngoingCrossing crossing)
+    {
+        if (crossing.Step == PassageStep.Arrive || world.FindNpc(crossing.Npc) is not { IsAlive: true } npc) return false;
+        End(world, crossing);
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, 0, true, crossing.Paid));
+        CrossingRoll.CallOff(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null), CrossingRefusal.Gone);
+        return true;
     }
 
     /// <summary>Está atravessando, ou correndo por causa de quem atravessa: a rotina espera.</summary>
@@ -83,6 +108,11 @@ public static class Passages
             return;
         }
         string[] parts = payload.Split('|');
+        if (parts[0] == LostInTime.OverheardEvent)
+        {
+            LostInTime.Lived(world, new NpcId(long.Parse(parts[1], CultureInfo.InvariantCulture)));
+            return;
+        }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), at = evt.TargetMs;
         if (Current(world, id, number) is not { } crossing) return;
@@ -176,6 +206,7 @@ public static class Passages
             crossing = crossing with { Spent = CrossingMeans.Spend(world, npc, artifact, attempt.Result)?.Id };
         if (attempt.Opened) return crossing with { Rolled = attempt };
         End(world, crossing);
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, null, attempt.Injury, false, crossing.Paid));
         return null;
     }
 
@@ -213,12 +244,13 @@ public static class Passages
         return Leaves(world, ctx, npc, crossing, rules) && Break(world, ctx, npc, crossing, BreakCause.GiveUp);
     }
 
-    /// <summary>Alguém acabou de segurar quem atravessa: não espera a próxima olhada. Verdadeiro se isso a interrompeu.</summary>
+    /// <summary>Alguém acabou de segurar ou de derrubar (#1191) quem atravessa: não espera a próxima olhada. Verdadeiro se isso a interrompeu.</summary>
     internal static bool OnHeld(WorldState world, TickContext ctx, Npc npc) =>
         world.Multiverse?.Ongoing is not null && world.Multiverse.OngoingOf(npc.Id) is { PausedMs: null } crossing && HeldByOther(world, npc)
             && Break(world, ctx, npc, crossing, BreakCause.Held);
 
-    private static bool HeldByOther(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value;
+    /// <summary>Seguro por alguém, ou arrancado do lugar por um impacto (#1191): não é ele que desiste.</summary>
+    private static bool HeldByOther(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value || Impacts.Down(world, npc);
 
     /// <summary>Sem forças (dormiu, desmaiou) ou, enquanto a passagem ainda se faz, sem o poder ou o objeto que a abre.</summary>
     private static bool Drained(WorldState world, Npc npc, OngoingCrossing crossing) =>
@@ -239,16 +271,19 @@ public static class Passages
         if (injury > 0) npc.SetHealth(npc.Health - injury);
         if (result.DazeMs > 0) Daze(world, npc, world.CurrentDate.TotalMilliseconds + result.DazeMs);
         ctx.LogEvent(WorldEventKind.PassageBroken, string.Create(CultureInfo.InvariantCulture,
-            $"{npc.Id.Value}|{cause}|{crossing.Step}|{injury}|{(result.Swept ? 1 : 0)}|{(cause == BreakCause.Held ? npc.Combat?.HeldBy ?? 0 : 0)}"), sourceSystem: Crossing.SourceSystem);
+            $"{npc.Id.Value}|{cause}|{crossing.Step}|{injury}|{(result.Swept ? 1 : 0)}|{(cause == BreakCause.Held ? HolderOf(npc) : 0)}"), sourceSystem: Crossing.SourceSystem);
         if (result.Swept)
         {
             Ask(world, npc, crossing, crooked: true, []);
             return true;
         }
         End(world, crossing);
+        if (npc.ControllerId is not null) world.TouchMultiverse().Tell(npc.Id, new PassageEnd(world.CurrentDate.TotalMilliseconds, crossing.Step, cause, injury, result.Refund, crossing.Paid));
         if (result.Refund) CrossingRoll.Refund(world, ctx, npc, new CrossingPrice(crossing.Costs ?? [], crossing.Spent is { } spent ? new Domain.Geography.ResourceType(spent) : null));
         return true;
     }
+
+    private static long HolderOf(Npc npc) => npc.Combat is not { } combat ? 0 : combat.HeldBy != npc.Id.Value ? combat.HeldBy : combat.Thrown?.By ?? 0;
 
     /// <summary>Tonto: não sai do lugar até <paramref name="untilMs"/> (quem o prende é ele mesmo).</summary>
     private static void Daze(WorldState world, Npc npc, long untilMs)
@@ -273,6 +308,7 @@ public static class Passages
     /// <summary>A última etapa, já no universo de destino: a tontura de quem chegou, com quem está em volta percebendo.</summary>
     internal static void Land(WorldState world, TickContext ctx, Npc body, PassageRules rules)
     {
+        AtOwnPace(world, body);
         long now = world.CurrentDate.TotalMilliseconds;
         if (rules.Arrive.Ms > 0) Daze(world, body, now + rules.Arrive.Ms);
         Enter(world, ctx, body, new OngoingCrossing(body.Id, world.TouchMultiverse().TakeCrossingNumber(), rules.Id, "", PassageStep.Arrive, now, now,
@@ -300,6 +336,7 @@ public static class Passages
     /// <summary>Dado por morto fora do mundo, ou levado para outro universo no meio dela: ninguém volta para acabá-la.</summary>
     internal static void Drop(WorldState world, NpcId npc)
     {
+        LostInTime.Forget(world, npc);
         if (world.Multiverse?.OngoingOf(npc) is { } crossing) End(world, crossing);
     }
 }

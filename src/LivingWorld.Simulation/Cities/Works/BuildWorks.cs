@@ -167,6 +167,7 @@ public static class BuildWorks
         Dictionary<BuildingId, int>? tenants = null;
         Dictionary<BuildingId, long>? host = null;
         HashSet<long>? building = null;
+        var barren = new HashSet<(CityId City, ulong Plan)>(); // o que a cidade já não comporta, até o chão mudar
         foreach (var household in world.Households)
         {
             if (world.Calendar.WeekdayOf(household.Id.Value + day) != 0 || household.IsEmpty || household.PendingRelocationCity is not null) continue;
@@ -200,7 +201,9 @@ public static class BuildWorks
             // #171: ninguém assina aluguel nem compra pelo corpo possuído; a casa que custa vira proposta
             if (asked is not null && world.TenureOn && BestVacant(world, city, household, tenants, members, asked) is { } priced)
                 LivingWorld.Simulation.Players.LifeOfferActs.AskHouse(world, asked, priced.House, priced.Deal);
-            if (StartHouse(world, ctx, city, household, members)) building.Add(household.Id.Value);
+            if (!StartHouse(world, ctx, city, household, members, barren: barren)) continue;
+            building.Add(household.Id.Value);
+            barren.Clear();
         }
     }
 
@@ -318,7 +321,7 @@ public static class BuildWorks
         public long Means { get; set; }
     }
 
-    private static bool IsHouseType(WorldState world, int typeId) =>
+    internal static bool IsHouseType(WorldState world, int typeId) =>
         typeId == LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId
         || (world.CityCatalog.BuildingRecipes.TryGetValue(typeId, out var r) && r.HousingCapacityProvided > 0 && r.Workplace is null
             && r.Lodging is null);
@@ -350,7 +353,8 @@ public static class BuildWorks
     /// <summary>Abre a obra da casa: o lote pelo perfil da família (ofício, tamanho, meios), o quintal só se ela pode pagar o foro da
     /// terra dele (senão o lote sem quintal), o material comprado se alguém vende e ela pode pagar (senão buscado na natureza) e as
     /// horas = casa + quintal + material. O canteiro ocupa o lote desde já.</summary>
-    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members, long? by = null, HouseQuote? quote = null)
+    internal static bool StartHouse(WorldState world, TickContext ctx, City city, Household household, List<Npc> members, long? by = null, HouseQuote? quote = null,
+        HashSet<(CityId City, ulong Plan)>? barren = null)
     {
         if ((by ?? OrdererOf(world, household, members)) is not { } orderer) return false;
         var rules = world.StreetRules;
@@ -388,7 +392,7 @@ public static class BuildWorks
             shape = option;
             candidate = new Building(candidate.Id, city.Id, typeId, now, shape: shape);
             for (int level = 0; level <= 1; level++)
-                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape))
+                foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, typeId, 0, profile, level, rules.LotChoices, places.Anchors(world), shape, barren))
                 {
                     int area = CroftArea(candidate, lot.Orientation, lot.Croft);
                     long lotFee = rules.CroftFeeDaysPerCell * dayWage * area;

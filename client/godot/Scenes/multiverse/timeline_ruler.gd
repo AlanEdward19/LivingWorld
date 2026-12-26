@@ -13,6 +13,7 @@ const LABEL_ROWS := 3
 const STEPS := [1, 5, 10] ## dias; depois meses e anos
 
 var calendar := {"hours": 24, "days": 30, "months": 12}
+var dated := true ## #1167: falso = quem olha não sabe que dia é: a régua conta para trás a partir de agora
 var instants: Array[int] = [] ## em ordem
 var facts: Array = []
 var branches: Array = [] ## {atMs, name}
@@ -143,7 +144,7 @@ func _gui_input(event: InputEvent) -> void:
 			var entry := fact_at(event.position)
 			if entry != hover:
 				hover = entry
-				tooltip_text = "%s\n%s" % [Words.fact(entry), Words.date(int(entry.atMs), calendar)] if not entry.is_empty() else ""
+				tooltip_text = "%s\n%s" % [Words.fact(entry), Words.date(int(entry.atMs), calendar) if dated else "há " + Words.span(now_ms - int(entry.atMs), calendar)] if not entry.is_empty() else ""
 				queue_redraw()
 	elif event is InputEventKey and event.pressed:
 		match event.keycode:
@@ -247,11 +248,13 @@ func _draw_dates(font: Font) -> void:
 		if (to_ms - from_ms) / candidate * 104.0 <= room:
 			step = candidate
 			break
-	var at := ceilf(from_ms / step) * step
+	var at := ceilf(from_ms / step) * step if dated else now_ms - floorf((now_ms - from_ms) / step) * step
 	while at <= to_ms:
 		var x := x_of(at)
 		var p := Words.parts(int(at), calendar)
 		var text := "ano %d" % p.year if step >= year or (p.month == 1 and p.day == 1) else ("mês %d" % p.month if step >= month else "%d/%d" % [p.day, p.month])
+		if not dated:
+			text = "" if at >= now_ms else "há " + Words.span(int(now_ms - at), calendar)
 		draw_line(Vector2(x, LINE_Y), Vector2(x, LINE_Y + 9.0), Color(1, 1, 1, 0.35), 1.0)
 		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
 		at += step

@@ -6,6 +6,7 @@ using LivingWorld.Infrastructure;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Engine;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Multiverse;
 
 namespace LivingWorld.Api.Multiverse;
@@ -17,7 +18,7 @@ public sealed partial class MultiverseService
 
     /// <summary>O que há no instante a que <paramref name="toMs"/> leva (ou no universo <paramref name="universeId"/>) e o que a passagem custa a quem
     /// <paramref name="playerId"/> conduz. Só lê: nada é sorteado, cobrado nem gravado. Montar o instante do disco fica fora do portão.</summary>
-    public Outcome<PreviewView> Preview(long? toMs, Guid? universeId, string? playerId)
+    public Outcome<PreviewView> Preview(long? toMs, Guid? universeId, string? playerId, string? powerId = null)
     {
         Guid here;
         long? at = null;
@@ -42,7 +43,7 @@ public sealed partial class MultiverseService
                 now = new LineDigest(world);
                 _library.CloseIdleFiles();
             }
-            var voyager = playerId is null ? null : VoyagerOf(playerId);
+            var voyager = playerId is null || VoyagerOf(playerId) is not { } body ? null : body with { PowerId = powerId };
             var npc = voyager is null ? null : world.FindNpc(voyager.Npc);
             if (npc is not null) known = [.. world.Relationships.Keys.Where(k => k.From == npc.Id).Select(k => k.To.Value)];
             Guid? home = npc is not null && world.Multiverse!.LinkOf(npc.Id) is { } link ? registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed)?.Id : null;
@@ -77,19 +78,22 @@ public sealed partial class MultiverseService
     private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs)
     {
         var rules = world.Multiverse!.Rules;
-        var means = CrossingMeans.Of(world, npc, jump: toMs is not null);
+        var means = CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId);
         var power = means?.PowerId is { } id ? world.Extraordinary.Descriptors.FirstOrDefault(d => d.Id == id) : null;
-        var passage = means?.PassageIn(world);
+        var passage = means?.PassageIn(world, npc);
         int difficulty = CrossingRoll.Difficulty(world, toMs, npc);
         double Chance(ResolutionResult result) => CrossingRoll.Chance(result, difficulty);
         string? refusal = Unfit(world, voyager, out _, out _)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
-                : power is not null && ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power.Id, [.. power.Costs, .. passage?.Prepare.Costs ?? []]) is not null
+                : ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId),
+                    [.. power?.Costs ?? [], .. passage?.Prepare.Costs ?? []]) is not null // o mesmo que o motor soma ao começar
                     ? "Você não tem agora o que a passagem cobra. Veja o custo e se recupere antes." : null);
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
             means?.Artifact?.Consumed ?? false, power is null ? [] : CostsOf(world, npc, power, passage), power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
-            Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays);
+            Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays,
+            passage is null ? [] : StepsOf(passage),
+            power is null ? null : PowerPriceView.OfUse(world, ContextOf(world, new BufferingWorldEventSink()), npc, power));
     }
 }

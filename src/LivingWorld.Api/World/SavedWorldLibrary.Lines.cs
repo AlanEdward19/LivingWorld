@@ -26,6 +26,15 @@ public sealed partial class SavedWorldLibrary
     /// <summary>#690: um mundo acabou de ser apagado.</summary>
     public Action<Guid>? Deleted { get; set; }
 
+    /// <summary>#691: antes de trocar ou apagar um mundo, espera o trabalho curto que segura o arquivo dele (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Settling { get; set; }
+
+    /// <summary>#691: antes do save final, o trabalho em curso acaba: fechar nunca muda a história (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Closing { get; set; }
+
+    /// <summary>#691: um mundo salvo acabou de ser aberto pelo menu (chamado sem o <see cref="Gate"/>).</summary>
+    public Action? Opened { get; set; }
+
     private void RefuseIfMoving()
     {
         if (Moving?.Invoke() is { } why) throw new WorldBusyException(why);
@@ -132,7 +141,8 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (!_info.ContainsKey(id)) return null;
-            FinishDailySave(wait: true);
+            // o último instante de um universo parado não depende do save do dia do aberto, que ainda se codifica: esperar por ele aqui prenderia o portão, e o mundo com ele
+            if (ms is not null || _dailySave?.Info.WorldId == id) FinishDailySave(wait: true);
             if (ms is not { } until) return Open(id).Runner.Read();
             var instant = Instants(id).LastOrDefault(i => i.Tick * WorldMillis.PerHour <= until, (-1, default));
             return instant.Tick < 0 ? null : Open(instant.Owner).Runner.Read(instant.Tick);
@@ -147,7 +157,17 @@ public sealed partial class SavedWorldLibrary
             if (id == _current) throw new InvalidOperationException("o universo aberto não é lido do disco");
             Open(id).Runner.Adopt(restored);
             ApplyStoredName(id, restored.World);
+            Adopted?.Invoke(id);
         }
+    }
+
+    /// <summary>#691: um universo parado foi montado do disco: outra cópia dele que ainda estivesse na memória já não vale. Chamado com o <see cref="Gate"/>.</summary>
+    internal Action<Guid>? Adopted { get; set; }
+
+    /// <summary>#691: <paramref name="world"/>, montado na memória, ainda é o que está salvo de <paramref name="id"/>?</summary>
+    public bool IsSaved(Guid id, WorldState world)
+    {
+        lock (Gate) return id != _current && _info.ContainsKey(id) && Open(id).Runner.IsAt(world.CurrentDate.TotalHours);
     }
 
     /// <summary>O mundo gravado de um universo parado, montado à parte.</summary>
@@ -192,11 +212,19 @@ public sealed partial class SavedWorldLibrary
 
     /// <summary>Troca o universo aberto por <paramref name="world"/>, já montado, vivido até a hora certa e gravado (<see cref="SaveDormant"/>). O de
     /// antes é gravado e sai da memória; pausa e velocidade seguem como estavam (atravessar não é abrir outro save).</summary>
-    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock)
+    /// <param name="leaving">#691: o de antes acabou, e quem o faz acabar o grava ao lado: ele não é gravado aqui, e o que viveu desde o último save vai para este buffer.</param>
+    /// <param name="news">O que o novo viveu antes de abrir e ainda não gravou.</param>
+    public void Switch(Guid id, WorldState world, WorldHost host, WorldClock clock, BufferingWorldEventSink? leaving = null, BufferingWorldEventSink? news = null)
     {
         lock (Gate)
         {
-            Save(host.Current);
+            if (leaving is null) Save(host.Current);
+            else
+            {
+                var since = leaving.DrainAll(); // o que ele viveu no fim vem depois do dia que ainda estava por gravar
+                foreach (var evt in _sink.DrainAll().Concat(since)) leaving.Record(evt);
+            }
+            foreach (var evt in news?.DrainAll() ?? []) _sink.Record(evt);
             Open(id);
             _current = id;
             host.Replace(world, clock);
@@ -233,6 +261,24 @@ public sealed partial class SavedWorldLibrary
     internal void KeepOpen(Guid? id) { lock (Gate) _kept = id is { } kept ? _info.GetValueOrDefault(kept)?.Line?.FileId ?? kept : null; }
 
     private Guid? _kept;
+    private HashSet<Guid> _held = [];
+
+    /// <summary>#691: os arquivos destes ficam abertos até a próxima chamada: há mundos deles montados, à espera de abrir ou de acabar.</summary>
+    internal void HoldOpen(params Guid?[] ids) { lock (Gate) _held = [.. ids.OfType<Guid>().Select(id => _info.GetValueOrDefault(id)?.Line?.FileId ?? id)]; }
+
+    /// <summary>#691: espera o save do dia de <paramref name="id"/> (nulo = de qualquer mundo), se ainda se codifica, sem prender o <see cref="Gate"/> enquanto isso.</summary>
+    internal void WaitDaySave(Guid? id = null)
+    {
+        while (true)
+        {
+            lock (Gate)
+            {
+                if (_dailySave is not { } save || (id is { } only && save.Info.WorldId != only)) return;
+                FinishDailySave();
+            }
+            Thread.Sleep(2);
+        }
+    }
 
     /// <summary>Universo parado não segura arquivo aberto: sobra a ficha dele no catálogo.</summary>
     public void CloseIdleFiles()
@@ -241,13 +287,19 @@ public sealed partial class SavedWorldLibrary
         {
             if (_directory is null) return; // em memória o banco É a conexão
             var inUse = _info.GetValueOrDefault(_current)?.Line?.FileId ?? _current;
-            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept).ToArray())
+            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray())
             {
                 foreach (var line in _entries.Where(e => ReferenceEquals(e.Value.Context, entry.Context)).Select(e => e.Key).ToArray()) _entries.Remove(line);
                 entry.Context.Dispose();
                 entry.Connection.Dispose();
             }
         }
+    }
+
+    /// <summary>Apaga uma linha recém-aberta a que ninguém chegou, no meio da própria travessia (<see cref="Delete"/> a recusaria: há uma em curso).</summary>
+    internal bool DropLine(Guid id)
+    {
+        lock (Gate) return id != _current && _info.GetValueOrDefault(id)?.Line is not null && DeleteLine(id) == 204;
     }
 
     private int DeleteLine(Guid id)

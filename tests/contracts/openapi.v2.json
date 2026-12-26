@@ -574,6 +574,17 @@
         ],
         "type": "object"
       },
+      "EndIncursionRequest": {
+        "properties": {
+          "outcomeId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcomeId"
+        ],
+        "type": "object"
+      },
       "EnterRequest": {
         "properties": {
           "asPlayer": {
@@ -592,6 +603,21 @@
           "playerId": {
             "type": [
               "null",
+              "string"
+            ]
+          },
+          "powerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seenDeathPercent": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
               "string"
             ]
           },
@@ -861,6 +887,21 @@
               "string"
             ]
           },
+          "powerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "seenDeathPercent": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
           "toMs": {
             "format": "int64",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -873,6 +914,30 @@
         "required": [
           "toMs"
         ],
+        "type": "object"
+      },
+      "MendIncursionRequest": {
+        "properties": {
+          "amount": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
+          "playerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
         "type": "object"
       },
       "NpcDirectoryItem": {
@@ -2069,6 +2134,43 @@
         "required": [
           "deltaMs"
         ],
+        "type": "object"
+      },
+      "StartIncursionRequest": {
+        "properties": {
+          "asPlayer": {
+            "default": false,
+            "type": "boolean"
+          },
+          "causeId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "force": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "universeId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
         "type": "object"
       },
       "StartWorldRequest": {
@@ -3870,6 +3972,102 @@
         ]
       }
     },
+    "/multiverse/incursions": {
+      "get": {
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      },
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartIncursionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/incursions/{id}/end": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndIncursionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/incursions/{id}/mend": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MendIncursionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/multiverse/jobs/current": {
       "get": {
         "responses": {
@@ -3955,6 +4153,27 @@
         ]
       }
     },
+    "/multiverse/known": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
     "/multiverse/preview": {
       "get": {
         "parameters": [
@@ -3981,6 +4200,13 @@
           {
             "in": "query",
             "name": "playerId",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "powerId",
             "schema": {
               "type": "string"
             }
@@ -4017,6 +4243,13 @@
                 "integer",
                 "string"
               ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "playerId",
+            "schema": {
+              "type": "string"
             }
           }
         ],

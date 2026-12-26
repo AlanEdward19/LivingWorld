@@ -412,6 +412,7 @@ public static partial class SocialInteractions
         }
 
         Illness.OnContact(world, ctx, actor, target, "talk", now); // #321: a conversa aceita é contato (o sorteio do contágio é deste evento, não por tick)
+        LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, actor, target); // #1167: quem caiu de outro tempo descobre que dia é
         if (def.Joint is { } joint) return StartJoint(world, ctx, catalog, def, joint, actor, target, now, jointMs: jointMs); // #393: jointMs > 0 encurta a atividade (o carinho da hora de deitar)
 
         if (def.CompatibleWithUse && actorSits) // #261: sentado, a conversa leve vale na hora e o uso segue (sem andar, sem gesto que tire o corpo do móvel)

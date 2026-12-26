@@ -25,7 +25,8 @@ public sealed class TickLoopService(
     BufferingWorldEventSink sink,
     LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
     LivingWorld.Simulation.Players.PlayerService players,
-    LivingWorld.Api.Players.PlayerCommandGateway playerGateway) : IHostedService
+    LivingWorld.Api.Players.PlayerCommandGateway playerGateway,
+    ILogger<TickLoopService>? log = null) : IHostedService
 {
     private readonly Dictionary<string, LivingScopeState> _lastStates = new();
     private ScopeProjectionFrame? _lastFrame; // AD-172: o NPC que não mudou reaproveita o registro do tick anterior
@@ -44,6 +45,7 @@ public sealed class TickLoopService(
     public Task StartAsync(CancellationToken cancellationToken)
     {
         _cts = new CancellationTokenSource();
+        library.SaveFailed = Refused;
         _loopTask = RunLoopAsync(_cts.Token);
         return Task.CompletedTask;
     }
@@ -56,6 +58,7 @@ public sealed class TickLoopService(
             try { await _loopTask.WaitAsync(cancellationToken); }
             catch (OperationCanceledException) { }
         }
+        library.SaveFailed = null;
     }
 
     /// <summary>#248: o ritmo é por PRAZO (<see cref="LoopPacer"/>), não "ciclo + espera": a espera de 1/tps depois de um ciclo que demora c ms
@@ -91,7 +94,11 @@ public sealed class TickLoopService(
 
     private void RunLockedCycle()
     {
-        library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
+        Saving(() =>
+        {
+            library.FinishDailySave(); // #156: o save diário já codificado entra no banco aqui, também com o mundo em pausa
+            library.SaveRefused(worldHost.Current);
+        });
         if (simulationHost.IsPaused)
         {
             long seen = Clock.GetTimestamp();
@@ -117,15 +124,24 @@ public sealed class TickLoopService(
         // AD-197c: o ritmo do mundo escolhe o Δ (fino com jogador, uma hora sem ninguém ou acelerado); o fim do pulo de tempo e a troca
         // de Δ vão para o registro do jogador e para o disco, como os comandos. O save diário só na virada da hora 0
         int recorded = players.Log.Count;
-        var plan = simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs));
+        var plan = library.DuringLoop(() => simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs)));
         foreach (var record in players.Log.Since(recorded)) playerGateway.Log.Append(record);
         // no tempo real (20 ticks por segundo) a projeção sai no máximo ~5 vezes por segundo real e sempre na hora cheia
         long every = Math.Max(1, (long)Math.Round(plan.TicksPerSecond / 5));
         if (world.CurrentDate.MillisecondOfHour == 0 || ++_cycles % every == 0)
             PublishDeltas(world);
         if (world.CurrentDate.MillisecondOfHour == 0 && world.CurrentDate.TotalHours % 24 == 0)
-            library.SaveDaily(world);
+            Saving(() => library.SaveDaily(world));
     }
+
+    /// <summary>Um save que o banco recusou não derruba o laço (o mundo pararia para sempre, calado): fica no log, e <see cref="SavedWorldLibrary.SaveRefused"/> tenta de novo.</summary>
+    private void Saving(Action save)
+    {
+        try { save(); }
+        catch (Exception e) { Refused(e); }
+    }
+
+    private void Refused(Exception e) => log?.LogError(e, "O save do mundo foi recusado; ele se grava de novo em instantes");
 
     /// <summary>Publica o delta dos escopos com assinante para o estado atual do mundo. Público para que
     /// <c>step</c> e <c>advance-year</c> (que avançam o relógio fora do laço) também avisem os clientes.</summary>

@@ -23,14 +23,9 @@ public sealed partial class PlayerService
     /// <summary>Por que o último pulo acabou (golpe, fogo, fome, sede, chamado, hora, descansado...); o cliente mostra.</summary>
     public string? LastWakeReason { get; private set; }
 
-    /// <summary>Quantos jogadores estão no mundo agora: corpos vivos com controlador.</summary>
-    public static int PlayersPresent(WorldState world)
-    {
-        int count = 0;
-        foreach (var npc in world.Npcs)
-            if (npc.IsAlive && npc.ControllerId is not null) count++;
-        return count;
-    }
+    /// <summary>Quantos jogadores estão no mundo agora: corpos vivos com controlador. #1246: não percorre ninguém (o laço pergunta a cada ciclo) e pode ser
+    /// lido sem a trava do mundo.</summary>
+    public static int PlayersPresent(WorldState world) => world.AliveNpcIndex.DrivenCount;
 
     /// <summary>#1187: o corpo do único jogador do mundo; nulo sem nenhum ou com mais de um.</summary>
     internal static Npc? SoleBody(WorldState world)

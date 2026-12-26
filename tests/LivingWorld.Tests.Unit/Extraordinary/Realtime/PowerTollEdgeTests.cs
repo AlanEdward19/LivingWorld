@@ -155,7 +155,7 @@ public class PowerTollEdgeTests
         var a = Of(3, Taxed("\"Harms\": [{ \"Harm\": \"wound:100\" }]", "\"multiverse.cross\""), "dom", player: false);
         a.World.UseMultiverse(new MultiverseRules());
         long number = a.World.Multiverse!.NextCrossing;
-        var used = new CrossingMeans("dom", null, null).Use(a.World, a.Ctx, a.Hero, null, out _);
+        var used = new CrossingMeans("dom", null, null).Begin(a.World, a.Ctx, a.Hero, null, null, null);
         Assert.False(a.Hero.IsAlive);
         Assert.False(used.IsSuccess);
         Assert.Contains("npcId", used.Error, StringComparison.Ordinal);

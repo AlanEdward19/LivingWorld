@@ -126,6 +126,24 @@ public static class LifeOffers
     private static void Log(TickContext ctx, WorldEventKind kind, LifeOffer offer, string what) => ctx.LogEvent(kind,
         string.Create(CultureInfo.InvariantCulture, $"{offer.To}|{offer.Kind}|{offer.From ?? 0}|{what}"), sourceSystem: LifeOfferSystem.SystemName);
 
+    /// <summary>#691: <paramref name="npc"/> deixou este universo. O que lhe propuseram, o que ele propôs e o sim que ainda valia entre os dois acabam aqui, sem resposta: ninguém
+    /// casa, muda ou empresta à distância, e a dívida segue de pé. Só a gravidez que esperava o casamento tem o fim que a recusa lhe daria.</summary>
+    internal static void Left(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.LifeOffers is not { } seen) return;
+        long id = npc.Id.Value;
+        string proposer = string.Create(CultureInfo.InvariantCulture, $"|{id}|");
+        foreach (var offer in seen.Open.Where(o => o.To == id || o.From == id).ToList())
+        {
+            world.LifeOfferBook().Open.RemoveAll(o => o.Id == offer.Id);
+            if (world.FindNpc(new NpcId(offer.To)) is { } to) LifeOfferActs.Released(world, ctx, to, offer);
+            Log(ctx, WorldEventKind.LifeProposalAnswered, offer, "partiu");
+        }
+        if (seen.Answers.Exists(Bound)) world.LifeOfferBook().Answers.RemoveAll(Bound);
+
+        bool Bound(LifeAnswer a) => a.Npc == id || a.Key.Contains(proposer, StringComparison.Ordinal);
+    }
+
     /// <summary>A hora das propostas: avisa as novas (e pede o tempo a 1×), vence as que passaram do prazo e solta as de quem o jogador largou (a vida volta a decidir por ele).</summary>
     internal static void Hour(WorldState world, TickContext ctx)
     {

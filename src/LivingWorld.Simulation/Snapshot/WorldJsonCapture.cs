@@ -298,6 +298,23 @@ internal sealed class WorldJsonCapture : IDisposable
         }
     }
 
+    /// <summary>O texto do snapshot inteiro, dos bytes já copiados: não lê o mundo nem o que o cache dele guarda por derivar.</summary>
+    public string Text()
+    {
+        using var text = new MemoryStream(_persistent.WrittenMemory.Length * 2);
+        text.WriteByte((byte)'{');
+        for (int i = 0; i < Metas.Length; i++)
+        {
+            if (_where[i] is not (InPersistent or InCache)) continue;
+            if (text.Length > 1) text.WriteByte((byte)',');
+            text.Write(Metas[i].HashPrefix);
+            text.Write(_cached[i] is { } cached ? cached.Bytes : _persistent.WrittenMemory.Slice(_start[i], _length[i]).Span);
+        }
+
+        text.WriteByte((byte)'}');
+        return Encoding.UTF8.GetString(text.GetBuffer(), 0, (int)text.Length);
+    }
+
     public void Dispose()
     {
         foreach (var document in _documents) document?.Dispose();
