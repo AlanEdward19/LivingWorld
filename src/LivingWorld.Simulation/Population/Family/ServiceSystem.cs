@@ -231,7 +231,7 @@ public sealed class ServiceSystem : ISimulationSystem
         npc.SetService(new ServiceState(origin?.Id.Value ?? -1, ctx.CurrentTick, ctx.CurrentTick + world.Calendar.HoursPerYear, ctx.CurrentTick));
         MoveHome(world, ctx, npc, origin, host);
         if (world.FamilyRules.Kin is { ServiceTeaches: true } && head.Profession != ProfessionType.None) npc.AssignMentor(head.Id); // #173
-        ctx.LogEvent(WorldEventKind.ServiceBegan, $"{npc.Id.Value}|{head.Id.Value}|{host.Id.Value}|{origin?.Id.Value ?? 0}", sourceSystem: SystemName);
+        ctx.LogEvent(WorldEventKind.ServiceBegan, $"{npc.Id.Value}|{head.Id.Value}|{host.Id.Value}|{origin?.Id.Value ?? -1}", sourceSystem: SystemName);
     }
 
     /// <summary>Muda de casa; a casa que ele deixa vazia vai com a despensa, que não se perde.</summary>
@@ -389,7 +389,7 @@ public sealed class ServiceSystem : ISimulationSystem
         if (world.FamilyRules.Kin is { ServiceTeaches: true } && npc.Mentor is { } master && world.FindNpc(master)?.Household == npc.Household) npc.ClearMentor();
         double years = (ctx.CurrentTick - state.SinceTick) / (double)world.Calendar.HoursPerYear;
         ctx.LogEvent(WorldEventKind.ServiceEnded,
-            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{npc.Id.Value}|{npc.Household?.Value ?? 0}|{years:F1}|{why}"), sourceSystem: SystemName);
+            string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{npc.Id.Value}|{npc.Household?.Value ?? -1}|{years:F1}|{why}"), sourceSystem: SystemName);
     }
 
     /// <summary>A casa muda de cidade, se desfaz ou perde o último crescido da família: os criados dela voltam para as deles.

@@ -2510,7 +2510,7 @@ const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", 
 	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
-	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
+	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 

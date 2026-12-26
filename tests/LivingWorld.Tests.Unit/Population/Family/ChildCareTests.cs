@@ -459,16 +459,15 @@ public class ChildCareTests
         Assert.Equal(!dependent, child.CarriedBy == elder.Id.Value);
     }
 
-    public enum Gone { Arrested, Vanished, Crossed, Banished, Kidnapped }
+    public enum Gone { Arrested, Crossed, Banished }
 
     /// <summary>Quem a levava foi para onde ela não vai: fica com quem está em casa, senão com quem é da casa e está fora, senão ela e o irmão
-    /// vão juntos para quem os acolhe. Nunca só na rua.</summary>
+    /// vão juntos para quem os acolhe. Nunca só na rua: há ali quem a entregue. No sequestro e no sumiço não há, e ela fica onde estava
+    /// (<c>StrandedChildTests</c>).</summary>
     [Theory]
     [InlineData(Gone.Arrested)]
-    [InlineData(Gone.Vanished)]
     [InlineData(Gone.Crossed)]
     [InlineData(Gone.Banished)]
-    [InlineData(Gone.Kidnapped)]
     public void When_the_carrier_is_taken_away_the_child_is_never_left_alone_in_the_street(Gone how)
     {
         var work = new CellCoord(3, 0);
@@ -484,10 +483,8 @@ public class ChildCareTests
             var ctx = Ctx(world);
             var crime = new LivingWorld.Simulation.Crime.CrimeCase { Id = 1, Offender = mother.Id.Value, City = mother.City.Value };
             if (how == Gone.Arrested) Assert.True(LivingWorld.Simulation.Crime.CourtCustody.Arrest(world, ctx, mother, 1, "furto", "flagrante"));
-            else if (how == Gone.Vanished) Disappearance.Apply(world, ctx, mother);
             else if (how == Gone.Crossed) { world.UseMultiverse(new()); LivingWorld.Simulation.Multiverse.Crossing.Leave(world, ctx, mother, 99); }
-            else if (how == Gone.Banished) LivingWorld.Simulation.Crime.Justice.Banish(world, ctx, mother, crime, "sentenca");
-            else LivingWorld.Simulation.Crime.Kidnapping.Abduct(world, ctx, world.Npcs.First(n => n.IsAlive && n.Household != home.Id && n.Household is not null), mother, "resgate", 0, world.Rng.StreamFor("t", 1));
+            else LivingWorld.Simulation.Crime.Justice.Banish(world, ctx, mother, crime, "sentenca");
 
             Assert.Null(mother.Arms);
             if (father is null)

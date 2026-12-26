@@ -33,6 +33,18 @@ public class KinCenturyTests
 /// logo voltavam à mãe ou ficavam vazias.</summary>
 public class KinFoundingScenarioTests
 {
+    /// <summary>As vinte primeiras, sem escolher.</summary>
+    private static readonly ulong[] Seeds = [.. Enumerable.Range(1, 20).Select(s => (ulong)s)];
+
+    private static void TheRuleEndsTheTinyTowns(int? people)
+    {
+        int min = KinRules.Default.FoundingPeople;
+        var tiny = Seeds.AsParallel().AsOrdered().Select(seed => (Seed: seed, Without: DaughtersOfTheFirstYear(seed, false, people).Count(n => n < min), With: DaughtersOfTheFirstYear(seed, true, people).Count(n => n < min))).ToList();
+        string all = string.Join(' ', tiny.Select(t => $"{t.Seed}:{t.Without}->{t.With}"));
+        Assert.True(tiny.Sum(t => t.Without) > 0, $"sem a regra nada se partiu: a prova ficou vazia. {all}");
+        Assert.True(tiny.All(t => t.With == 0), all);
+    }
+
     private static int[] DaughtersOfTheFirstYear(ulong seed, bool rule, int? people = null)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -55,22 +67,11 @@ public class KinFoundingScenarioTests
 
     [Fact]
     [Trait("Category", "Scenario")]
-    public void The_small_world_no_longer_splits_into_towns_of_a_few_people()
-    {
-        ulong[] seeds = [1, 3, 4, 5];
-        int min = KinRules.Default.FoundingPeople;
-        Assert.Contains(seeds, seed => DaughtersOfTheFirstYear(seed, rule: false).Any(size => size < min));
-        Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true), size => size < min));
-    }
+    public void The_small_world_no_longer_splits_into_towns_of_a_few_people() => TheRuleEndsTheTinyTowns(people: null);
 
     /// <summary>Com 100 pessoas é igual: hoje as casas cabem perto da rua e ninguém mora no aglomerado de fora, que é só de oficinas. Sem a regra ele vira uma
     /// "cidade" de ninguém no segundo mês. Que a vila nasce quando há famílias morando longe está em <c>KinRulesTests</c>.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
-    public void Workshops_out_of_town_do_not_become_a_town_nobody_lives_in()
-    {
-        ulong[] seeds = [3, 8, 16, 18];
-        Assert.All(seeds, seed => Assert.Contains(DaughtersOfTheFirstYear(seed, rule: false, people: 100), size => size < KinRules.Default.FoundingPeople));
-        Assert.All(seeds, seed => Assert.DoesNotContain(DaughtersOfTheFirstYear(seed, rule: true, people: 100), size => size < KinRules.Default.FoundingPeople));
-    }
+    public void Workshops_out_of_town_do_not_become_a_town_nobody_lives_in() => TheRuleEndsTheTinyTowns(people: 100);
 }

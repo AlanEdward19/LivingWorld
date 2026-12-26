@@ -147,12 +147,13 @@ internal static class Kidnapping
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
-        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, victim);
-        LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // #201: tirada do colo, ou obrigado a largar quem levava
+        bool leavesChild = LivingWorld.Simulation.Population.Family.StrandedChildren.Fall(world, ctx, victim); // #201: a que ele levava fica ali, até alguém achar
+        LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // e ele mesmo, se ia no colo, é tirado dele
         Seizure.Take(world, victim, home.Location, now); // #296, #1264
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
-        ctx.LogEvent(WorldEventKind.Kidnapped,
+        long taken = ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
+        if (leavesChild) LivingWorld.Simulation.Population.Family.StrandedChildren.CausedBy(world, victim, taken);
     }
 
     /// <summary>#1050: a vítima muda de lugar sem andar até lá: sai do cômodo em que estava e larga o passo fino, senão a pose, o alcance e o

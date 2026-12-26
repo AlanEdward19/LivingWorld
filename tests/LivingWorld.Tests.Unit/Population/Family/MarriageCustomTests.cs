@@ -182,6 +182,24 @@ public class MarriageCustomTests
         Assert.Equal([WorldEventKind.ServiceBegan, WorldEventKind.ServiceEnded], sink.Events.Select(e => e.Kind));
     }
 
+    /// <summary>A casa de número 0 existe: "sem casa" é -1.</summary>
+    [Fact]
+    public void Who_comes_from_no_house_is_not_registered_as_coming_from_house_zero()
+    {
+        var world = World();
+        var homes = Homes(world);
+        var youth = Person(world, Sex.Female, 17, homes[0]);
+        homes[0].RemoveMember(youth.Id);
+        youth.LeaveHousehold(world.CurrentDate);
+        var sink = new Sink();
+        ServiceSystem.Begin(world, Ctx(world, sink), youth, homes[1], world.FindNpc(homes[1].Head)!);
+        Assert.Equal("-1", sink.Events.Single(e => e.Kind == WorldEventKind.ServiceBegan).Payload.Split('|')[3]);
+        homes[1].RemoveMember(youth.Id);
+        youth.LeaveHousehold(world.CurrentDate);
+        ServiceSystem.Close(world, Ctx(world, sink), youth, "partiu");
+        Assert.Equal("-1", sink.Events.Single(e => e.Kind == WorldEventKind.ServiceEnded).Payload.Split('|')[1]);
+    }
+
     [Fact]
     public void The_purse_of_the_servant_is_not_the_purse_of_the_house()
     {

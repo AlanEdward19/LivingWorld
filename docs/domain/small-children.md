@@ -18,21 +18,23 @@
 - Antes de um sono que passaria da hora da refeição ou do copo, come e bebe, no colo ou ao ser posta na cama. Sem isso chegava
   dormindo com fome e só acordava no aperto.
 - Em casa (qualquer cômodo), desce. Se quem a leva muda de casa ou decide não sair, ou se a sequestram, o vínculo acaba e o peso
-  sai dos braços. Se morre na rua, ela fica só ali.
+  sai dos braços. Se quem a leva morre, é sequestrado ou some na rua, ela fica só ali.
 
 ## Só fora de casa (`StrandedChildren`)
-- Até os 3 anos ela não anda para casa: fica na célula onde quem a levava caiu (no meio do caminho, se foi no caminho). Sede, fome,
-  frio e doença contam como sempre, e ela pode morrer ali. Não há prazo nem sorteio que a salve. Dos 3 em diante age por conta própria.
+- Até os 3 anos ela não anda para casa: fica na célula onde quem a levava caiu, foi sequestrado ou sumiu (no meio do caminho, se foi no
+  caminho). Sede, fome e doença contam como sempre, a noite gelada a atinge como a quem não tem teto, e ela pode morrer ali. Não há prazo nem sorteio que a salve. Dos 3 em diante age por conta própria.
 - **Quem pode saber**: quem está ou passa a até 60 m dela acordada (o choro) ou 15 m dela dormindo; quem se separou dela no caminho; e
-  o parente da casa a quem a notícia da morte já chegou. O bebê não conta como testemunha. Sem notícia, a casa dá falta em 24 h e
-  quem sai a procurar o morto (#144) vai até lá. De longe, ninguém sabe.
+  o parente da casa a quem a notícia da morte já chegou. O bebê não conta como testemunha. Sem notícia, sem a regra dela
+  (`GossipRules.DeathNews`), ou se quem a levava foi sequestrado ou sumiu, a casa só sabe ao dar por falta, em 24 h; quem sai a procurar o
+  morto (#144) vai até lá. De longe, ninguém sabe.
 - **Quem vai**: o choro que puxa, o laço e a generosidade, contra a cautela, os nervos e o medo do momento. Vai quem passa de zero, o
   de mais vontade e mais perto primeiro; quem não quer passa reto. Quem desiste ou não chega em 12 h libera a vaga.
 - **Para onde a leva**: a casa dela, se tem quem a crie (se quem achou não conhece a família, pergunta antes, 24 h: `StrangerHours`); senão a que já
   acolheu os irmãos, ou quem a acolheria hoje; senão, o teto de quem achou. Ela só muda de família ao chegar; até lá, a regra
   dos órfãos não a toca.
-- **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la; ninguém decide por ele, e ele não é mandado.
-- Eventos: `ChildStranded` (causa: a morte) → `ChildFound` → `OrphanTakenIn`, se for o caso. O estado (`Stranded`) só existe
+- **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Quem ia buscá-la e passa a ser
+  conduzido já não vai, e outro pode ir; se já a levava, ela segue nos braços dele.
+- Eventos: `ChildStranded` (causa: a morte, o sequestro ou o sumiço) → `ChildFound` → `OrphanTakenIn`, se for o caso. O estado (`Stranded`) só existe
   enquanto há alguém assim.
 
 ## Na mudança de cidade

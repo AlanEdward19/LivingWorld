@@ -48,13 +48,16 @@ public static class StrandedChildren
     /// <summary>Está só, ou nos braços de quem a achou, e ainda não chegou a uma casa: ninguém a muda de família à distância.</summary>
     internal static bool Holds(WorldState world, Npc npc) => Of(world, npc.Id) is not null;
 
+    /// <summary>Está no chão, só, fora de casa: a noite gelada a alcança, tenha a família casa ou não.</summary>
+    internal static bool LiesOut(WorldState world, Npc npc) => Of(world, npc.Id) is { Carried: false };
+
     /// <summary>Quem a leva é quem a achou, e não alguém da casa dela.</summary>
     internal static bool RescuedBy(WorldState world, Npc carrier, Npc child) => Of(world, child.Id) is { Carried: true } e && e.Seeker == carrier.Id.Value;
 
     // ---- fica só ----
 
-    /// <summary><paramref name="dying"/> vai morrer: as que levava ficam onde o corpo dele caiu, que no meio de uma ida é o caminho e não a saída.
-    /// Verdadeiro = ficou alguma que não anda, e a morte é a causa (<see cref="CausedBy"/>).</summary>
+    /// <summary><paramref name="dying"/> vai morrer, foi sequestrado ou some: as que levava ficam onde ele estava, que no meio de uma ida é o caminho
+    /// e não a saída. Verdadeiro = ficou alguma que não anda, e isso é a causa (<see cref="CausedBy"/>).</summary>
     internal static bool Fall(WorldState world, TickContext ctx, Npc dying)
     {
         if (dying.Arms is not { } arms) return false;
@@ -79,9 +82,19 @@ public static class StrandedChildren
         npc.MoveTo(cell, tick);
     }
 
-    internal static void CausedBy(WorldState world, Npc dead, long deathEvent)
+    internal static void CausedBy(WorldState world, Npc gone, long evt)
     {
-        foreach (var e in world.StrandedBook().Children) if (e.Carrier == dead.Id.Value && e.Cause is null) e.Cause = deathEvent;
+        foreach (var e in world.StrandedBook().Children) if (e.Carrier == gone.Id.Value && e.Cause is null) e.Cause = evt;
+    }
+
+    /// <summary><paramref name="npc"/> passa a ser conduzido por um jogador, ou some: se ia buscá-la, já não vai, e outro pode ir na mesma hora. A que
+    /// ele já leva segue nos braços dele.</summary>
+    internal static void CallOff(WorldState world, Npc npc)
+    {
+        if (SoughtBy(world, npc.Id) is not { Carried: false } e) return;
+        world.StrandedBook();
+        LetGo(e);
+        world.ReplaceNpcWake(e.Child, world.CurrentDate.TotalHours + 1);
     }
 
     /// <summary>Já não está com quem a levava: se não anda e não está em casa, fica ali. A que já anda segue por conta própria.</summary>
@@ -157,7 +170,7 @@ public static class StrandedChildren
         {
             if (npc.Id == child.Id || !CanGo(world, rules, npc, now, going: false)) continue;
             bool notices = Notices(world, npc, child.CurrentLocation, range, ctx.CurrentMs, out var passed, out double cells);
-            if (!notices && !Knows(world, e, child, npc)) continue;
+            if (!notices && !Knows(world, e, child, npc, now)) continue;
             double will = Will(world, rules, e, child, npc);
             if (will <= 0) continue;
             will *= notices ? 1 - cells / (2 * range + 1) : 0.5; // de quem quer, primeiro o mais perto
@@ -204,10 +217,17 @@ public static class StrandedChildren
         return Math.Sqrt(dx * dx + dy * dy);
     }
 
-    /// <summary>Sabe que ela ficou lá: quem se separou dela no caminho e, morto quem a levava, o parente da casa a quem a notícia já chegou (#144).</summary>
-    private static bool Knows(WorldState world, StrandedChild e, Npc child, Npc npc) => npc.Id.Value == e.Carrier
-        || npc.Household is not null && npc.Household == child.Household && RelationshipSystem.IsKin(npc, world.FindNpc(new NpcId(e.Carrier)))
-            && world.FindNpc(new NpcId(e.Carrier)) is { IsAlive: false } && world.DeathNews?.Of(e.Carrier)?.Waiting.Exists(w => w.Id == npc.Id.Value) != true;
+    /// <summary>Sabe que ela ficou lá: quem se separou dela no caminho e o parente da casa. Este, se quem a levava morreu, quando a notícia lhe chega
+    /// (#144); sem a regra da notícia, ou se quem a levava foi levado ou sumiu, só ao dar por falta deles, que não voltaram.</summary>
+    private static bool Knows(WorldState world, StrandedChild e, Npc child, Npc npc, long now)
+    {
+        if (npc.Id.Value == e.Carrier) return true;
+        if (npc.Household is null || npc.Household != child.Household) return false;
+        var rules = world.NeedsRules.Psyche.GossipOrDefault;
+        var carrier = world.FindNpc(new NpcId(e.Carrier));
+        if (!rules.DeathNews || carrier is { IsAlive: true }) return now - e.SinceTick >= rules.SearchAfterHours;
+        return RelationshipSystem.IsKin(npc, carrier) && world.DeathNews?.Of(e.Carrier)?.Waiting.Exists(w => w.Id == npc.Id.Value) != true;
+    }
 
     /// <summary>#144: deram falta de quem não voltou e alguém da casa saiu a procurar: vai até o lugar, e a pequena que está lá também se acha.</summary>
     internal static void SearchFor(WorldState world, TickContext ctx, long missing, Npc seeker)
@@ -265,15 +285,28 @@ public static class StrandedChildren
     internal static string? Target(WorldState world, Npc npc) => SoughtBy(world, npc.Id) is not { } e ? null
         : e.Carried ? string.Create(CultureInfo.InvariantCulture, $"household:{e.House}") : string.Create(CultureInfo.InvariantCulture, $"npc:{e.Child}");
 
-    /// <summary>A cada chegada e a cada despertar de quem vai: está ao lado dela, pega-a; chegou à casa, entrega-a.</summary>
+    /// <summary>A cada chegada e a cada despertar de quem vai: está ao lado dela, pega-a; chegou à casa, entrega-a. Por quem o jogador conduz nada
+    /// disso acontece sozinho: ele pega (<see cref="Within"/>) e entrega (<see cref="HandOverAt"/>) se quiser.</summary>
     internal static void Settle(WorldState world, TickContext ctx, Npc npc)
     {
         if (SoughtBy(world, npc.Id) is not { } e || world.FindNpc(new NpcId(e.Child)) is not { IsAlive: true } child) return;
         if (!e.Carried)
         {
-            if (child.CurrentLocation == npc.CurrentLocation) Take(world, ctx, e, npc);
+            if (child.CurrentLocation == npc.CurrentLocation && npc.ControllerId is null) Take(world, ctx, e, npc);
         }
         else if (child.CarriedBy == npc.Id.Value && ctx.CurrentTick >= e.NotBeforeTick) Deliver(world, ctx, e, child, npc);
+    }
+
+    /// <summary>A que <paramref name="npc"/> leva e pode deixar aqui: está na casa para onde ela vai; nulo = nenhuma.</summary>
+    internal static StrandedChild? HandOverAt(WorldState world, Npc npc) =>
+        SoughtBy(world, npc.Id) is { Carried: true, House: { } id } e && world.CurrentDate.TotalHours >= e.NotBeforeTick
+            && world.FindHousehold(new HouseholdId(id)) is { IsEmpty: false } home && ChildCare.IsAt(world, npc, home) ? e : null;
+
+    /// <summary>O jogador a entrega. Falso = não havia em casa quem a recebesse: ela segue nos braços.</summary>
+    internal static bool GiveBack(WorldState world, TickContext ctx, StrandedChild e, Npc npc)
+    {
+        Deliver(world, ctx, e, world.FindNpc(new NpcId(e.Child))!, npc, ordered: true);
+        return Of(world, new NpcId(e.Child)) is null;
     }
 
     /// <summary>A pequena só ao alcance da mão de <paramref name="npc"/>, se ele ainda pode levar alguém.</summary>
@@ -344,7 +377,7 @@ public static class StrandedChildren
     }
 
     /// <summary>À porta: entrega a quem está em casa; sem ninguém, volta mais tarde com ela nos braços; se a casa já não serve, escolhe outra.</summary>
-    private static void Deliver(WorldState world, TickContext ctx, StrandedChild e, Npc child, Npc finder)
+    private static void Deliver(WorldState world, TickContext ctx, StrandedChild e, Npc child, Npc finder, bool ordered = false)
     {
         var caregiver = e.Caregiver is { } raises ? world.FindNpc(new NpcId(raises)) : null;
         if (e.House is not { } id || world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } home
@@ -353,7 +386,7 @@ public static class StrandedChildren
             Destine(world, e, child, finder, ctx.CurrentTick);
             return;
         }
-        if (!ChildCare.IsAt(world, finder, home)) return;
+        if (finder.ControllerId is not null && !ordered || !ChildCare.IsAt(world, finder, home)) return;
         world.StrandedBook();
         if (caregiver is not null)
         {
@@ -366,7 +399,7 @@ public static class StrandedChildren
         {
             if (ChildCare.MinderAt(world, home, child) is not { } family)
             {
-                e.NotBeforeTick = ctx.CurrentTick + RetryHours;
+                if (!ordered) e.NotBeforeTick = ctx.CurrentTick + RetryHours;
                 return;
             }
             MutualAidSystem.Thank(world, ctx, family, finder);

@@ -97,6 +97,7 @@ public static class PlayerCommands
     internal static void StopOnPossession(WorldState world, Npc npc)
     {
         TakeTheWheel(world, npc);
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.CallOff(world, npc); // #201
         if (npc.CurrentAction != ActionType.Idle)
             npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         npc.SetControlledAction(ActionType.Idle);

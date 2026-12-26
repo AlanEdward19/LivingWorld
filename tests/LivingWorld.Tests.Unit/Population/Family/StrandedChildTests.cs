@@ -58,9 +58,11 @@ public class StrandedChildTests
         return npc;
     }
 
-    private static Scene Build(bool father = true, int childAge = 1, CellCoord? place = null, bool dies = true, SmallChildRules? rules = null)
+    private static Scene Build(bool father = true, int childAge = 1, CellCoord? place = null, bool dies = true, SmallChildRules? rules = null, bool news = true,
+        LivingWorld.Domain.Climate.ClimateRules? climate = null)
     {
-        var (world, clock) = ScenarioRunner.Create(7, familyRules: ScenarioRunner.DefaultFamilyRules with { SmallChild = rules ?? SmallChildRules.Default });
+        var (world, clock) = ScenarioRunner.Create(7, familyRules: ScenarioRunner.DefaultFamilyRules with { SmallChild = rules ?? SmallChildRules.Default }, climateRules: climate,
+            needsRules: news ? null : ScenarioRunner.DefaultNeedsRules with { Psyche = ScenarioRunner.DefaultNeedsRules.Psyche with { Gossip = LivingWorld.Domain.Cognition.GossipRules.Default with { DeathNews = false } } });
         var at = world.Households.First(h => !h.IsEmpty).Location;
         var mother = Person(world, Sex.Female, 30, null, at);
         var home = new Household(world.NextHouseholdIdAndAdvance(), at, mother.Id, [mother.Id],
@@ -235,8 +237,127 @@ public class StrandedChildTests
         s.Father!.MoveTo(s.Home.Location, s.World.CurrentDate.TotalHours);
         s.World.StrandedBook().Children[0].NotBeforeTick = 0;
         LivingWorld.Simulation.Cosmos.Landings.WalkedBy(s.World, s.Ctx, npc);
+        Assert.Equal(npc.Id.Value, s.Child.CarriedBy); // chegar não é entregar
+        GiveBack(service, s);
         Assert.Null(s.World.Stranded);
         Assert.Equal((null, null, s.Home.Id), (s.Child.CarriedBy, npc.Arms, s.Child.Household!.Value));
+    }
+
+    private static void GiveBack(PlayerService service, Scene s)
+    {
+        var offer = PlayerService.Reach(s.World, "alan")!.Single(o => o.Kind == StrandedChildren.OfferKind);
+        Assert.Equal(["handover"], offer.Verbs);
+        var done = service.Interact(s.World, "alan", offer.Kind, offer.Id, "handover");
+        Assert.True(done.IsSuccess, done.Error);
+    }
+
+    /// <summary>Quem ia buscá-la passa a ser conduzido por um jogador: já não vai, pisar ao lado dela não a põe nos braços dele, e outro vai logo, e
+    /// não só depois das 12 h de quem desiste.</summary>
+    [Fact]
+    public void Who_was_going_and_is_now_driven_by_a_player_does_not_take_the_child_and_another_goes()
+    {
+        var s = Build(father: false);
+        for (int h = 0; h < 12 && s.Entry!.Seeker is null; h++) StrandedChildren.Keep(s.World, s.Ctx, s.Child, s.World.CurrentDate.TotalHours);
+        var npc = s.World.FindNpc(new NpcId(s.Entry!.Seeker!.Value))!;
+        Assert.False(s.Entry.Carried);
+        Assert.True(new PlayerService(s.Log).Incarnate(s.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.Null(s.Entry.Seeker);
+        npc.MoveTo(s.Place, s.World.CurrentDate.TotalHours);
+        s.Entry.Seeker = npc.Id.Value; // mesmo que ainda constasse como quem vai
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(s.World, s.Ctx, npc);
+        Assert.Null(s.Child.CarriedBy);
+        s.Entry.Seeker = null;
+        npc.MoveTo(Wild(), s.World.CurrentDate.TotalHours);
+        for (int h = 0; h < 6 && s.Child.CarriedBy is null; h++) s.Hour();
+        Assert.True(s.Child.CarriedBy is { } by && by != npc.Id.Value, "ninguém mais foi");
+    }
+
+    /// <summary>Quem já a leva e passa a ser conduzido segue com ela nos braços: chegar à casa não a entrega, e o jogador a entrega quando quiser.</summary>
+    [Fact]
+    public void Who_was_carrying_and_is_now_driven_by_a_player_keeps_the_child_until_the_player_hands_it_over()
+    {
+        var s = Build();
+        for (int h = 0; h < 24 && s.Entry is not { Carried: true }; h++) StepUntilTaken(s);
+        var npc = s.World.FindNpc(new NpcId(s.Child.CarriedBy!.Value))!;
+        var service = new PlayerService(s.Log);
+        Assert.True(service.Incarnate(s.World, npc.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.Equal((true, npc.Id.Value), (s.Entry!.Carried, s.Child.CarriedBy!.Value));
+        var from = npc.CurrentLocation;
+        long now = s.World.CurrentDate.TotalHours;
+        npc.MoveTo(s.Home.Location, now);
+        ChildCare.Follow(s.World, npc, from, now);
+        s.Father!.MoveTo(s.Home.Location, now);
+        s.Entry.NotBeforeTick = 0;
+        for (int i = 0; i < 3; i++) LivingWorld.Simulation.Cosmos.Landings.WalkedBy(s.World, s.Ctx, npc);
+        Assert.Equal(npc.Id.Value, s.Child.CarriedBy);
+        GiveBack(service, s);
+        Assert.Null(s.World.Stranded);
+        Assert.Equal((null, s.Home.Location), (s.Child.CarriedBy, s.Child.CurrentLocation));
+    }
+
+    /// <summary>Quem foi escolhido chega ao lado dela, e não mais que isso: o passo em que ela já está nos braços e ainda não em casa.</summary>
+    private static void StepUntilTaken(Scene s)
+    {
+        StrandedChildren.Keep(s.World, s.Ctx, s.Child, s.World.CurrentDate.TotalHours);
+        if (s.Entry!.Seeker is not { } id || s.World.FindNpc(new NpcId(id)) is not { } npc) return;
+        npc.MoveTo(s.Place, s.World.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Cosmos.Landings.WalkedBy(s.World, s.Ctx, npc);
+    }
+
+    /// <summary>Quem a levava foi sequestrado, ou sumiu: ela não aparece em casa, fica onde estavam, e isso é a causa registrada.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.Kidnapped)]
+    [InlineData(WorldEventKind.PlayerDisappeared)]
+    public void Who_is_taken_or_vanishes_leaves_the_child_where_they_were(WorldEventKind how)
+    {
+        var s = Build(place: Wild(), dies: false);
+        if (how == WorldEventKind.Kidnapped)
+        {
+            var offender = s.World.AliveNpcIndex.Alive.First(n => n.Household is { } h && h != s.Home.Id && n.AgeYears(s.World.CurrentDate) >= 20);
+            LivingWorld.Simulation.Crime.Kidnapping.Abduct(s.World, s.Ctx, offender, s.Mother, "posse", 0, s.World.Rng.OneShot("k"));
+        }
+        else Disappearance.Apply(s.World, s.Ctx, s.Mother);
+        Assert.Equal((s.Place, null, s.Home.Id), (s.Child.CurrentLocation, s.Child.CarriedBy, s.Child.Household!.Value));
+        Assert.NotNull(s.Entry);
+        for (int h = 0; h < 20; h++)
+        {
+            s.Hour();
+            Assert.Equal((s.Place, null), (s.Child.CurrentLocation, s.Entry!.Seeker)); // longe de todos, e ainda não deram por falta
+        }
+        for (int h = 20; h < 48 && s.Child.CarriedBy is null; h++) s.Hour();
+        Assert.Equal(s.Father!.Id.Value, s.Child.CarriedBy);
+        Assert.Equal(s.Log.Events.Single(e => e.Kind == how).EventId, s.Log.Events.Single(e => e.Kind == WorldEventKind.ChildStranded).CauseEventId);
+    }
+
+    /// <summary>Num mundo sem a regra da notícia, o pai longe dali também não sabe na hora: só ao dar por falta delas.</summary>
+    [Fact]
+    public void Without_the_news_rule_the_family_only_knows_when_it_misses_them()
+    {
+        var s = Build(place: Wild(), news: false);
+        int gone = -1;
+        for (int h = 0; h < 48 && gone < 0; h++)
+        {
+            s.Hour();
+            if (s.Entry?.Seeker is not null) gone = h;
+        }
+        Assert.InRange(gone, 22, 36); // as 24 h de quem não volta e, se dorme, até acordar
+        Assert.Equal(s.Father!.Id.Value, s.Entry!.Seeker);
+    }
+
+    /// <summary>A noite gelada a mata lá fora, tenha a família casa ou não; o irmãozinho em casa não sente nada.</summary>
+    [Fact]
+    public void A_freezing_night_outside_kills_the_child_whose_family_has_a_house()
+    {
+        var s = Build(father: false, place: Wild(), climate: LivingWorld.Domain.Climate.ClimateRules.Default with
+        {
+            Weather = LivingWorld.Domain.Climate.WeatherRules.Default with { RoughSleepDeathPerDegNight = 10, MeanTempC = Enumerable.Repeat(-8.0, 12).ToList() },
+        });
+        var brother = Person(s.World, Sex.Male, 2, s.Home, s.Home.Location, s.Mother);
+        for (int h = 0; h < 30 && s.Child.IsAlive; h++) s.Hour(); // antes da sede (33 h)
+        Assert.False(s.Child.IsAlive);
+        Assert.True(brother.IsAlive);
+        Assert.Equal($"{s.Child.Id.Value}|frio", s.Log.Events.Single(e => e.Kind == WorldEventKind.Death && e.Payload.StartsWith($"{s.Child.Id.Value}|", StringComparison.Ordinal)).Payload);
+        Assert.Null(s.World.Stranded);
     }
 
     /// <summary>Morreu no meio do caminho: os dois ficam no caminho, e não na porta de onde ele saiu.</summary>
