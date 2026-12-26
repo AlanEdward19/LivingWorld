@@ -202,6 +202,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.AsteroidImpact] = "Um corpo do espaço caiu no planeta",
             [WorldEventKind.HouseDestroyed] = "Uma casa foi destruída",
             [WorldEventKind.WorldEnded] = "O mundo acabou",
+            [WorldEventKind.TradeEmerged] = "Um novo ofício nasceu na cidade",
+            [WorldEventKind.TradeForgotten] = "Um ofício foi esquecido",
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",

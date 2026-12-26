@@ -213,6 +213,9 @@ public static class ScenarioLoaderV2
             world.UsePlayers(players);
         }
 
+        world.UseTrades(definition.Dynamics.OwnTrades(), definition.EmergentTrades); // #96: ofícios próprios e a regra de nascimento; ausentes = desligado
+        foreach (var (key, label) in definition.Dynamics.OwnNames()) world.LabelName(key, label);
+
         world.UseCosmos(cosmos.Value);
         var poolLife = LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.Read(json);
         if (!poolLife.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(poolLife.Error!);

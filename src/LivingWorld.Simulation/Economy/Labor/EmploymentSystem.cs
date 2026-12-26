@@ -62,12 +62,13 @@ public sealed class EmploymentSystem : ISimulationSystem
             if (LivingWorld.Simulation.Crime.Fame.EmployerRefuses(world, ctx, npc, workplace.Id.Value)) continue; // #165: a má fama
             if (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc)) // #955: o emprego do personagem próprio é escolha do jogador
             {
-                LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, workplace, npc.Profession, null);
+                LivingWorld.Simulation.Players.LifeOfferActs.AskJob(world, npc, workplace, LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), null); // #96: pelo ofício do lugar, que tem salário
                 continue;
             }
             if (!workplace.Hire(npc.Id).IsSuccess) continue;
             needs.Clear();
             npc.Hire(workplace.Id);
+            npc.ChangeTrade(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // #96: volta ao ofício do lugar
             ctx.LogEvent(WorldEventKind.Hired, $"{npc.Id.Value}|{workplace.Id.Value}", sourceSystem: "EmploymentSystem");
         }
     }
@@ -108,10 +109,11 @@ public sealed class EmploymentSystem : ISimulationSystem
     internal static Workplace? WorkplaceThatHires(WorldState world, VacancyIndex vacancyIndex, LivingWorld.Domain.Population.Npc npc, CityId? city = null,
         Dictionary<WorkplaceId, bool>? needs = null)
     {
-        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) return null;
-        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, locationTypeId, city ?? npc.City, needs);
+        var trade = LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc); // #96: o pedreiro pelo ofício que tinha
+        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out var locationTypeId)) return null;
+        if (world.StreetsOn && world.StreetRules.NearestJob) return NearestThatHires(world, npc, trade, locationTypeId, city ?? npc.City, needs);
         var workplace = vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId, city ?? npc.City);
-        if (workplace is null || !Payroll.CanTakeOn(world, workplace, npc.Profession, npc)) return null;
+        if (workplace is null || !Payroll.CanTakeOn(world, workplace, trade, npc)) return null;
         return NeedsAnother(world, workplace, needs) ? workplace : null;
     }
 
@@ -127,7 +129,8 @@ public sealed class EmploymentSystem : ISimulationSystem
 
     /// <summary>AD-185: entre as oficinas do ofício na cidade com vaga hoje, que pagam e precisam da mão, a mais perto da casa de
     /// quem procura pela rota (empate: a de menor id). Sem casa, de onde a pessoa está.</summary>
-    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc, int locationTypeId, CityId city, Dictionary<WorkplaceId, bool>? needs)
+    private static Workplace? NearestThatHires(WorldState world, LivingWorld.Domain.Population.Npc npc,
+        LivingWorld.Domain.Population.ProfessionType trade, int locationTypeId, CityId city, Dictionary<WorkplaceId, bool>? needs)
     {
         var from = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home ? home.Location : npc.CurrentLocation;
         Workplace? best = null;
@@ -138,7 +141,7 @@ public sealed class EmploymentSystem : ISimulationSystem
             var workplace = workplaces[i];
             if (workplace.Closed || workplace.LocationType.Id != locationTypeId || workplace.City != city
                 || workplace.Employees.Count >= workplace.MaxVacancies) continue;
-            if (!Payroll.CanTakeOn(world, workplace, npc.Profession, npc) || !NeedsAnother(world, workplace, needs)) continue;
+            if (!Payroll.CanTakeOn(world, workplace, trade, npc) || !NeedsAnother(world, workplace, needs)) continue;
             double cost = LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostOf(world, from, workplace.Location).Cost;
             if (cost < bestCost || (cost == bestCost && best is not null && workplace.Id.Value < best.Id.Value))
             {

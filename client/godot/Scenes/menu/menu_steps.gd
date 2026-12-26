@@ -2,7 +2,7 @@ extends RefCounted
 ## Roteiro de capturas do MENU (o `--steps` comum pula o menu e vai ao mundo). Começa com `menu`:
 ##   godot --path client/godot -- --steps "menu;wait:2;shot:/tmp/titulo.png;new;wait:2;step:3;wait:2;shot:/tmp/mapa.png;quit"
 ## Passos: menu · wait:s · shot:caminho · size:LxA · new (Novo mundo) · step:N (passo do Novo mundo) · surprise · period:id (#529) · pack:id (#106, escolhe um pacote) ·
-##         custom (Personalizar) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
+##         custom (Personalizar) · trade[:Nome] (#96: um ofício próprio nele) · creator-* (#46: os editores do criador, ver dev/creator_steps.gd) · worlds (Meus mundos) · options[:aba] · volume:N e prefs (#587) · offline (tela sem mundo ligado) · loading ·
 ##         opened (#546: ms do motor até o menu montado e até o 1º quadro desenhado) ·
 ##         novsync · perf:S[,rótulo] (#575: quadros do menu por S s, pelo relógio) ·
 ##         play (entra no mundo; os passos seguintes são do jogo, ver dev_steps.gd) · quit.
@@ -100,6 +100,17 @@ static func run(boot: Node, steps: Array) -> void:
 				menu.wizard.pack_picker.toggle(arg, true)
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
+			"trade": # #96: em Personalizar, cria um ofício próprio (com o nome, se vier) e rola até ele
+				var trades = menu.wizard.custom.trades
+				trades.add_trade()
+				if arg != "":
+					trades.apply(load("res://Scenes/world_editor.gd").read_trades(menu.wizard.draft).back().merged({"name": arg}, true))
+				await boot.get_tree().process_frame
+				var at: Node = trades
+				while at != null and not at is ScrollContainer:
+					at = at.get_parent()
+				if at != null:
+					at.ensure_control_visible(trades)
 			"worlds":
 				menu.show_saved_worlds()
 			"options": # #574: `options:1` abre já na aba (0 Geral, 1 Gráficos, 2 Controles)

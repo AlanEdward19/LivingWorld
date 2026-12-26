@@ -700,4 +700,10 @@ public enum WorldEventKind
     /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
     /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
     RiteHeld,
+
+    /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
+    TradeEmerged,
+
+    /// <summary>#96: ninguém mais exerce nem sabe um ofício nascido no mundo — payload: <c>ofícioId|habilidadeId|cidadeId|-1|chave</c>.</summary>
+    TradeForgotten,
 }

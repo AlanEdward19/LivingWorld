@@ -61,7 +61,7 @@ public static class Fishing
             if (WaterCellsNear(world.Map, home.Location, rules.WaterObservationRadius) == 0) continue;
             long want = (long)home.Members.Count * days - world.EconomyRules.FoodIn(home.Stock);
             if (want <= 0 && !outing) continue; // despensa cheia para o mês: ninguém sai à água por isso
-            if (Freest(world, home, rules) is not { } fisher) continue;
+            if (Freest(world, home, rules, practiced: true) is not { } fisher) continue;
             if (outing)
             {
                 FishingOuting.Assign(world, fisher, home);
@@ -77,13 +77,15 @@ public static class Fishing
             if (capacity <= 0 || stock.Grams <= 0) continue;
 
             int free = fisher.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
-            double perHour = Yield(rules, craft) * stock.Grams / capacity;
+            double perHour = Yield(rules, craft) * stock.Grams / capacity
+                * LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
             double luck = 0.75 + 0.5 * ctx.OneShot($"fish-{id}-{ctx.CurrentTick}").NextDouble();
             long perTrip = (long)Math.Min(perHour * free * luck, Math.Max(0, craft.PayloadG));
             long caught = Math.Min(stock.Grams, perTrip * rules.FishingDaysPerMonth);
             long units = Math.Min(want, caught / unitG);
             if (units <= 0) continue;
             caught = units * unitG;
+            LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, fisher, LivingWorld.Domain.Population.Trades.TradeActivity.Fishing, (long)free * rules.FishingDaysPerMonth);
             ledger.Fish[stockIndex] = stock with { Grams = stock.Grams - caught };
             home.Deposit(food, units);
             world.RecordResourceProduced(food, units);
@@ -125,16 +127,22 @@ public static class Fishing
     }
 
     /// <summary>Quem da casa sai à água: o adulto com mais tempo livre (sem emprego antes), o de menor id no empate.</summary>
-    internal static Npc? Freest(WorldState world, Household home, InventionRules rules)
+    internal static Npc? Freest(WorldState world, Household home, InventionRules rules, bool practiced = false)
     {
         Npc? best = null;
         foreach (var member in home.Members.OrderBy(m => m.Value))
         {
             if (world.FindNpc(member) is not { IsAlive: true } npc || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (best is null || (best.Employer is not null && npc.Employer is null)) best = npc;
+            if (best is null || (best.Employer is not null && npc.Employer is null)
+                || (practiced && (best.Employer is null) == (npc.Employer is null) && Practice(world, npc) > Practice(world, best))) best = npc;
         }
         return best;
     }
+
+    /// <summary>#96: há quantos meses a pessoa vive da água: entre dois com o mesmo tempo livre, vai quem já pesca. 0 sem ofícios emergentes.</summary>
+    private static int Practice(WorldState world, Npc npc) => world.TradeBook?.FindPractice(npc.Id.Value, FishingKey)?.Months ?? 0;
+
+    private static readonly string FishingKey = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.Fishing);
 
     /// <summary>O que a água perto da cidade sustenta (g): células d'água no raio de observação em torno do centro da cidade.</summary>
     private static long Capacity(WorldState world, CityId city)

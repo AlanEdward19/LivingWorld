@@ -84,6 +84,8 @@ public class MeasureHarness
             world.UsePlayers(world.Players with { Impact = new LivingWorld.Domain.Population.BodyImpactRules(), Fast = new LivingWorld.Domain.Population.FastBodyRules() });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRADES") == "1") world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
     }
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,

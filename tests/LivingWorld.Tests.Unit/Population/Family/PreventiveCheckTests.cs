@@ -314,6 +314,24 @@ public class PreventiveCheckTests
         Assert.True(youth.IsAlive);
     }
 
+    /// <summary>#96: quem vive da obra não tem lugar de trabalho na tabela, mas tem do que viver; e procura vaga pelo ofício que tinha antes.</summary>
+    [Theory]
+    [InlineData(0, true, false)] // sem vaga, vive da obra: fica
+    [InlineData(0, false, true)] // sem vaga e sem obra: parte
+    [InlineData(1, false, false)] // sem obra, mas há vaga no ofício de antes: fica
+    public void A_builder_stays_while_the_site_feeds_him_or_his_old_trade_would_hire_him(int openSlots, bool works, bool leaves)
+    {
+        var (world, youth, _, _) = EmigrationScene(openSlots);
+        var trade = new LivingWorld.Domain.Population.Trades.EmergentTrade { ProfessionId = 1_000_001, SkillId = 1_000_002, Activity = LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork };
+        var book = new LivingWorld.Domain.Population.Trades.TradeBook { Trades = [trade] };
+        world.RestoreTrades(null, new(), book, null, null);
+        youth.ChangeTrade(new ProfessionType(trade.ProfessionId), 0);
+        var practice = book.Practice(youth.Id.Value, LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(trade.Activity));
+        (practice.Months, practice.Idle) = (60, works ? 0 : 1);
+
+        Assert.Equal(leaves, RunMonths(world, 120).Any(e => e.Kind == WorldEventKind.Emigrated));
+    }
+
     /// <summary>#166: a doença que a cidade viu matar faz partir quem tem vaga na terra; a que não mata ninguém ali, não.</summary>
     [Theory]
     [InlineData(9, true, true)]

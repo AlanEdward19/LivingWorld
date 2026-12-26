@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Population.Naming;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Economy.Labor.Daily;
@@ -41,7 +42,7 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         {
             if (npc.Employer is not null || npc.ControllerId is not null || !DayWork.IsAdult(world, npc)) continue;
             if (SiteWork.WorkOf(world, npc) is not null || DayWork.JobOf(world, npc) is not null || DayWork.KeptFromIt(world, npc, now) is not null) continue;
-            (idle ??= []).Add(npc);
+            if (!TradeWork.Sustains(world, npc)) (idle ??= []).Add(npc); // #96: quem vive da pesca ou da obra não está parado, mas ainda aceita um trato
             if (SickBehavior.IsBedridden(world, npc.Id) || Players.PossessionTreatment.Busy(npc)) continue; // #208: no meio de um ritual ninguém o chama
             seekers ??= [];
             if (!seekers.TryGetValue(npc.City.Value, out var list)) seekers[npc.City.Value] = list = [];
@@ -274,11 +275,15 @@ public sealed class DayLabourSystem(LivingWorld.Domain.Population.Skills.SkillsR
         double dayWage = PavingDecision.DayWage(world), hours = Math.Max(1, world.StreetRules.CrewHoursPerDay);
         (Workplace Shop, ProfessionType Trade)? best = null;
         double bestGain = 0;
-        foreach (var (shop, trade, wage) in scan.Open)
+        var own = TradeWork.PlacedTradeOf(world, npc);
+        var skills = world.SkillsFor(skillsRules);
+        foreach (var (shop, asked, offered) in scan.Open)
         {
-            if (shop.City == npc.City || !Payroll.CanTakeOn(world, shop, trade, npc)) continue; // #903: a que não tem caixa para mais um não o tomaria
-            double skill = skillsRules.SkillByProfession.TryGetValue(trade.Id, out var type) ? npc.Skills.Get(type) / skillsRules.Cap : 0;
-            double fit = trade == npc.Profession ? 1 : (1 + skill) / 2; // ofício novo rende menos até aprender
+            if (shop.City == npc.City) continue;
+            var (trade, wage) = TradeWork.PaidHere(world, own, shop) is { } paid ? (own, paid) : (asked, offered);
+            if (!Payroll.CanTakeOn(world, shop, trade, npc)) continue; // #903: a que não tem caixa para mais um não o tomaria
+            double skill = skills.SkillByProfession.TryGetValue(trade.Id, out var type) ? npc.Skills.Get(type) / skills.Cap : 0;
+            double fit = trade == own ? 1 : (1 + skill) / 2; // ofício novo rende menos até aprender
             double trip = StreetRoutes.CostOf(world, home.Location, shop.Location).Cost / hours * dayWage * members.Count;
             double gain = wage * fit * (1 + rules.ReferralWeight * Acquaintance.InCity(world, shop.City, npc)) * rules.MovePaybackMonths - trip;
             if (gain > bestGain) { bestGain = gain; best = (shop, trade); }

@@ -116,6 +116,9 @@ public class PositionalSnapshotTests
             objectCatalog: LivingWorld.Tests.Unit.Objects.ObjectCatalogTests.SampleCatalog());
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-142: experimento desligado por padrão some do snapshot
         world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.Default with { Abandonment = LivingWorld.Domain.Population.AbandonmentPolicy.DeclareDead }); // AD-196: regra padrão some do snapshot
+        world.RestoreTrades(new([new(9, 21, new([0, 1], 0.5))], [new(21, false, 1.5, [0, 7])]), new() { MinMonths = 7 }, // #96: sem ofício próprio some do snapshot
+            new() { Practices = [new() { Npc = 1, Key = "k", Months = 2, Hours = 3 }], Trades = [new() { ProfessionId = 9, SkillId = 21, Key = "k", LocationTypeId = 2, Activity = "SiteWork", FromProfessionId = 1, Skills = [0, 7], Founder = 1, City = world.Cities[0].Id, Culture = 1, FoundedTick = 5, IdleMonths = 1 }] },
+            new() { Items = [new("trade:9", 1, 77, 5, 1)] }, new() { ["1|trade:9"] = new("Oleiro", "t") });
         world.UsePresence(LivingWorld.Domain.Population.Presence.PresenceRules.Default, new LivingWorld.Simulation.Population.Presence.EncounterLedger { NextId = 4, Items = [new() { Id = 3, Actor = 1, House = 2, Units = 5, DueTick = 90 }] }); // #68: sem a regra ou sem ida marcada some do snapshot
         var dearth = new LivingWorld.Simulation.Economy.Relief.DearthLedger(); // #191: sem o bloco, ou em ano normal, some do snapshot
         dearth.Set(3, 10, 5);

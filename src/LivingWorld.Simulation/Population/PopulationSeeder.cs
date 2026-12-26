@@ -115,7 +115,7 @@ public static class PopulationSeeder
     /// cenário (<see cref="SkillLearningRules.ExpectedPracticedSkill"/>). Habilidade autorada vence.</summary>
     internal static void SeedPracticedSkill(WorldState world, Npc npc)
     {
-        var rules = world.TradesOf(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules); // #208: também o ofício que só este mundo tem
+        var rules = world.TradesOf(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules); // #96, #208: também os ofícios que só este mundo tem
         if (npc.Skills.Values.Count > 0 || !rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) return;
         var calendar = world.CurrentDate.Calendar;
         double age = (double)(world.CurrentDate.TotalHours - npc.BirthDate.TotalHours) / calendar.HoursPerYear;

@@ -36,7 +36,8 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Climate.ClimateRules? Climate = null,
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
     LivingWorld.Domain.Crime.CrimeRules? Crime = null,
-    LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null);
+    LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
+    LivingWorld.Domain.Population.Trades.EmergentTradeRules? EmergentTrades = null);
 
 /// <summary>Orquestra a validação de um <c>periodDefinition</c>: encadeia
 /// <see cref="MapScenarioLoader"/>, <see cref="PopulationScenarioLoader"/>,
@@ -128,6 +129,10 @@ public static class PeriodDefinitionValidator
         if (!presentationResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(presentationResult.Error!);
 
+        var emergentTrades = LivingWorld.Simulation.Population.Trades.EmergentTradesBlock.Load(json); // #96
+        if (!emergentTrades.IsSuccess)
+            return Result<PeriodDefinition>.Fail(emergentTrades.Error!);
+
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;
 
@@ -139,7 +144,7 @@ public static class PeriodDefinitionValidator
             mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
             extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value));
+            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value, emergentTrades.Value));
     }
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>
@@ -150,6 +155,8 @@ public static class PeriodDefinitionValidator
         foreach (var bias in dynamics.ProfessionBiases)
             if (!catalog.IsValidProfession(new ProfessionType(bias.ProfessionId)))
                 return $"Dynamics.ProfessionBiases[]: ProfessionId {bias.ProfessionId} não existe em ProfessionIds";
+
+        if (dynamics.OwnTrades()?.Validate() is { } tradeError) return tradeError; // #96
 
         // Só SourceProfessionIds precisa já existir no catálogo — o destino de
         // Emerge/Merge/Split é o ponto de virar profissão nova (ou reaproveitar uma já existente),

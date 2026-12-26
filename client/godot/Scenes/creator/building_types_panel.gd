@@ -9,6 +9,7 @@ const TemplateShelf := preload("res://Scenes/creator/template_shelf.gd")
 var wizard ## NewWorldWizard
 var rows: VBoxContainer
 var shelf: TemplateShelf
+var _worker_items: Array = [] ## [ofício, botão ou seletor, item do seletor]: onde o nome do ofício aparece
 var _old_place: Dictionary = {} ## ofício -> onde trabalhava antes de vir para um tipo próprio
 
 
@@ -35,6 +36,9 @@ func sync() -> void:
 		shelf.load_list()
 	for child in rows.get_children():
 		child.queue_free()
+	_worker_items.clear()
+	for trade in WorldEditor.read_trades(wizard.draft):
+		wizard.professions[trade.id] = trade.name # quem trabalha ali pode ser um ofício próprio (#96)
 	for type in WorldEditor.read_building_types(wizard.draft):
 		wizard.location_names[type.id] = type.name
 		_row(type)
@@ -53,7 +57,7 @@ func use_template(block: String) -> void:
 func apply(type: Dictionary) -> void:
 	wizard.edit(WorldEditor.with_building_type(wizard.draft, type))
 	sync()
-	wizard.custom.sync_buildings()
+	_tell()
 
 
 func remove_type(id: int) -> void:
@@ -66,7 +70,23 @@ func remove_type(id: int) -> void:
 	wizard.edit(WorldEditor.without_building_type(out, id))
 	wizard.location_names.erase(id)
 	sync()
+	_tell()
+
+
+## As outras listas da tela que mostram tipos de prédio: os locais de trabalho e os ofícios próprios (#96).
+func _tell() -> void:
 	wizard.custom.sync_buildings()
+	wizard.custom.trades.sync_places()
+
+
+## Um ofício próprio (#96) mudou de nome: troca o texto no lugar, sem refazer as linhas (quem saiu do campo pode estar clicando numa).
+func rename_trade(id: int) -> void:
+	for item in _worker_items:
+		if item[0] == id and is_instance_valid(item[1]):
+			if item[1] is OptionButton:
+				item[1].set_item_text(item[2], String(wizard.professions[id]))
+			else:
+				item[1].text = "%s ✕" % String(wizard.professions[id])
 
 
 ## Para onde o ofício volta quando deixa um tipo próprio: o lugar de antes ou, sem ele, o primeiro tipo do lugar.
@@ -82,6 +102,7 @@ func move_trade(trade: int, type_id: int) -> void:
 		_old_place[trade] = now
 	wizard.edit(WorldEditor.with_trade_place(wizard.draft, trade, type_id))
 	sync()
+	wizard.custom.trades.sync_places()
 
 
 func _row(type: Dictionary) -> void:
@@ -138,6 +159,7 @@ func _workers(parent: Control, type: Dictionary) -> void:
 	add.tooltip_text = "O ofício escolhido passa a trabalhar só neste tipo de prédio"
 	for id in others:
 		add.add_item(String(wizard.professions[id]))
+		_worker_items.append([int(id), add, add.item_count - 1])
 	add.item_selected.connect(func(at: int):
 		if at > 0:
 			move_trade(int(others[at - 1]), int(type.id)))
@@ -145,6 +167,7 @@ func _workers(parent: Control, type: Dictionary) -> void:
 	for id in here:
 		var chip := Button.new()
 		chip.text = "%s ✕" % String(wizard.professions.get(id, "Ofício"))
+		_worker_items.append([int(id), chip, 0])
 		chip.tooltip_text = "Volta a trabalhar onde trabalhava"
 		chip.pressed.connect(func(): move_trade(id, _place_before(id)))
 		flow.add_child(chip)
@@ -189,4 +212,4 @@ func _rename(edit, type: Dictionary) -> void:
 	type.name = text
 	wizard.edit(WorldEditor.with_building_type(wizard.draft, type))
 	wizard.location_names[type.id] = text
-	wizard.custom.sync_buildings()
+	_tell()

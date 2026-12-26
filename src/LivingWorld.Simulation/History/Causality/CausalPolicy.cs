@@ -101,6 +101,8 @@ public static class CausalPolicy
         WorldEventKind.OfficeTaken, // #165: a escolha de quem julga e o contrato da guarda não vêm de um evento anterior
         WorldEventKind.OrganizationFounded, WorldEventKind.OrganizationJoined, WorldEventKind.OrganizationLeft, // #116: a vontade de quem funda, entra e muda de vida
         WorldEventKind.PropertyTransferred, WorldEventKind.HouseOccupied, WorldEventKind.LandRentPaid, WorldEventKind.DebtJudged, // #171
+
+        WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten, // #96: vem de anos de prática (estado), não de um evento
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
         WorldEventKind.DayJobTaken, WorldEventKind.DayJobEnded, WorldEventKind.MovedForWork, // #172
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)

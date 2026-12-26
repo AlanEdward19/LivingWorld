@@ -45,17 +45,19 @@ public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
             // só a passagem por um décimo da tabela vira notícia: o acerto de cada mês é rotina
             if (after / 100 != before / 100)
                 ctx.LogEvent(WorldEventKind.WageChanged, $"{shop.Id.Value}|{profession}|{before}|{after}", sourceSystem: SystemName);
-            WageMarket.Reshare(world, skills, wage, shop, _yields);
+            WageMarket.Reshare(world, world.SkillsFor(skills), wage, shop, _yields);
         }
     }
 
     /// <summary>Gente em idade de ofício sem emprego, por cidade e pelo tipo de oficina em que o ofício dela trabalha.</summary>
-    private static Dictionary<(CityId, int), int> IdleByCityAndType(WorldState world)
+    internal static Dictionary<(CityId, int), int> IdleByCityAndType(WorldState world)
     {
         var idle = new Dictionary<(CityId, int), int>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Employer is not null || !world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int type)) continue;
+            if (npc.Employer is not null) continue;
+            var trade = Population.Trades.TradeWork.Sustains(world, npc) ? npc.Profession : Population.Trades.TradeWork.PlacedTradeOf(world, npc); // #96: o pedreiro sem obra procura pelo ofício que tinha
+            if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out int type)) continue;
             int age = npc.AgeYears(world.CurrentDate);
             if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue;
             idle[(npc.City, type)] = idle.GetValueOrDefault((npc.City, type)) + 1;

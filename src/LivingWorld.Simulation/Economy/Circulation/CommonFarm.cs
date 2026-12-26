@@ -19,6 +19,7 @@ internal static class CommonFarm
 
     private static long WageOf(WorldState world, Workplace farm)
     {
+        if (world.Trades is not null && MeanWageOf(world, farm) is { } mean) return mean;
         long wage = 0;
         if (world.EconomyCatalog.LocationTypeByProfession is Dictionary<int, int> concrete) // o preço pergunta todo dia: sem enumerador alocado
         {
@@ -30,6 +31,17 @@ internal static class CommonFarm
 
         long Wage(int profession, int type) =>
             type == farm.LocationType.Id && world.EconomyRules.WageByProfession.TryGetValue(profession, out long w) ? w : 0;
+    }
+
+    /// <summary>#96: com ofícios próprios do mundo a mesma fazenda tem salários diferentes: vale a média de quem está nela, senão um só mestre
+    /// de ofício nascido encareceria o pão como se todos ganhassem o dele. Nulo sem ninguém com salário.</summary>
+    private static long? MeanWageOf(WorldState world, Workplace farm)
+    {
+        long total = 0, hands = 0;
+        var employees = farm.Employees;
+        for (int i = 0; i < employees.Count; i++)
+            if (world.FindNpc(employees[i]) is { IsAlive: true } npc && world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage)) (total, hands) = (total + wage, hands + 1);
+        return hands == 0 ? null : (total + hands / 2) / hands;
     }
 
     /// <summary>Folha de um mês com a gente de hoje.</summary>

@@ -328,6 +328,13 @@ playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
+app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
+if (LivingWorld.Api.Naming.TradeNamingService.Proposes(llm.Name))
+{
+    var naming = new LivingWorld.Api.Naming.TradeNamingService(worldHost, savedWorlds,
+        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
+    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
+}
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(

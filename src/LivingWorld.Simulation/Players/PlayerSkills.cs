@@ -20,7 +20,7 @@ public static class PlayerSkills
 
     public static IReadOnlyList<SkillProgress> Of(WorldState world, Npc npc, SkillsRules? rules = null)
     {
-        rules ??= ScenarioRunner.DefaultSkillsRules;
+        rules ??= world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
         SkillType? own = rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var mine) ? mine : null;
         var ids = new SortedSet<int>(npc.Skills.Values.Where(kv => kv.Value > 0).Select(kv => kv.Key));
         if (own is { } skill) ids.Add(skill.Id);
@@ -30,7 +30,7 @@ public static class PlayerSkills
     /// <summary>A habilidade do ofício do corpo (a que o trabalho dele pratica), ou nula sem ofício mapeado.</summary>
     public static SkillProgress? Practiced(WorldState world, Npc npc, SkillsRules? rules = null)
     {
-        rules ??= ScenarioRunner.DefaultSkillsRules;
+        rules ??= world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
         return rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var s) ? One(world, npc, rules, s, s) : null;
     }
 

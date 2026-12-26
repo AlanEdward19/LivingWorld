@@ -35,7 +35,7 @@ public static class EventPeople
         WorldEventKind.HouseOccupied => [2], // prédio|família|dono
         WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
-        WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
+        WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged or WorldEventKind.TradeEmerged => [3], // tomador; autor do dano; #96: quem primeiro viveu do ofício
         WorldEventKind.RiteSought or WorldEventKind.RiteHeld => [0, 1, 2], // #208: quem procura ou trata, o corpo, e quem trata ou chamou (-1 = ninguém)
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
         WorldEventKind.AuthoredImmigration => [2], // a lista de quem chegou
@@ -58,6 +58,7 @@ public static class EventPeople
             or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.CultureEmerged // #115: povos e cidade
+            or WorldEventKind.TradeForgotten // #96: o ofício que ninguém mais sabe
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
@@ -117,7 +118,8 @@ public static class EventPeople
             or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
             or WorldEventKind.WorkMaterialShort or WorldEventKind.CultureEmerged
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => 1,
-        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved => 2,
+        WorldEventKind.OutbreakStarted or WorldEventKind.HouseDestroyed or WorldEventKind.DiseaseIntroduced or WorldEventKind.OrganizationDissolved
+            or WorldEventKind.TradeEmerged or WorldEventKind.TradeForgotten => 2,
         WorldEventKind.DiseaseEmerged => 5,
         WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.OrganizationFounded => 3,
         WorldEventKind.PropertyTransferred => 6, // #171

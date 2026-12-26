@@ -254,6 +254,115 @@ static func with_workplaces(text: String, workplaces: Array) -> String:
 	return JsonRaw.replace_member(text, "Workplaces", emit(workplaces))
 
 
+# --- ofícios e habilidades próprios (#96) -----------------------------------------
+
+const NEW_SKILL := -1 ## habilidade própria do ofício, criada junto com ele
+const FIRST_OWN_SKILL := 21 ## acima dos ids que o motor usa nas regras de fábrica
+
+
+## Os ofícios que o autor criou: os do cenário que dizem a própria habilidade (`Dynamics.ProfessionBiases[].SkillId`).
+## [{id, name, name_female, location, wage, skill, skill_name, physical, learn_rate}]
+static func read_trades(text: String) -> Array:
+	var dynamics = _parse(text, "Dynamics")
+	if not (dynamics is Dictionary):
+		return []
+	var skills := {}
+	for bias in dynamics.get("SkillBiases", []):
+		skills[int(bias.get("SkillId", -1))] = bias
+	var places = _parse(text, "LocationTypeByProfession")
+	var wages = _parse(text, "WageByProfession")
+	var out: Array = []
+	for bias in dynamics.get("ProfessionBiases", []):
+		if not bias.has("SkillId"):
+			continue
+		var id := int(bias.ProfessionId)
+		var skill: Dictionary = skills.get(int(bias.SkillId), {})
+		out.append({
+			"id": id, "name": String(bias.get("Name", "")), "name_female": String(bias.get("NameFemale", "")),
+			"location": int(places.get(str(id), 0)) if places is Dictionary else 0,
+			"wage": int(wages.get(str(id), 0)) if wages is Dictionary else 0,
+			"skill": int(bias.SkillId), "skill_name": String(skill.get("Name", "")),
+			"physical": bool(skill.get("Physical", true)), "learn_rate": float(skill.get("LearnRate", 1.0)),
+		})
+	return out
+
+
+## Põe ou troca um ofício (o mesmo `id`; `id` < 0 = novo). `skill` NEW_SKILL cria a habilidade; `known_skills` são os ids que o lugar já usa.
+static func with_trade(text: String, trade: Dictionary, known_skills: Array = []) -> String:
+	var dynamics = _parse(text, "Dynamics")
+	if not (dynamics is Dictionary):
+		dynamics = {}
+	for key in ["ProfessionBiases", "SkillBiases", "TransformationRules"]:
+		if not (dynamics.get(key) is Array):
+			dynamics[key] = []
+	var ids: Array = _whole_numbers(text, "ProfessionIds")
+	var id := int(trade.get("id", -1))
+	if id < 0:
+		id = 1
+		for other in ids + dynamics.ProfessionBiases.map(func(b): return int(b.get("ProfessionId", 0))):
+			id = maxi(id, int(other) + 1)
+	var skill := int(trade.get("skill", NEW_SKILL))
+	if skill < 0:
+		skill = FIRST_OWN_SKILL
+		for other in known_skills + dynamics.SkillBiases.map(func(b): return int(b.get("SkillId", 0))):
+			skill = maxi(skill, int(other) + 1)
+
+	var bias := _bias_of(dynamics.ProfessionBiases, "ProfessionId", id)
+	bias.merge({"Name": String(trade.name), "SkillId": skill}, true)
+	if String(trade.get("name_female", "")) != "":
+		bias.NameFemale = String(trade.name_female)
+	else:
+		bias.erase("NameFemale")
+	if String(trade.get("skill_name", "")) != "":
+		_bias_of(dynamics.SkillBiases, "SkillId", skill).merge({"Name": String(trade.skill_name), "Physical": bool(trade.get("physical", true)),
+			"LearnRate": float(trade.get("learn_rate", 1.0))}, true)
+	if not ids.has(id):
+		ids.append(id)
+	var out := JsonRaw.set_member(text, "ProfessionIds", emit(ids))
+	out = JsonRaw.set_member(out, "Dynamics", emit(dynamics))
+	if int(trade.get("location", 0)) > 0:
+		out = _with_number(out, "LocationTypeByProfession", id, int(trade.location))
+	return _with_number(out, "WageByProfession", id, int(trade.get("wage", 0)))
+
+
+## Tira um ofício próprio e a habilidade dele, se nenhum outro ofício a usa.
+static func without_trade(text: String, id: int) -> String:
+	var dynamics = _parse(text, "Dynamics")
+	if not (dynamics is Dictionary):
+		return text
+	var skill := -1
+	for bias in dynamics.get("ProfessionBiases", []):
+		if int(bias.ProfessionId) == id:
+			skill = int(bias.get("SkillId", -1))
+	dynamics.ProfessionBiases = dynamics.get("ProfessionBiases", []).filter(func(b): return int(b.ProfessionId) != id)
+	if not dynamics.ProfessionBiases.any(func(b): return int(b.get("SkillId", -1)) == skill):
+		dynamics.SkillBiases = dynamics.get("SkillBiases", []).filter(func(b): return int(b.SkillId) != skill or not b.has("LearnRate"))
+	var out := JsonRaw.set_member(text, "ProfessionIds", emit(_whole_numbers(text, "ProfessionIds").filter(func(i): return i != id)))
+	out = JsonRaw.set_member(out, "Dynamics", emit(dynamics))
+	for key in ["LocationTypeByProfession", "WageByProfession"]:
+		var map = _parse(out, key)
+		if map is Dictionary and map.erase(str(id)):
+			out = JsonRaw.set_member(out, key, emit(map))
+	return out
+
+
+## Podem nascer ofícios novos da prática? (bloco `EmergentTrades`; ausente = não)
+static func trades_emerge(text: String) -> bool:
+	var block = _parse(text, "EmergentTrades")
+	return block is Dictionary and bool(block.get("Enabled", true))
+
+
+## Liga ou desliga, guardando os outros campos do bloco; desligar onde ele não existe não mexe no texto.
+static func with_emergent_trades(text: String, on: bool) -> String:
+	var block = _parse(text, "EmergentTrades")
+	if not on and not (block is Dictionary):
+		return text
+	if not (block is Dictionary):
+		block = {}
+	block.Enabled = on
+	return JsonRaw.set_member(text, "EmergentTrades", emit(block))
+
+
 const NEW_BUILDING_SIDE := 8 ## o lado que se guarda para o prédio novo: cabe a planta em branco e folga para crescer
 
 
@@ -457,6 +566,23 @@ static func _with_entry(text: String, block: String, table: String, key: String,
 static func _whole_numbers(text: String, key: String) -> Array:
 	var parsed = _parse(text, key)
 	return parsed.map(func(v): return int(v)) if parsed is Array else []
+
+
+static func _bias_of(list: Array, key: String, id: int) -> Dictionary:
+	for item in list:
+		if int(item.get(key, -1)) == id:
+			return item
+	var fresh := {key: id, "Weight": 1.0}
+	list.append(fresh)
+	return fresh
+
+
+static func _with_number(text: String, key: String, id: int, value: int) -> String:
+	var map = _parse(text, key)
+	if not (map is Dictionary):
+		map = {}
+	map[str(id)] = value
+	return JsonRaw.set_member(text, key, emit(map))
 
 
 # --- catálogo do lugar, para os editores (#46) ---------------------------------------

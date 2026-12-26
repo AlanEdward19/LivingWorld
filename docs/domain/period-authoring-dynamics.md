@@ -44,10 +44,16 @@ regra).
 `ProfessionIds` esteja vazio (sem restrição, qualquer id passa). Id fora do catálogo é
 rejeitado, nomeando o id no erro.
 
-## Habilidades — `SkillId` aberto (ainda sem efeito em runtime)
+## Habilidades — `SkillId` aberto
 
-`SkillBiases[].SkillId` é um id inteiro qualquer, sem lista fechada de nomes — mesmo contrato
-de `ProfessionId`. Nome (se houver) é dado de fora do motor, não deste contrato. Nota: o motor
-ainda mapeia habilidade internamente por um enum fechado de 13 valores (Fase 6) — declarar um
-`SkillId` aqui é aceito e persistido, mas ainda não influencia o sorteio/ganho de habilidade em
-runtime (mesmo status de antes, só o contrato de entrada deixou de exigir nome fechado).
+`SkillBiases[].SkillId` é um id inteiro qualquer, sem lista fechada de nomes. Só com `Weight` e `Name` o item apenas nomeia a habilidade
+(não muda o mundo). Com regra própria (#96) o motor passa a usá-la:
+
+| Campo | Valor | Efeito |
+|---|---|---|
+| `ProfessionBiases[].SkillId` | id presente em `SkillBiases` | a habilidade que o ofício pratica, ensina e usa para produzir |
+| `ProfessionBiases[].Profile` | `{ "Openness": 1.5, "Muscle": -1 }`, de -2 a 2 | que temperamento e corpo combinam com o ofício |
+| `SkillBiases[].Physical` | booleano | cai com a velhice |
+| `SkillBiases[].LearnRate` | 0,1 a 3 | quão depressa se aprende (1 = como as outras) |
+
+O que é próprio leva o nome para a tela do mundo criado. Ofícios que nascem sozinhos: [emergent-trades](emergent-trades.md).

@@ -85,6 +85,23 @@ public class EventPeopleTests
         Assert.Equal(city, fact.Location);
     }
 
+    /// <summary>#96: o ofício novo é da história de quem primeiro viveu dele, e o esquecido, da cidade; nunca da pessoa que tem o número do ofício.</summary>
+    [Fact]
+    public void A_new_trade_belongs_to_its_founder_and_a_forgotten_one_to_the_city()
+    {
+        var world = World(); // o limiar do mundo padrão
+        var alive = world.Npcs.Where(n => n.IsAlive).Take(2).ToList();
+        var (founder, other, city) = (alive[0], alive[1], world.Cities.First().Id);
+
+        Ctx(world).LogEvent(WorldEventKind.TradeEmerged, $"{other.Id.Value}|7|{city.Value}|{founder.Id.Value}|a:SiteWork", sourceSystem: "TradeEmergenceSystem");
+        Ctx(world).LogEvent(WorldEventKind.TradeForgotten, $"{other.Id.Value}|7|{city.Value}|-1|a:SiteWork", sourceSystem: "TradeEmergenceSystem");
+
+        Assert.Equal([WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten], world.Facts.Select(f => f.Kind));
+        Assert.Equal([founder.Id], world.Facts[0].Participants);
+        Assert.Empty(world.Facts[1].Participants);
+        Assert.All(world.Facts, f => Assert.Equal(city, f.Location));
+    }
+
     [Theory]
     [InlineData(WorldEventKind.Evicted)]
     [InlineData(WorldEventKind.HouseAbandoned)]
@@ -212,7 +229,7 @@ public class EventPeopleTests
     [
         "poçoId", "motivo", "reportId", "bookId", "correctsFactId", "cidadeId", "encounterId", "plantId", "doençaId", "domicilioId", "localId", "oficinaId",
         "viagemId", "fall", "casaId", "emprestimoId", "espolioId", "obraId", "eventoId", "causa", "prédioId", "ventoEmDécimosDeMetroPorSegundo", "animalId", "bem", "parcelaId",
-        "culturaNovaId", "organizacaoId",
+        "culturaNovaId", "organizacaoId", "ofícioId",
     ];
 
     private static IEnumerable<(WorldEventKind Kind, string[] Fields)> DocumentedPayloads()

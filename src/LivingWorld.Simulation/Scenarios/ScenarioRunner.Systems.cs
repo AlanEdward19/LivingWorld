@@ -91,6 +91,7 @@ public static partial class ScenarioRunner
         new SkillPracticeSystem(DefaultSkillsRules),
         new SkillTeachingSystem(DefaultSkillsRules, DefaultLifeStageRules),
         new WorkHardeningSystem(),
+        new LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem(DefaultSkillsRules), // #96: o ofício que nasce da prática (só com o bloco EmergentTrades)
         new InputSupplySystem(),
         new ProductionSystem(DefaultSkillsRules),
         new FaunaLifecycleSystem(),

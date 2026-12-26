@@ -193,7 +193,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
     private static bool HasVacancyFor(WorldState world, Npc npc, CityId cityId)
     {
-        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int locationTypeId))
+        if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, npc).Id, out int locationTypeId))
             return false;
 
         return world.Workplaces.Any(workplace =>

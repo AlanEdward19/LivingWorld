@@ -103,7 +103,7 @@ internal static class LifeRequests
         if (!world.EconomyRules.Enabled || world.EconomyRules.Venture is not { LocationTypeIds.Count: > 0 } rules || BuildWorks.HasWorkshop(world, npc)
             || world.Workplaces.Any(w => w.Owner == npc.Id && !w.Closed)) return null;
         foreach (int type in rules.LocationTypeIds.Distinct().OrderBy(t => t))
-            if (VentureTrade.Of(world, ScenarioRunner.DefaultSkillsRules, type) is { } trade && trade.Profession == npc.Profession && npc.Skills.Get(trade.Skill) >= rules.MinSkill) return trade;
+            if (VentureTrade.Of(world, world.SkillsFor(ScenarioRunner.DefaultSkillsRules), type) is { } trade && trade.Profession == npc.Profession && npc.Skills.Get(trade.Skill) >= rules.MinSkill) return trade;
         return null;
     }
 

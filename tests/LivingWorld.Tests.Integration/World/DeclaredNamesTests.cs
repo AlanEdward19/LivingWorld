@@ -117,6 +117,13 @@ public sealed class DeclaredNamesTests : IDisposable
         var resolved = server.Services.GetRequiredService<PresentationNameResolver>().For(reopened);
         Assert.Equal(("Faroleiro", "Guarda do lume", "Casa do farol", "Lavrador"),
             (resolved.Profession(91), resolved.Skill(41), resolved.LocationType(77), resolved.Profession(1)));
+
+        // #96: o ofício que o autor criou entra por cima dos nomes do cenário, sem apagar nenhum deles
+        reopened.LabelName(LivingWorld.Domain.Naming.NameLabel.AuthoredKey("trade:92"), new("Balseiro", "cenário"));
+        var both = server.Services.GetRequiredService<PresentationNameResolver>().For(reopened);
+        Assert.Equal(("Balseiro", "Faroleiro", "Guarda do lume", "Casa do farol", "Azeite de lume"),
+            (both.Profession(92), both.Profession(91), both.Skill(41), both.LocationType(77), both.Resource(78)));
+        Assert.Equal(resolved.Cultures, both.Cultures);
     }
 
     /// <summary>O universo próprio nasce por outro caminho, com os mesmos nomes; e trocar entre dois mundos com nomes próprios não mistura os de um no outro.</summary>

@@ -267,7 +267,7 @@ public static class EstateSystem
     /// oficina ao melhor aprendiz; ninguém lá, fica sem dono (da cidade). Empate: o mais velho, depois o menor id.</summary>
     internal static Npc? Journeyman(WorldState world, Workplace workplace)
     {
-        var skills = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules;
+        var skills = world.SkillsFor(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules);
         Npc? best = null;
         double bestSkill = -1;
         foreach (var id in workplace.Employees.OrderBy(e => e.Value))

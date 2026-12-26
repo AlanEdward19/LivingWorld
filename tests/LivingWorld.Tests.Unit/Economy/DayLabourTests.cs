@@ -507,6 +507,63 @@ public sealed class DayLabourTests
         Assert.All(moved, e => Assert.Equal("901", e.Payload.Split('|')[2]));
     }
 
+    /// <summary>#96: quem vive da pesca ou da obra não está parado; quem tem um ofício nascido no lugar da vaga se muda por ela sem perdê-lo.</summary>
+    [Theory]
+    [InlineData("vive", 0)]
+    [InlineData("largou", 1)]
+    [InlineData("nascido", 1)]
+    public void Who_lives_from_a_born_trade_is_not_idle_and_keeps_the_trade_when_moving(string how, int moves)
+    {
+        var (world, clock, sink) = Create(DayLabourRules.Default with { HouseComfort = 1_000 });
+        clock.Run(world, 5 * Day);
+        (world, var gone) = DismissFromAFullVillage(world, 6);
+        var node = JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        node["CityRules"]!["Enabled"] = true;
+        world = WorldSnapshot.Deserialize(node.ToJsonString());
+        var home = world.Cities.First();
+        var away = new City(world.NextCityId(), new CellCoord(home.Location.X + 3, home.Location.Y), 0, null, AggregatePopulationPool.Empty);
+        world.AddCity(away);
+        var here = world.Workplaces.First(w => w.LocationType.Id == 1);
+        var shop = new Workplace(new WorkplaceId(900), here.LocationType, away.Location, 20, [], new Dictionary<ResourceType, long>(), Money.Zero, here.Prices, away.Id);
+        Assert.True(here.TryDebitTreasury(new Money(100_000)).IsSuccess);
+        shop.CreditTreasury(new Money(100_000));
+        world.AddWorkplace(shop);
+
+        world.UseTrades(null, new());
+        int from = world.EconomyCatalog.LocationTypeByProfession.Where(p => p.Value == shop.LocationType.Id).Min(p => p.Key);
+        bool born = how == "nascido";
+        var trade = new LivingWorld.Domain.Population.Trades.EmergentTrade
+        {
+            Key = "k",
+            ProfessionId = 1_000_001,
+            SkillId = 1_000_002,
+            Activity = born ? null : LivingWorld.Domain.Population.Trades.TradeActivity.Fishing,
+            LocationTypeId = born ? shop.LocationType.Id : null,
+            Wage = born ? world.EconomyRules.WageByProfession[from] : null
+        };
+        world.TradesToWrite().Trades.Add(trade);
+        world.AddTrade(trade, new(trade.ProfessionId, trade.SkillId), new(trade.SkillId));
+        var people = gone.Select(id => Alive(world, id)).ToList();
+        foreach (var npc in people)
+        {
+            npc.ChangeTrade(new ProfessionType(from), 0);
+            npc.ChangeTrade(new ProfessionType(trade.ProfessionId), 0);
+            if (how == "vive") world.TradesToWrite().Practice(npc.Id.Value, LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(trade.Activity!)).Months = 12;
+        }
+
+        var system = System();
+        for (int d = 0; d < 70; d++)
+        {
+            system.Tick(world, Ctx(world, sink));
+            new WorldClock([]).Run(world, Day);
+        }
+        var moved = sink.Events.Where(e => e.Kind == WorldEventKind.MovedForWork)
+            .Select(e => Alive(world, new NpcId(long.Parse(e.Payload.Split('|')[0], global::System.Globalization.CultureInfo.InvariantCulture)))).Where(people.Contains).ToList();
+        Assert.Equal(moves > 0, moved.Count > 0);
+        Assert.Equal(moves > 0, people.Any(n => world.DayLabour?.Idle.Any(s => s.Npc == n.Id.Value) == true));
+        Assert.All(moved, n => Assert.Equal(born ? trade.ProfessionId : from, n.Profession.Id));
+    }
+
     [Fact]
     public void A_saved_world_with_day_jobs_goes_on_the_same()
     {
