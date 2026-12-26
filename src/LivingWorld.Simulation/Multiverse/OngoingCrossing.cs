@@ -44,9 +44,11 @@ public sealed record OngoingCrossing(
 /// <paramref name="Injury"/>: a saúde que isso custou.</summary>
 public sealed record PassageEnd(long AtMs, PassageStep Step, BreakCause? Cause, int Injury, bool Refund, bool Paid);
 
-/// <summary>Quem percebeu e o que faz. <paramref name="Moves"/>: quantas células ainda pode correr por causa disso (0 = já não corre).</summary>
+/// <summary>Quem percebeu e o que faz. <paramref name="Moves"/>: quantas células ainda pode correr por causa disso (0 = já não corre). <paramref name="BesideMs"/>:
+/// quando chegou ao lado dela.</summary>
 public sealed record PassageWitness(NpcId Npc, PassageSense Sense, PassageReaction Reaction,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Moves = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Moves = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? BesideMs = null);
 
 /// <summary>A marca que uma passagem deixou no chão: até <paramref name="UntilMs"/>, atravessar dali é mais fácil.</summary>
 public sealed record GroundMark(CellCoord Cell, double RadiusM, int Ease, long MadeMs, long UntilMs);

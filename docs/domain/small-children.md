@@ -36,6 +36,8 @@
 - **Outro universo (#691).** Quem parte deixa a que levava com alguém da casa; a que ele achou na rua fica ali, à espera de outro. A família que
   foge junta chega com ela nos braços de um dos seus até a casa nova. A fenda não leva quem tem uma criança nos braços, nem o único adulto que
   está de fato em casa. Quem escapa do cativeiro por uma passagem não tira a criança de quem a acolheu.
+- **O corpo de quem a levava (#1188)** fica no chão, e ela ao lado dele: levar o corpo não a leva. Quem tem uma criança nos braços, vai buscar
+  uma que ficou só ou deixaria a sua sozinha em casa não é chamado para o corpo.
 - **O jogador** vê "Criança sozinha" ao alcance da mão e escolhe levá-la, e na casa dela escolhe entregá-la. Enquanto não sabe
   de quem ela é, "Entregar" aparece em qualquer casa alheia e diz por que ainda não pode. Quem ia buscá-la e passa a ser
   conduzido já não vai, e outro pode ir; se já a levava, ela segue nos braços dele.

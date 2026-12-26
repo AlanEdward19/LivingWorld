@@ -73,7 +73,10 @@ public class AdminReadTests
         var events = await Get("/admin/events?minSignificance=1.2&fromMs=0&take=5");
         var detail = await Get($"/admin/events/{fact.Id.Value}");
         var truth = await Get("/admin/history/truth?fromMs=0");
+        var bodies = await Get("/admin/bodies"); // #615: onde o motor tem cada um
 
+        Assert.Equal(world.CurrentDate.TotalMilliseconds, bodies["atMs"]!.GetValue<long>());
+        Assert.Equal(world.Npcs.Count(n => n.IsAlive), bodies["bodies"]!.AsArray().Count);
         Assert.Equal(fact.Id.Value, events["items"]![0]!["id"]!.GetValue<long>());
         Assert.True(detail["divergent"]!.GetValue<bool>());
         Assert.Equal(2, detail["documents"]!.AsArray().Count);
@@ -81,7 +84,7 @@ public class AdminReadTests
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(world));
 
         var audit = await client.GetFromJsonAsync<List<AdminAuditRecord>>("/admin/audit");
-        Assert.Equal(["entities", "events", "event", "history.truth"], audit!.Where(a => a.Actor == "leitora").Select(a => a.Action));
+        Assert.Equal(["entities", "events", "event", "history.truth", "bodies"], audit!.Where(a => a.Actor == "leitora").Select(a => a.Action));
         Assert.Contains(audit!, a => a.Action == "event" && a.Target == $"{fact.Id.Value}" && a.Detail == "hits=2");
 
         var page = ApiContractTests.ShapeOf(entities)!;

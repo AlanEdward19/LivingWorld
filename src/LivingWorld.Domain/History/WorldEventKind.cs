@@ -712,6 +712,9 @@ public enum WorldEventKind
     /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
     RefugeesArrived,
 
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
+
     /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
     /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c> (-1 = sem casa).</summary>
     ServiceBegan,

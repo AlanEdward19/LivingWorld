@@ -48,6 +48,9 @@ public static class StrandedChildren
     /// <summary>Está só, ou nos braços de quem a achou, e ainda não chegou a uma casa: ninguém a muda de família à distância.</summary>
     internal static bool Holds(WorldState world, Npc npc) => Of(world, npc.Id) is not null;
 
+    /// <summary>Vai buscar uma que ficou só, ou a leva para casa.</summary>
+    internal static bool Fetches(WorldState world, NpcId npc) => SoughtBy(world, npc) is not null;
+
     /// <summary>Está no chão, só, na rua: a noite gelada a alcança, tenha a família casa ou não. A que ficou dentro de um prédio (a oficina) tem teto.</summary>
     internal static bool LiesOut(WorldState world, Npc npc) => Of(world, npc.Id) is { Carried: false } && Players.PlayerGround.InsideBuilding(world, npc) is null;
 

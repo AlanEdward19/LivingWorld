@@ -1,0 +1,131 @@
+extends RefCounted
+## #1188: o corpo de quem morreu, no chão onde o motor o tem (`livingState.lying`), até o motor dizer que alguém o levou. Quem morre à vista cai da
+## pose em que estava (`loose_body.gd`) e descansa; quem já estava caído quando a vista abriu aparece assentado. Assentado, o corpo sai do quadro: nada
+## roda por ele, e de longe a placa o pula (`SEEN_M`). Quem morreu dentro de casa é do interior dela. Só nasce com o primeiro corpo.
+
+const Grid := preload("res://Scenes/grid.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Body := preload("res://Scenes/loose/loose_body.gd")
+
+const SEEN_M := 90.0
+const PUSH_U := 1.6 ## u/s: o tranco no rumo da queda (de quem o matou para ele)
+const SETTLE_STEPS := 6 ## passos por quadro de quem se assenta fora da vista
+const MOST_S := 4.0 ## um corpo preso num canto não treme para sempre
+const REACH_U := 1.6
+
+var layer: Node3D ## onde os corpos ficam
+var ground_of := Callable() ## (Vector3) -> altura do chão
+var solids_of := Callable() ## (Vector3, alcance) -> Array[AABB]
+var bodies: Dictionary = {} ## id -> {actor, body, root, hidden, t}
+var _moving: Array = [] ## ids que ainda caem
+
+
+func busy() -> bool:
+	return not _moving.is_empty()
+
+
+## O boneco de quem acaba de morrer (já fora da lista dos vivos): cai daqui.
+func take(id: int, info: Dictionary, actor, loose = null) -> void:
+	forget(id)
+	actor.walk = null
+	_lay(id, info, actor, loose, not (actor.far_lod or actor.bubble) and actor.is_visible_in_tree())
+
+
+## A lista do motor mudou: quem saiu dela some, quem entrou sem boneco nasce caído. `alive` = os bonecos da rua (o do jogador fica com ele).
+func sync(lying: Dictionary, alive: Dictionary, labels) -> void:
+	for id in bodies.keys():
+		if not lying.has(id):
+			forget(id)
+	for id in lying:
+		var info: Dictionary = lying[id]
+		if bodies.has(id) or alive.has(id) or int(info.building) >= 0:
+			continue
+		var actor := NpcActor.new()
+		layer.add_child(actor)
+		actor.setup(id, Vector2i(info.at.floor()), -1, labels, info.look)
+		actor.apply_observable(info.obs)
+		if info.obs.get("outfit") != null:
+			actor.apply_outfit(info.obs.outfit)
+		actor.place(_root(info))
+		if info.way != Vector2.ZERO:
+			actor.rotation.y = atan2(-info.way.x, -info.way.y) # de frente para quem o derrubou
+		_lay(id, info, actor, null, false)
+
+
+func forget(id: int) -> void:
+	var state: Variant = bodies.get(id)
+	if state == null:
+		return
+	bodies.erase(id)
+	_moving.erase(id)
+	if is_instance_valid(state.actor):
+		state.actor.loose = null
+		state.actor.queue_free()
+
+
+func clear() -> void:
+	for id in bodies.keys():
+		forget(id)
+
+
+func _root(info: Dictionary) -> Vector3:
+	var at := Vector3(info.at.x * Grid.CELL, 0.0, info.at.y * Grid.CELL)
+	at.y = _ground(at)
+	return at
+
+
+func _ground(at: Vector3) -> float:
+	return ground_of.call(at) if ground_of.is_valid() else Grid.lift_at(at.x, at.z)
+
+
+func _lay(id: int, info: Dictionary, actor, loose, seen: bool) -> void:
+	actor.set_bubble(false)
+	actor.set_far(false)
+	actor.set_detail(true)
+	actor.set_thought("")
+	var root := _root(info)
+	if not seen:
+		actor.position = root
+	var body = loose
+	if body == null:
+		body = Body.new(actor)
+		if info.way != Vector2.ZERO:
+			body.kick(Vector3(info.way.x, 0.0, info.way.y), PUSH_U)
+		else:
+			body.kick(actor.global_basis.z.normalized() * -1.0, PUSH_U * 0.5) # sem ninguém a derrubá-lo, as pernas cedem e ele cai de costas
+	body.ground_of = _ground
+	body.out = true
+	body.guard = 0.0
+	body.resting = false
+	if solids_of.is_valid():
+		body.solids.assign(solids_of.call(root, REACH_U))
+	actor.loose = body
+	actor.visible = seen
+	actor.shut_eyes()
+	bodies[id] = {"actor": actor, "body": body, "root": root, "hidden": not seen, "from": actor.position, "t": 0.0}
+	_moving.append(id)
+
+
+func step(dt: float) -> void:
+	for id in _moving.duplicate():
+		var state: Dictionary = bodies[id]
+		var body = state.body
+		var turns := SETTLE_STEPS if state.hidden else 1
+		var slice := 1.0 / 60.0 if state.hidden else dt
+		for turn in turns:
+			state.t += slice
+			state.actor.position = state.from.lerp(state.root, minf(state.t / 0.4, 1.0))
+			body.fall(slice, state.actor.position, 0.0, false, Grid.units(Body.GRAVITY_M))
+		if body.resting or state.t >= MOST_S:
+			_moving.erase(id)
+			_rest(state)
+		if not state.hidden:
+			body.draw()
+
+
+func _rest(state: Dictionary) -> void:
+	state.body.draw()
+	state.actor.visible = true
+	state.hidden = false
+	for node in state.actor.find_children("*", "GeometryInstance3D", true, false):
+		node.visibility_range_end = Grid.units(SEEN_M)
