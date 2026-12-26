@@ -1,0 +1,527 @@
+{
+ "_about": "#305: fé, reza e um dom raro no sandbox. Só dado: o motor não conhece religião nenhuma. Ver docs/domain/faith.md.",
+ "Faith": {
+  "base": 50,
+  "jitter": 20,
+  "traits": {
+   "loyalty": 10,
+   "agreeableness": 8,
+   "conscientiousness": 6,
+   "openness": -10
+  },
+  "perYear": 0.4,
+  "fromAge": 30,
+  "driftPerDay": 1,
+  "practices": {
+   "pray": 1.5,
+   "service": 5,
+   "pray-together": 2,
+   "bless": 1,
+   "ask-blessing": 2,
+   "witness": 6,
+   "relief": 12
+  },
+  "levels": [
+   {
+    "from": 0,
+    "label": "Sem fé"
+   },
+   {
+    "from": 20,
+    "label": "Fé distante"
+   },
+   {
+    "from": 42,
+    "label": "Tem fé"
+   },
+   {
+    "from": 65,
+    "label": "Devoto",
+    "labelFemale": "Devota"
+   },
+   {
+    "from": 85,
+    "label": "Fervoroso",
+    "labelFemale": "Fervorosa"
+   }
+  ]
+ },
+ "ObjectUses": {
+  "chair": [
+   {
+    "id": "pray",
+    "name": "Rezar",
+    "durationMin": 10,
+    "effects": [
+     {
+      "need": "fun",
+      "perHour": 10
+     }
+    ],
+    "pose": "pray",
+    "poseFallback": "eat",
+    "slot": [
+     0,
+     0.0
+    ],
+    "facing": 0
+   }
+  ]
+ },
+ "DayPlan": {
+  "fragment": true,
+  "pastimes": {
+   "items": [
+    {
+     "id": "pray",
+     "use": "pray",
+     "afterSession": true,
+     "weight": 2,
+     "oncePerDay": true,
+     "taste": {
+      "faith": 14
+     },
+     "when": [
+      {
+       "kind": "faith",
+       "above": 45
+      }
+     ]
+    },
+    {
+     "id": "service",
+     "kind": "outing",
+     "afterSession": true,
+     "name": "ir à roda de oração no largo",
+     "weight": 10,
+     "oncePerDay": true,
+     "taste": {
+      "faith": 60
+     },
+     "outing": {
+      "place": "square",
+      "walkMin": 5,
+      "stayMin": [
+       40,
+       60
+      ],
+      "effects": [
+       {
+        "need": "fun",
+        "perHour": 10
+       }
+      ]
+     },
+     "when": [
+      {
+       "kind": "faith",
+       "above": 50
+      },
+      {
+       "kind": "weekday",
+       "min": 6,
+       "max": 6
+      },
+      {
+       "kind": "hour",
+       "above": 7,
+       "below": 11
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "Social": {
+  "categories": [
+   {
+    "id": "faith",
+    "name": "Fé"
+   }
+  ],
+  "interactions": [
+   {
+    "id": "pray-together",
+    "name": "Rezar junto",
+    "category": "faith",
+    "durationSec": 240,
+    "pose": "plead",
+    "targetPose": "plead",
+    "accept": {
+     "base": 30,
+     "terms": [
+      {
+       "of": "target.faith",
+       "weight": 1.4,
+       "from": 45,
+       "reason": "{target} não é de rezar"
+      },
+      {
+       "of": "relation.affection",
+       "weight": 0.3,
+       "from": 20
+      },
+      {
+       "of": "recent.mean",
+       "weight": -60,
+       "from": 0,
+       "reason": "{target} ainda está remoendo a última briga"
+      },
+      {
+       "of": "again.720",
+       "weight": -60,
+       "from": 0,
+       "reason": "{target} já rezou com você hoje"
+      }
+     ],
+     "refuseReason": "{target} não é de rezar"
+    },
+    "effects": {
+     "actor": {
+      "affection": 2,
+      "trust": 1,
+      "needs": {
+       "social": 14
+      }
+     },
+     "target": {
+      "affection": 2,
+      "trust": 1,
+      "needs": {
+       "social": 14
+      },
+      "mood": {
+       "joy": 0.05
+      }
+     }
+    },
+    "initiative": {
+     "weight": 1.2,
+     "toPlayer": true,
+     "affectionMin": 5,
+     "faithMin": 55,
+     "oncePerDay": true
+    },
+    "accepted": "{target} rezou com {actor} ({delta})",
+    "refused": "{target} não quis rezar"
+   },
+   {
+    "id": "ask-blessing",
+    "name": "Pedir a bênção",
+    "category": "faith",
+    "durationSec": 300,
+    "pose": "plead",
+    "targetPose": "give",
+    "accept": {
+     "base": 85,
+     "terms": [
+      {
+       "of": "target.trait.altruism",
+       "weight": 0.3,
+       "from": 50
+      },
+      {
+       "of": "relation.affection",
+       "weight": 0.2,
+       "from": 10
+      },
+      {
+       "of": "target.need.sleep",
+       "weight": 0.6,
+       "from": 45,
+       "reason": "{target} está sem forças para benzer"
+      },
+      {
+       "of": "recent.mean",
+       "weight": -60,
+       "from": 0,
+       "reason": "{target} ainda está remoendo a última briga"
+      }
+     ],
+     "refuseReason": "{target} não quis benzer agora"
+    },
+    "effects": {
+     "actor": {
+      "affection": 6,
+      "trust": 4,
+      "respect": 4,
+      "needs": {
+       "social": 12
+      },
+      "mood": {
+       "joy": 0.2
+      },
+      "salience": 25
+     },
+     "target": {
+      "affection": 3,
+      "trust": 1,
+      "needs": {
+       "social": 10
+      },
+      "mood": {
+       "joy": 0.1
+      },
+      "salience": 12
+     }
+    },
+    "gift": {
+     "power": "benzer",
+     "by": "target",
+     "feltAbove": 25,
+     "visitM": 60,
+     "will": {
+      "base": 0,
+      "terms": [
+       {
+        "of": "actor.faith",
+        "weight": 2,
+        "from": 45
+       },
+       {
+        "of": "mine.affection",
+        "weight": 0.3,
+        "from": 10
+       }
+      ]
+     },
+     "texts": {
+      "notSick": "{target} não está doente",
+      "eased": "{target} já recebeu a bênção por esta doença",
+      "resting": "o dom de {actor} ainda se recupera",
+      "tired": "{actor} está sem forças para benzer agora"
+     }
+    },
+    "accepted": "{target} benzeu {actor} ({delta})",
+    "refused": "{target} não quis benzer agora"
+   },
+   {
+    "id": "bless",
+    "name": "Benzer",
+    "category": "faith",
+    "durationSec": 300,
+    "pose": "give",
+    "targetPose": "plead",
+    "accept": {
+     "base": 35,
+     "terms": [
+      {
+       "of": "target.faith",
+       "weight": 1.2,
+       "from": 45,
+       "reason": "{target} não acredita nessas coisas"
+      },
+      {
+       "of": "relation.affection",
+       "weight": 0.4,
+       "from": 20
+      },
+      {
+       "of": "relation.trust",
+       "weight": 0.2,
+       "from": 20
+      },
+      {
+       "of": "recent.mean",
+       "weight": -60,
+       "from": 0,
+       "reason": "{target} ainda está remoendo a última briga"
+      }
+     ],
+     "refuseReason": "{target} não acredita nessas coisas"
+    },
+    "effects": {
+     "actor": {
+      "affection": 3,
+      "trust": 1,
+      "needs": {
+       "social": 10
+      },
+      "mood": {
+       "joy": 0.1
+      },
+      "salience": 12
+     },
+     "target": {
+      "affection": 6,
+      "trust": 4,
+      "respect": 4,
+      "needs": {
+       "social": 12
+      },
+      "mood": {
+       "joy": 0.2
+      },
+      "salience": 25
+     }
+    },
+    "gift": {
+     "power": "benzer",
+     "by": "actor",
+     "feltAbove": 25,
+     "will": {
+      "base": 40,
+      "terms": [
+       {
+        "of": "actor.faith",
+        "weight": 0.6,
+        "from": 50
+       },
+       {
+        "of": "actor.trait.altruism",
+        "weight": 0.6,
+        "from": 50
+       },
+       {
+        "of": "mine.affection",
+        "weight": 0.4,
+        "from": 20
+       }
+      ]
+     },
+     "texts": {
+      "notSick": "{target} não está doente",
+      "eased": "{target} já recebeu a bênção por esta doença",
+      "resting": "o dom de {actor} ainda se recupera",
+      "tired": "{actor} está sem forças para benzer agora"
+     }
+    },
+    "accepted": "{actor} benzeu {target} ({delta})",
+    "refused": "{target} não quis ser benzido"
+   }
+  ]
+ },
+ "Moods": {
+  "moments": [
+   {
+    "id": "prayed",
+    "name": "Paz da oração",
+    "emotion": "calm",
+    "weight": 1,
+    "durationMin": 240,
+    "falloff": 0.6,
+    "trigger": {
+     "kind": "use",
+     "use": "pray"
+    }
+   },
+   {
+    "id": "service",
+    "name": "Roda de oração",
+    "emotion": "inspired",
+    "weight": 2,
+    "durationMin": 480,
+    "trigger": {
+     "kind": "use",
+     "use": "service"
+    }
+   },
+   {
+    "id": "prayed-together",
+    "name": "Rezou com {other}",
+    "emotion": "calm",
+    "weight": 1,
+    "durationMin": 240,
+    "trigger": {
+     "kind": "social",
+     "interaction": "pray-together",
+     "result": "accepted"
+    }
+   },
+   {
+    "id": "blessed-asked",
+    "name": "Bênção de {other}",
+    "emotion": "calm",
+    "weight": 2,
+    "durationMin": 720,
+    "trigger": {
+     "kind": "social",
+     "interaction": "ask-blessing",
+     "result": "accepted",
+     "side": "actor"
+    }
+   },
+   {
+    "id": "blessed",
+    "name": "Bênção de {other}",
+    "emotion": "calm",
+    "weight": 2,
+    "durationMin": 720,
+    "trigger": {
+     "kind": "social",
+     "interaction": "bless",
+     "result": "accepted",
+     "side": "target"
+    }
+   },
+   {
+    "id": "healed-asked",
+    "name": "Aliviou {other}",
+    "emotion": "inspired",
+    "weight": 1,
+    "durationMin": 480,
+    "trigger": {
+     "kind": "social",
+     "interaction": "ask-blessing",
+     "result": "accepted",
+     "side": "target"
+    }
+   },
+   {
+    "id": "healed",
+    "name": "Aliviou {other}",
+    "emotion": "inspired",
+    "weight": 1,
+    "durationMin": 480,
+    "trigger": {
+     "kind": "social",
+     "interaction": "bless",
+     "result": "accepted",
+     "side": "actor"
+    }
+   }
+  ]
+ },
+ "Extraordinary": {
+  "Enabled": true,
+  "Prevalence": 0,
+  "Descriptors": [
+   {
+    "Id": "benzer",
+    "Name": "Benzer",
+    "Source": "herança de família",
+    "Mode": "Active",
+    "Reliability": "Guaranteed",
+    "Effects": [
+     "illness.ease:35"
+    ],
+    "Costs": [
+     "carrier.sleep:18",
+     "carrier.hunger:10"
+    ],
+    "Manifestations": [
+     "mãos quentes"
+    ],
+    "Cast": {
+     "CooldownMs": 43200000
+    },
+    "Genetics": {
+     "Mode": "Dominant",
+     "AlleleFrequency": 0.01,
+     "Penetrance": 1,
+     "HungerMultiplier": 1,
+     "ThirstMultiplier": 1,
+     "FertilityMultiplier": 1
+    }
+   }
+  ],
+  "CulturalResponses": [
+   {
+    "CultureId": 1,
+    "Manifestation": "mãos quentes",
+    "Response": "admiração",
+    "Reaction": "awe:60"
+   }
+  ]
+ }
+}

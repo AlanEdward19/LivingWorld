@@ -46,6 +46,14 @@ public sealed record SkillsRules(
     /// <summary>Como o ofício nasce e quanto combinar com ele pesa (AD-136). Padrão: <see cref="VocationRules.Medieval"/>.</summary>
     public VocationRules Vocation { get; init; } = VocationRules.Medieval;
 
+    /// <summary>As mesmas regras com mais um ofício e a habilidade que ele pratica. Ela não é manual (não cai com a velhice): as manuais
+    /// seguem sendo as que já eram.</summary>
+    public SkillsRules WithTrade(int profession, SkillType skill) => this with
+    {
+        SkillByProfession = new Dictionary<int, SkillType>(SkillByProfession) { [profession] = skill },
+        Learning = Learning with { PhysicalSkillIds = Learning.PhysicalSkillIds ?? WorkSkills().Select(s => s.Id).ToArray() },
+    };
+
     /// <summary>Habilidades de ofício: as praticadas por alguma profissão, em ordem de id (sem a de ensino).</summary>
     public SkillType[] WorkSkills() => SkillByProfession.Values
         .Where(s => s != TeachingSkill).Distinct().OrderBy(s => s.Id).ToArray();

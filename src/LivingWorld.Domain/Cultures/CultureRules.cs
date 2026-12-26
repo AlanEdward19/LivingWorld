@@ -96,6 +96,8 @@ public static class CultureTargets
     public const string Separation = "norm.separation";
     /// <summary>Parte do cônjuge na herança (perfil da cidade).</summary>
     public const string SpouseShare = "norm.spouse-share";
+    /// <summary>#208: o quanto a pessoa crê que alguém possa ser possuído (valores de quem estranha, de quem procura e de quem trata).</summary>
+    public const string PossessionBelief = "belief.possession";
 
-    public static IReadOnlyList<string> Named { get; } = [AidGive, VocationPressure, Separation, SpouseShare];
+    public static IReadOnlyList<string> Named { get; } = [AidGive, VocationPressure, Separation, SpouseShare, PossessionBelief];
 }

@@ -101,6 +101,9 @@ public static class PowerCombat
     /// <summary>O efeito fere (ou tira) direto do alvo: vale só ao alcance do braço e à vista.</summary>
     internal static bool IsContact(string effect) => ContactDamage(effect) > 0;
 
+    /// <summary>O efeito pede o corpo de outra pessoa ao alcance do braço: o que fere de perto e o que alivia com as mãos (#305).</summary>
+    internal static bool Touches(string effect) => IsContact(effect) || effect.StartsWith(IllnessEaseMechanic.Key, StringComparison.Ordinal);
+
     /// <summary>O tamanho do dano direto do efeito, ou zero.</summary>
     internal static int ContactDamage(string effect)
     {
@@ -253,6 +256,7 @@ public static class PowerCombat
         long until = now + (long)Math.Max(1, Math.Round(grab.HoldMs * Grip(world, npc, target)));
         PlayerCombat.NoteIncoming(target, CombatOutcome.Hit, 0, npc.Id.Value, now);
         target.SetCombat(target.Combat! with { HeldUntilMs = until, HeldBy = npc.Id.Value });
+        Crime.Seizure.Grabbed(world, ctx, target); // #1264: nem o carro nem a caminhada o levam dali
         if (world.CrimeOn) Violence.AddGrudge(world, target.Id.Value, npc.Id.Value, "agressao", world.CrimeRules!.Violence.AssaultGrudge / 2, ctx.CurrentTick);
         if (world.FineTime && target.ControllerId is null) world.ReplaceNpcWakeAtMs(target.Id.Value, until);
         LivingWorld.Simulation.Multiverse.Passages.OnHeld(world, ctx, target); // #1166: segurar quem atravessa interrompe a travessia

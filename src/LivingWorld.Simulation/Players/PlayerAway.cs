@@ -29,6 +29,7 @@ public static class PlayerAway
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201: sai do jogo ou atravessa: a pequena fica com alguém
+        Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
         PowerAbsence.Leave(world, npc);

@@ -175,6 +175,18 @@ public sealed class Npc
         TouchCanonical();
     }
 
+    /// <summary>#772: o posto (célula do mundo) guardado na saída para o trabalho, no passo fino: a viagem acaba nele e a lotação já o conta.
+    /// Vale até a chegada, que o ocupa, ou até a pessoa mudar de ação. Fora do JSON quando é nulo (de hora em hora, sempre).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CellCoord? TravelStand { get; private set; }
+
+    public void SetTravelStand(CellCoord? stand)
+    {
+        if (TravelStand == stand) return;
+        TravelStand = stand;
+        TouchCanonical();
+    }
+
     /// <summary>#614: a célula de onde o corpo partiu na viagem em curso, quando não é a do lugar em que estava (<see cref="CurrentLocation"/>): o canteiro da roça, a bancada, a
     /// cama, ou o ponto da rua em que mudou de destino. Vale só enquanto viaja, no passo fino. Fora do JSON quando nula: o mundo de hora em hora tem os bytes de antes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -852,11 +864,12 @@ public sealed class Npc
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
-        EngagementState? engagement = null, bool? careChoice = null)
+        EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null)
     {
         Engagement = engagement;
         Service = service;
         SocialFather = socialFather;
+        TravelStand = travelStand;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         CareChoice = careChoice;
@@ -1547,6 +1560,7 @@ public sealed class Npc
         ActionPhaseMs = 0;
         TravelLegEndMs = 0;
         TravelLegTo = null;
+        TravelStand = null; // #772: quem muda de rumo devolve o posto guardado
         TravelFrom = null;
         if (action != ActionType.Travel)
             TravelPurpose = null;

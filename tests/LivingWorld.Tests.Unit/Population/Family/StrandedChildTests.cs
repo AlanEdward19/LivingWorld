@@ -118,6 +118,25 @@ public class StrandedChildTests
         Assert.StartsWith($"{s.Child.Id.Value}|{finder!.Id.Value}|{s.Place.X}|{s.Place.Y}|", found.Payload);
     }
 
+    /// <summary>#208: quem trata, chama ou é tratado num ritual não o larga pelo choro; acabado, vai.</summary>
+    [Fact]
+    public void Whoever_is_in_a_rite_does_not_leave_it_for_the_crying()
+    {
+        var s = Build();
+        long until = s.World.CurrentDate.TotalMilliseconds + 6 * WorldMillis.PerHour;
+        foreach (var npc in s.World.AliveNpcIndex.Alive)
+            if (npc.Id != s.Child.Id) npc.SetBodyTask(new BodyTask(LivingWorld.Simulation.Players.PossessionTreatment.Action, s.World.CurrentDate.TotalMilliseconds, until));
+        for (int h = 0; h < 5; h++)
+        {
+            s.Hour();
+            Assert.Equal((null, null, s.Place), (s.Entry!.Seeker, s.Child.CarriedBy, s.Child.CurrentLocation));
+        }
+        foreach (var npc in s.World.AliveNpcIndex.Alive) npc.SetBodyTask(null);
+        for (int h = 0; h < 48 && s.World.Stranded is not null; h++) s.Hour();
+        Assert.Null(s.World.Stranded);
+        Assert.True(s.Child.IsAlive);
+    }
+
     /// <summary>Longe de todos e sem família que dê por falta, ninguém a acha: a regra dos órfãos não a leva, e ela morre ali da sede ou da fome.</summary>
     [Fact]
     public void Where_nobody_passes_the_child_stays_and_dies_of_its_needs()

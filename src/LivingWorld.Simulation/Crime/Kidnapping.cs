@@ -149,8 +149,7 @@ internal static class Kidnapping
         });
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, victim);
         LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // #201: tirada do colo, ou obrigado a largar quem levava
-        Put(victim, home.Location, now);
-        victim.SetCurrentAction(ActionType.Sleep, now);
+        Seizure.Take(world, victim, home.Location, now); // #296, #1264
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
