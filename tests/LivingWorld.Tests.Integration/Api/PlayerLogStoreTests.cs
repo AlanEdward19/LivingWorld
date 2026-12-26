@@ -41,6 +41,7 @@ public class PlayerLogStoreTests
             long saved = world.CurrentDate.TotalMilliseconds;
             string hash = WorldSnapshot.CanonicalHash(world);
 
+            store.Settle();
             // reinício: nada em memória, só os arquivos
             var (baseJson, records) = PlayerLogStore.Read(dir, "mundo")!.Value;
             var replayed = PlayerReplay.Run(baseJson, records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()),
@@ -48,6 +49,46 @@ public class PlayerLogStoreTests
 
             Assert.Equal(4, records.Count);
             Assert.Equal(hash, WorldSnapshot.CanonicalHash(replayed));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    /// <summary>O disco recusou a base uma vez: o comando seguinte a grava, com o mundo de antes do primeiro, e base e registro reproduzem o hash.</summary>
+    [Fact]
+    public void A_base_the_disk_refused_is_written_at_the_next_command()
+    {
+        string dir = Directory.CreateTempSubdirectory("lw-players-recusa-").FullName, blocked = Path.Combine(dir, "mundo.players.base.json.tmp");
+        try
+        {
+            var (world, _) = ScenarioRunner.Create(31, initialPopulation: 20);
+            var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink());
+            clock.Run(world, 24);
+            string before = WorldSnapshot.CanonicalHash(world);
+            var store = new PlayerLogStore(dir);
+            var players = new PlayerService(new BufferingWorldEventSink());
+            var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null);
+            Directory.CreateDirectory(blocked); // onde a base se escreveria
+            store.BeforeCommand("mundo", world);
+            Assert.True(players.Incarnate(world, npc.Id, "ana").IsSuccess);
+            store.Append(players.Log.Last!);
+            store.Settle();
+            Assert.Null(PlayerLogStore.Read(dir, "mundo"));
+
+            Directory.Delete(blocked);
+            clock.Run(world, 5);
+            store.BeforeCommand("mundo", world);
+            Assert.True(players.Act(world, "ana", ActionType.Idle).IsSuccess);
+            store.Append(players.Log.Last!);
+            clock.Run(world, 5);
+            store.Settle();
+            var (baseJson, records) = PlayerLogStore.Read(dir, "mundo")!.Value;
+            Assert.Equal(before, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(baseJson)));
+            Assert.Equal(2, records.Count);
+            var replayed = PlayerReplay.Run(baseJson, records, new WorldClock(ScenarioRunner.DefaultSystems(), sink: new BufferingWorldEventSink()), new BufferingWorldEventSink(), world.CurrentDate.TotalMilliseconds);
+            Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(replayed));
         }
         finally
         {

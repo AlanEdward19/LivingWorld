@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Opportunity;
 using LivingWorld.Simulation.Health;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
@@ -103,20 +104,20 @@ public static class PowerToll
         PowerWeakness.Hurt(world, ctx, npc, missing, UseCause);
     }
 
-    /// <summary>A passagem que usar <paramref name="power"/> abre neste mundo (#1166), ou nulo.</summary>
-    internal static PassageRules? PassageOf(WorldState world, PowerDescriptor power)
+    /// <summary>A passagem que <paramref name="npc"/> abre ao usar <paramref name="power"/> (#1166), ou nulo.</summary>
+    internal static PassageRules? PassageOf(WorldState world, Npc npc, PowerDescriptor power)
     {
-        if (world.Multiverse?.Rules is not { Passages: not null } rules) return null;
+        if (world.Multiverse is null) return null;
         for (int i = 0; i < power.Effects.Count; i++)
             if (power.Effects[i].StartsWith(MultiverseMechanic.CrossToken, StringComparison.Ordinal) || power.Effects[i].StartsWith(MultiverseMechanic.JumpPrefix, StringComparison.Ordinal))
-                return rules.PassageOf(power.Id, null);
+                return Passages.For(world, npc, power.Id, null);
         return null;
     }
 
     /// <summary>O preço de um uso agora: o do poder e, se ele abre uma passagem, o de todas as etapas dela.</summary>
     internal static PowerPrice? PriceOfUse(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
     {
-        if (PassageOf(world, power) is not { } passage) return PriceOf(world, ctx, npc, power, power.Costs);
+        if (PassageOf(world, npc, power) is not { } passage) return PriceOf(world, ctx, npc, power, power.Costs);
         if (power.Toll is not { } toll || world.CarrierOf(npc.Id) is not { } carrier) return null;
         double strain = StrainOf(world, carrier, power);
         var (tokens, missing, declared, own) = ExtraordinaryInvocationEngine.PassageCostsNow(world, ctx, npc, power, passage);
@@ -215,7 +216,7 @@ public static class PowerToll
     {
         if (power.Toll is not { } toll || world.CarrierOf(npc.Id) is not { } carrier) return (true, 0, 0);
         double strain = StrainOf(world, carrier, power), uncovered = 0;
-        var passage = PassageOf(world, power); // #1166: a travessia cobra também em cada etapa
+        var passage = PassageOf(world, npc, power); // #1166: a travessia cobra também em cada etapa
         if (passage is not null || Bills.GetValue(power.Costs, Read).Accounts is not { } accounts)
         {
             var ctx = new TickContext(world, world.Rng, world.Scheduler);

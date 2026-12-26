@@ -13,6 +13,17 @@ public enum BreakCause { Injury, Held, Energy, GiveUp }
 /// nomeia nenhum. O meio sem passagem declarada atravessa na hora, como antes. Tudo é dado, validado aqui com o campo no erro.</summary>
 public sealed record PassageRules
 {
+    /// <summary>#1167: a passagem de quem alguém conduz quando o cenário não declara a do meio que ele usa. Para quem joga, atravessar nunca é na hora.</summary>
+    public static readonly PassageRules Plain = new()
+    {
+        Id = "*",
+        Prepare = new() { Ms = 5000, LightM = 8, Breaks = new() { Injury = new(), Held = new(), Energy = new() { Refund = true }, GiveUp = new() { Refund = true } } },
+        Open = new() { Ms = 3000, LightM = 20, SoundM = 30, Breaks = new() { Injury = new(), Held = new(), Energy = new(), GiveUp = new() } },
+        Pass = new() { Ms = 1500, LightM = 20 },
+        Arrive = new() { Ms = 4000, LightM = 12, SoundM = 20 },
+        Reactions = new() { Flee = 0, Stop = 0, Follow = 0 },
+    };
+
     public string Id { get; init; } = "";
     public IReadOnlyList<string> Powers { get; init; } = [];
     public IReadOnlyList<int> Resources { get; init; } = [];
@@ -52,6 +63,7 @@ public sealed record PassageRules
     public string? Validate(string at)
     {
         if (string.IsNullOrWhiteSpace(Id) || Id.Length > 60) return $"{at}.Id: de 1 a 60 letras";
+        if (Id == Plain.Id && this != Plain) return $"{at}.Id: '{Id}' é a da passagem comum";
         if (Powers is null || Powers.Any(string.IsNullOrWhiteSpace)) return $"{at}.Powers: lista de ids de poder";
         if (Resources is null || Resources.Any(r => r < 1)) return $"{at}.Resources: lista de recursos";
         foreach (var step in Enum.GetValues<PassageStep>())

@@ -73,7 +73,7 @@ public static class LyingBodies
     /// <summary>Quem foi chamado decide de novo. Se outra coisa já tomou o corpo dele (o sono, o desmaio, um jogador), é ela que o acorda.</summary>
     private static void Release(WorldState world, LyingBody body)
     {
-        if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && PassageWitnesses.Free(world, taker)) PlayerCommands.WakeNow(world, taker);
+        if (body.Taker is { } id && world.FindNpc(new NpcId(id)) is { } taker && PassageWitnesses.Unbound(world, taker)) PlayerCommands.WakeNow(world, taker);
     }
 
     /// <summary>Alguém perto, livre e adulto se dispõe a levá-lo: da família antes de estranho, depois o mais próximo.</summary>
@@ -142,7 +142,7 @@ public static class LyingBodies
     private static void Put(WorldState world, LyingBody body) => world.SetLyingDead(world.LyingDead!.Select(b => b.NpcId == body.NpcId ? body : b).ToList());
 
     private static bool CanGo(WorldState world, LyingBody body, Npc other) =>
-        PassageWitnesses.Free(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+        PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
         && InsideOf(world, body) is var inside && PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0);
 
     private static bool IsKin(Npc dead, Npc other) =>

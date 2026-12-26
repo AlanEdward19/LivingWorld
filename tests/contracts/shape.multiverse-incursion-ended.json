@@ -1,0 +1,60 @@
+{
+  "cause": {
+    "clues": "[]",
+    "goal": "null",
+    "gone": "boolean",
+    "id": "string",
+    "kind": "string",
+    "means": "null",
+    "name": "string",
+    "npcId": "null",
+    "npcName": "null",
+    "universeId": "null",
+    "weakness": "string"
+  },
+  "causeId": "string",
+  "contact": [
+    {
+      "radius": "number",
+      "universeId": "string",
+      "x": "number",
+      "y": "number"
+    }
+  ],
+  "daysLeft": "number",
+  "deadlineMs": "number",
+  "endedMs": "number",
+  "grip": "number",
+  "id": "string",
+  "lostUniverseId": "null",
+  "outcomeId": "string",
+  "outcomeKind": "string",
+  "outcomes": [
+    {
+      "id": "string",
+      "kind": "string",
+      "likely": "boolean",
+      "name": "string"
+    }
+  ],
+  "owing": "boolean",
+  "progress": "number",
+  "relief": "number",
+  "sky": "number",
+  "stage": "string",
+  "stageName": "string",
+  "stages": [
+    {
+      "atMs": "number",
+      "id": "string",
+      "name": "string",
+      "radius": "number",
+      "sky": "number"
+    }
+  ],
+  "startMs": "number",
+  "universes": [
+    "string"
+  ],
+  "waiting": "boolean"
+}

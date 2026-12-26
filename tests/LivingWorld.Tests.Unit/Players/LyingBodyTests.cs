@@ -3,8 +3,10 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Snapshot;
@@ -327,6 +329,48 @@ public class LyingBodyTests
         else Assert.InRange(took, 1, delta);
         var at = PlayerGround.PoseOf(a.World, near);
         Assert.InRange(Math.Max(Math.Abs(at.X - cell.X), Math.Abs(at.Y - cell.Y)), 0, 1);
+    }
+
+    /// <summary>De cama, ou correndo por causa de uma passagem aberta, ninguém é chamado; quem já ia larga o corpo para outro ir depois.</summary>
+    [Theory]
+    [InlineData("de cama")]
+    [InlineData("passagem")]
+    public void Who_is_in_bed_or_running_to_a_passage_does_not_go(string why)
+    {
+        var a = Arena(Soon);
+        var cell = Kill(a, 30);
+        var near = Near(a, cell, 20);
+        void Bind()
+        {
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            if (why == "de cama") a.World.AddInfection(new LivingWorld.Domain.Health.Infection(near.Id, 1, now / 3_600_000 + 500) { Symptomatic = true, Bedridden = true });
+            else
+            {
+                a.World.UseMultiverse(new MultiverseRules());
+                a.World.TouchMultiverse().Put(new OngoingCrossing(a.Hero.Id, 1, "p", "", PassageStep.Open, now, now + 3_600_000, cell, 100,
+                    Witnesses: [new PassageWitness(near.Id, PassageSense.Light, PassageReaction.Follow, 5)]));
+            }
+        }
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 250).IsSuccess);
+        for (int i = 0; i < 400 && a.World.LyingDead![0].Taker is null; i++) a.Clock.Tick(a.World, 250);
+        Assert.Equal(near.Id.Value, a.World.LyingDead![0].Taker); // livre, foi chamado
+        Bind();
+        for (int i = 0; i < 400; i++) a.Clock.Tick(a.World, 250);
+        Assert.Null(Assert.Single(a.World.LyingDead!).Taker);
+        LyingBodies.Take(a.World, a.Ctx, a.World.LyingDead![0], a.Other, a.World.CurrentDate.TotalMilliseconds);
+        Assert.Null(a.World.LyingDead![0].Taker);
+    }
+
+    /// <summary>#691: o universo que acaba leva o chão junto: não ficam corpos à espera de quem os leve.</summary>
+    [Fact]
+    public void A_world_that_ends_keeps_no_bodies_on_the_ground()
+    {
+        var a = Arena();
+        Kill(a);
+        Assert.True(a.World.FineTime);
+        LivingWorld.Simulation.Multiverse.Incursions.WorldEnding.Finish(a.World, a.Ctx, "i", new() { Id = "fim" });
+        Assert.DoesNotContain(a.World.Npcs, n => n.IsAlive);
+        Assert.Null(a.World.LyingDead);
     }
 
     /// <summary>De hora em hora a ida (menos de um minuto a pé) cabe na hora: o corpo é levado sem tirar ninguém do lugar nem do que faz.</summary>

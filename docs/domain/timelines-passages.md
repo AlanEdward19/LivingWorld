@@ -1,6 +1,7 @@
 # A travessia em etapas
 
-> Issue #1166 · ADR-0084 · parte de [timelines.md](timelines.md). Só existe no cenário que declara `Multiverse.Passages`; sem isso, atravessar é na hora.
+> Issues #1166 e #1167 · ADR-0084 · parte de [timelines.md](timelines.md). O conteúdo é de `Multiverse.Passages`. Sem declaração para o meio, quem ninguém
+> conduz atravessa na hora, e quem joga usa a passagem comum do motor (5 s, 3 s, 1,5 s e 4 s; soltar no preparo devolve o que custou).
 
 Quem volta no tempo ou muda de universo se prepara, abre o caminho, passa e chega. Cada etapa dura, cobra e se percebe de longe conforme o dado, e
 pode ser interrompida. Vale igual para quem o jogador conduz e para os outros.
@@ -79,10 +80,14 @@ Quem abriu marca o chão dos dois lados (`Mark`): enquanto a marca dura, atraves
 (`Drag`) vai junto e cai onde ela chega, na conta dos dois mundos; o que lá não existe se perde e entra no que ficou para trás. Ela chega à rua
 livre mais perto do mesmo ponto, se os dois universos têm o mesmo mapa; senão, onde quem chega costuma aparecer.
 
+Quem cai a um dia ou mais do seu tempo não sabe que dia é (`LostInTime`): descobre conversando, lendo as vagas no jornal ou depois de um dia inteiro ali.
+
 ## Para a tela
 
 - `POST /multiverse/jump` e `/enter` respondem `preparing` quando o meio leva tempo: ainda não foi.
 - `GET /multiverse/crossing?playerId=` diz a etapa, quando ela começou e acaba, a chance de ceder agora, o que cada interrupção faria neste momento,
   quem ele vê reagir (olha, foge ou se aproxima, sem dizer se é para impedir; o nome, só de quem conhece), as passagens dos outros que ele percebe
-  e as marcas do chão à vista dele.
+  e as marcas do chão à vista dele. Diz também se ele já está sendo levado, se sabe que dia é e como acabou a última que abriu.
+- `powerId` em `jump`, `enter` e `preview` escolhe o meio: o id do poder ou `object:<recurso>` para o objeto nas mãos, que aparece nas ofertas do corpo
+  (`crossing`). `GET /multiverse/known?playerId=` dá as linhas que ele conhece e o que lembra delas; a outra, `/enter` recusa.
 - `DELETE /multiverse/crossing?playerId=` desiste. O admin não passa por nada disso: a ordem dele é na hora.

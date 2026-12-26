@@ -11,6 +11,7 @@ pessoa (`jitter`) + o que ela viveu. O vivido (`practices`: uso, passatempo ou i
 `relief`: ser aliviada por um) volta `driftPerDay` pontos por dia ao que o caráter pede, e cada prática rende menos quanto mais a
 pessoa já se deslocou no mesmo sentido, até nada em `shiftMax` (15): rezar todo dia mantém a fé, não leva todos ao teto. `levels` dá o nome de cada faixa
 na tela. O salvo guarda só o deslocamento (`Faith.Shifts`) e a conta das práticas (`Faith.Tally`); a volta é lida, sem custo por tick. Quem morre sai dos deslocamentos.
+Quem troca de universo leva o que resta do seu (#691); onde não há o bloco, ele se perde.
 
 ## O que a fé muda (consumidores)
 | Onde | Como |

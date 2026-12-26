@@ -10,6 +10,7 @@ const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
 const Ruler := preload("res://Scenes/multiverse/timeline_ruler.gd")
 const RiskBar := preload("res://Scenes/multiverse/risk_bar.gd")
 const LinesPanel := preload("res://Scenes/multiverse/lines_panel.gd")
+const IncursionPanel := preload("res://Scenes/multiverse/incursion_panel.gd")
 const SETTLE_S := 0.18 ## a prévia espera a mão parar na régua
 
 var data ## MultiverseData já lido
@@ -20,6 +21,7 @@ var creator := false ## tem o token de quem criou o mundo
 var ruler: Ruler
 var time_box: VBoxContainer ## a aba da régua
 var lines: LinesPanel ## a aba das linhas
+var incursion: IncursionPanel ## a aba da colisão (null = o servidor não conhece colisões)
 var tabs: Array[Button] = []
 var heading: Label
 var instant_box: VBoxContainer
@@ -47,8 +49,8 @@ func _ready() -> void:
 	var box := Kit.screen(self, minf(1160.0, get_viewport_rect().size.x - 120.0))
 	var top := Kit.row(box, 12)
 	top.alignment = BoxContainer.ALIGNMENT_CENTER
-	for i in 2:
-		tabs.append(Kit.button(["Viajar no tempo", "As linhas do tempo"][i], top, show_tab.bind(i)))
+	for i in (3 if data.collides else 2):
+		tabs.append(Kit.button(["Viajar no tempo", "As linhas do tempo", "Colisão"][i], top, show_tab.bind(i)))
 		tabs[i].add_theme_font_size_override("font_size", 24)
 	heading = Kit.title("", 16, box, Kit.SOFT)
 	time_box = VBoxContainer.new()
@@ -68,6 +70,14 @@ func _ready() -> void:
 	lines.enter_asked.connect(_ask_enter)
 	lines.delete_asked.connect(_ask_delete)
 	box.add_child(lines)
+	if data.collides:
+		incursion = IncursionPanel.new()
+		incursion.data = data
+		incursion.calendar = calendar
+		incursion.creator = creator
+		incursion.start_asked.connect(_ask_start)
+		incursion.mend_asked.connect(_ask_mend)
+		box.add_child(incursion)
 	var buttons := Kit.row(box)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	Kit.button("Fechar (Esc)", buttons, close)
@@ -77,23 +87,25 @@ func _ready() -> void:
 	_build_confirm()
 	_show_line()
 	Kit.fade_in(self)
-	show_tab(0)
+	show_tab(2 if not data.collision().is_empty() else 0)
 
 
-## 0 = a régua; 1 = as linhas.
+## 0 = a régua; 1 = as linhas; 2 = a colisão (a primeira que se vê quando há uma em curso).
 func show_tab(index: int) -> void:
-	for i in 2:
+	for i in tabs.size():
 		tabs[i].add_theme_color_override("font_color", Kit.GOLD if i == index else Kit.SOFT)
 	time_box.visible = index == 0
 	go_button.visible = index == 0
 	lines.visible = index == 1
+	if incursion != null:
+		incursion.visible = index == 2
 	if index == 1:
 		lines.tree._keep_in_view.call_deferred()
 	_focus()
 
 
 func _focus() -> void:
-	(ruler if time_box.visible else lines.tree).grab_focus()
+	(ruler if time_box.visible else lines.tree if lines.visible else tabs[2]).grab_focus()
 
 
 func _card(parent: Control) -> VBoxContainer:
@@ -160,7 +172,7 @@ func _clear(box: Control) -> void:
 func _fill_instant() -> void:
 	var at := ruler.at_ms()
 	_clear(instant_box)
-	Kit.text(_upper(Words.date(at, calendar)), instant_box, 21, Color.WHITE)
+	Kit.text(Words.upper(Words.date(at, calendar)), instant_box, 21, Color.WHITE)
 	Kit.text("Há %s" % Words.span(ruler.now_ms - at, calendar), instant_box, 15)
 	if preview.is_empty():
 		Kit.text("Olhando para aquele dia…", instant_box, 15)
@@ -174,10 +186,6 @@ func _fill_instant() -> void:
 		Kit.text(Words.people(preview.notBorn, int(preview.notBornCount)), instant_box, 16, Color.WHITE)
 	if int(preview.goneCount) == 0 and int(preview.notBornCount) == 0:
 		Kit.text("As mesmas pessoas de hoje.", instant_box, 15)
-
-
-static func _upper(text: String) -> String:
-	return text[0].to_upper() + text.substr(1)
 
 
 ## O corpo tem com que atravessar e nada o impede?
@@ -303,6 +311,36 @@ func _delete(id: String, pinned: bool) -> void:
 		lines.refresh()
 
 
+func _ask_start(goal: Dictionary) -> void:
+	_ask({"kind": "collide", "universeId": String(goal.id)}, "Fazer %s colidir com este mundo?" % String(goal.name),
+		"Casas caem, gente se fere e, sem ninguém para impedir, um dos dois pode acabar para sempre.", null)
+
+
+func _ask_mend() -> void:
+	_ask({"kind": "close"}, "Fechar a fenda de vez?", "A força da colisão acaba já. O que já caiu continua caído.", null)
+
+
+## Manda o pedido da colisão e relê o que o motor diz dela.
+func _collide() -> void:
+	confirm_yes.disabled = true
+	var kind := String(_trip.kind)
+	var why := ""
+	if kind == "collide":
+		why = await data.start_incursion(String(_trip.universeId))
+	else:
+		why = await data.mend_incursion(String(data.collision().get("id", "")))
+	if not is_inside_tree():
+		return
+	await data.load_incursions()
+	if not is_inside_tree():
+		return
+	incursion.refresh()
+	if why != "":
+		_tell("Não deu certo", why)
+	else:
+		close_confirm()
+
+
 func _build_confirm() -> void:
 	confirm_panel = Control.new()
 	confirm_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -332,6 +370,10 @@ func _ask(trip: Dictionary, question: String, detail: String, passage: Variant) 
 	if trip.kind == "delete":
 		confirm_yes = Kit.button("Apagar para sempre", buttons, func(): _delete(String(trip.universeId), bool(trip.pinned)))
 		confirm_yes.add_theme_color_override("font_color", Kit.ERROR)
+		return
+	if String(trip.kind) in ["collide", "close"]:
+		confirm_yes = Kit.button({"collide": "Fazer colidir", "close": "Fechar a fenda"}[trip.kind], buttons, _collide)
+		confirm_yes.add_theme_color_override("font_color", Kit.ERROR if trip.kind == "collide" else Kit.GOLD)
 		return
 	if player_id != "":
 		confirm_walk = Kit.button("Abrir à minha frente", buttons, _go.bind(true))

@@ -1,0 +1,30 @@
+{
+ "_comment": "#691: trecho para colar num cenário. Um mundo normal não precisa dele: com \"Multiverse\": {} já valem as causas, etapas e desfechos padrão. Aqui um cenário declara as suas: um objeto que rasga (recurso 90), uma máquina que gasta a fronteira (prédio 90) e um remédio (recurso 91).",
+ "Multiverse": {
+  "Incursions": {
+   "Threshold": 0.6,
+   "Causes": [
+    {
+     "Id": "travessias", "Name": "Travessias demais", "Kind": "Wear",
+     "Acts": { "branched": 0.04, "crossed": 0.06 }, "ParadoxPerDay": 0.0005,
+     "Clues": ["A passagem fica mais fácil a cada viagem."], "Weakness": "Parar de atravessar."
+    },
+    {
+     "Id": "rasgador", "Name": "O Colecionador de Mundos", "Kind": "Being", "Force": 0.6, "UsePerYear": 0.5,
+     "Goal": "Juntar os universos e ficar com o que restar.", "Means": "Um poder que rasga a fronteira.",
+     "Clues": ["Os sinais começam perto de uma mesma pessoa."], "Weakness": "Sem quem o abriu, o rasgo perde a força."
+    },
+    {
+     "Id": "chave", "Name": "A chave partida", "Kind": "Artifact", "ResourceId": 90, "Force": 0.5, "WearPerDay": 0.002, "UsePerYear": 0.2,
+     "Clues": ["Quem a carrega ouve outra versão da própria voz."], "Weakness": "Largar ou destruir a chave."
+    },
+    {
+     "Id": "farol", "Name": "O farol entre mundos", "Kind": "Machine", "BuildingTypeId": 90, "Force": 0.8, "WearPerDay": 0.004, "UsePerYear": 0.3,
+     "Goal": "Chamar o que está do outro lado.", "Clues": ["A luz do farol não faz sombra."], "Weakness": "Derrubar o farol."
+    },
+    { "Id": "ordem", "Name": "Uma ordem de fora do mundo", "Kind": "Order", "Force": 0.7 }
+   ],
+   "Relief": { "Remedies": [{ "ResourceId": 91, "Power": 0.35 }], "StudyPerPersonDay": 0.0005, "StudyMax": 0.15 }
+  }
+ }
+}

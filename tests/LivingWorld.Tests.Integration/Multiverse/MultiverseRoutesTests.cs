@@ -3,8 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.World;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Multiverse;
+using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Invention;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
@@ -68,7 +71,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/multiverse/diff?b={Guid.NewGuid()}")).StatusCode);
 
         Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?toMs=0")));
-        // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê
+        // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê (#1167: a linha do tempo filtrada por ele, também)
         var me = _factory.CreateClient();
         var session = await Json(await me.PostAsync("/sessions", null));
         string mine = session["playerId"]!.GetValue<string>();
@@ -77,6 +80,8 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync("/multiverse/preview?toMs=0&playerId=outro")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId={mine}")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync($"/multiverse/diff?b={universes[1]!["id"]}&playerId=outro")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await me.GetAsync($"/multiverse/timeline?playerId={mine}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await me.GetAsync("/multiverse/timeline?playerId=outro")).StatusCode);
         me.DefaultRequestHeaders.Authorization = new("Bearer", "nao-existe");
         Assert.Equal(HttpStatusCode.Unauthorized, (await me.GetAsync($"/multiverse/preview?toMs=0&playerId={mine}")).StatusCode);
         // o jogador com o token do dono pode pedir como jogador: aí vale a regra dele
@@ -105,6 +110,71 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/enter", new { universeId = root })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/multiverse/universes/{line}")).StatusCode);
     }
+
+    /// <summary>#691: as rotas da incursão: quem pode, o que respondem e a forma que a tela do multiverso (#695) lê.</summary>
+    [Fact]
+    public async Task Incursions_start_mend_and_list_in_the_agreed_shape()
+    {
+        var admin = _factory.CreateAdminClient();
+        var anyone = _factory.CreateClient();
+        World.UseMultiverse(new MultiverseRules { Incursions = IncursionRules.Default with { Relief = new() { Remedies = [new IncursionRemedy(Remedy, 0.1)] } } });
+        Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync("/multiverse/jump", new { toMs = 0, enter = false })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await anyone.PostAsJsonAsync("/multiverse/incursions", new { playerId = "sem-corpo" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/multiverse/incursions", new { causeId = "nada" })).StatusCode);
+        // #1078: quem joga sozinho tem também o token de admin; o pedido como jogador vale pelo corpo que ele conduz, não pela ordem
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/multiverse/incursions", new { playerId = "sem-corpo", asPlayer = true })).StatusCode);
+        Assert.Empty((await Json(await anyone.GetAsync("/multiverse/incursions"))).AsArray());
+        var started = await admin.PostAsJsonAsync("/multiverse/incursions", new { });
+        Assert.Equal(HttpStatusCode.OK, started.StatusCode);
+        var view = await Json(started);
+        Contract("multiverse-incursion", view);
+        string id = view["id"]!.GetValue<string>();
+        var listed = (await Json(await anyone.GetAsync("/multiverse/incursions"))).AsArray();
+        Assert.Equal(id, listed[0]!["id"]!.GetValue<string>());
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await anyone.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "evitada" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/end", new { outcomeId = "nada" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { playerId = "sem-corpo", asPlayer = true })).StatusCode);
+        await Player_mends_with_what_the_body_holds_and_pays_for_it(admin, id);
+        var mended = await Json(await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { }));
+        Assert.Equal(("ended", "averted"), (mended["stage"]!.GetValue<string>(), mended["outcomeKind"]!.GetValue<string>()));
+        Contract("multiverse-incursion-ended", mended);
+    }
+
+    /// <summary>#1078: com o token de admin e <c>asPlayer</c>, quem remenda é o corpo conduzido: sem nada na mão, recusa e a fenda fica igual; com o remédio, gasta uma unidade dele. A mesma
+    /// ordem sem <c>asPlayer</c> não toca no corpo.</summary>
+    private async Task Player_mends_with_what_the_body_holds_and_pays_for_it(HttpClient admin, string id)
+    {
+        const string player = "remendao";
+        var gateway = _factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        var npc = World.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.AgeYears(World.CurrentDate) is > 20 and < 50);
+        npc.MarkPlayerCharacter(player);
+        Assert.True(gateway.Embody(player, npc.Id, LivingWorld.Domain.Population.PossessionMode.Common));
+        try
+        {
+            async Task<double> Mended(bool asPlayer, double? amount, HttpStatusCode expected)
+            {
+                var answer = await admin.PostAsJsonAsync($"/multiverse/incursions/{id}/mend", new { playerId = player, asPlayer, amount });
+                Assert.True(expected == answer.StatusCode, $"{answer.StatusCode}: {await answer.Content.ReadAsStringAsync()}");
+                return (await Json(await admin.GetAsync("/multiverse/incursions"))).AsArray().Single(i => i!["id"]!.GetValue<string>() == id)!["relief"]!.GetValue<double>();
+            }
+
+            Hands.Take(World, npc);
+            Assert.Equal(0, await Mended(asPlayer: true, null, HttpStatusCode.Forbidden));
+            Assert.True(Hands.PickUp(World, npc, new ResourceType(Remedy), 2, 2).IsSuccess);
+            long spent = World.ResourceConsumed.GetValueOrDefault(new ResourceType(Remedy));
+            Assert.Equal(0.1, await Mended(asPlayer: true, 5, HttpStatusCode.OK), 4); // o que ele pede não conta: vale o que o remédio pode
+            Assert.Equal((1L, spent + 1), (Hands.Of(World, npc).Quantity, World.ResourceConsumed.GetValueOrDefault(new ResourceType(Remedy))));
+            Assert.Equal(0.15, await Mended(asPlayer: false, 0.05, HttpStatusCode.OK), 4);
+            Assert.Equal(1L, Hands.Of(World, npc).Quantity);
+        }
+        finally { gateway.ReleaseBodiesOnOpen(); }
+    }
+
+    private const int Remedy = 1;
 
     /// <summary>Quem respondia era a pessoa daqui, com o que já se disse aqui: do outro lado da passagem a conversa acabou.</summary>
     [Fact]

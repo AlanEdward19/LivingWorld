@@ -203,7 +203,7 @@ public class EventPeopleTests
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
         "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "deId", "paraId", "quemDecidiuId", "doenteId",
-        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId",
+        "liderId", "novoLiderId", "antigoLiderId", "juizId", "idosoId", "acolhedorId", "testemunhaId",
         "quemPede", "quemOuviu",
         "quemProcuraId", "quemTrataId", "quemChamouId", "corpoId", // #208
     ];

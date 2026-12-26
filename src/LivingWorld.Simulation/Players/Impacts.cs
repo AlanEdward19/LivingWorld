@@ -364,7 +364,7 @@ public static class Impacts
         if (!t.Landed) Land(world, ctx, npc, started);
         if (!npc.IsAlive) return;
         var combat = npc.Combat! with { Thrown = null };
-        npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
+        npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger && combat.HeldUntilMs <= t.UpMs ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
         if (t.How == ThrownHow.Stagger) return;
         if (t.By is { } id && !t.Defended && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(npc.Id)
             && (npc.ControllerId is null || CriticalNeeds.FreeWillOn(world, npc)) && PlayerCombat.MetersBetween(world, npc, by) <= world.Players.SightCells * world.Players.CellM)
@@ -380,7 +380,7 @@ public static class Impacts
         Npc? helper = null;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Id == npc.Id || other.Id == by?.Id || !PassageWitnesses.Reaches(world, npc, other)
+            if (other.Id == npc.Id || other.Id == by?.Id || !PassageWitnesses.Reaches(world, npc, other) || !PassageWitnesses.Unbound(world, other)
                 || world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
             double meters = PlayerCombat.MetersBetween(world, other, npc);
             if (meters < most || meters == most && helper is not null && other.Id.Value < helper.Id.Value) (helper, most) = (other, meters);
@@ -394,7 +394,7 @@ public static class Impacts
     /// <param name="now">O instante do passo: num tick grande cabem vários.</param>
     internal static void Help(WorldState world, TickContext ctx, Npc npc, long started, Npc helper, long now)
     {
-        if (npc.Combat?.Thrown is not { } t || t.StartMs != started || !PassageWitnesses.Reaches(world, npc, helper)) return;
+        if (npc.Combat?.Thrown is not { } t || t.StartMs != started || !PassageWitnesses.Reaches(world, npc, helper) || !PassageWitnesses.Unbound(world, helper)) return;
         if (!PassageWitnesses.IsBeside(world, npc, helper))
         {
             if (PassageWitnesses.StepToward(world, ctx, helper, PlayerGround.PoseOf(world, npc)))

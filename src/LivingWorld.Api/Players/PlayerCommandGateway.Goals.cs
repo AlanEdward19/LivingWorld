@@ -195,7 +195,7 @@ public sealed partial class PlayerCommandGateway
     /// dela (<paramref name="otherSex"/>; <paramref name="selfSex"/> é o do corpo do diário).</summary>
     private static string DiaryText(DiaryEntry e, string other, string? useName = null, LivingWorld.Domain.Population.Sex? otherSex = null, LivingWorld.Domain.Population.Sex selfSex = LivingWorld.Domain.Population.Sex.Male)
     {
-        string text = e.Source == "career" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego diz com as palavras do motor
+        string text = e.Source is "career" or "fact" && e.Text is { Length: > 0 } said ? said // #272: o livro de emprego (e o fato que tem um motivo, #691) diz com as palavras do motor
             : e.Source == "fact" && Enum.TryParse<WorldEventKind>(e.Kind, out var kind)
             ? LivingEventPresentationCatalog.Describe(kind)
             : e.Interaction == DialogueOffers.Kind ? "Conversou" // #455: a fala escolhida na conversa (o verbo é o id da fala)

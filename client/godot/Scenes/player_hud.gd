@@ -38,6 +38,7 @@ signal speed_changed(speed: int) ## #260: o motor aceitou a velocidade (0 pausa,
 signal both_away_changed(on: bool, text: String) ## #267: todos da casa estão no trabalho: o app mostra a cena clara ("Os dois estão fora — Rafael volta às 17:40") com a opção de pular
 signal buy_requested() ## #264: B pede o modo comprar e construir (o app sobe a câmera sobre a casa)
 signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras, baixas)
+signal passage_wanted(means: Dictionary) ## #1167: concentrou-se num poder ou objeto que atravessa {id, name, jump, cross}: o app abre a régua dele
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
 signal arrival_facing(direction: Vector2) ## #225: na primeira posse, o rumo da porta para fora que o motor diz (`start.facing`, grade x,y): o app vira o olhar para a rua
@@ -1129,6 +1130,9 @@ func intent_for(keys: Vector2i) -> Vector2i:
 	return Vector2i(roundi(snapped.x), roundi(snapped.y))
 
 
+var crossing: Callable = Callable() ## #1167: o app liga: () -> bool, o corpo está preso a uma passagem (as teclas não são dele, mas o tempo corre)
+
+
 ## #240: há popup central aberto (o registro único do app, via `input_blocked`).
 func popup_open() -> bool:
 	return input_blocked.is_valid() and input_blocked.call()
@@ -2107,7 +2111,7 @@ func world_stopped() -> bool:
 
 ## #634 (AD-413): o estado do relógio de quem joga, pela mesma regra da moldura (faixa de pausa e degrau aceso).
 func clock_state() -> String:
-	return ClockState.of(paused, popup_open() and holds_alone(), speed_now(), skipping_time())
+	return ClockState.of(paused, popup_open() and holds_alone() and not (crossing.is_valid() and crossing.call()), speed_now(), skipping_time())
 
 
 ## #634: o aviso de tempo real ("Agora o tempo corre em tempo real…") só com o tempo correndo: com uma janela aberta (o guia da 1ª
@@ -2501,7 +2505,7 @@ const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", 
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "gather": "Cortar lenha", "steal": "Furtar", "return": "Devolver", "eat": "Comer",
-	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
+	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
 
 ## #233: E no jogo: toque faz a ação principal (a primeira linha do motor); segurar (HOLD_S) abre a roda com todas as ofertas.
@@ -2769,6 +2773,16 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
+		if kind == PASSAGE_KIND: # #1167: o objeto que atravessa: o destino se escolhe na régua
+			var held: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
+			entries.append({"text": "Concentrar-se em %s" % held, "kind": kind, "id": int(offer.id), "verb": "concentrate", "resource": -1, "name": held,
+				"jump": "jump" in offer.verbs, "cross": "cross" in offer.verbs})
+			continue
+		if kind == RIFT_KIND: # #695: rasga a fronteira, ou fecha a fenda, com o que leva nas mãos
+			var tool: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
+			for verb in offer.verbs:
+				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1})
+			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
 				continue
@@ -2792,6 +2806,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 	return entries + leave + LifeMenu.root_entries(from)
 
 
+const PASSAGE_KIND := "crossing"
+const RIFT_KIND := "rift"
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
@@ -2963,6 +2979,10 @@ func interact(entry: Dictionary) -> void:
 		close_menu()
 		warning.emit(String(entry.get("text", "Esperando…")))
 		await _go({"npcId": int(entry.id)}, String(entry.get("title", "")), {})
+		return
+	if String(entry.get("kind", "")) == PASSAGE_KIND:
+		close_menu()
+		passage_wanted.emit({"id": "object:%d" % int(entry.id), "name": entry.name, "jump": entry.jump, "cross": entry.cross})
 		return
 	if bool(entry.get("disabled", false)): # #259: a interação que não vale agora diz por quê (o motivo é do motor) e não pede nada
 		refused.emit()
