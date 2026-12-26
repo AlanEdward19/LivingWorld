@@ -81,7 +81,7 @@ func _tell_collision(now: Dictionary) -> void:
 	_seen = now
 	app.clash_banner.visible = not now.is_empty() and not app.player_hud.is_active
 	if app.clash_banner.visible:
-		app.clash_banner.text = "%s vem vindo · choque: %s (F6)" % [Words.upper(_other(now, _here)), Collision.days(int(now.daysLeft))]
+		app.clash_banner.text = "%s vem vindo · choque: %s (F6)" % [Words.upper(_other(now, _here)), Collision.days(int(now.get("daysLeft", 0)))]
 
 
 func _other(incursion: Dictionary, here: String) -> String:
