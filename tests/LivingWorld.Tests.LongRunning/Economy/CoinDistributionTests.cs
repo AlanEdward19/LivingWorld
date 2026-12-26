@@ -27,6 +27,8 @@ public class CoinDistributionTests
     public void Coin_stays_within_the_recorded_band_of_every_decade()
     {
         var bands = JsonSerializer.Deserialize<Dictionary<string, double[][]>>(File.ReadAllText(BaselinePath))!;
+        // uma amostra por década, na ordem: com a década repetida, o ano 30 era julgado pela faixa do ano 60 (#583)
+        Assert.All(DefaultVillageCentury.Runs, r => Assert.Equal(bands["gini"].Select((_, d) => d * 10), r.Coin.Select(s => s.Year)));
         var outside = new List<string>();
         foreach (var (name, of) in Fields)
             for (int d = 1; d < bands[name].Length; d++) // o ano 0 é o declarado, igual em toda seed
