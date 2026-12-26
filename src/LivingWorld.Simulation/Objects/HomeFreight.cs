@@ -493,7 +493,7 @@ public static class HomeFreight
     public static long TravelMs(WorldState world, HomeHaul haul, int cells) => Math.Max(1000, (long)(cells * world.Players.CellM / haul.Delivery.Mps * 1000));
 
     /// <summary>A rota do entregador de uma soleira a outra pela regra do chão do passo do jogador (a mesma busca do <c>Approach</c>); nula sem caminho.</summary>
-    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null)
+    public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue)
     {
         if (from == to) return [];
         var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
@@ -505,7 +505,7 @@ public static class HomeFreight
             return spot;
         }
 
-        var path = blocked is null ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked);
+        var path = blocked is null && maxSteps == int.MaxValue ? PlayerWalk.Route(world, walker, 0, from, to, At) : PlayerWalk.Route(world, walker, 0, from, to, At, blocked, maxSteps);
         cache.Clear(); // não segura os prédios do mundo que acabou
         _spots = cache;
         return path;

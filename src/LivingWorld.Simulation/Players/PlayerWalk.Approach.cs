@@ -76,8 +76,9 @@ public static partial class PlayerWalk
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
         Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around : Route(world, npc, floor, from, to, at, null);
 
-    /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>.</summary>
-    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked)
+    /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>. Com <paramref name="maxSteps"/>, só as rotas de até tantos passos: a célula que não chega a <paramref name="to"/> dentro deles nem entra na fila.
+    /// A rota achada é a mesma da busca inteira: quem descobre uma célula que fica também fica, então a ordem da fila não muda.</summary>
+    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue)
     {
         var own = npc.Interior?.Building;
         var (previous, queue) = (_previous ?? [], _queue ?? new()); // #296 (custo): a busca corre em cada saída de carro: as tabelas são as da busca anterior
@@ -87,15 +88,17 @@ public static partial class PlayerWalk
         previous[from] = from;
         queue.Enqueue(from);
         bool found = from == to;
+        int steps = 0, level = 1; // os passos até as vizinhas da célula da vez, e quantas células deste passo ainda estão na fila
         while (!found && queue.Count > 0 && previous.Count < 4000)
         {
+            if (level-- == 0) (steps, level) = (steps + 1, queue.Count - 1);
             var cell = queue.Dequeue();
             for (int dy = -1; dy <= 1 && !found; dy++)
                 for (int dx = -1; dx <= 1 && !found; dx++)
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
                     previous[next] = cell;
                     queue.Enqueue(next);
                     found = next == to; // quem chega primeiro a uma célula fica com ela: o caminho já é este
