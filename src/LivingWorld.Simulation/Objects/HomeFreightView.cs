@@ -20,10 +20,11 @@ public sealed record HomeParcelView(
 public sealed record HomeCourierView(int Seq, string Id, string Item, string Name, long Npc, long StartsInMs, long ArrivesInMs, long TotalMs, IReadOnlyList<double[]> Path);
 
 /// <summary>O carro da casa: onde está agora (célula fina; segue o corpo enquanto dirige), o porta-malas e a carga. <c>Heading</c> (#279): o rumo do carro estacionado, o eixo do comprimento (X, Y em -1..1), paralelo à fachada onde ele para; <c>Footprint</c>: as células de rua que ele cobre na vaga. O cliente só desenha o que o motor diz.
-/// <c>Course</c> (#306): enquanto alguém dirige e o carro anda, para onde ele anda agora (o rumo do corpo ao volante, milésimos por eixo, −1000..1000, como na pose fina); nulo parado.</summary>
+/// <c>Course</c> (#306): enquanto alguém dirige e o carro anda, para onde ele anda agora (o rumo do corpo ao volante, milésimos por eixo, −1000..1000, como na pose fina); nulo parado.
+/// <c>Away</c> (#296): saiu do mapa com alguém da casa (<c>With</c>, o nome; <c>BackText</c>, a hora da volta) e não se desenha.</summary>
 public sealed record HomeCarView(string Id, string Name, string Color, double X, double Y, bool Driving, long Driver, double TrunkKg, double TrunkLiters, double LoadKg, double LoadLiters,
     IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null, HomeSpotView? Heading = null, IReadOnlyList<HomeSpotView>? Footprint = null,
-    HomeSpotView? Course = null);
+    HomeSpotView? Course = null, bool Away = false, string? With = null, string? BackText = null);
 
 public sealed record HomeSpotView(int X, int Y);
 
@@ -82,7 +83,7 @@ public static class HomeFreightViews
             }
 
             parcels.Add(new HomeParcelView(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), p.Where, heft.Kg, heft.Liters, p.Paid, Math.Max(0, p.ReadyAtMs - now), p.Where == "courier" ? Math.Max(0, p.DueMs - now) : 0,
-                p.Carrier > 0 ? NameOf(p.Carrier) : null, p.Helper > 0 ? NameOf(p.Helper) : null, p.Courier > 0 ? NameOf(p.Courier) : null, CarryOf(haul, heft), actions,
+                p.CarrierId is { } carrier ? NameOf(carrier) : null, p.HelperId is { } helper ? NameOf(helper) : null, p.CourierId is { } by ? NameOf(by) : null, CarryOf(haul, heft), actions,
                 p.Where == "courier" ? LivingWorld.Simulation.Careers.CareerWork.When(world, p.DueMs) : null, p.Where == "shop" && p.ReadyAtMs > now ? LivingWorld.Simulation.Careers.CareerWork.When(world, p.ReadyAtMs) : null)); // #268: a hora de chegada, calculada pelo motor
             if (p.Where == "courier" && shopFront is { } from && homeFront is { } to && world.FindNpc(new NpcId(p.Courier)) is { } courier && HomeFreight.Path(world, courier, from.Front, to.Front) is { } path)
             {
@@ -104,12 +105,18 @@ public static class HomeFreightViews
                 (x, y) = driver.Fine is { } fine ? (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell) : (cell.X + 0.5, cell.Y + 0.5);
             }
 
+            var trip = building.Edit?.Trip is { } outing && !DailyCar.InPark(outing, now) ? outing : null; // #296: a ida do dia a dia
+            var road = trip is null ? null : DailyCar.PointOf(trip, now);
+            if (road is { } on) (x, y) = (on.X, on.Y);
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
-            var parked = driver is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
+            var parked = driver is null && trip is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
             var heading = parked is { } pk ? HomeFreight.HeadingAt(pk.Building) : ((int X, int Y)?)null;
             var footprint = parked is { } pf && pf.Front.Park == spot ? HomeFreight.ParkCells(world, pf.Building, pf.Front)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
             var course = driver?.Fine is { } moving && (moving.HeadingX != 0 || moving.HeadingY != 0) ? new HomeSpotView(moving.HeadingX, moving.HeadingY) : null; // #306: o rumo andando é o do motor
-            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null, driver?.Id.Value ?? 0, v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course);
+            if (road is { } dir) course = new HomeSpotView(dir.DirX * 1000, dir.DirY * 1000);
+            if (trip is { Route.Count: > 1 } && road is null) heading = (Math.Sign(trip.Route[^1].X - trip.Route[^2].X), Math.Sign(trip.Route[^1].Y - trip.Route[^2].Y)); // parado no destino, como chegou
+            car = new HomeCarView(v.Id, v.Name, v.Color, x, y, driver is not null || road is not null, driver?.Id.Value ?? (road is null ? -1 : trip!.Driver), v.TrunkKg, v.TrunkLiters, kg, liters, v.SizeM, v.Style, heading is { } hd ? new HomeSpotView(hd.X, hd.Y) : null, footprint, course,
+                trip is { Off: true } && road is null, trip is null ? null : NameOf(trip.Driver), trip is null || trip.Lost && now >= trip.HomeMs ? null : LivingWorld.Simulation.Careers.CareerWork.When(world, trip.HomeMs));
         }
 
         var items = new Dictionary<string, HomeHeftView>();
@@ -129,13 +136,13 @@ public static class HomeFreightViews
         int coming = 0;
         foreach (var p in edit.Parcels)
         {
-            if (p.Where == "hands" && (p.Carrier == npc.Id.Value || p.Helper == npc.Id.Value))
+            if (p.CarriedBy(npc.Id.Value))
             {
-                long other = p.Carrier == npc.Id.Value ? p.Helper : p.Carrier;
-                carry = new HomeFreightCarry(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), haul.HeftOf(p.Id)?.Kg ?? 0, other > 0 ? world.FindNpc(new NpcId(other))?.Name : null);
+                long? other = p.Carrier == npc.Id.Value ? p.HelperId : p.Carrier;
+                carry = new HomeFreightCarry(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), haul.HeftOf(p.Id)?.Kg ?? 0, other is { } id ? world.FindNpc(new NpcId(id))?.Name : null);
             }
             else if (p.Where == "courier") coming++;
-            else if (p.Where == "depot" && p.Courier > 0) arrived.Add(new HomeFreightNotice(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), world.FindNpc(new NpcId(p.Courier))?.Name ?? ""));
+            else if (p.Where == "depot" && p.CourierId is { } courier) arrived.Add(new HomeFreightNotice(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), world.FindNpc(new NpcId(courier))?.Name ?? ""));
         }
 
         return carry is null && arrived.Count == 0 && coming == 0 ? null : new HomeFreightSheet(carry, arrived, coming);

@@ -102,6 +102,34 @@ func test_who_works_away_from_the_door_walks_there_and_back_without_crossing_a_b
 	app.queue_free()
 
 
+## #772: a viagem do motor já acaba no posto. Quem chega por ela guarda o caminho da entrada ao posto e sai por ele, sem cruzar o celeiro nem
+## ninguém, tenha o motor dito que chegou antes (`late`) ou depois de a figura acabar de andar.
+func test_who_arrives_at_the_post_by_the_engine_route_leaves_by_the_way_to_the_door() -> void:
+	for late in [false, true]:
+		var app = await S.city_app(tree)
+		var npcs = _open(app)
+		_town(npcs, _barn())
+		_send(app, [_at(60, Vector2i(2, 13)), _at(61, Vector2i(16, 17)), _at(63, Vector2i(13, 15))])
+		npcs.advance(FRAME, Vector3.ZERO, 40.0, false, false)
+		var worker = npcs.nodes[60]
+		var there := [Vector2i(2, 13), Vector2i(3, 13), Vector2i(4, 13), Vector2i(5, 13)] + Parse.post_route([{"x": 6, "y": 13}, {"x": 9, "y": 13}, {"x": 13, "y": 17}, {"x": 20, "y": 17}])
+		var leg: Dictionary = L.new()._leg(60, there.map(func(c: Vector2i) -> Dictionary: return {"x": c.x, "y": c.y}), roundi(npcs.clock.tick * H), roundi(npcs.clock.tick * H) + 22000)
+		_send(app, [leg])
+		_run(npcs, 60, 26.0 if late else 20.0)
+		eq(worker.walk.done, late, "%s: a figura %s" % [late, "já parou" if late else "ainda anda"])
+		_send(app, [_at(60, POST, 2, CORNERS, 11 * H)])
+		var got := _run(npcs, 60, 8.0, _barn())
+		check(worker.position.distance_to(Grid.to_world(POST) + worker.spread) < 0.05, "%s: chegou ao posto (%s)" % [late, worker.position])
+		leg = L.new()._leg(60, S.xy([[6, 13], [5, 13], [4, 13], [3, 13], [2, 13]]), roundi(npcs.clock.tick * H), roundi(npcs.clock.tick * H) + 4300)
+		_send(app, [leg])
+		got = _run(npcs, 60, 34.0, _barn())
+		check(worker.position.distance_to(Grid.to_world(Vector2i(2, 13))) < 1.0, "%s: saiu pela entrada (%s)" % [late, worker.position])
+		check(got.wall <= 0.0, "%s: na volta não entra no celeiro (%.2f m)" % [late, got.wall])
+		check(got.near >= 0.45, "%s: na volta ninguém passa por dentro de ninguém: %.2f m, %s" % [late, got.near, got.pair])
+		check(got.hop < 0.12, "%s: nenhum salto: %.2f m num quadro" % [late, got.hop])
+		app.queue_free()
+
+
 ## Controle do teste de cima, no mesmo cenário: o passo único em linha reta, como era, entra no celeiro e passa por dentro de quem está no meio.
 func test_control_the_single_straight_step_goes_through_the_barn_and_the_person() -> void:
 	var app = await S.city_app(tree)

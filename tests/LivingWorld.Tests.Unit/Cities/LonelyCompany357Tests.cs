@@ -98,6 +98,7 @@ public class LonelyCompany357Tests
         // companhia entre 81 e 90, acima da linha (70) onde a regra pesa, e são as mesmas visitas do desejo comum nos dois braços (Rafael na casa do Seu Tomás antes do turno, Helena na da Dona Lúcia).
         // A regra não puxar os outros agora vale por construção, no teste abaixo
         // #349: no mundo em que foi medido. No de hoje, na 278, o Marcos ficou só em casa (a Helena na loja de roupa) com a companhia em 69, abaixo da linha: a regra vale para ele também, por definição (HomePlan.Lonely)
+        Assert.True(weeks.Sum(w => w.Now.PulledVisits) <= 1, table); // no de hoje, só a do Marcos
         Assert.True(weeks.Sum(w => Measure(w.Seed, root => SandboxFixtures.WithoutFoodKinds505(SandboxFixtures.WithoutMealsOut349(root))).PulledVisits) == 0, table); // e, no mundo das 3 semanas, nenhuma visita de quem tem companhia foi pesada pela regra
     }
 

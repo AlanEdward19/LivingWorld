@@ -33,10 +33,11 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     /// <summary>Menor distância de habilidade (fração do teto) para alguém virar mestre de outro.</summary>
     private const double MentorMinGapOfCap = 0.15;
 
-    private readonly SkillsRules _rules;
+    private readonly SkillsRules _basis;
+    private SkillsRules _rules;
     private readonly LifeStageRules _lifeStageRules;
     private readonly RearingRules _rearing;
-    private readonly SkillType[] _workSkills;
+    private SkillType[] _workSkills;
     private readonly List<Personality> _caregivers = [];
     private readonly List<Npc> _caregiverNpcs = [];
 
@@ -54,7 +55,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     public SkillTeachingSystem(SkillsRules rules, LifeStageRules lifeStageRules, RearingRules? rearing = null)
     {
-        _rules = rules;
+        _basis = _rules = rules;
         _lifeStageRules = lifeStageRules;
         _rearing = rearing ?? RearingRules.Default;
         _workSkills = rules.WorkSkills();
@@ -65,7 +66,9 @@ public sealed class SkillTeachingSystem : ISimulationSystem
 
     public void Tick(WorldState world, TickContext ctx)
     {
-        if (!_rules.Enabled) return; // flag de teste desliga o sistema
+        if (!_basis.Enabled) return; // flag de teste desliga o sistema
+        var trades = world.TradesOf(_basis); // #208: o ofício que só este mundo tem
+        if (!ReferenceEquals(trades, _rules)) (_rules, _workSkills) = (trades, trades.WorkSkills());
 
         var living = world.AliveNpcIndex.Alive; // vivos em ordem de id; aqui ninguém nasce nem morre
         var calendar = world.CurrentDate.Calendar;

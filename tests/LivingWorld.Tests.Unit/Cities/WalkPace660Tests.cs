@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
@@ -87,6 +88,13 @@ public class WalkPace660Tests
                 long full = Mobility.TravelTicks(world, npc, from, home, body, weather: false);
                 Assert.True(Mobility.TravelTicksCeiling(world, npc, from, home, body) >= full, $"{from} → {home}: teto abaixo da ida de {full} h");
                 Assert.Equal(full > 1, Mobility.FartherThan(world, npc, from, home, body, 1));
+                // #772: o teto guardado por pessoa, mesmo achado de hora em hora (onde o chão de dentro não conta), vale no passo fino
+                long? now = Mobility.TravelTicksCeiling(world, npc, from, home, body);
+                world.TickDeltaMs = WorldMillis.PerHour;
+                Assert.Equal(1, Mobility.TravelTicksCeiling(world, npc, from, home, body, toWork: true));
+                world.TickDeltaMs = 2000;
+                Assert.Equal(now, Mobility.TravelTicksCeiling(world, npc, from, home, body, toWork: true));
+                Assert.Equal(now, Mobility.TravelTicksCeiling(world, npc, from, home, body, toWork: false));
                 lots++;
                 break;
             }

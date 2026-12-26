@@ -27,6 +27,7 @@ dá saída 0/1 estável para os eval gates.
 | `civ-report.sh` | Observatório de civilização (#112): N seeds × X anos em paralelo, sem persistência, série anual em JSON (`docs/domain/civilization-observatory.md`) | `[cenário] [seed-inicial] [seeds] [anos] [saída]` |
 | `refresh-world-hashes.sh` | Regrava explicitamente goldens, pins, `civilization-diversity` e `action-switches` após mudança de comportamento registrada em AD/ADR (~90 s) | — |
 | `world-baselines.sh` | Confere os números exatos da trajetória do mundo que o `verify.sh` de rotina não roda (testes `Baseline=World`, #583; ~3 min); roda em todo PR, no job `integration` | `--no-build` |
+| `site.sh`, `build-site.py` | Site do projeto (GitHub Pages, #1305): gera `artifacts/site` de `site/` e `docs/media/`, só com a biblioteca padrão do Python; sai 1 com link, seção ou imagem que não existe ou página sem par em inglês e português. O workflow `pages.yml` publica a cada mudança na `main` | `--serve [porta]` |
 | `verify.sh` | **Gate**: check-docs + build (uma vez) + lint da branch e Unit do gate em paralelo; `--full` roda Unit, Integration e LongRunning em paralelo (logs por suíte) e os testes `Category=Timing` (tempo de relógio) sozinhos no fim | `--full`, `--nightly` (+ Heavy) |
 
 Rode via `bash scripts/<x>.sh` (Git Bash no Windows).

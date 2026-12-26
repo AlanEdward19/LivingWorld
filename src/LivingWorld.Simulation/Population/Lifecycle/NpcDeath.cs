@@ -36,6 +36,7 @@ public static class NpcDeath
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)
+        world.ForgetFaithOf(npc.Id); // #305
 
         if (npc.Household is not { } householdId) return;
 

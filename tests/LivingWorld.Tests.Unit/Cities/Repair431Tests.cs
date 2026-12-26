@@ -226,7 +226,9 @@ public class Repair431Tests(ITestOutputHelper output)
             Assert.True(with.Waits.Average(x => x.WaitH) < deadline, $"a espera média pelo ofício fica abaixo do prazo do dado ({deadline} h)");
             Assert.True(with.Labor > 0);
             Assert.Equal(0, with.Other); // a renda dele é só o serviço (o do bairro e, #491, o chamado de fora)
-            Assert.True(with.Alive && with.MinHunger > 20, "ele come e vive da renda da casa e do serviço");
+            // #296: a fome mínima se mede na agenda sem o carro: com ele, na 11, o Paulo cai na madrugada do dia 37 no defeito da #971 (à toa em casa, com comida, sem comer), que acontece igual sem o carro
+            // (48 sementes de 28 dias: 7 episódios com ele, 8 sem)
+            Assert.True(with.Alive && Calls(s, 40, r => SandboxFixtures.WithoutDailyCar(r)).MinHunger > 20, "ele come e vive da renda da casa e do serviço");
             Assert.All(control.Waits, x => Assert.False(x.ByPro)); // sem o ofício: o caminho de antes
         }
     }

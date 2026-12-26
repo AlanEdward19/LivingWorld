@@ -1,5 +1,14 @@
 {
-  "Players": { "Possession": { "Knowledge": {} } },
+  "Players": { "Possession": { "Knowledge": {}, "Rite": { "Profession": 4, "Skill": 9, "SeekBelief": 0.9 } } },
+  "CultureValues": {
+    "Axes": [{ "Id": "crenca" }],
+    "Cultures": [{ "Culture": 1, "Values": { "crenca": 60 } }],
+    "Effects": [{ "Target": "belief.possession", "Axis": "crenca", "Weight": 1 }],
+    "Experiences": [],
+    "TemperamentShift": 0,
+    "PersonalSpread": 20,
+    "SplitDistance": 100
+  },
   "Width": 120,
   "Height": 120,
   "_cityLayoutComment": "#468: mapa autorado de 120x120 (180 m), com a planta e a rua de 4,5 m do padrão",
@@ -40,7 +49,8 @@
   "ProfessionIds": [
     1,
     2,
-    3
+    3,
+    4
   ],
   "LocationTypeIds": [],
   "MaxLongevityYears": 90,
@@ -156,6 +166,12 @@
       {
         "ProfessionId": 1,
         "Weight": 1.2
+      },
+      {
+        "ProfessionId": 4,
+        "Weight": 0.1,
+        "Name": "Curandeiro",
+        "NameFemale": "Curandeira"
       }
     ],
     "TransformationRules": [
