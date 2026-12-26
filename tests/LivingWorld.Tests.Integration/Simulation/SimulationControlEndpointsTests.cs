@@ -62,6 +62,29 @@ public class SimulationControlEndpointsTests : IClassFixture<LivingWorldApiFacto
         Assert.Equal(("RealTime", 1), (status!.Rhythm, status.PlayersPresent)); // #256: o ritmo de quem conduz, já no status da próxima leitura
     }
 
+    /// <summary>#691: o admin que avança o relógio espera antes, sem segurar o portão, o que um universo parado vive hoje (com ele preso, a fatia não acabaria).</summary>
+    [Theory]
+    [InlineData("/simulation/step")]
+    [InlineData("/simulation/advance-year")]
+    public async Task Admin_advance_settles_the_parked_universe_before_taking_the_gate(string route)
+    {
+        var client = _factory.CreateAdminClient();
+        var library = _factory.Services.GetRequiredService<LivingWorld.Api.World.SavedWorldLibrary>();
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        await client.PostAsync("/simulation/pause", null);
+        long before = world.CurrentDate.TotalMilliseconds;
+        var settling = library.Settling;
+        var seen = new List<(bool Held, long AtMs)>();
+        library.Settling = () => seen.Add((Monitor.IsEntered(library.Gate), world.CurrentDate.TotalMilliseconds));
+        try
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsync(route, null)).StatusCode);
+        }
+        finally { library.Settling = settling; }
+        Assert.Equal([(false, before)], seen);
+        Assert.True(world.CurrentDate.TotalMilliseconds > before);
+    }
+
     [Fact]
     public async Task Speed_with_a_positive_value_updates_ticks_per_second()
     {

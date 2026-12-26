@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.History.Queries;
 
 namespace LivingWorld.Api.Multiverse;
@@ -5,11 +7,11 @@ namespace LivingWorld.Api.Multiverse;
 /// <summary>Um universo em <c>GET /multiverse/universes</c> (contrato do épico #687). <c>NowMs</c>: que data é lá agora;
 /// <c>SimulatedToMs</c>: até onde a história já foi vivida (a próxima visita simula o resto). <c>Seed</c> é texto (64 bits). <c>AnchorKinds</c> diz o que o
 /// segura; <c>Collectable</c>: nada o segura e o prazo passou, a próxima coleta pedida o leva. <c>Bytes</c>: quanto ocupa em disco.
-/// <c>CosmosId</c>: o <c>universeId</c> de <c>/cosmos/universe</c>, igual em todas as linhas da mesma origem; nulo sem o bloco <c>Cosmos</c>.</summary>
+/// <c>Ended</c>: como acabou (nulo = existe); ninguém mais entra. <c>CosmosId</c>: o <c>universeId</c> de <c>/cosmos/universe</c>, igual em todas as linhas da mesma origem; nulo sem o bloco <c>Cosmos</c>.</summary>
 public sealed record UniverseView(
     Guid Id, Guid? ParentId, string Kind, string Name, long DivergeMs, long NowMs, long SimulatedToMs, string Seed, IReadOnlyList<string> PackIds,
     int Anchors, double Stability, double[] Position, bool IsCurrent, IReadOnlyList<string> AnchorKinds,
-    long Bytes, bool Collectable, string? CosmosId);
+    long Bytes, bool Collectable, string? CosmosId, UniverseEndView? Ended = null);
 
 /// <summary>Resposta de <c>GET /multiverse/timeline</c>.</summary>
 public sealed record TimelineView(
@@ -62,10 +64,12 @@ public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool K
 
 /// <summary>Com o que o corpo do jogador atravessa e o risco. <c>Means</c>: power, object ou none; <c>Refusal</c>: por que não dá (nulo = dá).
 /// As quatro chances somam 1; <c>MayFizzle</c>: o próprio poder pode falhar antes da passagem. <c>Injury</c> é a saúde que a falha custa (a crítica, o
-/// dobro) e <c>DriftDays</c> o quanto a chegada torta erra.</summary>
+/// dobro) e <c>DriftDays</c> o quanto a chegada torta erra. <c>Steps</c>: as etapas que a passagem leva (#1167). <c>Costs</c> e <c>Price</c>
+/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira.</summary>
 public sealed record PassageView(
     string Means, string? Name, bool Consumed, IReadOnlyList<string> Costs, bool MayFizzle, long? ReachMs, string? Refusal,
-    int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays);
+    int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays, IReadOnlyList<PassageStepView> Steps,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
 
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
 /// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
@@ -83,9 +87,11 @@ public sealed record JumpResponse(
 /// <param name="Enter">Falso: só abre a linha, sem ir para ela.</param>
 /// <param name="NpcId">Quem viaja (admin); a rota do jogador usa o corpo que ele conduz.</param>
 /// <param name="AsPlayer">O pedido vale como o do jogador (paga e rola), mesmo vindo com o token de admin: quem joga sozinho tem os dois.</param>
-public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false);
+/// <param name="PowerId">O poder com que quem joga vai (#1167); nulo = o melhor que o corpo tem.</param>
+/// <param name="SeenDeathPercent">O <c>price.deathPercent</c> que ele leu (#1158); se o risco já subiu, a recusa é 409.</param>
+public sealed record JumpRequest(long ToMs, bool Enter = true, string? Name = null, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
 
-public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false);
+public sealed record EnterRequest(Guid UniverseId, long? NpcId = null, string? PlayerId = null, bool AsPlayer = false, string? PowerId = null, double? SeenDeathPercent = null);
 
 public sealed record CreateUniverseRequest(string ScenarioJson, string? Name = null, string? PeriodId = null, IReadOnlyList<string>? PackIds = null);
 
@@ -103,15 +109,26 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 }
 
 /// <summary>#1166: as passagens em etapas de quem joga. <c>Mine</c>: a que ele abre (nulo = nenhuma); <c>Near</c>: as que ele percebe; <c>Marks</c>: onde o
-/// chão à vista dele ainda guarda a de alguém.</summary>
-public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks);
+/// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
+/// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
+public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last);
+
+/// <summary><c>Cause</c> (como em <c>PassageBreakView</c>) nulo: foi até o fim e a história não cedeu. <c>Injury</c>: a saúde que isso custou.</summary>
+public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund, bool Paid);
+
+/// <summary>Resposta de <c>GET /multiverse/known</c>: uma linha que o personagem conhece e o que ele lembra de lá.</summary>
+public sealed record KnownLineView(Guid Id, string Name, bool IsCurrent, bool IsHome, IReadOnlyList<KnownMemoryView> Memories);
+
+/// <summary><c>AgoMs</c>: há quanto tempo, no tempo de quem lembra.</summary>
+public sealed record KnownMemoryView(string Text, long AgoMs);
 
 /// <summary>A etapa de agora (<c>Step</c>: prepare, open, pass, arrive), de <c>SinceMs</c> a <c>EndsMs</c> do relógio do mundo, com todas as etapas do dado. <c>Risk</c>:
 /// a chance de a passagem ceder no fim da abertura, contada agora (nulo = já cedeu); <c>Breaks</c>: o que acontece se algo a interromper nesta etapa — a
-/// causa que não está na lista não a interrompe.</summary>
+/// causa que não está na lista não a interrompe; <c>Paid</c>: já cobrou algo, que se devolve ou se perde.</summary>
 public sealed record PassageCrossingView(
     string Passage, string Step, long SinceMs, long EndsMs, int X, int Y, long? ToMs, IReadOnlyList<PassageStepView> Steps, PassageRiskView? Risk,
-    IReadOnlyList<PassageBreakView> Breaks, IReadOnlyList<PassageWitnessView> Witnesses);
+    IReadOnlyList<PassageBreakView> Breaks, IReadOnlyList<PassageWitnessView> Witnesses, bool Paid);
 
 public sealed record PassageStepView(string Step, int Ms, IReadOnlyList<string> Costs, double LightM, double SoundM, double TremorM);
 

@@ -33,19 +33,24 @@ func open(p_app) -> bool:
 	at = spot(from, Vector2(sin(actor.rotation.y), cos(actor.rotation.y)), hud.body)
 	if at == Vector2.INF:
 		return false
-	if app.power_layer == null and app.world_view.npcs.powers_wanted.is_valid():
-		app.world_view.npcs.powers_wanted.call() # cenário sem efeitos próprios: a camada nasce agora
-	if app.power_layer == null:
+	if layer_of(app) == null:
 		return false
-	if app.power_layer.get_node_or_null("PowerSound") == null:
-		var sound := PowerSound.new()
-		sound.name = "PowerSound"
-		sound.setup(app.power_layer)
-		app.power_layer.add_child(sound)
 	var height: float = app.world_view.ground_at(Vector3(at.x, 0, at.y) * Grid.CELL)
 	effect = app.power_layer.play_data(Presentation.parse({"effects": [LOOK]}).effects[LOOK.id],
 		{"actor": actor, "to": Vector3(at.x * Grid.CELL, height if not is_nan(height) else actor.position.y, at.y * Grid.CELL), "loop": true})
 	return effect != 0
+
+
+## A camada dos efeitos, com o som dela; nula = este mundo ainda não a tem pronta.
+static func layer_of(p_app) -> Node3D:
+	if p_app.power_layer == null and p_app.world_view.npcs != null and p_app.world_view.npcs.powers_wanted.is_valid():
+		p_app.world_view.npcs.powers_wanted.call() # cenário sem efeitos próprios: a camada nasce agora
+	if p_app.power_layer != null and p_app.power_layer.get_node_or_null("PowerSound") == null:
+		var sound := PowerSound.new()
+		sound.name = "PowerSound"
+		sound.setup(p_app.power_layer)
+		p_app.power_layer.add_child(sound)
+	return p_app.power_layer
 
 
 ## Onde está o corpo: a posição fina, que só existe depois do primeiro passo; antes dele, a do boneco. INF = ninguém conduz ninguém.

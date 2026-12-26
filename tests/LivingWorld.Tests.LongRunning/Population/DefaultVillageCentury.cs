@@ -90,12 +90,12 @@ public static class DefaultVillageCentury
         JsonSerializer.Deserialize<Run>(json, Json) ?? throw new InvalidOperationException("corrida do século vazia");
 
     /// <summary>As seeds do shard <c>k/n</c>: <c>(seed - 1) % n == k</c> (com n = 4, cinco seeds espalhadas por runner).</summary>
-    public static ulong[] SeedsOf(string shard)
+    public static ulong[] SeedsOf(string shard, int first = 1, int last = Seeds)
     {
         var parts = shard.Split('/');
         if (parts.Length != 2 || !int.TryParse(parts[0], out int k) || !int.TryParse(parts[1], out int n) || n < 1 || k < 0 || k >= n)
             throw new ArgumentException($"LW_CENTURY_SHARD inválido: '{shard}' (esperado k/n, 0 <= k < n)");
-        return Enumerable.Range(1, Seeds).Where(seed => (seed - 1) % n == k).Select(seed => (ulong)seed).ToArray();
+        return Enumerable.Range(first, last - first + 1).Where(seed => (seed - 1) % n == k).Select(seed => (ulong)seed).ToArray();
     }
 
     /// <summary>Simula as seeds do shard <c>k/n</c> e grava uma corrida por arquivo em <paramref name="dir"/>.</summary>
@@ -105,6 +105,7 @@ public static class DefaultVillageCentury
         var runs = SimulateSeeds(seeds);
         Directory.CreateDirectory(dir);
         foreach (var run in runs) File.WriteAllText(FileOf(dir, run.Seed), Serialize(run));
+        FamilyDiversityCalibrationTests.WriteExtra(shard, dir);
         return seeds;
     }
 
@@ -208,7 +209,6 @@ public static class DefaultVillageCentury
             labor.SampleYear();
             wages.SampleYear();
             if (year <= GateYears) control.Clock.Run(control.World, control.World.Calendar.HoursPerYear);
-            coin.SampleYear(year);
             alive[year] = real.Npcs.Count(n => n.IsAlive);
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;

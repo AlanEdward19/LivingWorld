@@ -12,6 +12,7 @@
   "perYear": 0.4,
   "fromAge": 30,
   "driftPerDay": 1,
+  "shiftMax": 15,
   "practices": {
    "pray": 1.5,
    "service": 5,

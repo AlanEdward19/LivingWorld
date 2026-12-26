@@ -104,6 +104,39 @@ public class LifeOffers955Tests
         Assert.True(me.CourtingWith is null && her.CourtingWith is null && me.Spouse is null);
     }
 
+    /// <summary>#691: quem deixa o universo não casa, não muda nem perdoa à distância, seja ele quem ia responder ou quem propôs; e o noivado que ficou espera a paciência de quem ficou.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Leaving_the_universe_closes_what_was_proposed_without_marrying_or_forgiving(bool asked)
+    {
+        var (arm, me, _) = Own(pick: w => Single(w, Sex.Male));
+        var w = arm.World;
+        w.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        var her = Single(w, Sex.Female, me);
+        me.StartCourtship(her.Id);
+        her.StartCourtship(me.Id);
+        LifeOfferActs.AskMarriage(w, me, her, 3);
+        LifeOffers.Propose(w, LifeOfferActs.Debt, me, her, "{who} deve", "perde-se", subject: 9);
+        LifeOffers.Agree(w, me, LifeOfferActs.Child, her.Id.Value, 0, 0, arm.Ctx.CurrentTick + 9999);
+        var proposal = w.LifeOffers!.Open.First(o => o.Kind == LifeOfferActs.Marriage);
+        var gone = asked ? me : her;
+        LivingWorld.Simulation.Multiverse.Crossing.Leave(w, arm.Ctx, gone, 77);
+
+        Assert.Empty(w.LifeOffers!.Open);
+        Assert.Empty(w.LifeOffers.Answers);
+        Assert.Equal(2, arm.Sink.Events.Count(e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("|partiu", StringComparison.Ordinal)));
+        Assert.DoesNotContain(arm.Sink.Events, e => e.Kind is WorldEventKind.LoanDefaulted or WorldEventKind.LoanRepaid);
+        Assert.NotNull(LifeOfferActs.Accept(w, arm.Ctx, me, proposal with { From = gone.Id.Value })); // nem um sim atrasado vale
+
+        var courtship = new CourtshipSystem();
+        string pair = $"{me.Id.Value}|{her.Id.Value}";
+        courtship.HandleEvent(w, arm.Ctx, arm.Ctx.ScheduleEvent(arm.Ctx.CurrentTick, CourtshipSystem.SystemName, pair));
+        Assert.True(me.Spouse is null && her.Spouse is null);
+        courtship.HandleEvent(w, arm.Ctx, arm.Ctx.ScheduleEvent(arm.Ctx.CurrentTick, CourtshipSystem.SystemName, pair + "|999"));
+        Assert.True(me.Spouse is null && her.Spouse is null && me.CourtingWith is null && her.CourtingWith is null);
+    }
+
     /// <summary>O fim do namoro pergunta uma vez e fica marcado para o mês que vem; se a resposta já o encerrou, essa espera não desfaz o namoro novo de ninguém.</summary>
     [Fact]
     public void The_wedding_day_asks_the_player_and_a_wait_already_answered_touches_nobody()

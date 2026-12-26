@@ -1,0 +1,70 @@
+title: Build your own world
+nav: Create a world
+desc: Add people's trades, objects, powers and skies to a world with one JSON file. No programming needed.
+---
+## What a pack is
+
+A pack is a file that adds content to a world when it is created. It can bring objects, trades, climate, a solar system or powers, with the effects and shapes that go with them. Packs do not carry a map or a population. Those belong to the place you choose in **Novo mundo** (new world).
+
+A pack combines the effects the engine already knows. A completely new kind of effect still needs code.
+
+## Your first pack
+
+This one is about a shell that chooses someone. Water obeys that person, and a high tide changes their body.
+
+1. In the project folder, create `scenarios/packs/guarda-da-mare/pack.json`.
+2. Paste the complete file from the [hero packs guide](repo:docs/domain/hero-packs.md). It is written in Portuguese, but the JSON works as it is.
+3. Open the game, choose **Novo mundo** and mark the pack in the first step.
+4. Create the world and enter someone from the oldest family. The shell reaches them at the first full hour, so speed up time.
+5. Hold **X** and press a number to use a power.
+
+## Anatomy of a power
+
+This is the water spear from that file:
+
+```
+{ "Id": "lanca-de-agua", "Source": "concha", "Mode": "Active", "Reliability": "Guaranteed",
+  "Effects": ["combat.projectile:agua:28:35:12"],
+  "Costs": ["energy.spend:6"],
+  "Manifestations": ["água que obedece"],
+  "Energy": { "Max": 1, "MasteryPerUse": 2 },
+  "Cast": { "EffectId": "agua-voa", "WindupMs": 200, "DurationMs": 500, "CooldownMs": 800 } }
+```
+
+| Field | What it decides |
+|---|---|
+| `Source` | Where the power comes from. Any text you like |
+| `Mode` | Always on, or used on purpose |
+| `Effects` | What it does, from the list the engine knows |
+| `Costs` | What each use takes away |
+| `Manifestations` | What other people see, so a culture can react to it |
+| `Energy` | The reserve, and how much practice each use gives |
+| `Cast` | Preparation, duration and rest, and which visual effect plays |
+
+## Making it a story
+
+| You want | Use |
+|---|---|
+| Someone to receive the power | An object in `Origins.Artifacts` |
+| A rival by blood | `Genetics` in the power, with a low frequency |
+| A place that changes the people near it | `Origins.Emitters` and `Origins.Exposures` |
+| A weak point | `IntrinsicVulnerabilities` |
+| A form that must be earned | `Forms` with `Learn`: training, emotion or contact |
+| A town that reacts | `CulturalResponses` |
+
+## Check it without opening the game
+
+This loads the pack, runs one day and prints the result. A pack with a mistake is refused, with the name of the field that is wrong.
+
+```
+dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 scenarios/packs/guarda-da-mare/pack.json
+```
+
+## Full reference
+
+- [Pack format](repo:docs/domain/packs.md): every rule and limit
+- [Worlds with powers](repo:docs/domain/hero-packs.md): the four ready-made worlds and a fifth one, complete
+- [The packs that come with the game](repo:scenarios/packs)
+- [Writing a whole period](repo:docs/domain/period-authoring.md)
+
+These documents are in Portuguese.

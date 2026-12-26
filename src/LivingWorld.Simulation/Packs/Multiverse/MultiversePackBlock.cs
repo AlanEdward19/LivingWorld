@@ -5,7 +5,7 @@ using LivingWorld.Simulation.Multiverse;
 namespace LivingWorld.Simulation.Packs.Multiverse;
 
 /// <summary>#695: <c>Multiverse</c> num pacote: quem traz um poder que atravessa o tempo liga também as linhas do tempo. Os objetos que
-/// atravessam somam por <c>ResourceId</c>, e as passagens por <c>Id</c>. O validador é o do cenário, que já recusa campo desconhecido.</summary>
+/// atravessam somam por <c>ResourceId</c>, e as passagens e as causas de colisão (#691) por <c>Id</c>. O validador é o do cenário, que já recusa campo desconhecido.</summary>
 public sealed class MultiversePackBlock : IPackBlock
 {
     public string Id => "Multiverse";

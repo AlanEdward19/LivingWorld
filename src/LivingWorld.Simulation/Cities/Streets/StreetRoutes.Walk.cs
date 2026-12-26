@@ -27,15 +27,16 @@ public static partial class StreetRoutes
     private static void WalkCells(StreetRouteState? state, int w, int a, int b, List<int> into)
     {
         int x = a % w, y = a / w, bx = b % w, by = b / w;
-        into.Add(a);
+        if (into.Count == 0 || into[^1] != a) into.Add(a); // emenda no trecho anterior
         int dx = Math.Abs(bx - x), dy = -Math.Abs(by - y);
         int sx = bx > x ? 1 : -1, sy = by > y ? 1 : -1, error = dx + dy;
         while (x != bx || y != by)
         {
             int twice = 2 * error, from = y * w + x;
-            if (twice >= dy) { error += dy; x += sx; }
-            if (twice <= dx) { error += dx; y += sy; }
-            if (state is not null && Corner(state, from, y * w + x) is >= 0 and var straight) into.Add(straight);
+            bool across = twice >= dy, along = twice <= dx;
+            if (across) { error += dy; x += sx; }
+            if (along) { error += dx; y += sy; }
+            if (across && along && state is not null && Corner(state, from, y * w + x) is >= 0 and var straight) into.Add(straight);
             into.Add(y * w + x);
         }
     }

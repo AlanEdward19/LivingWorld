@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -258,6 +259,35 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         Assert.Equal(0, held);
         Free(t.World, t.Bodies[0]);
         Until(t, () => Holding(t));
+    }
+
+    [Fact]
+    public void Who_treats_and_falls_does_not_finish_the_rite_and_whoever_falls_on_the_way_does_not_arrive()
+    {
+        var t = Build(2, Rite);
+        Possess(t);
+        Until(t, () => Holding(t));
+        Faint(t, t.Healer, 1);
+        t.Clock.Run(t.World, 24);
+        Assert.Equal(PossessionTreatment.Stopped, t.Of(WorldEventKind.RiteHeld).First()[3]);
+
+        foreach (bool healer in new[] { true, false }) // a caminho: quem trata ou quem chamou desmaia por um dia
+        {
+            t = Build(2, Rite);
+            Possess(t);
+            Until(t, () => t.Healer.BodyTask is { Action: PossessionTreatment.Action, Doing: false });
+            var who = healer ? t.Healer : t.World.FindNpc(new NpcId(t.World.Possession!.Rites!.Single().Seeker))!;
+            Faint(t, who, 24);
+            t.Clock.Run(t.World, 12);
+            Assert.Equal(Fainting.FaintAction, who.BodyTask?.Action); // ninguém o pôs de pé
+            Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        }
+    }
+
+    private static void Faint(Town t, Npc npc, int hours)
+    {
+        long now = t.World.CurrentDate.TotalMilliseconds;
+        npc.SetBodyTask(new BodyTask(Fainting.FaintAction, now, now + hours * WorldMillis.PerHour));
     }
 
     [Fact]

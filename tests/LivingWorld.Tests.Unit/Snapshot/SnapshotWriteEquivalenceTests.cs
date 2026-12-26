@@ -34,6 +34,21 @@ public class SnapshotWriteEquivalenceTests
         Assert.Equal(reference, again);
     }
 
+    /// <summary>#691: o texto escrito ao lado é o do instante em que se pediu, e abre o mesmo mundo.</summary>
+    [Fact]
+    public void Text_written_aside_is_the_world_of_that_instant_while_it_lives_on()
+    {
+        var (world, clock) = Village(6, Year);
+        string text = WorldSnapshot.Serialize(world), hash = WorldSnapshot.CanonicalHash(world);
+
+        var write = WorldSnapshot.SerializeAside(world);
+        clock.Run(world, Month);
+
+        var opened = WorldSnapshot.Deserialize(write());
+        Assert.Equal(hash, WorldSnapshot.CanonicalHash(opened));
+        Assert.Equal(text, WorldSnapshot.Serialize(opened));
+    }
+
     [Theory]
     [InlineData(3UL, Month)]
     [InlineData(4UL, 2 * Year)]

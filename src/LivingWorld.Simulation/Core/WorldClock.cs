@@ -21,6 +21,9 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
     /// que o mundo sozinho não pode (levar quem atravessa universos), qualquer que seja o ritmo ou a hora de gravar.</summary>
     public Action<WorldState>? DayTurned { get; set; }
 
+    /// <summary>#691: avisado depois do tick que chega a uma hora cheia que não é a virada do dia: quem foge de um universo que acabou chega aos poucos, na hora marcada.</summary>
+    public Action<WorldState>? HourTurned { get; set; }
+
     /// <summary>Roda <paramref name="ticks"/> ticks de 1 hora.</summary>
     public void Run(WorldState world, long ticks)
     {
@@ -48,7 +51,9 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         world.ObservationRegistry.PinForTick();
         try { TickCore(world, deltaMs); }
         finally { world.ObservationRegistry.UnpinTick(); }
-        if (DayTurned is { } turned && (world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 } || world.Multiverse is { PassageOpen: true })) turned(world); // #1166: quem já passou não espera a virada
+        bool full = world.CurrentDate.MillisecondOfHour == 0;
+        if (full && world.CurrentDate.Hour != 0) HourTurned?.Invoke(world);
+        if (DayTurned is { } turned && (full && world.CurrentDate.Hour == 0 || world.Multiverse is { PassageOpen: true })) turned(world); // #1166: quem já passou não espera a virada
     }
 
     private void TickCore(WorldState world, int deltaMs)

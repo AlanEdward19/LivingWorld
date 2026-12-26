@@ -70,9 +70,29 @@ public static class FaithMechanic
         if (RulesOf(world) is not { } rules || share <= 0 || !rules.Practices.TryGetValue(id, out double points)) return;
         var ledger = world.FaithLedger();
         var shift = ledger.Ensure(npc.Id.Value);
-        shift.Points = Math.Clamp(Lived(rules, shift, nowMs) + points * Math.Min(1, share), -100, 100);
+        double lived = Lived(rules, shift, nowMs), room = rules.ShiftMax is { } full && lived * points > 0 ? Math.Max(0, 1 - Math.Abs(lived) / full) : 1; // rende menos a quem já se deslocou nesse sentido
+        double most = Math.Max(rules.ShiftMax ?? 100, Math.Abs(lived)); // quem já passou do teto volta com o tempo, não de uma vez ao rezar
+        shift.Points = Math.Clamp(lived + points * Math.Min(1, share) * room, -most, most);
         shift.AtMs = nowMs;
         ledger.Tally[id] = ledger.Tally.GetValueOrDefault(id) + 1;
+        world.FaithChanged();
+    }
+
+    /// <summary>Quem sai deste universo leva o que ainda resta do deslocamento dele, e sai do livro daqui. Nulo sem o bloco ou sem nada vivido.</summary>
+    internal static double? Pack(WorldState world, NpcId id)
+    {
+        double left = RulesOf(world) is { } rules ? Lived(rules, world.Faith?.Of(id.Value), world.CurrentDate.TotalMilliseconds) : 0;
+        world.ForgetFaithOf(id);
+        return left == 0 ? null : left;
+    }
+
+    /// <summary>Quem chega segue com a fé com que saiu: para ele não passou tempo nenhum. Onde não há o bloco <c>Faith</c>, ela se perde.</summary>
+    internal static void Unpack(WorldState world, NpcId id, double? points)
+    {
+        world.ForgetFaithOf(id);
+        if (points is not { } left || RulesOf(world) is null) return;
+        var shift = world.FaithLedger().Ensure(id.Value);
+        (shift.Points, shift.AtMs) = (left, world.CurrentDate.TotalMilliseconds);
         world.FaithChanged();
     }
 

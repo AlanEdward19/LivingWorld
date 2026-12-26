@@ -364,7 +364,7 @@ public static class Impacts
         if (!t.Landed) Land(world, ctx, npc, started);
         if (!npc.IsAlive) return;
         var combat = npc.Combat! with { Thrown = null };
-        npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
+        npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger && combat.HeldUntilMs <= t.UpMs ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
         if (t.How == ThrownHow.Stagger) return;
         if (t.By is { } id && !t.Defended && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(npc.Id)
             && (npc.ControllerId is null || CriticalNeeds.FreeWillOn(world, npc)) && PlayerCombat.MetersBetween(world, npc, by) <= world.Players.SightCells * world.Players.CellM)

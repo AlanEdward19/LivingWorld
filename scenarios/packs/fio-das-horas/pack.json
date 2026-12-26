@@ -1,11 +1,33 @@
 {
   "format": 1,
   "id": "fio-das-horas",
-  "version": 1,
+  "version": 2,
   "name": "Fio das Horas",
   "description": "Há quem sinta os dias vividos como um fio nas mãos e possa voltar por ele. A volta cobra saúde e sono, e pode dar errado.",
   "blocks": {
-    "Multiverse": {},
+    "Multiverse": {
+      "Passages": [
+        {
+          "Id": "fio",
+          "Powers": ["fio-das-horas"],
+          "Prepare": {
+            "Ms": 8000, "LightM": 12, "Costs": ["carrier.sleep:5"],
+            "Breaks": { "Injury": {}, "Held": {}, "Energy": { "Refund": true }, "GiveUp": { "Refund": true } }
+          },
+          "Open": {
+            "Ms": 4000, "LightM": 30, "SoundM": 60, "TremorM": 15,
+            "Breaks": { "Injury": { "Injury": 5 }, "Held": { "Injury": 5 }, "Energy": { "Injury": 10 }, "GiveUp": { "Injury": 5 } }
+          },
+          "Pass": { "Ms": 1500, "LightM": 30, "Breaks": { "Injury": { "Injury": 5, "Swept": true } } },
+          "Arrive": { "Ms": 6000, "LightM": 20, "SoundM": 40 },
+          "HurtFrom": 5,
+          "GiveUpFear": 0.9,
+          "Reactions": { "Flee": 1, "Stop": 1, "Follow": 0.6, "HoldMs": 4000, "MaxFollowers": 1 },
+          "Mark": { "RadiusM": 2, "Days": 30, "Ease": 3 },
+          "Drag": { "RadiusM": 2, "MaxUnits": 5 }
+        }
+      ]
+    },
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

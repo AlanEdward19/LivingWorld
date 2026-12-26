@@ -83,7 +83,7 @@ public static class HomeFreightViews
             }
 
             parcels.Add(new HomeParcelView(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), p.Where, heft.Kg, heft.Liters, p.Paid, Math.Max(0, p.ReadyAtMs - now), p.Where == "courier" ? Math.Max(0, p.DueMs - now) : 0,
-                p.Carrier > 0 ? NameOf(p.Carrier) : null, p.Helper > 0 ? NameOf(p.Helper) : null, p.Courier > 0 ? NameOf(p.Courier) : null, CarryOf(haul, heft), actions,
+                p.CarrierId is { } carrier ? NameOf(carrier) : null, p.HelperId is { } helper ? NameOf(helper) : null, p.CourierId is { } by ? NameOf(by) : null, CarryOf(haul, heft), actions,
                 p.Where == "courier" ? LivingWorld.Simulation.Careers.CareerWork.When(world, p.DueMs) : null, p.Where == "shop" && p.ReadyAtMs > now ? LivingWorld.Simulation.Careers.CareerWork.When(world, p.ReadyAtMs) : null)); // #268: a hora de chegada, calculada pelo motor
             if (p.Where == "courier" && shopFront is { } from && homeFront is { } to && world.FindNpc(new NpcId(p.Courier)) is { } courier && HomeFreight.Path(world, courier, from.Front, to.Front) is { } path)
             {
@@ -136,13 +136,13 @@ public static class HomeFreightViews
         int coming = 0;
         foreach (var p in edit.Parcels)
         {
-            if (p.Where == "hands" && (p.Carrier == npc.Id.Value || p.Helper == npc.Id.Value))
+            if (p.CarriedBy(npc.Id.Value))
             {
-                long other = p.Carrier == npc.Id.Value ? p.Helper : p.Carrier;
-                carry = new HomeFreightCarry(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), haul.HeftOf(p.Id)?.Kg ?? 0, other > 0 ? world.FindNpc(new NpcId(other))?.Name : null);
+                long? other = p.Carrier == npc.Id.Value ? p.HelperId : p.Carrier;
+                carry = new HomeFreightCarry(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), haul.HeftOf(p.Id)?.Kg ?? 0, other is { } id ? world.FindNpc(new NpcId(id))?.Name : null);
             }
             else if (p.Where == "courier") coming++;
-            else if (p.Where == "depot" && p.Courier > 0) arrived.Add(new HomeFreightNotice(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), world.FindNpc(new NpcId(p.Courier))?.Name ?? ""));
+            else if (p.Where == "depot" && p.CourierId is { } courier) arrived.Add(new HomeFreightNotice(p.Seq, p.Id, HomeFreight.Name(catalog, p.Id), world.FindNpc(new NpcId(courier))?.Name ?? ""));
         }
 
         return carry is null && arrived.Count == 0 && coming == 0 ? null : new HomeFreightSheet(carry, arrived, coming);

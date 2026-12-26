@@ -218,7 +218,7 @@ internal static class LifeOfferActs
     internal static string? Accept(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
         var from = offer.From is { } id ? world.FindNpc(new NpcId(id)) : null;
-        if (offer.From is not null && from is not { IsAlive: true }) return "quem propôs já não está aqui";
+        if (offer.From is not null && from is not { IsAlive: true, IsAway: false }) return "quem propôs já não está aqui";
         if (OutOfCell(offer.Kind) is { } outside && PlayerCustody.WordOf(world, npc) is { } held) return $"{held}, {outside}";
         long now = ctx.CurrentTick;
         var rules = LifeOffers.RulesOf(world);

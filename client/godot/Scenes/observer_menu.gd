@@ -61,8 +61,8 @@ func entries() -> Array:
 		out.append({"text": "Avançar o tempo", "items": [
 			{"id": "hour", "text": "Uma hora", "run": func(): app.clock_panel.command("step")},
 			{"id": "year", "text": "Um ano", "run": func(): app.clock_panel.command("advance-year")}]})
-	if app.multiverse != null and app.multiverse.offered:
-		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": KEY_F6, "run": func(): app.multiverse.open()})
+	if app.multiverse != null and app.multiverse.offered and app.clock_panel.can_control: # #1167: sem corpo, só quem administra muda de linha
+		out.append({"id": "time_travel", "text": "Linhas do tempo", "key": KEY_F6, "run": func(): app.multiverse.visit()})
 	out.append(LINE)
 	out.append({"id": "sound", "text": "Som", "key": KEY_M, "on": not app.ambience.muted, "run": func(): app.ambience.set_muted(not app.ambience.muted)})
 	out.append({"id": "help", "text": "Ajuda e atalhos", "key": KEY_F1, "run": func(): app.first_steps.toggle_help()})
