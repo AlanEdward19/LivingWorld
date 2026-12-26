@@ -33,6 +33,9 @@ cópia dele e não muda. Um pacote soma os seus: as listas `Biology`, `Training`
 | Objeto feito da pedra | 6 | 6 |
 | Esforço de anos | 29 | 14 |
 
+Em 48 mundos com pedra no primeiro ano (#583): achada em 48, aro em 47, alguém desperta em 12 a 14. Só desperta quem tem 500 de dose e duas
+cópias do gene.
+
 As duas primeiras linhas são de antes de a nave poder falhar: com ela ([cosmos-voyages.md](cosmos-voyages.md)) chegam 4 desses 6, em 3 mundos.
 A taxa de quedas (`PerKm2Year` 6e-6) é escolha de ficção: dá 0,4 por século no círculo de 15 km em que se vê a queda.
 
