@@ -18,6 +18,8 @@ Tudo em `MarriageCustom` (`FamilyRules.Marriage`; nulo = desligado, mundo idênt
   acima da reserva da casa deles. A moeda muda de mão, nenhuma é criada (`DowryPaid`).
 - **Ano ruim** (`LeanYearWeight`): o celeiro comum curto tira vontade de casar. Ver "O estoque comum".
 
+A vila que abre num mundo de costume já o segue: em volta da idade usual metade dos fundadores casou, e o jovem solteiro mora numa casa de família.
+
 O casal que se quer mas ainda não pode espera prometido até `BetrothalMonths`; depois desiste (`CourtshipRejected`, `SemMeios` ou
 `NaoQuerCasar`). Quem espera por uma pessoa conduzida por jogador tem [paciência própria](engagement.md). A gravidez que obriga a casar passa por cima, como antes (AD-139).
 

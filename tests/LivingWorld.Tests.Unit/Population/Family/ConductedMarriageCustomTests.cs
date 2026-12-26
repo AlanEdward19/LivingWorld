@@ -89,7 +89,7 @@ public class ConductedMarriageCustomTests
     /// <summary>A feira de contratar, com casas ricas e jovens que podem servir; <paramref name="conduct"/> age antes dela.</summary>
     private static (WorldState World, List<Household> Homes, List<Npc> Young, Sink Sink) Fair(Action<List<Household>, List<Npc>, WorldState> conduct)
     {
-        var world = World();
+        var world = World(new MarriageCustom { UsualAgeWomen = 18, UsualAgeMen = 18 }); // fundador nenhum solteiro: só estes doze procuram casa
         var homes = Homes(world);
         foreach (var home in homes) world.FindNpc(home.Head)!.CreditWallet(new Money(50_000));
         var young = Enumerable.Range(0, 12).Select(i => Person(world, i % 2 == 0 ? Sex.Female : Sex.Male, 17 + i % 4, homes[i % 3])).ToList();

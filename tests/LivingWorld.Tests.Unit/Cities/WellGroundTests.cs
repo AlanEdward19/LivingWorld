@@ -61,6 +61,28 @@ public class WellGroundTests
         }
     }
 
+    /// <summary>O chão por onde se entra em casa é o caminho pisado mais perto da porta, e não só a passagem reservada até a rua: o poço também não nasce
+    /// ali. Antes nascia (na vila pequena, semente 41, aos 30 dias).</summary>
+    [Fact]
+    public void No_well_is_dug_on_the_way_people_really_take_to_a_door()
+    {
+        int onlyWalked = 0;
+        foreach (ulong seed in new ulong[] { 1, 2, 3, 41 })
+        {
+            var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
+            clock.Run(world, 24 * 30);
+            var ground = new WellGround(world);
+            var reserved = world.ActiveCities().SelectMany(c => CityStreets.PassagesOf(world, c).Concat(CityStreets.Of(world, c).Cells)).ToHashSet();
+            foreach (var building in world.Buildings)
+                foreach (var cell in StreetRoutes.AccessGeometryOf(world, building)?.Cells ?? [])
+                {
+                    Assert.False(ground.Free(cell, yards: 1), $"semente {seed}, prédio {building.Id.Value}: {cell}");
+                    if (!reserved.Contains(cell) && world.Ground!.SurfaceAt(cell) == GroundSurface.None) onlyWalked++;
+                }
+        }
+        Assert.True(onlyWalked > 0, "todo acesso já era passagem ou caminho: o teste não mediu nada");
+    }
+
     /// <summary>O lote que a casa nova escolheria deixa de servir quando há um poço, ou a obra de um, em cima dele; sem poço, é o mesmo.</summary>
     [Theory]
     [InlineData(1, false)]

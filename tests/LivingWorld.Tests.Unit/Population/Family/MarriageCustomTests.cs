@@ -50,6 +50,30 @@ public class MarriageCustomTests
     private static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount)
         + world.ActiveCities().Sum(c => c.Treasury.Amount);
 
+    /// <summary>A vila abre como o costume a teria feito: em volta da idade usual metade já casou, antes dela quase ninguém e bem depois todos os que têm
+    /// par. Antes todos abriam casados desde os 18 e a cidade do menu passava três anos sem um casamento e sem uma casa nova.</summary>
+    [Fact]
+    public void The_founders_married_at_the_age_of_the_custom()
+    {
+        var now = WorldDate.Epoch(new WorldCalendar(24, 30, 12)).AddYears(200);
+        List<Npc> Founders(MarriageCustom? custom) => PopulationGenerator.GenerateInitial(new WorldRng(5), now, 4000, new CultureId(1), new CellCoord(5, 5),
+            ScenarioRunner.DefaultPopulationRules.LifeTable, new PopulationCatalog(new HashSet<int>(), new HashSet<int>(), new HashSet<int>()), marriage: custom).Npcs.ToList();
+        double Married(List<Npc> all, Sex sex, int from, int to)
+        {
+            var group = all.Where(n => n.Sex == sex && n.AgeYears(now) >= from && n.AgeYears(now) <= to).ToList();
+            Assert.True(group.Count > 20);
+            return group.Count(n => n.Spouse is not null) / (double)group.Count;
+        }
+        var custom = Founders(new MarriageCustom());
+        Assert.InRange(Married(custom, Sex.Female, 18, 19), 0, 0.2);
+        Assert.InRange(Married(custom, Sex.Female, 24, 26), 0.35, 0.65);
+        Assert.InRange(Married(custom, Sex.Male, 26, 28), 0.35, 0.65);
+        Assert.InRange(Married(custom, Sex.Female, 33, 59), 0.9, 1);
+        var plain = Founders(null);
+        Assert.InRange(Married(plain, Sex.Female, 18, 19), 0.9, 1);
+        Assert.Equal(plain.Select(n => (n.Name, n.Sex, n.BirthDate, n.Personality)), custom.Select(n => (n.Name, n.Sex, n.BirthDate, n.Personality))); // são as mesmas pessoas
+    }
+
     [Fact]
     public void The_young_want_to_marry_less_and_the_usual_age_is_a_datum_of_the_culture()
     {
