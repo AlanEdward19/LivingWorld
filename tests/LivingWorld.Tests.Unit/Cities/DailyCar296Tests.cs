@@ -721,6 +721,61 @@ public class DailyCar296Tests
         Assert.False(DailyCar.Drives(world, marina));
     }
 
+    /// <summary>Acelerado, a hora do carro na vaga e a da volta do chamado caem no mesmo passo de 5 min: o marceneiro está no posto dele, e não parado na rua ao lado do carro.</summary>
+    [Theory]
+    [InlineData(275UL)]
+    [InlineData(280UL)]
+    [Trait("Speed", "Slow")]
+    public void Sped_up_the_tradesman_is_back_at_the_post_when_the_call_ends(ulong seed)
+    {
+        var run = Couple(body: false, 7, seed);
+        var world = run.World;
+        var paulo = world.Npcs.Single(n => n.Name == "Paulo");
+        var home = HomeOf(world, paulo);
+        int calls = 0;
+        for (long stop = Now(world) + 14 * Day; Now(world) < stop;)
+        {
+            var trip = home.Edit?.Trip;
+            run.Host.Cycle(run.Service);
+            if (trip?.Foot is null || trip.Driver != paulo.Id.Value || (trip.RestX, trip.RestY) == (HomeFreight.FrontOf(world, home)!.Value.Front.X, HomeFreight.FrontOf(world, home)!.Value.Front.Y) || home.Edit?.Trip is not null) continue;
+            calls++;
+            Assert.Equal(new CellCoord(trip.RestX, trip.RestY), paulo.CurrentLocation);
+        }
+
+        Assert.True(calls >= 2, $"{calls} chamados de carro em 14 dias");
+    }
+
+    /// <summary>Custo no bairro em metros reais (#468): a busca com teto de passos acha a mesma rota da busca inteira, recusa a que passa do teto e olha bem menos chão.</summary>
+    [Fact]
+    public void The_search_with_a_step_limit_finds_the_very_same_route_and_looks_at_far_less_ground()
+    {
+        var world = Couple(body: false, 7).World;
+        var walker = world.Npcs.First(n => n.Interior is null || n.IsAlive);
+        var fronts = world.Households.Select(h => world.FindBuilding(h.Dwelling!.Value)!).Select(b => HomeFreight.FrontOf(world, b)!.Value.Front).Distinct().ToList();
+        long whole = 0, limited = 0;
+        int compared = 0;
+        foreach (var from in fronts)
+            foreach (var to in fronts.Where(c => c != from))
+            {
+                if (Search(from, to, int.MaxValue, ref whole) is not { } path) continue;
+                Assert.Equal(path, Search(from, to, path.Count, ref limited));
+                Assert.Equal(path, Search(from, to, path.Count + 4, ref limited));
+                Assert.Null(Search(from, to, path.Count - 1, ref limited));
+                compared++;
+            }
+
+        Assert.True(compared >= 12, $"{compared} rotas entre casas");
+        Assert.True(limited / 3 < whole / 2, $"com teto {limited / 3} células, sem teto {whole}");
+
+        List<CellCoord>? Search(CellCoord from, CellCoord to, int max, ref long looked)
+        {
+            long seen = 0;
+            var route = PlayerWalk.Route(world, walker, 0, from, to, c => { seen++; return PlayerGround.At(world, c, 0); }, null, max);
+            looked += seen;
+            return route;
+        }
+    }
+
     private const string Jail = "preso", Kidnap = "sequestrado", Gone = "fora do mundo";
     private const string Walking = "a pé até o carro", Road = "na rua", OffMap = "fora do mapa";
 

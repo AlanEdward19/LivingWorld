@@ -5,10 +5,12 @@ namespace LivingWorld.Domain.Objects;
 
 /// <summary>#305: a fé de cada pessoa como dado do cenário (bloco <c>Faith</c>). O nível (0 a 100) nasce do caráter: <c>Base</c>, mais o peso de cada traço (<c>Traits</c>, peso × (traço − 50)/50), mais <c>PerYear</c> por
 /// ano de vida acima de <c>FromAge</c>, mais um sorteio fixo da pessoa de até <c>Jitter</c> para cada lado. O que ela vive o desloca (<c>Practices</c>: id do uso, do passatempo ou da interação → pontos; <c>witness</c>: ver um dom;
-/// <c>relief</c>: ser aliviada por um) e o deslocamento volta <c>DriftPerDay</c> pontos por dia ao que o caráter pede. <c>Levels</c>: como a tela chama cada faixa. O código não conhece religião nenhuma: só lê números.</summary>
+/// <c>relief</c>: ser aliviada por um) e o deslocamento volta <c>DriftPerDay</c> pontos por dia ao que o caráter pede. Cada prática
+/// rende menos quanto mais a pessoa já se deslocou no mesmo sentido, até nada em <c>ShiftMax</c>: o hábito mantém a fé, não a leva ao teto (nulo: sem isso, como nos mundos salvos antes dele). <c>Levels</c>: como a tela chama cada faixa. O código não conhece religião nenhuma: só lê números.</summary>
 public sealed record FaithRules(
     double Base, double Jitter, IReadOnlyDictionary<string, double> Traits, double PerYear, int FromAge, double DriftPerDay,
-    IReadOnlyDictionary<string, double> Practices, IReadOnlyList<FaithLevel> Levels)
+    IReadOnlyDictionary<string, double> Practices, IReadOnlyList<FaithLevel> Levels,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? ShiftMax = null)
 {
     public const string Witness = "witness", Relief = "relief";
 

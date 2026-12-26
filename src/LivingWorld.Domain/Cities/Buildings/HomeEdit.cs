@@ -22,11 +22,26 @@ public sealed record PaintMark(string Kind, int Floor, int X, int Y, int BX, int
 /// <summary>#265: um móvel pago e ainda não posicionado, com o lugar físico em que está (<c>Where</c>): <c>shop</c> (reservado no estoque da loja em nome da casa; com <c>ReadyAtMs</c> no
 /// futuro a loja ainda o fabrica), <c>hands</c> (nas mãos de <c>Carrier</c>, com <c>Helper</c> se dois levam), <c>car</c> (no porta-malas do veículo da casa), <c>courier</c> (a caminho nas mãos do
 /// entregador <c>Courier</c>, de <c>DepartMs</c> a <c>DueMs</c>) ou <c>depot</c> (o depósito da casa, pronto para posicionar). <c>Seq</c> numera por casa (só cresce). <c>Buyer</c> (#278): o morador que fez o pedido pelo plano do dia (nulo = compra do jogador); só os pedidos marcados são entregues e postos no lugar pelo morador, e o presente vale na entrega.
-/// #422: <c>Fetcher</c>, o morador a caminho da loja (a pé ou de carro) para buscar o pedido do plano; <c>SinceMs</c>, desde quando o pedido do plano espera quem o busque (o prazo da espera antes da entrega).</summary>
+/// #422: <c>Fetcher</c>, o morador a caminho da loja (a pé ou de carro) para buscar o pedido do plano; <c>SinceMs</c>, desde quando o pedido do plano espera quem o busque (o prazo da espera antes da entrega). <c>HelperZero</c>: quem ajuda a levar é a pessoa de id 0
+/// (em <c>Helper</c>, 0 é ninguém). Quem é quem se lê em <c>CarrierId</c>, <c>HelperId</c> e <c>CourierId</c>, nulos sem ninguém.</summary>
 public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string Where, long ReadyAtMs = 0, long Carrier = 0, long Helper = 0, long Courier = 0, long DepartMs = 0, long DueMs = 0, long Fee = 0,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Buyer = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Fetcher = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long SinceMs = 0);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long SinceMs = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? HelperZero = null)
+{
+    /// <summary>Quem leva a peça nas mãos.</summary>
+    [JsonIgnore] public long? CarrierId => Where == "hands" ? Carrier : null;
+
+    /// <summary>Quem ajuda a levar.</summary>
+    [JsonIgnore] public long? HelperId => Where != "hands" ? null : Helper != 0 ? Helper : HelperZero == true ? 0 : null;
+
+    /// <summary>Quem entrega ou entregou (a entrega tem hora de chegada).</summary>
+    [JsonIgnore] public long? CourierId => DueMs > 0 ? Courier : null;
+
+    /// <summary>A peça está nas mãos desta pessoa, de quem leva ou de quem ajuda.</summary>
+    public bool CarriedBy(long npc) => CarrierId == npc || HelperId == npc;
+}
 
 /// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
 public sealed record CarSpot(int X, int Y);

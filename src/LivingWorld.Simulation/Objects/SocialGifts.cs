@@ -21,6 +21,9 @@ internal static class SocialGifts
     private static bool Carries(WorldState world, Npc npc, string power) =>
         world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is { IsManifested: true } carrier && PowerEffects.Has(world, carrier, power);
 
+    /// <summary>O motor pode usar o dom por esta pessoa: ninguém a conduz, ou é um corpo possuído com o livre-arbítrio ligado. O personagem próprio do jogador, nunca (#1187, #1299): benzer é ordem dele.</summary>
+    internal static bool OwnWill(WorldState world, Npc npc) => npc.ControllerId is null || !BodyCare.IsOwn(npc) && CriticalNeeds.FreeWill(world, npc);
+
     private static (Npc Bearer, Npc Sick) Roles(SocialGift gift, Npc actor, Npc target) => gift.By == SocialGift.Actor ? (actor, target) : (target, actor);
 
     /// <summary>Os dons que <paramref name="npc"/> porta e alguma interação do catálogo usa, com a recarga de cada um.</summary>
@@ -63,7 +66,7 @@ internal static class SocialGifts
         return PowerCommands.Use(world, ctx, bearer, gift.Power, sick.Id, null) is { IsSuccess: true, Value.Applied: true };
     }
 
-    /// <summary>Quem ninguém conduz, com um doente e um dom ao alcance: quem o tem oferece, quem está doente pede (menos ao corpo de quem joga, que nunca paga por iniciativa de outro: é o jogador que escolhe usar; e o personagem próprio que espera a ordem também não é benzido sem pedir, #1187). A vontade (<c>Will</c>) é decidida uma vez por doença e par; recusado, não insiste no dia.
+    /// <summary>Quem ninguém conduz, com um doente e um dom ao alcance: quem o tem oferece, quem está doente pede (só a quem usa o dom por conta própria, <see cref="OwnWill"/>; o personagem próprio que espera a ordem também não é benzido sem pedir, #1187). A vontade (<c>Will</c>) é decidida uma vez por doença e par; recusado, não insiste no dia.
     /// Sem doença no mundo, ou sem interação de dom no catálogo, custa a leitura de uma lista vazia.</summary>
     internal static bool TryInitiate(WorldState world, TickContext ctx, Npc npc, SocialCatalog catalog, long nowMs)
     {
@@ -81,11 +84,11 @@ internal static class SocialGifts
                 if (def.Gift is not { } gift || felt < gift.FeltAbove) continue;
                 if (gift.By == SocialGift.Actor)
                 {
-                    if (sick.Id != npc.Id && !BodyCare.Waits(world, sick) && Carries(world, npc, gift.Power) && Ask(world, ctx, catalog, def, gift, npc, sick, c, nowMs)) return true;
+                    if (sick.Id != npc.Id && !BodyCare.Waits(world, sick) && OwnWill(world, npc) && Carries(world, npc, gift.Power) && Ask(world, ctx, catalog, def, gift, npc, sick, c, nowMs)) return true;
                 }
                 else if (sick.Id == npc.Id)
                     foreach (var carrier in world.ExtraordinaryCarriers)
-                        if (carrier.CarrierId != npc.Id && world.FindNpc(carrier.CarrierId) is { IsAlive: true, ControllerId: null } bearer && bearer.City == npc.City && Carries(world, bearer, gift.Power)
+                        if (carrier.CarrierId != npc.Id && world.FindNpc(carrier.CarrierId) is { IsAlive: true } bearer && OwnWill(world, bearer) && bearer.City == npc.City && Carries(world, bearer, gift.Power)
                             && Ask(world, ctx, catalog, def, gift, npc, bearer, c, nowMs)) return true;
             }
         }
@@ -105,12 +108,12 @@ internal static class SocialGifts
         SocialInteractions.EvaluateAccept(world, catalog, gift.Will, actor, target, nowMs).Chance is > 0 and var chance
         && ctx.OneShot($"gift-{def.Id}-{actor.Id.Value}-{target.Id.Value}-{c.InfectedMs}").NextDouble() * 100 < chance;
 
-    /// <summary>A visita que veio pelo dom entrou: pede a quem o tem na casa (menos ao corpo de quem joga, que já soube a que ela veio e usa se quiser). Verdadeiro se começou.</summary>
+    /// <summary>A visita que veio pelo dom entrou: pede a quem o tem na casa (só a quem usa o dom por conta própria, <see cref="OwnWill"/>: o jogador já soube a que ela veio e usa se quiser). Verdadeiro se começou.</summary>
     internal static bool AskOnArrival(WorldState world, TickContext ctx, Npc visitor, IEnumerable<NpcId> hosts, string purpose)
     {
         if (SocialInteractions.CatalogOf(world)?.Find(purpose) is not { Gift: { } gift } def) return false;
         foreach (var id in hosts)
-            if (world.FindNpc(id) is { IsAlive: true, ControllerId: null } bearer && Carries(world, bearer, gift.Power) && SocialInteractions.Start(world, ctx, visitor, bearer, def.Id) is { IsSuccess: true, Value.Accepted: true }) return true;
+            if (world.FindNpc(id) is { IsAlive: true } bearer && OwnWill(world, bearer) && Carries(world, bearer, gift.Power) && SocialInteractions.Start(world, ctx, visitor, bearer, def.Id) is { IsSuccess: true, Value.Accepted: true }) return true;
         return false;
     }
 

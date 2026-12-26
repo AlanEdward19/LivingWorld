@@ -27,6 +27,7 @@ public sealed class AliveNpcIndex
     // AD-197l: os viajantes em ordem de id, mantidos pelo aviso do NPC só enquanto o passo fino precisa deles (de hora em hora o aviso
     // fica desligado e nada é mantido)
     private readonly SortedDictionary<long, Npc> _travellers = new();
+    private Npc[]? _travellerList; // #772 (custo): a mesma lista pronta; o passo fino a percorre a cada tick, e ela só muda quando alguém sai ou chega
     private bool _tracking;
 
     // #353: de hora em hora, só quem saiu numa ida de mais de uma hora (a perna gravada na saída) tem pose: uma lista curta, na ordem das
@@ -507,20 +508,21 @@ public sealed class AliveNpcIndex
 
     /// <summary>AD-197l: quem viaja agora, em ordem de id. Liga o acompanhamento na primeira vez (uma varredura dos vivos); depois o
     /// NPC avisa ao começar ou deixar de viajar.</summary>
-    public IReadOnlyCollection<Npc> Travellers()
+    public Npc[] Travellers()
     {
         {
             if (!_tracking)
             {
                 _tracking = true;
                 _travellers.Clear();
+                _travellerList = null;
                 foreach (var npc in _alive)
                 {
                     npc.TravelObserver = OnTravelChanged;
                     if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
                 }
             }
-            return _travellers.Values;
+            return _travellerList ??= [.. _travellers.Values];
         }
     }
 
@@ -534,11 +536,13 @@ public sealed class AliveNpcIndex
         if (!_tracking) return;
         _tracking = false;
         _travellers.Clear();
+        _travellerList = null;
         foreach (var npc in _alive) npc.TravelObserver = null;
     }
 
     private void OnTravelChanged(Npc npc)
     {
+        _travellerList = null;
         if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel && npc.IsAlive) _travellers[npc.Id.Value] = npc;
         else _travellers.Remove(npc.Id.Value);
     }
@@ -599,6 +603,7 @@ public sealed class AliveNpcIndex
         {
             npc.TravelObserver = OnTravelChanged;
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
+            _travellerList = null;
         }
         else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
@@ -625,6 +630,7 @@ public sealed class AliveNpcIndex
         UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
+        _travellerList = null;
         npc.HealthObserver = null;
         npc.ActionObserver = null;
         npc.InteriorObserver = null;
