@@ -199,7 +199,9 @@ public sealed class CourtshipSystem : ISimulationSystem
         {
             int waited = parts.Length > 3 ? int.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture) + 1 : 1;
             int days = world.FamilyRules.CourtshipDurationDays;
-            if (waited * (long)days <= MarriageMeans.CustomOf(world, a)!.BetrothalMonths * (long)world.Calendar.DaysPerMonth)
+            // de culturas diferentes, vale o costume que espera mais, como o enxoval de MarriageMeans.Need: o resultado não depende da ordem do par
+            int months = Math.Max(MarriageMeans.CustomOf(world, a)?.BetrothalMonths ?? 0, MarriageMeans.CustomOf(world, b)?.BetrothalMonths ?? 0);
+            if (waited * (long)days <= months * (long)world.Calendar.DaysPerMonth)
             {
                 ctx.ScheduleEvent(world.CurrentDate.AddDays(days).TotalHours, SystemName,
                     string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{parts[0]}|{parts[1]}|{(parts.Length > 2 ? parts[2] : "0")}|{waited}"));

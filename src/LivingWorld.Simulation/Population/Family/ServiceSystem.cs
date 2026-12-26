@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Family;
@@ -227,7 +228,7 @@ public sealed class ServiceSystem : ISimulationSystem
     internal static void Begin(WorldState world, TickContext ctx, Npc npc, Household host, Npc head)
     {
         var origin = npc.Household is { } id ? world.FindHousehold(id) : null;
-        npc.SetService(new ServiceState(origin?.Id.Value ?? 0, ctx.CurrentTick, ctx.CurrentTick + world.Calendar.HoursPerYear, ctx.CurrentTick));
+        npc.SetService(new ServiceState(origin?.Id.Value ?? -1, ctx.CurrentTick, ctx.CurrentTick + world.Calendar.HoursPerYear, ctx.CurrentTick));
         MoveHome(world, ctx, npc, origin, host);
         if (world.FamilyRules.Kin is { ServiceTeaches: true } && head.Profession != ProfessionType.None) npc.AssignMentor(head.Id); // #173
         ctx.LogEvent(WorldEventKind.ServiceBegan, $"{npc.Id.Value}|{head.Id.Value}|{host.Id.Value}|{origin?.Id.Value ?? 0}", sourceSystem: SystemName);
@@ -339,12 +340,44 @@ public sealed class ServiceSystem : ISimulationSystem
                 if (kin.Id != host?.Id && kin.City == npc.City) { home = kin; break; }
         if (home is null)
         {
-            if (host is not null && !host.Members.Any(m => m != npc.Id && !children.Any(c => c.Id == m))) return; // a casa ficou para ele
             home = new Household(world.NextHouseholdIdAndAdvance(), host?.Location ?? npc.CurrentLocation, npc.Id, [npc.Id], city: npc.City);
             world.AddHousehold(home);
         }
-        foreach (var child in children) MoveHome(world, ctx, child, host, home);
-        MoveHome(world, ctx, npc, host, home);
+        // a casa em que servia nunca fica para ele: se a família dela acabou, a despensa que sobrou é da cidade
+        if (host is not null && !HasFamily(world, host, null) && host.Members.All(m => m == npc.Id || children.Any(c => c.Id == m)))
+            EstateSystem.ForfeitPantry(world, host, null, npc.City);
+        foreach (var child in children) UnionDissolution.Move(world, ctx, child, host, home);
+        UnionDissolution.Move(world, ctx, npc, host, home);
+    }
+
+    /// <summary>Mora em <paramref name="home"/> alguém da própria família da casa, de qualquer idade (quem está fora do mundo por um tempo
+    /// conta), além de <paramref name="gone"/>? Criado e filho de criado não são da família.</summary>
+    internal static bool HasFamily(WorldState world, Household home, NpcId? gone)
+    {
+        foreach (var id in home.Members)
+            if (id != gone && world.FindNpc(id) is { Service: null } m && (m.IsAlive || m.IsAway) && !IsOfServant(world, home, m)) return true;
+        return false;
+    }
+
+    private static bool IsOfServant(WorldState world, Household home, Npc child)
+    {
+        if (!IsChild(world, child)) return false;
+        foreach (var id in home.Members)
+            if ((child.MotherId == id || child.FatherId == id) && world.FindNpc(id) is { IsAlive: true, Service: not null }) return true;
+        return false;
+    }
+
+    /// <summary>A casa que é de <paramref name="npc"/>: a de onde ele saiu para servir (se ainda existe), ou aquela em que mora.</summary>
+    internal static Household? OwnHome(WorldState world, Npc npc) => npc.Service is { } state
+        ? world.FindHousehold(new HouseholdId(state.Origin)) is { IsEmpty: false } origin ? origin : null
+        : npc.Household is { } id ? world.FindHousehold(id) : null;
+
+    /// <summary>Alguém deixou <paramref name="home"/> sem morrer (banido, emigrado, sumido): se da família não sobrou ninguém, a despensa vai a
+    /// <paramref name="keeper"/> ou à cidade e os criados voltam para as casas deles.</summary>
+    internal static void AfterLeaving(WorldState world, TickContext ctx, Household home, Npc? keeper, CityId from)
+    {
+        if (!HasFamily(world, home, null)) EstateSystem.ForfeitPantry(world, home, keeper, from);
+        if (!home.IsEmpty) Dismiss(world, ctx, home, "casa-acabou");
     }
 
     /// <summary>Encerra o contrato sem mudar ninguém de casa (quem casa ou parte já tem para onde ir).</summary>

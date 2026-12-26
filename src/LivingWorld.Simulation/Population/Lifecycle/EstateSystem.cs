@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Lifecycle;
@@ -28,7 +29,8 @@ public static class EstateSystem
         long wallet = dead.Wallet.Amount;
         var owned = OwnedWorkplaces(world, dead);
         var household = dead.Household is { } householdId ? world.FindHousehold(householdId) : null;
-        bool lastInHousehold = household is { } h && h.Members.Count == 1 && h.Members[0] == dead.Id;
+        // #192: quem serve não é da família: a despensa de quem morava só com criados também passa aos herdeiros
+        bool lastInHousehold = household is { } h && h.Members.Contains(dead.Id) && !ServiceSystem.HasFamily(world, h, dead.Id);
         long stockUnits = lastInHousehold ? household!.Stock.Values.Sum() : 0;
         if (wallet <= 0 && stockUnits <= 0 && owned.Count == 0) return;
 
@@ -47,6 +49,7 @@ public static class EstateSystem
         }
 
         long movedStock = stockUnits > 0 && heirs.Count > 0 ? MoveStock(world, household!, heirs) : 0;
+        if (stockUnits > movedStock && (heirs.Count > 0 || household!.Members.Count > 1)) ForfeitPantry(world, household!, null, dead.City); // sem casa de herdeiro, fica com a cidade e não com o criado
         var son = norm is { WorkplaceToEldestSon: true } && owned.Count > 0 ? EldestSon(world, dead, heirs) : null;
         int transferred = TransferWorkplaces(world, owned, son is null ? heirs : [son]);
         LivingWorld.Simulation.Extraordinary.Afterlife.Resurrection.NoteEstate(world, dead, heirs, shares, owned, namesakeId, legacy);
@@ -97,7 +100,7 @@ public static class EstateSystem
     /// estoque da cidade, de onde sai o socorro da corte. Sem cidade, fica na casa (a dissolução a registra como perda).</summary>
     internal static void ForfeitPantry(WorldState world, Household home, Npc? keeper, CityId from)
     {
-        var heir = keeper?.Household is { } id && id != home.Id ? world.FindHousehold(id) : null;
+        var heir = keeper is not null && ServiceSystem.OwnHome(world, keeper) is { } own && own.Id != home.Id ? own : null;
         var city = heir is null ? world.FindCity(from) : null;
         if (heir is null && city is null) return;
         foreach (var (resource, units) in home.Stock.OrderBy(kv => kv.Key.Id).ToList())
@@ -234,7 +237,7 @@ public static class EstateSystem
 
     private static long MoveStock(WorldState world, Household from, List<Npc> heirs)
     {
-        var target = heirs.Select(h => h.Household is { } id ? world.FindHousehold(id) : null).FirstOrDefault(x => x is not null && x.Id != from.Id);
+        var target = heirs.Select(h => ServiceSystem.OwnHome(world, h)).FirstOrDefault(x => x is not null && x.Id != from.Id);
         if (target is null) return 0;
 
         long moved = 0;

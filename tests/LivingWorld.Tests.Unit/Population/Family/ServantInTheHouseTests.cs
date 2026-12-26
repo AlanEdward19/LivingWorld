@@ -205,4 +205,115 @@ public class ServantInTheHouseTests
         Assert.True(MaterializationSystem.Dematerialize(world, master.Id).IsSuccess);
         Assert.True(MaterializationSystem.Dematerialize(world, servant.Id).IsSuccess);
     }
+
+    public enum Gone { Died, Banished, Emigrated, Vanished }
+
+    /// <summary>O patrão mora só com o criado e deixa o mundo: a moeda e a despensa vão ao filho dele, que mora noutra casa, e o criado sai só com a soldada.</summary>
+    [Theory]
+    [InlineData(Gone.Died, true)]
+    [InlineData(Gone.Died, false)]
+    [InlineData(Gone.Banished, true)]
+    [InlineData(Gone.Emigrated, true)]
+    [InlineData(Gone.Vanished, true)]
+    public void What_the_master_leaves_never_goes_to_the_servant(Gone how, bool servantHasHome)
+    {
+        var world = World();
+        var food = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
+        var master = Person(world, Sex.Male, 60, coins: 9_000);
+        var son = Person(world, Sex.Male, 30, father: master.Id);
+        var sonHome = NewHome(world, son);
+        var parents = NewHome(world, Person(world, Sex.Female, 45));
+        var servant = Person(world, Sex.Female, 18);
+        var home = NewHome(world, master, servant);
+        home.Deposit(food, 40);
+        servant.SetService(Contract(world, servantHasHome ? parents : home) with { Origin = servantHasHome ? parents.Id.Value : 999_999 });
+        long city = world.FindCity(master.City)!.Stock.GetValueOrDefault(food);
+
+        if (how == Gone.Died) NpcDeath.Apply(world, Ctx(world), master, WorldEventKind.Death);
+        else if (how == Gone.Banished)
+            LivingWorld.Simulation.Crime.Justice.Banish(world, Ctx(world), master, new LivingWorld.Simulation.Crime.CrimeCase { Id = 1, Offender = master.Id.Value, City = master.City.Value }, "sentenca");
+        else if (how == Gone.Emigrated) LivingWorld.Simulation.Cities.Migration.EmigrationSystem.LeaveWorld(world, Ctx(world), master);
+        else LivingWorld.Simulation.Players.Disappearance.Apply(world, Ctx(world), master);
+
+        Assert.Null(servant.Service);
+        Assert.Equal(0, servant.Wallet.Amount);
+        Assert.NotEqual(home.Id, servant.Household);
+        Assert.Equal(0, world.FindHousehold(servant.Household!.Value)!.Stock.GetValueOrDefault(food));
+        Assert.Null(world.FindHousehold(home.Id));
+        if (how == Gone.Vanished) Assert.Equal(city + 40, world.FindCity(master.City)!.Stock.GetValueOrDefault(food)); // pode voltar: a moeda segue com ele
+        else Assert.Equal((9_000, 40), (son.Wallet.Amount, sonHome.Stock.GetValueOrDefault(food)));
+    }
+
+    /// <summary>O filho herda servindo noutra casa: a despensa do pai não vai para a do patrão dele.</summary>
+    [Fact]
+    public void The_pantry_an_heir_in_service_inherits_does_not_feed_his_master()
+    {
+        var world = World();
+        var food = new LivingWorld.Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
+        var father = Person(world, Sex.Male, 60);
+        var home = NewHome(world, father);
+        home.Deposit(food, 40);
+        var son = Person(world, Sex.Male, 18, father: father.Id);
+        var host = NewHome(world, Person(world, Sex.Male, 50), son);
+        son.SetService(Contract(world, home));
+        long city = world.FindCity(father.City)!.Stock.GetValueOrDefault(food);
+
+        NpcDeath.Apply(world, Ctx(world), father, WorldEventKind.Death);
+
+        Assert.Equal(0, host.Stock.GetValueOrDefault(food));
+        Assert.Equal(city + 40, world.FindCity(father.City)!.Stock.GetValueOrDefault(food));
+    }
+
+    /// <summary>O personagem que serve e fica fora do jogo não ganha a soldada dos meses fora; quem ficou ganha.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_months_out_of_the_game_earn_no_wage(bool away)
+    {
+        var world = World();
+        var master = Person(world, Sex.Male, 50, coins: 50_000);
+        var servant = Person(world, Sex.Male, 20);
+        var parents = NewHome(world, Person(world, Sex.Female, 45));
+        NewHome(world, master, servant);
+        servant.SetService(Contract(world, parents));
+        if (away) LivingWorld.Simulation.Players.PlayerAway.Leave(world, Ctx(world), servant);
+        world.CurrentDate = world.CurrentDate.AddDays(6 * world.Calendar.DaysPerMonth);
+        if (away) LivingWorld.Simulation.Players.PlayerAway.Return(world, Ctx(world), servant);
+        ServiceSystem.End(world, Ctx(world), servant, "voltou");
+        Assert.Equal(!away, servant.Wallet.Amount > 0);
+    }
+
+    /// <summary>De culturas que toleram noivados diferentes, o par espera o mesmo, seja quem for o primeiro.</summary>
+    [Fact]
+    public void How_long_a_betrothal_may_wait_does_not_depend_on_who_comes_first()
+    {
+        bool Waits(int culture, int other)
+        {
+            var world = ScenarioRunner.Create(7, familyRules: ScenarioRunner.DefaultFamilyRules with
+            {
+                Marriage = new MarriageCustomRules { Common = new() { BetrothalMonths = 24 }, Cultures = [new() { Culture = 2, BetrothalMonths = 0 }] },
+            }).World;
+            var sink = new Sink();
+            var pair = new[] { culture, other }.Select((c, i) =>
+            {
+                var at = world.Households.First(h => !h.IsEmpty);
+                var npc = new Npc(world.NextNpcIdAndAdvance(), "npc", i == 0 ? Sex.Female : Sex.Male, world.CurrentDate.AddYears(-28), new CultureId(c), at.Location,
+                    null, null, household: null, health: 100, personality: Even, profession: new ProfessionType(1), currentLocation: at.Location, city: at.City);
+                world.AddNpc(npc);
+                NewHome(world, npc, Person(world, Sex.Male, 60));
+                npc.Hire(world.Workplaces[0].Id);
+                return npc;
+            }).ToArray();
+            pair[0].StartCourtship(pair[1].Id);
+            pair[1].StartCourtship(pair[0].Id);
+            Assert.True(Holdings.HasLivelihood(world, pair[0], pair[1]));
+            Assert.False(MarriageMeans.CanSetUp(world, pair[0], pair[1]));
+            new CourtshipSystem().HandleEvent(world, Ctx(world, sink), new ScheduledEvent(1, world.CurrentDate.TotalHours, CourtshipSystem.SystemName, $"{pair[0].Id.Value}|{pair[1].Id.Value}"));
+            return pair[0].CourtingWith == pair[1].Id;
+        }
+
+        Assert.True(Waits(1, 1));
+        Assert.False(Waits(2, 2));
+        Assert.Equal(Waits(1, 2), Waits(2, 1));
+    }
 }

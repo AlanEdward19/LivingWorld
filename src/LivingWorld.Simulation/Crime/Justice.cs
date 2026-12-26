@@ -460,7 +460,7 @@ internal static class Justice
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             HouseholdHead.Leave(world, home, npc);
-            if (home.IsEmpty) EstateSystem.ForfeitPantry(world, home, keeper, npc.City); // morava só: a despensa segue os outros bens
+            LivingWorld.Simulation.Population.Family.ServiceSystem.AfterLeaving(world, ctx, home, keeper, npc.City); // morava só ou com criados: a despensa segue os outros bens
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }
@@ -469,7 +469,7 @@ internal static class Justice
     {
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
             foreach (var memberId in home.Members.OrderBy(id => id.Value))
-                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
+                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true, Service: null } member // #192: o criado não fica com o que é do patrão
                     && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child)
                     return member;
         return EstateSystem.HeirsOf(world, npc).FirstOrDefault();

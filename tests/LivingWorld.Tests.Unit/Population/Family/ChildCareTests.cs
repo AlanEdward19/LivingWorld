@@ -439,7 +439,7 @@ public class ChildCareTests
         Assert.Equal(!dependent, child.CarriedBy == elder.Id.Value);
     }
 
-    public enum Gone { Arrested, Vanished, Crossed, Banished, Kidnapped }
+    public enum Gone { Arrested, Vanished, Crossed, Banished, Kidnapped, Dead }
 
     /// <summary>Quem a levava foi para onde ela não vai: fica com quem está em casa, senão com quem é da casa e está fora, senão ela e o irmão
     /// vão juntos para quem os acolhe. Nunca só na rua.</summary>
@@ -449,6 +449,7 @@ public class ChildCareTests
     [InlineData(Gone.Crossed)]
     [InlineData(Gone.Banished)]
     [InlineData(Gone.Kidnapped)]
+    [InlineData(Gone.Dead)]
     public void When_the_carrier_is_taken_away_the_child_is_never_left_alone_in_the_street(Gone how)
     {
         var work = new CellCoord(3, 0);
@@ -464,6 +465,7 @@ public class ChildCareTests
             var ctx = Ctx(world);
             var crime = new LivingWorld.Simulation.Crime.CrimeCase { Id = 1, Offender = mother.Id.Value, City = mother.City.Value };
             if (how == Gone.Arrested) Assert.True(LivingWorld.Simulation.Crime.CourtCustody.Arrest(world, ctx, mother, 1, "furto", "flagrante"));
+            else if (how == Gone.Dead) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, mother, WorldEventKind.Death);
             else if (how == Gone.Vanished) Disappearance.Apply(world, ctx, mother);
             else if (how == Gone.Crossed) { world.UseMultiverse(new()); LivingWorld.Simulation.Multiverse.Crossing.Leave(world, ctx, mother, 99); }
             else if (how == Gone.Banished) LivingWorld.Simulation.Crime.Justice.Banish(world, ctx, mother, crime, "sentenca");
@@ -601,6 +603,24 @@ public class ChildCareTests
         Assert.Equal(elsewhere, child.CurrentLocation);
         Assert.Null(child.CarriedBy);
         Assert.Null(mother.Arms);
+    }
+
+    /// <summary>A criança que passou a ser de outra casa (a do pai, no caminho) sai do colo no passo seguinte, e o peso dela com ela.</summary>
+    [Fact]
+    public void Who_now_belongs_to_another_house_leaves_no_weight_in_the_arms()
+    {
+        var (world, home, mother, child, far) = House(SmallChildRules.Default);
+        long room = PersonalCarry.RoomOf(world, mother).WeightG;
+        Leave(world, mother, far, stay: 9);
+        Arrive(world, mother, far);
+        home.RemoveMember(child.Id);
+        var other = world.Households.First(h => !h.IsEmpty && h.Id != home.Id);
+        other.AddMember(child.Id);
+        child.JoinHousehold(other.Id);
+        Arrive(world, mother, new CellCoord(far.X + 3, far.Y));
+        Assert.Null(child.CarriedBy);
+        Assert.Null(mother.Arms);
+        Assert.Equal(room, PersonalCarry.RoomOf(world, mother).WeightG);
     }
 
     [Fact]

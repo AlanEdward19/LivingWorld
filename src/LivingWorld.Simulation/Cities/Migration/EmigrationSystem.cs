@@ -136,10 +136,11 @@ public sealed class EmigrationSystem : ISimulationSystem
 
     /// <summary>Sai do mundo simulado: o dinheiro fica com quem ele deixa (um adulto da casa, senão os herdeiros); o caso
     /// que tivesse com alguém acaba; a vaga na casa se fecha. A moeda do mundo não muda.</summary>
-    private static void LeaveWorld(WorldState world, TickContext ctx, Npc npc)
+    internal static void LeaveWorld(WorldState world, TickContext ctx, Npc npc)
     {
         long savings = npc.Wallet.Amount;
-        if (savings > 0 && Keeper(world, npc) is { } keeper && npc.TryDebitWallet(new Money(savings)).IsSuccess)
+        var keeper = Keeper(world, npc);
+        if (savings > 0 && keeper is not null && npc.TryDebitWallet(new Money(savings)).IsSuccess)
             keeper.CreditWallet(new Money(savings));
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
@@ -152,6 +153,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
             HouseholdHead.Leave(world, home, npc);
+            ServiceSystem.AfterLeaving(world, ctx, home, keeper, npc.City);
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }
@@ -161,7 +163,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     {
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
             foreach (var memberId in home.Members.OrderBy(id => id.Value))
-                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
+                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true, Service: null } member // #192: o criado não fica com o que é do patrão
                     && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) != LifeStage.Child)
                     return member;
         return EstateSystem.HeirsOf(world, npc).FirstOrDefault();
@@ -171,6 +173,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     {
         if (npc.Household is not { } homeId || world.FindHousehold(homeId) is not { } home) return;
         HouseholdHead.Leave(world, home, npc);
+        ServiceSystem.AfterLeaving(world, ctx, home, Keeper(world, npc), npc.City);
         npc.LeaveHousehold(world.CurrentDate);
         HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
     }

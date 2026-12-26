@@ -3,6 +3,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -47,6 +48,8 @@ public static class PlayerAway
     {
         long away = npc.ReturnToWorld(world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
+        if (npc.Service is { } service) // #192: os meses fora não rendem soldada, como os de quem está preso
+            npc.SetService(service with { PaidUntilTick = Math.Min(ctx.CurrentTick, service.PaidUntilTick + away / LivingWorld.Domain.Shared.WorldMillis.PerHour) });
         PowerAbsence.Return(world, ctx, npc, away);
         LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
         return away;
@@ -67,6 +70,7 @@ public static class PlayerAway
         LivingWorld.Simulation.Multiverse.Passages.Drop(world, npc.Id);
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return;
         HouseholdHead.Leave(world, household, npc);
+        ServiceSystem.AfterLeaving(world, ctx, household, EstateSystem.HeirsOf(world, npc).FirstOrDefault(), npc.City);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))
             HouseholdRedistribution.HandleOrphaned(world, ctx, household, world.LifeStageRules, world.CurrentDate);

@@ -361,6 +361,7 @@ public static class ChildCare
             }
             if (!home && child.Household == npc.Household) continue;
             child.SetCarriedBy(null);
+            parted = true; // já é de outra casa: o peso sai dos braços na hora
             if (home && child.CurrentAction == ActionType.Sleep) PutToBed(world, child, npc, tick);
         }
         if (home) npc.SetArms(null);
