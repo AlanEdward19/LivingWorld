@@ -28,12 +28,13 @@ internal sealed class MultiverseHost : IDisposable
     private readonly BufferingWorldEventSink _sink = new();
 
     public MultiverseHost(string? directory = null, MultiverseRules? rules = null, int population = 12, ulong seed = 690, bool on = true, ExtraordinaryScenarioData? powers = null,
-        Domain.History.HistoryRules? history = null)
+        Domain.History.HistoryRules? history = null, string name = "Mundo de teste", TimeProvider? time = null)
     {
         var (world, _) = ScenarioRunner.Create(seed, initialPopulation: population, extraordinary: powers, historyRules: history);
+        world.Rename(name); // sem nome ele ganharia um com a data de hoje, e quem colide guarda o nome do outro no estado canônico
         world.UsePlayers(PlayerRules.Default);
         if (on) world.UseMultiverse(rules ?? new MultiverseRules());
-        Library = new SavedWorldLibrary(directory, _sink);
+        Library = new SavedWorldLibrary(directory, _sink, time);
         using var connection = new SqliteConnection("Data Source=:memory:");
         connection.Open();
         using var context = new WorldDbContext(new DbContextOptionsBuilder<WorldDbContext>().UseSqlite(connection).Options);
