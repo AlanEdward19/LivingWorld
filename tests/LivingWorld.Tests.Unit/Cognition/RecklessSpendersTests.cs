@@ -45,7 +45,7 @@ public class RecklessSpendersTests(ITestOutputHelper output)
     [Trait("Category", "Scenario")]
     public void Who_cannot_hold_money_goes_broke_and_into_debt_and_they_are_few()
     {
-        var lives = ParallelSeeds.Map(301, 20, Follow).SelectMany(x => x).ToList();
+        var lives = ParallelSeeds.Map(301, 320, Follow).SelectMany(x => x).ToList();
         var reckless = lives.Where(l => l.Reckless).ToList();
         var others = lives.Where(l => !l.Reckless).ToList();
         string Count(List<Life> of) => $"{of.Count} pessoas, {of.Count(l => l.Since[Broke] >= 0)} quebraram, {of.Count(l => l.Since[Tab] >= 0)} no fiado, {of.Count(l => l.Since[Default] >= 0)} calotes";

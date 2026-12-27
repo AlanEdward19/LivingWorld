@@ -168,8 +168,6 @@ public class BiasPairsTests(ITestOutputHelper output)
     private const int Seeds = 20;
     private static readonly BiasRules Default = BiasRules.Default;
 
-    private static readonly Lazy<Lived[]> Usual = new(() => ParallelSeeds.Map(1, Seeds, s => Live(s, Default)));
-
     private void AtLeast18(string what, int[] ok, IEnumerable<string> numbers)
     {
         string line = $"{what}: {ok.Sum()}/{Seeds} — {string.Join(" ", numbers)}";
@@ -180,13 +178,17 @@ public class BiasPairsTests(ITestOutputHelper output)
 
     private static readonly Lock Gate = new();
 
+    /// <summary>A moeda gira dentro da vila, e a carteira do adulto do meio balança com o ano de cada uma: cada par é a média de quatro vilas.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void Who_discounts_the_future_more_saves_less_and_keeps_a_smaller_pantry()
     {
-        var hasty = ParallelSeeds.Map(1, Seeds, s => Live(s, Default with { FutureDiscountShift = 0.3 }));
-        AtLeast18("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. hasty.Zip(Usual.Value, (a, b) => a.Savings < b.Savings ? 1 : 0)], hasty.Zip(Usual.Value, (a, b) => $"{a.Savings:F0}<{b.Savings:F0}"));
-        AtLeast18("comida em casa por pessoa, desconto maior x padrão", [.. hasty.Zip(Usual.Value, (a, b) => a.Pantry < b.Pantry ? 1 : 0)], hasty.Zip(Usual.Value, (a, b) => $"{a.Pantry:F2}<{b.Pantry:F2}"));
+        const int Group = 4;
+        (double Savings, double Pantry)[] Kept(BiasRules biases) =>
+            [.. ParallelSeeds.Map(1, Seeds * Group, s => Live(s, biases)).Chunk(Group).Select(g => (g.Average(l => l.Savings), g.Average(l => l.Pantry)))];
+        var pairs = Kept(Default with { FutureDiscountShift = 0.3 }).Zip(Kept(Default), (hasty, usual) => (Hasty: hasty, Usual: usual)).ToList();
+        AtLeast18("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Savings < p.Usual.Savings ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Savings:F0}<{p.Usual.Savings:F0}"));
+        AtLeast18("comida em casa por pessoa, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Pantry < p.Usual.Pantry ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Pantry:F2}<{p.Usual.Pantry:F2}"));
     }
 
     /// <summary>Quem não teme perder (1: perder pesa o mesmo que ganhar) contra quem teme o dobro da mediana medida (4,5).</summary>
