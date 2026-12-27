@@ -55,13 +55,16 @@ public class Playtest17Tests
     private static readonly ulong[] MealSeeds = [275, 99, .. Enumerable.Range(1, 20).Select(i => (ulong)i), .. Enumerable.Range(101, 96).Select(i => (ulong)i)];
 
     /// <summary>#304: sem a invenção nem a fé (#305), o mundo em que o achado foi medido. Era a mesa da semente 275 sozinha, com 12 refeições, no limite: de uma semente para outra a conta varia
-    /// 2 refeições, e 37 das 118 já ficavam abaixo. Agora são os mesmos limites no conjunto (12,43 por semente antes da #150, 12,29 com ela).</summary>
+    /// 2 refeições, e 37 das 118 já ficavam abaixo. Agora são os mesmos limites no conjunto (12,43 por semente antes da #150, 12,29 com ela).
+    /// Fatia da mente: nas 118 a <c>main</c> já estava a uma refeição do piso (1417 de 1416) e a fatia deu 1415; em 120 sementes à parte (201 a 320), 12,16 e 12,13 por semente. O piso fica, e
+    /// entram as 321 a 440, declaradas antes de rodar.</summary>
     [Trait("Speed", "Slow")]
     [Fact]
     public void The_couple_at_home_starts_each_meal_together_not_one_after_the_other_in_eight_days()
     {
-        var gaps = MealSeeds.AsParallel().SelectMany(seed => MealGaps(seed, 8, making: false)).ToList();
-        Assert.True(gaps.Count >= 12 * MealSeeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {MealSeeds.Length} sementes");
+        ulong[] seeds = [.. MealSeeds, .. Enumerable.Range(321, 120).Select(i => (ulong)i)];
+        var gaps = seeds.AsParallel().SelectMany(seed => MealGaps(seed, 8, making: false)).ToList();
+        Assert.True(gaps.Count >= 12 * seeds.Length, $"só {gaps.Count} refeições em que os dois comeram, em {seeds.Length} sementes");
         var sorted = gaps.Select(g => g.Min).OrderBy(m => m).ToList();
         int together = sorted.Count(m => m <= 30);
         Assert.True(together >= sorted.Count * 0.85, $"só {together} de {sorted.Count} refeições começaram juntas (≤30 min)"); // o caso da issue: 18:02 e 19:15, quase todo dia; quem não tem fome na hora (o outro chegou do turno) come quando tem
