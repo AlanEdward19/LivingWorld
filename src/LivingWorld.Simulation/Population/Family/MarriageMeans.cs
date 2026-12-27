@@ -89,7 +89,7 @@ public static class MarriageMeans
     }
 
     /// <summary>Tem trabalho: o da equipe de um local ou o do livro de carreiras (#694: o emprego fora do mapa não põe ninguém na equipe do prédio).</summary>
-    private static bool Earns(WorldState world, Npc npc) => npc.Employer is not null || world.Careers?.JobOf(npc.Id.Value) is not null;
+    private static bool Earns(WorldState world, Npc npc) => world.HasWork(npc);
 
     /// <summary>O que falta ao casal para montar casa, dito a quem um jogador conduz; nulo se não falta nada (ou se não há do que viver, que é outra recusa).</summary>
     internal static string? WhatIsMissing(WorldState world, Npc a, Npc b)

@@ -17,7 +17,7 @@ namespace LivingWorld.Simulation.Cities.Migration;
 // SPEC_DEVIATION: design.md não define a fórmula de pontuação por cidade — só que
 // os 4 fatores (emprego, comida, segurança, laços familiares) são pesados por CityRules (R3).
 // Cada fator normalizado em [0,1], score = soma dos pesos * nível:
-//   - Emprego: fração de materializados da cidade com Npc.Employer != null.
+//   - Emprego: fração de materializados da cidade com trabalho (WorldState.HasWork).
 //   - Comida: mesmo nível 0-100 de CityGrowthSystem.FoodStock, normalizado pra [0,1].
 //   - #141: os dois são os da cidade com a casa morando nela, pela mesma conta para ficar e para ir (MigrationOutlook): contam ela, quem
 //     já está a caminho, as vagas do ofício de cada um e a comida das oficinas. Antes a cidade vazia valia 1.0 em ambos e quem estava a caminho não contava: na carestia todas as casas iam juntas
@@ -131,7 +131,7 @@ public sealed class MigrationSystem : ISimulationSystem
             // dos que chegavam: a vila inteira mudava-se em cinco dias para outra faminta, a lavoura ficava sem ninguém e o mundo morria na estrada.
             double leastFood = roofElsewhere || household.IsHomeless || !LacksFood(world, rules, household) ? 0
                 : Economy.Relief.DearthKitchen.AnyOpen(world) ? outlook.FoodLevel(currentCity, household)
-                : head.Employer is null ? 0 : 1.0 - rules.FoodShortageThreshold / 100.0;
+                : world.HasWork(head) ? 1.0 - rules.FoodShortageThreshold / 100.0 : 0;
             foreach (var candidate in activeCities)
             {
                 if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id, household))) continue;
@@ -215,7 +215,7 @@ public sealed class MigrationSystem : ISimulationSystem
         if (householdLacksFood && cityLacksFood)
             return true;
 
-        if (world.EconomyRules.Enabled && head.Employer is null
+        if (world.EconomyRules.Enabled && !world.HasWork(head)
             && activeCities.Any(city => city.Id != head.City && HasVacancyFor(world, head, city.Id)))
             return true;
 

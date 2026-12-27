@@ -14,18 +14,19 @@ public static class CareerLoader
     {
         if (catalog["Careers"] is not JsonObject baseBlock) return;
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
-        if (own["rules"] is null && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
+        if (!own.ContainsKey("rules") && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
         if (own["rules"] is JsonObject part && part["fragment"] is not null && baseBlock["rules"] is JsonObject whole) // #694: o período muda uma regra e herda as outras do catálogo
         {
             part.Remove("fragment");
             foreach (var (key, value) in whole) if (!part.ContainsKey(key)) part[key] = value?.DeepClone();
         }
 
-        foreach (var (key, value) in baseBlock) // #279, #298; #694: toda chave que o cenário não declara vem do catálogo (sem `places` o comércio ficava aberto dia e noite e a feira sumia)
-            if (key is not ("rules" or "careers" or "bills") && own[key] is null && value is not null) own[key] = value.DeepClone();
+        foreach (var (key, value) in baseBlock) // #279, #298; #694: toda chave que o cenário não declara vem do catálogo (sem `places` o comércio ficava aberto dia e noite e a feira sumia); a declarada nula fica sem valor, como em Shopping
+            if (key is not ("rules" or "careers" or "bills") && !own.ContainsKey(key) && value is not null) own[key] = value.DeepClone();
         foreach (var key in new[] { "careers", "bills" })
         {
             if (baseBlock[key] is not JsonArray baseList) continue;
+            if (own.ContainsKey(key) && own[key] is null) continue;
             if (own[key] is not JsonArray list) { own[key] = baseList.DeepClone(); continue; }
             var have = list.Select(o => o?["id"]?.ToString()).ToHashSet();
             foreach (var item in baseList)

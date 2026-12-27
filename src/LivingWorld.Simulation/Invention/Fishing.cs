@@ -76,7 +76,7 @@ public static class Fishing
             long capacity = Capacity(world, home.City);
             if (capacity <= 0 || stock.Grams <= 0) continue;
 
-            int free = fisher.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
+            int free = InventionSystem.FreeHours(world, fisher, rules);
             double perHour = Yield(rules, craft) * stock.Grams / capacity;
             double luck = 0.75 + 0.5 * ctx.OneShot($"fish-{id}-{ctx.CurrentTick}").NextDouble();
             long perTrip = (long)Math.Min(perHour * free * luck, Math.Max(0, craft.PayloadG));
@@ -131,7 +131,7 @@ public static class Fishing
         foreach (var member in home.Members.OrderBy(m => m.Value))
         {
             if (world.FindNpc(member) is not { IsAlive: true } npc || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (best is null || (best.Employer is not null && npc.Employer is null)) best = npc;
+            if (best is null || (world.HasWork(best) && !world.HasWork(npc))) best = npc;
         }
         return best;
     }

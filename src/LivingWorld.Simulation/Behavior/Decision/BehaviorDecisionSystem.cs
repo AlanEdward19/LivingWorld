@@ -539,7 +539,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 {
                     if (LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc))
                     {
-                        if (LivingWorld.Simulation.Population.Family.ChildCare.SomeoneServes(world, cradle, npc, now)
+                        if (LivingWorld.Simulation.Population.Family.ChildCare.CryAnswered(world, cradle, npc, now)
                             && LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs) is not null) chosen = ActionType.Idle;
                     }
                     else if (LivingWorld.Simulation.Population.Family.ChildCare.MinderAtHome(world, cradle, npc)) (candidate, chosen) = (ActionType.Sleep, ActionType.Travel); // no quintal, a passos da porta: quem está em casa a traz para dentro

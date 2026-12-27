@@ -118,11 +118,12 @@ public static class Groceries
     /// <summary>O que <paramref name="npc"/> pode gastar: a carteira acima da reserva da casa; com a comida abaixo da linha da compra grande, a reserva não segura (comer vem antes de guardar).
     /// #362: a reserva (as contas e a meta da casa) é guardada uma vez pela casa, não uma em cada carteira: o dinheiro da casa acima dela, até o que vai na carteira de quem vai ao mercado
     /// (antes o casal guardava a conta duas vezes e quem chegava primeiro trazia 1 unidade da compra rápida, 6 da grande, e o outro voltava ao mercado). Quem mora só: como antes.</summary>
-    internal static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms)
+    /// <param name="theirs">#694: o que os outros da casa ainda vão pôr na carteira dele (<see cref="HousematesMoney"/>): vai com ele, mas não abre a reserva.</param>
+    internal static long Spendable(WorldState world, GroceryRules g, Npc npc, Household household, long ms, long theirs = 0)
     {
         bool short_ = DaysOf(world, g, household, ms) < g.Big.BelowDays;
         long reserve = short_ ? 0 : HomePlan.Of(world)?.Goals is { } goals ? HomePlan.ReserveOf(world, npc, goals, ms) : 0;
-        return HomePlan.AboveReserve(world, npc, reserve);
+        return HomePlan.AboveReserve(world, npc, reserve, theirs);
     }
 
     /// <summary>#360: o mercado do bairro (aberto ou não) e o preço do alimento da lista nele (0 sem mercado com o que vender).</summary>
@@ -298,8 +299,8 @@ public static class Groceries
         double days = DaysOf(world, g, household, nowMs);
         bool broke = Spendable(world, g, npc, household, nowMs) < price;
         long theirsFor = broke ? price * Math.Max(1, ListOf(world, g, run, household, house, nowMs)) : 0;
-        long theirs = broke ? ChildrensMoney(world, g, npc, household, theirsFor, take: false) : 0; // #694: só conta; muda de mão quando a ida ou a entrega começa
-        if (theirs > 0) broke = Spendable(world, g, npc, household, nowMs) + theirs < price;
+        long theirs = broke ? HousematesMoney(world, g, npc, household, theirsFor, price, take: false) : 0; // #694: só conta; muda de mão quando a ida ou a entrega começa
+        if (theirs > 0) broke = Spendable(world, g, npc, household, nowMs, theirs) < price;
         if (broke && MarketOf(world, g) is { } tabs) (store, stores) = (tabs, [tabs]); // #349: o básico barato e o fiado são da venda do bairro
         if (broke) // quem não paga uma unidade deixa para outro da casa
         {
@@ -322,7 +323,7 @@ public static class Groceries
                 {
                     if (list <= 0 || WaitsForIncome(world, g, npc, household, shop, list, shop.Prices.GetValueOrDefault(new ResourceType(g.Resource)), theirs, nowMs)) continue;
                     if (ShopTrip.Plan(world, npc, GoMs(world, g, npc, shop, list, option.StayMin, nowMs), option.StayMin, g.SlackMin, nowMs, shop.LocationType.Id, hungry: hungry, noMeal: empty || lastDay, woke: woke) is not { } plan) continue;
-                    if (theirs > 0) ChildrensMoney(world, g, npc, household, theirsFor, take: true);
+                    if (theirs > 0) HousematesMoney(world, g, npc, household, theirsFor, price, take: true);
                     Begin(world, ctx, npc, house, shop, option == g.Big, option.FreshOnly, 0, plan, delivery: false, nowMs);
                     return true;
                 }
@@ -338,8 +339,12 @@ public static class Groceries
         // a entrega: quem está de cama, ou quis ir e não teve como (o turno, a loja fechando na chegada), com a casa quase sem comida; a refeição para começar e a cama esperam
         bool cannotGo = resting || tried && (empty || !HomePlan.MealAtHand(world, npc, nowMs)) && (hungry || !Rhythm.WantsBed(world, npc, nowMs));
         if (g.Delivery is not { } d || days >= d.BelowDays || !cannotGo) return false;
-        if (ListOf(world, g, g.Big, household, house, nowMs) <= 0 || Spendable(world, g, npc, household, nowMs) + theirs < price + d.Fee) return false;
-        if (theirs > 0) ChildrensMoney(world, g, npc, household, theirsFor, take: true);
+        long units = ListOf(world, g, g.Big, household, house, nowMs);
+        if (units <= 0) return false;
+        theirsFor = Spendable(world, g, npc, household, nowMs) < price + d.Fee ? price * units + d.Fee : 0; // #694: o que falta para a lista e a taxa, e não só para a comida
+        theirs = theirsFor > 0 ? HousematesMoney(world, g, npc, household, theirsFor, price + d.Fee, take: false) : 0;
+        if (Spendable(world, g, npc, household, nowMs, theirs) < price + d.Fee) return false;
+        if (theirs > 0) HousematesMoney(world, g, npc, household, theirsFor, price + d.Fee, take: true);
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
     }
@@ -354,7 +359,7 @@ public static class Groceries
         foreach (var id in household.Members)
         {
             if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } other || world.IsTakenAway(id)) continue; // o adulto preso não faz a compra
-            if (CareerWork.IsAway(world, other) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays) continue; // sem o que comer em casa e o pai no turno: a filha de 14 anos ficava o dia a zero com moeda e o mercado aberto
+            if ((CareerWork.IsAway(world, other) || AtPost(world, other)) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays) continue; // sem o que comer em casa e o pai no turno: a filha de 14 anos ficava o dia a zero com moeda e o mercado aberto
             double his = other.AgeYears(world.CurrentDate);
             if (his >= g.MinAgeYears || his > age || his == age && id.Value < npc.Id.Value) return false;
         }
@@ -362,21 +367,26 @@ public static class Groceries
         return true;
     }
 
+    /// <summary>#694: no posto do bairro (<c>OnSite</c>) o turno não tem hora de volta no livro: está fora quem trabalha longe de casa agora.</summary>
+    private static bool AtPost(WorldState world, Npc npc) =>
+        (npc.CurrentAction == ActionType.Work || npc.TravelPurpose == ActionType.Work) && CareerWork.OnSiteOf(world, npc) is not null && !CriticalNeeds.AtHomeNow(world, npc);
+
     /// <summary>#694: a criança que herdou não vai ao mercado, e quem vai não tem dinheiro: o responsável leva o dela, até <paramref name="cost"/>. Sem isto a mãe com 1 moeda deixava a compra para os filhos
-    /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. A que foi levada ou viaja não empresta; a acolhida, sem pai nem mãe na casa, paga só a parte dela da lista. O corpo que um jogador conduz fica com
-    /// o dele. O filho que faz a compra leva a que o pai, no turno, deixou em casa: o de 11 anos ficava sem comer com o dinheiro no bolso do pai. Devolve as moedas; <paramref name="take"/>: elas mudam de mão agora.</summary>
-    private static long ChildrensMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost, bool take)
+    /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. A que foi levada não empresta; a acolhida, sem pai nem mãe na casa, paga só a parte dela da lista, e ao menos <paramref name="least"/> (uma unidade), se tiver. O corpo que um jogador conduz fica com
+    /// o dele. O filho que faz a compra leva a que o pai, no turno, deixou em casa: o de 11 anos ficava sem comer com o dinheiro no bolso do pai.
+    /// Com a despensa vazia, a do cônjuge também é da casa: a mulher sem moeda passava o dia ao lado dos filhos com fome, o mercado aberto e 131 mil na carteira do marido, no trabalho. Devolve as moedas; <paramref name="take"/>: elas mudam de mão agora.</summary>
+    internal static long HousematesMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost, long least, bool take)
     {
         long lack = Math.Max(0, cost - npc.Wallet.Amount), sum = 0;
-        bool minor = npc.AgeYears(world.CurrentDate) < g.MinAgeYears;
+        bool minor = npc.AgeYears(world.CurrentDate) < g.MinAgeYears, empty = CriticalNeeds.HourChain(world) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays;
         foreach (var id in household.Members)
         {
             if (sum >= lack) break;
             if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || world.IsTakenAway(id)) continue;
-            bool parent = minor && (id == npc.MotherId || id == npc.FatherId);
-            if (!parent && child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
-            bool withParent = parent || household.Members.Any(m => (m == child.MotherId || m == child.FatherId) && world.FindNpc(m) is { IsAlive: true });
-            long part = Math.Min(Math.Min(lack - sum, child.Wallet.Amount), withParent ? long.MaxValue : cost / household.Members.Count);
+            bool shares = minor && (id == npc.MotherId || id == npc.FatherId) || empty && id == npc.Spouse;
+            if (!shares && child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
+            bool withParent = shares || household.Members.Any(m => (m == child.MotherId || m == child.FatherId) && world.FindNpc(m) is { IsAlive: true });
+            long part = Math.Min(Math.Min(lack - sum, child.Wallet.Amount), withParent ? long.MaxValue : Math.Max(least, cost / household.Members.Count));
             if (part <= 0) continue;
             if (take)
             {
@@ -521,7 +531,7 @@ public static class Groceries
 
     /// <summary>#350: a casa que conta o dinheiro até a renda já tem a comida até lá e o dinheiro não paga a lista: a ida espera a renda (no balcão a sacola sairia vazia).</summary>
     private static bool WaitsForIncome(WorldState world, GroceryRules g, Npc npc, Household household, Workplace store, long list, long price, long theirs, long nowMs) =>
-        Shortfall.AtCounter(world, g, npc, household, store, list, price, Spendable(world, g, npc, household, nowMs) + theirs, delivery: false, listed: true, nowMs) is { Fresh: 0, Paid: 0, OnTab: 0 };
+        Shortfall.AtCounter(world, g, npc, household, store, list, price, Spendable(world, g, npc, household, nowMs, theirs), delivery: false, listed: true, nowMs) is { Fresh: 0, Paid: 0, OnTab: 0 };
 
     private static void Begin(WorldState world, TickContext ctx, Npc npc, HouseFood house, Workplace store, bool big, bool freshOnly, long units, (long AtMs, long BackMs) plan, bool delivery, long nowMs, bool fair = false)
     {

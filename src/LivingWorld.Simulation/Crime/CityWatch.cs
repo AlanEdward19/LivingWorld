@@ -112,6 +112,6 @@ internal static class CityWatch
         var fit = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (!court.Guards.Contains(npc.Id.Value) && Fit(world, city, npc, court, now)) fit.Add(npc);
-        return fit.OrderBy(n => n.Employer is null ? 0 : 1).ThenByDescending(n => n.MuscleMass).ThenBy(n => n.Id.Value);
+        return fit.OrderBy(n => world.HasWork(n) ? 1 : 0).ThenByDescending(n => n.MuscleMass).ThenBy(n => n.Id.Value);
     }
 }
