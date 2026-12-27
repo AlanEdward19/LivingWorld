@@ -28,7 +28,7 @@ não têm chave. A moeda só muda de mão.
 
 ## Quem come em casa
 - **O adolescente só** (`Shopping.groceries.aloneMinAgeYears`, 10; sem o dado, ninguém vai): na casa sem ninguém de 16 anos, o mais velho faz
-  a compra. Quem está preso não conta; com a despensa vazia, quem está no turno também não.
+  a compra. Quem está preso não conta; com a despensa vazia, quem está no turno também não, e o filho leva o dinheiro que o pai deixou.
 - **O casamento** (`Marriage`, o costume do período moderno): o casal precisa de renda.
 
 ## Vale em qualquer mundo
