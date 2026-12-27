@@ -1,19 +1,35 @@
 #!/usr/bin/env bash
-# Atualização explícita dos goldens após mudança de comportamento registrada em ADR/AD.
+# Atualização explícita dos goldens após mudança de comportamento registrada em ADR/AD. Uso: refresh-world-hashes.sh [--rule-off]
+# `rule-off-hashes.json` prova que desligar uma regra opcional devolve o mundo de antes dela, então este script só o confere. O PR que
+# cria ou corrige a regra copia as entradas do `world-hashes.json` da `main`; `--rule-off` as regrava com o motor daqui e só serve ao
+# PR que muda o mundo por outra razão, com a regra já na `main`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+RULE_OFF=0
+case "${1:-}" in "") ;; --rule-off) RULE_OFF=1;; *) echo "uso: refresh-world-hashes.sh [--rule-off]" >&2; exit 2;; esac
+export RULE_OFF
 bash scripts/build.sh
 python3 - <<'PY'
-import json, re, subprocess
+import json, os, re, subprocess
 from pathlib import Path
 worker = Path('src/LivingWorld.Workers/bin/Release/net10.0/LivingWorld.Workers.dll')
-def hashes(seed, ticks, scenario='default'):
-    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), scenario], text=True, encoding='utf-8').strip().split(';')
+def hashes(seed, ticks, scene='default'):
+    return subprocess.check_output(['dotnet', str(worker), 'hash', str(seed), str(ticks), scene], text=True, encoding='utf-8').strip().split(';')
 p = Path('tests/golden/world-hashes.json')
 entries = json.loads(p.read_text(encoding='utf-8'))
 for entry in entries:
     entry['CanonicalHash'] = hashes(entry['Seed'], entry['Ticks'], entry['Scenario'])[0]
 with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
+# O mundo com uma regra opcional desligada: só muda quando a mudança não é dessa regra.
+p = Path('tests/golden/rule-off-hashes.json')
+entries = json.loads(p.read_text(encoding='utf-8'))
+for entry in entries:
+    found = hashes(entry['Seed'], entry['Ticks'], entry['Without'])[0]
+    if found != entry['CanonicalHash'] and os.environ['RULE_OFF'] == '0':
+        print(f"ATENÇÃO: sem {entry['Without']}, seed {entry['Seed']} × {entry['Ticks']} h não é o gravado (ver o cabeçalho deste script).")
+    entry['CanonicalHash'] = found
+if os.environ['RULE_OFF'] == '1':
+    with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(entries, indent=2) + '\n')
 p = Path('tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs')
 s = p.read_text(encoding='utf-8')
 for seed in [1, 2]:

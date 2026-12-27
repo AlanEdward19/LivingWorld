@@ -419,6 +419,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
             b.Append("- Quem fala com você: ").Append(s.Relation switch
             {
                 "spouse" => "seu cônjuge",
+                "betrothed" => "a pessoa com quem você vai se casar",
                 "parent" => "seu pai ou sua mãe",
                 "child" => "seu filho ou sua filha",
                 _ => s.Affection is null ? "alguém que você não conhece" : "um conhecido",
@@ -426,6 +427,7 @@ public sealed class AnthropicLlmProvider : ILlmProvider
             if (s.Affection is { } a) b.Append(", afeto ").Append(a >= 60 ? "alto" : a >= 30 ? "médio" : "baixo");
             if (s.Trust is { } t) b.Append(", confiança ").Append(t >= 60 ? "alta" : t >= 30 ? "média" : "baixa");
             b.Append('\n');
+            if (s.Betrothal is { } wait) b.Append("- O casamento que você espera ou esperou, dito por você: ").Append(wait).Append('\n');
         }
 
         if (context.BeliefFacts is { Count: > 0 }) b.Append("- O que você acredita: ").AppendJoin("; ", context.BeliefFacts).Append('\n');

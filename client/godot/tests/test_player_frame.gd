@@ -155,6 +155,14 @@ func test_every_player_verb_has_a_gesture_and_it_plays() -> void:
 	actor.free()
 
 
+## #201: a criança nos braços se entrega com uma palavra só; a que está sozinha no chão diz quem é.
+func test_handing_the_child_over_is_just_the_verb() -> void:
+	var held := PlayerHud.menu_entries([{"kind": "lone-child", "id": 9, "label": "", "verbs": ["handover"], "x": 1, "y": 1}])
+	eq(held.map(func(e): return e.text), ["Entregar"])
+	var alone := PlayerHud.menu_entries([{"kind": "lone-child", "id": 9, "label": "", "verbs": ["carry"], "x": 1, "y": 1}])
+	eq(alone.map(func(e): return e.text), ["Criança sozinha: Levar nos braços"])
+
+
 ## #222: o relógio estima o tempo pelo ritmo do motor: em tempo real (Δ 100 ms, 10 ticks/s) passa 1 s de mundo por segundo, não 1 hora.
 func test_the_clock_estimate_follows_the_engine_rhythm() -> void:
 	var real := App.hours_per_second({"ticksPerSecond": 1.0, "tickDeltaMs": 100, "loopTicksPerSecond": 10.0})

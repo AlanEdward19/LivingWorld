@@ -234,6 +234,27 @@ func test_the_boarding_house_is_told_once_with_the_rent() -> void: # #908
 	hud.free()
 
 
+func test_each_step_of_the_one_who_waits_to_marry_is_told_once() -> void: # #1186
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var notice := func(stage: String, text: String) -> Dictionary:
+		return _time({"engagement": {"npcId": 9, "name": "Rui", "stage": stage, "text": text}})
+
+	for step in [["Asked", "Rui pergunta quando vocês se casam"], ["Ultimatum", "Ultimato de Rui"]]:
+		transport.on("GET /players/p-1/time", notice.call(step[0], step[1]))
+		await hud.refresh_time()
+		await hud.refresh_time()
+	eq(held, ["Rui pergunta quando vocês se casam", "Ultimato de Rui"], "cada degrau uma vez, não a cada leitura")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq(held.size(), 2, "casaram: nada a dizer")
+	hud.free()
+
+
 func test_the_notice_to_leave_the_house_is_told_when_it_comes_and_in_the_last_week_and_stays_on_the_bar() -> void: # #171
 	var transport := _transport()
 	var hud := _hud(transport)

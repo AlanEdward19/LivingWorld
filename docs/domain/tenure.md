@@ -33,6 +33,15 @@ Toda casa e toda parcela de terra arável têm um dono a cada tick: uma pessoa o
   Sem herdeiro, a casa e a terra voltam à comuna.
 - **Penhora:** a garantia passa ao credor pelo preço do dia; o que passa da dívida ele devolve até onde tem moeda.
 
+## Quando a família muda (#192, #173)
+- **Criança chefe da casa:** a casa e o contrato ficam no nome do adulto da família que mora ali, se houver.
+- **Órfão que vai morar com parente:** continua dono. A casa se aluga, com o aluguel para ele, e não se vende até ele crescer.
+- **Casamento:** quem é dono da casa em que mora casa e fica nela; a família que já morava lá continua.
+- **Filho que serve em casa alheia:** herda como quem mora na casa dos pais. O criado não é família da casa em que serve: não
+  a herda, a renda dele não conta para comprá-la, e o rateio do cofre da cidade não vai para ele.
+- **Pai social:** é parente para morar de favor e para herdar a casa.
+- **Casa vazia como teto:** só conta para quem quer casar ou mudar de cidade se o dono a venderia, alugaria ou cederia a eles.
+
 ## Morar (`HouseOccupied`)
 O aluguel sai da família para o dono todo mês. Com mais de 3 meses de atraso, ou com a casa penhorada, a família tem
 30 dias para achar outra: vazia, de parente, ou de favor na menos cheia. Ninguém fica sem teto ao fim do prazo.

@@ -48,13 +48,15 @@ public sealed class RelocationArrivalSystem : ISimulationSystem
                 ?? aliveMembers.OrderBy(npc => npc!.Id.Value).FirstOrDefault(npc => world.LifeStageRules.LifeStageOf(npc!.AgeYears(world.CurrentDate))
                     != LivingWorld.Domain.Population.Body.LifeStage.Child)
                 ?? aliveMembers.OrderBy(npc => npc!.Id.Value).First();
-            if (leader!.CurrentLocation != destination.Location)
-                continue;
+            if (leader!.CurrentLocation != destination.Location || LivingWorld.Simulation.Population.Family.ChildCare.LeavesSmallBehind(world, household, destination.Location))
+                continue; // #201: nem com uma pequena para trás que alguém ainda vai buscar
 
             foreach (var npc in aliveMembers.OrderBy(npc => npc!.Id.Value))
                 npc!.JoinCity(destinationCityId);
             LivingWorld.Simulation.Invention.Hands.HouseMoves(world, household, destination.Location); // #1228
             household.CompleteRelocation(destinationCityId, destination.Location);
+            foreach (var npc in aliveMembers)
+                if (npc!.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, npc); // #201: a casa é aqui: as pequenas descem do colo
         }
     }
 }

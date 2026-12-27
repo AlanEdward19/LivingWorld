@@ -116,6 +116,14 @@ public static class VocationMechanic
             double f = rules.PressureOf(adult.Personality, owns, norm);
             if (f > force) (force, profession) = (f, adult.Profession.Id);
         }
+        // #173: o pai (de sangue ou social) que não mora com o jovem ainda empurra, com menos força (o filho que serve em outra casa)
+        if (world.FamilyRules.Kin is { AbsentFatherPressure: > 0 } kin && Family.Fatherhood.Role(world, youth) is { } fatherId
+            && world.FindNpc(fatherId) is { IsAlive: true } father && father.Household != youth.Household && father.City == youth.City
+            && father.Profession != ProfessionType.None)
+        {
+            double f = kin.AbsentFatherPressure * rules.PressureOf(father.Personality, world.Workplaces.Any(w => w.Owner == father.Id));
+            if (f > force) (force, profession) = (f, father.Profession.Id);
+        }
         return force < 0 ? (0, 0) : (profession, force);
     }
 

@@ -53,11 +53,12 @@ internal static class Seizure
         if (Visits.Of(world, npc.Id.Value) is { Stage: "walk" or "leave" }) Visits.Cut(world, npc);
     }
 
-    /// <summary>Leva o corpo para <paramref name="cell"/> e cobra dele o trecho que já tinha andado (#872).</summary>
-    internal static void Take(WorldState world, Npc npc, CellCoord cell, long tick)
+    /// <summary>Leva o corpo para <paramref name="cell"/> e cobra dele o trecho que já tinha andado (#872). <paramref name="walked"/>: o trecho, se quem chama
+    /// já fez o corpo parar antes disto.</summary>
+    internal static void Take(WorldState world, Npc npc, CellCoord cell, long tick, BehaviorDecisionSystem.RoadSoFar? walked = null)
     {
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
-        var road = BehaviorDecisionSystem.RoadOf(world, npc);
+        var road = walked ?? BehaviorDecisionSystem.RoadOf(world, npc);
         Cut(world, ctx, npc);
         Kidnapping.Put(npc, cell, tick); // #1050: levado de dentro de casa, sai do cômodo
         npc.SetCurrentAction(ActionType.Sleep, tick);

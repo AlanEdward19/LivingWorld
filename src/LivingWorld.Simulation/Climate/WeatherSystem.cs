@@ -124,12 +124,12 @@ public sealed class WeatherSystem : ISimulationSystem
         ledger.Reindex();
     }
 
-    /// <summary>A sensação (°C) da noite para quem dorme ao relento, com o agasalho que tem (#316: ele esquenta a noite fora); abaixo de zero, pode matar.
+    /// <summary>A sensação (°C) da noite para quem dorme ao relento (sem teto, ou a pequena que ficou só fora de casa, #201), com o agasalho que tem (#316: ele esquenta a noite fora); abaixo de zero, pode matar.
     /// Nulo para quem tem teto. #908: o cliente avisa o jogador pela mesma conta.</summary>
     internal static double? RoughNightC(WorldState world, Npc npc)
     {
         if (!world.WeatherOn || world.ClimateRules.Weather is not { RoughSleepDeathPerDegNight: > 0 }) return null;
-        if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false }) return null;
+        if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } && !(world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.LiesOut(world, npc))) return null;
         if (LivingWorld.Simulation.Crime.CellNursling.UnderRoof(world, npc)) return null; // #1258
         return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
             ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;

@@ -142,9 +142,11 @@ public static class LyingBodies
 
     private static void Put(WorldState world, LyingBody body) => world.SetLyingDead(world.LyingDead!.Select(b => b.NpcId == body.NpcId ? body : b).ToList());
 
+    /// <summary>Quem tem uma criança nos braços, vai buscar uma que ficou só ou a deixaria sozinha em casa não vai (#201): o vivo vem antes do morto.</summary>
     private static bool CanGo(WorldState world, LyingBody body, Npc other) =>
-        PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
-        && InsideOf(world, body) is var inside && PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0);
+        other.Arms is null && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+        && InsideOf(world, body) is var inside && PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0)
+        && !Population.Family.StrandedChildren.Fetches(world, other.Id) && (inside is not null || !Population.Family.ChildCare.WouldBeAlone(world, other));
 
     private static bool IsKin(Npc dead, Npc other) =>
         dead.Spouse == other.Id || dead.MotherId == other.Id || dead.FatherId == other.Id || other.MotherId == dead.Id || other.FatherId == dead.Id

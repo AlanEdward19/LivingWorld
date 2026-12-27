@@ -7,8 +7,10 @@ using Xunit.Abstractions;
 namespace LivingWorld.Tests.Unit.Invention;
 
 /// <summary>#177: com a química ligada, parte das sementes do cenário padrão inventa algum preparado, numa fração registrada em
-/// <c>tests/baselines/chemistry-invention.json</c> e falseável dos dois lados (se toda semente inventar, ou nenhuma, o teste cai).</summary>
+/// <c>tests/baselines/chemistry-invention.json</c> e falseável dos dois lados (se toda semente inventar, ou nenhuma, o teste cai). São 120 sementes, com a mesma
+/// proporção de quando eram 20 (de 10% a 50%): em 20, a parte medida, perto de 1 em 8, dava 0 ou 1 vila por acaso. Roda na suíte <c>chemistry</c> do verify.sh.</summary>
 [Trait("Category", "Scenario")]
+[Trait("Baseline", "ChemistrySeeds")]
 public class ChemistrySeedFractionTests(ITestOutputHelper output)
 {
     [Fact]

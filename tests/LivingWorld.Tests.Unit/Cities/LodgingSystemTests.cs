@@ -372,8 +372,9 @@ public class LodgingSystemTests
     public void A_homeless_household_is_treated_as_needing_to_migrate_and_a_housed_one_is_not()
     {
         var root = DefaultRoot();
-        // Só o emprego pesa e a cidade de origem não emprega ninguém no tick 0: a outra sempre pontua melhor, então
-        // o que decide se há mudança é só a necessidade (o despejo), nunca a pontuação.
+        // Só o emprego pesa e a outra cidade tem vagas de sobra nos ofícios das duas casas: ela sempre pontua melhor. Os dois chefes têm
+        // emprego aqui, para a vaga não virar necessidade: o que decide se há mudança é só o despejo, nunca a pontuação. As oficinas daqui
+        // não chamam mais ninguém: com vaga nas duas cidades elas empatam, e vazia e sem vaga a outra não atrai (#141).
         root["MigrationEmploymentWeight"] = 10.0;
         root["MigrationFoodWeight"] = 0.0;
         root["MigrationSecurityWeight"] = 0.0;
@@ -400,7 +401,15 @@ public class LodgingSystemTests
         housed.Deposit(food, 100);
         Assert.True(bounds.Contains(evicted.Location));
         Assert.True(evicted.IsHomeless);
-        Assert.DoesNotContain(world.Workplaces, workplace => workplace.City == elsewhere.Id);
+        int id = 9_000;
+        foreach (var head in new[] { evicted, housed }.Select(h => world.FindNpc(h.Head)!))
+        {
+            head.Hire(world.Workplaces.First(w => w.City == home.Id).Id);
+            world.AddWorkplace(new Workplace(
+                new WorkplaceId(++id), new LocationType(world.EconomyCatalog.LocationTypeByProfession[head.Profession.Id]), elsewhere.Location, maxVacancies: 100, [],
+                new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city: elsewhere.Id));
+        }
+        foreach (var here in world.Workplaces.Where(w => w.City == home.Id)) here.SetClosed(true);
 
         new MigrationSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
 

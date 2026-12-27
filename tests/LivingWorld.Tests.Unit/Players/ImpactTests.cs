@@ -75,6 +75,88 @@ public class ImpactTests
         Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{a.Other.Id.Value}|{a.Hero.Id.Value}|lancado|estouro|", StringComparison.Ordinal));
     }
 
+    /// <summary>#201: a.Other leva nos braços uma pequena da casa dele, na rua. A casa fica longe dali.</summary>
+    private static Npc InArms(PowerArena a, double weight = 9)
+    {
+        var world = a.World;
+        world.FamilyRules = world.FamilyRules with { SmallChild = LivingWorld.Domain.Population.Family.SmallChildRules.Default };
+        var home = world.FindHousehold(a.Other.Household!.Value)!;
+        var child = new Npc(world.NextNpcIdAndAdvance(), "pequena", Sex.Female, world.CurrentDate.AddYears(-1), a.Other.Culture, a.Other.CurrentLocation,
+            null, null, household: null, health: 100, personality: a.Other.Personality, profession: a.Other.Profession, currentLocation: a.Other.CurrentLocation, city: a.Other.City);
+        child.SetBody(0.75, weight, 3);
+        world.AddNpc(child);
+        home.AddMember(child.Id);
+        child.JoinHousehold(home.Id);
+        a.Other.SetArms(new LivingWorld.Domain.Population.Family.ArmsLoad([child.Id.Value], (int)(weight * 1000)));
+        child.SetCarriedBy(a.Other.Id.Value);
+        return child;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_child_in_arms_goes_with_who_is_thrown(bool atTheChild)
+    {
+        var a = Arena();
+        var o = Clearing(a, 24, 7);
+        var from = new CellCoord(o.X + 2, o.Y + 3);
+        a.ClearOutdoors(from, 60);
+        Place(a.World, a.Hero, new CellCoord(from.X - 1, from.Y));
+        Place(a.World, a.Other, from);
+        var child = InArms(a);
+        double alone = a.Other.Weight;
+        Assert.Equal(alone + 9, Impacts.MassKg(a.World, a.Other), 3);
+        a.Fast(0);
+        Push(a, atTheChild ? child : a.Other, 1, 0, alone * 7);
+        Assert.Null(child.Combat?.Thrown);
+        Assert.Equal(ThrownHow.Throw, a.Other.Combat?.Thrown?.How);
+        Assert.DoesNotContain(a.Other.Combat!.Thrown!.Legs, l => l.Wall); // não esbarra em quem leva
+        for (int i = 0; i < 5; i++)
+        {
+            a.Fast(100);
+            Assert.Equal(PlayerCombat.Where(a.World, a.Other), PlayerCombat.Where(a.World, child));
+            Assert.Equal(PowerMobility.HeightM(a.World, a.Other), PowerMobility.HeightM(a.World, child));
+        }
+        a.Fast((int)Math.Max(Fine, a.Other.Combat.Thrown.LandMs - a.World.CurrentDate.TotalMilliseconds) + Fine);
+        Assert.NotEqual(from, a.Other.CurrentLocation);
+        Assert.Equal((a.Other.CurrentLocation, (long?)a.Other.Id.Value), (child.CurrentLocation, child.CarriedBy));
+    }
+
+    [Fact]
+    public void The_blast_pushes_who_carries_and_the_child_once_and_the_shock_hurts_both()
+    {
+        var a = Arena();
+        var o = Clearing(a, 13, 13);
+        a.ClearOutdoors(o, 60);
+        Raise(a, new CellCoord(o.X + 7, o.Y + 3), 3, 7, 1);
+        Place(a.World, a.Hero, o);
+        Place(a.World, a.Other, new CellCoord(o.X + 5, o.Y + 6));
+        a.Other.SetBody(1.7, 65, 28);
+        var child = InArms(a);
+        a.Other.SetHealth(100);
+        a.Fast(0);
+        Impacts.Burst(a.World, a.Ctx, a.Hero, new ShotPoint(o.X + 4.5, o.Y + 6.5, 1), 6, 90, []);
+        Assert.NotNull(a.Other.Combat?.Thrown);
+        Assert.Null(child.Combat?.Thrown);
+        a.Fast(3000);
+        Assert.True(a.Other.Health < 100, $"{a.Other.Health}");
+        Assert.True(child.Health < 100, $"{child.Health}");
+        Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.BodyThrown);
+        Assert.Equal(a.Other.CurrentLocation, child.CurrentLocation);
+    }
+
+    [Fact]
+    public void Who_runs_with_a_child_in_arms_does_not_run_it_over()
+    {
+        var a = Arena();
+        var o = Clearing(a, 13, 13);
+        a.ClearOutdoors(o, 60);
+        Place(a.World, a.Hero, o);
+        Place(a.World, a.Other, new CellCoord(o.X + 5, o.Y + 6));
+        var child = InArms(a);
+        Assert.DoesNotContain(HighSpeed.InTheWay(a.World, a.Other, a.Other.CurrentLocation, 3), n => n.Npc.Id == child.Id);
+    }
+
     [Fact]
     public void The_same_blow_throws_a_child_farther_than_a_heavy_adult()
     {
