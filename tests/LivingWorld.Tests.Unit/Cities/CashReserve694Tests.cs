@@ -73,6 +73,18 @@ public class CashReserve694Tests
         Assert.True(run.World.Workplaces[1].Treasury.Amount > 0);
     }
 
+    /// <summary>A loja com caixa para três turnos do marceneiro chama o marceneiro (a encomenda paga as horas dele), e não o vendedor.</summary>
+    [Fact]
+    public void A_shop_short_of_cash_still_calls_the_one_whose_work_pays_for_itself()
+    {
+        var run = Couple(body: false, 7, 275, With(3, 500, rule: true));
+        run.World.Careers!.Jobs.RemoveAll(j => j.Career == "marcenaria");
+        run.Marina.GainSkill(new LivingWorld.Domain.Population.Skills.SkillType(CareerWork.CatalogOf(run.World)!.Find("marcenaria")!.SkillId!.Value), 90, 100);
+        var open = CareerWork.Vacancies(run.World, run.Marina).Where(v => v.Employer.Id.Value == 3).Select(v => v.Career.Id).ToList();
+        Assert.Contains("marcenaria", open);
+        Assert.DoesNotContain("vendas", open);
+    }
+
     private static (int Jobs, int ShortPaid) Office(bool rule)
     {
         var run = Couple(body: false, 7, 275, With(1, 1_200, rule));
