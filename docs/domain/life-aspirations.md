@@ -39,8 +39,9 @@ para entrar na biografia; o começo fica no histórico da pessoa.
 Fora da revisão, uma comparação de número por despertar. Nenhum despertar novo. A escolha olha a casa e os conhecidos uma vez por `ReviewDays`.
 
 ## A vila com aspirações (medido)
-Em 80 vilas nunca usadas (seeds 301–380), dez anos: as vidas ficam mais diferentes em 76, e em 60 contando só quem ficou. Em 20 pares de cem anos ninguém some nem
-passa fome; o ano médio tem 9% menos gente, porque quem quer o ofício ou a oficina antes casa depois: 10% menos casamentos e nascimentos. Partir não aumenta no século.
+Em 60 vilas nunca usadas (seeds 461–520), dez anos: as vidas ficam mais diferentes em 57. Em 20 pares de cem anos, com as necessidades e a rotina do ano juntas, ninguém some nem
+passa fome; o ano médio tem 10% menos gente, porque quem quer o ofício ou a oficina antes casa depois: 9% menos casamentos e 11% menos nascimentos. Partir não aumenta no século.
+Na vila pequena (40 pessoas, 60 seeds, dez anos) nascem dois a menos e 0,7 parte: a média vai de 44,9 a 42,5 vivos, e 4 vilas terminam abaixo de 36 (nenhuma sem as aspirações).
 
 ## O peso da família e o corpo conduzido
 `FamilyWeight` é 0,5 (0 é cada um por si, 1 é a casa mandar): decidido pela orquestração, por delegação do dono, reversível. Enquanto alguém conduz o corpo, a vontade
