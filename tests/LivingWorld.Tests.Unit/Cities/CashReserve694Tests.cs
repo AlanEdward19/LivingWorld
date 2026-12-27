@@ -25,6 +25,68 @@ public class CashReserve694Tests
         Assert.Equal(plain.Careers.Select(c => c.Id), own.Careers.Select(c => c.Id));
     }
 
+    /// <summary>O período que muda o bloco <c>Careers</c> ou <c>Shopping</c> herda do catálogo toda chave que não declara, a de hoje e a que vier: sem <c>places</c> o comércio atendia de madrugada e a feira
+    /// sumia.</summary>
+    [Theory]
+    [InlineData("vale-da-brasa")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("altos-do-varal")]
+    [InlineData("campina-do-poente")]
+    public void A_period_block_inherits_every_catalog_key_it_does_not_change(string period)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(dir!.FullName, "AGENTS.md"))) dir = dir.Parent;
+        string text = File.ReadAllText(Path.Combine(dir.FullName, "scenarios", "periods", period + ".json"));
+        var own = JsonNode.Parse(text)!.AsObject();
+        var root = JsonNode.Parse(text)!.AsObject();
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(root).IsSuccess);
+        var plain = JsonNode.Parse(text)!.AsObject(); // o mesmo período sem os blocos dele: o catálogo inteiro
+        foreach (string block in new[] { "Careers", "Shopping" }) plain.Remove(block);
+        Assert.True(LivingWorld.Simulation.Objects.HomeLifeLoader.Extend(plain).IsSuccess);
+        Same("Careers", "rules");
+        Same("Shopping", "groceries");
+        root = JsonNode.Parse(text)!.AsObject();
+        root.Remove("Packs");
+        var world = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+        var catalog = CareerWork.CatalogOf(world)!;
+        var market = Assert.Single(catalog.Places!, p => p.Name == "Mercado");
+        Assert.False(CareerWork.PlaceIsOpen(world, catalog, market.LocationType, 3 * 3_600_000L));
+        Assert.True(CareerWork.PlaceIsOpen(world, catalog, market.LocationType, 10 * 3_600_000L));
+
+        void Same(string block, string rules)
+        {
+            var theirs = plain[block]!.AsObject();
+            Assert.True(theirs.Count > 2);
+            foreach (var (key, value) in theirs)
+            {
+                if (key != rules && own[block]![key] is not null) continue;
+                if (key != rules) { Assert.True(JsonNode.DeepEquals(value, root[block]![key]), $"{block}.{key}"); continue; }
+                foreach (var (rule, set) in value!.AsObject())
+                    if (own[block]![rules]![rule] is null) Assert.True(JsonNode.DeepEquals(set, root[block]![rules]![rule]), $"{block}.{rules}.{rule}");
+            }
+        }
+    }
+
+    /// <summary>Quem está no posto quando o caixa não segura a folha termina o turno, recebe as horas e só então sai.</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void The_newest_on_shift_is_paid_before_he_goes(int newest)
+    {
+        var run = Couple(body: false, 7, 275, With(1, 1_200, rule: true));
+        var staff = run.World.Careers!.Jobs.Where(j => j.Employer == 1).OrderBy(j => j.Npc).ToList();
+        var (goes, stays) = (staff[newest], staff[1 - newest]);
+        goes.HiredMs = stays.HiredMs + 1;
+        Live(run, 4, w =>
+        {
+            if (stays.ArriveMs <= 0 || goes.ArriveMs > 0 || !w.Careers!.Jobs.Contains(goes)) return;
+            goes.ArriveMs = goes.AwayAppliedMs = w.CurrentDate.TotalMilliseconds; // os dois juntos no posto, e o dele acaba depois
+            goes.WorkEndMs = stays.WorkEndMs + 2 * 3_600_000;
+        });
+        Assert.DoesNotContain(goes, run.World.Careers.Jobs);
+        Assert.Equal(0, goes.ArriveMs); // o turno foi fechado, e não cortado
+    }
+
     /// <summary>O mercado já paga o comerciante (6 × 8 × 6 = 288 por semana); com o caixa da tarde (7 × 8 × 6 = 336) a folga de quatro semanas é 2.496.</summary>
     [Theory]
     [InlineData(2_495, true, false)]

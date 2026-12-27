@@ -77,21 +77,9 @@ public class SmallHouse694Tests
     [Fact]
     public void A_parent_without_coins_shops_with_the_childs_money()
     {
-        var run = Couple(body: false, edit: root =>
-        {
-            var child = root["AuthoredHouseholds"]![0]!["Members"]![1]!.AsObject();
-            child["AgeYears"] = 10;
-            child.Remove("Spouse");
-            child.Remove("ProfessionId");
-            child.Remove("Skills");
-            root["AuthoredHouseholds"]![0]!["Members"]![0]!.AsObject().Remove("Spouse");
-            root["CareerStart"]!.AsArray().RemoveAt(0); // o emprego era do marido
-        });
+        var run = Heir();
         var world = run.World;
         var home = world.FindHousehold(run.Marina.Household!.Value)!;
-        world.Careers!.RemoveJob(run.Marina.Id.Value);
-        run.Marina.TryDebitWallet(run.Marina.Wallet);
-        run.Rafael.CreditWallet(new Money(5_000));
         long before = run.Rafael.Wallet.Amount;
         int dry = 0;
         Live(run, 10, w =>
@@ -103,6 +91,71 @@ public class SmallHouse694Tests
         Assert.True(house.BigRuns + house.TopUps > 0, $"ninguém foi ao mercado: {house.Deliveries} entregas, {dry} horas de despensa vazia");
         Assert.Equal(0, dry);
         Assert.InRange(run.Rafael.Wallet.Amount, before - 1_000, before - 1); // só a compra, não a herança inteira
+    }
+
+    /// <summary>A mãe sem moeda nem emprego e o filho de 10 anos com 5 mil da herança.</summary>
+    private static Run Heir(bool son = true)
+    {
+        var run = Couple(body: false, edit: root =>
+        {
+            var child = root["AuthoredHouseholds"]![0]!["Members"]![1]!.AsObject();
+            child["AgeYears"] = 10;
+            child.Remove("Spouse");
+            child.Remove("ProfessionId");
+            child.Remove("Skills");
+            root["AuthoredHouseholds"]![0]!["Members"]![0]!.AsObject().Remove("Spouse");
+            root["CareerStart"]!.AsArray().RemoveAt(0); // o emprego era do marido
+        });
+        run.World.Careers!.RemoveJob(run.Marina.Id.Value);
+        run.Marina.TryDebitWallet(run.Marina.Wallet);
+        run.Rafael.CreditWallet(new Money(5_000));
+        if (son) run.Rafael.RecordParent(LivingWorld.Domain.Population.Sex.Female, run.Marina.Id);
+        return run;
+    }
+
+    /// <summary>O dinheiro do filho só muda de mão quando a ida ou a entrega começa, e o do filho levado de casa não é usado. A mãe de cama, com comida que ainda dá para esperar, não tira nada.</summary>
+    [Theory]
+    [InlineData(false, false, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void The_childs_money_moves_only_when_the_trip_begins(bool inBed, bool taken, bool moves)
+    {
+        var run = Heir();
+        var (world, marina, rafael) = (run.World, run.Marina, run.Rafael);
+        var home = world.FindHousehold(marina.Household!.Value)!;
+        var g = Groceries.RulesOf(world)!.Groceries!;
+        long now = world.CurrentDate.TotalMilliseconds;
+        foreach (int r in new[] { 1, 3, 4 })
+            if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
+        home.Deposit(new ResourceType(1), (long)Math.Ceiling((inBed ? g.Big.BelowDays - 0.1 : g.Delivery!.BelowDays + 0.1) * Groceries.PerDay(g, home))); // acabando, mas acima da entrega
+        if (inBed)
+            Assert.True(BodySymptoms.Start(world, marina, new LivingWorld.Domain.Objects.SymptomCause("test-bed", [new("fever", 100), new("weakness", 100)], RiseMin: 0, HoldMin: 3_000, FallMin: 60), now));
+        if (taken)
+            world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, new LivingWorld.Simulation.Crime.CrimeLedger { Captives = [new() { Victim = rafael.Id.Value, Offender = -1 }] });
+        long before = rafael.Wallet.Amount;
+        Live(run, 1, _ => { });
+        Assert.Equal(inBed, BodySymptoms.WantsRest(world, marina, now + 3_600_000));
+        Assert.Equal(moves, rafael.Wallet.Amount < before);
+    }
+
+    /// <summary>A criança acolhida, sem pai nem mãe na casa, paga só a parte dela da lista; o filho cobre a lista toda.</summary>
+    [Fact]
+    public void A_ward_pays_only_a_share_of_the_list()
+    {
+        long Spent(bool son)
+        {
+            var run = Heir(son);
+            var home = run.World.FindHousehold(run.Marina.Household!.Value)!;
+            foreach (int r in new[] { 1, 3, 4 })
+                if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
+            long before = run.Rafael.Wallet.Amount, first = 0;
+            Live(run, 2, _ => { if (first == 0) first = before - run.Rafael.Wallet.Amount; });
+            return first;
+        }
+
+        long ward = Spent(son: false), child = Spent(son: true);
+        Assert.True(ward > 0 && child > 0, $"{ward} e {child}");
+        Assert.InRange(ward, child / 2 - 1, child / 2 + 1);
     }
 
     /// <summary>A pequena de colo com só arroz e feijão na despensa: chora de fome e quem está em casa a serve. Antes chorava horas ao lado dos pais até a fome zerar.</summary>

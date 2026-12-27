@@ -924,7 +924,7 @@ public static class CareerWork
             (last, pays, wage) = (other, own, weekly);
         }
 
-        if (last is null || waged <= 1 && shop.Treasury.Amount >= wage || last.OnPost || last.ReturnMs > 0 || world.FindNpc(new NpcId(last.Npc)) is not { } npc) return;
+        if (last is null || waged <= 1 && shop.Treasury.Amount >= wage || last.OnPost || last.ArriveMs > 0 || last.ReturnMs > 0 || world.FindNpc(new NpcId(last.Npc)) is not { } npc) return;
         Fire(world, ctx, ledger, catalog, npc, last, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha{(waged > 1 ? ", e saiu quem entrou por último" : "")}.", nowMs, "laid-off");
     }
 

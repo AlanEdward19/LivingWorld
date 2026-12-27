@@ -21,8 +21,8 @@ public static class CareerLoader
             foreach (var (key, value) in whole) if (!part.ContainsKey(key)) part[key] = value?.DeepClone();
         }
 
-        if (own["plainShift"] is null && baseBlock["plainShift"] is { } plain) own["plainShift"] = plain.DeepClone(); // #279
-        if (own["pension"] is null && baseBlock["pension"] is { } pension) own["pension"] = pension.DeepClone(); // #298
+        foreach (var (key, value) in baseBlock) // #279, #298; #694: toda chave que o cenário não declara vem do catálogo (sem `places` o comércio ficava aberto dia e noite e a feira sumia)
+            if (key is not ("rules" or "careers" or "bills") && own[key] is null && value is not null) own[key] = value.DeepClone();
         foreach (var key in new[] { "careers", "bills" })
         {
             if (baseBlock[key] is not JsonArray baseList) continue;

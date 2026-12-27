@@ -152,6 +152,7 @@ public static class HomeLifeLoader
         {
             var changed = part["groceries"] as JsonObject;
             root["Shopping"] = catalog["Shopping"]!.DeepClone();
+            foreach (var (key, value) in part) if (key is not ("fragment" or "groceries")) root["Shopping"]![key] = value?.DeepClone();
             foreach (var (key, value) in changed ?? []) root["Shopping"]!["groceries"]![key] = value?.DeepClone();
         }
         if (catalog["Faith"] is { } faith && root["Faith"] is null) root["Faith"] = faith.DeepClone(); // #305: a fé

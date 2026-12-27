@@ -526,6 +526,20 @@ public static class ChildCare
         return false;
     }
 
+    /// <summary>#694: a pequena está no lote de casa, fora do prédio, e há em casa quem a traga? Sem a regra da criança pequena, qualquer pessoa da casa.</summary>
+    internal static bool MinderAtHome(WorldState world, Household home, Npc child)
+    {
+        if (child.CarriedBy is not null || InCell(world, child) || world.IsTakenAway(child.Id)
+            || Math.Abs(child.CurrentLocation.X - home.Location.X) > YardCells || Math.Abs(child.CurrentLocation.Y - home.Location.Y) > YardCells) return false;
+        if (RulesOf(world) is { } rules) return MinderStays(world, rules, home, child);
+        foreach (var id in home.Members)
+            if (id != child.Id && !world.IsTakenAway(id) && world.FindNpc(id) is { IsAlive: true } m && AtHome(world, m, home)) return true;
+        return false;
+    }
+
+    /// <summary>Até onde da porta o choro no quintal se ouve de dentro de casa, em células.</summary>
+    private const int YardCells = 6;
+
     /// <summary>Há quem dê à pequena da despensa de casa: alguém com idade ali (o choro acorda quem dorme) ou, no aperto, o vizinho que ouviu.
     /// Sem a regra, ou para quem já se serve sozinha, sempre.</summary>
     internal static bool SomeoneServes(WorldState world, Household home, Npc child, long now)
