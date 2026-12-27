@@ -75,14 +75,14 @@ public class AspirationPairsTests
         }));
     }
 
-    /// <summary>Vila de terra dura: a ferramenta gasta cento e cinquenta vezes mais e abrir custa pouco, nos dois braços. Há freguesia para mais de uma forja; o que
+    /// <summary>Vila de terra dura: a ferramenta gasta trezentas vezes mais e abrir custa pouco, nos dois braços. Há freguesia para mais de uma forja; o que
     /// muda é só a vontade de ter a sua. Com a moeda repartida (#168) falta freguesia antes de faltar capital: gastando trinta vezes mais, a vila enchia o mercado
-    /// com ou sem a vontade, e a cena não media mais o que diz.</summary>
+    /// com ou sem a vontade, e a cena não media mais o que diz. Com cento e cinquenta ainda faltava (52 de 60 vilas: a margem sumia em 7 dos 36 meses para quem tinha a vontade).</summary>
     [Fact]
     public void Who_wants_a_shop_of_their_own_opens_one_more_often() =>
         Rises(Pairs(3, Only("own-shop"), root =>
         {
-            root["Recipes"]!["1"]!["Tool"]!["WearPerWorkerYear"] = 300;
+            root["Recipes"]!["1"]!["Tool"]!["WearPerWorkerYear"] = 600;
             var venture = root["Venture"]!;
             venture["MinSkill"] = 5;
             venture["PlotFeeWageMonths"] = 0.1;
