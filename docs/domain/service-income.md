@@ -2,7 +2,8 @@
 
 O escritório e a escola pagavam salário e não vendiam nada: em cinco anos o caixa dos dois acabava em toda rodada. Agora cada um tem de
 onde receber, e quem paga é o tesouro da cidade, que já guardava o que a cidade compra de fora ([outside-trade](outside-trade.md)).
-Tudo é dado do período, desligado por padrão e ligado nos quatro mundos de herói. A moeda só muda de mão.
+Os blocos abaixo são dado do período, desligados por padrão e ligados nos quatro mundos de herói. Os consertos de "Vale em qualquer mundo"
+não têm chave. A moeda só muda de mão.
 
 ## A venda para fora (`Careers.outsideSales`)
 - `{career, markup, fundsShare}`: no fim de cada turno do cargo, o freguês de fora paga ao empregador salário × horas cumpridas × `markup`.
@@ -13,7 +14,9 @@ Tudo é dado do período, desligado por padrão e ligado nos quatro mundos de he
 - `{employerType, perPerson, everyDays, firstDay, minAgeYears, maxAgeYears}`: no dia certo, a cidade paga `perPerson` por morador na faixa
   de idade. Dois locais do mesmo tipo dividem as pessoas; sem ninguém na idade, nada é pago.
 - A próxima aposentadoria vem antes; com a bolsa curta, a escola recebe o que houver. O que a cidade deve à escola fica fora de `OutsideFunds`.
-- `WageTaxRate` (0,3 nos quatro mundos) devolve à cidade parte do salário.
+- `WageTaxRate` (0,09 nos quatro mundos) devolve à cidade parte do salário. É o desconto do Brasil sobre salário baixo e médio: a tabela
+  progressiva do INSS de 2026 dá de 7,5% (um salário mínimo) a 9,9% (três, o maior salário destes mundos) e o imposto de renda é zero até
+  R$ 5 mil (Lei 15.270/2025). Com 30%, 16 de 28 rodadas tinham mais de 1 casa pobre em 4 no 3º mês; com 9%, nenhuma.
 
 ## Quem sai quando o caixa aperta (`Careers.rules.cashReserveDays`)
 - Abaixo de metade da reserva da folha, no fim de um turno sai o último contratado (`CareerJob.HiredMs`), um por vez, mesmo de folga ou
@@ -24,11 +27,19 @@ Tudo é dado do período, desligado por padrão e ligado nos quatro mundos de he
   outros. A loja não gasta essas duas semanas com o fornecedor: sem isso punha a última moeda em estoque e não saía do zero.
 
 ## Quem come em casa
-- **O dinheiro da criança**: quem vai ao mercado sem moeda leva a do filho que ainda não tem idade para ir, só até o valor da lista.
-- **O adolescente só** (`Shopping.groceries.aloneMinAgeYears`, 10): na casa sem ninguém de 16 anos, o mais velho faz a compra.
-- **O choro atendido**: com só arroz e feijão na despensa, a pequena chorava ao lado dos pais até a fome zerar; agora quem está ali a serve.
-- **O casamento** (`Marriage`, o costume do período moderno): o casal precisa de renda, e o emprego de carreira conta como renda. Antes
-  adolescentes de 15 a 17 anos casavam e abriam casa sem ninguém com idade para trabalhar.
+- **O adolescente só** (`Shopping.groceries.aloneMinAgeYears`, 10; sem o dado, ninguém vai): na casa sem ninguém de 16 anos, o mais velho faz
+  a compra. Quem está preso não conta; com a despensa vazia, quem está no turno também não.
+- **O casamento** (`Marriage`, o costume do período moderno): o casal precisa de renda.
+
+## Vale em qualquer mundo
+- **O dinheiro do filho**: quem vai ao mercado sem moeda leva a do filho sem idade para ir, só até o valor da lista e só quando a ida ou a
+  entrega começa. O menor ausente não paga; o acolhido sem pai nem mãe na casa paga só a parte dele da lista.
+- **O choro atendido**: a pequena com fome é servida do arroz e feijão da casa, e a que chora no quintal com alguém em casa volta para dentro.
+- **A casa de dois andares**: a térrea mobiliada pelo cenário, encolhida no lote estreito, ganha um andar em vez de perder o fogão e a mesa.
+- **A renda para casar** (onde o costume a pede): o emprego de carreira conta como renda.
+- **A ida perdida** (`DropLostTrips`): quem morre ou se muda no caminho não deixa a casa sem poder comprar.
+- **A folga da peça**: a ida em busca da peça do conserto só é dada por perdida uma hora depois da volta marcada.
+- **O banho não custa a última compra** (mundos de hora em hora): quem entra no turno e volta com o mercado fechado compra antes do banho.
 - Morrer de fome por pobreza continua possível: nada disto cria moeda nem comida.
 
 ## Medido
