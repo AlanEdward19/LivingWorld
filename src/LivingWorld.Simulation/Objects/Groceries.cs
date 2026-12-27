@@ -746,12 +746,29 @@ public static class Groceries
 
     // ------------------------------------------------------------------------------------------------ a torneira e o fornecedor
 
+    /// <summary>#694: a volta que não chegou (quem foi ao mercado ou comer fora morreu ou mudou de casa no caminho, e o evento dela já não acha esta casa): a ida acaba e a casa volta a poder comprar, como a da peça
+    /// (#430). Sem isto a ida ficava aberta para sempre e quem sobrava morria de fome com dinheiro e o mercado cheio. A entrega já paga chega mesmo assim; a sacola de quem se foi, não.</summary>
+    private static void DropLostTrips(WorldState world, long nowMs)
+    {
+        if (world.Food?.Houses is not { Count: > 0 } houses) return;
+        foreach (var house in houses)
+        {
+            if (house.Trip is not { } lost || nowMs - lost.BackMs <= WorldMillis.PerHour) continue; // de hora em hora esta passada corre antes dos eventos da última hora: a volta de minutos atrás ainda vai chegar
+            house.Trip = null;
+            if (!lost.Delivery) world.FoodLedger().Out--;
+            else if (Of(world) is { } g && world.FindHousehold(new HouseholdId(house.Household)) is { IsEmpty: false } household && world.FindNpc(new NpcId(lost.Npc)) is { } buyer)
+                PutAway(world, g, buyer, household, house, lost, world.FindWorkplace(new WorkplaceId(lost.Store)), nowMs);
+            world.FoodChanged();
+        }
+    }
+
     /// <summary>De hora em hora: a caixa d'água de cada casa enche da rede (<c>tap</c>) e, na hora e no dia do dado, o fornecedor entrega nas lojas até o nível do dado (<c>supply</c>), pago do caixa.
     /// O fornecedor é a economia de fora do mapa: o pagamento vai ao tesouro da cidade (que paga a aposentadoria), e a moeda não some do mundo (a conservação dos testes de economia).</summary>
     public static void Hourly(WorldState world, long nowMs, long tick = 0)
     {
         if (RulesOf(world) is not { } rules) return;
         Shortfall.Hourly(world, nowMs); // #360: a dívida vencida e a de quem morreu
+        DropLostTrips(world, nowMs);
         if (rules.Tap is { } tap)
         {
             var water = new ResourceType(tap.Resource);
