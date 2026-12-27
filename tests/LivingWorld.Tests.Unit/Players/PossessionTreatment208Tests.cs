@@ -446,8 +446,9 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
     {
         var t = Build(2, Rite with { SuccessBase = 1 });
         var body = t.Bodies[0];
-        Possess(t);
+        // antes de alguém estranhar não há o que recusar; depois, quem trata pode sair na mesma hora
         Assert.False(PlayerInteractions.Interact(t.World, t.Ctx, body, PlayerRite.Kind, body.Id.Value, PlayerRite.RefuseVerb).IsSuccess);
+        Possess(t);
         Until(t, () => Holding(t));
         Assert.Contains(PlayerInteractions.Offers(t.World, body), o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb));
         Assert.Contains("começou o ritual", PlayerRite.NoteFor(t.World, body)!.Text);

@@ -405,7 +405,12 @@ public static class HomeRepair
             return;
         }
 
-        if (pro.CurrentAction == ActionType.Travel && pro.TravelPurpose == ActionType.Work) return; // a caminho: a conferência marcada o pega na chegada
+        if (pro.CurrentAction == ActionType.Travel && pro.TravelPurpose == ActionType.Work) // a caminho, também por decisão dele (a volta ao turno já vai à casa do chamado): confere na chegada
+        {
+            Poll(ctx, pro, nowMs);
+            return;
+        }
+
         Behavior.Decision.BehaviorDecisionSystem.GoToWorkNow(world, ctx, pro); // o destino do trabalho é a casa do chamado
         Poll(ctx, pro, nowMs);
     }

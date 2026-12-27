@@ -128,7 +128,8 @@ public class BedClothes384Tests
         }
 
         Assert.Equal(1, LeftOutWith(1));
-        Assert.Equal(0, LeftOutWith(4)); // controle: longe da linha, lava os dois
+        Assert.Equal(1, LeftOutWith(4)); // a caminhada longa do catálogo tira 5,5 pontos além da vigília: quatro acima da linha ainda pode ir à cama
+        Assert.Equal(0, LeftOutWith(8)); // controle: longe da linha, lava os dois
     }
 
     [Fact]
@@ -213,12 +214,12 @@ public class BedClothes384Tests
     [Trait("Speed", "Slow")]
     public void In_fourteen_days_nobody_goes_to_bed_in_day_clothes_and_the_daytime_nap_keeps_them()
     {
-        var runs = new[] { 275UL, 11UL, 280UL, 3UL }.Select(seed => (Seed: seed, Now: Measure(seed), Before: Measure(seed, NoRewear))).ToList();
+        var runs = new[] { 275UL, 11UL, 280UL, 3UL, 438UL }.Select(seed => (Seed: seed, Now: Measure(seed), Before: Measure(seed, NoRewear))).ToList();
         string table = string.Join("; ", runs.Select(r => $"semente {r.Seed}: {r.Now} | sem rewearUpTo {r.Before}"));
         foreach (var (_, now, _) in runs)
         {
             Assert.True(now.Bed > 80, table);
-            Assert.Equal(0, now.BedDayClothes); // na cama, sempre de pijama (na main: 35 nas três sementes); #961: a 3 é a do vigia que deita à tarde, antes do turno, com os dois pijamas no varal
+            Assert.Equal(0, now.BedDayClothes); // na cama, sempre de pijama (na main: 35 nas três sementes); #961: a 3 é a do vigia que deita à tarde, antes do turno, com os dois pijamas no varal; a 438, a do vigia que caminhou à tarde (a conta dava 76 de sono às 19 h, ele chegava com 71)
         }
 
         Assert.True(runs.Sum(r => r.Before.BedDayClothes) > 0, table); // controle: sem o pijama do cesto, gente deita de roupa do dia (4/6/9 nas sementes 275/11/280)

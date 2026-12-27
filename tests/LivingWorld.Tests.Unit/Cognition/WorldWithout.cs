@@ -29,14 +29,26 @@ internal static class WorldWithout
 
     private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");
 
-    /// <summary>90 dias da vila padrão com história, sem <paramref name="rule"/> e sem as que vieram depois.</summary>
-    private static Dictionary<int, string> Hashes(string rule)
+    private static List<(string Rule, Func<PsycheRules, PsycheRules> Off, Func<PsycheRules, PsycheRules> Strip)> Gone(string rule)
     {
         var gone = InOrder.SkipWhile(r => r.Rule != rule).ToList();
         Assert.NotEmpty(gone);
+        return gone;
+    }
+
+    /// <summary>A mente padrão sem <paramref name="rule"/> e sem as que vieram depois: para quem compara com uma vila gravada antes delas.</summary>
+    public static PsycheRules Off(string rule) => Gone(rule).Aggregate(ScenarioRunner.DefaultNeedsRules.Psyche, (p, r) => r.Off(p));
+
+    /// <summary>Tira do mundo os blocos que não existiam: o hash passa a ser comparável com o daquele tempo.</summary>
+    public static void Strip(WorldState world, string rule) =>
+        world.NeedsRules = world.NeedsRules with { Psyche = Gone(rule).Aggregate(world.NeedsRules.Psyche, (p, r) => r.Strip(p)) };
+
+    /// <summary>90 dias da vila padrão com história, sem <paramref name="rule"/> e sem as que vieram depois.</summary>
+    private static Dictionary<int, string> Hashes(string rule)
+    {
         return new[] { 1, 2, 3 }.ToDictionary(seed => seed, seed =>
         {
-            var (world, clock) = Village(rule, (ulong)seed, gone.Aggregate(ScenarioRunner.DefaultNeedsRules.Psyche, (p, r) => r.Off(p)));
+            var (world, clock) = Village(rule, (ulong)seed, Off(rule));
             clock.Run(world, DaysLived * world.Calendar.HoursPerDay);
             if (rule == "gossip")
                 world.NeedsRules = world.NeedsRules with
@@ -44,7 +56,7 @@ internal static class WorldWithout
                     DyingInSight = null,
                     Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
                 };
-            world.NeedsRules = world.NeedsRules with { Psyche = gone.Aggregate(world.NeedsRules.Psyche, (p, r) => r.Strip(p)) };
+            Strip(world, rule);
             return WorldSnapshot.CanonicalHash(world);
         });
     }

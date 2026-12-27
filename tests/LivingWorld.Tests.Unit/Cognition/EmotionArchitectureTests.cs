@@ -81,8 +81,9 @@ public class EmotionArchitectureTests
             }
             foreach (var npc in world.Npcs)
             {
+                // dia com acontecimento: uma lembrança nova, ou uma que já havia e foi reavivada (o segundo emprego reforça a lembrança do primeiro)
                 if (!npc.IsAlive || touched.Contains(npc.Id) || !before.TryGetValue(npc.Id, out var was)
-                    || !ReferenceEquals(was.Psyche.Memories, npc.Psyche!.Memories) && was.Psyche.Memories?.Count != npc.Psyche.Memories?.Count) continue;
+                    || !(was.Psyche.Memories ?? []).SequenceEqual(npc.Psyche!.Memories ?? [])) continue;
                 quietDays++;
                 if (npc.Psyche.AffectTick != was.Psyche.AffectTick) writes++;
                 if (Grief(npc) < was.Grief) faded++;

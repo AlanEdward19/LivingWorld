@@ -225,10 +225,17 @@ public class BiasTests
     public void Turning_each_bias_off_changes_the_world()
     {
         var d = BiasRules.Default;
-        BiasRules[] arms = [d, d with { FutureDiscount = 0 }, d with { LossAversion = 1, LossAversionSpread = 0 }, d with { HabitPoints = 0 }, d with { PeerWeight = 0, PeerPoints = 0 }];
+        BiasRules[] arms = [d, d with { FutureDiscount = 0 }, d with { HabitPoints = 0 }, d with { PeerWeight = 0, PeerPoints = 0 }];
         var lives = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, arms.Length).Select(i => (ulong)i)], i => LivesAfter(Village(arms[i]), 1));
         for (int i = 1; i < arms.Length; i++) Assert.True(lives[0] != lives[i], $"braço {i} igual ao padrão");
     }
+
+    /// <summary>A aversão à perda pesa onde se arrisca (abrir negócio, emprestar, partir) e onde a compra leva a carteira. Na vila padrão a comida é barata e ela não tem caso em
+    /// quatro anos; no cenário do jogo muda ao menos uma de quatro vilas.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Turning_loss_aversion_off_changes_the_villages_of_the_game() =>
+        ChangesSomeVillageOfTheGame(BiasRules.Default, BiasRules.Default with { LossAversion = 1, LossAversionSpread = 0 });
 
     /// <summary>Quem perde o emprego e não vê oficina de casa nem conhece ninguém lá dentro leva dias para achar outro; conhecendo alguém, ou sem o viés, é
     /// no mesmo dia. Na vila padrão todos veem todas as oficinas e o viés não pesa: pesa para o recém-chegado e na cidade grande.</summary>
