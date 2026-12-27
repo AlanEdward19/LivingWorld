@@ -39,7 +39,7 @@ internal static class Kidnapping
         else if (CrimeSystem.IsPoor(world, npc) && (victim = RansomTarget(world, rules, npc, out ransom)) is not null) (motive, weight) = ("resgate", 1.0);
         else if ((victim = Desired(world, rules, npc)) is not null) (motive, weight) = ("posse", 1.0);
         if (victim is null) return 0;
-        return rules.PerYear * weight * Violence.Propensity(world, violence, npc, now) * Callousness(npc.Personality) * Math.Max(0, 1 - deterrence);
+        return rules.PerYear * weight * Violence.Propensity(world, violence, npc, now) * Callousness(PersonalityMechanic.AgainstPeers(world, npc)) * Math.Max(0, 1 - deterrence);
     }
 
     /// <summary>A mágoa mais forte (acima do mínimo) contra alguém vivo da cidade: leva o filho pequeno da casa dele, ou ele.</summary>

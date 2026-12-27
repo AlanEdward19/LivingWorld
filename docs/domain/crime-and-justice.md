@@ -15,6 +15,8 @@ pode narrar, nunca criar um crime nem um veredito (`rules/llm-boundary.md`).
 - Barreira moral = peso de personalidade da ação Furtar (consciência, altruísmo, impulsividade, aversão a
   risco) contra o piso do cenário, mais o medo da punição. Corpo: agressividade (testosterona por idade e
   sexo, AD-139) ao quadrado — mais em homens jovens. A miséria multiplica a chance.
+- A idade conta uma vez só: onde o corpo entra (furto planejado, briga, violência em casa, sequestro, violência sexual), o temperamento é
+  comparado com o esperado para a idade (`PersonalityRules.AgainstPeers`). A diferença entre pessoas e as marcas da vida (#150) seguem valendo.
 - Furto miúdo (valor < 40) quase não vai à corte. Bens: moeda de quem está ao lado (só se há onde comprar o que falta), moeda guardada em casa, comida da despensa de outra casa, comida da banca
   e do celeiro, caixa e estoque de oficina (o ferro é a ferramenta da lavoura). Animal de criação não existe
   no mundo; peça inventada fica fora (a invenção é de outra fatia).

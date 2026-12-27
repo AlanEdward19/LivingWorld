@@ -148,6 +148,11 @@ public sealed record PersonalityRules
         return Maturation[^1].Shift[trait];
     }
 
+    /// <summary>A pessoa comparada com a média da idade dela: cada traço sem o que a idade muda em todo mundo; o passo próprio, a marca da vida e o de nascimento ficam.
+    /// Para a conta em que a idade já entra pelo corpo (o crime): a mesma idade não pesa duas vezes.</summary>
+    public Personality AgainstPeers(Personality p, double age) =>
+        Maturation.Count == 0 || age <= Maturation[0].Age ? p : TraitDrift.Map(p, (value, trait) => Math.Clamp((int)Math.Round(value - MeanShiftAt(trait, age)), 0, 100));
+
     public string? Validate()
     {
         if (BirthSpread is not (>= 0 and <= 30)) return "Psyche.Personality.BirthSpread: fora de [0,30]";
@@ -209,7 +214,7 @@ public static class TraitDrift
         _ => p.RiskAversion,
     };
 
-    private static Personality Map(Personality p, Func<int, int, int> of) => new(
+    internal static Personality Map(Personality p, Func<int, int, int> of) => new(
         of(p.Extroversion, 0), of(p.Agreeableness, 1), of(p.Conscientiousness, 2), of(p.EmotionalStability, 3), of(p.Openness, 4),
         of(p.Ambition, 5), of(p.Loyalty, 6), of(p.Altruism, 7), of(p.Impulsivity, 8), of(p.RiskAversion, 9));
 }

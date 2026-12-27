@@ -220,7 +220,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var rules = world.TheftRules;
         poor = false;
-        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(npc.Personality, ActionType.Steal), rules.PlannedBarrier(deterrence));
+        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(PersonalityMechanic.AgainstPeers(world, npc), ActionType.Steal), rules.PlannedBarrier(deterrence));
         if (inclination <= 0) return 0;
         poor = IsPoor(world, npc);
         double body = LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, npc, now);

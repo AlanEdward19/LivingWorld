@@ -18,6 +18,9 @@ internal static class PersonalityMechanic
         Apply(npc, trait => Matured(world, npc, rules, trait, age), rules.MaxDrift);
     }
 
+    /// <summary>O temperamento de quem planeja um crime, comparado com o esperado para a idade (<see cref="PersonalityRules.AgainstPeers"/>): a idade já pesa pela testosterona.</summary>
+    public static Personality AgainstPeers(WorldState world, Npc npc) => world.NeedsRules.Psyche.PersonalityOrDefault.AgainstPeers(npc.Personality, npc.AgeYears(world.CurrentDate));
+
     /// <summary>No dia do aniversário, o que a curva da idade muda neste ano.</summary>
     public static void Mature(WorldState world, Npc npc, double age, PersonalityRules rules)
     {
