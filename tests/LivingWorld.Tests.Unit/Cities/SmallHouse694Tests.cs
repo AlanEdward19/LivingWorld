@@ -208,12 +208,13 @@ public class SmallHouse694Tests
         Assert.Equal(shops, house.BigRuns + house.TopUps > 0);
     }
 
-    /// <summary>A filha de 14 anos com a despensa vazia vai ao mercado enquanto o pai está no turno; com o pai em casa, ou com comida, a compra é dele.</summary>
+    /// <summary>A filha de 14 anos com a despensa vazia vai ao mercado enquanto o pai está no turno; com o pai em casa, ou com comida, a compra é dele. Sem moeda dela, leva a que o pai deixou.</summary>
     [Theory]
-    [InlineData(true, 0, true)]
-    [InlineData(false, 0, false)]
-    [InlineData(true, 40, false)]
-    public void A_teenager_shops_while_the_parent_is_at_work(bool atWork, int pantry, bool shops)
+    [InlineData(true, 0, true, true)]
+    [InlineData(true, 0, false, true)]
+    [InlineData(false, 0, true, false)]
+    [InlineData(true, 40, true, false)]
+    public void A_teenager_shops_while_the_parent_is_at_work(bool atWork, int pantry, bool ownMoney, bool shops)
     {
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
         root.Remove("Packs");
@@ -225,7 +226,8 @@ public class SmallHouse694Tests
         foreach (int r in new[] { 1, 3, 4 })
             if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
         if (pantry > 0) home.Deposit(new ResourceType(4), pantry);
-        teen.CreditWallet(new Money(500));
+        foreach (var member in home.Members.Select(m => world.FindNpc(m)!)) member.TryDebitWallet(member.Wallet);
+        world.FindNpc(ownMoney ? teen.Id : teen.FatherId ?? teen.MotherId!.Value)!.CreditWallet(new Money(500));
         foreach (var id in home.Members.Where(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) >= 16))
         {
             world.CareersLedger().RemoveJob(id.Value);

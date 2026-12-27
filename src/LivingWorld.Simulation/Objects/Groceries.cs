@@ -364,16 +364,18 @@ public static class Groceries
 
     /// <summary>#694: a criança que herdou não vai ao mercado, e quem vai não tem dinheiro: o responsável leva o dela, até <paramref name="cost"/>. Sem isto a mãe com 1 moeda deixava a compra para os filhos
     /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. A que foi levada ou viaja não empresta; a acolhida, sem pai nem mãe na casa, paga só a parte dela da lista. O corpo que um jogador conduz fica com
-    /// o dele. Devolve as moedas; <paramref name="take"/>: elas mudam de mão agora.</summary>
+    /// o dele. O filho que faz a compra leva a que o pai, no turno, deixou em casa: o de 11 anos ficava sem comer com o dinheiro no bolso do pai. Devolve as moedas; <paramref name="take"/>: elas mudam de mão agora.</summary>
     private static long ChildrensMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost, bool take)
     {
         long lack = Math.Max(0, cost - npc.Wallet.Amount), sum = 0;
+        bool minor = npc.AgeYears(world.CurrentDate) < g.MinAgeYears;
         foreach (var id in household.Members)
         {
             if (sum >= lack) break;
-            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || child.AgeYears(world.CurrentDate) >= g.MinAgeYears
-                || world.IsTakenAway(id)) continue;
-            bool withParent = household.Members.Any(m => (m == child.MotherId || m == child.FatherId) && world.FindNpc(m) is { IsAlive: true });
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || world.IsTakenAway(id)) continue;
+            bool parent = minor && (id == npc.MotherId || id == npc.FatherId);
+            if (!parent && child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
+            bool withParent = parent || household.Members.Any(m => (m == child.MotherId || m == child.FatherId) && world.FindNpc(m) is { IsAlive: true });
             long part = Math.Min(Math.Min(lack - sum, child.Wallet.Amount), withParent ? long.MaxValue : cost / household.Members.Count);
             if (part <= 0) continue;
             if (take)
