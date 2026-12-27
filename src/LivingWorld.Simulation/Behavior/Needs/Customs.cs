@@ -30,7 +30,7 @@ internal static class Customs
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.City != host.City || npc.Invitation is { } busy && busy.ToTick > from && busy.FromTick < from + custom.Hours) continue;
-            if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
+            if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child || !CanCome(world, npc, place)) continue;
             if (Kin(npc, host) || other is not null && Kin(npc, other) || home is not null && npc.Household == home.Id) { guests.Add((0, npc.Id.Value, npc)); continue; }
             double affection = Math.Max(AffectionOf(world, npc, host), other is null ? 0 : AffectionOf(world, npc, other));
             if (affection > 0 && affection >= custom.MinAffection) { guests.Add((1, -affection, npc)); continue; }
@@ -43,15 +43,24 @@ internal static class Customs
         int count = Math.Min(guests.Count, custom.MaxGuests);
         long id = ctx.LogEvent(WorldEventKind.CustomCalled, $"{guests[0].Npc.Id.Value}|{kind}|{count}|{from}|{place.X}|{place.Y}", sourceSystem: "Customs", causeEventId: factId);
         var invitation = new Invitation(kind, place.X, place.Y, from, from + custom.Hours, id);
-        for (int i = 0; i < count; i++) guests[i].Npc.Invite(invitation);
+        for (int i = 0; i < count; i++)
+            if (guests[i].Npc is { ControllerId: not null } driven) LivingWorld.Simulation.Players.LifeOfferActs.AskCustom(world, driven, invitation, host, home); // quem conduz decide se vai
+            else guests[i].Npc.Invite(invitation);
     }
+
+    /// <summary>Tem como estar em <paramref name="place"/>: solto, de pé e sem depender de cuidado nem estar de resguardo. O que é na casa dele não pede sair dela.</summary>
+    private static bool CanCome(WorldState world, Npc npc, CellCoord place) =>
+        !npc.IsAway && !world.IsHeld(npc.Id) && (npc.CurrentLocation == place
+            || !LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.StaysHome(world, npc, world.CurrentDate.TotalHours));
 
     /// <summary>O lugar do costume a que a pessoa foi chamada, na hora dele; nulo fora disso.</summary>
     public static CellCoord? PlaceNow(WorldState world, Npc npc)
     {
         if (npc.Invitation is not { } invitation) return null;
         long now = world.CurrentDate.TotalHours;
-        return now >= invitation.FromTick && now < invitation.ToTick ? new CellCoord(invitation.X, invitation.Y) : null;
+        if (now < invitation.FromTick || now >= invitation.ToTick) return null;
+        var place = new CellCoord(invitation.X, invitation.Y);
+        return CanCome(world, npc, place) ? place : null; // preso, acamado ou dependente desde o convite: não vai
     }
 
     private static double AffectionOf(WorldState world, Npc npc, Npc toward) =>

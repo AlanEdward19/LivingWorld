@@ -1,7 +1,9 @@
 using System.Globalization;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
@@ -28,7 +30,7 @@ internal static class LifeOfferActs
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
         Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging",
-        Serve = "serve", Servant = "servant";
+        Serve = "serve", Servant = "servant", Custom = "custom";
 
     private const string FoodLoan = "food";
 
@@ -240,6 +242,33 @@ internal static class LifeOfferActs
         return false;
     }
 
+    // ---------------------------------------------------------------- os costumes
+
+    /// <summary>#149: o casamento, o velório ou o batizado de gente dele: o convite vem como proposta, e quem conduz o corpo é que vai (ou não).</summary>
+    internal static void AskCustom(WorldState world, Npc to, Invitation call, Npc host, Household? home)
+    {
+        string who = PossessorLore.NameFor(world, to, host);
+        long now = world.CurrentDate.TotalHours, days = call.FromTick / world.Calendar.HoursPerDay - now / world.Calendar.HoursPerDay;
+        string when = days <= 0 ? "hoje" : days == 1 ? "amanhã" : $"em {days} dias";
+        string where = home is { IsHomeless: false } && home.Location == new CellCoord(call.X, call.Y) ? home.Id == to.Household ? "na sua casa" : "na casa da família" : "no largo";
+        LifeOffers.Propose(world, Custom, to, null,
+            call.Kind switch
+            {
+                CustomKind.Funeral => $"Você foi chamado ao velório de {who}.",
+                CustomKind.Wedding => $"Você foi chamado à festa do casamento de {who}.",
+                _ => $"Você foi chamado ao batizado na família de {who}.",
+            },
+            $"É {when}, às {call.FromTick % world.Calendar.HoursPerDay} h, {where}. Se aceitar, vá até lá na hora: o corpo não sai sem você.",
+            subject: call.EventId, place: string.Create(CultureInfo.InvariantCulture, $"{call.Kind}|{call.X}|{call.Y}|{call.FromTick}|{call.ToTick}"), untilTick: Math.Max(call.FromTick, now + 1));
+    }
+
+    private static Invitation InvitationOf(LifeOffer offer)
+    {
+        string[] f = offer.Place!.Split('|');
+        long N(int i) => long.Parse(f[i], CultureInfo.InvariantCulture);
+        return new Invitation(Enum.Parse<CustomKind>(f[0]), (int)N(1), (int)N(2), N(3), N(4), offer.Subject);
+    }
+
     // ---------------------------------------------------------------- respostas
 
     /// <summary>O sim: faz o que foi proposto pela função do morador; nulo se deu certo, senão o motivo.</summary>
@@ -320,6 +349,9 @@ internal static class LifeOfferActs
             case Idea:
                 LifeOffers.Agree(world, npc, Idea, null, offer.Subject, 0, now + 2L * world.Calendar.HoursPerMonth);
                 return null;
+            case Custom:
+                npc.Invite(InvitationOf(offer));
+                return null;
             default:
                 return "proposta desconhecida";
         }
@@ -333,6 +365,7 @@ internal static class LifeOfferActs
         House or Lodging => "você não tem como se mudar",
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
+        Custom => "você não tem como ir",
         Orphan => "você não tem como cuidar de ninguém",
         Serve or Servant => "o serviço espera você sair",
         Fish or Piece or Material => "você não tem como buscar a compra",
@@ -357,6 +390,7 @@ internal static class LifeOfferActs
     internal static void Released(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
         if (offer.Kind == Shotgun) Declined(world, ctx, npc, offer);
+        else if (offer.Kind == Custom) npc.Invite(InvitationOf(offer));
     }
 
     private static string? Marry(WorldState world, TickContext ctx, Npc npc, Npc other)

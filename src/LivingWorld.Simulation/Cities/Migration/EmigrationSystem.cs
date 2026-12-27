@@ -99,7 +99,7 @@ public sealed class EmigrationSystem : ISimulationSystem
                 if (member.MotherId == npc.Id || member.FatherId == npc.Id) return false;
                 child = true;
             }
-            else otherGrown = true;
+            else if (!world.IsHeld(member.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, member.Id)) otherGrown = true; // o preso e quem depende de cuidado não ficam com a criança
         }
         return otherGrown || !child;
     }

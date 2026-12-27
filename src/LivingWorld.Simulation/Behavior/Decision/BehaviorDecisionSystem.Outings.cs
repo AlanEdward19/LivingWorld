@@ -27,6 +27,8 @@ public sealed partial class BehaviorDecisionSystem
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
         if (npc.CurrentAction == ActionType.Travel && npc.TravelPurpose is ActionType.Socialize or ActionType.Idle)
             return CompanyTargetOf(npc) ?? GaveUpHomeOf(world, npc);
+        if (LivingWorld.Simulation.Population.Family.ChildCare.KeepsHome(world, npc)) return null; // #149: ninguém vai à festa nem passear deixando só a pequena que não tem como levar
+        if (LivingWorld.Simulation.Population.Family.ChildCare.CallsBack(world, npc) is { } waiting) return waiting; // nem do posto direto ao largo com ela só em casa
         if (LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is { } custom) // #149: na hora do costume, lá; quem já chegou fica
         {
             if (custom == npc.CurrentLocation) return null;
