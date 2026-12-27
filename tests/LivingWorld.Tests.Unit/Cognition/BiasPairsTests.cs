@@ -82,7 +82,7 @@ public class BiasPairsTests(ITestOutputHelper output)
     {
         int adopted = 0;
         double lift = 0;
-        for (ulong k = 0; k < 2 * Villages; k++)
+        for (ulong k = 0; k < 4 * Villages; k++)
         {
             var needs = ScenarioRunner.DefaultNeedsRules;
             var (world, clock) = ScenarioRunner.Create(seed * 100 + k, needsRules: needs with { Psyche = needs.Psyche with { Biases = BiasRules.Default with { PeerWeight = weight } } });

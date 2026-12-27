@@ -8,7 +8,7 @@ de antes, não desloca todo mundo. `BiasRules.Disabled` devolve o mundo de antes
 ## Os cinco
 | Viés | De onde vem | O que muda |
 |---|---|---|
-| Desconto do futuro | impulsividade menos disciplina, menos de 21 anos, carteira quase vazia | meta da despensa, treino pago, capital posto em negócio, empréstimo dado, farra no dia do pagamento |
+| Desconto do futuro | impulsividade menos disciplina, menos de 21 anos, carteira quase vazia | meta da despensa, treino pago, capital posto em negócio, empréstimo dado, farra no dia do pagamento: parte do salário e até 3% ao mês do que passa de três salários guardados |
 | Aversão à perda | aversão ao risco em volta da mediana 2,25 | abrir negócio, emprestar, partir da cidade, furtar (a pena pesa mais), a dor de pagar na compra |
 | Hábito | a ação que a pessoa mais repete em cada parte do dia (`Npc.Habits`) | soma até 8 pontos à ação de sempre |
 | Imitação | quem é próximo (afeto ≥ 40, até 8) e quem da casa está ali | comprar a peça nova, usar contraceptivo, partir, trocar de ofício, a ação da hora |
@@ -32,7 +32,8 @@ No rastro aparecem como `FutureDiscount`, `LossAversion`, `Habit`, `PeerImitatio
 
 ## Fontes
 A conferir na consulta de cada número: Steinberg et al. 2009 (idade), Haushofer e Fehr 2014 (pobreza), Daly et al. 2009 (temperamento),
-Tversky e Kahneman 1992 (perda), Lally et al. 2010 (hábito, 66 dias), Stephens 2003 (dia do pagamento). Peso sem número publicado é
+Tversky e Kahneman 1992 (perda), Lally et al. 2010 (hábito, 66 dias), Stephens 2003 (dia do pagamento),
+Fagereng et al. 2021 (gasto do dinheiro guardado). Peso sem número publicado é
 escolha do modelo e está marcado no código.
 
 ## Ver também
