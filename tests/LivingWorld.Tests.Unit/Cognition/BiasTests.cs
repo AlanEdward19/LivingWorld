@@ -290,14 +290,24 @@ public class BiasTests
         }
     }
 
-    /// <summary>O perigo lembrado na banca só existe onde há crime: no cenário do jogo, com cidades, muda ao menos uma de quatro vilas em oito anos
-    /// (com a personalidade da #150 há metade dos furtos, e três anos já não bastavam).</summary>
+    /// <summary>O perigo lembrado na banca só existe onde há crime. A vila do jogo tem vinte pessoas e um furto a cada poucos anos, quase nunca na banca (em doze vilas, a regra teve
+    /// caso em duas em oito anos): nos dois braços, todo ano um adulto em três é roubado na banca de comida, e o que muda é só o que a regra faz com essa lembrança.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void Believing_the_market_dangerous_changes_the_world_where_there_is_crime() =>
-        ChangesSomeVillageOfTheGame(BiasRules.Default, BiasRules.Default with { BelievedDangerPoints = 0 });
+        ChangesSomeVillageOfTheGame(BiasRules.Default, BiasRules.Default with { BelievedDangerPoints = 0 }, RobSomeAtTheStall);
 
-    private static void ChangesSomeVillageOfTheGame(BiasRules on, BiasRules off)
+    private static void RobSomeAtTheStall(WorldState world)
+    {
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var stalls = world.Workplaces.Where(w => w.Prices.ContainsKey(food)).OrderBy(w => w.Id.Value).ToList();
+        Assert.NotEmpty(stalls);
+        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.Id.Value % 3 == 0 && n.AgeYears(world.CurrentDate) >= 18).ToList())
+            foreach (var stall in stalls)
+                PsycheMechanic.Experience(world, npc, LifeEventKind.Robbed, npc.Id.Value + 1, world.CurrentDate.TotalHours, place: stall.Location);
+    }
+
+    private static void ChangesSomeVillageOfTheGame(BiasRules on, BiasRules off, Action<WorldState>? everyYear = null)
     {
         BiasRules[] arms = [on, off];
         const int seeds = 4, years = 8;
@@ -312,6 +322,7 @@ public class BiasTests
         }).ToList();
         for (int year = 0; year < years; year++)
         {
+            if (everyYear is not null) lives.ForEach(life => everyYear(life.World));
             var now = LivingWorld.Tests.Shared.ParallelSeeds.Map([.. Enumerable.Range(0, lives.Count).Select(i => (ulong)i)], i => LivesAfter(lives[(int)i], 1));
             if (Enumerable.Range(0, seeds).Any(seed => now[seed] != now[seeds + seed])) return;
         }
