@@ -116,7 +116,8 @@ public class Aspirations148Tests
     {
         double Hours(Action<JsonObject> edit)
         {
-            int worked = 0; // quatro vilas somadas: numa só, o acaso das semanas medidas pesa tanto quanto a meta
+            double worked = 0; // quatro vilas somadas: numa só, o acaso das semanas medidas pesa tanto quanto a meta
+            int people = 0; // só quem quer dominar um ofício e tem posto: a obra da casa e a horta de quem não tem emprego não contam
             for (ulong seed = 3; seed <= 6; seed++)
             {
                 var (world, clock) = MenuWorlds.Load(Village, seed, edit);
@@ -124,15 +125,20 @@ public class Aspirations148Tests
                 for (int h = 0; h < 14 * world.Calendar.HoursPerDay; h++)
                 {
                     clock.Run(world, 1);
-                    worked += world.AliveNpcIndex.Alive.Count(n => n.CurrentAction == ActionType.Work);
+                    foreach (var n in world.AliveNpcIndex.Alive)
+                    {
+                        if (n.Employer is null || n.Aspiration?.Id != "master") continue;
+                        people++;
+                        if (n.CurrentAction == ActionType.Work) worked++;
+                    }
                 }
             }
-            return worked;
+            return worked * 24 / people;
         }
 
         double with = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 2; }));
         double without = Hours(EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 0; }));
-        Assert.True(with > without * 1.1, $"{with} horas de posto contra {without}");
+        Assert.True(with > without * 1.1, $"{with:0.00} horas de posto por dia contra {without:0.00}");
     }
 
     /// <summary>Quem quer viver noutro lugar larga o emprego e parte, e isso é ter conseguido; os mesmos vizinhos querendo outra coisa ficam no emprego que têm.</summary>

@@ -273,7 +273,8 @@ public sealed partial class BehaviorDecisionSystem
             : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)
                 ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
-            : routineAction is ActionType.Idle or ActionType.Socialize && (LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
+            : routineAction is ActionType.Idle or ActionType.Socialize && (npc.Invitation is null || LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null) // #149: o costume vem antes da obra
+                && (LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
                 || LivingWorld.Simulation.Invention.FishingOuting.GoingNow(world, npc)) // #176: ou pescar pela casa
                 ? ActionType.Work
                 : routineAction;

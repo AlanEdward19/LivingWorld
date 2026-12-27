@@ -389,10 +389,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     var beforeMood = candidate;
                     candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
                     // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
-                    if (innerNeeds is not null && candidate == beforeMood) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
+                    // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
+                    bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
+                    if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
-                    if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223

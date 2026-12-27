@@ -158,16 +158,23 @@ internal static class PersonalRhythm
     public static bool FollowsTheLight(WorldState world, Npc npc) => world.ActionCatalog.Rhythm is { } r && ShiftOf(world, npc, r, npc.Profession) is { Season: not null };
 
     /// <summary>#148/#149: quanto dura (ms) o trabalho em curso de quem fica horas a mais ou tem o turno do tamanho do dia: até o fim do turno, já com as horas a mais. Nulo: vale
-    /// a duração do catálogo. Sem isto, a ação de 8 h passava do turno curto (metade da turma seguia lavrando) e acabava antes do longo (um despertar a mais, só para continuar).</summary>
+    /// a duração do catálogo. Sem isto, a ação de 8 h passava do turno curto (metade da turma seguia lavrando) e acabava antes do longo (um despertar a mais, só para continuar). O costume a que a pessoa foi chamada acaba o trabalho na hora dele: o turno espera, também o de duração fixa.</summary>
     public static long? WorkMs(WorldState world, Npc npc)
     {
-        if (world.ActionCatalog.Rhythm is not { } r || npc.Aspiration is not { ExtraHours: > 0 } && !FollowsTheLight(world, npc)) return null;
+        if (world.ActionCatalog.Rhythm is not { } r) return null;
+        bool called = npc.Invitation is not null && npc.ControlledAction is null;
+        bool lasts = npc.Aspiration is { ExtraHours: > 0 } || FollowsTheLight(world, npc);
+        if (!called && !lasts) return null;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         ref var plan = ref PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
         long start = world.FineTime ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H;
-        for (int i = 0; i < Days; i++)
-            if (plan.Day[i].WorkEnd != Never && start < plan.MsOf(plan.Day[i].WorkEnd) && start >= plan.MsOf(plan.Day[i].WorkStart) - 2 * H) return plan.MsOf(plan.Day[i].WorkEnd) - start;
-        return null;
+        long? shift = null;
+        if (lasts)
+            for (int i = 0; i < Days && shift is null; i++)
+                if (plan.Day[i].WorkEnd != Never && start < plan.MsOf(plan.Day[i].WorkEnd) && start >= plan.MsOf(plan.Day[i].WorkStart) - 2 * H) shift = plan.MsOf(plan.Day[i].WorkEnd) - start;
+        if (!called || plan.GatherStart == Never || plan.MsOf(plan.GatherStart) - start is not (> 0 and var until)) return shift;
+        long ends = shift ?? (long)world.ActionCatalog.DurationOf(ActionType.Work) * H;
+        return until < ends ? until : shift;
     }
 
     /// <summary>#149: quanto dura (ms) o ficar à toa em curso: até a virada da rotina, se ela vem até <see cref="LivingRhythmRules.IdleJoinHours"/> depois do fim dele. Quem está

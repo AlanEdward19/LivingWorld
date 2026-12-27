@@ -24,7 +24,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
-  marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
+  marcada a rotina é estar lá e conversar: o turno em curso acaba na hora do costume, e a obra, o gosto de ficar no posto e o que falta por dentro esperam. Quem já tem convite na mesma hora não é chamado de novo.
 - **Quem não pode ir**: o preso, o cativo, quem está fora do mundo, de cama, de resguardo ou depende de cuidado não é chamado a outra casa, e o convite de quem
   ficou assim depois não o move. O que é na casa dele não pede sair dela.
 - **Quem um jogador conduz** recebe o convite como proposta ([player-choices.md](player-choices.md)): sem o sim não há convite, e com ele quem anda é o jogador.
