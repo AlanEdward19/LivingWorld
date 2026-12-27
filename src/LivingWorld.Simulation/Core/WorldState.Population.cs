@@ -40,6 +40,12 @@ public sealed partial class WorldState
     /// criada, removida nem teve eixo alterado.</summary>
     internal long RelationshipAxesVersionOf(NpcId from) => _relationships.VersionOf(from);
 
+    /// <summary>#147 (custo): a pessoa do outro lado desta relação, sem buscar pelo id a cada volta pelos conhecidos.</summary>
+    internal Npc? OtherOf(Relationship relationship) => relationship.Other ??= FindNpc(relationship.To);
+
+    /// <summary>#147: a relação com quem <paramref name="from"/> mais gosta, afeto acima de zero, empate pelo menor id; nula sem ninguém.</summary>
+    internal Relationship? DearestOf(NpcId from) => _relationships.DearestOf(from);
+
     internal void AddNpcWake(Npc npc) => _npcWakeBatch.Add(npc);
 
     /// <summary>Agenda (ou move) o despertar do NPC para o começo da hora <paramref name="targetTick"/>. A sequência sai do
@@ -107,7 +113,7 @@ public sealed partial class WorldState
 
     internal void AddNpc(Npc npc)
     {
-        npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
         Household.TouchResidents();
@@ -120,7 +126,7 @@ public sealed partial class WorldState
     {
         int at = _npcs.FindIndex(n => n.Id == returned.Id);
         if (at < 0 || !_npcs[at].IsAway) throw new InvalidOperationException($"NPC {returned.Id.Value} não está fora do mundo");
-        returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        returned.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
         Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
@@ -248,6 +254,8 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
+        _relationships.ForgetPerson(id);
         Household.TouchResidents();
         LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
@@ -256,8 +264,10 @@ public sealed partial class WorldState
     private void BindNpcCanonicalNotifiers()
     {
         foreach (var npc in _npcs)
-            npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+            npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
     }
+
+    private Action<NpcId>? _onNpcMutated; // #147 (custo): um aviso só para todas as pessoas do mundo
 
     private void MarkNpcCanonicalDirty(NpcId id) => CanonicalHashCache.MarkNpcDirty(id.Value);
 
