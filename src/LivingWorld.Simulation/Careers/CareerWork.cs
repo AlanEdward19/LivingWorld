@@ -813,6 +813,7 @@ public static class CareerWork
         var ledger = world.Careers!;
         var catalog = CatalogOf(world)!;
         if (gross <= 0 || world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } employer) return 0;
+        ServiceIncome.Bill(world, ctx, catalog, job, employer, gross); // #694: a hora cumprida vira nota para o freguês de fora
         long pay = Math.Min(gross, employer.Treasury.Amount);
         if (pay < gross)
         {
@@ -1397,6 +1398,7 @@ public static class CareerWork
         long day = DayOf(world, nowMs);
         OpenHouseAccounts(world, catalog, day);
         PayPensions(world, ctx, catalog, day, nowMs);
+        ServiceIncome.PayPublicServices(world, ctx, catalog, day); // #694
         if (world.Careers is not { Bills.Count: > 0 } ledger) return;
         HashSet<long>? evicted = null;
         foreach (var state in ledger.Bills.ToList())
@@ -1541,11 +1543,18 @@ public static class CareerWork
     internal static long OutsideFunds(WorldState world, LivingWorld.Domain.Cities.City city)
     {
         long treasury = city.Treasury.Amount;
-        if (treasury <= 0 || CatalogOf(world)?.Pension is not { } p) return Math.Max(0, treasury);
+        if (treasury <= 0 || CatalogOf(world) is not { } catalog) return Math.Max(0, treasury);
+        return Math.Max(0, treasury - PensionReserve(world, catalog, city) - ServiceIncome.Reserve(world, catalog, city)); // #694: nem a folha do serviço público
+    }
+
+    /// <summary>A próxima aposentadoria de quem tem a idade na cidade.</summary>
+    internal static long PensionReserve(WorldState world, CareerCatalog catalog, LivingWorld.Domain.Cities.City city)
+    {
+        if (catalog.Pension is not { } p) return 0;
         long reserve = 0;
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (npc.AgeYears(world.CurrentDate) >= p.MinAgeYears && npc.Household is { } hid && world.FindHousehold(hid) is { } household && household.City == city.Id) reserve += p.Amount;
-        return Math.Max(0, treasury - reserve);
+        return reserve;
     }
 
     private static void PayPensions(WorldState world, TickContext ctx, CareerCatalog catalog, long day, long nowMs)

@@ -8,6 +8,14 @@ namespace LivingWorld.Domain.Objects;
 public sealed record CareerCatalog(CareerRules Rules, IReadOnlyList<CareerDef> Careers, IReadOnlyList<BillDef> Bills, PlainShift? Plain = null, IReadOnlyList<PlaceHours>? Places = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PensionDef? Pension = null)
 {
+    /// <summary>#694: os cargos que vendem serviço para fora do mapa (<c>Careers.outsideSales</c>); nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<OutsideSale>? OutsideSales { get; init; }
+
+    /// <summary>#694: os serviços que a bolsa da cidade paga por pessoa atendida (<c>Careers.publicServices</c>); nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<PublicServiceDef>? PublicServices { get; init; }
+
     /// <summary>#281: o horário de atendimento do tipo de lugar (empregador ou loja); nulo = sempre aberto. Cada lugar tem o seu: o escritório, a escola, a padaria, a loja que só abre à noite.</summary>
     public PlaceHours? PlaceOf(int locationType) => Places?.FirstOrDefault(p => p.LocationType == locationType);
 
@@ -143,3 +151,10 @@ public sealed record BillDef(
 /// <summary>#298 (#328): a aposentadoria (<c>Careers.pension</c>): quem tem <c>MinAgeYears</c> ou mais recebe <c>Amount</c> do tesouro da cidade a cada <c>EveryDays</c> dias (no dia
 /// <c>FirstDay</c> e de <c>EveryDays</c> em <c>EveryDays</c>, na hora das contas). A moeda só muda de mão: o tesouro que recebe as contas e o imposto paga; sem tesouro, paga o que tem.</summary>
 public sealed record PensionDef(string Name, int MinAgeYears, long Amount, int EveryDays, int FirstDay = 1);
+
+/// <summary>#694 (ADR-0090): o cargo <c>Career</c> vende para fora do mapa as horas cumpridas: a nota de cada turno é o salário dele vezes <c>Markup</c>, e nenhuma leva mais que <c>FundsShare</c> do que a
+/// economia de fora tem no dia (ela tem outros a pagar).</summary>
+public sealed record OutsideSale(string Career, double Markup, double FundsShare);
+
+/// <summary>#694 (ADR-0090): o serviço público do tipo de local <c>EmployerType</c>: a cada <c>EveryDays</c> dias a cidade paga <c>PerPerson</c> por morador de <c>MinAgeYears</c> a <c>MaxAgeYears</c> anos.</summary>
+public sealed record PublicServiceDef(int EmployerType, long PerPerson, int EveryDays, int FirstDay, int MinAgeYears, int MaxAgeYears);
