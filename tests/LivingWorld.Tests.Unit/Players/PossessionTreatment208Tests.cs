@@ -137,6 +137,24 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         Assert.True(PossessionContest.Control(t.World, t.Bodies[0], t.World.CurrentDate.TotalHours) < 0.75 * before, "quem possui perdeu força");
     }
 
+    /// <summary>#149: a festa e o velório na mesma hora não tiram ninguém do ritual: quem trata e quem chamou ficam até o fim, e o convite espera por eles.</summary>
+    [Fact]
+    public void A_wake_at_the_same_hour_does_not_take_anyone_out_of_the_rite()
+    {
+        var t = Build(2, Rite with { SuccessBase = 1 });
+        Possess(t);
+        Until(t, () => Holding(t));
+        long now = t.World.CurrentDate.TotalHours;
+        var square = t.World.FindCity(t.Healer.City)!.Location;
+        var there = t.World.AliveNpcIndex.Alive.Where(n => n.BodyTask?.Action == PossessionTreatment.Action).ToList();
+        Assert.Contains(t.Healer, there);
+        foreach (var n in there) n.Invite(new LivingWorld.Domain.Behavior.Invitation(LivingWorld.Domain.Behavior.CustomKind.Wedding, square.X, square.Y, now, now + 48, 0));
+        Assert.All(there, n => Assert.Equal(square, LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(t.World, n))); // chamados agora
+        t.Clock.Run(t.World, Rite.Hours + 1);
+        Assert.Equal(PossessionTreatment.Strengthened, t.Of(WorldEventKind.RiteHeld).First()[3]);
+        Assert.All(there, n => Assert.NotNull(n.Invitation));
+    }
+
     [Fact]
     public void A_failed_rite_costs_the_person_health_and_will()
     {

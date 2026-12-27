@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
@@ -292,28 +293,74 @@ public class MindEncountersTests
     {
         long now = world.CurrentDate.TotalHours;
         if (how == "preso") CourtCustody.Put(world, npc, CustodyKind.Sentence, 0, npc.CurrentLocation, now + 2000, now);
+        else if (how == "cativo") world.Crime!.AddCaptivity(new Captivity { Victim = npc.Id.Value, Offender = Living(world).First(n => n.Id != npc.Id && !world.IsHeld(n.Id)).Id.Value, Motive = "resgate", StartTick = now, HoldX = npc.CurrentLocation.X, HoldY = npc.CurrentLocation.Y });
         else if (how == "acamado") world.AddInfection(new Infection(npc.Id, 1, now + 2000) { InfectedTick = now, OnsetTick = now, Symptomatic = true, Bedridden = true });
         else world.HouseholdCareBook.EnsureElder(npc.Id.Value, 0).Dependent = true;
     }
 
-    /// <summary>Preso ou dependente não parte, não abre negócio nem começa namoro por vontade; a vontade dele segue sendo dele.</summary>
+    /// <summary>Com festa todo dia, vontade forte e luto, quem está preso, cativo, de cama ou depende de cuidado não trabalha, não vai ao largo, não parte, não abre negócio, não
+    /// corteja nem pega diária: a cabeça dele segue viva (o luto pesa, a vontade fica) e o corpo não sai.</summary>
     [Theory]
+    [Trait("Speed", "Slow")]
     [InlineData("preso")]
+    [InlineData("cativo")]
+    [InlineData("acamado")]
     [InlineData("dependente")]
-    public void Who_is_held_or_dependent_does_not_act_on_what_they_want(string how)
+    public void Whoever_cannot_go_out_keeps_a_mind_and_does_not_act_on_it(string how)
     {
         var (world, clock, log) = Load(5, root =>
         {
+            FeastEveryDay(root);
+            if (how == "acamado") root["Disease"] = JsonSerializer.SerializeToNode(new DiseaseRules(true, [new DiseaseProfile(1, 0, 0, 1, 2400)], int.MaxValue, 0));
             foreach (var type in root[DefaultAspirations.Block]!["Types"]!.AsArray()) { type!["Push"] = 10; type["GiveUpYears"] = 100; }
         });
         clock.Run(world, 35 * 24);
-        var held = Living(world).Where(n => n.Aspiration?.Id is not null && n.CourtingWith is null).Take(12).ToList();
-        foreach (var n in held) Hold(world, n, how);
+        var square = world.FindCity(Living(world).First().City)!.Location;
+        var held = Living(world).Where(n => n.Aspiration?.Id is not null && n.CourtingWith is null && n.Household is not null && n.ExtraNeeds is null).Take(8).ToList();
+        Assert.True(held.Count >= 5, $"{held.Count}");
+        foreach (var n in held)
+        {
+            if (how is "acamado" or "dependente") n.MoveTo(HomeOf(world, n).Location, world.CurrentDate.TotalHours);
+            Hold(world, n, how);
+        }
+        var where = held.ToDictionary(n => n.Id.Value, n => n.CurrentLocation);
+        var wants = held.ToDictionary(n => n.Id.Value, n => n.Aspiration!.Id);
+        var (mourner, lost) = held.SelectMany(n => Living(world).Where(k => !held.Contains(k) && (k.Id == n.Spouse || k.Id == n.MotherId || k.Id == n.FatherId || k.MotherId == n.Id || k.FatherId == n.Id)).Select(k => (n, k))).First();
+        int griefBefore = Grief(mourner);
+        NpcDeath(world, log, lost);
+        clock.Run(world, 1);
         int from = log.All.Count;
-        clock.Run(world, 80 * 24);
-        var ids = held.Select(n => n.Id.Value.ToString()).ToHashSet();
-        Assert.DoesNotContain(log.All.Skip(from), e => (e.Kind is WorldEventKind.VentureFounded or WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted) && ids.Contains(e.Payload.Split('|')[0]));
+        var bound = held.Where(n => n.IsAlive).ToHashSet();
+        int hours = 0;
+        for (int h = 0; h < 30 * 24; h++)
+        {
+            clock.Run(world, 1);
+            bound.RemoveWhere(n => !n.IsAlive || !StillHeld(world, n, how)); // o cativo que fugiu e quem sarou voltam à vida deles
+            foreach (var n in bound)
+            {
+                hours++;
+                if (h < 12) continue; // a jornada ou a ida em que a coisa o pegou acaba
+                Assert.True(n.CurrentAction != ActionType.Work, $"{h}: {n.Id} trabalha");
+                if (how is "preso" or "cativo") Assert.Equal(where[n.Id.Value], n.CurrentLocation);
+                else Assert.False(n.CurrentLocation == square && HomeOf(world, n).Location != square && (n.CurrentAction is ActionType.Socialize or ActionType.Idle), $"{h}: {n.Id} no largo");
+            }
+            if (h == 24 && mourner.IsAlive) Assert.True(Grief(mourner) > griefBefore, "o luto não chegou a quem não pôde ir ao velório");
+        }
+        var ids = bound.Select(n => n.Id.Value.ToString()).ToHashSet();
+        Assert.True(hours >= 200, $"{hours} horas de gente presa: a cena não prova nada"); // o cativo foge em dias
+        Assert.DoesNotContain(log.All.Skip(from), e => (e.Kind is WorldEventKind.VentureFounded or WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted or WorldEventKind.DayJobTaken) && ids.Contains(e.Payload.Split('|')[0]));
+        Assert.All(bound, n => Assert.NotNull(n.Aspiration));
+        if (bound.Count > 0) Assert.Contains(bound, n => wants[n.Id.Value] == n.Aspiration!.Id);
+
+        int Grief(Npc n) => n.Psyche?.Memories.Count(m => m.Other == lost.Id.Value && m.Tick >= world.CurrentDate.TotalHours - 48) ?? 0;
     }
+
+    private static bool StillHeld(WorldState world, Npc npc, string how) => how switch
+    {
+        "preso" or "cativo" => world.IsHeld(npc.Id),
+        "acamado" => LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id),
+        _ => HouseholdCare.IsDependent(world, npc.Id),
+    };
 
     // ---------------------------------------------------------------- economia
 
@@ -335,6 +382,65 @@ public class MindEncountersTests
         Assert.True(runs.Sum(r => r.On.Evicted) <= runs.Sum(r => r.Off.Evicted) + 1, table);
         Assert.True(runs.Sum(r => r.On.Hunger) <= runs.Sum(r => r.Off.Hunger), table);
         Assert.True(runs.Sum(r => r.On.Coin) >= runs.Sum(r => r.Off.Coin) * 0.95, table);
+    }
+
+    // ---------------------------------------------------------------- fé
+
+    /// <summary>A roda de oração e a folga caem no mesmo domingo: quem crê vai à roda e a cidade continua indo à praça; o calendário não apaga um nem outro.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData(275)]
+    [InlineData(11)]
+    public void The_prayer_circle_and_the_day_of_rest_share_the_same_day(int seed)
+    {
+        long After(bool calendar)
+        {
+            var run = Cities.Playtest13Tests.Couple(body: false, seed: (ulong)seed, edit: root =>
+            {
+                root.AsObject().Remove("RoutineSlots"); // o sandbox entregue não tem o ritmo de cada um; quem o declara tem os dois
+                root["Rhythm"] = JsonSerializer.SerializeToNode(calendar ? ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) : ScenarioRunner.DefaultLivingRhythm);
+            });
+            Cities.Playtest13Tests.Live(run, 35);
+            Assert.All(run.World.Npcs, n => Assert.True(n.IsAlive));
+            Assert.True(run.World.Faith!.Tally.GetValueOrDefault("pray") > 0);
+            return run.World.Faith!.Tally.GetValueOrDefault("service");
+        }
+        long with = After(true), without = After(false);
+        Assert.True(with >= 2 && with >= without / 2, $"à roda: {with} com a folga, {without} sem");
+    }
+
+    // ---------------------------------------------------------------- o corpo no chão
+
+    /// <summary>Quem morre fica no chão até alguém levá-lo; o velório é no dia seguinte, em casa. Quem buscou o corpo segue chamado e vai, e o convite não o segura no lugar enquanto o corpo espera.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void The_body_is_taken_before_the_wake_and_who_took_it_still_goes()
+    {
+        var (world, clock, log) = Load();
+        clock.Run(world, 8 * 24 + 14);
+        const int Minute = 60_000;
+        Assert.True(new PlayerService(log).SetTickDelta(world, "admin", Minute).IsSuccess);
+        Assert.True(world.FineTime);
+        for (int m = 0; m < 5; m++) clock.Tick(world, Minute);
+        var dead = Living(world).First(n => n.AgeYears(world.CurrentDate) >= 40 && n.Household is not null && HomeOf(world, n).Members.Count >= 3 && n.CurrentAction != ActionType.Travel);
+        NpcDeath(world, log, dead);
+        Assert.Single(world.LyingDead!);
+        var guests = Living(world).Where(n => n.Invitation is { Kind: CustomKind.Funeral }).ToList();
+        long from = guests[0].Invitation!.FromTick, to = guests[0].Invitation!.ToTick;
+        long? taker = null;
+        long takenAt = 0;
+        var came = new HashSet<long>();
+        while (world.CurrentDate.TotalHours < to)
+        {
+            clock.Tick(world, Minute);
+            if (taker is null && log.All.FirstOrDefault(e => e.Kind == WorldEventKind.BodyTaken) is { } taken) (taker, takenAt) = (long.Parse(taken.Payload.Split('|')[1]), world.CurrentDate.TotalHours);
+            if (world.CurrentDate.TotalHours >= from)
+                foreach (var g in guests) if (g.CurrentLocation == new Domain.Geography.CellCoord(g.Invitation?.X ?? -1, g.Invitation?.Y ?? -1)) came.Add(g.Id.Value);
+        }
+        Assert.Null(world.LyingDead);
+        Assert.True(taker is not null && takenAt < from, $"levado por {taker} em {takenAt}, velório em {from}");
+        Assert.True(came.Count >= guests.Count / 2, $"{came.Count} de {guests.Count} foram");
+        if (guests.Any(g => g.Id.Value == taker)) Assert.Contains(taker!.Value, came);
     }
 
     private static void NpcDeath(WorldState world, Log log, Npc dead) =>

@@ -25,6 +25,11 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
   marcada a rotina é estar lá e conversar, e o turno espera. Quem já tem convite na mesma hora não é chamado de novo.
+- **Quem não pode ir**: o preso, o cativo, quem está fora do mundo, de cama, de resguardo ou depende de cuidado não é chamado a outra casa, e o convite de quem
+  ficou assim depois não o move. O que é na casa dele não pede sair dela.
+- **Quem um jogador conduz** recebe o convite como proposta ([player-choices.md](player-choices.md)): sem o sim não há convite, e com ele quem anda é o jogador.
+- **Encontros**: ninguém vai à festa deixando só a criança pequena ([small-children.md](small-children.md)); o ritual em curso não é largado pelo convite; a roda
+  de oração e a folga dividem o domingo; o corpo no chão é buscado antes do velório; salário, aluguel e parcela são do mês, e a folga não os muda.
 - **O corpo vem antes**: a rotina é só o termo de hábito da decisão; fome, sede, sono e doença passam na frente, na festa como no turno.
 - **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos, com até `Builders` (12 no menu)
   parentes e vizinhos além dos de sempre; a família da casa guarda também o dia de semana que já tirava para a obra (quem lavra dá mais um dia por semana na
@@ -44,4 +49,5 @@ leva o dele. A religião entra aqui só como data e costume. A jornada de verão
 
 ## Testes
 `SocialCalendar149Tests` (desligado = igual, cada parte muda o hash, folga, cultura, datas, recusas, velório, gravação, mutirão) e `RoutineYearTests` (um ano, 20
-seeds: pico de partida, conscienciosos mais cedo, festa, verão e inverno, comida do ano em `tests/baselines/routine-year.json`, convidados que vão).
+seeds: pico de partida, conscienciosos mais cedo, festa, verão e inverno, comida do ano em `tests/baselines/routine-year.json`, convidados que vão). Os
+encontros com família, noivado, corpo conduzido, fé, economia e quem não pode sair: `MindEncountersTests`.
