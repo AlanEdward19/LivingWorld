@@ -41,7 +41,7 @@ Muitos traços pesam na mesma escolha; cada um tem ao menos um desfecho seu (`Tr
 | Amabilidade | os outros gostam mais dela |
 | Disciplina | aprende mais o ofício com a mesma prática |
 | Estabilidade | sofre menos e por menos tempo |
-| Abertura | passeia por mais lugares |
+| Abertura | na folga, passeia ao ar livre em vez do lugar de sempre |
 | Ambição | paga mais treino do ofício |
 | Lealdade | o vínculo com quem não vê esfria mais devagar |
 | Altruísmo | dá mais ajuda |
