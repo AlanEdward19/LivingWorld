@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
@@ -54,6 +55,38 @@ public class SmallHouse694Tests
 
         Assert.True(bought, "a peça nunca foi comprada");
         Assert.DoesNotContain(broken, HouseOf(run.World, run.Marina).Broken ?? []);
+    }
+
+    /// <summary>A mãe sem moeda e o filho de 10 anos com a herança: ela leva o dinheiro dele ao mercado. Antes a ida ficava para "outro da casa", que era a criança.</summary>
+    [Fact]
+    public void A_parent_without_coins_shops_with_the_childs_money()
+    {
+        var run = Couple(body: false, edit: root =>
+        {
+            var child = root["AuthoredHouseholds"]![0]!["Members"]![1]!.AsObject();
+            child["AgeYears"] = 10;
+            child.Remove("Spouse");
+            child.Remove("ProfessionId");
+            child.Remove("Skills");
+            root["AuthoredHouseholds"]![0]!["Members"]![0]!.AsObject().Remove("Spouse");
+            root["CareerStart"]!.AsArray().RemoveAt(0); // o emprego era do marido
+        });
+        var world = run.World;
+        var home = world.FindHousehold(run.Marina.Household!.Value)!;
+        world.Careers!.RemoveJob(run.Marina.Id.Value);
+        run.Marina.TryDebitWallet(run.Marina.Wallet);
+        run.Rafael.CreditWallet(new Money(5_000));
+        long before = run.Rafael.Wallet.Amount;
+        int dry = 0;
+        Live(run, 10, w =>
+        {
+            w.Careers!.RemoveJob(run.Marina.Id.Value); // ninguém a emprega
+            if (new[] { 1, 3, 4 }.All(r => home.Stock.GetValueOrDefault(new ResourceType(r)) == 0)) dry++;
+        });
+        var house = world.Food!.Of(home.Id.Value)!;
+        Assert.True(house.BigRuns + house.TopUps > 0, $"ninguém foi ao mercado: {house.Deliveries} entregas, {dry} horas de despensa vazia");
+        Assert.Equal(0, dry);
+        Assert.InRange(run.Rafael.Wallet.Amount, before - 1_000, before - 1); // só a compra, não a herança inteira
     }
 
     private static string Root()

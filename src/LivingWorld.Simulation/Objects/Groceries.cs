@@ -297,6 +297,7 @@ public static class Groceries
         long price = store.Prices.GetValueOrDefault(new ResourceType(g.Resource));
         double days = DaysOf(world, g, household, nowMs);
         bool broke = Spendable(world, g, npc, household, nowMs) < price;
+        if (broke && ChildrensMoney(world, g, npc, household, price * Math.Max(1, ListOf(world, g, run, household, house, nowMs)))) broke = Spendable(world, g, npc, household, nowMs) < price;
         if (broke && MarketOf(world, g) is { } tabs) (store, stores) = (tabs, [tabs]); // #349: o básico barato e o fiado são da venda do bairro
         if (broke) // quem não paga uma unidade deixa para outro da casa
         {
@@ -337,6 +338,24 @@ public static class Groceries
         if (ListOf(world, g, g.Big, household, house, nowMs) <= 0 || Spendable(world, g, npc, household, nowMs) < price + d.Fee) return false;
         Begin(world, ctx, npc, house, store, big: true, freshOnly: false, 0, (nowMs, nowMs + (long)(d.Hours * WorldMillis.PerHour)), delivery: true, nowMs);
         return true;
+    }
+
+    /// <summary>#694: a criança que herdou não vai ao mercado, e quem vai não tem dinheiro: o responsável leva o dela, até <paramref name="cost"/>. Sem isto a mãe com 1 moeda deixava a compra para os filhos
+    /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. O corpo que um jogador conduz fica com o dele. Verdadeiro se algo mudou de mão.</summary>
+    private static bool ChildrensMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost)
+    {
+        long lack = cost - npc.Wallet.Amount, before = lack;
+        foreach (var id in household.Members)
+        {
+            if (lack <= 0) break;
+            if (world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
+            var take = new Money(Math.Min(lack, child.Wallet.Amount));
+            if (take.Amount <= 0 || !child.TryDebitWallet(take).IsSuccess) continue;
+            npc.CreditWallet(take);
+            lack -= take.Amount;
+        }
+
+        return lack < before;
     }
 
     /// <summary>#420 (AD-361): sem ida da lista devida, a ida só pelo desejo da gestante (<see cref="Cravings.Errand"/>): a ida rápida (<c>topUp.stayMin</c>) pelo caminho comum, o mercado aberto na
