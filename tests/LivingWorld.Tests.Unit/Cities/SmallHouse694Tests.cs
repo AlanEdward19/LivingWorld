@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Cities;
@@ -87,6 +88,32 @@ public class SmallHouse694Tests
         Assert.True(house.BigRuns + house.TopUps > 0, $"ninguém foi ao mercado: {house.Deliveries} entregas, {dry} horas de despensa vazia");
         Assert.Equal(0, dry);
         Assert.InRange(run.Rafael.Wallet.Amount, before - 1_000, before - 1); // só a compra, não a herança inteira
+    }
+
+    /// <summary>A pequena de colo com só arroz e feijão na despensa: chora de fome e quem está em casa a serve. Antes chorava horas ao lado dos pais até a fome zerar.</summary>
+    [Fact]
+    public void A_baby_crying_beside_the_parents_is_fed_from_the_beans_in_the_pantry()
+    {
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
+        root.Remove("Packs");
+        root["AuthoredHouseholds"]![18]!["Members"]![3]!["AgeYears"] = 0;
+        var (world, first) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
+        var baby = world.AliveNpcIndex.Alive.Single(n => n.AgeYears(world.CurrentDate) == 0);
+        baby.SetDevelopment(LivingWorld.Domain.Ontogeny.DevelopmentState.Newborn); // ainda sem palavras: a fome vira choro
+        var home = world.FindHousehold(baby.Household!.Value)!;
+        int starving = 0;
+        for (int hour = 0; hour < 10 * 24; hour++)
+        {
+            foreach (int r in new[] { 1, 3 })
+                if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var fresh) home.Withdraw(new ResourceType(r), fresh);
+            if (home.Stock.GetValueOrDefault(new ResourceType(4)) is < 30 and var dry) home.Deposit(new ResourceType(4), 30 - dry);
+            if (hour == 48) baby.SetHunger(25, world.CurrentDate.TotalHours); // a fome que a faz chorar
+            clock.Tick(world);
+            if (baby.HungerAt(world.CurrentDate.TotalHours) <= 10) starving++;
+        }
+
+        Assert.True(starving == 0, $"{starving} horas com fome de 10 ou menos");
     }
 
     private static string Root()
