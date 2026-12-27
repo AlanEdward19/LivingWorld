@@ -38,6 +38,22 @@ public class SmallHouse694Tests
         Assert.True(lacking.Count == 0, string.Join("; ", lacking));
     }
 
+    /// <summary>O costume pede renda para casar, e o emprego do livro de carreiras é renda mesmo sem pôr a pessoa na equipe de um prédio; o casal sem trabalho nenhum espera, ainda que tenha moeda.</summary>
+    [Fact]
+    public void A_couple_marries_on_a_career_wage_and_not_without_any()
+    {
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "bairro-das-horas.json")))!.AsObject();
+        root.Remove("Packs");
+        var world = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value.World;
+        var free = world.Npcs.Where(n => n.IsAlive && n.Employer is null && !LivingWorld.Simulation.Population.Family.Holdings.HoldsOwnHome(world, n)).OrderBy(n => n.Id.Value).ToList();
+        var worker = free.First(n => world.Careers!.JobOf(n.Id.Value) is not null);
+        var other = free.First(n => n != worker && world.Careers!.JobOf(n.Id.Value) is null);
+        worker.CreditWallet(new Money(1_000_000));
+        Assert.True(LivingWorld.Simulation.Population.Family.MarriageMeans.CanSetUp(world, worker, other));
+        world.Careers!.RemoveJob(worker.Id.Value);
+        Assert.False(LivingWorld.Simulation.Population.Family.MarriageMeans.CanSetUp(world, worker, other));
+    }
+
     /// <summary>De hora em hora a passada do conserto corre antes da volta de minutos atrás: a ida à loja da peça termina, e a peça comprada conserta o chuveiro.</summary>
     [Fact]
     public void Hour_by_hour_the_resident_comes_back_with_the_part_and_repairs()
