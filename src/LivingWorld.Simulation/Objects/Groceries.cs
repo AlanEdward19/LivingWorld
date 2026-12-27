@@ -354,6 +354,7 @@ public static class Groceries
         foreach (var id in household.Members)
         {
             if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } other || world.IsTakenAway(id)) continue; // o adulto preso não faz a compra
+            if (CareerWork.IsAway(world, other) && DaysOf(world, g, household, world.CurrentDate.TotalMilliseconds) < EmptyDays) continue; // sem o que comer em casa e o pai no turno: a filha de 14 anos ficava o dia a zero com moeda e o mercado aberto
             double his = other.AgeYears(world.CurrentDate);
             if (his >= g.MinAgeYears || his > age || his == age && id.Value < npc.Id.Value) return false;
         }

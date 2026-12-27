@@ -208,6 +208,33 @@ public class SmallHouse694Tests
         Assert.Equal(shops, house.BigRuns + house.TopUps > 0);
     }
 
+    /// <summary>A filha de 14 anos com a despensa vazia vai ao mercado enquanto o pai está no turno; com o pai em casa, ou com comida, a compra é dele.</summary>
+    [Theory]
+    [InlineData(true, 0, true)]
+    [InlineData(false, 0, false)]
+    [InlineData(true, 40, false)]
+    public void A_teenager_shops_while_the_parent_is_at_work(bool atWork, int pantry, bool shops)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "altos-do-varal.json")))!.AsObject();
+        root.Remove("Packs");
+        var (world, first) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
+        while (world.CurrentDate.TotalHours != 34) clock.Tick(world);
+        var home = world.Households.First(h => h.Members.Any(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) == 14));
+        var teen = home.Members.Select(m => world.FindNpc(m)!).First(n => n.AgeYears(world.CurrentDate) == 14);
+        foreach (int r in new[] { 1, 3, 4 })
+            if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
+        if (pantry > 0) home.Deposit(new ResourceType(4), pantry);
+        teen.CreditWallet(new Money(500));
+        foreach (var id in home.Members.Where(m => world.FindNpc(m)!.AgeYears(world.CurrentDate) >= 16))
+        {
+            world.CareersLedger().RemoveJob(id.Value);
+            world.CareersLedger().AddJob(new() { Npc = id.Value, Career = "escritorio", Level = 0, Employer = world.Workplaces[0].Id.Value, ReturnMs = atWork ? world.CurrentDate.TotalMilliseconds + 8L * 3_600_000 : 0 });
+        }
+
+        Assert.Equal(shops, Groceries.Shop(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler), teen, world.CurrentDate.TotalMilliseconds) && world.Food!.Of(home.Id.Value)!.Trip?.Npc == teen.Id.Value);
+    }
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
