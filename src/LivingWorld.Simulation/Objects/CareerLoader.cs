@@ -15,6 +15,12 @@ public static class CareerLoader
         if (catalog["Careers"] is not JsonObject baseBlock) return;
         if (root["Careers"] is not JsonObject own) { root["Careers"] = baseBlock.DeepClone(); return; }
         if (own["rules"] is null && baseBlock["rules"] is { } rules) own["rules"] = rules.DeepClone();
+        if (own["rules"] is JsonObject part && part["fragment"] is not null && baseBlock["rules"] is JsonObject whole) // #694: o período muda uma regra e herda as outras do catálogo
+        {
+            part.Remove("fragment");
+            foreach (var (key, value) in whole) if (!part.ContainsKey(key)) part[key] = value?.DeepClone();
+        }
+
         if (own["plainShift"] is null && baseBlock["plainShift"] is { } plain) own["plainShift"] = plain.DeepClone(); // #279
         if (own["pension"] is null && baseBlock["pension"] is { } pension) own["pension"] = pension.DeepClone(); // #298
         foreach (var key in new[] { "careers", "bills" })
@@ -159,8 +165,9 @@ public static class CareerLoader
             fire = Int("absencesToFire", d.AbsencesToFire, 1, 30, out var e4), billHour = Int("billHour", d.BillHour, 0, 23, out var e5), keep = Int("noticeKeep", d.NoticeKeep, 4, 400, out var e6),
             valid = Int("searchValidHours", d.SearchValidHours, 1, 720, out var e7), interviewLate = Int("interviewLateHours", d.InterviewLateHours, 0, 24, out var e8),
             margin = Int("commuteMarginMin", d.CommuteMarginMin, 0, 120, out var e9), // #263: a folga de quem vai a pé
-            unpaid = Int("unpaidShiftsToLeave", d.UnpaidShiftsToLeave, 0, 60, out var e10); // #423: o empregador sem caixa dispensa depois de tantos turnos pagos a menos
-        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9, e10 }) if (error is not null) return Result<CareerRules>.Fail(error);
+            unpaid = Int("unpaidShiftsToLeave", d.UnpaidShiftsToLeave, 0, 60, out var e10), // #423: o empregador sem caixa dispensa depois de tantos turnos pagos a menos
+            reserve = Int("cashReserveDays", d.CashReserveDays, 0, 365, out var e11); // #694: a folga de caixa de quem emprega
+        foreach (var error in new[] { e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11 }) if (error is not null) return Result<CareerRules>.Fail(error);
         double idle = d.IdleSearchPerDay;
         if (o["idleSearchPerDay"] is not null && (!Number(o["idleSearchPerDay"], out idle) || idle is < 0 or > 1)) return Result<CareerRules>.Fail("Careers.rules.idleSearchPerDay: número de 0 a 1");
         List<string>? names = null;
@@ -215,7 +222,7 @@ public static class CareerLoader
         double minWork = d.MinWorkAgeYears, maxWork = d.MaxWorkAgeYears; // #279: a idade de trabalhar é do dado (quem procura vaga, se candidata e é contratado pelo livro)
         if (o["minWorkAgeYears"] is not null && (!Number(o["minWorkAgeYears"], out minWork) || minWork is < 0 or > 100)) return Result<CareerRules>.Fail("Careers.rules.minWorkAgeYears: de 0 a 100");
         if (o["maxWorkAgeYears"] is not null && (!Number(o["maxWorkAgeYears"], out maxWork) || maxWork < minWork || maxWork > 200)) return Result<CareerRules>.Fail("Careers.rules.maxWorkAgeYears: de minWorkAgeYears a 200");
-        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate, CommuteMarginMin = margin, UnpaidShiftsToLeave = unpaid });
+        return Result<CareerRules>.Ok(new CareerRules(week, lead, grace, fire, billHour, keep, valid, idle, names, stop, atEmployer, reach, hold, freeWillGoes, (int)alarm, awayMood, moodMin, moodMax, pickWeight, (int)minWork, (int)maxWork) { InterviewLateHours = interviewLate, CommuteMarginMin = margin, UnpaidShiftsToLeave = unpaid, CashReserveDays = reserve });
     }
 
     private static Dictionary<string, double>? ParseAwayMood(JsonNode? node, string at, out string? error)

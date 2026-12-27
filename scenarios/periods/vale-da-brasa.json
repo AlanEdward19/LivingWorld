@@ -1709,6 +1709,7 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 30, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 40, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
   ],
+  "Careers": {"rules": {"fragment": true, "cashReserveDays": 28}},
   "Tenancies": [{"Tenant": "Zuleide", "Landlord": "Anselmo"}],
   "CareerStart": [
     {"Member": "Rute", "Career": "ensino", "Level": 0, "Employer": 2},

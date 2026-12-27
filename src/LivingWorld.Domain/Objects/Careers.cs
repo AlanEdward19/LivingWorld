@@ -53,6 +53,11 @@ public sealed record CareerRules(
     /// vaga como qualquer desempregado; o primeiro turno curto já avisa. Mesma regra para jogador e NPC. Dado <c>Careers.rules.unpaidShiftsToLeave</c>; 0 = sem a regra (segue pagando o que há).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int UnpaidShiftsToLeave { get; init; }
+
+    /// <summary>#694: a folga de caixa do empregador, em dias da folha inteira dele. Só abre vaga quem guarda essa folga já contando o novato, e com menos da metade dela dispensa o mais novo de casa, um por vez
+    /// (o último assalariado fica até <c>UnpaidShiftsToLeave</c>): a loja encolhe antes de gastar na folha a moeda da reposição. Dado <c>Careers.rules.cashReserveDays</c>; 0 = sem a regra (a vaga pede só três turnos do novato).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public int CashReserveDays { get; init; }
 }
 
 /// <summary>#277 (<c>AwayMood</c>, em <see cref="CareerRules"/> e <see cref="CareerDef"/>): o que o turno dá por hora a uma necessidade (<c>AwayEffects</c>) vale mais para quem está de bom humor e menos para quem está de mau: o fator é

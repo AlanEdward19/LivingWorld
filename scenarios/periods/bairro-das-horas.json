@@ -1681,6 +1681,7 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
   ],
+  "Careers": {"rules": {"fragment": true, "cashReserveDays": 28}},
   "Tenancies": [{"Tenant": "Hermes", "Landlord": "Joana"}, {"Tenant": "Ulla", "Landlord": "Celeste"}, {"Tenant": "Helga", "Landlord": "Celeste"}],
   "CareerStart": [
     {"Member": "Ivo", "Career": "vigia", "Level": 0, "Employer": 1},

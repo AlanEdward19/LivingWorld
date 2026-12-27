@@ -1678,6 +1678,7 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 23, "Y": 33, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 23, "Y": 43, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
   ],
+  "Careers": {"rules": {"fragment": true, "cashReserveDays": 28}},
   "Tenancies": [{"Tenant": "Pilar", "Landlord": "Nair"}],
   "CareerStart": [
     {"Member": "Otávio", "Career": "caixa", "Level": 0, "Employer": 0},

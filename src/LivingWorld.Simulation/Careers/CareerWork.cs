@@ -518,6 +518,7 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.TitleFor(npc.Sex)}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, npc, job, nowMs);
         HomeHaulTrip.AfterShift(world, ctx, npc, employer, nowMs); // #422: quem trabalha na loja de móveis leva a peça pequena da casa na volta
         world.CareersChanged();
     }
@@ -673,6 +674,7 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"{(world.IsHeld(npc.Id) ? "O turno acabou no meio" : "Voltou do trabalho")}. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, npc, job, nowMs);
         world.CareersChanged();
     }
 
@@ -873,6 +875,37 @@ public static class CareerWork
         Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o empregador não tem caixa para o salário ({job.Unpaid} turnos pagos a menos).", nowMs, "laid-off");
     }
 
+    /// <summary>#694: a folha de uma semana do empregador, pelo salário, as horas e os dias do nível de cada um.</summary>
+    private static long WeeklyWages(CareerLedger ledger, CareerCatalog catalog, long employer)
+    {
+        long sum = 0;
+        foreach (var job in ledger.Jobs)
+            if (job.Employer == employer && Resolve(catalog, job) is { } r) sum += WeeklyWage(r.Level);
+        return sum;
+    }
+
+    private static long WeeklyWage(CareerLevel level) => (long)level.WagePerHour * level.Hours * level.Days.Count;
+
+    /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
+    private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
+
+    /// <summary>#694: com o caixa abaixo da metade da folga da folha (<c>cashReserveDays</c>), o empregador dispensa quem entrou por último, no fim do turno dele e um por vez: a folha cai antes de a reposição
+    /// do estoque ficar sem moeda. O último assalariado fica (dele cuida <see cref="LayOffIfUnpaid"/>), e quem não custa salário não conta.</summary>
+    private static void LayOffTheNewest(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, long nowMs)
+    {
+        if (catalog.Rules.CashReserveDays <= 0 || ledger.JobOf(npc.Id.Value) != job || Resolve(catalog, job) is not { } mine || WeeklyWage(mine.Level) <= 0) return;
+        if (world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } shop || shop.Treasury.Amount >= CashReserve(catalog, WeeklyWages(ledger, catalog, job.Employer)) / 2) return;
+        bool others = false;
+        foreach (var other in ledger.Jobs)
+        {
+            if (other == job || other.Employer != job.Employer || Resolve(catalog, other) is not { } r || WeeklyWage(r.Level) <= 0) continue;
+            if (other.Shifts < job.Shifts || other.Shifts == job.Shifts && other.Npc > job.Npc) return; // há alguém mais novo de casa
+            others = true;
+        }
+
+        if (others) Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha, e saiu quem entrou por último.", nowMs, "laid-off");
+    }
+
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")
     {
         ledger.RemoveJob(npc.Id.Value);
@@ -984,6 +1017,7 @@ public static class CareerWork
                 if (workplace.Closed || workplace.LocationType.Id != def.EmployerType) continue;
                 int used = ledger is null ? 0 : ledger.Jobs.Count(j => j.Employer == workplace.Id.Value);
                 if (used >= workplace.MaxVacancies || workplace.Treasury.Amount < entry.WagePerHour * entry.Hours * 3) continue;
+                if (catalog.Rules.CashReserveDays > 0 && workplace.Treasury.Amount < CashReserve(catalog, WeeklyWage(entry) + (ledger is null ? 0 : WeeklyWages(ledger, catalog, workplace.Id.Value)))) continue; // #694: o caixa segura a folha com mais um
                 if (def.OnSite && ledger is not null && ledger.Jobs.Exists(j => j.Employer == workplace.Id.Value && j.Career == def.Id)) continue; // #285: o posto no local é de uma pessoa (o comerciante do mercado): ocupado, não é vaga
                 double skill = def.SkillId is { } sid ? npc.Skills.Get(new SkillType(sid)) : 0;
                 if (skill < entry.MinSkill) continue;
