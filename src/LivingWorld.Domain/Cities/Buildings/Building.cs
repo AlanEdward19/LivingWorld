@@ -97,6 +97,9 @@ public sealed class Building(
 
     public void MarkClusterFoundingScheduled(long tick) => ClusterFoundingScheduledAtTick = tick;
 
+    /// <summary>A tentativa acabou sem cidade (#173): o aglomerado pode ser agendado de novo.</summary>
+    public void ClearClusterFoundingScheduled() => ClusterFoundingScheduledAtTick = null;
+
     /// <summary>Muda a cidade proprietária do prédio —
     /// espelha <see cref="Npc.JoinCity"/>/<see cref="Household.JoinCity"/>: usado quando um cluster
     /// de overflow funda uma cidade nova e este prédio é reatribuído a ela.</summary>

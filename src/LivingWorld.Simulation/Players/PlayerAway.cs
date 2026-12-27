@@ -3,6 +3,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -27,6 +28,9 @@ public static class PlayerAway
         var bonds = Disappearance.CloseBonds(world, npc, rules);
         PlayerCommands.StopOnPossession(world, npc); // para o que fazia, como no sumiço
         PossessionContest.End(world, npc, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201: sai do jogo ou atravessa: a pequena fica com alguém
+        if (npc.CarriedBy is not null) LivingWorld.Simulation.Population.Family.ChildCare.Release(world, npc); // e a que atravessa já não pesa a quem a levava
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.Forget(world, npc); // nem é procurada aqui
         Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
@@ -47,6 +51,7 @@ public static class PlayerAway
     {
         long away = npc.ReturnToWorld(world.CurrentDate.TotalMilliseconds);
         world.AliveNpcIndex.OnBorn(npc);
+        LivingWorld.Simulation.Population.Family.ServiceSystem.SkipAway(npc, ctx.CurrentTick, away); // #192
         PowerAbsence.Return(world, ctx, npc, away);
         LivingWorld.Simulation.Multiverse.Passages.Resume(world, ctx, npc);
         LivingWorld.Simulation.Multiverse.LostInTime.LiveADay(world, ctx, npc); // #1167: o dia que faltava viver aqui recomeça
@@ -67,7 +72,8 @@ public static class PlayerAway
     {
         LivingWorld.Simulation.Multiverse.Passages.Drop(world, npc.Id);
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return;
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
+        ServiceSystem.AfterLeaving(world, ctx, household, EstateSystem.HeirsOf(world, npc).FirstOrDefault(), npc.City);
         npc.LeaveHousehold(world.CurrentDate);
         if (!household.IsEmpty && !HouseholdRedistribution.HasLivingAdultOrElder(world, household, world.LifeStageRules, world.CurrentDate))
             HouseholdRedistribution.HandleOrphaned(world, ctx, household, world.LifeStageRules, world.CurrentDate);

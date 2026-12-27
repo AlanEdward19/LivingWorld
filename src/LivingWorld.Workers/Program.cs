@@ -109,7 +109,7 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 }
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
-// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
+// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks> [cena, ou regra desligada, ex.: Marriage]`.
 if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);

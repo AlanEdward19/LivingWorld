@@ -38,6 +38,12 @@
       "Y": 5
     }
   ],
+  "Marriage": {
+    "Common": {
+      "UsualAgeWomen": 16, "UsualAgeMen": 20, "OwnHome": false, "Income": false, "SetupMonths": 0, "DowryShare": 0,
+      "SingleLifeWeight": 0, "Service": null
+    }
+  },
   "InitialPopulation": 100,
   "Culture": 1,
   "VillageX": 5,

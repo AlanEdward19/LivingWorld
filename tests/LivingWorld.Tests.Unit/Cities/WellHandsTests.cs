@@ -192,6 +192,7 @@ public class WellHandsTests
     {
         var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "default.json")))!.AsObject();
         root["Seed"] = 103;
+        root["Kin"] = new System.Text.Json.Nodes.JsonObject { ["Enabled"] = false }; // #173: com ela esta semente só cava no 8º ano; a cena é a do poço que reabria
         var (world, loaded) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         var sink = new Sink();
         new WorldClock(loaded.Systems, loaded.MaxIterationsPerTick, sink).Run(world, 5L * world.Calendar.HoursPerYear);

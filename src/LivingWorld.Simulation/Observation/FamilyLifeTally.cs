@@ -38,6 +38,20 @@ public sealed class FamilyLifeTally(WorldState world)
     public long AssaultedCouples, EndedAfterAssault;
     private readonly HashSet<(long, long)> _assaulted = [];
     public Dictionary<string, long> AffairOutcomes { get; } = [];
+    private readonly HashSet<long> _hadAffair = [];
+
+    /// <summary>#173: quem casou alguma vez no mundo e quantos deles tiveram um caso na vida, por sexo (a medida das pesquisas).</summary>
+    public (int Ever, int HadAffair) AffairPrevalence(Sex sex)
+    {
+        int ever = 0, had = 0;
+        foreach (long id in _everMarried)
+        {
+            if (world.FindNpc(new NpcId(id)) is not { } npc || npc.Sex != sex) continue;
+            ever++;
+            if (_hadAffair.Contains(id)) had++;
+        }
+        return (ever, had);
+    }
     public long FollowCompared, Followed, HighPressureCompared, HighPressureFollowed, LowPressureCompared, LowPressureFollowed;
     /// <summary>AD-163 (backlog 08 item 8): soma, por jovem comparado, da parte dos adultos com ofício que têm o ofício da casa
     /// naquele mês — quantos seguiriam o ofício da casa por acaso, só pelo mercado de trabalho da vila.</summary>
@@ -90,6 +104,16 @@ public sealed class FamilyLifeTally(WorldState world)
                 if (world.FindNpc(new NpcId(Id(p[0])))?.BirthDate is { } born)
                     EmigrantAges.Add((evt.Tick - born.TotalHours) / (double)world.Calendar.HoursPerYear);
                 return;
+            case WorldEventKind.ServiceEnded:
+                if (evt.Tick < MeasureFromTick) return;
+                ServiceEnds++;
+                ServiceYears += double.Parse(p[2], CultureInfo.InvariantCulture);
+                return;
+            case WorldEventKind.DowryPaid:
+                if (evt.Tick < MeasureFromTick) return;
+                Dowries++;
+                DowryCoins += Id(p[3]);
+                return;
             case WorldEventKind.UnionEnded:
                 if (p[2] != "morte" && _openUnions.ContainsKey(Key(Id(p[0]), Id(p[1]))) && _assaulted.Contains(Key(Id(p[0]), Id(p[1]))))
                     EndedAfterAssault++;
@@ -100,6 +124,8 @@ public sealed class FamilyLifeTally(WorldState world)
                 return;
             case WorldEventKind.AffairStarted:
                 Affairs++;
+                _hadAffair.Add(Id(p[0]));
+                _hadAffair.Add(Id(p[1]));
                 return;
             case WorldEventKind.AffairDiscovered:
                 AffairsDiscovered++;
@@ -137,6 +163,25 @@ public sealed class FamilyLifeTally(WorldState world)
         (npc.Sex == Sex.Female ? FirstMarriageAgeWomen : FirstMarriageAgeMen).Add(age);
     }
 
+    /// <summary>Serviço em casa alheia (#192): jovens de 15 a 24 anos vistos por mês, quantos deles servindo, casas vistas e quantas com
+    /// criado, e quem chegou aos 25 tendo servido.</summary>
+    public long YouthMonths, YouthServingMonths, HouseMonths, HouseWithServantMonths, ServiceEnds, Dowries;
+    public double ServiceYears, DowryCoins;
+
+    private void SampleService(WorldDate now)
+    {
+        HashSet<long>? houses = null;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.Service is not null && npc.Household is { } h) (houses ??= []).Add(h.Value);
+            if (npc.AgeYears(now) is < 15 or > 24) continue;
+            YouthMonths++;
+            if (npc.Service is not null) YouthServingMonths++;
+        }
+        HouseMonths += world.Households.Count;
+        HouseWithServantMonths += houses?.Count ?? 0;
+    }
+
     private void Close((long, long) key, long tick, string mode)
     {
         if (!_openUnions.Remove(key, out long since)) return;
@@ -151,6 +196,7 @@ public sealed class FamilyLifeTally(WorldState world)
     {
         var now = world.CurrentDate;
         int childMax = world.LifeStageRules.ChildMaxAge;
+        if (now.TotalHours >= MeasureFromTick) SampleService(now);
         var byMother = new Dictionary<long, List<Npc>>();
         var byFather = new Dictionary<long, List<Npc>>();
         _professionShare.Clear();
@@ -257,7 +303,7 @@ public sealed class FamilyLifeTally(WorldState world)
         double ended = Sum(t => t.UnionsEnded), death = Sum(t => t.EndedByDeath);
         var sb = new StringBuilder();
         sb.AppendLine(inv, $"unioes casamentos={Sum(t => t.Marriages)} recasamentos={Sum(t => t.Remarriages)} ({Pct(Sum(t => t.Remarriages), Sum(t => t.Marriages))}) terminadas={ended} por_morte={Pct(death, ended)} modos: {string.Join(' ', modes)} duracao_media_anos={(ended > 0 ? Sum(t => t.UnionYearsEnded) / ended : 0):F1}");
-        sb.AppendLine(inv, $"casos iniciados={Sum(t => t.Affairs)} descobertos={Sum(t => t.AffairsDiscovered)} desfechos: {string.Join(' ', outcomes)} filhos_de_outro_pai={Sum(t => t.OtherFatherBirths)} ({Pct(Sum(t => t.OtherFatherBirths), Sum(t => t.BirthsToMarried))} dos nascidos de casadas) casais_com_agressao={Sum(t => t.AssaultedCouples)} separados_depois={Sum(t => t.EndedAfterAssault)} ({Pct(Sum(t => t.EndedAfterAssault), Sum(t => t.AssaultedCouples))})");
+        sb.AppendLine(inv, $"casos iniciados={Sum(t => t.Affairs)} descobertos={Sum(t => t.AffairsDiscovered)} ja_tiveram_caso homens={Pct(Sum(t => t.AffairPrevalence(Sex.Male).HadAffair), Sum(t => t.AffairPrevalence(Sex.Male).Ever))} mulheres={Pct(Sum(t => t.AffairPrevalence(Sex.Female).HadAffair), Sum(t => t.AffairPrevalence(Sex.Female).Ever))} desfechos: {string.Join(' ', outcomes)} filhos_de_outro_pai={Sum(t => t.OtherFatherBirths)} ({Pct(Sum(t => t.OtherFatherBirths), Sum(t => t.BirthsToMarried))} dos nascidos de casadas) casais_com_agressao={Sum(t => t.AssaultedCouples)} separados_depois={Sum(t => t.EndedAfterAssault)} ({Pct(Sum(t => t.EndedAfterAssault), Sum(t => t.AssaultedCouples))})");
         sb.AppendLine(inv, $"criancas acompanhadas={Sum(t => t.ChildrenTracked)} em_mais_de_uma_casa={Pct(Sum(t => t.ChildrenInSeveralHomes), Sum(t => t.ChildrenTracked))} com_padrasto_ou_madrasta={Pct(Sum(t => t.Stepchildren), Sum(t => t.ChildrenTracked))} pares_de_irmaos={Sum(t => t.SiblingPairs)} criados_separados(>={ApartMonths}m)={Sum(t => t.SiblingPairsApart)} ({Pct(Sum(t => t.SiblingPairsApart), Sum(t => t.SiblingPairs))}) meios_irmaos={Sum(t => t.HalfSiblingPairs)}");
         sb.AppendLine(inv, $"oficio segue_o_da_casa={Pct(Sum(t => t.Followed), Sum(t => t.FollowCompared))} (n={Sum(t => t.FollowCompared)}) pressao_alta={Pct(Sum(t => t.HighPressureFollowed), Sum(t => t.HighPressureCompared))} (n={Sum(t => t.HighPressureCompared)}) pressao_baixa={Pct(Sum(t => t.LowPressureFollowed), Sum(t => t.LowPressureCompared))} (n={Sum(t => t.LowPressureCompared)}) escolhas={Sum(t => t.VocationChoices)} sob_pressao={Sum(t => t.VocationChoicesPressured)} por_acaso={100.0 * tallies.Sum(t => t.FollowByChance) / Math.Max(1, Sum(t => t.FollowCompared)):F0}%");
         var ages = tallies.SelectMany(t => t.SpouseAges).ToList();
@@ -266,6 +312,7 @@ public sealed class FamilyLifeTally(WorldState world)
         var men = tallies.SelectMany(t => t.FirstMarriageAgeMen).OrderBy(x => x).ToList();
         string Median(List<double> xs) => (xs.Count > 0 ? xs[xs.Count / 2] : 0).ToString("F1", inv);
         sb.AppendLine(inv, $"primeiro_casamento mulher media={(women.Count > 0 ? women.Average() : 0):F1} mediana={Median(women)} (n={women.Count}) homem media={(men.Count > 0 ? men.Average() : 0):F1} mediana={Median(men)} (n={men.Count}) nunca_casados_aos_{CelibacyAge} mulheres={Pct(Sum(t => t.WomenNeverMarried), Sum(t => t.WomenAtCelibacyAge))} (n={Sum(t => t.WomenAtCelibacyAge)}) homens={Pct(Sum(t => t.MenNeverMarried), Sum(t => t.MenAtCelibacyAge))} (n={Sum(t => t.MenAtCelibacyAge)})");
+        sb.AppendLine(inv, $"servico jovens_15_24_servindo={Pct(Sum(t => t.YouthServingMonths), Sum(t => t.YouthMonths))} casas_com_criado={Pct(Sum(t => t.HouseWithServantMonths), Sum(t => t.HouseMonths))} contratos_terminados={Sum(t => t.ServiceEnds)} anos_medios={(Sum(t => t.ServiceEnds) > 0 ? Sum(t => t.ServiceYears) / Sum(t => t.ServiceEnds) : 0):F1} dotes={Sum(t => t.Dowries)} dote_medio={(Sum(t => t.Dowries) > 0 ? Sum(t => t.DowryCoins) / Sum(t => t.Dowries) : 0):F0}");
         var emigrantAges = tallies.SelectMany(t => t.EmigrantAges).ToList();
         sb.AppendLine(inv, $"emigrantes para_fora={Sum(t => t.EmigratedOut)} para_outra_cidade={Sum(t => t.EmigratedToCity)} idade_media={(emigrantAges.Count > 0 ? emigrantAges.Average() : 0):F1}");
         sb.AppendLine(inv, $"casal correlacao_idade={Pearson(ages):F2} correlacao_criacao={Pearson(upbringing):F2} idade_media_marido={(ages.Count > 0 ? ages.Average(x => x.Husband) : 0):F1} esposa={(ages.Count > 0 ? ages.Average(x => x.Wife) : 0):F1}");

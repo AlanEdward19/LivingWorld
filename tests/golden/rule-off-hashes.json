@@ -1,0 +1,50 @@
+[
+  {
+    "Without": "Marriage",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "c9a0a78659e9fc929284b6b3d80fb3a123af5cd69a23e4cd71d133f7f33ba9d1"
+  },
+  {
+    "Without": "Marriage",
+    "Seed": 43,
+    "Ticks": 3650,
+    "CanonicalHash": "854f7e17aa0d8649859f38c3bcfe7c71fa2dc52c141870ac80c922a049cb5928"
+  },
+  {
+    "Without": "Marriage",
+    "Seed": 42,
+    "Ticks": 100,
+    "CanonicalHash": "a97dc3d024261f2bc15f8611de7b07883b5dff9c9982cf9194da8243d48d748f"
+  },
+  {
+    "Without": "Marriage",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "79336321d9fab6cdc78b4846d7ee5951849f95be2fd4b05a108b1e61dff76968"
+  },
+  {
+    "Without": "SmallChild",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "988d38a9bc6edcfc8af2fbe21006473ac38e4dd5b8280db4d2169986f61d8e82"
+  },
+  {
+    "Without": "SmallChild",
+    "Seed": 43,
+    "Ticks": 3650,
+    "CanonicalHash": "aa100471f81c69829aafa0a7c168e4b51357f83bb11b2a3d4e1936ea80de46f2"
+  },
+  {
+    "Without": "SmallChild",
+    "Seed": 42,
+    "Ticks": 100,
+    "CanonicalHash": "64f2a0ea516eb43ff9c039cf8ca41ba6f9014d3cfe409497cc563c6ff8c97c65"
+  },
+  {
+    "Without": "SmallChild",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "a72dfca24f9bfe6569c8a92cac00cfb6576660893d93dc5e304a67b0ae1d0b96"
+  }
+]

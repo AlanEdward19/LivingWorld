@@ -57,14 +57,16 @@ internal static class CellNursling
             foreach (var id in home.Members)
                 if (id != mother.Id && world.FindNpc(id) is { IsAlive: true } baby && CellOf(world, baby, now) is { } held)
                 {
+                    LivingWorld.Simulation.Population.Family.ChildCare.Release(world, baby); // #201: do colo de quem o levava para a cela
                     Kidnapping.Put(baby, new CellCoord(held.X, held.Y), now);
                     baby.SetCurrentAction(ActionType.Sleep, now);
                 }
         Lactation.OnTakenOrBack(world, mother, now);
     }
 
-    /// <summary>A mãe sai da cela (solta, banida ou morta), ou o filho desmamou lá (<paramref name="onlyGrown"/>): ele volta para casa.</summary>
-    public static void GoHome(WorldState world, Npc mother, long now, bool onlyGrown = false)
+    /// <summary>A mãe sai da cela (solta, banida ou morta), ou o filho desmamou lá (<paramref name="onlyGrown"/>): ele volta para casa.
+    /// Solta (<paramref name="freed"/>), ela o leva nos braços onde a criança pequena é cuidada assim (#201).</summary>
+    public static void GoHome(WorldState world, Npc mother, long now, bool onlyGrown = false, bool freed = false)
     {
         if (world.Crime?.Court is not { Custody.Count: > 0 } court || mother.Sex != Sex.Female || court.CustodyOf(mother.Id.Value) is not { } held) return;
         if (mother.Household is not { } h || world.FindHousehold(h) is not { } home || !Lactation.Enabled(world)) return;
@@ -73,6 +75,7 @@ internal static class CellNursling
             if (world.FindNpc(id) is { IsAlive: true } child && child.MotherId == mother.Id && child.CurrentLocation == new CellCoord(held.X, held.Y)
                 && Lactation.AgeDays(world, child, now) < grown && !(onlyGrown && CellOf(world, child, now) is not null) && !world.IsHeld(child.Id))
             {
+                if (freed && LivingWorld.Simulation.Population.Family.ChildCare.CarriesOut(world, mother, child, now)) continue;
                 Kidnapping.Put(child, home.Location, now);
                 child.SetCurrentAction(ActionType.Idle, now);
             }

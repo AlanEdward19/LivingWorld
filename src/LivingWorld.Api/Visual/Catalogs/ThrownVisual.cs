@@ -23,7 +23,7 @@ public sealed record ThrownVisual(string How, string Cause, long StartMs, long L
     /// <summary>Nulo para quem está de pé. Reaproveita o anterior enquanto nada muda (o delta compara por referência).</summary>
     public static ThrownVisual? Of(WorldState world, Npc npc, ThrownVisual? previous = null)
     {
-        if (npc.Combat?.Thrown is not { } t || t.UpMs <= world.CurrentDate.TotalMilliseconds) return null;
+        if (LivingWorld.Simulation.Players.Impacts.ThrownOf(world, npc) is not { } t || t.UpMs <= world.CurrentDate.TotalMilliseconds) return null;
         if (previous is not null && previous.StartMs == t.StartMs && previous.UpMs == t.UpMs) return previous;
         const double cell = FinePose.PerCell;
         return new ThrownVisual(t.How.ToString().ToLowerInvariant(), t.Cause, t.StartMs, t.LandMs, t.UpMs, t.WayX / 1000.0, t.WayY / 1000.0, t.Cmps / 100.0,

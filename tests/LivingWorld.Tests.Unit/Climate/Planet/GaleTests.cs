@@ -189,6 +189,14 @@ public sealed class GaleTests
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 var pose = PlayerGround.PoseOf(world, npc);
+                if (npc.CarriedBy is { } arms) // #201: a do colo não anda: está onde está quem a leva, e é o passo dele que se mede
+                {
+                    var who = world.FindNpc(new NpcId(arms))!;
+                    Assert.True(PlayerGround.PoseOf(world, who) == pose, $"{s} s, {npc.Id} {npc.CurrentAction} {npc.CurrentLocation} {npc.Interior} pose {pose}; quem leva {who.CurrentAction} {who.CurrentLocation} {who.Interior} pose {PlayerGround.PoseOf(world, who)}");
+                    last.Remove(npc.Id.Value);
+                    continue;
+                }
+
                 if (last.TryGetValue(npc.Id.Value, out var was) && was.Outside)
                 {
                     double Meters(CellCoord to) => Math.Sqrt(Math.Pow(to.X - was.Pose.X, 2) + Math.Pow(to.Y - was.Pose.Y, 2)) * WorldScale.CellMeters;
@@ -409,7 +417,14 @@ public sealed class GaleTests
     {
         var v = BeforeTheGale(gale, hoursBefore: 2);
         var near = v.World.Cities[0].Location;
-        v.World.AddCity(new LivingWorld.Domain.Cities.City(new CityId(new Guid(77, 0, 0, new byte[8])), new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        var other = new CityId(new Guid(77, 0, 0, new byte[8]));
+        v.World.AddCity(new LivingWorld.Domain.Cities.City(other, new CellCoord(near.X + 12, near.Y), v.World.CurrentDate.TotalHours, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty)); // a vila pode ter uma cidade só nesta semana
+        foreach (var here in v.World.Workplaces)
+            foreach (var (good, held) in here.Stock.ToList()) here.Withdraw(good, held);
+        long shop = 1_000_000;
+        foreach (int trade in v.World.EconomyCatalog.LocationTypeByProfession.Values.Distinct().Order().ToList()) // #141: vila deserta sem nada não atrai; esta tem vaga de todo ofício e celeiro
+            v.World.AddWorkplace(new Workplace(new WorkplaceId(shop++), new LocationType(trade), new CellCoord(near.X + 12, near.Y), 40, [],
+                new Dictionary<ResourceType, long> { [new ResourceType(v.World.EconomyRules.FoodResourceId)] = 5_000 }, Money.Zero, new Dictionary<ResourceType, long>(), city: other));
         foreach (var household in v.World.Households)
         {
             household.Evict(v.World.CurrentDate.TotalHours); // sem teto e sem comida, toda casa procura outra cidade

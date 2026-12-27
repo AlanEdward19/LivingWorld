@@ -103,7 +103,8 @@ public sealed record UnionRules
     public int WidowerMourningMonths { get; init; } = 6;
     public int WidowMourningMonths { get; init; } = 12;
 
-    /// <summary>#923: meses que o noivo espera, depois da data marcada, por quem um jogador conduz, antes de desistir. O padrão, 6, é o luto do viúvo
+    /// <summary>#923: meses que o noivo espera, depois da data marcada, por quem um jogador conduz, antes de desistir: o centro da faixa, que cada um
+    /// encurta ou alonga (<see cref="EngagementRules"/>, #1186). O padrão, 6, é o luto do viúvo
     /// (<see cref="WidowerMourningMonths"/>): sem fonte medida, o mesmo tempo que a vila acha decente ficar só. Nulo no dado = o padrão, e não é gravado.</summary>
     [System.Text.Json.Serialization.JsonPropertyName("EngagementWaitMonths")]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

@@ -28,6 +28,10 @@ public sealed class Captivity
     public int HoldY { get; set; }
     public long Ransom { get; set; }
     public long CaseId { get; set; } = -1;
+
+    /// <summary>#201: as crianças que ficaram sem adulto em casa e com quem estão até a vítima voltar. Nulo = nenhuma.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<Ward>? Wards { get; set; }
 }
 
 /// <summary>Mágoa de <see cref="Holder"/> contra <see cref="Target"/> (AD-150): inimizade duradoura com motivo, intensidade
@@ -139,6 +143,15 @@ public sealed class CrimeLedger
     {
         if (Captives is null) return null;
         foreach (var c in Captives) if (c.Victim == victim) return c;
+        return null;
+    }
+
+    /// <summary>A guarda de <paramref name="child"/> enquanto quem cuidava dela está preso ou em cativeiro; nulo = nenhuma.</summary>
+    public Ward? WardOf(long child)
+    {
+        if (Court?.Wards?.Find(w => w.Child == child) is { } ward) return ward;
+        if (Captives is null) return null;
+        foreach (var c in Captives) if (c.Wards?.Find(w => w.Child == child) is { } held) return held;
         return null;
     }
 
