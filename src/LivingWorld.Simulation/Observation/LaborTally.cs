@@ -3,7 +3,9 @@ using System.Text;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Labor.Daily;
 
 namespace LivingWorld.Simulation.Observation;
 
@@ -28,6 +30,12 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
     public int DayJobs { get; private set; }
     public int MovedForWork { get; private set; }
 
+    /// <summary>Por ano: quantos adultos, em média mensal, estavam sem emprego nem obra e podiam pegar trabalho por dia (com trato ou não), e
+    /// quantos tratos por dia houve. Onde não sobra gente não há quem chamar.</summary>
+    public List<double> FreeHandsByYear { get; } = [];
+    public List<int> DayJobsByYear { get; } = [];
+    private int _freeHands, _months, _dayJobsBefore;
+
     private sealed class Watched { public long Npc, Tick, Hours, HoursAt11; public bool Back, Eleven; }
     private readonly List<Watched> _watch = [];
     private readonly Dictionary<long, int> _hoursThisYear = [];
@@ -51,8 +59,8 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.CurrentAction != ActionType.Work) continue;
-            // sem emprego nem trato, "trabalhar" é ficar parado: não conta
-            if (npc.Employer is null && LivingWorld.Simulation.Cities.Streets.SiteWork.WorkOf(world, npc) is null && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is null) continue;
+            // sem emprego nem trato, "trabalhar" é ficar parado: não conta (quem serve em casa alheia trabalha nela, #192)
+            if (npc.Employer is null && npc.Service is null && SiteWork.WorkOf(world, npc) is null && DayWork.JobOf(world, npc) is null) continue;
             _hoursThisYear[npc.Id.Value] = _hoursThisYear.GetValueOrDefault(npc.Id.Value) + 1;
             _hoursEver[npc.Id.Value] = _hoursEver.GetValueOrDefault(npc.Id.Value) + 1;
         }
@@ -76,6 +84,9 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         }
         foreach (var w in world.Workplaces)
             if (w.Owner is { } owner) _everOwner.Add(owner.Value);
+        _months++;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.Employer is null && DayWork.IsAdult(world, npc) && SiteWork.WorkOf(world, npc) is null && DayWork.KeptFromIt(world, npc, now) is null) _freeHands++;
     }
 
     public void SampleYear()
@@ -85,7 +96,7 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
         {
             long sum = 0; int members = 0;
             foreach (var id in h.Members)
-                if (world.FindNpc(id) is { IsAlive: true } m) { sum += m.Wallet.Amount; members++; }
+                if (world.FindNpc(id) is { IsAlive: true } m) { if (m.Service is null) sum += m.Wallet.Amount; members++; } // #192: a soldada do criado é dele
             if (members > 0) wealth.Add((h.Id.Value, sum));
         }
         wealth.Sort((a, b) => a.Coins != b.Coins ? a.Coins.CompareTo(b.Coins) : a.Id.CompareTo(b.Id));
@@ -102,11 +113,14 @@ public sealed class LaborTally(WorldState world) : IWorldEventSink
                 WorkDays += hours / (double)DayHours;
                 if (hours == 0) IdleAdultYears++;
             }
-            if (npc.Household is not { } home || !rank.TryGetValue(home.Value, out double r)) continue;
+            if (npc.Household is not { } home || !rank.TryGetValue(npc.Service?.Origin ?? home.Value, out double r)) continue; // #192: a casa de quem serve é a de onde veio
             if (age == 15 && npc.BirthDate.TotalHours > 0) _rankAt15.TryAdd(npc.Id.Value, r);
             else if (age == 40 && _rankAt15.TryGetValue(npc.Id.Value, out double child)) _pairs.Add((child, r));
         }
         _hoursThisYear.Clear();
+        FreeHandsByYear.Add(_freeHands / (double)Math.Max(1, _months));
+        DayJobsByYear.Add(DayJobs - _dayJobsBefore);
+        (_freeHands, _months, _dayJobsBefore) = (0, 0, DayJobs);
     }
 
     /// <summary>A posição da casa aos 15 contra a posição aos 40: 0 = o berço não decide nada; 1 = decide tudo.</summary>

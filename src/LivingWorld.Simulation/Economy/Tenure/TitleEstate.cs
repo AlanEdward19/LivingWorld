@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
@@ -48,7 +49,9 @@ internal static class TitleEstate
         Npc? there = null;
         foreach (var h in heirs)
         {
-            bool lives = h.Household is { } id && world.FindHousehold(id)?.Dwelling?.Value == title.Building;
+            // #192: o filho que serve noutra casa continua sendo da casa de onde saiu
+            var at = h.Service is { } service ? new HouseholdId(service.Origin) : h.Household;
+            bool lives = at is { } id && world.FindHousehold(id)?.Dwelling?.Value == title.Building;
             if (!lives) continue;
             if (h.Id == gone?.Spouse) return h.Id.Value;
             if (there is null || h.BirthDate.TotalHours < there.BirthDate.TotalHours) there = h;

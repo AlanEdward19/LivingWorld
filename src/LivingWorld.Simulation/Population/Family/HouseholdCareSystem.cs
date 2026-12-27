@@ -142,17 +142,18 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         if (ctx.DrawFor("elder-take-in", unchecked(elder.Id.Value * 1_000_003L + now / world.Calendar.HoursPerDay)) >= willing) return false;
 
         var target = world.FindHousehold(host.Household!.Value)!;
+        if (old is not null) ServiceSystem.Dismiss(world, ctx, old, "mudanca"); // #192: a casa se desfaz: o criado volta para a dele
         var movers = old is null ? [elder] : old.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
         foreach (var mover in movers)
         {
             if (old is not null)
             {
-                old.RemoveMember(mover.Id);
+                HouseholdHead.Leave(world, old, mover);
                 mover.LeaveHousehold(world.CurrentDate);
             }
             target.AddMember(mover.Id);
             mover.JoinHousehold(target.Id);
-            if (world.Crime?.Court?.Wards?.Find(w => w.Child == mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
+            if (world.Crime?.WardOf(mover.Id.Value) is { } ward) ward.Home = target.Id.Value; // #165: a criança acolhida segue com quem a acolheu
         }
         if (old is not null)
         {
@@ -174,14 +175,14 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         double bestScore = 0;
         foreach (var npc in world.AliveNpcIndex.Alive) // em ordem de id: o empate fica com o menor
         {
-            if (npc.Id == elder.Id || npc.City != elder.City || npc.Household is not { } hid || hid == elder.Household) continue;
+            if (npc.Id == elder.Id || npc.City != elder.City || npc.Household is not { } hid || hid == elder.Household || npc.Service is not null) continue; // #192: quem serve mora na casa do dono: não tem casa a oferecer
             var (bond, name) = BondOf(world, rules, elder, npc);
             if (bond <= 0 || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child
                 || !HouseholdCare.CanCare(world, rules, npc, now) || world.FindHousehold(hid) is not { IsHomeless: false } home
                 || HouseholdCare.IsPlayersHome(world, home)) continue; // receber alguém na casa do jogador é decisão dele
             long wealth = 0;
             for (int i = 0; i < home.Members.Count; i++)
-                if (world.FindNpc(home.Members[i]) is { IsAlive: true } member) wealth += member.Wallet.Amount;
+                if (world.FindNpc(home.Members[i]) is { IsAlive: true, Service: null } member) wealth += member.Wallet.Amount; // #192: a moeda do criado é dele
             double perMouth = wealth / (double)Math.Max(1, home.Members.Count + (old?.Members.Count ?? 1));
             double score = bond * (rules.HostPoorWeight + (1 - rules.HostPoorWeight) * perMouth / (perMouth + half)) / (1 + rules.HostCrowding * home.Members.Count);
             if (score > bestScore) (best, bestBond, bestScore) = (npc, name, score);
@@ -191,7 +192,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
 
     private static (double Bond, string Name) BondOf(WorldState world, HouseholdCareRules rules, Npc elder, Npc other)
     {
-        if (other.MotherId == elder.Id || other.FatherId == elder.Id) return (rules.ChildBond, "filho");
+        if (other.MotherId == elder.Id || Fatherhood.Role(world, other) == elder.Id) return (rules.ChildBond, "filho");
         var mother = other.MotherId is { } m ? world.FindNpc(m) : null;
         var father = other.FatherId is { } f ? world.FindNpc(f) : null;
         if (IsChildOf(mother, elder.Id) || IsChildOf(father, elder.Id)) return (rules.GrandchildBond, "neto");

@@ -33,6 +33,18 @@ public class MarketCenturyTests
             ("carteiras_ano_100", Markets.Select(m => 100.0 * m.Coin[^1].Wallets / Total(m.Coin[^1]))),
         ]);
 
+    /// <summary>A faixa do berço inclui o zero, porque uma vila sozinha pode não ter vantagem nenhuma. No conjunto das vilas ela tem de aparecer: quem
+    /// nasce em casa rica é mais rico aos 40, com o intervalo de 95% da média (t de Student, 19 graus de liberdade) inteiro acima de zero.</summary>
+    [Fact]
+    public void Being_born_in_a_rich_house_still_shows_at_forty_over_all_the_villages()
+    {
+        const double t95 = 2.093;
+        var cradle = Markets.Select(m => m.Mobility).ToList();
+        Assert.Equal(20, cradle.Count);
+        double mean = cradle.Average(), error = Math.Sqrt(cradle.Sum(v => (v - mean) * (v - mean)) / (cradle.Count - 1) / cradle.Count);
+        Assert.True(mean - t95 * error > 0, $"média {mean:F3}, intervalo de 95% de {mean - t95 * error:F3} a {mean + t95 * error:F3}: {string.Join(" ", cradle.Select(v => v.ToString("F3")))}");
+    }
+
     [Fact]
     public void The_coin_is_the_same_no_village_dies_and_most_forges_are_open_at_the_end()
     {

@@ -176,6 +176,13 @@ public sealed class Household
         TouchResidents();
     }
 
+    /// <summary>Passa a chefia a um membro da casa (#192: a de quem mora nela por família, não a de quem serve).</summary>
+    public void PassHeadTo(NpcId npc)
+    {
+        if (!_members.Contains(npc)) throw new ArgumentException("Head precisa estar entre os Members", nameof(npc));
+        Head = npc;
+    }
+
     /// <summary>Muda a cidade do household — mesmo SPEC_DEVIATION de
     /// <see cref="Npc.JoinCity"/>: sem lista de membros a limpar, um único mutador basta.</summary>
     public void JoinCity(CityId city)

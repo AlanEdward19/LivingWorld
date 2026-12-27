@@ -41,7 +41,9 @@ internal static class PlayerSettle
         if (PlayerGround.InsideBuilding(world, npc) is not null) return false;
         var pose = PlayerGround.PoseOf(world, npc);
         npc.ExitBuilding();
-        if (npc.CurrentLocation != pose) npc.MoveTo(pose, ctx.CurrentTick);
+        var left = npc.CurrentLocation;
+        if (left != pose) npc.MoveTo(pose, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         if (npc.Fine is not null) npc.SetFine(null); // a posição contínua partiria do posto de trabalho de novo
         return true;
     }

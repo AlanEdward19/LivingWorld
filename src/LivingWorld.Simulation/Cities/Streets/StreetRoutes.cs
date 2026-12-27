@@ -261,6 +261,9 @@ internal sealed class StreetRouteState
     /// <summary>AD-185: a geometria do acesso de cada prédio (o que a projeção pede a cada quadro), guardada até as rotas mudarem.</summary>
     public readonly Dictionary<long, (IReadOnlyList<CellCoord> Cells, long? Via, CellCoord? Outlet)> Access = [];
     public long AccessVersion = long.MinValue;
+
+    /// <summary>Muda quando as rotas ou os obstáculos mudam: a versão dos acessos às portas.</summary>
+    public long AccessStamp => RouteVersion * 31 + ObstacleTick;
     public Dictionary<long, int>? OwnerIndex;
 }
 
@@ -1807,11 +1810,11 @@ public static partial class StreetRoutes
     {
         if (!world.StreetsOn || building.Position is null) return null;
         var state = StateOf(world);
-        if (state.AccessVersion != state.RouteVersion * 31 + state.ObstacleTick)
+        if (state.AccessVersion != state.AccessStamp)
         {
             state.Access.Clear();
             state.OwnerIndex = null;
-            state.AccessVersion = state.RouteVersion * 31 + state.ObstacleTick;
+            state.AccessVersion = state.AccessStamp;
         }
         if (state.Access.TryGetValue(building.Id.Value, out var known)) return known;
         if (state.OwnerIndex is null)

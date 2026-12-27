@@ -258,8 +258,10 @@ public class CellNurslingTests
             Assert.All(babies, b => Assert.True(world.CurrentDate.TotalHours - b.LastNursedTick <= 2 * Hpd, $"dia {day}"));
         }
         CourtCustody.Release(world, Ctx(world), world.Crime!.Court!.CustodyOf(mother.Id.Value)!, "cumpriu");
-        Assert.All(babies, b => Assert.Equal((home.Id, home.Location), (b.Household!.Value, b.CurrentLocation)));
+        Assert.All(babies, b => Assert.Equal((home.Id, mother.CurrentLocation, mother.Id.Value), (b.Household!.Value, b.CurrentLocation, b.CarriedBy!.Value))); // #201: nos braços dela
         Assert.All(babies, b => Assert.Same(mother, Lactation.FindCaregiver(world, b, world.CurrentDate.TotalHours)));
+        for (int hour = 0; hour < 2 * Hpd && mother.Arms is not null; hour++) clock.Run(world, 1);
+        Assert.All(babies, b => Assert.Equal((home.Location, (long?)null), (b.CurrentLocation, b.CarriedBy)));
     }
 
     /// <summary>A cela é lugar fechado: a noite de geada que mata quem dorme na rua não alcança o preso sem casa nem o filho no colo dele.</summary>

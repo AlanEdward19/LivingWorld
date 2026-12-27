@@ -45,6 +45,7 @@ public static partial class Crossing
         foreach (var family in families)
         {
             var strangers = new List<Npc>();
+            var arrived = new List<Npc>();
             foreach (var capsule in family)
             {
                 if (moved.TryGetValue(capsule.FromBody, out var known))
@@ -55,9 +56,11 @@ public static partial class Crossing
                 var body = Arrive(world, ctx, capsule, crowd: crowd);
                 bodies[capsule.CrossingId] = moved[capsule.FromBody] = body.Id;
                 fresh.Add(body.Id);
+                arrived.Add(body);
                 if (body.Household is null) strangers.Add(body);
             }
             if (strangers.Count > 0) Lodge(world, ctx, strangers, guests);
+            LivingWorld.Simulation.Population.Family.ChildCare.Regroup(world, arrived, ctx.CurrentTick); // #201: a que ainda não anda vai para a casa nova nos braços de alguém
         }
         if (fresh.Count == 0) return bodies;
         foreach (var capsule in flight)

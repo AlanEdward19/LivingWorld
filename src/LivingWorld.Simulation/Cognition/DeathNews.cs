@@ -130,6 +130,7 @@ public sealed class DeathNews : ISimulationSystem
                 foreach (var other in world.AliveNpcIndex.At(new CellCoord(entry.Place.X + dx, entry.Place.Y + dy)))
                 {
                     if (awakeOnly && other.CurrentAction == ActionType.Sleep) continue;
+                    if (world.Stranded is not null && StrandedChildren.Holds(world, other)) continue; // #201: o bebê que ficou ali não leva notícia a ninguém
                     if (entry.Knowers.Count < MaxKnowers) entry.Knowers.Add(other.Id.Value);
                     bool knows = KnowsFamily(world, entry, other, dead);
                     if (bearer is not null && (bearerKnowsFamily && !knows || bearerKnowsFamily == knows && other.Id.Value > bearer.Id.Value)) continue;
@@ -150,6 +151,7 @@ public sealed class DeathNews : ISimulationSystem
         entry.Found = true;
         var seeker = Household(world, entry).FirstOrDefault(m => world.LifeStageRules.LifeStageOf(m.AgeYears(world.CurrentDate)) is LivingWorld.Domain.Population.Body.LifeStage.Adult or LivingWorld.Domain.Population.Body.LifeStage.Elder);
         SendHome(world, ctx, entry, seeker, BySearch, 0, roundTrip: true);
+        if (seeker is not null) StrandedChildren.SearchFor(world, ctx, entry.Dead, seeker); // #201: e a pequena que ia com ele
     }
 
     private static void SendHome(WorldState world, TickContext ctx, UnheardDeath entry, Npc? bearer, string how, int extraHours, bool roundTrip = false)

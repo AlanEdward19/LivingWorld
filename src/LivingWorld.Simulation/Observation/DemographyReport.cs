@@ -125,6 +125,8 @@ public static class DemographyReport
         /// <summary>#170: salários e preços por ano.</summary>
         public WageTally? Wages { get; init; }
         public TenureTally? Tenure { get; init; }
+        /// <summary>#201: horas de sede e fome crítica das crianças, e com quem estavam.</summary>
+        public SmallChildTally? SmallChildren { get; init; }
     }
 
     private sealed class BothSinks(IWorldEventSink a, IWorldEventSink b) : IWorldEventSink
@@ -173,6 +175,7 @@ public static class DemographyReport
         var reference = new ReferenceTally(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-163
         reference.Attach();
         var domestic = new DomesticHungerProbe(world) { MeasureFromTick = tally.MeasureFromTick }; // AD-164
+        var small = new SmallChildTally(world) { MeasureFromTick = tally.MeasureFromTick }; // #201
         IWorldEventSink sinks = new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(new BothSinks(tally, food), decades), ventures), credit), distress), new BothSinks(new BothSinks(reference, new BothSinks(labor, tenure)), domestic));
         if (extra is not null) sinks = new BothSinks(sinks, extra);
         // AD-163: só para medir (item 8): troca um sistema do relógio por outro com regras diferentes
@@ -193,6 +196,7 @@ public static class DemographyReport
                     labor.SampleHour();
                     distress.SampleHour(); // AD-157: horas com fome ou sede crítica
                     domestic.SampleHour(); // AD-164: de onde vem a fome depois da agressão
+                    small.SampleHour(); // #201
                 }
                 tally.Disease.SampleDay();
             }
@@ -232,6 +236,7 @@ public static class DemographyReport
             HomelessHouseMonths = homelessMonths,
             LodgerHouseMonths = lodgerMonths,
             MeasuredYears = Math.Max(0, years - warmupYears),
+            SmallChildren = small,
             Labor = labor,
             Wages = wages,
             Tenure = tenure,
@@ -383,6 +388,7 @@ public static class DemographyReport
         sb.Append(inv, $" oficio_n={fam.FollowCompared} oficio_segue={fam.Followed} oficio_acaso={fam.FollowByChance:F2} oficio_alta_n={fam.HighPressureCompared} oficio_alta={fam.HighPressureFollowed} oficio_baixa_n={fam.LowPressureCompared} oficio_baixa={fam.LowPressureFollowed}");
         r.Reference?.Append(sb);
         r.DomesticHunger?.Append(sb);
+        if (r.SmallChildren is { } smallChildren) sb.Append(smallChildren.Measure()); // #201
         return sb.ToString();
     }
 

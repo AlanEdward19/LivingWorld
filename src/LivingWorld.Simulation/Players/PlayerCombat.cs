@@ -44,7 +44,8 @@ public static class PlayerCombat
     /// do cômodo em que está (o lugar da pessoa no mapa é o do prédio inteiro).</summary>
     internal static (double X, double Y) Where(WorldState world, Npc npc)
     {
-        if (npc.Combat?.Thrown is not null && Impacts.Moving(world, npc) is { } moving) return (moving.X, moving.Y); // #1191: no trajeto de um impacto
+        if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return (moving.X, moving.Y); // #1191: no trajeto de um impacto
+        if (npc.CarriedBy is not null && world.FineTime && Population.Family.ChildCare.BearerOf(world, npc) is { } bearer) return Where(world, bearer); // #201 com a #615: nos braços, no ponto de quem a leva
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
         if ((npc.Fine is null || npc.ControllerId is null) && BodyPoint.OnTheWay(world, npc) is { } way) return way; // #615: a pé, entre duas células
         var cell = BodyPoint.AtPost(world, npc) ? BodyPoint.StandOf(world, npc) : npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
@@ -338,7 +339,9 @@ public static class PlayerCombat
                 }
             if (best is not { } step) return;
             if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+            var left = who.CurrentLocation;
             who.MoveTo(step, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         }
     }
 

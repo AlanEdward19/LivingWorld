@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Behavior.Decision;
 
@@ -75,6 +76,20 @@ public sealed partial class BehaviorDecisionSystem
     /// que a sede e a fome vão pedir. Quem saiu para comer em casa (estava longe) não arruma nada.</summary>
     /// <summary>AD-157b: a última saída arrumada (mundo, pessoa, instante, destino, ida), só memória do mesmo tick. #771: o instante em ms, não a hora.</summary>
     [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
+
+    /// <summary>#201: a saída de casa pergunta por quem ficaria só; quem vai junto entra na carga antes de ela ser arrumada.</summary>
+    internal static void TakeSmallChildren(WorldState world, TickContext ctx, Npc npc, MarketIndex marketIndex, long now)
+    {
+        if (RelocationDestinationOf(world, npc) is { } city && city != npc.CurrentLocation && TravelDestinationOf(world, npc, marketIndex) == city)
+        {
+            LivingWorld.Simulation.Population.Family.ChildCare.TakeAllOnMove(world, npc, now); // a casa toda vai: ninguém fica para trás
+            return;
+        }
+        if (!LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, npc)
+            || TravelDestinationOf(world, npc, marketIndex) is not { } to || to == npc.CurrentLocation) return;
+        long stay = npc.TravelPurpose is { } purpose ? Objects.ObjectUse.DurationHours(world, npc, purpose, world.ActionCatalog) : 0;
+        LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, stay, now);
+    }
 
     internal static void PackOnDeparture(WorldState world, Npc npc, MarketIndex marketIndex, long now)
     {

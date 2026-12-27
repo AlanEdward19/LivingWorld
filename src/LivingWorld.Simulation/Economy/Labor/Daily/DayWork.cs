@@ -154,11 +154,12 @@ internal static class DayWork
     }
 
     /// <summary>O que tira a pessoa do trabalho por dia, ou nulo: a cadeia, o asilo ou o cativeiro (#165), o corpo que não dá mais para o
-    /// trabalho pesado, o resguardo e o cuidado de um velho ou de uma parida da casa (#151), e o peito dado ao bebê de quem foi levada (#1258).
+    /// trabalho pesado, o resguardo e o cuidado de um velho ou de uma parida da casa (#151), o peito dado ao bebê de quem foi levada (#1258) e o serviço em casa alheia (#192).
     /// Também não conta como parado à procura.</summary>
     internal static string? KeptFromIt(WorldState world, Npc npc, long now)
     {
         if (world.IsHeld(npc.Id)) return "preso";
+        if (npc.Service is not null) return "servico"; // #192: já trabalha na casa em que mora, por contrato
         if (NursesForTheTaken(world, npc, now)) return "cuidado";
         if (HouseholdCare.Rules(world) is not { } rules) return null;
         if (HouseholdCare.IsRetired(world, npc.Id)) return "corpo";

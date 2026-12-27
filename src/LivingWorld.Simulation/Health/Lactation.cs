@@ -38,7 +38,11 @@ public static class Lactation
     }
 
     /// <summary>Quem amamenta o lactente agora, ou nulo (sem leite: papa da despensa, com risco).</summary>
-    public static Npc? FindCaregiver(WorldState world, Npc baby, long tick)
+    public static Npc? FindCaregiver(WorldState world, Npc baby, long tick) => CaregiverOf(world, baby, tick, atHand: false);
+
+    /// <summary>Ninguém dá o peito de longe, e a regra é uma só: a presa só amamenta quem está com ela na cela (#1258), quem foi levada não
+    /// amamenta quem ficou, e na hora da mamada (<paramref name="atHand"/>), com a criança pequena ligada (#201), a mulher está ao lado dela.</summary>
+    private static Npc? CaregiverOf(WorldState world, Npc baby, long tick, bool atHand)
     {
         if (baby.Household is not { } householdId) return null;
         if (world.Crime is { AnyHeld: true })
@@ -47,17 +51,16 @@ public static class Lactation
             if (LivingWorld.Simulation.Crime.CellNursling.CellOf(world, baby, tick) is not null) // na cela só há a mãe
                 return world.FindNpc(baby.MotherId!.Value) is { } jailed && CanNurse(world, jailed, tick) ? jailed : null;
         }
-        if (baby.MotherId is { } motherId && world.FindNpc(motherId) is { } mother
-            && mother.Household == householdId && mother.City == baby.City && CanNurse(world, mother, tick)
-            && !world.IsTakenAway(motherId))
-            return mother;
+        atHand &= LivingWorld.Simulation.Population.Family.ChildCare.RulesOf(world) is not null;
+        bool Reaches(Npc woman) => woman.City == baby.City && CanNurse(world, woman, tick) && !world.IsTakenAway(woman.Id)
+            && (!atHand || LivingWorld.Simulation.Population.Family.ChildCare.Together(world, woman, baby));
+        if (baby.MotherId is { } motherId && world.FindNpc(motherId) is { } mother && mother.Household == householdId && Reaches(mother)) return mother;
         if (world.FindHousehold(householdId) is not { } household) return null;
         Npc? best = null;
         foreach (var id in household.Members)
         {
             if (id == baby.Id || (best is not null && id.Value >= best.Id.Value)) continue;
-            if (world.FindNpc(id) is { } other && other.City == baby.City && CanNurse(world, other, tick)
-                && !world.IsTakenAway(id)) best = other;
+            if (world.FindNpc(id) is { } other && Reaches(other)) best = other;
         }
 
         return best;
@@ -70,7 +73,7 @@ public static class Lactation
     public static bool TryNurse(WorldState world, Npc baby, long tick)
     {
         if (!Enabled(world) || !IsNursling(world, baby, tick)) return false;
-        if (FindCaregiver(world, baby, tick) is not { } caregiver) return false;
+        if (CaregiverOf(world, baby, tick, atHand: true) is not { } caregiver) return false;
         baby.MarkNursed(tick);
         caregiver.MarkLactation(tick);
         return true;
