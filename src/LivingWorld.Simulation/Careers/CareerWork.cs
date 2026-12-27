@@ -518,7 +518,7 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"Fim do turno ({level.TitleFor(npc.Sex)}): {hours:0.#} h no posto. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
-        LayOffTheNewest(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, job, nowMs);
         HomeHaulTrip.AfterShift(world, ctx, npc, employer, nowMs); // #422: quem trabalha na loja de móveis leva a peça pequena da casa na volta
         world.CareersChanged();
     }
@@ -674,7 +674,7 @@ public static class CareerWork
         Notify(world, ledger, catalog, nowMs, npc, "returned", $"{(world.IsHeld(npc.Id) ? "O turno acabou no meio" : "Voltou do trabalho")}. Desempenho do dia: {score}%.", 0, null);
         Evaluate(world, ctx, ledger, catalog, npc, job, def, level, score, nowMs);
         LayOffIfUnpaid(world, ctx, ledger, catalog, npc, job, nowMs);
-        LayOffTheNewest(world, ctx, ledger, catalog, npc, job, nowMs);
+        LayOffTheNewest(world, ctx, ledger, catalog, job, nowMs);
         world.CareersChanged();
     }
 
@@ -894,23 +894,38 @@ public static class CareerWork
     /// <summary>#694: o caixa que o empregador guarda para uma folha semanal de <paramref name="weekly"/> (<c>cashReserveDays</c>).</summary>
     private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
 
-    /// <summary>#694: com o caixa abaixo da metade da folga da folha (<c>cashReserveDays</c>), o empregador dispensa quem entrou por último, no fim do turno dele e um por vez: a folha cai antes de a reposição
-    /// do estoque ficar sem moeda. O último assalariado só sai quando o caixa não paga a semana seguinte dele, e quem não custa salário não conta.</summary>
-    private static void LayOffTheNewest(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, long nowMs)
+    /// <summary>#694: o que a loja não gasta com o fornecedor: o salário de duas semanas do posto que paga o próprio salário, o mesmo caixa que a deixa contratá-lo. Sem isto a loja punha a última moeda em
+    /// estoque, ficava sem quem fizesse as encomendas e não saía do zero.</summary>
+    internal static long WorkingCash(WorldState world, Workplace shop)
     {
-        if (catalog.Rules.CashReserveDays <= 0 || ledger.JobOf(npc.Id.Value) != job || Resolve(catalog, job) is not { } mine || WeeklyWage(mine.Level) <= 0) return;
-        if (world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } shop || shop.Treasury.Amount >= CashReserve(catalog, WeeklyWages(ledger, catalog, job.Employer)) / 2) return;
-        bool others = false, pays = EarnsItsWage(mine.Def);
+        if (CatalogOf(world) is not { Rules.CashReserveDays: > 0 } catalog) return 0;
+        long keep = 0;
+        foreach (var def in catalog.Careers)
+            if (def.EmployerType == shop.LocationType.Id && EarnsItsWage(def)) keep += 2 * WeeklyWage(def.Levels[0]);
+        return keep;
+    }
+
+    /// <summary>#694: com o caixa abaixo da metade da folga da folha (<c>cashReserveDays</c>), no fim de um turno o empregador dispensa quem entrou por último, um por vez e nunca no meio do turno dele: a folha
+    /// cai antes de a reposição do estoque ficar sem moeda. O último assalariado, e o posto que paga o próprio salário, só saem quando o caixa não paga a semana seguinte; quem não custa salário não conta.</summary>
+    private static void LayOffTheNewest(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, CareerJob job, long nowMs)
+    {
+        if (catalog.Rules.CashReserveDays <= 0 || world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } shop
+            || shop.Treasury.Amount >= CashReserve(catalog, WeeklyWages(ledger, catalog, job.Employer)) / 2) return;
+        CareerJob? last = null;
+        bool pays = false;
+        long wage = 0;
+        int waged = 0; // os assalariados que não trazem o próprio salário: saem antes
         foreach (var other in ledger.Jobs)
         {
-            if (other == job || other.Employer != job.Employer || Resolve(catalog, other) is not { } r || WeeklyWage(r.Level) <= 0 || !pays && EarnsItsWage(r.Def)) continue;
-            if (pays && !EarnsItsWage(r.Def)) return; // quem não traz o próprio salário sai antes
-            if ((other.HiredMs ?? 0).CompareTo(job.HiredMs ?? 0) is var later && (later > 0 || later == 0 && other.Npc > job.Npc)) return; // há alguém mais novo de casa
-            others = true;
+            if (other.Employer != job.Employer || Resolve(catalog, other) is not { } r || WeeklyWage(r.Level) is not (> 0 and var weekly)) continue;
+            bool own = EarnsItsWage(r.Def);
+            if (!own) waged++;
+            if (last is not null && (own != pays ? own : (other.HiredMs ?? 0, other.Npc).CompareTo((last.HiredMs ?? 0, last.Npc)) < 0)) continue;
+            (last, pays, wage) = (other, own, weekly);
         }
 
-        if (others && !pays || shop.Treasury.Amount < WeeklyWage(mine.Level))
-            Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha{(others ? ", e saiu quem entrou por último" : "")}.", nowMs, "laid-off");
+        if (last is null || waged <= 1 && shop.Treasury.Amount >= wage || last.OnPost || last.ReturnMs > 0 || world.FindNpc(new NpcId(last.Npc)) is not { } npc) return;
+        Fire(world, ctx, ledger, catalog, npc, last, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha{(waged > 1 ? ", e saiu quem entrou por último" : "")}.", nowMs, "laid-off");
     }
 
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")

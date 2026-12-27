@@ -85,6 +85,32 @@ public class CashReserve694Tests
         Assert.DoesNotContain("vendas", open);
     }
 
+    /// <summary>O último contratado que não aparece no posto (doente, de folga) sai no fim do turno do colega: esperar o turno dele deixava a escola pagar oito até o caixa zerar.</summary>
+    [Fact]
+    public void The_newest_goes_even_when_he_is_not_working_that_day()
+    {
+        var run = Couple(body: false, 7, 275, With(1, 1_200, rule: true));
+        var staff = run.World.Careers!.Jobs.Where(j => j.Employer == 1).OrderBy(j => j.Npc).ToList();
+        staff[1].HiredMs = staff[0].HiredMs + 1;
+        Live(run, 2, w => staff[1].ShiftDay = w.CurrentDate.TotalMilliseconds / (24 * 3_600_000L)); // o dia dele já passou: não sai de casa
+        Assert.Equal(staff[0], Assert.Single(run.World.Careers.Jobs, j => j.Employer == 1));
+    }
+
+    /// <summary>A loja não põe em estoque as duas semanas de salário do marceneiro (2 × 7 × 8 × 6 = 672); sem a regra, o fornecedor leva quase tudo.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_shop_does_not_spend_the_craftsmans_wage_on_stock(bool rule)
+    {
+        var run = Couple(body: false, 7, 275, With(3, 700, rule));
+        var shop = run.World.Workplaces[3];
+        run.World.Careers!.Jobs.RemoveAll(j => j.Employer == 3);
+        foreach (var (kind, had) in shop.Stock.ToList()) if (had > 0) shop.Withdraw(kind, had);
+        long day = 24 * 3_600_000L;
+        LivingWorld.Simulation.Objects.Groceries.Hourly(run.World, 420 * day + 6 * 3_600_000L); // às 6h de um dia em que todo fornecedor entrega
+        Assert.Equal(rule, shop.Treasury.Amount >= 672);
+    }
+
     private static (int Jobs, int ShortPaid) Office(bool rule)
     {
         var run = Couple(body: false, 7, 275, With(1, 1_200, rule));

@@ -832,7 +832,7 @@ public static class Groceries
                 if (w.Closed || w.LocationType.Id != rule.LocationType) continue;
                 long missing = rule.Keep - w.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
-                long units = rule.UnitCost > 0 ? Math.Min(missing, w.Treasury.Amount / rule.UnitCost) : missing;
+                long units = rule.UnitCost > 0 ? Math.Min(missing, (w.Treasury.Amount - CareerWork.WorkingCash(world, w)) / rule.UnitCost) : missing; // #694
                 if (units <= 0) continue;
                 long cost = units * rule.UnitCost;
                 if (cost > 0)
