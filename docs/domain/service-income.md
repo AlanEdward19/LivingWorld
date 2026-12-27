@@ -43,26 +43,27 @@ não têm chave. A moeda só muda de mão.
 - Morrer de fome por pobreza continua possível: nada disto cria moeda nem comida.
 
 ## Medido
-Quatro mundos, 60 meses, sementes 694, 301 a 304, 401 e 402, com e sem o pacote de herói (56 rodadas de cada lado). Antes = `main` 7d1a3c932f.
+Quatro mundos, 60 meses, sementes 694, 301 a 304, 401, 402 e, declaradas antes, 501 e 502, com e sem o pacote de herói (72 rodadas de cada
+lado). Antes = `main` 7d1a3c932f.
 
 | Mundo | Pacote | Rodadas com caixa vazio | Casas 2 meses sem renda (soma) | Fome a zero (amostras) | Vivos (média) | Empregados, ano 5 |
 |---|---|---|---|---|---|---|
-| Altos do Varal | sem | 7 → 0 | 133 → 6 | 619 → 102 | 72,6 → 69,4 | 6,7 → 29,8 |
-| Altos do Varal | com | 7 → 0 | 128 → 7 | 319 → 147 | 71,0 → 68,9 | 6,0 → 29,8 |
-| Bairro das Horas | sem | 7 → 0 | 113 → 4 | 636 → 55 | 75,4 → 71,3 | 10,4 → 32,6 |
-| Bairro das Horas | com | 7 → 0 | 113 → 5 | 454 → 74 | 75,4 → 73,0 | 10,3 → 33,0 |
-| Campina do Poente | sem | 7 → 0 | 128 → 9 | 776 → 182 | 73,3 → 66,9 | 6,9 → 28,8 |
-| Campina do Poente | com | 7 → 0 | 127 → 9 | 818 → 226 | 73,3 → 66,6 | 7,1 → 28,4 |
-| Vale da Brasa | sem | 7 → 0 | 122 → 1 | 197 → 42 | 75,6 → 69,4 | 8,0 → 33,4 |
-| Vale da Brasa | com | 7 → 0 | 121 → 1 | 376 → 46 | 74,6 → 69,3 | 8,4 → 32,6 |
+| Altos do Varal | sem | 9 → 0 | 171 → 7 | 715 → 115 | 73,3 → 69,3 | 6,7 → 31,3 |
+| Altos do Varal | com | 9 → 0 | 165 → 8 | 909 → 159 | 72,3 → 69,1 | 6,3 → 31,2 |
+| Bairro das Horas | sem | 9 → 0 | 144 → 1 | 777 → 110 | 76,1 → 71,0 | 10,6 → 35,0 |
+| Bairro das Horas | com | 9 → 0 | 144 → 3 | 774 → 112 | 75,6 → 72,2 | 10,4 → 34,7 |
+| Campina do Poente | sem | 9 → 0 | 166 → 9 | 1002 → 246 | 74,2 → 67,9 | 6,7 → 29,6 |
+| Campina do Poente | com | 9 → 1 | 165 → 10 | 1004 → 286 | 74,0 → 67,9 | 7,1 → 29,3 |
+| Vale da Brasa | sem | 9 → 0 | 157 → 6 | 301 → 83 | 74,9 → 69,8 | 8,1 → 33,6 |
+| Vale da Brasa | com | 9 → 0 | 157 → 4 | 442 → 88 | 73,2 → 68,0 | 8,0 → 33,1 |
 
-Mortes por fome: 2 → 0; por sede: 0 → 0. Há menos nascimentos, porque se casa mais tarde: vivem 2 a 7 pessoas a menos.
+Mortes por fome: 2 → 0. Fome a zero por 6 h ou mais: 2095 → 178. Vivem 2 a 6 pessoas a menos, porque se casa mais tarde.
 
 ## O que ainda reprova e o limite conhecido
-- O aceite de cinco anos (`HeroPackWorldsTests`) não passa em nenhuma das 28 rodadas, nem com o critério antigo nem com o novo. A causa é a
-  fome a zero: instantes de quem enjoou, de quem está comendo na hora da amostra ou acabou de receber a compra, e de aposentados quebrados.
-- A pobreza (moedas abaixo de um mês de despesa) passa de 1 em 4 casas no 3º mês em cerca de metade das rodadas, enquanto a casa forma
-  poupança pagando imposto; depois fica perto de 5 a 20%. Na `main` esse pico não havia: ela pagava salário sem imposto, até os caixas acabarem.
-- A cidade equilibra entrada e saída (cerca de 38 mil por mês no começo, 33 mil no quinto ano), mas parte do emprego ainda vive do caixa
-  inicial: numa medida de dez anos, de calibração, os empregados caíram de 36 para 26 no ano 6 e 20 no ano 10.
-- Custo: 0,99 em tempo e 1,00 em alocação no mundo padrão; nos quatro mundos com a regra ligada, 0,99 a 1,01 e 0,99.
+- O aceite de cinco anos (`HeroPackWorldsTests`) passa em 8 das 36 rodadas com pacote (na `main`, em nenhuma). A fome que dura reprova 27.
+- Dos 178 casos dela, 158 são casas quebradas que esperavam a renda da semana ou a loja abrir (quase todos aposentados, avós com um neto e o
+  caixa que cria o filho só), 16 são de quem está enjoado abaixo do limite da folga e 4 são de casas com dinheiro e a despensa vazia de noite.
+- A aposentadoria (150 por semana) é cerca de metade do menor salário de semana cheia; no Brasil o piso é um salário mínimo (ADR-0090).
+- **O caixa do escritório acaba no sexto ano**: em oito rodadas de dez anos os empregados caem de 36 para 20 no ano 6 e 17 no ano 10.
+- Em duas rodadas do Bairro das Horas a pobreza fica em 27% das casas no 3º e no 4º mês, enquanto a casa forma poupança; depois cai.
+- Custo contra a `main`: 1,02 em tempo e 1,00 em alocação no mundo padrão; nos quatro mundos, de 0,99 a 1,01 em tempo.
