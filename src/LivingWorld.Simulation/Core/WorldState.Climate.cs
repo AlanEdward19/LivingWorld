@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Simulation.Core;
@@ -10,7 +11,15 @@ public sealed partial class WorldState
     /// <summary>Anos que o livro de clima guarda além do corrente; os mais velhos saem.</summary>
     public const int ClimateYearsKept = 3;
 
-    public long ClimateYearOf(long tick) => tick / (CurrentDate.Calendar.HoursPerMonth * CurrentDate.Calendar.MonthsPerYear);
+    /// <summary>Quanto a estação do lugar está à frente do calendário: meio ano ao sul do equador, com o tempo ligado.</summary>
+    internal long SeasonShiftHours => WeatherOn && ClimateRules.Weather!.SouthernSeasons ? Calendar.HoursPerYear / 2 : 0;
+
+    /// <summary>A data pela estação do lugar: o mês 0 é o meio do inverno (janeiro no norte, julho no sul). Toda regra que fixa um mês pela
+    /// estação (semear no outono, cria na primavera, catarro no inverno) lê esta, não a do calendário.</summary>
+    public WorldDate SeasonDate() => SeasonShiftHours is > 0 and var shift ? CurrentDate.AddHours(shift) : CurrentDate;
+
+    /// <summary>O ano da safra: vai de um inverno ao outro (no sul, de julho a junho), então a semeadura e a colheita dela não se partem.</summary>
+    public long ClimateYearOf(long tick) => (tick + SeasonShiftHours) / Calendar.HoursPerYear;
 
     /// <summary>Fator de safra da região no ano, em milésimos: o sorteado, ou 1000 (ano médio) com clima desligado ou sem
     /// sorteio ainda.</summary>

@@ -119,6 +119,19 @@ public static class HomeLoader
 
         if (haul.Choice is { } c && (c.WalkMaxMin is < 0 or > 240 || !double.IsFinite(c.IdleCoinsPerHour) || c.IdleCoinsPerHour < 0 || c.StayMin is < 0 or > 120 || c.WaitHours is < 0 or > 24 * 14))
             return "Home.haul.choice: {walkMaxMin 0 a 240, idleCoinsPerHour >= 0, stayMin 0 a 120, waitHours 0 a 336}";
+        if (haul.Daily is { } day)
+        {
+            if (haul.Fleet.Count == 0) return "Home.haul.daily: a casa precisa de um carro em Home.haul.fleet";
+            if (!double.IsFinite(day.MinWalkMin) || day.MinWalkMin is < 0 or > 240) return "Home.haul.daily.minWalkMin: de 0 a 240 minutos a pé";
+            if (!double.IsFinite(day.ShortWalkMin) || day.ShortWalkMin < 0 || day.ShortWalkMin > day.MinWalkMin) return "Home.haul.daily.shortWalkMin: de 0 a minWalkMin";
+            if (day.LoadUnits is < 1 or > 1000) return "Home.haul.daily.loadUnits: de 1 a 1000 unidades";
+            if (!double.IsFinite(day.ParkMin) || day.ParkMin is < 0 or > 30) return "Home.haul.daily.parkMin: de 0 a 30 minutos";
+            if (!double.IsFinite(day.StreetMps) || day.StreetMps is <= 0 or > 40) return "Home.haul.daily.streetMps: maior que 0, até 40 m/s";
+            if (day.CallWalkMin is < 0 or > 240) return "Home.haul.daily.callWalkMin: de 0 a 240 minutos a pé";
+            if (day.SlackMin is < 0 or > 240) return "Home.haul.daily.slackMin: de 0 a 240 minutos";
+            if (day.MinAgeYears is < 0 or > 120) return "Home.haul.daily.minAgeYears: de 0 a 120";
+        }
+
         for (int i = 0; i < haul.Fleet.Count; i++)
             if (haul.Vehicle(haul.Fleet[i]) is null) return $"Home.haul.fleet[{i}]: veículo '{haul.Fleet[i]}' não existe em Home.haul.vehicles";
         for (int i = 0; i < catalog.Items.Count; i++)

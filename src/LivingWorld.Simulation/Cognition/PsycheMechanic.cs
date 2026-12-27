@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -96,6 +97,7 @@ public static class PsycheMechanic
             ? Add(now.Loneliness, loneliness * (0.5 + p.Extroversion / 100.0))
             : Math.Max(0, now.Loneliness + loneliness);
         Store(world, npc, tick, grief, fear, anger, joy, shame, lonely);
+        if (world.Extraordinary.Enabled) LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Notice(world, npc, LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Emotion); // #825: a emoção ensina ou derruba uma forma já
     }
 
     private static double Add(double current, double amount) =>
@@ -156,13 +158,13 @@ public static class PsycheMechanic
 
     /// <summary>Grava uma lembrança e desperta as emoções do acontecimento (escala por proximidade do vínculo).</summary>
     public static void Experience(WorldState world, Npc npc, LifeEventKind kind, long other, long tick, double scale = 1.0,
-        LifeEventImpact? impactOverride = null)
+        LifeEventImpact? impactOverride = null, CellCoord? place = null)
     {
         var rules = world.NeedsRules.Psyche;
         if (!rules.Enabled || !npc.IsAlive) return;
         var impact = impactOverride ?? rules.ImpactOf(kind);
         int salience = (int)Math.Round(Math.Clamp(impact.Salience * scale, 0, 100));
-        Remember(world, npc, kind, other, tick, salience);
+        Remember(world, npc, kind, other, tick, salience, place);
         Feel(world, npc, tick, impact, scale);
         Imprint(rules, npc, kind, impact, salience);
         LivingWorld.Simulation.Objects.MoodMechanic.OnLife(world, npc, kind, other); // #262: o fato da vida também pode dar um momento do catálogo
@@ -181,13 +183,16 @@ public static class PsycheMechanic
     }
 
     /// <summary>Lembrança nova, ou reforço da que já existe do mesmo tipo com a mesma pessoa. Lembranças com a mesma pessoa
-    /// são reavivadas. A capacidade é limitada: as fracas somem e, cheia, a mais fraca dá lugar à nova se a nova for mais forte.</summary>
-    public static void Remember(WorldState world, Npc npc, LifeEventKind kind, long other, long tick, int salience)
+    /// são reavivadas. A capacidade é limitada: as fracas somem e, cheia, as fracas que se repetem se fundem em crença (#145); sem
+    /// repetição, a mais fraca dá lugar à nova se a nova for mais forte. <paramref name="place"/>: onde foi (só o perigo guarda lugar).</summary>
+    public static void Remember(WorldState world, Npc npc, LifeEventKind kind, long other, long tick, int salience, CellCoord? place = null)
     {
         var rules = world.NeedsRules.Psyche;
         if (!rules.Enabled || rules.MemoryCapacity == 0 || salience <= 0) return;
         int hpd = world.Calendar.HoursPerDay;
         var psyche = npc.Psyche ?? PsycheState.Empty;
+        var where = PlaceToKeep(world, npc, kind, place);
+        var beliefs = psyche.Beliefs;
         var kept = new List<EpisodicMemory>(Math.Min(rules.MemoryCapacity, psyche.Memories.Count + 1));
         bool merged = false;
         foreach (var memory in psyche.Memories)
@@ -198,7 +203,7 @@ public static class PsycheMechanic
             {
                 // reforço: a lembrança volta à força de agora mais o reforço, sem passar de 100
                 int boosted = (int)Math.Min(100, Math.Round(Math.Max(strength, salience) + rules.RehearsalBoost));
-                kept.Add(memory with { Salience = boosted, RehearsedTick = tick });
+                kept.Add(memory with { Salience = boosted, RehearsedTick = tick, Place = where ?? memory.Place, MarkedTick = (where ?? memory.Place) is null ? null : tick });
                 merged = true;
                 continue;
             }
@@ -215,7 +220,8 @@ public static class PsycheMechanic
 
         if (!merged)
         {
-            var fresh = new EpisodicMemory(kind, other, tick, salience, tick);
+            var fresh = new EpisodicMemory(kind, other, tick, salience, tick, where, where is not null && salience >= rules.ImprintSalience ? tick : null);
+            if (kept.Count >= rules.MemoryCapacity) beliefs = KnowledgeMechanic.Fuse(world, kept, beliefs, tick) ?? beliefs;
             if (kept.Count < rules.MemoryCapacity)
                 kept.Add(fresh);
             else
@@ -231,7 +237,15 @@ public static class PsycheMechanic
             }
         }
 
-        npc.SetPsyche(psyche with { Memories = kept.ToArray() });
+        npc.SetPsyche(psyche with { Memories = kept.ToArray(), Beliefs = beliefs });
+    }
+
+    /// <summary>#145: só o perigo prende a lembrança a um lugar, e nunca à própria casa (é para onde a pessoa volta de qualquer jeito).</summary>
+    private static CellCoord? PlaceToKeep(WorldState world, Npc npc, LifeEventKind kind, CellCoord? place)
+    {
+        if (place is not { } cell || KnowledgeCatalog.Of(kind) is not (KnowledgeKind.Danger or KnowledgeKind.Betrayal)
+            || !world.NeedsRules.Psyche.KnowledgeOrDefault.Enabled) return null;
+        return npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && home.Location == cell ? null : cell;
     }
 
     /// <summary>Força (0..100) da lembrança mais forte do tipo dado (e com a pessoa dada, se <paramref name="other"/> ≠ 0).</summary>
@@ -248,6 +262,8 @@ public static class PsycheMechanic
             if (memory.Kind == kind && (other == 0 || memory.Other == other))
                 best = Math.Max(best, StrengthOf(rules, memory, tick, world.Calendar.HoursPerDay));
         }
+        if (psyche.Beliefs is not null && kind == LifeEventKind.Famine) // #145: a fome que se repetiu virou crença de escassez
+            best = Math.Max(best, KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Scarcity, tick));
         return best;
     }
 
@@ -265,6 +281,9 @@ public static class PsycheMechanic
                     or LifeEventKind.Violence or LifeEventKind.Abandoned)
                 best = Math.Max(best, StrengthOf(rules, memory, tick, world.Calendar.HoursPerDay));
         }
+        if (psyche.Beliefs is not null) // #145: "não é de confiança", "é perigoso"
+            best = Math.Max(best, Math.Max(KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Betrayal, tick, other),
+                KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Danger, tick, other)));
         return best / 100.0;
     }
 
@@ -281,6 +300,7 @@ public static class PsycheMechanic
             if (memory.Kind is LifeEventKind.Betrayed or LifeEventKind.Robbed or LifeEventKind.Abandoned)
                 best = Math.Max(best, StrengthOf(rules, memory, tick, world.Calendar.HoursPerDay));
         }
+        if (psyche.Beliefs is not null) best = Math.Max(best, KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Betrayal, tick));
         return best / 100.0;
     }
 
@@ -314,6 +334,12 @@ public static class PsycheMechanic
             any = Math.Max(any, strength);
             for (int j = 0; j < household.Count; j++)
                 if (household[j].Id.Value == memory.Other) direct = Math.Max(direct, strength);
+        }
+        if (psyche.Beliefs is not null) // #145
+        {
+            any = Math.Max(any, KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Aid, tick));
+            for (int j = 0; j < household.Count; j++)
+                direct = Math.Max(direct, KnowledgeMechanic.StrongestBelief(world, psyche, KnowledgeKind.Aid, tick, household[j].Id.Value));
         }
         return Math.Max(direct, 0.3 * any) / 100.0;
     }

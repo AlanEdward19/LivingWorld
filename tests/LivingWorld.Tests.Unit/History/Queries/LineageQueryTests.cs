@@ -62,6 +62,7 @@ public class LineageQueryTests
     {
         var world = EmptyWorld();
         var npc = AddNpc(world, new NpcId(1));
+        npc.Die(WorldDate.FromHours(Calendar, 100));
         world.AddFact(new Fact(new FactId(1), 100, WorldEventKind.Death, [npc.Id], null, 0.9, npc.Id.Value.ToString()));
 
         var result = LineageQuery.ReconstructFrom(npc.Id, world);
@@ -145,6 +146,7 @@ public class LineageQueryTests
             npcId.Value.ToString()));
         if (deathTick is long death)
         {
+            world.FindNpc(npcId)!.Die(WorldDate.FromHours(Calendar, death));
             world.AddFact(new Fact(
                 world.NextFactIdAndAdvance(),
                 death,

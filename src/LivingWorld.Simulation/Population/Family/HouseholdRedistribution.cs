@@ -18,11 +18,14 @@ public static class HouseholdRedistribution
             .Select(id => world.FindNpc(id))
             .Where(n => n is { IsAlive: true })
             .Cast<Npc>()
+            .Where(n => !(world.Crime?.Court?.AwayFromHome(n.Id.Value) ?? false)
+                && LivingWorld.Simulation.Crime.CellNursling.CellOf(world, n, now.TotalHours) is null // #165: o preso segue dono da casa; #1258: e o lactente está com ela
+                && !StrandedChildren.Holds(world, n)) // #201: a que ficou só na rua espera ser achada
             .ToList();
 
         foreach (var child in survivors)
         {
-            household.RemoveMember(child.Id);
+            HouseholdHead.Leave(world, household, child);
             if (LeastBurdenedRelativeHousehold(world, child, lifeStageRules, now) is { } targetId)
             {
                 var target = world.FindHousehold(targetId)!;
@@ -31,19 +34,22 @@ public static class HouseholdRedistribution
             }
             else if (!OrphanCareSystem.TryTakeIn(world, ctx, child, detach: false))
                 CreateUnitaryHousehold(world, child);
+            if (world.Crime?.Court is { Custody.Count: > 0 } && child.Household is { } host)
+                LivingWorld.Simulation.Crime.CourtCustody.Entrust(world, child, household, host); // #165: volta quando quem está preso sair
         }
 
         HouseholdCleanup.DissolveIfEmpty(world, ctx, household);
     }
 
     internal static bool HasLivingAdultOrElder(
-        WorldState world, Household household, LifeStageRules lifeStageRules, WorldDate now) =>
-        household.Members.Any(id =>
-        {
-            var npc = world.FindNpc(id);
-            return npc is { IsAlive: true }
-                && lifeStageRules.LifeStageOf(npc.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder;
-        });
+        WorldState world, Household household, LifeStageRules lifeStageRules, WorldDate now)
+    {
+        for (int i = 0; i < household.Members.Count; i++)
+            if (world.FindNpc(household.Members[i]) is { IsAlive: true } npc
+                && !(world.Crime?.Court?.AwayFromHome(npc.Id.Value) ?? false) // #165: quem está preso ou em asilo não cuida da casa
+                && lifeStageRules.LifeStageOf(npc.AgeYears(now)) is LifeStage.Adult or LifeStage.Elder) return true;
+        return false;
+    }
 
     /// <summary>Órfãos se repartem entre os parentes (AD-136): cada criança vai para a casa de parente com menos gente
     /// naquele momento (desempate pela ordem de parentesco), então irmãos podem ir para casas diferentes, como acontecia.</summary>
@@ -53,7 +59,13 @@ public static class HouseholdRedistribution
         Household? best = null;
         foreach (var relativeId in CandidateRelativeIds(child, world, lifeStageRules, now))
         {
-            if (world.FindNpc(relativeId) is not { IsAlive: true, Household: { } householdId }) continue;
+            if (world.FindNpc(relativeId) is not { IsAlive: true, Service: null, Household: { } householdId } relative) continue; // #192: a casa em que o irmão serve não é da família
+            if (world.Crime?.Court?.AwayFromHome(relativeId.Value) ?? false) continue; // #165: quem está preso não acolhe
+            if (relative.ControllerId is not null) // #923, #955: acolher é de quem conduz
+            {
+                LivingWorld.Simulation.Players.LifeOfferActs.AskOrphan(world, relative, child);
+                continue;
+            }
             if (world.FindHousehold(householdId) is not { } home) continue;
             if (best is null || home.Members.Count < best.Members.Count) best = home;
         }

@@ -99,7 +99,7 @@ public static class CareerViews
                     (mates ??= []).Add(new MateView(mate.Id.Value, mate.GivenName, true, trip.BackMs, CareerWork.Clock(world, trip.BackMs)));
         return job is null && bills.Count == 0 && notices.Count == 0 && listings.Count == 0 && !ledger.HasAccount(npc.Household?.Value ?? -1) ? null
             : new CareerView(job, bills, notices, listings, catalog.Rules.DayNames, LivingWorld.Simulation.Objects.CriticalNeeds.StopKindsFor(world, npc, catalog.Rules.StopKinds), mates,
-                LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is null ? null : LivingWorld.Simulation.Objects.CriticalNeeds.FreeWill(world, npc), // #268: o livre-arbítrio do corpo (ligar e desligar no HUD)
+                LivingWorld.Simulation.Objects.CriticalNeeds.RulesOf(world) is null ? null : LivingWorld.Simulation.Objects.CriticalNeeds.FreeWillOn(world, npc), // #268: o livre-arbítrio do corpo (ligar e desligar no HUD)
                 catalog.Rules.HoldKinds, // #270: os avisos que ficam mais tempo na tela (desfecho da entrevista, falta ao turno)
                 LivingWorld.Simulation.Objects.FoodSpoilage.ViewOf(world, npc), // #322: a despensa (fresco, passando, estragado) e a conta da comida da casa
                 CareerWork.ErrandOf(world, npc) is { } away ? new ErrandView(away.Kind, away.BackMs, CareerWork.Clock(world, away.BackMs), away.Place) : null, // #298: a ida fora do mapa do corpo

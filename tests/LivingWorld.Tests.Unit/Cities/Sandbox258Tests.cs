@@ -53,6 +53,7 @@ public class Sandbox258Tests
         Assert.True(service.SetTickDelta(world, "alan", Fine).IsSuccess);
         var body = Marina(world);
         Assert.True(service.Incarnate(world, body.Id, "alan", PossessionMode.Full).IsSuccess);
+        LivingWorld.Simulation.Objects.CriticalNeeds.SetFreeWill(world, body, false); // #372: parada até a ordem do teste; sem carreiras no catálogo o corpo livre também se cuida sozinho
         var home = world.FindBuilding(world.Households.First().Dwelling!.Value)!;
         var door = PlayerGround.DoorOf(home)!.Value;
         body.MoveTo(door.Door, 0);
@@ -172,9 +173,9 @@ public class Sandbox258Tests
     {
         var (world, _, service, body) = Playing(full: true);
         var market = Market(world);
-        var doorstep = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Doorstep;
-        body.MoveTo(doorstep, 0);
-        body.SetFine(new FinePose(doorstep.X * FinePose.PerCell + 500, doorstep.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
+        var counter = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Door; // #468: a loja tem 7,5 × 9 m: compra-se dentro dela
+        body.MoveTo(counter, 0);
+        body.SetFine(new FinePose(counter.X * FinePose.PerCell + 500, counter.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
         var home = world.Households.First();
         long cash = Coins(world), food = Total(world, Food), price = market.Prices[Food];
         long wallet = body.Wallet.Amount, pantry = home.Stock.GetValueOrDefault(Food), stock = market.Stock.GetValueOrDefault(Food), till = market.Treasury.Amount;
@@ -197,9 +198,9 @@ public class Sandbox258Tests
     {
         var (world, _, service, body) = Playing(full: true);
         var market = Market(world);
-        var doorstep = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Doorstep;
-        body.MoveTo(doorstep, 0);
-        body.SetFine(new FinePose(doorstep.X * FinePose.PerCell + 500, doorstep.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
+        var counter = PlayerGround.DoorOf(world.FindBuilding(market.Building!.Value)!)!.Value.Door; // #468: a loja tem 7,5 × 9 m: compra-se dentro dela
+        body.MoveTo(counter, 0);
+        body.SetFine(new FinePose(counter.X * FinePose.PerCell + 500, counter.Y * FinePose.PerCell + 500, 0, 0, world.CurrentDate.TotalMilliseconds));
         body.TryDebitWallet(new LivingWorld.Domain.Shared.Money(body.Wallet.Amount));
         long food = Total(world, Food);
         var stall = PlayerService.Reach(world, "alan")!.Single(o => o.Kind == "stall");
@@ -245,9 +246,15 @@ public class Sandbox258Tests
         Assert.Equal(2, home.Stock.GetValueOrDefault(Meal)); // e a faz refeição, uma por uma (nada vira dois)
         double before = body.HungerAt(world.CurrentDate.TotalHours);
         Assert.True(service.Interact(world, "alan", "object", Offer(world, "Mesa").Id, "use:meal").IsSuccess);
-        Run(world, clock, 40 * 60_000);
+        bool mate = false; // #372: sem carreiras no catálogo o Rafael também vive a rotina dele e pode sentar para o café com ela: come a outra porção
+        for (int i = 0; i < 80; i++)
+        {
+            Run(world, clock, 30_000);
+            mate |= Rafael(world).BodyTask is { Use: "meal" };
+        }
+
         Assert.True(body.HungerAt(world.CurrentDate.TotalHours) > before + 40);
-        Assert.Equal(1, home.Stock.GetValueOrDefault(Meal));
+        Assert.Equal(mate ? 0 : 1, home.Stock.GetValueOrDefault(Meal)); // um prato por pessoa que comeu
     }
 
     [Fact]
@@ -326,7 +333,7 @@ public class Sandbox258Tests
             if (ground.PavingAt(i) == GroundSurface.Gravel) sidewalk++;
         Assert.True(sidewalk >= 20, $"calçada pequena: {sidewalk}");
         var roads = StreetViews.ByCity(world).Values.Single();
-        Assert.Contains(roads, r => r.Surface == StreetSurface.Paved && r.Cell.Y == 12);
+        Assert.Contains(roads, r => r.Surface == StreetSurface.Paved && r.Cell.Y == world.ActiveCities().Single().Location.Y);
 
         var (bare, _) = Load(r => r["CityLayout"]!["Streets"] = new JsonObject());
         var plain = bare.Ground!;

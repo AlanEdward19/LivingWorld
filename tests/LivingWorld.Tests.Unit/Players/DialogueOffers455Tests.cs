@@ -213,7 +213,7 @@ public class DialogueOffers455Tests
     [Fact]
     public void A_world_without_the_dialogue_block_keeps_plain_lines_and_a_bad_line_names_the_field()
     {
-        var (world, _, body, helena) = Playing("Helena", edit: r => r["CatalogExtends"] = new JsonArray("home-life", "moods", "careers", "home-build", "clothes")); // sem vida social
+        var (world, _, body, helena) = Playing("Helena", edit: r => LivingWorld.Tests.Unit.Cities.SandboxFixtures.WithoutFaith(r)["CatalogExtends"] = new JsonArray("home-life", "moods", "careers", "home-build", "clothes")); // sem vida social (nem a fé, #305)
         Assert.Null(world.ObjectCatalog!.Social);
         var plain = Offer(world, body, helena);
         Assert.Equal(["greet", "news", "help", "offer-help", "bye"], Ids(plain)); // as falas de sempre, só conversa

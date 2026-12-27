@@ -15,7 +15,15 @@ public static class Resolver
 {
     public static ResolutionResult Resolve(int difficulty, int modifiers, VarianceProfile profile, WorldRng rng)
     {
-        var roll = Draw(profile.Kind, rng);
+        return Judge(Draw(profile.Kind, rng), difficulty, modifiers, profile);
+    }
+
+    /// <summary>A chance de cada resultado no d20 (perfil dramático), pela mesma régua de <see cref="Resolve"/>: para mostrar o risco sem rolar.</summary>
+    public static double D20Chance(ResolutionResult result, int difficulty, int modifiers, VarianceProfile profile) =>
+        Enumerable.Range(1, 20).Count(face => Judge(new Roll(face, face == 1, face == 20, false), difficulty, modifiers, profile) == result) / 20.0;
+
+    private static ResolutionResult Judge(Roll roll, int difficulty, int modifiers, VarianceProfile profile)
+    {
         int margin = roll.Total + modifiers - difficulty;
 
         if (profile.Kind == VarianceProfileKind.Dramatico)

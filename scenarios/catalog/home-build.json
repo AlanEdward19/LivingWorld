@@ -1083,6 +1083,7 @@
     "car"
    ],
    "choice": {"walkMaxMin": 20, "idleCoinsPerHour": 4, "stayMin": 5, "waitHours": 30},
+   "daily": {"minWalkMin": 12, "shortWalkMin": 5, "loadUnits": 10, "parkMin": 2, "streetMps": 4, "callWalkMin": 25, "slackMin": 10, "minAgeYears": 18},
    "heft": {
     "freezer": {"kg": 40, "liters": 450},
     "sofa": {

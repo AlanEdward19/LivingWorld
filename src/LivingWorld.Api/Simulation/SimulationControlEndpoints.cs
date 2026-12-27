@@ -26,16 +26,18 @@ public sealed record SetObserverSpeedRequest(int? Speed);
 /// velocidade do laço nesse modo, <see cref="TimeScale"/> a escala do mundo com jogador e <see cref="PlayersPresent"/> quantos jogam.
 /// #535 (AD-391): a régua do tempo, a mesma em todo modo: <see cref="Speeds"/> (vezes o tempo real; 1× = 1 s de jogo por s), o degrau em
 /// vigor <see cref="Speed"/> (−1 = o pulo, em horas por segundo) e quantas horas por segundo o pulo corre (<see cref="SkipHoursPerSecond"/>).
+/// #912: <see cref="Incursion"/> é verdadeiro enquanto este mundo colide com outro, e nulo fora disso.
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
     string? PausedBy = null, string? PauseReason = null, long? PausedAtTick = null, long? PauseMaxTicks = null,
     string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
-    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null);
+    IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
-/// auditoria e a pausa tem o teto padrão de <see cref="SimulationHost.DefaultAdminPauseDays"/> dias. Só <c>status</c> é
-/// aberto. <c>step</c> só faz sentido pausado (409 caso contrário) e avança o mundo canônico chamando
+/// auditoria. A pausa dura até quem a pediu continuar (#1033): ler o <c>status</c> com o token é o sinal de que o cliente está lá, e só
+/// <see cref="SimulationHost.SilentClientHours"/> h reais sem nenhum a soltam. Só <c>status</c> é aberto. <c>step</c> só faz sentido pausado (409 caso contrário) e avança o mundo canônico chamando
 /// <see cref="WorldClock.Tick"/> diretamente, o mesmo relógio que o loop de tempo real dirige.</summary>
 public static class SimulationControlEndpoints
 {
@@ -46,8 +48,8 @@ public static class SimulationControlEndpoints
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
             long tick = worldHost.Current.CurrentDate.TotalHours;
-            long cap = worldHost.Current.Calendar.HoursPerDay * SimulationHost.DefaultAdminPauseDays;
-            host.PauseFor(access.Actor, "pausa pelo cliente", cap, tick);
+            long cap = SimulationHost.SilentClientHours;
+            host.PauseFor(access.Actor, "pausa pelo cliente", cap, tick, whileSignalled: true);
             audit.Append(BranchId.Root, tick, access.Actor, "world.pause", "world", $"reason=pausa pelo cliente;maxTicks={cap}");
             return Results.Ok();
         });
@@ -95,10 +97,13 @@ public static class SimulationControlEndpoints
             LivingWorld.Api.Players.PlayerCommandGateway gateway) =>
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Step só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
                 // AD-197c: o passo entra no registro do jogador (o replay o reproduz); uma hora, como sempre
                 var reply = gateway.Advance(access.Actor, 1, LivingWorld.Domain.Shared.WorldMillis.HourTick);
@@ -113,13 +118,27 @@ public static class SimulationControlEndpoints
             LivingWorld.Api.Players.PlayerCommandGateway gateway) =>
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
+            library.Settling?.Invoke(); // #691: o que um universo parado vive hoje acaba antes
             lock (library.Gate)
             {
                 if (!host.IsPaused)
                     return Results.Conflict("Avanço anual só é permitido com a simulação pausada.");
+                if (library.Waits?.Invoke() == true)
+                    return Results.Conflict(LivingWorld.Api.Multiverse.MultiverseService.BusyError);
 
-                var reply = gateway.Advance(access.Actor, worldHost.Current.Calendar.HoursPerYear, LivingWorld.Domain.Shared.WorldMillis.HourTick);
-                if (!reply.Ok) return Results.BadRequest(reply.Error);
+                // #695: com linhas do tempo, o ano vai mês a mês e cada virada fica gravada: dá para voltar a ela
+                var calendar = worldHost.Current.Calendar;
+                bool lines = worldHost.Current.Multiverse is not null;
+                long left = calendar.HoursPerYear;
+                while (left > 0)
+                {
+                    long now = worldHost.Current.CurrentDate.TotalHours; // até a virada, e não um mês contado de agora: só a virada a poda guarda
+                    long stretch = lines ? Math.Min(left, calendar.HoursPerMonth - now % calendar.HoursPerMonth) : left;
+                    var reply = gateway.Advance(access.Actor, stretch, LivingWorld.Domain.Shared.WorldMillis.HourTick);
+                    if (!reply.Ok) return Results.BadRequest(reply.Error);
+                    if (lines) library.Save(worldHost.Current);
+                    left -= stretch;
+                }
                 loop.PublishDeltas();
                 audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.advance-year", "world", "");
                 return Results.Ok();
@@ -151,8 +170,9 @@ public static class SimulationControlEndpoints
             return Results.Ok(new { speed = request.Speed });
         });
 
-        app.MapGet("/simulation/status", (SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
+        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
         {
+            if (host.IsPaused && AdminEndpoints.Authorize(http, config) is not null) host.SignalPause(); // #1033: o cliente que tem o relógio segue lá
             // #256: o ritmo é o que o motor adotaria AGORA (quem possui, troca ou entra muda o ritmo antes do próximo ciclo do laço): o
             // cliente relê o status logo depois de possuir e não extrapola o relógio na velocidade do ritmo velho.
             var world = worldHost.Current;
@@ -175,7 +195,19 @@ public static class SimulationControlEndpoints
                 host.EffectiveSpeed(world),
                 world.Players.Time.SpeedList,
                 host.Rung(world, players),
-                host.SkipHoursPerSecond(world)));
+                host.SkipHoursPerSecond(world),
+                host.WorldScale(world, players),
+                InCollision(world) ? true : null));
         });
+    }
+
+    /// <summary>#912: este mundo colide com outro agora? O cliente só pergunta pela incursão quando o status, que ele já lê, diz que há uma. Lê por índice: o laço pode acrescentar
+    /// uma enquanto isto corre.</summary>
+    private static bool InCollision(WorldState world)
+    {
+        if (world.Multiverse?.Incursions is not { } all) return false;
+        for (int i = 0; i < all.Count; i++)
+            if (!all[i].Over) return true;
+        return false;
     }
 }

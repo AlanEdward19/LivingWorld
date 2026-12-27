@@ -158,6 +158,13 @@ public static class PlayerEndpoints
             return gateway.Reach(playerId) is { } offers ? Results.Ok(new { offers }) : Results.NotFound(new { error = "not_found: jogador não controla nenhum NPC" });
         });
 
+        // #956: a pose sem comando: o cliente a relê quando o motor leva o corpo sem ordem (nada muda no mundo nem entra no registro)
+        app.MapGet("/players/{playerId}/pose", (HttpContext http, string playerId) =>
+        {
+            if (Identify(http, tokens, policy.Required, playerId) is { } refused) return refused;
+            return gateway.Pose(playerId) is { } pose ? Results.Ok(pose) : Results.NotFound(new { error = "not_found: jogador não controla nenhum NPC" });
+        });
+
         // #248: a máscara de passos ao redor do corpo (a regra do chão do motor) para o cliente prever o passo com a mesma regra
         app.MapGet("/players/{playerId}/ground", (HttpContext http, string playerId, int? r) =>
         {

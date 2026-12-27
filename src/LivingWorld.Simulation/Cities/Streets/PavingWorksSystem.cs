@@ -133,7 +133,7 @@ public static class PavingTechnique
             var axes = new int[rules.AxisCount];
             for (int i = 0; i < axes.Length; i++)
                 axes[i] = Math.Clamp(levels[i % levels.Length] + (int)Math.Floor(rng.NextDouble() * 5) - 2, 0, max);
-            var culture = people[0].Culture;
+            var culture = LivingWorld.Simulation.Cultures.CultureMechanic.DominantOf(world, city.Id, people[0].Culture);
             string trial = $"{culture.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}|{string.Join('.', axes)}";
             // AD-184: o trecho de teste é obra com turma no trecho mais passado (o tesouro paga o jornal); sem a regra, o prazo de antes
             if (world.StreetRules.PrototypeIsWork && busiest >= 0)

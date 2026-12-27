@@ -2,6 +2,7 @@ extends RefCounted
 ## Leitura da projeção do observável (AD-170, ADR-0047 etapa 2) para o formato local do cliente. Só converte o que o servidor
 ## manda (snapshot e delta); nenhuma regra de simulação, nenhum valor inventado: campo ausente vira vazio/zero.
 const WorldTime := preload("res://Contract/world_time.gd")
+const LoosePath := preload("res://Scenes/loose/loose_path.gd")
 
 
 static func cell_of(value: Variant) -> Vector2i:
@@ -40,6 +41,18 @@ static func route(list: Variant) -> Array:
 		if value is Dictionary and value.get("x") != null and value.get("y") != null:
 			out.append(Vector2i(int(value.x), int(value.y)))
 	return out if out.size() >= 2 else []
+
+
+## `npc.postRoute` (#653): o caminho a pé da entrada do lugar de trabalho ao posto. Vêm só os cantos: entre dois, anda-se reto ou na diagonal.
+static func post_route(list: Variant) -> Array:
+	var corners := route(list)
+	var out: Array = corners.slice(0, 1)
+	for i in range(1, corners.size()):
+		var go: Vector2i = corners[i] - corners[i - 1]
+		var one := Vector2i(signi(go.x), signi(go.y))
+		for k in maxi(absi(go.x), absi(go.y)):
+			out.append(corners[i - 1] + one * (k + 1))
+	return out
 
 
 ## `npc.routeOver` (AD-185): índices de `route` que passam por cima (escada, laje, telhado); fora da rota é descartado.
@@ -87,10 +100,43 @@ static func observable(raw: Variant) -> Dictionary:
 		"dominant": _s(raw, "dominantEmotion", "") if raw.get("dominantEmotion") != null else "",
 		"mourning": _b(raw, "mourning", false), "carried": carried,
 		"combat": _s(raw, "combat", "") if raw.get("combat") != null else "", # #234: reação de briga em curso (omitida sem briga)
-		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0)} if held is Dictionary else {},
+		"held": {"item_id": _i(held, "itemId", 0), "design_id": _i(held, "designId", 0),
+			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)
+		"blur": raw.get("blur") == true, # #1163: corre rápido demais para o olho comum
+		"thrown": LoosePath.parse(raw.get("thrown")), # #1192: o trajeto de quem um impacto move ({} de pé)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
 	}
+
+
+## #692: `NpcVisual.power` {manifested, formId, charge 0..1, energy, energyMax, casts[], air?} (#687, ADR-0073). Bloco ausente = {}.
+static func power(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return {}
+	var casts: Array = []
+	for cast in raw.get("casts", []) if raw.get("casts") is Array else []:
+		if cast is Dictionary and cast.get("effectId") is String:
+			casts.append({"effect": cast.effectId, "start": _i(cast, "startMs", 0), "duration": _f(cast, "durationMs", 0.0),
+				"release": _f(cast, "releaseMs", 0.0), "hit": _f(cast, "hitMs", 0.0), "hit_at": _spot(cast.get("hitAt")), # quando sai, quando e onde bate (célula com fração e altura em metros)
+				"target": _int_or(cast.get("targetNpcId")), "cell": cell_of(cast.get("targetCell")), "has_cell": cast.get("targetCell") is Dictionary})
+	var air: Variant = raw.get("air")
+	return {"manifested": _b(raw, "manifested", false), "form": _s(raw, "formId"), "charge": clampf(_f(raw, "charge", 0.0), 0.0, 1.0),
+		"energy": _f(raw, "energy", 0.0), "energy_max": _f(raw, "energyMax", 0.0), "casts": casts, "air": _air(air) if air is Dictionary else {}}
+
+
+## O corpo fora do chão: `kind` flight (altura do motor), leap ou tether (arco de `start` a `end`, em ms de mundo, com o ápice em metros, a
+## altura da saída e o ponto em que o fio prende). `route` + `route_heights`: a viagem voando de um NPC, célula a célula.
+static func _air(raw: Dictionary) -> Dictionary:
+	return {"kind": _s(raw, "kind"), "height": maxf(_f(raw, "height", 0.0), 0.0), "start": _f(raw, "startMs", 0.0), "end": _f(raw, "endMs", 0.0),
+		"apex": maxf(_f(raw, "apex", 0.0), 0.0), "anchor": _int_or(raw.get("anchorBuildingId")),
+		"from_height": maxf(_f(raw, "fromHeight", 0.0), 0.0), "to_height": maxf(_f(raw, "toHeight", 0.0), 0.0), "hold": _spot(raw.get("anchor"), "height"),
+		"power": _s(raw, "powerId"), "to": cell_of(raw.get("toCell")) if raw.get("toCell") is Dictionary else null,
+		"route": (raw.get("route") if raw.get("route") is Array else []).map(cell_of), "route_heights": _floats(raw.get("routeHeights"))}
+
+
+## Um ponto do motor: x e y do mapa em células com fração, a altura em metros -> Vector3(x, altura, y).
+static func _spot(raw: Variant, high: String = "h") -> Variant:
+	return Vector3(_f(raw, "x", 0.0), _f(raw, high, 0.0), _f(raw, "y", 0.0)) if raw is Dictionary else null
 
 
 ## `actionTarget` {kind, id} (só trabalho, sono e conversa com o cônjuge vêm do motor); vazio se não há.
@@ -163,7 +209,7 @@ static func leaving(raw: Dictionary) -> Dictionary:
 		"household_id": _int_or(raw.get("householdId")), "heir_household_id": _int_or(raw.get("heirHouseholdId")),
 		"tick": WorldTime.hours_of(raw, "atMs"), "units": _i(raw, "units", 0), "item_id": _int_or(raw.get("itemId")),
 		"design_id": _int_or(raw.get("designId")), "fetcher_id": _int_or(raw.get("fetcherId")),
-		"carrier_id": _int_or(raw.get("carrierId"))}
+		"carrier_id": _int_or(raw.get("carrierId")), "fell_ms": float(raw.fellMs) if raw.get("fellMs") != null else -1.0}
 
 
 ## Peça inventada: casa dona, quem leva, onde está, à venda; forma e material da peça raiz (o resto em /designs/{id}).

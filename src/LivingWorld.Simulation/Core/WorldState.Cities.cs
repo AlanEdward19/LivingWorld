@@ -28,6 +28,9 @@ public sealed partial class WorldState
     {
         _cities.Add(city);
         _cityById[city.Id] = city;
+        // #115: quem funda leva o jeito de viver da cidade-mãe
+        if (city.Culture.Values is null && city.FoundedFromCityId is { } from && FindCity(from)?.Culture is { Values: { } values } mother)
+            city.SetCulture(mother with { Values = [.. values], YearsApart = 0 });
     }
 
     public void AddBuilding(Building building)
@@ -42,6 +45,36 @@ public sealed partial class WorldState
 
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
+
+    /// <summary>#296: de quem dirige à casa do carro (<see cref="LivingWorld.Simulation.Objects.DailyCar"/>); fora do estado salvo, refeito dos prédios.</summary>
+    internal Dictionary<long, LivingWorld.Domain.Shared.BuildingId>? CarsOut;
+
+    /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
+    internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
+
+    private CityBuildings? _buildingsByCity;
+
+    /// <summary>#921: os prédios da cidade, em ordem de id. Índice refeito quando o conjunto de prédios ou a cidade de algum muda (<see cref="BuildingsStamp"/>,
+    /// <see cref="Building.LayoutVersion"/>). Volátil: sai do estado canônico.</summary>
+    internal IReadOnlyList<Building> BuildingsIn(CityId city)
+    {
+        long stamp = BuildingsStamp, layout = Building.LayoutVersion; // lidos antes de montar: a mudança no meio da montagem refaz na próxima pergunta
+        var index = _buildingsByCity;
+        if (index is null || index.Stamp != stamp || index.Layout != layout)
+        {
+            var byCity = new Dictionary<CityId, List<Building>>();
+            foreach (var building in _buildings.OrderBy(b => b.Id.Value))
+            {
+                if (!byCity.TryGetValue(building.City, out var list)) byCity[building.City] = list = [];
+                list.Add(building);
+            }
+            _buildingsByCity = index = new CityBuildings(stamp, layout, byCity);
+        }
+
+        return index.ByCity.TryGetValue(city, out var found) ? found : [];
+    }
+
+    private sealed record CityBuildings(long Stamp, long Layout, Dictionary<CityId, List<Building>> ByCity);
 
     /// <summary>AD-184: o canteiro de uma obra abandonada sai do mundo (o lote volta a ser livre).</summary>
     internal void RemoveBuilding(Building building)
@@ -67,6 +100,12 @@ public sealed partial class WorldState
     /// permanece em <c>AdoptedBy</c>; <c>OriginCity</c> segue apontando a filha (história).</summary>
     internal IReadOnlyList<int> MergeCityInto(City daughter, City mother)
     {
+        History.Towns.TownHistory.BeforeMerge(this, daughter.Id);
+        if (daughter.Culture.Values is { } theirs && mother.Culture.Values is { } ours) // #115: média pela população das duas
+        {
+            long a = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, mother.Id)), b = LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, daughter.Id);
+            mother.SetCulture(mother.Culture with { Values = [.. ours.Select((v, i) => (int)((v * a + theirs[i] * b) / (a + b)))] });
+        }
         foreach (var building in _buildings.Where(building => building.City == daughter.Id).OrderBy(building => building.Id.Value))
             building.JoinCity(mother.Id);
         foreach (var workplace in _workplaces.Where(workplace => workplace.City == daughter.Id).OrderBy(workplace => workplace.Id.Value))
@@ -89,6 +128,8 @@ public sealed partial class WorldState
         {
             foreach (var work in ground.Builds) // AD-184: a obra encomendada segue a cidade
                 if (work.City == daughter.Id.Value) work.City = mother.Id.Value;
+            foreach (var well in ground.Wells ?? []) // #194: o poço também
+                if (well.City == daughter.Id.Value) well.City = mother.Id.Value;
             ground.SiteIndex = null;
         }
 

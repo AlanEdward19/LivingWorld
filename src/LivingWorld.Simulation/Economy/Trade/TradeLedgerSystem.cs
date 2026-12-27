@@ -8,9 +8,9 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Economy.Trade;
 
-/// <summary>Primeiro contato de compra: quem comprou e quem estava atendendo a oficina. Fila volátil, esvaziada a cada
+/// <summary>Primeiro contato de compra: quem comprou e quem estava atendendo a oficina. Fila fora do hash, esvaziada a cada
 /// hora; só o primeiro contato de cada par chega aqui, então o log de eventos cresce com os pares, não com as compras.</summary>
-internal readonly record struct TradeContact(NpcId Buyer, NpcId Attendant, WorkplaceId Workplace, int ResourceId, long Value);
+public readonly record struct TradeContact(NpcId Buyer, NpcId Attendant, WorkplaceId Workplace, int ResourceId, long Value);
 
 /// <summary>Livro de trocas, <c>Hourly</c>: grava o evento <see cref="WorldEventKind.Trade"/> dos primeiros contatos
 /// comprador–atendente e, na virada do dia, compacta em mês os dias que saíram da janela de detalhe. A soma de cada compra

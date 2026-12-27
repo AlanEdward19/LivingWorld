@@ -54,7 +54,7 @@ func test_the_observer_the_village_and_the_sandbox_have_the_same_keys_and_labels
 	village.set_speed(VILLAGE)
 	var sandbox := PlayerFrame.new()
 	sandbox.set_speed(SANDBOX)
-	var labels := func(frame) -> Array: return frame.speed_buttons.slice(1).map(func(b): return String(b.text))
+	var labels := func(frame) -> Array: return frame.speed_values.slice(1).map(func(v): return frame.speed_text(int(v)))
 
 	eq(watched, ["1×", "3×", "10×", "60×", "300×", "Pular"] as Array, "o observador mostra a régua do motor, com o pulo")
 	eq(labels.call(village), watched, "o jogador da Vila tem os mesmos rótulos")
@@ -78,12 +78,12 @@ func test_one_times_is_real_time_in_every_mode_and_the_rate_comes_from_the_engin
 	var frame := PlayerFrame.new()
 	frame.set_speed(VILLAGE)
 	var watched: String = panel.speed_picker.get_item_tooltip(0)
-	var played: String = frame.speed_buttons[1].tooltip_text
+	var played: String = frame.speed_entries()[1].tip
 	check("1 s de jogo por segundo" in watched and "tempo real" in watched, "observador: %s" % watched)
 	eq(played, watched, "o 1× do jogador diz o mesmo")
-	check("5 min de jogo por segundo" in frame.speed_buttons[5].tooltip_text, frame.speed_buttons[5].tooltip_text)
+	check("5 min de jogo por segundo" in frame.speed_entries()[5].tip, frame.speed_entries()[5].tip)
 	check("1 h de jogo por segundo" in panel.speed_picker.get_item_tooltip(5), "o ritmo ocioso do motor (1 h por tick, 1 tick/s): %s" % panel.speed_picker.get_item_tooltip(5))
-	check("8 h de jogo por segundo" in frame.speed_buttons[6].tooltip_text, "o pulo do jogador corre o que o motor diz: %s" % frame.speed_buttons[6].tooltip_text)
+	check("8 h de jogo por segundo" in frame.speed_entries()[6].tip, "o pulo do jogador corre o que o motor diz: %s" % frame.speed_entries()[6].tip)
 	eq(TimeRuler.rate_text(1, {"timeScale": 12.0}), "12 s", "um mundo em escala 12: 1× são 12 s de jogo por segundo, nos dois modos")
 	frame.free()
 	panel.queue_free()
@@ -108,10 +108,10 @@ func test_the_skip_rung_accelerates_and_any_other_rung_ends_the_skip() -> void:
 
 	await hud.set_speed(TimeRuler.SKIP)
 	eq(transport.count_calls("POST /players/p-1/accelerate"), 1, "o Pular pede o pulo ao motor")
-	eq(hud.frame.speed_buttons[6].button_pressed, true, "e fica marcado enquanto o tempo pula")
+	eq(hud.frame.speed_entries()[6].on, true, "e fica marcado enquanto o tempo pula")
 	await hud.set_speed(3)
 	eq([transport.count_calls("POST /players/p-1/wake"), transport.count_calls("POST /players/p-1/speed")], [1, 1], "um número encerra o pulo e pede a velocidade")
-	eq(hud.frame.speed_buttons[2].button_pressed, true, "o 3× fica marcado")
+	eq(hud.frame.speed_entries()[2].on, true, "o 3× fica marcado")
 	hud.frame.queue_free()
 	hud.queue_free()
 

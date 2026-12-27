@@ -17,7 +17,7 @@ public static class MovementCost
         double distance = Math.Sqrt(dx * dx + dy * dy);
 
         double terrainFactor = (map.Cost.WeightOf(from.Terrain) + map.Cost.WeightOf(to.Terrain)) / 2.0;
-        double climb = Math.Max(0, to.Altitude - from.Altitude) * map.Cost.AltitudeWeight;
+        double climb = Math.Max(0, map.ClimbHeight(to) - map.ClimbHeight(from)) * map.ClimbWeight; // #308: em metros quando o mapa tem relevo contínuo
 
         return map.Cost.Base * distance * terrainFactor + climb;
     }

@@ -89,10 +89,12 @@ func rebuild(store) -> void:
 		material.albedo_color = Color(1.0, 0.8, 0.3, 0.35)
 		material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		plane.material_override = material
-		plane.position = Vector3(bounds.position.x + bounds.size.x / 2.0, 0.03, bounds.position.y + bounds.size.y / 2.0)
+		plane.position = Vector3(bounds.position.x + bounds.size.x / 2.0, 0.03 + Grid.lift_of(info.location), bounds.position.y + bounds.size.y / 2.0)
+		plane.name = "CityPlane"
+		plane.visible = not Grid.hilly() # #308: a chapa plana cortaria a encosta; lá o contorno, que segue o chão, basta
 		root.add_child(plane)
 		root.add_child(_outline(bounds))
-		root.add_child(_mark(Vector3(info.location.x + 0.5, 0.0, info.location.y + 0.5)))
+		root.add_child(_mark(Vector3(info.location.x + 0.5, Grid.lift_of(info.location), info.location.y + 0.5)))
 		var label := Label3D.new()
 		label.name = "CityLabel"
 		label.text = label_text(info)
@@ -104,7 +106,8 @@ func rebuild(store) -> void:
 		label.no_depth_test = true
 		label.render_priority = LABEL_PRIORITY # #225: por cima dos marcadores, pontos e bichos (antes ficava coberto)
 		label.outline_render_priority = LABEL_PRIORITY - 1
-		label.position = Vector3(info.location.x + 0.5, LABEL_HEIGHT, info.location.y + 0.5)
+		label.position = Vector3(info.location.x + 0.5, LABEL_HEIGHT + Grid.lift_of(info.location), info.location.y + 0.5)
+		label.set_meta("ground", Grid.lift_of(info.location))
 		label.visible = labels_visible
 		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM # #537: a placa nasce acima do marco, não em cima dele
 		root.add_child(label)
@@ -120,6 +123,13 @@ func rebuild(store) -> void:
 		add_child(root)
 		nodes[id] = root
 	_fit(true)
+
+
+## #308: as alturas do chão mudaram: as cidades desenhadas são refeitas no próximo desenho (já, se o mapa-múndi está à vista).
+func relift(store) -> void:
+	_drawn = 0
+	if visible:
+		rebuild(store)
 
 
 ## #537: placa, contorno e marco no tamanho de tela de sempre a qualquer zoom (a isométrica é ortogonal: o mundo encolhe com o zoom).
@@ -139,7 +149,7 @@ func _fit(_fresh: bool) -> void:
 		if mark != null:
 			mark.scale = Vector3.ONE * MARK_SCREEN * zoom
 			if label != null:
-				label.position.y = maxf(LABEL_HEIGHT, MARK_SCREEN * zoom * 1.15) # a placa logo acima da casinha
+				label.position.y = float(label.get_meta("ground", 0.0)) + maxf(LABEL_HEIGHT, MARK_SCREEN * zoom * 1.15) # a placa logo acima da casinha
 		var edge: Node3D = root.get_node_or_null("CityOutline")
 		if edge != null:
 			var width := EDGE_SCREEN * zoom
@@ -153,7 +163,23 @@ func _material() -> StandardMaterial3D:
 		_mark_material = StandardMaterial3D.new()
 		_mark_material.albedo_color = MARK_COLOR
 		_mark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED # lê igual de dia e de noite
+		_mark_material.cull_mode = BaseMaterial3D.CULL_DISABLED # #308: a fita do contorno na encosta não tem lado de baixo
 	return _mark_material
+
+
+## #308: um lado do contorno na encosta: uma fita de largura 1 (que `_fit` escala, como a barra) com a altura do chão a cada célula.
+func _ribbon(center: Vector3, length: float, along_x: bool) -> ArrayMesh:
+	var strip := SurfaceTool.new()
+	strip.begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	var pieces := maxi(1, ceili(length))
+	for i in pieces + 1:
+		var along := length * (float(i) / pieces - 0.5)
+		var x := center.x + (along if along_x else 0.0)
+		var z := center.z + (0.0 if along_x else along)
+		for edge in [0.5, -0.5]:
+			strip.set_normal(Vector3.UP)
+			strip.add_vertex(Vector3(along, Grid.lift_at(x, z), edge) if along_x else Vector3(edge, Grid.lift_at(x, z), along))
+	return strip.commit()
 
 
 ## #537: o contorno dos limites da cidade: quatro barras finas (a espessura acompanha o zoom em `_fit`).
@@ -167,9 +193,12 @@ func _outline(bounds: Rect2i) -> Node3D:
 	for side in [[Vector3((x0 + x1) / 2.0, 0.08, z0), x1 - x0, true], [Vector3((x0 + x1) / 2.0, 0.08, z1), x1 - x0, true],
 			[Vector3(x0, 0.08, (z0 + z1) / 2.0), z1 - z0, false], [Vector3(x1, 0.08, (z0 + z1) / 2.0), z1 - z0, false]]:
 		var bar := MeshInstance3D.new()
-		var box := BoxMesh.new()
-		box.size = Vector3(float(side[1]), 0.06, 1.0) if side[2] else Vector3(1.0, 0.06, float(side[1]))
-		bar.mesh = box
+		if Grid.hilly():
+			bar.mesh = _ribbon(side[0], float(side[1]), side[2])
+		else:
+			var box := BoxMesh.new()
+			box.size = Vector3(float(side[1]), 0.06, 1.0) if side[2] else Vector3(1.0, 0.06, float(side[1]))
+			bar.mesh = box
 		bar.material_override = _material()
 		bar.position = side[0]
 		bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

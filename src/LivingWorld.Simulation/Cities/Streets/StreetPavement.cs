@@ -25,7 +25,8 @@ public static class StreetPavement
                     occupied.Add(new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
 
         bool Open(CellCoord cell) =>
-            world.Map.TryGetCell(cell, out var mapCell) && !mapCell.HasWater && !occupied.Contains(cell);
+            world.Map.TryGetCell(cell, out var mapCell) && world.Map.IsBuildable(mapCell) && !occupied.Contains(cell)
+            && !HillGround.Takes(world, cell); // #308: nem sobre a mina, nem na boca da gruta
 
         void Pave(CellCoord cell, GroundSurface surface)
         {

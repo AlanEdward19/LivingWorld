@@ -52,7 +52,7 @@ public class Carpentry498Tests(ITestOutputHelper output)
 
             if (paulo is null) return;
             long dw = paulo.Wallet.Amount - pauloWallet;
-            if (dw > 0) pauloIn += dw;
+            if (dw > 0 && !fresh.Any(n => SoldFurniture(n, paulo))) pauloIn += dw; // #409: o móvel velho da casa vendido à loja (75 da cama do pai, no dia 7) não é renda do ofício
             pauloWallet = paulo.Wallet.Amount;
             pauloMin = Math.Min(pauloMin, paulo.Wallet.Amount);
         });
@@ -92,6 +92,9 @@ public class Carpentry498Tests(ITestOutputHelper output)
         change(block["careers"]!.AsArray().Single(c => c!["id"]!.GetValue<string>() == career)!.AsObject());
         root["Careers"] = block;
     };
+
+    /// <summary>O aviso de que ele vendeu à loja o móvel velho da casa ao pôr o novo no lugar: a moeda que entra na carteira aí é da casa, não do ofício.</summary>
+    internal static bool SoldFurniture(CareerNotice notice, LivingWorld.Domain.Population.Npc npc) => notice.Npc == npc.Id.Value && notice.Kind == "plan" && notice.Text.Contains("vendido à loja", StringComparison.Ordinal);
 
     private static long Coins(WorldState world) =>
         world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.ActiveCities().Sum(c => c.Treasury.Amount);

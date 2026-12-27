@@ -23,7 +23,7 @@ O resultado é um punhado de vínculos fortes e muitos fracos por pessoa.
 
 ## União e fim da união (AD-136)
 
-Cada um escolhe o par pelo que o outro tem e só namoram se os dois se quiserem; união com parente de r ≥ 1/8
+Cada um escolhe o par pelo que o outro tem e só namoram se os dois se quiserem ([quando casam](late-marriage.md)); união com parente de r ≥ 1/8
 (primo-irmão, meio-irmão, tio) é tabu. O casal leva o que tinha em casa: nada é criado no casamento. A mágoa sobe
 com briga de temperamento, penúria, distância, luto de filho e traição, é perdoada aos poucos e baixa o teto do
 afeto: o amor esfria de verdade. Quem tem propensão e oportunidade pode ter um caso que pode dar filho do amante (~0,6%, AD-162)

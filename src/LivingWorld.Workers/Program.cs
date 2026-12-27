@@ -96,6 +96,12 @@ if (args.Length == 3 && args[0] == "catalog-history-hash")
 }
 
 // Sensor entre processos com aluguel, preço dinâmico e diária ativos.
+if (args.Length == 2 && args[0] == "furniture-digest") // #182: o lugar de cada peça de cada prédio de um cenário (arquivo JSON)
+{
+    Console.WriteLine(FurnitureDigestCommand.Run(args[1]));
+    return 0;
+}
+
 if (args.Length == 3 && args[0] == "lodging-hash")
 {
     Console.WriteLine(LodgingProbe.Run(ulong.Parse(args[1]), long.Parse(args[2])));
@@ -103,13 +109,31 @@ if (args.Length == 3 && args[0] == "lodging-hash")
 }
 
 // Modo CLI usado pelo teste de determinismo entre processos: calcula os
-// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks>`.
-if (args.Length == 3 && args[0] == "hash")
+// hashes de um cenário e sai, sem subir o host. `dotnet <dll> hash <seed> <ticks> [cena, ou regra desligada, ex.: Marriage]`.
+if (args.Length is 3 or 4 && args[0] == "hash")
 {
     var seed = ulong.Parse(args[1]);
     var ticks = long.Parse(args[2]);
-    var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks);
-    Console.WriteLine($"{canonical};{volatileHash}");
+    if (args.Length == 4)
+    {
+        var (canonical, volatileHash) = ScenarioRunner.RunAndHash(seed, ticks, args[3]);
+        Console.WriteLine($"{canonical};{volatileHash}");
+        return 0;
+    }
+    // #165: com LW_CRIME_OFF, o mesmo mundo com regras de crime desligadas (a prova de que desligada a regra o hash é o de antes)
+    var (hashed, hashClock) = ScenarioRunner.Create(seed, crimeRules: CrimeSwitch.CrimeRules());
+    hashClock.Run(hashed, ticks);
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(hashed)};{WorldSnapshot.VolatileHash(hashed)}");
+    return 0;
+}
+
+// #166: as doenças que nasceram no mundo (mutação e salto de bicho), em ordem, com todos os parâmetros. O teste de dois processos
+// exige o mesmo texto. `dotnet <dll> disease-ledger <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "disease-ledger")
+{
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]));
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine(System.Text.Json.JsonSerializer.Serialize(world.Diseases));
     return 0;
 }
 
@@ -121,6 +145,20 @@ if (args.Length == 3 && args[0] == "snapshot-bytes")
     clock.Run(world, long.Parse(args[2]));
     var block = LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(world, out _);
     Console.WriteLine(Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(block)));
+    return 0;
+}
+
+// SHA-256 das linhas que o PersistentWorldRunner grava em <ticks>, a cada <intervalo> (codificação ao lado do relógio, #156): o
+// teste de dois processos exige as mesmas linhas. `dotnet <dll> snapshot-rows <seed> <ticks> <intervalo>`.
+if (args.Length == 4 && args[0] == "snapshot-rows")
+{
+    Console.WriteLine(SnapshotRowsDigest.Compute(ulong.Parse(args[1]), long.Parse(args[2]), long.Parse(args[3])));
+    return 0;
+}
+
+if (args.Length == 6 && args[0] == "branch-hash")
+{
+    Console.WriteLine(LivingWorld.Workers.BranchHashCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), int.Parse(args[4]), args[5]));
     return 0;
 }
 
@@ -192,6 +230,18 @@ if (args.Length == 3 && args[0] == "disease-hash")
     return 0;
 }
 
+// #115: vila com cultura ligada; o teste de dois processos exige as mesmas culturas, na mesma ordem, e o mesmo hash.
+// `dotnet <dll> culture-hash <seed> <ticks>`: hash canônico, depois `id:cultura-mãe:cidade:tick` de cada cultura.
+if (args.Length == 3 && args[0] == "culture-hash")
+{
+    // limiar baixo e uma virada só: a cisão cabe no horizonte do teste
+    var cultures = new LivingWorld.Domain.Cultures.CultureRules { SplitDistance = 0.05, SplitYears = 1, PersonalSpread = 10 };
+    var (world, clock) = ScenarioRunner.Create(ulong.Parse(args[1]), initialPopulation: 100, cultureRules: cultures);
+    clock.Run(world, long.Parse(args[2]));
+    Console.WriteLine($"{WorldSnapshot.CanonicalHash(world)};{string.Join(',', world.Cultures!.Cultures.Select(c => $"{c.Id}:{c.Parent}:{c.City}:{c.FoundedAtTick}"))}");
+    return 0;
+}
+
 // AD-180: diagnóstico do tempo — `weather-diag calib <anos>` (gerador sozinho, calibração do índice da safra) ou
 // `weather-diag world <seed>` (um ano do mundo de código, por mês, contra a fonte).
 if (args.Length == 3 && args[0] == "weather-diag")
@@ -228,6 +278,13 @@ if (args.Length == 3 && args[0] == "theft-hash")
 if (args.Length == 3 && args[0] == "emergence-hash")
 {
     Console.WriteLine(EmergenceProbeCommand.Run(ulong.Parse(args[1]), long.Parse(args[2]))); // #291: no mapa de região (AD-197o2)
+    return 0;
+}
+
+// #47: a descrição de objeto de cada invenção de uma vila que inventa cedo: o teste de dois processos exige a mesma. `dotnet <dll> design-objects-digest <seed> <ticks>`.
+if (args.Length == 3 && args[0] == "design-objects-digest")
+{
+    Console.WriteLine(DesignObjectsDigestCommand.Run(ulong.Parse(args[1]), long.Parse(args[2])));
     return 0;
 }
 

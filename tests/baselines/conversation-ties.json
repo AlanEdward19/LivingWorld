@@ -1,0 +1,82 @@
+{
+  "1": {
+    "PerAdult": 2589,
+    "OutsidePerThousand": 21
+  },
+  "2": {
+    "PerAdult": 2569,
+    "OutsidePerThousand": 33
+  },
+  "3": {
+    "PerAdult": 2500,
+    "OutsidePerThousand": 19
+  },
+  "4": {
+    "PerAdult": 2358,
+    "OutsidePerThousand": 41
+  },
+  "5": {
+    "PerAdult": 2785,
+    "OutsidePerThousand": 39
+  },
+  "6": {
+    "PerAdult": 2410,
+    "OutsidePerThousand": 41
+  },
+  "7": {
+    "PerAdult": 2372,
+    "OutsidePerThousand": 43
+  },
+  "8": {
+    "PerAdult": 2670,
+    "OutsidePerThousand": 20
+  },
+  "9": {
+    "PerAdult": 2670,
+    "OutsidePerThousand": 24
+  },
+  "10": {
+    "PerAdult": 2573,
+    "OutsidePerThousand": 34
+  },
+  "11": {
+    "PerAdult": 2634,
+    "OutsidePerThousand": 32
+  },
+  "12": {
+    "PerAdult": 2848,
+    "OutsidePerThousand": 40
+  },
+  "13": {
+    "PerAdult": 2553,
+    "OutsidePerThousand": 25
+  },
+  "14": {
+    "PerAdult": 2628,
+    "OutsidePerThousand": 37
+  },
+  "15": {
+    "PerAdult": 2651,
+    "OutsidePerThousand": 26
+  },
+  "16": {
+    "PerAdult": 2480,
+    "OutsidePerThousand": 28
+  },
+  "17": {
+    "PerAdult": 2557,
+    "OutsidePerThousand": 28
+  },
+  "18": {
+    "PerAdult": 2573,
+    "OutsidePerThousand": 32
+  },
+  "19": {
+    "PerAdult": 2513,
+    "OutsidePerThousand": 30
+  },
+  "20": {
+    "PerAdult": 2392,
+    "OutsidePerThousand": 34
+  }
+}

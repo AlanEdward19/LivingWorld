@@ -22,17 +22,29 @@ internal static class StructureDamage
     /// <summary>Dano que derruba uma célula de um andar.</summary>
     private const int PointsPerCell = 10;
 
-    internal static void Strike(WorldState world, TickContext ctx, Npc author, Building building, double damage)
+    internal static void Strike(WorldState world, TickContext ctx, Npc? author, Building building, double damage)
     {
         var layout = BuildingLayoutCache.Of(building);
         int points = Math.Max(1, layout.GroundCells.Count * layout.Layout.Floors * PointsPerCell);
         int pm = (int)Math.Round(damage * 1000 / points);
         if (pm <= 0 || building.DamagePm >= 1000) return;
+        Hurt(world, ctx, building, pm, author?.Id.Value ?? NoAuthor, PowerRealtimeSystem.SystemName);
+        if (author is not null) Blame(world, ctx, author, building, pm);
+    }
+
+    /// <summary>O dano que ninguém fez (#317: o vento).</summary>
+    internal const long NoAuthor = 0;
+
+    /// <summary>O dano no prédio e o registro dele, seja qual for a causa.</summary>
+    internal static void Hurt(WorldState world, TickContext ctx, Building building, int pm, long author, string source, long? cause = null)
+    {
+        bool stood = building.DamagePm < 1000;
         building.TakeDamage(pm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
         ctx.LogEvent(WorldEventKind.StructureDamaged,
-            $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author.Id.Value}|{building.Position?.X}|{building.Position?.Y}", PowerRealtimeSystem.SystemName);
-        Blame(world, ctx, author, building, pm);
+            $"{building.Id.Value}|{building.City.Value}|{building.DamagePm}|{author}|{building.Position?.X}|{building.Position?.Y}", source, cause);
+        if (stood && building.DamagePm >= 1000 && world.Players.Impact is not null)
+            Impacts.Collapse(world, ctx, building, author == NoAuthor ? null : world.FindNpc(new NpcId(author))); // #1191: veio abaixo com gente dentro
     }
 
     /// <summary>Danificar o que é dos outros é crime contra a propriedade: quem vê aponta, o dono sabe se estava dentro acordado ou viu quem foi, e a
@@ -55,7 +67,7 @@ internal static class StructureDamage
         }
         bool knows = owner is not null && owner.CurrentAction != ActionType.Sleep
             && (PlayerGround.InsideBuilding(world, owner) == building.Id.Value || PowerWitness.Sees(world, owner, author));
-        var outcome = Justice.OnCrime(world, ctx, CrimeKind.Damage, author, owner, owner?.Id.Value ?? -1, where, value, "predio", "poder", caught: false,
+        var outcome = Justice.OnCrime(world, ctx, CrimeKind.Damage, author, owner, owner?.Id.Value ?? -1, where, value, "predio", PowerCombat.Motive, caught: false,
             ctx.OneShot($"power-damage-{author.Id.Value}-{building.Id.Value}-{world.CurrentDate.TotalMilliseconds}"), knows);
         if (owner is not null && outcome.Accused >= 0 && outcome.Accused != owner.Id.Value)
             Violence.AddGrudge(world, owner.Id.Value, outcome.Accused, "dano", world.CrimeRules.Violence.AssaultGrudge / 2, now);

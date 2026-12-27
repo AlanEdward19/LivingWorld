@@ -3,3 +3,5 @@ docs/decisions-log.md merge=union
 # #510: ícone do jogo gerado por scripts/make-icon.sh (binário, nunca converter fim de linha)
 *.ico binary
 *.icns binary
+# #659: mundo salvo de exemplo (bloco binário do snapshot)
+*.lwsnap binary

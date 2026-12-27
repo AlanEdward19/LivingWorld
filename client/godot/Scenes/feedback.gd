@@ -60,6 +60,7 @@ var _ages: Array[float] = []
 var _lanes: Array[int] = [] ## #273: a faixa de cada número (os que nascem juntos sobem um em cima do outro, nunca no mesmo lugar)
 var _next_label := 0
 const LANE_PX := 30.0
+var near_bus := "" ## #1164: o barramento do próprio passo quando o mundo anda devagar: soa em primeiro plano
 const STEP_DB := -14.0 ## passos bem abaixo dos golpes e portas (dono: passos alto demais)
 var _step_index := -1
 var _lands: Array[float] = [] ## tempo que falta para cada pouso confirmado
@@ -219,7 +220,7 @@ func step_tick(phase: float, gait: float, run: float, pos: Vector3) -> bool:
 	if not advanced or gait < 0.35:
 		return false
 	var kind := Synth.step_kind(String(surface_at.call(pos)))
-	play(kind, pos, STEP_DB + (0.0 if run < 0.5 else 2.5))
+	play(kind, pos, STEP_DB + (0.0 if run < 0.5 else 2.5), near_bus)
 	if run >= 0.6:
 		puff(pos, 0.5)
 	return true
@@ -388,7 +389,7 @@ func _body_pos() -> Vector3:
 	return body.position if body != null and is_instance_valid(body) else listener_pos.call()
 
 
-func play(kind: String, at: Vector3, extra_db: float = 0.0) -> void:
+func play(kind: String, at: Vector3, extra_db: float = 0.0, bus := "") -> void:
 	var db := gain_db(Vector2(at.x - listener_pos.call().x, at.z - listener_pos.call().z).length() * _meters_per_unit()) + extra_db
 	if db <= -60.0 or not _streams.has(kind):
 		return
@@ -400,6 +401,7 @@ func play(kind: String, at: Vector3, extra_db: float = 0.0) -> void:
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = _streams[kind]
+	voice.bus = bus if bus != "" else "SFX"
 	voice.volume_db = db - 12.0
 	voice.pitch_scale = 0.94 + 0.12 * float((played.size() * 7) % 5) / 4.0
 	voice.play()

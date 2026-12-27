@@ -17,6 +17,7 @@ const Registry := preload("res://Store/entity_registry.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const Water := preload("res://Scenes/render/water_renderer.gd")
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const ROAD_Y := 0.014
@@ -30,6 +31,8 @@ var roads_instance: MultiMeshInstance3D
 var lots_instance: MultiMeshInstance3D
 var lot_cells: Dictionary = {} ## célula -> {kind: croft|path, building}
 var drawn_roads: Dictionary = {} ## célula -> rua desenhada agora (escopo filtrado, sem reserva do traçado)
+var fords: Dictionary = {} ## #611: célula de rio ou lago que a trilha atravessa a vau -> rua: a trilha chega à água e segue do outro lado
+var under_water := Callable() ## #611: (célula) -> bool, o leito desenhado (`TerrainRenderer.under_water`)
 var reserved: Dictionary = {} ## célula -> rua do traçado reservado sem uso (só a planta mostra, como traço)
 var road_pieces := 0 ## testável: quantas peças a malha de ruas tem
 var lot_pieces := 0
@@ -84,6 +87,7 @@ func rebuild(animate := false) -> void:
 func _select_roads() -> void:
 	drawn_roads = {}
 	reserved = {}
+	fords = {}
 	top_wear = 0
 	if store != null and store.kind in ["World", "City"]:
 		var bounds: Rect2i = store.city.get("bounds", Rect2i()) if store.kind == "City" else Rect2i()
@@ -93,9 +97,43 @@ func _select_roads() -> void:
 			if city_id == "" or String(road.city) == city_id or bounds.has_point(cell):
 				if Roads.is_reserve(road):
 					reserved[cell] = road
+				elif under_water.is_valid() and under_water.call(cell): # #611: chão batido não fica boiando sobre a água
+					fords[cell] = road
 				else:
 					drawn_roads[cell] = road
 					top_wear = maxi(top_wear, int(road.get("wear", 0)))
+
+
+## #611: há trilha desenhada sobre a água, ou trilha a vau guardada de um terreno que saiu (o terreno novo entrou depois das ruas).
+func crosses_water() -> bool:
+	if not fords.is_empty():
+		return true
+	for cell in drawn_roads:
+		if under_water.call(cell):
+			return true
+	if _yard_fords:
+		return true
+	for cell in lot_cells:
+		if under_water.call(cell):
+			return true
+	return false
+
+
+## #611: o motor aceita vau, poça e regato no quintal e no caminho da porta (só a casa pede chão seco): ali não há chão batido, vê-se a água e
+## pisa-se no leito. A cerca, a escada e a estaca descem até ele; o que é rente ao chão não se desenha.
+var _yard_fords := false ## os quintais desenhados agora têm célula na água
+func _add_in_yard(at: Vector3, size: Vector3, color: Color) -> void:
+	var bottom := at.y - size.y / 2.0
+	if bottom < 0.03 and _in_water(Grid.to_cell(at)):
+		if size.y < 0.05:
+			return
+		at.y -= (bottom + Water.BED) / 2.0
+		size.y += bottom + Water.BED
+	_piece_flat(at, size, color)
+
+
+func _in_water(cell: Vector2i) -> bool:
+	return under_water.is_valid() and under_water.call(cell)
 
 
 func _start_transitions(before: Dictionary) -> void:
@@ -143,7 +181,7 @@ func step(delta: float) -> void:
 
 func set_heat(on: bool) -> void:
 	heat = on
-	_draw_roads()
+	_draw_roads(_lots_pass.is_empty()) # #1002: as ruas leem `walls`: com os quintais ainda montando, depois deles
 
 
 ## #536: as peças de cada célula de rua ficam guardadas (já no formato do buffer da MultiMesh) e só são refeitas quando o que a célula
@@ -193,7 +231,7 @@ func _continue_pass() -> void:
 			continue
 		var road: Dictionary = drawn_roads[cell]
 		var entry = _cell_cache.get(cell)
-		if entry != null and not anims.has(cell) and entry.road == road and (float(entry.w) >= 1.0 or entry.near == _near(cell)):
+		if entry != null and not anims.has(cell) and entry.road == road and entry.covered == walls.has(cell) and (float(entry.w) >= 1.0 or entry.near == _near(cell)):
 			cache_hits += 1
 			_shown[cell] = entry.shown
 		else:
@@ -201,7 +239,7 @@ func _continue_pass() -> void:
 			var style := _animated(cell, Style.style_of(road))
 			_road_cell(cell, style)
 			# cópia: a célula da rua pode mudar no lugar (chão, umidade) e o mesmo dicionário não diria que mudou
-			entry = {"road": road.duplicate(), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
+			entry = {"road": road.duplicate(), "covered": walls.has(cell), "w": float(style.width), "near": _near(cell) if float(style.width) < 1.0 else null,
 				"shown": _shown[cell], "data": _packed(_pieces), "n": _pieces.size()}
 			if anims.has(cell):
 				_cell_cache.erase(cell)
@@ -230,8 +268,12 @@ func _near(cell: Vector2i) -> Array:
 	var out := []
 	for dir in DIRS:
 		var next := cell + dir
-		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
-	out.append(1.0 if _trodden_block(cell) else 0.0)
+		out.append(float(_shown.get(next, [-1.0])[0]) if drawn_roads.has(next) else (1.0 if fords.has(next) or lot_cells.get(next, {}).get("kind", "") == "path" else 0.0))
+	var mask := _trodden_mask(cell)
+	for k in DIRS.size():
+		if walls.has(cell + DIRS[k]): # #1002: o braço acaba na parede da casa que nasceu ali
+			mask |= 16 << k
+	out.append(float(mask))
 	return out
 
 
@@ -270,19 +312,30 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 	var color: Color = _season(Color(style.color) * shade, true) if ground == "" \
 		else WeatherLook.ground_tint(Color(style.color) * shade, ground, float(style.road.get("snow_cm", 0.0)))
 	color.a = 1.0
-	var center := Grid.to_world(cell, ROAD_Y)
+	var center := Grid.flat(cell, ROAD_Y)
 	center += Vector3(Scenery.cell_hash(cell, 1) - 0.5, 0, Scenery.cell_hash(cell, 2) - 0.5) * 2.0 * jitter
 	var turn := (Scenery.cell_hash(cell, 3) - 0.5) * jitter * 4.0
-	_piece(center, Vector3(w, 0.02, w), color, turn)
+	var covered := walls.has(cell) # #1002: sob a casa o chão é o piso dela
+	if not covered:
+		_piece(center, Vector3(w, 0.02, w), color, turn)
 	if w < 1.0:
 		for dir in DIRS:
+			if covered:
+				break
 			var next := cell + dir
-			if not drawn_roads.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
+			if not drawn_roads.has(next) and not fords.has(next) and not (lot_cells.get(next, {}).get("kind", "") == "path"):
 				continue
 			var other := w if not drawn_roads.has(next) else minf(w, float(_shown.get(next, [w])[0]))
-			_arm(center, cell, dir, other, color, ROAD_Y)
-		if _trodden_block(cell): # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
-			_piece(Grid.to_world(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
+			_arm(center, cell, dir, other, color, ROAD_Y, walls.has(next))
+		var open := _trodden_mask(cell) # #673: chão pisado em bloco: o miolo entre quatro trilhas também é terra, não um ladrilho de capim
+		if open == 15:
+			_piece(Grid.flat(cell, ROAD_Y - 0.003) + Vector3(0.5, 0, 0.5), Vector3(1.0, 0.02, 1.0), color)
+		elif open > 0: # #1002: na quina da casa, só os quartos do bloco que ficam fora dela
+			for k in BLOCK.size():
+				if open & (1 << k):
+					_piece(Grid.flat(cell, ROAD_Y - 0.003) + Vector3(0.25 + 0.5 * BLOCK[k].x, 0, 0.25 + 0.5 * BLOCK[k].y), Vector3(0.5, 0.02, 0.5), color)
+	if covered:
+		return
 	Pieces.surface_detail(_add, cell, center, style)
 	Pieces.puddles(_add, cell, center, w, WeatherLook.puddles(ground))
 	if not style.work.is_empty():
@@ -293,18 +346,34 @@ func _road_cell(cell: Vector2i, style: Dictionary) -> void:
 
 ## #673: a célula e as três do canto dela (leste, sul e sudeste) são todas de chão de terra (trilha ou terra batida). Antes só as tiras
 ## se desenhavam: um pátio inteiro pisado virava uma grade de tiras em volta de quadrados, que se lia como calçamento.
+const BLOCK: Array[Vector2i] = [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 func _trodden_block(cell: Vector2i) -> bool:
-	for step in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]:
+	for step in BLOCK:
 		if not int(drawn_roads.get(cell + step, {}).get("surface", -1)) in [0, 1]:
 			return false
 	return true
 
 
+## #1002: as células de `BLOCK` a pintar (bits): 0 se não é bloco pisado; a coberta por prédio fica de fora.
+func _trodden_mask(cell: Vector2i) -> int:
+	if not _trodden_block(cell):
+		return 0
+	var out := 0
+	for k in BLOCK.size():
+		if not walls.has(cell + BLOCK[k]):
+			out |= 1 << k
+	return out
+
+
 ## Braço do centro da célula até a borda na direção `dir` (rua ou caminho contínuo de uma célula à outra).
-func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: Color, y: float) -> void:
-	var edge := Grid.to_world(cell, y) + Vector3(dir.x, 0, dir.y) * 0.5
+## `to_wall`: do outro lado há casa.
+func _arm(center: Vector3, cell: Vector2i, dir: Vector2i, width: float, color: Color, y: float, to_wall: bool) -> void:
+	var edge := Grid.flat(cell, y) + Vector3(dir.x, 0, dir.y) * 0.5
 	var mid := (center + edge) / 2.0
 	var length := maxf(absf(edge.x - center.x) if dir.x != 0 else absf(edge.z - center.z), 0.05) + width * 0.25
+	if to_wall: # #1002: acaba na parede, sem a sobra de `width / 8` que emenda com a rua seguinte (saía por cima do piso)
+		length -= width * 0.125
+		mid -= Vector3(dir.x, 0, dir.y) * width * 0.0625
 	var size := Vector3(length, 0.02, width) if dir.x != 0 else Vector3(width, 0.02, length)
 	_piece(Vector3(mid.x, y, mid.z), size, color)
 
@@ -322,7 +391,7 @@ var walls: Dictionary = {}
 
 func rebuild_lots() -> void:
 	lot_cells = {}
-	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}}
+	_lots_pass = {"ids": [], "i": 0, "pieces": [], "fences": {}, "walls": {}, "fords": false}
 	if store != null and store.kind == "City":
 		lot_cells = Ground.lot_cells(store.buildings)
 		_lots_pass.ids = store.buildings.keys()
@@ -349,6 +418,7 @@ func _continue_lots() -> void:
 	var changed: bool = fences != _lots_pass.fences or walls != _lots_pass.walls
 	fences = _lots_pass.fences
 	walls = _lots_pass.walls
+	_yard_fords = _lots_pass.fords
 	_lots_pass = {}
 	lot_pieces = _flush(lots_instance)
 	_pieces = saved
@@ -371,31 +441,37 @@ func _lot(building: Dictionary) -> void:
 	for cell in parcel.front_path:
 		path[cell] = true
 	for cell in croft:
-		_piece(Grid.to_world(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
+		if _in_water(cell):
+			_lots_pass.fords = true
+		else:
+			_piece(Grid.flat(cell, CROFT_Y), Vector3(0.98, 0.016, 0.98), _season(Style.CROFT_COLOR * (0.92 + Scenery.cell_hash(cell, 7) * 0.14), false))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if not croft.has(next) and not footprint.has(next) and not path.has(next):
 				_fence(cell, dir)
 	var street = parcel.street
 	for cell in path:
-		var center := Grid.to_world(cell, PATH_Y)
+		if _in_water(cell):
+			_lots_pass.fords = true
+			continue
+		var center := Grid.flat(cell, PATH_Y)
 		_piece(center, Vector3(0.34, 0.02, 0.34), _season(Style.PATH_COLOR, true))
 		for dir in DIRS:
 			var next: Vector2i = cell + dir
 			if path.has(next) or footprint.has(next) or (street != null and next == street) or drawn_roads.has(next):
-				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y)
-	Pieces.access(_add, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
+				_arm(center, cell, dir, 0.34, Style.PATH_COLOR, PATH_Y, _lots_pass.walls.has(next))
+	Pieces.access(_add_in_yard, building, store.buildings.get(int(parcel.get("access_via", -1)), {}))
 
 
 ## Cerca de varas no lado `dir` da célula: dois postes e duas travessas.
 func _fence(cell: Vector2i, dir: Vector2i) -> void:
 	_lots_pass.fences[cell] = int(_lots_pass.fences.get(cell, 0)) | (1 << DIRS.find(dir))
-	var edge := Grid.to_world(cell) + Vector3(dir.x, 0, dir.y) * SwingRoom.FENCE_AT
+	var edge := Grid.flat(cell) + Vector3(dir.x, 0, dir.y) * SwingRoom.FENCE_AT
 	var along := Vector3(absf(dir.y), 0, absf(dir.x))
 	for rail in [0.16, 0.32]:
 		_piece(edge + Vector3(0, rail, 0), along * 0.94 + Vector3(0.035, 0.035, 0.035) * (Vector3.ONE - along), FENCE_COLOR)
 	for side in [-0.45, 0.45]:
-		_piece(edge + along * side + Vector3(0, 0.2, 0), Vector3(0.06, 0.4, 0.06), FENCE_COLOR * 0.85)
+		_add_in_yard(edge + along * side + Vector3(0, 0.2, 0), Vector3(0.06, 0.4, 0.06), FENCE_COLOR * 0.85)
 
 
 ## Estação no chão da cidade (09b item 12): neve cobre rua e caminho; o quintal muda como o terreno (verde, seco, outono).
@@ -403,13 +479,20 @@ func _season(color: Color, paved: bool) -> Color:
 	return Season.ground(color, store.climate, paved) if store != null and not heat else color
 
 
+## `at` com a altura ACIMA do chão: com relevo (#308), a peça sobe com ele e se deita na encosta (o cisalhamento mantém a planta na grade).
 func _piece(at: Vector3, size: Vector3, color: Color, turn := 0.0) -> void:
 	var basis := Basis(Vector3.UP, turn) * Basis.from_scale(size) if turn != 0.0 else Basis.from_scale(size)
-	_pieces.append([Transform3D(basis, at), color])
+	_pieces.append([_laid(basis, at), color])
 
 
 func _piece_flat(at: Vector3, size: Vector3, color: Color) -> void:
-	_pieces.append([Transform3D(Basis.from_scale(size), at), color])
+	_pieces.append([_laid(Basis.from_scale(size), at), color])
+
+
+func _laid(basis: Basis, at: Vector3) -> Transform3D:
+	if not Grid.hilly():
+		return Transform3D(basis, at)
+	return Transform3D(Grid.laid(basis, at), Grid.on_ground(at, at.y + Grid.tilt_at(at.x, at.z).y))
 
 
 func _flush(node: MultiMeshInstance3D) -> int:

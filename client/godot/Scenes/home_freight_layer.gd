@@ -33,7 +33,9 @@ var _clock := 0.0
 var _factory
 var _descriptors: Dictionary = {}
 var _busy := false
-var _driver_actor: Callable ## () -> Node3D: o corpo que dirige (o carro segue a figura dele)
+var in_street: Callable ## (casa) -> bool: o carro desta casa já é desenhado na cena (`CarLayer`, #296)
+var home_id := -1
+var _driver_actor: Callable ## (id) -> Node3D: a figura de quem dirige, o corpo do jogador ou (#296) outra pessoa da casa (o carro segue a figura dela)
 
 
 func _process(delta: float) -> void:
@@ -64,6 +66,7 @@ func apply(home: Dictionary) -> void:
 	view = home
 	var haul: Variant = home.get("haul")
 	enabled = haul is Dictionary
+	home_id = int(home.get("building", -1))
 	if not enabled:
 		_clear()
 		return
@@ -109,11 +112,12 @@ func _apply_car(data: Variant) -> void:
 		car = VehicleModels.build(data)
 		car.set_meta("look", look)
 		add_child(car)
-		car.position = Vector3(float(data.x) * Grid.CELL, 0.0, float(data.y) * Grid.CELL)
+		car.position = Grid.on_ground(Vector3(float(data.x) * Grid.CELL, 0.0, float(data.y) * Grid.CELL))
 	car.set_meta("data", data) # o rumo do estacionamento pode mudar sem o desenho mudar
 	car.set_meta("target", Vector2(float(data.x), float(data.y)))
 	car.set_meta("driving", bool(data.get("driving", false)))
-	car.set_meta("driver", int(data.get("driver", 0)))
+	car.set_meta("driver", int(data.get("driver", -1)))
+	car.set_meta("away", bool(data.get("away", false)))
 
 
 static func _box(size: Vector3, color: Color, at: Vector3) -> MeshInstance3D:
@@ -132,11 +136,14 @@ static func _box(size: Vector3, color: Color, at: Vector3) -> MeshInstance3D:
 func _step_car() -> void:
 	if car == null or not is_instance_valid(car):
 		return
+	car.visible = not bool(car.get_meta("away", false)) and not (in_street.is_valid() and in_street.call(home_id)) # #296: fora do bairro com alguém da casa, ou já desenhado com os outros da rua
+	if not car.visible:
+		return
 	var target: Vector2 = car.get_meta("target", Vector2.ZERO)
-	var driver_node: Node3D = _driver_actor.call() if _driver_actor.is_valid() else null
-	var at := Vector3(target.x * Grid.CELL, 0.0, target.y * Grid.CELL)
+	var driver_node: Node3D = _driver_actor.call(int(car.get_meta("driver", -1))) if _driver_actor.is_valid() and bool(car.get_meta("driving", false)) else null
+	var at := Grid.on_ground(Vector3(target.x * Grid.CELL, 0.0, target.y * Grid.CELL))
 	if bool(car.get_meta("driving", false)) and driver_node != null and is_instance_valid(driver_node):
-		at = Vector3(driver_node.global_position.x, 0.0, driver_node.global_position.z) # dirigindo, o carro anda com a figura do corpo
+		at = Grid.on_ground(driver_node.global_position) # dirigindo, o carro anda com a figura do corpo
 	var move := at - car.position
 	car.position = at if move.length() > 6.0 else car.position.lerp(at, clampf(get_process_delta_time() * 8.0, 0.0, 1.0))
 	var blend := clampf(get_process_delta_time() * 6.0, 0.0, 1.0)
@@ -223,7 +230,7 @@ func _step_couriers() -> void:
 		var elapsed := float(now - int(c.read_at)) * rate
 		var point := courier_at(c.path, float(c.starts) - elapsed, float(c.arrives) - elapsed, float(c.total))
 		var before: Vector3 = c.node.position
-		var target := Vector3(point.x * Grid.CELL, 0.0, point.y * Grid.CELL)
+		var target := Grid.on_ground(Vector3(point.x * Grid.CELL, 0.0, point.y * Grid.CELL))
 		c.node.position = target
 		var move := target - before
 		if Vector2(move.x, move.z).length() > 0.001:

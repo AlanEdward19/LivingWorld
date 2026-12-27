@@ -36,7 +36,7 @@ internal static class CityLayoutRanges
         CityLayoutRules? layout;
         try
         {
-            layout = node.Deserialize<CityLayoutRules>();
+            layout = CityScenarioLoader.OverDefaultStreets(node).Deserialize<CityLayoutRules>();
         }
         catch (JsonException e)
         {

@@ -31,12 +31,14 @@ internal static class WorkStands
     internal static bool IsField(Workplace workplace) => workplace.LocationType.Id == CropSystem.DefaultFarmLocationTypeId;
 
     /// <summary>Derivado e descartável: vale enquanto o conjunto de prédios do mundo não muda (nunca persistido nem lido pelo hash).</summary>
-    private sealed class Derived(long version, int buildings)
+    private sealed class Derived(long version, int buildings, int shafts)
     {
         public long Version { get; } = version;
         public int Buildings { get; } = buildings;
+        public int Shafts { get; } = shafts; // #308: o poço novo toma chão
         public HashSet<CellCoord>? Blocked { get; set; }
         public Dictionary<(long Building, int Wanted), CellCoord[]> Stands { get; } = [];
+        public Dictionary<CellCoord, CellCoord[]> Mouths { get; } = [];
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Derived> Cache = new();
@@ -44,8 +46,9 @@ internal static class WorkStands
     private static Derived DerivedOf(WorldState world)
     {
         long version = Building.LayoutVersion;
-        if (Cache.TryGetValue(world, out var known) && known.Version == version && known.Buildings == world.Buildings.Count) return known;
-        var fresh = new Derived(version, world.Buildings.Count);
+        if (Cache.TryGetValue(world, out var known) && known.Version == version && known.Buildings == world.Buildings.Count
+            && known.Shafts == (world.Mines?.Shafts ?? 0)) return known;
+        var fresh = new Derived(version, world.Buildings.Count, world.Mines?.Shafts ?? 0);
         Cache.AddOrUpdate(world, fresh);
         return fresh;
     }
@@ -54,6 +57,7 @@ internal static class WorkStands
     /// faixas de 8 pessoas, para a lista não mudar a cada contratação.</summary>
     internal static CellCoord[] StandsOf(WorldState world, Building building, Workplace workplace)
     {
+        if (world.Mines?.Of(workplace.Id.Value)?.OpenShaft is { } shaft && MouthStands(world, workplace, shaft) is { Length: > 0 } atMine) return atMine; // #308: a turma trabalha na boca da mina
         var derived = DerivedOf(world);
         int wanted = (workplace.Employees.Count + 7) / 8 * 8;
         if (derived.Stands.TryGetValue((building.Id.Value, wanted), out var known)) return known;
@@ -61,7 +65,37 @@ internal static class WorkStands
         return derived.Stands[(building.Id.Value, wanted)] = Of(world, building, workplace, derived.Blocked, wanted);
     }
 
-    /// <summary>Células (mundo) cobertas por planta de prédio: ali não é campo.</summary>
+    /// <summary>#308: os postos em volta da boca da mina (fora do poço e do monte de rejeito, e aonde se vai da casa sem passar por eles), do mais
+    /// perto ao mais longe; guardados por boca enquanto os prédios e os poços não mudam.</summary>
+    private static CellCoord[] MouthStands(WorldState world, Workplace workplace, LivingWorld.Simulation.Economy.Mining.MineCut shaft)
+    {
+        var derived = DerivedOf(world);
+        if (derived.Mouths.TryGetValue(shaft.Cell, out var known)) return known;
+        derived.Blocked ??= BlockedCells(world);
+        var result = new List<CellCoord>();
+        for (int ring = 1; ring <= 3; ring++)
+            for (int dy = -ring; dy <= ring; dy++)
+                for (int dx = -ring; dx <= ring; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != ring) continue;
+                    var cell = new CellCoord(shaft.X + dx, shaft.Y + dy);
+                    if (derived.Blocked.Contains(cell) || !world.Map.TryGetCell(cell, out var ground) || ground.HasWater) continue;
+                    if (LivingWorld.Simulation.Economy.Mining.MineSpoil.ClearWalk(world, workplace, shaft, cell)) result.Add(cell);
+                }
+        return derived.Mouths[shaft.Cell] = [.. result];
+    }
+
+    /// <summary>#308: a célula está sob a planta de um prédio ou no chão tomado por mina e gruta (<see cref="HillGround"/>), pela mesma lista dos postos.</summary>
+    internal static bool IsUnderBuilding(WorldState world, CellCoord cell)
+    {
+        var derived = DerivedOf(world);
+        return (derived.Blocked ??= BlockedCells(world)).Contains(cell);
+    }
+
+    /// <summary>As de <see cref="BlockedCells"/>, guardadas enquanto o conjunto de prédios não muda (só para ler).</summary>
+    internal static IReadOnlySet<CellCoord> KnownBlockedCells(WorldState world) => DerivedOf(world).Blocked ??= BlockedCells(world);
+
+    /// <summary>Células (mundo) cobertas por planta de prédio (#308: ou tomadas por mina e gruta): ali não é campo.</summary>
     internal static HashSet<CellCoord> BlockedCells(WorldState world)
     {
         var blocked = new HashSet<CellCoord>();
@@ -72,6 +106,7 @@ internal static class WorkStands
                 blocked.Add(new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
         }
 
+        HillGround.AddTo(world, blocked);
         return blocked;
     }
 

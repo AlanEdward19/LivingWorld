@@ -58,17 +58,17 @@ func test_the_speed_buttons_show_only_when_the_engine_allows_and_mark_the_curren
 	eq(frame.speed_box.visible, false, "com outro jogador (ou sem permissão) os botões somem")
 	frame.set_speed(_time_view(2))
 	eq(frame.speed_box.visible, true, "sozinho no mundo, os botões aparecem")
-	eq(frame.speed_buttons.size(), 5, "pausa, 1×, 2×, 3× e o pulo (#535)")
-	eq(frame.speed_buttons[2].button_pressed, true, "o 2× está marcado")
-	eq(frame.speed_buttons[1].button_pressed, false, "e o 1× não")
+	eq(frame.speed_values.size(), 5, "pausa, 1×, 2×, 3× e o pulo (#535)")
+	eq(frame.speed_entries()[2].on, true, "o 2× está marcado")
+	eq(frame.speed_entries()[1].on, false, "e o 1× não")
 	var chosen: Array = []
 	frame.speed_chosen.connect(func(speed: int): chosen.append(speed))
-	frame.speed_buttons[3].pressed.emit()
+	frame.speed_entries()[3].run.call()
 	eq(chosen, [3], "o botão 3× pede velocidade 3")
-	frame.speed_buttons[0].pressed.emit()
+	frame.speed_entries()[0].run.call()
 	eq(chosen, [3, 0], "o primeiro é a pausa")
 	frame.set_speed({"canSkip": true, "speed": 1, "maxSpeed": 2})
-	eq(frame.speed_buttons.size(), 4, "o cenário que só deixa até 2× não tem o botão 3× (#261: os botões vêm da lista)")
+	eq(frame.speed_values.size(), 4, "o cenário que só deixa até 2× não tem o botão 3× (#261: os botões vêm da lista)")
 	frame.free()
 
 
@@ -89,7 +89,7 @@ func test_the_number_keys_ask_the_engine_for_the_speed_and_the_answer_updates_th
 	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 3, "o corpo do pedido leva a velocidade")
 	eq(hud.speed_now(), 3, "o HUD adota o que o motor respondeu")
 	eq(hud._time_scale(), 3.0, "a passada e as barras de ação contam o mundo 3× mais rápido")
-	eq(hud.frame.speed_buttons[3].button_pressed, true, "o botão 3× fica marcado")
+	eq(hud.frame.speed_entries()[3].on, true, "o botão 3× fica marcado")
 	_free(made)
 
 

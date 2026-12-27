@@ -1,0 +1,59 @@
+{
+  "cityId": "string",
+  "milestones": [
+    {
+      "after?": "null",
+      "before?": "null",
+      "causes": [
+        {
+          "atMs": "number",
+          "eventId": "number",
+          "kind": "string",
+          "sourceSystem": "string",
+          "text": "string"
+        }
+      ],
+      "chainComplete": "boolean",
+      "count": "number",
+      "eventId?": "number",
+      "firstAtMs": "number",
+      "kind": "string",
+      "lastAtMs": "number",
+      "otherCity?": "string",
+      "systems": [
+        "string"
+      ]
+    }
+  ],
+  "view": "string",
+  "cities": [
+    {
+      "id": "string",
+      "name": "string"
+    }
+  ],
+  "legacy?": {
+    "heir?": "string",
+    "endedAtMs?": "number",
+    "daughters": [
+      {
+        "city": "string",
+        "foundedAtMs": "number",
+        "livesOnIn?": "string"
+      }
+    ],
+    "technologies": [
+      {
+        "category": "string",
+        "cultureId": "number",
+        "fromHere": "boolean",
+        "key": "string",
+        "passedToHeir": "boolean",
+        "usedBy": [
+          "string"
+        ]
+      }
+    ],
+    "founderDescendants?": "number"
+  }
+}

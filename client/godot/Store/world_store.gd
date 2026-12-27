@@ -18,9 +18,13 @@ signal npc_observed(id: int) ## sinais visíveis do NPC (corpo, roupa, carga, em
 signal building_states_changed(ids: Array) ## função, dono, moradores, estoque
 signal crops_changed()
 signal fauna_changed() ## animais (cidade) ou bandos (mundo)
+signal lying_changed() ## #1188: um corpo caiu ou foi levado
 signal items_changed() ## espólio no chão e objetos inventados
 signal climate_changed()
+signal cars_changed ## #296: um carro saiu, voltou ou mudou de vaga
+signal fairs_changed ## #788: uma feira de rua abriu, fechou ou esgotou
 signal works_changed(ids: Array) ## AD-193: obras em andamento (fração, turma, quem está no lote, parada) mudaram
+signal wells_changed() ## #194: poços e chafarizes (água, acesso, estado, novo, abandonado) mudaram
 signal roads_changed() ## ruas mudaram (retrato, delta `roadUpserts`/`roadRemoved` ou releitura da camada): só o chão redesenha
 
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -30,6 +34,9 @@ const Ground := preload("res://Store/city_ground.gd")
 const Roads := preload("res://Store/road_book.gd")
 const ScopeDelta := preload("res://Store/scope_delta.gd")
 const Works := preload("res://Store/work_book.gd")
+const Wells := preload("res://Store/well_book.gd")
+const Fairs := preload("res://Store/fair_book.gd")
+const Cars := preload("res://Store/car_book.gd")
 const Burst := preload("res://Store/delta_burst.gd")
 
 var kind := ""
@@ -52,9 +59,13 @@ var building_states: Dictionary = {} ## id do prédio -> {function, type_name, o
 var crops: Dictionary = {} ## id -> lavoura (Parse.crop)
 var animals: Dictionary = {} ## id -> animal (escopo Cidade)
 var fauna_groups: Dictionary = {} ## "espécie:região" -> bando (escopo Mundo)
+var lying: Dictionary = {} ## #1188: id -> o corpo de quem morreu, no chão
 var leavings: Dictionary = {} ## id -> espólio no chão
 var objects: Dictionary = {} ## id -> peça inventada
+var cars: Dictionary = {} ## #296: casa -> o carro dela (Cars.parse), só no escopo Cidade
+var fairs: Dictionary = {} ## #788: id do local -> feira de rua aberta agora (Fairs.parse), só no escopo Cidade
 var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.parse), só no escopo Cidade
+var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
 var burst := Burst.new() ## #838: numa fatia de deltas, junta os avisos: cada pessoa e cada camada redesenha uma vez
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
@@ -167,7 +178,7 @@ func _read(envelope: Dictionary) -> void:
 ## Traz para cá o que o rascunho leu (só referências: O(1) por campo) e avisa como o carregamento na hora avisava.
 func _adopt(draft, scope: String) -> void:
 	# #536: o que o retrato novo substitui é solto fora do fio principal (o mundo inteiro da metrópole, ~40 ms aqui)
-	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, leavings, objects, works,
+	LateFree.drop([npcs, buildings, processes, building_states, crops, animals, fauna_groups, leavings, objects, works, wells,
 		null if is_same(roads, draft.roads) else roads, terrain if scope == "World" and not is_same(terrain, draft.terrain) else null])
 	kind = draft.kind
 	last_tick = draft.last_tick
@@ -183,9 +194,14 @@ func _adopt(draft, scope: String) -> void:
 	animals = draft.animals
 	fauna_groups = draft.fauna_groups
 	leavings = draft.leavings
+	lying = draft.lying
 	objects = draft.objects
 	works = draft.works
+	wells = draft.wells
+	fairs = draft.fairs
+	cars = draft.cars
 	climate = draft.climate
+	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
 		pending_footprints = draft.pending_footprints
@@ -196,6 +212,10 @@ func _adopt(draft, scope: String) -> void:
 	rivers = draft.rivers
 	climate_regions = draft.climate_regions
 	cities = draft.cities
+
+
+## #956: até quantas células além da borda o corpo do jogador segue no retrato da cidade, com a vila desenhada (o motor diz; 0 = servidor antigo).
+var body_reach := 0
 
 
 func _load_world(payload: Dictionary) -> void:
@@ -241,6 +261,12 @@ func _load_world(payload: Dictionary) -> void:
 		npcs[npc_id] = _npc(npc_id, cell_of(marker.location), visual.get("currentAction"), "", look_of(marker.get("appearance")),
 			visual.get("relocationDestination"))
 		_observe(npcs[npc_id], visual)
+	for npc_id in living: # #956: o corpo conduzido e quem está perto dele vêm mesmo dentro do limite de uma cidade (não são "externos")
+		if not npcs.has(npc_id):
+			var near: Dictionary = living[npc_id]
+			npcs[npc_id] = _npc(npc_id, cell_of(near.location), near.get("currentAction"), "", look_of(near.get("appearance")),
+				near.get("relocationDestination"))
+			_observe(npcs[npc_id], near)
 	_load_processes(state)
 	_load_observable(state)
 	cities_changed.emit()
@@ -266,7 +292,10 @@ func _load_city(payload: Dictionary) -> void:
 	pending_footprints.clear()
 	for marker in payload.buildings:
 		var id: int = id_of(marker.id)
-		buildings[id] = _building(id, marker)
+		buildings[id] = read_building(id, marker)
+	for raw in _list(living, "buildings") if living is Dictionary else []: # #692: o marcador da cidade não traz a ferida; o estado vivo, sim
+		if buildings.has(id_of(raw.get("id"))):
+			buildings[id_of(raw.id)].damage_pm = Parse._i(raw, "damagePm", 0)
 	_load_processes(living if living != null else {})
 	_load_observable(living if living is Dictionary else {})
 	if living is Dictionary and living.get("roads") is Array: # servidor antigo: ficam as ruas do retrato do mundo
@@ -282,7 +311,7 @@ func _load_processes(living: Variant) -> void:
 
 
 func _clear_observable() -> void:
-	for bag in [building_states, crops, animals, fauna_groups, leavings, objects, works]:
+	for bag in [building_states, crops, animals, fauna_groups, leavings, lying, objects, works, wells, fairs, cars]:
 		bag.clear()
 	climate = {}
 
@@ -290,6 +319,7 @@ func _clear_observable() -> void:
 ## Prédio, lavoura, fauna, espólio, objetos e clima do snapshot (`livingState`); ausente = vazio.
 func _load_observable(state: Dictionary) -> void:
 	_clear_observable()
+	body_reach = Parse._i(state, "bodyReach", 0)
 	for raw in _list(state, "buildingStates"):
 		var parsed := Parse.building_state(raw)
 		building_states[parsed.building_id] = parsed
@@ -302,10 +332,15 @@ func _load_observable(state: Dictionary) -> void:
 		fauna_groups[group.key] = group
 	for raw in _list(state, "leavings"):
 		leavings[int(raw.id)] = Parse.leaving(raw)
+	for raw in _list(state, "lying"):
+		lying[int(raw.id)] = ScopeDelta.lying(self, raw)
 	for raw in _list(state, "objects"):
 		objects[int(raw.id)] = Parse.object(raw)
 	climate = Parse.climate(state.get("climate"))
 	Works.load_snapshot(self, state)
+	Wells.load_snapshot(self, state)
+	Fairs.load_snapshot(self, state)
+	Cars.load_snapshot(self, state)
 
 
 func _load_roads(state: Variant, layer: Variant = null) -> void:
@@ -335,7 +370,9 @@ static func _list(source: Variant, key: String) -> Array:
 func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> bool:
 	var before: Dictionary = previous.get("obs", {}) if previous is Dictionary else {}
 	var before_target: Dictionary = previous.get("target", {}) if previous is Dictionary else {}
-	npc.obs = Parse.observable(visual.get("observable")) if visual.get("observable") is Dictionary else before
+	npc.obs = before
+	if visual.get("observable") is Dictionary:
+		npc.obs = visual[Ground.READY] if visual.has(Ground.READY) else Parse.observable(visual.observable)
 	if previous is Dictionary and visual.get("actionStartedAtMs") == null:
 		# AD-172: sem `actionStartedAtTick` o grupo (início, alvo, intenção) é o de antes
 		npc.target = previous.get("target", {})
@@ -347,6 +384,12 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 		npc.intent = int(visual.intent) if visual.get("intent") != null else -1
 		npc.intent_target = String(visual.intentTarget) if visual.get("intentTarget") != null else ""
 		npc.started = WorldTime.hours_of(visual, "actionStartedAtMs", -1)
+	npc.aloft = visual.get("power") is Dictionary and visual.power.get("air") is Dictionary # #653: voa, salta ou balança (ADR-0073): não pisa no chão e está fora das regras de quem anda na rua
+	var before_power: Dictionary = previous.get("power", {}) if previous is Dictionary else {}
+	if visual.get("power") is Dictionary: # #692: o poder à vista; quem não porta poder não tem a chave
+		npc["power"] = Parse.power(visual.power)
+	else:
+		npc.erase("power")
 	npc.route = Parse.route(visual.get("route")) # AD-176: rota de quem viaja (ausente = não viaja)
 	# #597 (AD-406): chegada e saída com a fração da hora (o motor manda o ms da perna): no piso da hora, a ida de um minuto era
 	# desenhada numa hora inteira e o boneco cruzava o resto da rota correndo na chegada de verdade
@@ -354,10 +397,10 @@ func _observe(npc: Dictionary, visual: Dictionary, previous: Variant = null) -> 
 	# AD-185: saída explícita da viagem e os índices da rota que passam por cima (escada, laje, telhado)
 	npc.departed = WorldTime.hours_f(visual.get("routeDepartedAtMs"), -1.0) if not npc.route.is_empty() else -1.0
 	npc.route_over = Parse.route_over(visual.get("routeOver"), npc.route.size())
+	npc.post_route = Parse.post_route(visual.get("postRoute")) # #653: da entrada do trabalho ao posto
 	if npc.obs.has("name") and String(npc.obs.name) != "":
 		names[int(npc.id)] = String(npc.obs.name)
-	return npc.obs != before or npc.target != before_target
-
+	return npc.obs != before or npc.target != before_target or npc.get("power", {}) != before_power
 
 func _load_interior(payload: Dictionary) -> void:
 	var layout: Dictionary = payload.layout
@@ -389,7 +432,7 @@ static func look_of(appearance: Variant) -> Dictionary:
 	return look
 
 
-func _building(id: int, marker: Dictionary) -> Dictionary:
+static func read_building(id: int, marker: Dictionary) -> Dictionary:
 	var footprint: Array = []
 	for entry in marker.get("groundFootprint", []) if marker.get("groundFootprint") != null else []:
 		footprint.append({"cell": cell_of(entry.cell), "material": int(entry.material)})
@@ -404,13 +447,15 @@ static func segments(raw: Variant) -> Array:
 	return out
 
 
-func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
+static func _building_of(id: int, marker: Dictionary, footprint: Array) -> Dictionary:
 	return {
 		"id": id, "type": Parse._i(marker, "buildingTypeId", -1), "cell": cell_of(marker.get("location")),
 		"orientation": Parse._i(marker, "orientation", 0), "floors": Parse._i(marker, "floors", 1),
 		"footprint": footprint, "value": Parse._i(marker, "value", 0), "lodging": marker.get("lodging"),
 		"walls": segments(marker.get("groundWalls")), "doors": segments(marker.get("groundDoors")), ## #226: paredes de fora nas arestas e a abertura da porta
+		"damage_pm": Parse._i(marker, "damagePm", 0), ## #692: quanto da estrutura está destruído, em milésimos (só o prédio ferido o traz)
 		"lot": Ground.lot(marker.get("lot")), ## AD-173: quintal, caminho da porta e rua da frente; {} = sem lote
+		"founder": Parse._i(marker, "houseOfFounderId", -1), ## #195: a casa de quem fundou a cidade (id da pessoa); -1 = outra
 		"work": _work_view(marker.get("work")), ## AD-184/193: canteiro (obra em curso no lote); {} = prédio pronto
 	}
 
@@ -429,6 +474,7 @@ func apply_delta(envelope: Dictionary) -> void:
 	if delta.has("entered"): # delta de interior
 		_apply_interior_delta(delta)
 		return
+	ScopeDelta.apply_lying(self, delta) # #1188: antes de quem sai: o boneco de quem morreu passa a ser o corpo dele
 	var upserted := {}
 	# AD-172: id em `npcRemoved` e em `npcUpserts` no mesmo delta = recomeço; o que se sabia é descartado e o upsert vale inteiro
 	var reset := {}
@@ -472,15 +518,20 @@ func apply_delta(envelope: Dictionary) -> void:
 			npc_removed.emit(id)
 	var changed_buildings: Array = []
 	var work_only: Array = []
+	var hurt_only: Array = []
 	for upsert in delta.get("buildingUpserts", []):
 		var id: int = id_of(upsert.id)
 		var known = buildings.get(id)
 		if kind == "City" and upsert.get("cityId") is Dictionary and String(id_of(upsert.cityId)) != String(city.get("id", "")):
 			continue
-		var fresh := _building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
+		var fresh: Dictionary = upsert[Ground.READY] if upsert.has(Ground.READY) else read_building(id, upsert) # AD-170: o delta traz a planta completa (andares, planta, valor, hospedagem)
 		if known != null and _same_but_work(known, fresh):
 			known.work = fresh.work # AD-193: só a obra andou (fração, turma): a obra redesenha pelo `works_changed`
 			work_only.append(int(fresh.work.id))
+			continue
+		if known != null and _same_but("damage_pm", known, fresh):
+			known.damage_pm = fresh.damage_pm # #692: só a ferida mudou: ela se veste por cima, sem redesenhar a casa
+			hurt_only.append(id)
 			continue
 		buildings[id] = fresh
 		if buildings[id].footprint.is_empty() and known != null: # servidor antigo, só posição: vale o que o snapshot trouxe
@@ -500,6 +551,8 @@ func apply_delta(envelope: Dictionary) -> void:
 		burst.tell(self, &"buildings_changed", changed_buildings)
 	if not work_only.is_empty():
 		burst.tell(self, &"works_changed", work_only)
+	if not hurt_only.is_empty():
+		burst.tell(self, &"building_states_changed", hurt_only)
 	for removed in delta.get("buildingRemoved", []):
 		var id: int = id_of(removed)
 		if buildings.erase(id):
@@ -529,6 +582,9 @@ func apply_delta(envelope: Dictionary) -> void:
 	ScopeDelta.apply_roads(self, delta)
 	FrameCost.add("roads", started)
 	Works.apply_delta(self, delta)
+	Wells.apply_delta(self, delta)
+	Fairs.apply_delta(self, delta)
+	Cars.apply_delta(self, delta)
 	if kind == "City" and not delta.get("indicators", []).is_empty() and city.has("indicators"):
 		for update in delta.indicators:
 			if update.get("key") != null and update.get("value") != null:
@@ -555,8 +611,12 @@ func apply_delta(envelope: Dictionary) -> void:
 static func _same_but_work(known: Dictionary, fresh: Dictionary) -> bool:
 	if known.get("work", {}).is_empty() or fresh.work.is_empty():
 		return false
+	return _same_but("work", known, fresh)
+
+
+static func _same_but(what: String, known: Dictionary, fresh: Dictionary) -> bool:
 	for key in fresh:
-		if key != "work" and known.get(key) != fresh[key]:
+		if key != what and known.get(key) != fresh[key]:
 			return false
 	return true
 

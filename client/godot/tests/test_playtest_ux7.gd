@@ -59,6 +59,18 @@ func test_the_critical_stop_kind_comes_only_from_the_engine_view_so_the_free_wil
 	hud.free()
 
 
+func test_a_critical_notice_drops_the_clock_once_and_the_player_can_speed_up_again() -> void:
+	var hud := PlayerHud.new()
+	hud.time_view = {"speeds": [1, 3, 10, 60, 300], "speed": 300}
+	hud._note_career({"stopKinds": ["need-critical"], "notices": []})
+	var view := {"stopKinds": ["need-critical"], "notices": [{"id": 7, "kind": "need-critical", "text": "Você está entediado", "amount": 9, "ms": 1}]}
+	hud._note_career(view)
+	eq(hud._slowed.size(), 1, "o aviso desce o tempo")
+	hud._note_career(view) # o jogador acelerou de novo e o mesmo aviso segue na lista
+	eq(hud._slowed.size(), 1, "o mesmo aviso não desce o tempo outra vez")
+	hud.free()
+
+
 func test_the_pause_band_sits_below_the_turn_buttons_so_it_does_not_cover_the_top_hint() -> void:
 	var frame := PlayerFrame.new()
 	check(frame.pause_band.offset_top >= frame.turn_box.offset_top + 34.0, "a faixa de pausa (%s) fica abaixo do aviso de turno (%s)" % [frame.pause_band.offset_top, frame.turn_box.offset_top])

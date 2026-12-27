@@ -14,6 +14,7 @@ internal static class LotProfiles
         bool crafts = false;
         foreach (var member in members)
         {
+            if (member.Service is not null) continue; // #192: nem a bolsa nem o ofício do criado são da casa
             coins += member.Wallet.Amount;
             if (IsCraftProfession(world, city, member.Profession.Id)) crafts = true;
         }
@@ -43,7 +44,7 @@ internal static class LotProfiles
             foreach (var id in household.Members)
                 if (world.FindNpc(id) is { IsAlive: true } npc)
                 {
-                    coins += npc.Wallet.Amount;
+                    if (npc.Service is null) coins += npc.Wallet.Amount;
                     living++;
                 }
             if (living > 0) perHead.Add(coins / (double)living);

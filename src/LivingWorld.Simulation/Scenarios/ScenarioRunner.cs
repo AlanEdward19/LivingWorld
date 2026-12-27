@@ -23,9 +23,10 @@ public static partial class ScenarioRunner
 {
     public const int DefaultInitialPopulation = 100;
 
-    /// <summary>Teto de bytes/NPC/ano do cenário default — delega a
-    /// <see cref="DefaultPerfRules"/>.</summary>
-    public static long DefaultMaxBytesPerNpcPerYear => DefaultPerfRules.MaxBytesPerAliveNpcPerYear;
+    /// <summary>Teto de disco (blocos e log) por pessoa viva por ano da vila padrão (#156): a pior das 20 seeds de
+    /// <c>tests/baselines/bytes-per-npc-year.json</c>, anos 4 a 10, mais 10% de folga. Era 80.000, o de <see cref="DefaultPerfRules"/>, que
+    /// segue como está porque entra no hash do mundo.</summary>
+    public const long DefaultMaxBytesPerNpcPerYear = 15_300;
 
     public static readonly PerfRules DefaultPerfRules = PerfRules.Default;
 
@@ -63,7 +64,9 @@ public static partial class ScenarioRunner
     public static readonly PopulationRules DefaultPopulationRules = PopulationRules.Create(
         DefaultLifeTable, fertilityMinAge: 16, fertilityMaxAge: 45, annualConceptionChance: 0.25, gestationDays: 270,
         conditionalInitialMortality: true)
-        .Value ?? throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
+        .Value is { } populationDefaults
+        ? populationDefaults with { Transitions = ReproductiveTransitionRules.PreIndustrial } // #161: mundo novo nasce com as transições do corpo
+        : throw new InvalidOperationException("population rules default inválida — bug no cenário, não no gerador");
 
     // Conteúdo real do cenário medieval: decaimento por hora tal que sede
     // (33h) e sono (67h) esgotam antes de fome (50h) sem comer/dormir — pressão de sobrevivência
@@ -127,8 +130,17 @@ public static partial class ScenarioRunner
         vitalityMortalitySelectionEnabled: true,
         personalityHeritability: 0.7,
         bonds: SocialBondRules.Default).Value is { } familyDefaults
-        ? familyDefaults with { Pressure = PopulationPressureRules.Measured } // AD-148: freios preventivos ligados (backlog 08, item 38)
+        ? familyDefaults with
+        {
+            Pressure = PopulationPressureRules.Measured, // AD-148: freios preventivos ligados (backlog 08, item 38)
+            Care = HouseholdCareRules.PreIndustrial, // #151: gestação, resguardo e velhice na rotina da casa
+            Kin = KinRules.Default, // #173: criação e parentesco
+            SmallChild = SmallChildRules.Default, // #201: criança pequena não fica só
+        }
         : throw new InvalidOperationException("family rules default inválida — bug no cenário, não no gerador");
+
+    /// <summary>#192: as regras padrão mais o costume de casar tarde. Como num arquivo de cenário, o costume só existe no mundo que o declara.</summary>
+    public static readonly FamilyRules LateMarriageFamilyRules = DefaultFamilyRules with { Marriage = MarriageCustomRules.Default };
 
     private static Dictionary<(RelationshipEventType, RelationshipAxis), double> BuildDefaultRelationshipDeltas()
     {
@@ -217,6 +229,14 @@ public static partial class ScenarioRunner
             HomeShare: 0.5, HomeBeforeBedHours: 1, LeisureShare: 0.33),
     ];
 
+    /// <summary>#606: a luz nas duas pontas do dia, nos mundos do menu (dado; o cenário de código não tem o bloco e as goldens dele não mudam).</summary>
+    public static readonly RhythmLight DefaultLight = new(
+    [
+        new(LifeStage.Child, BedAfterSunsetHours: 1.5, MinSleepHours: 8, EveningHomeFactor: 0.3),
+        new(LifeStage.Adult, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+        new(LifeStage.Elder, BedAfterSunsetHours: 2, MinSleepHours: 7, EveningHomeFactor: 0.5),
+    ], LongNightHours: 8);
+
     // Durações máximas das ações do cenário medieval. #282: a rotina não é mais uma tabela por hora (RoutineSlots): é o ritmo de cada
     // pessoa (DefaultLivingRhythm); fora do trabalho, da companhia e da cama, Idle (DefaultAction).
     public static readonly ActionCatalog DefaultActionCatalog = (ActionCatalog.Create(
@@ -269,7 +289,12 @@ public static partial class ScenarioRunner
         SurplusDrawShare = 1.0,
         PresenceNeedsWork = true, // AD-144: o lucro acima de 12 folhas sai todo mês; AD-149: só lavra quem trabalha (E1)
         Venture = VentureRules.Default with { LocationTypeIds = [2], EquipmentResourceId = 4, EquipmentUnits = 40 }, // AD-152: o ferreiro abre a forja dele
-        Credit = CreditRules.Default, // AD-155: empréstimo em moeda que existe, capital de giro e falência
+        Credit = CreditRules.Default with { HiringPayrollMonths = 3 }, // AD-155: empréstimo em moeda que existe, capital de giro e falência; #903: contrata com caixa para três meses da folha
+        Circulation = CirculationRules.Default, // #168: ferro das casas, minério, fazenda comum que fecha a conta e o cofre que gasta
+        DayLabour = DayLabourRules.Default, // #172: trabalho por dia e volta ao trabalho
+        Reactive = ReactiveRules.Default, // #170: salário, preço e quadro da oficina que reagem ao estado
+        InitialCoin = new InitialCoinRules(), // #168: a mesma soma do começo, repartida entre casas, oficinas e cidade (ADR-0088)
+        Tenure = TenureRules.Default, // #171: dono, venda, aluguel, herança e garantia de casa e terra (ADR-0086)
     };
 
     /// <summary>#202: na vila de código a água entre casas só chega com alguém que a leva. Os cenários JSON escolhem no bloco <c>Presence</c>.</summary>
@@ -277,11 +302,20 @@ public static partial class ScenarioRunner
 
     /// <summary>Invenção dos cenários (código e JSON), num lugar só. AD-157b: a carga pessoal (`PantryNeedsPresence`) ligada, com a
     /// refeição de rotina (docs/domain/household-provisioning.md).</summary>
-    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true };
+    public static readonly LivingWorld.Domain.Invention.InventionRules DefaultInventionRules = LivingWorld.Domain.Invention.InventionRules.Default with { PantryNeedsPresence = true, PrototypeNeedsPresence = true };
 
     /// <summary>Tipos de local que são oficina de ofício (AD-144): a ferraria é do mestre ferreiro; a fazenda, terra comum,
     /// fica sem dono (o excedente vai à cidade). Ver <see cref="WorkplaceOwnership"/>.</summary>
     public static readonly IReadOnlyList<int> DefaultCraftLocationTypeIds = [2];
+
+    /// <summary>O traçado padrão com o que é desta vila: a ferraria (tipo 2) incomoda quem mora perto (#195).</summary>
+    public static readonly LivingWorld.Domain.Cities.CityLayoutRules DefaultCityLayout = LivingWorld.Domain.Cities.CityLayoutRules.Default with
+    {
+        Streets = LivingWorld.Domain.Cities.StreetRules.Default with
+        {
+            Places = LivingWorld.Domain.Cities.PlaceRules.Default with { NuisanceByLocationType = new Dictionary<int, double> { [2] = 1.0 } },
+        },
+    };
 
     /// <summary>Ferramenta do lavrador (AD-144): ~3 kg de ferro por pessoa (relha e sega repartidas, foice, enxada, pá), ~2 kg
     /// gastos por ano de uso (afiar, recalçar a relha, perder e quebrar); sem ferro, pau e pedra rendem ~60%. Estimativas
@@ -383,9 +417,12 @@ public static partial class ScenarioRunner
         AgricultureRules? agricultureRules = null, NaturalWaterRules? naturalWaterRules = null,
         LivingWorld.Domain.Invention.InventionRules? inventionRules = null, NeedsRules? needsRules = null,
         LivingWorld.Domain.Crime.CrimeRules? crimeRules = null, LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
-        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = traçado padrão (ruas e lotes)
+        LivingWorld.Domain.Cities.CityLayoutRules? cityLayout = null, // AD-173: nulo = DefaultCityLayout (ruas e lotes)
         CostWeights? costWeights = null, // AD-197o2: nulo = 1,5 m por célula; RegionalCostWeights = célula de ~250 m (mapa de região, sem planta)
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null, // #68: nulo = DefaultPresenceRules; PresenceRules sem mecânica = nenhuma exige encontro
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null, // #191: nulo = DearthRules.Default; DearthRules sem parte nenhuma = sem o socorro
+        LivingWorld.Domain.Cultures.CultureRules? cultureRules = null, // #115: nulo = sem o bloco de cultura (o mundo de antes)
+        LivingWorld.Domain.Organizations.OrganizationRules? organizationRules = null, // #116: nulo = sem o bloco de organizações (o mundo de antes)
         ActionCatalog? actionCatalog = null) // #282: nulo = o ritmo pessoal de DefaultActionCatalog (testes trocam o dado do ritmo ou voltam à tabela)
     {
         var rules = economyRules ?? DefaultEconomyRules;
@@ -405,11 +442,14 @@ public static partial class ScenarioRunner
             ontogenyRules: ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyDefaults.Human,
             appearanceRules: appearanceRules, objectCatalog: objectCatalog, agricultureRules: agricultureRules ?? AgricultureRules.Default,
             naturalWaterRules: naturalWaterRules ?? NaturalWaterRules.Default, extraordinary: extraordinary,
-            cityRules: cityLayout is null ? null : LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout });
+            cityRules: LivingWorld.Domain.Cities.CityRules.Disabled with { Layout = cityLayout ?? DefaultCityLayout });
         world.UseInvention(inventionRules ?? DefaultInventionRules); // AD-141
+        world.UseDearth(dearthRules ?? LivingWorld.Domain.Economy.DearthRules.Default); // #191: os cenários JSON escolhem no bloco Dearth
         world.UseCrime(crimeRules ?? LivingWorld.Domain.Crime.CrimeRules.Default); // AD-150
         world.UsePresence(presenceRules ?? DefaultPresenceRules);
         world.UseBrain(LivingWorld.Domain.Cognition.BrainRules.Default); // AD-160b: cérebro ligado no cenário de código
+        world.UseCultures(cultureRules); // #115
+        world.UseOrganizations(organizationRules); // #116
         var initialCity = new City(
             world.NextCityId(), DefaultVillageLocation, world.CurrentDate.TotalHours,
             foundedFromCityId: null, AggregatePopulationPool.Empty, name: Cities.CityNameGenerator.Generate(world, DefaultCulture)); // AD-178
@@ -429,14 +469,44 @@ public static partial class ScenarioRunner
         }
 
         LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryPrevalenceSeeder.Seed(world); // AD-156: no-op com poderes desligados
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         world.OweOpeningPass(); // #290: o mundo que nasce aqui deve a passada da hora em que começa
         return (world, new WorldClock(DefaultSystems(extraordinary: extraordinary), maxIterationsPerTick));
     }
 
-    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks)
+    /// <summary>As regras de família da vila sem uma das opcionais, pelo nome dela em <see cref="FamilyRules"/>: o controle de
+    /// <c>tests/golden/rule-off-hashes.json</c>, que cobra que desligar a regra devolva o mundo de antes dela.</summary>
+    public static FamilyRules FamilyRulesWithout(string rule) => rule switch
     {
-        var (world, clock) = Create(seed);
+        nameof(FamilyRules.Marriage) => DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #173 e #201 vêm depois: sem as três, o mundo é o de antes da #192
+        nameof(FamilyRules.Kin) => DefaultFamilyRules with { Kin = null },
+        nameof(FamilyRules.SmallChild) => DefaultFamilyRules with { SmallChild = null },
+        _ => throw new ArgumentException($"regra sem controle desligado: '{rule}'", nameof(rule)),
+    };
+
+    /// <summary>#166: a cena do golden em que nenhuma doença nova surge: o mundo é o de antes da doença dinâmica, byte a byte.</summary>
+    public const string DiseaseEvolutionOff = "disease-evolution-off";
+
+    /// <summary>#161: a cena do golden sem tristeza no cuidado, sem ciclo que falha e sem gêmeos idênticos: o mundo de antes, byte a byte.</summary>
+    public const string ReproductionExtrasOff = "reproduction-extras-off";
+
+    /// <summary>#151: a cena do golden sem gestação, resguardo e velhice na rotina: o mundo de antes, byte a byte.</summary>
+    public const string HouseholdCareOff = "household-care-off";
+
+    /// <summary>#192: a cena do golden com o costume de casar tarde declarado (<see cref="LateMarriageFamilyRules"/>), a das corridas de século.</summary>
+    public const string LateMarriage = "late-marriage";
+
+    /// <summary><paramref name="scenario"/>: <c>default</c>, uma das cenas acima ou o nome de uma regra opcional de família desligada
+    /// (<see cref="FamilyRulesWithout"/>).</summary>
+    public static (string CanonicalHash, string VolatileHash) RunAndHash(ulong seed, long ticks, string scenario = "default")
+    {
+        bool before192 = scenario is DiseaseEvolutionOff or ReproductionExtrasOff or HouseholdCareOff; // o mundo de antes do casamento tardio
+        // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
+        var (world, clock) = Create(seed,
+            diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
+            populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
+            familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }); // recusa a cena desconhecida
         clock.Run(world, ticks);
         return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
     }

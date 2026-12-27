@@ -23,6 +23,54 @@ public sealed class Suspicion
     public bool Rumored { get; set; }
     public bool Concluded { get; set; }
     public bool Vigil { get; set; }
+
+    /// <summary>#1059: onde <see cref="Observer"/> viu o corpo por último, ou onde lhe contaram que ele estava. Nulo = não viu nem ouviu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BodySighting? Seen { get; set; }
+
+    /// <summary>#1059: quem mora com <see cref="Observer"/> e ainda não ouviu o boato dele (dormia, ou não estava por perto). Nulo = ninguém falta.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<long>? Untold { get; set; }
+}
+
+/// <summary>#1059: a célula, o andar e o prédio (<see cref="Street"/> = na rua) em que o corpo foi visto, e quando (ms do mundo).</summary>
+public sealed record BodySighting(int X, int Y, int Floor, long Building, long AtMs)
+{
+    internal const long Street = -1; // o id 0 é de um prédio
+}
+
+public enum RiteStage : byte { Waiting, Going, Holding }
+
+/// <summary>O tratamento de um corpo tido por possuído (#208): quem chamou, quem trata, em que pé está e quando anda de novo
+/// (<see cref="AtMs"/>), e quanto o último ritual que deu certo ainda tira da força do controle.</summary>
+public sealed class RiteCase
+{
+    /// <summary>Em <see cref="Healer"/>: procurou e a cidade não tem quem saiba.</summary>
+    public const long Nobody = -1;
+
+    public long Body { get; set; }
+    public long Seeker { get; set; }
+    public long Healer { get; set; }
+    public RiteStage Stage { get; set; }
+    public long AtMs { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double Cut { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long CutUntilMs { get; set; }
+
+    /// <summary>Quem chamou é conduzido pelo jogador, que o pediu: o corpo dele fica livre e a próxima vez é outra escolha.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Asked { get; set; }
+
+    /// <summary>Como acabou o último ritual deste caso; nulo antes do primeiro e durante um.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? How { get; set; }
+
+    /// <summary>Quando mudou de pé pela última vez (saíram, começou, acabou), em ms do mundo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long SinceMs { get; set; }
 }
 
 /// <summary>Livro do estranhamento (AD-197f), ordenado por (observador, corpo). Nulo no mundo enquanto ninguém estranhou ninguém:
@@ -45,6 +93,31 @@ public sealed class PossessionLedger
         int i = Lore.FindIndex(m => string.CompareOrdinal(m.Possessor, possessor) > 0);
         Lore.Insert(i < 0 ? Lore.Count : i, created);
         return created;
+    }
+
+    /// <summary>#208: os tratamentos em aberto, um por corpo, em ordem do corpo. Nulo (fora do save e do hash) sem nenhum.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public List<RiteCase>? Rites { get; set; }
+
+    internal RiteCase? CaseOf(long body)
+    {
+        if (Rites is not { } rites) return null;
+        foreach (var rite in rites)
+            if (rite.Body == body) return rite;
+        return null;
+    }
+
+    internal void Open(RiteCase rite)
+    {
+        Rites ??= [];
+        int at = Rites.FindIndex(r => r.Body > rite.Body);
+        Rites.Insert(at < 0 ? Rites.Count : at, rite);
+    }
+
+    internal void Close(RiteCase rite)
+    {
+        Rites?.Remove(rite);
+        if (Rites is { Count: 0 }) Rites = null;
     }
 
     internal Suspicion Of(long observer, long body)

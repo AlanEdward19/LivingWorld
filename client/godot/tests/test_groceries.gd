@@ -184,6 +184,7 @@ func test_the_fair_the_other_store_and_eating_out_are_errands_with_the_engine_te
 	eq(PlayerHud.errand_refusal("store:7", "conflict: compras: a despensa está cheia"), "Não deu para ir às compras: a despensa está cheia.", "a recusa da loja")
 	eq(PlayerHud.errand_refusal("eatout:8", "conflict: fora: a refeição custa 9"), "Não deu para comer fora: a refeição custa 9.", "a recusa da refeição")
 	eq(PlayerHud.errand_message("Marina", {"kind": "fair", "place": "Feira", "backText": "08:10"}), "Marina foi à feira — volta às 08:10", "a feira")
+	eq(PlayerHud.errand_message("Marina", {"kind": "stall", "place": "Feira", "backText": "13:01"}), "Marina foi vender na feira — volta às 13:01", "quem vende nela (#1027)")
 	eq(PlayerHud.errand_message("Marina", {"kind": "meal", "place": "Lanchonete", "backText": "19:10"}), "Marina foi comer fora (lanchonete) — volta às 19:10", "o lugar de comer pelo nome do dado")
 	eq(CareerPanel.errand_place({"kind": "store", "place": "Supermercado"}), "Nas compras (supermercado)", "o cartão da outra loja")
 	eq(CareerPanel.outside_line({"mealsOut": 1, "mealsOutCoins": 18, "lunchesBought": 1, "lunchboxes": 20, "fairRuns": 1}), "Fora de casa: 2 refeições por 18 moedas · 20 marmitas · 1 ida à feira", "a conta da casa")

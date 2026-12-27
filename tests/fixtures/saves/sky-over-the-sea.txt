@@ -1,0 +1,13 @@
+0e58bc296fed088149dc21f430715a8aff89f7efb2ba35ed9c69195d9abc80af
+45 -121
+MeteorShower shower-home_c4-1-1 1003485528 1349085528  
+Impact impact-rock 3922560000 3922560000 45.30 -121.00
+LunarEclipse lunar-home_world_moon-1 6359589072 6372818824 2.84 -6.17
+SolarEclipse solar-home_world_moon-2 7648918876 7662953643 61.20 102.45
+Impact impact-0-34 17812121017 17812121017 -31.68 159.07
+SolarEclipse solar-home_world_moon-7 20371161648 20379208294 61.60 -127.92
+LunarEclipse lunar-home_world_moon-7 21708657317 21721637417 -3.41 119.89
+SolarEclipse solar-home_world_moon-8 22939153700 22942498149 -61.12 137.92
+MeteorShower shower-home_c2-1-1 27477074864 27822674864  
+MeteorShower shower-home_c4-1-2 32539485528 32885085528  
+IMPACT impact-rock|16.219|33.4|0

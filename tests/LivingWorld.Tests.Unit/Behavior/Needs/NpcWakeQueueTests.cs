@@ -33,6 +33,33 @@ public class NpcWakeQueueTests
         return (world, new TickContext(world, world.Rng, world.Scheduler));
     }
 
+    /// <summary>#525 (custo): a fila guarda o despertar em páginas pelo id; contra o dicionário de antes, com ids esparsos, reagendados e colhidos.</summary>
+    [Fact]
+    public void Queue_matches_a_dictionary_with_sparse_ids()
+    {
+        var queue = new NpcWakeQueue();
+        var expected = new SortedDictionary<long, (long Ms, long Sequence)>();
+        long[] ids = [0, 1, 255, 256, 257, 5_000, 1_000_003];
+        var draw = new Random(7);
+        var due = new List<long>();
+        for (long hour = 1, sequence = 0; hour <= 60; hour++)
+        {
+            for (int k = 0; k < 5; k++, sequence++)
+            {
+                long id = ids[draw.Next(ids.Length)], ms = (hour + draw.Next(1, 4)) * WorldMillis.PerHour;
+                queue.Schedule(id, ms, sequence);
+                expected[id] = (ms, sequence);
+            }
+            queue.TakeDue(hour * WorldMillis.PerHour, due);
+            var taken = expected.Where(e => e.Value.Ms == hour * WorldMillis.PerHour).OrderByDescending(e => e.Value.Sequence).Select(e => e.Key).ToList();
+            Assert.Equal(taken, due);
+            foreach (long id in taken) expected.Remove(id);
+            Assert.Equal(expected.Count, queue.Count);
+            Assert.Equal(expected.Select(e => new PendingNpcWake(e.Key, e.Value.Ms, e.Value.Sequence)), queue.Snapshot());
+            Assert.All(ids, id => Assert.Equal(expected.TryGetValue(id, out var e) ? e.Ms : null, queue.MsOf(id)));
+        }
+    }
+
     [Fact]
     public void Rescheduling_moves_the_wake_so_the_old_tick_no_longer_wakes_the_npc()
     {
@@ -115,5 +142,24 @@ public class NpcWakeQueueTests
         NpcWakeScheduler.ScheduleWake(late, lateCtx, 1, 6);
 
         Assert.NotEqual(WorldSnapshot.CanonicalHash(early), WorldSnapshot.CanonicalHash(late));
+    }
+
+    /// <summary>#525: a memória da fila acompanha quem tem despertar, não todo id já nascido: mil gerações de cem pessoas não deixam página para trás.</summary>
+    [Fact]
+    public void Pages_of_the_departed_are_given_back()
+    {
+        var queue = new NpcWakeQueue();
+        var due = new List<long>();
+        for (long hour = 1, id = 0, sequence = 0; hour <= 1_000; hour++)
+        {
+            for (int k = 0; k < 100; k++) queue.Schedule(id++, hour * WorldMillis.PerHour, sequence++);
+            Assert.InRange(queue.PageCount, 1, 2);
+            queue.TakeDue(hour * WorldMillis.PerHour, due);
+            Assert.Equal(100, due.Count);
+            Assert.Equal(0, queue.PageCount);
+        }
+
+        queue.Schedule(3, 2_000L * WorldMillis.PerHour, 200_000); // a página reaproveitada volta limpa
+        Assert.Equal([new PendingNpcWake(3, 2_000L * WorldMillis.PerHour, 200_000)], queue.Snapshot());
     }
 }

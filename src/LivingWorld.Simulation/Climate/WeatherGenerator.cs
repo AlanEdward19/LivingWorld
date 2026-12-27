@@ -190,6 +190,7 @@ public static class WeatherGenerator
             amount = 1.0 + (intensity - 1.0) * -DeterministicMath.Log(Math.Max(1e-12, 1 - ua));
         }
 
+        double frontMm = amount; // a chuva comum do dia: só ela traz granizo (o furacão tem o núcleo quente e quase não o faz)
         // #311: a tempestade tropical que passa traz a chuva dela, some ou não a frente do dia
         if (planet is { RainMm: >= 1 } passing) { wet = true; amount += passing.RainMm; }
 
@@ -231,7 +232,7 @@ public static class WeatherGenerator
         row.Wet = wet;
         row.Kind = kind;
         row.Storm = storm;
-        row.Hail = storm && kind == Precipitation.Rain && amount >= r.HailAtOrAboveMm && mean >= r.HailMinMeanC;
+        row.Hail = storm && kind == Precipitation.Rain && frontMm >= r.HailAtOrAboveMm && mean >= r.HailMinMeanC;
         row.Frost = min < r.FrostBelowC;
         row.WindDecims = (int)Math.Round(wind * 10);
         row.SnowMm = (int)Math.Round(snow);
@@ -242,7 +243,7 @@ public static class WeatherGenerator
         row.MonthMaxSumCenti += row.MaxCenti;
         row.MonthDays++;
 
-        int month = (int)(dayOfYear / daysPerMonth);
+        int month = (int)(r.SeasonalDay(dayOfYear, daysPerMonth * monthsPerYear) / daysPerMonth); // a estação da safra é a do lugar
         if (month < r.CropFactorMonth)
         {
             if (month >= 2)
@@ -301,7 +302,7 @@ public static class WeatherGenerator
     private static void SeedFoliage(WeatherRules r, WeatherRegionRow row, double seasonalDay, int daysPerMonth, int monthsPerYear)
     {
         int daysInYear = daysPerMonth * monthsPerYear;
-        double shift = r.LatitudeDeg < 0 ? daysInYear / 2.0 : 0; // o dia do ano do calendário que corresponde ao dia sazonal
+        double shift = r.SouthernSeasons ? daysInYear / 2.0 : 0; // o dia do ano do calendário que corresponde ao dia sazonal
         double gdd = 0, cold = 0;
         row.LeafPm = 0;
         row.LeafPhase = LeafPhase.Bare;

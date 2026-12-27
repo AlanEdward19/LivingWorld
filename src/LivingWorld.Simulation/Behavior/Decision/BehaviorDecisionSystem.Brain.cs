@@ -16,15 +16,16 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Último valor do estado medido (AD-160b): o fim de uma ação é o começo da próxima, então o valor medido ao concluir
     /// serve à escolha seguinte do mesmo NPC no mesmo tick sem medir de novo. Cache de uma função pura do mundo naquele ponto:
-    /// reaberto de um snapshot, o tick refaz a mesma sequência.</summary>
-    [ThreadStatic] private static (WorldState? World, long Npc, long Tick, double Value) _lastValue;
+    /// reaberto de um snapshot, o tick refaz a mesma sequência. #771: a chave é o instante em ms, não a hora: no passo fino a escolha
+    /// das 8:55 usava o valor medido às 8:05, e o mundo reaberto entre as duas media de novo e divergia.</summary>
+    [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, double Value) _lastValue;
 
     private static double BrainValueAt(WorldState world, Npc npc, long now)
     {
         var last = _lastValue;
-        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.Tick == now) return last.Value;
+        if (ReferenceEquals(last.World, world) && last.Npc == npc.Id.Value && last.AtMs == world.CurrentDate.TotalMilliseconds) return last.Value;
         double value = BrainMechanic.ValueOf(world, npc, now).Total;
-        _lastValue = (world, npc.Id.Value, now, value);
+        _lastValue = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, value);
         return value;
     }
 
@@ -38,7 +39,7 @@ public sealed partial class BehaviorDecisionSystem
         if (rules.ValuesSustenance)
         {
             double end = BrainMechanic.ValueOf(world, npc, now).Total;
-            _lastValue = (world, npc.Id.Value, now, end);
+            _lastValue = (world, npc.Id.Value, world.CurrentDate.TotalMilliseconds, end);
             reward = end - npc.Brain!.PendingValue
                 + (action == ActionType.Work ? BrainMechanic.WageCredit(world, npc, now - startedAt) : 0);
         }
@@ -150,6 +151,9 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Quantas horas antes da hora de dormir da rotina o NPC pode escolher deitar (AD-160b).</summary>
     private const int EarlyBedHours = 2;
+
+    /// <summary>#412: quantos cuidados a rotina da noite emenda, no máximo, num despertar de hora cheia (uma trava: eles acabam antes, quando a hora enche).</summary>
+    private const int MaxChainedCares = 8;
 
     /// <summary>Fome e sede mínimas para ficar além do turno (AD-160b).</summary>
     private const int StayAwayNeedFloor = 50;

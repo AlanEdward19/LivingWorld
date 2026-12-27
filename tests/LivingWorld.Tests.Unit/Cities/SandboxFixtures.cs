@@ -53,7 +53,7 @@ public static class SandboxFixtures
 
     /// <summary>#297: o plano do dia do catálogo sem os passatempos do caráter e as saídas de casa (arrumar, cozinhar com capricho, as plantas, a caminhada, a praça, olhar a loja) e sem o desejo que a loja olhada dá:
     /// o controle de quem mede a vida antes deles, e o teste que mede outra coisa sem as saídas no meio.</summary>
-    public static readonly string[] Pastimes297 = ["tidy", "bake", "garden", "walk", "square", "window-shop"];
+    public static readonly string[] Pastimes297 = ["tidy", "bake", "garden", "walk", "square", "window-shop", "day-trip"];
 
     public static JsonObject WithoutPastimes297(JsonObject root)
     {
@@ -63,6 +63,19 @@ public static class SandboxFixtures
         plan["pastimes"]!.AsObject().Remove("settleDark"); // e a acomodação de dia de antes (mais um episódio também à tarde)
         var goals = plan["goals"]!["items"]!.AsArray();
         foreach (var goal in goals.Where(g => g!["id"]!.ToString() == "seen-at-shop").ToList()) goals.Remove(goal);
+        root["DayPlan"] = plan;
+        return root;
+    }
+
+    /// <summary>#1027: a feira que abre sozinha, como antes (sem <c>fair.sellers</c> nem o passeio na feira): o controle, e o mundo do teste que mede outra coisa numa cena achada nele.</summary>
+    public static JsonObject WithoutFairSellers(JsonObject root)
+    {
+        var fair = Shopping349(root)["groceries"]!["stores"]!.AsArray().Select(s => s!["fair"]).First(f => f is not null)!.AsObject();
+        fair.Remove("sellers");
+        fair["belowDays"] = 3;
+        var plan = (root["DayPlan"] ?? JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!).DeepClone();
+        var items = plan["pastimes"]!["items"]!.AsArray();
+        foreach (var item in items.Where(i => i!["id"]!.ToString() == "fair-stroll").ToList()) items.Remove(item);
         root["DayPlan"] = plan;
         return root;
     }
@@ -78,7 +91,16 @@ public static class SandboxFixtures
         foreach (var start in starts.Where(n => n!["Member"]!.ToString() is "Marcos" or "Helena" or "Seu Tomás").ToList()) starts.Remove(start); // #285: o marceneiro saiu junto com a loja
         var extends = root["CatalogExtends"]!.AsArray();
         foreach (var node in extends.Where(n => n!.ToString() == "home-build").ToList()) extends.Remove(node);
+        WithoutMaking304(root); // #304: sem o bloco Home não há onde vender nem pôr a peça nova
         return DropOrphanTenancies(root); // #263: o aluguel da Helena sai com ela
+    }
+
+    /// <summary>#304: sem a invenção no sandbox, para o teste que tira do cenário o que ela exige (<c>Home</c>, <c>DayPlan.goals</c>) ou que mede a agenda de antes dela.</summary>
+    public static JsonObject WithoutMaking304(JsonObject root)
+    {
+        var extends = root["CatalogExtends"]!.AsArray();
+        foreach (var node in extends.Where(n => n!.ToString() == "making").ToList()) extends.Remove(node);
+        return root;
     }
 
     /// <summary>#272: o período traz também os três vizinhos (Helena, Marcos e Dona Lúcia, as famílias 4 e 5). Os testes de emprego, contas e dinheiro do casal, do comerciante e do marceneiro (#263, #264) querem o mundo de antes da
@@ -228,6 +250,21 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#296: o bloco <c>Home.haul.daily</c> (o carro no dia a dia) do catálogo, copiado para o período, para o teste editar.</summary>
+    public static JsonObject Daily296(JsonObject root)
+    {
+        root["Home"] ??= JsonNode.Parse(File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "catalog", "home-build.json")))!["Home"]!.DeepClone();
+        return root["Home"]!["haul"]!["daily"]!.AsObject();
+    }
+
+    /// <summary>#296: o período sem o carro no dia a dia: ele só busca móvel, como antes (o passeio de carro, sem carro, não sai).</summary>
+    public static JsonObject WithoutDailyCar(JsonObject root)
+    {
+        if (root["Home"] is null) Daily296(root); // quem já tirou o carro pode tirar de novo (o bairro antigo o tira por conta própria)
+        root["Home"]!["haul"]!.AsObject().Remove("daily");
+        return root;
+    }
+
     /// <summary>#422: o mundo de antes da busca do móvel: o pedido do plano sempre vem pela entrega (<c>Home.haul.choice</c> nulo). A medida que é de outra coisa e cujo controle foi achado
     /// nesse mundo corre nele (a taxa de entrega poupada muda o dinheiro da casa); o efeito da busca é medido em <c>NpcFetchesFurniture422Tests</c>.</summary>
     public static JsonObject WithoutHaulChoice(JsonObject root)
@@ -258,6 +295,16 @@ public static class SandboxFixtures
         return root;
     }
 
+    /// <summary>#305: o sandbox sem a fé e sem o dom (o catálogo <c>faith</c> e os <c>Powers</c> das famílias): o mundo de antes, controle das medidas desta issue e chão das que são de outra coisa.</summary>
+    public static JsonObject WithoutFaith(JsonObject root)
+    {
+        var catalogs = root["CatalogExtends"]!.AsArray();
+        foreach (var node in catalogs.Where(n => n!.ToString() == "faith").ToList()) catalogs.Remove(node);
+        foreach (var family in root["AuthoredHouseholds"]!.AsArray())
+            foreach (var member in family!["Members"]!.AsArray()) member!.AsObject().Remove("Powers");
+        return root;
+    }
+
     /// <summary>Só o casal numa casa: sem o mercado, sem o comerciante e sem a rua pavimentada nem o quintal limpo (o que mexe no sorteio do lote).</summary>
     public static JsonObject CoupleOnly(JsonObject root)
     {
@@ -266,6 +313,7 @@ public static class SandboxFixtures
         root.Remove("CareerStart"); // #263: o emprego do Rafael mora num empregador que o casal sozinho não tem
         root["CatalogExtends"] = new JsonArray("home-life", "social", "moods"); // sem carreiras nem contas (#263): os testes de vida em casa não as querem; o humor (#262) fica
         WithoutClothes(root); // #316: nem a roupa
+        WithoutFaith(root); // #305: nem a fé
         root["InitialPantryPerMember"] = 400; // #298: sem mercado o casal não tem onde comprar; a despensa longa de antes (a casa sozinha vive dela)
         var furnished = root["Furnishings"]!["-1"]!.AsArray();
         foreach (var node in furnished.Where(n => n!.ToString() == "newspaper").ToList()) furnished.Remove(node);

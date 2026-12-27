@@ -123,4 +123,8 @@ static func what(work: Dictionary) -> String:
 			return "casa"
 		"oficina":
 			return "oficina"
+		"poco": # #194: obra de água (também o conserto): não tem prédio
+			return "poço"
+		"chafariz":
+			return "chafariz"
 	return String(work.type_name) if String(work.get("type_name", "")) != "" else "prédio da cidade"

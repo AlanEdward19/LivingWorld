@@ -66,6 +66,15 @@ public static class PlanetAstronomy
         return 48.0 * (lo + hi) / 2;
     }
 
+    /// <summary>Seno da altura do sol na latitude, no dia do ano e na hora (em voltas do dia: 0 = meia-noite, 0,5 = meio-dia solar): sen h = sen φ · sen δ +
+    /// cos φ · cos δ · cos H. Negativo = abaixo do horizonte. É também a fração da luz a pino que chega a um chão plano.</summary>
+    public static double SunHeightSin(PlanetRules planet, double latitudeDeg, double dayOfYear, int daysInYear, double dayTurns)
+    {
+        double declination = DeclinationTurns(planet, dayOfYear, daysInYear), latitude = latitudeDeg / 360;
+        return DeterministicMath.SinTurns(latitude) * DeterministicMath.SinTurns(declination)
+            + DeterministicMath.CosTurns(latitude) * DeterministicMath.CosTurns(declination) * DeterministicMath.CosTurns(dayTurns - 0.5);
+    }
+
     /// <summary>Quanto da estação da climatologia vale neste planeta: a razão das inclinações (0 = sem estação; 1 = a da Terra).</summary>
     public static double SeasonalAmplitude(PlanetRules planet) => planet.AxialTiltDeg / ClimatologyTiltDeg;
 

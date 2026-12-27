@@ -20,6 +20,9 @@ O motor **valida e aplica**. Nunca o contrário.
 - Sobre o passado, o prompt usa a **crença** do NPC, nunca a verdade do motor. A LLM narra
   o relato que o motor **já distorceu** — ela nunca escolhe a distorção, senão o determinismo
   morre e o modelo passa a criar fato. Ver `docs/domain/historical-memory.md`.
+- A mente da pessoa possuída (#207) só diz **fatos do estado**: a frase que toca um assunto dela é a exata do motor ou
+  usa só as palavras permitidas, sem negar nem perguntar (`MindSpeech.Check`); senão vale a do motor. Sai só pelo canal de quem possui. Nada do que ela diz vira cânone.
+- **O nome por que o jogador chama alguém** no texto livre é lido pelo motor (`SpokenName`), nunca pela LLM, e vira comando registrado (`name:<id>`). Na dúvida, ninguém foi chamado.
 - Chamada de LLM é **opcional por design**: todo caminho tem fallback determinístico.
   Provider fora do ar degrada a experiência, nunca trava a simulação.
 - Custo e latência são orçados por interação. Simulação em background não chama LLM

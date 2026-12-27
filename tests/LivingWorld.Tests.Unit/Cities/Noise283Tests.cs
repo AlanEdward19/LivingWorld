@@ -188,6 +188,7 @@ public class Noise283Tests
         }
 
         Assert.Equal(home.Id.Value, Visits.Of(world, lucia.Id.Value)?.Building);
+        LayDown(world, marina, home, 40, world.CurrentDate.TotalMilliseconds - 5 * WorldMillis.PerHour); // a visita sai quando quer: com o carro (#296) ela veio às 12h45, e Marina, descansada, já tinha levantado sozinha
         long until = world.CurrentDate.TotalMilliseconds + 5 * 60_000L;
         while (Visits.Of(world, lucia.Id.Value) is { Stage: "walk" } && world.CurrentDate.TotalMilliseconds < until) clock.Tick(world, 500);
         Assert.NotEqual("walk", Visits.Of(world, lucia.Id.Value)?.Stage);

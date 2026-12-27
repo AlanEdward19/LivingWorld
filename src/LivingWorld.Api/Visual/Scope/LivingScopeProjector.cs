@@ -31,19 +31,21 @@ public static class LivingScopeProjector
     {
         var world = frame.World;
         var observable = frame.Observable;
-        var cityBounds = frame.CityBounds;
         CityId? focusedCity = scope.Kind == VisualScopeKind.City && Guid.TryParse(scope.RefId, out var cityGuid)
             ? new CityId(cityGuid)
             : null;
         bool isWorld = scope.Kind == VisualScopeKind.World;
+        // #921: o escopo de uma cidade não monta os limites nem as pessoas das outras
+        var focusedBounds = focusedCity is { } focus ? frame.BoundsOf(focus) : null;
+        var cityBounds = isWorld ? frame.CityBounds : null;
 
+        var bodies = focusedCity is not null || isWorld ? frame.BodiesIn(focusedCity) : [];
         var npcs = new List<NpcVisual>();
         var rest = new List<ProcessVisual>();
         var eat = new List<ProcessVisual>();
         var carry = new List<ProcessVisual>();
-        foreach (var scoped in frame.Npcs)
+        foreach (var scoped in focusedCity is { } id ? frame.NpcsIn(id, bodies) : isWorld ? frame.NpcsInWorld(bodies) : []) // #956: e quem está perto dos corpos conduzidos
         {
-            if (!(focusedCity is { } id ? scoped.InCity(id) : isWorld && scoped.InWorld)) continue;
             var npc = scoped.Npc;
             npcs.Add(frame.NpcVisualOf(scoped, NpcVisualOf));
             if (npc.CurrentAction == ActionType.Sleep)
@@ -61,13 +63,13 @@ public static class LivingScopeProjector
                     Quality: null, snapshot.Status.RemainingHours, npc.CurrentLocation));
             }
 
-            if (npc.IsCarrying && !frame.IsDeliveringWater(npc.Id))
+            if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && !frame.IsDeliveringWater(npc.Id))
             {
-                var snapshot = ResourceProcessPresentation.CarryOf(npc)!;
+                var snapshot = ResourceProcessPresentation.CarryOf(world, npc)!;
                 carry.Add(new ProcessVisual(
                     snapshot.Id, snapshot.Kind, snapshot.TargetId, snapshot.Progress, snapshot.DescriptorKey,
                     Quality: null, snapshot.RemainingHours, snapshot.Location)
-                { ResourceId = npc.CarriedResourceId, ResourceName = observable.Names.Resource(npc.CarriedResourceId) });
+                { ResourceId = hands.ResourceId, ResourceName = observable.Names.Resource(hands.ResourceId) });
             }
         }
 
@@ -77,7 +79,7 @@ public static class LivingScopeProjector
             var densities = frame.Densities;
             foreach (var city in world.ActiveCities().OrderBy(city => city.Id.Value))
             {
-                var bounds = cityBounds[city.Id];
+                var bounds = cityBounds![city.Id];
                 cities.Add(new CityVisual(
                     city.Id, city.Name, city.Location, frame.PopulationOf(city.Id),
                     new CellBounds(bounds.Origin.X, bounds.Origin.Y, bounds.Width, bounds.Height),
@@ -112,7 +114,7 @@ public static class LivingScopeProjector
                 processes.Add(new ProcessVisual(-1_000_000 - work.Id, "build-work", work.Id, work.Progress, work.Kind, Location: work.Location));
 
         foreach (var construct in world.ExtraordinaryConstructs
-            .Where(construct => IsCellInScope(construct.Origin, focusedCity, isWorld, cityBounds))
+            .Where(construct => InScope(construct.Origin))
             .OrderBy(construct => construct.Id))
             processes.Add(new ProcessVisual(
                 -construct.Id - 1,
@@ -130,21 +132,28 @@ public static class LivingScopeProjector
             ? BuildIndicators(CityPopulationQuery.Indicators(world, indicatorCity))
             : [];
 
-        bool InScope(CellCoord cell) => IsCellInScope(cell, focusedCity, isWorld, cityBounds);
+        // a cidade: dentro dos limites dela; o Mundo: fora dos de todas; e, nos dois, o que está perto de um corpo conduzido (#956)
+        bool InScope(CellCoord cell) => (focusedBounds is { } mine ? mine.Contains(cell) : cityBounds is not null && !cityBounds.Values.Any(bounds => bounds.Contains(cell)))
+            || BodyReach.Near(bodies, cell);
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
         return new LivingScopeState(npcs, cities, buildings, processes, indicators, Events(world, events))
         {
+            BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
             Crops = ObservableProjector.Crops(observable, InScope),
             Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
+            Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
             Objects = focusedCity is { } objectCity ? ObservableProjector.Objects(observable, objectCity) : [],
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),
+            Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
+            Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
+            Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
             Tick = frame.Tick,
         };
     }
@@ -157,28 +166,55 @@ public static class LivingScopeProjector
         var extraordinary = ExtraordinaryNpcVisualProjector.Build(frame.World, npc.Id);
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
+        var postRoute = PostRouteOf(frame.World, npc, stand);
+        var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
+        if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
-            && previous.Location == stand && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
+            && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
-            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
+            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
+            && (npc.CurrentAction == ActionType.Travel || previous.RouteDepartedAtMs == carrier?.ActionStartedAtMs))
             return previous; // AD-172: nada visível mudou desde o tick anterior
-        var (route, arrival, over, intentTarget) = RouteOf(frame, npc, previous);
+        var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
             npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,
-            RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
+            RouteDepartedAtMs = route is null ? null : (carrier ?? npc).ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
+            PostRoute = postRoute,
             Observable = observable,
             Power = power,
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,
-            IntentTarget = intentTarget,
+            IntentTarget = intentTarget, // #201: o da pequena no colo é o de quem a leva: onde a rota acaba
             IntentKey = npc.IntentTarget,
         };
+    }
+
+    /// <summary>#653: o caminho a pé da entrada do lugar (onde a rota da viagem acaba) até o posto em que a pessoa trabalha: na lavoura ele fica
+    /// até 48 células fora do prédio. É o das ruas (<see cref="LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf"/>), com a volta nos prédios de
+    /// pé agora que ela cruza, guardado por par de lugares até o chão, as ruas ou os prédios mudarem, e só os cantos vão ao fio. Nulo a até
+    /// uma célula e meia da entrada; vazio sem caminho a pé.</summary>
+    private static IReadOnlyList<CellCoord>? PostRouteOf(WorldState world, Npc npc, CellCoord stand)
+    {
+        if (LivingWorld.Simulation.Players.BodyPoint.Beside(npc.CurrentLocation, stand)) return null;
+        return CornersOf.GetValue(LivingWorld.Simulation.Players.BodyPoint.PostPath(world, npc, stand), Corners);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> CornersOf = new();
+
+    /// <summary>As pontas do caminho e as células em que ele muda de rumo: entre duas seguidas anda-se reto (ou na diagonal), célula a célula.</summary>
+    public static IReadOnlyList<CellCoord> Corners(IReadOnlyList<CellCoord> cells)
+    {
+        var corners = new List<CellCoord>();
+        for (int i = 0; i < cells.Count; i++)
+            if (i == 0 || i == cells.Count - 1 || cells[i].X - cells[i - 1].X != cells[i + 1].X - cells[i].X || cells[i].Y - cells[i - 1].Y != cells[i + 1].Y - cells[i].Y)
+                corners.Add(cells[i]);
+        return ValueList<CellCoord>.Of(corners);
     }
 
     /// <summary>AD-176: a rota real de quem viaja, da célula onde está até a chegada, e o instante (ms) da chegada; o mesmo registro da
@@ -201,7 +237,9 @@ public static class LivingScopeProjector
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
-        var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.CurrentLocation, to);
+        var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
+            stairs: leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc)); // a mesma da pose
+        if (leg is not null && npc.TravelStand == to) cells = LivingWorld.Simulation.Cities.StandReservation.WayTo(world, cells); // #772: contorna os prédios de pé, como a pose e o tempo
         long? arrival = leg?.Item2 ?? (world.FineTime
             ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)
             : LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets) is { } hour
@@ -235,9 +273,8 @@ public static class LivingScopeProjector
     /// <summary>#223: onde o corpo fica desenhado. Quem trabalha no prédio do ofício fica no posto que o motor lhe deu (a célula do campo
     /// ou do piso, com lotação por célula) em vez de no ladrilho do prédio inteiro; o resto, no lugar de sempre.</summary>
     private static CellCoord StandOf(WorldState world, Npc npc) =>
-        npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
-            ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : npc.CurrentLocation;
+        npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.BearerOf(world, npc) is { } bearer ? StandOf(world, bearer) // #201: a pequena fica com quem a tem
+        : LivingWorld.Simulation.Players.BodyPoint.StandOf(world, npc);
 
     private static NpcActionTargetDto? TargetOf(WorldState world, Npc npc, NpcVisual? previous)
     {
@@ -245,7 +282,13 @@ public static class LivingScopeProjector
             return previous?.ActionTarget is { Kind: "work" } same && IsId(same.Id, workId)
                 ? same
                 : new NpcActionTargetDto("work", workId.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        return previous is not null && previous.ActionTarget is not { Kind: "work" } && SameTarget(previous.ActionTarget, npc)
+        if (LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc) is { } stall) // #788: vira-se para a mesa da barraca (a célula do lado em que ela se encosta)
+        {
+            string table = LivingWorld.Simulation.Objects.FairGround.TableOf(stall);
+            return previous?.ActionTarget is { Kind: "stall" } kept && kept.Id == table ? kept : new NpcActionTargetDto("stall", table);
+        }
+
+        return previous is not null && previous.ActionTarget is not { Kind: "work" or "stall" } && SameTarget(previous.ActionTarget, npc)
             ? previous.ActionTarget
             : NpcInspectionQuery.TargetOf(npc);
     }
@@ -254,11 +297,11 @@ public static class LivingScopeProjector
     {
         (ActionType.Work, null) => npc.Employer is null,
         (ActionType.Sleep, null) => npc.Household is null,
-        (ActionType.Socialize, null) => npc.Spouse is null,
+        (ActionType.Socialize, null) => NpcInspectionQuery.TalkPartnerOf(npc) is null,
         (_, null) => true,
         (ActionType.Work, { Kind: "workplace" }) when npc.Employer is { } workplace => IsId(previous.Id, workplace.Value),
         (ActionType.Sleep, { Kind: "household" }) when npc.Household is { } household => IsId(previous.Id, household.Value),
-        (ActionType.Socialize, { Kind: "npc" }) when npc.Spouse is { } spouse => IsId(previous.Id, spouse.Value),
+        (ActionType.Socialize, { Kind: "npc" }) when NpcInspectionQuery.TalkPartnerOf(npc) is { } partner => IsId(previous.Id, partner.Value),
         _ => false,
     };
 
@@ -269,12 +312,11 @@ public static class LivingScopeProjector
         var world = frame.World;
         var result = new List<BuildingVisual>();
         var city = world.FindActiveCity(cityId);
-        if (city is null || !frame.CityBounds.TryGetValue(cityId, out var bounds)) return result;
+        if (city is null || frame.BoundsOf(cityId) is not { } bounds) return result;
         var recipes = world.CityCatalog.BuildingRecipes;
         bool pricesBuildings = recipes.Values.Any(r => r.Pricing is not null || r.Lodging is not null);
         var valuation = pricesBuildings ? new ValuationContext(world, city) : null;
-        var tenants = valuation is not null ? DwellingCapacity.TenantsByBuilding(world) : null;
-        foreach (var building in world.Buildings.Where(building => building.City == cityId).OrderBy(building => building.Id.Value))
+        foreach (var building in world.BuildingsIn(cityId)) // por id; #921
         {
             // null = escassez de terra pra este prédio agora — excluído desta resposta em vez de derrubar o escopo; nunca persistido.
             if (BuildingPlacementResolver.ResolveLot(building, city, world, bounds) is not { } resolved) continue;
@@ -288,7 +330,7 @@ public static class LivingScopeProjector
                 value = BuildingValuation.ValueOf(valuation, building, recipe);
                 if (recipe.Lodging is not null)
                     lodging = new LodgingMarker(
-                        DwellingCapacity.Of(world, building), tenants!.GetValueOrDefault(building.Id),
+                        DwellingCapacity.Of(world, building), world.HouseholdsIn(building.Id).Count,
                         BuildingValuation.RentOf(valuation, building, recipe), BuildingValuation.NightlyOf(valuation, building, recipe));
             }
 
@@ -303,6 +345,7 @@ public static class LivingScopeProjector
                 // AD-173: o lote de verdade (quintal, passagem da porta à rua, rua da frente)
                 Lot = LotOf(world, city, building, resolved.Position, resolved.Croft),
                 Work = LivingWorld.Simulation.Cities.Works.WorkView.Of(world, building), // AD-184: canteiro
+                HouseOfFounderId = city.FounderHouse == building.Id.Value ? city.FounderId : null, // #195
                 DamagePm = building.DamagePm, // ADR-0073
             });
         }
@@ -328,7 +371,7 @@ public static class LivingScopeProjector
                 var involved = EventInvolvementReader.Read(world, evt);
                 return new NotableVisualEvent(
                     evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
-                    EventInvolvementReader.LocationOf(world, evt, involved) ?? LocationOf(world, evt))
+                    EventInvolvementReader.LocationOf(world, evt, involved))
                 { Involved = involved, EventId = evt.EventId };
             });
         var founding = world.ActiveCities()
@@ -344,22 +387,6 @@ public static class LivingScopeProjector
             .DistinctBy(evt => (evt.Tick, evt.Kind, evt.Label))
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind)
             .ToList();
-    }
-
-    private static bool IsCellInScope(CellCoord cell, CityId? focusedCity, bool isWorld, IReadOnlyDictionary<CityId, CityBounds> cityBounds)
-    {
-        if (focusedCity is { } city) return cityBounds.TryGetValue(city, out var bounds) && bounds.Contains(cell);
-        if (!isWorld) return false;
-        foreach (var bounds in cityBounds.Values)
-            if (bounds.Contains(cell)) return false;
-        return true;
-    }
-
-    private static CellCoord? LocationOf(WorldState world, WorldEvent evt)
-    {
-        var first = evt.Payload.Split('|')[0];
-        if (!long.TryParse(first, out var npcValue)) return null;
-        return world.Npcs.FirstOrDefault(npc => npc.Id.Value == npcValue)?.CurrentLocation;
     }
 
     private static IReadOnlyList<IndicatorUpdate> BuildIndicators(CityIndicatorValues values) =>

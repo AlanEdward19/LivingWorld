@@ -123,6 +123,7 @@ public class WorldScaleTests
             .Select(i => Math.Min(Run(net.Cells[i], 1, 0), Run(net.Cells[i], 0, 1))).OrderBy(w => w).ToList();
         double mainMeters = main[main.Count / 2] * WorldScale.CellMeters;
         Assert.InRange(mainMeters, 4.0, 6.0);
-        Assert.Contains(widths, w => w == 1); // vielas de uma célula
+        Assert.DoesNotContain(widths, w => w == 1); // #659 (AD-421): nenhum beco de 1,5 m no traçado
+        Assert.Contains(widths, w => w == 2); // as vielas de segunda ordem têm 2 células (3 m)
     }
 }

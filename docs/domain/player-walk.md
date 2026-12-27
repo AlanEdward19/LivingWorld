@@ -19,6 +19,9 @@ O corpo conduzido anda solto, em frações de célula, à velocidade real do cor
   de meia ida e volta atrás e **reaplica** os comandos que o motor ainda não viu, com a mesma regra de chão
   (`_engine_now`); o corpo converge aí aos poucos (`reconcile_to`); erro > 2 células salta (teleporte do motor).
 
+- `GET /players/{id}/pose` (canal: `pose`) devolve a mesma pose sem mandar nada: não anda, não para e não entra no registro. O cliente a
+  usa quando o motor leva o corpo sem ordem (#956).
+
 ## Colisão: uma regra só
 - `GET /players/{id}/ground?r=N` (canal: `ground`) devolve a máscara de passos ao redor do corpo: por célula, um bit por
   vizinha (`(dy+1)*3+(dx+1)`). É `PlayerGround.TerrainRefusal` (a mesma do passo do motor): fora do mapa, parede, só entra e

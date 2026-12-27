@@ -37,11 +37,127 @@ static func floor_height() -> float:
 
 
 static func to_world(cell: Vector2i, height: float = 0.0) -> Vector3:
+	return Vector3((cell.x + 0.5) * CELL, height + lift_of(cell), (cell.y + 0.5) * CELL)
+
+
+## O mesmo ponto no plano do lote (#308): as peças de um prédio são montadas no plano e o prédio inteiro sobe para o patamar dele.
+static func flat(cell: Vector2i, height: float = 0.0) -> Vector3:
 	return Vector3((cell.x + 0.5) * CELL, height, (cell.y + 0.5) * CELL)
+
+
+## #308 (ADR-0072): o relevo que o motor diz (`GET /world/relief`): a altura do chão em unidades por CANTO de célula, `hill_nx` cantos por
+## linha. Vazio = mundo plano: `hilly()` é falso e toda leitura devolve 0 sem conta nenhuma. A lista é trocada inteira, nunca mudada no lugar
+## (o terreno a lê de outro fio).
+static var hills := PackedFloat32Array()
+static var hill_nx := 0
+static var hill_ny := 0
+static var hill_top := 0.0 ## #308: o ponto mais alto do relevo (unidades); 0 no mundo plano
+
+
+static func hilly() -> bool:
+	return hill_nx > 0
+
+
+static func clear_hills() -> void:
+	hills = PackedFloat32Array()
+	hill_nx = 0
+	hill_ny = 0
+	hill_top = 0.0
+
+
+## `corners`: metros por canto (Float32 little-endian, linha a linha; `width` × `height` células), como o motor manda.
+static func use_hills(corners: PackedByteArray, width: int, height: int) -> void:
+	var made := corners.to_float32_array()
+	if made.size() != (width + 1) * (height + 1) or width <= 0:
+		clear_hills()
+		return
+	hill_top = 0.0
+	for i in made.size():
+		made[i] /= cell_meters
+		hill_top = maxf(hill_top, made[i])
+	hills = made
+	hill_nx = width + 1
+	hill_ny = height + 1
+
+
+## A altura do chão no centro da célula (na malha: o meio da diagonal que a divide); 0 no mundo plano e fora do mapa.
+static func lift_of(cell: Vector2i) -> float:
+	if hill_nx == 0 or cell.x < 0 or cell.y < 0 or cell.x >= hill_nx - 1 or cell.y >= hill_ny - 1:
+		return 0.0
+	var i := cell.y * hill_nx + cell.x
+	return (hills[i] + hills[i + hill_nx + 1]) * 0.5
+
+
+## Quanto a encosta segue além da borda do mapa (unidades) até a altura 0, onde o horizonte (`sky_backdrop.gd`) continua o chão.
+const APRON: Array[float] = [3.0, 7.0, 12.0, 18.0, 24.0]
+
+
+## A fração da altura da borda que o chão de fora ainda tem a `far` unidades dela: reta entre os anéis da malha (`hill_mesh.apron`).
+static func apron_fall(far: float) -> float:
+	var near := 0.0
+	for ring in APRON:
+		if far <= ring:
+			return lerpf(1.0 - smoothstep(0.0, APRON[-1], near), 1.0 - smoothstep(0.0, APRON[-1], ring), (far - near) / (ring - near))
+		near = ring
+	return 0.0
+
+
+## A altura do chão no ponto (x, z), pelos mesmos dois triângulos da malha (`terrain_surface.gd`); além da borda, a encosta que desce até o
+## horizonte (a água do rio que sai do mapa e a câmera a acompanham).
+static func lift_at(x: float, z: float) -> float:
+	if hill_nx == 0:
+		return 0.0
+	if x < 0.0 or z < 0.0 or x > (hill_nx - 1) * CELL or z > (hill_ny - 1) * CELL:
+		var edge := Vector2(clampf(x, 0.0, (hill_nx - 1) * CELL), clampf(z, 0.0, (hill_ny - 1) * CELL))
+		return lift_at(edge.x, edge.y) * apron_fall(edge.distance_to(Vector2(x, z)))
+	x = clampf(x / CELL, 0.0, hill_nx - 1.001)
+	z = clampf(z / CELL, 0.0, hill_ny - 1.001)
+	var cx := int(x)
+	var cz := int(z)
+	var u := x - cx
+	var v := z - cz
+	var i := cz * hill_nx + cx
+	var h00 := hills[i]
+	var h11 := hills[i + hill_nx + 1]
+	if u >= v:
+		var h10 := hills[i + 1]
+		return h00 + u * (h10 - h00) + v * (h11 - h10)
+	var h01 := hills[i + hill_nx]
+	return h00 + v * (h01 - h00) + u * (h11 - h01)
+
+
+## O ponto na altura do chão dali, mais `above`.
+static func on_ground(point: Vector3, above: float = 0.0) -> Vector3:
+	return Vector3(point.x, lift_at(point.x, point.z) + above, point.z)
+
+
+## A inclinação do chão na célula do ponto: quanto sobe por unidade em x e em z (média dos dois triângulos), e a folga que um plano com essa
+## inclinação precisa para não ficar sob a malha (z do vetor). ZERO no mundo plano.
+static func tilt_at(x: float, z: float) -> Vector3:
+	if hill_nx == 0:
+		return Vector3.ZERO
+	var cx := clampi(floori(x / CELL), 0, hill_nx - 2)
+	var cz := clampi(floori(z / CELL), 0, hill_ny - 2)
+	var i := cz * hill_nx + cx
+	var h00 := hills[i]
+	var h10 := hills[i + 1]
+	var h01 := hills[i + hill_nx]
+	var h11 := hills[i + hill_nx + 1]
+	return Vector3((h10 - h00 + h11 - h01) * 0.5, absf(h00 + h11 - h10 - h01) * 0.25, (h01 - h00 + h11 - h10) * 0.5)
 
 
 static func to_cell(point: Vector3) -> Vector2i:
 	return Vector2i(floori(point.x / CELL), floori(point.z / CELL))
+
+
+## #308: a base de uma peça de chão deitada na encosta do ponto: as arestas horizontais sobem com ela, a planta continua na grade.
+static func laid(basis: Basis, at: Vector3) -> Basis:
+	if hill_nx == 0:
+		return basis
+	var tilt := tilt_at(at.x, at.z)
+	for axis in 3:
+		basis[axis].y += basis[axis].x * tilt.x + basis[axis].z * tilt.z
+	return basis
 
 
 ## #536: do mais perto do centro para o mais longe (empate: a ordem de antes). A ordenação nativa de pares [distância², posição] em vez

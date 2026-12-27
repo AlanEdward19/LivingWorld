@@ -41,12 +41,20 @@ public static class ScopeDeltaBuilder
             LeavingRemoved = Removed(before.Leavings, after.Leavings, item => item.Id),
             ObjectUpserts = Changed(before.Objects, after.Objects, item => item.Id),
             ObjectRemoved = Removed(before.Objects, after.Objects, item => item.Id),
+            LyingUpserts = Changed(before.Lying, after.Lying, item => item.Id),
+            LyingRemoved = Removed(before.Lying, after.Lying, item => item.Id),
             // AD-189: o clima só volta quando muda de verdade (dia do tempo, estado); a hora o cliente lê de hourlyC
             Climate = after.Climate is { } climate && climate.SameDayAs(before.Climate) ? null : after.Climate,
             RoadUpserts = ReferenceEquals(before.Roads, after.Roads) ? [] : Changed(before.Roads, after.Roads, item => item.Cell),
             RoadRemoved = ReferenceEquals(before.Roads, after.Roads) ? [] : Removed(before.Roads, after.Roads, item => item.Cell),
             WorkUpserts = Changed(before.Works, after.Works, item => item.Id),
             WorkRemoved = Removed(before.Works, after.Works, item => item.Id),
+            WellUpserts = Changed(before.Wells, after.Wells, item => item.Id),
+            WellRemoved = Removed(before.Wells, after.Wells, item => item.Id),
+            FairUpserts = Changed(before.Fairs, after.Fairs, item => item.Id),
+            FairRemoved = Removed(before.Fairs, after.Fairs, item => item.Id),
+            CarUpserts = Changed(before.Cars, after.Cars, item => item.Id),
+            CarRemoved = Removed(before.Cars, after.Cars, item => item.Id),
         };
     }
 
@@ -219,10 +227,14 @@ public static class LivingDeltaReducer
             FaunaGroups = Merge(state.FaunaGroups, delta.FaunaGroupUpserts, delta.FaunaGroupRemoved, ScopeDeltaBuilder.FaunaKey),
             Leavings = Merge(state.Leavings, delta.LeavingUpserts, delta.LeavingRemoved, item => item.Id),
             Objects = Merge(state.Objects, delta.ObjectUpserts, delta.ObjectRemoved, item => item.Id),
+            Lying = Merge(state.Lying, delta.LyingUpserts, delta.LyingRemoved, item => item.Id),
             // AD-189: sem clima no delta, a hora sai da curva do dia (o tick do delta à frente do estado)
             Climate = delta.Climate ?? (delta.Tick > state.Tick ? state.Climate?.AtTick(delta.Tick) : state.Climate),
             Roads = Merge(state.Roads, delta.RoadUpserts, delta.RoadRemoved, item => item.Cell, item => (item.Cell.Y, item.Cell.X)),
             Works = Merge(state.Works, delta.WorkUpserts, delta.WorkRemoved, item => item.Id),
+            Wells = Merge(state.Wells, delta.WellUpserts, delta.WellRemoved, item => item.Id),
+            Fairs = Merge(state.Fairs, delta.FairUpserts, delta.FairRemoved, item => item.Id),
+            Cars = Merge(state.Cars, delta.CarUpserts, delta.CarRemoved, item => item.Id),
             Tick = delta.Tick,
         };
 

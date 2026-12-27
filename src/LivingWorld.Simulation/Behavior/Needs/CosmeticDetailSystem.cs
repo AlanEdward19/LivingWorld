@@ -25,7 +25,8 @@ public sealed record CosmeticNpcState(
 
 /// <summary>Promove/rebaixa a camada cosmética (posição lazy vs. exata, micro-ação) conforme
 /// <see cref="ObservationRegistry"/> — primeiro consumidor real de
-/// <see cref="WorldRngRegistry.StreamFor"/> com propósito <c>"cosmetic"</c>.</summary>
+/// <see cref="WorldRngRegistry.StreamFor"/> com propósito <c>"cosmetic"</c>. Observar nunca muda o mundo: a posição daqui é só do retrato e
+/// nunca volta para a pessoa (dentro de um prédio ela é a célula da planta, que não é uma célula do mapa).</summary>
 public sealed class CosmeticDetailSystem(ObservationRegistry observation) : ILazyPositionWorld
 {
     public const string CosmeticRngPurpose = "cosmetic";
@@ -104,7 +105,7 @@ public sealed class CosmeticDetailSystem(ObservationRegistry observation) : ILaz
             _states[npc.Id] = state with { LazyTicksWhilePendingMicroAction = state.LazyTicksWhilePendingMicroAction + 1 };
     }
 
-    /// <summary>Promove para detalhe pleno: recalcula posição pela fórmula fechada e resolve
+    /// <summary>Promove para detalhe pleno: recalcula a posição do retrato (<see cref="ShownAt"/>) e resolve
     /// micro-ação pendente via <see cref="WorldRngRegistry.StreamFor"/>.</summary>
     public void OnPromoted(Npc npc, WorldState world, long tick)
     {
@@ -114,8 +115,7 @@ public sealed class CosmeticDetailSystem(ObservationRegistry observation) : ILaz
         EnsureNpc(npc, world, tick);
         var state = _states[npc.Id];
 
-        var exact = state.LazyPosition.ValueAt(tick, this);
-        npc.MoveTo(exact, tick);
+        var exact = ShownAt(npc, state, tick);
 
         int rngDrawCount = state.RngDrawCount;
 
@@ -174,11 +174,10 @@ public sealed class CosmeticDetailSystem(ObservationRegistry observation) : ILaz
     private void MaterializeExactPosition(Npc npc, long tick)
     {
         var state = _states[npc.Id];
-        var exact = state.LazyPosition.ValueAt(tick, this);
-        if (ExactPosition(npc) == exact)
+        var exact = ShownAt(npc, state, tick);
+        if (state.LazyPosition.LastKnown == exact)
             return;
 
-        npc.MoveTo(exact, tick);
         _states[npc.Id] = state with { LazyPosition = state.LazyPosition.WithPosition(exact, tick) };
     }
 
@@ -197,6 +196,11 @@ public sealed class CosmeticDetailSystem(ObservationRegistry observation) : ILaz
         _ = tick;
     }
 
+    /// <summary>A posição do retrato: a da rota cosmética, se há uma; senão a de agora (a guardada é a da última vez que alguém olhou).</summary>
+    private Position ShownAt(Npc npc, CosmeticNpcState state, long tick) =>
+        state.LazyPosition.PendingRoute is { } route && _routes.ContainsKey(route) ? state.LazyPosition.ValueAt(tick, this) : ExactPosition(npc);
+
+    /// <summary>Para o retrato: a célula da planta de quem está num prédio, a do mapa de quem está fora. As duas não se misturam.</summary>
     internal static Position ExactPosition(Npc npc) =>
         npc.Interior is { LocalCell: var cell }
             ? new Position(cell.X, cell.Y)

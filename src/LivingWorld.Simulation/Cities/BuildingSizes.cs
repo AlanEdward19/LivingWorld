@@ -38,7 +38,7 @@ internal static class BuildingSizes
         if (world.CityRules.EffectiveLayout().Sizes is not { } rules) return null;
         var use = UseOf(world, buildingTypeId);
         if (occupants < 0) occupants = use == BuildingUse.Dwelling ? 0 : WorkersOf(world, buildingTypeId);
-        ulong roll = StableHash.Mix(unchecked((long)world.Seed * 0x2545F4914F6CDD1DL) ^ id.Value ^ ((long)buildingTypeId << 40));
+        ulong roll = StableHash.Mix(unchecked((long)world.OriginSeed() * 0x2545F4914F6CDD1DL) ^ id.Value ^ ((long)buildingTypeId << 40));
         return BuildingSizing.ShapeFor(new BuildingNeed(use, occupants, poor, rich), BuildingFootprintGenerator.WallMaterialOf(buildingTypeId),
             BuildingLayoutGenerator.DefaultFloors(id, buildingTypeId), roll, rules);
     }

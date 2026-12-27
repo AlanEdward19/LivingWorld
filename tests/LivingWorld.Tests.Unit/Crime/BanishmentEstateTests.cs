@@ -142,4 +142,70 @@ public class BanishmentEstateTests
         Assert.Equal((30L, 70L), (lender.Wallet.Amount, city.Treasury.Amount));
         Assert.Empty(world.CreditBook.Loans);
     }
+
+    [Fact]
+    public void The_pantry_of_someone_who_lived_alone_goes_to_the_heir_or_to_the_city_and_nothing_is_lost()
+    {
+        var (world, city) = WithCity();
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var father = Resident(world, city, Criminal, age: 50);
+        Home(world, new CellCoord(3, 3), father).Deposit(food, 12);
+        var son = Resident(world, city, Average, father: father.Id, age: 20);
+        var sons = Home(world, new CellCoord(5, 5), son);
+        var loner = Resident(world, city, Criminal);
+        Home(world, new CellCoord(7, 7), loner).Deposit(food, 9);
+
+        var first = Banish(world, father);
+        Assert.Equal((12L, 0L), (sons.Stock.GetValueOrDefault(food), city.Stock.GetValueOrDefault(food))); // antes: perdida
+
+        var second = Banish(world, loner);
+        Assert.Equal(9, city.Stock[food]);
+        Assert.Empty(first.Of(WorldEventKind.ResourceLost).Concat(second.Of(WorldEventKind.ResourceLost)));
+        Assert.DoesNotContain(world.Households, h => h.Id == father.Household || h.Id == loner.Household);
+    }
+
+    [Fact]
+    public void The_pantry_stays_in_the_house_when_someone_else_lives_there()
+    {
+        var (world, city) = WithCity();
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        var killer = Resident(world, city, Criminal);
+        var mate = Resident(world, city, Average);
+        var home = Home(world, Here, killer, mate);
+        home.Deposit(food, 7);
+
+        Banish(world, killer);
+
+        Assert.Equal((7L, 0L), (home.Stock[food], city.Stock.GetValueOrDefault(food)));
+    }
+
+    [Fact]
+    public void The_scenario_file_sets_the_bundle_and_leaves_every_other_crime_rule_at_its_default()
+    {
+        var rules = Load("""{"Justice":{"BanishBundleCoin":3}}""").Value!;
+        Assert.Equal(CrimeRules.Default with { Justice = CrimeRules.Default.Justice with { BanishBundleCoin = 3 } }, rules);
+        Assert.Equal(CrimeRules.Default, Load("{}").Value);
+        Assert.Equal(0.5, Load("""{"Violence":{"QuarrelPerYear":0.5}}""").Value!.Violence.QuarrelPerYear);
+        Assert.False(Load("""{"Kidnapping":{"Enabled":false}}""").Value!.KidnappingOn);
+        Assert.Equal(JusticeAuthority.Lord, Load("""{"Justice":{"Authority":"Lord"}}""").Value!.Justice.Authority);
+    }
+
+    [Theory]
+    [InlineData("""{"Justice":{"BanishBundleCoin":-1}}""", "Crime.Justice.BanishBundleCoin")]
+    [InlineData("""{"Justice":{"BanishBundleCoin":"tudo"}}""", "Crime.Justice.BanishBundleCoin")]
+    [InlineData("""{"Justice":{"Trouxa":3}}""", "Crime.Justice.Trouxa")]
+    [InlineData("""{"Justice":{"ReportChance":2}}""", "Crime.Justice.ReportChance")]
+    [InlineData("""{"Justice":{"CourtEveryDays":0}}""", "Crime.Justice.CourtEveryDays")]
+    [InlineData("""{"Inheritance":{"SpouseShare":1.5}}""", "Crime.Inheritance.SpouseShare")]
+    [InlineData("""{"Domestic":null}""", "Crime.Domestic")]
+    [InlineData("""{"Justica":{}}""", "Crime.Justica")]
+    public void A_wrong_crime_field_in_the_scenario_fails_naming_it(string crime, string field)
+    {
+        var result = Load(crime);
+        Assert.False(result.IsSuccess);
+        Assert.StartsWith(field + ":", result.Error);
+    }
+
+    private static Result<CrimeRules?> Load(string crime) =>
+        LivingWorld.Simulation.Scenarios.WorldRulesScenarioLoader.LoadCrime($$"""{"Crime":{{crime}}}""");
 }

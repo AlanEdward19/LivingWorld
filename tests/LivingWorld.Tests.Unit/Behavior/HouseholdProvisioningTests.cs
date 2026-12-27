@@ -121,6 +121,25 @@ public class HouseholdProvisioningTests
         Assert.Equal(alsoGoes, BehaviorDecisionSystem.NeedsRestocking(world, buyer, MarketIndex.BuildForTick(world)));
     }
 
+    /// <summary>#841: a pergunta tem a resposta da decisão, mas não é uma ida pulada no relatório de compras.</summary>
+    [Fact]
+    public void Asking_why_counts_no_skipped_purchase_and_deciding_does()
+    {
+        var (atWork, _, worker, _, _) = Build(false, wallet: 500, pantryWheat: 4, pantryWater: 4, extraMembers: 4);
+        var index = MarketIndex.BuildForTick(atWork);
+        Assert.False(BehaviorDecisionSystem.NeedsRestocking(atWork, worker, index, duringWork: true, ask: true));
+        Assert.Equal(0, atWork.PurchaseTally.SkippedDuringWork);
+        Assert.False(BehaviorDecisionSystem.NeedsRestocking(atWork, worker, index, duringWork: true));
+        Assert.Equal(1, atWork.PurchaseTally.SkippedDuringWork);
+
+        var (covered, _, buyer, _, others) = Build(false, wallet: 500, extraMembers: 1);
+        others[0].SetCurrentAction(ActionType.Buy, covered.CurrentDate.TotalHours);
+        Assert.Contains("restock=False", BehaviorDecisionSystem.ExplainDecision(covered, buyer));
+        Assert.Equal(0, covered.PurchaseTally.SkippedHouseholdCovered);
+        Assert.False(BehaviorDecisionSystem.NeedsRestocking(covered, buyer, MarketIndex.BuildForTick(covered)));
+        Assert.Equal(1, covered.PurchaseTally.SkippedHouseholdCovered);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

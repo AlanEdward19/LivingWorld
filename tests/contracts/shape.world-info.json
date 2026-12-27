@@ -1,5 +1,6 @@
 {
   "name": "string",
+  "names?": "object",
   "packs?": [
     {
       "id": "string",

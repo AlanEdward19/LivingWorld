@@ -33,13 +33,13 @@ public class LiftHelper503Tests(ITestOutputHelper output)
         Assert.Equal(HomeHaulTrip.Way.Delivery, alone.Way); // 45 kg: ninguém em casa para ajudar a erguer
         Assert.Equal(HomeHaulTrip.Way.Car, couple.Way);
         Assert.Equal(run.Rafael.Id.Value, couple.Helper); // Rafael vai junto
-        Assert.Equal((HomeHaulTrip.Way.Car, 0L), (light.Way, light.Helper)); // 18 kg: vai sozinha
+        Assert.Equal((HomeHaulTrip.Way.Car, (long?)null), (light.Way, light.Helper)); // 18 kg: vai sozinha
         Assert.Equal(HomeHaulTrip.Way.Delivery, bed.Way); // 60 kg: nem dois erguem
 
         // o tempo do ajudante também custa: a mesma ida, contada para um só, sai mais barata
         var cheap = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => h["hands"]!["liftKg"] = 0));
         var solo = HomeHaulTrip.Choose(cheap.World, cheap.Marina, HomeOf(cheap.World, cheap.Marina), BuyAsPlan(cheap.World, cheap.Marina, "sofa"), cheap.World.CurrentDate.TotalMilliseconds);
-        Assert.Equal((HomeHaulTrip.Way.Car, 0L), (solo.Way, solo.Helper)); // sem o limite no dado: o mundo de antes, sozinho
+        Assert.Equal((HomeHaulTrip.Way.Car, (long?)null), (solo.Way, solo.Helper)); // sem o limite no dado: o mundo de antes, sozinho
         Assert.True(couple.TimeCost > solo.TimeCost, $"{couple.TimeCost} > {solo.TimeCost}");
         Assert.Equal(HomeHaulTrip.Way.Car, HomeHaulTrip.Choose(cheap.World, Lucia(cheap.World), HomeOf(cheap.World, Lucia(cheap.World)), BuyAsPlan(cheap.World, Lucia(cheap.World), "sofa"), cheap.World.CurrentDate.TotalMilliseconds).Way);
     }

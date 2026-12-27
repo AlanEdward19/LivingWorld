@@ -27,7 +27,7 @@ func _init() -> void:
 	_collapse = Button.new()
 	_collapse.text = "▸ Acontecimentos" # #222: começa recolhida (uma linha); abre ao clicar
 	_collapse.flat = true
-	_collapse.pressed.connect(func(): _list.visible = not _list.visible; unseen = 0; _title())
+	_collapse.pressed.connect(func(): _list.visible = not _list.visible; unseen = 0; _title(); _show_tools())
 	header.add_child(_collapse)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -46,6 +46,7 @@ func _init() -> void:
 	_list = VBoxContainer.new()
 	_list.visible = false
 	box.add_child(_list)
+	_show_tools()
 
 
 var unseen := 0 ## #222: quantos chegaram com a lista recolhida (o título avisa; nada aparece no meio da tela)
@@ -57,6 +58,14 @@ func _title() -> void:
 
 func set_watching(on: bool) -> void:
 	watch_button.set_pressed_no_signal(on)
+	_show_tools()
+
+
+## #1190: recolhida, só a linha do título; "Próximo" e "Assistir" aparecem com a lista aberta (ou assistindo, para dar como parar).
+## Fechada, os dois seguem no menu ☰ e nas teclas N e V.
+func _show_tools() -> void:
+	next_button.visible = _list.visible
+	watch_button.visible = _list.visible or watch_button.button_pressed
 
 
 const SCAN := 80 ## #273: quantos acontecimentos recentes se olham para agrupar os iguais

@@ -9,22 +9,26 @@ namespace LivingWorld.Simulation.Hosting;
 /// estado do mundo — por isso não aparece em <see cref="WorldState"/> nem no snapshot.</summary>
 public sealed class SimulationHost(WorldHost host)
 {
-    /// <summary>Teto de uma pausa de admin: 30 dias simulados (ADR-0015, risco de admin distraído congelar o mundo).</summary>
+    /// <summary>Teto de uma pausa de admin: 30 dias reais (ADR-0015, risco de admin distraído congelar o mundo; #1033: tempo real, não voltas do laço).</summary>
     public const int MaxAdminPauseDays = 30;
 
-    /// <summary>Teto padrão quando o admin não informa: 7 dias simulados.</summary>
+    /// <summary>Teto padrão quando o admin não informa: 7 dias reais.</summary>
     public const int DefaultAdminPauseDays = 7;
+
+    /// <summary>#1033: a pausa de quem joga ou observa dura até ele continuar; só um cliente sem dar sinal por tantas horas reais (caiu) a solta.</summary>
+    public const int SilentClientHours = 1;
 
     public bool IsPaused { get; private set; }
     public double TicksPerSecond { get; private set; } = 1.0;
 
-    /// <summary>Pausa de admin em vigor (quem, por quê, desde quando, até quantos ciclos do relógio); nulo na pausa comum.</summary>
+    /// <summary>Pausa de admin em vigor (quem, por quê, desde quando e por quanto tempo real); nulo na pausa comum.</summary>
     public AdminPauseState? AdminPause { get; private set; }
 
     /// <summary>Chamado quando o teto vence e a simulação retoma sozinha (a auditoria registra o fato).</summary>
     public Action<AdminPauseState>? OnPauseExpired { get; set; }
 
-    private long _pausedCycles;
+    private double _pausedMs;
+    private volatile bool _signal;
 
     public void Pause()
     {
@@ -35,22 +39,30 @@ public sealed class SimulationHost(WorldHost host)
     {
         IsPaused = false;
         AdminPause = null;
-        _pausedCycles = 0;
+        _pausedMs = 0;
     }
 
-    /// <summary>Pausa com teto: retoma sozinha depois de <see cref="AdminPauseState.MaxTicks"/> ciclos do relógio de tempo real
-    /// (os ciclos que o mundo andaria, não fosse a pausa).</summary>
-    public void PauseFor(string actor, string reason, long maxTicks, long worldTick)
+    /// <summary>Pausa com teto: retoma sozinha depois de <paramref name="maxTicks"/> horas de tempo real, seja qual for a velocidade do laço
+    /// (#1033: contava voltas, e a 20 por segundo os 7 dias duravam 8 s). <paramref name="whileSignalled"/>: o tempo conta desde o último
+    /// <see cref="SignalPause"/>, e a pausa dura enquanto quem a pediu estiver lá.</summary>
+    public void PauseFor(string actor, string reason, long maxTicks, long worldTick, bool whileSignalled = false)
     {
         IsPaused = true;
-        _pausedCycles = 0;
-        AdminPause = new AdminPauseState(actor, reason, worldTick, maxTicks);
+        _pausedMs = 0;
+        _signal = false;
+        AdminPause = new AdminPauseState(actor, reason, worldTick, maxTicks, whileSignalled);
     }
 
-    /// <summary>Um ciclo do relógio de tempo real passou com a simulação pausada. Devolve verdadeiro se o teto venceu e retomou.</summary>
-    public bool CountPausedCycle()
+    /// <summary>#1033: quem tem o controle do tempo deu sinal (de qualquer thread): o prazo da pausa dele recomeça.</summary>
+    public void SignalPause() => _signal = true;
+
+    /// <summary>Passaram <paramref name="realMs"/> de tempo real com a simulação pausada. Devolve verdadeiro se o teto venceu e retomou.</summary>
+    public bool CountPausedTime(double realMs)
     {
-        if (!IsPaused || AdminPause is not { } pause || ++_pausedCycles < pause.MaxTicks) return false;
+        if (!IsPaused || AdminPause is not { } pause) return false;
+        _pausedMs = pause.WhileSignalled && _signal ? 0 : _pausedMs + realMs;
+        _signal = false;
+        if (_pausedMs < pause.MaxTicks * (double)WorldMillis.HourTick) return false;
 
         Resume();
         OnPauseExpired?.Invoke(pause);
@@ -91,7 +103,48 @@ public sealed class SimulationHost(WorldHost host)
     public bool PlayerPaused(WorldState world) => AutoRhythm && ManualDeltaMs is null && EffectiveSpeed(world) == 0;
 
     /// <summary>Escolhe a velocidade do jogador; a validação (só quem joga sozinho, valor do dado) é de <see cref="PlayerService.SetSpeed"/>.</summary>
-    public void SetPlayerSpeed(int speed) => PlayerSpeed = speed;
+    public void SetPlayerSpeed(int speed)
+    {
+        PlayerSpeed = speed;
+        HeldForCare = false;
+    }
+
+    /// <summary>#1187: o tempo parou pelo perigo do corpo que espera a ordem (não foi o jogador que pausou): uma ordem dele o solta.</summary>
+    public bool HeldForCare { get; private set; }
+
+    private readonly Dictionary<string, CareLevel> _warned = new(StringComparer.Ordinal);
+    private long _warnedBody;
+
+    /// <summary>#1187: o jogador deu uma ordem: o tempo que o perigo parou volta a correr a 1×.</summary>
+    public void ReleaseCareHold()
+    {
+        if (HeldForCare) SetPlayerSpeed(1);
+    }
+
+    /// <summary>#1187: com um jogador sozinho, cada perigo do corpo que espera a ordem age no tempo uma vez por degrau: o primeiro aviso o traz a 1×
+    /// (salvo quem dorme), o perigo o para. O que melhorou volta a contar do começo.</summary>
+    private void WatchCare(WorldState world, PlayerService players, Action? beforeRecord)
+    {
+        if (!world.Players.Time.HoldsOnDanger || !AutoRhythm || ManualDeltaMs is not null || PlayerService.SoleBody(world) is not { } npc) { _warned.Clear(); return; }
+        if (_warnedBody != npc.Id.Value) { _warned.Clear(); _warnedBody = npc.Id.Value; }
+        var now = CareWatch.Of(world, npc);
+        if (now.Count == 0) { _warned.Clear(); return; }
+        var worst = CareLevel.None;
+        foreach (var (id, level) in now)
+            if (level > _warned.GetValueOrDefault(id) && level > worst) worst = level;
+        _warned.Clear();
+        foreach (var (id, level) in now) _warned[id] = level;
+        bool sleeping = players.Skip is { Sleeping: true };
+        if (worst == CareLevel.None || (worst == CareLevel.Early && sleeping)) return;
+        if (players.Skip is not null)
+        {
+            beforeRecord?.Invoke();
+            players.EndSkip(world, worst == CareLevel.Early ? "aviso" : "perigo");
+        }
+        if (worst == CareLevel.Early) { if (PlayerSpeed > 1) PlayerSpeed = 1; return; }
+        PlayerSpeed = 0;
+        HeldForCare = true;
+    }
 
     public void SetManualDelta(int? deltaMs) => ManualDeltaMs = deltaMs;
 
@@ -131,7 +184,14 @@ public sealed class SimulationHost(WorldHost host)
         Accelerated = false;
         PlayerSpeed = 1;
         ObserverSpeed = null;
+        HeldForCare = false;
+        _warned.Clear();
     }
+
+    /// <summary>#1163: quanto do tempo de todos (0 a 1) o mundo anda agora porque quem joga corre; nulo = o de sempre. Para a tela.</summary>
+    public double? WorldScale(WorldState world, PlayerService players) =>
+        AutoRhythm && ManualDeltaMs is null && !Accelerated && players.Skip is null && EffectiveSpeed(world) == 1 && world.Players.Time.FineDecisions
+        && HighSpeed.ScalePercent(world) is < 100 and var percent ? percent / 100 : null;
 
     /// <summary>O ritmo agora (ADR-0050, decisão 3): Δ fixado pelo admin; acelerado (admin, ou o pulo de quem joga sozinho): uma
     /// hora por tick; com jogador: tempo real na escala do mundo (<see cref="TimeRules.TimeScale"/>); sem ninguém: o
@@ -156,7 +216,8 @@ public sealed class SimulationHost(WorldHost host)
 
         // #535 (AD-391): sem jogador, o degrau do observador anda na mesma régua do jogador (1× = tempo real)
         int speed = alone && ObserverSpeed is > 0 and var chosen ? chosen : EffectiveSpeed(world);
-        var (stepMs, tps) = time.SpeedPlan(Math.Max(1, speed));
+        double scale = !alone && speed == 1 && time.FineDecisions ? HighSpeed.ScalePercent(world) : 100; // #1163: o poder de quem joga sozinho segura o relógio de todos
+        var (stepMs, tps) = scale < 100 ? time.SlowPlan(scale) : time.SpeedPlan(Math.Max(1, speed));
         var real = new RhythmPlan(RhythmMode.RealTime, stepMs, tps);
         if (!alone || ObserverSpeed is > 0) return real;
         return time.IdleRhythm == IdleRhythm.RealTime ? real : new RhythmPlan(RhythmMode.Fast, WorldMillis.HourTick, TicksPerSecond);
@@ -173,12 +234,7 @@ public sealed class SimulationHost(WorldHost host)
             beforeRecord?.Invoke();
             players.EndSkip(world, reason);
         }
-        var plan = Plan(world, players);
-        if (plan.DeltaMs != players.Log.TickDeltaMs)
-        {
-            beforeRecord?.Invoke();
-            players.SetTickDelta(world, "host", plan.DeltaMs);
-        }
+        var plan = Adopt(world, players, beforeRecord);
         host.Clock.Tick(world, plan.DeltaMs);
         if (world.SlowRequested) // #272: a campainha tocou para o jogador: o tempo volta a 1× (o jogador ouve e atende antes de o visitante desistir)
         {
@@ -186,7 +242,24 @@ public sealed class SimulationHost(WorldHost host)
             if (PlayerSpeed > 1) PlayerSpeed = 1;
         }
 
+        WatchCare(world, players, beforeRecord);
         LastPlan = plan;
+        return plan;
+    }
+
+    /// <summary>#600: o mundo passa já ao Δ do ritmo em vigor, sem andar um tick. Quem acaba de entrar num corpo age no passo fino antes do
+    /// primeiro tick (o guia aberto segura o relógio): sem isto o primeiro uso de um móvel via o Δ de uma hora de quando não havia ninguém.</summary>
+    public void AdoptRhythm(PlayerService players, Action? beforeRecord = null)
+    {
+        if (!host.Current.FineTime) Adopt(host.Current, players, beforeRecord); // já no passo fino, o Δ em vigor fica: quem o troca é o próximo tick
+    }
+
+    private RhythmPlan Adopt(WorldState world, PlayerService players, Action? beforeRecord)
+    {
+        var plan = Plan(world, players);
+        if (plan.DeltaMs == players.Log.TickDeltaMs && plan.DeltaMs == world.TickDeltaMs) return plan;
+        if (plan.DeltaMs != players.Log.TickDeltaMs) beforeRecord?.Invoke();
+        players.SetTickDelta(world, "host", plan.DeltaMs);
         return plan;
     }
 
@@ -205,5 +278,6 @@ public enum RhythmMode { Fast, RealTime, Accelerated, Manual }
 /// <summary>Δ do tick e velocidade do laço (ticks por segundo real) de um ciclo.</summary>
 public readonly record struct RhythmPlan(RhythmMode Mode, int DeltaMs, double TicksPerSecond);
 
-/// <summary>Pausa global de admin (ADR-0015): estado do hospedeiro, fora do snapshot e do hash.</summary>
-public sealed record AdminPauseState(string Actor, string Reason, long PausedAtTick, long MaxTicks);
+/// <summary>Pausa global de admin (ADR-0015): estado do hospedeiro, fora do snapshot e do hash. <see cref="MaxTicks"/>: horas de tempo real até
+/// soltar sozinha, contadas da pausa ou, com <see cref="WhileSignalled"/>, do último sinal do cliente (#1033).</summary>
+public sealed record AdminPauseState(string Actor, string Reason, long PausedAtTick, long MaxTicks, bool WhileSignalled = false);

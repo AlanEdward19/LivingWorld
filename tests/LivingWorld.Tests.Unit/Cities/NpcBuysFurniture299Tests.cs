@@ -153,7 +153,8 @@ public class NpcBuysFurniture299Tests
     [Fact]
     public void A_replacement_is_bought_only_if_the_new_piece_fits_where_the_old_one_stands()
     {
-        var run = Couple(body: false, startHour: 3, seed: 2995, edit: Only("better-stove"));
+        // #468: a casa apertada é a da planta antiga (a de hoje, em metros reais, tem lugar para os dois fogões)
+        var run = Couple(body: false, startHour: 3, seed: 2995, edit: r => { SmallMaps.OldNeighborhood(r); Only("better-stove")(r); });
         var world = run.World;
         var catalog = world.ObjectCatalog!;
         bool Fits(Building b)
@@ -208,7 +209,11 @@ public class NpcBuysFurniture299Tests
     /// seguintes (a compra não pode tirar a comida nem a conta). <paramref name="desires"/> falso: o plano sem desejos (nenhuma falta), o controle.</summary>
     internal static Long Measure(ulong seed, bool desires)
     {
-        var run = Couple(body: false, 7, seed, desires ? null : root => Only("bare-bedroom", g => g["items"] = new JsonArray())(root));
+        var run = Couple(body: false, 7, seed, desires ? null : root =>
+        {
+            Only("bare-bedroom", g => g["items"] = new JsonArray())(root);
+            Making304Tests.Off(root); // #304: sem a peça inventada, que traz o seu próprio desejo
+        });
         var world = run.World;
         var seen = new Dictionary<(long Home, int Seq), (string Id, long Household, long Day)>();
         var placed = new HashSet<(long, int)>();
@@ -222,7 +227,8 @@ public class NpcBuysFurniture299Tests
                 if (h.Dwelling is not { } d || w.FindBuilding(d) is not { } b) continue;
                 var parcels = b.Edit?.Parcels ?? [];
                 foreach (var p in parcels)
-                    if (p.Buyer is { } buyer && seen.TryAdd((b.Id.Value, p.Seq), (p.Id, h.Id.Value, day)) && (!h.Members.Contains(new NpcId(buyer)) || p.Paid < w.ObjectCatalog!.Home!.Item(p.Id)!.Price))
+                    if (p.Buyer is { } buyer && !(p.Paid == 0 && w.Makings?.Kinds.Any(k => k.Id == p.Id && k.Inventor == buyer) == true) // #304: o protótipo que o inventor leva da bancada não é compra (ele pagou o material)
+                        && seen.TryAdd((b.Id.Value, p.Seq), (p.Id, h.Id.Value, day)) && (!h.Members.Contains(new NpcId(buyer)) || p.Paid < w.ObjectCatalog!.Home!.Item(p.Id)!.Price))
                         strangers++; // quem pagou é da casa, pelo preço da loja
                 foreach (var ((home, seq), _) in seen)
                     if (home == b.Id.Value && !placed.Contains((home, seq)) && parcels.All(p => p.Seq != seq)) placed.Add((home, seq));

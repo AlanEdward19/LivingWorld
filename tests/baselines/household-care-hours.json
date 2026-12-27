@@ -1,0 +1,222 @@
+[
+  {
+    "Seed": 1,
+    "FirstThird": 8.233,
+    "LastThird": 5.025,
+    "Confinement": 2.12,
+    "Caring": 6.091,
+    "SameCarersOtherDays": 7.438,
+    "Adult": 7.635,
+    "Retired": 14,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 2,
+    "FirstThird": 7.317,
+    "LastThird": 5.332,
+    "Confinement": 2.141,
+    "Caring": 2.514,
+    "SameCarersOtherDays": 3.603,
+    "Adult": 7.597,
+    "Retired": 6,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 3,
+    "FirstThird": 7.17,
+    "LastThird": 4.572,
+    "Confinement": 1.87,
+    "Caring": 6.1,
+    "SameCarersOtherDays": 7.074,
+    "Adult": 8.467,
+    "Retired": 15,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 4,
+    "FirstThird": 8.465,
+    "LastThird": 5.414,
+    "Confinement": 2.11,
+    "Caring": 6.47,
+    "SameCarersOtherDays": 8.618,
+    "Adult": 7.88,
+    "Retired": 10,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 5,
+    "FirstThird": 7.368,
+    "LastThird": 4.649,
+    "Confinement": 2.032,
+    "Caring": 5.632,
+    "SameCarersOtherDays": 7.837,
+    "Adult": 7.661,
+    "Retired": 21,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 6,
+    "FirstThird": 8.132,
+    "LastThird": 5.355,
+    "Confinement": 2.086,
+    "Caring": 6.119,
+    "SameCarersOtherDays": 7.485,
+    "Adult": 7.37,
+    "Retired": 15,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 7,
+    "FirstThird": 7.827,
+    "LastThird": 5.432,
+    "Confinement": 2.174,
+    "Caring": 6.253,
+    "SameCarersOtherDays": 6.509,
+    "Adult": 7.276,
+    "Retired": 19,
+    "TakenIn": 3
+  },
+  {
+    "Seed": 8,
+    "FirstThird": 7.868,
+    "LastThird": 5.153,
+    "Confinement": 2.122,
+    "Caring": 6.343,
+    "SameCarersOtherDays": 7.336,
+    "Adult": 7.521,
+    "Retired": 16,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 9,
+    "FirstThird": 7.478,
+    "LastThird": 5.367,
+    "Confinement": 1.658,
+    "Caring": 5.391,
+    "SameCarersOtherDays": 6.961,
+    "Adult": 7.733,
+    "Retired": 12,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 10,
+    "FirstThird": 7.201,
+    "LastThird": 4.689,
+    "Confinement": 1.744,
+    "Caring": 8.979,
+    "SameCarersOtherDays": 8.108,
+    "Adult": 7.339,
+    "Retired": 17,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 11,
+    "FirstThird": 7.395,
+    "LastThird": 4.72,
+    "Confinement": 1.795,
+    "Caring": 5.996,
+    "SameCarersOtherDays": 6.396,
+    "Adult": 7.7,
+    "Retired": 7,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 12,
+    "FirstThird": 6.623,
+    "LastThird": 4.345,
+    "Confinement": 1.666,
+    "Caring": 6.1,
+    "SameCarersOtherDays": 7.19,
+    "Adult": 7.148,
+    "Retired": 8,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 13,
+    "FirstThird": 7.098,
+    "LastThird": 4.726,
+    "Confinement": 2.014,
+    "Caring": 6.53,
+    "SameCarersOtherDays": 7.323,
+    "Adult": 7.114,
+    "Retired": 12,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 14,
+    "FirstThird": 7.154,
+    "LastThird": 4.654,
+    "Confinement": 1.95,
+    "Caring": 5.946,
+    "SameCarersOtherDays": 9.753,
+    "Adult": 7.206,
+    "Retired": 12,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 15,
+    "FirstThird": 6.761,
+    "LastThird": 4.619,
+    "Confinement": 1.851,
+    "Caring": 5.923,
+    "SameCarersOtherDays": 6.467,
+    "Adult": 7.677,
+    "Retired": 13,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 16,
+    "FirstThird": 7.414,
+    "LastThird": 4.95,
+    "Confinement": 2.054,
+    "Caring": 6.681,
+    "SameCarersOtherDays": 7.485,
+    "Adult": 7.496,
+    "Retired": 13,
+    "TakenIn": 1
+  },
+  {
+    "Seed": 17,
+    "FirstThird": 8.146,
+    "LastThird": 5.374,
+    "Confinement": 2.181,
+    "Caring": 6.07,
+    "SameCarersOtherDays": 7.278,
+    "Adult": 8.146,
+    "Retired": 16,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 18,
+    "FirstThird": 7.982,
+    "LastThird": 5.425,
+    "Confinement": 2.173,
+    "Caring": 6.152,
+    "SameCarersOtherDays": 7.748,
+    "Adult": 8.054,
+    "Retired": 20,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 19,
+    "FirstThird": 7.402,
+    "LastThird": 5.067,
+    "Confinement": 2.005,
+    "Caring": 5.976,
+    "SameCarersOtherDays": 7.122,
+    "Adult": 7.228,
+    "Retired": 11,
+    "TakenIn": 0
+  },
+  {
+    "Seed": 20,
+    "FirstThird": 7.436,
+    "LastThird": 5.04,
+    "Confinement": 1.935,
+    "Caring": 6.312,
+    "SameCarersOtherDays": 9.403,
+    "Adult": 7.38,
+    "Retired": 13,
+    "TakenIn": 1
+  }
+]

@@ -43,11 +43,16 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Menu, mundos salvos e o que vem do servidor | [docs/menu-e-servidor.md](docs/menu-e-servidor.md) |
 | Controles e painéis (tabela completa) | [docs/controles.md](docs/controles.md) |
 | Estrutura de pastas, capturas e demos (`--steps`) | [docs/estrutura.md](docs/estrutura.md) |
+| Do mapa ao planeta, à galáxia e ao multiverso (#689) | [docs/cosmos.md](docs/cosmos.md) |
+| O que cai do céu, visto do chão (#904) | [docs/ceu-visto-do-chao.md](docs/ceu-visto-do-chao.md) |
+| Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
+| Viajar no tempo e mudar de linha (#695) | [docs/multiverso.md](docs/multiverso.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |
 | Medições por entrega, continuação (#527 em diante) | [docs/desempenho-por-pr-2.md](docs/desempenho-por-pr-2.md) |
 | Medições por entrega, continuação (#574 em diante; FPS por opção de Gráficos) | [docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md) |
+| Medições por entrega, continuação (#615 em diante) | [docs/desempenho-por-pr-4.md](docs/desempenho-por-pr-4.md) |
 | Troca de vista e painéis sem quadro parado (#536) | [docs/desempenho-troca-de-vista.md](docs/desempenho-troca-de-vista.md) |
 | Quadros residuais da troca de vista e da entrada (#561) | [docs/desempenho-quadros-residuais.md](docs/desempenho-quadros-residuais.md) |
 | Multidão de perto: pose pelo tamanho na tela (#564) | [docs/desempenho-multidao.md](docs/desempenho-multidao.md) |
@@ -59,7 +64,7 @@ que os presets de exportação usam. A janela usa o mesmo ícone (`config/icon`,
 
 Testes do cliente: `bash scripts/client-test.sh [--filter arquivo::teste]` (com `GODOT_BIN` definido se o Godot não estiver no
 lugar padrão), com `user://` isolado (#587: capturas por `scripts/godot-dev.sh`, ver [estrutura](docs/estrutura.md)). Regra do projeto: nenhuma melhoria pode custar FPS; meça antes e depois (`--steps "stress:500"`) e registre em
-[docs/desempenho-por-pr-3.md](docs/desempenho-por-pr-3.md).
+[docs/desempenho-por-pr-4.md](docs/desempenho-por-pr-4.md).
 
 **FPS pareado contra a main (#457, #528)**: `bash scripts/client-stress.sh --compare` (ou `--compare <ref>`; padrão `origin/main`) sobe uma
 API própria (build Release do ramo, porta `LW_STRESS_PORT` 5293, banco temporário: a API e o `api.state` do jogador não são tocados), cria um
@@ -70,12 +75,12 @@ câmera de gente perto da multidão, `praca:20,30`). Lê a linha do passo `perf`
 média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
 pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
-média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+média ≥ 255 e p1 ≥ 170; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
 **Casa (#828)**: o script cria a mesma casa a cada rodada (07:00) e solta o mundo a 0,01 tick/s: o motor aceita o corpo e o relógio fica
 parado. O passo `casa` entra no corpo e imprime a cena (`casa: corpo=… relogio=… gente=…`). A rodada falha se o corpo não estiver dentro
 (`dentro=` do `perf`), se a cena mudar entre rodadas ou se um `useverb:` não acontecer (com ele em `LW_STRESS_HOUSE_STEPS`,
 o mundo anda a 20 ticks/s e o `perf` espera o corpo começar o uso).
-O piso da casa ainda é o de antes, medido no mapa: falta o número da RTX 3050 (A MEDIR). Ref sem o passo `casa`: mede só o ramo.
+O piso da casa vem da medida por dentro na RTX 3050 (mediana 284 FPS, p1 201), com 10% e 15% de folga. Ref sem o passo `casa`: mede só o ramo.
 **Motor diferente da ref (#683)**: se `src/`, `scenarios/` ou o build mudaram (também sem commit), a API da ref é compilada do worktree e cada
 braço roda na sua (a da ref na porta seguinte, ou `LW_STRESS_BASE_PORT`), com o mesmo período, a mesma semente e a mesma hora; na praça só anda
 o mundo do braço medido. Motor igual: uma API só. A linha `API:` e a linha do resultado dizem qual foi o caso.

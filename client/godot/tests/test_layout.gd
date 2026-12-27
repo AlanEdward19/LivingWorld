@@ -73,6 +73,66 @@ func test_a_building_covering_the_selected_person_turns_translucent_and_back() -
 	app.queue_free()
 
 
+## #641: com o mouse parado sobre alguém (ou um prédio) atrás de outro, o da frente abre só por 2 s depois do último movimento, e volta a abrir
+## quando o mouse se mexe. A dica continua; mouse que nunca se mexeu não abre nada; a pessoa selecionada não depende do mouse.
+func test_a_resting_mouse_stops_opening_the_building_in_front_641() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	app.set_process(false) # só as leituras do mouse deste teste
+	var buildings = app.world_view.buildings
+	var view_dir: Vector3 = -app.rig.camera.global_transform.basis.z
+	var ana: Node3D = app.world_view.npc_nodes[7]
+	ana.position = app.world_view.building_center(4) + view_dir * 2.0
+	var at: Vector2 = app.rig.camera.unproject_position(ana.global_position + Vector3(0, 0.6, 0))
+	eq(app.selection.hit_at(at), Registry.ref(Registry.PERSON, 7), "o mouse está sobre a pessoa atrás do prédio")
+	app.selection.hover_at(at, 0.07)
+	check(not buildings.is_faded(4), "o mouse que nunca se mexeu não abre o prédio")
+	app.selection.hover_at(at + Vector2(1, 0), 0.07)
+	check(buildings.is_faded(4), "o mouse se mexeu: o prédio da frente abre")
+	app.selection.hover_at(at + Vector2(1, 0), 1.9)
+	check(buildings.is_faded(4), "parado há 1,9 s: continua aberto")
+	app.selection.hover_at(at + Vector2(1, 0), 0.2)
+	check(not buildings.is_faded(4), "parado há mais de 2 s: o prédio volta")
+	check(app.hover_text != "", "a dica do que está sob o mouse continua")
+	app.selection.hover_at(at, 0.07)
+	check(buildings.is_faded(4), "o mouse voltou a se mexer: abre de novo")
+	await app.select_npc(7)
+	app.selection.hover_at(at, 5.0)
+	check(buildings.is_faded(4), "a pessoa selecionada continua à vista com o mouse parado")
+	app.queue_free()
+
+
+## #919: passar ou deixar o mouse sobre uma casa não deixa transparente a que está na frente dela; seguida pela câmera do diretor, sim.
+func test_the_mouse_over_a_house_does_not_open_the_one_in_front() -> void:
+	var app = await T.make_app(tree, O.transport())
+	await app.enter_scope("City", "city-a")
+	var buildings = app.world_view.buildings
+	var view_dir: Vector3 = -app.rig.camera.global_transform.basis.z
+	var cell: Vector2i = app.store.buildings[4].cell
+	var step := Vector2i(roundi(signf(view_dir.x)), roundi(signf(view_dir.z)))
+	app.stream.delta_applied.emit(O.delta({"buildingUpserts": [{"id": {"value": 41}, "buildingTypeId": 3, "location": {"x": cell.x + step.x * 2, "y": cell.y + step.y * 2},
+		"floors": 1, "groundFootprint": [{"cell": {"x": 0, "y": 0}, "material": 1}]}]}))
+	await tree.physics_frame
+	await tree.physics_frame
+	check(buildings.occluders([[app.world_view.building_center(41) + Vector3(0, 0.5, 0), 41]], view_dir).has(4), "a casa 4 está na frente da 41")
+	var at := Vector2.INF
+	var middle: Vector2 = app.rig.camera.unproject_position(app.world_view.building_center(41))
+	for y in range(-120, 121, 6):
+		for x in range(-120, 121, 6):
+			if at == Vector2.INF and app.selection.hit_at(middle + Vector2(x, y)) == Registry.ref(Registry.BUILDING, 41):
+				at = middle + Vector2(x, y)
+	check(at != Vector2.INF, "há um ponto da tela sobre a casa de trás")
+	app.selection.hover_at(at, 0.07)
+	app.selection.hover_at(at + Vector2(0.5, 0), 0.07)
+	check(app.hover_text != "", "o mouse está sobre ela")
+	check(not buildings.is_faded(4), "o mouse passou: a da frente segue opaca")
+	app.selection.hover_at(at + Vector2(0.5, 0), 0.5)
+	check(not buildings.is_faded(4), "o mouse parou: também")
+	app.selection.update_fade(Registry.ref(Registry.BUILDING, 41))
+	check(buildings.is_faded(4), "casa que é o interesse de verdade abre a da frente")
+	app.queue_free()
+
+
 ## AD-197s: encarnado, a translucidez é a do braço de mola; a conta ortográfica do espectador (que ignora o prédio em que o corpo está)
 ## rodava a cada quadro e apagava a dela: o prédio do corpo ficava opaco na cara da câmera.
 func test_embodied_person_inside_a_building_keeps_it_open_every_frame() -> void:

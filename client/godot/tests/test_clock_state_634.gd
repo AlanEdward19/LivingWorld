@@ -32,8 +32,8 @@ func _banners(hud, frame) -> Array:
 ## Os degraus acesos, pelo rótulo ("II", "1×", "Pular").
 func _lit(frame) -> Array:
 	var lit: Array = []
-	for i in frame.speed_buttons.size():
-		if frame.speed_buttons[i].button_pressed:
+	for i in frame.speed_values.size():
+		if frame.speed_entries()[i].on:
 			lit.append(TimeRuler.label(int(frame.speed_values[i])))
 	return lit
 
@@ -126,8 +126,7 @@ func test_clicking_the_lit_rung_with_a_window_open_keeps_one_rung_lit_and_says_w
 	hud.apply_time(VILLAGE)
 	frame.blocked = true
 	frame.speed_chosen.connect(func(speed: int): hud.set_speed(speed))
-	frame.speed_buttons[1].set_pressed_no_signal(true) # o clique no 1× (botão alternado: o clique o marca antes do sinal)
-	frame.speed_buttons[1].emit_signal("pressed")
+	frame.speed_entries()[1].run.call()
 	eq(_lit(frame), ["II"], "o clique não deixa dois acesos")
 	eq(transport.count_calls("POST /players/p-1/speed"), 0, "nada a pedir ao motor: a velocidade já é 1×")
 	check(said.any(func(t: String) -> bool: return "quando você a fechar" in t), "diz quando o tempo volta: %s" % [said])

@@ -18,6 +18,10 @@ public sealed class ReproductiveLifeTally(WorldState world)
     public List<double> MotherAgeAtFirstBirth { get; } = [];
     private readonly HashSet<long> _firstSeen = [];
 
+    /// <summary>#161: nascidos de parto gemelar e quantos deles têm o gêmeo do mesmo óvulo, por par (o segundo do par conta os dois).</summary>
+    public long TwinPairs, IdenticalPairs;
+    private (long Mother, long Tick) _lastBirth = (-1, -1);
+
     /// <summary>Desfecho da gravidez fora da união quando ela apareceu (casamento, abandono, sem_pai).</summary>
     public Dictionary<string, long> UnwedOutcomes { get; } = [];
 
@@ -47,6 +51,12 @@ public sealed class ReproductiveLifeTally(WorldState world)
         var mother = world.FindNpc(new NpcId(long.Parse(p[1], CultureInfo.InvariantCulture)));
         if (baby is null || mother is null) return;
         Births++;
+        if (_lastBirth == (mother.Id.Value, evt.Tick))
+        {
+            TwinPairs++;
+            if (baby.IdenticalTwin is not null) IdenticalPairs++;
+        }
+        _lastBirth = (mother.Id.Value, evt.Tick);
         long hpd = world.Calendar.HoursPerDay;
         int gestation = baby.GestationAtBirthDays ?? world.PopulationRules.Fertility.TermMeanDays;
         long conceived = evt.Tick - gestation * hpd;
@@ -124,6 +134,7 @@ public sealed class ReproductiveLifeTally(WorldState world)
         var sb = new StringBuilder();
         sb.AppendLine(inv, $"reproducao fora_de_uniao={Pct(Sum(t => t.OutOfUnionBirths), births)} prematuros={Pct(Sum(t => t.PretermBirths), births)} maes_adolescentes={Pct(Sum(t => t.TeenBirths), births)} primeiros_concebidos_fora_da_uniao={Pct(Sum(t => t.FirstBirthsConceivedOutsideUnion), first)} (n={first})");
         sb.AppendLine(inv, $"idade_mae_1o_parto media={(ages.Count > 0 ? ages.Average() : 0):F1} mediana={(ages.Count > 0 ? ages[ages.Count / 2] : 0):F1} p10={(ages.Count > 0 ? ages[ages.Count / 10] : 0):F1} n={ages.Count}");
+        sb.AppendLine(inv, $"gemeos pares={Sum(t => t.TwinPairs)} por_mil_partos={(births > 0 ? 1000 * Sum(t => t.TwinPairs) / (births - Sum(t => t.TwinPairs)) : 0):F1} identicos={Pct(Sum(t => t.IdenticalPairs), Sum(t => t.TwinPairs))}");
         var unwed = tallies.SelectMany(t => t.UnwedOutcomes).GroupBy(kv => kv.Key).OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => $"{g.Key}={g.Sum(kv => kv.Value)}");
         sb.AppendLine(inv, $"gravidez_sem_uniao_aparente: {string.Join(' ', unwed)}");

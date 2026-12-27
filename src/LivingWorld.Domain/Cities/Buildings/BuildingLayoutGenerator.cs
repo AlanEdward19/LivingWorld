@@ -38,7 +38,8 @@ public static class BuildingLayoutGenerator
         var ground = BuildingFootprintGenerator.Generate(id, buildingTypeId, orientation, shape);
         var wall = BuildingFootprintGenerator.WallMaterialOf(buildingTypeId);
         var (outer, doors) = OuterWalls(ground, wall);
-        int stairIndex = IndexOfFirst(ground, BuildingMaterial.Floor);
+        int stairIndex = shape?.Plan is { Stair: { } stair } drawn // #46: a escada do desenho
+            ? IndexOfCell(ground, drawn.Turn(stair, orientation ?? 0)) : IndexOfFirst(ground, BuildingMaterial.Floor);
         int floors = shape?.Floors ?? DesiredFloors(id, buildingTypeId);
         if (stairIndex < 0 || floors == 1)
             return new BuildingLayout(1, [new FloorLayout(0, ground, outer, doors)]);
@@ -90,6 +91,13 @@ public static class BuildingLayoutGenerator
     {
         for (int i = 0; i < cells.Count; i++)
             if (cells[i].Material == material) return i;
+        return -1;
+    }
+
+    private static int IndexOfCell(IReadOnlyList<FootprintCell> cells, CellCoord cell)
+    {
+        for (int i = 0; i < cells.Count; i++)
+            if (cells[i].Cell == cell) return i;
         return -1;
     }
 

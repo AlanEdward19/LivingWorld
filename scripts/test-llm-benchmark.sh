@@ -19,7 +19,8 @@ BUILD=--no-build; [ "${1:-}" = --build ] && BUILD=""
 OUT="$(env -u LW_BLOCK_EGRESS bash scripts/llm-benchmark.sh $BUILD --base-url "http://127.0.0.1:$(cat "$TMP/port")" --json "$TMP/report.json" 2>&1)"
 CODE=$?
 fails=0
-expect() { if printf '%s' "$OUT" | grep -qF -- "$2"; then echo "ok   - $1"; else echo "FAIL - $1: esperado [$2]"; fails=$((fails + 1)); fi; }
+# #1062: sem cano: com pipefail, o grep -q que acha cedo mata o printf por SIGPIPE e a asserção certa reprova.
+expect() { if grep -qF -- "$2" <<< "$OUT"; then echo "ok   - $1"; else echo "FAIL - $1: esperado [$2]"; fails=$((fails + 1)); fi; }
 [ "$CODE" = 0 ] || { echo "FAIL - o benchmark saiu com $CODE"; fails=$((fails + 1)); }
 expect "20 turnos, 17 pelo Claude" "turnos 20 · pelo Claude 17"
 expect "taxa de reserva" "reserva 3 (15.0 %)"

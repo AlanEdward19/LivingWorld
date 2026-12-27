@@ -41,8 +41,9 @@ internal static class PackFixtures
 
     public static (WorldState World, WorldClock Clock) World(string scenario, params WorldPack[] packs)
     {
-        var merged = WorldPackMerger.Apply(scenario, packs);
-        Assert.True(merged.IsSuccess, merged.Error);
+        Exception? thrown = null; // a recusa ao jogador não diz onde o loader lançou; o teste diz
+        var merged = WorldPackMerger.Apply(scenario, packs, report: (_, e) => thrown ??= e);
+        Assert.True(merged.IsSuccess, $"{merged.Error} {thrown}");
         var loaded = ScenarioLoaderV2.LoadWorld(merged.Value!.Json);
         Assert.True(loaded.IsSuccess, loaded.Error);
         loaded.Value.World.AssignPacks(merged.Value.Packs);

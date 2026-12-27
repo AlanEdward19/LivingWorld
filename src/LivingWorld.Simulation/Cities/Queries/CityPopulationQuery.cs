@@ -22,6 +22,7 @@ public static class CityPopulationQuery
     {
         // Mesmo filtro de MaterializedAlive, em laço direto: o passeio ambiente pede esta contagem todo tick.
         long alive = 0;
+        if (world.AliveNpcIndex.LivingInIfTracked(city) is { } living) return living.Count + PoolOf(world, city).Count; // #921: com alguém olhando, o índice já sabe
         var npcs = world.Npcs;
         for (int i = 0; i < npcs.Count; i++)
             if (npcs[i].IsAlive && npcs[i].City == city) alive++;
@@ -60,7 +61,7 @@ public static class CityPopulationQuery
         var pool = PoolOf(world, city);
         long alive = 0, wealth = 0, health = 0;
         var wallets = new List<double>();
-        var npcs = world.Npcs;
+        var npcs = world.AliveNpcIndex.LivingInIfTracked(city) ?? world.Npcs; // #921
         for (int i = 0; i < npcs.Count; i++)
         {
             var npc = npcs[i];
@@ -100,7 +101,7 @@ public static class CityPopulationQuery
     /// <see cref="BuildingRecipe.HousingCapacityProvided"/> dos <see cref="Building"/> concluídos
     /// da cidade (mesmo cálculo já usado internamente por <see cref="CityGrowthSystem"/>).</summary>
     public static long Housing(WorldState world, CityId city) =>
-        world.Buildings.Where(b => b.City == city && b.UnderWork is null) // AD-184: canteiro ainda não abriga ninguém
+        world.BuildingsIn(city).Where(b => b.UnderWork is null) // AD-184: canteiro ainda não abriga ninguém
             .Sum(b => world.CityCatalog.BuildingRecipes.TryGetValue(b.BuildingTypeId, out var recipe) ? recipe.HousingCapacityProvided : 0);
 
     // Segurança, Educação e Infraestrutura NÃO têm fonte: a contagem de prédios que ocupava o lugar

@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
@@ -78,7 +79,7 @@ public class RuntimeHistoryTests
         var report = Assert.Single(world.Reports, r => r.OriginFactId == fact.Id);
         Assert.Contains(world.FindCity(listener.City)!.CanonSlots, r => r.Id == report.Id);
         var ctx = DecisionContextBuilder.Build(world, listener, world.CurrentDate.TotalHours);
-        Assert.Contains("hunger", ctx.RelevantBeliefs);
+        Assert.Contains(ctx.RelevantBeliefs, b => b.Kind == KnowledgeKind.Scarcity);
         var onlyBuy = new ActionEligibility(uint.MaxValue ^ (1u << (int)ActionType.Buy), false, 1);
         double Score(DecisionContext context) => BehaviorDecisionSystem.SelectByUtility(
             context, world.NeedsRules, world.EconomyRules, null, eligibility: onlyBuy).Trace.WinningUtility;
@@ -106,6 +107,28 @@ public class RuntimeHistoryTests
         Assert.Equal(0, Score(stocked) - Score(stocked with { RelevantBeliefs = [] }), precision: 8);
     }
 
+    /// <summary>#145: o mundo guarda um homicídio que ninguém da cidade ouviu contar: quem decide ali não sabe dele. Contado, passa a saber.</summary>
+    [Fact]
+    public void A_fact_nobody_told_is_in_no_memory_or_belief_until_it_is_told()
+    {
+        var (world, _) = Create();
+        var victim = world.Npcs[0];
+        var npc = world.Npcs.First(n => n.City == victim.City && n.CurrentLocation != victim.CurrentLocation); // #144: quem estava lá sabe sem que contem
+        var city = world.FindCity(npc.City)!;
+        city.SetCanonSlots([]);
+        new TickContext(world, world.Rng, world.Scheduler).LogEvent(WorldEventKind.Homicide, $"{victim.Id.Value}");
+        long now = world.CurrentDate.TotalHours;
+
+        var ignorant = DecisionContextBuilder.Build(world, npc, now);
+        city.SetCanonSlots([new ReportState(new ReportId(1), world.Facts[^1].Id, city.Id, TransmissionMediumType.OralTradition, 0, 1, 0, 0)]);
+        var told = DecisionContextBuilder.Build(world, npc, now);
+
+        Assert.NotEmpty(world.Facts);
+        Assert.Empty(ignorant.RelevantMemories);
+        Assert.Empty(ignorant.RelevantBeliefs);
+        Assert.Equal(KnowledgeKind.Danger, Assert.Single(told.RelevantBeliefs).Kind);
+    }
+
     [Fact]
     public void Replacing_a_full_canon_refreshes_beliefs_without_leaking_into_an_identical_world()
     {
@@ -113,19 +136,20 @@ public class RuntimeHistoryTests
         var npc = world.Npcs[0];
         var city = world.FindCity(npc.City)!;
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
-        ctx.LogEvent(WorldEventKind.Death, $"{npc.Id.Value}|food");
-        ctx.LogEvent(WorldEventKind.Death, $"{npc.Id.Value}|hunger");
+        ctx.LogEvent(WorldEventKind.Homicide, $"{world.Npcs[1].Id.Value}");
+        npc.Die(world.CurrentDate);
+        ctx.LogEvent(WorldEventKind.Starvation, $"{npc.Id.Value}");
         var facts = world.Facts.ToArray();
         ReportState Report(int index) => new(new ReportId(index + 1), facts[index].Id, city.Id,
             TransmissionMediumType.OralTradition, 0, 1, 0, 0);
         city.SetCanonSlots([Report(0)]);
-        Assert.Equal(new[] { $"{npc.Id.Value}|food" }, NpcBeliefQuery.BeliefsOf(world, npc.Id));
+        Assert.Equal(KnowledgeKind.Danger, Assert.Single(NpcBeliefQuery.KnowledgeOf(world, npc.Id)).Kind);
         city.SetCanonSlots([Report(1)]);
         string beforeQuery = WorldSnapshot.CanonicalHash(world);
-        Assert.Equal(new[] { $"{npc.Id.Value}|hunger" }, NpcBeliefQuery.BeliefsOf(world, npc.Id));
+        Assert.Equal(new[] { "hunger" }, NpcBeliefQuery.BeliefsOf(world, npc.Id));
         Assert.Equal(beforeQuery, WorldSnapshot.CanonicalHash(world));
         var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world));
-        Assert.Equal(new[] { $"{npc.Id.Value}|hunger" }, NpcBeliefQuery.BeliefsOf(restored, npc.Id));
+        Assert.Equal(new[] { "hunger" }, NpcBeliefQuery.BeliefsOf(restored, npc.Id));
         var (other, _) = Create();
         Assert.Empty(NpcBeliefQuery.BeliefsOf(other, other.Npcs[0].Id));
     }

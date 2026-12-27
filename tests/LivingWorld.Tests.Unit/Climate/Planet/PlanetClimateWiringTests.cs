@@ -8,6 +8,7 @@ using LivingWorld.Domain.Tectonics;
 using LivingWorld.Simulation.Climate;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Observation;
 
 namespace LivingWorld.Tests.Unit.Climate.Planet;
@@ -168,6 +169,9 @@ public sealed class PlanetClimateWiringTests
         Assert.True(map.IsLand(map.RowOf(45) * map.Width + map.ColumnOf(moved.Place.LongitudeDeg)));
         Assert.Equal((moved.Place.LatitudeDeg, moved.Place.LongitudeDeg), LivingWorld.Simulation.Cosmos.SkyDamage.Site(moved));
         if (moved.ClimateRules.Weather!.Site is { } site) Assert.Equal((site.LatitudeDeg, site.LongitudeDeg), (moved.Place.LatitudeDeg, moved.Place.LongitudeDeg));
+        // #876: o lugar fica gravado, não é refeito ao abrir
+        Assert.Equal(moved.Place, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(moved)).Place);
+        Assert.Equal(moved.Place, PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(moved, out _)).Place);
         // meia-noite do lugar no instante 0: o sol está do outro lado do planeta
         var sky = moved.Cosmos!;
         var (_, noon) = LivingWorld.Domain.Cosmos.HomePlanet.SurfacePoint(sky.World.Spin, sky.Home.PositionKm(sky.World, 0) * -1, 0);
@@ -246,6 +250,15 @@ public sealed class PlanetClimateWiringTests
         var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a));
         Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(restored));
         Assert.Equal(a.ClimateRules.Weather!.Site!.LongitudeDeg, restored.ClimateRules.Weather!.Site!.LongitudeDeg);
+
+        // a forma posicional, a dos saves: lugar, atmosfera e mar voltam iguais, e o planeta é o mesmo
+        var saved = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(a, out _));
+        Assert.Equal(WorldSnapshot.CanonicalHash(a), WorldSnapshot.CanonicalHash(saved));
+        var (before, after) = (a.ClimateRules.Weather, saved.ClimateRules.Weather!);
+        Assert.True(before.Site.CycloneShare.Count == 12 && before.Planet is { Atmosphere.Storms: not null, Ocean: not null });
+        foreach (var (was, now) in new (object?, object?)[] { (before.Site, after.Site), (before.Planet!.Atmosphere, after.Planet!.Atmosphere), (before.Planet.Ocean, after.Planet.Ocean) })
+            Assert.Equal(JsonSerializer.Serialize(was), JsonSerializer.Serialize(now));
+        Assert.Same(PlanetClimates.Of(a), PlanetClimates.Of(saved));
     }
 
     [Theory]

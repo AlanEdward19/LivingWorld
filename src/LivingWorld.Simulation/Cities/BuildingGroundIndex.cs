@@ -30,6 +30,8 @@ internal static class BuildingGroundIndex
         public required Dictionary<CellCoord, Building> First;
         /// <summary>As células de <see cref="First"/> num mapa de bits sobre a caixa que as contém (a pergunta "há prédio aqui?" sem a tabela); nulo se a caixa é grande demais.</summary>
         public ulong[]? Bits;
+        /// <summary>#468 (custo): os passos já contados de uma soleira a outra nesta foto (<see cref="LivingWorld.Simulation.Careers.CareerWork.StepsBetween"/>; -1 sem caminho). Outra foto, outra conta.</summary>
+        public readonly System.Collections.Concurrent.ConcurrentDictionary<(CellCoord From, CellCoord To), int> Steps = new();
         public int MinX, MinY, Width, Height;
 
         public bool Covers(CellCoord cell)

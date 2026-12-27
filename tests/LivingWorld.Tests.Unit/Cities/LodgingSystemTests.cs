@@ -15,6 +15,7 @@ using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -47,8 +48,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = InnTypeId,
-            ["X"] = 9,
-            ["Y"] = 9,
+            ["X"] = 69, // vizinha da oficina de (63, 72)
+            ["Y"] = 72,
             ["MaxVacancies"] = 2,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),
@@ -86,6 +87,39 @@ public class LodgingSystemTests
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))
             dir = Directory.GetParent(dir)?.FullName;
         return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
+    }
+
+    /// <summary>#908, #923: quem é conduzido e não tem teto entra na hospedagem do mês, só ou com um filho pequeno e nenhum outro adulto.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_homeless_person_a_player_conducts_is_taken_in_like_any_other(bool withChild)
+    {
+        var world = WorldWithInn();
+        var npc = world.FindNpc(Tenant(world, 0, 10 * Rent).Head)!;
+        world.FindHousehold(npc.Household!.Value)!.RemoveMember(npc.Id);
+        foreach (var other in world.Households.ToList()) world.RemoveHousehold(other.Id); // ninguém mais disputa a vaga
+        foreach (var someone in world.Npcs) someone.LeaveHousehold(world.CurrentDate);
+        LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc).Evict(world.CurrentDate.TotalHours);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        if (withChild)
+        {
+            var child = world.Npcs.First(n => n.IsAlive && n.Id != npc.Id && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child);
+            home.AddMember(child.Id);
+            child.JoinHousehold(home.Id);
+        }
+        Assert.True(npc.Incarnate("alan").IsSuccess);
+
+        Assert.Null(PlayerHome.LodgingOf(world, npc));
+
+        Run(world);
+
+        Assert.Equal(Inn(world).Id, home.Dwelling);
+        Assert.False(home.IsHomeless);
+        var lodging = PlayerHome.LodgingOf(world, npc)!; // o jogador lê onde mora e quanto paga
+        Assert.Equal(Rent, lodging.RentPerMonth);
+        Assert.Contains($"{Rent} moedas por mês", lodging.Text);
+        Assert.Contains(PlayerGoals.Of(world, npc), g => g.Kind == "home.lodging" && g.Reason == lodging.Text);
     }
 
     [Fact]
@@ -338,8 +372,9 @@ public class LodgingSystemTests
     public void A_homeless_household_is_treated_as_needing_to_migrate_and_a_housed_one_is_not()
     {
         var root = DefaultRoot();
-        // Só o emprego pesa e a cidade de origem não emprega ninguém no tick 0: a outra sempre pontua melhor, então
-        // o que decide se há mudança é só a necessidade (o despejo), nunca a pontuação.
+        // Só o emprego pesa e a outra cidade tem vagas de sobra nos ofícios das duas casas: ela sempre pontua melhor. Os dois chefes têm
+        // emprego aqui, para a vaga não virar necessidade: o que decide se há mudança é só o despejo, nunca a pontuação. As oficinas daqui
+        // não chamam mais ninguém: com vaga nas duas cidades elas empatam, e vazia e sem vaga a outra não atrai (#141).
         root["MigrationEmploymentWeight"] = 10.0;
         root["MigrationFoodWeight"] = 0.0;
         root["MigrationSecurityWeight"] = 0.0;
@@ -366,7 +401,15 @@ public class LodgingSystemTests
         housed.Deposit(food, 100);
         Assert.True(bounds.Contains(evicted.Location));
         Assert.True(evicted.IsHomeless);
-        Assert.DoesNotContain(world.Workplaces, workplace => workplace.City == elsewhere.Id);
+        int id = 9_000;
+        foreach (var head in new[] { evicted, housed }.Select(h => world.FindNpc(h.Head)!))
+        {
+            head.Hire(world.Workplaces.First(w => w.City == home.Id).Id);
+            world.AddWorkplace(new Workplace(
+                new WorkplaceId(++id), new LocationType(world.EconomyCatalog.LocationTypeByProfession[head.Profession.Id]), elsewhere.Location, maxVacancies: 100, [],
+                new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city: elsewhere.Id));
+        }
+        foreach (var here in world.Workplaces.Where(w => w.City == home.Id)) here.SetClosed(true);
 
         new MigrationSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
 
@@ -530,8 +573,8 @@ public class LodgingSystemTests
         ((JsonArray)root["Workplaces"]!).Add(new JsonObject
         {
             ["LocationTypeId"] = 13,
-            ["X"] = 12,
-            ["Y"] = 12,
+            ["X"] = 69,
+            ["Y"] = 72,
             ["MaxVacancies"] = 4,
             ["Treasury"] = 0,
             ["Stock"] = new JsonObject(),

@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.History.Distortion;
@@ -10,4 +11,6 @@ public sealed record DistortedReport(
     double DistortedMagnitude,
     long DistortedTick,
     string MoralizedNarrativeSeed,
-    double DistanceFromFact);
+    double DistanceFromFact,
+    KnowledgeKind Kind = KnowledgeKind.None,
+    CityId? Place = null);

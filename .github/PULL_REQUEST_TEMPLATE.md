@@ -1,20 +1,20 @@
-## O que e por quê
+## What and why
 
-<!-- O que muda e por quê? Ligue a issue: "Closes #123". -->
+<!-- What changes, and why? Link the issue: "Closes #123". -->
 
-## Como testar
+## How to test
 
-<!-- Passos que quem revisa pode seguir (cenário, seed, comando). -->
+<!-- Steps a reviewer can follow (scenario, seed, command). -->
 
-## Desempenho
+## Performance
 
-<!-- Motor: `bash scripts/compare-simulation-cost.sh` antes/depois. Cliente: `bash scripts/client-stress.sh`. Ou "não se aplica". -->
+<!-- Engine: `bash scripts/compare-simulation-cost.sh` before/after. Client: `bash scripts/client-stress.sh`. Or "not applicable". -->
 
 ## Checklist
 
-- [ ] `bash scripts/verify.sh` sai 0 (e `bash scripts/client-test.sh`, se tocou `client/godot/`)
-- [ ] Testes novos ou atualizados para o comportamento alterado
-- [ ] Determinismo preservado (sem `Random`/`DateTime.Now`/GUID na simulação); goldens só regravados de propósito, com AD/ADR
-- [ ] Sistema novo tem consumidor causal real (`rules/living-world-cohesion.md`)
-- [ ] Docs atualizados, se necessário (`.md` ≤ 100 linhas)
-- [ ] Sem segredos ou dados reais
+- [ ] `bash scripts/verify.sh` exits 0 (and `bash scripts/client-test.sh`, if you touched `client/godot/`)
+- [ ] New or updated tests for the changed behavior
+- [ ] Determinism preserved (no `Random`/`DateTime.Now`/GUID in the simulation); goldens re-recorded only on purpose, with an AD/ADR
+- [ ] A new system has a real causal consumer (`rules/living-world-cohesion.md`)
+- [ ] Docs updated, if needed (`.md` ≤ 100 lines)
+- [ ] No secrets or real personal data

@@ -113,10 +113,82 @@ func test_the_crown_sits_on_the_trunk_and_the_conifer_keeps_its_needles_in_winte
 			eq(scenery.crown_shown(i), 1.0, "o pinheiro de %s segue com a copa cheia no inverno" % cell)
 		else:
 			broadleaves += 1
-			eq(scenery.crown_shown(i), Season.BARE_CROWN, "a folhosa de %s fica com o esqueleto de galhos" % cell)
+			eq(scenery.crown_shown(i), 0.0, "a folhosa nua de %s não tem copa de folhas (#871: ficam os galhos)" % cell)
 	check(conifers > 0 and broadleaves > 0, "há coníferas (%d) e folhosas (%d) no pedaço" % [conifers, broadleaves])
 	scenery.queue_free()
 	Grid.trees = before
+
+
+## #871: no inverno o pinheiro fica verde (só a neve muda a cor dele) e a folhosa nua é um esqueleto de galhos, não um cone cinza: uma malha
+## instanciada para todas, que só existe quando há copa rala e some do desenho quando as folhas voltam.
+func test_winter_keeps_the_pine_green_and_leaves_the_broadleaf_as_bare_branches() -> void:
+	var before: Dictionary = Grid.trees
+	Grid.use_scale({"cellMeters": 1.5, "trees": Busy.ENGINE_TREES})
+	var terrain := {}
+	for x in range(0, 40):
+		for y in range(0, 40):
+			terrain[Vector2i(x, y)] = 1
+	var scenery := Scenery.new()
+	tree.root.add_child(scenery)
+	scenery.build(terrain, {}, [])
+	var summer := {"weather": {"foliage": {"fraction": 1.0, "phase": "full", "turning": 0.0}}}
+	var winter := {"weather": {"foliage": {"fraction": 0.0, "phase": "bare", "turning": 1.0}}}
+	scenery.apply_season(summer)
+	eq(scenery.get_node_or_null("Branches"), null, "no verão nenhum desenho de galho")
+	var nodes := scenery.get_child_count()
+	var crowns: MultiMesh = (scenery.get_node("Crowns") as MultiMeshInstance3D).multimesh
+	var green: Array = []
+	for i in crowns.instance_count:
+		green.append(scenery.crown_color(i, summer))
+	scenery.apply_season(winter)
+	var branches := scenery.get_node_or_null("Branches") as MultiMeshInstance3D
+	check(branches != null and branches.visible, "no inverno os galhos aparecem")
+	eq(scenery.get_child_count(), nodes + 1, "um nó (um desenho) a mais para o bosque inteiro, não por árvore")
+	var broad := 0
+	for i in crowns.instance_count:
+		if scenery.is_evergreen(i):
+			var now: Color = scenery.crown_color(i, winter) # (a placa muda dos testes não devolve a cor nem o lugar da instância)
+			check(now.is_equal_approx(green[i]) and now.g > now.r and now.g > now.b, "o pinheiro %d segue verde (%s)" % [i, now])
+		else:
+			check(scenery.crown_shown(i) == 0.0, "a folhosa nua %d não tem cone" % i)
+			eq(scenery._bare[i], broad, "a instância dela nos galhos")
+			var bough: Transform3D = scenery.branches_at(i)
+			check(absf(bough.basis.y.length() / scenery._crown_transforms[i].basis.y.length() - 1.0) < 0.001, "e os galhos ocupam a altura da copa cheia (%.3f, %.3f)" % [bough.basis.y.length(), scenery._crown_transforms[i].basis.y.length()])
+			broad += 1
+	eq(branches.multimesh.instance_count, broad, "galhos só nas folhosas")
+	check(crowns.instance_count > broad, "e há pinheiros no pedaço")
+	var bones: Mesh = branches.multimesh.mesh
+	check(bones.surface_get_array_len(0) / 3 < 88, "menos triângulos que o cone")
+	check(_fill(bones) < 0.45, "vista de lado, a copa nua deixa ver através (%.2f da silhueta do cone)" % _fill(bones))
+	scenery.apply_season({"weather": {"snow_cm": 10.0, "ground": "snow", "foliage": winter.weather.foliage}})
+	for i in crowns.instance_count:
+		if scenery.is_evergreen(i):
+			check(scenery.crown_color(i, {"weather": {"snow_cm": 10.0, "ground": "snow", "foliage": winter.weather.foliage}}).get_luminance() > green[i].get_luminance() + 0.1, "com neve no chão o pinheiro também embranquece")
+			break
+	var cell: Vector2i = scenery._tree_index.keys().filter(func(c): return not scenery.is_evergreen(scenery._tree_index[c]))[0]
+	scenery.apply_trees([_tree(cell, 0, 8, "stump")])
+	check(scenery.branches_at(scenery._tree_index[cell]).basis.y.length() < 0.01, "o toco não tem galho")
+	scenery.apply_season(summer)
+	check(not branches.visible, "com as folhas de volta os galhos saem do desenho")
+	scenery.queue_free()
+	Grid.trees = before
+
+
+## Quanto da silhueta do cone (de lado) os galhos cobrem: amostra de pontos no triângulo da copa.
+func _fill(mesh: Mesh) -> float:
+	var at: PackedVector3Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var hits := 0
+	var total := 0
+	for gy in 30:
+		var y := (gy + 0.5) / 30.0
+		for gx in 30:
+			var point := Vector2(((gx + 0.5) / 15.0 - 1.0) * (1.0 - y) * Scenery.CROWN_RADIUS, (y - 0.5) * Scenery.CROWN_HEIGHT)
+			total += 1
+			for t in range(0, at.size(), 3):
+				if Geometry2D.point_is_inside_triangle(point, Vector2(at[t].x, at[t].y), Vector2(at[t + 1].x, at[t + 1].y), Vector2(at[t + 2].x, at[t + 2].y)):
+					hits += 1
+					break
+	return float(hits) / total
 
 
 func test_the_app_asks_the_engine_for_the_cut_trees_and_draws_them() -> void:

@@ -27,6 +27,7 @@ public sealed class AliveNpcIndex
     // AD-197l: os viajantes em ordem de id, mantidos pelo aviso do NPC só enquanto o passo fino precisa deles (de hora em hora o aviso
     // fica desligado e nada é mantido)
     private readonly SortedDictionary<long, Npc> _travellers = new();
+    private Npc[]? _travellerList; // #772 (custo): a mesma lista pronta; o passo fino a percorre a cada tick, e ela só muda quando alguém sai ou chega
     private bool _tracking;
 
     // #353: de hora em hora, só quem saiu numa ida de mais de uma hora (a perna gravada na saída) tem pose: uma lista curta, na ordem das
@@ -255,7 +256,6 @@ public sealed class AliveNpcIndex
     {
         if (!_trackingInterior)
         {
-            _trackingInterior = true;
             foreach (var group in _interiorGroups) { group.People.Clear(); group.Slot = -1; group.OffShift.Clear(); }
             _interiorGroups.Clear();
             _groupsByRegion.ClearLists();
@@ -275,8 +275,98 @@ public sealed class AliveNpcIndex
                 info.OutsideOffShift.Clear();
                 foreach (var npc in info.Bucket) AddOutside(info, npc);
             }
+            _trackingInterior = true; // #921: só ligado depois de pronto
         }
         return _interiorGroups;
+    }
+
+    // #921: os vivos de cada cidade, em ordem de id. Ligado na primeira pergunta da projeção (o mundo sem ninguém olhando não paga nada); daí em diante, mantido por
+    // nascimento, morte e mudança de cidade
+    private Dictionary<CityId, List<Npc>>? _byCity;
+
+    /// <summary>#921: os vivos da cidade, em ordem de id; liga o acompanhamento na primeira vez (uma varredura dos vivos). Só com o mundo parado (a trava do laço de tick): o motor
+    /// lê e mantém o mesmo índice, por isso ele é montado à parte e só vale depois de pronto.</summary>
+    internal IReadOnlyList<Npc> LivingIn(CityId city)
+    {
+        if (_byCity is null)
+        {
+            var ready = new Dictionary<CityId, List<Npc>>();
+            foreach (var npc in _alive)
+            {
+                if (!ready.TryGetValue(npc.City, out var people)) ready[npc.City] = people = [];
+                people.Add(npc); // _alive já vem em ordem de id
+            }
+            _byCity = ready;
+        }
+        return LivingInIfTracked(city)!;
+    }
+
+    /// <summary>#921: como <see cref="LivingIn"/>, sem ligar: nulo se o acompanhamento está desligado.</summary>
+    internal IReadOnlyList<Npc>? LivingInIfTracked(CityId city) => _byCity is null ? null : _byCity.TryGetValue(city, out var people) ? people : [];
+
+    private readonly List<Npc> _driven = [];
+    private int _drivenCount;
+
+    /// <summary>#956: os vivos que um jogador conduz, sem ordem, mantidos pelo aviso do próprio corpo desde a montagem do índice. Só com a trava do mundo.</summary>
+    internal IReadOnlyList<Npc> Driven => _driven;
+
+    /// <summary>#1246: quantos são. Pode ser lido sem a trava do mundo (o status do jogo): é um número publicado no instante em que um corpo ganha ou perde quem o conduz,
+    /// morre, sai do mundo ou volta, nunca uma volta por lista que o laço pode estar mudando.</summary>
+    internal int DrivenCount => Volatile.Read(ref _drivenCount);
+
+    private void TrackController(Npc npc)
+    {
+        npc.ControllerObserver = _onControllerChanged ??= OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (npc.ControllerId is not null) OnControllerChanged(npc);
+    }
+
+    private Action<Npc>? _onControllerChanged;
+
+    private void OnControllerChanged(Npc npc)
+    {
+        _driven.Remove(npc);
+        if (npc is { IsAlive: true, ControllerId: not null }) _driven.Add(npc);
+        Volatile.Write(ref _drivenCount, _driven.Count);
+    }
+
+    private static readonly Comparer<Npc> ById = Comparer<Npc>.Create((a, b) => a.Id.Value.CompareTo(b.Id.Value));
+
+    private void TrackCity(Npc npc)
+    {
+        npc.CityObserver = _onCityChanged ??= OnCityChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (_byCity is null) return;
+        if (!_byCity.TryGetValue(npc.City, out var people)) _byCity[npc.City] = people = [];
+        int at = people.Count == 0 || people[^1].Id.Value < npc.Id.Value ? ~people.Count : people.BinarySearch(npc, ById);
+        if (at < 0) people.Insert(~at, npc);
+    }
+
+    private void UntrackCity(Npc npc, CityId city)
+    {
+        if (_byCity is null || !_byCity.TryGetValue(city, out var people)) return;
+        int at = people.BinarySearch(npc, ById);
+        if (at >= 0) people.RemoveAt(at);
+    }
+
+    private Action<Npc, CityId>? _onCityChanged;
+
+    /// <summary>#1143: muda a cada vivo que troca de cidade; com <see cref="Version"/>, a marca da população de cada cidade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal long CityMoves { get; private set; }
+
+    private void OnCityChanged(Npc npc, CityId before)
+    {
+        CityMoves++;
+        if (_byCity is null) return;
+        UntrackCity(npc, before);
+        TrackCity(npc);
+    }
+
+    /// <summary>#921: quem está dentro de um prédio só (<see cref="Npc.Interior"/>), sem ordem; vazio se ninguém. Liga o acompanhamento como <see cref="InteriorGroups"/>. Quem
+    /// pergunta só lê.</summary>
+    internal IReadOnlyList<Npc> PeopleIn(long building)
+    {
+        InteriorGroups();
+        return _interiorByBuilding.TryGetValue(building, out var group) ? group.People : [];
     }
 
     /// <summary>#353: os vivos cuja <see cref="Npc.CurrentLocation"/> é <paramref name="cell"/>, sem as poses de viagem (o balde de <see cref="At"/> antes da troca pela pose).</summary>
@@ -336,9 +426,12 @@ public sealed class AliveNpcIndex
         }
     }
 
-    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions)
+    private readonly Action<Npc, HouseholdId?> _onHouseholdChanged; // #1228
+
+    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions, Action<Npc, HouseholdId?> household)
     {
         _alive = alive;
+        _onHouseholdChanged = household;
         ConditionObserver = conditions;
         foreach (var npc in alive)
         {
@@ -415,20 +508,21 @@ public sealed class AliveNpcIndex
 
     /// <summary>AD-197l: quem viaja agora, em ordem de id. Liga o acompanhamento na primeira vez (uma varredura dos vivos); depois o
     /// NPC avisa ao começar ou deixar de viajar.</summary>
-    public IReadOnlyCollection<Npc> Travellers()
+    public Npc[] Travellers()
     {
         {
             if (!_tracking)
             {
                 _tracking = true;
                 _travellers.Clear();
+                _travellerList = null;
                 foreach (var npc in _alive)
                 {
                     npc.TravelObserver = OnTravelChanged;
                     if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
                 }
             }
-            return _travellers.Values;
+            return _travellerList ??= [.. _travellers.Values];
         }
     }
 
@@ -442,11 +536,13 @@ public sealed class AliveNpcIndex
         if (!_tracking) return;
         _tracking = false;
         _travellers.Clear();
+        _travellerList = null;
         foreach (var npc in _alive) npc.TravelObserver = null;
     }
 
     private void OnTravelChanged(Npc npc)
     {
+        _travellerList = null;
         if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel && npc.IsAlive) _travellers[npc.Id.Value] = npc;
         else _travellers.Remove(npc.Id.Value);
     }
@@ -466,7 +562,8 @@ public sealed class AliveNpcIndex
     {
         var alive = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
         return new AliveNpcIndex(alive, world.Extraordinary.Enabled
-            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null);
+            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null,
+            (npc, before) => LivingWorld.Simulation.Invention.Hands.LeftHouse(world, npc, before));
     }
 
     public void OnBorn(Npc npc)
@@ -499,10 +596,14 @@ public sealed class AliveNpcIndex
     {
         AddToBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = OnMoved;
+        npc.HouseholdObserver = _onHouseholdChanged;
+        TrackCity(npc);
+        TrackController(npc);
         if (_tracking)
         {
             npc.TravelObserver = OnTravelChanged;
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
+            _travellerList = null;
         }
         else npc.TravelObserver = null;
         npc.HealthObserver = OnHealthChanged;
@@ -522,8 +623,14 @@ public sealed class AliveNpcIndex
         SetPose(npc, null);
         RemoveFromBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = null;
+        npc.HouseholdObserver = null;
+        npc.CityObserver = null;
+        npc.ControllerObserver = null;
+        if (_driven.Remove(npc)) Volatile.Write(ref _drivenCount, _driven.Count);
+        UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
+        _travellerList = null;
         npc.HealthObserver = null;
         npc.ActionObserver = null;
         npc.InteriorObserver = null;
@@ -554,8 +661,8 @@ public sealed class AliveNpcIndex
                 if (npc.Interior is null) AddOutside(info, npc);
                 else
                 {
-                    SwapRemove(info.Outside, npc);
-                    if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+                    Leave(info.Outside, npc, CrowdList.Outside);
+                    if (IsOffShift(npc.CurrentAction)) Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
                 }
             }
         }
@@ -592,22 +699,99 @@ public sealed class AliveNpcIndex
         ConditionObserver?.Invoke(npc);
         bool free = IsOffShift(npc.CurrentAction);
         if (free == IsOffShift(previous)) return;
-        if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) Flip(info.OutsideOffShift, npc, free);
+        if (_trackingInterior && npc.Interior is null && _byCell.TryGetValue(npc.CurrentLocation, out var info)) FlipOutside(info, npc, free);
         if (_trackingInterior && npc.Interior is { } inside && _interiorByBuilding.TryGetValue(inside.Building.Value, out var group) && group.Slot >= 0) Flip(group.OffShift, npc, free);
     }
 
-    private static void AddOutside(OccupiedCell info, Npc npc)
+    private void AddOutside(OccupiedCell info, Npc npc)
     {
         if (npc.Interior is not null) return;
-        info.Outside.Add(npc);
-        if (IsOffShift(npc.CurrentAction)) info.OutsideOffShift.Add(npc);
+        Join(info.Outside, npc, CrowdList.Outside);
+        if (IsOffShift(npc.CurrentAction)) Join(info.OutsideOffShift, npc, CrowdList.OffShift);
     }
 
-    private static void RemoveOutside(OccupiedCell info, Npc npc)
+    private void RemoveOutside(OccupiedCell info, Npc npc)
     {
         if (npc.Interior is not null) return;
-        SwapRemove(info.Outside, npc);
-        if (IsOffShift(npc.CurrentAction)) SwapRemove(info.OutsideOffShift, npc);
+        Leave(info.Outside, npc, CrowdList.Outside);
+        if (IsOffShift(npc.CurrentAction)) Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
+    }
+
+    private void FlipOutside(OccupiedCell info, Npc npc, bool add)
+    {
+        if (add) Join(info.OutsideOffShift, npc, CrowdList.OffShift);
+        else Leave(info.OutsideOffShift, npc, CrowdList.OffShift);
+    }
+
+    /// <summary>As três listas de uma célula (<see cref="OccupiedCell"/>) em que uma pessoa pode estar.</summary>
+    private enum CrowdList { Bucket, Outside, OffShift }
+
+    // #525 (custo): a posição de cada pessoa (pelo id) nas três listas da célula dela. Sair de uma multidão procurava a pessoa na lista inteira, e o posto de trabalho com milhares
+    // na mesma célula pagava isso a cada um que chegava ou saía (o quadrado da população). A posição é só um palpite conferido: sem ele (id fora do arranjo), a busca de antes
+    private const int CrowdLists = 3, MaxTrackedId = 1 << 20;
+    private int[] _slots = [];
+
+    private void Join(List<Npc> list, Npc npc, CrowdList which)
+    {
+        SetSlot(npc, which, list.Count);
+        list.Add(npc);
+    }
+
+    /// <summary>Tira a pessoa da lista, trocando pela última (a ordem não é especificada); a posição em que ela estava, ou -1.</summary>
+    private int Leave(List<Npc> list, Npc npc, CrowdList which)
+    {
+        int i = SlotOf(npc, which);
+        if ((uint)i >= (uint)list.Count || !ReferenceEquals(list[i], npc)) i = list.IndexOf(npc);
+        if (i < 0) return -1;
+        int last = list.Count - 1;
+        if (i != last)
+        {
+            list[i] = list[last];
+            SetSlot(list[i], which, i);
+        }
+        list.RemoveAt(last);
+        return i;
+    }
+
+    private int SlotOf(Npc npc, CrowdList which)
+    {
+        long at = npc.Id.Value * CrowdLists + (int)which;
+        return (ulong)at < (ulong)_slots.Length ? _slots[at] : -1;
+    }
+
+    private void SetSlot(Npc npc, CrowdList which, int slot)
+    {
+        long id = npc.Id.Value;
+        if (id is < 0 or >= MaxTrackedId) return;
+        if (id * CrowdLists + CrowdLists > _slots.Length)
+            Array.Resize(ref _slots, (int)Math.Max(id + 1, Math.Min(MaxTrackedId, _slots.Length / CrowdLists * 2L)) * CrowdLists);
+        _slots[id * CrowdLists + (int)which] = slot;
+    }
+
+    // #525 (custo): a célula de cada vivo (Npc.CurrentLocation) num arranjo denso pelo id: "está perto?" sobre a lista de conhecidos não toca em cada pessoa
+    private static readonly CellCoord Nowhere = new(int.MinValue, int.MinValue);
+    private CellCoord[] _places = [];
+
+    private void SetPlace(Npc npc, CellCoord cell)
+    {
+        long id = npc.Id.Value;
+        if (id is < 0 or >= MaxTrackedId) return;
+        if (id >= _places.Length)
+        {
+            int from = _places.Length;
+            Array.Resize(ref _places, (int)Math.Max(id + 1, Math.Min(MaxTrackedId, from * 2L)));
+            Array.Fill(_places, Nowhere, from, _places.Length - from);
+        }
+        _places[id] = cell;
+    }
+
+    /// <summary>#525: falso só se a pessoa é viva e está a mais de <paramref name="radius"/> células de <paramref name="at"/> (<see cref="Npc.CurrentLocation"/>, sem as poses); quem não está no
+    /// arranjo (morto, id fora dele) dá verdadeiro, e quem pergunta confere na pessoa.</summary>
+    public bool MayBeWithin(NpcId id, CellCoord at, int radius)
+    {
+        if ((ulong)id.Value >= (ulong)_places.Length) return true;
+        var cell = _places[id.Value];
+        return cell == Nowhere || (Math.Abs(cell.X - at.X) <= radius && Math.Abs(cell.Y - at.Y) <= radius);
     }
 
     private static void Flip(List<Npc> free, Npc npc, bool add)
@@ -636,10 +820,33 @@ public sealed class AliveNpcIndex
         ConditionObserver?.Invoke(npc);
     }
 
+    /// <summary>#153: a marca da visão do mercado (interna: o que é público neste índice entra no hash volátil): a última visão montada vale para todas, como o memo dela sempre foi (no passo fino, a pose de um viajante monta outra no meio da decisão).</summary>
+    internal OccupancyMark MarketMark { get; } = new();
+
+    /// <summary>#153: a marca do chão da decisão: só o começo do tick dela a refaz (<see cref="GroundOccupancy.Restart"/>).</summary>
+    internal OccupancyMark GroundMark { get; } = new();
+
+    /// <summary>#153: marca este momento em <paramref name="mark"/>: <see cref="OccupiedAt"/> passa a responder por ele.</summary>
+    internal void Mark(OccupancyMark mark)
+    {
+        mark.Before.Clear();
+        mark.On = true;
+    }
+
+    /// <summary>#153: havia alguém vivo em <paramref name="cell"/> no momento de <paramref name="mark"/>? Sem percorrer os vivos: o índice anota só a célula que enche ou esvazia depois dele.</summary>
+    internal bool OccupiedAt(OccupancyMark mark, CellCoord cell) => mark.Before.TryGetValue(cell, out bool had) ? had : _byCell.ContainsKey(cell);
+
+    private void Note(CellCoord cell, bool had)
+    {
+        if (MarketMark.On) MarketMark.Before.TryAdd(cell, had);
+        if (GroundMark.On) GroundMark.Before.TryAdd(cell, had);
+    }
+
     private void AddToBucket(Npc npc, CellCoord cell)
     {
         if (!_byCell.TryGetValue(cell, out var info))
         {
+            Note(cell, had: false);
             // #496: a célula passa a ter gente: entra no bloco dela (o balde vem com a célula, reaproveitado como em #469)
             _byCell[cell] = info = _spareCells.Count > 0 ? _spareCells.Pop() : new OccupiedCell();
             info.Cell = cell;
@@ -649,7 +856,9 @@ public sealed class AliveNpcIndex
             info.BlockSlot = cells.Count;
             cells.Add(info);
         }
-        info.Bucket.Add(npc);
+        Join(info.Bucket, npc, CrowdList.Bucket);
+        info.Ids.Add(npc.Id.Value);
+        SetPlace(npc, cell);
         if (_trackingInterior) AddOutside(info, npc);
     }
 
@@ -657,13 +866,14 @@ public sealed class AliveNpcIndex
     {
         if (!_byCell.TryGetValue(cell, out var info)) return;
         var bucket = info.Bucket;
-        int i = bucket.IndexOf(npc);
-        if (i < 0) return;
-        int last = bucket.Count - 1; // a ordem do balde não é especificada (RemoveFrom)
-        bucket[i] = bucket[last];
-        bucket.RemoveAt(last);
+        int left = Leave(bucket, npc, CrowdList.Bucket); // a ordem do balde não é especificada (RemoveFrom)
+        if (left < 0) return;
+        info.Ids[left] = info.Ids[^1];
+        info.Ids.RemoveAt(info.Ids.Count - 1);
+        SetPlace(npc, Nowhere);
         if (_trackingInterior) RemoveOutside(info, npc);
         if (bucket.Count > 0) return;
+        Note(cell, had: true);
         _byCell.Remove(cell);
         // #496: a célula esvaziou: sai do bloco (troca pela última do bloco)
         var cells = info.Block!;
@@ -683,6 +893,9 @@ public sealed class AliveNpcIndex
     {
         public CellCoord Cell { get; internal set; }
         public List<Npc> Bucket { get; } = new(2);
+
+        /// <summary>#525 (custo): os ids de <see cref="Bucket"/>, na mesma ordem: quem só precisa do id de cada um da multidão (a amostra de desconhecidos) não toca nas pessoas.</summary>
+        public List<long> Ids { get; } = new(2);
         public List<Npc> Outside { get; } = [];
         public List<Npc> OutsideOffShift { get; } = [];
         internal List<OccupiedCell>? Block;

@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
@@ -57,10 +56,10 @@ public sealed class ConversationSessionStore : ISimulationSystem
     /// cref="ConversationAvailabilityPolicy"/>) e, só se aceito, abre a sessão e
     /// agenda a expiração <paramref name="expireAfterTicks"/> à frente.</summary>
     public (ConversationStartDecision Decision, ConversationSession? Session) StartConversation(
-        Npc npc, NeedsRules needsRules, LlmRules llmRules, Relationship? relationshipToInitiator,
+        Npc npc, NeedsRules needsRules, LlmRules llmRules, string? hostility,
         TickContext ctx, long expireAfterTicks)
     {
-        var decision = ConversationAvailabilityPolicy.Evaluate(npc, needsRules, llmRules, relationshipToInitiator, ctx.CurrentTick);
+        var decision = ConversationAvailabilityPolicy.Evaluate(npc, needsRules, llmRules, hostility, ctx.CurrentTick);
         if (decision.Result != ConversationStartDecision.Accepted)
             return (decision.Result, null);
 
@@ -111,6 +110,13 @@ public sealed class ConversationSessionStore : ISimulationSystem
     {
         if (!_transcriptBySession.TryGetValue(sessionId, out var lines)) _transcriptBySession[sessionId] = lines = [];
         return lines;
+    }
+
+    /// <summary>#690: o mundo aberto foi trocado por outro (outra linha, outro save): quem conversava não está nele. Os ids das pessoas se repetem
+    /// entre as linhas, e sem isto responderia o outro eu, com as falas de cá.</summary>
+    public void EndAll()
+    {
+        foreach (long id in _sessions.Where(s => s.Value.IsActive).Select(s => s.Key).ToArray()) EndConversation(id);
     }
 
     /// <summary>AC3: encerra a sessão sem apagar o histórico de turnos já registrado.</summary>

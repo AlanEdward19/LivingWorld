@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Afterlife;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
@@ -17,7 +18,7 @@ namespace LivingWorld.Simulation.Extraordinary.Mechanics;
 /// </summary>
 public static class NpcInstantiationMechanic
 {
-    public static void OnCarrierDeath(WorldState world, TickContext ctx, Npc npc)
+    public static void OnCarrierDeath(WorldState world, TickContext ctx, Npc npc, NpcId? killer = null)
     {
         if (!npc.IsAlive)
             return;
@@ -48,7 +49,8 @@ public static class NpcInstantiationMechanic
             new Dictionary<int, double>(npc.Skills.Values),
             CopyPersonality(npc.Personality),
             reincarnate,
-            ctx.CurrentTick);
+            ctx.CurrentTick,
+            PastLives.Keep(world, npc, killer));
         var carrier = world.CarrierOf(npc.Id);
         if (carrier is null)
         {
@@ -80,9 +82,13 @@ public static class NpcInstantiationMechanic
         foreach (var (skillId, value) in inherited.Values.OrderBy(pair => pair.Key))
             baby.GainSkill(new SkillType(skillId), value, 100);
 
-        // None — vínculos do doador não sobrevivem (explícito, não omissão).
+        // None — vínculos do doador não sobrevivem (explícito, não omissão); o que o poder guarda desperta na criança (#217).
         if (world.FindNpc(carrier.CarrierId) is { } donor)
+        {
             NpcInstantiationHeredity.TransferBonds(world, donor, [baby.Id], BondTransferMode.None);
+            if (pending.Kept is { } kept) PastLives.Begin(world, ctx, baby, donor, kept);
+        }
+        Resurrection.Forget(world, carrier.CarrierId.Value); // já vive outra vida: ninguém mais o traz de volta
 
         world.UpsertExtraordinaryCarrier(carrier with { PendingReincarnation = null });
         ctx.LogEvent(

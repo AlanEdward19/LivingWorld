@@ -1,5 +1,6 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -20,25 +21,37 @@ public static class NpcDeath
 {
     /// <param name="cause">Nome da causa no payload (<c>npcId|nome</c>) quando o kind não a diz (AD-164: a sobra da tábua e o
     /// combate saem como <c>Death</c>); vazio, o payload é só o id.</param>
-    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "")
+    /// <param name="killer">#217: quem o matou, para que a criança que renasce dele não o ame.</param>
+    public static void Apply(WorldState world, TickContext ctx, Npc npc, WorldEventKind kind, string cause = "", NpcId? killer = null)
     {
-        NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc);
+        NpcInstantiationMechanic.OnCarrierDeath(world, ctx, npc, killer);
+        ServiceSystem.Close(world, ctx, npc, "morte"); // #192: a casa acerta a soldada (que vai aos herdeiros) e quem voltar da morte não serve mais
+        LivingWorld.Simulation.Crime.CellNursling.GoHome(world, npc, ctx.CurrentTick); // #1258: morta na cela, o filho volta para casa
+        var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, killer is { } hand ? world.FindNpc(hand) : null); // #1188
+        bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
+        if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
         npc.Die(world.CurrentDate);
+        if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
         EstateSystem.Settle(world, ctx, npc);
-        SoulMechanic.OnCarrierDeath(world, npc);
+        SoulMechanic.OnCarrierDeath(world, ctx, npc);
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
-        ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        if (leavesChild) StrandedChildren.CausedBy(world, npc, deathEvent);
+        LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
         FactToReportConversionScheduler.OnWitnessDied(npc.Id, world, ctx);
         LivingWorld.Simulation.Health.Lactation.OnDeath(world, npc, ctx.CurrentTick);
         world.ForgetHealthOf(npc.Id); // infecção e imunidade do morto saem dos livros (AD-137)
+        world.ForgetFaithOf(npc.Id); // #305
 
         if (npc.Household is not { } householdId) return;
 
         var household = world.FindHousehold(householdId);
         if (household is null) return;
 
-        household.RemoveMember(npc.Id);
+        HouseholdHead.Leave(world, household, npc);
+        ServiceSystem.Dismiss(world, ctx, household, "casa-acabou"); // #192: sem dono, os criados voltam para as casas deles
+        if (world.FindHousehold(householdId) is null) return;
 
         if (!household.IsEmpty
             && !HouseholdRedistribution.HasLivingAdultOrElder(

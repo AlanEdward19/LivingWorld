@@ -13,7 +13,7 @@ public static class IllnessLoader
     private static readonly string[] Vias = ["home", "talk", "visit", "work", "shop"];
     private static readonly string[] TextKeys = ["onset", "bought", "noMedicine", "doctor", "noDoctor", "recovered", "sickNote", "checkup"];
 
-    public static Result<IllnessRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SymptomRules? symptoms)
+    public static Result<IllnessRules?> Parse(JsonNode? node, IReadOnlyList<ObjectDescriptor> objects, SymptomRules? symptoms, IReadOnlyList<NeedDef>? needs = null)
     {
         if (node is null) return Result<IllnessRules?>.Ok(null);
         if (node is not JsonObject o) return Fail($"{Root}: precisa ser um objeto {{profiles, remedy?, doctor?, ...}}");
@@ -67,8 +67,19 @@ public static class IllnessLoader
             if (p["severity"] is { } sev && !PairD(sev, 0.1, 3, out sevMin, out sevMax)) return Fail($"{at}.severity: [mínimo, máximo] de 0,1 a 3");
             double shorten = 0;
             if (p["doctorShorten"] is { } dsn && (!Number(dsn, out shorten) || shorten is < 0 or > 0.9)) return Fail($"{at}.doctorShorten: fração de 0 a 0,9");
+            SortedDictionary<string, double>? neglect = null;
+            if (p["neglect"] is { } ng)
+            {
+                if (ng is not JsonObject no) return Fail($"{at}.neglect: {{necessidade: casos a mais por ano}}");
+                neglect = new SortedDictionary<string, double>(StringComparer.Ordinal);
+                foreach (var (need, v) in no)
+                    if (needs?.Any(d => d.Id == need) != true) return Fail($"{at}.neglect.{need}: necessidade de Needs"); // a que o cenário redefiniu sem o alvo sickness fica sem o risco
+                    else if (!Number(v, out var extra) || extra is < 0 or > 50) return Fail($"{at}.neglect.{need}: casos a mais por ano, de 0 a 50");
+                    else neglect[need] = extra;
+            }
+
             bool seeDoctor = p["seeDoctor"] is JsonValue sd && sd.TryGetValue(out bool see) && see;
-            profiles.Add(new IllnessProfile(id, name, cause, incMin, incMax, (int)before, (int)after, contact, ambient, season, (int)immunity, sevMin, sevMax, shorten, seeDoctor));
+            profiles.Add(new IllnessProfile(id, name, cause, incMin, incMax, (int)before, (int)after, contact, ambient, season, (int)immunity, sevMin, sevMax, shorten, seeDoctor, neglect));
         }
 
         IllnessMedicine? medicine = null;

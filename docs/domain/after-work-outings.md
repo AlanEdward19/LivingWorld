@@ -10,7 +10,7 @@ Quando a escolha da hora é **À toa** ou **Conversar** (o refino de local, `Ref
 Nada de lugar novo: só o que o motor já tem.
 - **Casa** (`Household.Location`), o **largo** (o centro da cidade), o **mercado** mais perto de casa, a **casa de quem a pessoa
   mais gosta** (afeto > 0, mesma cidade; os laços sociais) e um **passeio curto** (3, 5 ou 8 células, 4,5 a 12 m, da casa, numa das oito direções, só em
-  terreno alcançável a pé). Tudo a até `SeekCompanyMaxCells` (12) da casa.
+  terreno alcançável a pé). Tudo a até `SeekCompanyMaxCells` da casa (12; o cenário o declara: 24 no sandbox, #468).
 - **O peso de cada lugar vem do estado**: cansaço (sono) e fim do dia (19 h; com `Rhythm`, perto da cama da pessoa) pesam a casa; a falta de gente (necessidade social)
   pesa largo, mercado e conhecido; o passeio só de dia. O sorteio é `world.Rng.DrawFor("outing", pessoa × bloco)`, sem stream
   guardado: a mesma pessoa no mesmo bloco de 6 h (`OutingBlockHours`) escolhe o mesmo lugar, então quem chegou fica.
@@ -57,6 +57,10 @@ achado vazio há menos de `emptyHourSpan` horas pesa 0 (o sorteio vale o bloco, 
 necessidade que a casa atende agora chama para casa (`HomeLife.HomeCannotServe`: os usos que a sobem cortados pela conta ou quebrados).
 **Cuidar antes de sair (#508, AD-363).** Em casa, a saída só vale se dura `Social.rules.outing.worthMin` (60 min): se no fim dela a casa
 já o chamaria de volta pelas mesmas regras acima (`UrgentHomeServes`, `HomePlan.CallsHome`), fica, cuida e sai depois (`SocialOuting.CalledBackSoon`).
+A #961 somou o que faltava à pergunta: o turno que começa no meio da saída, os hábitos de quem ainda está na cama, a hora de dormir
+(`Rhythm.WantsBed`) e o frio que a porta não vê (`Wardrobe.ColdCallsBack`). Em 36 sementes, 56 dias: 14 voltas do largo em menos de 15 min viram 2.
+A #1027 somou duas: a refeição aberta em que a pessoa só espera o cônjuge (espera-se em casa) e, para quem ainda dorme, a queda de vigília
+das necessidades, também a da bexiga (`HomeLife.AwakeRate`).
 **Passatempo ao largo (#297, AD-326)**: quem escolhe a praça em casa (`DayPlan.pastimes`, `outing.place: square`) vai pela mesma folga e
 desistência; o destino é o largo até o fim da estada sorteada ([pastimes-and-outings](pastimes-and-outings.md)).
 **A volta para casa não isola quem mora só (#489, AD-358).** Medida por pessoa (`LonelinessTally`, linhas `solidao` do `demography-report` e do

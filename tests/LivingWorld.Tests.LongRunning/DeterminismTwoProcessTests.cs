@@ -28,6 +28,18 @@ public class DeterminismTwoProcessTests
         Assert.Equal(volatileA, volatileB);
     }
 
+    /// <summary>#166: as doenças que nascem no mundo, na ordem e com todos os parâmetros, são as mesmas em dois processos.</summary>
+    [Fact]
+    public void The_diseases_born_in_the_world_are_the_same_in_two_separate_processes()
+    {
+        string[] runs = new string[3];
+        Parallel.For(0, 3, i => runs[i] = RunCommand(i < 2 ? "disease-ledger 1 34560" : "disease-ledger 2 34560"));
+
+        Assert.Contains("\"Origin\"", runs[0]);
+        Assert.Equal(runs[0], runs[1]);
+        Assert.NotEqual(runs[0], runs[2]);
+    }
+
     [Fact]
     public void Same_seed_writes_identical_positional_snapshot_bytes_across_two_separate_processes()
     {
@@ -66,6 +78,16 @@ public class DeterminismTwoProcessTests
 
         Assert.Equal(64, a.Length);
         Assert.Equal(a, b);
+    }
+
+    [Fact]
+    public void Same_seed_forms_the_same_cultures_in_the_same_order_across_two_separate_processes()
+    {
+        string a = RunCommand("culture-hash 5 25920");
+        string b = RunCommand("culture-hash 5 25920");
+
+        Assert.Equal(a, b);
+        Assert.True(a.Split(';')[1].Split(',').Length >= 3, $"menos de duas culturas novas, o teste não mediu a ordem: {a}");
     }
 
     [Fact]
@@ -134,8 +156,8 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_writes_the_same_thefts_across_two_separate_processes()
     {
-        string a = RunCommand("theft-hash 5 8640");
-        string b = RunCommand("theft-hash 5 8640");
+        string a = RunCommand("theft-hash 5 17280");
+        string b = RunCommand("theft-hash 5 17280");
 
         Assert.Equal(a, b);
         Assert.True(int.Parse(a.Split(';')[1]) > 0, "nenhum furto: o teste não mediu nada"); // AD-150: conta todo furto (o descoberto pede testemunha e é raro)

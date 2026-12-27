@@ -71,7 +71,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
     {
         bool needsWork = npc.Employer is not { } employer || world.FindWorkplace(employer) is not { } job
             || job.PayrollFailed || job.LocationType.Id != trade.LocationTypeId;
-        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc.City) ? 2 : 1));
+        double opportunity = Math.Min(1.0, plan.Margin * (needsWork && !VenturePlan.HasPaidVacancy(world, trade, npc) ? 2 : 1));
         var p = npc.Personality;
         return rules.MonthlyChance * opportunity * (p.Ambition / 100.0) * (1 - p.RiskAversion / 100.0);
     }
@@ -83,6 +83,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
         var grown = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
+            if (npc.ControllerId is not null) continue; // #923: abrir negócio com o próprio dinheiro é de quem conduz
             int age = npc.AgeYears(world.CurrentDate);
             if (age >= minAge && world.LifeStageRules.LifeStageOf(age) == LifeStage.Adult) grown.Add(npc);
         }

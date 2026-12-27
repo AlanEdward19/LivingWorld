@@ -70,12 +70,12 @@ internal sealed record VenturePlan(double Margin, long MonthlySales, long Monthl
         !workplace.PayrollFailed && ToolMechanic.WorkingHands(world, workplace) > 0;
 
     /// <summary>Há na cidade oficina do ofício que paga a folha, tem vaga e precisa de mais uma mão (a pergunta da contratação).</summary>
-    public static bool HasPaidVacancy(WorldState world, VentureTrade trade, CityId city)
+    public static bool HasPaidVacancy(WorldState world, VentureTrade trade, LivingWorld.Domain.Population.Npc npc)
     {
         foreach (var workplace in world.Workplaces)
         {
-            if (workplace.City != city || workplace.LocationType.Id != trade.LocationTypeId) continue;
-            if (workplace.Employees.Count >= workplace.MaxVacancies || !Payroll.CanPay(world, workplace, trade.Profession)) continue;
+            if (workplace.City != npc.City || workplace.LocationType.Id != trade.LocationTypeId) continue;
+            if (workplace.Employees.Count >= workplace.MaxVacancies || !Payroll.CanTakeOn(world, workplace, trade.Profession, npc)) continue;
             if (ToolMechanic.NeedsHands(world, workplace) && CropSystem.LandNeedsHands(world, workplace)) return true;
         }
 

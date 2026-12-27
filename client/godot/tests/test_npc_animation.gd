@@ -62,7 +62,7 @@ func test_sleeping_legs_lie_at_the_hips_not_standing() -> void:
 	for i in 12: # #254: a troca de pose mistura em ~0,3 s
 		actor.advance(0.05)
 	for leg in actor._legs:
-		check(absf(leg.position.y - 0.36) < 0.001, "de pé, a perna volta ao quadril")
+		check(absf(leg.position.y - actor.hip_y) < 0.001, "de pé, a perna volta ao quadril")
 	actor.free()
 
 

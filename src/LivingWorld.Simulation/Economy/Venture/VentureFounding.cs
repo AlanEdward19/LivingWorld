@@ -6,7 +6,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Simulation.Cities.Construction;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
@@ -45,7 +44,7 @@ internal static class VentureFounding
 
         if (needed <= 0 || VentureCapital.Raise(world, rules, founder, needed, plan: plan, tradeSkill: trade.Skill) is not { } capital) return null;
         var shape = LivingWorld.Simulation.Cities.BuildingSizes.For(world, new BuildingId(world.NextBuildingId), buildingType, rules.MaxVacancies); // #214
-        if (Place(world, city, buildingType, ref shape) is not { } site)
+        if (Place(world, city, buildingType, trade.LocationTypeId, rules.MaxVacancies, founder, ref shape) is not { } site)
         {
             world.VentureProbe?.Mark("sem_lote");
             return null;
@@ -172,11 +171,13 @@ internal static class VentureFounding
     public static Workplace? TryReopen(WorldState world, TickContext ctx, VentureRules rules, VentureTrade trade, VenturePlan plan, Npc owner, Workplace shop)
     {
         long needed = (long)Math.Ceiling(rules.WorkingCapitalMonths * plan.MonthlyPayroll);
-        if (needed <= 0 || VentureCapital.Raise(world, rules, owner, needed, allowPartners: false, plan,
+        if (needed <= 0 || VentureCapital.Raise(world, rules, owner, needed, allowPartners: world.TenureOn, plan,
                 Credit.LoanPurpose.Reopening) is not { } capital) return null;
 
         long inherited = capital.Take(world, ctx, Credit.LoanPurpose.Reopening);
         shop.CreditTreasury(new Money(needed));
+        string partners = capital.Partners.Count == 0 ? "-" : string.Join(',', capital.Partners.Select(p => $"{p.Npc.Id.Value}:{p.Amount}"));
+        if (capital.Partners.Count > 0) JoinPartners(world, shop, capital, needed);
         shop.SetClosed(false);
         shop.SetPayrollFailed(false);
         foreach (var (resource, price) in plan.Prices.OrderBy(p => p.Key.Id)) shop.SetPrice(resource, price);
@@ -184,8 +185,23 @@ internal static class VentureFounding
         Pledge(world, ctx, capital, shop);
         string origin = OriginOf(capital, inherited);
         ctx.LogEvent(WorldEventKind.VentureFounded,
-            $"{shop.Id.Value}|{owner.Id.Value}|{origin}|{needed}|{capital.Own}|{inherited}|-|reaberta", sourceSystem: VentureSystem.SystemName);
+            $"{shop.Id.Value}|{owner.Id.Value}|{origin}|{needed}|{capital.Own}|{inherited}|{partners}|reaberta", sourceSystem: VentureSystem.SystemName);
         return shop;
+    }
+
+    /// <summary>#171: sócio novo na reabertura: a cota é o que ele pôs sobre o que a oficina passa a valer; as de antes encolhem na proporção.</summary>
+    private static void JoinPartners(WorldState world, Workplace shop, VentureCapital capital, long needed)
+    {
+        long worth = Credit.Debts.ShopValue(world, shop) + needed;
+        var joined = capital.Partners.Select(p => new WorkplaceStake(p.Npc.Id, (int)(p.Amount * (long)WorkplaceStake.Whole / worth))).ToList();
+        int fresh = joined.Sum(s => s.Basis);
+        foreach (var old in shop.Partners?.ToList() ?? [])
+        {
+            int left = (int)(old.Basis * (long)(WorkplaceStake.Whole - fresh) / WorkplaceStake.Whole);
+            int at = joined.FindIndex(s => s.Npc == old.Npc);
+            if (at >= 0) joined[at] = new WorkplaceStake(old.Npc, joined[at].Basis + left); else joined.Add(new WorkplaceStake(old.Npc, left));
+        }
+        shop.SetPartners(joined);
     }
 
     /// <summary>AD-155: quem quer abrir e acha na cidade uma oficina do ofício fechada (falida, tomada por um credor, ou largada) compra
@@ -252,12 +268,14 @@ internal static class VentureFounding
             .OrderBy(r => r.Key).Select(r => (int?)r.Key).FirstOrDefault();
     }
 
-    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType, ref BuildingShape? shape)
+    private static (CellCoord Position, int Orientation)? Place(WorldState world, LivingWorld.Domain.Cities.City city, int buildingType,
+        int locationType, int crew, Npc founder, ref BuildingShape? shape)
     {
         var candidate = new Building(new BuildingId(world.NextBuildingId), city.Id, buildingType, world.CurrentDate.TotalHours, shape: shape);
         var bounds = CityOccupancy.ResolveGrownBounds(world, city, CityPopulationQuery.Population(world, city.Id)).Bounds;
         // AD-173: a oficina abre de frente para a rua (quem constrói escolhe a orientação); #214: sem chão seco, a oficina menor antes de cobrir rua ou água
-        if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found) return null;
+        // #195: entre os lotes, o que serve a quem vai trabalhar nela e a quem compra, sem incomodar mais do que precisa
+        if (LivingWorld.Simulation.Cities.WorkPlaces.Resolve(candidate, city, world, bounds, locationType, crew, founder) is not { } found) return null;
         shape = found.Shape;
         return (found.Lot.Position, found.Lot.Orientation);
     }

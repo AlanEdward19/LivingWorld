@@ -227,8 +227,12 @@ public static class FurniturePlanner
     /// por uma aresta de <paramref name="walls"/>.</summary>
     public static bool AllReachable(HashSet<CellCoord> walkable, HashSet<CellCoord> blocked, CellCoord from, IReadOnlySet<WallEdge>? walls = null)
     {
-        var seen = new HashSet<CellCoord> { from };
-        var queue = new Queue<CellCoord>([from]);
+        var seen = _seen ??= [];
+        var queue = _queue ??= new Queue<CellCoord>();
+        seen.Clear();
+        queue.Clear();
+        seen.Add(from);
+        queue.Enqueue(from);
         while (queue.Count > 0)
         {
             var cell = queue.Dequeue();
@@ -240,6 +244,12 @@ public static class FurniturePlanner
             }
         }
 
-        return walkable.All(cell => blocked.Contains(cell) || seen.Contains(cell));
+        foreach (var cell in walkable)
+            if (!blocked.Contains(cell) && !seen.Contains(cell)) return false;
+        return true;
     }
+
+    // rascunho da busca, um por thread: quem procura lugar para um móvel a refaz por célula e giro (#304)
+    [ThreadStatic] private static HashSet<CellCoord>? _seen;
+    [ThreadStatic] private static Queue<CellCoord>? _queue;
 }

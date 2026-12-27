@@ -28,11 +28,17 @@ public static class ScenarioLoaderV2
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
+    private static System.Text.Json.Nodes.JsonNode? Named(System.Text.Json.Nodes.JsonNode? node, string key) => // o bloco Players não distingue maiúsculas
+        (node as System.Text.Json.Nodes.JsonObject)?.FirstOrDefault(p => string.Equals(p.Key, key, StringComparison.OrdinalIgnoreCase)).Value;
+
     /// <param name="progress">AD-175: avisado com cada etapa de <see cref="ScenarioLoadStages"/> ao começá-la; só informa
     /// (a tela de carregamento do cliente), não muda nada no mundo nem na ordem do que é montado.</param>
+    /// <param name="names">#732: recebe os nomes que o cenário declara e diz quais o mundo guarda (os que o período dele não tem). Nulo: não guarda nenhum.</param>
+    /// <param name="shared">As crônicas e as conversas que quem hospeda o mundo lê; sem elas, o relógio usa instâncias só dele.</param>
     public static Result<(WorldState World, WorldClock Clock)> LoadWorld(
-        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null) =>
-        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false);
+        string json, int maxIterationsPerTick = 1000, Action<string>? progress = null,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null) =>
+        Load(json, maxIterationsPerTick, progress, stopAfterWorkplaces: false, names, shared);
 
     /// <summary>#539 (AD-390): a planta do Novo mundo: o mapa, as cidades e os locais de trabalho autorados postos pelo MESMO
     /// <see cref="WorkplacePlacer"/> e na mesma ordem da criação (antes das casas), sem famílias, economia nem relógio. O ponto
@@ -45,7 +51,8 @@ public static class ScenarioLoaderV2
     }
 
     private static Result<(WorldState World, WorldClock Clock)> Load(
-        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces)
+        string json, int maxIterationsPerTick, Action<string>? progress, bool stopAfterWorkplaces,
+        Func<PeriodCatalog, LivingWorld.Domain.Naming.WorldNames?>? names = null, HostedSystems? shared = null)
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
@@ -85,14 +92,26 @@ public static class ScenarioLoaderV2
         // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
         var familyRules = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.SmallChildScenarioBlock.Apply(json, familyRules.Value!); // #201: a criança pequena e quem cuida dela
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.MarriageScenarioBlock.Apply(json, familyRules.Value!); // #192: costume do casamento, só o que o cenário declara
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.KinScenarioBlock.Apply(json, familyRules.Value!); // #173: criação e parentesco
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.EngagementScenarioBlock.Apply(json, familyRules.Value!); // #1186: a paciência dos noivos
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json);
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
             ? LivingWorld.Domain.Astronomy.PlanetAstronomy.Calendar(planet) : ScenarioRunner.DefaultCalendar;
         var week = WeekCheck(calendar, definition.Behavior.ActionCatalog.Rhythm, definition.Objects?.Careers);
         if (week is not null) return Result<(WorldState, WorldClock)>.Fail(week);
+        var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json);
+        if (!dearth.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(dearth.Error!);
         // #311: com atmosfera no planeta, a climatologia da cidade é a do lugar dela no globo; sem, a escrita no cenário. A planta (LoadPlan)
         // não roda o tempo: não paga por ela
         var writtenWeather = System.Text.Json.Nodes.JsonNode.Parse(json)?["Climate"]?["Weather"] as System.Text.Json.Nodes.JsonObject;
@@ -103,8 +122,11 @@ public static class ScenarioLoaderV2
             writtenWeather?["Planet"]?["Atmosphere"] as System.Text.Json.Nodes.JsonObject);
         if (!litClimate.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(litClimate.Error!);
         var climateRules = stopAfterWorkplaces ? litClimate.Value
-            : LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather);
+            : LivingWorld.Simulation.Climate.WorldPlace.Settled(LivingWorld.Simulation.Climate.CityClimatology.Apply(litClimate.Value, definition.Map.Seed, calendar, writtenWeather),
+                cosmos.Value is not null, definition.Map.Seed);
         if (!stopAfterWorkplaces) LivingWorld.Simulation.Climate.ScenarioPlanet.Release();
+        var townHistory = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json);
+        if (!townHistory.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(townHistory.Error!);
         var world = new WorldState(
             calendar, definition.Map.Seed, definition.Map,
             catalog, population.Rules,
@@ -119,7 +141,7 @@ public static class ScenarioLoaderV2
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
             diseaseRules: definition.Disease, climateRules: climateRules, theftRules: definition.Theft,
             // Include deaths from deprivation (0.414375) as well as ordinary deaths (0.49725).
-            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4 },
+            historyRules: HistoryRules.Default with { SkeletonSignificanceThreshold = 0.4, Towns = townHistory.Value }, // #827: bloco opcional TownHistory
             cityRules: definition.City.Rules, cityCatalog: definition.City.Catalog,
             restPlaceCatalog: definition.Behavior.RestPlaceCatalog,
             resourceCatalog: definition.ResourceCatalog,
@@ -137,29 +159,77 @@ public static class ScenarioLoaderV2
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
-        // AD-141: invenção ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
-        world.UseInvention(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : ScenarioRunner.DefaultInventionRules); // AD-149: mesma invenção do cenário de código
+        world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
+        if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
+        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
+            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #179, #187
+        if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
+        world.UseInvention(invention.Value);
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
-        world.UseCrime(System.Text.Json.Nodes.JsonNode.Parse(json)?["Crime"]?["Enabled"]?.GetValue<bool>() == false
-            ? null : LivingWorld.Domain.Crime.CrimeRules.Default);
+        // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
+        world.UseCrime(definition.Crime);
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
+        // #690: linhas do tempo e universos; bloco opcional {"Multiverse": {...}}; ausente = desligado, mundo igual ao de antes
+        var multiverse = LivingWorld.Simulation.Multiverse.MultiverseScenarioBlock.Read(json);
+        if (!multiverse.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(multiverse.Error!);
+        if (multiverse.Value?.Words?.Validate(id => world.PopulationCatalog.IsValidProfession(new(id)), id => world.Map.Catalog.IsValidResource(new(id))) is { } unknown)
+            return Result<(WorldState, WorldClock)>.Fail(unknown); // #756: a correspondência fala do que existe neste cenário
+        if (multiverse.Value?.UnknownPower(definition.Extraordinary.Descriptors.Select(d => d.Id)) is { } unnamed)
+            return Result<(WorldState, WorldClock)>.Fail(unnamed); // #1166: a passagem é de um poder deste cenário
+        world.UseMultiverse(multiverse.Value);
         world.UsePresence(presence.Value); // #68: bloco opcional Presence
+        // #115: cultura como estado; sem o bloco opcional CultureValues o mundo é o de antes
+        var cultures = LivingWorld.Simulation.Cultures.CultureScenarioBlock.Read(json);
+        if (!cultures.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(cultures.Error!);
+        world.UseCultures(cultures.Value!.Rules);
+        // #116: organizações; sem o bloco opcional Organizations o mundo é o de antes
+        var organizations = LivingWorld.Simulation.Organizations.OrganizationScenarioBlock.Read(json);
+        if (!organizations.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(organizations.Error!);
+        world.UseOrganizations(organizations.Value!.Rules);
         // AD-196: o que acontece com quem some e não volta é dado de cenário; bloco opcional
         // {"Players": {"Abandonment": "DeclareDead", "DeclareDeadAfterDays": 2555, "PresumedDeadMayReturn": false}}; ausente = padrão
         if (System.Text.Json.Nodes.JsonNode.Parse(json)?["Players"] is { } playersNode)
         {
             var players = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.PlayerRules>(playersNode, PlayersJson);
+            // #208: a crença saiu daqui para a cultura; o número antigo não some calado
+            if (Named(Named(playersNode, "Possession"), "Belief") is not null)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {LivingWorld.Domain.Cultures.CultureTargets.PossessionBelief})");
             if (players is { Possession: null })
                 return Result<(WorldState, WorldClock)>.Fail("Players.Possession: não pode ser nulo; tire o campo para o padrão");
             if (players?.Possession.Knowledge?.Validate() is { IsSuccess: false } invalid) // #209
                 return Result<(WorldState, WorldClock)>.Fail(invalid.Error!);
+            if (players?.Possession.Mind?.Validate() is { IsSuccess: false } mute) // #207
+                return Result<(WorldState, WorldClock)>.Fail(mute.Error!);
+            if (players?.Possession.Rite?.Validate(id => world.PopulationCatalog.IsValidProfession(new LivingWorld.Domain.Population.ProfessionType(id)), id => world.Map.Catalog.IsValidResource(new LivingWorld.Domain.Geography.ResourceType(id)), ScenarioRunner.DefaultSkillsRules.Cap) is { } badRite)
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Possession.Rite.{badRite}");
+            if (players?.Possession.PursuitMinutesValue is < 1 or > 60) // #954
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.PursuitMinutesValue: deve ficar entre 1 e 60");
+            if (players?.Possession.SightingMinutesValue is < 1 or > 1440) // #1059
+                return Result<(WorldState, WorldClock)>.Fail("Players.Possession.SightingMinutesValue: deve ficar entre 1 e 1440");
+            if (players is { Time.EarlyNeedDeficit: { } early } && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)");
+            if (players?.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) // #1187
+                return Result<(WorldState, WorldClock)>.Fail("Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C");
+            if (players?.Offers?.Problem() is { } unfair) // #955
+                return Result<(WorldState, WorldClock)>.Fail($"Players.Offers.{unfair}");
+            if (players?.Impact?.Validate() is { } unfit) // #1191
+                return Result<(WorldState, WorldClock)>.Fail(unfit);
+            if (players?.Fast?.Validate(players.Impact is not null) is { } wrong) // #1163
+                return Result<(WorldState, WorldClock)>.Fail(wrong);
+            if (players?.Dead?.Validate() is { } unburied) // #1188
+                return Result<(WorldState, WorldClock)>.Fail(unburied);
             world.UsePlayers(players);
         }
 
         world.UseCosmos(cosmos.Value);
+        var poolLife = LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.Read(json);
+        if (!poolLife.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(poolLife.Error!);
+        if (LivingWorld.Simulation.Cities.Pool.PoolLifeScenarioBlock.NeverRecorded(poolLife.Value, world.HistoryRules) is { } unseen)
+            return Result<(WorldState, WorldClock)>.Fail(unseen);
+        world.UsePoolLife(poolLife.Value); // #212: bloco opcional PoolLife
+        world.UsePeriodRules(definition.Dynamics.TransformationRules); // #910: as mudanças do período moram no mundo salvo
         // alvo de fim de mundo e porto de viagem só se conferem com o universo montado
         if (world.Cosmos is { } universe && LivingWorld.Domain.Cosmos.WorldEnds.Error(universe) is { } cosmosError)
             return Result<(WorldState, WorldClock)>.Fail($"Cosmos.{cosmosError}");
@@ -242,9 +312,16 @@ public static class ScenarioLoaderV2
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
+        var raised = new Dictionary<InitialWorkplace, Building>(ReferenceEqualityComparer.Instance);
+        foreach (var workplace in definition.Economy.Workplaces.Where(w => w.Plan is not null)) // #46: o desenho tem o lugar dele antes de os outros procurarem o seu
+        {
+            var building = WorkplacePlacer.RaiseDrawn(world, workplace);
+            if (!building.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(building.Error!);
+            raised[workplace] = building.Value!;
+        }
         foreach (var workplace in definition.Economy.Workplaces)
         {
-            var placed = WorkplacePlacer.Place(world, workplace);
+            var placed = WorkplacePlacer.Place(world, workplace, raised.GetValueOrDefault(workplace));
             if (!placed.IsSuccess)
                 return Result<(WorldState, WorldClock)>.Fail(placed.Error!);
         }
@@ -291,9 +368,12 @@ public static class ScenarioLoaderV2
         var authoredResult = AuthoredHouseholdsLoader.Load(
             System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), population.Catalog,
             population.LifeTable.MaxLongevityYears, definition.Map.Settlements.Select(s => s.Name).ToList(),
-            appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge); // #532 (AD-375)
+            appearanceEnabled: definition.Appearance is not null, tradeMinAgeYears: population.Rules.TradeAge, // #532 (AD-375)
+            powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        int authoredIndex = 0;
+        var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
         {
             var home = family.Settlement is null
@@ -302,8 +382,12 @@ public static class ScenarioLoaderV2
             if (home is null)
                 return Result<(WorldState, WorldClock)>.Fail(
                     $"AuthoredHouseholds: o assentamento '{family.Settlement ?? "inicial"}' não tem cidade no cenário");
+            var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
+            if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home);
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
+            for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
+                if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego
             foreach (var member in family.Members.Where(m => m.Workplace is not null))
             {
@@ -328,10 +412,21 @@ public static class ScenarioLoaderV2
         foreach (var workplace in world.Workplaces)
             if (workplace.Owner is { } owner && world.FindNpc(owner) is null)
                 return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Owner: NPC {owner.Value} não existe no cenário");
+        foreach (var drawn in raised.Values) // #46: só com as casas e a gente no lugar se sabe até onde a cidade vai
+            if (LivingWorld.Simulation.Cities.DrawnPlanRules.ReachError(
+                    world, world.FindActiveCity(drawn.City)!, drawn.Shape!.Value.Plan!, drawn.Position!.Value, drawn.Orientation ?? 0, drawn.Id) is { } far)
+                return Result<(WorldState, WorldClock)>.Fail($"Workplaces[].Plan: {far}");
         LivingWorld.Simulation.Economy.WorkplaceOwnership.AssignFoundingMasters(world, definition.Economy.CraftLocationTypeIds);
 
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
+        if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
+            foreach (var (id, powers) in gifted)
+            {
+                LivingWorld.Simulation.Extraordinary.Inheritance.PowerGenome.Explain(world, world.FindNpc(id)!, powers); // #305: só quem o cenário dotou: o poder que veio de um objeto não está nos genes
+                LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.Hold(world, world.FindNpc(id)!, powers, world.CurrentDate.TotalHours);
+            }
+        LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
 
@@ -348,8 +443,7 @@ public static class ScenarioLoaderV2
         // catálogo antes de qualquer sistema do mesmo tick sortear profissão por ele
         // (NatalitySystem/MaterializationSystem/PopulationSeeder).
         IReadOnlyList<ISimulationSystem> systems =
-            ScenarioRunner.DefaultSystems(
-                definition.Dynamics.TransformationRules, extraordinary: definition.Extraordinary);
+            ScenarioRunner.DefaultSystems(conversationSessions: shared?.Conversations, chronicles: shared?.Chronicles, extraordinary: definition.Extraordinary);
 
         // #269: o tempo do dia roda na primeira hora do dia; um mundo que começa às 07:00 ficava sem tempo (e sem nascer nem pôr do sol do motor: o cliente caía no 5–19 de
         // sempre e a luz só mudava de um dia para o outro) até a meia-noite. Gera o tempo do dia de partida já na carga.

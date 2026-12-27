@@ -58,6 +58,7 @@ public sealed record CultureNaming(
 
     public static CultureNaming Of(WorldState world, CultureId culture)
     {
+        culture = LivingWorld.Simulation.Cultures.CultureMechanic.LanguageOf(world, culture); // #115: quem se separou fala a língua da raiz
         var derived = Derive(world.Rng.StreamFor("culture-naming", culture.Id));
         return world.FamilyRules.Names.CustomOf(culture.Id) is { } custom ? derived.With(custom) : derived;
     }

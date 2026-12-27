@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Llm;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -48,9 +50,13 @@ public static class BeliefAssimilationService
             importance: (int)Math.Round(confidence * 100),
             originTick: tick,
             participants: belief.Value.AttributedParticipants,
-            location: listener?.CurrentLocation ?? default,
-            canonicalImportanceThreshold: canonicalImportanceThreshold);
+            location: PlaceOf(world, belief.Value) ?? listener?.CurrentLocation ?? default,
+            canonicalImportanceThreshold: canonicalImportanceThreshold,
+            kind: belief.Value.Kind);
 
         return new AssimilationOutcome(true, confidence, AssimilatedReason);
     }
+    /// <summary>#145: o perigo do relato é onde o relato diz que foi (o centro da cidade), não onde o ouvinte estava ao ouvir.</summary>
+    private static CellCoord? PlaceOf(WorldState world, LivingWorld.Domain.History.Distortion.DistortedReport report) =>
+        report is { Kind: KnowledgeKind.Danger, Place: { } city } ? world.FindCity(city)?.Location : null;
 }

@@ -18,7 +18,8 @@ public sealed partial class PlayerService
         PlayerCommands.ControlledBy(world, playerId) is { } npc ? PowersView.Of(world, Context(world), npc) : null;
 
     /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa por outro motivo não muda o mundo e não entra no registro. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
-    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null)
+    /// <param name="seenDeathPercent">#1158: o risco de morrer que o jogador leu (%); se já é maior, recusa.</param>
+    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
@@ -27,6 +28,8 @@ public sealed partial class PlayerService
         NpcId? aimed = target is { } id ? new NpcId(id) : null;
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
         if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (seenDeathPercent is not null && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, ctx, npc, PowerEffects.Find(world, powerId)!), seenDeathPercent) is { } risen)
+            return Result<PowerUseResult>.Fail(risen);
         // a vontade pesa todos os que o uso machucaria, mire o jogador na pessoa ou no chão ao lado dela
         var victims = PowerCommands.Victims(world, npc, powerId, aimed, cell);
         string? unwilling = null;
@@ -61,11 +64,15 @@ public sealed partial class PlayerService
     }
 
     /// <summary>Assume uma forma, ou volta ao corpo de sempre com <paramref name="formId"/> nulo.</summary>
-    public Result<Unit> Form(WorldState world, string playerId, string? formId)
+    /// <param name="seenDeathPercent">#1158: o risco de morrer que o jogador leu (%); se já é maior, recusa.</param>
+    public Result<Unit> Form(WorldState world, string playerId, string? formId, double? seenDeathPercent = null)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<Unit>.Fail(body.Error!);
-        var result = PowerCommands.Form(world, Context(world), body.Value!, formId);
+        var ctx = Context(world);
+        if (seenDeathPercent is not null && formId is not null && world.CarrierOf(body.Value!.Id) is { } carrier && PowerForms.Find(world, carrier, formId) is { } found
+            && PowerPriceView.RiskRefusal(PowerPriceView.Of(world, ctx, body.Value, found.Power, found.Form.Costs), seenDeathPercent) is { } risen) return Result<Unit>.Fail(risen);
+        var result = PowerCommands.Form(world, ctx, body.Value!, formId);
         if (result.IsSuccess)
         {
             EndSkipOnCommand(world, playerId);

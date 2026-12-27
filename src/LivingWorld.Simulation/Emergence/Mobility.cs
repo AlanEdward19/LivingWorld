@@ -78,18 +78,22 @@ public static class Mobility
     /// <summary>AD-197h: a mesma duração de <see cref="TravelTicks"/> no passo fino, em milissegundos e sem arredondar para a hora: o custo
     /// do caminho (rota real, água, mapa) × corpo × carga, alongado pelo chão do dia e encurtado pela tecnologia da cidade. Um trajeto
     /// curto leva minutos. Ao menos um segundo entre lugares distintos; 0 no mesmo lugar.</summary>
-    public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false)
+    public static long TravelMs(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered = false, bool step = false)
     {
         if (origin == destination) return 0;
-        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered) * WorldMillis.PerHour));
+        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(TravelHours(world, npc, origin, destination, bodyMultiplier, sheltered, step) * WorldMillis.PerHour));
     }
 
     /// <summary>#353: as horas do caminho sem arredondar, a conta única de <see cref="TravelMs"/>, <see cref="TravelTicks"/> e
     /// <see cref="HourlyTicks"/>: o custo do caminho (rota real, água, mapa) × corpo × carga, o chão do dia e a tecnologia da cidade.
-    /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180).</summary>
-    private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered)
+    /// <paramref name="sheltered"/>: sem o chão do dia (debaixo de teto, #255; ou a pergunta "é perto?", AD-180). <paramref name="step"/>:
+    /// sem o chão de dentro do lote no passo fino (#660): o passo do jogador para a célula ao lado, que não passa pela soleira, e a ida que foi
+    /// cobrada de hora em hora.</summary>
+    private static double TravelHours(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool sheltered, bool step = false)
     {
-        double body = Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc)); // AD-179 (item 175): andar carregado é mais lento
+        // #179: com a regra da carga puxada, o meio, o piso e a subida dizem o passo
+        double body = Math.Max(0.1, bodyMultiplier * (world.InventionRules?.Haul is null ? LoadFactor(world, npc)
+            : LivingWorld.Simulation.Invention.Transport.PaceFactor(world, npc, origin, destination))); // AD-179 (item 175): andar carregado é mais lento
         LivingWorld.Simulation.Cities.Streets.StreetRoute? route = null;
         double cost;
         int water;
@@ -98,6 +102,8 @@ public static class Mobility
             route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, origin, destination);
             cost = route.Cost;
             water = route.Water;
+            // #660 (AD-418): no passo fino, o chão de dentro do lote nas pontas (o que a ida desenha); de hora em hora a ida já é o resumo da hora
+            if (world.FineTime && !step) cost += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination);
         }
         else
         {
@@ -106,7 +112,7 @@ public static class Mobility
         }
         if (water > 0 && world.InventionOn)
         {
-            int craft = npc.Household is { } h ? world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) : 0;
+            int craft = npc.Household is { } h ? LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS : 0;
             cost += LivingWorld.Simulation.Invention.WaterCrossing.ExtraCost(world.Map, world.InventionRules!, water, craft);
         }
         double hours = Math.Max(0, cost) * body;
@@ -126,9 +132,9 @@ public static class Mobility
     /// tempo) ou o piso abaixo do limite, a conta inteira de sempre.</summary>
     public static bool FartherThan(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, long threshold)
     {
-        if (world.StreetsOn && origin != destination
+        if (world.StreetsOn && origin != destination && !LivingWorld.Simulation.Invention.Transport.Laden(world, npc.Id.Value) // #179: o passo do meio depende da rota
             && LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostFloor(world, origin, destination) is { } floor
-            && !(world.InventionOn && npc.Household is { } h && world.Invention!.BestCraftSpeed(h.Value, world.InventionRules!) > 0))
+            && !(world.InventionOn && npc.Household is { } h && LivingWorld.Simulation.Invention.Gear.CraftOf(world, npc, h.Value).SpeedMmS > 0))
         {
             double least = Math.Max(0, floor) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
             if (WholeHours(Paced(least, BonusPct(world, npc.City))) > threshold) return true;
@@ -143,11 +149,14 @@ public static class Mobility
     /// <see cref="HourlyTicks"/> (com o tempo do dia) sem buscar a rota: o teto do custo (<c>StreetRoutes.CostCeiling</c>, que já cobre a
     /// água) pela mesma conta, com o chão do dia no pior caso (a rota toda sem calçamento ou toda calçada, o que alongar mais). Cada passo
     /// da conta só cresce com o custo, então o tempo real nunca passa do teto (#353: e a hora mais perto, com a sobra de até meia hora, não
-    /// passa da hora de cima). Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato.</summary>
-    public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier)
+    /// passa da hora de cima). Nulo sem a rua de verdade, no mesmo lugar ou quando não há teto barato. <paramref name="toWork"/>: a ida da pessoa
+    /// ao posto (verdadeiro) ou à cama, que a hora pergunta de novo (#525): o teto do caminho fica guardado por pessoa.</summary>
+    public static long? TravelTicksCeiling(WorldState world, Npc npc, CellCoord origin, CellCoord destination, double bodyMultiplier, bool? toWork = null)
     {
-        if (!world.StreetsOn || origin == destination
-            || LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination) is not { } ceiling) return null;
+        if (!world.StreetsOn || origin == destination || LivingWorld.Simulation.Invention.Transport.Laden(world, npc.Id.Value)
+            || (toWork is { } work ? LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination, npc.Id.Value, work, inside: world.FineTime)
+                : LivingWorld.Simulation.Cities.Streets.StreetRoutes.CostCeiling(world, origin, destination)) is not { } ceiling) return null;
+        if (world.FineTime && toWork is null) ceiling += LivingWorld.Simulation.Cities.Streets.StreetRoutes.InsideCost(world, origin, destination); // #660: a mesma parcela de TravelHours
         double hours = Math.Max(0, ceiling) * Math.Max(0.1, bodyMultiplier * LoadFactor(world, npc));
         if (LivingWorld.Simulation.Climate.WeatherNow.SlowsTravel(world, origin, out var row))
             hours *= Math.Max(LivingWorld.Simulation.Climate.WeatherNow.TravelFactor(world, row, 0),
@@ -175,6 +184,7 @@ public static class Mobility
     {
         if (!world.StreetsOn || world.InventionRules is not { } rules) return 1.0;
         long grams = world.Invention?.CarriedGrams(npc.Id.Value, rules) ?? 0;
+        if (npc.Arms is { } arms) grams += arms.Grams; // #201: a criança no colo pesa no passo
         if (npc.CarriedQuantity > 0) grams += npc.CarriedQuantity * rules.UnitGramsOf(npc.CarriedResourceId);
         if (grams <= 0) return 1.0;
         return LoadFactorOfKg(world.StreetRules, grams / 1000.0);

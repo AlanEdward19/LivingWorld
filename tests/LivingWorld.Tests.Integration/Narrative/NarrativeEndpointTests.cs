@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using LivingWorld.Api.Narrative;
+using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -85,6 +86,35 @@ public class NarrativeEndpointTests : IClassFixture<LivingWorldApiFactory>
         var body = await response.Content.ReadFromJsonAsync<BiographyResponse>();
         Assert.NotNull(body);
         Assert.Contains(fact.Id.Value, body!.Claims.SelectMany(c => c.EventIds));
+    }
+
+    // #125: a fome e a sede passaram a gravar a cidade no registro; quem joga lê uma frase, nunca o registro do motor
+    [Fact]
+    public async Task Biography_and_chronicle_say_what_happened_and_never_the_raw_record()
+    {
+        var world = CurrentWorld();
+        var npc = world.Npcs.First(n => n.IsAlive);
+        var city = new CityId(Guid.NewGuid());
+        world.AddCity(MakeCity(city));
+        var cal = world.CurrentDate.Calendar;
+        long tick = 5 * cal.HoursPerYear + 1 * cal.HoursPerMonth + 2 * cal.HoursPerDay;
+        foreach (var kind in new[] { WorldEventKind.Starvation, WorldEventKind.Homicide })
+            world.AddFact(new Fact(world.NextFactIdAndAdvance(), tick, kind, [npc.Id], city, 0.9, $"{npc.Id.Value}|fome|{city.Value}"));
+        var client = _factory.CreateClient();
+
+        var biography = (await client.GetFromJsonAsync<BiographyResponse>($"/narratives/biographies/{npc.Id.Value}"))!;
+        var chronicle = (await client.GetFromJsonAsync<ChronicleResponse>($"/narratives/chronicles?location={city.Value}&periodStart={tick}&periodEnd={tick + 1}"))!;
+
+        string hunger = $"No dia 3 do mês 2 do ano 6: {LivingEventPresentationCatalog.Describe(WorldEventKind.Starvation)} ({npc.Name})";
+        Assert.Contains(chronicle.Claims, c => c.Text == hunger);
+        Assert.Contains(biography.Claims, c => c.Text == hunger);
+        Assert.Contains(chronicle.Claims, c => c.Text.EndsWith(LivingEventPresentationCatalog.Describe(WorldEventKind.Homicide))); // crime: sem nome
+        Assert.Contains(hunger, chronicle.Prose);
+        foreach (string text in new[] { biography.Prose, chronicle.Prose }.Concat(biography.Claims.Select(c => c.Text)).Concat(chronicle.Claims.Select(c => c.Text)))
+        {
+            Assert.DoesNotContain("|", text);
+            Assert.DoesNotContain("evento", text);
+        }
     }
 
     // #449 (AD-348): a biografia e a ficha dizem a mesma linha da troca de ofício guardada pelo motor

@@ -93,6 +93,7 @@ pode reportar "3 portadores conhecidos" sem que nenhum tenha nome.
 - [society.md](society.md) — cultura decidindo a reação ao extraordinário
 - [powers-realtime.md](powers-realtime.md) — formas, energia, voo, combate, conduta do NPC e origem por dado
 - [powers-genetics.md](powers-genetics.md) — como o poder passa de pais a filhos (genótipo, Mendel, penetrância, custo)
+- [afterlife.md](afterlife.md) — não envelhecer, voltar da morte, renascer e assombrar
 - [genetics-and-family.md](genetics-and-family.md) — predisposição, nunca habilidade pronta
 - [divinity-and-belief.md](divinity-and-belief.md) — potência acoplada a crença
 - [simulation-lod.md](simulation-lod.md) — quando um portador vira NPC detalhado

@@ -337,4 +337,29 @@ public sealed class VentureTests
             personality: Personality.Create(50, 50, 50, 50, 50, ambition, 50, 50, 50, riskAversion).Value!,
             profession: new ProfessionType(1), currentLocation: city.Location, city: city.Id);
     }
+
+    /// <summary>#923: entrar de sócio, ou pôr o dinheiro do casal no negócio do outro, é de quem conduz.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_conducted_parent_or_spouse_puts_no_money_in_someone_elses_shop(bool spouse)
+    {
+        var v = Make();
+        var (child, parent) = ChildAndParent(v.World);
+        foreach (var n in v.World.Npcs) n.TryDebitWallet(n.Wallet);
+        var founder = Smith(v, child, 600);
+        parent.CreditWallet(new Money(100_000));
+        if (spouse)
+        {
+            foreach (var n in v.World.Npcs.Where(n => n.Spouse == parent.Id)) n.EndMarriage();
+            parent.EndMarriage();
+            founder.Marry(parent.Id);
+            parent.Marry(founder.Id);
+        }
+        Assert.True(parent.Incarnate("alan").IsSuccess);
+
+        Assert.Null(Found(v, founder));
+
+        Assert.Equal(100_000, parent.Wallet.Amount);
+    }
 }

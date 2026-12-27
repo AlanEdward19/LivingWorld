@@ -5,7 +5,9 @@ extends RefCounted
 
 const Registry := preload("res://Store/entity_registry.gd")
 const Parse := preload("res://Store/observable_parse.gd")
+const SkyWatch := preload("res://Scenes/sky/sky_watch.gd")
 const Look := preload("res://Scenes/npc_look.gd")
+const PackView := preload("res://Scenes/pack_view.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 const FUNCTION_NAMES := {"dwelling": "moradia", "lodging": "hospedagem", "workplace": "local de trabalho", "structure": "estrutura"}
@@ -97,11 +99,13 @@ static func fauna(store, key: String) -> Dictionary:
 		int(group.region), group.cell.x, group.cell.y], "links": []}
 
 
-static func leaving(store, registry, id: int) -> Dictionary:
+static func leaving(store, registry, id: int, date_of := func(tick: int) -> String: return "tick %d" % tick) -> Dictionary:
 	var item = store.leavings.get(id)
 	if item == null:
 		return {"text": "Este espólio já foi recolhido.", "links": []}
 	var lines: Array[String] = ["%d unidades no chão desde %s" % [int(item.units), "tick %d" % int(item.tick)]]
+	if SkyWatch.from_the_sky(item): # #904
+		lines = ["Caiu do céu · %s" % date_of.call(int(item.tick))]
 	var links: Array = []
 	if int(item.dead_id) >= 0:
 		links.append(_person("De quem era", int(item.dead_id)))
@@ -117,6 +121,18 @@ static func leaving(store, registry, id: int) -> Dictionary:
 		lines.append("Recipiente: peça nº %d (design %d)" % [int(item.item_id), int(item.design_id)])
 		links.append(["Objeto", Registry.ref(Registry.ITEM, int(item.item_id))])
 	return {"text": "\n".join(lines), "links": links}
+
+
+## #47: o que a sonda do motor mediu na peça (`measures` de `/designs/{id}`), em palavras; vazio sem medida (motor antigo, ou peça que não funciona).
+static func measures_text(measures: Variant) -> String:
+	var said: Array[String] = []
+	for measure in measures if measures is Array else []:
+		var value := float(measure.get("magnitude", 0.0))
+		var line: String = {"payload-kg": "leva até %s kg", "volume-l": "cabem %s litros", "watertight-l": "segura %s litros de água",
+			"water-speed-mps": "anda a %s m/s na água", "audible-m": "ouve-se a %s m"}.get(String(measure.get("target", "")), "")
+		if line != "" and value > 0.0:
+			said.append(line % String.num(value, 1))
+	return "" if said.is_empty() else "Mede: %s" % " · ".join(said)
 
 
 ## Peça inventada: dono, quem leva, onde, à venda, qualidade e, do design (`/designs/{id}`), partes, materiais e função.
@@ -141,11 +157,30 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 		var colors: Array = design.get("materials", []).map(func(m): return String(m.get("color", "")))
 		if not colors.is_empty():
 			lines.append("Materiais: %s" % ", ".join(colors))
+		var measured := measures_text(design.get("measures"))
+		if measured != "":
+			lines.append(measured)
 		if int(design.get("inventorId", -1)) >= 0:
 			links.append(_person("Inventor(a)", int(design.inventorId)))
 	if lines.is_empty():
 		lines.append("Esta peça não está no escopo atual.")
 	return {"text": "\n".join(lines), "links": links}
+
+
+const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
+	"none": "Não serve para levar nada"}
+const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
+
+
+## #179: quanto a peça leva e o quanto está gasta; quem a usa ou possui vê peso, carga máxima e quanto falta para quebrar. Vazio sem leitura.
+static func item_reading(reading: Variant) -> String:
+	if not (reading is Dictionary):
+		return ""
+	var lines: Array[String] = ["%s · %s" % [String(ITEM_LOADS.get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	if reading.get("massG") != null:
+		lines.append("Pesa %s · carga máxima %s" % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
+	return "\n".join(lines)
 
 
 ## Evento: título (registro só de crime nunca mostra o texto narrado), data, desfecho e envolvidos como links.
@@ -187,7 +222,7 @@ const RELATIONS := {"mother": "Mãe", "father": "Pai", "spouse": "Cônjuge", "ch
 	"worker": "Trabalhador(a)", "owner": "Dono(a)", "owns": "É dono(a) de", "resident": "Morador(a)", "member": "Morador(a)",
 	"head": "Chefe", "building": "Prédio", "city": "Cidade", "farm": "Fazenda", "market": "Mercado", "object": "Objeto",
 	"design": "Design", "holder": "Com", "dead": "De quem era", "fetcher": "Foi buscar", "carrier": "Está levando",
-	"founder": "Fundador(a)", "merged-into": "Juntou-se a"}
+	"founder": "Fundador(a)", "founder-house": "Casa de quem fundou", "merged-into": "Juntou-se a"}
 const MAX_SERVER_LINKS := 12 ## a ficha da cidade lista todos os prédios: os primeiros bastam (o resto é clicável no mapa)
 
 
@@ -227,6 +262,13 @@ static func merge_links(first: Array, second: Array) -> Array:
 			seen[k] = true
 			out.append(link)
 	return out
+
+
+## #1225: na ficha da pessoa, uma linha para a casa e uma para o trabalho. O prédio com o mesmo nome da casa ou do local de trabalho já
+## listado repetia a linha; ele segue a um clique, na ficha dela ou dele. Prédio com outro nome diz algo novo e fica.
+static func without_twin_buildings(links: Array, registry) -> Array:
+	var titles := links.filter(func(link): return String(link[1].kind) in [Registry.HOUSEHOLD, Registry.WORKPLACE]).map(func(link): return registry.title_of(link[1]).to_lower())
+	return links.filter(func(link): return String(link[1].kind) != Registry.BUILDING or not registry.title_of(link[1]).to_lower() in titles)
 
 
 ## Local de trabalho: o servidor dá nome, dono e trabalhadores (links); sem a rota, quem já teve a ficha aberta.

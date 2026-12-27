@@ -167,6 +167,7 @@ public class PowerCombatTests
         var others = a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18).Take(2).ToList();
         Place(a.World, others[0], new CellCoord(center.X, center.Y + 3)); // 4,5 m
         Place(a.World, others[1], new CellCoord(center.X, center.Y + 5)); // 7,5 m
+        a.ClearOutdoors(center, 9, others[0], others[1]); // sem a gente da lavoura ali: cada ferido a mais assusta a casa de quem dispara, e alguém dela reage
         others[0].SetHealth(100);
         others[1].SetHealth(100);
         Fire(a, "estouro", null, center);
@@ -333,5 +334,17 @@ public class PowerCombatTests
         Assert.Contains("longe demais", a.Service.UsePower(a.World, "alan", "curto", a.Other.Id.Value, null, null).Value!.Reason);
         Assert.Contains("diga em quem", a.Service.UsePower(a.World, "alan", "curto", null, null, null).Value!.Reason);
         Assert.Equal(100, a.Other.Health);
+    }
+
+    [Fact]
+    public void What_a_power_built_in_the_middle_stops_the_grab_and_the_touch()
+    {
+        var a = Of(3, Power("fio", "\"combat.grab:20:3000\""), "fio");
+        Assert.True(PowerShots.InSight(a.World, a.Hero, a.Other));
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        var middle = new CellCoord(at.X + 1, at.Y);
+        a.World.AddExtraordinaryConstruct(new ExtraordinaryConstruct(1, a.Hero.Id, "muro", 1, middle, [middle], 100, 100, a.World.CurrentDate.TotalHours, long.MaxValue, "pedra"));
+        Assert.False(PowerShots.InSight(a.World, a.Hero, a.Other));
+        Assert.False(a.Service.UsePower(a.World, "alan", "fio", a.Other.Id.Value, null, null).Value!.Applied);
     }
 }

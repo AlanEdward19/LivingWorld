@@ -432,6 +432,16 @@ func _redraw_interior() -> void:
 	interior_redrawn.emit()
 
 
+## #1243: o relevo chegou ou mudou (um lote nivelado) com a casa em foco: ela é refeita no patamar de agora, com o corpo dentro.
+func relief_changed() -> void:
+	if not app.stage.active or interior_building < 0:
+		return
+	var marker = app.store.buildings.get(interior_building, null)
+	if marker != null and absf(app.stage.interior_view.position.y - Grid.lift_of(marker.cell)) > 0.001:
+		_redraw_interior()
+		on_interior_changed()
+
+
 func on_interior_changed() -> void:
 	if app.stage.active:
 		app.stage.sync_occupants(app.store.interior.occupants, app.store.names)

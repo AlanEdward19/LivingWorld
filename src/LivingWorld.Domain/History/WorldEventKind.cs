@@ -8,7 +8,7 @@ public enum WorldEventKind
     Death,
 
     /// <summary>Morte por fome sustentada — kind próprio, não <see cref="Death"/> com
-    /// causa no payload.</summary>
+    /// causa no payload. Payload: <c>npcId|fome|cidade em que morreu</c> (log antigo: só <c>npcId</c>).</summary>
     Starvation,
 
     Hired,
@@ -149,7 +149,7 @@ public enum WorldEventKind
     /// <c>xara</c> ou <c>linhagem</c>, quando o nome pesou; com motivo e moeda, o quarto campo vem vazio).</summary>
     AidGiven,
 
-    /// <summary>Morte por sede sustentada — payload: npcId (mesmo molde de <see cref="Starvation"/>).</summary>
+    /// <summary>Morte por sede sustentada — payload: <c>npcId|sede|cidade</c> (mesmo molde de <see cref="Starvation"/>).</summary>
     Dehydration,
 
     /// <summary>Morte por privação de sono sustentada — payload: npcId.</summary>
@@ -249,8 +249,8 @@ public enum WorldEventKind
     /// <summary>Alguém comprou no mercado uma peça feita por outro (AD-143) — payload: <c>compradorId|vendedorId|designId|preço</c>.</summary>
     DesignSold,
 
-    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino</c> (destino: id da cidade do
-    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado).</summary>
+    /// <summary>Um adulto sem trabalho nem vaga foi embora (AD-145) — payload: <c>npcId|destino|origem</c> (destino: id da cidade do
+    /// mundo para onde foi, ou <c>fora</c> quando saiu do mundo simulado; origem: a cidade que deixou, ausente em log antigo).</summary>
     Emigrated,
 
     /// <summary>Lucro retirado do caixa acima da reserva de giro (AD-144) — payload: <c>oficinaId|donoId|valor</c>, ou
@@ -443,6 +443,296 @@ public enum WorldEventKind
     /// <summary>ADR-0073: o portador aprendeu uma forma nova — payload: <c>npcId|poderId|formaId|regra</c> (a regra do dado que valeu).</summary>
     PowerFormLearned,
 
-    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId|x|y</c>.</summary>
+    /// <summary>ADR-0073: um prédio foi danificado — payload: <c>prédioId|cidadeId|danoEmMilésimos (o total)|autorId (0 = ninguém, o vento)|x|y</c>.</summary>
     StructureDamaged,
+
+    /// <summary>#196: alguém começou um protótipo na bancada — payload: <c>npcId|cidadeId|etapa|x|y|minutos</c> (o lugar da montagem).</summary>
+    PrototypeStarted,
+
+    /// <summary>#196: o protótipo está há dias sem ninguém na bancada — payload: <c>npcId|cidadeId|etapa|x|y|motivo</c> (doenca, fome, sede,
+    /// tempo, obra, sem-tempo).</summary>
+    PrototypeStalled,
+
+    /// <summary>#196: a pessoa voltou à bancada parada — payload: <c>npcId|cidadeId|etapa|x|y|diasParado</c>.</summary>
+    PrototypeResumed,
+
+    /// <summary>#196: o protótipo acabou — payload: <c>npcId|cidadeId|etapa|x|y|como|designId|dias</c> (como: funcionou, falhou, morte, mudou,
+    /// largou; designId 0 = nenhum).</summary>
+    PrototypeEnded,
+
+    /// <summary>#690 (ADR-0068): alguém deixou este universo (para quem fica, sumiu) — payload: <c>npcId|travessia</c>.</summary>
+    TravelerDeparted,
+
+    /// <summary>#690 (ADR-0068): alguém de outro universo (ou de volta a este) está aqui — payload:
+    /// <c>npcId|travessia|contraparteId (-1 = ninguém daqui é a mesma pessoa)|dinheiro</c>.</summary>
+    TravelerArrived,
+
+    /// <summary>#690 (ADR-0068): uma travessia não saiu como se queria — payload:
+    /// <c>npcId|resultado (PartialSuccess, Failure, CriticalFailure)|saúde perdida</c>.</summary>
+    CrossingWentWrong,
+
+    /// <summary>#317: o vento do dia feriu prédios — payload: <c>ventoEmDécimosDeMetroPorSegundo|prédios</c>. Causa dos <see cref="StructureDamaged"/> do dia.</summary>
+    WindStorm,
+
+    /// <summary>#217: um morto voltou à vida por um poder — payload: <c>quemVoltouId|quemFezId|diasMorto|vínculos</c>.</summary>
+    DeadReturned,
+
+    /// <summary>#217: um herdeiro devolveu a parte de quem voltou, ou ficou com ela — payload: <c>quemVoltouId|herdeiroId|devolvido|herdado</c>.</summary>
+    EstateReclaimed,
+
+    /// <summary>#217: alguém percebeu um fantasma pela primeira vez — payload: <c>quemId|fantasmaId|como (viu, ouviu)</c>.</summary>
+    GhostNoticed,
+
+    /// <summary>#217: uma família deixou a casa assombrada — payload: <c>casaId|prédioId|fantasmaId</c>.</summary>
+    HouseAbandoned,
+
+    /// <summary>#217: um fantasma partiu — payload: <c>fantasmaId|como (prazo, libertado)|quemId (-1 se ninguém)</c>.</summary>
+    GhostDeparted,
+
+    /// <summary>#217: uma criança reconheceu um lugar ou uma pessoa de outra vida — payload:
+    /// <c>criançaId|quemFoiId|pessoaId (-1 = o lugar)|como (lugar, acolheu, estranhou)</c>.</summary>
+    PastLifeRecalled,
+
+    /// <summary>#697: um mundo habitado longe daqui acabou, e alguém de lá veio parar neste: entra no registro quando a consequência chega —
+    /// payload: <c>eventoId|causa|corpoId|espécie|população|quandoMs|anos-luz</c>.</summary>
+    DistantWorldEnded,
+
+    /// <summary>#697: quem fugia caiu aqui — payload: <c>viagemId|corpoId|partidaMs|anos a bordo|anos-luz|x|y|fimId|fimMs</c>. A causa é o fim do mundo
+    /// dele; sem causa = chegou antes do fim.</summary>
+    StrangerFell,
+
+    /// <summary>#697: alguém achou quem caiu — payload: <c>npcId|quemAchouId|viagemId|idade</c>.</summary>
+    StrangerFound,
+
+    /// <summary>#697: alguém passou a criar quem veio de fora — payload: <c>npcId|quemCriaId|laço (como em <see cref="OrphanTakenIn"/>)</c>.</summary>
+    StrangerRaised,
+
+    /// <summary>#697: quem caiu não foi salvo — payload: <c>viagemId|motivo (died: morreu à espera; empty: não há ninguém vivo; full: o teto de gente)</c>.</summary>
+    StrangerLost,
+
+    /// <summary>#697: um objeto caiu do céu — payload: <c>fall|objetoId|x|y</c>.</summary>
+    RelicFell,
+
+    /// <summary>#697: alguém achou um objeto que veio de fora e o levou para casa — payload: <c>npcId|objetoId|peçaId|como veio (fall, stranger)</c>.</summary>
+    RelicFound,
+
+    /// <summary>#697: alguém fez um objeto de outro — payload: <c>npcId|objetoId|peçaId|feito de</c>.</summary>
+    RelicMade,
+
+    /// <summary>#697: um poder despertou em alguém, sem herança — payload: <c>npcId|poderId|origem (biology:, exposure: ou training:)</c>.</summary>
+    PowerAwakened,
+
+    /// <summary>#317: o vendaval chegou à cidade nesta hora — payload: <c>ventoEmDécimosDeMetroPorSegundo|pessoasNaRua</c>.</summary>
+    GaleBegan,
+
+    /// <summary>#317: o vendaval feriu quem estava na rua — payload: <c>npcId|ventoEmDécimosDeMetroPorSegundo|saúdePerdida</c>.</summary>
+    GaleInjury,
+
+    /// <summary>#304: alguém fez uma peça que não existia e ela entrou no catálogo do mundo — payload: <c>npcId|objetoId|nome|motivo|peçaA|peçaB|preço|horas</c>.</summary>
+    PieceInvented,
+
+    /// <summary>#304: o protótipo não deu certo (a madeira e as horas se foram) — payload: <c>npcId|nome|motivo|porquê</c> (porquê: quebrou, lento, encaixe).</summary>
+    PieceTrialFailed,
+
+    /// <summary>#304: outra pessoa aprendeu a fazer a peça, fazendo — payload: <c>npcId|inventorId|objetoId|nome</c>.</summary>
+    PieceCopied,
+
+    /// <summary>#144: alguém próximo soube de uma morte que não viu — payload: <c>quemSoubeId|mortoId|como (testemunha, procura, conversa,
+    /// vila)|deQuemOuviuId (-1 se ninguém em especial)|horasDepois</c>.</summary>
+    DeathNewsHeard,
+
+    /// <summary>#966: o céu e o mar avisam que vem vendaval — payload: <c>ventoEmDécimosDeMetroPorSegundo (o da chegada)|horasAntes</c>.</summary>
+    GaleWarning,
+
+    /// <summary>#966: o vendaval passou — payload: <c>ventoEmDécimosDeMetroPorSegundo (o maior)|horas</c>.</summary>
+    GalePassed,
+
+    /// <summary>#166: o povo reconheceu uma doença que não existia (terceiro caso) — payload:
+    /// <c>doençaId|nome|origem|maeId (vazio = nenhuma)|especie (vazio = nenhuma)|cidadeId</c> (origem: Mutation, Animal).</summary>
+    DiseaseEmerged,
+
+    /// <summary>#166: a doença nova circula há anos: é da terra — payload: <c>doençaId|nome|casos|mortes</c>.</summary>
+    DiseaseBecameEndemic,
+
+    /// <summary>#166: uma doença que o mundo criou deixou de existir — payload: <c>doençaId|nome|casos|mortes|diasQueDurou</c>.</summary>
+    DiseaseExtinct,
+
+    /// <summary>#166: alguém de fora do mundo (console, cenário) soltou uma doença nele — payload:
+    /// <c>doençaId|nome|cidadeId|npcIds</c>.</summary>
+    DiseaseIntroduced,
+
+    /// <summary>#166: por medo da doença, uma casa com doente se fechou — payload: <c>casaId|quemDecidiuId|doenteId|doençaId</c>.</summary>
+    HouseholdQuarantined,
+
+    /// <summary>#179: nasceu um animal de tração numa casa — payload: <c>animalId|espécie|casaId|cidadeId</c>.</summary>
+    DraftAnimalBorn,
+
+    /// <summary>#179: morreu um animal de tração — payload: <c>animalId|espécie|casaId|cidadeId|causa (fome, velhice, doenca, solto)</c>.</summary>
+    DraftAnimalDied,
+
+    /// <summary>#179: uma casa vendeu um animal de tração a outra — payload: <c>animalId|espécie|casaVendedoraId|casaCompradoraId|preço</c>.</summary>
+    DraftAnimalSold,
+
+    /// <summary>#115: a cidade ficou anos seguidos longe demais da referência da própria cultura e quem vive nela passou a se
+    /// reconhecer como outro povo — payload: <c>culturaNovaId|cidadeId|culturaMaeId|distancia (pontos)|pessoas</c>.</summary>
+    CultureEmerged,
+
+    /// <summary>#1155: alguma coisa enfraqueceu um portador à vista de quem não sabia — payload: <c>npcId|tipo</c>.</summary>
+    PowerWeakened,
+
+    /// <summary>#116: gente em confiança mútua funda uma organização — payload: <c>organizacaoId|liderId|tipo|cidadeId|membros</c>.</summary>
+    OrganizationFounded,
+    /// <summary>#116: alguém entrou — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationJoined,
+    /// <summary>#116: alguém deixou de poder ser membro (mudou de cidade ou de ofício) — payload: <c>organizacaoId|npcId|tipo</c>.</summary>
+    OrganizationLeft,
+    /// <summary>#116: outro assume; a causa é a saída (ou a morte) de quem liderava — payload:
+    /// <c>organizacaoId|novoLiderId|antigoLiderId|tipo|regra</c>.</summary>
+    OrganizationLeaderChanged,
+    /// <summary>#116: sobrou gente de menos e ela acabou; a causa é a última saída — payload:
+    /// <c>organizacaoId|tipo|cidadeId|membros que restavam</c>.</summary>
+    OrganizationDissolved,
+
+    /// <summary>#194: um poço ou chafariz ficou sem água — payload: <c>poçoId|cidadeId|tipo (poco, chafariz)|x|y|motivo</c> (estiagem,
+    /// sem-cuidado, uso). Vem da obra que o ergueu.</summary>
+    WellDried,
+
+    /// <summary>#194: o poço que secou voltou a dar água — mesmo payload, sem motivo.</summary>
+    WellRefilled,
+
+    /// <summary>#194: o poço que ninguém cuidou desabou e sumiu — mesmo payload.</summary>
+    WellAbandoned,
+
+    /// <summary>#165: alguém assumiu um ofício da cidade — payload: <c>npcId|cidadeId|oficio (juiz, guarda)|como (respeito, riqueza, idade, heranca, contratado)</c>.</summary>
+    OfficeTaken,
+
+    /// <summary>#165: um acusado (ou o fora da lei reconhecido) foi preso até a corte — payload: <c>npcId|casoId|crime|como (flagrante, guarda, reconhecido, entregou-se)</c>.</summary>
+    Arrested,
+
+    /// <summary>#165: alguém deixou a prisão — payload: <c>npcId|casoId|como (fianca, sem_sustento, sem_caso, inocentado, cumpriu, sentenca, fuga, fuga_asilo)|fianca paga|dias</c>.</summary>
+    Released,
+
+    /// <summary>#165: quem julga perdoou, em todo ou em parte — payload: <c>npcId|juizId|casoId|pena de antes|pena que ficou|pago</c>.</summary>
+    Pardoned,
+
+    /// <summary>#165: um banido voltou escondido para a casa dos seus — payload: <c>npcId|casoId|casaId|dias fora</c>.</summary>
+    OutlawReturned,
+
+    /// <summary>#165: um acusado que fugia entrou no asilo do lugar que o cenário declara — payload: <c>npcId|casoId|crime</c>.</summary>
+    AsylumTaken,
+
+    /// <summary>#151: o corpo não dá mais para o trabalho pesado e a pessoa larga o ofício — payload: <c>npcId|capacidade (0–100)</c>.</summary>
+    RetiredFromWork,
+
+    /// <summary>#151: um idoso que depende de cuidado foi morar com quem cuide dele — payload: <c>idosoId|acolhedorId|casaId|laco</c>.</summary>
+    ElderTakenIn,
+
+    /// <summary>#1166: quem atravessa entrou numa etapa — payload: <c>npcId|passagem|etapa (Prepare, Open, Pass, Arrive)|x|y</c>.</summary>
+    PassageStage,
+
+    /// <summary>#1166: algo interrompeu a travessia — payload: <c>npcId|causa (Injury, Held, Energy, GiveUp)|etapa|saúde perdida|1 se foi levado
+    /// assim mesmo|quem segurou (0 = ninguém)</c>.</summary>
+    PassageBroken,
+
+    /// <summary>#1166: alguém percebeu a passagem e reagiu — payload: <c>npcId|quemAtravessaId|como (Light, Sound, Tremor)|reação (Flee, Stop,
+    /// Follow)|etapa</c>. Quem só guardou na lembrança não gera evento.</summary>
+    PassageWitnessed,
+
+    /// <summary>#187: uma casa pede socorro a quem mora longe — payload: <c>quemPede|aQuem|cidadeId|meio|x|y|designId|minutos</c> (meio: a-pe, toque;
+    /// designId 0 = a pé; minutos até chegar).</summary>
+    HelpAsked,
+
+    /// <summary>#187: o pedido chegou — payload: <c>quemOuviu|quemPediu|meio|designId|casasQueRepetiram|minutos</c>; causa: o pedido.</summary>
+    HelpHeard,
+
+    /// <summary>#172: alguém sem emprego foi chamado por dia — payload: <c>npcId|tipo (ceifa, casa)|oficinaId ou casaId|jornal</c>.</summary>
+    DayJobTaken,
+
+    /// <summary>#172: o trato por dia acabou — payload: <c>npcId|tipo|oficinaId ou casaId|motivo (fim, emprego, preso, corpo, cuidado…)|horas|pago</c>.</summary>
+    DayJobEnded,
+
+    /// <summary>#172: parado há muito, alguém achou vaga em outra cidade e partiu com a casa — payload: <c>npcId|cidadeId|oficinaId|moradores</c>.</summary>
+    MovedForWork,
+
+    /// <summary>#168: a casa comprou peças de ferro (faca, panela, ferramenta de quintal) da oficina — payload:
+    /// <c>casaId|oficinaId|recursoId|unidades|moeda</c>.</summary>
+    HomeWaresBought,
+
+    /// <summary>#168: a cidade repartiu parte do que passa da reserva do cofre entre as casas — payload: <c>cidadeId|moeda|moradores|porMorador</c>.</summary>
+    CommonsShared,
+
+    /// <summary>#170: o salário de uma oficina passou por um décimo da tabela do ofício — payload: <c>oficinaId|ofícioId|antesPm|depoisPm</c>
+    /// (milésimos da tabela).</summary>
+    WageChanged,
+
+    /// <summary>#171: uma casa, uma parcela de terra ou uma cota de sócio mudou de dono — payload: <c>bem (casa, terra, cota)|id|deId|paraId|como
+    /// (obra, venda, heranca, partida, penhora)|preço (na cota, a parte em décimos de milésimo)|cidadeId</c>; −1 = a comuna.</summary>
+    PropertyTransferred,
+
+    /// <summary>#171: uma família passou a morar numa casa, ou o trato dela mudou — payload: <c>prédioId|famíliaId|donoId|trato (propria, familia,
+    /// aluguel, abrigo)|aluguel</c>.</summary>
+    HouseOccupied,
+
+    /// <summary>#171: a fazenda pagou a renda do ano ao dono da parcela — payload: <c>parcelaId|donoId|fazendaId|moeda|grão|como</c>.</summary>
+    LandRentPaid,
+
+    /// <summary>#171: a corte mandou pagar uma dívida em parcelas — payload: <c>emprestimoId|tomadorId|credor|saldo|parcela|decisão</c>.</summary>
+    DebtJudged,
+
+    /// <summary>#1191: um impacto derrubou ou lançou alguém — payload: <c>npcId|quem empurrou (-1 = ninguém)|caido ou lancado|causa (golpe, disparo, estouro, corpo,
+    /// veiculo, vento, desabamento)|velocidade em cm/s|dano do choque|x|y|prédio em que bateu (-1 = nenhum)|1 se desmaiou</c>.</summary>
+    BodyThrown,
+
+    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
+    StreakSeen,
+
+    /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
+    LifeProposalMade,
+
+    /// <summary>#955: a resposta — payload: <c>npcId|tipo|quemPropôs|aceitou, recusou, sem-resposta ou partiu (um dos dois deixou este universo, #691)</c>.</summary>
+    LifeProposalAnswered,
+
+    /// <summary>#208: quem concluiu possessão foi atrás de quem saiba tratar — payload: <c>quemProcuraId|corpoId|quemTrataId (-1 = a
+    /// cidade não tem ninguém que saiba)</c>.</summary>
+    RiteSought,
+
+    /// <summary>#208: um ritual sobre quem se crê possuído acabou — payload: <c>quemTrataId|corpoId|quemChamouId|como</c> (como: fortaleceu,
+    /// falhou, escapou = o corpo não ficou, material = não havia, paga = quem chamou não tinha, recusou = o jogador que conduz o corpo não quis,
+    /// interrompido = quem trata ou o corpo foi preso, ou quem trata caiu ou morreu).</summary>
+    RiteHeld,
+
+    /// <summary>#691 (ADR-0069): outro universo se aproxima deste, e a incursão entrou numa etapa — payload:
+    /// <c>testemunhaId (ou x)|incursão|etapa|causa|o outro universo</c>.</summary>
+    IncursionStage,
+
+    /// <summary>#691 (ADR-0069): a incursão acabou — payload: <c>testemunhaId (ou x)|incursão|tipo do desfecho|desfecho</c>.</summary>
+    IncursionEnded,
+
+    /// <summary>#691 (ADR-0069): uma leva de quem fugiu de um universo que acabou chegou a este — payload:
+    /// <c>quem vem à frente|incursão|leva (a partir de 1)|pessoas|famílias|o universo que acabou</c>.</summary>
+    RefugeesArrived,
+
+    /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
+    BodyTaken,
+
+    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
+    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c> (-1 = sem casa).</summary>
+    ServiceBegan,
+
+    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (casa -1 = nenhuma; motivo: casou, idade, voltou, gravidez,
+    /// sem-paga, casa-acabou, mudanca, partiu, morte, saiu).</summary>
+    ServiceEnded,
+
+    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
+    DowryPaid,
+
+    /// <summary>#1186: quem espera o casamento perguntou, cobrou, magoou-se, deu o ultimato ou desistiu — payload:
+    /// <c>quemEsperaId|quemNãoRespondeId|degrau (EngagementStage)|diasEsperados</c>, e na desistência o motivo (EngagementMotive).</summary>
+    EngagementStrained,
+
+    /// <summary>#201: a pequena que ainda não anda ficou só fora de casa — payload: <c>criançaId|quemId|x|y</c>; a causa é a morte, o sequestro ou o sumiço de quem a levava, se foi isso.</summary>
+    ChildStranded,
+
+    /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
+    ChildFound,
 }

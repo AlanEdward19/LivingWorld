@@ -36,7 +36,7 @@ public sealed class DecisionSandboxIsolationTests
 
     private static DecisionContext HungryCtx(
         Personality? personality = null,
-        IReadOnlyList<string>? beliefs = null,
+        IReadOnlyList<Knowledge>? beliefs = null,
         HouseholdSnapshot? household = null,
         IReadOnlyDictionary<ActionType, ResolutionResult>? foresight = null) =>
         new(
@@ -86,7 +86,7 @@ public sealed class DecisionSandboxIsolationTests
 
         AssertSandboxIsolation(world, () =>
         {
-            var ctx = HungryCtx(beliefs: ["the market has food stock today"]);
+            var ctx = HungryCtx(beliefs: [new Knowledge(KnowledgeKind.Scarcity)]);
             _ = DecisionSandbox.Decide(ctx, UrgentRules(), EnabledEconomy());
         });
     }

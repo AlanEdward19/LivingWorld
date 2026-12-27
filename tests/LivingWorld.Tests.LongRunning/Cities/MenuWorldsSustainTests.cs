@@ -25,9 +25,23 @@ public class MenuWorldsSustainTests
     [InlineData("vila-pequena", 7UL)]
     [InlineData("cidade-media", 1UL)]
     [InlineData("grande-metropole", 2UL)]
-    public void Menu_world_feeds_itself_for_a_decade(string period, ulong seed)
+    public void Menu_world_feeds_itself_for_a_decade(string period, ulong seed) => Sustains(period, seed, MenuWorlds.Load(period, seed));
+
+    /// <summary>A semente do menu em que a terra temperada mais próxima fica no sul (43° S): semeia em abril e colhe em janeiro. Com os
+    /// meses do norte a cidade morria inteira (150 → 0, 96 de fome).</summary>
+    [Theory]
+    [InlineData("cidade-media", 612UL)]
+    [InlineData("vila-pequena", 194UL)]
+    public void Southern_menu_world_feeds_itself_for_a_decade(string period, ulong seed)
     {
-        var (world, baseClock) = MenuWorlds.Load(period, seed);
+        var loaded = MenuWorlds.Load(period, seed);
+        Assert.True(loaded.World.ClimateRules.Weather!.LatitudeDeg < -30);
+        Sustains(period, seed, loaded);
+    }
+
+    private static void Sustains(string period, ulong seed, (WorldState World, WorldClock Clock) loaded)
+    {
+        var (world, baseClock) = loaded;
         var deaths = new Deaths();
         var clock = new WorldClock(baseClock.Systems, baseClock.MaxIterationsPerTick, deaths);
         int pop0 = world.AliveNpcIndex.Alive.Count;

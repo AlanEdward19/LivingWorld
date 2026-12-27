@@ -31,6 +31,15 @@ public class GoldenHashesTests
             new("default", 43, 3650, ScenarioRunner.RunAndHash(43, 3650).Item1),
             new("default", 42, 100, ScenarioRunner.RunAndHash(42, 100).Item1),
             new("default", 42, 17280, ScenarioRunner.RunAndHash(42, 17280).Item1), // 2 anos
+            // #166: sem doença nova o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.DiseaseEvolutionOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.DiseaseEvolutionOff).Item1),
+            new(ScenarioRunner.DiseaseEvolutionOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.DiseaseEvolutionOff).Item1),
+            // #161: com as regras dela desligadas o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.ReproductionExtrasOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.ReproductionExtrasOff).Item1),
+            new(ScenarioRunner.ReproductionExtrasOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.ReproductionExtrasOff).Item1),
+            // #151: com a regra dela desligada o mundo é o de antes: gravado com o hash que a main tinha no default
+            new(ScenarioRunner.HouseholdCareOff, 42, 3650, ScenarioRunner.RunAndHash(42, 3650, ScenarioRunner.HouseholdCareOff).Item1),
+            new(ScenarioRunner.HouseholdCareOff, 42, 17280, ScenarioRunner.RunAndHash(42, 17280, ScenarioRunner.HouseholdCareOff).Item1),
         };
         File.WriteAllText(GoldenPath, JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true }));
     }
@@ -52,11 +61,23 @@ public class GoldenHashesTests
         AssertHashMatches(entry);
     }
 
+    public sealed record RuleOffEntry(string Without, ulong Seed, long Ticks, string CanonicalHash);
+
+    public static IEnumerable<object[]> RuleOffEntries() =>
+        JsonSerializer.Deserialize<List<RuleOffEntry>>(File.ReadAllText(Path.Combine(FindRepoRoot(), "tests", "golden", "rule-off-hashes.json")))!
+            .Select(e => new object[] { e });
+
+    /// <summary>#192, #173 e #201: desligada, a regra opcional não deixa rastro. Os hashes de cada uma entraram copiados do
+    /// <c>world-hashes.json</c> anterior a ela, não gerados com ela.</summary>
+    [Theory]
+    [MemberData(nameof(RuleOffEntries))]
+    [Trait("Baseline", "World")]
+    public void With_the_rule_off_the_world_is_the_one_from_before_the_rule(RuleOffEntry entry) =>
+        Assert.Equal(entry.CanonicalHash, ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks, entry.Without).CanonicalHash);
+
     private static void AssertHashMatches(GoldenEntry entry)
     {
-        Assert.Equal("default", entry.Scenario); // única cena implementada nesta fase
-
-        var (canonical, _) = ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks);
+        var (canonical, _) = ScenarioRunner.RunAndHash(entry.Seed, entry.Ticks, entry.Scenario);
 
         Assert.Equal(entry.CanonicalHash, canonical);
     }

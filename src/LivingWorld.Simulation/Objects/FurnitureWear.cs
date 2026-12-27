@@ -36,7 +36,7 @@ public static class FurnitureWear
 
     /// <summary>As horas de vida com que a peça de partida veio (de 0 a <c>StartAge</c> da vida, um sorteio fixo por prédio e peça); a peça comprada (índice depois da mobília do catálogo) chega nova.</summary>
     internal static double StartHours(WorldState world, Building building, int piece, WearItem item, ObjectCatalog catalog) =>
-        item.StartAge <= 0 || piece >= catalog.FurnishingFor(building.BuildingTypeId).Count ? 0
+        item.StartAge <= 0 || piece >= HomeFurniture.BaseCount(building, catalog) ? 0
         : world.Rng.OneShot($"wear-age-{building.Id.Value}-{piece}").NextDouble() * item.StartAge * item.LifeHours;
 
     private static int IndexOf(List<PieceWear> list, long building, int piece)
@@ -143,10 +143,9 @@ public static class FurnitureWear
             world.FoodChanged();
         }
 
-        for (int i = 0; i < pieces.Count; i++) // #428: o tempo ligado gasta (a lâmpada acesa, a geladeira gelando), uma hora por hora cheia
+        foreach (var (i, runner) in PieceIndex.Of(pieces, catalog).Runners(rules)) // #428: o tempo ligado gasta (a lâmpada acesa, a geladeira gelando), uma hora por hora cheia
         {
-            if (pieces[i].Spot is null || rules.Item(pieces[i].Id) is not { Run: { } run } runner) continue;
-            if (run == WearItem.Lit ? world.LightIsOn(dwelling.Value, i) : FoodSpoilage.Running(world, household, house, runner.Object))
+            if (runner.Run == WearItem.Lit ? world.LightIsOn(dwelling.Value, i) : FoodSpoilage.Running(world, household, house, runner.Object))
                 Accrue(world, rules, household, house, home, i, runner, catalog, 1, nowMs);
         }
 

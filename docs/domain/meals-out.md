@@ -1,6 +1,6 @@
 # Comida de fora: lojas, feira, lanchonete e marmita (#349)
 
-> Para humanos. Código: `MealsOut`, `Groceries` (`Ranked`, `FairDue`), `ShoppingLoader.MealsOut`, `CareerWork`, `WorkplacePlacer`.
+> Para humanos. Código: `MealsOut`, `FairGround`, `Groceries` (`Ranked`, `FairDue`), `ShoppingLoader.MealsOut`, `CareerWork`, `WorkplacePlacer`.
 > Dado: `Shopping.groceries.stores` e `Shopping.mealsOut` em `scenarios/catalog/home-life.json`; `places` 6–9 em `careers.json`;
 > `Workplaces[]` 6–9 em `scenarios/periods/sandbox-casal.json`. Compra da casa: [groceries](groceries.md).
 
@@ -14,7 +14,8 @@ Sem os blocos no dado, o mundo é o de antes, com o mesmo hash.
   A compra grande paga a caminhada de 22 min ao supermercado (preço 2 contra 5); a passada pelo fresco fica no mercado ao lado.
 - `shelfWear` (0,1): o supermercado longe vende o fresco com parte da validade já gasta.
 - **Feira** (`fair`, sábado das 7 às 13): só o fresco (`freshOnly`). Vai a casa a até `nearMin` (15) com menos de `belowDays`
-  (3) dias de fresco, uma vez por feira, e traz até `targetDays` (5). A ida só pelo fresco no sábado cedo espera a feira abrir.
+  (4) dias de fresco, uma vez por feira, e traz até `targetDays` (5). A ida só pelo fresco no sábado cedo espera a feira abrir.
+  Quem vende, a hora de cada casa e o passeio na feira: [street-fair](street-fair.md).
   Ela também espera `topUp.minGapDays` (2) desde a última ida: quem comprou ontem não volta só pelo fresco.
 - `big.earlyHours` (12): a poucas horas de vencer a compra da semana, a casa que sairia só pelo fresco já faz a grande.
 - **O aperto vale em qualquer loja** (#350): onde não há o básico, a sacola leva a comida até a renda e guarda o das contas que
@@ -47,7 +48,20 @@ Com a fome abaixo de `hungerBelow` (65) e em casa, a pessoa sai para comer por u
 
 ## Lugar sem prédio (`Workplaces[].NoBuilding`)
 Caixa, estoque e preço num ponto do mapa, sem casa construída e sem vaga (`MaxVacancies` 0; o carregador recusa outra coisa).
-A feira tem banca no largo só enquanto está aberta (o cliente ainda não a desenha: #788); os outros ficam fora do mapa, como o escritório da carreira.
+A feira tem banca no largo só enquanto está aberta; os outros ficam fora do mapa, como o escritório da carreira.
+
+## A feira à vista (#788)
+- `fair.stalls` (4): quantas barracas o motor monta (`FairGround`), encostadas nas paredes do largo, do ponto da feira para fora. Nunca
+  em rua, na frente de porta nem na passagem dela; sem parede que chegue, no aberto. É só desenho: 0 ou ausente, o mundo é o mesmo.
+  O alcance é o raio do largo (`CityLayout.SquareRadiusCells`) mais 2.
+- Quem sai para a feira já vai para a barraca com menos gente na hora dela (`GroceryTrip.Stall`) e não troca. O jogador compra na
+  frente de qualquer uma. Dois na mesma mesa ficam lado a lado; o terceiro, atrás (`queue_offsets`, 0,6 m entre corpos).
+- Quem está na parada da ida (`stayMin`) aparece numa barraca, virado para a mesa; a caminho segue fora do mapa. O corpo do jogador
+  não: a cena de fora é que o mostra.
+- Contrato, aditivo: `livingState.fairs` no retrato da cidade; `fairUpserts` e `fairRemoved` no delta (`stalls[].cell` e `side`, `goods`,
+  `opensAtMs`, `closesAtMs`); a pessoa traz `actionTarget` `stall`.
+- Godot (`fair_stalls.gd`): a feira é um nó e um desenho (malha repartida), sem nada por quadro. A mesa sai 0,4 m da parede e o meio da
+  célula fica livre; quem anda desvia dela pelo índice dos postes.
 
 ## Para o cliente (contrato, aditivo)
 - `reach` da casa (`errands`): verbos `store:<tipo>` (com `quantity`) e `eatout:<tipo>`, um por lugar aberto na chegada e que cabe antes
@@ -74,4 +88,4 @@ A feira tem banca no largo só enquanto está aberta (o cliente ainda não a des
 O tempo com fome não mudou de fato: 0,011 ponto são 18 min somados nas oito pessoas em 14 dias, e 87% dele é de quem está enjoado (antes, 86%).
 Comem mais da despensa porque a pausa do turno deixou de ser de graça; o supermercado e a feira seguram o gasto. Sem luz
 adoece menos gente porque a marmita leva a sobra da véspera antes de ela passar.
-Testes: `MealsOut349Tests`, `client/godot/tests/test_groceries.gd`.
+Testes: `MealsOut349Tests`, `Fair788Tests`, `client/godot/tests/test_groceries.gd`, `test_fair_stalls_788.gd`.

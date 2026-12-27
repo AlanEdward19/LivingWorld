@@ -33,10 +33,12 @@ public sealed class ColdTierArchive
             if (!deadNpc.TryDebitWallet(wallet).IsSuccess)
                 return false;
             world.BurnCirculatingMoney(ctx, wallet, "cold-archive");
+            world.PurchaseTally.ArchivedCoin += wallet.Amount;
         }
 
         _byId[deadNpc.Id.Value] = NpcSummary.From(deadNpc);
         world.RemoveRelationshipsOf(deadNpc.Id); // quem saiu do mundo não deixa par pendurado (AD-127)
+        world.ForgetBooksOf(deadNpc.Id);
         world.RemoveNpc(deadNpc.Id);
         return true;
     }

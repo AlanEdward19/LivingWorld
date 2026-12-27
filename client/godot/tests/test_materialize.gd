@@ -1,5 +1,6 @@
 extends "res://tests/test_base.gd"
 
+const ActionMenu := preload("res://Scenes/action_menu.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
@@ -36,7 +37,7 @@ func test_an_anonymous_pool_member_offers_to_be_detailed_and_get_never_materiali
 
 	await panel.show_npc(9)
 
-	eq(panel.materialize_button.visible, true, "lod 2 oferece 'Ver em detalhe'")
+	eq(panel.lod, 2, "lod 2 oferece 'Ver em detalhe'")
 	eq(panel.pooled_note.visible, true)
 	check("anônima" in panel.pooled_note.text, panel.pooled_note.text) # #593: "Esta pessoa ainda é anônima"
 	eq(transport.calls, ["GET /npcs/9"], "só o GET, que nunca materializa")
@@ -50,24 +51,22 @@ func test_materialized_and_archived_npcs_do_not_show_the_button() -> void:
 	var panel := _panel(transport)
 
 	await panel.show_npc(1)
-	eq(panel.materialize_button.visible, false, "detalhado: sem botão")
+	eq(panel.lod, 0, "detalhado")
 	await panel.show_npc(2)
-	eq(panel.materialize_button.visible, false, "arquivado: sem botão")
+	eq(panel.lod, 1, "arquivado")
 	panel.free()
 
 
-func test_pressing_the_button_posts_materialize_and_shows_the_full_sheet() -> void:
+func test_materializing_posts_once_and_shows_the_full_sheet() -> void:
 	var transport := _transport()
 	var panel := _panel(transport)
 	await panel.show_npc(9)
 
-	panel.materialize_button.pressed.emit()
-	await Engine.get_main_loop().process_frame
+	await panel.materialize()
 
 	eq(transport.calls, ["GET /npcs/9", "POST /npcs/9/materialize"], "comando explícito, uma vez")
 	eq(panel._title.text, "Ana de Verdade", "a ficha completa substitui a anônima")
 	eq(panel.lod, 0)
-	eq(panel.materialize_button.visible, false)
 	eq(panel.pooled_note.visible, false)
 	await panel.materialize()
 	eq(transport.count_calls("POST /npcs/9/materialize"), 1, "já detalhado: não repete")
@@ -89,7 +88,7 @@ func test_materialize_errors_warn_and_keep_the_anonymous_sheet() -> void:
 	eq(warnings.size(), 2, "cada falha avisa")
 	check("não existe mais" in warnings[0], warnings[0])
 	check("erro 500" in warnings[1], warnings[1])
-	eq(panel.materialize_button.visible, true, "segue podendo tentar de novo")
+	eq(panel.lod, 2, "segue podendo tentar de novo")
 	eq(panel._title.text, "Pessoa anônima")
 	panel.free()
 
@@ -141,16 +140,6 @@ class SlowTransport extends "res://tests/fake_transport.gd":
 		return await super.request(method, path, body, extra_headers)
 
 
-func _find_button(node: Node, text: String) -> Button:
-	for child in node.get_children():
-		if child is Button and child.text == text:
-			return child
-		var found := _find_button(child, text)
-		if found != null:
-			return found
-	return null
-
-
 func test_the_app_wires_the_button_and_the_warning_toast() -> void:
 	var transport := _transport()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
@@ -164,7 +153,9 @@ func test_the_app_wires_the_button_and_the_warning_toast() -> void:
 	await app.start(transport, false)
 
 	await app.select_npc(9)
-	_find_button(app.npc_panel, "Ver em detalhe").pressed.emit()
+	eq(app.inspector.main_button.text, "Ver em detalhe", "a ação principal do anônimo")
+	eq(ActionMenu.ids(app.inspector.actions_now()), ["materialize", "follow", "close"], "e nada do que só vale para quem já é conhecido")
+	app.inspector.main_button.pressed.emit()
 	await tree.process_frame
 	eq(app.npc_panel.lod, 0, "o botão do app materializa")
 
@@ -183,15 +174,10 @@ func test_an_anonymous_sheet_hides_the_meaningless_blocks_and_names_it_anonymous
 	eq(panel._title.text, "Pessoa anônima", "sem nome real: título anônimo")
 	eq(panel._subtitle.text, "faz parte da multidão da cidade")
 	eq(panel._grid.visible, false, "sem barras de necessidades inventadas")
-	eq(panel._details.visible, false)
-	for control in panel._sheet_only:
-		eq(control.visible, false, "botão de NPC detalhado fica oculto no anônimo: " + str(control))
-	eq(panel.trades_button.visible, false)
+	eq(panel.details.visible, false)
 
 	await panel.materialize()
 	eq(panel._grid.visible, true, "materializado: barras voltam")
-	for control in panel._sheet_only:
-		eq(control.visible, true, "botões voltam: " + str(control))
 	eq(panel._title.text, "Ana de Verdade")
 	panel.free()
 
@@ -210,18 +196,19 @@ func test_the_city_sheet_offers_to_meet_an_anonymous_resident_and_opens_its_shee
 	var indicators := {"population": 1, "wealth": 1, "health": 1, "inequality": 0.1, "economy": 1, "housing": 1}
 
 	app.city_panel.show_city({"id": "c", "name": "Alfa", "indicators": indicators, "pendingResidentIds": []})
-	eq(app.city_panel.anonymous_button.visible, false, "sem moradores anônimos: sem botão")
+	app.inspector.current = {"kind": "city", "id": "c"}
+	app.inspector.visible = true
+	check(not "anonymous" in ActionMenu.ids(app.inspector.actions_now()), "sem moradores anônimos: nada a oferecer")
 	app.city_panel.show_city({"id": "c", "name": "Alfa", "indicators": indicators, "pendingResidentIds": [{"value": 9}, {"value": 10}]})
-	eq(app.city_panel.anonymous_button.visible, true)
-	check("2 moradores anônimos" in app.city_panel.anonymous_button.text, app.city_panel.anonymous_button.text)
+	var offer: String = ActionMenu.find(app.inspector.actions_now(), "anonymous").text
+	check("2 moradores anônimos" in offer, offer)
 
-	app.city_panel.anonymous_button.pressed.emit()
+	await app.inspector.choose("anonymous")
 	await tree.process_frame
 	await tree.process_frame
 
 	check(transport.calls.has("GET /npcs/9"), "abre a ficha do primeiro morador anônimo: " + str(transport.calls))
-	eq(app.npc_panel.lod, 2)
-	eq(app.npc_panel.materialize_button.visible, true, "e daí é só 'Ver em detalhe'")
+	eq(app.npc_panel.lod, 2, "e daí é só 'Ver em detalhe'")
 	app.queue_free()
 
 
@@ -246,5 +233,5 @@ func test_the_technologies_button_stays_hidden_for_an_anonymous_resident() -> vo
 	await tree.process_frame
 
 	check(transport.calls.has("GET /cultures/1/technologies"), "a cultura foi consultada")
-	eq(app.npc_panel.tech_button.visible, false, "a cultura tem tecnologias, mas o morador anônimo não mostra o botão")
+	eq(app.npc_panel.has_technologies, false, "a cultura tem tecnologias, mas o morador anônimo não mostra o botão")
 	app.queue_free()

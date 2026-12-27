@@ -120,6 +120,10 @@ public static class PeriodDynamicsLoader
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].Name: campo inválido");
             if (!TryGetOptionalString(item, "NameFemale", out var nameFemale))
                 return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].NameFemale: campo inválido");
+            if (CatalogName.Problem(name) is { } wrong)
+                return Result<IReadOnlyList<ProfessionBias>>.Fail($"Dynamics.ProfessionBiases[].Name: {wrong}");
+            if (CatalogName.Problem(nameFemale) is { } wrongFemale)
+                return Result<IReadOnlyList<ProfessionBias>>.Fail($"Dynamics.ProfessionBiases[].NameFemale: {wrongFemale}");
             int? outfit = null;
             if (item["Outfit"] is not null)
             {
@@ -155,6 +159,8 @@ public static class PeriodDynamicsLoader
                 return Result<IReadOnlyList<SkillBias>>.Fail("Dynamics.SkillBiases[].Weight: deve ser maior que zero");
             if (!TryGetOptionalString(item, "Name", out var name))
                 return Result<IReadOnlyList<SkillBias>>.Fail("Dynamics.SkillBiases[].Name: campo inválido");
+            if (CatalogName.Problem(name) is { } wrong)
+                return Result<IReadOnlyList<SkillBias>>.Fail($"Dynamics.SkillBiases[].Name: {wrong}");
 
             biases.Add(new SkillBias(skillId, weight, name));
         }

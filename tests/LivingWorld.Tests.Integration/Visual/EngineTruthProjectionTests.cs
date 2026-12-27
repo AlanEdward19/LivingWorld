@@ -73,7 +73,7 @@ public sealed class EngineTruthProjectionTests
         var household = world.Households.Where(h => h.Dwelling is not null && h.Members.Count > 0).OrderBy(h => h.Id.Value).First();
         var members = household.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive).ToList();
         long tick = world.CurrentDate.TotalHours;
-        foreach (var npc in members) { npc.MoveTo(household.Location, tick); npc.SetCurrentAction(ActionType.Sleep, tick); }
+        foreach (var npc in members) { npc.ExitBuilding(); npc.MoveTo(household.Location, tick); npc.SetCurrentAction(ActionType.Sleep, tick); } // o corpo sai de onde estava
         bool Lit() => LivingScopeProjector.Build(world, scope).BuildingStates.Single(b => b.BuildingId == household.Dwelling!.Value.Value).Lit;
 
         Assert.True(ObservableProjector.IsNight(world));
@@ -82,6 +82,43 @@ public sealed class EngineTruthProjectionTests
         Assert.True(Lit());
         members[0].MoveTo(new CellCoord(household.Location.X + 3, household.Location.Y), tick);
         Assert.False(Lit());
+    }
+
+    /// <summary>#540: a visita acordada também acende a casa de quem dorme; antes só o morador e o empregado contavam.</summary>
+    [Fact]
+    public void A_visitor_awake_lights_the_house_of_people_who_sleep()
+    {
+        var (world, clock, scope) = Running(7, 20, 20);
+        clock.Run(world, (22 - world.CurrentDate.TotalHours % 24 + 24) % 24);
+        var household = world.Households.Where(h => h.Dwelling is not null && h.Members.Count > 0).OrderBy(h => h.Id.Value).First();
+        long tick = world.CurrentDate.TotalHours;
+        foreach (var npc in world.AliveNpcIndex.Alive.ToList()) npc.SetCurrentAction(ActionType.Sleep, tick);
+        bool Lit() => LivingScopeProjector.Build(world, scope).BuildingStates.Single(b => b.BuildingId == household.Dwelling!.Value.Value).Lit;
+        Assert.False(Lit());
+
+        var visitor = world.AliveNpcIndex.Alive.First(n => !household.Members.Contains(n.Id));
+        visitor.ExitBuilding(); // o corpo sai da casa dele
+        visitor.MoveTo(household.Location, tick);
+        visitor.SetCurrentAction(ActionType.Idle, tick);
+        Assert.True(Lit());
+    }
+
+    /// <summary>#540: a janela acende pelo minuto do pôr do sol, não pela hora cheia: ao escurecer às 17 h e pouco a rua ficava até 59 min com todas pretas.</summary>
+    [Fact]
+    public void Windows_light_up_at_the_minute_it_gets_dark()
+    {
+        var (world, clock, _) = Running(7, 20, 20);
+        double sunset = 12 + world.Weather!.DaylightMinutes / 120.0;
+        clock.Run(world, ((int)sunset - world.CurrentDate.TotalHours % 24 + 24) % 24);
+        sunset = 12 + world.Weather!.DaylightMinutes / 120.0;
+        Assert.InRange(sunset % 1, 0.05, 0.9); // o pôr cai no meio da hora (senão o teste não prova nada)
+        Assert.False(LivingWorld.Simulation.Objects.HomeTending.IsDark(world), "a hora cheia ainda é dia");
+
+        const int step = 60_000;
+        clock.Run(world, (long)Math.Ceiling(sunset % 1 * 60) + 1, step);
+
+        Assert.False(LivingWorld.Simulation.Objects.HomeTending.IsDark(world), "e segue dia pela hora cheia");
+        Assert.True(ObservableProjector.IsNight(world));
     }
 
     [Fact]
@@ -111,6 +148,7 @@ public sealed class EngineTruthProjectionTests
             foreach (var visual in state.Npcs.Where(n => n.Route is { Count: > 0 }))
             {
                 var npc = world.FindNpc(visual.Id)!;
+                npc = LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(world, npc) ?? npc; // #201: a pequena no colo faz o caminho de quem a leva
                 Assert.NotNull(visual.IntentTarget);
                 Assert.Matches("^(workplace|household|building|npc|city|water|site|leaving):.+$", visual.IntentTarget!);
                 Assert.Equal(BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, markets), visual.IntentTarget);

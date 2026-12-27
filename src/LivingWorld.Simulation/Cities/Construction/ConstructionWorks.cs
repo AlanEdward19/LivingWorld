@@ -65,7 +65,7 @@ internal static class ConstructionWorks
                 world?.RecordResourceProduced(new LivingWorld.Domain.Geography.ResourceType(resource), units); // volta ao largo
             }
         project.MaterialOnSite = null;
-        project.Hauls = null;
+        if (world is not null) LivingWorld.Simulation.Cities.Works.QueueHaul.Release(world, city, project); else project.Hauls = null;
     }
 
     internal static void Done(WorldState world, TickContext ctx, City city, ConstructionProject project, Building built)

@@ -7,10 +7,10 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Cosmos;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 
 namespace LivingWorld.Api.Visual.Observable;
@@ -38,11 +38,12 @@ public sealed class ObservableContext
                 _infections[infection.Npc.Value] = infection;
         if (world.Invention is not { } ledger) return;
         foreach (var load in ledger.Carried)
-            (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
+            if (load.Owner < LivingWorld.Simulation.Invention.Hands.Laid) // #1228: o que ficou pousado em casa não se vê com a pessoa
+                (_carried.TryGetValue(load.NpcId, out var list) ? list : _carried[load.NpcId] = []).Add(load);
         if (ledger.Held is { } held)
             foreach (var h in held)
             {
-                _held[h.NpcId] = h.ItemId;
+                if (!_held.ContainsKey(h.NpcId)) _held[h.NpcId] = ledger.HeldBy(h.NpcId); // #176: com mais de um item, o recipiente
                 _holderByItem[h.ItemId] = h.NpcId;
             }
         foreach (var item in ledger.Items) _items[item.Id] = item;
@@ -75,6 +76,10 @@ public static class ObservableProjector
 
     public static NpcObservable Npc(ObservableContext ctx, Npc npc) => Npc(ctx, npc, null);
 
+    /// <summary>#47: só na troca de peça (a mesma peça reaproveita a anterior): o design é imutável, a pose também.</summary>
+    private static HeldObjectVisual HeldVisual(WorldState world, long item, int design) =>
+        new(item, design, LivingWorld.Simulation.Invention.DesignObjects.Of(world, design)?.UsePoints[0].Name);
+
     /// <summary>AD-172: com o observável do tick anterior, devolve o mesmo registro quando nada visível mudou (e reaproveita as
     /// partes que não mudaram): sem alocar por NPC parado e o diff compara por referência.</summary>
     public static NpcObservable Npc(ObservableContext ctx, Npc npc, NpcObservable? previous)
@@ -92,7 +97,7 @@ public static class ObservableProjector
         HeldObjectVisual? held = ctx.HeldOf(npc.Id.Value) is { } itemId
             ? previous?.Held is { } h && h.ItemId == itemId && h.DesignId == (ctx.Item(itemId)?.DesignId ?? 0)
                 ? h
-                : new HeldObjectVisual(itemId, ctx.Item(itemId)?.DesignId ?? 0)
+                : HeldVisual(world, itemId, ctx.Item(itemId)?.DesignId ?? 0)
             : null;
         IllnessVisual? illness = ctx.InfectionOf(npc.Id.Value) is { } infection
             ? previous?.Illness is { } i && i.DiseaseId == infection.Disease && i.Symptomatic == infection.Symptomatic
@@ -111,7 +116,9 @@ public static class ObservableProjector
         string? dominant = Dominant(emotions) ?? LivingWorld.Simulation.Objects.MoodMechanic.FaceOf(world, npc, world.CurrentDate.TotalMilliseconds); // #262: sem emoção da psique, o rosto vem do humor
         var outfit = OutfitOf(world, npc, previous?.Outfit);
         var body = BodyOf(world, npc, previous?.Body);
-        if (previous is not null && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
+        var thrown = LivingWorld.Api.Visual.Catalogs.ThrownVisual.Of(world, npc, previous?.Thrown); // #1191
+        bool? blur = LivingWorld.Simulation.Players.HighSpeed.Blurred(world, npc) ? true : null; // #1163
+        if (previous is not null && previous.Blur == blur && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm
             && previous.GrowthFraction == growth && previous.ProfessionId == npc.Profession.Id && previous.Name == npc.Name
@@ -119,7 +126,7 @@ public static class ObservableProjector
             return previous;
         return new NpcObservable(
             npc.Name, sex, age, lifeStage, npc.Profession.Id, profession, heightCm, growth,
-            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body);
+            pregnancy, illness, emotions, dominant, mourning, carried, held, combat, outfit, body, thrown, blur);
     }
 
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
@@ -266,23 +273,19 @@ public static class ObservableProjector
 
     /// <summary>Função, dono, moradores, trabalhadores e estoque resumido dos prédios visíveis de uma cidade. AD-172: uma passada pelas
     /// casas e oficinas, sem LINQ por prédio; com o registro do tick anterior (<paramref name="previousOf"/>), o prédio que não mudou
-    /// devolve o mesmo registro e as listas iguais são reaproveitadas.</summary>
+    /// devolve o mesmo registro e as listas iguais são reaproveitadas. #921: quem só quer o nome do prédio não pergunta da janela
+    /// (<paramref name="windows"/> falso: <c>Lit</c> sai falso).</summary>
     public static IReadOnlyList<BuildingStateVisual> BuildingStates(
-        ObservableContext ctx, IReadOnlyList<Building> visible, Func<long, BuildingStateVisual?>? previousOf = null)
+        ObservableContext ctx, IReadOnlyList<Building> visible, Func<long, BuildingStateVisual?>? previousOf = null, bool windows = true)
     {
         if (visible.Count == 0) return [];
         var world = ctx.World;
-        var homesOf = new Dictionary<BuildingId, List<Household>>(visible.Count);
         var workplaceOf = new Dictionary<BuildingId, Workplace?>(visible.Count);
         foreach (var building in visible)
         {
-            homesOf.TryAdd(building.Id, null!);
             workplaceOf.TryAdd(building.Id, null);
         }
 
-        foreach (var household in world.Households)
-            if (household.Dwelling is { } dwelling && homesOf.TryGetValue(dwelling, out var list))
-                (list ?? (homesOf[dwelling] = new List<Household>(2))).Add(household);
         foreach (var workplace in world.Workplaces)
             if (workplace.Building is { } at && workplaceOf.TryGetValue(at, out var current)
                 && (current is null || workplace.Id.Value < current.Id.Value))
@@ -290,7 +293,7 @@ public static class ObservableProjector
 
         var recipes = world.CityCatalog.BuildingRecipes;
         var result = new BuildingStateVisual[visible.Count];
-        bool night = IsNight(world);
+        bool night = windows && IsNight(world); // de dia nenhuma janela acende: não olha ninguém
         var householdIds = new List<long>();
         var residents = new List<long>();
         var workers = new List<long>();
@@ -299,9 +302,8 @@ public static class ObservableProjector
         {
             var building = visible[index];
             var previous = previousOf?.Invoke(building.Id.Value);
-            var homes = homesOf[building.Id];
-            if (homes is { Count: > 1 }) homes.Sort((x, y) => x.Id.Value.CompareTo(y.Id.Value));
-            int homeCount = homes?.Count ?? 0;
+            var homes = world.HouseholdsIn(building.Id); // #921: pelo índice do motor (a família da casa antes do hóspede, #931), não uma passada pelas casas do mundo a cada ficha
+            int homeCount = homes.Count;
             var workplace = workplaceOf[building.Id];
             recipes.TryGetValue(building.BuildingTypeId, out var recipe);
             string? living = recipe?.Lodging is not null ? "lodging"
@@ -322,7 +324,7 @@ public static class ObservableProjector
             long pantry = 0;
             for (int i = 0; i < homeCount; i++)
             {
-                householdIds.Add(homes![i].Id.Value);
+                householdIds.Add(homes[i].Id.Value);
                 foreach (var member in homes[i].Members) residents.Add(member.Value);
                 foreach (var units in homes[i].Stock.Values) pantry += units;
             }
@@ -340,40 +342,30 @@ public static class ObservableProjector
             string? typeName = ctx.Names.BuildingType(building.BuildingTypeId);
             string? locationName = workplace is null ? null : ctx.Names.LocationType(workplace.LocationType.Id);
             bool closed = workplace?.Closed ?? false;
-            bool lit = night && SomeoneAwakeInside(world, homes, homeCount, workplace);
+            // #171: a casa de família mostra o dono dela; −1 (a comuna) sai sem dono
+            long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
+            bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building));
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
                 && previous.BuildingTypeId == building.BuildingTypeId && previous.TypeName == typeName && previous.Function == function
                 && previous.WorkplaceId == workplace?.Id.Value && previous.LocationTypeId == workplace?.LocationType.Id
-                && previous.LocationTypeName == locationName && previous.OwnerId == workplace?.Owner?.Value
+                && previous.LocationTypeName == locationName && previous.OwnerId == ownerId
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
-                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, workplace?.Owner?.Value,
+                    workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
                     households, people, staff, lines, pantry, closed, lit);
         }
 
         return result;
     }
 
-    /// <summary>AD-189: depois do pôr e antes do nascer do sol do dia (hora solar, a luz do tempo do motor); sem o tempo, nunca.</summary>
-    public static bool IsNight(WorldState world) => LivingWorld.Simulation.Objects.HomeTending.IsDark(world); // #258: a mesma conta do NPC que acende a luz
-
-    /// <summary>AD-189: alguém acordado dentro: morador vivo na célula da casa sem estar dormindo, ou trabalhador na oficina.</summary>
-    private static bool SomeoneAwakeInside(WorldState world, List<Household>? homes, int homeCount, Workplace? workplace)
-    {
-        for (int i = 0; i < homeCount; i++)
-            foreach (var member in homes![i].Members)
-                if (world.FindNpc(member) is { IsAlive: true } npc && npc.CurrentLocation == homes[i].Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        if (workplace is not null)
-            foreach (var employee in workplace.Employees)
-                if (world.FindNpc(employee) is { IsAlive: true } npc && npc.CurrentLocation == workplace.Location && npc.CurrentAction != ActionType.Sleep)
-                    return true;
-        return false;
-    }
+    /// <summary>AD-189: escuro dentro de casa agora, com minutos (a mesma conta da luz que acende sozinha, #274): de um pouco antes do pôr até um pouco depois do
+    /// nascer do sol do dia; sem o tempo, nunca. #540: pela hora cheia, a rua ficava até 59 min no escuro com todas as janelas pretas.</summary>
+    public static bool IsNight(WorldState world) =>
+        LivingWorld.Simulation.Objects.RoomLighting.IsDarkIndoors(world, (world.ObjectCatalog?.Needs?.AutoLight ?? new LivingWorld.Domain.Objects.AutoLightRules()).DarkMarginMin);
 
     /// <summary>A lista anterior quando tem o mesmo conteúdo; senão uma nova (vazia compartilhada).</summary>
     private static IReadOnlyList<long> Reuse(IReadOnlyList<long>? previous, List<long> current)
@@ -497,7 +489,7 @@ public static class ObservableProjector
 
     public static IReadOnlyList<LeavingVisual> Leavings(ObservableContext ctx, Func<CellCoord, bool> inScope) =>
         ctx.World.Invention?.Leavings is { } leavings
-            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y))).Select(l => Leaving(ctx, l)).ToList()
+            ? leavings.Where(l => inScope(new CellCoord(l.X, l.Y)) || Landings.FellMs(ctx.World, l.Id) is not null).Select(l => Leaving(ctx, l)).ToList()
             : [];
 
     public static LeavingVisual Leaving(ObservableContext ctx, Leaving l)
@@ -507,7 +499,8 @@ public static class ObservableProjector
             l.Id, new CellCoord(l.X, l.Y), l.DeadId, l.HouseholdId >= 0 ? l.HouseholdId : null,
             l.HeirHouseholdId >= 0 ? l.HeirHouseholdId : null, l.Tick, units,
             l.ItemId != 0 ? l.ItemId : null, l.ItemId != 0 ? ctx.Item(l.ItemId)?.DesignId : null,
-            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null);
+            l.FetcherId >= 0 ? l.FetcherId : null, l.CarrierId >= 0 ? l.CarrierId : null)
+        { FellMs = Landings.FellMs(ctx.World, l.Id) };
     }
 
     /// <summary>Peças inventadas da cidade em uso ou posse (não vencidas).</summary>
@@ -533,10 +526,9 @@ public static class ObservableProjector
     {
         var date = world.CurrentDate;
         int monthsPerSeason = Math.Max(1, world.Calendar.MonthsPerYear / 4);
-        int season = date.Month / monthsPerSeason;
-        if (world.ClimateRules.Weather is { LatitudeDeg: < 0 }) season = (season + 2) % 4; // #269: no hemisfério sul janeiro é verão (a luz do dia do motor já segue a latitude)
+        int season = world.SeasonDate().Month / monthsPerSeason; // #269: no hemisfério sul janeiro é verão
         int region = world.Map.TryGetCell(cell, out _) ? world.Map.RegionOf(cell).Value : -1;
-        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == date.Year)?.FactorMilli ?? 1000;
+        int factor = world.ClimateYears.LastOrDefault(y => y.Region.Value == region && y.Year == world.ClimateYearOf(date.TotalHours))?.FactorMilli ?? 1000;
         double temperature = world.Map.TryGetCell(cell, out _)
             ? Half(EnvironmentTemperatureMechanic.EffectiveTemperature(world, cell, date.TotalHours))
             : 0;
@@ -631,7 +623,7 @@ public static class ObservableProjector
     {
         var global = Climate(world, new CellCoord(world.Map.Width / 2, world.Map.Height / 2));
         long tick = world.CurrentDate.TotalHours;
-        long year = world.CurrentDate.Year;
+        long year = world.ClimateYearOf(tick);
         var regions = world.Map.Regions.Where(r => r.Cells.Count > 0).OrderBy(r => r.Id.Value).Select(region =>
         {
             var center = region.Cells.OrderBy(c => c.X).ThenBy(c => c.Y).First();

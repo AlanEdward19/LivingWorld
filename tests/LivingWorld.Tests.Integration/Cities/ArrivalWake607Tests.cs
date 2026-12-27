@@ -40,4 +40,36 @@ public class ArrivalWake607Tests
         int worst = overdue.Count == 0 ? 0 : overdue.Values.Max();
         Assert.True(worst <= 1, $"{overdue.Values.Count(n => n > 1)} de {trips.Count} idas paradas no fim da perna, a pior por {worst * StepMs / 60_000} min"); // 1: o passo em que o motivo mudou no caminho
     }
+
+    /// <summary>#151: quem conduz a mudança de cidade chega antes de a passada da hora cheia concluir a mudança. Nesse meio-tempo todo destino é o da mudança, onde a pessoa já está: quem quer ir trabalhar espera ali,
+    /// em vez de ficar "em viagem" parada até o próximo despertar.</summary>
+    [Fact]
+    public void Who_reaches_the_new_city_before_the_move_is_done_waits_there()
+    {
+        var (world, clock) = MenuWorlds.Load("cidade-media", 7);
+        clock.Run(world, 24 * 10);
+        while (world.CurrentDate.Hour != 9) clock.Run(world, 1);
+        clock.Run(world, 1, StepMs);
+        var movers = new List<LivingWorld.Domain.Population.Npc>();
+        foreach (var npc in world.AliveNpcIndex.Alive.ToList())
+        {
+            if (npc.CurrentAction != ActionType.Work || npc.Employer is not { } work || npc.Household is not { } home || world.FindCity(npc.City) is not { } city) continue;
+            if (world.FindWorkplace(work)!.Location == city.Location || movers.Any(m => m.Household == home)) continue;
+            world.FindHousehold(home)!.BeginRelocation(city.Id);
+            npc.MoveTo(city.Location, world.CurrentDate.TotalHours);
+            npc.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
+            world.ReplaceNpcWakeAtMs(npc.Id.Value, world.CurrentDate.TotalMilliseconds + StepMs);
+            movers.Add(npc);
+        }
+        Assert.True(movers.Count >= 5, $"só {movers.Count} de mudança");
+
+        for (int s = 0; s < 1000; s++) // antes da hora cheia, que conclui a mudança
+        {
+            clock.Run(world, 1, StepMs);
+            Assert.All(movers, npc => Assert.False(npc.CurrentAction == ActionType.Travel && world.FindCity(npc.City)!.Location == npc.CurrentLocation
+                && (npc.TravelLegTo is null || npc.TravelLegTo == npc.CurrentLocation), $"{npc.Id.Value} em viagem para {npc.TravelPurpose} sem sair do lugar"));
+        }
+        while (world.CurrentDate.Hour != 11) clock.Run(world, 1, StepMs);
+        Assert.Contains(movers, npc => npc.CurrentAction == ActionType.Work); // concluída a mudança, o dia segue
+    }
 }

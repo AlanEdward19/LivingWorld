@@ -123,6 +123,40 @@ func test_two_sleepers_take_different_beds_in_npc_id_order() -> void:
 	view.free()
 
 
+## #516: com a mobília posta pelo motor, cada um deita na peça em que o motor o pôs, não na primeira da fila.
+func test_each_sleeper_lies_in_the_bed_the_engine_put_them_in() -> void:
+	var objects := _objects([_point("sleep")])
+	objects.furniture = [{"id": "bed", "variation": 0, "floor": 0, "cell": {"x": 2, "y": 2}, "facing": 0}, {"id": "bed", "variation": 0, "floor": 0, "cell": {"x": 4, "y": 4}, "facing": 0}]
+	var early := _occupant(4, SLEEP, "bed")
+	early.localCell = {"x": 4, "y": 4}
+	var late := _occupant(9, SLEEP, "bed")
+	late.localCell = {"x": 2, "y": 2}
+	var view := _view(objects, [early, late])
+	check(view.occupant_nodes[4].position.is_equal_approx(view._use_slots["bed"][1].base + Vector3(0.0, 0.05, 0.3)), "o de menor id na 2ª cama, a dele")
+	check(view.occupant_nodes[9].position.is_equal_approx(view._use_slots["bed"][0].base + Vector3(0.0, 0.05, 0.3)), "o outro na 1ª")
+	view.free()
+
+
+## #516: a cama posta depois do retrato da casa pede a releitura, uma vez só (se o motor deitou a pessoa no chão, a casa não é relida a cada passo).
+func test_a_bed_the_view_does_not_have_asks_for_the_house_once() -> void:
+	var objects := _objects([_point("sleep")])
+	objects.catalog[0]["model"] = {"kind": "bed", "sizeM": [1.0, 1.0, 0.5]}
+	objects.furniture = [{"id": "bed", "variation": 0, "floor": 0, "cell": {"x": 2, "y": 2}, "facing": 0}]
+	var known := _occupant(4, SLEEP, "bed")
+	known.localCell = {"x": 2, "y": 2}
+	var view := _view(objects, [known])
+	var asked := [0]
+	view.furniture_outdated.connect(func(): asked[0] += 1)
+	view.set_occupants([known])
+	eq(asked[0], 0, "a cama está na tela")
+	var newcomer := _occupant(9, SLEEP, "bed")
+	newcomer.localCell = {"x": 4, "y": 4}
+	view.set_occupants([known, newcomer])
+	view.set_occupants([known, newcomer])
+	eq(asked[0], 1, "a cama nova pede a casa de novo, uma vez")
+	view.free()
+
+
 func test_a_third_sleeper_wraps_around_to_the_first_bed() -> void:
 	var view := _view(_objects([_point("sleep")]), [_occupant(1, SLEEP, "bed"), _occupant(2, SLEEP, "bed"), _occupant(3, SLEEP, "bed")])
 	check(view.occupant_nodes[3].position.is_equal_approx(view.occupant_nodes[1].position), "sem cama sobrando, volta à primeira")

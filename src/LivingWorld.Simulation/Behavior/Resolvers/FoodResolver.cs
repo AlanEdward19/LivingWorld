@@ -11,6 +11,7 @@ public static class FoodResolver
     public static ResourceType ResolveMeal(WorldState world, Household household)
     {
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        if (world.EconomyRules.FreshIn(household.Stock) > 0) return new ResourceType(world.EconomyRules.FreshFoodResourceId); // #176: o que estraga primeiro se come primeiro
         // #258: a refeição pronta do catálogo (a que sacia mais que a comida crua) vem antes, se a despensa a tem
         if (world.ObjectCatalog is { } objects && Objects.HomeTending.Applies(world))
         {

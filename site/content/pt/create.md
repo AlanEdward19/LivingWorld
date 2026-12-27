@@ -1,0 +1,68 @@
+title: Crie o seu mundo
+nav: Criar um mundo
+desc: Some ofícios, objetos, poderes e céus a um mundo com um único arquivo JSON. Não precisa programar.
+---
+## O que é um pacote
+
+Um pacote é um arquivo que soma conteúdo a um mundo na hora de criá-lo. Ele pode trazer objetos, ofícios, clima, um sistema solar ou poderes, com os efeitos e as formas que os acompanham. Pacote não leva mapa nem moradores. Isso vem do lugar que você escolhe em **Novo mundo**.
+
+Um pacote combina os efeitos que o motor já conhece. Um tipo de efeito totalmente novo ainda pede código.
+
+## Seu primeiro pacote
+
+Este conta a história de uma concha que escolhe alguém. A água obedece a essa pessoa, e a maré alta muda o corpo dela.
+
+1. Na pasta do projeto, crie `scenarios/packs/guarda-da-mare/pack.json`.
+2. Cole o arquivo completo que está no [guia dos mundos de poder](repo:docs/domain/hero-packs.md).
+3. Abra o jogo, escolha **Novo mundo** e marque o pacote no primeiro passo.
+4. Crie o mundo e entre em alguém da família mais antiga. A concha chega na primeira hora cheia, então acelere o tempo.
+5. Segure **X** e aperte um número para usar um poder.
+
+## Anatomia de um poder
+
+Esta é a lança de água daquele arquivo:
+
+```
+{ "Id": "lanca-de-agua", "Source": "concha", "Mode": "Active", "Reliability": "Guaranteed",
+  "Effects": ["combat.projectile:agua:28:35:12"],
+  "Costs": ["energy.spend:6"],
+  "Manifestations": ["água que obedece"],
+  "Energy": { "Max": 1, "MasteryPerUse": 2 },
+  "Cast": { "EffectId": "agua-voa", "WindupMs": 200, "DurationMs": 500, "CooldownMs": 800 } }
+```
+
+| Campo | O que decide |
+|---|---|
+| `Source` | De onde vem o poder. Qualquer texto que você quiser |
+| `Mode` | Sempre ligado, ou usado de propósito |
+| `Effects` | O que ele faz, da lista que o motor conhece |
+| `Costs` | O que cada uso consome |
+| `Manifestations` | O que os outros veem, para a cultura poder reagir |
+| `Energy` | A reserva e quanta prática cada uso dá |
+| `Cast` | Preparo, duração e descanso, e qual efeito visual aparece |
+
+## Transforme em história
+
+| Você quer | Use |
+|---|---|
+| Que alguém receba o poder | Um objeto em `Origins.Artifacts` |
+| Um rival de sangue | `Genetics` no poder, com frequência baixa |
+| Um lugar que muda quem vive perto | `Origins.Emitters` e `Origins.Exposures` |
+| Um ponto fraco | `IntrinsicVulnerabilities` |
+| Uma forma que se conquista | `Forms` com `Learn`: treino, emoção ou contato |
+| Uma cidade que reage | `CulturalResponses` |
+
+## Confira sem abrir o jogo
+
+Este comando carrega o pacote, roda um dia e mostra o resultado. Pacote com erro é recusado, com o nome do campo errado.
+
+```
+dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 scenarios/packs/guarda-da-mare/pack.json
+```
+
+## Referência completa
+
+- [Formato do pacote](repo:docs/domain/packs.md): todas as regras e limites
+- [Mundos de poder](repo:docs/domain/hero-packs.md): os quatro prontos e um quinto, completo
+- [Os pacotes que vêm com o jogo](repo:scenarios/packs)
+- [Escrever um período inteiro](repo:docs/domain/period-authoring.md)

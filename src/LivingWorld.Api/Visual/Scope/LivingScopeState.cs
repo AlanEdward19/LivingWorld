@@ -66,6 +66,11 @@ public sealed record NpcVisual(
     /// prédio colado; ausente quando a rota toda é pelo chão.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? RouteOver { get; init; }
+
+    /// <summary>#653: os cantos do caminho da entrada do lugar de trabalho até o posto (<see cref="Location"/>), em ordem; ausente = está junto dela. O
+    /// cliente anda por elas ao chegar e volta por elas ao sair: sem isto, ia em linha reta por dentro de prédio e de gente.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<CellCoord>? PostRoute { get; init; }
 }
 public sealed record CityVisual(
     CityId Id, string Name, CellCoord Location, long Population, CellBounds Bounds,
@@ -91,6 +96,9 @@ public sealed record BuildingVisual(
     /// <summary>AD-184: obra em curso neste lote (canteiro): o prédio ainda não existe, ninguém mora nem trabalha nele. Nulo = pronto.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Simulation.Cities.Works.WorkView? Work { get; init; }
+    /// <summary>#195: esta é a casa de quem fundou a cidade (id da pessoa). Ausente nas outras.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HouseOfFounderId { get; init; }
     /// <summary>ADR-0073: quanto da estrutura está destruído, em milésimos (0 = inteiro, e o campo não vai).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int DamagePm { get; init; }
@@ -132,6 +140,9 @@ public sealed record LivingScopeState(
     public IReadOnlyList<FaunaGroupVisual> FaunaGroups { get; init; } = [];
     public IReadOnlyList<LeavingVisual> Leavings { get; init; } = [];
     public IReadOnlyList<ObjectVisual> Objects { get; init; } = [];
+
+    /// <summary>#1188: os corpos de quem morreu, no chão do escopo, até alguém os levar.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.LyingVisual> Lying { get; init; } = [];
     public ScopeClimateVisual? Climate { get; init; }
 
     /// <summary>AD-176: as ruas de verdade do escopo (Cidade: as dela; Mundo: todas), as mesmas da camada <c>Roads</c>.</summary>
@@ -140,6 +151,19 @@ public sealed record LivingScopeState(
     /// <summary>AD-193: as obras em andamento da cidade em foco (casa, oficina, prédio da fila com lote): canteiro, fração, turma, quem
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];
+
+    /// <summary>#194: os poços e chafarizes da cidade em foco: dono, quem pode tirar, nível e condição. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.WellVisual> Wells { get; init; } = [];
+
+    /// <summary>#788: as feiras de rua abertas agora na cidade em foco (barracas, horário, estoque). Fechada, sai da lista. Mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> Fairs { get; init; } = [];
+
+    /// <summary>#296: o carro de cada casa da cidade em foco: parado na vaga ou numa ida (rota e horários). Sem o carro do dia a dia no dado, e no mundo: vazio.</summary>
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> Cars { get; init; } = [];
+
+    /// <summary>#956: até quantas células da borda o corpo conduzido ainda é desenhado nesta cidade (ver <see cref="Scope.BodyReach"/>).
+    /// Constante: só vai no retrato, nunca no delta, e fica fora da igualdade.</summary>
+    public int BodyReach { get; init; }
 
     /// <summary>AD-172: tick desta foto (fora do JSON e da igualdade). O delta e o redutor avançam os processos lineares pela
     /// diferença entre o tick do delta e este.</summary>
@@ -160,8 +184,12 @@ public sealed record LivingScopeState(
         && FaunaGroups.SequenceEqual(other.FaunaGroups)
         && Leavings.SequenceEqual(other.Leavings)
         && Objects.SequenceEqual(other.Objects)
+        && Lying.SequenceEqual(other.Lying)
         && Roads.SequenceEqual(other.Roads)
         && Works.SequenceEqual(other.Works)
+        && Wells.SequenceEqual(other.Wells)
+        && Fairs.SequenceEqual(other.Fairs)
+        && Cars.SequenceEqual(other.Cars)
         && Equals(Climate, other.Climate);
 
     public override int GetHashCode()
@@ -179,8 +207,12 @@ public sealed record LivingScopeState(
         AddRange(ref hash, FaunaGroups);
         AddRange(ref hash, Leavings);
         AddRange(ref hash, Objects);
+        AddRange(ref hash, Lying);
         AddRange(ref hash, Roads);
         AddRange(ref hash, Works);
+        AddRange(ref hash, Wells);
+        AddRange(ref hash, Fairs);
+        AddRange(ref hash, Cars);
         hash.Add(Climate);
         return hash.ToHashCode();
     }

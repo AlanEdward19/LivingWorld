@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -92,10 +93,19 @@ public static partial class PlayerInteractions
             foreach (var leaving in leavings.OrderBy(l => l.Id))
             {
                 var cell = new CellCoord(leaving.X, leaving.Y);
-                if (leaving.CarrierId >= 0 || Chebyshev(cell, at) > 1) continue;
+                if (leaving.CarrierId >= 0 || Chebyshev(cell, at) > 1 || Cosmos.Landings.StaysPut(world, leaving.Id, npc)) continue;
                 if (Leavings.ClaimKind(world, leaving, npc) is not null) offers.Add(Offer("leaving", leaving.Id, "", ["collect"], cell));
                 else if (steal) offers.Add(Offer("leaving", leaving.Id, "", ["steal"], cell));
             }
+
+        // #697: quem caiu do céu e ninguém achou ainda: levar nos braços, a pé, até uma casa
+        if (inside is null && Cosmos.Landings.Within(world, npc, at) is { Npc: { } fallen } && world.FindNpc(new NpcId(fallen)) is { } child)
+            offers.Add(Offer(FallenKind, fallen, "", ["carry"], child.CurrentLocation));
+        // #201: a pequena que ficou só fora de casa: o mesmo gesto, e a escolha é dele
+        if (StrandedChildren.Within(world, npc, at) is { } lone)
+            offers.Add(Offer(StrandedChildren.OfferKind, lone.Child, "", ["carry"], world.FindNpc(new NpcId(lone.Child))!.CurrentLocation));
+        if (world.Stranded is not null && StrandedChildren.HandOverAt(world, npc, out _) is { } held)
+            offers.Add(Offer(StrandedChildren.OfferKind, held.Child, "", ["handover"], npc.CurrentLocation));
     }
 
     /// <summary>AD-197k: a mobília do prédio onde o corpo está (a casa dele ou a oficina em que trabalha), pelo catálogo de objetos
@@ -106,7 +116,7 @@ public static partial class PlayerInteractions
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
         if (!mine) return;
-        var baseFurnishing = catalog.FurnishingFor(building.BuildingTypeId);
+        var baseFurnishing = catalog.FurnishingFor(building);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
         var pieces = building.Position is not null ? Objects.HomeFurniture.Of(building, catalog) : [];
@@ -116,6 +126,7 @@ public static partial class PlayerInteractions
         for (int i = 0; i < furnishing.Count; i++)
         {
             if (i >= baseFurnishing.Count && (i >= pieces.Count || pieces[i].Spot is null)) continue; // peça comprada que já foi vendida ou que não coube: sem oferta
+            if (i < pieces.Count && pieces[i].Spot is { } level && level.Floor != PlayerGround.FloorOf(npc)) continue; // #516: a peça de outro andar não é oferta (o uso seria recusado)
             if (catalog.Find(furnishing[i]) is not { } descriptor) continue;
             if (descriptor.Uses is { Count: > 0 } allUses)
             {
@@ -175,7 +186,9 @@ public static partial class PlayerInteractions
     /// <summary>AD-197n: levar a peça inventada (sai com ela, como quem arruma a ida) ou devolvê-la à casa.</summary>
     private static Result<InteractionResult> Carry(WorldState world, Npc npc, InteractionOffer offer, string verb)
     {
-        world.Invention!.Hold(npc.Id.Value, verb == "take" ? offer.Id : 0);
+        if (world.InventionRules!.Cargo is null) world.Invention!.Hold(npc.Id.Value, verb == "take" ? offer.Id : 0);
+        else if (verb == "take") world.Invention!.HoldAlso(npc.Id.Value, offer.Id); // #176: o recipiente e o veículo, cada um no seu lugar
+        else world.Invention!.LetGo(npc.Id.Value, offer.Id);
         return Done(offer, verb, 1, 0);
     }
 
@@ -203,7 +216,13 @@ public static partial class PlayerInteractions
     public const double ReachCells = WaterReachThousandths / (double)FinePose.PerCell;
 
     /// <summary>A célula d'água ao alcance do corpo agora (a mais perto; empate: menor linha, depois coluna), ou nula.</summary>
-    private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at, c => c.HasWater);
+    private static CellCoord? WaterWithinReach(WorldState world, Npc npc, CellCoord at) => CellWithinReach(world, npc, at,
+        c => c.HasWater || LivingWorld.Simulation.Cities.Wells.WellSources.At(world, c.Coord) is { Dry: false } well && MayDraw(world, npc, well));
+
+    /// <summary>#194: o jogador tira do poço de quem deixa: de graça, pago ou o da própria casa.</summary>
+    private static bool MayDraw(WorldState world, Npc npc, LivingWorld.Simulation.Cities.Wells.Well well) =>
+        well.Access != LivingWorld.Simulation.Cities.Wells.WellAccess.Private
+        || (npc.Household is { } h && world.FindHousehold(h)?.Dwelling?.Value == well.Building);
 
     /// <summary>A célula que cumpre <paramref name="wanted"/> e está ao alcance do corpo (a mais perto, pela borda; empate: menor linha, depois
     /// coluna), ou nula. O corpo solto conta pela posição fina; sem ela, pelo centro da célula.</summary>
@@ -275,7 +294,7 @@ public static partial class PlayerInteractions
 
     /// <summary>Leva carga pessoal (a água da fonte, o espólio, a comida da viagem) além do que vai nas mãos.</summary>
     private static bool Laden(WorldState world, Npc npc) =>
-        world.InventionOn && world.Invention is { } ledger && ledger.CarriedGrams(npc.Id.Value, world.InventionRules!) > 0;
+        world.InventionOn && world.Invention is { } ledger && ledger.PackGrams(npc.Id.Value, world.InventionRules!) > 0;
 
     /// <summary>O furto vale neste mundo e para este corpo (a idade mínima do cenário).</summary>
     private static bool CanSteal(WorldState world, Npc npc) =>
@@ -343,8 +362,31 @@ public static partial class PlayerInteractions
             WaterFetch.DrinkHere(world, npc, hours);
             return Done(offer, verb, 0, 0);
         }
-        WaterFetch.FillAt(world, npc, world.FindHousehold(npc.Household!.Value)!, hours);
+        WaterFetch.FillAt(world, npc, world.FindHousehold(npc.Household!.Value)!, hours,
+            LivingWorld.Simulation.Cities.Wells.WellSources.At(world, new CellCoord(offer.X, offer.Y)));
         return Done(offer, verb, world.Invention!.CarriedQuantity(npc.Id.Value, world.EconomyRules.WaterResourceId), 0);
+    }
+
+    private const string FallenKind = "fallen";
+
+    /// <summary>#697: toma nos braços quem caiu: o achado é dele, e a casa também, se tem uma; senão, a de quem a acolher. A entrega é ao chegar lá.</summary>
+    private static Result<InteractionResult> PickUp(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        if (offer.Verbs.Contains("handover"))
+        {
+            if (StrandedChildren.HandOverAt(world, npc, out var why) is not { } held) return Fail($"{PlayerCommands.Conflict} interact: não é esta a casa dela");
+            if (why is not null) return Fail($"{PlayerCommands.Conflict} interact: {why}");
+            return StrandedChildren.GiveBack(world, ctx, held, npc) ? Done(offer, "handover", 1, 0) : Fail($"{PlayerCommands.Conflict} interact: não há ninguém em casa que a receba agora");
+        }
+        if (offer.Kind == StrandedChildren.OfferKind)
+        {
+            if (StrandedChildren.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } lone) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
+            StrandedChildren.Take(world, ctx, lone, npc);
+            return Done(offer, "carry", 1, 0);
+        }
+        if (Cosmos.Landings.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } fall) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
+        Cosmos.Strangers.Found(world, ctx, fall, npc);
+        return Done(offer, "carry", 1, 0);
     }
 
     /// <summary>Recolher o espólio de quem é da casa (ou o achado sem dono), como o NPC que vai buscá-lo.</summary>

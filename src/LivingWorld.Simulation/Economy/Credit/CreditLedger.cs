@@ -41,8 +41,16 @@ public sealed class Loan
     /// <summary>AD-159: tick da primeira parcela (carência da abertura); 0 = cobra desde o mês seguinte (snapshot antigo).</summary>
     public long FirstDueTick { get; set; }
 
+    /// <summary>#171: a casa (prédio) ou a parcela de terra dada em garantia, e o tick em que a corte julgou a dívida; 0 = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long House { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Parcel { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long JudgedTick { get; set; }
+
     /// <summary>Meses seguidos sem a parcela inteira.</summary>
     public int Missed { get; set; }
+
+    /// <summary>#786: a organização que responde pela dívida (0 = nenhuma, e não entra no snapshot).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Guarantor { get; set; }
 
     [JsonIgnore] public bool FromCity => Lender < 0;
     [JsonIgnore] public string LenderTag => FromCity ? $"city-{LenderCity}" : $"npc-{Lender}";

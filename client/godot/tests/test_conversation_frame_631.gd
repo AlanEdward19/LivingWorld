@@ -10,6 +10,7 @@ const AppUi := preload("res://Scenes/app_ui.gd")
 const TalkProbe := preload("res://Scenes/dev/talk_probe.gd")
 const App := preload("res://Scenes/app.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
 
 const MARGIN := 40.0 ## px do interlocutor até as bordas do painel (o Aceite da #631)
 
@@ -39,6 +40,12 @@ func _player_app(fake = null) -> Node:
 
 func _settle(app: Node) -> void:
 	for i in 45:
+		await tree.process_frame
+	for i in 600: # o giro da conversa tem teto de velocidade (#665): espera ele acabar
+		if app.rig._talk_step < 0 and is_nan(app.rig._turn_goal):
+			break
+		await tree.process_frame
+	for i in 20:
 		await tree.process_frame
 	app._player_view_effects()
 
@@ -75,13 +82,13 @@ func test_first_person_turns_the_eye_to_whoever_talks() -> void:
 func test_the_side_view_turns_the_least_and_never_puts_one_body_behind_the_other() -> void:
 	var own := Vector2(0, 0)
 	var other := Vector2(0, 1) # o outro em +z: olhar reto para ele é o rumo PI
-	eq(App.talk_yaw(own, other, 0.0, true), App.yaw_toward(other - own), "1ª pessoa: o olhar em quem fala")
+	eq(CameraRig.talk_yaw(own, other, 0.0, true), App.yaw_toward(other - own), "1ª pessoa: o olhar em quem fala")
 	for current in [0.0, 1.0, -2.0, 3.0]:
-		var yaw: float = App.talk_yaw(own, other, current, false)
+		var yaw: float = CameraRig.talk_yaw(own, other, current, false)
 		var forward := Vector2(-sin(yaw), -cos(yaw))
 		var off := rad_to_deg(acos(clampf(forward.dot((other - own).normalized()), -1.0, 1.0)))
 		check(absf(off - 50.0) < 0.5, "o par visto a 50° do eixo entre os dois (de %.1f: %.1f°)" % [current, off])
-		var flipped: float = App.talk_yaw(own, other, yaw + PI, false)
+		var flipped: float = CameraRig.talk_yaw(own, other, yaw + PI, false)
 		check(absf(wrapf(yaw - current, -PI, PI)) <= absf(wrapf(flipped - current, -PI, PI)) + 0.001, "gira para o lado mais perto do olhar de agora")
 
 
@@ -113,15 +120,77 @@ func test_t_the_engine_accepts_opens_with_whoever_answers_by_name() -> void:
 	app.queue_free()
 
 
-func test_inside_a_house_the_room_camera_keeps_its_heading() -> void:
+## #665: com a conversa aberta o motor pôs o outro dentro da casa: a figura da rua some e a de dentro está noutro ponto. A câmera mirava o vazio.
+func test_the_camera_follows_the_figure_of_the_partner_that_is_drawn() -> void:
 	var app = await _player_app()
 	app.stage.active = true
-	app.rig.yaw = 0.3
 	app.frame_conversation(8)
-	eq(app.rig.yaw, 0.3, "dentro de casa a câmera de cômodo já põe os dois de cima: girar a diagonalizaria e a afastaria")
-	check(app.rig.scene_framing, "mas mira o meio do par")
+	app.conversation.is_open = true
+	app.conversation.npc_id = 8
+	var inner := Node3D.new()
+	app.stage.interior_view.add_child(inner)
+	inner.position = app.world_view.npc_nodes[7].position + Vector3(Grid.CELL * 2.0, 0, 0) # antes estava em +z; agora em +x
+	app.stage.interior_view.occupant_nodes[8] = inner
+	app._keep_talk_framed(8)
+	eq(app.rig.framing_with, inner, "a câmera mira a figura desenhada")
+	app.rig._talk_limit = 2.0
+	app._keep_talk_framed(8)
+	eq(app.rig._talk_limit, 2.0, "parado, a conta não se refaz (o giro que o jogador deu com o mouse fica)")
+	inner.position.x += Grid.CELL
+	app._keep_talk_framed(8)
+	check(is_inf(app.rig._talk_limit), "o outro andou: a conta se refaz")
+	app._unframe_conversation() # a conversa de antes fechou depois de a nova abrir
+	app._keep_talk_framed(8)
+	eq(app.rig.framing_with, inner, "a conversa aberta nunca fica sem o par no quadro")
+	app.stage.interior_view.occupant_nodes.erase(8)
+	app.conversation.is_open = false
 	app._unframe_conversation()
 	app.stage.active = false
+	app.queue_free()
+
+
+## #665: o corpo seguido ou o interlocutor pode ser apagado (troca de cidade) antes de a câmera soltá-lo: vale a escala do adulto mediano.
+func test_the_scale_of_a_body_already_gone_is_the_median_adult() -> void:
+	var rig := CameraRig.new()
+	var gone := Node3D.new()
+	gone.scale = Vector3.ONE * 1.1
+	rig.following = gone
+	check(absf(rig.body_scale() - 1.1) < 0.001, "a escala de quem está lá")
+	gone.free()
+	check(absf(rig.body_scale() - 1.0) < 0.001, "o corpo apagado não derruba a câmera")
+	rig.free()
+
+
+## #665: o livre-arbítrio pode começar um uso com a conversa aberta ("Pegar um lanche"): a cena do uso tirava o outro do meio do quadro.
+func test_an_action_that_starts_during_the_talk_keeps_the_pair_in_the_frame() -> void:
+	var app = await _player_app()
+	app.player_hud.conversation_opened.emit(8, "Beto", 4)
+	await tree.process_frame
+	app._on_player_busy("use:fridge", 30.0)
+	check(app.rig.scene_framing and app.rig.framing_with == app.world_view.npc_nodes[8], "o uso não troca o par da conversa")
+	app._on_player_busy("", 0.0)
+	check(app.rig.framing_with == app.world_view.npc_nodes[8], "nem o fim dele")
+	await app.conversation.end_conversation()
+	await tree.process_frame
+	check(app.rig.framing_with == null, "fechada a conversa, o par sai do quadro")
+	app.queue_free()
+
+
+## #665: C no meio da conversa: a conta era a do modo de antes (na 1ª pessoa o olhar ficava de lado, sem ninguém no quadro).
+func test_switching_person_during_the_talk_frames_the_pair_again() -> void:
+	var app = await _player_app()
+	app.player_hud.conversation_opened.emit(8, "Beto", 4)
+	await _settle(app)
+	app.rig.toggle_person()
+	await _settle(app)
+	var m: Dictionary = TalkProbe.measure(app)
+	check(m.head_in_view and m.head_gap >= MARGIN, "C para a 1ª pessoa: o olhar vai a quem fala: %s" % TalkProbe.line(m))
+	app.rig.look(Vector2(300, 0)) # o jogador olha para outro lado e volta à 3ª pessoa
+	app.rig.toggle_person()
+	await _settle(app)
+	m = TalkProbe.measure(app)
+	check(m.partner_in_view and not m.body_hits_panel, "C de volta à 3ª: os dois no quadro: %s" % TalkProbe.line(m))
+	await app.conversation.end_conversation()
 	app.queue_free()
 
 

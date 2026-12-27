@@ -66,7 +66,7 @@ public static class Workshop
         return n;
     }
 
-    private static CraftOrder Add(WorldState world, CareerLedger ledger, long employer, string obj, int resource, long price, int hours, long nowMs)
+    internal static CraftOrder Add(WorldState world, CareerLedger ledger, long employer, string obj, int resource, long price, int hours, long nowMs)
     {
         var order = new CraftOrder { Seq = ++ledger.NextCraft, Employer = employer, Object = obj, Resource = resource, Price = price, AtMs = nowMs, NeedMs = Math.Max(1, hours) * WorldMillis.PerHour };
         (ledger.Crafts ??= []).Add(order);
@@ -79,7 +79,7 @@ public static class Workshop
     public static void Work(WorldState world, TickContext? ctx, CareerJob job, CareerWorkshop workshop, long workedMs, long nowMs)
     {
         if (workedMs <= 0 || world.ObjectCatalog?.Home is not { } home || world.FindWorkplace(new WorkplaceId(job.Employer)) is not { } shop || world.Careers is not { } ledger) return;
-        while (workedMs > 0 && Next(world, ledger, home, shop, workshop, nowMs) is { } piece)
+        while (workedMs > 0 && Next(world, ledger, home, shop, workshop, job.Npc, nowMs) is { } piece)
         {
             long use = Math.Min(workedMs, piece.NeedMs - piece.DoneMs);
             piece.DoneMs += use;
@@ -92,14 +92,14 @@ public static class Workshop
 
     /// <summary>A peça da bancada: a começada; senão a encomenda de fora mais antiga com material (o material sai agora); senão a da prateleira (a peça com menos estoque abaixo do <c>keep</c>, na
     /// ordem do catálogo). Nula: nada a fazer agora.</summary>
-    private static CraftOrder? Next(WorldState world, CareerLedger ledger, HomeCatalog home, Workplace shop, CareerWorkshop workshop, long nowMs)
+    private static CraftOrder? Next(WorldState world, CareerLedger ledger, HomeCatalog home, Workplace shop, CareerWorkshop workshop, long worker, long nowMs)
     {
         if (ledger.Crafts is { } list)
         {
             foreach (var c in list)
-                if (c.Employer == shop.Id.Value && c.Started) return c;
+                if (c.Employer == shop.Id.Value && c.Started && (c.Maker is null || c.Maker == worker || LivingWorld.Simulation.Objects.Making.TakeOver(world, ledger, c, worker))) return c; // #304: o protótipo é de quem o imaginou
             foreach (var c in list)
-                if (c.Employer == shop.Id.Value && home.Item(c.Object)?.Craft is { } craft && Take(shop, craft))
+                if (c.Employer == shop.Id.Value && !c.Started && home.Item(c.Object)?.Craft is { } craft && Take(shop, craft))
                 {
                     c.Started = true;
                     return c;
@@ -120,10 +120,11 @@ public static class Workshop
         if (best is null || !Take(shop, best.Craft!)) return null;
         var piece = Add(world, ledger, shop.Id.Value, best.Object, best.Resource, 0, best.Craft!.Hours, nowMs);
         piece.Started = true;
+        LivingWorld.Simulation.Objects.Making.FirstCopy(world, piece, worker); // #304: quem não a sabe fazer demora mais na primeira e aprende
         return piece;
     }
 
-    private static bool Has(Workplace shop, HomeCraft craft)
+    internal static bool Has(Workplace shop, HomeCraft craft)
     {
         foreach (var (key, need) in craft.Materials)
             if (shop.Stock.GetValueOrDefault(new ResourceType(int.Parse(key, CultureInfo.InvariantCulture))) < need) return false;
@@ -142,6 +143,7 @@ public static class Workshop
     {
         ledger.Crafts!.Remove(piece);
         if (ledger.Crafts.Count == 0) ledger.Crafts = null; // o livro vazio não grava a lista
+        if (piece.Maker is not null && LivingWorld.Simulation.Objects.Making.Finished(world, ctx, piece, nowMs)) return; // #304: o protótipo não vai à prateleira
         var resource = new ResourceType(piece.Resource);
         if (piece.Price <= 0)
         {

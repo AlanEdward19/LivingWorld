@@ -42,7 +42,7 @@ ok "cidade a 15 FPS antes da #527: pendente, não abaixo" "$(floor_verdict 15.6 
 ok "pendente que já cumpre passa" "$(floor_verdict 120 60 '90:50:#527')" "ok"
 ok "sem piso de p1" "$(floor_verdict 58 - '50:-:-')" "ok"
 ok "sem medida fura o piso" "$(floor_verdict - - '50:-:-')" "abaixo (média - < 50)"
-ok "o piso de cada cenário" "$(floor_spec city) $(floor_spec house) $(floor_spec stress) $(floor_spec nada)" "90:50:- 55:50:- 50:-:- -:-:-"
+ok "o piso de cada cenário" "$(floor_spec city) $(floor_spec house) $(floor_spec stress) $(floor_spec nada)" "90:50:- 255:170:- 50:-:- -:-:-"
 # A linha de cada rodada: o `perf` da #527 (vista da cidade e casa), o `stress` e o `fps` de antes (base sem `perf`).
 PERF='perf[cidade]: frames=1426 avg_fps=178.2 p1_fps=103.1 p5_fps=140.6 worst_ms=31.0 hitch33=0 draws=882 objs=1200 nodes=21000 npcs=400 scope=City hitch50=0 hitch100=0 mem_mb=520 vmem_mb=215 ms/quadro: processo=1.20 física=0.10 render_cpu=2.00 gpu=4.00'
 ok "linha do perf" "$(parse_measure city "$PERF")" "178.2 103.1 140.6 31.0 882"
@@ -150,17 +150,17 @@ read -r engine world hours running tps < <(curl -s "$LW_API_URL/fake"; echo)
 arm=cur; case "$project" in */base/client/godot) arm=base ;; esac
 others=""; for p in $FAKE_PORTS; do [ "$LW_API_URL" = "http://localhost:$p" ] || others="$others$(curl -s "http://localhost:$p/fake" | cut -d' ' -f4)"; done
 echo "$arm motor=$engine mundo=$world horas=$hours andando=$running outra=${others:--}" >>"$FAKE_LOG.runs"
-scope=City; inside=-1
+scope=City; inside=-1; fps="avg_fps=100.0 p1_fps=80.0 p5_fps=90.0"
 if [ "$world" = sandbox-casal ]; then # como o motor de verdade: pausado ele recusa a posse, e a medida fica no mapa
   echo "$arm motor=$engine andando=$running tps=$tps" >>"$FAKE_LOG.house"
   if [ "$running" = 1 ] && [ "${FAKE_REFUSE:-}" = "" ]; then
-    inside=4; echo "casa: corpo=Marina prédio=4 em=8,9 relogio=07:00:0$([ -n "${FAKE_DRIFT:-}" ] && wc -l <"$FAKE_LOG.house" | tr -d ' ' || echo 0) gente=0@8,9"
+    inside=4; fps="avg_fps=${FAKE_HOUSE_FPS:-300.0} p1_fps=200.0 p5_fps=250.0"; echo "casa: corpo=Marina prédio=4 em=8,9 relogio=07:00:0$([ -n "${FAKE_DRIFT:-}" ] && wc -l <"$FAKE_LOG.house" | tr -d ' ' || echo 0) gente=0@8,9"
   else scope=World; echo "casa: FALHOU: o corpo não está dentro da casa (posse=false prédio=-1 scope=World)"; fi
     echo "$steps" >"$FAKE_LOG.steps"
   case "$steps" in *useverb:Piscina*) echo "useverb: FALHOU Piscina: não há esse uso ao alcance" ;; esac
 fi
 case "$steps" in *stress:*) echo "stress: npcs=500 fps=100.0 pior_quadro_ms=12.0 montagem_ms=$((engine * 3)).5 (monitor 60)" ;; esac
-echo "perf[x]: avg_fps=100.0 p1_fps=80.0 p5_fps=90.0 worst_ms=12.0 draws=$engine scope=$scope dentro=$inside"
+echo "perf[x]: $fps worst_ms=12.0 draws=$engine scope=$scope dentro=$inside"
 SHEOF
 chmod +x "$T/bin/dotnet" "$T/godot"
 command -v cygpath >/dev/null 2>&1 && NATIVE_API="$(cygpath -m "$T/api.py")" || NATIVE_API="$T/api.py"
@@ -215,7 +215,9 @@ ok "... o motor de cada braço aceita o corpo, com o mundo solto e parado na mes
 ok "stress: a montagem da multidão sai à parte, dos dois lados" "$(grep -c '^== stress:500: .*; montagem 300.5 -> 600.5 ms; piso' "$T/casa.out")" "1"
 ok "... a mesma cena nos dois motores: nada a avisar" "$(grep -c 'o motor mudou a cena da casa' "$T/casa.out")" "0"
 ok "... a cena fica no log de cada rodada" "$(grep -c '^casa: corpo=Marina' "$T/casa.out")" "6"
-ok "... e a saída diz que o piso falta medir" "$(grep -c '^== casa do sandbox por dentro.*piso: ok \[piso A MEDIR' "$T/casa.out")" "1"
+ok "... e cumpre o piso medido na placa" "$(grep -c '^== casa do sandbox por dentro.*piso: ok$' "$T/casa.out")" "1"
+rm "$T/casa.house"; FAKE_HOUSE_FPS=100.0 compare_fake casa house; ok "casa abaixo do piso medido reprova, igual à ref" "$?" "1"
+ok "... e a saída diz o número" "$(grep -c '^== casa do sandbox por dentro.*sem regressao.*piso: abaixo (média 100.0 < 255)' "$T/casa.out")" "1"
 rm "$T/casa.house"; FAKE_REFUSE=1 compare_fake casa house; ok "ficou no mapa: a comparação reprova" "$?" "1"
 ok "... e diz por quê em cada rodada" "$(grep -c 'rodada FALHOU.*scope=World' "$T/casa.out")" "6"
 rm "$T/casa.house"; FAKE_DRIFT=1 compare_fake casa house; ok "cena que muda entre rodadas: sem pares, inconclusivo" "$?" "4"

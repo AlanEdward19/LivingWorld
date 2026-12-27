@@ -328,6 +328,7 @@ public class Careers263Tests
 
         var (plain, plainClock) = Load(root =>
         {
+            SandboxFixtures.WithoutFaith(root); // #305: o dom vem com o catálogo dele
             root["CatalogExtends"] = new JsonArray("home-life", "social");
             SandboxFixtures.WithoutClothes(root); // #316: a mobília do guarda-roupa vem com o catálogo da roupa
             root.Remove("CareerStart");

@@ -99,20 +99,25 @@ public static class SiteWork
         world.StreetsOn && world.Ground!.Builds.Count > 0 && Index(world).TryGetValue(-npc.Id.Value - 1, out var found) ? found as BuildWork : null;
 
     /// <summary>É ajudante de alguma obra (as horas dele na obra contam, sem jornal).</summary>
-    internal static bool IsHelper(WorldState world, Npc npc) => HelpOf(world, npc) is not null;
+    /// #196: quem tem um protótipo na bancada também.
+    internal static bool IsHelper(WorldState world, Npc npc) =>
+        HelpOf(world, npc) is not null || LivingWorld.Simulation.Invention.PrototypeBench.Of(world, npc) is not null;
 
     /// <summary>Agora é hora livre de obra para o ajudante: de dia (antes de <see cref="StreetRules.BuildDaylightEndHour"/>) e, se tem
     /// emprego, fora das horas de trabalho da rotina dele.</summary>
     internal static bool HelpingNow(WorldState world, Npc npc)
     {
-        if (HelpOf(world, npc) is not { } work || npc.City.Value != work.City) return false;
+        if (HelpOf(world, npc) is not { } work) return LivingWorld.Simulation.Invention.PrototypeBench.Now(world, npc); // #196
+        if (npc.City.Value != work.City) return false;
         int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
         if (hour >= world.StreetRules.BuildDaylightEndHour || hour < hpd / 4) return false;
         // com fome ou sede abaixo do piso a hora livre é de comer e beber em casa, não de levantar parede
         long now = world.CurrentDate.TotalHours;
         if (npc.HungerAt(now) < world.StreetRules.HelperNeedFloor || npc.ThirstAt(now) < world.StreetRules.HelperNeedFloor) return false;
         // AD-185: a casa sem água bastante manda primeiro à fonte (quem ajuda na obra é quem iria buscá-la)
-        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)) return false;
+        // #194: sem fonte ao alcance não há ida que mande primeiro, e o poço é a água que falta: quem mora longe de toda água cava
+        if (LivingWorld.Simulation.Economy.Supply.WaterFetch.HomeNeedsWater(world, npc)
+            && !(work.IsWater && LivingWorld.Simulation.Economy.Supply.WaterFetch.SourceOf(world, world.FindHousehold(npc.Household!.Value)!) is null)) return false;
         if (npc.Employer is null) return true;
         if (world.StreetRules.MutiraoDays && work.Mutirao.Contains(npc.Id.Value) && MutiraoToday(world, npc)) return true; // AD-195
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
@@ -131,7 +136,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (agri.Enabled && npc.Employer is { } id && world.FindWorkplace(id) is { } place && world.FindCropAt(place.Location) is not null)
         {
-            int month = world.CurrentDate.Month;
+            int month = world.SeasonDate().Month;
             bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
             return !peak && (slot == 0 || slot == 3);
         }
@@ -150,8 +155,10 @@ public static class SiteWork
     /// AD-180: com chuva forte, neve ou chão congelado ninguém vai (não trabalha nem recebe no dia).</summary>
     internal static CellCoord? DestinationOf(WorldState world, Npc npc)
     {
+        if (LivingWorld.Simulation.Invention.PrototypeBench.DestinationOf(world, npc) is { } bench) return bench; // #196: só fora de qualquer obra
         CellCoord? cell = WorkOf(world, npc) is { } site ? HaulTarget(site, npc) ?? SiteOf(world, site)
             : HelpingNow(world, npc) && HelpOf(world, npc) is { } build ? HaulTarget(build, npc) ?? new CellCoord(build.X, build.Y) : null;
+        if (cell is null) return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.DestinationOf(world, npc); // #172: a fazenda ou a casa que o chamou por dia
         return cell is { } c && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, c) ? c : null;
     }
 
@@ -162,6 +169,28 @@ public static class SiteWork
     private static CellCoord? HaulTarget(WorkSite site, Npc npc) =>
         site.Build is { } build ? HaulTarget(build, npc)
         : site.Project is { Hauls: not null } project && site.City is { } city ? QueueHaul.TargetOf(city, project, npc) : null;
+
+    /// <summary>#179: a pessoa tem uma viagem de material de obra em aberto. As mãos são uma só: com ela, não pega frete.</summary>
+    internal static bool Hauls(WorldState world, Npc npc)
+    {
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls) if (trip.Npc == npc.Id.Value) return true;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return true;
+        return false;
+    }
+
+    /// <summary>#179: o peso (g) do material que a pessoa vai buscar em <paramref name="source"/> para a obra em que trabalha; 0 = não vai.</summary>
+    internal static long HaulGrams(WorldState world, Npc npc, CellCoord source)
+    {
+        var rules = world.InventionRules!;
+        foreach (var work in world.Ground?.Builds ?? [])
+            foreach (var trip in work.Hauls)
+                if (trip.Npc == npc.Id.Value) return trip.Stage == 0 && new CellCoord(trip.X, trip.Y) == source ? trip.Units * rules.UnitGramsOf(work.MaterialResource) : 0;
+        if (WorkOf(world, npc) is { Project.Hauls: { } hauls })
+            foreach (var trip in hauls) if (trip.Npc == npc.Id.Value) return trip.Units * rules.UnitGramsOf(trip.Resource);
+        return 0;
+    }
 
     /// <summary>Jornal de uma hora: o jornal do dia (<see cref="PavingDecision.DayWage"/>) pelas horas da jornada.</summary>
     internal static long HourWage(WorldState world) =>
@@ -194,7 +223,10 @@ public static class SiteWork
         double wageDay = WageDayOf(world, npc);
         if (npc.Employer is not null && !rules.WageBidding) return new(0, offerDay, wageDay, 0, 0, "emprego");
         if (npc.City.Value != site.CityId) return new(0, offerDay, wageDay, 0, 0, "outra-cidade");
-        if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult) return new(0, offerDay, wageDay, 0, 0, "idade");
+        if (world.IsHeld(npc.Id)) return new(0, offerDay, wageDay, 0, 0, "preso"); // #165
+        if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult
+            || LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id)) return new(0, offerDay, wageDay, 0, 0, "idade"); // #151
+        if (LivingWorld.Simulation.Population.Family.HouseholdCare.IsLyingIn(world, npc)) return new(0, offerDay, wageDay, 0, 0, "resguardo"); // #1228: a carga dela volta, e outro a leva
         if (site.Build is { } own && npc.Household is { } mine && mine.Value == own.Household) return new(0, offerDay, wageDay, 0, 0, "da-casa");
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         var from = home?.Location ?? npc.CurrentLocation;
@@ -234,7 +266,7 @@ public static class SiteWork
         var agri = world.AgricultureRules;
         if (!agri.Enabled || npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || world.FindCropAt(place.Location) is null)
             return rules.QuitMargin;
-        int month = world.CurrentDate.Month;
+        int month = world.SeasonDate().Month;
         bool peak = agri.IsSowingMonth(month) || (month >= agri.EarliestRipeningMonth && month <= agri.ExpectedHarvestMonth + 1);
         return peak ? rules.QuitMarginPeak : rules.QuitMarginSlack;
     }
@@ -243,14 +275,16 @@ public static class SiteWork
     internal static double WageDayOf(WorldState world, Npc npc)
     {
         if (npc.Employer is not { } id || world.FindWorkplace(id) is not { } place || place.PayrollFailed) return 0;
-        return world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out long wage)
-            ? wage / (double)Math.Max(1, world.Calendar.DaysPerMonth) : 0;
+        return LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc) / (double)Math.Max(1, world.Calendar.DaysPerMonth); // #170: o que a oficina dele paga
     }
 
     /// <summary>A oferta da obra em que o NPC trabalha, ou a melhor das que contratam na cidade dele, para o contexto da decisão.</summary>
     internal static double OfferFor(WorldState world, Npc npc)
     {
         if (npc.Employer is not null || !world.StreetsOn) return 0;
+        if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.JobOf(world, npc) is { } day) // #172
+            return LivingWorld.Simulation.Economy.Labor.Daily.DayWork.PlaceOf(world, day) is { } place
+                ? LivingWorld.Simulation.Economy.Labor.Daily.DayWork.OfferValue(world, npc, place) : 0;
         var ground = world.Ground!;
         if (ground.Works.Count == 0 && ground.Builds.Count == 0 && !(world.StreetRules.BuildNeedsCrew && world.CityRules.Enabled)) return 0;
         if (WorkOf(world, npc) is { } mine) return OfferValue(world, npc, mine);
@@ -293,7 +327,7 @@ public static class SiteWork
     {
         var economy = world.EconomyRules;
         if (!economy.Enabled || home.Members.Count == 0) return 0;
-        long scarcest = Math.Min(home.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+        long scarcest = Math.Min(economy.FoodIn(home.Stock),
             home.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         double days = (double)scarcest / home.Members.Count;
         return Math.Clamp(1.0 - days / Math.Max(1, world.StreetRules.SiteReserveDays / 3.0), 0, 1);
@@ -305,12 +339,12 @@ public static class SiteWork
     {
         if (site.Build is { } build)
         {
-            if (build.Kind == BuildKind.Workshop) return Math.Max(0, build.Escrow - build.Reserve);
+            if (build.Kind is BuildKind.Workshop or BuildKind.Granary) return Math.Max(0, build.Escrow - build.Reserve); // #168: a cidade também guarda o jornal
             if (build.Household == BuildWork.CityPays) return WorkMaterial.MeansOf(world, build); // ADR-0073: o reparo do que é da cidade
             // a casa guarda a reserva de cada morador e põe na obra metade do que passa dela (o resto é a vida que segue)
             int members = world.FindHousehold(new HouseholdId(build.Household))?.Members.Count ?? 1;
             long reserve = PavingDecision.DayWage(world) * world.StreetRules.SiteReserveDays * Math.Max(1, members);
-            return Math.Max(0, PavingDecision.MeansOf(world, build.Household) - reserve) / 2;
+            return Math.Max(0, WorkMaterial.MeansOf(world, build) - reserve) / 2;
         }
         if (site.Paving is { Payers.Count: > 0 } work)
         {
@@ -353,7 +387,7 @@ public static class SiteWork
         for (int i = crew.Count - 1; i >= 0; i--)
         {
             var npc = world.FindNpc(new NpcId(crew[i]));
-            if (npc is { IsAlive: true } && npc.Employer is null && OfferValue(world, npc, site) >= rules.SiteJoinMin / 2.0) continue;
+            if (npc is { IsAlive: true } && npc.Employer is null && (LivingWorld.Simulation.Players.BodyCare.IsOwn(npc) || OfferValue(world, npc, site) >= rules.SiteJoinMin / 2.0)) continue; // #955: o personagem próprio só sai se o jogador quer
             string why = npc is not { IsAlive: true } ? "morto" : npc.Employer is not null ? "emprego" : "saiu";
             ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{crew[i]}|{site.Label}|{why}", sourceSystem: SourceSystem);
             crew.RemoveAt(i);
@@ -362,18 +396,7 @@ public static class SiteWork
         int target = CrewTarget(world, site);
         if (crew.Count < target)
         {
-            var cityId = new CityId(site.CityId);
-            var index = Index(world);
-            List<(double Value, Npc Npc)>? willing = null;
-            double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
-            foreach (var npc in world.AliveNpcIndex.Alive)
-            {
-                if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
-                if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
-                double value = OfferValue(world, npc, site);
-                if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
-            }
-            if (willing is not null)
+            if (Willing(world, site) is { } willing)
             {
                 willing.Sort((a, b) => a.Value != b.Value ? b.Value.CompareTo(a.Value) : a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
                 foreach (var (value, npc) in willing)
@@ -385,9 +408,60 @@ public static class SiteWork
                     ctx.LogEvent(WorldEventKind.SiteWorkJoined, $"{npc.Id.Value}|{site.Label}|{(long)Math.Round(value * 100)}", sourceSystem: SourceSystem);
                 }
             }
-            if (crew.Count < target) Raise(world, ctx, site);
+            if (crew.Count < target)
+            {
+                foreach (var driven in LivingWorld.Simulation.Players.LifeOfferActs.DrivenOf(world))
+                    if (Tempts(world, driven, site)) LivingWorld.Simulation.Players.LifeOfferActs.AskSite(world, driven, site);
+                Raise(world, ctx, site);
+            }
         }
         if (changed) Touch(world);
+    }
+
+    /// <summary>#955: a obra tentaria este conduzido, se ele fosse um morador (paga mais que o emprego dele, ou ele está sem emprego)?</summary>
+    private static bool Tempts(WorldState world, Npc npc, WorkSite site)
+    {
+        var rules = world.StreetRules;
+        if (npc.City != new CityId(site.CityId) || WorkOf(world, npc) is not null || !Economy.Labor.Daily.DayWork.IsAdult(world, npc)) return false;
+        double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
+        if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) return false;
+        return OfferValue(world, npc, site) >= rules.SiteJoinMin;
+    }
+
+    /// <summary>#955: quem um jogador conduz entra na obra que aceitou; o motivo, se ela já não o quer.</summary>
+    internal static string? Join(WorldState world, TickContext ctx, Npc npc, string label)
+    {
+        foreach (var site in Sites(world))
+        {
+            if (site.Label != label || site.CityId != npc.City.Value) continue;
+            if (site.Crew.Count >= CrewTarget(world, site)) return "a obra já tem gente bastante";
+            if (WorkOf(world, npc) is not null) return "você já trabalha numa obra";
+            if (npc.Employer is { } employer) Quit(world, ctx, npc, employer, site);
+            site.Crew.Add(npc.Id.Value);
+            Touch(world);
+            ctx.LogEvent(WorldEventKind.SiteWorkJoined, $"{npc.Id.Value}|{site.Label}|0", sourceSystem: SourceSystem);
+            return null;
+        }
+        return "a obra já acabou";
+    }
+
+    /// <summary>Quem da cidade aceita hoje o jornal desta obra e não está noutra; nulo se ninguém.</summary>
+    internal static List<(double Value, Npc Npc)>? Willing(WorldState world, WorkSite site)
+    {
+        var rules = world.StreetRules;
+        var cityId = new CityId(site.CityId);
+        var index = Index(world);
+        List<(double Value, Npc Npc)>? willing = null;
+        double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
+            if (npc.ControllerId is not null && (npc.Employer is not null || LivingWorld.Simulation.Players.BodyCare.IsOwn(npc))) continue; // #923, #955: largar o emprego pela obra é de quem conduz (e, no personagem próprio, entrar nela)
+            if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
+            double value = OfferValue(world, npc, site);
+            if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
+        }
+        return willing;
     }
 
     /// <summary>O empregado larga o ofício pela obra (saiu, não foi demitido): a vaga fica livre e a carência de troca começa.</summary>
@@ -405,11 +479,11 @@ public static class SiteWork
     /// <summary>Sem braço bastante: a oferta sobe <see cref="StreetRules.OfferRaisePm"/> por semana, até o teto e até o que quem
     /// encomenda pode pagar pelas horas que faltam. O calçamento não sobe: ele só abriu porque o tempo poupado paga a obra no jornal
     /// do dia (<see cref="PavingDecision"/>); pagar o triplo tirava o ferreiro da forja para assentar cascalho e a metrópole ficava
-    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores).</summary>
+    /// sem ferramenta (medido: seed 7, 20 anos, de 507 para 227 moradores). O poço (#194) abre pela mesma conta, então também não sobe.</summary>
     private static void Raise(WorldState world, TickContext ctx, WorkSite site)
     {
         var rules = world.StreetRules;
-        if (!rules.WageBidding || site.Paving is not null) return;
+        if (!rules.WageBidding || site.Paving is not null || site.Build is { IsWater: true }) return;
         long now = ctx.CurrentTick, week = (long)world.Calendar.DaysPerWeek * world.Calendar.HoursPerDay; // AD-293: a semana do calendário
         long last = site.LastRaiseTick;
         if (last > 0 && now - last < week) return;
@@ -441,11 +515,13 @@ public static class SiteWork
     {
         if (WorkOf(world, npc) is not { } site)
         {
+            if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.Clock(world, ctx, npc, startedAt, now)) return; // #172
             // AD-195: o ajudante na fonte da viagem de material (despensa, mata) também está na obra: a hora conta como andamento
             if (HelpOf(world, npc) is { } help && (npc.CurrentLocation == new CellCoord(help.X, help.Y) || WorkHaul.AtSource(help, npc))
                 && LivingWorld.Simulation.Climate.WeatherNow.OutdoorWorkable(world, npc.CurrentLocation)) // AD-180: dia perdido
                 BuildWorks.Progress(world, ctx, help, npc, Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay), paid: 0, now,
                     atSite: npc.CurrentLocation == new CellCoord(help.X, help.Y));
+            LivingWorld.Simulation.Invention.PrototypeBench.Clock(world, ctx, npc, startedAt, now); // #196
             return;
         }
         // AD-195: as horas na fonte da viagem de material (cortando na mata, na banca, na despensa) são jornada: o diarista recebe
@@ -502,13 +578,7 @@ public static class SiteWork
     /// fundador guardou (oficina). Falso sem mexer em nada se não tem.</summary>
     private static bool Pay(WorldState world, TickContext ctx, City city, WorkSite site, long due)
     {
-        if (site.Build is { Kind: BuildKind.Workshop } shop)
-        {
-            if (shop.Escrow < due) return false;
-            shop.Escrow -= due;
-            return true;
-        }
-        if (site.Build is { } house) return PavingDecision.PayFrom(world, ctx, city, WorkMaterial.PayersOf(house), due);
+        if (site.Build is { } build) return WorkMaterial.Pay(world, ctx, city, build, due);
         return PavingDecision.PayFrom(world, ctx, city, site.Paving?.Payers ?? [], due);
     }
 }

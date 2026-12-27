@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 
@@ -45,6 +46,10 @@ public sealed record InteractionOffer(
     /// <summary>#209 (pessoa): o corpo a conhece, mas quem o possui ainda não sabe o nome (o <c>Label</c> diz isso no lugar dele).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Unnamed { get; init; }
+
+    /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LifeOfferView? Proposal { get; init; }
 }
 
 /// <summary>#255: um uso do objeto como o cliente o lê: <c>Id</c> do catálogo, o nome (<c>Name</c>), os minutos de mundo, a necessidade que mais sobe (<c>Need</c>) e se já tem quem o ocupa (<c>Busy</c>).
@@ -96,8 +101,8 @@ public static partial class PlayerInteractions
             var stock = household.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id)
                 .Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
             var verbs = new List<string>();
-            if (!npc.IsCarrying && stock.Count > 0 && home?.Pantry is null) verbs.Add("take");
-            if (npc.IsCarrying || Laden(world, npc)) verbs.Add("deposit");
+            if (!LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && stock.Count > 0 && home?.Pantry is null) verbs.Add("take");
+            if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc) || Laden(world, npc)) verbs.Add("deposit");
             if (verbs.Count > 0) offers.Add(Offer("stock", household.Id.Value, home?.Pantry ?? "", verbs, household.Location, stock));
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
             if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling)) offers.Add(Offer("bed", household.Id.Value, "", ["sleep"], bed));
@@ -108,14 +113,17 @@ public static partial class PlayerInteractions
         if (world.EconomyRules.Enabled)
             foreach (var stall in world.Workplaces.OrderBy(w => w.Id.Value))
             {
-                if (stall.Prices.Count == 0 || !Near(at, inside, stall.Location, stall.Building) || !Objects.Groceries.HasStallNow(world, stall)) continue;
+                if (stall.Prices.Count == 0 || (stall.Building is not null && !Near(at, inside, stall.Location, stall.Building)) || !Objects.Groceries.HasStallNow(world, stall)) continue;
+                var counter = Objects.FairGround.CounterNear(world, stall, at); // #788: na feira, a frente da barraca mais perto
+                if (!Near(at, inside, counter, stall.Building)) continue;
+                if (stall.Building is null && inside is { } indoors && PlayerGround.BuildingIdAt(world, counter) != indoors.Value) continue; // #349: a barraca encostada na parede de fora não se alcança de dentro de casa
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
                 if (goods.Any(g => g.Quantity > 0)) verbs.Add("buy");
-                if (npc.IsCarrying && stall.Prices.GetValueOrDefault(new ResourceType(npc.CarriedResourceId)) > 0) verbs.Add("sell");
+                if (LivingWorld.Simulation.Invention.Hands.Of(world, npc) is { Quantity: > 0 } hands && stall.Prices.GetValueOrDefault(new ResourceType(hands.ResourceId)) > 0) verbs.Add("sell");
                 if (CanSteal(world, npc) && Outsider(npc, stall) && goods.Any(g => g.Quantity > 0)) verbs.Add("steal");
-                if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, stall.Location, goods));
+                if (verbs.Count > 0) offers.Add(Offer("stall", stall.Id.Value, "", verbs, counter, goods));
             }
 
         var socialCatalog = SocialInteractions.CatalogOf(world);
@@ -149,10 +157,16 @@ public static partial class PlayerInteractions
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
+        LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
+        PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
+        if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
+            offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
+        if (IncursionActs.InHand(world, npc) is { } rift) // #695: o artefato que rasga a fronteira, o remédio que fecha a fenda
+            offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
-        return offers;
+        return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
     /// <summary>#260: o que o catálogo do cenário já cobre na casa onde o corpo está: o nome do móvel que gasta da despensa (a geladeira) e se há cama
@@ -171,15 +185,25 @@ public static partial class PlayerInteractions
         return pantry is null && !hasBed ? null : (pantry, hasBed);
     }
 
+    /// <summary>#1167: o objeto que atravessa. A oferta só diz que dá: quem abre a passagem, com o destino, é <c>POST /multiverse/jump</c> ou <c>/enter</c>.</summary>
+    public const string CrossingKind = "crossing";
+
+    /// <summary>#695: rasgar a fronteira entre universos, ou fechar a fenda, com o que se leva nas mãos. O poder que faz o mesmo é um poder como outro qualquer.</summary>
+    public const string RiftKind = "rift";
+
     /// <summary>Faz a interação, se ela está na oferta de agora. Erros começam como os de <see cref="PlayerCommands"/> (a borda mapeia
     /// 404, 409, 400); a recusa da vontade começa com <see cref="PlayerCommands.Refused"/>.</summary>
     public static Result<InteractionResult> Interact(WorldState world, TickContext ctx, Npc npc, string kind, long id, string verb,
         int? resourceId = null, long? quantity = null)
     {
+        if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
+        if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
+        if (kind == LifeOffers.Kind) return LifeAnswered(LifeOffers.Answer(world, ctx, npc, id, verb), kind, id, verb); // #955
+        if (kind == LifeRequests.Kind) return LifeAsked(world, ctx, npc, id, verb);
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -208,8 +232,9 @@ public static partial class PlayerInteractions
             ("nature", "gather") => Gather(world, ctx, npc, offer, quantity),
             ("water", _) => Water(world, npc, offer, verb),
             ("leaving", _) => Collect(world, ctx, npc, offer),
+            (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
-            ("stock", _) => Deposit(world, npc, world.FindHousehold(new HouseholdId(id))!, offer),
+            ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
@@ -219,6 +244,9 @@ public static partial class PlayerInteractions
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
+            (RiftKind, _) => (verb == IncursionActs.TearVerb ? IncursionActs.Tear(world, ctx, npc) : IncursionActs.Mend(world, ctx, npc)) is { IsSuccess: false } kept
+                ? Fail($"{PlayerCommands.Conflict} {kept.Error}") : Done(offer, verb, 0, 0),
+            (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };
     }
@@ -280,7 +308,7 @@ public static partial class PlayerInteractions
         if (n > capacity) return Fail("interact: excede o que as mãos levam");
         var resource = new ResourceType(pick.ResourceId);
         if (!home.Withdraw(resource, n).IsSuccess) return Fail("interact: a despensa não tem tanto");
-        var held = npc.PickUp(resource, n, capacity);
+        var held = LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, n, capacity);
         if (!held.IsSuccess)
         {
             home.Deposit(resource, n); // devolve: nada some
@@ -290,11 +318,15 @@ public static partial class PlayerInteractions
     }
 
     /// <summary>Guardar: o que vai nas mãos e a carga trazida (a água da fonte, o espólio recolhido), como em toda volta para casa.</summary>
-    private static Result<InteractionResult> Deposit(WorldState world, Npc npc, Household home, InteractionOffer offer)
+    private static Result<InteractionResult> Deposit(WorldState world, TickContext ctx, Npc npc, Household home, InteractionOffer offer)
     {
-        long n = npc.CarriedQuantity;
-        if (npc.IsCarrying && npc.GiveCarriedTo(home) is { IsSuccess: false } given) return Fail(given.Error!);
-        if (Laden(world, npc)) LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        long n = LivingWorld.Simulation.Invention.Hands.Of(world, npc).Quantity;
+        if (n > 0 && LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home) is { IsSuccess: false } given) return Fail(given.Error!);
+        if (Laden(world, npc))
+        {
+            LivingWorld.Simulation.Invention.Spill.OnPlayerStores(world, ctx, npc, home); // #176: o jogador derrama como qualquer um
+            LivingWorld.Simulation.Invention.PersonalCarry.Unpack(world, npc, home);
+        }
         return Done(offer, "deposit", n, 0);
     }
 
@@ -310,13 +342,14 @@ public static partial class PlayerInteractions
             home?.Stock.GetValueOrDefault(resource) ?? 0, resource, item.Price, quantity);
         var check = MarketTransaction.Execute(tx);
         if (!check.IsSuccess) return Fail($"interact: compra recusada ({check.Error})");
-        if (home is null && !npc.PickUp(resource, quantity).IsSuccess) return Fail("interact: sem casa e sem como levar");
+        if (home is null && !LivingWorld.Simulation.Invention.Hands.PickUp(world, npc, resource, quantity, npc.CarryCapacity).IsSuccess) return Fail("interact: sem casa e sem como levar");
         var price = new Money(item.Price * quantity);
         npc.TryDebitWallet(price);
         stall.Withdraw(resource, quantity);
         stall.CreditTreasury(price);
         home?.Deposit(resource, quantity);
         LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, stall, resource, quantity, price.Amount);
+        LivingWorld.Simulation.Objects.FairSellers.PlayerBought(world, npc, stall, price.Amount); // #1027: a parte de quem vende na feira
         if (home is not null) LivingWorld.Simulation.Objects.FoodSpoilage.Bought(world, npc, resource, quantity, price.Amount); // #322: a parte fresca tem validade; a compra entra na conta da casa
         return Done(offer, "buy", quantity, price.Amount);
     }
@@ -324,15 +357,16 @@ public static partial class PlayerInteractions
     /// <summary>Vender à banca o que se leva nas mãos, ao preço dela, pago do tesouro dela (a mesma troca, de mão trocada).</summary>
     private static Result<InteractionResult> Sell(WorldState world, Npc npc, Workplace stall, InteractionOffer offer)
     {
-        var resource = new ResourceType(npc.CarriedResourceId);
-        long unit = stall.Prices.GetValueOrDefault(resource), n = npc.CarriedQuantity;
+        var (held, n) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
+        var resource = new ResourceType(held);
+        long unit = stall.Prices.GetValueOrDefault(resource);
         var tx = new TransactionContext(stall.Treasury, npc.Wallet, n, stall.Stock.GetValueOrDefault(resource), resource, unit, n);
         var check = MarketTransaction.Execute(tx);
         if (!check.IsSuccess) return Fail($"interact: a banca não paga agora ({check.Error})");
         var price = new Money(unit * n);
         stall.TryDebitTreasury(price);
         npc.CreditWallet(price);
-        npc.TakeCarried();
+        LivingWorld.Simulation.Invention.Hands.Take(world, npc);
         long lost = stall.Deposit(resource, n, world.EconomyRules);
         world.RecordTrade(stall.Id, resource, world.CurrentDate.TotalHours / world.CurrentDate.Calendar.HoursPerDay, n - lost, price.Amount);
         return Done(offer, "sell", n, price.Amount);
@@ -343,11 +377,11 @@ public static partial class PlayerInteractions
     private static Result<InteractionResult> Talk(WorldState world, Npc npc, Npc other, InteractionOffer offer)
     {
         long hours = world.CurrentDate.TotalHours;
-        var toward = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var bond) ? bond : null;
         var decision = LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.Evaluate(other, world.NeedsRules,
-            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules, toward, hours);
+            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
+            LivingWorld.Simulation.Llm.Hostility.Against(world, other, npc, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules), hours);
         if (decision.Result != LivingWorld.Domain.Llm.ConversationStartDecision.Accepted)
-            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}");
+            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}{(decision.Why is { } why ? $": {why}" : "")}");
         foreach (var key in new[] { new RelationshipKey(npc.Id, other.Id), new RelationshipKey(other.Id, npc.Id) })
         {
             var relationship = world.GetOrCreateRelationship(key, hours);
@@ -356,6 +390,7 @@ public static partial class PlayerInteractions
         }
         // #255: quem está com higiene baixa (ou outra necessidade do catálogo com peso nos laços) piora a conversa: o laço de quem ouve cai
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
         return Done(offer, "talk", 0, 0);
     }
@@ -367,7 +402,7 @@ public static partial class PlayerInteractions
     private static int Chebyshev(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>Casa própria: não é vaga de hospedagem (essas são da oficina que aluga).</summary>
-    private static bool OwnedHome(WorldState world, BuildingId dwelling) =>
+    internal static bool OwnedHome(WorldState world, BuildingId dwelling) =>
         world.FindBuilding(dwelling) is { } building
         && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null);
 

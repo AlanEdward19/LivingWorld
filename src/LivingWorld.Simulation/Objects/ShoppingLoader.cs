@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 public static partial class ShoppingLoader
 {
     private const string Root = "Shopping";
-    private static readonly string[] TextKeys = ["goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse",
+    private static readonly string[] TextKeys = ["goSell", "sold", "goBig", "goTopUp", "noBuy", "stored", "ordered", "delivered", "broke", "fixed", "basic", "tab", "tabPaid", "lent", "refused", "repaid", "asked", "noAnswer", "lendUse", "refuseUse",
         "goFair", "goStore", "storedFrom", "eatOutEmpty", "eatOutTime", "eatOutTired", "ateOut", "noMeal", "lunchbox", "lunchBought", "lunchMissed"];
 
     /// <param name="objects">os objetos do catálogo (o alimento e a refeição precisam de descritor)</param>
@@ -60,7 +60,7 @@ public static partial class ShoppingLoader
                 waitRain = new GroceryRainWait(above, freshAbove);
             }
 
-            if (Stores(g, (int)loc, out var stores, out double minuteCost, out double shelfWear) is { } e3) return Fail(e3); // #349
+            if (Stores(g, (int)loc, needs, out var stores, out double minuteCost, out double shelfWear) is { } e3) return Fail(e3); // #349
             groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow, stores, minuteCost, shelfWear);
         }
 

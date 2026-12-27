@@ -1,0 +1,22 @@
+{
+  "baseMeters": "number",
+  "cellMeters": "number",
+  "columns": [
+    {
+      "heightMeters": "number",
+      "layers": [
+        {
+          "bottomMeters": "number",
+          "kind": "string",
+          "resourceId": "null",
+          "resourceName": "null",
+          "rock": "null",
+          "topMeters": "number"
+        }
+      ],
+      "water": "boolean",
+      "waterTableMeters": "number"
+    }
+  ],
+  "y": "number"
+}

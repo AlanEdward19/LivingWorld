@@ -103,13 +103,14 @@ public sealed partial class BehaviorDecisionSystem
         {
             if (!eligibility.Allows(ActionType.UsePower))
                 break;
+            if (opp.Pull <= 0) continue; // #217: ninguém o quer agora; só quem conduz o corpo escolhe
 
             // Spec edge: mechanic/candidate scoring failure is isolated — exclude this
             // opportunity from comparison; other candidates and fixed ActionTypes continue.
             double score;
             try
             {
-                score = PowerOpportunityUtility(opp, ctx, utilityRules);
+                score = PowerOpportunityUtility(opp, ctx, utilityRules, rules.Psyche.KnowledgeOrDefault);
             }
             catch
             {
@@ -251,9 +252,9 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Utility de candidato dinâmico de poder:
     /// <c>Urgency×w − Cost×w − Risk×w + Reliability×w</c>.</summary>
     internal static double PowerOpportunityUtility(
-        PowerOpportunity opp, DecisionContext ctx, PowerUtilityRules rules)
+        PowerOpportunity opp, DecisionContext ctx, PowerUtilityRules rules, KnowledgeRules? knowledge = null)
     {
-        double urgency = PowerUrgencyOf(ctx, opp);
+        double urgency = PowerUrgencyOf(ctx, opp, knowledge ?? KnowledgeRules.Default);
         double reliabilityBonus = string.Equals(opp.Reliability, "Guaranteed", StringComparison.Ordinal)
             ? 1.0
             : string.Equals(opp.Reliability, "ResolutionCheck", StringComparison.Ordinal)
@@ -268,14 +269,14 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Urgência contextual: déficit máximo de needs + boost ReachDestinationUrgently
     /// para teleport/movimento quando memória de ameaça ou necessidade de deslocamento.</summary>
-    internal static double PowerUrgencyOf(DecisionContext ctx, PowerOpportunity opp)
+    internal static double PowerUrgencyOf(DecisionContext ctx, PowerOpportunity opp, KnowledgeRules knowledge)
     {
+        if (opp.Pull is { } pull) return pull; // #217: o motivo é alguém, não o corpo
         double urgency = Math.Max(
             Math.Max(Deficit(ctx.Needs.Hunger), Deficit(ctx.Needs.Thirst)),
             Math.Max(Deficit(ctx.Needs.Sleep), Deficit(ctx.Needs.Social)));
 
-        bool reachUrgent = ctx.RelevantMemories.Any(m =>
-            ContainsAny(m.Content, "traído", "traido", "betray", "threat", "perigo", "danger"));
+        bool reachUrgent = AlarmOf(ctx, knowledge) > 0;
         bool locomotion = opp.MechanicToken.StartsWith("npc.teleport", StringComparison.Ordinal)
             || opp.MechanicToken.StartsWith("movement.", StringComparison.Ordinal);
 
@@ -299,15 +300,13 @@ public sealed partial class BehaviorDecisionSystem
 
     /// <summary>Bônus só quando memória/crença/relação estão presentes —
     /// listas vazias → 0, comportamento idêntico ao pré-DecisionContext (golden preservado). Devolve o termo nomeado.</summary>
-    private static (UtilityTerm Term, double Bonus) ContextFactorBonus(DecisionContext ctx, ActionType action, EconomyRules economy)
+    private static (UtilityTerm Term, double Bonus) ContextFactorBonus(DecisionContext ctx, ActionType action, EconomyRules economy, KnowledgeRules knowledge)
     {
         const double factorBonus = 40.0;
         return action switch
         {
-            ActionType.Travel when ctx.RelevantMemories.Any(m =>
-                ContainsAny(m.Content, "traído", "traido", "betray", "threat", "perigo", "danger")) => (UtilityTerm.ThreatMemory, factorBonus),
-            ActionType.Buy when CanActOnScarcityBelief(ctx, economy) && ctx.RelevantBeliefs.Any(b =>
-                ContainsAny(b, "scarcity", "escassez", "fome", "hunger", "food")) => (UtilityTerm.ScarcityBelief, factorBonus),
+            ActionType.Travel when AlarmOf(ctx, knowledge) is > 0 and var alarm => (UtilityTerm.ThreatMemory, factorBonus * alarm),
+            ActionType.Buy when CanActOnScarcityBelief(ctx, economy) && Knows(ctx.RelevantBeliefs, KnowledgeKind.Scarcity) => (UtilityTerm.ScarcityBelief, factorBonus),
             ActionType.Socialize when HasStrongBond(ctx.KnownRelationships) => (UtilityTerm.StrongBond, factorBonus),
             _ => (UtilityTerm.Baseline, 0.0),
         };
@@ -320,7 +319,7 @@ public sealed partial class BehaviorDecisionSystem
         if (ctx.WalletAmount < 1 || !ctx.CanPayFood || ctx.ShopperOut) return false; // AD-148: sem pagar ou com alguém da casa já indo
         if (!economy.Enabled || ctx.Household is not { } household) return true;
         long scarcest = Math.Min(
-            household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)),
+            economy.FoodIn(household.Stock),
             household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)));
         return scarcest < Math.Max(1, household.Members.Count) * ctx.ProvisionTargetDays;
     }
@@ -330,13 +329,20 @@ public sealed partial class BehaviorDecisionSystem
             ? lazy.AnyBondAtLeast(60)
             : known.Any(r => r.Trust >= 60 || r.Affection >= 60);
 
-    private static bool ContainsAny(string text, params string[] tokens)
+    /// <summary>#145: o alarme mais forte entre as ameaças e traições de que se lembra (pelo tipo, nunca pelo texto), agora: some em dias.
+    /// Lido aqui, e não ao montar o contexto, porque o contexto reaproveita as memórias enquanto nenhuma muda.</summary>
+    private static double AlarmOf(DecisionContext ctx, KnowledgeRules rules)
     {
-        foreach (var token in tokens)
-        {
-            if (text.Contains(token, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
+        double most = 0;
+        for (int i = 0; i < ctx.RelevantMemories.Count; i++)
+            most = Math.Max(most, LivingWorld.Simulation.Cognition.KnowledgeMechanic.AlarmOf(rules, ctx.RelevantMemories[i], ctx.Tick));
+        return most;
+    }
+
+    private static bool Knows(IReadOnlyList<Knowledge> known, KnowledgeKind kind)
+    {
+        for (int i = 0; i < known.Count; i++)
+            if (known[i].Kind == kind) return true;
         return false;
     }
 
@@ -373,7 +379,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!economy.Enabled) return deficit;
         if (ctx.Household is not { } household) return deficit;
 
-        bool hasFood = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId)) >= 1;
+        bool hasFood = economy.FoodIn(household.Stock) >= 1;
         bool hasWater = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1;
         if (!hasFood && !hasWater) return NonNeedBaselineUtility / 2;
 
@@ -389,7 +395,7 @@ public sealed partial class BehaviorDecisionSystem
         if (ctx.Household is not { } household)
             return NonNeedBaselineUtility;
 
-        long food = household.Stock.GetValueOrDefault(new ResourceType(economy.FoodResourceId));
+        long food = economy.FoodIn(household.Stock);
         long water = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148 (item 46): sem moeda para uma unidade de comida a fome não leva ao mercado; a água sem moeda ainda sai do poço
         bool needsFood = food < 1 && ctx.CanPayFood;

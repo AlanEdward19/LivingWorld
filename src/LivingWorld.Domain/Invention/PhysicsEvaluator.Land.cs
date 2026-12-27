@@ -12,6 +12,17 @@ public readonly record struct Haulage(
     public bool Works => Failure == FailureMode.None;
 }
 
+/// <summary>A peça para quem a puxa (#179, volátil): <see cref="HoldsG"/> é o que ela aguenta e onde cabe, seja quem for que puxe; as três
+/// resistências (ppm do peso total) são as da terra batida.</summary>
+public readonly record struct PullProfile(
+    FailureMode Failure, GroundMode Mode, long MassG, long HoldsG, long RollPpm, long AxlePpm, long SlidePpm, int BuildMinutes)
+{
+    public bool Works => Failure == FailureMode.None;
+
+    /// <summary>A resistência (ppm) com o piso multiplicando o rolar e o deslizar (‰).</summary>
+    public long ResistancePpm(long rollPm, long slidePm) => RollPpm * rollPm / 1000 + AxlePpm + SlidePpm * slidePm / 1000;
+}
+
 public static partial class PhysicsEvaluator
 {
     public static Haulage Haul(IReadOnlyList<DesignPart> parts, InventionRules rules) => Haul(parts, rules, rules.Materials);
@@ -44,11 +55,8 @@ public static partial class PhysicsEvaluator
             zMin = Math.Min(zMin, p.OffsetZMm);
         }
 
-        var contacts = new List<int>(parts.Count);
-        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
-        var (ppm, alongY) = (Resistance(parts, materials, rules, contacts, alongY: false), false);
-        long ppmY = Resistance(parts, materials, rules, contacts, alongY: true);
-        if (ppmY < ppm) (ppm, alongY) = (ppmY, true);
+        var contacts = ContactsOf(parts, zMin);
+        var (ppm, alongY) = EasiestWay(parts, materials, rules, contacts);
         var mode = ModeOf(parts, rules, contacts, alongY);
         int resistancePm = (int)Math.Min(int.MaxValue, ppm / 1000);
         int emptyPullN = (int)Int128.Min(int.MaxValue, (Int128)ppm * massG * rules.GravityMmS2 / 1_000_000_000_000_000);
@@ -63,10 +71,10 @@ public static partial class PhysicsEvaluator
         var frame = new List<DesignPart>(parts.Count);
         var wheels = new List<int>();
         for (int i = 0; i < parts.Count; i++)
-            if (contacts.Contains(i) && Rolls(parts, i, alongY) && !Tips(parts, contacts, alongY)) wheels.Add(i); else frame.Add(parts[i]);
+            if (contacts.Contains(i) && Rolls(parts, i, alongY) && !Falls(parts, rules, contacts, alongY)) wheels.Add(i); else frame.Add(parts[i]);
         bool Holds(long load) => Strong(frame, materials, rules, load) && WheelsHold(parts, materials, rules, wheels, (massG + load) / contacts.Count);
 
-        long lo = 0, hi = Math.Min(pullG, roomG);
+        long lo = 0, hi = Math.Min(Math.Min(pullG, roomG), BalanceG(parts, rules, contacts, alongY, deckMm2 > 0));
         for (int step = 0; step < 40 && lo < hi; step++)
         {
             long mid = lo + (hi - lo + 1) / 2;
@@ -76,34 +84,80 @@ public static partial class PhysicsEvaluator
         return new Haulage(failure, mode, massG, failure == FailureMode.None ? lo : 0, resistancePm, roomG, emptyPullN, buildMinutes);
     }
 
+    /// <summary>#47: a peça se puxa de lado (sentido Y) e não de comprido: é o sentido em que a sonda mediu a menor resistência.</summary>
+    public static bool HaulsAcross(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        int zMin = int.MaxValue;
+        for (int i = 0; i < parts.Count; i++) zMin = Math.Min(zMin, parts[i].OffsetZMm);
+        return EasiestWay(parts, rules.Materials, rules, ContactsOf(parts, zMin)).AlongY;
+    }
+
+    /// <summary>O sentido em que a peça resiste menos (no empate, o comprido) e quanto: uma regra só para quem mede, para quem puxa (#179) e para o ponto de uso (#47).</summary>
+    private static (long Ppm, bool AlongY) EasiestWay(IReadOnlyList<DesignPart> parts, IReadOnlyList<MaterialSpec> materials, InventionRules rules, List<int> contacts)
+    {
+        long x = Resistance(parts, materials, rules, contacts, alongY: false), y = Resistance(parts, materials, rules, contacts, alongY: true);
+        return y < x ? (y, true) : (x, false);
+    }
+
+    private static List<int> ContactsOf(IReadOnlyList<DesignPart> parts, int zMin)
+    {
+        var contacts = new List<int>(parts.Count);
+        for (int i = 0; i < parts.Count; i++) if (parts[i].OffsetZMm == zMin) contacts.Add(i);
+        return contacts;
+    }
+
+    /// <summary>#179: o que a peça é para quem a puxa, seja gente ou animal, em qualquer piso: massa, o que ela aguenta e onde cabe, e a
+    /// resistência em terra batida separada no que o piso muda (rolar, deslizar) e no que não muda (o eixo).</summary>
+    public static PullProfile Pull(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        var whole = Haul(parts, rules with { HumanPullN = 1_000_000 });
+        if (!whole.Works) return new PullProfile(whole.Failure, whole.Mode, whole.MassG, 0, 0, 0, 0, whole.BuildMinutes);
+        int zMin = int.MaxValue;
+        foreach (var p in parts) zMin = Math.Min(zMin, p.OffsetZMm);
+        var contacts = ContactsOf(parts, zMin);
+        bool alongY = EasiestWay(parts, rules.Materials, rules, contacts).AlongY;
+        if (Falls(parts, rules, contacts, alongY))
+            return new PullProfile(FailureMode.None, whole.Mode, whole.MassG, whole.CapacityG, 0, 0, rules.DragFrictionPm * 1000L, whole.BuildMinutes);
+        long roll = 0, axle = 0, slide = 0;
+        foreach (int i in contacts)
+        {
+            long all = ResistanceOf(parts, i, rules.Materials, rules, alongY);
+            if (!Rolls(parts, i, alongY)) { slide += all; continue; }
+            long ground = rules.RollingResistanceMm * 1_000_000L / Math.Max(1, parts[i].SpanZ / 2);
+            roll += ground;
+            axle += all - ground;
+        }
+        int n = Math.Max(1, contacts.Count);
+        return new PullProfile(FailureMode.None, whole.Mode, whole.MassG, whole.CapacityG, roll / n, axle / n, slide / n, whole.BuildMinutes);
+    }
+
     /// <summary>Resistência média das partes que tocam o chão, em ppm da carga, num sentido.</summary>
     private static long Resistance(IReadOnlyList<DesignPart> parts, IReadOnlyList<MaterialSpec> materials, InventionRules rules, List<int> contacts, bool alongY)
     {
-        if (Tips(parts, contacts, alongY)) return rules.DragFrictionPm * 1000L;
+        if (Falls(parts, rules, contacts, alongY)) return rules.DragFrictionPm * 1000L;
         long sum = 0;
-        foreach (int i in contacts)
-        {
-            var p = parts[i];
-            if (Rolls(parts, i, alongY))
-            {
-                long radius = Math.Max(1, p.SpanZ / 2);
-                long pin = PinDiameter(parts, i);
-                sum += rules.RollingResistanceMm * 1_000_000L / radius + rules.AxleFrictionPm * 1000L * (pin / 2) / radius;
-            }
-            else if (IsRunner(p, rules, alongY))
-            {
-                var m = Find(materials, p.Material)!;
-                int finish = p.Coating > 0 && Find(materials, p.Coating) is { } c ? Math.Max(c.FinishPm, m.FinishPm) : m.FinishPm;
-                sum += (rules.SkidFrictionPm - (long)rules.SkidFinishGainPm * finish / 1000) * 1000;
-            }
-            else sum += rules.DragFrictionPm * 1000L;
-        }
+        foreach (int i in contacts) sum += ResistanceOf(parts, i, materials, rules, alongY);
         return sum / Math.Max(1, contacts.Count);
+    }
+
+    private static long ResistanceOf(IReadOnlyList<DesignPart> parts, int i, IReadOnlyList<MaterialSpec> materials, InventionRules rules, bool alongY)
+    {
+        var p = parts[i];
+        if (Rolls(parts, i, alongY))
+        {
+            long radius = Math.Max(1, p.SpanZ / 2);
+            long pin = PinDiameter(parts, i);
+            return rules.RollingResistanceMm * 1_000_000L / radius + rules.AxleFrictionPm * 1000L * (pin / 2) / radius;
+        }
+        if (!IsRunner(p, rules, alongY)) return rules.DragFrictionPm * 1000L;
+        var m = Find(materials, p.Material)!;
+        int finish = p.Coating > 0 && Find(materials, p.Coating) is { } c ? Math.Max(c.FinishPm, m.FinishPm) : m.FinishPm;
+        return (rules.SkidFrictionPm - (long)rules.SkidFinishGainPm * finish / 1000) * 1000;
     }
 
     private static GroundMode ModeOf(IReadOnlyList<DesignPart> parts, InventionRules rules, List<int> contacts, bool alongY)
     {
-        if (Tips(parts, contacts, alongY)) return GroundMode.Drag;
+        if (Falls(parts, rules, contacts, alongY)) return GroundMode.Drag;
         bool allRoll = true, allGlide = true;
         foreach (int i in contacts)
         {
@@ -133,6 +187,32 @@ public static partial class PhysicsEvaluator
             cLo = Math.Min(cLo, a); cHi = Math.Max(cHi, b);
         }
         return 2L * (cHi - cLo) < hi - lo;
+    }
+
+    /// <summary>Tomba e ninguém a segura. Com <see cref="HaulRules.HandLiftN"/> (#179), o que rola sobre apoio estreito (uma roda só) fica de pé
+    /// nas mãos de quem empurra; o que arrasta ou desliza, não.</summary>
+    private static bool Falls(IReadOnlyList<DesignPart> parts, InventionRules rules, List<int> contacts, bool alongY)
+    {
+        if (!Tips(parts, contacts, alongY)) return false;
+        if (rules.Haul is not { HandLiftN: > 0 }) return true;
+        foreach (int i in contacts) if (!Rolls(parts, i, alongY)) return true;
+        return false;
+    }
+
+    /// <summary>A carga (g) que as mãos seguram de pé sobre apoio estreito: ao balançar (a tangente <see cref="HaulRules.LeanPm"/>), o peso à
+    /// altura h puxa para o lado com m·g·h·tan, e as mãos, na borda, devolvem F × meia largura. Sem limite no que se apoia sozinho.</summary>
+    private static long BalanceG(IReadOnlyList<DesignPart> parts, InventionRules rules, List<int> contacts, bool alongY, bool piled)
+    {
+        if (rules.Haul is not { HandLiftN: > 0 } haul || !Tips(parts, contacts, alongY)) return long.MaxValue / 4;
+        int lo = int.MaxValue, hi = int.MinValue, bottom = int.MaxValue, top = int.MinValue;
+        foreach (var p in parts)
+        {
+            int half = (alongY ? p.LengthMm : p.SpanY) / 2, at = alongY ? p.OffsetXMm : p.OffsetYMm;
+            lo = Math.Min(lo, at - half); hi = Math.Max(hi, at + half);
+            bottom = Math.Min(bottom, p.OffsetZMm); top = Math.Max(top, p.OffsetZMm + p.SpanZ);
+        }
+        long height = Math.Max(1, top - bottom + (piled ? rules.PileHeightMm / 2 : 0));
+        return (long)haul.HandLiftN * ((hi - lo) / 2) * 1_000_000_000 / (rules.GravityMmS2 * height * haul.LeanPm);
     }
 
     /// <summary>Rola no sentido: peça redonda nesse plano (cilindro e cápsula têm o eixo em X, então rolam em Y; esfera rola em

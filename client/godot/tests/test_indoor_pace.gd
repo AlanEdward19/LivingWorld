@@ -132,3 +132,17 @@ func test_the_house_snapshot_again_mid_way_does_not_teleport_the_body_to_the_sea
 	actor.advance(FRAME)
 	check(actor.is_moving() and actor.position.distance_to(setup[2]) > 0.3, "ainda a caminho da cadeira")
 	_drop(view)
+
+
+## #600: a peça que o #1147 pôs no andar de cima: quem muda de andar para usá-la aparece no andar dela; andando em linha reta atravessaria o piso.
+func test_the_body_from_another_floor_does_not_glide_through_the_floor_to_the_use() -> void:
+	var setup := _near_the_chair(ONE_X, 0.5)
+	var view: Node3D = setup[0]
+	var actor = setup[1]
+	var u = U.new()
+	view.set_occupants([u._occupant(7, IDLE)])
+	actor.position = setup[2] + Vector3(0, Grid.floor_height(), Grid.units(0.5))
+	view.set_occupants([u._occupant(7, IDLE, "chair", "meal")])
+	check(not actor.is_moving(), "sem deslizar de um andar ao outro")
+	check(actor.position.distance_to(setup[2]) < 0.01, "no lugar do uso, no andar da peça (a %.2f)" % actor.position.distance_to(setup[2]))
+	_drop(view)

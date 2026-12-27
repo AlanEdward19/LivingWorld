@@ -126,6 +126,13 @@ public sealed class CosmosEndpointsTests : IClassFixture<LivingWorldApiFactory>
         ApiContractTests.AssertMatchesContract("shape.cosmos-events.json", ContractShapes.Of(answer));
 
         Assert.NotEmpty((await Get(client, "/cosmos/events"))["events"]!.AsArray()); // sem janela, o próximo ano
+        // #904: a queda diz tamanho e de onde vem; o que não vale fica fora do JSON
+        foreach (var fall in (await Get(client, $"/cosmos/events?fromMs=0&toMs={3650 * day / 10}&kinds=impact,fall,arrival"))["events"]!.AsArray())
+        {
+            Assert.InRange(fall!["data"]!["entryAzimuthDeg"]!.GetValue<double>(), 0, 360);
+            Assert.InRange(fall["data"]!["entryAltitudeDeg"]!.GetValue<double>(), 0, 90);
+            Assert.False(fall["data"]!.AsObject().ContainsKey("leavingId"));
+        }
         foreach (string bad in new[] { "fromMs=-1", $"fromMs=0&toMs={4000 * day}", "fromMs=10&toMs=10", "kinds=party" })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/cosmos/events?" + bad)).StatusCode);
     }

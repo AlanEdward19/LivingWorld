@@ -24,6 +24,10 @@ public sealed record PowerOpportunity(
     double EstimatedRisk,
     string Reliability)
 {
+    /// <summary>#217: quanto a pessoa quer isto (0–100) quando o motivo é alguém, não um corpo com fome: o morto que ama, o fantasma
+    /// de que tem pavor. Nulo = a urgência é a das necessidades; 0 = só quem conduz o corpo escolhe.</summary>
+    public double? Pull { get; init; }
+
     /// <summary>Custo unitário por declaração em <see cref="PowerDescriptor.Costs"/>.</summary>
     public const decimal CostPerDeclaration = 1.0m;
 

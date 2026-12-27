@@ -152,7 +152,7 @@ func test_narrow_street_between_tall_houses_keeps_the_body_in_view() -> void:
 		if (entry[1] as AABB).intersects_segment(cam.origin, body_center) != null:
 			crossing[entry[0]] = true
 	check(not inside, "a câmera não termina dentro de uma parede ou telhado (%s)" % cam.origin)
-	check(rig.lift > 0.3, "sobe um pouco para olhar o corpo (%s)" % rig.lift)
+	check(rig.lift > 0.3 or rig.swing() != 0.0, "sobe um pouco ou gira ao longo da rua (#655) para olhar o corpo (%s, %s)" % [rig.lift, rig.swing()])
 	check(rig.arm >= rig.min_arm() and cam.origin.distance_to(body_center) < rig.third_distance(), "chega perto do corpo")
 	check(forward.dot(to_body) > cos(deg_to_rad(35.0)), "o corpo está no enquadramento (%s)" % forward.dot(to_body))
 	for id in crossing:
@@ -167,7 +167,8 @@ func test_third_person_rises_over_a_low_wall_and_passes_by_the_shoulder_of_a_pil
 	made_low[0].free()
 	var pillar := [[2, AABB(Vector3(-0.2, 0, 1), Vector3(0.4, 9, 0.5))]] # coluna alta atrás: nem subindo passa; passa a ombro
 	var made_pillar := _third_rig(pillar, 0.0)
-	check(made_pillar[0].shoulder != 0.0 and made_pillar[0].arm >= made_pillar[0].third_distance() - 0.01, "passa a ombro (%s %s)" % [made_pillar[0].shoulder, made_pillar[0].arm])
+	check((made_pillar[0].shoulder != 0.0 or made_pillar[0].swing() != 0.0) and made_pillar[0].arm * made_pillar[0]._reach >= made_pillar[0].third_distance() * 0.9,
+		"passa a ombro ou gira o braço (#655), com a câmera longe de verdade (%s %s %s)" % [made_pillar[0].shoulder, made_pillar[0].swing(), made_pillar[0].arm * made_pillar[0]._reach])
 	made_pillar[0].free()
 	var open := _third_rig([], 0.0)
 	eq([open[0].lift, open[0].shoulder], [0.0, 0.0])
@@ -541,7 +542,8 @@ func test_shoulder_framing_turns_to_aim_at_the_body() -> void:
 		rig.pitch = 0.0
 		rig.set_mode(rig.THIRD)
 		rig.follow(made[1])
-		check(rig.shoulder * side > 0.0 and rig.lift == 0.0, "passou a ombro sem subir (lado %s: %s)" % [side, rig.shoulder])
+		check((rig.shoulder * side > 0.0 or rig.swing() != 0.0) and rig.lift == 0.0, "passou de lado sem subir (lado %s: ombro %s, giro %s)" % [side, rig.shoulder, rig.swing()]) # #655: a ombro, ou girando rente à parede
+		check(not (boxes[0][1] as AABB).has_point(_camera_world(rig).origin), "e fora do prédio")
 		var cam := _camera_world(rig)
 		var body_center: Vector3 = rig.target + Vector3(0, rig.eye_height() * 0.55, 0)
 		var forward: Vector3 = -cam.basis.z
@@ -614,10 +616,10 @@ func test_arm_shortens_fast_never_passes_the_wall_and_returns_after_a_hold() -> 
 	var frames_to_close := -1
 	for i in 30:
 		rig._process(0.016)
-		worst = maxf(worst, rig.arm - (free + CameraRig.arm_margin() * 0.5))
-		if frames_to_close < 0 and rig.arm < free + 0.1:
+		worst = maxf(worst, _camera_world(rig).origin.z - (2.0 - Grid.units(CameraRig.REACH_PAD_M))) # #655: vale a câmera desenhada, não o braço pedido
+		if frames_to_close < 0 and _camera_world(rig).origin.z < free + 0.1:
 			frames_to_close = i
-	check(worst <= 0.0001, "o braço nunca passa do livre + meia folga (%s)" % worst)
+	check(worst <= 0.0001, "a câmera nunca passa da folga estreita da parede (%s)" % worst)
 	check(frames_to_close >= 0 and frames_to_close < 12, "encurta rápido (%s quadros)" % frames_to_close)
 	check(rig.arm < full - 0.5, "ficou curto (%s de %s)" % [rig.arm, full])
 	boxes.clear()

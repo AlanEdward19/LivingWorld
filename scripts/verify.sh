@@ -7,8 +7,8 @@
 #              Antes de fechar fase / abrir PR grande.
 #   --nightly  --full + `Category=Heavy` (10 mil NPCs, 100x, sensor de 5 mil).
 #   --only <suíte>  roda só uma suíte do modo (docs e build continuam): é o que cada job da matriz noturna da CI chama, um
-#              runner por suíte (#521). Suítes: lint unit unit-scenarios integration longrunning
-#              century longrunning-performance heavy report heavy-timing.
+#              runner por suíte (#521). Suítes: lint unit unit-scenarios chemistry integration longrunning
+#              century longrunning-performance heavy reference report heavy-timing.
 # Um build só (build.sh); os `dotnet test` rodam com --no-build. As suítes independentes rodam em paralelo, cada uma
 # com o seu log; os testes `Category=Timing` (asserts e medidas de tempo de relógio) rodam depois, sozinhos na máquina. Qualquer suíte reprovada derruba o gate e tem o log impresso. Logs: $LW_VERIFY_LOGS (padrão: dir temporário).
 # O cliente web foi aposentado do gate (migração para Godot): build/test/tipos TS não rodam mais aqui.
@@ -21,9 +21,9 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "uso: verify.sh [--lote|--full|--nightly] [--only <suíte>]" >&2; exit 2;;
 esac; shift; done
 SUITES="lint unit"
-[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios integration longrunning longrunning-performance"
+[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios chemistry integration longrunning longrunning-performance"
 [ -n "$MODE" ] && [ "$MODE" != "--lote" ] && SUITES="$SUITES century"
-[ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy report heavy-timing"
+[ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy reference report heavy-timing"
 case " $SUITES " in *" ${ONLY:-lint} "*) ;; *) echo "verify: suíte '$ONLY' não existe em '${MODE:-padrão}' ($SUITES)" >&2; exit 2;; esac
 # AD-167: coletor de servidor nas suítes do gate (um heap por núcleo, coleta em paralelo). Só o coletor muda, nunca o mundo
 # (hashes e goldens iguais). Medido no --full: 17 min 44 s → 15 min 02 s, pico de ~6 GB de RSS somando os processos, sem swap.
@@ -35,10 +35,13 @@ mkdir -p "$LOGS"
 bash check-docs.sh
 bash test-find-godot.sh
 bash test-client-stress.sh
+bash test-client-open.sh # #546: o alvo da abertura é a parte do jogo, sobre a do projeto vazio (Godot falso)
+bash test-close-issues.sh # o que o workflow close-issues.yml fecha, com um gh falso e um corpo de PR hostil
 bash test-gameplay-reel.sh # #591: o roteiro da gravação de gameplay e o corte do AVI (sem Godot nem GPU)
 bash test-package.sh
 bash build.sh
 bash test-python-utf8.sh # #581: todo Python dos scripts declara UTF-8 e escreve LF (sem PYTHONUTF8 no Windows)
+bash test-incursion-pauses.sh # #691: o medidor da colisão de universos conta a última parada e não cala com erro do status
 bash test-llm-benchmark.sh # #60: o benchmark da conta do jogador contra um servidor falso local (sem rede, sem credencial)
 
 PIDS=(); NAMES=()
@@ -90,7 +93,8 @@ else
   fi
   # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.
   start unit test.sh --no-build
-  start unit-scenarios test.sh --scenarios --no-build
+  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds"
+  start chemistry test.sh --scenarios --no-build --filter "Baseline=ChemistrySeeds" # #177: 120 vilas × 12 anos, um runner só para elas na noite
   start integration test.sh --project integration --no-build
   start lint lint.sh --full
   wait_all
@@ -98,7 +102,14 @@ else
   wait_all
 fi
 if [ "$MODE" = "--nightly" ]; then
-  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&$NOT_PERF"
+  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&Baseline!=Reference&$NOT_PERF"
+  # #141: o cenário de referência (20 seeds × 300 anos) não cabe num runner. LW_REFERENCE_SHARD=k/n simula só as seeds do shard
+  # e grava em LW_REFERENCE_DIR; sem o shard, o teste lê as 20 da pasta (ou simula todas aqui, se ela não existe).
+  if [ -n "${LW_REFERENCE_SHARD:-}" ]; then
+    start reference test.sh --project longrunning --no-build --filter "Category=ReferenceShard"
+  else
+    start reference test.sh --project longrunning --no-build --heavy --filter "Baseline=Reference"
+  fi
   start report test.sh --project longrunning --no-build --filter "Category=Report"
   wait_all
   # #521: os pesados que medem relógio (sensor de 5 mil, razão 10 mil/5 mil) na fase quieta, sem outro pesado ao lado.

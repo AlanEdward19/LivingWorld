@@ -119,10 +119,11 @@ public class DangerPost487Tests(ITestOutputHelper output)
 
     /// <summary>O Seu Tomás no limite (saúde 1, segurada a cada passo) por <paramref name="days"/> dias, trabalhando na loja; mede as idas do Paulo do posto para casa dentro do turno (a pior por dia e
     /// o total), se ele segue empregado, os turnos ruins e as faltas, e quantas vezes alguém veio ver o Seu Tomás e se ligou para o posto de saúde.</summary>
-    private static Shop Endangered(ulong seed, int days, Action<JsonObject>? edit = null)
+    private static Shop Endangered(ulong seed, int days, Action<JsonObject>? edit = null, bool everyoneFlees = false)
     {
         var run = Couple(body: false, 7, seed, edit);
         var world = run.World;
+        if (everyoneFlees) world.NeedsRules = world.NeedsRules with { DyingInSight = LivingWorld.Domain.Behavior.DyingInSightRules.Legacy }; // a fuga de antes da #1214
         var paulo = world.Npcs.Single(n => n.Name == "Paulo");
         var tomas = world.Npcs.Single(n => n.Name == "Seu Tomás");
         var home = world.FindHousehold(paulo.Household!.Value)!;
@@ -153,12 +154,14 @@ public class DangerPost487Tests(ITestOutputHelper output)
     public void A_colleague_in_danger_at_the_post_for_three_days_is_aided_not_fled_and_the_worker_keeps_his_job()
     {
         var with = Endangered(275, 3);
-        var control = Endangered(275, 3, WithoutHelp);
-        output.WriteLine($"com o socorro: {with} | sem: {control}");
+        var control = Endangered(275, 3, WithoutHelp, everyoneFlees: true);
+        var alone = Endangered(275, 3, WithoutHelp);
+        output.WriteLine($"com o socorro: {with} | sem: {alone} | sem, com a fuga de antes: {control}");
         Assert.True(control.MaxTripsPerDay > 3, $"o controle reproduz o vaivém casa ↔ posto ({control})");
         Assert.True(with.MaxTripsPerDay <= 1, $"no máximo uma ida para casa por dia dentro do turno ({with})");
         Assert.True(with.Employed && with.Absences == 0 && with.Bad == 0, $"segue empregado, sem falta nem turno ruim ({with})");
         Assert.True(with.Checked >= 3 && with.Called, $"quem está na loja vem ver o Seu Tomás e liga para o posto de saúde ({with})");
+        Assert.True(alone.MaxTripsPerDay <= 1 && alone.Employed, $"#1214: sem o socorro no dado o colega também não foge do posto ({alone})");
         Assert.Equal(0, control.Checked); // sem o socorro no dado ninguém vem ver
     }
 }

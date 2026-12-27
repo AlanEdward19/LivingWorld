@@ -8,6 +8,20 @@ public readonly record struct FurnitureBody(CellCoord Origin, int Width, int Dep
 {
     public IEnumerable<CellCoord> Cells => ObjectFootprint.Cells(Origin.X, Origin.Y, Width, Depth, Facing).Select(c => new CellCoord(c.X, c.Y));
 
+    /// <summary>A célula (<paramref name="i"/> à direita, <paramref name="j"/> à frente) da pegada; a fileira do fundo é <c>j = 0</c>.</summary>
+    public CellCoord At(int i, int j)
+    {
+        var (dx, dy) = ObjectFootprint.Turn(i, j, Facing);
+        return new CellCoord(Origin.X + (int)dx, Origin.Y + (int)dy);
+    }
+
+    /// <summary>A pegada é um retângulo: a célula está dentro se fica entre os dois cantos (#304: sem montar conjunto, a busca de lugar pergunta isto em cada célula da casa).</summary>
+    internal bool Covers(CellCoord cell)
+    {
+        var far = At(Width - 1, Depth - 1);
+        return cell.X >= Math.Min(Origin.X, far.X) && cell.X <= Math.Max(Origin.X, far.X) && cell.Y >= Math.Min(Origin.Y, far.Y) && cell.Y <= Math.Max(Origin.Y, far.Y);
+    }
+
     /// <summary>As células da pegada de <paramref name="descriptor"/> (1×1 sem declaração) no lugar dado.</summary>
     public static FurnitureBody Of(ObjectDescriptor? descriptor, CellCoord origin, int facing)
     {
@@ -28,19 +42,16 @@ public static class FurniturePlacement
     public static string? Refusal(FurnitureBody body, IReadOnlySet<CellCoord> floorCells, IReadOnlySet<CellCoord> blocked, IReadOnlySet<CellCoord> doorways,
         IReadOnlySet<WallEdge> walls, IReadOnlySet<CellCoord> walkable, bool needWall)
     {
-        var cells = body.Cells.ToList();
-        foreach (var cell in cells)
-            if (!floorCells.Contains(cell)) return cells.Count > 1 ? "não cabe: a peça ocupa " + cells.Count + " células de piso" : "aqui não é piso da casa";
-        foreach (var cell in cells)
-            if (blocked.Contains(cell)) return "já tem um móvel aqui";
-        foreach (var cell in cells)
-            if (doorways.Contains(cell)) return "bloquearia a passagem da porta";
-        var own = cells.ToHashSet();
-        foreach (var cell in cells)
-            foreach (var d in Around)
+        int count = body.Width * body.Depth;
+        if (AnyCell(body, floorCells, inside: false)) return count > 1 ? "não cabe: a peça ocupa " + count + " células de piso" : "aqui não é piso da casa";
+        if (AnyCell(body, blocked, inside: true)) return "já tem um móvel aqui";
+        if (AnyCell(body, doorways, inside: true)) return "bloquearia a passagem da porta";
+        for (int y = 0; y < body.Depth; y++)
+            for (int x = 0; x < body.Width; x++)
             {
-                var next = new CellCoord(cell.X + d.X, cell.Y + d.Y);
-                if (own.Contains(next) && walls.Contains(WallEdge.Between(cell, next))) return "atravessaria uma parede";
+                var cell = body.At(x, y);
+                if (x + 1 < body.Width && walls.Contains(WallEdge.Between(cell, body.At(x + 1, y)))) return "atravessaria uma parede";
+                if (y + 1 < body.Depth && walls.Contains(WallEdge.Between(cell, body.At(x, y + 1)))) return "atravessaria uma parede";
             }
 
         if (needWall && !BackOnWall(body, walls)) return "precisa ficar encostado na parede (gire para o fundo ficar na parede)";
@@ -48,36 +59,43 @@ public static class FurniturePlacement
         return null;
     }
 
+    private static bool AnyCell(FurnitureBody body, IReadOnlySet<CellCoord> set, bool inside)
+    {
+        for (int y = 0; y < body.Depth; y++)
+            for (int x = 0; x < body.Width; x++)
+                if (set.Contains(body.At(x, y)) == inside) return true;
+        return false;
+    }
+
     /// <summary>Toda célula do fundo da peça tem parede (de fora ou de dentro) logo atrás.</summary>
     public static bool BackOnWall(FurnitureBody body, IReadOnlySet<WallEdge> walls)
     {
         var (bx, by) = ObjectFootprint.Back(body.Facing);
-        return BackRow(body).All(cell => walls.Contains(WallEdge.Between(cell, new CellCoord(cell.X + bx, cell.Y + by))));
+        for (int x = 0; x < body.Width; x++)
+        {
+            var cell = body.At(x, 0);
+            if (!walls.Contains(WallEdge.Between(cell, new CellCoord(cell.X + bx, cell.Y + by)))) return false;
+        }
+
+        return true;
     }
 
     /// <summary>Alguma célula vizinha da pegada (fora dela e fora do fundo) é andável, está livre de outras peças e não tem parede no meio.</summary>
     public static bool HasAccess(FurnitureBody body, IReadOnlySet<CellCoord> blocked, IReadOnlySet<WallEdge> walls, IReadOnlySet<CellCoord> walkable)
     {
-        var own = body.Cells.ToHashSet();
-        var back = BackRow(body).ToHashSet();
         var (bx, by) = ObjectFootprint.Back(body.Facing);
-        foreach (var cell in own)
-            foreach (var d in Around)
+        for (int y = 0; y < body.Depth; y++)
+            for (int x = 0; x < body.Width; x++)
             {
-                if (back.Contains(cell) && d.X == bx && d.Y == by) continue;
-                var next = new CellCoord(cell.X + d.X, cell.Y + d.Y);
-                if (!own.Contains(next) && walkable.Contains(next) && !blocked.Contains(next) && !walls.Contains(WallEdge.Between(cell, next))) return true;
+                var cell = body.At(x, y);
+                foreach (var d in Around)
+                {
+                    if (y == 0 && d.X == bx && d.Y == by) continue; // só o fundo não conta
+                    var next = new CellCoord(cell.X + d.X, cell.Y + d.Y);
+                    if (!body.Covers(next) && walkable.Contains(next) && !blocked.Contains(next) && !walls.Contains(WallEdge.Between(cell, next))) return true;
+                }
             }
 
         return false;
-    }
-
-    private static IEnumerable<CellCoord> BackRow(FurnitureBody body)
-    {
-        for (int i = 0; i < body.Width; i++)
-        {
-            var (dx, dy) = ObjectFootprint.Turn(i, 0, body.Facing);
-            yield return new CellCoord(body.Origin.X + (int)dx, body.Origin.Y + (int)dy);
-        }
     }
 }

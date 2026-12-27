@@ -12,11 +12,49 @@ namespace LivingWorld.Simulation.Behavior.Decision;
 // Parte de BehaviorDecisionSystem — passos reais e passeio ambiente.
 public sealed partial class BehaviorDecisionSystem
 {
-    private static void MoveTracked(Npc npc, CellCoord destination, long tick, HashSet<CellCoord> occupancy)
+    private static void MoveTracked(Npc npc, CellCoord destination, long tick, GroundOccupancy occupancy)
     {
         occupancy.Remove(npc.CurrentLocation);
         npc.MoveTo(destination, tick);
         occupancy.Add(destination);
+    }
+
+    /// <summary>#317: o vendaval faz largar a ida ou o canteiro. A pessoa passa a estar onde o corpo está (a célula do caminho, a do canteiro) e o que
+    /// escolher começa dali, agora; <see cref="Npc.CurrentLocation"/> é a origem da ida até a chegada, e dela a pessoa saltaria. Quem voa segue.</summary>
+    private static void StandWhereTheBodyIs(WorldState world, Npc npc, long now, long nowMs, GroundOccupancy occupancy)
+    {
+        if (npc.ControllerId is not null || npc.ControlledAction is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return;
+        CellCoord here;
+        RoadSoFar? road = null;
+        if (npc.CurrentAction == ActionType.Travel)
+        {
+            if (npc.TravelLegTo is not { } to || to == npc.CurrentLocation || npc.TravelLegEndMs <= nowMs) return;
+            here = TravelPose.CellAt(world, npc, nowMs);
+            road = RoadOf(world, npc);
+            npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        }
+        else if (LivingWorld.Simulation.Climate.Gales.AtOpenPost(world, npc)) here = LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc);
+        else return;
+        npc.ExitBuilding();
+        var from = npc.CurrentLocation;
+        if (here != from) MoveTracked(npc, here, now, occupancy);
+        if (npc.Arms is not null && here != from) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, here, now, occupancy); // #201: a do colo para com quem a leva
+        PayRoad(world, null, npc, road);
+    }
+
+    /// <summary>#201: viu ou ouviu alguém ao passar por <paramref name="cell"/> e parou ali: larga a ida e paga o trecho andado.</summary>
+    internal static void StopOnTheWay(WorldState world, Npc npc, CellCoord cell, long now, long nowMs)
+    {
+        var road = RoadOf(world, npc);
+        npc.SetCurrentActionAtMs(ActionType.Idle, nowMs);
+        var from = npc.CurrentLocation;
+        npc.ExitBuilding();
+        if (cell != from)
+        {
+            npc.MoveTo(cell, now);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, now);
+        }
+        PayRoad(world, null, npc, road is { } walked ? walked with { Here = cell } : null);
     }
 
     private static string AmbientPurpose(ActionType action) => action switch
@@ -46,12 +84,14 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     private static void MoveOneAmbientStep(
-        WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, HashSet<CellCoord> occupancy,
+        WorldState world, Npc npc, TickContext ctx, long tick, ActionType action, GroundOccupancy occupancy,
         Dictionary<CityId, long> cityPopulationCache, Dictionary<CityId, CityBounds> cityBoundsCache, int stepIndex = 0)
     {
         // #371: quem está dentro de um prédio não dá o passo à toa da rua: o passo levava a célula para fora da casa com o corpo ainda lá dentro (no sofá, de pijama), e a passada horária
         // o punha na rua no meio do uso; no posto (a lavoura, a oficina), o passo da lida tirava a célula do posto e a passada horária o soltava do prédio. Sair do prédio é a ida (a viagem tira dele na saída)
-        if (npc.Interior is not null) return;
+        if (npc.Interior is not null || npc.CarriedBy is not null) return; // #201: a pequena no colo não anda por conta
+        if (world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.Holds(world, npc)) return; // nem a que ficou só
+        if (LivingWorld.Simulation.Climate.Gales.Threat(world) > 0) return; // #317: no vendaval ninguém sai a passo
         // #469 (AD-345): em casa (qualquer célula da planta da própria casa), à toa ou conversando, a pessoa não dá o passo da rua: andar pela casa é do interior (a cama,
         // os objetos) e sair é a ida (o passeio de #242). Com a casa em metros o passo caía noutra célula da mesma casa, e deitar virava uma ida de 1,5 m de volta à cama
         // Só no mundo sem a vida de casa do sandbox (visitas, objetos): lá quem está em casa já está posto no interior (a regra de cima) e o resto segue como era
@@ -113,6 +153,8 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.Wardrobe is not null && LeavesHome(world, npc, step) && !LeavesHome(world, npc, npc.CurrentLocation))
             LivingWorld.Simulation.Objects.Wardrobe.Door(world, npc, world.CurrentDate.TotalMilliseconds, to: step);
         if (npc.Wardrobe is not null && LivingWorld.Simulation.Objects.Wardrobe.StaysInFromCold(world, npc, npc.CurrentLocation, step)) return; // #388: sem agasalho, fica no abrigo
+        var from = npc.CurrentLocation;
         MoveTracked(npc, step, tick, occupancy);
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, step, tick, occupancy); // #201
     }
 }

@@ -23,12 +23,13 @@ passados 2 s com mais por entrar do que já entrou, vem um snapshot.
 | `cities[].density` (Mundo) | `inside`, `pooled`, `actions[]{action,count}`, `temperatureC` | quem está dentro, sem mandar cada um |
 | `buildings[]` | `floors`, `groundFootprint[]`, `value`, `lodging` | planta completa: prédio novo desenha pelo delta |
 | `npcs[]` (AD-185) | `routeDepartedTick`, `routeOver[]` (índices em `route`) | saída da viagem; células por cima (escada, laje, telhado) |
+| `npcs[]` (#653) | `postRoute[]` | os cantos do caminho da entrada do trabalho ao posto; ausente a até 1,5 célula dela |
 | `buildings[].lot` (AD-185) | `accessCells[]`, `accessViaBuildingId`, `accessState` (`reserved`/`planned`/`trodden`) | geometria do acesso |
 | `buildingStates[]` | `typeName`, `function`, `workplaceId`, `locationTypeId/Name`, `ownerId`, `householdIds`, `residentIds`, `workerIds`, `stock[]`, `pantryUnits`, `closed`, `lit` (AD-189) | função e ocupação; aceso = gente acordada dentro depois do pôr do sol |
 | `crops[]` | `plot`, `resourceId/Name`, `status`, `stage`, `fraction`, `thirsty`, `sownHectares`, `arableHectares`, `standing`, `farmId`, `ownerId`, `expectedHarvest` | lavoura |
 | `animals[]` (Cidade) | `species`, `position`, `energy`, `carriesDisease`, `predatorOf` | fauna individual |
 | `faunaGroups[]` (Mundo) | `species`, `regionId`, `count`, `center` | fauna agregada |
-| `leavings[]` | `location`, `deadId`, `householdId`, `heirHouseholdId`, `units`, `itemId`, `designId`, `fetcherId`, `carrierId` | espólio no chão |
+| `leavings[]` | `location`, `deadId`, `householdId`, `heirHouseholdId`, `units`, `itemId`, `designId`, `fetcherId`, `carrierId`, `fellMs?` | espólio no chão; com `fellMs`, o que caiu do céu, mandado também fora do recorte da cidade (#904) |
 | `objects[]` (Cidade) | `designId`, `householdId`, `holderId`, `location`, `forSale`, `marketId`, `rootShape`, `rootMaterial`, `qualityFraction` | peça inventada; partes em `/designs/{id}` |
 | `climate` | `month`, `seasonIndex`, `seasonKey`, `temperatureC`, `regionId`, `cropYearFactorMilli`, `drought`, `weather{…}` (AD-180, [climate](climate.md)) | estação, clima e tempo do dia |
 | `processes[]` | `resourceId`, `resourceName` | recurso do processo de material |

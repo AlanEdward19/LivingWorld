@@ -365,6 +365,16 @@ static func _place(chunk: Node3D, name: String, mesh: ArrayMesh, shadow: bool) -
 	instance.mesh = mesh
 
 
+## #926: os materiais de partícula das fumaças dos lotes (o vento muda neles).
+func smoke_processes() -> Array:
+	var out := []
+	for chunk: Node3D in _chunks.values():
+		var smoke := chunk.get_node_or_null("Smoke") as GPUParticles3D
+		if smoke != null:
+			out.append(smoke.process_material)
+	return out
+
+
 ## Uma fumaça para todas as chaminés do quadrado; só é refeita quando as chaminés mudam (refazer reinicia as partículas).
 func _smoke(chunk: Node3D, chimneys: PackedVector3Array) -> void:
 	var smoke := chunk.get_node_or_null("Smoke") as GPUParticles3D

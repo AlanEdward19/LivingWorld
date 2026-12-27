@@ -6,7 +6,7 @@ namespace LivingWorld.Tests.Integration.Visual;
 /// rodando (mais ticks do que os usados para gravar), com assinante nos escopos Mundo e Cidade: toda resposta cumpre a forma.</summary>
 public class RunningWorldContractTests
 {
-    private static JsonNode Recorded(string file)
+    internal static JsonNode Recorded(string file)
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;

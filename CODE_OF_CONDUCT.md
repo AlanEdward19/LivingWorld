@@ -1,31 +1,30 @@
-# Código de Conduta
+# Code of Conduct
 
-## Nosso compromisso
+## Our commitment
 
-Queremos que o Living World seja uma comunidade acolhedora para todas as pessoas, independentemente de idade,
-deficiência, etnia, identidade e expressão de gênero, nível de experiência, nacionalidade, aparência, raça, religião,
-identidade ou orientação sexual.
+We want Living World to be a welcoming community for everyone, regardless of age, disability, ethnicity, gender identity
+and expression, level of experience, nationality, appearance, race, religion, or sexual identity and orientation.
 
-## Nossos padrões
+## Our standards
 
-Incentivado:
+Encouraged:
 
-- Respeitar opiniões, pontos de vista e experiências diferentes
-- Dar e receber críticas construtivas com cordialidade
-- Assumir os próprios erros e aprender com eles
-- Focar no que é melhor para a comunidade e para o projeto
+- Respecting different opinions, viewpoints and experiences
+- Giving and receiving constructive criticism with courtesy
+- Owning your mistakes and learning from them
+- Focusing on what is best for the community and the project
 
-Inaceitável:
+Unacceptable:
 
-- Linguagem ou imagens sexualizadas e atenção sexual indesejada
-- Trolagem, comentários ofensivos ou depreciativos e ataques pessoais ou políticos
-- Assédio público ou privado
-- Publicar informações privadas de outras pessoas sem permissão
+- Sexualized language or images, and unwanted sexual attention
+- Trolling, insulting or demeaning comments, and personal or political attacks
+- Public or private harassment
+- Publishing other people's private information without permission
 
-## Aplicação
+## Enforcement
 
-Mantenedores podem remover, editar ou rejeitar contribuições que não sigam este código, e podem banir temporária ou
-permanentemente quem tiver comportamento inadequado. Reporte problemas para **alan-edward@outlook.com.br**. As
-denúncias são tratadas com sigilo.
+Maintainers may remove, edit or reject contributions that do not follow this code, and may temporarily or permanently
+ban anyone whose behavior is inappropriate. Report problems to **alan-edward@outlook.com.br**. Reports are handled
+confidentially.
 
-Este código vale em todos os espaços do projeto e quando alguém representa o projeto em público.
+This code applies in all project spaces, and whenever someone represents the project in public.

@@ -42,6 +42,15 @@ public static class ObjectUsage
         if (npc.BodyTask is { Action: Action } task && world.CurrentDate.TotalMilliseconds >= task.UntilMs && task.Doing) Step(world, ctx, npc, task.StartedAtMs);
     }
 
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, o uso de quem mora junto que já acabou dentro da hora que passou assenta antes de esta pessoa decidir. Sem isto o vaso usado das 18:00 às 18:05 ainda parecia ocupado às 19:00
+    /// para quem decidia antes do evento do fim: a casa inteira esperava, o vaso ficava vazio e só às 20:00 alguém ia (um uso a cada duas horas; a família de cinco perdia o sono, a saúde, o emprego e a comida na fila).</summary>
+    internal static void SettleHousemates(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.FineTime || npc.ExtraNeeds is null || npc.Household is not { } household || world.FindHousehold(household) is not { Members.Count: > 1 } home || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true }) return;
+        foreach (var member in home.Members)
+            if (member != npc.Id && world.FindNpc(member) is { IsAlive: true, BodyTask: { Action: Action, Doing: true } } mate) SettleDue(world, ctx, mate);
+    }
+
     /// <summary>A peça e o uso resolvidos (ou o motivo da recusa). Não olha quem usa.</summary>
     public static Result<UseTarget> Resolve(WorldState world, long buildingId, int piece, string useId)
     {
@@ -228,15 +237,16 @@ public static class ObjectUsage
     internal static string Payload(Npc npc, long startedAtMs) => $"{npc.Id.Value}|{startedAtMs}|u";
 
     /// <summary>Põe o corpo do NPC (não conduzido) no lugar de uso, dentro do prédio.</summary>
-    private static void Place(WorldState world, Npc npc, UseTarget target)
+    internal static void Place(WorldState world, Npc npc, UseTarget target)
     {
         var local = new CellCoord(target.Cell.X - target.Building.Position!.Value.X, target.Cell.Y - target.Building.Position!.Value.Y);
         if (npc.ControllerId is not null)
         {
             npc.SetFine(new FinePose(target.FineX, target.FineY, 0, 0, world.CurrentDate.TotalMilliseconds));
-            if (PlayerGround.PoseOf(world, npc) != target.Cell) npc.MoveTo(target.Cell, world.CurrentDate.TotalHours);
+            if (npc.CurrentLocation != target.Cell) npc.MoveTo(target.Cell, world.CurrentDate.TotalHours);
+            if (npc.Interior is { } own && own.Building == target.Building.Id) npc.MoveWithinBuilding(local); // #600: a célula do prédio vai junto (como em cada passo): sem isto o corpo ficava onde estava e sentava no ar
         }
-        else if (npc.Interior is { } inside && inside.Building == target.Building.Id) npc.MoveWithinBuilding(local);
+        else if (npc.Interior is { } inside && inside.Building == target.Building.Id) npc.ChangeFloor(new FloorLevel(target.Floor), local); // #600: a peça que o #1147 pôs no andar de cima: a pessoa sobe até ela, não usa o ar do térreo
         else npc.EnterBuilding(target.Building.Id, new FloorLevel(target.Floor), local);
     }
 
@@ -324,11 +334,12 @@ public static class ObjectUsage
 
         long duration = npc.BodyTask is { PlannedMs: > 0 } planned ? planned.PlannedMs : DurationMs(world, npc, use, now); // #295: o trecho da sessão do passatempo já diz quanto dura
         if (FurnitureWear.EffectOf(world, target.Building.Id.Value, target.Piece, use.Id) is { Slow: not 1.0 } worn) duration = Math.Max(MinuteMs, (long)Math.Round(duration * worn.Slow)); // #424: o fogão gasto cozinha mais devagar; o banho frio é rápido
-        long until = now + duration;
-        npc.Step(until, 0, now);
+        long start = world.FineTime ? now : Doors.TurnMs(world, npc, target, now); // #922: de hora em hora, a vez dela no banheiro vem quando o outro acaba, minutos depois da hora cheia
+        long until = start + duration;
+        npc.Step(until, 0, start);
         bool wasAuto = npc.BodyTask is { Auto: true }; // o passatempo por vontade continua por vontade ao chegar na peça (o corpo do jogador anda até ela): o comando do jogador ainda o interrompe
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = now, Auto = wasAuto });
-        ScheduleSlice(ctx, npc, now, until, duration);
+        npc.SetBodyTask(new BodyTask(Action, start, until) { Use = use.Id, Building = target.Building.Id.Value, Piece = target.Piece, Doing = true, LastMs = start, Auto = wasAuto });
+        ScheduleSlice(ctx, npc, start, until, duration);
         Noise.Keep(world, ctx, npc, use.Id, now, until); // #283: a TV e o chuveiro seguem tocando: o sorteio volta quando o sono de quem dorme muda de faixa
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -383,9 +394,13 @@ public static class ObjectUsage
             HomePlan.OnUseDone(world, npc, target.Use.Id); // #279 (15c): a louça é da pia da casa (marca em dado), não um humor de cada um
             Wardrobe.OnUseDone(world, ctx, npc, target.Use.Id, now); // #316: trocar de roupa veste, lavar leva o cesto ao varal, o banho pede roupa limpa
             MoodMechanic.OnUse(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #262: o uso acabou por inteiro: momentos e desejos (#267: pela fração que durou)
+            FaithMechanic.Practiced(world, npc, target.Use.Id, now, UsedShare(task, target.Use)); // #305: rezar
+            if (target.Use.Toggle == ObjectToggles.JobSearch) LivingWorld.Simulation.Multiverse.LostInTime.Learn(world, npc, "no jornal"); // #1167
             if (target.Use.Toggle == ObjectToggles.JobSearch) { LivingWorld.Simulation.Careers.CareerWork.Search(world, npc, now); HomePlan.AfterSearch(world, ctx, npc, now, task.Auto); } // #263: o jornal lista as vagas ao terminar; #279: quem decide sozinho se candidata
             bool repaired = HomeRepair.RulesOf(world)?.Use.Id == target.Use.Id;
-            Finish(world, ctx, npc, now, startNext: !repaired);
+            bool chains = Chains(world, npc, now);
+            Finish(world, ctx, npc, now, startNext: !repaired, readyMs: chains ? task.UntilMs : now);
+            if (chains) FollowOn(world, ctx, npc, task.UntilMs, now); // #412: o próximo da fila (o pijama depois do banho)
             if (repaired) HomeRepair.OnUseDone(world, ctx, npc, task, now); // #427: o conserto acabou: deu certo ou não, quem paga e a quem (o ofício volta ao posto)
             return;
         }
@@ -431,13 +446,55 @@ public static class ObjectUsage
     }
 
     /// <summary>Libera o corpo e, se foi o fim natural (ou a queda do uso), começa a próxima ação da fila que ainda vale.</summary>
-    private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext)
+    /// <param name="readyMs">#412: o instante em que o corpo ficou livre (o fim do uso), se não é agora.</param>
+    private static void Finish(WorldState world, TickContext ctx, Npc npc, long now, bool startNext, long? readyMs = null)
     {
-        if (npc.BodyTask is { Action: Action } ending) Doors.EndPrivate(world, npc, ending); // #325: quem sai do banho destranca e abre a porta
+        if (npc.BodyTask is { Action: Action } ending)
+        {
+            Doors.EndPrivate(world, npc, ending); // #325: quem sai do banho destranca e abre a porta
+            if (ending.Doing && !world.FineTime && CriticalNeeds.RulesOf(world) is { Bedtime.Chain: true }) world.HourUses.Note(npc, ending, Math.Min(now, ending.UntilMs), now); // #412: até quando a peça e o cômodo foram dela
+        }
+
         npc.SetBodyTask(null);
-        npc.Step(now, 0, now);
+        npc.Step(readyMs ?? now, 0, now);
         if (npc.ControllerId is null || CriticalNeeds.FreeWill(world, npc)) PlayerCommands.WakeNow(world, npc); // #279: o corpo conduzido com livre-arbítrio também decide ao terminar o uso (a tarde não tem buracos de meia hora)
         if (startNext) StartNext(world, ctx, npc);
+    }
+
+    /// <summary>#412 (<c>bedtime.chain</c>): de hora em hora, quem ninguém conduz e quer a cama emenda os cuidados curtos da rotina dela. O tick só olha a pessoa na hora cheia, então cada cuidado de minutos ocupava
+    /// uma hora: o vaso, o banho, o pijama e a ceia levavam 4 a 5 h.</summary>
+    internal static bool Chains(WorldState world, Npc npc, long now) =>
+        !world.FineTime && npc.ControllerId is null && npc.ExtraNeeds is not null && CriticalNeeds.RulesOf(world) is { Bedtime.Chain: true } && Rhythm.WantsBed(world, npc, now);
+
+    /// <summary>#1147 (<c>bedtime.chain</c>): de hora em hora, com uma necessidade crítica do corpo (o sono à parte), desde quando dentro da hora que passou a pessoa estava livre em casa para atendê-la; nulo se não há
+    /// pressa ou se ela acabou de chegar. O banheiro da casa atendia uma pessoa por hora: cinco pessoas com a bexiga a zero esperavam cinco horas por um uso de cinco minutos.</summary>
+    internal static long? PressingSinceMs(WorldState world, Npc npc, long now)
+    {
+        if (world.FineTime || npc.ControllerId is not null || npc.ExtraNeeds is null || npc.CurrentAction != ActionType.Idle || npc.ActionStartedAtMs >= now
+            || CriticalNeeds.RulesOf(world) is not { Bedtime.Chain: true } || !CriticalNeeds.AtHomeNow(world, npc)) return null;
+        bool pressing = CriticalNeeds.HungryNow(world, npc, now); // quem já procura comida não espera a hora do vaso, a do banho e a da roupa
+        foreach (var c in CriticalNeeds.Now(world, npc, now)) pressing |= c.Id != "sleep";
+        return pressing ? Math.Max(npc.StepReadyAtMs, Math.Max(npc.ActionStartedAtMs, now - WorldMillis.PerHour + 1)) : null;
+    }
+
+    /// <summary>#412: o uso que acabou de começar neste tick começou, de verdade, em <paramref name="freeMs"/> (o fim do anterior, dentro da hora que passou) ou quando a peça ou o cômodo privado ficou livre (<see cref="HourUses"/>). Se também já acabou, assenta agora, com os efeitos no
+    /// instante deles. Verdadeiro se o corpo ficou livre de novo (<c>StepReadyAtMs</c> diz desde quando); falso se o uso segue além de agora.</summary>
+    internal static bool FollowOn(WorldState world, TickContext ctx, Npc npc, long freeMs, long now)
+    {
+        if (npc.BodyTask is not { Action: Action, Doing: true } task || task.StartedAtMs != now || freeMs >= now || freeMs <= now - WorldMillis.PerHour) return npc.BodyTask is null;
+        freeMs = world.HourUses.StartMs(world, npc, task, freeMs, now); // a peça ou o banheiro trancado foi de outra pessoa até aqui: a vez dela começa depois
+        if (freeMs >= now) return false;
+        long until = freeMs + (task.UntilMs - now);
+        npc.SetBodyTask(task with { StartedAtMs = freeMs, LastMs = freeMs, UntilMs = until });
+        npc.Step(until, 0, freeMs);
+        if (until > now)
+        {
+            ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, Payload(npc, freeMs)); // o evento do começo em `now` ficou velho e sai sem efeito
+            return false;
+        }
+
+        Step(world, ctx, npc, freeMs);
+        return npc.BodyTask is null;
     }
 
     /// <summary>#274: a fila que sobrou sem nada em curso (o uso interrompido voltou para o fim dela, mas a tarefa que corria acabou por outro caminho, como uma conversa) começa agora; o que não dá para começar sai da fila.
@@ -557,7 +614,7 @@ public static class ObjectUsage
     /// <summary>A pessoa que ninguém conduz cuida de si: com a necessidade do catálogo abaixo do limite (mais <paramref name="margin"/>: quem vai dormir passa no vaso
     /// antes), em casa e à toa, escolhe a necessidade mais urgente e, para ela, o uso que mais a sobe entre os objetos livres da casa, e vai usá-lo. Mesmo catálogo e
     /// mesma regra do jogador. Verdadeiro se começou um uso.</summary>
-    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null, IReadOnlyDictionary<string, double>? only = null)
+    public static bool TryCare(WorldState world, TickContext ctx, Npc npc, double margin = 0, IReadOnlyDictionary<string, double>? before = null, IReadOnlyDictionary<string, double>? only = null, int round = 0)
     {
         if (npc.ControllerId is not null || npc.ExtraNeeds is null || HomeLife.Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
         if (HomeLife.HomeOf(world, npc) is not { } home || world.FindHousehold(npc.Household!.Value) is not { } household
@@ -568,12 +625,25 @@ public static class ObjectUsage
         var pieces = HomeFurniture.Of(home, catalog);
         // #261: à toa, a pessoa procura o que a atende já abaixo de SeekBelow (não só quando urgente) e, para variar a rotina, escolhe entre as duas necessidades mais
         // baixas e entre os usos que mais a sobem com o sorteio semeado do mundo (peso = o quanto falta), em vez de sempre o mesmo
-        var rng = world.Rng.OneShot($"care-{npc.Id.Value}-{now}");
-        var order = needs.Needs.Select(d => (Def: d, Gap: (before is not null && before.TryGetValue(d.Id, out var bedLevel) ? bedLevel : margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start))).Where(x => x.Gap > 0)
-            .OrderByDescending(x => x.Gap * (0.75 + 0.5 * rng.NextDouble())).ThenBy(x => x.Def.Id, StringComparer.Ordinal).ToList();
+        // #412: a lista e o sorteio só existem se há o que cuidar (no fim da rotina emendada a última procura não acha nada); cada volta da mesma hora tem o seu sorteio
+        List<(NeedDef Def, double Key)>? order = null;
+        foreach (var d in needs.Needs)
+        {
+            double gap = (before is not null && before.TryGetValue(d.Id, out var bedLevel) ? bedLevel : margin > 0 ? d.UrgentBelow + margin : d.SeekBelow ?? d.UrgentBelow) - (HomeLife.Value(world, npc, d.Id, now) ?? d.Start);
+            if (gap > 0) (order ??= []).Add((d, gap));
+        }
+
+        if (order is null) return false;
+        var rng = world.Rng.OneShot(round == 0 ? $"care-{npc.Id.Value}-{now}" : $"care-{npc.Id.Value}-{now}-{round}");
+        if (order.Count > 1) // com uma só não se sorteia: o número tirado à toa mudaria o sorteio do uso, logo abaixo
+        {
+            for (int i = 0; i < order.Count; i++) order[i] = (order[i].Def, order[i].Key * (0.75 + 0.5 * rng.NextDouble()));
+            order.Sort(static (a, b) => b.Key.CompareTo(a.Key) is not 0 and var byKey ? byKey : string.CompareOrdinal(a.Def.Id, b.Def.Id));
+        }
+
         // #443 (vitalFirst): com um cuidado a fazer, a fome e a sede abaixo da procura e o que comer ou beber em casa vêm antes dele (Seu Joaquim via TV e tomava banho com fome 27). Sem cuidado a fazer, o
         // despertar segue para o OnWake como antes (a ida ao mercado, a procura na mesma ordem); indo deitar (margem, bedtime.before), a rotina da noite segue a dela (a ceia, o lanche que enche)
-        if (margin <= 0 && before is null && order.Count > 0 && CriticalNeeds.VitalFirst(world, ctx, npc, now)) return true;
+        if (margin <= 0 && before is null && CriticalNeeds.VitalFirst(world, ctx, npc, now)) return true;
         foreach (var (def, _) in order)
         {
             if (only is not null && !only.ContainsKey(def.Id) && before?.ContainsKey(def.Id) != true) continue; // #396: indo deitar na hora da cama, só o que o corpo procura (o dado de seek): a TV e a companhia esperam a manhã, como no OnWake
@@ -583,24 +653,46 @@ public static class ObjectUsage
             var options = new List<(double Rate, int Piece, string Use)>();
             bool topUp = before?.ContainsKey(def.Id) == true && CriticalNeeds.RulesOf(world)?.Bedtime?.TopUp == true; // #289 (AD-321): o que o dado manda antes de deitar é completar o que falta (com fome de verdade nenhum uso curto enche, e a refeição segue)
             int shortest = int.MaxValue;
-            for (int i = 0; i < pieces.Count; i++)
+            foreach (var (i, use, rate) in PieceIndex.Of(pieces, catalog).Raising(def.Id))
             {
-                if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
-                foreach (var use in uses)
-                    if (use is { Action: null, Hidden: false } && (pressing || use.Consumes is not { Count: > 0 }) && use.Effects.Where(e => e.Need == def.Id && e.PerHour > 0).Sum(e => e.PerHour) is > 0 and var rate)
-                    {
-                        options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
-                        if (topUp && rate * use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, use.DurationMin);
-                    }
+                if (use.Action is null && (pressing || use.Consumes is not { Count: > 0 }))
+                {
+                    options.Add((Math.Min(rate * use.DurationMin / 60.0, missing) * FoodSpoilage.Priority(world, npc, use, now), i, use.Id)); // #322: a sobra que está passando vai antes
+                    if (topUp && rate * use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, use.DurationMin);
+                }
             }
 
-            var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+            var ordered = Drawn(options, rng);
             if (shortest < int.MaxValue) TopUpFirst(catalog, pieces, ordered, def.Id, missing, shortest, static o => (o.Piece, o.Use)); // #289 (AD-321): antes de deitar, o lanche que já enche o que falta vem antes de uma segunda janta
             foreach (var option in ordered)
                 if (Begin(world, ctx, npc, home.Id.Value, option.Piece, option.Use).IsSuccess) return true;
         }
 
         return false;
+    }
+
+    /// <summary>#412: quanto o uso sobe a necessidade por hora (sem closure nem enumerador: a procura do cuidado passa por todos os usos da casa a cada volta).</summary>
+    internal static double Raises(ObjectUseDef use, string need)
+    {
+        double sum = 0;
+        for (int i = 0; i < use.Effects.Count; i++) if (use.Effects[i] is { PerHour: > 0 } effect && effect.Need == need) sum += effect.PerHour;
+        return sum;
+    }
+
+    /// <summary>As opções na ordem do sorteio: a taxa de cada uma vezes 0,7 a 1,3 (um número por opção, na ordem em que vieram), da maior para a menor; no empate, a peça de menor índice. Ordena a própria lista.</summary>
+    private static List<(double Rate, int Piece, T Use)> Drawn<T>(List<(double Rate, int Piece, T Use)> options, WorldRng rng)
+    {
+        if (options.Count < 2) return options; // com uma só não se sorteia: o número tirado à toa mudaria o sorteio da próxima necessidade
+        for (int i = 0; i < options.Count; i++)
+        {
+            var (rate, piece, use) = options[i];
+            rate *= 0.7 + 0.6 * rng.NextDouble();
+            int at = i;
+            for (; at > 0 && (options[at - 1].Rate < rate || options[at - 1].Rate == rate && options[at - 1].Piece > piece); at--) options[at] = options[at - 1];
+            options[at] = (rate, piece, use);
+        }
+
+        return options;
     }
 
     /// <summary>#289 (AD-321): põe na frente, na ordem que já tinham, os usos mais curtos que sozinhos enchem o que falta de <paramref name="need"/> (o lanche antes de deitar de quem jantou há 3 h), e os outros depois
@@ -610,7 +702,7 @@ public static class ObjectUsage
         bool Fills(T o)
         {
             var (piece, useId) = key(o);
-            return catalog.Find(pieces[piece].Id)?.Uses?.FirstOrDefault(u => u.Id == useId) is { } u && u.DurationMin <= shortest && u.Effects.Where(e => e.Need == need && e.PerHour > 0).Sum(e => e.PerHour) * u.DurationMin / 60.0 >= missing;
+            return catalog.Find(pieces[piece].Id)?.Uses?.FirstOrDefault(u => u.Id == useId) is { } u && u.DurationMin <= shortest && Raises(u, need) * u.DurationMin / 60.0 >= missing;
         }
 
         var front = ordered.Where(Fills).ToList();
@@ -631,28 +723,22 @@ public static class ObjectUsage
         long now = world.CurrentDate.TotalMilliseconds;
         var pieces = HomeFurniture.Of(home, catalog);
         double missing = 100 - (HomeLife.Value(world, npc, needId, now) ?? 0);
-        var rng = world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}");
         var options = new List<(double Rate, int Piece, ObjectUseDef Use)>();
         int maxMin = RestedWake.NightLine(world, needId) is { } night && RestedWake.NightWake(world, npc, now) ? Math.Min(shortMin, night.MaxMin) : shortMin; // #361: de madrugada só o uso curto (o lanche, o copo d'água), não a refeição
-        for (int i = 0; i < pieces.Count; i++)
+        foreach (var (i, use, rate) in PieceIndex.Of(pieces, catalog).Raising(needId)) // o uso à vista que a sobe; o que delega à ação do motor, só dormir (#273: a cama melhor pesa mais na escolha)
         {
-            if (pieces[i].Spot is null || catalog.Find(pieces[i].Id) is not { Uses: { } uses }) continue;
-            foreach (var use in uses)
-            {
-                if (use.Hidden || use.DurationMin > maxMin) continue;
-                if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
-                double rate = use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour);
-                if (needId == "sleep" && use.Action == (int)ActionType.Sleep) rate = 1 + 4 * BedQuality.Of(catalog.Find(pieces[i].Id)); // dormir (a cama): o uso que delega à ação do motor; #273: a cama melhor pesa mais na escolha
-                if (rate > 0 && (use.Action is null || use.Action == (int)ActionType.Sleep)) options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)) * FoodSpoilage.Priority(world, npc, use, now), i, use)); // #322: a sobra que está passando vai antes
-            }
+            if (use.DurationMin > maxMin) continue;
+            if (use.UntilFull is { } full && full != needId && use.Consumes is { Count: > 0 }) continue; // #300: ninguém come uma refeição (gasta a comida, dura até a fome encher) porque está com sede: bebe água
+            options.Add((Math.Min(rate * use.DurationMin / 60.0, Math.Max(missing, 1)) * FoodSpoilage.Priority(world, npc, use, now), i, use)); // #322: a sobra que está passando vai antes
         }
 
-        var ordered = options.OrderByDescending(o => o.Rate * (0.7 + 0.6 * rng.NextDouble())).ThenBy(o => o.Piece).ToList();
+        if (options.Count == 0) return null;
+        var ordered = Drawn(options, world.Rng.OneShot($"critical-{npc.Id.Value}-{needId}-{now}"));
         if (topUp) // #289 (AD-321): antes de deitar (a ceia do NPC e o bedtime do corpo do jogador, a mesma regra do TryCare), o uso mais curto que já enche o que falta vem antes da refeição inteira
         {
             int shortest = int.MaxValue;
             foreach (var o in options)
-                if (o.Use.Effects.Where(e => e.Need == needId && e.PerHour > 0).Sum(e => e.PerHour) * o.Use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, o.Use.DurationMin);
+                if (Raises(o.Use, needId) * o.Use.DurationMin / 60.0 >= missing) shortest = Math.Min(shortest, o.Use.DurationMin);
             if (shortest < int.MaxValue) TopUpFirst(catalog, pieces, ordered, needId, missing, shortest, static o => (o.Piece, o.Use.Id));
         }
 

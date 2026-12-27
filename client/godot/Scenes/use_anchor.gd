@@ -51,16 +51,19 @@ static func _overlaps(box: AABB, x0: float, x1: float, z0: float, z1: float) -> 
 
 
 ## O topo (m) mais alto das partes sob o retângulo [x0,x1]×[z0,z1] que não passam de `ceiling` (o encosto acima do assento não conta),
-## já com o afundar do macio. {top: -1 sem nada; front: a face da frente (z máx) da parte que dá o topo}.
-static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, ceiling: float) -> Dictionary:
-	var out := {"top": -1.0, "front": 0.0}
+## já com o afundar do macio. {top: -1 sem nada; front: a face da frente (z máx) da parte que dá o topo, soft: ela é macia}. `cover` (0..1): a parte só apoia se
+## cobre ao menos essa fração do retângulo (#600: a almofada solta que toca o canto do quadril não é o assento).
+static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, ceiling: float, cover: float = 0.0) -> Dictionary:
+	var out := {"top": -1.0, "front": 0.0, "soft": false}
 	for entry in boxes:
 		var box: AABB = entry.box
 		if box.end.y > ceiling or not _overlaps(box, x0, x1, z0, z1):
 			continue
+		if cover > 0.0 and (minf(box.end.x, x1) - maxf(box.position.x, x0)) * (minf(box.end.z, z1) - maxf(box.position.z, z0)) < cover * (x1 - x0) * (z1 - z0):
+			continue
 		var top: float = box.end.y - (SINK_M if bool(entry.soft) else 0.0)
 		if top > float(out.top):
-			out = {"top": top, "front": box.end.z}
+			out = {"top": top, "front": box.end.z, "soft": bool(entry.soft)}
 	return out
 
 
@@ -127,11 +130,13 @@ static func onto_surface(boxes: Array, target: Vector3, skin: float) -> Vector3:
 
 
 ## A face mais perto atrás (m, z) na altura `y` e na faixa |x| < `half`, das partes que começam antes de `ahead` (z): o encosto, o braço da
-## poltrona atrás do ponto. -INF sem peça.
-static func face_behind(boxes: Array, y: float, x0: float, x1: float, ahead: float) -> float:
+## poltrona atrás do ponto. -INF sem peça. `support`: o que não passa desta altura apoia o corpo (o assento), não o empurra.
+static func face_behind(boxes: Array, y: float, x0: float, x1: float, ahead: float, support: float = -INF) -> float:
 	var out := -INF
 	for entry in boxes:
 		var box: AABB = entry.box
+		if box.end.y <= support:
+			continue
 		if y <= box.position.y or y >= box.end.y or box.position.x >= x1 or box.end.x <= x0 or box.position.z >= ahead or box.get_center().z >= ahead - 0.05:
 			continue
 		out = maxf(out, box.end.z - (SINK_M if bool(entry.soft) else 0.0))
