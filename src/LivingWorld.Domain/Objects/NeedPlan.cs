@@ -48,7 +48,8 @@ public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SettleDark = false)
 {
     /// <summary>Os pontos de sono que a saída mais cansativa do catálogo (a caminhada longa) tira além da vigília: a folga de quem prevê o sono de alguém que ainda pode sair.</summary>
-    [JsonIgnore] public double OutingTires { get; } = Items.Select(i => i.Outing is { } o
+    [JsonIgnore]
+    public double OutingTires { get; } = Items.Select(i => i.Outing is { } o
         ? o.Effects.Where(e => e.Need == "sleep").Sum(e => -e.PerHour) * (o.StayMaxMin + 2 * o.WalkMin) / 60 : 0).DefaultIfEmpty(0).Max();
 }
 

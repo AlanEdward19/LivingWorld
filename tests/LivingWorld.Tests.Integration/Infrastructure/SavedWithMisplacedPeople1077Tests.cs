@@ -6,7 +6,6 @@ using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 using Microsoft.EntityFrameworkCore;
 
