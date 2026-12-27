@@ -5,7 +5,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Tests.Shared.Cities;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 using static LivingWorld.Tests.Unit.Cities.Repair427Tests;
 

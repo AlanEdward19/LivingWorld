@@ -2,7 +2,6 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scenarios;
 using static LivingWorld.Tests.Unit.Cities.Playtest13Tests;
 
