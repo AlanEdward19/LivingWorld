@@ -151,13 +151,10 @@ internal static class Rhythm
     }
 
     /// <summary>A pessoa vai (ou continua) para a cama em <paramref name="ms"/>: o sono está abaixo da linha de agora e não está cheio. O estado manda; nenhum relógio.</summary>
-    public static bool WantsBed(WorldState world, Npc npc, long ms) => WantsBed(world, npc, ms, 0);
-
-    /// <summary>#150: a mesma conta com <paramref name="spentPts"/> a menos de sono, para quem prevê: o que o dia ainda vai cansar (o jogo, a caminhada) e a queda de vigília não diz.</summary>
-    internal static bool WantsBed(WorldState world, Npc npc, long ms, double spentPts)
+    public static bool WantsBed(WorldState world, Npc npc, long ms)
     {
         if (!Applies(world, npc) || Rules(world) is not { } r) return false;
-        double sleep = Math.Max(0, (HomeLife.Value(world, npc, "sleep", ms) ?? 100) - spentPts);
+        double sleep = HomeLife.Value(world, npc, "sleep", ms) ?? 100;
         return sleep < r.Bed.NeverAbove && sleep < BedLine(world, npc, ms, r, sleep) && !CommitmentTooSoon(world, npc, ms, r);
     }
 

@@ -38,12 +38,10 @@ public sealed record ClothesMoments(
 /// <c>DryHours</c> depois (vezes <c>RainFactor</c> se chove na hora). Cada lavagem gasta <c>WearPerWash</c> pontos da conservação (100 = nova). <c>OuterOnDress</c> (#359): vestir um destes tipos (o pijama,
 /// indo deitar) com a própria peça de cima suja de vez no cesto põe a lavagem logo depois na fila, se seca antes de a pessoa precisar dela (lava à noite, seca enquanto dorme).
 /// <c>NeedAheadHours</c> (#389): a peça de que alguém da casa precisa nas próximas horas e está no cesto (o único agasalho com frio previsto, a roupa do turno sem outra limpa) leva a lavar sem esperar o
-/// cesto encher, se seca antes (a cláusula <c>needed</c> do plano do dia e a lavagem antes de deitar); 0 desliga.
-/// <c>BedSlackPts</c> (#150): a folga, em pontos de sono, da previsão de quem deita antes de o último pijama secar: o que o resto do dia ainda vai cansar.</summary>
+/// cesto encher, se seca antes (a cláusula <c>needed</c> do plano do dia e a lavagem antes de deitar); 0 desliga.</summary>
 public sealed record ClothesLaundry(IReadOnlyDictionary<string, int> Loads, double DryHours = 6, double RainFactor = 2, double WearPerWash = 6,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? OuterOnDress = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double NeedAheadHours = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double BedSlackPts = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double NeedAheadHours = 0);
 
 /// <summary>#316: comprar roupa na loja do bairro (o local do tipo <c>LocationType</c> com o recurso <c>Resource</c> no estoque): o preço do local (ou <c>Price</c>), pago da carteira para o caixa
 /// da loja, um item do estoque sai (a moeda e o estoque só mudam de mão). Quem tem a idade <c>MinAgeYears</c> compra para si e para as crianças da casa; passa da reserva <c>Reserve</c> (com o plano do

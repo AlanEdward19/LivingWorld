@@ -9,8 +9,7 @@ corpo do jogador no livre-arbítrio, por dado (AD-311, AD-312).
 - **Sem troca sem fim**: quem veste uma peça suja não a troca por outra do cesto do mesmo tipo (`NeedsChange`).
 - **A lavagem do fim da tarde deixa o último de fora**: o último pijama do dono que ainda se veste fica fora da
   máquina se ele deita antes de secar (`BedBefore`, a mesma previsão de cama do #359, mais o sono que ele terá até
-  secar, #961: o vigia que deita à tarde antes do turno); de manhã lava. A previsão tira `laundry.bedSlackPts` (8) do
-  sono: o que o resto do dia ainda cansa (#150).
+  secar, #961: o vigia que deita à tarde antes do turno); de manhã lava.
 - **A previsão de cama lê o hábito circular**: `PersonRhythm.BedMin` é negativo antes da meia-noite; `Asleep` o
   normaliza para o dia (antes a cama das 21 h caía no dia anterior e a previsão não a via; vale também para o agasalho).
 - **A febre que pede cama** (`BodySymptoms.WantsRest`) pede o pijama como a noite (`Wanted`); quem deita por ela

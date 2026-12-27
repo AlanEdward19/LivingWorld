@@ -123,40 +123,6 @@ public class BedClothes384Tests
         Assert.Equal(0, LeftOutWith(95)); // controle: descansado, de manhã lava os dois
     }
 
-    /// <summary>#150: a previsão conta a tarde que ainda cansa. Quem, sem a folga, chegaria ao varal seco por um fio fica com o último pijama fora da lavagem (o vigia que jogou à tarde deitou 6 pontos abaixo do previsto).</summary>
-    [Fact]
-    public void The_forecast_of_the_bed_leaves_room_for_what_the_day_still_tires()
-    {
-        int LeftOutWith(double slack)
-        {
-            var run = Couple(body: false, 8, 275, root =>
-            {
-                var clothes = Clothes();
-                clothes["laundry"]!["bedSlackPts"] = slack;
-                root["Clothes"] = clothes;
-            });
-            var (world, who) = (run.World, run.Rafael);
-            world.Careers!.RemoveJob(who.Id.Value);
-            long ready = Wardrobe.ReadyAt(world, run.Marina, Wardrobe.Rules(world)!, Now(run));
-            bool WantsBefore(double sleep) // quer a cama em alguma hora até secar, pela queda de vigília
-            {
-                Assert.True(who.SetBuiltinNeedAtMs("sleep", sleep, Now(run)));
-                for (long ms = Now(run); ms <= ready; ms += WorldMillis.PerHour) if (Rhythm.WantsBed(world, who, ms)) return true;
-                return false;
-            }
-
-            double least = Enumerable.Range(1, 100).Select(i => (double)i).First(s => !WantsBefore(s)); // o sono mais baixo com que ainda não deitaria antes de secar
-            Assert.InRange(least, 20, 95);
-            Assert.False(WantsBefore(least + 1));
-            PajamasInHamper(run, who, 0.8, 0.9);
-            Wardrobe.OnUseDone(world, new TickContext(world, world.Rng, world.Scheduler), run.Marina, "laundry", Now(run));
-            return who.Wardrobe!.Items.Count(g => g.Kind == "sleep" && g.Place == GarmentPlace.Hamper);
-        }
-
-        Assert.Equal(1, LeftOutWith(8));
-        Assert.Equal(0, LeftOutWith(0)); // controle: sem a folga, os dois iam ao varal
-    }
-
     [Fact]
     public void With_the_wardrobe_taken_at_bedtime_the_person_waits_her_turn()
     {
