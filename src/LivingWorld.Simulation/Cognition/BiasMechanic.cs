@@ -75,10 +75,11 @@ internal static class BiasMechanic
     public static void OnPayday(WorldState world, Npc npc, long wage, long tick)
     {
         var rules = RulesOf(world, npc);
-        if (rules.FutureDiscount == 0 || rules.PaydaySplurge == 0) return;
+        if (rules.FutureDiscount == 0 || (rules.PaydaySplurge == 0 && rules.SavingsSplurge == 0)) return;
         double gap = 1 - PatienceOf(world, npc, rules, world.NeedsRules.Psyche.PersonalityOrDefault.ImpulsiveSplurge);
         if (gap <= 0) return;
-        long spend = Math.Min((long)(wage * rules.PaydaySplurge * gap / (1 - rules.MinPatience)), npc.Wallet.Amount - rules.PovertyMeals);
+        long saved = Math.Max(0, npc.Wallet.Amount - wage * (1 + rules.SavingsKeepWages));
+        long spend = Math.Min((long)((wage * rules.PaydaySplurge + saved * rules.SavingsSplurge) * gap / (1 - rules.MinPatience)), npc.Wallet.Amount - rules.PovertyMeals);
         if (spend <= 0 || TavernOf(world, npc.City) is not { } tavern || !npc.TryDebitWallet(new Money(spend)).IsSuccess) return;
         tavern.CreditTreasury(new Money(spend));
         world.PurchaseTally.PaydaySplurge += spend;

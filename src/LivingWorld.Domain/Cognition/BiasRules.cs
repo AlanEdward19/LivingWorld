@@ -53,6 +53,12 @@ public sealed record BiasRules
     /// <summary>Fração do salário que o mais impaciente gasta no próprio dia do pagamento (paga a rodada: a moeda vai a uma banca da cidade).</summary>
     public double PaydaySplurge { get; init; } = 0.25;
 
+    /// <summary>Fração, por mês, do que o mais impaciente já tem guardado e gasta do mesmo jeito. Só conta o que passa de <see cref="SavingsKeepWages"/> salários.
+    /// Quem ganha na loteria gasta em média 35% no primeiro ano (Fagereng et al. 2021, conferido no resumo): 3% ao mês dá 31% no ano, só no caso extremo.</summary>
+    public double SavingsSplurge { get; init; } = 0.03;
+
+    public int SavingsKeepWages { get; init; } = 3;
+
     /// <summary>O convívio que a rodada devolve.</summary>
     public int PaydaySocial { get; init; } = 15;
 
@@ -152,6 +158,7 @@ public sealed record BiasRules
     {
         if (FutureDiscount < 0 || FutureDiscountShift is < -1 or > 1) return "Psyche.Biases: desconto do futuro fora da faixa";
         if (MinPatience is <= 0 or > 1 || MaxPatience < 1) return "Psyche.Biases: a faixa da paciência deve conter 1";
+        if (SavingsSplurge is < 0 or > 1 || SavingsKeepWages < 0) return "Psyche.Biases: gasto do guardado fora da faixa";
         if (PaydaySplurge is < 0 or > 1) return "Psyche.Biases.PaydaySplurge: deve estar em [0,1]";
         if (LossAversion < 0 || LossAversionSpread is < 0 or >= 1) return "Psyche.Biases: aversão à perda fora da faixa";
         if (HabitGain is < 0 or > 1 || HabitHalfLifeDays <= 0) return "Psyche.Biases: hábito fora da faixa";

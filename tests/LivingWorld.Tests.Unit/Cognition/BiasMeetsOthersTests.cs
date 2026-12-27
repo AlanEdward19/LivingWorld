@@ -16,10 +16,10 @@ namespace LivingWorld.Tests.Unit.Cognition;
 public class BiasMeetsOthersTests
 {
     /// <summary>Um solteiro sem nada que o prenda, impaciente e com medo de perder: tudo nele dá viés.</summary>
-    private static (WorldState World, Npc Npc) Loose()
+    private static (WorldState World, Npc Npc) Loose(BiasRules? biases = null)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = BiasRules.Default } });
+        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases ?? BiasRules.Default } });
         clock.Run(world, 24 * 10);
         var home = world.Npcs.First(n => n.IsAlive && n.Household is not null);
         var temper = Personality.Create(50, 50, 10, 20, 80, 90, 50, 50, 90, 90).Value!;
@@ -53,6 +53,27 @@ public class BiasMeetsOthersTests
 
         npc.SetControlledAction(null);
         Assert.NotEqual(1, BiasMechanic.PatienceOf(world, npc)); // devolvido ao motor, volta a ser quem é
+    }
+
+    /// <summary>Com o mesmo salário, o impaciente gasta também do que guardou, e nunca abaixo da reserva de alguns salários; o paciente não gasta nada.</summary>
+    [Fact]
+    public void The_impatient_also_eats_into_what_was_saved_and_the_patient_does_not()
+    {
+        long Spent(int impulsivity, long saved, double fromSavings)
+        {
+            var (world, npc) = Loose(BiasRules.Default with { SavingsSplurge = fromSavings });
+            npc.RewritePersonality(npc.Personality with { Impulsivity = impulsivity, Conscientiousness = 100 - impulsivity });
+            if (npc.Wallet.Amount > 0) Assert.True(npc.TryDebitWallet(npc.Wallet).IsSuccess);
+            npc.CreditWallet(new Money(saved));
+            BiasMechanic.OnPayday(world, npc, 100, world.CurrentDate.TotalHours);
+            return saved - npc.Wallet.Amount;
+        }
+
+        double rate = BiasRules.Default.SavingsSplurge;
+        long kept = 100 * (1 + BiasRules.Default.SavingsKeepWages);
+        Assert.True(Spent(100, 10_000, rate) > 3 * Spent(100, 10_000, 0));
+        Assert.Equal(Spent(100, kept, 0), Spent(100, kept, rate)); // só a reserva: gasta do salário, como antes
+        Assert.Equal(0, Spent(0, 10_000, rate));
     }
 
     [Theory]
