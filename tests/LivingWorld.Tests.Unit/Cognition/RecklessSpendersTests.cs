@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
