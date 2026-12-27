@@ -68,6 +68,7 @@ Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 mi
 | lint · report · integration | 3,0 · 3,0 · 3,8 min | 60 |
 | heavy-timing (sensor de 5 mil + razão 10 mil/5 mil, sozinhos no runner) | 6,0 min | 60 |
 | longrunning (sem século e sem `Timing`) · heavy | 9,9 · 10,4 min | 60 |
+| well-century (#583: 20 vilas com poço × 100 anos, tirado do `longrunning`, que ia de 33 min a mais de 60 conforme o runner; aqui, 15,3 min e o `longrunning` 18,9) | a medir no runner | 60 |
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
 | chemistry (120 sementes; 23,5 min aqui, com a máquina dividida) | a medir no runner | 60 |
