@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
@@ -269,15 +270,16 @@ public class SocialCalendar149Tests
         Assert.DoesNotContain("IdleJoinHours", JsonSerializer.Serialize(ScenarioRunner.DefaultLivingRhythm));
     }
 
-    /// <summary>No dia que chama ao mutirão vai mais gente à casa em obra, e na véspera e no dia seguinte só os de sempre. Sem <c>Builders</c> (o controle) a folga não traz ninguém a mais.</summary>
+    /// <summary>No dia que chama ao mutirão vai mais gente à casa em obra, e na véspera e no dia seguinte só os de sempre. Sem <c>Builders</c> (o controle) a folga não traz ninguém a mais.
+    /// Quatro vilas, e não uma: em uma de cada dezesseis nenhuma obra junta mais de seis dispostos nos oito meses olhados.</summary>
     [Fact]
     public void More_neighbours_come_to_the_house_on_the_day_that_calls_them()
     {
-        (int Off, int Common) MostHands(int builders)
+        (int Off, int Common) MostHands(ulong town, int builders)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", 21, root => root["Rhythm"]!["Calendar"]!["Days"]![0]!["Builders"] = builders);
-            int rest = 0, common = 0, works = 0; // vila 21: a obra tem mais de seis dispostos a ajudar
-            clock.Run(world, 12 + 440 * 24); // as primeiras casas novas desta vila começam no segundo ano
+            var (world, clock) = MenuWorlds.Load("cidade-media", town, root => root["Rhythm"]!["Calendar"]!["Days"]![0]!["Builders"] = builders);
+            int rest = 0, common = 0, works = 0;
+            clock.Run(world, 12 + 440 * 24); // as primeiras casas novas começam no segundo ano
             for (int d = 0; d < 240; d++, clock.Run(world, 24))
                 foreach (var work in world.Ground!.Builds)
                 {
@@ -290,8 +292,10 @@ public class SocialCalendar149Tests
         }
 
         int usual = LivingWorld.Domain.Cities.StreetRules.Default.HelpersMax;
-        var called = MostHands(ScenarioRunner.DefaultSocialCalendar.Days[0].Builders);
-        Assert.True(called.Off > usual && called.Common <= usual, $"folga {called.Off}, dia comum {called.Common}, de sempre {usual}");
-        Assert.True(MostHands(0).Off <= usual);
+        var called = ParallelSeeds.Map(21, 24, town => MostHands(town, ScenarioRunner.DefaultSocialCalendar.Days[0].Builders));
+        string seen = string.Join(" ", called.Select(c => $"folga {c.Off}, dia comum {c.Common};"));
+        Assert.True(called.Count(c => c.Off > usual) >= 3, seen);
+        Assert.True(called.All(c => c.Common <= usual), seen);
+        Assert.True(MostHands(22, 0).Off <= usual);
     }
 }
