@@ -63,7 +63,7 @@ public sealed record CareerRules(
     public int UnpaidShiftsToLeave { get; init; }
 
     /// <summary>#694: a folga de caixa do empregador, em dias da folha inteira dele. Só abre vaga quem guarda essa folga já contando o novato, e com menos da metade dela dispensa o mais novo de casa, um por vez
-    /// (o último assalariado fica até <c>UnpaidShiftsToLeave</c>): a loja encolhe antes de gastar na folha a moeda da reposição. Dado <c>Careers.rules.cashReserveDays</c>; 0 = sem a regra (a vaga pede só três turnos do novato).</summary>
+    /// (o último assalariado sai quando o caixa não paga a semana seguinte dele): a loja encolhe antes de gastar na folha a moeda da reposição. Dado <c>Careers.rules.cashReserveDays</c>; 0 = sem a regra (a vaga pede só três turnos do novato).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int CashReserveDays { get; init; }
 }

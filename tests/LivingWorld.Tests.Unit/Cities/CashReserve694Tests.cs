@@ -47,6 +47,32 @@ public class CashReserve694Tests
         Assert.Equal(0, shortPaid);
     }
 
+    /// <summary>Quem sai é quem foi contratado por último, e não quem contou menos turnos: com a contagem empatada ninguém era o mais novo na hora em que o próprio turno acabava, e o mercado secava com os quatro.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_one_who_goes_is_the_last_one_hired_whatever_the_shift_count(bool lowerIdIsNewer)
+    {
+        var run = Couple(body: false, 7, 275, With(1, 1_200, rule: true));
+        var staff = run.World.Careers!.Jobs.Where(j => j.Employer == 1).OrderBy(j => j.Npc).ToList();
+        var (newer, older) = lowerIdIsNewer ? (staff[0], staff[1]) : (staff[1], staff[0]);
+        newer.HiredMs = older.HiredMs + 1;
+        newer.Shifts = older.Shifts + 50;
+        Live(run, 4, _ => { });
+        Assert.Equal(older, Assert.Single(run.World.Careers.Jobs, j => j.Employer == 1));
+    }
+
+    /// <summary>O último assalariado sai antes de o caixa zerar: a semana seguinte dele não cabe mais, e ninguém trabalha de graça para descobrir isso.</summary>
+    [Fact]
+    public void The_last_one_goes_when_the_next_week_does_not_fit_in_the_cash()
+    {
+        var run = Couple(body: false, 7, 275, With(1, 700, rule: true));
+        Live(run, 8, _ => { });
+        Assert.DoesNotContain(run.World.Careers!.Jobs, j => j.Employer == 1);
+        Assert.DoesNotContain(run.World.Careers.Notices, n => n.Kind == "wage-short");
+        Assert.True(run.World.Workplaces[1].Treasury.Amount > 0);
+    }
+
     private static (int Jobs, int ShortPaid) Office(bool rule)
     {
         var run = Couple(body: false, 7, 275, With(1, 1_200, rule));

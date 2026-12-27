@@ -225,7 +225,7 @@ public static class CareerWork
             npc.Hire(employer.Id);
         }
 
-        var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value };
+        var job = new CareerJob { Npc = npc.Id.Value, Career = careerId, Level = level, Employer = employer.Id.Value, HiredMs = catalog.Rules.CashReserveDays > 0 ? world.CurrentDate.TotalMilliseconds : null };
         ledger.AddJob(job);
         RefreshCommute(world, npc, job, def);
         OpenAccounts(world, ledger, catalog, npc, nowMs);
@@ -891,7 +891,7 @@ public static class CareerWork
     private static long CashReserve(CareerCatalog catalog, long weekly) => weekly * catalog.Rules.CashReserveDays / Math.Max(1, catalog.Rules.WeekDays);
 
     /// <summary>#694: com o caixa abaixo da metade da folga da folha (<c>cashReserveDays</c>), o empregador dispensa quem entrou por último, no fim do turno dele e um por vez: a folha cai antes de a reposição
-    /// do estoque ficar sem moeda. O último assalariado fica (dele cuida <see cref="LayOffIfUnpaid"/>), e quem não custa salário não conta.</summary>
+    /// do estoque ficar sem moeda. O último assalariado só sai quando o caixa não paga a semana seguinte dele, e quem não custa salário não conta.</summary>
     private static void LayOffTheNewest(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, long nowMs)
     {
         if (catalog.Rules.CashReserveDays <= 0 || ledger.JobOf(npc.Id.Value) != job || Resolve(catalog, job) is not { } mine || WeeklyWage(mine.Level) <= 0) return;
@@ -900,11 +900,12 @@ public static class CareerWork
         foreach (var other in ledger.Jobs)
         {
             if (other == job || other.Employer != job.Employer || Resolve(catalog, other) is not { } r || WeeklyWage(r.Level) <= 0) continue;
-            if (other.Shifts < job.Shifts || other.Shifts == job.Shifts && other.Npc > job.Npc) return; // há alguém mais novo de casa
+            if ((other.HiredMs ?? 0).CompareTo(job.HiredMs ?? 0) is var later && (later > 0 || later == 0 && other.Npc > job.Npc)) return; // há alguém mais novo de casa
             others = true;
         }
 
-        if (others) Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha, e saiu quem entrou por último.", nowMs, "laid-off");
+        if (others || shop.Treasury.Amount < WeeklyWage(mine.Level))
+            Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Dispensado", "Dispensada")}: o caixa do empregador não segura a folha{(others ? ", e saiu quem entrou por último" : "")}.", nowMs, "laid-off");
     }
 
     private static void Fire(WorldState world, TickContext ctx, CareerLedger ledger, CareerCatalog catalog, Npc npc, CareerJob job, string text, long nowMs, string kind = "fired")
