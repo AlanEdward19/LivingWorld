@@ -198,15 +198,15 @@ public class BiasPairsTests(ITestOutputHelper output)
         AtLeast18($"negócios abertos em {4 * Villages} vilas, aversão maior x menor", [.. pairs.Select(p => p.Wary < p.Bold ? 1 : 0)], pairs.Select(p => $"{p.Wary}<{p.Bold}"));
     }
 
-    /// <summary>Empréstimo é raro: cada par soma quatro vilas de dez anos.</summary>
+    /// <summary>Empréstimo é raro: cada par soma dez vilas de dez anos.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void Who_fears_loss_more_lends_less()
     {
-        const int Group = 4;
+        const int Group = 10;
         int[] Loans(double aversion) => [.. ParallelSeeds.Map(1, Seeds * Group, s => Live(s, Default with { LossAversion = aversion }).Loans).Chunk(Group).Select(g => g.Sum())];
         int[] bold = Loans(1), wary = Loans(4.5);
-        AtLeast18("empréstimos em quatro vilas, aversão maior x menor", [.. wary.Zip(bold, (a, b) => a < b ? 1 : 0)], wary.Zip(bold, (a, b) => $"{a}<{b}"));
+        AtLeast18("empréstimos em dez vilas, aversão maior x menor", [.. wary.Zip(bold, (a, b) => a < b ? 1 : 0)], wary.Zip(bold, (a, b) => $"{a}<{b}"));
     }
 
     [Fact]
