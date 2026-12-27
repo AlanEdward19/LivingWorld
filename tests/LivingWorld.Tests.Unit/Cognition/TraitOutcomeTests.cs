@@ -41,10 +41,11 @@ public class TraitOutcomeTests(ITestOutputHelper output)
         _ => p with { RiskAversion = value },
     };
 
-    /// <summary>Vínculos por pessoa; ofício no fim ÷ no começo; tristeza, medo, raiva e vergonha; lições pagas; lugares onde ficou à toa ao ar livre; moeda da farra;
+    /// <summary>Vínculos por pessoa; ofício no fim ÷ no começo; tristeza, medo, raiva e vergonha; lições pagas; a parte do tempo à toa fora de casa que foi passeio ao ar livre
+    /// (a abertura muda aonde se vai; quem se recolhe de tristeza sai menos para qualquer lugar, e por isso não se conta quantos lugares); moeda da farra;
     /// comida por boca; afeto que sobra por quem não se vê há 60 dias; afeto recebido e ajudas dadas da metade alta ÷ da baixa.</summary>
     private static readonly string[] Outcomes =
-        ["ties", "skill", "distress", "training", "places", "splurge", "pantry", "bond", "liked", "helps"];
+        ["ties", "skill", "distress", "training", "strolls", "splurge", "pantry", "bond", "liked", "helps"];
 
     private static double[] Live(ulong seed, int trait, int value)
     {
@@ -53,16 +54,20 @@ public class TraitOutcomeTests(ITestOutputHelper output)
         var people = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
         foreach (var npc in people) npc.RewritePersonality(With(npc.Personality, trait, value));
         var skills = people.ToDictionary(n => n.Id, SkillOf);
-        var places = new HashSet<(long, Domain.Geography.CellCoord)>();
         var food = new Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
         long splurge = world.PurchaseTally.PaydaySplurge, training = world.PurchaseTally.Training;
         var known = world.Relationships.ToDictionary(r => r.Key, r => r.Value.Affection);
-        double pantry = 0, houses = 0, kept = 0, distress = 0, samples = 0, unseen = 0, ties = 0;
+        double pantry = 0, houses = 0, kept = 0, distress = 0, samples = 0, unseen = 0, ties = 0, away = 0, strolls = 0;
         for (int h = 1; h <= Days * world.Calendar.HoursPerDay; h++)
         {
             clock.Run(world, 1);
             foreach (var npc in people)
-                if (npc is { IsAlive: true, CurrentAction: ActionType.Idle } && !BuildingGroundIndex.Covered(world, npc.CurrentLocation)) places.Add((npc.Id.Value, npc.CurrentLocation));
+            {
+                if (npc is not { IsAlive: true, CurrentAction: ActionType.Idle, Household: { } hid } || world.FindHousehold(hid) is not { } own || own.Location == npc.CurrentLocation) continue;
+                away++;
+                if (!BuildingGroundIndex.Covered(world, npc.CurrentLocation) && world.FindCity(npc.City)?.Location != npc.CurrentLocation) strolls++;
+            }
+
             if (h % (30 * world.Calendar.HoursPerDay) != 0) continue;
             long tick = world.CurrentDate.TotalHours;
             foreach (var npc in people.Where(n => n.IsAlive))
@@ -85,11 +90,12 @@ public class TraitOutcomeTests(ITestOutputHelper output)
             }
         }
         var living = people.Where(n => n.IsAlive).ToList();
-        return [ties / samples, living.Sum(SkillOf) / living.Sum(n => skills[n.Id]), distress / samples, world.PurchaseTally.Training - training, (double)places.Count / people.Count,
+        return [ties / samples, living.Sum(SkillOf) / living.Sum(n => skills[n.Id]), distress / samples, world.PurchaseTally.Training - training, strolls / away,
             world.PurchaseTally.PaydaySplurge - splurge, pantry / houses, kept / unseen, 0, 0];
     }
 
-    /// <summary>A mesma vila com o traço alto em metade da gente e baixo na outra: quanto mais os outros gostam da metade alta (razão dos afetos recebidos).</summary>
+    /// <summary>A mesma vila com o traço alto em metade da gente e baixo na outra: quanto mais os outros gostam da metade alta (razão dos afetos recebidos) e quanto mais ela ajuda. Todo mês uma casa
+    /// em seis perde a despensa e a moeda: com a moeda repartida (#770) quase nenhuma casa pede ajuda sozinha, e sem pedido não há o que o altruísmo decida.</summary>
     private static (double Liked, double Helps) Split(ulong seed, int trait)
     {
         var counter = new Counter();
@@ -100,10 +106,23 @@ public class TraitOutcomeTests(ITestOutputHelper output)
         for (int i = 0; i < people.Count; i++) people[i].RewritePersonality(With(people[i].Personality, trait, i % 2 == 0 ? High : Low));
         var high = people.Where((_, i) => i % 2 == 0).Select(n => n.Id).ToHashSet();
         counter.On = true;
-        clock.Run(world, Days * world.Calendar.HoursPerDay);
+        for (int month = 0; month < Days / 30; month++)
+        {
+            foreach (var home in world.Households.Where(x => x.Members.Count > 0 && x.Id.Value % 6 == month % 6).OrderBy(x => x.Id.Value).ToList()) Ruin(world, home);
+            clock.Run(world, 30 * world.Calendar.HoursPerDay);
+        }
+
         double Mean(bool wanted) => world.Relationships.Where(r => high.Contains(r.Key.To) == wanted).Average(r => r.Value.Affection);
         var helpers = counter.Helpers.Where(id => people.Any(n => n.Id.Value == id)).ToList();
         return (Mean(true) / Mean(false), (1.0 + helpers.Count(id => high.Contains(new NpcId(id)))) / (1.0 + helpers.Count(id => !high.Contains(new NpcId(id)))));
+    }
+
+    private static void Ruin(WorldState world, Domain.Population.Family.Household home)
+    {
+        var food = new Domain.Geography.ResourceType(world.EconomyRules.FoodResourceId);
+        if (home.Stock.GetValueOrDefault(food) is > 0 and var stored) Assert.True(home.Withdraw(food, stored).IsSuccess);
+        foreach (var member in home.Members.OrderBy(m => m.Value).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.Wallet.Amount > 0))
+            Assert.True(member.TryDebitWallet(member.Wallet).IsSuccess);
     }
 
     private static double SkillOf(Npc npc) => ScenarioRunner.DefaultSkillsRules.SkillByProfession.TryGetValue(npc.Profession.Id, out var craft) ? npc.Skills.Get(craft) : 0;
@@ -111,7 +130,7 @@ public class TraitOutcomeTests(ITestOutputHelper output)
     /// <summary>Traço, desfecho e direção (o traço alto dá mais ou menos). A ordem dos traços é a de <see cref="Personality"/>.</summary>
     private static readonly (int Trait, string Outcome, int Direction)[] Own =
     [
-        (0, "ties", 1), (1, "liked", 1), (2, "skill", 1), (3, "distress", -1), (4, "places", 1),
+        (0, "ties", 1), (1, "liked", 1), (2, "skill", 1), (3, "distress", -1), (4, "strolls", 1),
         (5, "training", 1), (6, "bond", 1), (7, "helps", 1), (8, "splurge", 1), (9, "pantry", 1),
     ];
 
