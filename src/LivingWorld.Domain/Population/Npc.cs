@@ -528,6 +528,34 @@ public sealed class Npc
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong PowerGenome { get; private set; }
 
+    /// <summary>#163: a ação de sempre de cada parte do dia (<see cref="LivingWorld.Domain.Cognition.Habit"/>). Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong Habits { get; private set; }
+
+    /// <summary>#150: o quanto a idade e a vida já mudaram cada traço (<see cref="Population.TraitDrift"/>). <see cref="Personality"/> é sempre a de agora;
+    /// a de nascimento, que os filhos herdam, é <see cref="Nature"/>. Ausente do snapshot quando 0.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ulong TraitDrift { get; private set; }
+
+    [JsonIgnore]
+    public Personality Nature => Population.TraitDrift.NatureOf(Personality, TraitDrift);
+
+    /// <summary>A personalidade mudou com a idade ou com a vida. Só <c>PersonalityMechanic</c> chama.</summary>
+    public void DriftPersonality(Personality now, ulong drift)
+    {
+        if (now == Personality && drift == TraitDrift) return;
+        if (now != Personality) Personality = now;
+        TraitDrift = drift;
+        TouchCanonical();
+    }
+
+    public void SetHabits(ulong habits)
+    {
+        if (Habits == habits) return;
+        Habits = habits;
+        TouchCanonical();
+    }
+
     public void SetPowerGenome(ulong genome)
     {
         if (PowerGenome == genome) return;
@@ -864,12 +892,14 @@ public sealed class Npc
         LivingWorld.Domain.Objects.SymptomState? symptoms = null, LivingWorld.Domain.Objects.WardrobeState? wardrobe = null,
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
-        EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null)
+        EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0)
     {
         Engagement = engagement;
         Service = service;
         SocialFather = socialFather;
         TravelStand = travelStand;
+        Habits = habits;
+        TraitDrift = traitDrift;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         CareChoice = careChoice;

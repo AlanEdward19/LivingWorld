@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Scheduling;
@@ -87,7 +88,7 @@ public sealed partial class BehaviorDecisionSystem
         }
 
         if (best is null) return;
-        if (current is not null && bestValue <= currentValue * JobSwitchMargin) return;
+        if (current is not null && bestValue <= currentValue * JobSwitchMargin / PeersInTrade(world, npc, best, bestValue, currentValue)) return;
 
         var profession = ProfessionFor(catalog, labor, best.LocationType.Id, npc.Profession)!.Value;
         if (!world.EconomyRules.Enabled)
@@ -113,6 +114,15 @@ public sealed partial class BehaviorDecisionSystem
         if (!LivingWorld.Simulation.Economy.Labor.Payroll.CanPay(world, to, new ProfessionType(profession))) return "a oficina já não tem como pagar";
         MoveToJob(ctx, npc, npc.Employer is { } id ? world.FindWorkplace(id) : null, to, new ProfessionType(profession), ctx.CurrentTick);
         return null;
+    }
+
+    /// <summary>#163: a vontade de trocar pelo ofício dos seus. Só se conta quando pode mudar a escolha.</summary>
+    private static double PeersInTrade(WorldState world, Npc npc, Workplace best, double bestValue, double currentValue)
+    {
+        double weight = BiasMechanic.RulesOf(world).PeerWeight;
+        double margin = currentValue * JobSwitchMargin;
+        if (weight == 0 || bestValue * (1 + weight) <= margin || bestValue * (1 - weight / 2) > margin) return 1;
+        return BiasMechanic.PeerPull(world, npc, other => other.Employer is { } e && world.FindWorkplace(e)?.LocationType == best.LocationType);
     }
 
     private static void MoveToJob(

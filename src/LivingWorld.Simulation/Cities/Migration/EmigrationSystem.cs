@@ -80,6 +80,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// casa que dependa dele (filho dele na casa, ou casa sem outro adulto com criança).</summary>
     internal static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now)
     {
+        if (world.IsHeld(npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) return false; // #165/#151: nem o preso nem quem depende de cuidado
         if (npc.Service is not null || npc.Employer is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
@@ -113,7 +114,9 @@ public sealed class EmigrationSystem : ISimulationSystem
         if (relations is not null)
             foreach (var relation in relations)
                 ties = Math.Max(ties, relation.Affection / 100.0);
-        return push * (1 - rules.TiesHold * Math.Clamp(ties, 0, 1));
+        return push * (1 - rules.TiesHold * Math.Clamp(ties, 0, 1))
+            * LivingWorld.Simulation.Cognition.BiasMechanic.DareOf(world, npc)
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, static other => other.Emigrated); // #163: quem viu os seus partirem parte mais
     }
 
     /// <summary>A cidade ativa de menor id, que não seja a dele, onde uma oficina do ofício dele o contrataria; só com cidades ligadas.</summary>

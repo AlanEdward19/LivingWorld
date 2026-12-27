@@ -23,6 +23,11 @@ public sealed class MarketIndex
         _world = world;
     }
 
+    /// <summary>#163: as bancas do mundo, em ordem de id.</summary>
+    public int Count => _markets.Length;
+
+    public Workplace this[int index] => _markets[index];
+
     /// <summary>Mercado mais próximo que de fato tem algo a vender (estoque e preço de pelo menos um dos
     /// <paramref name="resources"/>; estoque sem preço é só sobra de outra coisa, não é venda); ir ao mercado mais perto que está vazio não alimenta ninguém.
     /// Sem nenhum com estoque, cai no mais próximo.</summary>

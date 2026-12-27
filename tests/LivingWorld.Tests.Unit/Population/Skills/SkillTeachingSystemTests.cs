@@ -232,7 +232,8 @@ public class SkillTeachingSystemTests
         double masterTeaching = master.Skills.Get(new SkillType(6));
         double masterFactor = (masterSkill / Rules.Cap) * (1.0 + masterTeaching / Rules.Cap);
         double baseGain = Rules.Gain(0, SkillGainSource.Tutoring, apprentice.RateGene.Value);
-        double expected = baseGain * masterFactor;
+        double lean = PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.ConscientiousLearning, apprentice.Personality.Conscientiousness); // #150
+        double expected = baseGain * masterFactor * lean;
 
         Assert.Equal(expected, apprentice.Skills.Get(new SkillType(0)), precision: 10);
     }

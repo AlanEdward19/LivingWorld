@@ -1068,7 +1068,7 @@ public sealed partial class InventionLedger
 }
 
 /// <summary>Uma resposta guardada do alcance da despensa (AD-157): onde a casa estava, a cidade, as peças e a tecnologia de então.</summary>
-internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0);
+internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0, bool Fine = false);
 
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally

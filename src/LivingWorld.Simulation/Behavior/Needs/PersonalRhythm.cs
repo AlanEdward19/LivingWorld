@@ -372,8 +372,10 @@ internal static class PersonalRhythm
     {
         var stageRule = r.StageOf(stage);
         double total = 0;
+        // #150: as horas do dado foram medidas com os traços espalhados por igual; em sino a turma toda acordaria junto. O extremo segue o mesmo
+        double scale = world.NeedsRules.Psyche.PersonalityOrDefault.GapScale / 50.0;
         foreach (var (trait, weight) in TraitsOf(r))
-            total += weight * (LivingWorld.Simulation.Objects.SocialInteractions.TraitOf(npc.Personality, trait) - 50) / 50.0 * r.ChronoSpreadHours;
+            total += weight * Math.Clamp((LivingWorld.Simulation.Objects.SocialInteractions.TraitOf(npc.Personality, trait) - 50) * scale, -1, 1) * r.ChronoSpreadHours;
         if (r.ChronoDrawHours > 0) total += (world.Rng.DrawFor("rhythm-chrono", npc.Id.Value) * 2 - 1) * r.ChronoDrawHours;
         return total * (stageRule?.ChronoScale ?? 1) + (stageRule?.ShiftHours ?? 0);
     }

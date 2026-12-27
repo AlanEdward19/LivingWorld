@@ -41,7 +41,8 @@ public sealed record DecisionContext(
     double PlanHungerLine = 0,
     double PlanThirstLine = 0,
     int[]? CultureValues = null,
-    LivingWorld.Domain.Cultures.CultureModel? Culture = null)
+    LivingWorld.Domain.Cultures.CultureModel? Culture = null,
+    LivingWorld.Simulation.Cognition.BiasSnapshot Bias = default)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
@@ -76,6 +77,9 @@ public sealed record DecisionContext(
     public int[]? CultureValues { get; internal set; } = CultureValues;
     public LivingWorld.Domain.Cultures.CultureModel? Culture { get; internal set; } = Culture;
 
+    /// <summary>#163: os vieses da pessoa (paciência, medo de perder, hábito, a casa em volta, o perigo da banca).</summary>
+    public LivingWorld.Simulation.Cognition.BiasSnapshot Bias { get; internal set; } = Bias;
+
     /// <summary>AD-197m: reaproveita o contexto para outra decisão do mesmo tick (o tick é serial e o contexto sem rastro não sai da
     /// decisão). Mesma ordem dos parâmetros do construtor.</summary>
     internal DecisionContext Reset(
@@ -103,7 +107,8 @@ public sealed record DecisionContext(
         double planHungerLine = 0,
         double planThirstLine = 0,
         int[]? cultureValues = null,
-        LivingWorld.Domain.Cultures.CultureModel? culture = null)
+        LivingWorld.Domain.Cultures.CultureModel? culture = null,
+        LivingWorld.Simulation.Cognition.BiasSnapshot bias = default)
     {
         NpcId = npcId;
         Tick = tick;
@@ -130,6 +135,7 @@ public sealed record DecisionContext(
         PlanThirstLine = planThirstLine;
         CultureValues = cultureValues;
         Culture = culture;
+        Bias = bias;
         return this;
     }
 
