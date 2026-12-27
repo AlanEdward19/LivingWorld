@@ -16,11 +16,12 @@ Tudo é dado do período, desligado por padrão e ligado nos quatro mundos de he
 - `WageTaxRate` (0,3 nos quatro mundos) devolve à cidade parte do salário.
 
 ## Quem sai quando o caixa aperta (`Careers.rules.cashReserveDays`)
-- Abaixo de metade da reserva da folha sai o último contratado (`CareerJob.HiredMs`), um por vez. A conta antiga usava os turnos feitos:
+- Abaixo de metade da reserva da folha, no fim de um turno sai o último contratado (`CareerJob.HiredMs`), um por vez, mesmo de folga ou
+  doente, nunca no meio do turno dele. A conta antiga usava os turnos feitos:
   no fim do dia de cada um os outros empatavam, ninguém saía e o caixa do mercado ia a zero com quatro empregados.
 - O último assalariado sai quando o caixa não paga a semana seguinte dele.
 - O posto com encomenda de fora (`workshop.orders`) traz o próprio salário: é contratado com o caixa de duas semanas dele e sai depois dos
-  outros.
+  outros. A loja não gasta essas duas semanas com o fornecedor: sem isso punha a última moeda em estoque e não saía do zero.
 
 ## Quem come em casa
 - **O dinheiro da criança**: quem vai ao mercado sem moeda leva a do filho que ainda não tem idade para ir, só até o valor da lista.
@@ -31,4 +32,26 @@ Tudo é dado do período, desligado por padrão e ligado nos quatro mundos de he
 - Morrer de fome por pobreza continua possível: nada disto cria moeda nem comida.
 
 ## Medido
-@@MEDIDO@@
+Quatro mundos, 60 meses, sementes 694, 301 a 304, 401 e 402, com e sem o pacote de herói (56 rodadas de cada lado). Antes = `main` 7d1a3c932f.
+
+| Mundo | Pacote | Rodadas com caixa vazio | Casas 2 meses sem renda (soma) | Fome a zero (amostras) | Vivos (média) | Empregados, ano 5 |
+|---|---|---|---|---|---|---|
+| Altos do Varal | sem | 7 → 0 | 133 → 6 | 619 → 102 | 72,6 → 69,4 | 6,7 → 29,8 |
+| Altos do Varal | com | 7 → 0 | 128 → 7 | 319 → 147 | 71,0 → 68,9 | 6,0 → 29,8 |
+| Bairro das Horas | sem | 7 → 0 | 113 → 4 | 636 → 55 | 75,4 → 71,3 | 10,4 → 32,6 |
+| Bairro das Horas | com | 7 → 0 | 113 → 5 | 454 → 74 | 75,4 → 73,0 | 10,3 → 33,0 |
+| Campina do Poente | sem | 7 → 0 | 128 → 9 | 776 → 182 | 73,3 → 66,9 | 6,9 → 28,8 |
+| Campina do Poente | com | 7 → 0 | 127 → 9 | 818 → 226 | 73,3 → 66,6 | 7,1 → 28,4 |
+| Vale da Brasa | sem | 7 → 0 | 122 → 1 | 197 → 42 | 75,6 → 69,4 | 8,0 → 33,4 |
+| Vale da Brasa | com | 7 → 0 | 121 → 1 | 376 → 46 | 74,6 → 69,3 | 8,4 → 32,6 |
+
+Mortes por fome: 2 → 0; por sede: 0 → 0. Há menos nascimentos, porque se casa mais tarde: vivem 2 a 7 pessoas a menos.
+
+## O que ainda reprova e o limite conhecido
+- O aceite de cinco anos (`HeroPackWorldsTests`) não passa em nenhuma das 28 rodadas, nem com o critério antigo nem com o novo. A causa é a
+  fome a zero: instantes de quem enjoou, de quem está comendo na hora da amostra ou acabou de receber a compra, e de aposentados quebrados.
+- A pobreza (moedas abaixo de um mês de despesa) passa de 1 em 4 casas no 3º mês em cerca de metade das rodadas, enquanto a casa forma
+  poupança pagando imposto; depois fica perto de 5 a 20%. Na `main` esse pico não havia: ela pagava salário sem imposto, até os caixas acabarem.
+- A cidade equilibra entrada e saída (cerca de 38 mil por mês no começo, 33 mil no quinto ano), mas parte do emprego ainda vive do caixa
+  inicial: numa medida de dez anos, de calibração, os empregados caíram de 36 para 26 no ano 6 e 20 no ano 10.
+- Custo: 0,99 em tempo e 1,00 em alocação no mundo padrão; nos quatro mundos com a regra ligada, 0,99 a 1,01 e 0,99.
