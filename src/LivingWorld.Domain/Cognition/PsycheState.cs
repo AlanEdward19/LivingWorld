@@ -92,6 +92,11 @@ public enum LifeEventKind : byte
 
     /// <summary>#691: estava onde o chão cedeu entre dois universos, ou perdeu o seu (impacto em <c>Multiverse.Incursions.Struck</c>).</summary>
     RiftStruck = 48,
+
+    /// <summary>#148: alcançou o que queria da vida (orgulho).</summary>
+    AspirationAchieved = 49,
+    /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
+    AspirationAbandoned = 50,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

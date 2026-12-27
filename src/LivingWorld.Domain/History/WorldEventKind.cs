@@ -735,4 +735,11 @@ public enum WorldEventKind
 
     /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
     ChildFound,
+
+    /// <summary>#148: alguém passou a querer algo da vida — payload: <c>npcId|tipo|meta|causa (trait:Nome, home, envy, lived:Tipo, chance)|deQuemId (-1 = ninguém)</c>.</summary>
+    AspirationFormed,
+
+    /// <summary>#148: o desfecho do que alguém queria — payload: <c>npcId|tipo|desfecho (achieved, abandoned, changed)|causa|dias desde que quis</c>.
+    /// A causa do evento é o <see cref="AspirationFormed"/> dela.</summary>
+    AspirationEnded,
 }

@@ -894,7 +894,7 @@ public sealed class Npc
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
         EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0,
-        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null)
+        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null)
     {
         Engagement = engagement;
         Service = service;
@@ -903,6 +903,7 @@ public sealed class Npc
         Habits = habits;
         TraitDrift = traitDrift;
         InnerNeeds = innerNeeds;
+        Aspiration = aspiration;
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         CareChoice = careChoice;
@@ -1473,6 +1474,16 @@ public sealed class Npc
 
     /// <summary>#147: os níveis foram reescritos no lugar (o acerto não aloca): avisa quem guarda o hash.</summary>
     public void InnerNeedsSettled() => TouchCanonical();
+
+    /// <summary>#148: o que ela persegue e quando torna a pesar a vida. Nulo enquanto nunca pesou (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Cognition.Aspirations.AspirationState? Aspiration { get; private set; }
+
+    public void SetAspiration(LivingWorld.Domain.Cognition.Aspirations.AspirationState state)
+    {
+        Aspiration = state;
+        TouchCanonical();
+    }
 
     /// <summary>#262: momentos vivos, desejos ativos e pontos de satisfação (catálogo de humor do cenário). Nulo enquanto nada aconteceu (fora do snapshot e do hash).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -1,0 +1,48 @@
+{
+  "Aspirations": {
+    "ReviewDays": 30,
+    "FamilyWeight": 0.5,
+    "MinPull": 0.5,
+    "ChoiceNoise": 0.4,
+    "ChangeMargin": 0.4,
+    "RestMonths": 6,
+    "PersonalityShift": 2,
+    "Achieved": { "Salience": 70, "Joy": 0.6 },
+    "Abandoned": { "Salience": 50, "Grief": 0.15, "Anger": 0.1, "Shame": 0.25 },
+    "Types": [
+      {
+        "Id": "master", "Name": "Ser mestre no ofício", "Goal": "Mastery", "Target": 90, "ExtraHours": 1, "GiveUpYears": 10, "MarryLater": 0.7,
+        "MinAgeYears": 14, "MaxAgeYears": 55, "Base": 0.2, "Home": 0.6, "Envy": 0.2,
+        "Traits": { "Conscientiousness": 0.5, "Ambition": 0.4 }
+      },
+      {
+        "Id": "own-shop", "Name": "Ter a própria oficina", "Goal": "Workshop", "Push": 3, "GiveUpYears": 8, "MarryLater": 0.7,
+        "MinAgeYears": 20, "MaxAgeYears": 55, "Base": 0.1, "Home": 0.6, "Envy": 0.3,
+        "Traits": { "Ambition": 0.7, "RiskAversion": -0.5, "Openness": 0.2 }
+      },
+      {
+        "Id": "family", "Name": "Casar e criar filhos", "Goal": "Family", "Target": 2, "Push": 0.25, "GiveUpYears": 8,
+        "MinAgeYears": 16, "MaxAgeYears": 42, "Base": 0.3, "Home": 0.3, "Envy": 0.2,
+        "Traits": { "Agreeableness": 0.4, "Loyalty": 0.4, "Extroversion": 0.2 }
+      },
+      {
+        "Id": "savings", "Name": "Juntar para não faltar", "Goal": "Savings", "Target": 80, "ExtraHours": 1, "GiveUpYears": 5, "MarryLater": 0.4,
+        "MinAgeYears": 16, "MaxAgeYears": 60, "Base": 0.1, "Home": 0.2, "Envy": 0.3,
+        "Traits": { "RiskAversion": 0.5, "Conscientiousness": 0.3, "Impulsivity": -0.4 },
+        "Lived": { "Famine": 0.8, "Robbed": 0.4 }
+      },
+      {
+        "Id": "leave-town", "Name": "Viver noutra cidade", "Goal": "Move", "Push": 3, "GiveUpYears": 5, "MarryLater": 0.8,
+        "MinAgeYears": 16, "MaxAgeYears": 35, "Base": 0, "Home": 0, "Envy": 0,
+        "Traits": { "Openness": 0.7, "Ambition": 0.3, "Loyalty": -0.5, "RiskAversion": -0.3 },
+        "Lived": { "ParentDied": 0.4 }
+      },
+      {
+        "Id": "invent", "Name": "Fazer uma coisa nova funcionar", "Goal": "Invention", "Push": 2, "GiveUpYears": 10, "MarryLater": 0.4,
+        "MinAgeYears": 18, "MaxAgeYears": 60, "Base": -0.1, "Home": 0.4, "Envy": 0.3,
+        "Traits": { "Openness": 0.8, "Conscientiousness": 0.1 },
+        "Lived": { "InventionWorked": 0.4 }
+      }
+    ]
+  }
+}

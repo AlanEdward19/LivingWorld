@@ -1059,6 +1059,15 @@ public sealed partial class InventionLedger
             yield return Known[i];
     }
 
+    /// <summary>#148: ela já inventou algo? A mesma varredura de <see cref="KnownBy"/>, sem enumerador (pergunta-se de cada conhecido).</summary>
+    internal bool InventedAny(long npcId)
+    {
+        int index = KnownIndex(npcId, 0);
+        for (int i = index >= 0 ? index : ~index; i < Known.Count && Known[i].NpcId == npcId; i++)
+            if (Known[i].Origin == DesignOrigin.Invented) return true;
+        return false;
+    }
+
     internal void AddDesign(Design design)
     {
         if (FindDesign(design.Id) is not null) return;

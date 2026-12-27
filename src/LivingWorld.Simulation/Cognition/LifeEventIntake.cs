@@ -136,6 +136,11 @@ public static class LifeEventIntake
                 if (world.FindNpc(new NpcId(IdAt(payload, 1))) is { IsAlive: true } owner)
                     PersonalityMechanic.Live(owner, life, kind == WorldEventKind.VentureFounded ? life.VentureOpened : life.VentureFailed, 1);
                 return;
+            case WorldEventKind.AspirationEnded when world.NeedsRules.Aspirations is not null && Field(payload, 2) is "achieved" or "abandoned":
+                bool achieved = Field(payload, 2) == "achieved";
+                Experience(world, IdAt(payload, 0), achieved ? LifeEventKind.AspirationAchieved : LifeEventKind.AspirationAbandoned, 0, tick, 1.0,
+                    achieved ? world.NeedsRules.Aspirations!.Achieved : world.NeedsRules.Aspirations!.Abandoned);
+                return;
             case WorldEventKind.OrphanTakenIn:
             case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);

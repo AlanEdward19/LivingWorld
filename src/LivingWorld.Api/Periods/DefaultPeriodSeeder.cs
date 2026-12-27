@@ -196,11 +196,13 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = HasHealer(stored) ? codeTrades!.DeepClone() : Without(codeTrades!, "ProfessionId", Healer); // o curandeiro que falta entra abaixo, com o ritual
-            // #147: o preset gravado só com as quatro necessidades ganha o catálogo (versão nova)
+            // #147: o preset gravado só com as quatro necessidades ganha o catálogo; #148: o gravado sem as aspirações ganha as do dado (versão nova)
             bool bodyOnly = !stored.ContainsKey(LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.Block);
             LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(stored);
+            bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
+            LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
-            incomplete |= bodyOnly;
+            incomplete |= bodyOnly || noAspirations;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
@@ -707,6 +709,7 @@ public static class DefaultPeriodSeeder
         LivingWorld.Simulation.Objects.DefaultObjects.AddTo(root);
         // #147: as necessidades são dado do cenário: as do corpo (fome, sede, sono, convívio) e as de dentro (segurança, pertencer, estima, propósito, descanso, lazer)
         LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(root);
+        LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(root); // #148: o que as pessoas podem querer da vida
         return root;
     }
 }

@@ -42,6 +42,7 @@ internal static class PersonalRhythm
         public int PullMax;
         public bool Asleep, Fine;
         public ActionType Default;
+        public int Extra; // #148: as horas a mais no posto de quem aspira a algo
         public DayRows Day;
 
         /// <summary>Os minutos (cheios) da meia-noite do plano até <paramref name="atMs"/>.</summary>
@@ -149,6 +150,19 @@ internal static class PersonalRhythm
         return (best, FloorHour(best) == hour ? Classify(plan, best) : AtMs(world, npc, r, profession, stage, best));
     }
 
+    /// <summary>#148: quanto dura (ms) o trabalho em curso de quem tem o turno do tamanho do dia dela: até o fim do turno. Nulo: vale a duração do catálogo. Sem isto, a ação de 8 h
+    /// passava do turno curto (metade da turma seguia lavrando) e acabava antes do longo (um despertar a mais, só para continuar).</summary>
+    public static long? WorkMs(WorldState world, Npc npc)
+    {
+        if (world.ActionCatalog.Rhythm is not { } r || npc.Aspiration is not { ExtraHours: > 0 }) return null;
+        var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
+        ref var plan = ref PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
+        long start = world.FineTime ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H;
+        for (int i = 0; i < Days; i++)
+            if (plan.Day[i].WorkEnd != Never && start < plan.MsOf(plan.Day[i].WorkEnd) && start >= plan.MsOf(plan.Day[i].WorkStart) - 2 * H) return plan.MsOf(plan.Day[i].WorkEnd) - start;
+        return null;
+    }
+
     private static void Edge(in Plan plan, int minute, long atMs, ActionType now, ref long best)
     {
         long edge = plan.MsOf(minute);
@@ -253,6 +267,7 @@ internal static class PersonalRhythm
         long sleepStart = asleep ? (fine ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H) : 0;
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
+        int extra = npc.Aspiration?.ExtraHours ?? 0; // #148
         long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
         // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
@@ -266,6 +281,7 @@ internal static class PersonalRhythm
             if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
                 && last.Daylight == daylight && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
+                && last.Extra == extra
                 && last.SleepNeed.Equals(npc.SleepNeed)
                 && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
                 return ref last;
@@ -287,10 +303,10 @@ internal static class PersonalRhythm
         plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
         if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
-            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine)
+            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine && plan.Extra == extra)
             return ref plan;
 
-        plan.Fine = fine;
+        plan.Fine = fine; plan.Extra = extra;
         plan.Owner = id + 1; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
         plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight;
         plan.BaseMs = baseDay * hpd * H;
@@ -332,7 +348,7 @@ internal static class PersonalRhythm
                 if (i < Days)
                 {
                     plan.Day[i].WorkStart = At(plan, midnight, start);
-                    plan.Day[i].WorkEnd = plan.Day[i].WorkStart + shift!.Hours * MinutesPerHour;
+                    plan.Day[i].WorkEnd = plan.Day[i].WorkStart + (shift!.Hours + plan.Extra) * MinutesPerHour;
                 }
             }
             else
@@ -382,6 +398,11 @@ internal static class PersonalRhythm
             for (int i = 0; i < r.Shifts.Count; i++) if (r.Shifts[i].ProfessionId == p.Id) return r.Shifts[i];
         return r.DayLabour;
     }
+
+    /// <summary>#148: quanto o dia de trabalho dela rende a mais que o turno do lugar, por ficar <c>ExtraHours</c> no posto (1 = o turno).</summary>
+    internal static double LongerDay(WorldState world, Npc npc) =>
+        npc.Aspiration is { ExtraHours: > 0 and var extra } && world.ActionCatalog.Rhythm is { } r && ShiftOf(world, npc, r, npc.Profession) is { Hours: > 0 } shift
+            ? 1 + extra / (double)shift.Hours : 1;
 
     private static double ShiftStart(RhythmShift shift, double sunrise, double chrono) =>
         (shift.FromSunrise ? sunrise + shift.StartHour : shift.StartHour) + Math.Clamp(chrono, -shift.FlexHours, shift.FlexHours);

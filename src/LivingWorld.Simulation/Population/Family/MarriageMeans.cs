@@ -46,19 +46,25 @@ public static class MarriageMeans
     {
         if (CustomOf(world, npc) is not { } custom) return 1;
         if (round is not null && round.Willingness.TryGetValue(npc.Id.Value, out double known)) return known;
-        var now = world.CurrentDate;
-        double adult = world.LifeStageRules.ChildMaxAge + 1;
-        double usual = npc.Sex == Sex.Female ? custom.UsualAgeWomen : custom.UsualAgeMen;
-        double age = (now.TotalHours - npc.BirthDate.TotalHours) / (double)now.Calendar.HoursPerYear;
-        double ripe = usual <= adult ? 1 : Math.Clamp((age - adult) / (usual - adult), 0, 1);
-        double early = ripe >= 1 ? 1
-            : Math.Max(0, 1 - custom.AgeNormWeight * (1 - ripe) * (0.5 + HouseholdMeans.Prudence(world, npc, now.TotalHours)));
+        double early = Early(world, npc, custom);
         double sociable = (npc.Personality.Extroversion + npc.Personality.Agreeableness) / 200.0;
         double company = 1 - custom.SingleLifeWeight * Math.Max(0, 1 - 2 * sociable);
         double lean = custom.LeanYearWeight <= 0 ? 1 : 1 - custom.LeanYearWeight * (1 - Barn(world, npc.City, round));
         double value = early * company * lean;
         if (round is not null) round.Willingness[npc.Id.Value] = value;
         return value;
+    }
+
+    /// <summary>Quanto da vontade de casar sobra só pela idade que o costume espera (1 = já está em idade, ou o costume não olha a idade).</summary>
+    public static double Early(WorldState world, Npc npc, MarriageCustom custom)
+    {
+        var now = world.CurrentDate;
+        double adult = world.LifeStageRules.ChildMaxAge + 1;
+        double usual = npc.Sex == Sex.Female ? custom.UsualAgeWomen : custom.UsualAgeMen;
+        double age = (now.TotalHours - npc.BirthDate.TotalHours) / (double)now.Calendar.HoursPerYear;
+        double ripe = usual <= adult ? 1 : Math.Clamp((age - adult) / (usual - adult), 0, 1);
+        return ripe >= 1 ? 1
+            : Math.Max(0, 1 - custom.AgeNormWeight * (1 - ripe) * (0.5 + HouseholdMeans.Prudence(world, npc, now.TotalHours)));
     }
 
     /// <summary>O celeiro comum da cidade contra o que ela come até a colheita mais a reserva (0..1); 1 sem fazenda ou sem a regra.</summary>

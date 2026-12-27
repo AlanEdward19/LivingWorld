@@ -114,7 +114,13 @@ public static class BehaviorScenarioLoader
         if (created.IsSuccess && company != created.Value!.Psyche.SeekCompanyMaxCells)
             created = Result<NeedsRules>.Ok(created.Value! with { Psyche = created.Value!.Psyche with { SeekCompanyMaxCells = company } });
         created = created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
-        return created.IsSuccess && needs is not null ? Result<NeedsRules>.Ok(WithCatalog(created.Value!, needs)) : created;
+        if (created.IsSuccess && needs is not null) created = Result<NeedsRules>.Ok(WithCatalog(created.Value!, needs));
+        if (created.IsSuccess && root.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block)) // #148: opcional
+        {
+            var aspirations = LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Parse(root[LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block]);
+            return aspirations.IsSuccess ? Result<NeedsRules>.Ok(created.Value! with { Aspirations = aspirations.Value!.Types.Count > 0 ? aspirations.Value : null }) : Result<NeedsRules>.Fail(aspirations.Error!);
+        }
+        return created;
     }
 
     /// <summary>#147: a queda de uma necessidade do corpo, do campo solto ou do catálogo (os dois só valem se disserem o mesmo).</summary>

@@ -41,7 +41,8 @@ internal static class Payroll
         if (world.Careers is { Jobs.Count: > 0 } careers && careers.JobOf(npc.Id.Value) is not null) return null; // #285: quem tem cargo recebe pelo turno (o livro de carreiras), não a folha do mês do ofício
         if (!world.EconomyRules.WageByProfession.TryGetValue(npc.Profession.Id, out var wage)) return null;
         if (world.EconomyRules.Reactive?.Wage is not null) wage = (long)Math.Round(wage * (workplace.WagePm / 1000.0) * workplace.WageShareOf(npc.Id)); // #170
-        return (long)Math.Round(world.FamilyRules.ApplyUpbringingWeight(wage, npc.Upbringing));
+        return (long)Math.Round(world.FamilyRules.ApplyUpbringingWeight(wage, npc.Upbringing)
+            * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc)); // #148: as horas a mais entram na folha
     }
 
     /// <summary>Salário do mês de cada empregado vivo com ofício assalariado, em ordem de id (o peso da criação já aplicado).</summary>
