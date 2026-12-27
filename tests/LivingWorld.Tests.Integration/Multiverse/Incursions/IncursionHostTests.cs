@@ -1260,6 +1260,34 @@ public class IncursionHostTests
         Assert.Equal(Tell(false), Tell(true));
     }
 
+    /// <summary>A colisão guarda o nome do outro universo, e o mundo sem nome ganha um com a data de quem joga: com nome dado, o dia em que se joga não muda o mundo;
+    /// sem nome, muda.</summary>
+    [Fact]
+    public void Same_collision_played_on_two_different_days_is_the_same_world()
+    {
+        Assert.Equal(Tell("Mundo de teste", 9), Tell("Mundo de teste", 10));
+        var (one, other) = (Tell("", 9), Tell("", 10));
+        Assert.NotEqual(one.Hash, other.Hash);
+        Assert.Contains("09/12/2026", one.OtherName, StringComparison.Ordinal);
+        Assert.Contains("10/12/2026", other.OtherName, StringComparison.Ordinal);
+
+        static (string Hash, string OtherName) Tell(string name, int day)
+        {
+            using var host = new MultiverseHost(rules: With(Short), name: name, time: new Playing(day));
+            host.Live(3);
+            Sibling(host);
+            Ordered(host);
+            host.LiveWaiting(4);
+            return (WorldSnapshot.CanonicalHash(host.World), Assert.Single(host.World.Multiverse!.Incursions!).OtherName);
+        }
+    }
+
+    /// <summary>Quem joga está neste dia de dezembro de 2026, ao meio-dia de Londres.</summary>
+    private sealed class Playing(int day) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, day, 12, 0, 0, TimeSpan.Zero);
+    }
+
     /// <summary>Aceite da #691: mesmo par e mesmos atos, mesmo desfecho, em dois processos.</summary>
     [Fact]
     [Trait("Speed", "Slow")]

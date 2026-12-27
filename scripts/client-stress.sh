@@ -28,9 +28,10 @@ set -uo pipefail
 # Piso por cenário, "cenário:média_mín:p1_mín:pendência" ("-" = sem piso nesse número ou sem pendência). Meta AAA da auditoria
 # (#527/#528): Cidade (400) média ≥ 90 e p1 ≥ 50 sem vsync; Vila (150) média e p1 ≥ 60; casa com vsync travada em ~60; stress o
 # piso do ADR-0047 (50). Antes da #527 a Cidade e a Vila davam 15 e 40 FPS (o piso as reprova: `merge:0` prova); com ela, ~100 e ~160.
-# Casa: 55/50 é o piso de antes da #828, que media o mapa com vsync; vale até sair o número da casa por dentro na RTX 3050 (A MEDIR).
+# Casa (#828): medida por dentro na RTX 3050 em 2026-12-26, 8 rodadas: mediana 284 FPS e p1 201 (rodadas de 279 a 291; p1 de 167 a 209).
+# O piso guarda 10% de folga na média e 15% no p1.
 # Praça (#564): média ≥ 60 e p1 ≥ 45 perto da multidão, na câmera de gente.
-FLOORS="stress:50:-:- house:55:50:- village:60:60:- city:90:50:- praca:60:45:-"
+FLOORS="stress:50:-:- house:255:170:- village:60:60:- city:90:50:- praca:60:45:-"
 
 # Veredito: stress_verdict "<amostras base>" "<amostras atual>" <tol%> -> "medBase medAtual delta% paresAbaixo pares veredito".
 # As listas são pareadas pela posição; entradas "-" (rodada falha) descartam o par.
@@ -414,14 +415,7 @@ worst_of() { printf '%s\n' $1 | grep -v '^-$' | sort -g | tail -n 1; }
 int_of() { [ "$1" = - ] && echo - || printf '%.0f' "$1"; }
 comma() { printf '%s' "${1//./,}"; }
 status=0
-# #828: o piso da casa ainda é o antigo (do mapa, com vsync); quando sair o número da RTX 3050, troque em FLOORS e tire a casa daqui.
-TO_MEASURE="house"
-floor_of() {
-  local fl note=""
-  fl="$(floor_verdict "$(median_of "$(val "C_$1")")" "$(median_of "$(val "CP_$1")")" "$(floor_spec "$1")")"
-  case " $TO_MEASURE " in *" $1 "*) note=" [piso A MEDIR na RTX 3050]" ;; esac
-  echo "$fl$note"
-}
+floor_of() { floor_verdict "$(median_of "$(val "C_$1")")" "$(median_of "$(val "CP_$1")")" "$(floor_spec "$1")"; }
 if [ "$COMPARE" = 0 ]; then
   for sc in "${scenarios[@]}"; do
     fl="$(floor_of "$sc")"; case "$fl" in abaixo*) status=1 ;; esac

@@ -35,6 +35,8 @@ mkdir -p "$LOGS"
 bash check-docs.sh
 bash test-find-godot.sh
 bash test-client-stress.sh
+bash test-client-open.sh # #546: o alvo da abertura é a parte do jogo, sobre a do projeto vazio (Godot falso)
+bash test-close-issues.sh # o que o workflow close-issues.yml fecha, com um gh falso e um corpo de PR hostil
 bash test-gameplay-reel.sh # #591: o roteiro da gravação de gameplay e o corte do AVI (sem Godot nem GPU)
 bash test-package.sh
 bash build.sh

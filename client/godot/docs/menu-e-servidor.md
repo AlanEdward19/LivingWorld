@@ -57,4 +57,5 @@ Passos: `opened`, `novsync`, `perf:S[,rótulo]`.
 **#546**: a partida até o título só lê o que o título usa. `boot.gd` não faz `preload` do jogo nem dos roteiros (`test_boot_start_546`
 percorre o grafo de scripts); com o título na tela, o `App` é lido em segundo plano (`_warm_app`), e quem clica antes espera só o que
 falta. Enquanto o motor parte, a janela mostra o ícone na cor do céu (`boot_splash`, `icon/splash.png`, gerado por
-`scripts/make-icon.sh`). Medida e alvo: `bash scripts/client-open.sh [--loaded]`.
+`scripts/make-icon.sh`). Medida e alvo (a parte do jogo, sobre
+um projeto vazio: ≤ 1000 ms ociosa, ≤ 1500 ms carregada): `bash scripts/client-open.sh [--loaded]`.
