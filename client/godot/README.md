@@ -75,12 +75,12 @@ câmera de gente perto da multidão, `praca:20,30`). Lê a linha do passo `perf`
 média, p1/p5 (FPS no percentil 99/95 do tempo de quadro), pior quadro, travadas > 33/50/100 ms, draw calls e memória. Regressão = mediana
 mais de 3% abaixo na média (`--tol`) ou 5% no p1 (`--p1-tol`; não no `stress`, cujo p1 sintético é só informativo) **e** mais da metade dos
 pares abaixo disso; queda vista é confirmada com mais N pares e o veredito sai dos 2N (exit 1; 4 com menos de 3 pares válidos). Piso AAA (`FLOORS` no script, RTX 3050), que reprova sozinho (exit 1): Cidade média ≥ 90 e p1 ≥ 50; Vila média e p1 ≥ 60; casa
-média ≥ 55 e p1 ≥ 50; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
+média ≥ 255 e p1 ≥ 170; praça média ≥ 60 e p1 ≥ 45; `stress` ≥ 50. Um piso pode ficar "pendente #N" (medido e impresso, sem reprovar) até a issue que o cumpre entrar.
 **Casa (#828)**: o script cria a mesma casa a cada rodada (07:00) e solta o mundo a 0,01 tick/s: o motor aceita o corpo e o relógio fica
 parado. O passo `casa` entra no corpo e imprime a cena (`casa: corpo=… relogio=… gente=…`). A rodada falha se o corpo não estiver dentro
 (`dentro=` do `perf`), se a cena mudar entre rodadas ou se um `useverb:` não acontecer (com ele em `LW_STRESS_HOUSE_STEPS`,
 o mundo anda a 20 ticks/s e o `perf` espera o corpo começar o uso).
-O piso da casa ainda é o de antes, medido no mapa: falta o número da RTX 3050 (A MEDIR). Ref sem o passo `casa`: mede só o ramo.
+O piso da casa vem da medida por dentro na RTX 3050 (mediana 284 FPS, p1 201), com 10% e 15% de folga. Ref sem o passo `casa`: mede só o ramo.
 **Motor diferente da ref (#683)**: se `src/`, `scenarios/` ou o build mudaram (também sem commit), a API da ref é compilada do worktree e cada
 braço roda na sua (a da ref na porta seguinte, ou `LW_STRESS_BASE_PORT`), com o mesmo período, a mesma semente e a mesma hora; na praça só anda
 o mundo do braço medido. Motor igual: uma API só. A linha `API:` e a linha do resultado dizem qual foi o caso.
