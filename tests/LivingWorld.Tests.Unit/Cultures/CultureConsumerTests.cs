@@ -21,6 +21,8 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     private const int Pass = 18;
     private static readonly CultureRules Rules = CultureRules.Medieval;
 
+    /// <summary>Nos dois braços, todo mês uma casa em seis perde a despensa e a moeda (a mesma cena de TraitOutcomeTests): com a moeda repartida (#770) quase nenhuma casa pede
+    /// ajuda sozinha, e sem pedido não há o que a cultura decida (7 de 20 já na main, sem a cena).</summary>
     [Trait("Category", "Scenario")]
     [Trait("Speed", "Slow")]
     [Fact]
@@ -30,7 +32,17 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
         {
             var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 100, cultureRules: rules);
             var sink = new Sink();
-            new WorldClock(ScenarioRunner.DefaultSystems(), 1000, sink).Run(world, 4L * world.Calendar.HoursPerYear);
+            var clock = new WorldClock(ScenarioRunner.DefaultSystems(), 1000, sink);
+            for (int month = 0; month < 48; month++)
+            {
+                foreach (var home in world.Households.Where(h => h.Members.Count > 0 && h.Id.Value % 6 == month % 6).OrderBy(h => h.Id.Value).ToList())
+                {
+                    foreach (var resource in home.Stock.Keys.ToList()) home.Withdraw(resource, home.Stock[resource]);
+                    foreach (var id in home.Members)
+                        if (world.FindNpc(id) is { IsAlive: true } npc) npc.TryDebitWallet(npc.Wallet);
+                }
+                clock.Run(world, world.Calendar.HoursPerYear / 12);
+            }
             return (double)sink.Count(WorldEventKind.AidGiven) / world.Households.Count;
         }
         var pairs = ParallelSeeds.Map(1, Seeds, seed =>

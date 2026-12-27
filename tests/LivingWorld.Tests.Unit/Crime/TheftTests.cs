@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
 namespace LivingWorld.Tests.Unit.Crime;
@@ -287,25 +288,31 @@ public class TheftTests
         Assert.Equal(0, CrimeSystem.PlannedTheftPerYear(world, saint, 0, 0, out _));
     }
 
+    /// <summary>Três furtos por vila em cinco anos, na média de quatro vilas seguidas (a 4 é a que o teste olhava sozinha): uma vila só varia de nenhum a dezenas, e a semente
+    /// já tinha sido trocada uma vez por isso (#243). Com a gente que amadurece (#150) o adulto furta perto da metade.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
     public void The_default_village_has_planned_thefts_of_several_goods_and_money_stays_conserved()
     {
-        var (world, _) = ScenarioRunner.Create(4); // #243: a semente 3 passou a dar 2 furtos (a obra corta madeira nas árvores de verdade e a trajetória mudou); o furto por semente varia de 2 a 340 em 5 anos
-        var sink = new Sink();
-        var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
-        long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
-            + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: a reforma do celeiro guarda na obra o jornal da turma
-        long initial = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
-        for (int month = 0; month < 60; month++)
+        var villages = ParallelSeeds.Map(1, 4, seed =>
         {
-            clock.Run(world, 30 * 24);
-            Assert.Equal(world.MoneyMinted.Amount - world.MoneyDestroyed.Amount, Total() - initial);
-        }
+            var (world, _) = ScenarioRunner.Create(seed);
+            var sink = new Sink();
+            var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
+            long Total() => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount)
+                + (world.Ground?.Builds.Sum(b => b.Escrow) ?? 0); // #168: a reforma do celeiro guarda na obra o jornal da turma
+            long initial = Total() - (world.MoneyMinted.Amount - world.MoneyDestroyed.Amount);
+            for (int month = 0; month < 60; month++)
+            {
+                clock.Run(world, 30 * 24);
+                Assert.Equal(world.MoneyMinted.Amount - world.MoneyDestroyed.Amount, Total() - initial);
+            }
 
-        var thefts = sink.Of(WorldEventKind.TheftCommitted).Select(e => e.Payload.Split('|')).ToList();
-        Assert.True(thefts.Count >= 3, $"só {thefts.Count} furtos em 5 anos");
-        Assert.Contains(thefts, t => t[3] is "oportunidade" or "miseria");
+            return sink.Of(WorldEventKind.TheftCommitted).Select(e => e.Payload.Split('|')).ToList();
+        }).ToList();
+
+        Assert.True(villages.Sum(v => v.Count) >= 3 * villages.Count, $"furtos em 5 anos por vila: {string.Join(' ', villages.Select(v => v.Count))}");
+        Assert.Contains(villages.SelectMany(v => v), t => t[3] is "oportunidade" or "miseria");
     }
 
     /// <summary>Vila dura (AD-128): a cidade sem caixa para a esmola, as despensas vazias e metade das pessoas sem moeda, sem
