@@ -26,7 +26,7 @@
         "Traits": { "Agreeableness": 0.4, "Loyalty": 0.4, "Extroversion": 0.2 }
       },
       {
-        "Id": "savings", "Name": "Juntar para não faltar", "Goal": "Savings", "Target": 80, "ExtraHours": 1, "GiveUpYears": 5, "MarryLater": 0.4,
+        "Id": "savings", "Name": "Juntar para não faltar", "Goal": "Savings", "Target": 200, "ExtraHours": 1, "GiveUpYears": 5, "MarryLater": 0.4,
         "MinAgeYears": 16, "MaxAgeYears": 60, "Base": 0.1, "Home": 0.2, "Envy": 0.3,
         "Traits": { "RiskAversion": 0.5, "Conscientiousness": 0.3, "Impulsivity": -0.4 },
         "Lived": { "Famine": 0.8, "Robbed": 0.4 }

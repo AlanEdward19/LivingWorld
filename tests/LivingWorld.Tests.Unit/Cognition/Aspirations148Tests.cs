@@ -180,6 +180,16 @@ public class Aspirations148Tests
         Assert.Equal(0, Courtships(1));
     }
 
+    /// <summary>#192: o costume de esperar a idade e a vontade de casar depois não somam atraso: vale o maior dos dois, nunca o produto.</summary>
+    [Theory]
+    [InlineData(0.4, 1.0, 0.6)] // sem o costume (ou já em idade): só a aspiração
+    [InlineData(0.4, 0.8, 0.6)] // o costume deixa 80%: ela tira só o que falta para 60%, e não 40% de 80%
+    [InlineData(0.4, 0.3, 0.3)] // o costume já segura mais: ela não tira nada
+    [InlineData(0.8, 0.5, 0.2)]
+    [InlineData(0.4, 0.0, 0.0)]
+    public void The_custom_of_marrying_late_and_the_wish_to_put_it_off_do_not_add_up(double later, double early, double left) =>
+        Assert.Equal(left, early * (1 - Aspirations.MarryLaterOver(later, early)), 9);
+
     [Fact]
     public void The_end_is_remembered_with_pride_or_frustration_and_told_in_the_biography_with_its_cause()
     {

@@ -298,6 +298,7 @@ public partial class TravelerTests
         var me = host.World.FindNpc(new NpcId(aro.BearerId))!;
         Assert.Equal([JumpPower], host.World.CarrierOf(me.Id)!.PowerIds);
         me.MarkPlayerCharacter(Player);
+        me.ChooseCare(true); // o cuidado do corpo ligado (#1187): sem ele o personagem conduzido não bebe sem ordem (#1299) e morre de sede antes do salto
         Assert.True(host.Gateway.Embody(Player, me.Id, PossessionMode.Common));
         if (day < 3) host.Live(3 - day);
         return host.World.FindNpc(me.Id)!;
