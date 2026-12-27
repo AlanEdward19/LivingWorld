@@ -320,9 +320,9 @@ public sealed partial class SavedWorldLibrary
         File.Delete(DatabasePath(id) + ".coldtier");
     }
 
-    private static SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
+    private SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
         WorldIdentity.WorldIdFor(world.Seed), world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
-        world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), DateTimeOffset.UtcNow, world.PeriodId, world.CurrentDate.Year,
+        world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), _time.GetUtcNow(), world.PeriodId, world.CurrentDate.Year,
         previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe);
 
     /// <summary>Grava a ficha sem marcar o mundo como o aberto (<see cref="Write"/> marca).</summary>

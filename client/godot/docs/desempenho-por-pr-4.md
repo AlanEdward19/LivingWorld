@@ -15,6 +15,9 @@
   - #655, a câmera que não entra em prédio (`6619b332a6`, PR #699): stress:500 252,9 → 252,1; Vila 227,1 → 226,9, p1 184,2 → 182,6; Cidade 241,1 → 240,4, p1 183,2 → 185,2;
     praça 153,1 → 154,2, p1 123,4 → 123,0. Sem regressão. `gameplay-reel.sh` completo em `2a22d2dca4`: `camera_na_parede=0` nas 11 cenas conferidas e nos 9 trechos entre elas.
   - #546, a partida (`af9d5116d6`, PR #791; p1 ainda pelo delta): stress:500 58,5 → 58,5 (com vsync); Vila 242,1 → 243,4, p1 210,8 → 215,0; Cidade 177,1 → 177,2, p1 165,0 → 165,0;
-    praça 186,1 → 185,5, p1 180,0 → 180,0. Sem regressão. Abertura no Windows em `2a22d2dca4` (`client-open.sh`, mediana de 10): **ociosa 2892 ms** (alvo 2500; projeto vazio
-    2070) e **carregada 6386 ms** (alvo 4000; vazio 5077): os alvos, medidos no Linux, não são cumpridos aqui, e o motor vazio sozinho já gasta a maior parte.
+    praça 186,1 → 185,5, p1 180,0 → 180,0. Sem regressão. Abertura no Windows em `2a22d2dca4` (`client-open.sh`, mediana de 10): **ociosa 2892 ms** (projeto vazio
+    2070; parte do jogo **822**) e **carregada 6386 ms** (vazio 5077; parte do jogo **1309**).
+  - #546, **alvo**: a parte do jogo, isto é, a mediana até o título menos a do projeto Godot vazio da mesma rodada: **≤ 1000 ms ociosa e ≤ 1500 ms carregada**. Cumprido no
+    Windows com as medidas acima. Os alvos de antes (total ≤ 2500 e ≤ 4000) vieram do Linux, onde o vazio leva ~570 e ~1000 ms; aqui o vazio sozinho já leva 2070 e 5077.
+    `client-open.sh` sai 1 acima do alvo e segue imprimindo o total.
   - #694, os quatro mundos de herói pelo menu, 3 vezes cada: do clique em Criar ao corpo jogável, 7,2 a 8,0 s (4 s são esperas do roteiro). Dentro da casa, sem vsync, 144 a 186 FPS.
