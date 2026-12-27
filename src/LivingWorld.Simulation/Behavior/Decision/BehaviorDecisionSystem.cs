@@ -533,6 +533,12 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs);
                     chosen = ActionType.Idle;
                 }
+                // #694: o choro de fome atendido: a conta de Comer só vê a comida da lista, e com o básico seco (arroz e feijão) sozinho na despensa a pequena chorava horas ao lado dos pais até a fome zerar.
+                // Quem está ali com idade a serve pelo mesmo uso; sem nada que o uso coma, o choro continua
+                else if (chosen == ActionType.Cry && npc.ControllerId is null && LivingWorld.Simulation.Objects.CriticalNeeds.EatsByUse(world, npc) && LivingWorld.Simulation.Objects.CriticalNeeds.AtHomeNow(world, npc)
+                    && npc.Household is { } cradleId && world.FindHousehold(cradleId) is { } cradle && LivingWorld.Simulation.Population.Family.ChildCare.SomeoneServes(world, cradle, npc, now)
+                    && LivingWorld.Simulation.Objects.CriticalNeeds.EatByUse(world, ctx, npc, now, nowMs) is not null)
+                    chosen = ActionType.Idle;
                 bool covering = false; // #317: o vendaval manda para debaixo de teto, ou segura quem já está
                 if (LivingWorld.Simulation.Climate.Gales.Cover(world, npc, candidate, chosen, now) is { } cover)
                     (chosen, candidate, covering) = (cover, cover == ActionType.Sleep ? cover : ActionType.Idle, cover == ActionType.Travel);
