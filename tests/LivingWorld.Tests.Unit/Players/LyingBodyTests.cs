@@ -5,9 +5,11 @@ using LivingWorld.Domain.Geography.Spatial;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Snapshot;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -462,5 +464,120 @@ public class LyingBodyTests
         Assert.NotNull(new LyingDeadRules { Hours = -1 }.Validate());
         Assert.NotNull(new LyingDeadRules { TakeAfterMinutes = -1 }.Validate());
         Assert.Null(new LyingDeadRules().Validate());
+    }
+
+    private static Npc Baby(PowerArena a, CellCoord at, Npc mother, Household? home)
+    {
+        var w = a.World;
+        var child = new Npc(w.NextNpcIdAndAdvance(), "filho", Sex.Male, w.CurrentDate.AddYears(-1), new CultureId(1), at, mother.Id, null, household: null, health: 100,
+            personality: mother.Personality, profession: new ProfessionType(1), currentLocation: at, city: mother.City);
+        child.SetBody(0.8, 12, 4);
+        w.AddNpc(child);
+        w.ReplaceNpcWake(child.Id.Value, w.CurrentDate.TotalHours + 1);
+        if (home is null) return child;
+        home.AddMember(child.Id);
+        child.JoinHousehold(home.Id);
+        return child;
+    }
+
+    /// <summary>#201 com a #1188: quem tem um bebê nos braços, ou vai buscar um que ficou só, não é chamado para levar um corpo; livre outra vez, é.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_carries_or_goes_to_fetch_a_child_is_not_called_for_the_body(bool carries)
+    {
+        var a = Arena(Soon);
+        var cell = Kill(a);
+        var near = Near(a, cell);
+        var baby = Baby(a, carries ? near.CurrentLocation : new CellCoord(cell.X + 11, cell.Y), near, home: null);
+        if (carries) ChildCare.Lift(a.World, near, baby, a.Ctx.CurrentTick);
+        else
+        {
+            Assert.True(StrandedChildren.Open(a.World, baby, a.Other.Id.Value, a.Ctx.CurrentTick));
+            StrandedChildren.Of(a.World, baby.Id)!.Seeker = near.Id.Value;
+        }
+        var body = Assert.Single(a.World.LyingDead!);
+        Assert.Empty(Fetch(a, near));
+        Assert.Null(Taken(a));
+
+        if (carries) ChildCare.Release(a.World, near);
+        else StrandedChildren.Forget(a.World, baby);
+        LyingBodies.Take(a.World, a.Ctx, body, a.Other, a.World.CurrentDate.TotalMilliseconds);
+        Assert.Equal(near.Id.Value, Assert.Single(a.World.LyingDead!).Taker);
+    }
+
+    /// <summary>#201: o único adulto com uma pequena em casa não a deixa sozinha para ir; com outro adulto em casa, vai.</summary>
+    [Fact]
+    public void The_only_adult_with_a_small_child_does_not_leave_it_alone_to_take_the_body()
+    {
+        var a = Arena(Soon);
+        var cell = Kill(a);
+        var near = Near(a, cell);
+        var w = a.World;
+        near.LeaveHousehold(w.CurrentDate);
+        foreach (var h in w.Households.Where(h => h.Members.Contains(near.Id)).ToList()) h.RemoveMember(near.Id);
+        var home = new Household(w.NextHouseholdIdAndAdvance(), near.CurrentLocation, near.Id, [near.Id], new Dictionary<ResourceType, long>(), city: near.City);
+        w.AddHousehold(home);
+        near.JoinHousehold(home.Id);
+        var baby = Baby(a, home.Location, near, home);
+        var body = Assert.Single(w.LyingDead!);
+        Assert.True(ChildCare.WouldBeAlone(w, near));
+        LyingBodies.Take(w, a.Ctx, body, a.Other, w.CurrentDate.TotalMilliseconds);
+        Assert.Null(Assert.Single(w.LyingDead!).Taker);
+
+        baby.SetCarriedBy(null);
+        home.RemoveMember(baby.Id);
+        baby.LeaveHousehold(w.CurrentDate);
+        LyingBodies.Take(w, a.Ctx, body, a.Other, w.CurrentDate.TotalMilliseconds);
+        Assert.Equal(near.Id.Value, Assert.Single(w.LyingDead!).Taker);
+    }
+
+    /// <summary>#201 com a #1188: a mãe morre com o bebê nos braços. O corpo fica no chão e o bebê ao lado dele; levar o corpo não o leva nem o põe em
+    /// casa, e só depois alguém o acha, por ouvi-lo ou vê-lo.</summary>
+    [Fact]
+    public void The_child_beside_its_dead_mother_stays_when_the_body_is_taken_and_is_found_afterwards()
+    {
+        var a = Arena(Soon);
+        var o = Clearing(a, 15, 7);
+        a.ClearOutdoors(o, 90);
+        Place(a.World, a.Hero, new CellCoord(o.X + 1, o.Y + 3));
+        var cell = new CellCoord(o.X + 3, o.Y + 3);
+        Place(a.World, a.Other, cell);
+        var baby = Baby(a, a.Other.CurrentLocation, a.Other, home: null);
+        ChildCare.Lift(a.World, a.Other, baby, a.Ctx.CurrentTick);
+        a.Fast(0);
+        NpcDeath.Apply(a.World, a.Ctx, a.Other, WorldEventKind.Homicide, "golpe", a.Hero.Id);
+        var near = Near(a, cell);
+        Assert.Equal(cell, LyingBodies.CellOf(Assert.Single(a.World.LyingDead!)));
+        var at = baby.CurrentLocation;
+        Assert.Equal(a.Other.CurrentLocation, at);
+
+        Assert.NotEmpty(Fetch(a, near));
+        Assert.NotNull(Taken(a));
+        Assert.True(baby.IsAlive && baby.CarriedBy is null && baby.CurrentLocation == at);
+        Assert.NotNull(StrandedChildren.Of(a.World, baby.Id));
+
+        for (int i = 0; i < 4 * 60 && baby.CarriedBy is null; i++) a.Clock.Tick(a.World, 60_000);
+        Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.ChildFound);
+        Assert.NotNull(baby.CarriedBy);
+    }
+
+    /// <summary>#201 com a #615: nos braços de quem anda, a pequena está no ponto exato dele, entre duas células, e não na célula de onde saiu.</summary>
+    [Fact]
+    public void The_child_in_arms_is_at_the_exact_point_of_who_walks_with_it()
+    {
+        var a = Arena();
+        var o = Clearing(a, 15, 7);
+        a.ClearOutdoors(o, 90);
+        Place(a.World, a.Hero, new CellCoord(o.X + 1, o.Y + 1));
+        a.Fast(0);
+        var walker = Near(a, new CellCoord(o.X + 1, o.Y + 3), cells: 0);
+        var baby = Baby(a, walker.CurrentLocation, walker, home: null);
+        ChildCare.Lift(a.World, walker, baby, a.Ctx.CurrentTick);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        walker.SetCurrentActionAtMs(ActionType.Travel, now - 5_000);
+        walker.SetTravelLeg(new CellCoord(o.X + 11, o.Y + 3), now + 7_000);
+        Assert.NotNull(BodyPoint.OnTheWay(a.World, walker));
+        Assert.Equal(PlayerCombat.Where(a.World, walker), PlayerCombat.Where(a.World, baby));
     }
 }

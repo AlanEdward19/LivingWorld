@@ -177,7 +177,9 @@ internal static class PassageWitnesses
             return true;
         }
         if (who.Interior is not null) who.ExitBuilding();
+        var left = who.CurrentLocation;
         who.MoveTo(next, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, who, road); // quem largou a viagem paga o que andou
         return true;
     }

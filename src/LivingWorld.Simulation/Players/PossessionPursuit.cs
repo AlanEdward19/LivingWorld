@@ -123,7 +123,9 @@ public static class PossessionPursuit
         if (PlayerGround.FloorOf(observer) == 0)
         {
             if (observer.Interior is not null) observer.ExitBuilding();
-            if (observer.CurrentLocation != from) observer.MoveTo(from, ctx.CurrentTick);
+            var left = observer.CurrentLocation;
+            if (left != from) observer.MoveTo(from, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, observer, left, ctx.CurrentTick); // #201
         }
 
         var task = new BodyTask(Action, startedMs, startedMs + world.Players.Possession.PursuitMinutes * 60_000L) { LastMs = startedMs, Partner = body.Id.Value };
@@ -212,6 +214,7 @@ public static class PossessionPursuit
         {
             if (npc.Interior is not null) npc.ExitBuilding();
             npc.MoveTo(to, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, ctx.CurrentTick); // #201
             if (from != to) Doors.Step(world, ctx, npc, from, to);
             return;
         }

@@ -715,6 +715,27 @@ public enum WorldEventKind
     /// <summary>#1188: alguém levou o corpo de quem morreu — payload: <c>mortoId|quemId|1 se era da família|x|y|prédio (-1 = na rua)</c>.</summary>
     BodyTaken,
 
+    /// <summary>#192: um jovem foi servir na casa de outra família (cama, comida e soldada, contrato de um ano) — payload:
+    /// <c>jovemId|chefeId|casaId|casaDeOrigemId</c> (-1 = sem casa).</summary>
+    ServiceBegan,
+
+    /// <summary>#192: o serviço acabou — payload: <c>jovemId|casaId|anosDeServiço|motivo</c> (casa -1 = nenhuma; motivo: casou, idade, voltou, gravidez,
+    /// sem-paga, casa-acabou, mudanca, partiu, morte, saiu).</summary>
+    ServiceEnded,
+
+    /// <summary>#192: os pais deram o dote no casamento — payload: <c>quemDáId|filhoId|cônjugeId|moedas</c>.</summary>
+    DowryPaid,
+
+    /// <summary>#1186: quem espera o casamento perguntou, cobrou, magoou-se, deu o ultimato ou desistiu — payload:
+    /// <c>quemEsperaId|quemNãoRespondeId|degrau (EngagementStage)|diasEsperados</c>, e na desistência o motivo (EngagementMotive).</summary>
+    EngagementStrained,
+
+    /// <summary>#201: a pequena que ainda não anda ficou só fora de casa — payload: <c>criançaId|quemId|x|y</c>; a causa é a morte, o sequestro ou o sumiço de quem a levava, se foi isso.</summary>
+    ChildStranded,
+
+    /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
+    ChildFound,
+
     /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
     TradeEmerged,
 

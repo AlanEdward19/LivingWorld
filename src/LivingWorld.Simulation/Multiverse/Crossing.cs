@@ -112,6 +112,7 @@ public static partial class Crossing
         if (known is { } id && world.FindNpc(id) is { IsAway: true, DeathDate: null } own)
         {
             var back = Back(world, ctx, capsule, own, lost);
+            if (crowd is null) LivingWorld.Simulation.Population.Family.ChildCare.Regroup(world, [back], ctx.CurrentTick);
             crowd?.Add(back);
             return back;
         }
@@ -152,7 +153,9 @@ public static partial class Crossing
     private static Npc Resume(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own, List<LeftBehind> lost)
     {
         Prune(world, world.TouchMultiverse());
-        return Back(world, ctx, capsule, own, lost);
+        var back = Back(world, ctx, capsule, own, lost);
+        LivingWorld.Simulation.Population.Family.ChildCare.Regroup(world, [back], ctx.CurrentTick);
+        return back;
     }
 
     private static Npc Back(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc own, List<LeftBehind> lost)
@@ -161,6 +164,7 @@ public static partial class Crossing
         var samePerson = SamePerson(world, capsule);
         var body = TravelerBody.Rebuild(world, capsule, own.Id, own, samePerson, lost, out var waiting);
         if (own.Wallet.Amount > 0) body.CreditWallet(own.Wallet); // o que lhe coube enquanto esteve fora
+        if (own.AwaySinceMs is { } since) LivingWorld.Simulation.Population.Family.ServiceSystem.SkipAway(body, ctx.CurrentTick, world.CurrentDate.TotalMilliseconds - since);
         bool outdoors = PowerMobility.LeftOutdoors(world, own, state.Absent.Any(a => a.Home == own.Id && a.InAddedRoom));
         world.ReplaceAwayNpc(body);
         if (outdoors) PowerMobility.ToTheStreet(world, ctx, body);

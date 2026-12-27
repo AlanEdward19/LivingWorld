@@ -290,7 +290,7 @@ internal static class PavingDecision
             foreach (var member in home.Members.OrderBy(m => m.Value))
             {
                 if (left <= 0) break;
-                if (world.FindNpc(member) is not { IsAlive: true } npc || npc.Wallet.Amount <= 0 || !Spends(npc, orderer)) continue;
+                if (world.FindNpc(member) is not { IsAlive: true, Service: null } npc || npc.Wallet.Amount <= 0 || !Spends(npc, orderer)) continue; // #192: a soldada do criado é dele
                 long take = Math.Min(left, npc.Wallet.Amount);
                 if (!npc.TryDebitWallet(new Money(take)).IsSuccess) continue;
                 left -= take;
@@ -334,7 +334,7 @@ internal static class PavingDecision
         long sum = 0;
         var members = home.Members; // por índice: a conta roda a cada pergunta pela fonte de água, e o enumerador da interface aloca
         for (int i = 0; i < members.Count; i++)
-            if (world.FindNpc(members[i]) is { IsAlive: true } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
+            if (world.FindNpc(members[i]) is { IsAlive: true, Service: null } npc && Spends(npc, orderer)) sum += npc.Wallet.Amount;
         return sum;
     }
 }

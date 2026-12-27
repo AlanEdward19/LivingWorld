@@ -250,6 +250,21 @@ public class TradeEmergenceTests
         Assert.Equal(trade.ProfessionId, npc.PreviousProfession!.Value.Id);
     }
 
+    /// <summary>#141: a cidade com vaga na fazenda tem trabalho para o pedreiro que era lavrador, como tinha antes de ele virar pedreiro.</summary>
+    [Fact]
+    public void A_builder_counts_as_who_can_take_the_job_of_the_trade_he_had_when_a_house_weighs_a_city()
+    {
+        var (world, crew, trade) = Builders();
+        var home = world.FindHousehold(crew[0].Household!.Value)!;
+        double Work() => new LivingWorld.Simulation.Cities.Migration.MigrationOutlook(world).EmploymentLevel(home.City, home);
+        Assert.All(crew, c => Assert.Equal((trade.ProfessionId, true), (c.Profession.Id, c.Employer is null)));
+        double builders = Work();
+        foreach (var npc in crew) npc.SwitchProfession(new ProfessionType(Farm));
+
+        Assert.True(builders > 0);
+        Assert.Equal(Work(), builders);
+    }
+
     [Fact]
     public void The_hour_of_who_has_the_trade_of_the_site_pays_what_it_yields_more()
     {

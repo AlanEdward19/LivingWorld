@@ -74,6 +74,8 @@ public sealed class SettlementFoundingSystem : ISimulationSystem
         long population = CityPopulationQuery.Population(world, city.Id);
         const double unmeasuredLevel = 1.0; // ver SPEC_DEVIATION acima
 
+        // #173: a cidade-filha que sai do pool agregado leva gente bastante
+        if (world.FamilyRules.Kin is { } kin && city.AggregatePool.Count < kin.FoundingPeople) return false;
         return FoundingConcentration.ClearsThreshold(population, rules)
             && unmeasuredLevel >= rules.FoundingResourceThreshold
             && unmeasuredLevel >= rules.FoundingRouteThreshold

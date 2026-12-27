@@ -36,7 +36,7 @@ public static class PersonalCarry
     internal static Room RoomOf(WorldState world, Npc npc)
     {
         var rules = world.InventionRules!;
-        long body = rules.FootCarryKg * 1000L;
+        long body = Math.Max(0, rules.FootCarryKg * 1000L - (npc.Arms?.Grams ?? 0)); // #201: a criança ocupa a carga
         long itemId = 0;
         var carrier = npc.Household is { } h ? Gear.CarrierOf(world, npc, h.Value, out itemId) : default;
         if (!carrier.Exists) return new Room(body, rules.HandsVolumeMl, 0);
@@ -147,6 +147,9 @@ public static class PersonalCarry
         int foodLevel = ObjectUse.ConsumeLevel(world, food, ObjectEffectTargets.Hunger);
         int wantWater = UnitsFor(npc.ThirstAt(now), needs.ThirstDecayPerHour, waterHours, line, waterLevel);
         int wantFood = UnitsFor(npc.HungerAt(now), needs.HungerDecayPerHour, foodHours, line, foodLevel);
+        var forArms = LivingWorld.Simulation.Population.Family.ChildCare.UnitsForArms(world, npc, waterHours, foodHours, line, waterLevel, foodLevel, now); // #201
+        wantWater += forArms.Water;
+        wantFood += forArms.Food;
         if (wantWater == 0 && wantFood == 0) return;
 
         var ledger = world.Invention!;
@@ -157,7 +160,7 @@ public static class PersonalCarry
         long keepWater = 0, keepFood = 0;
         foreach (var memberId in home.Members)
         {
-            if (memberId == npc.Id || world.FindNpc(memberId) is not { IsAlive: true } other) continue;
+            if (memberId == npc.Id || world.FindNpc(memberId) is not { IsAlive: true } other || other.CarriedBy == npc.Id.Value) continue;
             keepWater += Math.Max(days, UnitsFor(other.ThirstAt(now), needs.ThirstDecayPerHour, hoursAway, line, waterLevel));
             keepFood += Math.Max(days, UnitsFor(other.HungerAt(now), needs.HungerDecayPerHour, hoursAway, line, foodLevel));
         }
@@ -171,7 +174,7 @@ public static class PersonalCarry
             npc.SetThirst(waterLevel, now);
             world.RecordResourceConsumed(water, 1);
             world.InventionTally.DrankBeforeLeaving++;
-            wantWater = UnitsFor(npc.ThirstAt(now), needs.ThirstDecayPerHour, waterHours, line, waterLevel) - ledger.CarriedQuantity(npc.Id.Value, water.Id);
+            wantWater = UnitsFor(npc.ThirstAt(now), needs.ThirstDecayPerHour, waterHours, line, waterLevel) + forArms.Water - ledger.CarriedQuantity(npc.Id.Value, water.Id);
         }
         // a comida é cara: só come antes quem chegaria à fome crítica fora (a unidade inteira gasta antes da hora esvaziava a despensa)
         // #410: no mundo dos usos (eatByUse) o desjejum é o uso da casa (a antecipação do plano), não a unidade tirada da despensa na saída
@@ -184,7 +187,7 @@ public static class PersonalCarry
             world.RecordResourceConsumed(meal, 1);
             world.InventionTally.AteBeforeLeaving++;
             if (npc.ExtraNeeds is not null) world.InventionTally.PantryMealsBesideUses++; // #410
-            wantFood = UnitsFor(npc.HungerAt(now), needs.HungerDecayPerHour, foodHours, line, foodLevel) - ledger.CarriedQuantity(npc.Id.Value, food.Id);
+            wantFood = UnitsFor(npc.HungerAt(now), needs.HungerDecayPerHour, foodHours, line, foodLevel) + forArms.Food - ledger.CarriedQuantity(npc.Id.Value, food.Id);
         }
         if (wantWater <= 0 && wantFood <= 0) return;
         long weight = room.WeightG, dry = room.DryMl, wet = room.WetMl;

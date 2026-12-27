@@ -51,8 +51,9 @@ internal static class LifeRequests
     internal static List<OfferUse> ForSelf(WorldState world, Npc npc)
     {
         var uses = new List<OfferUse>();
-        if (!Grown(world, npc)) return uses;
         void Add(string verb, string text) => uses.Add(new OfferUse(verb, text, 0, null, false));
+        if (npc.Service is not null) Add("quit-service", "Deixar o serviço e voltar para casa"); // #192: serve-se desde antes de crescer
+        if (!Grown(world, npc)) return uses;
         var home = npc.Household is { } h ? world.FindHousehold(h) : null;
         if (world.FindActiveCity(npc.City) is { } city && world.StreetsOn)
         {
@@ -119,6 +120,7 @@ internal static class LifeRequests
                 if (CourtshipSystem.Wish(world, other!, npc).No is { } veto) return Said("refused", veto switch
                 {
                     CourtshipRejectionReason.SemMeios => $"{other!.Name} gosta de você, mas acha que vocês ainda não têm com que montar casa.",
+                    CourtshipRejectionReason.NaoQuerCasar => $"{other!.Name} gosta de você, mas ainda não pensa em casar.",
                     CourtshipRejectionReason.MesmoNome => $"{other!.Name} estranha vocês terem o mesmo nome de família.",
                     CourtshipRejectionReason.SemAfinidade => $"{other!.Name} ainda não gosta de você o bastante.",
                     _ => $"{other!.Name} não pode namorar você.",
@@ -154,6 +156,9 @@ internal static class LifeRequests
                 var home = npc.Household is { } own ? world.FindHousehold(own) : null;
                 bool leads = home is { PendingRelocationCity: null } && (home.Head == npc.Id || npc.Spouse == home.Head);
                 return Done(leads ? LifeOfferActs.MoveFamily(world, ctx, npc, home!, to) : LifeOfferActs.Leave(world, ctx, npc, to), leads ? "A família parte com você." : "Você partiu.");
+            case "quit-service":
+                ServiceSystem.End(world, ctx, npc, "saiu");
+                return Said("done", "Você deixou o serviço, recebeu o que lhe deviam e voltou para casa.");
             case "venture":
                 return OpenVenture(world, ctx, npc);
             default:

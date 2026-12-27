@@ -39,7 +39,8 @@ public static class PopulationSeeder
                 composition = groups;
                 Naming.PersonNaming.NameFounders(world, culture, groups); // AD-178: nome próprio e de família por casa
             },
-            tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375): a criança fundadora não tem ofício
+            tradeMinAgeYears: world.PopulationRules.TradeAge, // #532 (AD-375): a criança fundadora não tem ofício
+            marriage: world.FamilyRules.Marriage?.Of(culture.Id));
 
         Register(world, generated, houseIds);
         WakeAtOpening(world, generated.Npcs);

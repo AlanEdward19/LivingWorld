@@ -61,7 +61,7 @@ Passou a ser: (1) a reação dos outros no instante da saída é byte a byte a d
 Testes: `PlayerLifeTests`, `PlayerAbsenceTests`, `PlayerIncarnationTests`. Entre dois processos (#544, AD-376): o
 `player-hash` toma uma vida e sai (ela retoma a vida) e cria o próprio e sai (ele some); os dois dão o mesmo hash.
 Quem conduz decide (#923): o motor não o faz emigrar, casar, separar-se, ter filho, largar o emprego, emprestar, empenhar a oficina, mudar de casa nem acolher. O noivo
-espera `Unions.EngagementWaitMonths` (6) meses pela pessoa conduzida e desiste; solto o corpo, vale a regra de todos.
+espera pela pessoa conduzida o que a [paciência dele](engagement.md) der (#1186), avisa e desiste; solto o corpo, vale a regra de todos.
 
 ## Respostas da API
 - Logout: `{npcId, playerId, disappearedAtMs?, away, dazed}` (`shape.player-logout.json`).

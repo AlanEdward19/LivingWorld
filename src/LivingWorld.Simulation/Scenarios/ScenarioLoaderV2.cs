@@ -92,6 +92,14 @@ public static class ScenarioLoaderV2
         // AD-183: costume de nome declarado (bloco opcional Naming); ausente = o sorteio por cultura
         var familyRules = LivingWorld.Simulation.Population.Naming.NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules);
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.SmallChildScenarioBlock.Apply(json, familyRules.Value!); // #201: a criança pequena e quem cuida dela
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.MarriageScenarioBlock.Apply(json, familyRules.Value!); // #192: costume do casamento, só o que o cenário declara
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.KinScenarioBlock.Apply(json, familyRules.Value!); // #173: criação e parentesco
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        familyRules = LivingWorld.Simulation.Population.Family.EngagementScenarioBlock.Apply(json, familyRules.Value!); // #1186: a paciência dos noivos
+        if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json);
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
         familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151

@@ -122,7 +122,15 @@ public class PowerTeleportTests
         a.Fast((int)(end - a.World.CurrentDate.TotalMilliseconds) / 2 / Fine * Fine);
         Assert.True(PowerMobility.HeightM(a.World, a.Hero) > 1);
         var street = Open(a);
+        var small = new Npc(a.World.NextNpcIdAndAdvance(), "Lia", Sex.Female, a.World.CurrentDate.AddYears(-1), a.Hero.Culture, a.Hero.CurrentLocation, null, null, household: null,
+            health: 100, personality: a.Hero.Personality, profession: a.Hero.Profession, currentLocation: a.Hero.CurrentLocation, city: a.Hero.City); // #201: no colo dele
+        a.World.AddNpc(small);
+        a.World.FindHousehold(a.Hero.Household!.Value)!.AddMember(small.Id);
+        small.JoinHousehold(a.Hero.Household.Value);
+        small.SetCarriedBy(a.Hero.Id.Value);
+        a.Hero.SetArms(new LivingWorld.Domain.Population.Family.ArmsLoad([small.Id.Value], 9000));
         TeleportMechanic.Move(a.World, a.Ctx, a.Hero, street);
+        Assert.Equal((street, a.Hero.Id.Value), (small.CurrentLocation, small.CarriedBy)); // o pouso antes da travessia não a larga
         Stands(a, a.Hero, street);
         a.Fast(3000); // passa a hora do pouso que já estava marcado
         Stands(a, a.Hero, street);

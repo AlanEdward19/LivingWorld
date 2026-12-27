@@ -37,9 +37,18 @@ public class StrangerRefugee697Tests
         Assert.Single(to.Households, h => h.Members.Contains(body.Id));
 
         new OrphanCareSystem().Tick(to, here);
+        Assert.NotNull(StrandedChildren.Of(to, body.Id)); // #201: ainda não anda, e ninguém a acolhe de longe: primeiro alguém a acha
+        bool carried = false;
+        for (int h = 0; h < 24 && StrandedChildren.Of(to, body.Id) is not null; h++)
+        {
+            clock.Tick(to);
+            carried |= body.CarriedBy is not null;
+        }
+        Assert.True(carried && body.IsAlive);
         var home = Assert.Single(to.Households, h => h.Members.Contains(body.Id)); // saiu da casa que a chegada lhe deu ao entrar na de quem a cria
         Assert.Equal(home.Id, body.Household);
         Assert.Contains(home.Members, m => to.FindNpc(m)!.AgeYears(to.CurrentDate) >= 18);
+        Assert.True(ChildCare.IsHome(to, body));
         new OrphanCareSystem().Tick(to, here);
         Assert.Equal(home.Id, body.Household);
     }

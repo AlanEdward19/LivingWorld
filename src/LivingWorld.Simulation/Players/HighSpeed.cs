@@ -88,7 +88,7 @@ public static class HighSpeed
         foreach (var other in PowerWitness.Around(world, cell, reach).DistinctBy(n => n.Id.Value).OrderBy(n => n.Id.Value))
         {
             if (other.Id == npc.Id || !Impacts.CanBeMoved(world, other) || Impacts.Down(world, other) || PlayerGround.InsideBuilding(world, other) != inside || PlayerGround.FloorOf(other) != PlayerGround.FloorOf(npc)
-                || Cosmos.Landings.CarrierOf(world, other)?.Id == npc.Id || PowerMobility.HeightM(world, other) > 1.6) continue;
+                || Impacts.BearerOf(world, other) is not null || PowerMobility.HeightM(world, other) > 1.6) continue;
             var (x, y) = PlayerCombat.Where(world, other);
             near.Add((other, x, y));
         }

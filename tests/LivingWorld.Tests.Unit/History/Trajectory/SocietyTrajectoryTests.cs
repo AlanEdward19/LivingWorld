@@ -565,7 +565,10 @@ public class SocietyTrajectoryTests
         Assert.NotEmpty(births);
         Assert.All(births, b =>
         {
-            if (world.FindNpc(new NpcId(b.Child)) is { } child) Assert.Equal((b.Mother, b.Father), (child.MotherId!.Value.Value, child.FatherId!.Value.Value));
+            if (world.FindNpc(new NpcId(b.Child)) is not { } child) return;
+            Assert.Equal(b.Mother, child.MotherId!.Value.Value);
+            if (child.FatherId is { } father) Assert.Equal(b.Father, father.Value);
+            else Assert.False(world.FindNpc(new NpcId(b.Father))?.IsAlive ?? false); // órfão de pai antes de nascer: só o registro diz quem foi
         });
         Assert.Contains(births, b => world.FindNpc(new NpcId(b.Child)) is not null);
     }

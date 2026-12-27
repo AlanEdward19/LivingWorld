@@ -72,6 +72,7 @@ internal static class Gales
     public static bool InTheOpen(WorldState world, Npc npc)
     {
         if (npc.IsAway || world.Careers is not null && Careers.CareerWork.IsAway(world, npc)) return false;
+        if (npc.CarriedBy is not null && Population.Family.ChildCare.OnTheWayWith(world, npc) is not null) return true; // #201: na rua com quem a leva
         return npc.CurrentAction == ActionType.Travel || !BuildingGroundIndex.Covered(world, npc.CurrentLocation) || AtOpenPost(world, npc)
             || npc.CurrentAction == ActionType.Work && WorksInTheOpen(world, npc);
     }

@@ -108,6 +108,26 @@ public sealed class DearthKitchenTests
         Assert.Equal(seed, field.SeedReserve);
     }
 
+    /// <summary>#192: com o campo semeado, a semente que sobrou entra na ração. Trancada até o outono, a vila de quarenta morria toda com 1.700 grãos ao lado.
+    /// Enquanto se semeia, ou sem a cozinha, ela fica guardada.</summary>
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void Seed_left_after_the_sowing_feeds_the_village_in_a_dearth(bool kitchen, bool sown, bool eaten)
+    {
+        var (world, clock, _, field) = Dearth(kitchen ? DearthRules.Default : new DearthRules(), barn: 1_000);
+        while (world.AgricultureRules.IsSowingMonth(world.SeasonDate().Month)) world.CurrentDate = world.CurrentDate.AddHours(24);
+        if (field.Status != CropStatus.Growing) field.StartSeason();
+        if (sown) field.Sow(1_000, 1_000_000);
+        else field.LayFallow();
+        field.TakeSeed(field.SeedReserve);
+        field.StoreSeed(5_000);
+        clock.Run(world, 2 * 24);
+        Assert.Equal(eaten, field.SeedReserve == 0);
+        Assert.Equal(eaten, Barns(world) > 5_000);
+    }
+
     [Fact]
     public void Who_has_food_at_home_is_not_served()
     {
