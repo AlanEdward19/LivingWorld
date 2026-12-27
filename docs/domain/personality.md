@@ -48,6 +48,11 @@ Muitos traços pesam na mesma escolha; cada um tem ao menos um desfecho seu (`Tr
 | Impulsividade | gasta mais no dia do pagamento |
 | Aversão ao risco | guarda mais dias de comida |
 
+### Quem não segura o dinheiro
+A maioria não toca numa reserva de três salários. Acima de 60 de impulsividade essa reserva encolhe, e em 85 não sobra nenhuma: a pessoa gasta até o fim, no máximo cinco
+salários por pagamento (`RecklessWagesPerPayday`, 0 desliga). O dinheiro vai para quem vende. Quem quebra segue o que o mundo já tem: comida fiada, dívida, calote, despejo de
+quem paga aluguel e morada de favor. São cerca de um adulto em cem (`RecklessSpendersTests`). Sem número publicado: escolha do modelo.
+
 ## Fontes
 **Direção conferida em resumos e resenhas achados por busca** (os artigos não foram lidos inteiros, nem os pontos por idade conferidos):
 - Roberts, Walton e Viechtbauer 2006: disciplina e estabilidade sobem pela vida adulta; a abertura cede depois dos 50.

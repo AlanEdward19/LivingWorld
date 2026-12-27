@@ -67,6 +67,16 @@ public sealed record PersonalityRules
     public double CautiousPantry { get; init; } = 0.5;
     public bool ImpulsiveSplurge { get; init; } = true;
 
+    /// <summary>Quem não segura o dinheiro: acima de <see cref="RecklessFrom"/> de impulsividade a reserva que a pessoa respeita encolhe, e em <see cref="RecklessAt"/>
+    /// não sobra nenhuma: ela gasta até o fim, e quem quebra segue pelo fiado, pela dívida, pelo despejo e pelo favor que o mundo já tem. O número é quantos salários cabem, no
+    /// máximo, na farra de um pagamento (quem herdou muito leva anos para acabar com tudo); 0 desliga. Sem número publicado: escolha do modelo.</summary>
+    public double RecklessWagesPerPayday { get; init; } = 5;
+    public int RecklessFrom { get; init; } = 60;
+    public int RecklessAt { get; init; } = 85;
+
+    /// <summary>0 em quem segura o dinheiro, 1 em quem gasta tudo.</summary>
+    public double RecklessnessOf(Personality p) => RecklessWagesPerPayday == 0 ? 0 : Math.Clamp((p.Impulsivity - RecklessFrom) / (double)(RecklessAt - RecklessFrom), 0, 1);
+
     /// <summary>Quanto esticar a diferença entre duas pessoas para comparar com a de duas do sorteio uniforme, em que a semelhança que faz alguém gostar do outro
     /// foi calibrada: ali dois ao acaso diferem 33 pontos por traço; em sino, 1,13 desvio. Sem isto todos se pareciam, e todos se gostavam mais
     /// e acordavam à mesma hora.</summary>
@@ -123,6 +133,7 @@ public sealed record PersonalityRules
         OpenStrolls = 0,
         CautiousPantry = 0,
         ImpulsiveSplurge = false,
+        RecklessWagesPerPayday = 0,
     };
 
     /// <summary>A curva média de um traço, em pontos desde os 18, na idade dada.</summary>
@@ -144,6 +155,7 @@ public sealed record PersonalityRules
         if (MaxDrift is < 0 or > TraitDrift.Limit) return $"Psyche.Personality.MaxDrift: fora de [0,{TraitDrift.Limit}]";
         if (new[] { ConscientiousLearning, LoyalBonds, AmbitiousTraining, OpenStrolls, CautiousPantry }.Any(w => w is not (>= 0 and <= 1)))
             return "Psyche.Personality: o peso de um traço fica em [0,1]";
+        if (RecklessWagesPerPayday is not (>= 0 and <= 100) || RecklessFrom < 0 || RecklessAt <= RecklessFrom) return "Psyche.Personality: quem não segura o dinheiro, faixa inválida";
         for (int i = 1; i < Maturation.Count; i++)
             if (Maturation[i].Age <= Maturation[i - 1].Age) return "Psyche.Personality.Maturation: idades em ordem crescente";
         return null;
