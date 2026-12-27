@@ -472,6 +472,16 @@ public static class Groceries
         Of(world) is { } g && FirstLine(g) > 0 && Decides(world, npc) && npc.Household is { } hid && world.FindHousehold(hid) is { } household
         && DaysOf(world, g, household, nowMs) < FirstLine(g) && Shop(world, ctx, npc, nowMs, woke) && CareerWork.IsAway(world, npc);
 
+    /// <summary>#694: o turno de hoje leva a pessoa antes de o mercado, aberto agora, fechar, e só a devolve com ele fechado: a compra é antes de sair ou fica para amanhã.</summary>
+    private static bool ShiftOutlastsStore(WorldState world, GroceryRules g, Npc npc, long nowMs)
+    {
+        if (CareerWork.CatalogOf(world) is not { } careers || careers.PlaceOf(g.LocationType) is null || world.Careers?.JobOf(npc.Id.Value) is not { } job || !CareerWork.PlaceIsOpen(world, careers, g.LocationType, nowMs)) return false;
+        long closes = nowMs;
+        while (closes < nowMs + DayMs(world) && CareerWork.PlaceIsOpen(world, careers, g.LocationType, closes)) closes += WorldMillis.PerHour;
+        return CareerWork.ShiftLeavesBefore(world, npc, nowMs, closes) && careers.Find(job.Career)?.Levels.ElementAtOrDefault(job.Level) is { } level
+            && !CareerWork.PlaceIsOpen(world, careers, g.LocationType, CareerWork.Shift(world, level, nowMs / DayMs(world)).End);
+    }
+
     /// <summary>#475: o crítico que vem antes da compra devida. Com comida em casa, todo crítico (o banho de quem está imundo vem antes de sair). Com a casa sem o que comer (a linha "sem comida" da
     /// ida), só o vital da lista do dado (<c>NeedCritical.sleepFirst</c>: a bexiga, a sede) segura a ida: a fome é o que a compra atende, a higiene e o tédio esperam e, com a fome abaixo de
     /// <c>hungryBelow</c>, o sono também (#404: a cama espera a compra). O casal com a fome a 0, imundo e exausto ficava à toa das 18 h às 22 h com o mercado aberto, sem ir.</summary>
@@ -479,8 +489,10 @@ public static class Groceries
     {
         if (Of(world) is not { FirstBelowDays: > 0 } g || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || DaysOf(world, g, household, nowMs) is var days && days >= Math.Max(EmptyDays, g.TopUp.BelowDays)) return null;
         // #1147: o tédio não segura a compra de quem tem menos de um dia de comida para a casa: o pai com a diversão a 0 via TV até a hora do turno e voltava às 22 h, e os filhos passavam a noite com a despensa vazia
-        if (days >= EmptyDays) return CriticalNeeds.HourChain(world) && household.Members.Count > 1 ? id => id != "fun" : null;
+        // #694: nem o banho segura a última ida antes do turno: quem trabalha à noite acordava às 11 h, imundo, via TV à espera do chuveiro e saía; o mercado fechava antes da volta. O sono e o vital ainda vêm antes
         var vital = CriticalNeeds.RulesOf(world)?.SleepFirst;
+        if (days >= EmptyDays)
+            return !CriticalNeeds.HourChain(world) ? null : ShiftOutlastsStore(world, g, npc, nowMs) ? id => id == "sleep" || vital?.Contains(id) != false : household.Members.Count > 1 ? id => id != "fun" : null;
         bool bedWaits = HungryAndEmpty(world, g, npc, days, nowMs);
         return id => id != "hunger" && (id == "sleep" ? !bedWaits : vital?.Contains(id) != false);
     }
