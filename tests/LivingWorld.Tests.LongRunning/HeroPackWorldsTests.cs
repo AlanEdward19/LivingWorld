@@ -52,8 +52,9 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>2º aceite: <see cref="Months"/> meses (cinco anos = 60) sem extinção nem erro, e ninguém passa fome: sem morte por fome ou sede, sem fome a zero, sem
-    /// casa que fique dois meses sem renda e sem caixa vazio. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>); no mês da noite, ao lado do mesmo
+    /// <summary>2º aceite: <see cref="Months"/> meses (cinco anos = 60) sem extinção nem erro, e ninguém passa fome: sem morte por fome ou sede, sem fome a zero (fora o enjoo forte e
+    /// quem não tem comida nem com que comprar: <see cref="Destitute"/>), sem que a pobreza passe de uma casa em cada quatro (<see cref="MaxPoorShare"/>) e sem caixa vazio. As casas dois meses sem renda e sem
+    /// poupança para <see cref="SavingsMonths"/> meses saem no registro: quebrar por gasto, dívida ou desemprego é da vida. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>); no mês da noite, ao lado do mesmo
     /// mundo sem pacote.</summary>
     [Theory]
     [MemberData(nameof(Worlds))]
@@ -64,7 +65,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         else packed = Live(period, id);
         string line = $"{period} + {id} (semente {Seed}, poder com {packed!.Bearer}): vivos {packed.Alive} de {packed.Started} (sem pacote {plain?.Alive}), portadores {packed.Carriers}, "
             + $"homicídios {packed.Homicides} (sem pacote {plain?.Homicides}), formas assumidas {packed.Forms}, mortes por fome {packed.Starved} e sede {packed.Parched}, "
-            + $"fome a zero {packed.ZeroHunger} amostras, sem renda [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
+            + $"fome a zero {packed.ZeroHunger} amostras, casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
         Assert.True(packed.Alive >= packed.Started * MinAliveShare, $"{id}: {packed.Alive} vivos de {packed.Started}: a vila está acabando");
@@ -72,16 +73,43 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em {Months} meses");
         Assert.True(packed.Starved + packed.Parched == 0, line);
         Assert.True(packed.ZeroHunger == 0, line);
-        Assert.True(packed.Broke.Length == 0, line);
+        Assert.True(packed.Poor <= MaxPoorShare, line);
         Assert.True(packed.Empty.Length == 0, line);
     }
 
-    /// <summary>#1147 (decisão por delegação, reversível): a única folga do zero de fome. Agora mesmo a pessoa está com enjoo forte (80 ou mais, nada desce) e há comida em casa. Quem melhora come nas
+    /// <summary>#1147 (decisão por delegação, reversível): a folga do enjoo no zero de fome. Agora mesmo a pessoa está com enjoo forte (80 ou mais, nada desce) e há comida em casa. Quem melhora come nas
     /// horas seguintes: <c>LastHunger1147Tests.Who_gets_over_strong_nausea_eats_in_the_next_hours</c>.</summary>
     private static bool TooSickToEat(WorldState world, Npc npc) =>
         BodySymptoms.Intensity(world, npc, "nausea", world.CurrentDate.TotalMilliseconds) >= 80
         && npc.Household is { } id && world.FindHousehold(id) is { } home
-        && new[] { 1, 3, 4 }.Any(r => home.Stock.GetValueOrDefault(new ResourceType(r)) > 0); // comida crua, refeição, feijão com arroz
+        && Foods.Any(r => home.Stock.GetValueOrDefault(new ResourceType(r)) > 0);
+
+    /// <summary>#694: a fome da pobreza de verdade, a única outra folga: a despensa vazia, e as moedas da casa não compram uma unidade da comida mais barata à venda. Não importa como a casa quebrou: gastar demais e
+    /// dever são causas reais, como perder o emprego (decisão do dono). Fome com moeda para comprar, com comida em casa ou com
+    /// salário que o empregador não pagou continua a reprovar: aí o vazio é defeito da vila, e não da casa.</summary>
+    private static bool Destitute(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } home) return npc.Wallet.Amount <= 0;
+        if (Foods.Any(r => home.Stock.GetValueOrDefault(new ResourceType(r)) > 0) || home.Members.Any(m => world.Careers?.JobOf(m.Value) is { Unpaid: > 0 })) return false;
+        long cheapest = world.Workplaces.SelectMany(w => Foods.Select(r => w.Prices.GetValueOrDefault(new ResourceType(r)))).Where(p => p > 0).DefaultIfEmpty(1).Min();
+        return Coins(world, home) < cheapest;
+    }
+
+    /// <summary>Comida crua, refeição, feijão com arroz.</summary>
+    private static readonly int[] Foods = [1, 3, 4];
+
+    /// <summary>#694: a casa sem renda que ainda paga a vida por este tempo não está desamparada: vive da poupança, como quem se aposenta cedo ou troca de emprego. Três meses é o piso usual da reserva de
+    /// emergência (três a seis), o mais exigente; escolhido antes das rodadas.</summary>
+    private const int SavingsMonths = 3;
+
+    /// <summary>#694: casa pobre não paga um mês da própria despesa com as moedas que tem. Umas poucas quebram, e isso é da vida; mais de uma em quatro é a vila que não sustenta quem mora nela. Um quarto é a ordem da
+    /// pobreza medida no Brasil (cerca de 27% em 2023), o país destes mundos; escolhido antes das rodadas.</summary>
+    private const double MaxPoorShare = 0.25;
+
+    /// <summary>A casa nasce com a poupança do dado: a conta da pobreza vale do terceiro mês em diante.</summary>
+    private const int PoorFromMonth = 2;
+
+    private static long Coins(WorldState world, LivingWorld.Domain.Population.Family.Household home) => home.Members.Sum(m => world.FindNpc(m)?.Wallet.Amount ?? 0);
 
     /// <summary>A semente é fixa (694), para as medidas se compararem; <c>LW_HERO_PACKS_SEED</c> pede outra.</summary>
     private static ulong Seed => ulong.TryParse(Environment.GetEnvironmentVariable("LW_HERO_PACKS_SEED"), out ulong seed) ? seed : 694;
@@ -92,7 +120,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
     private const double MinAliveShare = 2.0 / 3;
 
     private sealed record Life(
-        int Started, int Alive, int Carriers, int Homicides, int Forms, int Starved, int Parched, int ZeroHunger, string Broke, string Empty, long Ms, string Bearer);
+        int Started, int Alive, int Carriers, int Homicides, int Forms, int Starved, int Parched, int ZeroHunger, double Poor, string Broke, string Empty, long Ms, string Bearer);
 
     private static Life Live(string period, string? id)
     {
@@ -114,8 +142,10 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick, counts);
         int started = world.AliveNpcIndex.Alive.Count, zero = 0;
         var idle = new Dictionary<long, int>(); // casa → meses seguidos sem renda
+        Dictionary<long, long> purse = [], spent = []; // as moedas da casa na última hora; o que saiu dela no mês
         var broke = new SortedSet<string>(StringComparer.Ordinal);
         var empty = new SortedSet<string>(StringComparer.Ordinal);
+        double poor = 0;
         var watch = Stopwatch.StartNew();
         clock.Run(world, 2);
         var bearer = world.PowerOrigins?.Artifacts.Select(a => world.FindNpc(new LivingWorld.Domain.Shared.NpcId(a.BearerId))).FirstOrDefault();
@@ -124,19 +154,32 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
             for (int hour = month == 0 ? 2 : 0; hour < world.Calendar.HoursPerMonth; hour++)
             {
                 clock.Tick(world);
-                if (hour % 6 == 0) zero += world.AliveNpcIndex.Alive.Count(n => n.HungerAt(world.CurrentDate.TotalHours) <= 0 && !TooSickToEat(world, n));
+                if (hour % 6 == 0) zero += world.AliveNpcIndex.Alive.Count(n => n.HungerAt(world.CurrentDate.TotalHours) <= 0 && !TooSickToEat(world, n) && !Destitute(world, n));
+                foreach (var home in world.Households)
+                {
+                    long key = home.Id.Value, now = Coins(world, home);
+                    spent[key] = spent.GetValueOrDefault(key) + Math.Max(0, purse.GetValueOrDefault(key, now) - now);
+                    purse[key] = now;
+                }
             }
+            double perHead = spent.Values.Sum() / (double)Math.Max(1, world.AliveNpcIndex.Alive.Count); // a despesa de um mês por pessoa: a casa que gastou menos que isso (já em aperto) não passa por ter gastado pouco
+            int homes = 0, needy = 0;
             foreach (var home in world.Households)
             {
                 bool earns = home.IsEmpty || Earns(world, home);
                 idle[home.Id.Value] = earns ? 0 : idle.GetValueOrDefault(home.Id.Value) + 1;
-                if (idle[home.Id.Value] >= 2) broke.Add(world.FindNpc(home.Head)?.Name ?? $"casa {home.Id.Value}");
+                double monthly = Math.Max(spent.GetValueOrDefault(home.Id.Value), perHead * home.Members.Count);
+                if (!home.IsEmpty) homes++;
+                if (!home.IsEmpty && Coins(world, home) < monthly) needy++;
+                if (idle[home.Id.Value] >= 2 && Coins(world, home) < SavingsMonths * monthly) broke.Add(world.FindNpc(home.Head)?.Name ?? $"casa {home.Id.Value}");
             }
+            if (month >= PoorFromMonth && homes > 0) poor = Math.Max(poor, needy / (double)homes);
+            spent.Clear();
             foreach (var place in world.Workplaces.Where(w => w.MaxVacancies > 0 && w.Treasury.Amount <= 0)) empty.Add($"local {place.Id.Value} (tipo {place.LocationType.Id})");
             if (world.ActiveCities().First().Treasury.Amount <= 0) empty.Add("cidade");
         }
         return new Life(started, world.AliveNpcIndex.Alive.Count, world.ExtraordinaryCarriers.Count(c => world.FindNpc(c.CarrierId) is { IsAlive: true }), counts.Homicides, counts.Forms,
-            counts.Starved, counts.Parched, zero, string.Join(", ", broke), string.Join(", ", empty), watch.ElapsedMilliseconds, bearer is null ? "ninguém" : $"{bearer.Id.Value} {bearer.Name}");
+            counts.Starved, counts.Parched, zero, poor, string.Join(", ", broke), string.Join(", ", empty), watch.ElapsedMilliseconds, bearer is null ? "ninguém" : $"{bearer.Id.Value} {bearer.Name}");
     }
 
     /// <summary>A casa tem de onde tirar o sustento: alguém empregado, um aposentado ou uma casa alugada a outra família.</summary>
