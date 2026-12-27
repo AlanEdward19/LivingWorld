@@ -894,7 +894,8 @@ public sealed class Npc
         string? playerCharacterOf = null, long? awaySinceMs = null, IReadOnlyList<NeedWarning>? warnedNeeds = null, int[]? cultureValues = null,
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
         EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0,
-        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null)
+        LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null,
+        LivingWorld.Domain.Behavior.Invitation? invitation = null)
     {
         Engagement = engagement;
         Service = service;
@@ -907,6 +908,7 @@ public sealed class Npc
         CultureValues = cultureValues;
         IdenticalTwin = identicalTwin;
         CareChoice = careChoice;
+        Invitation = invitation;
         PlayerCharacterOf = playerCharacterOf;
         AwaySinceMs = awaySinceMs;
         WarnedNeeds = warnedNeeds;
@@ -1966,6 +1968,16 @@ public sealed class Npc
     /// snapshot, snapshot antigo abre com nulo. Só o motor grava (<c>PsycheMechanic</c>); a LLM nunca.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public LivingWorld.Domain.Cognition.PsycheState? Psyche { get; private set; }
+
+    /// <summary>#149: o costume a que foi chamada (casamento, velório, batizado). Nulo sem convite (fora do snapshot e do hash).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Invitation? Invitation { get; private set; }
+
+    public void Invite(LivingWorld.Domain.Behavior.Invitation? invitation)
+    {
+        Invitation = invitation;
+        TouchCanonical();
+    }
 
     public void SetPsyche(LivingWorld.Domain.Cognition.PsycheState? state)
     {

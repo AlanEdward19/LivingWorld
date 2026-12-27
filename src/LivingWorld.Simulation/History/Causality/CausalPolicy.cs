@@ -79,6 +79,7 @@ public static class CausalPolicy
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
         WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
+        WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
         WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
     ];
