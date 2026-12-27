@@ -20,11 +20,14 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **O trabalho dura o turno**: com `Season`, a ação de trabalhar vai até o fim do turno do dia (5 a 11 h), não as 8 h do catálogo.
   Ele acaba no posto, sem o passo da lida: quem escolhe ficar mais fica de fato, e quem sai usa o caminho que já é conhecido.
 - **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
+- **A ceifa não espera a folga**: com a roça dela madura, quem lavra trabalha no dia de descanso da semana (a festa do ano fica). Num verão de chuva são poucos os
+  dias em que se ceifa; sem isto o grão caía no campo e uma vila acabou de fome (semente 437). A Igreja medieval já dispensava o domingo na colheita.
 - **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre em `FromHour`, também para o idoso; o largo entra na escolha até
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
-  marcada a rotina é estar lá e conversar: o turno em curso acaba na hora do costume, e a obra, o gosto de ficar no posto e o que falta por dentro esperam. Quem já tem convite na mesma hora não é chamado de novo.
+  marcada a rotina é estar lá e conversar: o turno em curso acaba na hora do costume, e a obra, o gosto de ficar no posto e o que falta por dentro esperam.
+  O velório do menu é às 14 h: quem vai perde o fim da jornada, não o dia. Quem já tem convite na mesma hora não é chamado de novo.
 - **Quem não pode ir**: o preso, o cativo, quem está fora do mundo, de cama, de resguardo ou depende de cuidado não é chamado a outra casa, e o convite de quem
   ficou assim depois não o move. O que é na casa dele não pede sair dela.
 - **Quem um jogador conduz** recebe o convite como proposta ([player-choices.md](player-choices.md)): sem o sim não há convite, e com ele quem anda é o jogador.

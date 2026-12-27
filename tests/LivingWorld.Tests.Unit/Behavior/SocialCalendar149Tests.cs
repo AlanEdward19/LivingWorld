@@ -75,6 +75,34 @@ public class SocialCalendar149Tests
         Assert.True(Hours(plain, same, ActionType.Work, rest) >= 7);
     }
 
+    /// <summary>A roça madura não espera a folga da semana: quem trabalha nela ceifa, também no dia de descanso; na mesma vila, quem trabalha na forja folga. Falha sem
+    /// <c>SocialDays.Reaping</c>, e então um verão de chuva acabava com a vila (cidade-media, semente 437, no décimo ano).</summary>
+    [Fact]
+    public void The_ripe_field_does_not_wait_for_the_day_of_rest_and_the_forge_does()
+    {
+        var (world, clock) = MenuWorlds.Load(Village, 5);
+        int field = 0, fieldAtWork = 0, forge = 0, forgeAtWork = 0, unripe = 0, unripeAtWork = 0;
+        while (world.CurrentDate.Hour != 10) clock.Run(world, 1);
+        for (int day = 0; day < 270; day++)
+        {
+            if (world.Calendar.WeekdayOf(world.CurrentDate.TotalHours / 24) == 6)
+                foreach (var npc in world.AliveNpcIndex.Alive)
+                {
+                    if (npc.Employer is not { } id || world.FindWorkplace(id) is not { } place) continue;
+                    int works = npc.CurrentAction == ActionType.Work ? 1 : 0;
+                    var crop = world.CropBatches.FirstOrDefault(c => c.Plot == place.Location);
+                    if (crop is null) { forge++; forgeAtWork += works; }
+                    else if (crop.Status == LivingWorld.Domain.Economy.CropStatus.Mature) { field++; fieldAtWork += works; }
+                    else { unripe++; unripeAtWork += works; }
+                }
+            clock.Run(world, 24);
+        }
+        Assert.True(field > 20 && forge > 5 && unripe > 100, $"{field} dias na roça madura, {unripe} na verde, {forge} na forja");
+        Assert.True(fieldAtWork > field * 0.5, $"{fieldAtWork} de {field} na ceifa");
+        Assert.True(unripeAtWork < unripe * 0.15, $"{unripeAtWork} de {unripe} na roça verde");
+        Assert.True(forgeAtWork < forge * 0.3, $"{forgeAtWork} de {forge} na forja");
+    }
+
     [Fact]
     public void A_day_is_only_for_the_cultures_that_keep_it()
     {

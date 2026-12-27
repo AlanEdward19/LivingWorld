@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
@@ -53,11 +54,23 @@ internal static class SocialDays
     private static SocialDay[] Today(WorldState world, SocialCalendar rules) =>
         DaysOn(rules, world.Calendar, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay);
 
-    /// <summary>O dia <paramref name="day"/> não tem turno para esta cultura.</summary>
-    public static bool Closed(SocialCalendar? rules, WorldCalendar calendar, long day, int culture)
+    /// <summary>O dia <paramref name="day"/> não tem turno para esta cultura. Com <paramref name="reaping"/> a folga da semana não vale (a festa do ano, sim).</summary>
+    public static bool Closed(SocialCalendar? rules, WorldCalendar calendar, long day, int culture, bool reaping)
     {
         if (rules is null) return false;
-        foreach (var d in DaysOn(rules, calendar, day)) if (!d.Works && d.For(culture)) return true;
+        foreach (var d in DaysOn(rules, calendar, day)) if (!d.Works && d.For(culture) && !(reaping && d.Weekdays is not null)) return true;
+        return false;
+    }
+
+    /// <summary>A roça em que a pessoa trabalha está madura: a espiga em pé não espera a folga. Num verão de chuva são poucos os dias de ceifar, e a folga em cada
+    /// semana deixava o grão cair no campo até a vila acabar de fome.</summary>
+    public static bool Reaping(WorldState world, Npc npc)
+    {
+        if (world.ActionCatalog.Rhythm?.Calendar is null || npc.Employer is not { } employer || !world.AgricultureRules.Enabled) return false;
+        int month = world.SeasonDate().Month;
+        if (month < world.AgricultureRules.EarliestRipeningMonth || month > world.AgricultureRules.FailMonth || world.FindWorkplace(employer) is not { } place) return false;
+        var crops = world.CropBatches;
+        for (int i = 0; i < crops.Count; i++) if (crops[i].Status == CropStatus.Mature && crops[i].Plot == place.Location) return true;
         return false;
     }
 

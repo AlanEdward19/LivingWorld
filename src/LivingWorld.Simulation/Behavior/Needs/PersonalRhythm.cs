@@ -40,7 +40,7 @@ internal static class PersonalRhythm
         public Personality? Personality, MatePersonality;
         public long SleepStart, BaseMs; // BaseMs: a meia-noite de BaseDay, de onde os minutos de Day contam
         public int PullMax;
-        public bool Asleep, Fine;
+        public bool Asleep, Fine, Reaping; // Reaping (#149): a roça dela está madura e a folga da semana não vale
         public ActionType Default;
         public int Extra; // #148: as horas a mais no posto de quem aspira a algo
         public Invitation? Invitation; // #149: o costume a que foi chamada
@@ -304,6 +304,7 @@ internal static class PersonalRhythm
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
         int extra = npc.Aspiration?.ExtraHours ?? 0; // #148
+        bool reaping = SocialDays.Reaping(world, npc);
         long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
         // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
@@ -317,7 +318,7 @@ internal static class PersonalRhythm
             if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
                 && last.Daylight == daylight && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
-                && last.Extra == extra && ReferenceEquals(last.Invitation, npc.Invitation)
+                && last.Extra == extra && last.Reaping == reaping && ReferenceEquals(last.Invitation, npc.Invitation)
                 && last.SleepNeed.Equals(npc.SleepNeed)
                 && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
                 return ref last;
@@ -339,11 +340,11 @@ internal static class PersonalRhythm
         plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
         if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
-            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine && plan.Extra == extra
+            && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Fine == fine && plan.Extra == extra && plan.Reaping == reaping
             && ReferenceEquals(plan.Invitation, npc.Invitation))
             return ref plan;
 
-        plan.Fine = fine; plan.Extra = extra;
+        plan.Fine = fine; plan.Extra = extra; plan.Reaping = reaping;
         plan.Owner = id + 1; plan.BaseDay = baseDay; plan.Rules = r; plan.Stage = stage; plan.Shift = shift; plan.Personality = npc.Personality;
         plan.Spouse = spouse; plan.MateStage = mateStage; plan.MatePersonality = mate?.Personality; plan.Tired = tired; plan.Daylight = daylight;
         plan.BaseMs = baseDay * hpd * H;
@@ -378,7 +379,7 @@ internal static class PersonalRhythm
             long day = first + i;
             int midnight = (i - 1) * dayMinutes;
             bool restDay = shift is not null && (shift.RestWeekdays.Contains(world.Calendar.WeekdayOf(day)) // AD-293: o dia da semana é do calendário
-                || SocialDays.Closed(r.Calendar, world.Calendar, day, npc.Culture.Id)); // #149: a folga e a festa são de todos
+                || SocialDays.Closed(r.Calendar, world.Calendar, day, npc.Culture.Id, plan.Reaping)); // #149: a folga e a festa são de todos; a ceifa não espera a folga
             works[i] = shift is not null && !restDay;
             double wake = sunrise + lateWake + chrono + (restDay ? r.RestDayLaterHours : 0);
             if (works[i])

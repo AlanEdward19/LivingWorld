@@ -257,7 +257,7 @@ public static partial class ScenarioRunner
         Customs =
         [
             new(CustomKind.Wedding, AfterDays: 2, FromHour: 14, Hours: 5, CustomPlace.Square, MinAffection: 15, NeighborCells: 40, MaxGuests: 60),
-            new(CustomKind.Funeral, AfterDays: 1, FromHour: 10, Hours: 3, CustomPlace.Home, MinAffection: 15, NeighborCells: 25, MaxGuests: 30),
+            new(CustomKind.Funeral, AfterDays: 1, FromHour: 14, /* depois da jornada da manhã: 3 h de velório não custam o dia de quem foi */ Hours: 3, CustomPlace.Home, MinAffection: 15, NeighborCells: 25, MaxGuests: 30),
             new(CustomKind.Christening, AfterDays: 7, FromHour: 15, Hours: 3, CustomPlace.Home, MinAffection: 25, NeighborCells: 15, MaxGuests: 20),
         ],
     };
