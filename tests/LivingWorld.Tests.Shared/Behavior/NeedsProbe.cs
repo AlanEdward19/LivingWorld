@@ -125,7 +125,8 @@ public sealed class NeedsProbe
         if (action == ActionType.Socialize) SocialHours++;
         if (action is not (ActionType.Idle or ActionType.Socialize)) return;
         FreeHours++;
-        if (_lastWork.TryGetValue(npc.Id.Value, out long worked) && world.CurrentDate.TotalHours - worked <= 3)
+        bool afterShift = _lastWork.TryGetValue(npc.Id.Value, out long worked) && world.CurrentDate.TotalHours - worked <= 3;
+        if (afterShift)
         {
             AfterWork++;
             if (action == ActionType.Idle) AfterWorkIdle++;
@@ -133,10 +134,19 @@ public sealed class NeedsProbe
         var place = InnerNeeds.PlaceOf(world, npc, action);
         if (place is NeedPlace.Home or NeedPlace.FamilyHome) HomeFreeHours++;
         if (place is NeedPlace.Square or NeedPlace.Venue) SquareHours++;
-        // à toa sem motivo: parado em casa (passear e ficar no largo são lazer), nem cansado (o sono abaixo de metade), nem de luto, nem doente
-        if (action == ActionType.Idle && place is NeedPlace.Home or NeedPlace.FamilyHome && npc.SleepAt(world.CurrentDate.TotalHours) >= 50 && npc.Health >= 60
+        // à toa sem motivo: parado em casa (passear e ficar no largo são lazer), nem cansado (o sono abaixo de metade, ou largou o turno há até três horas, ou com falta do que o parar enche), nem de luto, nem doente
+        if (action == ActionType.Idle && !afterShift && !WantsToStop(world, npc) && place is NeedPlace.Home or NeedPlace.FamilyHome && npc.SleepAt(world.CurrentDate.TotalHours) >= 50 && npc.Health >= 60
             && PsycheMechanic.EmotionOf(world, npc, Emotion.Grief, world.CurrentDate.TotalHours) < 0.2)
             IdleWithoutReason++;
+    }
+
+    /// <summary>Tem baixa uma necessidade que puxa para ficar parado (o descanso): é motivo.</summary>
+    private static bool WantsToStop(WorldState world, Npc npc)
+    {
+        if (npc.InnerNeeds is not { Low: not 0 } state || InnerNeeds.TablesOf(world.NeedsRules) is not { } tables) return false;
+        for (int i = 0; i < tables.Count; i++)
+            if ((state.Low & 1 << i) != 0 && tables.Pull[i * NeedTables.ActionCount + (int)ActionType.Idle] > 0) return true;
+        return false;
     }
 
     private static double EntropyOf(int[] row)

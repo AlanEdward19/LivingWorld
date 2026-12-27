@@ -37,11 +37,14 @@ o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disse
 | `esteem` | trabalho, ofício, ser dono, respeito | vergonha | aparece no largo e na casa de conhecidos |
 | `purpose` | trabalho (um dia de turno cobre o dia), filhos em casa | tempo | sai de casa: falta sobretudo a quem não tem emprego |
 | `rest` | dormir, ficar parado (mais em casa) | trabalho | descansa depois do turno; exausto, pode perder o dia |
-| `leisure` | largo, passeio, conversa | tempo | vai ao largo ou passear e não repete o que acabou de fazer |
+| `leisure` | largo, passeio, conversa | tempo | procura gente, vai ao largo ou passear e não repete o que acabou de fazer; em casa, não troca a conversa por ficar parado |
 
 **De onde vêm os números:** as quedas, os pesos, as linhas e os quatro limites acima são **calibrados**, não tirados de fonte: foram escolhidos medindo o dia da
 vila (um turno cobre o dia de propósito, uma noite de sono cobre o descanso, a semana sem largo pede largo), com ablação por necessidade e várias sementes. A
 fisiologia (fome, sede, sono) segue a do motor.
+
+**Com o calendário (#149)**, o domingo e a festa no largo enchem quase todo o lazer da semana: a falta aparece em quem não vai (o de turno, o de luto, quem cuida de
+criança pequena) e na vila que não tem folga. Os pares do lazer são medidos nela.
 
 O sci-fi de teste declara outras (`open-space`, `crew`), com um local do cenário como lugar de lazer. O `sandbox-casal` tem catálogo próprio (#255) e não usa este.
 

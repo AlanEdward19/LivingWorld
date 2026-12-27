@@ -54,8 +54,17 @@ public class NeedPairsTests
     [Fact]
     public void A_tired_body_rests_after_the_shift() => Pair(NeedsProbe.Without("rest"), p => p.AfterWorkIdle / p.AfterWork, rises: true);
 
+    /// <summary>O entediado procura gente. Numa vila sem folga nem festa: com elas (#149) o domingo no largo já enche o lazer da semana, e a falta quase some.</summary>
     [Fact]
-    public void Who_lacks_leisure_goes_out() => Pair(NeedsProbe.Without("leisure"), p => p.PerDay(p.HomeFreeHours), rises: false);
+    public void Who_lacks_leisure_looks_for_people() =>
+        Pair(PlainWeeks(NeedsProbe.Without("leisure")), p => p.PerDay(p.SocialHours), rises: true, with: PlainWeeks(null));
+
+    private static Action<JsonObject> PlainWeeks(Action<JsonObject>? more) => root =>
+    {
+        RoutineProbe.WithoutCalendar(root);
+        RoutineProbe.WithoutSeason(root);
+        more?.Invoke(root);
+    };
 
     /// <summary>O exemplo da issue: a mesma vila sem o largo como lugar de lazer (nada mais muda) é mais sozinha.</summary>
     [Fact]

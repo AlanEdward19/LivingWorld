@@ -58,7 +58,8 @@ public static partial class InnerNeeds
                 double bored = 0;
                 for (int i = 0; i < tables.Count; i++)
                     if ((low & tables.VarietyMask & 1 << i) != 0) bored += Lack(tables, state, i) * tables.Inner[i].Variety;
-                if (npc.CurrentAction == ActionType.Idle) idle -= bored; else social -= bored;
+                if (npc.CurrentAction == ActionType.Idle) idle -= bored;
+                else if (PlaceOf(world, npc, ActionType.Socialize) is not (NeedPlace.Home or NeedPlace.FamilyHome)) social -= bored; // em casa, trocar a conversa por ficar parado não tira ninguém do tédio
             }
             return social > idle ? ActionType.Socialize : idle > social ? ActionType.Idle : routine;
         }
