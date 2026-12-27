@@ -1711,6 +1711,7 @@
   ],
   "WageTaxRate": 0.3,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
+  "Shopping": {"fragment": true, "groceries": {"aloneMinAgeYears": 10}},
   "Careers": {
     "rules": {"fragment": true, "cashReserveDays": 28},
     "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],

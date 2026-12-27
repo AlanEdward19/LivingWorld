@@ -277,7 +277,7 @@ public static class Groceries
     /// <param name="starving">#908: o corpo conduzido, parado numa forma (#958), que a fome já está matando: vai como o corpo livre iria.</param>
     public static bool Shop(WorldState world, TickContext ctx, Npc npc, long nowMs, bool woke = false, bool starving = false)
     {
-        if (Of(world) is not { } g || !Decides(world, npc, starving) || !npc.IsAlive || npc.AgeYears(world.CurrentDate) < g.MinAgeYears || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
+        if (Of(world) is not { } g || !Decides(world, npc, starving) || !npc.IsAlive || !OldEnough(world, g, npc) || !CriticalNeeds.AtHomeNow(world, npc) || CareerWork.IsAway(world, npc)) return false;
         if (FairSellers.TryGo(world, ctx, g, npc, nowMs, woke)) return true; // #1027: vender na feira de hoje
         if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } household || world.Food?.Of(hid.Value) is not { Trip: null } house) return false;
         if (CriticalNeeds.HourChain(world) && household.Members.Count > 1 && DaysOf(world, g, household, nowMs) < EmptyDays) // #1147: a despensa vazia de uma casa com mais gente: a compra, que alimenta todos por dias; a refeição de um só se ela não cabe agora
@@ -340,6 +340,23 @@ public static class Groceries
         return true;
     }
 
+    /// <summary>Tem idade para ir ao mercado: a do dado ou, na casa sem ninguém dessa idade (#694, <c>aloneMinAgeYears</c>), é o mais velho dela. Sem isto o órfão de 15 anos morria de fome com moeda no bolso
+    /// e o mercado aberto.</summary>
+    private static bool OldEnough(WorldState world, GroceryRules g, Npc npc)
+    {
+        double age = npc.AgeYears(world.CurrentDate);
+        if (age >= g.MinAgeYears) return true;
+        if (g.AloneMinAgeYears <= 0 || age < g.AloneMinAgeYears || npc.Household is not { } hid || world.FindHousehold(hid) is not { } household) return false;
+        foreach (var id in household.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
+            double his = other.AgeYears(world.CurrentDate);
+            if (his >= g.MinAgeYears || his > age || his == age && id.Value < npc.Id.Value) return false;
+        }
+
+        return true;
+    }
+
     /// <summary>#694: a criança que herdou não vai ao mercado, e quem vai não tem dinheiro: o responsável leva o dela, até <paramref name="cost"/>. Sem isto a mãe com 1 moeda deixava a compra para os filhos
     /// de 13 e 7 anos, donos de 27 mil, e a casa passava fome. O corpo que um jogador conduz fica com o dele. Verdadeiro se algo mudou de mão.</summary>
     private static bool ChildrensMoney(WorldState world, GroceryRules g, Npc npc, Household household, long cost)
@@ -348,7 +365,7 @@ public static class Groceries
         foreach (var id in household.Members)
         {
             if (lack <= 0) break;
-            if (world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true, ControllerId: null, Service: null } child || child.AgeYears(world.CurrentDate) >= g.MinAgeYears) continue;
             var take = new Money(Math.Min(lack, child.Wallet.Amount));
             if (take.Amount <= 0 || !child.TryDebitWallet(take).IsSuccess) continue;
             npc.CreditWallet(take);
@@ -758,7 +775,7 @@ public static class Groceries
     public static long NextWakeMs(WorldState world, Npc npc, long nowMs)
     {
         if (Of(world) is not { } g || !Decides(world, npc) || npc.CurrentAction == ActionType.Sleep || npc.Household is not { } hid || world.Food?.Of(hid.Value) is not { Trip: null } house
-            || world.FindHousehold(hid) is not { } household || npc.AgeYears(world.CurrentDate) < g.MinAgeYears) return long.MaxValue;
+            || world.FindHousehold(hid) is not { } household || !OldEnough(world, g, npc)) return long.MaxValue;
         long fair = FairSellers.NextMs(world, g, npc, household, house, nowMs); // #1027: a hora desta casa na feira, a de sair para vender
         return Due(world, g, household, house, nowMs) is null && FairDue(world, g, npc, household, house, nowMs) is null && Cravings.Errand(world, npc, household, house, g.MinAgeYears, nowMs) is null ? fair : Math.Min(fair, nowMs + g.RetryMin * MinuteMs); // #420: o desejo também
     }

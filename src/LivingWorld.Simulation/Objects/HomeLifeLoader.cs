@@ -148,6 +148,12 @@ public static class HomeLifeLoader
         if (catalog["Spoilage"] is { } spoilage && root["Spoilage"] is null) root["Spoilage"] = spoilage.DeepClone(); // #322: a comida que estraga
         if (catalog["Illness"] is { } illness && root["Illness"] is null) root["Illness"] = illness.DeepClone(); // #321: as doenças do sandbox
         if (catalog["Shopping"] is { } shopping && root["Shopping"] is null) root["Shopping"] = shopping.DeepClone(); // #298: as compras de comida da casa
+        else if (catalog["Shopping"]?["groceries"] is JsonObject baseGroceries && root["Shopping"] is JsonObject part && part["fragment"] is not null) // #694: o período muda uma regra da compra e herda as outras
+        {
+            var changed = part["groceries"] as JsonObject;
+            root["Shopping"] = catalog["Shopping"]!.DeepClone();
+            foreach (var (key, value) in changed ?? []) root["Shopping"]!["groceries"]![key] = value?.DeepClone();
+        }
         if (catalog["Faith"] is { } faith && root["Faith"] is null) root["Faith"] = faith.DeepClone(); // #305: a fé
         if (catalog["Pregnancy"] is { } pregnancy && root["Pregnancy"] is null) root["Pregnancy"] = pregnancy.DeepClone(); // #323: a gravidez vivida no corpo
         if (catalog["Wear"] is { } wear && wear["fragment"] is null && root["Wear"] is null) root["Wear"] = wear.DeepClone(); // #424: os móveis que gastam pelo uso (#428: o pedaço de outro catálogo só completa, em Extend)

@@ -115,6 +115,30 @@ public class SmallHouse694Tests
         Assert.True(starving == 0, $"{starving} horas com fome de 10 ou menos");
     }
 
+    /// <summary>O órfão de 15 anos que mora só tem moeda e o mercado aberto: vai comprar (<c>aloneMinAgeYears</c>). Sem o dado ninguém da casa tem idade para ir, e ele fica com a despensa vazia.</summary>
+    [Theory]
+    [InlineData(10, true)]
+    [InlineData(0, false)]
+    public void A_teenager_living_alone_goes_to_the_market(int aloneFrom, bool shops)
+    {
+        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(Root(), "scenarios", "periods", "bairro-das-horas.json")))!.AsObject();
+        root.Remove("Packs");
+        root["Shopping"]!["groceries"]!["aloneMinAgeYears"] = aloneFrom;
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var (world, first) = loaded.Value;
+        var clock = new WorldClock(first.Systems, first.MaxIterationsPerTick);
+        var home = world.Households.First(h => h.Members.Count == 1 && world.FindNpc(h.Members[0])!.AgeYears(world.CurrentDate) == 72);
+        var teen = world.FindNpc(home.Members[0])!;
+        teen.HoldAge((72L - 15) * world.Calendar.HoursPerYear); // o cenário não aceita casa sem adulto
+        teen.CreditWallet(new Money(500));
+        foreach (int r in new[] { 1, 3, 4 })
+            if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
+        for (int hour = 0; hour < 5 * 24; hour++) clock.Tick(world);
+        var house = world.Food!.Of(home.Id.Value)!;
+        Assert.Equal(shops, house.BigRuns + house.TopUps > 0);
+    }
+
     private static string Root()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
