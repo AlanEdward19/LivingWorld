@@ -55,7 +55,8 @@ public class BiasMeetsOthersTests
         Assert.NotEqual(1, BiasMechanic.PatienceOf(world, npc)); // devolvido ao motor, volta a ser quem é
     }
 
-    /// <summary>Com o mesmo salário, o impaciente gasta também do que guardou, e nunca abaixo da reserva de alguns salários; o paciente não gasta nada.</summary>
+    /// <summary>Com o mesmo salário, o impaciente gasta também do que guardou, e nunca abaixo da reserva de alguns salários; o paciente não gasta nada.
+    /// O que sai da carteira entra, inteiro, no caixa de quem vende.</summary>
     [Fact]
     public void The_impatient_also_eats_into_what_was_saved_and_the_patient_does_not()
     {
@@ -65,7 +66,10 @@ public class BiasMeetsOthersTests
             npc.RewritePersonality(npc.Personality with { Impulsivity = impulsivity, Conscientiousness = 100 - impulsivity });
             if (npc.Wallet.Amount > 0) Assert.True(npc.TryDebitWallet(npc.Wallet).IsSuccess);
             npc.CreditWallet(new Money(saved));
+            long tills = world.Workplaces.Sum(w => w.Treasury.Amount);
             BiasMechanic.OnPayday(world, npc, 100, world.CurrentDate.TotalHours);
+            Assert.Equal(saved - npc.Wallet.Amount, world.Workplaces.Sum(w => w.Treasury.Amount) - tills);
+            Assert.True(npc.Wallet.Amount >= Math.Min(saved, 100 * BiasRules.Default.SavingsKeepWages));
             return saved - npc.Wallet.Amount;
         }
 
