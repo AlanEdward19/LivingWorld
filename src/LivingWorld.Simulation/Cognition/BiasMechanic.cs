@@ -70,15 +70,21 @@ internal static class BiasMechanic
             world.EconomyRules.Enabled && rules.PovertyMeals > 0 ? 1 - npc.Wallet.Amount / (double)rules.PovertyMeals : 0, impulseOnly);
     }
 
-    /// <summary>O dia do pagamento de quem não guarda: parte do salário vai no mesmo dia para uma banca da cidade (paga a rodada, e o
-    /// convívio sobe). Só gasta quem fica com o que comer; a moeda muda de mão, nada se cria.</summary>
+    /// <summary>O dia do pagamento de quem não guarda: parte do salário, e do que já estava guardado, vai no mesmo dia para uma banca da cidade (paga a rodada, e o
+    /// convívio sobe). A maioria não toca numa reserva de alguns salários; quem não segura o dinheiro (<see cref="PersonalityRules.RecklessnessOf"/>) tem reserva menor, ou
+    /// nenhuma, e pode ficar sem o que comer. A moeda muda de mão, nada se cria.</summary>
     public static void OnPayday(WorldState world, Npc npc, long wage, long tick)
     {
         var rules = RulesOf(world, npc);
-        if (rules.FutureDiscount == 0 || rules.PaydaySplurge == 0) return;
-        double gap = 1 - PatienceOf(world, npc, rules, world.NeedsRules.Psyche.PersonalityOrDefault.ImpulsiveSplurge);
+        if (rules.FutureDiscount == 0 || (rules.PaydaySplurge == 0 && rules.SavingsSplurge == 0)) return;
+        var traits = world.NeedsRules.Psyche.PersonalityOrDefault;
+        double gap = 1 - PatienceOf(world, npc, rules, traits.ImpulsiveSplurge);
         if (gap <= 0) return;
-        long spend = Math.Min((long)(wage * rules.PaydaySplurge * gap / (1 - rules.MinPatience)), npc.Wallet.Amount - rules.PovertyMeals);
+        double reckless = traits.RecklessnessOf(npc.Personality);
+        double free = Math.Max(0, npc.Wallet.Amount - wage * rules.SavingsKeepWages * (1 - reckless));
+        double want = (wage * rules.PaydaySplurge + Math.Max(0, free - wage) * rules.SavingsSplurge) * gap / (1 - rules.MinPatience);
+        want = Math.Max(want, reckless * reckless * reckless * Math.Min(free, wage * traits.RecklessWagesPerPayday));
+        long spend = Math.Min((long)want, npc.Wallet.Amount - (long)(rules.PovertyMeals * (1 - reckless)));
         if (spend <= 0 || TavernOf(world, npc.City) is not { } tavern || !npc.TryDebitWallet(new Money(spend)).IsSuccess) return;
         tavern.CreditTreasury(new Money(spend));
         world.PurchaseTally.PaydaySplurge += spend;
