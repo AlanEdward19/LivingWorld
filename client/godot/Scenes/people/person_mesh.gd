@@ -59,7 +59,21 @@ static func build(form: Dictionary, level := 0) -> Dictionary:
 			for i in bone.size():
 				bone[i] = COARSE[bone[i]]
 			part.bone = bone
+		var c: PackedColorArray = hair.c
+		for i in c.size(): # e o cabelo entra no mesmo desenho do corpo, sem transparência
+			c[i] = Color(14.0 / 16.0, c[i].g, c[i].b, c[i].r)
+		hair.c = c
+		body = _merge(body, hair)
+		hair = {}
 	return {"body": body, "hair": hair, "joints": j, "coarse": level > 0}
+
+
+static func _merge(a: Dictionary, b: Dictionary) -> Dictionary:
+	var base: int = a.p.size()
+	var ix: PackedInt32Array = b.tris[0]
+	for i in ix.size():
+		ix[i] += base
+	return {"p": a.p + b.p, "n": a.n + b.n, "uv": a.uv + b.uv, "c": a.c + b.c, "bone": a.bone + b.bone, "weight": a.weight + b.weight, "tris": [a.tris[0] + ix, PackedInt32Array(), PackedInt32Array()]}
 
 
 static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: int, bands: Array) -> Dictionary:
@@ -91,7 +105,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: 
 		var ix := [m.tris[0], m.tris[1], m.tris[2]]
 		if level > 0:
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
-		_tailor(form, j, String(name), a, an, col, ix)
+		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("hair_"):
 			for w in bands:
 				_flatten(w, a)
@@ -118,16 +132,21 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: 
 
 
 ## Manga e barra no comprimento da pessoa, membro que falta fechado em volta do coto, curativo por cima.
-static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: PackedVector3Array, an: PackedVector3Array, col: PackedColorArray, ix: Array) -> void:
+static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: PackedVector3Array, an: PackedVector3Array, col: PackedColorArray, ix: Array, level := 0) -> void:
 	if name.begins_with("hair_") and String(form.hat) != "": # sob o chapéu o cabelo assenta
 		var c: Vector3 = j[4] + Vector3(0, 0.105, -0.004)
-		var line := {"straw": 0.055, "felt": 0.045}.get(form.hat, -1.0) as float
+		var line := {"straw": 0.055, "felt": 0.067}.get(form.hat, -1.0) as float
 		for i in a.size():
 			var d := a[i] - c
 			if line < 0.0:
 				if a[i].y > j[4].y - 0.02: a[i] = c + d.normalized() * minf(d.length(), 0.055)
-			elif d.y > line - 0.02:
-				a[i] = c + d * lerpf(1.0, 0.72, smoothstep(line - 0.02, line + 0.01, d.y))
+			elif d.y > line - 0.07: # nenhuma mecha passa do couro para fora da copa
+				var out := Vector2(d.x / 0.074, d.z / 0.092).length()
+				var room := lerpf(1.45, 0.94, smoothstep(line - 0.07, line - 0.034, d.y)) * lerpf(1.0, 0.45, smoothstep(line - 0.034, line + 0.010, d.y))
+				if out > room:
+					d.x *= room / out; d.z *= room / out
+				d.y = minf(d.y, line + 0.01)
+				a[i] = c + d
 	var is_top := name.begins_with("top_") or name.begins_with("trim_")
 	var dead := PackedByteArray(); dead.resize(a.size())
 	var any := false
@@ -178,7 +197,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 		var hip: Vector3 = j[Mold.bones.find("thighL")]; var knee: Vector3 = j[Mold.bones.find("shinL")]
 		for i in a.size():
 			var y := a[i].y
-			if y > hem + (0.05 if hem < 0.8 else 0.02):
+			if y > hem + (0.05 - 0.04 * minf(level, 1) if hem < 0.8 else 0.02):
 				dead[i] = 1; any = true
 			if y > hem - 0.03: # e perto da barra ela recolhe para a perna
 				var x := lerpf(hip.x, knee.x, clampf((hip.y - y) / (hip.y - knee.y), 0.0, 1.0)) * signf(a[i].x)
@@ -194,7 +213,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
 		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
 			for i in a.size():
-				a[i] += Vector3(an[i].x, 0, an[i].z) * extra * (0.0055 if name.begins_with("apron") else 0.0025)
+				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0025 + 0.0060 * minf(level, 1) + extra * 0.0050)
 	if name.begins_with("pants") or name in ["boots", "shoes", "boot_top"]:
 		for side in [1.0, -1.0]:
 			var lost := _lost(form, "leg", side)
@@ -355,9 +374,10 @@ static func _lost(form: Dictionary, limb: String, side: float) -> float:
 	return INF
 
 
-static func to_mesh(built: Dictionary, body_mat: Material, hair_mat: Material) -> ArrayMesh:
+## `what`: "body", "hair" ou "" (os dois numa malha só).
+static func to_mesh(built: Dictionary, body_mat: Material, hair_mat: Material, what := "") -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	for pair in [[built.body, body_mat], [built.hair, hair_mat]]:
+	for pair in [[built.body if what != "hair" else {}, body_mat], [built.hair if what != "body" else {}, hair_mat]]:
 		var s: Dictionary = pair[0]
 		if s.is_empty() or s.p.is_empty():
 			continue

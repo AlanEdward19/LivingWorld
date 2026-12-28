@@ -15,6 +15,7 @@ static var _glow := false
 var form: Dictionary = {}
 var rig := Rig.new()
 var mesh_node: MeshInstance3D
+var hair_node: MeshInstance3D
 var aids: Aids
 var level := 0
 
@@ -57,15 +58,23 @@ func wear(built: Dictionary) -> void:
 	if mesh_node == null:
 		mesh_node = MeshInstance3D.new()
 		add_child(mesh_node)
-	mesh_node.mesh = PersonMesh.to_mesh(built, body_material(_glow), hair_material())
+	mesh_node.mesh = PersonMesh.to_mesh(built, body_material(_glow), hair_material(), "body")
+	if hair_node == null:
+		hair_node = MeshInstance3D.new()
+		add_child(hair_node)
+	hair_node.mesh = PersonMesh.to_mesh(built, body_material(_glow), hair_material(), "hair")
+	hair_node.visible = hair_node.mesh.get_surface_count() > 0
+	hair_node.set_instance_shader_parameter("hair_tone", form.paint.hair_tone)
 	var tall: float = form.size.tall
 	mesh_node.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6) * tall, Vector3(1.2, 1.25, 1.2) * tall)
+	hair_node.custom_aabb = mesh_node.custom_aabb
 	for key in form.paint:
 		mesh_node.set_instance_shader_parameter(key, form.paint[key])
 	rig.coarse = built.get("coarse", false)
 	rig.setup(form.size, built.joints)
 	if is_inside_tree():
 		rig.attach(mesh_node.get_instance())
+		rig.attach(hair_node.get_instance())
 	if aids != null:
 		aids.queue_free()
 		aids = null
@@ -78,6 +87,7 @@ func wear(built: Dictionary) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_ENTER_TREE and mesh_node != null:
 		rig.attach(mesh_node.get_instance())
+		rig.attach(hair_node.get_instance())
 	elif what == NOTIFICATION_PREDELETE:
 		rig.free_skeleton()
 

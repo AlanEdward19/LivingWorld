@@ -109,6 +109,10 @@ void fragment() {
 		c = vec3(0.16, 0.045, 0.040);
 	} else if (part == 9) {
 		c = vec3(0.74, 0.70, 0.62); rough = 0.3;
+	} else if (part == 14) { // o cabelo de quem está longe
+		c = hair_tone.rgb * (0.80 + 0.30 * COLOR.a) * mix(0.86, 1.08, COLOR.b);
+		rough = 0.55; spec = 0.34;
+		n = FRONT_FACING ? n : -n;
 	} else {
 		float dirt = 0.0, worn = 0.0, weave = 1.0, fold = 1.0;
 		vec2 uv = UV;
@@ -142,7 +146,7 @@ void fragment() {
 			n = bent(n, VERTEX, uv, vec2(0.0, smoothstep(0.75, 1.0, s) * 0.7 - 0.12));
 		}
 	}
-	if (!FRONT_FACING) { gap *= 0.30; } // o avesso do pano, pela boca da barra e do punho
+	if (!FRONT_FACING && part != 14) { gap *= 0.30; } // o avesso do pano, pela boca da barra e do punho
 	ALBEDO = c * mix(0.34, 1.0, gap); // o vão escurece mesmo com a luz de frente
 	AO = mix(1.0, gap, 0.8);
 	AO_LIGHT_AFFECT = 0.15;

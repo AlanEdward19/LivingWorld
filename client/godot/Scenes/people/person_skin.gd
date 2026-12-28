@@ -93,6 +93,7 @@ func bare() -> void:
 		if is_instance_valid(h[0]):
 			h[0].layers = h[1]
 			h[0].cast_shadow = h[2]
+			RenderingServer.instance_set_visible(h[0].get_instance(), h[0].is_visible_in_tree())
 	_hidden.clear()
 
 
@@ -109,6 +110,7 @@ func _mute(node: Node) -> void:
 	if node is MeshInstance3D:
 		_hidden.append([node, node.layers, node.cast_shadow])
 		node.layers = 0
+		RenderingServer.instance_set_visible(node.get_instance(), false) # nem na lista de quem se desenha, sem mexer no `visible` do jogo
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for child in node.get_children():
 		_mute(child)
@@ -137,7 +139,9 @@ func check() -> void:
 	if cam == null or _job >= 0:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
-	_pace = 0 if far < 7.0 else 22 if far < NEAR else 40 if far < 30.0 else 66
+	if fig != null and fig.hair_node.visible: # a sombra das mechas só se vê de perto
+		fig.hair_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far < 7.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pace = 0 if far < 7.0 else 30 if far < NEAR else 50 if far < 30.0 else 90
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
 	if want != level or due:
 		due = false

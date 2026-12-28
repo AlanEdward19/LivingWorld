@@ -98,6 +98,7 @@ func _sheet(s: Dictionary, out: String, we: WorldEnvironment, sun: DirectionalLi
 			if dark:
 				var flat := StandardMaterial3D.new(); flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; flat.albedo_color = Color("2b2a30")
 				node.mesh_node.material_override = flat
+				node.hair_node.material_override = flat
 		var view := String(cell.get("view", s.get("view", "full")))
 		var target := Vector3(x, tall * 0.5, 0)
 		var dist := 3.0

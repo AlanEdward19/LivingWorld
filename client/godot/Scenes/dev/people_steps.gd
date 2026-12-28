@@ -9,6 +9,10 @@ static func run(app: Node, arg: String) -> void:
 	if a[0] == "espera":
 		await _wait(app)
 		return
+	if a[0] == "para":
+		await app.api.transport.request("POST", "/simulation/pause", {})
+		await app.clock_panel.refresh()
+		return
 	if a[0] == "liga": # `gente:liga,0|1`: na mesma cena, o boneco ou as pessoas novas (a medida pareada)
 		PersonSkin.paused = a[1] == "0"
 		for n in app.world_view.npc_nodes.values():
@@ -21,9 +25,9 @@ static func run(app: Node, arg: String) -> void:
 	app.world_view.process_mode = Node.PROCESS_MODE_DISABLED
 	app.rig.process_mode = Node.PROCESS_MODE_DISABLED
 	var cam: Camera3D = app.get_viewport().get_camera_3d()
-	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree())
+	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree() and n.veil == null)
 	cam.fov = 42.0
-	var views := _views(app, cam, all) if a[0] == "cena" else _close(all)
+	var views := await _seen(app, cam, all, _views(app, cam, all)) if a[0] == "cena" else _close(all)
 	for k in views.size():
 		cam.global_transform = views[k]
 		var near := all.filter(func(n): return n.global_position.distance_to(cam.global_position) < 40.0)
@@ -86,10 +90,50 @@ static func _views(app: Node, cam: Camera3D, all: Array) -> Array:
 	var out := []
 	var at := []
 	for f in found:
-		if out.size() < 4 and at.all(func(c): return c.distance_to(f[2]) > 6.0):
+		if out.size() < 40 and at.filter(func(c): return c.distance_to(f[2]) < 4.0).size() < 4:
 			out.append(f[1]); at.append(f[2])
 	print("gente: vistas=", out.size(), " de ", all.size(), " pessoas; notas=", found.slice(0, 3).map(func(f): return snappedf(f[0], 0.1)))
 	return out
+
+
+## Das candidatas, as três em que mais gente aparece de fato (o ponto dela muda quando ela some) e com luz.
+static func _seen(app: Node, cam: Camera3D, all: Array, views: Array) -> Array:
+	var got := []
+	for v in views:
+		cam.global_transform = v
+		var with := await _frame(app)
+		for n in all: n.visible = false
+		var without := await _frame(app)
+		for n in all: n.visible = true
+		var score := 0.0
+		for n in all:
+			var p: Vector3 = n.global_position + Vector3.UP * 0.7
+			var far := p.distance_to(v.origin)
+			if cam.is_position_behind(p) or far > 13.0: continue
+			var q := cam.unproject_position(p)
+			if Rect2(Vector2(60, 40), Vector2(with.get_size()) - Vector2(120, 80)).has_point(q):
+				var x := with.get_pixelv(Vector2i(q)); var y := without.get_pixelv(Vector2i(q))
+				if absf(x.r - y.r) + absf(x.g - y.g) + absf(x.b - y.b) > 0.06:
+					score += (1.6 if n.global_basis.z.dot(v.origin - n.global_position) > 0.0 else 0.5) * clampf(6.0 / far, 0.5, 1.5)
+		var small := without.duplicate() as Image
+		small.resize(16, 9, Image.INTERPOLATE_BILINEAR)
+		var light := 0.0
+		for i in 144: light += small.get_pixel(i % 16, i / 16).get_luminance() / 144.0
+		got.append([score * clampf(light / 0.30, 0.3, 1.0), v])
+	got.sort_custom(func(x, y): return x[0] > y[0])
+	var out := []
+	for g in got:
+		if out.size() < 3 and out.all(func(o): return o.origin.distance_to(g[1].origin) > 4.0):
+			out.append(g[1])
+	print("gente: notas vistas=", got.slice(0, 4).map(func(g): return snappedf(g[0], 0.1)))
+	return out
+
+
+static func _frame(app: Node) -> Image:
+	for k in 3:
+		await app.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	return app.get_viewport().get_texture().get_image()
 
 
 ## De perto: duas pessoas paradas, viradas uma para a outra, a câmera por cima do ombro de uma.
