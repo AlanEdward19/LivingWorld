@@ -1,0 +1,63 @@
+# docs/harness-ci.md — a validação de um PR em partes (#1329)
+
+> O que roda em cada etapa, quanto custa e como a CI prova que a divisão não perdeu teste. Tempo do gate local: [harness-speed.md](harness-speed.md).
+> Regra curta para quem está trabalhando: [rules/tests.md](../rules/tests.md) ("O que rodar em cada etapa").
+
+## Antes → depois
+Runner `ubuntu-latest` (4 núcleos). Antes: [execução 52202204487](https://github.com/AlanEdward19/LivingWorld/actions/runs/52202204487) (faixa: 10 execuções de 27 e
+28/12). Depois: @RUN@.
+
+| | Antes | Depois |
+|---|---|---|
+| **PR inteiro, do push ao último veredito** | **34 min** (20–46) | **@TOTAL@** |
+| `gate` | 34 min: Unit 31 min, com o lint (4,5 min) ao lado | @GATE@ |
+| `client` | 11 min (9–14) | @CLIENT@ |
+| `integration` | 12,5 min (9,5–14) | @INTEG@ |
+| PR só de textos | o mesmo de um PR inteiro | ~1 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363566996), sem contar a fila) |
+| PR só do cliente | o mesmo de um PR inteiro | ~8 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363587871), sem contar a fila) |
+
+**Vários PRs juntos.** A conta roda 20 jobs ao mesmo tempo e um PR inteiro usa 11, mais três vereditos de 10 s. Quatro PRs abertos no mesmo minuto (dois inteiros, um só do
+cliente, um de textos) terminaram em 5 a 17 min. O gasto por PR é quase o de antes (~62 min de runner contra ~58): mais partes só encurtam a espera de quem está
+sozinho, e cada parte a mais paga ~2 min de build. Por isso 5, 2 e 2, e não 10.
+
+## Quem faz o quê (`.github/workflows/ci.yml`)
+| Job | Faz |
+|---|---|
+| `scope` | `scripts/ci-scope.sh`: o que a mudança alcança |
+| `checks` | `verify.sh --only lint`: docs, testes dos scripts, build da solution, lint inteiro |
+| `unit (1..5)`, `integration-tests (1..2)` | `test.sh --part k/N`, cada um compila só o projeto dele |
+| `client-tests (1..2)` | `client-test.sh --part k/N` |
+| `world-baselines` | os números exatos do mundo (#583) |
+| `world-diff` | informa quais mundos padrão mudaram contra a `main` (resumo da execução); nunca reprova. ~2 min |
+| **`gate`, `client`, `integration`** | os três vereditos, com os nomes de sempre: `scripts/ci-verdict.sh` |
+
+- **Build em cada runner, não por artefato:** são 75–110 s em paralelo; por artefato, todos esperariam o mesmo build, a subida e a descida.
+- **Um teste de 6 min** (`CirculationTests.The_common_farm_price…`: 40 vilas × 12 anos) define a parte mais longa. São 20 sementes em dois braços diferentes: não há
+  corrida igual para compartilhar (ADR-0044), e cortar semente ou ano afrouxaria o teste. Os outros lentos do Unit também são corridas únicas ([harness-speed.md](harness-speed.md)).
+
+## Por que nenhum teste some
+1. A lista sai do próprio dll, com o filtro da suíte (`test.sh --list`); ninguém registra teste em lugar nenhum.
+2. `scripts/test-parts.py` divide as classes pelo peso em `tests/weights/*.tsv`, sempre do mesmo jeito. Classe sem peso entra com a mediana.
+3. Cada parte confere que rodou exatamente os métodos dela: no `dotnet test`, filtro que não acha teste sai 0.
+4. O veredito soma as partes: a união tem de ser a lista inteira, sem buraco nem repetição. No cliente, a lista são os `func test_*` dos fontes.
+5. Parte vermelha, cancelada, ausente ou pulada sem motivo reprova. `scripts/test-ci-parts.sh` prova cada caso, no `verify.sh`.
+
+Pesos velhos só desequilibram o tempo. Para refazer, baixe os artefatos `ci-unit-*` de uma execução e rode `python3 scripts/test-parts.py weigh tests/weights/unit.tsv <pasta>`.
+
+## O que um PR pode pular
+A lista é a de `scripts/ci-scope.sh`; caminho fora dela roda tudo, e a `main`, a noite e o disparo manual também.
+- **Só textos** (`docs/`, `rules/`, `site/`, `.md` da raiz): `check-docs` e os testes dos scripts da CI. Os três `.md` que testes leem rodam tudo.
+- **Só o cliente** (`client/godot/`): build, lint, cliente inteiro e as seis classes do Unit que leem arquivos do cliente. Um teste novo do .NET que leia `client/` ou
+  `docs/` sem entrar na lista reprova o `test-ci-parts.sh`.
+
+## Prova pesada sob pedido
+`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários, química, corridas longas, século e sensor, uma suíte por runner, sem a referência de 300
+anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite inteira. Fora da `main` nunca mexe na issue `nightly-red`; na `main`, só com `tudo`.
+
+## Defeitos plantados
+| Defeito | Ficou vermelho | Execução |
+|---|---|---|
+| arquivo mal formatado | `checks` → `gate` | [52363528785](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363528785) |
+| teste vermelho no cliente | `client-tests (2)` → `client` | a mesma |
+| teste vermelho na integração | `integration-tests (1)` → `integration` | a mesma |
+| teste vermelho no Unit e um número do mundo trocado | `unit` → `gate`; `world-baselines` → `integration`; `world-diff` acusou 14 de 14 mundos | [52363551308](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363551308) |

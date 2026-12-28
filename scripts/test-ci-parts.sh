@@ -27,9 +27,11 @@ trx() { # trx <arquivo> <resultado> <classe.método>...
   local file="$1" outcome="$2" i=0 defs="" res=""; shift 2; mkdir -p "$(dirname "$file")"
   for m in "$@"; do i=$((i + 1))
     defs="$defs<UnitTest id=\"$i\"><TestMethod className=\"${m%.*}\" name=\"${m##*.}(seed: 1)\"/></UnitTest>"
-    res="$res<UnitTestResult testId=\"$i\" outcome=\"$outcome\" duration=\"00:00:01.5000000\"/>"; done
-  echo "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"><Times start=\"2026-01-01T00:00:00.0000000+00:00\" finish=\"2026-01-01T00:00:09.0000000+00:00\"/>$defs$res</TestRun>" > "$file"
+    res="$res<UnitTestResult testId=\"$i\" outcome=\"$outcome\" duration=\"00:00:01.5000000\" startTime=\"2026-01-01T00:00:00.0000000+00:00\" endTime=\"2026-01-01T00:00:0$((3 * i)).0000000+00:00\"/>"; done
+  echo "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">$defs$res</TestRun>" > "$file"
 }
+trx "$T/u/unit-1/a.trx" Passed N.A.x N.B.y; parts weigh "$T/new.tsv" "$T/u/unit-1" >/dev/null # dois juntos por 3 s, depois só o segundo
+ok "o peso é a fatia da classe no relógio da corrida" "$(sed -n 2,3p "$T/new.tsv" | tr '\t\n' ' ')" "4.50 N.B 1.50 N.A "
 trx "$T/u/unit-1/a.trx" Passed N.A.x N.A.y N.C.x; trx "$T/u/unit-2/b.trx" Passed N.B.x N.Nova.x
 union() { cp "$T/list" "$T/u/unit-1/all-tests.txt"; cp "$T/list" "$T/u/unit-2/all-tests.txt"; parts union "$1" "$T/u"; }
 ok "as duas partes somam a lista" "$(rc union 2)" 0
@@ -57,8 +59,6 @@ echo 'func test_tres():' >> "$T/gd/test_b.gd"
 ok "cliente: teste que não rodou reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
 echo '  FAIL test_b::test_tres' >> "$T/c/client-2/x.log"
 ok "cliente: teste vermelho reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
-parts weigh "$T/new.tsv" "$T/u/unit-1" >/dev/null
-ok "o peso é a fatia da classe no relógio da corrida" "$(sed -n 2p "$T/new.tsv")" "$(printf '6.00\tN.A')"
 
 # --- o que a mudança alcança
 scope() { local event="$1"; shift; printf '%s\n' "$@" | bash scripts/ci-scope.sh "$event" 2>/dev/null; }

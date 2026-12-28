@@ -1,6 +1,6 @@
 # rules/tests.md — carregada em: escrever/ajustar testes
 
-O agente **não se autoavalia**. Quem decide "pronto" é `bash scripts/verify.sh`.
+O agente **não se autoavalia**. Quem decide "pronto" é o gate: `scripts/verify.sh`, na máquina ou nos checks do PR.
 
 ## Regras
 - Todo comportamento novo/alterado tem teste antes de concluir a tarefa.
@@ -38,6 +38,19 @@ compartilhada tem teste de equivalência (hash canônico igual ao da corrida iso
 seeds ou asserção; a repetição de um teste de determinismo continua sendo uma simulação nova.
 Corrida com horizontes de leitores diferentes (o gate lê o ano 2, um cenário o ano 20): `StagedRun` (Tests.Shared), que
 avança o mesmo mundo só até a etapa pedida, em vez de um `Lazy` que simula o horizonte cheio para quem lê o começo (#330).
+
+## O que rodar em cada etapa (#1329)
+| Quando | O quê |
+|---|---|
+| Trabalhando | build e os testes do que mudou (`test.sh --filter <classe>`, `client-test.sh --filter <arquivo>`) |
+| Cedo, com o ramo em pé | PR em **rascunho**: `gate`, `client` e `integration` são o gate. Não repita a suíte inteira na máquina |
+| Mudou `src/` ou `scenarios/` | `scripts/world-diff.sh` (ou o job `world-diff` do PR) diz quais mundos padrão mudaram. Mudou um que não devia: pare e ache por quê |
+| Uma vez por fatia, só se o mundo mudou | prova pesada no CI: `gh workflow run ci.yml --ref <ramo> -f suites=pesadas` |
+| Uma vez no fim, se `src/LivingWorld.Simulation` mudou | custo do motor (`compare-simulation-cost.sh`) |
+| Uma vez no fim, se o desenho do cliente mudou | FPS (`client-stress.sh --compare`) |
+| Toda noite, na `main` | tudo |
+
+`verify.sh` na máquina continua valendo o mesmo para quem quiser. O que cada PR roda ou pula: `docs/harness-ci.md`.
 
 ## Tempo do gate (#330)
 Teste do gate de rotina que passa de ~2 s ganha `[Trait("Speed", "Slow")]`: a classe começa primeiro (sem cauda) e o

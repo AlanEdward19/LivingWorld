@@ -180,21 +180,34 @@ def cmd_client(folder, count, logs):
         fail(f"{len(bad)} reprovados: {', '.join(bad[:10])}")
 
 
-def wall_seconds(path):
-    times = ET.parse(path).getroot().find(NS + "Times")
-    start, finish = (datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", times.get(k))) for k in ("start", "finish"))
-    return (finish - start).total_seconds()
+def clock_shares(path):
+    """[(classe, segundos)]: cada instante da corrida se divide entre os testes que rodavam nele. Quem roda sozinho com as próprias
+    threads paga o runner inteiro; a soma das fatias é o relógio, então a soma dos pesos de uma parte prevê o tempo dela."""
+    root = ET.parse(path).getroot()
+    names = {test.get("id"): test.find(NS + "TestMethod").get("className") for test in root.iter(NS + "UnitTest")}
+    moment = lambda text: datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", text)).timestamp()
+    events = []
+    for i, result in enumerate(root.iter(NS + "UnitTestResult")):
+        start, end = moment(result.get("startTime")), moment(result.get("endTime"))
+        if end > start:
+            events += [(start, 1, i, names[result.get("testId")]), (end, 0, i, "")]
+    active, share, before = {}, Counter(), None
+    for now, begins, i, cls in sorted(events):
+        for name in active.values():
+            share[name] += (now - before) / len(active)
+        before = now
+        if begins:
+            active[i] = cls
+        else:
+            active.pop(i)
+    return share
 
 
 def cmd_weigh(out, *sources):
-    # Os testes de uma corrida dividem os núcleos (e alguns abrem as próprias threads): a duração de cada um vira a fatia dele no relógio
-    # da corrida, e a soma dos pesos de uma parte é a previsão do tempo dela.
     total = Counter()
     for path in [p for p in files(sources, ".trx") if p.suffix == ".trx"]:
-        cases = read_trx([path])
-        share = wall_seconds(path) / (sum(seconds for _, _, seconds, _ in cases) or 1)
-        for cls, _, seconds, _ in cases:
-            total[cls] += seconds * share
+        total.update({name: 0.0 for name in {cls for cls, _, _, _ in read_trx([path])}})
+        total.update(clock_shares(path))
     for name, _, seconds, _ in client_cases([p for p in files(sources, ".log") if p.suffix == ".log"]):
         total[name] += seconds
     if not total:
