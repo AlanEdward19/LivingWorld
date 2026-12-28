@@ -12,10 +12,19 @@ public class YardFence674WalkTests
     private static List<CellCoord> Points(WorldState world) =>
         [.. world.Households.Where(h => !h.IsHomeless).Select(h => h.Location).Distinct().Take(60), .. world.Workplaces.Select(w => w.Location).Distinct().Take(20)];
 
-    private static double Length(IReadOnlyList<int> cells, int width)
+    /// <summary>O chão andado. A quina de prédio que o corpo contorna em dois passos retos (#660) conta como a diagonal que ela substitui: não é volta de quintal.</summary>
+    private static double Length(StreetRouteState state, IReadOnlyList<int> cells)
     {
+        int width = state.W;
+        bool Slant(int a, int b) => a % width != b % width && a / width != b / width;
         double total = 0;
-        for (int i = 1; i < cells.Count; i++) total += cells[i] % width != cells[i - 1] % width && cells[i] / width != cells[i - 1] / width ? Math.Sqrt(2) : 1;
+        for (int i = 1; i < cells.Count; i++)
+        {
+            if (i + 1 < cells.Count && !Slant(cells[i - 1], cells[i]) && !Slant(cells[i], cells[i + 1]) && Slant(cells[i - 1], cells[i + 1])
+                && new[] { cells[i - 1], cells[i], cells[i + 1], cells[i - 1] + cells[i + 1] - cells[i] }.Any(c => state.Owner[c] != 0)) i++;
+            else if (!Slant(cells[i - 1], cells[i])) { total++; continue; }
+            total += Math.Sqrt(2);
+        }
         return total;
     }
 
@@ -40,7 +49,7 @@ public class YardFence674WalkTests
                 double straight = Straight(route.A, route.B, state.W);
                 if (straight < 8) continue;
                 // a que só ladeia a quina de um quintal fica na escada: são poucas
-                if (Length(walk, state.W) <= straight * 1.09) free++; else Assert.True(walk.Exists(c => BesideYard(state, c)), $"{from}→{to}");
+                if (Length(state, walk) <= straight * 1.09) free++; else Assert.True(walk.Exists(c => BesideYard(state, c)), $"{from}→{to}");
             }
         Assert.True(free > 50 && around > 50, $"livres {free}, com volta {around}");
     }
@@ -61,7 +70,7 @@ public class YardFence674WalkTests
         foreach (var bend in state.Bends.OrderBy(b => b.Key).Select(b => b.Value))
         {
             double charged = Straight(bend.Cells[0], bend.Cells[^1], state.W) + bend.Extra / state.Base;
-            Assert.True(Length(bend.Cells, state.W) <= charged * 1.09, $"{Length(bend.Cells, state.W):F1} células no tempo de {charged:F1}");
+            Assert.True(Length(state, bend.Cells) <= charged * 1.09, $"{Length(state, bend.Cells):F1} células no tempo de {charged:F1}");
         }
         Assert.True(state.Bends.Count > 50, $"voltas medidas {state.Bends.Count}");
     }

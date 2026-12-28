@@ -655,7 +655,7 @@ public static partial class StreetRoutes
     }
 
     internal static bool BucketEntries(StreetRouteState state) =>
-        state.Buckets.FromSources(state.Net, state.W, state.H, state.Base, state.Terrain, state.Factor, Steps, state.G, state.Entry);
+        state.Buckets.FromSources(state.Net, state.W, state.H, state.Base, state.Terrain, state.Factor, Steps, state.G, state.Entry, state.YardOwner.Count > 0 ? state.Kind : null, Fenced);
 
     /// <summary>As entradas da rede pelo heap (as de antes da #197): para o mapa em que uma passagem custa milhares de vezes a outra.</summary>
     internal static void HeapEntries(StreetRouteState state)

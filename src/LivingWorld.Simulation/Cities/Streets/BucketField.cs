@@ -90,8 +90,8 @@ internal sealed class BucketField
     }
 
     /// <summary>De cada célula da grade, a fonte mais perto (<paramref name="entry"/>) e a distância até ela. A passagem entre duas
-    /// vizinhas custa <paramref name="unit"/> × comprimento × média do terreno × média do passo.</summary>
-    public bool FromSources(bool[] sources, int w, int h, double unit, double[] terrain, double[] factor, (int Dx, int Dy, double Len)[] steps, double[] dist, int[] entry)
+    /// vizinhas custa <paramref name="unit"/> × comprimento × média do terreno × média do passo. Não se entra na célula de tipo <paramref name="closed"/> (#674: o quintal cercado).</summary>
+    public bool FromSources(bool[] sources, int w, int h, double unit, double[] terrain, double[] factor, (int Dx, int Dy, double Len)[] steps, double[] dist, int[] entry, byte[]? kind = null, byte closed = 0)
     {
         double lowT = double.PositiveInfinity, highT = 0, lowF = double.PositiveInfinity, highF = 0;
         int n = w * h;
@@ -130,6 +130,7 @@ internal sealed class BucketField
                     int nx = x + dx, ny = y + dy;
                     if ((uint)nx >= (uint)w || (uint)ny >= (uint)h) continue;
                     int m = ny * w + nx;
+                    if (kind is not null && kind[m] == closed) continue;
                     double dm = dist[m], pass = unit * len * (tAt + terrain[m]) * 0.5 * (fAt + factor[m]) * 0.5;
                     double c = d + pass;
                     if (c < dm) { dist[m] = c; Put(m, (long)(c * per)); waiting++; }

@@ -102,7 +102,7 @@ public static class HearthSetup
             int wanted = (int)Math.Ceiling(woods.DailyNeedMilli / 1000.0 / rules.Yard.UnitsPerWorkerDay) - yard.Employees.Count;
             if (wanted <= 0) continue;
             var hands = world.Npcs
-                .Where(n => n.IsAlive && n.City == yard.City && n.Employer is null && n.ControlMode is null && world.PopulationRules.IsTradeAge(n.AgeYears(world.CurrentDate))
+                .Where(n => n.IsAlive && n.City == yard.City && !world.HasWork(n) && n.ControlMode is null && world.PopulationRules.IsTradeAge(n.AgeYears(world.CurrentDate))
                     && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
                 .OrderBy(n => n.Profession != trade).ThenByDescending(n => n.Id.Value).Take(wanted).ToList();
             foreach (var npc in hands)
