@@ -5,9 +5,11 @@ dá saída 0/1 estável para os eval gates.
 
 | Script | Faz | Flags |
 |---|---|---|
-| `test.sh` | `dotnet test` Release, Unit sem `Category=Scenario` (~2 min em 4 núcleos); `--fast` tira também os `Speed=Slow` (~1 min, laço do dia a dia) | `--fast`, `--watch`, `--filter <padrão>`, `--scenarios`, `--all`, `--project integration\|longrunning`, `--heavy`, `--no-build` |
+| `test.sh` | `dotnet test` Release, Unit sem `Category=Scenario` (~2 min em 4 núcleos); `--fast` tira também os `Speed=Slow` (~1 min, laço do dia a dia) | `--fast`, `--watch`, `--filter <padrão>`, `--scenarios`, `--all`, `--project integration\|longrunning`, `--heavy`, `--no-build`, `--part k/N` (uma parte, dividida por duração, #1329), `--list <arquivo>` (só lista) |
+| `test-parts.py`, `ci-scope.sh`, `ci-verdict.sh`, `test-ci-parts.sh` | A CI em partes (#1329, `docs/harness-ci.md`): divisão pelos pesos de `tests/weights/` e prova de que nenhum teste some; o que a mudança alcança; o veredito de `gate`, `client` e `integration`. O teste entra no verify.sh | ver o cabeçalho de cada um |
+| `world-diff.sh` | Quais mundos padrão mudaram contra a base, pelo hash canônico nas mesmas sementes (#1329); informa, não reprova; ~2 min com o build dos dois lados | `[--base <ref>] [--jobs N] [--no-build]` |
 | `lint.sh` | `dotnet format` (whitespace + style) só nos `.cs` mudados desde a base da branch (`LW_LINT_BASE`, padrão `origin/feat/gameplay-aaa`); em CI ou sem base, a solution inteira | `--full` (solution inteira), `--fix` (aplica) |
-| `build.sh` | `dotnet build -c Release -warnaserror` (sem web) | — |
+| `build.sh` | `dotnet build -c Release -warnaserror` (sem web) | `unit` \| `integration` (só esse projeto de teste) |
 | `check-docs.sh` | Falha se algum `.md` passar de 100 linhas | — |
 | `find-godot.sh`, `test-find-godot.sh` | Acha o Godot (GODOT_BIN, instalações padrão, PATH, Downloads) em Windows, macOS e Linux e texto do lançador de cada plataforma (#433); o teste usa pastas falsas e entra no verify.sh | — |
 | `godot-dev.sh`, `test-isolated-user.sh` | Godot do projeto com `user://` isolado (#587, AD-397): capturas `--steps`, `client-test.sh` e `client-stress.sh` nunca gravam na pasta do jogador (preferências, progresso, logs, cache de shaders). Preferências da execução em `LW_USER_DIR` (sem ela, pasta temporária apagada no fim). O teste roda um `--steps` que muda o volume e entra num mundo (Godot puro e pelo wrapper) e confere por hash e data que a pasta do jogador não mudou; entra no `client-test.sh` | argumentos do Godot |
@@ -27,7 +29,7 @@ dá saída 0/1 estável para os eval gates.
 | `llm-benchmark.sh`, `test-llm-benchmark.sh` | Benchmark da conversa pela conta Claude **do jogador** (#60): conversas sintéticas fixas pelo funil do jogo; latência p50/p95, taxa de reserva e de rejeitadas, tokens. Fora do gate: quem roda é o jogador, com o login dele; o teste usa um servidor falso local (`fake-anthropic.py`, sem rede nem credencial) e entra no verify.sh | `[--base-url URL] [--model ID] [--rounds N] [--json saída] [--no-build]` |
 | `civ-report.sh` | Observatório de civilização (#112): N seeds × X anos em paralelo, sem persistência, série anual em JSON (`docs/domain/civilization-observatory.md`) | `[cenário] [seed-inicial] [seeds] [anos] [saída]` |
 | `refresh-world-hashes.sh` | Regrava explicitamente goldens, pins, `civilization-diversity` e `action-switches` após mudança de comportamento registrada em AD/ADR (~90 s) | — |
-| `world-baselines.sh` | Confere os números exatos da trajetória do mundo que o `verify.sh` de rotina não roda (testes `Baseline=World`, #583; ~3 min); roda em todo PR, no job `integration` | `--no-build` |
+| `world-baselines.sh` | Confere os números exatos da trajetória do mundo que o `verify.sh` de rotina não roda (testes `Baseline=World`, #583; ~3 min); roda em todo PR, no job `world-baselines` | `--no-build` |
 | `site.sh`, `build-site.py` | Site do projeto (GitHub Pages, #1305): gera `artifacts/site` de `site/` e `docs/media/`, só com a biblioteca padrão do Python; sai 1 com link, seção ou imagem que não existe ou página sem par em inglês e português. O workflow `pages.yml` publica a cada mudança na `main` | `--serve [porta]` |
 | `verify.sh` | **Gate**: check-docs + build (uma vez) + lint da branch e Unit do gate em paralelo; `--full` roda Unit, Integration e LongRunning em paralelo (logs por suíte) e os testes `Category=Timing` (tempo de relógio) sozinhos no fim | `--full`, `--nightly` (+ Heavy) |
 
