@@ -169,6 +169,13 @@ static func hand(skin_scale: float = 1.0) -> Mesh:
 			[thumb, Transform3D(Basis(Vector3.BACK, 0.5), Vector3(0.03 * skin_scale, -0.03, 0.006))]]))
 
 
+## #1188: a mesma mão fechada em volta de um cabo.
+static func fist(skin_scale: float = 1.0) -> Mesh:
+	return _cached("fist-%s" % skin_scale, func():
+		return merged([[_ellipsoid(0.034 * skin_scale, 0.034 * skin_scale, 0.036 * skin_scale), Transform3D(Basis(), Vector3(0, -0.04, 0))],
+			[_ellipsoid(0.011 * skin_scale, 0.022 * skin_scale, 0.011 * skin_scale, 6), Transform3D(Basis(Vector3.BACK, 1.1), Vector3(0.004, -0.028, 0.030 * skin_scale))]]))
+
+
 ## Sapato visto de lado: calcanhar redondo, bico afilado; origem no tornozelo, bico em +Z. Tênis (modern) e bota (medieval) diferem na altura.
 static func shoe(boot: bool) -> Mesh:
 	return _cached("shoe-%s" % boot, func():

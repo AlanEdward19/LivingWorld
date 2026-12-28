@@ -161,7 +161,7 @@ func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, wor
 			if Grid.to_cell(actor.position) != actor.cell:
 				worst.left = tag
 			if actor._last_effective == "work" and (actor._tool.visible or actor.get("work_arc") == 2):
-				swung[id] = [minf(actor._arms[1].rotation.x, swung.get(id, [9.0, 0.0])[0]), maxf(actor._arms[1].rotation.x, swung.get(id, [0.0, -9.0])[1])]
+				swung[id] = [minf(actor._rig.swing, swung.get(id, [9.0, 0.0])[0]), maxf(actor._rig.swing, swung.get(id, [0.0, -9.0])[1])]
 	for id in view.npcs.nodes:
 		if not swung.has(id) or swung[id][1] - swung[id][0] < 0.4:
 			worst.idle += "%s parado na célula %s" % [trade, view.npcs.nodes[id].cell]

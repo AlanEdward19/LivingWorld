@@ -11,6 +11,9 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
+const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
+const PALM := 0.04 ## do punho ao meio da palma (`NpcMesh.hand`)
 const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
@@ -38,6 +41,10 @@ var _pelvis: MeshInstance3D
 var _belt: MeshInstance3D
 var _hem: MeshInstance3D
 var _hand_nodes: Array[MeshInstance3D] = []
+var _closed: Array[bool] = [false, false] ## #1188: a mão fechada em volta do que segura
+var _hand_size := 1.0
+var held_by: Array = [null, null] ## #1188: o que cada mão segura neste quadro: {palm, axis} no corpo (unidades do boneco); o corpo novo põe a palma dele ali
+var swing := 0.0 ## #1188: o braço do golpe neste quadro (o que a pose pediu, antes de a mão ir à pega)
 var _leg_x := LEG_X ## #454: meia distância entre as pernas (o quadril da mulher é mais largo)
 var _extras: Array[Node3D] = []
 # camadas do quadro (zeradas a cada pose): o gesto e o pulo pedem, a finalização aplica
@@ -175,8 +182,9 @@ func refit(a) -> void:
 		_hem_free = _hem.scale
 	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
 	_leg_x = float(shape.leg_x)
-	for hand in _hand_nodes:
-		hand.mesh = NpcMesh.hand(float(shape.hand))
+	_hand_size = float(shape.hand)
+	for i in 2:
+		_hand_nodes[i].mesh = NpcMesh.fist(_hand_size) if _closed[i] else NpcMesh.hand(_hand_size)
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
 	var pants: Material = a._shared_mat(a._pants_color)
@@ -311,17 +319,16 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 	return node
 
 
-## Ferramenta e recipiente seguem a MÃO (não o ombro) quando o rig está ligado: dobrar o cotovelo leva a ferramenta junto.
+## O recipiente vai com o tronco e a mão quando o rig está ligado; sem ele, pende do braço.
 func _attach_props(a, to_hands: bool) -> void:
-	if a._tool != null:
-		_move(a._tool, _hands[1] if to_hands else a._arms[1], Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0) if to_hands else Vector3.ZERO)
 	if a._held != null and a.held_pose() in ["", "hold"]: # #47: a peça nas costas ou puxada não vai na mão
-		_move(a._held, _hands[0] if to_hands else a._arms[0], (Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06)) + a._held.get_meta("grip", Vector3.ZERO))
+		_move(a._held, a._body if to_hands else a._arms[0], Vector3.ZERO if to_hands else Vector3(0, -0.4, 0.06) + a._held.get_meta("grip", Vector3.ZERO))
 
 
-func attach_new_prop(node: Node3D, left: bool) -> void:
+## #1188: a peça na mão é do tronco, e a mão vai até ela (`_hold_things`).
+func attach_new_prop(a, node: Node3D) -> void:
 	if active:
-		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) + node.get_meta("grip", Vector3.ZERO) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
+		_move(node, a._body, Vector3.ZERO)
 
 
 func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
@@ -520,7 +527,7 @@ func finalize(a, lying: bool) -> void:
 	var hip_y: float = _hip + a._body.position.y
 	# a coluna gira em torno do quadril, não do chão: a inclinação (passada, reverência, agachar) mantém o tronco sobre as pernas
 	if not lying:
-		var lean := Basis(Vector3.RIGHT, a._body.rotation.x)
+		var lean := Basis.from_euler(Vector3(a._body.rotation.x, a._body.rotation.y, 0.0)) # #1188: inclinado e virado de lado, sem sair de cima das pernas
 		var pivot := Vector3(0, _hip, 0)
 		a._body.position += pivot - lean * pivot
 	var sd := side_x + step_x
@@ -532,6 +539,7 @@ func finalize(a, lying: bool) -> void:
 	if _hem.visible: # sem saia (a calça) nada a assentar
 		_drape_hem(a, lying, flat)
 	_finalize_arms(a)
+	_hold_things(a, lying)
 	if lying:
 		return
 	var g := gait
@@ -801,8 +809,133 @@ func rest_elbow(i: int) -> void:
 	_elbows[i].basis = Basis(Vector3.RIGHT, LOOSE_FLEX)
 
 
+## #1188: leva a palma `i` a `to` (no corpo); devolve onde ela ficou (o braço curto para antes).
+func _palm_to(a, i: int, to: Vector3) -> Vector3:
+	var arm: Node3D = a._arms[i]
+	var sol := Pose.solve_limb(to - arm.position, Pose.UPPER_ARM, Pose.FOREARM + PALM, Vector3(-0.7 if i == 0 else 0.7, -0.8, -0.35))
+	arm.basis = sol.basis
+	_elbows[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
+	_close(i, true)
+	return arm.position + Pose.limb_end(sol, Pose.UPPER_ARM, Pose.FOREARM + PALM)
+
+
+func _palm_at(a, i: int) -> Vector3:
+	return a._arms[i].transform * (_elbows[i].transform * Vector3(0, -Pose.FOREARM - PALM, 0))
+
+
+func _close(i: int, on: bool) -> void:
+	if _closed[i] != on:
+		_closed[i] = on
+		_hand_nodes[i].mesh = NpcMesh.fist(_hand_size) if on else NpcMesh.hand(_hand_size)
+
+
+## #1188: o que a pessoa segura decide onde as mãos vão, e a peça fica na palma que chegou lá: a ferramenta no gesto dela, depois o que se leva.
+func _hold_things(a, lying: bool) -> void:
+	held_by[0] = null; held_by[1] = null
+	var m: int = a.main_hand()
+	var tool: bool = a._tool != null and a._tool.visible and m >= 0
+	if tool:
+		_hold_tool(a, m)
+	elif a._tool != null and a._tool.visible: # sem mão nenhuma não segura nada
+		a._tool.visible = false
+	if a._held != null and a.held_pose() in ["", "hold"]:
+		a._held.visible = a.wants_held() # a mão ocupada e a cama só a guardam por ora
+		if a._held.visible:
+			_hold_held(a, m, lying)
+	for i in 2:
+		if held_by[i] == null:
+			_close(i, false)
+
+
+func _hold_tool(a, m: int) -> void:
+	var s := -1.0 if m == 0 else 1.0
+	var kind: String = a._tool_kind
+	var arm: Node3D = a._arms[m]
+	var way := Grips.place(kind, swing, s, arm.position.y, a.work_arc == a.SwingRoom.BRIEF)
+	var grip := 0.0 # onde a mão pega, ao longo do cabo
+	if Grips.stands(kind): # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
+		grip = clampf((a._body.transform * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
+		way = a._body.transform.affine_inverse() * way
+	if m == 0: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela)
+		a._arms[1].rotation = Vector3(-0.08 if Grips.stands(kind) else -0.5, 0, 0)
+		_elbows[1].basis = Basis(Vector3.RIGHT, LOOSE_FLEX + 0.16)
+	var to := way * Vector3(0, grip, 0)
+	way.origin += _palm_to(a, m, to) - to
+	a._tool.transform = way
+	held_by[m] = {"palm": way * Vector3(0, grip, 0), "axis": way.basis.y, "first": true, "prop": a._tool, "at": way}
+	if _hem.visible and a._body.rotation.x > 0.08: # curvado no golpe, a saia cai reta da cintura em vez de deixar as pernas de fora
+		_hem.rotation.x = -a._body.rotation.x
+		_hem_free = Vector3.ZERO
+	var second := float(Grips.of(kind).get("second", 0.0))
+	if second == 0.0 or not a.has_hand(1 - m):
+		return
+	var from: Vector3 = a._arms[1 - m].position
+	var most := Pose.UPPER_ARM + Pose.FOREARM + PALM - 0.001
+	for k in 6: # braço curto: a segunda mão chega mais perto da primeira
+		if from.distance_to(way * Vector3(0, second, 0)) <= most:
+			break
+		second = move_toward(second, -0.065, 0.015)
+	held_by[1 - m] = {"palm": _palm_to(a, 1 - m, way * Vector3(0, second, 0)), "axis": way.basis.y}
+
+
+## #1188: o que se leva, pela forma da peça: pela alça, com o braço caído; fina, fechada na mão; larga, com as duas mãos dos lados, à frente
+## da barriga (uma só, apoiada por baixo). Sempre de pé, sem girar com o braço.
+func _hold_held(a, m: int, lying: bool) -> void:
+	if m < 0 or lying:
+		a._held.visible = false
+		return
+	var h := 1 - m if a.has_hand(1 - m) else m
+	if held_by[h] != null: # as mãos já estão na ferramenta
+		a._held.visible = false
+		return
+	var up: Basis = a._body.transform.basis.inverse() # de pé no corpo, com o tronco inclinado
+	var turn: Basis = a._held.get_meta("turn", Basis.IDENTITY)
+	var box: AABB = Transform3D(turn) * a._held.mesh.get_aabb()
+	var handle: Variant = a._held.get_meta("handle") if a._held.has_meta("handle") else null
+	var s := -1.0 if h == 0 else 1.0
+	var y: float = a._arms[h].position.y
+	var front: float = (a._torso.mesh.get_aabb().end.z) * a._torso.scale.z
+	var claimed: bool = _ik_w[h] > 0.001 and _ik_target[h] != null
+	var way := Grips.carry_of(box, handle)
+	var palm: Vector3
+	var off: Vector3 ## da palma à origem da peça, no espaço dela
+	var axis := Vector3.UP
+	match way:
+		Grips.HANDLE:
+			off = turn * -(handle.at as Vector3)
+			axis = (turn * handle.axis).normalized()
+			var below := -(box.position.y + off.y)
+			palm = Vector3(s * maxf(absf(a._arms[h].position.x), 0.16 + box.size.x * 0.5), maxf(y - 0.335, below + 0.03), 0.02 - 0.12 * a._arms[h].rotation.x)
+		Grips.FIST:
+			off = -box.get_center()
+			palm = Vector3(s * 0.17, y - 0.17, front + 0.12)
+		_:
+			var two: bool = held_by[1 - h] == null and a.has_hand(1 - h) and not claimed and not (_ik_w[1 - h] > 0.001)
+			var middle := Vector3(0.0, y - 0.22, front + 0.03 + box.size.z * 0.5)
+			var wide := minf(box.size.x * 0.5, 0.2)
+			if two:
+				var at := Vector3(s * wide, middle.y - box.size.y * 0.15, middle.z)
+				var here := _palm_to(a, h, at)
+				var there := _palm_to(a, 1 - h, at * Vector3(-1, 1, 1))
+				held_by[h] = {"palm": here, "axis": up * Vector3.BACK, "first": true, "wide": true, "prop": a._held}
+				held_by[1 - h] = {"palm": there, "axis": up * Vector3.BACK}
+				a._held.transform = Transform3D(up * turn, (here + there) * 0.5 + up * (Vector3(0, box.size.y * 0.15, 0) - box.get_center()))
+				held_by[h].at = a._held.transform
+				return
+			off = Vector3(0, box.size.y * 0.5 + 0.012, 0) - box.get_center()
+			palm = Vector3(s * 0.18, y - 0.24, front + 0.06 + box.size.z * 0.5)
+			axis = Vector3.RIGHT
+	palm = _palm_at(a, h) if claimed else _palm_to(a, h, palm)
+	_close(h, true)
+	a._held.transform = Transform3D(up * turn, palm + up * off)
+	held_by[h] = {"palm": palm, "axis": up * axis, "first": true, "prop": a._held, "at": a._held.transform}
+	if way == Grips.HANDLE:
+		held_by[h].hang = true
+
+
 func _finalize_arms(a) -> void:
 	var inverse: Transform3D = a._body.transform.affine_inverse()
+	swing = a._arms[1].rotation.x
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
