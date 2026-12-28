@@ -9,6 +9,7 @@ const Anim := preload("res://Scenes/animation_catalog.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Props := preload("res://Scenes/npc_props.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
@@ -174,6 +175,7 @@ var aimed := false ## #678: a câmera manda no rumo do corpo (1ª pessoa)
 var _near: Array[Rect2] = [] ## #678: os obstáculos já lidos em volta de `_near_at`
 var _near_at := Vector2.INF
 var _fit_key := Vector3.INF ## #678: lugar e rumo da última conta: parado, nada se refaz
+var _drawn_arc := SwingRoom.FULL ## #1188: o golpe do último desenho
 var _arc_top := SwingRoom.ARM_HIGH ## até onde o braço do jogador sobe agora: do golpe inteiro ao curto sem salto
 var _tool_ready := true ## #673: a ferramenta só está na mão com o corpo no lugar, virado e o braço acima do chão que ela alcança
 var _swing: Dictionary = {} ## #673: o alcance do golpe da ferramenta de agora (`SwingRoom.measure`), refeito quando ela ou a postura muda
@@ -433,11 +435,18 @@ func _build() -> void:
 
 ## Partes raras (ferramenta, cama, anel, aura, textos) só existem quando precisam: 500 NPCs com tudo
 ## pronto custam muitos nós; assim a maioria dos NPCs tem só corpo, cabeça, braços e pernas.
+## #1188: a mão que manda (0 a direita, 1 a esquerda, −1 nenhuma) e se tem aquela mão.
+func main_hand() -> int:
+	return Grips.main_hand(npc_id, look.get("person", {}))
+
+
+func has_hand(i: int) -> bool:
+	return Grips.has_hand(look.get("person", {}), i)
+
+
 func _get_tool() -> Node3D:
 	if _tool == null:
-		_tool = Props.tool(_arms[1], _tool_kind)
-		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_tool, false)
+		_tool = Props.tool(_body, _tool_kind) # #1188: do tronco; a mão vai até ela (`npc_rig._hold_things`)
 	return _tool
 
 
@@ -460,12 +469,13 @@ func swing() -> Dictionary:
 
 ## #673: a ferramenta aparece na mão quando o golpe pode começar: junto de cerca ou parede, depois de chegar e virar; a comprida (vara,
 ## lança), em qualquer lugar, só com o braço já acima do ponto em que ela tocaria o chão.
-func _ready_tool(working: bool) -> void:
+## `arm`: o braço do golpe no desenho em vista (a pega o leva a outro giro: `npc_rig.swing`); `arc`: o golpe com que ele foi desenhado.
+func _ready_tool(working: bool, arm: float, arc: int) -> void:
 	var low := float(swing().low)
 	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW and not (driven and not _near.is_empty())
 	if not ready:
-		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02 \
-			and (work_arc == SwingRoom.FULL or _arms[1].rotation.x >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
+		ready = working and _blend >= 1.0 and work_arc != SwingRoom.HANDS and arm <= low + 0.02 and not (arc != SwingRoom.BRIEF and work_arc == SwingRoom.BRIEF) \
+			and (work_arc == SwingRoom.FULL or arm >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
 	if ready != _tool_ready:
 		_tool_ready = ready
 		_sync_props()
@@ -486,8 +496,8 @@ func refit_swing() -> void:
 		return
 	_fit_key = key
 	work_arc = SwingRoom.arc_at(swing(), at, rotation.y, scale.x, _near)
-	if _tool != null:
-		_ready_tool(_last_effective == "work")
+	if _tool != null and _tool_ready: # só guarda: quem volta à mão espera o desenho com o golpe novo
+		_ready_tool(_last_effective == "work", _rig.swing if _rig != null and _rig.active else _arms[1].rotation.x, _drawn_arc)
 
 
 ## #678: os obstáculos em volta mudaram (cerca nova, móvel, entrou ou saiu da casa): lê de novo no próximo quadro.
@@ -502,13 +512,24 @@ func aim(yaw: float) -> void:
 	refit_swing()
 
 
+var _chopping := false
+## #1188: quem racha lenha (o gesto) tem o machado nas mãos, qualquer que seja o ofício.
+func _axe_for_chop() -> void:
+	var on := near_detail and gesture_playing() == "chop"
+	if on == _chopping:
+		return
+	_chopping = on
+	_set_tool_kind("axe" if on else ("hammer" if site_work else String(spec.get("tool", "hammer"))))
+	_sync_props()
+
+
 ## Troca a ferramenta pelo ofício (de perto, na mão durante o trabalho).
 func _set_tool_kind(kind: String) -> void:
 	if kind == _tool_kind:
 		return
 	_tool_kind = kind
 	_swing = {}
-	if _tool != null:
+	if _tool != null and _tool_ready: # só guarda: quem volta à mão espera o desenho com o golpe novo
 		var shown := _tool.visible
 		_tool.free()
 		_tool = null
@@ -850,12 +871,16 @@ func plain_legs() -> void:
 		bone.position.y = -hip_y / 2.0
 
 
+func wants_held() -> bool:
+	return near_detail and not spec.get("held", {}).is_empty()
+
+
 func _refresh_held() -> void:
 	var wants: bool = not spec.get("held", {}).is_empty()
 	if wants and _held == null:
 		_held = Props.held(_arms[0], "cylinder", held_color)
 		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_held, true)
+			_rig.attach_new_prop(self, _held)
 		if not _held_design.is_empty():
 			_held.mesh = DesignMesh.mesh_of(_held_design)
 			_held.material_override = null
@@ -884,8 +909,15 @@ func _place_held() -> void:
 	if pose == DesignMesh.HOLD:
 		_held.basis = place.basis
 		_held.set_meta("grip", place.origin)
+		_held.set_meta("turn", place.basis)
+		var handle: Variant = Grips.handle_of(_held_design)
+		if handle != null:
+			_held.set_meta("handle", handle)
+		elif _held.has_meta("handle"):
+			_held.remove_meta("handle")
 		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_held, true)
+			_rig.attach_new_prop(self, _held)
+			_held.basis = place.basis
 		else:
 			_reparent_held(_arms[0])
 			_held.position = Vector3(0, -0.4, 0.06) + place.origin
@@ -1193,7 +1225,7 @@ func _route_dy(d: float, ahead: float) -> float:
 
 
 func _sync_props() -> void:
-	var shows_tool := pose == "work" and near_detail and _tool_kind != "" and _tool_ready
+	var shows_tool := pose == "work" and near_detail and _tool_kind != "" and _tool_ready and use_motion != "retch" or _chopping # quem passa mal apoia as mãos nos joelhos
 	if shows_tool or _tool != null:
 		_get_tool().visible = shows_tool
 	if (pose == "sleep" and use_bed) or _bed != null:
@@ -2560,6 +2592,7 @@ func _animate(dt: float) -> void:
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
+	_axe_for_chop()
 	refit_swing()
 	var key := "idle" if (rig_on and effective == "walk") else effective
 	if key != _last_effective:
@@ -2602,6 +2635,11 @@ func _animate(dt: float) -> void:
 			_arms[1].rotation.x = lerpf(_arc_top, low, 0.5 + 0.5 * sin(phase * 1.1))
 			_arms[0].rotation.x = -0.5
 			_body.rotation.x = 0.15 + sin(phase * 1.1) * 0.05
+			if near_detail and work_arc != SwingRoom.HANDS and _tool_kind != "": # #1188: o golpe se curva até o chão, com o corpo de lado e o rosto na peça
+				var twist := Grips.twist(_tool_kind, 1.0 if main_hand() == 1 else -1.0, work_arc == SwingRoom.BRIEF)
+				_body.rotation.x += Grips.bend(_tool_kind, _arms[1].rotation.x)
+				_body.rotation.y = twist
+				_head.rotation.y = -twist * 0.8
 			_legs[0].rotation.x = 0.1
 		"eat":
 			_arms[1].rotation.x = -1.8 + sin(phase * 0.8) * 0.5
@@ -2717,7 +2755,8 @@ func _animate(dt: float) -> void:
 				for leg in _legs:
 					leg.position.y -= low
 	if _tool != null and pose == "work":
-		_ready_tool(effective == "work")
+		_ready_tool(effective == "work", _arms[1].rotation.x, work_arc)
+	_drawn_arc = work_arc
 	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	_drawn_rig = rig_on
 	if rig_on:
