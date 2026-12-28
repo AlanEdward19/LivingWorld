@@ -109,7 +109,7 @@ public sealed partial record StreetRules
 
     /// <summary>AD-192, só para os relatórios (<c>LW_AD192</c>): <c>off</c> desliga a fatia toda; <c>nohygiene</c> só a higiene (casos do
     /// ambiente e parede-meia), <c>noregard</c> só o que a aversão ao bairro decide (onde morar, valor, migração), <c>noleft</c> só as
-    /// sobras de cidade e rota; <c>noentry</c>, <c>noobstacle</c>, <c>nostroll</c>, <c>notrodden</c>, <c>nohold</c> uma sobra só; <c>nosight</c> a saída pela verdade (#398); <c>nowentout</c> sem a desistência no destino do passeio (#441); <c>noleftalone</c> sem a partida que acorda quem fica (#488); vários com <c>+</c>; outro valor, nada.</summary>
+    /// sobras de cidade e rota; <c>noentry</c>, <c>noobstacle</c>, <c>nostroll</c>, <c>notrodden</c>, <c>nohold</c> uma sobra só; <c>nohouses</c> sem a casa que atende gente de fora (#186); <c>nosight</c> a saída pela verdade (#398); <c>nowentout</c> sem a desistência no destino do passeio (#441); <c>noleftalone</c> sem a partida que acorda quem fica (#488); vários com <c>+</c>; outro valor, nada.</summary>
     public StreetRules WithAd192Mode(string mode) => mode.Contains('+', StringComparison.Ordinal)
         ? mode.Split('+').Aggregate(this, (rules, one) => rules.WithAd192Mode(one)) // #489: vários de uma vez (ex.: nowentout+noleftalone)
         : mode switch
@@ -133,6 +133,8 @@ public sealed partial record StreetRules
             "nowentout" => this with { SightAtOutingDestination = false }, // #441
             "noleftalone" => this with { CompanyLeavingWakes = false }, // #488
             "notrodden" => this with { LotsAvoidTrodden = false },
+            "nohouses" => this with { OpenHouses = null }, // #186
+            "nocrafts" => this with { Crafts = null }, // #218
             "nohold" => this with { CityHoldsItsBuildings = false },
             _ => this,
         };

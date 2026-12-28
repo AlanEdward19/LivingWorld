@@ -40,6 +40,7 @@ public static class EventPeople
         WorldEventKind.HouseOccupied => [2], // prédio|família|dono
         WorldEventKind.LandRentPaid or WorldEventKind.DebtJudged => Second, // parcela|dono; empréstimo|tomador
         WorldEventKind.SettlementFounded => [2], // cidade|mãe|fundador
+        WorldEventKind.HouseOpened => [2], // prédio|casa|quem atende
         WorldEventKind.LoanGranted or WorldEventKind.StructureDamaged => [3], // tomador; autor do dano
         WorldEventKind.RiteSought or WorldEventKind.RiteHeld => [0, 1, 2], // #208: quem procura ou trata, o corpo, e quem trata ou chamou (-1 = ninguém)
         WorldEventKind.WorkMaterialArrived => [7], // quem trouxe a carga
@@ -65,6 +66,7 @@ public static class EventPeople
             or WorldEventKind.CultureEmerged // #115: povos e cidade
             or WorldEventKind.OrganizationDissolved // #116: a organização e a cidade
             or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned // poço (#194)
+            or WorldEventKind.HouseClosed or WorldEventKind.BedLeft or WorldEventKind.BuildingImproved // prédio e casa (#186, #218)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
             or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
             or WorldEventKind.WageChanged => None, // #170
@@ -100,6 +102,7 @@ public static class EventPeople
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.ServiceEnded
+            or WorldEventKind.BedTaken // #186
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived // #691: a testemunha que conta ("x" = ninguém viu), ou quem vem à frente
             or WorldEventKind.RetiredFromWork or WorldEventKind.FlightFell // #178

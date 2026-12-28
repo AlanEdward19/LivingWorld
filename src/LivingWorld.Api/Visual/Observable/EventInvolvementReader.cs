@@ -117,6 +117,12 @@ public static class EventInvolvementReader
             WorldEventKind.HouseOccupied => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(3), Amount: L(4)),
             WorldEventKind.LandRentPaid => new(SubjectId: L(1), WorkplaceId: L(2), Outcome: S(5), Amount: L(3)),
             WorldEventKind.DebtJudged => new(SubjectId: L(1), Outcome: S(5), Amount: L(3)),
+            // #186: a casa que atende gente de fora
+            WorldEventKind.HouseOpened => new(SubjectId: L(2), BuildingId: L(0), HouseholdId: L(1), Outcome: S(6), Motive: S(5)),
+            WorldEventKind.HouseClosed => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(4), Motive: S(2)),
+            WorldEventKind.BedTaken => new(SubjectId: L(0), BuildingId: L(1), HouseholdId: L(2), Amount: L(3), Motive: S(4)),
+            WorldEventKind.BedLeft => new(HouseholdId: L(0), BuildingId: L(1), Motive: S(2)),
+            WorldEventKind.BuildingImproved => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(2), Amount: L(3), Motive: S(5)), // #218
             WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
             WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955
