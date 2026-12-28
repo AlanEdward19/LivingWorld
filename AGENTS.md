@@ -57,6 +57,7 @@
 | Escrever/revisar critério de fase | `rules/eval-criteria.md` | — |
 | Sistema de simulação / tick / RNG | `rules/simulation-determinism.md` | — |
 | Novo sistema / integração / “mundo vivo” | `rules/living-world-cohesion.md` | — |
+| Várias frentes ao mesmo tempo / juntar PRs | `rules/parallel-work.md` | — |
 | Qualquer coisa com LLM | `rules/llm-boundary.md` | — |
 | Banco / entidade / migração | `rules/database-entities.md` | — |
 | "O que vem depois?" | `ROADMAP.md` (índice) → `docs/roadmap/phase-NN-*.md` | `agentic-delivery` |
@@ -65,8 +66,7 @@
 | Rodar autônomo até passar | — | `loop-engineering` |
 | Doc atual de lib/framework | **context7 MCP** | — |
 
-> **context7 MCP**: para API/versão atual de uma lib (EF Core, xUnit, React), consulte o
-> context7 em vez da memória; cite a versão no pedido para casar a doc certa.
+> **context7 MCP**: para API/versão atual de uma lib (EF Core, xUnit, React), consulte o context7 em vez da memória; cite a versão no pedido para casar a doc certa.
 
 ## Regras gerais (detalhe em `rules/`)
 - **Implementação**: unidades pequenas, 1 comportamento por tarefa. Sem one-shot hero.

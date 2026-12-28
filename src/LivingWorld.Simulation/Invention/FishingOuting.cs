@@ -27,7 +27,7 @@ public static class FishingOuting
 
     /// <summary>As horas de hoje da pessoa: quem tem emprego pesca depois do turno.</summary>
     private static int FreeToday(WorldState world, Npc npc) =>
-        npc.Employer is null ? world.InventionRules!.FreeHoursIdle : world.InventionRules!.FreeHoursEmployed;
+        InventionSystem.FreeHours(world, npc, world.InventionRules!);
 
     private static int SpentToday(WorldState world, in Fisher f) =>
         f.Day == world.CurrentDate.TotalHours / world.Calendar.HoursPerDay ? f.HoursToday : 0;
@@ -52,14 +52,14 @@ public static class FishingOuting
         var f = list[i];
         if (f.HoursLeft <= 0 || npc.Household is not { } h || h.Value != f.HouseholdId || SpentToday(world, f) >= FreeToday(world, npc)) return false;
         int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
-        if (hour >= world.StreetRules.BuildDaylightEndHour || hour < (npc.Employer is null ? hpd / 4 : hpd / 2)) return false;
+        if (hour >= world.StreetRules.BuildDaylightEndHour || hour < (world.HasWork(npc) ? hpd / 2 : hpd / 4)) return false;
         long now = world.CurrentDate.TotalHours;
         if (npc.HungerAt(now) < world.StreetRules.HelperNeedFloor || npc.ThirstAt(now) < world.StreetRules.HelperNeedFloor) return false;
         if (world.FindHousehold(h) is not { IsHomeless: false } home
             || world.EconomyRules.FoodIn(home.Stock) >= (long)home.Members.Count * world.Calendar.DaysPerMonth
             || WaterFetch.HomeNeedsWater(world, npc) || !WeatherNow.OutdoorWorkable(world, new CellCoord(f.X, f.Y))) return false;
         if (Gear.IsHome(world, npc, home) && !HasCraft(world, npc, f.HouseholdId, atHome: true)) return false; // alguém da casa está com a peça
-        if (npc.Employer is null) return true;
+        if (!world.HasWork(npc)) return true;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         return Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)))
             is not (Domain.Behavior.ActionType.Work or Domain.Behavior.ActionType.Sleep);
