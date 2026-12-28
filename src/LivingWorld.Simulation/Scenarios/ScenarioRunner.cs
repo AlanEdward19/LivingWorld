@@ -357,7 +357,7 @@ public static partial class ScenarioRunner
     [
         // AD-135: chances por dia; uma ninhada de lobo por ano (fim do inverno), coelho em ninhadas de ~30 dias na primavera e verão
         new("wolf", HungerDecayPerTick: 0.5, ReproduceEnergyThreshold: 60, ReproduceRadius: 3, ReproduceProbability: 0.05, PredatorOf: "rabbit", PredationProbability: 0.25, BreedStartMonth: 1, BreedEndMonth: 2, GestationDays: 300, LitterSize: 2, AnnualMortality: 0.25, HuntsOnlyWhenHungry: true, WandersWhenHungry: true),
-        new("rabbit", HungerDecayPerTick: 0.35, ReproduceEnergyThreshold: 50, ReproduceRadius: 2, ReproduceProbability: 0.1, PredatorOf: null, PredationProbability: 0, Diet: AnimalSpeciesRules.FloraDiet, ForageRadius: 2, MealEnergy: 25, GrazeStageCost: 500, BreedStartMonth: 2, BreedEndMonth: 8, GestationDays: 30, LitterSize: 3, AnnualMortality: 0.6, WandersWhenHungry: true),
+        new("rabbit", HungerDecayPerTick: 0.35, ReproduceEnergyThreshold: 50, ReproduceRadius: 2, ReproduceProbability: 0.1, PredatorOf: null, PredationProbability: 0, Diet: AnimalSpeciesRules.FloraDiet, ForageRadius: 2, MealEnergy: 26, GrazeStageCost: 500, BreedStartMonth: 2, BreedEndMonth: 8, GestationDays: 30, LitterSize: 3, AnnualMortality: 0.6, WandersWhenHungry: true),
     ];
 
     /// <summary>Espécies vegetais do cenário medieval default — trigo alinhado ao
