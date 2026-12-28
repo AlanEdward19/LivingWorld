@@ -87,3 +87,9 @@ func test_furniture_and_floors_have_relief_that_the_options_turn_off() -> void:
 	check(not floor_material.normal_enabled and not cloth.normal_enabled, "desligado, some na hora")
 	Levels.restore({})
 	check(floor_material.normal_enabled, "e volta")
+
+
+func test_far_away_no_surface_reads_the_texture() -> void:
+	for code: String in [preload("res://Scenes/render/solid_material.gd").shader().code, preload("res://Scenes/render/terrain_surface.gd").SHADER]:
+		check(code.contains("detail_seen(") and code.contains("if (seen > 0.0)"), "de longe a textura não é lida")
+	check(Detail.chunk().contains("ROUGHS[%d]" % Detail.LAYERS), "e a aspereza de longe é a média da camada")
