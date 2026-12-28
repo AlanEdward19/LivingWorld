@@ -735,4 +735,7 @@ public enum WorldEventKind
 
     /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
     ChildFound,
+
+    /// <summary>#178: alguém caiu de uma peça que o levava pelo ar — payload: <c>npcId|designId|altura em mm|dano|morto ou ferido</c>.</summary>
+    FlightFell,
 }

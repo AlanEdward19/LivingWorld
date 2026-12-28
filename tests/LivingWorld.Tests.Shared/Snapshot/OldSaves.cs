@@ -1,5 +1,9 @@
 using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Snapshot;
 
 namespace LivingWorld.Tests.Shared.Snapshot;
 
@@ -17,10 +21,56 @@ public static class OldSaves
     /// O <c>.txt</c> traz o hash, o lugar, o céu de 400 dias e a queda da pedra do dia 45, como aquele código os dava.</summary>
     public const string SkyOverTheSea = "sky-over-the-sea";
 
-    public static WorldState Open(string name)
+    public static WorldState Open(string name) => WorldSnapshot.Deserialize(Text(name));
+
+    /// <summary>O arquivo como foi gravado.</summary>
+    public static string Text(string name)
     {
         using var gz = new GZipStream(File.OpenRead(PathOf(name + ".json.gz")), CompressionMode.Decompress);
-        return WorldSnapshot.Deserialize(new StreamReader(gz).ReadToEnd());
+        return new StreamReader(gz).ReadToEnd();
+    }
+
+    /// <summary>#175: o hash que um mundo gravado antes de a tecnologia por cidade sair tem de dar depois de aberto: o do mundo refeito como estava,
+    /// só com o que ele mesmo guardou (<see cref="WorldState.LegacyCityTechnology"/>). Prova que a conversão não apaga nada e que um campo novo que
+    /// aparecesse ao abrir é visto.</summary>
+    public static string HashBeforeConversion(WorldState opened) => LegacyTechnology.SavedHashOf(Restored(opened))!;
+
+    private static JsonObject Restored(WorldState opened)
+    {
+        var tree = SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(opened))!.AsObject());
+        var legacy = JsonNode.Parse(opened.LegacyCityTechnology!)!.AsObject();
+        tree.Remove(nameof(WorldState.LegacyCityTechnology));
+        tree.Remove("PavingRules");
+        tree["EmergenceRules"] = legacy["EmergenceRules"]!.DeepClone();
+        foreach (var e in tree["PendingEvents"]!.AsArray())
+            if (e!["SystemName"]!.GetValue<string>() == LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem.SystemName) e["SystemName"] = "tech-discovery";
+        PutBack(tree, "Technologies");
+        PutBack(tree, "PendingEvents");
+        if (legacy["Prototypes"] is not null)
+        {
+            PutBack(tree["Invention"]!.AsObject(), "Prototypes");
+            var ledger = tree["Invention"].Deserialize<LivingWorld.Simulation.Invention.InventionLedger>(WorldSnapshot.SnapshotJsonOptions);
+            tree["Invention"] = JsonSerializer.SerializeToNode(ledger, WorldSnapshot.SnapshotJsonOptions); // o campo de volta no lugar dele
+        }
+
+        return tree;
+
+        void PutBack(JsonObject owner, string name)
+        {
+            if (legacy[name] is not JsonArray taken) return;
+            var rows = owner[name] as JsonArray;
+            if (rows is null) owner[name] = rows = [];
+            foreach (var row in taken) rows.Insert(row!["At"]!.GetValue<int>(), row["Row"]!.DeepClone());
+        }
+    }
+
+    /// <summary>O mesmo para um mundo de hoje, dadas as regras antigas que ele teria (<paramref name="emergence"/>).</summary>
+    public static string HashWithOldTechnology(WorldState world, JsonNode emergence)
+    {
+        var tree = SnapshotStringInterning.Resolve(JsonNode.Parse(WorldSnapshot.Serialize(world))!.AsObject());
+        tree.Remove("PavingRules");
+        tree["EmergenceRules"] = emergence.DeepClone();
+        return LegacyTechnology.SavedHashOf(tree)!;
     }
 
     public static string PathOf(string file)

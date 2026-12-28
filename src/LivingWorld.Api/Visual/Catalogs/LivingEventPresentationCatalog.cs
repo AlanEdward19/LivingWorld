@@ -145,6 +145,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.DraftAnimalBorn] = "Nasceu um animal de tração",
             [WorldEventKind.DraftAnimalDied] = "Morreu um animal de tração",
             [WorldEventKind.DraftAnimalSold] = "Uma casa vendeu um animal de tração",
+            [WorldEventKind.FlightFell] = "Alguém caiu ao tentar ir pelo ar",
             [WorldEventKind.LeavingsCollected] = "Alguém recolheu o que outra pessoa deixou no caminho ao morrer",
             [WorldEventKind.PropertyTransferred] = "Uma casa, uma terra ou uma cota mudou de dono", // #171
             [WorldEventKind.HouseOccupied] = "Uma família passou a morar numa casa",

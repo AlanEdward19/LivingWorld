@@ -50,6 +50,7 @@ public class OptimizationEquivalenceTests
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
+    // #175: canônico e volátil regravados de propósito: as regras da tecnologia por cidade saíram do estado e entraram as de calçar (`PavingRules`); a vida da vila é a mesma
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
     [InlineData(2UL, "c92d8fe61720d6823df9f3fb08d052c338e5038c588e252d5f835a4c3eda8cf9", "ec88ccef516a81164aa126c8304c1f515dbb45c836422c0847bebc0f7e68f0d8")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(

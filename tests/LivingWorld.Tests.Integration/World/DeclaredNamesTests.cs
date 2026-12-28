@@ -203,10 +203,11 @@ public sealed class DeclaredNamesTests : IDisposable
         byte[] block = File.ReadAllBytes(saves + ".lwsnap");
         Assert.DoesNotContain("DeclaredNames", System.Text.Encoding.Latin1.GetString(block), StringComparison.Ordinal);
 
-        var world = PositionalSnapshot.DecodeFull(block);
+        // gravado também antes de a tecnologia por cidade sair (#175): o hash da época se confere no que se leu, e o mundo já vem convertido
+        var world = PositionalSnapshot.Decode(block, 0, null, _ => null, out var _, out string? savedHash);
 
         Assert.Null(world.DeclaredNames);
-        Assert.Equal(File.ReadAllLines(saves + ".txt")[1], WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(File.ReadAllLines(saves + ".txt")[1], savedHash);
         Assert.Null(PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(world, out _)).DeclaredNames);
     }
 

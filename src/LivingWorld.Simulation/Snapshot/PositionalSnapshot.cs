@@ -153,11 +153,18 @@ public static class PositionalSnapshot
     /// <summary>Reconstrói o mundo de uma linha gravada: bloco completo, ou diff sobre a base que <paramref name="loadBase"/>
     /// entrega pelo tick. Devolve também a base em memória, para o próximo diff continuar a cadeia.</summary>
     public static WorldState Decode(
-        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, out SnapshotBase snapshotBase)
+        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, out SnapshotBase snapshotBase) =>
+        Decode(data, tick, baseTick, loadBase, out snapshotBase, out _);
+
+    /// <summary>O mesmo, e <paramref name="savedHash"/>: nulo, ou, se o mundo foi gravado com regras que já saíram (#175), o hash dele como
+    /// estava gravado. O mundo devolvido já é o convertido e tem outro hash.</summary>
+    public static WorldState Decode(
+        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, out SnapshotBase snapshotBase, out string? savedHash)
     {
         if (baseTick is null)
         {
             var tree = DecodeTree(data, KindFull);
+            savedHash = Scenarios.LegacyTechnology.SavedHashOf(tree);
             var full = WorldSnapshot.FromNode(tree);
             snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(tree), tick, full);
             return full;
@@ -166,16 +173,19 @@ public static class PositionalSnapshot
         var baseData = loadBase(baseTick.Value)
             ?? throw new InvalidDataException($"base do snapshot no tick {baseTick} não encontrada");
         var baseTree = DecodeTree(baseData, KindFull);
-        var world = WorldSnapshot.FromNode(SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta)));
+        var merged = SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        savedHash = Scenarios.LegacyTechnology.SavedHashOf(merged);
+        var world = WorldSnapshot.FromNode(merged);
         snapshotBase = new SnapshotBase(SnapshotFingerprint.Of(baseTree), baseTick.Value, world);
         return world;
     }
 
     /// <summary>Abre uma linha derivada (ADR-0068): reconstrói o mundo gravado, com <paramref name="rewrite"/> trocando a identidade dele
     /// (ramo, seed, linhagem) antes de montar. A base devolvida é a <b>da mãe</b>: a primeira gravação da filha é um diff sobre ela, e o
-    /// disco só paga pelo que divergiu.</summary>
+    /// disco só paga pelo que divergiu. <paramref name="converted"/>: a mãe foi gravada com regras que já saíram (#175) e a filha nasce
+    /// convertida; a base não serve para ela.</summary>
     public static WorldState DecodeFork(
-        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, Action<JsonObject> rewrite, out SnapshotBase snapshotBase)
+        byte[] data, long tick, long? baseTick, Func<long, byte[]?> loadBase, Action<JsonObject> rewrite, out SnapshotBase snapshotBase, out bool converted)
     {
         var baseData = baseTick is { } at
             ? loadBase(at) ?? throw new InvalidDataException($"base do snapshot no tick {at} não encontrada")
@@ -183,6 +193,7 @@ public static class PositionalSnapshot
         var baseTree = DecodeTree(baseData, KindFull);
         var fingerprint = SnapshotFingerprint.Of(baseTree);
         var tree = baseTick is null ? baseTree : SnapshotTreeDiff.Apply(baseTree, DecodeTree(data, KindDelta));
+        converted = Scenarios.LegacyTechnology.SavedHashOf(tree) is not null;
         rewrite(tree);
         var world = WorldSnapshot.FromNode(tree);
         snapshotBase = new SnapshotBase(fingerprint, baseTick ?? tick, world);

@@ -8,10 +8,10 @@ using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Cities.Wells;
 
-/// <summary>#194: saber cavar um poço entra pelo sistema de tecnologia que já existe, como a técnica de calçar: a cidade cujas casas gastam
+/// <summary>#194: saber cavar um poço entra pelo mesmo sistema da técnica de calçar (<see cref="LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem"/>, #175): a cidade cujas casas gastam
 /// com água mais do que um poço custa e que tem alguém hábil tenta o primeiro (obra da cidade, com horas a mais de tentativa e erro);
 /// pronto, nasce a tecnologia de categoria <see cref="Category"/>, que se espalha às cidades da mesma cultura por vínculo. Com o eixo de
-/// habilidade alto, a cidade sabe também levar a água por cano (o chafariz). Sem a emergência ligada, ninguém descobre: não há poço.</summary>
+/// habilidade alto, a cidade sabe também levar a água por cano (o chafariz). Sem o bloco <c>Paving</c> ligado, ninguém descobre: não há poço.</summary>
 public static class WellTechnique
 {
     public const string Category = "well";
@@ -32,7 +32,7 @@ public static class WellTechnique
 
     private static bool Master(WorldState world, CityId city)
     {
-        double min = world.EmergenceRules.MinSkill;
+        double min = world.PavingRules.MinSkill;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.City != city) continue;
@@ -46,7 +46,7 @@ public static class WellTechnique
     internal static void Tick(WorldState world, TickContext ctx, Dictionary<CityId, List<Npc>> residents)
     {
         if (!WellSystem.On(world)) return;
-        var rules = world.EmergenceRules;
+        var rules = world.PavingRules;
         long year = ctx.CurrentTick / world.Calendar.HoursPerYear;
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
@@ -62,7 +62,7 @@ public static class WellTechnique
             var rng = ctx.OneShot($"well-{city.Id.Value}-{year}");
             int max = rules.AxisMax;
             int[] levels = [(int)Math.Min(max, plan.Net / Math.Max(1, plan.Cost)), (int)Math.Min(max, skill * max / 100.0), Math.Min(max, plan.DepthM * max / 12)];
-            var axes = new int[rules.AxisCount];
+            var axes = new int[levels.Length];
             for (int i = 0; i < axes.Length; i++)
                 axes[i] = Math.Clamp(levels[i % levels.Length] + (int)Math.Floor(rng.NextDouble() * 5) - 2, 0, max);
             WellWorks.Open(world, ctx, city, plan, prototype: $"{people[0].Culture.Id.ToString(CultureInfo.InvariantCulture)}|{string.Join('.', axes)}");
@@ -77,6 +77,6 @@ public static class WellTechnique
         var adopter = world.FindActiveCity(city)?.Id ?? city;
         if (SkillAxis(world, adopter) >= 0) return; // aprendeu de outra cidade enquanto cavava
         world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, city, null, [adopter]));
-        ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{city.Value}|{culture.Id}|{vector.Key}|", sourceSystem: "tech-discovery");
+        ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{city.Value}|{culture.Id}|{vector.Key}|", sourceSystem: LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem.SystemName);
     }
 }

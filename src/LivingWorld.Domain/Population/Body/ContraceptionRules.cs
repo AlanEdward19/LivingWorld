@@ -11,6 +11,8 @@ public sealed record ContraceptionRules
 
     public string Category { get; init; } = FertilityControlCategory;
     public double MaxEfficacy { get; init; } = 0.95;
+    /// <summary>Teto de cada eixo do vetor da técnica (a eficácia é a média dos eixos sobre ele).</summary>
+    public int AxisMax { get; init; } = 7;
     public double UseShare { get; init; } = 0.5;
     public int DesiredChildren { get; init; } = 2;
 

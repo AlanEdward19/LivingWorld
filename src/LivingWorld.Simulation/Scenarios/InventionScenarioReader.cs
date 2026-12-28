@@ -7,11 +7,11 @@ namespace LivingWorld.Simulation.Scenarios;
 
 /// <summary>Lê o bloco <c>Invention</c> do cenário, o mesmo para o arquivo e para o pacote (#106). AD-141: ligada por padrão, com as regras do
 /// cenário de código (AD-149); <c>{"Enabled": false}</c> desliga (valor nulo). #176: <c>Cargo</c> liga a carga como coisa física (tampa,
-/// material, peixe); #179: <c>Haul</c> pede <c>Cargo</c> e liga piso, tração animal, frete e desgaste; #177: <c>Chemistry</c> declara a
+/// material, peixe); #179: <c>Haul</c> pede <c>Cargo</c> e liga piso, tração animal, frete e desgaste; #178: <c>Air</c> liga ir pelo ar; #177: <c>Chemistry</c> declara a
 /// química da natureza, contra as doenças do cenário; #187: <c>Signals</c> liga a informação à distância; ausentes = como antes.</summary>
 internal static class InventionScenarioReader
 {
-    private static readonly string[] Known = ["Enabled", "Cargo", "Haul", "Chemistry", "Signals"];
+    private static readonly string[] Known = ["Enabled", "Cargo", "Haul", "Air", "Chemistry", "Signals"];
 
     public static Result<InventionRules?> Read(JsonNode? node, DiseaseRules diseases)
     {
@@ -21,6 +21,9 @@ internal static class InventionScenarioReader
         var haul = HaulRulesReader.Read(node?["Haul"], cargo.Value is not null);
         if (!haul.IsSuccess) return Result<InventionRules?>.Fail(haul.Error!);
         if (cargo.Value is { } on) rules = on.ApplyTo(rules) with { Haul = haul.Value };
+        var air = AirRulesReader.Read(node?["Air"], ScenarioRunner.DefaultInventionRules);
+        if (!air.IsSuccess) return Result<InventionRules?>.Fail(air.Error!);
+        if (air.Value is { } aloft) rules = rules with { Air = aloft };
         var chemistry = ChemistryScenarioBlock.ReadBlock(node?["Chemistry"], diseases);
         if (!chemistry.IsSuccess) return Result<InventionRules?>.Fail(chemistry.Error!);
         rules = rules with { Chemistry = chemistry.Value };

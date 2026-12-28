@@ -76,11 +76,10 @@ public sealed class PavingWorksSystem : ISimulationSystem
     }
 }
 
-/// <summary>A técnica de calçar (AD-176) entra pelo sistema de tecnologia que já existe (<c>TechDiscoverySystem</c>): numa cidade
+/// <summary>A técnica de calçar (AD-176) é descoberta uma vez por ano (<see cref="PavingTechniqueSystem"/>): numa cidade
 /// com <see cref="LivingWorld.Domain.Cities.StreetRules.PavingDirtCells"/> células de terra batida (a rua que a lama e o pó
-/// atrapalham) e alguém hábil (<see cref="EmergenceRules.MinSkill"/>), abre o primeiro trecho de teste; ao concluir, nasce a
-/// tecnologia de categoria <see cref="Category"/> adotada por ela, que se espalha às cidades da mesma cultura por vínculo, como a
-/// de mobilidade. Calça com cascalho; com o eixo de habilidade a partir de
+/// atrapalham) e alguém hábil (<see cref="LivingWorld.Domain.Cities.PavingRules.MinSkill"/>), abre o primeiro trecho de teste; ao concluir, nasce a
+/// tecnologia de categoria <see cref="Category"/> adotada por ela, que se espalha às cidades da mesma cultura por vínculo. Calça com cascalho; com o eixo de habilidade a partir de
 /// <see cref="LivingWorld.Domain.Cities.StreetRules.StoneSkillAxis"/>, com pedra.</summary>
 public static class PavingTechnique
 {
@@ -105,7 +104,7 @@ public static class PavingTechnique
         HashSet<string> pendingPayloads, string systemName)
     {
         if (!world.StreetsOn) return;
-        var rules = world.EmergenceRules;
+        var rules = world.PavingRules;
         var ground = world.Ground!;
         long year = ctx.CurrentTick / world.Calendar.HoursPerYear;
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
@@ -130,7 +129,7 @@ public static class PavingTechnique
             var rng = ctx.OneShot($"paving-{city.Id.Value}-{year}");
             int max = rules.AxisMax;
             int[] levels = [Math.Min(max, dirt * max / (4 * Math.Max(1, world.StreetRules.PavingDirtCells))), (int)Math.Min(max, bestSkill * max / 100.0), max / 2];
-            var axes = new int[rules.AxisCount];
+            var axes = new int[levels.Length];
             for (int i = 0; i < axes.Length; i++)
                 axes[i] = Math.Clamp(levels[i % levels.Length] + (int)Math.Floor(rng.NextDouble() * 5) - 2, 0, max);
             var culture = LivingWorld.Simulation.Cultures.CultureMechanic.DominantOf(world, city.Id, people[0].Culture);
@@ -155,6 +154,6 @@ public static class PavingTechnique
         var adopter = world.FindActiveCity(cityId)?.Id ?? cityId;
         if (BestSurface(world, adopter) != GroundSurface.None) return;
         world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]));
-        ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|", sourceSystem: "tech-discovery");
+        ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|", sourceSystem: PavingTechniqueSystem.SystemName);
     }
 }

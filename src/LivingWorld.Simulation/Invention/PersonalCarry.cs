@@ -55,20 +55,19 @@ public static class PersonalCarry
 
     /// <summary>Mais de uma hora entre a casa e <paramref name="cell"/> (de lá para casa, ou de casa para lá se
     /// <paramref name="outbound"/>). AD-151/157: a mesma pergunta volta várias vezes (ao acordar, ao comer, ao escolher onde comer,
-    /// ao sair); a resposta só muda com o lugar da casa, as peças da casa (embarcação) ou a tecnologia de caminho da cidade, e fica
+    /// ao sair); a resposta só muda com o lugar da casa, ou as peças da casa (embarcação), e fica
     /// guardada até um deles mudar (antes, só na hora: 30% das perguntas refaziam a conta). Chave inteira (casa, célula, sentido).
     /// Só memória: não entra no snapshot nem no hash.</summary>
     private static bool FarFromHome(WorldState world, Npc npc, Household home, CellCoord cell, bool outbound)
     {
         var memo = world.Invention!.ReachMemo;
         long touches = world.Invention.Touches;
-        int bonus = Mobility.BonusPct(world, npc.City);
         int craft = world.InventionRules!.Cargo is null ? 0 : Gear.CraftOf(world, npc, home.Id.Value).SpeedMmS; // #176: a resposta muda com quem tem a embarcação
         long id = home.Id.Value;
         bool keyed = id is >= 0 and < (1L << 29);
         long key = ((outbound ? 1L : 0L) << 61) | (id << 32) | ((long)(ushort)cell.X << 16) | (ushort)cell.Y;
         if (keyed && memo.TryGetValue(key, out var known) && known.Home == home.Location && known.City == npc.City
-            && known.Touches == touches && known.Bonus == bonus && known.Craft == craft)
+            && known.Touches == touches && known.Craft == craft)
             return known.Out;
         // AD-180: "longe" é distância, não o chão do dia; AD-187: sem buscar a rota quando o piso dela já passa de uma hora
         bool far = outbound
@@ -76,7 +75,7 @@ public static class PersonalCarry
             : Mobility.FartherThan(world, npc, cell, home.Location, 1.0, 1);
         if (!keyed) return far;
         if (memo.Count >= 8192) memo.Clear();
-        memo[key] = new ReachKnown(home.Location, npc.City, touches, bonus, far, craft);
+        memo[key] = new ReachKnown(home.Location, npc.City, touches, far, craft);
         return far;
     }
 
