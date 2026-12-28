@@ -34,10 +34,14 @@ uniform float detail_on = 0.0; // 0 até a textura ficar pronta (ou desligado na
 global uniform float lw_wet; // 0 seco, 1 chão e paredes molhados (o tempo do motor)
 global uniform float lw_snow; // 0..1, a neve que o motor diz no chão
 const float SCALES[LAYER_COUNT] = float[](SCALE_LIST);
-// de longe o detalhe some antes de virar granulado: cheio até um ponto da textura por ponto da tela, nada a partir de cinco
-vec4 calm(vec4 d, vec2 per_x, vec2 per_y) {
-	float wide = max(max(abs(per_x.x), abs(per_x.y)), max(abs(per_y.x), abs(per_y.y)));
-	return mix(d, vec4(0.5, 0.5, 0.5, d.a), smoothstep(0.007, 0.04, wide));
+const float ROUGHS[LAYER_COUNT] = float[](ROUGH_LIST);
+// quanto do detalhe se vê com `spread` voltas da textura por ponto da tela: cheio até um ponto por ponto, nada a partir de seis. Quem
+// recebe 0 não lê a textura: na cidade vista de cima o relevo não custa nada
+float detail_seen(vec3 per_x, vec3 per_y, float scale) {
+	return 1.0 - smoothstep(0.007, 0.045, max(length(per_x), length(per_y)) * scale);
+}
+vec4 calm(vec4 d, float seen, float rough) {
+	return mix(vec4(0.5, 0.5, 0.5, rough), d, seen);
 }
 // a base da superfície: `side` na horizontal, `rise` subindo a parede ou a água do telhado
 void surface_axes(vec3 n, out vec3 side, out vec3 rise) {
@@ -55,7 +59,11 @@ static var _images: Array[Image] = []
 
 ## O pedaço de shader com os números daqui.
 static func chunk() -> String:
-	return CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", ", ".join(SCALES.map(func(v: float) -> String: return "%d.0 / 1000.0" % roundi(v * 1000.0))))
+	return CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", _numbers(SCALES)).replace("ROUGH_LIST", _numbers(ROUGH.map(func(v: Vector2) -> float: return (v.x + v.y) * 0.5)))
+
+
+static func _numbers(list: Array) -> String:
+	return ", ".join(list.map(func(v: float) -> String: return "%d.0 / 1000.0" % roundi(v * 1000.0)))
 
 
 ## `material` passa a usar as camadas (lisas enquanto não há textura) e as recebe quando ficarem prontas.

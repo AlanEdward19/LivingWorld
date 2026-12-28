@@ -88,13 +88,27 @@ static func eye(app: Node, arg: String) -> void:
 			var free := 0.0
 			while free < 30.0 and not houses.has(Grid.to_cell(at + way * (free + 0.5))):
 				free += 0.5
-			if free > longest:
-				longest = free
+			var worth := minf(free, 14.0) + 2.0 * _people(app, Grid.to_cell(at + way * minf(free, 7.0)), 4.0)
+			if free > 5.0 and worth > longest:
+				longest = worth
 				hold.aim = at + way * 10.0 + Vector3.UP * Grid.units(1.0)
 		hold.spot = Vector3(at.x, at.y + high, at.z)
 		hold.aim = Vector3(hold.aim.x, hold.spot.y - 0.5, hold.aim.z)
 	app.add_child(hold)
 	print("eye: ", parts[0], " célula=", cell, " olho=", hold.spot)
+
+
+static func _wet(app: Node, cell: Vector2i) -> bool:
+	return app.store.rivers.has(cell) or int(app.store.terrain.get(cell, -1)) == WATER
+
+
+static func _people(app: Node, cell: Vector2i, reach: float) -> int:
+	var count := 0
+	for id in app.world_view.npc_nodes:
+		var body: Node3D = app.world_view.npc_nodes[id]
+		if body.visible and Vector2(body.position.x - cell.x, body.position.z - cell.y).length() < reach:
+			count += 1
+	return count
 
 
 static func _clear(houses: Dictionary, from: Vector3, to: Vector3) -> bool:
@@ -110,6 +124,7 @@ static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
 		return Vector2i(int(kind.get_slice(";", 0)), int(kind.get_slice(";", 1)))
 	var best := center
 	var most := -INF
+	var houses: Dictionary = app.world_view._house_cells()
 	for y in range(center.y - REACH, center.y + REACH + 1):
 		for x in range(center.x - REACH, center.x + REACH + 1):
 			var cell := Vector2i(x, y)
@@ -117,8 +132,15 @@ static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
 				continue
 			var worth := -0.02 * Vector2(cell - center).length()
 			match kind:
-				"lake", "forest":
-					var id := WATER if kind == "lake" else WOODS
+				"lake":
+					if not _wet(app, cell):
+						continue
+					for dy in range(-3, 4):
+						for dx in range(-3, 4):
+							var near := cell + Vector2i(dx, dy)
+							worth += (1.0 if _wet(app, near) else 0.0) - (3.0 if houses.has(near) or app.store.roads.has(near) else 0.0)
+				"forest":
+					var id := WOODS
 					if int(app.store.terrain[cell]) != id:
 						continue
 					for dy in range(-3, 4):
@@ -128,6 +150,7 @@ static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
 					worth += Grid.lift_of(cell) * 10.0
 				"street":
 					worth += float(app.store.roads[cell].users) if app.store.roads.has(cell) else -1000.0
+					worth += 10.0 * _people(app, cell, 9.0) # onde há gente à vista
 			if worth > most:
 				most = worth
 				best = cell

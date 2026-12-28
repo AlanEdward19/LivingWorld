@@ -7,7 +7,7 @@ extends RefCounted
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const STEP := 0.03 ## diferença de cor (0..1) abaixo da qual o céu de luz fica como está
-const SHARE := 0.6 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
+const SHARE := 0.45 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
 const EASE_SECONDS := 1.6 ## a troca de paleta
 const WIDTH := 16
 
@@ -83,7 +83,7 @@ func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.Z
 	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
 	var lit: Vector3 = look.ground_light
-	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.85) * lit * 0.45, "star_dir": look.star_dir}
+	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.85) * lit * 0.9, "star_dir": look.star_dir}
 	next["gain"] = level_gain(next, ambient)
 	var moved := _shown.is_empty()
 	for key: String in next:

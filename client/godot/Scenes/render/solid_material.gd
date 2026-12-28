@@ -34,13 +34,16 @@ void fragment() {
 	vec3 col = paint;
 	float rough = 0.9;
 	float snow = open_sky * lw_snow * smoothstep(0.3, 0.75, wnormal.y);
-	if (detail_on > 0.5) {
+	float scale = SCALES[int(layer)];
+	float seen = detail_seen(dFdx(wpos), dFdy(wpos), scale) * detail_on;
+	rough = mix(0.9, ROUGHS[int(layer)], detail_on);
+	if (seen > 0.0) {
 		vec3 n = normalize(wnormal);
 		vec3 side;
 		vec3 rise;
 		surface_axes(n, side, rise);
-		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * SCALES[int(layer)];
-		vec4 d = calm(texture(detail, vec3(uv, layer)), dFdx(uv), dFdy(uv));
+		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * scale;
+		vec4 d = calm(textureGrad(detail, vec3(uv, layer), dFdx(uv), dFdy(uv)), seen, rough);
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

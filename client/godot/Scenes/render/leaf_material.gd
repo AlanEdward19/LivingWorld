@@ -46,12 +46,16 @@ void fragment() {
 		vec4 big = textureGrad(detail, vec3(uv * m + seed, CLUMP), step_x * m, step_y * m);
 		m = vec2(2.0, 0.8);
 		float ragged = textureGrad(detail, vec3(uv * m + seed, TUFT), step_x * m, step_y * m).b - 0.5;
+		float near = 1.0 - smoothstep(0.02, 0.10, fwidth(wpos.y) * 1.6); // de longe os andares somem antes de virar listra
+		float tier = 0.5; // os andares da folhagem: ponta clara em cima, sombra embaixo
+		vec4 d = vec4(0.5);
+		if (near > 0.0) { // de longe só os tufos largos contam: metade das leituras
 		float wide = textureLod(detail, vec3(uv * vec2(1.0, 0.21) + seed, CLUMP), 3.0).b - 0.5; // o galho comprido e o curto: nenhum andar dá a volta reto
 		float floors = wpos.y * 1.6 + wide * 2.2 + (big.b - 0.5) * 0.8 + seed * 7.0;
-		float near = 1.0 - smoothstep(0.02, 0.10, fwidth(wpos.y) * 1.6); // de longe os andares somem antes de virar listra
-		float tier = 0.5 + 0.5 * sin(floors * 6.2831853); // os andares da folhagem: ponta clara em cima, sombra embaixo
+		tier = 0.5 + 0.5 * sin(floors * 6.2831853);
 		m = vec2(8.0, 2.7);
-		vec4 d = textureGrad(detail, vec3(uv * m, CLUMP), step_x * m, step_y * m);
+		d = mix(d, textureGrad(detail, vec3(uv * m, CLUMP), step_x * m, step_y * m), smoothstep(0.0, 0.3, near));
+		}
 		vec2 slope = (big.rg + d.rg - 1.0) * 2.2;
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
