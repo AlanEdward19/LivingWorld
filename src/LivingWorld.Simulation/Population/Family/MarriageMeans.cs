@@ -88,11 +88,14 @@ public static class MarriageMeans
         if (world.FamilyRules.Marriage is null || !world.EconomyRules.Enabled) return true;
         MarriageCustom ca = CustomOf(world, a)!, cb = CustomOf(world, b)!;
         bool settled = Holdings.HoldsOwnHome(world, a) || Holdings.HoldsOwnHome(world, b);
-        if ((ca.Income || cb.Income) && a.Employer is null && b.Employer is null && !settled) return false;
+        if ((ca.Income || cb.Income) && !Earns(world, a) && !Earns(world, b) && !settled) return false;
         long need = Need(world, a, b, settled, round);
         long have = a.Wallet.Amount + b.Wallet.Amount;
         return have >= need || have + DowryOf(world, a, round) + DowryOf(world, b, round) >= need;
     }
+
+    /// <summary>Tem trabalho: o da equipe de um local ou o do livro de carreiras (#694: o emprego fora do mapa não põe ninguém na equipe do prédio).</summary>
+    private static bool Earns(WorldState world, Npc npc) => world.HasWork(npc);
 
     /// <summary>O que falta ao casal para montar casa, dito a quem um jogador conduz; nulo se não falta nada (ou se não há do que viver, que é outra recusa).</summary>
     internal static string? WhatIsMissing(WorldState world, Npc a, Npc b)

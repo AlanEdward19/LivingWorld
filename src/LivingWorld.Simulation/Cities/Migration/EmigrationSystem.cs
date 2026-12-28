@@ -84,7 +84,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     internal static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now, bool leavesJob = false)
     {
         if (world.IsHeld(npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) return false; // #165/#151: nem o preso nem quem depende de cuidado
-        if (npc.Service is not null || (!leavesJob && (npc.Employer is not null || world.Careers?.JobOf(npc.Id.Value) is not null)) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
+        if (npc.Service is not null || (!leavesJob && world.HasWork(npc)) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
         if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult) return false;

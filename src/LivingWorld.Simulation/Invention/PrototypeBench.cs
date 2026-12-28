@@ -189,7 +189,7 @@ public static class PrototypeBench
         if (Of(world, npc) is not { } work) return false;
         int hour = world.CurrentDate.Hour, end = work.Steps[0].Indoors ? world.InventionRules!.BenchIndoorEndHour : world.StreetRules.BuildDaylightEndHour;
         if (hour < world.Calendar.HoursPerDay / 4 || hour >= end || BlockedBy(world, npc, work) is not null) return false;
-        if (npc.Employer is null) return true;
+        if (!world.HasWork(npc)) return true;
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         return Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, stage) is not (ActionType.Work or ActionType.Sleep);

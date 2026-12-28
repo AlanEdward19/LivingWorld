@@ -28,7 +28,7 @@ public static class HouseholdMeans
     public static double OfCouple(WorldState world, Npc a, Npc b)
     {
         var rules = world.FamilyRules.Pressure ?? PopulationPressureRules.Measured;
-        double earner = a.Employer is not null || b.Employer is not null ? 1 : 0;
+        double earner = world.HasWork(a) || world.HasWork(b) ? 1 : 0;
         double needed = rules.MarriageSavingsMonths * MonthlyCostPerPerson(world) * 2;
         double savings = Math.Clamp((a.Wallet.Amount + b.Wallet.Amount) / needed, 0, 1);
         return rules.MarriageEarnerShare * earner + (1 - rules.MarriageEarnerShare) * savings;
@@ -56,7 +56,7 @@ public static class HouseholdMeans
     {
         double weight = world.FamilyRules.Pressure?.FirstBirthMeansWeight ?? 0;
         if (weight <= 0 || !world.EconomyRules.Enabled || (mother.Reproduction?.Parity ?? 0) > 0) return 1;
-        if (mother.Employer is not null || father.Employer is not null) return 1;
+        if (world.HasWork(mother) || world.HasWork(father)) return 1;
         double means = OfCouple(world, mother, father);
         long food = household is null ? 0 : world.EconomyRules.FoodIn(household.Stock);
         double pantry = Math.Clamp(food / (double)(Math.Max(1, household?.Members.Count ?? 1) * world.Calendar.DaysPerMonth), 0, 1);

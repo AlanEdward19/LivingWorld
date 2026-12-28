@@ -108,7 +108,7 @@ public static class HomeRepair
         HashSet<long>? waiting = null;
         foreach (var house in houses.ToList())
         {
-            if (house.PartTrip is { } stale && nowMs > stale.BackMs) // #430: a volta que não chegou (quem foi morreu ou mudou de casa no caminho): a ida acaba, a casa volta a poder buscar a peça
+            if (house.PartTrip is { } stale && nowMs - stale.BackMs > WorldMillis.PerHour) // #694: com a folga de uma passada (de hora em hora ela corre antes da volta de minutos atrás, e a peça nunca chegava); #430: a volta que não chegou (quem foi morreu ou mudou de casa no caminho): a ida acaba, a casa volta a poder buscar a peça
             {
                 house.PartTrip = null;
                 world.FoodLedger().PartsOut--;

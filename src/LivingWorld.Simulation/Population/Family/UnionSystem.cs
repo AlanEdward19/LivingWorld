@@ -270,7 +270,7 @@ public sealed class UnionSystem : ISimulationSystem
         double discontent = (rules.LoveLostBelow - love) / rules.LoveLostBelow;
         double temper = (0.5 + p.Impulsivity / Scale) * (1.5 - p.Loyalty / Scale) * (1.5 - p.RiskAversion / Scale);
         double barrier = HasYoungChild(world, rules, self, spouse) ? rules.YoungChildBarrier : 1.0;
-        if (self.Employer is null && self.Wallet.Amount <= 0) barrier *= rules.DependencyBarrier;
+        if (!world.HasWork(self) && self.Wallet.Amount <= 0) barrier *= rules.DependencyBarrier;
         double chance = rules.SeparationPerYear / world.Calendar.MonthsPerYear * discontent * temper * barrier
             * LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.Separation, self); // #115: o que a cidade aceita
         var rng = ctx.StreamFor("union-leave", unchecked(self.Id.Value * 1_000_003L + month));

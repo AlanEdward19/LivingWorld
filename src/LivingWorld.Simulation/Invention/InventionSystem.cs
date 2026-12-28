@@ -120,7 +120,7 @@ public sealed class InventionSystem : ISimulationSystem
             double chance = rules.BaseAttemptChancePm / 1000.0
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
-                * FreeHours(npc, rules) / 4.0
+                * FreeHours(world, npc, rules) / 4.0
                 * (0.5 + skill / 100.0)
                 * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Invention); // #148
             // relato vivo de que alguém da cidade já fez funcionar (e se perdeu): sabe-se que dá
@@ -493,14 +493,14 @@ public sealed class InventionSystem : ISimulationSystem
         return Math.Clamp(Math.Max(craft, npc.Skills.Best() / 2), 0, 100);
     }
 
-    internal static int FreeHours(Npc npc, InventionRules rules) => npc.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
+    internal static int FreeHours(WorldState world, Npc npc, InventionRules rules) => world.HasWork(npc) ? rules.FreeHoursEmployed : rules.FreeHoursIdle;
 
     internal static int RiderKg(Npc npc, InventionRules rules) => npc.Weight > 0 ? (int)Math.Round(npc.Weight) : rules.ReferenceRiderKg;
 
     /// <summary>As horas de trabalho espalhadas pelo tempo livre da pessoa, em dias de calendário.</summary>
     internal static long DurationTicks(WorldState world, Npc npc, long hours)
     {
-        int free = Math.Max(1, FreeHours(npc, world.InventionRules!));
+        int free = Math.Max(1, FreeHours(world, npc, world.InventionRules!));
         return (hours + free - 1) / free * world.Calendar.HoursPerDay;
     }
 
