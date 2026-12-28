@@ -82,7 +82,7 @@ def face(out):
     brow = np.clip(d, 0, 1) * ss(.036, .060, x) * ss(.216, .190, x) * (z > .1) * (.70 + .34 * fur)
     # barba: região (costeleta, queixo, bigode) e fios
     top = np.interp(x, [0, .045, .10, .17, .235, .30], [.155, .150, .200, .270, .330, .47]).astype(F)
-    jaw = np.minimum(top - y, y + .12 + .5 * np.clip(-z + .05, 0, 1))
+    jaw = np.minimum(top - y, (y + .02) * .6 + .5 * np.clip(-z + .05, 0, 1))
     mous = np.minimum(np.minimum(.305 - y + .10 * x, y - up - .001), .125 - x)
     must = np.maximum(jaw, np.maximum(mous, np.minimum(np.minimum(.105 - np.abs(x - .120) * 3.2, y - .10), .30 - y) * .5))
     chin = np.minimum(must, np.where((y < up + .002) & (x < h.mw * 1.05), np.maximum(lo - .004 - y, y - up), 9))
