@@ -5,14 +5,14 @@
 
 ## Antes → depois
 Runner `ubuntu-latest` (4 núcleos). Antes: [execução 52202204487](https://github.com/AlanEdward19/LivingWorld/actions/runs/52202204487) (faixa: 10 execuções de 27 e
-28/12). Depois: @RUN@.
+28/12). Depois: [execução 52367808100](https://github.com/AlanEdward19/LivingWorld/actions/runs/52367808100).
 
 | | Antes | Depois |
 |---|---|---|
-| **PR inteiro, do push ao último veredito** | **34 min** (20–46) | **@TOTAL@** |
-| `gate` | 34 min: Unit 31 min, com o lint (4,5 min) ao lado | @GATE@ |
-| `client` | 11 min (9–14) | @CLIENT@ |
-| `integration` | 12,5 min (9,5–14) | @INTEG@ |
+| **PR inteiro, do push ao último veredito** | **34 min** (20–46) | **9 min** |
+| `gate` | 34 min: Unit 31 min, com o lint (4,5 min) ao lado | 9 min (5 partes de 6 a 8,5 min; lint 4,5 min) |
+| `client` | 11 min (9–14) | 6 min |
+| `integration` | 12,5 min (9,5–14) | 7 min |
 | PR só de textos | o mesmo de um PR inteiro | ~1 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363566996), sem contar a fila) |
 | PR só do cliente | o mesmo de um PR inteiro | ~8 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363587871), sem contar a fila) |
 
@@ -51,7 +51,7 @@ A lista é a de `scripts/ci-scope.sh`; caminho fora dela roda tudo, e a `main`, 
   `docs/` sem entrar na lista reprova o `test-ci-parts.sh`.
 
 ## Prova pesada sob pedido
-`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários, química, corridas longas, século e sensor, uma suíte por runner, sem a referência de 300
+`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários (em 2 partes), química, corridas longas, século e sensor, um runner para cada, sem a referência de 300
 anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite inteira. Fora da `main` nunca mexe na issue `nightly-red`; na `main`, só com `tudo`.
 
 ## Defeitos plantados
@@ -61,3 +61,4 @@ anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite
 | teste vermelho no cliente | `client-tests (2)` → `client` | a mesma |
 | teste vermelho na integração | `integration-tests (1)` → `integration` | a mesma |
 | teste vermelho no Unit e um número do mundo trocado | `unit` → `gate`; `world-baselines` → `integration`; `world-diff` acusou 14 de 14 mundos | [52363551308](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363551308) |
+
