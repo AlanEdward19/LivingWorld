@@ -107,10 +107,11 @@ void fragment() {
 	}
 	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
 #ifdef TRUE_REFRACTION
-	if (mirror_on > 0.5 && abs(wpos.y - mirror_level) < 0.12) {
+	float near_level = mirror_on * (1.0 - smoothstep(0.06, 0.3, abs(wpos.y - mirror_level))); // rio desce: longe do nível do espelho fica o céu
+	if (near_level > 0.0) {
 		vec3 shown = textureLod(mirror, clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + slope * vec2(0.06, 0.09), 0.002, 0.998), 0.0).rgb;
-		EMISSION = mix(EMISSION, shown, clamp(0.10 + fres, 0.0, 0.92) * still);
-		col *= 1.0 - fres;
+		EMISSION = mix(EMISSION, shown, clamp(0.10 + fres, 0.0, 0.92) * still * near_level);
+		col *= 1.0 - fres * near_level;
 	}
 #endif
 	col = mix(col, vec3(0.86, 0.9, 0.92), foam);
@@ -137,6 +138,9 @@ static var _shaders := {} ## variante -> programa, compilado uma vez por execuç
 static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
 var mirror: Mirror ## #1320: só com a água em "Alta" e lago grande no mundo
 var lake := AABB() ## #1320: a caixa da maior água ligada (o que o espelho reflete); vazia sem lago
+const MIRROR_LOOK := 14 ## até onde se procura a água mais perto do olho (células)
+var _mirror_cell := Vector2i.MAX
+var _mirror_lift := 0.0
 var _bodies := {}
 var _lake_known := false ## a caixa só é medida quando a água "Alta" pergunta
 var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
@@ -451,6 +455,7 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 	if parts.is_empty():
 		parts = split(rivers)
 	_bodies = parts.bodies
+	_mirror_cell = Vector2i.MAX
 	_lake_known = false
 	var data := build(parts.bodies)
 	if not data.is_empty() and not data.indices.is_empty():
@@ -563,8 +568,10 @@ func reflect(eye: Camera3D, environment: Environment) -> void:
 		mirror = Mirror.new()
 		add_child(mirror)
 		material.set_shader_parameter("mirror", mirror.get_texture())
-	var center := lake.get_center()
-	mirror.level = LEVEL + (Grid.lift_at(center.x, center.z) if Grid.hilly() else 0.0)
+	var level := LEVEL + (_lift_near(eye) if Grid.hilly() else 0.0)
+	if level != mirror.level:
+		mirror.level = level
+		material.set_shader_parameter("mirror_level", level)
 	var seen := _in_view(eye, AABB(Vector3(lake.position.x, mirror.level, lake.position.z), Vector3(lake.size.x, 0.1, lake.size.z)))
 	if seen != mirror.active:
 		mirror.run(seen)
@@ -572,6 +579,24 @@ func reflect(eye: Camera3D, environment: Environment) -> void:
 		material.set_shader_parameter("mirror_level", mirror.level)
 	if seen:
 		mirror.follow(eye, environment)
+
+
+## #1320: a altura do leito na água mais perto do olho: o rio desce o vale, e o espelho vale para o trecho diante de quem olha.
+func _lift_near(eye: Camera3D) -> float:
+	var ahead := eye.global_position - eye.global_basis.z * 4.0
+	var here := Grid.to_cell(ahead)
+	if here == _mirror_cell:
+		return _mirror_lift
+	_mirror_cell = here
+	for ring in MIRROR_LOOK:
+		for x in range(-ring, ring + 1):
+			for y: int in ([-ring, ring] if absi(x) < ring else range(-ring, ring + 1)):
+				var cell := here + Vector2i(x, y)
+				if _bodies.has(cell):
+					var at := Grid.flat(cell)
+					_mirror_lift = Grid.lift_at(at.x, at.z)
+					return _mirror_lift
+	return _mirror_lift
 
 
 static func _in_view(eye: Camera3D, box: AABB) -> bool:

@@ -190,7 +190,7 @@ static func _window(app: Node, side: float) -> void:
 			continue
 		var glass: Node3D = wall.panes[0]
 		var pane := glass.global_position
-		var inward: Vector3 = -(glass.get_meta("out") as Vector3)
+		var inward := (pane - (wall.panes[1] as Node3D).global_position).normalized().round() # o caixilho fica do lado de fora do vidro
 		var facing := -inward.dot(sun)
 		if facing < 0.12:
 			continue

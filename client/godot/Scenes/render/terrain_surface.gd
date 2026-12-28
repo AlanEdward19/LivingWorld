@@ -60,14 +60,14 @@ void fragment() {
 	vec3 far_x = dFdx(wpos);
 	vec3 far_y = dFdy(wpos);
 	if (detail_on > 0.5) {
-		// o tipo de chão sai da própria cor do motor: verde é capim, cinza (ou encosta em pé) é rocha, claro é areia, o resto é terra
+		// o tipo de chão sai da própria cor do motor: verde é capim, cinza (ou encosta em pé) é rocha, claro é areia (só no plano: ondinha de areia não para em barranco), o resto é terra
 		float v = max(COLOR.r, max(COLOR.g, COLOR.b));
 		float s = (v - min(COLOR.r, min(COLOR.g, COLOR.b))) / max(v, 0.01);
 		vec3 face = normalize(up);
 		float rock = max(1.0 - smoothstep(0.1, 0.2, s), 1.0 - smoothstep(0.62, 0.8, face.y));
 		float grass = smoothstep(-0.02, 0.07, (COLOR.g - COLOR.r) / max(v, 0.01)) * (1.0 - rock);
 		float covered = smoothstep(0.35, 0.8, lw_snow);
-		float bare = rock > 0.5 ? ROCK_LAYER : v > 0.62 ? SAND_LAYER : SOIL_LAYER;
+		float bare = rock > 0.5 ? ROCK_LAYER : v > 0.62 && face.y > 0.88 ? SAND_LAYER : SOIL_LAYER;
 		vec3 side = vec3(1.0, 0.0, 0.0);
 		vec3 rise = vec3(0.0, 0.0, -1.0);
 		vec2 at = wpos.xz;

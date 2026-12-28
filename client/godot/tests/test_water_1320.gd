@@ -97,3 +97,36 @@ func test_a_frozen_lake_has_no_mirror() -> void:
 	check(water.mirror == null, "gelo não espelha")
 	Levels.restore({})
 	world.free()
+
+
+func test_a_river_that_falls_mirrors_the_stretch_in_front_of_the_eye() -> void:
+	const Relief := preload("res://Scenes/grid.gd")
+	var corners := PackedFloat32Array()
+	for z in 41:
+		for x in 41:
+			corners.append(z * Relief.cell_meters * 0.5) # sobe meia unidade por célula
+	Relief.use_hills(corners.to_byte_array(), 40, 40)
+	Levels.restore({})
+	Levels.put("water", 2)
+	var world := Node3D.new()
+	tree.root.add_child(world)
+	var eye := Camera3D.new()
+	world.add_child(eye)
+	var water := Water.new()
+	world.add_child(water)
+	var river := {}
+	for z in 40:
+		for x in range(18, 21):
+			river[Vector2i(x, z)] = true
+	water.rebuild(river)
+	var levels: Array[float] = []
+	for z: float in [30.0, 14.0]:
+		eye.position = Vector3(19.5, z * 0.5 + 2.0, z)
+		eye.rotation = Vector3(-0.3, 0, 0)
+		water.reflect(eye, Environment.new())
+		levels.append(water.mirror.level)
+		check(absf(water.mirror.level - Relief.lift_at(19.5, z - 3.5)) < 0.8, "na altura da água logo adiante")
+	check(levels[0] > levels[1] + 6.0, "rio abaixo, espelho mais baixo")
+	Levels.restore({})
+	Relief.clear_hills()
+	world.free()
