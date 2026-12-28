@@ -12,7 +12,7 @@ const BULB_Y := 0.9
 const RANGE := 4.2
 const ENERGY := 0.85
 const COLOR := Color("ffb066")
-const DUSK := Vector2(0.3, 0.9) ## com sol ainda na rua, o lampião só mostra a mancha pintada
+const DUSK := Vector2(0.5, 0.9) ## com sol ainda na rua, o lampião só mostra a mancha pintada
 const STEP := 1.0 ## a vista anda isto antes de uma nova escolha
 const HALO := 1.5 ## diâmetro do halo (unidades)
 

@@ -29,7 +29,7 @@ const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
 
 const CHUNK := """
-uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable; // visto de raspão não borra
+uniform sampler2DArray detail : filter_linear_mipmap, repeat_enable;
 uniform float detail_on = 0.0; // 0 até a textura ficar pronta (ou desligado nas Opções)
 global uniform float lw_wet; // 0 seco, 1 chão e paredes molhados (o tempo do motor)
 global uniform float lw_snow; // 0..1, a neve que o motor diz no chão

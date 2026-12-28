@@ -85,14 +85,16 @@ func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.Z
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
 	var lit: Vector3 = look.ground_light
 	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.85) * lit * 0.9, "star_dir": look.star_dir}
-	next["gain"] = level_gain(next, ambient)
+	next["ambient"] = ambient
 	var moved := _shown.is_empty()
 	for key: String in next:
 		if not moved:
 			moved = (_shown[key] as Vector3).distance_to(next[key]) > STEP
 	if not moved:
 		return
-	_shown = next
+	_shown = next.duplicate()
+	next.erase("ambient")
+	next["gain"] = level_gain(next, ambient) # só quando algo andou: são dezenas de amostras do céu
 	rebuilds += 1
 	for key: String in next:
 		material.set_shader_parameter(key, next[key])
