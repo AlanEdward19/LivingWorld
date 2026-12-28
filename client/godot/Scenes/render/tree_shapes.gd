@@ -204,7 +204,8 @@ static func _leafy(puffs: Array, sprigs: int, kind: int) -> ArrayMesh:
 
 
 static func _fit(at: Vector3) -> Vector3:
-	return Vector3(at.x * R, at.y * H * 0.5, at.z * R)
+	var side := Vector2(at.x, at.z).limit_length(1.05) # nunca além da copa que o motor conta (a que não entra em prédio), nem mais alta
+	return Vector3(side.x * R, clampf(at.y, -1.1, 1.0) * H * 0.5, side.y * R)
 
 
 ## A normal: a do maço com a da copa inteira, para a luz correr macia sem apagar o volume.

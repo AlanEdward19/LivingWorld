@@ -21,10 +21,13 @@ const KINDS := {
 ## Segura a câmera depois que a de sempre se acertou no quadro.
 class Hold extends Node:
 	var rig
+	var ring: Node3D ## o anel do alvo do E: não entra na foto
 	var spot := Vector3.ZERO
 	var aim := Vector3.ZERO
 
 	func _process(_delta: float) -> void:
+		if ring != null:
+			ring.visible = false
 		var camera: Camera3D = rig.camera
 		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 		camera.fov = 60.0
@@ -112,6 +115,7 @@ static func eye(app: Node, arg: String) -> void:
 	hold.name = "PhotoEye"
 	hold.process_priority = 1000
 	hold.rig = app.rig
+	hold.ring = app.aim_highlight
 	hold.aim = at + Vector3.UP * Grid.units(0.3 if parts[0] == "lake" else 2.0)
 	for k in 24: # do giro pedido em diante, o primeiro lado de onde nem casa nem morro tampa o lugar
 		var way := Vector3(sin(turn + TAU * k / 24.0), 0.0, cos(turn + TAU * k / 24.0))
@@ -246,6 +250,7 @@ static func _window(app: Node, side: float) -> void:
 	hold.name = "PhotoEye"
 	hold.process_priority = 1000
 	hold.rig = app.rig
+	hold.ring = app.aim_highlight
 	app.add_child(hold)
 
 
@@ -261,6 +266,10 @@ static func _room(app: Node, order: int) -> void:
 	for wall in view._walls:
 		if int(wall.get("level", 0)) == level and not (wall.get("panes", []) as Array).is_empty():
 			windows.append((wall.panes[0] as Node3D).global_position)
+	var lamps: Array[Vector3] = []
+	for lamp in view._lamps:
+		if is_instance_valid(lamp):
+			lamps.append((lamp as Node3D).global_position)
 	var found: Array = []
 	for rect: Rect2 in view._room_rects.get(level, []):
 		var best := [0.0, Vector3.ZERO, Vector3.ZERO]
@@ -275,13 +284,15 @@ static func _room(app: Node, order: int) -> void:
 					var free := INF
 					for off: float in [-0.7, -0.35, 0.0, 0.35, 0.7]: # o quadro inteiro, de lado a lado, sem parede colada
 						free = minf(free, _free(view, spot, way.rotated(Vector3.UP, off), level))
-					if free < 1.1:
+					if free < 1.4:
 						continue
 					var worth := 0.0
 					for t in things:
 						worth += _shown(view, spot, way, t, level)
 					for w in windows:
 						worth += 2.0 * _shown(view, spot, way, w, level)
+					for l in lamps:
+						worth += 3.0 * _shown(view, spot, way, l, level)
 					if worth > float(best[0]):
 						best = [worth, spot, way]
 		if best[0] > 0.0:
@@ -295,6 +306,7 @@ static func _room(app: Node, order: int) -> void:
 	hold.name = "PhotoEye"
 	hold.process_priority = 1000
 	hold.rig = app.rig
+	hold.ring = app.aim_highlight
 	var base: float = app.player_hud.body.position.y if app.player_hud.get("body") is Node3D else view.global_position.y
 	hold.spot = pick[1] + Vector3.UP * (base + Grid.units(1.55))
 	hold.aim = hold.spot + pick[2] * 3.0 - Vector3.UP * 0.75
@@ -303,10 +315,15 @@ static func _room(app: Node, order: int) -> void:
 
 
 static func _free(view, from: Vector3, way: Vector3, level: int) -> float:
-	for i in 24:
-		var cell := Grid.to_cell(from + way * (i * 0.25))
+	var walls: Array = view._panels.get(level, []) # as paredes de dentro são painéis finos: não ocupam célula
+	for i in 100:
+		var at := from + way * (i * 0.06)
+		var cell := Grid.to_cell(at)
 		if not view.covers(cell, level) or view.is_wall_cell(cell, level):
-			return i * 0.25
+			return i * 0.06
+		for wall: Rect2 in walls:
+			if wall.grow(0.04).has_point(Vector2(at.x, at.z) / Grid.CELL):
+				return i * 0.06
 	return 6.0
 
 
