@@ -104,6 +104,9 @@ public static class ScenarioLoaderV2
         if (!presence.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(presence.Error!);
         familyRules = LivingWorld.Simulation.Population.Family.HouseholdCareScenarioBlock.Apply(json, familyRules.Value!); // #151
         if (!familyRules.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(familyRules.Error!);
+        // #183: a norma da família, a vida conjugal, a invenção e a lavoura também são dado do período; por último, por cima dos blocos de costume
+        var customs = PeriodCustoms.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!, familyRules.Value!);
+        if (!customs.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(customs.Error!);
         // #309: o planeta declarado (Climate.Weather.Planet) impõe o calendário (dia solar, lunações no ano); sem planeta, o de sempre
         // (que é o que o planeta padrão impõe: 24 h, 12 meses de 30 dias)
         var calendar = definition.Climate?.Weather?.Planet is { } planet
@@ -135,7 +138,7 @@ public static class ScenarioLoaderV2
             economyRules: definition.Economy.Rules, economyCatalog: definition.Economy.Catalog,
             // Mesmos padrões de ScenarioRunner.Create (#112 D): sem eles o mundo carregado por JSON caía em FamilyRules.Disabled
             // (sem risco de parto nem pisos de concepção), PerfRules.Default implícito e ecologia vazia.
-            familyRules: familyRules.Value!, perfRules: ScenarioRunner.DefaultPerfRules,
+            familyRules: customs.Value!.Family, perfRules: ScenarioRunner.DefaultPerfRules,
             animalSpeciesRules: ScenarioRunner.DefaultAnimalSpeciesRules,
             plantSpeciesRules: ScenarioRunner.DefaultPlantSpeciesRules,
             biomeSeasonTemperatureRules: ScenarioRunner.DefaultBiomeSeasonTemperatureRules,
@@ -153,21 +156,20 @@ public static class ScenarioLoaderV2
             objectCatalog: definition.Objects,
             // #258: lavoura de ano agrícola ligada por padrão; o bloco opcional {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
             // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
-            agricultureRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["CropYear"]?["Enabled"]?.GetValue<bool>() == false
-                ? LivingWorld.Domain.Economy.AgricultureRules.Disabled : LivingWorld.Domain.Economy.AgricultureRules.Default,
+            agricultureRules: customs.Value!.Agriculture,
             // AD-135: água de rio e fonte ligada por padrão; o bloco opcional {"NaturalWater": {"Enabled": false}} desliga
             naturalWaterRules: System.Text.Json.Nodes.JsonNode.Parse(json)?["NaturalWater"]?["Enabled"]?.GetValue<bool>() == false
                 ? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled : LivingWorld.Domain.Economy.NaturalWaterRules.Default);
         world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
         world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
         if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
-        var invention = InventionScenarioReader.Read(System.Text.Json.Nodes.JsonNode.Parse(json)?["Invention"],
-            definition.Disease ?? LivingWorld.Domain.Health.DiseaseRules.Disabled); // AD-141, #176, #177, #178, #179, #187
-        if (!invention.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(invention.Error!);
-        world.UseInvention(invention.Value);
+        world.UseInvention(customs.Value!.Invention); // AD-141: ligada por padrão; o bloco opcional {"Invention": {"Enabled": false}} desliga
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
+        world.UsePresentation(definition.Presentation); // #106: aparência, fora do hash; nula sem o bloco
+        world.UseDearth(dearth.Value); // #191: bloco opcional Dearth
+        if (names is not null) world.DeclareNames(names(PeriodCatalog.From(definition)));
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);
@@ -310,6 +312,11 @@ public static class ScenarioLoaderV2
             }
         }
 
+        // #183: a época começa sabendo o que declara (calçar, cavar poço, fazer a casa, evitar filho); sem a lista, nada
+        var known = LivingWorld.Simulation.Emergence.KnownTechnologies.Load(json, definition.Paving);
+        if (!known.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(known.Error!);
+        LivingWorld.Simulation.Emergence.KnownTechnologies.Seed(world, population.Culture, known.Value!);
+
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
         var raised = new Dictionary<InitialWorkplace, Building>(ReferenceEqualityComparer.Instance);
@@ -428,6 +435,7 @@ public static class ScenarioLoaderV2
             }
         LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
+        LivingWorld.Simulation.Cities.Crafts.BuildingCraftWorks.Inherited(world); // #218, #183: e as casas feitas do jeito que a época já sabe
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
 
         // Portal é dado descritivo — resolve RefIndex autorado pro RefId real

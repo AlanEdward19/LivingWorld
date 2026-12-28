@@ -76,6 +76,27 @@ internal static class BuildingCraftWorks
         return (parts, hours, units);
     }
 
+    /// <summary>As casas que o mundo já traz prontas (#183): foram feitas pelos de antes, com o que a época sabe (<c>Known</c>), cada uma com a sua
+    /// idade sorteada, por isso umas já pedem reforma. Sem técnica sabida no começo, nada.</summary>
+    internal static void Inherited(WorldState world)
+    {
+        if (world.Technologies.Count == 0 || BuildingCraft.RulesOf(world) is not { } rules) return;
+        bool any = false;
+        foreach (var building in world.Buildings)
+        {
+            if (!CityOccupancy.IsDwelling(world, building.BuildingTypeId)) continue;
+            long age = (long)(world.Rng.DrawFor("inherited-house", building.Id.Value) * rules.LifeYears * world.Calendar.HoursPerYear);
+            foreach (var part in rules.Parts)
+            {
+                var (level, tech) = BuildingCraft.Known(world, rules, building.City, part, double.MaxValue);
+                if (level == 0) continue;
+                (building.Fabric ??= new BuildingFabric()).Set(new FabricPart { Part = part.Key, Level = level, Tech = tech, DoneTick = world.CurrentDate.TotalHours - age });
+                any = true;
+            }
+        }
+        if (any) world.TouchBuildings();
+    }
+
     /// <summary>A casa nova ficou pronta com a técnica escolhida ao abrir a obra.</summary>
     internal static void Built(WorldState world, TickContext ctx, BuildWork work, Building building, long done)
     {

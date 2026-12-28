@@ -15,7 +15,9 @@ internal static class BuildingCraft
         world.StreetsOn && world.PavingRules.Enabled && world.StreetRules is { HouseIsWork: true, Crafts: { } rules } ? rules : null;
 
     /// <summary>A categoria da tecnologia de uma parte (uma tecnologia por parte e nível).</summary>
-    internal static string CategoryOf(BuildingPart part) => "building:" + part.Key;
+    internal static string CategoryOf(BuildingPart part) => CategoryPrefix + part.Key;
+
+    internal const string CategoryPrefix = "building:";
 
     /// <summary>O nível que um vetor de tecnologia dá: o eixo da habilidade de quem a achou, em faixas iguais.</summary>
     internal static int LevelOf(BuildingCraftRules rules, int skillAxis, int axisMax) =>
