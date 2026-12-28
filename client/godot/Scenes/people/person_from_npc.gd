@@ -1,0 +1,58 @@
+extends RefCounted
+## #1188: do que o jogo já sabe de cada pessoa (`spec` do observável, genes `look`, roupa) para o `data` do PersonForm. O que o motor ainda não
+## manda (#1321: rosto, músculo e gordura por região, feridas, membros, proporção de raça) entra por `look.person`, que vence; sem ele, o rosto
+## e o porte saem do id da pessoa, sempre os mesmos, como o corte de cabelo e a roupa já saíam (`Look.style_of`).
+
+const Look := preload("res://Scenes/npc_look.gd")
+const CUTS_F := {"long": ["long", "wavy", "curls"], "ponytail": ["tail", "tail", "braid"], "bun": ["bun", "bun", "bun"], "bob": ["bob", "bob", "curls"]}
+const CUTS_M := {"short": ["short", "messy", "curly"], "buzz": ["crop", "crop", "tuft"], "curly": ["messy", "curly", "afro"], "fringe": ["ring", "ring", "ring"]}
+const HATS := {"straw": "straw", "cap": "felt", "cloth": "coif", "hood": "hood"}
+
+
+## Um nível de 0 a 1 em torno do comum, do id (a soma de dois puxa para o meio: os extremos são raros).
+static func level(id: int, salt: int, spread := 1.0) -> float:
+	var a := float(Look.pick(id, salt) % 1000) / 999.0
+	var b := float(Look.pick(id, salt + 40) % 1000) / 999.0
+	return clampf(0.5 + (0.6 * a + 0.4 * b - 0.5) * 1.35 * spread, 0.0, 1.0)
+
+
+static func of(a) -> Dictionary:
+	var spec: Dictionary = a.spec
+	var style: Dictionary = a._style
+	var id: int = a.npc_id
+	var age := float(spec.get("age", 30))
+	var female := bool(spec.get("female", false))
+	var build := float(a.look.get("build", 50)) / 100.0
+	var curl := float(a.look.get("hair_curl", Look.pick(id, 61) % 100)) / 100.0
+	var face := {}
+	var salt := 100
+	for key in ["jaw", "chin", "cheek", "long", "nose_long", "nose_wide", "nose_out", "nose_hump", "eye_big", "eye_apart", "eye_tilt", "lips", "mouth", "brow", "forehead", "ear", "skull"]:
+		face[key] = level(id, salt)
+		salt += 1
+	var fat := clampf(level(id, 130) * 0.7 + build * 0.3, 0.0, 1.0)
+	var tool := String(spec.get("tool", ""))
+	var work := 0.15 if tool in ["hammer", "axe", "pick", "spear"] else 0.0
+	var body := {"frame": clampf(0.6 * build + 0.4 * level(id, 131), 0.0, 1.0), "fat": fat, "fat_belly": level(id, 132), "fat_hips": level(id, 133), "stoop": level(id, 134),
+		"muscle_arms": clampf(level(id, 135) * 0.85 + work, 0.0, 1.0), "muscle_trunk": clampf(level(id, 135) * 0.75 + work, 0.0, 1.0), "muscle_legs": level(id, 136) * 0.8}
+	var cuts: Array = (CUTS_F if female else CUTS_M).get(String(style.get("hair", "short")), ["tuft", "tuft", "tuft"])
+	var cut: String = cuts[0 if curl < 0.4 else (1 if curl < 0.7 else 2)]
+	var beard: float = [0.0, 0.45, 0.78][int(style.get("beard", 0))] + (0.15 if int(style.get("beard", 0)) == 2 and Look.pick(id, 62) % 3 == 0 else 0.0)
+	var hat: String = HATS.get(String(a._hat.get_meta("kind", spec.get("hat", ""))) if a._hat != null and a._hat.visible else "", "")
+	var child := age < 13.0
+	var medieval := bool(style.get("boot", true))
+	var top := ("dress" if female and age >= 5.0 else ("smock" if Look.pick(id, 63) % 4 == 0 and not child else "tunic")) if medieval else String({"tee": "tee", "shirt": "shirt", "dress": "dress"}.get(String(style.get("outfit", "tee")), "tee"))
+	var cloth: Color = a.sleeve_material().albedo_color if a.sleeve_material() != null else Color("8c8262")
+	var worn: Dictionary = a.worn_outer if not a.worn_outer.is_empty() else a.worn
+	var out := {"sex": "Female" if female else "Male", "age": age, "height_cm": float(spec.get("scale", 1.0)) * 170.0, "pregnancy": float(spec.get("belly", 0.0)),
+		"body": body, "face": face, "skin": a._skin_color, "hair": a._hair_base, "eye": a._eye_color if a._eye_color != null else style.get("eyes", Color("4a3524")),
+		"grey": Look.grey_of(age, id), "cut": cut, "beard": beard, "bald": 0.95 if cut == "ring" else 0.0, "freckles": maxf(level(id, 137) - 0.62, 0.0) * 2.4, "ill": 1.0 if bool(spec.get("ill", false)) else 0.0,
+		"wear": {"top": top, "sleeve": 2.0 if bool(style.get("long_sleeves", true)) else 0.66, "boots": medieval and not child, "hat": hat, "belt": bool(style.get("belt", true)),
+			"apron": medieval and not child and tool in ["peel", "hammer", "needle"], "dirt": clampf(float(worn.get("dirt", 20)) / 120.0, 0.0, 1.0), "worn": 1.0 - clampf(float(worn.get("condition", 80)) / 100.0, 0.0, 1.0),
+			"colors": {"top": cloth, "pants": a._pants_color, "shoe": style.get("shoe", Color("4a3626"))}}}
+	var given: Dictionary = a.look.get("person", {})
+	for key in given:
+		if given[key] is Dictionary and out.get(key) is Dictionary:
+			(out[key] as Dictionary).merge(given[key], true)
+		else:
+			out[key] = given[key]
+	return out
