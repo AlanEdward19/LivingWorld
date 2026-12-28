@@ -20,6 +20,7 @@ const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherRenderer := preload("res://Scenes/render/weather_renderer.gd")
+const GroundLife := preload("res://Scenes/render/ground_life.gd")
 const AirLight := preload("res://Scenes/render/air_light.gd")
 const DawnMist := preload("res://Scenes/render/dawn_mist.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
@@ -57,6 +58,7 @@ var followed_npc := -1 ## o app informa: pessoa seguida (F) — a rota dela tamb
 var registry ## EntityRegistry (nomes dos tipos de prédio para os rótulos)
 var zoom_size := 20.0 ## o app informa: rótulos só aparecem perto
 var _ground_dirty := false
+var ground_life: GroundLife ## #1320: capim, pegada, folha ao vento
 var air_light: AirLight ## #1320: a luz que se vê no ar
 var mist: DawnMist ## #926: a névoa baixa do amanhecer e do anoitecer
 var weather: WeatherRenderer ## chuva, neve e granizo do tempo do motor (AD-180)
@@ -171,6 +173,9 @@ func build_next() -> bool:
 			add_child(mist)
 			air_light = AirLight.new()
 			add_child(air_light)
+			ground_life = GroundLife.new()
+			ground_life.world = self
+			add_child(ground_life)
 			weather = WeatherRenderer.new()
 			weather.name = "Weather"
 			add_child(weather)

@@ -12,6 +12,8 @@ const EFFECTS := {
 	"surface": {"name": "Relevo dos materiais", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Pedra, tábua, telha, terra e capim com relevo e brilho próprios"},
 	"lamps": {"name": "Luz dos lampiões", "levels": ["Pintada", "Poucas luzes", "Muitas luzes"], "start": 1, "note": "Quantos lampiões perto iluminam gente e parede de verdade"},
 	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, pesa na placa"},
+	"cover": {"name": "Capim e folhas no chão", "levels": ["Desligado", "Baixo", "Alto"], "start": 1, "note": "Capim, flor, pedrinha e folha caída perto da vista, e o que o vento leva"},
+	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},
 	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 1, "note": "Alta: fundo torcido de verdade e o reflexo da cena nos lagos (desenha a cena duas vezes quando há lago à vista)"},
 	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele"},
 }

@@ -525,6 +525,8 @@ func _update_air(delta: float) -> void:
 		world_view.terrain.water.reflect(rig.camera, _environment)
 	day_cycle.set_place("cave" if underground != null and underground.is_open() else "indoors" if stage != null and stage.active else "") # #1320
 	_light_the_air(mist.level, now)
+	var zoom: float = rig.zoom_size if rig.mode == rig.ISO else 0.0
+	world_view.ground_life.step(delta, rig.target, zoom, day_cycle.air.outside, day_cycle.daylight()) # #1320
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
 

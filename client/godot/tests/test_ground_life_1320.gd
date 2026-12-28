@@ -1,0 +1,124 @@
+extends "res://tests/test_base.gd"
+## #1320 etapa 5: capim e miudezas por terreno, estação e uso do chão; pegada, poeira e respingo pelo material; o que o vento leva.
+
+const Cover := preload("res://Scenes/render/ground_cover.gd")
+const Footprints := preload("res://Scenes/render/footprints.gd")
+const Drifting := preload("res://Scenes/render/drifting.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+
+
+class Land:
+	var store := self
+	var terrain := {}
+	var rivers := {}
+	var ground_mesh := MeshInstance3D.new()
+	func shown_color(_c: Vector2i) -> Color: return Color(0.3, 0.5, 0.2)
+	func season_signature(climate: Dictionary) -> String: return str(climate)
+
+
+class Walker extends Node3D:
+	var phase := 0.0
+	func step_state() -> Array: return [phase, 1.0, 0.5]
+
+
+func _land(kind: int) -> Land:
+	var out := Land.new()
+	for x in range(-24, 24):
+		for y in range(-24, 24):
+			out.terrain[Vector2i(x, y)] = kind
+	return out
+
+
+func _count(land: Land, climate := {}, taken := Callable()) -> Array:
+	var cover := Cover.new()
+	cover.terrain = land
+	cover.taken = taken
+	cover._climate = climate
+	var grass: Array = []
+	var bits: Array = []
+	for x in 20:
+		for y in 20:
+			cover.plant(Vector2i(x, y), grass, bits)
+	cover.free()
+	land.ground_mesh.free()
+	return [grass.size(), bits.size(), grass]
+
+
+func test_each_ground_grows_its_own() -> void:
+	Levels.restore({})
+	var meadow := _count(_land(1))
+	var stone := _count(_land(4))
+	check(meadow[0] > 800 and stone[0] == 0, "capim no campo, nada na pedra (%d, %d)" % [meadow[0], stone[0]])
+	check(stone[1] > meadow[1], "pedrinha na pedra")
+	eq(_count(_land(1), {}, func(_c: Vector2i) -> bool: return true)[0], 0, "rua, lote e prédio ficam limpos")
+	eq(_count(_land(1))[2], meadow[2], "a mesma célula tem sempre o mesmo capim")
+
+
+func test_leaves_fall_with_the_engine_foliage() -> void:
+	Levels.restore({})
+	var full := _count(_land(1), {"weather": {"foliage": {"fraction": 1.0}}})
+	var bare := _count(_land(1), {"weather": {"foliage": {"fraction": 0.3}}})
+	check(bare[1] > full[1] + 100, "a copa que raleia cobre o chão de folha (%d, %d)" % [full[1], bare[1]])
+
+
+func test_cover_comes_one_chunk_a_frame_and_leaves_with_the_zoom() -> void:
+	Levels.restore({})
+	var cover := Cover.new()
+	var land := _land(1)
+	cover.terrain = land
+	cover.step(Vector3.ZERO, 5.0, Vector2.ZERO, {}, 0)
+	eq(cover.get_child_count(), 1, "um por quadro")
+	for i in 80:
+		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO, {}, 0)
+	eq(cover.get_child_count(), 36, "e para quando o alcance está cheio")
+	cover.step(Vector3.ZERO, 40.0, Vector2.ZERO, {}, 0)
+	eq(cover._chunks.size(), 0, "de longe não há nenhum")
+	Levels.put("cover", 0)
+	cover.step(Vector3.ZERO, 5.0, Vector2.ZERO, {}, 0)
+	eq(cover._chunks.size(), 0, "desligado nas Opções")
+	Levels.restore({})
+	cover.free()
+	land.ground_mesh.free()
+
+
+func test_the_ground_decides_the_mark() -> void:
+	eq(Footprints.kind_of("snow", 3, 1), "snow", "neve cobre até a pedra")
+	eq(Footprints.kind_of("mud", 0, 1), "mud", "lama na trilha")
+	eq(Footprints.kind_of("mud", 3, 1), "wet-hard", "na pedra molhada só respinga")
+	eq(Footprints.kind_of("dry", 3, 1), "", "pedra seca não marca")
+	eq(Footprints.kind_of("dry", -1, 2), "sand", "areia")
+	eq(Footprints.kind_of("dry", -1, 1), "", "capim seco não marca")
+	eq(Footprints.kind_of("dry", 1, 1), "dirt", "terra batida")
+
+
+func test_a_step_leaves_one_print_and_nothing_exists_before_it() -> void:
+	Levels.restore({})
+	var steps := Footprints.new()
+	var who := Walker.new()
+	var snow := func(_at: Vector3) -> String: return "snow"
+	steps.step(0.1, [], snow, 1.0)
+	check(steps.prints == null and not steps.visible, "sem ninguém andando, nenhum nó")
+	steps.step(0.1, [who], snow, 1.0)
+	who.phase = PI + 0.1
+	steps.step(0.1, [who], snow, 1.0)
+	check(steps.visible, "o passo aparece")
+	eq(steps._next_print, 1, "uma marca")
+	steps.step(0.1, [who], snow, 1.0)
+	eq(steps._next_print, 1, "a mesma passada não repete")
+	who.phase = TAU + 0.1
+	steps.step(0.1, [who], func(_at: Vector3) -> String: return "", 1.0)
+	eq(steps._next_print, 1, "chão que não marca")
+	steps.step(200.0, [], snow, 1.0)
+	check(not steps.visible, "velhas, o nó some")
+	Levels.restore({})
+	steps.free()
+	who.free()
+
+
+func test_wind_carries_leaf_or_dust_only_when_it_can() -> void:
+	var autumn := {"weather": {"foliage": {"fraction": 0.5}}}
+	eq(Drifting.carried(1.0, "dry", false, autumn), "", "calmaria")
+	eq(Drifting.carried(4.0, "dry", false, autumn), "leaf", "folha no outono")
+	eq(Drifting.carried(4.0, "dry", true, autumn), "", "chovendo, não")
+	eq(Drifting.carried(8.0, "dry", false, {}), "dust", "poeira com vento forte")
+	eq(Drifting.carried(8.0, "mud", false, {}), "", "lama não levanta")
