@@ -31,8 +31,9 @@ O relatório de demografia aceita um nome de `BrainRules.Variant` ou `Campo=núm
 LW_BRAIN=1 LW_BRAIN_VARIANT="PantryDayValue=40" bash scripts/demography-report.sh
 ```
 
-Sem `LW_BRAIN=1` a variante é ignorada. `ExactShares=1` liga a participação exata. O relatório traz `variedade` (o quanto o dia difere entre adultos do mesmo
-ofício no último mês: 0 iguais, 2 nada em comum), e `scripts/paired-rates.py` compara dois relatórios da mesma semente.
+Sem `LW_BRAIN=1` a variante é ignorada. `ExactShares=1` liga a participação exata. O relatório traz `variedade` (o quanto
+o dia difere entre adultos do mesmo ofício no último mês: 0 iguais, 2 nada em comum), e `scripts/paired-rates.py` compara
+dois relatórios da mesma semente.
 
 ## O que falta para fechar a #185
 - Par da mesma semente nos dois extremos de cada faixa (20 sementes × 15 anos), com o efeito registrado.

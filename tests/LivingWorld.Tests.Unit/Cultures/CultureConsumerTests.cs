@@ -24,7 +24,9 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     /// <summary>#1262: quantas ajudas de gente (parente, conhecido, vizinho; comida, moeda ou água) cada pedido atendido recebe, em quatro anos. A esmola da
     /// cidade fica fora: ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um
     /// braço para o outro (a mesma vila vai de 164 a 274 pedidos) e esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
-    /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida.</summary>
+    /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida.
+    /// <para>Contada por casa, como a #115 pediu, a conta não chega ao mínimo: 17 de 20 nestas sementes e 31 de 40 nas 21 a 60 (por pedido, 38 de 40). Aqui ela
+    /// só é cobrada na soma das vilas. Trocar a conta do aceite é decisão em aberto na #1262.</para></summary>
     [Trait("Category", "Scenario")]
     [Trait("Speed", "Slow")]
     [Fact]
