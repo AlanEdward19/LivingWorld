@@ -1,7 +1,7 @@
 extends RefCounted
 ## #1188 (só captura): `gente:espera` aguarda as pessoas à vista ficarem prontas; `gente:cena,<pasta>,<rótulo>` para o relógio e fotografa as duas
 ## vistas da rua com mais gente, à altura dos olhos, com as pessoas novas e com o boneco; `gente:perto,<pasta>,<rótulo>` a conversa mais próxima.
-const Skin := preload("res://Scenes/people/person_skin.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 
 static func run(app: Node, arg: String) -> void:
@@ -10,10 +10,10 @@ static func run(app: Node, arg: String) -> void:
 		await _wait(app)
 		return
 	if a[0] == "liga": # `gente:liga,0|1`: na mesma cena, o boneco ou as pessoas novas (a medida pareada)
-		Skin.paused = a[1] == "0"
+		PersonSkin.paused = a[1] == "0"
 		for n in app.world_view.npc_nodes.values():
 			if n.skin != null:
-				n.skin.step_back(Skin.paused)
+				n.skin.step_back(PersonSkin.paused)
 		await app.get_tree().create_timer(1.0).timeout
 		return
 	for n in app.find_children("*", "CanvasLayer", true, false) + app.find_children("*", "Label3D", true, false):
@@ -33,7 +33,7 @@ static func run(app: Node, arg: String) -> void:
 			n.set_far(false)
 			n.animate(0.6)
 			if n.skin == null:
-				n.skin = Skin.put_on(n, false)
+				n.skin = PersonSkin.put_on(n, false)
 			n.skin.refit(0 if n.global_position.distance_to(cam.global_position) < 14.0 else 1, true)
 			n.animate(0.02)
 			for l in n.find_children("*", "Label3D", true, false): l.visible = false
