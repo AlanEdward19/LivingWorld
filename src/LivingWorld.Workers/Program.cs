@@ -22,6 +22,18 @@ if (args.Length >= 1 && args[0] == "llm-benchmark")
     return LlmBenchmarkCommand.Run(args, Console.Out);
 }
 
+// Ofícios que nascem (#96): `dotnet <dll> trade-probe <seed-inicial> <seeds> <anos> [off] [pessoas]`.
+if (args.Length is >= 4 and <= 6 && args[0] == "trade-probe")
+    return TradeProbeCommand.Run(ulong.Parse(args[1]), int.Parse(args[2]), int.Parse(args[3]), !args.Contains("off"),
+        int.TryParse(args[^1], out int people) && args.Length > 4 ? people : LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInitialPopulation, Console.Out);
+
+// Nomes do que nasce (#61): `dotnet <dll> names-probe <seed> <anos> [on|off|unnamed|labels]`.
+if (args.Length is 3 or 4 && args[0] == "names-probe")
+{
+    Console.WriteLine(NamesProbeCommand.Digest(ulong.Parse(args[1]), int.Parse(args[2]), args.Length == 4 ? args[3] : "on"));
+    return 0;
+}
+
 // Observatório de civilização (issue #112): série anual por seed, sem persistência.
 // `dotnet <dll> civ-report <scenario-path> <seed-inicial> <seeds> <anos> <saida.json>`.
 if (args.Length == 6 && args[0] == "civ-report")

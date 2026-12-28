@@ -1,6 +1,8 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Population;
@@ -19,16 +21,18 @@ public enum PeriodTransformationKind { Emerge, Merge, Split, Disappear }
 /// o motor nunca decide por ele, só armazena/devolve pra quem cadastrou o período nomear. #534: <see cref="NameFemale"/> é o nome
 /// do ofício da mulher ("Lavradora", "Artesã"), escrito no período (nulo = o mesmo de <see cref="Name"/>). #646 (AD-414):
 /// <see cref="Outfit"/> é o traje de quem exerce o ofício (índice de <see cref="Appearance.OutfitNames"/>): o criador de personagem veste
-/// por ele a pessoa que não escolheu traje (nulo = o período não diz; o motor sorteia como antes).</summary>
-public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null, string? NameFemale = null, int? Outfit = null);
+/// por ele a pessoa que não escolheu traje (nulo = o período não diz; o motor sorteia como antes). #96: <see cref="SkillId"/> é a habilidade
+/// que o ofício pratica e <see cref="Profile"/> o que ele pede de quem o exerce (nulos = o que as regras base dizem).</summary>
+public sealed record ProfessionBias(int ProfessionId, double Weight, string? Name = null, string? NameFemale = null, int? Outfit = null,
+    int? SkillId = null, ProfessionProfile? Profile = null);
 
 /// <summary>Peso inicial de uma habilidade no startpoint do período. Mesmo
 /// contrato de <see cref="ProfessionBias"/> — id inteiro aberto, nenhum nome fechado no motor
 /// (<see cref="SkillType"/> deixou de ser enum fechado). Ainda não aplicado
 /// em runtime — só <see cref="ProfessionBias"/> influencia o sorteio hoje. <see
 /// cref="Name"/> é opcional e puramente descritivo, mesma regra de <see
-/// cref="ProfessionBias.Name"/>.</summary>
-public sealed record SkillBias(int SkillId, double Weight, string? Name = null);
+/// cref="ProfessionBias.Name"/>. #96: <see cref="Physical"/> = cai com a velhice; <see cref="LearnRate"/> = quão depressa se aprende.</summary>
+public sealed record SkillBias(int SkillId, double Weight, string? Name = null, bool? Physical = null, double? LearnRate = null);
 
 /// <summary>Regra declarada de evolução de profissão em runtime: cardinalidade de
 /// origem/destino varia por <see cref="Kind"/> e é validada em <see cref="PeriodDynamicsLoader"/>.
@@ -51,6 +55,30 @@ public sealed record PeriodDynamicsData(
     IReadOnlyList<PeriodTransformationRule> TransformationRules)
 {
     public static readonly PeriodDynamicsData Empty = new([], [], []);
+
+    /// <summary>#96: os ofícios e habilidades com regra própria declarada; nulo quando o bloco só dá nomes e pesos (como antes).</summary>
+    public TradeCatalog? OwnTrades()
+    {
+        var trades = ProfessionBiases.Where(b => b.SkillId is not null || b.Profile is not null)
+            .Select(b => new TradeLink(b.ProfessionId, b.SkillId, b.Profile)).ToList();
+        var linked = trades.Where(t => t.SkillId is not null).Select(t => t.SkillId!.Value).ToHashSet();
+        var skills = SkillBiases.Where(b => b.Physical is not null || b.LearnRate is not null || linked.Contains(b.SkillId))
+            .Select(b => new TradeSkill(b.SkillId, b.Physical, b.LearnRate)).ToList();
+        return trades.Count == 0 && skills.Count == 0 ? null : new TradeCatalog(trades, skills);
+    }
+
+    /// <summary>#96: os nomes que o autor deu aos ofícios e habilidades próprios (só para a tela): o mundo personalizado não está no cadastro
+    /// de períodos, de onde a tela lê os outros.</summary>
+    public IEnumerable<(string Key, NameLabel Label)> OwnNames()
+    {
+        if (OwnTrades() is not { } own) yield break;
+        foreach (var b in ProfessionBiases)
+            if (b.Name is { Length: > 0 } name && own.Trades.Any(t => t.ProfessionId == b.ProfessionId))
+                yield return (NameLabel.AuthoredKey($"trade:{b.ProfessionId}"), new(name, "scenario", b.NameFemale));
+        foreach (var b in SkillBiases)
+            if (b.Name is { Length: > 0 } name && own.Skills.Any(s => s.SkillId == b.SkillId))
+                yield return (NameLabel.AuthoredKey($"skill:{b.SkillId}"), new(name, "scenario"));
+    }
 }
 
 /// <summary>Carrega o bloco <c>Dynamics</c> de um cenário: mesmo padrão manual-parse
@@ -132,11 +160,46 @@ public static class PeriodDynamicsLoader
                 outfit = dress;
             }
 
-            biases.Add(new ProfessionBias(professionId, weight, name, nameFemale, outfit));
+            int? skillId = null;
+            if (item["SkillId"] is not null)
+            {
+                if (!TryGetInt(item, "SkillId", out var practiced) || practiced < 0)
+                    return Result<IReadOnlyList<ProfessionBias>>.Fail("Dynamics.ProfessionBiases[].SkillId: inteiro a partir de 0");
+                skillId = practiced;
+            }
+            var profile = ParseProfile(item);
+            if (!profile.IsSuccess) return Result<IReadOnlyList<ProfessionBias>>.Fail(profile.Error!);
+
+            biases.Add(new ProfessionBias(professionId, weight, name, nameFemale, outfit, skillId, profile.Value));
         }
 
         return Result<IReadOnlyList<ProfessionBias>>.Ok(biases);
     }
+
+    /// <summary>#96: <c>Profile: {"Openness": 0.8, "Ambition": 0.8, "Muscle": 1.2}</c>: o que o ofício pede, por traço (de -2 a 2; ausente = 0).</summary>
+    private static Result<ProfessionProfile?> ParseProfile(JsonObject item)
+    {
+        if (item["Profile"] is null) return Result<ProfessionProfile?>.Ok(null);
+        if (item["Profile"] is not JsonObject profile) return Result<ProfessionProfile?>.Fail("Dynamics.ProfessionBiases[].Profile: campo inválido");
+        var weights = new double[ProfileTraits.Length];
+        double muscle = 0;
+        foreach (var (key, _) in profile)
+        {
+            int trait = Array.IndexOf(ProfileTraits, key);
+            if ((trait < 0 && key != "Muscle") || !TryGetDouble(profile, key, out var weight) || !(weight is >= -2 and <= 2))
+                return Result<ProfessionProfile?>.Fail($"Dynamics.ProfessionBiases[].Profile.{key}: número de -2 a 2 para {string.Join(", ", ProfileTraits)} ou Muscle");
+            if (trait < 0) muscle = weight; else weights[trait] = weight;
+        }
+        return Result<ProfessionProfile?>.Ok(new ProfessionProfile(weights, muscle));
+    }
+
+    /// <summary>Os traços na ordem de <see cref="ProfessionProfile.TraitWeights"/>.</summary>
+    public static readonly string[] ProfileTraits =
+    [
+        nameof(Personality.Extroversion), nameof(Personality.Agreeableness), nameof(Personality.Conscientiousness), nameof(Personality.EmotionalStability),
+        nameof(Personality.Openness), nameof(Personality.Ambition), nameof(Personality.Loyalty), nameof(Personality.Altruism),
+        nameof(Personality.Impulsivity), nameof(Personality.RiskAversion),
+    ];
 
     private static Result<IReadOnlyList<SkillBias>> ParseSkillBiases(JsonObject dynamics)
     {
@@ -162,7 +225,21 @@ public static class PeriodDynamicsLoader
             if (CatalogName.Problem(name) is { } wrong)
                 return Result<IReadOnlyList<SkillBias>>.Fail($"Dynamics.SkillBiases[].Name: {wrong}");
 
-            biases.Add(new SkillBias(skillId, weight, name));
+            bool? physical = null;
+            if (item["Physical"] is { } physicalNode)
+            {
+                if (physicalNode is not JsonValue pv || !pv.TryGetValue(out bool isPhysical))
+                    return Result<IReadOnlyList<SkillBias>>.Fail("Dynamics.SkillBiases[].Physical: verdadeiro ou falso");
+                physical = isPhysical;
+            }
+            double? learnRate = null;
+            if (item["LearnRate"] is not null)
+            {
+                if (!TryGetDouble(item, "LearnRate", out var rate)) return Result<IReadOnlyList<SkillBias>>.Fail("Dynamics.SkillBiases[].LearnRate: número de 0.1 a 3");
+                learnRate = rate;
+            }
+
+            biases.Add(new SkillBias(skillId, weight, name, physical, learnRate));
         }
 
         return Result<IReadOnlyList<SkillBias>>.Ok(biases);

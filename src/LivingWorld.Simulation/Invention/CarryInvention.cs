@@ -4,6 +4,7 @@ using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -239,6 +240,7 @@ internal static class CarryInvention
         ledger.AddDesign(design);
         if (haul && ledger.FunctionOf(design.Id) != Function) ledger.MarkHaulDesign(design.Id);
         else if (ledger.FunctionOf(design.Id) != HaulInvention.Function) ledger.MarkCarryDesign(design.Id);
+        if (isNew) DesignNovelty.Register(world, design);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
         ledger.PutCarryMind(mind with
@@ -255,6 +257,7 @@ internal static class CarryInvention
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -362,11 +365,13 @@ internal static class CarryInvention
         {
             if (world.FindNpc(new NpcId(learnerId)) is not { } learner || ledger.FindDesign(from.DesignId) is not { } design) continue;
             int fidelity = (int)Math.Clamp((long)from.FidelityPm * rules.TeachFidelityPm / 1000 * (700 + 3 * (int)InventionSystem.Skill(learner, rules)) / 1000, 100, 1000);
+            if (world.FindNpc(new NpcId(teacherId)) is { } teacher) fidelity = Math.Max(100, fidelity * Denominating.UnderstoodPm(world, teacher, learner, design.Id) / 1000);
             ledger.Learn(new KnownDesign(learnerId, design.Id, (short)fidelity, DesignOrigin.Taught, now));
             if (ledger.FunctionOf(design.Id) == HaulInvention.Function) world.InventionTally.HaulTaught++;
             else world.InventionTally.CarryTaught++;
             ctx.LogEvent(WorldEventKind.DesignLearned,
                 string.Create(CultureInfo.InvariantCulture, $"{learnerId}|{teacherId}|{design.Id}|{(int)DesignOrigin.Taught}|{fidelity}"), InventionSystem.SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), learner.Culture.Id, learnerId);
         }
 
         foreach (var (npc, known, market) in builders)

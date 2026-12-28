@@ -4,6 +4,7 @@ using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Invention;
@@ -143,6 +144,7 @@ internal static class SignalInvention
         bool isNew = invention.FindDesign(design.Id) is null;
         invention.AddDesign(design);
         ledger.Mark(design.Id);
+        if (isNew) DesignNovelty.Register(world, design);
         invention.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
         ledger.Put(mind with { FrustrationMinutes = 0, LastFailure = FailureMode.None, BusyUntilTick = now });
@@ -152,6 +154,7 @@ internal static class SignalInvention
             world.InventionTally.SignalChain = Math.Max(world.InventionTally.SignalChain, DesignQuery.Lineage(invention, design)?.Count ?? 1);
         }
         ctx.LogEvent(WorldEventKind.DesignPrototyped, string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{design.ParentId}|0"), InventionSystem.SystemName);
+        Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value);
         return design.Id;
     }
 
@@ -170,10 +173,12 @@ internal static class SignalInvention
             var rng = ctx.OneShot($"teach-signal-{teacher.Id.Value}-{now}");
             if (rng.NextDouble() >= rules.TeachChancePm / 1000.0 || InventionSystem.PickLearner(world, teacher, known.DesignId, rng) is not { } learner) continue;
             int fidelity = (int)Math.Clamp((long)known.FidelityPm * rules.TeachFidelityPm / 1000 * (700 + 3 * (int)InventionSystem.Skill(learner, rules)) / 1000, 100, 1000);
+            fidelity = Math.Max(100, fidelity * Denominating.UnderstoodPm(world, teacher, learner, known.DesignId) / 1000);
             invention.Learn(new KnownDesign(learner.Id.Value, known.DesignId, (short)fidelity, DesignOrigin.Taught, now));
             world.InventionTally.SignalTaught++;
             ctx.LogEvent(WorldEventKind.DesignLearned, string.Create(CultureInfo.InvariantCulture,
                 $"{learner.Id.Value}|{teacher.Id.Value}|{known.DesignId}|{(int)DesignOrigin.Taught}|{fidelity}"), InventionSystem.SystemName);
+            Denominating.AtBirth(world, ctx, Denominating.OfDesign(world, known.DesignId), learner.Culture.Id, learner.Id.Value);
         }
     }
 }

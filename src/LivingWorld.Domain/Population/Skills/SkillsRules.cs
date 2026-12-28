@@ -46,6 +46,16 @@ public sealed record SkillsRules(
     /// <summary>Como o ofício nasce e quanto combinar com ele pesa (AD-136). Padrão: <see cref="VocationRules.Medieval"/>.</summary>
     public VocationRules Vocation { get; init; } = VocationRules.Medieval;
 
+    /// <summary>#96: quão depressa se aprende cada habilidade própria do mundo, relativo às outras; ausente = 1. Nulo sem nenhuma.</summary>
+    public IReadOnlyDictionary<int, double>? LearnRateBySkill { get; init; }
+
+    /// <summary>#96: de que habilidades uma habilidade é feita; exercer a composta mantém as partes. Nulo sem nenhuma.</summary>
+    public IReadOnlyDictionary<int, IReadOnlyList<int>>? PartsBySkill { get; init; }
+
+    /// <summary>Quem exerce <paramref name="practiced"/> também mantém <paramref name="skill"/>: é ela ou uma das partes dela.</summary>
+    public bool Keeps(SkillType? practiced, SkillType skill) =>
+        practiced is { } own && (own == skill || (PartsBySkill is not null && PartsBySkill.TryGetValue(own.Id, out var parts) && parts.Contains(skill.Id)));
+
     /// <summary>As mesmas regras com mais um ofício e a habilidade que ele pratica. Ela não é manual (não cai com a velhice): as manuais
     /// seguem sendo as que já eram.</summary>
     public SkillsRules WithTrade(int profession, SkillType skill) => this with
@@ -70,4 +80,7 @@ public sealed record SkillsRules(
         double baseRate = BaseRateBySource.TryGetValue(source, out var rate) ? rate : 0;
         return SkillCurve.Gain(currentSkill, Cap, baseRate) * rateGene;
     }
+
+    /// <summary>O fator de aprendizado da habilidade (1 na que o mundo não declara).</summary>
+    public double LearnRateOf(SkillType skill) => LearnRateBySkill?.GetValueOrDefault(skill.Id, 1.0) ?? 1.0;
 }

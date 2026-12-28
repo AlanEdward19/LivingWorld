@@ -154,7 +154,9 @@ public static class PavingTechnique
         var vector = new TechnologyVector(parts[2].Split('.').Select(a => int.Parse(a, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
         var adopter = world.FindActiveCity(cityId)?.Id ?? cityId;
         if (BestSurface(world, adopter) != GroundSurface.None) return;
-        world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]));
+        var born = new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]);
+        world.AddTechnology(born);
         ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|", sourceSystem: "tech-discovery");
+        LivingWorld.Simulation.Naming.Denominating.AtBirth(world, ctx, born);
     }
 }

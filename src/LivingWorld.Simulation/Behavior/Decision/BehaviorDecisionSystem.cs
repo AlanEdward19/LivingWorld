@@ -36,7 +36,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     /// <summary>Déficit a partir do qual uma necessidade de sobrevivência (fome, sede, sono) deixa de
     /// competir como "mais uma preferência" e passa a escalar: ninguém trabalha até morrer de sede só
     /// porque a personalidade pesa muito em Work (peso até ~2,3 × 50 já passa de 100, o teto linear).</summary>
-    private const int CriticalDeficit = 80;
+    internal const int CriticalDeficit = 80;
     private const double CriticalEscalation = 3.0;
 
     /// <summary>Despensa que uma ida ao mercado tenta formar e abaixo da qual a casa pede reposição.</summary>

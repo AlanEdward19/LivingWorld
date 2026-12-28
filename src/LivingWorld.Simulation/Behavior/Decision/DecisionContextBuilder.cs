@@ -57,7 +57,11 @@ public static class DecisionContextBuilder
 
         var (planHunger, planThirst) = PlanLines(world, npc);
         var culture = world.CultureModel; // #115: referências ao que já existe, nada alocado por decisão
-        var values = culture is null ? null : LivingWorld.Simulation.Cultures.CultureMechanic.ValuesOf(world, culture, npc);
+        // #61: com fome, sede ou sono críticos a doutrina não pesa a mais: no extremo da faixa ela prendia na conversa quem caía de sono
+        bool critical = Math.Min(needs.Sleep, Math.Min(needs.Hunger, needs.Thirst)) < 100 - BehaviorDecisionSystem.CriticalDeficit;
+        var values = culture is null ? null
+            : critical ? LivingWorld.Simulation.Cultures.CultureMechanic.ValuesOf(world, culture, npc)
+            : LivingWorld.Simulation.Cultures.CultureMechanic.ActingValuesOf(world, culture, npc);
 
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null

@@ -48,6 +48,7 @@ public static class OrganizationMechanic
         organization.Lead(leader.Id.Value, tick);
         ctx.LogEvent(WorldEventKind.OrganizationFounded,
             $"{organization.Id}|{leader.Id.Value}|{type.Id}|{city.Value}|{people.Count}", sourceSystem: SourceSystem);
+        Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfOrganization(organization.Id), leader.Culture.Id, leader.Id.Value);
         return Result<Organization>.Ok(organization);
     }
 

@@ -555,4 +555,22 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.slnx")) && !File.Exists(Path.Combine(dir.FullName, "AGENTS.md"))) dir = dir.Parent;
         return dir!.FullName;
     }
+
+    /// <summary>#96: num mundo com ofício próprio, a prática, o ensino e a escolha do ofício conhecem o dele e o de quem trata.</summary>
+    [Fact]
+    public void The_healers_trade_and_the_trades_born_in_the_world_are_learned_side_by_side()
+    {
+        var world = Build(1, Rite).World;
+        var basis = ScenarioRunner.DefaultSkillsRules;
+        world.UseTrades(new([new(91, 92)], [new(92, LearnRate: 2, Parts: [0, 7])]), null);
+        var both = world.TradesOf(basis);
+        Assert.Equal((new SkillType(92), new SkillType(Rites)), (both.SkillByProfession[91], both.SkillByProfession[Healing]));
+        Assert.Equal((2.0, true), (both.LearnRateOf(new SkillType(92)), both.Keeps(new SkillType(92), new SkillType(7))));
+        Assert.Same(both, world.TradesOf(basis));
+
+        var plain = Build(1, rite: null).World;
+        Assert.Same(basis, plain.TradesOf(basis));
+        plain.UseTrades(new([new(91, 92)], [new(92)]), null);
+        Assert.Equal(new SkillType(92), plain.TradesOf(basis).SkillByProfession[91]);
+    }
 }

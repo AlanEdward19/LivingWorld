@@ -39,7 +39,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
             foreach (int type in rules.LocationTypeIds.Distinct().OrderBy(t => t))
             {
-                if (VentureTrade.Of(world, skillsRules, type) is not { } trade) continue;
+                if (VentureTrade.Of(world, world.SkillsFor(skillsRules), type) is not { } trade) continue;
                 var plan = VenturePlan.For(world, rules, trade, city.Id);
                 if (plan.Margin <= 0) continue;
 

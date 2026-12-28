@@ -121,7 +121,7 @@ public sealed class MaterializationPrior
     /// ninguém detalhado cai no catálogo do período, como antes.</summary>
     private ProfessionType RollProfession(WorldRng rng)
     {
-        if (_professionTotal == 0) return _world.PopulationCatalog.RollProfession(rng);
+        if (_professionTotal == 0) return _world.PopulationCatalog.RollProfession(rng, _world.TradeBook is { } book ? id => book.Find(id) is null : null); // #96: ninguém de fora sabe o que nasceu aqui
         double target = rng.NextDouble() * _professionTotal;
         double cumulative = 0;
         foreach (var (profession, count) in _professions)

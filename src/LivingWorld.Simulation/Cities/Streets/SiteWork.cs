@@ -197,13 +197,22 @@ public static class SiteWork
         Math.Max(1, PavingDecision.DayWage(world) / Math.Max(1, world.StreetRules.CrewHoursPerDay));
 
     /// <summary>O que a jornada de <paramref name="hours"/> horas paga ao diarista: com a oferta da AD-184, o jornal do dia pela oferta
-    /// e pelas horas (arredondado, pelo menos 1); sem ela, a hora cheia de antes.</summary>
-    internal static long DueFor(WorldState world, WorkSite site, long hours)
+    /// e pelas horas (arredondado, pelo menos 1); sem ela, a hora cheia de antes. #96: a hora de quem tem o ofício da obra vale o que
+    /// rende a mais (<paramref name="yields"/>), e a obra não custa mais por isso.</summary>
+    internal static long DueFor(WorldState world, WorkSite site, long hours, double yields = 1.0)
     {
+        if (yields != 1.0) return Math.Max(1, (long)Math.Round(DueFor(world, site, hours) * yields, MidpointRounding.AwayFromZero));
         if (!world.StreetRules.WageBidding) return hours * HourWage(world);
         double day = PavingDecision.DayWage(world) * site.OfferPm / 1000.0;
         return Math.Max(1, (long)Math.Round(hours * day / Math.Max(1, world.StreetRules.CrewHoursPerDay), MidpointRounding.AwayFromZero));
     }
+
+    /// <summary>#96: quanto a hora desta pessoa na obra rende (1 sem o ofício da obra).</summary>
+    private static double CraftOf(WorldState world, Npc npc) =>
+        LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork);
+
+    /// <summary>O que o dia nesta obra paga a <paramref name="npc"/>: o jornal que ela oferece, vezes o que ele rende (#96).</summary>
+    internal static long DayPayFor(WorldState world, Npc npc, WorkSite site) => (long)(PavingDecision.DayWage(world) * site.OfferPm / 1000.0 * CraftOf(world, npc));
 
     public static double OfferValue(WorldState world, Npc npc, PavingWork work) => OfferValue(world, npc, new WorkSite(work, null, null));
 
@@ -219,7 +228,7 @@ public static class SiteWork
     {
         var rules = world.StreetRules;
         long dayWage = PavingDecision.DayWage(world);
-        double offerDay = rules.WageBidding ? dayWage * site.OfferPm / 1000.0 : dayWage;
+        double offerDay = (rules.WageBidding ? dayWage * site.OfferPm / 1000.0 : dayWage) * CraftOf(world, npc);
         double wageDay = WageDayOf(world, npc);
         if (npc.Employer is not null && !rules.WageBidding) return new(0, offerDay, wageDay, 0, 0, "emprego");
         if (npc.City.Value != site.CityId) return new(0, offerDay, wageDay, 0, 0, "outra-cidade");
@@ -419,12 +428,12 @@ public static class SiteWork
     }
 
     /// <summary>#955: a obra tentaria este conduzido, se ele fosse um morador (paga mais que o emprego dele, ou ele está sem emprego)?</summary>
-    private static bool Tempts(WorldState world, Npc npc, WorkSite site)
+    internal static bool Tempts(WorldState world, Npc npc, WorkSite site)
     {
         var rules = world.StreetRules;
         if (npc.City != new CityId(site.CityId) || WorkOf(world, npc) is not null || !Economy.Labor.Daily.DayWork.IsAdult(world, npc)) return false;
         double offerDay = rules.WageBidding ? PavingDecision.DayWage(world) * site.OfferPm / 1000.0 : 0;
-        if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) return false;
+        if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay * CraftOf(world, npc))) return false;
         return OfferValue(world, npc, site) >= rules.SiteJoinMin;
     }
 
@@ -457,7 +466,7 @@ public static class SiteWork
         {
             if (npc.City != cityId || index.ContainsKey(npc.Id.Value) || index.ContainsKey(-npc.Id.Value - 1)) continue;
             if (npc.ControllerId is not null && (npc.Employer is not null || LivingWorld.Simulation.Players.BodyCare.IsOwn(npc))) continue; // #923, #955: largar o emprego pela obra é de quem conduz (e, no personagem próprio, entrar nela)
-            if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay)) continue;
+            if (npc.Employer is not null && (!rules.WageBidding || WageDayOf(world, npc) * MarginFor(world, npc) >= offerDay * CraftOf(world, npc))) continue;
             double value = OfferValue(world, npc, site);
             if (value >= rules.SiteJoinMin) (willing ??= []).Add((value, npc));
         }
@@ -532,7 +541,8 @@ public static class SiteWork
         long hours = Math.Min(now - startedAt, world.StreetRules.CrewHoursPerDay);
         if (hours <= 0) return;
         if (world.FindActiveCity(new CityId(site.CityId)) is not { } city) return;
-        long due = DueFor(world, site, hours);
+        double yields = CraftOf(world, npc);
+        long due = DueFor(world, site, hours, yields);
         if (!Pay(world, ctx, city, site, due))
         {
             site.Crew.Remove(npc.Id.Value);
@@ -542,11 +552,12 @@ public static class SiteWork
             return;
         }
         npc.CreditWallet(new Money(due));
+        LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork, hours); // #96
         if (site.Paving is { } work)
         {
             work.Paid += due;
             work.HoursWorked += hours;
-            work.HoursLeft -= hours;
+            work.HoursLeft -= yields == 1.0 ? hours : (long)Math.Round(hours * yields, MidpointRounding.AwayFromZero);
             if (work.Stalled == true)
             {
                 work.Stalled = null;
@@ -566,7 +577,7 @@ public static class SiteWork
             return;
         }
         // a força de quem trabalha rende mais horas de obra (o poder modula a base, AD-084), como na fila sem turma
-        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc), MidpointRounding.AwayFromZero);
+        long done = hauling ? 0 : (long)Math.Round(hours * LivingWorld.Simulation.Extraordinary.Mechanics.AttributeMechanic.StrengthMultiplier(world, npc) * yields, MidpointRounding.AwayFromZero);
         site.Project!.HoursBanked += done; // AD-195: as horas no largo buscando material são jornada paga, não passo da receita
         site.Project.HoursWorked += hours;
         site.Project.Paid += due;

@@ -735,4 +735,25 @@ public enum WorldEventKind
 
     /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
     ChildFound,
+
+    /// <summary>#96: uma prática virou ofício (ou um ofício esquecido voltou) — payload: <c>ofícioId|habilidadeId|cidadeId|fundadorId|chave</c>.</summary>
+    TradeEmerged,
+
+    /// <summary>#96: ninguém mais exerce nem sabe um ofício nascido no mundo — payload: <c>ofícioId|habilidadeId|cidadeId|-1|chave</c>.</summary>
+    TradeForgotten,
+
+    /// <summary>#61: uma cultura deu nome a uma coisa que nasceu no mundo — payload: <c>quem (-1 = ninguém em particular)|culturaId|coisa|token</c>.</summary>
+    ThingNamed,
+
+    /// <summary>#61: um povo isolado virou linhagem própria — payload: <c>linhagemId|de onde saiu (0 = a de todos)|cidadeId|pessoas|distância ‰</c>.</summary>
+    LineageSplit,
+
+    /// <summary>#61: alguém fundou uma ideologia — payload: <c>ideologiaId|fundadorId|cidadeId|o que ela muda</c>. A causa é o acontecimento que marcou a cidade.</summary>
+    IdeologyFounded,
+
+    /// <summary>#61: alguém aderiu a uma ideologia — payload: <c>ideologiaId|npcId|quemContouId</c> (-1 = ninguém: chegou sozinho ao mesmo). A causa é a fundação dela.</summary>
+    IdeologyAdopted,
+
+    /// <summary>#61: ninguém mais segue uma ideologia — payload: <c>ideologiaId|cidadeId|quantos já a seguiram</c>.</summary>
+    IdeologyFaded,
 }
