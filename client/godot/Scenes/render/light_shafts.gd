@@ -12,17 +12,18 @@ uniform sampler2D noise : filter_linear_mipmap, repeat_enable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform vec3 tint : source_color = vec3(1.0, 0.9, 0.7);
 uniform float strength = 0.0;
+uniform float clear_of_eye = 1.6; // o feixe se apaga até esta distância do olho
 varying vec3 wpos;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 void fragment() {
-	float edge = smoothstep(0.0, 0.35, UV.x) * smoothstep(1.0, 0.65, UV.x);
+	float edge = pow(sin(UV.x * 3.14159265), 2.0);
 	float along = smoothstep(0.0, UV2.x, UV.y) * (1.0 - smoothstep(0.35, 1.0, UV.y));
 	float dust = texture(noise, vec2(wpos.x + wpos.z, wpos.y) * 0.35 + vec2(TIME * 0.006, -TIME * 0.004)).r;
 	vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, textureLod(depth, SCREEN_UV, 0.0).r, 1.0);
 	float gap = VERTEX.z - back.z / back.w;
-	float near = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : smoothstep(0.3, 1.6, -VERTEX.z);
+	float near = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : smoothstep(clear_of_eye * 0.2, clear_of_eye, -VERTEX.z);
 	ALBEDO = tint;
 	ALPHA = strength * edge * along * mix(0.65, 1.25, dust) * smoothstep(0.0, 0.35, gap) * near;
 }
@@ -84,7 +85,7 @@ func among_trees(crowns: PackedVector3Array, sun: Vector3, eye: Vector3) -> int:
 		if made >= TREE_SHAFTS or sun.y < 0.05:
 			break
 		var fall := -sun * minf((top.y - Grid.lift_at(top.x, top.z)) / sun.y, 7.0)
-		var side := fall.cross(eye - top).normalized() * (0.22 + 0.2 * fposmod(top.x * 3.7 + top.z * 1.9, 1.0))
+		var side := fall.cross(eye - top).normalized() * (0.14 + 0.16 * fposmod(top.x * 3.7 + top.z * 1.9, 1.0))
 		var beside := side.normalized() * 0.55
 		_sheet(tool, top + beside - side, top + beside + side, fall, 0.3)
 		made += 1

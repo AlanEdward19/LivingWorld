@@ -42,6 +42,11 @@ void fragment() {
 		step_x = abs(step_x.x) < abs(far_x.x) ? step_x : far_x; // onde o ângulo salta de volta não há risco
 		step_y = abs(step_y.x) < abs(far_y.x) ? step_y : far_y;
 		vec2 uv = vec2(turn, wpos.y);
+		if (n.y < -0.45) { // por baixo da copa a volta do tronco vira leque: ali a folhagem se lê de cima
+			uv = wpos.xz * vec2(0.35, 1.0);
+			step_x = dFdx(wpos.xz) * vec2(0.35, 1.0);
+			step_y = dFdy(wpos.xz) * vec2(0.35, 1.0);
+		}
 		vec2 m = vec2(3.0, 1.1);
 		vec4 big = textureGrad(detail, vec3(uv * m + seed, CLUMP), step_x * m, step_y * m);
 		m = vec2(2.0, 0.8);

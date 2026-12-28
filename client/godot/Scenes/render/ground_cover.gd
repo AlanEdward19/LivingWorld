@@ -18,7 +18,7 @@ const FLOWERS := [Color("e8e0f0"), Color("e8c84a"), Color("c86a8a"), Color("7a7a
 
 const SHADER := """
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled, specular_disabled;
+render_mode cull_disabled, specular_disabled;
 uniform vec3 center;
 uniform float reach = 15.0;
 uniform float amount = 1.0; // o zoom
@@ -211,8 +211,8 @@ func plant(cell: Vector2i, grass: Array, bits: Array) -> void:
 	var loose := float(STONY.get(kind, 0.0))
 	for k in int(loose + Scenery.cell_hash(cell, 41)):
 		var roll := Scenery.cell_hash(cell, 80 + k)
-		var gray := Color(0.42, 0.41, 0.39).lerp(ground, 0.45)
-		bits.append([_at(cell, 90 + k, Vector3(3.2, 0.5, 0.45) if roll > 0.8 else Vector3.ONE * (0.5 + roll)), gray, gray.lightened(0.12), 0.0])
+		var gray := Color(0.20, 0.19, 0.18).lerp(ground, 0.55)
+		bits.append([_at(cell, 90 + k, Vector3(3.2, 0.5, 0.45) if roll > 0.8 else Vector3.ONE * (0.5 + roll)), gray, gray.lightened(0.05), 0.0])
 	var fallen := 1.0 - Season.leaf_fraction(_climate) if Season.snow_cover(_climate) == 0.0 else 0.0
 	if fallen > 0.05 and kind in [1, 3] and patchy > 0.35:
 		for k in int(fallen * 5.0 + Scenery.cell_hash(cell, 42)):

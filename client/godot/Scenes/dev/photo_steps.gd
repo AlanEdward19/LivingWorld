@@ -88,7 +88,13 @@ static func eye(app: Node, arg: String) -> void:
 			hold.spot = spot
 			if k > 0 or _clear(app.world_view._house_cells(), spot, hold.aim):
 				break
-	if parts[0] == "street": # parado no meio da rua, olhando para onde ela é mais comprida
+	var walk := _walk(app) if parts[0] == "street" else []
+	if not walk.is_empty():
+		hold.spot = walk[0] + Vector3.UP * high
+		hold.aim = Vector3(walk[1].x, hold.spot.y - 0.35, walk[1].z)
+		app.rig.target = walk[0]
+		app.focus_point(walk[0])
+	elif parts[0] == "street": # sem ninguém na rua: parado no meio dela, olhando para onde é mais comprida
 		var houses: Dictionary = app.world_view._house_cells()
 		var longest := -1.0
 		for k in 24:
@@ -104,6 +110,42 @@ static func eye(app: Node, arg: String) -> void:
 		hold.aim = Vector3(hold.aim.x, hold.spot.y - 0.5, hold.aim.z)
 	app.add_child(hold)
 	print("eye: ", parts[0], " célula=", cell, " olho=", hold.spot)
+
+
+## Onde parar na rua para ver gente: [olho, para onde olhar], com os dois lados livres e o maior número de pessoas à vista. Vazio sem ninguém fora de casa.
+static func _walk(app: Node) -> Array:
+	var houses: Dictionary = app.world_view._house_cells()
+	var best := []
+	var most := 0.0
+	var out_there := 0
+	for id in app.world_view.npc_nodes:
+		var body: Node3D = app.world_view.npc_nodes[id]
+		if not body.visible or houses.has(Grid.to_cell(body.position)):
+			continue
+		out_there += 1
+		if out_there > 40:
+			continue
+		for k in 16:
+			for far: float in [3.5, 5.0]:
+				var way := Vector3(sin(TAU * k / 16.0), 0.0, cos(TAU * k / 16.0))
+				var at := body.position - way * far
+				var cell := Grid.to_cell(at)
+				var open := true
+				for dx in range(-1, 2):
+					for dy in range(-1, 2):
+						open = open and not houses.has(cell + Vector2i(dx, dy))
+				var side := way.cross(Vector3.UP)
+				for i in 8:
+					for off: float in [-1.0, 0.0, 1.0]:
+						open = open and not houses.has(Grid.to_cell(at + way * (i + 1.0) + side * off))
+				if not open:
+					continue
+				var worth := _seen(app, at, way, 14.0) + (0.5 if app.store.roads.has(cell) else 0.0)
+				if worth > most:
+					most = worth
+					best = [Vector3(at.x, Grid.lift_at(at.x, at.z), at.z), at + way * 10.0]
+	print("eye: rua gente_fora=", out_there, " a_vista=", most)
+	return best
 
 
 static func _wet(app: Node, cell: Vector2i) -> bool:
@@ -143,7 +185,7 @@ static func _window(app: Node, side: float) -> void:
 	var best := 0.0
 	var hold := Hold.new()
 	for wall in view._walls:
-		if int(wall.get("level", 0)) != view.current_floor or (wall.panes as Array).is_empty():
+		if int(wall.get("level", 0)) != view.current_floor or (wall.get("panes", []) as Array).is_empty():
 			continue
 		var glass: Node3D = wall.panes[0]
 		var inward: Vector3 = (glass.global_position - (wall.panes[1] as Node3D).global_position).normalized()

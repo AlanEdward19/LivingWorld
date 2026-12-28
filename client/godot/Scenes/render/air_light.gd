@@ -35,7 +35,7 @@ static func slant(sun: Vector3, light: float) -> float:
 
 ## A força do feixe na mata: sol baixo (`slant`) e céu aberto; a névoa o engrossa. Pura.
 static func forest_strength(low: float, cover: float, mist: float) -> float:
-	return clampf(low, 0.0, 1.0) * (1.0 - smoothstep(0.45, 0.75, cover)) * (0.13 + 0.2 * clampf(mist, 0.0, 1.0))
+	return clampf(low, 0.0, 1.0) * (1.0 - smoothstep(0.45, 0.75, cover)) * (0.10 + 0.05 * clampf(mist, 0.0, 1.0))
 
 
 func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, environment: Environment) -> void:
@@ -58,6 +58,7 @@ func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, en
 	if forest == null:
 		forest = Shafts.new()
 		forest.name = "ForestShafts"
+		forest.material.set_shader_parameter("clear_of_eye", 6.0)
 		add_child(forest)
 	if focus.distance_to(_at) > MOVE or (sky.sun as Vector3).distance_to(_sun) > TURN:
 		_at = focus
