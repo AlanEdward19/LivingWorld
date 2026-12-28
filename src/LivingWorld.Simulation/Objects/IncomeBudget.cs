@@ -23,7 +23,7 @@ public static class IncomeBudget
         foreach (var id in household.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true } m) continue;
-            if (world.Careers?.JobOf(m.Id.Value) is not null || m.Employer is not null) return 0;
+            if (world.HasWork(m)) return 0;
             if (m.AgeYears(world.CurrentDate) >= p.MinAgeYears) sum += p.Amount;
         }
 

@@ -78,7 +78,7 @@ public sealed class ServiceSystem : ISimulationSystem
         }
         if (grown == 0 && kids > 0) return null; // a casa depende dele
         double crowd = Math.Min(1, (kids + grown) / 6.0);
-        double push = grown == 0 ? 1 : 0.2 + 0.4 * crowd + (npc.Employer is null ? 0.4 : 0);
+        double push = grown == 0 ? 1 : 0.2 + 0.4 * crowd + (world.HasWork(npc) ? 0 : 0.4);
         if (world.FamilyRules.Kin is not null) push += 0.4 * Want(world, home); // #173: a casa que tem pouco que comer manda os filhos servir
         return push;
     }
@@ -274,7 +274,7 @@ public sealed class ServiceSystem : ISimulationSystem
         long months = (ctx.CurrentTick - state.PaidUntilTick) / world.Calendar.HoursPerMonth;
         if (months <= 0) return true;
         npc.SetService(state with { PaidUntilTick = ctx.CurrentTick });
-        if (npc.Employer is not null || CustomOf(world, npc) is not { } custom) return true;
+        if (world.HasWork(npc) || CustomOf(world, npc) is not { } custom) return true;
         long due = (long)(months * Wage(world, custom)), paid = 0;
         if (due <= 0 || npc.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
         foreach (var memberId in home.Members.OrderByDescending(m => m == home.Head).ThenBy(m => m.Value).ToList())

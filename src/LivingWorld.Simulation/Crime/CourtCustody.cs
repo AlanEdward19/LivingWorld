@@ -251,7 +251,7 @@ internal static class CourtCustody
                 debt.Coin -= pay;
                 continue;
             }
-            if (debtor.Employer is not null || debtor.City != city.Id || debtor.Health < 30
+            if (world.HasWork(debtor) || debtor.City != city.Id || debtor.Health < 30
                 || world.LifeStageRules.LifeStageOf(debtor.AgeYears(world.CurrentDate)) != LifeStage.Adult) continue;
             long day = Math.Min(debt.Coin, wage);
             if (creditor is not null)

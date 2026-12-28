@@ -36,7 +36,7 @@ internal static class SignalInvention
             var rng = ctx.OneShot($"invent-signal-{npc.Id.Value}-{now}");
             double skill = InventionSystem.Skill(npc, rules);
             double chance = rules.BaseAttemptChancePm / 1000.0 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
-                * (0.5 + npc.Personality.Openness / 100.0) * InventionSystem.FreeHours(npc, rules) / 4.0 * (0.5 + skill / 100.0);
+                * (0.5 + npc.Personality.Openness / 100.0) * InventionSystem.FreeHours(world, npc, rules) / 4.0 * (0.5 + skill / 100.0);
             if (rng.NextDouble() >= chance) continue;
             var known = Known(world, ledger, npc.Id.Value).FirstOrDefault(d => PhysicsEvaluator.Sound(d.Parts, rules, signals).RangeM > own.RangeM);
             if (known is not null) Schedule(world, ctx, signals, npc, current, known.Parts, DesignOrigin.Copied, known.Id, now);

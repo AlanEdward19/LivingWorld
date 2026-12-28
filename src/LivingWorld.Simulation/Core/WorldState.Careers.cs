@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 
@@ -10,6 +11,10 @@ public sealed partial class WorldState
     /// <summary>Empregos, contas e avisos. Nulo enquanto o cenário não emprega ninguém: omitido do snapshot e do hash (o mundo sem carreira fica idêntico ao de antes).</summary>
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CareerLedger? Careers { get; private set; }
+
+    /// <summary>#694: a pessoa tem trabalho, pelo vínculo da economia ou por um cargo do livro de carreiras. É a pergunta de quem quer saber a condição dela (se casa, se se muda, o que a aflige);
+    /// <c>Npc.Employer</c> continua a dizer em que local ela trabalha.</summary>
+    internal bool HasWork(Npc npc) => npc.Employer is not null || Careers?.JobOf(npc.Id.Value) is not null;
 
     /// <summary>O livro, criado na primeira vez que algo entra nele.</summary>
     internal CareerLedger CareersLedger()

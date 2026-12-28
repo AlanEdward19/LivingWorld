@@ -117,7 +117,7 @@ public static class ChemistryInvention
             double chance = rules.BaseAttemptChancePm / 1000.0
                 * Math.Min(3.0, mind.FrustrationMinutes / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
-                * InventionSystem.FreeHours(npc, physical) / 4.0
+                * InventionSystem.FreeHours(world, npc, physical) / 4.0
                 * (0.5 + skill / 100.0);
             if (mind.Target == ChemistryRules.Fertility) chance *= rules.AcceptanceOf(npc.Culture.Id) / 1000.0; // o que a vila não aceita quase ninguém prova
             if (rng.NextDouble() < chance) Conceive(world, ctx, rules, ledger, npc, mind, skill, rng, now);
