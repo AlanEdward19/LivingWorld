@@ -2,6 +2,7 @@ extends Node3D
 ## #689: os corpos do sistema em foco. Cada um é um quadrado (dois triângulos) em que o shader resolve a esfera por pixel: planeta com a
 ## superfície do servidor, rocha, gigante, estrela ou buraco negro. Um desenho por corpo, e só dos que cabem na escala de agora.
 
+const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
@@ -386,6 +387,7 @@ func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, tow
 		m.set_shader_parameter("map_light", ground.lit) # perto, a luz do mapa; subindo, uma vez só, a do sol e do ar (`close_up`)
 		m.set_shader_parameter("body_m", b.radius)
 		m.set_shader_parameter("site_snow", ground.snow)
+		m.set_shader_parameter("ground_noise", SkyNoise.texture())
 		m.set_shader_parameter("crown", ground.crown)
 		var land: Dictionary = ground.land
 		m.set_shader_parameter("map_ground", Land.edge_color(land) if land.has("average") else ground.color)

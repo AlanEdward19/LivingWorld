@@ -67,7 +67,7 @@ func test_the_ground_has_one_colour_on_both_sides_of_the_border() -> void:
 func test_the_ground_noise_is_the_one_of_the_game() -> void:
 	var here := FileAccess.get_file_as_string(COUNTRY)
 	var game := FileAccess.get_file_as_string("res://Scenes/render/sky_backdrop.gd")
-	for part in ["* 0.09) * 0.6", "* 0.37 + 17.0) * 0.4", "(n - 0.5) * 0.3", "vec3(1.08, 1.03, 0.80)", "0.55 / s"]:
+	for part in ["* 0.022, 0.0).r * 0.6", "* 0.09 + 0.37, 0.0).r * 0.4", "(n - 0.5) * 0.3", "vec3(1.08, 1.03, 0.80)", "0.55 / s"]:
 		check(here.contains(part) and game.contains(part), "«%s» nos dois" % part)
 	for part in ["8.0 * sin(s / 34.0 + seed)", "32.0 * sin(s / 150.0 + seed * 2.3)", "210.0 * sin(s / 900.0 + seed * 1.7)", "i * 2.1"]:
 		check(here.replace("float(i)", "i").contains(part) and FileAccess.get_file_as_string("res://Scenes/cosmos/cosmos_land.gd").contains(part), "o leito e a estrada: «%s»" % part)
