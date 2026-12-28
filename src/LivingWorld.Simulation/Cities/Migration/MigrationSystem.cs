@@ -129,7 +129,7 @@ public sealed class MigrationSystem : ISimulationSystem
             // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
             // #141: e quem tem trabalho não o larga por uma cidade que também passa falta. Antes ia por uma fração de ração a mais, que era a despensa
             // dos que chegavam: a vila inteira mudava-se em cinco dias para outra faminta, a lavoura ficava sem ninguém e o mundo morria na estrada.
-            double leastFood = roofElsewhere || household.IsHomeless || !LacksFood(world, rules, household) ? 0
+            double leastFood = roofElsewhere || household.LostHome || !LacksFood(world, rules, household) ? 0
                 : Economy.Relief.DearthKitchen.AnyOpen(world) ? outlook.FoodLevel(currentCity, household)
                 : world.HasWork(head) ? 1.0 - rules.FoodShortageThreshold / 100.0 : 0;
             foreach (var candidate in activeCities)
@@ -205,7 +205,7 @@ public sealed class MigrationSystem : ISimulationSystem
         WorldState world, CityRules rules, Household household, Npc head, bool landScarce,
         IReadOnlyList<City> activeCities, Dictionary<CityId, (long Population, CityBounds Bounds)> grownBounds, MigrationOutlook outlook)
     {
-        if (landScarce || household.IsHomeless)
+        if (landScarce || household.LostHome)
             return true;
         if (LivingWorld.Simulation.Cultures.CultureMechanic.WantsOut(world, household, head.City)) // #115
             return true;

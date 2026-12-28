@@ -221,7 +221,7 @@ public sealed partial class HearthSystem
         int lampPerNight = LampMilliPerNight(world, rules);
         foreach (var household in world.Households)
         {
-            if (household.IsHomeless || household.Members.Count == 0) continue;
+            if (household.LostHome || household.Members.Count == 0) continue;
             var house = ledger.HouseOrNew(household.Id.Value);
             house.LampOn = lampPerNight <= 0 || household.Stock.GetValueOrDefault(new ResourceType(rules.LampResourceId)) * 1000 >= lampPerNight;
             int need = ExpectedNeedMilli(world, rules, household, world.CurrentDate.TotalHours / world.Calendar.HoursPerDay); // o tempo do 1º dia ainda não existe: vale o de costume

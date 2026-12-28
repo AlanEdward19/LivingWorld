@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 
 using LivingWorld.Simulation.Cities.Works;
@@ -72,6 +73,72 @@ public class LifeOffers955Tests
         Assert.True(arm.Sink.Events.Any(e => e.Kind == WorldEventKind.LifeProposalAnswered && e.Payload.EndsWith("sem-resposta", StringComparison.Ordinal)), Told(arm.Sink, me, -1));
         LifeOfferActs.AskCourtship(arm.World, me, her); // recusada há pouco: não insiste
         Assert.DoesNotContain(LifeOffers.For(arm.World, me), o => o.Kind == LifeOfferActs.Courtship);
+    }
+
+    /// <summary>Sem casa há um dia, e sem laço com ninguém além do que o teste põe.</summary>
+    private static (Household Home, Npc Friend) LoseHome(WorldState w, Npc who)
+    {
+        var home = w.FindHousehold(who.Household!.Value)!;
+        var kin = home.Members.SelectMany(m => Violence.KinOf(w, w.FindNpc(m)!)).Select(k => k.Household).ToHashSet();
+        foreach (var key in w.Relationships.Keys.Where(k => home.Members.Contains(k.To) != home.Members.Contains(k.From)).ToList()) w.RemoveRelationship(key);
+        var food = new LivingWorld.Domain.Geography.ResourceType(w.EconomyRules.FoodResourceId);
+        var friend = w.Households.Where(h => h != home && h is { IsEmpty: false, Dwelling: not null } && h.City == home.City && !kin.Contains(h.Id) && h.Dwelling != home.Dwelling && h.Stock.GetValueOrDefault(food) > 0)
+            .Select(h => w.FindNpc(h.Head)!).First(n => n.IsAlive && n.AgeYears(w.CurrentDate) >= 20);
+        foreach (var npc in w.AliveNpcIndex.Alive) npc.RewritePersonality(Personality.Create(50, 50, 50, 50, 50, 50, 50, 0, 50, 50).Value!);
+        home.Evict(w.CurrentDate.TotalHours - 24);
+        return (home, friend);
+    }
+
+    private static void Likes(WorldState w, Npc from, Npc to) => w.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), w.CurrentDate.TotalHours).Shift(RelationshipAxis.Affection, 90);
+
+    /// <summary>#831: quem perde a casa e é conduzido por um jogador escolhe: aceitar a casa de quem oferece, levantar o abrigo, ou ficar na rua.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_homeless_player_chooses_between_the_house_offered_and_a_shelter_of_his_own(bool accept)
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        var (home, friend) = LoseHome(w, me);
+        Likes(w, friend, me);
+        new LivingWorld.Simulation.Cities.ShelterSystem().Tick(w, arm.Ctx);
+        Assert.True(home.IsHomeless); // nada muda sem ele
+        var offer = Only(w, me, LifeOfferActs.Hosted);
+        Assert.Contains(friend.Name, offer.Text, StringComparison.Ordinal);
+        if (accept)
+        {
+            Assert.True(Say(arm, me, offer.Id, LifeOffers.AcceptVerb).IsSuccess);
+            Assert.Equal(w.FindHousehold(friend.Household!.Value)!.Dwelling, home.Dwelling);
+            Assert.NotNull(home.HostedSinceTick);
+            return;
+        }
+
+        Assert.True(Say(arm, me, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        home.CampAt(me.CurrentLocation);
+        var done = PlayerInteractions.Interact(w, arm.Ctx, me, LifeRequests.Kind, LifeRequests.Self, "shelter");
+        Assert.True(done.IsSuccess, done.Error);
+        Assert.False(home.IsHomeless);
+        Assert.True(home.LostHome);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_lost_the_house_asks_the_player_they_like_and_only_his_yes_lets_them_in(bool accept)
+    {
+        var (arm, me, _) = Own();
+        var w = arm.World;
+        var mine = w.FindHousehold(me.Household!.Value)!;
+        var guest = w.Households.First(h => h != mine && h is { IsEmpty: false, Dwelling: not null } && h.City == mine.City && w.FindNpc(h.Head)!.AgeYears(w.CurrentDate) >= 20
+            && !h.Members.SelectMany(m => Violence.KinOf(w, w.FindNpc(m)!)).Any(k => k.IsAlive && k.Household != h.Id));
+        var (home, _) = LoseHome(w, w.FindNpc(guest.Head)!);
+        mine.Deposit(new LivingWorld.Domain.Geography.ResourceType(w.EconomyRules.FoodResourceId), 50);
+        Likes(w, w.FindNpc(guest.Head)!, me);
+        new LivingWorld.Simulation.Cities.ShelterSystem().Tick(w, arm.Ctx);
+        Assert.Null(home.Dwelling);
+        var offer = Only(w, me, LifeOfferActs.Host);
+        Assert.True(Say(arm, me, offer.Id, accept ? LifeOffers.AcceptVerb : LifeOffers.DeclineVerb).IsSuccess);
+        Assert.Equal(accept ? mine.Dwelling : null, home.Dwelling);
     }
 
     [Fact]

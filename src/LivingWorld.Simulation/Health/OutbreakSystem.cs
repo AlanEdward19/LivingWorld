@@ -406,7 +406,8 @@ public sealed class OutbreakSystem : ISimulationSystem
 
     /// <summary>#167: sem casa, num lugar em que hoje geou.</summary>
     private static bool SleptInFrost(WorldState world, NpcId id) =>
-        world.FindNpc(id) is { } npc && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false })
+        world.FindNpc(id) is { } npc && !(npc.Household is { } h && world.FindHousehold(h) is { } home
+            && (!home.LostHome || home.ShelterSinceTick is not null && !(Climate.WeatherSystem.RoughNightC(world, npc) < 0))) // #831: o abrigo livra da geada fraca
         && Climate.WeatherNow.RowAt(world, npc.CurrentLocation) is { Frost: true };
 
     /// <summary>Vivo, sem a doença agora, sem imunidade vigente e sem a imunidade de infância de quem já existia no começo do mundo.</summary>

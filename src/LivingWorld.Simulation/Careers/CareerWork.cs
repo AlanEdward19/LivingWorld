@@ -238,7 +238,7 @@ public static class CareerWork
 
     private static void OpenAccounts(WorldState world, CareerLedger ledger, CareerCatalog catalog, Npc npc, long nowMs)
     {
-        if (npc.Household is not { } household || world.FindHousehold(household) is { IsHomeless: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
+        if (npc.Household is not { } household || world.FindHousehold(household) is { LostHome: true }) return; // #355: a casa despejada, sem teto, não tem conta de imóvel
         long day = DayOf(world, nowMs);
         bool tenant = ledger.TenancyOf(household.Value) is not null;
         foreach (var bill in catalog.Bills)
@@ -1510,7 +1510,7 @@ public static class CareerWork
         var landlord = ledger.TenancyOf(hid) is { } t ? world.FindNpc(new NpcId(t.Landlord)) : null;
         string owner = landlord?.Name ?? "O locador";
         long debt = ledger.BillOf(hid, bill.Id) is { } rent ? rent.Open + rent.Fee : 0;
-        household.Evict(ctx.CurrentTick);
+        household.Evict(ctx.CurrentTick, onItsOwn: bill.EvictTo == "street");
         ledger.Tenancies?.RemoveAll(x => x.Household == hid);
         if (ledger.Tenancies is { Count: 0 }) ledger.Tenancies = null;
         ledger.Bills.RemoveAll(b => b.Household == hid);

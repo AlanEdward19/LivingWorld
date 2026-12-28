@@ -439,7 +439,7 @@ public class GossipTests
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
             dearthRules: new LivingWorld.Domain.Economy.DearthRules(),
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189: nem a lenha
-            // #167: nem a fauna que se caça, nem a venda do celeiro, nem o inverno que adoece
+                                                                         // #167: nem a fauna que se caça, nem a venda do celeiro, nem o inverno que adoece
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default);
         clock.Run(world, 90 * Day);

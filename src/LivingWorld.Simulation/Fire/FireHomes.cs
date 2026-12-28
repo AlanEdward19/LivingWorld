@@ -4,7 +4,6 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
@@ -14,58 +13,13 @@ namespace LivingWorld.Simulation.Fire;
 /// quando ela fica de pé (a obra no lote ou o conserto do prédio).</summary>
 internal static class FireHomes
 {
-    /// <summary>A família sai do que sobrou e vai de favor para outra casa até a dela subir (<see cref="Shelter"/>). O aluguel e as contas da casa ficam parados até a volta.</summary>
+    /// <summary>A família sai do que sobrou e vai para a casa de quem a queira (<see cref="TakingIn"/>, #831), ou fica à porta e levanta um abrigo (<see cref="ShelterSystem"/>). O aluguel e as contas da casa ficam parados até a volta.</summary>
     internal static void Unhouse(WorldState world, TickContext ctx, Household home, Building burnt)
     {
         if (world.Ground?.Lodgers.Contains(home.Id.Value) != true) Suspend(world, ctx, home, burnt); // quem já morava ali de favor não tem casa para onde voltar
         home.Evict(ctx.CurrentTick);
         if (PlayerGround.DoorOf(burnt) is { } door) home.CampAt(door.Doorstep); // ninguém dorme dentro da ruína
-        Shelter(world, home);
-    }
-
-    /// <summary>De favor: na casa do parente que tem casa; sem parente, na do vizinho da cidade que acolhe menos famílias (a mais perto no
-    /// empate). Sem nenhuma casa de pé, fica à porta e tenta de novo no dia seguinte.</summary>
-    private static void Shelter(WorldState world, Household home)
-    {
-        if ((KinHost(world, home) ?? NeighbourHost(world, home)) is not { Dwelling: { } dwelling } || world.FindBuilding(dwelling) is not { Position: { } at } building) return;
-        world.MoveHousehold(home, dwelling, DwellingCapacity.InteriorCellOf(building, at));
-        if (world.Fire!.Displaced.Find(d => d.Household == home.Id.Value) is { } gone) gone.Refuge = dwelling.Value;
-        if (world.Ground is { } ground && !ground.Lodgers.Contains(home.Id.Value))
-        {
-            ground.Lodgers.Add(home.Id.Value);
-            world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
-        }
-    }
-
-    private static Household? KinHost(WorldState world, Household home)
-    {
-        Household? host = null;
-        foreach (var id in home.Members.OrderBy(m => m.Value))
-        {
-            if (world.FindNpc(id) is not { IsAlive: true } member) continue;
-            foreach (var kin in Violence.KinOf(world, member))
-                if (kin.IsAlive && kin.City == member.City && kin.Household is { } h && h != home.Id && world.FindHousehold(h) is { Dwelling: { } roof } other
-                    && !Fires.Uninhabitable(world, roof.Value) && (host is null || other.Id.Value < host.Id.Value)) host = other;
-        }
-
-        return host;
-    }
-
-    private static Household? NeighbourHost(WorldState world, Household home)
-    {
-        var families = new Dictionary<BuildingId, int>();
-        foreach (var other in world.Households)
-            if (other.Dwelling is { } d && !other.IsEmpty) families[d] = families.GetValueOrDefault(d) + 1;
-        Household? host = null;
-        (int, int, long) best = default;
-        foreach (var other in world.Households)
-        {
-            if (other.IsEmpty || other.City != home.City || other.Dwelling is not { } roof || world.Ground?.Lodgers.Contains(other.Id.Value) == true || Fires.Uninhabitable(world, roof.Value)) continue;
-            var rank = (families[roof], Math.Max(Math.Abs(other.Location.X - home.Location.X), Math.Abs(other.Location.Y - home.Location.Y)), other.Id.Value);
-            if (host is null || rank.CompareTo(best) < 0) (host, best) = (other, rank);
-        }
-
-        return host;
+        TakingIn.TryHost(world, ctx, home);
     }
 
     private static void Suspend(WorldState world, TickContext ctx, Household home, Building burnt)
@@ -112,7 +66,7 @@ internal static class FireHomes
             fire.Displaced.Remove(gone);
             rented |= gone.Landlord > 0;
             if (world.FindHousehold(new HouseholdId(gone.Household)) is not { IsEmpty: false } home || home.City != building.City) continue;
-            if (home.Dwelling is not null && world.Ground?.Lodgers.Contains(gone.Household) != true && home.Dwelling != new BuildingId(gone.Refuge)) continue; // já arrumou outra casa
+            if (home.Dwelling is not null && world.Ground?.Lodgers.Contains(gone.Household) != true && home.HostedSinceTick is null) continue; // já arrumou outra casa
             world.MoveHousehold(home, building.Id, DwellingCapacity.InteriorCellOf(building, at));
             world.Ground?.Lodgers.Remove(gone.Household);
             world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -141,13 +95,11 @@ internal static class FireHomes
         world.CareersChanged();
     }
 
-    /// <summary>Uma vez por dia: quem ainda está na rua procura abrigo de novo; a espera acaba quando o prédio não existe mais (a obra foi
+    /// <summary>Uma vez por dia: a espera acaba quando o prédio não existe mais (a obra foi
     /// abandonada) ou a família se desfez.</summary>
     internal static void Daily(WorldState world)
     {
-        foreach (var gone in world.Fire!.Displaced)
-            if (world.FindHousehold(new HouseholdId(gone.Household)) is { IsEmpty: false, Dwelling: null, PendingRelocationCity: null } home) Shelter(world, home);
-        world.Fire.Displaced.RemoveAll(d => world.FindBuilding(new BuildingId(d.Building)) is null || world.FindHousehold(new HouseholdId(d.Household)) is not { IsEmpty: false });
+        world.Fire!.Displaced.RemoveAll(d => world.FindBuilding(new BuildingId(d.Building)) is null || world.FindHousehold(new HouseholdId(d.Household)) is not { IsEmpty: false });
         world.TouchFire();
     }
 }

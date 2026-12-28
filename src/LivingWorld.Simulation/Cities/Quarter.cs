@@ -160,7 +160,7 @@ internal static class Quarter
     /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>, ou a parte dela sem leito, #182). Sem casa (ao relento), 1.</summary>
     public static double HomeSqualor(WorldState world, Household household)
     {
-        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.IsHomeless ? 1 : 0;
+        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.LostHome ? 1 : 0;
         var rules = world.StreetRules;
         int people = 0;
         var families = world.HouseholdsIn(id); // #182: só as da casa, sem percorrer a cidade a cada pergunta

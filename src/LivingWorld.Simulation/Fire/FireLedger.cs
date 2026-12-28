@@ -63,8 +63,6 @@ public sealed class FireDisplaced
     public long Building { get; set; }
     public long Landlord { get; set; }
     public long SinceMs { get; set; }
-    /// <summary>A casa que a acolheu (0 = nenhuma): se quem acolheu se foi, ela ainda está ali de passagem e volta quando a dela subir.</summary>
-    public long Refuge { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }
 

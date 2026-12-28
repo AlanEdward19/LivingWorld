@@ -102,10 +102,10 @@ public sealed class CosmosConsequenceTests
         Assert.All(v.World.AliveNpcIndex.Alive, n => Assert.True(n.Interior is not { } i || v.World.FindBuilding(i.Building) is not null, "ninguém está dentro de uma casa que caiu"));
         Assert.Contains(v.World.AliveNpcIndex.Alive, n => n.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.SkyStruck) == true);
 
-        int homeless = v.World.Households.Count(h => h is { IsHomeless: true, IsEmpty: false });
+        int homeless = v.World.Households.Count(h => h is { LostHome: true, IsEmpty: false });
         Assert.True(homeless > 0);
         Days(v, 240);
-        Assert.True(v.World.Households.Count(h => h is { IsHomeless: true, IsEmpty: false }) < homeless, "a cidade reabriga quem perdeu a casa");
+        Assert.True(v.World.Households.Count(h => h is { LostHome: true, IsEmpty: false }) < homeless, "a cidade reabriga quem perdeu a casa");
         string saved = WorldSnapshot.Serialize(v.World);
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
     }

@@ -129,10 +129,13 @@ public sealed class WeatherSystem : ISimulationSystem
     internal static double? RoughNightC(WorldState world, Npc npc)
     {
         if (!world.WeatherOn || world.ClimateRules.Weather is not { RoughSleepDeathPerDegNight: > 0 }) return null;
-        if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } && !(world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.LiesOut(world, npc))) return null;
+        var home = npc.Household is { } h ? world.FindHousehold(h) : null;
+        if (home is { LostHome: false } && !(world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.LiesOut(world, npc))) return null;
         if (LivingWorld.Simulation.Crime.CellNursling.UnderRoof(world, npc)) return null; // #1258
+        // #831: no abrigo improvisado não há vento nem chuva e a noite é alguns graus mais quente; ainda é mais fria que uma casa
+        bool sheltered = home is { ShelterSinceTick: not null } && npc.CurrentLocation == home.Location;
         return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
-            ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc)
+            ? (sheltered ? row.MinCenti / 100.0 + world.StreetRules.ShelterOf.WarmthC : WeatherNow.ApparentC(row.MinCenti / 100.0, row)) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc)
                 + LivingWorld.Simulation.Hearth.HearthNow.GarmentC(world, npc.Id) : null; // #189: e a roupa de inverno
     }
 
@@ -149,7 +152,7 @@ public sealed class WeatherSystem : ISimulationSystem
 
     /// <summary>A noite ao relento (AD-180): quem não tem casa dorme onde está; numa noite abaixo de zero (sensação, com o vento) o
     /// risco de morrer de frio cresce com os graus abaixo de zero, maior para criança pequena e velho. Só nas noites de geada, e só
-    /// quem não tem teto: a casa (sem lenha nem roupa no motor) é o abrigo.</summary>
+    /// quem não tem casa: a casa protege, o abrigo improvisado (#831) só em parte.</summary>
     private static void Exposure(WorldState world, TickContext ctx, Domain.Climate.WeatherRules rules, WeatherLedger ledger, long day, HashSet<NpcId>? unwarned)
     {
         if (rules.RoughSleepDeathPerDegNight <= 0) return;

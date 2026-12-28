@@ -42,12 +42,12 @@ public sealed partial class HearthSystem : ISimulationSystem
 
         var hosts = HostsByRoof(world);
         PassOnClothes(world, ledger);
-        ledger.RemoveHouses(row => world.FindHousehold(new HouseholdId(row.Household)) is not { IsHomeless: false });
+        ledger.RemoveHouses(row => world.FindHousehold(new HouseholdId(row.Household)) is not { LostHome: false });
         var households = world.Households;
         for (int i = 0; i < households.Count; i++)
         {
             var household = households[i];
-            if (household.IsHomeless || household.Members.Count == 0) continue;
+            if (household.LostHome || household.Members.Count == 0) continue;
             var house = ledger.HouseOrNew(household.Id.Value);
             if (newMonth) CloseMonth(house);
             (house.Gatherer, house.GatherDay) = (0, -1); // a ida à mata era de ontem

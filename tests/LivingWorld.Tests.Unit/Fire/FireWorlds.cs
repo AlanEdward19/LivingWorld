@@ -39,6 +39,14 @@ internal sealed class FireWorlds
 
     public void Reload() => World = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(World));
 
+    /// <summary>#831: a cidade inteira gosta desta família (ou ninguém, com <paramref name="affection"/> negativo): só assim alguém a acolhe.</summary>
+    internal static void Liked(WorldState world, LivingWorld.Domain.Population.Family.Household home, double affection = 100)
+    {
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.Household != home.Id)
+                world.GetOrCreateRelationship(new(npc.Id, home.Head), world.CurrentDate.TotalHours).Shift(LivingWorld.Domain.Population.Family.RelationshipAxis.Affection, affection);
+    }
+
     public void Weather(bool dry)
     {
         foreach (var r in World.Weather!.Regions)

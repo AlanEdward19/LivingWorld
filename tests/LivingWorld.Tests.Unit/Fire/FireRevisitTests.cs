@@ -111,6 +111,7 @@ public class FireRevisitTests
         var bills = world.Careers.Bills.Where(b => b.Household == id).Select(b => b.Bill).Order().ToList();
         var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
 
+        FireWorlds.Liked(world, tenant);
         FireHomes.Unhouse(world, ctx, tenant, house);
         Assert.Contains(id, world.Ground!.Lodgers);
         Assert.Null(world.Careers.TenancyOf(id));
@@ -200,6 +201,7 @@ public class FireRevisitTests
             var beds = world.Households.Where(h => h != guest && h.Dwelling is not null).SelectMany(h => h.Members)
                 .ToDictionary(m => m, m => FamilyBeds.SpotOf(world, world.FindNpc(m)!, world.FindBuilding(world.FindHousehold(world.FindNpc(m)!.Household!.Value)!.Dwelling!.Value)!));
 
+            FireWorlds.Liked(world, guest);
             FireHomes.Unhouse(world, ctx, guest, burnt);
             var home = world.FindBuilding(guest.Dwelling!.Value)!;
             var host = world.HouseholdsIn(home.Id)[0];

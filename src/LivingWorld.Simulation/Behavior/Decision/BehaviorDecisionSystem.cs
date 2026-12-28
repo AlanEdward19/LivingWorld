@@ -406,6 +406,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (toKitchen) candidate = ActionType.Eat;
                 var beforeSteps = candidate;
                 candidate = ApplyPerception(world, npc, candidate);
+                // #831: quem perdeu a casa não foge de quem está fraco ao lado: segue com o que escolheu. A fuga, refeita a cada despertar, o prendia parado até morrer de sede
+                // com água consigo, ou o levava da venda para o abrigo e de volta, dia e noite, sem comprar a comida que havia; e a fraqueza dele assustava o seguinte
+                if (candidate == ActionType.Travel && beforeSteps != ActionType.Travel && npc.Household is { } lost && world.FindHousehold(lost) is { LostHome: true })
+                    candidate = beforeSteps;
                 if (workHour && !urgent && candidate != beforeSteps) diag.PerceptionAtWork++;
                 beforeSteps = candidate;
                 candidate = ConstrainByDevelopment(world, npc, candidate);

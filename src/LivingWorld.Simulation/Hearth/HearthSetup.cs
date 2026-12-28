@@ -60,7 +60,7 @@ public static class HearthSetup
         foreach (var city in world.Cities) HearthSystem.WoodsOf(world, rules, ledger, city.Id);
         foreach (var household in world.Households.OrderBy(h => h.Id.Value))
         {
-            if (household.IsHomeless) continue;
+            if (household.LostHome) continue;
             int need = HearthSystem.ExpectedNeedMilli(world, rules, household, day + rules.StoreDays / 2);
             long units = (long)Math.Ceiling(need / 1000.0 * rules.StoreDays);
             if (units > 0 && TakeFromWoods(world, rules, ledger, household.City, units) is > 0 and var got)

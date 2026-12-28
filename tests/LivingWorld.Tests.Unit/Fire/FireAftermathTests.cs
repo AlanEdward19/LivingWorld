@@ -167,15 +167,30 @@ public class FireAftermathTests
         Assert.True(v.World.Buildings.Count < before);
     }
 
-    [Fact]
-    public void A_family_without_kin_is_taken_in_by_a_neighbour_instead_of_dying_in_the_street_and_comes_back_when_the_house_stands()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_family_without_kin_is_taken_in_only_by_who_likes_it_and_comes_back_when_the_house_stands(bool liked)
     {
         var v = new FireWorlds(rules: Alone);
         var family = v.World.Households.First(h => !h.IsEmpty && h.Dwelling is not null && v.World.Workplaces.All(w => w.Building != h.Dwelling)
             && !h.Members.Any(m => v.World.FindNpc(m) is { } npc && Violence.KinOf(v.World, npc).Any(k => k.IsAlive && k.Household != h.Id)));
         var house = v.World.FindBuilding(family.Dwelling!.Value)!;
+        foreach (var member in family.Members) // sem laço nenhum com ela além do que o teste põe
+            foreach (var key in v.World.Relationships.Keys.Where(k => k.To == member && !family.Members.Contains(k.From)).ToList()) v.World.RemoveRelationship(key);
+        if (liked) FireWorlds.Liked(v.World, family);
         Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", house, 900);
         for (int h = 0; h < 12 && v.World.Fire!.Burning; h++) v.Clock.Run(v.World, 1);
+
+        if (!liked) // ninguém a quer: fica na rua, e na noite seguinte tem o abrigo que levantou à porta do que queimou
+        {
+            Assert.True(family.LostHome);
+            v.Clock.Run(v.World, 48);
+            Assert.True(family.LostHome);
+            Assert.False(family.IsHomeless);
+            Assert.NotEqual(house.Id, BuildingGroundIndex.Covering(v.World, family.Location)?.Id);
+            return;
+        }
 
         Assert.NotNull(family.Dwelling);
         Assert.NotEqual(house.Id, family.Dwelling);
