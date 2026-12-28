@@ -15,7 +15,7 @@
 | `bloom`, `grade` | Halo das luzes; curva de cor por hora, estação, tempo e lugar, com troca em 1,6 s | `sky_light.gd` |
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
 | `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
-| `water` | Refração, cor pela profundidade, espuma; no Alto, fundo torcido de verdade e espelho dos lagos | `water_renderer.gd`, `planar_mirror.gd` |
+| `water` | Refração, cor pela profundidade, espuma; no Alto, fundo torcido de verdade e espelho (no rio que desce, o do trecho diante do olho) | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, pedrinha, folha caída e o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
 | `shards`, `gaze` | Blocos do material no dano, no corte e no projétil; cabeça que acompanha quem passa | `shards.gd`, `gaze.gd` |
@@ -41,4 +41,6 @@ chega onde o motor disse e solta lascas da cor dele; pedra grande não quebra.
 ## Fotos
 
 Passos (`Scenes/dev/photo_steps.gd`), para a mesma cena em duas versões: `photosky:<hora>,<estação>,<clear|rain|fog|snow>` prende o
-tempo do cliente e `photoeye:<lake|forest|hill|street|x;y>[,distância,altura,giro]` põe um olho de gente no lugar achado no terreno.
+tempo do cliente e `photoeye:<lake|forest|hill|street|x;y>[,distância,altura,giro]` põe um olho de gente no lugar achado no terreno
+(na rua, onde se vê mais gente). `photoeye:window` olha, de dentro da casa, a janela por onde o sol entra. `photohitch:start` e
+`photohitch:<nome>` dizem o pior quadro de cada troca de cena.
