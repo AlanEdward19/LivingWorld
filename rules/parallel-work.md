@@ -12,6 +12,8 @@ Objetivo: várias entregas em curso, uma rodada de CI para o conjunto. Quem junt
   o que já tem dono. Sai do rascunho quando está pronta para revisão.
 - **Cada frente no seu worktree.** Nada de mexer no worktree de outra, `git stash` sem nome ou
   `git worktree prune`.
+- **Pasta `lw-train-*` que sobrou:** desfaça os links dentro dela antes de `git worktree remove --force`; no Windows
+  ele segue a junction e apaga o conteúdo do destino.
 - **Não junte a `main` só porque ela andou.** Junte quando houver conflito de código ou quando precisar do
   que entrou. O trem testa o conjunto sobre a `main` do dia.
 - **PR que contém outra** só entra se trouxer a ponta atual dela. Se a de dentro ganhou commit, junte de novo.

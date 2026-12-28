@@ -118,9 +118,15 @@ def diff(path, before, after):
 
 
 def outside(path, before, after):
-    """O que a regravação mudou e não podia: campos fora da tabela, ou qualquer texto do .cs além dos pins."""
+    """O que a regravação mudou e não podia: arquivo ou campo fora da tabela, JSON ilegível, ou texto do .cs além dos pins."""
+    if path not in NUMBERS:
+        return ["o arquivo"]
     if path.endswith(".json"):
+        try:
+            _load(before or ""), _load(after or "")
+        except (ValueError, Conflict):
+            return ["JSON ilegível"]
         return [k for k, old, new in diff(path, before, after) if not regenerable(path, k) or old is None or new is None]
-    if path not in NUMBERS or before is None or after is None or PIN.sub(r"\1", before) != PIN.sub(r"\1", after):
+    if before is None or after is None or PIN.sub(r"\1", before) != PIN.sub(r"\1", after):
         return ["o arquivo"]
     return []

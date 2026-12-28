@@ -88,7 +88,12 @@ def gh(path, method=None, body=None, absent_ok=False, raw=False):
         if absent_ok and error.http == 404:
             return None
         raise error
-    return done.stdout if raw else json.loads(done.stdout or "null")
+    if raw:
+        return done.stdout
+    try:
+        return json.loads(done.stdout or "null")
+    except ValueError:
+        raise Failed(path, "a resposta veio cortada")
 
 
 def pages(path):
@@ -110,6 +115,11 @@ def repo():
 
 
 repo.name = ""
+
+
+def ours(pr):
+    """O ramo da PR é deste repositório, e não de um fork? (O GitHub não diferencia maiúsculas no nome.)"""
+    return ((pr["head"]["repo"] or {}).get("full_name") or "").lower() == repo.name.lower()
 
 
 def main_tip():
@@ -155,7 +165,7 @@ class Members:
         self.open = {p["number"]: p for p in pages(repo() + "/pulls?state=open")}
         # Trem velho repete commits de todo mundo, e fork qualquer um abre apontando para um commit nosso: nenhum dos dois diz nada aqui.
         self.others = {n: p for n, p in self.open.items() if not p["head"]["ref"].startswith("train/")
-                       and (p["head"]["repo"] or {}).get("full_name") == repo.name}
+                       and ours(p)}
 
     def refuse(self, n, why):
         self.refused.append((n, why))
@@ -644,7 +654,7 @@ def train_pr(n, sha):
     pr = gh("%s/pulls/%d" % (repo(), n))
     if pr["head"]["sha"] != sha:
         raise Stop("o trem #%d mudou de ponta: %s" % (n, pr["head"]["sha"][:10]))
-    if not pr["head"]["ref"].startswith("train/") or pr["base"]["ref"] != "main" or (pr["head"]["repo"] or {}).get("full_name") != repo.name:
+    if not pr["head"]["ref"].startswith("train/") or pr["base"]["ref"] != "main" or not ours(pr):
         raise Stop("a #%d não é um trem deste repositório para a main" % n)
     if pr["state"] != "open" or pr["draft"]:
         raise Stop("o trem #%d não está aberto, ou está em rascunho" % n)

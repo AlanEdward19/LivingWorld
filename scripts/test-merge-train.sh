@@ -70,6 +70,7 @@ save("tests/golden/world-hashes.json", [{"Scenario": "x", "Seed": i, "Ticks": 9,
 save("tests/golden/rule-off-hashes.json", [{"Without": "Marriage", "Seed": 1, "Ticks": 9, "CanonicalHash": "0" * 64}])
 save("tests/baselines/civilization-diversity.json", {"Gate": {"Index": 0}, "Reference": {"Index": 1}})
 save("tests/baselines/world-without-gossip.json", {"1": 1})
+save("src/launchSettings.json", "\ufeff" + json.dumps({"porta": 5000}) + "\n")
 save("tests/LivingWorld.Tests.Unit/Performance/OptimizationEquivalenceTests.cs",
      "class T\n" + "".join('    [InlineData(%dUL, "%s", "%s")]\n' % (n, "0" * 64, "0" * 64) for n in (1, 2)))
 save("tests/LivingWorld.Tests.Unit/PocoTests.cs", "class PocoTests {}\n")
@@ -149,6 +150,7 @@ train --dry-run "$(at 1)" "$(at 2)" "$(at 11)"
 ok "dry-run: sai 0 sem escrever no GitHub" "$?|$(count writes)|$(branches)" "0|0|0"
 has "... mostra o corpo" "Closes #50"
 has "... e a PR que veio inteira dentro de outra" '- #6 `'
+GITHUB_REPOSITORY=Dono/Repo train --dry-run "$(at 11)"; has "... também com o nome do repositório em maiúsculas" '- #6 `'
 put broken 'GET .*/issues/50'; train "$(at 1)"; ok "GitHub fora do ar ao ler a issue: para sem escrever" "$?|$(count writes)|$(branches)" "1|0|0"
 has "... e diz o erro" "HTTP 502"; rm "$T/broken"
 train --dry-run --no-refresh "$(at 1)" "$(at 2)"
@@ -224,6 +226,11 @@ git push -q origin "+$T1:refs/heads/train/t1"
 fake 'git reset -q --hard HEAD~1; echo porta >> src/h.txt; git commit -qa --amend --no-edit'
 ok "junção com código a mais não mescla" "$?" "1"; has "... e nomeia" "muda o que o trem não regrava: src/h.txt"
 git push -q origin "+$T1:refs/heads/train/t1"
+fake 'sed -i s/5000/6666/ src/launchSettings.json; git commit -qa --amend --no-edit'
+ok "regravação que mexe em JSON com BOM fora da tabela não mescla" "$?" "1"; has "... e nomeia" "src/launchSettings.json (o arquivo)"
+ok "arquivo da tabela com JSON ilegível também não passa" "$(cd scripts && python3 -B -c 'import train_numbers as n
+print(len(n.outside("tests/baselines/action-switches.json", "\ufeff{}", "\ufeff{\"1\": 2}")))')" "1"
+git push -q origin "+$T1:refs/heads/train/t1"
 train --merge "100:$T1" --dry-run; ok "--merge --dry-run só confere" "$?|$(count writes)" "0|0"
 git fetch -q origin train/t2; git checkout -q --detach FETCH_HEAD; git commit -q --allow-empty -m 'Train-Refresh: não'; git push -q origin HEAD:refs/heads/train/t2; git checkout -q main
 green "$(tip t2)"; train --merge "101:$(tip t2)"; ok "commit de fora no ramo do trem não mescla" "$?|$(count writes)" "1|0"; has "... e diz" "não é do trem"
@@ -238,6 +245,7 @@ again 41; put broken-after 'issues/55'; train --merge "$G"; ok "não deu para le
 has "... diz que não sabe" "não sei se fechou (o GitHub não respondeu): issue #55"; rm "$T/broken-after"
 again 42; put lost 1; train --merge "$G"; ok "resposta do merge perdida: relê e confere" "$?" "0"; has "... " "conferido: as PRs contidas"; rm "$T/lost"
 again 43; put broken 'PUT '; train --merge "$G"; ok "merge sem resposta e sem prova: não sei" "$?" "4"; has "... e diz" "NÃO SEI se o trem entrou na main"; rm "$T/broken"
+again 46; put cut 1; train --merge "$G"; ok "resposta do merge cortada: não sei" "$?" "4"; has "... e diz" "NÃO SEI se o trem entrou na main"; rm "$T/cut"
 again 44; put race 1; train --merge "$G"; ok "a main andou no instante do merge: alerta" "$?" "4"; has "... e diz" "ALERTA: a main tinha andado"; rm "$T/race"
 put broken 'POST '; again 45; has "a PR do trem não abriu: diz o que fazer com o ramo" "git push origin --delete train/m45"; rm "$T/broken"
 

@@ -3,7 +3,8 @@
 
 prs/<n> é o corpo da PR (ramo pr<n>, ou prs/<n>.ref); .draft, .base, .state e .fork mudam o resto. issues/<n>: open ou closed. checks/<sha>/<nome>:
 a conclusão; logs/<sha>/<nome>: o log. broken: regex dos pedidos que dão 502 (broken-after: só depois do merge); race: a main anda
-junto com o merge; lost: o merge acontece e a resposta se perde. Todo pedido que escreve vai para `writes`. O merge é um merge de verdade no origin.
+junto com o merge; lost: o merge acontece e a resposta se perde;
+cut: a resposta do merge vem cortada, sem merge. Todo pedido que escreve vai para `writes`. O merge é um merge de verdade no origin.
 """
 import json
 import os
@@ -102,7 +103,7 @@ def answer(path, method, sent):
 
 def main(argv):
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
-    path = argv[1]
+    path = re.sub(r"(?i)^repos/dono/repo\b", "repos/dono/repo", argv[1])
     method = argv[argv.index("-X") + 1] if "-X" in argv else "GET"
     sent = json.loads(sys.stdin.buffer.read().decode("utf-8")) if "--input" in argv else None
     if method != "GET":
@@ -112,6 +113,9 @@ def main(argv):
         if read(name) and re.search(read(name), asked):
             print("gh: Bad Gateway (HTTP 502)", file=sys.stderr)
             return 1
+    if method == "PUT" and read("cut") is not None:
+        print('{"merged": tr')
+        return 0
     log = re.fullmatch(r"repos/dono/repo/actions/jobs/(\d+)/logs", path)
     if log:
         sha, name = {i: (s, c) for i, s, c in checks()}[int(log.group(1))]
