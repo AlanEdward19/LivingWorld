@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """O `gh api` falso de test-merge-train.sh (#1329): responde como o GitHub a partir de arquivos em $LW_FAKE e do origin local.
 
-prs/<n> é o corpo da PR (ramo pr<n>, ou prs/<n>.ref); .draft, .base e .state mudam o resto. issues/<n>: open ou closed. checks/<sha>/<nome>:
-a conclusão; logs/<sha>/<nome>: o log. Todo pedido que escreve vai para `writes`. O merge é um merge de verdade no origin.
+prs/<n> é o corpo da PR (ramo pr<n>, ou prs/<n>.ref); .draft, .base, .state e .fork mudam o resto. issues/<n>: open ou closed. checks/<sha>/<nome>:
+a conclusão; logs/<sha>/<nome>: o log. broken: regex dos pedidos que dão 502 (broken-after: só depois do merge); race: a main anda
+junto com o merge; lost: o merge acontece e a resposta se perde. Todo pedido que escreve vai para `writes`. O merge é um merge de verdade no origin.
 """
 import json
 import os
@@ -36,7 +37,8 @@ def pull(n):
     ref = read("prs/%s.ref" % n, "pr%s" % n)
     return {"number": int(n), "body": read("prs/" + n), "draft": read("prs/%s.draft" % n) is not None, "merged": read("prs/%s.merged" % n) is not None,
             "state": read("prs/%s.state" % n, "open"), "base": {"ref": read("prs/%s.base" % n, "main")},
-            "head": {"ref": ref, "sha": read("prs/%s.sha" % n) or git("rev-parse", "refs/heads/" + ref), "repo": {"full_name": "dono/repo"}}}
+            "head": {"ref": ref, "sha": read("prs/%s.sha" % n) or git("rev-parse", "refs/heads/" + ref), "repo": {"full_name": read("prs/%s.fork" % n, "dono/repo")}},
+            "merge_commit_sha": read("prs/%s.merged" % n)}
 
 
 def numbers():
@@ -53,14 +55,17 @@ def checks():
 def merge(n, sent):
     pr = pull(n)
     assert sent == {"merge_method": "merge", "sha": pr["head"]["sha"]}, sent
+    if read("race") is not None:
+        old = git("rev-parse", "main")
+        git("update-ref", "refs/heads/main", git("commit-tree", "main^{tree}", "-p", old, "-m", "de outra pessoa"))
     main = git("rev-parse", "main")
     tree = git("merge-tree", "--write-tree", main, sent["sha"])
     new = git("commit-tree", tree, "-p", main, "-p", sent["sha"], "-m", "Merge pull request #" + n)
     git("update-ref", "refs/heads/main", new)
     for m in numbers():
         got = pull(m)
-        if got["state"] == "open" and subprocess.run(["git", "-C", O, "merge-base", "--is-ancestor", got["head"]["sha"], new]).returncode == 0:
-            write("prs/%s.merged" % m, "1")
+        if got["state"] == "open" and got["base"]["ref"] == "main" and subprocess.run(["git", "-C", O, "merge-base", "--is-ancestor", got["head"]["sha"], new]).returncode == 0:
+            write("prs/%s.merged" % m, new)
             write("prs/%s.state" % m, "closed")
             for i in re.findall(r"(?:Closes|Fixes) #(\d+)", got["body"] or ""):
                 if read("noclose") is None:
@@ -102,6 +107,11 @@ def main(argv):
     sent = json.loads(sys.stdin.buffer.read().decode("utf-8")) if "--input" in argv else None
     if method != "GET":
         write("writes", "%s %s\n" % (method, path), "a")
+    asked = "%s %s" % (method, path)
+    for name in ["broken"] + (["broken-after"] if "/merge" in read("writes", "") else []):
+        if read(name) and re.search(read(name), asked):
+            print("gh: Bad Gateway (HTTP 502)", file=sys.stderr)
+            return 1
     log = re.fullmatch(r"repos/dono/repo/actions/jobs/(\d+)/logs", path)
     if log:
         sha, name = {i: (s, c) for i, s, c in checks()}[int(log.group(1))]
@@ -109,7 +119,10 @@ def main(argv):
         return 0
     got = answer(path, method, sent)
     if got is None:
-        print("gh falso: 404 " + path, file=sys.stderr)
+        print("gh: Not Found (HTTP 404)", file=sys.stderr)
+        return 1
+    if method == "PUT" and read("lost") is not None:
+        print("gh: Gateway Timeout (HTTP 504)", file=sys.stderr)
         return 1
     print(json.dumps(got))
     return 0

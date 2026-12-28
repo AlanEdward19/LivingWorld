@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -19,14 +20,28 @@ import train_numbers as numbers
 ROOT = os.getcwd()
 CHECKS = ("gate", "client", "integration")
 BASH = shutil.which("bash") or "bash"  # no Windows, "bash" sozinho acha antes o do WSL
-CONTRACT = re.compile(r"tests/contracts/(shape\.[a-z0-9-]+|openapi\.v\d+)\.json")
-# Estes só crescem (o gravado junta amostras do mundo rodando): regravar do zero perderia campo, então o conflito é de gente.
-SAMPLED = {"tests/contracts/shape.%s.json" % n for n in ("world-subscribe", "city-subscribe", "visual-delta")}
+CONTRACT = re.compile(r"tests/contracts/[^/]+\.json")
+RED = ("failure", "timed_out", "startup_failure")
 MEMBER = re.compile(r"^Train-(PR|Contains): (\d+) ([0-9a-f]{40})$", re.M)
 
 
 class Stop(Exception):
-    """Para tudo: nada foi (ou será) escrito a partir daqui."""
+    """Para tudo, com o motivo."""
+    code = 1
+
+
+class Failed(Stop):
+    """O gh não respondeu com sucesso. `http` é o código do GitHub, ou 0 (sem rede, tempo esgotado)."""
+
+    def __init__(self, path, stderr):
+        got = re.search(r"\(HTTP (\d{3})\)", stderr)
+        self.http = int(got.group(1)) if got else 0
+        super().__init__("gh api %s falhou: %s" % (path, safe(stderr.strip()[-300:], 300)))
+
+
+class After(Stop):
+    """O merge foi pedido e algo não confere: não é para repetir às cegas."""
+    code = 4
 
 
 def safe(text, limit=200):
@@ -41,8 +56,8 @@ def say(text):
 
 # ---------------------------------------------------------------- git e gh
 
-def run(argv, cwd=None, env=None, check=True, stdin=None):
-    done = subprocess.run(argv, cwd=cwd or ROOT, env=dict(os.environ, **(env or {})), input=stdin, stdout=subprocess.PIPE,
+def run(argv, cwd=None, env=None, check=True, stdin=None, timeout=None):
+    done = subprocess.run(argv, timeout=timeout, cwd=cwd or ROOT, env=dict(os.environ, **(env or {})), input=stdin, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
     if check and done.returncode != 0:
         raise Stop("%s falhou (%d): %s" % (" ".join(argv[:4]), done.returncode, done.stderr.strip()[-600:]))
@@ -57,18 +72,22 @@ def out(*args, **kw):
     return git(*args, **kw).stdout.strip()
 
 
-def gh(path, method=None, body=None, check=True, raw=False):
-    """Um pedido REST. Devolve o JSON (ou o texto, com raw); None se falhou e check=False."""
+def gh(path, method=None, body=None, absent_ok=False, raw=False):
+    """Um pedido REST. Devolve o JSON (ou o texto, com raw). Com absent_ok, 404 vira None; qualquer outro erro sempre levanta Failed."""
     fake = os.environ.get("LW_TRAIN_GH")  # só o teste usa: um gh falso em Python
     argv = [sys.executable, fake] if fake else ["gh"]
     argv += ["api", path] + (["-X", method] if method else []) + (["--input", "-"] if body is not None else [])
-    done = run(argv, check=False, stdin=json.dumps(body) if body is not None else None)
-    if raw and done.returncode != 0 and "--allow-escape-sequences" in done.stderr:  # gh recente: log com cor só sai com a opção
-        done = run(argv + ["--allow-escape-sequences"], check=False)
+    try:
+        done = run(argv, check=False, stdin=json.dumps(body) if body is not None else None, timeout=120)
+        if raw and done.returncode != 0 and "--allow-escape-sequences" in done.stderr:  # gh recente: log com cor só sai com a opção
+            done = run(argv + ["--allow-escape-sequences"], check=False, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Failed(path, "sem resposta em 120 s")
     if done.returncode != 0:
-        if check:
-            raise Stop("gh api %s falhou: %s" % (path, safe(done.stderr.strip()[-300:], 300)))
-        return None
+        error = Failed(path, done.stderr)
+        if absent_ok and error.http == 404:
+            return None
+        raise error
     return done.stdout if raw else json.loads(done.stdout or "null")
 
 
@@ -132,8 +151,11 @@ class Members:
     """As PRs abertas do repositório e as recusas de cada pedida."""
 
     def __init__(self, asked, main):
-        self.asked, self.main, self.refused = asked, main, []
+        self.asked, self.main, self.refused, self.doubts = asked, main, [], {}
         self.open = {p["number"]: p for p in pages(repo() + "/pulls?state=open")}
+        # Trem velho repete commits de todo mundo, e fork qualquer um abre apontando para um commit nosso: nenhum dos dois diz nada aqui.
+        self.others = {n: p for n, p in self.open.items() if not p["head"]["ref"].startswith("train/")
+                       and (p["head"]["repo"] or {}).get("full_name") == repo.name}
 
     def refuse(self, n, why):
         self.refused.append((n, why))
@@ -155,49 +177,101 @@ class Members:
                 self.refuse(n, "é um trem, não uma PR de trabalho")
             else:
                 good.append((n, sha))
-        fetch([p["head"]["sha"] for p in self.open.values()])
-        self.own = {n: commits(p["head"]["sha"], self.main) for n, p in self.open.items()}
-        while True:  # recusar uma pode deixar outra com commits de fora
-            inside = {n for n, _ in good}
-            bad = [(n, sha, m) for n, sha in good for m in [self.partial(n, sha, inside)] if m]
-            if not bad:
-                break
-            for n, sha, m in bad:
-                self.refuse(n, "contém parte da #%d, que tem commits de fora (ponta %s)" % (m, self.open[m]["head"]["sha"][:10]))
-                good.remove((n, sha))
-        ready = []
-        for n, sha in good:
-            if is_ancestor(sha, self.main):
-                self.refuse(n, "já está inteira na main")
-            else:
-                ready.append((n, sha))
-                state = {c: r["conclusion"] or r["status"] for c, r in latest(pages("%s/commits/%s/check-runs" % (repo(), sha))).items()}
-                off = [c for c in CHECKS if state.get(c) != "success"]
-                if off:
-                    say("aviso: a #%d não está verde sozinha em %s; pode reprovar o trem inteiro" % (n, ", ".join(off)))
-        return ready
+        fetch([p["head"]["sha"] for p in self.others.values()] + [sha for _, sha in good])
+        self.own, self.line = {}, {}
+        for n, sha in [(n, p["head"]["sha"]) for n, p in self.others.items()] + good:
+            self.own[n] = commits(sha, self.main)
+            self.line[n] = set(out("rev-list", "--first-parent", sha, "^" + self.main).split())
+        return [c for c in good if self.healthy(*c)]
 
-    def partial(self, n, sha, inside):
-        """A PR aberta de que `n` traz commits sem trazer a ponta; None se não há. Base comum a duas PRs, vinda de uma terceira que as
-        duas trazem inteira, não conta; nem a que também está no trem, que entra completa por conta própria."""
-        mine = self.own[n]
-        whole = [m for m, p in self.open.items() if m != n and p["head"]["sha"] in mine]
-        for m, pr in self.open.items():
-            theirs = self.own[m]
-            shared = mine & theirs
-            if m == n or m in inside or not shared or m in whole or sha in theirs:
+    def healthy(self, n, sha):
+        if is_ancestor(sha, self.main):
+            self.refuse(n, "já está inteira na main")
+            return False
+        checks = latest(pages("%s/commits/%s/check-runs" % (repo(), sha)))
+        state = {c: checks[c]["conclusion"] or checks[c]["status"] for c in CHECKS if c in checks}
+        red = [c for c, v in state.items() if v in RED]
+        if red:
+            self.refuse(n, "reprova sozinha em " + ", ".join(red))
+            return False
+        off = ["%s (%s)" % (c, state.get(c, "ausente")) for c in CHECKS if state.get(c) != "success"]
+        if off:
+            say("aviso: a #%d ainda não tem o verde de %s" % (n, ", ".join(off)))
+        return True
+
+    def carriers(self, prs):
+        """Recusa de `prs` quem carrega commit de outra PR aberta que não entra inteira. Devolve as que ficam."""
+        prs = list(prs)
+        while True:  # recusar uma pode deixar outra com commits de fora
+            inside = {n for n, _ in prs}
+            bad = [(n, sha, m) for n, sha in prs for m in [self.alien(n, sha, inside)] if m]
+            for n, sha, m in bad:
+                self.refuse(n, "carrega parte da #%d, que não entra inteira (ponta %s)" % (m, self.others[m]["head"]["sha"][:10]))
+                prs.remove((n, sha))
+            if not bad:
+                return prs
+
+    def alien(self, n, sha, inside):
+        """A PR de quem `n` carrega commits sem a ponta, ou None. O dono de um commit é quem o tem na linha principal (primeiro pai):
+        quem o recebeu por merge carrega o alheio. Se está na linha das duas (um ramo saiu do outro), a de cima é a que aponta para o
+        ramo da de baixo; sem isso não dá para saber, e só avisa."""
+        whole = [m for m, p in self.others.items() if m != n and p["head"]["sha"] in self.own[n]]
+        for m, pr in self.others.items():
+            shared = self.own[n] & self.own[m]
+            if m == n or m in inside or m in whole or not shared or sha in self.own[m] or self.above(m, n):
                 continue
             if any(shared <= self.own[w] for w in whole):
-                continue
-            return m
+                continue  # base comum, de uma terceira que `n` traz inteira
+            if (shared & self.line[m]) - self.line[n]:
+                return m
+            if shared & self.line[m] and (n, m) not in self.doubts:
+                self.doubts[n, m] = "a #%d e a #%d têm commits em comum e não dá para saber de quem são; confira se a #%d não leva trabalho da outra" % (n, m, n)
+                say("aviso: " + self.doubts[n, m])
         return None
+
+    def above(self, m, n):
+        """`m` está empilhada em cima de `n`, seguindo a base de cada PR?"""
+        by_ref, seen = {p["head"]["ref"]: k for k, p in self.others.items()}, set()
+        while m in self.others and m not in seen:
+            seen.add(m)
+            base = self.others[m]["base"]["ref"]
+            if base == self.open[n]["head"]["ref"]:
+                return True
+            m = by_ref.get(base)
+        return False
 
     def contained(self, n):
         """As outras PRs abertas que `n` traz inteiras."""
-        return [(m, p["head"]["sha"]) for m, p in sorted(self.open.items()) if m != n and p["head"]["sha"] in self.own[n]]
+        return [(m, p["head"]["sha"]) for m, p in sorted(self.others.items()) if m != n and p["head"]["sha"] in self.own[n]]
 
 
 # ---------------------------------------------------------------- a árvore do trem
+
+def is_link(path):
+    """Symlink, ou qualquer reparse point do Windows (junction inclusive, que o `islink` do Python 3.9 não vê)."""
+    info = os.lstat(path)
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def unlink_links(top):
+    """Desfaz os links dentro de `top` sem entrar neles: apagar através de um esvaziaria a pasta de outra pessoa."""
+    pending = [top]
+    while pending:
+        with os.scandir(pending.pop()) as entries:
+            for entry in entries:
+                if is_link(entry.path):
+                    try:
+                        os.unlink(entry.path)
+                    except OSError:
+                        os.rmdir(entry.path)  # no Windows, link de pasta sai por rmdir, que só tira o link
+                elif entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+
+
+def writable_again(remove, path, _):
+    os.chmod(path, stat.S_IWRITE)
+    remove(path)
+
 
 class Tree:
     """Um worktree temporário só do trem, apagado no fim (só ele: nunca `worktree prune`)."""
@@ -207,7 +281,6 @@ class Tree:
         self.dir = os.path.join(self.home, "w")
         self.base = base
         git("worktree", "add", "-q", "--detach", self.dir, base)
-        self.stale = set()  # contratos a regravar
         self.numbers = False  # números a regravar
         self.done = []  # [(PR, sha)]
         self.heads = []
@@ -216,13 +289,24 @@ class Tree:
         return self
 
     def __exit__(self, *_):
-        for _ in range(3):
-            if git("worktree", "remove", "--force", self.dir, check=False).returncode == 0:
-                break
-            time.sleep(2)  # um processo do dotnet pode ainda segurar a pasta no Windows
-        shutil.rmtree(self.home, ignore_errors=True)
-        if os.path.exists(self.dir):
-            say("aviso: não consegui apagar %s; apague com `git worktree remove --force`" % self.dir)
+        # Nunca `worktree remove` com a pasta cheia: no Windows ele segue junction e apaga o conteúdo do destino. Ele só recebe a pasta
+        # com o `.git` dentro (sem a pasta, o git no Windows não acha o registro).
+        why = ""
+        for attempt in range(3):
+            try:
+                unlink_links(self.home)
+                for name in os.listdir(self.dir):
+                    path = os.path.join(self.dir, name)
+                    if name != ".git":
+                        shutil.rmtree(path, onerror=writable_again) if os.path.isdir(path) else writable_again(os.remove, path, None)
+                git("worktree", "remove", "--force", self.dir)
+                shutil.rmtree(self.home, onerror=writable_again)
+                return
+            except (OSError, Stop) as e:
+                why = str(e)
+                if attempt < 2:
+                    time.sleep(2)  # um processo do dotnet pode ainda segurar a pasta no Windows
+        say("aviso: não consegui apagar %s (%s). Desfaça os links dentro dela antes de apagar à mão" % (self.home, safe(why)))
 
     def git(self, *args, **kw):
         return git(*args, cwd=self.dir, **kw)
@@ -256,9 +340,8 @@ class Tree:
             if path == numbers.RULE_OFF and numbers.leaves(path, ours).keys() != numbers.leaves(path, theirs).keys():
                 return "uma das duas cria ou tira uma regra desligável"
             self.numbers = True
-        elif CONTRACT.fullmatch(path) and path not in SAMPLED and None not in (ours, theirs):
-            merged = ours
-            self.stale.add(path)
+        elif CONTRACT.fullmatch(path):
+            return "contrato gravado: junte a main nesta PR e refaça o arquivo pelo teste que o grava"
         else:
             return "código"
         with open(os.path.join(self.dir, path), "w", encoding="utf-8", newline="\n") as fh:
@@ -268,7 +351,7 @@ class Tree:
 
     def add(self, n, sha, contains=()):
         """Junta uma PR. Devolve [] ou os conflitos [(arquivo, motivo)], com a árvore como estava antes."""
-        before = (self.numbers, set(self.stale))
+        before = self.numbers
         old = self.head()
         message = "Trem: junta #%d\n\nTrain-PR: %d %s\n%s" % (n, n, sha, "".join("Train-Contains: %d %s\n" % c for c in contains))
         done = self.git("merge", "--no-ff", "--no-commit", sha, check=False)
@@ -278,7 +361,7 @@ class Tree:
         bad = [(p, why) for p in broken for why in [self.resolve(p)] if why]
         if bad:
             self.git("merge", "--abort")
-            self.numbers, self.stale = before
+            self.numbers = before
             return bad
         if git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=self.dir, check=False).returncode != 0:
             return []  # já veio inteira dentro de outra do trem: nada a juntar
@@ -309,11 +392,10 @@ class Tree:
     def needs_refresh(self):
         return self.numbers or any(self.declares(sha) for _, sha in self.heads)
 
-    def script(self, *argv, env=None):
-        """Um script do repositório nesta árvore, com a saída na tela e num arquivo. Devolve (código, saída)."""
+    def script(self, *argv):
+        """Um script do repositório nesta árvore. Devolve (código, saída)."""
         # sem processos do dotnet segurando a pasta depois, e com os avisos do refresh em UTF-8 também no Windows
-        env = dict(os.environ, MSBUILDDISABLENODEREUSE="1", UseSharedCompilation="false",
-                   PYTHONIOENCODING="utf-8", **(env or {}))
+        env = dict(os.environ, MSBUILDDISABLENODEREUSE="1", UseSharedCompilation="false", PYTHONIOENCODING="utf-8")
         log = os.path.join(self.home, "log")
         with open(log, "wb") as fh:
             code = subprocess.run([BASH] + list(argv), cwd=self.dir, env=env, stdout=fh, stderr=subprocess.STDOUT).returncode
@@ -322,8 +404,6 @@ class Tree:
 
     def refresh(self):
         """Regrava uma vez o que o conjunto precisa e confere que só mudou o que podia. Levanta Stop se algo estourar."""
-        if self.stale:
-            self.refresh_contracts()
         if self.needs_refresh():
             argv = ["scripts/refresh-world-hashes.sh"] + (["--rule-off"] if self.rule_off() else [])
             say("regravando os números do conjunto: bash %s" % " ".join(argv))
@@ -340,29 +420,6 @@ class Tree:
         if self.changed():
             self.git("add", "-u")
             self.git("commit", "-q", "-F", "-", stdin="Trem: números do mundo regravados uma vez para o conjunto\n\nTrain-Refresh: sim\n")
-
-    def refresh_contracts(self):
-        """Regrava os contratos em conflito pelos testes que os escrevem; os outros contratos ficam como as PRs os deixaram."""
-        wanted = {}
-        for path in sorted(self.stale):
-            name = path.rsplit("/", 1)[1]
-            files = out("grep", "-lF", name, "--", "tests/*.cs", cwd=self.dir, check=False).splitlines()
-            for f in files:
-                project = "unit" if "Tests.Unit/" in f else "integration"
-                wanted.setdefault(project, set()).add("FullyQualifiedName~." + os.path.basename(f)[:-3] + ".")
-            os.remove(os.path.join(self.dir, path))
-        say("regravando contratos: " + ", ".join(sorted(self.stale)))
-        for project, filters in wanted.items():
-            code, log = self.script("scripts/test.sh", "--project", project, "--all", "--filter", "|".join(sorted(filters)),
-                                    env={"LW_RECORD_CONTRACT": "1"})
-            if code != 0:
-                raise Stop("VERMELHO: a regravação dos contratos falhou:\n" + tail(log))
-        lost = [p for p in self.stale if not os.path.exists(os.path.join(self.dir, p))]
-        if lost:
-            raise Stop("VERMELHO: nenhum teste regravou " + ", ".join(lost))
-        others = [p for p in self.changed() if p not in self.stale]
-        if others:
-            self.git("checkout", "-q", "--", *others)
 
     def changed(self):
         return [p for p in out("diff", "--name-only", "-z", "HEAD", cwd=self.dir).split("\0") if p]
@@ -390,8 +447,7 @@ def build(tree, members, prs):
     """Junta em ordem; a que tem conflito de gente sai e as outras seguem."""
     left = []
     for n, sha in prs:
-        contains = [c for c in members.contained(n)] if members else []
-        bad = tree.add(n, sha, contains)
+        bad = tree.add(n, sha, members.contained(n))
         if not bad:
             tree.done.append((n, sha))
             continue
@@ -412,7 +468,11 @@ def closes(prs):
     """As issues que os corpos destas PRs fecham, pela mesma regra do close-issues.yml. Só números saem daqui."""
     found = {}
     for n, _ in prs:
-        body = gh("%s/pulls/%d" % (repo(), n)).get("body") or ""
+        pr = gh("%s/pulls/%d" % (repo(), n))
+        body = pr.get("body") or ""
+        if pr["base"]["ref"] != "main":  # o GitHub não a dá por mesclada com o trem, nem fecha o que ela cita
+            say("aviso: a #%d vem dentro de outra, mas aponta para outro ramo: continua aberta, e o trem não fecha as issues dela" % n)
+            continue
         lines = "\n".join(l for l in body.splitlines() if re.search(r"clos|fix|resolv", l, re.I))
         if not lines:
             continue
@@ -421,7 +481,7 @@ def closes(prs):
             found.setdefault(issue, []).append(n)
     real = {}
     for issue, by in sorted(found.items()):
-        data = gh("%s/issues/%d" % (repo(), issue), check=False)
+        data = gh("%s/issues/%d" % (repo(), issue), absent_ok=True)
         if data is None or "pull_request" in data or data["state"] != "open":
             say("aviso: a #%d, citada pela %s, não é uma issue aberta; fica fora do corpo" % (issue, ", ".join("#%d" % b for b in by)))
         else:
@@ -449,7 +509,7 @@ def value(v):
     return text[:12] if re.fullmatch(r"[0-9a-f]{64}", text) else text
 
 
-def describe(tree, inside, left, issues, rows):
+def describe(tree, inside, left, doubts, issues, rows):
     text = ["%d PRs entram juntas, com uma rodada de CI para o conjunto (#1329). Cada uma foi juntada com merge, no sha aprovado." % len(tree.done), "",
             "| PR | sha aprovado |", "|---|---|"]
     text += ["| #%d | `%s` |" % c for c in tree.done]
@@ -458,8 +518,16 @@ def describe(tree, inside, left, issues, rows):
         text += ["", "Vêm inteiras dentro delas:", ""] + ["- #%d `%s`" % c for c in extra]
     if left:
         text += ["", "Ficaram de fora:", ""] + ["- #%d: %s" % (n, re.sub(r"#(?=\d)", "PR ", why)) for n, why in left]
+    if doubts:
+        text += ["", "**Confira antes do merge:**", ""] + ["- " + why for why in doubts]
     text += ["", "**Issues.**"] + (["Closes #%d" % i for i in issues] if issues else ["Nenhuma das PRs fecha issue."])
     text += ["", "**Números do mundo.**"]
+    grew = [(f, a, b) for _, f, a, b, _ in rows if f.endswith("/BytesPerAliveNpcPerYear") and isinstance(a, (int, float))
+            and isinstance(b, (int, float)) and b > a]
+    if grew:
+        text += ["", "**Atenção: o disco gasto por pessoa SUBIU.** Alguém precisa aceitar isso antes do merge:", ""]
+        text += ["- %s pessoas: %.0f -> %.0f bytes por pessoa por ano (+%.1f%%)" % (safe(f.split("/")[0]), a, b, 100 * (b - a) / a if a else 100)
+                 for f, a, b in grew] + [""]
     if rows:
         text += ["%d mudaram em relação à main. \"Só no conjunto\" é o valor que nenhuma PR tinha sozinha." % len(rows), "",
                  "<details><summary>Lista</summary>", "", "```"]
@@ -512,43 +580,62 @@ def assemble(asked, dry, refresh, name):
     fetch([main])
     say("main em %s" % main[:10])
     members = Members(asked, main)
-    prs = members.check()
-    if not prs:
-        raise Stop("nenhuma PR pode entrar no trem")
-    with Tree(main) as tree:
-        left = members.refused + build(tree, members, prs)
-        if not tree.done:
-            raise Stop("nenhuma PR sobrou no trem")
-        for n, _ in tree.done:
-            say("no trem #%d" % n)
-        pending = []
-        if refresh:
-            tree.refresh()
-        else:
-            pending = (["números do mundo"] if tree.needs_refresh() else []) + sorted(tree.stale)
-            say("regravação: " + ("faria agora: " + ", ".join(pending) if pending else "não precisa"))
-        head = tree.head()
-        everyone = read_members(main, head)[0]
-        left = [(n, why) for n, why in left if n not in dict(everyone)]  # a que saiu pode ter vindo inteira dentro de outra
-        rows = moved_numbers(tree, head)
-        issues = closes(everyone)
-        title = "Trem de merge: " + ", ".join("#%d" % n for n, _ in tree.done)
-        body = describe(tree, everyone, left, issues, rows)
-        branch = "train/" + name
-        if dry:
-            say("\n--- ramo %s (%s), %d arquivos mudam na main\n--- título: %s\n--- corpo%s:\n%s--- fim (dry-run: nada foi escrito no GitHub)"
-                % (branch, head[:10], len(out("diff", "--name-only", main, head).splitlines()), title,
-                   " (números antes da regravação)" if pending else "", body))
-            return 3 if left else 0
-        if main_tip() != main:
-            raise Stop("a main andou enquanto o trem era montado; rode de novo")
-        bad = still_same(everyone)
-        if bad:
-            raise Stop("mudou enquanto o trem era montado: " + ", ".join(bad))
-        git("push", "-q", "origin", "%s:refs/heads/%s" % (head, branch))
-        pr = gh(repo() + "/pulls", "POST", {"title": title, "head": branch, "base": "main", "body": body})
-        say("trem aberto: #%d %s\nquando o CI terminar: bash scripts/merge-train.sh --merge %d:%s" % (pr["number"], head, pr["number"], head))
+    prs = members.carriers(members.check())
+    while True:
+        if not prs:
+            raise Stop("nenhuma PR pode entrar no trem")
+        with Tree(main) as tree:
+            left = build(tree, members, prs)
+            # Quem caiu agora pode ter deixado commits dentro de quem ficou: tira as afetadas e monta de novo, com chance para todas as outras.
+            clean = members.carriers(tree.done)
+            if clean != tree.done:
+                gone = {n for n, _ in tree.done} - {n for n, _ in clean}
+                prs = [c for c in prs if c[0] not in gone]
+                say("montando de novo sem " + ", ".join("#%d" % n for n in sorted(gone)))
+                continue
+            kept = {n for n, _ in tree.done}
+            doubts = [why for (n, _), why in members.doubts.items() if n in kept]
+            return finish(tree, members.refused + left, doubts, dry, refresh, name)
+
+
+def finish(tree, left, doubts, dry, refresh, name):
+    """Com as junções feitas: regrava, descreve e abre (ou só mostra)."""
+    if not tree.done:
+        raise Stop("nenhuma PR sobrou no trem")
+    for n, _ in tree.done:
+        say("no trem #%d" % n)
+    pending = False
+    if refresh:
+        tree.refresh()
+    else:
+        pending = tree.needs_refresh()
+        say("regravação: " + ("faria agora: números do mundo" if pending else "não precisa"))
+    main, head = tree.base, tree.head()
+    everyone = read_members(main, head)[0]
+    left = [(n, why) for n, why in left if n not in dict(everyone)]  # a que saiu pode ter vindo inteira dentro de outra
+    rows = moved_numbers(tree, head)
+    issues = closes(everyone)
+    title = "Trem de merge: " + ", ".join("#%d" % n for n, _ in tree.done)
+    body = describe(tree, everyone, left, doubts, issues, rows)
+    branch = "train/" + name
+    if dry:
+        say("\n--- ramo %s (%s), %d arquivos mudam na main\n--- título: %s\n--- corpo%s:\n%s--- fim (dry-run: nada foi escrito no GitHub)"
+            % (branch, head[:10], len(out("diff", "--name-only", main, head).splitlines()), title,
+               " (números antes da regravação)" if pending else "", body))
         return 3 if left else 0
+    if main_tip() != main:
+        raise Stop("a main andou enquanto o trem era montado; rode de novo")
+    bad = still_same(everyone)
+    if bad:
+        raise Stop("mudou enquanto o trem era montado: " + ", ".join(bad))
+    git("push", "-q", "origin", "%s:refs/heads/%s" % (head, branch))
+    try:
+        pr = gh(repo() + "/pulls", "POST", {"title": title, "head": branch, "base": "main", "body": body})
+    except Failed as e:
+        raise Stop("%s\no ramo %s já subiu, em %s. Veja no GitHub se a PR dele abriu; se não, apague o ramo com `git push origin --delete %s` "
+                   "e rode de novo" % (e, branch, head, branch))
+    say("trem aberto: #%d %s\nquando o CI terminar: bash scripts/merge-train.sh --merge %d:%s" % (pr["number"], head, pr["number"], head))
+    return 3 if left else 0
 
 
 # ---------------------------------------------------------------- mesclar
@@ -573,6 +660,36 @@ def latest(runs):
     return newest
 
 
+def verify_joins(main, head):
+    """Refaz cada junção e confere que o trem só tem o que as PRs e a ferramenta puseram. A mensagem do commit não prova nada."""
+    chain = list(reversed(out("rev-list", "--first-parent", head, "^" + main).split()))
+    with Tree(main) as tree:
+        for commit in chain:
+            parents = out("show", "-s", "--format=%P", commit).split()
+            if len(parents) == 1:
+                if commit != head:
+                    raise Stop("há commit no trem depois da regravação")
+                compare(parents[0], commit, "a regravação")
+                continue
+            for _, m, sha in MEMBER.findall(out("show", "-s", "--format=%B", commit)):
+                if not is_ancestor(sha, parents[1]):
+                    raise Stop("a junção %s diz conter a #%s, e não contém" % (commit[:10], m))
+            tree.git("checkout", "-q", "--detach", parents[0])
+            if tree.add(0, parents[1]):
+                raise Stop("a junção %s tem conflito de código resolvido à mão" % commit[:10])
+            compare(tree.head(), commit, "a junção")
+
+
+def compare(expected, commit, what):
+    """`commit` só pode diferir de `expected` nos campos que a ferramenta regrava."""
+    for line in out("diff", "--raw", "--no-renames", "--no-abbrev", expected, commit).splitlines():
+        info, path = line.split("\t", 1)
+        old, new, _, _, status = info[1:].split()
+        bad = ["o arquivo"] if status != "M" or old != new else numbers.outside(path, show(expected, path), show(commit, path))
+        if bad:
+            raise Stop("%s %s muda o que o trem não regrava: %s (%s)" % (what, commit[:10], safe(path), safe(", ".join(bad))))
+
+
 def merge(n, sha, dry):
     repo()
     train_pr(n, sha)
@@ -588,27 +705,84 @@ def merge(n, sha, dry):
     state = {c: (checks[c]["conclusion"] or checks[c]["status"]) if c in checks else "ausente" for c in CHECKS}
     if any(v != "success" for v in state.values()):
         raise Stop("o CI não está verde em %s: %s" % (sha[:10], ", ".join("%s=%s" % c for c in state.items())))
+    verify_joins(main, sha)
     issues = closes(everyone)
+    to_main = [m for m, _ in everyone if gh("%s/pulls/%d" % (repo(), m))["base"]["ref"] == "main"]
     say("trem #%d pronto: %s; fecha %s" % (n, ", ".join("#%d" % m for m, _ in everyone), ", ".join("#%d" % i for i in issues) or "nenhuma issue"))
     if dry:
         say("dry-run: não mesclei")
         return 0
+    bad = still_same(everyone)
+    if bad:
+        raise Stop("ponta diferente da aprovada: " + ", ".join(bad))
     if main_tip() != main:
         raise Stop("a main andou agora mesmo: monte outro trem")
-    done = gh("%s/pulls/%d/merge" % (repo(), n), "PUT", {"merge_method": "merge", "sha": sha})
-    if not done.get("merged"):
+    result = put_merge(n, sha)
+    say("mesclado em %s" % result[:10])
+    problems = []
+    try:
+        fetch([result])
+        parents = out("show", "-s", "--format=%P", result).split()
+        if parents != [main, sha]:
+            problems.append("ALERTA: a main tinha andado (%s, conferida %s): entrou um conjunto que o CI não testou. Confira o CI da main já"
+                            % (parents[0][:10] if parents else "?", main[:10]))
+    except Stop as e:
+        problems.append("não sei se a main andou antes do merge: %s" % e)
+    return settled(to_main, issues, problems)
+
+
+def patience():
+    return time.time() + int(os.environ.get("LW_TRAIN_WAIT", "300"))  # o close-issues.yml leva cerca de um minuto
+
+
+def put_merge(n, sha):
+    """Pede o merge e devolve o commit dele. Sem resposta clara, relê a PR em vez de concluir que não mesclou."""
+    try:
+        done = gh("%s/pulls/%d/merge" % (repo(), n), "PUT", {"merge_method": "merge", "sha": sha})
+        if done.get("merged"):
+            return done["sha"]
         raise Stop("o GitHub não mesclou o trem")
-    say("mesclado em %s" % done["sha"][:10])
-    limit = time.time() + int(os.environ.get("LW_TRAIN_WAIT", "300"))  # o close-issues.yml leva cerca de um minuto
+    except Failed as e:
+        if 400 <= e.http < 500:
+            raise Stop("o GitHub recusou o merge: %s" % e)
+        say("o pedido de merge ficou sem resposta clara (%s); relendo a PR" % e)
+        limit, last = patience(), "a PR ainda não aparece mesclada"
+        while True:
+            try:
+                pr = gh("%s/pulls/%d" % (repo(), n))
+                if pr["merged"]:
+                    return pr["merge_commit_sha"]
+            except Failed as again:
+                last = str(again)
+            if time.time() >= limit:
+                raise After("NÃO SEI se o trem entrou na main: %s. Confira no GitHub antes de repetir" % last)
+            time.sleep(10)
+
+
+def settled(prs, issues, problems):
+    """Espera as PRs e as issues fecharem. Erro de leitura é "não sei", nunca "fechou"."""
+    limit = patience()
+    asks = [("PR #%d" % m, "%s/pulls/%d" % (repo(), m), lambda d: d["merged"]) for m in prs]
+    asks += [("issue #%d" % i, "%s/issues/%d" % (repo(), i), lambda d: d["state"] == "closed") for i in issues]
     while True:
-        waiting = ["PR #%d" % m for m, _ in everyone if not gh("%s/pulls/%d" % (repo(), m))["merged"]]
-        waiting += ["issue #%d" % i for i in issues if gh("%s/issues/%d" % (repo(), i))["state"] != "closed"]
-        if not waiting:
-            say("conferido: as PRs contidas estão mescladas e as issues fecharam")
-            return 0
-        if time.time() >= limit:
-            raise Stop("o trem entrou na main, mas ainda está aberto: " + ", ".join(waiting))
+        waiting, unknown = [], []
+        for name, path, closed in asks:
+            try:
+                if not closed(gh(path)):
+                    waiting.append(name)
+            except Failed:
+                unknown.append(name)
+        if not waiting and not unknown or time.time() >= limit:
+            break
         time.sleep(10)
+    if waiting:
+        problems.append("ainda está aberto: " + ", ".join(waiting))
+    if unknown:
+        problems.append("não sei se fechou (o GitHub não respondeu): " + ", ".join(unknown))
+    if problems:
+        raise After("o trem entrou na main, mas:\n  " + "\n  ".join(problems))
+    say("conferido: as PRs contidas estão mescladas e as issues fecharam")
+    return 0
 
 
 # ---------------------------------------------------------------- vermelho: de quem é
@@ -653,13 +827,15 @@ def follow(prs, guilty):
     return [(n, s) for n, s in prs if n not in bad and not any(is_ancestor(g, s) for g in bad.values())]
 
 
-def report(prs, guilty):
+def report(prs, guilty, sure):
     rest = follow(prs, guilty)
     for n, why in guilty.items():
-        say("CULPADA #%d: %s" % (n, why))
+        say("%s #%d: %s" % ("CULPADA" if sure else "SUSPEITA", n, why))
+    if not sure:
+        say("é só suspeita: quem prova é o CI do próximo trem, sem ela")
     dragged = [n for n, _ in prs if n not in guilty and n not in dict(rest)]
     if dragged:
-        say("saem junto, porque trazem a culpada dentro: " + ", ".join("#%d" % n for n in dragged))
+        say("saem junto, porque a trazem dentro: " + ", ".join("#%d" % n for n in dragged))
     if rest:
         say("podem seguir: %s\n  bash scripts/merge-train.sh %s" % (", ".join("#%d" % n for n, _ in rest), " ".join("%d:%s" % c for c in rest)))
         say("  (feche este trem antes de abrir o próximo)")
@@ -668,106 +844,75 @@ def report(prs, guilty):
     return 0
 
 
-def blame(n, sha, bisect, probe):
+def read_failures(red):
+    """As falhas de vários checks juntas: ({teste: projeto}, {teste do cliente: função}, [arquivo])."""
+    tests, client, files = {}, {}, []
+    for name, r in red.items():
+        try:
+            got = failures(gh("%s/actions/jobs/%d/logs" % (repo(), r["id"]), raw=True))
+        except Failed as e:
+            say("aviso: sem o log de %s (%s)" % (safe(name), e))
+            continue
+        tests.update(got[0])
+        client.update(got[1])
+        files += got[2]
+    return tests, client, files
+
+
+def blame(n, sha):
     repo()
     train_pr(n, sha)
     main = main_tip()
     fetch([main, sha])
     base = out("merge-base", main, sha)
     _, prs = read_members(base, sha)
-    red = {name: r for name, r in latest(pages("%s/commits/%s/check-runs" % (repo(), sha))).items()
-           if r["conclusion"] in ("failure", "timed_out", "cancelled")}
+    red = {name: r for name, r in latest(pages("%s/commits/%s/check-runs" % (repo(), sha))).items() if r["conclusion"] in RED + ("cancelled",)}
     if not red:
         raise Stop("nenhum check do trem está vermelho")
     say("vermelhos: " + ", ".join("%s (%s)" % (safe(k), r["conclusion"]) for k, r in sorted(red.items())))
     before = latest(pages("%s/commits/%s/check-runs" % (repo(), base)))
     for name in red:
-        if name in before and before[name]["conclusion"] == "failure":
+        if name in before and before[name]["conclusion"] in RED:
             say("aviso: a main já estava vermelha em %s antes do trem; a falha pode não ser de nenhuma PR" % safe(name))
-
-    tests, client, files = {}, {}, []
-    for r in red.values():
-        got = failures(gh("%s/actions/jobs/%d/logs" % (repo(), r["id"]), check=False, raw=True) or "")
-        tests.update(got[0])
-        client.update(got[1])
-        files += got[2]
+    tests, client, files = read_failures(red)
     for name in list(tests) + list(client):
         say("falhou: " + safe(name))
 
-    # 1. A PR que já reprova sozinha no mesmo check, no sha aprovado.
-    alone = {}
+    # 1. A PR que, sozinha no sha aprovado, já reprova no mesmo teste ou arquivo.
+    guilty, same_check = {}, {}
     for m, s in prs:
         mine = latest(pages("%s/commits/%s/check-runs" % (repo(), s)))
-        same = [c for c in red if red[c]["conclusion"] == "failure" and c in mine and mine[c]["conclusion"] == "failure"]
-        if same:
-            alone[m] = "já reprova sozinha em " + ", ".join(map(safe, same))
-    if alone:
-        return report(prs, alone)
+        both = {c: mine[c] for c in red if red[c]["conclusion"] in RED and c in mine and mine[c]["conclusion"] in RED}
+        if both:
+            own = read_failures(both)
+            common = sorted((set(tests) & set(own[0])) | (set(client) & set(own[1])) | (set(files) & set(own[2])))
+            if common:
+                guilty[m] = "sozinha já reprova em " + safe(", ".join(common[:4]))
+            else:
+                same_check[m] = "sozinha também reprova em %s, mas só o nome do check coincide" % ", ".join(map(safe, both))
+    if guilty:
+        return report(prs, guilty, True)
 
     # 2. A única que mexe no teste que falhou ou no arquivo do erro.
     named = set(test_files(sha, tests, client) + files)
     hits = {m: sorted(named & set(touched(s, base))) for m, s in prs}
     hits = {m: h for m, h in hits.items() if h}
-    if len(hits) == 1 and not bisect:
+    if len(hits) == 1:
         m, h = next(iter(hits.items()))
-        return report(prs, {m: "é a única que mexe em %s (pelo nome da falha; --bisect confirma)" % safe(", ".join(h[:4]))})
+        return report(prs, {m: "é a única que mexe em " + safe(", ".join(h[:4]))}, False)
+    if same_check:
+        return report(prs, same_check, False)
+    if len(prs) == 1:
+        return report(prs, {prs[0][0]: "é a única do trem"}, False)
+
+    # 3. O CI divide: uma rodada para cada metade.
     if hits:
         say("mexem no que falhou: " + ", ".join("#%d" % m for m in hits))
-
-    # 3. Dividindo o conjunto.
-    steps = [[probe]] if probe else probes(tests)
-    if bisect and steps:
-        return split(base, prs, steps)
-    if len(prs) == 1:
-        return report(prs, {prs[0][0]: "é a única do trem"})
     half = (len(prs) + 1) // 2
-    say("o nome da falha não aponta uma só. %s, ou dê uma rodada de CI a cada metade:"
-        % ("Rode com --bisect para achar nesta máquina" if steps else "Rode com --bisect --probe <script>"))
+    say("o nome da falha não aponta uma só. Feche este trem e dê uma rodada de CI a cada metade; a que ficar verde já pode entrar:")
     for part in (prs[:half], prs[half:]):
         say("  bash scripts/merge-train.sh " + " ".join("%d:%s" % c for c in part))
     return 1
-
-
-def probes(tests):
-    """Os comandos que repetem só os testes .NET que falharam, um por projeto."""
-    projects = {}
-    for name, project in tests.items():
-        if project in ("Unit", "Integration", "LongRunning"):
-            projects.setdefault(project.lower(), []).append("FullyQualifiedName~" + name)
-    return [["scripts/test.sh", "--project", p, "--all", "--filter", "|".join(sorted(t)[:20])] for p, t in sorted(projects.items())]
-
-
-def split(base, prs, steps):
-    tried = {}
-
-    def good(part):
-        key = tuple(part)
-        if key not in tried:
-            with Tree(base) as tree:
-                left = build(tree, None, part)
-                if left:
-                    raise Stop("a parte não junta sozinha: #%d %s" % left[0])
-                if part:
-                    tree.refresh()
-                tried[key] = all(tree.script(*step)[0] == 0 for step in steps)
-            say("parte [%s]: %s" % (", ".join("#%d" % n for n, _ in part) or "só a main", "boa" if tried[key] else "ruim"))
-        return tried[key]
-
-    if good(prs):
-        raise Stop("o conjunto passa aqui: a falha não se repete nesta máquina (instável, ou só do CI). Rode o CI de novo antes de culpar alguém")
-    if not good([]):
-        raise Stop("a main sozinha já falha: a culpa não é de nenhuma PR")
-    guilty, rest = {}, list(prs)
-    while rest and not good(rest):
-        low, high = 0, len(rest)  # os primeiros `low` são bons, os primeiros `high` são ruins
-        while high - low > 1:
-            mid = (low + high) // 2
-            low, high = (mid, high) if good(rest[:mid]) else (low, mid)
-        n, sha = rest[high - 1]
-        single = high == 1 or not good([(n, sha)])
-        guilty[n] = "falha sozinha sobre a main" if single else "só falha junto de %s" % ", ".join("#%d" % m for m, _ in rest[:low])
-        rest = follow(prs, guilty)
-    return report(prs, guilty)
 
 
 # ---------------------------------------------------------------- linha de comando
@@ -780,7 +925,7 @@ def pinned(text):
 
 
 def parse(argv):
-    o = {"dry": False, "refresh": True, "name": "", "mode": "", "bisect": False, "probe": "", "prs": []}
+    o = {"dry": False, "refresh": True, "name": "", "mode": "", "prs": []}
     rest = list(argv)
 
     def take(flag):
@@ -800,20 +945,12 @@ def parse(argv):
                 raise ValueError("--merge e --blame são passos separados")
             o["mode"] = a
             o["prs"].append(pinned(take(a)))
-        elif a == "--bisect":
-            o["bisect"] = True
-        elif a == "--probe":
-            o["probe"] = os.path.abspath(take(a))
         else:
             o["prs"].append(pinned(a))
     if not o["prs"] or (o["mode"] and len(o["prs"]) != 1) or len({n for n, _ in o["prs"]}) != len(o["prs"]):
         raise ValueError("diga as PRs, sem repetir (uma só com --merge ou --blame)")
     if not o["refresh"] and (not o["dry"] or o["mode"]):
         raise ValueError("--no-refresh só vale com --dry-run: um trem de verdade precisa dos números do conjunto")
-    if (o["bisect"] or o["probe"]) and o["mode"] != "--blame" or (o["probe"] and not o["bisect"]):
-        raise ValueError("--bisect vale com --blame, e --probe com --bisect")
-    if o["probe"] and not os.path.isfile(o["probe"]):
-        raise ValueError("o script de --probe não existe")
     if o["name"] and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}", o["name"]):
         raise ValueError("--name aceita só minúsculas, números e hífen")
     return o
@@ -831,11 +968,11 @@ def main(argv):
         if o["mode"] == "--merge":
             return merge(*o["prs"][0], o["dry"])
         if o["mode"] == "--blame":
-            return blame(*o["prs"][0], o["bisect"], o["probe"])
+            return blame(*o["prs"][0])
         return assemble(o["prs"], o["dry"], o["refresh"], o["name"] or datetime.datetime.now().strftime("%Y%m%d-%H%M%S"))
     except Stop as e:
         print("merge-train: %s" % e, file=sys.stderr)
-        return 1
+        return e.code
 
 
 if __name__ == "__main__":

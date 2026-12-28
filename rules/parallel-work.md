@@ -15,6 +15,9 @@ Objetivo: várias entregas em curso, uma rodada de CI para o conjunto. Quem junt
 - **Não junte a `main` só porque ela andou.** Junte quando houver conflito de código ou quando precisar do
   que entrou. O trem testa o conjunto sobre a `main` do dia.
 - **PR que contém outra** só entra se trouxer a ponta atual dela. Se a de dentro ganhou commit, junte de novo.
+  Numa pilha, aponte a PR de cima para o ramo da de baixo: é assim que o trem sabe de quem é cada commit.
+- **Contrato gravado** (`tests/contracts/`) em conflito tira a PR do trem: junte a `main` nela e refaça o arquivo
+  pelo teste que o grava.
 
 ## Números do mundo
 - A PR que muda o mundo regrava uma vez, para o CI dela ficar verde, e diz no corpo por que mudou
@@ -36,8 +39,8 @@ Objetivo: várias entregas em curso, uma rodada de CI para o conjunto. Quem junt
 2. Sem `--dry-run`, regrava os números e abre a PR do trem.
 3. Verde: `--merge <trem>:<sha>`. É passo separado e só anda com `gate`, `client` e `integration` verdes nesse
    sha, a `main` parada e as pontas iguais às aprovadas.
-4. Vermelho: `--blame <trem>:<sha>` diz a culpada e o comando do próximo trem. Se o nome da falha não bastar,
-   `--bisect` repete só os testes que falharam, em partes do conjunto.
+4. Vermelho: `--blame <trem>:<sha>` diz a culpada ou a suspeita e o comando do próximo trem. Se o nome da falha
+   não apontar uma só, ele divide o conjunto em dois trens, e o CI de cada um responde.
 
 ## Por que não a fila de merge do GitHub
 Ela só existe em repositório de organização (documentação "Managing a merge queue", lida em 28/12/2026), e este é
