@@ -117,6 +117,19 @@ public class Visits272Tests
         Assert.Equal(Who(world, "Helena").Spouse, Who(world, "Marcos").Id);
     }
 
+    /// <summary>#694 com #204: o cargo de carreira também é trabalho. Quem o tem não conta como folgado para uma visita de vários dias.</summary>
+    [Fact]
+    public void Who_has_a_career_job_is_not_free_for_a_trip_of_days()
+    {
+        var (world, _, _) = Load();
+        var helena = Who(world, "Helena");
+        Assert.Null(helena.Employer);
+        Assert.True(world.HasWork(helena));
+        long now = world.CurrentDate.TotalHours, week = 7 * world.Calendar.HoursPerDay;
+        Assert.InRange(LivingWorld.Simulation.Cities.Visits.VisitChoice.HoursUntilWork(world, helena, now, week), 0, 4 * world.Calendar.HoursPerDay);
+        Assert.Equal(week, LivingWorld.Simulation.Cities.Visits.VisitChoice.HoursUntilWork(world, Who(world, "Dona Lúcia"), now, week));
+    }
+
     [Fact]
     public void The_neighbors_live_on_their_own_for_days_eat_sleep_work_and_get_paid()
     {

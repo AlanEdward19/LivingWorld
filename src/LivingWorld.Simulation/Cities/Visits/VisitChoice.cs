@@ -212,10 +212,18 @@ public static class VisitChoice
     internal static long HoursUntilWork(WorldState world, Npc npc, long now, long limit)
     {
         if (!world.HasWork(npc)) return limit;
+        long careerHours = limit;
+        if (world.Careers?.JobOf(npc.Id.Value) is { } job && CareerWork.CatalogOf(world) is { } careers) // o cargo fora do bairro não está na rotina: vale o turno dele
+        {
+            long nowMs = now * WorldMillis.PerHour;
+            if (CareerWork.OnShiftAt(world, npc, nowMs)) return 0;
+            if (CareerWork.NextShift(world, careers, job, nowMs) is { } next) careerHours = Math.Clamp((next.Leave - nowMs) / WorldMillis.PerHour, 0, limit);
+            if (npc.Employer is null) return careerHours;
+        }
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
-        for (long ahead = 0; ahead < limit; ahead++)
+        for (long ahead = 0; ahead < careerHours; ahead++)
             if (CareerRoutine.At(world, npc, world.ActionCatalog, profession, stage, now + ahead) == ActionType.Work) return ahead;
-        return limit;
+        return careerHours;
     }
 }
