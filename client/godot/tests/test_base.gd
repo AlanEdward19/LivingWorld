@@ -1,5 +1,5 @@
 extends RefCounted
-## Base mínima dos testes headless: `check`/`eq` registram falhas; o runner as relata.
+## Base mínima dos testes headless: `check`/`eq` registram falhas; o runner as relata. 
 
 var failures: Array[String] = []
 var tree: SceneTree
@@ -28,3 +28,4 @@ func wait_until(condition: Callable, max_frames: int = 1200) -> bool:
 ## O app montado já assinou o mundo (o snapshot entrou e o canal está online): é o "pronto" que os testes esperavam com timer de 0,5 s.
 func app_ready(app: Node) -> bool:
 	return await wait_until(func(): return app.session.first_snapshot and app.stream.state == "online")
+
