@@ -9,7 +9,6 @@ using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Tests.Shared.Performance;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
 namespace LivingWorld.Tests.Unit.Crime;
@@ -195,10 +194,9 @@ public class TheftTests
         var fed = Add(world, Criminal);
         Add(world, Honest, wallet: 50);
         TheftResolver.Wants(world, fed, 0); // aquece
-        Assert.Equal(0, ThreadAllocation.Least(() =>
-        {
-            for (int i = 0; i < 1000; i++) TheftResolver.Wants(world, fed, 0);
-        })); // o caminho comum (saciado) não aloca
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1000; i++) TheftResolver.Wants(world, fed, 0);
+        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before); // o caminho comum (saciado) não aloca
     }
 
     [Fact]
