@@ -135,6 +135,8 @@ HANDS = [grabs(SIX[2], 'hoe', t=1.9), grabs(TWELVE[5], 'axe', t=1.5), grabs(TWEL
     grabs(TWELVE[9], 'spear', t=1.5), grabs(TWELVE[8], 'staff', t=1.5), grabs(TWELVE[1], 'scale', t=1.5), grabs(TWELVE[11], 'needle', t=1.5), grabs(TWELVE[10], load='balde', t=1.5), grabs(TWELVE[3], load='caixa', t=1.5)]
 SHEETS += [sheet('maos_corpo', 420, 600, [dict(h, cam=.75) for h in HANDS], frame=2.35, cols=6), sheet('maos_perto', 420, 420, [dict(h, cam=.75, view='hand') for h in HANDS], zoom=.62, cols=6),
     sheet('maos_hoje', 420, 600, [dict(h, cam=.75, new=False) for h in HANDS], frame=2.35, cols=6)]
+STREET = [npc(dict(sex='Female' if i % 2 else 'Male', age=20 + i * 7 % 50, height_cm=0), street=True, id=2100 + i * 37) for i in range(18)]
+SHEETS += [sheet('rua_rosto', 330, 400, STREET, view='face', zoom=1.75, cam=.45, cols=9), sheet('rua', 330, 640, STREET, frame=2.05, cols=9)]
 if __name__ == '__main__':
     want = sys.argv[2].split(',') if len(sys.argv) > 2 else None
     json.dump(dict(sheets=[s for s in SHEETS if not want or s['name'] in want]), open(sys.argv[1], 'w'))

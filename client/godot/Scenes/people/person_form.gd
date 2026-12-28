@@ -99,6 +99,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var hue := func(key: String, base: String) -> Color: return colors.get(key, Color(base))
 	var skin: Color = data.get("skin", Color("d9a680"))
 	var hair: Color = data.get("hair", Color("3a261a"))
+	hair.v *= 1.0 - 0.36 * smoothstep(0.55, 0.80, hair.s) * smoothstep(0.62, 0.85, hair.v) # ruivo é cobre, não laranja vivo
 	var grey := float(data.get("grey", soft(38.0, 72.0, age)))
 	return {"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") * soft_face + 0.12 * child, "brow": 0.45 * off(f, "rest_brow") * soft_face + 0.25 * baby, "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
 		"stoop": 0.05 + 0.14 * aged + 0.38 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),

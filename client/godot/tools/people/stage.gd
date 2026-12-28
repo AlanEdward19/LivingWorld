@@ -30,14 +30,17 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	a._from = Vector3.ZERO; a._to = Vector3.ZERO
 	a.apply_observable({"name": "P", "sex": d.sex, "age": age, "stage": "Child" if age < 13 else ("Elder" if age >= 60 else "Adult"), "profession_id": 1, "profession_name": String(p.get("trade", "")),
 		"height_cm": float(d.get("height_cm", 0.0)), "growth": 1.0, "pregnancy": float(d.get("pregnancy", 0.0)), "dominant": String(p.get("feel", "")), "held": p.get("held", {}), "carried": p.get("carried", [])})
-	a._skin_color = d.skin
-	a._skin_mesh.material_override = a._shared_mat(d.skin)
-	a._hair_base = d.hair
-	a._paint_hair()
-	a._set_cloth(d.wear.get("colors", {}).get("top", Color("8c8262")))
+	var street: bool = p.get("street", false) # como a vila monta: nada dado, tudo da semente da pessoa
+	if not street:
+		a._skin_color = d.skin
+		a._skin_mesh.material_override = a._shared_mat(d.skin)
+		a._hair_base = d.hair
+		a._paint_hair()
+		a._set_cloth(d.wear.get("colors", {}).get("top", Color("8c8262")))
 	if p.has("tool"): a._set_tool_kind(String(p.tool))
 	if p.has("design"): a.set_held_design(_plain(p.design))
-	a.look = a.look.duplicate(); a.look["person"] = d
+	if not street:
+		a.look = a.look.duplicate(); a.look["person"] = d
 	a.set_detail(true)
 	a.set_far(false)
 	if a._rig != null:
@@ -61,8 +64,9 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 			a.advance(dt)
 		holder.position -= holder.basis * a.position
 	if p.get("new", true):
-		a.look = a.look.duplicate()
-		a.look["person"] = d
+		if not street:
+			a.look = a.look.duplicate()
+			a.look["person"] = d
 		var skin := PersonSkin.put_on(a)
 		skin.follow()
 		holder.set_meta("skin", skin)

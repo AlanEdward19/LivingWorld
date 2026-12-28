@@ -98,6 +98,8 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		var base := p.size()
 		p.append_array(a); n.append_array(an); uv.append_array(m.uv.slice(0, count)); c.append_array(col)
 		bone.append_array(m.bone.slice(0, count * 4)); weight.append_array(m.weight.slice(0, count * 4))
+		if name == "head":
+			_still(a, j, bone, weight, base)
 		for k in 3:
 			var from: PackedInt32Array = ix[k] if ix[k].size() > 0 else PackedInt32Array()
 			if base == 0:
@@ -115,6 +117,25 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	for i in n.size():
 		n[i] = n[i].normalized()
 	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris}
+
+
+## O colo sob o pano fica com o peito quando a cabeça vira: só o pescoço que se vê torce.
+static func _still(a: PackedVector3Array, j: PackedVector3Array, bone: PackedInt32Array, weight: PackedFloat32Array, base: int) -> void:
+	var chest: int = Mold.bones.find("chest")
+	for i in a.size():
+		var under := smoothstep(j[3].y + 0.022, j[3].y - 0.012, a[i].y)
+		if under <= 0.0:
+			continue
+		var at := (base + i) * 4
+		var slot := 0
+		for k in 4:
+			weight[at + k] *= 1.0 - under
+			if bone[at + k] == chest:
+				slot = k
+			elif bone[at + slot] != chest and weight[at + k] < weight[at + slot]:
+				slot = k
+		bone[at + slot] = chest
+		weight[at + slot] += under
 
 
 ## Manga e barra no comprimento da pessoa, membro que falta fechado em volta do coto, curativo por cima.

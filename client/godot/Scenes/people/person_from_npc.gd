@@ -19,7 +19,7 @@ static func level(id: int, salt: int, spread := 1.0) -> float:
 	return clampf(0.5 + (0.6 * a + 0.4 * b - 0.5) * 1.35 * spread, 0.0, 1.0)
 
 
-## Um traço do rosto: quase sempre perto do comum, e três ou quatro bem marcados, que são os que fazem a pessoa ser reconhecida.
+## Um traço do rosto: quase sempre perto do comum, e uns bem marcados, que são os que fazem a pessoa ser reconhecida.
 static func trait_of(id: int, salt: int, marked: bool) -> float:
 	var v := float(Look.pick(id, salt) % 1000) / 999.0
 	if not marked:

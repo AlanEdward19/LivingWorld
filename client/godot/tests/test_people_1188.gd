@@ -6,6 +6,9 @@ const Mesh_ := preload("res://Scenes/people/person_mesh.gd")
 const Mold := preload("res://Scenes/people/person_mold.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Rig := preload("res://Scenes/people/person_rig.gd")
+const FromNpc := preload("res://Scenes/people/person_from_npc.gd")
+const NpcLook := preload("res://Scenes/npc_look.gd")
 
 
 func _built(extra: Dictionary = {}) -> Dictionary:
@@ -69,3 +72,32 @@ func test_the_mold_leaves_memory_when_idle_and_comes_back() -> void:
 	Mold.rest_if_idle()
 	check(Mold.pieces.is_empty(), "parado, sai da memória")
 	check(not _built().body.p.is_empty(), "e volta quando alguém muda")
+
+
+func test_who_cannot_walk_yet_never_stands_and_grown_people_do() -> void:
+	for age in [0, 30]:
+		var actor := NpcActor.new()
+		actor.setup(5, Vector2i.ZERO, 5, null, {})
+		actor.apply_observable({"name": "P", "sex": "Female", "age": age, "stage": "Child" if age < 13 else "Adult", "profession_id": 1, "profession_name": "", "height_cm": 68.0 if age == 0 else 165.0, "growth": 1.0})
+		var skin = PersonSkin.put_on(actor)
+		skin.follow()
+		var r = skin.fig.rig
+		var hip: float = r.at[Rig.PELVIS].y / r.at[Rig.HEAD].y
+		check(hip < 0.35 if age == 0 else hip > 0.5, "com %d anos o quadril fica a %.2f da altura da cabeça" % [age, hip])
+		actor.free()
+
+
+## Estranhos têm rostos diferentes, e a mesma pessoa tem sempre o mesmo.
+func test_strangers_do_not_share_a_face() -> void:
+	var faces := []
+	for id in 40:
+		var face := []
+		for i in FromNpc.FACE.size():
+			face.append(FromNpc.trait_of(id, 100 + i, NpcLook.pick(id, 160 + i) % 10 < 4))
+		faces.append(face)
+	for a in faces.size():
+		for b in a:
+			var apart := 0
+			for i in faces[a].size():
+				apart += 1 if absf(faces[a][i] - faces[b][i]) > 0.25 else 0
+			check(apart >= 5, "%d e %d só diferem em %d traços" % [a, b, apart])
