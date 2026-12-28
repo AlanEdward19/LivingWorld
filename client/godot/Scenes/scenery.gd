@@ -2,6 +2,8 @@ extends Node3D
 ## Cenário decorativo do mundo: árvores e pedras (a água é do `render/water_renderer.gd`, #451). Determinístico por célula (mesma
 ## célula, mesma árvore). A altura da árvore é do motor (#214: espécie e idade em metros, `scale.trees` de `GET /world/info`).
 
+const Leaf := preload("res://Scenes/render/leaf_material.gd")
+const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
@@ -222,7 +224,7 @@ func _show_branches(color: Color) -> void:
 	if node == null:
 		return
 	node.visible = on
-	(node.material_override as StandardMaterial3D).albedo_color = color
+	(node.material_override as ShaderMaterial).set_shader_parameter("tint", color)
 
 
 ## Os galhos da árvore `i`: no lugar e no volume da copa cheia, vezes o que resta da árvore cortada; some no toco, na recortada e na escondida.
@@ -399,6 +401,24 @@ func cut_view(center: Vector2, radius: float, toward: Vector2, rise: float) -> v
 			_place_trunk(trunks.multimesh, i, String(_stage_of.get(i, "")) == "stump")
 
 
+## #1320: o alto das copas inteiras a até `reach` de `center`, da mais perto para a mais longe, no máximo `most` (o feixe de luz da mata).
+func crowns_near(center: Vector3, reach: float, most: int) -> PackedVector3Array:
+	var at := Vector2(center.x, center.z)
+	var size := CHUNK * Grid.CELL
+	var found: Array = []
+	for cx in range(floori((at.x - reach) / size), floori((at.x + reach) / size) + 1):
+		for cy in range(floori((at.y - reach) / size), floori((at.y + reach) / size) + 1):
+			for i in _chunks.get(Vector2i(cx, cy), []):
+				var far := at.distance_to(_foot[i])
+				if far <= reach and not _hidden.has(i) and crown_shown(i) > 0.3:
+					found.append([far, i])
+	found.sort()
+	var out := PackedVector3Array()
+	for pair in found.slice(0, most):
+		out.append(Vector3(_foot[pair[1]].x, _top[pair[1]], _foot[pair[1]].y))
+	return out
+
+
 ## Quantas árvores estão recortadas da vista agora (testável).
 func cut_count() -> int:
 	return _cut.size()
@@ -506,10 +526,7 @@ func _multi(node_name: String, mesh: Mesh, color: Color, transforms: Array, colo
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multi
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.vertex_color_use_as_albedo = not colors.is_empty()
-	material.roughness = 0.9
-	instance.material_override = material
+	# #1320: a copa é folha (luz de trás, tufos, neve); tronco, galho e pedra têm o relevo e o molhado do resto do mundo
+	instance.material_override = Leaf.make() if node_name == "Crowns" else Solid.make(Solid.Detail.ROCK if node_name == "Rocks" else Solid.Detail.PLANKS, color)
 	add_child(instance)
 

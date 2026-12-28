@@ -524,8 +524,19 @@ func _update_air(delta: float) -> void:
 	if world_view.terrain.water != null: # #1320: o espelho do lago (só na água "Alta")
 		world_view.terrain.water.reflect(rig.camera, _environment)
 	day_cycle.set_place("cave" if underground != null and underground.is_open() else "indoors" if stage != null and stage.active else "") # #1320
+	_light_the_air(mist.level, now)
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
+
+
+## #1320: feixes, halos e lampiões perto da vista.
+func _light_the_air(mist_level: float, now: Dictionary) -> void:
+	var sky: Dictionary = day_cycle.air
+	sky.mist = mist_level
+	sky.outside = not (stage != null and stage.active) and not (underground != null and underground.is_open()) and store.kind == "City"
+	world_view.air_light.street.glow = world_view.buildings.glow
+	world_view.air_light.scenery = world_view.terrain.scenery
+	world_view.air_light.step(rig.target, rig.camera.global_position, now, sky, _environment)
 
 
 func _update_house_lights() -> void:
@@ -535,6 +546,7 @@ func _update_house_lights() -> void:
 	var occupied: bool = stage.active and (view.immersive or not view.occupant_nodes.is_empty())
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
 	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
+	view.shine_windows(day_cycle.air) # #1320: o sol que entra pela janela
 	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 

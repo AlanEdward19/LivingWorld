@@ -24,6 +24,7 @@ const DEFAULT_SUNSET := 19.0
 const GOLDEN_LIGHT := 0.6 ## #644: abaixo desta luz (`daylight()`) o sol está baixo e a cena é dourada (`grade`); é o amanhecer/entardecer
 const TWILIGHT_MAX_HOURS := 1.0 ## #644: o crepúsculo civil não passa de ~1 h, mesmo no verão de dias longos
 
+var air := {"golden": 0.0, "cover": CLEAR_COVER, "sun": Vector3.UP, "light": 0.0} ## #1320: o que os feixes de luz leem (`render/air_light.gd`)
 var hour := 9.0 ## hora do dia, 0–24
 var sunrise := DEFAULT_SUNRISE ## hora do nascer do sol (do motor)
 var sunset := DEFAULT_SUNSET
@@ -334,6 +335,7 @@ func _apply() -> void:
 		lamp_glow.set_level(1.0 - light)
 	var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
 		environment.ambient_light_color, environment.ambient_light_energy)
+	air = {"golden": graded.golden, "cover": drawn.cover, "sun": drawn.star_dir, "light": light}
 	if sky_light != null:
 		sky_light.apply(drawn, light, _ground)
 		sky_light.aim(SkyLight.palette(snappedf(graded.golden, 0.1), night, float(sky.dim), snappedf(_snow, 0.1), season, sky_light.place))

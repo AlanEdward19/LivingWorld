@@ -117,8 +117,8 @@ void fragment() {
 	vec3 frozen = ice.rgb * (0.9 + 0.2 * texture(detail, vec3(wpos.xz * 0.2, CRACK_LAYER)).b);
 	ALBEDO = mix(col, frozen, ice_amount);
 	ALPHA = mix(max(alpha, foam), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
-	ROUGHNESS = mix(0.08 + foam * 0.6, 0.35, ice_amount);
-	SPECULAR = 0.5;
+	ROUGHNESS = mix(0.16 + foam * 0.6, 0.35, ice_amount);
+	SPECULAR = 0.22;
 }
 """
 const Detail := preload("res://Scenes/render/material_detail.gd")

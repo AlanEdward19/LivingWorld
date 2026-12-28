@@ -264,6 +264,8 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 		"fabric":
 			m.roughness = 0.96
 			SurfaceTextures.apply(m, "fabric", 4.0) # #306: trama do tecido
+			m.backlight_enabled = true # #1320: pano fino deixa passar um pouco da luz de trás
+			m.backlight = color * 0.25
 		"metal":
 			m.metallic = 0.3 # sem reflexo de ambiente o metal cheio vira preto: a cor do catálogo aparece, com brilho
 			m.roughness = 0.38
@@ -277,6 +279,8 @@ static func _mat(kind: String, color: Color, glow: float = 0.0) -> Material:
 			m.roughness = 0.07
 			m.metallic = 0.4
 		"leaf":
+			m.backlight_enabled = true
+			m.backlight = color * 0.6
 			m.roughness = 0.72
 		_:
 			m.roughness = 0.8

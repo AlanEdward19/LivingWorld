@@ -1,0 +1,96 @@
+extends "res://tests/test_base.gd"
+## #1320 etapa 4: feixes na mata e na janela, lampiões que iluminam e halo; sem o caso em cena, nenhum nó.
+
+const Shafts := preload("res://Scenes/render/light_shafts.gd")
+const Air := preload("res://Scenes/render/air_light.gd")
+const Street := preload("res://Scenes/render/street_lights.gd")
+const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
+const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const Leaf := preload("res://Scenes/render/leaf_material.gd")
+
+
+class Woods:
+	func crowns_near(_at: Vector3, _reach: float, most: int) -> PackedVector3Array:
+		var out := PackedVector3Array()
+		for k in most:
+			out.append(Vector3(k, 3.0, 2.0))
+		return out
+
+
+func _sky(golden: float, outside := true) -> Dictionary:
+	return {"golden": golden, "cover": 0.3, "sun": Vector3(0.6, 0.3, 0.2).normalized(), "light": 0.4, "mist": 0.5, "outside": outside}
+
+
+func test_only_the_window_that_faces_the_sun_lets_a_beam_in() -> void:
+	var beam := Shafts.new()
+	var sun := Vector3(0.8, 0.5, 0.0).normalized()
+	var windows := [[Vector3(5, 1, 0), Vector3.RIGHT, 0.6, 0.6], [Vector3(0, 1, 0), Vector3.LEFT, 0.6, 0.6]]
+	eq(beam.through_windows(windows, sun), 1, "a de leste, com o sol a leste")
+	var box: AABB = beam.mesh.get_aabb()
+	check(box.position.x < 4.0 and box.position.y < 0.5, "o feixe entra e desce")
+	beam.shine(0.1, Color.WHITE)
+	check(beam.visible, "aceso")
+	eq(beam.through_windows(windows, Vector3(0.8, -0.2, 0)), 0, "sol posto: nenhum")
+	beam.shine(0.1, Color.WHITE)
+	check(not beam.visible, "sem lâmina não há desenho")
+	beam.free()
+
+
+func test_forest_beams_need_low_sun_and_open_sky() -> void:
+	eq(Air.forest_strength(0.0, 0.3, 1.0), 0.0, "sol a pino")
+	eq(Air.forest_strength(1.0, 0.9, 1.0), 0.0, "céu fechado")
+	check(Air.forest_strength(1.0, 0.3, 1.0) > Air.forest_strength(1.0, 0.3, 0.0), "a névoa engrossa o feixe")
+
+
+func test_the_air_makes_nothing_without_the_case() -> void:
+	Levels.restore({})
+	var air := Air.new()
+	air.scenery = Woods.new()
+	var around := Environment.new()
+	air.step(Vector3.ZERO, Vector3(0, 5, 5), {}, _sky(0.0), around)
+	check(air.forest == null and air.street.lights.is_empty(), "dia alto: nem feixe nem luz")
+	air.step(Vector3.ZERO, Vector3(0, 5, 5), {}, _sky(1.0), around)
+	check(air.forest != null and air.forest.visible, "fim de tarde na mata")
+	air.step(Vector3.ZERO, Vector3(0, 5, 5), {}, _sky(1.0, false), around)
+	check(not air.forest.visible, "dentro de casa, apagado")
+	check(not around.volumetric_fog_enabled, "o volume só no nível dele")
+	Levels.put("rays", 2)
+	air.step(Vector3.ZERO, Vector3(0, 5, 5), {}, _sky(1.0), around)
+	check(around.volumetric_fog_enabled and not air.forest.visible, "Volume troca a lâmina pela névoa que recebe luz")
+	Levels.restore({})
+	air.free()
+
+
+func test_the_nearest_lamps_light_for_real_and_only_at_night() -> void:
+	Levels.restore({})
+	var glow := LampGlow.new()
+	glow.posts = LampPosts.new()
+	for id in 20:
+		glow.posts._lamps[id] = PackedVector2Array([Vector2(id * 2.0, 0.0)])
+	glow.in_city = true
+	var street := Street.new()
+	street.glow = glow
+	street.step(Vector3.ZERO, 0.0)
+	eq(street.lights.size(), 0, "de dia nada")
+	glow.set_level(1.0)
+	street.step(Vector3.ZERO, 0.0)
+	eq(street.lights.size(), Street.COUNT[1], "conta fixa")
+	check(street.lights[0].position.x < 1.0 and street.lights[5].position.x < 12.0, "as mais perto")
+	check(street.halo == null, "ar limpo: sem halo")
+	street.step(Vector3(38, 0, 0), 0.8)
+	eq(street.lights.size(), Street.COUNT[1], "a vista andou: as mesmas luzes")
+	check(street.lights[0].position.x > 30.0, "agora as de lá")
+	check(street.halo != null and street.halo.visible, "neblina: halo")
+	Levels.put("lamps", 0)
+	street.step(Vector3(38, 0, 0), 0.8)
+	check(not street.visible, "desligada nas Opções")
+	Levels.restore({})
+	street.free()
+	glow.free()
+
+
+func test_leaf_lets_light_through_and_holds_snow() -> void:
+	var made := Leaf.make()
+	check("BACKLIGHT" in made.shader.code and "lw_snow" in made.shader.code, "luz de trás e neve")
+	check(Leaf.make().shader == made.shader, "um programa só")

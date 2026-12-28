@@ -1,0 +1,61 @@
+extends Node3D
+## #1320: a luz que se vê no ar: feixes na mata com o sol baixo, halo e luz dos lampiões perto (`street_lights.gd`) e, no nível "Volume"
+## das Opções, a névoa volumétrica do motor gráfico. O app chama `step` por quadro com o que o motor já disse da hora e do tempo.
+
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const StreetLights := preload("res://Scenes/render/street_lights.gd")
+const Shafts := preload("res://Scenes/render/light_shafts.gd")
+const Look := preload("res://Scenes/render/weather_look.gd")
+
+const VOLUME := 2
+const MOVE := 2.0 ## a vista anda isto antes de escolher as árvores de novo
+const TURN := 0.03 ## e o sol, isto
+
+var street := StreetLights.new()
+var forest: Shafts ## nasce na primeira mata com sol baixo
+var scenery ## `scenery.gd`: onde há copa
+var _at := Vector3.INF
+var _sun := Vector3.ZERO
+
+
+func _init() -> void:
+	name = "AirLight"
+	add_child(street)
+
+
+## O quanto o ar mostra a luz (0 limpo, 1 neblina), do alcance da vista que o tempo do motor dá.
+static func haze_of(weather: Dictionary) -> float:
+	return clampf(1.0 - Look.haze_reach(weather) / Look.CLEAR_REACH, 0.0, 1.0)
+
+
+## A força do feixe na mata: sol baixo e céu aberto; a névoa o engrossa. Pura.
+static func forest_strength(golden: float, cover: float, mist: float) -> float:
+	return clampf(golden, 0.0, 1.0) * (1.0 - smoothstep(0.45, 0.75, cover)) * (0.13 + 0.2 * clampf(mist, 0.0, 1.0))
+
+
+func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, environment: Environment) -> void:
+	var haze := haze_of(weather)
+	street.step(focus, haze)
+	var volume: bool = Levels.of("rays") >= VOLUME and bool(sky.outside)
+	if environment.volumetric_fog_enabled != volume:
+		environment.volumetric_fog_enabled = volume
+	if volume:
+		environment.volumetric_fog_density = 0.004 + 0.03 * haze + 0.012 * float(sky.mist)
+		environment.volumetric_fog_length = 48.0
+		environment.volumetric_fog_anisotropy = 0.55
+		environment.volumetric_fog_ambient_inject = 0.15
+	var strength: float = forest_strength(sky.golden, sky.cover, sky.mist) if Levels.of("rays") == 1 and sky.outside else 0.0
+	if strength <= 0.004 or scenery == null:
+		if forest != null and forest.visible:
+			forest.visible = false
+			_at = Vector3.INF
+		return
+	if forest == null:
+		forest = Shafts.new()
+		forest.name = "ForestShafts"
+		add_child(forest)
+	if focus.distance_to(_at) > MOVE or (sky.sun as Vector3).distance_to(_sun) > TURN:
+		_at = focus
+		_sun = sky.sun
+		forest.among_trees(scenery.crowns_near(focus, Shafts.TREE_REACH, Shafts.TREE_SHAFTS), _sun, eye)
+	forest.shine(strength, Color(1.0, 0.83, 0.58))
