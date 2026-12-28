@@ -1,0 +1,99 @@
+extends RefCounted
+## #1320: o material de prédio, rua, cerca, tronco, pedra: a cor de sempre (do vértice ou da peça) com o relevo de `material_detail.gd`. O tipo
+## vem no alfa da cor do vértice (`code`) ou no uniforme `kind` da peça solta. Chuva escurece e dá brilho; a neve do motor pousa no que olha
+## para cima. Um programa só para todos: o prédio do lote, o prédio sozinho e a peça solta são idênticos.
+
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const KIND_META := "surface_kind"
+
+const SHADER := """
+shader_type spatial;
+DETAIL_CHUNK
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float kind = -1.0; // -1: vem no alfa do vértice
+uniform float linear_colors = 0.0; // 1: a cor do vértice já é linear (a malha das ruas sempre foi assim)
+uniform float by_colour = 0.0; // 1: rua e quintal: o tipo sai da cor (cinza é pedra, verde é capim, o resto terra) e o lado é madeira
+varying vec3 wpos;
+varying vec3 wnormal;
+varying flat vec3 paint;
+varying flat float layer;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	vec3 c = COLOR.rgb;
+	paint = mix(mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThan(c, vec3(0.04045)))), c, linear_colors) * tint.rgb;
+	layer = kind >= 0.0 ? kind : floor((1.0 - COLOR.a) * 32.0 + 0.5);
+	if (by_colour > 0.5) {
+		float v = max(c.r, max(c.g, c.b));
+		float s = (v - min(c.r, min(c.g, c.b))) / max(v, 0.01);
+		layer = wnormal.y < 0.5 ? PLANKS_LAYER : s < 0.17 ? GRAVEL_LAYER : c.g > c.r ? GRASS_LAYER : SOIL_LAYER;
+	}
+}
+void fragment() {
+	vec3 col = paint;
+	float rough = 0.9;
+	float snow = lw_snow * smoothstep(0.3, 0.75, wnormal.y);
+	if (detail_on > 0.5) {
+		vec3 n = normalize(wnormal);
+		vec3 side;
+		vec3 rise;
+		surface_axes(n, side, rise);
+		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * SCALES[int(layer)];
+		vec4 d = texture(detail, vec3(uv, layer));
+		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
+		n = normalize(n + side * slope.x - rise * slope.y);
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		col *= mix(d.b * 2.0, 1.0, snow);
+		rough = d.a;
+		snow *= smoothstep(0.0, 0.25, lw_snow - (d.b - 0.5) * 0.6); // a neve rala deixa o relevo à mostra
+	}
+	float soaked = lw_wet * (0.55 + 0.45 * smoothstep(-0.2, 0.8, wnormal.y));
+	col *= 1.0 - 0.26 * soaked;
+	rough = mix(rough, 0.34, soaked * 0.75);
+	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85);
+	ROUGHNESS = mix(rough, 0.75, snow);
+	SPECULAR = 0.4;
+}
+"""
+static var _shader: Shader
+static var _cache := {}
+
+
+static func shader() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
+			.replace("GRAVEL_LAYER", "%d.0" % Detail.GRAVEL).replace("GRASS_LAYER", "%d.0" % Detail.GRASS).replace("SOIL_LAYER", "%d.0" % Detail.SOIL)
+	return _shader
+
+
+static func make(kind := -1, color := Color.WHITE) -> ShaderMaterial:
+	var out := ShaderMaterial.new()
+	out.shader = shader()
+	out.set_shader_parameter("tint", color)
+	out.set_shader_parameter("kind", float(kind))
+	Detail.use(out)
+	return out
+
+
+## A peça de uma cor e um tipo, uma por combinação para a cidade inteira.
+static func of(color: Color, kind: int) -> ShaderMaterial:
+	var key := [color, kind]
+	if not _cache.has(key):
+		var out := make(kind, color)
+		out.set_meta(KIND_META, kind)
+		_cache[key] = out
+	return _cache[key]
+
+
+## A cor de vértice de uma peça com este material: o tipo vai no alfa (32 passos de folga nos 8 bits).
+static func paint_of(material: Material) -> Color:
+	if material is ShaderMaterial and material.has_meta(KIND_META):
+		var color: Color = material.get_shader_parameter("tint")
+		color.a = code(int(material.get_meta(KIND_META)))
+		return color
+	return (material as BaseMaterial3D).albedo_color if material is BaseMaterial3D else Color.WHITE
+
+
+static func code(kind: int) -> float:
+	return 1.0 - kind / 32.0

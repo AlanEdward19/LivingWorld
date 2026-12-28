@@ -41,7 +41,7 @@ var top_wear := 0 ## o mais pisado do escopo (escala do mapa de calor)
 var anims: Dictionary = {} ## célula -> {t, w0, c0, road (só de quem some), leaving}
 var _shown: Dictionary = {} ## célula -> [largura, cor] desenhadas no último quadro (ponto de partida da transição)
 var _box := BoxMesh.new()
-var _material := StandardMaterial3D.new()
+var _material := preload("res://Scenes/render/solid_material.gd").make() ## #1320: terra, cascalho e tábua com relevo
 var _pieces: Array = [] ## [Transform3D, Color] em construção
 var _add: Callable ## `_piece_flat`, para as peças de `street_pieces.gd`
 
@@ -49,8 +49,8 @@ var _add: Callable ## `_piece_flat`, para as peças de `street_pieces.gd`
 func _init() -> void:
 	_add = _piece_flat
 	_box.size = Vector3.ONE
-	_material.vertex_color_use_as_albedo = true
-	_material.roughness = 0.95
+	_material.set_shader_parameter("linear_colors", 1.0)
+	_material.set_shader_parameter("by_colour", 1.0)
 	roads_instance = _instance("Roads")
 	lots_instance = _instance("Lots")
 

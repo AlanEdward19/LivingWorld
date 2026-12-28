@@ -22,6 +22,7 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherRenderer := preload("res://Scenes/render/weather_renderer.gd")
 const DawnMist := preload("res://Scenes/render/dawn_mist.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
+const MaterialDetail := preload("res://Scenes/render/material_detail.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
@@ -479,6 +480,7 @@ func _apply_climate() -> void:
 
 func _set_weather(here: Dictionary) -> void:
 	weather.apply(here)
+	MaterialDetail.weather(MaterialDetail.wetness(here), Season.snow_cover(store.climate) if store != null else 0.0) # #1320
 	weather_changed.emit(here)
 
 

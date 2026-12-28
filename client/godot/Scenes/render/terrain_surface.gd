@@ -14,6 +14,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 
 const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não muda)
 const NARROW_BED := 0.11 ## #611: o fundo no centro da célula com terra dos dois lados (o rio de uma célula): meio leito, a mesma inclinação da margem
@@ -22,6 +24,8 @@ const QUOIN := 0.09 ## #611: quanto baixa a quina de terra entre duas células d
 const SHADER := """
 shader_type spatial;
 const float SKIRT_END = SHADE_END;
+DETAIL_CHUNK
+uniform sampler2D wide_noise : filter_linear_mipmap, repeat_enable; // a variação larga (a mesma do horizonte, `sky_backdrop.gd`)
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform float variation = 0.15;
@@ -29,16 +33,8 @@ uniform float max_saturation = 0.55;
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0); // x, z, largura, fundo do mapa (unidades)
 uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa (a cor vista da água, `water_renderer.edge_color`)
 varying vec3 wpos;
+varying vec3 up;
 varying float off; // unidades além da borda do mapa (negativo: dentro dele)
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 vec3 muted(vec3 c) {
 	float v = max(c.r, max(c.g, c.b));
 	float s = v > 0.0 ? (v - min(c.r, min(c.g, c.b))) / v : 0.0;
@@ -46,12 +42,13 @@ vec3 muted(vec3 c) {
 }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	up = NORMAL;
 	vec2 past = max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw);
 	off = max(past.x, past.y) > 0.0 ? length(max(past, vec2(0.0))) : max(past.x, past.y);
 }
 void fragment() {
 	float land = COLOR.a;
-	float n = vnoise(wpos.xz * 0.09) * 0.6 + vnoise(wpos.xz * 0.37 + 17.0) * 0.4;
+	float n = WIDE_NOISE(wpos.xz);
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * land);
 	ALBEDO = mix(base, muted(base * tint_scale + tint_offset), land);
@@ -59,6 +56,39 @@ void fragment() {
 		ALBEDO = mix(ALBEDO, water, smoothstep(0.35, 0.75, 1.0 - land) * smoothstep(-0.5, 0.5, off));
 	}
 	ROUGHNESS = 0.95;
+	SPECULAR = 0.35;
+	if (detail_on > 0.5) {
+		// o tipo de chão sai da própria cor do motor: verde é capim, cinza (ou encosta em pé) é rocha, claro é areia, o resto é terra
+		float v = max(COLOR.r, max(COLOR.g, COLOR.b));
+		float s = (v - min(COLOR.r, min(COLOR.g, COLOR.b))) / max(v, 0.01);
+		vec3 face = normalize(up);
+		float rock = max(1.0 - smoothstep(0.1, 0.2, s), 1.0 - smoothstep(0.62, 0.8, face.y));
+		float grass = smoothstep(-0.02, 0.07, (COLOR.g - COLOR.r) / max(v, 0.01)) * (1.0 - rock);
+		float covered = smoothstep(0.35, 0.8, lw_snow);
+		float bare = rock > 0.5 ? ROCK_LAYER : v > 0.62 ? SAND_LAYER : SOIL_LAYER;
+		vec3 side = vec3(1.0, 0.0, 0.0);
+		vec3 rise = vec3(0.0, 0.0, -1.0);
+		vec2 at = wpos.xz;
+		if (face.y < 0.8) {
+			surface_axes(face, side, rise);
+			at = vec2(dot(wpos, side), -dot(wpos, rise));
+		}
+		vec2 dx = dFdx(at);
+		vec2 dy = dFdy(at);
+		float first = covered > 0.5 ? SNOW_LAYER : grass > 0.5 ? GRASS_LAYER : bare;
+		vec4 d = textureGrad(detail, vec3(at * SCALES[int(first)], first), dx * SCALES[int(first)], dy * SCALES[int(first)]);
+		float blend = covered > 0.5 ? 0.0 : grass > 0.5 ? 1.0 - grass : grass;
+		if (blend > 0.02) { // só na faixa em que um chão vira o outro se lê a segunda camada
+			float other = grass > 0.5 ? bare : GRASS_LAYER;
+			d = mix(d, textureGrad(detail, vec3(at * SCALES[int(other)], other), dx * SCALES[int(other)], dy * SCALES[int(other)]), blend);
+		}
+		float keep = 0.35 + 0.65 * land; // o leito molhado é mais liso
+		vec2 slope = (d.rg * 2.0 - 1.0) * keep;
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(face + side * slope.x - rise * slope.y), 0.0)).xyz);
+		ALBEDO *= mix(1.0, d.b * 2.0, keep);
+		float low = smoothstep(0.52, 0.40, d.b) * smoothstep(0.5, 0.75, n); // a água para nas partes baixas do chão largo
+		ROUGHNESS = mix(d.a, mix(0.6, 0.12, low), lw_wet);
+	}
 }
 float grazing(float u) {
 	float m = 1.0 - u;
@@ -465,16 +495,26 @@ static func _beyond(at: int, count: int) -> float:
 	return SKIRT_RINGS[at - count] if at >= count else 0.0
 
 
+## A variação larga do chão: ruído pronto (duas leituras no lugar de oito senos por ponto), a mesma conta no terreno e no horizonte.
+const WIDE_NOISE := "float wide_noise_at(vec2 p) { return texture(NOISE, p * 0.022).r * 0.6 + texture(NOISE, p * 0.09 + 0.37).r * 0.4; }"
 static var _shader: Shader ## compilado uma vez por execução
+
+
+static func code() -> String:
+	return SHADER.replace("SHADE_END", str(SHADE_END)).replace("DETAIL_CHUNK", Detail.chunk()).replace("vec3 muted(", WIDE_NOISE.replace("NOISE", "wide_noise") + "\nvec3 muted(") \
+		.replace("WIDE_NOISE(", "wide_noise_at(").replace("ROCK_LAYER", "%d.0" % Detail.ROCK).replace("SAND_LAYER", "%d.0" % Detail.SAND) \
+		.replace("SOIL_LAYER", "%d.0" % Detail.SOIL).replace("SNOW_LAYER", "%d.0" % Detail.SNOW).replace("GRASS_LAYER", "%d.0" % Detail.GRASS)
 
 
 ## `data`: o que `build` devolveu (a borda do mapa, de onde a faixa de fora conta a distância).
 static func material(data: Dictionary = {}) -> ShaderMaterial:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("SHADE_END", str(SHADE_END))
+		_shader.code = code()
 	var made := ShaderMaterial.new()
 	made.shader = _shader
+	made.set_shader_parameter("wide_noise", SkyNoise.texture())
+	Detail.use(made)
 	if not data.is_empty():
 		made.set_shader_parameter("map_rect", Vector4(data.lo.x, data.lo.y, data.nx - 1, data.ny - 1) * Grid.CELL)
 		made.set_shader_parameter("water", Water.edge_color(0.0))

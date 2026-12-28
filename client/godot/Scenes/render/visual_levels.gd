@@ -9,6 +9,7 @@ const EFFECTS := {
 	"bloom": {"name": "Brilho em volta das luzes", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Halo leve no sol, nas chamas e nas janelas acesas"},
 	"grade": {"name": "Cores por hora e lugar", "levels": ["Desligadas", "Ligadas"], "start": 1, "note": "A paleta muda aos poucos com a hora, a estação e o tempo"},
 	"ssao": {"name": "Sombra de contato", "levels": ["Desligada", "Baixa", "Alta"], "start": 1, "note": "Escurece cantos e o encontro das coisas com o chão"},
+	"surface": {"name": "Relevo dos materiais", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Pedra, tábua, telha, terra e capim com relevo e brilho próprios"},
 	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele"},
 }
 

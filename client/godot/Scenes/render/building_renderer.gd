@@ -853,6 +853,27 @@ static func wall_color_of(form: Dictionary, key: int, finish: String, id: int) -
 	return Palette.at_least(color, NIGHT_LUMINANCE)
 
 
+const Solid := preload("res://Scenes/render/solid_material.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
+
+
+## #1320: a camada da parede pelo material do motor e pelo acabamento da casa; a do telhado pela cor da forma (palha, telha, ardósia).
+static func wall_kind(key: int, finish: String) -> int:
+	if finish in ["plaster", "timber", "modern"]:
+		return Detail.PLASTER if key != 0 or finish == "modern" else Detail.STONE
+	return Detail.STONE if key == 0 else Detail.PLANKS
+
+
+static func roof_kind(made: Dictionary) -> int:
+	if made.is_empty():
+		return Detail.TILES
+	if made.roof == Forms.THATCH:
+		return Detail.THATCH
+	if made.roof == Forms.SHINGLE:
+		return Detail.PLANKS
+	return Detail.PLAIN if float(made.rise) < 0.05 else Detail.TILES
+
+
 var window_material: StandardMaterial3D = _make_window_material()
 var dark_window_material: StandardMaterial3D = _flat_material(Color("2b3a4a")) ## janela sem ninguém dentro (AD-188)
 var lamp_material: StandardMaterial3D = _make_lamp_material()
@@ -931,9 +952,9 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
 	if form.roof != null:
 		roof_color = Color(form.roof)
-	var trim := _shared_flat(Color("5d4a3a"))
-	var door := _shared_flat(Color("3b2a20"))
-	var step := _shared_flat(Color("8d8579"))
+	var trim := _shared_flat(Color("5d4a3a"), Detail.PLANKS)
+	var door := _shared_flat(Color("3b2a20"), Detail.PLANKS)
+	var step := _shared_flat(Color("8d8579"), Detail.STONE)
 	var wall_materials := {}
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
@@ -944,9 +965,9 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		if home:
 			roof_color = Forms.toned(made.roof, int(info.id), 1)
 	for key in WALL_COLORS:
-		wall_materials[key] = _shared_flat(wall_color_of(form, key, "", int(info.id)))
+		wall_materials[key] = _shared_flat(wall_color_of(form, key, "", int(info.id)), wall_kind(key, ""))
 		if home and not made.is_empty():
-			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)))
+			wall_materials[key] = _shared_flat(wall_color_of(form, key, made.finish, int(info.id)), wall_kind(key, made.finish))
 	var windows: Array = []
 	var door_at := Vector3.INF
 	var door_out := Vector3(0, 0, 1)
@@ -1010,7 +1031,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		windows[i].material_override = window_material
 	root.set_meta("windows", windows)
 	root.set_meta("lit", lit > 0)
-	var roof := _shared_flat(roof_color)
+	var roof := _shared_flat(roof_color, roof_kind(made))
 	if rectangular:
 		_roof(root, made, min_cell, roof, wall_materials[_main_wall(info, cells)], legacy)
 	else:
@@ -1030,7 +1051,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	if info.type == -1:
 		var chimney_cell: Vector2i = min_cell
 		var foot := _roof_y(made, min_cell, Vector2(chimney_cell) + Vector2(0.5, 0.5), height) # #540: a chaminé sai do telhado desta casa
-		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.flat(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c")), 0, "Chimney")
+		_box(root, Vector3(Dress.u(0.22), Dress.u(0.7), Dress.u(0.22)), Grid.flat(chimney_cell, foot + Dress.u(0.25)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1)), _shared_flat(Color("7a6a5c"), Detail.STONE), 0, "Chimney")
 		var chimney_top := Grid.flat(chimney_cell, foot + Dress.u(0.65)) + Vector3(Dress.u(0.1), 0, Dress.u(0.1))
 		root.set_meta("chimneys", PackedVector3Array([chimney_top])) # #527: mesclado, a fumaça é a do lote do quadrado
 		if not merged:
@@ -1106,8 +1127,8 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
 	var wall_top: float = made.get("wall_top", height) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
-	var beam: Material = _shared_flat(Forms.TIMBER) if finish == "timber" else trim
-	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id))) if finish in ["planks", "plaster"] else null
+	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
+	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.PLANKS) if finish in ["planks", "plaster"] else null
 	var blind: Dictionary = _blind[int(info.id)][1] if _blind.has(int(info.id)) else {} # #965
 	var panels := WallPanels.panels(info.walls, cells, info.cell)
 	var sides := {} # os painéis de fachada: a tampa entre dois vizinhos ninguém vê
@@ -1234,7 +1255,7 @@ func _roof(root: Node3D, made: Dictionary, corner: Vector2i, roof: Material, wal
 		root.add_child(node)
 	if legacy or made.finish != "timber" or shapes.gable == null:
 		return
-	var beam := _shared_flat(Forms.TIMBER) # enxaimel na empena: o tirante a meia altura
+	var beam := _shared_flat(Forms.TIMBER, Detail.PLANKS) # enxaimel na empena: o tirante a meia altura
 	for side: float in [-1.0, 1.0]:
 		var y: float = float(made.rise) * 0.45
 		var reach := Forms.width_at(made, y)
@@ -1423,7 +1444,10 @@ static var _flats: Dictionary = {}
 static var _boxes: Dictionary = {}
 
 
-static func _shared_flat(color: Color) -> StandardMaterial3D:
+## #1320: com `kind` (camada de `material_detail.gd`) a peça tem o relevo do material dela.
+static func _shared_flat(color: Color, kind := 0) -> Material:
+	if kind > 0:
+		return Solid.of(color, kind)
 	if not _flats.has(color):
 		var material := StandardMaterial3D.new()
 		material.albedo_color = color
