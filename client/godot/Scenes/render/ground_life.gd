@@ -12,6 +12,7 @@ const Look := preload("res://Scenes/render/weather_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
 const NEAR := 12.0 ## da vista: quem deixa pegada
+const LOOK_S := 0.2 ## de quanto em quanto se procura quem está perto e se o chão mudou (por quadro, só quem já foi achado)
 
 var cover := Cover.new()
 var steps := Footprints.new()
@@ -21,6 +22,8 @@ var gaze := Gaze.new()
 var world ## `world_view.gd`
 var own: Node3D ## o corpo de quem joga (nulo sem ele)
 var _taken_revision := 0
+var _wait := 0.0
+var _near: Array = []
 var _taken_key := ""
 
 
@@ -99,20 +102,26 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		if not outside:
 			cover.clear()
 			gaze.step(1.0, [], null)
+			_near = []
+			_wait = 0.0
 	if not outside:
 		return
 	var now: Dictionary = world.weather.weather
 	var push := Look.wind_push(now)
-	_listen()
-	if cover.terrain == null:
+	_wait -= delta
+	if _wait <= 0.0:
+		_wait = LOOK_S
+		_listen()
 		cover.terrain = world.terrain
 		cover.taken = built
-	var key := "%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision]
-	if key != _taken_key:
-		_taken_key = key
-		_taken_revision += 1
-	cover.step(at, zoom, push, world.store.climate, _taken_revision)
-	var people := walkers(at) if zoom < Cover.ZOOM_FAR.y else []
+		var key := "%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision]
+		if key != _taken_key:
+			_taken_key = key
+			_taken_revision += 1
+		cover.season(world.store.climate, _taken_revision)
+		_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
+	cover.step(at, zoom, push)
+	var people := _near.filter(func(actor) -> bool: return is_instance_valid(actor))
 	steps.step(delta, people, ground_kind, light)
 	gaze.step(delta, people, own)
 	shards.step(delta)

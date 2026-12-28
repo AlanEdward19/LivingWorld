@@ -12,6 +12,7 @@ const BULB_Y := 0.9
 const RANGE := 4.2
 const ENERGY := 0.85
 const COLOR := Color("ffb066")
+const DUSK := Vector2(0.3, 0.9) ## com sol ainda na rua, o lampião só mostra a mancha pintada
 const STEP := 1.0 ## a vista anda isto antes de uma nova escolha
 const HALO := 1.5 ## diâmetro do halo (unidades)
 
@@ -49,7 +50,7 @@ func bulbs() -> PackedVector3Array:
 
 func step(at: Vector3, air: float) -> void:
 	var count: int = COUNT[Levels.of("lamps")]
-	var night: float = glow._level if glow != null and glow.visible else 0.0
+	var night: float = smoothstep(DUSK.x, DUSK.y, glow._level) if glow != null and glow.visible else 0.0
 	if count == 0 or night <= 0.02:
 		if visible:
 			visible = false

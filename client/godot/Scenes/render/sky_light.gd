@@ -69,13 +69,14 @@ func refresh() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit else Environment.REFLECTION_SOURCE_BG
 	environment.glow_enabled = Levels.on("bloom")
 	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
+	RenderingServer.environment_glow_set_use_bicubic_upscale(false) # o halo largo não mostra a diferença, a placa sim
 	var ao := Levels.of("ssao")
 	environment.ssao_enabled = ao > 0
 	environment.ssao_radius = 0.7
 	environment.ssao_intensity = 1.7
 	environment.ssao_power = 1.4
 	environment.ssao_detail = 0.0 if ao < 2 else 0.5
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
 
 
 ## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a luz ambiente (linear, já com a energia).

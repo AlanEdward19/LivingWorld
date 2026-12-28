@@ -59,6 +59,10 @@ var _chunks := {} ## Vector2i -> Node3D
 var _key := ""
 var _climate := {}
 var _amount := 0.0
+var _center := Vector3.INF
+var _wind := Vector2.INF
+var _planted_at := Vector3.INF
+var _settled := false ## nada a plantar nem a tirar até a vista andar ou o plantio mudar
 
 
 func _init() -> void:
@@ -103,24 +107,37 @@ static func bit() -> ArrayMesh:
 
 
 ## `zoom`: a altura da vista (unidades); `wind`: o empurrão do vento do motor.
-func step(at: Vector3, zoom: float, wind: Vector2, climate: Dictionary, revision: int) -> void:
+func step(at: Vector3, zoom: float, wind: Vector2) -> void:
 	var amount: float = 1.0 - smoothstep(ZOOM_FAR.x, ZOOM_FAR.y, zoom)
 	if not Levels.on("cover") or amount <= 0.0 or terrain == null or terrain.ground_mesh == null:
 		if not _chunks.is_empty():
 			clear()
 		return
+	if at != _center:
+		_center = at
+		material.set_shader_parameter("center", at)
+	if wind != _wind:
+		_wind = wind
+		material.set_shader_parameter("wind", wind * 0.012)
+	if amount != _amount:
+		_amount = amount
+		material.set_shader_parameter("amount", amount)
+	if _key != "" and (not _settled or at.distance_squared_to(_planted_at) > 1.0):
+		_planted_at = at
+		_settled = not _one_chunk(at)
+
+
+## O que muda o plantio: estação, ruas e lotes, terreno e nível. Quem chama confere de tempos em tempos; `step` só planta.
+func season(climate: Dictionary, revision: int) -> void:
+	if terrain == null or terrain.ground_mesh == null:
+		return
 	var key := "%d|%d|%d|%s" % [Levels.of("cover"), revision, terrain.ground_mesh.get_instance_id(), terrain.season_signature(climate)]
 	if key != _key:
 		_key = key
 		_climate = climate
+		_settled = false
 		for old: Node3D in _chunks.values():
 			old.set_meta("old", true)
-	material.set_shader_parameter("center", at)
-	material.set_shader_parameter("wind", wind * 0.012)
-	if amount != _amount:
-		_amount = amount
-		material.set_shader_parameter("amount", amount)
-	_one_chunk(at)
 
 
 func clear() -> void:
@@ -128,10 +145,11 @@ func clear() -> void:
 		node.queue_free()
 	_chunks.clear()
 	_key = ""
+	_settled = false
 
 
 ## Um pedaço por quadro: o que falta mais perto da vista, depois o vencido; o que ficou longe sai.
-func _one_chunk(at: Vector3) -> void:
+func _one_chunk(at: Vector3) -> bool: ## falso: não havia mais o que fazer
 	var best := Vector2i.MAX
 	var least := INF
 	var lo := Vector2i(floori((at.x - REACH) / CHUNK), floori((at.z - REACH) / CHUNK))
@@ -150,12 +168,13 @@ func _one_chunk(at: Vector3) -> void:
 			_chunks[best].queue_free()
 		_chunks[best] = _make(best)
 		add_child(_chunks[best])
-		return
+		return true
 	for spot: Vector2i in _chunks:
 		if spot.x < lo.x - 1 or spot.y < lo.y - 1 or spot.x > hi.x + 1 or spot.y > hi.y + 1:
 			_chunks[spot].queue_free()
 			_chunks.erase(spot)
-			return
+			return true
+	return false
 
 
 func _make(spot: Vector2i) -> Node3D:
