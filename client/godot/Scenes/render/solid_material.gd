@@ -40,7 +40,7 @@ void fragment() {
 		vec3 rise;
 		surface_axes(n, side, rise);
 		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * SCALES[int(layer)];
-		vec4 d = texture(detail, vec3(uv, layer));
+		vec4 d = calm(texture(detail, vec3(uv, layer)), dFdx(uv), dFdy(uv));
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);

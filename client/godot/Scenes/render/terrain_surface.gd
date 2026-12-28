@@ -84,6 +84,7 @@ void fragment() {
 			float other = grass > 0.5 ? bare : GRASS_LAYER;
 			d = mix(d, textureGrad(detail, vec3(at * SCALES[int(other)], other), dx * SCALES[int(other)], dy * SCALES[int(other)]), blend);
 		}
+		d = calm(d, dx * SCALES[int(first)], dy * SCALES[int(first)]);
 		float keep = 0.35 + 0.65 * land; // o leito molhado é mais liso
 		vec2 slope = (d.rg * 2.0 - 1.0) * keep;
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(face + side * slope.x - rise * slope.y), 0.0)).xyz);

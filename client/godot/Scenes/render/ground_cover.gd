@@ -177,9 +177,12 @@ func plant(cell: Vector2i, grass: Array, bits: Array) -> void:
 	if kind < 0 or terrain.store.rivers.has(cell) or (taken.is_valid() and taken.call(cell)):
 		return
 	var ground: Color = terrain.shown_color(cell).lerp(terrain.shown_color(cell + Vector2i.ONE), 0.5)
+	var green := kind in [1, 3]
+	if not green and Season.snow_cover(_climate) == 0.0: # na terra e na areia o capim é palha, não a cor do barro
+		ground = ground.lerp(Color(0.42, 0.38, 0.17), 0.6)
 	var patchy := Scenery.cell_hash(Vector2i(floori(cell.x / 3.0), floori(cell.y / 3.0)), 31)
 	var full: float = float(TUFTS[Levels.of("cover")]) * float(GREEN.get(kind, 0.0)) * lerpf(0.5, 1.3, patchy)
-	var bloom := Season.season_key(_climate) in ["spring", "summer"] and Season.snow_cover(_climate) == 0.0 and patchy > 0.62
+	var bloom := Season.season_key(_climate) in ["spring", "summer"] and Season.snow_cover(_climate) == 0.0 and patchy > 0.62 and green
 	for k in int(full + Scenery.cell_hash(cell, 40)):
 		var roll := Scenery.cell_hash(cell, 50 + k)
 		var tip := ground.lightened(0.02 + 0.07 * roll)

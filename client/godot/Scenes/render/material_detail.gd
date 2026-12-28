@@ -21,19 +21,24 @@ const SNOW := 13
 const LAYERS := 14
 const N := 128
 const SEED := 1320
-## Voltas da camada por unidade do mundo, na ordem das camadas (a pedra tem fiadas de ~20 cm; a palha é miúda).
-const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.62, 0.5, 0.35, 0.9, 1.4, 3.0, 0.45, 0.35]
+## Voltas da camada por unidade do mundo, na ordem das camadas (a pedra tem fiadas de ~18 cm; a palha é miúda).
+const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.75, 0.9, 1.4, 3.0, 0.6, 0.35]
 ## O quanto a altura inclina a normal de cada camada.
-const DEPTHS: Array[float] = [0.5, 1.3, 0.8, 0.5, 1.6, 1.2, 1.0, 0.9, 1.6, 1.4, 0.4, 0.8, 0.5, 0.4]
+const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.8, 0.7, 0.3, 0.6, 0.35, 0.3]
 const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
 
 const CHUNK := """
-uniform sampler2DArray detail : filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray detail : filter_linear_mipmap_anisotropic, repeat_enable; // visto de raspão não borra
 uniform float detail_on = 0.0; // 0 até a textura ficar pronta (ou desligado nas Opções)
 global uniform float lw_wet; // 0 seco, 1 chão e paredes molhados (o tempo do motor)
 global uniform float lw_snow; // 0..1, a neve que o motor diz no chão
 const float SCALES[LAYER_COUNT] = float[](SCALE_LIST);
+// de longe o detalhe some antes de virar granulado: cheio até um ponto da textura por ponto da tela, nada a partir de cinco
+vec4 calm(vec4 d, vec2 per_x, vec2 per_y) {
+	float wide = max(max(abs(per_x.x), abs(per_x.y)), max(abs(per_y.x), abs(per_y.y)));
+	return mix(d, vec4(0.5, 0.5, 0.5, d.a), smoothstep(0.007, 0.04, wide));
+}
 // a base da superfície: `side` na horizontal, `rise` subindo a parede ou a água do telhado
 void surface_axes(vec3 n, out vec3 side, out vec3 rise) {
 	side = abs(n.y) > 0.98 ? vec3(1.0, 0.0, 0.0) : normalize(vec3(n.z, 0.0, -n.x));
@@ -50,7 +55,7 @@ static var _images: Array[Image] = []
 
 ## O pedaço de shader com os números daqui.
 static func chunk() -> String:
-	return CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", ", ".join(SCALES.map(func(v: float) -> String: return "%.3f" % v)))
+	return CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", ", ".join(SCALES.map(func(v: float) -> String: return "%d.0 / 1000.0" % roundi(v * 1000.0))))
 
 
 ## `material` passa a usar as camadas (lisas enquanto não há textura) e as recebe quando ficarem prontas.
@@ -155,16 +160,16 @@ static func heights(layer: int) -> PackedFloat32Array:
 	var inv := 1.0 / 255.0
 	match layer:
 		STONE:
-			var rows := 5
+			var rows := 8
 			for y in N:
 				var row := y * rows / N
 				var v := fposmod(float(y) * rows / N, 1.0)
-				var cols := 3 + (row * 7) % 2
+				var cols := 4 + (row * 7) % 2
 				for x in N:
 					var i := y * N + x
-					var u := fposmod(float(x) * cols / N + row * 0.37 + (soft[i] * inv - 0.5) * 0.06, 1.0)
+					var u := fposmod(float(x) * cols / N + row * 0.37 + (soft[i] * inv - 0.5) * 0.015, 1.0)
 					var joint := minf(minf(u, 1.0 - u) * N / cols, minf(v, 1.0 - v) * N / rows) # pontos até a junta
-					out[i] = smoothstep(0.0, 4.0, joint + (fine[i] * inv - 0.5) * 2.0) * 0.62 + soft[i] * inv * 0.26 + fine[i] * inv * 0.12
+					out[i] = smoothstep(0.0, 1.8, joint + (fine[i] * inv - 0.5) * 0.6) * 0.5 + soft[i] * inv * 0.38 + fine[i] * inv * 0.12
 		PLANKS:
 			var boards := 6
 			for y in N:
@@ -233,7 +238,7 @@ static func heights(layer: int) -> PackedFloat32Array:
 
 
 ## O quanto o tom varia com a altura e a rugosidade da camada (no alto e no fundo).
-const TONES: Array[float] = [0.08, 0.20, 0.17, 0.07, 0.24, 0.30, 0.26, 0.20, 0.24, 0.26, 0.06, 0.12, 0.09, 0.04]
+const TONES: Array[float] = [0.05, 0.10, 0.10, 0.05, 0.13, 0.18, 0.18, 0.13, 0.14, 0.14, 0.05, 0.10, 0.07, 0.03]
 const ROUGH: Array[Vector2] = [Vector2(0.85, 0.95), Vector2(0.8, 0.97), Vector2(0.72, 0.92), Vector2(0.88, 0.96), Vector2(0.68, 0.95),
 	Vector2(0.92, 1.0), Vector2(0.86, 1.0), Vector2(0.9, 1.0), Vector2(0.72, 0.95), Vector2(0.78, 1.0), Vector2(0.32, 0.5), Vector2(0.9, 1.0),
 	Vector2(0.82, 0.95), Vector2(0.6, 0.8)]
