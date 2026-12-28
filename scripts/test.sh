@@ -90,6 +90,7 @@ if [ -n "$PART" ]; then
   COMBINED="${COMBINED:+($COMBINED)&}($MINE)"
   list_tests "$PARTDIR/methods"
   export LW_TEST_TRX_DIR="${LW_TEST_TRX_DIR:-$PARTDIR/trx}"
+  mkdir -p "$LW_TEST_TRX_DIR"; cp "$PARTDIR/all" "$LW_TEST_TRX_DIR/all-tests.txt" # a lista inteira, para a prova da união
 fi
 
 ARGS=(-c Release --nologo)

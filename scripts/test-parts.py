@@ -4,7 +4,7 @@
 plan  <lista> <pesos> <k/N>             itens da parte k, um por linha (item = classe do .NET ou arquivo de teste do cliente)
 filter <classes>                        filtro do `dotnet test` que roda exatamente essas classes
 ran   <lista> <trx ou pasta>            a corrida executou exatamente os métodos da lista
-union <lista> <N> <pasta>               as N pastas `*-<k>` somam a lista inteira, sem buraco nem repetição
+union <N> <pasta>                       as N pastas `*-<k>` somam a lista inteira (all-tests.txt, igual em todas), sem buraco nem repetição
 client <tests/> <N> <pasta>             o mesmo para o cliente: `func test_*` dos fontes contra as linhas ok/FAIL dos logs
 weigh <saida.tsv> <trx, log ou pasta>…  regrava os pesos (segundos por item) a partir de corridas medidas
 
@@ -48,6 +48,9 @@ def split(items, weights, count):
 
 
 def read_weights(path):
+    if not Path(path).exists():
+        print(f"test-parts: aviso: sem pesos em {path}; todos os itens pesam igual", file=sys.stderr)
+        return {}
     pairs = (line.split("\t") for line in lines(path) if not line.startswith("#"))
     return {name: float(seconds) for seconds, name in pairs}
 
@@ -135,13 +138,17 @@ def check_union(expected, by_part):
     print(f"test-parts: a união das {len(by_part)} partes é a lista inteira: {len(seen)} testes, sem buraco nem repetição")
 
 
-def cmd_union(listing, count, folder):
-    by_part, bad = [], []
+def cmd_union(count, folder):
+    by_part, bad, expected = [], [], None
     for path in part_dirs(folder, count):
+        listed = set(lines(path / "all-tests.txt"))
+        if expected is not None and listed != expected:
+            fail(f"{path.name}: a lista de testes dela não é a das outras partes")
+        expected = listed
         cases = read_trx([path])
         by_part.append((path.name, [method for _, method, _, _ in cases]))
         bad += [method for _, method, _, outcome in cases if outcome not in ("Passed", "NotExecuted")]
-    check_union(lines(listing), by_part)
+    check_union(expected, by_part)
     if bad:
         fail(f"{len(bad)} casos reprovados: {', '.join(sorted(set(bad))[:10])}")
 
@@ -173,22 +180,33 @@ def cmd_client(folder, count, logs):
         fail(f"{len(bad)} reprovados: {', '.join(bad[:10])}")
 
 
+def wall_seconds(path):
+    times = ET.parse(path).getroot().find(NS + "Times")
+    start, finish = (datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", times.get(k))) for k in ("start", "finish"))
+    return (finish - start).total_seconds()
+
+
 def cmd_weigh(out, *sources):
+    # Os testes de uma corrida dividem os núcleos (e alguns abrem as próprias threads): a duração de cada um vira a fatia dele no relógio
+    # da corrida, e a soma dos pesos de uma parte é a previsão do tempo dela.
     total = Counter()
-    for cls, _, seconds, _ in read_trx([p for p in files(sources, ".trx") if p.suffix == ".trx"]):
-        total[cls] += seconds
+    for path in [p for p in files(sources, ".trx") if p.suffix == ".trx"]:
+        cases = read_trx([path])
+        share = wall_seconds(path) / (sum(seconds for _, _, seconds, _ in cases) or 1)
+        for cls, _, seconds, _ in cases:
+            total[cls] += seconds * share
     for name, _, seconds, _ in client_cases([p for p in files(sources, ".log") if p.suffix == ".log"]):
         total[name] += seconds
     if not total:
         fail("nenhuma duração nas fontes")
-    rows = sorted(total.items(), key=lambda row: (-round(row[1], 1), row[0]))
+    rows = sorted(total.items(), key=lambda row: (-round(row[1], 2), row[0]))
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("# segundos<TAB>item. Gerado por scripts/test-parts.py weigh; não edite na mão.\n")
-        fh.writelines(f"{max(seconds, 0.1):.1f}\t{name}\n" for name, seconds in rows)
+        fh.writelines(f"{max(seconds, 0.01):.2f}\t{name}\n" for name, seconds in rows)
     print(f"test-parts: {len(rows)} pesos em {out}")
 
 
-COMMANDS = {"plan": (cmd_plan, 3), "filter": (cmd_filter, 1), "ran": (cmd_ran, 2), "union": (cmd_union, 3), "client": (cmd_client, 3), "weigh": (cmd_weigh, 2)}
+COMMANDS = {"plan": (cmd_plan, 3), "filter": (cmd_filter, 1), "ran": (cmd_ran, 2), "union": (cmd_union, 2), "client": (cmd_client, 3), "weigh": (cmd_weigh, 2)}
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):

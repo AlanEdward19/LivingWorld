@@ -31,6 +31,7 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       unit: ${{ steps.scope.outputs.unit }}
+      integration: ${{ steps.scope.outputs.integration }}
       client: ${{ steps.scope.outputs.client }}
       world: ${{ steps.scope.outputs.world }}
       suites: ${{ steps.scope.outputs.suites }}
@@ -50,7 +51,7 @@ jobs:
           cat "$RUNNER_TEMP/scope" >> "$GITHUB_OUTPUT"
 
   checks:
-    # O verify.sh sem o Unit (docs, scripts, build, lint inteiro) e a lista de tudo o que o Unit tem de rodar.
+    # O verify.sh sem o Unit: docs, scripts, build e lint da solution inteira.
     needs: scope
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
@@ -65,15 +66,6 @@ jobs:
           dotnet-version: 10.0.x
       - if: needs.scope.outputs.scope != 'docs'
         run: bash scripts/verify.sh --only lint
-      - if: needs.scope.outputs.scope == 'all'
-        run: bash scripts/test.sh --no-build --list unit-list.txt
-      - if: needs.scope.outputs.scope == 'all'
-        uses: actions/upload-artifact@v7
-        with:
-          name: ci-list
-          path: unit-list.txt
-          if-no-files-found: error
-          retention-days: 3
 
   unit:
     needs: scope
@@ -122,25 +114,35 @@ jobs:
           pattern: ci-unit-*
           path: parts/
       - if: needs.scope.outputs.scope == 'all'
-        uses: actions/download-artifact@v8
-        with:
-          name: ci-list
-      - if: needs.scope.outputs.scope == 'all'
-        run: python3 scripts/test-parts.py union unit-list.txt "$(jq length <<< '${{ needs.scope.outputs.unit }}')" parts/
+        run: python3 scripts/test-parts.py union "$(jq length <<< '${{ needs.scope.outputs.unit }}')" parts/
 
   integration-tests:
     # #515 (AD-370): a integração (host, banco, contratos do fio) reprova o PR.
     needs: scope
-    if: github.event_name != 'schedule' && needs.scope.outputs.scope == 'all'
+    if: github.event_name != 'schedule' && needs.scope.outputs.integration != '[]'
+    name: integration-tests (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.scope.outputs.integration) }}
+    env:
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/trx
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
       - run: bash scripts/build.sh integration
-      - run: bash scripts/test.sh --project integration --no-build --part 1/1
+      - run: bash scripts/test.sh --project integration --no-build --part "${{ matrix.part }}/${{ strategy.job-total }}"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ci-integration-${{ matrix.part }}
+          path: trx/
+          if-no-files-found: ignore
+          retention-days: 7
 
   world-baselines:
     # #583: os baselines exatos do mundo que só a noite conferia: o PR que muda o mundo fica vermelho nele mesmo.
@@ -165,6 +167,13 @@ jobs:
       - run: bash scripts/ci-verdict.sh integration-tests=docs,client world-baselines=docs,client
         env:
           NEEDS: ${{ toJSON(needs) }}
+      - if: needs.scope.outputs.scope == 'all'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: ci-integration-*
+          path: parts/
+      - if: needs.scope.outputs.scope == 'all'
+        run: python3 scripts/test-parts.py union "$(jq length <<< '${{ needs.scope.outputs.integration }}')" parts/
 
   client-tests:
     # Cliente Godot (ADR-0022): fora do gate .NET; roda os testes headless do GDScript.

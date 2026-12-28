@@ -17,6 +17,8 @@ ok "a mais pesada fica sozinha até as outras a alcançarem" "$(parts plan "$T/c
 ok "classe sem peso entra na divisão" "$(parts plan "$T/classes" "$T/w.tsv" 2/2 2>/dev/null | paste -sd' ')" "N.B N.Nova"
 ok "parte vazia reprova" "$(rc parts plan "$T/classes" "$T/w.tsv" 5/5)" 1
 ok "lista vazia reprova" "$(: > "$T/none"; rc parts plan "$T/none" "$T/w.tsv" 1/1)" 1
+ok "sem arquivo de pesos: as partes ainda somam a lista" "$(for k in 1 2 3; do parts plan "$T/classes" "$T/nao-existe" $k/3 2>"$T/err"; done | sort | paste -sd' ')" "N.A N.B N.C N.Nova"
+ok "e avisa" "$(grep -c 'aviso: sem pesos' "$T/err")" 1
 ok "parte fora da faixa reprova" "$(rc parts plan "$T/classes" "$T/w.tsv" 3/2)" 1
 ok "o filtro pega a classe, não o prefixo dela" "$(printf 'N.A\nN.B\n' > "$T/two"; parts filter "$T/two")" "FullyQualifiedName~N.A.|FullyQualifiedName~N.B."
 
@@ -26,23 +28,26 @@ trx() { # trx <arquivo> <resultado> <classe.método>...
   for m in "$@"; do i=$((i + 1))
     defs="$defs<UnitTest id=\"$i\"><TestMethod className=\"${m%.*}\" name=\"${m##*.}(seed: 1)\"/></UnitTest>"
     res="$res<UnitTestResult testId=\"$i\" outcome=\"$outcome\" duration=\"00:00:01.5000000\"/>"; done
-  echo "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">$defs$res</TestRun>" > "$file"
+  echo "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\"><Times start=\"2026-01-01T00:00:00.0000000+00:00\" finish=\"2026-01-01T00:00:09.0000000+00:00\"/>$defs$res</TestRun>" > "$file"
 }
 trx "$T/u/unit-1/a.trx" Passed N.A.x N.A.y N.C.x; trx "$T/u/unit-2/b.trx" Passed N.B.x N.Nova.x
-ok "as duas partes somam a lista" "$(rc parts union "$T/list" 2 "$T/u")" 0
+union() { cp "$T/list" "$T/u/unit-1/all-tests.txt"; cp "$T/list" "$T/u/unit-2/all-tests.txt"; parts union "$1" "$T/u"; }
+ok "as duas partes somam a lista" "$(rc union 2)" 0
 ok "a corrida de uma parte é a lista dela" "$(rc parts ran "$T/list" "$T/u")" 0
-ok "faltou uma parte: reprova" "$(rc parts union "$T/list" 3 "$T/u")" 1
+ok "faltou uma parte: reprova" "$(rc union 3)" 1
 echo N.Nova.z >> "$T/list"
-ok "teste que ninguém rodou reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+ok "teste que ninguém rodou reprova" "$(rc union 2)" 1
 ok "e diz qual" "$(grep -c 'N.Nova.z' "$T/out")" 1
 ok "a corrida que perdeu um teste reprova" "$(rc parts ran "$T/list" "$T/u")" 1
 sed -i '$d' "$T/list"
 trx "$T/u/unit-2/b.trx" Passed N.B.x N.Nova.x N.C.x
-ok "teste em duas partes reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+ok "teste em duas partes reprova" "$(rc union 2)" 1
 trx "$T/u/unit-2/b.trx" Failed N.B.x N.Nova.x
-ok "caso reprovado reprova a união" "$(rc parts union "$T/list" 2 "$T/u")" 1
+ok "caso reprovado reprova a união" "$(rc union 2)" 1
+cp "$T/list" "$T/u/unit-2/all-tests.txt"; echo N.Z.z >> "$T/u/unit-2/all-tests.txt"
+ok "listas diferentes entre as partes reprovam" "$(rc parts union 2 "$T/u")" 1
 trx "$T/u/unit-2/b.trx" Passed
-ok "parte que não rodou nada reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+ok "parte que não rodou nada reprova" "$(rc union 2)" 1
 
 mkdir -p "$T/gd" "$T/c/client-1" "$T/c/client-2"
 printf 'func test_um():\n\tpass\nfunc helper():\n' > "$T/gd/test_a.gd"; printf 'func test_dois() -> void:\n' > "$T/gd/test_b.gd"; printf 'func test_base():\n' > "$T/gd/test_base.gd"
@@ -53,7 +58,7 @@ ok "cliente: teste que não rodou reprova" "$(rc parts client "$T/gd" 2 "$T/c")"
 echo '  FAIL test_b::test_tres' >> "$T/c/client-2/x.log"
 ok "cliente: teste vermelho reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
 parts weigh "$T/new.tsv" "$T/u/unit-1" >/dev/null
-ok "os pesos somam as durações por classe" "$(sed -n 2p "$T/new.tsv")" "$(printf '3.0\tN.A')"
+ok "o peso é a fatia da classe no relógio da corrida" "$(sed -n 2p "$T/new.tsv")" "$(printf '6.00\tN.A')"
 
 # --- o que a mudança alcança
 scope() { local event="$1"; shift; printf '%s\n' "$@" | bash scripts/ci-scope.sh "$event" 2>/dev/null; }

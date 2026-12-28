@@ -4,13 +4,13 @@
 #   scope   docs    só texto que nenhum teste lê: check-docs e os testes dos scripts de CI
 #           client  só o cliente (e textos): build, lint e o cliente inteiro; do .NET, só as classes que leem arquivos do cliente
 #           all     qualquer outro caminho, nenhum caminho, ou evento que não é pull_request (main, noite e manual rodam sempre tudo)
-#   unit    partes do Unit, em JSON     client   partes do cliente, em JSON
+#   unit, integration, client   partes de cada suíte, em JSON
 #   world   true se a mudança pode mudar o mundo (compara os hashes com os da main)
 #   suites  suítes pesadas, `,a,b,`: na noite todas; no disparo manual, as pedidas
 # `ci-scope.sh --client-readers` imprime o filtro das classes do .NET que leem client/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-UNIT_PARTS=6; CLIENT_PARTS=2
+UNIT_PARTS=5; INTEGRATION_PARTS=2; CLIENT_PARTS=2 # escolhidos pelo tempo medido (docs/harness-speed.md)
 # Quem no Unit lê client/ (test-ci-scope.sh reprova se um teste novo ler e não estiver aqui).
 CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests"
 if [ "${1:-}" = "--client-readers" ]; then
@@ -60,5 +60,6 @@ esac
 echo "scope=$scope"
 echo "world=$world"
 case "$scope" in all) echo "unit=$(parts $UNIT_PARTS)";; client) echo 'unit=["cliente"]';; docs) echo 'unit=[]';; esac
+case "$scope" in all) echo "integration=$(parts $INTEGRATION_PARTS)";; *) echo 'integration=[]';; esac
 case "$scope" in docs) echo 'client=[]';; *) echo "client=$(parts $CLIENT_PARTS)";; esac
 echo "suites=,$(echo $suites | tr ' ' ',' ),"
