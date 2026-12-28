@@ -19,13 +19,14 @@ const FABRIC := 11
 const SAND := 12
 const SNOW := 13
 const BOARDS := 14 ## tábuas em pé, sem emenda: porta e veneziana
-const LAYERS := 15
+const BARK := 15 ## casca: sulcos em pé, quebrados
+const LAYERS := 16
 const N := 128
 const SEED := 1320
 ## Voltas da camada por unidade do mundo, na ordem das camadas (a pedra tem fiadas de ~18 cm; a palha é miúda).
-const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.6, 0.9, 1.4, 3.0, 0.6, 0.35, 1.3]
+const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.6, 0.9, 1.4, 3.0, 0.6, 0.35, 1.3, 1.0]
 ## O quanto a altura inclina a normal de cada camada.
-const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.7, 0.7, 0.3, 0.6, 0.35, 0.3, 0.45]
+const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.7, 0.7, 0.3, 0.6, 0.35, 0.3, 0.45, 0.8]
 const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
 
@@ -201,6 +202,14 @@ static func heights(layer: int) -> PackedFloat32Array:
 					var v := line - floorf(line)
 					var grain := absf(sin((v * 4.0 + soft[((y / 3 + int(line) * 23) % N) * N + x] * inv * 4.0 + floorf(line)) * PI))
 					out[i] = smoothstep(0.0, 1.8, minf(v, 1.0 - v) * N / 5.0) * 0.66 + grain * 0.18 + fine[(y / 4) * N + (x * 3) % N] * inv * 0.16
+		BARK:
+			for y in N:
+				for x in N:
+					var i := y * N + x
+					var bend := (soft[i] * inv - 0.5) * 0.55
+					var ridge := absf(sin((float(x) * 6.0 / N + bend) * PI)) # seis placas por volta da textura, de lado sinuoso
+					var crack := smoothstep(0.62, 0.70, fine[((y * 2 + (x * 6 / N) * 41) % N) * N + (x / 6) % N] * inv) # e gretas curtas de través
+					out[i] = clampf(smoothstep(0.05, 0.75, ridge) * 0.7 + fine[(y / 3) * N + x] * inv * 0.3 - crack * 0.10, 0.0, 1.0)
 		TILES:
 			var rows := 5
 			var cols := 5
@@ -258,10 +267,10 @@ static func heights(layer: int) -> PackedFloat32Array:
 
 
 ## O quanto o tom varia com a altura e a rugosidade da camada (no alto e no fundo).
-const TONES: Array[float] = [0.05, 0.10, 0.10, 0.05, 0.13, 0.18, 0.18, 0.13, 0.12, 0.14, 0.05, 0.10, 0.07, 0.03, 0.10]
+const TONES: Array[float] = [0.05, 0.10, 0.10, 0.05, 0.13, 0.18, 0.18, 0.13, 0.12, 0.14, 0.05, 0.10, 0.07, 0.03, 0.10, 0.20]
 const ROUGH: Array[Vector2] = [Vector2(0.85, 0.95), Vector2(0.8, 0.97), Vector2(0.72, 0.92), Vector2(0.88, 0.96), Vector2(0.68, 0.95),
 	Vector2(0.92, 1.0), Vector2(0.86, 1.0), Vector2(0.9, 1.0), Vector2(0.72, 0.95), Vector2(0.78, 1.0), Vector2(0.32, 0.5), Vector2(0.9, 1.0),
-	Vector2(0.82, 0.95), Vector2(0.6, 0.8), Vector2(0.72, 0.92)]
+	Vector2(0.82, 0.95), Vector2(0.6, 0.8), Vector2(0.72, 0.92), Vector2(0.85, 1.0)]
 
 
 static func image_of(layer: int) -> Image:

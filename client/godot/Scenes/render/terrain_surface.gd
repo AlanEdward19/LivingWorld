@@ -32,6 +32,9 @@ uniform float variation = 0.15;
 uniform float max_saturation = 0.55;
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0); // x, z, largura, fundo do mapa (unidades)
 uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa (a cor vista da água, `water_renderer.edge_color`)
+#ifdef CUT
+uniform float cut_level = 0.0; // o espelho d'água não vê o que está abaixo dele
+#endif
 varying vec3 wpos;
 varying vec3 up;
 varying float off; // unidades além da borda do mapa (negativo: dentro dele)
@@ -47,6 +50,9 @@ void vertex() {
 	off = max(past.x, past.y) > 0.0 ? length(max(past, vec2(0.0))) : max(past.x, past.y);
 }
 void fragment() {
+#ifdef CUT
+	if (wpos.y < cut_level) discard;
+#endif
 	float land = COLOR.a;
 	float n = WIDE_NOISE(wpos.xz);
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
@@ -55,6 +61,11 @@ void fragment() {
 	if (off > -0.5) { // desde a última meia célula: ali o leito do rio de uma célula já subiu ao plano (#611) e cobriria a água
 		ALBEDO = mix(ALBEDO, water, smoothstep(0.35, 0.75, 1.0 - land) * smoothstep(-0.5, 0.5, off));
 	}
+	// o barranco em pé não segura capim: a terra aparece, em manchas, e escurece rente à água
+	float broken = (1.0 - smoothstep(0.62, 0.86, normalize(up).y + (n - 0.5) * 0.35)) * (1.0 - smoothstep(0.3, 0.7, lw_snow));
+	float tinted = max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b));
+	ALBEDO = mix(ALBEDO, tinted * vec3(0.72, 0.56, 0.38), broken * 0.75 * smoothstep(0.06, 0.2, (tinted - min(ALBEDO.r, min(ALBEDO.g, ALBEDO.b))) / max(tinted, 0.01)));
+	ALBEDO *= mix(0.55, 1.0, smoothstep(0.25, 1.0, land));
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.35;
 	vec3 far_x = dFdx(wpos);
@@ -517,6 +528,16 @@ static func _beyond(at: int, count: int) -> float:
 ## A variação larga do chão: ruído pronto (duas leituras no lugar de oito senos por ponto), a mesma conta no terreno e no horizonte.
 const WIDE_NOISE := "float wide_noise_at(vec2 p) { return texture(NOISE, p * 0.022).r * 0.6 + texture(NOISE, p * 0.09 + 0.37).r * 0.4; }"
 static var _shader: Shader ## compilado uma vez por execução
+
+
+static var _cut_shader: Shader ## o do chão que o espelho d'água vê
+
+
+static func cut_shader() -> Shader:
+	if _cut_shader == null:
+		_cut_shader = Shader.new()
+		_cut_shader.code = code().replace("shader_type spatial;", "shader_type spatial;\n#define CUT")
+	return _cut_shader
 
 
 static func code() -> String:

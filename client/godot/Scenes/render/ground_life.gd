@@ -121,6 +121,8 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		cover.season(world.store.climate, _taken_revision)
 		_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
 	cover.step(at, zoom, push)
+	if world.terrain.scenery != null:
+		world.terrain.scenery.look_from(at, zoom)
 	var people := _near.filter(func(actor) -> bool: return is_instance_valid(actor))
 	steps.step(delta, people, ground_kind, light)
 	gaze.step(delta, people, own)

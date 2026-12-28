@@ -30,7 +30,7 @@ void fragment() {
 """
 const SHEETS := 3 ## lâminas por janela
 const REACH := 2.6 ## comprimento do feixe da janela (unidades)
-const TREE_SHAFTS := 18
+const TREE_SHAFTS := 12
 const TREE_REACH := 9.0 ## da vista: a mata mais longe não ganha feixe
 
 static var _shader: Shader
@@ -85,8 +85,8 @@ func among_trees(crowns: PackedVector3Array, sun: Vector3, eye: Vector3) -> int:
 		if made >= TREE_SHAFTS or sun.y < 0.05:
 			break
 		var fall := -sun * minf((top.y - Grid.lift_at(top.x, top.z)) / sun.y, 7.0)
-		var side := fall.cross(eye - top).normalized() * (0.14 + 0.16 * fposmod(top.x * 3.7 + top.z * 1.9, 1.0))
-		var beside := side.normalized() * 0.55
+		var side := fall.cross(eye - top).normalized() * (0.45 + 0.75 * fposmod(top.x * 3.7 + top.z * 1.9, 1.0))
+		var beside := side.normalized() * 1.1
 		_sheet(tool, top + beside - side, top + beside + side, fall, 0.3)
 		made += 1
 	mesh = _done(tool, made)

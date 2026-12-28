@@ -58,6 +58,7 @@ uniform float ice_amount = 0.0;
 uniform vec2 flow = vec2(0.0);
 uniform float lag = 0.0; // #1164: segundos que a água deixou de andar enquanto o mundo esteve devagar
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
+const float FAR_SIDE = 12.0; // a que distância se supõe o que a água reflete
 varying vec3 wpos;
 varying float depth;
 varying float off; // unidades além da borda do mapa: ali a água some na cor do rio que o chão de fora já traz pintada
@@ -107,9 +108,19 @@ void fragment() {
 	}
 	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
 #ifdef TRUE_REFRACTION
-	float near_level = mirror_on * (1.0 - smoothstep(0.06, 0.3, abs(wpos.y - mirror_level))); // rio desce: longe do nível do espelho fica o céu
+	float near_level = mirror_on * (1.0 - smoothstep(0.4, 1.8, abs(wpos.y - mirror_level)));
 	if (near_level > 0.0) {
-		vec3 shown = textureLod(mirror, clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + slope * vec2(0.06, 0.09), 0.002, 0.998), 0.0).rgb;
+		// o rio desce e o espelho é um plano: o raio refletido de cada ponto é seguido por `FAR_SIDE` e lido onde o espelho mostra aquele lugar.
+		// No nível do espelho a conta dá o próprio ponto da tela; acima e abaixo, a margem segue no lugar em vez de saltar
+		vec3 from_eye = normalize(wpos - INV_VIEW_MATRIX[3].xyz);
+		vec3 goes = reflect(from_eye, normalize(vec3(slope.x * 0.10, 1.0, slope.y * 0.10)));
+		vec3 hit = wpos + goes * FAR_SIDE;
+		vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(hit.x, 2.0 * mirror_level - hit.y, hit.z, 1.0);
+		vec2 on_screen = clip.xy / clip.w * 0.5 + 0.5;
+		vec2 inside = smoothstep(vec2(-0.02), vec2(0.03), on_screen) * smoothstep(vec2(-0.02), vec2(0.03), 1.0 - on_screen);
+		near_level *= inside.x * inside.y;
+		vec2 at_mirror = clamp(vec2(on_screen.x, 1.0 - on_screen.y), 0.002, 0.998);
+		vec3 shown = textureLod(mirror, at_mirror, 0.0).rgb;
 		EMISSION = mix(EMISSION, shown, clamp(0.10 + fres, 0.0, 0.92) * still * near_level);
 		col *= 1.0 - fres * near_level;
 	}
@@ -136,6 +147,7 @@ var spring_material: ShaderMaterial
 var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
 static var _shaders := {} ## variante -> programa, compilado uma vez por execução
 static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
+var land: Node3D ## #1320: o chão desenhado (o espelho o mostra cortado no nível da água)
 var mirror: Mirror ## #1320: só com a água em "Alta" e lago grande no mundo
 var lake := AABB() ## #1320: a caixa da maior água ligada (o que o espelho reflete); vazia sem lago
 const MIRROR_LOOK := 14 ## até onde se procura a água mais perto do olho (células)
@@ -464,7 +476,7 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 				data.depth[i] = (LEVEL - float(bed.call(data.vertices[i]))) / (BED + LEVEL)
 		if material == null:
 			material = _water_material(COLORS)
-		mesh_instance = _instance("Water", data, material, 0.0)
+		mesh_instance = _instance("Water", data, material, 0.0, parts.bodies)
 	var springs: Dictionary = parts.springs
 	if springs.is_empty():
 		return
@@ -522,7 +534,7 @@ func _on_level(key: String) -> void:
 			made.set_shader_parameter("rich", float(Levels.on("water")))
 			Detail.use(made)
 	if mirror != null and Levels.of("water") < HIGH:
-		mirror.queue_free()
+		mirror.free()
 		mirror = null
 		material.set_shader_parameter("mirror_on", 0.0)
 
@@ -578,6 +590,8 @@ func reflect(eye: Camera3D, environment: Environment) -> void:
 		material.set_shader_parameter("mirror_on", float(seen))
 		material.set_shader_parameter("mirror_level", mirror.level)
 	if seen:
+		if land != null:
+			mirror.use_land(land)
 		mirror.follow(eye, environment)
 
 
@@ -611,13 +625,32 @@ static func _in_view(eye: Camera3D, box: AABB) -> bool:
 	return true
 
 
-func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float) -> MeshInstance3D:
+## A altura da água no ponto: a do leito das células com água em volta, nunca acima da margem dali. Antes cada canto subia com o barranco e a
+## beira do rio saía em dentes claros.
+static func surface_lift(cells: Dictionary, at: Vector3) -> float:
+	var bank := Grid.lift_at(at.x, at.z)
+	var here := Vector2(at.x, at.z) / Grid.CELL
+	var base := Vector2i(here.floor())
+	var sum := 0.0
+	var weight := 0.0
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var cell := base + Vector2i(dx, dy)
+			if cells.has(cell):
+				var middle := Vector2(cell) + Vector2(0.5, 0.5)
+				var w := maxf(1.0 - here.distance_squared_to(middle) / 2.25, 0.0)
+				sum += w * w * Grid.lift_at(middle.x * Grid.CELL, middle.y * Grid.CELL)
+				weight += w * w
+	return minf(bank, sum / weight) if weight > 0.0 else bank
+
+
+func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float, cells := {}) -> MeshInstance3D:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	if Grid.hilly(): # #308: a água corre na altura do leito do motor
 		var raised: PackedVector3Array = data.vertices
 		for i in raised.size():
-			raised[i].y += Grid.lift_at(raised[i].x, raised[i].z)
+			raised[i].y += surface_lift(cells, raised[i])
 		data.vertices = raised
 	arrays[Mesh.ARRAY_VERTEX] = data.vertices
 	var normals := PackedVector3Array()

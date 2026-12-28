@@ -13,6 +13,7 @@ const EFFECTS := {
 	"lamps": {"name": "Luz dos lampiões", "levels": ["Pintada", "Poucas luzes", "Muitas luzes"], "start": 1, "note": "Quantos lampiões perto iluminam gente e parede de verdade. Muitas: cerca de 0,2 ms de placa a mais à noite"},
 	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, cerca de 0,2 ms de placa"},
 	"cover": {"name": "Capim e folhas no chão", "levels": ["Desligado", "Baixo", "Alto"], "start": 1, "note": "Capim, flor, pedrinha e folha caída perto da vista, e o que o vento leva"},
+	"trees": {"name": "Árvores", "levels": ["Simples", "Cheias perto", "Cheias até longe"], "start": 1, "note": "Galho, raiz e folhagem de verdade nas árvores perto da vista; as outras seguem na forma simples"},
 	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},
 	"shards": {"name": "Blocos que se quebram", "levels": ["Desligados", "Baixo", "Alto"], "start": 1, "note": "Parede ferida, árvore cortada e projétil soltam pedaços"},
 	"gaze": {"name": "Olhar que acompanha", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Quem está perto vira a cabeça para quem passa"},

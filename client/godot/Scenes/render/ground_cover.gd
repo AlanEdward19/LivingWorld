@@ -1,11 +1,12 @@
 extends Node3D
-## #1320: o que cresce e cai no chão perto da vista: capim, flor, folha caída, pedrinha e graveto, por instância. Sai do terreno do motor
+## #1320: o que cresce e cai no chão perto da vista: capim, flor, samambaia, arbusto, junco, pedra de rio, folha caída e graveto, por instância. Sai do terreno do motor
 ## (nada em rua, lote, prédio ou água), da estação e da neve; a cor é a do próprio chão. Anda em pedaços de `CHUNK` células, um por
 ## quadro, e some aos poucos com a distância e com o zoom: longe não há nó.
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
+const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 
 const CHUNK := 6
@@ -27,7 +28,11 @@ global uniform float lw_wet;
 global uniform float lw_snow;
 varying vec3 tip;
 varying float high;
+varying float solid; // 1: pedra e arbusto, com volume; 0: folha fina, que acende como o chão
+varying vec3 wnormal;
 void vertex() {
+	solid = UV.x;
+	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float far = length(root.xz - center.xz) / reach;
 	high = UV.y;
@@ -40,8 +45,8 @@ void vertex() {
 	tip = INSTANCE_CUSTOM.rgb;
 }
 void fragment() {
-	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // acende como o chão, dos dois lados: sem recorte escuro
-	vec3 col = mix(COLOR.rgb * 0.86, tip, high);
+	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), wnormal, solid), 0.0)).xyz); // acende como o chão, dos dois lados: sem recorte escuro
+	vec3 col = mix(COLOR.rgb * mix(0.86, 0.42, solid), tip, high);
 	// molhado, o chão espelha o céu e clareia; sem brilho próprio o capim viraria risco escuro nele
 	ALBEDO = mix(col * (1.0 + 0.35 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8);
 	BACKLIGHT = ALBEDO * 0.35 * high;
@@ -52,6 +57,7 @@ void fragment() {
 static var _shader: Shader
 static var _tuft: ArrayMesh
 static var _bit: ArrayMesh
+static var _more := {} ## nome -> malha
 
 var material := ShaderMaterial.new()
 var terrain ## `terrain_renderer.gd`: a cor do chão e as células
@@ -105,6 +111,95 @@ static func bit() -> ArrayMesh:
 				tool.add_vertex(at[0])
 		_bit = tool.commit()
 	return _bit
+
+
+## A samambaia: sete folhas em arco, com os folíolos de lado.
+static func fern() -> ArrayMesh:
+	if not _more.has("fern"):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 7:
+			var out := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 7.0 + 0.3 * (k % 2))
+			var side := out.cross(Vector3.UP)
+			var long := 0.26 + 0.05 * (k % 3)
+			for n in 7:
+				var t := (n + 0.6) / 7.0
+				var at := out * long * t + Vector3.UP * (0.24 * sin(t * 2.3))
+				var next := out * long * (t + 0.16) + Vector3.UP * (0.24 * sin((t + 0.16) * 2.3))
+				var wide := 0.075 * sin((t * 0.85 + 0.12) * PI)
+				for way: float in [-1.0, 1.0]:
+					_blade(tool, at, next, at.lerp(next, 0.75) + side * way * wide - Vector3.UP * wide * 0.3, 0.25 + 0.6 * t)
+		_more.fern = tool.commit()
+	return _more.fern
+
+
+static func _blade(tool: SurfaceTool, a: Vector3, b: Vector3, tip_at: Vector3, tone: float) -> void:
+	for corner: Array in [[a, tone * 0.6], [b, tone], [tip_at, minf(tone + 0.25, 1.0)]]:
+		tool.set_uv(Vector2(0, corner[1]))
+		tool.set_normal(Vector3.UP)
+		tool.add_vertex(corner[0])
+
+
+## O junco: hastes altas quase em pé, três com a espiga.
+static func reed() -> ArrayMesh:
+	if not _more.has("reed"):
+		var tool := SurfaceTool.new()
+		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 11:
+			var out := Vector3.RIGHT.rotated(Vector3.UP, k * 2.4)
+			var foot := out * 0.018 * k
+			var side := out.cross(Vector3.UP) * 0.011
+			var tall := 0.62 + 0.3 * Scenery.cell_hash(Vector2i(k, 3))
+			var bend := foot + out * (0.03 + 0.05 * (k % 3)) + Vector3.UP * tall * 0.62
+			var end := bend + out * (0.05 + 0.06 * (k % 4)) + Vector3.UP * tall * 0.38
+			for corner: Array in [[foot - side, 0.0], [foot + side, 0.0], [bend + side, 0.7], [foot - side, 0.0], [bend + side, 0.7], [bend - side, 0.7], [bend - side, 0.7], [bend + side, 0.7], [end, 1.0]]:
+				tool.set_uv(Vector2(0, corner[1]))
+				tool.set_normal(Vector3.UP)
+				tool.add_vertex(corner[0])
+		_more.reed = tool.commit()
+	return _more.reed
+
+
+## A pedra de rio: seixo irregular, escuro embaixo.
+static func stone() -> ArrayMesh:
+	if not _more.has("stone"):
+		var ball := SphereMesh.new()
+		ball.radial_segments = 8
+		ball.rings = 4
+		var arrays := ball.get_mesh_arrays()
+		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for i in at.size():
+			var v := at[i]
+			at[i] = Vector3(v.x, v.y * 0.62, v.z) * (0.82 + 0.36 * Scenery.cell_hash(Vector2i(roundi(v.x * 20), roundi(v.z * 20)), roundi(v.y * 20)))
+		_more.stone = _solid(at, arrays[Mesh.ARRAY_INDEX], func(v: Vector3) -> float: return clampf(0.55 + v.y * 1.6, 0.0, 1.0))
+	return _more.stone
+
+
+static func bush() -> ArrayMesh:
+	if not _more.has("bush"):
+		var from := Shapes.bush().surface_get_arrays(0)
+		var tones: PackedColorArray = from[Mesh.ARRAY_COLOR]
+		var uv := PackedVector2Array()
+		for c in tones:
+			uv.append(Vector2(1.0, clampf((c.r - 0.3) / 0.8, 0.0, 1.0)))
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		for part: int in [Mesh.ARRAY_VERTEX, Mesh.ARRAY_NORMAL]:
+			arrays[part] = from[part]
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		_more.bush = ArrayMesh.new()
+		_more.bush.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return _more.bush
+
+
+static func _solid(at: PackedVector3Array, index: PackedInt32Array, tone: Callable) -> ArrayMesh:
+	var tool := SurfaceTool.new()
+	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in index:
+		tool.set_uv(Vector2(1.0, tone.call(at[i])))
+		tool.add_vertex(at[i])
+	tool.generate_normals()
+	return tool.commit()
 
 
 ## `zoom`: a altura da vista (unidades); `wind`: o empurrão do vento do motor.
@@ -182,10 +277,12 @@ func _make(spot: Vector2i) -> Node3D:
 	var out := Node3D.new()
 	var grass: Array = []
 	var bits: Array = []
+	var more := {"fern": [], "bush": [], "reed": [], "stone": []}
 	for x in CHUNK:
 		for y in CHUNK:
 			plant(spot * CHUNK + Vector2i(x, y), grass, bits)
-	for pair: Array in [[tuft(), grass], [bit(), bits]]:
+			grow(spot * CHUNK + Vector2i(x, y), more, bits)
+	for pair: Array in [[tuft(), grass], [bit(), bits], [fern(), more.fern], [bush(), more.bush], [reed(), more.reed], [stone(), more.stone]]:
 		if not (pair[1] as Array).is_empty():
 			out.add_child(_multi(pair[0], pair[1]))
 	return out
@@ -219,6 +316,89 @@ func plant(cell: Vector2i, grass: Array, bits: Array) -> void:
 		for k in int(fallen * 5.0 + Scenery.cell_hash(cell, 42)):
 			var leaf: Color = Season.AUTUMN_LEAVES[int(Scenery.cell_hash(cell, 100 + k) * 4.0) % 4].srgb_to_linear()
 			bits.append([_at(cell, 110 + k, Vector3(0.9, 0.18, 0.9)), leaf, leaf, 0.0])
+
+
+const STREAM: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+const DRY := [Color("6b4a2c"), Color("7d5a34"), Color("5a4028"), Color("86683c")] ## a folha seca do chão da mata
+
+
+## Um campo macio (0..1) sobre as células: o que cresce em grupo cresce onde ele é alto, em manchas de umas `size` células.
+static func drift(cell: Vector2i, salt: int, size: float) -> float:
+	var at := Vector2(cell) / size
+	var low := Vector2i(at.floor())
+	var t := at - Vector2(low)
+	t = t * t * (Vector2(3, 3) - 2.0 * t)
+	return lerpf(lerpf(Scenery.cell_hash(low, salt), Scenery.cell_hash(low + Vector2i(1, 0), salt), t.x),
+		lerpf(Scenery.cell_hash(low + Vector2i(0, 1), salt), Scenery.cell_hash(low + Vector2i.ONE, salt), t.x), t.y)
+
+
+## O que cresce em grupo: na mata, samambaia, arbusto e folha seca; na beira do rio do motor, junco e pedra.
+func grow(cell: Vector2i, more: Dictionary, bits: Array) -> void:
+	var land: Dictionary = terrain.store.terrain
+	var rivers: Dictionary = terrain.store.rivers
+	var kind := int(land.get(cell, -1))
+	if kind < 0 or (taken.is_valid() and taken.call(cell)):
+		return
+	var dense := float(Levels.of("cover"))
+	var white := Season.snow_cover(_climate) > 0.0
+	var wet := rivers.has(cell)
+	for way: Vector2i in STREAM:
+		if land.has(cell + way) and rivers.has(cell + way) != wet and not (taken.is_valid() and taken.call(cell + way)):
+			_bank(cell, way, wet, more, dense)
+	if wet or kind not in [1, 3]:
+		return
+	var woods = terrain.get("scenery")
+	var trees := 0
+	if woods != null:
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				trees += int(woods.has_tree(cell + Vector2i(x, y)))
+	var shade := clampf(trees * 0.4 + (0.35 if kind == 3 else 0.0), 0.0, 1.0)
+	if shade <= 0.0:
+		return
+	var ground: Color = terrain.shown_color(cell)
+	var bare := 1.0 - Season.leaf_fraction(_climate)
+	var green := Color.from_hsv(0.26 + 0.05 * Scenery.cell_hash(cell, 140), 0.58, 0.58).srgb_to_linear().lerp(DRY[1].srgb_to_linear(), bare * 0.7)
+	var ferns := (drift(cell, 141, 3.5) - 0.50) * shade * 7.0 * dense
+	for k in int(maxf(ferns, 0.0) + Scenery.cell_hash(cell, 142) * 0.6) if not white else 0:
+		var roll := Scenery.cell_hash(cell, 150 + k)
+		more.fern.append([_at(cell, 160 + k, Vector3.ONE * (0.75 + 0.8 * roll)), green * 0.7, green.lightened(0.04 + 0.12 * roll), 0.5])
+	if drift(cell, 143, 5.0) > 0.60 and Scenery.cell_hash(cell, 144) < 0.30 * shade * dense and bare < 0.6:
+		var roll := Scenery.cell_hash(cell, 145)
+		var place := _at(cell, 146, Vector3(0.9, 0.7, 0.9) * (0.7 + 0.8 * roll))
+		place.origin.y += 0.24 * place.basis.y.length()
+		more.bush.append([place, green * 0.9, green.lightened(0.05 + 0.1 * roll), 0.15])
+	var litter := (drift(cell, 147, 2.5) - 0.2) * shade * 9.0 * dense if not white else 0.0
+	for k in int(maxf(litter, 0.0)):
+		var leaf: Color = DRY[int(Scenery.cell_hash(cell, 170 + k) * 4.0) % 4].srgb_to_linear().lerp(ground, 0.2)
+		bits.append([_at(cell, 180 + k, Vector3(0.8, 0.16, 0.8) * (0.7 + 0.8 * Scenery.cell_hash(cell, 190 + k))), leaf, leaf.lightened(0.04), 0.0])
+
+
+## A margem: `way` aponta da célula para a do outro lado da beira. Pedras grandes e pequenas na linha da água, junco em touceiras.
+func _bank(cell: Vector2i, way: Vector2i, wet: bool, more: Dictionary, dense: float) -> void:
+	var salt := 300 + way.x * 40 + way.y * 80 + (500 if wet else 0)
+	var along := Vector2(-way.y, way.x)
+	var stony := drift(cell, 210, 3.0)
+	for k in int((0.4 + stony * 2.2) * dense + Scenery.cell_hash(cell, salt)):
+		var roll := Scenery.cell_hash(cell, salt + 1 + k)
+		var size := 0.10 + 0.34 * roll * roll * roll
+		var spot := Vector2(cell) + Vector2(0.5, 0.5) + Vector2(way) * lerpf(0.22, 0.5, Scenery.cell_hash(cell, salt + 9 + k)) + along * (Scenery.cell_hash(cell, salt + 17 + k) - 0.5)
+		var gray := Color(0.23, 0.215, 0.19).lerp(Color(0.33, 0.30, 0.25), Scenery.cell_hash(cell, salt + 25 + k))
+		var place := Vector3(spot.x, _height(spot) + size * 0.10, spot.y)
+		more.stone.append([Transform3D(Basis(Vector3.UP, roll * 40.0).scaled_local(Vector3(1.25, 1.0, 0.95) * size), place), gray, gray.lightened(0.12), 0.0])
+	if drift(cell, 211, 4.0) < 0.48:
+		return
+	var reeds := Color.from_hsv(0.21, 0.55, 0.42).srgb_to_linear().lerp(Color("a08a50").srgb_to_linear(), 1.0 - Season.leaf_fraction(_climate))
+	for k in int(1.4 * dense + 1.6 * Scenery.cell_hash(cell, salt + 33)):
+		var roll := Scenery.cell_hash(cell, salt + 34 + k)
+		var spot := Vector2(cell) + Vector2(0.5, 0.5) + Vector2(way) * lerpf(0.15, 0.48, roll) + along * (Scenery.cell_hash(cell, salt + 42 + k) - 0.5)
+		more.reed.append([Transform3D(Basis(Vector3.UP, roll * 30.0).scaled_local(Vector3.ONE * (0.6 + 0.5 * roll)), Vector3(spot.x, _height(spot), spot.y)), reeds * 0.6, reeds.lightened(0.1), 0.8])
+
+
+func _height(spot: Vector2) -> float:
+	var at := Vector3(spot.x, 0, spot.y)
+	var high: float = terrain.height_at(at) if terrain.has_method("height_at") else 0.0
+	return 0.0 if is_nan(high) else high
 
 
 static func _at(cell: Vector2i, salt: int, size: Vector3) -> Transform3D:
