@@ -82,6 +82,7 @@ public static class CausalPolicy
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
         WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
+        WorldEventKind.VisitorLeft, // #204: causa = a chegada
     ];
 
     private static readonly WorldEventKind[] Roots =
@@ -93,6 +94,7 @@ public static class CausalPolicy
         WorldEventKind.BodyTaken, // #1188: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyThrown, // #1191: o vento derruba sem ninguém ter feito nada; o golpe já tem o próprio evento
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
+        WorldEventKind.VisitorArrived, // #204: a pessoa decidiu ir
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.DiseaseEmerged, WorldEventKind.DiseaseIntroduced, // #166: a mudança sorteada e a mão de quem solta
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,

@@ -127,6 +127,9 @@ public static class EventInvolvementReader
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
             WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955
             WorldEventKind.MovedForWork => new(SubjectId: L(0), Outcome: S(1)),
+            // #204: a visita a outra cidade: quem foi, a cidade visitada, o que gastou lá e por que saiu (a célula vai na posição do evento)
+            WorldEventKind.VisitorArrived => new(SubjectId: L(0), CityId: S(2)),
+            WorldEventKind.VisitorLeft => new(SubjectId: L(0), CityId: S(2), Amount: L(7) + L(8), Outcome: S(9)),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
@@ -165,7 +168,8 @@ public static class EventInvolvementReader
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded
-                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => (3, 4),
+                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
+                or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),

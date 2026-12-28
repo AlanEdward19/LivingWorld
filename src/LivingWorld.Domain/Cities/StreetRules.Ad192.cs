@@ -132,6 +132,7 @@ public sealed partial record StreetRules
             "nosight" => this with { SightOuting = null }, // #398
             "nowentout" => this with { SightAtOutingDestination = false }, // #441
             "noleftalone" => this with { CompanyLeavingWakes = false }, // #488
+            "novisits" => this with { CityVisits = null }, // #204
             "notrodden" => this with { LotsAvoidTrodden = false },
             "nohouses" => this with { OpenHouses = null }, // #186
             "nocrafts" => this with { Crafts = null }, // #218

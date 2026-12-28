@@ -103,6 +103,7 @@ public static class EventPeople
             or WorldEventKind.StrangerFound or WorldEventKind.StrangerRaised or WorldEventKind.RelicFound or WorldEventKind.RelicMade
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.ServiceEnded
             or WorldEventKind.BedTaken // #186
+            or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft // #204
             or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived // #691: a testemunha que conta ("x" = ninguém viu), ou quem vem à frente
             or WorldEventKind.RetiredFromWork or WorldEventKind.FlightFell // #178

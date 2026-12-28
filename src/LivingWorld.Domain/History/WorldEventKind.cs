@@ -755,4 +755,11 @@ public enum WorldEventKind
     /// <summary>#218: uma parte de um prédio passou a ser feita com a técnica da cidade — payload:
     /// <c>prédioId|casaId|parte|nível|tecnologia|como (tentativa, reforma, casa-nova)</c>.</summary>
     BuildingImproved,
+
+    /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
+    VisitorArrived,
+
+    /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
+    /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida; #151: cuida-de-idoso, ajuda-em-casa, dependente, resguardo)</c>.</summary>
+    VisitorLeft,
 }
