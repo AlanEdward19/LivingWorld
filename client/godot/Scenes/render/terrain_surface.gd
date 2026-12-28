@@ -69,9 +69,11 @@ void fragment() {
 		vec3 side = vec3(1.0, 0.0, 0.0);
 		vec3 rise = vec3(0.0, 0.0, -1.0);
 		vec2 at = wpos.xz;
-		if (face.y < 0.8) {
-			surface_axes(face, side, rise);
-			at = vec2(dot(wpos, side), -dot(wpos, rise));
+		if (face.y < 0.6) { // paredão: olha-se de lado, por um eixo fixo (eixos tirados da normal lisa torceriam o desenho longe da origem)
+			bool east = abs(face.x) > abs(face.z);
+			side = east ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+			rise = vec3(0.0, 1.0, 0.0);
+			at = vec2(east ? wpos.z : wpos.x, -wpos.y);
 		}
 		vec2 dx = dFdx(at);
 		vec2 dy = dFdy(at);

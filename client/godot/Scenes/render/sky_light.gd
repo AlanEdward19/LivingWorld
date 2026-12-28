@@ -78,7 +78,7 @@ func refresh() -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
 
 
-## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a cor da luz ambiente (linear, sem energia).
+## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a luz ambiente (linear, já com a energia).
 func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.ZERO) -> void:
 	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
@@ -112,7 +112,7 @@ static func level_gain(sky: Dictionary, ambient: Vector3) -> Vector3:
 			var toward := maxf(Vector3(cos(around) * side, up, sin(around) * side).dot(sky.star_dir), 0.0)
 			sum += horizon.lerp(sky.zenith, pow(up, 0.55)) + (sky.glow as Vector3) * (pow(toward, 6.0) * 0.35 + pow(toward, 40.0) * 2.5)
 	sum /= 48.0
-	return Vector3(clampf(ambient.x / maxf(sum.x, 0.01), 0.2, 4.0), clampf(ambient.y / maxf(sum.y, 0.01), 0.2, 4.0), clampf(ambient.z / maxf(sum.z, 0.01), 0.2, 4.0))
+	return Vector3(clampf(ambient.x / maxf(sum.x, 0.01), 0.05, 4.0), clampf(ambient.y / maxf(sum.y, 0.01), 0.05, 4.0), clampf(ambient.z / maxf(sum.z, 0.01), 0.05, 4.0))
 
 
 static func _linear(color: Color) -> Vector3:

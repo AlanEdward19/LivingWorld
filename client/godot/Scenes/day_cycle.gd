@@ -337,7 +337,7 @@ func _apply() -> void:
 		environment.ambient_light_color, environment.ambient_light_energy)
 	air = {"golden": graded.golden, "cover": drawn.cover, "sun": drawn.star_dir, "light": light}
 	if sky_light != null:
-		sky_light.apply(drawn, light, _ground, SkyLight._linear(environment.ambient_light_color))
+		sky_light.apply(drawn, light, _ground, SkyLight._linear(environment.ambient_light_color) * environment.ambient_light_energy) # o motor gráfico não aplica a energia à parte do céu
 		sky_light.aim(SkyLight.palette(snappedf(graded.golden, 0.1), night, float(sky.dim), snappedf(_snow, 0.1), season, sky_light.place))
 	if shade != null:
 		shade.apply(light if sky_light == null or sky_light.place == "" else 0.0, float(drawn.cover), drawn.star_dir) # dentro de casa não há mancha

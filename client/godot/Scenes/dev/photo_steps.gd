@@ -71,11 +71,38 @@ static func eye(app: Node, arg: String) -> void:
 	hold.name = "PhotoEye"
 	hold.process_priority = 1000
 	hold.rig = app.rig
-	hold.spot = at + Vector3(sin(turn), 0.0, cos(turn)) * away
-	hold.spot.y = maxf(Grid.lift_of(Grid.to_cell(hold.spot)), at.y if parts[0] == "lake" else -100.0) + high
-	hold.aim = at + Vector3.UP * Grid.units(1.0)
+	hold.aim = at + Vector3.UP * Grid.units(0.3 if parts[0] == "lake" else 2.0)
+	for k in 24: # do giro pedido em diante, o primeiro lado de onde nem casa nem morro tampa o lugar
+		var way := Vector3(sin(turn + TAU * k / 24.0), 0.0, cos(turn + TAU * k / 24.0))
+		var spot := at + way * away
+		spot.y = maxf(Grid.lift_at(spot.x, spot.z), at.y if parts[0] == "lake" else -100.0) + high
+		if k == 0 or _clear(app.world_view._house_cells(), spot, hold.aim):
+			hold.spot = spot
+			if k > 0 or _clear(app.world_view._house_cells(), spot, hold.aim):
+				break
+	if parts[0] == "street": # parado no meio da rua, olhando para onde ela é mais comprida
+		var houses: Dictionary = app.world_view._house_cells()
+		var longest := -1.0
+		for k in 24:
+			var way := Vector3(sin(TAU * k / 24.0), 0.0, cos(TAU * k / 24.0))
+			var free := 0.0
+			while free < 30.0 and not houses.has(Grid.to_cell(at + way * (free + 0.5))):
+				free += 0.5
+			if free > longest:
+				longest = free
+				hold.aim = at + way * 10.0 + Vector3.UP * Grid.units(1.0)
+		hold.spot = Vector3(at.x, at.y + high, at.z)
+		hold.aim = Vector3(hold.aim.x, hold.spot.y - 0.5, hold.aim.z)
 	app.add_child(hold)
 	print("eye: ", parts[0], " célula=", cell, " olho=", hold.spot)
+
+
+static func _clear(houses: Dictionary, from: Vector3, to: Vector3) -> bool:
+	for i in 24:
+		var at := from.lerp(to, i / 25.0)
+		if houses.has(Grid.to_cell(at)) or Grid.lift_at(at.x, at.z) > at.y - 0.1:
+			return false
+	return true
 
 
 static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
