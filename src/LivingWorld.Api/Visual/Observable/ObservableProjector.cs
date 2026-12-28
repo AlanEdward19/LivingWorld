@@ -133,7 +133,7 @@ public static class ObservableProjector
     /// <summary>#322/#320: o corpo de quem está na rua como o motor o tem (vomitando ali mesmo, caído, acudindo), o mesmo <c>body</c> do ocupante do interior; nulo fora disso
     /// (a leitura sai na hora para quem não tem a tarefa do corpo). Reaproveita o registro anterior quando igual (o delta compara por referência).</summary>
     private static LivingWorld.Simulation.Objects.BodyView? BodyOf(WorldState world, Npc npc, LivingWorld.Simulation.Objects.BodyView? previous) =>
-        LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) is { } view ? (view == previous ? previous : view) : null;
+        (LivingWorld.Simulation.Objects.Fainting.ViewOf(world, npc) ?? LivingWorld.Simulation.Fire.FireCrew.ViewOf(npc)) is { } view ? (view == previous ? previous : view) : null;
 
     /// <summary>#316: a roupa vestida de quem está na rua ou fora da casa em foco (a mesma do ocupante do interior), com a sujeira e a conservação em degraus de
     /// <see cref="OutfitStep"/>: a figura muda de tom aos poucos e o delta não manda o NPC a cada minuto de uso. Reaproveita o registro anterior quando nada mudou (sem alocar).</summary>
@@ -355,6 +355,7 @@ public static class ObservableProjector
             long? ownerId = workplace?.Owner?.Value ?? (world.Titles?.HomeOf(building.Id.Value) is { Owner: >= 0 } title ? title.Owner : null);
             bool lit = night && (LivingWorld.Simulation.Objects.RoomLighting.LampOn(world, building) ?? LivingWorld.Simulation.Objects.RoomLighting.SomeoneAwakeIn(world, building)
                 && (homeCount == 0 || workplace is not null || HearthNow.AnyLight(world, homes))); // #189: sem candeia nem fogo, escuro
+            int? burnt = world.Fire is { Damage.Count: > 0 } fire && fire.DamageOf(building.Id.Value) is > 0 and var pm ? pm : null; // #210
             result[index] = previous is not null && ReferenceEquals(previous.HouseholdIds, households)
                 && ReferenceEquals(previous.ResidentIds, people) && ReferenceEquals(previous.WorkerIds, staff)
                 && ReferenceEquals(previous.Stock, lines) && previous.BuildingId == building.Id.Value
@@ -363,11 +364,13 @@ public static class ObservableProjector
                 && previous.LocationTypeName == locationName && previous.OwnerId == ownerId
                 && previous.PantryUnits == pantry && previous.Closed == closed && previous.Lit == lit
                 && previous.Heated == heated && previous.FirewoodUnits == firewood && previous.LampUnits == lampUnits
+                && previous.BurntPm == burnt
                 ? previous
                 : new BuildingStateVisual(
                     building.Id.Value, building.BuildingTypeId, typeName, function,
                     workplace?.Id.Value, workplace?.LocationType.Id, locationName, ownerId,
-                    households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits);
+                    households, people, staff, lines, pantry, closed, lit, heated, firewood, lampUnits)
+                { BurntPm = burnt };
         }
 
         return result;

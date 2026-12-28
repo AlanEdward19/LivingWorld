@@ -50,7 +50,7 @@ public static class EventPeople
         WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
-        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold => None,
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold or WorldEventKind.BuildingBurned => None,
 
         // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
@@ -63,6 +63,7 @@ public static class EventPeople
             or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
             or WorldEventKind.GranarySale // fazenda (#167)
+            or WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut // foco (#210)
             or WorldEventKind.RelicFell or WorldEventKind.WindStorm or WorldEventKind.GaleBegan or WorldEventKind.GaleWarning or WorldEventKind.GalePassed
             or WorldEventKind.DraftAnimalBorn or WorldEventKind.DraftAnimalDied or WorldEventKind.DraftAnimalSold // animal e casa (#179)
             or WorldEventKind.CultureEmerged // #115: povos e cidade
@@ -113,7 +114,15 @@ public static class EventPeople
     };
 
     /// <summary>O evento fala de quem mora numa casa, e o payload só traz o número dela.</summary>
-    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold;
+    internal static bool OfHouse(WorldEventKind kind) => HouseFieldOf(kind) >= 0;
+
+    /// <summary>O campo com o número da casa; -1 = o evento não fala de quem mora numa.</summary>
+    private static int HouseFieldOf(WorldEventKind kind) => kind switch
+    {
+        WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold => 0,
+        WorldEventKind.BuildingBurned => 4, // #210: prédio|x|y|foco|casa
+        _ => -1,
+    };
 
     /// <summary>O campo com a cidade onde aconteceu, nos eventos que não começam por uma pessoa (#970); -1 = o payload não diz.</summary>
     private static int CityFieldOf(WorldEventKind kind) => kind switch
@@ -151,7 +160,7 @@ public static class EventPeople
     {
         if (SignificanceCalculator.IsOfNature(evt.SourceSystem) || string.IsNullOrWhiteSpace(evt.Payload)) return [];
         if (OfHouse(evt.Kind))
-            return FirstNumber(evt.Payload) is { } house && world.FindHousehold(new HouseholdId(house)) is { } household ? [.. household.Members] : [];
+            return NumberAt(evt.Payload, HouseFieldOf(evt.Kind)) is { } house && world.FindHousehold(new HouseholdId(house)) is { } household ? [.. household.Members] : [];
         if (FieldsOf(evt.Kind) is not { Length: > 0 } fields) return [];
 
         var parts = evt.Payload.Split('|');
@@ -166,6 +175,6 @@ public static class EventPeople
         return people;
     }
 
-    private static long? FirstNumber(string payload) =>
-        long.TryParse(payload.AsSpan(0, payload.IndexOf('|') is >= 0 and var bar ? bar : payload.Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) ? id : null;
+    private static long? NumberAt(string payload, int field) =>
+        payload.Split('|') is var parts && field < parts.Length && long.TryParse(parts[field], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) ? id : null;
 }

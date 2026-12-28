@@ -944,7 +944,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var door := _shared_flat(Color("3b2a20"))
 	var step := _shared_flat(Color("8d8579"))
 	var wall_materials := {}
-	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
+	var home := _is_home(info, form) # #540: casa varia de forma e de cor; o resto, a cor da função
 	var made := {} # #540: a forma do telhado e das paredes (vazio = planta recortada: uma pirâmide por célula)
 	if rectangular:
 		var known: Dictionary = _stands.get(int(info.id), {})
@@ -1224,6 +1224,10 @@ static func _main_wall(info: Dictionary, cells: Dictionary) -> int:
 		for cell in cells:
 			count[cells[cell]] = int(count.get(cells[cell], 0)) + 1
 	return MATERIAL_WALL_WOOD if int(count.get(MATERIAL_WALL_WOOD, 0)) > int(count.get(MATERIAL_WALL_STONE, 0)) else MATERIAL_WALL_STONE
+
+
+static func _is_home(info: Dictionary, form: Dictionary) -> bool:
+	return form.style == "dwelling" or (form.style == "" and info.type == -1)
 
 
 ## #540: o telhado (nó `Roof`) e a empena (`RoofGable`: cor da parede, mas abre e fica translúcida junto com o telhado).

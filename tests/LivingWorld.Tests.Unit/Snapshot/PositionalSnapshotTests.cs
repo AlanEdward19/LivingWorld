@@ -165,6 +165,7 @@ public class PositionalSnapshotTests
         world.SetLyingDead([new(1, 2, 3, 4, 5)]); // #1188: sem corpo no chão some do snapshot
         world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [new() { Npc = 1, SinceTick = 3, Dependent = true, Caregiver = 2 }] }); // #151: sem ninguém para cuidar o livro some do snapshot
         LivingWorld.Tests.Unit.Core.WorldSnapshotTests.FillFineStepMemory(world); // #771: sem nada a lembrar do meio da hora, somem do snapshot
+        world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: incêndio desligado some do snapshot
         var tree = WorldSnapshot.BuildPersistentTree(world);
 
         var expected = WorldSnapshot.ReflectedProperties

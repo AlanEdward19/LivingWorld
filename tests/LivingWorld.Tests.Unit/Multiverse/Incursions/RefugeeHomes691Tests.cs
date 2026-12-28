@@ -63,6 +63,21 @@ public class RefugeeHomes691Tests
     }
 
     [Fact]
+    public void Refugees_do_not_move_into_a_house_the_fire_ruined()
+    {
+        var (world, ctx) = Village(7);
+        var left = world.Households.First(h => h is { IsEmpty: false, Dwelling: not null } && world.FindBuilding(h.Dwelling.Value) is { UnderWork: null, Position: not null });
+        left.Evict(ctx.CurrentTick);
+        var empty = Empty(world);
+        foreach (var house in empty) world.Fire!.SetDamage(house.Id.Value, 1000); // #210
+
+        var homes = Flee(42, world, ctx);
+
+        Assert.True(empty.Count > 0 && homes.Count >= 8, $"{empty.Count} {homes.Count}");
+        Assert.DoesNotContain(homes, h => h.Dwelling is { } roof && empty.Any(b => b.Id == roof));
+    }
+
+    [Fact]
     public void Refugees_taken_in_never_come_before_the_family_of_the_house_in_the_beds()
     {
         int lodged = 0;

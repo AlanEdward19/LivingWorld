@@ -110,6 +110,24 @@ public sealed class CosmosConsequenceTests
         Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved)));
     }
 
+    /// <summary>#210: a casa que o calor alcança e a onda de choque poupa pega fogo no motor do incêndio (dá para fugir e apagar); sem o bloco <c>Fire</c>, some na hora.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_heat_of_the_impact_sets_houses_on_fire_when_the_world_has_fire(bool burns)
+    {
+        var rules = Falling(400, 60, day: 2);
+        var effects = rules.Events.Impacts.Effects with { HousesByPressure = [new(1000, 0), new(2000, 1)], FiresByHeat = [new(0, 1), new(1, 1)] }; // só o calor
+        var v = Village(rules with { Events = rules.Events with { Impacts = rules.Events.Impacts with { Effects = effects } } });
+        if (burns) v.World.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [new("impacto", LivingWorld.Domain.Fire.FireCause.External, 0, 700)] });
+        Days(v, 3);
+        long impact = v.Log.Events.Single(e => e.Kind == WorldEventKind.AsteroidImpact).EventId;
+        var lit = v.Log.Events.Where(e => Is(e, WorldEventKind.FireStarted, "|impacto|")).ToList();
+        Assert.Equal(burns, lit.Count > 0);
+        Assert.All(lit, e => Assert.Equal(impact, e.CauseEventId));
+        Assert.Equal(!burns, v.Log.Events.Any(e => e.Kind == WorldEventKind.HouseDestroyed));
+    }
+
     [Fact]
     public void A_far_or_small_rock_does_nothing_and_a_big_one_far_away_only_chills_the_air()
     {

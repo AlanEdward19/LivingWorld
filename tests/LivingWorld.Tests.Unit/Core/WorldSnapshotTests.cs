@@ -203,6 +203,7 @@ public class WorldSnapshotTests
             Garments = [new LivingWorld.Simulation.Hearth.WinterGarment { Npc = 1, Material = 7 }],
             Cities = [new LivingWorld.Simulation.Hearth.CityWoods { City = Guid.Empty, Hectares = 3, StandingMilli = 4000 }],
         });
+        world.UseFire(new LivingWorld.Domain.Fire.FireRules(), new LivingWorld.Simulation.Fire.FireLedger { Active = [new() { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Cause = "cozinha", HeatPm = 200 }] }); // #210: um foco aceso, para o mutador ter folha em Fire e FireRules
         // AD-155: um empréstimo no livro do crédito, para o mutador ter folha em Credit.
         var credit = new LivingWorld.Simulation.Economy.Credit.CreditLedger();
         credit.Add(new LivingWorld.Simulation.Economy.Credit.Loan { Lender = 1, Borrower = 2, Principal = 10, Balance = 11, Installment = 1 });

@@ -183,6 +183,10 @@ public static class ScenarioLoaderV2
         // AD-150: violência, justiça e herança ligadas por padrão; o bloco opcional {"Crime": {"Enabled": false}} desliga
         // (cada sub-bloco, como Justice ou Court, muda só os campos que traz; o validador do período já recusou o campo errado pelo nome)
         world.UseCrime(definition.Crime);
+        // #210: incêndio só com o bloco {"Fire": {…}} no cenário (ausente = o mundo não pega fogo e o hash não muda)
+        var fire = WorldRulesScenarioLoader.LoadFire(json);
+        if (!fire.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(fire.Error!);
+        world.UseFire(fire.Value);
         // AD-160b: cérebro ligado por padrão, como o cenário de código (ScenarioRunner.Create); {"Brain": {"Enabled": false}} desliga
         world.UseBrain(System.Text.Json.Nodes.JsonNode.Parse(json)?["Brain"]?["Enabled"]?.GetValue<bool>() == false
             ? null : LivingWorld.Domain.Cognition.BrainRules.Default);

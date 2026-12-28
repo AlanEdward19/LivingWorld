@@ -748,4 +748,17 @@ public enum WorldEventKind
 
     /// <summary>#167: o dono do celeiro vendeu o que não valia guardar — payload: <c>fazendaId|anosGuardadosMilli|celeiro|àsCasas|raçãoECerveja</c>.</summary>
     GranarySale,
+
+    /// <summary>#210: começou um incêndio — payload: <c>focoId|x|y|o quê (building, crop, woods)|alvoId|causa|0</c>.</summary>
+    FireStarted,
+
+    /// <summary>#210: o fogo pulou para outro lugar — payload: <c>focoId|x|y|o quê|alvoId|causa|foco de onde veio</c>.</summary>
+    FireSpread,
+
+    /// <summary>#210: um foco acabou — payload: <c>focoId|x|y|o quê|alvoId|causa|queimado (milésimos)|minutos|quantos apagaram|mortos|como
+    /// (agua, chuva, fim)</c>.</summary>
+    FireOut,
+
+    /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
+    BuildingBurned,
 }

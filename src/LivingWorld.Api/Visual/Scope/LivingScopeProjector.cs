@@ -154,6 +154,7 @@ public static class LivingScopeProjector
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
             Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
+            Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,
         };
     }
@@ -237,7 +238,8 @@ public static class LivingScopeProjector
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
-        var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
+        var cells = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) // #210: quem foge do fogo sai pela porta
+            ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
             stairs: leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc)); // a mesma da pose
         if (leg is not null && npc.TravelStand == to) cells = LivingWorld.Simulation.Cities.StandReservation.WayTo(world, cells); // #772: contorna os prédios de pé, como a pose e o tempo
         long? arrival = leg?.Item2 ?? (world.FineTime

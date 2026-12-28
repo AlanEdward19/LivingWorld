@@ -153,6 +153,13 @@ public sealed class Household
         EvictedAtTick = null;
     }
 
+    /// <summary>#210: sem teto e sem poder dormir onde morava (a casa queimou): passa a noite em <paramref name="cell"/>.</summary>
+    public void CampAt(CellCoord cell)
+    {
+        Location = cell;
+        TouchLocationVersion();
+    }
+
     /// <summary>Sem capacidade declarada nesta fase — devolve sempre 0 de perda
     /// (<see cref="ResourceStock.Deposit"/> com capacidade ilimitada).</summary>
     public long Deposit(ResourceType resource, long amount) => ResourceStock.Deposit(_stock, resource, amount, long.MaxValue);

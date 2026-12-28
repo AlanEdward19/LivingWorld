@@ -218,6 +218,8 @@ public static class DefaultPeriodSeeder
             // #209: o preset gravado sem o bloco do jogador ganha o que o possuidor não sabe (versão nova)
             bool allKnowing = !stored.ContainsKey("Players");
             if (allKnowing) stored["Players"] = PlayersOf(rite: HasHealer(stored));
+            bool fireless = !stored.ContainsKey("Fire"); // #210: o preset gravado antes não pegava fogo (versão nova)
+            if (fireless) stored["Fire"] = FireOf();
             // #208: o preset gravado sem o curandeiro ganha o ofício, a crença e o ritual (versão nova), só se os ofícios e o bloco do jogador forem os do código
             bool riteless = UneditedButForTheRite(stored);
             if (riteless)
@@ -230,7 +232,7 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!coldHouses && !tame && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
     }
@@ -423,6 +425,7 @@ public static class DefaultPeriodSeeder
 
     /// <summary>#189: lenha, roupa de inverno e luz da casa ligadas nos mundos do menu, com os números do padrão.</summary>
     private static JsonObject HearthOf() => new() { ["Enabled"] = true, ["Yard"] = new JsonObject { ["ProfessionId"] = Woodcutter } };
+
     /// <summary>#167: o relento e a estação no corpo, a mata com caça e a decisão do celeiro ligados nos mundos do menu, com os números do padrão.</summary>
     private static readonly (string Key, double Value)[] BodyInWinter =
         [(nameof(LivingWorld.Domain.Climate.WeatherRules.RoughSleepContagion), 3), (nameof(LivingWorld.Domain.Climate.WeatherRules.SeasonDeathPerC), 0.0215),
@@ -430,6 +433,10 @@ public static class DefaultPeriodSeeder
     private static readonly int Meat = new LivingWorld.Domain.Ecology.HuntingRules().MeatResourceId;
     private static JsonObject On() => new() { ["Enabled"] = true };
     private static JsonObject MeatName() => new() { ["Id"] = Meat, ["Name"] = "Carne" };
+
+    /// <summary>#210: a aldeia de lareira e oficina, sem água encanada nem bombeiro: as causas e os números são os padrões de
+    /// <see cref="LivingWorld.Domain.Fire.FireRules"/> (docs/domain/fire.md).</summary>
+    private static JsonObject FireOf() => new() { ["Enabled"] = true };
 
     /// <summary>#222: os nomes dos recursos que a vila produz (comida e água da lavoura, ferramentas da oficina), para a banca, a
     /// despensa e o jogador dizerem "Comprar comida" e não "recurso 1". Só descritivo: o motor nunca decide por eles.</summary>
@@ -620,6 +627,7 @@ public static class DefaultPeriodSeeder
             ["Presentation"] = PresentationOf(preset),
             ["Descriptors"] = DescriptorsOf(),
             ["Climate"] = ClimateOf(),
+            ["Fire"] = FireOf(),
             [ExtraordinaryKey] = Embedded("extraordinary.menu.json", ExtraordinaryKey), // #697: de onde um poder pode vir; "Enabled": false desliga
             ["Hearth"] = HearthOf(),
             ["Wildlife"] = On(),

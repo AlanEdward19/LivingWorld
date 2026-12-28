@@ -24,6 +24,10 @@ public static class TravelPose
     /// <summary>Célula do NPC no instante <paramref name="atMs"/>: a do lugar onde está, fora de viagem; a da rota, em viagem.</summary>
     public static CellCoord CellAt(WorldState world, Npc npc, long atMs) => CellAt(world, npc, atMs, MarketIndex.BuildForTick(world));
 
+    /// <summary>#210: onde está quem viaja com perna gravada, também no mundo que anda de hora em hora (sem procurar o destino).</summary>
+    internal static CellCoord OnLeg(WorldState world, Npc npc, long atMs) =>
+        npc.CurrentAction == ActionType.Travel && npc.TravelLegTo is { } to ? Along(world, npc, to, npc.TravelLegEndMs, atMs) : npc.CurrentLocation;
+
     private static CellCoord CellAt(WorldState world, Npc npc, long atMs, MarketIndex markets)
     {
         if (npc.CurrentAction != ActionType.Travel) return npc.CurrentLocation;
@@ -54,9 +58,9 @@ public static class TravelPose
 
     /// <summary>As células da viagem em curso: a gravada de hora em hora (<see cref="HourlyLeg"/>) segue a pé pela escada de antes, mesmo que um
     /// poder apareça no meio dela (#660); as outras, as do voo ou as do chão (ADR-0073: quem voa vai por cima).</summary>
-    internal static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => HourlyLeg(npc)
+    internal static IReadOnlyList<CellCoord> TripPath(WorldState world, Npc npc, CellCoord to) => LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) ?? (HourlyLeg(npc) // #210: quem foge do fogo sai pela porta
         ? PathOf(world, npc.TravelOrigin, to, stairs: true)
-        : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.TravelOrigin, to);
+        : LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripCells(world, npc, npc.TravelOrigin, to));
 
     /// <summary>A rota real entre dois lugares, guardada por par (depende só do mapa e da rede de ruas, que o carimbo de rotas
     /// acompanha): o viajante não refaz o caminho a cada tick fino.</summary>

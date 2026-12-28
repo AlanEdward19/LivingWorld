@@ -66,6 +66,9 @@ public sealed record ScopeTickDelta(
     // #296: o carro da casa que saiu, voltou ou mudou de vaga
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> CarUpserts { get; init; } = [];
     public IReadOnlyList<long> CarRemoved { get; init; } = [];
+    // #210: foco aceso, só o que mudou; o que apagou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> FireUpserts { get; init; } = [];
+    public IReadOnlyList<long> FireRemoved { get; init; } = [];
 
     public static ScopeTickDelta Empty(long tick) => new(tick, [], [], [], [], [], [], [], [], [], []);
 }
