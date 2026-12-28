@@ -2098,6 +2098,8 @@ static func run(app: Node, steps: Array) -> void:
 				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
 			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
 				preload("res://Scenes/dev/photo_steps.gd").eye(app, arg)
+			"photohitch": # #1320: `photohitch:start`, `photohitch:<nome>`: o pior quadro desde a última vez
+				preload("res://Scenes/dev/photo_steps.gd").hitch(app, arg)
 			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
 				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo

@@ -2,8 +2,9 @@ extends RefCounted
 ## #1320: as fotos de antes e depois, a mesma cena e a mesma câmera nas duas versões (só captura, nada vai ao motor).
 ##   photosky:<hora>,<estação>,<clear|rain|fog|snow>   prende o céu e o tempo do cliente
 ##   photoeye:<lake|forest|hill|street|x;y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
-##   photoeye:window[,<lado>]  dentro de casa, de frente para a janela por onde o sol entra
 ##                                                motor em volta da cidade (o mesmo lugar para a mesma semente); photoeye:off devolve a câmera
+##   photoeye:window[,<lado>]  dentro de casa, de frente para a janela por onde o sol entra
+##   photohitch:start | photohitch:<nome>   conta cada quadro desde o começo e diz o pior até ali (a primeira aparição de um efeito)
 
 const Grid := preload("res://Scenes/grid.gd")
 const REACH := 40 ## células em volta da cidade
@@ -29,6 +30,34 @@ class Hold extends Node:
 		camera.near = 0.05
 		camera.far = 400.0
 		camera.look_at_from_position(spot, aim, Vector3.UP)
+
+
+## Mede cada quadro no relógio da máquina enquanto as cenas trocam.
+class Watch extends Node:
+	var last := 0
+	var worst := 0.0
+	var slow := 0
+
+	func _process(_delta: float) -> void:
+		var now := Time.get_ticks_usec()
+		if last > 0:
+			var ms := (now - last) / 1000.0
+			worst = maxf(worst, ms)
+			slow += 1 if ms > 50.0 else 0
+		last = now
+
+
+static func hitch(app: Node, arg: String) -> void:
+	var watch: Watch = app.get_node_or_null("PhotoWatch")
+	if watch == null:
+		watch = Watch.new()
+		watch.name = "PhotoWatch"
+		app.add_child(watch)
+	if arg != "start":
+		print("tranco: ", arg, " pior_ms=", snappedf(watch.worst, 0.1), " acima_de_50ms=", watch.slow)
+	watch.worst = 0.0
+	watch.slow = 0
+	watch.last = 0
 
 
 static func sky(app: Node, arg: String) -> void:
