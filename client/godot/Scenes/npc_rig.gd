@@ -532,6 +532,7 @@ func finalize(a, lying: bool) -> void:
 		a._body.position += pivot - lean * pivot
 	var sd := side_x + step_x
 	_pelvis.position = Vector3(sd, hip_y, hip_z)
+	_pelvis.rotation.x = 0.0
 	_hem.position.y = _waist_y
 	var flat: bool = a.flat_now
 	if not lying and a.has_use_boxes: # antes da saia: ela assenta já com o tronco inclinado
@@ -851,6 +852,8 @@ func _hold_tool(a, m: int) -> void:
 	var s := -1.0 if m == 0 else 1.0
 	var kind: String = a._tool_kind
 	var arm: Node3D = a._arms[m]
+	if not Grips.stands(kind): # o quadril vai com o tronco no golpe: parado, ele furava a saia
+		_pelvis.rotation = Vector3(a._body.rotation.x, a._body.rotation.y, 0.0)
 	var way := Grips.place(kind, swing, s, arm.position.y, a.work_arc == a.SwingRoom.BRIEF)
 	var grip := 0.0 # onde a mão pega, ao longo do cabo
 	if Grips.stands(kind): # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
@@ -865,7 +868,10 @@ func _hold_tool(a, m: int) -> void:
 	held_by[m] = {"palm": way * Vector3(0, grip, 0), "axis": way.basis.y, "first": true, "prop": a._tool, "at": way}
 	if _hem.visible and a._body.rotation.x > 0.08: # curvado no golpe, a saia cai reta da cintura em vez de deixar as pernas de fora
 		_hem.rotation.x = -a._body.rotation.x
+		_hem.scale *= Vector3(1.07, 1.0, 1.10) # e folga um pouco, com as pernas para dentro dela
 		_hem_free = Vector3.ZERO
+		hip_z += 0.075 * sin(a._body.rotation.x)
+		_pelvis.position.z = hip_z
 	var second := float(Grips.of(kind).get("second", 0.0))
 	if second == 0.0 or not a.has_hand(1 - m):
 		return
