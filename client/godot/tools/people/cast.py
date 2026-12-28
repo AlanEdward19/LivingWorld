@@ -44,7 +44,7 @@ def grow(age, **k):
     w = dict(top='tunic' if age < 5 else 'dress', boots=False)
     if age < 1: w.update(belt=False, colors=dict(shoe='#b7a184', pants='#a08c70'))
     return P('f', age, 0, dict(fat=.55 if age < 5 else .45), G, 'media', 'castanho', 'verde', dict_cut(age), w, tone, **k)
-def dict_cut(a): return 'tuft' if a < 2 else 'fringe' if a < 5 else 'bob' if a < 9 else 'tail' if a < 15 else 'wavy' if a < 25 else 'long' if a < 40 else 'braid' if a < 60 else 'bun'
+def dict_cut(a): return 'tuft' if a < 2 else 'fringe' if a < 5 else 'bob' if a < 9 else 'tail' if a < 15 else 'wavy' if a < 25 else 'bob' if a < 40 else 'braid' if a < 60 else 'bun'
 FATHER = dict(long=.9, wide=.3, jaw=.8, chin=.8, chin_wide=.8, chin_long=.7, nose_out=.95, nose_long=.85, nose_hump=.95, nose_wide=.3, nose_low=.2, brow=.85, brow_tilt=.2, ear=.9, lips=.2, mouth=.65, eye_apart=.3, eye_big=.3, eye_deep=.8, eye_tilt=.25, crooked=.7, rest_smile=.55)
 MOTHER = dict(long=.25, wide=.8, jaw=.3, chin=.4, chin_wide=.15, chin_long=.3, nose_out=.35, nose_long=.3, nose_hump=.4, nose_wide=.85, nose_low=.8, cheek=.95, lips=.95, mouth=.7, eye_apart=.75, eye_big=.95, eye_tilt=.9, brow=.3, brow_high=.8, brow_tilt=.85, crooked=.4, rest_smile=.8)
 def child(of_mother):

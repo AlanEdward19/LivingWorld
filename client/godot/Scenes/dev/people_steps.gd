@@ -1,6 +1,7 @@
 extends RefCounted
 ## #1188 (só captura): `gente:espera` aguarda as pessoas à vista ficarem prontas; `gente:cena,<pasta>,<rótulo>` para o relógio e fotografa as duas
-## vistas da rua com mais gente, à altura dos olhos, com as pessoas novas e com o boneco; `gente:perto,<pasta>,<rótulo>` a conversa mais próxima.
+## vistas da rua com mais gente, à altura dos olhos, com as pessoas novas e com o boneco; `gente:perto,<pasta>,<rótulo>` a conversa mais próxima;
+## `gente:trabalho,<pasta>,<rótulo>` quem trabalha na rua com a ferramenta na mão.
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 
@@ -30,7 +31,10 @@ static func run(app: Node, arg: String) -> void:
 	var cam: Camera3D = app.get_viewport().get_camera_3d()
 	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree() and n.veil == null)
 	cam.fov = 42.0
-	var views := await _seen(app, cam, all, _views(app, cam, all)) if a[0] == "cena" else await _seen(app, cam, all, _close(app, all))
+	var busy := all.filter(func(n): return n.pose == "work" and String(n.spec.get("tool", "")) not in ["", "needle", "scale"])
+	if a[0] == "trabalho":
+		print("gente: trabalhando com ferramenta=", busy.size(), " ", busy.map(func(n): return n.spec.tool))
+	var views := await _seen(app, cam, busy if a[0] == "trabalho" else all, _views(app, cam, all, busy if a[0] == "trabalho" else all)) if a[0] != "perto" else await _seen(app, cam, all, _close(app, all))
 	for k in views.size():
 		cam.global_transform = views[k]
 		var near := all.filter(func(n): return n.global_position.distance_to(cam.global_position) < 40.0)
@@ -67,17 +71,17 @@ static func _wait(app: Node) -> void:
 
 
 ## Vistas em que mais gente aparece sem parede na frente e com casa ao fundo.
-static func _views(app: Node, cam: Camera3D, all: Array) -> Array:
+static func _views(app: Node, cam: Camera3D, all: Array, focus: Array) -> Array:
 	var homes: Array = app.store.buildings.values().map(func(b):
 		var c = b.get("cell")
 		return Vector3(c.x, 0, c.y) if c is Vector2i or c is Vector2 else Vector3(c[0], 0, c[1]) if c is Array else Vector3(c.get("x", 0), 0, c.get("y", 0)))
 	var found := []
-	for n in all:
+	for n in focus:
 		var c: Vector3 = n.global_position
 		if not homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 10.0) or homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 1.6):
 			continue
 		for d in 12:
-			var eye := c + Vector3(sin(d * PI / 6), 0, cos(d * PI / 6)) * 3.6 + Vector3.UP * 1.05
+			var eye := c + Vector3(sin(d * PI / 6), 0, cos(d * PI / 6)) * (3.6 if focus.size() == all.size() else 2.4) + Vector3.UP * 1.05
 			if homes.any(func(h): return Vector2(h.x - eye.x, h.z - eye.z).length() < 2.6):
 				continue
 			var view := Transform3D(Basis(), eye).looking_at(c + Vector3.UP * 0.62)
@@ -88,7 +92,7 @@ static func _views(app: Node, cam: Camera3D, all: Array) -> Array:
 				if l < 1.6:
 					score -= 3.0
 				elif l < 12.0 and to.normalized().dot(-view.basis.z) > 0.86 and not homes.any(func(h): return Geometry3D.get_closest_point_to_segment(h + Vector3.UP * 0.6, eye, o.global_position + Vector3.UP * 0.6).distance_to(h + Vector3.UP * 0.6) < 1.6):
-					score += (1.5 if o.global_basis.z.dot(-to) > 0.0 else 0.5) * clampf(8.0 / l, 0.4, 2.0)
+					score += (1.5 if o.global_basis.z.dot(-to) > 0.0 else 0.5) * clampf(8.0 / l, 0.4, 2.0) * (2.0 if focus.size() < all.size() and focus.has(o) else 1.0)
 			score += minf(homes.filter(func(h): return h.distance_to(eye) < 22.0 and (h - eye).normalized().dot(-view.basis.z) > 0.9).size(), 3.0)
 			found.append([score, view, c])
 	found.sort_custom(func(x, y): return x[0] > y[0])

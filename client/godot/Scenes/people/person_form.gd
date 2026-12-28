@@ -48,7 +48,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var young := child + baby
 	var grown := soft(10.5, 19.5, age) if female else soft(11.5, 20.0, age)
 	var old := soft(46.0, 84.0, age)
-	var aged := 0.55 * soft(25.0, 52.0, age) + 0.45 * soft(48.0, 80.0, age) # o rosto e as costas contam a idade antes do corpo
+	var aged := 0.55 * soft(21.0, 52.0, age) + 0.45 * soft(48.0, 80.0, age) # o rosto e as costas contam a idade antes do corpo
 	var teen := grown * soft(27.0, 18.0, age)
 	var tall := float(data.get("height_cm", 0.0)) / 100.0
 	if tall <= 0.0:
@@ -65,7 +65,7 @@ static func of(data: Dictionary) -> Dictionary:
 		if absf(v) > 0.015:
 			t[key] = float(t.get(key, 0.0)) + v
 	put.call("fem" if female else "masc", grown)
-	put.call("child", child + 0.20 * teen); put.call("baby", baby); put.call("old", old); put.call("aged", aged)
+	put.call("child", child + 0.34 * teen); put.call("baby", baby); put.call("old", old); put.call("aged", aged)
 	put.call("frame", off(b, "frame") * (1.0 - 0.5 * young) + (float(sp.get("shoulders", 1.0)) - 1.0) * 2.2)
 	put.call("muscle", (maxf(trunk, arms) if maxf(trunk, arms) > 0.0 else 0.0) * (1.0 - 0.8 * young) * (0.62 if female else 1.0))
 	put.call("legs", maxf(legs, 0.0) * (1.0 - 0.7 * young))
@@ -73,7 +73,7 @@ static func of(data: Dictionary) -> Dictionary:
 	put.call("belly", belly * (1.0 - 0.45 * young)); put.call("hips", hips * (1.0 - 0.5 * young))
 	put.call("fatup", maxf(fat, 0.0) * (1.0 - 0.4 * young))
 	put.call("preg", float(data.get("pregnancy", 0.0)))
-	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9 + 0.75 * teen - 0.30 * aged)
+	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9 + 1.15 * teen - 0.30 * aged)
 	put.call("neck", maxf(fat, 0.0) * 0.8 + maxf(trunk, 0.0) * 0.6 - thin * 0.35 + (float(sp.get("neck", 1.0)) - 1.0) * 2.0)
 	var g := 1.0 - 0.45 * young # os traços do adulto aparecem aos poucos
 	var soft_face := 1.0 - 0.15 * child - 0.70 * baby # o rosto do bebê é quase o mesmo em todos
@@ -94,7 +94,7 @@ static func of(data: Dictionary) -> Dictionary:
 		"neck": 1.0 - 0.45 * baby - 0.10 * child, "limb": wide * lerpf(1.0, 0.97, child), "hand": tall / 1.72 * float(sp.get("hand", 1.0)) * (1.0 + 0.02 * young), "foot": tall / 1.72 * float(sp.get("foot", 1.0)) * (1.0 + 0.06 * child)}
 	var kid := age < 14.0
 	var boots := bool(wear.get("boots", true))
-	var top := String(wear.get("top", "dress" if female else "tunic"))
+	var top := String(wear.get("top", "dress" if female else "tunic")) if age >= 1.0 else "shirt" # quem ainda engatinha usa camisa curta e calça
 	var colors: Dictionary = wear.get("colors", {})
 	var hue := func(key: String, base: String) -> Color: return colors.get(key, Color(base))
 	var skin: Color = data.get("skin", Color("d9a680"))
