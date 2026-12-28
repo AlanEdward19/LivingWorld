@@ -259,6 +259,7 @@ jobs:
           - { suite: unit-scenarios, timeout: 60, part: 2, of: 2 }
           - { suite: chemistry, timeout: 60 }
           - { suite: longrunning, timeout: 60 }
+          - { suite: well-century, timeout: 60 }
           - { suite: unit, timeout: 60 }
           - { suite: integration, timeout: 60 }
           - { suite: lint, timeout: 60 }

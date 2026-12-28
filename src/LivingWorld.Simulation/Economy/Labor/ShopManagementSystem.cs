@@ -55,7 +55,7 @@ public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
         var idle = new Dictionary<(CityId, int), int>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Employer is not null || !world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int type)) continue;
+            if (world.HasWork(npc) || !world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int type)) continue;
             int age = npc.AgeYears(world.CurrentDate);
             if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) continue;
             idle[(npc.City, type)] = idle.GetValueOrDefault((npc.City, type)) + 1;

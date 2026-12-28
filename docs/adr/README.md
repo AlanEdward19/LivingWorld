@@ -74,3 +74,4 @@ conteúdo de ADR para dentro dele.
 | [0082](ADR-0082-cultura-como-estado.md) | Cultura como estado: valores por pessoa e por cidade em eixos de dado, deriva anual e cisão; desligada por padrão | aceito |
 | [0083](ADR-0083-organizacao-como-primitivo.md) | Organização como primitivo único: tipo como dado do cenário, sucessão, caixa e reputação; guilda como primeiro uso, desligada por padrão | aceito |
 | [0089](ADR-0089-tempo-de-quem-corre.md) | O mundo só desacelera para quem corre quando ele joga sozinho; com mais jogadores, sem escala e com ajuda de mira | aceito |
+| [0090](ADR-0090-de-onde-vem-o-caixa-do-servico.md) | O escritório vende para fora as horas cumpridas e a escola recebe da cidade por aluno; quem paga é o tesouro da cidade, sem moeda nova | aceito |
