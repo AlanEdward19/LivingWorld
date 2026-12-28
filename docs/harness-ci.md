@@ -66,6 +66,8 @@ anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite
 ## Na máquina: `scripts/test-affected.sh`
 Escolhe os testes que citam o que mudou, corta em 60 s de teste (4 núcleos), roda, compara os hashes dos mundos padrão com os da base e diz o que ficou para o
 PR. É amostra: verde ali não é gate.
+Arquivo mudado que não leva a teste nenhum sai pelo nome (menos texto), o que foi pulado também, e a última linha repete quantos mundos mudaram. Se nada rodou,
+diz "NADA RODOU: isto não prova nada" e sai 3; teste escolhido que não rodou caso nenhum reprova.
 
 | Medido em runner de 4 núcleos, um defeito por linha, orçamento de 90 s | Pegou | 1ª vez | Depois |
 |---|---|---|---|
