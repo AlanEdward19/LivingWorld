@@ -47,8 +47,8 @@ void fragment() {
 		m = vec2(2.0, 0.8);
 		float ragged = textureGrad(detail, vec3(uv * m + seed, TUFT), step_x * m, step_y * m).b - 0.5;
 		float wide = textureLod(detail, vec3(uv * vec2(1.0, 0.21) + seed, CLUMP), 3.0).b - 0.5; // o galho comprido e o curto: nenhum andar dá a volta reto
-		float floors = wpos.y * 1.9 + wide * 9.0 + ragged * 5.0 + (big.b - 0.5) * 3.0 + seed * 7.0;
-		float near = 1.0 - smoothstep(0.02, 0.10, fwidth(wpos.y) * 1.9); // de longe os andares somem antes de virar listra
+		float floors = wpos.y * 1.6 + wide * 2.2 + (big.b - 0.5) * 0.8 + seed * 7.0;
+		float near = 1.0 - smoothstep(0.02, 0.10, fwidth(wpos.y) * 1.6); // de longe os andares somem antes de virar listra
 		float tier = 0.5 + 0.5 * sin(floors * 6.2831853); // os andares da folhagem: ponta clara em cima, sombra embaixo
 		m = vec2(8.0, 2.7);
 		vec4 d = textureGrad(detail, vec3(uv * m, CLUMP), step_x * m, step_y * m);
@@ -56,7 +56,8 @@ void fragment() {
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		thin = clamp(1.0 + (big.b + d.b - 1.0) * 3.0 + ragged, 0.35, 1.6);
-		float shade = mix(0.72, smoothstep(0.0, 0.8, tier), 0.7 * near);
+		float clumps = smoothstep(0.30, 0.72, big.b * 0.55 + d.b * 0.45 + ragged * 0.25); // tufos claros e vãos escuros
+		float shade = mix(clumps, tier, 0.28 * near);
 		col *= mix(0.76, 1.08, shade) * mix(0.80, 1.16, clamp(thin - 0.4, 0.0, 1.0));
 		thin *= mix(0.5, 1.2, shade);
 		snow *= smoothstep(0.35, 0.65, big.b + lw_snow * 0.25);
