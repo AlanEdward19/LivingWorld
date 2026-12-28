@@ -70,7 +70,7 @@ static func run(app: Node, arg: String) -> void:
 static func _plain(app: Node) -> void:
 	for n in app.find_children("*", "MeshInstance3D", true, false):
 		if n.mesh is TorusMesh:
-			n.visible = false
+			n.layers = 0 # a argola volta a ficar visível sozinha com o rato em cima
 	app.world_view.npcs._links.visible = false
 
 

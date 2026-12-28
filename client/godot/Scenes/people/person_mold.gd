@@ -2,6 +2,7 @@ extends RefCounted
 ## #1188: o molde das pessoas (res://people/people.mold, feito por tools/people): peças com os mesmos vértices para qualquer corpo e o
 ## deslocamento de cada traço. Lido uma vez; depois só leitura (as malhas são montadas fora do quadro).
 
+const IDLE_MS := 3000
 const PATH := "res://people/people.mold"
 
 static var bones: Array = []
@@ -35,7 +36,7 @@ static func end() -> void:
 
 
 static func rest_if_idle() -> void:
-	if pieces.is_empty() or _busy > 0 or Time.get_ticks_msec() - _used < 5000:
+	if pieces.is_empty() or _busy > 0 or Time.get_ticks_msec() - _used < IDLE_MS:
 		return
 	_gate.lock()
 	if _busy == 0:

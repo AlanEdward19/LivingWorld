@@ -76,6 +76,8 @@ func _wear(form: Dictionary, built: Dictionary) -> void:
 	Poses.arms_down(fig.rig, form)
 	_open = absf(fig.rig.rot[Rig.ARM_L].get_euler().z)
 	_state = []
+	if is_inside_tree(): # sem mais ninguém para montar, o molde sai da memória; por tempo, que numa praça parada ninguém pergunta
+		get_tree().create_timer(Mold.IDLE_MS / 1000.0 + 0.5).timeout.connect(Mold.rest_if_idle)
 	follow()
 
 
@@ -146,7 +148,6 @@ func check() -> void:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
 	_pace = 0 if far < NEAR else 33 if far < 16.0 else 66 if far < 30.0 else 120
-	Mold.rest_if_idle()
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
 	if want != level or due:
 		due = false
