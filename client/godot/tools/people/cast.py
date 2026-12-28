@@ -137,6 +137,7 @@ SHEETS += [sheet('maos_corpo', 420, 600, [dict(h, cam=.75) for h in HANDS], fram
     sheet('maos_hoje', 420, 600, [dict(h, cam=.75, new=False) for h in HANDS], frame=2.35, cols=6)]
 STREET = [npc(dict(sex='Female' if i % 2 else 'Male', age=20 + i * 7 % 50, height_cm=0), street=True, id=2100 + i * 37) for i in range(18)]
 SHEETS += [sheet('rua_rosto', 330, 400, STREET, view='face', zoom=1.75, cam=.45, cols=9), sheet('rua', 330, 640, STREET, frame=2.05, cols=9)]
+SHEETS += [sheet('golpe', 330, 500, [dict(grabs(d, k, t=1.2 + i * .45, yaw=y), new=False) for d in (TWELVE[5], SIX[2]) for k in ('hoe', 'axe') for i, y in enumerate((0, 1.6, 3.1, -1.6, 2.4, -2.4))], frame=2.2, cols=12)]
 if __name__ == '__main__':
     want = sys.argv[2].split(',') if len(sys.argv) > 2 else None
     json.dump(dict(sheets=[s for s in SHEETS if not want or s['name'] in want]), open(sys.argv[1], 'w'))

@@ -56,8 +56,12 @@ static func run(app: Node, arg: String) -> void:
 		await _photo(app, "%s/%s-%s%d-nova.png" % [a[1], a[0], a[2], k + 1])
 		for n in near:
 			n.skin.step_back(true)
+		PersonSkin.paused = true # o boneco põe a peça na mão dele: a pose de agora é a do corpo novo
+		for n in near:
+			n.animate(0.001)
 		_plain(app)
 		await _photo(app, "%s/%s-%s%d-antes.png" % [a[1], a[0], a[2], k + 1])
+		PersonSkin.paused = false
 		for n in near:
 			n.skin.sync()
 
@@ -87,6 +91,7 @@ static func _wait(app: Node) -> void:
 		if app.world_view.npc_nodes.values().all(func(n): return n.skin == null or n.skin._job < 0):
 			break
 	var ready: int = app.world_view.npc_nodes.values().filter(func(n): return n.skin != null and n.skin.fig != null).size()
+	print("gente: molde na memoria=", not preload("res://Scenes/people/person_mold.gd").pieces.is_empty(), " montando=", preload("res://Scenes/people/person_mold.gd")._busy, " parado ha ms=", Time.get_ticks_msec() - preload("res://Scenes/people/person_mold.gd")._used)
 	print("gente: prontas=", ready, " de ", app.world_view.npc_nodes.size(), " em ", t, " s; memoria estatica MB=", snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1), " video MB=", snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1))
 
 
