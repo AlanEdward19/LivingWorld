@@ -60,6 +60,7 @@ func _instance(label: String) -> MultiMeshInstance3D:
 	node.name = label
 	node.material_override = _material
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.layers = preload("res://Scenes/render/planar_mirror.gd").HIDDEN_LAYER # #1320: por baixo, taparia o reflexo
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true

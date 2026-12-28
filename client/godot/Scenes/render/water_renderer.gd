@@ -35,9 +35,21 @@ const LEVEL := -0.05 ## altura da superfície (o chão em volta fica em 0; o lei
 const PRIORITY := -9 ## #926: a água é pintada antes de todo o resto que é transparente: a névoa baixa (`dawn_mist.gd`) passa por cima dela
 const BED := 0.22 ## quanto o leito desce sob a água (a margem desce até ele)
 
+## #1320: a onda são duas camadas de relevo que andam uma por cima da outra (sem desenho repetido à vista). O fundo aparece torcido
+## por ela e se perde com a profundidade, a espuma nasce onde a água encosta em alguma coisa (margem, pedra, poste, perna) e o que se vê de
+## lado é o céu da hora. `TRUE_REFRACTION` (Opções: água "Alta") torce a cena de verdade por baixo e lê o espelho de `planar_mirror.gd`.
 const SHADER := """
 shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_opaque;
+DETAIL_CHUNK
+#ifdef TRUE_REFRACTION
+uniform sampler2D under : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D mirror : filter_linear, repeat_disable;
+uniform float mirror_on = 0.0;
+uniform float mirror_level = 0.0;
+#endif
+uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float rich = 1.0; // 0: a água simples (cor pela profundidade e onda)
 uniform vec4 shallow : source_color = vec4(0.32, 0.56, 0.68, 1.0);
 uniform vec4 deep : source_color = vec4(0.10, 0.27, 0.47, 1.0);
 uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
@@ -57,23 +69,62 @@ void vertex() {
 void fragment() {
 	float now = TIME - lag;
 	vec2 p = wpos.xz - flow * now;
-	float a = p.x * 2.3 + p.y * 1.1 + now * 1.3;
-	float b = p.y * 2.9 - p.x * 0.7 - now * 1.1;
-	float wave = (sin(a) + sin(b)) * 0.25 + 0.5;
 	float still = 1.0 - ice_amount;
-	vec3 n = normalize(vec3((cos(a) * 2.3 - cos(b) * 0.7) * 0.03 * still, 1.0, (cos(a) * 1.1 + cos(b) * 2.9) * 0.03 * still));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	vec4 one = texture(detail, vec3(p * 0.31 + vec2(0.021, 0.013) * now, WAVE_LAYER));
+	vec4 two = texture(detail, vec3(p.yx * 0.47 + vec2(-0.017, 0.024) * now, WAVE_LAYER));
+	vec2 slope = (one.rg + two.gr - 1.0) * 0.55 * still;
+	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(slope.x, 1.0, slope.y)), 0.0)).xyz);
 	float d = smoothstep(0.0, 1.0, depth);
+	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
 	vec3 col = mix(shallow.rgb, deep.rgb, d);
-	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	col = mix(col, sky.rgb, 0.12 + 0.45 * fres);
-	col += vec3(0.05) * pow(wave, 6.0) * still;
-	ALBEDO = mix(col, ice.rgb, ice_amount);
-	ALPHA = mix(0.75 + 0.22 * smoothstep(0.0, 0.5, depth), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
-	ROUGHNESS = mix(0.22, 0.5, ice_amount);
-	SPECULAR = 0.45;
+	float alpha = 0.72 + 0.25 * smoothstep(0.0, 0.5, depth);
+	float foam = 0.0;
+	if (rich > 0.5) {
+		vec2 seen_at = SCREEN_UV;
+		vec4 seen = INV_PROJECTION_MATRIX * vec4(seen_at * 2.0 - 1.0, textureLod(behind, seen_at, 0.0).r, 1.0);
+		vec3 bottom = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
+		float thick = max(wpos.y - bottom.y, 0.0);
+		// o fundo torcido: areia e pedra lidas onde o raio quebrado chega, com a rede de luz que o sol faz na água rasa
+		vec3 ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
+		vec2 bent = wpos.xz + (ray.xz / max(-ray.y, 0.35) * 0.75 + slope * 1.6) * (0.08 + depth * 0.35);
+		float bed = texture(detail, vec3(bent * 0.55, BED_LAYER)).b * 2.0;
+		float net = 1.0 - abs(one.b + texture(detail, vec3(bent * 0.9 - vec2(0.03, 0.02) * now, WAVE_LAYER)).b - 1.0) * 9.0;
+		float clear = exp(-depth * 2.6);
+		col = mix(col, shallow.rgb * bed * 1.12 + vec3(0.10, 0.11, 0.08) * max(net, 0.0) * still, clear * 0.75);
+		alpha = mix(0.55, 0.97, smoothstep(0.0, 0.35, depth));
+		float edge = 1.0 - smoothstep(0.0, 0.035 + 0.03 * one.b, min(thick, depth * 0.27));
+		foam = edge * smoothstep(0.40, 0.62, two.b + 0.25 * sin(now * 0.9 + (wpos.x + wpos.z) * 2.2) * 0.3) * still * 0.55;
+#ifdef TRUE_REFRACTION
+		vec2 shift = slope * vec2(0.05, 0.03) * smoothstep(0.0, 0.3, depth);
+		float there = textureLod(behind, SCREEN_UV + shift, 0.0).r;
+		vec2 at = there > FRAGCOORD.z ? SCREEN_UV : SCREEN_UV + shift; // o que está na frente da água não entra na torção
+		vec3 scene = textureLod(under, at, 0.0).rgb;
+		vec3 haze = exp(-vec3(3.2, 1.5, 1.1) * depth);
+		EMISSION = scene * haze * (1.0 - fres) * (1.0 - foam) * still;
+		col *= 1.0 - haze.g * 0.8;
+		alpha = 1.0;
+#endif
+	}
+	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
+#ifdef TRUE_REFRACTION
+	if (mirror_on > 0.5 && abs(wpos.y - mirror_level) < 0.12) {
+		vec3 shown = textureLod(mirror, clamp(vec2(SCREEN_UV.x, 1.0 - SCREEN_UV.y) + slope * vec2(0.06, 0.09), 0.002, 0.998), 0.0).rgb;
+		EMISSION = mix(EMISSION, shown, clamp(0.10 + fres, 0.0, 0.92) * still);
+		col *= 1.0 - fres;
+	}
+#endif
+	col = mix(col, vec3(0.86, 0.9, 0.92), foam);
+	vec3 frozen = ice.rgb * (0.9 + 0.2 * texture(detail, vec3(wpos.xz * 0.2, CRACK_LAYER)).b);
+	ALBEDO = mix(col, frozen, ice_amount);
+	ALPHA = mix(max(alpha, foam), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
+	ROUGHNESS = mix(0.08 + foam * 0.6, 0.35, ice_amount);
+	SPECULAR = 0.5;
 }
 """
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const Mirror := preload("res://Scenes/render/planar_mirror.gd")
+const HIGH := 2 ## nível "Alta" da água
 
 var mesh_instance: MeshInstance3D
 var lag := 0.0 ## #1164: fica depois da corrida: a onda segue de onde estava
@@ -82,8 +133,12 @@ var spring_mesh: MeshInstance3D ## #537: as fontes (trechos pequenos), uma malha
 var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
 var spring_material: ShaderMaterial
 var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
-static var _shader: Shader ## compilado uma vez por execução
+static var _shaders := {} ## variante -> programa, compilado uma vez por execução
 static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
+var mirror: Mirror ## #1320: só com a água em "Alta" e lago grande no mundo
+var lake := AABB() ## #1320: a caixa da maior água ligada (o que o espelho reflete); vazia sem lago
+var _bodies := {}
+var _lake_known := false ## a caixa só é medida quando a água "Alta" pergunta
 var ice := 0.0 ## testável: 1 quando o motor diz chão congelado
 
 
@@ -395,6 +450,8 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 	rim_mesh = null
 	if parts.is_empty():
 		parts = split(rivers)
+	_bodies = parts.bodies
+	_lake_known = false
 	var data := build(parts.bodies)
 	if not data.is_empty() and not data.indices.is_empty():
 		if bed.is_valid():
@@ -423,16 +480,110 @@ static func _rim_material() -> StandardMaterial3D:
 
 
 func _water_material(colors: Dictionary) -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER
 	var made := ShaderMaterial.new()
-	made.shader = _shader
+	made.shader = shader_of(Levels.of("water"))
+	made.set_shader_parameter("rich", float(Levels.on("water")))
+	Detail.use(made)
 	made.render_priority = PRIORITY
 	made.set_shader_parameter("ice_amount", ice)
 	for key: String in colors:
 		made.set_shader_parameter(key, Palette.muted(colors[key]))
 	return made
+
+
+## #1320: o programa da água no nível das Opções: a "Alta" lê a cena por baixo, o que copia a tela; as outras não.
+static func shader_of(level: int) -> Shader:
+	var high := level >= HIGH
+	if not _shaders.has(high):
+		var code := SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("WAVE_LAYER", "%d.0" % Detail.SNOW) \
+			.replace("BED_LAYER", "%d.0" % Detail.GRAVEL).replace("CRACK_LAYER", "%d.0" % Detail.ROCK)
+		if high:
+			code = code.replace("shader_type spatial;", "shader_type spatial;\n#define TRUE_REFRACTION")
+		_shaders[high] = Shader.new()
+		_shaders[high].code = code
+	return _shaders[high]
+
+
+func _init() -> void:
+	Levels.watch(_on_level)
+
+
+func _on_level(key: String) -> void:
+	if key != "water":
+		return
+	for made in [material, spring_material]:
+		if made != null:
+			made.shader = shader_of(Levels.of("water"))
+			made.set_shader_parameter("rich", float(Levels.on("water")))
+			Detail.use(made)
+	if mirror != null and Levels.of("water") < HIGH:
+		mirror.queue_free()
+		mirror = null
+		material.set_shader_parameter("mirror_on", 0.0)
+
+
+## A caixa da maior água ligada, se passa de `Mirror.FEWEST` células; vazia sem ela.
+static func lake_of(bodies: Dictionary) -> AABB:
+	var best: Array[Vector2i] = []
+	var seen := {}
+	for start: Vector2i in bodies:
+		if seen.has(start):
+			continue
+		var piece: Array[Vector2i] = [start]
+		seen[start] = true
+		var k := 0
+		while k < piece.size():
+			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				var next := piece[k] + step
+				if bodies.has(next) and not seen.has(next):
+					seen[next] = true
+					piece.append(next)
+			k += 1
+		if piece.size() > best.size():
+			best = piece
+	if best.size() < Mirror.FEWEST:
+		return AABB()
+	var box := AABB(Grid.flat(best[0]), Vector3.ZERO)
+	for cell in best:
+		box = box.expand(Grid.flat(cell))
+	return box.grow(0.5)
+
+
+## O espelho do quadro: nasce na primeira vez que a água "Alta" vê um lago e só desenha com ele diante da câmera.
+func reflect(eye: Camera3D, environment: Environment) -> void:
+	if Levels.of("water") >= HIGH and not _lake_known:
+		lake = lake_of(_bodies)
+		_lake_known = true
+	if Levels.of("water") < HIGH or material == null or lake == AABB() or ice > 0.0 or eye == null or not eye.is_inside_tree():
+		if mirror != null and mirror.active:
+			mirror.run(false)
+			material.set_shader_parameter("mirror_on", 0.0)
+		return
+	if mirror == null:
+		mirror = Mirror.new()
+		add_child(mirror)
+		material.set_shader_parameter("mirror", mirror.get_texture())
+	var center := lake.get_center()
+	mirror.level = LEVEL + (Grid.lift_at(center.x, center.z) if Grid.hilly() else 0.0)
+	var seen := _in_view(eye, AABB(Vector3(lake.position.x, mirror.level, lake.position.z), Vector3(lake.size.x, 0.1, lake.size.z)))
+	if seen != mirror.active:
+		mirror.run(seen)
+		material.set_shader_parameter("mirror_on", float(seen))
+		material.set_shader_parameter("mirror_level", mirror.level)
+	if seen:
+		mirror.follow(eye, environment)
+
+
+static func _in_view(eye: Camera3D, box: AABB) -> bool:
+	for plane in eye.get_frustum():
+		var outside := true
+		for k in 8:
+			if not plane.is_point_over(box.get_endpoint(k)):
+				outside = false
+				break
+		if outside:
+			return false
+	return true
 
 
 func _instance(name_of: String, data: Dictionary, with_material: Material, lift: float) -> MeshInstance3D:
@@ -462,6 +613,7 @@ func _instance(name_of: String, data: Dictionary, with_material: Material, lift:
 	made.material_override = with_material
 	made.position.y = lift
 	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	made.layers = Mirror.HIDDEN_LAYER
 	add_child(made)
 	return made
 

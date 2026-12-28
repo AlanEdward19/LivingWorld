@@ -521,6 +521,8 @@ func _update_air(delta: float) -> void:
 		open_house = world_view.house_box_at(rig.camera.global_position)
 	mist.shelter(open_house)
 	mist.step(delta)
+	if world_view.terrain.water != null: # #1320: o espelho do lago (só na água "Alta")
+		world_view.terrain.water.reflect(rig.camera, _environment)
 	day_cycle.set_place("cave" if underground != null and underground.is_open() else "indoors" if stage != null and stage.active else "") # #1320
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())

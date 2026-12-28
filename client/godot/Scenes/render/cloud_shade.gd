@@ -64,6 +64,7 @@ func _init() -> void:
 	material_override = material
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000))
+	layers = preload("res://Scenes/render/planar_mirror.gd").HIDDEN_LAYER
 	visible = false
 	Levels.watch(_on_level)
 
