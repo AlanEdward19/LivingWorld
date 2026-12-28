@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Core;
