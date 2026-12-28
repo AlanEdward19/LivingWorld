@@ -31,3 +31,4 @@
 | Testes `Category=Scenario` (property-based, N anos) | sensor | computacional | manual/nightly | sim |
 | `verify-mutation.sh` (o gate reprova de verdade) | sensor | computacional | manual | sim |
 | `.specs/features/*/validation.md` (verificador independente) | sensor | inferencial | fim de feature spec-driven | sim |
+
