@@ -1733,7 +1733,7 @@ public static partial class StreetRoutes
             }
             Line(route.X, route.B);
         }
-        if (state.Kind[d] == Fenced) 
+        if (state.Kind[d] == Fenced)
         {
             var walk = new List<int>();
             ByGate(state, d, walk.Add, ref walked, stairs);

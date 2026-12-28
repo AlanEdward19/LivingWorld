@@ -206,6 +206,7 @@ func bind(p_store, p_labels) -> void:
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
 	store.wells_changed.connect(_refresh_wells)
+	fires.building_nodes = func(id: int): return buildings.nodes.get(id) # #869: as janelas de onde sai o clarão
 	store.fairs_changed.connect(_rebuild_fairs)
 	store.cars_changed.connect(_rebuild_cars)
 	store.fires_changed.connect(fires.rebuild)
@@ -332,6 +333,7 @@ func relief_changed() -> void:
 	_rebuild_fairs()
 	_rebuild_cars()
 	mines.redraw()
+	fires.relift()
 	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)

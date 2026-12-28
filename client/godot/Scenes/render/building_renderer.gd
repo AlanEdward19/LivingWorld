@@ -916,6 +916,8 @@ static func raise(root: Node3D, info: Dictionary) -> Node3D:
 		root.set_meta("chimneys", tops)
 	if root.has_meta("door_at"):
 		root.set_meta("door_at", Vector3(root.get_meta("door_at")) + up)
+	if root.has_meta("panes"): # #869: o clarão do fogo nos vidros
+		root.set_meta("panes", (root.get_meta("panes") as Array).map(func(pane: Array) -> Array: return [Vector3(pane[0]) + up, pane[1], pane[2], pane[3]]))
 	return root
 
 
@@ -1176,6 +1178,9 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 					center + Vector3(0, lintel_y - pane / 2.0, 0) + face * (thickness / 2.0 + (PANE_FLUSH - 0.02 if shared else 0.012 if attic else 0.005)), window_mat)
 				window.name = "Window"
 				windows.append(window)
+				if not root.has_meta("panes"): # #869: onde estão os vidros, para o clarão do fogo (sobrevive à junção das peças)
+					root.set_meta("panes", [])
+				root.get_meta("panes").append([window.position, face, pane, level])
 	for opening in WallPanels.openings(info.doors, cells, info.cell):
 		var span: Rect2 = opening.rect
 		var cell: Vector2i = opening.cell

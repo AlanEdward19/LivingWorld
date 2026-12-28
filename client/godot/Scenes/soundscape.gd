@@ -26,6 +26,15 @@ static func read(app) -> Dictionary:
 	}
 
 
+## #869: de onde se ouve o fogo: o olho no corpo ou o meio da vista (células), a altura da vista e a casa aberta em foco.
+static func ear(app) -> Dictionary:
+	if app.world_view == null or app.rig == null or app.store == null or app.store.kind == "World":
+		return {}
+	var at: Vector3 = app.world_view.view_center
+	return {"at": Vector2(at.x, at.z) / Grid.CELL, "close": 1.0 if app.rig.mode != app.rig.ISO else closeness(app.rig.zoom_size),
+		"inside": int(app.stage.covered_building) if app.stage != null and app.stage.active else -1}
+
+
 ## Vista de cima: cheio até 14 unidades de altura, nada a partir de 60.
 static func closeness(zoom: float) -> float:
 	return clampf(1.0 - (zoom - 14.0) / 46.0, 0.0, 1.0)

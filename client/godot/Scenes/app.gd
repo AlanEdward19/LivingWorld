@@ -71,6 +71,7 @@ var toasts
 var sky_life
 var incursion_sky ## #912
 var ambience
+var fire_sound ## #869: o som do incêndio (`fire_sound.gd`)
 var _soundscape_clock := 0.0
 var catalog = AssetCatalog.load_default()
 var clock_panel
@@ -766,6 +767,9 @@ func _process(delta: float) -> void:
 		if minimap.visible:
 			_update_minimap_focus()
 		ambience.set_daylight(day_cycle.daylight())
+		world_view.fires.set_daylight(day_cycle.daylight()) # #869: o clarão nas janelas
+		if stage != null:
+			stage.set_daylight(day_cycle.daylight())
 	if director != null:
 		director.watch_step(delta)
 		director.step(delta)
@@ -936,6 +940,7 @@ func _on_snapshot(envelope: Dictionary) -> void:
 func release_observation() -> void:
 	if ambience != null:
 		ambience.hush()
+		fire_sound.hush()
 	if player_hud != null and player_hud.is_active: # #222: fechar o jogo ou voltar ao menu sai do personagem (senão o motor segue com
 		await player_hud.logout()                    # o jogador presente e o mundo fica preso no tempo real)
 	if conversation != null:

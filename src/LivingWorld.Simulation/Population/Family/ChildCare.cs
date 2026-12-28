@@ -305,6 +305,15 @@ public static class ChildCare
         child.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true, Arms: { } arms } carrier
             && arms.Children.Contains(child.Id.Value) && carrier.CurrentLocation == child.CurrentLocation ? carrier : null;
 
+    /// <summary>#869: para o cliente, a caminho: quem leva a pequena nos braços e a pequena no colo (a segunda vai às costas). Nulo para os outros.</summary>
+    public static BodyView? ViewOf(WorldState world, Npc npc)
+    {
+        if (npc.CarriedBy is null)
+            return npc is { Arms.Children: [var first, ..], CurrentAction: ActionType.Travel } ? new BodyView("carrying", "Com criança no colo", "carry", first) : null;
+        return OnTheWayWith(world, npc) is not { } carrier ? null
+            : carrier.Arms!.Children[0] == npc.Id.Value ? new BodyView("carried", "No colo", "carried", carrier.Id.Value) : new BodyView("carried", "Às costas", "riding", carrier.Id.Value);
+    }
+
     /// <summary>Desfaz o vínculo dos dois lados: quem a levava deixa de carregar o peso dela, e as que <paramref name="npc"/> levava ficam onde estão.</summary>
     internal static void Release(WorldState world, Npc npc)
     {

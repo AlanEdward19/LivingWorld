@@ -488,7 +488,7 @@ func _gate(cell: Vector2i, dir: Vector2i, croft: Dictionary) -> void:
 	var along := Vector3(absi(dir.y), 0, absi(dir.x))
 	if croft.has(cell - Vector2i(int(along.x), int(along.z))) == false and croft.has(cell + Vector2i(int(along.x), int(along.z))):
 		along = -along # a dobradiça fica do lado em que o quintal acaba
-	var edge := Grid.to_world(cell) + out * SwingRoom.FENCE_AT
+	var edge := Grid.flat(cell) + out * SwingRoom.FENCE_AT
 	var rects: Array[Rect2] = []
 	for side in [-0.45, 0.45]:
 		_solid(rects, edge + along * side + Vector3(0, 0.29, 0), Vector3(0.08, 0.58, 0.08), FENCE_COLOR * 0.75)
@@ -501,7 +501,7 @@ func _gate(cell: Vector2i, dir: Vector2i, croft: Dictionary) -> void:
 
 
 func _solid(rects: Array[Rect2], at: Vector3, size: Vector3, color: Color) -> void:
-	_piece(at, size, color)
+	_add_in_yard(at, size, color)
 	rects.append(Rect2(at.x - size.x / 2.0, at.z - size.z / 2.0, size.x, size.z))
 
 

@@ -24,7 +24,7 @@ public static class FireProjector
                 if (hand.ArrivesMs <= now) crew++;
             fires.Add(new FireVisual(fire.Id, Fires.NameOf(fire.Kind), new CellCoord(x0, y0), x1 - x0 + 1, y1 - y0 + 1,
                 Math.Max(Step, fire.HeatPm / Step * Step), fire.BurntPm / Step * Step, fire.Cause, crew)
-            { BuildingId = fire.Kind == FireTarget.Building ? fire.Target : null });
+            { BuildingId = fire.Kind == FireTarget.Building ? fire.Target : null, Seat = FireSeat.Of(world, fire) });
         }
 
         fires.Sort(static (a, b) => a.Id.CompareTo(b.Id));

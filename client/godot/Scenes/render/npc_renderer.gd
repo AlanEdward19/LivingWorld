@@ -1220,6 +1220,9 @@ func _apply_body(actor, body: Variant) -> void:
 		return
 	actor.set_meta("body_pose", pose)
 	actor.set_use_motion(pose)
+	actor.carrying = pose == "carry" # #869
+	actor.carrier = nodes.get(int(body.with)) if (pose == "carried" or pose == "riding") and body.get("with") != null else null
+	actor.on_back = pose == "riding"
 	if pose == "":
 		actor.rest_yaw = NAN
 		actor.set_thought("", actor.mood_text, actor.mood_color)
@@ -1227,11 +1230,12 @@ func _apply_body(actor, body: Variant) -> void:
 	var other = nodes.get(int(body.with)) if body.get("with") != null else null
 	var away: Vector3 = other.position - actor.position if other != null and is_instance_valid(other) else Vector3.ZERO
 	var at_fire := pose == "douse" or pose == "watch"
+	var in_arms: bool = actor.carrying or actor.carrier != null # vê-se quem leva quem: sem texto por cima
 	if at_fire:
 		away = _to_fire(actor.position, away) # #210: de frente para o fogo
 	actor.rest_yaw = atan2(away.x, away.z) if Vector2(away.x, away.z).length() > 0.01 else actor.rotation.y
 	# em volta de um incêndio são dezenas: o fogo e o balde já dizem o que fazem, o texto sobre cada um vira um borrão (a ficha o mostra)
-	actor.set_thought(String(body.get("label", "")) if body.get("label") != null and not at_fire else "", actor.mood_text, actor.mood_color)
+	actor.set_thought(String(body.get("label", "")) if body.get("label") != null and not at_fire and not in_arms else "", actor.mood_text, actor.mood_color)
 
 
 ## Do ponto até a borda do foco mais perto (`other` se nada queima).

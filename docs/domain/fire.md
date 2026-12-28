@@ -56,4 +56,16 @@ Nenhum destes números foi conferido em fonte histórica: são ponto de partida 
 ## O que o cliente recebe
 `livingState.fires` (e `fireUpserts`/`fireRemoved` no delta): o que queima, o retângulo, a força, quanto já foi, a causa e quantos apagam.
 O estado do prédio leva `burntPm` até o conserto. Quem apaga vem com o corpo `firefighting` (pose `douse`) e quem foge, `fleeing`.
-Chamas, fumaça e fuligem são três desenhos em lote com teto fixo, mais até três luzes; sem fogo nenhum nó existe.
+Chamas, fumaça e fuligem são desenhos em lote com teto fixo, mais até três luzes; sem fogo nenhum nó existe.
+
+## Por dentro da casa e no ouvido (#869)
+- **Onde começou** (`fires[].seat`: andar e célula; opcional): o motor tira da causa, da mobília e da planta (`FireSeat`). Cozinha: a peça em
+  que se prepara comida; aquecimento: o quarto; oficina: o cômodo de trabalho; criminoso: a porta; de fora (raio, vizinho, poder): sob o telhado.
+- **Casa aberta** (`house_fire.gd`, telhado cortado ou 1ª pessoa): o fogo anda de célula em célula pela planta do motor, só por porta e escada; o
+  que já queimou fica preto. A fumaça enche cada cômodo do forro para baixo e chega ao vizinho pela porta. Chama e fumaça não passam da parede,
+  e não nasce chama em cima de quem está ali. Só o andar à vista é desenhado. O fogo de fora dessa casa some enquanto ela está aberta.
+- **Da rua**: as janelas do andar que arde acendem e clareiam o chão em frente, mais de noite.
+- **Som** (`fire_sound.gd`): ronco e estalos dos três focos que mais se ouvem. Longe sobra o ronco; cada parede abafa mais o estalo.
+- **No colo**: quem é tirado do fogo vai nos braços de quem o leva (corpos `carrying` e `carried`).
+- **Teto**: por dentro, três lotes e uma luz com sombra (72 chamas, 32 caixas de fumaça, 64 marcas); da rua, um lote a mais (96 janelas e
+  manchas); no som, seis vozes. Sem fogo não há nó, voz nem conta por quadro.

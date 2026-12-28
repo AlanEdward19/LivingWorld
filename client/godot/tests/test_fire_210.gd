@@ -10,6 +10,7 @@ const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 
 const Describe := preload("res://Scenes/inspector_describe.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
+const Grid := preload("res://Scenes/grid.gd")
 const DevSteps := preload("res://Scenes/dev_steps.gd")
 
 const HOUSE := 4
@@ -87,7 +88,7 @@ func test_a_city_on_fire_stays_inside_the_fixed_ceiling() -> void:
 	check(fires.flames.multimesh.instance_count <= FireRenderer.MAX_FLAMES, "teto de chamas")
 	check(fires.smoke.multimesh.instance_count <= FireRenderer.MAX_SMOKE, "teto de fumaça")
 	eq(fires.lights.size(), FireRenderer.MAX_LIGHTS, "teto de luzes")
-	eq(fires.get_child_count(), 3 + FireRenderer.MAX_LIGHTS, "chamas, fumaça, fuligem e as luzes: o número de nós não cresce com o fogo")
+	eq(fires.get_child_count(), 4 + FireRenderer.MAX_LIGHTS, "chamas, fumaça, fuligem, janelas (#869) e as luzes: o número de nós não cresce com o fogo")
 
 
 func test_the_mark_of_the_fire_stays_until_the_engine_says_it_was_repaired() -> void:
@@ -197,3 +198,60 @@ func test_soot_and_flames_sit_on_the_real_roof_of_every_house_form() -> void:
 					check(on.normal.y > 0.2, "a normal sai do telhado")
 			seen[form] = true
 	eq(seen.size(), Forms.FORMS.size(), "todas as formas")
+
+
+## #308: um relevo em metros por canto de célula.
+static func hills(height_of: Callable) -> void:
+	var corners := PackedFloat32Array()
+	for y in 61:
+		for x in 61:
+			corners.append(height_of.call(x, y))
+	Grid.use_hills(corners.to_byte_array(), 60, 60)
+
+
+## Onde cada peça foi posta (sem tela o MultiMesh não devolve as transformações).
+static func origins(fires, lot: String) -> Array:
+	return fires.drawn[lot].map(func(piece): return piece[0])
+
+
+func test_the_fire_on_a_terrace_climbs_with_the_house_once_and_not_twice() -> void:
+	Grid.clear_hills()
+	var app = await city_app(tree, [fire(1, 900, {"burntPm": 700})])
+	var fires = app.world_view.fires
+	var lots := ["flames", "smoke", "soot"]
+	var before := {}
+	for lot: String in lots:
+		before[lot] = origins(fires, lot)
+	var lamp: float = fires.lights[0].position.y
+	hills(func(_x, _y): return 6.0)
+	app.world_view.relief_changed()
+	var up := Grid.units(6.0)
+	for lot: String in lots:
+		var now := origins(fires, lot)
+		eq(now.size(), before[lot].size(), "%s: o mesmo desenho" % lot)
+		check(now.size() > 0, "%s: há o que medir" % lot)
+		for i in now.size():
+			check(absf(now[i].origin.y - before[lot][i].origin.y - up) < 0.001, "%s %d subiu um patamar só: %f" % [lot, i, now[i].origin.y - before[lot][i].origin.y])
+	check(absf(fires.lights[0].position.y - lamp - up) < 0.001, "a luz sobe junto")
+	Grid.clear_hills()
+	app.world_view.relief_changed()
+	for lot: String in lots:
+		eq(origins(fires, lot), before[lot], "%s: sem relevo volta ao de sempre" % lot)
+
+
+func test_crops_and_woods_burn_on_the_slope() -> void:
+	hills(func(x, _y): return x * 1.5)
+	for kind: String in ["crop", "woods"]:
+		var open := fire(7, 800, {"kind": kind, "burntPm": 600, "location": {"x": 20, "y": 20}, "width": 6, "height": 6})
+		open.erase("buildingId")
+		var app = await city_app(tree, [open])
+		var fires = app.world_view.fires
+		for flame: Transform3D in origins(fires, "flames"):
+			check(absf(flame.origin.y - Grid.lift_at(flame.origin.x, flame.origin.z)) < 0.001, "%s: a chama nasce no chão da encosta" % kind)
+		for puff: Transform3D in origins(fires, "smoke"):
+			check(puff.origin.y > Grid.lift_at(puff.origin.x, puff.origin.z), "%s: a fumaça sai de cima do chão" % kind)
+		for ash: Transform3D in origins(fires, "soot"):
+			for end: float in [0.0, 1.0]: # a base e a ponta da mancha: deitada na encosta, nem enterrada nem no ar
+				var at: Vector3 = ash.origin + ash.basis.y * end
+				check(absf(at.y - Grid.lift_at(at.x, at.z) - 0.05) < 0.02, "%s: a cinza deita no chão (%f)" % [kind, at.y - Grid.lift_at(at.x, at.z)])
+	Grid.clear_hills()
