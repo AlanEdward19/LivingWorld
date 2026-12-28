@@ -52,7 +52,7 @@ FAMILY = [
 ]
 ONE = dict(jaw=.6, nose_long=.6, brow=.6, long=.55)
 def one(body, **k): return P('m', 33, 177, body, ONE, 'clara', 'castanho', 'verde', 'short', k.pop('wear', dict(top='tunic')), 1, **dict(dict(beard=.3), **k))
-BODIES = [one(dict(fat=.05, muscle_arms=.15, muscle_trunk=.15)), one({}), one(dict(muscle_arms=1., muscle_trunk=1., muscle_legs=1., frame=.7)), one(dict(fat=1., fat_belly=1., muscle_arms=.3))]
+BODIES = [one(dict(fat=0., muscle_arms=.0, muscle_trunk=.0, muscle_legs=.0, frame=.35)), one({}), one(dict(muscle_arms=1., muscle_trunk=1., muscle_legs=1., frame=.7)), one(dict(fat=1., fat_belly=1., muscle_arms=.3))]
 HURT = [
     one({}, wear=dict(top='tunic', sleeve=.75), wounds=[dict(part='fore', side='L', state='bandage'), dict(part='head', side='L', state='bandage')]),
     one({}, wounds=[dict(part='face', side='L', state='scar', size=.8)]),
@@ -91,7 +91,7 @@ SHEETS = [
 def npc(d, **k): return dict(dict(npc=True, data=d), **k)
 SHEETS += [
     sheet('antes_corpo', 330, 640, [npc(d, new=False, trade=t) for d, t in zip(SIX, ['', '', '', 'padeira', 'ferreiro', ''])], frame=2.05),
-    sheet('antes_rosto', 330, 400, [npc(d, new=False, trade=t) for d, t in zip(SIX, ['', '', '', 'padeira', 'ferreiro', ''])], view='face', zoom=1.75, cam=.45),
+    sheet('antes_rosto', 330, 400, [npc(d, new=False, trade=t) for d, t in zip(SIX, ['', '', '', 'padeira', 'ferreiro', ''])], view='face', zoom=3.3, cam=.45),
     sheet('velha_corpo', 330, 640, [dict(old_a=i, data=d) for i, d in enumerate(SIX)], frame=2.05),
     sheet('velha_rosto', 330, 400, [dict(old_a=i, data=d) for i, d in enumerate(SIX)], view='face', zoom=1.75, cam=.45),
     sheet('poses', 420, 600, [

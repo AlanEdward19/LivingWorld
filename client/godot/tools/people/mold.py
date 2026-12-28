@@ -407,7 +407,7 @@ class Top(Net):
         spine(W0, y)
         for S, m in (('L', p[:, 0] > 0), ('R', p[:, 0] <= 0)): W[:, B['clav' + S]] += r * clav * m
         W += W0 * (r * (1 - clav) * (1 - leg))[:, None]
-        leg_weights(W, b, p, r * leg, .19 if hem < .8 else .045, .62)
+        leg_weights(W, b, p, r * leg, .19 if hem < .45 else .10 if hem < .8 else .045, .62)
         arm_weights(W, b, p, a)
         return W
     def uvs(q, p, b):

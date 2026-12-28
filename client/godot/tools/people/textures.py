@@ -74,7 +74,7 @@ def face(out):
     seam = np.exp(-((y - ly) / .0030) ** 2) * ss(h.mw * 1.03, h.mw * .92, x) * (z > .1)
     # sobrancelha: distância à linha do arco, para afinar ou engrossar
     t = np.clip((x - .045) / .165, 0, 1)
-    arc = .582 + .030 * np.sin(np.clip(t * 1.1, 0, 1) * np.pi * .60) - .022 * ss(.62, 1.05, t)
+    arc = .590 + .020 * np.sin(np.clip(t * 1.1, 0, 1) * np.pi * .60) - .022 * ss(.62, 1.05, t)
     th = mix(.0290, .0150, ss(.35, 1., t)) * ss(-.02, .10, (x - .045) / .165 + .06)
     d = 1 - np.abs(y - arc) / np.maximum(th, 1e-4) * .55
     ang = mix(1.25, -.10, ss(0, .45, t)) + (arc - y) * 14

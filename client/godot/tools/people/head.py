@@ -17,13 +17,13 @@ class Head:
         y = q.young = max(G['child'], G['baby'])
         b = G['baby']
         q.ex = .137 + .013 * G['eye_sep'] + .004 * y
-        q.ey = .497 - .047 * y - .012 * b
+        q.ey = .497 - .034 * y - .008 * b
         q.ez = .262 - .004 * y
-        q.eye = 1 + .12 * G['eye_big'] + .12 * y + .05 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['old']
+        q.eye = 1 + .12 * G['eye_big'] + .24 * y + .06 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['old']
         q.tilt = .07 + .16 * G['eye_tilt'] + .05 * G['fem'] - .10 * G['old']
         q.my = .222 + .008 * G['fem'] - .004 * y  # a altura da boca
         q.mw = .095 * (1 + .14 * G['mouth_w'] - .13 * y + .04 * G['masc'] - .02 * G['fem'])
-        q.nb = .335 + .006 * G['fem'] - .020 * G['nose_l'] - .004 * G['masc'] + .004 * y + .004 * b - .010 * G['old']  # a base do nariz
+        q.nb = .335 + .006 * G['fem'] - .020 * G['nose_l'] - .004 * G['masc'] - .004 * y - .002 * b - .010 * G['old']  # a base do nariz
 
     # ---- o campo
     def skull(q, p):
@@ -35,7 +35,7 @@ class Head:
         d = ell(p, (0, .655 + .012 * yo, -.070 - .01 * yo), ((.313 + .012 * yo) * sw, .345 - .008 * yo, .398 - .012 * yo))
         jaw = 1 + .11 * G['jaw'] + .07 * m - .055 * f
         ch = 1 + .06 * G['cheek'] + .05 * yo + .05 * b
-        fat = G['cheekfat'] * .020 + .020 * yo + .012 * b
+        fat = G['cheekfat'] * .020 + .009 * yo + .009 * b
         yy = y / (1 + .10 * G['long'] * (y < .5) * (.5 - y))
         ys = [-.02, .02, .07, .14, .22, .31, .40, .50, .60, .72, .80]
         w = np.array([.060, .118 * (.6 + .4 * jaw), .168 * (.4 + .6 * jaw), .214 * jaw, .244 * (.2 + .8 * jaw) + fat, .264 * (.6 + .4 * ch) + fat, .284 * ch + fat * .6, .284 * (.6 + .4 * ch), .283, .280, .22])
@@ -51,7 +51,7 @@ class Head:
         def g(x0, y0, sx, sy): return np.exp(-((ax - x0) / sx) ** 2 - ((y - y0) / sy) ** 2) * front
         # maçã do rosto, vão sob ela, queixo, canto da mandíbula
         d = d - (.014 + .012 * G['cheek'] + .003 * f - .004 * yo) * g(.200, .425, .070, .055)
-        d = d + (.012 + .006 * G['cheek'] + .012 * o - .011 * yo - .008 * f) * (1 - np.clip(G['cheekfat'], 0, 1)) * g(.215, .290, .060, .070)
+        d = d + (.012 + .006 * G['cheek'] + .012 * o - .013 * yo - .008 * f) * (1 - np.clip(G['cheekfat'], 0, 1)) * g(.215, .290, .060, .070)
         d = d - (.012 * yo + .010 * b + .010 * max(G['cheekfat'], 0)) * g(.165, .300, .085, .085)
         d = d - (.014 + .013 * G['chin'] + .008 * m - .007 * f - .006 * yo) * g(0, .055, .072 + .014 * m - .016 * f, .045)
         d = d + .010 * g(0, .135, .080, .026)  # o vinco entre lábio e queixo
@@ -71,16 +71,16 @@ class Head:
         ax = np.abs(p[:, 0])
         pm = np.stack([ax, p[:, 1], p[:, 2]], -1)
         out = (.074 + .020 * G['nose_out'] + .008 * m - .010 * f - .038 * yo - .008 * G['baby'] + .006 * G['old'])
-        wd = 1 + .20 * G['nose_w'] + .06 * m - .08 * f + .04 * yo
+        wd = 1 + .20 * G['nose_w'] + .06 * m - .08 * f - .06 * yo
         yb = q.nb
         bridge = .338 + .008 * m - .022 * yo - .006 * G['baby'] + .006 * G['nose_out']
-        mid = np.array([0, (yb + .545 - .045 * yo) / 2 + .01, (bridge + .338 + out) / 2 + .013 * G['nose_hump'] + .002])
-        top = np.array([0, .552 - .045 * yo, bridge - .004])
+        mid = np.array([0, (yb + .545 - .032 * yo) / 2 + .01, (bridge + .338 + out) / 2 + .013 * G['nose_hump'] + .002])
+        top = np.array([0, .552 - .032 * yo, bridge - .004])
         tip = np.array([0, yb + .034 + .006 * yo, .336 + out])
         r0, r1, r2 = .023 * (.7 + .3 * wd), .027 * (.6 + .4 * wd), .036 * (.5 + .5 * wd)
         b = smin(cone(p, top, mid, r0, r1), cone(p, mid, tip, r1, r2), .02)
         b = smin(b, ell(pm, (.046 * wd, yb + .022, .336 + out * .42), (.024 * (.7 + .3 * wd), .023, .038)), .024)
-        b = smin(b, cone(p, (0, .50 - .045 * yo, .325 - .012 * yo), (0, yb + .030, .330 + out * .35), .028, .042 * (.6 + .4 * wd)), .020)  # o corpo do nariz, até o rosto
+        b = smin(b, cone(p, (0, .50 - .032 * yo, .325 - .012 * yo), (0, yb + .030, .330 + out * .35), .028, .042 * (.6 + .4 * wd)), .020)  # o corpo do nariz, até o rosto
         b = smin(b, cone(p, (0, yb + .010, .340 + out * .72), (0, yb - .006, .345), .012, .014), .016)  # o septo
         d = smin(d, b, .050)
         return smax(d, -ell(pm, (.021 * wd, yb + .002, .340 + out * .50), (.0100 * wd, .008, .016)), .012)
@@ -88,7 +88,7 @@ class Head:
     def mouth_line(q, ax):
         """a linha entre os lábios: o arco do lábio de cima e os cantos"""
         t = np.clip(ax / q.mw, 0, 1.3)
-        return q.my + .0045 * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (1 - 1.6 * q.young) * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['old'])
+        return q.my + .0045 * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (1 - 2.3 * q.young) * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['old'])
 
     def lips(q, p, d):
         G = q.g
@@ -184,7 +184,7 @@ class Head:
         R += [('', mix(ub, nb - .008, .45), None), ('nb', np.full(n, nb - .012), None)] + [(k, np.full(n, nb - .012 + (ey - .062 - nb + .012) * t), None) for k, t in (('', .134), ('', .268), ('', .411), ('tip', .571))]
         R += [('', np.full(n, nb - .012 + (ey - .062 - nb + .012) * .786), None), ('', np.full(n, ey - .062), None), ('', mix(ey - .062, Lo, .58), None), ('l0', Lo - .0075, None), ('L', Lo, None)]
         R += [('U', np.maximum(Up, Lo + .0005), None), ('u0', Up + .0085, None), ('crease', Up + .0200, None), ('', mix(Up + .020, .585, .55), None)]
-        R += [('br0', np.full(n, .592), None), ('brow', np.full(n, .617), None), ('br1', np.full(n, .645), None), ('', np.full(n, .690), None), ('top', np.full(n, .735), None)]
+        R += [('br0', np.full(n, .592 - .022 * q.young), None), ('brow', np.full(n, .617 - .022 * q.young), None), ('br1', np.full(n, .645 - .020 * q.young), None), ('', np.full(n, .690), None), ('top', np.full(n, .735), None)]
         Y = np.array([r[1] for r in R])
         k = len(R)
         # longe da boca e do nariz as linhas de baixo do olho se espalham por igual: sem degrau de luz na bochecha

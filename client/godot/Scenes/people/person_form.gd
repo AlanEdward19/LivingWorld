@@ -66,11 +66,11 @@ static func of(data: Dictionary) -> Dictionary:
 	put.call("frame", off(b, "frame") * (1.0 - 0.5 * young) + (float(sp.get("shoulders", 1.0)) - 1.0) * 2.2)
 	put.call("muscle", (maxf(trunk, arms) if maxf(trunk, arms) > 0.0 else 0.0) * (1.0 - 0.8 * young) * (0.62 if female else 1.0))
 	put.call("legs", maxf(legs, 0.0) * (1.0 - 0.7 * young))
-	put.call("thin", (thin + maxf(-minf(trunk, arms), 0.0) * 0.35) * (1.0 - 0.5 * young))
+	put.call("thin", (thin * 1.5 + maxf(-minf(trunk, arms), 0.0) * 0.35) * (1.0 - 0.5 * young))
 	put.call("belly", belly * (1.0 - 0.45 * young)); put.call("hips", hips * (1.0 - 0.5 * young))
 	put.call("fatup", maxf(fat, 0.0) * (1.0 - 0.4 * young))
 	put.call("preg", float(data.get("pregnancy", 0.0)))
-	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.5)
+	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9)
 	put.call("neck", maxf(fat, 0.0) * 0.8 + maxf(trunk, 0.0) * 0.6 - thin * 0.35 + (float(sp.get("neck", 1.0)) - 1.0) * 2.0)
 	var g := 1.0 - 0.45 * young # os traços do adulto aparecem aos poucos
 	for pair in [["jaw", "jaw"], ["chin", "chin"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
