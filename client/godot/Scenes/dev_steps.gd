@@ -5,6 +5,7 @@ extends RefCounted
 ##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · talkhome (#631: com quem mora junto e está perto, pelo E) · talkframe (#631: a conversa na tela, medida) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · mvopen, mvpick... (#695, ver multiverse_steps.gd) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
 
 
+const VisualLevels := preload("res://Scenes/render/visual_levels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
@@ -1385,6 +1386,13 @@ static func run(app: Node, steps: Array) -> void:
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
+			"fx": # #1320: `fx:clouds=0,ssao=2`: o nível de um efeito visual sem gravar nada (custo e foto de cada um)
+				for pair in arg.split(",", false):
+					VisualLevels.put(pair.get_slice("=", 0), int(pair.get_slice("=", 1)))
+				if arg.contains("penumbra"):
+					for light in app.get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+						light.light_angular_distance = preload("res://Scenes/menu/game_settings.gd").SUN_SIZE if VisualLevels.on("penumbra") else 0.0
+				print("fx: ", arg)
 			"gfx": # #574: `gfx:shadows=0..3,scale=0.5..1,res=1280x720,full=0|1,mode=fsr|bilinear`: as opções de Gráficos sem gravar nada (a tabela de FPS por opção)
 				var prefs = preload("res://Scenes/menu/game_settings.gd").new()
 				for pair in arg.split(",", false):

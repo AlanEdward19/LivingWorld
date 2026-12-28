@@ -13,6 +13,10 @@ var lamp_material: StandardMaterial3D
 var lamp_glow ## #540: a luz dos lampiões na rua (`render/lamp_glow.gd`); nulo nos testes que só olham a luz
 var backdrop ## #540: o céu e o horizonte desenhados (`render/sky_backdrop.gd`); nulo nos testes que só olham a luz
 
+var sky_light ## #1320: o céu que ilumina e a gradação (`render/sky_light.gd`); nasce em `bind`
+var shade ## #1091: a sombra das nuvens (`render/cloud_shade.gd`); nulo nos testes que só olham a luz
+
+const SkyLight := preload("res://Scenes/render/sky_light.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const DEFAULT_SUNRISE := 5.0
@@ -43,6 +47,7 @@ func bind(p_sun: DirectionalLight3D, p_environment: Environment, p_window_materi
 	window_material = p_window_material
 	lamp_material = p_lamp_material
 	environment.adjustment_enabled = true # #452: gradação leve (saturação e contraste pela hora), ligada uma vez
+	sky_light = SkyLight.new(environment)
 	_apply()
 
 
@@ -62,6 +67,7 @@ func set_weather(weather: Dictionary) -> void:
 	sunset = set_hour if valid else DEFAULT_SUNSET
 	sky = Look.sky(weather)
 	_haze = Look.haze_reach(weather)
+	_snow = Look.snow_cover(weather)
 	_apply()
 
 
@@ -100,6 +106,15 @@ func advance(seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
+	if sky_light != null:
+		sky_light.step(delta)
+
+
+## #1320: onde a câmera está ("" ao ar livre, "indoors", "cave"): a paleta da gradação muda aos poucos.
+func set_place(where: String) -> void:
+	if sky_light != null and sky_light.place != where:
+		sky_light.place = where
+		_apply()
 
 
 ## 0 = noite plena, 1 = meio-dia.
@@ -235,6 +250,8 @@ static func sky_look(light: float, night: bool, background: Color, sky_now: Dict
 
 const CLEAR_COVER := 0.38 ## nuvens soltas com o tempo limpo
 var _haze := Look.CLEAR_REACH
+var _snow := 0.0
+var _ground := Vector3(0.22, 0.24, 0.14) ## a cor média do chão (linear), que devolve luz por baixo
 var _flash := 0.0
 
 
@@ -266,6 +283,13 @@ func _darken_by_omen() -> void:
 	environment.background_color = environment.background_color.lerp(_omen_tint.darkened(0.55), 0.55 * _omen)
 	environment.ambient_light_color = environment.ambient_light_color.lerp(_omen_tint, 0.35 * _omen)
 	environment.ambient_light_energy += _omen_flash
+
+
+## A cor média da borda do chão (`terrain_renderer.land_drawn`).
+func set_land(land: Dictionary, _rect: Rect2) -> void:
+	var middle := (land.middle as Color).srgb_to_linear()
+	_ground = Vector3(middle.r, middle.g, middle.b)
+	_apply()
 
 
 func _apply() -> void:
@@ -308,9 +332,14 @@ func _apply() -> void:
 		lamp_material.emission_energy_multiplier = (1.0 - light) * 3.0
 	if lamp_glow != null:
 		lamp_glow.set_level(1.0 - light)
+	var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
+		environment.ambient_light_color, environment.ambient_light_energy)
+	if sky_light != null:
+		sky_light.apply(drawn, light, _ground)
+		sky_light.aim(SkyLight.palette(snappedf(graded.golden, 0.1), night, float(sky.dim), snappedf(_snow, 0.1), season, sky_light.place))
+	if shade != null:
+		shade.apply(light if sky_light == null or sky_light.place == "" else 0.0, float(drawn.cover), drawn.star_dir) # dentro de casa não há mancha
 	if backdrop != null:
-		var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
-			environment.ambient_light_color, environment.ambient_light_energy)
 		drawn.haze_reach = _haze
 		drawn.flash = _flash * 0.5
 		if _omen > 0.0:

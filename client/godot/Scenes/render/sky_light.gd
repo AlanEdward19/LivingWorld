@@ -1,0 +1,179 @@
+extends RefCounted
+## #1320: o céu que ILUMINA. O céu visível é o de `sky_backdrop.gd`; aqui a mesma cor (horizonte, zênite, clarão do sol, chão) vira um céu HDR
+## pequeno que o renderizador usa como luz ambiente e como reflexo do que brilha: por cima vem azul, dos lados a cor do horizonte, por baixo o
+## calor do chão. Sai de `day_cycle.sky_look`, logo da hora, da estação e do tempo do motor. O mapa de luz só é refeito quando a cor
+## anda um passo visível (`STEP`): com o relógio parado, custo zero. À noite a ambiente segue a cor única de sempre (a claridade mínima é #225).
+## Também a gradação: uma curva de cor (sombra mais fria, luz mais quente) que anda aos poucos para a da hora, do tempo e do lugar.
+
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const STEP := 0.03 ## diferença de cor (0..1) abaixo da qual o céu de luz fica como está
+const SHARE := 0.6 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
+const EASE_SECONDS := 1.6 ## a troca de paleta
+const WIDTH := 16
+
+const SHADER := """
+shader_type sky;
+uniform vec3 horizon = vec3(0.5);
+uniform vec3 zenith = vec3(0.3);
+uniform vec3 below = vec3(0.3);
+uniform vec3 glow = vec3(0.0);
+uniform vec3 star_dir = vec3(0.0, 1.0, 0.0);
+void sky() {
+	float up = EYEDIR.y;
+	vec3 col = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.55));
+	float toward = max(dot(EYEDIR, star_dir), 0.0);
+	col += glow * (pow(toward, 6.0) * 0.35 + pow(toward, 40.0) * 2.5);
+	COLOR = mix(below, col, smoothstep(-0.12, 0.06, up));
+}
+"""
+static var _shader: Shader
+
+var environment: Environment
+var material: ShaderMaterial
+var rebuilds := 0 ## testável: quantas vezes o céu de luz foi refeito
+var place := "" ## "" ao ar livre, "indoors" dentro de casa, "cave" debaixo da terra
+var _shown := {}
+var _curve: ImageTexture
+var _from: Array[Vector3] = []
+var _now: Array[Vector3] = [Vector3.ZERO, Vector3.ONE * 0.5, Vector3.ONE]
+var _want: Array[Vector3] = []
+var _age := EASE_SECONDS
+
+
+func _init(p_environment: Environment) -> void:
+	environment = p_environment
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER
+	material = ShaderMaterial.new()
+	material.shader = _shader
+	var sky := Sky.new()
+	sky.sky_material = material
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL # um pedaço por quadro: a hora que anda não vira tranco
+	environment.sky = sky
+	refresh()
+	Levels.watch(_on_level)
+
+
+func _on_level(key: String) -> void:
+	if key in ["sky_light", "bloom", "grade", "ssao"]:
+		refresh()
+
+
+## Os níveis das Opções no Environment. SSAO: raio curto (o contato, não um halo cinza em volta de tudo) e pouca luz direta comida.
+func refresh() -> void:
+	var lit := Levels.on("sky_light")
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if lit else Environment.AMBIENT_SOURCE_COLOR
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit else Environment.REFLECTION_SOURCE_BG
+	environment.glow_enabled = Levels.on("bloom")
+	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
+	var ao := Levels.of("ssao")
+	environment.ssao_enabled = ao > 0
+	environment.ssao_radius = 0.7
+	environment.ssao_intensity = 1.7
+	environment.ssao_power = 1.4
+	environment.ssao_detail = 0.0 if ao < 2 else 0.5
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
+
+
+## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1) e a cor média do chão.
+func apply(look: Dictionary, light: float, ground: Vector3) -> void:
+	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
+	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
+	var lit: Vector3 = look.ground_light
+	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground * lit * 0.6, "star_dir": look.star_dir}
+	var moved := _shown.is_empty()
+	for key: String in next:
+		if not moved:
+			moved = (_shown[key] as Vector3).distance_to(next[key]) > STEP
+	if not moved:
+		return
+	_shown = next
+	rebuilds += 1
+	for key: String in next:
+		material.set_shader_parameter(key, next[key])
+
+
+static func _linear(color: Color) -> Vector3:
+	var c := color.srgb_to_linear()
+	return Vector3(c.r, c.g, c.b)
+
+
+## A paleta (preto, meio, branco da curva, por canal) da hora dourada, da noite, da chuva, da neve e do lugar. Pura.
+static func palette(golden: float, night: bool, dim: float, snow: float, season: String, where: String) -> Array[Vector3]:
+	var low := Vector3(0.004, 0.006, 0.014)
+	var mid := Vector3(0.505, 0.5, 0.49)
+	var high := Vector3(1.0, 0.99, 0.965)
+	match season:
+		"autumn":
+			mid += Vector3(0.008, 0.0, -0.01)
+		"winter":
+			mid += Vector3(-0.008, 0.0, 0.01)
+		"spring":
+			mid += Vector3(0.0, 0.005, 0.0)
+	if night:
+		low = Vector3(0.0, 0.004, 0.02)
+		mid = Vector3(0.485, 0.497, 0.52)
+		high = Vector3(1.0, 0.98, 0.95)
+	else:
+		mid += Vector3(0.022, 0.0, -0.026) * golden
+		low += Vector3(0.004, 0.0, 0.012) * golden
+	var wet := clampf(dim / 0.45, 0.0, 1.0)
+	mid += Vector3(-0.012, 0.0, 0.01) * wet
+	low += Vector3(0.006, 0.008, 0.01) * wet
+	mid += Vector3(-0.004, 0.002, 0.008) * snow
+	match where:
+		"indoors":
+			mid = mid.lerp(Vector3(0.512, 0.5, 0.482), 0.7)
+		"cave":
+			low = Vector3(0.0, 0.004, 0.01)
+			mid = Vector3(0.485, 0.497, 0.505)
+	return [low, mid, high]
+
+
+## A paleta para onde a imagem vai; a primeira vale na hora.
+func aim(next: Array[Vector3]) -> void:
+	if next == _want:
+		return
+	var first := _want.is_empty()
+	_want = next
+	_from = _now.duplicate()
+	_age = EASE_SECONDS if first else 0.0
+	if first:
+		_now = next.duplicate()
+		_draw()
+
+
+## Anda a troca de paleta; assentada, não faz nada.
+func step(delta: float) -> void:
+	if _age >= EASE_SECONDS:
+		return
+	_age += delta
+	var t := smoothstep(0.0, 1.0, minf(_age / EASE_SECONDS, 1.0))
+	for i in 3:
+		_now[i] = _from[i].lerp(_want[i], t)
+	_draw()
+
+
+func settled() -> bool:
+	return _age >= EASE_SECONDS
+
+
+func _texture() -> ImageTexture:
+	if _curve == null:
+		_draw()
+	return _curve
+
+
+## A curva por canal: uma parábola por preto, meio e branco (suave, sem degrau).
+func _draw() -> void:
+	var image := Image.create(WIDTH, 1, false, Image.FORMAT_RGBF)
+	for x in WIDTH:
+		var t := float(x) / (WIDTH - 1)
+		var c := _now[0] * (1.0 - t) * (1.0 - 2.0 * t) + _now[1] * 4.0 * t * (1.0 - t) + _now[2] * t * (2.0 * t - 1.0)
+		image.set_pixel(x, 0, Color(maxf(c.x, 0.0), maxf(c.y, 0.0), maxf(c.z, 0.0)))
+	if _curve == null:
+		_curve = ImageTexture.create_from_image(image)
+	else:
+		_curve.update(image)

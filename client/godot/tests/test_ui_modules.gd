@@ -296,16 +296,22 @@ func test_clouds_drift_and_wrap() -> void:
 	var SkyLife := preload("res://Scenes/sky_life.gd")
 	var sky := SkyLife.new()
 	sky.build(Vector2(30, 30))
-	eq(sky.clouds.size(), SkyLife.CLOUD_COUNT)
-	var before: float = sky.clouds[0].position.x
-	for puff in sky.clouds[0].get_children():
-		eq((puff as GeometryInstance3D).cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY, "só a sombra aparece, a nuvem não tapa a vista")
-
+	eq(sky.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), [],
+		"#1091: nenhuma nuvem opaca no mapa de sombra")
+	sky.shade.apply(1.0, 0.38, Vector3.UP)
+	var before: Vector2 = sky.shade.drift()
 	sky.advance(2.0)
-	check(sky.clouds[0].position.x > before, "a nuvem andou")
-	sky.clouds[0].position.x = 30.0 * 1.3 + 1.0
-	sky.advance(0.1)
-	check(sky.clouds[0].position.x < 0.0, "ao sair do mapa a nuvem volta pelo outro lado")
+	check(sky.shade.drift() != before, "a mancha andou com o vento")
+	eq(sky.shade.material.get_shader_parameter("drift"), sky.shade.drift(), "e a placa recebeu")
+	var here: Vector2 = sky.shade.drift()
+	sky.paused = true
+	sky.advance(2.0)
+	eq(sky.shade.drift(), here, "pausado, ela para")
+	sky.paused = false
+	sky.wind = Vector2(60, 0)
+	for i in 200:
+		sky.advance(10.0)
+	check(sky.shade.drift().x >= 0.0 and sky.shade.drift().x <= 10.0, "a deriva dá a volta sem crescer: %s" % sky.shade.drift())
 	sky.free()
 
 

@@ -130,12 +130,13 @@ func test_the_cloud_shadows_pass_over_the_mountain() -> void:
 	_hills(20, 16, func(x, _y): return x * 3.0) # até 40 unidades
 	var sky := SkyLife.new()
 	sky.build(Vector2(20, 16))
-	sky.advance(0.0)
-	for cloud in sky.clouds:
-		check(cloud.position.y >= Grid.hill_top + SkyLife.HEIGHT, "nuvem a %.1f com serra de %.1f" % [cloud.position.y, Grid.hill_top])
+	sky.shade.apply(1.0, 0.38, Vector3(0.5, 0.7, 0.3).normalized())
+	check(sky.shade.visible, "com sol há mancha de nuvem")
+	check("INV_PROJECTION_MATRIX" in sky.shade.material.shader.code and "at.y" in sky.shade.material.shader.code,
+		"#1091: a mancha pousa no ponto visto, em qualquer altura: não há nuvem que a serra atravesse")
+	var slope: Vector2 = sky.shade.material.get_shader_parameter("sun_slope")
+	check(slope.x < 0.0 and slope.y < 0.0, "e na encosta alta ela anda para o lado do sol: %s" % slope)
 	Grid.clear_hills()
-	sky.advance(0.0)
-	check(sky.clouds[0].position.y < SkyLife.HEIGHT + 3.0, "no mundo plano voltam à altura de sempre")
 	sky.free()
 
 

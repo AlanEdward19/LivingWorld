@@ -1,0 +1,56 @@
+extends RefCounted
+## #1320: PONTO ÚNICO do nível de cada efeito visual: a tela de Opções lista daqui, `GameSettings` guarda daqui e quem desenha pergunta
+## aqui (`of`). Quem precisa reagir na hora se inscreve com `watch`. O número é o índice em `levels` (0 = desligado ou o mais simples).
+
+## `levels`: nomes na ordem de custo; `start`: o de fábrica; `note`: a dica da linha.
+const EFFECTS := {
+	"sky_light": {"name": "Luz e reflexo do céu", "levels": ["Simples", "Alta"], "start": 1, "note": "O céu da hora ilumina e aparece no que brilha"},
+	"clouds": {"name": "Sombra das nuvens", "levels": ["Desligada", "Ligada"], "start": 1, "note": "Manchas macias que andam com o vento"},
+	"bloom": {"name": "Brilho em volta das luzes", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Halo leve no sol, nas chamas e nas janelas acesas"},
+	"grade": {"name": "Cores por hora e lugar", "levels": ["Desligadas", "Ligadas"], "start": 1, "note": "A paleta muda aos poucos com a hora, a estação e o tempo"},
+	"ssao": {"name": "Sombra de contato", "levels": ["Desligada", "Baixa", "Alta"], "start": 1, "note": "Escurece cantos e o encontro das coisas com o chão"},
+	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele"},
+}
+
+static var _now := {} ## só o que foi escolhido
+static var _watchers: Array[Callable] = []
+
+
+static func of(key: String) -> int:
+	return int(_now.get(key, EFFECTS[key].start))
+
+
+static func on(key: String) -> bool:
+	return of(key) > 0
+
+
+static func put(key: String, level: int) -> void:
+	if not EFFECTS.has(key):
+		return
+	var wanted := clampi(level, 0, (EFFECTS[key].levels as Array).size() - 1)
+	if wanted == of(key):
+		return
+	_now[key] = wanted
+	_watchers = _watchers.filter(func(call: Callable) -> bool: return call.is_valid())
+	for call in _watchers.duplicate():
+		call.call(key)
+
+
+## `call(key)` a cada troca; some sozinho quando o dono é solto.
+static func watch(call: Callable) -> void:
+	_watchers = _watchers.filter(func(old: Callable) -> bool: return old.is_valid())
+	_watchers.append(call)
+
+
+## O que as preferências guardam (só o que difere da fábrica) e o caminho de volta.
+static func saved() -> Dictionary:
+	var out := {}
+	for key: String in EFFECTS:
+		if of(key) != int(EFFECTS[key].start):
+			out[key] = of(key)
+	return out
+
+
+static func restore(from: Dictionary) -> void:
+	for key: String in EFFECTS:
+		put(key, int(from.get(key, EFFECTS[key].start)))

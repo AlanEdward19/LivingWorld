@@ -1,0 +1,141 @@
+extends "res://tests/test_base.gd"
+## #1320 etapa 1 (e #1091): o céu que ilumina, a gradação, a sombra macia das nuvens e o nível de cada efeito nas Opções.
+
+const DayCycle := preload("res://Scenes/day_cycle.gd")
+const SkyLight := preload("res://Scenes/render/sky_light.gd")
+const CloudShade := preload("res://Scenes/render/cloud_shade.gd")
+const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const GameSettings := preload("res://Scenes/menu/game_settings.gd")
+const Options := preload("res://Scenes/menu/options_screen.gd")
+
+
+func _cycle() -> Array:
+	Levels.restore({})
+	var cycle := DayCycle.new()
+	var environment := Environment.new()
+	var sun := DirectionalLight3D.new()
+	cycle.shade = CloudShade.new()
+	cycle.bind(sun, environment, StandardMaterial3D.new())
+	return [cycle, environment, sun]
+
+
+func _free(parts: Array) -> void:
+	parts[0].shade.free()
+	parts[2].free()
+	parts[0].free()
+
+
+func test_the_sky_of_the_hour_lights_the_scene_by_day_only() -> void:
+	var parts := _cycle()
+	parts[0].hold(12.0)
+	eq(parts[1].ambient_light_source, Environment.AMBIENT_SOURCE_SKY, "a ambiente vem do céu")
+	eq(parts[1].reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "e o que brilha reflete o céu")
+	check(parts[1].ambient_light_sky_contribution > 0.4, "de dia o céu pesa")
+	var noon: Vector3 = parts[0].sky_light.material.get_shader_parameter("zenith")
+	parts[0].hold(1.0)
+	eq(parts[1].ambient_light_sky_contribution, 0.0, "à noite a ambiente é a cor única de sempre (#225)")
+	var night: Vector3 = parts[0].sky_light.material.get_shader_parameter("zenith")
+	check(noon.length() > night.length() * 5.0, "o céu do meio-dia é bem mais claro: %s %s" % [noon, night])
+	_free(parts)
+
+
+func test_the_light_sky_is_only_rebuilt_when_the_colour_moves() -> void:
+	var parts := _cycle()
+	parts[0].hold(12.0)
+	var before: int = parts[0].sky_light.rebuilds
+	for i in 50:
+		parts[0].hold(12.0 + i * 0.0001)
+	eq(parts[0].sky_light.rebuilds, before, "parado, nada é refeito")
+	parts[0].hold(18.0)
+	check(parts[0].sky_light.rebuilds > before, "o fim da tarde muda o céu")
+	_free(parts)
+
+
+func test_the_palette_moves_slowly_and_then_rests() -> void:
+	var parts := _cycle()
+	var light = parts[0].sky_light
+	parts[0].hold(12.0)
+	light.step(10.0)
+	check(light.settled(), "assentada")
+	var noon: Vector3 = light._now[1]
+	parts[0].hold(17.8)
+	eq(light._now[1], noon, "a troca não é de repente")
+	light.step(0.5)
+	check(light._now[1] != noon and not light.settled(), "anda")
+	light.step(5.0)
+	check(light.settled() and light._now[1].x > noon.x and light._now[1].z < noon.z, "o fim da tarde esquenta: %s -> %s" % [noon, light._now[1]])
+	parts[0].set_place("cave")
+	check(not light.settled(), "e o lugar também muda a paleta")
+	_free(parts)
+
+
+func test_no_palette_burns_or_crushes_the_picture() -> void:
+	for season in ["", "winter", "spring", "summer", "autumn"]:
+		for night in [false, true]:
+			for where in ["", "indoors", "cave"]:
+				for dim in [0.0, 0.45]:
+					var p: Array[Vector3] = SkyLight.palette(0.0 if night else 1.0, night, dim, 1.0, season, where)
+					for c in 3:
+						check(p[0][c] < 0.04 and absf(p[1][c] - 0.5) < 0.06 and p[2][c] > 0.93 and p[2][c] <= 1.0, "%s %s %s: %s" % [season, night, where, p])
+
+
+func test_cloud_shadow_is_light_and_follows_the_cover() -> void:
+	check(CloudShade.DARKEST <= 0.3, "nunca mais que ~30%")
+	check(CloudShade.strength(1.0, 0.38) > 0.2, "com nuvens soltas há mancha")
+	eq(CloudShade.strength(0.0, 0.38), 0.0, "à noite não")
+	eq(CloudShade.strength(1.0, 0.95), 0.0, "encoberto não tem mancha solta")
+	var parts := _cycle()
+	parts[0].hold(12.0)
+	check(parts[0].shade.visible, "ao ar livre")
+	parts[0].set_place("indoors")
+	check(not parts[0].shade.visible, "dentro de casa não há mancha")
+	parts[0].set_place("")
+	Levels.put("clouds", 0)
+	check(not parts[0].shade.visible, "desligada nas Opções some na hora")
+	Levels.restore({})
+	check(parts[0].shade.visible, "e volta")
+	_free(parts)
+
+
+func test_the_sun_disc_is_brighter_than_the_bloom_threshold_and_the_sky_is_not() -> void:
+	check("vec3(5.0, 4.3, 3.1)" in Backdrop.SHADER, "o disco do sol passa do limiar do brilho")
+	var look := DayCycle.sky_look(1.0, false, Color("a9c7d8"), {"cover": 0.38, "dim": 0.0}, Basis.IDENTITY, Color.WHITE, 0.8, Color.WHITE, 0.5)
+	check(maxf(look.horizon.r, maxf(look.horizon.g, look.horizon.b)) < 1.0, "o céu em volta não")
+
+
+func test_every_effect_has_levels_and_the_choice_is_kept() -> void:
+	Levels.restore({})
+	var path := "user://test_visual_1320.cfg"
+	var settings = GameSettings.load_from(path)
+	settings.path = path
+	for key: String in Levels.EFFECTS:
+		var effect: Dictionary = Levels.EFFECTS[key]
+		check((effect.levels as Array).size() >= 2 and int(effect.start) < (effect.levels as Array).size() and String(effect.note) != "", key)
+	settings.set_effect("ssao", 0)
+	settings.save()
+	Levels.restore({})
+	eq(Levels.of("ssao"), int(Levels.EFFECTS.ssao.start), "a fábrica")
+	GameSettings.load_from(path).apply(null)
+	eq(Levels.of("ssao"), 0, "reaberto, o nível escolhido volta")
+	DirAccess.remove_absolute(path)
+	Levels.restore({})
+
+
+func test_the_options_list_every_effect_and_apply_at_once() -> void:
+	Levels.restore({})
+	var parts := _cycle()
+	var screen := Options.new()
+	screen.settings = GameSettings.new()
+	screen.settings.path = "user://test_visual_1320b.cfg"
+	tree.root.add_child(screen)
+	eq(screen.effect_picks.keys(), Levels.EFFECTS.keys(), "uma linha por efeito")
+	screen.effect_picks.bloom.item_selected.emit(0)
+	eq(parts[1].glow_enabled, false, "o brilho apaga na hora")
+	screen.effect_picks.ssao.item_selected.emit(0)
+	eq(parts[1].ssao_enabled, false, "a sombra de contato também")
+	screen.queue_free()
+	DirAccess.remove_absolute("user://test_visual_1320b.cfg")
+	Levels.restore({})
+	GameSettings.new().apply(null)
+	_free(parts)

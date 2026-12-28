@@ -16,6 +16,8 @@ const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 ## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
 ## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
 const Space := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd") ## #1320: o nível de cada efeito visual
+const SUN_SIZE := 0.6 ## #1320: tamanho do sol em graus: a sombra abre com a distância (`penumbra`)
 const SHADOW_NAMES: Array[String] = ["Desligadas", "Baixas", "Médias", "Altas"]
 const SHADOW_HIGH := 3
 const SHADOW_LEVELS: Array[Dictionary] = [
@@ -56,6 +58,7 @@ var guide_seen: PackedStringArray = [] ## #238: mundos em que o guia da primeira
 var resolution := DEFAULT_RESOLUTION ## #574: tamanho da janela fora da tela cheia
 var shadows := SHADOW_HIGH ## #574: índice em SHADOW_NAMES
 var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do espaço)
+var effects := {} ## #1320: nível por efeito (`Levels.EFFECTS`), só o que difere da fábrica
 var render_scale := 1.0 ## #574: escala da imagem 3D
 var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
@@ -101,6 +104,8 @@ static func load_from(p_path: String = ""):
 	settings.resolution = size if size is Vector2i and size.x >= 640 and size.y >= 360 else DEFAULT_RESOLUTION
 	settings.shadows = clampi(int(file.get_value("view", "shadows", SHADOW_HIGH)), 0, SHADOW_HIGH)
 	settings.space = clampi(int(file.get_value("view", "space", Space.HIGH)), 0, Space.HIGH)
+	var chosen = file.get_value("view", "effects", {})
+	settings.effects = chosen if chosen is Dictionary else {}
 	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
 	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
@@ -135,6 +140,7 @@ func save() -> void:
 	file.set_value("view", "resolution", resolution)
 	file.set_value("view", "shadows", shadows)
 	file.set_value("view", "space", space)
+	file.set_value("view", "effects", effects)
 	file.set_value("view", "render_scale", render_scale)
 	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	file.set_value("controls", "invert_y", invert_y)
@@ -170,11 +176,13 @@ func mark_guide_seen(key: String) -> void:
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
 	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings)
+	Levels.restore(effects)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale
 		apply_render_scale(tree.root)
-		if shadows != _applied_shadows:
-			_applied_shadows = shadows
+		var shadow_choice := shadows * 2 + Levels.of("penumbra")
+		if shadow_choice != _applied_shadows:
+			_applied_shadows = shadow_choice
 			apply_shadows(tree.root)
 	var bus := AudioServer.get_bus_index("Master")
 	AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(volume, 0.0001)))
@@ -229,10 +237,17 @@ func apply_light(light: DirectionalLight3D) -> void:
 		light.set_meta(SUN_DISTANCE_META, light.directional_shadow_max_distance)
 	var level: Dictionary = SHADOW_LEVELS[clampi(shadows, 0, SHADOW_HIGH)]
 	light.shadow_enabled = not level.is_empty()
+	light.light_angular_distance = SUN_SIZE if Levels.on("penumbra") and shadows == SHADOW_HIGH else 0.0
 	if level.is_empty():
 		return
 	light.directional_shadow_mode = int(level.mode)
 	light.directional_shadow_max_distance = float(light.get_meta(SUN_DISTANCE_META)) * float(level.distance)
+
+
+## #1320: o nível de um efeito, na hora e guardado.
+func set_effect(key: String, level: int) -> void:
+	Levels.put(key, level)
+	effects = Levels.saved()
 
 
 ## #574: as resoluções que cabem nesta tela (a de agora entra sempre, para não sumir da lista).

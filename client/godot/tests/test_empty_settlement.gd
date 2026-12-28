@@ -163,7 +163,7 @@ func test_entering_a_settlement_before_the_world_arrives_still_draws_the_map_and
 	check(app.world_view.terrain.terrain_root != null, "o chão ao redor é desenhado (antes: tudo preto)")
 	eq(app.world_view.npc_nodes.size(), 2, "as duas pessoas do povoado aparecem")
 	eq(non_finite(app), [], "nenhuma transformação não finita (antes: as nuvens em NaN)")
-	for cloud in app.sky_life.clouds:
-		check(cloud.position.x >= -MAP * 0.3 - 0.01 and cloud.position.x <= MAP * 1.6, "nuvem sobre o mapa de verdade: %s" % cloud.position)
+	var shaded: Vector4 = app.sky_life.shade.material.get_shader_parameter("map_rect")
+	check(shaded.z >= MAP - 1 and shaded.w >= MAP - 1 and shaded.is_finite(), "a sombra das nuvens cobre o mapa de verdade: %s" % shaded)
 	app.queue_free()
 	_restore_scale()

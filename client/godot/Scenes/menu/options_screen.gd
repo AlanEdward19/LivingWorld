@@ -48,6 +48,7 @@ var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
 var space_pick: OptionButton
+var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
 var invert_check: CheckButton
@@ -182,6 +183,17 @@ func _build_graphics(page: VBoxContainer) -> void:
 	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
 	_line(page, "Detalhe do espaço", space_pick)
 	Kit.text(GRAPHICS_NOTE, page, 14)
+	Kit.title("Efeitos", 20, page, Kit.GOLD) # #1320
+	for key: String in GameSettings.Levels.EFFECTS:
+		var effect: Dictionary = GameSettings.Levels.EFFECTS[key]
+		var pick := OptionButton.new()
+		for level: String in effect.levels:
+			pick.add_item(level)
+		pick.select(GameSettings.Levels.of(key))
+		pick.tooltip_text = effect.note
+		pick.item_selected.connect(func(i: int): settings.set_effect(key, i); _changed())
+		effect_picks[key] = pick
+		_line(page, effect.name, pick)
 
 
 func _build_controls(page: VBoxContainer) -> void:
