@@ -48,6 +48,7 @@ const COARSE := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9, 13, 14, 15, 15, 15, 15, 
 
 
 static func build(form: Dictionary, level := 0) -> Dictionary:
+	form["level"] = level
 	Mold.load_once()
 	var j := joints(form)
 	var bands := [] # as faixas da cabeça: o cabelo assenta sob elas
@@ -76,12 +77,13 @@ static func _merge(a: Dictionary, b: Dictionary) -> Dictionary:
 	return {"p": a.p + b.p, "n": a.n + b.n, "uv": a.uv + b.uv, "c": a.c + b.c, "bone": a.bone + b.bone, "weight": a.weight + b.weight, "tris": [a.tris[0] + ix, PackedInt32Array(), PackedInt32Array()]}
 
 
-static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: int, bands: Array) -> Dictionary:
+static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level: int, bands: Array) -> Dictionary:
 	var p := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var c := PackedColorArray()
 	var bone := PackedInt32Array(); var weight := PackedFloat32Array()
 	var tris := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	for name in names:
 		var m = Mold.pieces.get(name)
+		var level := 0 if name == "belt" else p_level # o cinto é barato, e simplificado some no pano
 		if m == null:
 			continue
 		var count: int = m.n if level == 0 else (m.mid if level == 1 else m.far)
@@ -213,7 +215,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
 		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
 			for i in a.size():
-				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0025 + 0.0060 * minf(level, 1) + extra * 0.0050)
+				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0040 + 0.0050 * minf(form.get("level", 0), 1) + extra * 0.0050)
 	if name.begins_with("pants") or name in ["boots", "shoes", "boot_top"]:
 		for side in [1.0, -1.0]:
 			var lost := _lost(form, "leg", side)

@@ -22,12 +22,15 @@ static func run(app: Node, arg: String) -> void:
 		return
 	for n in app.find_children("*", "CanvasLayer", true, false) + app.find_children("*", "Label3D", true, false):
 		n.visible = false
+	for n in app.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh is TorusMesh: # os anéis de escolha não entram na foto
+			n.visible = false
 	app.world_view.process_mode = Node.PROCESS_MODE_DISABLED
 	app.rig.process_mode = Node.PROCESS_MODE_DISABLED
 	var cam: Camera3D = app.get_viewport().get_camera_3d()
 	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree() and n.veil == null)
 	cam.fov = 42.0
-	var views := await _seen(app, cam, all, _views(app, cam, all)) if a[0] == "cena" else _close(all)
+	var views := await _seen(app, cam, all, _views(app, cam, all)) if a[0] == "cena" else await _seen(app, cam, all, _close(app, all))
 	for k in views.size():
 		cam.global_transform = views[k]
 		var near := all.filter(func(n): return n.global_position.distance_to(cam.global_position) < 40.0)
@@ -38,6 +41,8 @@ static func run(app: Node, arg: String) -> void:
 			n.animate(0.6)
 			if n.skin == null:
 				n.skin = PersonSkin.put_on(n, false)
+			while n.skin._job >= 0:
+				await app.get_tree().process_frame
 			n.skin.refit(0 if n.global_position.distance_to(cam.global_position) < 14.0 else 1, true)
 			n.animate(0.02)
 			for l in n.find_children("*", "Label3D", true, false): l.visible = false
@@ -123,7 +128,7 @@ static func _seen(app: Node, cam: Camera3D, all: Array, views: Array) -> Array:
 	got.sort_custom(func(x, y): return x[0] > y[0])
 	var out := []
 	for g in got:
-		if out.size() < 3 and out.all(func(o): return o.origin.distance_to(g[1].origin) > 4.0):
+		if out.size() < 4 and out.all(func(o): return o.origin.distance_to(g[1].origin) > (4.0 if views.size() >= 30 else 0.8)):
 			out.append(g[1])
 	print("gente: notas vistas=", got.slice(0, 4).map(func(g): return snappedf(g[0], 0.1)))
 	return out
@@ -136,19 +141,35 @@ static func _frame(app: Node) -> Image:
 	return app.get_viewport().get_texture().get_image()
 
 
+static func _spot(b: Dictionary) -> Vector3:
+	var c = b.get("cell")
+	return Vector3(c.x, 0, c.y) if c is Vector2i or c is Vector2 else Vector3(c[0], 0, c[1]) if c is Array else Vector3(c.get("x", 0), 0, c.get("y", 0))
+
+
 ## De perto: duas pessoas paradas, viradas uma para a outra, a câmera por cima do ombro de uma.
-static func _close(all: Array) -> Array:
+static func _close(app: Node, all: Array) -> Array:
 	var pairs := []
 	for x in all:
 		for y in all:
 			if x.npc_id < y.npc_id and float(x.spec.get("age", 0)) > 15.0 and float(y.spec.get("age", 0)) > 15.0:
-				pairs.append([x.global_position.distance_to(y.global_position), x, y])
+				var apart: float = x.global_position.distance_to(y.global_position)
+				if apart < 6.0 and not app.store.buildings.values().any(func(b): return _spot(b).distance_to(x.global_position * Vector3(1, 0, 1)) < 3.0):
+					pairs.append([apart + (1.5 if String(x.look.get("hat", "")) != "" else 0.0), x, y])
 	pairs.sort_custom(func(p, q): return p[0] < q[0])
 	var out := []
-	for p in pairs.slice(0, 2):
+	var sun := Vector3(1, 0, 0)
+	for l in app.find_children("*", "DirectionalLight3D", true, false):
+		if l.visible and l.light_energy > 0.05:
+			sun = (l.global_basis.z * Vector3(1, 0, 1)).normalized()
+			break
+	var used := []
+	for p in pairs:
+		if used.has(p[1]) or used.has(p[2]) or used.size() >= 10:
+			continue
+		used.append(p[1]); used.append(p[2])
 		var x = p[1]; var y = p[2]
 		var way: Vector3 = (y.global_position - x.global_position) * Vector3(1, 0, 1)
-		way = way.normalized() if way.length() > 0.05 else Vector3.BACK
+		way = sun.cross(Vector3.UP).normalized() # de lado para o sol: a câmera fica do lado claro
 		y.global_position = x.global_position + way * 0.78
 		x.rotation.y = atan2(way.x, way.z); y.rotation.y = atan2(-way.x, -way.z)
 		for n in [x, y]:
@@ -156,9 +177,10 @@ static func _close(all: Array) -> Array:
 			n.face_point = (y if n == x else x).position
 			n.rest_yaw = n.rotation.y
 		var side := way.cross(Vector3.UP)
+		side *= signf(side.dot(sun))
 		var mid: Vector3 = (x.global_position + y.global_position) * 0.5 + Vector3.UP * 0.92
 		out.append(Transform3D(Basis(), mid + side * 1.05 - way * 0.30 + Vector3.UP * 0.06).looking_at(mid + way * 0.06))
-		out.append(Transform3D(Basis(), x.global_position - way * 0.42 + side * 0.24 + Vector3.UP * 1.10).looking_at(y.global_position + Vector3.UP * 0.95))
+		out.append(Transform3D(Basis(), x.global_position - way * 0.42 + side * 0.34 + Vector3.UP * 1.10).looking_at(y.global_position + Vector3.UP * 0.95))
 	return out
 
 
