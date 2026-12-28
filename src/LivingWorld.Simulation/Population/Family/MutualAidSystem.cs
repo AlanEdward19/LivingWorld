@@ -386,6 +386,7 @@ public sealed class MutualAidSystem : ISimulationSystem
                 || world.FindHousehold(origin) is not { IsHomeless: false } from) continue;
             double closeness = IsKinOf(world, helper, members) ? 1.0 : ClosenessTo(world, helper, members);
             double chance = closeness <= 0 ? 0 : helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness) * WaterErrand.Nearness(world, from, household);
+            chance *= LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #1262: a cultura pesa na água como na comida
             if (chance <= 0 || !LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, AsksFor(world, household, members), helper, out _)) continue; // #187: quem mora longe só acode se soube
             if (ctx.OneShot($"presence-water:{helper.Id.Value}:{household.Id.Value}:{day}").NextDouble() >= chance) continue;
             asked.Add(origin);
@@ -428,7 +429,7 @@ public sealed class MutualAidSystem : ISimulationSystem
             double closeness = IsKinOf(world, helper, members) ? 1.0 : ClosenessTo(world, helper, members);
             long? heard = null; // #187: quem mora longe só manda água se soube
             if (closeness <= 0 || !LivingWorld.Simulation.Invention.Messages.Knows(world, ctx, household, AsksFor(world, household, members), helper, out heard) || spare <= 0) { sentFrom.Remove(origin); continue; }
-            double chance = helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness);
+            double chance = helper.Personality.Altruism / 100.0 * (0.4 + 0.6 * closeness) * LivingWorld.Simulation.Cultures.CultureMechanic.PersonFactor(world, static m => m.AidGive, helper); // #1262
             var rng = ctx.StreamFor("water-aid", helper.Id.Value * 1_000_003L + day);
             if (rng.NextDouble() >= chance) { sentFrom.Remove(origin); continue; }
             long sent = Math.Min(need, spare);

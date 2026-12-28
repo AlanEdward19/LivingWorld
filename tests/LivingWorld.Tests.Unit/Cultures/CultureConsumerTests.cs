@@ -21,21 +21,30 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     private const int Pass = 18;
     private static readonly CultureRules Rules = CultureRules.Medieval;
 
+    /// <summary>#1262: quantas ajudas de gente (parente, conhecido, vizinho; comida, moeda ou água) cada pedido atendido recebe, em quatro anos. A esmola da
+    /// cidade fica fora: ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um
+    /// braço para o outro (a mesma vila vai de 164 a 274 pedidos) e esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
+    /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida.</summary>
     [Trait("Category", "Scenario")]
     [Trait("Speed", "Slow")]
     [Fact]
     public void Forced_collectivism_brings_more_aid_per_house()
     {
-        double AidPerHouse(ulong seed, CultureRules rules)
+        var scarce = ScenarioRunner.DefaultEconomyRules with { InitialCoin = null, Circulation = null };
+        (double PerAsk, double PerHouse) Aid(ulong seed, CultureRules rules)
         {
-            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 100, cultureRules: rules);
+            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 100, economyRules: scarce, cultureRules: rules);
             var sink = new Sink();
             new WorldClock(ScenarioRunner.DefaultSystems(), 1000, sink).Run(world, 4L * world.Calendar.HoursPerYear);
-            return (double)sink.Count(WorldEventKind.AidGiven) / world.Households.Count;
+            var aid = sink.Events.Where(e => e.Kind == WorldEventKind.AidGiven).Select(e => (e.Tick, Parts: e.Payload.Split('|'))).ToList();
+            double people = aid.Count(e => !e.Parts[0].StartsWith("city-", StringComparison.Ordinal));
+            return (people / Math.Max(1, aid.Select(e => (e.Tick, e.Parts[1])).Distinct().Count()), people / world.Households.Count);
         }
-        var pairs = ParallelSeeds.Map(1, Seeds, seed =>
-            (Preset: AidPerHouse(seed, Rules), High: AidPerHouse(seed, Rules.With((1, "coletivismo", 95)))));
-        Assert.True(pairs.Count(p => p.High > p.Preset) >= Pass, string.Join(" ", pairs.Select(p => $"{p.Preset:F2}->{p.High:F2}")));
+        var pairs = ParallelSeeds.Map(1, Seeds, seed => (Preset: Aid(seed, Rules), High: Aid(seed, Rules.With((1, "coletivismo", 95)))));
+        string seen = string.Join(" ", pairs.Select(p => $"{p.Preset.PerAsk:F2}->{p.High.PerAsk:F2} (por casa {p.Preset.PerHouse:F2}->{p.High.PerHouse:F2})"));
+        output.WriteLine(seen);
+        Assert.True(pairs.Count(p => p.High.PerAsk > p.Preset.PerAsk) >= Pass, seen);
+        Assert.True(pairs.Sum(p => p.High.PerHouse) > pairs.Sum(p => p.Preset.PerHouse), seen); // e, somadas as vilas, cada casa recebe mais
     }
 
     /// <summary>O preset, com pessoas de verdade (sem virar perfil do avesso): vizinhos de um povo 15 pontos distante saem mais do que
