@@ -221,6 +221,48 @@ public class SmallHouse694Tests
         Assert.Equal(empty, run.Rafael.Wallet.Amount < his);
     }
 
+    /// <summary>O marido que um jogador conduz fica com o dele, ainda que a despensa esteja vazia.</summary>
+    [Fact]
+    public void The_wife_does_not_take_the_money_of_a_husband_a_player_drives()
+    {
+        var run = Couple(body: false, 10);
+        var world = run.World;
+        run.Clock.Tick(world);
+        var home = world.FindHousehold(run.Marina.Household!.Value)!;
+        world.CareersLedger().RemoveJob(run.Marina.Id.Value);
+        foreach (int r in new[] { 1, 3, 4 })
+            if (home.Stock.GetValueOrDefault(new ResourceType(r)) is > 0 and var had) home.Withdraw(new ResourceType(r), had);
+        run.Marina.TryDebitWallet(run.Marina.Wallet);
+        run.Rafael.CreditWallet(new Money(5_000));
+        Assert.True(run.Service.Incarnate(world, run.Rafael.Id, "alan", LivingWorld.Domain.Population.PossessionMode.Full).IsSuccess);
+        long his = run.Rafael.Wallet.Amount;
+        Assert.Equal(0, Groceries.HousematesMoney(world, Groceries.RulesOf(world)!.Groceries!, run.Marina, home, cost: 30, least: 3, take: true));
+        Groceries.Shop(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler), run.Marina, world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(his, run.Rafael.Wallet.Amount);
+    }
+
+    /// <summary>A conta do aceite de cinco anos: quem casa e sai com a carteira não é despesa da casa; quem mora ali e gasta é.</summary>
+    [Fact]
+    public void Leaving_home_with_the_wallet_is_not_spending_and_paying_is()
+    {
+        var run = Couple(body: false);
+        var home = run.World.FindHousehold(run.Marina.Household!.Value)!;
+        var spending = new LivingWorld.Tests.Shared.Economy.HouseSpending();
+        run.Marina.CreditWallet(new Money(1_000));
+        run.Rafael.CreditWallet(new Money(30_000));
+        spending.Hour(run.World);
+        run.Marina.TryDebitWallet(new Money(70));
+        spending.Hour(run.World);
+        Assert.Equal(70, spending.Of(home.Id.Value));
+        home.RemoveMember(run.Rafael.Id);
+        run.Marina.TryDebitWallet(new Money(30)); // na mesma hora em que ele sai
+        spending.Hour(run.World);
+        Assert.Equal(100, spending.Of(home.Id.Value));
+        spending.Restart();
+        spending.Hour(run.World);
+        Assert.Equal(0, spending.Of(home.Id.Value));
+    }
+
     /// <summary>De cama, com moeda para a comida e não para a taxa: o filho completa, e a entrega vem.</summary>
     [Fact]
     public void The_child_covers_the_delivery_fee()
@@ -263,7 +305,9 @@ public class SmallHouse694Tests
         }
 
         var lot = Lot(home.Dwelling!.Value.Value);
-        var other = world.Households.First(h => h.Id != home.Id && h.Dwelling is { } d && Lot(d.Value).FrontPath.Count > 0);
+        int Far(CellCoord c) => Math.Max(Math.Abs(c.X - home.Location.X), Math.Abs(c.Y - home.Location.Y));
+        var other = world.Households.Where(h => h.Id != home.Id && h.Dwelling is { } d && Lot(d.Value).FrontPath.Count > 0).MinBy(h => Far(Lot(h.Dwelling!.Value.Value).FrontPath[0]))!;
+        Assert.True(Far(Lot(other.Dwelling!.Value.Value).FrontPath[0]) <= 6 && Far(lot.Street!.Value) <= 6, "o vizinho e a rua ficam ao alcance do choro: o que decide é o lote, e não a distância");
         baby.MoveTo(where switch { "quintal" => lot.Croft[0], "recuo" => new(lot.FrontPath[0].X + 1, lot.FrontPath[0].Y), "rua" => lot.Street!.Value, _ => Lot(other.Dwelling!.Value.Value).FrontPath[0] }, world.CurrentDate.TotalHours);
         foreach (var m in home.Members.Select(m => world.FindNpc(m)!).Where(m => m != baby))
             m.MoveTo(minderAge == 1 && m.AgeYears(world.CurrentDate) > 1 ? other.Location : home.Location, world.CurrentDate.TotalHours);

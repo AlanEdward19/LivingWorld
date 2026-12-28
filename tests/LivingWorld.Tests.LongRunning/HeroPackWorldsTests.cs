@@ -7,6 +7,7 @@ using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Economy;
 using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning;
@@ -65,7 +66,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         else packed = Live(period, id);
         string line = $"{period} + {id} (semente {Seed}, poder com {packed!.Bearer}): vivos {packed.Alive} de {packed.Started} (sem pacote {plain?.Alive}), portadores {packed.Carriers}, "
             + $"homicídios {packed.Homicides} (sem pacote {plain?.Homicides}), formas assumidas {packed.Forms}, mortes por fome {packed.Starved} e sede {packed.Parched}, "
-            + $"fome a zero em duas amostras seguidas {packed.LastingHunger} (numa amostra só: {packed.ZeroHunger}, teto {MaxZeroSamples}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
+            + $"fome a zero em duas amostras seguidas {packed.LastingHunger} (numa amostra só: {packed.ZeroHunger}, teto {MaxZeroSamples(period)}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
         Assert.True(packed.Alive >= packed.Started * MinAliveShare, $"{id}: {packed.Alive} vivos de {packed.Started}: a vila está acabando");
@@ -73,7 +74,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em {Months} meses");
         Assert.True(packed.Starved + packed.Parched == 0, line);
         Assert.True(packed.LastingHunger == 0, line);
-        Assert.True(packed.ZeroHunger <= MaxZeroSamples, line);
+        Assert.True(packed.ZeroHunger <= MaxZeroSamples(period), line);
         Assert.True(packed.Poor <= MaxPoorShare, line);
         Assert.True(packed.Empty.Length == 0, line);
     }
@@ -82,8 +83,9 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
     /// comido e voltado a zero. Um instante só não separa quem passa fome de quem chega a zero e come na hora seguinte; por isso a conta de um instante tem só um teto (<see cref="MaxZeroSamples"/>).</summary>
     private const int HungryEveryHours = 6;
 
-    /// <summary>#694: o teto da conta de uma amostra só, para ela não crescer calada: o máximo medido nas nove sementes dos quatro mundos com pacote, 1 no mês da noite e 104 em cinco anos (uma moça que mora só e ganha pouco; a segunda maior é 60).</summary>
-    private static int MaxZeroSamples => Months == 1 ? 1 : 104;
+    /// <summary>#694: o teto da conta de uma amostra só, para ela não crescer calada: o máximo medido em cada mundo com pacote, em nove sementes: 1 no mês da noite; em cinco anos, por mundo.
+    /// O do Altos é uma moça que mora só e ganha pouco (a segunda maior rodada tem 60). A soma das 36 rodadas não cabe aqui, que vê uma semente por vez: fica escrita na issue.</summary>
+    private static int MaxZeroSamples(string period) => Months == 1 ? 1 : period switch { "altos-do-varal" => 104, "bairro-das-horas" => 11, "campina-do-poente" => 27, _ => 44 };
 
     /// <summary>#1147 (decisão por delegação, reversível): a folga do enjoo no zero de fome. Agora mesmo a pessoa está com enjoo forte (80 ou mais, nada desce) e há comida em casa. Quem melhora come nas
     /// horas seguintes: <c>LastHunger1147Tests.Who_gets_over_strong_nausea_eats_in_the_next_hours</c>.</summary>
@@ -151,8 +153,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         int started = world.AliveNpcIndex.Alive.Count, zero = 0, lasting = 0;
         HashSet<long> hungry = []; // quem estava a zero na amostra anterior
         var idle = new Dictionary<long, int>(); // casa → meses seguidos sem renda
-        Dictionary<long, Dictionary<long, long>> purse = []; // casa → as moedas de cada morador na última hora
-        Dictionary<long, long> spent = []; // o que a casa gastou no mês
+        var spending = new HouseSpending(); // o que cada casa gastou no mês
         var broke = new SortedSet<string>(StringComparer.Ordinal);
         var empty = new SortedSet<string>(StringComparer.Ordinal);
         double poor = 0;
@@ -171,32 +172,21 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
                     lasting += now.Count(hungry.Contains);
                     hungry = now;
                 }
-                foreach (var home in world.Households)
-                {
-                    // #694: só de quem morava aqui na hora anterior e continua. Quem casa e se muda leva a própria carteira, e isso não é despesa da casa: contava como se fosse, e a casa de onde a pessoa saiu
-                    // parecia gastar 16 a 32 mil no mês dos casamentos (a despesa de um mês é de uns 2,3 mil por pessoa)
-                    long key = home.Id.Value;
-                    var now = home.Members.ToDictionary(m => m.Value, m => world.FindNpc(m)?.Wallet.Amount ?? 0);
-                    long before = 0, after = 0;
-                    foreach (var (who, had) in purse.GetValueOrDefault(key) ?? [])
-                        if (now.TryGetValue(who, out long has)) { before += had; after += has; }
-                    spent[key] = spent.GetValueOrDefault(key) + Math.Max(0, before - after);
-                    purse[key] = now;
-                }
+                spending.Hour(world);
             }
-            double perHead = spent.Values.Sum() / (double)Math.Max(1, world.AliveNpcIndex.Alive.Count); // a despesa de um mês por pessoa: a casa que gastou menos que isso (já em aperto) não passa por ter gastado pouco
+            double perHead = spending.Total / (double)Math.Max(1, world.AliveNpcIndex.Alive.Count); // a despesa de um mês por pessoa: a casa que gastou menos que isso (já em aperto) não passa por ter gastado pouco
             int homes = 0, needy = 0;
             foreach (var home in world.Households)
             {
                 bool earns = home.IsEmpty || Earns(world, home);
                 idle[home.Id.Value] = earns ? 0 : idle.GetValueOrDefault(home.Id.Value) + 1;
-                double monthly = Math.Max(spent.GetValueOrDefault(home.Id.Value), perHead * home.Members.Count);
+                double monthly = Math.Max(spending.Of(home.Id.Value), perHead * home.Members.Count);
                 if (!home.IsEmpty) homes++;
                 if (!home.IsEmpty && Coins(world, home) < monthly) needy++;
                 if (idle[home.Id.Value] >= 2 && Coins(world, home) < SavingsMonths * monthly) broke.Add(world.FindNpc(home.Head)?.Name ?? $"casa {home.Id.Value}");
             }
             if (month >= PoorFromMonth && homes > 0) poor = Math.Max(poor, needy / (double)homes);
-            spent.Clear();
+            spending.Restart();
             foreach (var place in world.Workplaces.Where(w => w.MaxVacancies > 0 && w.Treasury.Amount <= 0)) empty.Add($"local {place.Id.Value} (tipo {place.LocationType.Id})");
             if (world.ActiveCities().First().Treasury.Amount <= 0) empty.Add("cidade");
         }

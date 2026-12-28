@@ -34,12 +34,15 @@ não têm chave. A moeda só muda de mão.
 ## Vale em qualquer mundo
 - **O dinheiro do filho**: quem vai ao mercado sem moeda leva a do filho sem idade para ir, só até o valor da lista e só quando a ida ou a
   entrega começa. O menor ausente não paga; o acolhido sem pai nem mãe na casa paga só a parte dele da lista, e ao menos uma unidade. A
-  reserva da casa continua valendo. Com a despensa vazia, quem está em casa sem moeda usa também a carteira do cônjuge.
+  reserva da casa continua valendo.
+- **O dinheiro do casal** (mundos de hora em hora): o casal paga a comida com o dinheiro comum. Com a despensa vazia, quem está em casa sem
+  moeda usa a carteira do cônjuge, menos a de quem um jogador conduz. No tempo real não vale de propósito: a regra da despensa vazia (#1147),
+  de que esta é parte, também não vale lá, e o defeito só foi medido de hora em hora. O cônjuge que nega o dinheiro é a #1319.
 - **O choro atendido**: a pequena com fome é servida do arroz e feijão da casa, e a que chora no próprio quintal volta para dentro, se há em
   casa alguém com idade para cuidar.
 - **A casa de dois andares**: a térrea mobiliada pelo cenário, encolhida no lote estreito, ganha um andar em vez de perder o fogão e a mesa.
 - **O cargo de carreira é trabalho** (`WorldState.HasWork`): vale para a vontade de casar, o primeiro filho, a violência em casa, a separação,
-  a emigração e os relatórios. Antes quem tinha cargo era lido como desempregado.
+  a emigração e os relatórios. Antes quem tinha cargo era lido como desempregado. A pena de prisão tira o cargo no dia.
 - **A ida perdida** (`DropLostTrips`): quem morre ou se muda no caminho não deixa a casa sem poder comprar.
 - **A folga da peça**: a ida em busca da peça do conserto só é dada por perdida uma hora depois da volta marcada.
 - **O banho não custa a última compra** (mundos de hora em hora): quem entra no turno e volta com o mercado fechado compra antes do banho.

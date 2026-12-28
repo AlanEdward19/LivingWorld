@@ -942,6 +942,19 @@ public static class CareerWork
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
 
+    /// <summary>#694: a pena de prisão tira o cargo no dia, como tira o emprego comum. Sem isto quem foi preso seguia empregado até a terceira falta, e a casa contava com o salário.</summary>
+    internal static void Jailed(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (CatalogOf(world) is not { } catalog || world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is not { } job) return;
+        Fire(world, ctx, ledger, catalog, npc, job, $"{Agreed(npc, "Demitido", "Demitida")}: {Agreed(npc, "condenado", "condenada")} à prisão.", world.CurrentDate.TotalMilliseconds);
+        world.CareersChanged();
+    }
+
+    /// <summary>#694: o salário de um mês do cargo de carreira; 0 sem cargo.</summary>
+    internal static long MonthlyOf(WorldState world, Npc npc) =>
+        CatalogOf(world) is { } catalog && world.Careers?.JobOf(npc.Id.Value) is { } job && Resolve(catalog, job) is { } r
+            ? (long)Math.Round(WeeklyWage(r.Level) * world.Calendar.DaysPerMonth / (double)Math.Max(1, catalog.Rules.WeekDays)) : 0;
+
     /// <summary>A falta do dia: o corpo não saiu a tempo. Desempenho zero conta como turno ruim; faltas seguidas demitem.</summary>
     public static void Absent(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {

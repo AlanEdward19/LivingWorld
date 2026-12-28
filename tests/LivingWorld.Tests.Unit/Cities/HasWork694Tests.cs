@@ -55,6 +55,38 @@ public class HasWork694Tests
         Assert.False(EmigrationSystem.MayLeave(world, world.FamilyRules.Pressure!.Emigration!, npc, world.CurrentDate));
     }
 
+    /// <summary>A pena de prisão tira o cargo como tira o emprego comum: a casa deixa de contar com o salário no mesmo dia.</summary>
+    [Fact]
+    public void Prison_takes_the_career_post_and_the_couple_loses_its_earner()
+    {
+        var world = Load();
+        var (man, woman) = (Free(world, Sex.Male), Free(world, Sex.Female));
+        Broke(world, man, woman);
+        double idle = HouseholdMeans.OfCouple(world, man, woman);
+        Post(world, man);
+        Assert.True(HouseholdMeans.OfCouple(world, man, woman) > idle);
+        var ctx = new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler);
+        var crime = new CrimeCase { Id = 1, City = man.City.Value, Accused = man.Id.Value, Victim = woman.Id.Value, Kind = CrimeKind.Theft, Value = 20 };
+        CourtSession.Jail(world, ctx, man, crime, 1);
+        Assert.True(world.IsHeld(man.Id));
+        Assert.Null(world.Careers!.JobOf(man.Id.Value));
+        Assert.Equal(idle, HouseholdMeans.OfCouple(world, man, woman));
+    }
+
+    /// <summary>O aluguel olha o salário do cargo pelo livro de carreiras; o de quem está preso não conta.</summary>
+    [Fact]
+    public void The_rent_a_house_can_pay_counts_the_wage_of_a_career_post()
+    {
+        var world = Load();
+        var npc = Free(world, Sex.Male);
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        long before = LivingWorld.Simulation.Economy.Tenure.HouseMarket.IncomeOf(world, home);
+        Post(world, npc);
+        long wage = LivingWorld.Simulation.Careers.CareerWork.MonthlyOf(world, npc);
+        Assert.True(wage > 0);
+        Assert.Equal(before + wage, LivingWorld.Simulation.Economy.Tenure.HouseMarket.IncomeOf(world, home));
+    }
+
     private static Npc Free(WorldState world, Sex sex)
     {
         var npc = world.AliveNpcIndex.Alive.OrderBy(n => n.Id.Value).First(n => n.Sex == sex && n.Employer is null && n.Household is not null && n.AgeYears(world.CurrentDate) is >= 25 and < 45 && (n.Reproduction?.Parity ?? 0) == 0);
