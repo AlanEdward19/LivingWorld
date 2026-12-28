@@ -51,5 +51,14 @@ muda, não a cada viagem.
   0,49–0,72 min; sem ela, 1,26–1,30 min. Cai nas **20 de 20**, com 6 células de tabuleiro.
 - **Moeda**: 1.303.000 antes e depois da obra; o tesouro paga 220 aos diaristas e o total não muda.
 
+- **Quinze anos na vila cortada pelo rio** (lavoura do outro lado, vau longe; 40 sementes, par com e sem a água funda): a ponte fica de
+  pé em 40 de 40; vivos 53,0 e 52,8 (diferença −0,2 ± 1,2); nascimentos 23,9 por mil nos dois (+0,1 ± 0,9); fome 0,17 e 0,03 morte por
+  vila; casa → trabalho 0,59 e 0,63 min (+0,04 ± 0,02).
+- **Na vila padrão** não há água funda, e o par de 40 sementes × 15 anos mede só a régua por célula: vivos 113,9 e 114,3; natalidade 48,6
+  e 48,4 por mil; casa → trabalho 0,84 e 0,90 min, porque a reta passou a contar o chão inteiro, e não as duas pontas.
+
+- **Custo com a regra ligada:** tempo +6% na vila padrão, +12% a +25% na cortada pelo rio, alocação +3,7%. Passa do teto; por isso segue
+  desligada (#1350).
+
 ## Aceite
-`RiverCrossing184Tests` (vau, ponte, obra, conserto, régua, mundo salvo, recusa do carregador) e `LotWidths184Tests`.
+`RiverYears184Tests` (suíte pesada), `RiverCrossing184Tests` (vau, ponte, obra, conserto, régua, mundo salvo, recusa do carregador) e `LotWidths184Tests`.

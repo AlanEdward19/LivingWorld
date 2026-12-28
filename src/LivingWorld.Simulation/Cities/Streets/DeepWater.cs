@@ -49,8 +49,10 @@ internal static class DeepWater
         }
         if (state.Deep.Length != state.DeepMap.Length) state.Deep = new bool[state.DeepMap.Length];
         state.AnyDeep = state.AnyBridge = false;
+        state.MinFactor = 1;
         for (int i = 0; i < state.Deep.Length; i++)
         {
+            state.MinFactor = Math.Min(state.MinFactor, state.Factor[i]);
             bool bridge = state.Water[i] && state.Net[i];
             if (bridge) { state.Wade[i] = false; state.AnyBridge = true; }
             state.AnyDeep |= state.Deep[i] = state.DeepMap[i] && !bridge;
@@ -135,50 +137,50 @@ internal static class DeepWater
         if (stamp == int.MaxValue) { Array.Clear(state.Seen); state.Stamp = stamp = 1; }
         var g = state.G; var prev = state.Prev; var seen = state.Seen;
         int w = state.W, bx = b % w, by = b / w;
-        double least = state.MinTerrain;
-        double lowest = Math.Min(1.0, Math.Min(Math.Min(state.Rules.TrailPm, state.Rules.DirtPm), Math.Min(state.Rules.GravelPm, state.Rules.StonePm)) / 1000.0);
-        double unit = state.Base * least * lowest * (1 - 1e-9);
+        double unit = state.Base * state.MinTerrain * state.MinFactor * (1 - 1e-9);
         double over = state.Base * state.Rules.OverPm / 1000.0, around = state.Base * state.Rules.DetourPm / 1000.0;
         var barred = bridgeCell is null ? state.Deep : null;
-        var queue = state.Queue;
-        queue.Clear();
+        var terrain = state.Terrain; var factor = state.Factor; var alt = state.Alt; var wade = state.Wade; var kind = state.Kind; var owner = state.Owner;
+        double wading = bridgeCell ?? Math.Max(state.FordPerCell, state.FordHours);
+        int size = 0;
         seen[a] = stamp; g[a] = 0; prev[a] = -1;
-        queue.Enqueue(a, (Floor(a), a));
-        while (queue.TryDequeue(out int at, out var priority))
+        StreetRoutes.Push(state, ref size, Floor(a % w, a / w), a);
+        while (size > 0)
         {
+            double key = state.HeapKey[0];
+            int at = StreetRoutes.Pop(state, ref size);
             if (at == b)
             {
-                var path = new List<int>();
+                var path = bridgeCell is null ? state.PathAround : [];
+                path.Clear();
                 for (int c = b; c >= 0; c = prev[c]) path.Add(c);
                 path.Reverse();
                 return path;
             }
-            if (priority.Item1 > g[at] + Floor(at) + 1e-12) continue; // entrada velha
+            int ax = at % w, ay = at / w;
+            double here = g[at];
+            if (key > here + Floor(ax, ay) + 1e-12) continue; // entrada velha
             foreach (var (dx, dy, len) in Sides)
             {
-                int n;
-                if (barred is not null) n = Step(state, at, dx, dy, barred);
-                else
-                {
-                    int x = at % w + dx, y = at / w + dy;
-                    n = x < 0 || y < 0 || x >= w || y >= state.H ? -1 : y * w + x;
-                    if (n >= 0 && dx != 0 && dy != 0 && (state.Water[n] || state.Water[at])) n = -1; // a ponte sai reta da margem
-                }
-                if (n < 0) continue;
-                double cost = g[at] + state.Base * len * (state.Terrain[at] + state.Terrain[n]) * 0.5 * (state.Factor[at] + state.Factor[n]) * 0.5
-                    + Math.Max(0, state.Alt[n] - state.Alt[at]) * state.AltWeight;
-                if (state.Wade[n]) cost += bridgeCell ?? Math.Max(state.FordPerCell, state.FordHours);
-                if (state.Kind[n] != 0 && state.Owner[n] != state.Owner[at]) cost += state.Kind[n] == 1 ? around : over;
+                int x = ax + dx, y = ay + dy;
+                if (x < 0 || y < 0 || x >= w || y >= state.H) continue;
+                int n = y * w + x;
+                if (barred is not null ? barred[n] || dx != 0 && dy != 0 && (barred[at + dx] || barred[at + dy * w])
+                    : dx != 0 && dy != 0 && (state.Water[n] || state.Water[at])) continue; // a ponte sai reta da margem
+                double cost = here + state.Base * len * (terrain[at] + terrain[n]) * 0.5 * (factor[at] + factor[n]) * 0.5
+                    + Math.Max(0, alt[n] - alt[at]) * state.AltWeight;
+                if (wade[n]) cost += wading;
+                if (kind[n] != 0 && owner[n] != owner[at]) cost += kind[n] == 1 ? around : over;
                 if (seen[n] == stamp && cost >= g[n]) continue;
                 seen[n] = stamp; g[n] = cost; prev[n] = at;
-                queue.Enqueue(n, (cost + Floor(n), n));
+                StreetRoutes.Push(state, ref size, cost + Floor(x, y), n);
             }
         }
         return null;
 
-        double Floor(int c)
+        double Floor(int x, int y)
         {
-            int ddx = Math.Abs(c % w - bx), ddy = Math.Abs(c / w - by);
+            int ddx = Math.Abs(x - bx), ddy = Math.Abs(y - by);
             return unit * (Math.Max(ddx, ddy) + 0.41421356237309515 * Math.Min(ddx, ddy));
         }
     }
@@ -186,10 +188,14 @@ internal static class DeepWater
     /// <summary>Guarda só as quinas do caminho: cada lance é uma reta das que a busca andou, então o custo é o dela e nenhum lance corta água funda.</summary>
     private static int[] Straighten(StreetRouteState state, List<int> path)
     {
-        var kept = new List<int> { path[0] };
-        for (int i = 1; i < path.Count - 1; i++)
-            if (path[i] - path[i - 1] != path[i + 1] - path[i]) kept.Add(path[i]);
-        kept.Add(path[^1]);
-        return [.. kept];
+        int count = 2;
+        for (int i = 1; i < path.Count - 1; i++) if (Bends(i)) count++;
+        var kept = new int[count];
+        kept[0] = path[0];
+        for (int i = 1, k = 1; i < path.Count - 1; i++) if (Bends(i)) kept[k++] = path[i];
+        kept[^1] = path[^1];
+        return kept;
+
+        bool Bends(int i) => path[i] - path[i - 1] != path[i + 1] - path[i];
     }
 }

@@ -150,7 +150,7 @@ internal sealed class StreetRouteState
     public StreetRules Rules = StreetRules.Default;
     public WorldMap? Map;
     public int W, H;
-    public double Base, AltWeight, MinTerrain;
+    public double Base, AltWeight, MinTerrain, MinFactor = 1;
     /// <summary>#469 (AD-344): a célula é de passo (1,5 m): a poça da reta se contorna (<see cref="Invention.Puddles"/>).</summary>
     public bool Sidestep;
     /// <summary>A água que se vadeia: <see cref="Water"/> menos as poças da célula de passo (refeita com os prédios).</summary>
@@ -168,6 +168,7 @@ internal sealed class StreetRouteState
     /// <summary>#184: a água funda do mapa, a que ainda não tem ponte, e o pedaço de chão de cada célula (<see cref="DeepWater"/>); vazio sem a regra.</summary>
     public bool[] DeepMap = [], Deep = [];
     public bool AnyDeep, AnyBridge;
+    public readonly List<int> PathAround = []; // a volta em busca, reaproveitada
     public int DeepFrom = -1;
     public int[]? DeepParts;
     /// <summary>#184: horas de cada célula de vau que entram no custo da rota (o mundo sem a regra de invenção); com ela, 0: a viagem soma a água.</summary>
@@ -1490,7 +1491,7 @@ public static partial class StreetRoutes
         return top;
     }
 
-    private static void Push(StreetRouteState state, ref int size, double key, int cell)
+    internal static void Push(StreetRouteState state, ref int size, double key, int cell)
     {
         if (size == state.HeapKey.Length)
         {
@@ -1509,7 +1510,7 @@ public static partial class StreetRoutes
         keys[i] = key; cells[i] = cell;
     }
 
-    private static int Pop(StreetRouteState state, ref int size)
+    internal static int Pop(StreetRouteState state, ref int size)
     {
         var keys = state.HeapKey; var cells = state.HeapCell;
         int top = cells[0];
