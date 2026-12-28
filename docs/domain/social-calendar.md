@@ -22,7 +22,7 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **Sem turno** (`Works: false`): o dia é de folga para todo ofício (`PersonalRhythm.Fill`), com o acordar mais tarde da folga.
 - **A ceifa não espera a folga**: com a roça dela madura, quem lavra trabalha no dia de descanso da semana (a festa do ano fica). Num verão de chuva são poucos os
   dias em que se ceifa; sem isto o grão caía no campo e uma vila acabou de fome (semente 437). A Igreja medieval já dispensava o domingo na colheita.
-- **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre em `FromHour`, também para o idoso; o largo entra na escolha até
+- **A rua chama**: num dia que soma peso a largo, feira ou conhecido, a janela de companhia abre perto de `FromHour`, cada um na hora do seu cronotipo, também para o idoso; o largo entra na escolha até
   três vezes mais longe que de costume; quem está em casa não fica só porque já está lá, nem porque a família está na sala.
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
@@ -48,7 +48,8 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 `CustomCalled` (`npcId|costume|chamados|tick|x|y`), com causa no casamento, na morte ou no nascimento. Significância baixa: o fato que fica é o que convocou.
 
 ## Custo
-Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. O pico de despertares num tick é um terço menor do que com todos no mesmo relógio. A lista dos dias de hoje é calculada uma vez por dia; a busca de
+Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. O pico de despertares num tick cai de 0,85 para 0,83 por
+pessoa contra a vila sem calendário, e é um terço menor do que com todos no mesmo relógio (`RoutineYearTests`). A lista dos dias de hoje é calculada uma vez por dia; a busca de
 convidados corre só no fato que convoca: 100 mortes num dia, em 1.000 pessoas, somam 1,5 ms. Perguntar se a roça está madura custa 15 ns.
 
 ## De quem é o calendário

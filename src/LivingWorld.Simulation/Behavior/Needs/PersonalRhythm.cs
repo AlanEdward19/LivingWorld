@@ -418,9 +418,10 @@ internal static class PersonalRhythm
             if (light is not null) pulled = Math.Max(pulled, Math.Min(unpulled, At(plan, midnight, sunset))); // #606: o cansaço não vence a claridade (o sono crítico, sim: é da decisão)
             plan.Day[i].Bed = Math.Max(earliest, pulled);
             var gathering = SocialDays.Gathering(r.Calendar, world.Calendar, first + i, npc.Culture.Id); // #149
+            // cada um sai na sua hora: com todos chamados às 10 h, a folga juntava num tick só os despertares que o resto da semana espalha
             if (gathering is not null && stage == LifeStage.Elder)
             {
-                plan.Day[i].SocialStart = Math.Max(plan.Day[i].Wake, At(plan, midnight, gathering.Value.From * hpd / 24.0));
+                plan.Day[i].SocialStart = Math.Max(plan.Day[i].Wake, At(plan, midnight, gathering.Value.From * hpd / 24.0 + chrono));
                 plan.Day[i].SocialEnd = Math.Max(plan.Day[i].SocialStart, Math.Min(plan.Day[i].Bed, At(plan, midnight, gathering.Value.To * hpd / 24.0)));
                 continue;
             }
@@ -429,7 +430,7 @@ internal static class PersonalRhythm
             int start = end - Span(plan, social);
             bool restDay = shift is not null && !works[i];
             if (restDay && r.RestDaySocialAfterWakeHours > 0) start = Math.Min(start, plan.Day[i].Wake + Span(plan, r.RestDaySocialAfterWakeHours));
-            if (gathering is { } feast) start = Math.Min(start, At(plan, midnight, feast.From * hpd / 24.0));
+            if (gathering is { } feast) start = Math.Min(start, At(plan, midnight, feast.From * hpd / 24.0 + chrono));
             if (works[i]) start = Math.Max(start, plan.Day[i].WorkEnd);
             plan.Day[i].SocialStart = start;
             plan.Day[i].SocialEnd = Math.Max(start, end);
