@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Invention;
-using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 

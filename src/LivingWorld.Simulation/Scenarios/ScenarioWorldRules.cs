@@ -150,5 +150,10 @@ public sealed record ScenarioWorldRules(
     /// <summary>O nome do bloco, se o cenário o traz: com ele presente, a regra nula foi desligada de propósito.</summary>
     private static string? Given(JsonObject root, string block) => root[block] is null ? null : block;
 
+    /// <summary>#185: os números do cérebro de <paramref name="block"/> por cima do padrão, como o bloco <c>Rules.Brain</c>.</summary>
+    public static Result<BrainRules> ReadBrain(JsonObject block) =>
+        RuleReader.Merge(typeof(BrainRules), BrainRules.Default, block, "Rules.Brain", out var merged) is { } wrong
+            ? Result<BrainRules>.Fail(wrong) : Result<BrainRules>.Ok((BrainRules)merged!);
+
     private static bool Off(JsonObject root, string block) => root[block]?["Enabled"]?.GetValue<bool>() == false;
 }
