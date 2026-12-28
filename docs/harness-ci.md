@@ -5,14 +5,14 @@
 
 ## Antes → depois
 Runner `ubuntu-latest` (4 núcleos). Antes: [execução 52202204487](https://github.com/AlanEdward19/LivingWorld/actions/runs/52202204487) (faixa: 10 execuções de 27 e
-28/12). Depois: @RUN@.
+28/12). Depois: [execução 52367808100](https://github.com/AlanEdward19/LivingWorld/actions/runs/52367808100).
 
 | | Antes | Depois |
 |---|---|---|
-| **PR inteiro, do push ao último veredito** | **34 min** (20–46) | **@TOTAL@** |
-| `gate` | 34 min: Unit 31 min, com o lint (4,5 min) ao lado | @GATE@ |
-| `client` | 11 min (9–14) | @CLIENT@ |
-| `integration` | 12,5 min (9,5–14) | @INTEG@ |
+| **PR inteiro, do push ao último veredito** | **34 min** (20–46) | **9 min** |
+| `gate` | 34 min: Unit 31 min, com o lint (4,5 min) ao lado | 9 min (5 partes de 6 a 8,5 min; lint 4,5 min) |
+| `client` | 11 min (9–14) | 6 min |
+| `integration` | 12,5 min (9,5–14) | 7 min |
 | PR só de textos | o mesmo de um PR inteiro | ~1 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363566996), sem contar a fila) |
 | PR só do cliente | o mesmo de um PR inteiro | ~8 min ([execução](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363587871), sem contar a fila) |
 
@@ -61,3 +61,30 @@ anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite
 | teste vermelho no cliente | `client-tests (2)` → `client` | a mesma |
 | teste vermelho na integração | `integration-tests (1)` → `integration` | a mesma |
 | teste vermelho no Unit e um número do mundo trocado | `unit` → `gate`; `world-baselines` → `integration`; `world-diff` acusou 14 de 14 mundos | [52363551308](https://github.com/AlanEdward19/LivingWorld/actions/runs/52363551308) |
+
+## Na máquina: `scripts/test-affected.sh`
+Escolhe os testes que citam o que mudou, corta em 60 s de teste (4 núcleos), roda, compara os hashes dos mundos padrão com os da base e diz o que ficou para o
+PR. É amostra: verde ali não é gate.
+
+| Medido em runner de 4 núcleos, um defeito por linha, orçamento de 90 s | Pegou | 1ª vez | Depois |
+|---|---|---|---|
+| guarda da cidade pela metade | sim, 3 testes | 231 s | 86 s |
+| leite trocado | sim, 22 testes | 375 s | 199 s |
+| coelho come 26 em vez de 25 | sim, 8 testes, e 14 de 14 mundos | 282 s | 142 s |
+| andar 50% mais alto no cliente | sim | 89 s | 89 s |
+| porta que diz ter mudado sem mudar | @PORTA@ | 370 s | 184 s |
+
+A 1ª vez compila os dois lados (~2 min do daqui e ~1 da base, guardada em `artifacts/`). O tempo real dos testes passa do estimado em até 70%, e o padrão caiu para
+60 s por isso. Máquina cheia não segura o alvo: com a CPU em 100% por outros agentes, a mesma corrida do guarda levou 10 min, 6 deles de build.
+
+**Quanto ela vê.** 144 mudanças reais reprovadas no Unit; sentinelas escolhidas só pelas 72 mais antigas, medida nas 72 mais novas:
+
+| Orçamento | Mudanças que já reprovariam na máquina | Com todas as falhas vistas | Falhas vistas |
+|---|---|---|---|
+| 45 s | 59 de 72 | 31 | 110 de 209 |
+| **60 s** | **60 de 72 (83%)** | 30 | 118 de 209 |
+| 90 s | 62 de 72 (86%) | 35 | 134 de 209 |
+| 150 s | 65 de 72 (90%) | 43 | 148 de 209 |
+
+**Por que não um mapa de cobertura.** Medir teste → arquivos com o coletor que já existe custa ~28 s a mais por classe (~6,5 h de runner por noite para 828 classes), e em 6
+classes medidas cada uma passou por 338 a 718 dos 1.497 arquivos: quase toda mudança alcançaria quase todo teste. A referência no fonte sai em 1 s e não envelhece.

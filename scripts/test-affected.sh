@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Só o que a sua mudança alcança, em ~2 min (#1329). Não é o gate: quem roda tudo é o PR.
+# Só o que a sua mudança alcança, em 1,5 a 3 min (#1329). Não é o gate: quem roda tudo é o PR.
 # Uso: bash scripts/test-affected.sh [--base <ref>] [--budget <s>] [--cores <N>] [--plan] [--no-world] [--no-client]
 #   --base    contra o que comparar (padrão: merge-base com origin/main); conta também o que não está commitado
-#   --budget  segundos de teste, sem o build (padrão 90; dividido com o cliente quando os dois mudaram)
+#   --budget  segundos de teste, sem o build (padrão 60; dividido com o cliente quando os dois mudaram)
 #   --cores   núcleos que tudo aqui pode usar (padrão 4): vários agentes rodam ao mesmo tempo, cada um na cópia dele, sem trava
 #   --plan    só mostra o que rodaria
 # Faz: escolhe os testes (test-affected.py), compila o Unit, roda a escolha e, se src/ ou scenarios/ mudou, compara os hashes dos mundos
@@ -10,7 +10,7 @@
 # Saída: 0 nada do que rodou reprovou (o que ficou de fora é dito); 1 reprovou; 2 uso.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-BASE=""; BUDGET=90; CORES=4; PLAN=0; WORLD=1; CLIENT=1
+BASE=""; BUDGET=60; CORES=4; PLAN=0; WORLD=1; CLIENT=1
 while [ $# -gt 0 ]; do case "$1" in
   --base) BASE="${2:?--base exige um commit}"; shift;;
   --budget) BUDGET="${2:?--budget exige segundos}"; shift;;
