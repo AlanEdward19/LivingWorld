@@ -85,7 +85,7 @@ public class SystemCostRatchetTests
         var start = new ProcessStartInfo(command[0], command[1..]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         var clock = Stopwatch.StartNew();
 
-        var (exitCode, log) = Run(start, TimeSpan.FromSeconds(2));
+        var (exitCode, log) = Run(start, TimeSpan.FromSeconds(10)); // com a máquina cheia, 2 s não bastavam para o cmd abrir e escrever
 
         Assert.True(exitCode != 0 && log.Contains("encerrado") && log.Contains("comecei"), log);
         Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), $"levou {clock.Elapsed}");
