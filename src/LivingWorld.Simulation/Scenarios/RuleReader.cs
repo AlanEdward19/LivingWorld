@@ -183,8 +183,10 @@ internal static class RuleReader
             string? wrong = answer is string text ? text
                 : answer?.GetType().GetProperty("IsSuccess")?.GetValue(answer) is false ? answer.GetType().GetProperty("Error")!.GetValue(answer) as string : null;
             if (wrong is null) continue;
-            string own = path[(path.LastIndexOf('.') + 1)..] + "."; // algumas regras já dizem o próprio nome
-            return $"{path}.{(wrong.StartsWith(own, StringComparison.Ordinal) ? wrong[own.Length..] : wrong)}";
+            // algumas regras já dizem o próprio nome, com ou sem o bloco de fora na frente (Players.Dead.Hours)
+            string own = path[(path.LastIndexOf('.') + 1)..] + ".", field = wrong.Split(':')[0];
+            int at = field.StartsWith(own, StringComparison.Ordinal) ? 0 : field.IndexOf("." + own, StringComparison.Ordinal) + 1;
+            return $"{path}.{(at > 0 || field.StartsWith(own, StringComparison.Ordinal) ? wrong[(at + own.Length)..] : wrong)}";
         }
 
         return null;

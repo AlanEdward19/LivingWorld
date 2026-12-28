@@ -12,13 +12,16 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Ontogeny;
 using LivingWorld.Domain.Organizations;
 using LivingWorld.Domain.Performance;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Population.Lineages;
 using LivingWorld.Domain.Population.Presence;
+using LivingWorld.Domain.Population.Trades;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Scenarios;
@@ -88,6 +91,10 @@ public sealed class ScenarioRulesTests
         ["Dearth"] = DearthRules.Default,
         ["Culture"] = new CultureRules { Enabled = true },
         ["Organization"] = new OrganizationRules { Enabled = true },
+        ["EmergentTrade"] = new EmergentTradeRules { MinMonths = 24 },
+        ["EmergentName"] = new EmergentNameRules { NoWordLossPm = 300 },
+        ["Novelty"] = new NoveltyRules { MinDistancePm = 400 },
+        ["Lineage"] = new LineageRules { IsolationYears = 30 },
         ["Period"] = new List<PeriodTransformationRule> { new(PeriodTransformationKind.Emerge, [], [97], 48) },
     };
 
@@ -178,6 +185,13 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"Organization":{"Types":[{"Id":"guilda","Succession":"nada"}]}}""", "Rules.Organization")]
     [InlineData("""{"Dearth":{"Kitchen":{"ShareOfRation":3}}}""", "Rules.Dearth.Kitchen.ShareOfRation")]
     [InlineData("""{"History":{"Towns":{"Events":[{"Milestone":"nao-existe","Weight":0.5,"MinPerYear":1,"MinShare":0}]}}}""", "Rules.History.Towns")]
+    [InlineData("""{"Player":{"Possession":{"Belief":0.5}}}""", "Rules.Player.Possession.Belief")]
+    [InlineData("""{"Player":{"Dead":{"Hours":721}}}""", "Rules.Player.Dead.Hours")]
+    [InlineData("""{"Player":{"Fast":{}}}""", "Rules.Player.Fast")]
+    [InlineData("""{"EmergentTrade":{"MinMonths":0}}""", "Rules.EmergentTrade.MinMonths")]
+    [InlineData("""{"EmergentName":{"NoWordLossPm":901}}""", "Rules.EmergentName.NoWordLossPm")]
+    [InlineData("""{"Novelty":{"Measure":"Cor"}}""", "Rules.Novelty.Measure")]
+    [InlineData("""{"Lineage":{"HotC":-5}}""", "Rules.Lineage.HotC")]
     [InlineData("""{"Period":[{"Kind":"Merge","SourceProfessionIds":[1],"TargetProfessionIds":[2]}]}""", "Rules.Period")]
     [InlineData("""{"Period":[{"Kind":"Disappear","SourceProfessionIds":[99],"TargetProfessionIds":[]}]}""", "Rules.Period")]
     public void A_wrong_rule_fails_naming_the_field(string rules, string field)
@@ -195,6 +209,23 @@ public sealed class ScenarioRulesTests
         var root = JsonNode.Parse(With("Invention", new JsonObject { ["PantryNeedsPresence"] = true }))!.AsObject();
         root["Invention"] = new JsonObject { ["Enabled"] = false };
         Assert.Contains("desligada pelo bloco Invention", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
+    }
+
+    /// <summary>#1340: ofício, nome, novidade e linhagem declarados desligados são a regra ausente, e o bloco próprio desligado não se liga por aqui.</summary>
+    [Theory]
+    [InlineData("EmergentTrade", "EmergentTrades")]
+    [InlineData("EmergentName", "EmergentNames")]
+    [InlineData("Novelty", "Novelty")]
+    [InlineData("Lineage", "Lineages")]
+    public void What_is_born_in_the_world_turns_off_in_either_block(string rule, string block)
+    {
+        object? Standing(string json) => typeof(WorldState).GetProperty(rule + ScenarioRules.BlockId)!.GetValue(Loaded(json));
+        Assert.NotNull(Standing(With(rule, new JsonObject())));
+        Assert.Null(Standing(With(rule, new JsonObject { ["Enabled"] = false })));
+
+        var root = JsonNode.Parse(With(rule, new JsonObject()))!.AsObject();
+        root[block] = new JsonObject { ["Enabled"] = false };
+        Assert.Contains($"desligada pelo bloco {block}", ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Error);
     }
 
     [Fact]

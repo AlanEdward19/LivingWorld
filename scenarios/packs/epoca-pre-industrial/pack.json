@@ -12,7 +12,7 @@
       "Economy": {
         "SurplusDrawShare": 1,
         "PresenceNeedsWork": true,
-        "Credit": { "Preset": "Default" }
+        "Credit": { "Preset": "Default", "HiringPayrollMonths": 3 }
       }
     }
   }

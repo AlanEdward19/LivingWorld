@@ -47,17 +47,21 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Combat` | — | da vila | = | = | = | = | = | = | = | = |
 | `Cosmos` | `Cosmos` | sem céu próprio | = | = | = | = | = | próprio | próprio | próprio |
 | `Crime` | `Crime` | ligado | = | = | = | = | = | = | = | = |
-| `Culture` | `CultureValues` | sem cultura como estado | = | = | = | = | = | = | = | = |
+| `Culture` | `CultureValues` | sem cultura como estado | = | = | = | = | próprio | próprio | próprio | próprio |
 | `Dearth` | `Dearth` | sem cozinha do celeiro | = | desligado | desligado | desligado | = | = | = | = |
 | `Disease` | `Disease` | desligada | desligado | próprio | desligado | próprio | desligado | desligado | desligado | desligado |
-| `Economy` | campos de raiz | sem crédito, oficina nova nem ferramenta | próprio | próprio | próprio | próprio | próprio | = | = | = |
+| `Economy` | campos de raiz | sem crédito, oficina nova nem ferramenta | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Emergence` | `Emergence` | desligada | próprio | próprio | = | = | próprio | próprio | próprio | próprio |
-| `Family` | `HouseholdCare`, uniões por época | da vila | = | próprio | = | próprio | próprio | próprio | próprio | próprio |
+| `EmergentName` | `EmergentNames` | ninguém dá nome | = | = | = | = | = | = | = | = |
+| `EmergentTrade` | `EmergentTrades` | nenhum ofício nasce | = | = | = | = | = | = | = | = |
+| `Family` | `Naming`, `Marriage`, `Kin`, `SmallChild`, `Engagement`, `HouseholdCare` | da vila | = | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `History` | — | poda em 0,4 | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Invention` | `Invention` | ligada | próprio | = | = | = | = | = | = | = |
 | `LifeStage` | — | 14 e 64 anos | = | = | = | = | = | = | = | = |
+| `Lineage` | `Lineages` | sem linhagens | = | = | = | = | = | = | = | = |
 | `NaturalWater` | `NaturalWater` | ligada | = | = | = | = | = | = | = | = |
 | `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | = | = | = |
+| `Novelty` | `Novelty` | todo design é novo | = | = | = | = | = | = | = | = |
 | `Ontogeny` | `Ontogeny` | humana | = | = | = | = | = | = | = | = |
 | `Organization` | `Organizations` | sem guildas | = | = | = | = | = | = | = | = |
 | `Perf` | — | tetos da vila | = | = | = | = | = | = | = | = |

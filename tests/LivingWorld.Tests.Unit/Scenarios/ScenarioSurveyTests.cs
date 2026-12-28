@@ -60,7 +60,7 @@ public sealed class ScenarioSurveyTests
             }
         }
 
-        Assert.Equal([], wrong);
+        Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
     [Fact]
