@@ -8,8 +8,8 @@
   "BiomeIds": [1],
   "ResourceIds": [7, 8],
   "CostWeights": {
-    "Base": 1.0,
-    "AltitudeWeight": 0.5,
+    "Base": 0.0002976190476190476,
+    "AltitudeWeight": 0.0002976190476190476,
     "TerrainWeight": { "1": 1.0, "2": 1.5, "3": 3.0 }
   },
   "Settlements": [{ "Name": "posto-orbital", "X": 5, "Y": 5 }],
@@ -29,6 +29,25 @@
     { "MinAgeYears": 70, "MaxAgeYears": 109, "BaseAnnualMortality": 0.015 },
     { "MinAgeYears": 110, "MaxAgeYears": 149, "BaseAnnualMortality": 0.12 }
   ],
+  "Rules": {
+    "_epoca": "Estação fechada: união que se desfaz sem peso, e uma só doença, do ar reciclado, comum, leve e bem tratada.",
+    "Family": { "Unions": { "Preset": "Modern" } },
+    "Disease": {
+      "Enabled": true,
+      "OutbreakPopulationThreshold": 40,
+      "OutbreakDailyChance": 0,
+      "CommunityContactsPerDay": 4,
+      "Diseases": [
+        {
+          "Id": 1, "Name": "febre-do-ar", "Route": "Respiratory", "ContagionPerContactDay": 0.01, "Lethality": 1, "DurationDays": 6, "ImmunityDays": 300,
+          "IncubationDays": 2, "IncubationJitterDays": 2, "ImportAnnualChance": 0.8, "BedriddenShare": 0.2, "HealthPenalty": 20,
+          "LethalityByAge": { "Points": [
+            { "Age": 0, "Value": 0.002 }, { "Age": 3, "Value": 0.0002 }, { "Age": 90, "Value": 0.001 }, { "Age": 130, "Value": 0.02 }
+          ] }
+        }
+      ]
+    }
+  },
   "FertilityMinAge": 25,
   "FertilityMaxAge": 80,
   "AnnualConceptionChance": 0.15,

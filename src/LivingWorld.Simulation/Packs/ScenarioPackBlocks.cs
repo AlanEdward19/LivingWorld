@@ -64,6 +64,7 @@ public static class ScenarioPackBlocks
         .. Group(NamingBlocks.LoadNames, NamingBlocks.Names),
         .. Group(NamingBlocks.LoadNovelty, NamingBlocks.Novelty),
         .. Group(NamingBlocks.LoadLineages, NamingBlocks.Lineages),
+        .. Group(PeriodDefinitionValidator.Validate, ScenarioRules.BlockId), // #162: qualquer regra do mundo, conferida por cima do cenário inteiro
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
         .. Group(json => KinScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Kin"),

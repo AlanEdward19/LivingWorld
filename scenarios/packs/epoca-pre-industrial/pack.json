@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "epoca-pre-industrial",
+  "version": 1,
+  "name": "Época pré-industrial",
+  "description": "A vida como era antes das máquinas: muita criança nasce e muita se perde, a doença volta com as estações e o ofício vive de lucro e crédito.",
+  "blocks": {
+    "Rules": {
+      "_porque": "As mesmas regras da vila de código, que é a medida em 20 seeds x 100 anos (#162).",
+      "Population": { "LifeTable": { "Preset": "PreIndustrial" }, "ConditionalInitialMortality": true },
+      "Disease": { "Preset": "PreIndustrial" },
+      "Economy": {
+        "SurplusDrawShare": 1,
+        "PresenceNeedsWork": true,
+        "Credit": { "Preset": "Default" }
+      }
+    }
+  }
+}
