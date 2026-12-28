@@ -45,7 +45,7 @@ fi
 [ "$seen" -gt 0 ] || scope=all
 
 # As suítes que existem saem do próprio ci.yml: uma nova na matriz da noite já pode ser pedida.
-KNOWN="$(sed -nE 's/.*\{ suite: ([a-z-]+),.*/\1/p' .github/workflows/ci.yml | tr '\n' ' ')century reference"
+KNOWN="$(sed -nE 's/.*\{ suite: ([a-z-]+),.*/\1/p' .github/workflows/ci.yml | uniq | tr '\n' ' ')century reference"
 suites=""
 case "$EVENT:$ASKED" in
   schedule:*|workflow_dispatch:tudo) suites="$KNOWN";;

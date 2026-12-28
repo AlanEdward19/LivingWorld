@@ -51,7 +51,7 @@ A lista é a de `scripts/ci-scope.sh`; caminho fora dela roda tudo, e a `main`, 
   `docs/` sem entrar na lista reprova o `test-ci-parts.sh`.
 
 ## Prova pesada sob pedido
-`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários, química, corridas longas, século e sensor, uma suíte por runner, sem a referência de 300
+`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários (em 2 partes), química, corridas longas, século e sensor, um runner para cada, sem a referência de 300
 anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite inteira. Fora da `main` nunca mexe na issue `nightly-red`; na `main`, só com `tudo`.
 
 ## Defeitos plantados
@@ -72,7 +72,7 @@ PR. É amostra: verde ali não é gate.
 | leite trocado | sim, 22 testes | 375 s | 199 s |
 | coelho come 26 em vez de 25 | sim, 8 testes, e 14 de 14 mundos | 282 s | 142 s |
 | andar 50% mais alto no cliente | sim | 89 s | 89 s |
-| porta que diz ter mudado sem mudar | @PORTA@ | 370 s | 184 s |
+| porta que diz ter mudado sem mudar | não, e nem o Unit inteiro pega | 370 s | 184 s |
 
 A 1ª vez compila os dois lados (~2 min do daqui e ~1 da base, guardada em `artifacts/`). O tempo real dos testes passa do estimado em até 70%, e o padrão caiu para
 60 s por isso. Máquina cheia não segura o alvo: com a CPU em 100% por outros agentes, a mesma corrida do guarda levou 10 min, 6 deles de build.

@@ -247,14 +247,15 @@ jobs:
     # No disparo manual o runner da suíte não pedida termina sem rodar nada (#1329); a noite roda todas.
     needs: scope
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    name: nightly (${{ matrix.suite }})
+    name: nightly (${{ matrix.suite }}${{ matrix.part && format(' {0}/{1}', matrix.part, matrix.of) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { suite: unit-scenarios, timeout: 60 }
+          - { suite: unit-scenarios, timeout: 60, part: 1, of: 2 }
+          - { suite: unit-scenarios, timeout: 60, part: 2, of: 2 }
           - { suite: chemistry, timeout: 60 }
           - { suite: longrunning, timeout: 60 }
           - { suite: unit, timeout: 60 }
@@ -265,6 +266,7 @@ jobs:
           - { suite: heavy-timing, timeout: 60 }
           - { suite: report, timeout: 60 }
     env:
+      LW_SCENARIOS_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
       ASKED: ${{ contains(needs.scope.outputs.suites, format(',{0},', matrix.suite)) }}
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
@@ -283,7 +285,7 @@ jobs:
         if: always() && env.ASKED == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-${{ matrix.suite }}
+          name: nightly-${{ matrix.suite }}${{ matrix.part && format('-{0}', matrix.part) || '' }}
           path: nightly-out/
           if-no-files-found: ignore
           retention-days: 14

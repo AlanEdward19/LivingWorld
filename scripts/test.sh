@@ -88,7 +88,7 @@ if [ -n "$PART" ]; then
   PARTDIR="$(mktemp -d)"; trap 'rm -rf "$PARTDIR"' EXIT
   list_tests "$PARTDIR/all"; NOBUILD=1
   sed -E 's/\.[^.]*$//' "$PARTDIR/all" | tr -d '\r' > "$PARTDIR/classes"
-  python3 scripts/test-parts.py plan "$PARTDIR/classes" "tests/weights/$PROJECT.tsv" "$PART" > "$PARTDIR/mine"
+  python3 scripts/test-parts.py plan "$PARTDIR/classes" "tests/weights/$PROJECT$([ "$PROJECT-$MODE" != unit-scenarios ] || echo -scenarios).tsv" "$PART" > "$PARTDIR/mine"
   MINE="$(python3 scripts/test-parts.py filter "$PARTDIR/mine")"
   COMBINED="${COMBINED:+($COMBINED)&}($MINE)"
   list_tests "$PARTDIR/methods"
