@@ -43,6 +43,10 @@ public static class RestPlaceResolver
 
     private static RestPlaceRef? CityVisitsBed(WorldState world, Npc npc) => LivingWorld.Simulation.Cities.Visits.CityVisits.Bed(world, npc);
 
+    /// <summary>No mundo de agora: o mapa liga os dois lugares e nenhuma água funda sem ponte os separa (#184).</summary>
+    public static bool IsReachable(WorldState world, CellCoord origin, CellCoord destination) =>
+        IsReachable(world.Map, origin, destination) && LivingWorld.Simulation.Cities.Streets.StreetRoutes.Reachable(world, origin, destination);
+
     public static bool IsReachable(WorldMap map, CellCoord origin, CellCoord destination) =>
         origin == destination || MapPathfinder.IsReachable(map, origin, destination);
 }

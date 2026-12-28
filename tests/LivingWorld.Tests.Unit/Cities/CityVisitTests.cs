@@ -9,8 +9,8 @@ using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Cities.Visits;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;

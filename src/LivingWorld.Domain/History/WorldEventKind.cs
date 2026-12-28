@@ -339,7 +339,8 @@ public enum WorldEventKind
     /// (quemPaga: tesouro ou frente = as casas de frente).</summary>
     StreetWorkStarted,
 
-    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago</c>.</summary>
+    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago|x|y</c>; #184: a ponte
+    /// termina em <c>|ponte</c>, aqui e na abertura.</summary>
     StreetWorkDone,
 
     /// <summary>Diarista entrou na turma da obra (AD-179), decisão dele pela utilidade — payload: <c>npcId|obraId|oferta</c>

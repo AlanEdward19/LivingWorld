@@ -1,13 +1,11 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Crafts;
 using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Economy.Tenure;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;

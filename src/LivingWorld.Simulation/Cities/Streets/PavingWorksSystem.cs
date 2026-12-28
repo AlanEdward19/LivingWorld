@@ -30,7 +30,7 @@ public sealed class PavingWorksSystem : ISimulationSystem
             {
                 world.Ground.Works.Remove(work);
                 SiteWork.Touch(world);
-                if (world.StreetRules.WageBidding) Works.WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, "calcamento", at.X, at.Y,
+                if (world.StreetRules.WageBidding) Works.WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, work.Label, at.X, at.Y,
                     "cidade|0", SystemName, work.StartEventId);
                 continue;
             }
@@ -43,7 +43,7 @@ public sealed class PavingWorksSystem : ISimulationSystem
                 SiteWork.Touch(world);
                 foreach (long id in work.Crew)
                     ctx.LogEvent(WorldEventKind.SiteWorkLeft, $"{id}|{work.Id}|desfeita", sourceSystem: SiteWork.SourceSystem);
-                if (world.StreetRules.WageBidding) Works.WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, "calcamento", at.X, at.Y,
+                if (world.StreetRules.WageBidding) Works.WorkEvents.Log(ctx, WorldEventKind.WorkAbandoned, work.Id, work.City, work.Label, at.X, at.Y,
                     $"sem-mao|{(work.HoursTotal <= 0 ? 0 : (work.HoursTotal - work.HoursLeft) * 1000 / work.HoursTotal)}", SystemName, work.StartEventId);
                 continue;
             }
@@ -51,7 +51,7 @@ public sealed class PavingWorksSystem : ISimulationSystem
             if (world.StreetRules.WageBidding && work.Stalled != true && idle > world.StreetRules.StallDays * (long)world.Calendar.HoursPerDay)
             {
                 work.Stalled = true;
-                Works.WorkEvents.Log(ctx, WorldEventKind.WorkStalled, work.Id, work.City, "calcamento", at.X, at.Y,
+                Works.WorkEvents.Log(ctx, WorldEventKind.WorkStalled, work.Id, work.City, work.Label, at.X, at.Y,
                     (idle / world.Calendar.HoursPerDay).ToString(System.Globalization.CultureInfo.InvariantCulture), SystemName, work.StartEventId);
             }
             SiteWork.Staff(world, ctx, work);
@@ -63,7 +63,8 @@ public sealed class PavingWorksSystem : ISimulationSystem
     internal static void Finish(WorldState world, TickContext ctx, PavingWork work)
     {
         var ground = world.Ground!;
-        foreach (int cell in work.Cells) ground.SetPaving(cell, work.Surface, 1000);
+        if (BridgeDecision.IsBridge(work)) BridgeDecision.Finish(world, ctx, work); // #184
+        else foreach (int cell in work.Cells) ground.SetPaving(cell, work.Surface, 1000);
         ground.Works.Remove(work);
         // AD-184: o trecho de teste pronto é a descoberta (a cidade passa a saber calçar)
         if (work.Prototype is { } trial) PavingTechnique.Handle(world, ctx, $"{PavingTechnique.PayloadPrefix}{work.City}|{trial}");
@@ -71,7 +72,7 @@ public sealed class PavingWorksSystem : ISimulationSystem
         SiteWork.Touch(world);
         var at = ground.CellOf(work.Cells[0]);
         ctx.LogEvent(WorldEventKind.StreetWorkDone,
-            $"{work.Id}|{work.City}|{work.Surface}|{(work.Repair ? 1 : 0)}|{work.Cells.Count}|{work.Paid}|{at.X}|{at.Y}", sourceSystem: SystemName,
+            $"{work.Id}|{work.City}|{work.Surface}|{(work.Repair ? 1 : 0)}|{work.Cells.Count}|{work.Paid}|{at.X}|{at.Y}{(work.Bridge == true ? "|ponte" : "")}", sourceSystem: SystemName,
             causeEventId: work.StartEventId);
     }
 }

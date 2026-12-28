@@ -50,7 +50,7 @@ public static class KnownTechnologies
     /// <summary>Alguém no motor lê a técnica? As partes da casa vêm por nome depois do prefixo (#218); a de evitar filho, pelo nome que
     /// <c>Reproduction.Contraception.Category</c> dá (o padrão é conferido aqui).</summary>
     private static bool Read(string category) =>
-        category is PavingTechnique.Category or WellTechnique.Category or Domain.Population.Body.ContraceptionRules.FertilityControlCategory
+        category is PavingTechnique.Category or WellTechnique.Category or BridgeDecision.Category or Domain.Population.Body.ContraceptionRules.FertilityControlCategory
         || category.StartsWith(BuildingCraft.CategoryPrefix, StringComparison.Ordinal);
 
     public static void Seed(WorldState world, CultureId culture, IReadOnlyList<(string Category, TechnologyVector Vector)> known)

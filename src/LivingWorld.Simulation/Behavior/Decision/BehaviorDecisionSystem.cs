@@ -727,7 +727,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
     {
         if (npc.CurrentAction is not { } action) return false;
 
-        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation)
+        if (action == ActionType.Travel && TravelDestinationOf(world, npc, marketIndex) is { } destination && destination != npc.CurrentLocation
+            && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Reaches(world, npc, npc.CurrentLocation, destination)) // #184: sem ponte não se atravessa: a ida acaba onde está
         {
             var from = npc.CurrentLocation;
             var extraordinary = ExtraordinaryLocomotion.Resolve(world, npc);

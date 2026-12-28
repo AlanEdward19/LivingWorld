@@ -123,7 +123,7 @@ public static class EventInvolvementReader
             WorldEventKind.BedTaken => new(SubjectId: L(0), BuildingId: L(1), HouseholdId: L(2), Amount: L(3), Motive: S(4)),
             WorldEventKind.BedLeft => new(HouseholdId: L(0), BuildingId: L(1), Motive: S(2)),
             WorldEventKind.BuildingImproved => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(2), Amount: L(3), Motive: S(5)), // #218
-            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
+            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) ? "ponte" : "calcamento"),
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
             WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955
             WorldEventKind.MovedForWork => new(SubjectId: L(0), Outcome: S(1)),
