@@ -8,6 +8,8 @@ static var bones: Array = []
 static var rest: PackedVector3Array = []
 static var move: Dictionary = {} ## traço -> quanto cada osso muda de lugar
 static var pieces: Dictionary = {}
+static var _busy := 0
+static var _used := 0
 static var _gate := Mutex.new() ## as linhas de trabalho pedem o molde ao mesmo tempo; só a primeira lê
 
 
@@ -15,6 +17,29 @@ static func load_once() -> void:
 	_gate.lock()
 	if pieces.is_empty():
 		_load()
+	_gate.unlock()
+
+
+## Quem monta avisa que começou e que acabou; parado por um tempo, o molde (40 MB) sai da memória e volta do arquivo quando alguém mudar.
+static func begin() -> void:
+	_gate.lock()
+	_busy += 1
+	_gate.unlock()
+
+
+static func end() -> void:
+	_gate.lock()
+	_busy -= 1
+	_used = Time.get_ticks_msec()
+	_gate.unlock()
+
+
+static func rest_if_idle() -> void:
+	if pieces.is_empty() or _busy > 0 or Time.get_ticks_msec() - _used < 5000:
+		return
+	_gate.lock()
+	if _busy == 0:
+		pieces = {}
 	_gate.unlock()
 
 

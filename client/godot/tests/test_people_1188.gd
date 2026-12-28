@@ -56,3 +56,16 @@ func test_many_people_built_at_once_on_worker_threads() -> void:
 	for job in jobs:
 		WorkerThreadPool.wait_for_task_completion(job)
 	check(outs.all(func(o): return o.has("built") and not o.built.body.p.is_empty()), "todas as malhas saíram")
+
+
+func test_the_mold_leaves_memory_when_idle_and_comes_back() -> void:
+	Mold.load_once()
+	Mold._used = -100000
+	Mold.begin()
+	Mold.rest_if_idle()
+	check(not Mold.pieces.is_empty(), "com alguém montando ele fica")
+	Mold.end()
+	Mold._used = -100000
+	Mold.rest_if_idle()
+	check(Mold.pieces.is_empty(), "parado, sai da memória")
+	check(not _built().body.p.is_empty(), "e volta quando alguém muda")

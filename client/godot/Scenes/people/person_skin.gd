@@ -2,6 +2,7 @@ extends Node3D
 ## #1188: veste um NpcActor com a pessoa nova. A pose continua sendo a do jogo (andar, trabalhar, sentar, deitar, gestos, mão no objeto): aqui
 ## só se lê onde ela pôs tronco, mãos e pés e se leva o corpo desta pessoa até lá, com o comprimento de braço e perna que ela tem.
 
+const Mold := preload("res://Scenes/people/person_mold.gd")
 const Figure := preload("res://Scenes/people/person_figure.gd")
 const PersonMesh := preload("res://Scenes/people/person_mesh.gd")
 const Form := preload("res://Scenes/people/person_form.gd")
@@ -56,9 +57,11 @@ func refit(p_level: int, now := false) -> void:
 
 
 static func _work(from: Dictionary, p_level: int, out: Dictionary) -> void:
+	Mold.begin()
 	var form := Form.of(from)
 	out["built"] = PersonMesh.build(form, p_level)
 	out["form"] = form
+	Mold.end()
 
 
 func _wear(form: Dictionary, built: Dictionary) -> void:
@@ -142,6 +145,7 @@ func check() -> void:
 	if fig != null and fig.hair_node.visible: # a sombra das mechas só se vê de perto
 		fig.hair_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far < 7.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pace = 0 if far < 7.0 else 30 if far < NEAR else 50 if far < 30.0 else 90
+	Mold.rest_if_idle()
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
 	if want != level or due:
 		due = false
