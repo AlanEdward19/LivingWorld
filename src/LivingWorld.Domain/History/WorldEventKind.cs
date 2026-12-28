@@ -735,4 +735,9 @@ public enum WorldEventKind
 
     /// <summary>#201: alguém achou a pequena que estava só e a tomou nos braços — payload: <c>criançaId|quemId|x|y|horasSó</c>.</summary>
     ChildFound,
+    /// <summary>#189: a casa amanheceu com frio e sem lenha nenhuma para queimar — payload: <c>casaId|grausAbaixoDoConforto×100</c>.</summary>
+    HouseWentCold,
+
+    /// <summary>#189: alguém da casa acabou uma roupa de inverno — payload: <c>quemFezId|paraQuemId|recursoDoMaterial</c>.</summary>
+    WinterGarmentMade,
 }

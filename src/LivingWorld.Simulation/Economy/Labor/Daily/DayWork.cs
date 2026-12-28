@@ -23,6 +23,10 @@ internal static class DayWork
     internal static DayJob? JobOf(WorldState world, Npc npc) =>
         npc.Employer is null && world.DayLabourOn && world.DayLabour is { } book ? book.JobOf(npc.Id.Value) : null;
 
+    /// <summary>Tem serviço certo: emprego, obra ou trato por dia. A casa só o tira de lá (lenha, caça) no aperto.</summary>
+    internal static bool HasWork(WorldState world, Npc npc) =>
+        npc.Employer is not null || SiteWork.WorkOf(world, npc) is not null || JobOf(world, npc) is not null;
+
     /// <summary>O lugar do trato: a fazenda ou a casa; nulo se quem paga já não existe.</summary>
     internal static CellCoord? PlaceOf(WorldState world, DayJob job) => job.Kind == DayJobKind.Harvest
         ? world.FindWorkplace(new WorkplaceId(job.Payer)) is { Closed: false } farm ? farm.Location : null

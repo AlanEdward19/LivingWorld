@@ -76,6 +76,15 @@ public static partial class ScenarioRunner
             employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(500_000),
             prices: new Dictionary<ResourceType, long> { [new ResourceType(4)] = ForgeToolPrice }, city: city.Id,
             building: forgeBuilding));
+        if (world.HearthRules is { } hearth) // #189: o lenheiro (a mata fica à volta; aqui se racha, empilha e vende)
+        {
+            var (yardLocation, yardBuilding) = PlaceDefaultWorkplaceBuilding(world, city, hearth.Yard.LocationTypeId, workers: hearth.Yard.MaxVacancies * mult);
+            world.AddWorkplace(new Workplace(
+                world.NextWorkplaceIdAndAdvance(), new LocationType(hearth.Yard.LocationTypeId), yardLocation, maxVacancies: hearth.Yard.MaxVacancies * mult,
+                employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(hearth.Yard.Treasury * mult),
+                prices: new Dictionary<ResourceType, long> { [new ResourceType(hearth.FuelResourceId)] = hearth.FuelPrice }, city: city.Id,
+                building: yardBuilding));
+        }
     }
 
     private static (CellCoord Position, BuildingId Building) PlaceDefaultWorkplaceBuilding(WorldState world, City city, int buildingTypeId, int workers)

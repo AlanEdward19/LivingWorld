@@ -27,9 +27,9 @@ public class InventionWorldTests
 
     /// <summary>#291: no mapa de região, onde a água no caminho custa minutos a pé (célula de ~250 m); <paramref name="costWeights"/>
     /// troca a escala (a vila de 1,5 m é o controle negativo da medida de taxa).</summary>
-    internal static Observed Run(ulong seed, InventionRules rules, CostWeights? costWeights = null)
+    internal static Observed Run(ulong seed, InventionRules rules, CostWeights? costWeights = null, LivingWorld.Domain.Hearth.HearthRules? hearth = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights);
+        var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights, hearthRules: hearth);
         long firstTick = world.Invention!.Designs.Count;
         clock.Run(world, Years * world.Calendar.HoursPerYear);
         var ledger = world.Invention!;

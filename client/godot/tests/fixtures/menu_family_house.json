@@ -1,6 +1,6 @@
 {
   "id": {
-    "value": 2
+    "value": 3
   },
   "city": {
     "value": "b0735818-f6f1-3fd7-50d3-50fe4f00a23f"
@@ -1312,10 +1312,10 @@
         "variation": 0,
         "floor": 0,
         "cell": {
-          "x": 2,
+          "x": 3,
           "y": 1
         },
-        "facing": 180
+        "facing": 270
       },
       {
         "id": "bench",
@@ -1332,10 +1332,10 @@
         "variation": 0,
         "floor": 0,
         "cell": {
-          "x": 3,
+          "x": 0,
           "y": 1
         },
-        "facing": 270
+        "facing": 90
       },
       {
         "id": "shelf",
@@ -1352,10 +1352,10 @@
         "variation": 0,
         "floor": 1,
         "cell": {
-          "x": 0,
-          "y": 1
+          "x": 1,
+          "y": 0
         },
-        "facing": 90
+        "facing": 0
       },
       {
         "id": "bench",
@@ -1372,10 +1372,10 @@
         "variation": 0,
         "floor": 1,
         "cell": {
-          "x": 3,
-          "y": 0
+          "x": 4,
+          "y": 3
         },
-        "facing": 0
+        "facing": 180
       },
       {
         "id": "straw-bed",
@@ -1525,11 +1525,11 @@
       "walls": [
         {
           "a": {
-            "x": 1,
+            "x": 0,
             "y": 1
           },
           "b": {
-            "x": 1,
+            "x": 0,
             "y": 2
           },
           "material": 1
@@ -1593,11 +1593,11 @@
       "doors": [
         {
           "a": {
-            "x": 0,
+            "x": 1,
             "y": 1
           },
           "b": {
-            "x": 0,
+            "x": 1,
             "y": 2
           },
           "material": 2

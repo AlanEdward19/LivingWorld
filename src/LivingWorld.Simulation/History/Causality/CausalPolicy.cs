@@ -99,6 +99,7 @@ public static class CausalPolicy
         WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
+        WorldEventKind.HouseWentCold, WorldEventKind.WinterGarmentMade, // #189: vêm do estado da casa, não de um evento
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
         WorldEventKind.HomeWaresBought, WorldEventKind.CommonsShared, // #168: compra da casa e partilha do cofre (rotina de moeda)
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda

@@ -108,6 +108,13 @@ public sealed class MortalitySystem : ISimulationSystem
             if (roll < share) return roll < share * heatShare ? "|Q" : "|F";
             roll = (roll - share) / (1 - share);
         }
+        double indoors = LivingWorld.Simulation.Hearth.HearthNow.ColdHazard(world, npc, age); // #189: a parte do frio dentro de casa
+        if (indoors > 1)
+        {
+            double share = (indoors - 1) / indoors;
+            if (roll < share) return "|F";
+            roll = (roll - share) / (1 - share);
+        }
         double residual = world.PopulationRules.LifeTable.BaseAnnualMortality((int)age) * (1 - world.DiseaseRules.BaselineShare(age));
         double accident = causes.AccidentShare(age, npc.Sex == Sex.Male, residual);
         if (roll < accident) return "|A";
@@ -160,6 +167,7 @@ public sealed class MortalitySystem : ISimulationSystem
         multiplier *= LivingWorld.Simulation.Population.Body.Genome.HazardMultiplier(world, npc, ageYears); // AD-139
         multiplier *= LivingWorld.Simulation.Extraordinary.Inheritance.PowerGeneticsMechanic.HazardMultiplier(world, npc); // AD-156
         multiplier *= LivingWorld.Simulation.Climate.WeatherNow.Hazard(world, ShelterOf(world, npc), ageYears).Multiplier; // AD-180
+        multiplier *= LivingWorld.Simulation.Hearth.HearthNow.ColdHazard(world, npc, ageYears); // #189: a casa sem lenha
         multiplier *= LivingWorld.Simulation.Population.Family.HouseholdCare.HazardMultiplier(world, npc); // #151: o velho que depende e não tem quem cuide
         var lactation = physiology.Lactation;
         double ageDays = Math.Max(0, tick - npc.BirthDate.TotalHours) / (double)world.Calendar.HoursPerDay;

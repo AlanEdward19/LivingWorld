@@ -66,6 +66,65 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.Parse(latest.PayloadJson)!["EconomyEnabled"]!.GetValue<bool>());
     }
 
+    /// <summary>#189: o preset gravado antes da casa aquecida ganha o bloco e o ofício numa versão nova, uma vez só.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeedIfEmpty_gives_the_heated_house_to_a_preset_stored_without_it_and_keeps_what_was_edited(bool edited)
+    {
+        var (repository, _) = EmptyRepository();
+        var today = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
+        var old = today.DeepClone().AsObject();
+        Chill(old);
+        if (edited) old["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = "Hortelão";
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(2, latest.Version);
+        Assert.True(ScenarioLoaderV2.LoadWorld(latest.PayloadJson).Value.World.HearthOn);
+        if (edited) today["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = "Hortelão";
+        Assert.True(JsonNode.DeepEquals(today, JsonNode.Parse(latest.PayloadJson)));
+    }
+
+    /// <summary>#189: o payload como era antes da casa aquecida.</summary>
+    private static void Chill(JsonObject payload)
+    {
+        payload.Remove("Hearth");
+        Drop(payload["ProfessionIds"]!, id => (int)id! == 4);
+        Drop(payload["Dynamics"]!["ProfessionBiases"]!, p => (int)p!["ProfessionId"]! == 4);
+        Drop(payload["Descriptors"]!["Resource"]!, d => (int)d!["Id"]! is 6 or 7 or 8);
+        Drop(payload["Descriptors"]!["LocationType"]!, d => (int)d!["Id"]! == 3);
+
+        static void Drop(JsonNode list, Func<JsonNode?, bool> which)
+        {
+            foreach (var item in ((JsonArray)list).Where(which).ToList()) ((JsonArray)list).Remove(item);
+        }
+    }
+
+    /// <summary>#189 e #208: cada ofício dos mundos do menu tem um número só dele; o lenhador e o curandeiro já foram o mesmo.</summary>
+    [Fact]
+    public void Every_trade_of_a_builtin_preset_has_its_own_number()
+    {
+        foreach (var json in SeededPayloads())
+        {
+            var payload = JsonNode.Parse(json)!;
+            var ids = payload["Dynamics"]!["ProfessionBiases"]!.AsArray().Select(p => (int)p!["ProfessionId"]!).ToList();
+            Assert.Equal(ids.Count, ids.Distinct().Count());
+            Assert.NotEqual((int)payload["Players"]!["Possession"]!["Rite"]!["Profession"]!, (int)payload["Hearth"]!["Yard"]!["ProfessionId"]!);
+        }
+    }
+
     [Fact]
     public void SeedIfEmpty_names_every_profession_and_skill_of_every_builtin_preset()
     {
@@ -597,7 +656,7 @@ public class DefaultPeriodSeederTests
         var latest = repository.FindLatestVersion(periodId)!;
         Assert.Equal(2, latest.Version);
         var upgraded = JsonNode.Parse(latest.PayloadJson)!.AsObject();
-        Assert.Equal(2, upgraded["Descriptors"]!["LocationType"]!.AsArray().Count);
+        Assert.Equal(3, upgraded["Descriptors"]!["LocationType"]!.AsArray().Count); // lavoura, ferraria e lenheiro (#189)
         upgraded["Descriptors"]!.AsObject().Remove("LocationType");
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
@@ -708,6 +767,7 @@ public class DefaultPeriodSeederTests
     [Theory]
     [InlineData(null, 2)]
     [InlineData("sem o bloco do jogador", 2)]
+    [InlineData("sem a casa aquecida", 2)]
     [InlineData("ofício renomeado", 1)]
     public void SeedIfEmpty_gives_the_healer_the_belief_and_the_rite_to_a_stored_preset_only_if_nobody_edited_its_trades(string? how, int version)
     {
@@ -715,11 +775,12 @@ public class DefaultPeriodSeederTests
         var today = JsonNode.Parse(SeededPayloads()[0])!.AsObject();
         var old = today.DeepClone().AsObject();
         old.Remove("CultureValues");
-        old["ProfessionIds"] = new JsonArray(1, 2);
+        old["ProfessionIds"] = new JsonArray(1, 2, 4);
         old["Players"]!["Possession"]!.AsObject().Remove("Rite");
         old["Dynamics"]!["ProfessionBiases"]!.AsArray().RemoveAt(2);
         old["Dynamics"]!["SkillBiases"]!.AsArray().RemoveAt(2);
         if (how == "sem o bloco do jogador") old.Remove("Players");
+        if (how == "sem a casa aquecida") Chill(old); // #189: os dois faltam no que foi gravado antes dela
         if (how == "ofício renomeado") old["Dynamics"]!["ProfessionBiases"]![0]!["Name"] = "Hortelão";
         string periodId = FirstPresetId();
         repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord

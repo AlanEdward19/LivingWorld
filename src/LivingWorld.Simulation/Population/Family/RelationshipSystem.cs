@@ -98,8 +98,10 @@ public sealed class RelationshipSystem : ISimulationSystem
         _workplaces.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));
         foreach (var workplace in _workplaces)
         {
-            CollectAlive(world, workplace.Employees, at: workplace.Location);
-            MeetCoworkers(world, ctx, rules, bonds, now, day, _people);
+            // Com a casa aquecida o frio tira gente da roça por dias: a turma é a da lista da oficina, e quem falta não dá colega novo a ninguém (#189).
+            bool fixedCrew = world.HearthRules is not null;
+            CollectAlive(world, workplace.Employees, at: fixedCrew ? null : workplace.Location);
+            MeetCoworkers(world, ctx, rules, bonds, now, day, _people, fixedCrew ? workplace.Location : null);
         }
 
         // Namoro: quem corteja procura o outro todo dia; é no cortejo que o vínculo do casal se faz.
@@ -125,7 +127,8 @@ public sealed class RelationshipSystem : ISimulationSystem
     }
 
     private static void MeetCoworkers(
-        WorldState world, TickContext ctx, FamilyRules rules, SocialBondRules bonds, long now, long day, List<Npc> present)
+        WorldState world, TickContext ctx, FamilyRules rules, SocialBondRules bonds, long now, long day, List<Npc> present,
+        LivingWorld.Domain.Geography.CellCoord? at = null)
     {
         int others = present.Count - 1;
         if (others <= 0 || bonds.WorkContactsPerDay == 0) return;
@@ -137,16 +140,36 @@ public sealed class RelationshipSystem : ISimulationSystem
         int contacts = Math.Min(bonds.WorkContactsPerDay, encounters);
         Span<int> met = stackalloc int[encounters];
         Span<double> appeal = stackalloc double[encounters];
+        Span<int> here = stackalloc int[at is null ? 0 : crew];
 
         for (int i = 0; i < present.Count; i++)
         {
             var self = present[i];
+            if (at is { } place && self.CurrentLocation != place) continue;
             var rng = ctx.StreamFor("work-contact", unchecked(self.Id.Value * 1_000_003L + day));
 
             // Com quem cruzou hoje: sorteio sem repetição dentro da turma (turma pequena = todos).
             int count = 0;
             int first = i - crew / 2;
-            if (encounters == crew)
+            if (at is { } spot)
+            {
+                int around = 0;
+                for (int step = 0, seen = 0; seen < crew; step++)
+                {
+                    int j = Wrap(first + step, present.Count);
+                    if (j == i) continue;
+                    seen++;
+                    if (present[j].CurrentLocation == spot) here[around++] = j;
+                }
+
+                while (count < encounters && around > 0)
+                {
+                    int pick = Math.Min((int)(rng.NextDouble() * around), around - 1);
+                    met[count++] = here[pick];
+                    here[pick] = here[--around];
+                }
+            }
+            else if (encounters == crew)
             {
                 for (int step = 0; count < crew; step++)
                 {

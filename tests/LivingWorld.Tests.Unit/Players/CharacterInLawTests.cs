@@ -29,7 +29,7 @@ public class CharacterInLawTests
 
     internal static Arm Village()
     {
-        var (world, _) = ScenarioRunner.Create(seed: 21, initialPopulation: 30);
+        var (world, _) = ScenarioRunner.Create(seed: 21, initialPopulation: 30, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: a vila em que a afinidade de Bruno foi escolhida
         var sink = new BufferingWorldEventSink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
         var made = WorldAuthoringCommands.CreateHousehold(world, new TickContext(world, world.Rng, world.Scheduler, sink), JsonNode.Parse(Clan)!.AsObject());

@@ -108,6 +108,12 @@ public sealed partial class WorldState
     /// <summary>Janela, em dias, em que o livro guarda o detalhe diário antes de compactar em mês.</summary>
     public const int TradeLedgerDetailDays = 60;
 
+    /// <summary>O gasto de rotina da casa (lenha, luz, fibra: #189) tem o dia a dia dos 30 dias que a janela de economia mostra e, depois, um
+    /// agregado por mês só pelo último ano: é a compra mais repetida do mundo e ninguém lê o mês velho dela.</summary>
+    public const int HouseTradeDetailDays = 30;
+
+    private bool IsHouseTrade(int resource) => HearthRules is { } h && (resource == h.FuelResourceId || resource == h.LampResourceId || resource == h.FibreResourceId);
+
     /// <summary>Soma uma compra ao agregado do dia da oficina e do recurso. Chamado só depois de a transação fechar:
     /// compra recusada não passa por aqui, então o livro e o hash ficam como estavam.</summary>
     public void RecordTrade(WorkplaceId workplace, ResourceType resource, long day, long quantity, long value)
@@ -138,13 +144,12 @@ public sealed partial class WorldState
     /// agregado por mês, oficina e recurso) em vez de crescer com o tempo.</summary>
     public void CompactTradeLedger(long today)
     {
-        long cutoff = today - TradeLedgerDetailDays;
         int daysPerMonth = Calendar.DaysPerMonth;
         bool changed = false;
         for (int i = _tradeLedger.Count - 1; i >= 0; i--)
         {
             var entry = _tradeLedger[i];
-            if (entry.Monthly || entry.Period > cutoff) continue;
+            if (entry.Monthly || entry.Period > today - (IsHouseTrade(entry.ResourceId) ? HouseTradeDetailDays : TradeLedgerDetailDays)) continue;
 
             _tradeLedger.RemoveAt(i);
             long month = entry.Period / daysPerMonth;
@@ -168,7 +173,8 @@ public sealed partial class WorldState
         // Horizonte dos livros: o agregado mensal mais velho que a retenção sai. Sem isso o livro crescia com a idade do
         // mundo, não com o que ele tem hoje (#157).
         long oldestMonth = today / daysPerMonth - (long)LedgerHistoryYears * Calendar.MonthsPerYear;
-        if (_tradeLedger.RemoveAll(e => e.Monthly && e.Period < oldestMonth) > 0) changed = true;
+        long oldestHouseMonth = today / daysPerMonth - Calendar.MonthsPerYear;
+        if (_tradeLedger.RemoveAll(e => e.Monthly && e.Period < (IsHouseTrade(e.ResourceId) ? oldestHouseMonth : oldestMonth)) > 0) changed = true;
 
         if (!changed) return;
         _tradeLedger.Sort(TradeOrder);

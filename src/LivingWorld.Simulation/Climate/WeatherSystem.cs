@@ -132,7 +132,8 @@ public sealed class WeatherSystem : ISimulationSystem
         if (npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } && !(world.Stranded is not null && LivingWorld.Simulation.Population.Family.StrandedChildren.LiesOut(world, npc))) return null;
         if (LivingWorld.Simulation.Crime.CellNursling.UnderRoof(world, npc)) return null; // #1258
         return WeatherNow.RowAt(world, npc.CurrentLocation) is { } row
-            ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc) : null;
+            ? WeatherNow.ApparentC(row.MinCenti / 100.0, row) + LivingWorld.Simulation.Objects.Wardrobe.BestWarmthC(world, npc)
+                + LivingWorld.Simulation.Hearth.HearthNow.GarmentC(world, npc.Id) : null; // #189: e a roupa de inverno
     }
 
     /// <summary>#1187: os personagens próprios que esperam a ordem e que o tempo de ontem não avisou do frio (<see cref="Players.CareWatch"/>). A geada

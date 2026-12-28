@@ -25,6 +25,7 @@ public static class EventPeople
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
+            or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
             or WorldEventKind.ServiceBegan => FirstTwo, // #192: quem foi servir e o chefe da casa
         WorldEventKind.DowryPaid => [0, 1, 2], // #192: quem deu, o filho e com quem ele casou
         WorldEventKind.CourtshipRejected or WorldEventKind.CombatEncounterStarted
@@ -48,7 +49,7 @@ public static class EventPeople
         WorldEventKind.HouseholdQuarantined => [1, 2], // #166: casa|quem decidiu|doente
 
         // só a casa vem no evento: a gente é quem mora nela (ver OfHouse)
-        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned => None,
+        WorldEventKind.RentUnpaid or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold => None,
 
         // ninguém: o número é de casa, oficina, obra, planta, livro, fato, relato, doença, cidade, encontro, quantia, vento ou evento do céu
         WorldEventKind.ResourceLost or WorldEventKind.Minted or WorldEventKind.Destroyed or WorldEventKind.FactRecorded
@@ -110,7 +111,7 @@ public static class EventPeople
     };
 
     /// <summary>O evento fala de quem mora numa casa, e o payload só traz o número dela.</summary>
-    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned;
+    internal static bool OfHouse(WorldEventKind kind) => kind is WorldEventKind.Evicted or WorldEventKind.RentUnpaid or WorldEventKind.HouseAbandoned or WorldEventKind.HouseWentCold;
 
     /// <summary>O campo com a cidade onde aconteceu, nos eventos que não começam por uma pessoa (#970); -1 = o payload não diz.</summary>
     private static int CityFieldOf(WorldEventKind kind) => kind switch
