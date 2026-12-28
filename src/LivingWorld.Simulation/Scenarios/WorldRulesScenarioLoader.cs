@@ -64,6 +64,9 @@ public static class WorldRulesScenarioLoader
             if (list.Count != 12 || list.Any(v => !double.IsFinite(v))) { error = $"Climate.Weather.{name}: precisa de 12 valores"; return WeatherRules.Default; }
         if (rules.LatitudeDeg is < -90 or > 90) { error = "Climate.Weather.LatitudeDeg: fora de [-90,90]"; return WeatherRules.Default; }
         if (rules.WetDaysPerMonth.Any(v => v < 0) || rules.RainMmPerMonth.Any(v => v < 0)) { error = "Climate.Weather: chuva negativa"; return WeatherRules.Default; }
+        if (rules.RoughSleepContagion is { } rough && !(rough is >= 1 and <= 20)) { error = "Climate.Weather.RoughSleepContagion: fora de [1,20]"; return WeatherRules.Default; }
+        if (rules.IndoorContagionPerC is { } indoors && !(indoors is >= 0 and <= 0.5)) { error = "Climate.Weather.IndoorContagionPerC: fora de [0,0.5]"; return WeatherRules.Default; }
+        if (rules.SeasonDeathPerC is { } season && !(season is >= 0 and <= 0.1)) { error = "Climate.Weather.SeasonDeathPerC: fora de [0,0.1]"; return WeatherRules.Default; }
         // #309: o planeta (corpo, órbita, lua) é dado com limites físicos; fora deles o cenário falha apontando o campo
         if (rules.Planet is { } planet && LivingWorld.Domain.Astronomy.PlanetAstronomy.Validate(planet) is { } planetError)
         { error = $"Climate.Weather.Planet.{planetError}"; return WeatherRules.Default; }

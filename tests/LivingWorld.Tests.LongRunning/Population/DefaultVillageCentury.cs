@@ -30,7 +30,8 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null, KinTally? Kin = null)
+        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null, KinTally? Kin = null,
+        int[]? DeathsByMonth = null, int Starved = 0, int[]? SickByMonth = null) // #167: por mês do ano, nos cem anos: mortes, doentes no fim do mês; e mortes de fome
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
@@ -147,13 +148,18 @@ public static class DefaultVillageCentury
         return runs;
     }
 
-    private sealed class LaborMoveCounter : IWorldEventSink
+    private sealed class LaborMoveCounter(long hoursPerMonth) : IWorldEventSink
     {
         public int Moves { get; private set; }
+        public int[] DeathsByMonth { get; } = new int[12];
+        public int Starved { get; private set; }
 
         public void Record(WorldEvent evt)
         {
             if (evt.Kind == WorldEventKind.Fired && evt.SourceSystem == "LaborAllocation") Moves++;
+            if (evt.SourceSystem != YearEventTally.DeathSource || !DemographyDeath.IsNpcDeath(evt.Kind)) return;
+            DeathsByMonth[evt.Tick / hoursPerMonth % 12]++;
+            if (evt.Kind == WorldEventKind.Starvation) Starved++;
         }
     }
 
@@ -182,7 +188,7 @@ public static class DefaultVillageCentury
     private static Run Simulate(ulong seed)
     {
         var (real, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
-        var counter = new LaborMoveCounter();
+        var counter = new LaborMoveCounter(real.Calendar.HoursPerMonth);
         // Todas as seeds: a observação de famílias (amostra mensal), lida no ano 60 por FamilyLifeScenarioTests (seeds 1..4) e no ano 100 pela #173.
         var tally = new FamilyLifeTally(real);
         var familySink = new FamilyLifeScenarioTests.Sink(real, tally);
@@ -212,6 +218,7 @@ public static class DefaultVillageCentury
         var moves = new int[CenturyYears + 1];
         alive[0] = real.Npcs.Count(n => n.IsAlive);
         cv[0] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
+        var sick = new int[12];
         var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
@@ -225,6 +232,8 @@ public static class DefaultVillageCentury
                     labor.SampleHour();
                 }
                 tally.SampleMonth();
+                // #167: o que o frio favorece (o perfil da doença diz), também nas cepas novas; a diarreia de verão tem a estação dela
+                sick[m] += real.Infections.Where(i => i.Symptomatic && real.FindDisease(i.Disease) is { ColdSensitivityPerC: > 0 }).Select(i => i.Npc).Distinct().Count();
                 labor.SampleMonth();
             }
             if (year == FamilyLifeScenarioTests.Years && seed <= FamilyLifeScenarioTests.Seeds) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink);
@@ -259,7 +268,8 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart))
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart),
+            counter.DeathsByMonth, counter.Starved, sick)
         {
             Plain = SimulatePlain(seed),
             Snapshot = snapshot.ToArray(),

@@ -438,7 +438,10 @@ public class GossipTests
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null }, // #151, #192, #173 e #201: nem o cuidado de gestante e idoso, nem o casamento tardio, nem a criação fora de casa, nem a criança no colo
             cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
             dearthRules: new LivingWorld.Domain.Economy.DearthRules(),
-            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: nem a lenha
+            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189: nem a lenha
+            // #167: nem a fauna que se caça, nem a venda do celeiro, nem o inverno que adoece
+            climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default);
         clock.Run(world, 90 * Day);
         world.NeedsRules = world.NeedsRules with
         {

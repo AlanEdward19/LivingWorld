@@ -669,8 +669,11 @@ public class ChemistryTests(ITestOutputHelper output)
     [Fact]
     public void Chemistry_survives_the_snapshot_and_the_reopened_world_goes_on_the_same()
     {
+        // #167: sem o inverno que adoece, a fauna nem o celeiro. Com eles a primeira tentativa desta vila cai no dia 173, depois dos 120 do teste; em 40
+        // vilas, 35 tentam antes do dia 120 com a regra e 37 sem
         (WorldState World, WorldClock Clock) New() => ScenarioRunner.Create(seed: 5, initialPopulation: 40,
-            inventionRules: ScenarioRunner.DefaultInventionRules with { Chemistry = Eager });
+            inventionRules: ScenarioRunner.DefaultInventionRules with { Chemistry = Eager }, climateRules: LivingWorld.Domain.Climate.ClimateRules.Default,
+            wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled, agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default);
         var (world, clock) = New();
         clock.Run(world, 24 * 120);
         Assert.NotNull(world.Invention!.Chemistry);

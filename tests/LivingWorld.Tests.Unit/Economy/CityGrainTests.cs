@@ -67,14 +67,16 @@ public sealed class BarnPriceTests
         field.TakeBarn(field.Barn);
         long residents = world.Households.Where(h => h.City == farm.City).Sum(h => h.Members.Count);
         var rules = world.AgricultureRules;
-        double need = residents * rules.HandKeepPerYear / 360.0 * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * 360);
+        double need = residents * rules.HandKeepPerYear / 360.0 * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * (rules.Granary is null ? 360 : CropSystem.DaysToNextHarvest(world, rules, field))); // #167: quem decide guardar conta a reserva até a ceifa
         return (world, farm, field, need);
     }
 
-    [Fact]
-    public void A_barn_that_covers_the_year_leaves_the_price_alone_and_half_of_it_multiplies_the_floor_by_kings_law()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_barn_that_covers_the_year_leaves_the_price_alone_and_half_of_it_multiplies_the_floor_by_kings_law(bool granary)
     {
-        var (world, farm, field, need) = Village();
+        var (world, farm, field, need) = Village(AgricultureRules.Default with { Granary = granary ? new() : null });
         field.StoreBarn((long)need + 10);
         Assert.Null(LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnScarcityPrice(world, farm, 1));
 
@@ -82,6 +84,19 @@ public sealed class BarnPriceTests
         field.StoreBarn((long)(need / 2));
         long price = LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnScarcityPrice(world, farm, 1)!.Value;
         Assert.InRange(price, 5, 7); // 2^2,5 ≈ 5,7: metade da cobertura, quase seis vezes o piso
+    }
+
+    /// <summary>#167: o dono que decide guarda contando com um grão um pouco mais caro no fim do ano. Em moeda inteira, esse pouco não pode dobrar o
+    /// preço: a comida cara esvaziava os bolsos e enchia o tesouro da cidade.</summary>
+    [Theory]
+    [InlineData(true, 0.95, 1)]
+    [InlineData(false, 0.95, 2)]
+    [InlineData(true, 0.75, 2)]
+    public void A_barn_a_little_short_of_the_plan_does_not_double_the_price_of_bread(bool granary, double cover, long expected)
+    {
+        var (world, farm, field, need) = Village(AgricultureRules.Default with { Granary = granary ? new() : null });
+        field.StoreBarn((long)(need * cover));
+        Assert.Equal(expected, LivingWorld.Simulation.Economy.Market.MarketPricingSystem.BarnScarcityPrice(world, farm, 1));
     }
 
     [Fact]

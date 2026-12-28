@@ -89,7 +89,9 @@ public class OptimizationEquivalenceTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
-            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189 também
+            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
+            climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default);
         clock.Run(world, 90 * 24);
 
         Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));

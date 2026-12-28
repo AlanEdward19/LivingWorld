@@ -367,6 +367,7 @@ public sealed partial class BehaviorDecisionSystem
         long day = now / world.Calendar.HoursPerDay;
         if (routine == ActionType.Work)
         {
+            if (world.Wildlife is { } wild && wild.OutToday(npc.Id.Value, day)) return ActionType.Idle; // #167: hoje foi à caça
             if (world.HearthOn && ColdKeepsFromWork(world, ctx, npc, day)) return ActionType.Idle; // #189
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
             if (routine != ActionType.Work) return routine;

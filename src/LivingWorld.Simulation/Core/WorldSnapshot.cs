@@ -485,6 +485,11 @@ public static class WorldSnapshot
                 ? hearthRulesNode.Deserialize<LivingWorld.Domain.Hearth.HearthRules>(JsonOptions) : null,
             node.TryGetPropertyValue("Hearth", out var hearthNode) && hearthNode is not null
                 ? hearthNode.Deserialize<LivingWorld.Simulation.Hearth.HearthLedger>(JsonOptions) : null);
+        rehydrated.UseWildlife( // #167: ausente = mundo sem idade nem porte de animal, sem caça
+            node.TryGetPropertyValue("WildlifeRules", out var wildRulesNode) && wildRulesNode is not null
+                ? wildRulesNode.Deserialize<LivingWorld.Domain.Ecology.WildlifeRules>(JsonOptions) : null,
+            node.TryGetPropertyValue("Wildlife", out var wildNode) && wildNode is not null
+                ? wildNode.Deserialize<LivingWorld.Simulation.Wildlife.WildLedger>(JsonOptions) : null);
         rehydrated.UsePoolLife( // #212: ausente = quem sai do agregado chega sozinho
             node.TryGetPropertyValue("PoolLife", out var poolLifeNode) && poolLifeNode is not null
                 ? poolLifeNode.Deserialize<LivingWorld.Domain.Cities.PoolLifeRules>(JsonOptions) : null);
