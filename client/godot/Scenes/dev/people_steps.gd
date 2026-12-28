@@ -19,13 +19,13 @@ static func run(app: Node, arg: String) -> void:
 		for n in app.world_view.npc_nodes.values():
 			if n.skin != null:
 				n.skin.step_back(PersonSkin.paused)
+				if not PersonSkin.paused: # quem está longe é da multidão: sem isto a pessoa saía desenhada duas vezes na medida
+					n.skin.sync()
 		await app.get_tree().create_timer(1.0).timeout
 		return
 	for n in app.find_children("*", "CanvasLayer", true, false) + app.find_children("*", "Label3D", true, false):
 		n.visible = false
-	for n in app.find_children("*", "MeshInstance3D", true, false):
-		if n.mesh is TorusMesh: # os anéis de escolha não entram na foto
-			n.visible = false
+	_plain(app)
 	app.world_view.process_mode = Node.PROCESS_MODE_DISABLED
 	app.rig.process_mode = Node.PROCESS_MODE_DISABLED
 	var cam: Camera3D = app.get_viewport().get_camera_3d()
@@ -45,18 +45,38 @@ static func run(app: Node, arg: String) -> void:
 			n.animate(0.6)
 			if n.skin == null:
 				n.skin = PersonSkin.put_on(n, false)
-			while n.skin._job >= 0:
+			while n.skin._job >= 0: # o mundo está parado: quem confere a montagem é a foto
+				n.skin._process(0.0)
 				await app.get_tree().process_frame
 			n.skin.refit(0 if n.global_position.distance_to(cam.global_position) < 14.0 else 1, true)
 			n.animate(0.02)
 			for l in n.find_children("*", "Label3D", true, false): l.visible = false
 			if n._bubble != null: n._bubble.visible = false
+		_plain(app)
 		await _photo(app, "%s/%s-%s%d-nova.png" % [a[1], a[0], a[2], k + 1])
 		for n in near:
 			n.skin.step_back(true)
+		_plain(app)
 		await _photo(app, "%s/%s-%s%d-antes.png" % [a[1], a[0], a[2], k + 1])
 		for n in near:
 			n.skin.sync()
+
+
+## Os anéis de escolha e a linha da conversa não entram na foto.
+static func _plain(app: Node) -> void:
+	for n in app.find_children("*", "MeshInstance3D", true, false):
+		if n.mesh is TorusMesh:
+			n.visible = false
+	app.world_view.npcs._links.visible = false
+
+
+## Coberto por casa, ou encostado nela?
+static func _inside(app: Node, p: Vector3) -> bool:
+	var walls: Dictionary = app.world_view.npcs.room.walls
+	for d in [Vector2.ZERO, Vector2(0.4, 0), Vector2(-0.4, 0), Vector2(0, 0.4), Vector2(0, -0.4)]:
+		if walls.has(Vector2i(floori(p.x + d.x), floori(p.z + d.y))):
+			return true
+	return false
 
 
 static func _wait(app: Node) -> void:
@@ -78,11 +98,11 @@ static func _views(app: Node, cam: Camera3D, all: Array, focus: Array) -> Array:
 	var found := []
 	for n in focus:
 		var c: Vector3 = n.global_position
-		if not homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 10.0) or homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 1.6):
+		if _inside(app, c) or not homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 10.0) or homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 1.6):
 			continue
 		for d in 12:
 			var eye := c + Vector3(sin(d * PI / 6), 0, cos(d * PI / 6)) * (3.6 if focus.size() == all.size() else 2.4) + Vector3.UP * 1.05
-			if homes.any(func(h): return Vector2(h.x - eye.x, h.z - eye.z).length() < 2.6):
+			if _inside(app, eye) or homes.any(func(h): return Vector2(h.x - eye.x, h.z - eye.z).length() < 2.6):
 				continue
 			var view := Transform3D(Basis(), eye).looking_at(c + Vector3.UP * 0.62)
 			var score := 0.0
@@ -155,7 +175,7 @@ static func _close(app: Node, all: Array) -> Array:
 	var pairs := []
 	for x in all:
 		for y in all:
-			if x.npc_id < y.npc_id and float(x.spec.get("age", 0)) > 15.0 and float(y.spec.get("age", 0)) > 15.0:
+			if x.npc_id < y.npc_id and not _inside(app, x.global_position) and float(x.spec.get("age", 0)) > 15.0 and float(y.spec.get("age", 0)) > 15.0:
 				var apart: float = x.global_position.distance_to(y.global_position)
 				if apart < 6.0 and not app.store.buildings.values().any(func(b): return _spot(b).distance_to(x.global_position * Vector3(1, 0, 1)) < 3.0):
 					pairs.append([apart + (1.5 if String(x.look.get("hat", "")) != "" else 0.0), x, y])

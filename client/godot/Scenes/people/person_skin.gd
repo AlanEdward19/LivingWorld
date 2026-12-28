@@ -124,7 +124,9 @@ func _process(_dt: float) -> void:
 	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		_wear(_next.form, _next.built)
+		var ready := _next
+		_next = {} # as listas já foram para a placa: guardá-las custava perto de 1 MB por pessoa
+		_wear(ready.form, ready.built)
 	if _late:
 		follow()
 	if _job < 0 and not _late:

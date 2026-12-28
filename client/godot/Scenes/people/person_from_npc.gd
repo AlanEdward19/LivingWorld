@@ -53,6 +53,8 @@ static func of(a) -> Dictionary:
 	var medieval := bool(style.get("boot", true))
 	var top := ("dress" if female and age >= 5.0 else ("smock" if Look.pick(id, 63) % 4 == 0 and not child else "tunic")) if medieval else String({"tee": "tee", "shirt": "shirt", "dress": "dress"}.get(String(style.get("outfit", "tee")), "tee"))
 	var cloth: Color = a.sleeve_material().albedo_color if a.sleeve_material() != null else Color("8c8262")
+	if a.worn_outer.is_empty() and a.worn.is_empty(): # a cor é a do ofício, mas cada um tingiu e lavou a sua: um pouco mais clara, escura ou quente
+		cloth = Color.from_hsv(fposmod(cloth.h + (level(id, 141) - 0.5) * 0.07, 1.0), clampf(cloth.s * (0.62 + 0.55 * level(id, 142)), 0.0, 1.0), clampf(cloth.v * (0.78 + 0.62 * level(id, 143)), 0.0, 0.9))
 	var worn: Dictionary = a.worn_outer if not a.worn_outer.is_empty() else a.worn
 	var out := {"sex": "Female" if female else "Male", "age": age, "height_cm": float(spec.get("scale", 1.0)) * 170.0, "pregnancy": float(spec.get("belly", 0.0)),
 		"body": body, "face": face, "skin": a._skin_color, "hair": a._hair_base, "eye": a._eye_color if a._eye_color != null else style.get("eyes", Color("4a3524")),
