@@ -79,5 +79,5 @@ Salve em `scenarios/packs/guarda-da-mare/pack.json` (ou na pasta `packs` dos seu
 ## Conferir
 
 - Carrega e roda sem abrir o jogo: `dotnet run --project src/LivingWorld.Workers -- pack-hash scenarios/default.json 24 <pack.json>`.
-- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; dois processos e cinco anos: `LW_HERO_PACKS_MONTHS=60 bash scripts/test.sh --project longrunning --heavy --filter HeroPackWorldsTests` (sem a variável, um mês; outra semente, `LW_HERO_PACKS_SEED`). Reprova fome a zero, morte por fome ou sede, casa sem renda e caixa vazio.
+- Os quatro: `bash scripts/test.sh --filter HeroPacksTests`; dois processos e cinco anos: `LW_HERO_PACKS_MONTHS=60 bash scripts/test.sh --project longrunning --heavy --filter HeroPackWorldsTests` (sem a variável, um mês; outra semente, `LW_HERO_PACKS_SEED`). Reprova morte por fome ou sede, fome a zero de quem tem comida ou moeda, mais de 1 em 4 casas pobres (do 3º mês em diante) e caixa vazio; o de cinco anos ainda reprova, ver [service-income](service-income.md).
 - Uma cena de 10 a 15 s: `godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh vale-da-brasa)"`.

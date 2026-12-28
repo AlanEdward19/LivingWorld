@@ -62,7 +62,7 @@ public static class FairSellers
     /// <summary>A decisão da manhã, uma por pessoa e dia de feira: sai do acaso semeado, sem mexer no sorteio de mais nada.</summary>
     private static bool Decided(WorldState world, Npc npc, FairSellerRules rules, long ms)
     {
-        bool jobless = world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null;
+        bool jobless = !world.HasWork(npc);
         return world.Rng.OneShot($"fair-sell-{npc.Id.Value}-{ms / DayMs(world)}").NextDouble() < rules.Chance + (jobless ? rules.Jobless : 0);
     }
 

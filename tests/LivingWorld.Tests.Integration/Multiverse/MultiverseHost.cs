@@ -209,5 +209,10 @@ internal sealed class MultiverseHost : IDisposable
 
     public UniverseView View(Guid id) => Service.Universes().Single(u => u.Id == id);
 
-    public void Dispose() => Library.Dispose();
+    /// <summary>A mesma ordem da parada do <c>Program.cs</c>: o registro do jogador chega ao disco, e só então o banco fecha.</summary>
+    public void Dispose()
+    {
+        Gateway.Log.Settle();
+        Library.Dispose();
+    }
 }
