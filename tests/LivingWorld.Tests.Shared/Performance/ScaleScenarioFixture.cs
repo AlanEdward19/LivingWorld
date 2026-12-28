@@ -129,7 +129,7 @@ public static class ScaleScenarioFixture
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
         LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null,
-        LivingWorld.Domain.Climate.ClimateRules? climateRules = null)
+        LivingWorld.Domain.Climate.ClimateRules? climateRules = null, LivingWorld.Domain.Behavior.ActionCatalog? actionCatalog = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
         var scenario = ScenarioRunner.Create(
@@ -141,7 +141,7 @@ public static class ScaleScenarioFixture
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,
             workplaceVacancyMultiplier: vacancyMult,
-            actionCatalog: MeasuredActions(),
+            actionCatalog: actionCatalog ?? MeasuredActions(),
             // AD-173: LW_CITY_LAYOUT=off mede o custo do código com a colocação de antes (separa custo de código de mundo diferente)
             // AD-176: LW_STREETS=off mede sem a rua de verdade (linha reta, sem pisoteio)
             cityLayout: Ad192((Environment.GetEnvironmentVariable("LW_CITY_LAYOUT") == "off", Environment.GetEnvironmentVariable("LW_STREETS") == "off") switch

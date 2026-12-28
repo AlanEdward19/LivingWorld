@@ -421,9 +421,18 @@ public class GossipTests
     public void With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule() =>
         WorldWithout.MatchesBefore("gossip");
 
-    [Fact]
-    public void Record_world_without_gossip_when_explicitly_requested() =>
-        WorldWithout.RecordIfRequested("gossip");
+    /// <summary>Esta base não se regrava, e as outras só pelo nome da regra.</summary>
+    [Theory]
+    [InlineData("gossip")]
+    [InlineData("1")]
+    public void The_world_without_gossip_is_never_recorded_again(string asked)
+    {
+        Assert.Throws<InvalidOperationException>(() => WorldWithout.ShouldRecord("gossip", asked));
+        Assert.Throws<InvalidOperationException>(() => WorldWithout.ShouldRecord("biases", asked));
+        Assert.False(WorldWithout.ShouldRecord("gossip", "biases"));
+        Assert.True(WorldWithout.ShouldRecord("biases", "biases"));
+        Assert.False(WorldWithout.ShouldRecord("biases", null));
+    }
 
     // ---------------- mundo salvo antes ----------------
 
@@ -434,5 +443,5 @@ public class GossipTests
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Gossip = GossipRules.Default } };
             npc.SetPsyche(npc.Psyche! with { Heard = [new HeardFact(1, WorldEventKind.Homicide, KnowledgeKind.Danger, 3, 4, 1, 80, 1, 2, 1, Far)] });
             world.DeathNewsBook().Entries.Add(new UnheardDeath { Dead = 9 });
-        }, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard");
+        }, p => p, "DeathNews", "NeedsRules.Psyche.Gossip", "Npcs.0.Psyche.Heard");
 }

@@ -119,5 +119,13 @@ public sealed record SocialCalendar
     }
 }
 
-/// <summary>#149: o costume a que a pessoa foi chamada: onde, de que hora até que hora (ticks) e o fato que o convocou. Uma por pessoa; nula fora disso (fora do snapshot e do hash).</summary>
-public sealed record Invitation(CustomKind Kind, int X, int Y, long FromTick, long ToTick, long EventId);
+/// <summary>#149: o costume a que a pessoa foi chamada: onde, de que hora até que hora (ticks) e o fato que o convocou. A pessoa guarda o mais próximo; nulo fora disso (fora do snapshot e do hash).
+/// <paramref name="Of"/> e <paramref name="With"/>: quem é celebrado (os noivos, a criança, o morto); 0 = ninguém guardado. <paramref name="Next"/>: o que ela tem depois deste, noutro dia.</summary>
+public sealed record Invitation(CustomKind Kind, int X, int Y, long FromTick, long ToTick, long EventId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long Of = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] long With = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] Invitation? Next = null)
+{
+    /// <summary>A festa é por causa de <paramref name="person"/>: sem ele não há festa. O velório é de quem já morreu, e não cai.</summary>
+    public bool Needs(long person) => Kind != CustomKind.Funeral && (Of == person || With == person);
+}

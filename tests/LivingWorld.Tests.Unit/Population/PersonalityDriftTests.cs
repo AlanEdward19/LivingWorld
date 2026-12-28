@@ -208,5 +208,5 @@ public class PersonalityDriftTests
         {
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Personality = PersonalityRules.Default } };
             npc.DriftPersonality(npc.Personality, 77);
-        }, "NeedsRules.Psyche.Personality", "Npcs.0.TraitDrift");
+        }, p => p with { Personality = null }, "NeedsRules.Psyche.Personality", "Npcs.0.TraitDrift");
 }

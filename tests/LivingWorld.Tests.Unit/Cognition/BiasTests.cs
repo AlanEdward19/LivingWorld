@@ -283,6 +283,45 @@ public class BiasTests
         return waits.Average();
     }
 
+    /// <summary>A oficina com vaga de que ninguém lhe falou não esconde a do lado, onde trabalha quem ele conhece. Falha se a busca voltar a perguntar só da primeira. Com a rua ligada
+    /// (a mais perto primeiro) e sem ela (o índice de vagas).</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_opening_nobody_told_of_does_not_hide_the_one_a_friend_works_at(bool streets)
+    {
+        var needs = ScenarioRunner.DefaultNeedsRules;
+        var layout = ScenarioRunner.DefaultCityLayout;
+        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = BiasRules.Default with { JobSightCells = -1, JobAskChance = 0 } } },
+            cityLayout: streets ? layout : layout with { Streets = layout.Streets with { NearestJob = false } });
+        clock.Run(world, 4 * world.Calendar.HoursPerDay);
+        var farms = world.Workplaces.Where(w => w.LocationType.Id == world.EconomyCatalog.LocationTypeByProfession[1] && w.Employees.Count > 0).ToList();
+        var seeker = world.AliveNpcIndex.Alive.First(n => n.Employer is { } e && farms.Any(f => f.Id == e) && world.FindHousehold(n.Household!.Value)!.Members.All(m => m == n.Id || world.FindNpc(m)!.Employer is null));
+        world.FindWorkplace(seeker.Employer!.Value)!.Fire(seeker.Id);
+        seeker.Fire();
+        world.RemoveRelationshipsOf(seeker.Id);
+        var system = new LivingWorld.Simulation.Economy.Labor.EmploymentSystem();
+        var from = world.FindHousehold(seeker.Household!.Value)!.Location;
+        Workplace Shop(int away, params NpcId[] hands)
+        {
+            var shop = new Workplace(world.NextWorkplaceIdAndAdvance(), farms[0].LocationType, new CellCoord(from.X + away, from.Y), 5, employees: hands, stock: new Dictionary<ResourceType, long>(),
+                treasury: new Money(100_000), prices: new Dictionary<ResourceType, long>(), city: seeker.City);
+            world.AddWorkplace(shop);
+            return shop;
+        }
+        foreach (var farm in world.Workplaces) while (farm.Employees.Count < farm.MaxVacancies && farm.LocationType == farms[0].LocationType) farm.Hire(new NpcId(900_000 + farm.Id.Value * 1000 + farm.Employees.Count));
+        var friend = world.AliveNpcIndex.Alive.First(n => n != seeker && n.Employer is null && n.Household != seeker.Household);
+        var stranger = Shop(1);
+        var known = Shop(3, friend.Id);
+        world.GetOrCreateRelationship(new RelationshipKey(seeker.Id, friend.Id), 0);
+
+        var needsHands = new Dictionary<WorkplaceId, bool> { [stranger.Id] = true, [known.Id] = true };
+        var index = LivingWorld.Simulation.Economy.Labor.VacancyIndex.BuildForTick(world);
+        Workplace? Finds(bool heardOf) => LivingWorld.Simulation.Economy.Labor.EmploymentSystem.WorkplaceThatHires(world, index, seeker, needs: needsHands, heardOf: heardOf);
+        Assert.Same(stranger, Finds(heardOf: false));
+        Assert.Same(known, Finds(heardOf: true));
+    }
+
     private sealed class NullSink : IWorldEventSink
     {
         public void Record(WorldEvent evt)
@@ -367,5 +406,5 @@ public class BiasTests
             world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = BiasRules.Default } };
             npc.SetPsyche(npc.Psyche! with { Prices = [new KnownPrice(1, 2, 3, 4)] });
             npc.SetHabits(5);
-        }, "NeedsRules.Psyche.Biases", "Npcs.0.Psyche.Prices", "Npcs.0.Habits");
+        }, p => p with { Biases = null }, "NeedsRules.Psyche.Biases", "Npcs.0.Psyche.Prices", "Npcs.0.Habits");
 }

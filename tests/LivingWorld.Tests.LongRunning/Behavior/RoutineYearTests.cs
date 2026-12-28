@@ -49,6 +49,21 @@ public class RoutineYearTests(RoutineYearTests.Year year) : IClassFixture<Routin
         Assert.All(year.Now, p => Assert.True(p.StartSpread() > 0));
     }
 
+    /// <summary>O pico de despertares num tick: um terço menor do que com todos no mesmo relógio, e o calendário e o turno que segue a luz não o fazem subir.
+    /// Os despertares do dia são os mesmos: mudaram de hora, não de número.</summary>
+    [Fact]
+    public void The_busiest_tick_of_the_day_wakes_fewer_people()
+    {
+        static double Peak(RoutineProbe p) => p.Days.Skip(30).Average(d => d.WakePeak);
+        static double All(RoutineProbe p) => p.Days.Skip(30).Average(d => d.Wakes);
+        Wins20(year.Now.Zip(year.SameClock, (a, b) => (Peak(a), Peak(b))), wins: Seeds);
+        string means = $"pico por pessoa: agora {year.Now.Average(Peak):F4}, sem a rotina do ano {year.Plain.Average(Peak):F4}, mesmo relógio {year.SameClock.Average(Peak):F4}; "
+            + $"no dia {year.Now.Average(All):F3}, {year.Plain.Average(All):F3}, {year.SameClock.Average(All):F3}";
+        Assert.True(year.Now.Average(Peak) <= year.SameClock.Average(Peak) * 0.75, means);
+        Assert.True(year.Now.Average(Peak) <= year.Plain.Average(Peak), means);
+        Assert.True(Math.Abs(year.Now.Average(All) / year.SameClock.Average(All) - 1) < 0.01, means);
+    }
+
     [Fact]
     public void The_conscientious_are_at_work_earlier() =>
         Wins20(year.Now.Select(p =>

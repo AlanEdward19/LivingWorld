@@ -77,6 +77,17 @@ public class SnapshotPlateauVerdictTests
         Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.0045, 0.00084), recorded));
     }
 
+    /// <summary>A folga não cresce sem fim com o ruído de agora: a mesma subida de 1,2% ao ano reprova tanto com a medida no teto do erro como com uma dez vezes mais ruidosa.</summary>
+    [Theory]
+    [InlineData(SnapshotPlateau.LargestErrorNow)]
+    [InlineData(10 * SnapshotPlateau.LargestErrorNow)]
+    public void A_noisier_measure_does_not_buy_more_slack_than_the_ceiling(double error)
+    {
+        static SnapshotPlateau.Baseline Ground(double slope, double error) => new(new(30, 0, 0), new() { ["Ground"] = new(900, slope, error) });
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.012, error), Ground(0, 0.001)));
+        Assert.Empty(SnapshotPlateau.Verdict(Ground(0.009, error), Ground(0, 0.001)));
+    }
+
     /// <summary>Mapa, clima e regras não acompanham a população: a vila que encolhe não faz a seção crescer, nem a vila menor a faz pesar mais.
     /// O total que sobe reprova.</summary>
     [Fact]

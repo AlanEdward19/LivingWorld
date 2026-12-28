@@ -78,12 +78,13 @@ public sealed record PsycheRules
     public double FriendAffectionForGrief { get; init; } = 60;
 
     /// <summary>#146: quanto o afeto pela pessoa muda o luto da família (Carr et al. 2000: viuvez de casamento em conflito traz menos saudade).
-    /// 0 = só o parentesco conta; 0,6 = quem não sentia nada por ela sente 40% do luto do parentesco, quem mais a queria sente 160%.</summary>
+    /// 0 = só o parentesco conta; 0,6 = quem não sentia nada por ela sente 40% do luto do parentesco, quem mais a queria sente 160%.
+    /// Nulo = 0: é o mundo salvo antes da regra; o novo nasce com 0,6 (<see cref="Default"/>).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? GriefByAffection { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public double GriefByAffectionOrDefault => GriefByAffection ?? 0.6;
+    public double GriefByAffectionOrDefault => GriefByAffection ?? 0;
 
     /// <summary>#146: afeto (0..100) em que o luto da família é o do parentesco (a média entre parentes da vila, medida: 69).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -182,19 +183,21 @@ public sealed record PsycheRules
     [System.Text.Json.Serialization.JsonIgnore]
     public GossipRules GossipOrDefault => Gossip ?? GossipRules.Default;
 
-    /// <summary>#163: os vieses da decisão. Nulo = <see cref="BiasRules.Default"/> (e fora do snapshot).</summary>
+    /// <summary>#163: os vieses da decisão. Nulo = desligado: é o mundo salvo antes da regra, que segue como era. O mundo novo nasce com <see cref="BiasRules.Default"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonConverter(typeof(OnlyWhatDiffers<BiasRules>))]
     public BiasRules? Biases { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public BiasRules BiasesOrDefault => !Enabled ? BiasRules.Disabled : Biases ?? BiasRules.Default;
+    public BiasRules BiasesOrDefault => Enabled ? Biases ?? BiasRules.Disabled : BiasRules.Disabled;
 
-    /// <summary>#150: como a personalidade nasce, amadurece, muda com a vida e o que cada traço faz sozinho. Nulo = <see cref="PersonalityRules.Default"/> (e fora do snapshot).</summary>
+    /// <summary>#150: como a personalidade nasce, amadurece, muda com a vida e o que cada traço faz sozinho. Nulo = desligado: é o mundo salvo antes da regra, que segue como era. O mundo novo nasce com <see cref="PersonalityRules.Default"/>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonConverter(typeof(OnlyWhatDiffers<PersonalityRules>))]
     public PersonalityRules? Personality { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
-    public PersonalityRules PersonalityOrDefault => !Enabled ? PersonalityRules.Disabled : Personality ?? PersonalityRules.Default;
+    public PersonalityRules PersonalityOrDefault => Enabled ? Personality ?? PersonalityRules.Disabled : PersonalityRules.Disabled;
 
     public IReadOnlyDictionary<LifeEventKind, LifeEventImpact> Impacts { get; init; } = DefaultImpacts;
 
@@ -235,7 +238,8 @@ public sealed record PsycheRules
             [LifeEventKind.KinAssaulted] = new(75, Grief: 0.3, Fear: 0.3, Anger: 0.9),
         };
 
-    public static PsycheRules Default { get; } = new();
+    /// <summary>A mente do mundo novo. As regras que chegaram depois vêm escritas: assim o arquivo que não as tem reabre sem elas (#163, #146, #150).</summary>
+    public static PsycheRules Default { get; } = new() { Biases = BiasRules.Default, GriefByAffection = 0.6, Personality = PersonalityRules.Default };
 
     public static PsycheRules Disabled { get; } = new() { Enabled = false, SocializeNeedsCompany = false };
 

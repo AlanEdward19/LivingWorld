@@ -75,8 +75,13 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         foreach (var body in t.Bodies)
         {
             Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, body.Id, $"p{body.Id.Value}").IsSuccess);
-            for (int i = 0; i < 3; i++) PossessionWitness.OnOrder(t.World, t.Ctx, body, 100);
+            ActStrange(t, body);
         }
+    }
+
+    private static void ActStrange(Town t, Npc body)
+    {
+        for (int i = 0; i < 3; i++) PossessionWitness.OnOrder(t.World, t.Ctx, body, 100);
     }
 
     /// <summary>Anda de hora em hora até <paramref name="done"/> (quem chama ou quem trata pode estar dormindo ou longe agora).</summary>
@@ -464,9 +469,11 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
     {
         var t = Build(2, Rite with { SuccessBase = 1 });
         var body = t.Bodies[0];
-        // antes de alguém estranhar não há o que recusar; depois, quem trata pode sair na mesma hora
+        // sem ritual não há o que recusar, com a pessoa já possuída; estranhada, quem trata pode sair na mesma hora (os vizinhos passam mais tempo juntos)
+        Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, body.Id, "p").IsSuccess);
         Assert.False(PlayerInteractions.Interact(t.World, t.Ctx, body, PlayerRite.Kind, body.Id.Value, PlayerRite.RefuseVerb).IsSuccess);
-        Possess(t);
+        ActStrange(t, body);
+        Assert.Equal(t.World.Possession?.Rites is { Count: > 0 }, PlayerInteractions.Offers(t.World, body).Any(o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb)));
         Until(t, () => Holding(t));
         Assert.Contains(PlayerInteractions.Offers(t.World, body), o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb));
         Assert.Contains("começou o ritual", PlayerRite.NoteFor(t.World, body)!.Text);

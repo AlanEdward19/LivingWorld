@@ -71,6 +71,7 @@ internal static partial class Aspirations
             ExtraHours = type.ExtraHours,
             EventId = evt,
             Dropped = state.Dropped,
+            Stay = state.Stay,
         });
     }
 
@@ -81,12 +82,14 @@ internal static partial class Aspirations
         ctx.LogEvent(WorldEventKind.AspirationEnded,
             $"{npc.Id.Value}|{state.Id}|{outcome}|{cause}|{(now - state.SinceTick) / world.Calendar.HoursPerDay}", sourceSystem: SystemName, causeEventId: state.EventId);
         if (catalog.PersonalityShift > 0 && outcome != "changed")
-        {
-            int ambition = Math.Clamp(npc.Personality.Ambition + (outcome == "achieved" ? catalog.PersonalityShift : -catalog.PersonalityShift), 0, 100);
-            npc.ImprintPersonality(npc.Personality with { Ambition = ambition });
-        }
+            PersonalityMechanic.Live(npc, world.NeedsRules.Psyche.PersonalityOrDefault, // #150: marca da vida, no mesmo teto: não vira de nascença nem passa aos filhos
+                new LivingWorld.Domain.Population.TraitShift(Ambition: outcome == "achieved" ? catalog.PersonalityShift : -catalog.PersonalityShift), 1);
         long rest = (long)catalog.RestMonths * world.Calendar.HoursPerMonth;
-        npc.SetAspiration(new AspirationState(now + Math.Max(rest, Period(world, catalog))) { Dropped = outcome == "abandoned" ? state.Id : state.Dropped });
+        npc.SetAspiration(new AspirationState(now + Math.Max(rest, Period(world, catalog)))
+        {
+            Dropped = outcome == "abandoned" ? state.Id : state.Dropped,
+            Stay = state.Stay, // o que ela já fez a mais entra na próxima folha
+        });
     }
 
     /// <summary>Quem partiu para fora do mundo simulado querendo partir chegou aonde queria: o desfecho entra antes de ela sair.</summary>

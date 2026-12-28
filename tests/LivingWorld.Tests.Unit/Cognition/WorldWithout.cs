@@ -39,9 +39,10 @@ internal static class WorldWithout
     /// <summary>A mente padrão sem <paramref name="rule"/> e sem as que vieram depois: para quem compara com uma vila gravada antes delas.</summary>
     public static PsycheRules Off(string rule) => Gone(rule).Aggregate(ScenarioRunner.DefaultNeedsRules.Psyche, (p, r) => r.Off(p));
 
-    /// <summary>Tira do mundo os blocos que não existiam: o hash passa a ser comparável com o daquele tempo.</summary>
-    public static void Strip(WorldState world, string rule) =>
-        world.NeedsRules = world.NeedsRules with { Psyche = Gone(rule).Aggregate(world.NeedsRules.Psyche, (p, r) => r.Strip(p)) };
+    /// <summary>Tira do mundo os blocos que não existiam, e os das regras de antes, que o arquivo daquele tempo não escrevia (o bloco ausente era o padrão): o hash passa a ser
+    /// comparável com o daquele tempo. Vale só para a conta final: o mundo já viveu com cada regra como ela estava.</summary>
+    public static void Strip(WorldState world) =>
+        world.NeedsRules = world.NeedsRules with { Psyche = InOrder.Aggregate(world.NeedsRules.Psyche, (p, r) => r.Strip(p)) };
 
     /// <summary>90 dias da vila padrão com história, sem <paramref name="rule"/> e sem as que vieram depois.</summary>
     private static Dictionary<int, string> Hashes(string rule)
@@ -56,7 +57,7 @@ internal static class WorldWithout
                     DyingInSight = null,
                     Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
                 };
-            Strip(world, rule);
+            Strip(world);
             return WorldSnapshot.CanonicalHash(world);
         });
     }
@@ -85,9 +86,17 @@ internal static class WorldWithout
 
     public static void MatchesBefore(string rule) => BaselineFixture.AssertMatches(BaselinesDir, $"world-without-{rule}", Hashes(rule));
 
-    /// <summary>Só com <c>LW_RECORD_WORLD_WITHOUT=1</c>, à mão. Quem mudar o mundo confere antes que a mudança também vale com a regra desligada.</summary>
+    /// <summary>Só a regra nomeada (<c>LW_RECORD_WORLD_WITHOUT=biases</c>), à mão, e com o código de antes dela. A da conversa nunca: o código de antes dela não existe mais, e gravada
+    /// daqui ela se compararia com ela mesma. O "1" de antes gravava todas de uma vez; agora é recusado.</summary>
     public static void RecordIfRequested(string rule)
     {
-        if (Environment.GetEnvironmentVariable("LW_RECORD_WORLD_WITHOUT") == "1") BaselineFixture.Record(BaselinesDir, $"world-without-{rule}", Hashes(rule));
+        if (ShouldRecord(rule, Environment.GetEnvironmentVariable("LW_RECORD_WORLD_WITHOUT"))) BaselineFixture.Record(BaselinesDir, $"world-without-{rule}", Hashes(rule));
+    }
+
+    internal static bool ShouldRecord(string rule, string? asked)
+    {
+        if (string.IsNullOrEmpty(asked)) return false;
+        string[] allowed = [.. InOrder.Select(r => r.Rule).Where(r => r != "gossip")];
+        return allowed.Contains(asked) ? asked == rule : throw new InvalidOperationException($"LW_RECORD_WORLD_WITHOUT={asked}: diga uma regra: {string.Join(", ", allowed)}");
     }
 }

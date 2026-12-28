@@ -129,6 +129,7 @@ public sealed partial class WorldState
         returned.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
+        _relationships.ForgetPerson(returned.Id); // quem o conhece aponta para o corpo que ficou para trás
         Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
         AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();

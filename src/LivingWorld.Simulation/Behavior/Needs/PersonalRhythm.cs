@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cognition.Aspirations;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
@@ -163,7 +164,7 @@ internal static class PersonalRhythm
     {
         if (world.ActionCatalog.Rhythm is not { } r) return null;
         bool called = npc.Invitation is not null && npc.ControlledAction is null;
-        bool lasts = npc.Aspiration is { ExtraHours: > 0 } || FollowsTheLight(world, npc);
+        bool lasts = ExtraOf(npc) > 0 || FollowsTheLight(world, npc);
         if (!called && !lasts) return null;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         ref var plan = ref PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
@@ -303,7 +304,7 @@ internal static class PersonalRhythm
         long sleepStart = asleep ? (fine ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H) : 0;
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
-        int extra = npc.Aspiration?.ExtraHours ?? 0; // #148
+        int extra = ExtraOf(npc); // #148
         bool reaping = SocialDays.Reaping(world, npc);
         long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
         // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
@@ -449,10 +450,53 @@ internal static class PersonalRhythm
         return r.DayLabour;
     }
 
-    /// <summary>#148: quanto o dia de trabalho dela rende a mais que o turno do lugar, por ficar <c>ExtraHours</c> no posto (1 = o turno).</summary>
-    internal static double LongerDay(WorldState world, Npc npc) =>
-        npc.Aspiration is { ExtraHours: > 0 and var extra } && world.ActionCatalog.Rhythm is { } r && ShiftOf(world, npc, r, npc.Profession) is { Hours: > 0 } shift
-            ? 1 + extra / (double)shift.Hours : 1;
+    /// <summary>#148: as horas a mais que ela quer ficar no posto. O corpo conduzido não fica por vontade dela: a hora é de quem conduz.</summary>
+    internal static int ExtraOf(Npc npc) => npc.ControllerId is null ? npc.Aspiration?.ExtraHours ?? 0 : 0;
+
+    /// <summary>#148: conta o que ela já ficou no posto além do turno, no trabalho em curso (no despertar que ela já teria). Quem saiu na hora, faltou ou foi chamado à festa
+    /// não conta nada.</summary>
+    internal static void CountStay(WorldState world, Npc npc, LifeStage stage, long nowMs)
+    {
+        if (ExtraOf(npc) is not (> 0 and var extra) || npc.CurrentAction != ActionType.Work || npc.Employer is not { } post || world.ActionCatalog.Rhythm is not { } r
+            || world.FindWorkplace(post) is not { } place || npc.CurrentLocation != place.Location) return;
+        long start = world.FineTime ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H;
+        ref var plan = ref PlanOf(world, npc, r, npc.Profession == ProfessionType.None ? null : npc.Profession, stage, FloorHour(start));
+        long stayed = 0;
+        for (int i = 0; i < Days && stayed == 0; i++)
+        {
+            if (plan.Day[i].WorkEnd == Never) continue;
+            long end = plan.MsOf(plan.Day[i].WorkEnd);
+            stayed = Math.Max(0, Math.Min(nowMs, end) - Math.Max(Math.Max(start, end - extra * H), npc.Aspiration!.Stay?.UntilMs ?? 0));
+        }
+        if (stayed == 0) return;
+        long dayMs = world.Calendar.HoursPerDay * H;
+        var had = npc.Aspiration!.Stay is { } known && known.Post == post.Value ? known : new ExtraStay(post.Value, 0, 0, 0);
+        npc.SetAspiration(npc.Aspiration with { Stay = new ExtraStay(post.Value, nowMs, had.UnpaidMs + stayed, had.UntilMs / dayMs == nowMs / dayMs ? had.LastMs + stayed : stayed) });
+    }
+
+    /// <summary>#148: quanto o trabalho dela de hoje rende a mais que o turno do lugar, pelo que ela ficou no último dia de trabalho (1 = o turno).</summary>
+    internal static double LongerDay(WorldState world, Npc npc)
+    {
+        if (npc.Aspiration?.Stay is not { } stay || stay.Post != npc.Employer?.Value || world.ActionCatalog.Rhythm is not { } r
+            || ShiftOf(world, npc, r, npc.Profession) is not { Hours: > 0 } shift) return 1;
+        long today = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay, last = today - 1;
+        while (last > today - 3 && Rests(world, npc, r, shift, last)) last--; // depois da folga vale a véspera dela
+        return stay.UntilMs / (world.Calendar.HoursPerDay * H) >= last ? 1 + stay.LastMs / (double)(shift.Hours * H) : 1;
+    }
+
+    /// <summary>#148: quanto a folha deste mês sobe pelas horas a mais que ela fez: a hora vale o que vale a hora do turno (1 = nenhuma).</summary>
+    internal static double PaidStay(WorldState world, Npc npc)
+    {
+        if (npc.Aspiration?.Stay is not { UnpaidMs: > 0 } stay || stay.Post != npc.Employer?.Value || world.ActionCatalog.Rhythm is not { } r
+            || ShiftOf(world, npc, r, npc.Profession) is not { Hours: > 0 } shift) return 1;
+        long today = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        int week = world.Calendar.DaysPerWeek, works = 0;
+        for (int d = 0; d < week; d++) if (!Rests(world, npc, r, shift, today - d)) works++;
+        return 1 + stay.UnpaidMs / (shift.Hours * H * Math.Max(1.0, world.Calendar.DaysPerMonth * works / (double)week));
+    }
+
+    private static bool Rests(WorldState world, Npc npc, LivingRhythmRules r, RhythmShift shift, long day) =>
+        shift.RestWeekdays.Contains(world.Calendar.WeekdayOf(day)) || SocialDays.Closed(r.Calendar, world.Calendar, day, npc.Culture.Id, reaping: false);
 
     private static double ShiftStart(RhythmShift shift, double sunrise, double chrono) =>
         (shift.FromSunrise ? sunrise + shift.StartHour : shift.StartHour) + Math.Clamp(chrono, -shift.FlexHours, shift.FlexHours);

@@ -42,8 +42,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) |
 | Extração: a madeira sai aos poucos de uma árvore que é estado finito do mundo; jogador e NPC usam a mesma fonte (#243) | [extraction.md](domain/extraction.md) |
 | Quanto detalhe simular por região, agregação, materialização de NPC | [simulation-lod.md](domain/simulation-lod.md) |
-| Identidade, atributos, personalidade, necessidades, habilidades | [npc.md](domain/npc.md) |
-| Decisão do NPC no dia a dia (utility AI, rotina, objetivos) | [behavior.md](domain/behavior.md) |
+| Identidade, atributos, necessidades, habilidades; a personalidade que amadurece e muda com a vida (#150); as necessidades de dentro como dado (#147) | [npc.md](domain/npc.md) · [personality.md](domain/personality.md) · [inner-needs.md](domain/inner-needs.md) |
+| Decisão do NPC no dia a dia (utility AI, rotina); vieses (#163); o que cada um quer da vida (#148); folga, festa, costume e turno pela luz (#149) | [behavior.md](domain/behavior.md) · [decision-biases.md](domain/decision-biases.md) · [life-aspirations.md](domain/life-aspirations.md) · [social-calendar.md](domain/social-calendar.md) |
 | Doença de época, contágio, doente de cama, causas de morte | [disease.md](domain/disease.md) |
 | Relações, casamento, reprodução, hereditariedade, genoma | [genetics-and-family.md](domain/genetics-and-family.md) |
 | Hormônios, puberdade, ciclo, sexo fora da união, doença genética, contracepção | [hormones-and-reproduction.md](domain/hormones-and-reproduction.md) |

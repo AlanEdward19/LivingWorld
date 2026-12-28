@@ -18,7 +18,7 @@ public enum PriceSource : byte
 public readonly record struct KnownPrice(long Market, long Price, long SeenTick, long From);
 
 /// <summary>#163: os vieses da decisão. Todos os fatores valem 1 (ou 0, os termos) na pessoa mediana: o viés espalha as pessoas em volta do
-/// comportamento de antes, não desloca a média. Nulo em <see cref="PsycheRules"/> = <see cref="Default"/>. Fontes, a conferir na consulta
+/// comportamento de antes, não desloca a média. Nulo em <see cref="PsycheRules"/> = <see cref="Disabled"/>. Fontes, a conferir na consulta
 /// de cada número: desconto por idade (Steinberg et al. 2009), por pobreza (Haushofer &amp; Fehr 2014), por impulsividade e disciplina
 /// (Daly et al. 2009); aversão à perda (Tversky &amp; Kahneman 1992, mediana 2,25); hábito (Lally et al. 2010, mediana de 66 dias até o
 /// platô); gasto no dia do pagamento (Stephens 2003). Pesos sem número publicado são escolha do modelo.</summary>

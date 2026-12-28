@@ -887,6 +887,15 @@ public static class CareerWork
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
 
+    /// <summary>#148: quem parte da cidade larga o cargo: o turno em curso acaba ali, pago pelas horas feitas, e a vaga abre.</summary>
+    internal static void Quit(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is null) return;
+        CutAway(world, ctx, npc);
+        ledger.RemoveJob(npc.Id.Value);
+        world.CareersChanged();
+    }
+
     /// <summary>A falta do dia: o corpo não saiu a tempo. Desempenho zero conta como turno ruim; faltas seguidas demitem.</summary>
     public static void Absent(WorldState world, TickContext ctx, Npc npc, long nowMs)
     {

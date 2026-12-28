@@ -268,6 +268,55 @@ public class Aspirations148Tests
         Assert.Equal(11, Aspirations.Push(world, free, goal));
     }
 
+    /// <summary>A hora a mais só vale quando feita: numa vila em que todos querem ficar mais, quem ficou recebe por isso na folha e quem o jogador conduz, ou não ficou, recebe o do ofício.
+    /// Falha se a folha voltar a ler a vontade, e não o que a pessoa fez.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Only_the_extra_hours_that_were_worked_are_paid()
+    {
+        var (world, clock) = MenuWorlds.Load(Village, 3, EveryoneWants("master", t => { t["Target"] = 100; t["ExtraHours"] = 2; t["GiveUpYears"] = 100; }));
+        int hpd = world.Calendar.HoursPerDay;
+        clock.Run(world, 35 * hpd);
+        while (world.CurrentDate.TotalHours % world.Calendar.HoursPerMonth != 2) clock.Run(world, 1); // logo depois da folha
+        var hands = world.AliveNpcIndex.Alive.Where(n => n.Aspiration is { ExtraHours: 2 } && n.Employer is not null && world.EconomyRules.WageByProfession.ContainsKey(n.Profession.Id)).ToList();
+        Assert.True(hands.Count >= 4, $"{hands.Count}");
+        var driven = hands[0];
+        Assert.True(driven.Incarnate("quem-conduz").IsSuccess);
+        Assert.Equal(0, LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.ExtraOf(driven));
+        clock.Run(world, 20 * hpd);
+        double Factor(LivingWorld.Domain.Population.Npc n) => LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.PaidStay(world, n);
+        var stayed = hands.Where(n => n.IsAlive && n != driven && n.Employer is not null && n.Aspiration?.Stay is { UnpaidMs: > 0 }).ToList();
+        Assert.True(stayed.Count >= 2, $"{stayed.Count} ficaram");
+        Assert.All(stayed, n => Assert.InRange(Factor(n), 1.0001, 1.5));
+        Assert.Equal(1, Factor(driven));
+
+        // a mesma pessoa, com a mesma vontade, que não ficou: o salário do ofício
+        var one = stayed[0];
+        var place = world.FindWorkplace(one.Employer!.Value)!;
+        long Wage() => LivingWorld.Simulation.Economy.Labor.Payroll.Due(world, place).Single(d => d.Npc == one).Wage.Amount;
+        long with = Wage();
+        one.SetAspiration(one.Aspiration! with { Stay = null });
+        Assert.True(with > Wage(), $"{with} com as horas, {Wage()} só com a vontade");
+
+        while (world.CurrentDate.TotalHours % world.Calendar.HoursPerMonth != 2) clock.Run(world, 1);
+        Assert.All(stayed.Where(n => n.IsAlive && n.Aspiration?.Stay is not null), n => Assert.True(n.Aspiration!.Stay!.UnpaidMs < 24 * 3_600_000L, "a folha não zerou a conta")); // pagas, não voltam
+    }
+
+    /// <summary>A marca que a vontade ganha ou perdida deixa é da vida, não de nascença: fica na deriva, com o teto dela, e os filhos herdam o que a pessoa trouxe ao nascer.</summary>
+    [Fact]
+    public void What_an_ambition_leaves_is_a_mark_of_life_and_not_of_birth()
+    {
+        var probe = AspirationProbe.Load(Village, 5, EveryoneWants("savings", t => { t["Target"] = 0.01; t["GiveUpYears"] = 0.1; }));
+        foreach (var npc in probe.World.AliveNpcIndex.Alive) npc.TryDebitWallet(npc.Wallet);
+        var born = probe.World.AliveNpcIndex.Alive.ToDictionary(n => n.Id.Value, n => n.Nature.Ambition);
+        probe.Clock.Run(probe.World, 100 * probe.World.Calendar.HoursPerDay);
+        var marked = probe.Events.Where(e => e.Kind == WorldEventKind.AspirationEnded && e.Payload.Contains("|achieved|", StringComparison.Ordinal))
+            .Select(e => probe.World.FindNpc(new NpcId(long.Parse(e.Payload.Split('|')[0])))!).Where(n => n.IsAlive && born.ContainsKey(n.Id.Value)).Distinct().ToList();
+        Assert.NotEmpty(marked);
+        Assert.True(marked.Count(n => n.Personality.Ambition > n.Nature.Ambition) > marked.Count / 2); // outra marca da vida pode ter puxado para baixo
+        Assert.All(marked, n => Assert.Equal(born[n.Id.Value], n.Nature.Ambition));
+    }
+
     /// <summary>Ninguém pesa a vida fora do despertar que já teria: quem não desperta segue com a data da revisão vencida, sem estado novo.</summary>
     [Fact]
     public void Nobody_weighs_their_life_outside_their_own_waking()

@@ -19,7 +19,7 @@ public class BiasMeetsOthersTests
     private static (WorldState World, Npc Npc) Loose(BiasRules? biases = null, PersonalityRules? traits = null)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases ?? BiasRules.Default, Personality = traits } });
+        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = biases ?? BiasRules.Default, Personality = traits ?? PersonalityRules.Default } });
         clock.Run(world, 24 * 10);
         var home = world.Npcs.First(n => n.IsAlive && n.Household is not null);
         var temper = Personality.Create(50, 50, 10, 20, 80, 90, 50, 50, 90, 90).Value!;

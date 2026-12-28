@@ -117,5 +117,5 @@ public class EmotionArchitectureTests
         SavedWorld.OpensWithout((world, _) => world.NeedsRules = world.NeedsRules with
         {
             Psyche = world.NeedsRules.Psyche with { GriefByAffection = 0.6, GriefReferenceAffection = 70 },
-        }, "NeedsRules.Psyche.GriefByAffection", "NeedsRules.Psyche.GriefReferenceAffection");
+        }, p => p with { GriefByAffection = null }, "NeedsRules.Psyche.GriefByAffection", "NeedsRules.Psyche.GriefReferenceAffection");
 }

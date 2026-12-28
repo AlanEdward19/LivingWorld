@@ -82,7 +82,7 @@ public static partial class InnerNeeds
             case NeedState.Skill: return npc.Skills.Best() / Math.Max(1, LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.Cap);
             case NeedState.Owner: return npc.Employer is { } employer && world.FindWorkplace(employer)?.Owner == npc.Id ? 1 : 0;
             case NeedState.Respect: return RespectFor(world, npc);
-            case NeedState.Employed: return npc.Employer is null ? 0 : 1;
+            case NeedState.Employed: return npc.Employer is null && world.Careers?.JobOf(npc.Id.Value) is null ? 0 : 1; // o cargo do livro de carreiras também é emprego
             case NeedState.Parent: return HasChildAtHome(world, npc) ? 1 : 0;
             case NeedState.Retired: return HouseholdCare.IsRetired(world, npc.Id) ? 1 : 0;
             case NeedState.Grandparent: return HasYoungAtHome(world, npc, grandchild: true) ? 1 : 0;

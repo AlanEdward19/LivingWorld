@@ -35,7 +35,7 @@ o bloco nada novo é lido nem gravado. Os dois ao mesmo tempo só valem se disse
 | `safety` | casa, despensa cheia | medo, mal sofrido, fome lembrada, sem-teto | fica em casa, longe de quem lhe fez mal, guarda mais comida |
 | `belonging` | conversar (mais com os seus), família, amigos, estar no largo | tempo | conversa mais, com os seus |
 | `esteem` | trabalho, ofício, ser dono, respeito | vergonha | aparece no largo e na casa de conhecidos |
-| `purpose` | trabalho (um dia de turno cobre o dia), filhos em casa | tempo | sai de casa: falta sobretudo a quem não tem emprego |
+| `purpose` | trabalho (um dia de turno cobre o dia), filhos em casa | tempo | sai de casa: falta sobretudo a quem não tem emprego (o cargo de carreira conta) |
 | `rest` | dormir, ficar parado (mais em casa) | trabalho | descansa depois do turno; exausto, pode perder o dia |
 | `leisure` | largo, passeio, conversa | tempo | procura gente, vai ao largo ou passear e não repete o que acabou de fazer; em casa, não troca a conversa por ficar parado |
 

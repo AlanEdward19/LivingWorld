@@ -1,5 +1,7 @@
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Performance;
@@ -37,6 +39,34 @@ public class KnownPeopleTests
         Check(world);
         clock.Run(world, 24);
         Check(world);
+    }
+
+    /// <summary>Quem volta de outro mundo é outro objeto com o mesmo id: quem já tinha a pessoa do outro lado à mão passa a ver a que voltou, e o mundo que seguiu é o que foi salvo e
+    /// reaberto. Falha sem o <c>ForgetPerson</c> de <c>ReplaceAwayNpc</c>.</summary>
+    [Fact]
+    public void Who_returns_from_another_world_is_the_one_others_see_and_the_world_goes_on_as_if_reopened()
+    {
+        var (home, clock) = MenuWorlds.Load("vila-pequena", 5);
+        var (away, _) = MenuWorlds.Load("vila-pequena", 6);
+        clock.Run(home, 3 * 24 + 12);
+        foreach (var world in new[] { home, away }) world.UseMultiverse(new());
+        Check(home);
+        var one = home.AliveNpcIndex.Alive.First(n => n.Household is not null && home.AliveNpcIndex.Alive.Count(o => home.Relationships.ContainsKey(new(o.Id, n.Id))) > 2);
+        var trip = Crossing.Leave(home, Ctx(home), one, away.Seed);
+        var there = Crossing.Arrive(away, Ctx(away), trip);
+        Crossing.Settle(home, trip.CrossingId);
+        var back = Crossing.Arrive(home, Ctx(home), Crossing.Leave(away, Ctx(away), there, home.Seed));
+        Assert.Equal(one.Id, back.Id);
+        Assert.NotSame(one, back);
+        Check(home);
+
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(home));
+        var (_, again) = MenuWorlds.Load("vila-pequena", 5);
+        clock.Run(home, 5 * 24);
+        again.Run(reopened, 5 * 24);
+        Assert.Equal(WorldSnapshot.CanonicalHash(home), WorldSnapshot.CanonicalHash(reopened));
+
+        static TickContext Ctx(WorldState world) => new(world, world.Rng, world.Scheduler);
     }
 
     private static void Like(Relationship relationship, double affection) => relationship.CopyAxesFrom(Relationship.FromAxes(0, affection, 0, 0, 0));

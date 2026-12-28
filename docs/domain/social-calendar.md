@@ -27,7 +27,10 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **Costume** (`Customs.Call`): o casamento, a morte e o nascimento chamam os da casa e os parentes de primeiro grau, depois quem gosta deles
   (`MinAffection`), depois os vizinhos (`NeighborCells`), até `MaxGuests`. Criança não é chamada (vai quem a leva). Cada um guarda `Npc.Invitation`; na hora
   marcada a rotina é estar lá e conversar: o turno em curso acaba na hora do costume, e a obra, o gosto de ficar no posto e o que falta por dentro esperam.
-  O velório do menu é às 14 h: quem vai perde o fim da jornada, não o dia. Quem já tem convite na mesma hora não é chamado de novo.
+  O velório do menu é às 14 h: quem vai perde o fim da jornada, não o dia. Cada um vai a um costume por dia e guarda os
+  dos dias seguintes (`Invitation.Next`); o velório de um dos seus toma o lugar da festa de outro no mesmo dia.
+- **Sem motivo não há festa** (`Customs.CallOff`): o convite guarda quem é celebrado (`Of`, `With`). Se o noivo ou a criança morre, parte ou é banido, a festa cai para
+  todos, e também a proposta que alguém conduzido ainda não respondeu; o velório fica. No dia seguinte ao costume o convite sai do arquivo salvo.
 - **Quem não pode ir**: o preso, o cativo, quem está fora do mundo, de cama, de resguardo ou depende de cuidado não é chamado a outra casa, e o convite de quem
   ficou assim depois não o move. O que é na casa dele não pede sair dela.
 - **Quem um jogador conduz** recebe o convite como proposta ([player-choices.md](player-choices.md)): sem o sim não há convite, e com ele quem anda é o jogador.
@@ -37,14 +40,16 @@ Tudo opcional: sem os blocos (ou com o calendário vazio) o mundo é byte a byte
 - **Mutirão** ([build-works.md](build-works.md)): com folga semanal no calendário, a casa se levanta nela, todos juntos, com até `Builders` (12 no menu)
   parentes e vizinhos além dos de sempre; a família da casa guarda também o dia de semana que já tirava para a obra (quem lavra dá mais um dia por semana na
   entressafra, como antes). Sem calendário, o dia de cada um sai do id. Ninguém larga um dia de turno por ele na semeadura nem na ceifa.
+- **A folga fecha o posto, não a cura nem a guarda**: a guarda ([crime-and-justice.md](crime-and-justice.md)) é o número de guardas vivos e não tem expediente; o parto
+  e a ferida não esperam um posto aberto; o acamado tem alguém em casa em 60% das horas do dia na folga e em 61% no dia comum (`RestDayCareTests`).
 - **A colheita segue a luz** (AD-180): o rendimento por hora já era escalado pela luz do dia, então a jornada nova não muda a conta da terra.
 
 ## Histórico
 `CustomCalled` (`npcId|costume|chamados|tick|x|y`), com causa no casamento, na morte ou no nascimento. Significância baixa: o fato que fica é o que convocou.
 
 ## Custo
-Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. A lista dos dias de hoje é calculada uma vez por dia; a busca de
-convidados corre só no fato que convoca.
+Nenhum despertar novo: os limites do dia entram nas bordas do plano que a pessoa já faz. O pico de despertares num tick é um terço menor do que com todos no mesmo relógio. A lista dos dias de hoje é calculada uma vez por dia; a busca de
+convidados corre só no fato que convoca: 100 mortes num dia, em 1.000 pessoas, somam 1,5 ms. Perguntar se a roça está madura custa 15 ns.
 
 ## De quem é o calendário
 Decidido pela orquestração, por delegação do dono, reversível: o calendário é do período, e a cultura pode ter dias próprios (`CultureIds`); o povo que se separa

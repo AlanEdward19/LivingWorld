@@ -15,6 +15,8 @@ public sealed class RoutineProbe : IWorldEventSink
     {
         public int Month, DateOfMonth, Weekday, Adults, SquarePeak, DeparturePeak;
         public double WorkHours, SquareHours, SocialHours, HelpHours;
+        /// <summary>#149: despertares do dia por pessoa viva, e os da hora mais cheia.</summary>
+        public double Wakes, WakePeak;
         public long Produced;
     }
 
@@ -74,7 +76,11 @@ public sealed class RoutineProbe : IWorldEventSink
             worked.Clear();
             for (int h = 0; h < hpd; h++)
             {
+                long woke = world.WakeCounters.Wakes;
                 clock.Run(world, 1);
+                double wakes = (world.WakeCounters.Wakes - woke) / (double)Math.Max(1, world.AliveNpcIndex.Alive.Count);
+                row.Wakes += wakes;
+                row.WakePeak = Math.Max(row.WakePeak, wakes);
                 foreach (var work in world.Ground?.Builds ?? [])
                 {
                     row.HelpHours += work.HoursByHelpers - helped.GetValueOrDefault(work.Id);

@@ -84,7 +84,7 @@ public sealed class EmigrationSystem : ISimulationSystem
     internal static bool MayLeave(WorldState world, EmigrationRules rules, Npc npc, WorldDate now, bool leavesJob = false)
     {
         if (world.IsHeld(npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) return false; // #165/#151: nem o preso nem quem depende de cuidado
-        if (npc.Service is not null || (npc.Employer is not null && !leavesJob) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
+        if (npc.Service is not null || (!leavesJob && (npc.Employer is not null || world.Careers?.JobOf(npc.Id.Value) is not null)) || npc.CourtingWith is not null || npc.PregnantUntil is not null) return false;
         int age = npc.AgeYears(now);
         if (age < rules.MinAgeYears || age > rules.MaxAgeYears) return false;
         if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult) return false;
@@ -134,7 +134,9 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// <summary>Parte para outra cidade do mundo: casa própria de um só, levando o dinheiro, e a viagem da migração.</summary>
     internal static void MoveTo(WorldState world, TickContext ctx, Npc npc, CityId destination)
     {
-        QuitJob(world, npc);
+        QuitJob(world, ctx, npc);
+        EstateSystem.HandOverShops(world, npc, destination);
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149: a festa dele não acontece sem ele
         LeaveHome(world, ctx, npc);
         SoloHousehold.Found(world, npc).BeginRelocation(destination);
         npc.SetCurrentAction(ActionType.Travel, ctx.CurrentTick);
@@ -145,12 +147,12 @@ public sealed class EmigrationSystem : ISimulationSystem
     /// que tivesse com alguém acaba; a vaga na casa se fecha. A moeda do mundo não muda.</summary>
     internal static void LeaveWorld(WorldState world, TickContext ctx, Npc npc)
     {
-        QuitJob(world, npc);
+        QuitJob(world, ctx, npc);
         LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnLeavingWorld(world, ctx, npc); // #148
-        long savings = npc.Wallet.Amount;
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149
         var keeper = Keeper(world, npc);
-        if (savings > 0 && keeper is not null && npc.TryDebitWallet(new Money(savings)).IsSuccess)
-            keeper.CreditWallet(new Money(savings));
+        EstateSystem.Forfeit(world, ctx, npc, keeper, bundle: npc.Wallet.Amount); // paga o que deve, a oficina passa adiante como na morte e o dinheiro fica com quem ele deixa; sem ninguém, vai com ele
+        if (world.TenureOn) LivingWorld.Simulation.Economy.Tenure.TitleEstate.Settle(world, ctx, npc, npc.Id.Value, "partida"); // #171: a casa, a terra e a cota também
         if (npc.Union?.AffairWith is { } lover && world.FindNpc(new NpcId(lover)) is { Union: { } theirs } other && theirs.AffairWith == npc.Id.Value)
             other.SetUnion(theirs with { AffairWith = null });
 
@@ -167,9 +169,10 @@ public sealed class EmigrationSystem : ISimulationSystem
         }
     }
 
-    /// <summary>#148: larga o emprego para partir (só quem queria viver noutro lugar tem um).</summary>
-    private static void QuitJob(WorldState world, Npc npc)
+    /// <summary>#148: larga o emprego para partir (só quem queria viver noutro lugar tem um), o do posto e o cargo do livro de carreiras.</summary>
+    private static void QuitJob(WorldState world, TickContext ctx, Npc npc)
     {
+        LivingWorld.Simulation.Careers.CareerWork.Quit(world, ctx, npc);
         if (npc.Employer is not { } job) return;
         world.FindWorkplace(job)?.Fire(npc.Id);
         npc.Fire();

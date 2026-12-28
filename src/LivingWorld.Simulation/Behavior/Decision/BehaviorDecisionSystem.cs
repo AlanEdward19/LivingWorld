@@ -207,8 +207,10 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
             if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
+            if (npc.Invitation is not null) Customs.Expire(world, npc, now); // #149
             if (!possessed)
             {
+                if (npc.Aspiration is { ExtraHours: > 0 }) PersonalRhythm.CountStay(world, npc, stage, nowMs); // #148: antes de a vontade ou a ação mudar
                 LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnWake(world, ctx, npc, stage, _skillsRules, now); // #148: de tempos em tempos pesa o que quer da vida
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
             }

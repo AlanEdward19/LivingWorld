@@ -259,14 +259,21 @@ internal static class LifeOfferActs
                 _ => $"Você foi chamado ao batizado na família de {who}.",
             },
             $"É {when}, às {call.FromTick % world.Calendar.HoursPerDay} h, {where}. Se aceitar, vá até lá na hora: o corpo não sai sem você.",
-            subject: call.EventId, place: string.Create(CultureInfo.InvariantCulture, $"{call.Kind}|{call.X}|{call.Y}|{call.FromTick}|{call.ToTick}"), untilTick: Math.Max(call.FromTick, now + 1));
+            subject: call.EventId, place: string.Create(CultureInfo.InvariantCulture, $"{call.Kind}|{call.X}|{call.Y}|{call.FromTick}|{call.ToTick}|{call.Of}|{call.With}"), untilTick: Math.Max(call.FromTick, now + 1));
     }
 
     private static Invitation InvitationOf(LifeOffer offer)
     {
         string[] f = offer.Place!.Split('|');
         long N(int i) => long.Parse(f[i], CultureInfo.InvariantCulture);
-        return new Invitation(Enum.Parse<CustomKind>(f[0]), (int)N(1), (int)N(2), N(3), N(4), offer.Subject);
+        return new Invitation(Enum.Parse<CustomKind>(f[0]), (int)N(1), (int)N(2), N(3), N(4), offer.Subject, N(5), N(6));
+    }
+
+    /// <summary>#149: a festa de <paramref name="gone"/> não vai mais acontecer: a proposta de ir a ela sai da mesa.</summary>
+    internal static void WithdrawCustom(WorldState world, long gone)
+    {
+        if (world.LifeOffers is { Open.Count: > 0 } book && book.Open.Exists(o => o.Kind == Custom && InvitationOf(o).Needs(gone)))
+            world.LifeOfferBook().Open.RemoveAll(o => o.Kind == Custom && InvitationOf(o).Needs(gone));
     }
 
     // ---------------------------------------------------------------- respostas
@@ -350,7 +357,7 @@ internal static class LifeOfferActs
                 LifeOffers.Agree(world, npc, Idea, null, offer.Subject, 0, now + 2L * world.Calendar.HoursPerMonth);
                 return null;
             case Custom:
-                npc.Invite(InvitationOf(offer));
+                LivingWorld.Simulation.Behavior.Needs.Customs.Accept(world, npc, InvitationOf(offer));
                 return null;
             default:
                 return "proposta desconhecida";
@@ -390,7 +397,7 @@ internal static class LifeOfferActs
     internal static void Released(WorldState world, TickContext ctx, Npc npc, LifeOffer offer)
     {
         if (offer.Kind == Shotgun) Declined(world, ctx, npc, offer);
-        else if (offer.Kind == Custom) npc.Invite(InvitationOf(offer));
+        else if (offer.Kind == Custom) LivingWorld.Simulation.Behavior.Needs.Customs.Accept(world, npc, InvitationOf(offer));
     }
 
     private static string? Marry(WorldState world, TickContext ctx, Npc npc, Npc other)

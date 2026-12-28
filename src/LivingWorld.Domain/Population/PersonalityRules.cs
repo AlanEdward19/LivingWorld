@@ -26,7 +26,7 @@ public sealed record TraitShift(
 /// <summary>Um nó da curva de maturação: quanto o traço médio mudou, em pontos, desde os 18 anos até <paramref name="Age"/>.</summary>
 public readonly record struct MaturationNode(int Age, TraitShift Shift);
 
-/// <summary>#150: como a personalidade nasce, amadurece e muda com a vida. É dado do cenário; nulo = <see cref="Default"/> e fora do snapshot.
+/// <summary>#150: como a personalidade nasce, amadurece e muda com a vida. É dado do cenário; nulo = desligada (o mundo salvo antes dela).
 /// <see cref="Disabled"/> volta ao de antes: traço uniforme ao nascer, fixo depois (fora a marca do AD-138).
 /// <para>Fontes: o nascimento centrado segue o desvio dos inventários (BFI em adultos, 0,65–0,8 numa escala de 1 a 5, ou 16–20 em 100: Srivastava et al.
 /// 2003). A curva por idade segue a meta-análise de Roberts, Walton e Viechtbauer (2006) para os cinco grandes (d × desvio), Josef et al. (2016) para o gosto

@@ -4,7 +4,6 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -15,7 +14,8 @@ namespace LivingWorld.Simulation.Behavior.Needs;
 /// do corpo. Só o fato que convoca paga a busca; a decisão lê uma referência da pessoa.</summary>
 internal static class Customs
 {
-    public static void Call(WorldState world, TickContext ctx, CustomKind kind, Npc host, Npc? other, Household? home, long factId)
+    /// <param name="newborn">Quem se batiza: a festa é dele, e não dos pais que chamam.</param>
+    public static void Call(WorldState world, TickContext ctx, CustomKind kind, Npc host, Npc? other, Household? home, long factId, Npc? newborn = null)
     {
         if (world.ActionCatalog.Rhythm?.Calendar is not { Customs.Count: > 0 } calendar) return;
         SocialCustom? custom = null;
@@ -29,7 +29,9 @@ internal static class Customs
         var guests = new List<(int Rank, double Order, Npc Npc)>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.City != host.City || npc.Invitation is { } busy && busy.ToTick > from && busy.FromTick < from + custom.Hours) continue;
+            if (npc.City != host.City) continue;
+            // já chamado nesse dia; o velório de um dos seus vem antes da festa de outro
+            if (OnDay(npc, day, hpd) is { } had && !(kind == CustomKind.Funeral && had.Kind != CustomKind.Funeral && (Kin(npc, host) || home is not null && npc.Household == home.Id))) continue;
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child || !CanCome(world, npc, place)) continue;
             if (Kin(npc, host) || other is not null && Kin(npc, other) || home is not null && npc.Household == home.Id) { guests.Add((0, npc.Id.Value, npc)); continue; }
             double affection = Math.Max(AffectionOf(world, npc, host), other is null ? 0 : AffectionOf(world, npc, other));
@@ -42,10 +44,55 @@ internal static class Customs
         guests.Sort((a, b) => a.Rank != b.Rank ? a.Rank.CompareTo(b.Rank) : a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
         int count = Math.Min(guests.Count, custom.MaxGuests);
         long id = ctx.LogEvent(WorldEventKind.CustomCalled, $"{guests[0].Npc.Id.Value}|{kind}|{count}|{from}|{place.X}|{place.Y}", sourceSystem: "Customs", causeEventId: factId);
-        var invitation = new Invitation(kind, place.X, place.Y, from, from + custom.Hours, id);
+        var invitation = new Invitation(kind, place.X, place.Y, from, from + custom.Hours, id, (newborn ?? host).Id.Value, newborn is null ? other?.Id.Value ?? 0 : 0);
         for (int i = 0; i < count; i++)
             if (guests[i].Npc is { ControllerId: not null } driven) LivingWorld.Simulation.Players.LifeOfferActs.AskCustom(world, driven, invitation, host, home); // quem conduz decide se vai
-            else guests[i].Npc.Invite(invitation);
+            else Accept(world, guests[i].Npc, invitation);
+    }
+
+    private static Invitation? OnDay(Npc npc, long day, int hoursPerDay)
+    {
+        for (var at = npc.Invitation; at is not null; at = at.Next) if (at.FromTick / hoursPerDay == day) return at;
+        return null;
+    }
+
+    /// <summary>A pessoa vai: um costume por dia (o novo toma o lugar do que ela tinha nesse dia), do mais próximo ao mais distante.</summary>
+    internal static void Accept(WorldState world, Npc npc, Invitation invitation)
+    {
+        int hpd = world.Calendar.HoursPerDay;
+        npc.Invite(With(npc.Invitation));
+
+        Invitation With(Invitation? at) =>
+            at is null || invitation.FromTick / hpd < at.FromTick / hpd ? invitation with { Next = at }
+            : invitation.FromTick / hpd == at.FromTick / hpd ? invitation with { Next = at.Next }
+            : at with { Next = With(at.Next) };
+    }
+
+    /// <summary>Quem morreu ou partiu não é mais celebrado: a festa que era por causa dele cai, para os convidados e para a proposta que alguém conduzido ainda não
+    /// respondeu. O velório fica.</summary>
+    public static void CallOff(WorldState world, Npc gone)
+    {
+        if (gone.Invitation is not null) gone.Invite(null);
+        if (world.ActionCatalog.Rhythm?.Calendar is not { Customs.Count: > 0 }) return;
+        long id = gone.Id.Value;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+        {
+            bool celebrated = false;
+            for (var at = npc.Invitation; at is not null; at = at.Next) celebrated |= at.Needs(id);
+            if (celebrated) npc.Invite(Without(npc.Invitation, id));
+        }
+        LivingWorld.Simulation.Players.LifeOfferActs.WithdrawCustom(world, id);
+
+        static Invitation? Without(Invitation? at, long gone) => at is null ? null : at.Needs(gone) ? Without(at.Next, gone) : at with { Next = Without(at.Next, gone) };
+    }
+
+    /// <summary>No dia seguinte ao costume o convite some: não segue guardado com a pessoa.</summary>
+    public static void Expire(WorldState world, Npc npc, long now)
+    {
+        int hpd = world.Calendar.HoursPerDay;
+        var next = npc.Invitation;
+        while (next is not null && now / hpd > next.ToTick / hpd) next = next.Next;
+        if (!ReferenceEquals(next, npc.Invitation)) npc.Invite(next);
     }
 
     /// <summary>Tem como estar em <paramref name="place"/>: solto, de pé e sem depender de cuidado nem estar de resguardo. O que é na casa dele não pede sair dela.</summary>
@@ -64,13 +111,7 @@ internal static class Customs
     }
 
     private static double AffectionOf(WorldState world, Npc npc, Npc toward) =>
-        world.RelationshipTargetsOf(npc.Id) is var targets && world.RelationshipsFrom(npc.Id) is { } rows && IndexOf(targets, toward.Id) is >= 0 and var at ? rows[at].Affection : 0;
-
-    private static int IndexOf(IReadOnlyList<NpcId> targets, NpcId id)
-    {
-        for (int i = 0; i < targets.Count; i++) if (targets[i] == id) return i;
-        return -1;
-    }
+        world.Relationships.TryGetValue(new RelationshipKey(npc.Id, toward.Id), out var feeling) ? feeling.Affection : 0;
 
     private static bool Kin(Npc a, Npc b) =>
         a.Id == b.Id || a.Spouse == b.Id || a.MotherId == b.Id || a.FatherId == b.Id || b.MotherId == a.Id || b.FatherId == a.Id

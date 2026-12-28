@@ -4,6 +4,8 @@ Ninguém no mundo escolhe como uma calculadora: a pessoa desconta o futuro, teme
 que sempre faz, imita os seus e decide pelo que acredita, não pelo que é. São cinco vieses, todos dado do cenário
 (`PsycheRules.Biases`, `BiasRules`). Na pessoa mediana cada fator vale 1: o viés **espalha** as pessoas em volta do comportamento
 de antes, não desloca todo mundo. `BiasRules.Disabled` devolve o mundo de antes, byte a byte.
+O mundo novo nasce com eles; o arquivo salvo antes deles não tem o bloco e abre com eles desligados (o mesmo vale para o luto por afeto e a
+[personalidade](personality.md)). O bloco gravado traz só o que difere do padrão.
 
 ## Os cinco
 | Viés | De onde vem | O que muda |
@@ -22,7 +24,7 @@ No rastro aparecem como `FutureDiscount`, `LossAversion`, `Habit`, `PeerImitatio
   até 10% e com quem contou. Só outra ida ou outra conversa corrige; a verdade do mercado nunca entra sozinha.
 - Escolhe a banca que **acredita** render mais, contada a viagem. Quem não sabe da banca mais barata compra na cara.
 - A vaga de emprego também: sabe das perto de casa (24 células), das de onde trabalha alguém que conhece e, com 15% de chance
-  por dia, de uma que achou perguntando. Na vila padrão isso não pesa: toda oficina fica a 3 a 6 células de casa e quase todos conhecem
+  por dia, de uma que achou perguntando. Entre essas procura a que contrata: a vaga de que não soube não esconde a outra. Na vila padrão isso não pesa: toda oficina fica a 3 a 6 células de casa e quase todos conhecem
   alguém em cada uma. Pesa para o recém-chegado e na cidade grande.
 - `PriceSource.Truth` (a melhor banca de verdade) existe só para o braço de controle dos testes.
 

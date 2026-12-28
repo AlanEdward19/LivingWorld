@@ -28,6 +28,10 @@ public static class SnapshotPlateau
     /// <summary>Erros padrão da diferença (o da gravação e o da medida somados) de folga: abaixo disso é sorteio de seed, não crescimento.</summary>
     public const double ErrorsAllowed = 3;
 
+    /// <summary>Teto do erro da medida de agora que entra na folga: 0,3% do nível por ano, acima do das seções calmas (chão 0,10%, invenção 0,22%). As de bicho,
+    /// doença e crédito variam mais e já trazem o erro delas na gravação. Medida mais ruidosa que isto não ganha folga por ser ruidosa.</summary>
+    public const double LargestErrorNow = 0.003;
+
     /// <summary>Folga do nível (bytes por vivo).</summary>
     public const double LevelTolerance = 0.25;
 
@@ -44,9 +48,13 @@ public static class SnapshotPlateau
     public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FixedBytes = null)
     {
-        /// <summary>A inclinação de agora também é média de sorteio: a folga conta o erro das duas medidas, como a faixa de vitalidade (#583).</summary>
-        internal double SteepestAllowed(Section now) =>
-            Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * Math.Sqrt(SlopeError * SlopeError + now.SlopeError * now.SlopeError));
+        /// <summary>A inclinação de agora também é média de sorteio: a folga conta o erro das duas medidas, como a faixa de vitalidade (#583), o de agora até
+        /// <see cref="LargestErrorNow"/>.</summary>
+        internal double SteepestAllowed(Section now)
+        {
+            double error = Math.Min(now.SlopeError, LargestErrorNow);
+            return Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * Math.Sqrt(SlopeError * SlopeError + error * error));
+        }
     }
 
     /// <param name="Relationships">Pares por pessoa viva (não bytes), na mesma conta.</param>

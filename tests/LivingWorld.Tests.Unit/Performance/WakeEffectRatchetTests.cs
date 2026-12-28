@@ -8,6 +8,9 @@ namespace LivingWorld.Tests.Unit.Performance;
 /// Determinística, então não é <c>Category=Timing</c>; os 5.000 ficam no LongRunning (Heavy).</summary>
 public class WakeEffectRatchetTests
 {
+    /// <summary>Despertares à toa com as três ligadas (1.000 pessoas, semente 42).</summary>
+    private const double AllTogether = 0.0415;
+
     [Fact]
     public void The_fraction_of_wakes_without_effect_stays_on_the_ratchet_at_one_thousand() =>
         WakeEffectRatchet.AssertWithinRatchet(ScaleScenarioFixture.PopulationSmall);
@@ -22,6 +25,20 @@ public class WakeEffectRatchetTests
         var with = WakeEffectRatchet.Count(people, DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules));
         Assert.True(with.WithoutEffect <= WakeEffectRatchet.Recorded(people), $"{with.WithoutEffect:P2} à toa contra {WakeEffectRatchet.Recorded(people):P2}");
         Assert.True(with.PerTick <= without.PerTick * 1.01, $"{with.PerTick:F1} despertares por tick contra {without.PerTick:F1}");
+    }
+
+    /// <summary>#147, #148 e #149 juntas, como nos mundos do menu: necessidades, vontades, a cama com o sol e a rotina do ano. O teto é o que se mediu na semente 42 e a folga da
+    /// catraca; o total por tick não passa do da vila de código. O que sobe à toa é de janeiro: o turno curto acaba às 13 h, quem segue no campo por conta acorda na hora da conversa e fica.</summary>
+    [Fact]
+    public void Needs_wishes_and_the_routine_of_the_year_together_wake_nobody_for_nothing()
+    {
+        const int people = ScaleScenarioFixture.PopulationSmall;
+        var needs = LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.ApplyTo(DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules));
+        var year = ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) with { Light = ScenarioRunner.DefaultLight } };
+        var without = WakeEffectRatchet.Count(people);
+        var with = WakeEffectRatchet.Count(people, needs, year);
+        Assert.True(with.WithoutEffect <= AllTogether + WakeEffectRatchet.Tolerance, $"{with.WithoutEffect:P2} à toa contra {AllTogether:P2}");
+        Assert.True(with.PerTick <= without.PerTick, $"{with.PerTick:F1} despertares por tick contra {without.PerTick:F1}");
     }
 
     [Fact]
