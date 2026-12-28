@@ -4,7 +4,8 @@ using LivingWorld.Tests.LongRunning.Population;
 namespace LivingWorld.Tests.LongRunning.Economy;
 
 /// <summary>#172: quanto se trabalha por 100 anos na vila padrão (20 seeds, a corrida compartilhada do século). As faixas de
-/// <c>tests/baselines/labor-century.json</c> são o menor e o maior valor das 20 seeds com o casamento tardio e o serviço (#192, #173); as dez seeds do meio têm de caber.</summary>
+/// <c>tests/baselines/labor-century.json</c> são o menor e o maior valor das 20 seeds com o casamento tardio e o serviço (#192, #173); as dez seeds do meio têm de caber.
+/// A de adultos sem trabalho foi regravada com a personalidade (#150): sem ela a média é 0,82% dos adultos-ano; com ela, 0,22%.</summary>
 [Trait("Category", "Century")]
 [Trait("Category", "Scenario")]
 public class LaborCenturyTests

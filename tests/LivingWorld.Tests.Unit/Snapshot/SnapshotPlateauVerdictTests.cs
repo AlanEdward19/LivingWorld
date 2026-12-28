@@ -64,6 +64,19 @@ public class SnapshotPlateauVerdictTests
         Assert.NotEmpty(SnapshotPlateau.Verdict(measured, quiet));
     }
 
+    /// <summary>A medida de agora também sai de um sorteio de 20 vilas: a folga soma o erro dela ao da gravação. Os números são os da seção Ground no
+    /// século (#150): 0,30% ± 0,08% contra −0,07% ± 0,10%. Crescimento de verdade, ou medida sem ruído, continua reprovando.</summary>
+    [Fact]
+    public void The_slack_counts_the_noise_of_the_measure_as_well_as_the_noise_of_the_record()
+    {
+        static SnapshotPlateau.Baseline Ground(double slope, double error) => new(new(30, 0, 0), new() { ["Ground"] = new(900, slope, error) });
+        var recorded = Ground(-0.00071, 0.00097);
+
+        Assert.Empty(SnapshotPlateau.Verdict(Ground(0.00299, 0.00084), recorded));
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.00299, 0), recorded));
+        Assert.NotEmpty(SnapshotPlateau.Verdict(Ground(0.0045, 0.00084), recorded));
+    }
+
     /// <summary>Mapa, clima e regras não acompanham a população: a vila que encolhe não faz a seção crescer, nem a vila menor a faz pesar mais.
     /// O total que sobe reprova.</summary>
     [Fact]
