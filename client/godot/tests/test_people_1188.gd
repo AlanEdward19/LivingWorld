@@ -16,7 +16,7 @@ func _built(extra: Dictionary = {}) -> Dictionary:
 
 
 func _box(built: Dictionary) -> AABB:
-	return Mesh_.to_mesh(built, null, null).get_aabb()
+	return Mesh_.to_mesh(built, null).get_aabb()
 
 
 func test_same_data_same_body_and_other_data_other_body() -> void:

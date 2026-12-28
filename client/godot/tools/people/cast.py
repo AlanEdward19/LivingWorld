@@ -38,8 +38,13 @@ TWELVE = [
     P('f', 62, 154, dict(fat=.70, fat_belly=.75, stoop=.55), dict(long=.1, wide=.85, cheek=.95, jaw=.5, chin=.45, chin_wide=.2, nose_wide=.85, nose_low=.8, nose_out=.3, nose_long=.35, nose_tip=.6, eye_tilt=.75, eye_big=.5, lid=.8, eye_apart=.6, lips=.5, mouth=.65, brow=.3, brow_high=.7, ear=.7, forehead=.6, rest_smile=.9, crooked=.2), 'morena', 'preto', 'castanho', 'bob', dict(top='dress', apron=True), 10),
 ]
 G = dict(jaw=.35, wide=.4, cheek=.8, nose_out=.65, nose_long=.6, nose_hump=.65, eye_tilt=.75, eye_big=.6, lips=.7, chin=.6, chin_wide=.3, ear=.6, brow_tilt=.65, rest_smile=.65)
-def grow(age, **k): return P('f', age, 0, dict(fat=.45), G, 'media', 'castanho', 'verde', dict_cut(age), dict(top='tunic' if age < 5 else 'dress', boots=False), 5, **k)
-def dict_cut(a): return 'tuft' if a < 2 else 'crop' if a < 4 else 'bob' if a < 11 else 'long' if a < 40 else 'braid' if a < 60 else 'bun'
+AGES = (.6, 3, 7, 12, 17, 30, 52, 78)
+def grow(age, **k):
+    tone = {.6: 3, 3: 5, 7: 1, 12: 6, 17: 2, 30: 7, 52: 9, 78: 8}[age]
+    w = dict(top='tunic' if age < 5 else 'dress', boots=False)
+    if age < 1: w.update(belt=False, colors=dict(shoe='#b7a184', pants='#a08c70'))
+    return P('f', age, 0, dict(fat=.55 if age < 5 else .45), G, 'media', 'castanho', 'verde', dict_cut(age), w, tone, **k)
+def dict_cut(a): return 'tuft' if a < 2 else 'fringe' if a < 5 else 'bob' if a < 9 else 'tail' if a < 15 else 'wavy' if a < 25 else 'long' if a < 40 else 'braid' if a < 60 else 'bun'
 FATHER = dict(long=.9, wide=.3, jaw=.8, chin=.8, chin_wide=.8, chin_long=.7, nose_out=.95, nose_long=.85, nose_hump=.95, nose_wide=.3, nose_low=.2, brow=.85, brow_tilt=.2, ear=.9, lips=.2, mouth=.65, eye_apart=.3, eye_big=.3, eye_deep=.8, eye_tilt=.25, crooked=.7, rest_smile=.55)
 MOTHER = dict(long=.25, wide=.8, jaw=.3, chin=.4, chin_wide=.15, chin_long=.3, nose_out=.35, nose_long=.3, nose_hump=.4, nose_wide=.85, nose_low=.8, cheek=.95, lips=.95, mouth=.7, eye_apart=.75, eye_big=.95, eye_tilt=.9, brow=.3, brow_high=.8, brow_tilt=.85, crooked=.4, rest_smile=.8)
 def child(of_mother):
@@ -66,7 +71,7 @@ HURT = [
 KIT = dict(top='tunic', colors=dict(top='#6f7f6a', pants='#4f4a40'))
 RACES = [
     P('m', 35, 175, dict(muscle_arms=.5), dict(jaw=.6), 'clara', 'castanho', 'castanho', 'short', KIT, beard=.4),
-    P('m', 60, 132, dict(muscle_arms=.8, muscle_trunk=.7, frame=.7, fat=.6), dict(nose_wide=.8, brow=.7), 'rosada', 'ruivo', 'mel', 'swept', KIT, beard=.95, species=dict(head=1.22, leg=.84, girth=1.42, shoulders=1.12, arm=1.02, hand=1.35, foot=1.35)),
+    P('m', 60, 132, dict(muscle_arms=.8, muscle_trunk=.7, frame=.7, fat=.6), dict(nose_wide=.8, brow=.7), 'rosada', 'ruivo', 'mel', 'swept', KIT, beard=.95, grey=.3, species=dict(head=1.22, leg=.84, girth=1.42, shoulders=1.12, arm=1.02, hand=1.35, foot=1.35)),
     P('m', 30, 201, dict(fat=.22, muscle_arms=.3, frame=.35), dict(jaw=.3, cheek=.8, long=.7), 'clara', 'loiro', 'verde', 'long', KIT, species=dict(head=.96, leg=1.06, girth=.86, arm=1.06, neck=1.02, ear_point=1.0, eye_tilt=.5)),
     P('m', 34, 252, dict(muscle_arms=1., muscle_trunk=.9, frame=.9, fat=.6), dict(jaw=1., brow=1., nose_wide=.9), 'clara', 'preto', 'mel', 'crop', KIT, species=dict(head=1.0, leg=.95, girth=1.16, shoulders=1.18, arm=1.12, hand=1.18, foot=1.12, jaw=.4, brow=.5)),
 ]
@@ -81,8 +86,9 @@ SHEETS = [
     sheet('doze', 300, 640, full(TWELVE), frame=2.12, cols=12),
     sheet('doze_sombra', 300, 640, full(TWELVE), frame=2.12, cols=12, shape=True, cam=0.),
     sheet('doze_rosto', 330, 400, full(TWELVE), view='face', zoom=1.8, cols=6),
-    sheet('idades', 280, 640, full([grow(a) for a in (.6, 3, 7, 12, 17, 30, 52, 78)]), frame=1.95),
-    sheet('idades_rosto', 280, 340, full([grow(a) for a in (.6, 3, 7, 12, 17, 30, 52, 78)]), view='face', zoom=1.75, cam=.35),
+    sheet('idades', 280, 640, [dict(data=grow(a), pose='baby_sit' if a < 1 else 'stand') for a in AGES], frame=1.95),
+    sheet('idades_rosto', 280, 340, [dict(data=grow(a), pose='baby_sit' if a < 1 else 'stand') for a in AGES], view='face', zoom=1.75, cam=.35),
+    sheet('bebe', 420, 340, [dict(data=grow(.6), pose=p, cam=k) for p, k in (('baby_sit', .5), ('baby_lie', 1.1), ('crawl', 1.2))], frame=.85),
     sheet('familia', 1200, 640, [dict(gap=.62, people=full(FAMILY))], frame=2.0, cam=.12),
     sheet('familia_rosto', 330, 400, full(FAMILY), view='face', zoom=1.75, cam=.35),
     sheet('corpos', 380, 640, full(BODIES), frame=2.0),
@@ -110,6 +116,25 @@ SHEETS += [
     sheet('longe', 300, 640, [dict(data=d, level=l) for d in (TWELVE[0], TWELVE[3], TWELVE[7], TWELVE[8]) for l in (0, 1)], frame=2.12),
     sheet('caras', 330, 400, [npc(d, feel=f) for d, f in ((SIX[1], 'joy'), (SIX[1], 'anger'), (SIX[1], 'grief'), (SIX[2], 'joy'), (SIX[4], 'anger'), (SIX[5], 'grief'))], view='face', zoom=1.7, cam=.3),
 ]
+CUTS = [('short', 0), ('messy', 0), ('crop', 2), ('swept', 10), ('curly', 6), ('ring', 8), ('tuft', 4), ('afro', 3), ('fringe', 9), ('bob', 11), ('long', 7), ('wavy', 7), ('curls', 5), ('bun', 1), ('tail', 9), ('braid', 5)]
+def styled(cut, i): return dict(TWELVE[i], cut=cut, bald=.95 if cut == 'ring' else 0, wear={k: v for k, v in TWELVE[i]['wear'].items() if k != 'hat'})
+SHEETS += [sheet('cabelos', 330, 400, full([styled(*c) for c in CUTS]), view='face', zoom=1.9, cols=8, cam=.55), sheet('cabelos_tras', 330, 400, full([styled(*c) for c in CUTS]), view='face', zoom=1.9, cols=8, cam=2.6)]
+SHEETS += [sheet('gola', 330, 400, [dict(data=TWELVE[i], cam=k) for i, k in ((8, .9), (8, 1.6), (8, 2.6), (11, 1.6), (2, 1.2), (2, 2.6))], view='face', zoom=2.4)]
+SHEETS += [sheet('perto', 640, 700, [dict(data=grow(.6), pose='baby_sit', cam=.3), dict(data=grow(3), cam=.3), dict(data=HURT[1], cam=.7)], view='face', zoom=1.5)]
+LOADS = {
+    'balde': dict(id=9201, materials=[dict(id=1, color='#6d4d33'), dict(id=2, color='#4d4f52')], parts=[dict(shape='cylinder', size=[.14, .26], offset=[0, .13, 0], axis='y', material=1),
+        dict(shape='cylinder', size=[.145, .02], offset=[0, .22, 0], axis='y', material=2), dict(shape='box', size=[.012, .13, .012], offset=[.11, .30, 0], axis='', material=2), dict(shape='box', size=[.012, .13, .012], offset=[-.11, .30, 0], axis='', material=2),
+        dict(shape='cylinder', size=[.012, .23], offset=[0, .365, 0], axis='x', material=2)]),
+    'caixa': dict(id=9202, materials=[dict(id=1, color='#7d6347')], parts=[dict(shape='box', size=[.28, .24, .38], offset=[0, .12, 0], axis='', material=1)]),
+    'tocha': dict(id=9203, materials=[dict(id=1, color='#6b4a2b'), dict(id=2, color='#2b211a')], parts=[dict(shape='cylinder', size=[.017, .42], offset=[0, .21, 0], axis='y', material=1), dict(shape='cylinder', size=[.03, .10], offset=[0, .46, 0], axis='y', material=2)]),
+}
+for load in LOADS.values(): load['usePoints'] = [dict(name='hold', offset=[-.6, 0, 0], facing=90., pose='walk')]
+def grabs(d, tool='', load='', **k):
+    return npc(d, action=2 if tool else 0, **dict(dict(tool=tool) if tool else dict(held=dict(item_id=4, design_id=LOADS[load]['id'], pose='hold'), design=LOADS[load]), **k))
+HANDS = [grabs(SIX[2], 'hoe', t=1.9), grabs(TWELVE[5], 'axe', t=1.5), grabs(TWELVE[2], 'pick', t=1.9), grabs(TWELVE[4], 'hammer', t=1.6), grabs(SIX[3], 'peel', t=1.7), grabs(TWELVE[6], 'rod', t=1.6),
+    grabs(TWELVE[9], 'spear', t=1.5), grabs(TWELVE[8], 'staff', t=1.5), grabs(TWELVE[1], 'scale', t=1.5), grabs(TWELVE[11], 'needle', t=1.5), grabs(TWELVE[10], load='balde', t=1.5), grabs(TWELVE[3], load='caixa', t=1.5)]
+SHEETS += [sheet('maos_corpo', 420, 600, [dict(h, cam=.75) for h in HANDS], frame=2.35, cols=6), sheet('maos_perto', 420, 420, [dict(h, cam=.75, view='hand') for h in HANDS], zoom=.62, cols=6),
+    sheet('maos_hoje', 420, 600, [dict(h, cam=.75, new=False) for h in HANDS], frame=2.35, cols=6)]
 if __name__ == '__main__':
     want = sys.argv[2].split(',') if len(sys.argv) > 2 else None
     json.dump(dict(sheets=[s for s in SHEETS if not want or s['name'] in want]), open(sys.argv[1], 'w'))

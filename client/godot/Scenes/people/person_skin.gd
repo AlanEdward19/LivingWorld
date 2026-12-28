@@ -70,6 +70,7 @@ func _wear(form: Dictionary, built: Dictionary) -> void:
 		add_child(fig)
 	fig.form = form
 	fig.wear(built)
+	_measure(built)
 	_u = UNIT * a.scale.x
 	scale = Vector3.ONE / _u
 	Poses.arms_down(fig.rig, form)
@@ -142,8 +143,6 @@ func check() -> void:
 	if cam == null or _job >= 0:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
-	if fig != null and fig.hair_node.visible: # a sombra das mechas só se vê de perto
-		fig.hair_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far < 7.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pace = 0 if far < NEAR else 33 if far < 16.0 else 66 if far < 30.0 else 120
 	Mold.rest_if_idle()
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
@@ -175,6 +174,7 @@ func follow() -> void:
 		return
 	var tick := Time.get_ticks_msec()
 	if tick - _posed < _pace: # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
+		_props_back() # o que se segura fica com o corpo desenhado, não com a pose nova do boneco
 		_late = true
 		set_process(true)
 		return
@@ -188,6 +188,16 @@ func follow() -> void:
 	var on: bool = rig != null and rig.active
 	var lying: bool = on and not rig._pelvis.visible or a.lies_down()
 	var lean: Basis = body.basis.orthonormalized()
+	if fig.form.infant and not lying: # quem ainda não anda não fica de pé: sentado no chão, e de gatinhas se sai do lugar
+		if on and rig.gait > 0.05:
+			Poses.crawl(r, fig.form, rig.phase)
+		else:
+			Poses.baby_sit(r, fig.form, sin(float(tick) * 0.0021))
+		if not r.coarse:
+			_expression(r)
+		fig.draw(true)
+		_props.clear()
+		return
 	var stoop: float = fig.form.stoop
 	var hip_old: Vector3 = body * Vector3(0, a.hip_y, 0)
 	var walk := 0.0
@@ -226,16 +236,20 @@ func follow() -> void:
 	r.rot[Rig.NECK] = Poses.e(0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.35))
 	r.rot[Rig.HEAD] = Poses.e(-0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.65))
 	r.apply(false)
+	var lead := 1 if on and rig.held_by[1] != null and rig.held_by[1].has("first") else 0 # a mão que manda vai primeiro: a outra segue a peça
+	_first = null
 	for i in 2:
-		_arm(r, i, rig if on else null, body, lean)
+		_arm(r, i if lead == 0 else 1 - i, rig if on else null, body, lean)
 		_leg(r, i, rig if on else null, lying, walk)
 	if not lying:
 		Poses.crutch(r, fig.form, 0.10 + (0.22 * cos(rig.phase) * walk if on else 0.0))
 	if not r.coarse:
 		_expression(r)
 	fig.draw(true)
+	_props.clear()
 	if on:
-		_carry(r, rig, body)
+		_carry(rig, body)
+	_props_back()
 
 
 ## O braço: a mão vai para onde a pose do jogo a pôs, na medida deste braço; o cotovelo cai para fora e para trás.
@@ -258,12 +272,12 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		var old: Vector3 = (body * (arm.position + (b * Vector3(0, -Pose.UPPER_ARM, 0) + b * fore * Vector3(0, -Pose.FOREARM, 0)))) * _u
 		hand = hand.lerp(old, float(rig._ik_w[i]))
 		grip = 0.35
+	if rig != null and rig.held_by[i] != null:
+		_grasp(r, i, rig, body)
+		return
 	r.reach(root, hand, pole)
-	var holds: bool = (i == 1 and a._tool != null and a._tool.visible) or (i == 0 and a._held != null and a._held.visible)
 	r.rot[root + 2] = Poses.e(0, 0.16 * s, 0)
-	if holds and rig != null: # a mão fica no giro que a pose do jogo deu à ferramenta
-		r.rot[root + 2] = r.turn[root + 1].inverse() * (body.basis * b * fore * rig._hands[i].transform.basis).orthonormalized()
-	Poses.grip(r, root + 2, 0.95 if holds else grip)
+	Poses.grip(r, root + 2, grip)
 
 
 ## Onde a pose do jogo pôs o tornozelo, na medida desta pessoa.
@@ -293,18 +307,137 @@ func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 	r.rot[root + 2] = r.turn[root + 1].inverse() * turn * Poses.e(0, 0.14 * s * (0.5 + 0.5 * still), 0)
 
 
-## Ferramenta e peça na mão: o pivô da mão antiga vem para a palma nova (a conta do jogo é refeita a cada pose e não lê este nó).
-func _carry(r: Rig, rig, body: Transform3D) -> void:
+const PALM := Vector3(-0.026, -0.080, 0.004) ## do punho ao meio do punho fechado, na mão esquerda (a direita espelha x)
+var _first: Variant = null ## a palma que manda neste quadro: {old, new} (metros, no corpo)
+var _props: Array = [] ## [peça, onde está no ator]
+var _front := 0.18 ## até onde vão a barriga e as costas desta pessoa (metros), do eixo do corpo
+var _back := 0.16
+const DOLL_FRONT := 0.18
+const DOLL_BACK := 0.165
+
+
+## Uma palma no referencial deste nó (metros).
+func palm(i: int) -> Vector3:
+	var r: Rig = fig.rig
+	var h := Rig.HAND_R if i == 0 else Rig.HAND_L
+	return r.at[h] + r.turn[h] * _palm_off(r, i)
+
+
+func _palm_off(r: Rig, i: int) -> Vector3:
+	return PALM * Vector3(-1.0 if i == 0 else 1.0, 1, 1) * r._scale[Rig.HAND_L].y.length()
+
+
+## #1188: fecha a mão `i` no que ela segura: o cabo atravessa o punho, o polegar para o lado da cabeça da peça, e o pulso dobra o que um pulso dobra.
+func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
+	var s := -1.0 if i == 0 else 1.0
+	var root := Rig.ARM_R if i == 0 else Rig.ARM_L
+	var hold: Dictionary = rig.held_by[i]
+	var old: Vector3 = body * (hold.palm as Vector3) * _u
+	var axis: Vector3 = (body.basis * (hold.axis as Vector3)).normalized()
+	var fist := _palm_off(r, i)
+	var most := r.upper + r.fore + absf(fist.y) - 0.012
+	var ratio: float = most / ((Pose.UPPER_ARM + Pose.FOREARM + rig.PALM) * _u)
+	var from := r.at[r.PARENT[root]] + r.turn[r.PARENT[root]] * r._off[root]
+	var to: Vector3
+	if _first != null: # a segunda mão: no mesmo lugar da peça que a do boneco, mais perto da primeira se o braço não chega
+		var gap: Vector3 = old - _first.old
+		for k in 8:
+			to = _first.new + gap * (1.0 - 0.07 * k)
+			if from.distance_to(to) <= most:
+				break
+	else:
+		var middle := old
+		var half := Vector3.ZERO
+		if hold.has("wide"): # as duas mãos dos lados: o meio da peça à frente do corpo
+			var other: Vector3 = body * (rig.held_by[1 - i].palm as Vector3) * _u
+			middle = (old + other) * 0.5; half = (old - other) * 0.5
+		var c_old: Vector3 = body * Vector3(0, a._arms[i].position.y, 0) * _u
+		var c_new := (r.at[Rig.ARM_L] + r.at[Rig.ARM_R]) * 0.5
+		var ahead := body.basis.z.normalized()
+		to = c_new + (middle - c_old) * ratio + half
+		if hold.has("hang"): # o braço caído: ao lado do quadril desta pessoa
+			to.x = s * maxf(absf(to.x), _wide + 0.05)
+		else:
+			to += ahead * maxf(_front - DOLL_FRONT, 0.0)
+	var pole := body.basis * Vector3(0.8 * s, -0.85, -0.35)
+	var d := (to - from).normalized()
+	var wrist := to - d * absf(fist.y)
+	var hand := Basis.IDENTITY
+	for k in 3: # o pulso depende do antebraço, e o antebraço do pulso
+		r.reach(root, wrist, pole)
+		var fore: Vector3 = (r.at[root + 2] - r.at[root + 1]).normalized()
+		var along := axis if axis.dot(Vector3.UP) + 0.4 * axis.z > -0.2 or not hold.has("hang") else -axis
+		var side := fore - along * fore.dot(along)
+		if side.length() < 0.05:
+			side = Vector3.DOWN - along * Vector3.DOWN.dot(along)
+		side = side.normalized()
+		var bent := clampf(acos(clampf(fore.dot(along), -1.0, 1.0)), 1.0, 2.15) # o cabo cruza a palma em diagonal antes de o pulso quebrar
+		var out := along * cos(bent) + side * sin(bent)
+		var z := (along - out * along.dot(out)).normalized()
+		hand = Basis((-out).cross(z), -out, z)
+		wrist = to - hand * fist
+	r.reach(root, wrist, pole)
+	# o antebraço gira com a mão (como o osso de verdade), senão o pulso torce como pano
+	var bone := r._off[root + 2].normalized()
+	var q := (r.turn[root + 1].inverse() * hand).get_rotation_quaternion()
+	var roll := wrapf(2.0 * atan2(Vector3(q.x, q.y, q.z).dot(bone), q.w), -PI, PI)
+	r.rot[root + 1] = r.rot[root + 1] * Basis(bone, roll * 0.7)
+	r.turn[root + 1] = r.turn[root + 1] * Basis(bone, roll * 0.7)
+	r.rot[root + 2] = r.turn[root + 1].inverse() * hand
+	r.turn[root + 2] = hand
+	Poses.grip(r, root + 2, 0.22 if hold.has("wide") or rig.held_by[1 - i] != null and rig.held_by[1 - i].has("wide") else 0.95)
+	if _first == null:
+		_first = {"old": old, "new": r.at[root + 2] + hand * fist}
+
+
+## O que se segura vai com a palma desta pessoa; o que vai nas costas, com as costas dela.
+func _carry(rig, body: Transform3D) -> void:
 	for i in 2:
-		var prop: Node3D = a._tool if i == 1 else a._held
-		if prop == null or not prop.visible:
-			continue
-		var h := Rig.HAND_R if i == 0 else Rig.HAND_L
-		var s := -1.0 if i == 0 else 1.0
-		var g: Basis = r.turn[h]
-		var palm := (r.at[h] + g * (Vector3(-0.026 * s, -0.080, 0.004) * r._scale[Rig.HAND_L].y.length())) / _u
-		var elbow: Transform3D = body * a._arms[i].transform * rig._elbows[i].transform
-		rig._hands[i].transform = elbow.affine_inverse() * Transform3D(g, palm)
+		var hold: Variant = rig.held_by[i]
+		if hold != null and hold.has("first"):
+			var at: Transform3D = body * (hold.at as Transform3D)
+			at.origin += (_first.new - _first.old) / _u
+			if hold.prop == a._tool and rig.Grips.stands(a._tool_kind):
+				at.origin.y = 0.016 # a ponta no chão
+			_props.append([hold.prop, at])
+	var back := Vector3(0, 0, minf(DOLL_BACK - _back, 0.02) / _u)
+	if a._sack != null:
+		a._sack.position = back
+
+
+func _props_back() -> void:
+	var into: Transform3D = a._body.transform.affine_inverse()
+	for p in _props:
+		if is_instance_valid(p[0]):
+			(p[0] as Node3D).transform = into * p[1]
+
+
+## A cabeça e o tronco como elipsoides por dentro da malha (mundo), para o teste.
+func solids() -> Array:
+	var r: Rig = fig.rig
+	var hs := r._scale[Rig.HEAD].x.x
+	var waist := (r.at[Rig.CHEST] + r.at[Rig.PELVIS]) * 0.5
+	return [global_transform * Transform3D(r.turn[Rig.HEAD] * Basis.from_scale(Vector3(0.068, 0.10, 0.085) * hs), r.at[Rig.HEAD] + r.turn[Rig.HEAD] * Vector3(0, 0.10, 0.01) * hs),
+		global_transform * Transform3D(r.turn[Rig.CHEST] * Basis.from_scale(Vector3(_wide * 0.85, (r.at[Rig.CHEST] - r.at[Rig.PELVIS]).length() * 0.8, (_front + _back) * 0.42)), waist + r.turn[Rig.CHEST] * Vector3(0, 0, (_front - _back) * 0.5))]
+
+
+var _wide := 0.17
+
+
+## A largura e a grossura do tronco desta pessoa, da malha pronta (de pé).
+func _measure(built: Dictionary) -> void:
+	var r: Rig = fig.rig
+	var size := r._scale[Rig.CHEST].get_scale() if r._scale.size() > 0 else Vector3.ONE
+	var front := 0.0; var back := 0.0; var wide := 0.0
+	var points: PackedVector3Array = built.body.p
+	for k in range(0, points.size(), 3):
+		var p := points[k]
+		if p.y > 0.95 and p.y < 1.34 and absf(p.x) < 0.24:
+			front = maxf(front, p.z)
+			back = maxf(back, -p.z)
+			if p.y < 1.08:
+				wide = maxf(wide, absf(p.x))
+	_front = front * size.z; _back = back * size.z; _wide = wide * size.x
 
 
 const FEEL := {"joy": [0.85, 0.12, 0.25, 0.0, 0.0], "anger": [-0.55, 0.0, -0.35, 1.0, 0.0], "grief": [-0.75, 0.05, 0.35, 0.0, 1.0], "fear": [-0.30, 0.45, 0.9, 0.0, 0.7],

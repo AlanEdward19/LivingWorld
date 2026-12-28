@@ -4,6 +4,17 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 
+## o design como o motor o manda: as cores em texto.
+static func _plain(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	for m in out.materials:
+		if m.color is Color: m.color = "#" + m.color.to_html(false)
+		m.id = int(m.id)
+	for q in out.parts: q.material = int(q.material)
+	out.id = int(out.id)
+	return out
+
+
 static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	var d: Dictionary = p.data
 	var holder := Node3D.new()
@@ -24,6 +35,9 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	a._hair_base = d.hair
 	a._paint_hair()
 	a._set_cloth(d.wear.get("colors", {}).get("top", Color("8c8262")))
+	if p.has("tool"): a._set_tool_kind(String(p.tool))
+	if p.has("design"): a.set_held_design(_plain(p.design))
+	a.look = a.look.duplicate(); a.look["person"] = d
 	a.set_detail(true)
 	a.set_far(false)
 	if a._rig != null:

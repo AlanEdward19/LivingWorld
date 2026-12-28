@@ -52,29 +52,13 @@ static func build(form: Dictionary, level := 0) -> Dictionary:
 	Mold.load_once()
 	var j := joints(form)
 	var bands := [] # as faixas da cabeça: o cabelo assenta sob elas
-	var body := _join(form, j, pieces_of(form), level, bands)
-	var hair := _join(form, j, ["hair_" + String(form.cut), "beard_" + String(form.beard)], level, bands)
+	var body := _join(form, j, pieces_of(form) + ["hair_" + String(form.cut), "beard_" + String(form.beard)], level, bands)
 	if level > 0: # de longe o rosto e os dedos vão com a cabeça e a mão: 17 ossos a menos por pessoa
-		for part in [body, hair]:
-			var bone: PackedInt32Array = part.bone
-			for i in bone.size():
-				bone[i] = COARSE[bone[i]]
-			part.bone = bone
-		var c: PackedColorArray = hair.c
-		for i in c.size(): # e o cabelo entra no mesmo desenho do corpo, sem transparência
-			c[i] = Color(14.0 / 16.0, c[i].g, c[i].b, c[i].r)
-		hair.c = c
-		body = _merge(body, hair)
-		hair = {}
-	return {"body": body, "hair": hair, "joints": j, "coarse": level > 0}
-
-
-static func _merge(a: Dictionary, b: Dictionary) -> Dictionary:
-	var base: int = a.p.size()
-	var ix: PackedInt32Array = b.tris[0]
-	for i in ix.size():
-		ix[i] += base
-	return {"p": a.p + b.p, "n": a.n + b.n, "uv": a.uv + b.uv, "c": a.c + b.c, "bone": a.bone + b.bone, "weight": a.weight + b.weight, "tris": [a.tris[0] + ix, PackedInt32Array(), PackedInt32Array()]}
+		var bone: PackedInt32Array = body.bone
+		for i in bone.size():
+			bone[i] = COARSE[bone[i]]
+		body.bone = bone
+	return {"body": body, "joints": j, "coarse": level > 0}
 
 
 static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level: int, bands: Array) -> Dictionary:
@@ -149,7 +133,22 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 					d.x *= room / out; d.z *= room / out
 				d.y = minf(d.y, line + 0.01)
 				a[i] = c + d
+	if name == "head": # o colo por baixo do pano recua um pouco: nada de pele furando a gola
+		for i in a.size():
+			var edge: float = j[3].y - lerpf(0.004, 0.030, smoothstep(-0.02, 0.03, a[i].z - j[3].z))
+			var under := smoothstep(edge, edge - 0.034, a[i].y)
+			if under > 0.0:
+				a[i].x *= 1.0 - (0.09 + 0.08 * float(form.baby)) * under
+				a[i].z = j[3].z + (a[i].z - j[3].z) * (1.0 - (0.12 + 0.08 * float(form.baby)) * under)
 	var is_top := name.begins_with("top_") or name.begins_with("trim_")
+	if is_top: # a gola encosta no pescoço de quem é largo ou curvado, em vez de abrir atrás
+		var tight := 0.13 + 0.30 * float(form.stoop) + 0.45 * maxf(float(form.size.wide) / float(form.size.head) - 1.0, 0.0)
+		for i in a.size():
+			var up := smoothstep(j[3].y - 0.034, j[3].y - 0.004, a[i].y)
+			if up > 0.0 and absf(a[i].x) < 0.12:
+				var d := Vector2(a[i].x, a[i].z - j[3].z)
+				d *= 1.0 - up * minf(tight, 0.32) * lerpf(0.15, 1.0, smoothstep(0.5, -0.6, d.normalized().y))
+				a[i].x = d.x; a[i].z = j[3].z + d.y
 	var dead := PackedByteArray(); dead.resize(a.size())
 	var any := false
 	var arms := is_top or name == "arms" or name == "hands"
@@ -376,10 +375,10 @@ static func _lost(form: Dictionary, limb: String, side: float) -> float:
 	return INF
 
 
-## `what`: "body", "hair" ou "" (os dois numa malha só).
-static func to_mesh(built: Dictionary, body_mat: Material, hair_mat: Material, what := "") -> ArrayMesh:
+## O corpo, a roupa e o cabelo num desenho só.
+static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
-	for pair in [[built.body if what != "hair" else {}, body_mat], [built.hair if what != "body" else {}, hair_mat]]:
+	for pair in [[built.body, body_mat]]:
 		var s: Dictionary = pair[0]
 		if s.is_empty() or s.p.is_empty():
 			continue

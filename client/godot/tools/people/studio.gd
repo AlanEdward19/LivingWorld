@@ -62,6 +62,9 @@ func _pose(node: Node3D, p: Dictionary) -> void:
 	var r = node.rig
 	var f: Dictionary = node.form
 	match String(p.get("pose", "stand")):
+		"baby_sit": Poses.baby_sit(r, f)
+		"baby_lie": Poses.baby_lie(r, f, 0.6)
+		"crawl": Poses.crawl(r, f, 0.9)
 		"walk": Poses.walk(r, f, float(p.get("u", 0.1)), float(p.get("run", 0.0)))
 		"sit":
 			Poses.sit(r, f)
@@ -112,6 +115,12 @@ func _sheet(s: Dictionary, out: String, we: WorldEnvironment, sun: DirectionalLi
 			head = who.global_transform * who.rig.at[4]
 		if view == "face":
 			target = Vector3(head.x, head.y + hh * 0.30, head.z); dist = hh * float(s.get("zoom", 2.0)) / (2.0 * tan(deg_to_rad(cam.fov * 0.5)))
+		elif view == "hand": # de perto, no que a pessoa segura
+			var skin = _here[0].get_meta("skin")
+			var act = _here[0].get_meta("actor")
+			var k: int = maxi(act.main_hand(), 0)
+			if act._tool == null or not act._tool.visible: k = 1 - k
+			target = skin.global_transform * skin.palm(k); dist = float(s.get("zoom", 0.7)) / (2.0 * tan(deg_to_rad(cam.fov * 0.5)))
 		elif view == "bust":
 			target = Vector3(0, head.y - hh * 0.25, 0); dist = hh * float(s.get("zoom", 3.4)) / (2.0 * tan(deg_to_rad(cam.fov * 0.5)))
 		else:

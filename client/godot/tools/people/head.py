@@ -18,12 +18,12 @@ class Head:
         y = q.young = max(G['child'], G['baby'])
         b = G['baby']
         q.ex = .137 + .019 * G['eye_sep'] + .004 * y
-        q.ey = .497 - .036 * y - .016 * b
+        q.ey = .497 - .036 * y - .030 * b
         q.ez = .262 - .004 * y - .016 * G['eye_deep']
-        q.eye = 1 + .17 * G['eye_big'] + .25 * y + .12 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['aged']
+        q.eye = 1 + .17 * G['eye_big'] + .22 * y + .14 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['aged']
         q.tilt = .07 + .27 * G['eye_tilt'] + .05 * G['fem'] - .10 * G['aged']
         q.my = .222 + .008 * G['fem'] - .004 * y - .013 * G['mid']  # a altura da boca
-        q.mw = .095 * (1 + .24 * G['mouth_w'] - .15 * y - .06 * b + .04 * G['masc'] - .02 * G['fem'])
+        q.mw = .095 * (1 + .24 * G['mouth_w'] - .16 * y - .13 * b + .04 * G['masc'] - .02 * G['fem'])
         q.nb = .335 + .006 * G['fem'] - .030 * G['nose_l'] - .014 * G['mid'] - .004 * G['masc'] + .004 * y + .006 * b - .010 * G['aged']  # a base do nariz
 
     # ---- o campo
@@ -33,10 +33,10 @@ class Head:
         x, z = p[:, 0], p[:, 2]
         ax = np.abs(x)
         sw = 1 + .09 * G['skull_w']
-        d = ell(p, (0, .655 + .012 * yo, -.070 - .01 * yo), ((.313 + .012 * yo) * sw, .345 - .008 * yo, .398 - .012 * yo))
-        jaw = 1 + .115 * G['jaw'] + .07 * m - .055 * f
+        d = ell(p, (0, .655 + .012 * yo, -.070 - .01 * yo), ((.313 + .012 * yo + .020 * b) * sw, .345 - .008 * yo + .014 * b, .398 - .012 * yo + .010 * b))
+        jaw = 1 + .115 * G['jaw'] + .07 * m - .055 * f - .05 * b
         ch = 1 + .065 * G['cheek'] + .05 * yo + .05 * b
-        fat = G['cheekfat'] * .020 + .009 * yo + .009 * b
+        fat = G['cheekfat'] * .020 + .009 * yo + .020 * b
         cw = 1 + .24 * G['chin_w']
         yy = y
         ys = [-.02, .02, .07, .14, .22, .31, .40, .50, .60, .72, .80]
@@ -52,8 +52,8 @@ class Head:
         front = ss(.0, .16, z)
         def g(x0, y0, sx, sy): return np.exp(-((ax - x0) / sx) ** 2 - ((y - y0) / sy) ** 2) * front
         # maçã do rosto, vão sob ela, queixo, canto da mandíbula
-        d = d - (.014 + .019 * G['cheek'] + .003 * f - .004 * yo) * g(.200, .425, .070, .055)
-        d = d + (.010 + .005 * G['cheek'] + .012 * o - .013 * yo - .008 * f) * (1 - np.clip(G['cheekfat'], 0, 1)) * g(.215, .290, .060, .070)
+        d = d - (.012 + .016 * G['cheek'] + .003 * f - .004 * yo) * g(.200, .420, .080, .078)
+        d = d + (.006 + .004 * G['cheek'] + .012 * o - .009 * yo - .005 * f) * (1 - np.clip(G['cheekfat'], 0, 1)) * g(.215, .290, .060, .070)
         d = d - (.012 * yo + .010 * b + .010 * max(G['cheekfat'], 0)) * g(.165, .300, .085, .085)
         d = d - (.011 + .014 * G['chin'] + .008 * m - .007 * f - .008 * yo) * g(0, .055, .078 + .026 * G['chin_w'] + .014 * m - .016 * f, .045)
         d = d + .010 * g(0, .135, .080, .026)  # o vinco entre lábio e queixo
@@ -72,10 +72,10 @@ class Head:
         yo, m, f = q.young, G['masc'], G['fem']
         ax = np.abs(p[:, 0])
         pm = np.stack([ax, p[:, 1], p[:, 2]], -1)
-        out = (.074 + .031 * G['nose_out'] + .008 * m - .010 * f - .040 * yo - .012 * G['baby'] + .006 * G['aged'])
-        wd = 1 + .38 * G['nose_w'] + .06 * m - .08 * f - .06 * yo
+        out = (.074 + .031 * G['nose_out'] + .008 * m - .010 * f - .030 * yo - .004 * G['baby'] + .006 * G['aged'])
+        wd = 1 + .38 * G['nose_w'] + .06 * m - .08 * f - .20 * yo - .10 * G['baby']
         yb = q.nb
-        up = G['nose_up'] + .7 * yo + .5 * G['baby'] - .35 * G['aged']
+        up = G['nose_up'] + .42 * yo + .12 * G['baby'] - .35 * G['aged']
         bulb = G['nose_tip']
         bridge = .338 - .017 * G['nose_br'] + .008 * m - .022 * yo - .006 * G['baby'] + .006 * G['nose_out']
         mid = np.array([0, (yb + .545 - .032 * yo) / 2 + .01, (bridge + .338 + out) / 2 + .022 * G['nose_hump'] + .002])
@@ -86,13 +86,14 @@ class Head:
         b = smin(b, ell(pm, (.046 * wd, yb + .022, .336 + out * .42), (.024 * (.7 + .3 * wd), .023, .038)), .024)
         b = smin(b, cone(p, (0, .50 - .032 * yo, .325 - .012 * yo), (0, yb + .030, .330 + out * .35), .028, .042 * (.6 + .4 * wd)), .020)  # o corpo do nariz, até o rosto
         b = smin(b, cone(p, (0, yb + .010 + .010 * up, .340 + out * .72), (0, yb - .006, .345), .012, .014), .016)  # o septo
+        if yo: b = smin(b, ell(pm, (0, yb - .012, .330), (.034, .034, .020 * yo)), .03)  # na criança o nariz nasce macio do lábio, sem degrau
         d = smin(d, b, .050)
-        return smax(d, -ell(pm, (.021 * wd, yb + .002, .340 + out * .50), (.0100 * wd, .008, .016)), .012)
+        return smax(d, -ell(pm, (.021 * wd, yb + .002, .340 + out * .50), (.0100 * wd * (1 - .30 * yo), .008 * (1 - .25 * yo), .016)), .012)
 
     def mouth_line(q, ax):
         """a linha entre os lábios: o arco do lábio de cima e os cantos"""
         t = np.clip(ax / q.mw, 0, 1.3)
-        return q.my + .0045 * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (1 - 2.3 * q.young) * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['aged'])
+        return q.my + .0045 * (1 - .55 * q.young) * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (1 - 2.3 * q.young) * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['aged'])
 
     def lips(q, p, d):
         G = q.g
@@ -142,10 +143,10 @@ class Head:
         y, z = p[:, 1], p[:, 2]
         if o:  # a face desce: o sulco do nariz à boca, a bolsa sob o olho, a papada
             fold = .062 + .40 * np.clip(q.nb - y, 0, 1)
-            d = d + .0085 * o * np.exp(-((ax - fold) / .011) ** 2) * ss(q.my - .06, q.my + .02, y) * ss(q.nb + .035, q.nb - .01, y) * (z > .1)
-            d = d - .0065 * o * np.exp(-((ax - fold - .038) / .026) ** 2 - ((y - .285) / .05) ** 2) * (z > .1)
-            d = d - .0045 * o * np.exp(-((ax - q.ex) / .05) ** 2 - ((y - q.ey + .070) / .014) ** 2) * (z > .1)
-            d = d - .010 * o * np.exp(-((ax - .165) / .05) ** 2 - ((y - .10) / .05) ** 2) * (z > .0)
+            d = d + .0110 * o * np.exp(-((ax - fold) / .011) ** 2) * ss(q.my - .06, q.my + .02, y) * ss(q.nb + .035, q.nb - .01, y) * (z > .1)
+            d = d - .0085 * o * np.exp(-((ax - fold - .038) / .026) ** 2 - ((y - .285) / .05) ** 2) * (z > .1)
+            d = d - .0065 * o * np.exp(-((ax - q.ex) / .05) ** 2 - ((y - q.ey + .070) / .014) ** 2) * (z > .1)
+            d = d - .014 * o * np.exp(-((ax - .165) / .05) ** 2 - ((y - .10) / .05) ** 2) * (z > .0)
         return smin(d, q.neckf(p), .07 - .02 * q.young)
 
     # ---- o que muda o contorno inteiro: vale para a folha, os olhos, os dentes, as orelhas e o que assenta na cabeça
@@ -156,7 +157,7 @@ class Head:
         ax, sg = np.abs(x), np.tanh(x / .03)
         fade = ss(-.42, -.02, y)
         # a metade de baixo do rosto encurta ou alonga; o queixo, por si
-        k = .13 * G['long'] - .10 * q.young - .05 * G['baby']
+        k = .13 * G['long'] - .10 * q.young - .09 * G['baby']
         dy = (np.minimum(y, .50) - .50) * k * fade * ss(-.30, .02, z) - .030 * G['chin_l'] * ss(.17, .02, y) * fade * ss(-.10, .10, z)
         dx = sg * (.030 * G['face_w'] + .010 * G['baby']) * ss(.10, .27, ax) * ss(-.12, .12, y) * ss(.90, .55, y) * ss(-.40, -.05, z)
         a = G['asym']
@@ -169,7 +170,7 @@ class Head:
 
     # ---- as pálpebras, em x a partir do centro do rosto
     def lids(q, ax):
-        a = .0610 * q.eye
+        a = .0610 * (q.eye - .16 * q.young - .10 * q.g['baby'])
         s = np.clip((ax - q.ex) / a, -1, 1)
         rise = q.tilt * (ax - q.ex) * ss(1.9, .9, np.abs(ax - q.ex) / a)
         hu, hl = .0208 * q.eye * (1 + .30 * q.g['eye_open'] - .10 * q.g['hood'] + .22 * q.young - .16 * q.g['aged']), .0182 * q.eye * (1 + .16 * q.g['eye_open'])

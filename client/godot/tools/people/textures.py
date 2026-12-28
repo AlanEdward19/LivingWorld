@@ -171,38 +171,6 @@ def cloth(out):
     save(f'{out}/cloth_weave.png', gx, gy, np.clip(h * .8, 0, 1), .5 + .5 * np.clip(noise(n, n, (7, 7), 15, True) * .7 + noise(n, n, (23, 23), 16, True) * .5, -1, 1))
 
 
-def hair(out):
-    """quatro mechas: fios lisos, ondulados, cacheados e crespos; vermelho = tom do fio, verde = brilho, alfa = onde há fio"""
-    n = 512
-    y, x = np.mgrid[0:n, 0:n].astype(F) / n
-    tone, a, spec = np.zeros((n, n), F), np.zeros((n, n), F), np.zeros((n, n), F)
-    r = np.random.RandomState(3)
-    q = n // 4
-    for k, (wav, amp, count, tw) in enumerate([(1.0, .006, 95, .0038), (2.5, .035, 85, .0042), (6., .075, 75, .0050), (13., .10, 90, .0050)]):
-        X, Y = (np.arange(q) + .5) / q, y[:, 0]
-        t0, a0 = np.zeros((n, q), F), np.zeros((n, q), F)
-        ph0 = r.uniform(0, 6)
-        for s in range(count):
-            u0 = r.beta(1.35, 1.35)
-            end = 1 - .22 * abs(u0 * 2 - 1) ** 2 - r.beta(1.2, 1.6) * .55
-            start = r.uniform(.0, .12) + .05 * abs(u0 * 2 - 1)
-            ph = ph0 + r.normal(0, .35)
-            c = .5 + (u0 - .5) * (.90 - .16 * ss(.35, 1.1, Y)) + amp * np.sin(2 * np.pi * wav * Y + ph) + .012 * np.sin(9 * Y + s)
-            w = tw * 2.1 * r.uniform(.7, 1.4) * np.clip(ss(end + .02, end - .25, Y), .15, 1)
-            m = np.exp(-((X[None] - c[:, None]) / w[:, None]) ** 2) * ((Y < end) & (Y > start))[:, None]
-            tn = r.uniform(.45, 1)
-            t0 = np.where(m > .35, mix(t0, tn, np.clip(m * 1.4, 0, 1)), t0)
-            a0 = np.maximum(a0, m)
-        tone[:, k * q:(k + 1) * q], a[:, k * q:(k + 1) * q] = t0, a0
-    # o tom se espalha para fora do fio (sem borda preta no corte)
-    fill, w = tone.copy(), (a > .3).astype(F)
-    for _ in range(12):
-        s = sum(np.roll(fill * w, d, ax) for ax in (0, 1) for d in (-1, 1)); c = sum(np.roll(w, d, ax) for ax in (0, 1) for d in (-1, 1))
-        new = (w < .5) & (c > 0)
-        fill[new] = (s / np.maximum(c, 1))[new]; w[new] = 1
-    save(f'{out}/hair.png', fill, fill, fill, np.clip(a * 1.25, 0, 1))
-
-
 if __name__ == '__main__':
-    for f in (face, cloth, hair):
+    for f in (face, cloth):
         if len(sys.argv) < 3 or f.__name__ in sys.argv[2]: f(sys.argv[1])

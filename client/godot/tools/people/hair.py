@@ -1,4 +1,4 @@
-"""Cabelo e barba em mechas: cada mecha nasce no couro, segue o penteado, pesa e encosta na cabeça sem entrar nela. python hair.py <pasta> [corte]"""
+"""Cabelo e barba esculpidos: volume contínuo no rumo do penteado, que pesa e encosta na cabeça sem entrar nela. python hair.py <pasta> [corte]"""
 import json, os, sys, time
 from mold import *
 
@@ -19,30 +19,30 @@ def hat(v): return v / max(np.linalg.norm(v), 1e-9)
 
 
 class Style:
-    """comprimento e volume por região, direção do penteado e jeito do fio"""
+    """o penteado em dados: de onde o fio parte (`pole`), até onde vai (`fall`: testa, lado, nuca), o volume e as mechas esculpidas"""
     def __init__(q, **k):
-        q.k = dict(len=.20, vol=.030, width=.075, part=None, comb='side', wave=0., curl=0., strip=0, layers=3, dens=1., gravity=.9, lift=.5, fringe=None, back=None, side_len=None, tex=0, low=.13, segs=6, frizz=0., shell=None)
+        q.k = dict(pole=(0, .93, -.22), part=None, vol=.040, side=.55, fall=(0, 0, 0), low=.14, wave=0., curl=0., lump=0., locks=60, wide=.075, high=.013, over=.10, drift=.0, comb=None, cols=72, puff=0.)
         q.k.update(k)
 
 
 STYLES = dict(
-    short=Style(len=.24, side_len=.13, back=.17, vol=.030, comb='side', width=.066, lift=.9, layers=3, low=.16, dens=1.35),
-    crop=Style(len=.13, side_len=.075, back=.09, vol=.022, comb='fwd', width=.048, lift=.7, layers=3, low=.17, dens=1.4),
-    messy=Style(len=.30, side_len=.22, back=.24, vol=.038, comb='side', width=.066, wave=.6, lift=1.1, layers=4, tex=1, low=.13, dens=1.2),
-    swept=Style(len=.40, side_len=.30, back=.34, vol=.034, comb='back', width=.080, wave=.25, lift=.9, layers=3, tex=1, low=.10),
-    curly=Style(len=.26, side_len=.18, back=.20, vol=.070, comb='out', width=.085, curl=1.1, lift=.8, layers=4, tex=2, low=.13, shell=.030),
-    afro=Style(len=.105, side_len=.095, back=.10, vol=.030, comb='out', width=.074, curl=1.4, lift=.7, layers=3, tex=3, low=.12, gravity=.2, dens=1.9, shell=.105, segs=5),
-    fringe=Style(len=.34, side_len=.30, back=.30, vol=.022, comb='down', width=.078, fringe=.25, lift=.6, layers=3, low=.08),
-    bob=Style(len=.62, side_len=.56, back=.50, vol=.020, comb='down', part=.05, width=.090, wave=.15, lift=.6, layers=3, low=.05, segs=7),
-    long=Style(len=1.60, side_len=1.50, back=1.35, vol=.022, comb='down', part=-.04, width=.100, wave=.35, lift=.5, layers=3, tex=0, low=.05, segs=10),
-    wavy=Style(len=1.30, side_len=1.22, back=1.10, vol=.030, comb='down', part=.06, width=.105, wave=1., lift=.7, layers=4, tex=1, low=.05, segs=10),
-    curls=Style(len=.72, side_len=.70, back=.72, vol=.040, comb='down', part=.0, width=.100, curl=1.2, lift=1.2, layers=4, tex=2, low=.05, segs=9),
-    bun=Style(len=.50, vol=.016, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
-    tail=Style(len=.50, vol=.018, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
-    braid=Style(len=.50, vol=.016, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
-    ring=Style(len=.10, side_len=.10, back=.12, vol=.028, comb='down', width=.070, lift=.6, layers=3, low=.12),
-    tuft=Style(len=.13, side_len=.07, back=.07, vol=.012, comb='fwd', width=.044, lift=.35, layers=2, low=.20, dens=1.4))
-KNOT = dict(bun=V(0, .66, -.475), tail=V(0, .60, -.470), braid=V(0, .40, -.440))
+    short=Style(pole=(.0, .90, -.24), vol=.052, comb='side', locks=74, wide=.082, high=.021, over=.02, low=.16),
+    crop=Style(pole=(0, .92, -.20), vol=.026, side=.6, locks=80, wide=.060, high=.011, over=.05, low=.18),
+    messy=Style(pole=(.05, .92, -.20), vol=.066, side=.62, fall=(.10, .10, .10), locks=92, wide=.088, high=.026, over=.09, wave=.5, comb='mess', low=.13),
+    swept=Style(pole=(0, .60, -.47), vol=.060, side=.5, locks=70, wide=.092, high=.015, over=.05, wave=.3, low=.14),
+    curly=Style(vol=.095, side=.72, lump=.026, curl=.9, locks=120, wide=.070, high=.030, over=.12, low=.15),
+    afro=Style(pole=(0, .95, -.10), vol=.155, side=.92, lump=.020, curl=1., locks=0, low=.13, cols=96),
+    fringe=Style(vol=.040, side=.7, fall=(.23, .19, .10), locks=64, wide=.088, high=.014, over=.05, low=.12),
+    bob=Style(part=.05, vol=.046, side=.8, fall=(.38, .40, .26), locks=50, wide=.100, high=.016, over=.02, low=.05, puff=.02),
+    long=Style(part=-.04, vol=.040, side=.8, fall=(1.18, 1.22, 1.15), locks=60, wide=.105, high=.017, over=.03, wave=.25, low=.05),
+    wavy=Style(part=.06, vol=.052, side=.85, fall=(.92, .98, .95), locks=70, wide=.110, high=.018, over=.04, wave=1., low=.05, puff=.02),
+    curls=Style(part=.0, vol=.066, side=.9, fall=(.44, .48, .50), locks=110, wide=.085, high=.030, over=.06, wave=1.2, curl=.8, lump=.014, low=.05, puff=.05),
+    bun=Style(pole=(0, .66, -.475), vol=.026, side=.8, locks=52, wide=.085, high=.007, over=-.02, low=.17),
+    tail=Style(pole=(0, .60, -.470), vol=.030, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.17),
+    braid=Style(pole=(0, .60, -.470), vol=.028, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.15),
+    ring=Style(vol=.034, side=1., locks=44, wide=.065, high=.011, over=.03, low=.17),
+    tuft=Style(vol=.020, side=.7, locks=50, wide=.055, high=.010, over=.06, low=.20))
+KNOT = dict(bun=V(0, .66, -.475), tail=V(0, .60, -.470), braid=V(0, .46, -.455))
 
 
 def hairline(name, p):
@@ -56,185 +56,277 @@ def hairline(name, p):
     return np.where((ear < 1) & (x > .2), -1, d)
 
 
-def roots(name, rs):
-    """pontos bem espalhados no couro, do alto para baixo"""
-    s = STYLES[name].k
-    n = int(520 * s['dens'])
-    i = np.arange(n) + .5
-    ph = np.arccos(1 - 2 * i / n * .92)
-    th = np.pi * (1 + 5 ** .5) * i
-    d = np.stack([np.sin(ph) * np.sin(th), np.cos(ph), np.sin(ph) * np.cos(th)], -1).astype(F)
-    p = raycast(skull, C0, d, .9)
-    return p[hairline(name, p) > .004]
+def ripple(a, seed):
+    """um tremor suave por coluna, sem emenda na volta"""
+    r = np.random.RandomState(seed)
+    return sum(r.uniform(.4, 1) / (k ** .6) * np.sin(a * k + r.uniform(0, 6.28)) for k in (3, 5, 9, 14, 23)) / 2.2
 
 
-def comb(name, p, nrm):
-    """para onde o fio vai logo que nasce"""
-    s = STYLES[name].k
-    x, y, z = p
-    if s['comb'] == 'tie': t = KNOT[name] - p
-    elif s['comb'] == 'back': t = np.array([x * .7, -.10 - .4 * (z < -.25), -1.])
-    elif s['comb'] == 'fwd': t = np.array([x * .8, -.35, .9 if y > .72 else -.15]) if y > .60 else np.array([0, -1, -.15])
-    elif s['comb'] == 'side':
-        top = float(ss(.68, .84, y))
-        a = np.array([1.0 if x > -.12 else -.55, -.10, .42 if z > .05 else -.25])
-        t = mix(np.array([0, -1., -.22]), a, top)
-    elif s['comb'] == 'out': t = np.array([x, .15 * (y - .5), z + .06]) + nrm * .8
-    else:  # cai da risca
-        side = 1 if x >= (s['part'] or 0) else -1
-        out = float(ss(.62, .95, y))
-        t = np.array([side * (.35 + 1.1 * out), -1.1, .20 * (z > .1) - .30 * (z < .05)])
-        if s['fringe'] and z > .10 and y > .70 and abs(x) < .20: t = np.array([x * .8, -.5, .9])
-    t = np.asarray(t, float)
-    return hat(t - nrm * (t @ nrm))
+def ear_room(p):
+    """o cabelo que cobre a orelha passa por fora dela"""
+    return .075 * np.exp(-((p[:, 2] + .03) / .10) ** 2 - ((p[:, 1] - .44) / .14) ** 2) * (np.abs(p[:, 0]) > .15)
 
 
-def locks(name, R, N, layer, rs):
-    """as linhas do meio das mechas de uma camada: [mechas, k + 1, 3]"""
-    s = STYLES[name].k
-    n = len(R)
-    x, y, z = R.T.astype(float)
-    top = ss(.62, .86, y).astype(float)
-    L = np.full(n, s['len'])
-    if s['side_len']: L = mix(np.where(z > -.18, s['side_len'], s['back']), s['len'], top)
-    fringe = (z > .10) & (y > .70) & (np.abs(x) < .20) if s['fringe'] else np.zeros(n, bool)
-    L = np.where(fringe, (s['fringe'] or 0) * rs.uniform(.9, 1.1, n), L) * rs.uniform(.86, 1.10, n) * (1 - .10 * layer)
-    tie, down, out = s['comb'] == 'tie', s['comb'] == 'down', s['comb'] == 'out'
-    if tie: L = ln(KNOT[name] - R) * 1.12
-    k = s['segs']
-    p = R.astype(float)
-    d = np.array([comb(name, r, m) for r, m in zip(R, N)])
-    height = s['vol'] * (.35 + .65 * top) * (.45 + .55 * layer)
-    ph = rs.uniform(0, 2 * np.pi, n)
-    sgn = np.where(x >= (s['part'] or 0), 1, -1)
-    if s['shell']: p = p + N * (np.minimum(hairline(name, R) * .75, s['shell']) * (.55 + .2 * layer))[:, None]
-    P = [p - N * .012]
-    d = unit(d + N * s['lift'] * (1 if out else .12 if down else .45))
+def drop(p, d, L, k, want, free, wave, rs, col):
+    """a parte que cai: do contorno do couro para baixo, por fora da cabeça e dos ombros, sem entrar no rosto. [colunas, k, 3]"""
+    out, sgn, ahead = [], np.where(p[:, 0] >= 0, 1, -1), p[:, 2] > -.02
+    p, d = p.astype(float), unit(d.astype(float))
     for i in range(k):
         t = (i + 1) / k
         p = p + d * (L / k)[:, None]
         q = p.astype(F)
         dist, g = skull(q).astype(float), grad(skull, q).astype(float)
-        want = height * np.sin(np.pi * min(.15 + t * .75, 1)) ** .6 + .006 + .004 * layer
-        if down: want = want * (.25 + .75 * float(ss(.0, .5, np.array(t))))
-        if tie: want = height * np.sin(np.pi * min(t, .97)) ** .5 + .006 + .004 * layer
-        push = np.where(dist < want, want - dist, (want - dist) * .8 if s['comb'] in ('side', 'fwd', 'back', 'tie') else 0)
-        if down: push = np.where((dist > want) & (p[:, 1] > .30) & ~fringe, (want - dist) * .6, push)  # nada de alça solta no alto
-        p = p + g * push[:, None]
-        if down:  # o rosto fica livre
-            on = ~fringe & (p[:, 2] > 0) & (p[:, 1] < .80) & (p[:, 1] > -.05)
-            free = np.interp(p[:, 1], [-.05, .2, .5, .7, .80], [.20, .275, .300, .270, .14])
-            ax = np.abs(p[:, 0]); on &= ax < free
-            p = np.where(on[:, None], np.stack([sgn * mix(ax, free, .75), p[:, 1], p[:, 2] - .5 * (free - ax)], -1), p)
-        w = s['wave'] * .022 * np.sin(ph + t * 2 * np.pi * (1.6 if s['len'] > .6 else .8)) + s['curl'] * .024 * np.sin(ph + t * 2 * np.pi * (2.2 if s['len'] > .5 else 1.3))
-        P.append(p + unit(np.cross(d, g)) * w[:, None] + g * np.abs(w)[:, None] * .4)
-        aim = KNOT[name] - p if tie else d * .75 + np.array([0, -1, 0]) * s['gravity'] * (.25 + .9 * t) + g * np.where(dist > .01, 0, .2)[:, None]
-        if not tie and s['len'] > .5:  # longe da nuca o fio só cai
-            fall = (aim[:, 1] < 0) & (p[:, 1] < .2)
-            aim = np.where(fall[:, None], np.stack([aim[:, 0] * .3, 0 * x - 1, aim[:, 2] * .3 - .05], -1), aim)
-        aim = aim - g * (np.minimum((aim * g).sum(-1), 0) * (dist < .05))[:, None]
+        w = want * (1 - .45 * t) + ear_room(p) + .010
+        high = p[:, 1] > .42
+        p = p + g * np.where(dist < w, np.where(p[:, 1] > .10, w - dist, 0), np.where(high, (w - dist) * .55, 0))[:, None]
+        for _ in range(4):  # nos ombros o cabelo vai para as costas ou para a frente, não se espalha por cima deles
+            low = p[:, 1] < .12
+            if not low.any(): break
+            q = p.astype(F); dist = skull(q).astype(float); g = grad(skull, q).astype(float)
+            way = unit(g * np.array([.15, 0, 1.]) + np.stack([0 * sgn, 0 * sgn, np.where(ahead, 1., -1.)], -1) * .8)
+            p = p + way * np.where(low & (dist < .02), .02 - dist, 0)[:, None]
+        on = free & (p[:, 2] > 0) & (p[:, 1] < .80) & (p[:, 1] > -.05)
+        room = np.interp(p[:, 1], [-.05, .2, .5, .7, .80], [.21, .285, .305, .265, .14])
+        ax = np.abs(p[:, 0]); on &= ax < room
+        p = np.where(on[:, None], np.stack([sgn * mix(ax, room, .8), p[:, 1], p[:, 2] - .5 * (room - ax)], -1), p)
+        out.append(p.copy())
+        fall = p[:, 1] < .35
+        aim = d * .55 + np.array([0, -1., 0]) * (.35 + .9 * t) + np.where(fall[:, None], np.array([0, -.8, 0]), 0)
+        aim = np.where(fall[:, None], aim * np.array([.35, 1, .35]), aim)
+        aim = aim - g * (np.minimum((aim * g).sum(-1), 0) * (dist < .06))[:, None]
         d = unit(aim)
-    return np.stack(P, 1)
+    out = np.stack(out, 1)
+    if wave:  # a onda corre igual nas vizinhas: o cabelo ondula em massa
+        t = np.linspace(0, 1, k)[None]
+        ph = (col[:, None] * 2.0 + t * np.maximum(L, .3)[:, None] * 13)
+        q = out.reshape(-1, 3).astype(F); g = grad(skull, q).reshape(out.shape)
+        out = out + g * (np.sin(ph) * .5 + .5)[..., None] * .034 * wave * np.minimum(t * 3, 1)[..., None]
+    return out
 
 
-def strip(P, width, bend, rs, tex, flip):
-    """fita de três colunas, arqueada, que afina na ponta"""
-    n = len(P)
-    T = unit(np.gradient(P, axis=0))
-    q = P.astype(F)
-    G = grad(skull, q)
-    far = ss(.10, .25, skull(q))[:, None]
-    G = unit(G * (1 - far) + unit(q - V(0, .5, -.05)) * far)
-    S = unit(np.cross(T, G))
-    t = np.linspace(0, 1, n)
-    w = width * np.interp(t, [0, .15, .6, 1], [.45, .95, 1., .70])[:, None] * .5
-    a = P - S * w - G * bend; b = P; c = P + S * w - G * bend
-    p = np.stack([a, b, c], 1).reshape(-1, 3)
-    N = unit(np.cross(S, T)); N = N * np.sign((N * G).sum(-1, keepdims=True))
-    N = unit(N * .25 + unit(q - V(0, .60, -.06)) * .75)
-    nn = np.stack([unit(N - S * .35), N, unit(N + S * .35)], 1).reshape(-1, 3)
-    u0 = tex * .25 + .004
-    us = np.array([0, .121, .242]) + u0
-    if flip: us = us[::-1]
-    uv = np.stack([np.tile(us, n), np.repeat(.02 + .96 * t, 3)], -1)
-    i = np.arange(n - 1)[:, None] * 3 + np.arange(2)
-    a0, a1, b0, b1 = i.ravel(), i.ravel() + 1, i.ravel() + 3, i.ravel() + 4
-    tr = np.concatenate([np.stack([a0, b0, b1], -1), np.stack([a0, b1, a1], -1)])
-    return p.astype(F), nn.astype(F), uv.astype(F), np.repeat(t, 3), tr
-
-
-def lods(out):
-    """de meia distância: mechas de poucos trechos e sem a coluna do meio; de longe: só as de fora, com um joelho"""
-    L, o = ([], []), 0
-    for k, (a, *_, depth) in enumerate(out):
-        n = len(a) // 3
-        for lv, segs in ((0, 3), (1, 2)):
-            if lv and (k % 2 if depth > .6 else True): continue
-            r = np.unique(np.round(np.linspace(0, n - 1, segs + 1)).astype(int)) * 3 + o
-            for i, j in zip(r[:-1], r[1:]): L[lv].extend([(i, j, j + 2), (i, j + 2, i + 2)])
-        o += len(a)
-    return [np.array(l) for l in L]
+def flat_normals(P, ring):
+    """a normal de uma folha [colunas, linhas, 3]"""
+    a = np.roll(P, -1, 0) - np.roll(P, 1, 0) if ring else np.gradient(P, axis=0)
+    b = np.gradient(P, axis=1)
+    n = np.cross(b, a)
+    bad = ln(n) < 1e-9
+    n = unit(n + 1e-12)
+    n[bad] = 0
+    return n
 
 
 class Hair(Part):
+    """cabelo esculpido: uma folha contínua que veste o couro no rumo do penteado e, por cima, mechas largas de ponta fina. Sem transparência."""
     traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'brow', 'ear', 'face_w')]
     def __init__(q, name): q.style, q.name = name, 'hair_' + name
+    def paths(q):
+        """as colunas: de onde o fio parte até o fim do couro. Devolve pontos no couro [C, R, 3], o fim de cada uma e a volta fechada ou não"""
+        s = STYLES[q.style].k
+        C, M, R = s['cols'], 56, 12
+        if s['part'] is None:
+            a = hat(V(*s['pole']) - C0)
+            e1 = hat(np.cross(np.array([1., 0, 0]), a)); e2 = np.cross(a, e1)
+            th = np.arange(C) / C * 2 * np.pi
+            far = np.outer(np.cos(th), e1) + np.outer(np.sin(th), e2)
+            ang = np.linspace(.02, 2.95, M)
+            D = np.cos(ang)[None, :, None] * a + np.sin(ang)[None, :, None] * far[:, None]
+            ring = True
+        else:  # duas cortinas, da risca para cada lado
+            half = C // 2
+            t = np.linspace(0, 1, half)
+            S = np.stack([np.full(half, s['part']), 0 * t, np.interp(t, [0, .55, 1], [.27, -.05, -.24])], -1)
+            S[:, 1] = np.interp(S[:, 2], [-.24, 0, .15, .27], [.93, .99, .97, .86])
+            th = np.interp(t, [0, .35, 1], np.radians([58, 92, 180]))
+            D = []
+            for sg in (-1, 1):
+                a0 = unit(S - C0)
+                a1 = np.stack([sg * np.sin(th) * .92, np.full(half, -.62), np.cos(th) * .92], -1)
+                a1[:, 0] = np.where(th > 3.1, sg * .02, a1[:, 0]); a1 = unit(a1)
+                w = np.arccos(np.clip((a0 * a1).sum(-1), -1, 1))[:, None, None]
+                u = np.linspace(0, 1, M)[None, :, None]
+                d = (np.sin((1 - u) * w) * a0[:, None] + np.sin(u * w) * a1[:, None]) / np.sin(w)
+                D.append(d if sg < 0 else d[::-1])
+            D = np.concatenate(D); ring = False
+        r = raycast(skull0, C0, D.reshape(-1, 3).astype(F), .9)
+        h = hairline(q.style, r)
+        ear = (((r[:, 2] + .03) / .085) ** 2 + ((r[:, 1] - .44) / .125) ** 2 < 1) & (np.abs(r[:, 0]) > .2)
+        h = np.where(ear & (r[:, 1] > STYLES[q.style].k['low'] + .06), .01, h).reshape(C, M)  # a coluna passa por trás da orelha e segue
+        go = h > .004 + (.009 * ripple(np.arange(C) * 2.9, 4) + .009 * ripple(np.arange(C) / C * 6.283, 6))[:, None] * (s['part'] is None)
+        if s['part'] is not None:  # as da frente descem rente à testa antes de entrar no couro da têmpora
+            y = r[:, 1].reshape(C, M)
+            go = go | (y > .66)
+        first = np.where(go.any(1), go.argmax(1), 0)
+        after = ~go & (np.arange(M)[None] > first[:, None])
+        last = np.where(after.any(1), after.argmax(1) - 1, M - 1)
+        # o ponto exato do contorno, entre as duas amostras
+        i = np.arange(C); n1 = np.minimum(last + 1, M - 1)
+        ha, hb = h[i, last], h[i, n1]
+        last = last + np.where((ha > .004) & (hb < .004) & (hb > -.5), (ha - .004) / np.maximum(ha - hb, 1e-6), 0)
+        if q.style in ('bun', 'tail', 'braid', 'swept'): first = first * 0
+        t = np.linspace(0, 1, R) ** .85
+        at = first[:, None] + (last - first)[:, None] * t[None]
+        k = np.clip(at.astype(int), 0, M - 2); f = (at - k)[..., None]
+        d = unit(np.take_along_axis(D, k[..., None], 1) * (1 - f) + np.take_along_axis(D, k[..., None] + 1, 1) * f)
+        p = raycast(skull0, C0, d.reshape(-1, 3).astype(F), .9).reshape(C, R, 3).astype(float)
+        return p, ring
+    def sheet(q, rs):
+        s = STYLES[q.style].k
+        B_, ring = q.paths()
+        C, R = B_.shape[:2]
+        col = np.arange(C) / C * 2 * np.pi
+        G = grad(skull0, B_.reshape(-1, 3).astype(F)).reshape(C, R, 3).astype(float)
+        seg = np.concatenate([np.zeros((C, 1)), np.cumsum(ln(np.diff(B_, axis=1)), 1)], 1)
+        end = seg[:, -1:] - seg
+        x, y, z = B_[..., 0], B_[..., 1], B_[..., 2]
+        top = ss(.55, .86, y)
+        E = B_[:, -1]
+        front = (E[:, 2] > .08) & (E[:, 1] > .66)
+        back = E[:, 2] < -.18
+        L = np.where(front, s['fall'][0], np.where(back, s['fall'][2], s['fall'][1])).astype(float)
+        for _ in range(3): L = (np.roll(L, 1) + L + np.roll(L, -1)) / 3 if ring else np.concatenate([L[:1], (L[:-2] + L[1:-1] + L[2:]) / 3, L[-1:]])
+        L = L * (1 + .10 * ripple(col, 5))
+        falls = L > .03
+        vol = s['vol'] * (s['side'] + (1 - s['side']) * top)
+        if q.style in KNOT: vol = vol * (1 + .10 * ripple(col, 3))[:, None]
+        round_ = lambda d, w: np.sqrt(np.clip(1 - (1 - np.clip(d / w, 0, 1)) ** 2, 0, 1))
+        edge = round_(end, max(s['vol'] * 1.25, .05))
+        keep = np.where(falls, np.where(front, .45, .85), 0)[:, None]
+        e = vol * np.maximum(edge, keep)
+        if s['part'] is not None:
+            e = e * (.30 + .70 * round_(seg, .10))
+            side = np.minimum(np.arange(C), np.arange(C)[::-1])[:, None]  # a borda da frente afina
+            e = e * (.35 + .65 * np.clip(side / 4, 0, 1))
+        if q.style == 'ring': e = e * round_(seg, .06)
+        ear = np.exp(-((z + .03) / .07) ** 2 - ((y - .44) / .11) ** 2) * (np.abs(x) > .2)
+        e = e * (1 - np.where(falls[:, None], .3, .9) * np.clip(ear * 1.6, 0, 1))
+        P = B_ + G * (e + .002)[..., None]
+        if s['lump']:
+            f = P.reshape(-1, 3); a = 26. if q.style == 'afro' else 17.
+            m = np.sin(f[:, 0] * a + 1.3 * np.sin(f[:, 1] * a * .7)) * np.sin(f[:, 1] * a + 1.1 * np.sin(f[:, 2] * a * .8)) + .6 * np.sin(f[:, 2] * a * 1.1 + 2 * np.sin(f[:, 0] * a * .5))
+            P = P + G * (s['lump'] * m.reshape(C, R) * edge)[..., None]
+        q.R = R
+        if falls.any():
+            K = 5 if max(s['fall']) < .3 else 8 if max(s['fall']) < .7 else 11
+            d0 = unit(P[:, -1] - P[:, -2]) * .6 + np.array([0, -.5, 0])
+            want = np.maximum(e[:, -1], .012) + s['puff']
+            tail = drop(P[:, -1], d0, np.where(falls, L, 0.), K, want, ~front | (s['part'] is not None), s['wave'], rs, col)
+            if s['lump']:
+                f = tail.reshape(-1, 3); g = grad(skull, f.astype(F)).astype(float)
+                tail = tail + (g * (s['lump'] * np.sin(f[:, 1] * 24 + np.repeat(col, K) * 9) * np.sin(np.repeat(col, K) * 17))[:, None]).reshape(tail.shape)
+            P = np.concatenate([P, np.where(falls[:, None, None], tail, P[:, -1:])], 1)
+        N = flat_normals(P, ring)
+        flip = np.sign((N[:, 1:R] * G[:, 1:]).sum(-1).mean()); N = N * flip
+        N = np.where(ln(N)[..., None] < .5, np.concatenate([G, np.repeat(G[:, -1:], P.shape[1] - R, 1)], 1), N)
+        N[:, 0] = N[:, 0].mean(0) if ring and q.style != 'ring' else N[:, 0]
+        q.ring, q.falls = ring, falls
+        return P, unit(N * .7 + unit(P - V(0, .55, -.06)) * .3), L, B_
     def build(q):
         rs = np.random.RandomState(11)
         s = STYLES[q.style].k
-        R = roots(q.style, rs)
-        N = grad(skull0, R)
-        out = []
-        for layer in range(s['layers']):
-            pick = np.arange(len(R)) % s['layers'] == layer
-            for P in locks(q.style, R[pick], N[pick], layer, rs):
-                p, nn, uv, t, tr = strip(P, s['width'] * rs.uniform(.8, 1.25) * (1.1 - .10 * layer), .010, rs, s['tex'], rs.rand() < .5)
-                depth = (layer + 1) / s['layers']
-                out.append((p, nn, uv, t, tr, rs.uniform(0, 1), depth))
-        if q.style in KNOT: out += q.knot(rs)
-        p, n, uv, c, T, o = [], [], [], [], [], 0
-        q.lods = lods(out)
-        base, bn, bu, bt = q.under()
-        q.lods = [np.concatenate([l, bt + sum(len(a[0]) for a in out)]) for l in q.lods]
-        for a, b, u, t, tr, tone, depth in out:
-            d = np.clip(skull(a), 0, .12) / .12
-            ao = np.clip((.42 + .58 * depth) * (.55 + .45 * ss(0, .35, t)) + .25 * d, .2, 1)
-            p.append(a); n.append(b); uv.append(u); T.append(tr + o); o += len(a)
-            c.append(np.stack([np.full(len(a), tone), ao, ss(0, .9, t), np.full(len(a), depth)], -1))
-        p.append(base); n.append(bn); uv.append(bu); T.append(bt + o); c.append(np.tile(V(.4, .62, .5, 0), (len(base), 1)))
-        p, n, uv, c, T = [np.concatenate(v) for v in (p, n, uv, c, T)]
-        q.lp = p.astype(F)
-        # cada ponto anda com o couro mais perto dele
+        P, N, L, base = q.sheet(rs)
+        C, R = P.shape[:2]
+        seg = np.concatenate([np.zeros((C, 1)), np.cumsum(ln(np.diff(P, axis=1)), 1)], 1)
+        # o fio: `u` anda de lado (na largura do meio da coluna), `v` ao longo dela
+        gap = ln(np.roll(P, -1, 0) - P)
+        mid = np.concatenate([[0], np.cumsum(np.median(gap[:, 2:], 1))[:-1]])
+        uv = np.stack([np.repeat(mid[:, None], R, 1), seg], -1)
+        idx = np.arange(C * R).reshape(C, R)
+        def quads(ci, ri):
+            t = []
+            pairs = list(zip(ci, ci[1:])) + ([(ci[-1], ci[0])] if q.ring else [])
+            for a, b in pairs:
+                for r0, r1 in zip(ri, ri[1:]):
+                    t += [(idx[a, r0], idx[a, r1], idx[b, r1]), (idx[a, r0], idx[b, r1], idx[b, r0])]
+            t = np.array(t); f = P.reshape(-1, 3)[t]
+            return t[ln(np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0])) > 1e-7]
+        pick = lambda n, k: np.unique(np.round(np.linspace(0, n - 1, k)).astype(int))
+        T = [quads(np.arange(C), np.arange(R))]
+        q.lods = []
+        for cn, rn in ((C // 2, 6 + (R > 12) * 3), (C // 5, 4 + (R > 12))):
+            ci = np.arange(0, C, max(C // cn, 1)) if q.ring else pick(C, cn)
+            q.lods.append(quads(ci, pick(R, rn)))
+        curl = s['curl']
+        p, n, w = [P.reshape(-1, 3)], [N.reshape(-1, 3)], [uv.reshape(-1, 2)]
+        shade = .80 if s['locks'] else .95
+        ao = np.full((C, R), shade); ao[:, :1] = shade * .9
+        if q.style == 'afro':  # os cachinhos: o vão escurece um pouco
+            ao = .86 + .14 * ss(-1, 1, ripple(np.arange(C * R) * 1.7, 9)).reshape(C, R)
+        c = [np.stack([np.full(C * R, 14 / 16), ao.ravel(), np.full(C * R, curl), np.repeat(.5 + .10 * ripple(np.arange(C) / C * 2 * np.pi, 8), R)], -1)]
+        o = C * R
+        parts = q.locks(P, N, seg, rs) + (q.knot(rs) if q.style in KNOT else [])
+        for a, b, u, tr, g, tone in parts:
+            p.append(a); n.append(b); w.append(u); T.append(tr + o); o += len(a)
+            c.append(np.stack([np.full(len(a), 14 / 16), g, np.full(len(a), curl), np.full(len(a), tone)], -1))
+        for k, (a, b, u, tr, g, tone) in enumerate(parts):
+            if getattr(q, 'always', 0) and k >= len(parts) - q.always:
+                off = o - sum(len(x[0]) for x in parts[k:])
+                q.lods = [np.concatenate([l, tr[::(1 if i == 0 else 1)] + off]) for i, l in enumerate(q.lods)]
+        p, n, w, c, T = [np.concatenate(v) for v in (p, n, w, c, T)]
+        return q.finish(p, n, w, c, T)
+    def finish(q, p, n, w, c, T):
         q.near = q.skin(p)
-        q.p0 = (p * HH + HO).astype(F)
-        q.n0 = n
+        q.p0, q.n0 = (p * HH + HO).astype(F), unit(n).astype(F)
         W = np.zeros((len(p), len(BONES)), F)
         low = ss(.05, -.45, p[:, 1])  # o cabelo comprido acompanha o pescoço e as costas
         W[:, B['head']] = 1 - low; W[:, B['neck']] = low * .55; W[:, B['chest']] = low * .45
-        return q.p0, n, T, uv, c, W
-    def under(q):
-        """a base cheia rente ao couro: entre uma mecha e outra não se vê pele; no crespo é ela que dá o volume"""
+        fn = q.n0
+        q.lods = [orient(q.p0, fn, l) for l in q.lods]
+        return q.p0, q.n0, orient(q.p0, fn, T), w.astype(F), c.astype(F), W
+    def locks(q, P, N, seg, rs):
+        """mechas largas deitadas na folha, no rumo dela: nascem enterradas e acabam em ponta, um pouco além da borda"""
         s = STYLES[q.style].k
-        A, L = 34, 15
-        ph, th = np.meshgrid(np.linspace(.02, 2.25, L), np.arange(A) / A * 2 * np.pi, indexing='ij')
-        d = np.stack([np.sin(ph) * np.sin(th), np.cos(ph), np.sin(ph) * np.cos(th)], -1).reshape(-1, 3).astype(F)
-        r = raycast(skull0, C0, d, .9)
-        h = hairline(q.style, r)
-        top = ss(.62, .86, r[:, 1])
-        e = np.minimum(np.clip(h, 0, 1) * .75, s['shell'] or min(s['vol'] * .30 * (.35 + .65 * top).max(), .012))
-        if s['shell']: e = e * (1 + .10 * np.sin(th.ravel() * 7 + ph.ravel() * 5) * np.sin(ph.ravel() * 9 + 1))
-        g = grad(skull0, r)
-        p = r + g * (e + .003 * ss(0, .02, h))[:, None]
-        i, k = np.meshgrid(np.arange(L - 1), np.arange(A), indexing='ij')
-        a, b = (i * A + k).ravel(), (i * A + (k + 1) % A).ravel()
-        t = np.concatenate([np.stack([a, a + A, b + A], -1), np.stack([a, b + A, b], -1)])
-        t = t[(h[t] > .006).all(1)]
-        if q.style in KNOT:
-            v = r - KNOT[q.style]; uv = np.stack([np.arctan2(v[:, 0], v[:, 1]) * .35, ln(v)], -1)
-        else: uv = np.stack([th.ravel() * .55, ph.ravel() * .35 + .1], -1)
-        n = unit(g * .4 + unit(p - V(0, .60, -.06)) * .6)
-        u = np.unique(t); re = -np.ones(len(p), int); re[u] = np.arange(len(u))
-        return p[u].astype(F), n[u].astype(F), uv[u].astype(F), re[t]
+        C, R = P.shape[:2]
+        out, n = [], s['locks']
+        curly = s['curl'] > .5
+        ks = 7 if max(s['fall']) > .7 else 5
+        size = ln(np.roll(P, -1, 0) - P).mean(1); cum = np.concatenate([[0], np.cumsum(size)])
+        for j in range(n):
+            c0 = np.interp((j + rs.uniform(.15, .85)) / n * cum[-1], cum, np.arange(C + 1))
+            c0 = (c0 + (j % 3) * 0) % C
+            if not q.ring: c0 = np.clip(c0, .6, C - 1.6)
+            full = seg[int(c0) % C, -1]
+            if full < .05: continue
+            a = rs.uniform(.12, .5) if j % 3 else rs.uniform(.02, .2)
+            if q.style in KNOT: a = rs.uniform(.10, .45)
+            span = rs.uniform(.45, .80)
+            if curly: a, span = rs.uniform(.0, .85), rs.uniform(.12, .22) / full
+            b = min(a + span, 1 + s['over'] * rs.uniform(.2, 1.) * (.18 if full > 1 else .4 if full > .6 else 1))
+            t = np.linspace(0, 1, ks + 1)
+            v = (a + (b - a) * t) * full
+            swing = {'side': .9, 'mess': rs.uniform(-1.6, 1.6)}.get(s['comb'], rs.uniform(-.35, .35))
+            cc = c0 + swing * t ** 1.4 * 2.2 * C / 72
+            if curly: cc = cc + 1.6 * np.sin(t * np.pi * 1.3 + rs.uniform(0, 6)) * C / 72
+            if not q.ring: cc = np.clip(cc, .05, C - 1.05)
+            Q, M = [], []
+            for x, y in zip(cc, v):
+                i = int(np.floor(x)); f = x - i; got = []
+                for k in (i % C, (i + 1) % C):
+                    r = np.interp(y, seg[k], np.arange(R)); m = min(int(r), R - 2); g = r - m
+                    pt = P[k, m] * (1 - g) + P[k, m + 1] * g; nn = N[k, m] * (1 - g) + N[k, m + 1] * g
+                    if y > seg[k, -1]:
+                        back = P[k, -1] - P[k, int(np.searchsorted(seg[k], seg[k, -1] - .05))]
+                        pt = P[k, -1] + hat(back) * (y - seg[k, -1])
+                    got.append((pt, nn))
+                Q.append(got[0][0] * (1 - f) + got[1][0] * f); M.append(got[0][1] * (1 - f) + got[1][1] * f)
+            Q, M = np.array(Q), unit(np.array(M))
+            dist = skull(Q.astype(F)).astype(float)
+            Q = Q + M * np.maximum(.008 - dist, 0)[:, None]
+            rise = s['high'] * rs.uniform(.6, 1.2) * np.sin(np.pi * np.clip(t * .82 + .06, 0, 1)) ** .7
+            wd = s['wide'] * rs.uniform(.7, 1.2) * np.interp(t, [0, .2, .55, .85, 1], [.25, .85, 1., .72, .14]) * .5
+            Tn = unit(np.gradient(Q, axis=0)); S = unit(np.cross(Tn, M))
+            tip = np.clip(rise, .002, None)[:, None]
+            l, m, r = Q - S * wd[:, None] - M * .002, Q + M * (tip + .003), Q + S * wd[:, None] - M * .002
+            p = np.stack([l, m, r], 1).reshape(-1, 3)
+            tilt = np.clip(s['high'] * 32, .18, .55)
+            nn = np.stack([unit(M - S * tilt), M, unit(M + S * tilt)], 1).reshape(-1, 3)
+            u0 = rs.uniform(0, 3)
+            uv = np.stack([(u0 + np.outer(np.ones(ks + 1), [-.5, 0, .5]) * s['wide']).ravel(), np.repeat(v, 3)], -1)
+            i = np.arange(ks)[:, None] * 3 + np.arange(2)
+            a0, a1, b0, b1 = i.ravel(), i.ravel() + 1, i.ravel() + 3, i.ravel() + 4
+            tr = np.concatenate([np.stack([a0, b0, b1], -1), np.stack([a0, b1, a1], -1)])
+            g = np.stack([.80 + 0 * t, np.interp(t, [0, .3, 1], [.84, 1, 1]), .80 + 0 * t], 1).ravel()
+            out.append((p, nn, uv, tr, g, float(np.clip(.5 + rs.normal(0, .16), .1, .9))))
+        return out
     def skin(q, p):
         A = H0.sheet()[5:]
         q.shape0 = A.reshape(-1, 3)
@@ -249,99 +341,121 @@ class Hair(Part):
         i, w = q.near
         return (q.p0 + (A[i] * w[..., None]).sum(1) * HH).astype(F), q.n0
     def knot(q, rs):
-        """coque, rabo e trança: fitas em volta e ao longo de um eixo"""
+        """coque, rabo e trança: cordas maciças"""
         out, k = [], KNOT[q.style]
-        def ribbon(P, w, tone, tex=0):
-            p, n, uv, t, tr = strip(np.asarray(P, float), w, .010, rs, tex, False)
-            c = np.asarray(P, float).mean(0) if q.style == 'bun' else None
-            return p, n, uv, t, tr, tone, .95
+        def rope(c, r, sides, flat=1., tone=.5, shut=True):
+            n = len(c)
+            T = unit(np.gradient(c, axis=0)); X = unit(np.cross(T, np.array([0, .12, 1.]))); Y = np.cross(X, T)
+            a = np.arange(sides + 1) / sides * 2 * np.pi
+            e = np.cos(a)[None, :, None] * X[:, None] + np.sin(a)[None, :, None] * Y[:, None] * flat
+            p = c[:, None] + e * np.asarray(r)[:, None, None]
+            i = np.arange(n - 1)[:, None] * (sides + 1) + np.arange(sides)
+            i = i.ravel(); j = i + sides + 1
+            tr = np.concatenate([np.stack([i, j, j + 1], -1), np.stack([i, j + 1, i + 1], -1)])
+            v = np.concatenate([[0], np.cumsum(ln(np.diff(c, axis=0)))])
+            uv = np.stack([np.tile(a * float(np.mean(r)), n), np.repeat(v, sides + 1)], -1)
+            return p.reshape(-1, 3), unit(e.reshape(-1, 3) + 1e-9), uv, tr, np.full(n * (sides + 1), .95), tone
         if q.style == 'bun':
-            for j in range(26):
-                a0, tilt = rs.uniform(0, 6.28), rs.uniform(-1.1, 1.1)
-                r = .098 * rs.uniform(.80, 1.0)
-                th = np.linspace(0, 2.4, 7) + a0
-                e = np.stack([np.cos(th), np.sin(th) * np.cos(tilt), np.sin(th) * np.sin(tilt)], -1)
-                c = k + V(0, .012, -.045)
-                P = c + e * V(r * 1.05, r, r * .88)
-                p, n, uv, t, tr, tone, d = ribbon(P, .058, rs.uniform(0, 1))
-                n = unit(p - c).astype(F)
-                # a fita encara para fora do coque
-                T = unit(np.gradient(P, axis=0)); S = unit(np.cross(T, unit(P - c)))
-                w = .029
-                p = np.stack([P - S * w - unit(P - c) * .008, P, P + S * w - unit(P - c) * .008], 1).reshape(-1, 3).astype(F)
-                out.append((p, n, uv, t * .4 + .4, tr, tone, .9))
+            c = k + V(0, .010, -.050)
+            for j, (r0, r1, lift) in enumerate(((.082, .066, .0), (.036, .066, -.052))):  # duas voltas enroladas
+                th = np.linspace(0, 2 * np.pi, 19)
+                w = np.stack([np.cos(th) * r0, np.sin(th) * r0, np.full(19, lift)], -1)
+                P = c + w
+                out.append(rope(P, r1 * (1 + .10 * np.sin(th * 2 + j)), 9, 1., .45 + .1 * j))
+        elif q.style == 'tail':
+            t = np.linspace(0, 1, 12)
+            c = np.stack([.012 * np.sin(5 * t), k[1] - .90 * t + .06 * np.sin(np.pi * np.clip(t * 4, 0, 1)), k[2] - .040 - .085 * np.sin(np.pi * np.clip(t * 1.4, 0, 1)) + .05 * t], -1)
+            out.append(rope(c, np.interp(t, [0, .06, .12, .45, .8, 1], [.060, .042, .070, .105, .075, .008]), 10, .8))
+            for j in range(7):
+                a = j / 7 * 6.28 + .3
+                o = np.stack([np.cos(a) * np.interp(t, [0, .12, .45, .9, 1], [.02, .045, .070, .045, .02]), 0 * t, np.sin(a) * np.interp(t, [0, .12, .45, .9, 1], [.02, .04, .058, .034, .015])], -1)
+                out.append(rope(c + o - [0, .02 + .05 * rs.rand(), 0] * t[:, None], np.interp(t, [0, .12, .5, .85, 1], [.018, .028, .042, .028, .003]), 5, .8, rs.uniform(.3, .7)))
         else:
-            long = .95 if q.style == 'tail' else .98
-            for j in range(30 if q.style == 'tail' else 42):
-                n = 9
-                t = np.linspace(0, 1, n)
-                if q.style == 'tail':
-                    a = rs.uniform(0, 6.28); r = .050 * np.sqrt(rs.uniform(.1, 1))
-                    grow = np.interp(t, [0, .12, .45, 1], [.35, .9, 1.15, .35])
-                    c = np.stack([.012 * np.sin(5 * t + a), k[1] - long * t * (.95 + .05 * np.cos(a)) + .05 * np.sin(np.pi * np.clip(t * 4, 0, 1)), k[2] - .060 * np.sin(np.pi * np.clip(t * 1.4, 0, 1)) + .05 * t], -1)
-                    P = c + np.stack([np.cos(a) * r * grow, 0 * t, np.sin(a) * r * grow], -1)
-                    w = .062
-                else:  # três cordas que se cruzam
-                    strand = j % 3
-                    ph = strand * 2 * np.pi / 3
-                    turns = 5.5
-                    n = 28; t = np.linspace(0, 1, n)
-                    amp = np.interp(t, [0, .1, .8, 1], [.018, .032, .024, .008])
-                    a = rs.uniform(0, 6.28); r = .020 * np.interp(t, [0, .1, .85, 1], [.8, 1, .8, .5])
-                    c = np.stack([amp * np.sin(turns * 2 * np.pi * t + ph), k[1] - .78 * t, k[2] - .020 - .012 * np.sin(np.pi * t) + amp * .55 * np.sin(2 * (turns * 2 * np.pi * t + ph))], -1)
-                    P = c + np.stack([np.cos(a) * r, 0 * t, np.sin(a) * r], -1)
-                    w = .034
-                p, nn, uv, tt, tr = strip(P, w, .006, rs, 0, rs.rand() < .5)
-                mid = np.repeat(c, 3, 0)
-                nn = unit(p - mid + 1e-5).astype(F)
-                T = unit(np.gradient(P, axis=0)); G = unit(P - c + 1e-5); S = unit(np.cross(T, G))
-                p = np.stack([P - S * w / 2 - G * .005, P, P + S * w / 2 - G * .005], 1).reshape(-1, 3).astype(F)
-                out.append((p, nn, uv, tt * .7 + .3, tr, rs.uniform(0, 1), .55 + .45 * rs.rand()))
+            for j in range(3):
+                t = np.linspace(0, 1, 34); ph = j * 2 * np.pi / 3; w = 5.5 * 2 * np.pi * t + ph
+                amp = np.interp(t, [0, .1, .8, 1], [.024, .048, .036, .012])
+                c = np.stack([amp * np.sin(w), k[1] - .80 * t, k[2] - .040 - .012 * np.sin(np.pi * t) + amp * .5 * np.sin(2 * w)], -1)
+                out.append(rope(c, np.interp(t, [0, .08, .85, 1], [.032, .042, .032, .007]), 7, .85, .4 + .1 * j))
+        q.always = len(out) if q.style != 'tail' else 8
         return out
 
 
 class Beard(Hair):
-    """barba comprida: mechas curtas por cima da barba pintada"""
-    KINDS = dict(full=.10, long=.30)
+    """barba comprida: a folha segue o queixo de orelha a orelha e cai; bigode em duas mechas"""
+    KINDS = dict(full=.10, long=.34)
     traits = [t for t in FACE if t in ('masc', 'aged', 'jaw', 'chin', 'chin_w', 'chin_l', 'cheekfat', 'long', 'face_w', 'mid', 'mouth_w', 'lip', 'skull_w', 'cheek')]
     def __init__(q, name): q.style, q.name = name, 'beard_' + name
     def build(q):
         rs = np.random.RandomState(4)
         size = q.KINDS[q.style]
-        P0, out = [], []
-        for y in np.arange(-.03, .34, .021):
-            for x in np.arange(-.27, .271, .027): P0.append((x + rs.uniform(-.010, .010), y + rs.uniform(-.008, .008)))
-        P0 = np.array(P0)
-        r = raycast(H0.f, np.stack([0 * P0[:, 0], P0[:, 1], 0 * P0[:, 0] - .05], -1), unit(np.stack([P0[:, 0], 0 * P0[:, 0], np.sqrt(np.clip(.33 ** 2 - P0[:, 0] ** 2, .02, 1))], -1)), .8)
-        x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2]
-        top = np.interp(x, [0, .045, .10, .17, .235, .30], [.150, .150, .195, .255, .310, .45])
-        ly = H0.mouth_line(x)
-        reg = (y < top) | ((y > ly + .040) & (y < .315) & (x < .115))
-        reg &= ~((np.abs(y - ly) < .036) & (x < H0.mw * 1.02))
-        r = r[reg]; N = grad(H0.f, r)
-        for a, n in zip(r, N):
-            m = a[1] > .235 and abs(a[0]) < .12
-            L = (.075 if m else size * (.55 + .75 * ss(.16, .0, a[1]) * ss(.22, .05, abs(a[0])))) * rs.uniform(.8, 1.15)
-            d = hat(np.array([np.sign(a[0]) * (1.1 if m else .10), -1. if not m else -.55, .15]) + n * .35)
-            P, p = [a - n * .008], a.astype(float)
-            for i in range(4):
-                p = p + d * L / 4
-                q_ = p[None].astype(F); dist = float(H0.f(q_)[0]); g = grad(H0.f, q_)[0]
-                want = .010 + .012 * np.sin(np.pi * (i + 1) / 5) + (.016 if size > .2 else .006)
-                if dist < want: p = p + g * (want - dist)
-                P.append(p.copy()); d = hat(d + np.array([-p[0] * .8 * (size > .2), -.35, 0]))
-            p, nn, uv, t, tr = strip(np.array(P), .037 * rs.uniform(.8, 1.2), .005, rs, 0, rs.rand() < .5)
-            out.append((p, nn, uv, t, tr, rs.uniform(0, 1), rs.uniform(.6, 1)))
-        p, n, uv, c, T, o = [], [], [], [], [], 0
-        q.lods = lods(out)
-        for a, b, u, t, tr, tone, depth in out:
-            p.append(a); n.append(b); uv.append(u); T.append(tr + o); o += len(a)
-            c.append(np.stack([np.full(len(a), tone), np.clip(.55 + .45 * t, 0, 1) * (.7 + .3 * depth), .2 + .7 * t, np.full(len(a), depth)], -1))
-        p, n, uv, c, T = [np.concatenate(v) for v in (p, n, uv, c, T)]
-        q.near, q.p0, q.n0 = q.skin(p), (p * HH + HO).astype(F), n
+        C, R0, K = 41, 7, 5
+        s = np.linspace(-1, 1, C); ax = np.abs(s)
+        th = s * 1.62  # a volta do rosto, da orelha ao queixo
+        yt = np.interp(ax, [0, .12, .20, .45, .75, 1], [.128, .132, .175, .215, .300, .42])
+        yb = np.interp(ax, [0, .4, .8, 1], [-.035, -.02, .10, .24])
+        rows = np.linspace(0, 1, R0)
+        Y = yt[:, None] * (1 - rows) + yb[:, None] * rows
+        o = np.stack([0 * Y, Y, 0 * Y - .04], -1).reshape(-1, 3)
+        d = np.stack([np.sin(th), 0 * th, np.cos(th)], -1)
+        d = np.repeat(d[:, None], R0, 1).reshape(-1, 3)
+        r = raycast(H0.f, o.astype(F), d.astype(F), .8).reshape(C, R0, 3).astype(float)
+        g = grad(H0.f, r.reshape(-1, 3).astype(F)).reshape(C, R0, 3).astype(float)
+        vol = (.034 if size > .2 else .030) * np.interp(ax, [0, .6, 1], [1, .8, .25])
+        up = np.sqrt(np.clip(1 - (1 - np.clip(rows / .5, 0, 1)) ** 2, 0, 1))
+        P = r + g * (.003 + vol[:, None] * up)[..., None]
+        L = size * np.interp(ax, [0, .30, .60, 1], [1, .85, .42, .10]) * (1 + .10 * ripple(s * 3, 2))
+        p, dr, tail = P[:, -1], np.array([0, -1., .22]) + 0 * P[:, -1], []
+        for i in range(K):
+            t = (i + 1) / K
+            p = p + unit(dr) * (L / K)[:, None]
+            p = p * np.array([1 - .04 * (size > .2) * t, 1, 1])
+            q_ = p.astype(F); dist = skull(q_).astype(float); gg = grad(skull, q_).astype(float)
+            p = p + gg * np.maximum(.022 * (1 - t) + .008 - dist, 0)[:, None]
+            dr = dr + np.array([0, -.3, -.10])
+            tail.append(p.copy())
+        P = np.concatenate([P, np.stack(tail, 1)], 1)
+        R = P.shape[1]
+        N = flat_normals(P, False); N = N * np.sign((N[:, 1:R0] * g[:, 1:]).sum(-1).mean())
+        q.ring = False
+        seg = np.concatenate([np.zeros((C, 1)), np.cumsum(ln(np.diff(P, axis=1)), 1)], 1)
+        idx = np.arange(C * R).reshape(C, R)
+        def quads(ci, ri):
+            t = []
+            for a, b in zip(ci, ci[1:]):
+                for r0, r1 in zip(ri, ri[1:]): t += [(idx[a, r0], idx[a, r1], idx[b, r1]), (idx[a, r0], idx[b, r1], idx[b, r0])]
+            return np.array(t)
+        pick = lambda n, k: np.unique(np.round(np.linspace(0, n - 1, k)).astype(int))
+        T = [quads(np.arange(C), np.arange(R))]
+        q.lods = [quads(pick(C, 15), pick(R, 6)), quads(pick(C, 9), pick(R, 4))]
+        u = np.repeat(np.cumsum(np.concatenate([[0], ln(np.diff(P[:, 3], axis=0))]))[:, None], R, 1)
+        pp, n, w = [P.reshape(-1, 3)], [N.reshape(-1, 3)], [np.stack([u, seg], -1).reshape(-1, 2)]
+        c = [np.stack([np.full(C * R, 14 / 16), np.full(C * R, .84), np.full(C * R, .25), np.full(C * R, .5)], -1)]
+        STYLES[q.name] = Style(fall=(size, size, size), locks=46 if size > .2 else 40, wide=.062 if size > .2 else .050, high=.012, over=.16, wave=.2)
+        keep, q.style = q.style, q.name
+        parts = q.locks(P, N, seg, rs)
+        q.style = keep
+        for sg in (-1, 1):  # o bigode
+            for j in range(5):
+                x0 = .006 + .017 * j; t = np.linspace(0, 1, 6)
+                x = x0 + (.055 + .035 * j / 4) * t; ym = H0.my + .062 - .006 * j - (.030 + .040 * j / 4) * t ** 1.4
+                o = np.stack([0 * x, ym, 0 * x - .04], -1); d = unit(np.stack([sg * x, 0 * x, np.sqrt(.33 ** 2 - x ** 2)], -1))
+                Q = raycast(H0.f, o.astype(F), d.astype(F), .8).astype(float); M = grad(H0.f, Q.astype(F)).astype(float)
+                Tn = unit(np.gradient(Q, axis=0)); S = unit(np.cross(Tn, M)); wd = .019 * np.interp(t, [0, .3, .7, 1], [.7, 1, .9, .1])[:, None]
+                Q = Q + M * .006
+                p = np.stack([Q - S * wd - M * .006, Q + M * .013 * np.sin(np.pi * (t * .8 + .15))[:, None], Q + S * wd - M * .006], 1).reshape(-1, 3)
+                nn = np.stack([unit(M - S * .4), M, unit(M + S * .4)], 1).reshape(-1, 3)
+                i = np.arange(5)[:, None] * 3 + np.arange(2)
+                a0, a1, b0, b1 = i.ravel(), i.ravel() + 1, i.ravel() + 3, i.ravel() + 4
+                parts.append((p, nn, np.stack([np.tile([0, .02, .04], 6) + j, np.repeat(t * .1, 3)], -1), np.concatenate([np.stack([a0, b0, b1], -1), np.stack([a0, b1, a1], -1)]), np.tile([.85, 1, .85], 6), .4 + .05 * j))
+        o = C * R
+        for a, b, uv, tr, gp, tone in parts:
+            pp.append(a); n.append(b); w.append(uv); T.append(tr + o); o += len(a)
+            c.append(np.stack([np.full(len(a), 14 / 16), gp, np.full(len(a), .25), np.full(len(a), tone)], -1))
+        p, n, w, c, T = [np.concatenate(v) for v in (pp, n, w, c, T)]
+        out = q.finish(p, n, w, c, T)
         W = np.zeros((len(p), len(BONES)), F)
-        j = ss(.245, .215, p[:, 1]); W[:, B['jaw']] = j; W[:, B['head']] = 1 - j
-        return q.p0, n, T, uv, c, W
+        j = ss(.245, .200, p[:, 1]); W[:, B['jaw']] = j; W[:, B['head']] = 1 - j
+        return out[:5] + (W,)
 
 
 class Hat(Hair):
@@ -353,7 +467,7 @@ class Hat(Hair):
         """perfil: (altura, folga do crânio, dobra) por linha, da borda ao alto"""
         k = q.style
         if k == 'coif': return [(None, e, .0) for e in (.020, .030, .036, .042, .050, .058, .062, .062)]
-        if k == 'straw': return [(.735, .34, 0), (.752, .22, 0), (.765, .10, 0), (.770, .030, 0), (.815, .034, 0), (.87, .036, 0), (.96, .040, 0), (1.05, .050, 0), (1.085, -.02, 0)]
+        if k == 'straw': return [(.735, .34, 0), (.752, .22, 0), (.765, .10, 0), (.770, .030, 0), (.815, .036, 0), (.88, .036, 1.), (.96, .034, .97), (1.03, .026, .90), (1.065, .0, .70), (1.075, 0., .36)]
         if k == 'felt': return [(.725, .022, 0), (.76, .036, 0), (.80, .040, 0), (.85, .085, 0), (.92, .105, 0), (.99, .080, 0), (1.05, .030, 0), (1.075, -.06, 0)]
         return [(None, e, .0) for e in (.050, .060, .066, .070, .074, .078, .080, .080)]
     def build(q):
@@ -363,7 +477,7 @@ class Hat(Hair):
         P = []
         flat = np.stack([np.sin(th), 0 * th, np.cos(th)], -1).astype(F)
         cov = q.style in ('coif', 'hood')
-        for i, (y, e, _) in enumerate(R):
+        for i, (y, e, stiff) in enumerate(R):
             if cov:  # da linha da testa, passando atrás da orelha, à nuca
                 a = np.abs((th + np.pi) % (2 * np.pi) - np.pi)
                 low = np.interp(np.degrees(a), [0, 30, 55, 75, 95, 130, 180], [.80, .775, .69, .50, .22, .02, -.02] if q.style == 'coif' else [.86, .83, .70, .40, .05, -.10, -.14])
@@ -381,6 +495,8 @@ class Hat(Hair):
                 s = raycast(skull0, V(0, min(yy, .93), -.07), flat, .7)
                 r = ln(s - V(0, min(yy, .93), -.07))
                 r = (np.maximum(r, .10) if y < .9 else r * (1 - .3 * ss(.93, 1.08, y))) + e
+                if stiff:  # a copa sobe reta e fecha em cima, em vez de seguir o crânio em cone
+                    s = raycast(skull0, V(0, .80, -.07), flat, .7); r = np.maximum(ln(s - V(0, .80, -.07)), .10) * stiff + e
                 dip = 0
                 if q.style == 'straw' and i < 3: dip = -.030 * np.cos(2 * th) * (3 - i) / 3 - .010 * (3 - i)
                 if q.style == 'felt' and i >= 3: dip = .035 * np.sin(th + .8) * (i - 2) / 5

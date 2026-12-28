@@ -117,6 +117,72 @@ static func walk(r: Rig, form: Dictionary, u: float, run := 0.0) -> void:
 	feet(r, spots[0][0], spots[1][0], 0.07, spots[0][1], spots[1][1])
 
 
+## O bebê que ainda não anda, sentado no chão: as pernas abertas à frente, as mãos entre elas.
+static func baby_sit(r: Rig, form: Dictionary, breath := 0.0) -> void:
+	r.reset()
+	arms_down(r, form)
+	r.hip = Vector3(0, 0.072 * r._scale[Rig.PELVIS].x.x - r.hip_y, 0)
+	r.rot[Rig.PELVIS] = e(-0.06)
+	r.rot[Rig.WAIST] = e(0.16 + 0.02 * breath)
+	r.rot[Rig.CHEST] = e(0.12)
+	r.rot[Rig.HEAD] = e(-0.16, 0.10, 0.05)
+	r.apply(false)
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var leg := Rig.THIGH_L if side == 0 else Rig.THIGH_R
+		var long := r.thigh + r.shin
+		r.reach(leg, Vector3(s * long * 0.52, r.ankle * 0.9, long * 0.66), Vector3(s, 0.9, 0.2))
+		r.rot[leg + 2] = r.turn[leg + 1].inverse() * e(-0.75, 0.5 * s, 0)
+		var arm := Rig.ARM_L if side == 0 else Rig.ARM_R
+		r.reach(arm, Vector3(s * long * (0.20 if side == 0 else 0.34), r.hip_y + r.hip.y + 0.055 * (1.0 + side), long * 0.40), Vector3(s, -0.3, -0.6))
+		grip(r, arm + 2, 0.35)
+
+
+## Deitado de costas: os joelhos dobrados e abertos, os braços para cima ao lado da cabeça.
+static func baby_lie(r: Rig, form: Dictionary, kick := 0.0) -> void:
+	r.reset()
+	r.hip = Vector3(0, 0.085 * r._scale[Rig.PELVIS].x.x - r.hip_y, 0)
+	r.rot[Rig.PELVIS] = e(-PI / 2)
+	r.rot[Rig.HEAD] = e(0.12, 0.30, 0)
+	r.apply(false)
+	var hip: Vector3 = r.at[Rig.PELVIS]
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var leg := Rig.THIGH_L if side == 0 else Rig.THIGH_R
+		var long := r.thigh + r.shin
+		r.reach(leg, Vector3(s * long * 0.34, hip.y + long * (0.10 + 0.16 * maxf(kick * s, 0.0)), long * 0.62), Vector3(s * 0.8, 1, 0.1))
+		r.rot[leg + 2] = r.turn[leg + 1].inverse() * e(-1.1, 0.4 * s, 0)
+		var arm := Rig.ARM_L if side == 0 else Rig.ARM_R
+		var sh: Vector3 = r.at[arm]
+		r.reach(arm, sh + Vector3(s * r.upper * 0.95, 0.01, -r.fore * 0.75 if side == 0 else r.fore * 0.5), Vector3(s, 0.1, 0.4))
+		grip(r, arm + 2, 0.55)
+
+
+## De gatinhas; `phase` anda com o passo.
+static func crawl(r: Rig, form: Dictionary, phase := 0.0) -> void:
+	r.reset()
+	r.hip = Vector3(0, r.thigh * 0.92 + r.ankle * 0.5 - r.hip_y, -r.thigh * 0.4)
+	r.rot[Rig.PELVIS] = e(1.28, 0, 0.05 * sin(phase))
+	r.rot[Rig.WAIST] = e(-0.05)
+	r.rot[Rig.CHEST] = e(0.0, 0.0, -0.06 * sin(phase))
+	r.rot[Rig.NECK] = e(-0.35)
+	r.rot[Rig.HEAD] = e(-0.60)
+	r.apply(false)
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var w := phase + (0.0 if side == 0 else PI)
+		var leg := Rig.THIGH_L if side == 0 else Rig.THIGH_R
+		var top: Vector3 = r.at[leg]
+		r.reach(leg, Vector3(s * absf(top.x) * 1.25, r.ankle * 0.7, top.z - r.shin * 0.90 + 0.10 * r.thigh * sin(w)), Vector3(0.25 * s, -1, 0.9))
+		r.rot[leg + 2] = r.turn[leg + 1].inverse() * e(1.35)
+		var arm := Rig.ARM_L if side == 0 else Rig.ARM_R
+		var sh: Vector3 = r.at[arm]
+		var hand := Vector3(s * absf(sh.x) * 1.08, r.ankle * 0.45 + 0.05 * r.fore * maxf(cos(w), 0.0), sh.z + 0.20 * r.upper * sin(w + PI))
+		r.reach(arm, hand, Vector3(s * 0.8, 0, -1))
+		r.rot[arm + 2] = r.turn[arm + 1].inverse() * e(-1.35)
+		grip(r, arm + 2, 0.1)
+
+
 static func sit(r: Rig, form: Dictionary, seat := 0.46) -> void:
 	r.reset()
 	arms_down(r, form)

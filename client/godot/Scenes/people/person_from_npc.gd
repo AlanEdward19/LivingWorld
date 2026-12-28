@@ -6,6 +6,9 @@ extends RefCounted
 const Look := preload("res://Scenes/npc_look.gd")
 const CUTS_F := {"long": ["long", "wavy", "curls"], "ponytail": ["tail", "tail", "braid"], "bun": ["bun", "bun", "bun"], "bob": ["bob", "bob", "curls"]}
 const CUTS_M := {"short": ["short", "messy", "curly"], "buzz": ["crop", "crop", "tuft"], "curly": ["messy", "curly", "afro"], "fringe": ["ring", "ring", "ring"]}
+const FACE := ["jaw", "chin", "chin_wide", "chin_long", "cheek", "long", "wide", "middle", "nose_long", "nose_wide", "nose_out", "nose_hump", "nose_up", "nose_tip", "nose_low", "eye_big", "eye_apart", "eye_tilt",
+	"eye_open", "eye_deep", "lid", "lips", "mouth", "brow", "brow_high", "brow_tilt", "forehead", "ear", "skull", "crooked"]
+const REST := ["rest_smile", "rest_brow", "rest_lid", "rest_frown"]
 const HATS := {"straw": "straw", "cap": "felt", "cloth": "coif", "hood": "hood"}
 
 
@@ -14,6 +17,14 @@ static func level(id: int, salt: int, spread := 1.0) -> float:
 	var a := float(Look.pick(id, salt) % 1000) / 999.0
 	var b := float(Look.pick(id, salt + 40) % 1000) / 999.0
 	return clampf(0.5 + (0.6 * a + 0.4 * b - 0.5) * 1.35 * spread, 0.0, 1.0)
+
+
+## Um traço do rosto: quase sempre perto do comum, e três ou quatro bem marcados, que são os que fazem a pessoa ser reconhecida.
+static func trait_of(id: int, salt: int, marked: bool) -> float:
+	var v := float(Look.pick(id, salt) % 1000) / 999.0
+	if not marked:
+		return 0.24 + 0.52 * v
+	return 0.10 * v * 2.0 if v < 0.5 else 1.0 - 0.10 * (1.0 - v) * 2.0
 
 
 static func of(a) -> Dictionary:
@@ -25,10 +36,10 @@ static func of(a) -> Dictionary:
 	var build := float(a.look.get("build", 50)) / 100.0
 	var curl := float(a.look.get("hair_curl", Look.pick(id, 61) % 100)) / 100.0
 	var face := {}
-	var salt := 100
-	for key in ["jaw", "chin", "cheek", "long", "nose_long", "nose_wide", "nose_out", "nose_hump", "eye_big", "eye_apart", "eye_tilt", "lips", "mouth", "brow", "forehead", "ear", "skull"]:
-		face[key] = level(id, salt)
-		salt += 1
+	for i in FACE.size():
+		face[FACE[i]] = trait_of(id, 100 + i, Look.pick(id, 160 + i) % 10 < 4)
+	for i in REST.size():
+		face[REST[i]] = level(id, 200 + i, 1.4)
 	var fat := clampf(level(id, 130) * 0.7 + build * 0.3, 0.0, 1.0)
 	var tool := String(spec.get("tool", ""))
 	var work := 0.15 if tool in ["hammer", "axe", "pick", "spear"] else 0.0

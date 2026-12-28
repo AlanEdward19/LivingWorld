@@ -58,7 +58,7 @@ func setup(size: Dictionary, joints: PackedVector3Array) -> void:
 		_scale.append(Basis.from_scale(s) * rest)
 		var up: int = PARENT[i]
 		if up >= 0: # o lugar no osso do pai, com a escala dele
-			_off[i] = _scale[up] * (joints[i] - joints[up])
+			_off[i] = _scale[up] * (joints[i] - joints[up]) * (float(size.get("neck", 1.0)) if i == HEAD else 1.0)
 	_rest.clear()
 	for i in COUNT:
 		var ry := -_off[i].normalized()

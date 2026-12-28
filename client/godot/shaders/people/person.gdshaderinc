@@ -55,7 +55,7 @@ void fragment() {
 			vec4 h = (texture(face_bump, UV) - 0.5) * 2.0;
 			float old = marks.x;
 			c *= 1.0 + 0.05 * (noise_at(UV * 1.7) - 0.5);
-			c = mix(c, flush, b.b * marks.z * 0.62);
+			c = mix(c, flush, b.b * marks.z * 0.62 * smoothstep(0.04, 0.40, light)); // em pele escura o corado quase não aparece
 			c = mix(c, shade, b.g * marks.y * 0.55);
 			c = mix(c, shade, b.r * old * 0.30);
 			c = mix(c, mix(skin_tone.rgb * vec3(0.86, 0.50, 0.48), vec3(0.62, 0.26, 0.24), 0.30 * light), a.r * (0.55 + 0.45 * marks2.y));
@@ -63,7 +63,7 @@ void fragment() {
 			// cabelo que nasce: couro, barba e sobrancelha
 			float line = 0.5 + marks2.z * 0.34;
 			float scalp = smoothstep(line - 0.14, line + 0.20, a.a) * (1.0 - smoothstep(0.6, 0.9, marks2.z));
-			c = mix(c, hair_tone.rgb * 0.50, scalp * 0.93);
+			c = mix(c, hair_tone.rgb * 0.72, scalp * 0.93);
 			float stub = smoothstep(1.02 - marks.w * 0.95, 1.30 - marks.w * 0.70, a.b + 0.18 * marks.w);
 			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb, 0.75), stub * min(marks.w * 2.6, 0.92));
 			float br = smoothstep(0.90 - marks2.x * 0.72, 1.28 - marks2.x * 0.55, a.g);
@@ -75,10 +75,10 @@ void fragment() {
 				d = mat2(vec2(cos(scar.w), -sin(scar.w)), vec2(sin(scar.w), cos(scar.w))) * d;
 				float bend = 0.010 * sin(d.y / abs(scar.z) * 2.6);
 				float along = smoothstep(abs(scar.z), abs(scar.z) * 0.55, abs(d.y));
-				float cut = exp(-pow((d.x - bend) / 0.0055, 2.0)) * along;
-				float rim = exp(-pow((d.x - bend) / 0.013, 2.0)) * along;
-				c = mix(c, flush * 0.92, rim * 0.40);
-				c = mix(c, mix(skin_tone.rgb, vec3(0.93, 0.74, 0.68), 0.55), cut * 0.85);
+				float cut = exp(-pow((d.x - bend) / 0.0075, 2.0)) * along;
+				float rim = exp(-pow((d.x - bend) / 0.019, 2.0)) * along;
+				c = mix(c, flush * 0.80, rim * 0.62);
+				c = mix(c, mix(skin_tone.rgb, vec3(0.95, 0.78, 0.74), 0.62), cut * 0.90);
 				h.x += 0.9 * (d.x - bend) / 0.0055 * cut * 0.35;
 				rough = mix(rough, 0.36, cut);
 			}
@@ -109,10 +109,16 @@ void fragment() {
 		c = vec3(0.16, 0.045, 0.040);
 	} else if (part == 9) {
 		c = vec3(0.74, 0.70, 0.62); rough = 0.3;
-	} else if (part == 14) { // o cabelo de quem está longe
-		c = hair_tone.rgb * (0.80 + 0.30 * COLOR.a) * mix(0.86, 1.08, COLOR.b);
-		rough = 0.55; spec = 0.34;
+	} else if (part == 14) { // cabelo e barba esculpidos: o fio corre ao longo de UV.y; COLOR.b = quanto é crespo
 		n = FRONT_FACING ? n : -n;
+		vec2 s = UV + vec2(COLOR.b * (0.012 * sin(UV.y * 95.0 + 6.0 * COLOR.a) + 0.010 * sin(UV.y * 57.0 + UV.x * 30.0)), 0.0);
+		vec2 a = vec2(s.x * 2.6, s.y * mix(0.10, 0.9, COLOR.b)), b = vec2(s.x * 7.3 + 0.31, s.y * mix(0.22, 2.4, COLOR.b));
+		float l = noise_at(a), r = noise_at(a + vec2(0.012, 0.0)), fl = noise_at(b), fr = noise_at(b + vec2(0.012, 0.0));
+		float strand = (l + fl) * 0.5;
+		n = bent(n, VERTEX, UV, vec2((r - l) * 1.6 + (fr - fl) * 1.3, 0.0));
+		c = hair_tone.rgb * (0.72 + 0.62 * strand) * (0.88 + 0.24 * COLOR.a);
+		c = mix(c, vec3(dot(c, vec3(0.33))) * 1.3, hair_tone.a * step(0.56, fl) * 0.30); // fios brancos
+		rough = 0.50 + 0.14 * (1.0 - strand); spec = 0.36;
 	} else {
 		float dirt = 0.0, worn = 0.0, weave = 1.0, fold = 1.0;
 		vec2 uv = UV;
@@ -146,7 +152,7 @@ void fragment() {
 			n = bent(n, VERTEX, uv, vec2(0.0, smoothstep(0.75, 1.0, s) * 0.7 - 0.12));
 		}
 	}
-	if (!FRONT_FACING && part != 14) { gap *= 0.30; } // o avesso do pano, pela boca da barra e do punho
+	if (!FRONT_FACING) { gap *= part == 14 ? 0.62 : 0.30; } // o avesso do pano, pela boca da barra e do punho
 	ALBEDO = c * mix(0.34, 1.0, gap); // o vão escurece mesmo com a luz de frente
 	AO = mix(1.0, gap, 0.8);
 	AO_LIGHT_AFFECT = 0.15;
