@@ -33,10 +33,13 @@ não têm chave. A moeda só muda de mão.
 
 ## Vale em qualquer mundo
 - **O dinheiro do filho**: quem vai ao mercado sem moeda leva a do filho sem idade para ir, só até o valor da lista e só quando a ida ou a
-  entrega começa. O menor ausente não paga; o acolhido sem pai nem mãe na casa paga só a parte dele da lista.
-- **O choro atendido**: a pequena com fome é servida do arroz e feijão da casa, e a que chora no quintal com alguém em casa volta para dentro.
+  entrega começa. O menor ausente não paga; o acolhido sem pai nem mãe na casa paga só a parte dele da lista, e ao menos uma unidade. A
+  reserva da casa continua valendo. Com a despensa vazia, quem está em casa sem moeda usa também a carteira do cônjuge.
+- **O choro atendido**: a pequena com fome é servida do arroz e feijão da casa, e a que chora no próprio quintal volta para dentro, se há em
+  casa alguém com idade para cuidar.
 - **A casa de dois andares**: a térrea mobiliada pelo cenário, encolhida no lote estreito, ganha um andar em vez de perder o fogão e a mesa.
-- **A renda para casar** (onde o costume a pede): o emprego de carreira conta como renda.
+- **O cargo de carreira é trabalho** (`WorldState.HasWork`): vale para a vontade de casar, o primeiro filho, a violência em casa, a separação,
+  a emigração e os relatórios. Antes quem tinha cargo era lido como desempregado.
 - **A ida perdida** (`DropLostTrips`): quem morre ou se muda no caminho não deixa a casa sem poder comprar.
 - **A folga da peça**: a ida em busca da peça do conserto só é dada por perdida uma hora depois da volta marcada.
 - **O banho não custa a última compra** (mundos de hora em hora): quem entra no turno e volta com o mercado fechado compra antes do banho.
@@ -57,11 +60,15 @@ lado). Antes = `main` 7d1a3c932f.
 | Vale da Brasa | sem | 9 → 0 | 157 → 6 | 301 → 83 | 74,9 → 69,8 | 8,1 → 33,6 |
 | Vale da Brasa | com | 9 → 0 | 157 → 4 | 442 → 88 | 73,2 → 68,0 | 8,0 → 33,1 |
 
-Mortes por fome: 2 → 0. Fome a zero por 6 h ou mais: 2095 → 178. Vivem 2 a 6 pessoas a menos, porque se casa mais tarde.
+Mortes por fome: 2 → 0. Fome a zero em duas amostras seguidas: 2095 → 178.
+
+A tabela é de antes de o cargo contar como trabalho. Com ele, medido só com o pacote (36 rodadas), `main` → aqui: vivos 73,8 → 73,5,
+casamentos 271 → 194, nascimentos 633 → 536, fome em duas amostras 1237 → 95. Casa-se menos porque o costume destes mundos agora é o de hoje
+(28 e 30 anos, com renda): na `main` valia o medieval, e depois da primeira leva as moças casavam aos 18 (mediana, 5 rodadas). Aqui é aos 27.
 
 ## O que ainda reprova e o limite conhecido
-- O aceite de cinco anos (`HeroPackWorldsTests`) passa em 8 das 36 rodadas com pacote (na `main`, em nenhuma). A fome que dura reprova 27.
-- Dos 178 casos dela, 158 são casas quebradas que esperavam a renda da semana ou a loja abrir (quase todos aposentados, avós com um neto e o
+- O aceite de cinco anos (`HeroPackWorldsTests`) passa em 12 das 36 rodadas com pacote (na `main`, em nenhuma). A fome reprova 23 e a pobreza 2.
+- Dos 178 casos de fome da tabela, 158 são casas quebradas que esperavam a renda da semana ou a loja abrir (quase todos aposentados, avós com um neto e o
   caixa que cria o filho só), 16 são de quem está enjoado abaixo do limite da folga e 4 são de casas com dinheiro e a despensa vazia de noite.
 - A aposentadoria (150 por semana) é cerca de metade do menor salário de semana cheia; no Brasil o piso é um salário mínimo (ADR-0090).
 - **O caixa do escritório acaba no sexto ano**: em oito rodadas de dez anos os empregados caem de 36 para 20 no ano 6 e 17 no ano 10.

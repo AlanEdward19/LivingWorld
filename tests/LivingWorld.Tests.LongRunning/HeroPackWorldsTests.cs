@@ -52,7 +52,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         }
     }
 
-    /// <summary>2º aceite: <see cref="Months"/> meses (cinco anos = 60) sem extinção nem erro, e ninguém passa fome: sem morte por fome ou sede, sem fome a zero que dure 6 horas ou mais (<see cref="HungryEveryHours"/>; fora o enjoo forte e
+    /// <summary>2º aceite: <see cref="Months"/> meses (cinco anos = 60) sem extinção nem erro, e ninguém passa fome: sem morte por fome ou sede, sem ninguém com fome a zero em duas amostras seguidas (<see cref="HungryEveryHours"/>; fora o enjoo forte e
     /// quem não tem comida nem com que comprar: <see cref="Destitute"/>), sem que a pobreza passe de uma casa em cada quatro (<see cref="MaxPoorShare"/>) e sem caixa vazio. As casas dois meses sem renda e sem
     /// poupança para <see cref="SavingsMonths"/> meses saem no registro: quebrar por gasto, dívida ou desemprego é da vida. O custo sai no registro (e no arquivo de <c>LW_HERO_PACKS_OUT</c>); no mês da noite, ao lado do mesmo
     /// mundo sem pacote.</summary>
@@ -65,7 +65,7 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         else packed = Live(period, id);
         string line = $"{period} + {id} (semente {Seed}, poder com {packed!.Bearer}): vivos {packed.Alive} de {packed.Started} (sem pacote {plain?.Alive}), portadores {packed.Carriers}, "
             + $"homicídios {packed.Homicides} (sem pacote {plain?.Homicides}), formas assumidas {packed.Forms}, mortes por fome {packed.Starved} e sede {packed.Parched}, "
-            + $"fome a zero por 6 h ou mais {packed.LastingHunger} (no instante da amostra, a conta antiga: {packed.ZeroHunger}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
+            + $"fome a zero em duas amostras seguidas {packed.LastingHunger} (numa amostra só: {packed.ZeroHunger}, teto {MaxZeroSamples}), casas pobres no pior mês {packed.Poor:P0}, sem renda nem poupança [{packed.Broke}], caixa vazio [{packed.Empty}], {packed.Ms} ms em {Months} meses (sem pacote {plain?.Ms} ms)";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_HERO_PACKS_OUT") is { Length: > 0 } path) File.AppendAllLines(path, [line]);
         Assert.True(packed.Alive >= packed.Started * MinAliveShare, $"{id}: {packed.Alive} vivos de {packed.Started}: a vila está acabando");
@@ -73,13 +73,17 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         Assert.True(packed.Carriers > 0, $"{id}: o poder se perdeu em {Months} meses");
         Assert.True(packed.Starved + packed.Parched == 0, line);
         Assert.True(packed.LastingHunger == 0, line);
+        Assert.True(packed.ZeroHunger <= MaxZeroSamples, line);
         Assert.True(packed.Poor <= MaxPoorShare, line);
         Assert.True(packed.Empty.Length == 0, line);
     }
 
-    /// <summary>#694: de quantas em quantas horas a fome é olhada. Reprova quem está a zero em duas amostras seguidas (6 horas ou mais): quem chega a zero e come na hora seguinte, ou acabou de receber a compra,
-    /// não passa fome, e um instante só não diz a diferença. Quem fica a zero com comida ou com que comprar é defeito.</summary>
+    /// <summary>#694: de quantas em quantas horas a fome é olhada. O teste conta as vezes em que a mesma pessoa está a zero em duas amostras seguidas. É uma amostra, e não a medida da duração: entre as duas ela pode ter
+    /// comido e voltado a zero. Um instante só não separa quem passa fome de quem chega a zero e come na hora seguinte; por isso a conta de um instante tem só um teto (<see cref="MaxZeroSamples"/>).</summary>
     private const int HungryEveryHours = 6;
+
+    /// <summary>#694: o teto da conta de uma amostra só, para ela não crescer calada: o máximo medido nas nove sementes dos quatro mundos com pacote, 1 no mês da noite e 104 em cinco anos (uma moça que mora só e ganha pouco; a segunda maior é 60).</summary>
+    private static int MaxZeroSamples => Months == 1 ? 1 : 104;
 
     /// <summary>#1147 (decisão por delegação, reversível): a folga do enjoo no zero de fome. Agora mesmo a pessoa está com enjoo forte (80 ou mais, nada desce) e há comida em casa. Quem melhora come nas
     /// horas seguintes: <c>LastHunger1147Tests.Who_gets_over_strong_nausea_eats_in_the_next_hours</c>.</summary>
@@ -147,7 +151,8 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
         int started = world.AliveNpcIndex.Alive.Count, zero = 0, lasting = 0;
         HashSet<long> hungry = []; // quem estava a zero na amostra anterior
         var idle = new Dictionary<long, int>(); // casa → meses seguidos sem renda
-        Dictionary<long, long> purse = [], spent = []; // as moedas da casa na última hora; o que saiu dela no mês
+        Dictionary<long, Dictionary<long, long>> purse = []; // casa → as moedas de cada morador na última hora
+        Dictionary<long, long> spent = []; // o que a casa gastou no mês
         var broke = new SortedSet<string>(StringComparer.Ordinal);
         var empty = new SortedSet<string>(StringComparer.Ordinal);
         double poor = 0;
@@ -168,8 +173,14 @@ public class HeroPackWorldsTests(ITestOutputHelper output)
                 }
                 foreach (var home in world.Households)
                 {
-                    long key = home.Id.Value, now = Coins(world, home);
-                    spent[key] = spent.GetValueOrDefault(key) + Math.Max(0, purse.GetValueOrDefault(key, now) - now);
+                    // #694: só de quem morava aqui na hora anterior e continua. Quem casa e se muda leva a própria carteira, e isso não é despesa da casa: contava como se fosse, e a casa de onde a pessoa saiu
+                    // parecia gastar 16 a 32 mil no mês dos casamentos (a despesa de um mês é de uns 2,3 mil por pessoa)
+                    long key = home.Id.Value;
+                    var now = home.Members.ToDictionary(m => m.Value, m => world.FindNpc(m)?.Wallet.Amount ?? 0);
+                    long before = 0, after = 0;
+                    foreach (var (who, had) in purse.GetValueOrDefault(key) ?? [])
+                        if (now.TryGetValue(who, out long has)) { before += had; after += has; }
+                    spent[key] = spent.GetValueOrDefault(key) + Math.Max(0, before - after);
                     purse[key] = now;
                 }
             }
