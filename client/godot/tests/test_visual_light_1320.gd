@@ -139,3 +139,28 @@ func test_the_options_list_every_effect_and_apply_at_once() -> void:
 	Levels.restore({})
 	GameSettings.new().apply(null)
 	_free(parts)
+
+
+func test_the_flat_ground_gets_the_same_light_as_the_horizon() -> void:
+	# sem isso a borda do mapa vira uma linha: o chão recebe o céu e o fundo, a cor única da ambiente
+	var ambient := Vector3(0.55, 0.62, 0.78)
+	var sky := {"horizon": Vector3(0.4, 0.55, 0.65), "zenith": Vector3(0.08, 0.24, 0.5), "glow": Vector3(1.0, 0.3, 0.05), "star_dir": Vector3(0.8, 0.6, 0.0)}
+	var gain := SkyLight.level_gain(sky, ambient)
+	var lit := {}
+	for key: String in ["horizon", "zenith", "glow"]:
+		lit[key] = (sky[key] as Vector3) * gain
+	lit.star_dir = sky.star_dir
+	check(SkyLight.level_gain(lit, ambient).distance_to(Vector3.ONE) < 0.01, "o céu igualado já não pede ganho")
+	eq(SkyLight.level_gain(sky, Vector3.ZERO), Vector3.ONE, "sem a cor da ambiente, o céu fica como é")
+
+
+func test_every_new_effect_is_warmed_behind_the_title() -> void:
+	var holder := Node3D.new()
+	tree.root.add_child(holder)
+	var steps := preload("res://Scenes/render/prewarm_effects.gd").steps(holder)
+	check(steps.size() >= 8, "folha, água, capim, vento, pegada, blocos, feixe, halo, luz e borrão (%d)" % steps.size())
+	for item in steps:
+		var before := holder.get_child_count()
+		item.call()
+		check(holder.get_child_count() > before, "cada item põe algo diante da câmera")
+	holder.free()
