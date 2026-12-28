@@ -12,8 +12,8 @@ const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const UNIT := 1.5 ## metros por unidade do jogo
 
-const NEAR := 13.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
-const FAR := 18.0
+const NEAR := 7.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
+const FAR := 9.0
 
 static var on := OS.get_environment("LW_GENTE_NOVA") == "1" ## #1188: desligado até o dono aprovar as fotos
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
@@ -144,7 +144,7 @@ func check() -> void:
 	var far: float = cam.global_position.distance_to(a.global_position)
 	if fig != null and fig.hair_node.visible: # a sombra das mechas só se vê de perto
 		fig.hair_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if far < 7.0 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_pace = 0 if far < 7.0 else 30 if far < NEAR else 50 if far < 30.0 else 90
+	_pace = 0 if far < NEAR else 33 if far < 16.0 else 66 if far < 30.0 else 120
 	Mold.rest_if_idle()
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
 	if want != level or due:
