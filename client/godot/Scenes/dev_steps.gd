@@ -1386,13 +1386,13 @@ static func run(app: Node, steps: Array) -> void:
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
-			"fx": # #1320: `fx:clouds=0,ssao=2`: o nível de um efeito visual sem gravar nada (custo e foto de cada um)
+			"vfx": # #1320: `vfx:clouds=0,ssao=2`: o nível de um efeito visual sem gravar nada (custo e foto de cada um)
 				for pair in arg.split(",", false):
 					VisualLevels.put(pair.get_slice("=", 0), int(pair.get_slice("=", 1)))
 				if arg.contains("penumbra"):
 					for light in app.get_tree().root.find_children("*", "DirectionalLight3D", true, false):
 						light.light_angular_distance = preload("res://Scenes/menu/game_settings.gd").SUN_SIZE if VisualLevels.on("penumbra") else 0.0
-				print("fx: ", arg)
+				print("vfx: ", arg)
 			"gfx": # #574: `gfx:shadows=0..3,scale=0.5..1,res=1280x720,full=0|1,mode=fsr|bilinear`: as opções de Gráficos sem gravar nada (a tabela de FPS por opção)
 				var prefs = preload("res://Scenes/menu/game_settings.gd").new()
 				for pair in arg.split(",", false):
@@ -2094,6 +2094,10 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
+				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
+			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
+				preload("res://Scenes/dev/photo_steps.gd").eye(app, arg)
 			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
 				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo

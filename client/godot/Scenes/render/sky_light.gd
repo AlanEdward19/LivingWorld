@@ -18,12 +18,13 @@ uniform vec3 zenith = vec3(0.3);
 uniform vec3 below = vec3(0.3);
 uniform vec3 glow = vec3(0.0);
 uniform vec3 star_dir = vec3(0.0, 1.0, 0.0);
+uniform vec3 gain = vec3(1.0);
 void sky() {
 	float up = EYEDIR.y;
 	vec3 col = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.55));
 	float toward = max(dot(EYEDIR, star_dir), 0.0);
 	col += glow * (pow(toward, 6.0) * 0.35 + pow(toward, 40.0) * 2.5);
-	COLOR = mix(below, col, smoothstep(-0.12, 0.06, up));
+	COLOR = mix(below, col * gain, smoothstep(-0.12, 0.06, up));
 }
 """
 static var _shader: Shader
@@ -77,12 +78,13 @@ func refresh() -> void:
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_MEDIUM if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
 
 
-## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1) e a cor média do chão.
-func apply(look: Dictionary, light: float, ground: Vector3) -> void:
+## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a cor da luz ambiente (linear, sem energia).
+func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.ZERO) -> void:
 	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
 	var lit: Vector3 = look.ground_light
-	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground * lit * 0.6, "star_dir": look.star_dir}
+	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.6) * lit * 0.45, "star_dir": look.star_dir}
+	next["gain"] = level_gain(next, ambient)
 	var moved := _shown.is_empty()
 	for key: String in next:
 		if not moved:
@@ -93,6 +95,24 @@ func apply(look: Dictionary, light: float, ground: Vector3) -> void:
 	rebuilds += 1
 	for key: String in next:
 		material.set_shader_parameter(key, next[key])
+
+
+## O céu nunca clareia nem tinge o chão plano: o que ele manda de cima é igualado, por canal, à cor única da ambiente (`ambient`), a
+## mesma que ilumina o horizonte de `sky_backdrop.gd` (sem isso a borda do mapa vira uma linha). O que muda é de que LADO vem a luz. Pura.
+static func level_gain(sky: Dictionary, ambient: Vector3) -> Vector3:
+	if ambient == Vector3.ZERO:
+		return Vector3.ONE
+	var horizon: Vector3 = sky.horizon
+	var sum := Vector3.ZERO
+	for i in 6: # média pelo cosseno: faixas de mesma área no disco do chão
+		var up := sqrt((i + 0.5) / 6.0)
+		for k in 8:
+			var around := TAU * k / 8.0
+			var side := sqrt(1.0 - up * up)
+			var toward := maxf(Vector3(cos(around) * side, up, sin(around) * side).dot(sky.star_dir), 0.0)
+			sum += horizon.lerp(sky.zenith, pow(up, 0.55)) + (sky.glow as Vector3) * (pow(toward, 6.0) * 0.35 + pow(toward, 40.0) * 2.5)
+	sum /= 48.0
+	return Vector3(clampf(ambient.x / maxf(sum.x, 0.01), 0.2, 4.0), clampf(ambient.y / maxf(sum.y, 0.01), 0.2, 4.0), clampf(ambient.z / maxf(sum.z, 0.01), 0.2, 4.0))
 
 
 static func _linear(color: Color) -> Vector3:

@@ -1,0 +1,107 @@
+extends RefCounted
+## #1320: as fotos de antes e depois, a mesma cena e a mesma câmera nas duas versões (só captura, nada vai ao motor).
+##   photosky:<hora>,<estação>,<clear|rain|fog|snow>   prende o céu e o tempo do cliente
+##   photoeye:<lake|forest|hill|street|x;y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
+##                                                motor em volta da cidade (o mesmo lugar para a mesma semente); photoeye:off devolve a câmera
+
+const Grid := preload("res://Scenes/grid.gd")
+const REACH := 40 ## células em volta da cidade
+const WATER := 5
+const WOODS := 3
+const KINDS := {
+	"clear": {"precipitation": "none", "intensity": "", "ground": "dry", "wet_pm": 0, "snow_cm": 0.0},
+	"rain": {"precipitation": "rain", "intensity": "moderate", "ground": "wet", "wet_pm": 800, "snow_cm": 0.0},
+	"fog": {"precipitation": "none", "intensity": "", "ground": "wet", "wet_pm": 500, "snow_cm": 0.0, "wind": 0.0},
+	"snow": {"precipitation": "snow", "intensity": "light", "ground": "snow", "wet_pm": 0, "snow_cm": 8.0, "now_c": -3.0, "feels_c": -5.0},
+}
+
+
+## Segura a câmera depois que a de sempre se acertou no quadro.
+class Hold extends Node:
+	var rig
+	var spot := Vector3.ZERO
+	var aim := Vector3.ZERO
+
+	func _process(_delta: float) -> void:
+		var camera: Camera3D = rig.camera
+		camera.projection = Camera3D.PROJECTION_PERSPECTIVE
+		camera.fov = 60.0
+		camera.near = 0.05
+		camera.far = 400.0
+		camera.look_at_from_position(spot, aim, Vector3.UP)
+
+
+static func sky(app: Node, arg: String) -> void:
+	var parts := arg.split(",")
+	var climate: Dictionary = app.store.climate.duplicate()
+	var weather: Dictionary = (climate.get("weather", {}) as Dictionary).duplicate()
+	weather.merge({"now_c": 18.0, "feels_c": 18.0, "min_c": 12.0, "max_c": 22.0, "mm": 0.0, "wind": 4.0, "wind_from": 250.0, "daylight": 12.0, "lost_days": 0,
+		"storm": false, "frost": false, "sunrise": 6.0, "sunset": 18.0,
+		"foliage": {"fraction": 0.0, "phase": "bare", "turning": 0.0} if parts[1] == "winter" else
+			{"fraction": 0.8, "phase": "turning", "turning": 0.8} if parts[1] == "autumn" else {"fraction": 1.0, "phase": "full", "turning": 0.0}}, true)
+	weather.merge(KINDS[parts[2]], true)
+	climate.season_key = parts[1]
+	climate.weather = weather
+	app.store.climate = climate
+	app.store.climate_regions = []
+	for cell in app.store.roads:
+		app.store.roads[cell].ground = weather.ground
+		app.store.roads[cell].snow_cm = weather.snow_cm
+	app.world_view._mark_ground()
+	app.store.climate_changed.emit()
+	app.day_cycle.hold(float(parts[0]))
+
+
+static func eye(app: Node, arg: String) -> void:
+	var old: Node = app.get_node_or_null("PhotoEye")
+	if old != null:
+		old.free()
+	if arg == "off":
+		return
+	var parts := arg.split(",")
+	var center := Grid.to_cell(app.rig.target)
+	var cell := _find(app, parts[0], center)
+	var away := Grid.units(float(parts[1]) if parts.size() > 1 else 12.0)
+	var high := Grid.units(float(parts[2]) if parts.size() > 2 else 1.7)
+	var turn := deg_to_rad(float(parts[3]) if parts.size() > 3 else 0.0)
+	var at := Vector3(cell.x + 0.5, 0.0, cell.y + 0.5) * Grid.CELL
+	at.y = Grid.lift_of(cell)
+	app.focus_point(at)
+	var hold := Hold.new()
+	hold.name = "PhotoEye"
+	hold.process_priority = 1000
+	hold.rig = app.rig
+	hold.spot = at + Vector3(sin(turn), 0.0, cos(turn)) * away
+	hold.spot.y = maxf(Grid.lift_of(Grid.to_cell(hold.spot)), at.y if parts[0] == "lake" else -100.0) + high
+	hold.aim = at + Vector3.UP * Grid.units(1.0)
+	app.add_child(hold)
+	print("eye: ", parts[0], " célula=", cell, " olho=", hold.spot)
+
+
+static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
+	if kind.contains(";"):
+		return Vector2i(int(kind.get_slice(";", 0)), int(kind.get_slice(";", 1)))
+	var best := center
+	var most := -INF
+	for y in range(center.y - REACH, center.y + REACH + 1):
+		for x in range(center.x - REACH, center.x + REACH + 1):
+			var cell := Vector2i(x, y)
+			if not app.store.terrain.has(cell):
+				continue
+			var worth := -0.02 * Vector2(cell - center).length()
+			match kind:
+				"lake", "forest":
+					var id := WATER if kind == "lake" else WOODS
+					if int(app.store.terrain[cell]) != id:
+						continue
+					for dy in range(-3, 4):
+						for dx in range(-3, 4):
+							worth += 1.0 if int(app.store.terrain.get(cell + Vector2i(dx, dy), -1)) == id else 0.0
+				"hill":
+					worth += Grid.lift_of(cell) * 10.0
+				"street":
+					worth += float(app.store.roads[cell].users) if app.store.roads.has(cell) else -1000.0
+			if worth > most:
+				most = worth
+				best = cell
+	return best

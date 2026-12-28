@@ -7,7 +7,7 @@ const Detail := preload("res://Scenes/render/material_detail.gd")
 const SHADER := """
 shader_type spatial;
 DETAIL_CHUNK
-uniform float through = 0.55; // quanto da luz de trás atravessa
+uniform float through = 0.26; // quanto da luz de trás atravessa
 varying vec3 wpos;
 varying vec3 wnormal;
 varying flat vec3 paint;
@@ -34,14 +34,17 @@ void fragment() {
 		vec2 uv = vec2(dot(wpos, side), wpos.y);
 		vec4 big = texture(detail, vec3(uv * 1.1, CLUMP));
 		float ragged = texture(detail, vec3(uv * 0.8, TUFT)).b - 0.5;
-		float tier = fract(wpos.y * 3.1 + ragged * 5.0 + (big.b - 0.5) * 3.0 + root_at * 0.37); // os andares da folhagem: ponta clara em cima, sombra embaixo
+		float wide = texture(detail, vec3(uv * 0.21 + root_at * 0.31, CLUMP)).b - 0.5; // o galho comprido e o curto: nenhum andar dá a volta reto
+		float floors = wpos.y * 1.9 + wide * 9.0 + ragged * 5.0 + (big.b - 0.5) * 3.0 + root_at * 0.37;
+		float near = 1.0 - smoothstep(0.02, 0.10, fwidth(wpos.y) * 1.9); // de longe os andares somem antes de virar listra
+		float tier = fract(floors); // os andares da folhagem: ponta clara em cima, sombra embaixo
 		vec4 d = texture(detail, vec3(uv * 2.7, CLUMP));
 		vec2 slope = (big.rg + d.rg - 1.0) * 2.2;
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		thin = clamp(1.0 + (big.b + d.b - 1.0) * 3.0 + ragged, 0.35, 1.6);
-		float shade = smoothstep(0.0, 0.55, tier) * (1.0 - 0.6 * smoothstep(0.86, 1.0, tier));
-		col *= mix(0.72, 1.12, shade) * mix(0.80, 1.16, clamp(thin - 0.4, 0.0, 1.0));
+		float shade = mix(0.72, smoothstep(0.0, 0.55, tier) * (1.0 - 0.6 * smoothstep(0.86, 1.0, tier)), 0.7 * near);
+		col *= mix(0.76, 1.08, shade) * mix(0.80, 1.16, clamp(thin - 0.4, 0.0, 1.0));
 		thin *= mix(0.5, 1.2, shade);
 		snow *= smoothstep(0.35, 0.65, big.b + lw_snow * 0.25);
 	}
