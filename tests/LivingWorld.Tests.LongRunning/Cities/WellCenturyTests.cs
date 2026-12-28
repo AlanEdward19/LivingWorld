@@ -4,7 +4,9 @@ using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Cities;
 
-/// <summary>#194: a vila pequena com poço por cem anos em vinte sementes: ninguém morre de sede e nenhuma vila acaba.</summary>
+/// <summary>#194: a vila pequena com poço por cem anos em vinte sementes: ninguém morre de sede e nenhuma vila acaba.
+/// Roda na suíte <c>well-century</c> do verify.sh, um runner só para ela na noite (#583).</summary>
+[Trait("Baseline", "WellCentury")]
 public class WellCenturyTests
 {
     private sealed class Count : IWorldEventSink
@@ -23,7 +25,7 @@ public class WellCenturyTests
     public void A_century_with_wells_has_no_death_of_thirst_and_no_empty_village()
     {
         var rows = new (int Alive, int Thirst, int Works)[20];
-        Parallel.For(0, rows.Length, new ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+        Parallel.For(0, rows.Length, new ParallelOptions { MaxDegreeOfParallelism = Environment.ProcessorCount }, i =>
         {
             var (world, menu) = MenuWorlds.Load("vila-pequena", (ulong)i + 1);
             var count = new Count();

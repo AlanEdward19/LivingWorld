@@ -55,7 +55,7 @@ public sealed class ShopManagementSystem(SkillsRules skills) : ISimulationSystem
         var idle = new Dictionary<(CityId, int), int>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Employer is not null) continue;
+            if (world.HasWork(npc)) continue;
             var trade = Population.Trades.TradeWork.Sustains(world, npc) ? npc.Profession : Population.Trades.TradeWork.PlacedTradeOf(world, npc); // #96: o pedreiro sem obra procura pelo ofício que tinha
             if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(trade.Id, out int type)) continue;
             int age = npc.AgeYears(world.CurrentDate);

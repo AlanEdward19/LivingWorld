@@ -43,7 +43,7 @@ internal sealed class MigrationOutlook(WorldState world)
         {
             if (!cities.TryGetValue(npc.City, out var city)) continue;
             city.People++;
-            if (npc.Employer is not null) city.Employed++;
+            if (world.HasWork(npc)) city.Employed++;
             else Seek(city.Seekers, npc, 1);
         }
         var economy = world.EconomyRules;
@@ -84,7 +84,7 @@ internal sealed class MigrationOutlook(WorldState world)
             Seek(city.Seekers, npc, 1);
             if (!cities.TryGetValue(npc.City, out var from)) continue;
             from.LeavingPeople++;
-            if (npc.Employer is not null) from.LeavingEmployed++;
+            if (world.HasWork(npc)) from.LeavingEmployed++;
             else Seek(from.Seekers, npc, -1);
         }
     }

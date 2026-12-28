@@ -183,7 +183,7 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
             else
             {
                 // só quem ainda vive disto: quem largou há anos ou se aposentou (#760) guarda os meses, não o trabalho
-                if (npc.Employer is not null || p.Idle > 0 || HouseholdCare.IsRetired(world, npc.Id)) continue;
+                if (world.HasWork(npc) || p.Idle > 0 || HouseholdCare.IsRetired(world, npc.Id)) continue;
                 // quem vive de dois trabalhos sem lugar fica com o que já é o seu enquanto o pratica
                 if (book.Find(npc.Profession.Id) is { Activity: { } mine } && book.FindPractice(p.Npc, EmergentTrade.ActivityKey(mine)) is { Idle: 0 }) continue;
                 npc.ChangeTrade(TradeWork.PlacedTradeOf(world, npc), ctx.CurrentTick); // o ofício de antes que fica guardado é o que tem lugar

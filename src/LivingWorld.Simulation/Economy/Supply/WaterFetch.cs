@@ -68,7 +68,7 @@ public static class WaterFetch
         Grown(world, npc) && (!world.OntogenyRules.Enabled || world.OntogenyRules.IsEligible(npc.Development, ActionType.Travel));
 
     internal static bool Employed(WorldState world, Npc npc) =>
-        npc.Employer is not null || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null;
+        world.HasWork(npc) || LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc) is not null;
 
     /// <summary>A ida ainda vale: na volta, enquanto quem foi vive (só acaba em casa); na ida, enquanto está viajando desde que decidiu.</summary>
     private static bool Active(WorldState world, in WaterTrip trip) =>

@@ -1681,6 +1681,14 @@
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
     {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
   ],
+  "WageTaxRate": 0.09,
+  "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
+  "Shopping": {"fragment": true, "groceries": {"aloneMinAgeYears": 10}},
+  "Careers": {
+    "rules": {"fragment": true, "cashReserveDays": 28},
+    "outsideSales": [{"career": "escritorio", "markup": 1.5, "fundsShare": 0.02}],
+    "publicServices": [{"employerType": 3, "perPerson": 40, "everyDays": 7, "firstDay": 5, "minAgeYears": 6, "maxAgeYears": 17}]
+  },
   "Tenancies": [{"Tenant": "Hermes", "Landlord": "Joana"}, {"Tenant": "Ulla", "Landlord": "Celeste"}, {"Tenant": "Helga", "Landlord": "Celeste"}],
   "CareerStart": [
     {"Member": "Ivo", "Career": "vigia", "Level": 0, "Employer": 1},

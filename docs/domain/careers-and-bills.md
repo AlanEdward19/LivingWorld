@@ -31,7 +31,7 @@ boa e má, faltas, turno em curso), `Bills` (por casa e conta: uso medido, valor
 
 ## Dinheiro (moeda conservada)
 Salário = `wagePerHour × horas trabalhadas`, debitado do `Treasury` do empregador, com a mesma retenção de `EconomyRules.WageTaxRate` da folha (vai ao tesouro da cidade) e o líquido
-na carteira; caixa curto paga o que há, loga `WageUnpaid` e avisa; `rules.unpaidShiftsToLeave` turnos curtos seguidos e o empregador dispensa (aviso `laid-off`, #423, AD-356): a pessoa procura outra vaga. Conta paga sai das carteiras da casa (a de quem paga primeiro) para o tesouro da cidade. Nunca nasce moeda
+na carteira; caixa curto paga o que há, loga `WageUnpaid` e avisa; `rules.unpaidShiftsToLeave` turnos curtos seguidos e o empregador dispensa (aviso `laid-off`, #423, AD-356): a pessoa procura outra vaga. `rules.cashReserveDays` (#694; 28 nos quatro mundos de herói, 0 = desligado): só abre vaga quem guarda esses dias da folha inteira com o novato, e abaixo da metade sai o último contratado (`CareerJob.HiredMs`), um por vez, para a folha não gastar a moeda da reposição; o último assalariado sai se o caixa não paga a semana seguinte dele. O posto com encomendas de fora (`workshop.orders`) paga as próprias horas: abre com o caixa de duas semanas dele, que o estoque não gasta, e sai por último. O escritório que vende para fora e a escola pública: [service-income](service-income.md). O período muda uma regra e herda as outras com `"rules": {"fragment": true, …}`. Conta paga sai das carteiras da casa (a de quem paga primeiro) para o tesouro da cidade. Nunca nasce moeda
 (`Careers263Tests`). O `WagePaymentSystem` mensal e `Npc.Employer` não são tocados: quem tem carreira no livro não entra na folha de ofício.
 
 ## Procurar emprego

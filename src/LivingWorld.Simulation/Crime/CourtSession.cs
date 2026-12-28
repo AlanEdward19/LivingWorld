@@ -296,7 +296,7 @@ internal static class CourtSession
     /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>
     internal static bool CanAppeal(CrimeCase crime) => crime.Witnesses <= 1 && !crime.Caught;
 
-    private static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
+    internal static void Jail(WorldState world, TickContext ctx, Npc npc, CrimeCase crime, double gravity)
     {
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindActiveCity(npc.City) is not { } city) return;
@@ -305,6 +305,7 @@ internal static class CourtSession
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
+        LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
         if (npc.Employer is not { } employer) return;
         world.FindWorkplace(employer)?.Fire(npc.Id); // o patrão não espera
         npc.Fire();

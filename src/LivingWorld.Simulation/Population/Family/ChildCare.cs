@@ -526,6 +526,20 @@ public static class ChildCare
         return false;
     }
 
+    /// <summary>#694: a pequena está no lote de casa, fora do prédio, e há em casa quem a traga? A idade de quem olha vale também sem a regra da criança pequena: outro bebê
+    /// não a busca. Na rua ou no lote do vizinho, não.</summary>
+    internal static bool MinderAtHome(WorldState world, Household home, Npc child)
+    {
+        if (child.CarriedBy is not null || InCell(world, child) || world.IsTakenAway(child.Id) || home.Dwelling is not { } id
+            || !MinderStays(world, world.FamilyRules.SmallChild ?? SmallChildRules.Default, home, child)) return false;
+        return world.FindBuilding(id) is { } house && world.FindCity(house.City) is { } city && LivingWorld.Simulation.Cities.CityStreets.InYard(world, city, house, child.CurrentLocation);
+    }
+
+    /// <summary>#694: o choro de fome em casa tem quem o atenda? A conta de <see cref="SomeoneServes"/> e, também sem a regra da criança pequena, alguém com idade ali: a que ficou só não se serve do arroz seco.</summary>
+    internal static bool CryAnswered(WorldState world, Household home, Npc child, long now) =>
+        SomeoneServes(world, home, child, now) && (RulesOf(world) is not null || (world.FamilyRules.SmallChild ?? SmallChildRules.Default) is var rules
+            && (child.AgeYears(world.CurrentDate) >= Math.Min(world.NaturalWaterRules.Fetch.SelfDrinkAgeYears, rules.UntilAgeYears) || MinderHere(world, rules, home, child)));
+
     /// <summary>Há quem dê à pequena da despensa de casa: alguém com idade ali (o choro acorda quem dorme) ou, no aperto, o vizinho que ouviu.
     /// Sem a regra, ou para quem já se serve sozinha, sempre.</summary>
     internal static bool SomeoneServes(WorldState world, Household home, Npc child, long now)

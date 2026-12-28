@@ -221,6 +221,28 @@ public class TradeEmergenceTests
         Assert.Equal((building.ProfessionId, trade), (stopped.Profession.Id, retired.Profession.Id));
     }
 
+    /// <summary>#694: o cargo do livro de carreiras é trabalho como o vínculo de um local; quem o tem faz obra por fora e não troca de ofício.</summary>
+    [Fact]
+    public void Who_holds_a_post_of_the_career_book_keeps_the_trade_he_has()
+    {
+        var (world, _, _) = Village(smiths: 0);
+        var crew = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and < 60).Take(4).ToList();
+        foreach (var npc in crew)
+        {
+            if (npc.Employer is { } id) world.FindWorkplace(id)!.Fire(npc.Id);
+            npc.Fire();
+        }
+        var guard = crew[3];
+        int before = guard.Profession.Id;
+        world.CareersLedger().AddJob(new LivingWorld.Simulation.Careers.CareerJob { Npc = guard.Id.Value, Career = "vigia" });
+
+        for (int month = 0; month < 6; month++) BuildFor(world, crew);
+
+        var building = world.TradeBook!.Trades.Single();
+        Assert.All(crew.Take(3), n => Assert.Equal(building.ProfessionId, n.Profession.Id));
+        Assert.Equal(before, guard.Profession.Id);
+    }
+
     /// <summary>#165: quem está preso guarda o emprego, e o mês na cadeia não é prática.</summary>
     [Fact]
     public void A_month_held_with_the_job_kept_does_not_count_as_practice()
