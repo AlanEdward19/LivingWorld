@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Testes do cliente Godot (headless). Uso: bash scripts/client-test.sh [--filter arquivo::teste | --part k/N]
+# Testes do cliente Godot (headless). Uso: bash scripts/client-test.sh [--filter arquivo::teste | --files a,b | --part k/N]
 #   --part k/N  só os arquivos da parte k, dividida por duração (tests/weights/client.tsv, #1329); LW_CLIENT_LOG guarda a saída
 # Fora do verify.sh (ADR-0022): o gate .NET não depende do Godot. Godot em GODOT_BIN ou /Applications/Godot_mono.app.
 # #587: roda por scripts/godot-dev.sh, com `user://` isolado numa pasta temporária apagada no fim (LW_USER_DIR troca e mantém):
@@ -11,6 +11,7 @@ GODOT="${GODOT_BIN:-/Applications/Godot_mono.app/Contents/MacOS/Godot}"
 FILTER=(); PART=""
 while [ $# -gt 0 ]; do case "$1" in
   --filter) FILTER=(--filter "${2:?--filter exige arquivo::teste}"); shift;;
+  --files) FILTER=(--files "${2:?--files exige arquivo,arquivo}"); shift;;
   --part) PART="${2:?--part exige k/N}"; shift;;
   *) echo "arg desconhecido: $1" >&2; exit 2;;
 esac; shift; done
