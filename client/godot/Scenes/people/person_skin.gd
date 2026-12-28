@@ -118,8 +118,11 @@ func _process(_dt: float) -> void:
 	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		set_process(false)
 		_wear(_next.form, _next.built)
+	if _late:
+		follow()
+	if _job < 0 and not _late:
+		set_process(false)
 
 
 func _exit_tree() -> void:
@@ -134,12 +137,16 @@ func check() -> void:
 	if cam == null or _job >= 0:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
+	_pace = 0 if far < 7.0 else 22 if far < NEAR else 40 if far < 30.0 else 66
 	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
 	if want != level or due:
 		due = false
 		refit(want)
 
 var due := false
+var _pace := 0 ## milissegundos entre uma pose e a outra, pela distância
+var _posed := -1000
+var _late := false
 var _state: Array = []
 
 
@@ -147,16 +154,26 @@ var _state: Array = []
 func follow() -> void:
 	if paused:
 		return
-	if on:
-		check()
 	if fig == null:
+		if on:
+			check()
 		return
 	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat]
 	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
 		_state = now
+		_posed = -1000
 		sync()
 	if not visible:
 		return
+	var tick := Time.get_ticks_msec()
+	if tick - _posed < _pace: # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
+		_late = true
+		set_process(true)
+		return
+	_posed = tick
+	_late = false
+	if on:
+		check()
 	var r: Rig = fig.rig
 	var body: Transform3D = a._body.transform
 	var rig = a._rig
@@ -206,11 +223,9 @@ func follow() -> void:
 		_leg(r, i, rig if on else null, lying, walk)
 	if not lying:
 		Poses.crutch(r, fig.form, 0.10 + (0.22 * cos(rig.phase) * walk if on else 0.0))
-	if a.near_detail or a.full_rig:
+	if not r.coarse:
 		_expression(r)
-		fig.draw(true)
-	else:
-		fig.draw(false)
+	fig.draw(true)
 	if on:
 		_carry(r, rig, body)
 

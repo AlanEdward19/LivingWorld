@@ -44,13 +44,22 @@ static func joints(form: Dictionary) -> PackedVector3Array:
 	return out
 
 
+const COARSE := [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 9, 13, 14, 15, 15, 15, 15, 19, 20, 21, 22, 23, 24, 4, 4, 4, 4, 4, 4, 4, 4, 4]
+
+
 static func build(form: Dictionary, level := 0) -> Dictionary:
 	Mold.load_once()
 	var j := joints(form)
 	var bands := [] # as faixas da cabeça: o cabelo assenta sob elas
 	var body := _join(form, j, pieces_of(form), level, bands)
 	var hair := _join(form, j, ["hair_" + String(form.cut), "beard_" + String(form.beard)], level, bands)
-	return {"body": body, "hair": hair, "joints": j}
+	if level > 0: # de longe o rosto e os dedos vão com a cabeça e a mão: 17 ossos a menos por pessoa
+		for part in [body, hair]:
+			var bone: PackedInt32Array = part.bone
+			for i in bone.size():
+				bone[i] = COARSE[bone[i]]
+			part.bone = bone
+	return {"body": body, "hair": hair, "joints": j, "coarse": level > 0}
 
 
 static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: int, bands: Array) -> Dictionary:

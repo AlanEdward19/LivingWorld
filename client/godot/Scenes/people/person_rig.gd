@@ -8,6 +8,8 @@ const PARENT := [-1, 0, 1, 2, 3, 2, 2, 5, 7, 8, 9, 10, 9, 6, 13, 14, 15, 16, 15,
 enum {PELVIS, WAIST, CHEST, NECK, HEAD, CLAV_L, CLAV_R, ARM_L, FORE_L, HAND_L, FING_L, TIP_L, THUMB_L, ARM_R, FORE_R, HAND_R, FING_R, TIP_R, THUMB_R,
 	THIGH_L, SHIN_L, FOOT_L, THIGH_R, SHIN_R, FOOT_R, JAW, LID_L, LID_R, EYE_L, EYE_R, BROW_L, BROW_R, LIP_L, LIP_R, COUNT}
 
+const SMALL := [false, false, false, false, false, false, false, false, false, false, true, true, true, false, false, false, true, true, true, false, false, false, false, false, false]
+
 var rot: Array[Basis] = [] ## a pose: rotação de cada osso no do pai (braço em zero = caído reto)
 var hip := Vector3.ZERO ## quanto o quadril sai do lugar de pé (metros)
 var face := {"blink": 0.0, "jaw": 0.0, "smile": 0.0, "brow": 0.0, "frown": 0.0, "gaze": Vector2.ZERO}
@@ -23,6 +25,8 @@ var _off: PackedVector3Array = []
 var _bind: PackedVector3Array = []
 var _scale: Array[Basis] = [] ## escala do osso já no desenho do molde
 var _skel := RID()
+var coarse := false ## malha de longe: rosto e dedos não têm osso próprio
+var _rest: Array[Basis] = [] ## por osso, o giro que desfaz o repouso até o filho (`_aim`)
 
 
 func setup(size: Dictionary, joints: PackedVector3Array) -> void:
@@ -54,6 +58,11 @@ func setup(size: Dictionary, joints: PackedVector3Array) -> void:
 		var up: int = PARENT[i]
 		if up >= 0: # o lugar no osso do pai, com a escala dele
 			_off[i] = _scale[up] * (joints[i] - joints[up])
+	_rest.clear()
+	for i in COUNT:
+		var ry := -_off[i].normalized()
+		var rz := (Vector3.BACK - ry * Vector3.BACK.dot(ry)).normalized()
+		_rest.append(Basis(ry.cross(rz), ry, rz).inverse() if _off[i] != Vector3.ZERO else Basis.IDENTITY)
 	thigh = _off[SHIN_L].length(); shin = _off[FOOT_L].length()
 	upper = _off[FORE_L].length(); fore = _off[HAND_L].length()
 
@@ -82,13 +91,18 @@ func apply(with_face := true) -> void:
 	turn[PELVIS] = rot[PELVIS]
 	at[PELVIS] = Vector3(0, hip_y, 0) + hip + _scale[PELVIS] * (_bind[PELVIS] - Vector3(0, 0.915, 0))
 	for i in range(1, JAW):
+		if coarse and SMALL[i]:
+			continue
 		var up: int = PARENT[i]
 		turn[i] = turn[up] * rot[i]
 		at[i] = at[up] + turn[up] * _off[i]
 	for i in JAW:
-		_send(i, turn[i] * _scale[i])
+		if coarse and SMALL[i]:
+			continue
+		var b := turn[i] * _scale[i]
+		RenderingServer.skeleton_bone_set_transform(_skel, i, Transform3D(b, at[i] - b * _bind[i]))
 	var g := turn[HEAD]
-	if with_face:
+	if with_face and not coarse:
 		_face(g)
 
 
@@ -136,19 +150,16 @@ func reach(root: int, to: Vector3, pole: Vector3) -> void:
 	var joint := from + (dir * cos(a) + p * sin(a)) * l1
 	var end := from + dir * len
 	var front := -p if root == ARM_L or root == ARM_R else p # o joelho aponta para a frente do osso; o cotovelo, para trás
-	var g1 := _aim(joint - from, _off[root + 1], front)
-	var g2 := _aim(end - joint, _off[root + 2], front)
+	var g1 := _aim(joint - from, root + 1, front)
+	var g2 := _aim(end - joint, root + 2, front)
 	rot[root] = base.inverse() * g1
 	rot[root + 1] = g1.inverse() * g2
 	turn[root] = g1; turn[root + 1] = g2
 	at[root] = from; at[root + 1] = joint; at[root + 2] = end
 
 
-## A rotação que leva o osso de repouso `rest` a apontar para `d`, com a frente (+z) do lado de `front`.
-static func _aim(d: Vector3, rest: Vector3, front: Vector3) -> Basis:
+## A rotação que leva o osso que acaba em `child` a apontar para `d`, com a frente (+z) do lado de `front`.
+func _aim(d: Vector3, child: int, front: Vector3) -> Basis:
 	var y := -d.normalized()
 	var z := (front - y * front.dot(y)).normalized()
-	var world := Basis(y.cross(z), y, z)
-	var ry := -rest.normalized()
-	var rz := (Vector3.BACK - ry * Vector3.BACK.dot(ry)).normalized()
-	return world * Basis(ry.cross(rz), ry, rz).inverse()
+	return Basis(y.cross(z), y, z) * _rest[child]
