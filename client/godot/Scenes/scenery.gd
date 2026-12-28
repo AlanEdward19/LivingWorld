@@ -175,6 +175,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_crown_colors = crowns.map(func(c): return c[1])
 	_crown_transforms = crowns.map(func(c): return c[0])
 	_multi("Crowns", _cone(CROWN_RADIUS, CROWN_HEIGHT), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
+	_told = false
 	crown_scale = 1.0 # a malha nova nasce cheia
 	_leaves = 1.0
 	_multi("Rocks", _rock(), Palette.ROCK, rocks, [], 0.0)
@@ -288,12 +289,19 @@ func apply_trees(list: Array) -> void:
 			factor = lerpf(CUT_CROWN_MIN, 1.0, clampf(float(tree.get("left", capacity)) / capacity, 0.0, 1.0))
 		if _crown_factor[i] == factor and String(_stage_of.get(i, "")) == stage:
 			continue
+		if _told and factor < _crown_factor[i]:
+			chopped.emit(Vector3(_foot[i].x, _base[i], _foot[i].y), _spread[i], stage == "stump")
 		_crown_factor[i] = factor
 		_stage_of[i] = stage
 		if crowns != null:
 			_place_crown(crowns.multimesh, i)
 		if trunks != null:
 			_place_trunk(trunks.multimesh, i, stage == "stump")
+	_told = true
+
+
+signal chopped(at: Vector3, spread: float, felled: bool) ## #1320: o motor cortou uma árvore à vista (lascas e folhas que caem)
+var _told := false ## o primeiro estado é o mundo como estava: nada salta dele
 
 
 ## #258: as zonas sem árvore que o motor diz (`GET /world/trees`: `clear`). A árvore que a regra do cliente poria dentro de uma zona some (copa e tronco); a que

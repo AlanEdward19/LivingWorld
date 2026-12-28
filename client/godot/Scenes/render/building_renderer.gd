@@ -27,6 +27,7 @@ const PANE_FLUSH := 0.0005 ## #965: quanto o vidro da divisa passa da linha: qua
 const PLACEHOLDER_FOOTPRINT := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 
 var nodes: Dictionary = {} ## id -> Node3D
+signal broke(node: Node3D, info: Dictionary, steps: int) ## #1320: o motor feriu mais o prédio já desenhado (os blocos que caem)
 var revision := 0 ## #641: muda a cada prédio desenhado, redesenhado ou removido (quem guarda a lista dos prédios perto sabe quando refazê-la)
 var dressed: Dictionary = {} ## id -> assinatura do estado desenhado (estilo, placa, fechado): só redesenha se mudar
 var work_of: Callable = func(_id: int) -> Dictionary: return {} ## AD-193: obra do canteiro (o world_view liga à store)
@@ -229,6 +230,9 @@ func restyle(info: Dictionary, state: Dictionary) -> void:
 
 ## #692: o dano de agora no prédio já desenhado; a ferida nova nasce tão translúcida quanto a peça que ela cobre.
 func _hurt(id: int, info: Dictionary) -> void:
+	var was := int(nodes[id].get_meta("damage", 0)) if nodes.has(id) else 0
+	if nodes.has(id) and Damage.level(info) > was:
+		broke.emit(nodes[id], info, Damage.level(info) - was)
 	if Damage.dress(nodes.get(id), info, WALL_COLORS) and (xray or faded.has(id) or opened.has(id)):
 		_fade(id, FADE if faded.has(id) else 0.0)
 

@@ -14,6 +14,10 @@ const EFFECTS := {
 	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, pesa na placa"},
 	"cover": {"name": "Capim e folhas no chão", "levels": ["Desligado", "Baixo", "Alto"], "start": 1, "note": "Capim, flor, pedrinha e folha caída perto da vista, e o que o vento leva"},
 	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},
+	"shards": {"name": "Blocos que se quebram", "levels": ["Desligados", "Baixo", "Alto"], "start": 1, "note": "Parede ferida, árvore cortada e projétil soltam pedaços"},
+	"gaze": {"name": "Olhar que acompanha", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Quem está perto vira a cabeça para quem passa"},
+	"blur": {"name": "Borrão de velocidade", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Só em corrida extrema, queda ou veículo; segue a opção de conforto da corrida"},
+	"focus": {"name": "Foco na conversa", "levels": ["Desligado", "Ligado"], "start": 1, "note": "O fundo atrás de quem fala fica levemente desfocado"},
 	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 1, "note": "Alta: fundo torcido de verdade e o reflexo da cena nos lagos (desenha a cena duas vezes quando há lago à vista)"},
 	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele"},
 }

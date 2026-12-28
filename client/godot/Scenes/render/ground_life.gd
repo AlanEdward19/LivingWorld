@@ -5,6 +5,9 @@ extends Node3D
 const Cover := preload("res://Scenes/render/ground_cover.gd")
 const Footprints := preload("res://Scenes/render/footprints.gd")
 const Drifting := preload("res://Scenes/render/drifting.gd")
+const Shards := preload("res://Scenes/render/shards.gd")
+const Gaze := preload("res://Scenes/render/gaze.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
@@ -13,7 +16,10 @@ const NEAR := 12.0 ## da vista: quem deixa pegada
 var cover := Cover.new()
 var steps := Footprints.new()
 var drift := Drifting.new()
+var shards := Shards.new()
+var gaze := Gaze.new()
 var world ## `world_view.gd`
+var own: Node3D ## o corpo de quem joga (nulo sem ele)
 var _taken_revision := 0
 var _taken_key := ""
 
@@ -23,6 +29,16 @@ func _init() -> void:
 	add_child(cover)
 	add_child(steps)
 	add_child(drift)
+	add_child(shards)
+
+
+## Cada terreno novo traz um cenário novo: ouve o de agora.
+func _listen() -> void:
+	if not world.buildings.broke.is_connected(broke):
+		world.buildings.broke.connect(broke)
+	var trees = world.terrain.scenery
+	if trees != null and not trees.chopped.is_connected(chopped):
+		trees.chopped.connect(chopped)
 
 
 func built(cell: Vector2i) -> bool:
@@ -40,6 +56,34 @@ func ground_kind(at: Vector3) -> String:
 		int(world.store.terrain.get(cell, -1)))
 
 
+## O que o projétil solta ao bater (`power_layer.bits`).
+func bits(at: Vector3, out: Vector3, color: Color, size: float) -> void:
+	shards.burst(at, out, color.srgb_to_linear(), size, 9, Vector3.ONE * size, Grid.lift_at(at.x, at.z), 2.5)
+
+
+## O prédio que o motor feriu solta blocos do material da parede, de faces de rua sorteadas pelo próprio prédio; o pó sobe junto.
+func broke(node: Node3D, info: Dictionary, steps_down: int) -> void:
+	var roof: Dictionary = node.get_meta("roof", {})
+	if roof.is_empty():
+		return
+	var edges: Array = Damage._edges(roof.cells, node.get_meta("door_at", Vector3.INF))
+	var low := float(node.get_meta("level", 0.0))
+	var id := int(info.get("id", 0))
+	for k in mini(steps_down * 3, 9) if not edges.is_empty() else 0:
+		var edge: Array = edges[hash(Vector3i(id, Damage.level(info), k)) % edges.size()]
+		var out := Vector3(edge[1].x, 0, edge[1].y)
+		var at := Vector3(edge[0].x + 0.5, low + float(roof.base) * (0.35 + 0.2 * (k % 3)), edge[0].y + 0.5) + out * 0.56
+		var color: Color = world.buildings.WALL_COLORS.get(roof.cells[edge[0]], Damage.PLAIN)
+		shards.burst(at, out * Grid.units(2.2), color.srgb_to_linear(), 0.11, 12, Vector3(0.8, float(roof.base) * 0.5, 0.8) - out.abs() * 0.7, Grid.lift_at(at.x + out.x * 0.4, at.z + out.z * 0.4))
+		steps.puff(Vector3(at.x, low, at.z), 1, 0.9)
+
+
+func chopped(at: Vector3, spread: float, felled: bool) -> void:
+	var ground := Grid.lift_at(at.x, at.z)
+	shards.burst(at, Vector3(0.3, 0.8, 0.2), Color("8a6a48").srgb_to_linear(), 0.05, 18 if felled else 7, Vector3(0.25, 0.3, 0.25), ground)
+	shards.burst(at + Vector3.UP * spread, Vector3(0.2, 0.3, 0.4), Color("5f8a3f").srgb_to_linear(), 0.035, 22 if felled else 8, Vector3(spread, spread, spread), ground)
+
+
 func walkers(at: Vector3) -> Array:
 	var out: Array = []
 	for actor in world.npcs.nodes.values():
@@ -54,10 +98,12 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		visible = outside
 		if not outside:
 			cover.clear()
+			gaze.step(1.0, [], null)
 	if not outside:
 		return
 	var now: Dictionary = world.weather.weather
 	var push := Look.wind_push(now)
+	_listen()
 	if cover.terrain == null:
 		cover.terrain = world.terrain
 		cover.taken = built
@@ -66,6 +112,9 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		_taken_key = key
 		_taken_revision += 1
 	cover.step(at, zoom, push, world.store.climate, _taken_revision)
-	steps.step(delta, walkers(at) if zoom < Cover.ZOOM_FAR.y else [], ground_kind, light)
+	var people := walkers(at) if zoom < Cover.ZOOM_FAR.y else []
+	steps.step(delta, people, ground_kind, light)
+	gaze.step(delta, people, own)
+	shards.step(delta)
 	var what := Drifting.carried(float(now.get("wind", 0.0)), String(now.get("ground", "")), Look.falling(now).kind != "", world.store.climate)
 	drift.step(delta, at, Grid.lift_at(at.x, at.z), push * 6.0, what if zoom < Cover.ZOOM_FAR.y else "")

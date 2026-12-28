@@ -2167,6 +2167,29 @@ func _bounce(wave: float, height: float) -> float:
 
 ## #912: só apresentação. Quem está à toa ou andando, sem nada a que se virar, levanta os olhos para a rachadura, de tempos em tempos e cada um na sua hora (mais, quanto mais aberta);
 ## parado, vira-se para ela, e um em cada quatro aponta.
+var gaze_at := Vector3.INF ## #1320: o ponto que os olhos acompanham (`render/gaze.gd`); INF = ninguém
+var _gaze := Vector2.ZERO ## a volta (x) e a inclinação (y) da cabeça agora
+const NECK := Vector2(1.0, 0.35)
+
+
+## #1320: a cabeça acompanha `gaze_at` por cima da pose parada ou da caminhada, dentro do que o pescoço alcança.
+func _look_to(effective: String, dt: float) -> void:
+	var want := Vector2.ZERO
+	if gaze_at != Vector3.INF and effective in ["idle", "walk"] and not guarding and combat_reaction == "" and _clock >= _strike_until:
+		var to := gaze_at - position - Vector3(0, 0.95 * scale.y, 0)
+		var flat := Vector2(to.x, to.z).length()
+		var turn := angle_difference(rotation.y, atan2(to.x, to.z))
+		if flat > 0.15 and absf(turn) < 2.0:
+			want = Vector2(clampf(turn, -NECK.x, NECK.x), clampf(-atan2(to.y, flat), -NECK.y, NECK.y))
+	elif _gaze == Vector2.ZERO:
+		return
+	_gaze = _gaze.lerp(want, 1.0 - exp(-5.0 * maxf(dt, 0.0)))
+	if want == Vector2.ZERO and _gaze.length_squared() < 0.0001:
+		_gaze = Vector2.ZERO
+	_head.rotation.y += _gaze.x
+	_head.rotation.x += _gaze.y
+
+
 func _watch_sky(effective: String, dt: float) -> void:
 	if sky_omen.w < 0.02 or not effective in ["idle", "walk"] or not base_pose() in ["idle", "walk"] or is_self or driven:
 		return
@@ -2655,6 +2678,7 @@ func _animate(dt: float) -> void:
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
+		_look_to(effective, dt)
 		_watch_sky(effective, dt)
 	var breath := 0.0 if breathless else sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração

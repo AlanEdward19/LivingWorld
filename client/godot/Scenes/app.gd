@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const Lens := preload("res://Scenes/render/lens.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
@@ -86,6 +87,7 @@ var player_hud
 var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
+var lens := Lens.new() ## #1320: borrão de velocidade e foco da conversa
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
 var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
@@ -172,6 +174,7 @@ var _starts := 0
 
 func _ready() -> void:
 	entry_t0 = Time.get_ticks_msec()
+	add_child(lens)
 	var real := HttpTransport.new()
 	add_child(real)
 	var mine := _starts + 1
@@ -526,6 +529,10 @@ func _update_air(delta: float) -> void:
 	day_cycle.set_place("cave" if underground != null and underground.is_open() else "indoors" if stage != null and stage.active else "") # #1320
 	_light_the_air(mist.level, now)
 	var zoom: float = rig.zoom_size if rig.mode == rig.ISO else 0.0
+	world_view.ground_life.own = player_actor() if player_hud != null and player_hud.is_active else null
+	var talking: bool = conversation != null and conversation.is_open
+	var partner: Node3D = talk_actor(conversation.npc_id) if talking else null
+	lens.step(delta, rig.camera, rig.mode != rig.ISO, partner.global_position if partner != null else Vector3.INF, settings.speed_view if settings != null else 1.0)
 	world_view.ground_life.step(delta, rig.target, zoom, day_cycle.air.outside, day_cycle.daylight()) # #1320
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
