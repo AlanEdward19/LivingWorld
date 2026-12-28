@@ -12,7 +12,8 @@ DETAIL_CHUNK
 uniform vec4 tint : source_color = vec4(1.0);
 uniform float kind = -1.0; // -1: vem no alfa do vértice
 uniform float linear_colors = 0.0; // 1: a cor do vértice já é linear (a malha das ruas sempre foi assim)
-uniform float by_colour = 0.0; // 1: rua e quintal: o tipo sai da cor (cinza é pedra, verde é capim, o resto terra) e o lado é madeira
+uniform float by_colour = 0.0; // 1: rua e quintal: o tipo sai da cor (cinza é laje, que já é peça e só ganha grão; verde é capim, o resto terra) e o lado é madeira
+uniform float open_sky = 1.0; // 0: debaixo da terra: nem chuva nem neve
 varying vec3 wpos;
 varying vec3 wnormal;
 varying flat vec3 paint;
@@ -26,13 +27,13 @@ void vertex() {
 	if (by_colour > 0.5) {
 		float v = max(c.r, max(c.g, c.b));
 		float s = (v - min(c.r, min(c.g, c.b))) / max(v, 0.01);
-		layer = wnormal.y < 0.5 ? PLANKS_LAYER : s < 0.17 ? GRAVEL_LAYER : c.g > c.r ? GRASS_LAYER : SOIL_LAYER;
+		layer = wnormal.y < 0.5 ? PLANKS_LAYER : s < 0.17 ? SLAB_LAYER : c.g > c.r ? GRASS_LAYER : SOIL_LAYER;
 	}
 }
 void fragment() {
 	vec3 col = paint;
 	float rough = 0.9;
-	float snow = lw_snow * smoothstep(0.3, 0.75, wnormal.y);
+	float snow = open_sky * lw_snow * smoothstep(0.3, 0.75, wnormal.y);
 	if (detail_on > 0.5) {
 		vec3 n = normalize(wnormal);
 		vec3 side;
@@ -47,7 +48,7 @@ void fragment() {
 		rough = d.a;
 		snow *= smoothstep(0.0, 0.25, lw_snow - (d.b - 0.5) * 0.6); // a neve rala deixa o relevo à mostra
 	}
-	float soaked = lw_wet * (0.55 + 0.45 * smoothstep(-0.2, 0.8, wnormal.y));
+	float soaked = open_sky * lw_wet * (0.55 + 0.45 * smoothstep(-0.2, 0.8, wnormal.y));
 	col *= 1.0 - 0.26 * soaked;
 	rough = mix(rough, 0.34, soaked * 0.75);
 	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85);
@@ -63,7 +64,7 @@ static func shader() -> Shader:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
-			.replace("GRAVEL_LAYER", "%d.0" % Detail.GRAVEL).replace("GRASS_LAYER", "%d.0" % Detail.GRASS).replace("SOIL_LAYER", "%d.0" % Detail.SOIL)
+			.replace("SLAB_LAYER", "%d.0" % Detail.PLASTER).replace("GRASS_LAYER", "%d.0" % Detail.GRASS).replace("SOIL_LAYER", "%d.0" % Detail.SOIL)
 	return _shader
 
 
