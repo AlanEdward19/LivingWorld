@@ -167,7 +167,7 @@ public static class HouseholdCare
             var id = home.Members[i];
             if (id == mother.Id || world.FindNpc(id) is not { } member || !CanCare(world, rules, member, now) || SickBehavior.IsBedridden(world, id)
                 || MotherRestShare(world, rules, member, now) > 0) continue;
-            int rank = (member.Employer is null ? 0 : 4)
+            int rank = (world.HasWork(member) ? 4 : 0)
                 + (mother.MotherId == id ? 0 : mother.Spouse == id ? 1 : member.Sex == Sex.Female ? 2 : 3)
                 + (member.Service is not null ? 8 : 0) + (IsPlayers(member) ? 16 : 0); // #192: o criado cobre depois da família
             if (rank < bestRank || (rank == bestRank && id.Value < best!.Value.Value)) (best, bestRank) = (id, rank);

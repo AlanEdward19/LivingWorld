@@ -1,0 +1,26 @@
+name: merge-train
+
+# #1329: o teste do trem de merge, só quando algo dele muda. Fica fora do ci.yml e do verify.sh porque leva minutos no Windows e nada
+# do jogo o alcança. O teste não usa rede nem token: git local e um gh falso.
+on:
+  pull_request:
+    paths:
+      - scripts/merge-train.sh
+      - scripts/merge_train.py
+      - scripts/train_numbers.py
+      - scripts/fake-gh-train.py
+      - scripts/test-merge-train.sh
+      - scripts/close-issues-from-pr.sh
+      - scripts/refresh-world-hashes.sh
+      - .github/workflows/merge-train.yml
+
+permissions:
+  contents: read
+
+jobs:
+  merge-train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash scripts/test-merge-train.sh

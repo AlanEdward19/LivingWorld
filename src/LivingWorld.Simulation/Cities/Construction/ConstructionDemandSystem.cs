@@ -70,7 +70,7 @@ public sealed class ConstructionDemandSystem : ISimulationSystem
         var needed = new HashSet<int>();
         foreach (var npc in world.Npcs)
         {
-            if (!npc.IsAlive || npc.City != cityId || npc.Employer is not null) continue;
+            if (!npc.IsAlive || npc.City != cityId || world.HasWork(npc)) continue;
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Adult) continue;
             if (!world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out var locationTypeId)) continue;
             if (vacancyIndex.FirstWorkplaceWithVacancy(locationTypeId) is not null) continue;

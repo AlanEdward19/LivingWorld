@@ -67,7 +67,7 @@ public static class Holdings
 
     /// <summary>Ofício fora da lavoura que paga salário: o artesão monta casa sem terra.</summary>
     public static bool HasCraft(WorldState world, Npc npc) =>
-        npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
+        world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
         && world.FindCropAt(workplace.Location) is null
         && world.EconomyRules.WageByProfession.GetValueOrDefault(npc.Profession.Id) > 0;
 
