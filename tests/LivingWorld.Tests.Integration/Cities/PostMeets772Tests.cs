@@ -224,13 +224,15 @@ public class PostMeets772Tests
                 last[npc.Id.Value] = (pose, stand);
                 if (!seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
                 double body = BodyMechanic.MovementCostMultiplier(world, npc);
-                long taken = npc.TravelLegEndMs - npc.ActionStartedAtMs, there = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body), back = Mobility.TravelMs(world, npc, stand, npc.TravelOrigin, body);
+                long taken = npc.TravelLegEndMs - npc.ActionStartedAtMs, there = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body);
                 Assert.True(taken >= there, $"{npc.Id}: {taken} ms, a rota {there} ms"); // a rota, com a ladeira dela, e a volta nos prédios
                 double up = world.Map.Geology!.HeightM(stand) - world.Map.Geology.HeightM(npc.TravelOrigin);
                 if (Math.Abs(up) < 0.5) continue;
                 slopes++;
-                climbing += up > 0 ? there : back;
-                descending += up > 0 ? back : there;
+                // a ladeira em chão seco: a lama e a neve são as do lugar de onde se sai, e o vale atolado escondia a subida
+                long go = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body, sheltered: true), back = Mobility.TravelMs(world, npc, stand, npc.TravelOrigin, body, sheltered: true);
+                climbing += up > 0 ? go : back;
+                descending += up > 0 ? back : go;
             }
         }
 

@@ -16,7 +16,7 @@ internal static class FireExit
 
     internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
-        var stamp = (StreetRoutes.Stamp(world), Domain.Cities.Buildings.Building.LayoutVersion);
+        var stamp = (StreetRoutes.Stamp(world), Domain.Cities.Buildings.Building.LayoutVersion, world.Mines?.Shafts ?? 0); // #308: o poço novo muda por onde se passa
         var cache = world.PosePaths;
         if (cache.ExitStamp != stamp || cache.Exits.Count > 4096)
         {
@@ -70,8 +70,9 @@ internal static class FireExit
         return usual;
     }
 
-    /// <summary>O menor caminho por células sem prédio nem água, sem cortar canto (A* numa janela; empate pela ordem de descoberta). Nulo se não há.</summary>
-    private static List<CellCoord>? Around(WorldState world, CellCoord from, CellCoord to)
+    /// <summary>O menor caminho por células sem prédio, água, poço nem monte de mina, sem cortar canto (A* numa janela; empate pela ordem de descoberta). Na serra
+    /// (#308) a subida pesa como na rota de sempre: quem foge contorna a encosta em vez de escalá-la. Nulo se não há.</summary>
+    internal static List<CellCoord>? Around(WorldState world, CellCoord from, CellCoord to)
     {
         int x0 = Math.Max(0, Math.Min(from.X, to.X) - Margin), y0 = Math.Max(0, Math.Min(from.Y, to.Y) - Margin);
         int width = Math.Min(world.Map.Width - 1, Math.Max(from.X, to.X) + Margin) - x0 + 1, height = Math.Min(world.Map.Height - 1, Math.Max(from.Y, to.Y) + Margin) - y0 + 1;
@@ -82,6 +83,8 @@ internal static class FireExit
         var before = new int[width * height];
         var open = new PriorityQueue<int, (float, int)>();
         int order = 0;
+        float climb = world.Map.Geology is null ? 0 : (float)(world.Map.ClimbWeight / world.Map.Cost.Base); // passos por metro subido
+        float HeightOf(int x, int y) => climb > 0 && world.Map.TryGetCell(new CellCoord(x, y), out var ground) ? world.Map.ClimbHeight(ground) : 0;
         float Left(int x, int y)
         {
             int dx = Math.Abs(x - to.X), dy = Math.Abs(y - to.Y);
@@ -109,6 +112,7 @@ internal static class FireExit
             }
 
             int cx = cell % width, cy = cell / width;
+            float level = HeightOf(cx + x0, cy + y0);
             for (int dy = -1; dy <= 1; dy++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
@@ -117,6 +121,7 @@ internal static class FireExit
                     int next = ny * width + nx;
                     bool slant = dx != 0 && dy != 0;
                     float total = here + (slant ? MathF.Sqrt(2) : 1);
+                    if (climb > 0) total += Math.Max(0, HeightOf(nx + x0, ny + y0) - level) * climb;
                     if (cost[next] != 0 && cost[next] <= total || !Free(world, nx + x0, ny + y0)) continue;
                     if (slant && (!Free(world, nx + x0, cy + y0) || !Free(world, cx + x0, ny + y0))) continue;
                     cost[next] = total;
@@ -128,7 +133,7 @@ internal static class FireExit
         return null;
     }
 
-    /// <summary>A célula dá passagem na rua (sem prédio nem água); a resposta vale enquanto a planta da cidade não muda.</summary>
+    /// <summary>A célula dá passagem na rua (sem prédio, água nem chão de mina); a resposta vale enquanto a planta da cidade e as minas não mudam.</summary>
     private static bool Free(WorldState world, int x, int y)
     {
         var known = world.PosePaths.Passable;
@@ -136,7 +141,7 @@ internal static class FireExit
         if (known.Length <= at) world.PosePaths.Passable = known = new byte[world.Map.Width * world.Map.Height];
         if (known[at] != 0) return known[at] == 1;
         var cell = new CellCoord(x, y);
-        bool free = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && BuildingGroundIndex.Covering(world, cell) is null;
+        bool free = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && BuildingGroundIndex.Covering(world, cell) is null && world.Mines?.Keeps(cell) != true;
         known[at] = free ? (byte)1 : (byte)2;
         return free;
     }

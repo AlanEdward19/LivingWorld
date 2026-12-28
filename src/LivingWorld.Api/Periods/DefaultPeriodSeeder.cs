@@ -258,8 +258,14 @@ public static class DefaultPeriodSeeder
         void Add(string block, string list, string field)
         {
             if (stored[block]?[list] is not JsonArray known) return; // o que falta inteiro entra pelo caminho de cada um
-            foreach (var item in (JsonArray)code[block]![list]!)
-                if (((int?)item![field] is { } id) && Ours(block, list, id) && !known.Any(o => (int?)o![field] == id)) known.Add(item.DeepClone());
+            var all = (JsonArray)code[block]![list]!;
+            for (int i = 0; i < all.Count; i++)
+            {
+                if ((int?)all[i]![field] is not { } id || !Ours(block, list, id) || known.Any(o => (int?)o![field] == id)) continue;
+                var after = all.Skip(i + 1).Select(o => (int?)o![field]).ToHashSet(); // entra no lugar que tem no código: antes do primeiro que lá vem depois dele
+                int at = known.TakeWhile(o => !after.Contains((int?)o![field])).Count();
+                known.Insert(at, all[i]!.DeepClone());
+            }
         }
 
         static bool Ours(string block, string list, int id) => (block, list) switch

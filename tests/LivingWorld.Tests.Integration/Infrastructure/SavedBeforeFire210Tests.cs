@@ -12,7 +12,8 @@ using Microsoft.EntityFrameworkCore;
 namespace LivingWorld.Tests.Integration.Infrastructure;
 
 /// <summary>#210: um mundo salvo pela <c>main</c> 01cc36d3, antes de o incêndio existir (65 dias de vila-pequena, semente 1, com três casos de crime abertos),
-/// abre nos dois formatos com o mesmo hash, sem incêndio nenhum, e vive os dois dias seguintes exatamente como a <c>main</c> os viveu.</summary>
+/// abre nos dois formatos com o mesmo hash, sem incêndio nenhum, e vive os dois dias seguintes exatamente como a <c>main</c> os vive
+/// (o hash volátil e o de 48 h depois são os da <c>main</c> 19466a0a, que já mudou os dois desde então).</summary>
 public class SavedBeforeFire210Tests
 {
     private const int CasesOpen = 3;
@@ -29,7 +30,7 @@ public class SavedBeforeFire210Tests
         using var reader = new StreamReader(packed);
         var world = WorldSnapshot.Deserialize(reader.ReadToEnd());
         SameAsBefore(world);
-        LivesOn(world);
+        LivesOn(WorldSnapshot.Deserialize(OpenYards(WorldSnapshot.Serialize(world), true)));
     }
 
     [Fact]
@@ -66,7 +67,18 @@ public class SavedBeforeFire210Tests
     {
         var (_, clock) = MenuWorlds.Load("vila-pequena", 1);
         new WorldClock(clock.Systems, clock.MaxIterationsPerTick).Run(world, 48);
-        Assert.Equal(Recorded[3], WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(Recorded[3], WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(OpenYards(WorldSnapshot.Serialize(world), false))));
+    }
+
+    /// <summary>#674: a cerca do quintal vale também para o mundo salvo antes dela, e muda por onde se anda. Aqui se mede só o incêndio: os dois dias
+    /// são vividos com o quintal aberto, como na <c>main</c>, e a marca sai antes do hash.</summary>
+    private static string OpenYards(string save, bool open)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(save)!;
+        var streets = root["CityRules"]!["Layout"]!["Streets"]!.AsObject();
+        if (open) streets["OpenYards"] = true;
+        else Assert.True(streets.Remove("OpenYards"));
+        return root.ToJsonString();
     }
 
     private static string RepoRoot()
