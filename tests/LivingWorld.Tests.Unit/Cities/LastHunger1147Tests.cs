@@ -161,6 +161,24 @@ public class LastHunger1147Tests
         Assert.Equal(holds, ObjectUsage.HasCriticalNeed(world, marina, Now(world), Groceries.CriticalFirst(world, marina, Now(world))));
     }
 
+    /// <summary>#694: o banho não segura a última compra antes do turno do caixa da noite, que volta com o mercado fechado; o vaso segura, e o banho segura a de quem volta com ele aberto ou tem comida para dias.</summary>
+    [Theory]
+    [InlineData("caixa", "hygiene", 3, false)]
+    [InlineData("caixa", "bladder", 3, true)]
+    [InlineData("caixa", "hygiene", 60, true)]
+    [InlineData("vendas", "hygiene", 3, true)]
+    public void The_bath_does_not_cost_the_night_cashier_the_last_run(string career, string need, int food, bool holds)
+    {
+        var (world, clock, marina, _, home) = Week(9);
+        for (int hour = 0; hour < 48; hour++) clock.Tick(world); // o terceiro dia da semana é de turno nas duas carreiras
+        world.CareersLedger().RemoveJob(marina.Id.Value);
+        world.CareersLedger().AddJob(new() { Npc = marina.Id.Value, Career = career, Level = 0, Employer = world.Workplaces[0].Id.Value });
+        Empty(home);
+        home.Deposit(Food, food);
+        foreach (string other in new[] { "hunger", "thirst", "bladder", "sleep", "hygiene", "social", "fun" }) Set(world, marina, other, other == need ? 0 : 80);
+        Assert.Equal(holds, ObjectUsage.HasCriticalNeed(world, marina, Now(world), Groceries.CriticalFirst(world, marina, Now(world))));
+    }
+
     /// <summary>Quem não tem fome vê a de quem está em casa.</summary>
     [Theory]
     [InlineData(20, true)]

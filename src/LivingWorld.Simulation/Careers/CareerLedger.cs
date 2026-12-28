@@ -22,6 +22,10 @@ public sealed class CareerJob
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int Unpaid { get; set; }
 
+    /// <summary>#694: quando a pessoa foi contratada, no mundo com a folga da folha (<c>cashReserveDays</c>): quem sai primeiro é o mais novo de casa. Nulo: sem a regra, ou contratada antes dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HiredMs { get; set; }
+
     /// <summary>Último dia (do calendário do mundo) com turno cumprido ou falta registrada: um turno por dia.</summary>
     public long ShiftDay { get; set; } = -1;
 

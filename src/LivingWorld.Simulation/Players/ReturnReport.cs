@@ -47,7 +47,7 @@ public sealed record ReturnReport(
         // quem o deu por morto: a comunidade da cidade dele, pela lei declarada no cenário (AbandonmentPolicy.DeclareDead), não um juiz inventado
         string? declaredBy = declared is null ? null : world.FindCity(npc.City) is { } city ? $"a comunidade de {city.Name}" : "a comunidade";
         return new ReturnReport(id, npc.Name, awayMs, (int)(awayMs / WorldMillis.PerHour / hoursPerDay), npc.AgeYears(world.CurrentDate),
-            declared, declaredBy, npc.Employer is not null, mourned, remarried, know, still);
+            declared, declaredBy, world.HasWork(npc), mourned, remarried, know, still);
     }
 
     /// <summary>O laço de quem chorou, pela forma do luto (o pai chora o filho: "pai"/"mãe"). #593: no sexo de quem chorou (<paramref name="sex"/>), pelas duas formas escritas.</summary>

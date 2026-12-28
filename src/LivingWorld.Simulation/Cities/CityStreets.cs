@@ -108,6 +108,23 @@ public static class CityStreets
         return CityOccupancy.GroundOfCity(world, city, bounds, new BuildingId(long.MaxValue));
     }
 
+    /// <summary>#694: a célula é do lote deste prédio, fora da planta: o quintal de trás, a passagem da porta até a rua ou o recuo da frente (a faixa entre a fachada e a rua). A rua e o lote do vizinho, não.</summary>
+    internal static bool InYard(WorldState world, City city, Building building, CellCoord cell)
+    {
+        long population = Queries.CityPopulationQuery.Population(world, city.Id);
+        var (bounds, _) = LivingWorld.Domain.Cities.Spatial.SpatialBoundsResolver.ResolveCity(city, population, world.Map.Width, world.Map.Height);
+        if (Construction.BuildingPlacementResolver.ResolveLot(building, city, world, bounds) is not { } at) return false;
+        var lot = LotOf(world, city, building, at.Position, at.Croft);
+        if (lot.Croft.Contains(cell) || lot.FrontPath.Contains(cell)) return true;
+        var footprint = BuildingFootprintGenerator.Generate(building);
+        var plan = footprint.Select(c => new CellCoord(c.Cell.X + at.Position.X, c.Cell.Y + at.Position.Y)).ToHashSet();
+        if (plan.Contains(cell) || Of(world, city).Contains(cell)) return false;
+        var (_, facing) = LotGeometry.DoorOf(footprint);
+        for (int j = 1; j <= lot.FrontPath.Count; j++)
+            if (plan.Contains(new CellCoord(cell.X - facing.X * j, cell.Y - facing.Y * j))) return !Placed(world, city).Any(p => p.Building.Id != building.Id && BuildingFootprintGenerator.Generate(p.Building).Any(c => c.Cell.X + p.Origin.X == cell.X && c.Cell.Y + p.Origin.Y == cell.Y));
+        return false;
+    }
+
     /// <summary>O lote de um prédio (AD-173): quintal de trás, passagem da porta até a rua e a célula de rua da frente.</summary>
     public static LotView LotOf(WorldState world, City city, Building building, CellCoord origin, int croft)
     {

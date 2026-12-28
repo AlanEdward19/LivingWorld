@@ -211,7 +211,7 @@ public static class VisitChoice
     /// <summary>Horas até a rotina da pessoa mandar trabalhar, até <paramref name="limit"/> (quem não tem ofício tem o limite inteiro).</summary>
     internal static long HoursUntilWork(WorldState world, Npc npc, long now, long limit)
     {
-        if (npc.Employer is null) return limit;
+        if (!world.HasWork(npc)) return limit;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         for (long ahead = 0; ahead < limit; ahead++)

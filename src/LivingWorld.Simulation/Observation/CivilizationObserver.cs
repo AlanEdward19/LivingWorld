@@ -128,7 +128,7 @@ public sealed class CivilizationObserver
                 if (world.LifeStageRules.LifeStageOf(age) == LifeStage.Adult)
                 {
                     g.Adults++;
-                    if (npc.Employer is null) g.Unemployed++;
+                    if (!world.HasWork(npc)) g.Unemployed++;
                 }
             }
 

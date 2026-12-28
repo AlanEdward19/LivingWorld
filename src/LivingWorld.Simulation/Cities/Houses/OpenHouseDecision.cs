@@ -47,7 +47,7 @@ internal static class OpenHouseDecision
     {
         if (home.IsHomeless) return home.Head == npc.Id && home.Members.Count == 1 ? "sem-teto" : null;
         if (home.Members.Count == 1 && world.Ground!.Lodgers.Contains(home.Id.Value)) return OpenHouses.GuestOf(world, home) is null ? "favor" : null;
-        if (npc.Spouse is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null || npc.Employer is null) return null;
+        if (npc.Spouse is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null || !world.HasWork(npc)) return null;
         if (home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return null;
         if (home.Members.Count <= 1 || home.Members.Count / (double)Math.Max(1, DwellingCapacity.FloorsOf(house)) <= rules.CrowdPerFloor) return null;
         foreach (var member in home.Members)
@@ -113,7 +113,7 @@ internal static class OpenHouseDecision
     /// tem emprego sente o ganho em dobro.</summary>
     private static double Will(OpenHouseRules rules, WorldState world, Npc keeper, long gain, long wage)
     {
-        double opportunity = Math.Min(1, gain / (double)Math.Max(1, wage * world.Calendar.DaysPerMonth) * (keeper.Employer is null ? 2 : 1));
+        double opportunity = Math.Min(1, gain / (double)Math.Max(1, wage * world.Calendar.DaysPerMonth) * (world.HasWork(keeper) ? 1 : 2));
         var p = keeper.Personality;
         return rules.MonthlyChance * opportunity * ((p.Ambition + p.Extroversion) / 200.0) * (1 - p.RiskAversion / 200.0);
     }
@@ -131,7 +131,7 @@ internal static class OpenHouseDecision
         foreach (var id in home.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true } npc || !CanHost(world, npc)) continue;
-            int score = npc.Personality.Extroversion + (npc.Employer is null ? 100 : 0) - (HouseholdCare.IsRetired(world, id) ? 1000 : 0);
+            int score = npc.Personality.Extroversion + (world.HasWork(npc) ? 0 : 100) - (HouseholdCare.IsRetired(world, id) ? 1000 : 0);
             if (score > bestScore || (score == bestScore && npc.Id.Value < best!.Id.Value)) (best, bestScore) = (npc, score);
         }
         return best;
