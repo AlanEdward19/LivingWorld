@@ -755,7 +755,9 @@ public class IncursionHostTests
         var view = Only(host);
         Assert.Equal(("overlap", (long?)null), (view.Stage, view.EndedMs));
         Assert.True(view.Waiting && view.Owing && view.DeadlineMs > deadline, $"{view.DeadlineMs} {deadline} {view.Owing}");
-        if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice) Assert.True(host.Service.Cancel(slice.JobId, Player).Ok);
+        // A fatia pode acabar sozinha entre a leitura e o pedido: a recusa só vale se ela de fato acabou.
+        if (host.Service.CurrentJob is { Done: false, Stage: "catchingUp" } slice && host.Service.Cancel(slice.JobId, Player) is { Ok: false } refused)
+            Assert.False(host.Service.CurrentJob is { Done: false } now && now.JobId == slice.JobId, $"recusou parar uma fatia que ainda anda: {refused.Error}");
         bool? dawn = null;
         for (int day = 0; day < 40 && Only(host) is { EndedMs: null }; day++)
         {

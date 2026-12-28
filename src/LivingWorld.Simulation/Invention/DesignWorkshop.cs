@@ -152,7 +152,7 @@ public static class DesignWorkshop
                 WaitMaterial(world, ctx, npc, order);
                 continue;
             }
-            int free = npc.Employer is null ? rules.FreeHoursIdle : rules.FreeHoursEmployed;
+            int free = InventionSystem.FreeHours(world, npc, rules);
             double pace = AttributeMechanic.StrengthMultiplier(world, npc) * BodyMechanic.WorkCapacityMultiplier(world, npc);
             long done = Math.Max(1, (long)(free * 60 * pace));
             if (order.MinutesLeft > done) { ledger.PutOrder(order with { MinutesLeft = order.MinutesLeft - done }); continue; }

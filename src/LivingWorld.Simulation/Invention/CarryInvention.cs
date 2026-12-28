@@ -77,7 +77,7 @@ internal static class CarryInvention
             double chance = rules.BaseAttemptChancePm / 1000.0
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
-                * InventionSystem.FreeHours(npc, rules) / 4.0
+                * InventionSystem.FreeHours(world, npc, rules) / 4.0
                 * (0.5 + skill / 100.0);
             if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 2)) continue; // #1187
 

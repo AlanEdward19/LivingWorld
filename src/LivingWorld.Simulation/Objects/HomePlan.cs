@@ -897,8 +897,8 @@ public static class HomePlan
             "mark" => (world.Careers?.HomeMarked(home.Id.Value, c.Id) ?? false) is var on && (c.Max is null || (on ? 1 : 0) <= c.Max) && (c.Min is null || (on ? 1 : 0) >= c.Min), // #279 (15c): a marca da casa (a louça na pia): da cozinha, não de quem a sujou
             "moment" => MoodMechanic.HasMoment(world, npc, c.Id, nowMs) is var has && (c.Max is null || (has ? 1 : 0) <= c.Max) && (c.Min is null || (has ? 1 : 0) >= c.Min), // #279: o momento do humor vivo (1) ou não (0): quem acabou de lavar a louça não a lava de novo
             "workingAge" => CareerWork.WorkingAge(world, npc), // #279: o jornal de vagas é para quem está na idade de trabalhar (dado de Careers.rules)
-            "unemployed" => world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null, // #279: sem emprego (livro de carreiras e vínculo do mundo)
-            "employed" => world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is not null,
+            "unemployed" => !world.HasWork(npc), // #279: sem emprego (livro de carreiras e vínculo do mundo)
+            "employed" => world.HasWork(npc),
             "laundry" => Wardrobe.HamperCount(world, npc) is var n && (c.Max is null || n <= c.Max) && (c.Min is null || n >= c.Min), // #316: as peças no cesto da casa
             "stock" => int.TryParse(c.Id, out var resource) && npc.Household is { } hid && world.FindHousehold(hid) is { } household && FoodSpoilage.UsableStock(world, household, resource, nowMs) is var units
                 && (c.Max is null || units <= c.Max) && (c.Min is null || units >= c.Min), // #297: o que a casa tem de bom do recurso (cozinhar com capricho pede a comida crua e a falta da pronta)
@@ -960,7 +960,8 @@ public static class HomePlan
 
     /// <summary>#362 (AD-299): o que <paramref name="npc"/> pode gastar sem tocar a reserva da casa: o dinheiro da casa acima de <paramref name="reserve"/>, até o que vai na carteira dele. Quem mora só:
     /// a carteira acima da reserva, como antes; o casal deixa de guardar a mesma conta duas vezes (a compra do mercado, a roupa, os desejos da casa).</summary>
-    public static long AboveReserve(WorldState world, Npc npc, long reserve) => Math.Max(0, Math.Min(npc.Wallet.Amount, HouseMoney(world, npc) - reserve));
+    /// <param name="theirs">#694: o que outros da casa ainda vão passar à carteira dele: soma ao que ele leva, não ao dinheiro da casa.</param>
+    public static long AboveReserve(WorldState world, Npc npc, long reserve, long theirs = 0) => Math.Max(0, Math.Min(npc.Wallet.Amount + theirs, HouseMoney(world, npc) - reserve));
 
     /// <summary>#279: o orçamento da casa vale para quem compra, seja o plano ou o jogador: o cônjuge em casa e da mesma casa completa o que falta (até <c>helpShare</c> da carteira dele; a moeda só muda de mãos). Devolve o que ele passou
     /// (0 se nada) e quem ajudou; <paramref name="commit"/> falso só diz quanto poderia ajudar.</summary>

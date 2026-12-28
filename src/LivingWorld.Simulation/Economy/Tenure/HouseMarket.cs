@@ -49,7 +49,9 @@ internal static class HouseMarket
     }
 
     private static long WageOf(WorldState world, Npc npc) =>
-        npc.Employer is null || world.IsHeld(npc.Id) ? 0 : LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
+        world.IsHeld(npc.Id) ? 0
+        : world.Careers?.JobOf(npc.Id.Value) is not null ? LivingWorld.Simulation.Careers.CareerWork.MonthlyOf(world, npc) // #694: o cargo de carreira paga pelo livro, e não pela tabela de profissões
+        : npc.Employer is null ? 0 : LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
 
     /// <summary>O trato possível desta família com o dono da casa vazia; nulo se não há (o preço e o aluguel não cabem). #1187: onde um jogador conduz
     /// alguém, compra e aluguel só por ordem dele (<paramref name="orderer"/>); sem ela, só o que não custa nada.</summary>
@@ -75,7 +77,7 @@ internal static class HouseMarket
         long sum = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++) // por índice: sem enumerador alocado
-            if (!world.IsHeld(members[i]) && world.FindNpc(members[i]) is { IsAlive: true, Employer: not null, Service: null } npc) sum += LivingWorld.Simulation.Economy.Labor.WageMarket.MonthlyOf(world, npc);
+            if (world.FindNpc(members[i]) is { IsAlive: true, Service: null } npc) sum += WageOf(world, npc);
         return sum;
     }
 

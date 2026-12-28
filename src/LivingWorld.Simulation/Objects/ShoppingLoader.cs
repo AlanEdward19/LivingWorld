@@ -43,6 +43,8 @@ public static partial class ShoppingLoader
             if (g["hungryBelow"] is { } hb && (!Number(hb, out hungryBelow) || hungryBelow is < 0 or > 100)) return Fail($"{at}.hungryBelow: fome de 0 a 100");
             double firstBelow = 0; // #475: a compra devida antes do cuidado que pode esperar
             if (g["firstBelowDays"] is { } fb && (!Number(fb, out firstBelow) || firstBelow < 0 || firstBelow > big.BelowDays)) return Fail($"{at}.firstBelowDays: dias de 0 até big.belowDays");
+            double aloneAge = 0; // #694: a casa só de menores
+            if (g["aloneMinAgeYears"] is { } al && (!Number(al, out aloneAge) || aloneAge < 0 || aloneAge > age)) return Fail($"{at}.aloneMinAgeYears: anos de 0 até minAgeYears");
             GroceryDelivery? delivery = null;
             if (g["delivery"] is { } dn)
             {
@@ -61,7 +63,7 @@ public static partial class ShoppingLoader
             }
 
             if (Stores(g, (int)loc, needs, out var stores, out double minuteCost, out double shelfWear) is { } e3) return Fail(e3); // #349
-            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow, stores, minuteCost, shelfWear);
+            groceries = new GroceryRules((int)res, (int)meal, perDay, (int)loc, big, top!, (int)walk, (int)slack, (int)age, hungerAbove, (int)retry, delivery, waitRain, hungryBelow, firstBelow, stores, minuteCost, shelfWear, (int)aloneAge);
         }
 
         var supply = new List<SupplyRule>();
