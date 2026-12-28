@@ -68,7 +68,8 @@ public sealed class BuildingCraftSystem : ISimulationSystem
         foreach (var (id, (count, host)) in people.OrderBy(p => p.Key.Value))
         {
             if (host.City != city.Id || host.PendingRelocationCity is not null || busy.Contains(-1 - host.Id.Value) || busy.Contains(id.Value)
-                || world.FindBuilding(id) is not { UnderWork: null, Position: { } at } building || !CityOccupancy.IsDwelling(world, building.BuildingTypeId)) continue;
+                || world.FindBuilding(id) is not { UnderWork: null, Position: { } at } building || !CityOccupancy.IsDwelling(world, building.BuildingTypeId)
+                || !HouseConsent.May(world, host, building)) continue;
             homes.Add(new Home(host, building, count, DwellingCapacity.FloorsOf(building), BuildingCraft.Harshness(world, rules, at),
                 Math.Min(1, Quarter.HomeSqualor(world, host))));
         }

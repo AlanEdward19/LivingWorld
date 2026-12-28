@@ -35,7 +35,7 @@
 ## Ofício em prédio que já existe
 
 `SpareRoom.For` roda antes de levantar oficina nova: a frente da própria casa (sem foro), um prédio que ninguém usa (foro ao dono ou
-à cidade), e a oficina de outro com piso de sobra (foro ao dono). A obra é menor (`InsideHoursPm`). Daí vêm a casa com ofício, o
+à cidade; de casa vazia com título, ao dono dela), e a oficina de outro com piso de sobra (foro ao dono). A obra é menor (`InsideHoursPm`). Daí vêm a casa com ofício, o
 prédio reocupado e o prédio de vários ofícios.
 
 ## Nome

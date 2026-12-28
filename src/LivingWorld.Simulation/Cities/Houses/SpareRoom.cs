@@ -35,7 +35,7 @@ internal static class SpareRoom
 
         var home = founder.Household is { } h ? world.FindHousehold(h) : null;
         if (home?.Dwelling is { } own && world.FindBuilding(own) is { UnderWork: null, Position: not null } house && !busy.Contains(own.Value)
-            && OpenHouseDecision.IsHost(world, home, own) && Cells(world, rules, house) >= need) return new Room(house, -1);
+            && OpenHouseDecision.IsHost(world, home, own) && HouseConsent.May(world, home, house) && Cells(world, rules, house) >= need) return new Room(house, -1);
 
         var lived = new HashSet<BuildingId>();
         foreach (var other in world.Households)
@@ -57,13 +57,18 @@ internal static class SpareRoom
                 || busy.Contains(building.Id.Value)) continue;
             bool isShop = shops.TryGetValue(building.Id, out var use);
             if (!isShop && !CityOccupancy.IsDwelling(world, building.BuildingTypeId)) continue; // o salão e o celeiro são de todos
+            if (OwnerOf(world, building) is { } deed and > 0 && !HouseConsent.Answers(world, deed)) continue; // #171: a casa vazia espera o dono poder tratar dela
             int rank = isShop && use.Open > 0 ? 1 : 0; // o prédio parado primeiro
             int cells = OpenHouses.Cells(at, from);
             if (rank > bestRank || (rank == bestRank && cells >= bestCells) || Cells(world, rules, building) < need) continue;
             (best, bestRank, bestCells) = (building, rank, cells);
         }
-        return best is null ? null : new Room(best, shops.TryGetValue(best.Id, out var owned) ? owned.Owner : 0);
+        return best is null ? null : new Room(best, OwnerOf(world, best) ?? (shops.TryGetValue(best.Id, out var owned) ? owned.Owner : 0));
     }
+
+    /// <summary>O dono escrito da casa (#171): 0 = a comuna, que recebe pela cidade; nulo = prédio sem título.</summary>
+    private static long? OwnerOf(WorldState world, Building building) =>
+        world.TenureOn && world.Titles?.HomeOf(building.Id.Value) is { } title ? Math.Max(0, title.Owner) : null;
 
     /// <summary>O foro de entrada vai a quem é dono do prédio; sem dono vivo, à cidade. Devolve se foi pago a uma pessoa.</summary>
     internal static bool PayOwner(WorldState world, Room room, long fee)

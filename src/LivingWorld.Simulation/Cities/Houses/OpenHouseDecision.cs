@@ -69,7 +69,7 @@ internal static class OpenHouseDecision
         {
             if (home.IsEmpty || home.City != city.Id || home.PendingRelocationCity is not null || home.Dwelling is not { } dwelling
                 || world.FindBuilding(dwelling) is not { UnderWork: null, Open: null } building || !CityOccupancy.IsDwelling(world, building.BuildingTypeId)
-                || HasWork(world, home) || !IsHost(world, home, dwelling)) continue;
+                || HasWork(world, home) || !IsHost(world, home, dwelling) || !HouseConsent.May(world, home, building)) continue;
             int spare = FloorCells(building) - home.Members.Count * rules.CellsPerMember;
             if (spare < rules.CellsPerSeat * 2 || KeeperOf(world, home) is not { } keeper) continue;
 

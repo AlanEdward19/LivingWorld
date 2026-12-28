@@ -27,10 +27,10 @@ public class AirWorldTests
     private static DesignPart Rod(short length, short width, short thick) => new(PartShape.Box, length, width, thick, 0, 1, 0, JointKind.Fixed, 0, 0, 0, 1);
 
     /// <summary>Lâmina de linho de 2 m com duas varas em cruz que aguentam a rajada: ergue a linha.</summary>
-    private static readonly IReadOnlyList<DesignPart> Kite =
+    internal static readonly IReadOnlyList<DesignPart> Kite =
         [new(PartShape.Box, 2000, 2000, 1, 0, 6, 0, JointKind.Fixed, -1, 0, 0, 0), Rod(2000, 26, 26), Rod(26, 2000, 26)];
 
-    private static IReadOnlyList<DesignPart> Bag(short diameter) => [new(PartShape.Sphere, diameter, diameter, diameter, 1, 6, 0, JointKind.Fixed, -1, 0, 0, 0)];
+    internal static IReadOnlyList<DesignPart> Bag(short diameter) => [new(PartShape.Sphere, diameter, diameter, diameter, 1, 6, 0, JointKind.Fixed, -1, 0, 0, 0)];
 
     private static Npc Give(WorldState world, IReadOnlyList<DesignPart> parts)
     {
@@ -177,6 +177,41 @@ public class AirWorldTests
 
         Assert.Equal((flown, waded), (world.InventionTally.AirAboardTrips, world.InventionTally.FootWaterTrips));
         Assert.Equal(here, who.TravelOrigin);
+    }
+
+    /// <summary>#772: a ida ao trabalho acaba no posto guardado; a chegada conta o voo até ele, com o rumo da saída, e não até o centro do lugar.</summary>
+    [Fact]
+    public void The_arrival_counts_the_flight_to_the_reserved_post()
+    {
+        var world = World(Light);
+        var who = Give(world, Bag(11_000));
+        var post = world.Workplaces.Where(w => w.Building is { } b && world.FindBuilding(b)!.Position is not null).OrderBy(w => w.Id.Value).First();
+        int Water(CellCoord a, CellCoord b) => LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, a, b);
+        var cells = (from y in Enumerable.Range(0, world.Map.Height) from x in Enumerable.Range(0, world.Map.Width) select new CellCoord(x, y)).ToList();
+        var from = cells.First(c => c.X > post.Location.X + 1 && Water(c, post.Location) > 0 && cells.Any(s => Stand(c, s))); // o lugar fica contra o vento
+        var stand = cells.First(s => Stand(from, s)); // e o posto, a favor
+        bool Stand(CellCoord a, CellCoord s) => s.Y == a.Y && s.X > a.X && s.X - a.X <= 14 && Water(a, s) is >= 4 and <= 5;
+
+        world.TickDeltaMs = 2000;
+        long now = world.CurrentDate.TotalHours;
+        who.Hire(post.Id);
+        who.ExitBuilding();
+        who.MoveTo(from, now);
+        who.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Travel, now);
+        who.SetTravelPurpose(LivingWorld.Domain.Behavior.ActionType.Work);
+        who.SetTravelStand(stand);
+        Assert.Equal(stand, LivingWorld.Simulation.Cities.StandReservation.EndOf(world, who, post.Location));
+        who.SetTravelLeg(stand, who.ActionStartedAtMs + Mobility.TravelMs(world, who, from, stand, 1.0));
+        AirCrossing.OnDeparture(world, who);
+        world.CurrentDate = world.CurrentDate.AddHours(60);
+
+        foreach (var other in world.Npcs) world.ReplaceNpcWakeAtMs(other.Id.Value, world.CurrentDate.TotalMilliseconds + (other == who ? 0 : WorldMillis.PerHour)); // só ela
+        world.PrepareNpcWakeBatch(world.CurrentDate.TotalMilliseconds);
+        world.InventionTally.AirAboardTrips = 0;
+        new BehaviorDecisionSystem().Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+
+        Assert.NotEqual(from, who.CurrentLocation); // chegou
+        Assert.Equal(1, world.InventionTally.AirAboardTrips); // até o centro do lugar, contra o vento, teria ido a pé
     }
 
     /// <summary>#614: quem parte da bancada ou da cama sai de onde o corpo está: é dali que a ida pelo ar conta.</summary>

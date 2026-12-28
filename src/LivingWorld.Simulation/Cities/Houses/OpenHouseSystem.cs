@@ -70,7 +70,7 @@ public sealed class OpenHouseSystem : ISimulationSystem
         }
         if (world.FindActiveCity(building.City) is not { } city) return;
         house.MealPrice = OpenHouseDecision.MealPrice(rules, OpenHouseDecision.FoodPrice(world, city));
-        if (!house.Growing && turned > served && served > 0) Grow(world, ctx, rules, city, building, house, home, keeper);
+        if (!house.Growing && turned > served && served > 0 && HouseConsent.May(world, home, building)) Grow(world, ctx, rules, city, building, house, home, keeper);
     }
 
     /// <summary>Mais gente voltou sem lugar do que foi atendida: com piso de sobra, mais lugares; sem piso, mais um andar.</summary>

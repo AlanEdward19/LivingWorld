@@ -729,6 +729,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             }
 
             long walkMs = -1;
+            var headed = destination; // onde a ida acaba: a água e o vento (#178) contam até lá, como na saída
             if (world.FineTime)
             {
                 // AD-197h: no passo fino a viagem dura o caminho em ms (um trajeto curto leva minutos)
@@ -743,6 +744,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else
                 {
+                    headed = end;
                     long tripMs = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.TripMs(world, npc, npc.TravelOrigin, end);
                     if (nowMs - npc.ActionStartedAtMs < tripMs) return false;
                     LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.PayTrip(world, ctx, npc, tripMs); // ADR-0073: voar ou correr por poder custa
@@ -757,7 +759,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.IsExtraordinaryConstructCell(destination)) return false;
             if (walkMs >= 0) Mobility.SettleHourlyTrip(npc, walkMs, nowMs - npc.ActionStartedAtMs); // #353: o cobrado a mais ou a menos fica para a próxima ida
 
-            PayGround(world, ctx, npc, npc.TravelOrigin, destination, npc.ActionStartedAtMs, destination);
+            PayGround(world, ctx, npc, npc.TravelOrigin, destination, npc.ActionStartedAtMs, headed);
             if (world.InventionOn && world.InventionRules!.Cargo is not null) LivingWorld.Simulation.Invention.DesignSights.OnArrived(world, npc, destination); // #176: o que se vê ao chegar
             // #488: de hora em hora quem sai do posto segue nele durante a hora da ida (#353/#354); quem chega fora do prédio na mesma hora já não está nele. Antes a pose seguia a do posto e,
             // no fim do passeio, a pessoa "via" os colegas que saíam junto: não contava a espera sozinha e ficava as 2–3 h da conversa parada ali

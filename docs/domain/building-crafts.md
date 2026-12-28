@@ -15,7 +15,7 @@ Código: `src/LivingWorld.Simulation/Cities/Crafts/`.
    sem ninguém vivo com mão para o nível, as casas prontas ficam e nenhuma nova é feita assim. Saber guardado por pessoa é a #818.
 5. **Casa nova**: a família escolhe, do que mais rende ao que menos rende, as partes que cabem na moeda dela.
 6. **Reforma**: cada mês a família dona compara o que a parte melhor vale em `PaybackYears` com horas e material. Quem vê vantagem encomenda
-   com chance pequena (menor se avessa a risco). A obra é a da reforma de #186: material, diarista, dia perdido, abandono.
+   com chance pequena (menor se avessa a risco). Casa de outro pede a licença do dono (`tenure.md`). A obra é a da reforma de #186: material, diarista, dia perdido, abandono.
 7. **Desgaste**: a parte rende menos com os anos (`LifeYears` por nível) e só é refeita abaixo de `RepairBelowPm`.
 
 A parede melhor também deixa subir um andar, só na casa apertada. A **rua** segue a mesma lógica: a cidade que calça com cascalho pode chegar à
