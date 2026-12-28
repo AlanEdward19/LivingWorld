@@ -8,18 +8,18 @@ const EFFECTS := {
 	"clouds": {"name": "Sombra das nuvens", "levels": ["Desligada", "Ligada"], "start": 1, "note": "Manchas macias que andam com o vento"},
 	"bloom": {"name": "Brilho em volta das luzes", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Halo leve no sol, nas chamas e nas janelas acesas"},
 	"grade": {"name": "Cores por hora e lugar", "levels": ["Desligadas", "Ligadas"], "start": 1, "note": "A paleta muda aos poucos com a hora, a estação e o tempo"},
-	"ssao": {"name": "Sombra de contato", "levels": ["Desligada", "Baixa", "Alta"], "start": 1, "note": "Escurece cantos e o encontro das coisas com o chão"},
+	"ssao": {"name": "Sombra de contato", "levels": ["Desligada", "Baixa", "Alta"], "start": 1, "note": "Escurece cantos e o encontro das coisas com o chão. Alta: cerca de 0,1 ms a mais"},
 	"surface": {"name": "Relevo dos materiais", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Pedra, tábua, telha, terra e capim com relevo e brilho próprios"},
 	"lamps": {"name": "Luz dos lampiões", "levels": ["Pintada", "Poucas luzes", "Muitas luzes"], "start": 1, "note": "Quantos lampiões perto iluminam gente e parede de verdade"},
-	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, pesa na placa"},
+	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, cerca de 0,2 ms de placa"},
 	"cover": {"name": "Capim e folhas no chão", "levels": ["Desligado", "Baixo", "Alto"], "start": 1, "note": "Capim, flor, pedrinha e folha caída perto da vista, e o que o vento leva"},
 	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},
 	"shards": {"name": "Blocos que se quebram", "levels": ["Desligados", "Baixo", "Alto"], "start": 1, "note": "Parede ferida, árvore cortada e projétil soltam pedaços"},
 	"gaze": {"name": "Olhar que acompanha", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Quem está perto vira a cabeça para quem passa"},
 	"blur": {"name": "Borrão de velocidade", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Só em corrida extrema, queda ou veículo; segue a opção de conforto da corrida"},
 	"focus": {"name": "Foco na conversa", "levels": ["Desligado", "Ligado"], "start": 1, "note": "O fundo atrás de quem fala fica levemente desfocado"},
-	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 1, "note": "Alta: fundo torcido de verdade e o reflexo da cena nos lagos (desenha a cena duas vezes quando há lago à vista)"},
-	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele"},
+	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 1, "note": "Alta: fundo torcido de verdade e o reflexo da cena nos lagos (com lago à vista, desenha a cena de novo: até 20% menos quadros)"},
+	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele. Custa cerca de 0,3 ms de placa por quadro"},
 }
 
 static var _now := {} ## só o que foi escolhido
