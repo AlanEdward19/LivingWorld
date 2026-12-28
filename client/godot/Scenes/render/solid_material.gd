@@ -44,6 +44,11 @@ void fragment() {
 		surface_axes(n, side, rise);
 		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * scale;
 		vec4 d = calm(textureGrad(detail, vec3(uv, layer), dFdx(uv), dFdy(uv)), seen, rough);
+		float close = layer == ROCK_LAYER ? detail_seen(dFdx(wpos), dFdy(wpos), scale * GRAIN) : 0.0;
+		if (close > 0.0) {
+			vec4 g = textureGrad(detail, vec3(uv.yx * GRAIN, layer), dFdx(uv.yx) * GRAIN, dFdy(uv.yx) * GRAIN);
+			d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
+		}
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -66,7 +71,7 @@ static var _cache := {}
 static func shader() -> Shader:
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
+		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("ROCK_LAYER", "%d.0" % Detail.ROCK).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
 			.replace("SLAB_LAYER", "%d.0" % Detail.PLASTER).replace("GRASS_LAYER", "%d.0" % Detail.GRASS).replace("SOIL_LAYER", "%d.0" % Detail.SOIL)
 	return _shader
 

@@ -957,7 +957,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	if form.roof != null:
 		roof_color = Color(form.roof)
 	var trim := _shared_flat(Color("5d4a3a"), Detail.PLANKS)
-	var door := _shared_flat(Color("3b2a20"), Detail.PLANKS)
+	var door := _shared_flat(Color("3b2a20"), Detail.BOARDS)
 	var step := _shared_flat(Color("8d8579"), Detail.STONE)
 	var wall_materials := {}
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma e de cor; o resto, a cor da função
@@ -1132,7 +1132,7 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 	var wall_top: float = made.get("wall_top", height) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
-	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.PLANKS) if finish in ["planks", "plaster"] else null
+	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.BOARDS) if finish in ["planks", "plaster"] else null
 	var blind: Dictionary = _blind[int(info.id)][1] if _blind.has(int(info.id)) else {} # #965
 	var panels := WallPanels.panels(info.walls, cells, info.cell)
 	var sides := {} # os painéis de fachada: a tampa entre dois vizinhos ninguém vê

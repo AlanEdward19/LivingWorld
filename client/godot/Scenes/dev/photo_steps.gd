@@ -2,12 +2,12 @@ extends RefCounted
 ## #1320: as fotos de antes e depois, a mesma cena e a mesma câmera nas duas versões (só captura, nada vai ao motor).
 ##   photosky:<hora>,<estação>,<clear|rain|fog|snow>   prende o céu e o tempo do cliente
 ##   photoeye:<lake|forest|hill|street|x;y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
+##   photoeye:window[,<lado>]  dentro de casa, de frente para a janela por onde o sol entra
 ##                                                motor em volta da cidade (o mesmo lugar para a mesma semente); photoeye:off devolve a câmera
 
 const Grid := preload("res://Scenes/grid.gd")
 const REACH := 40 ## células em volta da cidade
 const WATER := 5
-const WOODS := 3
 const KINDS := {
 	"clear": {"precipitation": "none", "intensity": "", "ground": "dry", "wet_pm": 0, "snow_cm": 0.0},
 	"rain": {"precipitation": "rain", "intensity": "moderate", "ground": "wet", "wet_pm": 800, "snow_cm": 0.0},
@@ -57,8 +57,12 @@ static func eye(app: Node, arg: String) -> void:
 	if old != null:
 		old.free()
 	if arg == "off":
+		app.rig.set_mode(app.rig.ISO)
 		return
 	var parts := arg.split(",")
+	if parts[0] == "window":
+		_window(app, float(parts[1]) if parts.size() > 1 else 1.0)
+		return
 	var center := Grid.to_cell(app.rig.target)
 	var cell := _find(app, parts[0], center)
 	var away := Grid.units(float(parts[1]) if parts.size() > 1 else 12.0)
@@ -66,6 +70,10 @@ static func eye(app: Node, arg: String) -> void:
 	var turn := deg_to_rad(float(parts[3]) if parts.size() > 3 else 0.0)
 	var at := Vector3(cell.x + 0.5, 0.0, cell.y + 0.5) * Grid.CELL
 	at.y = Grid.lift_of(cell)
+	app.rig.release()
+	app.rig.set_mode(app.rig.FIRST) # o detalhe de perto (gente, capim, copa inteira) é o de quem joga, não o do mapa
+	app.rig.set_cursor_captured(false)
+	app.rig.target = at
 	app.focus_point(at)
 	var hold := Hold.new()
 	hold.name = "PhotoEye"
@@ -88,7 +96,7 @@ static func eye(app: Node, arg: String) -> void:
 			var free := 0.0
 			while free < 30.0 and not houses.has(Grid.to_cell(at + way * (free + 0.5))):
 				free += 0.5
-			var worth := minf(free, 14.0) + 2.0 * _people(app, Grid.to_cell(at + way * minf(free, 7.0)), 4.0)
+			var worth := minf(free, 10.0) + 6.0 * _seen(app, at, way, minf(free, 12.0))
 			if free > 5.0 and worth > longest:
 				longest = worth
 				hold.aim = at + way * 10.0 + Vector3.UP * Grid.units(1.0)
@@ -104,11 +112,59 @@ static func _wet(app: Node, cell: Vector2i) -> bool:
 
 static func _people(app: Node, cell: Vector2i, reach: float) -> int:
 	var count := 0
+	var houses: Dictionary = app.world_view._house_cells()
 	for id in app.world_view.npc_nodes:
 		var body: Node3D = app.world_view.npc_nodes[id]
-		if body.visible and Vector2(body.position.x - cell.x, body.position.z - cell.y).length() < reach:
+		if body.visible and not houses.has(Grid.to_cell(body.position)) and Vector2(body.position.x - cell.x, body.position.z - cell.y).length() < reach:
 			count += 1
 	return count
+
+
+## Quanta gente se vê de `at` olhando para `way`: na rua, de 2 a `far` unidades, dentro do quadro e sem casa na frente.
+static func _seen(app: Node, at: Vector3, way: Vector3, far: float) -> int:
+	var count := 0
+	var houses: Dictionary = app.world_view._house_cells()
+	for id in app.world_view.npc_nodes:
+		var body: Node3D = app.world_view.npc_nodes[id]
+		var to := Vector3(body.position.x - at.x, 0.0, body.position.z - at.z)
+		if not body.visible or to.length() < 2.0 or to.length() > far or to.normalized().dot(way) < 0.85:
+			continue
+		var open := true
+		for i in 20:
+			open = open and not houses.has(Grid.to_cell(at + to * ((i + 1) / 20.0)))
+		count += 1 if open else 0
+	return count
+
+
+## De dentro da casa aberta, para a janela do andar que mais olha para o sol, de lado (`side` 1 ou -1), com o chão onde o feixe cai no quadro.
+static func _window(app: Node, side: float) -> void:
+	var view = app.stage.interior_view
+	var sun: Vector3 = app.day_cycle.sun.basis.z
+	var best := 0.0
+	var hold := Hold.new()
+	for wall in view._walls:
+		if int(wall.get("level", 0)) != view.current_floor or (wall.panes as Array).is_empty():
+			continue
+		var glass: Node3D = wall.panes[0]
+		var inward: Vector3 = (glass.global_position - (wall.panes[1] as Node3D).global_position).normalized()
+		var facing := -inward.dot(sun)
+		if facing <= best:
+			continue
+		best = facing
+		var across := inward.cross(Vector3.UP) * side
+		var room := 0.4 # quanto se recua da janela antes de bater na parede de trás
+		while room < 3.2 and not view.is_wall_cell(Grid.to_cell(glass.global_position + inward * (room + 0.4) + across * 0.6), view.current_floor):
+			room += 0.1
+		hold.spot = glass.global_position + inward * room + across * 0.6 + Vector3.UP * Grid.units(0.25)
+		hold.aim = glass.global_position + inward * 0.5 - Vector3.UP * Grid.units(0.45)
+	print("eye: window sol_de_frente=", snappedf(best, 0.01), " olho=", hold.spot)
+	if best <= 0.0:
+		hold.free()
+		return
+	hold.name = "PhotoEye"
+	hold.process_priority = 1000
+	hold.rig = app.rig
+	app.add_child(hold)
 
 
 static func _clear(houses: Dictionary, from: Vector3, to: Vector3) -> bool:
@@ -140,12 +196,11 @@ static func _find(app: Node, kind: String, center: Vector2i) -> Vector2i:
 							var near := cell + Vector2i(dx, dy)
 							worth += (1.0 if _wet(app, near) else 0.0) - (3.0 if houses.has(near) or app.store.roads.has(near) else 0.0)
 				"forest":
-					var id := WOODS
-					if int(app.store.terrain[cell]) != id:
+					if houses.has(cell):
 						continue
-					for dy in range(-3, 4):
-						for dx in range(-3, 4):
-							worth += 1.0 if int(app.store.terrain.get(cell + Vector2i(dx, dy), -1)) == id else 0.0
+					for dy in range(-4, 5):
+						for dx in range(-4, 5):
+							worth += 1.0 if app.world_view.terrain.scenery._tree_index.has(cell + Vector2i(dx, dy)) else 0.0
 				"hill":
 					worth += Grid.lift_of(cell) * 10.0
 				"street":

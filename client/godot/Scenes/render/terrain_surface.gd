@@ -87,6 +87,13 @@ void fragment() {
 			d = textureGrad(detail, vec3(at * scale, first), dx * scale, dy * scale);
 		}
 		float blend = covered > 0.5 ? 0.0 : grass > 0.5 ? 1.0 - grass : grass;
+		if (rock > 0.5 && covered < 0.5) { // de perto a pedra ganha um grão mais miúdo; sem ele a dobra larga parece borrada
+			float close = detail_seen(far_x, far_y, scale * GRAIN);
+			if (close > 0.0) {
+				vec4 g = textureGrad(detail, vec3(at.yx * scale * GRAIN, first), dx.yx * scale * GRAIN, dy.yx * scale * GRAIN);
+				d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
+			}
+		}
 		if (blend > 0.02 && seen > 0.0) { // só na faixa em que um chão vira o outro se lê a segunda camada
 			float other = grass > 0.5 ? bare : GRASS_LAYER;
 			d = mix(d, textureGrad(detail, vec3(at * SCALES[int(other)], other), dx * SCALES[int(other)], dy * SCALES[int(other)]), blend);

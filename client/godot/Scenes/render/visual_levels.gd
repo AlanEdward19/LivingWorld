@@ -10,7 +10,7 @@ const EFFECTS := {
 	"grade": {"name": "Cores por hora e lugar", "levels": ["Desligadas", "Ligadas"], "start": 1, "note": "A paleta muda aos poucos com a hora, a estação e o tempo"},
 	"ssao": {"name": "Sombra de contato", "levels": ["Desligada", "Baixa", "Alta"], "start": 1, "note": "Escurece cantos e o encontro das coisas com o chão. Alta: cerca de 0,1 ms a mais"},
 	"surface": {"name": "Relevo dos materiais", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Pedra, tábua, telha, terra e capim com relevo e brilho próprios"},
-	"lamps": {"name": "Luz dos lampiões", "levels": ["Pintada", "Poucas luzes", "Muitas luzes"], "start": 1, "note": "Quantos lampiões perto iluminam gente e parede de verdade"},
+	"lamps": {"name": "Luz dos lampiões", "levels": ["Pintada", "Poucas luzes", "Muitas luzes"], "start": 1, "note": "Quantos lampiões perto iluminam gente e parede de verdade. Muitas: cerca de 0,2 ms de placa a mais à noite"},
 	"rays": {"name": "Raios de luz no ar", "levels": ["Desligados", "Leves", "Volume"], "start": 1, "note": "Sol pela janela e entre as copas, halo na neblina. Volume: a névoa inteira recebe luz, cerca de 0,2 ms de placa"},
 	"cover": {"name": "Capim e folhas no chão", "levels": ["Desligado", "Baixo", "Alto"], "start": 1, "note": "Capim, flor, pedrinha e folha caída perto da vista, e o que o vento leva"},
 	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},

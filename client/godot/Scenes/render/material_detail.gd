@@ -18,13 +18,14 @@ const METAL := 10
 const FABRIC := 11
 const SAND := 12
 const SNOW := 13
-const LAYERS := 14
+const BOARDS := 14 ## tábuas em pé, sem emenda: porta e veneziana
+const LAYERS := 15
 const N := 128
 const SEED := 1320
 ## Voltas da camada por unidade do mundo, na ordem das camadas (a pedra tem fiadas de ~18 cm; a palha é miúda).
-const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.75, 0.9, 1.4, 3.0, 0.6, 0.35]
+const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.6, 0.9, 1.4, 3.0, 0.6, 0.35, 1.3]
 ## O quanto a altura inclina a normal de cada camada.
-const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.8, 0.7, 0.3, 0.6, 0.35, 0.3]
+const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.7, 0.7, 0.3, 0.6, 0.35, 0.3, 0.45]
 const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
 
@@ -35,6 +36,7 @@ global uniform float lw_wet; // 0 seco, 1 chão e paredes molhados (o tempo do m
 global uniform float lw_snow; // 0..1, a neve que o motor diz no chão
 const float SCALES[LAYER_COUNT] = float[](SCALE_LIST);
 const float ROUGHS[LAYER_COUNT] = float[](ROUGH_LIST);
+const float GRAIN = 5.3; // o grão da pedra vista de perto, em voltas a mais que a própria camada
 // quanto do detalhe se vê com `spread` voltas da textura por ponto da tela: cheio até um ponto por ponto, nada a partir de seis. Quem
 // recebe 0 não lê a textura: na cidade vista de cima o relevo não custa nada
 float detail_seen(vec3 per_x, vec3 per_y, float scale) {
@@ -183,12 +185,22 @@ static func heights(layer: int) -> PackedFloat32Array:
 			for y in N:
 				var board := y * boards / N
 				var v := fposmod(float(y) * boards / N, 1.0)
-				var seam := (board * 53) % N
+				var seam := (board * 53) % N if board % 3 == 0 else -N # tábua comprida: emenda só em uma de cada três
 				for x in N:
 					var i := y * N + x
-					var edge := minf(minf(v, 1.0 - v) * N / boards, float(absi((x - seam + N + N / 2) % N - N / 2)) + 0.5)
+					var edge := minf(v, 1.0 - v) * N / boards
+					if seam >= 0:
+						edge = minf(edge, float(absi((x - seam + N + N / 2) % N - N / 2)) + 0.9)
 					var grain := absf(sin((v * 5.0 + soft[y * N + (x / 3 + board * 17) % N] * inv * 5.0 + board) * PI))
 					out[i] = smoothstep(0.0, 1.8, edge) * 0.69 + grain * 0.16 + fine[((y * 3) % N) * N + x / 4] * inv * 0.15
+		BOARDS:
+			for y in N:
+				for x in N:
+					var i := y * N + x
+					var line := float(x) * 5.0 / N
+					var v := line - floorf(line)
+					var grain := absf(sin((v * 4.0 + soft[((y / 3 + int(line) * 23) % N) * N + x] * inv * 4.0 + floorf(line)) * PI))
+					out[i] = smoothstep(0.0, 1.8, minf(v, 1.0 - v) * N / 5.0) * 0.66 + grain * 0.18 + fine[(y / 4) * N + (x * 3) % N] * inv * 0.16
 		TILES:
 			var rows := 5
 			var cols := 5
@@ -216,9 +228,9 @@ static func heights(layer: int) -> PackedFloat32Array:
 			for i in N * N:
 				out[i] = soft[i] * inv * 0.5 + fine[i] * inv * 0.25 + smoothstep(0.55, 0.95, pebbles[i] * inv) * 0.25
 		ROCK:
-			var cracks := _noise(91, 0.035, 1, FastNoiseLite.TYPE_CELLULAR)
-			for i in N * N:
-				out[i] = smoothstep(0.0, 0.22, cracks[i] * inv) * 0.35 + absf(soft[i] * inv * 2.0 - 1.0) * 0.4 + fine[i] * inv * 0.25
+			var folds := _noise(91, 0.05, 4)
+			for i in N * N: # dobras e grão, sem contorno fechado: pedra viva, não calçada
+				out[i] = (1.0 - absf(folds[i] * inv * 2.0 - 1.0)) * 0.3 + soft[i] * inv * 0.4 + fine[i] * inv * 0.3
 		GRAVEL:
 			var stones := _noise(92, 0.075, 1, FastNoiseLite.TYPE_CELLULAR)
 			for i in N * N:
@@ -246,10 +258,10 @@ static func heights(layer: int) -> PackedFloat32Array:
 
 
 ## O quanto o tom varia com a altura e a rugosidade da camada (no alto e no fundo).
-const TONES: Array[float] = [0.05, 0.10, 0.10, 0.05, 0.13, 0.18, 0.18, 0.13, 0.14, 0.14, 0.05, 0.10, 0.07, 0.03]
+const TONES: Array[float] = [0.05, 0.10, 0.10, 0.05, 0.13, 0.18, 0.18, 0.13, 0.12, 0.14, 0.05, 0.10, 0.07, 0.03, 0.10]
 const ROUGH: Array[Vector2] = [Vector2(0.85, 0.95), Vector2(0.8, 0.97), Vector2(0.72, 0.92), Vector2(0.88, 0.96), Vector2(0.68, 0.95),
 	Vector2(0.92, 1.0), Vector2(0.86, 1.0), Vector2(0.9, 1.0), Vector2(0.72, 0.95), Vector2(0.78, 1.0), Vector2(0.32, 0.5), Vector2(0.9, 1.0),
-	Vector2(0.82, 0.95), Vector2(0.6, 0.8)]
+	Vector2(0.82, 0.95), Vector2(0.6, 0.8), Vector2(0.72, 0.92)]
 
 
 static func image_of(layer: int) -> Image:

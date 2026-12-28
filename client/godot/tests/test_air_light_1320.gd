@@ -19,7 +19,7 @@ class Woods:
 
 
 func _sky(golden: float, outside := true) -> Dictionary:
-	return {"golden": golden, "cover": 0.3, "sun": Vector3(0.6, 0.3, 0.2).normalized(), "light": 0.4, "mist": 0.5, "outside": outside}
+	return {"golden": golden, "cover": 0.3, "sun": Vector3(0.6, 0.25 + 1.5 * (1.0 - golden), 0.0).normalized(), "light": 0.4, "mist": 0.5, "outside": outside}
 
 
 func test_only_the_window_that_faces_the_sun_lets_a_beam_in() -> void:
@@ -38,7 +38,10 @@ func test_only_the_window_that_faces_the_sun_lets_a_beam_in() -> void:
 
 
 func test_forest_beams_need_low_sun_and_open_sky() -> void:
-	eq(Air.forest_strength(0.0, 0.3, 1.0), 0.0, "sol a pino")
+	eq(Air.slant(Vector3(0.4, 0.9, 0.0).normalized(), 1.0), 0.0, "sol a pino")
+	eq(Air.slant(Vector3(0.95, 0.3, 0.0).normalized(), 0.5), 1.0, "sol baixo entra de lado")
+	eq(Air.slant(Vector3(0.95, 0.3, 0.0).normalized(), 0.0), 0.0, "à noite não há sol")
+	eq(Air.forest_strength(0.0, 0.3, 1.0), 0.0, "sem sol de lado não há feixe")
 	eq(Air.forest_strength(1.0, 0.9, 1.0), 0.0, "céu fechado")
 	check(Air.forest_strength(1.0, 0.3, 1.0) > Air.forest_strength(1.0, 0.3, 0.0), "a névoa engrossa o feixe")
 

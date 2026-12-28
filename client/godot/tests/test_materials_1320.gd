@@ -52,6 +52,7 @@ func test_the_piece_and_the_batch_agree_on_colour_and_kind() -> void:
 
 func test_walls_and_roofs_get_the_layer_of_their_material() -> void:
 	eq(Buildings.wall_kind(0, ""), Detail.STONE)
+	check(Detail.image_of(Detail.BOARDS).get_height() == Detail.N, "porta e veneziana têm tábua em pé")
 	eq(Buildings.wall_kind(1, ""), Detail.PLANKS)
 	eq(Buildings.wall_kind(1, "plaster"), Detail.PLASTER)
 	eq(Buildings.roof_kind({"roof": Forms.THATCH, "rise": 1.0}), Detail.THATCH)
