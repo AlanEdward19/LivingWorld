@@ -71,8 +71,10 @@ void fragment() {
 		vec3 side = vec3(1.0, 0.0, 0.0);
 		vec3 rise = vec3(0.0, 0.0, -1.0);
 		vec2 at = wpos.xz;
-		if (face.y < 0.6) { // paredão: olha-se de lado, por um eixo fixo (eixos tirados da normal lisa torceriam o desenho longe da origem)
-			bool east = abs(face.x) > abs(face.z);
+		vec3 plane = abs(normalize(cross(far_x, far_y))); // a face de verdade: pela normal lisa, o lado errado esticaria o desenho em listra
+		bool steep = plane.y < 0.6;
+		bool east = plane.x > plane.z;
+		if (steep) { // paredão: olha-se de lado, por um eixo fixo (eixos tirados da normal lisa torceriam o desenho longe da origem)
 			side = east ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
 			rise = vec3(0.0, 1.0, 0.0);
 			at = vec2(east ? wpos.z : wpos.x, -wpos.y);
@@ -81,8 +83,8 @@ void fragment() {
 		float scale = SCALES[int(first)];
 		float seen = detail_seen(far_x, far_y, scale);
 		vec4 d = vec4(0.5, 0.5, 0.5, ROUGHS[int(first)]);
-		vec2 dx = face.y < 0.6 ? vec2(abs(face.x) > abs(face.z) ? far_x.z : far_x.x, -far_x.y) : far_x.xz;
-		vec2 dy = face.y < 0.6 ? vec2(abs(face.x) > abs(face.z) ? far_y.z : far_y.x, -far_y.y) : far_y.xz;
+		vec2 dx = steep ? vec2(east ? far_x.z : far_x.x, -far_x.y) : far_x.xz;
+		vec2 dy = steep ? vec2(east ? far_y.z : far_y.x, -far_y.y) : far_y.xz;
 		if (seen > 0.0) {
 			d = textureGrad(detail, vec3(at * scale, first), dx * scale, dy * scale);
 		}
