@@ -78,6 +78,9 @@ PR. É amostra: verde ali não é gate.
 A 1ª vez compila os dois lados (~2 min do daqui e ~1 da base, guardada em `artifacts/`). O tempo real dos testes passa do estimado em até 70%, e o padrão caiu para
 60 s por isso. Máquina cheia não segura o alvo: com a CPU em 100% por outros agentes, a mesma corrida do guarda levou 10 min, 6 deles de build.
 
+**O build já é o menor que serve** (só o Unit e o que ele usa; 4 s sem mudança). 12 processos ocupando os 12 núcleos levam os mesmos 25 s a 220–370 s. Sem
+analisadores: 25 → 20 s ociosa, sem ganho cheia (226 e 229 s contra 220 e 259), e o build normal seguinte recompila tudo (24–28 s em vez de 4). Compilador próprio: mais lento. Nada mudou.
+
 **Quanto ela vê.** 144 mudanças reais reprovadas no Unit; sentinelas escolhidas só pelas 72 mais antigas, medida nas 72 mais novas:
 
 | Orçamento | Mudanças que já reprovariam na máquina | Com todas as falhas vistas | Falhas vistas |
