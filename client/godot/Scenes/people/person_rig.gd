@@ -12,6 +12,7 @@ const SMALL := [false, false, false, false, false, false, false, false, false, f
 
 var rot: Array[Basis] = [] ## a pose: rotação de cada osso no do pai (braço em zero = caído reto)
 var hip := Vector3.ZERO ## quanto o quadril sai do lugar de pé (metros)
+var calm := {"smile": 0.0, "brow": 0.0, "lid": 0.0, "frown": 0.0, "sad": 0.0} ## o ar de repouso desta pessoa: soma-se a qualquer expressão
 var face := {"blink": 0.0, "jaw": 0.0, "smile": 0.0, "brow": 0.0, "frown": 0.0, "gaze": Vector2.ZERO}
 var at: PackedVector3Array = [] ## onde cada osso está (metros, no referencial da pessoa)
 var turn: Array[Basis] = []
@@ -116,8 +117,12 @@ func _face(g: Basis) -> void:
 		at[i] = at[HEAD] + g * _off[i]
 	_send(JAW, g * Basis(Vector3.RIGHT, 0.30 * float(face.jaw)) * hs)
 	var gaze: Vector2 = face.gaze
+	var smile := clampf(float(face.smile) + float(calm.smile) * (1.0 - absf(float(face.smile))), -1.0, 1.0)
+	var frown := maxf(float(face.frown), float(calm.frown))
+	var lift := float(face.brow) + float(calm.brow)
+	var sad := maxf(float(face.get("sad", 0.0)), float(calm.sad))
 	var look := Basis.from_euler(Vector3(-gaze.y, gaze.x, 0))
-	var shut := clampf(float(face.blink) + 0.22 * maxf(float(face.smile), 0.0) - 0.35 * gaze.y, -0.25, 1.0)
+	var shut := clampf(float(face.blink) + float(calm.lid) * (1.0 - float(face.blink)) + 0.22 * maxf(smile, 0.0) - 0.35 * gaze.y, -0.25, 1.0)
 	for i in [LID_L, LID_R]:
 		_send(i, g * Basis(Vector3.RIGHT, 0.86 * shut) * hs)
 	for i in [EYE_L, EYE_R]:
@@ -125,12 +130,12 @@ func _face(g: Basis) -> void:
 	var k := hs.x.x * 0.232
 	for i in [BROW_L, BROW_R]:
 		var s := 1.0 if i == BROW_L else -1.0
-		at[i] += g * Vector3(-0.020 * float(face.frown) * s, 0.050 * float(face.brow) - 0.030 * float(face.frown), 0.0) * k
+		at[i] += g * Vector3(-0.020 * frown * s, 0.050 * lift - 0.030 * frown, 0.0) * k
 		# a ponta de dentro sobe na tristeza e desce na raiva
-		_send(i, g * Basis(Vector3.BACK, s * (0.42 * float(face.frown) - 0.50 * float(face.get("sad", 0.0)))) * hs)
+		_send(i, g * Basis(Vector3.BACK, s * (0.42 * frown - 0.50 * sad)) * hs)
 	for i in [LIP_L, LIP_R]:
 		var s := 1.0 if i == LIP_L else -1.0
-		var v: float = face.smile
+		var v := smile
 		at[i] += g * Vector3(0.022 * maxf(v, 0.0) * s, (0.044 if v > 0.0 else 0.026) * v, -0.010 * absf(v)) * k
 		_send(i, g * hs)
 

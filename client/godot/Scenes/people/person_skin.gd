@@ -311,7 +311,7 @@ const FEEL := {"joy": [0.85, 0.12, 0.25, 0.0, 0.0], "anger": [-0.55, 0.0, -0.35,
 	"shame": [-0.35, 0.0, 0.1, 0.2, 0.6], "loneliness": [-0.40, 0.0, 0.2, 0.0, 0.7]}
 
 func _expression(r: Rig) -> void:
-	var f: Array = FEEL.get(String(a.spec.get("expression", "")), [0.10, 0.0, 0.0, 0.0, 0.0])
+	var f: Array = FEEL.get(String(a.spec.get("expression", "")), [0.0, 0.0, 0.0, 0.0, 0.0])
 	r.face.smile = f[0]; r.face.jaw = f[1]; r.face.brow = f[2]; r.face.frown = f[3]; r.face.sad = f[4]
 	if a._bubble != null and a._bubble.visible: # fala: a boca abre e fecha
 		r.face.jaw = 0.25 + 0.30 * sin(a._clock * 11.0) * sin(a._clock * 4.3)

@@ -24,31 +24,33 @@ SIX = [
     P('f', 69, 156, dict(fat=.50, stoop=.6), dict(long=.6, nose_out=.65, cheek=.6), '#d3a987', '#6a5a4a', '#5e6a70', 'bun', dict(C(top='8d7a5e', shoe='4c3828'), top='dress')),
 ]
 TWELVE = [
-    P('m', 27, 188, dict(fat=.12, muscle_arms=.2, muscle_trunk=.2, frame=.35), dict(long=.85, jaw=.35, nose_long=.8, nose_out=.7, ear=.75), 'clara', 'claro', 'azul', 'messy', dict(top='tunic'), 0),
-    P('f', 31, 158, dict(fat=.80, fat_hips=.85), dict(cheek=.65, long=.25, lips=.6), 'rosada', 'ruivo', 'verde', 'bun', dict(top='dress'), 1, freckles=.6),
-    P('m', 35, 178, dict(muscle_arms=1., muscle_trunk=1., muscle_legs=.8, frame=.85, fat=.42), dict(jaw=.9, brow=.8, chin=.7), 'escura', 'preto', 'preto', 'crop', dict(top='tee', boots=True), 2, beard=.35),
-    P('f', 23, 174, dict(fat=.25, muscle_arms=.4), dict(cheek=.8, jaw=.35, eye_tilt=.7, long=.6), 'negra', 'preto', 'preto', 'afro', dict(top='dress'), 6),
-    P('m', 48, 169, dict(fat=.95, fat_belly=1., frame=.6, muscle_arms=.4), dict(long=.2, nose_wide=.8, jaw=.6), 'rosada', 'castanho', 'castanho', 'ring', dict(top='shirt'), 8, beard=.7, bald=1.),
-    P('f', 45, 163, dict(fat=.45, muscle_arms=.75, muscle_trunk=.6, frame=.75), dict(jaw=.7, nose_wide=.6, brow=.6), 'morena', 'preto', 'castanho', 'braid', dict(top='smock', sleeve=1.0), 9),
-    P('m', 22, 164, dict(fat=.30, muscle_arms=.45, frame=.25), dict(jaw=.25, eye_big=.7, cheek=.7, nose_wide=.65, lips=.75), 'escura', 'preto', 'preto', 'curly', dict(top='shirt', boots=False), 6),
-    P('f', 29, 169, dict(fat=.35), dict(nose_out=.7, nose_hump=.8, chin=.6), 'clara', 'loiro', 'azul', 'wavy', dict(top='dress'), 7, pregnancy=.9),
-    P('m', 70, 171, dict(fat=.25, stoop=.85, frame=.45), dict(long=.7, nose_long=.75, ear=.85), 'clara', 'castanho', 'mel', 'ring', dict(top='tunic'), 11, beard=.9, bald=.9),
-    P('f', 38, 181, dict(fat=.55, frame=.8, muscle_arms=.6, muscle_legs=.7), dict(jaw=.75, chin=.7, long=.65, eye_apart=.7), 'media', 'castanho', 'mel', 'tail', dict(top='tunic'), 3),
-    P('m', 40, 173, dict(fat=.62, frame=.5, fat_hips=.6, muscle_arms=.35), dict(cheek=.35, lips=.3, eye_tilt=.25, long=.4), 'media', 'preto', 'castanho', 'swept', dict(top='tunic', hat='straw'), 5, beard=.6),
-    P('f', 62, 154, dict(fat=.70, fat_belly=.75, stoop=.55), dict(long=.3, nose_wide=.65, cheek=.6), 'morena', 'preto', 'castanho', 'bob', dict(top='dress', apron=True), 10),
+    P('m', 27, 188, dict(fat=.12, muscle_arms=.2, muscle_trunk=.2, frame=.35), dict(long=1., wide=.05, jaw=.2, chin_long=.9, chin_wide=.3, nose_long=.95, nose_out=.95, nose_wide=.15, nose_hump=.75, nose_up=.2, eye_deep=.8, eye_apart=.3, eye_big=.35, lid=.7, ear=1., lips=.25, mouth=.45, brow=.6, brow_tilt=.2, brow_high=.6, crooked=.8, rest_smile=.55, rest_lid=.65), 'clara', 'claro', 'azul', 'messy', dict(top='tunic'), 0),
+    P('f', 31, 158, dict(fat=.80, fat_hips=.85), dict(long=.05, wide=.9, jaw=.4, chin_long=.15, chin_wide=.25, cheek=.7, nose_long=.1, nose_out=.35, nose_wide=.5, nose_up=1., nose_tip=.7, eye_big=.95, eye_open=.8, eye_apart=.65, lips=.6, mouth=.35, brow=.2, brow_high=.85, forehead=.8, rest_smile=.95, rest_brow=.75, crooked=.4), 'rosada', 'ruivo', 'verde', 'bun', dict(top='dress'), 1, freckles=.6),
+    P('m', 35, 178, dict(muscle_arms=1., muscle_trunk=1., muscle_legs=.8, frame=.85, fat=.42), dict(long=.35, wide=.8, jaw=1., chin=.9, chin_wide=1., chin_long=.6, brow=1., brow_high=.1, brow_tilt=.35, nose_wide=.95, nose_out=.45, nose_low=.7, nose_tip=.7, eye_big=.15, eye_deep=.85, eye_open=.3, lips=.8, mouth=.95, ear=.3, crooked=.25, rest_smile=.3, rest_frown=.8, rest_lid=.6), 'escura', 'preto', 'preto', 'crop', dict(top='tee', boots=True), 2, beard=.35),
+    P('f', 23, 174, dict(fat=.25, muscle_arms=.4), dict(long=.75, wide=.3, cheek=1., jaw=.05, chin_wide=0., chin_long=.55, nose_long=.35, nose_wide=.7, nose_low=.75, nose_out=.4, eye_tilt=1., eye_big=.8, eye_apart=.8, lips=1., mouth=.6, brow=.25, brow_high=.8, brow_tilt=.95, forehead=.85, ear=.2, rest_smile=.65, rest_lid=.7), 'negra', 'preto', 'preto', 'afro', dict(top='dress'), 6),
+    P('m', 48, 169, dict(fat=.95, fat_belly=1., frame=.6, muscle_arms=.4), dict(long=.3, wide=1., jaw=.75, chin_wide=.8, chin=.3, nose_wide=.9, nose_tip=1., nose_out=.8, nose_long=.6, nose_up=.6, eye_big=.05, eye_apart=.1, eye_open=.35, lips=.35, mouth=.55, brow=.7, brow_high=.55, ear=.8, skull=.7, crooked=.65, rest_smile=.8, rest_brow=.6), 'rosada', 'castanho', 'castanho', 'ring', dict(top='shirt'), 8, beard=.7, bald=1.),
+    P('f', 45, 163, dict(fat=.45, muscle_arms=.75, muscle_trunk=.6, frame=.75), dict(long=.2, wide=.75, jaw=.95, chin_wide=.75, chin=.65, cheek=.9, nose_low=1., nose_wide=.75, nose_out=.25, nose_long=.45, eye_apart=1., eye_tilt=.8, lid=1., eye_open=.25, eye_big=.4, lips=.65, mouth=.8, brow=.45, brow_tilt=.7, forehead=.3, crooked=.35, rest_smile=.35, rest_frown=.65), 'morena', 'preto', 'castanho', 'braid', dict(top='smock', sleeve=1.0), 9),
+    P('m', 22, 164, dict(fat=.30, muscle_arms=.45, frame=.25), dict(long=.25, wide=.35, jaw=.15, chin=.2, chin_wide=.3, chin_long=.2, cheek=.6, nose_wide=1., nose_low=.9, nose_long=.15, nose_out=.35, nose_tip=.6, nose_up=.7, eye_big=1., eye_open=.9, lips=.95, mouth=.7, ear=.95, brow=.35, brow_high=1., rest_smile=.85, rest_brow=.85, crooked=.6), 'escura', 'preto', 'preto', 'curly', dict(top='shirt', boots=False), 6),
+    P('f', 29, 169, dict(fat=.35), dict(long=.6, wide=.3, middle=.75, jaw=.45, chin=.85, chin_long=.7, nose_hump=1., nose_out=.85, nose_wide=.2, nose_long=.7, nose_low=.2, eye_tilt=.05, eye_big=.65, lid=.75, lips=.3, mouth=.5, brow=.3, brow_tilt=.15, forehead=.6, rest_smile=.6, rest_frown=.2, crooked=.7), 'clara', 'loiro', 'azul', 'wavy', dict(top='dress'), 7, pregnancy=.9),
+    P('m', 70, 171, dict(fat=.25, stoop=.85, frame=.45), dict(long=.85, wide=.2, jaw=.35, chin=.8, chin_long=.75, chin_wide=.4, cheek=.85, nose_long=1., nose_out=.75, nose_tip=.85, nose_up=.05, nose_wide=.5, eye_deep=1., eye_big=.3, lid=.9, eye_tilt=.2, ear=1., lips=.1, mouth=.65, brow=.85, brow_high=.3, forehead=.7, crooked=.3, rest_smile=.5, rest_frown=.3), 'clara', 'castanho', 'mel', 'ring', dict(top='tunic'), 11, beard=.9, bald=.9),
+    P('f', 38, 181, dict(fat=.55, frame=.8, muscle_arms=.6, muscle_legs=.7), dict(long=.7, wide=.5, middle=.2, jaw=.8, chin=.7, chin_wide=.9, chin_long=.4, cheek=.45, nose_out=.55, nose_long=.3, nose_wide=.35, nose_low=.1, eye_apart=.75, eye_big=.7, eye_tilt=.55, eye_open=.7, lips=.75, mouth=1., brow=.8, brow_high=.4, brow_tilt=.55, forehead=.15, rest_smile=.7, crooked=.55), 'media', 'castanho', 'mel', 'tail', dict(top='tunic'), 3),
+    P('m', 40, 173, dict(fat=.62, frame=.5, fat_hips=.6, muscle_arms=.35), dict(long=.45, wide=.6, jaw=.55, chin=.15, chin_wide=.55, chin_long=.1, middle=.9, cheek=.2, nose_long=.85, nose_out=.7, nose_wide=.6, nose_hump=.85, nose_up=.35, eye_tilt=.3, eye_open=.1, eye_big=.45, eye_apart=.25, lips=.15, mouth=.3, brow=.95, brow_high=.25, brow_tilt=.1, crooked=.95, rest_smile=.25, rest_brow=.3), 'media', 'preto', 'castanho', 'swept', dict(top='tunic', hat='straw'), 5, beard=.6),
+    P('f', 62, 154, dict(fat=.70, fat_belly=.75, stoop=.55), dict(long=.1, wide=.85, cheek=.95, jaw=.5, chin=.45, chin_wide=.2, nose_wide=.85, nose_low=.8, nose_out=.3, nose_long=.35, nose_tip=.6, eye_tilt=.75, eye_big=.5, lid=.8, eye_apart=.6, lips=.5, mouth=.65, brow=.3, brow_high=.7, ear=.7, forehead=.6, rest_smile=.9, crooked=.2), 'morena', 'preto', 'castanho', 'bob', dict(top='dress', apron=True), 10),
 ]
-G = dict(jaw=.35, cheek=.7, nose_out=.65, nose_long=.6, eye_tilt=.65, lips=.6, chin=.6, ear=.6)
+G = dict(jaw=.35, wide=.4, cheek=.8, nose_out=.65, nose_long=.6, nose_hump=.65, eye_tilt=.75, eye_big=.6, lips=.7, chin=.6, chin_wide=.3, ear=.6, brow_tilt=.65, rest_smile=.65)
 def grow(age, **k): return P('f', age, 0, dict(fat=.45), G, 'media', 'castanho', 'verde', dict_cut(age), dict(top='tunic' if age < 5 else 'dress', boots=False), 5, **k)
 def dict_cut(a): return 'tuft' if a < 2 else 'crop' if a < 4 else 'bob' if a < 11 else 'long' if a < 40 else 'braid' if a < 60 else 'bun'
-FATHER = dict(jaw=.75, long=.7, nose_out=.8, nose_long=.75, nose_hump=.7, brow=.7, ear=.75, lips=.35, eye_apart=.4)
-MOTHER = dict(jaw=.35, long=.35, nose_out=.35, nose_wide=.65, cheek=.8, lips=.8, eye_big=.75, eye_tilt=.7)
-def child(t): return {k: round((1 - t) * FATHER.get(k, .5) + t * MOTHER.get(k, .5), 3) for k in {**FATHER, **MOTHER}}
+FATHER = dict(long=.9, wide=.3, jaw=.8, chin=.8, chin_wide=.8, chin_long=.7, nose_out=.95, nose_long=.85, nose_hump=.95, nose_wide=.3, nose_low=.2, brow=.85, brow_tilt=.2, ear=.9, lips=.2, mouth=.65, eye_apart=.3, eye_big=.3, eye_deep=.8, eye_tilt=.25, crooked=.7, rest_smile=.55)
+MOTHER = dict(long=.25, wide=.8, jaw=.3, chin=.4, chin_wide=.15, chin_long=.3, nose_out=.35, nose_long=.3, nose_hump=.4, nose_wide=.85, nose_low=.8, cheek=.95, lips=.95, mouth=.7, eye_apart=.75, eye_big=.95, eye_tilt=.9, brow=.3, brow_high=.8, brow_tilt=.85, crooked=.4, rest_smile=.8)
+def child(of_mother):
+    """o filho puxa cada traço mais de um dos dois: `of_mother` diz quais vêm da mãe"""
+    return {k: round(FATHER.get(k, .5) + (MOTHER.get(k, .5) - FATHER.get(k, .5)) * (.88 if any(k.startswith(o) for o in of_mother) else .12), 3) for k in {**FATHER, **MOTHER}}
 FAMILY = [
     P('m', 38, 182, dict(muscle_arms=.6, frame=.6, fat=.45), FATHER, 'media', 'castanho', 'mel', 'swept', dict(top='tunic'), 4, beard=.6),
     P('f', 35, 164, dict(fat=.55, fat_hips=.6), MOTHER, 'escura', 'preto', 'castanho', 'curls', dict(top='dress'), 2),
-    P('m', 14, 0, dict(fat=.35), child(.25), 'morena', 'castanho', 'mel', 'messy', dict(top='tunic'), 9),
-    P('f', 8, 0, dict(fat=.45), child(.75), 'morena', 'preto', 'castanho', 'curls', dict(top='dress', boots=False), 6),
-    P('m', 2, 0, dict(fat=.55), child(.5), 'morena', 'castanho', 'castanho', 'tuft', dict(top='tunic', boots=False), 3),
+    P('m', 14, 0, dict(fat=.35), child(('eye', 'brow')), 'morena', 'castanho', 'mel', 'messy', dict(top='tunic'), 9),
+    P('f', 8, 0, dict(fat=.45), child(('eye', 'lips', 'mouth', 'cheek', 'wide', 'long', 'chin')), 'morena', 'preto', 'castanho', 'curls', dict(top='dress', boots=False), 6),
+    P('m', 2, 0, dict(fat=.55), child(('nose', 'cheek', 'lips', 'wide')), 'morena', 'castanho', 'castanho', 'tuft', dict(top='tunic', boots=False), 3),
 ]
 ONE = dict(jaw=.6, nose_long=.6, brow=.6, long=.55)
 def one(body, **k): return P('m', 33, 177, body, ONE, 'clara', 'castanho', 'verde', 'short', k.pop('wear', dict(top='tunic')), 1, **dict(dict(beard=.3), **k))
@@ -88,6 +90,9 @@ SHEETS = [
     sheet('racas', 420, 640, [dict(npc=True, data=d, action=2, trade='ferreiro', t=.9 + .1 * i, cam=.4) for i, d in enumerate(RACES)], frame=2.75),
     sheet('racas_rosto', 330, 400, full(RACES), view='face', zoom=1.8),
 ]
+def bare(d): return dict(d, cut='none', beard=0, bald=1., wear={k: v for k, v in d['wear'].items() if k != 'hat'})
+SHEETS += [sheet('doze_careca', 330, 400, full([bare(d) for d in TWELVE]), view='face', zoom=1.45, cols=6, cam=.42),
+           sheet('doze_frente', 330, 400, full([bare(d) for d in TWELVE]), view='face', zoom=1.45, cols=6, cam=0.)]
 def npc(d, **k): return dict(dict(npc=True, data=d), **k)
 SHEETS += [
     sheet('antes_corpo', 330, 640, [npc(d, new=False, trade=t) for d, t in zip(SIX, ['', '', '', 'padeira', 'ferreiro', ''])], frame=2.05),

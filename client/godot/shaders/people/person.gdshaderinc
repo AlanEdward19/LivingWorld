@@ -57,12 +57,12 @@ void fragment() {
 			c *= 1.0 + 0.05 * (noise_at(UV * 1.7) - 0.5);
 			c = mix(c, flush, b.b * marks.z * 0.62);
 			c = mix(c, shade, b.g * marks.y * 0.55);
-			c = mix(c, shade, b.r * old * 0.42);
+			c = mix(c, shade, b.r * old * 0.30);
 			c = mix(c, mix(skin_tone.rgb * vec3(0.86, 0.50, 0.48), vec3(0.62, 0.26, 0.24), 0.30 * light), a.r * (0.55 + 0.45 * marks2.y));
 			rough = mix(rough, 0.40, a.r);
 			// cabelo que nasce: couro, barba e sobrancelha
 			float line = 0.5 + marks2.z * 0.34;
-			float scalp = smoothstep(line - 0.14, line + 0.20, a.a) * (1.0 - 0.90 * smoothstep(0.6, 1.0, marks2.z));
+			float scalp = smoothstep(line - 0.14, line + 0.20, a.a) * (1.0 - smoothstep(0.6, 0.9, marks2.z));
 			c = mix(c, hair_tone.rgb * 0.50, scalp * 0.93);
 			float stub = smoothstep(1.02 - marks.w * 0.95, 1.30 - marks.w * 0.70, a.b + 0.18 * marks.w);
 			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb, 0.75), stub * min(marks.w * 2.6, 0.92));

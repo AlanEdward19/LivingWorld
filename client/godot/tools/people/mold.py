@@ -109,7 +109,7 @@ class Skin(Part):
         h, b = Head(**{k: v for k, v in tr.items() if k in FACE}), Body(**tr)
         keep = h.neckf
         h.neckf = lambda p: np.where(p[:, 1] < -.05, smin(keep(p), (b.torso(p * HH + HO) + .005) / HH, .05), keep(p))
-        A = h.sheet()
+        A = h.warp(h.sheet())
         del h.neckf
         axis = np.stack([0 * A[..., 0], A[..., 1], np.full(A.shape[:2], -.13)], -1)
         d = A - axis
@@ -174,7 +174,7 @@ class Skin(Part):
         for row, g, down, a, b in q.rims:
             e = A[row, g % q.C]
             if down < 2:
-                c = np.stack([np.sign(e[:, 0]) * h.ex, np.full(len(g), h.ey), np.full(len(g), h.ez)], -1)
+                c = h.warp(np.stack([np.sign(e[:, 0]) * h.ex, np.full(len(g), h.ey), np.full(len(g), h.ez)], -1))
                 p += [e, c + unit(e - c) * (RE * (.55 + .45 * h.eye) - .003) + V(0, .004 * (1 if down else -1), 0)]
             else: p += [e, e * V(.86, 1, 1) + V(0, .010 * (1 if down == 3 else -1), -.055)]
         p = (np.concatenate(p) * HH + HO).astype(F)
@@ -243,7 +243,7 @@ class Eyes(Part):
                 for k in range(12 if ph else 1):
                     a, e = 2 * np.pi * k / 12, np.radians(ph)
                     d = V(np.sin(e) * np.cos(a), np.sin(e) * np.sin(a), np.cos(e))
-                    P.append(V(sg * h.ex, h.ey, h.ez) + d * r); N.append(d); U.append((d[0] * .5 + .5, d[1] * .5 + .5))
+                    P.append(h.warp(V(sg * h.ex, h.ey, h.ez)) + d * r); N.append(d); U.append((d[0] * .5 + .5, d[1] * .5 + .5))
         return h, np.array(P, F) * HH + HO, np.array(N, F), np.array(U, F)
     def rest(q, tr): return q.geo(tr)[1:3]
     def build(q):
@@ -269,7 +269,7 @@ class Teeth(Part):
         h = Head(**{k: v for k, v in tr.items() if k in FACE})
         x = np.linspace(-.80, .80, 9) * h.mw
         z = .306 - .55 * (x / .1) ** 2 * .1 - .004 * h.young
-        return (np.concatenate([np.stack([x, np.full(9, h.my + e), z], -1) for e in (.034, .006)]) * HH + HO).astype(F)
+        return (h.warp(np.concatenate([np.stack([x, np.full(9, h.my + e), z], -1) for e in (.034, .006)])) * HH + HO).astype(F)
     def rest(q, tr):
         p = q.geo(tr)
         return p, unit(p - (V(0, .22, .1) * HH + HO)).astype(F)
@@ -574,7 +574,7 @@ class Arms(Tubes):
 
 class Ears(Net):
     part, step, relax, reach, dark = 'skin', .0050, 3, .012, .9
-    traits = FACE
+    traits = ['masc', 'fem', 'child', 'baby', 'aged', 'ear', 'ear_point', 'skull_w', 'face_w']
     def __init__(q): q.name = 'ears'
     def build(q):
         h = Head()
@@ -601,10 +601,11 @@ class Ears(Net):
             up = ss(0, .10, y)
             P = tr.get('ear_point', 0)
             l = l + np.stack([0 * y, y * .9 * P * up, -.05 * P * up], -1)
-            s = 1 + .16 * tr.get('ear', 0)
+            s = 1 + .24 * tr.get('ear', 0)
             g = V(.30, .44, -.03) * np.stack([np.sign(l[:, 0]), 0 * y + 1, 0 * y + 1], -1)
             l = g + (l - g) * s + np.stack([np.sign(l[:, 0]) * (.012 * h.young + .016 * h.g['skull_w']), -.030 * h.young + 0 * y, 0 * y], -1)
             p = project(f, l * HH + HO, 14, .004)
+            p = p + (h.warp(V(.29, .44, -.02)) - V(.29, .44, -.02)) * HH * np.stack([np.sign(l[:, 0]), 0 * y + 1, 0 * y + 1], -1)
         return p.astype(F), grad(f, p.astype(F), .0012)
 
 
@@ -758,8 +759,8 @@ def bones_info():
     for t in FACE:
         h = Head(**{t: 1.})
         d = np.array(out.get(t, np.zeros((len(BONES), 3)).tolist()))
-        e = V(h.ex - h0.ex, h.ey - h0.ey, h.ez - h0.ez) * HH
-        m = V(h.mw - h0.mw, h.my - h0.my, 0) * HH
+        e = (h.warp(V(h.ex, h.ey, h.ez)) - h0.warp(V(h0.ex, h0.ey, h0.ez))) * HH if t != 'asym' else V(0, 0, 0)
+        m = (h.warp(V(h.mw, h.my, .3)) - h0.warp(V(h0.mw, h0.my, .3))) * HH if t != 'asym' else V(0, 0, 0)
         for S, sg in (('L', 1), ('R', -1)):
             d[B['eye' + S]] = d[B['lid' + S]] = e * V(sg, 1, 1)
             d[B['lip' + S]] = m * V(sg, 1, 1)

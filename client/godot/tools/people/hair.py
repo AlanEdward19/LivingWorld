@@ -177,7 +177,7 @@ def lods(out):
 
 
 class Hair(Part):
-    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'old', 'forehead', 'skull_w', 'brow', 'ear')]
+    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'brow', 'ear', 'face_w')]
     def __init__(q, name): q.style, q.name = name, 'hair_' + name
     def build(q):
         rs = np.random.RandomState(11)
@@ -245,7 +245,7 @@ class Hair(Part):
         return idx, d / d.sum(1, keepdims=True)
     def rest(q, tr):
         if not tr: return q.p0, q.n0
-        A = Head(**tr).sheet()[5:].reshape(-1, 3) - q.shape0
+        A = (lambda h: h.warp(h.sheet()))(Head(**tr))[5:].reshape(-1, 3) - q.shape0
         i, w = q.near
         return (q.p0 + (A[i] * w[..., None]).sum(1) * HH).astype(F), q.n0
     def knot(q, rs):
@@ -303,7 +303,7 @@ class Hair(Part):
 class Beard(Hair):
     """barba comprida: mechas curtas por cima da barba pintada"""
     KINDS = dict(full=.10, long=.30)
-    traits = [t for t in FACE if t in ('masc', 'old', 'jaw', 'chin', 'cheekfat', 'long', 'mouth_w', 'lip', 'skull_w', 'cheek')]
+    traits = [t for t in FACE if t in ('masc', 'aged', 'jaw', 'chin', 'chin_w', 'chin_l', 'cheekfat', 'long', 'face_w', 'mid', 'mouth_w', 'lip', 'skull_w', 'cheek')]
     def __init__(q, name): q.style, q.name = name, 'beard_' + name
     def build(q):
         rs = np.random.RandomState(4)
@@ -347,7 +347,7 @@ class Beard(Hair):
 class Hat(Hair):
     """chapéus que seguem o crânio: touca de pano, palha, boné de feltro e capuz"""
     KINDS = ('coif', 'straw', 'felt', 'hood')
-    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'old', 'forehead', 'skull_w', 'neck')]
+    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'neck', 'face_w')]
     def __init__(q, name): q.style, q.name = name, 'hat_' + name
     def rows(q):
         """perfil: (altura, folga do crânio, dobra) por linha, da borda ao alto"""

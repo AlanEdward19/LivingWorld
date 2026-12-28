@@ -5,7 +5,8 @@ extends RefCounted
 ## `data` (tudo opcional; níveis de 0 a 1, 0,5 = comum):
 ##   sex "Male"/"Female" · age (anos) · height_cm · pregnancy 0..1
 ##   body {frame, muscle_arms, muscle_trunk, muscle_legs, fat, fat_belly, fat_hips, stoop}
-##   face {jaw, chin, cheek, long, nose_long, nose_wide, nose_out, nose_hump, eye_big, eye_apart, eye_tilt, lips, mouth, brow, forehead, ear, skull}
+##   face {jaw, chin, chin_wide, chin_long, cheek, long, wide, middle, nose_long, nose_wide, nose_out, nose_hump, nose_up, nose_tip, nose_low, eye_big, eye_apart, eye_tilt,
+##         eye_open, eye_deep, lid, lips, mouth, brow, brow_high, brow_tilt, forehead, ear, skull, crooked; o ar de repouso: rest_smile, rest_brow, rest_lid, rest_frown}
 ##   skin, hair, eye (Color) · freckles, blush 0..1 · cut (corte) · hair_len, curl 0..1 · beard 0..1 · bald 0..1
 ##   species {head, leg, torso, arm, girth, shoulders, hand, foot, neck, ear_point, ear, skull, brow, jaw, nose_wide} (1 = gente comum; ear_point e os do rosto somam)
 ##   wear {top, hem, sleeve, boots, apron, belt, hat, colors {top, pants, shoe, leather, apron, linen, hat}, dirt, worn}
@@ -43,10 +44,12 @@ static func of(data: Dictionary) -> Dictionary:
 	var sp: Dictionary = data.get("species", {})
 	var wear: Dictionary = data.get("wear", {})
 	var baby := soft(3.6, 0.6, age)
-	var child := soft(16.5, 5.0, age) * (1.0 - baby)
+	var child := soft(18.0, 6.0, age) * (1.0 - baby)
 	var young := child + baby
 	var grown := soft(10.5, 17.5, age) if female else soft(11.5, 20.0, age)
 	var old := soft(46.0, 84.0, age)
+	var aged := soft(30.0, 80.0, age) # o rosto e as costas contam a idade antes do corpo
+	var teen := grown * soft(27.0, 18.0, age)
 	var tall := float(data.get("height_cm", 0.0)) / 100.0
 	if tall <= 0.0:
 		tall = at(TALL_F if female else TALL_M, age) - 0.05 * old
@@ -62,7 +65,7 @@ static func of(data: Dictionary) -> Dictionary:
 		if absf(v) > 0.015:
 			t[key] = float(t.get(key, 0.0)) + v
 	put.call("fem" if female else "masc", grown)
-	put.call("child", child); put.call("baby", baby); put.call("old", old)
+	put.call("child", child); put.call("baby", baby); put.call("old", old); put.call("aged", aged)
 	put.call("frame", off(b, "frame") * (1.0 - 0.5 * young) + (float(sp.get("shoulders", 1.0)) - 1.0) * 2.2)
 	put.call("muscle", (maxf(trunk, arms) if maxf(trunk, arms) > 0.0 else 0.0) * (1.0 - 0.8 * young) * (0.62 if female else 1.0))
 	put.call("legs", maxf(legs, 0.0) * (1.0 - 0.7 * young))
@@ -70,12 +73,13 @@ static func of(data: Dictionary) -> Dictionary:
 	put.call("belly", belly * (1.0 - 0.45 * young)); put.call("hips", hips * (1.0 - 0.5 * young))
 	put.call("fatup", maxf(fat, 0.0) * (1.0 - 0.4 * young))
 	put.call("preg", float(data.get("pregnancy", 0.0)))
-	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9)
+	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9 + 0.55 * teen - 0.30 * aged)
 	put.call("neck", maxf(fat, 0.0) * 0.8 + maxf(trunk, 0.0) * 0.6 - thin * 0.35 + (float(sp.get("neck", 1.0)) - 1.0) * 2.0)
 	var g := 1.0 - 0.45 * young # os traços do adulto aparecem aos poucos
-	for pair in [["jaw", "jaw"], ["chin", "chin"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
+	for pair in [["jaw", "jaw"], ["chin", "chin"], ["chin_w", "chin_wide"], ["chin_l", "chin_long"], ["face_w", "wide"], ["mid", "middle"], ["nose_up", "nose_up"], ["nose_tip", "nose_tip"], ["nose_br", "nose_low"],
+			["eye_open", "eye_open"], ["eye_deep", "eye_deep"], ["hood", "lid"], ["brow_h", "brow_high"], ["brow_a", "brow_tilt"], ["asym", "crooked"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
 			["eye_big", "eye_big"], ["eye_sep", "eye_apart"], ["eye_tilt", "eye_tilt"], ["lip", "lips"], ["mouth_w", "mouth"], ["brow", "brow"], ["forehead", "forehead"], ["ear", "ear"], ["skull_w", "skull"]]:
-		put.call(pair[0], off(f, pair[1]) * 1.25 * (g if pair[0] in ["jaw", "chin", "nose_l", "nose_out", "nose_hump", "brow"] else 1.0) + float(sp.get(pair[1], 0.0)))
+		put.call(pair[0], off(f, pair[1]) * (g if pair[0] in ["jaw", "chin", "chin_w", "chin_l", "long", "nose_l", "nose_out", "nose_hump", "nose_tip", "brow", "eye_deep", "hood"] else 1.0) + float(sp.get(pair[1], 0.0)))
 	put.call("ear_point", float(sp.get("ear_point", 0.0)))
 	# medidas: a cabeça e a perna de cada idade; a raça multiplica
 	var heads := at(HEADS, age) * pow(tall / at(TALL_F if female else TALL_M, age), 0.45) / float(sp.get("head", 1.0))
@@ -95,15 +99,16 @@ static func of(data: Dictionary) -> Dictionary:
 	var skin: Color = data.get("skin", Color("d9a680"))
 	var hair: Color = data.get("hair", Color("3a261a"))
 	var grey := float(data.get("grey", soft(38.0, 72.0, age)))
-	return {"age": age, "female": female, "traits": t, "size": size, "stoop": 0.05 + 0.42 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),
+	return {"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") + 0.12 * young, "brow": 0.45 * off(f, "rest_brow"), "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
+		"stoop": 0.05 + 0.14 * aged + 0.38 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),
 		"top": top, "hem": float(wear.get("hem", 0.0)), "sleeve": float(wear.get("sleeve", 2.0)), "boots": boots, "apron": bool(wear.get("apron", false)),
 		"belt": bool(wear.get("belt", true)), "hat": String(wear.get("hat", "")), "cut": String(data.get("cut", "short")), "beard": "" if kid else ("long" if float(data.get("beard", 0.0)) > 0.85 else ("full" if float(data.get("beard", 0.0)) > 0.6 else "")), "baby": baby, "child": child, "old": old,
 		"wounds": data.get("wounds", []), "missing": data.get("missing", []),
-		"paint": {"skin_tone": _rgba(skin, clampf(old * 0.9 + 0.1, 0.0, 1.0)), "hair_tone": _rgba(hair.lerp(Color("d3d0ca"), grey * 0.92), grey),
+		"paint": {"skin_tone": _rgba(skin, clampf(aged * 0.9 + 0.1, 0.0, 1.0)), "hair_tone": _rgba(hair.lerp(Color("d3d0ca"), grey * 0.92), grey),
 			"top_tone": _rgba(hue.call("top", "8c8262"), float(wear.get("dirt", 0.15))), "pants_tone": _rgba(hue.call("pants", "5a5346"), float(wear.get("worn", 0.2))),
 			"shoe_tone": _rgba(hue.call("shoe", "4a3626"), 0.0), "leather_tone": _rgba(hue.call("leather", "4e3a2a"), 0.0), "apron_tone": _rgba(hue.call("apron", "cfc4ac"), 0.0),
 			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), 0.0), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), 0.0),
-			"marks": Vector4(old, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young)), 0.0 if kid else float(data.get("beard", 0.0))),
+			"marks": Vector4(aged, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young)), 0.0 if kid else float(data.get("beard", 0.0))),
 			"marks2": Vector4(lerpf(0.35, 0.95, clampf(0.5 + 0.5 * off(f, "brow") + (-0.12 if female else 0.18) - 0.35 * young, 0.0, 1.0)), 0.75 if female else 0.45, float(data.get("bald", 0.0)), float(data.get("ill", 0.0))),
 			"scar": _scar(data.get("wounds", []))}}
 

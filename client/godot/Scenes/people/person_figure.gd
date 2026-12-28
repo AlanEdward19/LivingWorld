@@ -72,6 +72,7 @@ func wear(built: Dictionary) -> void:
 		mesh_node.set_instance_shader_parameter(key, form.paint[key])
 	rig.coarse = built.get("coarse", false)
 	rig.setup(form.size, built.joints)
+	rig.calm = form.rest
 	if is_inside_tree():
 		rig.attach(mesh_node.get_instance())
 		rig.attach(hair_node.get_instance())
