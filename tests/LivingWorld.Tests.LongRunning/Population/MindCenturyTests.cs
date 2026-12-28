@@ -31,7 +31,7 @@ public class MindCenturyTests
     private static Band TraitBand()
     {
         ulong[] seeds = [.. Enumerable.Range(DefaultVillageCentury.Seeds + 1, TraitSeeds - DefaultVillageCentury.Seeds).Select(seed => (ulong)seed)];
-        double[] more = ParallelSeeds.Map(seeds, DefaultVillageCentury.TraitSpreadAfterACentury);
+        double[] more = ParallelSeeds.Map(seeds, seed => DefaultVillageCentury.TraitSpreadAfter(seed, DefaultVillageCentury.CenturyYears).Now);
         return BandOf([.. DefaultVillageCentury.Runs.Select(r => r.Mind.TraitSpread[^1]), .. more]) with { Seeds = TraitSeeds };
     }
 
@@ -71,12 +71,35 @@ public class MindCenturyTests
     public void Personalities_stay_as_varied_after_a_century() =>
         InBand("desvio dos traços dos adultos no ano 100", r => r.Mind.TraitSpread[^1], Baseline.Value.TraitSpread);
 
-    /// <summary>#150: a exigência que não depende de gravação: cem anos depois, a vila não é menos variada do que na fundação.</summary>
+    /// <summary>#150: a exigência que não depende de gravação: cem anos depois, a vila não é menos variada do que ela mesma na fundação.</summary>
     [Fact, Trait("Category", "Scenario")]
     public void Personalities_are_no_less_varied_than_at_the_founding()
     {
-        double founded = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[0]), now = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[^1]);
-        Assert.True(now >= founded, $"desvio dos traços: {founded:F4} na fundação, {now:F4} em cem anos");
+        var (fell, report) = Fell([.. DefaultVillageCentury.Runs.Select(r => (r.Mind.TraitSpread[0], r.Mind.TraitSpread[^1]))]);
+        Assert.False(fell, report);
+    }
+
+    /// <summary>A mesma conta pega o defeito que guarda: dez anos de uma deriva que leva todo mundo para o meio reprovam, e os mesmos dez anos sem ela passam.</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void The_founding_check_catches_a_drift_that_flattens_everyone()
+    {
+        const int years = 10;
+        var flattened = ParallelSeeds.Map(1, DefaultVillageCentury.Seeds, seed => DefaultVillageCentury.TraitSpreadAfter(seed, years, flattened: true));
+        var plain = DefaultVillageCentury.Runs.Select(r => (Founded: r.Mind.TraitSpread[0], Now: r.Mind.TraitSpread[years / 10])).ToArray();
+        Assert.Equal(plain.Select(v => v.Founded), flattened.Select(v => v.Founded)); // as mesmas vilas
+        var (bad, badReport) = Fell(flattened);
+        var (good, goodReport) = Fell(plain);
+        Assert.True(bad, $"não pegou: {badReport}");
+        Assert.False(good, goodReport);
+    }
+
+    /// <summary>A vila contra ela mesma: caiu quando a queda média passa de dois erros-padrão da própria amostra. Sem a folga, um mundo que só sorteia outro
+    /// número reprovava uma vez em sete.</summary>
+    private static (bool Fell, string Report) Fell((double Founded, double Now)[] villages)
+    {
+        double[] change = [.. villages.Select(v => v.Now - v.Founded)];
+        double mean = change.Average(), error = Math.Sqrt(change.Sum(c => (c - mean) * (c - mean)) / (change.Length - 1) / change.Length);
+        return (mean < -2 * error, $"desvio dos traços: {villages.Average(v => v.Founded):F4} na fundação, {villages.Average(v => v.Now):F4} depois; mudou {mean:F4}, erro {error:F4}");
     }
 
     private static void InBand(string what, Func<DefaultVillageCentury.Run, double> measure, Band recorded)

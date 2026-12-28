@@ -298,12 +298,25 @@ public static class DefaultVillageCentury
         }
     }
 
-    /// <summary>O último <see cref="MindOutcome.TraitSpread"/> da vila, sem as outras observações do século: é o mesmo mundo.</summary>
-    public static double TraitSpreadAfterACentury(ulong seed)
+    /// <summary>O <see cref="MindOutcome.TraitSpread"/> da vila na fundação e depois de <paramref name="years"/> anos, sem as outras observações do século: é o mesmo mundo.
+    /// Com <paramref name="flattened"/>, o defeito plantado: a cada ano a deriva leva cada traço de cada adulto um ponto para o meio da escala.</summary>
+    public static (double Founded, double Now) TraitSpreadAfter(ulong seed, int years, bool flattened = false)
     {
         var (world, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
-        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, CenturyYears * world.Calendar.HoursPerYear);
-        return TraitSpreadOf(world);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems());
+        double founded = TraitSpreadOf(world);
+        for (int year = 1; year <= years; year++)
+        {
+            clock.Run(world, world.Calendar.HoursPerYear);
+            if (!flattened) continue;
+            foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) >= 18))
+            {
+                var before = npc.Personality;
+                var (now, drift) = Domain.Population.TraitDrift.Shift(before, npc.TraitDrift, trait => Math.Sign(50 - Domain.Population.TraitDrift.TraitOf(before, trait)), Domain.Population.TraitDrift.Limit);
+                npc.DriftPersonality(now, drift);
+            }
+        }
+        return (founded, TraitSpreadOf(world));
     }
 
     private static double TraitSpreadOf(WorldState world)
