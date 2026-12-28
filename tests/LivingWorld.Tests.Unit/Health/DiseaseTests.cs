@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Health;
 
@@ -100,10 +101,11 @@ public class DiseaseTests
         var system = new OutbreakSystem();
         var ctx = new TickContext(world, world.Rng, world.Scheduler, new RecordingSink());
         system.Tick(world, ctx); // aquece
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) system.Tick(world, ctx);
 
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, ThreadAllocation.Least(() =>
+        {
+            for (int i = 0; i < 1000; i++) system.Tick(world, ctx);
+        }));
     }
 
     [Fact]

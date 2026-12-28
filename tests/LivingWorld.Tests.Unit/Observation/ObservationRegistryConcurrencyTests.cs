@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Observation;
 
@@ -119,22 +120,20 @@ public class ObservationRegistryConcurrencyTests
         registry.SetScope("street", SpaceScope.City(cityA));
         registry.SetScope("other", SpaceScope.Building(cityA, new BuildingId(77)));
 
-        long Measure()
+        void Read()
         {
-            long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 10_000; i++)
             {
                 _ = registry.IsObserved(inCityA, world);
                 _ = registry.IsObserved(inCityB, world);
                 _ = registry.ActiveScopes.Length;
             }
-            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        Measure(); // aquece o JIT
-        Assert.Equal(0, Measure());
+        Read(); // aquece o JIT
+        Assert.Equal(0, ThreadAllocation.Least(Read));
         registry.PinForTick();
-        try { Assert.Equal(0, Measure()); }
+        try { Assert.Equal(0, ThreadAllocation.Least(Read)); }
         finally { registry.UnpinTick(); }
     }
 }

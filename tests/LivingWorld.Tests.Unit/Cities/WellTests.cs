@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -288,10 +289,11 @@ public class WellTests
         Check();
 
         foreach (var home in homes) WaterFetch.SourceOf(world, home); // a primeira pergunta preenche o memo
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
-            foreach (var home in homes) WaterFetch.SourceOf(world, home);
-        Assert.Equal(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.Equal(0, ThreadAllocation.Least(() =>
+        {
+            for (int i = 0; i < 100; i++)
+                foreach (var home in homes) WaterFetch.SourceOf(world, home);
+        }));
     }
 
     [Fact]

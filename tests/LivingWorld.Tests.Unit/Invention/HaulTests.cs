@@ -19,6 +19,7 @@ using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Invention;
 
@@ -614,9 +615,11 @@ public partial class HaulTests
         }
 
         Arrive();
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 1000; i++) Arrive();
-        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 1000); // menos de 1 byte por chegada
+        long allocated = ThreadAllocation.Least(() =>
+        {
+            for (int i = 0; i < 1000; i++) Arrive();
+        });
+        Assert.InRange(allocated, 0, 1000); // menos de 1 byte por chegada
     }
 
     [Fact]

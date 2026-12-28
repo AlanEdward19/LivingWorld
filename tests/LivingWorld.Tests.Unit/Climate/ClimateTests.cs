@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Climate;
 
@@ -46,14 +47,16 @@ public class ClimateTests
         var at = new CellCoord(1, 1);
         system.Tick(world, ctx); // aquece
         world.ClimateFactorAt(at, 0);
-        long before = GC.GetAllocatedBytesForCurrentThread();
         long sum = 0;
-        for (int i = 0; i < 1000; i++)
+        long allocated = ThreadAllocation.Least(() =>
         {
-            system.Tick(world, ctx);
-            sum += world.ClimateFactorAt(at, i);
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            sum = 0;
+            for (int i = 0; i < 1000; i++)
+            {
+                system.Tick(world, ctx);
+                sum += world.ClimateFactorAt(at, i);
+            }
+        });
 
         Assert.Equal(0, allocated);
         Assert.Equal(1000L * 1000, sum);

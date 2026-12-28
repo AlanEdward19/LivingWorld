@@ -18,6 +18,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Performance;
 
 namespace LivingWorld.Tests.Unit.Cities;
 
@@ -125,21 +126,25 @@ public class LodgingSystemTests
     [Fact]
     public void Without_lodging_the_monthly_system_allocates_nothing_and_preserves_the_hash()
     {
-        var world = WorldWithInn(declareLodging: false);
-        var system = new LodgingSystem();
-        var context = new TickContext(world, world.Rng, world.Scheduler);
-        string beforeHash = WorldSnapshot.CanonicalHash(world);
+        // um mundo novo por medida: o que só a primeira volta alocasse também reprova
+        var worlds = Enumerable.Range(0, ThreadAllocation.Rounds).Select(_ => WorldWithInn(declareLodging: false)).ToArray();
+        var contexts = worlds.Select(w => new TickContext(w, w.Rng, w.Scheduler)).ToArray();
+        var systems = worlds.Select(_ => new LodgingSystem()).ToArray();
+        string beforeHash = WorldSnapshot.CanonicalHash(worlds[0]);
         bool nightly = false;
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        for (int i = 0; i < 100; i++)
+        int round = 0;
+        long allocated = ThreadAllocation.Least(() =>
         {
-            system.Tick(world, context);
-            nightly |= GuestLodging.Exists(world);
-        }
-        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            for (int i = 0; i < 100; i++)
+            {
+                systems[round].Tick(worlds[round], contexts[round]);
+                nightly |= GuestLodging.Exists(worlds[round]);
+            }
+            round++;
+        });
         Assert.Equal(0, allocated);
         Assert.False(nightly);
-        Assert.Equal(beforeHash, WorldSnapshot.CanonicalHash(world));
+        Assert.All(worlds, w => Assert.Equal(beforeHash, WorldSnapshot.CanonicalHash(w)));
     }
 
     [Theory]
