@@ -100,7 +100,7 @@ ok "toda classe de CLIENT_READERS existe" "$lost" ""
 text_reads() { # text_reads <pasta>: as linhas que reprovam
   local line rest doc
   while IFS= read -r line; do
-    rest="$(printf '%s\n' "$line" | sed -E 's/\["rules"\]//g; s/\{"rules"://g; s/\["LLM_PROVIDER"\] = "rules"//g; s/Assert\.Equal\(\(?"rules", ("offline"|body\.Source|status\.Provider)//g; s/Relation == "site"//g; s/Same\("Careers", "rules"\)//g; s/File\.Exists\(Path\.Combine\(dir!?\.FullName, "AGENTS\.md"\)\)//g')"
+    rest="$(printf '%s\n' "$line" | sed -E 's/\["rules"\]//g; s/\{"rules"://g; s/\["LLM_PROVIDER"\] = "rules"//g; s/\[InlineData\("rules", false\)\]//g; s/Assert\.Equal\(\(?"rules", ("offline"|body\.Source|status\.Provider)//g; s/Relation == "site"//g; s/Same\("Careers", "rules"\)//g; s/File\.Exists\(Path\.Combine\(dir!?\.FullName, "AGENTS\.md"\)\)//g')"
     printf '%s\n' "$rest" | grep -qE "$TEXT" || continue
     doc="$(printf '%s\n' "$rest" | grep -oE '"(docs|rules|site|\.specs)["/][^()]*\.md"' | sed 's/"//g; s/, */\//g')"
     [ -n "$doc" ] && [ "$(scope pull_request "$doc" | sed -n 's/^scope=//p')" = all ] || printf '[%s]' "$line"
