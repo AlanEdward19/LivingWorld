@@ -65,9 +65,10 @@ public class FireAftermathTests
     [Fact]
     public void A_captive_gets_out_with_the_others_and_the_captivity_ends()
     {
-        var v = new FireWorlds(7);
+        var v = new FireWorlds(7, FireWorlds.Quiet with { HelpWillAltruism = 1 });
         var captor = v.World.AliveNpcIndex.Alive.First(n => Adult(v.World, n) && n.Household is { } h && v.World.FindHousehold(h)!.Dwelling is not null);
         var jail = v.World.FindHousehold(captor.Household!.Value)!;
+        foreach (var id in jail.Members) v.World.FindNpc(id)!.RewritePersonality(Personality.Create(50, 50, 50, 50, 50, 50, 50, 100, 50, 50).Value!); // #1338: a casa que o prende decide se o solta
         var victim = v.World.AliveNpcIndex.Alive.First(n => Adult(v.World, n) && n.City == captor.City && n.Household != captor.Household && n.CurrentAction != ActionType.Travel);
         victim.ExitBuilding();
         Kidnapping.Abduct(v.World, v.Ctx, captor, victim, "posse", 0, v.World.Rng.OneShot("k"));
@@ -75,7 +76,7 @@ public class FireAftermathTests
         var house = v.World.FindBuilding(jail.Dwelling!.Value)!;
         Assert.Equal(house.Id.Value, PlayerGround.InsideBuilding(v.World, victim));
 
-        Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", house, 600);
+        Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", house, 300);
         for (int i = 0; i < 40 && v.World.Fire!.Burning; i++)
         {
             v.Clock.Tick(v.World, Step);

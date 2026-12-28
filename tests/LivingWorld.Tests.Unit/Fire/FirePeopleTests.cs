@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 
 namespace LivingWorld.Tests.Unit.Fire;
@@ -219,6 +220,7 @@ public class FirePeopleTests
             a.World.UseFire(FireWorlds.Quiet with { HelpWill = 1, WakePerStep = 1, SpreadPerStep = 0 });
             var house = a.World.Buildings.First(b => b.Position is not null && b.UnderWork is null && PlayerGround.DoorOf(b) is not null && a.World.Households.Any(h => h.Dwelling == b.Id) && a.World.FindHousehold(a.Hero.Household!.Value)!.Dwelling != b.Id);
             var (door, step) = PlayerGround.DoorOf(house)!.Value;
+            ChildCare.Release(a.World, a.Hero); // com uma criança no colo não ajudaria
             a.Hero.ExitBuilding();
             a.Hero.MoveTo(step, a.Ctx.CurrentTick);
             if (inside) a.Hero.EnterBuilding(house.Id, new Domain.Geography.Spatial.FloorLevel(0), new CellCoord(door.X - house.Position!.Value.X, door.Y - house.Position.Value.Y));

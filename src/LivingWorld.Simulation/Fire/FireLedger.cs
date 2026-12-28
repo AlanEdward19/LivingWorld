@@ -33,7 +33,7 @@ public sealed class ActiveFire
     public long NoticedMs { get; set; }
     public int Dead { get; set; }
     /// <summary>Quem pôs o fogo (mão ou poder; 0 = ninguém) e o caso da justiça que ele abriu: passam para os focos que nascem deste.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long Author { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Author { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Case { get; set; }
     public List<FireHand> Crew { get; set; } = [];
 }
@@ -77,6 +77,8 @@ public sealed class FireLedger
     public List<FireScar> Scars { get; set; } = [];
     /// <summary>Quem já apagou fogo até a exaustão: não é chamado a nenhum outro enquanto houver foco aceso.</summary>
     public List<long> Spent { get; set; } = [];
+    /// <summary>#1338: os presos da corte que alguém soltou por causa do fogo; quando o último foco apaga, eles voltam para a cela.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? Opened { get; set; }
     public List<FireDamage> Damage { get; set; } = [];
     public List<FireDisplaced> Displaced { get; set; } = [];
 

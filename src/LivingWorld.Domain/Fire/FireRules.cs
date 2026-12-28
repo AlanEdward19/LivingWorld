@@ -5,17 +5,18 @@ namespace LivingWorld.Domain.Fire;
 
 /// <summary>#210: uma causa de incêndio, dado do cenário. <see cref="Kind"/> diz ao motor quem a sorteia: <c>hearth</c> (o fogo de cozinhar, por
 /// casa habitada e ano: só pega na hora de cozinhar e onde há alguém acordado em casa), <c>heating</c> (a lareira ou o braseiro da noite fria, por
-/// casa habitada e ano: só com gente em casa e abaixo de <see cref="BelowC"/>), <c>workshop</c> (por oficina aberta e ano), <c>lightning</c> (raio, por km² e dia de tempestade),
+/// casa habitada e ano: só com gente em casa e abaixo de <see cref="BelowC"/>), <c>lamp</c> (a candeia, por casa habitada e ano: só no mundo da
+/// lenha e da luz (#189), na casa que a tem acesa e com alguém acordado), <c>workshop</c> (por oficina aberta e ano), <c>lightning</c> (raio, por km² e dia de tempestade),
 /// <c>arson</c> (mão de alguém, por mágoa forte e ano) ou <c>external</c> (ninguém sorteia: outro sistema a acende por
 /// <c>Fires.Ignite</c>, como desastre, poder ou impacto).</summary>
 public sealed record FireCause(string Id, string Kind, double Rate = 0, int HeatPm = 80)
 {
-    public const string Hearth = "hearth", Heating = "heating", Workshop = "workshop", Lightning = "lightning", Arson = "arson", External = "external";
-    public static readonly IReadOnlyList<string> Kinds = [Hearth, Heating, Workshop, Lightning, Arson, External];
+    public const string Hearth = "hearth", Heating = "heating", Workshop = "workshop", Lightning = "lightning", Arson = "arson", External = "external", Lamp = "lamp";
+    public static readonly IReadOnlyList<string> Kinds = [Hearth, Heating, Workshop, Lightning, Arson, External, Lamp];
 
-    private static readonly int[] Cooking = [6, 7, 11, 12, 18, 19], Night = [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5];
+    private static readonly int[] Cooking = [6, 7, 11, 12, 18, 19], Night = [19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5], Evening = [19, 20, 21, 22];
 
-    /// <summary>As horas do dia (0–23) em que o fogo de casa está aceso; ausente = as de cozinhar (<c>hearth</c>) ou as da noite (<c>heating</c>).</summary>
+    /// <summary>As horas do dia (0–23) em que o fogo de casa está aceso; ausente = as de cozinhar (<c>hearth</c>) as da noite (<c>heating</c>) ou as do serão (<c>lamp</c>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int>? Hours { get; init; }
 
@@ -24,7 +25,7 @@ public sealed record FireCause(string Id, string Kind, double Rate = 0, int Heat
     public double BelowC { get; init; }
 
     [JsonIgnore]
-    public IReadOnlyList<int> LitHours => Hours ?? (Kind == Heating ? Night : Cooking);
+    public IReadOnlyList<int> LitHours => Hours ?? (Kind switch { Heating => Night, Lamp => Evening, _ => Cooking });
 }
 
 /// <summary>#210: um tipo de dano que acende (o mesmo id livre dos disparos e das resistências), quanto calor (milésimos) cada ponto de dano deixa
@@ -38,6 +39,9 @@ public sealed record FireFuels
     public int StoneWallPm { get; init; } = 550;
     public int RipeCropPm { get; init; } = 1000;
     public int WoodsPm { get; init; } = 450;
+    /// <summary>#1338: quanto cada unidade de lenha guardada no prédio soma ao que queima nele, e até quanto.</summary>
+    public double FirewoodPmPerUnit { get; init; } = 6;
+    public int FirewoodMaxPm { get; init; } = 300;
 }
 
 /// <summary>#210: quem vem de fora apagar (bombeiros): chega depois de tantos minutos do aviso e joga tantos litros por minuto.</summary>
@@ -57,6 +61,7 @@ public sealed record FireRules
     [
         new("cozinha", FireCause.Hearth, 0.007, 80),
         new("lareira", FireCause.Heating, 0.005, 100) { BelowC = 12 },
+        new("candeia", FireCause.Lamp, 0.002, 60),
         new("oficina", FireCause.Workshop, 0.015, 120),
         new("raio", FireCause.Lightning, 0.07, 200),
         new("criminoso", FireCause.Arson, 0.0005, 160),
@@ -201,7 +206,7 @@ public sealed record FireRules
 
         if (Fuels is null) return "Fire.Fuels: bloco inválido";
         foreach (var (name, value) in new[] { ("Fuels.WoodWallPm", Fuels.WoodWallPm), ("Fuels.StoneWallPm", Fuels.StoneWallPm), ("Fuels.RipeCropPm", Fuels.RipeCropPm),
-            ("Fuels.WoodsPm", Fuels.WoodsPm), ("RainPmPerStep", RainPmPerStep), ("SpreadFromPm", SpreadFromPm), ("DangerPm", DangerPm), ("RescueBelowPm", RescueBelowPm) })
+            ("Fuels.WoodsPm", Fuels.WoodsPm), ("Fuels.FirewoodMaxPm", Fuels.FirewoodMaxPm), ("RainPmPerStep", RainPmPerStep), ("SpreadFromPm", SpreadFromPm), ("DangerPm", DangerPm), ("RescueBelowPm", RescueBelowPm) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
         if (BurnPmPerStep is < 1 or > 1000) return "Fire.BurnPmPerStep: fora de [1,1000]";
         if (OutBelowPm is < 1 or > 500) return "Fire.OutBelowPm: fora de [1,500]";
@@ -214,7 +219,7 @@ public sealed record FireRules
             if (value is not (> 0 and <= 100)) return $"Fire.{name}: precisa ser maior que 0 e até 100";
         if (WetFactor > DryFactor) return "Fire.WetFactor: maior que DryFactor";
         foreach (var (name, value) in new[] { ("SpreadCells", SpreadCells), ("RadiantCells", RadiantCells), ("RadiantPush", RadiantPush), ("GuardPerHand", GuardPerHand), ("SpreadCellsPerWindMs", SpreadCellsPerWindMs), ("WindPush", WindPush), ("HeatPmPerLitre", HeatPmPerLitre),
-            ("BeatPm", BeatPm), ("PipedLitresPerMinute", PipedLitresPerMinute), ("RepairHoursPerDay", RepairHoursPerDay) })
+            ("BeatPm", BeatPm), ("PipedLitresPerMinute", PipedLitresPerMinute), ("RepairHoursPerDay", RepairHoursPerDay), ("Fuels.FirewoodPmPerUnit", Fuels.FirewoodPmPerUnit) })
             if (value is not (>= 0 and <= 1000)) return $"Fire.{name}: fora de [0,1000]";
         if (HarmMin < 0 || HarmMax < HarmMin || HarmMax > 100) return "Fire.HarmMax: HarmMin e HarmMax em [0,100], em ordem";
         foreach (var (name, value) in new[] { ("NoticeCells", NoticeCells), ("AlarmCells", AlarmCells), ("ShoutCells", ShoutCells), ("MaxCrew", MaxCrew), ("WaterCells", WaterCells),

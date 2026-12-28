@@ -61,7 +61,7 @@ internal static class Arson
     /// <summary>Alguém morreu deste fogo: se ele foi posto, é homicídio, e o caso vale para todos os focos da mesma série.</summary>
     internal static void Killed(WorldState world, TickContext ctx, ActiveFire fire, Npc dead)
     {
-        var crime = Justice.Killed(world, ctx, fire.Case, fire.Author, dead, new Domain.Geography.CellCoord(fire.X, fire.Y), ctx.OneShot($"fire-killed:{fire.Id}:{dead.Id.Value}"));
+        var crime = Justice.Killed(world, ctx, fire.Case, fire.Author!.Value, dead, new Domain.Geography.CellCoord(fire.X, fire.Y), ctx.OneShot($"fire-killed:{fire.Id}:{dead.Id.Value}"));
         foreach (var other in world.Fire!.Active)
             if (other.Outbreak == fire.Outbreak) other.Case = crime;
     }

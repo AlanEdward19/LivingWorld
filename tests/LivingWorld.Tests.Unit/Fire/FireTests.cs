@@ -256,12 +256,13 @@ public class FireTests
             var victim = v.World.AliveNpcIndex.Alive.First(n => n.Household is { } h && v.World.FindHousehold(h)!.Dwelling is not null);
             var home = v.World.FindHousehold(victim.Household!.Value)!;
             var author = v.World.AliveNpcIndex.Alive.First(n => n.AgeYears(v.World.CurrentDate) > 20 && v.World.FindHousehold(n.Household!.Value)!.Dwelling != home.Dwelling);
+            string target = home.Dwelling!.Value.Value.ToString(); // depois do fogo a família pode estar de favor noutra casa
             for (int i = 0; i < 5; i++) Violence.AddGrudge(v.World, author.Id.Value, victim.Id.Value, "agressao", 90, v.World.CurrentDate.TotalHours);
             Arson.Draw(v.World, v.Ctx, v.World.FireRules!, new("criminoso", FireCause.Arson), 1000);
             v.Clock.Run(v.World, 6);
             var start = v.Of(WorldEventKind.FireStarted).First();
             Assert.Equal("criminoso", start[5]);
-            Assert.Equal(home.Dwelling!.Value.Value.ToString(), start[4]);
+            Assert.Equal(target, start[4]);
             if (v.World.Crime!.Cases.Any(c => c.Kind == CrimeKind.Arson && c.Offender == author.Id.Value && c.Victim == victim.Id.Value)) seen++;
         }
 
@@ -311,6 +312,6 @@ public class FireTests
     {
         Assert.Null(WorldRulesScenarioLoader.LoadFire("{}").Value);
         Assert.Null(WorldRulesScenarioLoader.LoadFire("""{"Fire": {"Enabled": false}}""").Value);
-        Assert.Equal(5, WorldRulesScenarioLoader.LoadFire("""{"Fire": {}}""").Value!.Causes.Count);
+        Assert.Equal(6, WorldRulesScenarioLoader.LoadFire("""{"Fire": {}}""").Value!.Causes.Count);
     }
 }

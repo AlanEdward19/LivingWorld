@@ -4,6 +4,7 @@ using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -99,7 +100,7 @@ public static class Fires
             BurntPm = kind == FireTarget.Building ? ledger.DamageOf(target) : 0,
         };
         fire.Outbreak = parent?.Outbreak ?? fire.Id;
-        fire.Author = parent?.Author ?? 0;
+        fire.Author = parent?.Author;
         fire.Case = parent?.Case;
         fire.EventId = ctx.LogEvent(parent is null ? WorldEventKind.FireStarted : WorldEventKind.FireSpread,
             $"{fire.Id}|{fire.X}|{fire.Y}|{NameOf(kind)}|{target}|{cause}|{fire.Parent}", FireSystem.SystemName, parent?.EventId ?? causeEventId);
@@ -126,6 +127,15 @@ public static class Fires
             if (fire.Kind == FireTarget.Building) { if (inside == fire.Target) return true; continue; }
             if (inside is null && Gap(world, fire, at) <= 4) return true;
         }
+        return false;
+    }
+
+    /// <summary>Alguém já viu um fogo a poucos passos deste corpo (um quarto do alcance em que ele se vê).</summary>
+    internal static bool IsNear(WorldState world, Npc npc)
+    {
+        var at = PlayerGround.PoseOf(world, npc);
+        foreach (var fire in world.Fire!.Active)
+            if (fire.NoticedMs > 0 && Gap(world, fire, at) <= world.FireRules!.NoticeCells / 4.0) return true;
         return false;
     }
 
@@ -174,6 +184,19 @@ public static class Fires
     internal static int FuelOf(WorldState world, Building building) =>
         BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId) == BuildingMaterial.WoodWall
             ? world.FireRules!.Fuels.WoodWallPm : world.FireRules!.Fuels.StoneWallPm;
+
+    /// <summary>#1338: o que a lenha guardada no prédio (na casa ou no depósito) soma ao que queima nele, em milésimos; 0 no mundo sem a regra da lenha (#189).</summary>
+    internal static double FirewoodFuel(WorldState world, Building building, List<Household> homes)
+    {
+        if (world.HearthRules is not { } hearth) return 0;
+        var wood = new ResourceType(hearth.FuelResourceId);
+        long units = 0;
+        foreach (var household in homes) units += household.Stock.GetValueOrDefault(wood);
+        foreach (var workplace in world.Workplaces)
+            if (workplace.Building == building.Id) units += workplace.Stock.GetValueOrDefault(wood);
+        var fuels = world.FireRules!.Fuels;
+        return Math.Min(fuels.FirewoodMaxPm, units * fuels.FirewoodPmPerUnit);
+    }
 
     /// <summary>O retângulo de um prédio no mundo (cantos inclusivos).</summary>
     internal static (int X0, int Y0, int X1, int Y1) BoxOf(Building building)

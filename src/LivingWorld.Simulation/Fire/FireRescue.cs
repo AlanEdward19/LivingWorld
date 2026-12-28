@@ -14,7 +14,8 @@ namespace LivingWorld.Simulation.Fire;
 
 /// <summary>#210: quem não sai sozinho do prédio em chamas (criança pequena, caído, acamado, quem ainda dorme) sai com alguém. Um adulto acordado lá
 /// dentro vai até onde a pessoa está e a traz; se não há, um dos que já estão na rua entra, a família primeiro, e pode se queimar. Um por viagem:
-/// quem tem três filhos volta duas vezes, se o fogo deixar.</summary>
+/// quem tem três filhos volta duas vezes, se o fogo deixar. #1338: o preso e o sequestrado só saem se alguém abrir: os seus sempre abrem, os outros se quiserem
+/// (<see cref="Opens"/>), e quem ninguém abre morre ali.</summary>
 internal static class FireRescue
 {
     internal const string Fetch = "fetch", Carry = "carry", Carried = "carried";
@@ -28,19 +29,25 @@ internal static class FireRescue
         foreach (var npc in crowd.Held)
         {
             if (!npc.IsAlive || npc.BodyTask is not { Action: FireCrew.Action } task || task.Units != fire.Id) continue;
-            if (task.Partner != 0) sought.Add(task.Partner);
+            if (task.Use is Fetch or Carry or Carried) sought.Add(task.Partner);
             else if (npc.CurrentAction != ActionType.Travel && task.Use is FireCrew.Fight or FireCrew.Flee && npc.ControllerId is null && FireCrew.CanFight(world, rules, npc)) (outside ??= []).Add(npc);
         }
 
         var today = world.CurrentDate;
-        left.Sort((a, b) => a.Npc.AgeYears(today) != b.Npc.AgeYears(today) ? a.Npc.AgeYears(today).CompareTo(b.Npc.AgeYears(today)) : a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
+        // o lactente que está na cela com a mãe trancada sai com ela, se alguém a soltar: primeiro ela
+        bool Nurses(Npc mother) => FireCrew.Locked(world, mother) && left.Exists(b => InCellWith(world, b.Npc, mother));
+        foreach (var body in left)
+            if (body.Npc.MotherId is { } mother && sought.Contains(mother.Value) && world.FindNpc(mother) is { } held && InCellWith(world, body.Npc, held)) sought.Add(body.Npc.Id.Value);
+        left.Sort((a, b) => Nurses(a.Npc) != Nurses(b.Npc) ? Nurses(a.Npc) ? -1 : 1 : a.Npc.AgeYears(today) != b.Npc.AgeYears(today) ? a.Npc.AgeYears(today).CompareTo(b.Npc.AgeYears(today)) : a.Npc.Id.Value.CompareTo(b.Npc.Id.Value));
         foreach (var body in left)
         {
             if (sought.Contains(body.Npc.Id.Value)) continue;
-            bool Kin(Npc n) => n.Household is { } h && h == body.Npc.Household;
+            bool locked = FireCrew.Locked(world, body.Npc);
+            bool Kin(Npc n) => n.Household is { } h && h == body.Npc.Household || locked && Violence.KinOf(world, body.Npc).Any(k => k.Id == n.Id);
+            bool Will(Npc n) => !locked || Kin(n) || Opens(world, ctx, rules, fire, n, body.Npc);
             int best = -1;
             for (int i = 0; i < movers.Count; i++)
-                if (!FireCrew.Bound(world, movers[i].Npc) && FireCrew.CanFight(world, rules, movers[i].Npc) && (best < 0 || Rank(movers[i]).CompareTo(Rank(movers[best])) < 0)) best = i;
+                if (!FireCrew.Bound(world, movers[i].Npc) && FireCrew.CanFight(world, rules, movers[i].Npc) && Will(movers[i].Npc) && (best < 0 || Rank(movers[i]).CompareTo(Rank(movers[best])) < 0)) best = i;
             (bool, int, long) Rank(FireCrowd.Body b) => (!Kin(b.Npc), Math.Max(Math.Abs(b.At.X - body.At.X), Math.Abs(b.At.Y - body.At.Y)), b.Npc.Id.Value);
             if (best >= 0)
             {
@@ -48,6 +55,7 @@ internal static class FireRescue
                 FireCrew.Shaken(world, rules, movers[best].Npc, fire, ctx.CurrentTick);
                 Go(world, ctx, rules, fire, movers[best].Npc, body.Npc, from, crowd, now);
                 movers.RemoveAt(best);
+                WithHer(body.Npc);
                 continue;
             }
 
@@ -55,24 +63,48 @@ internal static class FireRescue
             // quem é de casa entra; o vizinho entra se tem coragem, e menos quanto maior o fogo (uma vontade por pessoa e foco)
             int who = outside.FindIndex(Kin);
             if (who < 0)
-                who = outside.FindIndex(n => ctx.OneShot($"fire-enter:{fire.Id}:{n.Id.Value}").NextDouble()
+                who = outside.FindIndex(n => Will(n) && ctx.OneShot($"fire-enter:{fire.Id}:{n.Id.Value}").NextDouble()
                     < (rules.HelpWill + rules.HelpWillAltruism * n.Personality.Altruism / 100.0) * (1 - fire.HeatPm / 1000.0));
             if (who < 0) continue;
             Go(world, ctx, rules, fire, outside[who], body.Npc, outside[who].CurrentLocation, crowd, now);
             outside.RemoveAt(who);
+            WithHer(body.Npc);
+        }
+
+        void WithHer(Npc mother)
+        {
+            foreach (var body in left)
+                if (InCellWith(world, body.Npc, mother)) sought.Add(body.Npc.Id.Value);
         }
     }
 
-    private static void Go(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, Npc target, CellCoord from, FireCrowd crowd, long now)
+    /// <summary>A pequena que está presa junto com a mãe (<see cref="CellNursling"/>).</summary>
+    private static bool InCellWith(WorldState world, Npc child, Npc mother) =>
+        child.MotherId == mother.Id && CellNursling.CellOf(world, child, world.CurrentDate.TotalHours) is not null;
+
+    /// <summary>Quem não é parente abre a porta de quem está trancado? Uma vontade por pessoa, preso e incêndio, a mesma de acudir um vizinho; a de quem o
+    /// sequestrou, e da casa dele, é só a que vem do altruísmo.</summary>
+    private static bool Opens(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, Npc locked)
+    {
+        bool captor = world.Crime!.CaptivityOf(locked.Id.Value) is { } held
+            && (held.Offender == npc.Id.Value || npc.Household is { } h && world.FindNpc(new NpcId(held.Offender))?.Household == h);
+        return ctx.OneShot($"fire-open:{fire.Outbreak}:{npc.Id.Value}:{locked.Id.Value}").NextDouble()
+            < (captor ? 0 : rules.HelpWill) + rules.HelpWillAltruism * npc.Personality.Altruism / 100.0;
+    }
+
+    /// <summary>A cela deste preso foi aberta por causa do fogo: até o último foco apagar ele não está trancado; depois volta para ela.</summary>
+    internal static bool Opened(WorldState world, NpcId npc) => world.Fire is { Opened: { } list } && list.Contains(npc.Value);
+
+    private static void Go(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, Npc target, CellCoord from, FireCrowd? crowd, long now)
     {
         if (!Fires.Holds(npc)) Fainting.Drop(world, ctx, npc, ctx.CurrentMs);
         npc.ExitBuilding();
         npc.SetFine(null);
-        npc.MoveTo(from, ctx.CurrentTick);
+        FireCrew.Shift(world, npc, from, ctx.CurrentTick);
         foreach (var hand in fire.Crew)
             if (hand.Npc == npc.Id.Value) hand.ArrivesMs = now + rules.StepMinutes * 60_000L; // lá dentro não joga água
         FireCrew.Send(world, ctx, rules, fire, npc, Fetch, from, FireCrew.IndoorCell(world, target, fire), now, 0, target.Id.Value);
-        crowd.Left(npc);
+        crowd?.Left(npc);
     }
 
     /// <summary>Chegou ao cômodo de quem foi buscar. O fogo pode tê-lo pego no caminho; quem só dormia acorda e sai com as próprias pernas, os outros vão com ele.</summary>
@@ -103,8 +135,23 @@ internal static class FireRescue
         }
 
         FireCrew.Shaken(world, rules, who, fire, ctx.CurrentTick);
+        if (FireCrew.Locked(world, who) && world.Crime?.CaptivityOf(who.Id.Value) is null) (world.Fire.Opened ??= []).Add(who.Id.Value);
         if (FireCrew.Able(world, who))
         {
+            if (who.ControllerId is not null)
+            {
+                HeldBody.Release(world, ctx, who); // a porta está aberta: sair é com o jogador
+                FireCrew.Send(world, ctx, rules, fire, npc, FireCrew.Flee, from, to, now, 0);
+                return;
+            }
+
+            if (Nursling(world, fire, building, who) is { } baby) // solta, ela pega o filho que está na cela e sai com ele
+            {
+                Go(world, ctx, rules, fire, who, baby, FireCrew.IndoorCell(world, who, fire), null, now);
+                FireCrew.Send(world, ctx, rules, fire, npc, FireCrew.Flee, from, to, now, 0);
+                return;
+            }
+
             Fainting.Drop(world, ctx, who, ctx.CurrentMs);
             FireCrew.Out(world, ctx, rules, fire, who, null, () => around, now);
             FireCrew.Send(world, ctx, rules, fire, npc, FireCrew.Flee, from, to, now, 0);
@@ -118,18 +165,27 @@ internal static class FireRescue
         Fainting.Drop(world, ctx, who, ctx.CurrentMs);
         who.ExitBuilding();
         who.SetFine(null);
-        who.MoveTo(from, ctx.CurrentTick);
+        FireCrew.Shift(world, who, from, ctx.CurrentTick);
         FireCrew.Escort(world, ctx, rules, fire, who, Carried, to, arrives, npc.Id.Value); // no colo: o mesmo caminho, na mesma hora
+    }
+
+    private static Npc? Nursling(WorldState world, ActiveFire fire, Domain.Cities.Buildings.Building building, Npc mother)
+    {
+        if (world.Crime is not { AnyHeld: true } || mother.Household is not { } h || world.FindHousehold(h) is not { } home) return null;
+        foreach (var id in home.Members)
+            if (world.FindNpc(id) is { IsAlive: true } child && InCellWith(world, child, mother) && !Fires.Holds(child) && PlayerGround.InsideBuilding(world, child) == building.Id.Value
+                && !world.AliveNpcIndex.Alive.Any(n => n.BodyTask is { Action: FireCrew.Action } task && task.Units == fire.Id && task.Partner == child.Id.Value)) return child;
+        return null;
     }
 
     /// <summary>Na rua com quem trouxe: volta a apagar o fogo ou espera ao lado.</summary>
     internal static void Outside(WorldState world, TickContext ctx, Npc npc, BodyTask task, long now)
     {
-        if (task.Use == Carry && world.FindNpc(new NpcId(task.Partner)) is { IsAlive: true } who && PlayerGround.InsideBuilding(world, who) == task.Building && Fainting.Holds(who))
+        if (task.Use == Carry && world.FindNpc(new NpcId(task.Partner)) is { IsAlive: true } who && PlayerGround.InsideBuilding(world, who) == task.Building && (Fainting.Holds(who) || who.ControllerId is not null))
         {
             who.ExitBuilding();
             who.SetFine(null);
-            who.MoveTo(npc.CurrentLocation, ctx.CurrentTick);
+            FireCrew.Shift(world, who, npc.CurrentLocation, ctx.CurrentTick);
         }
 
         string use = FireCrew.Flee;

@@ -42,7 +42,7 @@ internal static class FireSpread
     /// <summary>Cresce, é apagado e consome. Devolve o que mais o segurou neste passo (<c>agua</c>, <c>chuva</c> ou <c>fim</c>).</summary>
     private static string Burn(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building? building, CropBatch? crop, FireWeather weather, FireCrowd crowd, long now)
     {
-        double fuel = building is not null ? Fires.FuelOf(world, building) : crop is not null ? Fires.FuelOf(world, crop) : rules.Fuels.WoodsPm;
+        double fuel = building is not null ? Fires.FuelOf(world, building) + Fires.FirewoodFuel(world, building, crowd.HomesOf(building)) : crop is not null ? Fires.FuelOf(world, crop) : rules.Fuels.WoodsPm;
         double dry = building is not null ? 0.5 + weather.Dryness / 2 : weather.Dryness; // dentro de casa o teto e a parede tiram metade do tempo
         double left = 1000 - fire.BurntPm;
         double heat = Math.Min(left, fire.HeatPm + rules.GrowthPerStep * (0.5 + fuel / 2000) * dry * fire.HeatPm * (left - fire.HeatPm) / 1000);
@@ -68,6 +68,9 @@ internal static class FireSpread
             world.Fire.Scars.Clear();
             world.Fire.Spent.Clear();
             FireCrew.ReleaseAll(world);
+            foreach (long id in world.Fire.Opened ?? []) // de volta à cela na hora seguinte, estejam onde estiverem
+                if (world.FindNpc(new NpcId(id)) is { IsAlive: true }) world.ReplaceNpcWake(id, world.CurrentDate.TotalHours + 1);
+            world.Fire.Opened = null;
         }
 
         world.TouchFire();

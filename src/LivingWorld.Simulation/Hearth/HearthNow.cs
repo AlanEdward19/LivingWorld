@@ -66,6 +66,10 @@ public static class HearthNow
     /// <summary>A casa está com o fogo aceso hoje (a fumaça da chaminé).</summary>
     public static bool Heated(WorldState world, HouseholdId household) => world.Hearth?.House(household.Value) is { BurnedMilli: > 0 };
 
+    /// <summary>A casa acende a candeia nestas noites: elas são compridas e há com que (#1338).</summary>
+    internal static bool LampBurns(WorldState world, Household household) =>
+        world.Hearth?.House(household.Id.Value) is { LampOn: true } && HearthSystem.LampMilliPerNight(world, world.HearthRules!) > 0;
+
     /// <summary>A casa tem com que se alumiar à noite: candeia ou fogo. Com a regra desligada, sempre.</summary>
     public static bool HasLight(WorldState world, HouseholdId household) =>
         world.Hearth is not { } ledger || ledger.House(household.Value) is not { } house || house.LampOn || house.BurnedMilli > 0;

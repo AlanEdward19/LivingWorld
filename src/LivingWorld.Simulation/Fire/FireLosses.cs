@@ -6,6 +6,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
@@ -81,6 +82,7 @@ internal static class FireLosses
         long work = -1;
         bool house = BuildWorks.IsHouseType(world, building.BuildingTypeId) && !world.Workplaces.Any(w => w.Building == building.Id);
         foreach (var home in homes) FireHomes.Unhouse(world, ctx, home, building); // ninguém mora na ruína, seja casa, oficina ou hospedaria
+        MoveCells(world, building);
         if (house && world.Ground is not null && world.FindActiveCity(building.City) is { } city) // o que não é casa (oficina, igreja, hospedaria) fica em ruína e é consertado aos poucos, como no mundo sem o chão de verdade
         {
             if (homes.Count > 0) work = BuildWorks.Rebuild(world, ctx, city, building, FireHomes.Owner(world, homes[0]), fire.BurntPm, outEvent).Id;
@@ -99,6 +101,19 @@ internal static class FireLosses
 
         ctx.LogEvent(WorldEventKind.BuildingBurned, $"{building.Id.Value}|{fire.X}|{fire.Y}|{fire.Id}|{(homes.Count > 0 ? homes[0].Id.Value : -1)}|{work}|{fire.Cause}",
             FireSystem.SystemName, outEvent);
+    }
+
+    /// <summary>#1338: ninguém é preso de volta na ruína: o cativeiro vai com quem sequestrou, o esconderijo com a casa de quem se esconde, e a cela passa a ser à porta do que sobrou.</summary>
+    private static void MoveCells(WorldState world, Building ruin)
+    {
+        if (world.Crime is not { AnyHeld: true } crime || PlayerGround.DoorOf(ruin) is not { } door) return;
+        bool Here(int x, int y) => BuildingGroundIndex.Covering(world, new CellCoord(x, y))?.Id == ruin.Id;
+        CellCoord With(long npc) => world.FindNpc(new NpcId(npc)) is { Household: { } h } && world.FindHousehold(h) is { } home && !Here(home.Location.X, home.Location.Y) ? home.Location : door.Doorstep;
+        foreach (var captive in crime.Captives ?? [])
+            if (Here(captive.HoldX, captive.HoldY)) (captive.HoldX, captive.HoldY) = With(captive.Offender) is var to ? (to.X, to.Y) : default;
+        foreach (var held in crime.Court?.Custody ?? [])
+            if (Here(held.X, held.Y)) (held.X, held.Y) = (held.Kind == LivingWorld.Simulation.Crime.CustodyKind.Hidden ? With(held.Npc) : door.Doorstep) is var to ? (to.X, to.Y) : default;
+        world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Crime));
     }
 
     private static void Thank(WorldState world, TickContext ctx, ActiveFire fire, Household home, long now)

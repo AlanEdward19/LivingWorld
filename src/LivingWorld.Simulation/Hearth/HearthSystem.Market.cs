@@ -63,7 +63,7 @@ public sealed partial class HearthSystem
     }
 
     private void KeepWarm(WorldState world, TickContext ctx, HearthRules rules, HearthLedger ledger, Household household, HouseHearth house,
-        CityWoods woods, CityShops? shop, in HouseView view, long day)
+        CityWoods woods, CityShops? shop, in HouseView view, long day, HouseHearth? host)
     {
         var fuel = new ResourceType(rules.FuelResourceId);
         double outside = TodayC(world, household.Location);
@@ -72,6 +72,10 @@ public sealed partial class HearthSystem
         double prudence = 0.75 + (view.Keeper?.Personality.Conscientiousness ?? 50) / 200.0;
         int horizon = Math.Max(1, (int)Math.Round(rules.StoreDays * prudence));
         double expected = (Math.Max(need, ExpectedNeedMilli(world, rules, household, day)) + ExpectedNeedMilli(world, rules, household, day + horizon)) / 2.0;
+        // #1338: quem mora de favor se senta ao fogo de quem acolhe, e só queima da lenha dele o que esse fogo não dá
+        double cold = host is null ? 1 : host.NeedMilli == 0 ? 0 : 1 - Math.Min(1, host.BurnedMilli / (double)host.NeedMilli);
+        need = (int)Math.Round(need * cold);
+        expected *= cold;
         long stock = household.Stock.GetValueOrDefault(fuel);
 
         if (expected > 0)
@@ -85,7 +89,7 @@ public sealed partial class HearthSystem
             woods.DailyNeedMilli += (long)expected;
         }
 
-        Burn(world, ctx, rules, household, house, fuel, need, outside);
+        Burn(world, ctx, rules, household, house, fuel, need, outside, cold);
     }
 
     /// <summary>Comida ou lenha: a casa gasta moeda a moeda no que mais lhe falta. O peso de mais um dia de cada coisa cai com os dias que
@@ -182,7 +186,7 @@ public sealed partial class HearthSystem
     }
 
     /// <summary>O fogo do dia: queima o que o frio pede; com pouca lenha, faz render. Os graus que faltam ficam dentro de casa.</summary>
-    private static void Burn(WorldState world, TickContext ctx, HearthRules rules, Household household, HouseHearth house, ResourceType fuel, int need, double outside)
+    private static void Burn(WorldState world, TickContext ctx, HearthRules rules, Household household, HouseHearth house, ResourceType fuel, int need, double outside, double cold)
     {
         bool wasWarm = house.NeedMilli == 0 || house.BurnedMilli > 0;
         house.NeedMilli = need;
@@ -202,7 +206,7 @@ public sealed partial class HearthSystem
         }
         house.EmberMilli -= burn;
         house.BurnedMilli = burn;
-        house.ChillCenti = (int)Math.Round((rules.ComfortC - rules.PassiveC - outside) * 100 * (1 - burn / (double)need));
+        house.ChillCenti = (int)Math.Round((rules.ComfortC - rules.PassiveC - outside) * 100 * cold * (1 - burn / (double)need));
         if (burn == 0 && wasWarm)
             ctx.LogEvent(WorldEventKind.HouseWentCold, $"{household.Id.Value}|{house.ChillCenti}", sourceSystem: SystemName);
     }

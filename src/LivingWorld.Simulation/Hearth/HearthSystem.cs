@@ -40,6 +40,7 @@ public sealed partial class HearthSystem : ISimulationSystem
         foreach (var woods in ledger.Cities)
             woods.OrderUnits = woods.DailyNeedMilli = woods.LampOrderUnits = woods.FibreOrderUnits = 0;
 
+        var hosts = HostsByRoof(world);
         PassOnClothes(world, ledger);
         ledger.RemoveHouses(row => world.FindHousehold(new HouseholdId(row.Household)) is not { IsHomeless: false });
         var households = world.Households;
@@ -53,13 +54,31 @@ public sealed partial class HearthSystem : ISimulationSystem
             var woods = WoodsOf(world, rules, ledger, household.City);
             var shop = shops.GetValueOrDefault(household.City.Value);
             var view = Look(world, rules, household, day);
-            KeepWarm(world, ctx, rules, ledger, household, house, woods, shop, view, day);
-            KeepLight(world, ctx, rules, household, house, woods, shop, view, lampPerNight);
+            var host = HostOf(world, ledger, hosts, household);
+            KeepWarm(world, ctx, rules, ledger, household, house, woods, shop, view, day, host);
+            KeepLight(world, ctx, rules, household, house, woods, shop, view, host is { LampOn: true } ? 0 : lampPerNight); // #1338: de favor, a luz da sala é a mesma
             KeepClothed(world, ctx, rules, ledger, household, house, woods, shop, view, day);
             FeelCold(world, ctx, rules, household, house, view);
         }
         CloseOrders(world, rules, ledger, shops);
     }
+
+    /// <summary>#1338: quem acolhe em cada casa com gente de favor (a família mais antiga dali que não é de favor); nulo sem ninguém de favor.</summary>
+    private static Dictionary<BuildingId, Household>? HostsByRoof(WorldState world)
+    {
+        if (world.Ground is not { Lodgers.Count: > 0 } ground || !world.StreetRules.LodgersShareTable) return null;
+        var hosts = new Dictionary<BuildingId, Household>();
+        var lodgers = ground.Lodgers.ToHashSet();
+        foreach (var household in world.Households)
+            if (!household.IsEmpty && household.Dwelling is { } roof && !lodgers.Contains(household.Id.Value)
+                && (!hosts.TryGetValue(roof, out var known) || household.Id.Value < known.Id.Value)) hosts[roof] = household;
+        return hosts;
+    }
+
+    /// <summary>A linha da casa que acolhe esta (a do dia, ou a da véspera se ela ainda não foi olhada hoje); nula para quem não mora de favor.</summary>
+    private static HouseHearth? HostOf(WorldState world, HearthLedger ledger, Dictionary<BuildingId, Household>? hosts, Household household) =>
+        hosts is not null && household.Dwelling is { } roof && hosts.TryGetValue(roof, out var host) && host != household && world.Ground!.Lodgers.Contains(household.Id.Value)
+            ? ledger.House(host.Id.Value) : null;
 
     private static void CloseMonth(HouseHearth house)
     {

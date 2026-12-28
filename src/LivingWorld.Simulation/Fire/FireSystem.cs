@@ -56,7 +56,7 @@ public sealed class FireSystem : ISimulationSystem
 
         if (p[0] == "hearth" && rules.Cause(p[1]) is { } lit)
         {
-            if (TendedHome(world, ctx, rules, lit, evt.Id) is not { } home) return; // ninguém em casa àquela hora: não há fogo aceso
+            if (TendedHome(world, ctx, rules, lit, evt.Id) is not { } home) return; // ninguém em casa àquela hora, ou a casa sem lenha nem luz: não há fogo aceso
             payload = $"home|{lit.Id}|{home}";
             p = payload.Split('|');
         }
@@ -75,9 +75,10 @@ public sealed class FireSystem : ISimulationSystem
     private static void Draw(WorldState world, TickContext ctx, FireRules rules, FireCause cause)
     {
         double perDay = cause.Rate * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
+        if (cause.Kind == FireCause.Lamp && world.Hearth is null) return; // sem a regra da luz não se sabe quem tem candeia
         switch (cause.Kind)
         {
-            case FireCause.Hearth or FireCause.Heating or FireCause.Workshop:
+            case FireCause.Hearth or FireCause.Heating or FireCause.Lamp or FireCause.Workshop:
                 {
                     if (world.Buildings.Count == 0) return;
                     var rng = ctx.OneShot($"fire:{cause.Id}:{ctx.CurrentTick}");
@@ -132,20 +133,37 @@ public sealed class FireSystem : ISimulationSystem
         return [.. homes];
     }
 
-    /// <summary>Uma das casas com o fogo aceso agora: na de cozinhar há alguém acordado que já cozinha; na de aquecer, gente em casa e frio lá fora.</summary>
-    private static long? TendedHome(WorldState world, TickContext ctx, FireRules rules, FireCause cause, long key)
+    /// <summary>A casa em que o fogo pode pegar agora: na de cozinhar e na da candeia há alguém acordado que já cozinha; na de aquecer, gente em casa e frio lá fora.
+    /// #1338: no mundo da lenha (#189) a sorteada sem com que acender não pega fogo, e o risco dela não passa para a vizinha.</summary>
+    internal static long? TendedHome(WorldState world, TickContext ctx, FireRules rules, FireCause cause, long key)
     {
         var tended = new SortedSet<long>();
-        bool cooking = cause.Kind == FireCause.Hearth;
+        bool heating = cause.Kind == FireCause.Heating;
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.Household is not { } h || npc.CurrentAction == Domain.Behavior.ActionType.Travel || cooking && (npc.CurrentAction == Domain.Behavior.ActionType.Sleep || npc.AgeYears(world.CurrentDate) < rules.HelperMinAge)) continue;
+            if (npc.Household is not { } h || npc.CurrentAction == Domain.Behavior.ActionType.Travel || !heating && (npc.CurrentAction == Domain.Behavior.ActionType.Sleep || npc.AgeYears(world.CurrentDate) < rules.HelperMinAge)) continue;
             if (world.FindHousehold(h)?.Dwelling is { } dwelling && Players.PlayerGround.InsideBuilding(world, npc) == dwelling.Value) tended.Add(dwelling.Value);
         }
 
-        if (!cooking)
+        if (heating)
             tended.RemoveWhere(id => world.FindBuilding(new BuildingId(id))?.Position is not { } at || WeatherNow.TemperatureAt(world, at, ctx.CurrentTick) >= cause.BelowC);
-        return tended.Count == 0 ? null : tended.ElementAt(Index(ctx.OneShot($"fire-home:{key}"), tended.Count));
+        if (tended.Count == 0) return null;
+        long home = tended.ElementAt(Index(ctx.OneShot($"fire-home:{key}"), tended.Count));
+        return Lit(world, cause, new BuildingId(home)) ? home : null;
+    }
+
+    /// <summary>Alguma casa do prédio tem aceso o fogo desta causa: a lareira queima lenha hoje, a cozinha tem lenha para queimar, a candeia arde.</summary>
+    private static bool Lit(WorldState world, FireCause cause, BuildingId dwelling)
+    {
+        if (world.Hearth is null) return true;
+        foreach (var household in world.Households)
+        {
+            if (household.IsEmpty || household.Dwelling != dwelling) continue;
+            if (cause.Kind == FireCause.Lamp ? Hearth.HearthNow.LampBurns(world, household)
+                : Hearth.HearthNow.Heated(world, household.Id) || cause.Kind == FireCause.Hearth && Hearth.HearthNow.StockOf(world, household).Firewood > 0) return true;
+        }
+
+        return false;
     }
 
     private static List<long> Workshops(WorldState world)

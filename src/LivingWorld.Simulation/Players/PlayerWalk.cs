@@ -83,6 +83,7 @@ public static partial class PlayerWalk
             PlayerGo.Stop(world, npc);
         }
 
+        if ((dx != 0 || dy != 0) && LivingWorld.Simulation.Fire.Fires.Holds(npc)) LivingWorld.Simulation.Fire.FireCrew.Free(world, npc); // #1338: fugia do fogo por conta própria
         // #255: andar interrompe o uso de objeto (e a fila): o jogador tomou o corpo de volta
         if ((dx != 0 || dy != 0) && LivingWorld.Simulation.Objects.ObjectUsage.Active(npc)) LivingWorld.Simulation.Objects.ObjectUsage.Stop(world, ctx, npc);
         if (dx == 0 && dy == 0 && LivingWorld.Simulation.Objects.ObjectUsage.Active(npc)) return Result<Unit>.Ok(Unit.Value); // soltar a tecla não para o uso: quem leva o corpo é o motor

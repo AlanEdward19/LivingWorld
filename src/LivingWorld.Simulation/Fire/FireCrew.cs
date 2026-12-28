@@ -17,6 +17,7 @@ using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
@@ -29,9 +30,22 @@ internal static class FireCrew
     public const string Action = "fire", Fight = "fight", Flee = "flee", Arsonist = "arson";
 
     /// <summary>Quem não pode atender agora: preso noutra cena do corpo ou noutro incêndio, fora do mapa, sob ordem de um jogador.</summary>
-    internal static bool Bound(WorldState world, Npc npc) =>
-        npc.ControllerId is not null || Fires.Holds(npc) || Fainting.Holds(npc) || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)
+    internal static bool Bound(WorldState world, Npc npc) => npc.ControllerId is not null || Busy(world, npc);
+
+    private static bool Busy(WorldState world, Npc npc) =>
+        Fires.Holds(npc) || Fainting.Holds(npc) || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)
         || HomeHaulTrip.Holds(world, npc) || world.Crime?.CaptivityOf(npc.Id.Value) is not null || Pinned(world, npc);
+
+    /// <summary>#1338: o corpo de um jogador que o deixou por conta própria, sem ordem em curso: foge do fogo como qualquer um. Os outros esperam a ordem.</summary>
+    private static bool FleesAlone(WorldState world, Npc npc) =>
+        npc.ControlledAction is null or ActionType.Idle && PlayerTasks.Of(world, npc) is null && !PlayerStance.Holds(world, npc)
+        && (CriticalNeeds.FreeWillOn(world, npc) || BodyCare.IsOwn(npc) && BodyCare.OwnCareOn(world, npc));
+
+    /// <summary>Trancado: o sequestrado no cativeiro, ou quem espera a corte ou cumpre pena na cadeia. Só sai se alguém abrir (<see cref="FireRescue"/>); quem está no
+    /// asilo ou escondido sai com as próprias pernas.</summary>
+    internal static bool Locked(WorldState world, Npc npc) =>
+        world.Crime is { AnyHeld: true } crime && !FireRescue.Opened(world, npc.Id)
+        && (crime.CaptivityOf(npc.Id.Value) is not null || crime.Court?.CustodyOf(npc.Id.Value) is { Kind: CustodyKind.Awaiting or CustodyKind.Sentence });
 
     /// <summary>Preso pelo poder de alguém ou no ar: o corpo não é dele para correr agora.</summary>
     internal static bool Pinned(WorldState world, Npc npc) => PowerCombat.IsHeld(world, npc) || PowerMobility.Aloft(world, npc);
@@ -72,7 +86,7 @@ internal static class FireCrew
     {
         List<CellCoord>? voices = null;
         foreach (var body in inside)
-            if (body.Npc.CurrentAction != ActionType.Sleep && body.Npc.ControllerId is null && Able(world, body.Npc)) (voices ??= []).Add(body.At);
+            if (body.Npc.CurrentAction != ActionType.Sleep && body.Npc.ControllerId is null && Able(world, body.Npc) && !Locked(world, body.Npc)) (voices ??= []).Add(body.At);
         foreach (var npc in crowd.Held)
             if (npc.IsAlive && npc.BodyTask is { Action: Action } task && task.Units == fire.Id) (voices ??= []).Add(PlayerGround.PoseOf(world, npc));
 
@@ -116,14 +130,16 @@ internal static class FireCrew
             {
                 var npc = body.Npc;
                 bool awake = npc.CurrentAction != ActionType.Sleep || up?.Contains(npc.Id.Value) == true;
-                if (npc.ControllerId is not null)
+                if (ChildCare.BearerOf(world, npc) is { } bearer && Bears(world, bearer, building.Id.Value)) continue; // no colo de quem está saindo
+                if (npc.ControllerId is not null && (Locked(world, npc) || Fainting.Holds(npc) || awake && !Able(world, npc))) left.Add(body); // não sai sozinho: alguém o tira, ou não
+                else if (npc.ControllerId is not null && !(awake && FleesAlone(world, npc)))
                 {
                     if (npc.CurrentAction != ActionType.Sleep || !awake) continue;
                     Fainting.Drop(world, ctx, npc, ctx.CurrentMs); // acorda; sair é decisão do jogador
                     Shaken(world, rules, npc, fire, ctx.CurrentTick);
                 }
                 else if (Pinned(world, npc)) continue; // preso por um poder ou no ar: não larga nada, e o fogo não espera
-                else (awake && Able(world, npc) ? movers : left).Add(body);
+                else (awake && Able(world, npc) && !Locked(world, npc) ? movers : left).Add(body);
             }
 
             if (left.Count > 0) FireRescue.Assign(world, ctx, rules, fire, left, movers, crowd, now);
@@ -136,9 +152,14 @@ internal static class FireCrew
 
         if (fire.HeatPm < rules.DangerPm) return;
         foreach (var (npc, _, _) in inside)
-            if (npc.IsAlive && npc.CurrentAction != ActionType.Travel && PlayerGround.InsideBuilding(world, npc) == building.Id.Value)
+            if (npc.IsAlive && npc.CurrentAction != ActionType.Travel && ChildCare.OnTheWayWith(world, npc) is null && PlayerGround.InsideBuilding(world, npc) == building.Id.Value)
                 Hurt(world, ctx, fire, npc, npc.Health - Harm(rules, rng));
     }
+
+    /// <summary>Quem leva esta criança já está saindo dali, ou pode sair com as próprias pernas.</summary>
+    private static bool Bears(WorldState world, Npc bearer, long building) =>
+        bearer.CurrentAction == ActionType.Travel || bearer.ControllerId is null && PlayerGround.InsideBuilding(world, bearer) == building
+            && bearer.CurrentAction != ActionType.Sleep && Able(world, bearer) && !Locked(world, bearer);
 
     internal static int Harm(FireRules rules, WorldRng rng) => rules.HarmMin + (int)(rng.NextDouble() * (rules.HarmMax - rules.HarmMin + 1));
 
@@ -147,14 +168,14 @@ internal static class FireCrew
         if (health > 0) { npc.SetHealth(health); return; }
         fire.Dead++;
         npc.SetHealth(0);
-        bool murder = fire.Author != 0 && fire.Author != npc.Id.Value;
+        bool murder = fire.Author is { } by && by != npc.Id.Value;
         NpcDeath.Apply(world, ctx, npc, murder ? WorldEventKind.Homicide : WorldEventKind.Accident, "fogo");
         if (murder) Arson.Killed(world, ctx, fire, npc);
     }
 
-    /// <summary>Anda e entende: não é criança pequena, não está caído nem de cama.</summary>
+    /// <summary>Anda e entende: não é criança pequena nem o velho que depende de quem o cuide, não está caído nem de cama.</summary>
     internal static bool Able(WorldState world, Npc npc) =>
-        npc.AgeYears(world.CurrentDate) >= 5 && !Fainting.Holds(npc) && !world.Infections.Any(i => i.Npc == npc.Id && i.Bedridden && i.EndTick > world.CurrentDate.TotalHours);
+        npc.AgeYears(world.CurrentDate) >= 5 && !Fainting.Holds(npc) && !HouseholdCare.IsDependent(world, npc.Id) && !Health.SickBehavior.IsBedridden(world, npc.Id) && !world.Infections.Any(i => i.Npc == npc.Id && i.Bedridden && i.EndTick > world.CurrentDate.TotalHours);
 
     internal static void Shaken(WorldState world, FireRules rules, Npc npc, ActiveFire fire, long hours)
     {
@@ -173,7 +194,7 @@ internal static class FireCrew
             return;
         }
 
-        bool free = !Bound(world, npc);
+        bool free = !Busy(world, npc);
         if (free) Fainting.Drop(world, ctx, npc, ctx.CurrentMs);
         var at = IndoorCell(world, npc, fire);
         npc.ExitBuilding();
@@ -183,16 +204,24 @@ internal static class FireCrew
         if (!free)
         {
             // caído: quem o levou o deixou lá fora, a cena dele segue
-            npc.MoveTo(to, ctx.CurrentTick);
+            Shift(world, npc, to, ctx.CurrentTick);
             crowd?.Away(npc);
             return;
         }
 
-        bool fights = CanFight(world, rules, npc) && fire.Crew.Count < rules.MaxCrew && !world.Fire!.Spent.Contains(npc.Id.Value);
-        npc.MoveTo(at, ctx.CurrentTick);
+        bool fights = npc.ControllerId is null && CanFight(world, rules, npc) && fire.Crew.Count < rules.MaxCrew && !world.Fire!.Spent.Contains(npc.Id.Value);
+        Shift(world, npc, at, ctx.CurrentTick);
         long arrives = Send(world, ctx, rules, fire, npc, fights ? Fight : Flee, at, to, now, 0);
         crowd?.Left(npc);
         if (fights) fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = arrives });
+    }
+
+    /// <summary>O corpo muda de lugar, e a pequena que ele leva nos braços vai com ele (#201).</summary>
+    internal static void Shift(WorldState world, Npc npc, CellCoord to, long tick)
+    {
+        var from = npc.CurrentLocation;
+        npc.MoveTo(to, tick);
+        ChildCare.Follow(world, npc, from, tick);
     }
 
     /// <summary>De que célula do chão o corpo começa a sair: a em que está; de um andar que passa da planta do térreo, a da porta.</summary>
@@ -207,8 +236,8 @@ internal static class FireCrew
     internal static long Send(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, string use, CellCoord from, CellCoord to, long now, long delayMs,
         long partner = 0, double mps = 0)
     {
-        if (from == to && partner == 0) { Hold(npc, fire, ctx.CurrentMs, rules, use, to, 0); return now; }
-        long arrives = now + 1 + delayMs + RunMs(mps > 0 ? mps : rules.RunMps, FireExit.Path(world, npc, from, to));
+        if (from == to && use is (Fight or Flee)) { Hold(npc, fire, ctx.CurrentMs, rules, use, to, 0); return now; }
+        long arrives = now + 1 + delayMs + RunMs(mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, FireExit.Path(world, npc, from, to));
         return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner);
     }
 
@@ -271,7 +300,7 @@ internal static class FireCrew
     // ---------------------------------------------------------------- quem acode
 
     internal static bool CanFight(WorldState world, FireRules rules, Npc npc) =>
-        npc.AgeYears(world.CurrentDate) is var age && age >= rules.HelperMinAge && age <= rules.HelperMaxAge && npc.Health > 30 && Able(world, npc);
+        npc.AgeYears(world.CurrentDate) is var age && age >= rules.HelperMinAge && age <= rules.HelperMaxAge && npc.Health > 30 && npc.Arms is null && !world.IsHeld(npc.Id) && Able(world, npc);
 
     private static void Muster(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building? building, FireCrowd crowd, WorldRng rng, Func<List<CellCoord>> spots, long now)
     {
@@ -299,7 +328,7 @@ internal static class FireCrew
             Fainting.Drop(world, ctx, npc, clock);
             npc.ExitBuilding();
             npc.SetFine(null);
-            if (npc.CurrentLocation != at) npc.MoveTo(at, ctx.CurrentTick); // quem viajava larga a viagem onde está
+            if (npc.CurrentLocation != at) Shift(world, npc, at, ctx.CurrentTick); // quem viajava larga a viagem onde está
             var around = spots();
             var to = around.Count > 0 ? around[(fire.Crew.Count * 5 + 3) % around.Count] : new CellCoord(fire.X, fire.Y);
             long arrives = Send(world, ctx, rules, fire, npc, Fight, at, to, now, slept ? rules.RiseSeconds * 1000L : 0);
@@ -332,10 +361,11 @@ internal static class FireCrew
     internal static void Land(WorldState world, TickContext ctx, long id, long fire, long now)
     {
         if (world.FindNpc(new NpcId(id)) is not { IsAlive: true, CurrentAction: ActionType.Travel, BodyTask: { Action: Action } task } npc || task.Units != fire) return;
-        npc.MoveTo(new CellCoord(task.CellX, task.CellY), ctx.CurrentTick);
+        Shift(world, npc, new CellCoord(task.CellX, task.CellY), ctx.CurrentTick);
         npc.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
+        if (npc.ControllerId is not null) { Free(world, npc); return; } // #1338: fora do fogo, o corpo volta a ser do jogador
         if (task.Use == FireRescue.Fetch) FireRescue.Reached(world, ctx, npc, task, now);
-        else if (task.Partner != 0) FireRescue.Outside(world, ctx, npc, task, now);
+        else if (task.Use is FireRescue.Carry or FireRescue.Carried) FireRescue.Outside(world, ctx, npc, task, now);
     }
 
     /// <summary>Quanto de calor (milésimos) a gente tira neste passo: a água da casa primeiro, depois a fonte mais perto a pé, a encanada e a
@@ -417,7 +447,7 @@ internal static class FireCrew
         if (npc.CurrentAction == ActionType.Travel)
         {
             var at = TravelPose.OnLeg(world, npc, now); // ia a caminho: para onde chegou
-            npc.MoveTo(at, world.CurrentDate.TotalHours);
+            Shift(world, npc, at, world.CurrentDate.TotalHours);
             npc.SetCurrentActionAtMs(ActionType.Idle, now);
         }
 
