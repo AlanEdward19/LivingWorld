@@ -21,7 +21,7 @@ jobs:
   gate:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # o job leva de 20 a 37 min conforme o runner (12/2026)
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v6
