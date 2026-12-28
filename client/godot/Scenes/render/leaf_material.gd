@@ -47,6 +47,15 @@ void fragment() {
 		vec4 mottle = texture(detail, vec3(at * 0.33, CLUMP));
 		col *= mix(0.74, 1.20, smoothstep(0.3, 0.7, mottle.b));
 		thin = 0.9 + (mottle.b - 0.5) * 2.0;
+#ifndef CLOSE
+		vec4 tufts = texture(detail, vec3(at * 0.8 + mottle.rg * 0.2, CLUMP)); // de longe a copa é lisa: os tufos dão a ela o volume que a malha não tem
+		float far_seen = detail_seen(dFdx(wpos), dFdy(wpos), 0.8);
+		col *= mix(1.0, mix(0.58, 1.28, smoothstep(0.38, 0.62, tufts.b)), far_seen);
+		vec3 along = normalize(vec3(-n.z, 0.0, n.x) + vec3(0.0001, 0.0, 0.0));
+		vec2 swell = (tufts.rg * 2.0 - 1.0) * 1.6 * far_seen;
+		n = normalize(n + along * swell.x + cross(n, along) * swell.y);
+		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+#endif
 		float seen = detail_seen(dFdx(wpos), dFdy(wpos), 1.9);
 		if (seen > 0.0) {
 			vec4 leaves = calm(texture(detail, vec3(at * 1.9 + mottle.rg * 0.12, CLUMP)), seen, 0.85);

@@ -25,7 +25,7 @@ void fragment() {
 	float gap = VERTEX.z - back.z / back.w;
 	float near = PROJECTION_MATRIX[3][3] > 0.5 ? 1.0 : smoothstep(clear_of_eye * 0.2, clear_of_eye, -VERTEX.z);
 	ALBEDO = tint;
-	ALPHA = strength * edge * along * mix(0.65, 1.25, dust) * smoothstep(0.0, 0.35, gap) * near;
+	ALPHA = strength * edge * along * mix(0.8, 1.15, dust) * smoothstep(0.0, 0.35, gap) * near;
 }
 """
 const SHEETS := 3 ## lâminas por janela

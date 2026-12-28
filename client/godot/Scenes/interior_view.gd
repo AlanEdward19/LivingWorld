@@ -767,7 +767,7 @@ func _apply_daylight() -> void:
 
 ## #1320: o feixe do sol pelas janelas do andar à vista. Só refaz as lâminas quando o sol anda, o andar muda ou a casa é outra.
 func shine_windows(air: Dictionary) -> void:
-	var strength: float = smoothstep(0.05, 0.5, float(air.light)) * (1.0 - smoothstep(0.45, 0.75, float(air.cover))) * 0.16 if Levels.on("rays") else 0.0
+	var strength: float = smoothstep(0.05, 0.5, float(air.light)) * (1.0 - smoothstep(0.45, 0.75, float(air.cover))) * lerpf(0.11, 0.05, float(air.golden)) if Levels.on("rays") else 0.0
 	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if eye != null and eye.global_position.y > global_position.y + (current_floor + 1) * Grid.floor_height():
 		strength = 0.0 # vista de cima, sem telhado, o feixe boiaria sobre a parede cortada

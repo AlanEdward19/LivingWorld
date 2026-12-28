@@ -1,7 +1,6 @@
 extends RefCounted
 ## #1320: a casca: sulcos em pé em volta do tronco (a volta vem do UV da malha, então não há emenda nem torção), cor própria por árvore,
-## musgo no pé e do lado da sombra, molhado e neve do motor. O tronco vive à sombra da copa: `lift` devolve a luz que o chão da mata rebate
-## nele, na cor dele, que a luz ambiente única da cena não tem como dar.
+## musgo no pé e do lado da sombra, molhado e neve do motor (a neve só pega no que olha para cima e num risco do lado do vento).
 
 const Detail := preload("res://Scenes/render/material_detail.gd")
 
@@ -23,7 +22,7 @@ void fragment() {
 	vec3 col = paint * mix(0.5, 1.0, smoothstep(-0.05, 0.6, foot));
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float rough = 0.95;
-	float snow = lw_snow * smoothstep(0.35, 0.8, n.y + n.x * 0.3);
+	float snow = lw_snow * max(smoothstep(0.35, 0.8, n.y), 0.45 * smoothstep(0.72, 0.98, n.x));
 	vec2 uv = vec2(UV.x * 3.0, wpos.y * 0.75);
 	float seen = detail_seen(dFdx(wpos), dFdy(wpos), 1.6) * detail_on;
 	if (seen > 0.0) {
@@ -35,6 +34,7 @@ void fragment() {
 		float moss = smoothstep(0.9, 0.0, foot) * smoothstep(-0.3, 0.7, -n.z) * smoothstep(0.40, 0.58, d.b);
 		col = mix(col, vec3(0.10, 0.15, 0.045), moss * 0.55 * seen);
 		rough = d.a;
+		snow *= smoothstep(0.38, 0.55, d.b + 0.3 * n.y);
 	}
 	col *= 1.0 - 0.3 * lw_wet;
 	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85);
