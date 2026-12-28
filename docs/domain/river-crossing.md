@@ -12,7 +12,7 @@ chega. Quando a volta custa caro a muita gente, a cidade ergue uma ponte, e ela 
 - Sem volta possível, o lugar **não se alcança** (`StreetRoutes.Reachable`): trabalho, descanso, passeio, compra e lote do outro lado
   deixam de ser opção.
 - Quem voa por poder passa por cima (`PowerMobility.Reaches`). A embarcação e a peça que voa ainda valem só para o vau: na água funda, a
-  rota é a mesma para todos (limite conhecido, com issue).
+  rota é a mesma para todos (#1348).
 - Se a ponte cai com alguém no caminho, a ida acaba na margem de onde a pessoa saiu e nada é cobrado.
 - O vau custa `FordExtraCellsPm` a mais por célula; no mundo com invenção vale o vau dela, para não cobrar duas vezes.
 

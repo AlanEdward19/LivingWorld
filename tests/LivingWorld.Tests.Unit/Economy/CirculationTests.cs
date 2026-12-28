@@ -29,10 +29,10 @@ public sealed class CirculationTests
     }
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(CirculationRules? circulation, ulong seed = 5, int people = 30, InitialCoinRules? coin = null,
-        LivingWorld.Domain.Population.Family.FamilyRules? family = null)
+        LivingWorld.Domain.Population.Family.FamilyRules? family = null, LivingWorld.Domain.Cities.CityLayoutRules? city = null)
     {
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family);
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family, cityLayout: city);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -90,7 +90,7 @@ public sealed class CirculationTests
             (double Price, double Wage) Run(bool loop)
             {
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
-                    family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
+                    family: ScenarioRunner.FamilyRulesWithout("Marriage"), city: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenHouses = null } }); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042); e sem a #186 (casa aberta), com que ele começa em 13 e o corte segura o salário em 1074
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);
                 clock.Run(world, (Years - Last) * 12 * Month);

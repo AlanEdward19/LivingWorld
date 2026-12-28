@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
@@ -80,6 +81,40 @@ public class RiverCrossing184Tests(ITestOutputHelper output)
         var cells = PowerMobility.TripCells(world, who, Village, Farm);
         Assert.Equal((Village, Farm), (cells[0], cells[^1]));
         Assert.Contains(cells, c => Deep(world, c));
+    }
+
+    /// <summary>#872 com a ponte: quem está no meio da ida quando ela cai acaba na margem de onde saiu, e nada do caminho é cobrado.</summary>
+    [Fact]
+    public void Who_is_on_the_way_when_the_bridge_falls_ends_where_the_trip_began_and_pays_nothing()
+    {
+        var (world, clock) = RiverVillage.Load(7, ford: false);
+        clock.Tick(world, 1000);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var farm = world.Workplaces.First(w => w.Location == Farm);
+        var who = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 20 && n.CurrentLocation.X < RiverVillage.RiverX);
+        who.Hire(farm.Id);
+        BehaviorDecisionSystem.GoToWorkNow(world, ctx, who);
+        Assert.Equal(Domain.Behavior.ActionType.Travel, who.CurrentAction);
+        var from = who.TravelOrigin; // na margem da vila
+        Assert.True(from.X < RiverVillage.RiverX);
+        long mostWay = who.ActionStartedAtMs + (who.TravelLegEndMs - who.ActionStartedAtMs) * 8 / 10;
+        while (world.CurrentDate.TotalMilliseconds < mostWay) clock.Tick(world, 200);
+        Assert.True(BehaviorDecisionSystem.RoadOf(world, who)!.Value.Here.X >= RiverVillage.RiverX); // já passou a cabeceira
+
+        var state = StreetRoutes.StateOf(world);
+        foreach (int c in Enumerable.Range(0, state.Water.Length).Where(i => state.Water[i] && state.Net[i]).ToList())
+        {
+            world.Ground!.SetPaving(c, GroundSurface.None, 0);
+            world.Ground.SetSurface(c, GroundSurface.None);
+        }
+        world.Ground!.SurfaceVersion++;
+
+        Assert.False(StreetRoutes.Reachable(world, from, Farm));
+        var road = BehaviorDecisionSystem.RoadOf(world, who)!.Value;
+        Assert.Equal((from, from), (road.From, road.Here));
+        int trips = world.Ground!.PendingTripPairs;
+        BehaviorDecisionSystem.PayRoad(world, ctx, who, road);
+        Assert.Equal(trips, world.Ground.PendingTripPairs);
     }
 
     [Fact]
