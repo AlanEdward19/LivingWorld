@@ -890,6 +890,7 @@ func reseat() -> void:
 ## #673: o quintal ou os prédios mudaram: quem trabalha confere de novo se o golpe cabe onde está.
 func use_edges(ground) -> void:
 	room.fences = ground.fences
+	room.gates = ground.gates
 	room.walls = ground.walls
 	room.forget()
 	room.posts = posts

@@ -71,7 +71,7 @@ internal sealed class PursuitPaths
     private static bool Open(WorldState world, Field field, CellCoord from, CellCoord to)
     {
         PlayerGround.Spot? At(CellCoord c) => field.Spots.TryGetValue(c, out var spot) ? spot : field.Spots[c] = PlayerGround.At(world, c, field.Floor);
-        return PlayerGround.TerrainRefusal(world, field.Floor, field.Own, from, to, At) is null;
+        return PlayerGround.GroundRefusal(world, field.Floor, field.Own, from, to, At) is null;
     }
 
     private static IEnumerable<CellCoord> Around(CellCoord cell)

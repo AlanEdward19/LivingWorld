@@ -271,6 +271,7 @@
                 "y": "number"
               }
             ],
+            "gates?": "[]",
             "street?": {
               "x": "number",
               "y": "number"

@@ -12,7 +12,7 @@ public static partial class PlayerWalk
     public readonly record struct Approached(FinePose Pose, bool Arrived, bool Blocked);
 
     /// <summary>#255: o motor leva o corpo até o ponto fino (<paramref name="toX"/>, <paramref name="toY"/>, milésimos de célula) por <paramref name="elapsedMs"/> de mundo: o
-    /// caminho é uma busca em largura pela MESMA regra do chão do passo do jogador (<see cref="PlayerGround.TerrainRefusal"/>: parede em aresta, porta, canto),
+    /// caminho é uma busca em largura pela MESMA regra do chão do passo do jogador (<see cref="PlayerGround.GroundRefusal"/>: parede em aresta, porta, canto),
     /// então passa pelas portas e nunca atravessa parede; o corpo anda do centro de uma célula ao da seguinte, à velocidade real do corpo
     /// (<see cref="SpeedMps"/>), e cada troca de célula passa por <see cref="PlayerGround.Step"/> como no andar do jogador. Determinístico: inteiros em milésimos e
     /// o tempo do mundo; a rota se refaz a cada trecho (a casa tem poucas células).</summary>
@@ -72,6 +72,10 @@ public static partial class PlayerWalk
         return new Approached(pose with { X = x, Y = y }, false, false);
     }
 
+    /// <summary>Quantas células a busca abre antes de desistir. #684: com a cerca fechada, da porta da frente ao próprio quintal se dá a volta na fileira de casas:
+    /// a célula a 9 de distância fica a 42 passos e a busca abre 4 700 (eram 4 000 no máximo).</summary>
+    private const int MaxSearchCells = 12_000;
+
     /// <summary>Busca em largura de <paramref name="from"/> a <paramref name="to"/> pela regra do chão; devolve as células depois de <paramref name="from"/> até
     /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um se parte dele, se vai a ele ou se não há outro caminho. #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.</summary>
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
@@ -97,7 +101,7 @@ public static partial class PlayerWalk
         queue.Enqueue(from);
         bool found = from == to;
         int steps = 0, level = 1; // os passos até as vizinhas da célula da vez, e quantas células deste passo ainda estão na fila
-        while (!found && queue.Count > 0 && previous.Count < 4000)
+        while (!found && queue.Count > 0 && previous.Count < MaxSearchCells)
         {
             if (level-- == 0) (steps, level) = (steps + 1, queue.Count - 1);
             var cell = queue.Dequeue();
@@ -106,7 +110,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at) is not null) continue;
                     if (skirt && floor == 0 && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
@@ -144,7 +148,7 @@ public static partial class PlayerWalk
         var seen = new HashSet<CellCoord> { from };
         var queue = new Queue<(CellCoord Cell, int Steps)>();
         queue.Enqueue((from, 0));
-        while (queue.Count > 0 && seen.Count < 4000)
+        while (queue.Count > 0 && seen.Count < MaxSearchCells)
         {
             var (cell, steps) = queue.Dequeue();
             if (++steps * cellM > maxM) return false; // a fila sai por distância: daqui em diante tudo é longe
@@ -153,7 +157,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (seen.Contains(next) || PlayerGround.TerrainRefusal(world, floor, own, cell, next, at) is not null) continue;
+                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at) is not null) continue;
                     if (next == to) return true;
                     seen.Add(next);
                     queue.Enqueue((next, steps));

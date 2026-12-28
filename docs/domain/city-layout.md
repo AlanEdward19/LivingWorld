@@ -48,7 +48,7 @@ existir). A passagem por cima tem custo próprio na rota (`OverPm`).
 
 ## Lote (`Layout/LotPlanner`, `LotProfiles`) e degraus (`PlacementPolicy`)
 Como na AD-173: oficina/mercado na principal; pobre casebre parede-meia; artesão; lavrador com quintal; centro sem quintal salvo
-remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`, cercado (#674, AD-428): entra-se nele pela casa, então rota, passeio, trilha e lavoura o contornam (`YardMap`, `StreetRoutes.Yards`; `StreetRules.OpenYards` desliga, para o controle). Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
+remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`, cercado (#674, AD-428): rota, passeio, trilha e lavoura o contornam (`YardMap`, `StreetRoutes.Yards`); a cerca é a aresta e cada cercado tem um portão só (`StreetRoutes.Gates`, `lot.gates`), no lado da rua mais perto da porta da casa: dono, vizinho e jogador só passam por ele, e de toda célula se chega à rua (#684; `StreetRules.OpenYards` desliga, para o controle). Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média

@@ -75,7 +75,7 @@ public class YardFence674WalkTests
         Assert.True(state.Bends.Count > 50, $"voltas medidas {state.Bends.Count}");
     }
 
-    /// <summary>Controle: somando o chão de dentro também no quintal, quem sai da horta pagava duas vezes até a porta.</summary>
+    /// <summary>Controle: somando o chão de dentro também no quintal, quem sai da horta pagava duas vezes até o portão (#684; antes, até a porta).</summary>
     [Fact]
     public void The_walk_from_the_yard_to_the_door_is_charged_once()
     {
@@ -88,16 +88,17 @@ public class YardFence674WalkTests
             int i = cell.Y * state.W + cell.X;
             if (state.Kind[i] == StreetRoutes.Fenced)
             {
-                int owner = state.YardOwner[i], door = state.Door[owner];
+                int owner = state.YardOwner[i], door = state.YardGate[state.YardPart[i]].Out;
                 if (door < 0) continue;
                 var front = new CellCoord(door % state.W, door / state.W);
                 if (state.Kind[door] != 0 || Math.Abs(front.X - street.X) + Math.Abs(front.Y - street.Y) < 3 || Math.Max(Math.Abs(cell.X - front.X), Math.Abs(cell.Y - front.Y)) < 2) continue;
                 yards++;
-                Assert.True(StreetRoutes.CostOf(world, cell, street).Cost > StreetRoutes.CostOf(world, front, street).Cost, $"{cell}: a rota cobra até a porta");
+                Assert.True(StreetRoutes.CostOf(world, cell, street).Cost > StreetRoutes.CostOf(world, front, street).Cost, $"{cell}: a rota cobra até o portão");
                 Assert.Equal(0, StreetRoutes.InsideCost(world, cell, street));
                 Assert.Equal(0, StreetRoutes.InsideCost(world, street, cell));
                 var home = world.Map.Cells.Select(c => c.Coord).First(c => state.Owner[c.Y * state.W + c.X] == owner);
-                Assert.Equal(0, StreetRoutes.InsideCost(world, cell, home)); // do quintal para a própria casa a rota é a de dentro
+                if (Math.Max(Math.Abs(cell.X - home.X), Math.Abs(cell.Y - home.Y)) > 1 && Math.Max(Math.Abs(front.X - home.X), Math.Abs(front.Y - home.Y)) > 1)
+                    Assert.Equal(StreetRoutes.InsideCost(world, front, home), StreetRoutes.InsideCost(world, cell, home)); // para a própria casa, só o chão de dentro dela
             }
             else if (state.Owner[i] != 0 && StreetRoutes.InsideCost(world, cell, street) > 0) houses++;
             if (yards >= 60 && houses > 0) break;

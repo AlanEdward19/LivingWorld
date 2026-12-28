@@ -6,6 +6,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Layout;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 
 namespace LivingWorld.Simulation.Players;
@@ -135,7 +136,7 @@ public static class PlayerGround
     public static Result<Unit> Step(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        if (TerrainRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor)) is { } refusal)
+        if (GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor)) is { } refusal)
             return Result<Unit>.Fail(refusal);
         if (PlayerCustody.LeaveRefusal(world, npc, to) is { } held) return Result<Unit>.Fail(held); // #165
         // AD-197u: a célula (1,5 m, 2,25 m²) comporta gente; só barra quando já está cheia (PlayerRules.CellCrowd)
@@ -148,7 +149,7 @@ public static class PlayerGround
     internal static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         int floor = FloorOf(npc);
-        return TerrainRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor));
+        return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor));
     }
 
     /// <summary>#255: a vizinha de <paramref name="from"/> aonde o corpo pode ir e que fica mais perto do rumo de <paramref name="toward"/> (empate: ordem fixa); nula se nenhuma.</summary>
@@ -169,13 +170,19 @@ public static class PlayerGround
             {
                 if (dx == 0 && dy == 0) continue;
                 var next = new CellCoord(from.X + dx, from.Y + dy);
-                if (TerrainRefusal(world, floor, npc.Interior?.Building, from, next, Lookup) is not null) continue;
+                if (GroundRefusal(world, floor, npc.Interior?.Building, from, next, Lookup) is not null) continue;
                 long d = (long)(next.X - toward.X) * (next.X - toward.X) + (long)(next.Y - toward.Y) * (next.Y - toward.Y);
                 if (d < bestDistance) { best = next; bestDistance = d; }
             }
 
         return best;
     }
+
+    /// <summary>#684: a regra do passo a pé: a parede (<see cref="TerrainRefusal"/>) e a cerca do quintal, que só se cruza pelo portão
+    /// (<see cref="StreetRoutes.FenceBetween"/>, o mesmo dado das rotas dos moradores). Conversar por cima da cerca pode: a linha de vista lê só a parede.</summary>
+    internal static string? GroundRefusal(WorldState world, int floor, BuildingId? ownBuilding, CellCoord from, CellCoord to, Func<CellCoord, Spot?> at) =>
+        TerrainRefusal(world, floor, ownBuilding, from, to, at)
+        ?? (floor == 0 && StreetRoutes.FenceBetween(world, from, to) && at(from) is null && at(to) is null ? "move: cerca do quintal (entra e sai pelo portão)" : null);
 
     /// <summary>#248: a regra do chão (sem gente) do passo de <paramref name="from"/> a <paramref name="to"/> no andar
     /// <paramref name="floor"/>; o motivo da recusa ou nulo. <paramref name="at"/> diz o prédio em cada célula nesse andar: é a MESMA regra
@@ -212,7 +219,7 @@ public static class PlayerGround
 
     /// <summary>#248: a máscara de passos ao redor de <paramref name="center"/> (janela de lado 2·<paramref name="radius"/>+1, linha a linha a partir
     /// do canto de cima à esquerda): para cada célula, um bit por vizinha (<c>(dy+1)·3+(dx+1)</c>, sem o do meio) dizendo se o passo é permitido
-    /// pela regra do chão (<see cref="TerrainRefusal"/>); a gente na célula é regra à parte (<see cref="PlayerRules.CellCrowd"/>). Uma só
+    /// pela regra do chão (<see cref="GroundRefusal"/>); a gente na célula é regra à parte (<see cref="PlayerRules.CellCrowd"/>). Uma só
     /// leitura dos prédios da janela, não uma por passo.</summary>
     public static int[] Mask(WorldState world, int floor, BuildingId? ownBuilding, CellCoord center, int radius, Npc? body = null)
     {
@@ -252,7 +259,7 @@ public static class PlayerGround
                         if (dx == 0 && dy == 0) continue;
                         var step = new CellCoord(from.X + dx, from.Y + dy);
                         if (body is not null && !PlayerCustody.KeepsIn(world, body, step)) continue; // #165: a beira da cela, para o cliente prever como a parede
-                        if (TerrainRefusal(world, floor, ownBuilding, from, step, Lookup) is null) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
+                        if (GroundRefusal(world, floor, ownBuilding, from, step, Lookup) is null) bits |= 1 << ((dy + 1) * 3 + (dx + 1));
                     }
                 mask[j * inner + i] = bits;
             }
