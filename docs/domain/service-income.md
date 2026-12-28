@@ -49,31 +49,30 @@ não têm chave. A moeda só muda de mão.
 - Morrer de fome por pobreza continua possível: nada disto cria moeda nem comida.
 
 ## Medido
-Quatro mundos, 60 meses, sementes 694, 301 a 304, 401, 402 e, declaradas antes, 501 e 502, com e sem o pacote de herói (72 rodadas de cada
-lado). Antes = `main` 7d1a3c932f.
+Quatro mundos com o pacote de herói, 60 meses, nove sementes (694, 301 a 304, 401, 402 e, declaradas antes, 501 e 502): 36 rodadas de cada
+lado, `main` 7d1a3c932f → aqui.
 
-| Mundo | Pacote | Rodadas com caixa vazio | Casas 2 meses sem renda (soma) | Fome a zero (amostras) | Vivos (média) | Empregados, ano 5 |
+| Mundo | Rodadas com caixa vazio | Fome a zero, 2 amostras seguidas | Fome a zero, 1 amostra | Vivos (média) | Casamentos | Nascimentos |
 |---|---|---|---|---|---|---|
-| Altos do Varal | sem | 9 → 0 | 171 → 7 | 715 → 115 | 73,3 → 69,3 | 6,7 → 31,3 |
-| Altos do Varal | com | 9 → 0 | 165 → 8 | 909 → 159 | 72,3 → 69,1 | 6,3 → 31,2 |
-| Bairro das Horas | sem | 9 → 0 | 144 → 1 | 777 → 110 | 76,1 → 71,0 | 10,6 → 35,0 |
-| Bairro das Horas | com | 9 → 0 | 144 → 3 | 774 → 112 | 75,6 → 72,2 | 10,4 → 34,7 |
-| Campina do Poente | sem | 9 → 0 | 166 → 9 | 1002 → 246 | 74,2 → 67,9 | 6,7 → 29,6 |
-| Campina do Poente | com | 9 → 1 | 165 → 10 | 1004 → 286 | 74,0 → 67,9 | 7,1 → 29,3 |
-| Vale da Brasa | sem | 9 → 0 | 157 → 6 | 301 → 83 | 74,9 → 69,8 | 8,1 → 33,6 |
-| Vale da Brasa | com | 9 → 0 | 157 → 4 | 442 → 88 | 73,2 → 68,0 | 8,0 → 33,1 |
+| Altos do Varal | 9 → 0 | 554 → 46 | 822 → 279 | 72,3 → 72,4 | 62 → 50 | 151 → 127 |
+| Bairro das Horas | 9 → 0 | 223 → 6 | 709 → 61 | 75,6 → 75,6 | 70 → 41 | 173 → 147 |
+| Campina do Poente | 9 → 0 | 345 → 24 | 872 → 179 | 74,0 → 70,8 | 69 → 46 | 149 → 114 |
+| Vale da Brasa | 9 → 0 | 115 → 19 | 400 → 105 | 73,2 → 75,2 | 70 → 57 | 160 → 148 |
 
-Mortes por fome: 2 → 0. Fome a zero em duas amostras seguidas: 2095 → 178.
-
-A tabela é de antes de o cargo contar como trabalho. Com ele, medido só com o pacote (36 rodadas), `main` → aqui: vivos 73,8 → 73,5,
-casamentos 271 → 194, nascimentos 633 → 536, fome em duas amostras 1237 → 95. Casa-se menos porque o costume destes mundos agora é o de hoje
-(28 e 30 anos, com renda): na `main` valia o medieval, e depois da primeira leva as moças casavam aos 18 (mediana, 5 rodadas). Aqui é aos 27.
+- Sem o pacote (12 rodadas: 694, 303 e 402): caixa vazio 12 → 1, fome em duas amostras 435 → 29, empregados no ano 5 de 8 → 30,
+  casamentos 90 → 69, nascimentos 217 → 192.
+- **Casa-se e nasce menos**: o costume destes mundos agora é o de hoje (28 e 30 anos, com renda). Na `main` valia o medieval, e depois da
+  primeira leva as moças casavam aos 18 (mediana, 5 rodadas); aqui, aos 27. Os casais do começo têm os mesmos filhos nos dois lados.
+- **Homicídios: 1 → 6** em 12.730 pessoas-ano (uns 47 por 100 mil, acima do Brasil).
 
 ## O que ainda reprova e o limite conhecido
-- O aceite de cinco anos (`HeroPackWorldsTests`) passa em 12 das 36 rodadas com pacote (na `main`, em nenhuma). A fome reprova 23 e a pobreza 2.
-- Dos 178 casos de fome da tabela, 158 são casas quebradas que esperavam a renda da semana ou a loja abrir (quase todos aposentados, avós com um neto e o
-  caixa que cria o filho só), 16 são de quem está enjoado abaixo do limite da folga e 4 são de casas com dinheiro e a despensa vazia de noite.
+- O aceite de cinco anos (`HeroPackWorldsTests`) passa em 12 das 36 rodadas (na `main`, em nenhuma). A fome reprova 23 e a pobreza 2.
+- A fome que dura fica com quem não tem emprego nem reserva: nas 12 rodadas sem pacote, 27 dos 29 casos são de moços de 15 a 22 anos ou
+  velhos de 68 a 76, com no máximo 77 moedas em casa (17 moram sós, 10 são um avô com um neto). Os outros 2 são de casas com dinheiro.
 - A aposentadoria (150 por semana) é cerca de metade do menor salário de semana cheia; no Brasil o piso é um salário mínimo (ADR-0090).
-- **O caixa do escritório acaba no sexto ano**: em oito rodadas de dez anos os empregados caem de 36 para 20 no ano 6 e 17 no ano 10.
-- Em duas rodadas do Bairro das Horas a pobreza fica em 27% das casas no 3º e no 4º mês, enquanto a casa forma poupança; depois cai.
-- Custo contra a `main`: 1,02 em tempo e 1,00 em alocação no mundo padrão; nos quatro mundos, de 0,99 a 1,01 em tempo.
+- **O caixa do escritório acaba no sexto ano**: em oito rodadas de dez anos (antes de o cargo contar como trabalho) os empregados caem de
+  36 para 20 no ano 6 e 17 no ano 10.
+- Em duas rodadas do Bairro das Horas (402 e 502) a pobreza fica em 27% das casas no 3º mês, enquanto a casa forma poupança; depois cai.
+- Custo contra a `main`: 1,00 em tempo e em alocação no mundo padrão; nos quatro mundos, de 0,99 a 1,01 em tempo e de 1,00 a 1,01 em alocação.
+- Em 2.160 horas, quatro mundos sem carreiras (medieval, Vale da Serra, moderno e o padrão) têm o mesmo hash da `main`. O `sandbox-casal`, que usa o
+  catálogo de carreiras, muda: os consertos sem chave o alcançam.
