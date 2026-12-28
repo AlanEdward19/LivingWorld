@@ -229,8 +229,11 @@ internal static class BiasMechanic
         var rules = RulesOf(world);
         if (rules.Prices != PriceSource.Belief) return false;
         KnownPrice? news = null;
-        foreach (var price in known)
+        for (int i = 0; i < known.Count; i++) // por índice: o foreach de IReadOnlyList aloca o enumerador, e isto corre a cada conversa
+        {
+            var price = known[i];
             if (price.From != hearer.Id.Value && !(news?.SeenTick >= price.SeenTick) && !(SeenAt(hearer, price.Market) >= price.SeenTick)) news = price;
+        }
         if (news is not { } told) return false;
         double error = rules.HeardPriceError * (2 * world.Rng.DrawFor("price-heard",
             unchecked((teller.Id.Value * 1_000_003L + hearer.Id.Value) * 1_000_003L + tick)) - 1);
@@ -241,7 +244,7 @@ internal static class BiasMechanic
     private static long? SeenAt(Npc npc, long market)
     {
         if (npc.Psyche?.Prices is { } known)
-            foreach (var price in known) if (price.Market == market) return price.SeenTick;
+            for (int i = 0; i < known.Count; i++) if (known[i].Market == market) return known[i].SeenTick;
         return null;
     }
 
@@ -250,7 +253,7 @@ internal static class BiasMechanic
         var psyche = npc.Psyche ?? PsycheState.Empty;
         var kept = new List<KnownPrice>(rules.PriceCapacity + 1);
         if (psyche.Prices is { } had)
-            foreach (var old in had) if (old.Market != price.Market) kept.Add(old);
+            for (int i = 0; i < had.Count; i++) if (had[i].Market != price.Market) kept.Add(had[i]);
         kept.Add(price);
         if (kept.Count > rules.PriceCapacity)
         {
