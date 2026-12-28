@@ -16,10 +16,9 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
-	float high = clamp(UV.y, 0.0, 1.0);
 	wpos = at;
 	root_at = root;
-	at.xz += vec2(sin(TIME * 0.9 + root.x * 1.7), cos(TIME * 0.7 + root.z * 1.3)) * 0.018 * (1.0 - high);
+	at.xz += vec2(sin(TIME * 0.9 + root.x * 1.7), cos(TIME * 0.7 + root.z * 1.3)) * 0.018 * clamp(0.5 + (at.y - root.y) * 0.4, 0.0, 1.0); // pela altura: lado e fundo da copa andam juntos, sem fresta
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	paint = COLOR.rgb;
 }
