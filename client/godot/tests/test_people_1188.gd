@@ -43,3 +43,16 @@ func test_new_skin_hides_the_doll_and_gives_it_back() -> void:
 	skin.step_back(true)
 	check(not skin.visible, "e sai quando o jogo pede o boneco")
 	actor.free()
+
+
+## A Vila monta dezenas de pessoas ao mesmo tempo nas linhas de trabalho: a leitura do molde não pode correr em paralelo (derrubava o jogo).
+func test_many_people_built_at_once_on_worker_threads() -> void:
+	Mold.pieces = {}; Mold.move = {}
+	var outs: Array = []
+	var jobs: Array = []
+	for i in 12:
+		outs.append({})
+		jobs.append(WorkerThreadPool.add_task(PersonSkin._work.bind({"sex": "Male", "age": 20 + i, "height_cm": 170.0, "wear": {"top": "tunic"}, "cut": "short"}, 1, outs[i])))
+	for job in jobs:
+		WorkerThreadPool.wait_for_task_completion(job)
+	check(outs.all(func(o): return o.has("built") and not o.built.body.p.is_empty()), "todas as malhas saíram")

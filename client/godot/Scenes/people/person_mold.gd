@@ -8,11 +8,17 @@ static var bones: Array = []
 static var rest: PackedVector3Array = []
 static var move: Dictionary = {} ## traço -> quanto cada osso muda de lugar
 static var pieces: Dictionary = {}
+static var _gate := Mutex.new() ## as linhas de trabalho pedem o molde ao mesmo tempo; só a primeira lê
 
 
 static func load_once() -> void:
-	if not pieces.is_empty():
-		return
+	_gate.lock()
+	if pieces.is_empty():
+		_load()
+	_gate.unlock()
+
+
+static func _load() -> void:
 	var file := FileAccess.open_compressed(PATH, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	var info: Dictionary = JSON.parse_string(file.get_buffer(file.get_32()).get_string_from_utf8())
 	var data := file.get_buffer(file.get_length() - file.get_position())
