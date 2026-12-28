@@ -36,6 +36,7 @@ bash check-docs.sh
 bash test-find-godot.sh
 bash test-client-stress.sh
 bash test-client-open.sh # #546: o alvo da abertura é a parte do jogo, sobre a do projeto vazio (Godot falso)
+bash test-ci-parts.sh # #1329: a divisão da CI em partes, a prova de que não falta teste, o que cada mudança alcança e o veredito
 bash test-close-issues.sh # o que o workflow close-issues.yml fecha, com um gh falso e um corpo de PR hostil
 bash test-gameplay-reel.sh # #591: o roteiro da gravação de gameplay e o corte do AVI (sem Godot nem GPU)
 bash test-package.sh
@@ -93,7 +94,8 @@ else
   fi
   # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.
   start unit test.sh --no-build
-  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds"
+  # #1329: até 45 min num runner; na CI, LW_SCENARIOS_PART=k/N roda só a parte k (cada parte confere que rodou a lista dela inteira).
+  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds" ${LW_SCENARIOS_PART:+--part "$LW_SCENARIOS_PART"}
   start chemistry test.sh --scenarios --no-build --filter "Baseline=ChemistrySeeds" # #177: 120 vilas × 12 anos, um runner só para elas na noite
   start integration test.sh --project integration --no-build
   start lint lint.sh --full
