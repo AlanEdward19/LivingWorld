@@ -8,6 +8,7 @@ namespace LivingWorld.Tests.Unit;
 
 public class ArchitectureTests
 {
+      // plantado: recuo errado
     [Fact]
     public void Domain_has_zero_dependency_on_any_other_project_assembly()
     {
