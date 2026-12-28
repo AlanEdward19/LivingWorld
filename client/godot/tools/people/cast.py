@@ -98,6 +98,9 @@ SHEETS += [
         npc(SIX[1], speed=.95, t=1.45, cam=1.0), npc(SIX[2], speed=2.6, running=True, t=2.7, cam=1.0), npc(TWELVE[8], use='sit', cam=.7),
         npc(SIX[2], held=dict(quantity=3, resource_id=1, name='trigo'), carried=[dict(name='trigo', quantity=6, resource_id=1)], speed=.8, t=2.9, cam=.7),
         npc(SIX[4], action=2, trade='ferreiro', t=1.05, cam=.8), npc(TWELVE[5], action=2, trade='lavrador', t=1.2, cam=.8)], frame=2.05),
+    sheet('pele', 700, 700, [dict(data=SIX[0]), dict(data=TWELVE[1])], view='face', zoom=1.7, cam=-1.0, glow=False),
+    sheet('pele_luz', 700, 700, [dict(data=SIX[0]), dict(data=TWELVE[1])], view='face', zoom=1.7, cam=-1.0, glow=True),
+    sheet('andar', 640, 400, [dict(people=[npc(d, speed=.8, t=2. + k / 15, yaw=1.1) for d in (SIX[1], TWELVE[2], TWELVE[4])], gap=1.25) for k in range(32)], frame=2.6, cols=6, cam=.0),
     sheet('caras', 330, 400, [npc(d, feel=f) for d, f in ((SIX[1], 'joy'), (SIX[1], 'anger'), (SIX[1], 'grief'), (SIX[2], 'joy'), (SIX[4], 'anger'), (SIX[5], 'grief'))], view='face', zoom=1.7, cam=.3),
 ]
 if __name__ == '__main__':

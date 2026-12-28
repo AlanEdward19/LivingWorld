@@ -177,6 +177,16 @@ func follow() -> void:
 			walk = rig.gait
 		var low := clampf((1.0 - hip_old.y / a.hip_y) / 0.35, 0.0, 1.0)
 		r.hip = Vector3(hip_old.x * _u, lerpf(hip_old.y / a.hip_y * r.hip_y, hip_old.y * _u + 0.03, low) - r.hip_y - 0.006, hip_old.z * _u)
+		if walk > 0.0: # a perna de apoio quase reta: a bacia fica na altura que as pernas desta pessoa alcançam, e não na do boneco
+			var most := (r.thigh + r.shin) * 0.988
+			var top := r.hip_y - 0.006
+			for i in 2:
+				var foot := _foot(r, i, rig, walk)
+				var gap := foot.z - r.hip.z
+				var lift := foot.y + sqrt(maxf(most * most - gap * gap, 0.04)) - r._off[Rig.THIGH_L].y
+				var h := clampf(0.5 + 0.5 * (lift - top) / 0.03, 0.0, 1.0)
+				top = lerpf(lift, top, h) - 0.03 * h * (1.0 - h)
+			r.hip.y = lerpf(r.hip.y, top - r.hip_y, walk)
 		var q := lean.get_rotation_quaternion()
 		var sway := 0.0
 		var twist := 0.0
@@ -233,6 +243,15 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	Poses.grip(r, root + 2, 0.95 if holds else grip)
 
 
+## Onde a pose do jogo pôs o tornozelo, na medida desta pessoa.
+func _foot(r: Rig, i: int, rig, walk: float) -> Vector3:
+	var s := -1.0 if i == 0 else 1.0
+	var leg: Node3D = a._legs[i]
+	var b := leg.transform.basis.orthonormalized()
+	var foot: Vector3 = leg.position + b * Vector3(0, -a.thigh, 0) + b * rig._knees[i].transform.basis * Vector3(0, -a.shin, 0)
+	return Vector3(s * r._off[Rig.THIGH_L].x * lerpf(1.08, 0.80, walk) + rig._pelvis.position.x * _u, (foot.y - Pose.ANKLE_H) * _u + r.ankle, foot.z * _u + 0.035 * (1.0 - walk) * (s if a.npc_id % 2 == 0 else -s))
+
+
 func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 	var s := -1.0 if i == 0 else 1.0
 	var root := Rig.THIGH_R if i == 0 else Rig.THIGH_L
@@ -245,12 +264,9 @@ func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 		r.rot[root + 2] = (r.rot[root] * knee).inverse() if not lying else Poses.e(0.5)
 		return
 	var knee: Basis = rig._knees[i].transform.basis
-	var foot := leg.position + b * Vector3(0, -a.thigh, 0) + b * knee * Vector3(0, -a.shin, 0)
 	var turn: Basis = (b * knee * rig._ankles[i].transform.basis).orthonormalized()
-	var hips := r._off[Rig.THIGH_L].x
 	var still := 1.0 - walk
-	var to := Vector3(s * hips * lerpf(1.08, 0.80, walk) + rig._pelvis.position.x * _u, (foot.y - Pose.ANKLE_H) * _u + r.ankle, foot.z * _u + 0.035 * still * (s if a.npc_id % 2 == 0 else -s))
-	r.reach(root, to, Vector3(0.18 * s, 0, 1))
+	r.reach(root, _foot(r, i, rig, walk), Vector3(0.18 * s, 0, 1))
 	r.rot[root + 2] = r.turn[root + 1].inverse() * turn * Poses.e(0, 0.14 * s * (0.5 + 0.5 * still), 0)
 
 

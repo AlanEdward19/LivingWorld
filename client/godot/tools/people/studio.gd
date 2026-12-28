@@ -85,6 +85,7 @@ func _sheet(s: Dictionary, out: String, we: WorldEnvironment, sun: DirectionalLi
 	var dark: bool = s.get("shape", false) # só a silhueta
 	we.environment.background_color = Color("e9e6df") if dark else Color("c4ccd0")
 	floor_node.visible = not dark
+	Figure.body_material(bool(s.get("glow", false))) # a luz por dentro da pele, para quando a #1320 a ligar
 	for i in cells.size():
 		var cell: Dictionary = cells[i]
 		var people: Array = cell.get("people", [cell])
