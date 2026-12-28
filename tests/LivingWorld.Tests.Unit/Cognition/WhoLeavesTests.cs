@@ -159,8 +159,9 @@ public class WhoLeavesTests
         Assert.True(people[0].Incarnate("jogador").IsSuccess);
         people[0].SetControlledAction(ActionType.Idle);
         clock.Run(world, 48);
-        Assert.All(people.Where(n => n.IsAlive), n => Assert.Null(n.Invitation));
-        Assert.DoesNotContain("\"Invitation\":{\"Kind\":" + (int)CustomKind.Wedding, WorldSnapshot.Serialize(world), StringComparison.Ordinal);
+        // pode haver outro convite, novo (um velório nestes dois dias); o que passou, não
+        Assert.All(people.Where(n => n.IsAlive), n => Assert.True(n.Invitation is null || n.Invitation.FromTick > now + 4, $"{n.Invitation}"));
+        Assert.DoesNotContain($"\"FromTick\":{now + 1},\"ToTick\":{now + 4}", WorldSnapshot.Serialize(world), StringComparison.Ordinal);
     }
 
     /// <summary>A proposta que o personagem conduzido ainda não respondeu sai da mesa quando não há mais quem celebrar.</summary>
