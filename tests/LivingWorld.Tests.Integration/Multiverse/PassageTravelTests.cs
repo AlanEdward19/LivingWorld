@@ -349,6 +349,23 @@ public class PassageTravelTests
         finally { Directory.Delete(directory, recursive: true); }
     }
 
+    /// <summary>#583: o hospedeiro de teste fecha como o <c>Program.cs</c>: a base do registro do jogador, que se escreve ao lado, já está inteira no disco.
+    /// Sem essa espera ela ainda se escrevia com a pasta sendo apagada, e o teste caía de vez em quando com "Directory not empty".</summary>
+    [Fact]
+    public void Closing_the_host_waits_for_the_player_log_to_reach_the_disk()
+    {
+        string directory = Directory.CreateTempSubdirectory("passagem-").FullName;
+        try
+        {
+            var host = new MultiverseHost(directory, Rules(), population: 1000); // com mil pessoas a base leva muito mais para se escrever do que o banco para fechar
+            host.Gateway.Log.BeforeCommand("mundo", host.World);
+            host.Dispose();
+            Assert.Empty(Directory.GetFiles(directory, "*.tmp"));
+            Assert.NotNull(PlayerLogStore.Read(directory, "mundo"));
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+    }
+
     /// <summary>#1167: quem cai em outro tempo não sabe que dia é até alguém dali contar, ou até viver um dia no lugar; e do que sabe das linhas, só entram
     /// a em que está, a de onde é e as de que se lembra.</summary>
     [Theory]
