@@ -298,6 +298,14 @@ public static class DefaultVillageCentury
         }
     }
 
+    /// <summary>O último <see cref="MindOutcome.TraitSpread"/> da vila, sem as outras observações do século: é o mesmo mundo.</summary>
+    public static double TraitSpreadAfterACentury(ulong seed)
+    {
+        var (world, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
+        new WorldClock(ScenarioRunner.DefaultSystems()).Run(world, CenturyYears * world.Calendar.HoursPerYear);
+        return TraitSpreadOf(world);
+    }
+
     private static double TraitSpreadOf(WorldState world)
     {
         var adults = world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) >= 18).Select(n => n.Personality).ToList();

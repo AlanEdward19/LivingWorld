@@ -1,13 +1,20 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.LongRunning.Population;
 
 /// <summary>#163: cem anos de vinte vilas com a mente completa: nenhuma some, e as mortes de fome e sede por pessoa-ano e a
-/// parte das horas em fome crítica ficam na faixa registrada (média ± 1,96 erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.</summary>
+/// parte das horas em fome crítica ficam na faixa registrada (média ± 1,96 erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.
+/// A faixa dos traços sai de <see cref="TraitSeeds"/> vilas: com vinte, o erro da própria gravação já era do tamanho da diferença que ela acusava.</summary>
 [Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
 public class MindCenturyTests
 {
-    public sealed record Band(double Mean, double Low, double High)
+    /// <summary>Quantas vilas entram na faixa dos traços: as vinte do século e mais quarenta, simuladas só ao regravar.</summary>
+    private const int TraitSeeds = 60;
+
+    /// <param name="Seeds">Quantas vilas gravaram a faixa, quando não são as do século.</param>
+    public sealed record Band(double Mean, double Low, double High, int? Seeds = null)
     {
         public bool Holds(double value) => value >= Low && value <= High;
         public override string ToString() => $"{Mean:F4} [{Low:F4}, {High:F4}]";
@@ -15,13 +22,21 @@ public class MindCenturyTests
 
     public sealed record Recorded(int Seeds, int Years, Band StarvedPerThousandPersonYears, Band HungryShare, Band WorkHoursPerAdultYear, Band TraitSpread);
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     private static double StarvedRate(DefaultVillageCentury.Run run) => 1000 * run.Mind.Starved / run.Mind.PersonYears;
 
-    private static Band BandOf(Func<DefaultVillageCentury.Run, double> measure)
+    private static Band BandOf(Func<DefaultVillageCentury.Run, double> measure) => BandOf([.. DefaultVillageCentury.Runs.Select(measure)]);
+
+    private static Band TraitBand()
     {
-        double[] values = [.. DefaultVillageCentury.Runs.Select(measure)];
+        ulong[] seeds = [.. Enumerable.Range(DefaultVillageCentury.Seeds + 1, TraitSeeds - DefaultVillageCentury.Seeds).Select(seed => (ulong)seed)];
+        double[] more = ParallelSeeds.Map(seeds, DefaultVillageCentury.TraitSpreadAfterACentury);
+        return BandOf([.. DefaultVillageCentury.Runs.Select(r => r.Mind.TraitSpread[^1]), .. more]) with { Seeds = TraitSeeds };
+    }
+
+    private static Band BandOf(double[] values)
+    {
         double mean = values.Average(), error = Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (values.Length - 1) / values.Length);
         return new Band(mean, mean - 1.96 * error, mean + 1.96 * error);
     }
@@ -31,7 +46,7 @@ public class MindCenturyTests
         string path = Path.Combine(Root(), "tests", "baselines", "mind-century.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_MIND_CENTURY") == "1")
             File.WriteAllText(path, JsonSerializer.Serialize(new Recorded(DefaultVillageCentury.Seeds, DefaultVillageCentury.CenturyYears, BandOf(StarvedRate), BandOf(r => r.Mind.HungryShare),
-                BandOf(r => r.Mind.WorkHoursPerAdultYear), BandOf(r => r.Mind.TraitSpread[^1])), Json) + "\n");
+                BandOf(r => r.Mind.WorkHoursPerAdultYear), TraitBand()), Json) + "\n");
         return JsonSerializer.Deserialize<Recorded>(File.ReadAllText(path))!;
     });
 
@@ -51,14 +66,17 @@ public class MindCenturyTests
     public void Work_hours_per_adult_year_stay_in_the_recorded_band() =>
         InBand("horas de trabalho por adulto-ano", r => r.Mind.WorkHoursPerAdultYear, Baseline.Value.WorkHoursPerAdultYear);
 
-    /// <summary>#150: a gente não fica toda igual: ao fim de cem anos o desvio dos traços está na faixa registrada e não caiu nem um décimo do
-    /// que era na fundação.</summary>
+    /// <summary>#150: a gente não fica toda igual: ao fim de cem anos o desvio dos traços está na faixa registrada.</summary>
     [Fact, Trait("Category", "Scenario")]
-    public void Personalities_stay_as_varied_after_a_century()
-    {
+    public void Personalities_stay_as_varied_after_a_century() =>
         InBand("desvio dos traços dos adultos no ano 100", r => r.Mind.TraitSpread[^1], Baseline.Value.TraitSpread);
+
+    /// <summary>#150: a exigência que não depende de gravação: cem anos depois, a vila não é menos variada do que na fundação.</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Personalities_are_no_less_varied_than_at_the_founding()
+    {
         double founded = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[0]), now = DefaultVillageCentury.Runs.Average(r => r.Mind.TraitSpread[^1]);
-        Assert.True(now >= 0.9 * founded, $"desvio dos traços: {founded:F2} na fundação, {now:F2} em cem anos");
+        Assert.True(now >= founded, $"desvio dos traços: {founded:F4} na fundação, {now:F4} em cem anos");
     }
 
     private static void InBand(string what, Func<DefaultVillageCentury.Run, double> measure, Band recorded)
