@@ -3,6 +3,7 @@ extends Node3D
 
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const PersonMesh := preload("res://Scenes/people/person_mesh.gd")
+const Poses := preload("res://Scenes/people/person_poses.gd")
 var _parts: Array = [] ## [nó, tipo, osso, lado, nível]
 static var _mats := {}
 
@@ -40,7 +41,7 @@ func build(form: Dictionary) -> void:
 				_parts.append([node, "peg", side, float(m.level)])
 			"crutch":
 				_piece(NpcMesh.lathe([Vector2(0.0, 0.0), Vector2(0.015, 0.0), Vector2(0.016, 0.5), Vector2(0.018, 1.0), Vector2(0.0, 1.0)], 10), Color("8f6b45"), node)
-				_piece(NpcMesh.lathe([Vector2(0.0, -0.10), Vector2(0.018, -0.098), Vector2(0.026, 0.0), Vector2(0.018, 0.098), Vector2(0.0, 0.10)], 10), Color("6d4b35"), node)
+				_piece(NpcMesh.lathe([Vector2(0.0, -0.065), Vector2(0.018, -0.063), Vector2(0.024, 0.0), Vector2(0.018, 0.063), Vector2(0.0, 0.065)], 10), Color("6d4b35"), node)
 				_piece(NpcMesh.lathe([Vector2(0.0, -0.065), Vector2(0.012, -0.063), Vector2(0.013, 0.0), Vector2(0.012, 0.063), Vector2(0.0, 0.065)], 8), Color("7d5a3a"), node)
 				_parts.append([node, "crutch", side, float(m.level)])
 			"hook":
@@ -72,7 +73,7 @@ func follow(rig) -> void:
 				var arm: int = rig.ARM_L if side == 0 else rig.ARM_R
 				var s := 1.0 if side == 0 else -1.0
 				var hand: Vector3 = rig.at[arm + 2] + rig.turn[arm + 2] * Vector3(0, -0.075, 0.0) * rig._scale[rig.HAND_L].y.length()
-				var top: Vector3 = rig.at[arm] + rig.turn[rig.CHEST] * Vector3(0.030 * s, -0.115, -0.01)
+				var top: Vector3 = Poses.armpit(rig, s)
 				var foot := top + (hand - top) * (top.y / maxf(top.y - hand.y, 0.05))
 				foot.y = 0.0
 				var d := top - foot

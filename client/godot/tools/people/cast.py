@@ -66,7 +66,7 @@ RACES = [
     P('m', 35, 175, dict(muscle_arms=.5), dict(jaw=.6), 'clara', 'castanho', 'castanho', 'short', KIT, beard=.4),
     P('m', 60, 132, dict(muscle_arms=.8, muscle_trunk=.7, frame=.7, fat=.6), dict(nose_wide=.8, brow=.7), 'rosada', 'ruivo', 'mel', 'swept', KIT, beard=.95, species=dict(head=1.22, leg=.84, girth=1.42, shoulders=1.12, arm=1.02, hand=1.35, foot=1.35)),
     P('m', 30, 201, dict(fat=.22, muscle_arms=.3, frame=.35), dict(jaw=.3, cheek=.8, long=.7), 'clara', 'loiro', 'verde', 'long', KIT, species=dict(head=.96, leg=1.06, girth=.86, arm=1.06, neck=1.02, ear_point=1.0, eye_tilt=.5)),
-    P('m', 34, 252, dict(muscle_arms=1., muscle_trunk=.9, frame=.9, fat=.6), dict(jaw=1., brow=1., nose_wide=.9), 'clara', 'preto', 'mel', 'crop', KIT, species=dict(head=.80, leg=.95, girth=1.16, shoulders=1.18, arm=1.12, hand=1.18, foot=1.12, jaw=.4, brow=.5)),
+    P('m', 34, 252, dict(muscle_arms=1., muscle_trunk=.9, frame=.9, fat=.6), dict(jaw=1., brow=1., nose_wide=.9), 'clara', 'preto', 'mel', 'crop', KIT, species=dict(head=1.0, leg=.95, girth=1.16, shoulders=1.18, arm=1.12, hand=1.18, foot=1.12, jaw=.4, brow=.5)),
 ]
 RACES[3]['skin'] = '#8d9a78'
 
@@ -85,7 +85,7 @@ SHEETS = [
     sheet('familia_rosto', 330, 400, full(FAMILY), view='face', zoom=1.75, cam=.35),
     sheet('corpos', 380, 640, full(BODIES), frame=2.0),
     sheet('feridos', 380, 640, full(HURT), frame=2.0, cam=.35),
-    sheet('racas', 420, 640, full(RACES), frame=2.75),
+    sheet('racas', 420, 640, [dict(npc=True, data=d, action=2, trade='ferreiro', t=.9 + .1 * i, cam=.4) for i, d in enumerate(RACES)], frame=2.75),
     sheet('racas_rosto', 330, 400, full(RACES), view='face', zoom=1.8),
 ]
 def npc(d, **k): return dict(dict(npc=True, data=d), **k)
@@ -95,8 +95,8 @@ SHEETS += [
     sheet('velha_corpo', 330, 640, [dict(old_a=i, data=d) for i, d in enumerate(SIX)], frame=2.05),
     sheet('velha_rosto', 330, 400, [dict(old_a=i, data=d) for i, d in enumerate(SIX)], view='face', zoom=1.75, cam=.45),
     sheet('poses', 420, 600, [
-        npc(SIX[1], speed=.95, t=1.45, cam=1.0), npc(SIX[2], speed=2.6, running=True, t=1.32, cam=1.0), npc(SIX[4], use='sit', cam=.7),
-        npc(SIX[2], held=dict(quantity=3, resource_id=1, name='trigo'), carried=[dict(name='trigo', quantity=6, resource_id=1)], speed=.8, t=1.2, cam=.7),
+        npc(SIX[1], speed=.95, t=1.45, cam=1.0), npc(SIX[2], speed=2.6, running=True, t=2.7, cam=1.0), npc(TWELVE[8], use='sit', cam=.7),
+        npc(SIX[2], held=dict(quantity=3, resource_id=1, name='trigo'), carried=[dict(name='trigo', quantity=6, resource_id=1)], speed=.8, t=2.9, cam=.7),
         npc(SIX[4], action=2, trade='ferreiro', t=1.05, cam=.8), npc(TWELVE[5], action=2, trade='lavrador', t=1.2, cam=.8)], frame=2.05),
     sheet('caras', 330, 400, [npc(d, feel=f) for d, f in ((SIX[1], 'joy'), (SIX[1], 'anger'), (SIX[1], 'grief'), (SIX[2], 'joy'), (SIX[4], 'anger'), (SIX[5], 'grief'))], view='face', zoom=1.7, cam=.3),
 ]

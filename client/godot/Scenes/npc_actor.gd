@@ -52,6 +52,8 @@ static var world_rate := 0.0
 static var world_share := 1.0
 const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
+var skin: PersonSkin ## #1188: a pessoa nova desenhada sobre a pose de sempre (null: o boneco)
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
 static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
 static var world_leaps := false ## #782: o tempo pula ou o relógio do mundo saltou neste quadro: só então se olha quem saltaria
@@ -202,6 +204,8 @@ func setup(id: int, p_cell: Vector2i, p_action: int, labels, p_look: Dictionary 
 	_to = position
 	_build()
 	set_action(p_action, labels)
+	if PersonSkin.on:
+		skin = PersonSkin.put_on(self, false)
 
 
 func _mat(color: Color) -> StandardMaterial3D:
@@ -754,6 +758,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	_apply_look(before)
+	if skin != null:
+		skin.due = true
 	if power != null: # #692: a forma de poder por cima do que o motor vestiu
 		power.dress()
 	if _first_person: # #538: o chapéu, o rosto e a barba refeitos agora também ficam fora da 1ª pessoa
@@ -1052,6 +1058,8 @@ func set_far(value: bool) -> void:
 	_sync_rig()
 	for limb in _arms + _legs:
 		limb.visible = not value
+	if skin != null:
+		skin.step_back(value)
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_shade_head()
@@ -1067,6 +1075,8 @@ func set_bubble(value: bool) -> void:
 		return
 	bubble = value
 	_pose_due = true
+	if skin != null:
+		skin.step_back(value)
 	_refresh_thought()
 	_sync_rig()
 	_body.visible = not value
@@ -2728,5 +2738,7 @@ func _animate(dt: float) -> void:
 		power.apply(dt)
 	if loose != null: # #1192: acaba de se levantar: do corpo solto à pose de sempre, sem estalo
 		loose.draw()
+	if skin != null: # #1188
+		skin.follow()
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

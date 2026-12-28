@@ -47,12 +47,13 @@ static func joints(form: Dictionary) -> PackedVector3Array:
 static func build(form: Dictionary, level := 0) -> Dictionary:
 	Mold.load_once()
 	var j := joints(form)
-	var body := _join(form, j, pieces_of(form), level)
-	var hair := _join(form, j, ["hair_" + String(form.cut), "beard_" + String(form.beard)], level)
+	var bands := [] # as faixas da cabeça: o cabelo assenta sob elas
+	var body := _join(form, j, pieces_of(form), level, bands)
+	var hair := _join(form, j, ["hair_" + String(form.cut), "beard_" + String(form.beard)], level, bands)
 	return {"body": body, "hair": hair, "joints": j}
 
 
-static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: int) -> Dictionary:
+static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: int, bands: Array) -> Dictionary:
 	var p := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var c := PackedColorArray()
 	var bone := PackedInt32Array(); var weight := PackedFloat32Array()
 	var tris := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
@@ -82,6 +83,9 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: 
 		if level > 0:
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
 		_tailor(form, j, String(name), a, an, col, ix)
+		if String(name).begins_with("hair_"):
+			for w in bands:
+				_flatten(w, a)
 		var base := p.size()
 		p.append_array(a); n.append_array(an); uv.append_array(m.uv.slice(0, count)); c.append_array(col)
 		bone.append_array(m.bone.slice(0, count * 4)); weight.append_array(m.weight.slice(0, count * 4))
@@ -94,6 +98,11 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, level: 
 				for i in to.size():
 					to[i] += base
 				tris[k].append_array(to)
+		if String(name) in ["head", "arms"] or String(name).begins_with("top_") or String(name).begins_with("pants"):
+			for w in _wraps(form, j, String(name)):
+				_band(w, a, m, count, p, n, uv, c, bone, weight, tris)
+				if name == "head":
+					bands.append(w)
 	for i in n.size():
 		n[i] = n[i].normalized()
 	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris}
@@ -122,21 +131,20 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 			var stop := INF if lost == INF else (UPPER * lost if lost <= 1.0 else UPPER + FORE * (lost - 1.0))
 			var sleeve := float(form.sleeve)
 			var roll := INF if not is_top or sleeve >= 1.9 else (UPPER * sleeve if sleeve <= 1.0 else UPPER + FORE * (sleeve - 1.0))
-			var wraps := []
+			# a pele do braço só existe da boca da manga para baixo: nada fura o ombro
+			var bare := -INF
 			if name == "arms":
-				for w in form.wounds:
-					if String(w.state) == "bandage" and String(w.part) in ["arm", "fore"] and (String(w.side) == "L") == (side > 0.0):
-						var mid := UPPER * 0.62 if w.part == "arm" else UPPER + FORE * 0.55
-						wraps.append(Vector2(mid - 0.055, mid + 0.055))
-				if stop < INF:
-					wraps.append(Vector2(stop - 0.10, INF))
-			if stop == INF and roll == INF and wraps.is_empty():
+				var reach := minf(sleeve, {"tee": 0.66, "smock": 1.40}.get(form.top, 2.0))
+				bare = (UPPER * reach if reach <= 1.0 else UPPER + FORE * (reach - 1.0)) - 0.05
+			if stop == INF and roll == INF and bare == -INF:
 				continue
 			for i in a.size():
 				if a[i].x * side < 0.10:
 					continue
 				var rel := a[i] - sh
 				var l := rel.dot(dir)
+				if l < bare:
+					dead[i] = 1; any = true
 				if l < 0.02 or (rel - dir * l).length() > 0.13:
 					continue
 				var axis := sh + dir * l
@@ -147,10 +155,6 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				elif l > roll - 0.034:
 					a[i] = axis + (a[i] - axis) * (1.0 + 0.10 * smoothstep(roll - 0.034, roll - 0.026, l))
 					an[i] = (an[i] + Vector3.ZERO).normalized()
-				for w: Vector2 in wraps:
-					if l > w.x and l < w.y:
-						col[i] = Color(LINEN, col[i].g, 0.0, 0.0)
-						a[i] = axis + (a[i] - axis) * 1.07
 				if l > stop - 0.05:
 					var u := clampf((l - (stop - 0.05)) / 0.05, 0.0, 1.0)
 					if l > stop:
@@ -158,22 +162,34 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 						a[i] = sh + dir * stop
 						an[i] = dir
 					else:
-						a[i] = axis + (a[i] - axis) * sqrt(maxf(1.0 - u * u, 0.0)) * (1.0 if u < 0.9 else 1.0)
+						a[i] = axis + (a[i] - axis) * sqrt(maxf(1.0 - u * u, 0.0)) * (0.85 if name == "arms" else 1.0)
 						an[i] = an[i].lerp(dir, u * u)
 	if name.begins_with("pants"): # sob a roupa de cima a calça não existe: nada fura
 		var hem: float = {"tunic": 0.585, "dress": 0.15, "smock": 0.64}.get(form.top, 0.84)
+		var hip: Vector3 = j[Mold.bones.find("thighL")]; var knee: Vector3 = j[Mold.bones.find("shinL")]
 		for i in a.size():
-			if a[i].y > hem + (0.05 if hem < 0.8 else 0.02):
+			var y := a[i].y
+			if y > hem + (0.05 if hem < 0.8 else 0.02):
 				dead[i] = 1; any = true
+			if y > hem - 0.03: # e perto da barra ela recolhe para a perna
+				var x := lerpf(hip.x, knee.x, clampf((hip.y - y) / (hip.y - knee.y), 0.0, 1.0)) * signf(a[i].x)
+				var k := lerpf(1.0, 0.80 if hem < 0.8 else 0.93, smoothstep(hem - 0.03, hem + 0.03, y))
+				a[i] = Vector3(x + (a[i].x - x) * k, y, hip.z + (a[i].z - hip.z) * k)
+	if is_top or name.begins_with("apron") or name.begins_with("belt"):
+		var extra := 0.0
+		for t in ["belly", "hips", "fatup", "preg", "old", "muscle"]:
+			extra += maxf(float(form.traits.get(t, 0.0)), 0.0)
+		if name.begins_with("top_"):
+			var low: float = {"tunic": 0.585, "dress": 0.150, "tee": 0.850, "shirt": 0.835, "smock": 0.640}[form.top]
+			for i in a.size():
+				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
+		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
+			for i in a.size():
+				a[i] += Vector3(an[i].x, 0, an[i].z) * extra * (0.0055 if name.begins_with("apron") else 0.0025)
 	if name.begins_with("pants") or name in ["boots", "shoes", "boot_top"]:
 		for side in [1.0, -1.0]:
 			var lost := _lost(form, "leg", side)
-			var wraps := []
-			for w in form.wounds:
-				if String(w.state) == "bandage" and String(w.part) in ["leg", "shin"] and (String(w.side) == "L") == (side > 0.0) and name.begins_with("pants"):
-					var mid := 0.68 if w.part == "leg" else 0.40
-					wraps.append(Vector2(mid - 0.055, mid + 0.055))
-			if lost == INF and wraps.is_empty():
+			if lost == INF:
 				continue
 			var stop := -INF if lost == INF else (lerpf(HIP_Y, KNEE_Y, lost) if lost <= 1.0 else lerpf(KNEE_Y, ANKLE_Y, lost - 1.0))
 			var hip: Vector3 = j[Mold.bones.find("thighL")]; var knee: Vector3 = j[Mold.bones.find("shinL")]; var foot: Vector3 = j[Mold.bones.find("footL")]
@@ -183,10 +199,6 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				var y := a[i].y
 				var axis := hip.lerp(knee, clampf((hip.y - y) / (hip.y - knee.y), 0.0, 1.0)) if y > knee.y else knee.lerp(foot, clampf((knee.y - y) / (knee.y - foot.y), 0.0, 1.0))
 				axis = Vector3(axis.x * side, y, axis.z)
-				for w: Vector2 in wraps:
-					if y > w.x and y < w.y:
-						col[i] = Color(LINEN, col[i].g, 0.0, 0.0)
-						a[i] = axis + (a[i] - axis) * 1.05
 				if y < stop + 0.07:
 					var u := clampf((stop + 0.07 - y) / 0.07, 0.0, 1.0)
 					if y < stop:
@@ -204,6 +216,127 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				if dead[from[i]] + dead[from[i + 1]] + dead[from[i + 2]] < 3:
 					out.append(from[i]); out.append(from[i + 1]); out.append(from[i + 2])
 			ix[k] = out
+
+
+## As faixas que esta peça leva: {base, along, side, from, to, shut, bone}: a linha do meio, o eixo e de onde a onde vai.
+static func _wraps(form: Dictionary, j: PackedVector3Array, name: String) -> Array:
+	var out := []
+	var long := float(form.sleeve) >= 1.85
+	for sign in [1.0, -1.0]:
+		var sh: Vector3 = j[Mold.bones.find("armL")]; sh.x *= sign
+		var dir := Vector3(sin(ARM) * sign, -cos(ARM), 0)
+		var lost := _lost(form, "arm", sign)
+		if name == "arms" and lost < minf(form.sleeve, {"tee": 0.66, "smock": 1.40}.get(form.top, 2.0)): # o coto coberto; sob a manga é ela que o cobre
+			var stop := UPPER * lost if lost <= 1.0 else UPPER + FORE * (lost - 1.0)
+			out.append({"base": sh, "along": dir, "from": stop - 0.105, "to": stop + 0.010, "shut": true})
+		for w in form.wounds:
+			if String(w.state) != "bandage" or (String(w.get("side", "L")) == "L") != (sign > 0.0):
+				continue
+			var part := String(w.part)
+			if part in ["arm", "fore"] and (name.begins_with("top_") if long else name == "arms"):
+				var mid := UPPER * 0.62 if part == "arm" else UPPER + FORE * 0.50
+				out.append({"base": sh, "along": dir, "from": mid - 0.058, "to": mid + 0.058, "shut": false})
+			elif part in ["leg", "shin"] and name.begins_with("pants"):
+				var a: Vector3 = j[Mold.bones.find("thighL" if part == "leg" else "shinL")]; var b: Vector3 = j[Mold.bones.find("shinL" if part == "leg" else "footL")]
+				a.x *= sign; b.x *= sign
+				var len := a.distance_to(b)
+				out.append({"base": a, "along": (b - a) / len, "from": len * (0.70 if part == "leg" else 0.10), "to": len * (0.90 if part == "leg" else 0.34), "shut": false})
+			elif part in ["head", "eye"] and name == "head":
+				var tilt: float = (0.10 if part == "head" else 0.50) * sign
+				out.append({"base": j[4] + Vector3(0, 0.138 if part == "head" else 0.106, 0.0), "along": Vector3(sin(tilt), cos(tilt), 0.10).normalized(), "from": -0.019, "to": 0.019, "shut": false, "head": true})
+	return out
+
+
+const AROUND := 18
+
+## O pano enrolado: um tubo que assenta nos pontos mais altos da peça por baixo, com a beira virada para dentro.
+static func _band(w: Dictionary, a: PackedVector3Array, m: Dictionary, count: int, p: PackedVector3Array, n: PackedVector3Array, uv: PackedVector2Array, c: PackedColorArray, bone: PackedInt32Array, weight: PackedFloat32Array, tris: Array) -> void:
+	var along: Vector3 = w.along
+	var e1 := along.cross(Vector3.BACK if absf(along.z) < 0.8 else Vector3.RIGHT).normalized()
+	var e2 := along.cross(e1)
+	var is_head: bool = w.get("head", false)
+	var far := 0.16 if is_head else 0.12
+	var t0: float = w.from; var t1: float = w.to
+	var got := [] # [ao longo, ângulo, raio, vértice]
+	for i in count:
+		var d: Vector3 = a[i] - w.base
+		var l := d.dot(along)
+		if l < t0 - 0.03 or l > t1 + 0.03:
+			continue
+		var q := Vector2(d.dot(e1), d.dot(e2))
+		if q.length() < far:
+			got.append([l, q.angle(), q.length(), i])
+	if got.is_empty():
+		return
+	var rings := 6 if is_head else 8
+	var first := p.size()
+	var radius := []
+	for r in rings:
+		var t := lerpf(t0, t1, float(r) / (rings - 1))
+		var row := PackedFloat32Array(); row.resize(AROUND)
+		var mean := 0.0; var seen := 0
+		for k in AROUND:
+			var ang := TAU * k / AROUND
+			var best := 0.0
+			for g in got:
+				if absf(g[0] - t) < 0.024 and absf(angle_difference(g[1], ang)) < 0.42:
+					best = maxf(best, g[2] * cos(angle_difference(g[1], ang) * 0.6))
+			row[k] = best
+			if best > 0.0:
+				mean += best; seen += 1
+		for k in AROUND:
+			if row[k] == 0.0:
+				row[k] = mean / maxi(seen, 1)
+		radius.append(row)
+	for r in rings:
+		var t := lerpf(t0, t1, float(r) / (rings - 1))
+		for k in AROUND:
+			var row: PackedFloat32Array = radius[r]
+			var ang := TAU * k / AROUND
+			var out := e1 * cos(ang) + e2 * sin(ang)
+			var rad: float = (row[k] * 2.0 + row[(k + 1) % AROUND] + row[k - 1]) * 0.25 + 0.0036 + 0.0008 * sin(r * 2.4 + k * 0.35)
+			if r == 0 or (r == rings - 1 and not w.shut):
+				rad -= 0.0025
+			elif w.shut:
+				rad *= sqrt(maxf(1.0 - pow(maxf((t - (t1 - 0.045)) / 0.046, 0.0), 2.0), 0.02))
+			var at: Vector3 = w.base + along * t + out * rad
+			var pick := 0; var close := INF
+			for g in got:
+				var s := absf(g[0] - t) + absf(angle_difference(g[1], ang)) * 0.03
+				if s < close:
+					close = s; pick = g[3]
+			p.append(at)
+			var tip := smoothstep(t1 - 0.04, t1, t) if w.shut else 0.0
+			n.append((out * (1.02 - tip) + along * tip).normalized())
+			uv.append(Vector2(absf(ang - PI) * 0.05, t))
+			c.append(Color(LINEN, 0.72 if r == 0 or r == rings - 1 and not w.shut else 1.0, 0.0, 0.0))
+			for q in 4:
+				bone.append(m.bone[pick * 4 + q]); weight.append(m.weight[pick * 4 + q])
+	var ix := PackedInt32Array()
+	for r in rings - 1:
+		for k in AROUND:
+			var x := first + r * AROUND + k; var y := first + r * AROUND + (k + 1) % AROUND
+			ix.append_array([x, y + AROUND, y, x, x + AROUND, y + AROUND])
+	for k in 3:
+		if k == 0 or not tris[k].is_empty():
+			tris[k].append_array(ix)
+	w["radius"] = radius[rings / 2]; w["e1"] = e1; w["e2"] = e2
+
+
+## O cabelo sob a faixa fica rente à cabeça.
+static func _flatten(w: Dictionary, a: PackedVector3Array) -> void:
+	if not w.has("radius"):
+		return
+	for i in a.size():
+		var d: Vector3 = a[i] - w.base
+		var l := d.dot(w.along)
+		if l < w.from - 0.02 or l > w.to + 0.02:
+			continue
+		var q := Vector2(d.dot(w.e1), d.dot(w.e2))
+		var room: float = w.radius[int(roundf(fposmod(q.angle(), TAU) / TAU * AROUND)) % AROUND] + 0.001
+		room += 0.02 * smoothstep(0.0, 0.02, maxf(w.from - l, l - w.to))
+		if q.length() > room:
+			a[i] -= (w.e1 * q.x + w.e2 * q.y) * (1.0 - room / q.length())
 
 
 static func _lost(form: Dictionary, limb: String, side: float) -> float:

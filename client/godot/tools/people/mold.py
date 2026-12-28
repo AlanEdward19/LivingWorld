@@ -161,7 +161,7 @@ class Skin(Part):
         f = lambda x: smin(h.f(x), h.neckf(x), .05)
         fe = lambda x: np.minimum(f(x), h.ear(x))
         ph = (p - HO) / HH
-        ao = np.concatenate([occlusion(fe, ph[:R * C], n[:R * C], .10, .85), np.concatenate([np.concatenate([np.full(len(a), .62), np.full(len(b), .16)]) for _, _, _, a, b in q.rims])])
+        ao = np.concatenate([occlusion(fe, ph[:R * C], n[:R * C], .10, .85), np.concatenate([np.concatenate([np.full(len(a), .80), np.full(len(b), .46 if d < 2 else .16)]) for _, _, d, a, b in q.rims])])
         under = ss(-.03, -.30, ph[:, 1])
         ao = ao * (1 - .15 * under)
         c = np.stack([np.full(len(p), PARTS['face'] / 16), ao, 0 * ao, 0 * ao], -1)
@@ -185,8 +185,9 @@ class Skin(Part):
         L, U, m0, m1 = q.rows
         for a, b, on in ((L, U, h.open), (m0, m1, q.mouth)):
             i, k = a * q.C + np.arange(q.C)[~on], b * q.C + np.arange(q.C)[~on]
+            near = ln(p[i] - p[k]) < .0012; i, k = i[near], k[near]
             n[i] = n[k] = unit(n[i] + n[k])
-            far = np.abs(q.h.th[i % q.C]) > .62  # longe do olho e da boca a pele não tem vinco
+            far = np.abs(q.h.th[i % q.C]) > (.62 if a == L else .28)  # longe do olho e da boca a pele não tem vinco
             i, k = i[far], k[far]
             n[i] = n[k] = unit(n[i - q.C] + n[k + q.C])
         # o polo e a emenda da folha
@@ -207,7 +208,8 @@ class Skin(Part):
             W[:] = W * (1 - k)[:, None]
             W[:, B[name]] += k
         ly = h.mouth_line(x)
-        jaw = ss(.012, -.004, y - ly) * ss(-.24, -.05, y) * ss(-.02, .13, z) * ss(.27, .17, x)
+        soft = 1 + 5 * ss(h.mw, .20, x)  # longe da boca o queixo puxa a bochecha aos poucos
+        jaw = ss(.012 * soft, -.004 * soft, y - ly) * ss(-.24, -.05, y) * ss(-.02, .13, z) * ss(.27, .17, x)
         # as beiras da boca seguem o lábio delas
         idx = {}
         for row, g, d, a, b in q.rims:
@@ -294,6 +296,14 @@ class Net(Part):
             a0 = project(f0, q.p0, 8, .03)
             a1 = project(f1, a0 + q.W0 @ dJ, 12, .03)
             for end, end0, ring in zip(q.ends(b), q.ends(Body()), q.rings): a0, a1 = q.level(f0, a0, ring, end0), q.level(f1, a1, ring, end)
+            if hasattr(q, 'low'):  # da cintura para baixo o pano só alarga: a altura de cada ponto não muda
+                y = (q.p0 + q.W0 @ dJ)[:, 1]
+                k = ss(q.low + .06, q.low - .02, q.p0[:, 1])[:, None]
+                h = (a0 + q.W0 @ dJ).astype(F)
+                for _ in range(14):
+                    g = grad(f1, h, .006); g[:, 1] = 0
+                    h = h - unit(g) * np.clip(f1(h) / np.maximum(ln(g), .5), -.03, .03)[:, None]
+                a1 = (a1 * (1 - k) + h * k).astype(F)
             return (q.p0 + a1 - a0).astype(F), unit(q.n0 + grad(f1, a1, .006) - grad(f0, a0, .006)).astype(F)
         for end, ring in zip(q.ends(b), q.rings): p = q.level(f, p, ring, end)
         return p, grad(f, p, .003)
@@ -364,12 +374,13 @@ class Top(Net):
         h = Wear.KINDS[kind]['hem']
         q.box = ((-.66, h - .06, -.34 if h < .3 else -.26), (.66, 1.50, .34 if h < .3 else .28))
         q.step = .0205 if h < .3 else .018
+        q.low = .96 if h < .8 else h + .07
     def around(q, b): return everything(q.kind)(b)
     def field(q, b):
         w = Wear(q.kind, b, open=.045)
         return lambda p: w.f3(p, hole=False)
     def plain(q, b):
-        w = Wear(q.kind, b, open=.045); w.fold = 0
+        w = Wear(q.kind, b, open=.40); w.fold = 0  # sem fundo por perto: o ponto da barra anda para o lado, não para baixo
         return lambda p: w.f3(p, hole=False)
     def ends(q, b):
         c, d = Wear(q.kind, b).cut()
@@ -396,7 +407,7 @@ class Top(Net):
         spine(W0, y)
         for S, m in (('L', p[:, 0] > 0), ('R', p[:, 0] <= 0)): W[:, B['clav' + S]] += r * clav * m
         W += W0 * (r * (1 - clav) * (1 - leg))[:, None]
-        leg_weights(W, b, p, r * leg, .13 if hem < .8 else .045, .62)
+        leg_weights(W, b, p, r * leg, .19 if hem < .8 else .045, .62)
         arm_weights(W, b, p, a)
         return W
     def uvs(q, p, b):
@@ -410,6 +421,7 @@ class Top(Net):
         y = p[:, 1]
         k = Wear.KINDS[q.kind]
         torso = a < .5
+        c[:, 1] = np.maximum(c[:, 1], .58)
         drop = ss(1.0, k['hem'], y) if k['hem'] < .8 else .25 * ss(1.15, .9, y)
         c[:, 2] = np.where(torso, .15 + .85 * drop, .10)
         crush = np.where(torso, .25 + .55 * np.exp(-((y - (k['belt'] or 1.03) - .03) / .07) ** 2) + .3 * ss(1.24, 1.36, y), .35 + .65 * np.exp(-((s - UPPER) / .09) ** 2))

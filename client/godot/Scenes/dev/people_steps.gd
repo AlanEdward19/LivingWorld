@@ -1,0 +1,126 @@
+extends RefCounted
+## #1188 (só captura): `gente:espera` aguarda as pessoas à vista ficarem prontas; `gente:cena,<pasta>,<rótulo>` para o relógio e fotografa as duas
+## vistas da rua com mais gente, à altura dos olhos, com as pessoas novas e com o boneco; `gente:perto,<pasta>,<rótulo>` a conversa mais próxima.
+const Skin := preload("res://Scenes/people/person_skin.gd")
+
+
+static func run(app: Node, arg: String) -> void:
+	var a := arg.split(",")
+	if a[0] == "espera":
+		await _wait(app)
+		return
+	if a[0] == "liga": # `gente:liga,0|1`: na mesma cena, o boneco ou as pessoas novas (a medida pareada)
+		Skin.paused = a[1] == "0"
+		for n in app.world_view.npc_nodes.values():
+			if n.skin != null:
+				n.skin.step_back(Skin.paused)
+		await app.get_tree().create_timer(1.0).timeout
+		return
+	for n in app.find_children("*", "CanvasLayer", true, false) + app.find_children("*", "Label3D", true, false):
+		n.visible = false
+	app.world_view.process_mode = Node.PROCESS_MODE_DISABLED
+	app.rig.process_mode = Node.PROCESS_MODE_DISABLED
+	var cam: Camera3D = app.get_viewport().get_camera_3d()
+	var all: Array = app.world_view.npc_nodes.values().filter(func(n): return n.visible and n.is_inside_tree())
+	cam.fov = 42.0
+	var views := _views(app, cam, all) if a[0] == "cena" else _close(all)
+	for k in views.size():
+		cam.global_transform = views[k]
+		var near := all.filter(func(n): return n.global_position.distance_to(cam.global_position) < 40.0)
+		for n in near:
+			if a[0] == "perto" or n.global_position.distance_to(cam.global_position) < 8.0:
+				n.set_detail(true)
+			n.set_far(false)
+			n.animate(0.6)
+			if n.skin == null:
+				n.skin = Skin.put_on(n, false)
+			n.skin.refit(0 if n.global_position.distance_to(cam.global_position) < 14.0 else 1, true)
+			n.animate(0.02)
+			for l in n.find_children("*", "Label3D", true, false): l.visible = false
+			if n._bubble != null: n._bubble.visible = false
+		await _photo(app, "%s/%s-%s%d-nova.png" % [a[1], a[0], a[2], k + 1])
+		for n in near:
+			n.skin.step_back(true)
+		await _photo(app, "%s/%s-%s%d-antes.png" % [a[1], a[0], a[2], k + 1])
+		for n in near:
+			n.skin.sync()
+
+
+static func _wait(app: Node) -> void:
+	var t := 0.0
+	while t < 60.0:
+		await app.get_tree().create_timer(0.5).timeout
+		t += 0.5
+		if app.world_view.npc_nodes.values().all(func(n): return n.skin == null or n.skin._job < 0):
+			break
+	var ready: int = app.world_view.npc_nodes.values().filter(func(n): return n.skin != null and n.skin.fig != null).size()
+	print("gente: prontas=", ready, " de ", app.world_view.npc_nodes.size(), " em ", t, " s; memoria estatica MB=", snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1), " video MB=", snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.1))
+
+
+## Vistas em que mais gente aparece sem parede na frente e com casa ao fundo.
+static func _views(app: Node, cam: Camera3D, all: Array) -> Array:
+	var homes: Array = app.store.buildings.values().map(func(b):
+		var c = b.get("cell")
+		return Vector3(c.x, 0, c.y) if c is Vector2i or c is Vector2 else Vector3(c[0], 0, c[1]) if c is Array else Vector3(c.get("x", 0), 0, c.get("y", 0)))
+	var found := []
+	for n in all:
+		var c: Vector3 = n.global_position
+		if not homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 10.0) or homes.any(func(h): return Vector2(h.x - c.x, h.z - c.z).length() < 1.6):
+			continue
+		for d in 12:
+			var eye := c + Vector3(sin(d * PI / 6), 0, cos(d * PI / 6)) * 3.6 + Vector3.UP * 1.05
+			if homes.any(func(h): return Vector2(h.x - eye.x, h.z - eye.z).length() < 2.6):
+				continue
+			var view := Transform3D(Basis(), eye).looking_at(c + Vector3.UP * 0.62)
+			var score := 0.0
+			for o in all:
+				var to: Vector3 = o.global_position - eye
+				var l := to.length()
+				if l < 1.6:
+					score -= 3.0
+				elif l < 12.0 and to.normalized().dot(-view.basis.z) > 0.86 and not homes.any(func(h): return Geometry3D.get_closest_point_to_segment(h + Vector3.UP * 0.6, eye, o.global_position + Vector3.UP * 0.6).distance_to(h + Vector3.UP * 0.6) < 1.6):
+					score += (1.5 if o.global_basis.z.dot(-to) > 0.0 else 0.5) * clampf(8.0 / l, 0.4, 2.0)
+			score += minf(homes.filter(func(h): return h.distance_to(eye) < 22.0 and (h - eye).normalized().dot(-view.basis.z) > 0.9).size(), 3.0)
+			found.append([score, view, c])
+	found.sort_custom(func(x, y): return x[0] > y[0])
+	var out := []
+	var at := []
+	for f in found:
+		if out.size() < 4 and at.all(func(c): return c.distance_to(f[2]) > 6.0):
+			out.append(f[1]); at.append(f[2])
+	print("gente: vistas=", out.size(), " de ", all.size(), " pessoas; notas=", found.slice(0, 3).map(func(f): return snappedf(f[0], 0.1)))
+	return out
+
+
+## De perto: duas pessoas paradas, viradas uma para a outra, a câmera por cima do ombro de uma.
+static func _close(all: Array) -> Array:
+	var pairs := []
+	for x in all:
+		for y in all:
+			if x.npc_id < y.npc_id and float(x.spec.get("age", 0)) > 15.0 and float(y.spec.get("age", 0)) > 15.0:
+				pairs.append([x.global_position.distance_to(y.global_position), x, y])
+	pairs.sort_custom(func(p, q): return p[0] < q[0])
+	var out := []
+	for p in pairs.slice(0, 2):
+		var x = p[1]; var y = p[2]
+		var way: Vector3 = (y.global_position - x.global_position) * Vector3(1, 0, 1)
+		way = way.normalized() if way.length() > 0.05 else Vector3.BACK
+		y.global_position = x.global_position + way * 0.78
+		x.rotation.y = atan2(way.x, way.z); y.rotation.y = atan2(-way.x, -way.z)
+		for n in [x, y]:
+			n.set_action(3, null)
+			n.face_point = (y if n == x else x).position
+			n.rest_yaw = n.rotation.y
+		var side := way.cross(Vector3.UP)
+		var mid: Vector3 = (x.global_position + y.global_position) * 0.5 + Vector3.UP * 0.92
+		out.append(Transform3D(Basis(), mid + side * 1.05 - way * 0.30 + Vector3.UP * 0.06).looking_at(mid + way * 0.06))
+		out.append(Transform3D(Basis(), x.global_position - way * 0.42 + side * 0.24 + Vector3.UP * 1.10).looking_at(y.global_position + Vector3.UP * 0.95))
+	return out
+
+
+static func _photo(app: Node, path: String) -> void:
+	for k in 10:
+		await app.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	app.get_viewport().get_texture().get_image().save_png(path)
+	print("gente foto ", path)

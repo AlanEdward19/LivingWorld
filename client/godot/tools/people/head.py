@@ -17,13 +17,13 @@ class Head:
         y = q.young = max(G['child'], G['baby'])
         b = G['baby']
         q.ex = .137 + .013 * G['eye_sep'] + .004 * y
-        q.ey = .497 - .050 * y - .020 * b
+        q.ey = .497 - .047 * y - .012 * b
         q.ez = .262 - .004 * y
         q.eye = 1 + .12 * G['eye_big'] + .12 * y + .05 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['old']
         q.tilt = .07 + .16 * G['eye_tilt'] + .05 * G['fem'] - .10 * G['old']
         q.my = .222 + .008 * G['fem'] - .004 * y  # a altura da boca
-        q.mw = .095 * (1 + .14 * G['mouth_w'] - .06 * y + .04 * G['masc'] - .02 * G['fem'])
-        q.nb = .335 + .006 * G['fem'] - .020 * G['nose_l'] - .004 * G['masc'] + .008 * y - .010 * G['old']  # a base do nariz
+        q.mw = .095 * (1 + .14 * G['mouth_w'] - .13 * y + .04 * G['masc'] - .02 * G['fem'])
+        q.nb = .335 + .006 * G['fem'] - .020 * G['nose_l'] - .004 * G['masc'] + .004 * y + .004 * b - .010 * G['old']  # a base do nariz
 
     # ---- o campo
     def skull(q, p):
@@ -70,17 +70,17 @@ class Head:
         yo, m, f = q.young, G['masc'], G['fem']
         ax = np.abs(p[:, 0])
         pm = np.stack([ax, p[:, 1], p[:, 2]], -1)
-        out = (.074 + .020 * G['nose_out'] + .008 * m - .010 * f - .030 * yo - .010 * G['baby'] + .006 * G['old'])
+        out = (.074 + .020 * G['nose_out'] + .008 * m - .010 * f - .038 * yo - .008 * G['baby'] + .006 * G['old'])
         wd = 1 + .20 * G['nose_w'] + .06 * m - .08 * f + .04 * yo
         yb = q.nb
-        bridge = .338 + .008 * m - .006 * yo + .006 * G['nose_out']
-        mid = np.array([0, (yb + .545) / 2 + .01, (bridge + .338 + out) / 2 + .013 * G['nose_hump'] + .002])
-        top = np.array([0, .552, bridge - .004])
+        bridge = .338 + .008 * m - .022 * yo - .006 * G['baby'] + .006 * G['nose_out']
+        mid = np.array([0, (yb + .545 - .045 * yo) / 2 + .01, (bridge + .338 + out) / 2 + .013 * G['nose_hump'] + .002])
+        top = np.array([0, .552 - .045 * yo, bridge - .004])
         tip = np.array([0, yb + .034 + .006 * yo, .336 + out])
         r0, r1, r2 = .023 * (.7 + .3 * wd), .027 * (.6 + .4 * wd), .036 * (.5 + .5 * wd)
         b = smin(cone(p, top, mid, r0, r1), cone(p, mid, tip, r1, r2), .02)
         b = smin(b, ell(pm, (.046 * wd, yb + .022, .336 + out * .42), (.024 * (.7 + .3 * wd), .023, .038)), .024)
-        b = smin(b, cone(p, (0, .50, .325), (0, yb + .030, .330 + out * .35), .028, .042 * (.6 + .4 * wd)), .020)  # o corpo do nariz, até o rosto
+        b = smin(b, cone(p, (0, .50 - .045 * yo, .325 - .012 * yo), (0, yb + .030, .330 + out * .35), .028, .042 * (.6 + .4 * wd)), .020)  # o corpo do nariz, até o rosto
         b = smin(b, cone(p, (0, yb + .010, .340 + out * .72), (0, yb - .006, .345), .012, .014), .016)  # o septo
         d = smin(d, b, .050)
         return smax(d, -ell(pm, (.021 * wd, yb + .002, .340 + out * .50), (.0100 * wd, .008, .016)), .012)
@@ -88,7 +88,7 @@ class Head:
     def mouth_line(q, ax):
         """a linha entre os lábios: o arco do lábio de cima e os cantos"""
         t = np.clip(ax / q.mw, 0, 1.3)
-        return q.my + .0045 * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['old'])
+        return q.my + .0045 * np.cos(np.pi * np.clip(t * 1.5, 0, 1)) * (t < .67) - .004 * (1 - 1.6 * q.young) * (t >= .67) + .001 * np.clip(t - .67, 0, .7) * (1 - 6. * q.g['old'])
 
     def lips(q, p, d):
         G = q.g
@@ -187,8 +187,13 @@ class Head:
         R += [('br0', np.full(n, .592), None), ('brow', np.full(n, .617), None), ('br1', np.full(n, .645), None), ('', np.full(n, .690), None), ('top', np.full(n, .735), None)]
         Y = np.array([r[1] for r in R])
         k = len(R)
+        # longe da boca e do nariz as linhas de baixo do olho se espalham por igual: sem degrau de luz na bochecha
+        iL = [r[0] for r in R].index('L')
+        cheek = ss(np.radians(17), np.radians(36), at)
+        t = np.linspace(0, 1, iL + 1)[:, None]
+        Y[:iL + 1] = mix(Y[:iL + 1], J + (Lo - J) * t, cheek)
         even = J + (0.735 - J) * (np.linspace(0, 1, k)[:, None])
-        Y = mix(Y, even, side)
+        Y = mix(Y, even, ss(np.radians(39), np.radians(66), at))
         Y = np.maximum.accumulate(Y + np.arange(k)[:, None] * 1e-5, 0)
         pts = []
         dirs = np.stack([np.sin(th), 0 * th, np.cos(th)], -1)

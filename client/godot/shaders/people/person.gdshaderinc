@@ -18,8 +18,10 @@ uniform sampler2D cloth_folds : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cloth_weave : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float skin_glow = 0.35;
 varying float side;
+varying flat int part;
 
 void vertex() {
+	part = int(COLOR.r * 16.0 + 0.5); // sem misturar uma peça com a outra
 	side = VERTEX.x;
 }
 
@@ -36,7 +38,6 @@ vec3 bent(vec3 n, vec3 v, vec2 uv, vec2 slope) {
 float noise_at(vec2 uv) { return texture(cloth_weave, uv).a; }
 
 void fragment() {
-	int part = int(COLOR.r * 16.0 + 0.5);
 	float gap = COLOR.g;
 	vec3 c = skin_tone.rgb;
 	float rough = 0.52, spec = 0.38;
@@ -61,11 +62,11 @@ void fragment() {
 			rough = mix(rough, 0.40, a.r);
 			// cabelo que nasce: couro, barba e sobrancelha
 			float line = 0.5 + marks2.z * 0.34;
-			float scalp = smoothstep(line - 0.10, line + 0.14, a.a);
+			float scalp = smoothstep(line - 0.14, line + 0.20, a.a) * (1.0 - 0.90 * smoothstep(0.6, 1.0, marks2.z));
 			c = mix(c, hair_tone.rgb * 0.50, scalp * 0.93);
 			float stub = smoothstep(1.02 - marks.w * 0.95, 1.30 - marks.w * 0.70, a.b + 0.18 * marks.w);
 			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb, 0.75), stub * min(marks.w * 2.6, 0.92));
-			float br = smoothstep(1.0 - marks2.x * 0.72, 1.22 - marks2.x * 0.55, a.g);
+			float br = smoothstep(0.90 - marks2.x * 0.72, 1.28 - marks2.x * 0.55, a.g);
 			c = mix(c, hair_tone.rgb * 0.85, br * 0.90);
 			rough = mix(rough, 0.72, max(scalp, max(stub, br)));
 			c = mix(c, vec3(0.065, 0.040, 0.034), b.a * 0.90);
@@ -91,7 +92,7 @@ void fragment() {
 	} else if (part == 2) {
 		vec2 e = (UV - 0.5) * 2.0;
 		float r = length(e);
-		vec3 white = vec3(0.62, 0.575, 0.535) * (1.0 - 0.42 * smoothstep(0.50, 1.0, abs(e.x)));
+		vec3 white = vec3(0.52, 0.48, 0.445) * (1.0 - 0.42 * smoothstep(0.50, 1.0, abs(e.x)));
 		float iris = smoothstep(0.575, 0.535, r);
 		float a = atan(e.y, e.x);
 		vec3 ir = eye_tone.rgb * (0.75 + 0.55 * smoothstep(0.15, 0.42, r) + 0.22 * sin(a * 23.0 + 3.0 * sin(a * 7.0)) * smoothstep(0.2, 0.3, r));

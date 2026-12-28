@@ -17,11 +17,12 @@ static func stand(r: Rig, form: Dictionary, way := 0.6, breath := 0.0) -> void:
 	r.rot[Rig.PELVIS] = e(0.02, 0.05 * way, 0.055 * way)
 	r.rot[Rig.WAIST] = e(stoop * 0.30, -0.03 * way, -0.060 * way)
 	r.rot[Rig.CHEST] = e(stoop * 0.55 - 0.03 + 0.012 * breath, -0.06 * way, -0.035 * way)
-	r.rot[Rig.NECK] = e(0.10 + stoop * 0.15, 0.0, 0.015 * way)
-	r.rot[Rig.HEAD] = e(-0.10 - stoop * 0.85, 0.03 * way, 0.025 * way)
+	r.rot[Rig.NECK] = e(0.04 - stoop * 0.36, 0.0, 0.015 * way)
+	r.rot[Rig.HEAD] = e(-0.04 - stoop * 0.36, 0.03 * way, 0.025 * way)
 	arms_down(r, form, way)
 	r.apply(false)
 	feet(r, Vector3(hips * 1.12, r.ankle, 0.015 + 0.055 * maxf(-way, 0.0)), Vector3(-hips * 1.12, r.ankle, 0.015 + 0.055 * maxf(way, 0.0)), 0.16)
+	crutch(r, form)
 
 
 static func arms_down(r: Rig, form: Dictionary, way := 0.0) -> void:
@@ -35,6 +36,24 @@ static func arms_down(r: Rig, form: Dictionary, way := 0.0) -> void:
 		r.rot[i + 1] = e(-0.24 - 0.05 * way * s, 0.0, -open * 0.35 * s)
 		r.rot[i + 2] = e(0.0, 0.18 * s, -0.03 * s)
 		grip(r, i + 2, 0.12)
+
+
+## Quem anda de muleta apoia a axila e a mão nela; ela pisa no lugar do pé que falta.
+static func crutch(r: Rig, form: Dictionary, forward := 0.10) -> void:
+	for m in form.missing:
+		if String(m.get("aid", "")) != "crutch":
+			continue
+		var s := 1.0 if String(m.side) == "L" else -1.0
+		var root := Rig.ARM_L if s > 0.0 else Rig.ARM_R
+		var top := armpit(r, s)
+		var foot := Vector3(top.x + 0.10 * s, 0.0, forward)
+		r.reach(root, top.lerp(foot, 0.33) + Vector3(0.018 * s, 0.05, -0.02), Vector3(0.75 * s, 0.0, -1.0))
+		r.rot[root + 2] = r.turn[root + 1].inverse() * e(-0.35, 0.5 * s, 0)
+		grip(r, root + 2, 0.85)
+
+
+static func armpit(r: Rig, s: float) -> Vector3:
+	return r.at[Rig.ARM_L if s > 0.0 else Rig.ARM_R] + r.turn[Rig.CHEST] * Vector3(0.004 * s, -0.128, 0.0) * r._scale[Rig.CHEST].y.length()
 
 
 ## Fecha os dedos: 0 = solta, 1 = punho em volta de um cabo.

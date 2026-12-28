@@ -15,7 +15,8 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	holder.add_child(a)
 	var age := int(d.age)
 	a.setup(int(p.get("id", 1000)), Vector2i.ZERO, 5, null, {})
-	a.near_detail = true
+	a.position = Vector3.ZERO
+	a._from = Vector3.ZERO; a._to = Vector3.ZERO
 	a.apply_observable({"name": "P", "sex": d.sex, "age": age, "stage": "Child" if age < 13 else ("Elder" if age >= 60 else "Adult"), "profession_id": 1, "profession_name": String(p.get("trade", "")),
 		"height_cm": float(d.get("height_cm", 0.0)), "growth": 1.0, "pregnancy": float(d.get("pregnancy", 0.0)), "dominant": String(p.get("feel", "")), "held": p.get("held", {}), "carried": p.get("carried", [])})
 	a._skin_color = d.skin
@@ -44,6 +45,7 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	else:
 		for k in int(float(p.get("t", 1.2)) / dt):
 			a.advance(dt)
+		holder.position -= holder.basis * a.position
 	if p.get("new", true):
 		a.look = a.look.duplicate()
 		a.look["person"] = d

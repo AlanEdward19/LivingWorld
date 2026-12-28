@@ -21,27 +21,27 @@ def hat(v): return v / max(np.linalg.norm(v), 1e-9)
 class Style:
     """comprimento e volume por região, direção do penteado e jeito do fio"""
     def __init__(q, **k):
-        q.k = dict(len=.20, vol=.030, width=.075, part=None, comb='side', wave=0., curl=0., strip=0, layers=3, dens=1., gravity=.9, lift=.5, fringe=None, back=None, side_len=None, tex=0, low=.13, segs=6, frizz=0.)
+        q.k = dict(len=.20, vol=.030, width=.075, part=None, comb='side', wave=0., curl=0., strip=0, layers=3, dens=1., gravity=.9, lift=.5, fringe=None, back=None, side_len=None, tex=0, low=.13, segs=6, frizz=0., shell=None)
         q.k.update(k)
 
 
 STYLES = dict(
-    short=Style(len=.24, side_len=.13, back=.17, vol=.040, comb='side', width=.080, lift=.9, layers=3, low=.16),
-    crop=Style(len=.13, side_len=.075, back=.09, vol=.022, comb='fwd', width=.062, lift=.7, layers=3, low=.17),
-    messy=Style(len=.30, side_len=.22, back=.24, vol=.052, comb='side', width=.078, wave=.6, lift=1.1, layers=4, tex=1, low=.13),
-    swept=Style(len=.40, side_len=.30, back=.34, vol=.045, comb='back', width=.080, wave=.25, lift=.9, layers=3, tex=1, low=.10),
-    curly=Style(len=.26, side_len=.18, back=.20, vol=.070, comb='out', width=.085, curl=1., lift=1.2, layers=4, tex=2, low=.13),
-    afro=Style(len=.20, side_len=.15, back=.17, vol=.115, comb='out', width=.105, curl=2., lift=2.4, layers=5, tex=3, low=.12, gravity=.1),
-    fringe=Style(len=.34, side_len=.30, back=.30, vol=.032, comb='down', width=.078, fringe=.25, lift=.6, layers=3, low=.08),
-    bob=Style(len=.62, side_len=.56, back=.50, vol=.045, comb='down', part=.05, width=.090, wave=.15, lift=.6, layers=3, low=.05, segs=7),
-    long=Style(len=1.60, side_len=1.50, back=1.35, vol=.040, comb='down', part=-.04, width=.100, wave=.35, lift=.5, layers=3, tex=0, low=.05, segs=10),
-    wavy=Style(len=1.30, side_len=1.22, back=1.10, vol=.058, comb='down', part=.06, width=.105, wave=1., lift=.7, layers=4, tex=1, low=.05, segs=10),
-    curls=Style(len=.72, side_len=.70, back=.72, vol=.095, comb='down', part=.0, width=.100, curl=1.2, lift=1.2, layers=4, tex=2, low=.05, segs=9),
+    short=Style(len=.24, side_len=.13, back=.17, vol=.030, comb='side', width=.066, lift=.9, layers=3, low=.16, dens=1.35),
+    crop=Style(len=.13, side_len=.075, back=.09, vol=.022, comb='fwd', width=.048, lift=.7, layers=3, low=.17, dens=1.4),
+    messy=Style(len=.30, side_len=.22, back=.24, vol=.038, comb='side', width=.066, wave=.6, lift=1.1, layers=4, tex=1, low=.13, dens=1.2),
+    swept=Style(len=.40, side_len=.30, back=.34, vol=.034, comb='back', width=.080, wave=.25, lift=.9, layers=3, tex=1, low=.10),
+    curly=Style(len=.26, side_len=.18, back=.20, vol=.070, comb='out', width=.085, curl=1.1, lift=.8, layers=4, tex=2, low=.13, shell=.030),
+    afro=Style(len=.105, side_len=.095, back=.10, vol=.030, comb='out', width=.074, curl=1.4, lift=.7, layers=3, tex=3, low=.12, gravity=.2, dens=1.9, shell=.105, segs=5),
+    fringe=Style(len=.34, side_len=.30, back=.30, vol=.022, comb='down', width=.078, fringe=.25, lift=.6, layers=3, low=.08),
+    bob=Style(len=.62, side_len=.56, back=.50, vol=.020, comb='down', part=.05, width=.090, wave=.15, lift=.6, layers=3, low=.05, segs=7),
+    long=Style(len=1.60, side_len=1.50, back=1.35, vol=.022, comb='down', part=-.04, width=.100, wave=.35, lift=.5, layers=3, tex=0, low=.05, segs=10),
+    wavy=Style(len=1.30, side_len=1.22, back=1.10, vol=.030, comb='down', part=.06, width=.105, wave=1., lift=.7, layers=4, tex=1, low=.05, segs=10),
+    curls=Style(len=.72, side_len=.70, back=.72, vol=.040, comb='down', part=.0, width=.100, curl=1.2, lift=1.2, layers=4, tex=2, low=.05, segs=9),
     bun=Style(len=.50, vol=.016, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
     tail=Style(len=.50, vol=.018, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
     braid=Style(len=.50, vol=.016, comb='tie', width=.085, lift=.25, layers=2, low=.07, segs=7),
     ring=Style(len=.10, side_len=.10, back=.12, vol=.028, comb='down', width=.070, lift=.6, layers=3, low=.12),
-    tuft=Style(len=.13, side_len=.07, back=.07, vol=.012, comb='fwd', width=.055, lift=.35, layers=2, low=.20))
+    tuft=Style(len=.13, side_len=.07, back=.07, vol=.012, comb='fwd', width=.044, lift=.35, layers=2, low=.20, dens=1.4))
 KNOT = dict(bun=V(0, .66, -.475), tail=V(0, .60, -.470), braid=V(0, .40, -.440))
 
 
@@ -107,6 +107,7 @@ def locks(name, R, N, layer, rs):
     height = s['vol'] * (.35 + .65 * top) * (.45 + .55 * layer)
     ph = rs.uniform(0, 2 * np.pi, n)
     sgn = np.where(x >= (s['part'] or 0), 1, -1)
+    if s['shell']: p = p + N * (np.minimum(hairline(name, R) * .75, s['shell']) * (.55 + .2 * layer))[:, None]
     P = [p - N * .012]
     d = unit(d + N * s['lift'] * (1 if out else .12 if down else .45))
     for i in range(k):
@@ -118,6 +119,7 @@ def locks(name, R, N, layer, rs):
         if down: want = want * (.25 + .75 * float(ss(.0, .5, np.array(t))))
         if tie: want = height * np.sin(np.pi * min(t, .97)) ** .5 + .006 + .004 * layer
         push = np.where(dist < want, want - dist, (want - dist) * .8 if s['comb'] in ('side', 'fwd', 'back', 'tie') else 0)
+        if down: push = np.where((dist > want) & (p[:, 1] > .30) & ~fringe, (want - dist) * .6, push)  # nada de alça solta no alto
         p = p + g * push[:, None]
         if down:  # o rosto fica livre
             on = ~fringe & (p[:, 2] > 0) & (p[:, 1] < .80) & (p[:, 1] > -.05)
@@ -145,7 +147,7 @@ def strip(P, width, bend, rs, tex, flip):
     G = unit(G * (1 - far) + unit(q - V(0, .5, -.05)) * far)
     S = unit(np.cross(T, G))
     t = np.linspace(0, 1, n)
-    w = width * np.interp(t, [0, .15, .6, 1], [.60, 1, 1., .80])[:, None] * .5
+    w = width * np.interp(t, [0, .15, .6, 1], [.45, .95, 1., .70])[:, None] * .5
     a = P - S * w - G * bend; b = P; c = P + S * w - G * bend
     p = np.stack([a, b, c], 1).reshape(-1, 3)
     N = unit(np.cross(S, T)); N = N * np.sign((N * G).sum(-1, keepdims=True))
@@ -192,11 +194,14 @@ class Hair(Part):
         if q.style in KNOT: out += q.knot(rs)
         p, n, uv, c, T, o = [], [], [], [], [], 0
         q.lods = lods(out)
+        base, bn, bu, bt = q.under()
+        q.lods = [np.concatenate([l, bt + sum(len(a[0]) for a in out)]) for l in q.lods]
         for a, b, u, t, tr, tone, depth in out:
             d = np.clip(skull(a), 0, .12) / .12
             ao = np.clip((.42 + .58 * depth) * (.55 + .45 * ss(0, .35, t)) + .25 * d, .2, 1)
             p.append(a); n.append(b); uv.append(u); T.append(tr + o); o += len(a)
             c.append(np.stack([np.full(len(a), tone), ao, ss(0, .9, t), np.full(len(a), depth)], -1))
+        p.append(base); n.append(bn); uv.append(bu); T.append(bt + o); c.append(np.tile(V(.4, .62, .5, 0), (len(base), 1)))
         p, n, uv, c, T = [np.concatenate(v) for v in (p, n, uv, c, T)]
         q.lp = p.astype(F)
         # cada ponto anda com o couro mais perto dele
@@ -207,6 +212,29 @@ class Hair(Part):
         low = ss(.05, -.45, p[:, 1])  # o cabelo comprido acompanha o pescoço e as costas
         W[:, B['head']] = 1 - low; W[:, B['neck']] = low * .55; W[:, B['chest']] = low * .45
         return q.p0, n, T, uv, c, W
+    def under(q):
+        """a base cheia rente ao couro: entre uma mecha e outra não se vê pele; no crespo é ela que dá o volume"""
+        s = STYLES[q.style].k
+        A, L = 34, 15
+        ph, th = np.meshgrid(np.linspace(.02, 2.25, L), np.arange(A) / A * 2 * np.pi, indexing='ij')
+        d = np.stack([np.sin(ph) * np.sin(th), np.cos(ph), np.sin(ph) * np.cos(th)], -1).reshape(-1, 3).astype(F)
+        r = raycast(skull0, C0, d, .9)
+        h = hairline(q.style, r)
+        top = ss(.62, .86, r[:, 1])
+        e = np.minimum(np.clip(h, 0, 1) * .75, s['shell'] or min(s['vol'] * .30 * (.35 + .65 * top).max(), .012))
+        if s['shell']: e = e * (1 + .10 * np.sin(th.ravel() * 7 + ph.ravel() * 5) * np.sin(ph.ravel() * 9 + 1))
+        g = grad(skull0, r)
+        p = r + g * (e + .003 * ss(0, .02, h))[:, None]
+        i, k = np.meshgrid(np.arange(L - 1), np.arange(A), indexing='ij')
+        a, b = (i * A + k).ravel(), (i * A + (k + 1) % A).ravel()
+        t = np.concatenate([np.stack([a, a + A, b + A], -1), np.stack([a, b + A, b], -1)])
+        t = t[(h[t] > .006).all(1)]
+        if q.style in KNOT:
+            v = r - KNOT[q.style]; uv = np.stack([np.arctan2(v[:, 0], v[:, 1]) * .35, ln(v)], -1)
+        else: uv = np.stack([th.ravel() * .55, ph.ravel() * .35 + .1], -1)
+        n = unit(g * .4 + unit(p - V(0, .60, -.06)) * .6)
+        u = np.unique(t); re = -np.ones(len(p), int); re[u] = np.arange(len(u))
+        return p[u].astype(F), n[u].astype(F), uv[u].astype(F), re[t]
     def skin(q, p):
         A = H0.sheet()[5:]
         q.shape0 = A.reshape(-1, 3)
@@ -281,8 +309,8 @@ class Beard(Hair):
         rs = np.random.RandomState(4)
         size = q.KINDS[q.style]
         P0, out = [], []
-        for y in np.arange(-.03, .34, .026):
-            for x in np.arange(-.27, .271, .034): P0.append((x + rs.uniform(-.010, .010), y + rs.uniform(-.008, .008)))
+        for y in np.arange(-.03, .34, .021):
+            for x in np.arange(-.27, .271, .027): P0.append((x + rs.uniform(-.010, .010), y + rs.uniform(-.008, .008)))
         P0 = np.array(P0)
         r = raycast(H0.f, np.stack([0 * P0[:, 0], P0[:, 1], 0 * P0[:, 0] - .05], -1), unit(np.stack([P0[:, 0], 0 * P0[:, 0], np.sqrt(np.clip(.33 ** 2 - P0[:, 0] ** 2, .02, 1))], -1)), .8)
         x, y, z = np.abs(r[:, 0]), r[:, 1], r[:, 2]
@@ -302,7 +330,7 @@ class Beard(Hair):
                 want = .010 + .012 * np.sin(np.pi * (i + 1) / 5) + (.016 if size > .2 else .006)
                 if dist < want: p = p + g * (want - dist)
                 P.append(p.copy()); d = hat(d + np.array([-p[0] * .8 * (size > .2), -.35, 0]))
-            p, nn, uv, t, tr = strip(np.array(P), .050 * rs.uniform(.8, 1.2), .006, rs, 1, rs.rand() < .5)
+            p, nn, uv, t, tr = strip(np.array(P), .037 * rs.uniform(.8, 1.2), .005, rs, 0, rs.rand() < .5)
             out.append((p, nn, uv, t, tr, rs.uniform(0, 1), rs.uniform(.6, 1)))
         p, n, uv, c, T, o = [], [], [], [], [], 0
         q.lods = lods(out)
@@ -325,7 +353,7 @@ class Hat(Hair):
         """perfil: (altura, folga do crânio, dobra) por linha, da borda ao alto"""
         k = q.style
         if k == 'coif': return [(None, e, .0) for e in (.020, .030, .036, .042, .050, .058, .062, .062)]
-        if k == 'straw': return [(.735, .34, 0), (.752, .22, 0), (.765, .10, 0), (.770, .030, 0), (.86, .036, 0), (.96, .040, 0), (1.05, .050, 0), (1.085, -.02, 0)]
+        if k == 'straw': return [(.735, .34, 0), (.752, .22, 0), (.765, .10, 0), (.770, .030, 0), (.815, .034, 0), (.87, .036, 0), (.96, .040, 0), (1.05, .050, 0), (1.085, -.02, 0)]
         if k == 'felt': return [(.725, .022, 0), (.76, .036, 0), (.80, .040, 0), (.85, .085, 0), (.92, .105, 0), (.99, .080, 0), (1.05, .030, 0), (1.075, -.06, 0)]
         return [(None, e, .0) for e in (.050, .060, .066, .070, .074, .078, .080, .080)]
     def build(q):
@@ -378,7 +406,7 @@ class Hat(Hair):
         W[:, B['head']], W[:, B['neck']] = 1 - low, low
         row = np.minimum(np.arange(len(p)) // C, n - 1)
         ao = np.interp(row, [0, 1, 3], [.80, .95, 1.]) if cov else np.where(row == 3, .55, 1.)
-        band = (q.style == 'straw') & (row == 3)
+        band = row < 0
         c = np.stack([np.where(band, PARTS['leather'], PARTS['hat']) / 16, ao, 0 * ao + .1, 0 * ao + (.5 if cov else .15)], -1)
         uv = np.stack([np.tile(np.abs((th + np.pi) % (2 * np.pi) - np.pi), n).tolist() + [0], np.concatenate([np.repeat(np.arange(n) / n * .25, C), [.25]])], -1)
         q.lods = []

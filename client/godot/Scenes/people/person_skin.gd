@@ -11,46 +11,53 @@ const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const UNIT := 1.5 ## metros por unidade do jogo
 
+const NEAR := 13.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
+const FAR := 18.0
+
+static var on := OS.get_environment("LW_GENTE_NOVA") == "1" ## #1188: desligado até o dono aprovar as fotos
+static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
+
 var a ## o NpcActor
 var fig: Figure
-var data: Dictionary = {}
+var level := -1
 var _key := 0
 var _job := -1
 var _next := {}
 var _u := UNIT
 var _open := 0.1
-var _far := false
-var _turned := Vector2.ZERO
+var _hidden: Array = [] ## peças do boneco antigo que não se desenham: [nó, camadas, sombra]
 
 
-static func put_on(actor) -> Node3D:
+static func put_on(actor, now := true) -> Node3D:
 	var node: Node3D = load("res://Scenes/people/person_skin.gd").new()
 	node.a = actor
+	node.set_process(false)
 	actor.add_child(node)
-	node.refit(true)
+	if now:
+		node.refit(0, true)
 	return node
 
 
 ## Refaz o corpo se o que se sabe da pessoa mudou. Fora do quadro; `now` monta na hora (fotos).
-func refit(now := false) -> void:
-	data = From.of(a)
-	var key := hash(data) ^ int(a.far_lod)
-	if key == _key and fig != null:
+func refit(p_level: int, now := false) -> void:
+	var data := From.of(a)
+	var key := hash(data) * 4 + p_level
+	if key == _key or _job >= 0:
 		return
 	_key = key
-	_far = a.far_lod
-	var level := 1 if a.far_lod else 0
+	level = p_level
 	if now:
 		var form := Form.of(data)
 		_wear(form, PersonMesh.build(form, level))
-	elif _job < 0:
+	else:
 		_next = {}
 		_job = WorkerThreadPool.add_task(_work.bind(data, level, _next))
+		set_process(true)
 
 
-static func _work(from: Dictionary, level: int, out: Dictionary) -> void:
+static func _work(from: Dictionary, p_level: int, out: Dictionary) -> void:
 	var form := Form.of(from)
-	out["built"] = PersonMesh.build(form, level)
+	out["built"] = PersonMesh.build(form, p_level)
 	out["form"] = form
 
 
@@ -62,25 +69,45 @@ func _wear(form: Dictionary, built: Dictionary) -> void:
 	fig.wear(built)
 	_u = UNIT * a.scale.x
 	scale = Vector3.ONE / _u
-	_hide_old()
 	Poses.arms_down(fig.rig, form)
 	_open = absf(fig.rig.rot[Rig.ARM_L].get_euler().z)
+	_state = []
 	follow()
 
 
-## As peças do boneco antigo ficam (o jogo mede por elas), só não se desenham.
-func _hide_old() -> void:
-	for root in [a._body, a._pelvis_node() if a.has_method("_pelvis_node") else null] + a._legs:
-		if root != null:
-			_mute(root)
-	if a._rig != null and a._rig._pelvis != null:
-		a._rig._pelvis.layers = 0
+## Quem se desenha: a pessoa nova; a multidão de longe, a bolha e a primeira pessoa ficam com as peças do jogo.
+func sync() -> void:
+	if fig == null:
+		return
+	bare()
+	visible = not (a.far_lod or a.bubble or a._first_person)
+	if visible:
+		for root in [a._body, a._rig._pelvis if a._rig != null else null] + a._legs:
+			if root != null:
+				_mute(root)
+
+
+## O boneco do jogo volta a se desenhar (o LOD dele mexe nas mesmas peças).
+func bare() -> void:
+	for h in _hidden:
+		if is_instance_valid(h[0]):
+			h[0].layers = h[1]
+			h[0].cast_shadow = h[2]
+	_hidden.clear()
+
+
+## O LOD do jogo vai trocar as peças: devolve as dele antes, e some se a pessoa passa a ser a figura de longe.
+func step_back(away: bool) -> void:
+	bare()
+	visible = not away
+	_state = []
 
 
 func _mute(node: Node) -> void:
 	if node == a._tool or node == a._held or node == a._sack or node == a._zzz or node is Label3D:
 		return
 	if node is MeshInstance3D:
+		_hidden.append([node, node.layers, node.cast_shadow])
 		node.layers = 0
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	for child in node.get_children():
@@ -91,6 +118,7 @@ func _process(_dt: float) -> void:
 	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
+		set_process(false)
 		_wear(_next.form, _next.built)
 
 
@@ -100,9 +128,34 @@ func _exit_tree() -> void:
 		_job = -1
 
 
+## Perto a malha cheia, mais longe a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
+func check() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null or _job >= 0:
+		return
+	var far: float = cam.global_position.distance_to(a.global_position)
+	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
+	if want != level or due:
+		due = false
+		refit(want)
+
+var due := false
+var _state: Array = []
+
+
 ## Depois de cada pose do jogo.
 func follow() -> void:
+	if paused:
+		return
+	if on:
+		check()
 	if fig == null:
+		return
+	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat]
+	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
+		_state = now
+		sync()
+	if not visible:
 		return
 	var r: Rig = fig.rig
 	var body: Transform3D = a._body.transform
@@ -135,12 +188,14 @@ func follow() -> void:
 		r.rot[Rig.WAIST] = Basis(Quaternion.IDENTITY.slerp(q, 0.45)) * Poses.e(stoop * 0.30, 0.09 * twist, -0.03 * sway - 0.05 * still * side * (1.0 - low))
 		r.rot[Rig.CHEST] = Basis(Quaternion.IDENTITY.slerp(q, 0.55)) * Poses.e(stoop * 0.45 - 0.03, 0.12 * twist - 0.03 * still * side, -0.03 * still * side * (1.0 - low))
 	var nod: Basis = a._head.transform.basis.orthonormalized()
-	r.rot[Rig.NECK] = Poses.e(0.08 + stoop * 0.12, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.35))
-	r.rot[Rig.HEAD] = Poses.e(-0.08 - stoop * 0.70, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.65))
+	r.rot[Rig.NECK] = Poses.e(0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.35))
+	r.rot[Rig.HEAD] = Poses.e(-0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.65))
 	r.apply(false)
 	for i in 2:
 		_arm(r, i, rig if on else null, body, lean)
 		_leg(r, i, rig if on else null, lying, walk)
+	if not lying:
+		Poses.crutch(r, fig.form, 0.10 + (0.22 * cos(rig.phase) * walk if on else 0.0))
 	if a.near_detail or a.full_rig:
 		_expression(r)
 		fig.draw(true)
@@ -173,6 +228,8 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	r.reach(root, hand, pole)
 	var holds: bool = (i == 1 and a._tool != null and a._tool.visible) or (i == 0 and a._held != null and a._held.visible)
 	r.rot[root + 2] = Poses.e(0, 0.16 * s, 0)
+	if holds and rig != null: # a mão fica no giro que a pose do jogo deu à ferramenta
+		r.rot[root + 2] = r.turn[root + 1].inverse() * (body.basis * b * fore * rig._hands[i].transform.basis).orthonormalized()
 	Poses.grip(r, root + 2, 0.95 if holds else grip)
 
 

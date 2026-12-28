@@ -13,7 +13,7 @@ class Body:
         q.g.update({k: v for k, v in g.items() if k in q.g})
         G = q.g
         yo = q.young = max(G['child'], G['baby'])
-        sx = .156 + .014 * G['masc'] - .013 * G['fem'] + .015 * G['frame'] + .008 * G['muscle'] - .010 * yo + .006 * G['fatup']
+        sx = .151 + .014 * G['masc'] - .015 * G['fem'] + .015 * G['frame'] + .008 * G['muscle'] - .010 * yo + .006 * G['fatup']
         q.sh = V(sx, 1.372 + .004 * G['masc'], -.014 + .010 * G['old'])
         d = np.array([np.sin(ARM), -np.cos(ARM), 0])
         q.dir = d
@@ -175,8 +175,8 @@ class Body:
 class Wear:
     """uma roupa de cima: barra, manga, folga, cinto e roda; cai do corpo que está dentro"""
     KINDS = dict(
-        tunic=dict(hem=.585, sleeve=1.93, ease=.014, belt=1.035, flare=.046, sl=.011, neck=(.052, .050)),
-        dress=dict(hem=.150, sleeve=1.93, ease=.010, belt=1.105, flare=.118, sl=.0085, neck=(.062, .064)),
+        tunic=dict(hem=.585, sleeve=1.93, ease=.014, belt=1.035, flare=.046, sl=.0080, neck=(.052, .050)),
+        dress=dict(hem=.150, sleeve=1.93, ease=.010, belt=1.105, flare=.104, sl=.0062, neck=(.062, .064)),
         tee=dict(hem=.850, sleeve=.66, ease=.016, belt=None, flare=.0, sl=.024, neck=(.050, .046)),
         shirt=dict(hem=.835, sleeve=1.95, ease=.017, belt=None, flare=.004, sl=.0115, neck=(.036, .030)),
         smock=dict(hem=.640, sleeve=1.40, ease=.022, belt=None, flare=.045, sl=.026, neck=(.056, .056)))
@@ -202,7 +202,7 @@ class Wear:
         top = k['belt'] or 1.02
         h = k['hem']
         i = lambda a, y: float(np.interp(y, b.ys, a))
-        ys = [h - .03, h, mix(h, .86, .5), .80, .88, .95, top]
+        ys = [h - .60, h, mix(h, .86, .5), .80, .88, .95, top]
         fl = k['flare'] * (1 + .15 * b.g['fem'])
         hipw, hf, hb = max(max(b.w[1:4]), b.hip[0] + b.leg_r()[0] + .004) + k['ease'], max(q.f[1:4]), max(b.bk[1:4]) + k['ease']
         wa, fa, ba = i(q.wd, top) - .004, i(q.f, top) - .004, i(q.r, top) - .004
@@ -248,7 +248,7 @@ class Wear:
             m = b.arm(p, 0) - loose
             if q.fold:
                 ang = np.arctan2(a[:, 2], (a - b.sh) @ np.array([np.cos(ARM), np.sin(ARM), 0], F))
-                m = m - .0030 * el * np.sin(s * 95 + 1.6 * np.sin(ang + .5)) * (.6 + .4 * np.cos(ang - 1.2)) - (.0022 * np.sin(s * 70 + ang) * ss(.42, .50, s) if k['sleeve'] > 1.5 else 0)
+                m = m - .0020 * el * np.sin(s * 95 + 1.6 * np.sin(ang + .5)) * (.6 + .4 * np.cos(ang - 1.2)) - (.0012 * np.sin(s * 70 + ang) * ss(.42, .50, s) if k['sleeve'] > 1.5 else 0)
             if k['sleeve'] > 1.5: m = m + (.010) * ss(-.030, -.004, al)  # o punho fecha
             m = smax(m, al - q.open, .006)
             t = smin(t, m, .020 + .030 * ss(1.30, 1.40, y))

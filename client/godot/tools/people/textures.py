@@ -79,7 +79,7 @@ def face(out):
     d = 1 - np.abs(y - arc) / np.maximum(th, 1e-4) * .55
     ang = mix(1.25, -.10, ss(0, .45, t)) + (arc - y) * 14
     fur = strands(x, y, ang, 40, 11, 7)
-    brow = np.clip(d, 0, 1) * ss(.036, .060, x) * ss(.216, .190, x) * (z > .1) * (.52 + .62 * fur)
+    brow = np.clip(d, 0, 1) * ss(.036, .060, x) * ss(.216, .190, x) * (z > .1) * (.70 + .34 * fur)
     # barba: região (costeleta, queixo, bigode) e fios
     top = np.interp(x, [0, .045, .10, .17, .235, .30], [.155, .150, .200, .270, .330, .47]).astype(F)
     jaw = np.minimum(top - y, y + .12 + .5 * np.clip(-z + .05, 0, 1))
@@ -96,7 +96,7 @@ def face(out):
     front = y - (.845 - peak - .06 * ss(.10, .24, x) + .015 * ss(.0, .10, x))
     sc = np.minimum(np.where(z > .05, np.maximum(front, (zl - z) * 1.0), 1.), y - .10 - .12 * ss(-.2, .02, z))
     sf = strands(x, y, np.full_like(x, np.pi / 2) - 1.2 * x, 24, 31, 8)
-    scalp = np.clip(.5 + sc * 5.0 + (sf - .5) * .62 * np.exp(-(sc / .05) ** 2), 0, 1)
+    scalp = np.clip(.5 + sc * 5.0 + (sf - .5) * .22 * np.exp(-(sc / .05) ** 2), 0, 1)
     save(f'{out}/face_paint.png', np.clip(lip * .8 + seam * .0, 0, 1), brow, beard, scalp)
     # marcas da idade
     wr = np.zeros_like(x)
@@ -185,7 +185,7 @@ def hair(out):
         for s in range(count):
             u0 = r.beta(1.35, 1.35)
             end = 1 - .22 * abs(u0 * 2 - 1) ** 2 - r.beta(1.2, 1.6) * .55
-            start = r.uniform(-.1, .07) + .05 * abs(u0 * 2 - 1)
+            start = r.uniform(.0, .12) + .05 * abs(u0 * 2 - 1)
             ph = ph0 + r.normal(0, .35)
             c = .5 + (u0 - .5) * (.90 - .16 * ss(.35, 1.1, Y)) + amp * np.sin(2 * np.pi * wav * Y + ph) + .012 * np.sin(9 * Y + s)
             w = tw * 2.1 * r.uniform(.7, 1.4) * np.clip(ss(end + .02, end - .25, Y), .15, 1)

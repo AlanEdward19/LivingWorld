@@ -75,7 +75,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var g := 1.0 - 0.45 * young # os traços do adulto aparecem aos poucos
 	for pair in [["jaw", "jaw"], ["chin", "chin"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
 			["eye_big", "eye_big"], ["eye_sep", "eye_apart"], ["eye_tilt", "eye_tilt"], ["lip", "lips"], ["mouth_w", "mouth"], ["brow", "brow"], ["forehead", "forehead"], ["ear", "ear"], ["skull_w", "skull"]]:
-		put.call(pair[0], off(f, pair[1]) * (g if pair[0] in ["jaw", "chin", "nose_l", "nose_out", "nose_hump", "brow"] else 1.0) + float(sp.get(pair[1], 0.0)))
+		put.call(pair[0], off(f, pair[1]) * 1.25 * (g if pair[0] in ["jaw", "chin", "nose_l", "nose_out", "nose_hump", "brow"] else 1.0) + float(sp.get(pair[1], 0.0)))
 	put.call("ear_point", float(sp.get("ear_point", 0.0)))
 	# medidas: a cabeça e a perna de cada idade; a raça multiplica
 	var heads := at(HEADS, age) * pow(tall / at(TALL_F if female else TALL_M, age), 0.45) / float(sp.get("head", 1.0))

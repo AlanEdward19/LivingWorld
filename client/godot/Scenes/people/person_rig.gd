@@ -117,7 +117,7 @@ func _face(g: Basis) -> void:
 	for i in [LIP_L, LIP_R]:
 		var s := 1.0 if i == LIP_L else -1.0
 		var v: float = face.smile
-		at[i] += g * Vector3(0.022 * maxf(v, 0.0) * s, 0.044 * v, -0.010 * absf(v)) * k
+		at[i] += g * Vector3(0.022 * maxf(v, 0.0) * s, (0.044 if v > 0.0 else 0.026) * v, -0.010 * absf(v)) * k
 		_send(i, g * hs)
 
 
@@ -135,8 +135,9 @@ func reach(root: int, to: Vector3, pole: Vector3) -> void:
 	var a := acos(clampf((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0))
 	var joint := from + (dir * cos(a) + p * sin(a)) * l1
 	var end := from + dir * len
-	var g1 := _aim(joint - from, _off[root + 1], p)
-	var g2 := _aim(end - joint, _off[root + 2], p)
+	var front := -p if root == ARM_L or root == ARM_R else p # o joelho aponta para a frente do osso; o cotovelo, para trás
+	var g1 := _aim(joint - from, _off[root + 1], front)
+	var g2 := _aim(end - joint, _off[root + 2], front)
 	rot[root] = base.inverse() * g1
 	rot[root + 1] = g1.inverse() * g2
 	turn[root] = g1; turn[root + 1] = g2

@@ -7,7 +7,7 @@ uniform sampler2D strands : repeat_enable, filter_linear_mipmap_anisotropic;
 void fragment() {
 	vec4 s = texture(strands, UV);
 	float d = length(fwidth(UV * 512.0));
-	ALPHA = s.a * (1.0 + clamp(d - 1.0, 0.0, 6.0) * 0.18); // de longe a mecha não afina
+	ALPHA = COLOR.a < 0.02 ? 1.0 : s.a * (1.0 + clamp(d - 1.0, 0.0, 6.0) * 0.18); // de longe a mecha não afina
 	ALPHA_SCISSOR_THRESHOLD = 0.42;
 	ALPHA_ANTIALIASING_EDGE = 0.3;
 	vec3 c = hair_tone.rgb * (0.60 + 0.95 * s.r) * (0.90 + 0.20 * COLOR.r);
