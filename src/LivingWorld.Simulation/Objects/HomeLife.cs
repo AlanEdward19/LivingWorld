@@ -306,7 +306,7 @@ public static class HomeLife
         foreach (var def in catalog.Needs)
         {
             if (def.Effects is not { } effects) continue;
-            if (home is { IsHomeless: true }) CareOutdoors(world, npc, home, def, nowMs);
+            if (home is { LostHome: true }) CareOutdoors(world, npc, home, def, nowMs);
             double v = Value(world, npc, def.Id, nowMs) ?? def.Start;
             foreach (var effect in effects)
             {
@@ -353,7 +353,7 @@ public static class HomeLife
     /// <summary>#908: sem teto, já precisando de banho (a linha de urgência do próprio dado) e sem a água dele: vale ir buscá-la na banca ou no poço, como quem tem casa vai ao chuveiro.</summary>
     internal static bool LacksWashWater(WorldState world, Npc npc)
     {
-        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { IsHomeless: true } onStreet) return false;
+        if (npc.ExtraNeeds is null || npc.Household is not { } id || world.FindHousehold(id) is not { LostHome: true } onStreet) return false;
         if (Catalog(world) is not { } needs || world.ObjectCatalog is not { } catalog) return false;
         long nowMs = world.CurrentDate.TotalMilliseconds;
         foreach (var def in needs.Needs)

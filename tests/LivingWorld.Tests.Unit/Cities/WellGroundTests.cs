@@ -67,7 +67,8 @@ public class WellGroundTests
     public void No_well_is_dug_on_the_way_people_really_take_to_a_door()
     {
         int onlyWalked = 0;
-        foreach (var (period, seed) in new[] { ("vila-pequena", 1UL), ("vila-pequena", 2UL), ("vila-pequena", 3UL), ("vila-pequena", 41UL), ("cidade-media", 2UL) })
+        foreach (var (period, seed) in new[] { ("vila-pequena", 1UL), ("vila-pequena", 2UL), ("vila-pequena", 3UL), ("vila-pequena", 41UL), ("cidade-media", 2UL),
+            ("vila-pequena", 9UL), ("vila-pequena", 11UL) }) // as duas em que ainda se entra por fora da passagem reservada, com o quintal cercado (#674) e o lenheiro (#189)
         {
             var (world, clock) = MenuWorlds.Load(period, seed);
             clock.Run(world, 24 * 30);
