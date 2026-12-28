@@ -61,6 +61,7 @@ echo '  FAIL test_b::test_tres' >> "$T/c/client-2/x.log"
 ok "cliente: teste vermelho reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
 
 # --- o que a mudança alcança
+export BASE_REF=main
 scope() { local event="$1"; shift; printf '%s\n' "$@" | bash scripts/ci-scope.sh "$event" 2>/dev/null; }
 is() { ok "escopo de $2" "$(scope pull_request "${@:2}" | sed -n 's/^scope=//p')" "$1"; }
 is docs docs/harness-speed.md; is docs README.md; is docs site/content/pt/index.md; is docs client/godot/README.md
@@ -68,6 +69,9 @@ is client client/godot/Scenes/main.gd; is client client/godot/tests/test_admin.g
 is all src/LivingWorld.Api/Program.cs; is all client/godot/project.godot src/LivingWorld.Api/Program.cs; is all docs/domain/hero-packs.md
 is all scenarios/default.json; is all tests/contracts/x.json; is all .github/workflows/ci.yml; is all scripts/test.sh; is all pasta-nova/leia.md
 is all README.txt; is all src/README.md; is all ""
+ok "PR empilhada roda tudo: o verde dela sobrevive à troca da base" "$(BASE_REF=feat/outra scope pull_request README.md | sed -n 's/^scope=//p')" all
+ok "sem saber a base, roda tudo" "$(BASE_REF= scope pull_request README.md | sed -n 's/^scope=//p')" all
+is docs docs/media/child.webp; is all docs/media/dados.json
 ok "push da main roda tudo" "$(scope push README.md | sed -n 's/^scope=//p')" all
 ok "manual roda tudo" "$(scope workflow_dispatch README.md | sed -n 's/^scope=//p')" all
 ok "motor pode mudar o mundo" "$(scope pull_request src/a.cs | sed -n 's/^world=//p')" true
@@ -79,6 +83,10 @@ ok "a noite inteira tem a referência e o Unit" "$(suites schedule | grep -c ',u
 ok "só as pedidas" "$(suites workflow_dispatch 'century, chemistry')" ",century,chemistry,"
 ok "suíte que não existe reprova" "$(rc bash scripts/ci-scope.sh workflow_dispatch seculo </dev/null)" 1
 
+CI=.github/workflows/ci.yml
+ok "toda suíte da matriz da noite pode ser pedida" "$(suites workflow_dispatch tudo | tr ',' '\n' | grep -vxE '|century|reference' | sort)" "$(grep -oE 'suite: *[^,} ]+' $CI | sed 's/.*: *//' | sort -u)"
+ok "a noite roda cada suíte sem consultar a lista" "$(grep 'needs.scope.outputs.suites' $CI | grep -vc "github.event_name == 'schedule' ||")" 0
+
 # Quem no .NET lê o cliente está na lista, e todo .md lido por teste faz rodar tudo.
 READERS="$(bash scripts/ci-scope.sh --client-readers)"; lost=""
 while IFS= read -r file; do case "$READERS" in *".$(basename "$file" .cs)."*) ;; *) lost="$lost $file";; esac
@@ -87,11 +95,24 @@ ok "todo teste do .NET que lê client/ está em CLIENT_READERS" "$lost" ""
 for name in $(echo "$READERS" | tr '|' '\n' | sed 's/.*~\.//; s/\.$//'); do
   [ -n "$(find tests/LivingWorld.Tests.Unit -name "$name.cs" -not -path '*/obj/*')" ] || lost="$lost $name"; done
 ok "toda classe de CLIENT_READERS existe" "$lost" ""
-while IFS= read -r line; do
-  doc="$(printf '%s' "$line" | grep -oE '"docs.*\.md"' | sed 's/"//g; s/, */\//g')"
-  [ "$(scope pull_request "$doc" | sed -n 's/^scope=//p')" = all ] || lost="$lost [$line]"
-done < <(grep -rhE '"(docs|rules|site|\.specs)["/]' tests --include='*.cs')
-ok "todo texto lido por teste faz rodar tudo" "$lost" ""
+# Linha de teste que fala de docs/, rules/, site/, .specs/ ou de um .md da raiz: ou traz o caminho inteiro de um .md que faz rodar tudo, ou
+# reprova. Exceções, tiradas da linha antes: a chave "rules" dos dados, o provedor "rules" da LLM, a relação "site" e quem só procura a raiz.
+text_reads() { # text_reads <pasta>: as linhas que reprovam
+  local line rest doc
+  while IFS= read -r line; do
+    rest="$(printf '%s\n' "$line" | sed -E 's/\["rules"\]//g; s/\{"rules"://g; s/\["LLM_PROVIDER"\] = "rules"//g; s/Assert\.Equal\(\(?"rules", ("offline"|body\.Source|status\.Provider)//g; s/Relation == "site"//g; s/File\.Exists\(Path\.Combine\(dir!?\.FullName, "AGENTS\.md"\)\)//g')"
+    printf '%s\n' "$rest" | grep -qE "$TEXT" || continue
+    doc="$(printf '%s\n' "$rest" | grep -oE '"(docs|rules|site|\.specs)["/][^()]*\.md"' | sed 's/"//g; s/, */\//g')"
+    [ -n "$doc" ] && [ "$(scope pull_request "$doc" | sed -n 's/^scope=//p')" = all ] || printf '[%s]' "$line"
+  done < <(grep -rhE "$TEXT" "$1" --include='*.cs' --exclude-dir=obj --exclude-dir=bin)
+}
+TEXT='"(docs|rules|site|\.specs)["/\\]|"[A-Za-z_]+\.md"'
+ok "todo texto lido por teste faz rodar tudo" "$(text_reads tests)" ""
+mkdir "$T/cs"
+for bad in 'Path.Combine(root, "rules", "tests.md")' 'string docs = Path.Combine(root, "docs");' 'Path.Combine(root, "README.md")' 'Read("docs/README.md")' 'Path.Combine(root, "docs", "domain")'; do
+  echo "$bad" > "$T/cs/a.cs"; ok "teste novo com $bad reprova" "$(text_reads "$T/cs")" "[$bad]"
+done
+echo 'Path.Combine(root, "docs", "domain", "hero-packs.md")' > "$T/cs/a.cs"; ok "texto já conhecido passa" "$(text_reads "$T/cs")" ""
 
 # --- o veredito
 verdict() { NEEDS="$1" bash scripts/ci-verdict.sh "${@:2}" >"$T/out" 2>&1; echo $?; }

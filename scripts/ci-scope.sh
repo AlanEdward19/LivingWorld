@@ -3,7 +3,8 @@
 # Imprime `chave=valor` para o $GITHUB_OUTPUT:
 #   scope   docs    só texto que nenhum teste lê: check-docs e os testes dos scripts de CI
 #           client  só o cliente (e textos): build, lint e o cliente inteiro; do .NET, só as classes que leem arquivos do cliente
-#           all     qualquer outro caminho, nenhum caminho, ou evento que não é pull_request (main, noite e manual rodam sempre tudo)
+#           all     qualquer outro caminho, nenhum caminho, ou evento que não é pull_request (main, noite e manual rodam sempre tudo);
+#                   e PR cuja base ($BASE_REF) não é a main: o verde dela continua valendo quando a base vira main, então vale pelo todo
 #   unit, integration, client   partes de cada suíte, em JSON
 #   world   true se a mudança pode mudar o mundo (compara os hashes com os da main)
 #   suites  suítes pesadas, `,a,b,`: na noite todas; no disparo manual, as pedidas
@@ -11,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 UNIT_PARTS=5; INTEGRATION_PARTS=2; CLIENT_PARTS=2 # escolhidos pelo tempo medido (docs/harness-speed.md)
-# Quem no Unit lê client/ (test-ci-scope.sh reprova se um teste novo ler e não estiver aqui).
+# Quem no Unit lê client/ (test-ci-parts.sh reprova se um teste novo ler e não estiver aqui).
 CLIENT_READERS="HouseLotsTests NoWrittenOriginTests PassageTests ObjectCatalogTests ObjectUseTests HeroPacksTests"
 if [ "${1:-}" = "--client-readers" ]; then
   for name in $CLIENT_READERS; do printf '%s' "${sep:-}FullyQualifiedName~.$name."; sep='|'; done; echo; exit 0
@@ -23,7 +24,7 @@ kind_of() { # docs, client ou all, por caminho; na dúvida, all
     docs/domain/hero-packs.md|docs/domain/period-authoring-example.md|docs/roadmap/phase-07-family.md) echo all;;
     client/godot/README.md|client/godot/docs/*.md) echo docs;;
     client/godot/*) echo client;;
-    docs/*.md|docs/media/*|rules/*.md|.specs/*.md|site/*|scripts/README.md) echo docs;;
+    docs/*.md|docs/media/*.webp|docs/media/*.svg|docs/media/*.png|docs/media/*.jpg|docs/media/*.gif|docs/media/*.mp4|docs/media/*.webm|rules/*.md|.specs/*.md|site/*|scripts/README.md) echo docs;;
     */*) echo all;;
     AGENTS.md|CODE_OF_CONDUCT.md|CONTRIBUTING.md|HARNESS.md|README.md|ROADMAP.md|SECURITY.md|STATE.md) echo docs;;
     *) echo all;;
@@ -42,10 +43,10 @@ if [ "$EVENT" = pull_request ]; then
     case "$path" in src/*|scenarios/*|Directory.Build.props|NuGet.config) world=true;; esac
   done
 fi
-[ "$seen" -gt 0 ] || scope=all
+[ "$seen" -gt 0 ] && [ "${BASE_REF:-}" = main ] || scope=all
 
 # As suítes que existem saem do próprio ci.yml: uma nova na matriz da noite já pode ser pedida.
-KNOWN="$(sed -nE 's/.*\{ suite: ([a-z-]+),.*/\1/p' .github/workflows/ci.yml | uniq | tr '\n' ' ')century reference"
+KNOWN="$(sed -nE 's/^ *- \{.*suite: *([A-Za-z0-9_-]+).*/\1/p' .github/workflows/ci.yml | uniq | tr '\n' ' ')century reference"
 suites=""
 case "$EVENT:$ASKED" in
   schedule:*|workflow_dispatch:tudo) suites="$KNOWN";;

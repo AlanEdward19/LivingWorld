@@ -46,6 +46,7 @@ Pesos velhos só desequilibram o tempo. Para refazer, baixe os artefatos `ci-uni
 
 ## O que um PR pode pular
 A lista é a de `scripts/ci-scope.sh`; caminho fora dela roda tudo, e a `main`, a noite e o disparo manual também.
+- **PR empilhada** (base que não é a `main`) roda tudo: o verde dela continua valendo se a base virar `main`.
 - **Só textos** (`docs/`, `rules/`, `site/`, `.md` da raiz): `check-docs` e os testes dos scripts da CI. Os três `.md` que testes leem rodam tudo.
 - **Só o cliente** (`client/godot/`): build, lint, cliente inteiro e as seis classes do Unit que leem arquivos do cliente. Um teste novo do .NET que leia `client/` ou
   `docs/` sem entrar na lista reprova o `test-ci-parts.sh`.
