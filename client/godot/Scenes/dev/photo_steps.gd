@@ -178,28 +178,35 @@ static func _seen(app: Node, at: Vector3, way: Vector3, far: float) -> int:
 	return count
 
 
-## De dentro da casa aberta, para a janela do andar que mais olha para o sol, de lado (`side` 1 ou -1), com o chão onde o feixe cai no quadro.
+## De dentro da casa aberta, para a janela por onde o sol entra, do canto livre de onde mais se vê do feixe e do chão. `side` (1 ou -1) prefere o lado.
 static func _window(app: Node, side: float) -> void:
 	var view = app.stage.interior_view
 	var sun: Vector3 = app.day_cycle.sun.basis.z
+	var level: int = view.current_floor
 	var best := 0.0
 	var hold := Hold.new()
 	for wall in view._walls:
-		if int(wall.get("level", 0)) != view.current_floor or (wall.get("panes", []) as Array).is_empty():
+		if int(wall.get("level", 0)) != level or (wall.get("panes", []) as Array).is_empty():
 			continue
 		var glass: Node3D = wall.panes[0]
-		var inward: Vector3 = (glass.global_position - (wall.panes[1] as Node3D).global_position).normalized()
+		var pane := glass.global_position
+		var inward: Vector3 = -(glass.get_meta("out") as Vector3)
 		var facing := -inward.dot(sun)
-		if facing <= best:
+		if facing < 0.12:
 			continue
-		best = facing
-		var across := inward.cross(Vector3.UP) * side
-		var room := 0.4 # quanto se recua da janela antes de bater na parede de trás
-		while room < 3.2 and not view.is_wall_cell(Grid.to_cell(glass.global_position + inward * (room + 0.4) + across * 0.6), view.current_floor):
-			room += 0.1
-		hold.spot = glass.global_position + inward * room + across * 0.6 + Vector3.UP * Grid.units(0.25)
-		hold.aim = glass.global_position + inward * 0.5 - Vector3.UP * Grid.units(0.45)
-	print("eye: window sol_de_frente=", snappedf(best, 0.01), " olho=", hold.spot)
+		for back: float in [1.5, 2.0, 2.5, 3.0]:
+			for across: float in [-2.0, -1.5, -1.0, 1.0, 1.5, 2.0]:
+				var spot := pane + inward * back + inward.cross(Vector3.UP) * across
+				var open := true
+				for i in range(1, 13): # do vidro ao olho, sempre em piso desta planta
+					var cell := Grid.to_cell((pane + inward * 0.3).lerp(spot, i / 12.0))
+					open = open and view.covers(cell, level) and not view.is_wall_cell(cell, level)
+				var worth := facing * (back + absf(across)) * (1.2 if across * side > 0.0 else 1.0)
+				if open and worth > best:
+					best = worth
+					hold.spot = spot + Vector3.UP * Grid.units(0.25)
+					hold.aim = pane + inward * back * 0.35 - Vector3.UP * Grid.units(0.35)
+	print("eye: window valor=", snappedf(best, 0.01), " olho=", hold.spot, " feixe=", view.get("_shafts") != null)
 	if best <= 0.0:
 		hold.free()
 		return

@@ -42,7 +42,8 @@ void vertex() {
 void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); // acende como o chão, dos dois lados: sem recorte escuro
 	vec3 col = mix(COLOR.rgb * 0.86, tip, high);
-	ALBEDO = mix(col * (1.0 - 0.2 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8);
+	// molhado, o chão espelha o céu e clareia; sem brilho próprio o capim viraria risco escuro nele
+	ALBEDO = mix(col * (1.0 + 0.35 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8);
 	BACKLIGHT = ALBEDO * 0.35 * high;
 	ROUGHNESS = 0.9;
 }
