@@ -132,7 +132,7 @@ internal static class CarryInvention
             .Select(k => ledger.FindDesign(k.DesignId)?.Parts).OfType<IReadOnlyList<DesignPart>>().ToList();
         var seeds = new List<IReadOnlyList<DesignPart>>();
         if (mind.LastTried is { } tried && Design.Decode(tried) is { } failed) seeds.Add(failed);
-        long bar = InventionSystem.WorksScore;
+        long bar = InventionSystem.ServesFrom;
         if (improveOn > 0 && ledger.FindDesign(improveOn) is { } current)
         {
             seeds.Add(current.Parts);

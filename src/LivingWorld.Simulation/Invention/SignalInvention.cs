@@ -75,7 +75,7 @@ internal static class SignalInvention
         if (bases.Count == 0) { world.InventionTally.SignalNoBase++; ledger.Put(mind with { Attempts = mind.Attempts + 1 }); return; } // nada oco para bater: sem ideia
 
         var seeds = bases.Values.ToList();
-        long bar = InventionSystem.WorksScore;
+        long bar = InventionSystem.ServesFrom;
         if (improveOn > 0) bar = Math.Max(bar, Score(PhysicsEvaluator.Sound(seeds[0].Parts, rules, signals), mind, rules) + 1);
         var belief = InventionSystem.Belief(rules, usable, skill, rng);
         var parts = seeds.Select(d => d.Parts).ToList();
