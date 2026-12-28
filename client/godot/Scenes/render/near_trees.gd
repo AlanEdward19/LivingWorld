@@ -8,7 +8,7 @@ const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Leaf := preload("res://Scenes/render/leaf_material.gd")
 const Bark := preload("res://Scenes/render/bark_material.gd")
 
-const REACH := [0.0, 28.0, 48.0] ## por nível das Opções
+const REACH := [0.0, 42.0, 80.0] ## por nível das Opções
 const MOST := [0, 150, 360] ## árvores detalhadas ao mesmo tempo: em mata fechada o alcance encolhe até caber
 const MOVE := 1.5
 const ZOOM_MAX := 34.0 ## a vista alta demais: todas longe

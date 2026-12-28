@@ -42,7 +42,8 @@ void fragment() {
 	float thin = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz); // o verso do ramo acende como a frente
 	if (detail_on > 0.5) { // o volume é da malha; o ruído mancha a folhagem de longe e a desmancha em folhas de perto
-		vec2 at = abs(n.y) > 0.6 ? wpos.xz : vec2(wpos.x + wpos.z, wpos.y);
+		vec3 lean = abs(n);
+		vec2 at = lean.y > max(lean.x, lean.z) ? wpos.xz : lean.x > lean.z ? wpos.zy : wpos.xy;
 		vec4 mottle = texture(detail, vec3(at * 0.33, CLUMP));
 		col *= mix(0.74, 1.20, smoothstep(0.3, 0.7, mottle.b));
 		thin = 0.9 + (mottle.b - 0.5) * 2.0;

@@ -120,7 +120,7 @@ void fragment() {
 		vec2 inside = smoothstep(vec2(-0.02), vec2(0.03), on_screen) * smoothstep(vec2(-0.02), vec2(0.03), 1.0 - on_screen);
 		near_level *= inside.x * inside.y;
 		vec2 at_mirror = clamp(vec2(on_screen.x, 1.0 - on_screen.y), 0.002, 0.998);
-		vec3 shown = textureLod(mirror, at_mirror, 0.0).rgb;
+		vec3 shown = textureLod(mirror, at_mirror, 0.0).rgb * 0.8; // a água come um pouco da luz que devolve
 		EMISSION = mix(EMISSION, shown, clamp(0.10 + fres, 0.0, 0.92) * still * near_level);
 		col *= 1.0 - fres * near_level;
 	}

@@ -20,10 +20,10 @@ void vertex() {
 	paint = COLOR.rgb;
 }
 void fragment() {
-	vec3 col = paint * mix(0.62, 1.0, smoothstep(-0.05, 0.35, foot));
+	vec3 col = paint * mix(0.5, 1.0, smoothstep(-0.05, 0.6, foot));
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float rough = 0.95;
-	float snow = lw_snow * smoothstep(0.35, 0.8, n.y + n.x * 0.35);
+	float snow = lw_snow * smoothstep(0.35, 0.8, n.y + n.x * 0.3);
 	vec2 uv = vec2(UV.x * 3.0, wpos.y * 0.75);
 	float seen = detail_seen(dFdx(wpos), dFdy(wpos), 1.6) * detail_on;
 	if (seen > 0.0) {
@@ -57,5 +57,5 @@ static func make() -> ShaderMaterial:
 
 ## A cor da casca: parda e quente na conífera, acinzentada na folhosa, clara numa de cada tantas espécies; `species` (0..1) e `roll` (0..1).
 static func tone(conifer: bool, species: float, roll: float) -> Color:
-	var out := Color("8c6246") if conifer else Color("7c6549").lerp(Color("94836a"), species)
+	var out := Color("74513a") if conifer else Color("65523a").lerp(Color("7c6c54"), species)
 	return out.darkened(0.16 * roll) if roll > 0.5 else out.lightened(0.10 * roll)

@@ -4,6 +4,7 @@ extends RefCounted
 ##   photoeye:<lake|forest|hill|street|x;y>[,<distância m>,<altura m>,<giro graus>]  olho de gente parado perto do lugar achado no terreno do
 ##                                                motor em volta da cidade (o mesmo lugar para a mesma semente); photoeye:off devolve a câmera
 ##   photoeye:window[,<lado>]  dentro de casa, de frente para a janela por onde o sol entra
+##   photoeye:room[,<ordem>]   dentro de casa, do canto do cômodo de onde se vê mais móvel e janela (0 = o melhor cômodo, 1 = o segundo)
 ##   photohitch:start | photohitch:<nome>   conta cada quadro desde o começo e diz o pior até ali (a primeira aparição de um efeito)
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -91,6 +92,9 @@ static func eye(app: Node, arg: String) -> void:
 	var parts := arg.split(",")
 	if parts[0] == "window":
 		_window(app, float(parts[1]) if parts.size() > 1 else 1.0)
+		return
+	if parts[0] == "room":
+		_room(app, int(parts[1]) if parts.size() > 1 else 0)
 		return
 	var center := Grid.to_cell(app.rig.target)
 	var cell := _find(app, parts[0], center)
@@ -243,6 +247,75 @@ static func _window(app: Node, side: float) -> void:
 	hold.process_priority = 1000
 	hold.rig = app.rig
 	app.add_child(hold)
+
+
+## O cômodo mobiliado visto do canto, sem parede nem móvel alto na frente do olho.
+static func _room(app: Node, order: int) -> void:
+	var view = app.stage.interior_view
+	var level: int = view.current_floor
+	var things: Array[Vector3] = []
+	for piece in view._pieces:
+		if is_instance_valid(piece.node):
+			things.append((piece.node as Node3D).global_position)
+	var windows: Array[Vector3] = []
+	for wall in view._walls:
+		if int(wall.get("level", 0)) == level and not (wall.get("panes", []) as Array).is_empty():
+			windows.append((wall.panes[0] as Node3D).global_position)
+	var found: Array = []
+	for rect: Rect2 in view._room_rects.get(level, []):
+		var best := [0.0, Vector3.ZERO, Vector3.ZERO]
+		for u: float in [0.12, 0.3, 0.5, 0.7, 0.88]:
+			for v: float in [0.12, 0.3, 0.5, 0.7, 0.88]:
+				var at := rect.position + rect.size * Vector2(u, v)
+				var spot := Vector3(at.x, 0.0, at.y) * Grid.CELL
+				if view.is_wall_cell(Grid.to_cell(spot), level) or things.any(func(t: Vector3) -> bool: return Vector2(t.x - spot.x, t.z - spot.z).length() < 0.75):
+					continue
+				for k in 16:
+					var way := Vector3(sin(TAU * k / 16.0), 0.0, cos(TAU * k / 16.0))
+					var free := INF
+					for off: float in [-0.7, -0.35, 0.0, 0.35, 0.7]: # o quadro inteiro, de lado a lado, sem parede colada
+						free = minf(free, _free(view, spot, way.rotated(Vector3.UP, off), level))
+					if free < 1.1:
+						continue
+					var worth := 0.0
+					for t in things:
+						worth += _shown(view, spot, way, t, level)
+					for w in windows:
+						worth += 2.0 * _shown(view, spot, way, w, level)
+					if worth > float(best[0]):
+						best = [worth, spot, way]
+		if best[0] > 0.0:
+			found.append(best)
+	found.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	if found.is_empty():
+		print("eye: room nenhum")
+		return
+	var pick: Array = found[mini(order, found.size() - 1)]
+	var hold := Hold.new()
+	hold.name = "PhotoEye"
+	hold.process_priority = 1000
+	hold.rig = app.rig
+	var base: float = app.player_hud.body.position.y if app.player_hud.get("body") is Node3D else view.global_position.y
+	hold.spot = pick[1] + Vector3.UP * (base + Grid.units(1.55))
+	hold.aim = hold.spot + pick[2] * 3.0 - Vector3.UP * 0.75
+	app.add_child(hold)
+	print("eye: room valor=", snappedf(pick[0], 0.1), " cômodos=", found.size(), " olho=", hold.spot)
+
+
+static func _free(view, from: Vector3, way: Vector3, level: int) -> float:
+	for i in 24:
+		var cell := Grid.to_cell(from + way * (i * 0.25))
+		if not view.covers(cell, level) or view.is_wall_cell(cell, level):
+			return i * 0.25
+	return 6.0
+
+
+## 1 para o que está dentro do quadro e à vista de `from`; 0 fora dele.
+static func _shown(view, from: Vector3, way: Vector3, what: Vector3, level: int) -> float:
+	var to := Vector3(what.x - from.x, 0.0, what.z - from.z)
+	if to.length() < 0.8 or to.length() > 7.0 or to.normalized().dot(way) < 0.8:
+		return 0.0
+	return 1.0 if _free(view, from, to.normalized(), level) > to.length() - 0.6 else 0.0
 
 
 static func _clear(houses: Dictionary, from: Vector3, to: Vector3) -> bool:
