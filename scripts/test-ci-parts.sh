@@ -1,0 +1,106 @@
+#!/usr/bin/env bash
+# Testa o que decide e prova a CI em partes (#1329), sem compilar nada: a divisão e a prova de completude (test-parts.py), o que cada
+# mudança alcança (ci-scope.sh) e o veredito dos três checks (ci-verdict.sh). Uso: bash scripts/test-ci-parts.sh
+set -uo pipefail
+cd "$(dirname "$0")/.."
+T="$(mktemp -d "${TMPDIR:-/tmp}/lw-parts.XXXXXX")"; trap 'rm -rf "$T"' EXIT
+fails=0
+ok() { if [ "$2" = "$3" ]; then echo "ok   - $1"; else echo "FAIL - $1: esperado [$3] veio [$2]"; fails=$((fails + 1)); fi; }
+parts() { python3 scripts/test-parts.py "$@"; }
+rc() { "$@" >"$T/out" 2>&1; echo $?; }
+
+# --- a divisão
+printf 'N.A.x\nN.A.y\nN.B.x\nN.C.x\nN.Nova.x\n' > "$T/list"
+printf 'N.A\nN.B\nN.C\nN.Nova\n' > "$T/classes"
+printf '# s\n10.0\tN.A\n6.0\tN.B\n4.0\tN.C\n9.0\tN.Apagada\n' > "$T/w.tsv"
+ok "a mais pesada fica sozinha até as outras a alcançarem" "$(parts plan "$T/classes" "$T/w.tsv" 1/2 2>/dev/null | paste -sd' ')" "N.A N.C"
+ok "classe sem peso entra na divisão" "$(parts plan "$T/classes" "$T/w.tsv" 2/2 2>/dev/null | paste -sd' ')" "N.B N.Nova"
+ok "parte vazia reprova" "$(rc parts plan "$T/classes" "$T/w.tsv" 5/5)" 1
+ok "lista vazia reprova" "$(: > "$T/none"; rc parts plan "$T/none" "$T/w.tsv" 1/1)" 1
+ok "parte fora da faixa reprova" "$(rc parts plan "$T/classes" "$T/w.tsv" 3/2)" 1
+ok "o filtro pega a classe, não o prefixo dela" "$(printf 'N.A\nN.B\n' > "$T/two"; parts filter "$T/two")" "FullyQualifiedName~N.A.|FullyQualifiedName~N.B."
+
+# --- a prova de completude
+trx() { # trx <arquivo> <resultado> <classe.método>...
+  local file="$1" outcome="$2" i=0 defs="" res=""; shift 2; mkdir -p "$(dirname "$file")"
+  for m in "$@"; do i=$((i + 1))
+    defs="$defs<UnitTest id=\"$i\"><TestMethod className=\"${m%.*}\" name=\"${m##*.}(seed: 1)\"/></UnitTest>"
+    res="$res<UnitTestResult testId=\"$i\" outcome=\"$outcome\" duration=\"00:00:01.5000000\"/>"; done
+  echo "<TestRun xmlns=\"http://microsoft.com/schemas/VisualStudio/TeamTest/2010\">$defs$res</TestRun>" > "$file"
+}
+trx "$T/u/unit-1/a.trx" Passed N.A.x N.A.y N.C.x; trx "$T/u/unit-2/b.trx" Passed N.B.x N.Nova.x
+ok "as duas partes somam a lista" "$(rc parts union "$T/list" 2 "$T/u")" 0
+ok "a corrida de uma parte é a lista dela" "$(rc parts ran "$T/list" "$T/u")" 0
+ok "faltou uma parte: reprova" "$(rc parts union "$T/list" 3 "$T/u")" 1
+echo N.Nova.z >> "$T/list"
+ok "teste que ninguém rodou reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+ok "e diz qual" "$(grep -c 'N.Nova.z' "$T/out")" 1
+ok "a corrida que perdeu um teste reprova" "$(rc parts ran "$T/list" "$T/u")" 1
+sed -i '$d' "$T/list"
+trx "$T/u/unit-2/b.trx" Passed N.B.x N.Nova.x N.C.x
+ok "teste em duas partes reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+trx "$T/u/unit-2/b.trx" Failed N.B.x N.Nova.x
+ok "caso reprovado reprova a união" "$(rc parts union "$T/list" 2 "$T/u")" 1
+trx "$T/u/unit-2/b.trx" Passed
+ok "parte que não rodou nada reprova" "$(rc parts union "$T/list" 2 "$T/u")" 1
+
+mkdir -p "$T/gd" "$T/c/client-1" "$T/c/client-2"
+printf 'func test_um():\n\tpass\nfunc helper():\n' > "$T/gd/test_a.gd"; printf 'func test_dois() -> void:\n' > "$T/gd/test_b.gd"; printf 'func test_base():\n' > "$T/gd/test_base.gd"
+echo '  ok   test_a::test_um' > "$T/c/client-1/x.log"; echo '  ok   test_b::test_dois' > "$T/c/client-2/x.log"
+ok "cliente: as partes somam os testes dos fontes" "$(rc parts client "$T/gd" 2 "$T/c")" 0
+echo 'func test_tres():' >> "$T/gd/test_b.gd"
+ok "cliente: teste que não rodou reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
+echo '  FAIL test_b::test_tres' >> "$T/c/client-2/x.log"
+ok "cliente: teste vermelho reprova" "$(rc parts client "$T/gd" 2 "$T/c")" 1
+parts weigh "$T/new.tsv" "$T/u/unit-1" >/dev/null
+ok "os pesos somam as durações por classe" "$(sed -n 2p "$T/new.tsv")" "$(printf '3.0\tN.A')"
+
+# --- o que a mudança alcança
+scope() { local event="$1"; shift; printf '%s\n' "$@" | bash scripts/ci-scope.sh "$event" 2>/dev/null; }
+is() { ok "escopo de $2" "$(scope pull_request "${@:2}" | sed -n 's/^scope=//p')" "$1"; }
+is docs docs/harness-speed.md; is docs README.md; is docs site/content/pt/index.md; is docs client/godot/README.md
+is client client/godot/Scenes/main.gd; is client client/godot/tests/test_admin.gd docs/README.md
+is all src/LivingWorld.Api/Program.cs; is all client/godot/project.godot src/LivingWorld.Api/Program.cs; is all docs/domain/hero-packs.md
+is all scenarios/default.json; is all tests/contracts/x.json; is all .github/workflows/ci.yml; is all scripts/test.sh; is all pasta-nova/leia.md
+is all README.txt; is all src/README.md; is all ""
+ok "push da main roda tudo" "$(scope push README.md | sed -n 's/^scope=//p')" all
+ok "manual roda tudo" "$(scope workflow_dispatch README.md | sed -n 's/^scope=//p')" all
+ok "motor pode mudar o mundo" "$(scope pull_request src/a.cs | sed -n 's/^world=//p')" true
+ok "teste não muda o mundo" "$(scope pull_request tests/a.cs | sed -n 's/^world=//p')" false
+suites() { bash scripts/ci-scope.sh "$@" </dev/null 2>/dev/null | sed -n 's/^suites=//p'; }
+ok "pesadas: sem a referência" "$(suites workflow_dispatch pesadas | grep -c ',reference,')" 0
+ok "pesadas: com o século" "$(suites workflow_dispatch | grep -c ',century,')" 1
+ok "a noite inteira tem a referência e o Unit" "$(suites schedule | grep -c ',unit,.*,reference,')" 1
+ok "só as pedidas" "$(suites workflow_dispatch 'century, chemistry')" ",century,chemistry,"
+ok "suíte que não existe reprova" "$(rc bash scripts/ci-scope.sh workflow_dispatch seculo </dev/null)" 1
+
+# Quem no .NET lê o cliente está na lista, e todo .md lido por teste faz rodar tudo.
+READERS="$(bash scripts/ci-scope.sh --client-readers)"; lost=""
+while IFS= read -r file; do case "$READERS" in *".$(basename "$file" .cs)."*) ;; *) lost="$lost $file";; esac
+done < <(grep -rlE '"godot"|client/godot' tests --include='*.cs' | grep -v '/obj/')
+ok "todo teste do .NET que lê client/ está em CLIENT_READERS" "$lost" ""
+for name in $(echo "$READERS" | tr '|' '\n' | sed 's/.*~\.//; s/\.$//'); do
+  [ -n "$(find tests/LivingWorld.Tests.Unit -name "$name.cs" -not -path '*/obj/*')" ] || lost="$lost $name"; done
+ok "toda classe de CLIENT_READERS existe" "$lost" ""
+while IFS= read -r line; do
+  doc="$(printf '%s' "$line" | grep -oE '"docs.*\.md"' | sed 's/"//g; s/, */\//g')"
+  [ "$(scope pull_request "$doc" | sed -n 's/^scope=//p')" = all ] || lost="$lost [$line]"
+done < <(grep -rhE '"(docs|rules|site|\.specs)["/]' tests --include='*.cs')
+ok "todo texto lido por teste faz rodar tudo" "$lost" ""
+
+# --- o veredito
+verdict() { NEEDS="$1" bash scripts/ci-verdict.sh "${@:2}" >"$T/out" 2>&1; echo $?; }
+needs() { printf '{"scope":{"result":"%s","outputs":{"scope":"%s"}},"checks":{"result":"%s"},"unit":{"result":"%s"}}' "$@"; }
+ok "tudo verde" "$(verdict "$(needs success all success success)" checks= unit=docs)" 0
+ok "parte vermelha" "$(verdict "$(needs success all success failure)" checks= unit=docs)" 1
+ok "parte cancelada" "$(verdict "$(needs success all success cancelled)" checks= unit=docs)" 1
+ok "parte pulada sem motivo" "$(verdict "$(needs success all success skipped)" checks= unit=docs)" 1
+ok "parte pulada num PR de textos" "$(verdict "$(needs success docs success skipped)" checks= unit=docs)" 0
+ok "diz o que pulou" "$(grep -c 'unit pulado' "$T/out")" 1
+ok "o que nunca pula, pulado" "$(verdict "$(needs success docs skipped skipped)" checks= unit=docs)" 1
+ok "o escopo falhou" "$(verdict "$(needs failure '' skipped skipped)" checks= unit=docs)" 1
+ok "escopo desconhecido" "$(verdict "$(needs success nada success skipped)" checks= unit=docs)" 1
+ok "job que não veio" "$(verdict "$(needs success all success success)" checks= outro=docs)" 1
+
+[ "$fails" = 0 ] && echo "test-ci-parts: OK" || echo "test-ci-parts: $fails falha(s)" >&2
+[ "$fails" = 0 ]
