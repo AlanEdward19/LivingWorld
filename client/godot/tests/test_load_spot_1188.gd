@@ -12,6 +12,10 @@ const SwingRoom := preload("res://Scenes/render/swing_room.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
 const LooseProp := preload("res://Scenes/loose/loose_prop.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Scenery := preload("res://Scenes/scenery.gd")
+const NpcRenderer := preload("res://Scenes/render/npc_renderer.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
+const Street := preload("res://tests/test_street_life.gd")
 const MAN := {"age": 30, "sex": "Male", "height_cm": 175}
 const SPOTS: Array[Vector2i] = [Vector2i(2, 0), Vector2i(0, 2), Vector2i(5, 2), Vector2i(2, 5), Vector2i(0, 0), Vector2i(3, 3)] ## cada parede, um canto e o meio
 const FACINGS := [0, 90, 180, 270]
@@ -355,6 +359,111 @@ func test_both_hands_stay_on_the_handle_in_the_short_swing() -> void:
 			check(far < Hold.NEAR_M, "%s, corpo %s, golpe curto: uma mão a %.1f cm" % [kind, body, far * 100.0])
 			check(deep < 0.01, "%s, corpo %s, golpe curto: entra %.1f cm no corpo" % [kind, body, deep * 100.0])
 			actor.free()
+
+
+## Pousar e apanhar leva 0,3 s com poder ou sem: a peça nunca salta de um quadro para o outro.
+func test_the_load_goes_down_without_a_leap_with_or_without_power() -> void:
+	var loads := kit._loads()
+	for name: String in ["balde (alça)", "caixa grande"]:
+		var worst := {}
+		for pose: String in ["sem poder", "", "charge", "cast"]:
+			var actor := kit_actor()
+			actor.set_action(0, null)
+			_give(actor, loads[name])
+			if pose != "sem poder":
+				actor.power = PowerBody.new(actor)
+				actor.power.strike_pose(pose)
+			_run(actor, 20)
+			actor.set_use_motion("drink")
+			var last := actor._held.global_position
+			var down := false
+			var leap := 0.0
+			for step in 180:
+				if step == 90:
+					actor.set_use_motion("")
+				actor.advance(1.0 / 120.0)
+				down = down or actor._rig.holding.on_ground()
+				leap = maxf(leap, last.distance_to(actor._held.global_position) * Grid.cell_meters)
+				last = actor._held.global_position
+			check(down, "%s, %s: pousou" % [name, pose])
+			worst[pose] = leap
+			actor.power = null
+			actor.free()
+		for pose: String in worst:
+			check(worst[pose] < 0.12, "%s, poder '%s': salta %.1f cm num quadro (sem poder, %.1f)" % [name, pose, worst[pose] * 100.0, worst["sem poder"] * 100.0])
+
+
+func _wood() -> Scenery:
+	var land := {}
+	for y in 16:
+		for x in 16:
+			land[Vector2i(x, y)] = 1
+	var wood := Scenery.new()
+	tree.root.add_child(wood)
+	wood.build(land, {}, [])
+	return wood
+
+
+## Na rua a carga não pousa dentro do tronco (nem do toco) nem da pedra, por qualquer lado que a pessoa esteja deles.
+func test_on_the_street_it_does_not_go_down_inside_a_trunk_or_a_rock() -> void:
+	var loads := kit._loads()
+	var wood := _wood()
+	var npcs := NpcRenderer.new()
+	npcs.nature = wood.solid_near
+	var solids: Array[Rect2] = []
+	for cell: Vector2i in [wood._tree_index.keys()[0], wood._tree_index.keys()[7], wood._stones.keys()[0]]:
+		var mine: Rect2 = Scenery._plan(wood._trunk_raw[wood._tree_index[cell]], Scenery.TRUNK_RADIUS) if wood._tree_index.has(cell) else wood._stones[cell]
+		solids.append(mine)
+		for name: String in ["balde (alça)", "caixa grande"]:
+			for side in 8:
+				for turn in 8:
+					var actor := kit_actor()
+					actor.set_action(0, null)
+					actor.street_around = npcs._around_person
+					var off := Vector2.from_angle(side * TAU / 8.0) * (mine.size.x * 0.5 + 0.38)
+					actor.place(Vector3(mine.get_center().x + off.x, 0.0, mine.get_center().y + off.y))
+					actor.rotation.y = turn * TAU / 8.0
+					actor.rest_yaw = actor.rotation.y
+					actor.set_use_motion("drink")
+					_give(actor, loads[name])
+					_run(actor, 30)
+					if actor._rig.holding.on_ground():
+						for solid in wood.solid_near(cell):
+							check(not _plan(actor).intersects(solid.grow(-solid.size.x * 0.05)), "%s em %s, lado %d, virada %d: dentro do tronco ou da pedra" % [name, cell, side, turn])
+					actor.free()
+	npcs.free()
+	wood.free()
+	var app = await Street.city_app(tree)
+	check(app.world_view.npcs.nature.is_valid(), "o mundo liga as árvores à rua")
+	eq(app.world_view.npcs.nature.call(Vector2i(2, 2)), app.world_view.terrain.solid_near(Vector2i(2, 2)), "as do terreno à vista")
+	app.free()
+
+
+## A árvore que o motor não aceita (rua, quintal limpo) não ocupa lugar.
+func test_a_tree_the_engine_refuses_takes_no_room() -> void:
+	var wood := _wood()
+	var cell: Vector2i = wood._tree_index.keys()[0]
+	var before := wood.solid_near(cell).size()
+	wood.apply_clear([{"x": cell.x, "y": cell.y, "w": 1, "h": 1}])
+	eq(wood.solid_near(cell).size(), before - 1, "a árvore escondida saiu da conta")
+	wood.free()
+
+
+## Carga que não se vê (ou que já não existe) não ocupa lugar no chão.
+func test_a_load_out_of_sight_takes_no_room() -> void:
+	var actor := kit_actor()
+	actor.set_action(0, null)
+	actor.set_use_motion("drink")
+	_give(actor, kit._loads()["caixa grande"])
+	_run(actor, 30)
+	eq(LoadSpot.taken_by(actor).size(), 2, "o corpo e a carga pousada")
+	actor._held.visible = false
+	eq(LoadSpot.taken_by(actor).size(), 1, "carga apagada")
+	var held: MeshInstance3D = actor._held
+	actor._held = null
+	eq(LoadSpot.taken_by(actor).size(), 1, "sem carga")
+	actor._held = held
+	actor.free()
 
 
 func _many(parts: int) -> MeshInstance3D:
