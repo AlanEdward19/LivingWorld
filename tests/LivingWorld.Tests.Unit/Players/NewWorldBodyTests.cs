@@ -160,6 +160,9 @@ public class NewWorldBodyTests
         Assert.False(Impacts.Down(a.World, a.Hero));
         Aim(a, 220);
         Assert.Equal(HighSpeed.Slipped, a.Hero.Combat?.Thrown?.Cause);
+        var refused = a.Service.Act(a.World, "alan", ActionType.Eat);
+        Assert.False(refused.IsSuccess);
+        Assert.Contains("espere levantar", refused.Error); // o jogador lê por que o corpo não atende
     }
 
     [Fact]
@@ -168,9 +171,10 @@ public class NewWorldBodyTests
         var a = Running();
         var at = PlayerGround.PoseOf(a.World, a.Hero);
         Raise(a, new CellCoord(at.X + 3, at.Y - 2), 3, 5, 1);
-        for (int i = 0; i < 20 && a.Hero.Health == 100; i++) { Aim(a, 0); a.Fast(Fine); }
+        for (int i = 0; i < 20 && a.Hero is { IsAlive: true, Health: 100 }; i++) { Aim(a, 0); a.Fast(Fine); }
         a.Fast(2000);
-        Assert.True(a.Hero.Health < 100);
+        var end = PlayerGround.PoseOf(a.World, a.Hero);
+        Assert.True(!a.Hero.IsAlive || a.Hero.Health < 100, $"de {at} a {end}, {HighSpeed.MpsOf(a.World, a.Hero)} m/s, corpo {a.Hero.Combat?.Thrown}");
     }
 
     [Fact]
@@ -182,8 +186,9 @@ public class NewWorldBodyTests
         for (int i = 0; i < 6; i++) { Aim(a, 0); a.Fast(Fine); }
         Assert.True(Hunger() < before - 0.01, $"{before} {Hunger()}");
         a.Hero.SetBuiltinNeedAtMs("hunger", 10, a.World.CurrentDate.TotalMilliseconds);
-        Aim(a, 0);
-        Assert.True(HighSpeed.MpsOf(a.World, a.Hero) < full * 0.7);
+        for (int i = 0; i < 4; i++) { Aim(a, 0); a.Fast(Fine); }
+        double weak = HighSpeed.MpsOf(a.World, a.Hero), run = a.World.Players.RunMaxMps;
+        Assert.True(weak - run < (full - run) * 0.5, $"{full} m/s saciado, {weak} m/s com fome");
     }
 
     // --- quem não corre ---
@@ -194,10 +199,9 @@ public class NewWorldBodyTests
         var a = Of(3, Power("nada"), "nada", 1, player: false, rules: r => r with { Impact = new BodyImpactRules().ForNewWorld() });
         a.World.UseCrime(a.World.CrimeRules! with { Violence = a.World.CrimeRules.Violence with { LethalChance = 0 } }, a.World.Crime);
         LifeStage Stage(Npc n) => a.World.LifeStageRules.LifeStageOf(n.AgeYears(a.World.CurrentDate));
-        var struck = elder ? a.World.Npcs.First(n => n.IsAlive && Stage(n) == LifeStage.Elder && n.Id != a.Hero.Id) : a.Other;
-        Assert.Equal(elder ? LifeStage.Elder : LifeStage.Adult, Stage(struck));
+        var struck = a.World.Npcs.First(n => n.IsAlive && Stage(n) == (elder ? LifeStage.Elder : LifeStage.Adult) && n.Id != a.Hero.Id && n.Reproduction?.Pregnancy is null);
         var from = a.Other.CurrentLocation;
-        if (elder) Place(a.World, a.Other, new CellCoord(1, 1));
+        if (struck.Id != a.Other.Id) Place(a.World, a.Other, new CellCoord(1, 1));
         for (int i = 0; i < blows; i++)
         {
             a.Hero.SetBody(1.75, 70, hitter);
