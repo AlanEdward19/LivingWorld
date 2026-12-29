@@ -20,6 +20,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
@@ -945,6 +946,19 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
 
 
+## #1188: as cercas, as paredes e quem mais está em volta da pessoa, para a carga que ela pousa.
+func _around_person(who) -> Dictionary:
+	var cell: Vector2i = Grid.to_cell(who.position)
+	var things: Array[Rect2] = []
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for id in cell_members.get(cell + Vector2i(dx, dy), []):
+				var other = nodes.get(id)
+				if other != null and other != who and other.visible and absf(other.position.y - who.position.y) < 0.5:
+					things.append_array(LoadSpot.taken_by(other))
+	return {"walls": room.obstacles(cell), "things": things}
+
+
 ## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_EXIT_TREE or what == NOTIFICATION_PREDELETE:
@@ -1106,6 +1120,7 @@ func spawn(info: Dictionary) -> void:
 	actor.set_selected(info.id == selected)
 	actor.ground_zone = ground_zone
 	actor.ground_probe = ground_probe
+	actor.street_around = _around_person # #1188
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor

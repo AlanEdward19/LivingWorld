@@ -193,7 +193,7 @@ func test_who_works_with_a_load_sets_it_down_or_keeps_it_in_the_other_hand() -> 
 				var actor := _worker(kind, loads[name])
 				if tight: # cercado por todos os lados: não há onde pousar
 					var here := Vector2(actor.position.x, actor.position.z)
-					actor.street_near = func(_cell) -> Array[Rect2]: return [Rect2(here - Vector2(2, 2), Vector2(4, 4))] as Array[Rect2]
+					actor.street_around = func(_who) -> Dictionary: return {"walls": [Rect2(here - Vector2(2, 2), Vector2(4, 4))] as Array[Rect2], "things": [] as Array[Rect2]}
 				_run(actor, 20)
 				var tag := "%s com %s%s" % [kind, name, ", sem lugar" if tight else ""]
 				var bad := 0.0; var tool := 0.0; var gone := 0; var hit := 0.0; var moved := 0.0
