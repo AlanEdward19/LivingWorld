@@ -126,7 +126,8 @@ public class NeedPairsTests
     }
 
     /// <summary>O mundo segue de pé: trabalho, refeição e despensa por pessoa-dia, na média de 20 seeds, dentro da faixa gravada (<c>needs-day.json</c>: a média ± três erros-padrão entre seeds).
-    /// Regravar: <c>LW_RECORD_NEEDS_DAY=1 bash scripts/test.sh --project longrunning --filter Work_and_food_stay</c>.</summary>
+    /// Regravar move só o centro da que não cabe, com a largura que já tinha, e pede a causa (#1338):
+    /// <c>LW_RECORD_NEEDS_DAY=1 LW_RECORD_WHY_NEEDS_DAY="…" bash scripts/test.sh --project longrunning --filter Work_and_food_stay</c>.</summary>
     [Fact]
     public void Work_and_food_stay_inside_the_recorded_range()
     {
@@ -140,13 +141,16 @@ public class NeedPairsTests
         string path = Path.Combine(RepoRoot(), "tests", "baselines", "needs-day.json");
         if (Environment.GetEnvironmentVariable("LW_RECORD_NEEDS_DAY") == "1")
         {
-            var record = new JsonObject();
+            string? why = Environment.GetEnvironmentVariable("LW_RECORD_WHY_NEEDS_DAY");
+            if (string.IsNullOrWhiteSpace(why)) throw new InvalidOperationException("faixa movida sem a causa: preencha LW_RECORD_WHY_NEEDS_DAY");
+            var before = JsonNode.Parse(File.ReadAllText(path))!;
+            var record = new JsonObject { ["Why"] = why };
             foreach (var (name, values) in measured)
             {
-                double mean = values.Average(), error = Math.Sqrt(values.Sum(v => (v - mean) * (v - mean)) / (Seeds - 1) / Seeds);
-                record[name] = new JsonObject { ["Min"] = Math.Round(mean - 3 * error, 3), ["Max"] = Math.Round(mean + 3 * error, 3) };
+                double mean = values.Average(), min = (double)before[name]!["Min"]!, max = (double)before[name]!["Max"]!, half = (max - min) / 2;
+                record[name] = mean >= min && mean <= max ? before[name]!.DeepClone() : new JsonObject { ["Min"] = Math.Round(mean - half, 3), ["Max"] = Math.Round(mean + half, 3) };
             }
-            File.WriteAllText(path, record.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true }) + "\n");
+            File.WriteAllText(path, record.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) + "\n");
         }
         var range = JsonNode.Parse(File.ReadAllText(path))!;
         foreach (var (name, values) in measured)
