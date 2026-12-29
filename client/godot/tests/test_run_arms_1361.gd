@@ -4,6 +4,10 @@ extends "res://tests/test_base.gd"
 
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
+const PowerLayer := preload("res://Scenes/power/power_layer.gd")
+const PowerDirector := preload("res://Scenes/power/power_director.gd")
+const Presentation := preload("res://Scenes/power/presentation.gd")
+const Parse := preload("res://Store/observable_parse.gd")
 
 
 ## Um ciclo inteiro: por quadro, `[mão, cotovelo, ombro, tornozelo do mesmo lado]` no tronco, e a fase.
@@ -57,6 +61,44 @@ func test_the_runner_pumps_bent_arms_close_to_the_body() -> void:
 		check(least < 0.03 and most > 0.12, "a mão vai do quadril à frente do peito (%.2f a %.2f)" % [least, most])
 		check(opposite < 0.0, "o braço vai contra a perna do mesmo lado")
 		check(cycle.lean > 0.15, "o tronco vai à frente (%.2f)" % cycle.lean)
+
+
+## O caminho do jogo: o poder está à vista e o diretor dele passa pelo corpo a cada quadro. Vale para quem joga e para quem é do motor, em qualquer velocidade na tela.
+func test_the_power_in_sight_does_not_open_the_arms() -> void:
+	for driven in [true, false]:
+		for case: Array in [[4.9, 0.0], [6.5, 0.2], [8.0, 0.35], [11.0, 0.7], [12.5, 1.0]]: # [u/s na tela, quanto se deita]
+			var layer := PowerLayer.new()
+			layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json")))
+			tree.root.add_child(layer)
+			layer.process_mode = Node.PROCESS_MODE_DISABLED
+			var director := PowerDirector.new(layer)
+			var actor := NpcActor.new()
+			tree.root.add_child(actor)
+			actor.setup(1, Vector2i(0, 0), 5, ActionLabels.new(), {})
+			actor.set_detail(true)
+			actor.running = driven
+			director.observe(1, actor, Parse.power({"manifested": true, "charge": 0.0, "energy": 40, "energyMax": 100, "casts": []}), 0.0)
+			actor.move_to(Vector2i(4000, 0), 4000.0 * preload("res://Scenes/grid.gd").CELL / case[0])
+			actor.driven = driven
+			for i in 150:
+				actor._rig.rush = case[1]
+				director.step(1.0 / 60.0, i * 16.0)
+				actor.advance(1.0 / 60.0)
+				if i < 60:
+					continue
+				for k in 2:
+					var side := -1.0 if k == 0 else 1.0
+					var arm: Transform3D = actor._arms[k].transform
+					var elbow: Transform3D = arm * actor._rig._elbows[k].transform
+					var fist: Vector3 = (elbow * actor._rig._hands[k].transform).origin
+					var out: float = elbow.origin.x * side - absf(arm.origin.x)
+					var wide: float = fist.x * side - absf(arm.origin.x)
+					check(out < 0.02 and wide < 0.02, "a %.1f u/s o cotovelo abre %.3f e o punho %.3f do ombro" % [case[0], out, wide])
+					check(rad_to_deg((arm.origin - elbow.origin).angle_to(fist - elbow.origin)) < 115.0, "o cotovelo dobrado")
+					check(actor._rig._closed[k], "a mão fechada")
+			director.clear()
+			actor.free()
+			layer.free()
 
 
 func test_at_extreme_speed_the_arms_are_shorter_and_quicker() -> void:

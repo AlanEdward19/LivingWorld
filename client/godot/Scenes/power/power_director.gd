@@ -80,7 +80,7 @@ func observe(id: int, actor, power: Dictionary, now_ms: float) -> void:
 		if not _shows(power):
 			return
 		state = {"actor": actor, "body": PowerBody.new(actor), "aura": 0, "casts": {}, "change": 0, "fire": "", "fire_left": 0.0, "last": actor.position,
-			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0, "brace": braced, "seen": false}
+			"yaw": actor.rotation.y, "speed": 0.0, "fell": 0.0, "rising": false, "leaving": false, "seen_from": Vector3.INF, "upright": 0.0, "wind": 0.0, "brace": braced, "seen": false, "hurried": false}
 		actor.power = state.body
 		_people[id] = state
 		_tell()
@@ -101,6 +101,7 @@ func forget(id: int) -> void:
 	_tell()
 	_silence(state)
 	if is_instance_valid(state.actor):
+		_hurry(state, false)
 		state.body.remove()
 		state.actor.power = null
 
@@ -438,12 +439,24 @@ func _advance(state: Dictionary, delta: float, now_ms: float) -> void:
 		next = "hover"
 	elif next == "dash" and body.cramped(next):
 		next = ""
+	_hurry(state, next == "dash")
+	if next == "dash" and body._rigged(): # #1361: com as juntas quem corre é a passada de sempre (cotovelo dobrado, punho junto ao corpo); a pose abria os braços como asas
+		next = ""
 	if next == "charge":
 		body.power = maxf(maxf(power.charge, body.heat), state.wind)
 	else:
 		body.power = clampf(state.speed / 9.0, 0.0, 1.0)
 	body.strike_pose(next)
 	body.step(delta)
+
+
+## #1361: quem corre por poder corre com a passada de quem corre. O corpo do jogador já ouve isso do motor.
+func _hurry(state: Dictionary, on: bool) -> void:
+	if state.hurried and not on:
+		state.actor.running = false
+	elif on and not state.actor.driven:
+		state.actor.running = true
+	state.hurried = on and not state.actor.driven
 
 
 ## O que está de pé em volta de quem está em pose ou no ar; olhado de novo quando o corpo anda.
