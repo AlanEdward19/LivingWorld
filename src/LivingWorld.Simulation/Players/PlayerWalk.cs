@@ -98,6 +98,12 @@ public static partial class PlayerWalk
             pose = Advance(world, ctx, npc, pose, elapsed);
         var (hx, hy) = Normalized(dx, dy);
         if (Tumbled(world, npc, pose, now)) return Result<Unit>.Ok(Unit.Value);
+        if (pose.Run && HighSpeed.Slips(world, npc, pose, hx, hy) && PowerMobility.AirOf(world, npc) is null && PaceNow(world, npc, pose) is var going && HighSpeed.Fast(world, going)) // #1361
+        {
+            npc.SetFine(pose with { AtMs = now, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now });
+            HighSpeed.Slip(world, ctx, npc, pose, going);
+            if (Tumbled(world, npc, npc.Fine!, now)) return Result<Unit>.Ok(Unit.Value);
+        }
         if (pose.Run && world.Players.Fast is not null && (long)hx * pose.HeadingX + (long)hy * pose.HeadingY <= 0 && PowerMobility.AirOf(world, npc) is null
             && PaceNow(world, npc, pose) is var mps && HighSpeed.Fast(world, mps)) // #1163: soltou (ou inverteu) a corrida: desliza até parar
         {

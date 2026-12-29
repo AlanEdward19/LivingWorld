@@ -55,7 +55,11 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunFed = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunFed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RunHeldBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunGrip = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunCeiling = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunLeftS = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -410,6 +414,9 @@ public sealed partial class PlayerCommandGateway(
             return new PlayerPose(playerId, -1L, 0, 0, null, 0, 0L, 0.0, 0.0, 0.0, world.Players.CellM, false, airMs);
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
         var fine = PlayerWalk.FineOf(world, npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
+        double speed = WalkSpeed(world, npc, running);
+        var hold = HighSpeed.HoldOf(world, npc);
+        bool runs = running && speed > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
             playerId,
             npc.Id.Value,
@@ -420,7 +427,7 @@ public sealed partial class PlayerCommandGateway(
             Math.Max(0, npc.StepReadyAtMs - world.CurrentDate.TotalMilliseconds),
             fine.X / (double)FinePose.PerCell,
             fine.Y / (double)FinePose.PerCell,
-            WalkSpeed(world, npc, running),
+            speed,
             world.Players.CellM,
             running,
             airMs,
@@ -435,7 +442,11 @@ public sealed partial class PlayerCommandGateway(
             LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
             LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
             simulation.WorldScale(world, players), // #1163: quanto do tempo de todos o mundo anda agora, por ele correr; nulo = o de sempre
-            HighSpeed.FedShare(world, npc)); // #1361: com fome a corrida por poder falha: 0 a 1 do que ela renderia; nulo = inteira
+            hold?.Share, // #1361: o que sobra da corrida por poder (0 a 1) e o que a segura: fome, frio, fraqueza, energia; nulo = inteira
+            hold?.Why,
+            runs && HighSpeed.Grip(world, npc) is < 0.9 and var grip ? Math.Round(grip, 2) : null, // #1361: o chão que não segura a curva
+            runs ? Math.Round(speed / HighSpeed.CeilingOf(world, npc)!.Value, 3) : null, // #1361: quanto do próprio teto ele usa agora
+            runs && HighSpeed.LeftSeconds(world, npc) is { } left ? Math.Round(left, 2) : null); // #1361: segundos de mundo até a fome derrubá-lo neste passo
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>

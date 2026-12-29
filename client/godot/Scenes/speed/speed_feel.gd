@@ -8,6 +8,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SpeedRain := preload("res://Scenes/speed/speed_rain.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
 const Trail := preload("res://Scenes/speed/speed_trail.gd")
+const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
@@ -31,7 +32,8 @@ var weight := 0.0 ## 0..1
 var root: Node3D
 var canvas: CanvasLayer
 var lines: ColorRect
-var warning: Label ## a fome que derruba a corrida, dita na tela
+var warning: Label ## o que segura a corrida, dito na tela
+var gauge: Gauge ## #1361: o teto e o fôlego de quem corre
 var breath: AudioStreamPlayer
 var fed := 1.0
 var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poeira e risco da freada (`speed_trail.gd`)
@@ -113,7 +115,8 @@ static func _changed(app, scale: float, at_ms: float) -> void:
 
 ## O corpo do jogador já corre bastante para a tela sentir, com ou sem escala?
 static func wanted(app) -> bool:
-	return app.player_hud != null and app.player_hud.is_active and app.player_hud.run_mps > FAST_MPS
+	var hud = app.player_hud
+	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97) # fraco demais para correr também se vê, com o porquê
 
 
 func _init(owner) -> void:
@@ -154,7 +157,7 @@ func step(delta: float) -> void:
 	_pass_by(delta)
 	_air(delta)
 	_camera(delta)
-	_hunger(delta)
+	_limits(delta)
 	_sound()
 	_poll += delta
 	if target < 1.0 and _poll >= POLL_S and app.clock_panel != null:
@@ -215,18 +218,31 @@ func _pass_by(delta: float) -> void:
 	_heading = actor.rotation.y
 
 
-## A fome de quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o que fazer.
-func _hunger(delta: float) -> void:
-	var said: Variant = app.player_hud.get("run_fed") if app.player_hud != null else null
-	fed = lerpf(fed, float(said) if said != null else 1.0, 1.0 - exp(-3.0 * delta))
+## O que segura quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o porquê e o que fazer.
+func _limits(delta: float) -> void:
+	var hud = app.player_hud
+	fed = lerpf(fed, hud.run_fed if hud != null else 1.0, 1.0 - exp(-3.0 * delta))
 	var short := fed < 0.97
+	var loose: bool = hud != null and hud.run_ceiling > 0.0 and hud.run_grip < 0.9
+	if hud != null and hud.run_ceiling > 0.0:
+		if gauge == null:
+			gauge = Gauge.new()
+			canvas.add_child(gauge)
+		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s / maxf(hud.world_scale, 0.01), delta)
+	elif gauge != null:
+		gauge.visible = false
+	if loose and warning == null:
+		_build_hunger()
 	if short and warning == null:
 		_build_hunger()
 	if warning == null:
 		return
-	warning.visible = short
+	warning.visible = short or loose
+	if loose and not short:
+		warning.text = "Chão escorregadio: vire aos poucos, ou você cai."
+		warning.modulate = Color("bfe8ff")
 	if short:
-		warning.text = "Faminto: a corrida está falhando. Coma alguma coisa." if fed > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
+		warning.text = warning_of(hud.run_held if hud != null else "", fed)
 		warning.modulate = Color("ffd27a") if fed > 0.3 else Color("ff8a6b")
 		breath.volume_db = linear_to_db(clampf((1.0 - fed) * 0.6, 0.0001, 0.6))
 		breath.pitch_scale = lerpf(1.35, 0.9, fed)
@@ -234,6 +250,18 @@ func _hunger(delta: float) -> void:
 			breath.play()
 	elif breath.playing:
 		breath.stop()
+
+
+## O aviso do que segura a corrida.
+static func warning_of(why: String, left: float) -> String:
+	match why:
+		"cold":
+			return "O frio enrijece o corpo: você corre menos. Procure abrigo."
+		"weakness":
+			return "Algo aqui corta a sua força. Afaste-se."
+		"energy":
+			return "Sem energia para correr. Espere ela voltar."
+	return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
 
 
 func _build_hunger() -> void:

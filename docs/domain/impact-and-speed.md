@@ -39,7 +39,8 @@ Precisa de `Impact`. Vale acima de `RunMaxMps`, para jogador e NPC.
 | `FaintHunger` | quem insiste em correr com a fome até aqui desmaia |
 | `QuickHands` | golpe, guarda e revide se recuperam na proporção da corrida por poder (com fome, menos) |
 
-Os quatro últimos são de #1361 e valem só onde o dado os liga (`doze-vidas`, `filho-do-poente`). A pose do jogador traz `runFed` (0 a 1) quando a fome pesa.
+Os quatro últimos são de #1361 e valem só onde o dado os liga (`doze-vidas`, `filho-do-poente`), como o teto e os pontos fracos em
+[speed-limits.md](speed-limits.md).
 
 De frente contra a parede, o corpo bate com o que não conseguiu frear (a reação divide a velocidade); de lado, raspa e segue. Quem está no caminho é
 atropelado, e os dois se ferem.

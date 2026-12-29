@@ -25,6 +25,10 @@ class Hud extends RefCounted:
 	var is_active := true
 	var run_mps := 0.0
 	var run_fed := 1.0
+	var run_held := ""
+	var run_grip := 1.0
+	var run_ceiling := 0.0
+	var run_left_s := INF
 	var world_scale := 1.0
 	var scale_heard := Callable()
 

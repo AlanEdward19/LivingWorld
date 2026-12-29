@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4, "QuickHands": true}},
+    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnDeg": 75, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -29,6 +29,15 @@
           },
           "Forms": [
             {"Id": "manto-do-poente", "EffectId": "poente-veste", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
+            {
+              "Id": "mundo-parado",
+              "EffectId": "mundo-para",
+              "Effects": ["movement.sprint:260:60", "time.scale:240:2"],
+              "Costs": ["energy.spend:15"],
+              "Loss": ["weakness", "asleep", "health:12"],
+              "DurationMs": 20000,
+              "CooldownMs": 15000
+            },
             {
               "Id": "sol-inteiro",
               "EffectId": "sol-inteiro-sobe",
@@ -243,6 +252,18 @@
           "camera": {"shake": 0.12, "fov": 4, "hitStopMs": 10}
         },
         {
+          "id": "mundo-para",
+          "kind": "transform",
+          "colors": ["fff3cf", "ffb03a", "e0361c"],
+          "scale": 1.2,
+          "intensity": 2.4,
+          "noise": 0.2,
+          "light": 6,
+          "durationMs": 500,
+          "sound": {"wave": "sine", "baseHz": 210, "sweep": -0.7, "noise": 0.2, "gain": 0.8},
+          "camera": {"shake": 0.2, "fov": 10, "hitStopMs": 60}
+        },
+        {
           "id": "sol-inteiro-sobe",
           "kind": "transform",
           "colors": ["fff0d0", "ff8a3a", "ffffff"],
@@ -328,6 +349,17 @@
             {"shape": "cape", "anchor": "back", "size": [0.38, 0.6, 0.03], "at": [0, -0.06, -0.1], "color": "e08a2a"},
             {"shape": "ring", "anchor": "torso", "size": [0.12, 0.03, 0.12], "at": [0, 0.09, 0.11], "rot": [90, 0, 0], "color": "fff0d0", "glow": 1.2},
             {"shape": "box", "anchor": "waist", "size": [0.28, 0.05, 0.2], "at": [0, 0, 0], "color": "e08a2a"}
+          ]
+        },
+        {
+          "id": "mundo-parado",
+          "name": "Mundo parado",
+          "scale": 1,
+          "eyes": "fff3cf",
+          "outfit": {"color": "8a2f1a", "glow": 0.5},
+          "auraId": "poente-aura",
+          "parts": [
+            {"shape": "ring", "anchor": "torso", "size": [0.12, 0.03, 0.12], "at": [0, 0.09, 0.11], "rot": [90, 0, 0], "color": "fff3cf", "glow": 3}
           ]
         },
         {

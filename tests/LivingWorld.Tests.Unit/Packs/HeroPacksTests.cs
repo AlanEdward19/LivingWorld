@@ -390,6 +390,55 @@ public class HeroPacksTests
         Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
     }
 
+    /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
+    [Fact]
+    public void Each_runner_is_stopped_by_a_different_thing()
+    {
+        var sunset = Running("filho-do-poente");
+        sunset.Reset(3);
+        Assert.Null(HighSpeed.HoldOf(sunset.World, sunset.Hero));
+        Place(sunset.World, sunset.Hero, new CellCoord(33, 8));
+        PowerEmissions.Refresh(sunset.World, sunset.Ctx, sunset.Hero);
+        Assert.Equal(new HighSpeed.Hold(0, "weakness"), HighSpeed.HoldOf(sunset.World, sunset.Hero));
+
+        var watch = Running("doze-vidas");
+        watch.Reset(3, "vento-fino");
+        double whole = PowerMobility.SprintOf(watch.World, watch.Hero)!.Value.Mps;
+        PowerWeakness.Struck(watch.World, watch.Ctx, watch.Hero, "luz", "estilhaco");
+        var held = HighSpeed.HoldOf(watch.World, watch.Hero)!.Value;
+        Assert.Equal("weakness", held.Why);
+        Assert.InRange(held.Share, 0.01, 0.6);
+        Assert.InRange(PowerMobility.SprintOf(watch.World, watch.Hero)!.Value.Mps, watch.World.Players.RunMaxMps * 0.5, whole * 0.7);
+        watch.Fast(9000);
+        Assert.Null(HighSpeed.HoldOf(watch.World, watch.Hero)); // passou
+    }
+
+    /// <summary>#1361: o tempo do mundo pesa na corrida: o frio enrijece quem não resiste a ele, e a neve tira o pé do chão.</summary>
+    [Fact]
+    public void Cold_and_snow_hold_the_runner_by_the_weather_of_the_world()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.Reset(3, "vento-fino");
+        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(scene.World, scene.Start)!;
+        void Sky(int centi, int snowMm) => (row.MinCenti, row.MeanCenti, row.MaxCenti, row.SnowMm) = ((short)(centi - 200), (short)centi, (short)(centi + 200), (short)snowMm);
+        Sky(2200, 0);
+        double warm = PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps, firm = HighSpeed.Grip(scene.World, scene.Hero);
+        Sky(-1500, 200);
+        Assert.True(PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps < warm * 0.8);
+        Assert.Equal("cold", HighSpeed.HoldOf(scene.World, scene.Hero)!.Value.Why);
+        Assert.True(HighSpeed.Grip(scene.World, scene.Hero) < firm / 2);
+    }
+
+    /// <summary>A cena com as regras de corrida que o pacote declara.</summary>
+    private static Scene Running(string id, string? scenario = null)
+    {
+        var pack = Read(id);
+        var scene = new Scene(pack, scenario: scenario);
+        var fast = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.FastBodyRules>(pack.Blocks["Players"]!["Fast"]!.ToJsonString())!;
+        scene.World.UsePlayers(scene.World.Players with { Impact = new(), Fast = fast });
+        return scene;
+    }
+
     /// <summary>4º aceite: o quinto mundo do guia (<c>docs/domain/hero-packs.md</c>) funciona como está escrito.</summary>
     [Fact]
     public void The_fifth_world_of_the_guide_works_as_written()

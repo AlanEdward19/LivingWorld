@@ -24,8 +24,32 @@ public static partial class PowerMobility
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (SprintMechanic.Sprint.TryParse(effect, out var sprint) && (best is null || sprint.Mps > best.Value.Mps)) best = sprint;
         if (best is not { } found || found.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) <= 0) return null;
-        return found with { Mps = HighSpeed.Fed(world, npc, found.Mps) }; // #1361: com fome, corre menos
+        return found with { Mps = HighSpeed.Fed(world, npc, found.Mps * HighSpeed.Reach(world, npc)) }; // #1361: cada um tem o seu teto; com fome ou frio, corre menos
     }
+
+    /// <summary>#1361: a corrida (m/s) que os poderes dão a esta pessoa sem fraqueza, fome, frio nem falta de energia; nulo = nenhuma.</summary>
+    /// <param name="forms">Conta também as formas que ele sabe vestir, e não só a que veste.</param>
+    internal static double? WholeSprint(WorldState world, Npc npc, bool forms = false)
+    {
+        if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
+        double best = 0;
+        foreach (var power in PowerEffects.Powers(world, carrier))
+        {
+            Read(power.Effects);
+            for (int i = 0; i < (power.Forms?.Count ?? 0); i++)
+                if (power.Forms![i] is var form && (forms ? PowerForms.Knows(carrier, form) : form.Id == carrier.Runtime?.FormId)) Read(form.Effects);
+        }
+        return best > 0 ? best * HighSpeed.Reach(world, npc) : null;
+
+        void Read(IReadOnlyList<string> effects)
+        {
+            for (int i = 0; i < effects.Count; i++)
+                if (SprintMechanic.Sprint.TryParse(effects[i], out var sprint)) best = Math.Max(best, sprint.Mps);
+        }
+    }
+
+    /// <summary>#1361: uma fraqueza age nos poderes dele agora?</summary>
+    internal static bool Weakened(WorldState world, Npc npc) => world.CarrierOf(npc.Id)?.Runtime is { WeakenedBy: not null } or { Weakened.Count: > 0 };
 
     /// <summary>A velocidade (m/s) do passo solto com o que os poderes mudam: <paramref name="mps"/> é a do corpo sem eles.</summary>
     internal static double PacedMps(WorldState world, Npc npc, double mps, bool running)
@@ -126,7 +150,7 @@ public static partial class PowerMobility
         double ms = walk;
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to, stairs: true).Count - 1);
         double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
-        if (SprintOf(world, npc) is { } sprint && sprint.Mps / world.Players.WalkMps is var fast && fast > factor
+        if (SprintOf(world, npc) is { } sprint && HighSpeed.Careful(world, npc, sprint.Mps) / world.Players.WalkMps is var fast && fast > factor
             && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos
             factor = fast;
         return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
@@ -139,11 +163,11 @@ public static partial class PowerMobility
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) ExtraordinaryLocomotion.TryPayMovementCosts(world, npc, ctx.CurrentTick, ctx);
         PaySprint(world, ctx, npc, tripMs);
         if (world.Players.Fast is null || SprintOf(world, npc) is not { } sprint || tripMs <= 0) return; // #1163
-        double meters = sprint.Mps * tripMs / 1000;
-        HighSpeed.Exert(world, ctx, npc, sprint.Mps, meters);
+        double mps = HighSpeed.Careful(world, npc, sprint.Mps), meters = mps * tripMs / 1000;
+        HighSpeed.Exert(world, ctx, npc, mps, meters);
         if (npc.TravelLegTo is not { } to || FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
         var cells = TripCells(world, npc, npc.TravelOrigin, to);
-        HighSpeed.Passed(world, ctx, npc, cells.Take((int)Math.Ceiling(meters / world.Players.CellM) + 1).ToList(), sprint.Mps);
+        HighSpeed.Passed(world, ctx, npc, cells.Take((int)Math.Ceiling(meters / world.Players.CellM) + 1).ToList(), mps);
     }
 
     /// <summary>A altura agora (m) de quem viaja voando: a do ponto do caminho em que está.</summary>

@@ -196,6 +196,33 @@ func test_a_starving_runner_is_warned_breathes_hard_and_the_trail_fails() -> voi
 	scene.free_all()
 
 
+func test_the_screen_says_why_the_run_fails_and_how_far_the_ceiling_is() -> void:
+	var scene := _scene("")
+	for i in 90:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	var feel = scene.speed_feel
+	check(feel.gauge == null, "sem teto dito pelo motor, nenhum medidor nasce")
+	scene.player_hud.run_ceiling = 0.95
+	scene.player_hud.run_left_s = 0.4
+	scene.player_hud.world_scale = 0.2
+	scene.player_hud.run_grip = 0.3
+	for i in 60:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(feel.gauge != null and feel.gauge.visible and is_equal_approx(feel.gauge.near, 0.95), "o medidor mostra o teto")
+	check(absf(feel.gauge.left_s - 2.0) < 0.01, "o fôlego é dito em segundos de quem joga: %.2f" % feel.gauge.left_s)
+	check(feel.warning.visible and feel.warning.text.contains("escorregadio"), "o chão que não segura é avisado")
+	scene.player_hud.run_fed = 0.4
+	for why in ["cold", "weakness", "energy", "hunger"]:
+		scene.player_hud.run_held = why
+		for i in 60:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		eq(feel.warning.text, feel.warning_of(why, 0.4), "o porquê: %s" % why)
+	scene.player_hud.run_ceiling = 0.0
+	scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(not feel.gauge.visible, "parou: o medidor some")
+	scene.free_all()
+
+
 func test_the_look_of_the_run_comes_from_the_data_of_the_scenario() -> void:
 	var Presentation = load("res://Scenes/power/presentation.gd")
 	var catalog = Presentation.parse({"runs": [{"id": "a", "form": "arc", "colors": ["ffb03a", "e0361c"], "steps": [8, 12, 20, 343]},
