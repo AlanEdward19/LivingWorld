@@ -20,7 +20,7 @@ const UNIT := 1.5 ## metros por unidade do jogo
 
 ## A malha pelo quanto a pessoa ocupa da altura da tela, em qualquer câmera: [entra, sai] da cheia, da média e da leve; abaixo, a mínima (na
 ## placa: a cheia perto de 0,8 MB, a média 0,2, a leve 0,06 e a mínima 0,03). A folga na saída evita trocar a cada passo na divisa.
-const SIZES := [[0.50, 0.44], [0.165, 0.132], [0.079, 0.067]]
+const SIZES := [[0.50, 0.44], [0.18, 0.145], [0.09, 0.076]]
 
 ## [entra, sai]: menor que isto na tela (uns 45 pontos de altura em 1080p) o corpo novo não se distingue do boneco, que a multidão distante já usa:
 ## fica ele, e a malha da pessoa sai da placa.
