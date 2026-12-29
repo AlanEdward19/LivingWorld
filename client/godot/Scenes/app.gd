@@ -3,7 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
-const Lens := preload("res://Scenes/render/lens.gd")
+const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
@@ -87,7 +87,7 @@ var player_hud
 var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
-var lens := Lens.new() ## #1320: borrão de velocidade e foco da conversa
+var looks := SceneLooks.new() ## #1320: os efeitos do mundo que dependem da vista
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
 var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
@@ -174,7 +174,7 @@ var _starts := 0
 
 func _ready() -> void:
 	entry_t0 = Time.get_ticks_msec()
-	add_child(lens)
+	add_child(looks)
 	var real := HttpTransport.new()
 	add_child(real)
 	var mine := _starts + 1
@@ -524,31 +524,9 @@ func _update_air(delta: float) -> void:
 		open_house = world_view.house_box_at(rig.camera.global_position)
 	mist.shelter(open_house)
 	mist.step(delta)
-	if world_view.terrain.water != null: # #1320: o espelho do lago (só na água "Alta")
-		world_view.terrain.water.reflect(rig.camera, _environment)
-	day_cycle.set_place("cave" if underground != null and underground.is_open() else "indoors" if stage != null and stage.active else "") # #1320
-	_light_the_air(mist.level, now)
-	var zoom: float = rig.zoom_size if rig.mode == rig.ISO else 0.0
-	world_view.ground_life.own = player_actor() if player_hud != null and player_hud.is_active else null
-	var talking: bool = conversation != null and conversation.is_open
-	var partner: Node3D = talk_actor(conversation.npc_id) if talking else null
-	var eased = settings.get("speed_view") if settings != null else null # a opção de conforto da corrida
-	lens.step(delta, rig.camera, rig.mode != rig.ISO, partner.global_position if partner != null else Vector3.INF, 1.0 if eased == null else float(eased))
-	world_view.ground_life.step(delta, rig.target, zoom, day_cycle.air.outside, day_cycle.daylight()) # #1320
-	if day_cycle.sky_light != null:
-		day_cycle.sky_light.look_from(zoom)
+	looks.step(self, delta, mist.level, now) # #1320
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
-
-
-## #1320: feixes, halos e lampiões perto da vista.
-func _light_the_air(mist_level: float, now: Dictionary) -> void:
-	var sky: Dictionary = day_cycle.air
-	sky.mist = mist_level
-	sky.outside = not (stage != null and stage.active) and not (underground != null and underground.is_open()) and store.kind == "City"
-	world_view.air_light.street.glow = world_view.buildings.glow
-	world_view.air_light.scenery = world_view.terrain.scenery
-	world_view.air_light.step(rig.target, rig.camera.global_position, now, sky, _environment)
 
 
 func _update_house_lights() -> void:

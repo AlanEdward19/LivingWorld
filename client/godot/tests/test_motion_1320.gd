@@ -148,3 +148,19 @@ func test_the_lens_blurs_only_real_speed_and_obeys_comfort() -> void:
 	check(eye.attributes == null, "fora dela a câmera fica sem atributos")
 	eye.free()
 	lens.free()
+
+
+func test_slow_things_are_read_a_few_times_a_second_and_a_door_at_once() -> void:
+	var app = await preload("res://tests/test_street_life.gd").city_app(tree)
+	var looks = app.looks
+	looks._wait = 0.0
+	var before: int = looks.looks
+	for i in 60:
+		looks.step(app, 1.0 / 60.0, 0.0, {})
+	check(looks.looks - before >= 8 and looks.looks - before <= 12, "um segundo a 60 quadros: %d leituras" % (looks.looks - before))
+	check(app.world_view.ground_life.visible, "ao ar livre")
+	before = looks.looks
+	looks._place = "indoors"
+	looks.step(app, 0.0, 0.0, {})
+	eq(looks.looks, before + 1, "quem passa a porta não espera a vez")
+	app.queue_free()

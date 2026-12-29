@@ -59,6 +59,11 @@ func step(delta: float, camera: Camera3D, free: bool, partner: Vector3, comfort:
 	_focus(camera, delta, partner if free and Levels.on("focus") else Vector3.INF)
 
 
+## Ainda há borrão ou foco para se desfazer (a vista de cima não chama a lente sem isso).
+func busy() -> bool:
+	return _shown > 0.001 or _sharp > 0.0
+
+
 func _smear(camera: Camera3D, travel: Vector3) -> void:
 	var on := _shown > 0.02 and travel != Vector3.ZERO
 	if blur == null:

@@ -61,18 +61,23 @@ func test_leaves_fall_with_the_engine_foliage() -> void:
 	check(bare[1] > full[1] + 100, "a copa que raleia cobre o chão de folha (%d, %d)" % [full[1], bare[1]])
 
 
-func test_cover_comes_one_chunk_a_frame_and_leaves_with_the_zoom() -> void:
+func test_cover_comes_a_few_rows_a_frame_and_leaves_with_the_zoom() -> void:
 	Levels.restore({})
 	var cover := Cover.new()
 	var land := _land(1)
 	cover.terrain = land
 	cover.season({}, 0)
 	cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
-	eq(cover.get_child_count(), 1, "um por quadro")
+	eq(cover.get_child_count(), 0, "o plantio se divide: umas fileiras por quadro")
+	for i in ceili(float(Cover.CHUNK) / Cover.ROWS) - 1:
+		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
+	eq(cover.get_child_count(), 1, "e o pedaço entra inteiro")
 	for i in 80:
 		cover.season({}, 0)
 		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
-	eq(cover.get_child_count(), 36, "e para quando o alcance está cheio")
+	check(cover.get_child_count() <= 16, "poucos nós: %d" % cover.get_child_count())
+	for spot: Vector2 in [Vector2(-14, 0), Vector2(14, 0), Vector2(0, -14), Vector2(0, 14), Vector2(10, 10), Vector2(-10, -10)]:
+		check(cover._chunks.has(Vector2i((spot / Cover.CHUNK).floor())), "o alcance está cheio em %s" % spot)
 	check(cover._settled, "cheio e parado: nenhuma conta por quadro")
 	cover.step(Vector3(20, 0, 0), 5.0, Vector2.ZERO)
 	check(not cover._settled, "a vista andou: volta a plantar")

@@ -10,8 +10,10 @@ const Gaze := preload("res://Scenes/render/gaze.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
 
 const NEAR := 12.0 ## da vista: quem deixa pegada
+const STEP_S := 0.05 ## e se alguém deu um passo
 const LOOK_S := 0.2 ## de quanto em quanto se procura quem está perto e se o chão mudou (por quadro, só quem já foi achado)
 
 var cover := Cover.new()
@@ -25,6 +27,10 @@ var _taken_revision := 0
 var _wait := 0.0
 var _near: Array = []
 var _taken_key := ""
+var _push := Vector2.ZERO
+var _carried := "" ## o que o vento leva agora
+var _since := 0.0
+var _had := false ## havia alguém na última olhada: a próxima ainda solta quem saiu
 
 
 func _init() -> void:
@@ -106,26 +112,40 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 			_wait = 0.0
 	if not outside:
 		return
-	var now: Dictionary = world.weather.weather
-	var push := Look.wind_push(now)
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = LOOK_S
-		_listen()
-		cover.terrain = world.terrain
-		cover.taken = built
-		var key := "%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision]
-		if key != _taken_key:
-			_taken_key = key
-			_taken_revision += 1
-		cover.season(world.store.climate, _taken_revision)
-		_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
-	cover.step(at, zoom, push)
+		_look(at, zoom)
+	cover.step(at, zoom, _push)
 	if world.terrain.scenery != null:
 		world.terrain.scenery.look_from(at, zoom)
-	var people := _near.filter(func(actor) -> bool: return is_instance_valid(actor))
-	steps.step(delta, people, ground_kind, light)
-	gaze.step(delta, people, own)
+	if steps.visible:
+		steps.age(delta, light)
 	shards.step(delta)
-	var what := Drifting.carried(float(now.get("wind", 0.0)), String(now.get("ground", "")), Look.falling(now).kind != "", world.store.climate)
-	drift.step(delta, at, Grid.lift_at(at.x, at.z), push * 6.0, what if zoom < Cover.ZOOM_FAR.y else "")
+	if _carried != "" or drift.visible:
+		drift.step(delta, at, Grid.lift_at(at.x, at.z), _push * 6.0, _carried)
+	_since += delta
+	if _since >= STEP_S and (_had or not _near.is_empty()):
+		var people := _near.filter(func(actor) -> bool: return is_instance_valid(actor))
+		_had = not people.is_empty()
+		steps.watch(people, ground_kind)
+		gaze.step(_since, people, own)
+		_since = 0.0
+
+
+## O que muda devagar: o tempo do motor, a cidade em volta e quem está perto.
+func _look(at: Vector3, zoom: float) -> void:
+	var now: Dictionary = world.weather.weather
+	_push = Look.wind_push(now)
+	_carried = Drifting.carried(float(now.get("wind", 0.0)), String(now.get("ground", "")), Look.falling(now).kind != "", world.store.climate) if zoom < Cover.ZOOM_FAR.y else ""
+	_listen()
+	cover.terrain = world.terrain
+	cover.taken = built
+	var key := "%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision]
+	if key != _taken_key:
+		_taken_key = key
+		_taken_revision += 1
+	cover.season(world.store.climate, _taken_revision)
+	_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
+	if not Levels.on("steps"):
+		steps.visible = false

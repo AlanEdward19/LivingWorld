@@ -84,6 +84,12 @@ static func kind_of(weather_ground: String, surface: int, terrain: int) -> Strin
 
 ## `walkers`: os corpos perto (com `step_state`); `ground_of`: (ponto) -> tipo de chão.
 func step(delta: float, walkers: Array, ground_of: Callable, light: float) -> void:
+	age(delta, light)
+	watch(walkers, ground_of)
+
+
+## O que já está no chão envelhece (por quadro, e só enquanto há marca).
+func age(delta: float, light: float) -> void:
 	clock += delta
 	if visible:
 		if clock - last_mark > 150.0:
@@ -92,6 +98,10 @@ func step(delta: float, walkers: Array, ground_of: Callable, light: float) -> vo
 			prints.material_override.set_shader_parameter("now", clock)
 			puffs.material_override.set_shader_parameter("now", clock)
 			puffs.material_override.set_shader_parameter("light", lerpf(0.25, 1.0, light))
+
+
+## Quem pisou desde a última olhada (um passo leva ~meio segundo: umas vinte por segundo bastam).
+func watch(walkers: Array, ground_of: Callable) -> void:
 	if not Levels.on("steps"):
 		visible = false
 		return

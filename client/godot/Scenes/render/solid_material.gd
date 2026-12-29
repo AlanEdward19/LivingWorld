@@ -19,6 +19,7 @@ varying vec3 wnormal;
 varying vec3 clouded;
 varying flat vec3 paint;
 varying flat float layer;
+varying flat vec2 traits; // a escala e a aspereza da camada: lidas aqui, a tabela não é copiada em cada ponto da tela
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	clouded = open_sky > 0.5 ? cloud_at(wpos) : vec3(1.0);
@@ -31,14 +32,15 @@ void vertex() {
 		float s = (v - min(c.r, min(c.g, c.b))) / max(v, 0.01);
 		layer = wnormal.y < 0.5 ? PLANKS_LAYER : s < 0.17 ? SLAB_LAYER : c.g > c.r ? GRASS_LAYER : SOIL_LAYER;
 	}
+	traits = vec2(SCALES[int(layer)], ROUGHS[int(layer)]);
 }
 void fragment() {
 	vec3 col = paint;
 	float rough = 0.9;
 	float snow = open_sky * lw_snow * smoothstep(0.3, 0.75, wnormal.y);
-	float scale = SCALES[int(layer)];
-	float seen = detail_seen(dFdx(wpos), dFdy(wpos), scale) * detail_on;
-	rough = mix(0.9, ROUGHS[int(layer)], detail_on);
+	float scale = traits.x;
+	float seen = detail_on > 0.5 ? detail_seen(dFdx(wpos), dFdy(wpos), scale) : 0.0;
+	rough = mix(0.9, traits.y, detail_on);
 	if (seen > 0.0) {
 		vec3 n = normalize(wnormal);
 		vec3 side;

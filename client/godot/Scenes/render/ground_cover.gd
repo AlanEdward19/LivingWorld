@@ -1,7 +1,7 @@
 extends Node3D
 ## #1320: o que cresce e cai no chão perto da vista: capim, flor, samambaia, arbusto, junco, pedra de rio, folha caída e graveto, por instância. Sai do terreno do motor
-## (nada em rua, lote, prédio ou água), da estação e da neve; a cor é a do próprio chão. Anda em pedaços de `CHUNK` células, um por
-## quadro, e some aos poucos com a distância e com o zoom: longe não há nó.
+## (nada em rua, lote, prédio ou água), da estação e da neve; a cor é a do próprio chão. Anda em pedaços de `CHUNK` células, plantados
+## em `ROWS` fileiras por quadro, e some aos poucos com a distância e com o zoom: longe não há nó.
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const Clouds := preload("res://Scenes/render/cloud_shade.gd")
@@ -10,7 +10,8 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 
-const CHUNK := 6
+const CHUNK := 12 ## poucos nós: na rua o que pesa é o desenho no processador, não o capim em si
+const ROWS := 3 ## fileiras plantadas por quadro
 const REACH := 15.0 ## da vista: daqui para fora não há nada (some entre 60% e 100%)
 const TUFTS := [0, 6, 14] ## por célula de capim cheio, por nível
 const ZOOM_FAR := Vector2(12.0, 20.0) ## a altura da vista em que o capim começa a sumir e some
@@ -73,6 +74,7 @@ var _amount := 0.0
 var _center := Vector3.INF
 var _wind := Vector2.INF
 var _planted_at := Vector3.INF
+var _half := {} ## o pedaço que está sendo plantado: {spot, row, grass, bits, more}
 var _settled := false ## nada a plantar nem a tirar até a vista andar ou o plantio mudar
 
 
@@ -237,6 +239,7 @@ func season(climate: Dictionary, revision: int) -> void:
 		_key = key
 		_climate = climate
 		_settled = false
+		_half = {}
 		for old: Node3D in _chunks.values():
 			old.set_meta("old", true)
 
@@ -245,49 +248,66 @@ func clear() -> void:
 	for node: Node3D in _chunks.values():
 		node.queue_free()
 	_chunks.clear()
+	_half = {}
 	_key = ""
 	_settled = false
 
 
-## Um pedaço por quadro: o que falta mais perto da vista, depois o vencido; o que ficou longe sai.
+## Um pouco por quadro: o que falta mais perto da vista, depois o vencido; o que ficou longe sai.
 func _one_chunk(at: Vector3) -> bool: ## falso: não havia mais o que fazer
+	if not _half.is_empty():
+		_grow_half()
+		return true
 	var best := Vector2i.MAX
 	var least := INF
+	var here := Vector2(at.x, at.z)
 	var lo := Vector2i(floori((at.x - REACH) / CHUNK), floori((at.z - REACH) / CHUNK))
 	var hi := Vector2i(floori((at.x + REACH) / CHUNK), floori((at.z + REACH) / CHUNK))
 	for x in range(lo.x, hi.x + 1):
 		for y in range(lo.y, hi.y + 1):
 			var spot := Vector2i(x, y)
-			var far := Vector2(x + 0.5, y + 0.5).distance_to(Vector2(at.x, at.z) / CHUNK)
-			if _chunks.has(spot) and not _chunks[spot].has_meta("old"):
+			if _chunks.has(spot) and not _chunks[spot].has_meta("old") or _away(spot, here) > REACH:
 				continue
-			if far + (100.0 if _chunks.has(spot) else 0.0) < least:
-				least = far + (100.0 if _chunks.has(spot) else 0.0)
+			var far := (Vector2(spot) + Vector2(0.5, 0.5)).distance_to(here / CHUNK) + (100.0 if _chunks.has(spot) else 0.0)
+			if far < least:
+				least = far
 				best = spot
 	if best != Vector2i.MAX:
-		if _chunks.has(best):
-			_chunks[best].queue_free()
-		_chunks[best] = _make(best)
-		add_child(_chunks[best])
+		_half = {"spot": best, "row": 0, "grass": [], "bits": [], "more": {"fern": [], "bush": [], "reed": [], "stone": []}}
+		_grow_half()
 		return true
 	for spot: Vector2i in _chunks:
-		if spot.x < lo.x - 1 or spot.y < lo.y - 1 or spot.x > hi.x + 1 or spot.y > hi.y + 1:
+		if _away(spot, here) > REACH + CHUNK * 0.5:
 			_chunks[spot].queue_free()
 			_chunks.erase(spot)
 			return true
 	return false
 
 
-func _make(spot: Vector2i) -> Node3D:
-	var out := Node3D.new()
-	var grass: Array = []
-	var bits: Array = []
-	var more := {"fern": [], "bush": [], "reed": [], "stone": []}
-	for x in CHUNK:
+## A distância da vista ao pedaço (0 dentro dele).
+static func _away(spot: Vector2i, here: Vector2) -> float:
+	return here.distance_to(here.clamp(Vector2(spot) * CHUNK, Vector2(spot + Vector2i.ONE) * CHUNK))
+
+
+func _grow_half() -> void:
+	var spot: Vector2i = _half.spot
+	for x in range(_half.row, mini(_half.row + ROWS, CHUNK)):
 		for y in CHUNK:
-			plant(spot * CHUNK + Vector2i(x, y), grass, bits)
-			grow(spot * CHUNK + Vector2i(x, y), more, bits)
-	for pair: Array in [[tuft(), grass], [bit(), bits], [fern(), more.fern], [bush(), more.bush], [reed(), more.reed], [stone(), more.stone]]:
+			plant(spot * CHUNK + Vector2i(x, y), _half.grass, _half.bits)
+			grow(spot * CHUNK + Vector2i(x, y), _half.more, _half.bits)
+	_half.row += ROWS
+	if _half.row < CHUNK:
+		return
+	if _chunks.has(spot):
+		_chunks[spot].queue_free()
+	_chunks[spot] = _make(_half)
+	add_child(_chunks[spot])
+	_half = {}
+
+
+func _make(of: Dictionary) -> Node3D:
+	var out := Node3D.new()
+	for pair: Array in [[tuft(), of.grass], [bit(), of.bits], [fern(), of.more.fern], [bush(), of.more.bush], [reed(), of.more.reed], [stone(), of.more.stone]]:
 		if not (pair[1] as Array).is_empty():
 			out.add_child(_multi(pair[0], pair[1]))
 	return out
