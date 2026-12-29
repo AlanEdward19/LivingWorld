@@ -4,6 +4,7 @@ extends Node3D
 ## quadro, e some aos poucos com a distância e com o zoom: longe não há nó.
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
+const Clouds := preload("res://Scenes/render/cloud_shade.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Shapes := preload("res://Scenes/render/tree_shapes.gd")
@@ -24,10 +25,12 @@ uniform vec3 center;
 uniform float reach = 15.0;
 uniform float amount = 1.0; // o zoom
 uniform vec2 wind = vec2(0.0);
+CLOUD_CHUNK
 global uniform float lw_wet;
 global uniform float lw_snow;
 varying vec3 tip;
 varying float high;
+varying vec3 clouded;
 varying float solid; // 1: pedra e arbusto, com volume; 0: folha fina, que acende como o chão
 varying vec3 wnormal;
 void vertex() {
@@ -36,6 +39,7 @@ void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float far = length(root.xz - center.xz) / reach;
 	high = UV.y;
+	clouded = cloud_at(root);
 	float size = amount * (1.0 - smoothstep(0.6, 1.0, far)) * mix(1.0, 0.35, lw_snow * step(0.5, INSTANCE_CUSTOM.a));
 	VERTEX *= size;
 	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -48,7 +52,7 @@ void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), wnormal, solid), 0.0)).xyz); // acende como o chão, dos dois lados: sem recorte escuro
 	vec3 col = mix(COLOR.rgb * mix(0.86, 0.42, solid), tip, high);
 	// molhado, o chão espelha o céu e clareia; sem brilho próprio o capim viraria risco escuro nele
-	ALBEDO = mix(col * (1.0 + 0.35 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8);
+	ALBEDO = mix(col * (1.0 + 0.35 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8) * clouded;
 	BACKLIGHT = ALBEDO * 0.35 * high;
 	ROUGHNESS = 0.9;
 }
@@ -76,9 +80,10 @@ func _init() -> void:
 	name = "GroundCover"
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER
+		_shader.code = SHADER.replace("CLOUD_CHUNK", Clouds.chunk())
 	material.shader = _shader
 	material.set_shader_parameter("reach", REACH)
+	Clouds.use(material)
 
 
 ## A moita: oito folhas finas em leque.

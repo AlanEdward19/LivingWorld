@@ -16,6 +16,7 @@ var backdrop ## #540: o céu e o horizonte desenhados (`render/sky_backdrop.gd`)
 var sky_light ## #1320: o céu que ilumina e a gradação (`render/sky_light.gd`); nasce em `bind`
 var shade ## #1091: a sombra das nuvens (`render/cloud_shade.gd`); nulo nos testes que só olham a luz
 
+const Detail := preload("res://Scenes/render/material_detail.gd")
 const SkyLight := preload("res://Scenes/render/sky_light.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
@@ -69,6 +70,8 @@ func set_weather(weather: Dictionary) -> void:
 	sky = Look.sky(weather)
 	_haze = Look.haze_reach(weather)
 	_snow = Look.snow_cover(weather)
+	if sky_light != null:
+		sky_light.soak(Detail.wetness(weather))
 	_apply()
 
 

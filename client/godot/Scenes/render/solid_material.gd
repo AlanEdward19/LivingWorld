@@ -16,10 +16,12 @@ uniform float by_colour = 0.0; // 1: rua e quintal: o tipo sai da cor (cinza é 
 uniform float open_sky = 1.0; // 0: debaixo da terra: nem chuva nem neve
 varying vec3 wpos;
 varying vec3 wnormal;
+varying vec3 clouded;
 varying flat vec3 paint;
 varying flat float layer;
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	clouded = open_sky > 0.5 ? cloud_at(wpos) : vec3(1.0);
 	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
 	vec3 c = COLOR.rgb;
 	paint = mix(mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, vec3(lessThan(c, vec3(0.04045)))), c, linear_colors) * tint.rgb;
@@ -59,7 +61,7 @@ void fragment() {
 	float soaked = open_sky * lw_wet * (0.55 + 0.45 * smoothstep(-0.2, 0.8, wnormal.y));
 	col *= 1.0 - 0.26 * soaked;
 	rough = mix(rough, 0.34, soaked * 0.75);
-	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85);
+	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85) * clouded;
 	ROUGHNESS = mix(rough, 0.75, snow);
 	SPECULAR = 0.4;
 }

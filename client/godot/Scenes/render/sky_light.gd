@@ -34,6 +34,7 @@ var environment: Environment
 var material: ShaderMaterial
 var rebuilds := 0 ## testável: quantas vezes o céu de luz foi refeito
 var place := "" ## "" ao ar livre, "indoors" dentro de casa, "cave" debaixo da terra
+var wet := false ## chão molhado: só ele (e a água, que tem o espelho dela) mostra o reflexo do céu; seco, a leitura não muda um tom
 var from_high := false ## vista alta (a cidade inteira): a sombra de contato ali não tem um pixel e custava 10% do quadro
 var _shown := {}
 var _curve: ImageTexture
@@ -68,7 +69,7 @@ func _on_level(key: String) -> void:
 func refresh() -> void:
 	var lit := Levels.on("sky_light")
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if lit else Environment.AMBIENT_SOURCE_COLOR
-	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit else Environment.REFLECTION_SOURCE_BG
+	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit and wet else Environment.REFLECTION_SOURCE_BG
 	environment.glow_enabled = Levels.on("bloom")
 	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
 	RenderingServer.environment_glow_set_use_bicubic_upscale(false) # o halo largo não mostra a diferença, a placa sim
@@ -79,6 +80,13 @@ func refresh() -> void:
 	environment.ssao_power = 1.4
 	environment.ssao_detail = 0.0 if ao < 2 else 0.5
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 1 if ao < 2 else 2, 50.0, 300.0)
+
+
+## O chão que o tempo do motor molhou (`Detail.wetness`).
+func soak(amount: float) -> void:
+	if (amount > 0.0) != wet:
+		wet = amount > 0.0
+		refresh()
 
 
 ## A altura da vista (`zoom` da câmera); a folga entre os dois limites evita liga e desliga na beira.

@@ -11,12 +11,14 @@ uniform vec4 near_at = vec4(0.0); // x, z, alcance: dentro dele o tronco de long
 varying vec3 wpos;
 varying float foot;
 varying vec3 paint;
+varying vec3 clouded;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 	if (distance(root.xz, near_at.xy) < near_at.z && INSTANCE_CUSTOM.r < 0.5) VERTEX = vec3(0.0);
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	foot = wpos.y - (MODEL_MATRIX * vec4(0.0, -0.25, 0.0, 1.0)).y;
 	paint = COLOR.rgb;
+	clouded = cloud_at(root);
 }
 void fragment() {
 	vec3 col = paint * mix(0.5, 1.0, smoothstep(-0.05, 0.6, foot));
@@ -37,7 +39,7 @@ void fragment() {
 		snow *= smoothstep(0.38, 0.55, d.b + 0.3 * n.y);
 	}
 	col *= 1.0 - 0.3 * lw_wet;
-	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85);
+	ALBEDO = mix(col, vec3(0.80, 0.85, 0.90), snow * 0.85) * clouded;
 	ROUGHNESS = mix(rough, 0.45, lw_wet * 0.6);
 	SPECULAR = 0.3;
 }

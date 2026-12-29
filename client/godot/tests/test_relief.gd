@@ -132,9 +132,9 @@ func test_the_cloud_shadows_pass_over_the_mountain() -> void:
 	sky.build(Vector2(20, 16))
 	sky.shade.apply(1.0, 0.38, Vector3(0.5, 0.7, 0.3).normalized())
 	check(sky.shade.visible, "com sol há mancha de nuvem")
-	check("INV_PROJECTION_MATRIX" in sky.shade.material.shader.code and "at.y" in sky.shade.material.shader.code,
+	check("lw_cloud.zw * at.y" in sky.shade.chunk(),
 		"#1091: a mancha pousa no ponto visto, em qualquer altura: não há nuvem que a serra atravesse")
-	var slope: Vector2 = sky.shade.material.get_shader_parameter("sun_slope")
+	var slope: Vector2 = sky.shade.slope
 	check(slope.x < 0.0 and slope.y < 0.0, "e na encosta alta ela anda para o lado do sol: %s" % slope)
 	Grid.clear_hills()
 	sky.free()

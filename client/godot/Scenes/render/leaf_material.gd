@@ -14,6 +14,7 @@ uniform float through = 0.26; // quanto da luz de trás atravessa
 varying vec3 wpos;
 varying vec3 wnormal;
 varying vec3 paint;
+varying vec3 clouded;
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
 #ifndef CLOSE
@@ -33,6 +34,7 @@ void vertex() {
 	at.xz += vec2(sin(TIME * 0.9 + root.x * 1.7), cos(TIME * 0.7 + root.z * 1.3)) * 0.018 * clamp(0.5 + (at.y - root.y) * 0.4, 0.0, 1.0); // pela altura: lado e fundo da copa andam juntos, sem fresta
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
 	paint = COLOR.rgb;
+	clouded = cloud_at(root);
 	NORMAL = normalize(NORMAL);
 }
 void fragment() {
@@ -68,7 +70,7 @@ void fragment() {
 #endif
 		snow *= smoothstep(0.35, 0.6, mottle.b + lw_snow * 0.25);
 	}
-	ALBEDO = mix(col * (1.0 - 0.18 * lw_wet), vec3(0.80, 0.85, 0.90), snow * 0.9);
+	ALBEDO = mix(col * (1.0 - 0.18 * lw_wet), vec3(0.80, 0.85, 0.90), snow * 0.9) * clouded;
 	BACKLIGHT = mix(col * vec3(1.15, 1.25, 0.6) * through * thin, vec3(0.22, 0.26, 0.32), snow);
 	ROUGHNESS = mix(0.85, 0.45, lw_wet * 0.7);
 	SPECULAR = 0.3;

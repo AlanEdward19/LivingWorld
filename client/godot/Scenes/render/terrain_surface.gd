@@ -37,6 +37,7 @@ uniform float cut_level = 0.0; // o espelho d'água não vê o que está abaixo 
 #endif
 varying vec3 wpos;
 varying vec3 up;
+varying vec3 clouded;
 varying float off; // unidades além da borda do mapa (negativo: dentro dele)
 vec3 muted(vec3 c) {
 	float v = max(c.r, max(c.g, c.b));
@@ -47,6 +48,7 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	up = NORMAL;
 	vec2 past = max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw);
+	clouded = cloud_at(wpos);
 	off = max(past.x, past.y) > 0.0 ? length(max(past, vec2(0.0))) : max(past.x, past.y);
 }
 void fragment() {
@@ -66,6 +68,7 @@ void fragment() {
 	float tinted = max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b));
 	ALBEDO = mix(ALBEDO, tinted * vec3(0.72, 0.56, 0.38), broken * 0.75 * smoothstep(0.06, 0.2, (tinted - min(ALBEDO.r, min(ALBEDO.g, ALBEDO.b))) / max(tinted, 0.01)));
 	ALBEDO *= mix(0.55, 1.0, smoothstep(0.25, 1.0, land));
+	ALBEDO *= mix(clouded, vec3(1.0), smoothstep(0.0, SKIRT_END, off)); // fora do mapa a mancha some, com o horizonte que não a recebe
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.35;
 	vec3 far_x = dFdx(wpos);

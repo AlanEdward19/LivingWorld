@@ -30,7 +30,6 @@ func test_the_sky_of_the_hour_lights_the_scene_by_day_only() -> void:
 	var parts := _cycle()
 	parts[0].hold(12.0)
 	eq(parts[1].ambient_light_source, Environment.AMBIENT_SOURCE_SKY, "a ambiente vem do céu")
-	eq(parts[1].reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "e o que brilha reflete o céu")
 	check(parts[1].ambient_light_sky_contribution > 0.4, "de dia o céu pesa")
 	var noon: Vector3 = parts[0].sky_light.material.get_shader_parameter("zenith")
 	parts[0].hold(1.0)
@@ -78,6 +77,25 @@ func test_no_palette_burns_or_crushes_the_picture() -> void:
 					var p: Array[Vector3] = SkyLight.palette(0.0 if night else 1.0, night, dim, 1.0, season, where)
 					for c in 3:
 						check(p[0][c] < 0.04 and absf(p[1][c] - 0.5) < 0.06 and p[2][c] > 0.93 and p[2][c] <= 1.0, "%s %s %s: %s" % [season, night, where, p])
+
+
+func test_the_sky_is_mirrored_only_by_wet_ground() -> void:
+	Levels.restore({})
+	var parts := _cycle()
+	var light = parts[0].sky_light
+	eq(light.environment.reflected_light_source, Environment.REFLECTION_SOURCE_BG, "chão seco não espelha: nem a leitura se faz")
+	light.soak(0.75)
+	eq(light.environment.reflected_light_source, Environment.REFLECTION_SOURCE_SKY, "molhado, o céu aparece nele")
+	light.soak(0.0)
+	eq(light.environment.reflected_light_source, Environment.REFLECTION_SOURCE_BG, "secou")
+	_free(parts)
+
+
+func test_the_cloud_shadow_is_read_by_vertex() -> void:
+	for code: String in [preload("res://Scenes/render/solid_material.gd").shader().code, preload("res://Scenes/render/terrain_surface.gd").code(), preload("res://Scenes/render/leaf_material.gd").make().shader.code,
+			preload("res://Scenes/render/bark_material.gd").make().shader.code]:
+		var vertex := code.substr(code.find("void vertex()"), code.find("void fragment()") - code.find("void vertex()"))
+		check("cloud_at(" in vertex and "clouded" in code.substr(code.find("void fragment()")), "a mancha chega a cada superfície pelo vértice")
 
 
 func test_cloud_shadow_is_light_and_follows_the_cover() -> void:

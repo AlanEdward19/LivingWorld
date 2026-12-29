@@ -43,7 +43,6 @@ func set_weather(weather: Dictionary) -> void:
 
 func build(p_map_size: Vector2) -> void:
 	map_size = p_map_size
-	shade.set_map(Rect2(Vector2.ZERO, map_size))
 
 
 func advance(delta: float) -> void:

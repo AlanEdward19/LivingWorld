@@ -27,6 +27,7 @@ const SEED := 1320
 const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.6, 0.9, 1.4, 3.0, 0.6, 0.35, 1.3, 1.0]
 ## O quanto a altura inclina a normal de cada camada.
 const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.7, 0.7, 0.3, 0.6, 0.35, 0.3, 0.45, 0.8]
+const Clouds := preload("res://Scenes/render/cloud_shade.gd")
 const NEAR := 0.4 ## no padrão o relevo fica no primeiro plano (uns 10 m); além dele ninguém lê textura (#1320: 0,18 ms na rua inteira)
 const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
@@ -64,7 +65,7 @@ static var _images: Array[Image] = []
 
 ## O pedaço de shader com os números daqui.
 static func chunk() -> String:
-	return CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", _numbers(SCALES)).replace("ROUGH_LIST", _numbers(ROUGH.map(func(v: Vector2) -> float: return (v.x + v.y) * 0.5)))
+	return Clouds.chunk() + CHUNK.replace("LAYER_COUNT", str(LAYERS)).replace("SCALE_LIST", _numbers(SCALES)).replace("ROUGH_LIST", _numbers(ROUGH.map(func(v: Vector2) -> float: return (v.x + v.y) * 0.5)))
 
 
 static func _numbers(list: Array) -> String:
@@ -75,6 +76,7 @@ static func _numbers(list: Array) -> String:
 static func use(material: ShaderMaterial) -> void:
 	_users = _users.filter(func(ref: WeakRef) -> bool: return ref.get_ref() != null)
 	_users.append(weakref(material))
+	Clouds.use(material)
 	_give(material)
 	if _array == null and _task < 0 and DisplayServer.get_name() != "headless":
 		_task = WorkerThreadPool.add_task(_paint, false, "relevo dos materiais")
