@@ -22,7 +22,7 @@ public sealed record ShelterRules
     /// <summary>Quantos graus a noite no abrigo é mais quente que fora, além de cortar o vento e a chuva. Menos que os ~7 °C medidos em abrigo de neve: o de galhos deixa passar ar.</summary>
     public double WarmthC { get; init; } = 5;
 
-    public string? FirstError() =>
+    public string? Problem() =>
         BuildHours is < 0 or > 240 ? "Streets.Shelter.BuildHours: fora de [0,240]"
         : HostWill is < 0 or > 1000 || KinWill is < 0 or > 1000 ? "Streets.Shelter.HostWill e KinWill: fora de [0,1000]"
         : !(AltruismWeight is >= 0 and <= 100) ? "Streets.Shelter.AltruismWeight: fora de [0,100]"

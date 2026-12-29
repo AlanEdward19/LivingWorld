@@ -147,7 +147,7 @@ internal static class WorkPlaces
                     int count = 0;
                     foreach (var id in h.Members)
                         if (world.FindNpc(id) is { IsAlive: true } npc && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Adult
-                            && (anyone || npc.Id == founder?.Id || npc.Employer is null || npc.Profession.Id == trade)) count++;
+                            && (anyone || npc.Id == founder?.Id || npc.Employer is null || LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, trade))) count++;
                     if (count > 0) _workers.Add((h.Location, count));
                 }
             }

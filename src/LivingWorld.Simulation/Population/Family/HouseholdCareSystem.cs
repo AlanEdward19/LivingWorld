@@ -92,7 +92,7 @@ public sealed class HouseholdCareSystem : ISimulationSystem
         {
             bool players = HouseholdCare.IsPlayers(npc); // largar o trabalho é decisão do jogador; só a dependência do corpo é vista
             if (capacity >= (players ? rules.DependentBelowCapacity : rules.HeavyWorkMinCapacity)) return;
-            bool light = npc.Employer is not null && rules.LightProfessionIds.Contains(npc.Profession.Id);
+            bool light = npc.Employer is not null && rules.LightProfessionIds.Contains(LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id));
             bool dependent = capacity < rules.DependentBelowCapacity;
             if (light && !dependent) return; // o ofício leve segue enquanto a pessoa se vira
             world.HouseholdCareBook.EnsureElder(npc.Id.Value, now).Dependent = dependent;

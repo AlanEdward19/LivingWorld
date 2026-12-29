@@ -5,11 +5,15 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Population;
+using LivingWorld.Simulation.Population.Trades;
+using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Simulation.Periods;
 
@@ -37,9 +41,16 @@ public sealed record PeriodDefinition(
     LivingWorld.Domain.Crime.TheftRules? Theft = null,
     LivingWorld.Domain.Crime.CrimeRules? Crime = null,
     LivingWorld.Simulation.Packs.Presentation.WorldPresentation? Presentation = null,
+    LivingWorld.Domain.Population.Trades.EmergentTradeRules? EmergentTrades = null,
+    LivingWorld.Domain.Naming.EmergentNameRules? EmergentNames = null,
+    LivingWorld.Domain.Invention.NoveltyRules? Novelty = null,
+    LivingWorld.Domain.Population.Lineages.LineageRules? Lineages = null,
     LivingWorld.Domain.Hearth.HearthRules? Hearth = null,
-    LivingWorld.Simulation.Wildlife.WildlifeScenario? Wildlife = null,
-    LivingWorld.Domain.Economy.GranaryRules? Granary = null);
+    LivingWorld.Simulation.Wildlife.WildlifeScenario? Wildlife = null)
+{
+    /// <summary>#162: as regras sem bloco próprio no cenário (família, corpo, história, água…), já com o bloco <c>Rules</c> por cima.</summary>
+    public required ScenarioWorldRules Rules { get; init; }
+}
 
 /// <summary>Orquestra a validação de um <c>periodDefinition</c>: encadeia
 /// <see cref="MapScenarioLoader"/>, <see cref="PopulationScenarioLoader"/>,
@@ -55,7 +66,10 @@ public sealed record PeriodDefinition(
 /// parcial.</summary>
 public static class PeriodDefinitionValidator
 {
-    public static Result<PeriodDefinition> Validate(string json)
+    public static Result<PeriodDefinition> Validate(string json) => Validate(json, null);
+
+    /// <param name="codeRules">Regras prontas em código no lugar do bloco <c>Rules</c> (só o teste de paridade usa).</param>
+    internal static Result<PeriodDefinition> Validate(string json, ScenarioRules? codeRules)
     {
         var mapResult = MapScenarioLoader.Load(json);
         if (!mapResult.IsSuccess)
@@ -141,6 +155,20 @@ public static class PeriodDefinitionValidator
         if (!granaryResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(granaryResult.Error!);
 
+        var emergentTrades = EmergentTradesBlock.Load(json); // #96
+        if (!emergentTrades.IsSuccess)
+            return Result<PeriodDefinition>.Fail(emergentTrades.Error!);
+
+        var emergentNames = NamingBlocks.LoadNames(json); // #61
+        if (!emergentNames.IsSuccess)
+            return Result<PeriodDefinition>.Fail(emergentNames.Error!);
+        var novelty = NamingBlocks.LoadNovelty(json);
+        if (!novelty.IsSuccess)
+            return Result<PeriodDefinition>.Fail(novelty.Error!);
+        var lineages = NamingBlocks.LoadLineages(json);
+        if (!lineages.IsSuccess)
+            return Result<PeriodDefinition>.Fail(lineages.Error!);
+
         var population = populationResult.Value!;
         var dynamics = dynamicsResult.Value!;
 
@@ -148,12 +176,56 @@ public static class PeriodDefinitionValidator
         if (referenceError is not null)
             return Result<PeriodDefinition>.Fail(referenceError);
 
-        return Result<PeriodDefinition>.Ok(new PeriodDefinition(
-            mapResult.Value!, population, behaviorResult.Value!, economyResult.Value!, cityResult.Value!, dynamics,
+        // #162: o bloco Rules vale por cima dos blocos próprios
+        var given = codeRules is null ? ScenarioRules.Load(json) : Result<ScenarioRules>.Ok(codeRules);
+        if (!given.IsSuccess)
+            return Result<PeriodDefinition>.Fail(given.Error!);
+        var rules = given.Value!;
+        var demography = rules.Over(nameof(WorldState.PopulationRules), population.Rules);
+        var behavior = behaviorResult.Value!;
+        var economy = economyResult.Value!;
+        var city = cityResult.Value!;
+        // #910: as mudanças do período; as de Rules.Period passam pela mesma conferência das do bloco Dynamics
+        if (rules.Over(nameof(WorldState.PeriodRules), dynamics.TransformationRules) is var changes && !ReferenceEquals(changes, dynamics.TransformationRules) && rules.Error is null)
+        {
+            dynamics = dynamics with { TransformationRules = changes };
+            if ((PeriodDynamicsLoader.WrongRule(changes) ?? ValidateProfessionReferences(population.Catalog, dynamics)) is { } wrongChange)
+                return Result<PeriodDefinition>.Fail(wrongChange.Replace("Dynamics.TransformationRules", "Rules.Period", StringComparison.Ordinal));
+        }
+
+        var definition = new PeriodDefinition(
+            mapResult.Value!, population with { Rules = demography, LifeTable = demography.LifeTable },
+            behavior with { NeedsRules = rules.Over(nameof(WorldState.NeedsRules), behavior.NeedsRules) }, economy with { Rules = rules.Over(nameof(WorldState.EconomyRules), economy.Rules) },
+            city with { Rules = rules.Over(nameof(WorldState.CityRules), city.Rules) }, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
-            extraordinaryResult.Value!, emergenceResult.Value!, ontogenyResult.Value!, appearanceResult.Value, objectsResult.Value,
-            diseaseResult.Value, climateResult.Value, theftResult.Value, crimeResult.Value, presentationResult.Value, hearthResult.Value, wildlifeResult.Value, granaryResult.Value));
+            extraordinaryResult.Value!, rules.Over(nameof(WorldState.EmergenceRules), emergenceResult.Value!), rules.Over(nameof(WorldState.OntogenyRules), ontogenyResult.Value!),
+            rules.Over(nameof(WorldState.AppearanceRules), appearanceResult.Value), objectsResult.Value,
+            rules.Over(nameof(WorldState.DiseaseRules), diseaseResult.Value!), rules.Over(nameof(WorldState.ClimateRules), climateResult.Value!), rules.Over(nameof(WorldState.TheftRules), theftResult.Value!),
+            rules.Over(nameof(WorldState.CrimeRules), crimeResult.Value, offBy: "Crime"), presentationResult.Value,
+            Live(rules.Over(nameof(WorldState.EmergentTradeRules), emergentTrades.Value, offBy: Given(EmergentTradesBlock.Key)), r => r.Enabled), // #96
+            Live(rules.Over(nameof(WorldState.EmergentNameRules), emergentNames.Value, offBy: Given(NamingBlocks.Names)), r => r.Enabled), // #61
+            Live(rules.Over(nameof(WorldState.NoveltyRules), novelty.Value, offBy: Given(NamingBlocks.Novelty)), r => r.Enabled),
+            Live(rules.Over(nameof(WorldState.LineageRules), lineages.Value, offBy: Given(NamingBlocks.Lineages)), r => r.Enabled),
+            Live(rules.Over(nameof(WorldState.HearthRules), hearthResult.Value, offBy: Given("Hearth")), r => r.Enabled), // #189
+            Live(rules.Over(nameof(WorldState.WildlifeRules), wildlifeResult.Value?.Rules, offBy: Given("Wildlife")), r => r.Enabled) is { } wild // #167
+                ? new LivingWorld.Simulation.Wildlife.WildlifeScenario(wild, wildlifeResult.Value?.Life) : null)
+        { Rules = null! };
+        if (rules.Error is { } wrong)
+            return Result<PeriodDefinition>.Fail(wrong);
+        var rest = ScenarioWorldRules.Load(json, rules, definition.Disease, population.Catalog, definition.Map.Catalog, definition.Wildlife, granaryResult.Value);
+        if (!rest.IsSuccess)
+            return Result<PeriodDefinition>.Fail(rest.Error!);
+        // #1338: o que Rules mudou na lareira, na fauna ou na economia passa pelos mesmos cruzamentos do bloco próprio
+        var crossed = (definition.Hearth is { } hearth ? LivingWorld.Simulation.Hearth.HearthScenarioLoader.Clash(hearth, definition.Economy) : null)
+            ?? (definition.Wildlife is { } fauna ? LivingWorld.Simulation.Wildlife.WildlifeScenarioLoader.Clash(fauna.Rules, rest.Value!.AnimalSpecies, definition.Economy) : null);
+        return crossed is null ? Result<PeriodDefinition>.Ok(definition with { Rules = rest.Value! }) : Result<PeriodDefinition>.Fail(crossed);
+
+        // o bloco próprio, se o cenário o traz: com ele presente, a regra nula foi desligada de propósito
+        string? Given(string block) => System.Text.Json.Nodes.JsonNode.Parse(json)![block] is null ? null : block;
     }
+
+    /// <summary>Declarada com <c>Enabled: false</c>, a regra é a ausente, como no bloco próprio dela.</summary>
+    private static T? Live<T>(T? rules, Func<T, bool> enabled) where T : class => rules is not null && enabled(rules) ? rules : null;
 
     private static Result<LivingWorld.Domain.Population.AppearanceRules?> ParseAppearance(string json) =>
         LivingWorld.Simulation.Population.AppearanceScenarioLoader.Load(System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject());
@@ -163,6 +235,8 @@ public static class PeriodDefinitionValidator
         foreach (var bias in dynamics.ProfessionBiases)
             if (!catalog.IsValidProfession(new ProfessionType(bias.ProfessionId)))
                 return $"Dynamics.ProfessionBiases[]: ProfessionId {bias.ProfessionId} não existe em ProfessionIds";
+
+        if (dynamics.OwnTrades()?.Validate() is { } tradeError) return tradeError; // #96
 
         // Só SourceProfessionIds precisa já existir no catálogo — o destino de
         // Emerge/Merge/Split é o ponto de virar profissão nova (ou reaproveitar uma já existente),

@@ -53,14 +53,20 @@ public static class WildlifeScenarioLoader
         if (LifeProblem(life) is { } bad) return Fail("Wildlife." + bad);
         if (!enabled) return Result<WildlifeScenario?>.Ok(null);
 
-        var known = (life ?? Scenarios.ScenarioRunner.WildAnimalSpeciesRules).Select(l => l.Species).ToHashSet(StringComparer.Ordinal);
-        for (int i = 0; i < rules.Species.Count; i++)
-            if (!known.Contains(rules.Species[i].Species)) return Fail($"Wildlife.Species[{i}].Species: '{rules.Species[i].Species}' não tem ciclo de vida (Life)");
-        if (rules.Hunting.Enabled && economy.Rules.Enabled && MeatClash(rules.Hunting.MeatResourceId, economy))
-            return Fail($"Wildlife.Hunting.MeatResourceId: o recurso {rules.Hunting.MeatResourceId} já é outra coisa no cenário");
+        if (Clash(rules, life ?? Scenarios.ScenarioRunner.WildAnimalSpeciesRules, economy) is { } clash) return Fail(clash);
         return Result<WildlifeScenario?>.Ok(new WildlifeScenario(rules, life));
 
         static Result<WildlifeScenario?> Fail(string error) => Result<WildlifeScenario?>.Fail(error);
+    }
+
+    /// <summary>Espécie sem ciclo de vida, e carne com o número de outra coisa do cenário.</summary>
+    internal static string? Clash(WildlifeRules rules, IReadOnlyList<AnimalSpeciesRules> life, EconomyScenarioData economy)
+    {
+        var known = life.Select(l => l.Species).ToHashSet(StringComparer.Ordinal);
+        for (int i = 0; i < rules.Species.Count; i++)
+            if (!known.Contains(rules.Species[i].Species)) return $"Wildlife.Species[{i}].Species: '{rules.Species[i].Species}' não tem ciclo de vida (Life)";
+        return rules.Hunting.Enabled && economy.Rules.Enabled && MeatClash(rules.Hunting.MeatResourceId, economy)
+            ? $"Wildlife.Hunting.MeatResourceId: o recurso {rules.Hunting.MeatResourceId} já é outra coisa no cenário" : null;
     }
 
     private static bool MeatClash(int meat, EconomyScenarioData economy) =>

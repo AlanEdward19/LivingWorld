@@ -44,6 +44,7 @@ public sealed class ProductionSystem : ISimulationSystem
 
         var catalog = world.EconomyCatalog;
         var rules = world.EconomyRules;
+        var skills = _skillsRules is null ? null : world.SkillsFor(_skillsRules);
         var vacancyIndex = VacancyIndex.BuildForTick(world);
 
         var workplaces = world.Workplaces;
@@ -51,7 +52,7 @@ public sealed class ProductionSystem : ISimulationSystem
         {
             var workplace = workplaces[i];
             if (catalog.Recipes.TryGetValue(workplace.LocationType.Id, out var recipe))
-                Produce(world, ctx, workplace, recipe, rules, _skillsRules, vacancyIndex);
+                Produce(world, ctx, workplace, recipe, rules, skills, vacancyIndex);
 
             if (LivingWorld.Simulation.Hearth.HearthWorkshop.HasByproductOrder(world, workplace)) // #189
                 LivingWorld.Simulation.Hearth.HearthWorkshop.Byproducts(world, ctx, workplace, vacancyIndex.PresentCountAt(workplace));

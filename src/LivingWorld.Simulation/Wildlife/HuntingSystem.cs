@@ -75,6 +75,8 @@ public sealed class HuntingSystem : ISimulationSystem
         return game;
     }
 
+    private static readonly string HuntingKey = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.Hunting);
+
     /// <summary>Quem da casa vai: o adulto são sem emprego de mais saúde; com a despensa no fim, também quem tem emprego. O corpo do jogador não vai sozinho, nem quem está preso.</summary>
     internal static Npc? Hunter(WorldState world, HuntingRules rules, Household household, bool hungry)
     {
@@ -92,7 +94,10 @@ public sealed class HuntingSystem : ISimulationSystem
         }
         return best;
 
-        int Rank(Npc npc) => (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) ? 0 : 1000) + npc.Health;
+        int Rank(Npc npc) => (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) ? 0 : 1_000_000) + 1000 * Math.Min(900, Practice(npc)) + npc.Health;
+
+        // #96: entre dois com o mesmo tempo livre, vai quem já vive da caça; 0 sem ofícios emergentes
+        int Practice(Npc npc) => world.TradeBook?.FindPractice(npc.Id.Value, HuntingKey)?.Months ?? 0;
     }
 
     /// <summary>Um dia de caça; falso se o caçador não volta dela.</summary>
@@ -121,8 +126,10 @@ public sealed class HuntingSystem : ISimulationSystem
 
         var rng = ctx.OneShot($"hunt-{hunter.Id.Value}-{tick}");
         if (!Danger(world, ctx, rules, ledger, household, hunter, rng)) return false;
+        LivingWorld.Simulation.Population.Trades.TradeWork.Note(world, hunter, LivingWorld.Domain.Population.Trades.TradeActivity.Hunting, hunting.HoursPerHunt);
         if (total <= 0) return true;
-        double perHour = Math.Min(0.5, hunting.CatchPerHour * total / hunting.ReferenceAnimals);
+        double skilled = LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, hunter, LivingWorld.Domain.Population.Trades.TradeActivity.Hunting); // #96: quem sabe acha mais
+        double perHour = Math.Min(0.5, hunting.CatchPerHour * skilled * total / hunting.ReferenceAnimals);
         double miss = 1;
         for (int hour = 0; hour < hunting.HoursPerHunt; hour++) miss *= 1 - perHour;
         long units = 0;

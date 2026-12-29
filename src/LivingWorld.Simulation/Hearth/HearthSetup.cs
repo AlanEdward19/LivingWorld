@@ -104,12 +104,12 @@ public static class HearthSetup
             var hands = world.Npcs
                 .Where(n => n.IsAlive && n.City == yard.City && !world.HasWork(n) && n.ControlMode is null && world.PopulationRules.IsTradeAge(n.AgeYears(world.CurrentDate))
                     && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult)
-                .OrderBy(n => n.Profession != trade).ThenByDescending(n => n.Id.Value).Take(wanted).ToList();
+                .OrderBy(n => !LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, n, trade.Id)).ThenByDescending(n => n.Id.Value).Take(wanted).ToList();
             foreach (var npc in hands)
             {
                 if (!yard.Hire(npc.Id).IsSuccess) break; // sem vaga
                 npc.Hire(yard.Id);
-                npc.ChangeTrade(trade, world.CurrentDate.TotalHours);
+                if (!LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, trade.Id)) npc.ChangeTrade(trade, world.CurrentDate.TotalHours);
                 npc.MarkJobChange(world.CurrentDate.TotalHours);
             }
         }

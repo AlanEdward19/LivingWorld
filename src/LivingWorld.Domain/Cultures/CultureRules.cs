@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Cultures;
 
 /// <summary>Um eixo de valor coletivo (#115): id livre, declarado pelo cenário (nunca <c>enum</c>). <see cref="Default"/> é a norma
@@ -77,6 +79,10 @@ public sealed record CultureRules
     public double DissonanceWeight { get; init; } = 5;
     public double DissonanceTolerance { get; init; } = 0.06;
     public double DissonanceLeavePerYear { get; init; } = 2;
+
+    /// <summary>Ideologias (#61). Nulo = nenhuma nasce e o campo fica fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IdeologyRules? Ideologies { get; init; }
 
     /// <summary>Preset medieval: os 11 eixos de <c>docs/domain/society.md</c>.</summary>
     public static CultureRules Medieval { get; } = new();

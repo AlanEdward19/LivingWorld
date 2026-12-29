@@ -34,7 +34,6 @@ public static class HearthScenarioLoader
         }
         if (rules.Problem() is { } problem) return Fail("Hearth." + problem);
         if (!enabled) return Result<HearthRules?>.Ok(null);
-        if (!economy.Rules.Enabled) return Fail("Hearth.Enabled: exige EconomyEnabled");
         return Clash(rules, economy) is { } clash ? Fail(clash) : Result<HearthRules?>.Ok(rules);
 
         static Result<HearthRules?> Fail(string error) => Result<HearthRules?>.Fail(error);
@@ -57,11 +56,14 @@ public static class HearthScenarioLoader
     }
 
     /// <summary>Os ids da casa aquecida não podem ser os de outra coisa do cenário: a comida que virasse lenha arderia.</summary>
-    private static string? Clash(HearthRules rules, EconomyScenarioData economy)
+    internal static string? Clash(HearthRules rules, EconomyScenarioData economy)
     {
+        if (!economy.Rules.Enabled) return "Hearth.Enabled: exige EconomyEnabled";
         var recipes = economy.Catalog.Recipes;
         if (recipes.TryGetValue(rules.Yard.LocationTypeId, out var yard) && !yard.Outputs.ContainsKey(rules.FuelResourceId))
             return $"Hearth.Yard.LocationTypeId: o tipo de local {rules.Yard.LocationTypeId} já faz outra coisa";
+        if (economy.Catalog.LocationTypeByProfession.TryGetValue(rules.Yard.ProfessionId, out int elsewhere) && elsewhere != rules.Yard.LocationTypeId)
+            return $"Hearth.Yard.ProfessionId: o ofício {rules.Yard.ProfessionId} já trabalha no tipo de local {elsewhere}"; // #96: o ofício próprio do cenário não vira lenhador
         foreach (var (name, id) in new[] { ("FuelResourceId", rules.FuelResourceId), ("FibreResourceId", rules.FibreResourceId), ("LampResourceId", rules.LampResourceId) })
         {
             if (id == economy.Rules.FoodResourceId || id == economy.Rules.WaterResourceId || economy.Catalog.IsTool(id)

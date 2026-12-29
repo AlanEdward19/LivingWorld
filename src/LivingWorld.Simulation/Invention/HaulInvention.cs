@@ -36,6 +36,7 @@ internal static class HaulInvention
         long beyond = h.CapacityG - rules.FootCarryKg * 1000L;
         return h.Failure switch
         {
+            FailureMode.None when beyond <= 0 => 500_000 + Math.Min(h.CapacityG, 100_000), // puxa, mas não mais que os braços: perto de servir, e não serve
             FailureMode.None => InventionSystem.WorksScore + Math.Min(beyond, needG) * 10 - h.MassG - h.BuildMinutes * 20L,
             FailureMode.Breaks => 300_000 + Math.Min(h.RoomG, 100_000),
             FailureMode.TooHeavy => 250_000 - Math.Min(200_000, h.MassG / 10),

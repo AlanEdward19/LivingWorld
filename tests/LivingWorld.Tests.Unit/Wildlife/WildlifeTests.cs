@@ -464,6 +464,35 @@ public sealed class WildlifeTests
         Assert.Equal(WorldSnapshot.CanonicalHash(world), WorldSnapshot.CanonicalHash(back));
     }
 
+    /// <summary>#96: quem vive da caça faz dela um ofício, como a pesca: quem sabe acha mais, vai antes do outro da casa e segue sendo do ofício de origem.</summary>
+    [Fact]
+    public void Who_lives_off_the_woods_becomes_a_hunter_and_brings_more()
+    {
+        (long Kills, WorldState World) Run(ulong seed, double skill)
+        {
+            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 40, wildlifeRules: Rules with { Hunting = Rules.Hunting with { Right = HuntRight.Free, IdleBelowDays = 1_000, HungryBelowDays = 999, CatchPerHour = 0.02, AccidentPerHunt = 0 } });
+            world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules { MinActivityHours = 8, MinMonths = 1, MinPractitioners = 1, RecognitionChancePm = 1000 });
+            EcologyScenarioSeeder.SeedDefault(world);
+            HuntDays(world, 28);
+            var hunter = world.TradeBook!.Practices.Where(p => p.Key == "activity:GameHunting").MaxBy(p => p.Hours)!;
+            Assert.True(hunter.Hours >= Rules.Hunting.HoursPerHunt, $"{hunter.Hours} h, {world.Wildlife!.Hunts} caçadas");
+            world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerMonth);
+            new LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem(ScenarioRunner.DefaultSkillsRules).Tick(world, new TickContext(world, world.Rng, world.Scheduler));
+            var trade = Assert.Single(world.TradeBook.Trades, t => t.Activity == "GameHunting");
+            foreach (var npc in world.Npcs) npc.GainSkill(new(trade.SkillId), skill - npc.Skills.Get(new(trade.SkillId)), 100);
+            long before = world.Wildlife!.Kills;
+            HuntDays(world, 28);
+            return (world.Wildlife.Kills - before, world);
+        }
+
+        var seeds = Enumerable.Range(1, 12).Select(i => (ulong)i).ToList();
+        var village = Run(1, 100).World;
+        long able = seeds.Sum(s => Run(s, 100).Kills), unable = seeds.Sum(s => Run(s, 0).Kills);
+        Assert.True(able > unable, $"{able} x {unable}");
+        var born = village.TradeBook!.Trades.Single(t => t.Activity == "GameHunting");
+        Assert.Contains(village.Npcs, n => n.Profession.Id == born.ProfessionId);
+    }
+
     /// <summary>Quem caça é quem está livre: o preso e o corpo do jogador não vão, e quem tem trato por dia (#172) só larga o serviço com a despensa no fim.</summary>
     [Fact]
     public void The_hunter_is_who_is_free_not_the_jailed_nor_who_works_by_the_day()

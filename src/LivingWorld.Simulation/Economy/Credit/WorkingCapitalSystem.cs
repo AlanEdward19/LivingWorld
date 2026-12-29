@@ -67,7 +67,7 @@ public sealed class WorkingCapitalSystem(LivingWorld.Domain.Population.Skills.Sk
     private long Borrow(WorldState world, TickContext ctx, CreditRules rules, VentureRules venture, Npc owner, Workplace shop, long due)
     {
         if (world.Credit?.Loans.Any(l => l.Workplace == shop.Id.Value && l.Purpose == LoanPurpose.Working) == true) return 0;
-        if (VentureTrade.Of(world, skillsRules, shop.LocationType.Id) is not { } trade) return 0;
+        if (VentureTrade.Of(world, world.SkillsFor(skillsRules), shop.LocationType.Id) is not { } trade) return 0;
         var plan = VenturePlan.For(world, venture, trade, shop.City, self: shop);
         long capacity = plan.MonthlySales - due;
         long amount = Math.Max(due - shop.Treasury.Amount, (long)Math.Ceiling(rules.WorkingLoanPayrollMonths * due) - shop.Treasury.Amount);

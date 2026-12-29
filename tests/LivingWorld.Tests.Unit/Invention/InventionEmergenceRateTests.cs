@@ -1,6 +1,6 @@
 using LivingWorld.Domain.Emergence;
-using LivingWorld.Domain.Invention;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared;
 using LivingWorld.Workers;
 using Xunit.Abstractions;
 
@@ -16,34 +16,35 @@ public class InventionEmergenceRateTests(ITestOutputHelper output)
 {
     private static readonly ulong[] Seeds = [1, 2, 3, 4, 5, 6];
     private const long EmergenceTicks = 34560; // 4 anos
-    private const long MinWadingTrips = 100; // idas a pé com água no caminho em 6 anos (~1 a cada 3 semanas)
 
     [Fact]
     public void Every_seed_invents_a_craft_on_the_regional_map_within_six_eager_years()
     {
-        var runs = Seeds.Select(s => InventionWorldTests.Run(s, InventionWorldTests.Eager)).ToList();
-        string seen = string.Join(" / ", runs.Select(r => $"semente {r.Seed}: {r.FootWaterTrips} travessias a pé, {r.CraftInventions} embarcações, {r.Designs.Count} designs"));
+        var runs = ParallelSeeds.Map(Seeds, s => InventionWorldTests.Run(s, InventionWorldTests.Eager));
+        string seen = string.Join(" / ", runs.Select(r => $"semente {r.Seed}: {r.FootWaterTrips} travessias a pé, {r.Pressed!.Count} pessoas no limiar, {r.CraftInventions} embarcações, {r.Designs.Count} designs"));
         output.WriteLine(seen);
 
         // #637 (AD-411): com a água de verdade (o riacho na beira da vila e nascentes raras, não 10% das células em poças) a pressão
-        // depende de onde a vila nasceu: na semente 2 o riacho corre atrás das casas e em 6 anos só 8 idas vadeiam água (nas outras,
-        // 380 a 1800). Sem travessia não há frustração e a embarcação não nasce (a causa do AD-141); toda semente que vadeia inventa,
-        // e a pressão tem de existir na maioria delas (senão a medida não mede nada)
-        var wading = runs.Where(r => r.FootWaterTrips >= MinWadingTrips).ToList();
-        Assert.True(wading.Count * 3 >= runs.Count * 2, seen);
-        Assert.True(wading.All(r => r.CraftInventions > 0 && r.Designs.Any(d => d.Origin == DesignOrigin.Invented)), seen);
-        Assert.True(runs.Except(wading).All(r => r.CraftInventions == 0), seen); // e a que não vadeia não inventa barco do nada
-        // #1338: e a causa é de quem inventa, não da vila: cada barco saiu de alguém que atravessou a água a pé antes, contado pelo caminho da pessoa
-        string causes = string.Join(" / ", runs.SelectMany(r => r.Causes!.Select(c => $"semente {r.Seed}: dia {c.Day}, npc {c.Inventor}, {c.Waded} travessias dele")));
-        output.WriteLine(causes);
-        Assert.True(runs.All(r => r.Causes!.Count == r.CraftInventions), $"{seen}; {causes}");
-        Assert.True(runs.All(r => r.Causes!.All(c => c.Waded > 0)), causes);
+        // depende de onde a vila nasceu e de por onde se anda. #1255: a pressão é a de quem perde no vau os minutos do limiar, e não quantas
+        // idas a vila soma: a semente 6 inventa com menos de 100 idas, porque há gente que chega ao limiar com elas. A pressão tem de existir
+        // na maioria das sementes (senão a medida não mede nada). Que toda vila com pressão invente vale nestas seis sementes e não é lei: nas
+        // sementes 7 a 30, medidas pela revisão da #1341, duas das vilas com pressão não inventaram em seis anos (a 11, com uma tentativa que
+        // falhou; a 26, com duas ideias descartadas)
+        var pressed = runs.Where(r => r.Pressed!.Count > 0).ToList();
+        Assert.True(pressed.Count * 3 >= runs.Length * 2, seen);
+        Assert.True(pressed.All(r => r.CraftInventions > 0 && r.CraftInventors!.Count > 0), seen);
+        Assert.True(runs.Except(pressed).All(r => r.CraftInventions == 0), seen); // e onde ninguém chegou ao limiar não se inventa barco do nada
+
+        // o limiar é lido da mesma conta que o motor usa; estas três a prendem à água de verdade e a quem inventou
+        Assert.True(runs.All(r => r.CraftInventors!.All(r.Pressed!.Contains)), $"inventou sem ter chegado ao limiar: {seen}");
+        Assert.True(runs.All(r => r.Pressed!.Count <= r.FootWaterTrips), $"gente no limiar sem ter vadeado: {seen}");
+        Assert.True(runs.All(r => r.FootWaterTrips < 100 || r.Pressed!.Count > 0), $"vila que vadeia muito e ninguém sente: {seen}");
     }
 
     [Fact]
     public void Every_seed_lets_a_mobility_technology_emerge_on_the_regional_map_within_four_years()
     {
-        var techs = Seeds.Select(s => (Seed: s, Count: MobilityTechnologies(s, costWeights: null))).ToList();
+        var techs = ParallelSeeds.Map(Seeds, s => (Seed: s, Count: MobilityTechnologies(s, costWeights: null)));
         string seen = string.Join(" / ", techs.Select(t => $"semente {t.Seed}: {t.Count}"));
         output.WriteLine(seen);
 

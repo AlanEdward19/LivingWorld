@@ -20,10 +20,8 @@ public class InventionWorldTests
     internal const int Years = 6;
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
-        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0, IReadOnlyList<CraftCause>? Causes = null);
-
-    /// <summary>Uma embarcação inventada, e quantas vezes quem a inventou tinha atravessado água a pé até ali (contado pelo lugar da pessoa, hora a hora, não pelo que a invenção anotou).</summary>
-    internal sealed record CraftCause(int Design, long Inventor, long Day, int Waded);
+        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0,
+        IReadOnlySet<long>? Pressed = null, IReadOnlyList<long>? CraftInventors = null);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
     private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
@@ -34,29 +32,16 @@ public class InventionWorldTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights);
         long firstTick = world.Invention!.Designs.Count;
-        var waded = new Dictionary<long, int>();
-        var at = world.Npcs.ToDictionary(n => n.Id.Value, n => n.CurrentLocation);
-        var causes = new List<CraftCause>();
-        var ledger = world.Invention!;
-        for (long t = 0; t < Years * world.Calendar.HoursPerYear; t++)
+        var pressed = new HashSet<long>(); // quem chegou a perder no vau, a pé, os minutos que fazem pensar numa saída
+        for (int step = world.Calendar.HoursPerDay / 4, h = 0; h < Years * world.Calendar.HoursPerYear; h += step)
         {
-            long before = world.InventionTally.Inventions;
-            clock.Tick(world);
-            foreach (var n in world.AliveNpcIndex.Alive)
-            {
-                if (at.TryGetValue(n.Id.Value, out var was) && was != n.CurrentLocation && LivingWorld.Simulation.Cities.Streets.StreetRoutes.WaterCells(world, was, n.CurrentLocation) > 0)
-                    waded[n.Id.Value] = waded.GetValueOrDefault(n.Id.Value) + 1;
-                at[n.Id.Value] = n.CurrentLocation;
-            }
-
-            if (world.InventionTally.Inventions == before) continue;
-            foreach (var d in ledger.Designs)
-                if (d.Origin == DesignOrigin.Invented && ledger.FunctionOf(d.Id) == 0 && causes.All(c => c.Design != d.Id))
-                    causes.Add(new CraftCause(d.Id, d.InventorId, t / world.Calendar.HoursPerDay, waded.GetValueOrDefault(d.InventorId)));
+            clock.Run(world, step);
+            foreach (var mind in world.Invention.Minds) if (mind.FrustrationMinutes >= rules.FrustrationThresholdMinutes) pressed.Add(mind.NpcId);
         }
-
+        var ledger = world.Invention!;
         return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
-            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, causes);
+            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, pressed,
+            [.. ledger.Designs.Where(d => d.Origin == DesignOrigin.Invented && ledger.FunctionOf(d.Id) == 0).Select(d => d.InventorId)]);
     }
 
     [Fact]

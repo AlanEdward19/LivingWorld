@@ -29,7 +29,7 @@ internal static partial class Aspirations
         }
         if (now < state.NextReviewTick) return;
         if (npc.ControllerId is not null) npc.SetAspiration(state with { NextReviewTick = now + Period(world, catalog) }); // o que ela quer é de quem conduz; solta, vale de novo
-        else Review(world, ctx, catalog, npc, state, stage, skills, now);
+        else Review(world, ctx, catalog, npc, state, stage, skills is null ? null : world.TradesOf(skills), now); // #96: o ofício que nasceu no mundo também se domina
     }
 
     private static long Period(WorldState world, AspirationCatalog catalog) => (long)catalog.ReviewDays * world.Calendar.HoursPerDay;

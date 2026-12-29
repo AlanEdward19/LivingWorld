@@ -9,7 +9,7 @@
 - Entrada externa (API, LLM, arquivo de cenário) é validada na borda. Erro de negócio é
   explícito (`Result<T>`), não `null` nem exceção.
 - Estado inválido não deve ser representável: valide no construtor/factory, não no chamador.
-- Sem TODO nem dead code no que entrega. `bash scripts/verify.sh` sai 0.
+- Sem TODO nem dead code no que entrega. PR verde (`gate`, `client`, `integration`) ou `bash scripts/verify.sh` sai 0.
 - Dependência nova ou decisão de arquitetura → PARE e registre ADR em `docs/adr/`.
 
 ## Padrões do projeto

@@ -462,8 +462,12 @@ internal static class PersonalRhythm
             for (int i = 0; i < r.Shifts.Count; i++) if (r.Shifts[i].LocationTypeId == workplace.LocationType.Id) return r.Shifts[i];
             return r.DayLabour;
         }
-        if (profession is { } p) // índice, não foreach: a interface encaixotaria o enumerador a cada plano
-            for (int i = 0; i < r.Shifts.Count; i++) if (r.Shifts[i].ProfessionId == p.Id) return r.Shifts[i];
+        if (profession is { } p)
+        {
+            int root = LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, p.Id); // #96: o ofício nascido tem a jornada do de origem
+            for (int i = 0; i < r.Shifts.Count; i++) // índice, não foreach: a interface encaixotaria o enumerador a cada plano
+                if (r.Shifts[i].ProfessionId == p.Id || r.Shifts[i].ProfessionId == root) return r.Shifts[i];
+        }
         return r.DayLabour;
     }
 

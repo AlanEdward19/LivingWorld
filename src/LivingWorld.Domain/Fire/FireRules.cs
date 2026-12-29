@@ -182,7 +182,7 @@ public sealed record FireRules
     }
 
     /// <summary>O primeiro campo fora do domínio (com o nome dele), ou nulo quando o bloco vale.</summary>
-    public string? FirstError()
+    public string? Problem()
     {
         if (StepMinutes is < 1 or > 60 || 60 % StepMinutes != 0) return "Fire.StepMinutes: divisor de 60, de 1 a 60";
         if (MaxActive is < 1 or > 1000) return "Fire.MaxActive: fora de [1,1000]";

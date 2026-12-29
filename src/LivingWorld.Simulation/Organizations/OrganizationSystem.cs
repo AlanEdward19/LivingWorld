@@ -143,7 +143,7 @@ public sealed class OrganizationSystem : ISimulationSystem
             foreach (var npc in world.AliveNpcIndex.Alive)
             {
                 if (npc.ControllerId is not null) continue; // quem conduz o personagem é que escolhe entrar
-                int? trade = type.SameProfession ? npc.Profession.Id : null;
+                int? trade = type.SameProfession ? LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id) : null;
                 if (OrganizationMechanic.Ineligible(world, type, npc.City, trade, npc) is not null || world.FindActiveCity(npc.City) is null) continue;
                 if (!seats.TryGetValue((npc.City, trade), out var organization))
                 {
