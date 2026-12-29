@@ -102,7 +102,7 @@ public static partial class PlayerWalk
         if (pose.Run && world.Players.Fast is { } fast && !HighSpeed.Drives(world, npc) && (pose.HeadingX != 0 || pose.HeadingY != 0) && PowerMobility.AirOf(world, npc) is null
             && HighSpeed.Going(world, npc, pose) is var mps && HighSpeed.Fast(world, mps))
         {
-            bool walks = !run && LegsNow(world, npc, pose with { Run = false }) <= world.Players.RunMaxMps; // quem anda depressa mesmo sem correr não freia por soltar a tecla de correr
+            bool walks = !run && LegsNow(world, npc, pose with { Run = false }) is var able && (able <= world.Players.RunMaxMps || HighSpeed.TooFast(world, mps, able)); // quem anda quase tão depressa sem correr não freia por soltar a tecla de correr
             var end = walks || hx == 0 && hy == 0 ? HighSpeed.TurnEnd.Stops : HighSpeed.TurnEnd.Holds; // #1163: soltou a corrida (ou só a tecla de correr): desliza até parar
             if (end == HighSpeed.TurnEnd.Holds && fast.TurnM > 0) (pose, end) = HighSpeed.Turn(world, npc, pose, hx, hy, mps); // #1361
             else if ((long)hx * pose.HeadingX + (long)hy * pose.HeadingY <= 0) end = HighSpeed.TurnEnd.Stops;

@@ -139,7 +139,7 @@ public static class HighSpeed
         if ((long)pose.HeadingX * hy < (long)pose.HeadingY * hx) turned = -turned; // para o outro lado: desfaz a curva que o embalo ainda não fez
         double before = pose.Lean / 10.0, after = before + turned, most = LeanFor(world, npc, mps, 1);
         if (Skid(world, npc, mps, after) < 1) return (pose with { Lean = Tenths(after) }, TurnEnd.Holds);
-        return Skid(world, npc, mps, before) > 0 ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
+        return Skid(world, npc, mps, before) > 0 && Math.Abs(after) > Math.Abs(before) ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
     }
 
     private static int Tenths(double degrees) => (int)Math.Round(degrees * 10);
@@ -210,11 +210,14 @@ public static class HighSpeed
         double able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
         able = Math.Max(able, npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? PlayerWalk.LegsNow(world, npc, pose) // qualquer poder que apresse o passo, não só o de correr
             : PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false));
-        if (mps - able <= Math.Max(world.Players.RunMaxMps, mps / 3) || Way(world, npc) is not var (ux, uy)) return false;
+        if (!TooFast(world, mps, able) || Way(world, npc) is not var (ux, uy)) return false;
         if (PowerMobility.Weakened(world, npc)) Slip(world, ctx, npc, ux, uy, mps);
         else Stop(world, ctx, npc, ux, uy, mps);
         return true;
     }
+
+    /// <summary>#1361: vai tão acima do que as pernas dão que não para de uma vez?</summary>
+    internal static bool TooFast(WorldState world, double mps, double able) => mps - able > Math.Max(world.Players.RunMaxMps, mps / 3);
 
     /// <summary>#1361: algo mudou no poder de quem viaja: confere a corrida já (fora da conta de quem chamou, que pode estar no meio do passo dele). O corpo conduzido confere
     /// no passo dele.</summary>

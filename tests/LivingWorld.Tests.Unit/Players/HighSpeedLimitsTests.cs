@@ -405,6 +405,42 @@ public class HighSpeedLimitsTests
         Assert.Equal(0, a.Hero.Fine.Lean);
     }
 
+    /// <summary>Anda depressa por um poder e corre muito mais por outro: soltar a tecla de correr ainda é uma freada.</summary>
+    [Fact]
+    public void Letting_go_of_a_much_faster_run_still_slides_to_a_stop()
+    {
+        var a = Arena(Power("corredor", "\"movement.sprint:260\", \"movement.speed-multiplier:5\"", mode: "Passive"), Own);
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 1).IsSuccess);
+        for (int i = 0; i < 4; i++)
+        {
+            Walk(a, 1000, 0);
+            a.Clock.Tick(a.World, 1);
+        }
+        Assert.True(HighSpeed.MpsOf(a.World, a.Hero) > 150);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: false);
+        Assert.Equal("freada", a.Hero.Combat?.Thrown?.Cause);
+    }
+
+    /// <summary>Entrou no gelo já derrapando e vira para o outro lado: é o que salva, não o que derruba.</summary>
+    [Fact]
+    public void Steering_back_on_ice_does_not_knock_the_runner_down()
+    {
+        PowerArena OnIce(double then)
+        {
+            var a = Arena(Pace(260), On(1));
+            Assert.True(a.Service.SetTickDelta(a.World, "admin", 1).IsSuccess);
+            Aim(a, 0);
+            for (int i = 0; i < 3; i++) a.Clock.Tick(a.World, 1);
+            Aim(a, 90);
+            Assert.Null(a.Hero.Combat?.Thrown);
+            a.World.UsePlayers(a.World.Players with { Fast = On(0.3) });
+            Aim(a, then);
+            return a;
+        }
+        Assert.Null(OnIce(80).Hero.Combat?.Thrown);
+        Assert.NotNull(OnIce(100).Hero.Combat?.Thrown);
+    }
+
     /// <summary>A curva tem lado: virar de volta desfaz o que o embalo ainda não fez, e só quem insiste no mesmo lado cai.</summary>
     [Fact]
     public void Zigzagging_is_not_one_long_curve()

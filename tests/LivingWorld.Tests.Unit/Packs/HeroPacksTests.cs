@@ -404,6 +404,7 @@ public class HeroPacksTests
         var from = PlayerCombat.Where(world, hero);
         for (int i = 0; i < 10; i++)
         {
+            Assert.True(service.Walk(world, "alan", 0, 0).IsSuccess); // a tela de quem joga segue mandando o comando de parado
             scene.Clock.Tick(world, Fine);
             Assert.Null(hero.Combat?.Thrown);
             Assert.Equal(100, HighSpeed.ScalePercent(world));
