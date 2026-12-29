@@ -135,6 +135,7 @@ def grabs(d, tool='', load='', **k):
 HANDS = [grabs(SIX[2], 'hoe', t=1.9), grabs(TWELVE[5], 'axe', t=1.5), grabs(TWELVE[2], 'pick', t=1.9), grabs(TWELVE[4], 'hammer', t=1.6), grabs(SIX[3], 'peel', t=1.7), grabs(TWELVE[6], 'rod', t=1.6),
     grabs(TWELVE[9], 'spear', t=1.5), grabs(TWELVE[8], 'staff', t=1.5), grabs(TWELVE[1], 'scale', t=1.5), grabs(TWELVE[11], 'needle', t=1.5), grabs(TWELVE[10], load='balde', t=1.5), grabs(TWELVE[3], load='caixa', t=1.5)]
 SHEETS += [sheet('maos_corpo', 420, 600, [dict(h, cam=.75) for h in HANDS], frame=2.35, cols=6), sheet('maos_perto', 420, 420, [dict(h, cam=.75, view='hand') for h in HANDS], zoom=.62, cols=6),
+    sheet('maos_media', 420, 420, [dict(h, cam=.75, view='hand', level=1) for h in HANDS], zoom=.62, cols=6),
     sheet('maos_hoje', 420, 600, [dict(h, cam=.75, new=False) for h in HANDS], frame=2.35, cols=6)]
 STREET = [npc(dict(sex='Female' if i % 2 else 'Male', age=20 + i * 7 % 50, height_cm=0), street=True, id=2100 + i * 37) for i in range(18)]
 SHEETS += [sheet('rua_rosto', 330, 400, STREET, view='face', zoom=1.75, cam=.45, cols=9), sheet('rua', 330, 640, STREET, frame=2.05, cols=9)]

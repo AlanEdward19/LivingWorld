@@ -103,6 +103,38 @@ func test_strangers_do_not_share_a_face() -> void:
 			check(apart >= 5, "%d e %d só diferem em %d traços" % [a, b, apart])
 
 
+## A malha média aparece a dois passos da câmera: os dedos ainda fecham no cabo.
+func test_the_middle_mesh_still_has_fingers() -> void:
+	var form: Dictionary = Form.of({"sex": "Male", "age": 30})
+	var built := range(4).map(func(l): return Mesh_.build(form, l))
+	check(not built[1].coarse and Mold.bones.find("fingL") in built[1].body.bone, "a média tem os ossos dos dedos")
+	check(built[2].coarse and not Mold.bones.find("fingL") in built[2].body.bone, "a leve não")
+
+
+## De longe a mão e a manga perdem pontos: o punho tem de continuar dentro da manga, ou aparece um vão entre os dois.
+func test_the_hand_stays_inside_the_sleeve_on_every_mesh() -> void:
+	Mold.load_once()
+	for top in ["tunic", "dress", "shirt"]:
+		for body in [{"sex": "Male", "age": 30}, {"sex": "Female", "age": 70}, {"sex": "Male", "age": 8}]:
+			var form: Dictionary = Form.of(body.merged({"wear": {"top": top, "sleeve": 2.0}}))
+			var j: PackedVector3Array = Mesh_.joints(form)
+			for level in 4:
+				form["level"] = level
+				var hand: PackedVector3Array = Mesh_._join(form, j, ["hands"], level, []).p
+				var cloth: PackedVector3Array = Mesh_._join(form, j, ["top_" + top], level, []).p
+				for side in [["foreL", "handL"], ["foreR", "handR"]]:
+					var wrist: Vector3 = j[Mold.bones.find(side[1])]
+					var along: Vector3 = (wrist - j[Mold.bones.find(side[0])]).normalized()
+					var from := INF; var to := -INF
+					for v in hand:
+						if v.x * wrist.x > 0.0:
+							from = minf(from, (v - wrist).dot(along))
+					for v in cloth:
+						if v.distance_to(wrist) < 0.09:
+							to = maxf(to, (v - wrist).dot(along))
+					check(to - from > 0.010, "%s, %s, malha %d: a mão entra %.1f cm na manga" % [top, side[1], level, (to - from) * 100.0])
+
+
 func test_far_people_use_lighter_meshes_without_flicker() -> void:
 	var Skin := load("res://Scenes/people/person_skin.gd")
 	check(Skin.level_for(1.5, -1) == 0 and Skin.level_for(6.0, 0) == 1 and Skin.level_for(10.0, 1) == 2 and Skin.level_for(25.0, 1) == 3, "perto a cheia, depois a média, longe a leve e muito longe a mínima")
@@ -111,7 +143,7 @@ func test_far_people_use_lighter_meshes_without_flicker() -> void:
 	check(Skin.level_for(12.0, 2) == 2 and Skin.level_for(12.0, 3) == 3 and Skin.level_for(10.0, 3) == 2, "e na última")
 	Mold.load_once()
 	var sizes := range(4).map(func(l): return Mesh_.build(Form.of({"sex": "Female", "age": 30, "cut": "long", "wear": {"top": "dress"}}), l).body.p.size())
-	check(sizes[1] < 2650 and sizes[2] < 950 and sizes[3] < 420 and sizes[3] > 200, "pontos por malha: %s" % [sizes])
+	check(sizes[1] < 3200 and sizes[2] < 950 and sizes[3] < 420 and sizes[3] > 200, "pontos por malha: %s" % [sizes])
 
 
 func test_red_hair_ages_to_sand_and_white_never_to_pink() -> void:

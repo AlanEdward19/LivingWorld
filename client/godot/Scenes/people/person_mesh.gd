@@ -17,7 +17,7 @@ const ERR := [0.004, 0.018] ## metros que o nível médio e o de longe podem err
 static func pieces_of(form: Dictionary) -> Array:
 	var top := String(form.top)
 	var out := ["head", "eyes", "teeth", "ears", "hands", "top_" + top, "trim_" + top]
-	if float(form.sleeve) < 1.85 or top in ["tee", "smock"] or _has_arm_wound(form):
+	if _bare(form):
 		out.append("arms")
 	if form.belt and Mold.pieces.has("belt_" + top):
 		out.append("belt_" + top)
@@ -27,6 +27,10 @@ static func pieces_of(form: Dictionary) -> Array:
 	if String(form.hat) != "":
 		out.append("hat_" + String(form.hat))
 	return out
+
+
+static func _bare(form: Dictionary) -> bool:
+	return float(form.sleeve) < 1.85 or String(form.top) in ["tee", "smock"] or _has_arm_wound(form)
 
 
 static func _has_arm_wound(form: Dictionary) -> bool:
@@ -53,12 +57,12 @@ static func build(form: Dictionary, level := 0) -> Dictionary:
 	var j := joints(form)
 	var bands := [] # as faixas da cabeça: o cabelo assenta sob elas
 	var body := _join(form, j, pieces_of(form) + ["hair_" + String(form.cut), "beard_" + String(form.beard)], level, bands)
-	if level > 0: # de longe o rosto e os dedos vão com a cabeça e a mão: 17 ossos a menos por pessoa
+	if level > 1: # de longe o rosto e os dedos vão com a cabeça e a mão: 17 ossos a menos por pessoa
 		var bone: PackedInt32Array = body.bone
 		for i in bone.size():
 			bone[i] = COARSE[bone[i]]
 		body.bone = bone
-	return {"body": body, "joints": j, "coarse": level > 0}
+	return {"body": body, "joints": j, "coarse": level > 1}
 
 
 static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level: int, bands: Array) -> Dictionary:
@@ -164,6 +168,20 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 			if under > 0.0:
 				a[i].x *= 1.0 - (0.09 + 0.08 * float(form.baby)) * under
 				a[i].z = j[3].z + (a[i].z - j[3].z) * (1.0 - (0.12 + 0.08 * float(form.baby)) * under)
+	if name == "hands" and not _bare(form): # sem braço por baixo, o punho entra na manga: entre os dois não sobra vão
+		for side in 2:
+			var wrist: Vector3 = j[[9, 15][side]]
+			var along: Vector3 = (wrist - j[[8, 14][side]]).normalized()
+			var from := INF
+			for v in a:
+				if v.x * wrist.x > 0.0:
+					from = minf(from, (v - wrist).dot(along))
+			for i in a.size():
+				var at := (a[i] - wrist).dot(along)
+				if a[i].x * wrist.x > 0.0 and at < from + 0.012:
+					var k := smoothstep(from + 0.012, from + 0.002, at)
+					var core := wrist + along * at
+					a[i] = core.lerp(a[i], 1.0 - 0.12 * k) - along * (0.03 if level < 3 else 0.045) * k
 	var is_top := name.begins_with("top_") or name.begins_with("trim_")
 	if bulk > 0.0 and name.begins_with("trim_"): # e o cordão da gola engrossa com ele, para cobrir a beira do pano
 		for i in a.size():

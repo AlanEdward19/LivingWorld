@@ -71,6 +71,8 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 			a.look = a.look.duplicate()
 			a.look["person"] = d
 		var skin := PersonSkin.put_on(a)
+		skin.pinned = true
+		skin.refit(int(p.get("level", 0)), true)
 		skin.follow()
 		holder.set_meta("skin", skin)
 	holder.set_meta("actor", a)

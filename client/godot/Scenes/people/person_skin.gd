@@ -26,6 +26,7 @@ static var paused := false ## só na medida pareada: o boneco volta e nada daqui
 var a ## o NpcActor
 var fig: Figure
 var level := -1
+var pinned := false ## no estúdio a câmera fica longe com lente de perto: a malha não segue a distância
 var _key := 0
 var _job := -1
 var _next := {}
@@ -167,7 +168,7 @@ func _exit_tree() -> void:
 ## Perto a malha cheia, mais longe a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
 func check() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam == null or _job >= 0:
+	if cam == null or _job >= 0 or pinned:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
 	_pace = 0 if far < 7.0 else 33 if far < 16.0 else 66 if far < 30.0 else 120
