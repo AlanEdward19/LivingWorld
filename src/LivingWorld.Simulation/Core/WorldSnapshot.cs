@@ -67,6 +67,7 @@ public static class WorldSnapshot
     {
         var json = BuildJson(world, static p =>
             p.GetCustomAttribute<EphemeralAttribute>() is null);
+        SnapshotLean.Apply(json);
         SnapshotStringInterning.Apply(json);
         return json.ToJsonString(JsonOptions);
     }
@@ -103,6 +104,7 @@ public static class WorldSnapshot
     internal static WorldState FromNode(JsonObject node)
     {
         SnapshotStringInterning.Resolve(node);
+        SnapshotLean.Resolve(node);
 
         var calendar = node["Calendar"].Deserialize<WorldCalendar>(JsonOptions)!;
         // ADR-0050: save antigo (só horas) entra como o começo da hora; o conversor lê também o resto dentro da hora

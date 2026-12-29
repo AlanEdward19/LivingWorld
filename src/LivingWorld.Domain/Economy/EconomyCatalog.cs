@@ -12,6 +12,9 @@ public sealed record ProductionRecipe(
     int? RequiresCellResource,
     int MaxWorkersPerCycle)
 {
+    /// <summary>O que cada trabalhador gasta por ciclo; o save não escreve a lista vazia, e quem a lê sem ela entende vazia (#1338).</summary>
+    public IReadOnlyDictionary<int, long> Inputs { get; init; } = Inputs ?? new Dictionary<int, long>();
+
     /// <summary>Ferramenta de que o ofício precisa (AD-144); <c>null</c> = ofício sem ferramenta (o modelo de antes).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ToolUse? Tool { get; init; }
