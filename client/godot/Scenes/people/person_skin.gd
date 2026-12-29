@@ -14,6 +14,7 @@ const Pose := preload("res://Scenes/body_pose.gd")
 const Holding := preload("res://Scenes/npc_holding.gd")
 const Grips := preload("res://Scenes/npc_grips.gd")
 const PoseLod := preload("res://Scenes/render/pose_lod.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 const NONE := [null, null]
 const UNIT := 1.5 ## metros por unidade do jogo
 
@@ -113,6 +114,7 @@ static func _work(form: Dictionary, p_level: int, out: Dictionary) -> void:
 
 
 func _wear(built: Dictionary) -> void:
+	var began := Time.get_ticks_usec()
 	if fig == null:
 		fig = Figure.new()
 		add_child(fig)
@@ -134,6 +136,7 @@ func _wear(built: Dictionary) -> void:
 	if is_inside_tree(): # sem mais ninguém para montar, o molde sai da memória; por tempo, que numa praça parada ninguém pergunta
 		get_tree().create_timer(Mold.IDLE_MS / 1000.0 + 0.5).timeout.connect(Mold.rest_if_idle)
 	follow()
+	FrameCost.add("skin_wear", began)
 
 
 ## Quem se desenha: a pessoa nova; a multidão de longe, a bolha e a primeira pessoa ficam com as peças do jogo.
@@ -191,6 +194,9 @@ func bare() -> void:
 		if is_instance_valid(h[0]):
 			h[0].layers = h[1]
 			h[0].cast_shadow = h[2]
+			h[0].set_notify_transform(true)
+			if h[0].is_inside_tree():
+				RenderingServer.instance_set_transform(h[0].get_instance(), h[0].global_transform)
 			RenderingServer.instance_set_visible(h[0].get_instance(), h[0].is_visible_in_tree())
 	_hidden.clear()
 
@@ -211,6 +217,7 @@ func _mute(node: Node) -> void:
 		node.layers = 0
 		RenderingServer.instance_set_visible(node.get_instance(), false) # nem na lista de quem se desenha, sem mexer no `visible` do jogo
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.set_notify_transform(false) # nem avisa a placa a cada pose
 	for child in node.get_children():
 		_mute(child)
 
@@ -297,7 +304,18 @@ static func pace_for(frac: float) -> int:
 
 ## O corpo do jogador e o escolhido não esperam a vez, de qualquer tamanho; o corpo solto também não: ninguém o repõe depois.
 func pace() -> int:
-	return 0 if a.driven or a.is_self or a._selected or a.loose != null else _pace
+	if a.driven or a.is_self or a._selected or a.loose != null:
+		return 0
+	return STILL_PACE if _pace == 0 and a.power == null and not a.is_moving() else _pace
+
+
+## Quem ocupa a tela mas não sai do lugar: 62 poses por segundo, contadas pelo relógio e não por quadros (a 60 FPS ou menos, todo quadro). Quem
+## anda posa em todo quadro: o pé no chão escorregaria com o corpo.
+const STILL_PACE := 16
+
+## De quando se conta a próxima vez de quem posou em `tick`: a sobra desta espera vale para a outra.
+func next_turn(last: int, tick: int) -> int:
+	return mini(last + STILL_PACE, tick) if pace() == STILL_PACE and tick - last < STILL_PACE * 2 else tick
 
 
 var due := false
@@ -310,8 +328,9 @@ var _state: Array = []
 
 ## O corpo ainda não desenharia uma pose nova agora? Então nem o boneco precisa dela. Peça trocada ou LOD novo não esperam.
 func waits(now: int) -> bool:
-	return pace() > 0 and now - _posed < _pace and fig != null and visible and not _late and not _state.is_empty() \
-			and is_same(a._face, _state[5]) and is_same(a._beard, _state[6]) and is_same(a._hat, _state[7]) and is_same(a._rig, _state[4])
+	return now - _posed < pace() and fig != null and visible and not _late and not _state.is_empty() \
+			and is_same(a._face, _state[5]) and is_same(a._beard, _state[6]) and is_same(a._hat, _state[7]) and is_same(a._rig, _state[4]) \
+			and a._tool_kind == _state[9] and is_same(a._held, _state[10]) # a peça nova não fica um quadro no ar
 
 
 ## Depois de cada pose do jogo.
@@ -322,7 +341,7 @@ func follow() -> void:
 		if on:
 			check()
 		return
-	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred]
+	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred, a._tool_kind, a._held]
 	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
 		_state = now
 		_posed = -1000
@@ -330,12 +349,13 @@ func follow() -> void:
 	if not stands(): # quem corre borrado continua posando: o rastro sai da pose dele
 		return
 	var tick := Time.get_ticks_msec()
-	if tick - _posed < pace(): # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
+	var wait := pace()
+	if wait != STILL_PACE and tick - _posed < wait: # (quem ocupa a tela só chega aqui na vez dele: `waits`) mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
 		_props_back() # o que se segura fica com o corpo desenhado, não com a pose nova do boneco
 		_late = true
 		set_process(true)
 		return
-	_posed = tick
+	_posed = next_turn(_posed, tick)
 	_late = false
 	if on:
 		check()

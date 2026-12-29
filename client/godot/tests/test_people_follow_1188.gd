@@ -68,6 +68,18 @@ func test_the_isometric_view_up_close_shows_the_good_mesh_at_full_pace() -> void
 
 
 ## De 7 a 9 unidades na terceira pessoa ainda se vê cada passo; o jogador e o escolhido, de qualquer tamanho.
+func _poses_in_a_second(actor, fps: float) -> int:
+	var skin = actor.skin
+	var last := 0
+	var count := 0
+	for f in int(fps):
+		var now := int((f + 1) * 1000.0 / fps)
+		if now - last >= skin.pace():
+			last = skin.next_turn(last, now)
+			count += 1
+	return count
+
+
 func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
 	for far in [2.0, 7.5, 8.0, 9.0, 14.0, 40.0]:
 		var cam := _camera(Vector3(0, 0.55, far))
@@ -80,11 +92,18 @@ func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
 		var frac: float = lod.screen_frac(actor.global_position, actor.scale.y)
 		check(absf(frac - actor.skin._seen_frac) < 0.12 * frac, "a mesma medida do ritmo da pose: %.3f e %.3f" % [frac, actor.skin._seen_frac])
 		if frac >= PoseLod.FULL_FRAC:
-			check(actor.skin.pace() == 0, "a %.1f unidades (%.3f da tela): %d ms entre poses" % [far, frac, actor.skin.pace()])
+			for fps in [60.0, 75.0, 104.0, 144.0]: # parado: nunca menos de 60 poses num segundo, a qualquer FPS
+				check(_poses_in_a_second(actor, fps) >= 60, "a %.1f unidades (%.3f da tela), a %d FPS: %d poses por segundo" % [far, frac, fps, _poses_in_a_second(actor, fps)])
+			actor.routed = true; actor.stepping = true
+			check(actor.skin.pace() == 0, "andando, todo quadro: o pé no chão não escorrega")
+			actor.routed = false; actor.stepping = false
 		actor.skin._posed = -1000
 		actor.skin.follow()
 		var now: int = actor.skin._posed
-		check(actor.skin.fig == null if frac < PersonSkin.TINY[1] else actor.skin.waits(now + 1) == (frac < PoseLod.FULL_FRAC), "a %.0f unidades espera só quem é pequeno: %d ms" % [far, actor.skin._pace])
+		check(actor.skin.fig == null if frac < PersonSkin.TINY[1] else actor.skin.waits(now + 20) == (frac < PoseLod.FULL_FRAC), "a %.0f unidades só quem é pequeno espera mais que um sexagésimo: %d ms" % [far, actor.skin._pace])
+		if actor.skin.fig != null:
+			actor._set_tool_kind("axe" if actor._tool_kind != "axe" else "hoe")
+			check(not actor.skin.waits(now + 1), "quem pega uma peça não espera: ela ficaria no ar")
 		for case in ["driven", "is_self", "_selected"]:
 			actor.set(case, true)
 			check(not actor.skin.waits(now + 1), "%s a %.0f unidades não espera" % [case, far])
