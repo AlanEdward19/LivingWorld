@@ -1,6 +1,8 @@
 # Impacto e alta velocidade
 
-Dois blocos de `Players`, os dois ausentes por padrão (mesmo mundo, mesmo save, mesmo custo). Código: `Players/Impacts.cs`,
+Dois blocos de `Players`. **Todo mundo novo nasce com os dois** (#1383): a carga do cenário (`ScenarioWorldRules`) completa o que o arquivo não traz com
+`PlayerRules.ForNewWorld`, o único lugar do padrão. O que o cenário ou o pacote declara fica; `"Impact": null` ou `"Fast": null` desliga. **Mundo salvo não ganha a
+regra**: ela mora no save, e ninguém passa a ter fome, freada e tombo no meio da partida. Código: `Players/Impacts.cs`,
 `Extraordinary/Realtime/PowerMobility.Thrown.cs` e `Players/HighSpeed.cs`.
 
 ## `Players.Impact` (#1191): o que empurra um corpo
@@ -10,7 +12,7 @@ poder, defesa, gravidez, corrida) dá a resposta: balança, dá passos, cai ou �
 
 | Vem de | Como vira impulso |
 |---|---|
-| soco e projétil | `MomentumPerHarm` × o dano que passou |
+| soco e projétil | `MomentumPerHarm` × o dano que passou; a briga de mãos leva alguém a no máximo `BlowMps`, vezes a força do poder |
 | explosão | `BlastMomentumPerHarm` × o dano; cai com a distância até `BlastReach` raios; parede no meio protege |
 | corpo lançado ou correndo | massa × velocidade, repartidas com quem é atingido |
 | vendaval | a força do vento no corpo por `GustSeconds` |
@@ -24,6 +26,10 @@ O carro que atropela usa `Impacts.Rammed`, mas nenhum veículo do motor anda hoj
 - **Quem é lançado larga o que fazia.** Quem está preso leva junto o peso de quem o segura; no colo, quem o leva é que sente; a gestante firma menos.
 - **Fica à espera**: `CombatState.Thrown` até levantar. O jogador ouve «espere levantar».
 - **Na tela**: `thrown` do observável, com `how`, `cause`, instantes e `legs`. O cliente solta o corpo em volta desse trajeto (`Scenes/loose/`).
+
+- **Gente comum** (#1383): o golpe comum derruba às vezes, conforme a força de quem bate e o peso, o músculo, a idade (`ElderFooting`), a gravidez, a saúde e a
+  corrida de quem apanha, e só a força de um poder tira alguém do chão. O vento só atinge quem o vendaval já feriu, derruba perto da força 10 e só faz voar quando
+  empurra mais que o peso do corpo. A queda diz a causa em `BodyThrown`. O motor não tem embriaguez, então ela ainda não pesa.
 
 ## `Players.Fast` (#1163): quem corre acima de uma pessoa
 
@@ -39,8 +45,8 @@ Precisa de `Impact`. Vale acima de `RunMaxMps`, para jogador e NPC.
 | `FaintHunger` | quem insiste em correr com a fome até aqui desmaia |
 | `QuickHands` | golpe, guarda e revide se recuperam na proporção da corrida por poder (com fome, menos) |
 
-Os quatro últimos são de #1361 e valem só onde o dado os liga (`doze-vidas`, `filho-do-poente`), como o teto e os pontos fracos em
-[speed-limits.md](speed-limits.md).
+Os quatro últimos são de #1361, como o teto e os pontos fracos em [speed-limits.md](speed-limits.md). O padrão de um mundo novo é `FastBodyRules.NewWorld`;
+`doze-vidas` e `filho-do-poente` trazem os seus números.
 
 De frente contra a parede, o corpo bate com o que não conseguiu frear (a reação divide a velocidade); de lado, raspa e segue. Quem está no caminho é
 atropelado, e os dois se ferem.

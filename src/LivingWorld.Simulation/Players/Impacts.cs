@@ -78,6 +78,7 @@ public static class Impacts
         if (npc.Fine is { Run: true } || npc.CurrentAction == ActionType.Travel) firm *= 0.85;
         if (npc.Reproduction?.Pregnancy is not null) firm *= 0.85;
         if (npc.Health < 40) firm *= 0.85;
+        if (world.Players.Impact?.ElderFooting is { } old && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder) firm *= old; // #1383
         if (npc.Combat is { Guard: not CombatGuard.None } c && c.GuardUntilMs >= world.CurrentDate.TotalMilliseconds) firm *= 1.25;
         return heightM > 0 ? firm * 0.7 : firm;
     }
@@ -85,12 +86,16 @@ public static class Impacts
     // --- quem empurra ---
 
     /// <summary>O golpe de perto, ou o projétil que acertou: do agressor (ou de <paramref name="from"/>) para a vítima, pelo dano que passou.</summary>
-    internal static void Struck(WorldState world, TickContext ctx, Npc by, Npc victim, double harm, string cause, bool defended, (double X, double Y)? from = null)
+    /// <param name="bare">A briga de mãos: empurra no limite do corpo de quem bate, e só a força de um poder tira alguém do chão.</param>
+    internal static void Struck(WorldState world, TickContext ctx, Npc by, Npc victim, double harm, string cause, bool defended, (double X, double Y)? from = null,
+        bool bare = false)
     {
         if (world.Players.Impact is not { } rules || harm <= 0 || !victim.IsAlive) return;
         var (ax, ay) = from ?? PlayerCombat.Where(world, by);
         var (bx, by_) = PlayerCombat.Where(world, victim);
-        Push(world, ctx, victim, bx - ax, by_ - ay, harm * rules.MomentumPerHarm, cause, by, defended);
+        double force = harm * rules.MomentumPerHarm, strong = bare ? AttributeMechanic.StrengthMultiplier(world, by) : 1;
+        if (bare && rules.BlowMps is { } most) force = Math.Min(force, most * Math.Max(1, strong) * MassKg(world, BearerOf(world, victim) ?? victim)); // #1383: ninguém voa com um soco comum
+        Push(world, ctx, victim, bx - ax, by_ - ay, force, cause, by, defended, lifts: !bare || strong > 1 || rules.BlowMps is null);
     }
 
     /// <summary>A explosão empurra para fora do centro quem ela alcança, até <see cref="BodyImpactRules.BlastReach"/> raios; o que está de pé entre os dois abriga.
@@ -148,7 +153,8 @@ public static class Impacts
         double area = 0.23 * Math.Max(0.5, npc.Height); // o corpo de frente para o vento
         double newtons = 0.5 * airKgM3 * drag * area * windMps * windMps;
         double turns = (Climate.WeatherNow.RowAt(world, PlayerGround.PoseOf(world, npc))?.WindFromDeg ?? 0) / 360.0;
-        Push(world, ctx, npc, -DeterministicMath.SinTurns(turns), DeterministicMath.CosTurns(turns), newtons * rules.GustSeconds, Wind, null, defended: false);
+        Push(world, ctx, npc, -DeterministicMath.SinTurns(turns), DeterministicMath.CosTurns(turns), newtons * rules.GustSeconds, Wind, null, defended: false,
+            lifts: newtons > MassKg(world, npc) * 9.81); // #1383: o vento derruba, e só tira do chão quando empurra mais que o peso do corpo
     }
 
     /// <summary>O prédio veio abaixo: o que cai derruba e fere quem está nele.</summary>
@@ -167,8 +173,9 @@ public static class Impacts
 
     /// <summary>A regra única: o impulso no corpo, no rumo dado (de qualquer tamanho).</summary>
     /// <param name="beside">Quem ele acabou de atropelar: já saiu na frente dele, e não é um segundo choque.</param>
+    /// <param name="lifts">O impulso pode tirar o corpo do chão; falso = no máximo o derruba.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
-    internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null)
+    internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -190,6 +197,7 @@ public static class Impacts
         var how = felt >= rules.ThrowMps ? ThrownHow.Throw : felt >= rules.FallMps ? ThrownHow.Fall : felt >= rules.StepMps ? ThrownHow.Step : ThrownHow.Stagger;
         if (felt < rules.StaggerMps || lies && how < ThrownHow.Fall) return;
         if (how == ThrownHow.Step && (held || height > 0)) how = height > 0 && !PowerMobility.OnRoof(world, npc) ? ThrownHow.Fall : ThrownHow.Stagger; // quem é seguro não sai do lugar; na parede ou no ar não há onde pisar
+        if (how == ThrownHow.Throw && !lifts) how = ThrownHow.Fall;
         if (how == ThrownHow.Throw && cause == HighSpeed.Slipped) how = ThrownHow.Fall; // #1361: quem tropeça correndo vai ao chão e desliza; nada o joga para cima
         if (brake is not null) how = ThrownHow.Step; // #1163: não foi empurrado: é o próprio corpo que não para de uma vez
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));

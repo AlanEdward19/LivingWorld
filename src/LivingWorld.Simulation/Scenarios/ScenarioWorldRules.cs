@@ -65,9 +65,11 @@ public sealed record ScenarioWorldRules(
             {
                 return Result<ScenarioWorldRules>.Fail($"Players: {e.Message}");
             }
-
-            if (WrongPlayers(players, people, ground) is { } wrongPlayers) return Result<ScenarioWorldRules>.Fail(wrongPlayers);
         }
+
+        // #1383: a regra completa do corpo vale em todo mundo novo; {"Players": {"Impact": null}} (ou "Fast": null) a desliga
+        players = PlayerRules.ForNewWorld(players, impact: !Nulled(root["Players"], nameof(PlayerRules.Impact)), fast: !Nulled(root["Players"], nameof(PlayerRules.Fast)));
+        if (WrongPlayers(players, people, ground) is { } wrongPlayers) return Result<ScenarioWorldRules>.Fail(wrongPlayers);
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
@@ -125,6 +127,10 @@ public sealed record ScenarioWorldRules(
             : WrongPlayers(world.Player, people, ground) is { } wrongPlayer ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player{wrongPlayer["Players".Length..]}")
             : Result<ScenarioWorldRules>.Ok(world);
     }
+
+    /// <summary>O bloco traz o campo escrito como nulo: desligado de propósito, e não esquecido.</summary>
+    private static bool Nulled(JsonNode? block, string field) =>
+        block is JsonObject given && given.Any(p => p.Value is null && p.Key.Equals(field, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>O que o bloco <c>Players</c> (ou <c>Rules.Player</c>) não pode dizer, com o caminho a partir de <c>Players</c>.</summary>
     private static string? WrongPlayers(PlayerRules? players, PopulationCatalog people, GeographyCatalog ground)

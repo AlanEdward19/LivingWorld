@@ -7,8 +7,18 @@ namespace LivingWorld.Domain.Population;
 /// ausente, o golpe só tira saúde, no mesmo lugar.</summary>
 public sealed record BodyImpactRules
 {
+    /// <summary>#1383: o que um mundo novo completa no bloco: o golpe comum não faz ninguém voar, e o idoso se firma menos.</summary>
+    public BodyImpactRules ForNewWorld() => this with { BlowMps = BlowMps ?? 3.2, ElderFooting = ElderFooting ?? 0.8 };
+
     /// <summary>Impulso (N·s) por ponto de dano do golpe e do disparo: o soco comum (uns 18) faz dar um passo; o de quem é três vezes mais forte lança.</summary>
     public double MomentumPerHarm { get; init; } = 5;
+
+    /// <summary>#1383: o mais rápido (m/s) que o golpe de uma pessoa leva outra: a mão e o tronco de quem bate não andam mais que isto. A força de um poder multiplica.
+    /// Nulo (fora do JSON: o mundo salvo antes abre com o mesmo hash) = sem esse limite.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? BlowMps { get; init; }
+
+    /// <summary>#1383: quanto do apoio de um adulto sobra a um idoso (0 a 1); nulo = todo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public double? ElderFooting { get; init; }
 
     /// <summary>O mesmo para o estouro, que empurra o corpo inteiro.</summary>
     public double BlastMomentumPerHarm { get; init; } = 12;
@@ -60,7 +70,7 @@ public sealed record BodyImpactRules
     {
         static string? Range(string field, double value, double min, double max) =>
             value >= min && value <= max ? null : FormattableString.Invariant($"Players.Impact.{field}: deve ficar entre {min} e {max}");
-        return Range(nameof(MomentumPerHarm), MomentumPerHarm, 0, 10_000) ?? Range(nameof(BlastMomentumPerHarm), BlastMomentumPerHarm, 0, 10_000) ?? Range(nameof(StaggerMps), StaggerMps, 0.05, 50)
+        return Range(nameof(MomentumPerHarm), MomentumPerHarm, 0, 10_000) ?? Range(nameof(BlowMps), BlowMps ?? 1, 0.1, 200) ?? Range(nameof(ElderFooting), ElderFooting ?? 1, 0.1, 1) ?? Range(nameof(BlastMomentumPerHarm), BlastMomentumPerHarm, 0, 10_000) ?? Range(nameof(StaggerMps), StaggerMps, 0.05, 50)
             ?? Range(nameof(StepMps), StepMps, StaggerMps, 50) ?? Range(nameof(FallMps), FallMps, StepMps, 50) ?? Range(nameof(ThrowMps), ThrowMps, FallMps, 50)
             ?? Range(nameof(MaxMps), MaxMps, ThrowMps, 200) ?? Range(nameof(Lift), Lift, 0, 3) ?? Range(nameof(Friction), Friction, 0.05, 5)
             ?? Range(nameof(SafeMps), SafeMps, 0, 50) ?? Range(nameof(HarmPerEnergy), HarmPerEnergy, 0, 100) ?? Range(nameof(WaterShare), WaterShare, 0, 1)
