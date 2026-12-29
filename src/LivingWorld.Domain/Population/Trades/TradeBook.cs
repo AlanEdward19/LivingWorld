@@ -26,6 +26,14 @@ public sealed class TradePractice
     public int Idle { get; set; }
 }
 
+/// <summary>Quantos vivos de uma cidade exerciam um ofício nascido na última virada do mês.</summary>
+public sealed class TradeHolders
+{
+    public CityId City { get; set; }
+    public int ProfessionId { get; set; }
+    public int Count { get; set; }
+}
+
 /// <summary>Um ofício que nasceu neste mundo. Só ids e números: o nome é apresentação (rótulo volátil).</summary>
 public sealed class EmergentTrade
 {
@@ -42,7 +50,7 @@ public sealed class EmergentTrade
     /// aqui porque o ofício esquecido sai da tabela de salários e volta com o mesmo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Wage { get; set; }
 
-    /// <summary>O ofício do lugar de que este saiu; nulo sem lugar.</summary>
+    /// <summary>O ofício do lugar de que este saiu: o da maioria de quem o praticava; nulo sem lugar.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? FromProfessionId { get; set; }
 
     /// <summary>As habilidades que ele junta, em ordem de id (vazio no trabalho sem lugar).</summary>
@@ -72,6 +80,10 @@ public sealed class TradeBook
 
     /// <summary>Na ordem em que nasceram.</summary>
     public List<EmergentTrade> Trades { get; set; } = [];
+
+    /// <summary>Quem exerce o quê em cada cidade, contado uma vez por mês, por cidade e ofício. Vai com o mundo salvo: reaberto no meio do mês, ele
+    /// responde o mesmo que responderia sem fechar.</summary>
+    public List<TradeHolders> Holders { get; set; } = [];
 
     public EmergentTrade? Find(int professionId) => Trades.Find(t => t.ProfessionId == professionId);
     public EmergentTrade? FindKey(string key) => Trades.Find(t => t.Key == key);

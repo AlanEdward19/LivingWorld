@@ -30,7 +30,7 @@ internal static class LifeOfferActs
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
         Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging",
-        Serve = "serve", Servant = "servant", Custom = "custom";
+        Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade";
 
     private const string FoodLoan = "food";
 
@@ -145,6 +145,20 @@ internal static class LifeOfferActs
             now is null ? $"Há uma vaga para você: {Coins(wage)} por mês." : $"Uma oficina quer você: {Coins(wage)} por mês.",
             now is null ? "Você passa a ter horário e salário." : $"Você deixa o emprego de agora, que paga {Coins(current)} por mês.",
             amount: wage, subject: to.Id.Value, place: trade.Id.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>#96: o que ele já faz virou ofício, e um morador passaria a exercê-lo. Mudar de ofício é escolha de quem conduz.</summary>
+    internal static void AskTrade(WorldState world, Npc npc, LivingWorld.Domain.Population.Trades.EmergentTrade trade)
+    {
+        var wages = world.EconomyRules.WageByProfession;
+        long wage = wages.GetValueOrDefault(trade.ProfessionId), now = wages.GetValueOrDefault(npc.Profession.Id);
+        LifeOffers.Propose(world, NewTrade, npc, null, trade.Activity switch
+        {
+            LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork => "A cidade já trata o trabalho nas obras, que é o seu, como um ofício.",
+            LivingWorld.Domain.Population.Trades.TradeActivity.Fishing => "A cidade já trata a pesca, de que você vive, como um ofício.",
+            _ => "Você junta duas artes no mesmo trabalho, e a cidade já trata isso como um ofício novo.",
+        }, trade.LocationTypeId is null ? "Você passa a ter esse ofício. O de antes continua valendo quando houver vaga nele."
+            : $"Você passa a ter esse ofício, no mesmo lugar, por {Coins(wage)} por mês (hoje são {Coins(now)}).", amount: wage, subject: trade.ProfessionId);
     }
 
     internal static void AskSite(WorldState world, Npc npc, WorkSite site) => LifeOffers.Propose(world, Site, npc, null,
@@ -332,6 +346,8 @@ internal static class LifeOfferActs
                 return BehaviorDecisionSystem.TakeJob(world, ctx, npc, offer.Subject, int.Parse(offer.Place!, CultureInfo.InvariantCulture));
             case Site:
                 return SiteWork.Join(world, ctx, npc, offer.Place!);
+            case NewTrade:
+                return LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem.TakeUpAsked(world, ctx, npc, offer.Subject);
             case Day:
                 return DayLabourSystem.TakeAsked(world, ctx, npc, offer.Subject);
             case House:
@@ -368,6 +384,7 @@ internal static class LifeOfferActs
     /// cela (a palavra dada e a moeda combinada). A proposta segue aberta: recusar e ver depois valem sempre.</summary>
     private static string? OutOfCell(string kind) => kind switch
     {
+        NewTrade => "você não tem como trocar de ofício",
         Job or Site or Day => "você não tem como trabalhar",
         House or Lodging => "você não tem como se mudar",
         Move or Emigrate => "você não viaja",

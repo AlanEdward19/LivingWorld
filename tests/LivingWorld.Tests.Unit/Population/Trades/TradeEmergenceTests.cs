@@ -30,9 +30,10 @@ public class TradeEmergenceTests
     internal sealed record Setup(WorldState World, Workplace Shop, List<Npc> Smiths);
 
     /// <summary>Uma vila com <paramref name="smiths"/> ferreiros na forja, todos com a mesma habilidade no ofício e na lavoura.</summary>
-    internal static Setup Village(int smiths = 4, double smithing = 60, double farming = 50, EmergentTradeRules? rules = null, ulong seed = 5)
+    internal static Setup Village(int smiths = 4, double smithing = 60, double farming = 50, EmergentTradeRules? rules = null, ulong seed = 5,
+        EconomyRules? economy = null, LivingWorld.Domain.Crime.TheftRules? theft = null)
     {
-        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 40);
+        var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 40, economyRules: economy, theftRules: theft);
         world.UseTrades(null, rules ?? Rules);
         var shop = world.Workplaces.First(w => w.LocationType.Id == Forge);
         var people = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and < 60).OrderBy(n => n.Id.Value).Take(smiths).ToList();
@@ -452,6 +453,7 @@ public class TradeEmergenceTests
         int Chosen(bool known)
         {
             foreach (var npc in smiths) npc.SwitchProfession(new ProfessionType(known ? trade.ProfessionId : Forge));
+            TradeEmergenceSystem.NameAndCount(world, new TickContext(world, world.Rng, world.Scheduler), world.TradeBook); // a conta da virada do mês
             var youth = new Npc(new NpcId(9000 + (known ? 1 : 0)), "j", Sex.Male, world.CurrentDate.AddYears(-13), smiths[0].Culture, smiths[0].CurrentLocation,
                 null, null, null, 100, smiths[0].Personality, ProfessionType.None, smiths[0].CurrentLocation, city: smiths[0].City);
             world.AddNpc(youth);

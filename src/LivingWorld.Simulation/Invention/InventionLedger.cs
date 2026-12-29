@@ -1172,6 +1172,8 @@ public sealed class InventionTally
     public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    /// <summary>#1262: pedidos de ajuda das casas em aperto (água, comida ou moeda), atendidos ou não: o que falta para dizer quantos ficam sem resposta.</summary>
+    public long AidAsked;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
     // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto

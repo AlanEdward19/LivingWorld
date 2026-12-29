@@ -29,6 +29,15 @@ Uma vez por mês, só com o bloco no cenário:
 4. **Esquecimento.** `ForgetAfterMonths` sem ninguém vivo que o exerça ou saiba: sai do que se pode escolher, do lugar e da tabela de salários, e
    deixa de contar em `MaxTrades`. Se a prática volta, volta o mesmo, com o mesmo id e salário.
 
+**De quem ele nasce.** A junção num lugar nasce do ofício da maioria de quem a praticou (no empate, o de menor id): dali vêm o salário, o perfil de
+vocação e a habilidade que o dia de trabalho continua a ensinar. Ninguém troca de ofício para ganhar menos, a não ser que o novo combine tanto mais com ele
+que valha a pena (a conta com que se escolhe um emprego). Preso não troca de ofício: solto, se ainda o pratica, sim. A quem um jogador conduz, a vida
+[propõe](player-choices.md).
+
+**Quem o exerce ainda é do ofício de origem.** O ferreiro que juntou a lavoura à forja segue ferreiro onde o mundo pergunta por ferreiros: guilda e
+sucessão, guarda, oficina própria, objeto reservado, ofício leve do idoso, jornada, conhecidos e ensino. A pergunta é uma só (`TradeWork.Practises`). Se a época
+funde ou divide o ofício de origem, o nascido passa a ser do que ficou. Quem o exerce em cada cidade é contado uma vez por mês (`TradeBook.Holders`).
+
 Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, e a pesca se
 paga em peixe. Quem vive delas não emigra nem conta como parado (#172) por falta de emprego, e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta. Quem se muda por uma vaga no lugar do
 seu ofício nascido o leva consigo, pelo que a oficina paga hoje (#170); na folha, a habilidade nascida conta como as outras.

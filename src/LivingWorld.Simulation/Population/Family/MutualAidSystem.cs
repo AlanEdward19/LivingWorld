@@ -220,6 +220,7 @@ public sealed class MutualAidSystem : ISimulationSystem
         WorldState world, TickContext ctx, Household household, List<Npc> members, Npc recipient,
         long deficit, long dailyCostPerPerson, long unitPrice, long day, ResourceType food, bool moneyBuysFood, Npc? only = null)
     {
+        if (only is null) world.InventionTally.AidAsked++;
         bool kinAid = world.FamilyRules.Pressure?.KinFoodAid == true;
         // AD-166: quem socorre manda comida da despensa acima da reserva dela (parente ou gente de afeto)
         bool surplusFood = world.FamilyRules.Pressure is { FoodAidFromSurplus: true };
@@ -375,6 +376,7 @@ public sealed class MutualAidSystem : ISimulationSystem
     {
         long need = WaterErrand.Missing(world, household);
         if (need <= 0) return;
+        if (only is null) world.InventionTally.AidAsked++;
         var memberIds = members.Select(m => m.Id).ToHashSet();
         var asked = new HashSet<HouseholdId>();
         foreach (var helperId in KnownTo(world, members))
@@ -415,6 +417,7 @@ public sealed class MutualAidSystem : ISimulationSystem
     {
         long need = members.Count * (long)RelieveDays - household.Stock.GetValueOrDefault(water);
         if (need <= 0) return;
+        if (only is null) world.InventionTally.AidAsked++;
         var memberIds = members.Select(m => m.Id).ToHashSet();
         var candidates = KnownTo(world, members);
         var sentFrom = new HashSet<HouseholdId>();

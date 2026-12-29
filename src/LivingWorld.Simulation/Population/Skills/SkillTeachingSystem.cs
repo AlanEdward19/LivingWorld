@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Population.Family;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Population.Skills;
@@ -154,11 +155,21 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
             if (StageOf(world, npc) != LifeStage.Adult) continue;
             masters ??= BestPerWorkplace(world, living);
-            if (!masters.TryGetValue((employer, npc.Profession.Id), out var master) || master.Id == npc.Id) continue;
-            if (master.Skills.Get(skill) - npc.Skills.Get(skill) < MentorMinGapOfCap * _rules.Cap) continue;
+            if (Better(masters, employer, npc.Profession.Id, skill, npc) is not { } master)
+            {
+                // #96: quem juntou outra habilidade ao ofício ainda aprende o de origem com quem é melhor nele
+                int root = TradeWork.RootOf(world, npc.Profession.Id);
+                if (root == npc.Profession.Id || !_rules.SkillByProfession.TryGetValue(root, out var source)
+                    || Better(masters, employer, root, source, npc) is not { } elder || elder.Profession.Id != root) continue;
+                master = elder;
+            }
             npc.AssignMentor(master.Id);
         }
     }
+
+    private Npc? Better(Dictionary<(WorkplaceId, int), Npc> masters, WorkplaceId employer, int profession, SkillType skill, Npc npc) =>
+        masters.TryGetValue((employer, profession), out var master) && master.Id != npc.Id
+            && master.Skills.Get(skill) - npc.Skills.Get(skill) >= MentorMinGapOfCap * _rules.Cap ? master : null;
 
     private Dictionary<(WorkplaceId, int), Npc> BestPerWorkplace(WorldState world, IReadOnlyList<Npc> living)
     {
@@ -169,9 +180,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             if (!npc.IsAlive || npc.Employer is not { } employer) continue;
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
             if (StageOf(world, npc) != LifeStage.Adult) continue;
-            var key = (employer, npc.Profession.Id);
-            if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill))
-                best[key] = npc; // living vem ordenado por Id: empate fica com o menor Id
+            Offer(best, (employer, npc.Profession.Id), npc, skill);
+            if (SourceOf(world, npc) is { } source) Offer(best, (employer, TradeWork.RootOf(world, npc.Profession.Id)), npc, source); // #96: e é mestre do ofício de que o dele nasceu
         }
         return best;
     }
@@ -219,11 +229,29 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         {
             if (!npc.IsAlive || npc.Employer is null || StageOf(world, npc) != LifeStage.Adult) continue;
             if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)) continue;
-            var key = (npc.City, skill.Id);
-            if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill))
-                best[key] = npc;
+            Offer(best, (npc.City, skill.Id), npc, skill);
+            if (SourceOf(world, npc) is { } source) Offer(best, (npc.City, source.Id), npc, source);
         }
         return best;
+    }
+
+    /// <summary>O melhor de cada chave; a lista vem em ordem de id, então no empate fica o de menor id.</summary>
+    private static void Offer<TKey>(Dictionary<TKey, Npc> best, TKey key, Npc npc, SkillType skill) where TKey : notnull
+    {
+        if (!best.TryGetValue(key, out var current) || npc.Skills.Get(skill) > current.Skills.Get(skill)) best[key] = npc;
+    }
+
+    /// <summary>#96: a habilidade do ofício de que o de <paramref name="npc"/> nasceu; nula se ele não exerce um ofício nascido de outro.</summary>
+    private SkillType? SourceOf(WorldState world, Npc npc) =>
+        TradeWork.RootOf(world, npc.Profession.Id) is var root && root != npc.Profession.Id && _rules.SkillByProfession.TryGetValue(root, out var source) ? source : null;
+
+    /// <summary>O que <paramref name="master"/> ensina a este aprendiz: a habilidade do ofício dele. #96: se o ofício dele nasceu de outro, a nova é para quem já a
+    /// exerce ou a escolheu; os demais aprendem com ele o ofício de origem.</summary>
+    private SkillType? TaughtBy(WorldState world, Npc master, Npc apprentice)
+    {
+        if (!_rules.SkillByProfession.TryGetValue(master.Profession.Id, out var own)) return null;
+        if (apprentice.Profession == master.Profession || SourceOf(world, master) is not { } source) return own;
+        return !TradeWork.Practises(world, apprentice, TradeWork.RootOf(world, master.Profession.Id)) && Inclination(apprentice) == own ? own : source;
     }
 
     /// <summary>Adulto dedica tempo livre (Idle) e dinheiro (pago ao Treasury do próprio empregador, sem cunhar nem destruir
@@ -345,7 +373,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
             return;
         }
 
-        if (!_rules.SkillByProfession.TryGetValue(master.Profession.Id, out var skillType)) return;
+        if (TaughtBy(world, master, apprentice) is not { } skillType) return;
 
         double masterSkill = Math.Min(master.Skills.Get(skillType), _rules.Cap);
         if (apprentice.Skills.Get(skillType) >= masterSkill)

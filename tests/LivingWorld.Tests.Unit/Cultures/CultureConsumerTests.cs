@@ -21,9 +21,10 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     private const int Pass = 18;
     private static readonly CultureRules Rules = CultureRules.Medieval;
 
-    /// <summary>#1262: quantas ajudas de gente (parente, conhecido, vizinho; comida, moeda ou água) cada pedido atendido recebe, em quatro anos. A esmola da
-    /// cidade fica fora: ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um
-    /// braço para o outro (a mesma vila vai de 164 a 274 pedidos) e esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
+    /// <summary>#1262: quantas ajudas de gente (parente, conhecido, vizinho; comida, moeda ou água) cada pedido recebe, em quatro anos. Contam todos os pedidos,
+    /// também os que ninguém atendeu: se a cultura mudasse a chance de alguém ajudar, e não só quantos ajudam, a conta veria. A esmola da cidade fica fora:
+    /// ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um braço para o outro e
+    /// esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
     /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida.
     /// <para>A #115 pedia a conta por casa. Ela sobe na média, mas oscila de um motor para o outro (de 16 a 19 das 20 sementes), porque depende de quantas casas
     /// passam aperto. A troca está na #1262. A conta por pedido foi escolhida olhando as sementes 1 a 20; por isso o teste roda nas 21 a 40.</para></summary>
@@ -40,7 +41,7 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
             new WorldClock(ScenarioRunner.DefaultSystems(), 1000, sink).Run(world, 4L * world.Calendar.HoursPerYear);
             var aid = sink.Events.Where(e => e.Kind == WorldEventKind.AidGiven).Select(e => (e.Tick, Parts: e.Payload.Split('|'))).ToList();
             double people = aid.Count(e => !e.Parts[0].StartsWith("city-", StringComparison.Ordinal));
-            return (people / Math.Max(1, aid.Select(e => (e.Tick, e.Parts[1])).Distinct().Count()), people / world.Households.Count);
+            return (people / Math.Max(1, world.InventionTally.AidAsked), people / world.Households.Count);
         }
         var pairs = ParallelSeeds.Map(21, 20 + Seeds, seed => (Preset: Aid(seed, Rules), High: Aid(seed, Rules.With((1, "coletivismo", 95)))));
         string seen = $"por casa sobe em {pairs.Count(p => p.High.PerHouse > p.Preset.PerHouse)}, média {pairs.Average(p => p.Preset.PerHouse):F2}->{pairs.Average(p => p.High.PerHouse):F2}: "

@@ -33,6 +33,15 @@ internal static class TradeWork
         npc.GainSkill(skill, SkillPracticeSystem.PracticeGain(world, skills, npc, skill) * days, skills.Cap);
     }
 
+    /// <summary>A pessoa exerce o ofício <paramref name="profession"/>, ou um que nasceu dele (o ferreiro que juntou a lavoura à forja é ferreiro): a pergunta de
+    /// quem quer saber do ofício dela (guilda, guarda, ensino, oficina, objeto, jornada). Sem ofício nascido, é o id e mais nada.</summary>
+    public static bool Practises(WorldState world, Npc npc, int profession) =>
+        npc.Profession.Id == profession || (world.TradeBook is { Trades.Count: > 0 } && RootOf(world, npc.Profession.Id) == profession);
+
+    /// <summary>O ofício de que <paramref name="profession"/> nasceu, ou ele mesmo se não nasceu de nenhum.</summary>
+    public static int RootOf(WorldState world, int profession) =>
+        world.TradeBook is { Trades.Count: > 0 } book && book.Find(profession)?.FromProfessionId is { } from ? from : profession;
+
     /// <summary>O ofício pelo qual <paramref name="npc"/> procura emprego: o dele ou, no trabalho sem lugar próprio (onde não há vaga), o que
     /// tinha antes. Virar pedreiro não fecha a porta da fazenda.</summary>
     public static ProfessionType PlacedTradeOf(WorldState world, Npc npc) =>
