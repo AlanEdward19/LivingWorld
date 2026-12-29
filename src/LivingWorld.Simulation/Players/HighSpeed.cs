@@ -58,14 +58,14 @@ public static class HighSpeed
         return mps <= start ? below : below + (above - below) * (mps - start) / (to - start);
     }
 
-    /// <summary>A que velocidade (m/s) o corpo vai agora.</summary>
+    /// <summary>A que velocidade (m/s) o corpo vai agora, pelas próprias pernas: com <see cref="PlayerRules.Fast"/>, quem vai de carro não corre.</summary>
     public static double MpsOf(WorldState world, Npc npc)
     {
         long now = world.CurrentDate.TotalMilliseconds;
         if (npc.Combat?.Thrown is { Landed: false, How: not ThrownHow.Stagger } moved && now < moved.LandMs)
             return moved.Cmps / 100.0 * (moved.LandMs - now) / Math.Max(1.0, moved.LandMs - moved.StartMs);
-        if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return Going(world, npc, pose);
-        if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to || (world.Players.Fast is null ? PowerMobility.SprintOf(world, npc) is null : world.CarrierOf(npc.Id) is null)) return 0; // #1361: quem perdeu a corrida no caminho ainda vem no embalo
+        if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return world.Players.Fast is not null && Drives(world, npc) ? 0 : Going(world, npc, pose);
+        if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to || (world.Players.Fast is null ? PowerMobility.SprintOf(world, npc) is null : CeilingOf(world, npc) is null || Drives(world, npc))) return 0; // #1361: quem perdeu a corrida no caminho ainda vem no embalo
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
         return span <= 0 ? 0 : (PowerMobility.TripCells(world, npc, npc.TravelOrigin, to).Count - 1) * world.Players.CellM * 1000 / span;
     }
@@ -75,9 +75,13 @@ public static class HighSpeed
 
     /// <summary>#1361: a aparência do rastro de quem corre por poder agora; nula para quem está parado ou anda como qualquer um.</summary>
     public static string? Trail(WorldState world, Npc npc) =>
-        world.Extraordinary.Enabled && world.CarrierOf(npc.Id) is not null && MpsOf(world, npc) > world.Players.RunMaxMps ? TrailMechanic.Of(world, npc) : null;
+        TrailMechanic.Of(world, npc) is { } trail && MpsOf(world, npc) > world.Players.RunMaxMps ? trail : null;
 
     // --- a física ---
+
+    /// <summary>#1361: vai de carro: a velocidade é do veículo, não das pernas.</summary>
+    internal static bool Drives(WorldState world, Npc npc) =>
+        npc.BodyTask is { Action: HomeFreight.DriveAction or HomeHaulTrip.RideAction } || DailyCar.OnRoad(world, npc);
 
     /// <summary>Corre rápido demais para parar de uma vez?</summary>
     internal static bool Fast(WorldState world, double mps) => world.Players.Fast is not null && world.Players.Impact is not null && world.FineTime && mps > world.Players.RunMaxMps;
@@ -132,9 +136,10 @@ public static class HighSpeed
         double turned = Degrees(((double)hx * pose.HeadingX + (double)hy * pose.HeadingY) / 1e6);
         if (turned >= TurnsBack) return (pose, TurnEnd.Stops);
         if (turned < 0.05) return (pose, TurnEnd.Holds);
+        if ((long)pose.HeadingX * hy < (long)pose.HeadingY * hx) turned = -turned; // para o outro lado: desfaz a curva que o embalo ainda não fez
         double before = pose.Lean / 10.0, after = before + turned, most = LeanFor(world, npc, mps, 1);
         if (Skid(world, npc, mps, after) < 1) return (pose with { Lean = Tenths(after) }, TurnEnd.Holds);
-        return Skid(world, npc, mps, before) > 0 ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Min(after, most)) }, TurnEnd.Holds);
+        return Skid(world, npc, mps, before) > 0 ? (pose, TurnEnd.Falls) : (pose with { Lean = Tenths(Math.Clamp(after, -most, most)) }, TurnEnd.Holds);
     }
 
     private static int Tenths(double degrees) => (int)Math.Round(degrees * 10);
@@ -156,8 +161,8 @@ public static class HighSpeed
     {
         var fast = world.Players.Fast!;
         double over = mps - world.Players.RunMaxMps, from = fast.SkidDeg ?? 60, to = fast.FallDeg ?? 130;
-        if (lean <= 0 || over <= 0) return 0;
-        return Math.Clamp((lean * over / mps / Grip(world, npc) - from) / (to - from), 0, 1);
+        if (lean == 0 || over <= 0) return 0;
+        return Math.Clamp((Math.Abs(lean) * over / mps / Grip(world, npc) - from) / (to - from), 0, 1);
     }
 
     private static double LeanFor(WorldState world, Npc npc, double mps, double skid)
@@ -169,25 +174,25 @@ public static class HighSpeed
 
     /// <summary>#1361: a velocidade que a derrapagem deixa.</summary>
     internal static double Skidding(WorldState world, Npc npc, FinePose pose, double mps) =>
-        pose.Lean <= 0 || world.Players.Fast is not { TurnM: > 0 } fast || mps <= world.Players.RunMaxMps ? mps
+        pose.Lean == 0 || world.Players.Fast is not { TurnM: > 0 } fast || mps <= world.Players.RunMaxMps ? mps
             : world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * (1 - (fast.SkidLoss ?? 0.6) * Skid(world, npc, mps, pose.Lean / 10.0));
 
     /// <summary>#1361: o quanto o corpo derrapa agora (0 a 1), para a tela.</summary>
     public static double SkidOf(WorldState world, Npc npc) =>
-        world.Players.Fast is { TurnM: > 0 } && npc.Fine is { Lean: > 0 } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? Skid(world, npc, Going(world, npc, pose), pose.Lean / 10.0) : 0;
+        world.Players.Fast is { TurnM: > 0 } && npc.Fine is { Lean: not 0 } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? Skid(world, npc, Going(world, npc, pose), pose.Lean / 10.0) : 0;
 
     /// <summary>#1361: andou tantos metros: o chão segura um tanto da curva, um raio de <see cref="FastBodyRules.TurnM"/> por radiano (é a velocidade ao quadrado sobre o raio,
     /// no passo de quem corre).</summary>
     internal static FinePose Settled(WorldState world, Npc npc, FinePose pose, double meters) =>
-        pose.Lean <= 0 || world.Players.Fast is not { TurnM: > 0 } fast ? pose
-            : pose with { Lean = Math.Max(0, pose.Lean - (int)Math.Ceiling(meters / fast.TurnM * 573 * Grip(world, npc))) };
+        pose.Lean == 0 || world.Players.Fast is not { TurnM: > 0 } fast ? pose
+            : pose with { Lean = Math.Sign(pose.Lean) * Math.Max(0, Math.Abs(pose.Lean) - (int)Math.Ceiling(meters / fast.TurnM * 573 * Grip(world, npc))) };
 
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, null, defended: false,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // o empurrão que o leva tem o mesmo limite
 
-    /// <summary>#1361: apagou correndo: o corpo leva o embalo, cai e se fere conforme a velocidade.</summary>
+    /// <summary>#1361: apagou correndo: o corpo leva o embalo, cai e se fere conforme a velocidade. Quem apaga ao volante não cai do carro.</summary>
     internal static void Collapse(WorldState world, TickContext ctx, Npc npc)
     {
         double mps = MpsOf(world, npc);
@@ -200,8 +205,12 @@ public static class HighSpeed
     internal static bool Loses(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.Players.Fast is null || Impacts.Down(world, npc) || PowerMobility.AirOf(world, npc) is not null) return false;
-        double mps = MpsOf(world, npc), able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
-        if (!Fast(world, mps) || mps - able <= Math.Max(world.Players.RunMaxMps, mps / 3) || Way(world, npc) is not var (ux, uy)) return false;
+        double mps = MpsOf(world, npc);
+        if (!Fast(world, mps)) return false;
+        double able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
+        able = Math.Max(able, npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? PlayerWalk.LegsNow(world, npc, pose) // qualquer poder que apresse o passo, não só o de correr
+            : PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false));
+        if (mps - able <= Math.Max(world.Players.RunMaxMps, mps / 3) || Way(world, npc) is not var (ux, uy)) return false;
         if (PowerMobility.Weakened(world, npc)) Slip(world, ctx, npc, ux, uy, mps);
         else Stop(world, ctx, npc, ux, uy, mps);
         return true;
@@ -366,7 +375,7 @@ public static class HighSpeed
     /// <summary>A fome (pontos) de cada metro: 1 kcal por quilo por quilômetro, mais o ar que o corpo empurra (com o quadrado da velocidade).</summary>
     internal static double HungerPerMeter(WorldState world, Npc npc, double mps)
     {
-        if (world.Players.Fast is not { HungerShare: > 0 } fast || mps <= world.Players.RunMaxMps) return 0;
+        if (world.Players.Fast is not { HungerShare: > 0 } fast || mps <= world.Players.RunMaxMps || Drives(world, npc)) return 0;
         const double joulesPerKgM = 4.184, airDrag = 0.3 / 0.25, joulesPerDay = 8_400_000; // o músculo aproveita um quarto
         double pace = fast.PaceCost > 0 ? fast.PaceCost * Math.Sqrt(mps - world.Players.RunMaxMps) : airDrag * mps * mps;
         double joules = (Impacts.MassKg(world, npc) * joulesPerKgM + pace) * Effort(world, npc, mps);

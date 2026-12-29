@@ -45,13 +45,13 @@ Os dois exemplos têm pontos fracos diferentes. Em `filho-do-poente`, o caco cal
 ## A curva
 
 O chão segura uma curva de raio `TurnM` no passo de quem corre, vezes a aderência: é a velocidade ao quadrado sobre o raio. O que passa disso soma em graus,
-comando após comando, e some conforme ele anda. Só conta a parte da velocidade acima da corrida de uma pessoa. A partir de `SkidDeg` ele derrapa; em
+comando após comando, e some conforme ele anda; virar para o outro lado desfaz. Só conta a parte da velocidade acima da corrida de uma pessoa. A partir de `SkidDeg` ele derrapa; em
 `FallDeg` está no limite, e só quem já derrapava e puxa mais uma vez cai. Voltar sobre os passos é freada.
 
 ## O que ele faz de verdade
 
 A lentidão do mundo e a fome saem do que o corpo andou, não do que tentou: contra a parede, nada; raspando nela, só o eixo livre. As mãos rápidas
-(`QuickHands`) só vêm com o poder em uso, e cada golpe ou guarda custa a fome daquele instante.
+(`QuickHands`) só vêm com o poder em uso, e cada golpe ou guarda custa a fome daquele instante. Quem vai de carro não corre: nada disto vale até ele descer.
 
 ## O NPC
 

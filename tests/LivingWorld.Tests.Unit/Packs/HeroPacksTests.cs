@@ -308,22 +308,21 @@ public class HeroPacksTests
     }
 
     /// <summary>#1361: quanto dura a corrida de quem joga, saciado, em chão firme: medida no relógio da tela (o do mundo sobre a escala), da fome de verdade.</summary>
-    [Fact]
-    public void The_run_lasts_as_long_as_the_pack_says()
+    [Theory]
+    [InlineData("filho-do-poente", "campina-do-poente", null, 60, 90)]
+    [InlineData("filho-do-poente", "campina-do-poente", "mundo-parado", 12, 20)]
+    [InlineData("doze-vidas", "bairro-das-horas", "vento-fino", 45, 90)]
+    public void The_run_lasts_as_long_as_the_pack_says(string id, string period, string? form, double least, double most)
     {
-        var scene = Running("filho-do-poente", Period("campina-do-poente"));
+        var scene = Runner(id, period);
         var world = scene.World;
-        scene.Fast(Fine);
-        Sky(scene, 20, 0);
-        Assert.True(new PlayerService(scene.Sink).Incarnate(world, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
-        double Lasts(string? form, int mastery)
+        double Lasts(int mastery)
         {
             scene.Reset(3, form);
             world.UpsertExtraordinaryCarrier(scene.State with { Runtime = scene.State.Runtime! with { MasteryMilli = mastery * 1000 } });
             var hero = scene.Hero;
             long now = world.CurrentDate.TotalMilliseconds;
-            hero.SetBuiltinNeedAtMs("sleep", 100, now);
-            hero.SetBuiltinNeedAtMs("hunger", 100, now);
+            Rest(scene);
             hero.SetFine(PlayerWalk.FineOf(world, hero, now) with { HeadingX = 1000, HeadingY = 0, Run = true, AtMs = now, Cmps = null });
             double said = HighSpeed.LeftSeconds(world, hero, felt: true)!.Value;
             double seconds = 0, floor = world.Players.Fast!.FaintHunger;
@@ -338,12 +337,102 @@ public class HeroPacksTests
             Assert.InRange(said / seconds, 0.75, 1.35); // o que a tela diz é o que ele tem
             return seconds;
         }
-        double cruise = Lasts(null, 0), extreme = Lasts("mundo-parado", 0), master = Lasts("mundo-parado", 100), practiced = Lasts(null, 100);
-        string all = $"cruzeiro {cruise:0} s, extremo {extreme:0} s; dominado {practiced:0} s e {master:0} s";
-        Assert.True(cruise is >= 60 and <= 90, all);
-        Assert.True(extreme is >= 12 and <= 20, all);
-        Assert.True(master / extreme is >= 2 and <= 4, all);
-        Assert.True(practiced / cruise is >= 1.5 and <= 4, all);
+        double fresh = Lasts(0), master = Lasts(100);
+        string all = $"DURA {id} {form ?? "cruzeiro"}: {fresh:0.0} s; dominado {master:0.0} s";
+        Assert.True(fresh >= least && fresh <= most, all);
+        Assert.True(master / fresh is >= 2 and <= 4, all);
+    }
+
+    /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), com a energia que a forma gasta: a fome acaba com a corrida no tempo que
+    /// o pacote diz; saciado, é a energia que acaba, e ele freia.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_real_walk_spends_the_hunger_and_the_energy_of_the_form(bool hungry)
+    {
+        var scene = Runner("filho-do-poente", "campina-do-poente");
+        var world = scene.World;
+        var service = new PlayerService(scene.Sink);
+        scene.Reset(3, "mundo-parado");
+        Place(world, scene.Other, new CellCoord(1, 1));
+        Rest(scene);
+        Assert.True(service.SetTickDelta(world, "admin", 1).IsSuccess);
+        double felt = 0, ran = 0, energy = PowerEnergy.NowMilli(world, scene.State) / 1000.0;
+        int ms = 0;
+        for (; ms < 5000 && scene.Hero.Combat?.Thrown is null; ms++)
+        {
+            if (ms % 15 == 0) Place(world, scene.Hero, scene.Start); // a pista tem poucos metros: volta ao começo, com o corpo como está
+            if (!hungry) scene.Hero.SetBuiltinNeedAtMs("hunger", 100, world.CurrentDate.TotalMilliseconds);
+            Assert.True(service.Walk(world, "alan", 1000, 0, run: true).IsSuccess);
+            if (scene.Hero.Combat?.Thrown is not null) break;
+            felt += 0.1 / HighSpeed.ScalePercent(world);
+            ran += HighSpeed.MpsOf(world, scene.Hero) / 1000;
+            scene.Clock.Tick(world, 1);
+        }
+        string all = $"REAL fome={hungry}: {felt:0.0} s de quem joga, {ms} ms de mundo, {ran:0} m, energia {energy:0} -> {PowerEnergy.NowMilli(world, scene.State) / 1000.0:0}, {scene.Hero.Combat?.Thrown?.Cause}, fome {scene.Hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0}";
+        if (hungry)
+        {
+            Assert.True(felt is >= 12 and <= 20, all);
+            Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(scene.Hero), all);
+        }
+        else
+        {
+            Assert.True(ms / 1000.0 is var s && s > energy / 60 * 0.8 && s < energy / 60 * 1.2, all);
+            Assert.True(scene.Hero.Combat?.Thrown?.Cause == "freada", all);
+        }
+    }
+
+    /// <summary>#1361: quem corre por poder e vai de carro anda na velocidade do carro: não freia, não gasta a fome da corrida, não segura o mundo e, se apaga, não voa dele.</summary>
+    [Fact]
+    public void The_runner_behind_the_wheel_is_a_driver()
+    {
+        var root = SandboxFixtures.Parse();
+        SandboxFixtures.Daily296(root); // traz o catálogo da casa para editar
+        root["Home"]!["haul"]!["vehicles"]![0]!["mps"] = 16;
+        var scene = Running("filho-do-poente", root.ToJsonString());
+        var (world, hero) = (scene.World, scene.Hero);
+        var service = new PlayerService(scene.Sink);
+        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.True(service.SetTickDelta(world, "admin", Fine).IsSuccess);
+        scene.Reset(6);
+        Place(world, scene.Other, new CellCoord(1, 1));
+        Rest(scene);
+        long now = world.CurrentDate.TotalMilliseconds;
+        hero.SetBodyTask(new BodyTask(LivingWorld.Simulation.Objects.HomeFreight.DriveAction, now, now + 3_600_000) { Building = world.Buildings[0].Id.Value, CellX = scene.Start.X + 6, CellY = scene.Start.Y, LastMs = now });
+        scene.Ctx.ScheduleEventAtMs(now + 1, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{hero.Id.Value}|{now}|f"); // a direção é do motor
+        Assert.Equal(16, LivingWorld.Simulation.Objects.HomeFreight.DrivingMps(world, hero));
+        var from = PlayerCombat.Where(world, hero);
+        for (int i = 0; i < 10; i++)
+        {
+            scene.Clock.Tick(world, Fine);
+            Assert.Null(hero.Combat?.Thrown);
+            Assert.Equal(100, HighSpeed.ScalePercent(world));
+        }
+        var at = PlayerCombat.Where(world, hero);
+        Assert.InRange(Math.Sqrt((at.X - from.X) * (at.X - from.X) + (at.Y - from.Y) * (at.Y - from.Y)) * world.Players.CellM, 4.6, 8.1); // meio segundo: acima de 9 m/s, onde a freada o pegava, e nunca mais que o carro
+        Assert.InRange(hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), 99.9, 100);
+        Assert.Null(HighSpeed.LeftSeconds(world, hero));
+        hero.SetBuiltinNeedAtMs("hunger", 0, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Objects.Fainting.Starved(world, scene.Ctx, hero);
+        Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(hero));
+        Assert.Null(hero.Combat?.Thrown);
+        Assert.Equal(100, hero.Health);
+    }
+
+    private static Scene Runner(string id, string period)
+    {
+        var scene = Running(id, Period(period));
+        scene.Fast(Fine);
+        Sky(scene, 20, 0);
+        Assert.True(new PlayerService(scene.Sink).Incarnate(scene.World, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        return scene;
+    }
+
+    private static void Rest(Scene scene)
+    {
+        long now = scene.World.CurrentDate.TotalMilliseconds;
+        scene.Hero.SetBuiltinNeedAtMs("sleep", 100, now);
+        scene.Hero.SetBuiltinNeedAtMs("hunger", 100, now);
     }
 
     /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e carregar), e quem ensina a

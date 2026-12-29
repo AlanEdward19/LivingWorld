@@ -1,6 +1,8 @@
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
@@ -254,8 +256,8 @@ public class HighSpeedLimitsTests
             Assert.True(a.Hero.Fine!.Cmps > 0);
             double at = PlayerCombat.Where(a.World, a.Hero).X;
             a.Hero.SetBuiltinNeedAtMs("hunger", 0, a.World.CurrentDate.TotalMilliseconds);
-            LivingWorld.Simulation.Objects.Fainting.Starved(a.World, a.Ctx, a.Hero);
-            Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(a.Hero) || !a.Hero.IsAlive);
+            Fainting.Starved(a.World, a.Ctx, a.Hero);
+            Assert.True(Fainting.Down(a.Hero) || !a.Hero.IsAlive);
             Assert.Equal(HighSpeed.Slipped, a.Hero.Combat!.Thrown!.Cause);
             a.Fast(3000);
             Assert.True(PlayerCombat.Where(a.World, a.Hero).X > at + 1, "o embalo o leva");
@@ -368,5 +370,55 @@ public class HighSpeedLimitsTests
         Assert.StartsWith("Players.Fast.CeilingGain", Of(new() { CeilingGain = -1 }));
         Assert.StartsWith("Players.Fast.Strain", Of(new() { Strain = double.NaN }));
         Assert.Null(Of(Own));
+    }
+
+    /// <summary>Quem é rápido por outro poder (o passo inteiro, não a corrida) não perde a corrida a cada passo.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Whoever_is_fast_by_another_power_is_not_held_by_the_brake(bool run)
+    {
+        var a = Arena(Power("corredor", "\"movement.speed-multiplier:10\"", mode: "Passive"), Own);
+        double from = PlayerCombat.Where(a.World, a.Hero).X;
+        for (int i = 0; i < 30; i++)
+        {
+            a.Service.Walk(a.World, "alan", 1000, 0, run);
+            a.Fast(Fine);
+            Assert.Null(a.Hero.Combat?.Thrown);
+        }
+        Assert.InRange((PlayerCombat.Where(a.World, a.Hero).X - from) * a.World.Players.CellM, 9, 25);
+    }
+
+    [Fact]
+    public void Taking_off_forgets_the_speed_of_the_ground()
+    {
+        var a = Arena(Pace(24), Own);
+        Walk(a, 1000, 0);
+        a.Fast(200);
+        Assert.True(a.Hero.Fine!.Cmps > 0);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = new PowerAir("asas", PowerAir.Flight, now, now, 500, 500) { ClimbMps = 10 } } });
+        Walk(a, 1000, 0);
+        a.Clock.Tick(a.World, Fine);
+        Assert.NotNull(PowerMobility.AirOf(a.World, a.Hero));
+        Assert.Null(a.Hero.Fine!.Cmps);
+        Assert.Equal(0, a.Hero.Fine.Lean);
+    }
+
+    /// <summary>A curva tem lado: virar de volta desfaz o que o embalo ainda não fez, e só quem insiste no mesmo lado cai.</summary>
+    [Fact]
+    public void Zigzagging_is_not_one_long_curve()
+    {
+        var a = Arena(Pace(260), On(1));
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 1).IsSuccess);
+        Aim(a, 0);
+        for (int i = 0; i < 3; i++) a.Clock.Tick(a.World, 1);
+        for (int i = 0; i < 8; i++)
+        {
+            Aim(a, i % 2 == 0 ? 50 : -39); // 89 graus para cada lado
+            Assert.Null(a.Hero.Combat?.Thrown);
+        }
+        var same = Curve(260, 1, 178, 2, stepMs: 1);
+        Assert.True(same.Fell);
     }
 }
