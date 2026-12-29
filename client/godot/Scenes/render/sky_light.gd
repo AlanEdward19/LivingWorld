@@ -10,6 +10,7 @@ const STEP := 0.03 ## diferença de cor (0..1) abaixo da qual o céu de luz fica
 const SHARE := 0.45 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
 const EASE_SECONDS := 1.6 ## a troca de paleta
 const WIDTH := 16
+const HIGH := 42.0 ## daqui para cima a vista é alta
 
 const SHADER := """
 shader_type sky;
@@ -33,6 +34,7 @@ var environment: Environment
 var material: ShaderMaterial
 var rebuilds := 0 ## testável: quantas vezes o céu de luz foi refeito
 var place := "" ## "" ao ar livre, "indoors" dentro de casa, "cave" debaixo da terra
+var from_high := false ## vista alta (a cidade inteira): a sombra de contato ali não tem um pixel e custava 10% do quadro
 var _shown := {}
 var _curve: ImageTexture
 var _from: Array[Vector3] = []
@@ -71,12 +73,20 @@ func refresh() -> void:
 	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
 	RenderingServer.environment_glow_set_use_bicubic_upscale(false) # o halo largo não mostra a diferença, a placa sim
 	var ao := Levels.of("ssao")
-	environment.ssao_enabled = ao > 0
+	environment.ssao_enabled = ao > 0 and not from_high
 	environment.ssao_radius = 0.7
 	environment.ssao_intensity = 1.7
 	environment.ssao_power = 1.4
 	environment.ssao_detail = 0.0 if ao < 2 else 0.5
 	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
+
+
+## A altura da vista (`zoom` da câmera); a folga entre os dois limites evita liga e desliga na beira.
+func look_from(zoom: float) -> void:
+	var high := zoom > (HIGH - 4.0 if from_high else HIGH)
+	if high != from_high:
+		from_high = high
+		refresh()
 
 
 ## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a luz ambiente (linear, já com a energia).

@@ -62,7 +62,7 @@ void fragment() {
 		vec2 swell = (tufts.rg * 2.0 - 1.0) * 1.6 * far_seen;
 		n = normalize(n + along * swell.x + cross(n, along) * swell.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-#endif
+#else
 		float seen = detail_seen(dFdx(wpos), dFdy(wpos), 1.9);
 		if (seen > 0.0) {
 			vec4 leaves = calm(texture(detail, vec3(at * 1.9 + mottle.rg * 0.12, CLUMP)), seen, 0.85);
@@ -72,6 +72,7 @@ void fragment() {
 			n = normalize(n + side * slope.x + cross(n, side) * slope.y);
 			NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 		}
+#endif
 		snow *= smoothstep(0.35, 0.6, mottle.b + lw_snow * 0.25);
 	}
 	ALBEDO = mix(col * (1.0 - 0.18 * lw_wet), vec3(0.80, 0.85, 0.90), snow * 0.9);

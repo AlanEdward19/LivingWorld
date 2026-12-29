@@ -164,3 +164,16 @@ func test_every_new_effect_is_warmed_behind_the_title() -> void:
 		item.call()
 		check(holder.get_child_count() > before, "cada item põe algo diante da câmera")
 	holder.free()
+
+
+func test_the_high_view_drops_the_contact_shadow_and_the_street_keeps_it() -> void:
+	Levels.restore({})
+	var env := Environment.new()
+	var sky := preload("res://Scenes/render/sky_light.gd").new(env)
+	check(env.ssao_enabled, "na rua, ligada")
+	sky.look_from(sky.HIGH + 1.0)
+	eq(env.ssao_enabled, false, "do alto não tem um pixel")
+	sky.look_from(sky.HIGH - 1.0)
+	eq(env.ssao_enabled, false, "na beira não pisca")
+	sky.look_from(10.0)
+	check(env.ssao_enabled, "de volta à rua")

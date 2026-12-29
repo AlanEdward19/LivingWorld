@@ -535,6 +535,8 @@ func _update_air(delta: float) -> void:
 	var eased = settings.get("speed_view") if settings != null else null # a opção de conforto da corrida
 	lens.step(delta, rig.camera, rig.mode != rig.ISO, partner.global_position if partner != null else Vector3.INF, 1.0 if eased == null else float(eased))
 	world_view.ground_life.step(delta, rig.target, zoom, day_cycle.air.outside, day_cycle.daylight()) # #1320
+	if day_cycle.sky_light != null:
+		day_cycle.sky_light.look_from(zoom)
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
 
