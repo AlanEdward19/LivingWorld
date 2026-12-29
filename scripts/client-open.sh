@@ -19,6 +19,9 @@ open_verdict() {
   echo "parte do jogo: $game ms (alvo $([ "$3" = 0 ] && echo "nenhum" || echo "$3 ms"))"
   [ "$3" = 0 ] || [ "$game" -le "$3" ] || { echo "client-open: a parte do jogo, $game ms, passa do alvo de $3 ms" >&2; return 1; }
 }
+# O relógio em ms. Nunca `%3N`: o `date` do Ubuntu 26.04 (uutils 0.10) come os zeros à esquerda (0,016 s vira 163 ms), 1 leitura em 10, e a
+# abertura saía com tempo negativo ou até 0,9 s a menos (#1329). O `%N` inteiro sai certo; os 6 últimos algarismos saem aqui.
+now() { local ns; ns="$(date +%s%N)"; echo "${ns%??????}"; }
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0 # carregado pelo teste: só as funções
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -41,7 +44,6 @@ printf 'config_version=5\n[application]\nrun/main_scene="res://m.tscn"\n[renderi
 printf '[gd_scene load_steps=2 format=3]\n[ext_resource type="Script" path="res://m.gd" id="1"]\n[node name="M" type="Node"]\nscript = ExtResource("1")\n' > "$WORK/empty/m.tscn"
 printf 'extends Node\nfunc _ready():\n\tawait RenderingServer.frame_post_draw\n\tprint("abertura: quadro=0 ms")\n\tget_tree().quit()\n' > "$WORK/empty/m.gd"
 
-now() { date +%s%3N; }
 # open_once <projeto> [args]: "<ms até o título>", ou "-", pelo relógio de parede desde a partida do processo.
 open_once() {
   local start title="-" line

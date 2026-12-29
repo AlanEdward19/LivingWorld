@@ -25,7 +25,7 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     /// cidade fica fora: ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um
     /// braço para o outro (a mesma vila vai de 164 a 274 pedidos) e esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
     /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida.
-    /// <para>A #115 pedia a conta por casa. Ela sobe na média, mas não chega a 18 de 20 sementes (17 nas 1 a 20, 16 nas 21 a 40), porque depende de quantas casas
+    /// <para>A #115 pedia a conta por casa. Ela sobe na média, mas oscila de um motor para o outro (de 16 a 19 das 20 sementes), porque depende de quantas casas
     /// passam aperto. A troca está na #1262. A conta por pedido foi escolhida olhando as sementes 1 a 20; por isso o teste roda nas 21 a 40.</para></summary>
     [Trait("Category", "Scenario")]
     [Trait("Speed", "Slow")]

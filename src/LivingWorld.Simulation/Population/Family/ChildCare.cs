@@ -76,8 +76,9 @@ public static class ChildCare
     }
 
     /// <summary>A saída de casa para <paramref name="destination"/>: cada pequena que ficaria sem ninguém é levada ou deixada.
-    /// <paramref name="stayHours"/> é o que se vai fazer lá.</summary>
-    internal static void OnDeparture(WorldState world, TickContext ctx, Npc npc, CellCoord destination, long stayHours, long now)
+    /// <paramref name="stayHours"/> é o que se vai fazer lá. <paramref name="byChoice"/>: a folga, a festa e a visita não pesam risco: quem pode levar leva
+    /// (e quem não pode não sai, <see cref="KeepsHome"/>).</summary>
+    internal static void OnDeparture(WorldState world, TickContext ctx, Npc npc, CellCoord destination, long stayHours, long now, bool byChoice = false)
     {
         if (!WouldBeAlone(world, npc) || RulesOf(world) is not { } rules || HomeOf(world, npc) is not { } home) return;
         var small = new List<Npc>(home.Members.Count);
@@ -97,12 +98,38 @@ public static class ChildCare
             double risk = RiskAlone(world, rules, npc, child, away, now);
             int weight = GramsOf(world, rules, child);
             bool takes = canCarry && (taken?.Count ?? 0) < rules.MaxPerCarrier && grams + weight <= body && !SickBehavior.IsBedridden(world, child.Id)
-                && risk * care > rules.BurdenWeight * weight / body;
+                && (byChoice || risk * care > rules.BurdenWeight * weight / body);
             if (!takes) { LeftAlone(world, ctx, rules, child, away, now); continue; }
             (taken ??= []).Add(child.Id.Value);
             grams += weight;
         }
         if (taken is not null) PickUp(world, npc, taken, grams, now);
+    }
+
+    /// <summary>#149: sair por gosto (o largo, a festa, a visita, o costume) deixaria sozinha uma pequena que <paramref name="npc"/> não tem como levar: fica. O trabalho, a água
+    /// e a comida não perguntam isto: ali quem sai pesa o risco (<see cref="OnDeparture"/>).</summary>
+    internal static bool KeepsHome(WorldState world, Npc npc)
+    {
+        if (!WouldBeAlone(world, npc) || RulesOf(world) is not { } rules || HomeOf(world, npc) is not { } home) return false;
+        if (npc.AgeYears(world.CurrentDate) < rules.CarrierFromAgeYears || HouseholdCare.IsDependent(world, npc.Id)) return true;
+        int grams = npc.Arms?.Grams ?? 0, held = npc.Arms?.Children.Count ?? 0;
+        for (int i = 0; i < home.Members.Count; i++)
+        {
+            if (!StaysBehind(world, rules, home, npc, home.Members[i], out var child)) continue;
+            grams += GramsOf(world, rules, child);
+            if (++held > rules.MaxPerCarrier || grams > world.InventionRules!.FootCarryKg * 1000 || SickBehavior.IsBedridden(world, child.Id)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>#149: longe de casa, com uma pequena sozinha lá: o tempo livre dele começa por voltar para ela. Nulo: ninguém o espera.</summary>
+    internal static CellCoord? CallsBack(WorldState world, Npc npc)
+    {
+        if (RulesOf(world) is not { } rules || npc.ControlledAction is not null || npc.ExtraNeeds is not null || npc.CarriedBy is not null
+            || HomeOf(world, npc) is not { IsHomeless: false } home || home.Members.Count < 2 || AtHome(world, npc, home) || npc.AgeYears(world.CurrentDate) < rules.MinderFromAgeYears) return null;
+        for (int i = 0; i < home.Members.Count; i++)
+            if (StaysBehind(world, rules, home, npc, home.Members[i], out _)) return MinderStays(world, rules, home, npc) ? null : home.Location;
+        return null;
     }
 
     /// <summary>As que <paramref name="npc"/> achou sós e ainda leva (<see cref="StrandedChildren"/>), e quanto pesam; nulo = nenhuma.</summary>

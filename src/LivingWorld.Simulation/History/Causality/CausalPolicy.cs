@@ -78,6 +78,8 @@ public static class CausalPolicy
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
+        WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
         WorldEventKind.IdeologyFounded, WorldEventKind.IdeologyAdopted, WorldEventKind.IdeologyFaded, // #61: do que marcou a cidade; da fundação
         WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
@@ -132,6 +134,7 @@ public static class CausalPolicy
         WorldEventKind.PossessionConfronted,
         WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, // #955: a pergunta a quem conduz e a resposta dele
         WorldEventKind.RiteSought, WorldEventKind.RiteHeld, // #208: decisão de quem crê
+        WorldEventKind.AspirationFormed, // #148: o que ela quer sai do estado dela
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo
     ];
 

@@ -42,7 +42,7 @@ public static class ScenarioPackBlocks
             + "AnnualConceptionChance# GestationDays# ConditionalInitialMortality? Reproduction TradeMinAgeYears#"),
         .. Group(BehaviorScenarioLoader.Load, "HungerDecayPerHour# ThirstDecayPerHour# SleepDecayPerHour# SocialDecayPerHour# UrgencyThreshold# HysteresisEnabled? "
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# SeekCompanyMaxCells# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
-            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[]"),
+            + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] NeedCatalog Aspirations"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
             + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Circulation Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),
@@ -94,7 +94,9 @@ public static class ScenarioPackBlocks
         "Dynamics" => new PackShape(
             Keys: Map(("Dynamics.ProfessionBiases", "ProfessionId"), ("Dynamics.SkillBiases", "SkillId")),
             Append: ["Dynamics.TransformationRules"]),
-        "Rhythm" => new PackShape(Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
+        "Rhythm" => new PackShape(Keys: Map(("Rhythm.Calendar.Days", "Id"), ("Rhythm.Calendar.Customs", "Kind")), Append: ["Rhythm.Shifts"]), // o primeiro turno que serve vence: o acréscimo nunca muda o de um ofício que já tinha
+        "NeedCatalog" => new PackShape(Keys: Map(("NeedCatalog.Needs", "Id"))), // #147
+        "Aspirations" => new PackShape(Keys: Map(("Aspirations.Types", "Id"))), // #148
         "Resources" => new PackShape(Keys: Map(("Resources", "Id")), Replaceable: false),
         "ProcessRecipes" => new PackShape(Append: ["ProcessRecipes"], Replaceable: false),
         "Extraordinary" => new PackShape(Keys: Map(("Extraordinary.Origins.Exposures", "Type"), ("Extraordinary.Origins.Weaknesses", "Type")),

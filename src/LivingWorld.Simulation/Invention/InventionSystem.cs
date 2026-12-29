@@ -122,7 +122,8 @@ public sealed class InventionSystem : ISimulationSystem
                 * Math.Min(3.0, frustration / (double)rules.FrustrationThresholdMinutes)
                 * (0.5 + npc.Personality.Openness / 100.0)
                 * FreeHours(world, npc, rules) / 4.0
-                * (0.5 + skill / 100.0);
+                * (0.5 + skill / 100.0)
+                * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Invention); // #148
             // relato vivo de que alguém da cidade já fez funcionar (e se perdeu): sabe-se que dá
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
             if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 1)) continue; // #1187
@@ -375,7 +376,7 @@ public sealed class InventionSystem : ISimulationSystem
             bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.Minds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0)
+            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, 0))
                 builders.Add((teacher, known, null));
             else if (open.GetValueOrDefault(teacher.City) > 0 && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)
@@ -502,9 +503,7 @@ public sealed class InventionSystem : ISimulationSystem
     internal static double Skill(Npc npc, InventionRules rules)
     {
         double craft = npc.Skills.Get(new SkillType(rules.CraftSkillId));
-        double best = 0;
-        foreach (var value in npc.Skills.Values.Values) if (value > best) best = value;
-        return Math.Clamp(Math.Max(craft, best / 2), 0, 100);
+        return Math.Clamp(Math.Max(craft, npc.Skills.Best() / 2), 0, 100);
     }
 
     internal static int FreeHours(WorldState world, Npc npc, InventionRules rules) => world.HasWork(npc) ? rules.FreeHoursEmployed : rules.FreeHoursIdle;

@@ -48,11 +48,12 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             if (!rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
 
             double gain = PracticeGain(world, rules, npc, skillType);
-            npc.GainSkill(skillType, gain, rules.Cap);
+            double longer = LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc); // #148: o dia mais longo pratica mais
+            npc.GainSkill(skillType, gain * longer, rules.Cap);
             // #96: quem exerce a junção segue fazendo o trabalho do lugar: a habilidade de origem cresce junto (a peça, o negócio próprio e a obra leem ela)
             if (rules.PartsBySkill?.ContainsKey(skillType.Id) == true && world.TradeBook?.Find(npc.Profession.Id)?.FromProfessionId is { } from
                 && rules.SkillByProfession.TryGetValue(from, out var source) && source != skillType)
-                npc.GainSkill(source, PracticeGain(world, rules, npc, source), rules.Cap);
+                npc.GainSkill(source, PracticeGain(world, rules, npc, source) * longer, rules.Cap);
         }
     }
 
@@ -66,6 +67,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             * rules.Learning.Aptitude(age) // plasticidade da idade (AD-132)
             * SkillMechanic.ManifestedLearnRate(world, npc)
             * VocationMechanic.LearningFit(rules, npc) // aprende mais no que combina com ele (AD-136)
+            * PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.ConscientiousLearning, npc.Personality.Conscientiousness) // #150
             * world.OntogenyRules.FineMotorWorkFactor(npc.Development); // AD-163: a mão inábil pratica menos
     }
 }

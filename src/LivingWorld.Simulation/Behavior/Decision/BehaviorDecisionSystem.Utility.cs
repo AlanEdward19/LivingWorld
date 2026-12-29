@@ -389,7 +389,7 @@ public sealed partial class BehaviorDecisionSystem
         return servable;
     }
 
-    private static double BuyUtilityOf(DecisionContext ctx, EconomyRules economy)
+    private static double BuyUtilityOf(DecisionContext ctx, EconomyRules economy, double patience = 1)
     {
         if (!economy.Enabled) return NonNeedBaselineUtility;
         if (ctx.Household is not { } household)
@@ -400,7 +400,7 @@ public sealed partial class BehaviorDecisionSystem
         // AD-148 (item 46): sem moeda para uma unidade de comida a fome não leva ao mercado; a água sem moeda ainda sai do poço
         bool needsFood = food < 1 && ctx.CanPayFood;
         bool needsWater = water < 1;
-        double provision = ctx.ShopperOut ? 0 : ProvisionPressureOf(ctx, household, ctx.CanPayFood ? Math.Min(food, water) : water);
+        double provision = ctx.ShopperOut ? 0 : ProvisionPressureOf(ctx, household, ctx.CanPayFood ? Math.Min(food, water) : water, patience);
         // #253 (AD-288): nada a comprar (despensa na meta) é uma ida que não traz nada: vale abaixo do à toa. Era o empate do piso (50) que
         // deixava quem tinha a necessidade urgente que não se resolve (a solidão recolhida) parado dias "comprando" na banca, sem ir ao turno
         if (!needsFood && !needsWater) return provision > 0 ? Math.Max(NonNeedBaselineUtility, provision) : NonNeedBaselineUtility / 2;
@@ -414,12 +414,12 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>Quem tem dinheiro abastece a casa antes de ela esvaziar, e não só quando sente fome
     /// (crianças sem renda dependem disso): sobe de ~55 com 2 dias de estoque por membro até 130 com
     /// a despensa vazia — acima do que o peso de personalidade dá a Work.</summary>
-    private static double ProvisionPressureOf(DecisionContext ctx, HouseholdSnapshot household, long scarcestStock)
+    private static double ProvisionPressureOf(DecisionContext ctx, HouseholdSnapshot household, long scarcestStock, double patience = 1)
     {
         if (ctx.WalletAmount < 1) return 0;
         int members = Math.Max(1, household.Members.Count);
         double daysPerMember = (double)scarcestStock / members;
-        double shortfall = 1.0 - daysPerMember / ctx.ProvisionTargetDays;
+        double shortfall = 1.0 - daysPerMember / (ctx.ProvisionTargetDays * patience);
         return shortfall <= 0 ? 0 : 55 + 75 * Math.Min(1.0, shortfall);
     }
 

@@ -21,7 +21,7 @@ public class InventionWorldTests
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
         IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0,
-        IReadOnlySet<long>? Pressed = null);
+        IReadOnlySet<long>? Pressed = null, IReadOnlyList<long>? CraftInventors = null);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
     private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
@@ -40,7 +40,8 @@ public class InventionWorldTests
         }
         var ledger = world.Invention!;
         return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
-            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, pressed);
+            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, pressed,
+            [.. ledger.Designs.Where(d => d.Origin == DesignOrigin.Invented && ledger.FunctionOf(d.Id) == 0).Select(d => d.InventorId)]);
     }
 
     [Fact]

@@ -1,0 +1,14 @@
+{
+  "WorkHoursPerDay": {
+    "Min": 6.229,
+    "Max": 6.705
+  },
+  "EatHoursPerDay": {
+    "Min": 1.548,
+    "Max": 1.579
+  },
+  "PantryPerPerson": {
+    "Min": 8.481,
+    "Max": 8.71
+  }
+}

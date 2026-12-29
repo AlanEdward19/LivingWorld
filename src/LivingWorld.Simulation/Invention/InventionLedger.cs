@@ -1088,6 +1088,15 @@ public sealed partial class InventionLedger
             yield return Known[i];
     }
 
+    /// <summary>#148: ela já inventou algo? A mesma varredura de <see cref="KnownBy"/>, sem enumerador (pergunta-se de cada conhecido).</summary>
+    internal bool InventedAny(long npcId)
+    {
+        int index = KnownIndex(npcId, 0);
+        for (int i = index >= 0 ? index : ~index; i < Known.Count && Known[i].NpcId == npcId; i++)
+            if (Known[i].Origin == DesignOrigin.Invented) return true;
+        return false;
+    }
+
     internal void AddDesign(Design design)
     {
         if (FindDesign(design.Id) is not null) return;
@@ -1097,7 +1106,7 @@ public sealed partial class InventionLedger
 }
 
 /// <summary>Uma resposta guardada do alcance da despensa (AD-157): onde a casa estava, a cidade, as peças e a tecnologia de então.</summary>
-internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0);
+internal readonly record struct ReachKnown(LivingWorld.Domain.Geography.CellCoord Home, CityId City, long Touches, int Bonus, bool Out, int Craft = 0, bool Fine = false);
 
 /// <summary>Contagem de medição (volátil e efêmera: só o relatório lê, nenhum sistema decide por ela).</summary>
 public sealed class InventionTally

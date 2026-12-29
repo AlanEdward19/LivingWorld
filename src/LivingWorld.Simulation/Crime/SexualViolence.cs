@@ -26,7 +26,7 @@ internal static class SexualViolence
     public static double CeilingPerYear(SexualViolenceRules rules, double maxBodyPow) => rules.PerYear * maxBodyPow * 1.5 * 1.5 * 2.25;
 
     public static double ChancePerYear(WorldState world, SexualViolenceRules rules, ViolenceRules violence, Npc npc, long now, double deterrence) =>
-        rules.PerYear * Violence.Propensity(world, violence, npc, now) * Callousness(npc.Personality) * Math.Max(0, 1 - deterrence);
+        rules.PerYear * Violence.Propensity(world, violence, npc, now) * Callousness(PersonalityMechanic.AgainstPeers(world, npc)) * Math.Max(0, 1 - deterrence);
 
     /// <summary>A oportunidade: entre conhecidos e moradores da casa na mesma cidade (na idade mínima), sorteio pesado pela fraqueza
     /// relativa (força do autor contra a da vítima) e pelo sexo (o do mesmo sexo pesa pouco). Nulo sem ninguém.</summary>

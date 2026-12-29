@@ -41,7 +41,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
 
     /// <summary>Despensa que uma ida ao mercado tenta formar e abaixo da qual a casa pede reposição.</summary>
     private const int ProvisionTargetDays = 2;
-    private const int PurchaseDaysOfSupply = 4;
+    internal const int PurchaseDaysOfSupply = 4;
 
     /// <summary>Quem mora longe do mercado repõe a despensa para a ida e a volta, não só para o dia: cada dia de caminho
     /// (ida e volta) soma um dia à meta, e a compra cobre a meta mais uma folga.</summary>
@@ -123,6 +123,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         cityPopulationCache.Clear();
         cityBoundsCache.Clear();
 
+        var innerNeeds = InnerNeeds.TablesOf(rules); // #147: nulo sem catálogo: nada abaixo lê ou escreve estado novo
+
         // AD-142: cérebro (experimento atrás de flag); desligado, nada abaixo lê ou escreve estado novo
         bool brainOn = world.BrainOn;
         var brainGroups = _brainGroups;
@@ -165,6 +167,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             if (world.Crime is { AnyHeld: true } && !(world.Multiverse?.Ongoing is not null && LivingWorld.Simulation.Multiverse.Passages.Holds(world, npc.Id)) // #1166: quem foge por uma passagem não se deita
                 && (LivingWorld.Simulation.Crime.Kidnapping.Hold(world, npc, now) || LivingWorld.Simulation.Crime.CourtCustody.Hold(world, npc, now)))
             {
+                if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: na cela a falta corre, e não tira ninguém de lá
                 NpcWakeScheduler.RescheduleAfterHour(world, ctx, npc, rules, catalog, now, null, stage);
                 continue;
             }
@@ -204,9 +207,15 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             else if (npc.Will is { Dazed: true }) LivingWorld.Simulation.Players.PossessionContest.OnWakeDazed(world, npc, now); // #63: retoma o corpo quando a vontade volta
             if (npc.ControllerId is not null) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopFullCharge(world, ctx, npc); // #958: em qualquer mundo, com ou sem o catálogo de necessidades
             bool possessed = ControlMechanic.IsPossessed(world, npc);
+            if (npc.Invitation is not null) Customs.Expire(world, npc, now); // #149
             if (!possessed)
+            {
+                if (npc.Aspiration is { ExtraHours: > 0 }) PersonalRhythm.CountStay(world, npc, stage, nowMs); // #148: antes de a vontade ou a ação mudar
+                LivingWorld.Simulation.Cognition.Aspirations.Aspirations.OnWake(world, ctx, npc, stage, _skillsRules, now); // #148: de tempos em tempos pesa o que quer da vida
                 EvaluateProfessionSwitch(world, ctx, npc, laborIndex, stage);
+            }
 
+            if (innerNeeds is not null) InnerNeeds.Settle(world, innerNeeds, npc, nowMs); // #147: antes de a ação acabar e o corpo sair do lugar
             long startedBefore = npc.ActionStartedAtTick;
             var actionBefore = npc.CurrentAction;
             bool justCompleted = TryCompleteAction(
@@ -289,7 +298,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
                             provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty,
+                            foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger,
                             reuseContext: recordTrace ? null : _context, reuseInner: recordTrace ? null : _inner), // AD-197m: idem o contexto inteiro (AD-287: e a vida interior)
                         rules,
                         world.EconomyRules,
@@ -355,7 +364,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         BrainRemember(world, npc, candidate, brainGroups.AsSpan(BrainState.Groups, BrainState.Groups), now, justCompleted);
                         if (LivingWorld.Simulation.Observation.BrainDecisionTally.Diagnose) // AD-160: sonda, só o brain-trace liga
                             ProbeBrain(npc, DecisionContextBuilder.Build(world, npc, now, provisionTargetDays: provision.TargetDays * PsycheMechanic.HoardFactor(world, npc, now),
-                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty),
+                                foodUnitPrice: provision.FoodPrice, shopperOut: provision.ShopperOut, foodStallKnownEmpty: provision.FoodStallEmpty, marketDanger: provision.Danger),
                                 rules, world.EconomyRules, continuityAction,
                                 EligibilityOf(world, npc), candidate, now);
                     }
@@ -381,9 +390,13 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
                     candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
+                    // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
+                    bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
+                    if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
-                    if (brainOn) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
@@ -798,7 +811,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         }
         else if (action is ActionType.Idle or ActionType.Socialize
             || (action == ActionType.Work && npc.Employer is not null && !LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
-                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)))
+                && !LivingWorld.Simulation.Invention.FishingOuting.AtShore(world, npc)
+                && !LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.FollowsTheLight(world, npc))) // #149: o turno da luz acaba no posto, de onde todos saem pelo mesmo caminho (o passo dava a cada um uma rota nova)
             MoveOneAmbientStep(world, npc, ctx, now, action, occupancy, cityPopulationCache, cityBoundsCache);
 
         // AD-142: a ação que a utilidade escolheu e o cérebro guardou ensina pelo alívio que deu
@@ -829,6 +843,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         if (lyingDown && npc.Wardrobe is not null) LivingWorld.Simulation.Objects.Wardrobe.LieDown(world, npc, nowMs); // #416: deita de pijama (a cama de verdade, não o cochilo)
         if (fine) npc.SetCurrentActionAtMs(action, nowMs);
         else npc.SetCurrentAction(action, now);
+        BiasMechanic.Began(world, npc, action, now); // #163: o hábito daquela parte do dia
         if (action == ActionType.Work) LivingWorld.Simulation.Invention.PrototypeBench.Begin(world, npc, npc.ActionStartedAtTick); // #196: a sessão na bancada
         if (lyingDown && npc.ExtraNeeds is not null && LivingWorld.Simulation.Objects.SleepPlace.Settle(world, npc, ctx)) // #314: deita na cama (ou cochila no sofá), não na célula do último uso
             LivingWorld.Simulation.Objects.Doors.LieDown(world, npc); // #325: quem deita fecha o quarto se há por quê (e o último tranca a porta da rua)

@@ -96,6 +96,26 @@ public static class EstateSystem
         return seized > 0 ? PayCity(world, gone, seized) : 0;
     }
 
+    /// <summary>#148: o dono que se muda para outra cidade não toca a oficina de longe: ela passa a quem herdaria e vive onde ela está, senão ao oficial que trabalha nela, senão
+    /// fica da cidade. O caixa e o estoque seguem na oficina.</summary>
+    internal static void HandOverShops(WorldState world, Npc leaving, CityId destination)
+    {
+        var owned = OwnedWorkplaces(world, leaving).FindAll(w => w.City != destination);
+        if (owned.Count == 0) return;
+        var norm = world.CrimeRules?.Inheritance;
+        var heirs = norm is null ? HeirsOf(world, leaving) : NormHeirs(world, leaving);
+        foreach (var shop in owned)
+        {
+            var here = heirs.Where(h => h.City == shop.City).ToList();
+            var son = norm is { WorkplaceToEldestSon: true } ? EldestSon(world, leaving, here) : null;
+            TransferWorkplaces(world, [shop], son is null ? here : [son]);
+            if (!world.CreditOn || world.Credit is not { } book) continue;
+            foreach (var loan in book.Loans)
+                if (loan.Workplace == shop.Id.Value && loan.Borrower == leaving.Id.Value) // a dívida segue a oficina; sem dono novo, é só dele
+                    if (shop.Owner is { } owner) loan.Borrower = owner.Value; else loan.Workplace = 0;
+        }
+    }
+
     /// <summary>A despensa de quem morava só e foi tirado do mundo: vai para a casa de <paramref name="keeper"/> (o herdeiro); sem ninguém, para o
     /// estoque da cidade, de onde sai o socorro da corte. Sem cidade, fica na casa (a dissolução a registra como perda).</summary>
     internal static void ForfeitPantry(WorldState world, Household home, Npc? keeper, CityId from)

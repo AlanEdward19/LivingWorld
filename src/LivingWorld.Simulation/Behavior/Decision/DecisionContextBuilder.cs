@@ -20,15 +20,15 @@ public static class DecisionContextBuilder
 
     public static DecisionContext Build(
         WorldState world, Npc npc, long tick, LlmRules? llmRules = null, double provisionTargetDays = 2.0,
-        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false) =>
-        Build(world, npc, tick, null, llmRules, provisionTargetDays, foodUnitPrice, shopperOut, foodStallKnownEmpty);
+        long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, double marketDanger = 0) =>
+        Build(world, npc, tick, null, llmRules, provisionTargetDays, foodUnitPrice, shopperOut, foodStallKnownEmpty, marketDanger: marketDanger);
 
     /// <summary>AD-197l: com <paramref name="reuse"/>, as relações da decisão reaproveitam a instância (o contexto sem rastro não sai
     /// da decisão).</summary>
     internal static DecisionContext Build(
         WorldState world, Npc npc, long tick, LazyRelationshipFacts? reuse, LlmRules? llmRules = null, double provisionTargetDays = 2.0,
         long foodUnitPrice = 0, bool shopperOut = false, bool foodStallKnownEmpty = false, DecisionContext? reuseContext = null,
-        InnerLifeSnapshot? reuseInner = null)
+        InnerLifeSnapshot? reuseInner = null, double marketDanger = 0)
     {
         var needs = new NeedsSnapshot(
             npc.HungerAt(tick),
@@ -62,13 +62,14 @@ public static class DecisionContextBuilder
         var values = culture is null ? null
             : critical ? LivingWorld.Simulation.Cultures.CultureMechanic.ValuesOf(world, culture, npc)
             : LivingWorld.Simulation.Cultures.CultureMechanic.ActingValuesOf(world, culture, npc);
+        var bias = LivingWorld.Simulation.Cognition.BiasMechanic.SnapshotOf(world, npc, tick, marketDanger); // #163
 
         // AD-197m: a decisão sem rastro reaproveita o mesmo contexto de NPC em NPC no tick
         return reuseContext is not null
             ? reuseContext.Reset(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture)
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture, bias)
             : new DecisionContext(npc.Id, tick, needs, body, household, memories, beliefs, relationships, powers, personality, current, previews,
-                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture);
+                wallet, provisionTargetDays, comfort, inner, foodUnitPrice, shopperOut, foodStallKnownEmpty, siteOffer, canEarn, planHunger, planThirst, values, culture, bias);
     }
 
     /// <summary>#278: o fator de urgência do plano do dia sobre a fome e a sede (o nível abaixo do qual pesam agora; 0 = nada). Só quem tem catálogo de necessidades e plano paga: o mundo grande sai no primeiro teste.</summary>
@@ -99,11 +100,21 @@ public static class DecisionContextBuilder
         // AD-139: os hormônios entram pelo mesmo caminho; nada a pesar, nada alocado
         var hormones = LivingWorld.Simulation.Population.Body.Endocrine.SnapshotOf(world, npc, tick);
         bool neutral = hormones == default;
-        if (npc.Psyche is null) return neutral ? null : reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
-        var mood = LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, tick);
-        double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.Strongest(
-            world, npc, LivingWorld.Domain.Cognition.LifeEventKind.Famine, tick);
-        return mood.IsCalm && famine <= 0 && neutral ? null : reuse?.Reset(mood, famine, hormones) ?? new InnerLifeSnapshot(mood, famine, hormones);
+        InnerLifeSnapshot? inner;
+        if (npc.Psyche is null) inner = neutral ? null : reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
+        else
+        {
+            var mood = LivingWorld.Simulation.Cognition.PsycheMechanic.AffectOf(world, npc, tick);
+            double famine = LivingWorld.Simulation.Cognition.PsycheMechanic.Strongest(
+                world, npc, LivingWorld.Domain.Cognition.LifeEventKind.Famine, tick);
+            inner = mood.IsCalm && famine <= 0 && neutral ? null : reuse?.Reset(mood, famine, hormones) ?? new InnerLifeSnapshot(mood, famine, hormones);
+        }
+        if (npc.InnerNeeds is not { Low: not 0 }) return inner;
+        // #147: o que as necessidades de dentro baixas puxam (a mesma instância reaproveitada; com rastro, uma nova)
+        var target = inner ?? reuse?.Reset(default, 0, hormones) ?? new InnerLifeSnapshot(default, 0, hormones);
+        if (!InnerNeeds.FillPulls(world, npc, target.PullBuffer)) return inner;
+        target.NeedPulls = target.PullBuffer;
+        return target;
     }
 
     internal static BodySnapshot BuildBodySlice(WorldState world, Npc npc) =>
