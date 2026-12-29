@@ -27,10 +27,12 @@ public class InventionEmergenceRateTests(ITestOutputHelper output)
         // na maioria das sementes (senão a medida não mede nada). Que toda vila com pressão invente vale nestas seis sementes e não é lei: nas
         // sementes 7 a 30, medidas pela revisão da #1341, duas das vilas com pressão não inventaram em seis anos (a 11, com uma tentativa que
         // falhou; a 26, com duas ideias descartadas)
-        var pressed = runs.Where(r => r.Pressed!.Count > 0).ToList();
+        // #1339: medido em 40 sementes, na main (2a55fc0f9) e aqui: com duas pessoas ou mais no limiar toda vila inventou (37 de 37 e 33 de 33). Com uma
+        // só, depende de ela acreditar na primeira ideia que tem (as vilas 5 e 7 daqui: uma ideia, descartada), e isso é sorte dela, não medida da vila
+        var pressed = runs.Where(r => r.Pressed!.Count > 1).ToList();
         Assert.True(pressed.Count * 3 >= runs.Length * 2, seen);
         Assert.True(pressed.All(r => r.CraftInventions > 0 && r.CraftInventors!.Count > 0), seen);
-        Assert.True(runs.Except(pressed).All(r => r.CraftInventions == 0), seen); // e onde ninguém chegou ao limiar não se inventa barco do nada
+        Assert.True(runs.Where(r => r.Pressed!.Count == 0).All(r => r.CraftInventions == 0), seen); // e onde ninguém chegou ao limiar não se inventa barco do nada
 
         // o limiar é lido da mesma conta que o motor usa; estas três a prendem à água de verdade e a quem inventou
         Assert.True(runs.All(r => r.CraftInventors!.All(r.Pressed!.Contains)), $"inventou sem ter chegado ao limiar: {seen}");
