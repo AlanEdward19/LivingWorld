@@ -31,8 +31,9 @@ public static class ScenarioPackBlocks
         ("é a escolha de quem cria o mundo (mapa, lugares e pessoas)",
             "Seed Width Height RegionSize Relief Cells Settlements VillageX VillageY InitialPopulation Culture Cities Buildings Portals Workplaces "
             + "CapacityByResourceLocation AuthoredHouseholds CareerStart Tenancies StartHour"),
+        ("saiu com a tecnologia por eixos (#175): use Paving", "Emergence"),
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
-        ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses"),
+        ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
     public static IEnumerable<IPackBlock> All =>
@@ -44,7 +45,7 @@ public static class ScenarioPackBlocks
             + "ContinuityBonus# HomelessSleepEfficiency# StarvationSurvivalHours# SeekCompanyMaxCells# MealTimeDeficit# SleepRecoverPerHour# SleepHungerFactor# SleepThirstFactor# "
             + "SleepNightHours[] RestPlaces MaxDurationHours Rhythm DefaultAction= RoutineSlots[] NeedCatalog Aspirations"),
         .. Group(EconomyScenarioLoader.Load, "EconomyEnabled? FoodResourceId# WaterResourceId# PriceSensitivity# SpoilagePerDayByResource WageByProfession PriceFloor "
-            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Circulation Recipes "
+            + "PriceCeiling DemandBaselinePerNpc WageTaxRate# SurplusDrawShare# PresenceNeedsWork? InitialPantryPerMember# InitialWalletPerNpc# Venture Credit Circulation DayLabour InitialCoin Reactive Tenure Recipes "
             + "MarketLocationTypeIds[] CraftLocationTypeIds[] LocationTypeByProfession"),
         .. Group(json => CityScenarioLoader.Load(json), "CitiesEnabled? FoodShortageThreshold# HousingShortageThreshold# SecurityShortageThreshold# EmigrationRatePerDeficitUnit# "
             + "MigrationEmploymentWeight# MigrationFoodWeight# MigrationSecurityWeight# MigrationFamilyTiesWeight# FoundingConcentrationThreshold# "
@@ -54,7 +55,9 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
         .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary"),
-        .. Group(EmergenceScenarioLoader.Load, "Emergence"),
+        .. Group(PavingScenarioLoader.Load, "Paving"),
+        .. Group(json => PavingScenarioLoader.Load(json) is { IsSuccess: true, Value: { } paving } ? KnownTechnologies.Load(json, paving) // #183
+            : Result<IReadOnlyList<(string, LivingWorld.Domain.Emergence.TechnologyVector)>>.Fail(PavingScenarioLoader.Load(json).Error!), "Known[]"),
         .. Group(OntogenyScenarioLoader.Load, "Ontogeny"),
         .. Group(WorldRulesScenarioLoader.LoadDisease, "Disease"),
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
@@ -67,6 +70,7 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDefinitionValidator.Validate, ScenarioRules.BlockId), // #162: qualquer regra do mundo, conferida por cima do cenário inteiro
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
+        .. Group(json => HouseholdCareScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "HouseholdCare"),
         .. Group(json => KinScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Kin"),
         .. Group(json => SmallChildScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "SmallChild"),
         .. Group(json => EngagementScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Engagement"),
@@ -74,9 +78,10 @@ public static class ScenarioPackBlocks
         .. Group(json => ObjectCatalogScenarioLoader.Load(JsonNode.Parse(json)!.AsObject()), "Objects[] Furnishings FurnishingsLeftOut FamilyBeds Rooms Needs[] NeedStartJitter "
             + "NeedStartCurve NeedCritical AutoLight DayPlan Symptoms Clothes Social Moods Careers Home Spoilage Shopping Illness Faith Pregnancy Wear Repair Making"),
         new ScenarioPackBlock("Players", Shapes("Players"), root => Players(root["Players"])),
+        .. Group(json => PeriodCustoms.Load(JsonNode.Parse(json)!, ScenarioRunner.DefaultFamilyRules), "Family Unions CropYear"), // #183
+        .. Names("Brain NaturalWater").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
         new ScenarioPackBlock("Invention", Shapes("Invention"), root => InventionScenarioReader.ReadStrict(root["Invention"],
             WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value ?? LivingWorld.Domain.Health.DiseaseRules.Disabled)),
-        .. Names("Brain NaturalWater CropYear").Select(id => new ScenarioPackBlock(id, Shapes(id), root => Toggle(root, id))),
     ];
 
     // no texto das listas acima: "[]" = lista, "?" = sim ou não, "=" = texto, "#" = número, nada = objeto

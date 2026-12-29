@@ -78,6 +78,11 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
             * LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Workshop); // #148
     }
 
+    /// <summary>O motor pode abrir negócio e trocar o trabalho desta pessoa: não a conduzida (#923, é de quem conduz), nem o preso (#165), nem quem
+    /// depende de cuidado (#151).</summary>
+    internal static bool DecidesForSelf(WorldState world, Npc npc) =>
+        npc.ControllerId is null && !world.IsHeld(npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id);
+
     /// <summary>Adultos vivos com a idade de mestre, em ordem de id (a ordem decide quem abre primeiro no mês).</summary>
     internal static List<Npc> Grown(WorldState world)
     {
@@ -85,8 +90,7 @@ public sealed class VentureSystem(SkillsRules skillsRules) : ISimulationSystem
         var grown = new List<Npc>();
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.ControllerId is not null) continue; // #923: abrir negócio com o próprio dinheiro é de quem conduz
-            if (world.IsHeld(npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) continue; // #165/#151: nem o preso nem quem depende de cuidado
+            if (!DecidesForSelf(world, npc)) continue;
             int age = npc.AgeYears(world.CurrentDate);
             if (age >= minAge && world.LifeStageRules.LifeStageOf(age) == LifeStage.Adult) grown.Add(npc);
         }

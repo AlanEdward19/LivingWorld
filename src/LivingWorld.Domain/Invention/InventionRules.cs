@@ -252,6 +252,14 @@ public sealed partial record InventionRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HaulRules? Haul { get; init; }
 
+    /// <summary>#178: ir pelo ar (<see cref="AirRules"/>), dado do cenário. Nulo = o mundo de antes; não entra no snapshot.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public AirRules? Air { get; init; }
+
+    /// <summary>Os materiais da invenção e, com a regra do ar, as lâminas leves dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<MaterialSpec> AllMaterials => Air is { Materials.Count: > 0 } air ? [.. Materials, .. air.Materials] : Materials;
+
     public int UnitGramsOf(int resourceId) => UnitGrams.TryGetValue(resourceId, out int g) && g > 0 ? g : DefaultUnitGrams;
 
     public int UnitMlOf(int resourceId) => UnitMl.TryGetValue(resourceId, out int ml) && ml > 0 ? ml : DefaultUnitMl;
@@ -291,6 +299,7 @@ public sealed partial record InventionRules
     public MaterialSpec? Material(int id)
     {
         foreach (var m in Materials) if (m.Id == id) return m;
+        if (Air is not null) foreach (var m in Air.Materials) if (m.Id == id) return m;
         return null;
     }
 
@@ -306,6 +315,7 @@ public sealed partial record InventionRules
         if (Cargo?.Validate(this) is { } cargo) return cargo;
         if (Haul is not null && Cargo is null) return "Haul: pede o bloco Cargo (a peça num lugar só)";
         if (Haul?.Validate() is { } haul) return haul;
+        if (Air?.Validate(this) is { } air) return air;
         return null;
     }
 }

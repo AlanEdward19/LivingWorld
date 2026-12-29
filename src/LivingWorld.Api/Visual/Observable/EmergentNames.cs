@@ -1,4 +1,3 @@
-using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population;
@@ -26,13 +25,15 @@ public static class EmergentNames
         ["carry"] = "levar coisas consigo",
         ["haul"] = "puxar carga por terra",
         ["signal"] = "se fazer ouvir de longe",
+        ["air"] = "ir pelo ar",
     };
 
     /// <summary>O que cada categoria de técnica faz; a que não está aqui é dita sem inventar para que serve.</summary>
     private static readonly IReadOnlyDictionary<string, string> Techniques = new Dictionary<string, string>
     {
-        [EmergenceRules.MobilityCategory] = "um jeito novo de encurtar a viagem",
+        ["mobility"] = "um jeito novo de encurtar a viagem", // #175: só em mundo salvo com a técnica por cidade
         [LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category] = "um jeito novo de calçar a rua",
+        [LivingWorld.Simulation.Cities.Streets.BridgeDecision.Category] = "um jeito novo de atravessar o rio",
         [LivingWorld.Simulation.Cities.Wells.WellTechnique.Category] = "um jeito novo de cavar poço",
         [LivingWorld.Domain.Population.Body.ContraceptionRules.FertilityControlCategory] = "um jeito novo de não engravidar",
     };
@@ -69,7 +70,8 @@ public static class EmergentNames
     {
         if (entity.StartsWith(Trade, StringComparison.Ordinal)) return int.TryParse(entity.AsSpan(Trade.Length), out int id) ? names.Profession(id) : null;
         if (entity.StartsWith(Technology, StringComparison.Ordinal))
-            return Techniques.GetValueOrDefault(entity[Technology.Length..].Split(':')[0], "um saber novo");
+            return entity.StartsWith(Technology + LivingWorld.Simulation.Cities.Crafts.BuildingCraft.CategoryPrefix, StringComparison.Ordinal) ? "um jeito novo de construir"
+                : Techniques.GetValueOrDefault(entity[Technology.Length..].Split(':')[0], "um saber novo");
         if (entity.StartsWith(Lineage, StringComparison.Ordinal))
             return int.TryParse(entity.AsSpan(Lineage.Length), out int lineage) && world.LineageBook?.Find(lineage) is { } split
                 ? $"o povo que se separou{(world.Cities.FirstOrDefault(c => c.Id == split.City)?.Name is { } city ? $" em {city}" : "")} depois de gerações sem gente de fora" : null;

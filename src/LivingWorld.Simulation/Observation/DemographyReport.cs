@@ -40,10 +40,13 @@ public sealed class DemographyTally(WorldState world) : IWorldEventSink
     public ReproductiveLifeTally Reproduction { get; } = new(world);
     /// <summary>Crime, violência e justiça (AD-150).</summary>
     public CrimeTally Crime { get; } = new();
+    /// <summary>Visitas de lazer entre cidades e a renda que deixam (#204).</summary>
+    public VisitTally Visits { get; } = new();
 
     public void Record(WorldEvent evt)
     {
         Crime.Record(evt);
+        Visits.Record(evt);
         Body.OnEvent(evt);
         Family.Record(evt);
         Disease.OnEvent(evt);
@@ -151,12 +154,12 @@ public static class DemographyReport
         LivingWorld.Domain.Climate.ClimateRules? climateRules = null,
         LivingWorld.Domain.Economy.NaturalWaterRules? naturalWaterRules = null,
         LivingWorld.Domain.Population.Presence.PresenceRules? presenceRules = null,
-        LivingWorld.Domain.Economy.DearthRules? dearthRules = null,
+        LivingWorld.Domain.Economy.DearthRules? dearthRules = null, LivingWorld.Domain.Geography.CostWeights? costWeights = null,
         (WorldState World, WorldClock Clock)? create = null) // #162: o mundo de um cenário JSON no lugar da vila de código
     {
         var (world, baseClock) = create ?? ScenarioRunner.Create(seed, familyRules: familyRules, needsRules: needsRules, inventionRules: inventionRules,
             agricultureRules: agricultureRules, economyRules: economyRules, crimeRules: crimeRules, extraordinary: extraordinary, ontogenyRules: ontogenyRules,
-            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules, dearthRules: dearthRules);
+            cityLayout: cityLayout, climateRules: climateRules, naturalWaterRules: naturalWaterRules, presenceRules: presenceRules, dearthRules: dearthRules, costWeights: costWeights);
         if (brain is not null) world.UseBrain(brain); // AD-160b: nulo = o do cenário (ligado); BrainRules.Off desliga
         var extra = observe?.Invoke(world);
         var tally = new DemographyTally(world) { MeasureFromTick = warmupYears * world.Calendar.HoursPerYear };
@@ -326,6 +329,7 @@ public static class DemographyReport
         sb.Append(BodyHealthTally.Summarize(runs.Select(r => (r.Tally.Body, followUpEnd)).ToList()));
         sb.Append(DiseaseTally.Summarize(runs.Select(r => r.Tally.Disease).ToList()));
         sb.Append(CrimeTally.Summarize(runs.Select(r => (r.Tally.Crime, r.Tally.PersonYears, r.Tally.PersonYears > 0 ? (double)(years - warmupYears) : 0.0)).ToList()));
+        sb.Append(VisitTally.Summarize(runs.Select(r => (r.Seed, r.Tally.Visits)).ToList()));
         var foods = runs.Where(r => r.Food is not null).Select(r => r.Food!).ToList();
         if (foods.Count > 0) sb.Append(FoodTally.Summarize(foods, warmupYears, 12));
         var economies = runs.Where(r => r.Economy is not null).Select(r => r.Economy!).ToList();

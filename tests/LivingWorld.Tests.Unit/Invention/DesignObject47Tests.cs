@@ -144,6 +144,29 @@ public class DesignObject47Tests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(DesignObjects.Describe(design, 200, rules)); // função que a ponte não conhece
     }
 
+    /// <summary>#178: a peça que não ergue ninguém é segurada do chão pela linha; a que ergue leva a pessoa a bordo. Nenhuma é contada como embarcação.</summary>
+    [Fact]
+    public void What_flies_is_held_by_the_line_or_ridden_when_it_lifts_a_person()
+    {
+        var rules = Rules with { Air = new AirRules() };
+        var light = rules with { Air = rules.Air with { Materials = [rules.Air.Materials[0] with { DensityKgM3 = 20, TensileMPa = 100, ImpermeabilityPm = 1000 }] } };
+        DesignObject? Told(IReadOnlyList<DesignPart> parts, InventionRules by) => DesignObjects.Describe(Design.Create(parts, 1, 1, 0, 0, DesignOrigin.Invented), AirInvention.Function, by);
+
+        var kite = Told(AirWorldTests.Kite, rules)!;
+        HasOneValidUse(kite);
+        Assert.Equal(("air", "line", 90.0), (kite.Category, kite.UsePoints[0].Name, kite.UsePoints[0].Facing));
+        Assert.Equal(PhysicsEvaluator.Fly(AirWorldTests.Kite, rules, rules.AllMaterials).LineG(rules.Air, rules.Air.WindMmS) / 1000.0, Effect(kite, DesignObjects.LiftKg), 6);
+
+        var bag = Told(AirWorldTests.Bag(11_000), light)!;
+        HasOneValidUse(bag);
+        Assert.Equal(("air", "ride"), (bag.Category, bag.UsePoints[0].Name));
+        Assert.True(bag.UsePoints[0].Offset[1] < 0, "a pessoa vai sob o oco");
+        Assert.True(Effect(bag, DesignObjects.LiftKg) >= rules.ReferenceRiderKg);
+
+        Assert.Null(Told(AirWorldTests.Kite, Rules)); // mundo sem a regra do ar
+        Assert.Null(Told(Cart(), rules)); // não sobe
+    }
+
     [Fact]
     public void Two_inventions_have_two_descriptions_and_the_same_invention_always_the_same()
     {

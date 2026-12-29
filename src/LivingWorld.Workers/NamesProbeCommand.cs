@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Cultures;
-using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Naming;
 using LivingWorld.Domain.Population.Trades;
@@ -19,8 +18,7 @@ public static class NamesProbeCommand
     public static WorldState Simulate(ulong seed, int years, string arm)
     {
         bool on = arm != "off";
-        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Eager,
-            emergenceRules: on ? EmergenceRules.Mobility with { PressureTravelTicks = 2 } : null);
+        var (world, clock) = ScenarioRunner.Create(seed, costWeights: ScenarioRunner.RegionalCostWeights, inventionRules: Eager);
         world.ActiveCities().First().DepositStock(new(4), 5000);
         if (on)
         {

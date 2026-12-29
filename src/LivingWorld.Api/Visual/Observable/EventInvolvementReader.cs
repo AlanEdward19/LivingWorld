@@ -117,10 +117,19 @@ public static class EventInvolvementReader
             WorldEventKind.HouseOccupied => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(3), Amount: L(4)),
             WorldEventKind.LandRentPaid => new(SubjectId: L(1), WorkplaceId: L(2), Outcome: S(5), Amount: L(3)),
             WorldEventKind.DebtJudged => new(SubjectId: L(1), Outcome: S(5), Amount: L(3)),
-            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: "calcamento"),
+            // #186: a casa que atende gente de fora
+            WorldEventKind.HouseOpened => new(SubjectId: L(2), BuildingId: L(0), HouseholdId: L(1), Outcome: S(6), Motive: S(5)),
+            WorldEventKind.HouseClosed => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(4), Motive: S(2)),
+            WorldEventKind.BedTaken => new(SubjectId: L(0), BuildingId: L(1), HouseholdId: L(2), Amount: L(3), Motive: S(4)),
+            WorldEventKind.BedLeft => new(HouseholdId: L(0), BuildingId: L(1), Motive: S(2)),
+            WorldEventKind.BuildingImproved => new(BuildingId: L(0), HouseholdId: L(1), Outcome: S(2), Amount: L(3), Motive: S(5)), // #218
+            WorldEventKind.StreetWorkStarted or WorldEventKind.StreetWorkDone => new(WorkId: L(0), CityId: S(1), Outcome: evt.Payload.EndsWith("|ponte", StringComparison.Ordinal) ? "ponte" : "calcamento"),
             WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded => new(SubjectId: L(0), Outcome: S(1)), // #172
             WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered => new(SubjectId: L(0), Outcome: S(3)), // #955
             WorldEventKind.MovedForWork => new(SubjectId: L(0), Outcome: S(1)),
+            // #204: a visita a outra cidade: quem foi, a cidade visitada, o que gastou lá e por que saiu (a célula vai na posição do evento)
+            WorldEventKind.VisitorArrived => new(SubjectId: L(0), CityId: S(2)),
+            WorldEventKind.VisitorLeft => new(SubjectId: L(0), CityId: S(2), Amount: L(7) + L(8), Outcome: S(9)),
             WorldEventKind.SiteWorkJoined or WorldEventKind.SiteWorkLeft => new(SubjectId: L(0), WorkId: L(1), Outcome: S(2)),
             _ => new(SubjectId: LivingWorld.Simulation.History.EventPeople.Of(evt, world) is [var first, ..] ? first.Value : null), // #969: o primeiro número nem sempre é de gente
         };
@@ -159,7 +168,8 @@ public static class EventInvolvementReader
                 or WorldEventKind.WorkAbandoned or WorldEventKind.WorkMaterialArrived or WorldEventKind.WorkWeatherLost
                 or WorldEventKind.WorkMaterialShort or WorldEventKind.PrototypeStarted or WorldEventKind.PrototypeStalled
                 or WorldEventKind.PrototypeResumed or WorldEventKind.PrototypeEnded
-                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned => (3, 4),
+                or WorldEventKind.WellDried or WorldEventKind.WellRefilled or WorldEventKind.WellAbandoned
+                or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft => (3, 4),
             WorldEventKind.HelpAsked => (4, 5), // #187: a casa que pede
             WorldEventKind.StreetWorkStarted => (7, 8),
             WorldEventKind.StreetWorkDone => (6, 7),

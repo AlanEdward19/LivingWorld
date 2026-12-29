@@ -98,8 +98,7 @@ internal static class ExtremeFields
               "Climate": {"Enabled": true, "MinMilli": 700, "MaxMilli": 1200, "MeanMilli": 1000, "StdDevMilli": 100, "Persistence": 0.2, "SharedShare": 0.5},
               "Theft": {"Enabled": true, "DesperateBelow": 30, "PersonalityThreshold": 60, "BaseSuccess": 0.5, "DiscoveryChance": 0.5, "MaxLootFraction": 0.5,
                 "GuardProfessionId": 1, "GuardEffect": 0.5},
-              "Emergence": {"Enabled": true, "AxisMax": 10, "NoveltyThreshold": 3, "PressureTravelTicks": 12, "MinAffectedHouseholds": 2, "PrototypeResourceId": 3,
-                "PaceBonusPctPerPoint": 2, "PrototypeResourceCost": 5, "PrototypeTicks": 48, "MinSkill": 20, "SpreadAffinity": 0.5},
+              "Paving": {"Enabled": true, "AxisMax": 10, "MinSkill": 20, "SpreadAffinity": 0.5},
               "Ontogeny": {"Enabled": true, "LateRecoveryFactor": 0.5, "MissedWindowKeep": 0.5, "RegressionLoss": 0.1, "AttentionPerCaregiver": 0.5},
               "Appearance": {"Heritability": 0.5, "AttractionWeight": 0.2},
               "Extraordinary": {"Enabled": true, "Prevalence": 0.5, "CulturalResponses": [{"CultureId": 1, "Manifestation": "luz", "Response": "medo"}],
@@ -115,6 +114,7 @@ internal static class ExtremeFields
         root["CityLayout"] = JsonSerializer.SerializeToNode(new CityLayoutRules { SidewalkCells = 1, Sizes = new() { HouseholdsPerHouse = 1 } });
         root["Reproduction"] = JsonSerializer.SerializeToNode(ReproductionRules.Default);
         root["Invention"] = new JsonObject { ["Cargo"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.CargoRules()), ["Haul"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.HaulRules()) };
+        root["Invention"]!["Air"] = JsonSerializer.SerializeToNode(new LivingWorld.Domain.Invention.AirRules(), new JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } });
         root["Players"] = JsonSerializer.SerializeToNode(new PlayerRules(), ScenarioPackBlocks.PlayersStrict);
         root["Cosmos"] = JsonNode.Parse(PackFixtures.Read("cosmos", "solar.json"))!["Cosmos"]!.DeepClone();
         root["Climate"]!["Weather"] = JsonSerializer.SerializeToNode(WeatherRules.Default with { Planet = PlanetRules.Default with { Tectonics = new TectonicsRules() } });

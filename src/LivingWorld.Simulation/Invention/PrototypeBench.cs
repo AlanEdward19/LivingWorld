@@ -114,14 +114,6 @@ public static class PrototypeBench
         Start(world, ctx, npc, payload, steps);
     }
 
-    /// <summary>O protótipo da técnica de locomoção (<c>TechDiscoverySystem</c>): o material da cidade se busca no largo e a peça se monta
-    /// na bancada de quem é mais hábil.</summary>
-    internal static void OpenTechnique(WorldState world, TickContext ctx, Npc npc, string payload, CellCoord store, long minutes)
-    {
-        var bench = BenchFor(world, npc, floats: false);
-        Start(world, ctx, npc, payload, [new("colher", store.X, store.Y, false, 60), new("montar", bench.X, bench.Y, bench.Indoors, Math.Max(60, minutes))]);
-    }
-
     private static void Add(List<PrototypeStep> steps, PrototypeStep step)
     {
         int same = steps.FindIndex(s => s.X == step.X && s.Y == step.Y && s.Task == step.Task);
@@ -245,7 +237,7 @@ public static class PrototypeBench
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool carry = work.Payload[0] == 'C';
-        if (!carry && work.Payload[0] != 'P') return; // a técnica é da cidade: espalha-se por vínculo
+        if (!carry && work.Payload[0] is not ('P' or 'A')) return;
         int r = rules.SightRadius, looked = 0;
         for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)
@@ -270,8 +262,8 @@ public static class PrototypeBench
         var ledger = world.Invention!;
         long now = ctx.CurrentTick;
         Remove(ledger, work);
-        int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou (ou é a técnica da cidade)
-        Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 || work.Payload[0] == 'M' ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
+        int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou
+        Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
         if (made == 0 || work.Watchers is not { } watchers) return;
         bool carry = work.Payload[0] == 'C';
         foreach (long id in watchers)

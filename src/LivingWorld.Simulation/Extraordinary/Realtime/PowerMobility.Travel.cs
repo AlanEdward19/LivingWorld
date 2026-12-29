@@ -5,6 +5,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Behavior.Needs;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -89,6 +90,14 @@ public static partial class PowerMobility
 
     // --- a viagem do NPC no passo fino ---
 
+    /// <summary>#184: esta pessoa chega lá: a pé (sem água funda no meio, ou com ponte) ou voando por poder.</summary>
+    internal static bool Reaches(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
+        StreetRoutes.Reachable(world, from, to) || (world.Extraordinary.Enabled && ExtraordinaryLocomotion.Resolve(world, npc).CanFly
+            && (!world.FineTime || FlightPlan(world, npc, from, to) is not null));
+
+    private static IReadOnlyList<CellCoord> Ground(WorldState world, CellCoord from, CellCoord to) =>
+        StreetRoutes.Reachable(world, from, to) ? TravelPose.PathOf(world, from, to, stairs: true) : StreetRoutes.Above(world, from, to).Cells;
+
     /// <summary>A viagem de quem voa: sai a pé até o céu aberto, sobe parado, passa em linha reta por cima de tudo e desce para entrar a pé. As células
     /// do caminho e a altura (m) em cada uma; a subida e a descida repetem a célula, uma a cada <see cref="PlayerRules.CellM"/> de altura. Nula se vai
     /// melhor pelo chão (não voa, o teto não vence os telhados, ou a ida duraria mais). #660: a duração das duas (<see cref="TripMs"/>) é medida na
@@ -96,7 +105,7 @@ public static partial class PowerMobility
     internal static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightPlan(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier || !ExtraordinaryLocomotion.Resolve(world, npc).CanFly) return null;
-        var ground = TravelPose.PathOf(world, from, to, stairs: true);
+        var ground = Ground(world, from, to);
         int first = 0, last = ground.Count - 1;
         while (first < last && !OpenGround(world, ground[first])) first++;
         while (last > first && !OpenGround(world, ground[last])) last--;
@@ -119,7 +128,7 @@ public static partial class PowerMobility
             cruise = Math.Min(ceiling, Math.Max(WorldScale.FloorMeters, tallest + FlyingBodyM));
         }
         int climb = (int)Math.Ceiling(cruise / world.Players.CellM), count = first + line.Count + 2 * climb + ground.Count - 1 - last;
-        if (count >= ground.Count) return null;
+        if (count >= ground.Count && StreetRoutes.Reachable(world, from, to)) return null; // #184: onde a pé não se chega, não há com que comparar
         var cells = new List<CellCoord>(count);
         var heights = new List<double>(count);
         void Add(CellCoord cell, double height) { cells.Add(cell); heights.Add(height); }
@@ -148,7 +157,9 @@ public static partial class PowerMobility
         long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
         double ms = walk;
-        if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to, stairs: true).Count - 1);
+        if (!StreetRoutes.Reachable(world, from, to) && FlightPlan(world, npc, from, to) is not null) // #184: a pé não se chega: conta a linha por cima da água
+            ms = StreetRoutes.Above(world, from, to).Hours * WorldMillis.PerHour * Math.Max(0.1, BodyMechanic.MovementCostMultiplier(world, npc) * Mobility.LoadFactor(world, npc));
+        if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(Ground(world, from, to).Count - 1);
         double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
         if (SprintOf(world, npc) is { } sprint && HighSpeed.Careful(world, npc, sprint.Mps) / world.Players.WalkMps is var fast && fast > factor
             && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos

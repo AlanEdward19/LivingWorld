@@ -10,8 +10,8 @@ Caminhos relativos a `src/LivingWorld.Simulation/`.
 | `SettlementFounded` | T | **sem emissor** (só `[LivingCapability]` em `Cities/Founding/SettlementFoundingSystem.cs:27`) | condição de superlotação/limiar na cidade-mãe (`OvercrowdingBegan`) |
 | `CityMerged` | T | `Cities/Founding/SpatialSettlementFoundingSystem.cs:203` | fundação da cidade-filha (`SettlementFounded`) |
 | `OutbreakStarted` | T | `Health/OutbreakSystem.cs:109` | condição de superlotação da cidade (`OvercrowdingBegan`) |
-| `TechnologyDiscovered` | T | `Emergence/TechDiscoverySystem.cs:96` | pressão de trajeto até o mercado, registrada como condição (`TravelPressureObserved`) |
-| `TechnologyAdopted` | T | `Emergence/TechDiscoverySystem.cs:191`; `Cities/Founding/SpatialSettlementFoundingSystem.cs:209` (herança na fusão, #114: já com causa `CityMerged`) | `TechnologyDiscovered` da cultura (e laço entre cidades); na fusão, `CityMerged` |
+| `TechnologyDiscovered` | T | `Cities/Streets/PavingTechniqueSystem.cs` | #175: só a técnica de calçar; o trecho de teste concluído |
+| `TechnologyAdopted` | T | `Cities/Streets/PavingTechniqueSystem.cs`; `Cities/Founding/SpatialSettlementFoundingSystem.cs:209` (herança na fusão, #114: já com causa `CityMerged`) | `TechnologyDiscovered` da cultura (e laço entre cidades); na fusão, `CityMerged` |
 
 Migração e realocação (`Cities/Migration/MigrationSystem.cs`, `RelocationArrivalSystem.cs`) não
 têm kind nem emissor. Causa proximal futura: fator dominante do score (desemprego: último

@@ -240,6 +240,7 @@ public class MindEncountersTests
         var at = driven.ToDictionary(n => n.Id.Value, n => n.CurrentLocation);
         var wants = driven.ToDictionary(n => n.Id.Value, n => n.Aspiration!.Id);
         int from = log.All.Count;
+        var paid = WorkshopsUnderWay(world);
         for (int h = 0; h < 20 * 24; h++)
         {
             foreach (var n in driven) if (n.IsAlive) n.SetThirst(100, world.CurrentDate.TotalHours); // quem conduz cuida do corpo
@@ -248,8 +249,9 @@ public class MindEncountersTests
             foreach (var n in driven.Where(n => n.IsAlive && n.CurrentAction != ActionType.Travel)) Assert.Equal(at[n.Id.Value], n.CurrentLocation);
         }
         var ids = driven.Select(n => n.Id.Value.ToString()).ToHashSet();
-        Assert.DoesNotContain(log.All.Skip(from), e => e.Kind is WorldEventKind.VentureFounded or WorldEventKind.Marriage or WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted
-            or WorldEventKind.LoanGranted or WorldEventKind.DayJobTaken or WorldEventKind.AspirationEnded or WorldEventKind.AspirationFormed && ids.Contains(e.Payload.Split('|')[0]));
+        Assert.DoesNotContain(log.All.Skip(from), e => e.Kind is WorldEventKind.Marriage or WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted
+            or WorldEventKind.DayJobTaken or WorldEventKind.AspirationEnded or WorldEventKind.AspirationFormed && ids.Contains(e.Payload.Split('|')[0]));
+        AssertNoNewVenture(log.All.Skip(from), ids, paid);
         Assert.All(driven, n => Assert.Equal(wants[n.Id.Value], n.Aspiration!.Id));
     }
 
@@ -330,6 +332,7 @@ public class MindEncountersTests
         NpcDeath(world, log, lost);
         clock.Run(world, 1);
         int from = log.All.Count;
+        var paid = WorkshopsUnderWay(world);
         var bound = held.Where(n => n.IsAlive).ToHashSet();
         int hours = 0;
         for (int h = 0; h < 30 * 24; h++)
@@ -348,11 +351,28 @@ public class MindEncountersTests
         }
         var ids = bound.Select(n => n.Id.Value.ToString()).ToHashSet();
         Assert.True(hours >= 200, $"{hours} horas de gente presa: a cena não prova nada"); // o cativo foge em dias
-        Assert.DoesNotContain(log.All.Skip(from), e => (e.Kind is WorldEventKind.VentureFounded or WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted or WorldEventKind.DayJobTaken) && ids.Contains(e.Payload.Split('|')[0]));
+        Assert.DoesNotContain(log.All.Skip(from), e => (e.Kind is WorldEventKind.Emigrated or WorldEventKind.CourtshipStarted or WorldEventKind.DayJobTaken) && ids.Contains(e.Payload.Split('|')[0]));
+        AssertNoNewVenture(log.All.Skip(from), ids, paid);
         Assert.All(bound, n => Assert.NotNull(n.Aspiration));
         if (bound.Count > 0) Assert.Contains(bound, n => wants[n.Id.Value] == n.Aspiration!.Id);
 
         int Grief(Npc n) => n.Psyche?.Memories.Count(m => m.Other == lost.Id.Value && m.Tick >= world.CurrentDate.TotalHours - 48) ?? 0;
+    }
+
+    /// <summary>Quem já tinha pago uma oficina que ainda está em obra.</summary>
+    private static HashSet<string> WorkshopsUnderWay(WorldState world) =>
+        [.. (world.Ground?.Builds ?? []).Where(w => w.Kind == LivingWorld.Simulation.Cities.Works.BuildKind.Workshop).Select(w => w.Owner.ToString())];
+
+    /// <summary>Nenhum deles começa obra, toma empréstimo, é posto na oficina nova nem abre negócio. A oficina paga antes abre no nome do dono quando a obra acaba, e ele segue como está.
+    /// O dono é o segundo campo do <c>VentureFounded</c>, quem toma o empréstimo é o quarto do <c>LoanGranted</c> e quem encomenda é o sexto do <c>BuildWorkStarted</c>.</summary>
+    private static void AssertNoNewVenture(IEnumerable<WorldEvent> events, HashSet<string> ids, HashSet<string> paid)
+    {
+        foreach (var e in events)
+        {
+            int who = e.Kind switch { WorldEventKind.VentureFounded => 1, WorldEventKind.LoanGranted => 3, WorldEventKind.BuildWorkStarted => 5, WorldEventKind.Hired when e.SourceSystem == LivingWorld.Simulation.Economy.Venture.VentureSystem.SystemName => 0, _ => -1 };
+            if (who < 0 || !ids.Contains(e.Payload.Split('|')[who])) continue;
+            Assert.True(e.Kind == WorldEventKind.VentureFounded && paid.Contains(e.Payload.Split('|')[who]), $"{e.Tick}: {e.Kind} {e.Payload}");
+        }
     }
 
     private static bool StillHeld(WorldState world, Npc npc, string how) => how switch

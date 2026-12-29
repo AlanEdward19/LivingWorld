@@ -82,7 +82,7 @@ public static partial class InnerNeeds
         if (npc.Household is { } id && world.FindHousehold(id) is { IsHomeless: false } home
             && Near(home.Location, here, HomeRadiusCells))
             return home.Members.Count > 1 ? NeedPlace.FamilyHome : NeedPlace.Home;
-        if (VenueNear(world, here, PlaceRadiusCells) is not null) return NeedPlace.Venue;
+        if (VenueNear(world, here, PlaceRadiusCells) is not null || LivingWorld.Simulation.Cities.Houses.OpenHouses.TableAt(world, here, PlaceRadiusCells)) return NeedPlace.Venue; // #186: a mesa aberta também
         if (world.FindCity(npc.City) is { } city && Near(city.Location, here, PlaceRadiusCells)) return NeedPlace.Square;
         if (action == ActionType.Buy) return NeedPlace.Market;
         return NeedPlace.Elsewhere;
