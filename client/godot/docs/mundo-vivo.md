@@ -1,7 +1,8 @@
 # Cliente Godot: luz, matéria, água, ar, vida e movimento (#1320)
 
 > Parte do [README](../README.md). Medições: [desempenho-por-pr-4.md](desempenho-por-pr-4.md). O cliente só mostra: hora, tempo,
-> vento, terreno, dano, corte e acerto vêm do motor. Sem o caso em cena, nada nasce e nada é calculado por quadro.
+> vento, terreno, dano, corte e acerto vêm do motor. Sem o caso em cena, nada nasce e nada é calculado por quadro: `scene_looks.gd` lê
+> o que muda devagar 10 vezes por segundo e só chama lente e chão todo quadro quando há algo em movimento.
 
 ## Níveis (Opções → Gráficos → Efeitos)
 
@@ -11,11 +12,11 @@
 | Chave | O que é | Arquivo |
 |---|---|---|
 | `sky_light` | Céu HDR da hora e do tempo como luz ambiente e reflexo | `sky_light.gd` |
-| `clouds` | Sombra macia das nuvens (#1091): até 26% no centro, anda com o vento, some à noite e com céu fechado | `cloud_shade.gd` |
+| `clouds` | Sombra macia das nuvens (#1091): até 26% no centro, anda com o vento, some à noite e com céu fechado; lida por vértice nos materiais do mundo | `cloud_shade.gd` |
 | `bloom`, `grade` | Halo das luzes; curva de cor por hora, estação, tempo e lugar, com troca em 1,6 s | `sky_light.gd` |
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
-| `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
-| `trees` | Copa com ramos, raiz e casca em relevo perto da vista (150 ou 360 árvores); as ~300 seguintes com os maços sem raminhos; a mata inteira numa malha só de 42 triângulos | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
+| `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve. "Perto" só até uns metros da vista; "Alto" também longe | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
+| `trees` | Copa com ramos, raiz e casca em relevo perto da vista (até 80 ou 300 árvores); depois delas (até 260 ou 900) os maços sem raminhos; a mata inteira numa malha só de 42 triângulos, com a sombra noutra de 24 | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
 | `water` | Refração, cor pela profundidade, espuma; no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem; o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
@@ -33,6 +34,17 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 - **Um anel fixo** guarda pegadas e blocos: o mais velho dá lugar ao novo; o movimento é todo no shader.
 - **Nada é sorteado do mundo**: a variação é ruído pela posição e não volta ao motor.
 - **Aquecimento**: cada programa novo passa por `prewarm_effects.gd` atrás da tela de entrada. Efeito novo entra ali.
+
+## O que custa numa rua
+
+Ali o limite é o processador: contam os desenhos e o script, não o efeito na placa. Com tudo desligado a rua empata com a main.
+
+- **Capim em grupos**: cada 2×2 pedaços é um desenho (`ground_cover.gd`), e pedrinha, folha, samambaia, arbusto, junco e pedra são um cada.
+- **Sombra da mata**: a copa que só faz sombra leva o tronco junto (`Shapes.shade`); o sol a desenha uma vez por fatia da sombra.
+- **Poste que muda**: `lamps_moved` vale um quadro; é a única leitura da rua que não pode esperar a lenta.
+
+A praça de medida é sempre a mesma cena (`dev/plaza_scene.gd`: 17h em ponto, a pessoa com mais gente em volta, empate pelo menor id)
+e imprime tick, id e quantos há em volta; rodada com outro valor não conta.
 
 ## O que o motor ainda não diz
 

@@ -14,7 +14,7 @@ const MIDDLE := [0.0, 60.0, 140.0] ## além delas, a copa média (os maços sem 
 const MIDDLE_MOST := [0, 260, 900] ## contadas as de perto
 const MOVE := 1.5
 const MIDDLE_MOVE := 6.0
-const SECTORS := 6 ## fatias em volta da vista: a placa pula inteiras as que estão atrás do olho
+const SECTORS := 3 ## fatias em volta da vista: a placa pula inteiras as que estão atrás do olho; mais fatias eram mais desenhos (0,1 ms de processador dentro de casa)
 const ZOOM_MAX := 34.0 ## a vista alta demais: todas longe
 
 var scenery ## `scenery.gd`
@@ -27,7 +27,7 @@ var _middle_at := Vector3.INF
 var _middle_nodes: Array[MultiMeshInstance3D] = []
 var _middle_leaf: ShaderMaterial
 var _at := Vector3.INF
-var _nodes: Array[MultiMeshInstance3D] = [] ## por setor: conífera, folhosa A, folhosa B, tronco de conífera, tronco de folhosa
+var _nodes: Array[MultiMeshInstance3D] = [] ## por setor: conífera, folhosa A, folhosa B; no fim, tronco de conífera e tronco de folhosa
 
 
 func _init() -> void:
@@ -130,9 +130,10 @@ func _gather(at: Vector3, far: float, most: int) -> void:
 		var leaf := Leaf.make(true)
 		var bark := Bark.make()
 		var meshes: Array[Mesh] = [Shapes.fir(), Shapes.broad(0), Shapes.broad(1), Shapes.trunk(false), Shapes.trunk(true)]
-		for n in meshes.size() * SECTORS:
-			var kind := n % meshes.size()
-			_nodes.append(_made_node(meshes[kind], leaf if kind < 3 else bark, kind >= 3))
+		for n in 3 * SECTORS:
+			_nodes.append(_made_node(meshes[n % 3], leaf, false))
+		for n in 2: # o tronco é leve e faz sombra: em fatias, cada uma seria mais um desenho em cada fatia da sombra do sol
+			_nodes.append(_made_node(meshes[3 + n], bark, true))
 		var dark := Leaf.shade(0.9)
 		for mesh: Mesh in [Shapes.fir(true), Shapes.broad(0, true), Shapes.broad(1, true)]:
 			var node := _made_node(mesh, dark, true)
@@ -152,7 +153,7 @@ func _gather(at: Vector3, far: float, most: int) -> void:
 	for pair: Array in found:
 		var i: int = pair[1]
 		var fir: bool = scenery.is_evergreen(i)
-		var first := 5 * _sector(i, at)
+		var first := 3 * _sector(i, at)
 		if scenery.crown_shown(i) > 0.02:
 			var crown := [_crown(i), scenery.shown_color(i)]
 			lists[first + (0 if fir else 1 + i % 2)].append(crown)
@@ -160,7 +161,7 @@ func _gather(at: Vector3, far: float, most: int) -> void:
 		if scenery.trunk_whole(i):
 			var trunk: Transform3D = scenery.trunk_at(i, false)
 			trunk.basis = trunk.basis * Basis(Vector3.UP, float(i) * 1.3)
-			lists[first + (3 if fir else 4)].append([trunk, scenery.trunk_color(i)])
+			lists[3 * SECTORS + (0 if fir else 1)].append([trunk, scenery.trunk_color(i)])
 		else:
 			stumps.append([scenery.trunk_at(i, scenery.cut_of(i) == "stump"), Color.WHITE])
 	_fill(_nodes, lists)
