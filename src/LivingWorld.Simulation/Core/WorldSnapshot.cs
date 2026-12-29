@@ -114,6 +114,7 @@ public static class WorldSnapshot
         var populationCatalog = node["PopulationCatalog"].Deserialize<PopulationCatalog>(JsonOptions)!;
         var populationRules = node["PopulationRules"].Deserialize<PopulationRules>(JsonOptions)!;
         var needsRules = node["NeedsRules"].Deserialize<NeedsRules>(JsonOptions)!;
+        if (node["NeedsRules"]!["Psyche"] is null) needsRules = needsRules with { Psyche = new() }; // salvo antes da mente: sem as regras que vieram depois dela
         var actionCatalog = node["ActionCatalog"].Deserialize<ActionCatalog>(JsonOptions)!;
         var lifeStageRules = node["LifeStageRules"].Deserialize<LifeStageRules>(JsonOptions)!;
         var rngStreams = node["RngStreams"].Deserialize<List<RngStreamState>>(JsonOptions)!;

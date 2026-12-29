@@ -78,6 +78,7 @@ da própria casa. Vale com ou sem `Symptoms.help`; quem acode é regra do socorr
 `NeedsRules.DyingInSight` (`DyingInSightRules.Legacy` = todos fogem, como antes).
 
 ## Ver também
+- [inner-needs.md](inner-needs.md) — as necessidades como dado do cenário (segurança, pertencer, estima, propósito, descanso, lazer)
 - [npc.md](npc.md) — necessidades, personalidade e habilidades que alimentam a nota
 - [time-and-ticks.md](time-and-ticks.md) — em que escala a decisão roda
 - [memory.md](memory.md) — crenças que enviesam a nota

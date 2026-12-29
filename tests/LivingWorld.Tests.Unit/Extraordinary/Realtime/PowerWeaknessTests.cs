@@ -63,6 +63,7 @@ public class PowerWeaknessTests
             string.Join(", ", Rule("brasa", "\"CutPercent\": 100, \"FullDoseSeconds\": 3600"), Rule("brasa-curta", "\"AfterSeconds\": 7200"),
                 Rule("brasa-viva", "\"CutPercent\": 0, \"Trait\": \"agreeableness:-30\", \"Emotion\": \"anger:70\""),
                 Rule("brasa-funda", "\"CutPercent\": 0, \"HealthPerHour\": 5"), Rule("brasa-torta", "\"ActsOn\": [\"stranger\"]"))));
+        a.Hero.RewritePersonality(a.Hero.Personality with { EmotionalStability = 50 }); // o tamanho da raiva depende da estabilidade: a do meio, para medir só a brasa
         int kind = a.Hero.Personality.Agreeableness;
         Assert.Equal(5, Strength(a), 6);
 

@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       suites:
-        description: "Suítes pesadas: pesadas (sem a referência de 300 anos), tudo, ou nomes separados por vírgula (unit-scenarios,longrunning,chemistry,century,heavy-timing...)"
+        description: "Suítes pesadas: pesadas (sem a referência de 300 anos), tudo, ou nomes separados por vírgula (unit-scenarios,longrunning,chemistry,century,heavy-timing...; mind-century só pelo nome)"
         default: pesadas
 
 # #749: o commit novo de um PR cancela a execução do anterior. Fora de PR o grupo é a própria execução: num grupo dividido o GitHub cancela a
@@ -255,10 +255,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { suite: unit-scenarios, timeout: 60, part: 1, of: 2 }
-          - { suite: unit-scenarios, timeout: 60, part: 2, of: 2 }
+          - { suite: unit-scenarios, timeout: 60, part: 1, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 2, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 3, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 4, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 5, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 6, of: 7 }
+          - { suite: unit-scenarios, timeout: 60, part: 7, of: 7 }
           - { suite: chemistry, timeout: 60 }
           - { suite: longrunning, timeout: 60 }
+          - { suite: well-century, timeout: 60 }
           - { suite: unit, timeout: 60 }
           - { suite: integration, timeout: 60 }
           - { suite: lint, timeout: 60 }
@@ -423,6 +429,39 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: nightly-reference
+          path: nightly-out/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  mind-century:
+    # #147, #148, #149: a vila com cada regra da mente por 100 anos (20 seeds), um runner por regra. Fora da agenda, de `tudo` e de `pesadas`: roda quando se pede pelo
+    # nome (`-f suites=mind-century`), ao mudar uma dessas regras. A noite fica com os dez primeiros anos de quatro seeds (`heavy`).
+    needs: scope
+    if: contains(needs.scope.outputs.suites, ',mind-century,')
+    name: mind-century (${{ matrix.rule }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # 20 seeds × 100 anos num runner só: needs 52 min, aspirations 33, routine 52 (execução 52419251004)
+    strategy:
+      fail-fast: false
+      matrix:
+        rule: [needs, aspirations, routine]
+    env:
+      LW_MIND_CENTURY: ${{ matrix.rule }}
+      LW_CENTURY_OUT: ${{ github.workspace }}/nightly-out/seeds.txt
+      LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
+      LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - run: bash scripts/verify.sh --nightly --only mind-century
+      - run: test "$(wc -l < nightly-out/seeds.txt)" = 20 && sort -n nightly-out/seeds.txt | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Guarda o log, o .trx e a linha de cada seed
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mind-century-${{ matrix.rule }}
           path: nightly-out/
           if-no-files-found: ignore
           retention-days: 14

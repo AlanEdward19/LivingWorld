@@ -162,6 +162,16 @@ public static class DefaultPeriodSeeder
             bool indoors = stored["Rhythm"] is JsonObject storedRhythm && !storedRhythm.ContainsKey("Outdoors");
             if (indoors)
                 ((JsonObject)stored["Rhythm"]!)["Outdoors"] = RhythmOf()["Outdoors"]!.DeepClone();
+            // #149: idem o calendário social e o turno que segue a luz (o turno só se é o do código, sem mudança)
+            bool ordinary = stored["Rhythm"] is JsonObject plainRhythm && !plainRhythm.ContainsKey("Calendar");
+            if (ordinary)
+            {
+                var (mine, code) = ((JsonObject)stored["Rhythm"]!, RhythmOf());
+                mine["Calendar"] = code["Calendar"]!.DeepClone();
+                var before = (JsonArray)code["Shifts"]!.DeepClone();
+                foreach (var shift in before) shift!.AsObject().Remove("Season");
+                if (JsonNode.DeepEquals(mine["Shifts"], before)) mine["Shifts"] = code["Shifts"]!.DeepClone();
+            }
             // #606: o ritmo gravado em que a cama não olha a luz ganha a do dado (versão nova)
             bool blindToLight = stored["Rhythm"] is JsonObject litRhythm && !litRhythm.ContainsKey("Light");
             if (blindToLight)
@@ -196,7 +206,13 @@ public static class DefaultPeriodSeeder
                     && new[] { "NameFemale", "Outfit" }.Any(field => c.ContainsKey(field) && !t.ContainsKey(field))));
             if (maleTrades)
                 ((JsonObject)stored["Dynamics"]!)["ProfessionBiases"] = HasHealer(stored) ? codeTrades!.DeepClone() : Without(codeTrades!, "ProfessionId", Healer); // o curandeiro que falta entra abaixo, com o ritual
+            // #147: o preset gravado só com as quatro necessidades ganha o catálogo; #148: o gravado sem as aspirações ganha as do dado (versão nova)
+            bool bodyOnly = !stored.ContainsKey(LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.Block);
+            LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(stored);
+            bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
+            LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
+            incomplete |= bodyOnly || noAspirations || ordinary;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
             if (!stored.ContainsKey("Presentation")) stored["Presentation"] = PresentationOf(preset);
             if (!stored.ContainsKey("Descriptors")) stored["Descriptors"] = DescriptorsOf(); // #222: o nome do que se compra e se guarda
@@ -397,7 +413,7 @@ public static class DefaultPeriodSeeder
     /// <summary>#282 (ADR-0065): o ritmo pessoal dos mundos do menu, o mesmo da vila de código, sem o turno do diarista (os períodos do menu
     /// nunca tiveram trabalho para o adulto sem ofício).</summary>
     private static JsonObject RhythmOf() =>
-        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors, Light = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLight }, RhythmJson)!.AsObject();
+        System.Text.Json.JsonSerializer.SerializeToNode(LivingWorld.Simulation.Scenarios.ScenarioRunner.OfTheYear(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLivingRhythm) with { DayLabour = null, Outdoors = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultOutdoors, Light = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultLight }, RhythmJson)!.AsObject();
 
     private static readonly System.Text.Json.JsonSerializerOptions RhythmJson = new()
     {
@@ -613,10 +629,6 @@ public static class DefaultPeriodSeeder
             ["GestationDays"] = 270,
             ["MaxBytesPerNpcPerYear"] = 4000,
 
-            ["HungerDecayPerHour"] = 2.0,
-            ["ThirstDecayPerHour"] = 3.0,
-            ["SleepDecayPerHour"] = 1.5,
-            ["SocialDecayPerHour"] = 1.0,
             ["UrgencyThreshold"] = 70,
             ["MaxActionSelectionSteps"] = 10,
             ["HysteresisEnabled"] = true,
@@ -705,6 +717,9 @@ public static class DefaultPeriodSeeder
 
         // Mobília como dado de cenário (#47 fatia 1, ADR-0034): o interior sai do catálogo do mundo, não do assets.json do cliente.
         LivingWorld.Simulation.Objects.DefaultObjects.AddTo(root);
+        // #147: as necessidades são dado do cenário: as do corpo (fome, sede, sono, convívio) e as de dentro (segurança, pertencer, estima, propósito, descanso, lazer)
+        LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.AddTo(root);
+        LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(root); // #148: o que as pessoas podem querer da vida
         return root;
     }
 }

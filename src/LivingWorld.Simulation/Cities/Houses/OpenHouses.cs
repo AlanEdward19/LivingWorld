@@ -65,6 +65,14 @@ public static class OpenHouses
         return best;
     }
 
+    /// <summary>#147: há uma mesa aberta até <paramref name="cells"/> células de <paramref name="at"/> (quem está ali está num lugar de lazer).</summary>
+    internal static bool TableAt(WorldState world, CellCoord at, int cells)
+    {
+        foreach (var building in Of(world))
+            if (building.Open!.Seats > 0 && world.FindHousehold(new HouseholdId(building.Open.Household)) is { } home && Cells(home.Location, at) <= cells) return true;
+        return false;
+    }
+
     /// <summary>Há casa aberta com cama (o caminho rápido de quem procura onde dormir).</summary>
     internal static bool AnyBed(WorldState world)
     {

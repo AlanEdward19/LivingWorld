@@ -942,6 +942,15 @@ public static class CareerWork
         ctx.LogEvent(WorldEventKind.Fired, $"{npc.Id.Value}|{job.Employer}", sourceSystem: SourceSystem);
     }
 
+    /// <summary>#148: quem parte da cidade larga o cargo: o turno em curso acaba ali, pago pelas horas feitas, e a vaga abre.</summary>
+    internal static void Quit(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (world.Careers is not { } ledger || ledger.JobOf(npc.Id.Value) is null) return;
+        CutAway(world, ctx, npc);
+        ledger.RemoveJob(npc.Id.Value);
+        world.CareersChanged();
+    }
+
     /// <summary>#694: a pena de prisão tira o cargo no dia, como tira o emprego comum. Sem isto quem foi preso seguia empregado até a terceira falta, e a casa contava com o salário.</summary>
     internal static void Jailed(WorldState world, TickContext ctx, Npc npc)
     {

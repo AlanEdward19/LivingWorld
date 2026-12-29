@@ -207,7 +207,7 @@ internal static class BridgeDecision
         double best = 0;
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (npc.City == city.Id)
-                foreach (double value in npc.Skills.Values.Values) best = Math.Max(best, value);
+                best = Math.Max(best, npc.Skills.Best());
         return best;
     }
 }

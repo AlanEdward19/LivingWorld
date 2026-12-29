@@ -1,4 +1,6 @@
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Behavior.Needs;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
@@ -6,6 +8,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
@@ -189,6 +192,20 @@ public class OpenHouseTests
     {
         npc.MoveTo(home.Location, world.CurrentDate.TotalHours);
         return npc;
+    }
+
+    /// <summary>#147: para o que a pessoa sente falta, a mesa aberta é lugar de lazer como a taverna; fechada, volta a ser a casa dos outros.</summary>
+    [Fact]
+    public void An_open_table_is_a_place_of_leisure_for_who_sits_there()
+    {
+        var (world, _, _) = World();
+        var (building, _, home, keeper) = Opened(world, seats: 2);
+        var guest = Bring(world, Outsider(world, home), home);
+        Assert.Equal(NeedPlace.Venue, InnerNeeds.PlaceOf(world, guest, ActionType.Socialize));
+        Assert.NotEqual(NeedPlace.Venue, InnerNeeds.PlaceOf(world, Bring(world, keeper, home), ActionType.Socialize)); // quem atende está em casa
+        building.Open = null;
+        world.TouchBuildings();
+        Assert.NotEqual(NeedPlace.Venue, InnerNeeds.PlaceOf(world, guest, ActionType.Socialize));
     }
 
     [Fact]

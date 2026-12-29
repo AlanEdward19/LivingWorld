@@ -7,6 +7,7 @@ ran   <lista> <trx ou pasta>            a corrida executou exatamente os método
 union <N> <pasta>                       as N pastas `*-<k>` somam a lista inteira (all-tests.txt, igual em todas), sem buraco nem repetição
 client <tests/> <N> <pasta>             o mesmo para o cliente: `func test_*` dos fontes contra as linhas ok/FAIL dos logs
 weigh <saida.tsv> <trx, log ou pasta>…  regrava os pesos (segundos por item) a partir de corridas medidas
+weigh-slow <saida.tsv> <trx ou pasta>…  só os métodos de 0,5 s ou mais, um por um (a seleção local, test-affected.py)
 
 A lista do .NET vem de `test.sh --list` (métodos com o nome inteiro). A parte é função só da lista e dos pesos: todo runner chega à
 mesma divisão. Item sem peso entra com a mediana dos pesos: teste novo nunca some, no máximo desequilibra até a próxima medida.
@@ -180,11 +181,14 @@ def cmd_client(folder, count, logs):
         fail(f"{len(bad)} reprovados: {', '.join(bad[:10])}")
 
 
-def clock_shares(path):
-    """[(classe, segundos)]: cada instante da corrida se divide entre os testes que rodavam nele. Quem roda sozinho com as próprias
+def clock_shares(path, by_method=False):
+    """[(classe ou método, segundos)]: cada instante da corrida se divide entre os testes que rodavam nele. Quem roda sozinho com as próprias
     threads paga o runner inteiro; a soma das fatias é o relógio, então a soma dos pesos de uma parte prevê o tempo dela."""
     root = ET.parse(path).getroot()
-    names = {test.get("id"): test.find(NS + "TestMethod").get("className") for test in root.iter(NS + "UnitTest")}
+    names = {}
+    for test in root.iter(NS + "UnitTest"):
+        method = test.find(NS + "TestMethod")
+        names[test.get("id")] = method.get("className") + ("." + method.get("name").split("(")[0] if by_method else "")
     moment = lambda text: datetime.fromisoformat(re.sub(r"(\.\d{6})\d*", r"\1", text)).timestamp()
     events = []
     for i, result in enumerate(root.iter(NS + "UnitTestResult")):
@@ -210,6 +214,17 @@ def cmd_weigh(out, *sources):
         total.update(clock_shares(path))
     for name, _, seconds, _ in client_cases([p for p in files(sources, ".log") if p.suffix == ".log"]):
         total[name] += seconds
+    write_weights(out, total)
+
+
+def cmd_weigh_slow(out, *sources):
+    total = Counter()
+    for path in files(sources, ".trx"):
+        total.update(clock_shares(path, by_method=True))
+    write_weights(out, {name: seconds for name, seconds in total.items() if seconds >= 0.5})
+
+
+def write_weights(out, total):
     if not total:
         fail("nenhuma duração nas fontes")
     rows = sorted(total.items(), key=lambda row: (-round(row[1], 2), row[0]))
@@ -219,7 +234,7 @@ def cmd_weigh(out, *sources):
     print(f"test-parts: {len(rows)} pesos em {out}")
 
 
-COMMANDS = {"plan": (cmd_plan, 3), "filter": (cmd_filter, 1), "ran": (cmd_ran, 2), "union": (cmd_union, 2), "client": (cmd_client, 3), "weigh": (cmd_weigh, 2)}
+COMMANDS = {"plan": (cmd_plan, 3), "filter": (cmd_filter, 1), "ran": (cmd_ran, 2), "union": (cmd_union, 2), "client": (cmd_client, 3), "weigh": (cmd_weigh, 2), "weigh-slow": (cmd_weigh_slow, 2)}
 
 if __name__ == "__main__":
     for stream in (sys.stdout, sys.stderr):

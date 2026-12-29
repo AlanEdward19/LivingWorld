@@ -44,6 +44,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | casa vazia, pensão (só o personagem próprio), conserto | `BuildWorks`, `LodgingSystem`, `RepairWorks` |
 | cobrar ou perdoar quem deve ao jogador | `Debts`, `Pledges` |
 | peixe do vizinho, peça do mercado, material | `FishingOuting`, `InventionMarket`, `DesignWorkshop` |
+| ir ao casamento, ao velório ou ao batizado de gente dele (#149) | `Customs` |
 | uma ideia de invenção (só o personagem próprio) | `InventionSystem`, `CarryInvention` |
 
 - O pedido de casamento vale enquanto dura a [paciência do noivo](engagement.md), e o prazo na tela anda com ela.

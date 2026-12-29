@@ -342,6 +342,7 @@ public sealed partial class BehaviorDecisionSystem
         var market = NearestEssentialsMarket(world, npc, marketIndex);
         if (market is null) return false; // vendedor indisponível
         if (market.Location != npc.CurrentLocation) return false; // comprar é estar no mercado, não pedir de longe
+        LivingWorld.Simulation.Cognition.BiasMechanic.SawPrice(world, npc, market, marketIndex); // #163: quem está na banca vê o preço
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household)
             return false;
 
@@ -387,7 +388,8 @@ public sealed partial class BehaviorDecisionSystem
                 Mobility.HouseholdTicks(world, household, household.Location, market.Location),
                 world.CurrentDate.Calendar.HoursPerDay);
             // AD-138: quem passou fome compra para mais dias
-            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours));
+            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours)
+                * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc)); // #163: e quem desconta o futuro, para menos
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
             long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays)
@@ -570,6 +572,8 @@ public sealed partial class BehaviorDecisionSystem
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
         var leaning = LivingWorld.Simulation.Cognition.SocialLeaning.Of(world, npc, tick);
+        double ownAppeal = LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OwnAppeal(world, npc); // #147: quem sente falta dos seus os procura
+        double bestAffection = 0;
         // #144: o extrovertido se interessa por quem não conhece e puxa conversa; o introvertido fica com os seus
         double outgoing = (npc.Personality.Extroversion - 50) / 50.0;
         Npc? newFace = null;
@@ -578,10 +582,11 @@ public sealed partial class BehaviorDecisionSystem
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
             double appeal = affection
-                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
+                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick)
                 + (stranger ? gossip.StrangerPull * outgoing : 0.0);
+            if (ownAppeal > 0 && (affection > 0 || LivingWorld.Simulation.Population.Family.RelationshipSystem.IsKin(npc, other))) appeal += ownAppeal;
             if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
             {
                 newFaceAppeal = appeal;
@@ -590,6 +595,7 @@ public sealed partial class BehaviorDecisionSystem
             if (appeal > bestAppeal || (appeal == bestAppeal && best is not null && other.Id.Value < best.Id.Value))
             {
                 bestAppeal = appeal;
+                bestAffection = affection;
                 best = other;
             }
         }
@@ -611,6 +617,11 @@ public sealed partial class BehaviorDecisionSystem
                 Consider(friend, owned![i].Affection);
 
         if (best is null) return false;
+        if (world.NeedsRules.Catalog is not null) // #147: a conversa alimenta os dois
+        {
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, npc, best, bestAffection);
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, best, npc, bestAffection);
+        }
         // AD-186: quem recebeu visita em casa (o visitante está fora da casa dele, o anfitrião na dele) conversou também: a falta de
         // gente dele passa e ele não sai atrás de outro
         if (world.NeedsRules.Psyche.SeekCompany && npc.Household is { } vh && world.FindHousehold(vh) is { } visitorHome

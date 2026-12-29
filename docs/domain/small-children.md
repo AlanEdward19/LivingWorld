@@ -10,6 +10,9 @@
   leite, quando quem sai é quem amamenta. Vale mais para quem é cuidadoso e avesso a risco.
 - **Peso de levar**: a parte da carga a pé que ela ocupa. No colo pesa inteira; a partir dos 3 anos anda de mão dada e pesa 30%.
 - Maior o risco, vai junto. A ida de minutos à fonte costuma deixar; o turno inteiro leva.
+- **Sair por gosto não pesa risco** (#149): para o largo, a feira, a festa, a visita ou o costume, quem pode levar leva; quem não pode (peso,
+  `MaxPerCarrier`, a pequena de cama) fica em casa (`KeepsHome`). E quem sai do posto com ela só em casa volta antes de ir a outro lugar
+  (`CallsBack`). Numa vila de 40 com festa todo dia, as horas de criança só com alguém dela na rua caíram de 807 para 0 em 30 dias.
 
 ## No colo, de verdade
 - O peso dela entra em `Mobility.LoadFactor` (o passo) e em `PersonalCarry.RoomOf` (menos água e compra na volta). A chegada é a do

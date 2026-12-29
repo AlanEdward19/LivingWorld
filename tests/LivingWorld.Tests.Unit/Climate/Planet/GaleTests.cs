@@ -262,6 +262,7 @@ public sealed class GaleTests
         Assert.NotEqual(first, Assert.Single(members, n => !Gales.Shelters(v.World, n, now)));
         v.World.Crime!.Court!.Custody.Clear();
         var goes = Assert.Single(members, n => !Gales.Shelters(v.World, n, now));
+        if (goes.CurrentAction == ActionType.Sleep) goes.SetCurrentActionAtMs(ActionType.Idle, v.World.CurrentDate.TotalMilliseconds); // #149: no inverno o turno já acabou e ele cochila; aqui se prova a saída, não o sono
         bool left = false;
         for (int m = 0; m < 120 && !left; m++)
         {
@@ -394,12 +395,14 @@ public sealed class GaleTests
         v.Clock.Run(v.World, 1);
         if (from == 9) Assert.True(working >= 5 && InTheOpen(v.World) >= 5, $"na rua a três horas: {working}; a duas: {InTheOpen(v.World)}");
         v.Clock.Run(v.World, 1);
-        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede)
+        // na rua, só quem está à beira de morrer de fome ou de sede (na vila da madrugada, uma pessoa sozinha com sede) e quem já corre para o abrigo da ponta do campo
         var exposed = v.World.AliveNpcIndex.Alive.Where(n => Gales.InTheOpen(v.World, n)).ToList();
-        Assert.DoesNotContain(exposed, n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours));
+        Assert.All(exposed.Where(n => Gales.Shelters(v.World, n, v.World.CurrentDate.TotalHours)), n => Assert.Equal(ActionType.Travel, n.CurrentAction));
         Assert.True(exposed.Count <= 1, $"{exposed.Count} na rua");
         v.Clock.Run(v.World, 1);
         Assert.Equal(arrives, v.World.CurrentDate.TotalHours);
+        // e o vendaval não encontra na rua ninguém que se guarde
+        Assert.DoesNotContain(v.World.AliveNpcIndex.Alive, n => Gales.InTheOpen(v.World, n) && Gales.Shelters(v.World, n, arrives));
         Assert.Equal($"{Math.Round(v.Wind * 10)}|{exposed.Count}", Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.GaleBegan).Payload);
 
         v.Clock.Run(v.World, v.End - arrives);

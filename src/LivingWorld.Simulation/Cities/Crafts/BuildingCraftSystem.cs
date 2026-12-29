@@ -138,7 +138,7 @@ public sealed class BuildingCraftSystem : ISimulationSystem
             if (npc.City != city.Id) continue;
             culture ??= npc.Culture;
             double own = 0;
-            foreach (var value in npc.Skills.Values.Values) own = Math.Max(own, value);
+            own = Math.Max(own, npc.Skills.Best());
             for (int level = 1; level <= rules.Levels && own >= BuildingCraft.SkillFor(world, rules, level); level++) masters[level]++;
         }
         if (culture is not { } people) return;

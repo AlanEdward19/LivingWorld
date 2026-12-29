@@ -359,6 +359,37 @@ public class Faith305Tests
         Assert.Equal(blesses, Illness.CaseOf(world, rafael)!.EasedMs > 0);
     }
 
+    /// <summary>O pedido encontra quem benze com a bênção anterior vencida e ainda não assentada: assentá-la gasta o dom no meio da procura. O segundo ouve que o dom descansa, e a procura segue.</summary>
+    [Fact]
+    public void Asking_who_has_just_finished_blessing_another_settles_that_one_first()
+    {
+        int settled = 0;
+        for (int hours = 24; hours < 36; hours++) // o sorteio da vontade é por doença
+        {
+            var (world, _, _, _, marina, rafael) = Couple(body: false, startHour: 10);
+            var paulo = Who(world, "Paulo");
+            foreach (var sick in new[] { paulo, rafael }) Assert.True(Illness.Introduce(world, sick, "cold", Now(world) - hours * HourMs));
+            for (int i = 0; i < 5; i++) FaithMechanic.Practiced(world, rafael, "relief", Now(world));
+            foreach (var npc in new[] { marina, paulo, rafael }) npc.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+            Beside(paulo, marina, 0);
+            if (SocialInteractions.Start(world, Ctx(world), marina, paulo, "bless") is not { IsSuccess: true, Value.Accepted: true }) continue;
+            foreach (var npc in new[] { marina, paulo }) // o prazo chega agora, e o evento dela ainda não correu
+            {
+                npc.SetBodyTask(npc.BodyTask! with { UntilMs = Now(world) });
+                npc.Step(Now(world), 0, Now(world));
+            }
+
+            Assert.True(marina.BodyTask!.Doing);
+            Beside(rafael, marina, 0);
+            Assert.False(SocialGifts.TryInitiate(world, Ctx(world), rafael, SocialInteractions.CatalogOf(world)!, Now(world)));
+            if (Illness.CaseOf(world, paulo)!.EasedMs == 0) continue; // o Rafael não quis pedir desta vez
+            settled++;
+            Assert.Equal(0, Illness.CaseOf(world, rafael)!.EasedMs);
+        }
+
+        Assert.True(settled > 0, "nenhum pedido chegou a assentar a bênção anterior");
+    }
+
     /// <summary>Quem vai doente pedir a bênção vai embora com ela: não faz sala na casa dos outros, e a conversa de visita nem começa.</summary>
     [Fact]
     public void Who_went_sick_for_the_blessing_leaves_as_soon_as_it_is_given()

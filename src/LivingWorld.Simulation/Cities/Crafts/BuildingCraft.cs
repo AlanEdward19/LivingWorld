@@ -32,7 +32,7 @@ internal static class BuildingCraft
         double best = -1;
         foreach (var npc in world.AliveNpcIndex.Alive)
             if (npc.IsAlive && npc.City == city)
-                foreach (var value in npc.Skills.Values.Values) best = Math.Max(best, value);
+                best = Math.Max(best, npc.Skills.Best());
         return best;
     }
 

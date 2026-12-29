@@ -47,13 +47,13 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "a4635153ff9a630a9b829aa085d0f031999eaf165daa1d962d4d7ccb8dddf7c3", "462cf3b63899e634d838593065d78b4c0473c972520e49edae207b2904d1a0d4")]
+    [InlineData(1UL, "220f838ce89e5f1a30fe146d4db9fe08b96ed298ffc5302ed4e8635194da70f0", "533718be95243d582b2fe0456d1e82c367d1e2fd5361e2f6dc4f3b26634e2d04")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #175: canônico e volátil regravados de propósito: as regras da tecnologia por cidade saíram do estado e entraram as de calçar (`PavingRules`); a vida da vila é a mesma
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "c92d8fe61720d6823df9f3fb08d052c338e5038c588e252d5f835a4c3eda8cf9", "ec88ccef516a81164aa126c8304c1f515dbb45c836422c0847bebc0f7e68f0d8")]
+    [InlineData(2UL, "c4db2b9fc512a2079eb5b4068368ece4b343614154971efee922a35baed01801", "6cc11ad096b084d2f7fcf2499c6400dd91d5e3e8b8f9e2a48f1aa0ab0f1d6483")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -91,8 +91,10 @@ public class OptimizationEquivalenceTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenHouses = null, Crafts = null, CityVisits = null } }); // #186, #218 e #204 também
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenHouses = null, Crafts = null, CityVisits = null } }, // #186, #218 e #204 também
+            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
         clock.Run(world, 90 * 24);
+        LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);
 
         Assert.Equal(canonical, OldSaves.HashWithOldTechnology(world));
         Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));

@@ -89,7 +89,7 @@ public sealed class GroundLedger
     private byte[] _surface = [];
     private byte[] _paving = [];
     private short[] _condition = [];
-    private readonly Dictionary<long, int> _trips = [];
+    private readonly TripTable _trips = new();
     private List<GroundCellRow>? _pendingRows;
 
     public GroundLedger() { }
@@ -192,11 +192,11 @@ public sealed class GroundLedger
 
     public List<GroundTripRow> Trips
     {
-        get => [.. _trips.OrderBy(t => t.Key).Select(t => new GroundTripRow { Key = t.Key, Count = t.Value })];
+        get => [.. _trips.Sorted().Select(t => new GroundTripRow { Key = t.Key, Count = t.Count })];
         set
         {
             _trips.Clear();
-            foreach (var row in value) _trips[row.Key] = row.Count;
+            foreach (var row in value) _trips.Add(row.Key, row.Count);
         }
     }
 
@@ -258,7 +258,7 @@ public sealed class GroundLedger
         int a = IndexOf(from), b = IndexOf(to);
         if (a < 0 || b < 0 || a == b) return;
         long key = ((long)a << 32) | (uint)b;
-        _trips[key] = _trips.GetValueOrDefault(key) + 1;
+        _trips.Add(key, 1);
     }
 
     /// <summary>AD-179: <paramref name="count"/> viagens do mesmo par (o mês típico da história da vila).</summary>
@@ -267,7 +267,7 @@ public sealed class GroundLedger
         int a = IndexOf(from), b = IndexOf(to);
         if (a < 0 || b < 0 || a == b || count <= 0) return;
         long key = ((long)a << 32) | (uint)b;
-        _trips[key] = _trips.GetValueOrDefault(key) + count;
+        _trips.Add(key, count);
     }
 
     internal int PendingTripPairs => _trips.Count;
@@ -276,7 +276,7 @@ public sealed class GroundLedger
     internal List<(int From, int To, int Count)> DrainTrips()
     {
         var list = new List<(int, int, int)>(_trips.Count);
-        foreach (var (key, count) in _trips.OrderBy(t => t.Key))
+        foreach (var (key, count) in _trips.Sorted())
             list.Add(((int)(key >> 32), (int)(key & 0xFFFFFFFF), count));
         _trips.Clear();
         return list;

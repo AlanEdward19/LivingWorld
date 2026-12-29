@@ -35,11 +35,14 @@ public sealed class NeedsDecaySystem : ISimulationSystem
         foreach (var npc in _alive)
         {
             if (!npc.IsAlive) continue;
-            HandleStarvation(world, ctx, npc, rules, now);
-            if (!npc.IsAlive) continue;
-            HandleDehydration(world, ctx, npc, rules, now);
-            if (!npc.IsAlive) continue;
-            HandleExhaustion(world, ctx, npc, rules, now);
+            if (!npc.BodyHolds(now)) // #147 (custo): quase sempre nada zerou nem pode ter zerado
+            {
+                HandleStarvation(world, ctx, npc, rules, now);
+                if (!npc.IsAlive) continue;
+                HandleDehydration(world, ctx, npc, rules, now);
+                if (!npc.IsAlive) continue;
+                HandleExhaustion(world, ctx, npc, rules, now);
+            }
             if (npc.ExtraNeeds is not null)
             {
                 LivingWorld.Simulation.Objects.HomeLife.Hourly(world, npc, world.CurrentDate.TotalMilliseconds); // #255: o que a necessidade baixa do catálogo faz

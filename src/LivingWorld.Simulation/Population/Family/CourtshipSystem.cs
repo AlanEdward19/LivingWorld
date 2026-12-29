@@ -444,7 +444,8 @@ public sealed class CourtshipSystem : ISimulationSystem
     /// (escolha precipitada).</summary>
     internal static double ThresholdOf(WorldState world, Npc npc)
     {
-        double threshold = world.FamilyRules.CourtshipThreshold;
+        double threshold = world.FamilyRules.CourtshipThreshold
+            / LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Push(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Family); // #148: quem quer casar pede menos do par
         var rules = Endocrine.Rules(world);
         if (!rules.Enabled || rules.PrecipitousCourtship <= 0) return threshold;
         return threshold * (1 - rules.PrecipitousCourtship * Endocrine.AdolescentDrive(world, npc, world.CurrentDate.TotalHours));
@@ -602,7 +603,8 @@ public sealed class CourtshipSystem : ISimulationSystem
         npc.IsAlive
         && npc.ControllerId is null // #923: cortejar e aceitar corte são de quem conduz
         && IsAdult(npc, lifeStageRules, now)
-        && MayCourt(npc, world, now);
+        && MayCourt(npc, world, now)
+        && !LivingWorld.Simulation.Cognition.Aspirations.Aspirations.PutsOffMarriage(world, npc); // #148
 
     private static bool IsCandidateEligible(Npc npc, WorldState world, LifeStageRules lifeStageRules, WorldDate now) =>
         IsSeekerEligible(npc, world, lifeStageRules, now);

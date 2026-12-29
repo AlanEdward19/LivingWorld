@@ -76,6 +76,9 @@ O número é **identidade**, não ordem. Só a trilha núcleo é sequencial.
 - **A Fase 9 não desliza.** Ela não fecha objetivo, mas fixa o teto de custo (tempo por
   NPC-tick e bytes por NPC vivo) que toda fase seguinte gasta. Adiar é pagar o mesmo
   trabalho depois, sobre o dobro de sistemas.
+  **Teto vigente (decisão do dono, 2026-12-28, #158):** o custo por sistema gravado em
+  `tests/baselines/system-costs.json`, que só desce. Equivale a 2,0–2,6 µs por NPC-tick a 1.000 NPCs e
+  2,8–3,8 µs a 5.000. O alvo de ≤ 0,05 µs era de antes dos sistemas de realismo e não vale como critério.
 - **Ordem decidida (2026-10-14, #66): 21 → 22 → 23, depois 18, 27, 17/19/20.** Fora dessa ordem exige nova decisão.
 - **Status `spec` significa bloqueada.** Fases 17–27 têm objetivo, tasks e intenção de
   critério, mas os critérios finais só são escritos sob `rules/eval-criteria.md` quando a

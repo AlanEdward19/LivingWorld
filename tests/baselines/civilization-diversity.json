@@ -4,13 +4,13 @@
   "Seeds": 20,
   "GateYears": 10,
   "Gate": {
-    "Index": 0.17488561908587702,
+    "Index": 0.18337307847249645,
     "ByMetric": {
       "cities_active": 0,
-      "gini": 0.1754850411687121,
-      "population": 0.11977712451261356,
-      "technologies": 0.424578191891211,
-      "treasury_per_capita": 0.15458773785684835
+      "gini": 0.17285532224624467,
+      "population": 0.12832382650755447,
+      "technologies": 0.45853658536585323,
+      "treasury_per_capita": 0.15714965824283003
     }
   },
   "Reference": {
@@ -19,13 +19,13 @@
     "Seeds": 20,
     "Years": 300,
     "Diversity": {
-      "Index": 0.2708995738226926,
+      "Index": 0.2676796564154208,
       "ByMetric": {
         "cities_active": 0,
-        "gini": 0.07426582305085104,
-        "population": 0.22046905396996935,
+        "gini": 0.07527261445593375,
+        "population": 0.2158127329859106,
         "technologies": 0.025451533158090414,
-        "treasury_per_capita": 1.0343114589345521
+        "treasury_per_capita": 1.0218614014771694
       }
     }
   }
