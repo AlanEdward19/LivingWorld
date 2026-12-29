@@ -115,7 +115,7 @@ static func edge(from: float, to: float) -> float:
 	for rung in RUNGS:
 		var line: float = rung[2]
 		if from < line and to >= line:
-			return line - EDGE
+			return maxf(from, line - EDGE) # já encostado nela, fica onde está
 		if from >= line and to < line:
 			out = line
 	return out

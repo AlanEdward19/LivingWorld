@@ -15,7 +15,7 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 | Ir ao lugar de um acontecimento | clique nele, ou N |
 
 **O zoom (#1376, `zoom_feel.gd`).** Um clique muda a altura em 1,18 vez em toda escala, do mapa ao multiverso; girar depressa acelera até 2,5 vezes. Na beira de uma escala a câmera para e pede mais um pouco, e um gesto só nunca passa de uma. Sensibilidade em Opções > Controles.
-Trocar de alvo só acontece onde não é preciso subir: aproximar nunca afasta. "Altura da vista" é a de verdade (`model.real_height`), sem a compressão das órbitas.
+O foco só vira o que está sob o ponteiro quando a descida passa pela escala da troca (sistema, estrelas): em nenhum quadro aproximar afasta. Entre universos a troca só parte do topo; mais abaixo, clique na bolha. "Altura da vista" é a de verdade (`model.real_height`), sem a compressão das órbitas.
 **Só quem observa chega aqui hoje.** Com um personagem conduzido a vista não abre; o acesso, o pouso e a descoberta são a #1377. Já está preparado: a volta é a `cosmos_host.stands_on()` (hoje, sempre o planeta do mapa), com a casa em outro corpo como segundo botão, e a ficha de quem conduz é uma lista do que se pode dizer (`cosmos_naked_eye.gd`: nome, cor, brilho, tamanho no céu).
 
 ## O que alimenta a tela

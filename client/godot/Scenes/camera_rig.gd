@@ -190,6 +190,7 @@ var _zoom_goal := 22.0 ## alvo do zoom suave (roda do mouse); `zoom_by` vai dire
 var feel := ZoomFeel.new() ## #1376: a mesma mão segue na vista do espaço: um gesto só não vai da cidade ao planeta
 var _zoom_pull := Vector3.ZERO ## #1376: quanto o meio da vista anda por unidade de zoom, para o chão sob o ponteiro ficar no lugar
 var _map_cells := 0
+var covered: Callable ## #1376: há uma janela aberta por cima? (o gatilho segurado ao abri-la não segue mexendo no mapa)
 var _pad_in := 0.0 ## gatilhos do controle: aproximar e afastar
 var _pad_out := 0.0
 var _goal := Vector3.ZERO
@@ -919,6 +920,8 @@ func _process(delta: float) -> void:
 	step_shake(delta)
 	if shake_amount > 0.0 and following == null and mode != ISO:
 		_apply()
+	if (_pad_out > 0.0 or _pad_in > 0.0) and covered.is_valid() and covered.call():
+		let_go()
 	var pad := ZoomFeel.pad_clicks(_pad_out, _pad_in, delta)
 	if pad != 0.0 and mode == ISO:
 		wheel(pad)

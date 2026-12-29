@@ -384,13 +384,13 @@ func visit(cell: Vector2i) -> void:
 		go_home() # o mapa ainda está à vista: a câmera dele já sabe aonde ir, e desliza no pouso
 
 
-func _travel_to(place: Dictionary, level: float, by_hand := false) -> void:
+func _travel_to(place: Dictionary, level: float) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	tracking = {}
 	if data.systems.get(place.system, {}).get("bodies", {}).has(place.body):
 		data.load_planet(place.body, now_ms)
-	camera.travel({"universe": place.universe, "system": place.system, "body": place.body, "level": level, "hand": by_hand})
+	camera.travel({"universe": place.universe, "system": place.system, "body": place.body, "level": level})
 
 
 ## Do menor ao maior: [[nome, degrau da escada], …]; o degrau de agora é `Scale.rung(camera.level)`.
@@ -701,21 +701,34 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 	if is_finite(line) and not feel.may_pass(clicks):
 		to = line
 		hud.say("Continue para ver: %s" % Scale.RUNGS[clampi(Scale.rung(line) + (1 if clicks > 0.0 else -1), 0, Scale.RUNGS.size() - 1)][3])
-	var under := _under(at) if clicks < 0.0 and at.is_finite() and not camera.route.get("hand", false) else {}
+	var toward := _toward(at) if clicks < 0.0 else {}
+	if clicks < 0.0 and at.is_finite():
+		_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
+	camera.zoom_to(to, toward)
+	if clicks < 0.0 and toward.is_empty() and to < camera.floor_level() and model.at_home():
+		hud.say(Hud.Card.NakedEye.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
+
+
+var _aimed_at := Vector2.INF ## o ponteiro quando o alvo de `camera.aim` foi escolhido
+
+
+## Para onde a roda aproxima: o que está sob o ponteiro ou, com ele parado enquanto a vista anda, o que estava quando o gesto começou.
+func _toward(at: Vector2) -> Dictionary:
+	if not at.is_finite() or not camera.aim.is_empty() and at.distance_to(_aimed_at) <= DRAG_PX: # parado, segue valendo: outra coisa pode passar por baixo
+		return camera.aim
+	var under := _under(at)
 	if not under.is_empty():
-		_travel_to(under, to, true)
-	elif camera.route.get("hand", false) and clicks < 0.0:
-		camera.route.level = to
-	else:
-		if clicks < 0.0 and at.is_finite():
-			_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
-		camera.zoom_to(to)
-		if clicks < 0.0 and to < camera.floor_level() and model.at_home():
-			hud.say(Hud.Card.NakedEye.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
+		_aimed_at = at
+		spot = Vector2i(-1, -1)
+		tracking = {}
+		data.unreachable.erase(under.system)
+		if data.systems.get(under.system, {}).get("bodies", {}).has(under.body):
+			data.load_planet(under.body, now_ms)
+	return under
 
 
-## O outro corpo, a outra estrela ou o outro universo sob o ponteiro. Só se troca de um ao outro numa escala certa (ADR-0074, 6); abaixo dela
-## seria preciso subir, e aproximar nunca afasta: aí a roda segue no que está em foco, e o clique leva ao outro.
+## O outro corpo, a outra estrela ou o outro universo sob o ponteiro. Só se troca de um ao outro numa escala certa; abaixo dela seria preciso
+## subir, e aproximar nunca afasta: aí a roda segue no que está em foco, e o clique leva ao outro.
 func _under(at: Vector2) -> Dictionary:
 	if camera.level < Scale.SYSTEM:
 		return {}
@@ -733,18 +746,9 @@ func _under(at: Vector2) -> Dictionary:
 				to = {"universe": model.universe_id, "system": what.id, "body": place.body if what.id == place.system else ""}
 		"universe":
 			to = {"universe": what.id, "system": place.system, "body": place.body}
-	if to.is_empty() or at_place(to) or camera.level < _switch_level(to):
+	if to.is_empty() or at_place(to) or camera.level < camera.switch_level(to):
 		return {}
-	if what.kind == "star":
-		data.unreachable.erase(what.id)
 	return to
-
-
-## Em que nível se troca o foco de agora por `to`.
-func _switch_level(to: Dictionary) -> float:
-	if to.universe != model.universe_id:
-		return Scale.MULTIVERSE
-	return Scale.STARS if to.system != model.system_id else Scale.SYSTEM
 
 
 ## Com o ponteiro sobre o globo em foco, ele vira um pouco para que aquele lado venha ao meio: `share` do caminho.
@@ -762,6 +766,9 @@ var _pad := {} ## eixo do controle -> valor
 
 func _step_pad(delta: float) -> void:
 	if _pad.is_empty():
+		return
+	if host.busy(): # uma janela abriu com o gatilho apertado
+		_pad.clear()
 		return
 	var pull := Feel.pad_clicks(_pad.get(JOY_AXIS_TRIGGER_LEFT, 0.0), _pad.get(JOY_AXIS_TRIGGER_RIGHT, 0.0), delta)
 	if pull != 0.0:

@@ -153,6 +153,18 @@ func test_start_and_select_stay_with_the_game() -> void:
 	eq(app.cosmos.view.camera.goal, before, "com o menu aberto o gatilho não mexe no espaço")
 	app.pause_menu.close()
 	await tree.process_frame
+	tree.root.push_input(pull.duplicate()) # agora o gatilho já vem apertado quando o menu abre
+	tree.root.push_input(_pad_button(JOY_BUTTON_START))
+	await tree.process_frame
+	check(app.pause_menu.is_open(), "o menu abriu de novo")
+	before = app.cosmos.view.camera.goal
+	app.cosmos.view.step(0.5)
+	eq(app.cosmos.view.camera.goal, before, "o gatilho segurado não segue mexendo atrás do menu")
+	app.rig._pad_out = 1.0
+	app.rig._process(0.1)
+	eq(app.rig._pad_out, 0.0, "nem no mapa")
+	app.pause_menu.close()
+	await tree.process_frame
 	tree.root.push_input(_pad_button(JOY_BUTTON_BACK))
 	check(not app.cosmos.view.camera.travelling(), "Select é o menu ☰, não a volta")
 	await _drop(app)
@@ -325,6 +337,7 @@ func test_zooming_in_goes_to_what_is_under_the_pointer() -> void:
 	v._button(_wheel(v.bodies.on_screen["home_p4"].at, false))
 	for i in 60:
 		_now[0] += 1.0
+		v.step(Kit.DT)
 		v._button(_wheel(Vector2(2.0, 2.0), false))
 	_go(v)
 	eq(v.model.body_id, "home_p4", "o planeta sob o ponteiro, e não o último clicado")
@@ -342,39 +355,108 @@ func test_zooming_in_goes_to_what_is_under_the_pointer() -> void:
 	await _drop(v)
 
 
-## Aproximar nunca afasta, esteja o que estiver sob o ponteiro.
-func test_a_click_in_never_raises_the_height() -> void:
+func _tall(v: Node) -> float:
+	return v.model.real_height(v.camera.height, v.camera.level)
+
+
+## Tudo o que está sob algum ponto da tela agora: um de cada tipo (corpo, lua, estrela, universo, marcador), o mais perto do meio, e o vazio.
+func _targets(v: Node) -> Dictionary:
+	var out := {"vazio": Vector2(2.0, 2.0)}
+	if v.hud.marker_box.has_area():
+		out["marcador"] = v.hud.marker_box.get_center()
+	var best := {}
+	for group in [v.bodies.on_screen, v.heavens.seen, v.multiverse.seen]:
+		for id in group:
+			if group[id].show < 0.25 or not Rect2(Vector2.ZERO, v.hud.size).has_point(group[id].at) or id == v.model.body_id:
+				continue
+			var kind := "estrela" if group == v.heavens.seen else ("universo" if group == v.multiverse.seen else "corpo")
+			if kind == "corpo" and v.model.system.bodies.has(id) and v.model.body(id).kind == "moon":
+				kind = "lua"
+			var far: float = group[id].at.distance_to(v.hud.size * 0.5)
+			if far < best.get(kind, INF):
+				best[kind] = far
+				out[kind] = group[id].at
+	return out
+
+
+## Um gesto a partir de um nível: em todo quadro a altura anda para o lado pedido, e nunca passa da pedida.
+func _gesture(v: Node, level: float, body: String, what: String, at: Vector2, clicks: int, out: bool) -> void:
+	Kit.put(v, level, body)
+	_now[0] += 5.0
+	var start := _tall(v)
+	for i in clicks:
+		_now[0] += 0.05
+		v._button(_wheel(at, out))
+	var asked: float = v.model.real_height(v.model.scale.height(v.camera.goal), v.camera.goal)
+	var last := start
+	var wrong := ""
+	for i in 700:
+		var focus := [v.model.universe_id, v.model.system_id, v.model.body_id]
+		var drawn: float = v.camera.height
+		v.step(Kit.DT)
+		var now := _tall(v)
+		var same: bool = focus == [v.model.universe_id, v.model.system_id, v.model.body_id]
+		if (now - last) * (1.0 if out else -1.0) < -last * 1e-4 or same and (v.camera.height - drawn) * (1.0 if out else -1.0) < -drawn * 1e-4:
+			wrong = "quadro %d anda para trás (%.5f -> %.5f do começo)" % [i, last / start, now / start]
+		elif (now > asked * 1.001 if out else now < asked * 0.999):
+			wrong = "quadro %d passa do pedido (%.5f, pedido %.5f)" % [i, now / start, asked / start]
+		last = now
+		if wrong != "" or v.camera.level == v.camera.goal and v.camera.route.is_empty():
+			break
+	check(wrong == "" and absf(last / asked - 1.0) < 0.002, "nível %.2f, foco %s, sobre %s, %d cliques %s: %s" % [level, body, what, clicks, "para fora" if out else "para dentro", wrong if wrong != "" else "parou em %.4f do pedido" % (last / asked)])
+
+
+func _sweep(bodies: Array, step: float, clicks: Array) -> void:
 	var v = await _view()
-	var swapped := 0
-	for level in [1.35, 1.4, 1.5, 1.6, 1.65, 1.9, 2.0, 2.1, 2.26, 2.35, 2.45, 2.5, 2.6, 2.9, 3.5, 4.0]:
-		Kit.put(v, level, "home_p3")
-		var spots := {}
-		for group in [v.bodies.on_screen, v.heavens.seen, v.multiverse.seen]:
-			for id in group:
-				if group[id].show >= 0.25 and Rect2(Vector2.ZERO, v.hud.size).has_point(group[id].at):
-					spots[id] = group[id].at
-		if v.hud.marker_box.has_area():
-			spots["marcador"] = v.hud.marker_box.get_center()
-		for id in spots.keys().slice(0, 14):
-			Kit.put(v, level, "home_p3")
-			_now[0] += 5.0
-			var start: float = v.model.real_height(v.camera.height, v.camera.level)
-			v._button(_wheel(spots[id], false))
-			var top := start
-			for i in 240:
+	var met := {}
+	for body in bodies:
+		Kit.put(v, 1.0, body)
+		var level: float = maxf(0.0, ceilf(v.camera.floor_level() / step) * step)
+		while level <= 4.0001:
+			Kit.put(v, minf(level, 4.0), body)
+			var targets := _targets(v)
+			for what in targets:
+				met[what] = true
+				for many in clicks:
+					_gesture(v, minf(level, 4.0), body, what, targets[what], many, false)
+			for many in clicks:
+				_gesture(v, minf(level, 4.0), body, "vazio", targets.vazio, many, true)
+			level += step
+	for kind in ["corpo", "lua", "estrela", "universo", "marcador", "vazio"]:
+		check(met.has(kind) or bodies.size() == 1, "a varredura passou por %s" % kind)
+	await _drop(v)
+
+
+## Aproximar nunca afasta e afastar nunca aproxima, quadro a quadro, de ponta a ponta, esteja o que estiver sob o ponteiro.
+func test_no_frame_of_a_click_goes_the_other_way() -> void:
+	await _sweep(["home_p3", "home_p6"], 0.05, [1])
+
+
+func test_no_frame_of_a_long_spin_goes_the_other_way() -> void:
+	await _sweep(["home_p4", "home_p5_m1"], 0.2, [9])
+
+
+## Passando pelo nível da troca o foco vira o que estava sob o ponteiro, venha de onde vier.
+func test_the_target_under_the_pointer_becomes_the_focus_on_the_way_down() -> void:
+	var v = await _view()
+	for case in [[2.2, v.bodies, "on_screen", "home_p4", 2.0], [2.62, v.heavens, "seen", "s-hole", 2.5]]:
+		Kit.put(v, case[0], "home_p6")
+		var seen: Dictionary = case[1].get(case[2])
+		check(seen.has(case[3]), "%s está na tela" % case[3])
+		if not seen.has(case[3]):
+			continue
+		var at: Vector2 = seen[case[3]].at
+		for i in 40:
+			_now[0] += 1.0
+			v._button(_wheel(at, false))
+			for f in 25:
 				v.step(Kit.DT)
-				top = maxf(top, v.model.real_height(v.camera.height, v.camera.level))
-			swapped += 1 if v.model.body_id != "home_p3" else 0
-			check(top <= start * 1.001, "nível %.2f, sobre %s: a altura foi a %.2f vezes" % [level, id, top / start])
-			if level != 1.35: # na beira da escala, o primeiro clique só pede mais um
-				check(v.camera.level < level, "nível %.2f, sobre %s: e desceu" % [level, id])
-	check(swapped > 3, "e onde a escala permite, troca de alvo (%d)" % swapped)
-	var last := 0.0
-	for i in 400:
-		Kit.put(v, i * 0.01, "home_p3")
-		var tall: float = v.model.real_height(v.camera.height, v.camera.level)
-		check(tall > last, "a altura escrita na tela só cresce com o nível (%.2f)" % (i * 0.01))
-		last = tall
+				await tree.process_frame if i % 8 == 0 and f == 0 else null
+			var there: bool = case[3] in [v.model.body_id, v.model.system_id]
+			check(there or v.camera.level >= case[4], "nível %.2f: não passa da troca com o foco velho" % v.camera.level)
+			if there:
+				break
+		check(case[3] in [v.model.body_id, v.model.system_id], "%s vira o foco" % case[3])
 	await _drop(v)
 
 
