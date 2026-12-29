@@ -468,7 +468,8 @@ public sealed class ImpactSystem : ISimulationSystem
     {
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long started)
             || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
-        if (kind == "land") Impacts.Land(world, ctx, npc, started);
+        if (kind == HighSpeed.TripEvent && rest is [var what]) HighSpeed.OnTrip(world, ctx, npc, started, what); // #1361
+        else if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);
         else if (kind == "help" && rest is [var aid] && long.TryParse(aid, out long helperId) && world.FindNpc(new NpcId(helperId)) is { IsAlive: true } helper)
             Impacts.Help(world, ctx, npc, started, helper, evt.TargetMs);

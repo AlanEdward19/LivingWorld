@@ -246,6 +246,9 @@ public class HighSpeedTests
         Assert.False(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
         Assert.DoesNotContain(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
         a.Service.Walk(a.World, "alan", 1000, 0, run: false);
+        a.Fast(3000); // #1361: largou a corrida: freia, e só então é gente de novo
+        Place(a.World, a.Hero, start);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: false);
         Assert.True(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
         Assert.Contains(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
 
@@ -378,6 +381,7 @@ public class HighSpeedTests
             var a = Arena(runner ? null : Power("corredor", "\"attribute.strength:1.1\"", mode: "Passive"), new FastBodyRules { WeakHunger = 40, QuickHands = quick });
             Feed(a, hunger);
             long now = a.World.CurrentDate.TotalMilliseconds;
+            a.Service.Walk(a.World, "alan", 1000, 0, run: true); // #1361: só com o poder em uso
             Assert.True(PlayerCombat.Guard(a.World, a.Hero, CombatGuard.Block).IsSuccess);
             PlayerCombat.Strike(a.World, a.Ctx, a.Hero, a.Other);
             return (a.Hero.Combat!.StrikeReadyAtMs - now, a.Hero.Combat.GuardReadyAtMs - now);
@@ -387,6 +391,23 @@ public class HighSpeedTests
         Assert.True(common.Wait >= least * fed.Wait && common.Guard >= least * fed.Guard, $"comum {common}, corredor {fed}");
         Assert.Equal(quick, weak.Wait > fed.Wait && fed.Wait < common.Wait);
         if (!quick) Assert.Equal(common, fed);
+    }
+
+    [Fact]
+    public void Quick_hands_cost_hunger_and_only_come_with_the_power_in_use()
+    {
+        (long Wait, double Hunger) Blow(bool running, bool quick = true)
+        {
+            var a = Arena(fast: new FastBodyRules { WeakHunger = 40, QuickHands = quick });
+            Feed(a, 90);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            if (running) a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+            PlayerCombat.Strike(a.World, a.Ctx, a.Hero, a.Other);
+            return (a.Hero.Combat!.StrikeReadyAtMs - now, 90 - a.Hero.HungerNeed.ValueAtMs(now));
+        }
+        Assert.Equal(Blow(running: false, quick: false), Blow(running: false)); // parado, sem a forma: as mãos de qualquer um
+        Assert.True(Blow(running: true).Wait * 3 <= Blow(running: false).Wait);
+        Assert.True(Blow(running: true).Hunger > Blow(running: false).Hunger);
     }
 
     [Fact]

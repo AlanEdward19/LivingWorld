@@ -49,6 +49,15 @@ public static partial class PowerMobility
         }
     }
 
+    /// <summary>#1361: a forma que ele veste agora dá corrida por poder?</summary>
+    internal static bool FormRuns(WorldState world, Npc npc)
+    {
+        if (world.CarrierOf(npc.Id) is not { } carrier || PowerEffects.ActiveForm(world, carrier) is not { } form) return false;
+        for (int i = 0; i < form.Effects.Count; i++)
+            if (SprintMechanic.Sprint.TryParse(form.Effects[i], out _)) return true;
+        return false;
+    }
+
     /// <summary>#1361: uma fraqueza age nos poderes dele agora?</summary>
     internal static bool Weakened(WorldState world, Npc npc) => world.CarrierOf(npc.Id)?.Runtime is { WeakenedBy: not null } or { Weakened.Count: > 0 };
 
@@ -156,29 +165,37 @@ public static partial class PowerMobility
         bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
         long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
+        // #1361: quem saiu correndo por poder escolheu o passo na saída: a fome que gasta no caminho não muda a hora da chegada
+        if (world.Players.Fast is { WeakHunger: > 0 } && world.FineTime && npc.CurrentAction == ActionType.Travel && npc.TravelLegTo == to && npc.TravelOrigin == from
+            && npc.TravelLegEndMs > npc.ActionStartedAtMs && !TravelPose.HourlyLeg(npc) && SprintOf(world, npc) is not null) return npc.TravelLegEndMs - npc.ActionStartedAtMs;
         double ms = walk;
         if (!StreetRoutes.Reachable(world, from, to) && FlightPlan(world, npc, from, to) is not null) // #184: a pé não se chega: conta a linha por cima da água
             ms = StreetRoutes.Above(world, from, to).Hours * WorldMillis.PerHour * Math.Max(0.1, BodyMechanic.MovementCostMultiplier(world, npc) * Mobility.LoadFactor(world, npc));
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(Ground(world, from, to).Count - 1);
         double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
-        if (SprintOf(world, npc) is { } sprint && HighSpeed.Careful(world, npc, sprint.Mps) / world.Players.WalkMps is var fast && fast > factor
+        if (SprintOf(world, npc) is { } sprint && HighSpeed.PlanMps(world, npc, sprint.Mps, ms * world.Players.WalkMps / 1000) / world.Players.WalkMps is var fast && fast > factor
             && (sprint.EnergyPerSecond <= 0 || PowerEnergy.NowMilli(world, carrier) >= sprint.EnergyPerSecond * ms / fast)) // ms de corrida × energia/s = milésimos
             factor = fast;
         return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
     }
 
     /// <summary>A chegada paga o que o poder cobra por viajar: os custos do poder de movimento e a corrida longa pelo tempo da ida.</summary>
-    internal static void PayTrip(WorldState world, TickContext ctx, Npc npc, long tripMs)
+    internal static void PayTrip(WorldState world, TickContext ctx, Npc npc, long tripMs, (CellCoord From, CellCoord To)? part = null)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return;
         if (ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) ExtraordinaryLocomotion.TryPayMovementCosts(world, npc, ctx.CurrentTick, ctx);
+        if (world.Players.Fast is null || (part ?? (npc.TravelLegTo is { } end ? (npc.TravelOrigin, end) : null)) is not { } leg || tripMs <= 0) // #1163
+        {
+            PaySprint(world, ctx, npc, tripMs);
+            return;
+        }
+        // #1361: a conta é a do caminho que ele fez, na velocidade em que o fez
+        var cells = TripCells(world, npc, leg.From, leg.To);
+        double meters = (cells.Count - 1) * world.Players.CellM, mps = meters * 1000 / tripMs;
+        if (mps <= world.Players.RunMaxMps) return; // foi como qualquer pessoa
         PaySprint(world, ctx, npc, tripMs);
-        if (world.Players.Fast is null || SprintOf(world, npc) is not { } sprint || tripMs <= 0) return; // #1163
-        double mps = HighSpeed.Careful(world, npc, sprint.Mps), meters = mps * tripMs / 1000;
         HighSpeed.Exert(world, ctx, npc, mps, meters);
-        if (npc.TravelLegTo is not { } to || FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
-        var cells = TripCells(world, npc, npc.TravelOrigin, to);
-        HighSpeed.Passed(world, ctx, npc, cells.Take((int)Math.Ceiling(meters / world.Players.CellM) + 1).ToList(), mps);
+        if (FlightPlan(world, npc, leg.From, leg.To) is null) HighSpeed.Passed(world, ctx, npc, cells, mps);
     }
 
     /// <summary>A altura agora (m) de quem viaja voando: a do ponto do caminho em que está.</summary>

@@ -118,7 +118,7 @@ public static class ObservableProjector
         var body = BodyOf(world, npc, previous?.Body);
         var thrown = LivingWorld.Api.Visual.Catalogs.ThrownVisual.Of(world, npc, previous?.Thrown); // #1191
         bool? blur = LivingWorld.Simulation.Players.HighSpeed.Blurred(world, npc) ? true : null; // #1163
-        string? run = LivingWorld.Simulation.Extraordinary.Mechanics.TrailMechanic.Of(world, npc); // #1361
+        string? run = LivingWorld.Simulation.Players.HighSpeed.Trail(world, npc); // #1361: só de quem corre agora
         if (previous is not null && previous.Blur == blur && previous.Run == run && previous.Mourning == mourning && previous.Combat == combat && ReferenceEquals(previous.Outfit, outfit) && ReferenceEquals(previous.Body, body) && ReferenceEquals(previous.Thrown, thrown) && previous.DominantEmotion == dominant && ReferenceEquals(previous.Emotions, emotions) && ReferenceEquals(previous.Carried, carried)
             && ReferenceEquals(previous.Held, held) && ReferenceEquals(previous.Illness, illness)
             && ReferenceEquals(previous.Pregnancy, pregnancy) && previous.AgeYears == age && previous.HeightCm == heightCm

@@ -107,6 +107,7 @@ public static class PlayerCombat
             {
                 StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body) / HighSpeed.Hands(world, body)),
             });
+        if (rules.CombatOn) HighSpeed.PayHands(world, ctx, body, (body.Combat?.StrikeReadyAtMs ?? now) - now); // #1361
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Senses(world, target, body)) // ADR-0073: quem sente o perigo já se esquiva
         {
             LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Alert(world, target, body, now);
@@ -153,6 +154,7 @@ public static class PlayerCombat
             GuardUntilMs = now + window,
             GuardReadyAtMs = now + (long)Math.Ceiling(rules.GuardCooldownMs / HighSpeed.Hands(world, body)),
         });
+        HighSpeed.PayHands(world, null, body, body.Combat!.GuardReadyAtMs - now); // #1361
         return Result<Unit>.Ok(Unit.Value);
     }
 
