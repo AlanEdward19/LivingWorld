@@ -21,8 +21,20 @@ public class MenuWorldsSustainTests
     public const double StarvationCeilingPerThousand = 1.0;
     public const int Years = 10;
 
+    /// <summary>#1339: a vila de quarenta pessoas tem uns oito nascimentos na década; sozinha, uma em cada catorze fica abaixo do piso por sorte (7 de 100
+    /// sementes). O piso é o mesmo, na soma de 24 vilas; fome e sede são de cada uma.</summary>
+    [Fact]
+    public void The_small_villages_of_the_menu_feed_themselves_for_a_decade()
+    {
+        var villages = new Decade[24];
+        Parallel.For(0, villages.Length, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) },
+            i => villages[i] = Live("vila-pequena", (ulong)(i + 1), MenuWorlds.Load("vila-pequena", (ulong)(i + 1))));
+        Assert.All(villages, FedAndWatered);
+        int before = villages.Sum(v => v.Before), after = villages.Sum(v => v.After);
+        Assert.True(after >= before * PopulationFloor, $"{before} → {after}: {string.Join("; ", villages.Select(v => v.Told))}");
+    }
+
     [Theory]
-    [InlineData("vila-pequena", 7UL)]
     [InlineData("cidade-media", 1UL)]
     [InlineData("grande-metropole", 2UL)]
     public void Menu_world_feeds_itself_for_a_decade(string period, ulong seed) => Sustains(period, seed, MenuWorlds.Load(period, seed));
@@ -39,7 +51,22 @@ public class MenuWorldsSustainTests
         Sustains(period, seed, loaded);
     }
 
+    private sealed record Decade(int Before, int After, double Starvation, int Dehydrated, string Told);
+
     private static void Sustains(string period, ulong seed, (WorldState World, WorldClock Clock) loaded)
+    {
+        var lived = Live(period, seed, loaded);
+        Assert.True(lived.After >= lived.Before * PopulationFloor, lived.Told);
+        FedAndWatered(lived);
+    }
+
+    private static void FedAndWatered(Decade lived)
+    {
+        Assert.True(lived.Starvation <= StarvationCeilingPerThousand, $"{lived.Told}: {lived.Starvation:F2} mortes de fome por mil pessoas-ano");
+        Assert.True(lived.Dehydrated == 0, lived.Told);
+    }
+
+    private static Decade Live(string period, ulong seed, (WorldState World, WorldClock Clock) loaded)
     {
         var (world, baseClock) = loaded;
         var deaths = new Deaths();
@@ -54,9 +81,7 @@ public class MenuWorldsSustainTests
         }
         int pop = world.AliveNpcIndex.Alive.Count;
         double starvation = deaths.Starved * 1000.0 / Math.Max(1, personYears);
-        Assert.True(pop >= pop0 * PopulationFloor, $"{period} seed {seed}: {pop0} → {pop} em {Years} anos ({deaths.Starved} de fome, {deaths.Dehydrated} de sede)");
-        Assert.True(starvation <= StarvationCeilingPerThousand, $"{period} seed {seed}: {starvation:F2} mortes de fome por mil pessoas-ano");
-        Assert.Equal(0, deaths.Dehydrated);
+        return new Decade(pop0, pop, starvation, deaths.Dehydrated, $"{period} seed {seed}: {pop0} → {pop} em {Years} anos ({deaths.Starved} de fome, {deaths.Dehydrated} de sede)");
     }
 
     /// <summary>AD-191: fator de safra de 1 em 50 anos (2% dos anos do menu ficam abaixo de 600).</summary>

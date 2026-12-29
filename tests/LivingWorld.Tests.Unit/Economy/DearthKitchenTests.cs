@@ -169,6 +169,28 @@ public sealed class DearthKitchenTests
         Assert.True(field.SeedReserve >= 2_400, $"{field.SeedReserve}"); // a outra metade é da terra
     }
 
+    /// <summary>#1206: em ano normal o que sobra de semear passa muito da parte da mesa: com e sem ela, o mesmo grão, a mesma gente e o mesmo dinheiro.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void In_a_normal_year_the_part_of_the_table_changes_nothing(ulong seed)
+    {
+        string Lived(double? fast)
+        {
+            var (world, clock) = ScenarioRunner.Create(seed, dearthRules: DearthRules.Default with { Kitchen = new DearthKitchenRules { FastMealsPerMouth = fast } });
+            var told = new List<string>();
+            for (int month = 0; month < 2 * world.Calendar.MonthsPerYear; month++)
+            {
+                clock.Run(world, world.Calendar.HoursPerMonth);
+                told.Add($"{world.AliveNpcIndex.Alive.Count} {Barns(world)} {Seeds(world)} {world.Workplaces.Sum(w => world.FindCropAt(w.Location)?.LastSeedSown ?? 0)} {world.AliveNpcIndex.Alive.Sum(n => n.Wallet.Amount)}");
+            }
+            Assert.Contains(told, t => t.Split(' ')[3] != "0"); // semeou-se no caminho
+            return string.Join('\n', told);
+        }
+        Assert.Equal(Lived(0), Lived(null));
+    }
+
     [Fact]
     public void Who_has_food_at_home_is_not_served()
     {
