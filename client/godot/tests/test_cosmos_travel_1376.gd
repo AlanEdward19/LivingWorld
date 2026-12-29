@@ -517,6 +517,53 @@ func test_the_target_lasts_as_long_as_the_gesture() -> void:
 	await _drop(v)
 
 
+## Uma puxada, um segundo de pausa, outra: o planeta apontado sai de baixo do ponteiro parado e outro passa ali, e a roda ainda chega a ele.
+func test_pauses_of_a_second_still_reach_the_planet() -> void:
+	var v = await _view()
+	var tried := 0
+	var crossed := 0
+	for level in [2.2]:
+		Kit.put(v, level, "home_p3")
+		for id in ["home_p6", "home_p7"]:
+			for f in 90:
+				Kit.put(v, level, "home_p3")
+			if not v.bodies.on_screen.has(id):
+				continue
+			var at: Vector2 = v.bodies.on_screen[id].at
+			if id == "home_p3" or v.pick(at).get("id", "") != id or v._under(at).is_empty():
+				continue
+			tried += 1
+			_now[0] += 5.0
+			for i in 30:
+				if v.model.body_id == id:
+					break
+				_now[0] += 1.0
+				var under: Dictionary = v.pick(at)
+				if i > 0 and under.get("kind", "") == "body" and under.id != id:
+					crossed += 1
+				v._button(_wheel(at, false))
+				eq(v.hovered.get("id", ""), id, "o destaque é o alvo, e não o que passou por baixo")
+				v._unhandled_input(_pan(at, Vector2(1.0, 0.0)))
+				for f in 60:
+					v.step(Kit.DT)
+			eq(v.model.body_id, id, "do nível %.1f, com pausas de 1 s" % level)
+	check(tried == 2 and crossed > 0, "vários planetas (%d), e outro passou por baixo (%d)" % [tried, crossed])
+	Kit.put(v, 2.2, "home_p3")
+	_now[0] += 5.0
+	v._button(_wheel(v.bodies.on_screen["home_p6"].at, false))
+	_now[0] += 1.0
+	v._button(_wheel(v.bodies.on_screen["home_p7"].at, false))
+	eq([v.camera.aim.get("body", ""), v.hovered.get("id", "")], ["home_p7", "home_p7"], "mexeu o ponteiro de verdade: escolhe de novo")
+	await _drop(v)
+
+
+func _pan(at: Vector2, delta: Vector2) -> InputEventPanGesture:
+	var out := InputEventPanGesture.new()
+	out.position = at
+	out.delta = delta
+	return out
+
+
 func test_the_wheel_reaches_another_universe_from_the_top() -> void:
 	var v = await _view()
 	Kit.put(v, Scale.MULTIVERSE, "home_p3")

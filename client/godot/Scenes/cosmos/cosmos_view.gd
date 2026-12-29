@@ -609,7 +609,11 @@ func pick(at: Vector2) -> Dictionary:
 
 
 func hover(at: Vector2) -> void:
-	hovered = pick(at)
+	_mark(pick(at))
+
+
+func _mark(what: Dictionary) -> void:
+	hovered = what
 	if craft != null:
 		craft.chosen = hovered.id if hovered.get("kind", "") == "craft" else ""
 	orbits.chosen = hovered.id if hovered.get("kind", "") == "body" else ""
@@ -689,6 +693,8 @@ func go_level(level: float) -> void:
 ## Zoom pela mão do jogador: desiste da viagem em curso, e da cidade em que ela ia acabar. #1376: a altura muda na mesma proporção em toda
 ## escala; na beira de uma, a câmera para e pede mais um pouco. Aproximar vai ao que está sob o ponteiro (`at`), ou ao que está em foco.
 func zoom(clicks: float, at := Vector2.INF) -> void:
+	if clicks == 0.0: # o touchpad manda também o arrasto só de lado
+		return
 	to_city = ""
 	if clicks > 0.0:
 		spot = Vector2i(-1, -1)
@@ -707,28 +713,38 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 	if clicks < 0.0 and at.is_finite():
 		_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
 	camera.zoom_to(to, toward)
+	if at.is_finite(): # o destaque é o alvo de verdade, mesmo que outra coisa tenha passado para baixo do ponteiro
+		_mark(pick(at) if clicks > 0.0 else (_aimed_what if not toward.is_empty() else {}))
 	if clicks < 0.0 and toward.is_empty() and to < camera.floor_level() and model.at_home():
 		hud.say(Hud.Card.NakedEye.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
 
 
-var _aimed_at := Vector2.INF ## o ponteiro quando o alvo de `camera.aim` foi escolhido
-var _aimed_in := -1 ## e o gesto da roda em que foi (`zoom_feel.gesture`)
+const AIM_S := 1.5 ## com o ponteiro parado, o alvo vale por este tempo entre um giro e outro
+var _aimed_at := Vector2.INF ## onde estava o ponteiro no último giro com alvo
+var _aimed_in := -1 ## o gesto dele (`zoom_feel.gesture`)
+var _aimed_s := -INF ## e a hora
+var _aimed_what := {} ## o alvo de `camera.aim`, como `pick` o disse
 
 
-## Para onde a roda aproxima: o que estava sob o ponteiro no começo do gesto, mesmo que a mão trema ou outra coisa passe por baixo. Num gesto
-## novo escolhe de novo; sem nada embaixo e com o ponteiro parado, segue o de antes. Teclas e gatilhos não têm ponteiro: vão ao que está em foco.
+## Para onde a roda aproxima: o que estava sob o ponteiro no começo do gesto, mesmo que a mão trema ou outra coisa passe por baixo. Com o
+## ponteiro parado vale também para o giro seguinte (AIM_S); depois escolhe de novo e, sem nada embaixo, segue o de antes. Teclas e gatilhos não têm ponteiro: vão ao que está em foco.
 func _toward(at: Vector2) -> Dictionary:
 	if not at.is_finite():
 		return {}
-	var gesture: int = host.zoom_feel().gesture
-	if not camera.aim.is_empty() and gesture == _aimed_in:
-		return camera.aim
-	var under := _under(at)
-	if under.is_empty() and at.distance_to(_aimed_at) <= DRAG_PX:
-		return camera.aim
+	var feel: RefCounted = host.zoom_feel()
+	var now: float = feel.clock.call()
+	var still := at.distance_to(_aimed_at) <= DRAG_PX
+	var kept: bool = not camera.aim.is_empty() and (feel.gesture == _aimed_in or still and now - _aimed_s <= AIM_S)
+	var under: Dictionary = camera.aim if kept else _under(at)
+	if under.is_empty() and still:
+		under = camera.aim
+		kept = true
 	if not under.is_empty():
 		_aimed_at = at
-		_aimed_in = gesture
+		_aimed_in = feel.gesture
+		_aimed_s = now
+	if not kept and not under.is_empty():
+		_aimed_what = pick(at)
 		spot = Vector2i(-1, -1)
 		release_craft()
 		data.unreachable.erase(under.system)
