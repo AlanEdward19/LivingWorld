@@ -16,8 +16,6 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Hearth;
-using LivingWorld.Simulation.Players;
-using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Simulation.Wildlife;
