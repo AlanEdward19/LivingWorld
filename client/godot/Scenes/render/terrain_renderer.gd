@@ -304,6 +304,11 @@ func fit_shore(built: Callable) -> void:
 	_fill_relief()
 
 
+## #1188: os troncos e as pedras em volta da célula (nada enquanto o terreno monta).
+func solid_near(cell: Vector2i) -> Array[Rect2]:
+	return scenery.solid_near(cell) if is_instance_valid(scenery) else [] as Array[Rect2]
+
+
 ## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos triângulos da malha (`Surface.height_in`); NAN
 ## fora das células com relevo (lá o chão é o plano 0). Além da borda do mapa, só onde o rio chega a ela. #308: no mundo com serra o chão
 ## inteiro tem altura: a da encosta, mais o que a margem do rio desce nela; nunca NAN.

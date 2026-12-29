@@ -11,6 +11,7 @@ const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
+const Holding := preload("res://Scenes/npc_holding.gd")
 const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
@@ -38,6 +39,11 @@ var _pelvis: MeshInstance3D
 var _belt: MeshInstance3D
 var _hem: MeshInstance3D
 var _hand_nodes: Array[MeshInstance3D] = []
+var _closed: Array[bool] = [false, false] ## #1188: a mão fechada em volta do que segura
+var _hand_size := 1.0
+var torso_front := 0.1 ## a frente da malha do tronco
+var holding: Holding = null ## #1188: o que as mãos seguram; só de quem segura algo
+var swing := 0.0 ## #1188: o braço do golpe neste quadro (o que a pose pediu, antes de a mão ir à pega)
 var _leg_x := LEG_X ## #454: meia distância entre as pernas (o quadril da mulher é mais largo)
 var _extras: Array[Node3D] = []
 # camadas do quadro (zeradas a cada pose): o gesto e o pulo pedem, a finalização aplica
@@ -175,8 +181,10 @@ func refit(a) -> void:
 		_hem_free = _hem.scale
 	_pelvis.scale = Vector3(float(shape.hip), 1.0, 1.0)
 	_leg_x = float(shape.leg_x)
-	for hand in _hand_nodes:
-		hand.mesh = NpcMesh.hand(float(shape.hand))
+	_hand_size = float(shape.hand)
+	torso_front = a._torso.mesh.get_aabb().end.z
+	for i in 2:
+		_hand_nodes[i].mesh = NpcMesh.fist(_hand_size) if _closed[i] else NpcMesh.hand(_hand_size)
 	_belt.visible = active and bool(style.get("belt", true))
 	_belt.scale = Vector3(a._torso.scale.x, 1.0, a._torso.scale.z * 0.78)
 	var pants: Material = a._shared_mat(a._pants_color)
@@ -311,17 +319,16 @@ func _part(a, parent: Node3D, mesh: Mesh, material: Material, at: Vector3, is_sk
 	return node
 
 
-## Ferramenta e recipiente seguem a MÃO (não o ombro) quando o rig está ligado: dobrar o cotovelo leva a ferramenta junto.
+## O recipiente vai com o tronco e a mão quando o rig está ligado; sem ele, pende do braço.
 func _attach_props(a, to_hands: bool) -> void:
-	if a._tool != null:
-		_move(a._tool, _hands[1] if to_hands else a._arms[1], Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0) if to_hands else Vector3.ZERO)
-	if a._held != null and a.held_pose() in ["", "hold"]: # #47: a peça nas costas ou puxada não vai na mão
-		_move(a._held, _hands[0] if to_hands else a._arms[0], (Vector3(0, -0.09, 0.06) if to_hands else Vector3(0, -0.4, 0.06)) + a._held.get_meta("grip", Vector3.ZERO))
+	if a._held != null and not a.load_shape.is_empty(): # #47: a peça nas costas ou puxada não vai na mão
+		_move(a._held, a._body if to_hands else a._arms[0], Vector3.ZERO if to_hands else Vector3(0, -0.4, 0.06) + a._held.get_meta("grip", Vector3.ZERO))
 
 
-func attach_new_prop(node: Node3D, left: bool) -> void:
+## #1188: a peça na mão é do tronco, e a mão vai até ela (`npc_holding.gd`).
+func attach_new_prop(a, node: Node3D) -> void:
 	if active:
-		_move(node, _hands[0 if left else 1], Vector3(0, -0.09, 0.06) + node.get_meta("grip", Vector3.ZERO) if left else Vector3(0, Pose.UPPER_ARM + Pose.FOREARM, 0))
+		_move(node, a._body, Vector3.ZERO)
 
 
 func _move(node: Node3D, parent: Node3D, at: Vector3) -> void:
@@ -520,11 +527,12 @@ func finalize(a, lying: bool) -> void:
 	var hip_y: float = _hip + a._body.position.y
 	# a coluna gira em torno do quadril, não do chão: a inclinação (passada, reverência, agachar) mantém o tronco sobre as pernas
 	if not lying:
-		var lean := Basis(Vector3.RIGHT, a._body.rotation.x)
+		var lean := Basis.from_euler(Vector3(a._body.rotation.x, a._body.rotation.y, 0.0)) # #1188: inclinado e virado de lado, sem sair de cima das pernas
 		var pivot := Vector3(0, _hip, 0)
 		a._body.position += pivot - lean * pivot
 	var sd := side_x + step_x
 	_pelvis.position = Vector3(sd, hip_y, hip_z)
+	_pelvis.rotation.x = 0.0
 	_hem.position.y = _waist_y
 	var flat: bool = a.flat_now
 	if not lying and a.has_use_boxes: # antes da saia: ela assenta já com o tronco inclinado
@@ -532,6 +540,10 @@ func finalize(a, lying: bool) -> void:
 	if _hem.visible: # sem saia (a calça) nada a assentar
 		_drape_hem(a, lying, flat)
 	_finalize_arms(a)
+	if Holding.needed(a, self): # de mãos vazias, nada a fazer
+		if holding == null:
+			holding = Holding.new()
+		holding.hold(a, self, lying)
 	if lying:
 		return
 	var g := gait
@@ -801,8 +813,26 @@ func rest_elbow(i: int) -> void:
 	_elbows[i].basis = Basis(Vector3.RIGHT, LOOSE_FLEX)
 
 
+func close_hand(i: int, on: bool) -> void:
+	if _closed[i] != on:
+		_closed[i] = on
+		_hand_nodes[i].mesh = NpcMesh.fist(_hand_size) if on else NpcMesh.hand(_hand_size)
+
+
+## #1188: a mão `i` tem algo nela?
+func holds(i: int) -> bool:
+	return holding != null and holding.holds(i)
+
+
+## #1188: os braços ou o tronco mudaram depois da pose (cambalear, poder, corpo solto): o que se segura vai com a mão.
+func settle_held(a) -> void:
+	if holding != null and active:
+		holding.settle(a, self)
+
+
 func _finalize_arms(a) -> void:
 	var inverse: Transform3D = a._body.transform.affine_inverse()
+	swing = a._arms[1].rotation.x
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x

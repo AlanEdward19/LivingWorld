@@ -14,6 +14,7 @@ const TREE_CHANCE := 0.16 ## #241: o motor (PlayerNature.TreeAt) usa o mesmo sor
 const TREE_JITTER := 0.6 ## deslocamento do tronco na célula (±0,3)
 const TRUNK_RADIUS := 0.07 ## a malha do tronco (unidades); a árvore a escala até os metros do motor (#214)
 const TRUNK_HEIGHT := 0.5
+const ROCK_RADIUS := 0.16
 const CROWN_RADIUS := 0.34 ## a malha da copa (cone)
 const CROWN_HEIGHT := 0.9
 const BROADLEAF_SPREAD := 0.3 ## raio da copa da folhosa pela altura (copa de ~0,6 da altura de largura)
@@ -43,6 +44,7 @@ var _base: PackedFloat32Array = PackedFloat32Array() ## #448: a altura onde a co
 var _spread: PackedFloat32Array = PackedFloat32Array() ## #448: o raio da copa de cada árvore (unidades)
 var _chunks: Dictionary = {} ## #448: pedaço de CHUNK×CHUNK células -> índices das árvores nele (o recorte só olha os pedaços perto)
 var _tallest := 0.0
+var _stones: Dictionary = {} ## #1188: célula -> a planta da pedra dela (x/z do mundo)
 const CHUNK := 8
 const CUT_TRUNK_METERS := 1.0 ## #448: a árvore recortada fica com um metro de tronco (como a parede recortada da casa): o lugar dela segue à vista
 var trees_state: Array = [] ## #243: o que o motor diz das árvores tocadas ({x, y, left, capacity, stage}), reaplicado quando o terreno se refaz
@@ -135,6 +137,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 	_cut = {}
 	_chunks = {}
 	_bare = PackedInt32Array()
+	_stones = {}
 	var rocks: Array = []
 	for cell in terrain:
 		if rivers.has(cell):
@@ -162,6 +165,7 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 			crowns.append([made[1], color])
 		elif roll < 0.2:
 			rocks.append(Transform3D(Basis().scaled(Vector3.ONE * (0.6 + cell_hash(cell, 6))), _foot_of(cell, jitter) + Vector3(0, 0.04, 0)))
+			_stones[cell] = _plan(rocks[-1], ROCK_RADIUS)
 	_trunk_raw = trunks.duplicate()
 	_crown_factor = PackedFloat32Array()
 	_crown_factor.resize(trunks.size())
@@ -273,6 +277,25 @@ static func crown_at(full: Transform3D, shown: float) -> Transform3D:
 	var half := CROWN_HEIGHT * 0.5 * full.basis.y.length()
 	var base := full.origin.y - half
 	return Transform3D(full.basis.scaled(Vector3.ONE * s), Vector3(full.origin.x, base + half * s, full.origin.z))
+
+
+## #1188: a planta dos troncos (o toco também) e das pedras em volta da célula, para nada pousar dentro deles. Só olha as nove células.
+func solid_near(cell: Vector2i) -> Array[Rect2]:
+	var out: Array[Rect2] = []
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			var at := cell + Vector2i(dx, dy)
+			var i: int = _tree_index.get(at, -1)
+			if i >= 0 and not _hidden.has(i):
+				out.append(_plan(_trunk_raw[i], TRUNK_RADIUS))
+			elif _stones.has(at):
+				out.append(_stones[at])
+	return out
+
+
+static func _plan(at: Transform3D, radius: float) -> Rect2:
+	var half := Vector2.ONE * radius * at.basis.x.length()
+	return Rect2(Vector2(at.origin.x, at.origin.z) - half, half * 2.0)
 
 
 ## #243: o estado das árvores tocadas, como o motor o diz (`GET /world/trees`: x, y, left, capacity, stage). A árvore inteira segue a regra
@@ -636,7 +659,7 @@ static func _spike(tool: SurfaceTool, from: Vector3, tip: Vector3, thick: float)
 
 func _rock() -> Mesh:
 	var mesh := SphereMesh.new()
-	mesh.radius = 0.16
+	mesh.radius = ROCK_RADIUS
 	mesh.height = 0.22
 	mesh.radial_segments = 6
 	mesh.rings = 3
