@@ -25,3 +25,22 @@ renderer/rendering_method="forward_plus"
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/positional_shadow/soft_shadow_filter_quality=0
 lights_and_shadows/positional_shadow/atlas_size=2048
+
+[shader_globals]
+
+lw_wet={
+"type": "float",
+"value": 0.0
+}
+lw_snow={
+"type": "float",
+"value": 0.0
+}
+lw_cloud={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
+lw_cloud_dark={
+"type": "vec2",
+"value": Vector2(0, 0.38)
+}

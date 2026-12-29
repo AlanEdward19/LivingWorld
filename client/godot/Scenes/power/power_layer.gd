@@ -93,6 +93,9 @@ func flash_scale() -> float:
 
 
 ## O quanto um clarão que estoura (e não dura) aparece.
+var bits := Callable() ## #1320: (ponto, para onde, cor, tamanho): os pedaços que saltam da batida (`render/shards.gd`)
+
+
 func burst_scale() -> float:
 	return 0.25 if calm else 1.0
 

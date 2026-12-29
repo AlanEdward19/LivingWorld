@@ -230,6 +230,7 @@ func _attach(made: Dictionary) -> void:
 	ground_material = made.material
 	water = made.water
 	water.set_far(water_far)
+	water.land = ground_mesh
 	scenery = made.scenery
 	_surface = made.data
 	_blocks = made.blocks

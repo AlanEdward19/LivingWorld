@@ -4,6 +4,8 @@ extends Node3D
 ## de trás continua à vista. **Gruta** (G, ou clique na boca): andar por dentro em primeira pessoa, com uma lamparina, só nas células que o
 ## motor diz que são gruta. É leitura de quem assiste: não move corpo nenhum. Custo zero fechado (nem processa, nem pede nada).
 
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const NumText := preload("res://Scenes/num_text.gd")
 const Strata := preload("res://Scenes/render/strata.gd")
@@ -251,16 +253,16 @@ func explore(index := -1) -> bool:
 	state = CAVE
 	var instance := MeshInstance3D.new()
 	instance.mesh = CaveMesh.build(cells, float(app.relief_view.caveHeightMeters), mouth)
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 1.0
+	var material := Solid.make(Solid.Detail.ROCK) # #1320: rocha com relevo, sem a chuva nem a neve de fora
+	material.set_shader_parameter("linear_colors", 1.0)
+	material.set_shader_parameter("open_sky", 0.0)
 	instance.material_override = material
 	instance.layers = LAYER
 	_drawn.add_child(instance)
 	var foot := Grid.flat(mouth, cells[mouth])
 	var day := OmniLight3D.new() # a claridade que entra pela boca
 	day.light_color = Color("cfe3ff")
-	day.light_energy = 1.4
+	day.light_energy = 0.8
 	day.omni_range = Grid.units(9.0)
 	day.position = foot + Vector3(0, Grid.units(3.2), 0)
 	day.light_cull_mask = LAYER
@@ -281,7 +283,7 @@ func explore(index := -1) -> bool:
 	_drawn.add_child(sky)
 	_lamp = OmniLight3D.new()
 	_lamp.light_color = Color("ffd3a0")
-	_lamp.light_energy = 1.0
+	_lamp.light_energy = 0.7
 	_lamp.omni_range = Grid.units(9.0)
 	_lamp.omni_attenuation = 1.2
 	_lamp.light_cull_mask = LAYER
@@ -295,6 +297,9 @@ func explore(index := -1) -> bool:
 		_black.ambient_light_color = Color("5a6478")
 		_black.ambient_light_energy = 0.12
 		_black.tonemap_mode = Environment.TONE_MAPPER_ACES
+	_black.ssao_enabled = Levels.on("ssao")
+	_black.ssao_radius = 0.7
+	_black.ssao_intensity = 1.7
 	_camera.environment = _black
 	_camera.cull_mask = LAYER
 	_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
@@ -393,7 +398,7 @@ func _stand() -> void:
 	_camera.rotation = Vector3(pitch, yaw, 0)
 	if _lamp != null:
 		_lamp.position = _camera.position + _camera.basis * Vector3(0.12, -0.1, 0.05)
-		_lamp.light_energy = 1.0 + 0.08 * sin(Time.get_ticks_msec() * 0.011) + 0.05 * sin(Time.get_ticks_msec() * 0.027)
+		_lamp.light_energy = 0.7 + 0.06 * sin(Time.get_ticks_msec() * 0.011) + 0.05 * sin(Time.get_ticks_msec() * 0.027)
 
 
 func _process(delta: float) -> void:

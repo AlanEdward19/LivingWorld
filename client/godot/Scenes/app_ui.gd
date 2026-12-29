@@ -837,8 +837,7 @@ static func build_scene(app) -> void:
 	app._environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	app._environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	app._environment.tonemap_exposure = 0.9
-	app._environment.ssao_enabled = true
-	app._environment.ssao_intensity = 1.6
+	app._environment.ssao_enabled = true # os números são do nível das Opções (`render/sky_light.gd`)
 	app._environment.glow_enabled = true # #306: só o que emite acima de 1 (cúpula acesa, janela à noite, poste) ganha halo; o resto fica igual
 	app._environment.glow_intensity = 0.6
 	app._environment.glow_bloom = 0.0
@@ -860,6 +859,8 @@ static func build_scene(app) -> void:
 	app.day_cycle.lamp_glow = app.world_view.buildings.glow
 	app.day_cycle.backdrop = app.sky_life.backdrop # #540: céu e horizonte pela mesma hora, estação e tempo da luz
 	app.world_view.terrain.land_drawn.connect(app.sky_life.backdrop.set_land)
+	app.day_cycle.shade = app.sky_life.shade # #1091: a sombra das nuvens pela mesma luz
+	app.world_view.terrain.land_drawn.connect(app.day_cycle.set_land)
 	app.world_view.terrain.season_drawn.connect(app.sky_life.backdrop.set_season)
 	app.sky_life.lightning.connect(app.day_cycle.set_flash)
 	app.sky_life.struck.connect(app.ambience.thunder)

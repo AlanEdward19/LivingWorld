@@ -72,6 +72,7 @@ func _init() -> void:
 			await instance.call(method.name)
 			finished[0] = true
 			await _clear("%s::%s" % [name, method.name])
+			instance.after()
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():

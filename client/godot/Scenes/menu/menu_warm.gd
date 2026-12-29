@@ -10,6 +10,7 @@ const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const SkyBackdrop := preload("res://Scenes/render/sky_backdrop.gd")
+const Leaf := preload("res://Scenes/render/leaf_material.gd")
 const Front := preload("res://Scenes/menu/menu_front.gd")
 
 static var kept: Array = []
@@ -27,7 +28,7 @@ func _init(buildings: Node, ground: Node) -> void:
 			var water := Water.new()
 			_show(water._water_material({}))
 			water.free(),
-		func(): _show(_crown()),
+		func(): _show(Leaf.make()),
 		func(): _show(BuildingRenderer._shared_flat(Color("8a6a43"))),
 		func(): _show(Merge.body_material()),
 		func(): _show(buildings.window_material),
@@ -47,14 +48,6 @@ func step() -> bool:
 		return false
 	_todo.pop_front().call()
 	return true
-
-
-## A copa e o tronco (cor na instância), como `scenery.gd`.
-static func _crown() -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.vertex_color_use_as_albedo = true
-	material.roughness = 0.9
-	return material
 
 
 func _show(material: Material) -> void:

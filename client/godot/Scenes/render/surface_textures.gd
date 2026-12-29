@@ -6,7 +6,13 @@ extends RefCounted
 const SIZE := {"wood": 128, "fabric": 64, "planks": 128, "tiles": 128, "plaster": 64} ## pequenas: a geração roda uma vez, no quadro em que a 1ª peça aparece (~10 ms no total)
 const SEED := 306
 
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+const BUMP := {"wood": 2.2, "fabric": 3.0, "planks": 3.0, "tiles": 3.0, "plaster": 2.5} ## #1320: o quanto o desenho vira relevo
+
 static var _cache: Dictionary = {}
+static var _bumps: Dictionary = {} ## #1320: tipo -> normal feita do próprio desenho
+static var _dressed: Array = [] ## [WeakRef do material, tipo]: quem liga e desliga o relevo nas Opções
+static var _watching := false
 static var built := 0 ## quantas texturas foram geradas (o teste confere o cache)
 
 
@@ -137,3 +143,33 @@ static func apply(material: StandardMaterial3D, kind: String, scale: float, worl
 	material.uv1_world_triplanar = world
 	material.uv1_scale = Vector3(scale, scale, scale)
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	_dressed = _dressed.filter(func(pair: Array) -> bool: return pair[0].get_ref() != null) if _dressed.size() % 64 == 63 else _dressed
+	_dressed.append([weakref(material), kind])
+	if not _watching:
+		_watching = true
+		Levels.watch(_refresh)
+	_relief(material, kind)
+
+
+## #1320: a normal do tipo, do mesmo desenho claro e escuro da textura (feita pelo motor gráfico, ~1 ms, uma vez).
+static func bump(kind: String) -> Texture2D:
+	if not _bumps.has(kind):
+		var image := image_of(kind)
+		image.convert(Image.FORMAT_RGBA8)
+		image.bump_map_to_normal_map(BUMP[kind])
+		image.generate_mipmaps(true)
+		_bumps[kind] = ImageTexture.create_from_image(image)
+	return _bumps[kind]
+
+
+static func _relief(material: StandardMaterial3D, kind: String) -> void:
+	material.normal_enabled = Levels.on("surface")
+	material.normal_texture = bump(kind) if material.normal_enabled else null
+	material.normal_scale = 0.8
+
+
+static func _refresh(key: String) -> void:
+	if key == "surface":
+		for pair in _dressed:
+			if pair[0].get_ref() != null:
+				_relief(pair[0].get_ref(), pair[1])

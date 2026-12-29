@@ -56,6 +56,7 @@ static func _build(app, catalog) -> void:
 		app.rig.shake_enabled = app.settings == null or app.settings.shake
 		app.rig.add_shake(amount)
 	layer.fov_cb = func(degrees: float) -> void: app.rig.fx_fov = degrees
+	layer.bits = func(at: Vector3, out: Vector3, color: Color, size: float) -> void: app.world_view.ground_life.bits(at, out, color, size) # #1320
 	layer.calm_of = func() -> bool: return app.settings != null and app.settings.reduce_flash
 	layer.daylight = func() -> float: return app.day_cycle.daylight()
 	app.world_view.add_child(layer)

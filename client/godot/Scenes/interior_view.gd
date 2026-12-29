@@ -32,6 +32,8 @@ const WET_KINDS := ["shower", "bathtub", "toilet", "sink", "stove", "fridge", "f
 const BASEBOARD := Color("5e4630")
 ## #306: a camada (11) das paredes e vergas: só elas fazem sombra da luz do abajur (a luz não atravessa a parede para o cômodo ao lado). Móveis
 ## e corpos de fora da máscara deixam a sombra da luminária barata (medido: com tudo fazendo sombra, duas luzes acesas custavam ~12% do quadro).
+const LightShafts := preload("res://Scenes/render/light_shafts.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
 const LAMP_SHADOW_LAYER := 1 << 10
 const IDLE_ACTION := 5 ## #271: `ActionType.Idle` no contrato do motor: à toa não leva balão de ação (o humor sim)
 const BED_SIDE_M := 0.27 ## #315: dois na mesma cama de casal: cada um deita no seu lado (o de menor id à esquerda), a esta distância do meio
@@ -120,6 +122,8 @@ var _room_cells := {} ## #722: por andar, célula absoluta -> número do cômodo
 var _spaces := {} ## #722: célula com o andar -> o espaço livre em volta dela (feito na primeira pergunta)
 var thrown_told := Callable() ## #1192: (id, boneco, `thrown` do motor): quem um impacto move nesta casa
 var powers_told := Callable() ## #722: (id, boneco ou null, `power` do motor ou null): quem está à vista nesta casa; sem o bloco `Presentation`, ninguém liga
+var _shafts: LightShafts ## #1320: o sol pela janela; nasce no primeiro dia claro dentro de casa
+var _shafts_key: Array = []
 var immersive := false ## #227: o jogador está na casa: nada de corte de maquete, as paredes ficam na altura inteira
 
 
@@ -714,6 +718,7 @@ func _add_window(parent: Node3D, panel: Dictionary, level: int, center: Vector2,
 	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var inward := -Vector3(outward.x, 0, outward.y)
 	glass.position = Vector3(center.x * Grid.CELL, Grid.units(Grid.window_sill_meters) + pane / 2.0, center.y * Grid.CELL) + inward * (thickness / 2.0 + 0.008)
+	glass.set_meta("out", Vector3(outward.x, 0, outward.y))
 	parent.add_child(glass)
 	var frame := MeshInstance3D.new() # o caixilho em volta do vidro
 	var frame_box := BoxMesh.new()
@@ -759,6 +764,33 @@ func _apply_daylight() -> void:
 	var light := maxf(_daylight, 0.0)
 	_pane_material.emission = Color("0f1a33").lerp(Color("bcd9f2"), light)
 	_pane_material.emission_energy_multiplier = 0.25 + 0.6 * light
+
+
+## #1320: o feixe do sol pelas janelas do andar à vista. Só refaz as lâminas quando o sol anda, o andar muda ou a casa é outra.
+func shine_windows(air: Dictionary) -> void:
+	var strength: float = smoothstep(0.05, 0.5, float(air.light)) * (1.0 - smoothstep(0.45, 0.75, float(air.cover))) * 0.055 * smoothstep(0.25, 0.5, float(air.sun.y)) if Levels.on("rays") else 0.0
+	var eye := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if eye != null and eye.global_position.y > global_position.y + (current_floor + 1) * Grid.floor_height():
+		strength = 0.0 # vista de cima, sem telhado, o feixe boiaria sobre a parede cortada
+	if strength <= 0.004 or _walls.is_empty():
+		if _shafts != null:
+			_shafts.shine(0.0, Color.WHITE)
+		return
+	var key := [current_floor, _walls.size(), _walls[0].node.get_instance_id(), snappedf(air.sun.x, 0.03), snappedf(air.sun.y, 0.03), snappedf(air.sun.z, 0.03)]
+	if _shafts == null or not is_instance_valid(_shafts):
+		_shafts = LightShafts.new()
+		_shafts.name = "WindowShafts"
+		add_child(_shafts)
+		_shafts_key = []
+	if key != _shafts_key:
+		_shafts_key = key
+		var panes: Array = []
+		for wall in _walls:
+			if int(wall.get("level", 0)) == current_floor and not (wall.get("panes", []) as Array).is_empty():
+				var glass: MeshInstance3D = wall.panes[0]
+				panes.append([_shafts.to_local(glass.global_position) if is_inside_tree() else glass.position, glass.get_meta("out"), Grid.units(Grid.window_meters), Grid.units(Grid.window_meters)])
+		_shafts.through_windows(panes, air.sun)
+	_shafts.shine(strength, Color(1.0, 0.94, 0.82).lerp(Color(1.0, 0.72, 0.42), float(air.golden)))
 
 
 func window_count() -> int:

@@ -83,6 +83,7 @@ func _ready() -> void:
 	day = DayCycle.new()
 	add_child(day)
 	day.bind(sun, env, null)
+	DayCycle.SkyLight.Levels.watch(_on_level) # depois do `bind`: a luz do dia se refaz primeiro, e o pôr do sol volta por cima
 	var layer := CanvasLayer.new()
 	layer.layer = -1 # entre o 3D e a interface
 	add_child(layer)
@@ -339,6 +340,12 @@ func _place() -> void:
 	camera.look_at_from_position(_pivot.position + _pivot.basis * eye, _pivot.position + Vector3(0, LOOK_AT, 0), Vector3.UP)
 	env.fog_depth_begin = eye.length()
 	env.fog_depth_end = eye.length() + village.HALF * 1.1
+
+
+## #1320: uma opção de luz trocada na tela de título refaz a luz da hora (`day_cycle`); a cena escolhida continua valendo.
+func _on_level(key: String) -> void:
+	if key in ["grade", "sky_light"] and sky != null and stage != null:
+		_sunset()
 
 
 ## O pôr do sol do título, por cima da luz daquela hora (`day_cycle.gd`): é uma cena só, sempre a mesma, então a cor é escolhida e não

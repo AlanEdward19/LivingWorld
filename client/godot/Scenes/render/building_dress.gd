@@ -89,6 +89,7 @@ static func crafted(body: Dictionary, fabric: Dictionary) -> Dictionary:
 	if roof > 0:
 		body.roof = ROOF_CRAFT[roof - 1]
 		body.pitch = float(body.pitch) * (1.0 - 0.12 * roof)
+	body.wall_craft = wall # #1320: a matéria da parede (`building_renderer.wall_kind`)
 	body.pane = 1.0 + 0.12 * int(fabric.get("window", 0))
 	body.hearth = int(fabric.get("hearth", 0))
 	body.drain = int(fabric.get("drain", 0))

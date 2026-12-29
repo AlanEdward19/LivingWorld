@@ -5,11 +5,13 @@ extends RefCounted
 ##         yaw:graus · list · select:ID · brain:ID · whatif:fome · talk:ID · gametalk:ID (conversa do modo jogador, #237) · talkhome (#631: com quem mora junto e está perto, pelo E) · talkframe (#631: a conversa na tela, medida) · pick:N (fala N do motor) · pickid:id (#455) · say:texto · timesay:texto (mede quanto a UI espera) · bio:ID · chronicle · reports · player:ID · switch (#252: troca para a outra pessoa da casa) · useverb:Objeto|Uso (#255: usa ou enfileira o uso do móvel) · needs (#255: barras, dica, ação e fila) · waituse:S · cancelq:N · where (#252: onde está o corpo) · use:texto (#252: usa a oferta do motor com esse texto) · act:Nome · creator · creatorstep:N (etapa do criador, #222) · creatorrandom · creatorset:campo=valor,... · creatorcreate (AD-197t) · skiptil:day|night (#529: acelera até o dia claro ou a noite) · creatorpick:N (AD-197q) · materialize (aperta Ver em detalhe) · demo:janela (mostra uma janela com dados de exemplo) · size:LxA · treasury · trades:ID · tech:CULTURA · admin:motivo (pausa com o console) · adminsearch:texto · follow · near:zoom · selectfirst · building · next · watch · benchbig:N · third/first (câmera do jogador, AD-197d) · cam:first|third (só o modo, AD-197o) · playstreet (encarna quem está na rua) · unplayer (sai do personagem; medida pareada) · stacks (conta pessoas sobrepostas, AD-197r) · xray · plan · street · lot · ground (AD-177) · roads · walker · walkloop:S (#248: anda S s virando o olhar e mede puxões) · walkstats[:reset] · clipwatch:S[,rótulo[,pasta]] (#589: corpo atravessando chão/móvel/parede, quadro a quadro) · heat (AD-181) · pause (menu de pausa) · tips:N (dica N) · mvopen, mvpick... (#695, ver multiverse_steps.gd) · help · tomenu (#542: volta ao menu; os passos seguintes são do menu) · quit. Não é usado em produção (sem --steps nada roda).
 
 
+const VisualLevels := preload("res://Scenes/render/visual_levels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const HouseScene := preload("res://Scenes/dev/house_scene.gd") ## #828: a casa medida (entrar no corpo, provar que está dentro)
+const PlazaScene := preload("res://Scenes/dev/plaza_scene.gd") ## #1320: a praça medida (a mesma pessoa no mesmo tick)
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
@@ -1387,6 +1389,13 @@ static func run(app: Node, steps: Array) -> void:
 			"novsync": # #316: tira o vsync e o teto de quadros (medir `fps`/`stress` acima de 60 sem rodar o `bench`)
 				DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 				Engine.max_fps = 0
+			"vfx": # #1320: `vfx:clouds=0,ssao=2`: o nível de um efeito visual sem gravar nada (custo e foto de cada um)
+				for pair in arg.split(",", false):
+					VisualLevels.put(pair.get_slice("=", 0), int(pair.get_slice("=", 1)))
+				if arg.contains("penumbra"):
+					for light in app.get_tree().root.find_children("*", "DirectionalLight3D", true, false):
+						light.light_angular_distance = preload("res://Scenes/menu/game_settings.gd").SUN_SIZE if VisualLevels.on("penumbra") else 0.0
+				print("vfx: ", arg)
 			"gfx": # #574: `gfx:shadows=0..3,scale=0.5..1,res=1280x720,full=0|1,mode=fsr|bilinear`: as opções de Gráficos sem gravar nada (a tabela de FPS por opção)
 				var prefs = preload("res://Scenes/menu/game_settings.gd").new()
 				for pair in arg.split(",", false):
@@ -1540,14 +1549,17 @@ static func run(app: Node, steps: Array) -> void:
 					print("crowd: ", best_count, " pessoas perto de ", app.world_view.npc_nodes[best_id].position)
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
-			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
+			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente a menos de raio_m (20 m), pelo estado do motor
 				var plaza_reach := Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0)
 				var in_square := arg.get_slice(",", 2) == "largo" # #641: só quem está no largo da cidade (o raio sozinho pegava um quintal entre casas)
 				var plaza_houses: Array = app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB()))
-				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, plaza_houses)
+				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else PlazaScene.open(app, float(arg.get_slice(",", 0)) if arg != "" else 20.0)
+				if not in_square:
+					print(plaza[1])
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
-					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text] if in_square else "")
+					if in_square:
+						print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text])
 					if arg.get_slice(",", 1) == "iso": # isométrica de perto em cima da praça
 						app.rig.set_mode(app.rig.ISO)
 						app.rig.follow(null)
@@ -1563,6 +1575,10 @@ static func run(app: Node, steps: Array) -> void:
 							app.rig.yaw = atan2(-toward.x, -toward.z)
 							app.rig._snap_view()
 							app.rig._snap = true
+			"anda": # #1320: `anda[:limite_s]` espera o mundo andar (o client-stress.sh o solta quando lê a linha da praça)
+				var still: String = await PlazaScene.moving(app, float(arg if arg != "" else "30"))
+				if still != "":
+					print("praca: FALHOU: ", still)
 			"camdump": # só diagnóstico (AD-197s): onde estão corpo e câmera, e em que caixas de prédio cada um está
 				print(camera_report(app))
 			"stacks": # só medida (AD-197r): quantas pessoas ficam a menos de 0,25 unidade de outra e o maior bolo (com onde e o que fazem)
@@ -2088,6 +2104,12 @@ static func run(app: Node, steps: Array) -> void:
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
+			"photosky": # #1320: `photosky:hora,estação,clear|rain|fog|snow` (Scenes/dev/photo_steps.gd)
+				preload("res://Scenes/dev/photo_steps.gd").sky(app, arg)
+			"photoeye": # #1320: `photoeye:lake|forest|hill|street|x;y[,distância,altura,giro]`, `photoeye:off`
+				preload("res://Scenes/dev/photo_steps.gd").eye(app, arg)
+			"photohitch": # #1320: `photohitch:start`, `photohitch:<nome>`: o pior quadro desde a última vez
+				preload("res://Scenes/dev/photo_steps.gd").hitch(app, arg)
 			"skyfall": # #904: a queda e a chuva vistas do chão (Scenes/sky/sky_steps.gd)
 				await preload("res://Scenes/sky/sky_steps.gd").run(app, arg)
 			"mvopen", "mvpick", "mvfact", "mvask", "mvhome", "mvback", "mvclose", "mvinfo", "mvphoto", "mvcancel", "mvgo", "mvname", "mvtab", "mvline", "mvpin", "mventer", "mvdelete", "mvyes", "mvwalk", "mvdoor", "mvmeans", "mvhold", "mvdiary", "mvplace", "mvother", "mvcollide", "mvmend", "mvswept": # #695: a viagem no tempo
@@ -2151,30 +2173,6 @@ static func draw_report(root: Node) -> String:
 ## primeiro morador aberta e a multidão completada até `total` NPCs andando dentro da cidade. Imprime FPS médio e o
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
-## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
-## #659: a praça é na rua: quem está dentro de um prédio (`houses`, as caixas) conta como vizinho, mas só é seguido se ninguém está fora
-## (sem encarnar a casa não entra em foco, e a câmera dentro dela filmava pelas paredes).
-static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> Array:
-	var drawn := []
-	for id in nodes:
-		if (nodes[id] as Node3D).is_visible_in_tree():
-			drawn.append(id)
-	drawn.sort()
-	var outside := drawn.filter(func(id): return not houses.any(func(box: AABB): return box.has_point(nodes[id].position + Vector3(0, 0.5, 0))))
-	var best := [-1, 0]
-	var radius_sq := radius * radius
-	for id in (drawn if outside.is_empty() else outside):
-		var at: Vector3 = nodes[id].position
-		var count := 0
-		for other in drawn:
-			var there: Vector3 = nodes[other].position
-			if Vector2(at.x - there.x, at.z - there.z).length_squared() <= radius_sq:
-				count += 1
-		if count > best[1]:
-			best = [id, count]
-	return best
-
-
 ## #641: [id, quantos, no largo, para onde olhar] de quem está no largo (`roads`: as ruas do motor) com mais gente ao ar livre (em célula de rua) a
 ## menos de `radius`; com o largo vazio, quem está na rua mais perto do meio dele. [-1, 0, 0, INF] sem largo ou sem ninguém na rua.
 static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float, houses: Array = []) -> Array:

@@ -67,6 +67,22 @@ func test_first_place_is_a_real_village_in_the_games_art() -> void:
 	backdrop.free()
 
 
+func test_the_sunset_stays_when_a_light_option_changes() -> void:
+	const Levels := preload("res://Scenes/render/visual_levels.gd")
+	Levels.restore({})
+	var backdrop := _backdrop()
+	var env: Environment = backdrop.day.environment
+	var look := func() -> Array: return [backdrop.day.sun.light_color, backdrop.day.sun.light_energy, backdrop.day.sun.rotation, env.background_color, env.ambient_light_color, env.tonemap_exposure]
+	var before: Array = look.call()
+	for key: String in ["grade", "sky_light"]:
+		Levels.put(key, 0)
+		eq(look.call(), before, "%s desligado no título: o pôr do sol fica" % key)
+		Levels.put(key, 1)
+		eq(look.call(), before, "%s religado também" % key)
+	backdrop.free()
+	Levels.restore({})
+
+
 ## O que o dono pediu do título: fim de tarde com o sol na vista, lume nas janelas, fumaça nas chaminés, gente na rua e um primeiro plano.
 func test_the_title_is_a_living_evening() -> void:
 	var backdrop := _backdrop()

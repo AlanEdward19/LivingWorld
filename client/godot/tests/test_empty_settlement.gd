@@ -105,10 +105,18 @@ func _keep_scale() -> void:
 	_scale_before = [Grid.cell_meters, Grid.floor_meters, Grid.trees]
 
 
+## A escala é estática: sem isto, o teste que parava num erro dobrava o andar das casas dos seguintes.
+func after() -> void:
+	_restore_scale()
+
+
 func _restore_scale() -> void:
+	if _scale_before.is_empty():
+		return
 	Grid.cell_meters = _scale_before[0]
 	Grid.floor_meters = _scale_before[1]
 	Grid.trees = _scale_before[2]
+	_scale_before = []
 
 
 ## As pessoas que uma copa (não recortada) tapa na vista da câmera: o raio da câmera (paralelo, ortográfica) até o meio do corpo passa
@@ -163,7 +171,12 @@ func test_entering_a_settlement_before_the_world_arrives_still_draws_the_map_and
 	check(app.world_view.terrain.terrain_root != null, "o chão ao redor é desenhado (antes: tudo preto)")
 	eq(app.world_view.npc_nodes.size(), 2, "as duas pessoas do povoado aparecem")
 	eq(non_finite(app), [], "nenhuma transformação não finita (antes: as nuvens em NaN)")
-	for cloud in app.sky_life.clouds:
-		check(cloud.position.x >= -MAP * 0.3 - 0.01 and cloud.position.x <= MAP * 1.6, "nuvem sobre o mapa de verdade: %s" % cloud.position)
+	var shade = app.sky_life.shade
+	app.day_cycle.hold(12.0)
+	app.sky_life.advance(1.0)
+	check(shade.darkness > 0.0 and shade.told.is_finite() and shade.drift().is_finite(), "ao meio-dia a sombra das nuvens anda, finita: %s" % shade.told)
+	check(app.world_view.terrain.ground_material.get_shader_parameter("cloud_noise") != null, "e o chão do mapa de verdade a recebe, em cada vértice dele")
+	var reach: AABB = app.world_view.terrain.ground_mesh.get_aabb()
+	check(reach.size.x >= MAP - 1 and reach.size.z >= MAP - 1, "que é o mapa inteiro: %s" % reach)
 	app.queue_free()
 	_restore_scale()
