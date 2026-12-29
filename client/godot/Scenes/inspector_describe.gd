@@ -152,6 +152,8 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 		if int(object.market_id) >= 0:
 			links.append(["Mercado", Registry.ref(Registry.WORKPLACE, int(object.market_id))])
 	if design is Dictionary:
+		if design.get("name") is String: # #61: o nome que o povo que a inventou lhe deu
+			lines.push_front(String(design.name) + (" (uma variação)" if int(design.get("variationOf", 0)) > 0 else ""))
 		lines.append("Design: %d partes · %s · %s" % [design.get("parts", []).size(), String(design.get("function", "")),
 			"funciona" if bool(design.get("works", false)) else "não funciona (%s)" % String(design.get("failure", ""))])
 		var colors: Array = design.get("materials", []).map(func(m): return String(m.get("color", "")))

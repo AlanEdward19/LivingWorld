@@ -45,6 +45,16 @@ public static class LifeOffers
         });
     }
 
+    /// <summary>A recusa (ou o silêncio) ainda vale para (tipo, quem propôs, assunto). Vale também depois que o jogador larga o corpo: a vida não decide na semana
+    /// seguinte o contrário do que ele respondeu.</summary>
+    internal static bool Declined(WorldState world, Npc npc, string kind, long? from = null, long subject = 0)
+    {
+        if (world.LifeOffers is not { Answers.Count: > 0 } book) return false;
+        string key = KeyOf(kind, from, subject);
+        long now = world.CurrentDate.TotalHours;
+        return book.Answers.Exists(a => !a.Yes && a.Npc == npc.Id.Value && a.Key == key && now < a.UntilTick);
+    }
+
     /// <summary>O sim que ainda vale para (tipo, quem propôs, assunto); nulo se não há.</summary>
     internal static LifeAnswer? Agreed(WorldState world, Npc npc, string kind, long? from = null, long subject = 0)
     {

@@ -10,7 +10,7 @@
   aponta para o pedido atual. Não abra o repo nem a documentação inteiros.
 - Todo doc/rule/spec: 30–70 linhas (ideal), **≤100 (teto)**. Passou → quebre em `.md` + índice.
 - Rode tarefa repetível por `bash scripts/<x>.sh`. Nunca monte `dotnet test` na mão.
-- Antes de dizer "pronto": `bash scripts/verify.sh` deve sair 0.
+- Antes de dizer "pronto": `gate`, `client` e `integration` verdes no PR, ou `bash scripts/verify.sh` sai 0. Na máquina, só o que a mudança alcança: `bash scripts/test-affected.sh`.
 - Toda aleatoriedade vem de RNG semeado do mundo. Ver `rules/simulation-determinism.md`.
 - **Foco do produto (vale para toda entrega):** realismo da simulação, ótima UX/experiência do usuário e
   **desempenho sem regressão**. Uma melhoria de realismo ou UX não pode custar FPS (cliente) nem custo por

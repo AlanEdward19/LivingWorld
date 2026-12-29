@@ -40,6 +40,13 @@ public sealed class WaterErrandTests
         }
     }
 
+    /// <summary>A água que alguém mandou por conhecer a casa; a do vizinho mais perto (<c>casa-</c>) acode sem escolher.</summary>
+    private sealed class GiftsOfTheKnown : IWorldEventSink
+    {
+        public int Count { get; private set; }
+        public void Record(WorldEvent evt) => Count += evt.Kind == WorldEventKind.AidGiven && evt.Payload.EndsWith("|water", StringComparison.Ordinal) && !evt.Payload.StartsWith("casa-", StringComparison.Ordinal) ? 1 : 0;
+    }
+
     /// <summary>A vila com uma criança pequena sozinha em casa, sem água, e um crescido que gosta dela (altruísmo 100) noutra casa com água.</summary>
     private static (WorldState World, WorldClock Clock, Household Home, Npc Child, Household Giver, Npc Helper) LoneChild(PresenceRules? rules)
     {
@@ -89,6 +96,32 @@ public sealed class WaterErrandTests
         Assert.Equal(all, AllWater(world));
         Assert.Equal(EncounterStage.Waiting, pending.Stage);
         Assert.Contains(giver.Members, m => m.Value == pending.Actor);
+    }
+
+    /// <summary>#1262: a cultura pesa em quem leva água como em quem dá comida, com e sem a regra do encontro. O mesmo conhecido, os mesmos 60 dias.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void In_a_town_that_owes_nothing_to_anyone_nobody_who_knows_the_child_brings_water(bool byHand)
+    {
+        int Gifts(double collectivism)
+        {
+            var (world, _, home, _, giver, _) = LoneChild(byHand ? PresenceRules.Default : new PresenceRules());
+            var profile = new LivingWorld.Domain.Cultures.CultureProfile(1, new Dictionary<string, double> { ["coletivismo"] = collectivism, ["individualismo"] = 100 - collectivism });
+            world.UseCultures(LivingWorld.Domain.Cultures.CultureRules.Medieval with { Cultures = [profile] });
+            var sink = new GiftsOfTheKnown();
+            int promised = 0;
+            for (int day = 0; day < 60 && promised + sink.Count == 0; day++)
+            {
+                home.Withdraw(Water(world), Pot(world, home));
+                new MutualAidSystem().Tick(world, Context(world, sink));
+                promised = world.Encounters?.Items.Count(e => e.House == home.Id.Value && giver.Members.Any(m => m.Value == e.Actor)) ?? 0;
+                world.CurrentDate = world.CurrentDate.AddHours(world.Calendar.HoursPerDay);
+            }
+            return promised + sink.Count;
+        }
+        Assert.Equal(0, Gifts(0));
+        Assert.True(Gifts(95) > 0);
     }
 
     [Fact]
