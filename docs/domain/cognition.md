@@ -8,8 +8,8 @@ cada decisão relevante grava o que pesou, para um painel visual e um sandbox de
 A nota de cada ação é uma soma de termos nomeados (`UtilityTerm`, AD-138): base (a necessidade
 que domina, a despensa ou o valor de referência), conforto, personalidade, contexto (memória de
 ameaça, crença de escassez, vínculo forte), vida interior (luto, medo, alegria, vergonha,
-solidão, lembrança de fome, falta de renda — ver [inner-life.md](inner-life.md)), antevisão e
-continuidade. O rastro é feito **só** desses termos, com o peso que tiveram:
+solidão, lembrança de fome, falta de renda — ver [inner-life.md](inner-life.md)), vieses (#163 — ver
+[decision-biases.md](decision-biases.md)), antevisão e continuidade. O rastro é feito **só** desses termos, com o peso que tiveram:
 
 | Campo | Exemplo |
 |---|---|

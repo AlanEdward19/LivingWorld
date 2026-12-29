@@ -25,8 +25,12 @@ public static class SnapshotPlateau
     /// (invenção, bicho) usa <see cref="ErrorsAllowed"/> erros padrão da média das 20.</summary>
     public const double SlopeTolerance = 0.001;
 
-    /// <summary>Erros padrão de folga: abaixo disso a diferença é sorteio de seed, não crescimento.</summary>
+    /// <summary>Erros padrão da diferença (o da gravação e o da medida somados) de folga: abaixo disso é sorteio de seed, não crescimento.</summary>
     public const double ErrorsAllowed = 3;
+
+    /// <summary>Teto do erro da medida de agora que entra na folga: 0,3% do nível por ano, acima do das seções calmas (chão 0,10%, invenção 0,22%). As de bicho,
+    /// doença e crédito variam mais e já trazem o erro delas na gravação. Medida mais ruidosa que isto não ganha folga por ser ruidosa.</summary>
+    public const double LargestErrorNow = 0.003;
 
     /// <summary>Folga do nível (bytes por vivo).</summary>
     public const double LevelTolerance = 0.25;
@@ -44,7 +48,13 @@ public static class SnapshotPlateau
     public sealed record Section(double BytesPerAlive, double SlopePerYear, double SlopeError,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? FixedBytes = null)
     {
-        internal double SteepestAllowed => Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * SlopeError);
+        /// <summary>A inclinação de agora também é média de sorteio: a folga conta o erro das duas medidas, como a faixa de vitalidade (#583), o de agora até
+        /// <see cref="LargestErrorNow"/>.</summary>
+        internal double SteepestAllowed(Section now)
+        {
+            double error = Math.Min(now.SlopeError, LargestErrorNow);
+            return Math.Max(0, SlopePerYear) + Math.Max(SlopeTolerance, ErrorsAllowed * Math.Sqrt(SlopeError * SlopeError + error * error));
+        }
     }
 
     /// <param name="Relationships">Pares por pessoa viva (não bytes), na mesma conta.</param>
@@ -113,8 +123,8 @@ public static class SnapshotPlateau
         foreach (var (name, now) in actual.Sections)
         {
             var before = recorded.Sections.GetValueOrDefault(name) ?? new Section(0, 0, 0);
-            if (now.SlopePerYear > before.SteepestAllowed)
-                failures.Add(Text($"{name} cresce com a idade do mundo: {now.SlopePerYear:P2} do nível por ano contra {before.SlopePerYear:P2} gravado, limite {before.SteepestAllowed:P2}. Dê horizonte ou compactação à seção."));
+            if (now.SlopePerYear > before.SteepestAllowed(now))
+                failures.Add(Text($"{name} cresce com a idade do mundo: {now.SlopePerYear:P2} do nível por ano contra {before.SlopePerYear:P2} gravado, limite {before.SteepestAllowed(now):P2}. Dê horizonte ou compactação à seção."));
             if (now.FixedBytes is { } whole && before.FixedBytes is { } wholeBefore)
             {
                 if (whole > wholeBefore * (1 + LevelTolerance))
@@ -124,8 +134,8 @@ public static class SnapshotPlateau
                 failures.Add(Text($"{name} pesa mais por pessoa viva: {now.BytesPerAlive:F0} contra {before.BytesPerAlive:F0} bytes gravados, folga {LevelTolerance:P0}."));
         }
 
-        if (actual.Relationships.SlopePerYear > recorded.Relationships.SteepestAllowed)
-            failures.Add(Text($"Relações por pessoa viva crescem {actual.Relationships.SlopePerYear:P2} por ano contra {recorded.Relationships.SlopePerYear:P2} gravado, limite {recorded.Relationships.SteepestAllowed:P2}."));
+        if (actual.Relationships.SlopePerYear > recorded.Relationships.SteepestAllowed(actual.Relationships))
+            failures.Add(Text($"Relações por pessoa viva crescem {actual.Relationships.SlopePerYear:P2} por ano contra {recorded.Relationships.SlopePerYear:P2} gravado, limite {recorded.Relationships.SteepestAllowed(actual.Relationships):P2}."));
         return failures;
     }
 

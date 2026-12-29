@@ -23,7 +23,7 @@ internal static class Violence
         double body = LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, npc, now);
         double pow = 1.0;
         for (int i = 0; i < (int)rules.SexAgeExponent; i++) pow *= body;
-        var p = npc.Personality;
+        var p = PersonalityMechanic.AgainstPeers(world, npc); // a idade já está no corpo: aqui conta só a diferença para os da mesma idade
         return pow * (0.5 + p.Impulsivity / 100.0) * (1.5 - p.EmotionalStability / 100.0);
     }
 

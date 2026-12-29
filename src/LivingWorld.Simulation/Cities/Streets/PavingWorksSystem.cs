@@ -123,9 +123,7 @@ public static class PavingTechnique
                 }
             if (dirt < world.StreetRules.PavingDirtCells) continue;
             double bestSkill = 0;
-            foreach (var npc in people)
-                foreach (var value in npc.Skills.Values.Values)
-                    if (value > bestSkill) bestSkill = value;
+            foreach (var npc in people) bestSkill = Math.Max(bestSkill, npc.Skills.Best());
             if (bestSkill < rules.MinSkill) continue;
             var rng = ctx.OneShot($"paving-{city.Id.Value}-{year}");
             int max = rules.AxisMax;

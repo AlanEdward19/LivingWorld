@@ -48,7 +48,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             if (!rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) continue;
 
             double gain = PracticeGain(world, rules, npc, skillType);
-            npc.GainSkill(skillType, gain, _rules.Cap);
+            npc.GainSkill(skillType, gain * LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.LongerDay(world, npc), _rules.Cap); // #148: o dia mais longo pratica mais
         }
     }
 
@@ -61,6 +61,7 @@ public sealed class SkillPracticeSystem : ISimulationSystem
             * rules.Learning.Aptitude(age) // plasticidade da idade (AD-132)
             * SkillMechanic.ManifestedLearnRate(world, npc)
             * VocationMechanic.LearningFit(rules, npc) // aprende mais no que combina com ele (AD-136)
+            * PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.ConscientiousLearning, npc.Personality.Conscientiousness) // #150
             * world.OntogenyRules.FineMotorWorkFactor(npc.Development); // AD-163: a mão inábil pratica menos
     }
 }

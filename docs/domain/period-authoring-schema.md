@@ -33,7 +33,7 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
-| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui ou no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) |
+| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui, no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) ou em `NeedCatalog` ([inner-needs](inner-needs.md)) |
 | `UrgencyThreshold`, `MaxActionSelectionSteps` | int | sim |
 | `HysteresisEnabled` | bool | sim |
 | `ContinuityBonus`, `HomelessSleepEfficiency` | double | sim |

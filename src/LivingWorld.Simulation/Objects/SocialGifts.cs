@@ -87,8 +87,8 @@ internal static class SocialGifts
                     if (sick.Id != npc.Id && !BodyCare.Waits(world, sick) && OwnWill(world, npc) && Carries(world, npc, gift.Power) && Ask(world, ctx, catalog, def, gift, npc, sick, c, nowMs)) return true;
                 }
                 else if (sick.Id == npc.Id)
-                    foreach (var carrier in world.ExtraordinaryCarriers)
-                        if (carrier.CarrierId != npc.Id && world.FindNpc(carrier.CarrierId) is { IsAlive: true } bearer && OwnWill(world, bearer) && bearer.City == npc.City && Carries(world, bearer, gift.Power)
+                    for (int k = 0; k < world.ExtraordinaryCarriers.Count; k++) // por índice: o pedido assenta a conversa vencida de quem tem o dom, e o uso troca o registro dele nesta lista
+                        if (world.ExtraordinaryCarriers[k] is var carrier && carrier.CarrierId != npc.Id && world.FindNpc(carrier.CarrierId) is { IsAlive: true } bearer && OwnWill(world, bearer) && bearer.City == npc.City && Carries(world, bearer, gift.Power)
                             && Ask(world, ctx, catalog, def, gift, npc, bearer, c, nowMs)) return true;
             }
         }
@@ -124,8 +124,9 @@ internal static class SocialGifts
         foreach (var def in catalog.Interactions)
         {
             if (def.Gift is not { By: SocialGift.Target, VisitM: > 0 } gift || felt < gift.FeltAbove) continue;
-            foreach (var carrier in world.ExtraordinaryCarriers) // em ordem de id
+            for (int k = 0; k < world.ExtraordinaryCarriers.Count; k++) // em ordem de id; por índice, como em TryInitiate
             {
+                var carrier = world.ExtraordinaryCarriers[k];
                 if (world.FindNpc(carrier.CarrierId) is not { IsAlive: true } bearer || bearer.Id == npc.Id || bearer.City != npc.City || bearer.Household == npc.Household
                     || Refusal(world, gift, npc, bearer, nowMs) is not null || Refused(world, def, npc, bearer, nowMs) || !Wants(world, ctx, catalog, def, gift, npc, bearer, c, nowMs)
                     || !Visits.SeekOut(world, ctx, npc, bearer, def.Id, gift.VisitM, nowMs)) continue;

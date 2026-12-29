@@ -41,7 +41,8 @@ public sealed record DecisionContext(
     double PlanHungerLine = 0,
     double PlanThirstLine = 0,
     int[]? CultureValues = null,
-    LivingWorld.Domain.Cultures.CultureModel? Culture = null)
+    LivingWorld.Domain.Cultures.CultureModel? Culture = null,
+    LivingWorld.Simulation.Cognition.BiasSnapshot Bias = default)
 {
     // AD-197m: as propriedades têm set interno para a decisão reaproveitar o mesmo contexto de NPC em NPC no tick (Reset); por fora,
     // o contexto segue imutável (só leitura e `with`).
@@ -76,6 +77,9 @@ public sealed record DecisionContext(
     public int[]? CultureValues { get; internal set; } = CultureValues;
     public LivingWorld.Domain.Cultures.CultureModel? Culture { get; internal set; } = Culture;
 
+    /// <summary>#163: os vieses da pessoa (paciência, medo de perder, hábito, a casa em volta, o perigo da banca).</summary>
+    public LivingWorld.Simulation.Cognition.BiasSnapshot Bias { get; internal set; } = Bias;
+
     /// <summary>AD-197m: reaproveita o contexto para outra decisão do mesmo tick (o tick é serial e o contexto sem rastro não sai da
     /// decisão). Mesma ordem dos parâmetros do construtor.</summary>
     internal DecisionContext Reset(
@@ -103,7 +107,8 @@ public sealed record DecisionContext(
         double planHungerLine = 0,
         double planThirstLine = 0,
         int[]? cultureValues = null,
-        LivingWorld.Domain.Cultures.CultureModel? culture = null)
+        LivingWorld.Domain.Cultures.CultureModel? culture = null,
+        LivingWorld.Simulation.Cognition.BiasSnapshot bias = default)
     {
         NpcId = npcId;
         Tick = tick;
@@ -130,6 +135,7 @@ public sealed record DecisionContext(
         PlanThirstLine = planThirstLine;
         CultureValues = cultureValues;
         Culture = culture;
+        Bias = bias;
         return this;
     }
 
@@ -163,12 +169,19 @@ public sealed record InnerLifeSnapshot(
     public double FamineMemory { get => _famineMemory; init => _famineMemory = value; }
     public LivingWorld.Simulation.Population.Body.HormonalSnapshot Hormones { get => _hormones; init => _hormones = value; }
 
+    /// <summary>#147: pontos por ação das necessidades de dentro que estão baixas; nulo = nenhuma.</summary>
+    public double[]? NeedPulls { get; internal set; }
+
+    /// <summary>#147: a casa de <see cref="NeedPulls"/> da instância reaproveitada (uma por decisor).</summary>
+    internal double[] PullBuffer => field ??= new double[LivingWorld.Domain.Behavior.Needs.NeedTables.ActionCount];
+
     internal InnerLifeSnapshot Reset(LivingWorld.Domain.Cognition.Affect mood, double famineMemory,
         LivingWorld.Simulation.Population.Body.HormonalSnapshot hormones)
     {
         _mood = mood;
         _famineMemory = famineMemory;
         _hormones = hormones;
+        NeedPulls = null;
         return this;
     }
 }
