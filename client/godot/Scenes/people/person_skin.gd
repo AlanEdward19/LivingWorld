@@ -19,7 +19,7 @@ const NEAR := 3.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `
 const FAR := 4.0
 const THIN := [7.0, 8.5] ## e da segunda para longe a leve (a cheia pesa perto de 0,9 MB na placa, a média 0,2 e a leve 0,1)
 
-static var on := OS.get_environment("LW_GENTE_NOVA") == "1" ## #1188: desligado até o dono aprovar as fotos
+static var on := true ## #1188: o corpo novo; falso só nos testes que medem o boneco por baixo
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
 
 var a ## o NpcActor
@@ -35,10 +35,12 @@ var _hidden: Array = [] ## peças do boneco antigo que não se desenham: [nó, c
 
 
 static func put_on(actor, now := true) -> Node3D:
-	var node: Node3D = load("res://Scenes/people/person_skin.gd").new()
-	node.a = actor
-	node.set_process(false)
-	actor.add_child(node)
+	var node: Node3D = actor.skin # uma pele por pessoa
+	if node == null:
+		node = load("res://Scenes/people/person_skin.gd").new()
+		node.a = actor
+		node.set_process(false)
+		actor.add_child(node)
 	if now:
 		node.refit(0, true)
 	return node
@@ -48,6 +50,9 @@ static func put_on(actor, now := true) -> Node3D:
 func refit(p_level: int, now := false) -> void:
 	var data := From.of(a)
 	var key := hash(data) * 4 + p_level
+	if now and _job >= 0:
+		WorkerThreadPool.wait_for_task_completion(_job)
+		_job = -1
 	if key == _key or _job >= 0:
 		return
 	_key = key
@@ -148,7 +153,7 @@ static func _my_turn() -> bool:
 	if frame - _sent_at < REST:
 		return false
 	_sent_at = frame
-	return Figure.warm()
+	return true
 
 
 func _exit_tree() -> void:
@@ -159,7 +164,7 @@ func _exit_tree() -> void:
 
 ## Perto a malha cheia, mais longe a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
 func check() -> void:
-	var cam := get_viewport().get_camera_3d()
+	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if cam == null or _job >= 0:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)

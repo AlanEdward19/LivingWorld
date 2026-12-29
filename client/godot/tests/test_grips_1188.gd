@@ -42,9 +42,14 @@ func _dress(_actor: NpcActor) -> void: # o corpo novo (`test_people_grips_1188.g
 	pass
 
 
+## Sem câmera por perto o corpo novo ainda não foi montado: aí se mede o boneco, que é quem faz a pose.
+static func new_body(actor: NpcActor) -> bool:
+	return actor.skin != null and actor.skin.fig != null
+
+
 ## O meio da palma `i` (0 = o lado −x do corpo, a direita dele) no mundo.
 static func palm(actor: NpcActor, i: int) -> Vector3:
-	if actor.get("skin") != null:
+	if new_body(actor):
 		return actor.skin.global_transform * actor.skin.palm(i)
 	return actor._rig._hands[i].global_transform * Vector3(0, -0.04, 0)
 
@@ -68,7 +73,7 @@ static func gap(prop: Node3D, at: Vector3) -> float:
 static func inside(actor: NpcActor, prop: Node3D) -> float:
 	var worst := 0.0
 	var solids: Array = []
-	if actor.get("skin") != null:
+	if new_body(actor):
 		solids = actor.skin.solids()
 	else:
 		solids = [Transform3D(actor._head.global_basis * Basis.from_scale(Vector3(0.11, 0.13, 0.11)), actor._head.global_position),
@@ -92,7 +97,7 @@ func _measure(new_skin: bool) -> void:
 			var shown := 0
 			for step in 60:
 				actor.advance(0.05)
-				if actor.get("skin") != null:
+				if new_body(actor):
 					actor.skin.follow()
 				if step < 12 or actor._tool == null or not actor._tool.is_visible_in_tree():
 					continue
@@ -153,7 +158,7 @@ func _carry(new_skin: bool) -> void:
 				var far := 0.0; var deep := 0.0; var low := 0.0; var second := 0.0
 				for step in 50:
 					actor.advance(0.05)
-					if actor.get("skin") != null:
+					if new_body(actor):
 						actor.skin.follow()
 					if step < 8:
 						continue

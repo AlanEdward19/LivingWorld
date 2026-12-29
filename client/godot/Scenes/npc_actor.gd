@@ -236,6 +236,8 @@ static func ramp_color(ramp: Array[Color], gene: int) -> Color:
 ## Pele, cabelo, volume do cabelo e porte a partir dos genes; sem genes, não mexe em nada.
 func apply_look(p_look: Dictionary) -> void:
 	look = p_look
+	if skin != null:
+		skin.due = true
 	if look.is_empty() or _skin_mesh == null:
 		return
 	_skin_color = ramp_color(SKIN_RAMP, int(look.skin_tone))
@@ -286,6 +288,8 @@ func apply_outfit(outfit: Variant) -> void:
 	worn = next
 	worn_outer = outer
 	_paint_shirt()
+	if skin != null:
+		skin.due = true
 	if coat_changed:
 		_sync_coat()
 	if _hat != null:

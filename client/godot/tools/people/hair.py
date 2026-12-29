@@ -115,6 +115,17 @@ def flat_normals(P, ring):
     return n
 
 
+def thin(n, sides, level, style, j):
+    """a corda do coque, do rabo e da trança de longe: menos anéis e menos lados, sobre os mesmos vértices"""
+    if style == 'tail' and j >= (3, 1)[level]: return np.zeros((0, 3), int)
+    ri = np.unique(np.round(np.linspace(0, n - 1, dict(bun=(9, 6), braid=(12, 8), tail=(8, 5))[style][level])).astype(int))
+    ci = np.unique(np.round(np.linspace(0, sides, (6, 4)[level])).astype(int))
+    w, t = sides + 1, []
+    for a, b in zip(ri, ri[1:]):
+        for c, d in zip(ci, ci[1:]): t += [(a * w + c, b * w + c, b * w + d), (a * w + c, b * w + d, a * w + d)]
+    return np.array(t)
+
+
 class Hair(Part):
     """cabelo esculpido: uma folha contínua que veste o couro no rumo do penteado e, por cima, mechas largas de ponta fina. Sem transparência."""
     traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'brow', 'ear', 'face_w', 'neck')]
@@ -203,7 +214,7 @@ class Hair(Part):
         if s['lump']:
             f = P.reshape(-1, 3); a = 26. if q.style == 'afro' else 17.
             m = np.sin(f[:, 0] * a + 1.3 * np.sin(f[:, 1] * a * .7)) * np.sin(f[:, 1] * a + 1.1 * np.sin(f[:, 2] * a * .8)) + .6 * np.sin(f[:, 2] * a * 1.1 + 2 * np.sin(f[:, 0] * a * .5))
-            P = P + G * (s['lump'] * m.reshape(C, R) * edge)[..., None]
+            P = P + G * (s['lump'] * m.reshape(C, R) * edge * (1 - ss(-.05, -.20, z) * ss(.55, .40, y)))[..., None]  # na nuca sem caroço: o côncavo dobrava
         # no côncavo da nuca o volume empurra uma linha por cima da outra e a folha dobrava, um traço preto atravessado: ela alisa e só desce
         low = ss(-.12, -.28, z[:, 1:-1]) * ss(.50, .36, y[:, 1:-1])
         for _ in range(6): P[:, 1:-1] = P[:, 1:-1] * (1 - .6 * low[..., None]) + (P[:, :-2] + P[:, 2:]) * .5 * (.6 * low[..., None])
@@ -267,7 +278,7 @@ class Hair(Part):
         for k, (a, b, u, tr, g, tone) in enumerate(parts):
             if getattr(q, 'always', 0) and k >= len(parts) - q.always:
                 off = o - sum(len(x[0]) for x in parts[k:])
-                q.lods = [np.concatenate([l, tr[::(1 if i == 0 else 1)] + off]) for i, l in enumerate(q.lods)]
+                q.lods = [np.concatenate([l, thin(*q.ropes[k - len(parts) + q.always], i, q.style, k - len(parts) + q.always) + off]) for i, l in enumerate(q.lods)]
         p, n, w, c, T = [np.concatenate(v) for v in (p, n, w, c, T)]
         return q.finish(p, n, w, c, T)
     def finish(q, p, n, w, c, T):
@@ -334,6 +345,9 @@ class Hair(Part):
             g = np.stack([.80 + 0 * t, np.interp(t, [0, .3, 1], [.84, 1, 1]), .80 + 0 * t], 1).ravel()
             tone = float(np.clip(.5 + rs.normal(0, .16), .1, .9))
             if not curly and min((Tn[1:] * Tn[:-1]).sum(-1).min(), (S[1:] * S[:-1]).sum(-1).min()) < .45: continue  # a mecha que dobra de repente na nuca virava um espeto atravessado
+            if Q[:, 2].min() < -.12 and Q[:, 1].min() < .5:  # na nuca nenhuma face virada: aparecia como um risco preto
+                way = (np.cross(p[tr[:, 1]] - p[tr[:, 0]], p[tr[:, 2]] - p[tr[:, 0]]) * nn[tr].sum(1)).sum(-1)
+                if (way * np.sign(np.median(way)) <= 0).any(): continue
             out.append((p, nn, uv, tr, g, tone))
         return out
     def skin(q, p):
@@ -351,9 +365,9 @@ class Hair(Part):
         return (q.p0 + (A[i] * w[..., None]).sum(1) * HH).astype(F), q.n0
     def knot(q, rs):
         """coque, rabo e trança: cordas maciças"""
-        out, k = [], KNOT[q.style]
+        out, k = [], KNOT[q.style]; q.ropes = []
         def rope(c, r, sides, flat=1., tone=.5, shut=True):
-            n = len(c)
+            n = len(c); q.ropes.append((n, sides))
             T = unit(np.gradient(c, axis=0)); X = unit(np.cross(T, np.array([0, .12, 1.]))); Y = np.cross(X, T)
             a = np.arange(sides + 1) / sides * 2 * np.pi
             e = np.cos(a)[None, :, None] * X[:, None] + np.sin(a)[None, :, None] * Y[:, None] * flat

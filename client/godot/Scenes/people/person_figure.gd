@@ -19,16 +19,10 @@ var level := 0
 
 
 const PAINTS := ["face_paint", "face_age", "face_bump", "cloth_folds", "cloth_weave"]
-static var _paints: Array = [] ## guardadas: a primeira pessoa as encontra prontas
-
-## Põe uma pintura por vez na placa; verdade quando estão todas. De uma vez, a memória de envio crescia o tamanho delas e não encolhia mais.
-static func warm() -> bool:
-	if _paints.size() < PAINTS.size():
-		_paints.append(_texture(PAINTS[_paints.size()]))
-		return false
-	return true
 
 
+## O material de todas as pessoas, com as pinturas. Montado quando o jogo abre (`app.gd`), junto das texturas do mundo: mais tarde, a placa abria
+## outra memória de envio só para elas, 1,5 MB que não voltam.
 static func body_material(glow := false) -> ShaderMaterial:
 	if _body_mat == null or _glow != glow:
 		_glow = glow

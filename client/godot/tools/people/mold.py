@@ -87,6 +87,18 @@ def leg_weights(W, b, p, t, wide, shin=1.):
         W[:, B['shin' + S]] += t * m * k
 
 
+def soft_armpit(W, p, t, b, turns=30):
+    """na axila o peso passa do tronco ao braço aos poucos, ao longo do pano: com o braço à frente ele estica, sem rasgar em dentes"""
+    e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0)
+    a = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], -1)
+    k = ss(.19, .10, ln(a - (b.sh + b.dir * .085 - np.array([.02, .03, 0])).astype(F))) * ss(.17, .11, (a - b.sh) @ b.dir.astype(F))
+    near = np.zeros(len(p), F); np.add.at(near, e[:, 0], 1); np.add.at(near, e[:, 1], 1)
+    for _ in range(turns):
+        s = np.zeros_like(W); np.add.at(s, e[:, 0], W[e[:, 1]]); np.add.at(s, e[:, 1], W[e[:, 0]])
+        W = W + (k * .6)[:, None] * (s / np.maximum(near, 1)[:, None] - W)
+    return W
+
+
 # ---- peças -----------------------------------------------------------------------------------------------------------------
 class Part:
     """uma peça do molde: `rest(tr)` devolve os mesmos vértices para qualquer conjunto de traços"""
@@ -124,7 +136,7 @@ class Skin(Part):
         idx = np.arange(R * C).reshape(R, C)
         L, U, m0, m1 = [h.names.index(k) for k in ('L', 'U', 'm0', 'm1')]
         q.rows = (L, U, m0, m1)
-        q.mouth = np.abs(A[m0, :, 0]) < h.mw * .93
+        q.mouth = (np.abs(A[m0, :, 0]) < h.mw * .93) & (np.abs(h.th) < 1.5)  # só na frente: atrás o meio da cabeça também tem x perto de zero, e a nuca saía com uma fenda
         Q = []
         for r in range(R - 1):
             for c in range(C):
@@ -353,7 +365,8 @@ class Net(Part):
         c[:, 0], c[:, 1] = PARTS[q.part] / 16, ao
         q.paint(p, n, c, b)
         t, uv = orient(p, n, t), q.uvs(p, b)
-        return q.p0, n, t, uv, c, q.W0
+        return q.p0, n, t, uv, c, q.finish(q.W0, p, t, b)
+    def finish(q, W, p, t, b): return W
     def around(q, b): return q.field(b)
     def keep(q, p, b): return np.ones(len(p), bool)
     def paint(q, p, n, c, b): pass
@@ -385,6 +398,7 @@ class Top(Net):
     def ends(q, b):
         c, d = Wear(q.kind, b).cut()
         return [(V(0, Wear.KINDS[q.kind]['hem'], 0), V(0, -1, 0), False), (c.astype(F), d.astype(F), True), Wear(q.kind, b).neck_hole]
+    def finish(q, W, p, t, b): return soft_armpit(W, p, t, b)
     def on_arm(q, p, b): return q.arm_of(p, b)[0] > .5
     def arm_of(q, p, b):
         a = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], -1)

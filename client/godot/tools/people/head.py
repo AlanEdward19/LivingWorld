@@ -159,7 +159,9 @@ class Head:
         # a metade de baixo do rosto encurta ou alonga; o queixo, por si
         k = .13 * G['long'] - .10 * q.young - .09 * G['baby']
         dy = (np.minimum(y, .50) - .50) * k * fade * ss(-.30, .02, z) - .030 * G['chin_l'] * ss(.17, .02, y) * fade * ss(-.10, .10, z)
-        dx = sg * (.030 * G['face_w'] + .010 * G['baby']) * ss(.10, .27, ax) * ss(-.12, .12, y) * ss(.90, .55, y) * ss(-.40, -.05, z)
+        # a abertura do olho não encolhe com o rosto estreito: o globo não encolhe junto, e sairia pela têmpora
+        keep = 1 - np.exp(-((y - q.ey) / .075) ** 4) * ss(.255, .205, ax)
+        dx = sg * (.030 * G['face_w'] + .010 * G['baby']) * keep * ss(.10, .27, ax) * ss(-.12, .12, y) * ss(.90, .55, y) * ss(-.40, -.05, z)
         a = G['asym']
         if a:
             fr = ss(.05, .22, z)
@@ -189,7 +191,13 @@ class Head:
         reach = np.interp(at, np.radians([0, 34, 60, 90, 180]), [.375, .372, .33, .30, .40])
         ax = reach * np.sin(np.minimum(at, np.pi / 2))
         side = ss(np.radians(46), np.radians(78), at)
-        Lo, Up, op = q.lids(ax)
+        # as colunas do olho andam com ele: paradas, o olho que muda de lugar e de tamanho passava de uma coluna a outra, e na soma dos traços o globo furava a pele
+        a0, a1 = .0610, .0610 * (q.eye - .16 * q.young - .10 * q.g['baby'])
+        inn, out = (q.ex - a1) - (.137 - a0), (q.ex + a1) - (.137 + a0)
+        go = np.where(ax < .137 - a0, inn * ss(.034, .137 - a0, ax), np.where(ax > .137 + a0, out * ss(.300, .137 + a0, ax), inn + (out - inn) * (ax - .137 + a0) / (2 * a0)))
+        eax = ax + go
+        Lo, Up, op = q.lids(eax)
+        op = np.abs(ax - .137) < a0
         ly = q.mouth_line(ax)
         inm = np.sqrt(np.clip(1 - (ax / (q.mw * 1.0)) ** 2.4, 0, 1))
         full = 1 + .58 * q.g['lip'] + .16 * q.g['fem'] - .12 * q.g['masc'] - .28 * q.g['aged'] + .10 * q.young
@@ -226,7 +234,9 @@ class Head:
         f = q.f
         for r in range(k):
             o = np.stack([0 * th, Y[r], np.full(n, Z0)], -1)
-            pts.append(raycast(f, o, dirs, .75))
+            w = np.sign(th) * np.arcsin(np.clip((ax + go * ss(.150, .075, np.abs(Y[r] - q.ey))) / reach, 0, 1))
+            w = np.where(np.abs(go) > 1e-6, w, th)
+            pts.append(raycast(f, o, np.stack([np.sin(w), 0 * w, np.cos(w)], -1), .75))
         P = np.array(pts)
         names = [r[0] for r in R]
         # a borda das pálpebras assenta no globo

@@ -116,3 +116,110 @@ func test_red_hair_ages_to_sand_and_white_never_to_pink() -> void:
 			var c: Color = load("res://Scenes/people/person_form.gd").of({"hair": red, "grey": step / 10.0}).paint.hair_tone
 			check(c.h > 0.045 and c.h < 0.16, "matiz %.3f com %d0%% de brancos" % [c.h, step])
 			check(c.s < 0.72, "o ruivo não é vermelho vivo: %.2f" % c.s)
+
+
+## A boca por dentro é só da frente do rosto: a máscara dela pegava também o meio de trás da cabeça, e a nuca saía com uma fenda preta.
+func test_the_mouth_is_only_at_the_front() -> void:
+	var built: Dictionary = Mesh_.build(Form.of({"sex": "Male", "age": 48, "height_cm": 169.0, "body": {"fat": 0.95}, "wear": {"top": "tunic"}, "cut": "tuft"}), 0)
+	var body: Dictionary = built.body
+	var head: Vector3 = built.joints[4]
+	var behind := 0
+	for i in body.p.size():
+		if roundi(body.c[i].r * 16.0) == 8 and body.p[i].z < head.z - 0.03:
+			behind += 1
+	eq(behind, 0, "pontos da boca atrás da cabeça")
+
+
+## O globo do olho fica atrás da pele em qualquer rosto: em rosto estreito a borda dele saía pela têmpora, branca.
+func test_the_eyeball_stays_behind_the_skin_on_every_face() -> void:
+	Mold.load_once()
+	var eyes := [Mold.bones.find("eyeL"), Mold.bones.find("eyeR")]
+	var faces: Array = [{"wide": 0.03, "eye_apart": 0.97, "eye_big": 0.06, "eye_tilt": 0.05}, {"wide": 0.03, "eye_deep": 0.1, "eye_tilt": 0.85}]
+	for id in range(1000, 1012):
+		var got := {}
+		for i in FromNpc.FACE.size():
+			got[FromNpc.FACE[i]] = FromNpc.trait_of(id, 100 + i, NpcLook.pick(id, 160 + i) % 10 < 4)
+		faces.append(got)
+	const EYE := 2 # a parte, em tools/people/mold.py
+	var worst := 0.0
+	for f in faces.size():
+		var body: Dictionary = Mesh_.build(Form.of({"sex": "Male" if f % 2 else "Female", "age": 30, "face": faces[f]}), 0).body
+		var balls := [PackedVector3Array(), PackedVector3Array()]
+		var skin := PackedInt32Array()
+		skin.resize(body.p.size())
+		for i in body.p.size():
+			var e := eyes.find(body.bone[i * 4])
+			if e >= 0 and body.weight[i * 4] > 0.99 and roundi(body.c[i].r * 16.0) == EYE:
+				balls[e].append(body.p[i])
+			elif roundi(body.c[i].r * 16.0) != EYE:
+				skin[i] = 1
+		for ball in balls:
+			eq(ball.size(), 49, "o globo está na malha")
+			var box := AABB(ball[0], Vector3.ZERO)
+			for v in ball:
+				box = box.expand(v)
+			var mid := box.get_center()
+			var front := PackedFloat32Array() # a pele mais à frente em cada ponto do globo
+			front.resize(ball.size()); front.fill(-INF)
+			var t: PackedInt32Array = body.tris[0]
+			for k in range(0, t.size(), 3):
+				var a: Vector3 = body.p[t[k]]
+				if skin[t[k]] == 0 or absf(a.x - mid.x) > 0.03 or absf(a.y - mid.y) > 0.03 or a.z < mid.z - 0.04:
+					continue
+				var b: Vector3 = body.p[t[k + 1]]; var c: Vector3 = body.p[t[k + 2]]
+				for q in ball.size():
+					var v: Vector3 = ball[q]
+					var d: float = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)
+					if absf(d) < 1e-12: continue
+					var w1: float = ((v.x - a.x) * (c.y - a.y) - (c.x - a.x) * (v.y - a.y)) / d
+					var w2: float = ((b.x - a.x) * (v.y - a.y) - (v.x - a.x) * (b.y - a.y)) / d
+					if w1 >= 0.0 and w2 >= 0.0 and w1 + w2 <= 1.0:
+						front[q] = maxf(front[q], a.z + (b.z - a.z) * w1 + (c.z - a.z) * w2)
+			for q in ball.size():
+				if front[q] > -INF and ball[q].z < box.position.z + box.size.z * 0.6 and absf(ball[q].y - mid.y) > box.size.y * 0.2: # a borda, acima e abaixo da abertura
+					worst = maxf(worst, ball[q].z - front[q])
+	check(worst < 0.002, "o globo passa %.1f mm da pele" % (worst * 1000.0))
+
+
+## Na axila o peso passa do tronco ao braço aos poucos: num salto, o pano rasgava em dentes com o braço à frente.
+func test_the_armpit_cloth_follows_the_arm_little_by_little() -> void:
+	Mold.load_once()
+	var arm := [Mold.bones.find("armL"), Mold.bones.find("foreL")]
+	var pit: Vector3 = Mold.rest[arm[0]] + Vector3(0.037, -0.093, 0.0)
+	for top in ["tunic", "dress", "tee", "shirt", "smock"]:
+		var m = Mold.pieces["top_" + top]
+		var share := func(v: int) -> float:
+			var sum := 0.0
+			for k in 4:
+				if m.bone[v * 4 + k] in arm: sum += m.weight[v * 4 + k]
+			return sum
+		var worst := 0.0
+		var t: PackedInt32Array = m.tris[0]
+		for i in range(0, t.size(), 3):
+			for k in 3:
+				var a := t[i + k]; var b := t[i + (k + 1) % 3]
+				if m.p[a].distance_to(pit) < 0.08 and m.p[b].distance_to(pit) < 0.08:
+					worst = maxf(worst, absf(share.call(a) - share.call(b)) / maxf(m.p[a].distance_to(m.p[b]), 0.01))
+		check(worst < 16.0, "%s: o peso salta %.1f por metro na axila" % [top, worst])
+
+
+## Cabelo e barba são dado que muda na mesma pessoa durante o jogo: o corpo se refaz, o boneco e a pele nova são os mesmos.
+func test_hair_and_beard_grow_on_the_same_person() -> void:
+	var actor := NpcActor.new()
+	actor.setup(5, Vector2i.ZERO, 5, null, {})
+	actor.skin = PersonSkin.put_on(actor)
+	var skin = actor.skin
+	var genes := {"skin_tone": 40, "hair_tone": 30, "hair_curl": 10, "build": 50}
+	var seen := []
+	for step in [[0.0, 0.0], [0.1, 0.4], [0.3, 0.7], [0.6, 0.95], [1.0, 0.95]]:
+		skin.due = false
+		actor.apply_look(genes.merged({"person": {"sex": "Male", "age": 30, "hair_len": step[0], "beard": step[1]}}))
+		check(skin.due, "o look novo pede o corpo novo")
+		skin.refit(0, true)
+		seen.append([skin.fig.form.cut, skin.fig.form.beard])
+	eq(seen, [["", ""], ["crop", ""], ["short", "full"], ["bob", "long"], ["long", "long"]], "raspado, curtinho, curto, médio e longo")
+	check(is_same(skin, actor.skin), "sem recriar a pessoa")
+	skin.due = false
+	actor.apply_outfit({"kind": "shirt", "name": "camisa", "color": "#3366aa", "dirt": 0, "condition": 100})
+	check(skin.due, "a roupa trocada também")
+	actor.free()

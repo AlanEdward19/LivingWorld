@@ -60,6 +60,8 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 			a.advance(dt)
 		holder.position -= holder.basis * a.position
 	else:
+		if p.has("gesture"):
+			a.play_gesture(String(p.gesture), 4.0)
 		for k in int(float(p.get("t", 1.2)) / dt):
 			a.advance(dt)
 		holder.position -= holder.basis * a.position

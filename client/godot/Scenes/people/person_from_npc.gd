@@ -68,4 +68,16 @@ static func of(a) -> Dictionary:
 			(out[key] as Dictionary).merge(given[key], true)
 		else:
 			out[key] = given[key]
+	if given.has("hair_len") and not given.has("cut"): # o cabelo que cresce e é cortado: o comprimento manda, o corte do id é só o padrão
+		out["cut"] = cut_of(float(given.hair_len), float(given.get("curl", curl)))
 	return out
+
+
+## O corte pelo comprimento (0 raspado, 1 longo) e pelo cacho (0 liso, 1 crespo). "" não tem malha: só a sombra do cabelo na pele.
+static func cut_of(length: float, curl: float) -> String:
+	if length < 0.06:
+		return ""
+	if length < 0.2:
+		return "crop"
+	var kind := 0 if curl < 0.4 else (1 if curl < 0.7 else 2)
+	return ([["short", "messy", "curly"], ["bob", "curls", "afro"], ["long", "wavy", "curls"]][0 if length < 0.45 else (1 if length < 0.75 else 2)] as Array)[kind]

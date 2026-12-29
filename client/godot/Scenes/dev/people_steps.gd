@@ -14,6 +14,9 @@ static func run(app: Node, arg: String) -> void:
 		await app.api.transport.request("POST", "/simulation/pause", {})
 		await app.clock_panel.refresh()
 		return
+	if a[0] == "boneco": # antes de abrir a cidade: só o boneco, para comparar a memória
+		PersonSkin.on = false
+		return
 	if a[0] == "liga": # `gente:liga,0|1`: na mesma cena, o boneco ou as pessoas novas (a medida pareada)
 		PersonSkin.paused = a[1] == "0"
 		for n in app.world_view.npc_nodes.values():

@@ -3,6 +3,7 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const PersonFigure := preload("res://Scenes/people/person_figure.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
@@ -172,6 +173,7 @@ var _starts := 0
 
 func _ready() -> void:
 	entry_t0 = Time.get_ticks_msec()
+	PersonFigure.body_material() # #1188: as pinturas das pessoas sobem com as do mundo
 	var real := HttpTransport.new()
 	add_child(real)
 	var mine := _starts + 1
