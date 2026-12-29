@@ -29,6 +29,9 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 
 - **O chão plano recebe a mesma luz do horizonte.** `sky_light.level_gain` iguala o céu à cor única da ambiente; sem isso a borda do
   mapa vira uma linha.
+- **De dia, ninguém some na sombra.** O rosto mais escuro fica em 25 a 28 de 255 (era 2 a 6): céu do dia a 0,8 com o sol a 0,68, o chão que
+  devolve luz a quem está de pé (`sky_light.bounce`) e a curva que abre o quase preto (`OPEN_SHADE`). Nada olha a cor da pessoa; a noite não abre.
+- **A curva guarda o tom do meio de cada ponto** (`sky_light.bake`): a placa lê com meio ponto de folga, e sem isso a sombra toda escurece.
 - **O material sai da cor e do tipo do motor**, e a camada de detalhe tem média neutra: a cor do prédio e do terreno não muda.
 - **Detalhe miúdo some de longe** (mapas de nível e `fwidth`): nenhuma listra na vista de cima.
 - **Um anel fixo** guarda pegadas e blocos: o mais velho dá lugar ao novo; o movimento é todo no shader.

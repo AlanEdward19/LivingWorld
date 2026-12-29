@@ -187,9 +187,11 @@ const DAY_SATURATION := 0.9
 const GOLDEN_SATURATION := 1.0
 ## #540: o luar espalhado pelo céu. Era azul fundo (0,35 0,42 0,7 a 0,55): a parede de madeira virada para a câmera, sem a lua, saía preta.
 const NIGHT_AMBIENT := Color(0.46, 0.5, 0.74)
+const DAY_AMBIENT_ENERGY := 0.8 ## #1320: era 0,5; na sombra aberta do dia um rosto escuro sumia
+const NOON_SUN := 0.68 ## #1320: era 0,8; cede ao céu o que ele ganhou, e o chão ao sol fica como era
 const NIGHT_AMBIENT_ENERGY := 0.72
 const NIGHT_SATURATION := 0.72
-const CONTRAST := 1.03
+const CONTRAST := SkyLight.CONTRAST
 ## #452: a estação muda a luz do sol: no inverno o sol sobe menos e a luz é mais fria e pálida; no verão, alta e quente; no
 ## outono, mais baixa e dourada. O nascer e o pôr continuam sendo os do motor (latitude e dia do ano, AD-180).
 const SEASON_LIGHT := {
@@ -313,15 +315,15 @@ func _apply() -> void:
 		sun.rotation = Vector3(-deg_to_rad(8.0 + elevation * 52.0 * height), deg_to_rad(-35.0 + (hour - 12.0) * 9.0), 0)
 		var warm := clampf(1.0 - elevation * height * 2.2, 0.0, 1.0)
 		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
-		# #452: sol a pino 0,8 (era 1,0) e céu de dia 0,5: a luz de verdade tem sombra mais funda que o céu, e o chão claro não estoura
-		sun.light_energy = (0.3 + 0.5 * clampf(elevation * lerpf(1.0, height, 0.5), 0.0, 1.0)) * (1.0 - float(sky.dim))
+		# #452: o sol a pino e o céu de dia (`NOON_SUN`, `DAY_AMBIENT_ENERGY`): a luz de verdade tem sombra mais funda que o céu, e o chão claro não estoura
+		sun.light_energy = (0.3 + (NOON_SUN - 0.3) * clampf(elevation * lerpf(1.0, height, 0.5), 0.0, 1.0)) * (1.0 - float(sky.dim))
 		sun.light_color *= Color(sky.tint) * Color(look.tint)
 	environment.background_color = Color("101c36").lerp(Color("a9c7d8"), light)
 	if light > 0.0 and light < 0.6:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
 	environment.ambient_light_color = NIGHT_AMBIENT.lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
-	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, 0.5, light) + _flash * 1.1
+	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, light) + _flash * 1.1
 	if _omen > 0.0 or _omen_flash > 0.0:
 		_darken_by_omen()
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
@@ -329,7 +331,8 @@ func _apply() -> void:
 	var graded := grade(light, night, season)
 	environment.tonemap_exposure = graded.exposure
 	environment.adjustment_saturation = graded.saturation
-	environment.adjustment_contrast = graded.contrast
+	if sky_light == null: # senão é dela: com a gradação ligada o contraste mora na curva
+		environment.adjustment_contrast = graded.contrast
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:

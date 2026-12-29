@@ -21,3 +21,10 @@
     Windows com as medidas acima. Os alvos de antes (total ≤ 2500 e ≤ 4000) vieram do Linux, onde o vazio leva ~570 e ~1000 ms; aqui o vazio sozinho já leva 2070 e 5077.
     `client-open.sh` sai 1 acima do alvo e segue imprimindo o total.
   - #694, os quatro mundos de herói pelo menu, 3 vezes cada: do clique em Criar ao corpo jogável, 7,2 a 8,0 s (4 s são esperas do roteiro). Dentro da casa, sem vsync, 144 a 186 FPS.
+- #1320 (o mundo mais vivo, PR #1337): 2026-12-29 (windows, RTX 3050, 5 pares alternados, em `33c9b2206f`) contra `67ffe8a44c` (main `9428867f94` com o passo novo da praça).
+  Antes dos pares, a main sozinha em 5 rodadas variou 1,3% (stress), 1,1% (Vila), 2,6% (Cidade), 0,4% (praça) e 4,9% (casa). FPS e p1, main → ramo:
+  - **Padrão**: stress:500 143,1 → 142,2 (−0,6%); Vila 216,6 → 226,2 (+4,4%), p1 172,9 → 187,5; Cidade 218,4 → 217,9 (−0,2%), p1 168,5 → 172,4; praça 176,8 → 174,4
+    (−1,4%), p1 139,8 → 137,8 (−1,4%); casa 289,6 → 282,9 (−2,3%), p1 208,0 → 210,3. Desenhos: Vila 1408 → 1366, Cidade 717 → 676, praça 747 → 688, casa 649 → 658.
+  - **Árvores em "Simples"**: stress:500 142,9 → 142,5; Vila 218,5 → 226,5; Cidade 218,4 → 219,4; praça 177,0 → 175,4 (−0,9%).
+  - **Rua com olho de gente** (`photoeye:street`, grande-metropole, fora da bateria): 209,3 → 204,2 (**−2,4%**), p1 164,9 → 163,4; outra rua 173,7 → 170,9 (−1,6%), p1 −2,0%.
+  - A praça agora é sempre a mesma cena; os números dela de antes desta entrega comparavam cenas diferentes e não servem de base.

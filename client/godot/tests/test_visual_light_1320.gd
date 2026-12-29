@@ -79,6 +79,75 @@ func test_no_palette_burns_or_crushes_the_picture() -> void:
 						check(p[0][c] < 0.04 and absf(p[1][c] - 0.5) < 0.06 and p[2][c] > 0.93 and p[2][c] <= 1.0, "%s %s %s: %s" % [season, night, where, p])
 
 
+## A placa lê a curva como textura linear: o tom `t` cai em `t * largura - 0,5` e a borda se repete.
+func _read(image: Image, t: float) -> Vector3:
+	var last := image.get_width() - 1
+	var at := clampf(t * image.get_width() - 0.5, 0.0, last)
+	var c := image.get_pixel(int(at), 0).lerp(image.get_pixel(mini(int(at) + 1, last), 0), fposmod(at, 1.0))
+	return Vector3(c.r, c.g, c.b)
+
+
+func test_the_curve_does_not_eat_the_shade() -> void:
+	# com 16 pontos lidos sem o meio ponto da borda, 10/255 virava 3/255 e o rosto escuro na sombra sumia
+	Levels.restore({})
+	var parts := _cycle()
+	var light = parts[0].sky_light
+	for hour: float in [12.0, 0.0]:
+		parts[0].hold(hour)
+		light.step(5.0)
+		var image := SkyLight.bake(light._now)
+		var before := 0.0
+		for v: float in [4.0, 10.0, 16.0, 30.0, 60.0, 128.0, 200.0, 250.0]:
+			var seen := _read(image, v / 255.0)
+			check(seen.distance_to(SkyLight.tone(light._now, v / 255.0)) < 0.006, "às %d h a placa lê %s o tom pretendido" % [hour, v])
+			var plain := v if hour > 0.0 else v + (SkyLight.CONTRAST - 1.0) * (v - 127.5) # a noite é a da main: só o contraste
+			check(seen.y * 255.0 > plain - 1.0 or v > 60.0, "às %d h %s não escurece: %.1f" % [hour, v, seen.y * 255.0])
+			check(hour == 0.0 or v > 16.0 or seen.y * 255.0 > v * 1.9, "de dia o quase preto abre: %s -> %.1f" % [v, seen.y * 255.0])
+			check(seen.y > before, "e a curva só sobe")
+			before = seen.y
+		check(_read(image, 0.0).x * 255.0 < 5.0, "o preto continua preto")
+		if hour == 0.0:
+			check(_read(image, 16.0 / 255.0).y * 255.0 < 19.0, "a noite não ganha a abertura da sombra")
+	_free(parts)
+
+
+## A luz que uma superfície de pé recebe do céu na sombra (sem o sol), por canal: a parte de cor única e a parte do céu, somada na esfera.
+func _standing(parts: Array) -> Vector3:
+	var env: Environment = parts[1]
+	var m: ShaderMaterial = parts[0].sky_light.material
+	var sum := Vector3.ZERO
+	var weight := 0.0
+	for i in 24:
+		var up := -1.0 + (i + 0.5) / 12.0
+		for k in 24:
+			var side := sqrt(1.0 - up * up)
+			var facing := maxf(cos(TAU * k / 24.0) * side, 0.0)
+			var sky: Vector3 = (m.get_shader_parameter("horizon") as Vector3).lerp(m.get_shader_parameter("zenith"), pow(maxf(up, 0.0), 0.55)) * (m.get_shader_parameter("gain") as Vector3)
+			sum += (m.get_shader_parameter("below") as Vector3).lerp(sky, smoothstep(-0.12, 0.06, up)) * facing
+			weight += facing
+	var flat: Vector3 = SkyLight._linear(env.ambient_light_color) * env.ambient_light_energy
+	return flat.lerp(sum / weight, env.ambient_light_sky_contribution)
+
+
+func test_the_open_shade_of_the_day_is_never_darker_than_the_single_color_was() -> void:
+	# antes do #1320 a sombra do meio-dia recebia a cor única a 0,5 por todos os lados
+	Levels.restore({})
+	var parts := _cycle()
+	for season in ["", "winter", "spring", "summer", "autumn"]:
+		parts[0].season = season
+		parts[0].hold(12.0)
+		var was: Vector3 = SkyLight._linear(parts[1].ambient_light_color) * 0.5
+		var now := _standing(parts)
+		for c in 3:
+			check(now[c] >= was[c] * 1.25, "%s: de pé na sombra chega %s, era %s" % [season, now, was])
+		var sunny: Vector3 = SkyLight._linear(parts[2].light_color) * parts[2].light_energy * maxf(parts[2].basis.z.y, 0.0)
+		var ambient: Vector3 = SkyLight._linear(parts[1].ambient_light_color) * parts[1].ambient_light_energy
+		check((sunny.y + ambient.y) / ambient.y > 1.6, "%s: o sol ainda se separa da sombra: %.2f vezes" % [season, (sunny.y + ambient.y) / ambient.y])
+	parts[0].hold(0.0)
+	check(is_equal_approx(parts[1].ambient_light_energy, DayCycle.NIGHT_AMBIENT_ENERGY), "e a noite fica como era")
+	_free(parts)
+
+
 func test_the_sky_is_mirrored_only_by_wet_ground() -> void:
 	Levels.restore({})
 	var parts := _cycle()

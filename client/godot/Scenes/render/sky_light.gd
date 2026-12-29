@@ -9,7 +9,12 @@ const Levels := preload("res://Scenes/render/visual_levels.gd")
 const STEP := 0.03 ## diferença de cor (0..1) abaixo da qual o céu de luz fica como está
 const SHARE := 0.45 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
 const EASE_SECONDS := 1.6 ## a troca de paleta
-const WIDTH := 16
+const WIDTH := 128 ## pontos da curva; com 16 a borda da textura apagava o que tinha menos de 8/255
+const BOUNCE := 3.0 ## o chão ao sol devolve luz para o que está de pé na sombra (rosto, parede)…
+const BOUNCE_MOST := 1.2 ## …sem passar disto da luz do céu: a neve não acende o mundo por baixo
+const OPEN_SHADE := 2.4 ## de dia, quanto a curva abre o quase preto; o preto continua preto e o meio-tom quase não anda
+const CONTRAST := 1.03 ## #452; com a gradação ligada mora na curva: aplicado antes dela, tirava ~4/255 de todo tom escuro
+const OPEN_REACH := 0.07 ## onde a abertura é maior (tom 0..1)
 const HIGH := 42.0 ## daqui para cima a vista é alta
 
 const SHADER := """
@@ -39,7 +44,7 @@ var from_high := false ## vista alta (a cidade inteira): a sombra de contato ali
 var _shown := {}
 var _curve: ImageTexture
 var _from: Array[Vector3] = []
-var _now: Array[Vector3] = [Vector3.ZERO, Vector3.ONE * 0.5, Vector3.ONE]
+var _now: Array[Vector3] = [Vector3.ZERO, Vector3.ONE * 0.5, Vector3.ONE, Vector3.ZERO]
 var _want: Array[Vector3] = []
 var _age := EASE_SECONDS
 
@@ -72,6 +77,7 @@ func refresh() -> void:
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit and wet else Environment.REFLECTION_SOURCE_BG
 	environment.glow_enabled = Levels.on("bloom")
 	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
+	environment.adjustment_contrast = 1.0 if Levels.on("grade") else CONTRAST
 	RenderingServer.environment_glow_set_use_bicubic_upscale(false) # o halo largo não mostra a diferença, a placa sim
 	var ao := Levels.of("ssao")
 	environment.ssao_enabled = ao > 0 and not from_high
@@ -102,7 +108,7 @@ func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.Z
 	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
 	var lit: Vector3 = look.ground_light
-	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.85) * lit * 0.9, "star_dir": look.star_dir}
+	var next := {"horizon": _linear(look.horizon), "zenith": _linear(look.zenith), "glow": dawn, "below": bounce(ground, lit, ambient), "star_dir": look.star_dir}
 	next["ambient"] = ambient
 	var moved := _shown.is_empty()
 	for key: String in next:
@@ -116,6 +122,12 @@ func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.Z
 	rebuilds += 1
 	for key: String in next:
 		material.set_shader_parameter(key, next[key])
+
+
+## A luz que o chão devolve por baixo e pelos lados, quase sem a cor dele. Pura.
+static func bounce(ground: Vector3, lit: Vector3, ambient: Vector3) -> Vector3:
+	var back := ground.lerp(Vector3.ONE * ground.dot(Vector3.ONE / 3.0), 0.85) * lit * 0.9
+	return back if ambient == Vector3.ZERO else (back * BOUNCE).min(ambient * BOUNCE_MOST).max(back.min(ambient * BOUNCE_MOST))
 
 
 ## O céu nunca clareia nem tinge o chão plano: o que ele manda de cima é igualado, por canal, à cor única da ambiente (`ambient`), a
@@ -141,11 +153,12 @@ static func _linear(color: Color) -> Vector3:
 	return Vector3(c.r, c.g, c.b)
 
 
-## A paleta (preto, meio, branco da curva, por canal) da hora dourada, da noite, da chuva, da neve e do lugar. Pura.
+## A paleta (preto, meio, branco da curva e a abertura da sombra, por canal) da hora dourada, da noite, da chuva, da neve e do lugar. Pura.
 static func palette(golden: float, night: bool, dim: float, snow: float, season: String, where: String) -> Array[Vector3]:
 	var low := Vector3(0.004, 0.006, 0.014)
 	var mid := Vector3(0.505, 0.5, 0.49)
 	var high := Vector3(1.0, 0.99, 0.965)
+	var open := Vector3.ONE * OPEN_SHADE
 	match season:
 		"autumn":
 			mid += Vector3(0.008, 0.0, -0.01)
@@ -157,6 +170,7 @@ static func palette(golden: float, night: bool, dim: float, snow: float, season:
 		low = Vector3(0.0, 0.004, 0.02)
 		mid = Vector3(0.485, 0.497, 0.52)
 		high = Vector3(1.0, 0.98, 0.95)
+		open = Vector3.ZERO # noite escura continua noite
 	else:
 		mid += Vector3(0.022, 0.0, -0.026) * golden
 		low += Vector3(0.004, 0.0, 0.012) * golden
@@ -170,7 +184,8 @@ static func palette(golden: float, night: bool, dim: float, snow: float, season:
 		"cave":
 			low = Vector3(0.0, 0.004, 0.01)
 			mid = Vector3(0.485, 0.497, 0.505)
-	return [low, mid, high]
+			open = Vector3.ZERO
+	return [low, mid, high, open]
 
 
 ## A paleta para onde a imagem vai; a primeira vale na hora.
@@ -192,7 +207,7 @@ func step(delta: float) -> void:
 		return
 	_age += delta
 	var t := smoothstep(0.0, 1.0, minf(_age / EASE_SECONDS, 1.0))
-	for i in 3:
+	for i in _now.size():
 		_now[i] = _from[i].lerp(_want[i], t)
 	_draw()
 
@@ -207,13 +222,24 @@ func _texture() -> ImageTexture:
 	return _curve
 
 
-## A curva por canal: uma parábola por preto, meio e branco (suave, sem degrau).
-func _draw() -> void:
+## O tom que a curva devolve para `t` (0..1): uma parábola por preto, meio e branco, mais a abertura da sombra. Pura.
+## O contraste não morde o quase preto quando a sombra está aberta (de dia); à noite é a conta de sempre.
+static func tone(p: Array[Vector3], shown: float) -> Vector3:
+	var t := clampf(shown + (CONTRAST - 1.0) * (shown - 0.5) * lerpf(1.0, smoothstep(0.0, 0.3, shown), p[3].x / OPEN_SHADE), 0.0, 1.0)
+	return (p[0] * (1.0 - t) * (1.0 - 2.0 * t) + p[1] * 4.0 * t * (1.0 - t) + p[2] * t * (2.0 * t - 1.0) + p[3] * t * exp(-t / OPEN_REACH)).max(Vector3.ZERO)
+
+
+## A curva na textura. A placa lê o tom `t` em `t * WIDTH - 0.5`: cada ponto guarda o tom do MEIO dele, senão a sombra inteira escurece.
+static func bake(p: Array[Vector3]) -> Image:
 	var image := Image.create(WIDTH, 1, false, Image.FORMAT_RGBF)
 	for x in WIDTH:
-		var t := float(x) / (WIDTH - 1)
-		var c := _now[0] * (1.0 - t) * (1.0 - 2.0 * t) + _now[1] * 4.0 * t * (1.0 - t) + _now[2] * t * (2.0 * t - 1.0)
-		image.set_pixel(x, 0, Color(maxf(c.x, 0.0), maxf(c.y, 0.0), maxf(c.z, 0.0)))
+		var c := tone(p, (x + 0.5) / WIDTH)
+		image.set_pixel(x, 0, Color(c.x, c.y, c.z))
+	return image
+
+
+func _draw() -> void:
+	var image := bake(_now)
 	if _curve == null:
 		_curve = ImageTexture.create_from_image(image)
 	else:
