@@ -35,6 +35,9 @@ public static partial class PowerMobility
         return best is { } found ? found with { Mps = HighSpeed.Fed(world, npc, found.Mps * HighSpeed.Reach(world, npc)) } : null; // #1361: cada um tem o seu teto; com fome ou frio, corre menos
     }
 
+    /// <summary>#1361: o que a corrida no próprio teto ainda pede da energia de saída: a gota que volta a cada passo não a sustenta.</summary>
+    private const double Spark = 0.02;
+
     /// <summary>A energia de agora paga esta corrida? #1361: com arrancada, sair pede fôlego (até um segundo dela, ou metade da reserva) e quem já vai perto do teto só precisa
     /// de alguma: quem esvaziou desce até a corrida que ainda paga e fica nela, sem tentar de novo a cada gota que volta.</summary>
     private static bool Charged(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerSprint sprint)
@@ -43,7 +46,7 @@ public static partial class PowerMobility
         double has = PowerEnergy.NowMilli(world, carrier) / 1000.0;
         if (has <= 0 || world.Players.Fast is not { RampS: > 0 } || npc.Fine is not { Run: true } pose) return has > 0;
         double near = Math.Min(1, (pose.Cmps ?? 0) / 100.0 / (sprint.Mps * HighSpeed.Reach(world, npc)));
-        return has >= Math.Min(sprint.EnergyPerSecond, (PowerEnergy.DescriptorOf(world, carrier)?.Max ?? 0) / 2) * (1 - near);
+        return has >= Math.Min(sprint.EnergyPerSecond, (PowerEnergy.DescriptorOf(world, carrier)?.Max ?? 0) / 2) * Math.Max(Spark, 1 - near);
     }
 
     /// <summary>#1361: a corrida (m/s) que os poderes dão a esta pessoa sem fraqueza, fome, frio nem falta de energia; nulo = nenhuma.</summary>
@@ -89,8 +92,14 @@ public static partial class PowerMobility
 
     /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida. Grudado na
     /// parede, a de escalar.</summary>
-    internal static double FlyingMps(WorldState world, Npc npc, bool running) => AirOf(world, npc) is { Kind: PowerAir.Climb } air && !OnRoof(world, npc, air) ? air.ClimbMps :
+    internal static double FlyingMps(WorldState world, Npc npc, bool running) => AirOf(world, npc) is { } air && Clings(world, npc, air) ? air.ClimbMps :
         PacedMps(world, npc, world.Players.WalkMps * (running ? world.Players.RunFactor : 1), running);
+
+    /// <summary>#1361: a velocidade do voo sem a corrida por poder.</summary>
+    internal static double GlideMps(WorldState world, Npc npc, bool hurries) => PacedMps(world, npc, world.Players.WalkMps * (hurries ? world.Players.RunFactor : 1), running: false);
+
+    /// <summary>Grudado na parede (e não de pé no telhado).</summary>
+    internal static bool Clings(WorldState world, Npc npc, PowerAir air) => air.Kind == PowerAir.Climb && !OnRoof(world, npc, air);
 
     /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
     internal static void PaySprint(WorldState world, TickContext ctx, Npc npc, long elapsedMs, double mps = 0)
@@ -196,8 +205,9 @@ public static partial class PowerMobility
         {
             double fast = HighSpeed.PlanMps(world, npc, sprint.Mps, meters) / world.Players.WalkMps;
             if (fast <= factor) break;
-            if (sprint.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) < sprint.EnergyPerSecond * ms / fast) continue; // ms de corrida × energia/s = milésimos
-            return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(world.Players.Fast is { RampS: > 0 } ? HighSpeed.RampedMs(world, npc, fast * world.Players.WalkMps, meters) : ms / fast));
+            double takes = world.Players.Fast is { RampS: > 0 } ? HighSpeed.RampedMs(world, npc, fast * world.Players.WalkMps, meters) : ms / fast; // #1361: a arrancada também dura e também gasta
+            if (sprint.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) < sprint.EnergyPerSecond * takes) continue; // ms de corrida × energia/s = milésimos
+            return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(takes));
         }
         return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
     }

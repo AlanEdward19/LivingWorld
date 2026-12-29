@@ -193,7 +193,7 @@ static func _land(t: float) -> Dictionary:
 	return out
 
 
-## Correr em alta velocidade: muito inclinado, braços largados para trás, passada larga e rápida.
+## Correr em alta velocidade, no corpo sem juntas (de longe; de perto é a passada de `npc_rig.gd`): muito inclinado, braços largados para trás, passada larga e rápida.
 static func _dash(t: float, turn: float) -> Dictionary:
 	var u := t * 4.6
 	var bob := absf(sin(u * TAU))

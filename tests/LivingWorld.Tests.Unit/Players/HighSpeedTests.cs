@@ -16,6 +16,9 @@ public class HighSpeedTests
 {
     private static string Runner(string more = "") => Power("corredor", $"\"movement.sprint:24\", \"time.scale:8:50\", \"time.scale:20:10\"{more}", mode: "Passive");
 
+    /// <summary>Tão depressa que 10% do mundo ainda o deixa se ver mais rápido que uma pessoa correndo.</summary>
+    private static readonly string Swift = Power("corredor", "\"movement.sprint:90\", \"time.scale:80:10\"", mode: "Passive");
+
     private static PowerArena Arena(string? power = null, FastBodyRules? fast = null, bool on = true, int apart = 2) => Of(3, power ?? Runner(), "corredor", apart,
         rules: r => r with { Impact = on ? new BodyImpactRules() : null, Fast = on ? fast ?? new FastBodyRules() : null });
 
@@ -47,7 +50,7 @@ public class HighSpeedTests
     [Fact]
     public void The_steps_of_the_power_set_the_clock_of_whoever_plays_alone()
     {
-        var a = Arena();
+        var a = Arena(Swift);
         Field(a);
         var host = new SimulationHost(new WorldHost(a.World, a.Clock));
         double Rate() => host.Plan(a.World, a.Service) is var p ? p.DeltaMs * p.TicksPerSecond / 1000 : 0;
@@ -69,7 +72,7 @@ public class HighSpeedTests
     {
         (long WorldMs, double RealMs) Fall(bool running)
         {
-            var a = Arena();
+            var a = Arena(Swift);
             var start = Field(a);
             Place(a.World, a.Other, new CellCoord(start.X, start.Y + 3));
             a.Other.SetBody(1.75, 70, 30);
@@ -289,7 +292,7 @@ public class HighSpeedTests
     /// <summary>#1361: degraus em que quem corre se vê sempre mais depressa; os de <see cref="Pace"/> pedem mais do que isso deixa.</summary>
     private static string Curve(int mps) => Pace(mps).Replace("12:50", "12:70", StringComparison.Ordinal).Replace("24:10", "24:40", StringComparison.Ordinal);
 
-    private static readonly FastBodyRules Hungry = new() { SmoothTime = true, WeakHunger = 40, FaintHunger = 4 };
+    private static readonly FastBodyRules Hungry = new() { WeakHunger = 40, FaintHunger = 4 };
 
     private static void Feed(PowerArena a, double hunger) => a.Hero.SetBuiltinNeedAtMs("hunger", hunger, a.World.CurrentDate.TotalMilliseconds);
 
@@ -316,14 +319,54 @@ public class HighSpeedTests
     }
 
     [Fact]
-    public void Without_the_data_the_clock_goes_by_steps_and_hunger_does_not_slow_the_run()
+    public void Without_the_data_hunger_does_not_slow_the_run()
     {
-        var a = Arena(Pace(18));
+        var a = Arena(Curve(18));
         Field(a);
         Feed(a, 1);
         a.Service.Walk(a.World, "alan", 1000, 0, run: true);
-        Assert.Equal(50, HighSpeed.ScalePercent(a.World), 3);
+        Assert.InRange(HighSpeed.ScalePercent(a.World), 50, 62);
         Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), 16, 18);
+    }
+
+    /// <summary>#1361: quem cria um corredor no sandbox, num mundo sem <c>Players.Fast</c>: segurar a corrida nunca faz a velocidade na tela cair, com escalas boas ou ruins.</summary>
+    [Theory]
+    [InlineData("time.scale:12:70", "time.scale:24:46", "time.scale:80:15")]
+    [InlineData("time.scale:8:50", "time.scale:20:10")]
+    [InlineData("time.scale:12:1", "time.scale:30:90", "time.scale:60:2")]
+    public void In_the_sandbox_the_speed_on_the_screen_never_falls(params string[] steps)
+    {
+        string power = Power("corredor", "\"movement.sprint:90\", " + string.Join(", ", steps.Select(s => $"\"{s}\"")), mode: "Passive");
+        string scenario = Packs.PackFixtures.Edit(LivingWorld.Api.Periods.DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!, root =>
+            root["Extraordinary"] = System.Text.Json.Nodes.JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{power}}] }"""));
+        var (world, clock) = Packs.PackFixtures.World(scenario);
+        Assert.Null(world.Players.Fast);
+        var sink = new PlayerAbsenceTests.AllEvents();
+        var hero = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, sink), hero.Id, "corredor").IsSuccess);
+        var service = new PlayerService(sink);
+        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        var start = PlayerWalkTests.OpenRun(world, hero, 4);
+        Place(world, hero, start);
+        Assert.True(service.SetTickDelta(world, "admin", 5).IsSuccess);
+        double seen = 0, slowest = 100;
+        for (int i = 0; i < 60; i++)
+        {
+            if (i % 8 == 0) HighSpeedLimitsTests.Back(world, hero, start);
+            Assert.True(service.Walk(world, "alan", 1000, 0, run: i >= 10).IsSuccess); // anda e então segura a corrida
+            double scale = HighSpeed.ScalePercent(world), shown = HighSpeed.MpsOf(world, hero) * scale / 100;
+            Assert.True(shown >= seen * 0.98, $"passo {i}: na tela, de {seen} a {shown} m/s"); // o chão de cada célula muda o passo
+            (seen, slowest) = (Math.Max(seen, shown), Math.Min(slowest, scale));
+            clock.Tick(world, 5);
+        }
+        Assert.True(seen > world.Players.RunMaxMps && slowest < 60, $"{seen} m/s na tela, mundo a {slowest}%");
+        double before = 0;
+        for (double mps = 0; mps <= 180; mps += 0.25)
+        {
+            double shown = mps * HighSpeed.ScaleAt(world, hero, mps) / 100;
+            Assert.True(shown >= before - 1e-9, $"a {mps} m/s ele se vê a {shown}; antes, a {before}");
+            before = shown;
+        }
     }
 
     [Fact]

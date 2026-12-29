@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -156,7 +156,7 @@
         "Environment": {"GravityG": 1, "Star": 1},
         "Emitters": [
           {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:58:37", "RadiusM": 10, "DosePerHour": 1},
-          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:74:34", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
         ],
         "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],

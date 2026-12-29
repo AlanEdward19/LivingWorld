@@ -29,7 +29,7 @@ public static class HighSpeed
 
     // --- o relógio ---
 
-    /// <summary>Quantos por cento do tempo de todos o mundo anda agora: o degrau do poder para a velocidade de quem joga sozinho. 100 = o de sempre, e sempre que há
+    /// <summary>Quantos por cento do tempo de todos o mundo anda agora: o que o poder pede para a velocidade de quem joga sozinho. 100 = o de sempre, e sempre que há
     /// mais de um jogador (ADR-0089).</summary>
     public static double ScalePercent(WorldState world)
     {
@@ -43,19 +43,8 @@ public static class HighSpeed
     }
 
     /// <summary>A escala (%) que o poder desta pessoa pede a uma velocidade (negativa = a de agora).</summary>
-    internal static double ScaleAt(WorldState world, Npc npc, double mps)
-    {
-        if (world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 100;
-        if (world.Players.Fast is { SmoothTime: true }) return SmoothAt(world, npc, carrier, mps);
-        double below = 100, from = -1;
-        foreach (string effect in PowerEffects.Of(world, carrier))
-        {
-            if (!TimeScaleMechanic.Step.TryParse(effect, out var step)) continue;
-            if (mps < 0) mps = MpsOf(world, npc);
-            if (step.FromMps <= mps && step.FromMps > from) (below, from) = (step.Percent, step.FromMps);
-        }
-        return below;
-    }
+    internal static double ScaleAt(WorldState world, Npc npc, double mps) =>
+        world.CarrierOf(npc.Id) is { IsManifested: true } carrier ? SmoothAt(world, npc, carrier, mps) : 100;
 
     private const double Gains = 1.05; // de um degrau ao seguinte, quem corre se vê pelo menos 5% mais rápido
 
@@ -93,7 +82,7 @@ public static class HighSpeed
     }
 
     /// <summary>#1361: a velocidade que o corpo solto faz de verdade: a que ele fez no último trecho (contra a parede, nenhuma) e, antes do primeiro, a do passo.</summary>
-    internal static double Going(WorldState world, Npc npc, FinePose pose) => pose.Cmps is { } made ? made / 100.0 : PlayerWalk.PaceNow(world, npc, pose);
+    internal static double Going(WorldState world, Npc npc, FinePose pose) => pose.Cmps is { } made ? Skidding(world, npc, pose, made / 100.0) : PlayerWalk.PaceNow(world, npc, pose);
 
     /// <summary>#1361: a aparência do rastro de quem corre por poder agora; nula para quem está parado ou anda como qualquer um.</summary>
     public static string? Trail(WorldState world, Npc npc) =>
@@ -112,14 +101,20 @@ public static class HighSpeed
     internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
 
-    /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos.</summary>
+    /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos. No ar é a mesma curva, a partir do voo
+    /// que ele faz sem correr, e vale também para quem solta a corrida: ali não há chão que o freie.</summary>
     internal static double Ramped(WorldState world, Npc npc, FinePose pose, double mps, long elapsedMs)
     {
         double run = world.Players.RunMaxMps;
-        if (world.Players.Fast is not { RampS: > 0 } || !pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
-        double has = Math.Max(run, (pose.Cmps ?? 0) / 100.0), x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2;
-        return has < mps ? Math.Min(mps, has * grows) : Math.Max(mps, has / grows);
+        if (world.Players.Fast is not { RampS: > 0 }) return mps;
+        if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
+        else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
+        double has = Math.Max(run, (pose.Cmps ?? 0) / 100.0), x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
+        return has < mps ? Math.Min(mps, Math.Max(has * grows, has + least)) : Math.Max(mps, Math.Min(has / grows, has - least));
     }
+
+    /// <summary>#1361: voa solto num mundo com arrancada: a velocidade feita no ar conta como a do chão. Quem escala a parede tem o passo da parede.</summary>
+    internal static bool Soars(WorldState world, Npc npc) => world.Players.Fast is { RampS: > 0 } && PowerMobility.AirOf(world, npc) is { } air && !PowerMobility.Clings(world, npc, air);
 
     private static double RampS(WorldState world, Npc npc) => world.Players.Fast!.RampS / Reach(world, npc);
 
