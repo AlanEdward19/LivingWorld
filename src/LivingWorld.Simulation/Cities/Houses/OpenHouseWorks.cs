@@ -47,20 +47,25 @@ internal static class OpenHouseWorks
             $"{building.Id.Value}|{fit.Why}|{fit.SeenIn}|{fit.Seats}|{fit.Beds}|{fit.Floors}");
     }
 
-    /// <summary>A obra acabou: a casa abre (ou cresce).</summary>
+    /// <summary>A obra acabou: a casa abre (ou cresce). O que ficou pronto fica na casa: se a família que pagou se mudou nesse dia, é de quem mora nela agora e a quer abrir.</summary>
     internal static void Finished(WorldState world, TickContext ctx, BuildWork work, Building building, long done)
     {
-        if (work.Fit is not { } fit || world.FindHousehold(new HouseholdId(work.Household)) is not { } home || home.Dwelling != building.Id) return;
+        if (work.Fit is not { } fit) return;
         world.TouchBuildings();
+        if (fit.Floors > 0 && building.Shape is { } shape)
+        {
+            var taller = building.Reshaped(shape with { Floors = Math.Min(BuildingShape.MaxFloors, shape.Floors + fit.Floors) });
+            world.ReplaceBuilding(building, taller);
+            building = taller;
+        }
         if (building.Open is { } open)
         {
             open.Growing = false;
             open.Seats += fit.Seats;
             open.Beds += fit.Beds;
-            if (fit.Floors > 0 && building.Shape is { } shape)
-                world.ReplaceBuilding(building, building.Reshaped(shape with { Floors = Math.Min(BuildingShape.MaxFloors, shape.Floors + fit.Floors) }));
             return;
         }
+        if (fit.Seats + fit.Beds == 0 || HomeIn(world, building, work.Household) is not { } home) return;
         if (OpenHouseDecision.KeeperOf(world, home) is not { } keeper) return;
         building.Open = open = new OpenHouse
         {
@@ -78,5 +83,14 @@ internal static class OpenHouseWorks
         open.Cause = ctx.LogEvent(WorldEventKind.HouseOpened,
             $"{building.Id.Value}|{home.Id.Value}|{keeper.Id.Value}|{open.Seats}|{open.Beds}|{open.Why}|{open.Name}",
             sourceSystem: OpenHouseSystem.SystemName, causeEventId: done > 0 ? done : null);
+    }
+
+    /// <summary>A família que pagou, se ainda mora ali; senão a que mora agora, se a casa é dela para mexer.</summary>
+    private static Household? HomeIn(WorldState world, Building building, long payer)
+    {
+        if (world.FindHousehold(new HouseholdId(payer)) is { IsEmpty: false } paid && paid.Dwelling == building.Id) return paid;
+        foreach (var home in world.Households.OrderBy(h => h.Id.Value))
+            if (!home.IsEmpty && home.Dwelling == building.Id) return HouseConsent.May(world, home, building) ? home : null;
+        return null;
     }
 }

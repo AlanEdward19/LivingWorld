@@ -43,16 +43,42 @@ internal static class OpenHouseDecision
     }
 
     /// <summary>Por que alguém procuraria uma cama: sem teto, sozinho de favor na casa de outros, ou adulto solteiro sem filho em casa numa casa cheia. Nulo: não procura.</summary>
-    private static string? BedNeed(WorldState world, OpenHouseRules rules, Npc npc, Household home)
+    internal static string? BedNeed(WorldState world, OpenHouseRules rules, Npc npc, Household home)
     {
         if (home.IsHomeless) return home.Head == npc.Id && home.Members.Count == 1 ? "sem-teto" : null;
         if (home.Members.Count == 1 && world.Ground!.Lodgers.Contains(home.Id.Value)) return OpenHouses.GuestOf(world, home) is null ? "favor" : null;
-        if (npc.Spouse is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null || !world.HasWork(npc)) return null;
+        if (npc.Spouse is not null || npc.CourtingWith is not null || npc.PregnantUntil is not null || npc.Service is not null /* #192: dorme na casa em que serve */ || !world.HasWork(npc)) return null;
         if (home.Dwelling is not { } dwelling || world.FindBuilding(dwelling) is not { } house) return null;
         if (home.Members.Count <= 1 || home.Members.Count / (double)Math.Max(1, DwellingCapacity.FloorsOf(house)) <= rules.CrowdPerFloor) return null;
         foreach (var member in home.Members)
             if (world.FindNpc(member) is { IsAlive: true } m && (m.MotherId == npc.Id || m.FatherId == npc.Id)) return null;
-        return "aperto";
+        return npc.ControllerId is not null || LeavesThem(world, rules, npc, home) ? "aperto" : null; // quem um jogador conduz responde ele mesmo
+    }
+
+    /// <summary>Se ele sair, sobram crianças sem adulto? Então pesa: quem tem cuidado, generosidade ou afeto por elas fica; quem sai as deixa sós de verdade, e no dia
+    /// seguinte elas são de quem as acolher (<see cref="OrphanCareSystem"/>). Com outro adulto livre em casa, ou sem crianças, nada o prende.</summary>
+    private static bool LeavesThem(WorldState world, OpenHouseRules rules, Npc npc, Household home)
+    {
+        if (!LeavesChildrenAlone(world, npc, home)) return true;
+        double bond = 0;
+        foreach (var id in home.Members)
+            if (world.Relationships.TryGetValue(new RelationshipKey(npc.Id, id), out var tie)) bond = Math.Max(bond, tie.Affection / 100.0);
+        double care = (npc.Personality.Conscientiousness + npc.Personality.Altruism) / 200.0;
+        long month = world.CurrentDate.TotalHours / world.Calendar.HoursPerMonth;
+        return world.Rng.DrawFor("leave-children", unchecked(npc.Id.Value * 1_000_003L + month)) < rules.LeaveChildrenChance * (1 - care) * (1 - Math.Min(1, bond));
+    }
+
+    /// <summary>É o único adulto livre e capaz da casa, e há crianças nela.</summary>
+    internal static bool LeavesChildrenAlone(WorldState world, Npc npc, Household home)
+    {
+        bool children = false;
+        foreach (var id in home.Members)
+        {
+            if (id == npc.Id || world.FindNpc(id) is not { IsAlive: true } other) continue;
+            if (world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child) children = true;
+            else if (!world.IsHeld(id) && !HouseholdCare.IsDependent(world, id)) return false;
+        }
+        return children;
     }
 
     /// <summary>Uma casa da cidade decide abrir neste mês, no máximo: a de maior ganho entre as que quiseram.</summary>

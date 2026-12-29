@@ -21,7 +21,7 @@ public class CityVisitTests
 {
     private const int House = LivingWorld.Simulation.Population.PopulationSeeder.InitialHouseBuildingTypeId;
 
-    private sealed class Sink : IWorldEventSink
+    internal sealed class Sink : IWorldEventSink
     {
         public List<WorldEvent> Visits { get; } = [];
         public void Record(WorldEvent evt)
@@ -30,13 +30,13 @@ public class CityVisitTests
         }
     }
 
-    private sealed record Scene(WorldState World, WorldClock Clock, Sink Events, City Town, City Hamlet, Household Family)
+    internal sealed record Scene(WorldState World, WorldClock Clock, Sink Events, City Town, City Hamlet, Household Family)
     {
         public Npc Head => World.FindNpc(Family.Head)!;
         public long Now => World.CurrentDate.TotalHours;
     }
 
-    private static Scene Set(ulong seed = 1, bool on = true, Func<CityVisitRules, CityVisitRules>? tune = null, bool dense = true)
+    internal static Scene Set(ulong seed = 1, bool on = true, Func<CityVisitRules, CityVisitRules>? tune = null, bool dense = true)
     {
         var rules = (tune ?? (r => r))(CityVisitRules.Default with { FullFameHouses = 1 });
         var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { CityVisits = on ? rules : null });
@@ -106,7 +106,7 @@ public class CityVisitTests
             foreach (var other in people) s.World.GetOrCreateRelationship(new RelationshipKey(me, other.Id), s.Now);
     }
 
-    private static void Free(Scene s, long money = 20_000)
+    internal static void Free(Scene s, long money = 20_000)
     {
         foreach (var id in s.Family.Members)
         {
@@ -388,7 +388,7 @@ public class CityVisitTests
         npc.SetThirst(100, s.Now);
         var sight = CitySights.DensePart(s.World, s.Town).Sight!.Value;
         var spot = phase == VisitPhase.There ? at : sight;
-        var visit = new CityVisit(npc.Id.Value, s.Hamlet.Id.Value, s.Town.Id.Value, phase, spot.X, spot.Y, s.Now - 5, s.Now - 5, s.Now - 1, 1_000) with { BedUntil = bedUntil };
+        var visit = new CityVisit(npc.Id.Value, s.Hamlet.Id.Value, s.Town.Id.Value, phase, spot.X, spot.Y, s.Now - 5, s.Now - 5, s.Now - 1, 1_000) with { BedUntil = bedUntil, BedX = at.X, BedY = at.Y };
         (s.World.Ground!.Visits ??= new VisitLedger()).Put(visit);
         if (ill) s.World.AddInfection(new LivingWorld.Domain.Health.Infection(npc.Id, 1, s.Now + 200) { Symptomatic = true, Bedridden = true });
         return visit;

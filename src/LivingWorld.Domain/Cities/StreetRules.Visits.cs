@@ -42,6 +42,9 @@ public sealed record CityVisitRules
     /// <summary>A cama na casa de uma família custa o preço de tantas refeições no mercado de lá.</summary>
     public int NightMeals { get; init; } = 2;
 
+    /// <summary>Déficit de fome ou sede (0–100) com que quem vai a caminho desiste (o mesmo que o motor chama de crítico).</summary>
+    public int GiveUpDeficit { get; init; } = 80;
+
     public static CityVisitRules Default { get; } = new();
 }
 

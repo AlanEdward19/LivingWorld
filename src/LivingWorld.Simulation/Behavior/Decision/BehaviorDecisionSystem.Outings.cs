@@ -173,7 +173,7 @@ public sealed partial class BehaviorDecisionSystem
 
         Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[7];
         int count = 0;
-        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home + (LivingWorld.Simulation.Cities.Houses.OpenHouses.Keeps(world, npc) ? 30 : 0)); // #186: quem mantém mesa aberta fica para atender
+        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home + (LivingWorld.Simulation.Cities.Houses.OpenHouses.Keeps(world, npc) ? rules.OpenHouses!.KeeperHomeWeight : 0)); // #186: quem mantém mesa aberta fica para atender
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, toSquare))
             options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Square) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
@@ -187,7 +187,7 @@ public sealed partial class BehaviorDecisionSystem
 
         // #186: a mesa aberta de alguém: há gente e luz lá, também à noite (o escuro pesa menos que para o largo)
         if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, anchor) is { } table && table != anchor)
-            options[count++] = (LeisureKind.Table, table, (10 + lonely / 2) * (outside < 1 ? Math.Max(outside, rules.OpenHouses!.DarkFactor) : 1)
+            options[count++] = (LeisureKind.Table, table, (rules.OpenHouses!.TableWeight + rules.OpenHouses.TableLonely * lonely) * (outside < 1 ? Math.Max(outside, rules.OpenHouses.DarkFactor) : 1)
                 * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, world.CurrentDate.TotalMilliseconds));
 
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)

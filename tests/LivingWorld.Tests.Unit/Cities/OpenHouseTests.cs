@@ -22,28 +22,28 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// existe. Nenhum tipo de estabelecimento é declarado.</summary>
 public class OpenHouseTests
 {
-    private sealed class Sink : IWorldEventSink
+    internal sealed class Sink : IWorldEventSink
     {
         public List<WorldEvent> Events { get; } = [];
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 4, Func<OpenHouseRules, OpenHouseRules?>? rules = null)
+    internal static (WorldState World, WorldClock Clock, Sink Sink) World(ulong seed = 4, Func<OpenHouseRules, OpenHouseRules?>? rules = null)
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", seed, streets: r => r with { OpenHouses = (rules ?? (x => x))(r.OpenHouses!) });
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
 
-    private static TickContext Ctx(WorldState world, Sink? sink = null) => new(world, world.Rng, world.Scheduler, sink);
+    internal static TickContext Ctx(WorldState world, Sink? sink = null) => new(world, world.Rng, world.Scheduler, sink);
 
-    private static void Month(WorldState world, Sink sink) => new OpenHouseSystem().Tick(world, Ctx(world, sink));
+    internal static void Month(WorldState world, Sink sink) => new OpenHouseSystem().Tick(world, Ctx(world, sink));
 
-    private static List<Npc> Adults(WorldState world, Household home) =>
+    internal static List<Npc> Adults(WorldState world, Household home) =>
         home.Members.Select(world.FindNpc).Where(n => n is { IsAlive: true } && BuildWorks.IsAdult(world, n)).Cast<Npc>().ToList();
 
     /// <summary>A primeira casa de família com quem atenda, aberta à mão (os testes do dia a dia não dependem da decisão).</summary>
-    private static (Building Building, OpenHouse House, Household Home, Npc Keeper) Opened(WorldState world, int seats, int beds = 0)
+    internal static (Building Building, OpenHouse House, Household Home, Npc Keeper) Opened(WorldState world, int seats, int beds = 0)
     {
         var home = world.Households.Where(h => h.Dwelling is not null && !h.IsEmpty && OpenHouseDecision.KeeperOf(world, h) is not null
             && OpenHouseDecision.IsHost(world, h, h.Dwelling.Value)).OrderBy(h => h.Id.Value).First();
@@ -56,10 +56,10 @@ public class OpenHouseTests
         return (building, building.Open, home, keeper);
     }
 
-    private static Npc Outsider(WorldState world, Household home) =>
+    internal static Npc Outsider(WorldState world, Household home) =>
         world.Npcs.Where(n => n.IsAlive && n.Household is { } h && h != home.Id && BuildWorks.IsAdult(world, n)).OrderBy(n => n.Id.Value).First();
 
-    private static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount);
+    internal static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount);
 
     [Fact]
     [Trait("Speed", "Slow")]
@@ -188,7 +188,7 @@ public class OpenHouseTests
         Assert.Equal(1, house.TurnedAway); // um lugar só nesta hora
     }
 
-    private static Npc Bring(WorldState world, Npc npc, Household home)
+    internal static Npc Bring(WorldState world, Npc npc, Household home)
     {
         npc.MoveTo(home.Location, world.CurrentDate.TotalHours);
         return npc;
@@ -296,12 +296,12 @@ public class OpenHouseTests
         var (tight, _, _) = World(rules: r => r with { CellsPerMember = 0, CellsPerWorker = 1 });
         var same = tight.FindNpc(founder.Id)!;
         var own = SpareRoom.For(tight, same, 1)!.Value;
-        Assert.Equal((same.Household!.Value, -1L), (tight.Households.First(h => h.Dwelling == own.Building.Id).Id, own.PayTo));
+        Assert.Equal((same.Household!.Value, true), (tight.Households.First(h => h.Dwelling == own.Building.Id).Id, own.Own));
 
         var (full, _, _) = World(rules: r => r with { CellsPerMember = 1000, CellsPerWorker = 1 });
         var other = SpareRoom.For(full, full.FindNpc(founder.Id)!, 1)!.Value;
         Assert.DoesNotContain(full.Households, h => h.Dwelling == other.Building.Id && !h.IsEmpty); // nunca a casa de outra família
-        Assert.NotEqual(-1, other.PayTo);
+        Assert.False(other.Own);
 
         var (off, _, _) = World(rules: r => r with { WorkshopInside = false });
         Assert.Null(SpareRoom.For(off, off.FindNpc(founder.Id)!, 1));

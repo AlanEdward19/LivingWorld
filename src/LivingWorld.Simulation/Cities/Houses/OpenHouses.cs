@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Cities.Houses;
 
@@ -45,6 +46,15 @@ public static class OpenHouses
         world.StreetsOn && world.EconomyRules.Enabled && world.StreetRules.OpenHouses is { } rules
             && !LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.DoorbellVisits(world) ? rules : null;
 
+    /// <summary>A casa pode receber agora? Onde um jogador conduz um adulto da família, só com o sim dele (<paramref name="ask"/>: pergunta, se ainda não respondeu):
+    /// é a despensa e o teto dele. Sem resposta, a porta fica fechada, e a casa sem gente fecha sozinha.</summary>
+    internal static bool MayServe(WorldState world, Household home, Building? ask = null)
+    {
+        if (LifeOfferActs.DeciderOf(world, home) is not { } decider || LifeOffers.Agreed(world, decider, LifeOfferActs.Host, null, home.Id.Value) is not null) return true;
+        if (ask is not null) LifeOfferActs.AskHost(world, decider, home, ask);
+        return false;
+    }
+
     /// <summary>A mesa aberta mais perto de <paramref name="from"/> a que a pessoa pode ir e pagar; nulo se não há.</summary>
     internal static CellCoord? TableNear(WorldState world, Npc npc, CellCoord from)
     {
@@ -57,7 +67,7 @@ public static class OpenHouses
             var house = building.Open!;
             if (house.Seats <= 0 || building.City != npc.City || npc.Household?.Value == house.Household) continue;
             if (npc.Wallet.Amount < house.MealPrice * rules.VisitsPerMonth) continue;
-            if (world.FindHousehold(new HouseholdId(house.Household)) is not { } home) continue;
+            if (world.FindHousehold(new HouseholdId(house.Household)) is not { } home || !MayServe(world, home)) continue;
             int cells = Cells(home.Location, from);
             if (cells > rules.ReachCells || cells >= bestCells) continue;
             (best, bestCells) = (home.Location, cells);
@@ -94,12 +104,21 @@ public static class OpenHouses
             var house = building.Open!;
             if (house.Beds <= 0 || building.Position is not { } position || house.Household == npc.Household?.Value) continue;
             long distance = Cells(npc.CurrentLocation, position);
-            long price = Math.Max(1, house.BedRent * 4 / (3 * Math.Max(1, world.Calendar.DaysPerMonth)));
+            long price = NightPrice(world, house);
             if (distance >= bestDistance || npc.Wallet.Amount < price || house.Guests.Count + Sleeping(world, building, npc) >= house.Beds) continue;
+            if (npc.ControllerId is not null && LifeOffers.Agreed(world, npc, LifeOfferActs.Night, null, building.Id.Value) is null) continue; // quem um jogador conduz só paga a noite que pediu
+            if (world.FindHousehold(new HouseholdId(house.Household)) is not { } host || !MayServe(world, host)) continue;
             (best, bestDistance, nightly) = (building, distance, price);
         }
         return best is null ? null : new GuestLodging.Room(best, null, nightly, DwellingCapacity.InteriorCellOf(best, best.Position!.Value));
     }
+
+    private static long NightPrice(WorldState world, OpenHouse house) => Math.Max(1, house.BedRent * 4 / (3 * Math.Max(1, world.Calendar.DaysPerMonth)));
+
+    /// <summary>A noite que <paramref name="npc"/>, longe de casa, pode pedir nesta casa; nulo sem cama livre, perto de casa ou sem moeda.</summary>
+    internal static long? NightAt(WorldState world, Npc npc, Household mine, Building building) =>
+        building.Open is { Beds: > 0 } house && Cells(npc.CurrentLocation, mine.Location) > world.StreetRules.OpenHouses!.LodgeCells
+            && house.Guests.Count + Sleeping(world, building, npc) < house.Beds && NightPrice(world, house) is var price && npc.Wallet.Amount >= price ? price : null;
 
     private static int Sleeping(WorldState world, Building building, Npc asking)
     {
@@ -130,9 +149,38 @@ public static class OpenHouses
             var house = building.Open!;
             if (house.Seats <= 0 || npc.Household?.Value == house.Household) continue;
             if (world.FindHousehold(new HouseholdId(house.Household)) is not { } home || home.Location != npc.CurrentLocation) continue;
-            ServeAt(world, npc, tick, house, home);
+            if (!MayServe(world, home, ask: building)) return;
+            if (npc.ControllerId is null) ServeAt(world, npc, tick, house, home);
+            else if (Host(world, home) is { } host) LifeOfferActs.AskMeal(world, npc, host, building, Order(world, npc, tick, house));
             return;
         }
+    }
+
+    /// <summary>O que quem chega pede: comida, se tem fome, senão um copo; e quanto custa.</summary>
+    internal static (bool Hungry, long Price) Order(WorldState world, Npc npc, long tick, OpenHouse house) =>
+        100 - npc.HungerAt(tick) >= world.NeedsRules.UrgencyThreshold / 2.0 ? (true, house.MealPrice) : (false, Math.Max(1, house.MealPrice / 3));
+
+    /// <summary>As casas abertas em cuja porta <paramref name="npc"/> está, com alguém que o receba.</summary>
+    internal static IEnumerable<(Building Building, Household Home)> AtDoor(WorldState world, Npc npc)
+    {
+        foreach (var building in Of(world))
+            if (building.Open!.Household != npc.Household?.Value && world.FindHousehold(new HouseholdId(building.Open.Household)) is { } home
+                && home.Location == npc.CurrentLocation && MayServe(world, home) && Host(world, home) is not null) yield return (building, home);
+    }
+
+    /// <summary>O jogador pediu a refeição (ou, com <paramref name="goods"/>, a comida para levar) por até <paramref name="most"/>; o motivo, se já não dá.</summary>
+    internal static string? Buy(WorldState world, Npc npc, long buildingId, bool goods, long most, long tick)
+    {
+        var (building, home) = AtDoor(world, npc).FirstOrDefault(d => d.Building.Id.Value == buildingId);
+        if (building?.Open is not { Seats: > 0 } house || Host(world, home) is not { } host) return "não há quem atenda você aqui";
+        long price = goods ? ToTake(world, npc, house, home).Cost : Order(world, npc, tick, house).Price;
+        if (price > most) return "o preço mudou";
+        if (goods) return TakeHome(world, npc, house, home, host) ? null : "a casa não tem comida de sobra";
+        int served = house.Served;
+        ServeAt(world, npc, tick, house, home);
+        if (house.Served == served) return npc.Wallet.Amount < price ? $"faltam moedas: são {price}" : "não há lugar ou comida à mesa agora";
+        LifeOfferActs.AskGoods(world, npc, host, building, ToTake(world, npc, house, home));
+        return null;
     }
 
     private static void ServeAt(WorldState world, Npc npc, long tick, OpenHouse house, Household home)
@@ -144,9 +192,8 @@ public static class OpenHouses
 
         var econ = world.EconomyRules;
         var food = new ResourceType(econ.FoodResourceId);
-        bool hungry = 100 - npc.HungerAt(tick) >= world.NeedsRules.UrgencyThreshold / 2.0;
+        var (hungry, price) = Order(world, npc, tick, house);
         var what = hungry ? food : new ResourceType(econ.WaterResourceId);
-        long price = hungry ? house.MealPrice : Math.Max(1, house.MealPrice / 3);
         // a casa não serve a comida do próprio dia seguinte
         if (home.Stock.GetValueOrDefault(what) <= home.Members.Count || npc.Wallet.Amount < price) { house.TurnedAway++; return; }
         if (!home.Withdraw(what, 1).IsSuccess || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
@@ -161,31 +208,38 @@ public static class OpenHouses
         house.Earn(HouseAct.Meal, price);
         house.Served++;
         house.ServedTotal++;
-        TakeHome(world, npc, house, home, host, food);
+        if (npc.ControllerId is null) TakeHome(world, npc, house, home, host);
     }
 
     /// <summary>A comida levada da porta: quem tem menos de dois dias na despensa leva o que a casa tem de sobra e ele pode pagar.</summary>
-    private static void TakeHome(WorldState world, Npc npc, OpenHouse house, Household home, Npc host, ResourceType food)
+    internal static (long Units, long Cost) ToTake(WorldState world, Npc npc, OpenHouse house, Household home)
     {
-        if (npc.Household is not { } id || world.FindHousehold(id) is not { } mine) return;
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } mine) return default;
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long people = Math.Max(1, mine.Members.Count);
         long wanted = people * 2 - mine.Stock.GetValueOrDefault(food);
         long spare = home.Stock.GetValueOrDefault(food) - home.Members.Count * 2L;
         long price = GoodsPrice(world, house);
         long units = Math.Min(Math.Min(wanted, spare), npc.Wallet.Amount / price);
-        if (units <= 0 || !home.Withdraw(food, units).IsSuccess) return;
-        npc.TryDebitWallet(new Money(units * price));
-        host.CreditWallet(new Money(units * price));
-        mine.Deposit(food, units);
+        return units <= 0 ? default : (units, units * price);
+    }
+
+    private static bool TakeHome(WorldState world, Npc npc, OpenHouse house, Household home, Npc host)
+    {
+        var (units, cost) = ToTake(world, npc, house, home);
+        var food = new ResourceType(world.EconomyRules.FoodResourceId);
+        if (units <= 0 || !home.Withdraw(food, units).IsSuccess) return false;
+        npc.TryDebitWallet(new Money(cost));
+        host.CreditWallet(new Money(cost));
+        world.FindHousehold(npc.Household!.Value)!.Deposit(food, units);
         house.Portions += (int)units;
-        house.Earn(HouseAct.Goods, units * price);
+        house.Earn(HouseAct.Goods, cost);
+        world.TouchBuildings();
+        return true;
     }
 
     internal static long GoodsPrice(WorldState world, OpenHouse house) =>
         Math.Max(1, house.MealPrice * world.StreetRules.OpenHouses!.GoodsPricePm / Math.Max(1, world.StreetRules.OpenHouses.MealPricePm));
-
-    /// <summary>Quem é da casa e está a estas células da entrada vê quem chega.</summary>
-    private const int HostCells = 6;
 
     /// <summary>Quem recebe: quem atende, se está em casa e acordado; senão outro adulto da casa.</summary>
     private static Npc? Host(WorldState world, Household home)
@@ -196,7 +250,7 @@ public static class OpenHouses
             if (building.Open!.Household == home.Id.Value) keeper = building.Open.Keeper;
         foreach (var id in home.Members)
         {
-            if (world.FindNpc(id) is not { IsAlive: true } npc || Cells(npc.CurrentLocation, home.Location) > HostCells || npc.CurrentAction == ActionType.Sleep
+            if (world.FindNpc(id) is not { IsAlive: true } npc || Cells(npc.CurrentLocation, home.Location) > world.StreetRules.OpenHouses!.HostCells || npc.CurrentAction == ActionType.Sleep
                 || !OpenHouseDecision.CanHost(world, npc)) continue;
             if (npc.Id.Value == keeper) return npc;
             if (any is null || npc.Id.Value < any.Id.Value) any = npc;
@@ -208,7 +262,7 @@ public static class OpenHouses
     internal static long Larder(WorldState world, Household household, int purchaseDays)
     {
         foreach (var building in Of(world))
-            if (building.Open is { Seats: > 0 } house && house.Household == household.Id.Value)
+            if (building.Open is { Seats: > 0 } house && house.Household == household.Id.Value && MayServe(world, household))
                 return house.Seats + (long)Math.Max(house.Portions, house.PortionsBefore) * purchaseDays / Math.Max(1, world.Calendar.DaysPerMonth);
         return 0;
     }

@@ -13,7 +13,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// <summary>#1339: a posse (#171) encontra a reforma (#218) e a casa aberta (#186): quem mora só mexe na casa com o direito ou a licença do dono.</summary>
 public class HouseConsentTests
 {
-    private static (WorldState World, Household Home, Building House, HomeTitle Title, Npc Owner) Rented()
+    internal static (WorldState World, Household Home, Building House, HomeTitle Title, Npc Owner) Rented()
     {
         var (world, clock) = MenuWorlds.Load("vila-pequena", 4, edit: r => r["Tenure"] = new System.Text.Json.Nodes.JsonObject());
         clock.Run(world, 48);

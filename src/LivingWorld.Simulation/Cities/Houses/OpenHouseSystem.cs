@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Labor;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
@@ -55,6 +56,7 @@ public sealed class OpenHouseSystem : ISimulationSystem
             house.Name = HouseNaming.NameOf(world, house.NamedFor, keeper);
         }
         CollectRent(world, ctx, rules, building, house, keeper);
+        OpenHouses.MayServe(world, home, ask: building);
 
         int turned = house.TurnedAway, served = house.Served;
         house.CloseMonth();
@@ -149,12 +151,27 @@ public sealed class OpenHouseSystem : ISimulationSystem
             foreach (var b in free)
             {
                 if (b.Open!.Guests.Count >= b.Open.Beds || npc.Wallet.Amount < b.Open.BedRent * 2
-                    || world.FindHousehold(new HouseholdId(b.Open.Household)) is not { } host || host.Id == npc.Household) continue;
+                    || world.FindHousehold(new HouseholdId(b.Open.Household)) is not { } host || host.Id == npc.Household || !OpenHouses.MayServe(world, host)) continue;
                 int cells = OpenHouses.Cells(host.Location, from);
                 if (cells < bestCells && cells <= rules.ReachCells * 2) (best, bestCells) = (b, cells);
             }
-            if (best is not null) MoveIn(world, ctx, npc, best, why);
+            if (best is null) continue;
+            if (npc.ControllerId is not null) LifeOfferActs.AskBed(world, npc, best); // morar noutra casa, e pagar por ela, é escolha do jogador
+            else MoveIn(world, ctx, npc, best, why);
         }
+    }
+
+    /// <summary>A cama que o jogador aceitou; o motivo, se já não dá.</summary>
+    internal static string? TakeBed(WorldState world, TickContext ctx, Npc npc, long buildingId, long rent)
+    {
+        if (OpenHouses.RulesOf(world) is not { } rules || world.FindBuilding(new BuildingId(buildingId)) is not { Open: { } house } building || building.City != npc.City
+            || world.FindHousehold(new HouseholdId(house.Household)) is not { IsEmpty: false } host || host.Id == npc.Household || !OpenHouses.MayServe(world, host)) return "a casa já não aluga cama";
+        if (house.Guests.Count >= house.Beds) return "a cama já foi alugada";
+        if (house.BedRent > rent) return "o aluguel subiu";
+        if (npc.Household is not { } id || world.FindHousehold(id) is not { } mine || OpenHouseDecision.BedNeed(world, rules, npc, mine) is not { } why) return "você já não procura cama";
+        if (npc.Wallet.Amount < house.BedRent) return $"faltam moedas: são {house.BedRent} por mês";
+        MoveIn(world, ctx, npc, building, why);
+        return null;
     }
 
     /// <summary>A pessoa sai da casa cheia (ou da rua) para a cama alugada: casa própria de um só, com a parte dela da despensa; divide o
@@ -173,7 +190,7 @@ public sealed class OpenHouseSystem : ISimulationSystem
             {
                 foreach (var (resource, amount) in old.Stock.OrderBy(kv => kv.Key.Id).ToList())
                     if (amount / old.Members.Count is > 0 and var share && old.Withdraw(resource, share).IsSuccess) stock[resource] = share;
-                old.RemoveMember(npc.Id);
+                HouseholdHead.Leave(world, old, npc);
                 npc.LeaveHousehold(world.CurrentDate);
                 HouseholdCleanup.DissolveIfEmpty(world, ctx, old);
             }

@@ -5,7 +5,11 @@ public enum VisitPhase : byte { Going, There, Returning }
 
 /// <summary>#204: uma visita em curso. <see cref="X"/>, <see cref="Y"/>: a célula para onde a pessoa anda agora. <see cref="BedUntil"/>: até quando a cama paga vale; <see cref="ArrivedEvent"/>: o evento da chegada, causa do da partida. Moedas em inteiros.</summary>
 public sealed record CityVisit(long Npc, Guid From, Guid To, VisitPhase Phase, int X, int Y, long StartTick, long ArrivedTick, long LeaveTick,
-    long Purse, long Lodging = 0, long Market = 0, int Nights = 0, long BedUntil = -1, long ArrivedEvent = -1);
+    long Purse, long Lodging = 0, long Market = 0, int Nights = 0, long BedUntil = -1, long ArrivedEvent = -1, int BedX = 0, int BedY = 0)
+{
+    /// <summary>Está na célula da cama que pagou.</summary>
+    internal bool InBed(LivingWorld.Domain.Geography.CellCoord at) => BedUntil >= 0 && at.X == BedX && at.Y == BedY;
+}
 
 /// <summary>#204: a última visita de alguém a uma cidade: quando acabou e se foi boa (é o que ela conta a quem conhece).</summary>
 public sealed record PastVisit(long Npc, Guid City, long EndTick, bool Good);

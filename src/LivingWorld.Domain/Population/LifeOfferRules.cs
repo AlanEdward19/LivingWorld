@@ -20,11 +20,15 @@ public sealed record LifeOfferRules
     /// <summary>Dias que vale o sim dado a quem ainda vai abrir o negócio (o dinheiro só sai quando ele abre).</summary>
     public int PledgeDays { get; init; } = 60;
 
+    /// <summary>Meses que vale o sim a receber gente na casa que serve mesa ou aluga cama (#186); depois a pergunta volta.</summary>
+    public int HostMonths { get; init; } = 12;
+
     /// <summary>O campo fora da faixa, com o nome dele; nulo se tudo vale.</summary>
     public string? Problem() =>
         AnswerDays is < 1 or > 365 ? "AnswerDays: deve ficar entre 1 e 365"
         : UrgentDays is < 1 or > 30 ? "UrgentDays: deve ficar entre 1 e 30"
         : QuietDays is < 0 or > 3650 ? "QuietDays: deve ficar entre 0 e 3650"
         : ChildMonths is < 1 or > 120 ? "ChildMonths: deve ficar entre 1 e 120"
+        : HostMonths is < 1 or > 120 ? "HostMonths: deve ficar entre 1 e 120"
         : PledgeDays is < 1 or > 365 ? "PledgeDays: deve ficar entre 1 e 365" : null;
 }

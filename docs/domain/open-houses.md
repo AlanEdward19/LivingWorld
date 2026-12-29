@@ -21,12 +21,18 @@
   Paga a quem atende. Sem lugar na hora, sem ninguém da casa ou sem comida, não é atendido, e a casa conta isso.
 - **Venda:** quem tem menos de dois dias de comida em casa leva da porta o que sobra.
 - **Cama:** a pessoa se muda, com a parte dela da despensa, e paga por mês. Atrasou mais que `GraceMonths`: volta aos pais ou fica sem
-  teto. Quem viaja também dorme nela por noite (`GuestLodging`).
+  teto. Quem viaja também dorme nela por noite (`GuestLodging`). O criado dorme onde serve. O único adulto de uma casa com crianças pode
+  sair: sorteio por mês (`LeaveChildrenChance`), que o cuidado, a generosidade e o afeto dele por elas baixam até zero. Se sai, elas são
+  crianças sós e alguém as acolhe (`OrphanCareSystem`).
+- **Quem um jogador conduz:** nada disso acontece sem ordem. A cama, a refeição e a comida para levar chegam como proposta (`bed`, `meal`,
+  `goods`), e à porta ele também pode pedir (mesa, comida, cama por uma noite). A casa de uma família em que ele decide só serve e aluga
+  com o sim dele (`host`, vale `HostMonths`). Sem resposta, é recusa.
 - **Despensa:** a casa compra a mais o que vendeu no mês anterior. Nenhuma comida ou moeda nasce aqui.
 
 ## Mudar, crescer, fechar
 
 - O verbo que mais rendeu em um ano (`OpenHouse.Dominant`) manda no nome e na descrição; quando muda, o nome muda.
+- A família que paga a obra se mudou: a obra para. Se foi no dia em que acabou, o andar fica, e quem mora ali abre a casa, se pode e quer.
 - Mais gente voltou do que foi atendida: a casa paga outra obra, de lugares ou, sem piso, de mais um andar (`Building.Reshaped`).
 - Quem atendia e morreu, saiu, foi preso, passou a depender de cuidado ou se aposentou passa a casa a outro adulto dela. O aposentado sem
   substituto segue; o preso e o dependente, não.
@@ -35,7 +41,8 @@
 ## Ofício em prédio que já existe
 
 `SpareRoom.For` roda antes de levantar oficina nova: a frente da própria casa (sem foro), um prédio que ninguém usa (foro ao dono ou
-à cidade; de casa vazia com título, ao dono dela), e a oficina de outro com piso de sobra (foro ao dono). A obra é menor (`InsideHoursPm`). Daí vêm a casa com ofício, o
+à cidade; de casa vazia com título, ao dono dela), e a oficina de outro com piso de sobra (foro ao dono). A obra é menor (`InsideHoursPm`). Dono preso ou
+conduzido: o prédio espera. Daí vêm a casa com ofício, o
 prédio reocupado e o prédio de vários ofícios.
 
 ## Nome

@@ -4,18 +4,10 @@ using LivingWorld.Domain.Shared;
 namespace LivingWorld.Domain.Emergence;
 
 /// <summary>Identidade de uma tecnologia: só o vetor de eixos inteiros, nunca um nome (ADR-0013). Dois vetores iguais são a
-/// mesma tecnologia; a distância de Manhattan entre eles decide variação ou entidade nova.</summary>
+/// mesma tecnologia.</summary>
 public sealed record TechnologyVector(int[] Axes)
 {
     public string Key => string.Join('.', Axes);
-
-    public int DistanceTo(TechnologyVector other)
-    {
-        if (other.Axes.Length != Axes.Length) return int.MaxValue;
-        int sum = 0;
-        for (int i = 0; i < Axes.Length; i++) sum += Math.Abs(Axes[i] - other.Axes[i]);
-        return sum;
-    }
 
     public bool Equals(TechnologyVector? other) => other is not null && Axes.AsSpan().SequenceEqual(other.Axes);
 

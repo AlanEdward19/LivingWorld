@@ -1,8 +1,11 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
@@ -45,6 +48,53 @@ public class MobilityTravelTests
         Assert.Equal(before, knowing);
         Assert.Contains(world.Invention.Known, k => k.DesignId == design);
         Assert.Equal(0, Mobility.TravelTicks(world, npc, from, from, 1.0));
+    }
+
+    /// <summary>Um empregado do outro lado da água, no ponto de onde a ida ao posto cruza mais dela.</summary>
+    private static (WorldState World, Npc Npc) CommuterAcrossTheWater()
+    {
+        var (world, clock) = ScenarioRunner.Create(3, costWeights: ScenarioRunner.RegionalCostWeights);
+        clock.Run(world, world.Calendar.HoursPerDay * 30);
+        var npc = world.Npcs.First(n => n.IsAlive && n.Employer is not null && n.Household is not null);
+        npc.MoveTo(FarBank(world, world.FindWorkplace(npc.Employer!.Value)!.Location), world.CurrentDate.TotalHours);
+        return (world, npc);
+    }
+
+    private static CellCoord FarBank(WorldState world, CellCoord from) => world.Map.Cells.Where(c => !c.HasWater).Select(c => c.Coord)
+        .OrderByDescending(c => StreetRoutes.WaterCells(world, c, from)).ThenBy(c => c.Y).ThenBy(c => c.X).First();
+
+    /// <summary>Quem tem a peça sai mais tarde para o mesmo turno e chega antes.</summary>
+    [Fact]
+    public void Who_has_the_piece_leaves_later_for_the_same_shift_and_arrives_sooner()
+    {
+        var (world, npc) = CommuterAcrossTheWater();
+        long lead = BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work);
+        npc.SetCurrentAction(ActionType.Travel, world.CurrentDate.TotalHours);
+        npc.SetTravelPurpose(ActionType.Work);
+        long arrival = BehaviorDecisionSystem.TravelArrivalTick(world, npc, MarketIndex.BuildForTick(world))!.Value;
+        Assert.True(lead >= 2, $"a ida leva {lead} h: curta demais para medir");
+
+        Give(world, [npc]);
+
+        Assert.True(BehaviorDecisionSystem.CommuteLeadHours(world, npc, ActionType.Work) < lead);
+        Assert.True(BehaviorDecisionSystem.TravelArrivalTick(world, npc, MarketIndex.BuildForTick(world))!.Value < arrival);
+    }
+
+    /// <summary>A mudança de cidade cruza a mesma água.</summary>
+    [Fact]
+    public void A_household_that_moves_to_another_city_arrives_sooner_with_the_piece()
+    {
+        var (world, npc) = CommuterAcrossTheWater();
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        var far = new LivingWorld.Domain.Cities.City(world.NextCityId(), FarBank(world, npc.CurrentLocation), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty);
+        world.AddCity(far);
+        home.BeginRelocation(far.Id);
+        npc.SetCurrentAction(ActionType.Travel, world.CurrentDate.TotalHours);
+        long before = BehaviorDecisionSystem.TravelArrivalTick(world, npc, MarketIndex.BuildForTick(world))!.Value;
+
+        Give(world, [npc]);
+
+        Assert.True(BehaviorDecisionSystem.TravelArrivalTick(world, npc, MarketIndex.BuildForTick(world))!.Value < before);
     }
 
     /// <summary>As casas ficam do outro lado da água de onde se trabalha e se compra. No mapa como nasce, quase ninguém precisa cruzar: o barco

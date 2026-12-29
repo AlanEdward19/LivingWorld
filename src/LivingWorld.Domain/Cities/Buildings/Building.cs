@@ -78,7 +78,9 @@ public sealed class Building(
     /// <summary>Tamanho da planta declarado pelo cenário (<c>Rooms.shapes</c>: largura, fundo e andares); nulo = o de sempre pelo tipo
     /// (<see cref="BuildingFootprintGenerator"/>). Gravado ao semear a casa, para a planta não depender de nada fora do prédio.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public BuildingShape? Shape { get; } = shape;
+    public BuildingShape? Shape => _shape;
+
+    private BuildingShape? _shape = shape; // só muda numa cópia nova (Reshaped): a planta derivada se guarda por objeto
 
     /// <summary>#264: o que o morador mudou na casa (móveis comprados, paredes, células novas, pintura); nulo = nada mudou (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -120,9 +122,14 @@ public sealed class Building(
 
     /// <summary>#186: o mesmo prédio com outra planta (a obra acrescentou andar): tudo o que é dele segue com ele. É um objeto novo
     /// porque a planta derivada se guarda por objeto.</summary>
-    public Building Reshaped(BuildingShape shape) =>
-        new(Id, City, BuildingTypeId, CompletedAtTick, Position, Orientation, ClusterFoundingScheduledAtTick, CroftCells, shape)
-        { UnderWork = UnderWork, Edit = Edit, Open = Open, Fabric = Fabric };
+    public Building Reshaped(BuildingShape shape)
+    {
+        var copy = (Building)MemberwiseClone(); // tudo segue, também o campo que um dia se somar: a lista à mão perdia as camas dos filhos e o dano
+        copy._shape = shape;
+        Interlocked.Increment(ref s_layoutVersion);
+        Interlocked.Increment(ref s_openVersion);
+        return copy;
+    }
 
     public void MarkClusterFoundingScheduled(long tick) => ClusterFoundingScheduledAtTick = tick;
 

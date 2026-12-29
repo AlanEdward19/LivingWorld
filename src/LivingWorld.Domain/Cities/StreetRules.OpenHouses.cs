@@ -43,6 +43,15 @@ public sealed record OpenHouseRules
     public bool WorkshopInside { get; init; } = true;
     public int InsideHoursPm { get; init; } = 350;
     public int CellsPerWorker { get; init; } = 4;
+    /// <summary>Quem é da casa e está a estas células da entrada vê quem chega.</summary>
+    public int HostCells { get; init; } = 6;
+    /// <summary>Quanto a mesa aberta chama no tempo livre: o peso de sempre e quanto soma cada ponto de solidão (0–100).</summary>
+    public double TableWeight { get; init; } = 10;
+    public double TableLonely { get; init; } = 0.5;
+    /// <summary>Quanto a mais a própria casa chama quem atende a mesa dela.</summary>
+    public double KeeperHomeWeight { get; init; } = 30;
+    /// <summary>Chance por mês de o único adulto sair para a cama alugada deixando crianças em casa, se não tivesse cuidado nem afeto por elas.</summary>
+    public double LeaveChildrenChance { get; init; } = 0.2;
 }
 
 public sealed partial record StreetRules

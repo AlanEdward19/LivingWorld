@@ -152,6 +152,41 @@ public class BuildingCraftTests
         Assert.True(BuildingCraft.Shelter(world, house) > 0, "a casa pronta continua feita como foi");
     }
 
+    /// <summary>#165, #151: a mão que está presa ou que depende de outro não faz casa, nem conta para a ideia.</summary>
+    [Theory]
+    [InlineData("presos")]
+    [InlineData("dependentes")]
+    public void Hands_that_are_held_or_depend_on_care_build_nothing(string what)
+    {
+        var (world, _, _) = World();
+        var city = CityOf(world);
+        double needs = BuildingCraft.SkillFor(world, world.StreetRules.Crafts!, 1);
+        Assert.True(BuildingCraft.HandOf(world, city.Id) >= needs);
+        long now = world.CurrentDate.TotalHours;
+        var able = world.AliveNpcIndex.Alive.Where(n => n.City == city.Id && n.Skills.Values.Values.Any(v => v >= needs)).ToList();
+        if (what == "presos")
+            foreach (var npc in able) LivingWorld.Simulation.Crime.CourtCustody.Put(world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, city.Location, now + 2400, now);
+        else
+            world.RestoreHouseholdCare(new LivingWorld.Simulation.Population.Family.CareLedger { Elders = [.. able.OrderBy(n => n.Id.Value).Select(n => new LivingWorld.Simulation.Population.Family.ElderCare { Npc = n.Id.Value, Dependent = true })] });
+        Assert.True(BuildingCraft.HandOf(world, city.Id) < needs);
+    }
+
+    /// <summary>A técnica nova é do povo de quem a teria: a mão mais hábil da cidade, e não a primeira pessoa da lista.</summary>
+    [Fact]
+    public void The_new_technique_belongs_to_the_people_of_the_most_able_hand()
+    {
+        var (world, _, sink) = World(rules: r => r with { MonthlyChance = 0, IdeaPerMasterYear = 1000, ShelterDaysPerYear = 400, AirDaysPerYear = 300 });
+        var city = CityOf(world);
+        var mine = world.AliveNpcIndex.Alive.Where(n => n.City == city.Id).ToList();
+        var master = mine.OrderByDescending(n => n.Skills.Best()).ThenBy(n => n.Id.Value).First();
+        var others = new LivingWorld.Domain.Population.CultureId(master.Culture.Id + 1);
+        foreach (var npc in mine.Where(n => n != master)) npc.AdoptCulture(others);
+        foreach (var npc in mine) npc.CreditWallet(new Money(100_000));
+        new BuildingCraftSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, sink));
+        var trial = Assert.Single(world.Ground!.Builds, b => b.Fit?.Trial is not null);
+        Assert.StartsWith($"{master.Culture.Id}|", trial.Fit!.Trial, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Where_the_year_is_mild_a_shelter_part_is_worth_nothing()
     {

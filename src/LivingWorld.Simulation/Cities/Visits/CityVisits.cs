@@ -18,9 +18,6 @@ public static class CityVisits
 {
     private const string Source = "cities-visits";
 
-    /// <summary>Déficit de fome ou sede com que quem vai a caminho desiste (o mesmo que o motor chama de crítico).</summary>
-    private const int CriticalDeficit = 80;
-
     public static bool On(WorldState world) => world.StreetRules.CityVisits is not null && world.StreetsOn && world.Ground is not null;
 
     /// <summary>A visita em curso da pessoa, ou nulo.</summary>
@@ -34,9 +31,11 @@ public static class CityVisits
     /// <summary>Quem está de visita na outra cidade: não vai para a cama de casa nem sai aos lugares da cidade dela.</summary>
     internal static bool There(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Phase: VisitPhase.There };
 
-    /// <summary>Onde o visitante dorme: a célula em que a cama foi paga.</summary>
+    /// <summary>Onde o visitante dorme: na célula em que a cama foi paga; fora dela, no chão onde está.</summary>
     internal static RestPlaceRef? Bed(WorldState world, Npc npc) =>
-        There(world, npc) ? new RestPlaceRef(RestPlaceKind.Dwelling, npc.Household?.Value ?? 0, npc.CurrentLocation, world.RestPlaceCatalog.DwellingEfficiency) : null;
+        Of(world, npc.Id.Value) is not { Phase: VisitPhase.There } v ? null
+        : v.InBed(npc.CurrentLocation) ? new RestPlaceRef(RestPlaceKind.Dwelling, npc.Household?.Value ?? 0, npc.CurrentLocation, world.RestPlaceCatalog.DwellingEfficiency)
+        : new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, world.RestPlaceCatalog.GroundEfficiency);
 
     /// <summary>No tempo livre, no dia em que pensa nisso: vai? Marca a ida; a viagem começa nesta hora.</summary>
     internal static bool WantsToGo(WorldState world, Npc npc, long now)
@@ -71,7 +70,7 @@ public static class CityVisits
                 if (here == target) { v = Arrive(world, ctx, npc, v, now); break; }
                 if (ill && here == home.Location) return End(world, ctx, npc, v, now, "doente", candidate); // adoeceu antes de sair: fica na cama
                 if (here == home.Location && candidate == ActionType.Eat) return candidate; // come em casa antes de sair
-                if (ill || Critical(npc, now) || VisitChoice.Needed(world, npc, home, now) is not null) return TurnBack(world, v, home, now);
+                if (ill || Critical(world, npc, now) || VisitChoice.Needed(world, npc, home, now) is not null) return TurnBack(world, v, home, now);
                 return ActionType.Travel;
             case VisitPhase.Returning:
                 return here == home.Location ? End(world, ctx, npc, v, now, "", candidate) : ActionType.Travel;
@@ -85,7 +84,8 @@ public static class CityVisits
         if (Of(world, npc.Id.Value) is { } v) End(world, ctx, npc, v, now, "preso", ActionType.Sleep);
     }
 
-    private static bool Critical(Npc npc, long now) => 100 - npc.ThirstAt(now) > CriticalDeficit || 100 - npc.HungerAt(now) > CriticalDeficit;
+    private static bool Critical(WorldState world, Npc npc, long now) =>
+        world.StreetRules.CityVisits!.GiveUpDeficit is var limit && (100 - npc.ThirstAt(now) > limit || 100 - npc.HungerAt(now) > limit);
 
     private static CityVisit Arrive(WorldState world, TickContext ctx, Npc npc, CityVisit v, long now)
     {
@@ -114,11 +114,11 @@ public static class CityVisits
         }
         // quem adoeceu lá não passeia nem viaja de cama: fica no quarto enquanto o dinheiro paga, e só sem cama ou comida volta
         if (candidate != ActionType.Sleep && !ill) return ActionType.Socialize; // passeia e conversa onde está
-        if (now < v.BedUntil) return ActionType.Sleep; // a cama desta noite já está paga
+        if (now < v.BedUntil) return v.InBed(npc.CurrentLocation) ? ActionType.Sleep : Walk(world, v, new CellCoord(v.BedX, v.BedY)); // a cama desta noite já está paga: é lá que se dorme
         if (VisitSpending.RoomFor(world, npc, city, v) is not { } room) return Leave(world, ctx, npc, v, home, now, "cama");
         if (room.Cell != npc.CurrentLocation) return Walk(world, v, room.Cell);
         if (!VisitSpending.PayBed(world, npc, room, ref v, now)) return Leave(world, ctx, npc, v, home, now, "cama");
-        world.Ground!.Visits!.Put(v with { X = room.Cell.X, Y = room.Cell.Y });
+        world.Ground!.Visits!.Put(v with { X = room.Cell.X, Y = room.Cell.Y, BedX = room.Cell.X, BedY = room.Cell.Y });
         return ActionType.Sleep;
     }
 

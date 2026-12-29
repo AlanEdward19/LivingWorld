@@ -30,7 +30,7 @@ internal static class VentureFounding
         // #186: antes de levantar outro prédio, o piso que sobra num que já existe (a frente da própria casa não paga foro)
         var room = LivingWorld.Simulation.Cities.Houses.SpareRoom.For(world, founder, rules.MaxVacancies);
         int insidePm = room is null ? 1000 : world.StreetRules.OpenHouses!.InsideHoursPm;
-        long plotFee = room is { PayTo: < 0 } ? 0 : (long)Math.Ceiling(rules.PlotFeeWageMonths * trade.Wage);
+        long plotFee = room is { Own: true } ? 0 : (long)Math.Ceiling(rules.PlotFeeWageMonths * trade.Wage);
         var builders = Builders(world, rules, founder);
         long buildCost = builders.Count == 0 ? 0 : rules.BuildPersonDays * Math.Max(1, minWage / calendar.DaysPerMonth) * insidePm / 1000;
         var sellers = world.Workplaces.Where(w => w.City == city.Id).OrderBy(w => w.Id.Value).ToList();

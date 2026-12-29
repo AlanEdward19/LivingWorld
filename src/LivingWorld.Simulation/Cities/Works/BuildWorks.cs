@@ -144,9 +144,9 @@ public static class BuildWorks
             || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair || world.FindNpc(new NpcId(work.Owner)) is { PlayerCharacterOf: not null } or { ControllerId: not null }); // #1065: o idoso que um jogador conduz também encomenda
     }
 
-    /// <summary>#194: a família que abria o poço no quintal já não mora naquela casa: a obra não é mais dela.</summary>
+    /// <summary>#194, #186, #218: a família que abria o poço no quintal, ou reformava a casa, já não mora nela: a obra não é mais dela.</summary>
     private static bool MovedAway(WorldState world, BuildWork work) =>
-        work is { IsWater: true, ByCity: false } && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home && home.Dwelling?.Value != work.Building;
+        (work.Fit is not null || work is { IsWater: true, ByCity: false }) && world.FindHousehold(new HouseholdId(work.Household)) is { IsEmpty: false } home && home.Dwelling?.Value != work.Building;
 
     /// <summary>A casa tem um adulto vivo (ou, com <paramref name="elders"/>, um idoso) que encomende e responda pela obra.</summary>
     internal static bool CanOrder(WorldState world, Household home, bool elders = false)

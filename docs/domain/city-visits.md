@@ -42,7 +42,9 @@ moradores), não a hora: a leitura do painel no meio da hora não muda o que o m
 
 ## O dinheiro fica lá (`VisitSpending`)
 - **Cama**: a estalagem com diária (`GuestLodging`) se houver; senão um lugar na casa de uma família, a menos apertada, uma pessoa
-  por casa, ao preço de `NightMeals` (2) refeições. O dinheiro entra na carteira de quem chefia a casa.
+  por casa, ao preço de `NightMeals` (2) refeições. O dinheiro entra na carteira de quem chefia a casa; na casa
+  aberta (#186), na de quem a mantém. A cama vale só na célula dela: cansado noutro lugar, o visitante volta para ela. Casa em que um
+  jogador decide não hospeda visitante.
 - **Comida e água**: preço da banca, para o caixa dela. Moeda só troca de mão.
 
 ## O que se vê

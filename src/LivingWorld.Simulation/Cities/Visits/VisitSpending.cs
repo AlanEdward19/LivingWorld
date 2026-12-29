@@ -13,8 +13,8 @@ namespace LivingWorld.Simulation.Cities.Visits;
 /// <summary>#204: onde o dinheiro do visitante entra: a cama (estalagem ou casa de família) e a comida do mercado da cidade visitada.</summary>
 internal static class VisitSpending
 {
-    /// <summary>Uma cama à venda: a célula, o preço e quem recebe (a oficina da estalagem ou a pessoa que chefia a casa).</summary>
-    public sealed record Bed(CellCoord Cell, long Price, Workplace? Inn, Npc? Host);
+    /// <summary>Uma cama à venda: a célula, o preço e quem recebe (o quarto da hospedagem, <see cref="GuestLodging"/>, ou a pessoa que chefia a casa).</summary>
+    public sealed record Bed(CellCoord Cell, long Price, GuestLodging.Room? Inn, Npc? Host);
 
     private static long Distance(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
@@ -83,7 +83,7 @@ internal static class VisitSpending
         long left = Left(npc, v);
         if (GuestLodging.Exists(world) && npc.Household is { } h && world.FindHousehold(h) is { } home
             && GuestLodging.FindRoom(world, npc, home.Location) is { } inn && inn.Building.City == city.Id && inn.Nightly <= left)
-            return new Bed(inn.Cell, inn.Nightly, inn.Landlord, null);
+            return new Bed(inn.Cell, inn.Nightly, inn, null);
         long price = Math.Max(1, (MealPrice(world, city.Id) ?? 1) * world.StreetRules.CityVisits!.NightMeals);
         if (price > left) return null;
         Household? best = null;
@@ -92,6 +92,7 @@ internal static class VisitSpending
         foreach (var family in world.Households)
         {
             if (family.City != city.Id || family.IsHomeless || family.IsEmpty || family.Dwelling is not { } dwelling) continue;
+            if (Players.LifeOfferActs.DeciderOf(world, family) is not null) continue; // hospedar na casa de quem um jogador conduz é ordem dele
             if (world.FindNpc(family.Head) is not { IsAlive: true } || world.FindBuilding(dwelling) is not { } house) continue;
             double crowd = Math.Max(1, (family.Members.Count + 1) / (world.StreetRules.CrowdPersonsPerFloor * Math.Max(1, DwellingCapacity.CrowdUnits(world, house))));
             if (crowd > least || crowd == least && Distance(family.Location, npc.CurrentLocation) >= Distance(best!.Location, npc.CurrentLocation)) continue;
@@ -103,8 +104,9 @@ internal static class VisitSpending
 
     public static bool PayBed(WorldState world, Npc npc, Bed bed, ref CityVisit v, long now)
     {
-        if (!npc.TryDebitWallet(new Money(bed.Price)).IsSuccess) return false;
-        if (bed.Inn is { } inn) inn.CreditTreasury(new Money(bed.Price)); else bed.Host!.CreditWallet(new Money(bed.Price));
+        if (bed.Inn is { } inn) { if (!GuestLodging.TryCharge(world, npc, inn)) return false; }
+        else if (!npc.TryDebitWallet(new Money(bed.Price)).IsSuccess) return false;
+        else bed.Host!.CreditWallet(new Money(bed.Price));
         v = v with { Lodging = v.Lodging + bed.Price, Nights = v.Nights + 1, BedUntil = now + world.Calendar.HoursPerDay * 2 / 3 };
         world.Ground!.Visits!.Earn(v.To, CityVisits.YearOf(world), nights: 1, lodging: bed.Price);
         return true;

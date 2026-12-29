@@ -32,7 +32,7 @@ Cada degrau age uma vez; depois de melhorar, volta a contar. Com mais de um joga
 Onde o motor decidiria pelo morador, ele pergunta (`LifeOffers`, `LifeOfferActs`; livro em `WorldState.LifeOffers`,
 nulo sem jogador). Cada proposta aparece uma vez, com quem propõe, o que muda e o prazo. Aceitar, recusar ou ver
 depois; **sem resposta no prazo, vale a recusa**. O sim passa pela mesma função do morador, que ainda pode recusar.
-Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, `ChildMonths`, `PledgeDays`).
+Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, `ChildMonths`, `PledgeDays`, `HostMonths`).
 
 | Tipo | De onde vem |
 |---|---|
@@ -42,6 +42,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | sócio, empréstimo, oficina em garantia | `VentureCapital`, `Lending`, `WorkingCapitalSystem` |
 | emprego, obra por dia, ceifa | `BehaviorDecisionSystem`, `SiteWork`, `DayLabourSystem` |
 | casa vazia, pensão (só o personagem próprio), conserto | `BuildWorks`, `LodgingSystem`, `RepairWorks` |
+| cama de aluguel, refeição, comida para levar, noite; a própria casa aberta a gente de fora (#186) | `OpenHouseSystem`, `OpenHouses` |
 | cobrar ou perdoar quem deve ao jogador | `Debts`, `Pledges` |
 | peixe do vizinho, peça do mercado, material | `FishingOuting`, `InventionMarket`, `DesignWorkshop` |
 | ir ao casamento, ao velório ou ao batizado de gente dele (#149) | `Customs` |
@@ -61,7 +62,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 ## O que o jogador pede
 Oferta `life` em `GET /players/{id}/reach` (`LifeRequests`). A quem está ao lado: namorar, casar, separar-se, ter um
 filho, acolher, emprestar. De si: deixar o serviço, mudar de cidade, abrir negócio do ofício, ocupar casa vazia (com a lista), ver o
-preço e encomendar casa, consertar a sua. Casa, mudança para casa vazia e conserto passam pela vontade de quem é
+preço e encomendar casa, consertar a sua. À porta de uma casa que atende, comer, levar comida ou alugar a cama por uma noite. Casa, mudança para casa vazia e conserto passam pela vontade de quem é
 possuído. A outra pessoa responde pela regra do morador, e a recusa diz por quê.
 
 Sem teto, a meta diz quem está na rua com ele, que a família espera a decisão e o que dá para fazer agora.

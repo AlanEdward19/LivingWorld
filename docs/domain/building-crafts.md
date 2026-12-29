@@ -12,7 +12,8 @@ Código: `src/LivingWorld.Simulation/Cities/Crafts/`.
 3. **Tentativa**: a ideia abre uma obra numa casa de verdade, com o dobro das horas. A tecnologia (`building:<parte>`) nasce quando a obra
    fica pronta; obra abandonada não ensina nada.
 4. **Espalha-se** entre cidades da mesma cultura pelo caminho das outras técnicas (`PavingTechniqueSystem`), por quem se conhece. **Perde-se:**
-   sem ninguém vivo com mão para o nível, as casas prontas ficam e nenhuma nova é feita assim. Saber guardado por pessoa é a #818.
+   sem ninguém vivo com mão para o nível, as casas prontas ficam e nenhuma nova é feita assim. Saber guardado por pessoa é a #818. Preso,
+   ausente ou dependente de cuidado não conta. A técnica nova é da cultura de quem tem mais mão na cidade.
 5. **Casa nova**: a família escolhe, do que mais rende ao que menos rende, as partes que cabem na moeda dela.
 6. **Reforma**: cada mês a família dona compara o que a parte melhor vale em `PaybackYears` com horas e material. Quem vê vantagem encomenda
    com chance pequena (menor se avessa a risco). Casa de outro pede a licença do dono (`tenure.md`). A obra é a da reforma de #186: material, diarista, dia perdido, abandono.

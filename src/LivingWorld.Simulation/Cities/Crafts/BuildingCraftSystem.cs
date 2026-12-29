@@ -131,14 +131,15 @@ public sealed class BuildingCraftSystem : ISimulationSystem
     {
         foreach (var work in world.Ground!.Builds)
             if (work.City == city.Id.Value && work.Fit?.Trial is not null) return; // uma tentativa por vez
-        CultureId? culture = null;
+        CultureId? culture = null; // a de quem tem mais mão: é quem teria a ideia
+        double top = -1;
+        long inventor = long.MaxValue;
         var masters = new int[rules.Levels + 1]; // quantos têm habilidade para cada nível
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
-            if (npc.City != city.Id) continue;
-            culture ??= npc.Culture;
-            double own = 0;
-            own = Math.Max(own, npc.Skills.Best());
+            if (!BuildingCraft.Able(world, npc, city.Id)) continue;
+            double own = Math.Max(0, npc.Skills.Best());
+            if (own > top || own == top && npc.Id.Value < inventor) (top, inventor, culture) = (own, npc.Id.Value, npc.Culture);
             for (int level = 1; level <= rules.Levels && own >= BuildingCraft.SkillFor(world, rules, level); level++) masters[level]++;
         }
         if (culture is not { } people) return;

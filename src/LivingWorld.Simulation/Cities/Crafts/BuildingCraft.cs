@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Streets;
@@ -26,12 +27,16 @@ internal static class BuildingCraft
     /// <summary>A habilidade (0–100) que o nível pede de quem o inventa e de quem o faz.</summary>
     internal static double SkillFor(WorldState world, BuildingCraftRules rules, int level) => world.PavingRules.MinSkill + rules.SkillPerLevel * (level - 1);
 
-    /// <summary>A mão mais hábil que mora na cidade agora; −1 = ninguém.</summary>
+    /// <summary>Pode pôr a mão numa obra da cidade: mora nela, está livre (#165) e não depende de cuidado (#151).</summary>
+    internal static bool Able(WorldState world, Npc npc, CityId city) =>
+        npc is { IsAlive: true, IsAway: false } && npc.City == city && !world.IsHeld(npc.Id) && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id);
+
+    /// <summary>A mão mais hábil da cidade agora, entre quem pode usá-la; −1 = ninguém.</summary>
     internal static double HandOf(WorldState world, CityId city)
     {
         double best = -1;
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.IsAlive && npc.City == city)
+            if (Able(world, npc, city))
                 best = Math.Max(best, npc.Skills.Best());
         return best;
     }
