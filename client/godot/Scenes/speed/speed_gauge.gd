@@ -8,6 +8,7 @@ const SOON_S := 6.0
 
 var near := 0.0 ## 0..1 do próprio teto
 var left_s := INF ## segundos de quem joga até a fome derrubar
+var gains := 0.0 ## s: ainda ganha velocidade
 var mps := 0.0
 var _shown := 0.0
 
@@ -23,6 +24,7 @@ func _init() -> void:
 
 func show_run(speed: float, share: float, seconds: float, delta: float) -> void:
 	visible = true
+	gains = move_toward(gains, 1.0 if speed > mps + 0.05 else 0.0, delta * (30.0 if speed > mps + 0.05 else 2.0))
 	mps = speed
 	near = clampf(share, 0.0, 1.0)
 	left_s = seconds
@@ -30,16 +32,18 @@ func show_run(speed: float, share: float, seconds: float, delta: float) -> void:
 	queue_redraw()
 
 
-## "28 m/s", com o fôlego quando ele já conta: "260 m/s · 7 s de fôlego".
-static func text_of(speed: float, seconds: float) -> String:
+## Enquanto acelera, diz como: "28 m/s · segure para acelerar". Depois, "28 m/s", com o fôlego quando ele já conta: "260 m/s · 7 s de fôlego".
+static func text_of(speed: float, seconds: float, faster := false) -> String:
 	var said := "%d m/s" % roundi(speed)
+	if faster and seconds > SOON_S:
+		return said + " · segure para acelerar"
 	return said if seconds > 120.0 else "%s · %d s de fôlego" % [said, maxi(0, floori(seconds))]
 
 
 func _draw() -> void:
 	var font := get_theme_default_font()
 	var tint := Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
-	var words := text_of(mps, left_s)
+	var words := text_of(mps, left_s, gains > 0.0)
 	draw_string_outline(font, Vector2(0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WIDE, 15, 5, Color(0, 0, 0, 0.8))
 	draw_string(font, Vector2(0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WIDE, 15, tint)
 	draw_rect(Rect2(0, 19, WIDE, 6), Color(0, 0, 0, 0.55))

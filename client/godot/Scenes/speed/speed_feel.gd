@@ -265,8 +265,9 @@ func _pass_by(delta: float) -> void:
 ## O que segura quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o porquê e o que fazer.
 func _limits(delta: float) -> void:
 	var hud = app.player_hud
-	fed = lerpf(fed, hud.run_fed if hud != null else 1.0, 1.0 - exp(-3.0 * delta))
-	var short := fed < 0.97
+	var dry: bool = hud != null and hud.run_held == "energy" and hud.run_fed < 0.97 # falta energia ao poder, não ao corpo: ele não ofega
+	fed = lerpf(fed, hud.run_fed if hud != null and not dry else 1.0, 1.0 - exp(-3.0 * delta))
+	var short := fed < 0.97 or dry
 	var loose: bool = hud != null and hud.run_ceiling > 0.0 and hud.run_grip < 0.9
 	if hud != null and hud.run_ceiling > 0.0:
 		if gauge == null:
@@ -308,7 +309,7 @@ static func warning_of(why: String, left: float) -> String:
 		"weakness":
 			return "Algo aqui corta a sua força. Afaste-se."
 		"energy":
-			return "Sem energia para correr. Espere ela voltar."
+			return "A energia do poder acabou: sem ela você corre menos. Espere ela voltar."
 	return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
 
 

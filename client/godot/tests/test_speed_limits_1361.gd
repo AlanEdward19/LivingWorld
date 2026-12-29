@@ -351,3 +351,16 @@ func test_the_flame_of_the_form_steps_back_while_he_runs() -> void:
 	eq(shown.call(), fx.parts.size(), "parou: a chama volta")
 	layer.free()
 	scene.free_all()
+
+
+func test_while_he_gains_speed_the_gauge_says_that_holding_the_key_is_enough() -> void:
+	var gauge: Control = load("res://Scenes/speed/speed_gauge.gd").new()
+	check(gauge.text_of(28.0, 60.0, true).contains("segure para acelerar"), "acelerando")
+	check(not gauge.text_of(28.0, 60.0).contains("segure"), "no teto, só o número e o fôlego")
+	gauge.show_run(10.0, 0.1, 60.0, FRAME)
+	gauge.show_run(12.0, 0.1, 60.0, FRAME)
+	check(gauge.gains > 0.0, "a velocidade subiu")
+	for i in 60:
+		gauge.show_run(12.0, 0.1, 60.0, FRAME)
+	check(gauge.gains == 0.0, "parou de subir")
+	gauge.free()
