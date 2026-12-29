@@ -22,6 +22,7 @@ var dirty := true
 var reach := 0.0
 var count := 0
 var middle := 0.0 ## até onde vai a copa média; daí em diante, a da mata inteira
+var _shade_nodes: Array[MultiMeshInstance3D] = [] ## a sombra das copas de perto, com a malha média: a da mata inteira tem a borda reta
 var _middle_at := Vector3.INF
 var _middle_nodes: Array[MultiMeshInstance3D] = []
 var _middle_leaf: ShaderMaterial
@@ -44,7 +45,7 @@ func step(at: Vector3, zoom: float) -> void:
 	if level == 0 or zoom > ZOOM_MAX:
 		if reach > 0.0:
 			_close(Vector3.ZERO, 0.0)
-			for node in _nodes + _middle_nodes:
+			for node in _nodes + _middle_nodes + _shade_nodes:
 				node.visible = false
 			_at = Vector3.INF
 			_middle_at = Vector3.INF
@@ -62,6 +63,8 @@ func _close(at: Vector3, far: float) -> void:
 	reach = far
 	var far_ones: Array = scenery.far_materials() # copa e tronco
 	far_ones[1].set_shader_parameter("near_at", Vector4(at.x, at.z, far, 0.0))
+	if scenery.shade_material != null:
+		scenery.shade_material.set_shader_parameter("near_at", Vector4(at.x, at.z, far, 0.0))
 	if far <= 0.0:
 		middle = 0.0
 		far_ones[0].set_shader_parameter("near_at", Vector4.ZERO)
@@ -129,23 +132,33 @@ func _gather(at: Vector3, far: float, most: int) -> void:
 		for n in meshes.size() * SECTORS:
 			var kind := n % meshes.size()
 			_nodes.append(_made_node(meshes[kind], leaf if kind < 3 else bark, kind >= 3))
+		var dark := Leaf.make()
+		dark.set_shader_parameter("shrink", 0.9)
+		for mesh: Mesh in [Shapes.fir(true), Shapes.broad(0, true), Shapes.broad(1, true)]:
+			var node := _made_node(mesh, dark, true)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			_shade_nodes.append(node)
 	var found: Array = scenery.trees_near(at, far)
 	if found.size() > most:
 		found.resize(most + 1)
 		far = float(found.pop_back()[0]) # as que couberam vão até aqui
 	count = found.size()
 	var lists := _empty(_nodes.size())
+	var dark_lists := _empty(3)
 	for pair: Array in found:
 		var i: int = pair[1]
 		var fir: bool = scenery.is_evergreen(i)
 		var first := 5 * _sector(i, at)
 		if scenery.crown_shown(i) > 0.02:
-			lists[first + (0 if fir else 1 + i % 2)].append([_crown(i), scenery.shown_color(i)])
+			var crown := [_crown(i), scenery.shown_color(i)]
+			lists[first + (0 if fir else 1 + i % 2)].append(crown)
+			dark_lists[0 if fir else 1 + i % 2].append(crown)
 		if scenery.trunk_whole(i):
 			var trunk: Transform3D = scenery.trunk_at(i, false)
 			trunk.basis = trunk.basis * Basis(Vector3.UP, float(i) * 1.3)
 			lists[first + (3 if fir else 4)].append([trunk, scenery.trunk_color(i)])
 	_fill(_nodes, lists)
+	_fill(_shade_nodes, dark_lists)
 	_close(at, far)
 
 

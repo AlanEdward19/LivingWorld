@@ -399,6 +399,7 @@ func trunk_whole(i: int) -> bool:
 
 ## #1320: as árvores perto da vista (`near_trees.gd`), que nascem na primeira vez que a vista pousa ao ar livre.
 var near: NearTrees
+var shade_material: ShaderMaterial
 var _bark_colors: Array = []
 var _leaf_colors: Array = [] ## a cor de agora de cada copa
 
@@ -424,6 +425,7 @@ func _shade() -> void:
 	shade.material_override = Leaf.make()
 	(shade.material_override as ShaderMaterial).set_shader_parameter("shrink", 0.86)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shade_material = shade.material_override
 	add_child(shade)
 
 

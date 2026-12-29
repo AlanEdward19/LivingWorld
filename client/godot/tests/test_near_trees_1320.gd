@@ -45,6 +45,7 @@ func test_only_near_trees_get_the_full_shape_and_the_simple_level_has_none() -> 
 	eq(woods.trees_near(Vector3(5, 0, 5), near.reach).size(), near.count, "as que a malha de longe recolhe são as que a de perto põe")
 	eq((woods.far_materials()[1] as ShaderMaterial).get_shader_parameter("near_at").z, near.reach, "o tronco de longe se recolhe onde há o de perto")
 	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at").z, near.middle, "e a copa de longe, onde há a média")
+	eq(woods.shade_material.get_shader_parameter("near_at").z, near.reach, "a sombra barata sai de onde há a boa")
 	check(near.middle > near.reach, "a média vai além da de perto")
 	eq(near._middle_leaf.get_shader_parameter("near_at").z, near.reach, "e se recolhe dentro dela")
 	woods.look_from(Vector3(5, 0, 5), Near.ZOOM_MAX + 1.0)
