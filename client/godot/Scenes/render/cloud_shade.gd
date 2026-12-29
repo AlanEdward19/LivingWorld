@@ -27,6 +27,8 @@ vec3 cloud_at(vec3 at) { // chamada no vertex()
 
 var level := 0.0 ## testável: o quanto escurece no centro da mancha (0 = nem se desenha)
 var slope := Vector2.ZERO ## testável: a mancha do telhado cai longe da do chão embaixo dele
+var told := Vector4.ZERO ## testável: a deriva (xy) e a inclinação (zw) que as superfícies recebem
+var darkness := 0.0 ## testável: o quanto elas escurecem agora (0 = nem leem a mancha)
 var _cover := 0.38
 var _drift := Vector2.ZERO
 
@@ -66,14 +68,16 @@ func _on_level(key: String) -> void:
 
 func _show() -> void:
 	visible = level > 0.0 and Levels.on("clouds")
-	RenderingServer.global_shader_parameter_set(DARK, Vector2(level if visible else 0.0, _cover))
+	darkness = level if visible else 0.0
+	RenderingServer.global_shader_parameter_set(DARK, Vector2(darkness, _cover))
 
 
 ## `wind` em unidades do mundo por segundo.
 func step(delta: float, wind: Vector2) -> void:
 	_drift = (_drift - wind * delta * SCALE).posmod(LAP * 10.0)
 	if visible:
-		RenderingServer.global_shader_parameter_set(DRIFT, Vector4(_drift.x, _drift.y, slope.x, slope.y))
+		told = Vector4(_drift.x, _drift.y, slope.x, slope.y)
+		RenderingServer.global_shader_parameter_set(DRIFT, told)
 
 
 func drift() -> Vector2:

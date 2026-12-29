@@ -298,11 +298,13 @@ func test_clouds_drift_and_wrap() -> void:
 	sky.build(Vector2(30, 30))
 	eq(sky.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF), [],
 		"#1091: nenhuma nuvem opaca no mapa de sombra")
+	check(not sky.shade.visible and sky.shade.darkness == 0.0, "antes de o mundo dizer a hora não há mancha")
 	sky.shade.apply(1.0, 0.38, Vector3.UP)
+	check(sky.shade.darkness > 0.2, "com sol ela escurece o chão")
 	var before: Vector2 = sky.shade.drift()
 	sky.advance(2.0)
 	check(sky.shade.drift() != before, "a mancha andou com o vento")
-	eq(sky.shade.material.get_shader_parameter("drift"), sky.shade.drift(), "e a placa recebeu")
+	eq(Vector2(sky.shade.told.x, sky.shade.told.y), sky.shade.drift(), "e as superfícies receberam")
 	var here: Vector2 = sky.shade.drift()
 	sky.paused = true
 	sky.advance(2.0)
@@ -311,7 +313,7 @@ func test_clouds_drift_and_wrap() -> void:
 	sky.wind = Vector2(60, 0)
 	for i in 200:
 		sky.advance(10.0)
-	check(sky.shade.drift().x >= 0.0 and sky.shade.drift().x <= 10.0, "a deriva dá a volta sem crescer: %s" % sky.shade.drift())
+	check(sky.shade.told.is_finite() and sky.shade.drift().x >= 0.0 and sky.shade.drift().x <= 10.0, "a deriva dá a volta sem crescer: %s" % sky.shade.drift())
 	sky.free()
 
 
