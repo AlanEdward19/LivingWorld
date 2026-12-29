@@ -76,7 +76,31 @@ void fragment() {
 	SPECULAR = 0.3;
 }
 """
+
+## A copa que só faz sombra: o mesmo tamanho, sem o que a sombra não mostra (cor, relevo, nuvem, balanço). A mata inteira passa aqui
+## uma vez por fatia da sombra do sol.
+const SHADE := """
+shader_type spatial;
+uniform float shrink = 1.0;
+uniform vec4 near_at = vec4(0.0);
+void vertex() {
+	vec2 root = MODEL_MATRIX[3].xz;
+	if (INSTANCE_CUSTOM.r > 0.5) VERTEX = CUSTOM0.xyz;
+	if (distance(root, near_at.xy) < near_at.z) VERTEX = vec3(0.0);
+	VERTEX *= shrink * vec3(0.93, 1.0, 0.93); // a largura média da silhueta de `SHADER`
+}
+"""
 static var _shaders := {}
+
+
+static func shade(shrink: float) -> ShaderMaterial:
+	if not _shaders.has("shade"):
+		_shaders["shade"] = Shader.new()
+		_shaders["shade"].code = SHADE
+	var out := ShaderMaterial.new()
+	out.shader = _shaders["shade"]
+	out.set_shader_parameter("shrink", shrink)
+	return out
 
 
 ## `close`: a copa de perto, com ramos que se veem dos dois lados.

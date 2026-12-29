@@ -12,6 +12,9 @@ const SIDES := 7
 ## Perfil de longe, de baixo para cima: [altura, raio] da conífera e da folhosa, o mesmo número de anéis.
 const FIR := [[-0.5, 0.96], [-0.08, 0.46], [-0.12, 0.70]]
 const BROAD := [[-0.40, 0.62], [-0.10, 1.0], [0.26, 0.74]]
+const FIR_SHADE := [[-0.5, 0.96], [-0.02, 0.58]] ## e os da copa que só faz sombra
+const STALK := R * 0.13
+const BROAD_SHADE := [[-0.30, 0.88], [0.18, 0.86]]
 ## Os maços da folhosa: centro (em raios e alturas da copa) e tamanho; dois arranjos.
 const PUFFS := [
 	[[Vector3(0, -0.02, 0), 0.66], [Vector3(0.46, -0.16, 0.14), 0.46], [Vector3(-0.36, -0.10, 0.34), 0.48], [Vector3(0.10, 0.24, 0.08), 0.50],
@@ -60,12 +63,45 @@ static func far() -> ArrayMesh:
 	return mesh
 
 
+## A copa que só faz sombra: o contorno das de longe com menos da metade dos triângulos (a mata inteira passa por aqui uma vez por fatia da
+## sombra do sol). Sem o fundo, que a luz do sol não vê; com o tronco junto, que assim não é outro desenho.
+static func shade() -> ArrayMesh:
+	if _made.has("shade"):
+		return _made.shade
+	var n := 6
+	var places := [_rings(FIR_SHADE, 0.5, 0.0, n), _rings(BROAD_SHADE, 0.47, 0.5, n)]
+	var index := PackedInt32Array()
+	for i in n:
+		var a := 1 + i
+		var b := 1 + (i + 1) % n
+		index.append_array([a, b, a + n, b, b + n, a + n, a + n, b + n, 1 + 2 * n])
+	var foot: int = places[0].size() # o tronco: um talo de três lados até o chão (o que sobra fica debaixo dele)
+	for y: float in [-1.7, -0.5]:
+		for i in 3:
+			var at := Vector3(cos(TAU * i / 3.0) * STALK, y * H, sin(TAU * i / 3.0) * STALK)
+			for place: PackedVector3Array in places:
+				place.append(at)
+	for i in 3:
+		var a := foot + i
+		var b := foot + (i + 1) % 3
+		index.append_array([a, b, a + 3, b, b + 3, a + 3])
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = places[0]
+	arrays[Mesh.ARRAY_CUSTOM0] = _flat(places[1])
+	arrays[Mesh.ARRAY_INDEX] = index
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
+	_made.shade = mesh
+	return mesh
+
+
 ## `lumps`: quanto o contorno se dobra em maços (a folhosa); mais faces ou recorte por ponto aqui custam 0,2 ms na mata inteira: o volume é da malha média.
-static func _rings(profile: Array, top: float, lumps: float) -> PackedVector3Array:
+static func _rings(profile: Array, top: float, lumps: float, sides := SIDES) -> PackedVector3Array:
 	var out := PackedVector3Array([Vector3(0, float(profile[0][0]) * H + 0.05 * H, 0)])
 	for ring in profile.size():
-		for i in SIDES:
-			var a := TAU * (i + 0.5 * (ring % 2)) / SIDES
+		for i in sides:
+			var a := TAU * (i + 0.5 * (ring % 2)) / sides
 			var fold := 0.5 + 0.5 * sin(a * 4.0 + ring * 2.1) * cos(a + ring * 0.9)
 			var wide: float = profile[ring][1] * R * (0.88 + 0.12 * _roll(i, ring)) * lerpf(1.0, 0.80 + 0.24 * fold, lumps)
 			out.append(Vector3(cos(a) * wide, (float(profile[ring][0]) - 0.05 * _roll(i, ring + 9)) * H, sin(a) * wide))

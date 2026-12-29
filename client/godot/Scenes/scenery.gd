@@ -400,6 +400,7 @@ func trunk_whole(i: int) -> bool:
 ## #1320: as árvores perto da vista (`near_trees.gd`), que nascem na primeira vez que a vista pousa ao ar livre.
 var near: NearTrees
 var shade_material: ShaderMaterial
+var _shade_old := false
 var _bark_colors: Array = []
 var _leaf_colors: Array = [] ## a cor de agora de cada copa
 
@@ -413,23 +414,56 @@ func look_from(at: Vector3, zoom: float) -> void:
 		add_child(near)
 		_shade()
 	near.step(at, zoom)
+	if _shade_old:
+		_copy_shade()
 
 
-## A sombra das copas quando há árvore de perto: a mesma lista de instâncias, só na passada da sombra e sem se recolher.
+## A sombra das copas quando há árvore de perto: as mesmas árvores, com a malha de poucos lados, só na passada da sombra.
 func _shade() -> void:
 	var crowns := get_node("Crowns") as MultiMeshInstance3D
 	crowns.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var shade := MultiMeshInstance3D.new()
 	shade.name = "CrownShade"
-	shade.multimesh = crowns.multimesh
-	shade.material_override = Leaf.make()
-	(shade.material_override as ShaderMaterial).set_shader_parameter("shrink", 0.86)
+	var from := crowns.multimesh
+	var multi := MultiMesh.new()
+	multi.transform_format = from.transform_format
+	multi.use_colors = from.use_colors
+	multi.use_custom_data = from.use_custom_data
+	multi.mesh = Shapes.shade()
+	multi.instance_count = from.instance_count
+	shade.multimesh = multi
+	shade.material_override = Leaf.shade(0.86)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	shade_material = shade.material_override
 	add_child(shade)
+	_shade_old = true
+
+
+## As árvores da sombra são uma cópia inteira da lista das copas, refeita quando alguma mudou.
+func _copy_shade() -> void:
+	_shade_old = false
+	var from := (get_node("Crowns") as MultiMeshInstance3D).multimesh.buffer
+	if not from.is_empty(): # sem placa (testes) não há lista a copiar
+		(get_node("CrownShade") as MultiMeshInstance3D).multimesh.buffer = from
+
+
+## O tronco da mata só faz a própria sombra quando a copa não a leva junto: sem árvore de perto (vista alta) ou com as copas ralas.
+func shade_trunks() -> void:
+	(get_node("Trunks") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if near.reach > 0.0 and _leaves >= Season.THIN \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func trunk_mesh() -> Mesh:
+	return (get_node("Trunks") as MultiMeshInstance3D).multimesh.mesh
+
+
+## O corte que o motor já fez na árvore `i`: "", "cut" ou "stump".
+func cut_of(i: int) -> String:
+	return String(_stage_of.get(i, ""))
 
 
 func _touched() -> void:
+	_shade_old = true
 	if near != null:
 		near.dirty = true
 

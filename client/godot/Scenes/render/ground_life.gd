@@ -14,7 +14,7 @@ const Levels := preload("res://Scenes/render/visual_levels.gd")
 
 const NEAR := 12.0 ## da vista: quem deixa pegada
 const STEP_S := 0.05 ## e se alguém deu um passo
-const LOOK_S := 0.2 ## de quanto em quanto se procura quem está perto e se o chão mudou (por quadro, só quem já foi achado)
+const LOOK_S := 0.4 ## de quanto em quanto se procura quem está perto e se o chão mudou (por quadro, só quem já foi achado)
 
 var cover := Cover.new()
 var steps := Footprints.new()
@@ -30,6 +30,9 @@ var _taken_key := ""
 var _push := Vector2.ZERO
 var _carried := "" ## o que o vento leva agora
 var _since := 0.0
+var _moved := false ## a leitura lenta acabou de rodar: o vento, a estação ou uma árvore podem ter mudado
+var _at := Vector3.INF
+var _zoom := -1.0
 var _had := false ## havia alguém na última olhada: a próxima ainda solta quem saiu
 
 
@@ -101,6 +104,11 @@ func walkers(at: Vector3) -> Array:
 	return out
 
 
+## Há o que andar neste quadro: capim por plantar, pó, lasca ou folha no ar. Parado, quem chama passa de vez em quando.
+func awake() -> bool:
+	return visible and (steps.visible or shards.visible or drift.visible or not cover.settled())
+
+
 ## `outside`: ao ar livre na cidade; `light`: a luz do dia (0–1).
 func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -> void:
 	if visible != outside:
@@ -116,9 +124,14 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 	if _wait <= 0.0:
 		_wait = LOOK_S
 		_look(at, zoom)
-	cover.step(at, zoom, _push)
-	if world.terrain.scenery != null:
-		world.terrain.scenery.look_from(at, zoom)
+		_moved = true
+	if _moved or not cover.settled() or at != _at or zoom != _zoom: # vista parada e tudo plantado: nada a refazer
+		_moved = false
+		_at = at
+		_zoom = zoom
+		cover.step(at, zoom, _push)
+		if world.terrain.scenery != null:
+			world.terrain.scenery.look_from(at, zoom)
 	if steps.visible:
 		steps.age(delta, light)
 	shards.step(delta)

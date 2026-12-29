@@ -53,6 +53,10 @@ func step(delta: float, camera: Camera3D, free: bool, partner: Vector3, comfort:
 	var moved := here - _was if _was != Vector3.INF else Vector3.ZERO
 	_was = here
 	var mps := moved.length() / Grid.units(1.0) / maxf(delta, 0.0001)
+	if mps < FROM_MPS and partner == Vector3.INF and not busy():
+		if blur != null and blur.visible:
+			blur.visible = false
+		return # andando ou parado, sem conversa: nada a borrar nem a desfocar
 	var want := amount(mps, comfort) if free and Levels.on("blur") else 0.0
 	_shown = lerpf(_shown, want, 1.0 - exp(-9.0 * delta))
 	_smear(camera, moved / maxf(delta, 0.0001) / 60.0 * SHUTTER * _shown)

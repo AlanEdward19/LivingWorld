@@ -110,7 +110,7 @@ func advance(seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
-	if sky_light != null:
+	if sky_light != null and not sky_light.settled():
 		sky_light.step(delta)
 
 

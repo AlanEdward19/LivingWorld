@@ -163,6 +163,20 @@ func test_slow_things_are_read_a_few_times_a_second_and_a_door_at_once() -> void
 	looks._place = "indoors"
 	looks.step(app, 0.0, 0.0, {})
 	eq(looks.looks, before + 1, "quem passa a porta não espera a vez")
+	looks._wait = 1.0
+	looks.lens._shown = 0.0
+	var ground = app.world_view.ground_life
+	ground.cover._settled = true
+	for part in [ground.steps, ground.shards, ground.drift]:
+		part.visible = false
+	check(not ground.awake(), "nada se mexe")
+	looks._since = 0.0
+	looks._turn = 0
+	looks.step(app, 0.01, 0.0, {})
+	check(looks._since > 0.0, "parado, a lente e o chão esperam a vez")
+	ground.shards.burst(Vector3.ZERO, Vector3.UP, Color.GRAY, 0.05, 4, Vector3.ZERO, 0.0)
+	looks.step(app, 0.01, 0.0, {})
+	eq(looks._since, 0.0, "com lasca no ar, todo quadro")
 	var street = app.world_view.air_light.street
 	street.glow = app.world_view.buildings.glow
 	app.day_cycle.hold(0.0)

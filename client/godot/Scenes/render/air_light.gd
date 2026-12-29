@@ -41,9 +41,10 @@ static func forest_strength(low: float, cover: float, mist: float) -> float:
 var haze := 0.0
 
 
-## As luzes da rua, por quadro: o aviso de que um poste mudou (`lamps_moved`) vale um quadro só. De dia são duas comparações.
+## As luzes da rua, por quadro só o aviso de que um poste mudou (`lamps_moved`), que vale um quadro; o resto vem com a leitura lenta.
 func light_street(focus: Vector3) -> void:
-	street.step(focus, haze)
+	if street.glow != null and street.glow.posts.lamps_moved:
+		street.step(focus, haze)
 
 
 func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, environment: Environment) -> void:

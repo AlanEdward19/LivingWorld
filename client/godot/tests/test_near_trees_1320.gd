@@ -46,10 +46,12 @@ func test_only_near_trees_get_the_full_shape_and_the_simple_level_has_none() -> 
 	eq((woods.far_materials()[1] as ShaderMaterial).get_shader_parameter("near_at").z, near.reach, "o tronco de longe se recolhe onde há o de perto")
 	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at").z, near.middle, "e a copa de longe, onde há a média")
 	eq(woods.shade_material.get_shader_parameter("near_at").z, near.reach, "a sombra barata sai de onde há a boa")
+	eq((woods.get_node("Trunks") as MultiMeshInstance3D).cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_OFF, "a copa leva a sombra do tronco junto")
 	check(near.middle > near.reach, "a média vai além da de perto")
 	eq(near._middle_leaf.get_shader_parameter("near_at").z, near.reach, "e se recolhe dentro dela")
 	woods.look_from(Vector3(5, 0, 5), Near.ZOOM_MAX + 1.0)
 	eq(near.reach, 0.0, "do alto, todas simples")
+	eq((woods.get_node("Trunks") as MultiMeshInstance3D).cast_shadow, GeometryInstance3D.SHADOW_CASTING_SETTING_ON, "e o tronco volta a fazer a dele")
 	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at"), Vector4.ZERO, "e nenhuma falta")
 	Levels.put("trees", 0)
 	woods.look_from(Vector3(5, 0, 5), 3.0)
@@ -138,3 +140,13 @@ func test_the_water_never_climbs_the_bank() -> void:
 	Grid.hill_nx = before[1]
 	Grid.hill_ny = before[2]
 	Grid.hill_top = before[3]
+
+
+func test_the_crown_that_only_shades_is_light() -> void:
+	var shade := Shapes.shade()
+	var far := Shapes.far()
+	check(shade.surface_get_array_index_len(0) * 1.7 < far.surface_get_array_index_len(0), "bem menos triângulos, já com o tronco")
+	var ratio := shade.get_aabb().size / far.get_aabb().size
+	check(ratio.x > 0.85 and ratio.x < 1.15, "a mesma largura: %s" % ratio)
+	check(is_equal_approx(shade.get_aabb().end.y, far.get_aabb().end.y), "a mesma ponta")
+	check(shade.get_aabb().position.y < -Shapes.H * 1.5, "o tronco desce até o chão")

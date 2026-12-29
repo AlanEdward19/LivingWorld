@@ -71,7 +71,8 @@ func test_cover_comes_a_few_rows_a_frame_and_leaves_with_the_zoom() -> void:
 	eq(cover.get_child_count(), 0, "o plantio se divide: umas fileiras por quadro")
 	for i in ceili(float(Cover.CHUNK) / Cover.ROWS) - 1:
 		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
-	eq(cover.get_child_count(), 1, "e o pedaço entra inteiro")
+	eq(cover._chunks.size(), 1, "e o pedaço entra inteiro")
+	eq(cover.get_child_count(), 2, "num desenho de capim e um do que é pouco")
 	for i in 80:
 		cover.season({}, 0)
 		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
@@ -135,3 +136,36 @@ func test_wind_carries_leaf_or_dust_only_when_it_can() -> void:
 	eq(Drifting.carried(4.0, "dry", true, autumn), "", "chovendo, não")
 	eq(Drifting.carried(8.0, "dry", false, {}), "dust", "poeira com vento forte")
 	eq(Drifting.carried(8.0, "mud", false, {}), "", "lama não levanta")
+
+
+func test_the_neighbouring_pieces_share_one_drawing() -> void:
+	Levels.restore({})
+	var cover := Cover.new()
+	var land := _land(1)
+	cover.terrain = land
+	cover.season({}, 0)
+	for i in 200:
+		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
+	check(cover.settled(), "plantado")
+	check(cover._groups.size() * 2 <= cover._chunks.size(), "%d desenhos para %d pedaços" % [cover._groups.size(), cover._chunks.size()])
+	var drawn := 0
+	for group: Node3D in cover._groups.values():
+		drawn += (group.get_node("tuft") as MultiMeshInstance3D).multimesh.instance_count
+	var planted := 0
+	for made: Dictionary in cover._chunks.values():
+		planted += (made.tuft as PackedFloat32Array).size() / Cover.STRIDE
+	eq(drawn, planted, "nenhuma moita se perde nem se repete na junção")
+	for i in 400: # longe: os pedaços de antes saem, com o desenho deles
+		cover.step(Vector3(200, 0, 0), 5.0, Vector2.ZERO)
+	check(cover._groups.size() <= 4 + cover._chunks.size() / 2, "o que ficou para trás sai: %d" % cover._groups.size())
+	cover.free()
+	land.ground_mesh.free()
+
+
+func test_the_list_for_the_card_keeps_place_colours_and_sway() -> void:
+	var at := Transform3D(Basis(Vector3.UP, 0.7).scaled_local(Vector3(2, 1, 3)), Vector3(4, 5, 6))
+	var list := Cover.packed([[at, Color(0.1, 0.2, 0.3), Color(0.4, 0.5, 0.6), 0.75]])
+	eq(list.size(), Cover.STRIDE)
+	for row in 3:
+		eq(Vector4(list[row * 4], list[row * 4 + 1], list[row * 4 + 2], list[row * 4 + 3]).is_equal_approx(Vector4(at.basis.x[row], at.basis.y[row], at.basis.z[row], at.origin[row])), true, "linha %d" % row)
+	check(is_equal_approx(list[12], 0.1) and is_equal_approx(list[16], 0.4) and is_equal_approx(list[19], 0.75), "cores e balanço")

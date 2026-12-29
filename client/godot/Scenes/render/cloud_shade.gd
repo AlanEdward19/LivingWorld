@@ -9,6 +9,7 @@ const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const DARKEST := 0.26
 const SCALE := 0.011 ## o ruído dá uma volta a cada ~90 unidades
+const TOLD := 0.001 ## a mancha tem dezenas de unidades: andar menos de ~0,1 não se vê, e a placa não precisa saber
 const LAP := 1.0 ## a deriva em voltas do ruído
 const DRIFT := &"lw_cloud"
 const DARK := &"lw_cloud_dark"
@@ -75,8 +76,11 @@ func _show() -> void:
 ## `wind` em unidades do mundo por segundo.
 func step(delta: float, wind: Vector2) -> void:
 	_drift = (_drift - wind * delta * SCALE).posmod(LAP * 10.0)
-	if visible:
-		told = Vector4(_drift.x, _drift.y, slope.x, slope.y)
+	if not visible:
+		return
+	var next := Vector4(_drift.x, _drift.y, slope.x, slope.y)
+	if next.distance_squared_to(told) > TOLD * TOLD:
+		told = next
 		RenderingServer.global_shader_parameter_set(DRIFT, told)
 
 

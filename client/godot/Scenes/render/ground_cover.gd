@@ -10,7 +10,9 @@ const Scenery := preload("res://Scenes/scenery.gd")
 const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 
-const CHUNK := 12 ## poucos nós: na rua o que pesa é o desenho no processador, não o capim em si
+const CHUNK := 12 ## o plantio anda de pedaço em pedaço
+const GROUP := 2 ## e o desenho junta 2×2 deles: na rua o que pesa é cada desenho no processador, não o capim em si; o que é pouco (pedrinha, folha, samambaia, arbusto, junco, pedra) vai num só de cada
+const STRIDE := 20 ## números por item na placa
 const ROWS := 3 ## fileiras plantadas por quadro
 const REACH := 15.0 ## da vista: daqui para fora não há nada (some entre 60% e 100%)
 const TUFTS := [0, 6, 14] ## por célula de capim cheio, por nível
@@ -67,14 +69,17 @@ static var _more := {} ## nome -> malha
 var material := ShaderMaterial.new()
 var terrain ## `terrain_renderer.gd`: a cor do chão e as células
 var taken := Callable() ## (célula) -> bool: rua, lote ou prédio
-var _chunks := {} ## Vector2i -> Node3D
+var _chunks := {} ## Vector2i -> {old, tuft, bit, fern, bush, reed, stone}: as listas prontas para a placa
+var _groups := {} ## Vector2i -> Node3D: o desenho de cada grupo de pedaços
+var _rest: Node3D ## o do que é pouco
 var _key := ""
 var _climate := {}
 var _amount := 0.0
 var _center := Vector3.INF
 var _wind := Vector2.INF
 var _planted_at := Vector3.INF
-var _half := {} ## o pedaço que está sendo plantado: {spot, row, grass, bits, more}
+var _half := {} ## o pedaço que está sendo plantado: {spot, row, made}
+var _idle := false ## desligado, alto demais ou sem chão: também não há o que plantar
 var _settled := false ## nada a plantar nem a tirar até a vista andar ou o plantio mudar
 
 
@@ -215,7 +220,9 @@ func step(at: Vector3, zoom: float, wind: Vector2) -> void:
 	if not Levels.on("cover") or amount <= 0.0 or terrain == null or terrain.ground_mesh == null:
 		if not _chunks.is_empty():
 			clear()
+		_idle = true
 		return
+	_idle = false
 	if at != _center:
 		_center = at
 		material.set_shader_parameter("center", at)
@@ -230,6 +237,10 @@ func step(at: Vector3, zoom: float, wind: Vector2) -> void:
 		_settled = not _one_chunk(at)
 
 
+func settled() -> bool:
+	return _settled or _idle
+
+
 ## O que muda o plantio: estação, ruas e lotes, terreno e nível. Quem chama confere de tempos em tempos; `step` só planta.
 func season(climate: Dictionary, revision: int) -> void:
 	if terrain == null or terrain.ground_mesh == null:
@@ -240,13 +251,17 @@ func season(climate: Dictionary, revision: int) -> void:
 		_climate = climate
 		_settled = false
 		_half = {}
-		for old: Node3D in _chunks.values():
-			old.set_meta("old", true)
+		for old: Dictionary in _chunks.values():
+			old.old = true
 
 
 func clear() -> void:
-	for node: Node3D in _chunks.values():
+	for node: Node3D in _groups.values():
 		node.queue_free()
+	if _rest != null:
+		_rest.queue_free()
+	_rest = null
+	_groups.clear()
 	_chunks.clear()
 	_half = {}
 	_key = ""
@@ -266,20 +281,21 @@ func _one_chunk(at: Vector3) -> bool: ## falso: não havia mais o que fazer
 	for x in range(lo.x, hi.x + 1):
 		for y in range(lo.y, hi.y + 1):
 			var spot := Vector2i(x, y)
-			if _chunks.has(spot) and not _chunks[spot].has_meta("old") or _away(spot, here) > REACH:
+			if _chunks.has(spot) and not _chunks[spot].old or _away(spot, here) > REACH:
 				continue
 			var far := (Vector2(spot) + Vector2(0.5, 0.5)).distance_to(here / CHUNK) + (100.0 if _chunks.has(spot) else 0.0)
 			if far < least:
 				least = far
 				best = spot
 	if best != Vector2i.MAX:
-		_half = {"spot": best, "row": 0, "grass": [], "bits": [], "more": {"fern": [], "bush": [], "reed": [], "stone": []}}
+		_half = {"spot": best, "row": 0, "made": {"old": false}}
 		_grow_half()
 		return true
 	for spot: Vector2i in _chunks:
 		if _away(spot, here) > REACH + CHUNK * 0.5:
-			_chunks[spot].queue_free()
+			var gone: Dictionary = _chunks[spot]
 			_chunks.erase(spot)
+			_gather(spot, _has_rest(gone))
 			return true
 	return false
 
@@ -291,26 +307,71 @@ static func _away(spot: Vector2i, here: Vector2) -> float:
 
 func _grow_half() -> void:
 	var spot: Vector2i = _half.spot
+	var lists := {"tuft": [], "bit": [], "fern": [], "bush": [], "reed": [], "stone": []}
 	for x in range(_half.row, mini(_half.row + ROWS, CHUNK)):
 		for y in CHUNK:
-			plant(spot * CHUNK + Vector2i(x, y), _half.grass, _half.bits)
-			grow(spot * CHUNK + Vector2i(x, y), _half.more, _half.bits)
+			plant(spot * CHUNK + Vector2i(x, y), lists.tuft, lists.bit)
+			grow(spot * CHUNK + Vector2i(x, y), lists, lists.bit)
+	var made: Dictionary = _half.made
+	for kind: String in lists:
+		if not (lists[kind] as Array).is_empty():
+			var all: PackedFloat32Array = made.get(kind, PackedFloat32Array())
+			all.append_array(packed(lists[kind]))
+			made[kind] = all
 	_half.row += ROWS
 	if _half.row < CHUNK:
 		return
-	if _chunks.has(spot):
-		_chunks[spot].queue_free()
-	_chunks[spot] = _make(_half)
-	add_child(_chunks[spot])
+	var rest := _has_rest(made) or _has_rest(_chunks.get(spot, {}))
+	_chunks[spot] = made
 	_half = {}
+	_gather(spot, rest)
 
 
-func _make(of: Dictionary) -> Node3D:
-	var out := Node3D.new()
-	for pair: Array in [[tuft(), of.grass], [bit(), of.bits], [fern(), of.more.fern], [bush(), of.more.bush], [reed(), of.more.reed], [stone(), of.more.stone]]:
-		if not (pair[1] as Array).is_empty():
-			out.add_child(_multi(pair[0], pair[1]))
-	return out
+static func _has_rest(made: Dictionary) -> bool:
+	return made.has("bit") or made.has("fern") or made.has("bush") or made.has("reed") or made.has("stone")
+
+
+## Refaz o desenho do grupo do pedaço: as listas dos pedaços dele, já prontas para a placa, coladas uma na outra.
+func _gather(spot: Vector2i, rest: bool) -> void:
+	var group := Vector2i((Vector2(spot) / GROUP).floor())
+	var spots: Array[Vector2i] = []
+	for y in GROUP:
+		for x in GROUP:
+			spots.append(group * GROUP + Vector2i(x, y))
+	_groups[group] = _draw(_groups.get(group), spots, ["tuft"])
+	if _groups[group] == null:
+		_groups.erase(group)
+	if rest:
+		_rest = _draw(_rest, _chunks.keys(), ["bit", "fern", "bush", "reed", "stone"])
+
+
+func _draw(node: Node3D, spots: Array, kinds: Array) -> Node3D:
+	var lists := {}
+	for kind: String in kinds:
+		var all := PackedFloat32Array()
+		for spot: Vector2i in spots:
+			if _chunks.has(spot):
+				all.append_array(_chunks[spot].get(kind, PackedFloat32Array()))
+		if not all.is_empty():
+			lists[kind] = all
+	if lists.is_empty():
+		if node != null:
+			node.queue_free()
+		return null
+	if node == null:
+		node = Node3D.new()
+		add_child(node)
+	for kind: String in kinds:
+		var drawn := node.get_node_or_null(kind) as MultiMeshInstance3D
+		if drawn == null and lists.has(kind):
+			drawn = _shown(call(kind), lists[kind])
+			drawn.name = kind
+			node.add_child(drawn)
+		elif drawn != null:
+			drawn.visible = lists.has(kind)
+			if drawn.visible:
+				_fill(drawn.multimesh, lists[kind])
+	return node
 
 
 ## O que a célula tem: [Transform3D, cor de baixo, cor da ponta, balanço]. Sorteio fixo por célula (o mesmo capim a cada visita).
@@ -434,16 +495,48 @@ static func _at(cell: Vector2i, salt: int, size: Vector3) -> Transform3D:
 
 
 func _multi(mesh: Mesh, items: Array) -> MultiMeshInstance3D:
+	return _shown(mesh, packed(items))
+
+
+## Os itens na ordem que a placa lê: três linhas da posição, a cor de baixo, a da ponta e o balanço.
+static func packed(items: Array) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(items.size() * STRIDE)
+	var k := 0
+	for item: Array in items:
+		var at: Transform3D = item[0]
+		var low: Color = item[1]
+		var tip: Color = item[2]
+		for row in 3:
+			out[k] = at.basis.x[row]
+			out[k + 1] = at.basis.y[row]
+			out[k + 2] = at.basis.z[row]
+			out[k + 3] = at.origin[row]
+			k += 4
+		out[k] = low.r
+		out[k + 1] = low.g
+		out[k + 2] = low.b
+		out[k + 3] = low.a
+		out[k + 4] = tip.r
+		out[k + 5] = tip.g
+		out[k + 6] = tip.b
+		out[k + 7] = item[3]
+		k += 8
+	return out
+
+
+static func _fill(multi: MultiMesh, list: PackedFloat32Array) -> void:
+	multi.instance_count = list.size() / STRIDE
+	multi.buffer = list
+
+
+func _shown(mesh: Mesh, list: PackedFloat32Array) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
 	multi.use_custom_data = true
 	multi.mesh = mesh
-	multi.instance_count = items.size()
-	for i in items.size():
-		multi.set_instance_transform(i, items[i][0])
-		multi.set_instance_color(i, items[i][1])
-		multi.set_instance_custom_data(i, Color(items[i][2], items[i][3]))
+	_fill(multi, list)
 	var out := MultiMeshInstance3D.new()
 	out.multimesh = multi
 	out.material_override = material
