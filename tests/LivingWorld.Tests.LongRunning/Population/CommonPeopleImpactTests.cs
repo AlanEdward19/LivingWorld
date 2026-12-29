@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Workers;
 using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning.Population;
@@ -79,5 +80,28 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
         Assert.Equal(0, runs.Sum(r => r.Off.Tally.Falls + r.Off.Tally.Throws));
         Assert.Equal(0, Sum(t => t.Throws)); // sem poder, ninguém voa
         Assert.True(Sum(t => t.Falls - t.ByWind - t.ByRubble) <= Sum(t => t.Assaults) / 2, "a maior parte dos golpes não derruba");
+    }
+
+    /// <summary>A diversidade das trajetórias (a de <c>civilization-diversity.json</c>, 20 sementes × 10 anos) em quatro blocos de sementes, com e sem a regra: a regra
+    /// embaralha os acasos, mas não pode aproximar os mundos. Critério fixado antes da medida: a mudança média cabe na distância entre os blocos sem a regra.</summary>
+    [Fact]
+    public void The_rule_does_not_make_the_worlds_more_alike()
+    {
+        string path = Path.Combine(RepoRoot(), "scenarios", "default.json"), without = Path.Combine(Path.GetTempPath(), $"sem-impacto-{Environment.ProcessId}.json");
+        var root = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        (root["Players"] ??= new JsonObject())["Impact"] = null;
+        File.WriteAllText(without, root.ToJsonString());
+        try
+        {
+            var blocks = new ulong[] { 1, 21, 41, 61 }.Select(first => (First: first, Off: Index(without, first), On: Index(path, first))).ToList();
+            foreach (var (first, off, on) in blocks) output.WriteLine($"diversidade, sementes {first} a {first + 19}: sem {off:0.00000}, com {on:0.00000} ({on / off - 1:+0.0%;-0.0%})");
+            double change = blocks.Average(b => b.On - b.Off), spread = blocks.Max(b => b.Off) - blocks.Min(b => b.Off);
+            output.WriteLine($"mudança média {change:+0.00000;-0.00000}; distância entre os blocos sem a regra {spread:0.00000}");
+            Assert.True(Math.Abs(change) <= spread, $"{change} {spread}");
+        }
+        finally { File.Delete(without); }
+
+        static double Index(string scenario, ulong first) =>
+            JsonNode.Parse(CivilizationReportCommand.BuildJson(scenario, first, 20, 10))!["summary"]!["diversity"]!["index"]!.GetValue<double>();
     }
 }
