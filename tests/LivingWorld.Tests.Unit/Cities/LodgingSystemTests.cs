@@ -285,6 +285,56 @@ public class LodgingSystemTests
         Assert.Equal(before, TotalMoney(world));
     }
 
+    /// <summary>#186: quem levanta no meio da noite que pagou volta à mesma cama, sem moeda nenhuma e sem pagar de novo; a noite seguinte é outra.</summary>
+    [Fact]
+    public void A_paid_bed_stays_paid_until_the_end_of_that_night_and_no_longer()
+    {
+        var world = WorldWithInn(tune: recipe => WithNightly(recipe));
+        var npc = Traveller(world, 0);
+        var home = world.FindHousehold(npc.Household!.Value)!.Location;
+        npc.CreditWallet(new Money(40 - npc.Wallet.Amount)); // só o dinheiro de uma noite
+        var room = GuestLodging.FindRoom(world, npc, home)!.Value;
+        npc.MoveTo(room.Cell, 0);
+        long treasury = Landlord(world).Treasury.Amount, total = TotalMoney(world);
+        int night = world.ActionCatalog.DurationOf(ActionType.Sleep);
+        var clock = new WorldClock([]);
+
+        void Up() => BehaviorDecisionSystem.RestForHoursSlept(world, npc, world.ActionCatalog, world.CurrentDate.TotalHours, world.CurrentDate.TotalMilliseconds);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, night / 2);
+        Up();
+        npc.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+
+        // a cama fica guardada para ele: os quartos que sobram são dois, e o salvo a traz
+        Assert.Equal(npc.PaidNight, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).FindNpc(npc.Id)!.PaidNight);
+        foreach (var family in world.Households.Where(h => h.Id != npc.Household).OrderBy(h => h.Id.Value).Take(2)) family.LiveIn(Inn(world).Id);
+        var late = world.FindNpc(world.Households.Where(h => h.Id != npc.Household && h.Dwelling != Inn(world).Id).OrderBy(h => h.Id.Value).First().Head)!;
+        late.CreditWallet(new Money(500));
+        late.MoveTo(new CellCoord(room.Cell.X, room.Cell.Y + 1), 0);
+        Assert.Null(GuestLodging.FindRoom(world, late, home));
+
+        // volta a deitar e levanta antes da metade: descansa na cama dele, de graça
+        Assert.Equal(RestPlaceKind.Lodging, RestPlaceResolver.Resolve(world, npc).Kind);
+        npc.SetSleep(0, world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, 1);
+        Up();
+        npc.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+
+        // acabada a noite, a cama é de quem pagar
+        clock.Run(world, night);
+        Assert.NotEqual(RestPlaceKind.Lodging, RestPlaceResolver.Resolve(world, npc).Kind);
+        Assert.NotNull(GuestLodging.FindRoom(world, late, home));
+        npc.CreditWallet(new Money(40));
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+        clock.Run(world, night / 2);
+        Up();
+        Assert.Equal((0, treasury + 80), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+        Assert.Equal(total + 40 + 500, TotalMoney(world));
+    }
+
     [Fact]
     public void Price_formula_includes_exact_centrality_amenity_waterfront_and_demand_terms()
     {

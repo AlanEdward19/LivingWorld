@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
@@ -11,8 +12,8 @@ namespace LivingWorld.Simulation.Cities;
 
 /// <summary>Hóspede de diária (lodging-and-rent): quem está longe demais de casa para voltar à noite aluga um quarto na
 /// hospedagem mais próxima que tenha vaga e que ele possa pagar. A diária é paga ao locador (a oficina do prédio) quando a noite
-/// de sono termina, e o preço acompanha local e demanda. Sem estado novo: a ocupação por hóspedes sai de quem está dentro do
-/// prédio agora. Cenário sem <c>NightlyRate</c> não paga nada nem custa nada (caminho rápido).</summary>
+/// de sono termina, e o preço acompanha local e demanda. Quem levanta depois de metade da noite paga, e a cama fica dele até o fim
+/// dela (<see cref="Npc.PaidNight"/>). A ocupação por hóspedes sai de quem está dentro do prédio agora e das camas guardadas. Cenário sem <c>NightlyRate</c> não paga nada nem custa nada (caminho rápido).</summary>
 public static class GuestLodging
 {
     private sealed class PriceCache
@@ -27,13 +28,24 @@ public static class GuestLodging
     /// #186: ou alguma casa aberta tem cama (o prédio não precisa ser declarado hospedagem).
     public static bool Exists(WorldState world) => world.CityCatalog.HasNightlyLodging || Houses.OpenHouses.AnyBed(world);
 
-    /// <summary>O quarto: quem recebe a diária é o locador (a oficina do prédio) ou, na casa aberta (#186), quem a mantém.</summary>
-    public readonly record struct Room(Building Building, Workplace? Landlord, long Nightly, CellCoord Cell);
+    /// <summary>O quarto: quem recebe a diária é o locador (a oficina do prédio) ou, na casa aberta (#186), quem a mantém. <c>Paid</c>: a cama desta noite, que ele já pagou.</summary>
+    public readonly record struct Room(Building Building, Workplace? Landlord, long Nightly, CellCoord Cell, bool Paid = false);
+
+    /// <summary>A noite que ele pagou ainda vale: não acabou, ou ele dorme desde antes do fim dela.</summary>
+    internal static bool NightHolds(WorldState world, Npc npc) => npc.PaidNight is { } night
+        && (world.CurrentDate.TotalMilliseconds < night.UntilMs || npc.CurrentAction == ActionType.Sleep && npc.ActionStartedAtMs < night.UntilMs);
+
+    /// <summary>A cama está guardada para quem a pagou e levantou no meio da noite.</summary>
+    internal static bool Kept(WorldState world, Npc other, Building building) =>
+        other.PaidNight is { } night && night.Building == building.Id.Value && NightHolds(world, other);
 
     /// <summary>Quarto que o NPC usaria esta noite, ou <c>null</c> (perto de casa, sem hospedagem, sem vaga ou sem dinheiro).</summary>
     public static Room? FindRoom(WorldState world, Npc npc, CellCoord home)
     {
         long homeDistance = Distance(npc.CurrentLocation, home);
+        if (npc.PaidNight is { } night && NightHolds(world, npc) && world.FindBuilding(new BuildingId(night.Building)) is { Position: { } bed } paid
+            && Distance(npc.CurrentLocation, bed) < homeDistance)
+            return new Room(paid, null, 0, DwellingCapacity.InteriorCellOf(paid, bed), Paid: true);
         var recipes = world.CityCatalog.BuildingRecipes;
 
         Room? best = null;
@@ -62,6 +74,7 @@ public static class GuestLodging
     /// <summary>Cobra a diária do NPC e credita o locador; <c>false</c> se não paga (então dorme sem quarto).</summary>
     public static bool TryCharge(WorldState world, Npc npc, Room room)
     {
+        if (room.Paid) return true;
         var keeper = room.Landlord is null && room.Building.Open is { } open ? world.FindNpc(new NpcId(open.Keeper)) : null;
         if (room.Landlord is null && keeper is not { IsAlive: true }) return false;
         if (!npc.TryDebitWallet(new Money(room.Nightly)).IsSuccess) return false;
@@ -83,7 +96,7 @@ public static class GuestLodging
     {
         int occupied = world.Households.Count(h => h.Dwelling == building.Id);
         foreach (var other in world.Npcs)
-            if (other.Id != asking.Id && other.IsAlive && other.Interior is { } interior && interior.Building == building.Id
+            if (other.Id != asking.Id && other.IsAlive && (other.Interior is { } interior && interior.Building == building.Id || Kept(world, other, building))
                 && (other.Household is not { } id || world.FindHousehold(id)?.Dwelling != building.Id))
                 occupied++;
         return occupied >= DwellingCapacity.Of(world, building);

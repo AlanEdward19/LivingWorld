@@ -125,9 +125,8 @@ public static class OpenHouses
     {
         int count = 0;
         foreach (var other in world.AliveNpcIndex.Alive)
-            if (other.Id != asking.Id && other.Interior is { } interior && interior.Building == building.Id
-                && (other.Household is not { } id || world.FindHousehold(id)?.Dwelling != building.Id)
-                && other.CurrentAction == ActionType.Sleep) count++;
+            if (other.Id != asking.Id && (other.Interior is { } interior && interior.Building == building.Id && other.CurrentAction == ActionType.Sleep || GuestLodging.Kept(world, other, building))
+                && (other.Household is not { } id || world.FindHousehold(id)?.Dwelling != building.Id)) count++;
         return count;
     }
 
