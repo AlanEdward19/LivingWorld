@@ -155,6 +155,9 @@ public static class NpcWakeScheduler
         // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na
         // virada: 9 em cada 10 desses despertares não mudavam nada; o fim da ação em curso acorda e decide já na faixa nova
         if (npc.CurrentAction == upcoming) return long.MaxValue;
+        // #189, #167: quem hoje não vai ao trabalho (na mata, ou o frio o segura) e está à toa segue à toa na hora do turno: a mesma regra acima
+        if (npc.CurrentAction == ActionType.Idle && upcoming == ActionType.Work && hour / world.Calendar.HoursPerDay is var today
+            && (hour + untilChange) / world.Calendar.HoursPerDay == today && LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, today)) return long.MaxValue;
         bool alreadyHeadingThere = npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == upcoming;
         long lead = alreadyHeadingThere ? 0 : BehaviorDecisionSystem.CommuteLeadHours(world, npc, upcoming);
         return now + Math.Max(1, untilChange - lead);

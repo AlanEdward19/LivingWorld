@@ -68,8 +68,13 @@ public sealed partial class WorldState
         if (crop.Status == CropStatus.Harvested) _cropBatches.Remove(crop);
     }
 
-    public CropBatch? FindCropAt(CellCoord plot) =>
-        ActiveCropBatches.FirstOrDefault(crop => crop.Plot == plot);
+    public CropBatch? FindCropAt(CellCoord plot)
+    {
+        var crops = ActiveCropBatches;
+        for (int i = 0; i < crops.Count; i++) // por índice: consultado em cada avaliação de emprego (sem função nem enumerador alocados)
+            if (crops[i].Plot == plot) return crops[i];
+        return null;
+    }
 
     /// <summary>Cunhagem explícita e rara — nunca chamada implicitamente por
     /// <see cref="MarketTransaction"/>/salário, só por um evento nomeado.</summary>

@@ -185,16 +185,19 @@ public sealed class WinterMeetsRoutineTests
         Assert.Equal(ActionType.Socialize, At(20));
     }
 
-    /// <summary>No dia frio demais para a roupa que tem, a pessoa fica junto do fogo em vez de ir ao largo; o casamento a tira de casa, e o dia ameno também.</summary>
+    /// <summary>Na folga fria demais para a roupa que tem, a pessoa fica junto do fogo em vez de passar o dia no largo; o casamento a tira de casa, e o dia ameno também. A
+    /// conversa do fim da tarde num dia de serviço segue como era.</summary>
     [Fact]
     public void A_freezing_day_keeps_who_has_no_winter_clothes_by_the_fire()
     {
-        int Kept(int meanCenti, bool clothes, bool wedding)
+        int Kept(int meanCenti, bool clothes, bool wedding, bool rest = true)
         {
-            var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 30);
+            var (world, clock) = ScenarioRunner.Create(1, initialPopulation: 30, actionCatalog: ScenarioRunner.DefaultActionCatalog with { Rhythm = Year });
             clock.Run(world, 3 * Day + 12);
             foreach (var region in world.Weather!.Regions) region.MeanCenti = meanCenti;
-            long now = world.CurrentDate.TotalHours, day = now / Day;
+            long day = To(world, d => (world.Calendar.WeekdayOf(d) == 6) == rest);
+            world.CurrentDate = world.CurrentDate.AddHours(12);
+            long now = world.CurrentDate.TotalHours;
             var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
             int kept = 0;
             foreach (var npc in world.Npcs.Where(n => n.IsAlive && Adult(world, n) && !HearthNow.GathersToday(world, n, day) && world.Wildlife?.OutToday(n.Id.Value, day) != true))
@@ -209,7 +212,9 @@ public sealed class WinterMeetsRoutineTests
         int bare = Kept(-900, clothes: false, wedding: false), dressed = Kept(-900, clothes: true, wedding: false);
         Assert.True(bare > dressed, $"sem roupa {bare}, com roupa {dressed}");
         Assert.True(Kept(-900, clothes: false, wedding: true) < bare);
-        Assert.True(Kept(1500, clothes: false, wedding: false) < dressed, "no dia ameno só o luto segura");
+        int mild = Kept(1500, clothes: false, wedding: false);
+        Assert.True(mild < dressed, "no dia ameno só o luto segura");
+        Assert.True(Kept(-900, clothes: false, wedding: false, rest: false) < dressed, "no dia de serviço o frio não mexe na conversa");
     }
 
     /// <summary>O acamado não vai à mata nem à caça, mesmo sem mais ninguém na casa que vá.</summary>
@@ -303,6 +308,19 @@ public sealed class WinterMeetsRoutineTests
         Assert.True(colder < cold && cold < warm, all);
         Assert.True(street < shelter && shelter < warm, all);
         Assert.True(burnt < warm, all);
+    }
+
+    /// <summary>A casa que passa a sentir frio relê a segurança de quem mora nela, e o save por diferença enxerga isso: o hash com o que já estava guardado é o do mundo reaberto.</summary>
+    [Fact]
+    public void Reading_the_needs_again_is_seen_by_the_saved_world()
+    {
+        var v = new FireWorlds(hours: 36, needs: DefaultNeeds.ApplyTo(ScenarioRunner.DefaultNeedsRules));
+        var who = v.World.Npcs.First(n => n.IsAlive && n.InnerNeeds is { ReviewedDay: not NeedLevels.Unreviewed });
+        string before = WorldSnapshot.CanonicalHash(v.World);
+        InnerNeeds.Lived(who);
+        string after = WorldSnapshot.CanonicalHash(v.World);
+        Assert.NotEqual(before, after);
+        Assert.Equal(WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World))), after);
     }
 
     /// <summary>O frio só pesa em quem o sente: a roupa de inverno segura uma parte.</summary>

@@ -23,7 +23,7 @@ nome do campo. A vila de código e os mundos do menu ligam. Com o bloco, a cidad
   mês, não vai ao tesouro da cidade.
   O lenheiro segue contando como gente da terra: o pátio não dá casa nova a ninguém (a vila crescia 25% a mais quando dava).
 - **Folga e festa** (#149): na folga quem trabalha também vai à mata, e até anoitecer a festa não o chama ([social-calendar.md](social-calendar.md)).
-- **Frio na rua** (#149): no dia frio demais para a roupa que tem, a pessoa não vai ao largo nem à feira, no mesmo sorteio do trabalho ao ar livre. O acamado não cata nem caça.
+- **Frio na rua** (#149): na folga fria demais para a roupa que tem, a pessoa não vai ao largo nem à feira, no mesmo sorteio do trabalho ao ar livre; a conversa do fim de um dia de serviço segue. O acamado não cata nem caça.
 - **Segurança** (#147): o frio sentido em casa e o abrigo gastam a segurança ([inner-needs.md](inner-needs.md)); quem está sem ela fica mais em casa e guarda mais.
 - **Quem o jogador comanda** não é mandado à mata nem paga a lenha.
 - **Render**: com lenha para menos de `RationBelowDays`, a casa queima só parte do que o frio pede.

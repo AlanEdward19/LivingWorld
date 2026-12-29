@@ -48,13 +48,23 @@ public static class HearthNow
         return ColdLoss(world, rules, npc, workplace.Location);
     }
 
-    /// <summary>#149: no dia frio demais para a roupa que tem, a pessoa também não vai ao largo, à feira ou à visita: fica junto do fogo. É o mesmo sorteio do dia
-    /// de trabalho ao ar livre, então quem saiu para a roça sai para a feira. O casamento e o velório a tiram de casa assim mesmo.</summary>
+    /// <summary>#189, #167: não vai ao trabalho hoje quem foi à mata, atrás de lenha ou de caça, nem (um sorteio por pessoa e dia) quem trabalha ao ar livre num dia
+    /// frio demais para a roupa que tem.</summary>
+    internal static bool KeptFromWork(WorldState world, Npc npc, long day) =>
+        world.Wildlife?.OutToday(npc.Id.Value, day) == true
+        || world.HearthOn && (GathersToday(world, npc, day) || OutdoorLoss(world, npc) is > 0 and var loss && ColdDraw(world, npc, day) < loss);
+
+    /// <summary>O sorteio do dia da pessoa contra o frio: um só, para o trabalho e para a festa.</summary>
+    private static double ColdDraw(WorldState world, Npc npc, long day) => world.Rng.DrawFor("cold-workday", unchecked(npc.Id.Value * 1_000_003L + day));
+
+    /// <summary>#149: na folga fria demais para a roupa que tem, a pessoa não vai passar o dia no largo, na feira ou na festa: fica junto do fogo. É o mesmo sorteio do
+    /// trabalho ao ar livre. O casamento e o velório a tiram de casa assim mesmo; no dia de serviço a conversa do fim da tarde é curta e segue como era.</summary>
     internal static bool TooColdToGoOut(WorldState world, Npc npc)
     {
-        if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || ColdLoss(world, rules, npc, npc.CurrentLocation) is not (> 0 and var loss)) return false;
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
-        return world.Rng.DrawFor("cold-workday", unchecked(npc.Id.Value * 1_000_003L + day)) < loss
+        if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || !LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)
+            || ColdLoss(world, rules, npc, npc.CurrentLocation) is not (> 0 and var loss)) return false;
+        return ColdDraw(world, npc, day) < loss
             && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null;
     }
 

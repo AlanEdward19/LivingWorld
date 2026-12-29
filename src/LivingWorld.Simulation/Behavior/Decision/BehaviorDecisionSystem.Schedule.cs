@@ -371,8 +371,7 @@ public sealed partial class BehaviorDecisionSystem
             || LivingWorld.Simulation.Hearth.HearthNow.TooColdToGoOut(world, npc))) return ActionType.Idle; // #149: o dia de festa de quem foi à mata começa quando volta
         if (routine == ActionType.Work)
         {
-            if (world.Wildlife is { } wild && wild.OutToday(npc.Id.Value, day)) return ActionType.Idle; // #167: hoje foi à caça
-            if (world.HearthOn && ColdKeepsFromWork(world, ctx, npc, day)) return ActionType.Idle; // #189
+            if (LivingWorld.Simulation.Hearth.HearthNow.KeptFromWork(world, npc, day)) return ActionType.Idle; // #189, #167: na mata, ou frio demais para a roupa
             routine = HormonesShapeWorkday(world, ctx, npc, now, day);
             if (routine != ActionType.Work) return routine;
         }
@@ -386,13 +385,6 @@ public sealed partial class BehaviorDecisionSystem
             ? ActionType.Idle
             : routine;
     }
-
-    /// <summary>#189: não vai ao trabalho hoje quem foi catar a lenha da casa, nem (um sorteio por pessoa e dia) quem trabalha ao ar livre
-    /// num dia frio demais para a roupa que tem.</summary>
-    private static bool ColdKeepsFromWork(WorldState world, TickContext ctx, Npc npc, long day) =>
-        LivingWorld.Simulation.Hearth.HearthNow.GathersToday(world, npc, day)
-        || LivingWorld.Simulation.Hearth.HearthNow.OutdoorLoss(world, npc) is > 0 and var loss
-            && ctx.DrawFor("cold-workday", unchecked(npc.Id.Value * 1_000_003L + day)) < loss;
 
     /// <summary>O corpo na rotina (AD-139): no dia de cólica forte ela fica em casa (parte das mulheres, nos primeiros dias da
     /// menstruação) e o jovem no pico do impulso às vezes deixa o trabalho pelos pares. Um sorteio por pessoa e dia.</summary>
