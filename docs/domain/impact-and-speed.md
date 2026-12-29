@@ -34,6 +34,12 @@ Precisa de `Impact`. Vale acima de `RunMaxMps`, para jogador e NPC.
 | `BlurMps` | a partir daqui o olho comum só vê um rastro: não reconhece, não testemunha o autor. Quem reage N vezes mais rápido vê até N vezes isto |
 | `BrakeG` | soltou a corrida, desliza até parar |
 | `HungerShare` | a fome pela distância e pela velocidade |
+| `SmoothTime` | o mundo desacelera aos poucos entre um degrau e outro de `time.scale`; ausente, em degraus |
+| `WeakHunger` | abaixo desta fome a corrida por poder perde velocidade, até a de qualquer pessoa; o mundo volta a andar junto |
+| `FaintHunger` | quem insiste em correr com a fome até aqui desmaia |
+| `QuickHands` | golpe, guarda e revide se recuperam na proporção da corrida por poder (com fome, menos) |
+
+Os quatro últimos são de #1361 e valem só onde o dado os liga (`doze-vidas`, `filho-do-poente`). A pose do jogador traz `runFed` (0 a 1) quando a fome pesa.
 
 De frente contra a parede, o corpo bate com o que não conseguiu frear (a reação divide a velocidade); de lado, raspa e segue. Quem está no caminho é
 atropelado, e os dois se ferem.
@@ -43,8 +49,23 @@ atropelado, e os dois se ferem.
 Um token por degrau no poder. Quem joga sozinho e corre a essa velocidade vê o mundo inteiro andar devagar; o mundo que sai é o mesmo
 ([ADR-0089](../adr/ADR-0089-tempo-de-quem-corre.md)). O cliente recebe a escala em `worldScale` da pose e do status.
 
-Na tela (`Scenes/speed/`, #1164): a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, poeira, linhas de vento, som abafado e
-câmera, com duas opções para reduzir. Outro corredor aparece como rastro (`blur` do observável). Nasce ao correr muito e se desfaz ao parar.
+### Na tela (`Scenes/speed/`, #1164, #1361)
+
+`movement.trail:<id>` no poder aponta uma aparência em `Presentation.runs`, conferida na carga; sem ela, só o ar deslocado. O observável leva `blur` e `run`.
+
+| Campo de `runs` | O que muda |
+|---|---|
+| `form` | `arc` (quebrado, de descarga), `veil` (véu que ondula) ou `shard` (cacos que caem) |
+| `colors` | até 3: o corpo do rastro, a borda, o miolo |
+| `width`, `jag`, `bands`, `lastsS` | largura (u), quebra, quantas fitas e quanto tempo ficam no ar |
+| `discharge`, `light`, `intensity` | descargas, luz no chão e nas paredes, força geral |
+| `steps` | as 4 velocidades (m/s) em que a corrida muda: vento, imagens, descarga, estouro |
+
+- **Quem vê**: um borrão com a silhueta e as cores da própria pessoa, imagens que ficam para trás, fitas, luz e poeira; no máximo 6 corredores desenhados.
+- **Quem corre**: a chuva, a água e o gesto dos outros na escala do motor; túnel nas gotas, linhas, som abafado, câmera; na freada, o corpo se joga para trás e
+  risca o chão. Com fome, o rastro falha, a respiração pesa e um aviso diz para comer.
+- `speed_trail.gd` desenha os dois casos; `speed_body.gd` tira a silhueta (corpo de peças ou de pele e osso). Nasce ao correr muito e se desfaz ao parar.
+- Fotos e vídeo: `Scenes/dev/speed_shots.gd`. Para jogar: Novo mundo → Campina do Poente; a primeira pessoa já corre.
 
 ## `Players.Dead` (#1188): o corpo de quem morreu
 

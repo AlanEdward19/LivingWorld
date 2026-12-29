@@ -46,6 +46,17 @@ public class HeroPacksTests
         return pack.Value!;
     }
 
+    /// <summary>#1361: a pessoa que o cartão apresenta é a de menor id: ela já corre muito no primeiro instante, sem acelerar o tempo nem comando.</summary>
+    [Fact]
+    public void The_runner_world_opens_with_the_first_person_already_able_to_run()
+    {
+        var world = PackFixtures.World(Period("campina-do-poente"), Read("filho-do-poente")).World;
+        var first = world.Npcs.MinBy(n => n.Id.Value)!;
+
+        Assert.True(PowerMobility.SprintOf(world, first) is { Mps: >= 20 }, first.Name);
+        Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
+    }
+
     private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();
 
     /// <summary>A cena de um pacote: a vila do menu depois de <paramref name="hours"/> horas, quem recebeu o objeto e um estranho ao lado, em chão aberto.</summary>
