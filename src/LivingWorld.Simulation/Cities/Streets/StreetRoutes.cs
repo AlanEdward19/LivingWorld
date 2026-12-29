@@ -189,9 +189,12 @@ internal sealed class StreetRouteState
     public int[] Region = [];
     /// <summary>#674: as retas que contornam um quintal, por par de pontas (a menor primeiro).</summary>
     public readonly Dictionary<long, BentLine> Bends = [];
+    /// <summary>#674: os trechos de contorno já procurados, por par de células, e os passos deles em fila (<c>SkirtOf</c>).</summary>
+    public readonly Dictionary<long, (int At, int Count, double Length)> Skirts = [];
+    public readonly List<byte> SkirtSteps = [];
     /// <summary>#674: o que os contornos guardados ocupam (<c>MaxBendSize</c>) e, diagnóstico, quantos foram procurados desde o início.</summary>
     public int BendSize, BendLimit = StreetRoutes.MaxBendSize;
-    public long BendsMade;
+    public long BendsMade, SkirtsMade;
     /// <summary>#674: a rede tem célula que se vadeia (o vau de um trecho dela não se sabe sem buscá-lo).</summary>
     public bool NetWades;
     public int[] Door = [];

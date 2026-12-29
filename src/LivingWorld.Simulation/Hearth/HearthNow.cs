@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Hearth;
 /// luz. Uma consulta à linha da casa ou da pessoa; com a regra desligada, respostas neutras.</summary>
 public static class HearthNow
 {
-    private static HouseHearth? HouseOf(WorldState world, Npc npc) =>
+    internal static HouseHearth? HouseOf(WorldState world, Npc npc) =>
         world.Hearth is { } ledger && npc.Household is { } h ? ledger.House(h.Value) : null;
 
     /// <summary>Os graus que a roupa de inverno da pessoa segura hoje (o tanto que ainda presta); 0 sem roupa ou com a regra desligada.</summary>
@@ -60,8 +60,9 @@ public static class HearthNow
         HouseOf(world, npc) is { } house && house.GatherDay == day && house.Gatherer == npc.Id.Value;
 
     /// <summary>A luz que a casa da pessoa tem à noite: 0 candeia (ou regra desligada, ou sem casa), 1 só o fogo, 2 nada.</summary>
-    internal static int Darkness(WorldState world, Npc npc) =>
-        HouseOf(world, npc) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
+    /// <param name="known">A linha da casa dela, se já foi achada (a linha da casa é a mesma enquanto a casa existe).</param>
+    internal static int Darkness(WorldState world, Npc npc, HouseHearth? known) =>
+        !world.HearthOn || (known ?? HouseOf(world, npc)) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
 
     /// <summary>A casa está com o fogo aceso hoje (a fumaça da chaminé).</summary>
     public static bool Heated(WorldState world, HouseholdId household) => world.Hearth?.House(household.Value) is { BurnedMilli: > 0 };

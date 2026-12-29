@@ -34,6 +34,9 @@ internal static class PersonalRhythm
         public int Tired, Daylight, Profession, Dark;
         public LazyNeed SleepNeed;
         public Npc? MateRef;
+        /// <summary>#189: a casa e a linha dela no livro da lenha: a luz de hoje sai daqui, sem procurar a linha a cada pergunta da decisão.</summary>
+        public long Home;
+        public LivingWorld.Simulation.Hearth.HouseHearth? Hearth;
         public LifeStage Stage, MateStage;
         public LivingRhythmRules? Rules;
         public RhythmShift? Shift;
@@ -236,7 +239,7 @@ internal static class PersonalRhythm
         long sleepStart = asleep ? (fine ? npc.ActionStartedAtMs : npc.ActionStartedAtTick * H) : 0;
         long id = npc.Id.Value;
         int job = profession?.Id ?? -1;
-        int dark = LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc); // #189: sem candeia nem fogo a noite acaba mais cedo
+        long home = npc.Household?.Value ?? -1;
         long atMs = world.CurrentDate.TotalMilliseconds; // #1143: a chave é o instante: no passo fino a pessoa muda (um luto, um emprego) sem a hora virar
         // a mesma pessoa no mesmo instante (várias perguntas seguidas por decisão): a chave de sempre, lida do que a pessoa guarda (o cônjuge
         // achado nesta hora e a necessidade de sono como está), sem a tabela de pessoas nem a conta do sono
@@ -246,12 +249,14 @@ internal static class PersonalRhythm
             ref var last = ref lastPage[memo.LastAt];
             if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
-                && last.Daylight == daylight && last.Dark == dark && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
+                && last.Daylight == daylight && last.Home == home && last.Dark == LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc, last.Hearth) && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
                 && last.SleepNeed.Equals(npc.SleepNeed)
                 && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
                 return ref last;
         }
 
+        var hearth = LivingWorld.Simulation.Hearth.HearthNow.HouseOf(world, npc);
+        int dark = LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc, hearth); // #189: sem candeia nem fogo a noite acaba mais cedo
         var mateRef = npc.Spouse is { } sp ? world.FindNpc(sp) : null;
         var mate = mateRef is { IsAlive: true } && mateRef.Household == npc.Household ? mateRef : null;
         long spouse = mate?.Id.Value ?? -1;
@@ -269,7 +274,7 @@ internal static class PersonalRhythm
         ref var plan = ref memo.LastPage[memo.LastAt];
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;
-        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef;
+        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef; plan.Home = home; plan.Hearth = hearth;
         if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
             && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine)

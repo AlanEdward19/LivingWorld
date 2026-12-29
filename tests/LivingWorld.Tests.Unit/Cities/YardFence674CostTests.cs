@@ -19,8 +19,7 @@ public class YardFence674CostTests
         var points = Points(world, 60);
         var state = StreetRoutes.StateOf(world);
         world.RouteState!.Pairs.Clear();
-        state.Bends.Clear();
-        state.BendSize = 0;
+        StreetRoutes.ClearBends(state);
         long made = state.BendsMade, computed = state.Computed;
         var ceilings = new List<(CellCoord From, CellCoord To, double? Ceiling)>();
         foreach (var from in points) foreach (var to in points) if (from != to) ceilings.Add((from, to, StreetRoutes.CostCeiling(world, from, to)));
@@ -38,6 +37,29 @@ public class YardFence674CostTests
         }
         bent = state.Bends.Count;
         Assert.True(bent > 50 && answered > ceilings.Count / 2, $"respondidas {answered} de {ceilings.Count}, voltas {bent}");
+    }
+
+    /// <summary>#1338: quem sai pela mesma quina para lugares diferentes cruza o mesmo quintal entre as mesmas duas células: o trecho se procura uma vez, e
+    /// a rota é a de quem procura de novo a cada volta.</summary>
+    [Fact]
+    public void A_stretch_around_a_yard_is_searched_once_and_the_ways_stay_the_same()
+    {
+        var (world, _) = MenuWorlds.Load("cidade-media", 4242);
+        var (forgetful, _) = MenuWorlds.Load("cidade-media", 4242);
+        var (state, other) = (StreetRoutes.StateOf(world), StreetRoutes.StateOf(forgetful));
+        StreetRoutes.ClearBends(state);
+        long before = state.SkirtsMade, forgotten = other.SkirtsMade;
+        var points = Points(world, 60);
+        foreach (var from in points)
+            foreach (var to in points)
+            {
+                if (from == to) continue;
+                StreetRoutes.ClearBends(other);
+                Assert.Equal(StreetRoutes.CostOf(forgetful, from, to), StreetRoutes.CostOf(world, from, to));
+                Assert.Equal(StreetRoutes.PathOf(forgetful, from, to), StreetRoutes.PathOf(world, from, to));
+            }
+        Assert.Equal(state.Skirts.Count, state.SkirtsMade - before);
+        Assert.True(state.SkirtsMade - before < (other.SkirtsMade - forgotten) / 2, $"buscas {state.SkirtsMade - before} e {other.SkirtsMade - forgotten}");
     }
 
     [Fact]
@@ -102,6 +124,6 @@ public class YardFence674CostTests
         Assert.True(forded == 5, $"voltas pelo rio {forded}");
 
         bool Free(CellCoord c) => world.Map.TryGetCell(c, out _) && state.Kind[c.Y * state.W + c.X] == 0;
-        void Forget() { state.Pairs.Clear(); state.Bends.Clear(); state.BendSize = 0; state.Legs.Clear(); }
+        void Forget() { state.Pairs.Clear(); StreetRoutes.ClearBends(state); state.Legs.Clear(); }
     }
 }

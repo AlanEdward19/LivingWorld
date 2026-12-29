@@ -122,11 +122,13 @@ public static partial class StreetRoutes
     /// <summary>O teto de memória dos contornos guardados, em inteiros de 4 bytes (8 MB): os passos de cada um mais o que o objeto, o vetor e a
     /// entrada na tabela ocupam. Cheio, esvazia: o contorno é função pura do mundo e sai igual.</summary>
     internal const int MaxBendSize = 2_000_000;
-    private const int BendOverhead = 32;
+    private const int BendOverhead = 32, SkirtOverhead = 10;
 
-    private static void ClearBends(StreetRouteState state)
+    internal static void ClearBends(StreetRouteState state)
     {
         state.Bends.Clear();
+        state.Skirts.Clear();
+        state.SkirtSteps.Clear();
         state.BendSize = 0;
     }
 
@@ -196,7 +198,7 @@ public static partial class StreetRoutes
             {
                 do to++; while (to < straight.Count - 1 && state.Kind[straight[to]] != 0);
                 to = Math.Min(to, straight.Count - 1);
-                length = Skirt(state, straight[from], straight[to], around);
+                length = SkirtOf(state, straight[from], straight[to], around);
                 // a célula livre entre dois quintais sem saída: a volta passa também o próximo
                 if (to == straight.Count - 1 || !AnyFenced(state, around)) break;
             }
@@ -238,6 +240,27 @@ public static partial class StreetRoutes
         return sum / 2;
     }
 
+    /// <summary>O contorno de um trecho (<see cref="Skirt"/>), guardado com as voltas: quem sai pela mesma quina para lugares diferentes cruza o mesmo
+    /// quintal entre as mesmas duas células, e 85% das buscas da cidade eram repetidas. Os passos de todos ficam num vetor só.</summary>
+    private static double SkirtOf(StreetRouteState state, int from, int to, List<int> cells)
+    {
+        long key = ((long)from << 32) | (uint)to;
+        if (state.Skirts.TryGetValue(key, out var known))
+        {
+            cells.Clear();
+            cells.Add(from);
+            for (int i = 0, at = from; i < known.Count; i++) cells.Add(at += StepOf(state.SkirtSteps[known.At + i], state.W));
+            return known.Length;
+        }
+
+        double length = Skirt(state, from, to, cells);
+        state.SkirtsMade++;
+        state.Skirts[key] = (state.SkirtSteps.Count, cells.Count - 1, length);
+        for (int i = 1; i < cells.Count; i++) state.SkirtSteps.Add(StepCode(cells[i - 1], cells[i], state.W));
+        state.BendSize += SkirtOverhead + cells.Count / 4;
+        return length;
+    }
+
     /// <summary>O caminho a pé mais curto entre duas células que rodeia casas e quintais (A* de oito vizinhos, sem cortar a quina da cerca), preferindo o
     /// chão pisado; empate pela célula. Sempre há um: o que está fechado custa muito, não é proibido.</summary>
     private static double Skirt(StreetRouteState state, int from, int to, List<int> cells)
@@ -257,9 +280,10 @@ public static partial class StreetRoutes
         }
         double wade = 1 + Math.Max(3, state.FordPerCell / state.Base); // o vau pesa o que a rota cobra por ele
         double climb = state.Relief ? state.AltWeight / state.Base / 2 : 0; // #308: a volta sobe o menos que pode; sobe e desce pesam igual, a ida e a volta são o mesmo caminho
-        double Weight(int c) => state.Kind[c] switch { 0 => state.Wade[c] ? wade : state.Factor[c], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
+        var (kind, water, factor, seen, cost, prev, alt) = (state.Kind, state.Wade, state.Factor, state.Seen, state.G, state.Prev, state.Alt);
+        double Weight(int c) => kind[c] switch { 0 => water[c] ? wade : factor[c], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
         int size = 0;
-        state.Seen[from] = stamp; state.G[from] = 0; state.Prev[from] = -1;
+        seen[from] = stamp; cost[from] = 0; prev[from] = -1;
         Push(state, ref size, Left(fx, fy), from);
         while (size > 0)
         {
@@ -267,25 +291,31 @@ public static partial class StreetRoutes
             int at = Pop(state, ref size);
             if (at == to) break;
             int x = at % w, y = at / w;
-            double g = state.G[at];
+            double g = cost[at];
             if (f > g + Left(x, y) + 1e-9) continue;
             double here = Weight(at);
+            bool inside = kind[at] == Fenced;
             foreach (var (dx, dy, len) in Steps)
             {
                 int nx = x + dx, ny = y + dy;
                 if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
-                if (dx != 0 && dy != 0 && (state.Kind[y * w + nx] != 0 || state.Kind[ny * w + x] != 0)) continue;
                 int n = ny * w + nx;
-                double c = g + len * (here + Weight(n)) * 0.5 + (climb > 0 ? Math.Abs(state.Alt[n] - state.Alt[at]) * climb : 0);
-                if (Pulled(state, at, n)) c += FencedStep; // #684: por dentro do quintal, só se não há outro jeito, e aí pelo portão
-                if (state.Seen[n] == stamp && c >= state.G[n]) continue;
-                state.Seen[n] = stamp; state.G[n] = c; state.Prev[n] = at;
+                if (dx != 0 && dy != 0 && (kind[at + dx] != 0 || kind[n - dx] != 0)) continue;
+                double c = g + len * (here + Weight(n)) * 0.5 + (climb > 0 ? Math.Abs(alt[n] - alt[at]) * climb : 0);
+                if (seen[n] == stamp && c >= cost[n]) continue;
+                if ((inside || kind[n] == Fenced) && Pulled(state, at, n)) // #684: por dentro do quintal, só se não há outro jeito, e aí pelo portão
+                {
+                    c += FencedStep;
+                    if (seen[n] == stamp && c >= cost[n]) continue;
+                }
+
+                seen[n] = stamp; cost[n] = c; prev[n] = at;
                 Push(state, ref size, c + Left(nx, ny), n);
             }
         }
         cells.Clear();
         double length = 0;
-        for (int c = to; c >= 0; c = state.Prev[c])
+        for (int c = to; c >= 0; c = prev[c])
         {
             if (cells.Count > 0) length += cells[^1] % w != c % w && cells[^1] / w != c / w ? Math.Sqrt(2) : 1;
             cells.Add(c);
