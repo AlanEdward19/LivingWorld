@@ -9,6 +9,8 @@ const ZoomFeel := preload("res://Scenes/zoom_feel.gd")
 
 const REACH := 10.0 ## unidades da cena entre a câmera e o foco, em toda escala
 const HAND_DECADES := 3.0 ## #1376: a altura não muda mais que isto por segundo (log10) com o zoom na mão do jogador
+const HAND_SPEED := 0.6 ## nem o nível: a cena gira devagar enquanto se procura
+const HAND_ACCEL := 3.5 ## como `ACCEL`, mais que EASE × HAND_SPEED
 const EASE := 5.0 ## por segundo
 const AT_SWITCH := 0.0012 ## só troca de foco parado na altura em que a troca não se vê
 const LAST_SPEED := 0.008 ## níveis por segundo no fim: o resto da chegada não se arrasta
@@ -185,9 +187,9 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	model.settle(delta)
 	_step_route()
 	_step_follow(delta)
-	var top := minf(MAX_SPEED, (HAND_DECADES if _hand else MAX_DECADES) / maxf(model.scale.steepness(level), 0.01))
+	var top := minf(HAND_SPEED if _hand else MAX_SPEED, (HAND_DECADES if _hand else MAX_DECADES) / maxf(model.scale.steepness(level), 0.01))
 	var left := goal - level
-	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), ACCEL * delta)
+	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), (HAND_ACCEL if _hand else ACCEL) * delta)
 	level = clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
 	if absf(goal - level) < 0.0004:
 		level = goal
