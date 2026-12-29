@@ -15,7 +15,7 @@
 | `bloom`, `grade` | Halo das luzes; curva de cor por hora, estação, tempo e lugar, com troca em 1,6 s | `sky_light.gd` |
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
 | `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
-| `trees` | Copa com ramos, raiz e casca em relevo perto da vista (150 ou 360 árvores); as outras numa malha só de 42 triângulos | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
+| `trees` | Copa com ramos, raiz e casca em relevo perto da vista (150 ou 360 árvores); as outras numa malha só de 110 triângulos | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
 | `water` | Refração, cor pela profundidade, espuma; no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem; o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |

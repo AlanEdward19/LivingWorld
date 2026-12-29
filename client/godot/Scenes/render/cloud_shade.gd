@@ -34,7 +34,7 @@ void fragment() {
 	vec3 at = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
 	float off = length(max(max(map_rect.xy - at.xz, at.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
 	vec2 p = (at.xz + sun_slope * at.y) * SCALE + drift;
-	float n = textureLod(noise, p, 1.0).r * 0.75 + textureLod(noise, p * 2.7 + 0.43, 1.0).r * 0.25;
+	float n = textureLod(noise, p, 1.0).r;
 	float shade = smoothstep(0.72 - cover * 0.45, 1.06 - cover * 0.45, n); // borda larga: a mancha nasce e morre em vários metros
 	ALBEDO = vec3(1.0) - vec3(1.0, 0.95, 0.86) * (amount * shade * (1.0 - smoothstep(0.0, FADE, off))); // a sombra puxa para o azul do céu
 }

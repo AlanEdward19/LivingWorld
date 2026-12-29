@@ -38,10 +38,10 @@ global uniform float lw_snow; // 0..1, a neve que o motor diz no chão
 const float SCALES[LAYER_COUNT] = float[](SCALE_LIST);
 const float ROUGHS[LAYER_COUNT] = float[](ROUGH_LIST);
 const float GRAIN = 5.3; // o grão da pedra vista de perto, em voltas a mais que a própria camada
-// quanto do detalhe se vê com `spread` voltas da textura por ponto da tela: cheio até um ponto por ponto, nada a partir de seis. Quem
+// quanto do detalhe se vê com `spread` voltas da textura por ponto da tela: cheio até um ponto por ponto, nada a partir de quatro. Quem
 // recebe 0 não lê a textura: na cidade vista de cima o relevo não custa nada
 float detail_seen(vec3 per_x, vec3 per_y, float scale) {
-	return 1.0 - smoothstep(0.007, 0.045, max(length(per_x), length(per_y)) * scale);
+	return 1.0 - smoothstep(0.007, 0.032, max(length(per_x), length(per_y)) * scale);
 }
 vec4 calm(vec4 d, float seen, float rough) {
 	return mix(vec4(0.5, 0.5, 0.5, rough), d, seen);

@@ -421,8 +421,8 @@ func _shade() -> void:
 	var shade := MultiMeshInstance3D.new()
 	shade.name = "CrownShade"
 	shade.multimesh = crowns.multimesh
-	shade.material_override = Leaf.make(false, true)
-	(shade.material_override as ShaderMaterial).set_shader_parameter("shrink", 0.9)
+	shade.material_override = Leaf.make()
+	(shade.material_override as ShaderMaterial).set_shader_parameter("shrink", 0.86)
 	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	add_child(shade)
 

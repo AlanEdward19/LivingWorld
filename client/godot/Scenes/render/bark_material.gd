@@ -26,7 +26,7 @@ void fragment() {
 	vec2 uv = vec2(UV.x * 3.0, wpos.y * 0.75);
 	float seen = detail_seen(dFdx(wpos), dFdy(wpos), 1.6) * detail_on;
 	if (seen > 0.0) {
-		vec4 d = calm(textureGrad(detail, vec3(uv, BARK_LAYER), dFdx(uv), dFdy(uv)), seen, rough);
+		vec4 d = calm(texture(detail, vec3(uv, BARK_LAYER)), seen, rough);
 		vec3 side = normalize(vec3(n.z, 0.0, -n.x) + vec3(0.0001, 0.0, 0.0));
 		vec2 slope = d.rg * 2.0 - 1.0;
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(n + side * slope.x + vec3(0.0, slope.y, 0.0)), 0.0)).xyz);

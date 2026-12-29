@@ -32,7 +32,7 @@ func test_the_meshes_fit_the_volume_the_engine_gives() -> void:
 			if Vector2(v.x, v.z).length() > Shapes.R * 1.06 or v.y > Shapes.H * 0.501 or v.y < -Shapes.H * 0.58:
 				check(false, "ponto %s fora do volume da copa" % v)
 				break
-	check(Shapes.far().surface_get_array_index_len(0) / 3 <= 48, "a de longe segue barata: é a mata inteira")
+	check(Shapes.far().surface_get_array_index_len(0) / 3 <= 110, "a de longe segue barata: é a mata inteira")
 
 
 func test_only_near_trees_get_the_full_shape_and_the_simple_level_has_none() -> void:

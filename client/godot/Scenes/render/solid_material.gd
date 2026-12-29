@@ -43,10 +43,10 @@ void fragment() {
 		vec3 rise;
 		surface_axes(n, side, rise);
 		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * scale;
-		vec4 d = calm(textureGrad(detail, vec3(uv, layer), dFdx(uv), dFdy(uv)), seen, rough);
+		vec4 d = calm(texture(detail, vec3(uv, layer)), seen, rough);
 		float close = layer == ROCK_LAYER ? detail_seen(dFdx(wpos), dFdy(wpos), scale * GRAIN) : 0.0;
 		if (close > 0.0) {
-			vec4 g = textureGrad(detail, vec3(uv.yx * GRAIN, layer), dFdx(uv.yx) * GRAIN, dFdy(uv.yx) * GRAIN);
+			vec4 g = texture(detail, vec3(uv.yx * GRAIN, layer));
 			d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
 		}
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);

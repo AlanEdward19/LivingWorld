@@ -78,7 +78,7 @@ func refresh() -> void:
 	environment.ssao_intensity = 1.7
 	environment.ssao_power = 1.4
 	environment.ssao_detail = 0.0 if ao < 2 else 0.5
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 1 if ao < 2 else 2, 50.0, 300.0)
 
 
 ## A altura da vista (`zoom` da câmera); a folga entre os dois limites evita liga e desliga na beira.
