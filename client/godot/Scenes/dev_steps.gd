@@ -11,6 +11,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const VehicleModelsRef := preload("res://Scenes/render/vehicle_models.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const HouseScene := preload("res://Scenes/dev/house_scene.gd") ## #828: a casa medida (entrar no corpo, provar que está dentro)
+const PlazaScene := preload("res://Scenes/dev/plaza_scene.gd") ## #1320: a praça medida (a mesma pessoa no mesmo tick)
 const FrameClock := preload("res://Scenes/dev/frame_clock.gd") ## #794: a medida de FPS pelo relógio (o delta do motor para em 133 ms)
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
@@ -1546,14 +1547,17 @@ static func run(app: Node, steps: Array) -> void:
 					print("crowd: ", best_count, " pessoas perto de ", app.world_view.npc_nodes[best_id].position)
 					app.rig.focus(app.world_view.npc_nodes[best_id].position)
 					app.rig.set_zoom(float(arg) if arg != "" else 4.0)
-			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente desenhada a menos de raio_m (20 m)
+			"praca": # #564: `praca[:raio_m[,iso|zoom[,largo]]]` câmera de gente (3ª pessoa, sem encarnar) em quem tem mais gente a menos de raio_m (20 m), pelo estado do motor
 				var plaza_reach := Grid.units(float(arg.get_slice(",", 0)) if arg != "" else 20.0)
 				var in_square := arg.get_slice(",", 2) == "largo" # #641: só quem está no largo da cidade (o raio sozinho pegava um quintal entre casas)
 				var plaza_houses: Array = app.world_view.buildings.nodes.values().map(func(node): return node.get_meta("box", AABB()))
-				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else plaza_spot(app.world_view.npc_nodes, plaza_reach, plaza_houses)
+				var plaza := square_spot(app.world_view.npc_nodes, app.store.roads, plaza_reach, plaza_houses) if in_square else PlazaScene.open(app, float(arg.get_slice(",", 0)) if arg != "" else 20.0)
+				if not in_square:
+					print(plaza[1])
 				if plaza[0] >= 0:
 					var plaza_body: Node3D = app.world_view.npc_nodes[plaza[0]]
-					print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text] if in_square else "")
+					if in_square:
+						print("praca: ", plaza[1], " pessoas perto de ", plaza_body.position, " largo=%s hora=%s" % [plaza[2], app.time_label.text])
 					if arg.get_slice(",", 1) == "iso": # isométrica de perto em cima da praça
 						app.rig.set_mode(app.rig.ISO)
 						app.rig.follow(null)
@@ -1569,6 +1573,10 @@ static func run(app: Node, steps: Array) -> void:
 							app.rig.yaw = atan2(-toward.x, -toward.z)
 							app.rig._snap_view()
 							app.rig._snap = true
+			"anda": # #1320: `anda[:limite_s]` espera o mundo andar (o client-stress.sh o solta quando lê a linha da praça)
+				var still: String = await PlazaScene.moving(app, float(arg if arg != "" else "30"))
+				if still != "":
+					print("praca: FALHOU: ", still)
 			"camdump": # só diagnóstico (AD-197s): onde estão corpo e câmera, e em que caixas de prédio cada um está
 				print(camera_report(app))
 			"stacks": # só medida (AD-197r): quantas pessoas ficam a menos de 0,25 unidade de outra e o maior bolo (com onde e o que fazem)
@@ -2163,30 +2171,6 @@ static func draw_report(root: Node) -> String:
 ## primeiro morador aberta e a multidão completada até `total` NPCs andando dentro da cidade. Imprime FPS médio e o
 ## tempo de quadro p95 de 6 s, depois de 1 s de aquecimento. Uso: `--steps "wait:3;city;wait:3;bench:500;quit"`.
 ## Morador na rua (fora da planta dos prédios), de preferência trabalhando ou conversando; -1 se não há.
-## #564: [id, quantos] da pessoa desenhada com mais gente desenhada a menos de `radius` (empate: o menor id). [-1, 0] sem ninguém.
-## #659: a praça é na rua: quem está dentro de um prédio (`houses`, as caixas) conta como vizinho, mas só é seguido se ninguém está fora
-## (sem encarnar a casa não entra em foco, e a câmera dentro dela filmava pelas paredes).
-static func plaza_spot(nodes: Dictionary, radius: float, houses: Array = []) -> Array:
-	var drawn := []
-	for id in nodes:
-		if (nodes[id] as Node3D).is_visible_in_tree():
-			drawn.append(id)
-	drawn.sort()
-	var outside := drawn.filter(func(id): return not houses.any(func(box: AABB): return box.has_point(nodes[id].position + Vector3(0, 0.5, 0))))
-	var best := [-1, 0]
-	var radius_sq := radius * radius
-	for id in (drawn if outside.is_empty() else outside):
-		var at: Vector3 = nodes[id].position
-		var count := 0
-		for other in drawn:
-			var there: Vector3 = nodes[other].position
-			if Vector2(at.x - there.x, at.z - there.z).length_squared() <= radius_sq:
-				count += 1
-		if count > best[1]:
-			best = [id, count]
-	return best
-
-
 ## #641: [id, quantos, no largo, para onde olhar] de quem está no largo (`roads`: as ruas do motor) com mais gente ao ar livre (em célula de rua) a
 ## menos de `radius`; com o largo vazio, quem está na rua mais perto do meio dele. [-1, 0, 0, INF] sem largo ou sem ninguém na rua.
 static func square_spot(nodes: Dictionary, roads: Dictionary, radius: float, houses: Array = []) -> Array:

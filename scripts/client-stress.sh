@@ -3,13 +3,14 @@
 # 99/95 do tempo de quadro, pior quadro e draw calls de cada um, pela linha do passo `perf` da #527):
 #   stress  `stress:500`, 500 NPCs sintéticos, sem vsync     house  #828: casa do sandbox por dentro, no corpo de quem mora, sem vsync
 #   village Vila do menu (150, `cidade-media`), vista da cidade, sem vsync    city  Cidade do menu (400, `grande-metropole`), idem
-#   praca   #564: a Cidade (400) às 17h (8 h de mundo; depois anda a 1x), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync
+#   praca   #564: a Cidade (400), câmera de gente (3ª pessoa) em quem tem mais gente a 20 m, sem vsync. #1320: em toda rodada o mundo é refeito e
+#           para às 17:00 em ponto (8 h), a pessoa sai desse estado (`praca: tick= id= em_volta=`) e só então ele anda a 1x
 # API própria (build Release deste ramo, porta LW_STRESS_PORT, banco temporário): o mundo nasce pausado = mesma cena toda rodada.
 # #683: com --compare e o motor diferente da ref (`src/`, `scenarios/` ou o build), cada braço roda na API DELE (a da ref é compilada do
 # worktree): o mesmo período, a mesma semente e a mesma hora, cada um no seu motor. Motor igual: uma API só, sem build a mais. A saída diz qual.
 # Uso: bash scripts/client-stress.sh [--compare [ref]] [--rounds N] [--tol PCT] [--p1-tol PCT] [--only a,b] [--no-house] [cliente]
-#   (--only: stress, village, house, city, praca; a ref sem o passo `praca` (antes da #564) ou `casa` (antes da #828) mede só o atual e o piso)
-# Rodada falha (não conta): vista da cidade fora da cidade, casa sem o corpo dentro ou com outra cena (relógio, lugares), `useverb:` que não aconteceu.
+#   (--only: stress, village, house, city, praca; a ref sem a praça de cena fixa (antes da #1320) ou `casa` (antes da #828) mede só o atual e o piso)
+# Rodada falha (não conta): vista da cidade fora da cidade, casa sem o corpo dentro, casa ou praça com outra cena que a da 1ª rodada, `useverb:` que não aconteceu.
 #   sem --compare: mede o ramo atual (N rodadas, padrão 3), imprime as medianas e confere o piso.
 #   --compare [ref]: ref padrão origin/main; worktree temporário da ref (removido ao sair); N padrão 5 pares alternados.
 # Saída: 0 ok · 1 regressão ou piso furado (não pendente) · 2 sem Godot · 3 API própria não subiu · 4 menos de 3 pares válidos.
@@ -98,15 +99,20 @@ parse_measure() {
 # #828: por que a rodada não vale, lido na saída do cliente ("" = vale). O `useverb:` que não aconteceu conta em qualquer cenário.
 round_problem() { # round_problem <cenário> <saída> <cena da 1ª rodada, "" = livre>
   local bad scene
-  bad="$(printf '%s\n' "$2" | grep -m1 -E '^(useverb|casa): FALHOU')"
+  bad="$(printf '%s\n' "$2" | tr -d '\r' | grep -m1 -E '^(useverb|casa|praca): FALHOU')"
   [ -n "$bad" ] && { echo "$bad"; return; }
-  [ "$1" = house ] || return 0
   scene="$(scene_of "$2")"
+  if [ "$1" = praca ]; then
+    if [ -z "$scene" ]; then echo "a praça não disse a cena (falta o passo \`praca\`)"
+    elif [ -n "$3" ] && [ "$scene" != "$3" ]; then echo "outra cena: [$scene], a 1ª rodada foi [$3]"; fi
+    return
+  fi
+  [ "$1" = house ] || return 0
   if [ -z "$scene" ]; then echo "a casa não disse a cena (falta o passo \`casa\`)"
   elif [[ "$scene" != *" gente="[0-9]* ]]; then echo "ninguém na cena: [$scene]"
   elif [ -n "$3" ] && [ "$scene" != "$3" ]; then echo "outra cena: [$scene], a 1ª rodada foi [$3]"; fi
 }
-scene_of() { printf '%s\n' "$1" | tr -d '\r' | grep -m1 '^casa: corpo='; }
+scene_of() { printf '%s\n' "$1" | tr -d '\r' | grep -m1 -E '^(casa: corpo|praca: tick)='; }
 
 # O p1 reprova só nos cenários de cena real: o `stress` sintético move os 500 NPCs em lote a cada 30 quadros e o p1 dele pula de
 # 30 a 58 FPS entre rodadas iguais (medido na #528).
@@ -170,7 +176,7 @@ steps_of() {
     house) printf '%s' "$HOUSE_STEPS" ;;
     village) printf '%s' "${LW_STRESS_VILLAGE_STEPS:-$CITY_VIEW}" ;;
     city) printf '%s' "${LW_STRESS_CITY_STEPS:-$CITY_VIEW}" ;;
-    praca) printf '%s' "${LW_STRESS_PLAZA_STEPS:-wait:5;city;wait:5;praca:20,30;wait:3;novsync;wait:1;perf:8,praca;quit}" ;;
+    praca) printf '%s' "${LW_STRESS_PLAZA_STEPS:-wait:5;city;wait:5;praca:20,30;novsync;anda:30;wait:4;perf:8,praca;quit}" ;;
   esac
 }
 label_of() {
@@ -241,20 +247,13 @@ export LW_USER_DIR="$(native "$WORK/user")" GODOT_BIN="$GODOT" # #587: nunca o u
 unset LW_ADMIN_TOKEN # mundo pausado: a mesma cena em toda rodada
 
 # Mundo do menu (o período do cartão com a semente dele), pausado. WORLD guarda qual está aberto (a casa cria o seu).
-# `open_world <período> [horas]`: o mundo anda até N horas inteiras (o passo do admin, determinístico) e segue pausado. O mesmo
-# período já aberto com menos horas só avança o que falta (a API recusa outro mundo com a mesma seed: a praça vem depois da cidade).
-# Com duas APIs, as duas abrem o mesmo período e andam as mesmas horas.
+# Com duas APIs, as duas abrem o mesmo período.
 WORLD=""
 open_world() {
-  local want="${2:-0}" from=0 arm
-  [ "$WORLD" = "$1@$want" ] && return 0
-  if [ "${WORLD%@*}" = "$1" ] && [ "${WORLD#*@}" -le "$want" ]; then from="${WORLD#*@}"; else for arm in $ARMS; do create_world "$1" "$(of API "$arm")"; done; fi
-  for arm in $ARMS; do
-    for _ in $(seq $((from + 1)) "$want"); do
-      admin_post "$arm" simulation/step || { echo "não consegui avançar o mundo $1 na API própria ($arm)" >&2; exit 3; }
-    done
-  done
-  WORLD="$1@$want"
+  local arm
+  [ "$WORLD" = "$1" ] && return 0
+  for arm in $ARMS; do create_world "$1" "$(of API "$arm")"; done
+  WORLD="$1"
 }
 create_world() { # create_world <período> <api>
   curl -fs "$2/periods/$1" | python3 -c '
@@ -271,39 +270,44 @@ admin_post() { # admin_post <braço> <rota> [corpo]
     ${3:+--data "$3"} "$(of API "$1")/$2" >/dev/null
 }
 # A praça mede a multidão andando: pausado (`NpcActor.frozen`) ninguém caminha e a pose parada sai barata. O mundo anda no tempo de
-# quem joga (Δ 50 ms, 20 ticks/s), como na #552; cada rodada vê a praça um pouco depois, e os pares alternados dividem a deriva.
-# Com duas APIs (#683) só anda o mundo do braço medido: o par vê a mesma hora e a API do outro braço não disputa a CPU.
-LIVE=0
-run_world() {
-  local arm
-  for arm in $ARMS; do
-    admin_post "$arm" simulation/tick-delta '{"deltaMs":50}' && admin_post "$arm" simulation/speed '{"ticksPerSecond":20}' ||
-      { echo "não consegui pôr o mundo $WORLD para andar na API própria ($arm)" >&2; exit 3; }
-  done
-  LIVE=1
-  [ "$ARMS" = cur ] && { admin_post cur simulation/resume || { echo "não consegui pôr o mundo $WORLD para andar na API própria" >&2; exit 3; }; }
-  return 0
+# quem joga (Δ 50 ms, 20 ticks/s), como na #552. #1320: ele andava sem parar entre as rodadas, e cada uma via outra gente em outro canto. Agora
+# é refeito em toda rodada (mesma semente, 8 passos de uma hora) e só anda depois que o cliente escolheu quem seguir; no fim, para.
+fresh_plaza() { # fresh_plaza <braço>
+  fresh_world "$1" grande-metropole || return 1
+  for _ in 1 2 3 4 5 6 7 8; do admin_post "$1" simulation/step || { echo "não consegui levar a praça às 17h ($1)" >&2; return 1; }; done
+  admin_post "$1" simulation/tick-delta '{"deltaMs":50}' && admin_post "$1" simulation/speed '{"ticksPerSecond":20}'
 }
-pause_world() { local arm; LIVE=0; for arm in $ARMS; do admin_post "$arm" simulation/pause; done; }
+release_plaza() { # release_plaza <braço> <saída do cliente>: solta o mundo quando a linha da cena sai
+  local _
+  for _ in $(seq 1 $((LIMIT * 5))); do
+    grep -q '^praca: tick=' "$2" 2>/dev/null && { admin_post "$1" simulation/resume; return; }
+    sleep 0.2
+  done
+}
+pause_world() { local arm; for arm in $ARMS; do admin_post "$arm" simulation/pause; done; }
 
 # #828: a casa. Pausado, o motor recusa a posse (e a medida era do mapa). O mundo é novo em toda rodada (mesma semente, 07:00) e fica solto a
 # HOUSE_TPS: a 0.01 o motor aceita o corpo e o relógio quase não anda (um tick de 50 ms a cada 100 s reais), então a cena é a mesma.
 # A semente repetida é recusada (409): abre um mundo que não é a casa (a API sempre nasce com um), apaga a casa da rodada passada e cria outra.
-world_ids() { # world_ids <braço> -> "<id da casa ou -> <id de um mundo que não é a casa>"
+world_ids() { # world_ids <braço> <período> -> "<id do mundo desse período ou -> <id de um de outro período>"
   curl -fs "$(of API "$1")/worlds" | python3 -c '
 import json, sys
 worlds = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-pick = lambda house: next((str(w["worldId"]) for w in worlds if (w.get("periodId") == "sandbox-casal") == house), "-")
-print(pick(True), pick(False))' | tr -d '\r'
+pick = lambda same: next((str(w["worldId"]) for w in worlds if (w.get("periodId") == sys.argv[1]) == same), "-")
+print(pick(True), pick(False))' "$2" | tr -d '\r'
 }
-fresh_house() { # fresh_house <braço>
+fresh_world() { # fresh_world <braço> <período>: o mundo desse período, novo
   local arm="$1" api old other
-  api="$(of API "$arm")"; read -r old other < <(world_ids "$arm")
+  api="$(of API "$arm")"; read -r old other < <(world_ids "$arm" "$2")
   if [ "$old" != - ]; then
     curl -fs -X POST "$api/worlds/$other/load" >/dev/null && curl -fs -X DELETE "$api/worlds/$old" >/dev/null ||
-      { echo "não consegui apagar a casa da rodada anterior ($api)" >&2; return 1; }
+      { echo "não consegui apagar o mundo $2 da rodada anterior ($api)" >&2; return 1; }
   fi
-  (create_world sandbox-casal "$api") || return 1
+  (create_world "$2" "$api")
+}
+fresh_house() { # fresh_house <braço>
+  local arm="$1" api; api="$(of API "$1")"
+  fresh_world "$arm" sandbox-casal || return 1
   admin_post "$arm" simulation/speed "{\"ticksPerSecond\":$HOUSE_TPS}" && admin_post "$arm" simulation/tick-delta '{"deltaMs":50}' &&
     admin_post "$arm" simulation/resume || { echo "não consegui soltar o mundo da casa ($api)" >&2; return 1; }
 }
@@ -328,19 +332,23 @@ for p in "$CUR" ${BASE:+"$BASE"}; do bash scripts/godot-dev.sh --headless --path
 # run_one <projeto> <cenário> <braço> -> "fps p1 p5 pior_ms draws" ("-" no que falta). Cliente sem o passo `perf` (#527; ex.: uma
 # main antiga) mede com o `fps` de antes: só média e pior quadro.
 run_one() {
-  local steps out code alone=0 arm="$3" scene="" problem mount
+  local steps out code arm="$3" scene="" problem mount freer=""
   steps="$(steps_of "$2")"
   grep -q '"perf":' "$1/Scenes/dev_steps.gd" 2>/dev/null || steps="$(printf '%s' "$steps" | sed 's/perf:\([0-9.]*\)[^;]*/fps:\1/g')"
-  [ "$LIVE" = 1 ] && [ "$ARMS" != cur ] && alone=1
-  [ "$alone" = 1 ] && { admin_post "$3" simulation/resume || { echo "não consegui pôr o mundo para andar ($3)" >&2; echo "- - - - -"; return; }; }
   [ "$ARMS" = cur ] && arm=cur
   [ "$2" = house ] && { fresh_house "$arm" || { echo "- - - - -"; return; }; }
-  out="$(LW_API_URL="$(of API "$3")" limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" 2>&1)"; code=$?
-  [ "$alone" = 1 ] && admin_post "$3" simulation/pause
-  # a cena da casa é a da 1ª rodada de cada motor; com o mundo andando (HOUSE_TPS de quem joga) ela muda sozinha e só é impressa
-  if [ "$2" = house ]; then
-    [ "$HOUSE_TPS" = 0.01 ] && scene="$(cat "$WORK/scene-$arm" 2>/dev/null)"
-    [ -n "$scene" ] || scene_of "$out" >"$WORK/scene-$arm"
+  : >"$WORK/out"
+  if [ "$2" = praca ]; then
+    fresh_plaza "$arm" || { echo "- - - - -"; return; }
+    release_plaza "$arm" "$WORK/out" >/dev/null & freer=$!
+  fi
+  LW_API_URL="$(of API "$3")" limited bash scripts/godot-dev.sh --path "$1" -- --steps "$steps" >"$WORK/out" 2>&1; code=$?
+  out="$(cat "$WORK/out")"
+  [ -n "$freer" ] && { kill "$freer" 2>/dev/null; wait "$freer" 2>/dev/null; admin_post "$arm" simulation/pause; }
+  # a cena da casa e a da praça é a da 1ª rodada de cada motor; com a casa andando (HOUSE_TPS de quem joga) ela muda sozinha e só é impressa
+  if [ "$2" = house ] || [ "$2" = praca ]; then
+    { [ "$2" = praca ] || [ "$HOUSE_TPS" = 0.01 ]; } && scene="$(cat "$WORK/scene-$2-$arm" 2>/dev/null)"
+    [ -n "$scene" ] || scene_of "$out" >"$WORK/scene-$2-$arm"
     scene_of "$out" >&2
   fi
   if [ "$2" = stress ]; then # a montagem da multidão, fora da média: a medida de cada rodada e a mediana no fim
@@ -360,10 +368,10 @@ val() { eval "printf '%s' \"\${$1:-}\""; }
 record() { # record <B|C> <cenário> <fps p1 p5 pior draws>
   add "$1_$2" "$3"; add "$1P_$2" "$4"; add "$1F_$2" "$5"; add "$1W_$2" "$6"; add "$1D_$2" "$7"
 }
-# A ref tem o cenário? A praça precisa do passo `praca` (#564) e a casa do `casa` (#828); sem ele a base mediria outra cena: mede só o atual e o piso.
+# A ref tem o cenário? A praça precisa da cena fixa (passo `anda`, #1320) e a casa do `casa` (#828); sem ele a base mediria outra cena: mede só o atual e o piso.
 base_has() {
   case "$1" in praca | house) ;; *) return 0 ;; esac
-  local step=praca; [ "$1" = house ] && step=casa
+  local step=anda; [ "$1" = house ] && step=casa
   grep -q "\"$step\":" "$BASE/Scenes/dev_steps.gd" 2>/dev/null
 }
 # run_pairs <cenário> <de> <até>: as rodadas (ou pares alternados) de <de> a <até>; cada par inverte quem vai primeiro.
@@ -391,7 +399,7 @@ regressed() {
   p1_gated "$1" && is_regression "$(stress_verdict "$(val "BP_$1")" "$(val "CP_$1")" "$P1TOL")"
 }
 for sc in "${scenarios[@]}"; do
-  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca) open_world grande-metropole 8 && run_world ;; house) WORLD="" ;; esac # a casa cria o mundo dela a cada rodada
+  case "$sc" in stress | village) open_world cidade-media ;; city) open_world grande-metropole ;; praca | house) WORLD="" ;; esac # a praça e a casa criam o mundo delas a cada rodada
   run_pairs "$sc" 1 "$ROUNDS"
   # Máquina dividida: um processo alheio derruba 3 de 5 pares de um lado só. Queda vista é confirmada com outros N pares e o
   # veredito sai dos 2N; a queda real fica, o ruído se dilui.
@@ -402,9 +410,10 @@ for sc in "${scenarios[@]}"; do
   if [ "$sc" = praca ] || [ "$sc" = house ]; then pause_world; fi # o mundo andando não vaza para outro cenário
 done
 
-if [ -s "$WORK/scene-cur" ] && [ -s "$WORK/scene-base" ] && ! cmp -s "$WORK/scene-cur" "$WORK/scene-base"; then
-  echo "ATENÇÃO: o motor mudou a cena da casa: base [$(cat "$WORK/scene-base")], atual [$(cat "$WORK/scene-cur")]"
-fi
+for sc in praca house; do
+  a="$WORK/scene-$sc-base"; b="$WORK/scene-$sc-cur"; name=casa; [ "$sc" = praca ] && name=praça
+  if [ -s "$a" ] && [ -s "$b" ] && ! cmp -s "$a" "$b"; then echo "ATENÇÃO: o motor mudou a cena da $name: base [$(cat "$a")], atual [$(cat "$b")]"; fi
+done
 
 mount_of() { median_of "$(tr '\n' ' ' <"$WORK/mount-$1" 2>/dev/null)"; }
 mount_note() { # mount_note <cenário>: ", montagem …" só no stress
