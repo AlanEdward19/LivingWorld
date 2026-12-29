@@ -18,6 +18,7 @@ using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Performance;
 
@@ -89,10 +90,11 @@ public class OptimizationEquivalenceTests
     private static void AssertNinetyDays(LivingWorld.Domain.Economy.EconomyRules economy, string canonical, string volatileHash, ulong seed)
     {
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
-            familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }); // #192, #173 e #201 vieram depois: os hashes são de antes delas
+            familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenHouses = null, Crafts = null, CityVisits = null } }); // #186, #218 e #204 também
         clock.Run(world, 90 * 24);
 
-        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(canonical, OldSaves.HashWithOldTechnology(world));
         Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
     }
 

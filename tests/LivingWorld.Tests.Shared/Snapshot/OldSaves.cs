@@ -73,6 +73,11 @@ public static class OldSaves
         return LegacyTechnology.SavedHashOf(tree)!;
     }
 
+    /// <summary>O mesmo, com as regras que a vila padrão de antes da #175 levava no estado, desligadas.</summary>
+    public static string HashWithOldTechnology(WorldState world) => HashWithOldTechnology(world, JsonNode.Parse("""
+        {"Enabled":false,"AxisNames":["pace","load","reach"],"AxisMax":7,"NoveltyThreshold":3,"PressureTravelTicks":4,"MinAffectedHouseholds":3,"MinSkill":20,"PrototypeResourceId":4,"PrototypeResourceCost":20,"PrototypeTicks":720,"PaceBonusPctPerPoint":8,"SpreadAffinity":10,"AxisCount":3}
+        """)!);
+
     public static string PathOf(string file)
     {
         var dir = AppContext.BaseDirectory;
