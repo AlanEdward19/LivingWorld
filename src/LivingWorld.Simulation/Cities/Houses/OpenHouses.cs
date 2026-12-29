@@ -194,8 +194,8 @@ public static class OpenHouses
         var food = new ResourceType(econ.FoodResourceId);
         var (hungry, price) = Order(world, npc, tick, house);
         var what = hungry ? food : new ResourceType(econ.WaterResourceId);
-        // a casa não serve a comida do próprio dia seguinte
-        if (home.Stock.GetValueOrDefault(what) <= home.Members.Count || npc.Wallet.Amount < price) { house.TurnedAway++; return; }
+        // a casa não serve a comida do próprio dia seguinte (na carestia, a da semana)
+        if (home.Stock.GetValueOrDefault(what) <= (hungry ? Kept(world, home, 1) : home.Members.Count) || npc.Wallet.Amount < price) { house.TurnedAway++; return; }
         if (!home.Withdraw(what, 1).IsSuccess || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
         host.CreditWallet(new Money(price));
         world.RecordResourceConsumed(what, 1);
@@ -211,6 +211,20 @@ public static class OpenHouses
         if (npc.ControllerId is null) TakeHome(world, npc, house, home, host);
     }
 
+    /// <summary>A comida que a casa guarda para si: a de <paramref name="days"/> dias ou, com a cozinha do celeiro da cidade aberta (#191), a de
+    /// <see cref="OpenHouseRules.DearthKeepDays"/>. Quem vê a fila da panela não vende o pão dos filhos.</summary>
+    private static long Kept(WorldState world, Household home, int days)
+    {
+        if (world.Dearth is { } dearth)
+            foreach (var kitchen in dearth.Kitchens)
+                if (world.FindWorkplace(new WorkplaceId(kitchen.Workplace))?.City == home.City)
+                {
+                    days = Math.Max(days, world.StreetRules.OpenHouses!.DearthKeepDays);
+                    break;
+                }
+        return (long)home.Members.Count * days;
+    }
+
     /// <summary>A comida levada da porta: quem tem menos de dois dias na despensa leva o que a casa tem de sobra e ele pode pagar.</summary>
     internal static (long Units, long Cost) ToTake(WorldState world, Npc npc, OpenHouse house, Household home)
     {
@@ -218,7 +232,7 @@ public static class OpenHouses
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long people = Math.Max(1, mine.Members.Count);
         long wanted = people * 2 - mine.Stock.GetValueOrDefault(food);
-        long spare = home.Stock.GetValueOrDefault(food) - home.Members.Count * 2L;
+        long spare = home.Stock.GetValueOrDefault(food) - Kept(world, home, 2);
         long price = GoodsPrice(world, house);
         long units = Math.Min(Math.Min(wanted, spare), npc.Wallet.Amount / price);
         return units <= 0 ? default : (units, units * price);

@@ -71,6 +71,20 @@ public class AirWorldTests
         if (LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, cell) is { } row) (row.WindDecims, row.WindFromDeg) = (decims, from);
     }
 
+    /// <summary>A peça de ar exposta conta no mercado dela, e só como peça de ar: com a chave de antes, valia como embarcação no mercado seguinte.</summary>
+    [Fact]
+    public void An_air_piece_for_sale_counts_only_as_an_air_piece_in_its_own_market()
+    {
+        var world = World();
+        Give(world, Kite);
+        var ledger = world.Invention!;
+        int at = ledger.Items.FindIndex(i => ledger.IsAir(i.DesignId));
+        ledger.Items[at] = ledger.Items[at] with { SellerId = 1, MarketId = 5, Price = 5 };
+        ledger.Touch();
+        Assert.Equal(1, ledger.ListingsAt(5, AirInvention.Function));
+        for (byte function = 0; function < AirInvention.Function; function++) Assert.Equal((0, 0), (ledger.ListingsAt(5, function), ledger.ListingsAt(6, function)));
+    }
+
     [Fact]
     public void The_line_over_the_water_shortens_the_ford_and_the_craft_on_board_even_more()
     {

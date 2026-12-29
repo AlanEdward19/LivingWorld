@@ -256,6 +256,34 @@ public class OpenHouseLivesTests
         Assert.Null(OpenHouseDecision.BedNeed(world, world.StreetRules.OpenHouses!, npc, home));
     }
 
+    /// <summary>#191: com a cozinha do celeiro aberta, a casa guarda a comida da própria família: cinco dias de despensa são sobra em ano normal e não são na carestia.</summary>
+    [Fact]
+    public void In_a_dearth_the_house_keeps_the_food_of_its_own_family()
+    {
+        (int Served, long Left) After(bool dearth)
+        {
+            var (world, _, _) = OpenHouseTests.World();
+            var (_, house, home, keeper) = Opened(world, seats: 2);
+            var food = new ResourceType(world.EconomyRules.FoodResourceId);
+            long now = world.CurrentDate.TotalHours, pantry = home.Members.Count * 5;
+            home.Withdraw(food, home.Stock.GetValueOrDefault(food));
+            home.Deposit(food, pantry);
+            keeper.MoveTo(home.Location, now);
+            if (dearth) world.DearthBook.Set(world.Workplaces.First(w => w.City == home.City).Id.Value, 10, now);
+            var guest = Bring(world, Outsider(world, home), home);
+            var theirs = world.FindHousehold(guest.Household!.Value)!;
+            theirs.Withdraw(food, theirs.Stock.GetValueOrDefault(food));
+            guest.CreditWallet(new Money(50_000));
+            guest.SetHunger(5, now);
+            OpenHouses.Serve(world, guest, now);
+            return (house.Served, home.Stock.GetValueOrDefault(food) - pantry);
+        }
+        Assert.Equal((0, 0L), After(dearth: true));
+        var (served, taken) = After(dearth: false);
+        Assert.Equal(1, served);
+        Assert.True(taken < -1, $"{taken}"); // a refeição e o que foi para casa
+    }
+
     /// <summary>O alcance de quem atende é do cenário.</summary>
     [Fact]
     public void How_far_the_host_sees_who_arrives_is_scenario_data()

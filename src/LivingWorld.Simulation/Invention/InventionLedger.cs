@@ -353,7 +353,7 @@ public sealed partial class InventionLedger
 
     private Dictionary<int, Design>? _designById;
     private Dictionary<long, Craft>? _bestCraftByHousehold;
-    private Dictionary<long, int>? _listingsByMarket;
+    private Dictionary<(long Market, byte Function), int>? _listingsByMarket;
     private Dictionary<long, Carrier>? _bestCarrierByHousehold;
     private Dictionary<long, List<(long ItemId, Carrier Carrier)>>? _carriersByHousehold;
     private Dictionary<long, Hauler>? _bestHaulerByHousehold;
@@ -775,8 +775,8 @@ public sealed partial class InventionLedger
         return _bestCraftByHousehold.GetValueOrDefault(householdId);
     }
 
-    /// <summary>Peças expostas à venda num mercado (derivado). Com recipientes no mundo (AD-147), por função: a chave junta o mercado
-    /// e a função (0 = travessia, 1 = carregar, 2 = levar por terra).</summary>
+    /// <summary>Peças expostas à venda num mercado (derivado). Com recipientes no mundo (AD-147), por função
+    /// (<see cref="FunctionOf"/>).</summary>
     internal int ListingsAt(long marketId, byte function = 0)
     {
         if (_listingsByMarket is null)
@@ -785,11 +785,11 @@ public sealed partial class InventionLedger
             foreach (var item in Items)
                 if (item.MarketId is { } m)
                 {
-                    long key = m * 4 + FunctionOf(item.DesignId);
+                    var key = (m, FunctionOf(item.DesignId));
                     _listingsByMarket[key] = _listingsByMarket.GetValueOrDefault(key) + 1;
                 }
         }
-        return _listingsByMarket.GetValueOrDefault(marketId * 4 + function);
+        return _listingsByMarket.GetValueOrDefault((marketId, function));
     }
 
     internal long StoredGrams(long householdId, int materialId)
@@ -1145,6 +1145,8 @@ public sealed class InventionTally
     public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    /// <summary>#1262: pedidos de ajuda das casas em aperto (água, comida ou moeda), atendidos ou não: o que falta para dizer quantos ficam sem resposta.</summary>
+    public long AidAsked;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
     // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto

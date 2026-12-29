@@ -43,6 +43,8 @@ public sealed record OpenHouseRules
     public bool WorkshopInside { get; init; } = true;
     public int InsideHoursPm { get; init; } = 350;
     public int CellsPerWorker { get; init; } = 4;
+    /// <summary>Dias de comida da própria família que a casa não vende nem serve enquanto a cozinha do celeiro está aberta (carestia, #191).</summary>
+    public int DearthKeepDays { get; init; } = 8;
     /// <summary>Quem é da casa e está a estas células da entrada vê quem chega.</summary>
     public int HostCells { get; init; } = 6;
     /// <summary>Quanto a mesa aberta chama no tempo livre: o peso de sempre e quanto soma cada ponto de solidão (0–100).</summary>

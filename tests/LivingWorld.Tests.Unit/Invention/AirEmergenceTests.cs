@@ -21,7 +21,7 @@ public class AirEmergenceTests(Xunit.Abstractions.ITestOutputHelper output)
         clock.Run(world, years * world.Calendar.HoursPerYear);
         var t = world.InventionTally;
         var ledger = world.Invention!;
-        return new Seen(seed, ledger.Designs.Where(d => ledger.FunctionOf(d.Id) == 3).ToList(), t.AirIdeas, t.AirAttempts, t.AirPrototypeFailures, t.AirInventions,
+        return new Seen(seed, ledger.Designs.Where(d => ledger.FunctionOf(d.Id) == LivingWorld.Simulation.Invention.AirInvention.Function).ToList(), t.AirIdeas, t.AirAttempts, t.AirPrototypeFailures, t.AirInventions,
             t.AirAboardDesigns, WorldSnapshot.CanonicalHash(world), string.Create(CultureInfo.InvariantCulture,
                 $"seed={seed} ideias={t.AirIdeas} descartadas={t.AirIdeasDiscarded} provas={t.AirAttempts} falhas={t.AirPrototypeFailures} (quebrou={t.AirBroke} pesado={t.AirTooHeavy} pequeno={t.AirTooSmall}) invencoes={t.AirInventions} gente={t.AirAboardDesigns} linha={t.AirLineTrips} bordo={t.AirAboardTrips} quedas={t.AirFalls} mortes={t.AirDeaths} vivos={world.Npcs.Count(n => n.IsAlive)}"));
     }

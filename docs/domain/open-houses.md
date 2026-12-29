@@ -20,6 +20,7 @@
 - **Mesa:** quem sai a passeio tem a casa aberta como mais um destino. Quem chega com fome come da despensa da casa; sem fome, bebe.
   Paga a quem atende. Sem lugar na hora, sem ninguém da casa ou sem comida, não é atendido, e a casa conta isso.
 - **Venda:** quem tem menos de dois dias de comida em casa leva da porta o que sobra.
+- **Carestia:** com a cozinha do celeiro aberta (#191), a casa só serve e vende o que passa de `DearthKeepDays` (8) dias de comida da família.
 - **Cama:** a pessoa se muda, com a parte dela da despensa, e paga por mês. Atrasou mais que `GraceMonths`: volta aos pais ou fica sem
   teto. Quem viaja também dorme nela por noite (`GuestLodging`). O criado dorme onde serve. O único adulto de uma casa com crianças pode
   sair: sorteio por mês (`LeaveChildrenChance`), que o cuidado, a generosidade e o afeto dele por elas baixam até zero. Se sai, elas são
