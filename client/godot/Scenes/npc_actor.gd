@@ -9,6 +9,7 @@ const Anim := preload("res://Scenes/animation_catalog.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Props := preload("res://Scenes/npc_props.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const Rig := preload("res://Scenes/npc_rig.gd")
 const BodyPose := preload("res://Scenes/body_pose.gd")
@@ -174,6 +175,7 @@ var aimed := false ## #678: a câmera manda no rumo do corpo (1ª pessoa)
 var _near: Array[Rect2] = [] ## #678: os obstáculos já lidos em volta de `_near_at`
 var _near_at := Vector2.INF
 var _fit_key := Vector3.INF ## #678: lugar e rumo da última conta: parado, nada se refaz
+var _drawn_arc := SwingRoom.FULL ## #1188: o golpe do último desenho
 var _arc_top := SwingRoom.ARM_HIGH ## até onde o braço do jogador sobe agora: do golpe inteiro ao curto sem salto
 var _tool_ready := true ## #673: a ferramenta só está na mão com o corpo no lugar, virado e o braço acima do chão que ela alcança
 var _swing: Dictionary = {} ## #673: o alcance do golpe da ferramenta de agora (`SwingRoom.measure`), refeito quando ela ou a postura muda
@@ -433,11 +435,41 @@ func _build() -> void:
 
 ## Partes raras (ferramenta, cama, anel, aura, textos) só existem quando precisam: 500 NPCs com tudo
 ## pronto custam muitos nós; assim a maioria dos NPCs tem só corpo, cabeça, braços e pernas.
+## #1188: a mão que manda (0 a direita, 1 a esquerda, −1 nenhuma) e se tem aquela mão.
+func main_hand() -> int:
+	_read_hands()
+	return _main_hand
+
+
+func has_hand(i: int) -> bool:
+	_read_hands()
+	return _hands_left[i]
+
+
+var _main_hand := 0
+var _hands_left: Array[bool] = [true, true]
+var _hands_of: Variant = null ## o `look` da última conta
+func _read_hands() -> void:
+	if is_same(_hands_of, look):
+		return
+	_hands_of = look
+	var person: Dictionary = look.get("person", {})
+	_main_hand = Grips.main_hand(npc_id, person)
+	_hands_left = [Grips.has_hand(person, 0), Grips.has_hand(person, 1)]
+
+
+## #1188: o que está em volta, para pousar a carga: {walls: paredes e cercas, things: móveis, pessoas e o que elas pousaram} (Array[Rect2], x/z).
+## Quem o diz é a casa em foco (`house_around`) ou a rua (`street_around`).
+var house_around := Callable()
+var street_around := Callable()
+func around() -> Dictionary:
+	var asked := house_around if house_around.is_valid() else street_around
+	return asked.call(self) if asked.is_valid() else {"walls": [] as Array[Rect2], "things": [] as Array[Rect2]}
+
+
 func _get_tool() -> Node3D:
 	if _tool == null:
-		_tool = Props.tool(_arms[1], _tool_kind)
-		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_tool, false)
+		_tool = Props.tool(_body, _tool_kind) # #1188: do tronco; a mão vai até ela (`npc_holding.gd`)
 	return _tool
 
 
@@ -460,12 +492,13 @@ func swing() -> Dictionary:
 
 ## #673: a ferramenta aparece na mão quando o golpe pode começar: junto de cerca ou parede, depois de chegar e virar; a comprida (vara,
 ## lança), em qualquer lugar, só com o braço já acima do ponto em que ela tocaria o chão.
-func _ready_tool(working: bool) -> void:
+## `arm`: o braço do golpe no desenho em vista (a pega o leva a outro giro: `npc_rig.swing`); `arc`: o golpe com que ele foi desenhado.
+func _ready_tool(working: bool, arm: float, arc: int) -> void:
 	var low := float(swing().low)
 	var ready := is_nan(work_yaw) and low >= SwingRoom.ARM_LOW and not (driven and not _near.is_empty())
 	if not ready:
-		ready = working and work_arc != SwingRoom.HANDS and _arms[1].rotation.x <= low + 0.02 \
-			and (work_arc == SwingRoom.FULL or _arms[1].rotation.x >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
+		ready = working and _blend >= 1.0 and work_arc != SwingRoom.HANDS and arm <= low + 0.02 and not (arc != SwingRoom.BRIEF and work_arc == SwingRoom.BRIEF) \
+			and (work_arc == SwingRoom.FULL or arm >= low - SwingRoom.SHORT_ARC - 0.02) # #678: o braço do jogador ainda desce do golpe inteiro
 	if ready != _tool_ready:
 		_tool_ready = ready
 		_sync_props()
@@ -486,8 +519,8 @@ func refit_swing() -> void:
 		return
 	_fit_key = key
 	work_arc = SwingRoom.arc_at(swing(), at, rotation.y, scale.x, _near)
-	if _tool != null:
-		_ready_tool(_last_effective == "work")
+	if _tool != null and _tool_ready: # só guarda: quem volta à mão espera o desenho com o golpe novo
+		_ready_tool(_last_effective == "work", _rig.swing if _rig != null and _rig.active else _arms[1].rotation.x, _drawn_arc)
 
 
 ## #678: os obstáculos em volta mudaram (cerca nova, móvel, entrou ou saiu da casa): lê de novo no próximo quadro.
@@ -502,12 +535,24 @@ func aim(yaw: float) -> void:
 	refit_swing()
 
 
+var _chopping := false
+## #1188: quem racha lenha (o gesto) tem o machado nas mãos, qualquer que seja o ofício.
+func _axe_for_chop() -> void:
+	var on := near_detail and gesture_playing() == "chop"
+	if on == _chopping:
+		return
+	_chopping = on
+	_set_tool_kind("axe" if on else ("hammer" if site_work else String(spec.get("tool", "hammer"))))
+	_sync_props()
+
+
 ## Troca a ferramenta pelo ofício (de perto, na mão durante o trabalho).
 func _set_tool_kind(kind: String) -> void:
 	if kind == _tool_kind:
 		return
 	_tool_kind = kind
 	_swing = {}
+	_pose_due = true
 	if _tool != null:
 		var shown := _tool.visible
 		_tool.free()
@@ -850,12 +895,30 @@ func plain_legs() -> void:
 		bone.position.y = -hip_y / 2.0
 
 
+func wants_held() -> bool:
+	return near_detail and not spec.get("held", {}).is_empty()
+
+
+## #1188: a forma da carga que vai na mão: {box, turn, way (`Grips.carry_of`), handle}; vazio se vai nas costas ou puxada.
+var load_shape: Dictionary = {}
+func _measure_load() -> void:
+	var in_hand := held_pose() in ["", DesignMesh.HOLD]
+	if _held == null or _held.mesh == null or not in_hand:
+		load_shape = {}
+		return
+	var turn: Basis = _held.get_meta("turn", Basis.IDENTITY)
+	var box: AABB = Transform3D(turn) * _held.mesh.get_aabb()
+	var handle: Variant = Grips.handle_of(_held_design)
+	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+
+
 func _refresh_held() -> void:
+	_pose_due = true
 	var wants: bool = not spec.get("held", {}).is_empty()
 	if wants and _held == null:
 		_held = Props.held(_arms[0], "cylinder", held_color)
 		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_held, true)
+			_rig.attach_new_prop(self, _held)
 		if not _held_design.is_empty():
 			_held.mesh = DesignMesh.mesh_of(_held_design)
 			_held.material_override = null
@@ -863,6 +926,8 @@ func _refresh_held() -> void:
 		_held.visible = wants and near_detail
 		if _held_design.is_empty():
 			_held.material_override = Props.material(held_color)
+			if load_shape.is_empty():
+				_measure_load()
 		elif wants:
 			_place_held()
 	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
@@ -884,12 +949,16 @@ func _place_held() -> void:
 	if pose == DesignMesh.HOLD:
 		_held.basis = place.basis
 		_held.set_meta("grip", place.origin)
+		_held.set_meta("turn", place.basis)
+		_measure_load()
 		if _rig != null and _rig.active:
-			_rig.attach_new_prop(_held, true)
+			_rig.attach_new_prop(self, _held)
+			_held.basis = place.basis
 		else:
 			_reparent_held(_arms[0])
 			_held.position = Vector3(0, -0.4, 0.06) + place.origin
 		return
+	load_shape = {}
 	_reparent_held(_body if pose == DesignMesh.WEAR else self)
 	_held.transform = place
 	_pulled = place if pose == DesignMesh.PULL else null
@@ -912,10 +981,10 @@ func _trail_held() -> void:
 		_trailed_at = transform
 		var box := _pulled_box
 		var mid := box.get_center()
-		var back := _floor_under(Vector3(mid.x, 0.0, box.position.z))
-		var front := _floor_under(Vector3(mid.x, 0.0, box.end.z))
-		var left := _floor_under(Vector3(box.position.x, 0.0, mid.z))
-		var right := _floor_under(Vector3(box.end.x, 0.0, mid.z))
+		var back := floor_under(Vector3(mid.x, 0.0, box.position.z))
+		var front := floor_under(Vector3(mid.x, 0.0, box.end.z))
+		var left := floor_under(Vector3(box.position.x, 0.0, mid.z))
+		var right := floor_under(Vector3(box.end.x, 0.0, mid.z))
 		var along := (front - back) / maxf(box.size.z, 0.001)
 		var across := (right - left) / maxf(box.size.x, 0.001)
 		for axis in 3:
@@ -927,11 +996,14 @@ func _trail_held() -> void:
 		_held.transform = place
 
 
-## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés.
-func _floor_under(at: Vector3) -> float:
+## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés. #1188: dentro de casa é o piso do andar; na rua, a encosta, com
+## o que a pessoa está acima dela (a escada, a laje).
+func floor_under(at: Vector3) -> float:
 	var point := transform * at
-	var y: Variant = ground_probe.call(point) if _has_probe else NAN
-	var ground := float(y) if y is float and not is_nan(y) else (Grid.lift_at(point.x, point.z) if Grid.hilly() else _on_plane().y)
+	var plane := _on_plane()
+	var indoors := house_around.is_valid()
+	var y: Variant = ground_probe.call(point) if _has_probe and not indoors and not in_air() else NAN
+	var ground := float(y) if y is float and not is_nan(y) else (plane.y if indoors else _carried(plane, point).y)
 	return (ground - position.y) / maxf(scale.y, 0.01)
 
 
@@ -965,6 +1037,7 @@ func set_held_look(shape: String, color: Color) -> void:
 			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
+		_measure_load()
 	_refresh_held()
 
 
@@ -1193,7 +1266,7 @@ func _route_dy(d: float, ahead: float) -> float:
 
 
 func _sync_props() -> void:
-	var shows_tool := pose == "work" and near_detail and _tool_kind != "" and _tool_ready
+	var shows_tool := pose == "work" and near_detail and _tool_kind != "" and _tool_ready and use_motion != "retch" or _chopping # quem passa mal apoia as mãos nos joelhos
 	if shows_tool or _tool != null:
 		_get_tool().visible = shows_tool
 	if (pose == "sleep" and use_bed) or _bed != null:
@@ -1525,6 +1598,8 @@ func _lean_out() -> void:
 	for leg in _legs:
 		leg.transform = Transform3D(turn, Vector3.ZERO) * leg.transform
 	for i in 2: # os braços abrem para se equilibrar
+		if _rig != null and _rig.active and _rig.holds(i): # a que segura algo fica nele
+			continue
 		_arms[i].rotation.z += (-1.0 if i == 0 else 1.0) * minf(angle * 3.0, 1.1)
 
 
@@ -2582,6 +2657,7 @@ func _animate(dt: float) -> void:
 		var to := face_point - position
 		if to.length() > 0.2:
 			rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 0.25)
+	_axe_for_chop()
 	refit_swing()
 	var key := "idle" if (rig_on and effective == "walk") else effective
 	if key != _last_effective:
@@ -2624,6 +2700,11 @@ func _animate(dt: float) -> void:
 			_arms[1].rotation.x = lerpf(_arc_top, low, 0.5 + 0.5 * sin(phase * 1.1))
 			_arms[0].rotation.x = -0.5
 			_body.rotation.x = 0.15 + sin(phase * 1.1) * 0.05
+			if near_detail and work_arc != SwingRoom.HANDS and _tool_kind != "": # #1188: o golpe se curva até o chão, com o corpo de lado e o rosto na peça
+				var twist := Grips.twist(_tool_kind, 1.0 if main_hand() == 1 else -1.0, work_arc == SwingRoom.BRIEF)
+				_body.rotation.x += Grips.bend(_tool_kind, _arms[1].rotation.x)
+				_body.rotation.y = twist
+				_head.rotation.y = -twist * 0.8
 			_legs[0].rotation.x = 0.1
 		"eat":
 			_arms[1].rotation.x = -1.8 + sin(phase * 0.8) * 0.5
@@ -2743,7 +2824,8 @@ func _animate(dt: float) -> void:
 				for leg in _legs:
 					leg.position.y -= low
 	if _tool != null and pose == "work":
-		_ready_tool(effective == "work")
+		_ready_tool(effective == "work", _arms[1].rotation.x, work_arc)
+	_drawn_arc = work_arc
 	_blink_eyes(effective == "sleep" or UseMotion.eyes_closed(effective)) # #320: o desmaiado também (sem o "z")
 	_drawn_rig = rig_on
 	if rig_on:
@@ -2754,5 +2836,7 @@ func _animate(dt: float) -> void:
 		power.apply(dt)
 	if loose != null: # #1192: acaba de se levantar: do corpo solto à pose de sempre, sem estalo
 		loose.draw()
+	if rig_on and (sway != Vector3.ZERO or power != null): # (o corpo solto já o faz)
+		_rig.settle_held(self)
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5

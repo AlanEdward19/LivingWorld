@@ -129,6 +129,20 @@ public sealed class HouseholdFoodRoundTwoTests
         Assert.True(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
     }
 
+    /// <summary>#1338: o velho que foi à banca sem uma moeda fica lá parado e não traz pão: a casa manda quem pode pagar, em vez de contar com ele.</summary>
+    [Fact]
+    public void Whoever_stands_at_the_stall_without_a_coin_is_not_the_shopper_of_the_house()
+    {
+        var (world, home, elder, earner) = ElderAndEarner(true);
+        long now = world.CurrentDate.TotalHours;
+        elder.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Buy, now);
+        Assert.False(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+        Assert.True(BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
+
+        elder.CreditWallet(new Money(5));
+        Assert.True(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+    }
+
     /// <summary>A prova da issue: por dois meses, quem ganha o pão é sozinho e gosta tanto do trabalho (personalidade e ganho aprendido) que a nota de trabalhar passa a de
     /// encher a despensa. Com a regra o velho sem moeda come; sem ela, a mesma casa o deixa com fome, com dinheiro no bolso e comida na banca.</summary>
     [Fact]

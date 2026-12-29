@@ -1,13 +1,13 @@
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Climate;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Cosmos;
 using LivingWorld.Domain.Crime;
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Economy;
-using LivingWorld.Domain.Emergence;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
@@ -75,7 +75,7 @@ public sealed class ScenarioRulesTests
         ["BiomeSeasonTemperature"] = ScenarioRunner.DefaultBiomeSeasonTemperatureRules.Select(b => b with { BiomeId = 2 }).ToList(),
         ["Disease"] = DiseasePresets.PreIndustrial,
         ["Theft"] = TheftRules.Disabled,
-        ["Emergence"] = EmergenceRules.Mobility with { Enabled = false },
+        ["Paving"] = PavingRules.Default with { MinSkill = 33 },
         ["Ontogeny"] = OntogenyDefaults.Human with { FineMotorScalesWork = !OntogenyDefaults.Human.FineMotorScalesWork },
         ["Appearance"] = new AppearanceRules(0.3),
         ["Climate"] = ClimateRules.Default,

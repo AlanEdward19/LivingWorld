@@ -128,6 +128,69 @@ public sealed class DearthKitchenTests
         Assert.Equal(eaten, Barns(world) > 5_000);
     }
 
+    /// <summary>#1206: na carestia a semeadura deixa na mesa o que leva a cidade até a ceifa. Sem isso levava o último grão, e a vila de 22 morria em dois meses.</summary>
+    [Theory]
+    [InlineData(true, 6_000, true)]
+    [InlineData(false, 6_000, false)]
+    public void The_sowing_leaves_on_the_table_the_grain_that_reaches_the_harvest(bool kitchen, long barn, bool kept)
+    {
+        var (world, clock, farm, field) = Dearth(kitchen ? DearthRules.Default : new DearthRules(), barn: 200_000);
+        clock.Run(world, 10 * 24); // a fazenda toma as mãos dela
+        int month = world.SeasonDate().Month, months = world.Calendar.MonthsPerYear;
+        world.AgricultureRules = world.AgricultureRules with { SowStartMonth = month, SowEndMonth = (month + 1) % months }; // semeia-se agora
+        foreach (var w in world.Workplaces)
+            if (world.FindCropAt(w.Location) is { } f) { f.TakeSeed(f.SeedReserve); f.TakeBarn(f.Barn); }
+        field.StoreBarn(barn);
+        field.LayFallow();
+        field.StartSeason();
+        long fast = (long)(world.AliveNpcIndex.Alive.Count(n => n.City == farm.City) * new DearthKitchenRules().FastMeals);
+        clock.Run(world, 20 * 24);
+        string told = $"semeou {field.LastSeedSown}, sobraram {Barns(world)}, a mesa de um dia é {fast}, {farm.Employees.Count} mãos";
+        Assert.True(field.LastSeedSown > 0, told);
+        Assert.True(kept == Barns(world) > fast * 60, told);
+    }
+
+    /// <summary>#1206: colhido o campo e vazio o celeiro, a fome come da semente até a parte da mesa, e o resto vai para a terra. Trancada, a vila de 32 morreu
+    /// inteira ao lado de quatro mil grãos.</summary>
+    [Theory]
+    [InlineData(true, null, true)]
+    [InlineData(true, 0.0, false)] // primeiro a semente toda, por dado do cenário
+    [InlineData(false, null, false)]
+    public void Before_the_sowing_the_empty_table_eats_part_of_the_seed(bool kitchen, double? share, bool eats)
+    {
+        var rules = kitchen ? DearthRules.Default with { Kitchen = new DearthKitchenRules { TableShareOfReaping = share } } : new DearthRules();
+        var (world, clock, _, field) = Dearth(rules, barn: 0);
+        while (world.AgricultureRules.IsSowingMonth(world.SeasonDate().Month)) world.CurrentDate = world.CurrentDate.AddHours(24);
+        field.LayFallow();
+        field.TakeSeed(field.SeedReserve);
+        field.StoreSeed(5_000);
+        clock.Run(world, 2 * 24);
+        Assert.Equal(eats, Barns(world) > 1_000);
+        Assert.True(field.SeedReserve >= 2_400, $"{field.SeedReserve}"); // a outra metade é da terra
+    }
+
+    /// <summary>#1206: em ano normal o que sobra de semear passa muito da parte da mesa: com e sem ela, o mesmo grão, a mesma gente e o mesmo dinheiro.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void In_a_normal_year_the_part_of_the_table_changes_nothing(ulong seed)
+    {
+        string Lived(double? fast)
+        {
+            var (world, clock) = ScenarioRunner.Create(seed, dearthRules: DearthRules.Default with { Kitchen = new DearthKitchenRules { FastMealsPerMouth = fast } });
+            var told = new List<string>();
+            for (int month = 0; month < 2 * world.Calendar.MonthsPerYear; month++)
+            {
+                clock.Run(world, world.Calendar.HoursPerMonth);
+                told.Add($"{world.AliveNpcIndex.Alive.Count} {Barns(world)} {Seeds(world)} {world.Workplaces.Sum(w => world.FindCropAt(w.Location)?.LastSeedSown ?? 0)} {world.AliveNpcIndex.Alive.Sum(n => n.Wallet.Amount)}");
+            }
+            Assert.Contains(told, t => t.Split(' ')[3] != "0"); // semeou-se no caminho
+            return string.Join('\n', told);
+        }
+        Assert.Equal(Lived(0), Lived(null));
+    }
+
     [Fact]
     public void Who_has_food_at_home_is_not_served()
     {

@@ -274,7 +274,7 @@ public static partial class StreetRoutes
         state.BendsMade++;
         var steps = new byte[cells.Count - 1];
         for (int i = 0; i < steps.Length; i++) steps[i] = StepCode(cells[i], cells[i + 1], state.W);
-        return new BentLine { From = cells[0], To = cells[^1], Steps = steps, Extra = extra * state.Base, OffNet = off, Water = water };
+        return new BentLine { From = cells[0], To = cells[^1], Steps = steps, Extra = extra * state.Base + water * state.FordHours, OffNet = off, Water = water };
     }
 
     /// <summary>O passo entre duas células que se tocam, num byte. #167 (custo): pela diferença, sem dividir (o mapa tem mais de três colunas).</summary>
@@ -412,6 +412,7 @@ public static partial class StreetRoutes
         ref var node = ref nodes[local];
         if (node.Stamp == stamp) return ref node;
         byte kind = state.Kind[cell];
+        if (state.AnyDeep && kind == 0 && state.Deep[cell]) kind = 1; // #184: a volta do quintal não entra na água funda
         node.Stamp = stamp;
         node.Kind = kind;
         node.Cost = double.PositiveInfinity;

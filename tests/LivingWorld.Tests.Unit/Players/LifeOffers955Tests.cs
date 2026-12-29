@@ -136,7 +136,7 @@ public class LifeOffers955Tests
         Likes(w, w.FindNpc(guest.Head)!, me);
         new LivingWorld.Simulation.Cities.ShelterSystem().Tick(w, arm.Ctx);
         Assert.Null(home.Dwelling);
-        var offer = Only(w, me, LifeOfferActs.Host);
+        var offer = Only(w, me, LifeOfferActs.Welcome);
         Assert.True(Say(arm, me, offer.Id, accept ? LifeOffers.AcceptVerb : LifeOffers.DeclineVerb).IsSuccess);
         Assert.Equal(accept ? mine.Dwelling : null, home.Dwelling);
     }

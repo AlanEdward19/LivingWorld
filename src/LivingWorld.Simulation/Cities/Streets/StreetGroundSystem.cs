@@ -26,7 +26,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
         var ground = world.Ground!;
         var rules = world.StreetRules;
 
-        Deposit(world, ground);
+        var detours = rules.Crossing is null ? null : new List<BridgeDecision.Detour>();
+        Deposit(world, ground, detours);
         for (int i = 0; i < ground.Count; i++)
         {
             int wear = ground.WearAt(i);
@@ -41,7 +42,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
 
         Weather(ground, rules);
         ground.Months++;
-        if (ground.Months % Math.Max(1, rules.ReviewMonths) == 0) Review(ground, rules);
+        if (ground.Months % Math.Max(1, rules.ReviewMonths) == 0) Review(ground, rules, rules.Crossing is null ? null : state.Water);
+        if (detours is not null) BridgeDecision.Monthly(world, ctx, detours); // #184: antes da rua: a ponte serve a cidade toda
 
         PavingDecision.Monthly(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -124,6 +126,7 @@ public sealed class StreetGroundSystem : ISimulationSystem
     public static void SeedHistory(WorldState world)
     {
         if (!world.StreetsOn) return;
+        BridgeDecision.SeedHistory(world);
         var ground = world.Ground!;
         var rules = world.StreetRules;
         // #674: o chão nasce com o mundo, antes da hora em que ele começa (o mundo do menu começa às 9 h); as casas da vila semeada estão de pé desde essa
@@ -152,7 +155,7 @@ public sealed class StreetGroundSystem : ISimulationSystem
             Deposit(world, ground);
             for (int i = 0; i < ground.Count; i++)
                 ground.SetWear(i, (int)Math.Min(int.MaxValue, (long)ground.PassesAt(i) * 1000 / (1000 - rules.WearRetainPm)));
-            Review(ground, rules);
+            Review(ground, rules, rules.Crossing is null ? null : StreetRoutes.StateOf(world).Water);
         }
         ground.ClearPasses(); // o mês de verdade começa vazio: as passagens do primeiro mês são as do mundo
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
@@ -182,7 +185,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
     }
 
     /// <summary>Cada viagem do mês deixa uma passagem em cada célula da rota que fez (com a rede e os obstáculos do mês).</summary>
-    internal static void Deposit(WorldState world, GroundLedger ground)
+    /// #184: as que deram a volta na água funda vão para <paramref name="detours"/>: é delas que nasce a ponte.
+    internal static void Deposit(WorldState world, GroundLedger ground, List<BridgeDecision.Detour>? detours = null)
     {
         ground.ClearPasses();
         var trips = ground.DrainTrips();
@@ -192,6 +196,8 @@ public sealed class StreetGroundSystem : ISimulationSystem
         foreach (var (from, to, count) in trips)
         {
             var route = StreetRoutes.Get(world, ground.CellOf(from), ground.CellOf(to));
+            if (route.Blocked) continue;
+            if (detours is not null && BridgeDecision.IsDetour(state, route)) detours.Add(new(ground.CellOf(from), ground.CellOf(to), count));
             cells.Clear();
             StreetRoutes.CellsOf(state, route, cells);
             foreach (int c in cells)
@@ -215,13 +221,15 @@ public sealed class StreetGroundSystem : ISimulationSystem
 
     /// <summary>Superfície em vigor pela revisão: calçamento com condição; senão terra batida ou trilha pelo pisoteio, com folga
     /// (só some abaixo da metade do limiar que a criou). Mudou alguma, a rede de caminhos muda de versão.</summary>
-    internal static void Review(GroundLedger ground, StreetRules rules)
+    /// #184: em cima d'água (<paramref name="water"/>) só há a ponte: gasta de todo, a célula volta a ser rio, por mais pisada que fosse.
+    internal static void Review(GroundLedger ground, StreetRules rules, bool[]? water = null)
     {
         bool changed = false;
         for (int i = 0; i < ground.Count; i++)
         {
             var current = ground.SurfaceAt(i);
             var next = SurfaceFor(current, ground.WearAt(i), ground.PavingAt(i), ground.ConditionAt(i), rules);
+            if (water is not null && water[i] && ground.PavingAt(i) == GroundSurface.None) next = GroundSurface.None;
             if (next == current) continue;
             ground.SetSurface(i, next);
             changed = true;

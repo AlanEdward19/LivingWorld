@@ -103,27 +103,38 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#606: a noite que a luz encurta também descansa. Quem deixa a cama antes do fim da ação (a hora de acordar, a fome) recupera do que falta para o teto do lugar
-    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela.
+    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela, e a cama fica paga até a hora em que a noite dele acabaria.
     /// No mundo em que o sono já sobe enquanto se dorme (<c>SleepRecoverPerHour</c>) não há o que acertar.</summary>
-    private static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
+    internal static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
     {
         if (npc.SleepRecoverPerHour > 0) return;
-        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
-        var rest = RestPlaceResolver.Resolve(world, npc);
-        if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
+        double hours = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
+        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / hours;
+        if (!(share > 0) || RestWhereHeSleeps(world, npc) is not { } rest) return;
         double best = rest.RecoveryEfficiency;
-        if (rest.Kind == RestPlaceKind.Lodging
-            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
-            best = world.RestPlaceCatalog.GroundEfficiency;
+        if (rest.Kind == RestPlaceKind.Lodging)
+        {
+            if (GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is not { } room
+                || !(room.Paid || share >= 0.5 && GuestLodging.TryCharge(world, npc, room))) best = world.RestPlaceCatalog.GroundEfficiency;
+            else if (!room.Paid) npc.SetPaidNight(new PaidNight(room.Building.Id.Value, npc.ActionStartedAtMs + (long)(hours * WorldMillis.PerHour)));
+        }
         int before = npc.SleepAt(tick);
         double missing = 100 * best - before;
         if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
     }
 
-    internal static void ApplySleep(WorldState world, Npc npc, long tick)
+    /// <summary>O lugar de descanso, se é ali que ele dorme. Quem passou da noite que pagou e não tem com que pagar outra descansa como no
+    /// chão: a cama já não é dele, mas o sono não se perde. Nulo: dorme fora do lugar dele, e não descansa.</summary>
+    private static RestPlaceRef? RestWhereHeSleeps(WorldState world, Npc npc)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (rest.Location != npc.CurrentLocation) return;
+        if (AtRestPlace(world, npc, rest)) return rest;
+        return GuestLodging.SleptInto(npc) ? new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, world.RestPlaceCatalog.GroundEfficiency) : null;
+    }
+
+    internal static void ApplySleep(WorldState world, Npc npc, long tick)
+    {
+        if (RestWhereHeSleeps(world, npc) is not { } rest) return;
         if (npc.SleepRecoverPerHour > 0) // #270: o sono já subiu aos poucos enquanto dormia; ao fim da ação só o teto do lugar de descanso vale (nada de salto)
         {
             if (npc.SleepAt(tick) > 100 * rest.RecoveryEfficiency) npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);
@@ -132,12 +143,13 @@ public sealed partial class BehaviorDecisionSystem
 
         // Diária de hospedagem (lodging-and-rent): paga ao fim da noite; sem pagar, dorme no chão onde está.
         if (rest.Kind == RestPlaceKind.Lodging
-            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
+            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
         {
             npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), tick);
             return;
         }
 
+        npc.SetPaidNight(null); // dormiu até o fim: a noite paga acabou
         npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);
     }
 
@@ -392,7 +404,8 @@ public sealed partial class BehaviorDecisionSystem
                 * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc)); // #163: e quem desconta o futuro, para menos
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
-            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
+            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays)
+                + (isFood ? LivingWorld.Simulation.Cities.Houses.OpenHouses.Larder(world, household, purchaseDays) : 0); // #186: e o que ela serve a quem vem de fora
             if (isFood) quantity = (long)Math.Ceiling(quantity * LivingWorld.Simulation.Economy.Market.CraftPricing.DemandShare(world, market, unitPrice)); // #170: caro, compra menos
             var provisioning = world.NeedsRules.Provisioning;
             if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há

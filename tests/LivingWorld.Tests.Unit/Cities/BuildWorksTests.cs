@@ -373,8 +373,13 @@ public class BuildWorksTests
         Assert.Equal("sem-mao", abandoned.Payload.Split('|')[5]);
     }
 
-    [Fact]
-    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it()
+    /// <summary>A oficina paga antes abre no nome do dono; o motor não o emprega se ele é conduzido, está preso ou depende de cuidado.</summary>
+    [Theory]
+    [InlineData("livre", true)]
+    [InlineData("conduzido", false)]
+    [InlineData("preso", false)]
+    [InlineData("dependente", false)]
+    public void A_workshop_opens_only_when_its_building_is_ready_with_the_owner_working_in_it(string owner, bool works)
     {
         var (world, _, sink) = World();
         var ctx = Ctx(world, sink);
@@ -391,12 +396,17 @@ public class BuildWorksTests
         work.Prices[4] = 10;
         work.Origin = "poupanca|500|500|0";
         Assert.Equal(shopsBefore, world.Workplaces.Count); // em obra: o negócio ainda não existe
+        if (owner == "conduzido") Assert.True(founder.Incarnate("jogador").IsSuccess);
+        if (owner == "preso") LivingWorld.Simulation.Crime.CourtCustody.Put(world, founder, LivingWorld.Simulation.Crime.CustodyKind.Sentence, 0, founder.CurrentLocation, world.CurrentDate.TotalHours + 2000, world.CurrentDate.TotalHours);
+        if (owner == "dependente") world.HouseholdCareBook.EnsureElder(founder.Id.Value, 0).Dependent = true;
+        var jobBefore = founder.Employer;
         work.MaterialOnSite = work.MaterialNeeded - work.MaterialPlaced; // AD-195: o material já trazido
         BuildWorks.Progress(world, ctx, work, founder, 1_200, paid: 0, world.CurrentDate.TotalHours); // AD-194: as cargas e a parede
         Assert.Equal(shopsBefore + 1, world.Workplaces.Count);
         var shop = world.Workplaces[^1];
         Assert.Equal(founder.Id, shop.Owner);
-        Assert.Equal(shop.Id, founder.Employer);
+        Assert.Equal(works ? shop.Id : jobBefore, founder.Employer);
+        Assert.Equal(works ? 1 : 0, shop.Employees.Count);
         Assert.Equal(new BuildingId(work.Building), shop.Building);
         Assert.Contains(sink.Events, e => e.Kind == WorldEventKind.VentureFounded && e.Payload.StartsWith($"{shop.Id.Value}|", StringComparison.Ordinal));
     }

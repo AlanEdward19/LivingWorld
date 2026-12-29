@@ -22,6 +22,7 @@ public sealed partial class BehaviorDecisionSystem
     /// (só para quem conversa); sem ela, o destino do tempo livre. Nulo: fica onde está. A ida em curso segue o destino guardado no intento.</summary>
     internal static CellCoord? OutingDestinationOf(WorldState world, Npc npc, ActionType candidate, MarketIndex marketIndex)
     {
+        if (LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.There(world, npc)) return null; // #204: de visita, fica nos lugares da visita
         if (!world.StreetRules.AfterWorkOutings)
             return candidate == ActionType.Socialize ? CompanyDestinationOf(world, npc) : null; // como antes: só a ida atrás de companhia
         // a ida em curso (ou recém-chegada) de um passeio segue o destino guardado no intento; a viagem por outro motivo que chegou (o posto) decide de novo
@@ -82,7 +83,7 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#149: num dia que chama ao largo, quem mora longe também vai: até tantas vezes a distância de sempre.</summary>
     private const int FeastReach = 3;
 
-    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll, Venue }
+    private enum LeisureKind : byte { Home, Square, Market, Friend, Stroll, Venue, Table }
 
     private static LivingWorld.Domain.Behavior.Needs.NeedPlace PlaceOfKind(LeisureKind kind) => kind switch
     {
@@ -90,7 +91,7 @@ public sealed partial class BehaviorDecisionSystem
         LeisureKind.Square => LivingWorld.Domain.Behavior.Needs.NeedPlace.Square,
         LeisureKind.Market => LivingWorld.Domain.Behavior.Needs.NeedPlace.Market,
         LeisureKind.Friend => LivingWorld.Domain.Behavior.Needs.NeedPlace.Friend,
-        LeisureKind.Venue => LivingWorld.Domain.Behavior.Needs.NeedPlace.Venue,
+        LeisureKind.Venue or LeisureKind.Table /* #186: a mesa aberta é o lugar de lazer de quem não tem taverna */ => LivingWorld.Domain.Behavior.Needs.NeedPlace.Venue,
         _ => LivingWorld.Domain.Behavior.Needs.NeedPlace.Stroll,
     };
 
@@ -173,9 +174,9 @@ public sealed partial class BehaviorDecisionSystem
         // #147 (custo): em casa e no largo a resposta sai antes de procurar os outros lugares, que ela não olha
         if (stays && (home is { IsHomeless: false } && here == home.Location && !feast.Out || world.FindCity(npc.City) is { } mine && here == mine.Location && Near(here, anchor, toSquare))) return null;
 
-        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[6];
+        Span<(LeisureKind Kind, CellCoord Cell, double Weight)> options = stackalloc (LeisureKind, CellCoord, double)[7];
         int count = 0;
-        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home);
+        if (home is { IsHomeless: false }) options[count++] = (LeisureKind.Home, home.Location, 20 + tired / 2 + (evening ? 30 : 0) + feast.Home + (LivingWorld.Simulation.Cities.Houses.OpenHouses.Keeps(world, npc) ? rules.OpenHouses!.KeeperHomeWeight : 0)); // #186: quem mantém mesa aberta fica para atender
 
         if (world.FindCity(npc.City) is { } city && Near(city.Location, anchor, toSquare))
             options[count++] = (LeisureKind.Square, city.Location, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Square) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, city.Location, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, city.Location, now)); // #378: o largo que ela achou vazio a essa hora pesa menos
@@ -186,6 +187,11 @@ public sealed partial class BehaviorDecisionSystem
 
         if (FriendHome(world, npc, anchor, maxCells) is { } friendHome && friendHome != anchor)
             options[count++] = (LeisureKind.Friend, friendHome, (10 + lonely / 2 - (evening ? 6 : 0) + feast.Friend) * outside * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, friendHome, world.CurrentDate.TotalMilliseconds) * KnowledgeMechanic.PlaceAppeal(world, npc, friendHome, now)); // #398: a casa que achou vazia a essa hora pesa menos
+
+        // #186: a mesa aberta de alguém: há gente e luz lá, também à noite (o escuro pesa menos que para o largo)
+        if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, anchor) is { } table && table != anchor)
+            options[count++] = (LeisureKind.Table, table, (rules.OpenHouses!.TableWeight + rules.OpenHouses.TableLonely * lonely) * (outside < 1 ? Math.Max(outside, rules.OpenHouses.DarkFactor) : 1)
+                * LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, world.CurrentDate.TotalMilliseconds));
 
         if (!evening && StrollTarget(world, npc, anchor, key) is { } stroll)
             options[count++] = (LeisureKind.Stroll, stroll, 6 * PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.OpenStrolls, npc.Personality.Openness) /* #150 */ * outside * KnowledgeMechanic.PlaceAppeal(world, npc, stroll, now)); // #145: onde passou perigo, vai menos
@@ -296,7 +302,7 @@ public sealed partial class BehaviorDecisionSystem
             if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
-            if (!RestPlaceResolver.IsReachable(world.Map, anchor, cell)) continue;
+            if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }
         return null;

@@ -122,8 +122,12 @@ public sealed partial class HearthSystem : ISimulationSystem
         if (household.Dwelling is { } dwelling && world.FindBuilding(dwelling)?.Shape is { } shape) cells = shape.Width * shape.Depth * shape.Floors;
         double size = 1 - rules.SizeWeight + rules.SizeWeight * Math.Min(3, cells / rules.ReferenceCells);
         double people = 1 - rules.ResidentWeight + rules.ResidentWeight * Math.Min(3, household.Members.Count / (double)rules.ReferenceResidents);
-        return (int)Math.Round(degrees * rules.FuelMilliPerDegreeDay * size * people);
+        return (int)Math.Round(degrees * rules.FuelMilliPerDegreeDay * size * people * Leaks(world, household));
     }
+
+    /// <summary>#1338: a parte do frio de fora que entra: a casa de parede, telhado e fogão bem-feitos (#218) pede menos lenha, e sem fogo esfria menos.</summary>
+    private static double Leaks(WorldState world, Household household) =>
+        household.Dwelling is { } roof && world.FindBuilding(roof) is { Fabric: not null } house ? 1 - LivingWorld.Simulation.Cities.Crafts.BuildingCraft.Shelter(world, house) : 1;
 
     /// <summary>A lenha que o dia <paramref name="day"/> deve pedir pela estação (a climatologia do lugar; sem tempo, a temperatura de hoje).</summary>
     internal static int ExpectedNeedMilli(WorldState world, HearthRules rules, Household household, long day) =>
@@ -163,6 +167,7 @@ public sealed partial class HearthSystem : ISimulationSystem
             cash += npc.Wallet.Amount;
             if (keeper is null || npc.Id == household.Head) keeper = npc;
             if (world.LifeStageRules.LifeStageOf(age) != LivingWorld.Domain.Population.Body.LifeStage.Adult || npc.PregnantUntil is not null) continue;
+            if (LivingWorld.Simulation.Cities.Visits.CityVisits.Of(world, npc.Id.Value) is not null) continue; // #204: de visita a outra cidade, não cata lenha para a casa
             if (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) continue; // o acamado não vai à mata
             if (LivingWorld.Simulation.Behavior.Needs.Customs.Called(world, npc, day)) guest ??= npc; // #149: quem tem casamento ou velório hoje só vai à mata se não há mais ninguém
             else if (!LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc)) idle ??= npc;

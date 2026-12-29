@@ -146,7 +146,7 @@ public static class ScenarioLoaderV2
             resourceCatalog: definition.ResourceCatalog,
             processRecipes: definition.ProcessRecipes,
             extraordinary: definition.Extraordinary,
-            emergenceRules: definition.Emergence,
+            pavingRules: definition.Paving,
             ontogenyRules: definition.Ontogeny,
             appearanceRules: definition.Appearance,
             objectCatalog: definition.Objects,
@@ -264,6 +264,11 @@ public static class ScenarioLoaderV2
                 seedTargets.Add((homeCity.Location, homeCity.Id));
             }
         }
+
+        // #183: a época começa sabendo o que declara (calçar, cavar poço, fazer a casa, evitar filho); sem a lista, nada
+        var known = LivingWorld.Simulation.Emergence.KnownTechnologies.Load(json, definition.Paving);
+        if (!known.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(known.Error!);
+        LivingWorld.Simulation.Emergence.KnownTechnologies.Seed(world, population.Culture, known.Value!);
 
         // As oficinas autoradas ocupam o terreno ANTES das casas semeadas: com a população já assentada o mapa pequeno
         // (presets 10x10 e 20x20) não tinha mais célula livre e o cenário falhava com "nenhuma célula livre".
@@ -387,6 +392,7 @@ public static class ScenarioLoaderV2
             }
         LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Opening(world);
         LivingWorld.Simulation.Cities.Streets.StreetGroundSystem.SeedHistory(world); // AD-179: a vila nasce com o chão que o uso fez
+        LivingWorld.Simulation.Cities.Crafts.BuildingCraftWorks.Inherited(world); // #218, #183: e as casas feitas do jeito que a época já sabe
         LivingWorld.Simulation.Cities.Streets.StreetPavement.Seed(world); // #258: e a rua e a calçada que o cenário declara
 
         // Portal é dado descritivo — resolve RefIndex autorado pro RefId real

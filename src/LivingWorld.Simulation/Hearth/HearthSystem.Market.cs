@@ -211,7 +211,7 @@ public sealed partial class HearthSystem
         }
         house.EmberMilli -= burn;
         house.BurnedMilli = burn;
-        house.ChillCenti = (int)Math.Round((rules.ComfortC - rules.PassiveC - outside) * 100 * cold * (1 - burn / (double)need));
+        house.ChillCenti = (int)Math.Round((rules.ComfortC - rules.PassiveC - outside) * Leaks(world, household) * 100 * cold * (1 - burn / (double)need));
         if (burn != 0 || !wasWarm) return;
         ctx.LogEvent(WorldEventKind.HouseWentCold, $"{household.Id.Value}|{house.ChillCenti}", sourceSystem: SystemName);
         for (int i = 0; i < household.Members.Count; i++) // #147: a segurança de quem mora ali é relida ao acordar

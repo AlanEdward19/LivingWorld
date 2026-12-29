@@ -65,3 +65,9 @@ A ficha do prédio mostra o dono da casa. `posse …` no `demography-report` con
 teto e terra particular. Vem ligada na vila padrão; `LW_AG=noposse` desliga.
 
 Os números são estimativas de jogo, com fonte a conferir; todos trocam no cenário (`"Tenure": {}`).
+
+## Mexer na casa em que se mora (#1339)
+`HouseConsent.May` vale para reformar (#218), abrir ou crescer a casa aberta (#186) e pôr oficina na frente dela:
+- a do próprio dono e a da comuna, sempre; a de parente, se o dono pode responder (vivo, por perto, solto, sem jogador que o conduza);
+- a alugada, também só se o aluguel está em dia e o dono não guarda mágoa de ninguém dali (`GrudgeOf` acima de `GrudgeFloor`);
+- com ordem de saída, ninguém investe; com alguém da casa conduzido por jogador, a ordem é dele. Sem `Tenure`, como antes.

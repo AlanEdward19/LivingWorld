@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
@@ -72,6 +73,14 @@ internal static class LifeRequests
             }
             if (home?.Dwelling is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
+        }
+        foreach (var (building, host) in OpenHouses.AtDoor(world, npc)) // #186: à porta de uma casa que atende
+        {
+            var house = building.Open!;
+            var (hungry, price) = OpenHouses.Order(world, npc, world.CurrentDate.TotalHours, house);
+            if (house.Seats > 0) Add($"table:{building.Id.Value}", hungry ? $"Comer à mesa da casa ({price} moedas)" : $"Beber um copo à mesa da casa ({price} moedas)");
+            if (house.Seats > 0 && OpenHouses.ToTake(world, npc, house, host) is { Units: > 0 } take) Add($"door:{building.Id.Value}", $"Levar {take.Units} porções de comida ({take.Cost} moedas)");
+            if (home is not null && OpenHouses.NightAt(world, npc, home, building) is { } nightly) Add($"night:{building.Id.Value}", $"Alugar a cama por esta noite ({nightly} moedas ao acordar)");
         }
         if (world.CityRules.Enabled)
             foreach (var other in world.ActiveCities().Where(c => c.Id != npc.City).OrderBy(c => c.Id.Value))
@@ -151,6 +160,12 @@ internal static class LifeRequests
                 return Done(Occupy(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "Vocês se mudaram para a casa.");
             case "shelter":
                 return Done(Ordered(world, ctx, npc, "não levanta o abrigo", () => ShelterSystem.Raise(world, ctx, world.FindHousehold(npc.Household!.Value)!)), "O abrigo está de pé: vocês dormem no chão, sem o vento e a chuva.");
+            case "table" or "door":
+                long at = long.Parse(arg, CultureInfo.InvariantCulture);
+                return Done(OpenHouses.Buy(world, npc, at, goods: head == "door", long.MaxValue, ctx.CurrentTick), head == "door" ? "A comida vai para a sua despensa." : "Você foi atendido à mesa.");
+            case "night":
+                LifeOffers.Agree(world, npc, LifeOfferActs.Night, null, long.Parse(arg, CultureInfo.InvariantCulture), NightPrice(world, npc, arg), ctx.CurrentTick + world.Calendar.HoursPerDay);
+                return Said("done", "A cama é sua por esta noite: deite-se aqui para dormir.");
             case "repair":
                 return Done(Mend(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "A obra do conserto abriu; você paga conforme ela anda.");
             case "house-price" or "house-build":
@@ -169,6 +184,11 @@ internal static class LifeRequests
                 return No("pedido desconhecido");
         }
     }
+
+    /// <summary>O preço que a oferta disse: é o que a noite cobra.</summary>
+    private static long NightPrice(WorldState world, Npc npc, string building) =>
+        world.FindBuilding(new BuildingId(long.Parse(building, CultureInfo.InvariantCulture))) is { } house && npc.Household is { } h && world.FindHousehold(h) is { } home
+            ? OpenHouses.NightAt(world, npc, home, house) ?? 0 : 0;
 
     private static Result<string> No(string why) => Result<string>.Fail($"{PlayerCommands.Conflict} {why}");
 

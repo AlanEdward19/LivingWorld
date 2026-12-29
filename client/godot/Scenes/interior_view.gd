@@ -9,6 +9,7 @@ const WallPanels := preload("res://Scenes/wall_panels.gd")
 const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const WorldStore := preload("res://Store/world_store.gd")
 const AssetCatalog := preload("res://Scenes/asset_catalog.gd")
@@ -1374,6 +1375,7 @@ func guide_body(id: int, from_actor: Node3D, level: int) -> Node3D:
 	_adopted = from_actor
 	from_actor.driven = true
 	from_actor.house_near = _around_guided # #678
+	from_actor.house_around = _around_person # #1188
 	from_actor.set_self(true)
 	from_actor.show_if(true)
 	place_guided(level)
@@ -1395,6 +1397,7 @@ func release_guided() -> void:
 	if _adopted != null and is_instance_valid(_adopted):
 		_set_height(_adopted, Grid.lift_at(_adopted.position.x, _adopted.position.z)) # #1243: o da casa já não serve na encosta
 		_adopted.house_near = Callable()
+		_adopted.house_around = Callable()
 		_adopted.forget_near()
 	_adopted = null
 	guided_id = -1
@@ -1441,6 +1444,7 @@ func set_occupants(occupants: Array) -> void:
 		var fresh: bool = actor == null
 		if actor == null:
 			actor = NpcFigure.create(self, id, cell, action, _labels, WorldStore.look_of(occupant.get("appearance")), figure_context)
+			actor.house_around = _around_person # #1188
 			actor.on_hills = false # #308: a casa já está no patamar do lote; dentro dela o chão é o piso
 			actor.position = Grid.flat(cell)
 			actor.set_detail(true) # #315: dentro da casa o corpo é o de perto (joelhos, cotovelos, rosto): sentar, deitar e as mãos no móvel
@@ -1545,6 +1549,33 @@ func _around_guided(at: Vector2) -> Array[Rect2]:
 	for i in rects.size():
 		rects[i].position += shift
 	return rects
+
+
+## #1188: em volta da pessoa `who`, no andar dela e no chão em que ela se move (o morador é da casa, o corpo do jogador é do mundo): as paredes, os
+## móveis e quem mais está ali, para a carga que ela pousa.
+const SET_DOWN_REACH := 3.0
+func _around_person(who) -> Dictionary:
+	var level := int(who.get_meta("floor", 0))
+	var shift := Vector2(global_position.x, global_position.z) if who == _adopted else Vector2.ZERO
+	var here := Vector2(who.position.x, who.position.z) - shift
+	var walls: Array[Rect2] = []
+	var things: Array[Rect2] = []
+	for entry in obstacles_near(here, SET_DOWN_REACH, level):
+		walls.append(entry[0])
+	for rect: Rect2 in furniture_near(here, SET_DOWN_REACH, who.body_top(), level):
+		things.append(rect)
+	for id in occupant_nodes:
+		var other = occupant_nodes[id]
+		if other != who and int(other.get_meta("floor", 0)) == level:
+			things.append_array(LoadSpot.taken_by(other))
+	if _adopted != null and is_instance_valid(_adopted) and _adopted != who and int(_adopted.get_meta("floor", 0)) == level:
+		for rect in LoadSpot.taken_by(_adopted):
+			things.append(Rect2(rect.position - Vector2(global_position.x, global_position.z), rect.size))
+	if shift != Vector2.ZERO:
+		for list: Array[Rect2] in [walls, things]:
+			for i in list.size():
+				list[i].position += shift
+	return {"walls": walls, "things": things}
 
 
 ## #589: as peças perto do lugar do uso `at` (local da casa, no chão do andar) medidas no referencial dele (giro `yaw`, +z à frente de quem

@@ -914,8 +914,9 @@ public sealed class Npc
         IReadOnlyList<BodyHarm>? harms = null, long? identicalTwin = null, ServiceState? service = null, SocialFather? socialFather = null,
         EngagementState? engagement = null, bool? careChoice = null, CellCoord? travelStand = null, ulong habits = 0, ulong traitDrift = 0,
         LivingWorld.Domain.Behavior.Needs.NeedLevels? innerNeeds = null, LivingWorld.Domain.Cognition.Aspirations.AspirationState? aspiration = null,
-        LivingWorld.Domain.Behavior.Invitation? invitation = null)
+        LivingWorld.Domain.Behavior.Invitation? invitation = null, PaidNight? paidNight = null)
     {
+        PaidNight = paidNight;
         Engagement = engagement;
         Service = service;
         SocialFather = socialFather;
@@ -1960,6 +1961,18 @@ public sealed class Npc
     /// <summary>A espera pelo casamento com quem um jogador conduz, e como acabou (#1186). Nulo = nunca esperou: omitido do snapshot.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public EngagementState? Engagement { get; private set; }
+
+    /// <summary>A cama de fora que já pagou e até quando a noite dela vai (#186): quem levanta no meio volta a ela sem pagar de novo.
+    /// Nulo = nenhuma: omitido do snapshot.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PaidNight? PaidNight { get; private set; }
+
+    public void SetPaidNight(PaidNight? night)
+    {
+        if (PaidNight == night) return;
+        PaidNight = night;
+        TouchCanonical();
+    }
 
     public void SetEngagement(EngagementState? state)
     {

@@ -250,12 +250,15 @@ public class Aspirations148Tests
 
         var ids = driven.Select(n => n.Id.Value).ToHashSet();
         var spouses = driven.ToDictionary(n => n.Id.Value, n => n.Spouse);
+        // a oficina paga antes de alguém conduzir o corpo abre no nome dele quando a obra acaba
+        var paid = (world.Ground?.Builds ?? []).Where(w => w.Kind == LivingWorld.Simulation.Cities.Works.BuildKind.Workshop).Select(w => w.Owner).ToHashSet();
         int from = probe.Events.Count;
         probe.Clock.Run(world, 90 * world.Calendar.HoursPerDay);
 
         Assert.DoesNotContain(probe.Events.Skip(from), e =>
             e.Kind is WorldEventKind.AspirationFormed or WorldEventKind.AspirationEnded or WorldEventKind.Emigrated or WorldEventKind.VentureFounded
-            && ids.Contains(long.Parse(e.Payload.Split('|')[0])));
+            && long.Parse(e.Payload.Split('|')[e.Kind == WorldEventKind.VentureFounded ? 1 : 0]) is var who && ids.Contains(who)
+            && !(e.Kind == WorldEventKind.VentureFounded && paid.Contains(who))); // no VentureFounded o primeiro campo é a oficina, e o dono é o segundo
         Assert.All(driven.Where(n => n.IsAlive), n =>
         {
             Assert.Equal(id, n.Aspiration?.Id);

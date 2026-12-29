@@ -9,6 +9,7 @@ const Describe := preload("res://Scenes/inspector_describe.gd")
 const Look := preload("res://Scenes/npc_look.gd")
 const Parse := preload("res://Store/observable_parse.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const HandGrip := preload("res://tests/test_grips_1188.gd")
 const CarryScene := preload("res://Scenes/dev/carry_scene.gd")
 
 
@@ -22,6 +23,7 @@ func _design(id: int, use: String, offset: Array, facing: float) -> Dictionary:
 
 
 func _carrier(design: Dictionary, age := 30, stage := "Adult", cm := 170) -> NpcActor:
+	NpcActor.frozen = false
 	var actor := NpcActor.new()
 	tree.root.add_child(actor)
 	actor.setup(1, Vector2i.ZERO, 2, null)
@@ -29,6 +31,7 @@ func _carrier(design: Dictionary, age := 30, stage := "Adult", cm := 170) -> Npc
 		"held": {"item_id": 4, "design_id": int(design.id), "pose": "hold"}})
 	actor.set_detail(true)
 	actor.set_held_design(design)
+	actor.set_action(0, null) # parada: trabalhando, as mãos estão na ferramenta
 	return actor
 
 
@@ -43,9 +46,11 @@ func test_the_piece_in_the_hand_has_its_real_size_and_is_held_by_its_near_edge()
 	var box := _box(actor, actor._held.get_parent())
 	var metre := Grid.units(1.0) / actor.scale.y
 	check(box.size.is_equal_approx(Vector3(0.2, 0.34, 0.4) * metre), "0,2 x 0,34 x 0,4 m, comprida para a frente: %s" % (box.size / metre))
-	var grip: Vector3 = Vector3(0, -0.09, 0.06) if actor._rig != null and actor._rig.active else Vector3(0, -0.4, 0.06)
-	check(absf(box.end.y - grip.y) < 0.001 and absf(box.position.z - grip.z) < 0.001, "a mão segura a borda de cima, do lado do corpo")
-	check(absf(box.get_center().x - grip.x) < 0.001, "centrada na mão")
+	for step in 10:
+		actor.advance(0.05)
+	var palm: Vector3 = actor._rig._hands[0].global_transform * Vector3(0, -0.04, 0) # #1188: a mão fechada na alça, a outra (a dos gestos) livre
+	var handle: Vector3 = actor._held.global_transform * Vector3(0.0, 0.32, 0.0)
+	check(palm.distance_to(handle) * Grid.cell_meters < 0.01, "a mão está na alça (%.1f cm)" % (palm.distance_to(handle) * Grid.cell_meters * 100.0))
 	check(actor._sack.visible, "na mão, o saco segue nas costas")
 	eq(actor._held.mesh.get_surface_count(), 2, "um nó só, uma superfície por material")
 	actor.free()
@@ -185,7 +190,10 @@ func test_swapping_the_piece_returns_to_the_hand_and_the_old_engine_keeps_the_ge
 	var actor := _carrier(_design(9005, "wear", [-0.2, 0.0, 0.0], 270.0))
 	actor.set_held_look("sphere", Color.RED)
 	eq(actor.held_pose(), "", "sem ponto de uso não há medida")
-	check(actor._held.visible and actor._held.get_parent() != actor._body and actor._sack.visible, "de volta à mão")
+	for step in 10:
+		actor.advance(0.05)
+	var hands := [0, 1].map(func(i): return HandGrip.skin_gap(actor._held, HandGrip.palm(actor, i)))
+	check(actor._held.visible and hands.max() < 0.03 and actor._sack.visible, "de volta às mãos: %s" % [hands])
 	eq((actor._held.material_override as StandardMaterial3D).albedo_color, Color.RED, "a cor da peça nova")
 	eq(DesignMesh.carry_point({"id": 1, "parts": []}), {}, "motor antigo: sem `usePoints`")
 	eq(DesignMesh.carry_point(_design(9006, "ride", [0, 0, 0], 90.0)), {}, "a embarcação não vai na mão")
@@ -208,6 +216,7 @@ func test_the_texts_say_how_it_is_carried_and_what_it_measures() -> void:
 	eq(Describe.measures_text(_design(1, "hold", [0, 0, 0], 0.0).measures), "Mede: leva até 12.0 kg · cabem 8.5 litros", "zero não se diz")
 	eq(Describe.measures_text(null), "", "motor antigo")
 	eq(Describe.measures_text([{"target": "audible-m", "magnitude": 900.0}]), "Mede: ouve-se a 900.0 m", "a peça que se ouve longe (#187)")
+	eq(Describe.measures_text([{"target": "lift-kg", "magnitude": 70.0}]), "Mede: ergue 70.0 kg", "a peça que voa (#178)")
 	check("leva uma peça nas costas" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": "wear"}}), "dica da pessoa")
 	check(not "peça" in Look.hint_of({"age": 30, "held": {"item_id": 1, "design_id": 2, "pose": ""}}), "sem pose não inventa")
 

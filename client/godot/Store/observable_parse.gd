@@ -177,6 +177,9 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"firewood": _int_or(raw.get("firewoodUnits")), "lamp_fuel": _int_or(raw.get("lampUnits")),
 		"lit": _b(raw, "lit", false), # AD-189: gente acordada dentro depois do pôr do sol (o motor diz)
 		"burnt": _i(raw, "burntPm", 0) if raw.get("burntPm") != null else 0, # #210: milésimos que o fogo levou e ninguém consertou
+		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
+		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
+		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
 	}
 
 
@@ -189,6 +192,28 @@ static func fire(raw: Dictionary) -> Dictionary:
 		"cause": _s(raw, "cause", ""), "crew": _i(raw, "crew", 0), "building_id": _int_or(raw.get("buildingId")),
 		"seat": {"level": int(raw.seat.floor), "cell": cell_of(raw.seat.cell)} if raw.get("seat") is Dictionary else {}, # #869: onde começou
 	}
+
+
+## #218: as partes feitas com técnica inventada (`buildingStates[].fabric`): o que se desenha -> nível.
+static func building_fabric(raw: Array) -> Dictionary:
+	var out := {}
+	for part in raw:
+		if part is Dictionary and _s(part, "look", "") != "":
+			out[_s(part, "look", "")] = maxi(int(out.get(_s(part, "look", ""), 0)), _i(part, "level", 0))
+	return out
+
+
+## As mesmas partes para a ficha: "parede 2, telhado 1" (o nome vem do mundo).
+static func building_fabric_names(raw: Array) -> Array:
+	return raw.filter(func(part): return part is Dictionary).map(func(part): return "%s %d" % [_s(part, "part", ""), _i(part, "level", 0)])
+
+
+## #186: o uso emergente do prédio (`buildingStates[].use`): descrição, nome dado pelo povo, lugares, camas, ofícios e o que rendeu no ano.
+static func building_use(raw: Dictionary) -> Dictionary:
+	return {"label": _s(raw, "label", ""), "name": _s(raw, "name", "") if raw.get("name") != null else "",
+		"trades": _i(raw, "trades", 0), "keeper_id": _int_or(raw.get("keeperId")), "seats": _i(raw, "seats", 0),
+		"beds": _i(raw, "beds", 0), "guests": _ids(raw.get("guestHouseholdIds")), "meal_price": _i(raw, "mealPrice", 0),
+		"bed_rent": _i(raw, "bedRent", 0), "income": _i(raw, "mealIncome", 0) + _i(raw, "goodsIncome", 0) + _i(raw, "bedIncome", 0)}
 
 
 ## Lavoura: estágio visual (unsown, planted, growing, mature, harvested, fallow), fração, cultura, área e colheita esperada.

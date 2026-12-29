@@ -18,7 +18,7 @@
           "Careers": 21625,
           "Cities": 939,
           "CityCatalog": 30,
-          "CityRules": 6145,
+          "CityRules": 8132,
           "ClimateRules": 3674,
           "ClimateYears": 8,
           "CognitionLog": 34,
@@ -34,7 +34,6 @@
           "DiseaseRules": 11525,
           "EconomyCatalog": 585,
           "EconomyRules": 691,
-          "EmergenceRules": 345,
           "EnvironmentTemperatureAdjustments": 8,
           "ExampleTickCounts": 110,
           "Extraordinary": 117,
@@ -44,7 +43,7 @@
           "FamilyRules": 4260,
           "Fauna": 100758,
           "Flora": 12848,
-          "Ground": 976686,
+          "Ground": 978523,
           "Hearth": 62430,
           "HearthRules": 1795,
           "HistoryIndex": 40,
@@ -85,6 +84,7 @@
           "Npcs": 6392260,
           "ObservationRegistry": 4,
           "OntogenyRules": 4679,
+          "PavingRules": 81,
           "PendingEvents": 6815,
           "PendingNpcWakes": 103063,
           "PerfRules": 157,
@@ -96,7 +96,7 @@
           "PresenceRules": 173,
           "ProcessRecipes": 141,
           "PurchaseTally": 4,
-          "Relationships": 4186005,
+          "Relationships": 4186111,
           "Reports": 9,
           "ResourceCatalog": 22,
           "ResourceConsumed": 145,
@@ -104,7 +104,7 @@
           "ResourceProduced": 123,
           "RestPlaceCatalog": 92,
           "RestPlaces": 9,
-          "RngStreams": 377,
+          "RngStreams": 376,
           "Seed": 6,
           "Technologies": 9,
           "TheftRules": 636,
@@ -114,14 +114,14 @@
           "Weather": 1535046,
           "Wildlife": 307,
           "WildlifeRules": 1463,
-          "Workplaces": 20186
+          "Workplaces": 20182
         },
-        "BlockBytes": 639090
+        "BlockBytes": 640395
       },
       "Clock": {
-        "Millis": 125.86,
-        "YardstickRatio": 3.3833,
-        "AllocatedBytes": 5571352
+        "Millis": 109.48,
+        "YardstickRatio": 3.5362,
+        "AllocatedBytes": 5574232
       }
     },
     "Delta": {
@@ -142,7 +142,7 @@
           "Careers": 30323,
           "Cities": 1685,
           "CityCatalog": 22,
-          "CityRules": 4969,
+          "CityRules": 6545,
           "ClimateRules": 2399,
           "ClimateYears": 6,
           "CognitionLog": 34,
@@ -158,7 +158,6 @@
           "DiseaseRules": 8664,
           "EconomyCatalog": 449,
           "EconomyRules": 518,
-          "EmergenceRules": 281,
           "EnvironmentTemperatureAdjustments": 6,
           "ExampleTickCounts": 135,
           "Extraordinary": 96,
@@ -168,7 +167,7 @@
           "FamilyRules": 3356,
           "Fauna": 145089,
           "Flora": 21073,
-          "Ground": 1827467,
+          "Ground": 1830702,
           "Hearth": 87778,
           "HearthRules": 1391,
           "HistoryIndex": 40,
@@ -209,6 +208,7 @@
           "Npcs": 10921528,
           "ObservationRegistry": 4,
           "OntogenyRules": 3760,
+          "PavingRules": 63,
           "PendingEvents": 13001,
           "PendingNpcWakes": 198387,
           "PerfRules": 129,
@@ -240,15 +240,15 @@
           "WildlifeRules": 1117,
           "Workplaces": 37989
         },
-        "BlockBytes": 559929
+        "BlockBytes": 560577
       },
       "Clock": {
-        "Millis": 144.12,
-        "YardstickRatio": 4.0207,
-        "AllocatedBytes": 5090264
+        "Millis": 128.96,
+        "YardstickRatio": 4.114,
+        "AllocatedBytes": 5093064
       }
     },
-    "DeltaOverFull": 0.8761348166924846
+    "DeltaOverFull": 0.8753613004473801
   },
   "5000": {
     "Full": {
@@ -269,7 +269,7 @@
           "Careers": 93408,
           "Cities": 941,
           "CityCatalog": 30,
-          "CityRules": 6145,
+          "CityRules": 8132,
           "ClimateRules": 3674,
           "ClimateYears": 8,
           "CognitionLog": 34,
@@ -285,7 +285,6 @@
           "DiseaseRules": 11525,
           "EconomyCatalog": 587,
           "EconomyRules": 691,
-          "EmergenceRules": 345,
           "EnvironmentTemperatureAdjustments": 8,
           "ExampleTickCounts": 110,
           "Extraordinary": 117,
@@ -295,7 +294,7 @@
           "FamilyRules": 4260,
           "Fauna": 497039,
           "Flora": 119369,
-          "Ground": 3230727,
+          "Ground": 3232595,
           "Hearth": 326850,
           "HearthRules": 1795,
           "HistoryIndex": 40,
@@ -336,6 +335,7 @@
           "Npcs": 31744525,
           "ObservationRegistry": 4,
           "OntogenyRules": 4679,
+          "PavingRules": 81,
           "PendingEvents": 32078,
           "PendingNpcWakes": 535374,
           "PerfRules": 157,
@@ -347,7 +347,7 @@
           "PresenceRules": 173,
           "ProcessRecipes": 141,
           "PurchaseTally": 4,
-          "Relationships": 20377349,
+          "Relationships": 20377454,
           "Reports": 9,
           "ResourceCatalog": 22,
           "ResourceConsumed": 154,
@@ -355,7 +355,7 @@
           "ResourceProduced": 132,
           "RestPlaceCatalog": 92,
           "RestPlaces": 9,
-          "RngStreams": 379,
+          "RngStreams": 378,
           "Seed": 6,
           "Technologies": 9,
           "TheftRules": 636,
@@ -365,14 +365,14 @@
           "Weather": 7476019,
           "Wildlife": 307,
           "WildlifeRules": 1463,
-          "Workplaces": 93748
+          "Workplaces": 93744
         },
-        "BlockBytes": 2912811
+        "BlockBytes": 2913860
       },
       "Clock": {
-        "Millis": 504.09,
-        "YardstickRatio": 16.9037,
-        "AllocatedBytes": 24750328
+        "Millis": 508.18,
+        "YardstickRatio": 17.577,
+        "AllocatedBytes": 24753072
       }
     },
     "Delta": {
@@ -393,7 +393,7 @@
           "Careers": 131216,
           "Cities": 1689,
           "CityCatalog": 22,
-          "CityRules": 4969,
+          "CityRules": 6545,
           "ClimateRules": 2399,
           "ClimateYears": 6,
           "CognitionLog": 34,
@@ -409,7 +409,6 @@
           "DiseaseRules": 8664,
           "EconomyCatalog": 451,
           "EconomyRules": 518,
-          "EmergenceRules": 281,
           "EnvironmentTemperatureAdjustments": 6,
           "ExampleTickCounts": 135,
           "Extraordinary": 96,
@@ -419,7 +418,7 @@
           "FamilyRules": 3356,
           "Fauna": 712369,
           "Flora": 197309,
-          "Ground": 6046043,
+          "Ground": 6049326,
           "Hearth": 461922,
           "HearthRules": 1391,
           "HistoryIndex": 40,
@@ -460,6 +459,7 @@
           "Npcs": 54243605,
           "ObservationRegistry": 4,
           "OntogenyRules": 3760,
+          "PavingRules": 63,
           "PendingEvents": 61389,
           "PendingNpcWakes": 1030615,
           "PerfRules": 129,
@@ -491,14 +491,14 @@
           "WildlifeRules": 1117,
           "Workplaces": 180254
         },
-        "BlockBytes": 2636644
+        "BlockBytes": 2637800
       },
       "Clock": {
-        "Millis": 594.94,
-        "YardstickRatio": 19.9302,
-        "AllocatedBytes": 29170760
+        "Millis": 611.07,
+        "YardstickRatio": 21.4789,
+        "AllocatedBytes": 29174024
       }
     },
-    "DeltaOverFull": 0.9051888364881896
+    "DeltaOverFull": 0.9052596898958769
   }
 }

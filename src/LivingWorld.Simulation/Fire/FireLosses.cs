@@ -7,6 +7,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
@@ -80,10 +81,12 @@ internal static class FireLosses
 
         world.Fire.Ruined++;
         long work = -1;
+        OpenHouseSystem.Burned(world, ctx, building);
         bool house = BuildWorks.IsHouseType(world, building.BuildingTypeId) && !world.Workplaces.Any(w => w.Building == building.Id);
         foreach (var home in homes) FireHomes.Unhouse(world, ctx, home, building); // ninguém mora na ruína, seja casa, oficina ou hospedaria
         MoveCells(world, building);
         Clear(world, ctx, building);
+        LoseCraft(world, ctx, building);
         if (house && world.Ground is not null && world.FindActiveCity(building.City) is { } city) // o que não é casa (oficina, igreja, hospedaria) fica em ruína e é consertado aos poucos, como no mundo sem o chão de verdade
         {
             if (homes.Count > 0) work = BuildWorks.Rebuild(world, ctx, city, building, FireHomes.Payer(world, homes[0], building), fire.BurntPm, outEvent).Id;
@@ -118,6 +121,23 @@ internal static class FireLosses
 
         for (int piece = 0; world.Lights is { } lights && piece < lights.On.Count;)
             if (lights.On[piece].Building == ruin.Id.Value) world.SetLight(ruin.Id.Value, lights.On[piece].Piece, false); else piece++;
+    }
+
+    /// <summary>#1338: a reforma em curso lá dentro acaba, e a parede, o telhado e o fogão de técnica (#218) vão com a casa: o que se erguer no lugar é feito de novo.
+    /// A cama que uma visita de fora (#204) pagou ali também acabou.</summary>
+    private static void LoseCraft(WorldState world, TickContext ctx, Building ruin)
+    {
+        if (world.Ground is { } ground)
+        {
+            foreach (var refit in ground.Builds.Where(w => w.Kind == BuildKind.Refit && w.Building == ruin.Id.Value).ToList()) BuildWorks.Abandon(world, ctx, refit, "fogo");
+            if (ground.Visits is { } visits)
+                foreach (var visit in visits.Now.Where(v => v.BedUntil > ctx.CurrentTick && BuildingGroundIndex.Covering(world, new CellCoord(v.BedX, v.BedY))?.Id == ruin.Id).ToList())
+                    visits.Put(visit with { BedUntil = ctx.CurrentTick });
+        }
+
+        if (ruin.Fabric is null) return;
+        ruin.Fabric = null;
+        world.TouchBuildings();
     }
 
     /// <summary>#1338: ninguém é preso de volta na ruína: o cativeiro vai com quem sequestrou, o esconderijo com a casa de quem se esconde, e a cela passa a ser à porta do que sobrou.</summary>

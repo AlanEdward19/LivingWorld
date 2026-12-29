@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Baselines;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -58,7 +59,7 @@ internal static class WorldWithout
                     Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
                 };
             Strip(world);
-            return WorldSnapshot.CanonicalHash(ScenarioRunner.WithoutOpenYards(world));
+            return OldSaves.HashWithOldTechnology(ScenarioRunner.WithoutOpenYards(world)); // #175: a vila de antes levava no estado as regras da tecnologia por cidade, desligadas
         });
     }
 
@@ -67,8 +68,8 @@ internal static class WorldWithout
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
-        // nenhuma delas tinha a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro nem o inverno que adoece (#167)
-        var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true } };
+        // nenhuma delas tinha a casa que abre a porta, a técnica do prédio e a visita a outra cidade (#186, #218 e #204), a cerca que fecha o quintal (#674), a lenha (#189), a caça, a venda do celeiro nem o inverno que adoece (#167)
+        var layout = ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true, OpenHouses = null, Crafts = null, CityVisits = null } };
         var (cold, tame, barn, sky) = (LivingWorld.Domain.Hearth.HearthRules.Disabled, LivingWorld.Domain.Ecology.WildlifeRules.Disabled, AgricultureRules.Default, LivingWorld.Domain.Climate.ClimateRules.Default);
         if (rule != "gossip")
             return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs, cityLayout: layout, hearthRules: cold, wildlifeRules: tame, agricultureRules: barn, climateRules: sky);

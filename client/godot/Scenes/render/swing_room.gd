@@ -7,6 +7,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 
 const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 const FENCE_AT := 0.47 ## do centro da célula ao eixo da cerca (`ground_renderer._fence`)
@@ -22,13 +23,12 @@ const ELBOW_ROOM := 0.4 ## o passo não encosta em quem divide a célula
 
 enum {FULL, BRIEF, HANDS} ## o golpe inteiro, o curto, ou a ferramenta posta de lado
 
-const ARM_HIGH := -2.1 ## o braço no alto do golpe (rad) e embaixo; `npc_actor` balança entre os dois
-const ARM_LOW := -0.3
+const ARM_HIGH := Grips.HIGH ## o braço no alto do golpe (rad) e embaixo; `npc_actor` balança entre os dois
+const ARM_LOW := Grips.LOW
 const SHORT_ARC := 0.45 ## o golpe curto: só este tanto de arco, com a ferramenta junto do corpo
 const LEAN := 0.15 ## a inclinação do tronco no golpe e o quanto ela balança
 const LEAN_SWAY := 0.05
 const BODY := Rect2(-0.27, -0.2, 0.54, 0.42) ## o corpo com os braços, visto de cima (unidades do boneco, +y do Rect2 = à frente)
-const SHOULDER_X := Vector2(0.18, 0.235) ## o ombro direito, da mais estreita ao mais largo
 
 var fences: Dictionary = {} ## célula do quintal -> bits de DIRS cercados
 var gates: Dictionary = {} ## #684: célula do quintal -> [Rect2] dos mourões e da folha do portão
@@ -79,37 +79,37 @@ static func measure(kind: String, lean := 0.0, drop := 0.0, hip_y := Pose.HIP_Y)
 			points.append(part.transform * box.get_endpoint(c))
 	holder.free()
 	var low := ARM_LOW
-	while low > ARM_HIGH + SHORT_ARC and _lowest(points, low, LEAN + LEAN_SWAY + lean, drop, hip_y) < FLOOR_GAP:
+	while low > ARM_HIGH + SHORT_ARC and _lowest(kind, points, low, LEAN + LEAN_SWAY + lean, drop, hip_y) < FLOOR_GAP:
 		low -= 0.05
-	_measured[key] = {"full": _swept(points, ARM_HIGH, low, lean, hip_y), "brief": _swept(points, low - SHORT_ARC, low, lean, hip_y), "low": low}
+	_measured[key] = {"full": _swept(kind, points, ARM_HIGH, low, lean, hip_y), "brief": _swept(kind, points, low - SHORT_ARC, low, lean, hip_y, true), "low": low}
 	return _measured[key]
 
 
-## Um ponto da ferramenta no corpo (unidades do boneco) com o braço em `arm` e o tronco em `lean`: a mesma cadeia do rig (ombro, cotovelo
-## que dobra com o braço, mão, e o tronco que gira no quadril).
-static func _at(p: Vector3, arm: float, lean: float, hip_y: float) -> Vector3:
-	var flex := clampf(0.10 + 0.32 * maxf(0.0, -arm), 0.0, 2.3)
-	var fore := Basis(Vector3.RIGHT, flex) * (p + Vector3(0, Pose.UPPER_ARM, 0)) - Vector3(0, Pose.UPPER_ARM, 0)
+## Um ponto da ferramenta no corpo (unidades do boneco) com o braço em `arm` e o tronco em `lean`: a mesma conta do desenho (`npc_grips.gd`).
+static func _at(kind: String, p: Vector3, arm: float, lean: float, hip_y: float, s: float, tight: bool) -> Vector3:
+	var at := Grips.place(kind, arm, s, Pose.SHOULDER_Y, tight) * p
+	if Grips.stands(kind):
+		return at
 	var hip := Vector3(0, hip_y, 0)
-	return Basis(Vector3.RIGHT, lean) * (Basis(Vector3.RIGHT, arm) * fore + Vector3(0, Pose.SHOULDER_Y, 0) - hip) + hip
+	return Basis(Vector3.UP, Grips.twist(kind, s, tight)) * (Basis(Vector3.RIGHT, lean + Grips.bend(kind, arm)) * (at - hip)) + hip
 
 
-static func _lowest(points: PackedVector3Array, arm: float, lean: float, drop: float, hip_y: float) -> float:
+static func _lowest(kind: String, points: PackedVector3Array, arm: float, lean: float, drop: float, hip_y: float) -> float:
 	var low := INF
 	for p in points:
-		low = minf(low, _at(p, arm, lean, hip_y).y - drop)
+		low = minf(low, minf(_at(kind, p, arm, lean, hip_y, -1.0, false).y, _at(kind, p, arm, lean, hip_y, -1.0, true).y) - (0.0 if Grips.stands(kind) else drop))
 	return low
 
 
-static func _swept(points: PackedVector3Array, from: float, to: float, lean: float, hip_y: float) -> Rect2:
+static func _swept(kind: String, points: PackedVector3Array, from: float, to: float, lean: float, hip_y: float, tight := false) -> Rect2:
 	var lo := Vector2(INF, 0.0) # desde o corpo: a cerca fina entre ele e a ponta também conta
 	var hi := Vector2(-INF, 0.0)
 	for k in 17:
 		var s := k / 8.0 - 1.0
 		for p in points:
-			var at := _at(p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean, hip_y)
-			lo = lo.min(Vector2(at.x + SHOULDER_X.x, at.z))
-			hi = hi.max(Vector2(at.x + SHOULDER_X.y, at.z))
+			var at := _at(kind, p, lerpf(from, to, (s + 1.0) * 0.5), LEAN + s * LEAN_SWAY + lean, hip_y, -1.0, tight)
+			lo = lo.min(Vector2(minf(at.x, -at.x), at.z)) # dos dois lados: destro ou canhoto
+			hi = hi.max(Vector2(maxf(at.x, -at.x), at.z))
 	return Rect2(lo, hi - lo)
 
 

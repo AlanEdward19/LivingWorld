@@ -12,7 +12,6 @@ using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Economy.Trade;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Geography;
@@ -68,7 +67,7 @@ public static partial class ScenarioRunner
         new NaturalWaterSystem(), // antes da natalidade: a despensa de água já cheia no dia
         new MortalitySystem(),
         new OutbreakSystem(),
-        new TechDiscoverySystem(),
+        new LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem(),
         new LivingWorld.Simulation.Invention.InventionSystem(),
         new LivingWorld.Simulation.History.Towns.TownHistorySystem(), // #827: a fome do ano, contada uma vez
         new FactToReportConversionScheduler(),
@@ -121,6 +120,8 @@ public static partial class ScenarioRunner
         new LivingWorld.Simulation.Cities.Works.BuildWorksSystem(), // AD-184: casa e oficina são obra
         new LivingWorld.Simulation.Cities.Wells.WellSystem(), // #194: poço e chafariz: água, desgaste, conserto e a decisão da próxima obra
         new LivingWorld.Simulation.Cities.Works.WorkHaulSystem(), // AD-195: quem traz o material anda de verdade
+        new LivingWorld.Simulation.Cities.Houses.OpenHouseSystem(), // #186: a casa que atende gente de fora
+        new LivingWorld.Simulation.Cities.Crafts.BuildingCraftSystem(), // #218: a casa muda com o que se inventa
         new LodgingSystem(),
         new CityGrowthSystem(),
         new ConstructionDemandSystem(),

@@ -85,6 +85,7 @@ public sealed class HuntingSystem : ISimulationSystem
         foreach (var id in household.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true, ControllerId: null, ControlledAction: null } npc || world.IsHeld(id) || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
+            if (LivingWorld.Simulation.Cities.Visits.CityVisits.Of(world, id.Value) is not null) continue; // #204: está em outra cidade
             if (npc.Health < 50 || LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, id) || LivingWorld.Simulation.Behavior.Needs.Customs.Called(world, npc, day)) continue; // #149: hoje tem casamento ou velório
             if (world.HearthOn && LivingWorld.Simulation.Hearth.HearthNow.GathersToday(world, npc, day)) continue; // #1338: hoje cata lenha, e o dia é um só
             // no dia de folga quem trabalha também caça: a lei inglesa de 1390 (13 Ric. II) queixa-se dos lavradores que caçam nos dias santos

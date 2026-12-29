@@ -15,6 +15,10 @@ public static class HearthNow
     internal static HouseHearth? HouseOf(WorldState world, Npc npc) =>
         world.Hearth is { } ledger && npc.Household is { } h ? ledger.House(h.Value) : null;
 
+    /// <summary>A casa cujo frio e cuja luz ele sente hoje: a dele; nula para quem está de visita noutra cidade (#204) e dorme na de outros.</summary>
+    internal static HouseHearth? FeltHouse(WorldState world, Npc npc) =>
+        HouseOf(world, npc) is { } house && !(LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.There(world, npc)) ? house : null;
+
     /// <summary>Os graus que a roupa de inverno da pessoa segura hoje (o tanto que ainda presta); 0 sem roupa ou com a regra desligada.</summary>
     public static double GarmentC(WorldState world, NpcId npc) =>
         world.HearthRules is { } rules && world.Hearth!.GarmentOf(npc.Value) is { } g ? rules.GarmentWarmthC * g.Condition / 10_000.0 : 0;
@@ -108,7 +112,7 @@ public static class HearthNow
 
     /// <summary>A luz que a casa da pessoa tem à noite: 0 candeia (ou regra desligada, ou sem casa), 1 só o fogo, 2 nada.</summary>
     internal static int Darkness(WorldState world, Npc npc) =>
-        HouseOf(world, npc) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
+        FeltHouse(world, npc) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
 
     /// <summary>A casa está com o fogo aceso hoje (a fumaça da chaminé).</summary>
     public static bool Heated(WorldState world, HouseholdId household) => world.Hearth?.House(household.Value) is { BurnedMilli: > 0 };

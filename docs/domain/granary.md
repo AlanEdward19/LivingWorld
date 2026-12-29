@@ -9,7 +9,7 @@ nova entrava. Com a decisão, 5,3 meses (12 seeds × 12 anos) e nenhuma morte de
 ## A decisão, uma vez por ano, depois da semeadura
 1. O lugar lembra as últimas `MemoryYears` safras (colheita menos semente ÷ o que a cidade come num ano). O que os velhos
    contam (`Folklore`) pesa junto.
-2. Guarda o que falta até a próxima ceifa, descontado o que as casas já têm, mais a margem (`BarnReserveYears`) abaixo da qual
+2. Guarda o que falta até a próxima ceifa, descontado, casa a casa, o que cada uma já tem, mais a margem (`BarnReserveYears`) abaixo da qual
    o preço subiria mais do que custa esperar: ninguém vende em novembro o grão que renderia o dobro em junho.
 3. Além disso, guarda mês a mês enquanto o preço que se espera no ano que vem, menos a perda do celeiro, menos o custo de
    guardar (`CarryCostPerYear`), vezes a prudência do dono, paga o preço de hoje. Safra ruim na memória → guarda mais.

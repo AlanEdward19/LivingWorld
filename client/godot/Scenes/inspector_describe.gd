@@ -42,6 +42,20 @@ static func building_state(store, registry, id: int) -> Dictionary:
 	if int(state.get("burnt", 0)) > 0:
 		lines.append("Queimado: %d%%, à espera de conserto" % maxi(1, roundi(int(state.burnt) / 10.0)))
 	var links: Array = []
+	var crafted: Array = state.get("fabric_names", [])
+	if not crafted.is_empty(): # #218: partes refeitas com técnica inventada, com o nível dela
+		lines.append("Técnica: %s" % ", ".join(crafted))
+	var use: Dictionary = state.get("use", {})
+	if not use.is_empty(): # #186: o que ele faz para quem é de fora
+		lines.append("Uso: %s" % String(use.label))
+		if int(use.seats) > 0:
+			lines.append("Lugares à mesa: %d (refeição a %d)" % [int(use.seats), int(use.meal_price)])
+		if int(use.beds) > 0:
+			lines.append("Camas de aluguel: %d, ocupadas: %d (%d por mês)" % [int(use.beds), use.guests.size(), int(use.bed_rent)])
+		if int(use.income) > 0:
+			lines.append("Rendeu no último ano: %d" % int(use.income))
+		if int(use.keeper_id) >= 0:
+			links.append(_person("Quem atende", int(use.keeper_id)))
 	if int(state.owner_id) >= 0:
 		links.append(_person("Dono(a)", int(state.owner_id)))
 	if int(state.workplace_id) >= 0:
@@ -142,7 +156,8 @@ static func measures_text(measures: Variant) -> String:
 	for measure in measures if measures is Array else []:
 		var value := float(measure.get("magnitude", 0.0))
 		var line: String = {"payload-kg": "leva até %s kg", "volume-l": "cabem %s litros", "watertight-l": "segura %s litros de água",
-			"water-speed-mps": "anda a %s m/s na água", "audible-m": "ouve-se a %s m"}.get(String(measure.get("target", "")), "")
+			"water-speed-mps": "anda a %s m/s na água", "audible-m": "ouve-se a %s m",
+			"lift-kg": "ergue %s kg", "air-speed-mps": "voa a %s m/s"}.get(String(measure.get("target", "")), "")
 		if line != "" and value > 0.0:
 			said.append(line % String.num(value, 1))
 	return "" if said.is_empty() else "Mede: %s" % " · ".join(said)
@@ -184,6 +199,8 @@ static func item(store, id: int, design: Variant) -> Dictionary:
 
 const ITEM_LOADS := {"less": "Leva menos do que uma pessoa carrega", "same": "Leva o que uma pessoa carrega", "more": "Leva mais do que uma pessoa carrega",
 	"none": "Não serve para levar nada"}
+## #178: a peça que voa, com o vento de hoje.
+const ITEM_LIFTS := {"less": "Hoje sobe, mas não leva uma pessoa", "same": "Hoje leva uma pessoa pelo ar", "more": "Hoje leva uma pessoa pelo ar", "none": "Hoje não sobe"}
 const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "failing": "está quase quebrando"}
 
 
@@ -191,9 +208,13 @@ const ITEM_WEAR := {"good": "está em bom estado", "worn": "está gasto", "faili
 static func item_reading(reading: Variant) -> String:
 	if not (reading is Dictionary):
 		return ""
-	var lines: Array[String] = ["%s · %s" % [String(ITEM_LOADS.get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
+	var flies := bool(reading.get("flies", false))
+	var lines: Array[String] = ["%s · %s" % [String((ITEM_LIFTS if flies else ITEM_LOADS).get(String(reading.get("load", "")), "")), String(ITEM_WEAR.get(String(reading.get("wear", "")), ""))]]
 	if reading.get("massG") != null:
-		lines.append("Pesa %s · carga máxima %s" % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		lines.append(("Pesa %s · ergue %s com o vento de hoje" if flies else "Pesa %s · carga máxima %s") % [PackView.weight_text(int(reading.massG)), PackView.weight_text(int(reading.get("capacityG", 0)))])
+		if flies:
+			var short := int(reading.get("personShortG", 0))
+			lines.append("Leva você" if short <= 0 else "Falta erguer %s para levar você" % PackView.weight_text(short))
 		lines.append("Falta %d%% da vida para quebrar" % roundi(float(reading.get("lifeLeftPm", 0)) / 10.0))
 	return "\n".join(lines)
 

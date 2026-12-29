@@ -52,9 +52,9 @@ cilindros deitados ao longo de X presos por `axle`: o cliente já desenha a malh
 junção (animação: backlog 05 item 11). O que a sonda mede sai em `measures` (abaixo).
 
 ## A invenção como objeto (#47)
-`DesignObjects.Of(world, id)` descreve um design que funciona no vocabulário dos objetos do catálogo: partes, materiais, o ponto de uso e o que a sonda mediu (`water-speed-mps`, `payload-kg`, `volume-l`, `watertight-l`).
+`DesignObjects.Of(world, id)` descreve um design que funciona no vocabulário dos objetos do catálogo: partes, materiais, o ponto de uso e o que a sonda mediu (`water-speed-mps`, `payload-kg`, `volume-l`, `watertight-l`, `audible-m`, `lift-kg`, `air-speed-mps`).
 - **Ponto de uso** pela função medida: atravessar água, dentro da peça (`ride`, pose `work`); conter, atrás dela ou preso às costas (`hold`, `wear`, pose `walk`); ouvir-se longe, ao lado dela (`strike`, pose `work`); puxar, à frente, no sentido em que ela resiste
-  menos (`pull`, pose `walk`). Só poses de `ObjectPoses`.
+  menos (`pull`, pose `walk`); voar (#178), a bordo se a peça ergue uma pessoa (`ride`), senão a segurar a linha do chão (`line`, pose `work`). Só poses de `ObjectPoses`.
 - **Volátil** (ADR-0014): função pura do design e das regras, fora do snapshot e do hash. O design é o canônico: enquanto houver peça ou quem saiba fazê-la, a descrição se refaz igual; com a lápide, acaba.
 - **No cliente** (ADR-0081): `GET /designs/{id}` traz `usePoints` e `measures`, e a peça levada (`held`) traz `pose`, todos opcionais. `design_mesh.gd` desenha a peça no tamanho medido: na mão pela borda
   de cima, nas costas no lugar do saco, ou no chão atrás de quem puxa.

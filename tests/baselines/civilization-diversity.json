@@ -4,13 +4,13 @@
   "Seeds": 20,
   "GateYears": 10,
   "Gate": {
-    "Index": 0.16307161223006533,
+    "Index": 0.1880972936375778,
     "ByMetric": {
       "cities_active": 0,
-      "gini": 0.17674287347660264,
-      "population": 0.12577699237527956,
-      "technologies": 0.3578947368421049,
-      "treasury_per_capita": 0.15494345845633975
+      "gini": 0.17658000016676265,
+      "population": 0.12554412346656102,
+      "technologies": 0.48411003642758427,
+      "treasury_per_capita": 0.154252308126981
     }
   },
   "Reference": {

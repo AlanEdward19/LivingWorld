@@ -20,6 +20,7 @@ const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const SwingRoom := preload("res://Scenes/render/swing_room.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
@@ -117,6 +118,7 @@ var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o moto
 var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
+var nature := Callable() ## #1188: (célula) -> Array[Rect2], os troncos e as pedras em volta (o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _left: Dictionary = {} ## #782: id -> onde estava à vista quem saiu do desenho neste quadro (o retrato novo o refaz noutro lugar)
 var _skip_left := 0.0 ## #782: o pulo do tempo ainda vale por tantos segundos (`skip_veil.gd`)
@@ -924,8 +926,8 @@ func refit_near_posts() -> void:
 func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = NAN
 	actor.work_arc = SwingRoom.FULL
+	actor.street_near = room.obstacles
 	if actor.driven: # #678: ele confere o golpe a cada rumo da câmera, com os obstáculos daqui
-		actor.street_near = room.obstacles
 		actor.forget_near()
 	if actor._tool_kind == "":
 		return spot
@@ -944,6 +946,21 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	actor.work_yaw = stance.yaw
 	actor.work_arc = stance.arc
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
+
+
+## #1188: as cercas, as paredes, os troncos, as pedras e quem mais está em volta da pessoa, para a carga que ela pousa.
+func _around_person(who) -> Dictionary:
+	var cell: Vector2i = Grid.to_cell(who.position)
+	var things: Array[Rect2] = []
+	if nature.is_valid():
+		things.append_array(nature.call(cell))
+	for dy in [-1, 0, 1]:
+		for dx in [-1, 0, 1]:
+			for id in cell_members.get(cell + Vector2i(dx, dy), []):
+				var other = nodes.get(id)
+				if other != null and other != who and other.visible and absf(other.position.y - who.position.y) < 0.5:
+					things.append_array(LoadSpot.taken_by(other))
+	return {"walls": room.obstacles(cell), "things": things}
 
 
 ## #782: o pulo é deste mundo: fora dele (o menu, outro mundo) ninguém some.
@@ -1107,6 +1124,7 @@ func spawn(info: Dictionary) -> void:
 	actor.set_selected(info.id == selected)
 	actor.ground_zone = ground_zone
 	actor.ground_probe = ground_probe
+	actor.street_around = _around_person # #1188
 	if store.names.has(info.id):
 		actor.set_display_name(store.names[info.id])
 	nodes[info.id] = actor

@@ -272,6 +272,9 @@ public sealed partial class BehaviorDecisionSystem
             // AD-168: fora do turno, alguém da casa vai buscar o que um morto da casa deixou longe
             : routineAction != ActionType.Work && FetchesLeaving(world, npc, ask)
                 ? ActionType.Travel
+            // #204: de folga em casa, quem tem vontade de ver o bairro falado de outra cidade vai
+            : routineAction is ActionType.Idle or ActionType.Socialize && LivingWorld.Simulation.Cities.Visits.CityVisits.WantsToGo(world, npc, world.CurrentDate.TotalHours)
+                ? ActionType.Travel
             // AD-184: na hora livre de dia, quem ajuda na obra da casa (ou do parente, do vizinho) vai trabalhar nela
             : routineAction is ActionType.Idle or ActionType.Socialize && (npc.Invitation is null || LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null) // #149: o costume vem antes da obra
                 && (LivingWorld.Simulation.Cities.Streets.SiteWork.HelpingNow(world, npc)
@@ -321,14 +324,14 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>#168: o desenvolvimento dela alcança a compra? Sem ele, a carteira cheia não traz pão: a pessoa depende da casa como quem não tem moeda.</summary>
     private static bool KnowsHowToBuy(WorldState world, Npc npc) => ConstrainByDevelopment(world, npc, ActionType.Buy) == ActionType.Buy;
 
-    /// <summary>Alguém da casa (fora o próprio) está no mercado ou a caminho dele para comprar (AD-148).</summary>
+    /// <summary>Alguém da casa (fora o próprio) está no mercado ou a caminho dele para comprar (AD-148). #1338: quem está na banca sem uma moeda não traz pão, e a casa não conta com ele.</summary>
     internal static bool HouseholdShopperOut(WorldState world, Npc npc, LivingWorld.Domain.Population.Family.Household household)
     {
         if (world.FineTime && npc.CurrentAction == ActionType.Buy) return false; // #263: no passo fino a decisão cai no meio da compra: quem já está na banca a termina; o outro da casa a caminho não a cobre (largava a compra pela metade e voltava do zero). No passo de hora a decisão já a acha feita (o hash não muda)
         var members = household.Members; // índice, não foreach: o enumerador pela interface alocava a cada decisão
         for (int i = 0; i < members.Count; i++)
             if (members[i] is var memberId && memberId != npc.Id && !world.IsHeld(memberId) && world.FindNpc(memberId) is { IsAlive: true } member
-                && (member.CurrentAction == ActionType.Buy || member.CurrentAction == ActionType.Travel && member.TravelPurpose == ActionType.Buy))
+                && (member.Wallet.Amount > 0 || world.NeedsRules.Provisioning.DependentHungerSendsShopper == false) && (member.CurrentAction == ActionType.Buy || member.CurrentAction == ActionType.Travel && member.TravelPurpose == ActionType.Buy))
                 return true;
         return false;
     }

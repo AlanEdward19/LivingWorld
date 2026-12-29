@@ -29,8 +29,9 @@ internal static class LifeOfferActs
 {
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
-        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging", Hosted = "hosted", Host = "host",
-        Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade";
+        Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging", Hosted = "hosted", Welcome = "welcome",
+        Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade",
+        Bed = "bed", Night = "night", Host = "host", Meal = "meal", Goods = "goods";
 
     private const string FoodLoan = "food";
 
@@ -233,11 +234,38 @@ internal static class LifeOfferActs
     }
 
     /// <summary>#831: a família que perdeu a casa pede um lugar na dele: é parente, ou gosta dele.</summary>
-    internal static void AskHost(WorldState world, Household home, Npc guest)
+    internal static void AskTakeIn(WorldState world, Household home, Npc guest)
     {
         foreach (var npc in Adults(world, home))
-            LifeOffers.Propose(world, Host, npc, guest, "{who} perdeu a casa e pede para ficar na sua com a família.",
+            LifeOffers.Propose(world, Welcome, npc, guest, "{who} perdeu a casa e pede para ficar na sua com a família.",
                 "Eles comem da sua despensa e bebem da sua água até terem casa. Se você não quiser, eles se arranjam na rua.", subject: guest.Household!.Value.Value, urgent: true);
+    }
+
+    // a casa que atende gente de fora (#186)
+
+    /// <summary>Uma cama de aluguel para quem mora apertado, de favor ou na rua.</summary>
+    internal static void AskBed(WorldState world, Npc npc, Building building)
+    {
+        var house = building.Open!;
+        bool alone = npc.Household is { } h && world.FindHousehold(h) is { } home && LivingWorld.Simulation.Cities.Houses.OpenHouseDecision.LeavesChildrenAlone(world, npc, home);
+        LifeOffers.Propose(world, Bed, npc, world.FindNpc(new NpcId(house.Keeper)), $"{{who}} aluga uma cama por {Coins(house.BedRent)} por mês.",
+            $"Você passa a morar lá e leva a sua parte da despensa; o aluguel sai todo mês da sua carteira. Sem pagar, você perde a cama.{(alone ? " As crianças da sua casa ficam sem nenhum adulto." : "")}",
+            amount: house.BedRent, subject: building.Id.Value);
+    }
+
+    /// <summary>A casa de quem um jogador conduz serve mesa ou aluga cama: continua?</summary>
+    internal static void AskHost(WorldState world, Npc npc, Household home, Building building) => LifeOffers.Propose(world, Host, npc, null,
+        building.Open!.Beds > 0 && building.Open.Seats > 0 ? "A sua casa serve mesa e aluga cama a quem chega. Quer continuar?" : building.Open.Beds > 0 ? "A sua casa aluga cama a quem chega. Quer continuar?" : "A sua casa serve mesa a quem chega. Quer continuar?",
+        $"Quem estiver em casa atende e recebe o dinheiro; a comida servida sai da despensa de vocês. O sim vale por {LifeOffers.RulesOf(world).HostMonthsOrDefault} meses. Sem ele a porta fica fechada.", subject: home.Id.Value);
+
+    internal static void AskMeal(WorldState world, Npc npc, Npc host, Building building, (bool Hungry, long Price) order) => LifeOffers.Propose(world, Meal, npc, host,
+        order.Hungry ? $"{{who}} oferece um lugar à mesa: a refeição custa {Coins(order.Price)}." : $"{{who}} oferece um lugar à mesa: um copo custa {Coins(order.Price)}.",
+        "O dinheiro sai da sua carteira agora. Enquanto estiver aqui, você também pode pedir.", amount: order.Price, subject: building.Id.Value, untilTick: world.CurrentDate.TotalHours + 2);
+
+    internal static void AskGoods(WorldState world, Npc npc, Npc host, Building building, (long Units, long Cost) take)
+    {
+        if (take.Units > 0) LifeOffers.Propose(world, Goods, npc, host, $"A sua despensa está curta: {{who}} vende {take.Units} {(take.Units == 1 ? "porção" : "porções")} de comida por {Coins(take.Cost)}.",
+            "A comida vai para a despensa da sua casa.", amount: take.Cost, subject: building.Id.Value, untilTick: world.CurrentDate.TotalHours + 2);
     }
 
     internal static void AskRepair(WorldState world, Npc npc, Building building, long cost) => LifeOffers.Propose(world, Repair, npc, null,
@@ -375,7 +403,7 @@ internal static class LifeOfferActs
                 if (world.Credit?.Loans.Find(l => l.Id == offer.Subject && l.Lender == npc.Id.Value) is not { } owed) return "a dívida já acabou";
                 Debts.WriteOff(world, ctx, owed, 0, "cobranca", lenderWill: true, maxBack: offer.Amount); // devolve no máximo o combinado
                 return null;
-            case Hosted or Host:
+            case Hosted or Welcome:
                 var guest = world.FindHousehold(new HouseholdId(offer.Subject));
                 var host = (offer.Kind == Hosted ? from : npc)!;
                 return guest is not { LostHome: true, IsEmpty: false } ? offer.Kind == Hosted ? "vocês já têm teto" : "eles já acharam um teto"
@@ -399,6 +427,13 @@ internal static class LifeOfferActs
             case Custom:
                 LivingWorld.Simulation.Behavior.Needs.Customs.Accept(world, npc, InvitationOf(offer));
                 return null;
+            case Bed:
+                return LivingWorld.Simulation.Cities.Houses.OpenHouseSystem.TakeBed(world, ctx, npc, offer.Subject, offer.Amount);
+            case Host:
+                LifeOffers.Agree(world, npc, Host, null, offer.Subject, 0, now + (long)rules.HostMonthsOrDefault * world.Calendar.HoursPerMonth);
+                return null;
+            case Meal or Goods:
+                return LivingWorld.Simulation.Cities.Houses.OpenHouses.Buy(world, npc, offer.Subject, goods: offer.Kind == Goods, offer.Amount, now);
             default:
                 return "proposta desconhecida";
         }
@@ -410,14 +445,14 @@ internal static class LifeOfferActs
     {
         NewTrade => "você não tem como trocar de ofício",
         Job or Site or Day => "você não tem como trabalhar",
-        House or Lodging or Hosted => "você não tem como se mudar",
-        Host => "você não tem como receber ninguém",
+        House or Lodging or Hosted or Bed => "você não tem como se mudar",
+        Welcome => "você não tem como receber ninguém",
         Move or Emigrate => "você não viaja",
         Repair => "você não tem como cuidar da obra",
         Custom => "você não tem como ir",
         Orphan => "você não tem como cuidar de ninguém",
         Serve or Servant => "o serviço espera você sair",
-        Fish or Piece or Material => "você não tem como buscar a compra",
+        Fish or Piece or Material or Meal or Goods => "você não tem como buscar a compra",
         Idea => "você não tem como ir à bancada",
         _ => null,
     };

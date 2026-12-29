@@ -111,6 +111,24 @@ public sealed class GranaryTests
         });
     }
 
+    /// <summary>#1338: a tulha cheia de uma casa não mata a fome das outras: o que elas ainda comem do celeiro até a ceifa, na loja ou na cozinha da carestia (#191), não se vende.</summary>
+    [Fact]
+    public void One_full_home_does_not_let_the_barn_sell_what_the_others_eat()
+    {
+        long Kept(long hoard)
+        {
+            var world = AtDecision(Ag, barn: 60_000, coins: 0);
+            if (hoard > 0) world.Households.First(h => h.Members.Count > 0).Deposit(Food, hoard);
+            var sink = new Sink();
+            Day(world, sink);
+            Assert.Single(sink.Events, e => e.Kind == WorldEventKind.GranarySale);
+            return world.CropBatches.Single().Barn;
+        }
+
+        long none = Kept(0), rich = Kept(200_000);
+        Assert.InRange(rich, none * 3 / 4, none); // só o que a casa rica comeria sai da conta
+    }
+
     private static long ShopStart(WorldState world) => ScenarioRunner.Create(7, initialPopulation: 40, agricultureRules: Ag).World.Workplaces
         .Single(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).Stock.GetValueOrDefault(Food);
 

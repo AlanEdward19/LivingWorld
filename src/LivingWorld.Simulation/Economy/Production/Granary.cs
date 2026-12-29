@@ -68,7 +68,7 @@ public static class Granary
             double wait = CropSystem.DaysToNextHarvest(world, ag, field) / daysPerYear;
             double waitCost = 1 / ((1 - ag.BarnLossPerYear * wait) * (1 - rules.CarryCostPerYear * wait));
             double margin = Math.Max(1, (1 + ag.BarnReserveYears) * (ag.BarnPriceExponent <= 0 ? 1 : DeterministicMath.Exp(-DeterministicMath.Log(waitCost) / ag.BarnPriceExponent)));
-            double untilHarvest = Math.Max(0, yearNeed * wait * margin - InHomes(world, farm.City, food)) / (1 - ag.BarnLossPerYear * wait / 2);
+            double untilHarvest = StillToEat(world, ag, farm.City, food, mouths, wait * margin) / (1 - ag.BarnLossPerYear * wait / 2);
             double kept = YearsWorthKeeping(ag, rules, field.HarvestMemory!, Prudence(world, rules, farm), wait * (margin - 1));
             long surplus = field.Barn - (long)Math.Ceiling(share * (untilHarvest + kept * yearNeed));
             if (surplus <= 0) continue;
@@ -80,12 +80,18 @@ public static class Granary
         }
     }
 
-    private static long InHomes(WorldState world, CityId city, ResourceType food)
+    /// <summary>O que a cidade come do celeiro em <paramref name="years"/>: casa por casa, o que ela come menos o que já tem. A tulha cheia de uma não mata a fome da outra: é
+    /// do celeiro que a loja e a cozinha da carestia (#191) servem quem não tem nada.</summary>
+    private static double StillToEat(WorldState world, AgricultureRules ag, CityId city, ResourceType food, long mouths, double years)
     {
-        long units = 0;
+        double each = ag.HandKeepPerYear * years, units = 0;
         foreach (var home in world.Households)
-            if (home.City == city) units += home.Stock.GetValueOrDefault(food);
-        return units;
+        {
+            if (home.City != city || home.Members.Count == 0) continue;
+            units += Math.Max(0, home.Members.Count * each - home.Stock.GetValueOrDefault(food));
+            mouths -= home.Members.Count;
+        }
+        return units + Math.Max(0, mouths) * each;
     }
 
     /// <summary>1 para o dono comum (e a fazenda sem dono, tocada pela cidade); mais para o consciencioso, menos para o descuidado.</summary>

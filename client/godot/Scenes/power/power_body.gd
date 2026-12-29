@@ -328,6 +328,11 @@ func _uncover() -> void:
 	_covered.clear()
 
 
+## #1188: a mão que a pose de agora usa (0 = a direita), −1 se não é de um lado só.
+func acting_hand() -> int:
+	return (0 if other_hand else 1) if pose in SIDED else -1
+
+
 ## Começa ou termina uma pose. A mesma de novo só recomeça se for golpe (`restart`).
 func strike_pose(name: String, restart: bool = false) -> void:
 	if name == pose and not restart:

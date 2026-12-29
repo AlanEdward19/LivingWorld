@@ -39,7 +39,7 @@
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o
    grão em pé some sem o fato: ainda não é estoque). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
    lote, paga pelo dono (o senhorio, com ou sem carreiras no cenário; se ele morre, o herdeiro assume, e sem herdeiro a casa é de quem mora nela), e a família vai para a de um parente ou vizinho que a queira,
-   ou para um abrigo, ou para a rua ([shelter.md](shelter.md)); quem estava de favor na casa sai com ela; o que não é casa
+   ou para um abrigo, ou para a rua ([shelter.md](shelter.md)); quem estava de favor ou de aluguel na casa sai com ela; o que não é casa
    (igreja, hospedaria) fica em ruína até o conserto; a oficina produz menos até o conserto, feito por quem é dali ou por um
    vizinho. Fica luto e medo; o criminoso visto responde à justiça e ganha a mágoa da vítima.
 6. **Volta** (`FireHomes`): aluguel e contas da casa param enquanto ela não existe. De pé outra vez, a família que ainda mora de favor volta,

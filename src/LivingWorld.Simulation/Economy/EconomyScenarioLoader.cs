@@ -179,7 +179,7 @@ public static class EconomyScenarioLoader
             if (credit["Enabled"]?.GetValue<bool>() != false) rules = rules with { Credit = CreditRules.Default with { HiringPayrollMonths = hiring } };
         }
         // #172: "DayLabour": {} liga o trabalho por dia; um campo dela troca só esse número
-        if (root["DayLabour"] is { } dayNode)
+        if (On(root, "DayLabour") is { } dayNode)
         {
             var parsed = Overlay(dayNode, DayLabourRules.Default, "DayLabour");
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
@@ -187,14 +187,14 @@ public static class EconomyScenarioLoader
             rules = rules with { DayLabour = parsed.Value };
         }
         // #168: "Circulation": {} liga tudo com o padrão; uma peça nula a desliga; um campo dela troca só esse número
-        if (root["Circulation"] is { } circulationNode)
+        if (On(root, "Circulation") is { } circulationNode)
         {
             var parsed = Overlay(circulationNode, CirculationRules.Default, "Circulation");
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
             if (parsed.Value!.Invalid() is { } bad) return Result<EconomyRules>.Fail($"Circulation.{bad}: valor fora do domínio");
             rules = rules with { Circulation = parsed.Value };
         }
-        if (root["InitialCoin"] is { } coinNode)
+        if (On(root, "InitialCoin") is { } coinNode)
         {
             var parsed = Overlay(coinNode, new InitialCoinRules(), "InitialCoin");
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
@@ -203,7 +203,7 @@ public static class EconomyScenarioLoader
             rules = rules with { InitialCoin = c };
         }
         // #170: "Reactive": {} liga salário, preço e quadro que reagem; uma peça nula a desliga; um campo dela troca só esse número
-        if (root["Reactive"] is { } reactiveNode)
+        if (On(root, "Reactive") is { } reactiveNode)
         {
             var parsed = Overlay(reactiveNode, ReactiveRules.Default, "Reactive");
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
@@ -211,7 +211,7 @@ public static class EconomyScenarioLoader
             rules = rules with { Reactive = parsed.Value };
         }
         // #171: "Tenure": {} dá dono à casa e à terra; um campo dela troca só esse número
-        if (root["Tenure"] is { } tenureNode)
+        if (On(root, "Tenure") is { } tenureNode)
         {
             var parsed = Overlay(tenureNode, TenureRules.Default, "Tenure");
             if (!parsed.IsSuccess) return Result<EconomyRules>.Fail(parsed.Error!);
@@ -463,6 +463,17 @@ public static class EconomyScenarioLoader
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions OverlayOptions = new() { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+
+    /// <summary>#183: o bloco, se o cenário o traz ligado. <c>{"Enabled": false}</c> é a época que diz que não tem isso (o mesmo que não o trazer);
+    /// <c>Enabled</c> não chega às regras.</summary>
+    private static JsonNode? On(JsonObject root, string name)
+    {
+        if (root[name] is not JsonObject block || block["Enabled"] is not JsonValue flag || !flag.TryGetValue(out bool enabled)) return root[name];
+        if (!enabled) return null;
+        var rest = block.DeepClone().AsObject();
+        rest.Remove("Enabled");
+        return rest;
+    }
 
     /// <summary>Os números do padrão com os que o cenário troca por cima (objeto dentro de objeto também); campo desconhecido é erro.</summary>
     private static Result<T> Overlay<T>(JsonNode node, T defaults, string name) where T : class

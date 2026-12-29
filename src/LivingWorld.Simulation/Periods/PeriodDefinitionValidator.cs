@@ -32,7 +32,7 @@ public sealed record PeriodDefinition(
     ResourceCatalog ResourceCatalog,
     IReadOnlyList<ProcessRecipe> ProcessRecipes,
     ExtraordinaryScenarioData Extraordinary,
-    LivingWorld.Domain.Emergence.EmergenceRules Emergence,
+    LivingWorld.Domain.Cities.PavingRules Paving,
     LivingWorld.Domain.Ontogeny.OntogenyRules Ontogeny,
     LivingWorld.Domain.Population.AppearanceRules? Appearance = null,
     LivingWorld.Domain.Objects.ObjectCatalog? Objects = null,
@@ -71,6 +71,9 @@ public static class PeriodDefinitionValidator
     /// <param name="codeRules">Regras prontas em código no lugar do bloco <c>Rules</c> (só o teste de paridade usa).</param>
     internal static Result<PeriodDefinition> Validate(string json, ScenarioRules? codeRules)
     {
+        if (LivingWorld.Simulation.Scenarios.Epochs.Missing(json) is { } incomplete)
+            return Result<PeriodDefinition>.Fail(incomplete); // #183: o período que se diz inteiro e não é
+
         var mapResult = MapScenarioLoader.Load(json);
         if (!mapResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(mapResult.Error!);
@@ -107,9 +110,13 @@ public static class PeriodDefinitionValidator
         if (!extraordinaryResult.IsSuccess)
             return Result<PeriodDefinition>.Fail(extraordinaryResult.Error!);
 
-        var emergenceResult = LivingWorld.Simulation.Emergence.EmergenceScenarioLoader.Load(json);
-        if (!emergenceResult.IsSuccess)
-            return Result<PeriodDefinition>.Fail(emergenceResult.Error!);
+        var pavingResult = LivingWorld.Simulation.Scenarios.PavingScenarioLoader.Load(json);
+        if (!pavingResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(pavingResult.Error!);
+
+        var knownResult = LivingWorld.Simulation.Emergence.KnownTechnologies.Load(json, pavingResult.Value!);
+        if (!knownResult.IsSuccess)
+            return Result<PeriodDefinition>.Fail(knownResult.Error!);
 
         var ontogenyResult = LivingWorld.Simulation.Ontogeny.OntogenyScenarioLoader.Load(json);
         if (!ontogenyResult.IsSuccess)
@@ -198,7 +205,7 @@ public static class PeriodDefinitionValidator
             behavior with { NeedsRules = rules.Over(nameof(WorldState.NeedsRules), behavior.NeedsRules) }, economy with { Rules = rules.Over(nameof(WorldState.EconomyRules), economy.Rules) },
             city with { Rules = rules.Over(nameof(WorldState.CityRules), city.Rules) }, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
-            extraordinaryResult.Value!, rules.Over(nameof(WorldState.EmergenceRules), emergenceResult.Value!), rules.Over(nameof(WorldState.OntogenyRules), ontogenyResult.Value!),
+            extraordinaryResult.Value!, rules.Over(nameof(WorldState.PavingRules), pavingResult.Value!), rules.Over(nameof(WorldState.OntogenyRules), ontogenyResult.Value!),
             rules.Over(nameof(WorldState.AppearanceRules), appearanceResult.Value), objectsResult.Value,
             rules.Over(nameof(WorldState.DiseaseRules), diseaseResult.Value!), rules.Over(nameof(WorldState.ClimateRules), climateResult.Value!), rules.Over(nameof(WorldState.TheftRules), theftResult.Value!),
             rules.Over(nameof(WorldState.CrimeRules), crimeResult.Value, offBy: "Crime"), presentationResult.Value,

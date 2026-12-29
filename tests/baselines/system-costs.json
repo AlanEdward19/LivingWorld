@@ -44,6 +44,9 @@
       "Time": 0.00072,
       "BytesPerTick": 24
     },
+    "cities-building-crafts": {
+      "BytesPerTick": 0
+    },
     "cities-construction": {
       "Time": 8E-05,
       "BytesPerTick": 0
@@ -67,6 +70,9 @@
     "cities-migration": {
       "Time": 0.00028,
       "BytesPerTick": 10.7
+    },
+    "cities-open-houses": {
+      "BytesPerTick": 47.4
     },
     "cities-relocation-arrival": {
       "Time": 0.00052,
@@ -256,6 +262,9 @@
       "Time": 0,
       "BytesPerTick": 0
     },
+    "paving-technique": {
+      "BytesPerTick": 0
+    },
     "paving-works": {
       "Time": 9E-05,
       "BytesPerTick": 0
@@ -335,10 +344,6 @@
     "street-ground": {
       "Time": 0.05107,
       "BytesPerTick": 508.5
-    },
-    "tech-discovery": {
-      "Time": 0,
-      "BytesPerTick": 0
     },
     "temperature-season": {
       "Time": 9E-05,

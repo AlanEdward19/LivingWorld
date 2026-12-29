@@ -22,13 +22,18 @@ public sealed partial class BehaviorDecisionSystem
                 : world.FindWorkplace(workplaceId)?.Location
             : LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc)); // #427: o ofício com um chamado vai à casa do chamado
 
+    /// <summary>O corpo já está onde dorme: na célula do lugar de descanso ou (#284) noutra célula do prédio em que a família mora — quem anda pela
+    /// casa e quem trabalha na oficina que fica dentro dela (#186). Ir e descansar usam a mesma conta: antes quem deitava ali não saía e não descansava.</summary>
+    private static bool AtRestPlace(WorldState world, Npc npc, RestPlaceRef rest) =>
+        rest.Location == npc.CurrentLocation
+        || (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
+            && LivingWorld.Simulation.Cities.BuildingOccupancySystem.InOwnHome(world, npc, household, dwelling));
+
     private static CellCoord? SleepDestinationOf(WorldState world, Npc npc)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (rest.Location == npc.CurrentLocation) return null;
-        if (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
-            && LivingWorld.Simulation.Cities.BuildingOccupancySystem.InOwnHome(world, npc, household, dwelling)) return null; // #284: o corpo que anda pela casa (outra célula do prédio) já está em casa: "ir para casa dormir" o tirava da cama e o deixava dormindo fora do prédio, sem ouvir barulho
-        return RestPlaceResolver.IsReachable(world.Map, npc.CurrentLocation, rest.Location) ? rest.Location : null;
+        if (AtRestPlace(world, npc, rest)) return null;
+        return RestPlaceResolver.IsReachable(world, npc.CurrentLocation, rest.Location) ? rest.Location : null;
     }
 
     /// <summary>#258: fora de casa, com uma necessidade do catálogo (bexiga, higiene) abaixo do limite e a casa por perto (a cama dela é o destino de sempre): a
@@ -81,6 +86,8 @@ public sealed partial class BehaviorDecisionSystem
             ? water
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is { } withFish
             ? withFish // #176: com o peixe na mão, para casa
+        : LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited
+            ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro
         : RelocationDestinationOf(world, npc) is { } relocationDest
@@ -113,6 +120,8 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Economy.Supply.WaterFetch.ErrandDestination(world, npc) is { } water && water != here)
             return HomeOf(world, npc) is { } home && home.Location == water ? Key("household", home.Id.Value) : CellKey("water", water);
         if (LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is not null) return Key("household", npc.Household!.Value.Value); // #176
+        if (LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited)
+            return HomeOf(world, npc) is { } returning && returning.Location == visited ? Key("household", returning.Id.Value) : CellKey("site", visited); // #204
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
             return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
@@ -325,6 +334,9 @@ public sealed partial class BehaviorDecisionSystem
         }
         if (best is not null) return best;
         // #426: longe de casa, sem conhecido nem largo com gente, volta para casa se mora com alguém (a família está lá): antes conversava sozinho no posto
+        // #186: sem conhecido em casa, a mesa aberta de alguém (há gente lá, é para isso que ela existe)
+        if (LivingWorld.Simulation.Cities.Houses.OpenHouses.TableNear(world, npc, home.Location) is { } table && table != here
+            && (!byBelief || LivingWorld.Simulation.Objects.SocialOuting.Belief(world, npc, table, nowMs) >= 1)) return table;
         CellCoord? homeward = here != home.Location && home.Members.Count > 1 && !home.IsHomeless ? home.Location : null;
         if (world.FindCity(npc.City) is not { } city || city.Location == here || KnowledgeMechanic.Shuns(world, npc, city.Location, world.CurrentDate.TotalHours) // #145
             || Math.Max(Math.Abs(city.Location.X - home.Location.X), Math.Abs(city.Location.Y - home.Location.Y)) > psyche.SeekCompanyMaxCells

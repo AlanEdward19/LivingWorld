@@ -105,6 +105,19 @@ internal static class DearthKitchen
         return Covers(world, field, seedMissing, residents, farms, harvestDays) || rules.TableShare > 0 && OneDayAtMost(rules, barn, residents);
     }
 
+    /// <summary>#1206: o grão que a mesa da cidade guarda até a próxima ceifa: a refeição de fome de cada boca, sem passar da parte da mesa no grão que
+    /// há (no celeiro, na semente e já na terra). Num ano normal o que sobra de semear passa muito disto; na carestia a semeadura levava o último
+    /// grão, e a vila inteira morria com o trigo por nascer.</summary>
+    internal static long TableGrain(WorldState world, CityId city, List<(Workplace Farm, CropBatch Field)> farms, long residents, long days)
+    {
+        if (!On(world)) return 0;
+        var rules = world.DearthRules!.Kitchen!;
+        long grain = 0;
+        foreach (var (farm, field) in farms)
+            if (farm.City == city) grain += field.Barn + field.SeedReserve + (field.Status == CropStatus.Growing ? field.LastSeedSown : 0);
+        return Math.Min((long)Math.Ceiling(residents * rules.FastMeals * days), (long)Math.Floor(grain * rules.TableShare));
+    }
+
     private static bool OneDayAtMost(DearthKitchenRules rules, long barn, long residents) => barn <= (long)Math.Ceiling(residents * rules.MealsPerMouth / rules.ShareOfRation);
 
     /// <summary>O rol do dia. Com panela para todas as bocas não há rol. Quando não dá, chama tantas quantas refeições há, a começar por quem

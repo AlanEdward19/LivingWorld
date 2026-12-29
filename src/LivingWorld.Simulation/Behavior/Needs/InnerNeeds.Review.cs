@@ -95,7 +95,7 @@ public static partial class InnerNeeds
     }
 
     private static double ColdAtHome(WorldState world, Npc npc) =>
-        LivingWorld.Simulation.Hearth.HearthNow.HouseOf(world, npc) is { ChillCenti: > 0 } house
+        LivingWorld.Simulation.Hearth.HearthNow.FeltHouse(world, npc) is { ChillCenti: > 0 } house
             ? Math.Clamp(LivingWorld.Simulation.Hearth.HearthNow.FeltTodayC(world, npc, house) / (world.NeedsRules.Catalog!.ColdDegreesFull ?? NeedCatalog.DefaultColdDegrees), 0, 1)
             : 0;
 

@@ -166,7 +166,7 @@ public sealed class MortalitySystem : ISimulationSystem
         multiplier *= physiology.MalnutritionMultiplier(ageYears, npc.Undernutrition);
         multiplier *= LivingWorld.Simulation.Population.Body.Genome.HazardMultiplier(world, npc, ageYears); // AD-139
         multiplier *= LivingWorld.Simulation.Extraordinary.Inheritance.PowerGeneticsMechanic.HazardMultiplier(world, npc); // AD-156
-        multiplier *= LivingWorld.Simulation.Climate.WeatherNow.Hazard(world, ShelterOf(world, npc), ageYears).Multiplier; // AD-180
+        multiplier *= Sheltered(world, npc, LivingWorld.Simulation.Climate.WeatherNow.Hazard(world, ShelterOf(world, npc), ageYears).Multiplier); // AD-180
         multiplier *= LivingWorld.Simulation.Hearth.HearthNow.ColdHazard(world, npc, ageYears); // #189: a casa sem lenha
         multiplier *= LivingWorld.Simulation.Population.Family.HouseholdCare.HazardMultiplier(world, npc); // #151: o velho que depende e não tem quem cuide
         multiplier *= LivingWorld.Simulation.Climate.WeatherNow.SeasonHazard(world, tick); // #167
@@ -190,6 +190,11 @@ public sealed class MortalitySystem : ISimulationSystem
     /// <summary>AD-180: onde o tempo do mês pegou o NPC — a casa dele, ou onde está quem não tem casa.</summary>
     private static LivingWorld.Domain.Geography.CellCoord ShelterOf(WorldState world, Npc npc) =>
         npc.Household is { } h && world.FindHousehold(h) is { } home ? home.Location : npc.CurrentLocation;
+
+    /// <summary>#218: a casa feita com técnica tira parte do frio e do calor do mês de quem mora nela.</summary>
+    private static double Sheltered(WorldState world, Npc npc, double hazard) =>
+        hazard > 1 && npc.Household is { } h && Cities.Crafts.BuildingCraft.HomeOf(world, world.FindHousehold(h)) is { Fabric: not null } house
+            ? 1 + (hazard - 1) * (1 - Cities.Crafts.BuildingCraft.Shelter(world, house)) : hazard;
 
     private static void ScheduleDeath(TickContext ctx, Npc npc, long tick, string cause) =>
         ctx.ScheduleEvent(tick, SystemName, DeathPayloadPrefix + npc.Id.Value + cause);

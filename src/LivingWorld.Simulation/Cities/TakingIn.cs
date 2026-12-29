@@ -81,7 +81,7 @@ internal static class TakingIn
 
         if (best is not { } found)
         {
-            if (player is { } p) LifeOfferActs.AskHost(world, p.Home, p.Guest);
+            if (player is { } p) LifeOfferActs.AskTakeIn(world, p.Home, p.Guest);
             return false;
         }
 
