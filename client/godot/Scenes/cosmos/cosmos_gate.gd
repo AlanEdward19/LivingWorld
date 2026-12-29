@@ -80,6 +80,12 @@ func back_to_multiverse() -> bool:
 	return true
 
 
+## #1376: um acontecimento, uma pessoa ou um ponto do mapa foi escolhido com o espaço na frente: a câmera desce até lá.
+func visit(point: Vector3) -> void:
+	if active() and point.is_finite():
+		view.visit(Vector2i(floori(point.x), floori(point.z)))
+
+
 func close() -> void:
 	if view == null:
 		return

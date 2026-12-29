@@ -59,6 +59,7 @@ var space := Space.HIGH ## #689: índice em Space.NAMES (detalhe da vista do esp
 var render_scale := 1.0 ## #574: escala da imagem 3D
 var scene_scale := 1.0 ## #575: fator da cena em curso sobre a escolha do jogador (o fundo do título desenha menor); nunca é gravado
 var mouse_sensitivity := 1.0 ## #574: multiplica a velocidade do olhar da câmera
+var zoom_sensitivity := 1.0 ## #1376: o passo do zoom, da rua ao espaço
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
 var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
@@ -103,6 +104,7 @@ static func load_from(p_path: String = ""):
 	settings.space = clampi(int(file.get_value("view", "space", Space.HIGH)), 0, Space.HIGH)
 	settings.render_scale = clampf(float(file.get_value("view", "render_scale", 1.0)), 0.5, 1.0)
 	settings.mouse_sensitivity = clampf(float(file.get_value("controls", "mouse_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
+	settings.zoom_sensitivity = clampf(float(file.get_value("controls", "zoom_sensitivity", 1.0)), SENSITIVITY_MIN, SENSITIVITY_MAX)
 	settings.invert_y = bool(file.get_value("controls", "invert_y", false))
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
@@ -137,6 +139,7 @@ func save() -> void:
 	file.set_value("view", "space", space)
 	file.set_value("view", "render_scale", render_scale)
 	file.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
+	file.set_value("controls", "zoom_sensitivity", zoom_sensitivity)
 	file.set_value("controls", "invert_y", invert_y)
 	file.set_value("controls", "subtitle_scale", subtitle_scale)
 	file.set_value("controls", "bindings", bindings)
@@ -169,7 +172,7 @@ func mark_guide_seen(key: String) -> void:
 ## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
-	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings)
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale
 		apply_render_scale(tree.root)

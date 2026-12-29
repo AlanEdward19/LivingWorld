@@ -7,9 +7,11 @@ const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
 const Card := preload("res://Scenes/cosmos/cosmos_card.gd")
 const Orders := preload("res://Scenes/cosmos/cosmos_orders.gd")
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
-const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar para casa"
+const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados e viagem  ·  Esc: voltar"
 const MAX_LABELS := 26
 const CROWD_PX := 20.0
+const PLACE_H := 32.0
+const MARGIN := Vector2(110.0, 210.0) ## a seta para onde se está fica fora do título, da ficha e da escada
 const ORDERS_END := 24.0 ## o que sobra embaixo do painel de quem administra
 
 var view
@@ -22,6 +24,12 @@ var _rungs: Array = []
 var _title: Label
 var _measure: Label
 var _hint: Label
+var here_button: Button ## #1376: sempre à vista longe do mapa: volta para onde o personagem está
+var house_button: Button ## e a casa dele, se fica em outro corpo
+var marker_box := Rect2() ## o nome na borda da tela que aponta para onde se está; sem área = não há
+var _marker := {}
+var _path: RichTextLabel
+var _path_text := ""
 var _age := 0.0
 var _saying := 0.0 ## segundos que o aviso ainda fica
 
@@ -35,6 +43,18 @@ func _ready() -> void:
 	_measure = _label(15, Color(0.72, 0.80, 0.95))
 	_hint = _label(14, Color(0.72, 0.80, 0.95))
 	_hint.text = HINT
+	_path = RichTextLabel.new()
+	_path.bbcode_enabled = true
+	_path.fit_content = true
+	_path.scroll_active = false
+	_path.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_path.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_path.add_theme_font_size_override("normal_font_size", 15)
+	_path.add_theme_color_override("font_outline_color", Color(0.0, 0.01, 0.04, 0.85))
+	_path.add_theme_constant_override("outline_size", 6)
+	add_child(_path)
+	here_button = _place_button(func() -> void: view.go_here())
+	house_button = _place_button(func() -> void: view.go_place(view.house()))
 	_ladder = VBoxContainer.new()
 	_ladder.add_theme_constant_override("separation", 4)
 	add_child(_ladder)
@@ -97,6 +117,63 @@ func crafts_changed() -> void:
 			card.show_for(card.shown)
 
 
+func _place_button(action: Callable) -> Button:
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.y = PLACE_H
+	button.pressed.connect(action)
+	add_child(button)
+	return button
+
+
+## O caminho, o botão de volta e a seta na borda.
+func _show_way(u: float, top: float) -> void:
+	var rung := Scale.rung(u)
+	var text := ""
+	for step in view.path():
+		var name: String = step[0].replace("[", "[lb]")
+		text += ("  ›  " if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
+	if text != _path_text:
+		_path_text = text
+		_path.text = text
+	_path.position = Vector2(24.0, top + 54.0)
+	var place: Dictionary = view.here()
+	var called: String = view.place_called(place)
+	var label := ("Onde estou (%s)" if view.host.has_character() else "Voltar para %s") % called
+	if here_button.text != label:
+		here_button.text = label
+		here_button.reset_size()
+	here_button.visible = rung > 0 or not view.at_place(place)
+	here_button.position = Vector2(24.0, top + 82.0)
+	var living: Dictionary = view.house()
+	house_button.visible = here_button.visible and living != place
+	if house_button.visible:
+		house_button.text = "Casa (%s)" % view.place_called(living)
+		house_button.position = here_button.position + Vector2(here_button.size.x + 8.0, 0.0)
+	_marker = view.pointer_here(Rect2(MARGIN, size - MARGIN - Vector2(170.0, 70.0)))
+	marker_box = Rect2()
+	if not _marker.is_empty():
+		_marker["text"] = called
+		var wide: float = get_theme_default_font().get_string_size(called, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
+		marker_box = Rect2(_marker.at - Vector2(wide, 30.0) * 0.5, Vector2(wide, 30.0))
+
+
+func _draw_marker(font: Font) -> void:
+	if marker_box.has_area():
+		var hot: bool = view.hovered.get("kind", "") == "here"
+		var tint := Color(1.0, 0.86, 0.5)
+		draw_rect(marker_box, Color(0.05, 0.08, 0.16, 0.92 if hot else 0.72))
+		draw_rect(marker_box, Color(tint, 1.0 if hot else 0.6), false, 1.5)
+		var tip := marker_box.position + Vector2(17.0, 15.0)
+		var way: Vector2 = _marker.way
+		if way == Vector2.ZERO:
+			draw_circle(tip, 5.0, tint)
+		else:
+			var side := way.orthogonal() * 6.0
+			draw_colored_polygon(PackedVector2Array([tip + way * 9.0, tip - way * 6.0 + side, tip - way * 6.0 - side]), tint)
+		draw_string(font, marker_box.position + Vector2(33.0, 20.0), _marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
+
+
 func _label(size_px: int, color: Color) -> Label:
 	var label := Label.new()
 	label.add_theme_font_size_override("font_size", size_px)
@@ -130,7 +207,8 @@ func follow(delta: float) -> void:
 	_hint.position = Vector2(24.0, size.y - 38.0)
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
-	card.position = Vector2(24.0, top + 74.0)
+	_show_way(u, top)
+	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
 	card.tick()
 	if _oversee != null:
 		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)
@@ -197,9 +275,11 @@ func _collect(u: float) -> void:
 				wanted.append([float(city.people), city.name, s.at, s.px, s.show * (1.0 - smoothstep(0.42, 0.62, u)), hovered.get("id", "") == city.id])
 	wanted.sort_custom(func(a, b): return a[0] > b[0] or a[0] == b[0] and a[1] < b[1]) # empate decidido sempre igual: o nome não pisca
 	labels.clear()
-	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(430, 62)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40)), Rect2(Vector2(0, size.y - 88.0), Vector2(430, 88))] # a ajuda e, sobre ela, os Acontecimentos
+	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(460, 126)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40)), Rect2(Vector2(0, size.y - 88.0), Vector2(430, 88))] # a ajuda e, sobre ela, os Acontecimentos
 	if card.visible:
 		used.append(card.get_rect())
+	if marker_box.has_area():
+		used.append(marker_box)
 	if orders != null and orders.visible:
 		used.append(orders.get_rect())
 	if _oversee != null:
@@ -248,6 +328,7 @@ func _draw() -> void:
 		tint.a = l.alpha * (1.0 if l.strong else 0.86)
 		draw_string_outline(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.0, 0.01, 0.04, 0.8 * tint.a))
 		draw_string(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
+	_draw_marker(font)
 	if view.hovered.is_empty():
 		return
 	for group in [view.craft.seen if view.craft != null else {}, view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:

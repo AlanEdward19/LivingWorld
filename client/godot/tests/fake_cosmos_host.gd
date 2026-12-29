@@ -32,6 +32,16 @@ var towns: Array = [
 	{"id": "c4", "name": "Serra", "east": 40.0, "south": -100.0, "half": 16.0, "people": 45.0}]
 
 
+var feel := preload("res://Scenes/zoom_feel.gd").new()
+var stands := {} ## #1376: o corpo em que o personagem está; vazio = o do mundo
+var house := {}
+var character := false
+
+
+func zoom_feel() -> RefCounted: return feel
+func stands_on(u: Dictionary) -> Dictionary: return {"universe": u.id, "system": u.system, "body": u.body}.merged(stands, true)
+func house_on(u: Dictionary) -> Dictionary: return {"universe": u.id, "system": u.system, "body": u.body}.merged(house, true)
+func has_character() -> bool: return character
 func now_ms() -> float: return time_ms
 func hour() -> float: return at_hour
 func daylight() -> float: return light
