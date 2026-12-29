@@ -678,3 +678,41 @@ func test_only_the_closest_two_carry_the_full_mesh() -> void:
 	eq(group[2].skin.level, 0, "quando um sai, o seguinte toma o lugar")
 	for actor in group.slice(0, 4): actor.free()
 	cam.free()
+
+
+## #1361: correndo, o corpo novo também corre: o cotovelo dobrado perto de 90 graus, os braços em vaivém e a mão junto do corpo.
+func test_who_runs_pumps_the_bent_arms() -> void:
+	var actor := _actor()
+	actor.running = true
+	actor.routed = true; actor.stepping = true
+	var bends := []; var ahead := []
+	for i in 240:
+		actor.position.z += 0.05
+		actor.advance(1.0 / 60.0)
+		if i < 120: continue
+		var r = actor.skin.fig.rig
+		var up: Vector3 = (r.at[r.FORE_L] - r.at[r.ARM_L]).normalized(); var low: Vector3 = (r.at[r.HAND_L] - r.at[r.FORE_L]).normalized()
+		bends.append(rad_to_deg(up.angle_to(low))); ahead.append(r.at[r.HAND_L].z - r.at[r.ARM_L].z)
+	check(actor._rig.run > 0.8, "corre (%.2f)" % actor._rig.run)
+	check(bends.min() > 50.0 and bends.max() < 135.0, "o cotovelo fica dobrado (de %.0f a %.0f graus)" % [bends.min(), bends.max()])
+	check(ahead.max() - ahead.min() > 0.2, "e a mão vai e vem (%.2f m)" % (ahead.max() - ahead.min()))
+	actor.free()
+
+
+## #1361: a rajada de quem passou correndo acha a malha do corpo novo, e só enquanto é ela que se desenha.
+func test_the_gust_finds_the_new_body() -> void:
+	var actor := _actor()
+	actor.advance(0.02)
+	eq(actor.skin.gust_mesh(), actor.skin.fig.mesh_node, "a malha da pessoa")
+	eq(preload("res://Scenes/speed/speed_gusts.gd").parts_of(actor).size(), 1, "é a peça que a rajada move")
+	actor.set_far(true)
+	actor.skin.follow()
+	eq(actor.skin.gust_mesh(), null, "a figura de longe não é este corpo")
+	actor.free()
+
+
+## #1379: a peça do boneco só troca de camada fora de cena: ligada à luz, derrubava o jogo ao fechar.
+func test_the_doll_leaves_the_scene_before_it_changes_layers() -> void:
+	var text := FileAccess.get_file_as_string("res://Scenes/people/person_skin.gd")
+	eq(text.count(".layers = "), 1, "só `_set_layers` troca a camada")
+	check(text.find("instance_set_visible(piece.get_instance(), false)") < text.find("piece.layers = value"), "e tira a peça de cena antes")
