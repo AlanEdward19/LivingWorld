@@ -18,7 +18,7 @@ internal static class AirInvention
     public const byte Function = 4;
 
     /// <summary>O que a física diz que a ideia resolve: levar gente, levar a linha ou nada; como falha e quanto vale a pena.</summary>
-    internal readonly record struct Judgment(bool Works, bool Aboard, FailureMode Failure, long Score);
+    internal readonly record struct Judgment(bool Works, bool Aboard, FailureMode Failure, long Score, long BuildMinutes = 0);
 
     internal static Judgment Judge(IReadOnlyList<DesignPart> parts, long riderG, int metres, InventionRules rules, IReadOnlyList<MaterialSpec> materials)
     {
@@ -34,7 +34,7 @@ internal static class AirInvention
         bool aboard = f.FreeG(air, SecondsOver(metres, air.WindMmS)) >= riderG;
         long line = f.LineG(air, air.WindMmS), needG = (long)metres * air.LineGramsPerM;
         if (!aboard && line < needG) return new Judgment(false, false, FailureMode.TooSmall, 400_000 + Math.Min(line, 100_000));
-        return new Judgment(true, aboard, FailureMode.None, InventionSystem.WorksScore + (aboard ? 400_000 : 100_000) - f.BuildMinutes * 20L - f.MassG / 100);
+        return new Judgment(true, aboard, FailureMode.None, InventionSystem.WorksScore + (aboard ? 400_000 : 100_000) - f.BuildMinutes * 20L - f.MassG / 100, f.BuildMinutes);
     }
 
     internal static long SecondsOver(long metres, int speedMmS) => metres * 1000 / Math.Max(1, speedMmS);
@@ -96,16 +96,18 @@ internal static class AirInvention
 
         List<DesignPart>? best = null;
         Judgment verdict = default;
+        long patience = air.MaxBuildDays * 60L * Math.Max(1, InventionSystem.FreeHours(world, npc, rules));
         for (int v = 0; v < rules.VariantsPerAttempt && seeds.Count > 0; v++)
         {
             var seed = seeds[v == 0 && mind.LastTried is not null ? 0 : (int)(rng.NextDouble() * seeds.Count)];
             var variant = DesignSearch.Variant(seed, known, usable, mind.LastFailure, rng, air: true);
             var j = Judge(variant, riderG, metres, judged, belief);
+            if (j.Works && j.BuildMinutes > patience) j = new Judgment(false, false, FailureMode.None, 500_000 - Math.Min(j.BuildMinutes / 1000, 90_000)); // voa, e não acaba nunca: a busca parte dela e encolhe
             if (best is null || j.Score > verdict.Score) { verdict = j; best = variant; }
         }
         ledger.PutAirMind(mind with { Attempts = mind.Attempts + 1 });
         ledger.PutMind(water with { Attempts = water.Attempts + 1 });
-        if (best is null || verdict.Score < InventionSystem.WorksScore) { world.InventionTally.AirIdeasDiscarded++; return; } // nada parece voar, ou custa demais
+        if (best is null || !InventionSystem.Serves(verdict.Score)) { world.InventionTally.AirIdeasDiscarded++; return; } // nada parece voar, ou nada que se termine
         Schedule(world, ctx, npc, best, DesignOrigin.Invented, 0, verdict.Aboard, now);
     }
 

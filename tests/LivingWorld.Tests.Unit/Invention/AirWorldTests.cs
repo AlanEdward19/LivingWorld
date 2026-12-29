@@ -375,6 +375,27 @@ public class AirWorldTests
         Assert.Equal(AirCrossing.Metres(world, 4), world.Invention!.AirMindOf(npc.Id.Value)!.Value.NeedMl);
     }
 
+    /// <summary>A mesma pessoa com a mesma ideia: começa o que termina no prazo que aceita e larga o que levaria a vida inteira.</summary>
+    [Fact]
+    public void Nobody_starts_what_would_take_longer_than_the_days_they_accept()
+    {
+        (long Tried, long Dropped) Of(int days)
+        {
+            var world = World(Rules with { Air = Air with { MaxBuildDays = days } });
+            var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
+            AirInvention.Crossed(world, npc, 4);
+            for (ulong i = 0; i < 20; i++)
+                AirInvention.Start(world, new TickContext(world, world.Rng, world.Scheduler, null), npc, new InventionMind(npc.Id.Value, 900, 0, 0, 0, FailureMode.None, null, 0), 0, new WorldRng(i), 0);
+            long now = world.CurrentDate.TotalHours;
+            Assert.All(world.PendingEvents.Where(e => e.Payload?.StartsWith("A|", StringComparison.Ordinal) == true),
+                e => Assert.InRange((e.TargetTick - now) / world.Calendar.HoursPerDay, 0, days));
+            return (world.InventionTally.AirAttempts, world.InventionTally.AirIdeasDiscarded);
+        }
+
+        Assert.Equal((0L, 20L), Of(1));
+        Assert.True(Of(360).Tried > 0);
+    }
+
     [Fact]
     public void Absent_the_block_the_world_keeps_its_hash_and_the_snapshot_brings_the_idea_back()
     {

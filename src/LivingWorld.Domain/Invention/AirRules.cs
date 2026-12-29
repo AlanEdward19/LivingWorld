@@ -62,6 +62,9 @@ public sealed record AirRules
     /// falhou na água.</summary>
     public int IdeaPm { get; init; } = 200;
 
+    /// <summary>Quantos dias, nas horas livres dela, a pessoa aceita que a própria peça leve: ninguém começa o que acha que não termina em um ano.</summary>
+    public int MaxBuildDays { get; init; } = 360;
+
     /// <summary>Chance (‰) de um acidente em cada subida de gente com uma peça perfeita; a peça malfeita arrisca mais.</summary>
     public int MishapPm { get; init; } = 5;
 
@@ -97,7 +100,7 @@ public sealed record AirRules
             (nameof(GasTightPm), GasTightPm, 0, 1000), (nameof(MinFireMinutes), MinFireMinutes, 0, 1440), (nameof(WindMmS), WindMmS, 1, 50_000),
             (nameof(SafeWindMmS), SafeWindMmS, 0, 50_000), (nameof(LiftPm), LiftPm, 0, 5000), (nameof(LiftToDragPm), LiftToDragPm, 1, 100_000),
             (nameof(PanelThinness), PanelThinness, 1, 1000), (nameof(GustPm), GustPm, 1000, 5000), (nameof(TiltPm), TiltPm, 0, 1000), (nameof(LineGramsPerM), LineGramsPerM, 1, 10_000), (nameof(LineMinutes), LineMinutes, 0, 1440),
-            (nameof(LinePm), LinePm, 0, 1000), (nameof(LaunchMinutes), LaunchMinutes, 0, 1440), (nameof(IdeaPm), IdeaPm, 0, 1000),
+            (nameof(LinePm), LinePm, 0, 1000), (nameof(LaunchMinutes), LaunchMinutes, 0, 1440), (nameof(IdeaPm), IdeaPm, 0, 1000), (nameof(MaxBuildDays), MaxBuildDays, 1, 36_000),
             (nameof(MishapPm), MishapPm, 0, 1000), (nameof(TrialHeightMm), TrialHeightMm, 0, 1_000_000), (nameof(FlightHeightMm), FlightHeightMm, 0, 10_000_000),
             (nameof(HalfLethalFallMm), HalfLethalFallMm, 1, 1_000_000), (nameof(FallDragPm), FallDragPm, 1, 5000),
         ];

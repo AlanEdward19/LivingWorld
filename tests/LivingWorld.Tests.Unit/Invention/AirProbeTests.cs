@@ -35,6 +35,19 @@ public class AirProbeTests
         Assert.Equal(0, f.LineG(Air, 2000)); // vento fraco não a ergue
     }
 
+    /// <summary>#1255 no ar: a peça que se acha que voa é tentada mesmo que demore a fazer; o esforço só escolhe entre as que voam.</summary>
+    [Fact]
+    public void A_slow_build_still_counts_as_flying_and_loses_only_to_a_quicker_one_that_flies()
+    {
+        DesignPart[] kite = [Sheet(1000), Rod(1000, 12, false), Rod(1000, 12, true)];
+        var slow = Rules with { JointMinutes = [.. Rules.JointMinutes.Select(m => 100 * m)] };
+        AirInvention.Judgment Of(InventionRules rules, params DesignPart[] parts) => AirInvention.Judge(parts, 60_000, 10, rules, rules.AllMaterials);
+
+        Assert.True(Of(slow, kite).Works && InventionSystem.Serves(Of(slow, kite).Score));
+        Assert.True(Of(Rules, kite).Score > Of(slow, kite).Score);
+        Assert.False(InventionSystem.Serves(Of(Rules, Sheet(1000)).Score)); // sem vara dobra: não serve, por mais rápida que seja
+    }
+
     [Fact]
     public void A_cloth_without_rods_across_both_ways_folds_in_the_wind()
     {
