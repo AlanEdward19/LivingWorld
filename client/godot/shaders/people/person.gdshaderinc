@@ -11,6 +11,7 @@ instance uniform vec4 marks : instance_index(9) = vec4(0.0, 0.0, 0.4, 0.0); // i
 instance uniform vec4 marks2 : instance_index(10) = vec4(0.6, 0.5, 0.0, 0.0); // sobrancelha, lábio, calvície, doença
 instance uniform vec4 scar : instance_index(11) = vec4(0.0); // no desenho do rosto: x, y, tamanho (sinal = lado), giro
 instance uniform vec4 hat_tone : source_color, instance_index(12) = vec4(0.8, 0.75, 0.65, 0.0);
+instance uniform vec4 aura : instance_index(13) = vec4(0.0); // a luz da roupa e da pele (linear) e a do cabelo, na cor dele
 uniform sampler2D face_paint : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_age : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D face_bump : repeat_disable, filter_linear_mipmap_anisotropic;
@@ -163,6 +164,7 @@ void fragment() {
 	NORMAL = n;
 	ROUGHNESS = rough;
 	SPECULAR = spec;
+	EMISSION = part == 14 ? hair_tone.rgb * aura.a : aura.rgb * (part <= 1 ? 0.7 : part == 2 ? 0.0 : 1.0);
 #ifdef SKIN_GLOW
 	SSS_STRENGTH = glow * skin_glow;
 #endif

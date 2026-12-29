@@ -111,8 +111,9 @@ static func of(data: Dictionary) -> Dictionary:
 	var skin: Color = data.get("skin", Color("d9a680"))
 	var hair: Color = data.get("hair", Color("3a261a"))
 	var grey := float(data.get("grey", soft(38.0, 72.0, age)))
-	var red := smoothstep(0.085, 0.045, hair.h if hair.h < 0.5 else 0.0) * smoothstep(0.50, 0.72, hair.s) * smoothstep(0.35, 0.60, hair.v) # ruivo é cobre, não vermelho vivo
-	hair = Color.from_hsv(lerpf(hair.h if hair.h < 0.5 else 0.0, 0.056, red), lerpf(hair.s, minf(hair.s, 0.64), red), hair.v * (1.0 - 0.36 * red))
+	var warm := hair.h if hair.h < 0.9 else 0.0 # azul, verde e rosa de quem os tem ficam como são
+	var red := smoothstep(0.085, 0.045, warm) * smoothstep(0.50, 0.72, hair.s) * smoothstep(0.35, 0.60, hair.v) # ruivo é cobre, não vermelho vivo
+	hair = Color.from_hsv(lerpf(warm, 0.056, red), lerpf(hair.s, minf(hair.s, 0.64), red), hair.v * (1.0 - 0.36 * red))
 	if grey > 0.0 and hair.s > 0.2: # o ruivo e o castanho clareiam para areia antes do branco, nunca para rosa
 		hair.h = lerpf(hair.h, maxf(hair.h, 0.095), smoothstep(0.0, 0.45, grey))
 		hair.s *= 1.0 - 0.35 * grey

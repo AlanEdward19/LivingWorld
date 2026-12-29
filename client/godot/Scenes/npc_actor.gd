@@ -1581,6 +1581,12 @@ var blurred := false:
 		_body.visible = not value
 		for leg in _legs:
 			leg.visible = not value and not far_lod
+		if skin != null: # #1188
+			skin.sync()
+
+
+## #1188: some a partir desta distância (0 = nunca): a do corpo caído no chão.
+var seen_u := 0.0
 
 
 ## O trajeto acabou: o corpo fica onde o motor o deixou; só anda se o lugar dele é outro (a célula mudou enquanto ele caía).
@@ -2147,6 +2153,8 @@ func animate(dt: float) -> void:
 	if frozen:
 		if _pose_due and not far_lod and not bubble:
 			_pose_still()
+		elif skin != null and not far_lod and not bubble: # #1188: em pausa a câmera anda e a malha segue o tamanho na tela
+			skin.check()
 		return
 	_clock += dt
 	if not far_lod and not bubble:
@@ -2667,6 +2675,8 @@ func _animate(dt: float) -> void:
 			if _hat != null:
 				_hat.visible = _wears_hat()
 			_fit_hair()
+			if skin != null: # #1188
+				skin.due = true
 	_reset_pose()
 	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
 	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))

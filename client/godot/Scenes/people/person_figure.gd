@@ -44,19 +44,20 @@ static func _texture(name: String) -> Texture2D:
 func dress(data: Dictionary, p_level := 0) -> void:
 	level = p_level
 	form = Form.of(data)
-	wear(PersonMesh.build(form, level))
+	var built := PersonMesh.build(form, level)
+	built["mesh"] = PersonMesh.to_mesh(built, body_material(_glow))
+	wear(built)
 
 
-## Põe a malha pronta (feita aqui ou na linha de trabalho).
+## Põe a malha pronta (feita aqui ou na linha de trabalho): {mesh, joints, coarse}.
 func wear(built: Dictionary) -> void:
 	if mesh_node == null:
 		mesh_node = MeshInstance3D.new()
 		add_child(mesh_node)
-	mesh_node.mesh = PersonMesh.to_mesh(built, body_material(_glow))
+	mesh_node.mesh = built.mesh
 	var tall: float = form.size.tall
 	mesh_node.custom_aabb = AABB(Vector3(-0.6, -0.1, -0.6) * tall, Vector3(1.2, 1.25, 1.2) * tall)
-	for key in form.paint:
-		mesh_node.set_instance_shader_parameter(key, form.paint[key])
+	paint(form)
 	rig.coarse = built.get("coarse", false)
 	rig.setup(form.size, built.joints)
 	rig.calm = form.rest
@@ -69,6 +70,13 @@ func wear(built: Dictionary) -> void:
 		aids = Aids.new()
 		add_child(aids)
 		aids.build(form)
+
+
+## As cores desta pessoa, sem tocar na malha.
+func paint(from: Dictionary) -> void:
+	form["paint"] = from.paint
+	for key in form.paint:
+		mesh_node.set_instance_shader_parameter(key, form.paint[key])
 
 
 func _notification(what: int) -> void:

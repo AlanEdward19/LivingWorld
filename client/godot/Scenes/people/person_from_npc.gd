@@ -62,7 +62,9 @@ static func of(a) -> Dictionary:
 		"wear": {"top": top, "sleeve": 2.0 if bool(style.get("long_sleeves", true)) else 0.66, "boots": medieval and not child, "hat": hat, "belt": bool(style.get("belt", true)),
 			"apron": medieval and not child and tool in ["peel", "hammer", "needle"], "dirt": clampf(float(worn.get("dirt", 20)) / 120.0, 0.0, 1.0), "worn": 1.0 - clampf(float(worn.get("condition", 80)) / 100.0, 0.0, 1.0),
 			"colors": {"top": cloth, "pants": a._pants_color, "shoe": style.get("shoe", Color("4a3626"))}}}
-	var given: Dictionary = a.look.get("person", {})
+	if a.power != null and not a.power.form.is_empty():
+		_in_form(out, a.power.form, a._skin_color, a.power, curl)
+	var given: Dictionary = a.look.get("person", {}) if a.power == null or a.power.form.is_empty() or a.power.form.hair.style == "" else _but_hair(a.look.get("person", {}))
 	for key in given:
 		if given[key] is Dictionary and out.get(key) is Dictionary:
 			(out[key] as Dictionary).merge(given[key], true)
@@ -70,6 +72,34 @@ static func of(a) -> Dictionary:
 			out[key] = given[key]
 	if given.has("hair_len") and not given.has("cut"): # o cabelo que cresce e é cortado: o comprimento manda, o corte do id é só o padrão
 		out["cut"] = cut_of(float(given.hair_len), float(given.get("curl", curl)))
+	return out
+
+
+## A forma de poder por cima da pessoa: pele, cabelo e roupa do dado dela (os olhos já vêm do ator; o brilho e as peças, `person_skin._dress_up`).
+static func _in_form(out: Dictionary, form: Dictionary, skin: Color, power, curl: float) -> void:
+	if form.tint != null:
+		out["skin"] = skin.lerp(form.tint, power.SKIN_MIX)
+		out["ill"] = 0.0
+	if form.hair.color != null:
+		out["hair"] = form.hair.color
+		out["grey"] = 0.0
+	if form.outfit.color != null:
+		out.wear.colors["top"] = form.outfit.color
+		out.wear["dirt"] = 0.0
+	var style: String = form.hair.style
+	if style != "":
+		out["bald"] = 0.0
+		if power.raises_hair() or style == "none":
+			out["cut"] = ""
+		else:
+			var cuts: Array = CUTS_F.get(style, CUTS_M.get(style, [out.cut, out.cut, out.cut]))
+			out["cut"] = cuts[0 if curl < 0.4 else (1 if curl < 0.7 else 2)]
+
+
+static func _but_hair(given: Dictionary) -> Dictionary:
+	var out := given.duplicate()
+	for key in ["cut", "hair_len", "curl", "bald"]:
+		out.erase(key)
 	return out
 
 

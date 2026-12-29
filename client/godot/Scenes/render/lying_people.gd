@@ -139,10 +139,22 @@ func step(dt: float) -> void:
 			body.draw()
 
 
+## #1188: um assentado por quadro confere o tamanho na tela: a malha do corpo segue a câmera que chega perto.
+func look() -> void:
+	var ids := bodies.keys()
+	_turn = (_turn + 1) % maxi(ids.size(), 1)
+	if not ids.is_empty() and not bodies[ids[_turn]].hidden and bodies[ids[_turn]].actor.skin != null:
+		bodies[ids[_turn]].actor.skin.check()
+
+
+var _turn := 0
+
+
 func _rest(state: Dictionary) -> void:
 	state.body.draw()
 	state.actor.visible = true
 	state.hidden = false
+	state.actor.seen_u = Grid.units(SEEN_M)
 	var seen: Array = state.actor.find_children("*", "GeometryInstance3D", true, false)
 	for prop in state.props:
 		seen.append_array([prop.node] + prop.node.get_children())

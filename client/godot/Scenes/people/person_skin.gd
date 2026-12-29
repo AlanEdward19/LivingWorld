@@ -12,13 +12,13 @@ const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const Holding := preload("res://Scenes/npc_holding.gd")
 const Grips := preload("res://Scenes/npc_grips.gd")
+const PoseLod := preload("res://Scenes/render/pose_lod.gd")
 const NONE := [null, null]
 const UNIT := 1.5 ## metros por unidade do jogo
 
-const NEAR := 1.8 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
-const FAR := 2.4
-const THIN := [6.0, 7.5] ## e da segunda para longe a leve
-const LAST := [11.0, 13.0] ## e daqui para longe a mínima (na placa: a cheia perto de 0,8 MB, a média 0,15, a leve 0,06 e a mínima 0,03)
+## A malha pelo quanto a pessoa ocupa da altura da tela, em qualquer câmera: [entra, sai] da cheia, da média e da leve; abaixo, a mínima (na
+## placa: a cheia perto de 0,8 MB, a média 0,15, a leve 0,06 e a mínima 0,03). A folga na saída evita trocar a cada passo na divisa.
+const SIZES := [[0.48, 0.36], [0.145, 0.116], [0.079, 0.067]]
 
 static var on := true ## #1188: o corpo novo; falso só nos testes que medem o boneco por baixo
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
@@ -28,6 +28,7 @@ var fig: Figure
 var level := -1
 var pinned := false ## no estúdio a câmera fica longe com lente de perto: a malha não segue a distância
 var _key := 0
+var _shape := 0 ## o que decide a malha (o resto são cores, que só se reenviam)
 var _job := -1
 var _next := {}
 var _u := UNIT
@@ -50,41 +51,77 @@ static func put_on(actor, now := true) -> Node3D:
 
 ## Refaz o corpo se o que se sabe da pessoa mudou. Fora do quadro; `now` monta na hora (fotos).
 func refit(p_level: int, now := false) -> void:
-	var data := From.of(a)
-	var key := hash(data) * 4 + p_level
 	if now and _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
+		_building = null
 		_key = 0 # o que estava em montagem não serve mais: monta agora
-	if key == _key or _job >= 0:
+		_shape = 0
+	if _job >= 0:
+		return
+	var data := From.of(a)
+	var key := hash(data) * 4 + p_level
+	if key == _key:
+		return
+	var form := Form.of(data)
+	var shape := shape_of(form) * 4 + p_level
+	if shape == _shape and fig != null: # só a cor mudou (sujeira, desgaste, palidez): a malha é a mesma
+		_key = key
+		fig.paint(form)
+		return
+	if not now and not _may_build():
+		due = true
+		set_process(true) # com o mundo parado ninguém volta a perguntar
 		return
 	_key = key
+	_shape = shape
 	level = p_level
 	if now:
-		var form := Form.of(data)
-		_wear(form, PersonMesh.build(form, level))
+		_work(form, level, _next)
+		_wear(_next)
+		_next = {}
 	else:
 		_next = {}
-		_job = WorkerThreadPool.add_task(_work.bind(data, level, _next))
+		_building = self
+		Figure.body_material() # o material nasce aqui, não na linha de trabalho
+		_job = WorkerThreadPool.add_task(_work.bind(form, level, _next))
 		set_process(true)
 
 
-static func _work(from: Dictionary, p_level: int, out: Dictionary) -> void:
+## O que decide a malha e os ossos: a pessoa sem as cores.
+static func shape_of(form: Dictionary) -> int:
+	var bones := form.duplicate()
+	bones.erase("paint")
+	return hash(bones)
+
+
+## Fora do quadro: a malha inteira, já no formato da placa, e as medidas que saem dela.
+static func _work(form: Dictionary, p_level: int, out: Dictionary) -> void:
 	Mold.begin()
-	var form := Form.of(from)
-	out["built"] = PersonMesh.build(form, p_level)
+	var built := PersonMesh.build(form, p_level)
+	out["girth"] = _measure(built)
+	out["mesh"] = PersonMesh.to_mesh(built, Figure.body_material())
+	out["joints"] = built.joints
+	out["coarse"] = built.coarse
 	out["form"] = form
 	Mold.end()
 
 
-func _wear(form: Dictionary, built: Dictionary) -> void:
+func _wear(built: Dictionary) -> void:
 	if fig == null:
 		fig = Figure.new()
 		add_child(fig)
+	var form: Dictionary = built.form
 	fig.form = form
 	fig.wear(built)
-	_measure(built)
-	_u = UNIT * a.scale.x
+	fig.mesh_node.material_overlay = a._skin_mesh.material_overlay
+	fig.mesh_node.visibility_range_end = a.seen_u
+	fade(a._skin_mesh.transparency)
+	_aura = Color(-1, 0, 0)
+	var r: Rig = fig.rig
+	var size := r._scale[Rig.CHEST].get_scale()
+	_front = built.girth.x * size.z; _back = built.girth.y * size.z; _wide = built.girth.z * size.x
+	_u = UNIT * float(a.spec.get("scale", a.scale.x)) # a forma de poder cresce por cima desta medida, com o corpo dentro
 	scale = Vector3.ONE / _u
 	Poses.arms_down(fig.rig, form)
 	_open = absf(fig.rig.rot[Rig.ARM_L].get_euler().z)
@@ -99,11 +136,31 @@ func sync() -> void:
 	if fig == null:
 		return
 	bare()
-	visible = not (a.far_lod or a.bubble or a._first_person)
+	visible = stands() and not a.blurred
 	if visible:
+		fig.mesh_node.cast_shadow = a._torso.cast_shadow
 		for root in [a._body, a._rig._pelvis if a._rig != null else null] + a._legs:
 			if root != null:
 				_mute(root)
+	_rehang()
+
+
+## É este o corpo que se desenha da pessoa (ou se desenharia, se ela não corresse rápido demais para a vista)?
+func stands() -> bool:
+	return fig != null and not paused and not (a.far_lod or a.bubble or a._first_person)
+
+
+## As peças da forma de poder vão com quem se desenha.
+func _rehang() -> void:
+	if a.power != null and not a.power.form.is_empty() and a.power.on_skin != stands():
+		a.power.dress()
+
+
+## Esmaecer (o véu do pulo do tempo, a vista do fantasma): 0 inteira, 1 sumida.
+func fade(value: float) -> void:
+	if fig != null:
+		for part in find_children("*", "GeometryInstance3D", true, false):
+			part.transparency = value
 
 
 ## O boneco do jogo volta a se desenhar (o LOD dele mexe nas mesmas peças).
@@ -121,6 +178,7 @@ func step_back(away: bool) -> void:
 	bare()
 	visible = not away
 	_state = []
+	_rehang()
 
 
 func _mute(node: Node) -> void:
@@ -136,26 +194,40 @@ func _mute(node: Node) -> void:
 
 
 func _process(_dt: float) -> void:
-	if _job >= 0 and WorkerThreadPool.is_task_completed(_job) and _my_turn():
+	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
+		_building = null
+		_sent_at = Engine.get_process_frames()
 		var ready := _next
-		_next = {} # as listas já foram para a placa: guardá-las custava perto de 1 MB por pessoa
-		_wear(ready.form, ready.built)
+		_next = {}
+		_wear(ready)
 	if _late:
 		follow()
-	if _job < 0 and not _late:
+	var asks: bool = due and a.is_visible_in_tree() and not (a.far_lod or a.bubble)
+	if asks and _job < 0:
+		check()
+	if _job < 0 and not _late and not (due and asks):
 		set_process(false)
 
 
-## Um envio por vez para a placa, com folga para o anterior terminar: juntos, cada um abria a sua memória de envio, e ela não encolhe.
+## Uma pessoa montada por vez no jogo inteiro, com folga para o envio à placa terminar: uma rua que entra na tela não toma todas as linhas de
+## trabalho nem envia tudo num quadro só (e a memória de envio, que não encolhe, fica a de uma). A maior na tela passa na frente.
 const REST := 4 ## quadros
+const BID_FRAMES := 20 ## quem pediu a vez e não voltou a pedir neste tempo a perde
 static var _sent_at := -REST
-static func _my_turn() -> bool:
+static var _building: Object = null
+static var _bid := 0.0
+static var _bid_at := -BID_FRAMES
+func _may_build() -> bool:
 	var frame := Engine.get_process_frames()
-	if frame - _sent_at < REST:
+	if _seen_frac < _bid and frame - _bid_at < BID_FRAMES:
 		return false
-	_sent_at = frame
+	if is_instance_valid(_building) or frame - _sent_at < REST:
+		_bid = _seen_frac
+		_bid_at = frame
+		return false
+	_bid = 0.0
 	return true
 
 
@@ -163,35 +235,47 @@ func _exit_tree() -> void:
 	if _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
+		_building = null
+		_key = 0
+		_shape = 0
 
 
-## Perto a malha cheia, mais longe a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
+## Maior na tela a malha cheia, menor a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
 func check() -> void:
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
-	if cam == null or _job >= 0 or pinned:
+	if cam == null or pinned:
 		return
-	var far: float = cam.global_position.distance_to(a.global_position)
-	_pace = 0 if far < 7.0 else 33 if far < 16.0 else 66 if far < 30.0 else 120
-	var want := level_for(far, level)
+	var view := get_viewport().get_visible_rect().size
+	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_pace = pace_for(_seen_frac)
+	if _job >= 0:
+		return
+	var want := level_for(_seen_frac, level)
 	if want != level or due:
 		due = false
 		refit(want)
 
 
-## A malha pela distância, com folga na volta: quem fica na divisa não troca a cada passo.
-static func level_for(far: float, now: int) -> int:
-	if far < NEAR:
-		return 0
-	if far < FAR and now == 0:
-		return 0
-	if far > LAST[1] or (far > LAST[0] and now == 3):
-		return 3
-	if far > THIN[1] or (far > THIN[0] and now >= 2):
-		return 2
-	return 1
+static func level_for(frac: float, now: int) -> int:
+	for i in SIZES.size():
+		if frac >= SIZES[i][1 if now >= 0 and now <= i else 0]:
+			return i
+	return 3
+
+
+## Milissegundos entre uma pose e a outra: quem ocupa a tela posa em todo quadro (`PoseLod` já revezou os de perto acima de 125 FPS).
+static func pace_for(frac: float) -> int:
+	return 0 if frac >= PoseLod.FULL_FRAC else 33 if frac >= PoseLod.HALF_FRAC else 66 if frac >= PoseLod.QUARTER_FRAC else 120
+
+
+## O corpo do jogador e o escolhido não esperam a vez, de qualquer tamanho; o corpo solto também não: ninguém o repõe depois.
+func pace() -> int:
+	return 0 if a.driven or a.is_self or a._selected or a.loose != null else _pace
+
 
 var due := false
-var _pace := 0 ## milissegundos entre uma pose e a outra, pela distância
+var _pace := 0
+var _seen_frac := 0.0
 var _posed := -1000
 var _late := false
 var _state: Array = []
@@ -199,7 +283,7 @@ var _state: Array = []
 
 ## O corpo ainda não desenharia uma pose nova agora? Então nem o boneco precisa dela. Peça trocada ou LOD novo não esperam.
 func waits(now: int) -> bool:
-	return _pace > 0 and now - _posed < _pace and fig != null and visible and not _late and not _state.is_empty() \
+	return pace() > 0 and now - _posed < _pace and fig != null and visible and not _late and not _state.is_empty() \
 			and is_same(a._face, _state[5]) and is_same(a._beard, _state[6]) and is_same(a._hat, _state[7]) and is_same(a._rig, _state[4])
 
 
@@ -211,7 +295,7 @@ func follow() -> void:
 		if on:
 			check()
 		return
-	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat]
+	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred]
 	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
 		_state = now
 		_posed = -1000
@@ -219,7 +303,7 @@ func follow() -> void:
 	if not visible:
 		return
 	var tick := Time.get_ticks_msec()
-	if tick - _posed < _pace: # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
+	if tick - _posed < pace(): # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
 		_props_back() # o que se segura fica com o corpo desenhado, não com a pose nova do boneco
 		_late = true
 		set_process(true)
@@ -232,8 +316,12 @@ func follow() -> void:
 	var body: Transform3D = a._body.transform
 	var rig = a._rig
 	var on: bool = rig != null and rig.active
-	var lying: bool = on and not rig._pelvis.visible or a.lies_down()
+	var loose: bool = a.loose != null and a.loose.weight >= 1.0
+	var lying: bool = loose or on and not rig._pelvis.visible or a.lies_down()
 	var lean: Basis = body.basis.orthonormalized()
+	var flown := 0.0 # o tronco inteiro inclina no ar: a bacia vai com ele e as pernas atrás
+	if a.power != null and not lying:
+		flown = smoothstep(0.95, 0.7, lean.y.y) if a.power.pose in AIRBORNE or not a.power._now.is_empty() else 0.0
 	if fig.form.infant and not lying: # quem ainda não anda não fica de pé: sentado no chão, e de gatinhas se sai do lugar
 		if on and rig.gait > 0.05:
 			Poses.crawl(r, fig.form, rig.phase)
@@ -257,7 +345,7 @@ func follow() -> void:
 			hip_old = rig._pelvis.position
 			walk = rig.gait
 		var low := clampf((1.0 - hip_old.y / a.hip_y) / 0.35, 0.0, 1.0)
-		r.hip = Vector3(hip_old.x * _u, lerpf(hip_old.y / a.hip_y * r.hip_y, hip_old.y * _u + 0.03, low) - r.hip_y - 0.006, hip_old.z * _u)
+		r.hip = Vector3(hip_old.x * _u, (r.hip_y + (hip_old.y - a.hip_y) * _u if hip_old.y > a.hip_y else lerpf(hip_old.y / a.hip_y * r.hip_y, hip_old.y * _u + 0.03, low)) - r.hip_y - 0.006, hip_old.z * _u)
 		if walk > 0.0: # a perna de apoio quase reta: a bacia fica na altura que as pernas desta pessoa alcançam, e não na do boneco
 			var most := (r.thigh + r.shin) * 0.988
 			var top := r.hip_y - 0.006
@@ -276,6 +364,9 @@ func follow() -> void:
 		var still := 1.0 - walk
 		var side := 1.0 if a.npc_id % 2 == 0 else -1.0
 		r.rot[Rig.PELVIS] = Poses.e(0.02, -0.10 * twist + 0.04 * still * side, 0.035 * sway + 0.045 * still * side * (1.0 - low))
+		if flown > 0.0:
+			r.rot[Rig.PELVIS] = Basis(r.rot[Rig.PELVIS].get_rotation_quaternion().slerp(q, flown))
+			q = q.slerp(Quaternion.IDENTITY, flown)
 		r.rot[Rig.WAIST] = Basis(Quaternion.IDENTITY.slerp(q, 0.45)) * Poses.e(stoop * 0.30, 0.09 * twist, -0.03 * sway - 0.05 * still * side * (1.0 - low))
 		r.rot[Rig.CHEST] = Basis(Quaternion.IDENTITY.slerp(q, 0.55)) * Poses.e(stoop * 0.45 - 0.03, 0.12 * twist - 0.03 * still * side, -0.03 * still * side * (1.0 - low))
 	var nod: Basis = a._head.transform.basis.orthonormalized()
@@ -287,12 +378,13 @@ func follow() -> void:
 	_first = null
 	for i in 2:
 		_arm(r, i if lead == 0 else 1 - i, rig if on else null, body, lean)
-		_leg(r, i, rig if on else null, lying, walk)
+		_leg(r, i, rig if on else null, lying or flown > 0.5, walk)
 	if not lying:
 		Poses.crutch(r, fig.form, 0.10 + (0.22 * cos(rig.phase) * walk if on else 0.0))
 	if not r.coarse:
 		_expression(r)
 	fig.draw(true)
+	_dress_up(r)
 	_props.clear()
 	if on:
 		_carry(rig, body)
@@ -315,9 +407,10 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	hand += base
 	var pole := lean * Vector3(s * lerpf(0.9, 0.45, loose), lerpf(-0.9, -0.1, loose), lerpf(-0.45, -1.0, loose))
 	var grip := 0.14
-	if rig != null and float(rig._ik_w[i]) > 0.001:
+	var fixed := 1.0 if a.power != null and a.power.climb != null else (float(rig._ik_w[i]) if rig != null else 0.0) # na parede a mão fica onde agarra
+	if rig != null and fixed > 0.001:
 		var old: Vector3 = (body * (arm.position + (b * Vector3(0, -Pose.UPPER_ARM, 0) + b * fore * Vector3(0, -Pose.FOREARM, 0)))) * _u
-		hand = hand.lerp(old, float(rig._ik_w[i]))
+		hand = hand.lerp(old, fixed)
 		grip = 0.35
 	if _held[i] != null:
 		_grasp(r, i, rig, body)
@@ -362,6 +455,76 @@ var _front := 0.18 ## até onde vão a barriga e as costas desta pessoa (metros)
 var _back := 0.16
 const DOLL_FRONT := 0.18
 const DOLL_BACK := 0.165
+
+
+const AIRBORNE: Array[String] = preload("res://Scenes/power/power_poses.gd").AIRBORNE
+const DOLL_HEAD := 0.13 ## o raio da cabeça do boneco e, abaixo, meia largura e meia grossura do tronco dele, e do quadril ao ombro (unidades)
+const DOLL_TRUNK := Vector3(0.15, 0.295, 0.114)
+var _anchors: Dictionary = {} ## âncora -> nó que vai com o osso, na medida em que as peças do boneco cabem neste corpo
+var _crest: MeshInstance3D ## o cabelo que se ergue de uma forma de poder
+var _aura := Color(-1, 0, 0)
+
+
+## O nó em que uma peça feita para o boneco se prende neste corpo.
+func holder(anchor: String) -> Node3D:
+	if not _anchors.has(anchor):
+		var node := Node3D.new()
+		add_child(node)
+		_anchors[anchor] = node
+		_seat(anchor, node, fig.rig)
+	return _anchors[anchor]
+
+
+func _seat(anchor: String, node: Node3D, r: Rig) -> void:
+	var hs := r._scale[Rig.HEAD].x.x
+	var hips := r.at[Rig.PELVIS]
+	var top := (r.at[Rig.ARM_L] + r.at[Rig.ARM_R]) * 0.5
+	var trunk := Vector3(_wide / DOLL_TRUNK.x, hips.distance_to(top) / DOLL_TRUNK.y, (_front + _back) * 0.5 / DOLL_TRUNK.z)
+	var turn := r.turn[Rig.CHEST]
+	match anchor:
+		"head":
+			turn = r.turn[Rig.HEAD]
+			node.transform = Transform3D(turn * Basis.from_scale(Vector3(0.078, 0.118, 0.098) * hs / DOLL_HEAD), r.at[Rig.HEAD] + turn * Vector3(0, 0.105, 0.0) * hs)
+		"torso":
+			node.transform = Transform3D(turn * Basis.from_scale(trunk), hips.lerp(top, 0.34) + turn * Vector3(0, 0, (_front - _back) * 0.5))
+		"back":
+			trunk.x = r.at[Rig.ARM_L].distance_to(r.at[Rig.ARM_R]) * 0.5 / DOLL_TRUNK.x
+			node.transform = Transform3D(turn * Basis.from_scale(trunk), top + turn * Vector3(0, 0.02, -_back * 0.85))
+		"waist":
+			turn = r.turn[Rig.WAIST]
+			node.transform = Transform3D(turn * Basis.from_scale(trunk), hips.lerp(top, 0.2) + turn * Vector3(0, 0, (_front - _back) * 0.5))
+		_:
+			var left := anchor.ends_with("R") # o lado x positivo do corpo é o R das peças do boneco (`power_body._holder`)
+			var bone := (Rig.HAND_L if left else Rig.HAND_R) if anchor.begins_with("hand") else (Rig.FOOT_L if left else Rig.FOOT_R)
+			var fit := r._scale[Rig.FORE_L].x.length() if anchor.begins_with("hand") else r._scale[bone].x.length() * 1.15
+			node.transform = Transform3D(r.turn[bone] * Basis.from_scale(Vector3(0.9, 1.3, 0.9) * fit), r.at[bone])
+
+
+## O que está por cima do corpo neste quadro: a luz da roupa, da pele e do cabelo, as peças e o cabelo da forma. Tudo lido do boneco: quem o acende ou
+## enfeita, seja o que for, aparece aqui.
+func _dress_up(r: Rig) -> void:
+	for anchor in _anchors:
+		_seat(anchor, _anchors[anchor], r)
+	var lit: Color = a._shirt.emission
+	var hair: StandardMaterial3D = a._hair_mesh.material_override
+	lit = lit.srgb_to_linear()
+	lit.a = hair.emission_energy_multiplier if hair != null and hair.emission_enabled else 0.0
+	if lit != _aura:
+		_aura = lit
+		fig.mesh_node.set_instance_shader_parameter("aura", Vector4(lit.r, lit.g, lit.b, lit.a))
+	var raised: bool = a.power != null and not a.power.form.is_empty() and a.power.raises_hair()
+	if raised:
+		if _crest == null:
+			_crest = MeshInstance3D.new()
+			holder("head").add_child(_crest)
+		_crest.mesh = a._hair_mesh.mesh
+		_crest.material_override = a._hair_mesh.material_override
+		_crest.material_overlay = a._hair_mesh.material_overlay
+		_crest.rotation = a._hair_mesh.rotation
+		_crest.scale = a._hair_mesh.scale
+	elif _crest != null:
+		_crest.queue_free()
+		_crest = null
 
 
 ## Uma palma no referencial deste nó (metros).
@@ -500,10 +663,8 @@ func solids() -> Array:
 var _wide := 0.17
 
 
-## A largura e a grossura do tronco desta pessoa, da malha pronta (de pé).
-func _measure(built: Dictionary) -> void:
-	var r: Rig = fig.rig
-	var size := r._scale[Rig.CHEST].get_scale() if r._scale.size() > 0 else Vector3.ONE
+## A barriga, as costas e a largura do tronco no molde desta pessoa (de pé).
+static func _measure(built: Dictionary) -> Vector3:
 	var front := 0.0; var back := 0.0; var wide := 0.0
 	var points: PackedVector3Array = built.body.p
 	for k in range(0, points.size(), 3):
@@ -513,7 +674,7 @@ func _measure(built: Dictionary) -> void:
 			back = maxf(back, -p.z)
 			if p.y < 1.08:
 				wide = maxf(wide, absf(p.x))
-	_front = front * size.z; _back = back * size.z; _wide = wide * size.x
+	return Vector3(front, back, wide)
 
 
 const FEEL := {"joy": [0.85, 0.12, 0.25, 0.0, 0.0], "anger": [-0.55, 0.0, -0.35, 1.0, 0.0], "grief": [-0.75, 0.05, 0.35, 0.0, 1.0], "fear": [-0.30, 0.45, 0.9, 0.0, 0.7],

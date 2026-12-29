@@ -1,0 +1,317 @@
+extends "res://tests/test_base.gd"
+## #1188: o corpo novo acompanha tudo o que o jogo faz com o boneco: o tamanho na tela em qualquer câmera, a queda, a morte, a forma de poder, a
+## corrida que o olho não segue, o véu do pulo do tempo e o sono.
+
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
+const PoseLod := preload("res://Scenes/render/pose_lod.gd")
+const Rig := preload("res://Scenes/people/person_rig.gd")
+const PowerBody := preload("res://Scenes/power/power_body.gd")
+const Presentation := preload("res://Scenes/power/presentation.gd")
+const LyingPeople := preload("res://Scenes/render/lying_people.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const Fall := preload("res://Scenes/dev/fall_scene.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+
+const IDLE := 5
+const ADULT := {"stage": "Adult", "age": 30, "sex": "Female", "height_cm": 168, "profession_name": "Lavrador"}
+const FORM := {"id": "forma-do-teste", "scale": 1.3, "tint": "#40c080", "hair": {"color": "#ff00aa", "style": "spikes", "lift": 0.6, "glow": 1.0}, "eyes": "#00ffee",
+	"glow": {"color": "#11ddaa", "strength": 0.8}, "outfit": {"color": "#224466"}, "parts": [
+		{"shape": "cone", "anchor": "head", "at": [0.08, 0.10, 0.0], "size": [0.05, 0.2, 0.05], "color": "#ffffff", "mirror": true},
+		{"shape": "ring", "anchor": "handL", "size": [0.1, 0.06, 0.1], "mirror": true}, {"shape": "ring", "anchor": "footR", "size": [0.12, 0.06, 0.12]},
+		{"shape": "ring", "anchor": "waist", "size": [0.34, 0.06, 0.28]}, {"shape": "cape", "anchor": "back", "size": [0.4, 0.6, 0.1]}]}
+
+
+func _actor(id := 3, obs := ADULT) -> Node3D:
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(id, Vector2i.ZERO, IDLE, ActionLabels.new(), {})
+	actor.apply_observable(obs)
+	actor.set_detail(true)
+	actor.skin = PersonSkin.put_on(actor)
+	actor.skin.pinned = true
+	actor.advance(0.05)
+	return actor
+
+
+func _camera(at: Vector3, ortho := 0.0) -> Camera3D:
+	var cam := Camera3D.new()
+	tree.root.add_child(cam)
+	cam.global_position = at
+	cam.look_at(Vector3(0, 0.55, 0))
+	cam.far = 500.0
+	if ortho > 0.0:
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.size = ortho
+	cam.make_current()
+	return cam
+
+
+func _head_y(actor) -> float:
+	return (actor.skin.global_transform * actor.skin.fig.rig.at[Rig.HEAD]).y
+
+
+## A câmera isométrica nunca fica a menos de 80 unidades: a malha e o ritmo saem do tamanho na tela, não da distância.
+func test_the_isometric_view_up_close_shows_the_good_mesh_at_full_pace() -> void:
+	var cam := _camera(Vector3(0, 57, 57), 3.0)
+	var actor := _actor()
+	actor.skin.pinned = false
+	actor.skin.check()
+	check(actor.skin._pace == 0, "38%% da tela posa em todo quadro (%d ms)" % actor.skin._pace)
+	check(PersonSkin.level_for(actor.skin._seen_frac, -1) <= 1, "com a malha média ou a cheia (%.2f da tela)" % actor.skin._seen_frac)
+	cam.size = 60.0
+	actor.skin.check()
+	check(actor.skin._pace > 60 and PersonSkin.level_for(actor.skin._seen_frac, -1) == 3, "e de cima da vila a mínima, com menos poses")
+	actor.free()
+	cam.free()
+
+
+## De 7 a 9 unidades na terceira pessoa ainda se vê cada passo; o jogador e o escolhido, de qualquer tamanho.
+func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
+	for far in [2.0, 7.5, 8.0, 9.0, 14.0, 40.0]:
+		var cam := _camera(Vector3(0, 0.55, far))
+		cam.fov = 67.0
+		var actor := _actor()
+		actor.skin.pinned = false
+		actor.skin.check()
+		var lod := PoseLod.new()
+		lod.begin(cam, 16.0 / 9.0)
+		var frac: float = lod.screen_frac(actor.global_position, actor.scale.y)
+		check(absf(frac - actor.skin._seen_frac) < 0.12 * frac, "a mesma medida do ritmo da pose: %.3f e %.3f" % [frac, actor.skin._seen_frac])
+		if frac >= PoseLod.FULL_FRAC:
+			check(actor.skin.pace() == 0, "a %.1f unidades (%.3f da tela): %d ms entre poses" % [far, frac, actor.skin.pace()])
+		actor.skin._posed = -1000
+		actor.skin.follow()
+		var now: int = actor.skin._posed
+		check(actor.skin.waits(now + 1) == (frac < PoseLod.FULL_FRAC), "a %.0f unidades espera só quem é pequeno: %d ms" % [far, actor.skin._pace])
+		for case in ["driven", "is_self", "_selected"]:
+			actor.set(case, true)
+			check(not actor.skin.waits(now + 1), "%s a %.0f unidades não espera" % [case, far])
+			actor.set(case, false)
+		actor.free()
+		cam.free()
+
+
+## Derrubado, o corpo novo cai com o boneco.
+func test_who_falls_falls_with_the_new_body_too() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var actor = scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+	actor.skin = PersonSkin.put_on(actor)
+	actor.skin.pinned = true
+	for i in 10:
+		scene.frame()
+	var stood := _head_y(actor)
+	var path = scene.hit(1, Vector2(1, 0.0), 6.0, {})
+	var low := INF
+	while scene.clock < path.up - 100.0:
+		scene.frame()
+		if actor.loose != null and actor.loose.weight >= 1.0:
+			var doll: float = actor._head.global_position.y
+			low = minf(low, _head_y(actor))
+			check(absf(_head_y(actor) - doll) < 0.30, "a cabeça vai com a do boneco: %.2f e %.2f" % [_head_y(actor), doll])
+	check(stood > 0.8 and low < 0.35, "de pé %.2f, no chão %.2f" % [stood, low])
+	scene.free_all()
+
+
+## E quem morreu fica deitado, mesmo quando o corpo novo só fica pronto depois de ele assentar.
+func test_the_dead_lie_down_even_if_the_body_is_built_later() -> void:
+	for early in [true, false]:
+		var layer := Node3D.new()
+		tree.root.add_child(layer)
+		var lying := LyingPeople.new()
+		lying.layer = layer
+		var actor := _actor(9)
+		actor.reparent(layer)
+		if not early:
+			actor.skin.free()
+			actor.skin = null
+			actor.skin = PersonSkin.put_on(actor, false)
+			actor.skin.pinned = true
+		lying.take(9, {"at": Vector2(0.5, 0.5), "way": Vector2(1, 0), "building": -1}, actor)
+		for i in 400:
+			lying.step(1.0 / 60.0)
+		check(not lying.busy(), "assentou")
+		if not early:
+			actor.skin.refit(1, true)
+		check(_head_y(actor) < 0.35 and actor.skin.visible, "deitado no chão: cabeça a %.2f" % _head_y(actor))
+		check(actor.skin.fig.mesh_node.visibility_range_end > 0.0, "e de muito longe a placa o pula")
+		lying.clear()
+		layer.free()
+
+
+## A forma de poder inteira, do dado, no corpo que se vê: tamanho, pele, cabelo, olhos, roupa, luz, peças e a energia da troca.
+func test_a_power_form_shows_on_the_new_body() -> void:
+	var form: Dictionary = Presentation.parse({"forms": [FORM]}).forms["forma-do-teste"]
+	var actor := _actor()
+	var skin = actor.skin
+	var tall := _head_y(actor)
+	var before: Dictionary = skin.fig.form.paint
+	var body = PowerBody.new(actor)
+	actor.power = body
+	body.wear(form)
+	body.step(1.0 / 60.0)
+	check(skin.fig.mesh_node.material_overlay != null, "a energia da troca passa pelo corpo novo")
+	check(skin.due, "e o corpo se refaz")
+	skin.refit(0, true)
+	for i in 90:
+		body.step(1.0 / 60.0)
+		actor.advance(1.0 / 60.0)
+	var paint: Dictionary = skin.fig.form.paint
+	check(skin.fig.mesh_node.material_overlay == null, "que apaga no fim")
+	check(absf(_head_y(actor) / tall - 1.3) < 0.03, "cresceu 1,3 vez: %.2f" % (_head_y(actor) / tall))
+	eq(Color(paint.top_tone, 1.0), Color("#224466"), "a roupa do dado")
+	eq(Color(paint.eye_tone, 1.0), Color("#00ffee"), "o olho do dado")
+	check(paint.skin_tone.g > paint.skin_tone.r and before.skin_tone.g < before.skin_tone.r, "a pele tomou o tom")
+	check(absf(paint.hair_tone.h - Color("#ff00aa").h) < 0.03, "o cabelo do dado")
+	check(skin._aura.g > 0.05 and skin._aura.a > 0.1, "a roupa e o cabelo acendem: %s" % skin._aura)
+	check(skin._crest != null and skin._crest.mesh == actor._hair_mesh.mesh and skin.fig.form.cut == "", "o cabelo que se ergue no lugar do penteado")
+	eq(body._parts.size(), 7, "todas as peças")
+	var r: Rig = skin.fig.rig
+	for entry in body._parts:
+		var node: MeshInstance3D = entry[0]
+		check(skin.is_ancestor_of(node) and node.is_visible_in_tree() and node.layers == 1, "%s à vista" % entry[1].anchor)
+		var bone: int = {"head": Rig.HEAD, "hand": Rig.HAND_L, "foot": Rig.FOOT_L, "wais": Rig.PELVIS, "back": Rig.CHEST}[String(entry[1].anchor).left(4)]
+		var least := INF
+		for b in ([bone, bone + 6] if bone == Rig.HAND_L else ([bone, bone + 3] if bone == Rig.FOOT_L else [bone])):
+			least = minf(least, node.global_position.distance_to(skin.global_transform * r.at[b]))
+		check(least < 0.36, "%s junto do osso: %.2f" % [entry[1].anchor, least])
+	body.wear({})
+	check(skin.due, "sem a forma, outra vez")
+	skin.refit(0, true)
+	for i in 60:
+		body.step(1.0 / 60.0)
+		actor.advance(1.0 / 60.0)
+	check(skin.fig.form.paint.hash() == before.hash() and skin._crest == null and skin._aura == Color(0, 0, 0, 0), "volta sem resíduo")
+	actor.free()
+
+
+## Longe, na bolha e na primeira pessoa quem se desenha é o boneco: as peças da forma voltam para ele.
+func test_the_pieces_go_with_whoever_is_drawn() -> void:
+	var form: Dictionary = Presentation.parse({"forms": [FORM]}).forms["forma-do-teste"]
+	var actor := _actor()
+	actor.power = PowerBody.new(actor)
+	actor.power.wear(form, true)
+	check(actor.power._parts.all(func(e): return actor.skin.is_ancestor_of(e[0])), "no corpo novo")
+	actor.set_far(true)
+	check(actor.power._parts.all(func(e): return not actor.skin.is_ancestor_of(e[0])), "de longe, no boneco")
+	actor.set_far(false)
+	actor.advance(0.05)
+	check(actor.power._parts.all(func(e): return actor.skin.is_ancestor_of(e[0])), "de volta")
+	actor.free()
+
+
+## Rápido demais para o olho comum: some inteiro, e volta inteiro.
+func test_a_blurred_runner_is_not_seen_at_all() -> void:
+	var actor := _actor()
+	check(actor.skin.visible, "à vista")
+	actor.blurred = true
+	check(not actor.skin.visible, "correndo, some")
+	actor.advance(0.05)
+	check(not actor.skin.visible, "e a pose seguinte não o traz de volta")
+	actor.blurred = false
+	check(actor.skin.visible, "volta")
+	actor.free()
+
+
+## Quem voa sobe o que o motor manda, sem esticar a perna, e deitado no ar vai inteiro.
+func test_who_flies_goes_up_whole() -> void:
+	var actor := _actor()
+	var ground := _head_y(actor)
+	var stood: float = actor._head.global_position.y
+	var body = PowerBody.new(actor)
+	actor.power = body
+	body.lift = 2.0
+	body.strike_pose("hover")
+	for i in 60:
+		actor.advance(1.0 / 60.0)
+	var doll: float = actor._head.global_position.y
+	check(absf(_head_y(actor) - ground - (doll - stood)) < 0.25, "subiu com o boneco: %.2f e %.2f" % [_head_y(actor) - ground, doll - stood])
+	body.strike_pose("fly")
+	for i in 90:
+		actor.advance(1.0 / 60.0)
+	var r: Rig = actor.skin.fig.rig
+	var trunk := (r.at[Rig.NECK] - r.at[Rig.PELVIS]).normalized()
+	var legs := (r.at[Rig.PELVIS] - (r.at[Rig.FOOT_L] + r.at[Rig.FOOT_R]) * 0.5).normalized()
+	check(trunk.dot(legs) > 0.75, "as pernas seguem o tronco: %.2f" % trunk.dot(legs))
+	actor.free()
+
+
+## O véu do pulo do tempo apanha também o corpo que ficou pronto depois da lista de peças.
+func test_the_veil_fades_a_body_that_came_late() -> void:
+	var actor := _actor()
+	actor.skin.free()
+	actor.skin = null
+	actor.skin = PersonSkin.put_on(actor, false)
+	actor.skin.pinned = true
+	var veil := SkipVeil.new()
+	actor.veil = veil
+	veil._fade(actor, 0.5)
+	actor.skin.refit(1, true)
+	check(actor.skin.fig.mesh_node.transparency > 0.4, "nasce esmaecido: %.2f" % actor.skin.fig.mesh_node.transparency)
+	veil._fade(actor, 1.0)
+	check(actor.skin.fig.mesh_node.transparency == 0.0, "e volta inteiro")
+	actor.free()
+
+
+## Quem se deita tira o chapéu; quem se levanta o põe.
+func test_nobody_sleeps_with_the_hat_on() -> void:
+	var actor := _actor(4, {"stage": "Adult", "age": 40, "sex": "Male", "height_cm": 172, "profession_name": "Lavrador"})
+	if actor._hat == null:
+		actor._set_hat("straw")
+		actor.skin.refit(0, true)
+		actor.advance(0.05)
+	check(actor.skin.fig.form.hat != "", "de chapéu")
+	actor.skin.due = false
+	actor.set_use_motion("sleep")
+	actor.advance(0.05)
+	check(actor.skin.due, "deitado, o corpo se refaz")
+	actor.skin.refit(0, true)
+	eq(actor.skin.fig.form.hat, "", "sem chapéu")
+	actor.free()
+
+
+## Sujar ou desbotar a roupa só muda a cor: a malha não se refaz.
+func test_dirt_and_wear_do_not_rebuild_the_mesh() -> void:
+	var actor := _actor()
+	actor.apply_outfit({"kind": "work", "color": "#3366aa", "dirt": 10, "condition": 100})
+	actor.skin.refit(0, true)
+	var mesh: Mesh = actor.skin.fig.mesh_node.mesh
+	var tone: Color = actor.skin.fig.form.paint.top_tone
+	actor.apply_outfit({"kind": "work", "color": "#3366aa", "dirt": 80, "condition": 40})
+	actor.skin.refit(0)
+	check(actor.skin._job < 0 and actor.skin.fig.mesh_node.mesh == mesh, "a mesma malha")
+	check(actor.skin.fig.form.paint.top_tone != tone, "outra cor: %s" % actor.skin.fig.form.paint.top_tone)
+	actor.free()
+
+
+## Uma rua inteira que entra na tela: uma pessoa montada por vez, a maior na frente.
+func test_a_street_that_comes_into_view_is_built_one_by_one() -> void:
+	var cam := _camera(Vector3(0, 1.0, 6.0))
+	var all := []
+	for i in 6:
+		var actor := NpcActor.new()
+		tree.root.add_child(actor)
+		actor.setup(20 + i, Vector2i.ZERO, IDLE, ActionLabels.new(), {})
+		actor.apply_observable(ADULT)
+		actor.global_position = Vector3(i - 3, 0, -i * 1.5)
+		all.append(actor)
+	var most := 0
+	var order := []
+	for f in 600:
+		for actor in all:
+			actor.skin.check() if actor.skin.fig == null else actor.skin.follow()
+		await tree.process_frame
+		most = maxi(most, all.filter(func(a): return a.skin._job >= 0).size())
+		for a in all:
+			if a.skin.fig != null and not order.has(a.npc_id):
+				order.append(a.npc_id)
+		if order.size() == all.size():
+			break
+	eq(order.size(), all.size(), "todos ficaram prontos")
+	check(most == 1, "uma montagem por vez: %d" % most)
+	check(order.find(20) <= 2, "o de perto não fica para o fim: %s" % [order])
+	for actor in all:
+		actor.free()
+	cam.free()

@@ -1770,6 +1770,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		powers.step(delta, clock.tick * 3600000.0)
 	if lying != null and lying.busy():
 		lying.step(delta * NpcActor.world_share)
+	if lying != null and not lying.bodies.is_empty():
+		lying.look()
 	if streaks != null and streaks.busy():
 		streaks.step(clock.tick * 3600.0)
 	var share: float = NpcActor.world_share
