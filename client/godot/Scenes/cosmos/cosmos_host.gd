@@ -106,6 +106,32 @@ func ui_theme() -> Theme:
 	return app._ui.theme if app._ui != null else null
 
 
+## #1376: a mão do zoom é a do mapa: um gesto só não atravessa duas escalas, venha de onde vier.
+func zoom_feel() -> RefCounted:
+	return app.rig.feel
+
+
+## #1376: em que corpo o personagem está. O motor roda um mundo por vez e quem vive nele está no corpo dele; no dia em que o estado disser o
+## corpo de cada pessoa (#1377), muda só aqui.
+func stands_on(universe: Dictionary) -> Dictionary:
+	return {"universe": universe.id, "system": universe.system, "body": universe.body}
+
+
+## E em que corpo fica a casa dele.
+func house_on(universe: Dictionary) -> Dictionary:
+	return stands_on(universe)
+
+
+## Há um personagem nas mãos do jogador, ou ele só observa?
+func has_character() -> bool:
+	return app.player_hud != null and app.player_hud.is_active
+
+
+## Uma janela do jogo está aberta por cima?
+func busy() -> bool:
+	return app.modal != null and app.modal.active
+
+
 func world_name() -> String:
 	return _title
 
@@ -187,6 +213,7 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 		_take_sound()
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
+		app.rig.let_go()
 		if app.help_label != null: # a vista tem a própria linha de ajuda no mesmo lugar
 			_help = app.help_label.visible
 			app.help_label.visible = false
@@ -276,6 +303,7 @@ func release_map() -> void:
 	_give_sound_back()
 	app.rig.set_process(true)
 	app.rig.set_process_unhandled_input(true)
+	app.rig.let_go() # o que foi solto lá em cima o mapa não viu
 	if app.help_label != null:
 		app.help_label.visible = _help
 	app.rig.zoom_size = _zoom
