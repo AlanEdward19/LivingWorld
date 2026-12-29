@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 

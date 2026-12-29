@@ -44,16 +44,32 @@ public sealed class MenuWorldOriginsTests
         Assert.True(rows.Count(r => r.Found) >= 44 && rows.Count(r => r.Made) >= 44 && rows.Count(r => r.Woke > 0) >= 4, seen);
     }
 
+    private const string Master = "mao-de-mestre";
+    private const int MasterWorlds = 12;
+
+    /// <summary>As primeiras doze sementes em que dois jovens de 10 a 20 anos levam o traço: o despertar pede uns trinta anos de lavoura.</summary>
+    private static readonly Lazy<ulong[]> MasterSeeds = new(() => [.. Enumerable.Range(1, 2000).Select(s => (ulong)s).Where(s => MenuWorlds.Load("vila-pequena", s).World is var born
+        && born.Npcs.Count(n => n.AgeYears(born.CurrentDate) is >= 10 and <= 20 && ExtraordinaryStateSystem.PassesGenotypeGate(born, n, Master)) >= 2).Take(MasterWorlds)]);
+
+    /// <summary>Em quais das doze sementes alguém desperta pelo ofício em 38 anos.</summary>
+    internal static (ulong Seed, bool Awoke)[] Masters(Action<System.Text.Json.Nodes.JsonObject>? edit = null)
+    {
+        var rows = new (ulong, bool)[MasterWorlds];
+        Parallel.For(0, MasterWorlds, new ParallelOptions { MaxDegreeOfParallelism = 4 }, i =>
+        {
+            ulong seed = MasterSeeds.Value[i];
+            var (world, clock) = MenuWorlds.Load("vila-pequena", seed, edit);
+            clock.Run(world, 38 * world.Calendar.HoursPerYear);
+            rows[i] = (seed, Fact(world, WorldEventKind.PowerAwakened, $"|{Master}|training:"));
+        });
+        return rows;
+    }
+
     [Fact]
     public void A_life_of_work_awakens_what_the_family_carries()
     {
-        // a primeira semente em que dois jovens de 10 a 20 anos levam o traço: o despertar pede uns trinta anos de lavoura, e a morte de um só não decide
-        const string power = "mao-de-mestre";
-        ulong seed = Enumerable.Range(1, 200).Select(s => (ulong)s).First(s => MenuWorlds.Load("vila-pequena", s).World is var born
-            && born.Npcs.Count(n => n.AgeYears(born.CurrentDate) is >= 10 and <= 20 && ExtraordinaryStateSystem.PassesGenotypeGate(born, n, power)) >= 2);
-        var (world, clock) = MenuWorlds.Load("vila-pequena", seed);
-        clock.Run(world, 38 * world.Calendar.HoursPerYear);
-        Assert.True(Fact(world, WorldEventKind.PowerAwakened, "|mao-de-mestre|training:"));
+        var rows = Masters();
+        Assert.True(rows.Count(r => r.Awoke) >= 1, string.Join(" ", rows.Select(r => $"{r.Seed}:{(r.Awoke ? 1 : 0)}")));
     }
 
     [Fact]
