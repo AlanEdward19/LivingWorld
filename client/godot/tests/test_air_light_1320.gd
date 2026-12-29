@@ -98,10 +98,12 @@ func test_the_nearest_lamps_light_for_real_and_only_at_night() -> void:
 				return light.light_energy
 		return 0.0
 	var had := 0.0
-	for k in 41: # a vista chega perto dele de meio em meio passo
-		var has: float = lit.call(k * 0.5)
-		check(absf(has - had) < Street.ENERGY * 0.45, "trocar de lampião não estala: %.2f -> %.2f" % [had, has])
+	for k in 81: # a vista chega perto dele andando
+		var has: float = lit.call(k * 0.25)
+		check(absf(has - had) < Street.ENERGY * 0.25, "trocar de lampião não estala: %.2f -> %.2f" % [had, has])
 		had = has
+	for k in 5: # e para debaixo dele por meio segundo
+		had = lit.call(20.0)
 	check(had > Street.ENERGY * 0.95, "e debaixo dele a luz é inteira")
 	street.step(Vector3(38, 0, 0), 0.8)
 	eq(street.lights.size(), Street.COUNT[1], "a vista andou: as mesmas luzes")
@@ -111,6 +113,32 @@ func test_the_nearest_lamps_light_for_real_and_only_at_night() -> void:
 	street.step(Vector3(38, 0, 0), 0.8)
 	check(not street.visible, "desligada nas Opções")
 	Levels.restore({})
+	street.free()
+	glow.free()
+
+
+func test_lamps_at_the_same_distance_keep_three_lit() -> void:
+	Levels.restore({})
+	var glow := LampGlow.new()
+	glow.posts = LampPosts.new()
+	for id in 4: # os quatro cantos de um cruzamento
+		glow.posts._lamps[id] = PackedVector2Array([Vector2(3, 0).rotated(id * PI * 0.5)])
+	glow.in_city = true
+	glow.set_level(1.0)
+	var street := Street.new()
+	street.glow = glow
+	street.step(Vector3.ZERO, 0.0)
+	var first: Array = street.lights.map(func(light: OmniLight3D) -> Vector3: return light.position)
+	for at: Vector3 in [Vector3.ZERO, Vector3(0.3, 0, 0.3), Vector3(-0.3, 0, 0.3), Vector3(0.3, 0, -0.3), Vector3.ZERO]:
+		for tick in 3:
+			street.step(at * 0.99 + Vector3(0, tick, 0), 0.0)
+		check(street.lights.all(func(light: OmniLight3D) -> bool: return light.visible and is_equal_approx(light.light_energy, Street.ENERGY)), "no meio do cruzamento as três seguem inteiras")
+	eq(street.lights.map(func(light: OmniLight3D) -> Vector3: return light.position), first, "e nenhuma troca de canto por um passo")
+	glow.posts._lamps.erase(0)
+	glow.posts.lamps_moved = true
+	street.step(Vector3.ZERO, 0.0)
+	for light in street.lights:
+		check(light.position.x < 2.9 or not light.visible, "o poste que saiu não ilumina")
 	street.free()
 	glow.free()
 

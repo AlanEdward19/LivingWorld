@@ -67,6 +67,16 @@ func test_there_is_a_mirror_only_with_high_water_and_a_real_lake_in_view() -> vo
 	check(water.mirror != null and water.mirror.active, "na alta, com o lago à vista")
 	eq(water.mirror.camera.cull_mask & Mirror.HIDDEN_LAYER, 0, "o espelho não vê rua nem água")
 	eq(water.mesh_instance.layers, Mirror.HIDDEN_LAYER, "a água fica na camada escondida")
+	const HEAD := preload("res://Scenes/camera_rig.gd").OWN_HEAD_LAYER
+	eye.cull_mask &= ~HEAD
+	water.reflect(eye, around)
+	check(water.mirror.camera.cull_mask & HEAD != 0 and eye.cull_mask & HEAD == 0, "a 1ª pessoa não vê a própria cabeça, o espelho vê")
+	eye.projection = Camera3D.PROJECTION_ORTHOGONAL
+	eye.size = 17.0
+	water.reflect(eye, around)
+	check(water.mirror.camera.projection == eye.projection and water.mirror.camera.size == eye.size, "na isométrica o espelho também é paralelo")
+	check("PROJECTION_MATRIX[3][3] > 0.5 ? -INV_VIEW_MATRIX[2].xyz" in water.mesh_instance.material_override.shader.code, "e a água segue raios paralelos")
+	eye.projection = Camera3D.PROJECTION_PERSPECTIVE
 	eye.look_at(Vector3(6, 6, 40))
 	water.reflect(eye, around)
 	check(not water.mirror.active, "sem lago na tela, não desenha")

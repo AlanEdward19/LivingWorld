@@ -13,8 +13,10 @@ const BULB_Y := 0.9
 const ENERGY := 0.85
 const COLOR := Color("ffb066")
 const DUSK := Vector2(0.80, 0.98) ## a falta de luz no céu (sol baixo, inverno, nuvem pesada) em que a luz de verdade começa a subir e está cheia; antes disso só a mancha pintada
-const FADE := 4.0 ## o mais longe dos escolhidos some aos poucos nesta folga até o seguinte: trocar de lampião não estala
-const STEP := 0.3 ## a vista anda isto antes de uma nova escolha
+const RISE := 0.2 ## da luz inteira, a cada passo (10 por segundo): trocar de lampião leva meio segundo para cada lado e não estala
+const HOLD := 0.8 ## a folga que segura o lampião já escolhido
+const JUMP := 12.0 ## a vista que salta isto (outra rua, outra pessoa) já chega com as luzes no lugar
+const STEP := 0.5 ## a vista anda isto antes de uma nova escolha
 const HALO := 1.5 ## diâmetro do halo (unidades)
 
 var glow ## `lamp_glow.gd`: a noite, os postes e a casa aberta
@@ -25,30 +27,26 @@ var _around := Vector3.INF
 var _night := 0.0
 var _dark := -1.0 ## `gloom` da última leitura; sem ela, a noite da mancha pintada
 var _spots := PackedVector3Array()
-var _share := PackedFloat32Array() ## quanto de cada luz, pela folga até o primeiro lampião que ficou de fora
+var _share := PackedFloat32Array() ## quanto de cada luz já acendeu (0 a 1)
+var _wanted := PackedVector3Array()
+var _easing := false
+var _count := 0
 
 
 func _init() -> void:
 	name = "StreetLights"
 
 
-## Os `count` pontos de `from` mais perto de `at`. Pura.
-static func nearest(from: PackedVector3Array, at: Vector3, count: int) -> PackedVector3Array:
+## Os `count` pontos de `from` mais perto de `at` no plano; quem está em `held` ganha a folga `HOLD`, e empate fica com a ordem dos postes. Pura.
+static func nearest(from: PackedVector3Array, at: Vector3, count: int, held := PackedVector3Array()) -> PackedVector3Array:
+	var far := PackedFloat32Array()
+	for spot in from:
+		far.append(Vector2(spot.x - at.x, spot.z - at.z).length() - (HOLD if held.find(spot) >= 0 else 0.0))
 	var order := range(from.size())
-	order.sort_custom(func(a: int, b: int) -> bool: return from[a].distance_squared_to(at) < from[b].distance_squared_to(at))
+	order.sort_custom(func(a: int, b: int) -> bool: return far[a] < far[b] if far[a] != far[b] else a < b)
 	var out := PackedVector3Array()
 	for i in mini(count, order.size()):
 		out.append(from[order[i]])
-	return out
-
-
-## A parte de cada um dos `count` primeiros de `near` (do mais perto ao mais longe): inteira, e zero na distância do seguinte. Pura.
-static func shares(near: PackedVector3Array, at: Vector3, count: int) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	var far := func(spot: Vector3) -> float: return Vector2(spot.x - at.x, spot.z - at.z).length() # no plano: a altura da lâmpada não conta
-	var edge: float = far.call(near[count]) if near.size() > count else INF
-	for i in mini(count, near.size()):
-		out.append(smoothstep(0.0, FADE, edge - far.call(near[i])) if edge < INF else 1.0)
 	return out
 
 
@@ -76,38 +74,65 @@ func step(at: Vector3, air: float, dark := -1.0) -> void:
 			visible = false
 			_around = Vector3.INF
 		return
-	var moved: bool = at.distance_to(_around) > STEP or not visible or glow.posts.lamps_moved
+	var moved: bool = at.distance_to(_around) > STEP or not visible or glow.posts.lamps_moved or count != _count
+	var fresh := not visible or at.distance_to(_around) > JUMP
 	visible = true
 	if moved:
 		_around = at
-		var near := nearest(bulbs(), at, count + 1)
-		_share = shares(near, at, count)
-		_place(near.slice(0, count))
-	if moved or not is_equal_approx(night, _night) or absf(air - haze) > 0.02:
+		_count = count
+		_choose(at, count, fresh)
+	if moved or _easing or not is_equal_approx(night, _night) or absf(air - haze) > 0.02:
 		_night = night
 		haze = air
-		for i in _spots.size():
-			lights[i].light_energy = ENERGY * night * _share[i]
-			lights[i].visible = _share[i] > 0.02
+		_ease()
 		_shine()
 
 
-func _place(spots: PackedVector3Array) -> void:
-	_spots = spots
-	while lights.size() < spots.size():
+## Os `count` lampiões que devem iluminar. Quem já ilumina leva a vantagem `HOLD`: a meia distância entre dois, e num cruzamento com vários
+## iguais, ninguém fica trocando. `fresh`: a vista saltou ou a rua acabou de acender, e as luzes já nascem no lugar.
+func _choose(at: Vector3, count: int, fresh: bool) -> void:
+	var all := bulbs()
+	while lights.size() < count:
 		var light := OmniLight3D.new()
 		light.light_color = COLOR
 		light.omni_attenuation = 1.3
 		light.shadow_enabled = false
 		light.light_specular = 0.4
 		light.light_volumetric_fog_energy = 2.0
+		light.visible = false
 		add_child(light)
 		lights.append(light)
+		_spots.append(Vector3.INF)
+		_share.append(0.0)
 	for i in lights.size():
-		lights[i].visible = i < spots.size()
 		lights[i].omni_range = RANGES[Levels.of("lamps")]
-		if i < spots.size():
-			lights[i].position = spots[i]
+		if fresh or i >= count or all.find(_spots[i]) < 0: # o poste que saiu apaga na hora
+			_spots[i] = Vector3.INF
+			_share[i] = 0.0
+	_wanted = nearest(all, at, count, _spots)
+	if fresh:
+		for i in _wanted.size():
+			_spots[i] = _wanted[i]
+			_share[i] = 1.0
+
+
+## Um passo da troca: a luz que saiu da escolha apaga aos poucos, muda de lampião só depois de apagada e acende aos poucos no novo.
+func _ease() -> void:
+	var waiting: Array[Vector3] = []
+	for spot in _wanted:
+		if _spots.find(spot) < 0:
+			waiting.append(spot)
+	_easing = false
+	for i in lights.size():
+		if _share[i] <= 0.0 and _wanted.find(_spots[i]) < 0:
+			_spots[i] = waiting.pop_front() if not waiting.is_empty() else Vector3.INF
+		var goal := 1.0 if _spots[i] != Vector3.INF and _wanted.find(_spots[i]) >= 0 else 0.0
+		_share[i] = move_toward(_share[i], goal, RISE)
+		_easing = _easing or _share[i] != goal or (goal == 0.0 and not waiting.is_empty())
+		lights[i].visible = _share[i] > 0.0
+		if lights[i].visible:
+			lights[i].position = _spots[i]
+			lights[i].light_energy = ENERGY * _night * _share[i]
 
 
 func _shine() -> void:
@@ -129,9 +154,9 @@ func _shine() -> void:
 	if not on:
 		return
 	(halo.multimesh.mesh as QuadMesh).material.albedo_color = Color(COLOR, 0.3 * haze * _night)
-	halo.multimesh.instance_count = _spots.size()
-	for i in _spots.size():
-		halo.multimesh.set_instance_transform(i, Transform3D(Basis(), _spots[i]))
+	halo.multimesh.instance_count = _wanted.size()
+	for i in _wanted.size():
+		halo.multimesh.set_instance_transform(i, Transform3D(Basis(), _wanted[i]))
 
 
 static func _halo_material() -> StandardMaterial3D:
