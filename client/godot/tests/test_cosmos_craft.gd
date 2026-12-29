@@ -200,10 +200,7 @@ func test_who_gives_up_leaves_both_the_fall_and_the_town() -> void:
 			_run(v, 3.0)
 			check(v.camera.level > from + 0.2, "e nada a puxa de volta")
 		else:
-			var key := InputEventKey.new()
-			key.keycode = KEY_ESCAPE
-			key.pressed = true
-			v._key(key)
+			v.back() # #1376: o Esc chega aqui por `Shortcuts`
 			check(await _to_the_ground(v), "Esc volta para casa")
 		eq([v.host.called, v.host.settled, v.host.aimed, v.to_city, v.tracking], [["c1", ""], 0, Vector2i(-1, -1), "", {}], way)
 		await _drop(v)
