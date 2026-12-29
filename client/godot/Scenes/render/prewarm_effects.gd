@@ -4,6 +4,7 @@ extends RefCounted
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const Leaf := preload("res://Scenes/render/leaf_material.gd")
+const Bark := preload("res://Scenes/render/bark_material.gd")
 const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Cover := preload("res://Scenes/render/ground_cover.gd")
 const Footprints := preload("res://Scenes/render/footprints.gd")
@@ -23,11 +24,18 @@ static func steps(holder: Node3D) -> Array[Callable]:
 		var water := Water.new()
 		_piece(holder, PlaneMesh.new(), water._water_material({}))
 		water.free())
+	if Levels.on("trees"): # cada malha leva uns milissegundos para nascer: todas no primeiro quadro na mata eram um tranco de 0,1 s
+		for make: Callable in [Shapes.fir, Shapes.broad.bind(0), Shapes.broad.bind(1)]:
+			out.append(func(): _piece(holder, make.call(), Leaf.make(true)))
+		for boughs: bool in [false, true]:
+			out.append(func(): _piece(holder, Shapes.trunk(boughs), Bark.make()))
+		for make: Callable in [Shapes.fir.bind(true), Shapes.broad.bind(0, true), Shapes.broad.bind(1, true)]:
+			out.append(func(): _piece(holder, make.call(), Leaf.make()))
 	if Levels.on("cover"):
 		out.append(func():
 			var cover := Cover.new()
 			cover.material.set_shader_parameter("center", holder.global_position)
-			for mesh: Mesh in [Cover.tuft(), Cover.bit()]:
+			for mesh: Mesh in [Cover.tuft(), Cover.bit(), Cover.fern(), Cover.bush(), Cover.reed(), Cover.stone()]:
 				holder.add_child(cover._multi(mesh, [[Transform3D(), Color.GREEN, Color.GREEN, 1.0]]))
 			cover.free())
 		out.append(func():

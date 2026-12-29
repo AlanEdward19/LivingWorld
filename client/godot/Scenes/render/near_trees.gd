@@ -14,7 +14,7 @@ const MIDDLE := [0.0, 60.0, 140.0] ## além delas, a copa média (os maços sem 
 const MIDDLE_MOST := [0, 260, 900] ## contadas as de perto
 const MOVE := 1.5
 const MIDDLE_MOVE := 6.0
-const SECTORS := 3 ## fatias em volta da vista: a placa pula inteiras as que estão atrás do olho; mais fatias eram mais desenhos (0,1 ms de processador dentro de casa)
+const SECTORS := 3 ## fatias em volta da vista: a placa pula inteiras as que estão atrás do olho; com 6 eram 20 desenhos a mais dentro de casa
 const ZOOM_MAX := 34.0 ## a vista alta demais: todas longe
 
 var scenery ## `scenery.gd`
