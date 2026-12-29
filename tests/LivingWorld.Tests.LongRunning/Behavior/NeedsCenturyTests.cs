@@ -3,7 +3,7 @@ using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Tests.LongRunning.Behavior;
 
-/// <summary>#147: a vila de código com as seis necessidades dos mundos do menu. O século (20 seeds × 100 anos, cerca de 15 min em 4 núcleos livres) roda pelo nome: suíte <c>mind-century</c> do
+/// <summary>#147: a vila de código com as seis necessidades dos mundos do menu. O século (20 seeds × 100 anos, 52 min num runner da CI) roda pelo nome: suíte <c>mind-century</c> do
 /// <c>ci.yml</c>, ou <c>LW_MIND_CENTURY=needs bash scripts/verify.sh --nightly --only mind-century</c>. A noite roda os primeiros dez anos de quatro delas. As
 /// variáveis do controle e dos números: <see cref="VillageSpan"/>.</summary>
 [Trait("Category", "Heavy")]

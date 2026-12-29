@@ -7,6 +7,7 @@
 #                   e PR cuja base ($BASE_REF) não é a main: o verde dela continua valendo quando a base vira main, então vale pelo todo
 #   unit, integration, client   partes de cada suíte, em JSON
 #   world   true se a mudança pode mudar o mundo (compara os hashes com os da main)
+# Em stderr, um aviso (nunca reprova) quando a PR muda uma regra que só a mind-century confere por cem anos.
 #   suites  suítes pesadas, `,a,b,`: na noite todas; no disparo manual, as pedidas. As de BY_NAME só pelo nome: nem a noite, nem `tudo`
 # `ci-scope.sh --client-readers` imprime o filtro das classes do .NET que leem client/.
 set -euo pipefail
@@ -33,7 +34,7 @@ kind_of() { # docs, client ou all, por caminho; na dúvida, all
 parts() { seq -s, 1 "$1" | sed 's/.*/[&]/'; }
 
 EVENT="${1:?uso: ci-scope.sh <evento> [suítes] < caminhos}"; ASKED="${2:-}"
-scope=docs; world=false; seen=0
+scope=docs; world=false; seen=0; century=""
 if [ "$EVENT" = pull_request ]; then
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -41,13 +42,17 @@ if [ "$EVENT" = pull_request ]; then
     [ "$kind" = docs ] || echo "ci-scope: $kind por $path" >&2
     case "$kind" in all) scope=all;; client) [ "$scope" = all ] || scope=client;; esac
     case "$path" in src/*|scenarios/*|Directory.Build.props|NuGet.config) world=true;; esac
+    case "$path" in # as regras da mind-century: necessidades, vontades e a rotina do ano
+      src/LivingWorld.*/Behavior/Needs/*|src/LivingWorld.*/Cognition/Aspirations/*|src/LivingWorld.Domain/Behavior/LivingRhythmRules.cs|src/LivingWorld.Domain/Behavior/SocialCalendar.cs) century="${century:-$path}";;
+    esac
   done
+  [ -z "$century" ] || echo "::warning title=mind-century::$century muda uma regra que a noite só confere por dez anos. Rode a suíte dos séculos nesta branch: gh workflow run ci.yml --ref <ramo> -f suites=mind-century" >&2
 fi
 [ "$seen" -gt 0 ] && [ "${BASE_REF:-}" = main ] || scope=all
 
 # As suítes que existem saem do próprio ci.yml: uma nova na matriz da noite já pode ser pedida.
 KNOWN="$(sed -nE 's/^ *- \{.*suite: *([A-Za-z0-9_-]+).*/\1/p' .github/workflows/ci.yml | uniq | tr '\n' ' ')century reference"
-BY_NAME="mind-century" # três séculos de quase uma hora cada um (#147, #148, #149): quando a regra deles muda
+BY_NAME="mind-century" # três séculos de 52, 33 e 52 min (#147, #148, #149): quando a regra deles muda
 suites=""
 case "$EVENT:$ASKED" in
   schedule:*|workflow_dispatch:tudo) suites="$KNOWN";;

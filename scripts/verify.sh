@@ -116,7 +116,7 @@ if [ "$MODE" = "--nightly" ]; then
   else
     start reference test.sh --project longrunning --no-build --heavy --filter "Baseline=Reference"
   fi
-  # #147, #148, #149: a vila com cada regra da mente por 100 anos, 20 seeds: quase uma hora cada uma. LW_MIND_CENTURY=needs|aspirations|routine roda só
+  # #147, #148, #149: a vila com cada regra da mente por 100 anos, 20 seeds: num runner, needs 52 min, aspirations 33 e routine 52. LW_MIND_CENTURY=needs|aspirations|routine roda só
   # uma (na CI, um runner por regra). Os dez primeiros anos de quatro seeds ficam no `heavy`, toda noite.
   if [ "$ONLY" = mind-century ]; then
     case "${LW_MIND_CENTURY:-}" in

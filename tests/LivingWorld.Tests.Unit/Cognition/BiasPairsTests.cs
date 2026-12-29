@@ -178,12 +178,12 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
     private const int Seeds = 20;
     private static readonly BiasRules Default = BiasRules.Default;
 
-    private void AtLeast18(string what, int[] ok, IEnumerable<string> numbers)
+    private void AtLeastNineInTen(string what, int[] ok, IEnumerable<string> numbers)
     {
-        string line = $"{what}: {ok.Sum()}/{Seeds} — {string.Join(" ", numbers)}";
+        string line = $"{what}: {ok.Sum()}/{ok.Length} — {string.Join(" ", numbers)}";
         output.WriteLine(line);
         if (Environment.GetEnvironmentVariable("LW_PAIRS_OUT") is { Length: > 0 } file) lock (Gate) File.AppendAllText(file, line + "\n"); // os números para o PR
-        Assert.True(ok.Sum() >= 18, line);
+        Assert.True(10 * ok.Sum() >= 9 * ok.Length, line);
     }
 
     private static readonly Lock Gate = new();
@@ -204,8 +204,8 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         {
             static IEnumerable<(double Savings, double Pantry)> Kept(IEnumerable<Lived[]> groups) => groups.Select(g => (g.Average(l => l.Savings), g.Average(l => l.Pantry)));
             var pairs = Kept(Decades(Default with { FutureDiscountShift = 0.3 })).Zip(Kept(Usual.Value), (hasty, usual) => (Hasty: hasty, Usual: usual)).ToList();
-            AtLeast18("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Savings < p.Usual.Savings ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Savings:F0}<{p.Usual.Savings:F0}"));
-            AtLeast18("comida em casa por pessoa, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Pantry < p.Usual.Pantry ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Pantry:F2}<{p.Usual.Pantry:F2}"));
+            AtLeastNineInTen("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Savings < p.Usual.Savings ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Savings:F0}<{p.Usual.Savings:F0}"));
+            AtLeastNineInTen("comida em casa por pessoa, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Pantry < p.Usual.Pantry ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Pantry:F2}<{p.Usual.Pantry:F2}"));
         }
 
         /// <summary>A diferença entre as vidas balança muito de uma vila para outra: cada par é a média de quatro vilas, as mesmas nos dois braços.</summary>
@@ -215,7 +215,7 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         {
             static IEnumerable<double> Apart(IEnumerable<Lived[]> groups) => groups.Select(g => g.Average(l => l.Apart));
             var pairs = Apart(Usual.Value).Zip(Apart(Decades(BiasRules.Disabled)), (on, off) => (On: on, Off: off)).ToList();
-            AtLeast18("diferença entre as vidas de uma vila (média de quatro), com e sem vieses", [.. pairs.Select(p => p.On > p.Off ? 1 : 0)], pairs.Select(p => $"{p.On:F3}>{p.Off:F3}"));
+            AtLeastNineInTen("diferença entre as vidas de uma vila (média de quatro), com e sem vieses", [.. pairs.Select(p => p.On > p.Off ? 1 : 0)], pairs.Select(p => $"{p.On:F3}>{p.Off:F3}"));
         }
     }
 
@@ -228,24 +228,29 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         public void Who_fears_loss_more_opens_fewer_shops()
         {
             var pairs = ParallelSeeds.Map(1, Seeds, s => (Bold: Opened(s, 1), Wary: Opened(s, 4.5)));
-            AtLeast18($"negócios abertos em {4 * Villages} vilas, aversão maior x menor", [.. pairs.Select(p => p.Wary < p.Bold ? 1 : 0)], pairs.Select(p => $"{p.Wary}<{p.Bold}"));
+            AtLeastNineInTen($"negócios abertos em {4 * Villages} vilas, aversão maior x menor", [.. pairs.Select(p => p.Wary < p.Bold ? 1 : 0)], pairs.Select(p => $"{p.Wary}<{p.Bold}"));
         }
     }
 
-    /// <summary>Quem empresta.</summary>
-    public class Lending(ITestOutputHelper output) : BiasPairsTests(output)
+    /// <summary>Quem empresta. Empréstimo é raro: cada par soma dez vilas de dez anos, e os vinte pares passavam de 50 min num runner. São duas metades, cada uma com nove
+    /// de dez: mais duro que dezoito de vinte.</summary>
+    public abstract class Lending(ITestOutputHelper output, int half) : BiasPairsTests(output)
     {
-        /// <summary>Empréstimo é raro: cada par soma dez vilas de dez anos.</summary>
         [Fact]
         [Trait("Category", "Scenario")]
         public void Who_fears_loss_more_lends_less()
         {
-            const int Group = 10;
-            int[] Loans(double aversion) => [.. ParallelSeeds.Map(1, Seeds * Group, s => Live(s, Default with { LossAversion = aversion }).Loans).Chunk(Group).Select(g => g.Sum())];
+            const int Group = 10, Half = Seeds / 2 * Group;
+            int[] Loans(double aversion) =>
+                [.. ParallelSeeds.Map((ulong)(half * Half + 1), (ulong)((half + 1) * Half), s => Live(s, Default with { LossAversion = aversion }).Loans).Chunk(Group).Select(g => g.Sum())];
             int[] bold = Loans(1), wary = Loans(4.5);
-            AtLeast18("empréstimos em dez vilas, aversão maior x menor", [.. wary.Zip(bold, (a, b) => a < b ? 1 : 0)], wary.Zip(bold, (a, b) => $"{a}<{b}"));
+            AtLeastNineInTen("empréstimos em dez vilas, aversão maior x menor", [.. wary.Zip(bold, (a, b) => a < b ? 1 : 0)], wary.Zip(bold, (a, b) => $"{a}<{b}"));
         }
     }
+
+    public class LendingFirstHalf(ITestOutputHelper output) : Lending(output, 0);
+
+    public class LendingLastHalf(ITestOutputHelper output) : Lending(output, 1);
 
     /// <summary>Quem imita quem.</summary>
     public class Imitation(ITestOutputHelper output) : BiasPairsTests(output)
@@ -255,7 +260,7 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         public void Imitation_concentrates_adoption_among_people_close_to_each_other()
         {
             var pairs = ParallelSeeds.Map(1, Seeds, s => (On: Adoption(s, Default.PeerWeight), Off: Adoption(s, 0)));
-            AtLeast18("próximos que já tinham a peça, a mais que a vila (pontos), com e sem imitação", [.. pairs.Select(p => p.On.Lift > p.Off.Lift ? 1 : 0)],
+            AtLeastNineInTen("próximos que já tinham a peça, a mais que a vila (pontos), com e sem imitação", [.. pairs.Select(p => p.On.Lift > p.Off.Lift ? 1 : 0)],
                 pairs.Select(p => $"{100 * p.On.Lift:F1}>{100 * p.Off.Lift:F1}"));
         }
     }

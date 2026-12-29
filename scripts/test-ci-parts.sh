@@ -88,6 +88,12 @@ ok "toda suíte da matriz da noite pode ser pedida" "$(suites workflow_dispatch 
 ok "a noite roda cada suíte sem consultar a lista" "$(grep 'needs.scope.outputs.suites' $CI | grep -v "',mind-century,'" | grep -vc "github.event_name == 'schedule' ||")" 0
 ok "o século da mente se pede pelo nome" "$(suites workflow_dispatch mind-century,heavy)" ",mind-century,heavy,"
 ok "e só pelo nome: nem a noite, nem tudo, nem pesadas" "$(for a in 'schedule' 'workflow_dispatch tudo' 'workflow_dispatch pesadas'; do suites $a; done | grep -c mind-century)" 0
+asks() { printf '%s\n' "$@" | bash scripts/ci-scope.sh pull_request 2>&1 >/dev/null | grep -c '^::warning title=mind-century::'; }
+ok "PR que muda a regra dele ganha um aviso só" "$(asks src/LivingWorld.Domain/Behavior/Needs/NeedCatalog.cs src/LivingWorld.Simulation/Cognition/Aspirations/Aspirations.cs src/LivingWorld.Domain/Behavior/SocialCalendar.cs)" 1
+for path in src/LivingWorld.Simulation/Behavior/Needs/Customs.cs src/LivingWorld.Domain/Cognition/Aspirations/AspirationCatalog.cs src/LivingWorld.Domain/Behavior/LivingRhythmRules.cs; do
+  ok "aviso por $path, que existe" "$(asks "$path")$([ -f "$path" ] && echo existe)" 1existe; done
+ok "PR de outra coisa não ganha aviso" "$(asks src/LivingWorld.Domain/Behavior/ActionCatalog.cs)" 0
+ok "o aviso não reprova" "$(printf 'src/LivingWorld.Domain/Behavior/SocialCalendar.cs\n' | bash scripts/ci-scope.sh pull_request >/dev/null 2>&1; echo $?)" 0
 ok "e o job dele existe, uma regra por runner" "$(grep -cE "^    if: contains\(needs.scope.outputs.suites, ',mind-century,'\)|rule: \[needs, aspirations, routine\]" $CI)" 2
 
 # Quem no .NET lê o cliente está na lista, e todo .md lido por teste faz rodar tudo.
