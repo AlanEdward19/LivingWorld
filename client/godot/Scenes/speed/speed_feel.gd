@@ -54,6 +54,8 @@ var _pace_was := 0.0
 var _punch := 0.0
 var _step_was := 0
 var _head := Vector2(0.5, 0.45) ## o ponto da tela para onde o corpo vai
+var _worn = null ## o corpo que está com a pose da corrida
+var _thaw := 0.0 ## s: acabou a pausa e o corpo ainda não voltou a andar
 var _filter: AudioEffectLowPassFilter
 var _pitch: AudioEffectPitchShift
 static var _noise: AudioStreamWAV
@@ -72,6 +74,8 @@ static func attach(app) -> void:
 	detach(app)
 	app.player_hud.scale_heard = func(scale: float, at_ms: float) -> void: _changed(app, scale, at_ms)
 	var npcs = app.world_view.npcs
+	if not looks.is_empty(): # os sons ficam prontos antes do primeiro arranque
+		Trail.Sound.prepare()
 	npcs.streaks_wanted = func() -> void:
 		npcs.streaks = Streaks.new(app.world_view)
 		npcs.streaks.settings = app.settings
@@ -81,6 +85,8 @@ static func attach(app) -> void:
 static func detach(app) -> void:
 	if app.speed_feel != null:
 		app.speed_feel.undo()
+	if app.world_view == null or not is_instance_valid(app.world_view):
+		return
 	var npcs = app.world_view.npcs
 	if npcs != null and npcs.streaks != null:
 		npcs.streaks.clear()
@@ -144,7 +150,9 @@ func step(delta: float) -> void:
 	if absf(share - target) < 0.004:
 		share = target
 	NpcActor.world_share = share
-	_world_s += delta * share
+	var stopped := NpcActor.frozen
+	var moment := 0.0 if stopped else delta ## em pausa, a tela segura tudo como estava: não é freada
+	_world_s += moment * share
 	for entry in _particles:
 		if is_instance_valid(entry[0]):
 			entry[0].speed_scale = entry[1] * share
@@ -152,12 +160,19 @@ func step(delta: float) -> void:
 	if share < 1.0 and water != null and water.material != null:
 		water.lag += delta * (1.0 - share)
 		water.material.set_shader_parameter("lag", water.lag)
-	_measure(delta)
-	_pass_by(delta)
-	_air(delta)
+	if stopped:
+		_thaw = 0.3
+	else:
+		_thaw = maxf(0.0, _thaw - delta)
+		_measure(delta)
+	_pass_by(moment)
+	_air(moment)
 	_camera(delta)
 	_limits(delta)
 	_sound()
+	for one: AudioStreamPlayer in [wind, breath]:
+		if one != null and one.stream_paused != stopped:
+			one.stream_paused = stopped
 	_poll += delta
 	if target < 1.0 and _poll >= POLL_S and app.clock_panel != null:
 		_poll = 0.0
@@ -167,15 +182,30 @@ func step(delta: float) -> void:
 		undo()
 
 
+## O relógio de quem joga a 2× ou 3×: o corpo anda mais na tela, não corre mais no mundo.
+func _quick() -> float:
+	return maxf(app.player_hud.clock_pace(), 0.01) if app.player_hud != null else 1.0
+
+
+## O corpo que quem joga deixou (outra pessoa, ninguém) volta a ficar em pé.
+func _unbend() -> void:
+	if is_instance_valid(_worn) and _worn._rig != null:
+		_worn._rig.rush = 0.0
+		_worn._rig.bank = 0.0
+	_worn = null
+
+
 func _measure(delta: float) -> void:
 	var actor = body()
 	var now := 0.0
 	if actor != null:
 		if _last != Vector3.INF and _last.distance_to(actor.position) < 6.0:
-			now = Vector2(actor.position.x - _last.x, actor.position.z - _last.z).length() / Grid.units(1.0) / delta / maxf(share, 0.01)
+			now = Vector2(actor.position.x - _last.x, actor.position.z - _last.z).length() / Grid.units(1.0) / delta / maxf(share * _quick(), 0.01)
 		_last = actor.position
 	else:
 		_last = Vector3.INF
+	if _thaw > 0.0 and now < 0.1 and app.player_hud.run_mps > 0.0:
+		return
 	pace = lerpf(pace, now, 1.0 - exp(-10.0 * delta))
 	weight = smoothstep(FAST_MPS, FULL_MPS, pace)
 
@@ -189,6 +219,12 @@ func _pass_by(delta: float) -> void:
 		trail.reparent(app.world_view)
 		trail.let_go()
 		trail = null
+	if not is_same(_worn, actor):
+		_unbend()
+		_worn = actor
+		_slowing = 0.0
+		_pace_was = 0.0
+		_heading = actor.rotation.y if actor != null else 0.0
 	if actor == null:
 		return
 	if trail == null:
@@ -196,7 +232,8 @@ func _pass_by(delta: float) -> void:
 		trail.shadowing = true
 		trail.world = app.world_view
 		root.add_child(trail)
-	var falling := (_pace_was - pace) / maxf(delta * maxf(share, 0.01), 0.001) # m/s² de mundo
+	var world_dt := delta * share * _quick()
+	var falling := (_pace_was - pace) / maxf(maxf(delta, 0.0001) * maxf(share, 0.01) * _quick(), 0.001) # m/s² de mundo
 	_pace_was = pace
 	_slowing = lerpf(_slowing, clampf((falling - 12.0) / 40.0, 0.0, 1.0) if pace > 1.5 and weight < 0.98 else 0.0, 1.0 - exp(-16.0 * delta))
 	trail.calm = app.settings != null and app.settings.reduce_flash
@@ -204,13 +241,13 @@ func _pass_by(delta: float) -> void:
 	if app.world_view.weather != null:
 		trail.set_day(app.world_view.weather.glow)
 	trail.fed = fed
-	trail.follow(delta * share, pace > FAST_MPS * 0.75, _slowing)
+	trail.follow(world_dt, pace > FAST_MPS * 0.75, _slowing, delta)
 	var now := int(floor(trail.step))
 	if now > _step_was:
 		_punch = 1.0
 	_step_was = now
 	_punch = maxf(0.0, _punch - delta / PUNCH_S)
-	if actor._rig != null:
+	if actor._rig != null and delta > 0.0:
 		var rush := clampf(trail.step / 3.0, 0.0, 1.0)
 		actor._rig.rush = lerpf(rush * lerpf(0.55, 1.0, fed), -0.9, _slowing) # na freada o corpo se joga para trás; com fome, não se deita mais na corrida
 		var turned := angle_difference(_heading, actor.rotation.y) / delta
@@ -273,7 +310,7 @@ func _build_hunger() -> void:
 	warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	warning.offset_bottom = -170
+	warning.offset_bottom = -192 # acima do medidor
 	warning.add_theme_font_size_override("font_size", 22)
 	warning.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	warning.add_theme_constant_override("outline_size", 7)
@@ -324,7 +361,7 @@ func _camera(delta: float) -> void:
 	var turned := angle_difference(_yaw, rig.view_yaw) / delta
 	_yaw = rig.view_yaw
 	rig.speed_fov = FOV * how_much + 9.0 * _punch * _punch * how_much
-	rig.speed_near = how_much * (1.0 - 1.5 * sin(_punch * PI) * float(_punch > 0.0))
+	rig.speed_near = how_much * (1.0 - sin(_punch * PI) * float(_punch > 0.0)) # nunca abaixo de zero: mais longe que o braço, a câmera entraria na parede
 	rig.speed_lean = lerpf(rig.speed_lean, clampf(turned * 0.03, -LEAN, LEAN) * how_much, 1.0 - exp(-6.0 * delta))
 	if how_much <= 0.0 and absf(rig.speed_lean) < 0.0005:
 		rig.speed_lean = 0.0
@@ -354,21 +391,19 @@ func undo() -> void:
 	for entry in _particles:
 		if is_instance_valid(entry[0]):
 			entry[0].speed_scale = entry[1]
-	rain.give_back(app.world_view.weather)
-	if trail != null: # o risco da freada e a poeira ficam no mundo depois que a tela volta ao normal
+	if is_instance_valid(app.world_view) and is_instance_valid(rain):
+		rain.give_back(app.world_view.weather)
+	if is_instance_valid(trail): # o risco da freada e a poeira ficam no mundo depois que a tela volta ao normal
 		if is_instance_valid(app.world_view) and app.world_view.is_inside_tree():
 			trail.reparent(app.world_view)
 			trail.let_go()
 		trail = null
-	var actor = body()
-	if actor != null and actor._rig != null:
-		actor._rig.rush = 0.0
-		actor._rig.bank = 0.0
-	if app.rig != null:
+	_unbend()
+	if is_instance_valid(app.rig):
 		app.rig.speed_fov = 0.0
 		app.rig.speed_near = 0.0
 		app.rig.speed_lean = 0.0
-	if app.feedback != null:
+	if is_instance_valid(app.feedback):
 		app.feedback.near_bus = ""
 	var bus := AudioServer.get_bus_index("SFX")
 	if bus >= 0 and _filter != null:

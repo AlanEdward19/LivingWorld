@@ -74,6 +74,13 @@ static func shift(at: Vector3, way_mps: Vector3, ear: Vector3) -> float:
 	return SOUND_MPS / (SOUND_MPS - clampf(coming * 2.0, -SOUND_MPS * 0.8, SOUND_MPS * 0.5)) # o dobro do real: a 28 m/s o ouvido quase não perceberia
 
 
+## O mundo em pausa: o que soava fica suspenso.
+func hold(on: bool) -> void:
+	if _rush.stream_paused != on:
+		_rush.stream_paused = on
+		_hit.stream_paused = on
+
+
 func hush() -> void:
 	_rush.stop()
 

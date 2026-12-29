@@ -4,6 +4,12 @@ extends RefCounted
 
 const Trail := preload("res://Scenes/speed/speed_trail.gd")
 const Gusts := preload("res://Scenes/speed/speed_gusts.gd")
+const Marks := preload("res://Scenes/speed/speed_marks.gd")
+const Rain := preload("res://Scenes/speed/speed_rain.gd")
+const LINES := preload("res://shaders/speed/screen.gdshader")
+const SKIN := preload("res://shaders/speed/body_skin.gdshader")
+
+static var _screen: ShaderMaterial ## o da tela não é de malha: fica guardado aqui
 
 
 static func steps(holder: Node3D) -> Array[Callable]:
@@ -13,7 +19,24 @@ static func steps(holder: Node3D) -> Array[Callable]:
 	out.append(func() -> void: _show(holder, _of(Trail.WAKE), Trail._strips()))
 	out.append(func() -> void: _show(holder, _of(Trail.DEBRIS), QuadMesh.new()))
 	out.append(func() -> void: _show(holder, _of(Trail.BURST), Trail._rings()))
+	out.append(func() -> void: _show(holder, _of(SKIN), BoxMesh.new()))
+	out.append(func() -> void: _show(holder, _of(Marks.SHADER), Marks.shape()))
+	out.append(func() -> void: _show(holder, _of(Rain.shader()), QuadMesh.new()))
+	out.append(func() -> void: _lines(holder))
 	return out
+
+
+## As linhas da tela, num canto de dois pontos e sem força: só para a placa conhecer o desenho.
+static func _lines(holder: Node3D) -> void:
+	_screen = _of(LINES)
+	var layer := CanvasLayer.new()
+	layer.layer = 1
+	var dot := ColorRect.new()
+	dot.size = Vector2(2, 2)
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.material = _screen
+	layer.add_child(dot)
+	holder.add_child(layer)
 
 
 static func _of(shader: Shader) -> ShaderMaterial:

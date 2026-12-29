@@ -2,6 +2,9 @@ extends RefCounted
 ## #1361: a pessoa inteira num instante, numa malha só, com as cores dela por vértice: o que o borrão estica e o que fica para trás. Lê o que está desenhado
 ## (roupa, forma de poder, o que leva no colo ou na mão), por isso serve a qualquer corpo feito de peças.
 
+static var _read: Dictionary = {} ## as malhas já lidas da placa, comuns a todos os corredores: [id da malha, superfície] -> arrays
+const KEPT := 400
+
 const MOST := 24000 ## pontos: além disto (roupa muito detalhada) as peças que faltam ficam de fora
 
 
@@ -32,6 +35,28 @@ static func instant(actor) -> Dictionary:
 	var rest := _bake(all.get_children(), home, false)
 	all.free()
 	return {"body": body, "at": home * body.transform, "rest": rest}
+
+
+## O que ele tem no corpo agora, num número: muda quando pega algo ou alguém, ou troca de roupa.
+static func sign_of(actor) -> int:
+	var seen := []
+	var next: Array = [actor._body] + actor._legs
+	if actor._rig != null and actor._rig._pelvis != null:
+		next.append(actor._rig._pelvis)
+	if skinned(actor):
+		next.append_array(actor.skin.get_children() if actor.skin is Node else [])
+	var roots := next.size()
+	while not next.is_empty():
+		var node: Node = next.pop_front()
+		roots -= 1
+		if not node is Node3D or (not node.visible and roots < 0):
+			continue
+		if node is MeshInstance3D and node.mesh != null:
+			seen.append(node.mesh.get_instance_id())
+			var paint: Material = node.material_override
+			seen.append(paint.get_instance_id() if paint != null else 0)
+		next.append_array(node.get_children())
+	return hash(seen)
 
 
 static func _bake(roots: Array, home: Transform3D, placed := true, parts := {}) -> ArrayMesh:
@@ -65,10 +90,12 @@ static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, n
 			var tint: Variant = _tint(material)
 			if tint == null:
 				continue
-			var key := [node.mesh, s]
-			if not parts.has(key):
-				parts[key] = node.mesh.surface_get_arrays(s)
-			var from: Array = parts[key]
+			var key := [node.mesh.get_instance_id(), s]
+			if not _read.has(key):
+				if _read.size() >= KEPT:
+					_read.clear()
+				_read[key] = node.mesh.surface_get_arrays(s)
+			var from: Array = _read[key]
 			var base := points.size()
 			var own: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
 			points.append_array(into * own)

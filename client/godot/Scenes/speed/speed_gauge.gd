@@ -16,8 +16,8 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	offset_left = -WIDE / 2.0
 	offset_right = WIDE / 2.0
-	offset_top = -160.0
-	offset_bottom = -132.0
+	offset_top = -184.0 # acima dos avisos compactos do jogo (`app.gd`, até 150 da base)
+	offset_bottom = -156.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

@@ -14,7 +14,8 @@ uniform float tall = 1.1;
 uniform float width = 0.05;
 uniform float jag = 0.5; // o quanto a fita quebra
 uniform float density = 0.6; // descargas
-uniform float beat = 14.0; // vezes por segundo que a descarga muda de caminho
+uniform float beats = 0.0; // quantas vezes as fitas e a descarga já mudaram de caminho
+uniform float apart = 7.0; // cada uma na sua hora; 0 = todas juntas (menos mudanças por segundo)
 uniform float power = 1.0;
 uniform float bright = 1.0;
 uniform float day = 0.0; // de dia o brilho também tapa um pouco o fundo: só luz somada não se vê no claro
@@ -55,7 +56,7 @@ void vertex() {
 	along = UV.x;
 	float top = float(count - 1);
 	float k = UV.x * top;
-	float beat_now = floor(now * beat + seed * 7.0);
+	float beat_now = floor(beats + seed * apart);
 	if (kind == 1.0) {
 		k = top * mix(0.15, 0.92, hash(seed * 311.0 + beat_now)); // salta de um ponto do caminho, não do corpo
 	}

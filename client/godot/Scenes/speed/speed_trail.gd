@@ -28,6 +28,9 @@ const SKID_S := 4.0
 const BURST_S := 0.3 ## segundos de quem olha, não do mundo: com ele quase parado, o anel taparia o chão
 const BOLTS := 8
 const SMOOTH := 14.0
+const BEATS := 14.0 ## por segundo de mundo
+const CALM_BEATS := 2.5 ## «Reduzir clarões»: por segundo de quem olha, e o rastro inteiro muda junto
+const SIGN_S := 0.4
 
 var look: Look
 var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
@@ -59,6 +62,10 @@ var _walked := 0.0
 var _last := Vector3.INF
 var _echo_from := 0.0
 var _clock := 0.0
+var _beats := 0.0 ## quantas vezes as fitas e as descargas já mudaram de caminho
+var _sign := 0 ## o que ele vestia e levava quando as imagens foram tiradas
+var _sign_seen := 0
+var _signed_at := 0.0
 var _way := Vector3.FORWARD
 var _wake: MeshInstance3D
 var _debris: MultiMeshInstance3D
@@ -104,15 +111,18 @@ func let_go() -> void:
 
 
 func _process(delta: float) -> void:
-	follow(delta * NpcActor.world_share, false)
+	follow(0.0 if NpcActor.frozen else delta * NpcActor.world_share, false)
 	if done():
 		queue_free()
 
 
 ## Um quadro. `dt`: segundos de mundo; `on`: corre muito agora; `braking`: 0..1 o quanto freia.
-func follow(dt: float, on: bool, braking := 0.0) -> void:
+func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `seen_dt`: segundos de quem olha
 	_clock += dt
-	_burst_age += dt / maxf(NpcActor.world_share, 0.01)
+	var watched := seen_dt if not is_nan(seen_dt) else dt / maxf(NpcActor.world_share, 0.01)
+	_burst_age += watched
+	_beats += minf(dt * BEATS, watched * CALM_BEATS) if calm else dt * BEATS
+	sound.hold(NpcActor.frozen)
 	var there: bool = _actor != null and is_instance_valid(_actor) and _actor.is_inside_tree()
 	if there and dt > 0.0:
 		var at: Vector3 = _actor.position
@@ -135,7 +145,8 @@ func follow(dt: float, on: bool, braking := 0.0) -> void:
 			_catch_pose()
 		if world != null and Gusts.on and (on or braking > 0.02 or world.has_node("SpeedGusts")):
 			Gusts.of(world).run(_actor, mps, on and step >= 1.0, _way * ((braking * 1.1 - _force() * (1.0 - braking)) if on or braking > 0.0 else 0.0))
-		sound.follow(at, _way * mps, _force() * fed if on else 0.0, braking)
+		if not NpcActor.frozen: # suspenso, o som diz que não toca: aqui ele recomeçaria
+			sound.follow(at, _way * mps, _force() * fed if on else 0.0, braking)
 	_forget()
 	_draw_shapes(on and there)
 	_draw_wake(there and (on or braking > 0.0))
@@ -176,7 +187,7 @@ func _where() -> Transform3D:
 ## O arranque e cada degrau novo estouram o ar.
 func _steps(at: Vector3) -> void:
 	var now := int(floor(step))
-	if now > _burst_step and _burst_age > 0.12:
+	if now > _burst_step and _burst_age > (0.36 if calm else 0.12):
 		_burst_age = 0.0
 		_burst.position = at
 		_burst.rotation.y = atan2(_way.x, _way.z)
@@ -190,6 +201,14 @@ func _steps(at: Vector3) -> void:
 
 ## Guarda a passada em alguns instantes: feito uma vez por corrida, um por quadro.
 func _catch_pose() -> void:
+	if _clock - _signed_at > SIGN_S:
+		_signed_at = _clock
+		var now := Body.sign_of(_actor)
+		if now != _sign and (_sign == 0 or now == _sign_seen): # dois olhares iguais: um piscar não conta
+			if _sign != 0: # pegou alguém no colo, trocou de roupa: as imagens são outras
+				_drop_poses()
+			_sign = now
+		_sign_seen = now
 	if _poses.size() >= POSES or _clock - _pose_at < 0.03:
 		return
 	var rig = _actor._rig
@@ -207,6 +226,16 @@ func _catch_pose() -> void:
 	var mesh := Body.of(_actor, _parts)
 	if mesh != null:
 		_poses.append(_pile(mesh))
+
+
+func _drop_poses() -> void:
+	_poses.clear()
+	_echoes.clear()
+	_figures.clear()
+	_parts.clear()
+	_next_pose = 0
+	for node in _shapes.get_children():
+		node.queue_free()
 
 
 ## Um instante da passada desenhado várias vezes: [MultiMesh, contagem deste quadro, corpo de osso ou nulo].
@@ -338,8 +367,9 @@ func _draw_wake(live: bool) -> void:
 	m.set_shader_parameter("marks", marks)
 	m.set_shader_parameter("count", count)
 	m.set_shader_parameter("now", _clock)
-	m.set_shader_parameter("beat", 5.0 if calm else 14.0)
-	var cough := 1.0 if fed >= 1.0 else clampf(0.25 + 0.75 * fed + 0.5 * sin(_clock * 9.0) * sin(_clock * 23.0) * (1.0 - fed), 0.0, 1.0) # falha como motor sem combustível
+	m.set_shader_parameter("beats", _beats)
+	m.set_shader_parameter("apart", 0.0 if calm else 7.0)
+	var cough := 1.0 if fed >= 1.0 else lerpf(0.4, 1.0, fed) if calm else clampf(0.25 + 0.75 * fed + 0.5 * sin(_clock * 9.0) * sin(_clock * 23.0) * (1.0 - fed), 0.0, 1.0) # falha como motor sem combustível
 	m.set_shader_parameter("power", look.intensity * (0.45 + 0.55 * lines) * cough)
 	m.set_shader_parameter("bright", 0.55 if calm else 1.0)
 	m.set_shader_parameter("density", look.discharge * clampf(step - 1.0, 0.0, 1.0) * lerpf(0.25, 1.0, fed))

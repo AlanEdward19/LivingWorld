@@ -437,6 +437,7 @@ func note_home_food(sheet: Dictionary) -> void:
 		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
 
 
+const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -684,6 +685,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 
 func _exit_tree() -> void:
+	SpeedFeel.detach(self) # #1361: a escala do mundo e o som abafado de quem corria não vão para o próximo mundo
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
 		cosmos.shutdown()
@@ -2131,11 +2133,11 @@ func set_player_mode(on: bool) -> void:
 		player_hud.offset_right = -316
 		player_hud.offset_top = 60
 	toasts.compact = on
-	if on:
+	if on: # #1361: o medidor da corrida (`speed_gauge.gd`) fica logo acima deles
 		toasts.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		toasts.offset_left = -260
 		toasts.offset_right = 260
-		toasts.offset_top = -150
+		toasts.offset_top = COMPACT_TOASTS_TOP
 		toasts.offset_bottom = -62 # #246: acima das duas linhas de teclas (antes -40: o aviso sentava em cima delas)
 	else:
 		toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)

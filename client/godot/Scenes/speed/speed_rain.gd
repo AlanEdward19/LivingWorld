@@ -72,11 +72,15 @@ var moved := Vector3.ZERO ## quanto a gota já andou no tempo do mundo
 var _material := ShaderMaterial.new()
 
 
-func _init() -> void:
+static func shader() -> Shader:
 	if _shader == null:
 		_shader = Shader.new()
 		_shader.code = SHADER
-	_material.shader = _shader
+	return _shader
+
+
+func _init() -> void:
+	_material.shader = shader()
 	_material.set_shader_parameter("box", BOX)
 	top_level = true
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

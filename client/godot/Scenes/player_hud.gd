@@ -2083,9 +2083,14 @@ func _search_over() -> void:
 		sync_pose()
 
 
-func _time_scale() -> float:
+## #1361: quanto o relógio de quem joga anda por segundo real, fora a escala de quem corre.
+func clock_pace() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
-	return base * world_scale * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
+	return base * float(maxi(1, speed_now()))
+
+
+func _time_scale() -> float:
+	return clock_pace() * world_scale # #260: com 2× ou 3× o mundo anda mais por segundo real
 
 
 ## O ritmo do relógio do motor (`hours_per_second` do status): quanto do mundo passa por segundo real agora. O mundo acelera para a
