@@ -105,10 +105,18 @@ func _keep_scale() -> void:
 	_scale_before = [Grid.cell_meters, Grid.floor_meters, Grid.trees]
 
 
+## A escala é estática: sem isto, o teste que parava num erro dobrava o andar das casas dos seguintes.
+func after() -> void:
+	_restore_scale()
+
+
 func _restore_scale() -> void:
+	if _scale_before.is_empty():
+		return
 	Grid.cell_meters = _scale_before[0]
 	Grid.floor_meters = _scale_before[1]
 	Grid.trees = _scale_before[2]
+	_scale_before = []
 
 
 ## As pessoas que uma copa (não recortada) tapa na vista da câmera: o raio da câmera (paralelo, ortográfica) até o meio do corpo passa
