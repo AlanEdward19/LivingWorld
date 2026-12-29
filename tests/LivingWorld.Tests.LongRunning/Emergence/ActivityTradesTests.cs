@@ -16,10 +16,10 @@ public class ActivityTradesTests
 {
     private const int Seeds = 12;
 
-    /// <summary>Doze mundos por braço, seis anos (a obra) ou dez (a pesca). Medido em 20 sementes: a pesca nasceu em 18, a obra em 8 e, sem a causa,
-    /// nenhuma das duas em nenhuma. O mínimo fica abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
+    /// <summary>Doze mundos por braço, seis anos (a obra) ou dez (a pesca). Medido: a pesca nasceu em 12 de 12 sementes, sem fazenda nova em nenhum
+    /// dos braços, a obra em 8 de 20 e, sem a causa, nenhuma das duas em nenhuma. O mínimo fica abaixo da taxa medida, porque qualquer mudança do motor sorteia mundos novos; o controle é que não admite exceção.</summary>
     [Theory]
-    [InlineData(TradeActivity.Fishing, 10, 120, 6)]
+    [InlineData(TradeActivity.Fishing, 10, 120, 9)]
     [InlineData(TradeActivity.SiteWork, 16, 72, 2)]
     public void Work_without_a_place_becomes_a_trade_where_it_feeds_people_for_years_and_never_without_its_cause(string activity, int farmJobs, int months, int least)
     {
@@ -52,6 +52,8 @@ public class ActivityTradesTests
         if (!works)
         {
             MoveToTheShore(root);
+            // nos dois braços, a cidade não ergue fazenda (a receita 11, a única com lugar de trabalho): a nova absorve quem pescaria (5 de 12 com ela)
+            root["BuildingRecipes"]!.AsObject().Remove("11");
             // o passo de verdade (1,4 m/s em células de 1,5 m), como nos mundos do menu: no mapa padrão três células custam quatro horas
             foreach (string weight in new[] { "Base", "AltitudeWeight" }) root["CostWeights"]![weight] = WorldScale.CellMeters / 1.4 / 3600;
         }
