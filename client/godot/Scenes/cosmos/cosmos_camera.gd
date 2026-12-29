@@ -5,9 +5,12 @@ extends RefCounted
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const ZoomFeel := preload("res://Scenes/zoom_feel.gd")
 
 const REACH := 10.0 ## unidades da cena entre a câmera e o foco, em toda escala
-const WHEEL := 0.075 ## nível por clique da roda
+const HAND_DECADES := 3.0 ## #1376: a altura não muda mais que isto por segundo (log10) com o zoom na mão do jogador
+const HAND_SPEED := 0.6 ## nem o nível: a cena gira devagar enquanto se procura
+const HAND_ACCEL := 3.5 ## como `ACCEL`, mais que EASE × HAND_SPEED
 const EASE := 5.0 ## por segundo
 const AT_SWITCH := 0.0012 ## só troca de foco parado na altura em que a troca não se vê
 const LAST_SPEED := 0.008 ## níveis por segundo no fim: o resto da chegada não se arrasta
@@ -73,10 +76,62 @@ func floor_level() -> float:
 	return low if model.on_home_body() else BODY_FLOOR
 
 
+## `clicks` de uma vez, sem a aceleração do giro nem as paradas entre escalas (essas são da vista: `cosmos_view.zoom`).
 func zoom(clicks: float) -> void:
+	zoom_to(model.scale.stepped(wanted(), clicks * log(ZoomFeel.STEP) / log(10.0)))
+
+
+## `toward` ({universe, system, body}): para onde se aproxima. O passo é o de sempre; o foco só troca quando a descida passa pelo nível em que a
+## troca não se vê (`switch_level`), sem ir até lá e voltar.
+func zoom_to(to: float, toward := {}) -> void:
+	aim = toward
 	route = {}
 	follow_level = false
-	goal = clampf(goal + clicks * WHEEL, floor_level(), Scale.MULTIVERSE)
+	_hand = true
+	goal = clampf(to, floor_level(), Scale.MULTIVERSE)
+	if (goal - level) * _speed < 0.0: # a inércia de uma viagem não leva para o lado contrário do que a mão pediu
+		_speed = 0.0
+
+
+## Em que nível se troca o foco de agora por `to`, sem que a imagem mude (ADR-0074, 6).
+func switch_level(to: Dictionary) -> float:
+	if to.universe != model.universe_id:
+		return Scale.MULTIVERSE
+	return Scale.STARS if to.system != model.system_id else Scale.SYSTEM
+
+
+## A descida da mão chega a `next`: passando pelo nível da troca, para nele, troca e segue até a mesma altura pedida, agora na escala do alvo.
+func _reach(next: float) -> float:
+	var at := switch_level(aim)
+	if next > at or goal >= at:
+		return next
+	if aim.universe == model.data.universe.id and not model.data.systems.has(aim.system):
+		if model.data.gave_up(aim.system):
+			aim = {}
+			return next
+		if need_system.is_valid():
+			need_system.call(aim.system)
+		_speed = 0.0
+		return at # o sistema ainda vem do servidor
+	var asked: float = model.real_height(model.scale.height(goal), goal)
+	level = at
+	_switch(aim.universe, aim.system, aim.body)
+	aim = {}
+	var low_end := floor_level()
+	var high := at
+	for _i in 30:
+		var mid := (low_end + high) * 0.5
+		if model.real_height(model.scale.height(mid), mid) < asked:
+			low_end = mid
+		else:
+			high = mid
+	goal = high
+	return at
+
+
+## De onde o próximo passo do zoom conta: a altura já pedida ou, quando quem leva a vista é uma viagem ou a nave seguida, a de agora.
+func wanted() -> float:
+	return goal if route.is_empty() and not (follow.is_valid() and follow_level) else level
 
 
 func orbit(delta: Vector2) -> void:
@@ -87,12 +142,15 @@ func orbit(delta: Vector2) -> void:
 ## Passa a enquadrar, junto do corpo em foco, o que `where` diz; a vista desce sozinha conforme os dois se aproximam.
 func keep_with(where: Callable) -> void:
 	route = {}
+	aim = {}
 	follow = where
 	follow_level = true
 
 
 func travel(to: Dictionary) -> void:
 	follow = Callable()
+	_hand = false
+	aim = {}
 	route = {"universe": to.get("universe", model.universe_id), "system": to.get("system", model.system_id), "body": to.get("body", ""), "level": float(to.level)}
 
 
@@ -158,6 +216,8 @@ func _switch(universe: String, system: String, body: String) -> void:
 		_pan_t = 0.0
 
 
+var aim := {} ## #1376: o que estava sob o ponteiro ao aproximar; vira o foco quando a descida passa pelo nível da troca
+var _hand := false ## a altura pedida veio da mão do jogador, não de uma viagem
 var _speed := 0.0 ## níveis por segundo
 var _t_ms := 0.0
 var _hour := 12.0
@@ -169,10 +229,14 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	model.settle(delta)
 	_step_route()
 	_step_follow(delta)
-	var top := minf(MAX_SPEED, MAX_DECADES / maxf(model.scale.steepness(level), 0.01))
+	var top := minf(HAND_SPEED if _hand else MAX_SPEED, (HAND_DECADES if _hand else MAX_DECADES) / maxf(model.scale.steepness(level), 0.01))
 	var left := goal - level
-	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), ACCEL * delta)
-	level = clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
+	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), (HAND_ACCEL if _hand else ACCEL) * delta)
+	var next := clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
+	if _hand and left * (goal - next) < 0.0: # e não passa do que ela pediu
+		next = goal
+		_speed = 0.0
+	level = next if aim.is_empty() else _reach(next)
 	if absf(goal - level) < 0.0004:
 		level = goal
 		_speed = 0.0

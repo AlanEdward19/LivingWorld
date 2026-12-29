@@ -36,6 +36,7 @@ const MOVES := {"forward": Vector2i(0, -1), "back": Vector2i(0, 1), "left": Vect
 const NAMES := {KEY_SPACE: "Espaço", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt"}
 
 static var look_scale := 1.0 ## multiplica o LOOK_SPEED da câmera (1 = o de sempre)
+static var zoom_scale := 1.0 ## #1376: multiplica o passo do zoom da vista de cima, da 3ª pessoa e do espaço
 static var invert_y := false ## mouse para cima olha para baixo
 static var subtitle_scale := 1.0 ## multiplica o tamanho das falas da conversa
 static var _bound := {} ## id -> tecla, só as trocadas
@@ -105,7 +106,8 @@ static func action_name(id: String) -> String:
 
 
 ## Liga as preferências (só `GameSettings.apply` chama). `bindings` já validado por `sanitize`.
-static func use(p_look_scale: float, p_invert_y: bool, p_subtitle_scale: float, bindings: Dictionary) -> void:
+static func use(p_look_scale: float, p_invert_y: bool, p_subtitle_scale: float, bindings: Dictionary, p_zoom_scale := 1.0) -> void:
+	zoom_scale = p_zoom_scale
 	look_scale = p_look_scale
 	invert_y = p_invert_y
 	subtitle_scale = p_subtitle_scale

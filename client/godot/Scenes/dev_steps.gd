@@ -2084,7 +2084,7 @@ static func run(app: Node, steps: Array) -> void:
 					if boot.get("menu") != null:
 						break
 					await boot.get_tree().create_timer(0.1).timeout
-				await boot.MenuSteps.run(boot, rest)
+				await load(boot.MENU_STEPS).run(boot, rest)
 				return
 			"cosmos": # #689: `cosmos:planeta`, `cosmos:sistema`, `cosmos:galaxia`, `cosmos:multiverso`… (Scenes/cosmos/cosmos_steps.gd)
 				await preload("res://Scenes/cosmos/cosmos_steps.gd").run(app, arg)
