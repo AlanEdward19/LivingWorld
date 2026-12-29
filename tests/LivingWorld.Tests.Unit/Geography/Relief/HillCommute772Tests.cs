@@ -34,7 +34,7 @@ public class HillCommute772Tests
             var route = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Get(world, home, end);
             double climb = Math.Abs(geology.HeightM(end) - geology.HeightM(home));
             Assert.True(ms >= LivingWorld.Simulation.Emergence.Mobility.TravelMs(world, npc, home, end, LivingWorld.Simulation.Behavior.Needs.BodyMechanic.MovementCostMultiplier(world, npc)));
-            if (climb > 3)
+            if (climb > 1)
             {
                 uphill++;
                 Assert.True(route.Cost > Math.Max(Math.Abs(end.X - home.X), Math.Abs(end.Y - home.Y)) * world.Map.Cost.Base, "a subida saiu de graça");

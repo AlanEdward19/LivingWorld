@@ -24,6 +24,9 @@ public static partial class StreetRoutes
         return Pulled(state, a, c) || Pulled(state, c, b) || Pulled(state, a, d) || Pulled(state, d, b);
     }
 
+    /// <summary>Há algum quintal cercado no mundo?</summary>
+    internal static bool AnyYard(WorldState world) => world.StreetsOn && StateOf(world).YardPart.Count > 0;
+
     /// <summary>Há quintal cercado na célula ou nas oito em volta? Longe deles (quase sempre) o passo não pergunta mais nada.</summary>
     internal static bool YardsAround(WorldState world, CellCoord at)
     {

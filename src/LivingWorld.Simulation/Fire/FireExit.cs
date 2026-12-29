@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
@@ -11,8 +12,9 @@ namespace LivingWorld.Simulation.Fire;
 /// Ninguém atravessa parede. A mesma rota dá o tempo da corrida, a pose no motor e o desenho no cliente.</summary>
 internal static class FireExit
 {
-    /// <summary>A rota de quem está numa cena de incêndio (nulo para todos os outros: a rota de sempre).</summary>
-    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) ? Path(world, npc, npc.TravelOrigin, to) : null;
+    /// <summary>A rota de quem está numa cena de incêndio, ou corre do vendaval por cima de uma cerca (nulo para todos os outros: a rota de sempre).</summary>
+    public static IReadOnlyList<CellCoord>? RouteOf(WorldState world, Npc npc, CellCoord to) => Fires.Holds(npc) ? Path(world, npc, npc.TravelOrigin, to)
+        : npc.TravelLegTo == to && npc.TravelLegEndMs - npc.ActionStartedAtMs <= WorldMillis.PerHour ? Escape.FromTheGale(world, npc, npc.TravelOrigin, to)?.Cells : null;
 
     internal static IReadOnlyList<CellCoord> Path(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
@@ -38,10 +40,8 @@ internal static class FireExit
             return goal is null || PlayerGround.DoorOf(goal) is null ? Outdoors(world, from, to) : [.. Find(world, npc, to, from).Reverse()];
         if (PlayerGround.DoorOf(inside) is not { } door) return Outdoors(world, from, to);
         if (goal == inside) return Within(world, npc, from, to, door.Door);
-        var spots = new Dictionary<CellCoord, PlayerGround.Spot?>();
-        PlayerGround.Spot? At(CellCoord cell) => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell);
         var path = new List<CellCoord> { from };
-        if (PlayerWalk.Route(world, npc, 0, from, door.Doorstep, At) is { } indoors) path.AddRange(indoors);
+        if (Indoors(world, npc, from, door.Doorstep) is { } indoors) path.AddRange(indoors);
         else path.AddRange(from == door.Door ? [door.Doorstep] : [door.Door, door.Doorstep]); // cômodo sem passagem na planta: ainda assim pela porta
         if (door.Doorstep != to) path.AddRange(Outdoors(world, door.Doorstep, to).Skip(1));
         return path;
@@ -51,11 +51,17 @@ internal static class FireExit
     private static IReadOnlyList<CellCoord> Within(WorldState world, Npc npc, CellCoord from, CellCoord to, CellCoord door)
     {
         if (from == to) return [from];
-        PlayerGround.Spot? At(CellCoord cell) => PlayerGround.At(world, cell);
-        if (PlayerWalk.Route(world, npc, 0, from, to, At) is { } straight) return [from, .. straight];
-        if (PlayerWalk.Route(world, npc, 0, to, from, At) is { } back) return [.. back.AsEnumerable().Reverse(), to];
-        List<CellCoord> Leg(CellCoord start) => start == door ? [door] : PlayerWalk.Route(world, npc, 0, start, door, At) is { } route ? [start, .. route] : [start, door];
+        if (Indoors(world, npc, from, to) is { } straight) return [from, .. straight];
+        if (Indoors(world, npc, to, from) is { } back) return [.. back.AsEnumerable().Reverse(), to];
+        List<CellCoord> Leg(CellCoord start) => start == door ? [door] : Indoors(world, npc, start, door) is { } route ? [start, .. route] : [start, door];
         return [.. Leg(from), .. Leg(to).AsEnumerable().Reverse().Skip(1)];
+    }
+
+    /// <summary>Pelos cômodos. Não pergunta quem pula cerca: dentro de casa não há nenhuma, e a pergunta leva à pose de quem corre, que é esta mesma rota.</summary>
+    private static List<CellCoord>? Indoors(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    {
+        var spots = new Dictionary<CellCoord, PlayerGround.Spot?>();
+        return PlayerWalk.Route(world, npc, 0, from, to, cell => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell), blocked: null, hops: false);
     }
 
     /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>
@@ -67,7 +73,17 @@ internal static class FireExit
         var usual = StreetRoutes.PathOf(world, from, to);
         for (int i = 1; i < usual.Count; i++)
             if (!Free(world, usual[i].X, usual[i].Y) && BuildingGroundIndex.Covering(world, usual[i]) is not null) return Around(world, from, to) ?? usual;
-        return usual;
+        return OverFences(world, from, to, usual) ?? usual;
+    }
+
+    /// <summary>#674: por cima da cerca, se isso poupa caminho a quem corre; nulo se a rota de sempre, pelo portão, não é mais longa.</summary>
+    private static IReadOnlyList<CellCoord>? OverFences(WorldState world, CellCoord from, CellCoord to, IReadOnlyList<CellCoord> usual)
+    {
+        if (!StreetRoutes.AnyYard(world)) return null;
+        double steps = Escape.Steps(world, usual);
+        int dx = Math.Abs(from.X - to.X), dy = Math.Abs(from.Y - to.Y);
+        if (steps <= Math.Max(dx, dy) + (Math.Sqrt(2) - 1) * Math.Min(dx, dy) + Escape.HopCells(world)) return null;
+        return Around(world, from, to) is { } over && Escape.Fences(world, over) > 0 && Escape.Steps(world, over) < steps ? over : null;
     }
 
     /// <summary>O menor caminho por células sem prédio, água, poço nem monte de mina, sem cortar canto (A* numa janela; empate pela ordem de descoberta). Na serra
@@ -83,6 +99,8 @@ internal static class FireExit
         var before = new int[width * height];
         var open = new PriorityQueue<int, (float, int)>();
         int order = 0;
+        bool yards = StreetRoutes.AnyYard(world);
+        float hop = yards ? (float)Escape.HopCells(world) : 0;
         float climb = world.Map.Geology is null ? 0 : (float)(world.Map.ClimbWeight / world.Map.Cost.Base); // passos por metro subido
         float HeightOf(int x, int y) => climb > 0 && world.Map.TryGetCell(new CellCoord(x, y), out var ground) ? world.Map.ClimbHeight(ground) : 0;
         float Left(int x, int y)
@@ -122,6 +140,7 @@ internal static class FireExit
                     bool slant = dx != 0 && dy != 0;
                     float total = here + (slant ? MathF.Sqrt(2) : 1);
                     if (climb > 0) total += Math.Max(0, HeightOf(nx + x0, ny + y0) - level) * climb;
+                    if (yards && StreetRoutes.FenceBetween(world, new CellCoord(cx + x0, cy + y0), new CellCoord(nx + x0, ny + y0))) total += hop; // #674
                     if (cost[next] != 0 && cost[next] <= total || !Free(world, nx + x0, ny + y0)) continue;
                     if (slant && (!Free(world, nx + x0, cy + y0) || !Free(world, cx + x0, ny + y0))) continue;
                     cost[next] = total;

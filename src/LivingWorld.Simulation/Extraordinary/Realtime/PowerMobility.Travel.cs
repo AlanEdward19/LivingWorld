@@ -121,6 +121,7 @@ public static partial class PowerMobility
     {
         bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
         long walk = toStand ? Cities.StandReservation.WalkMs(world, npc, from, to) : Mobility.TravelMs(world, npc, from, to, BodyMechanic.MovementCostMultiplier(world, npc));
+        if (!toStand && Cities.Streets.Escape.FromTheGale(world, npc, from, to) is { } run && (long)Math.Ceiling(walk * run.Share) is var ms0 && ms0 <= WorldMillis.PerHour) walk = ms0; // #317 e #674: por cima da cerca
         if (!world.Extraordinary.Enabled || from == to || world.CarrierOf(npc.Id) is not { } carrier) return walk;
         double ms = walk;
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(TravelPose.PathOf(world, from, to, stairs: true).Count - 1);

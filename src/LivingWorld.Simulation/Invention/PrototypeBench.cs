@@ -195,6 +195,14 @@ public static class PrototypeBench
         return Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, stage) is not (ActionType.Work or ActionType.Sleep);
     }
 
+    /// <summary>Só a companhia falta a quem tem a peça por fazer agora (fome, sede e sono não chamam): vai trabalhar nela em vez de ficar à toa.</summary>
+    internal static bool FillsLoneliness(WorldState world, Npc npc, double urgency)
+    {
+        if (npc.ControllerId is not null || Of(world, npc) is null) return false;
+        long now = world.CurrentDate.TotalHours;
+        return 100 - Math.Min(npc.HungerAt(now), Math.Min(npc.ThirstAt(now), npc.SleepAt(now))) < urgency && Now(world, npc);
+    }
+
     /// <summary>Onde a etapa de agora se faz, se é hora dela.</summary>
     internal static CellCoord? DestinationOf(WorldState world, Npc npc) =>
         Of(world, npc) is { } work && Now(world, npc) ? new CellCoord(work.Steps[0].X, work.Steps[0].Y) : null;

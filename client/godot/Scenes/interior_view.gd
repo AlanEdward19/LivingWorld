@@ -1210,6 +1210,8 @@ func update_near(camera_pos: Vector3) -> void:
 		var node: MeshInstance3D = wall.node
 		if wall.get("lintel", false):
 			node.visible = not wall_is_low(at, chest, wall) and not _lintel_at_lens(at, node, wall) # a verga some onde a parede foi cortada (#260) e rente à lente (#655)
+			var lintel: Vector3 = (wall.mesh as BoxMesh).size * 0.5
+			_wall_fade(wall, WALL_BETWEEN if also != Vector3.INF and _segment_hits_box(at, also, node.position, lintel) else 0.0) # #665: a da porta entre a câmera e quem conversa, do outro lado dela
 			continue
 		var low := wall_is_low(at, chest, wall, bool(wall.get("low", false))) # #268: a parede comprida conta pelo ponto mais perto do corpo, não pelo centro
 		_set_wall_low(wall, low)

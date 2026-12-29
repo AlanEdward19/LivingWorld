@@ -179,6 +179,13 @@ internal sealed class StreetRouteState
     public readonly Dictionary<int, int> YardPart = [];
     public readonly HashSet<long> Gates = [];
     public (int In, int Out)[] YardGate = [];
+
+    /// <summary>De que prédios e de que regras saíram os quintais e os portões guardados (<c>MarkYards</c>).</summary>
+    public LivingWorld.Domain.Cities.CityLayoutRules? YardLayout;
+    public ulong YardStamp;
+
+    /// <summary>As listas de trabalho do contorno (<c>MakeBend</c>).</summary>
+    public readonly List<int> BendLine = [], BendCells = [], BendAround = [];
     public int[] Region = [];
     /// <summary>#674: as retas que contornam um quintal, por par de pontas (a menor primeiro).</summary>
     public readonly Dictionary<long, BentLine> Bends = [];
@@ -621,7 +628,7 @@ public static partial class StreetRoutes
         }
         for (int i = 0; i < state.Owner.Length; i++)
             if (state.Owner[i] != 0 && glued[state.Owner[i]]) state.Kind[i] = 2;
-        MarkYards(world, state, tick);
+        bool yards = MarkYards(world, state, tick);
         MarkPuddles(state); // a poça encostada num prédio novo deixa de ter o passo de lado
         for (int k = 1; k <= placed.Count; k++)
         {
@@ -632,7 +639,7 @@ public static partial class StreetRoutes
             state.Facing[k] = facing.X != 0 ? 0 : 1; // 0: a porta abre para leste/oeste; 1: para norte/sul
             state.DoorOver[k] = step >= 0 && state.Owner[step] != 0 && state.Owner[step] != k;
         }
-        OpenGates(state);
+        if (yards) OpenGates(state);
     }
 
     private static void Glue(bool[] glued, int owner, int other)

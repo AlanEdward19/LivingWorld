@@ -599,8 +599,13 @@ public class BuildWorksTests
     [InlineData(true)]
     public void The_homeless_household_whose_only_adults_are_conducted_takes_a_vacant_house_but_never_orders_one(bool alone)
     {
-        var (world, clock, _) = World(streets: StreetRules.Default with { HouseHours = 60, HouseGatherHours = 0, HouseMaterialUnits = 0,
-            Shelter = new ShelterRules { Enabled = false } }); // #831: aqui só a casa vazia; quem é acolhido por outra família está em Shelter831Tests
+        var (world, clock, _) = World(streets: StreetRules.Default with
+        {
+            HouseHours = 60,
+            HouseGatherHours = 0,
+            HouseMaterialUnits = 0,
+            Shelter = new ShelterRules { Enabled = false }, // #831: aqui só a casa vazia; quem é acolhido por outra família está em Shelter831Tests
+        });
         bool Child(Npc n) => world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) == LifeStage.Child;
         var family = world.Households.OrderBy(h => h.Id.Value).First(h => h.Dwelling is { } d && world.Households.Count(o => !o.IsEmpty && o.Dwelling == d) == 1
             && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Child(n)) && h.Members.Select(world.FindNpc).Any(n => n is { IsAlive: true } && Adult(world, n)));

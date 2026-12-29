@@ -42,6 +42,18 @@ public sealed partial class BehaviorDecisionSystem
         PayRoad(world, null, npc, road);
     }
 
+    /// <summary>#614: quem está num prédio com o corpo em <paramref name="to"/> (o canteiro da roça), outra célula que a do lugar, passa a estar ali. Falso para os demais.</summary>
+    private static bool StandsAlready(WorldState world, Npc npc, CellCoord to, long now, GroundOccupancy occupancy)
+    {
+        if (npc.Interior is null || to == npc.CurrentLocation || LivingWorld.Simulation.Players.PlayerGround.PoseOf(world, npc) != to
+            || LivingWorld.Simulation.Extraordinary.Mechanics.ExtraordinaryLocomotion.Resolve(world, npc).HasModifier) return false;
+        var from = npc.CurrentLocation;
+        npc.ExitBuilding();
+        MoveTracked(npc, to, now, occupancy);
+        if (npc.Arms is not null) LivingWorld.Simulation.Population.Family.ChildCare.OnMoved(world, npc, from, to, now, occupancy); // #201: a do colo para com quem a leva
+        return true;
+    }
+
     /// <summary>#201: viu ou ouviu alguém ao passar por <paramref name="cell"/> e parou ali: larga a ida e paga o trecho andado.</summary>
     internal static void StopOnTheWay(WorldState world, Npc npc, CellCoord cell, long now, long nowMs)
     {

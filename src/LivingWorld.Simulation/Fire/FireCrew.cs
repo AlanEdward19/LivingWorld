@@ -237,7 +237,7 @@ internal static class FireCrew
         long partner = 0, double mps = 0)
     {
         if (from == to && use is (Fight or Flee)) { Hold(npc, fire, ctx.CurrentMs, rules, use, to, 0); return now; }
-        long arrives = now + 1 + delayMs + RunMs(mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, FireExit.Path(world, npc, from, to));
+        long arrives = now + 1 + delayMs + RunMs(world, mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, FireExit.Path(world, npc, from, to));
         return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner);
     }
 
@@ -261,7 +261,7 @@ internal static class FireCrew
         npc.ExitBuilding();
         npc.SetFine(null);
         npc.MoveTo(from, ctx.CurrentTick);
-        long now = ctx.CurrentMs, arrives = now + 1 + RunMs(rules.RunMps, FireExit.Path(world, npc, from, to));
+        long now = ctx.CurrentMs, arrives = now + 1 + RunMs(world, rules.RunMps, FireExit.Path(world, npc, from, to));
         npc.SetBodyTask(new BodyTask(Action, now, arrives + 1) { Use = Arsonist, Building = building, CellX = to.X, CellY = to.Y });
         npc.Step(arrives + 1, 0, now);
         if (from != to)
@@ -283,12 +283,8 @@ internal static class FireCrew
         return true;
     }
 
-    private static long RunMs(double mps, IReadOnlyList<CellCoord> path)
-    {
-        double cells = 0;
-        for (int i = 1; i < path.Count; i++) cells += path[i].X != path[i - 1].X && path[i].Y != path[i - 1].Y ? Math.Sqrt(2) : Math.Max(Math.Abs(path[i].X - path[i - 1].X), Math.Abs(path[i].Y - path[i - 1].Y));
-        return (long)(cells * WorldScale.CellMeters / mps * 1000);
-    }
+    private static long RunMs(WorldState world, double mps, IReadOnlyList<CellCoord> path) =>
+        (long)(Cities.Streets.Escape.Steps(world, path) * WorldScale.CellMeters / mps * 1000);
 
     private static void Hold(Npc npc, ActiveFire fire, long now, FireRules rules, string use, CellCoord to, long partner)
     {

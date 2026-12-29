@@ -539,8 +539,17 @@ public static partial class ScenarioRunner
             hearthRules: today ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189
             climateRules: today ? null : LivingWorld.Domain.Climate.ClimateRules.Default, // #167, com as duas de baixo
             wildlifeRules: today ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
-            agricultureRules: today ? null : LivingWorld.Domain.Economy.AgricultureRules.Default);
+            agricultureRules: today ? null : LivingWorld.Domain.Economy.AgricultureRules.Default,
+            cityLayout: today ? null : DefaultCityLayout with { Streets = DefaultCityLayout.Streets with { OpenYards = true } }); // #674
         clock.Run(world, ticks);
-        return (WorldSnapshot.CanonicalHash(world), WorldSnapshot.VolatileHash(world));
+        return (WorldSnapshot.CanonicalHash(today ? world : WithoutOpenYards(world)), WorldSnapshot.VolatileHash(world));
+    }
+
+    /// <summary>#674: o mesmo mundo sem a marca do quintal aberto, que só existe para o controle e entraria no hash do mundo de antes dela.</summary>
+    internal static WorldState WithoutOpenYards(WorldState world)
+    {
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(WorldSnapshot.Serialize(world))!;
+        saved["CityRules"]!["Layout"]!["Streets"]!.AsObject().Remove("OpenYards");
+        return WorldSnapshot.Deserialize(saved.ToJsonString());
     }
 }

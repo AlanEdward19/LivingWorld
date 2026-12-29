@@ -69,6 +69,7 @@ public class WalkToPost772Tests
         var (world, clock) = MenuWorlds.Load("cidade-media", 4242);
         clock.Run(world, 24);
         while (world.CurrentDate.Hour != 5) clock.Run(world, 1);
+        double half = MovementCost.Between(world.Map, new CellCoord(0, 0), new CellCoord(1, 0)) * WorldMillis.PerHour / 2; // a porta de casa cortada na quina: até meia célula entre o desenho e a soleira
         var seen = new HashSet<(long, long)>();
         int inside = 0, outside = 0;
         for (int t = 0; t < 6 * 1800; t++)
@@ -78,15 +79,19 @@ public class WalkToPost772Tests
             {
                 if (npc.TravelStand is not { } stand || npc.TravelLegTo != stand || !seen.Add((npc.Id.Value, npc.ActionStartedAtMs))) continue;
                 double body = BodyMechanic.MovementCostMultiplier(world, npc);
-                long whole = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body), street = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body, step: true);
+                long whole = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body, sheltered: true), street = Mobility.TravelMs(world, npc, npc.TravelOrigin, stand, body, sheltered: true, step: true); // no seco: a lama alonga os dois trechos
                 if (street <= 1000 || LotOf(world, npc.TravelOrigin) is { } home && home == LotOf(world, stand)) continue; // o mínimo de um segundo, ou nem sai do prédio
                 var path = StreetRoutes.PathOf(world, npc.TravelOrigin, stand);
                 int sill = path.Count - 1; // a soleira: a última célula da rota antes do lote do posto
                 if (LotOf(world, stand) is { } lot)
                     while (sill > 0 && LotOf(world, path[sill]) == lot) sill--;
                 double drawn = path[sill] == stand ? 0 : MovementCost.Between(world.Map, path[sill], stand) * body * WorldMillis.PerHour;
-                Assert.True(Math.Abs(whole - street - drawn) <= Math.Max(2, drawn * 0.05), $"{npc.Id} {npc.TravelOrigin}→{stand}: {whole - street} ms dentro do lote, desenhados {drawn:F0}");
-                if (drawn > 0) inside++;
+                int first = 0; // e o chão do prédio de onde ela sai (a cama até a porta), até a primeira célula fora dele
+                if (LotOf(world, npc.TravelOrigin) is { } left)
+                    while (first < sill && LotOf(world, path[first]) == left) first++;
+                if (first > 0) drawn += MovementCost.Between(world.Map, npc.TravelOrigin, path[first]) * body * WorldMillis.PerHour;
+                Assert.True(Math.Abs(whole - street - drawn) <= Math.Max(2, drawn * 0.05) + (first > 0 ? half : 0), $"{npc.Id} {npc.TravelOrigin}→{stand}: {whole - street} ms dentro dos lotes, desenhados {drawn:F0}");
+                if (path[sill] != stand) inside++;
                 else outside++;
             }
         }

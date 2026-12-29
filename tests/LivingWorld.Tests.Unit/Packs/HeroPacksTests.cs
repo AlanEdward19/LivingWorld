@@ -203,10 +203,9 @@ public class HeroPacksTests
             seen.Add(hot);
             Assert.Equal(hot, world.Fire!.Burning);
             if (!hot) continue;
-            var fire = Assert.Single(world.Fire!.Active, f => f.Kind == LivingWorld.Simulation.Fire.FireTarget.Building);
-            Assert.Equal(house.Id.Value, fire.Target);
-            Assert.Equal("poder", fire.Cause);
-            Assert.Equal(scene.Hero.Id.Value, fire.Author);
+            // o tiro de antes, que não pegou na parede mirada, pode ter acendido a casa que estava na frente: também é dele
+            Assert.All(world.Fire!.Active, f => Assert.Equal(("poder", scene.Hero.Id.Value), (f.Cause, f.Author ?? -1)));
+            var fire = Assert.Single(world.Fire!.Active, f => f.Kind == LivingWorld.Simulation.Fire.FireTarget.Building && f.Target == house.Id.Value);
             Assert.True(fire.HeatPm > 100, $"{fire.HeatPm}");
         }
 

@@ -29,10 +29,12 @@ public sealed class CirculationTests
     }
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(CirculationRules? circulation, ulong seed = 5, int people = 30, InitialCoinRules? coin = null,
-        LivingWorld.Domain.Population.Family.FamilyRules? family = null)
+        LivingWorld.Domain.Population.Family.FamilyRules? family = null, bool before189 = false)
     {
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family);
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family,
+            hearthRules: before189 ? LivingWorld.Domain.Hearth.HearthRules.Disabled : null, wildlifeRules: before189 ? LivingWorld.Domain.Ecology.WildlifeRules.Disabled : null,
+            agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -89,8 +91,9 @@ public sealed class CirculationTests
         {
             (double Price, double Wage) Run(bool loop)
             {
+                // #189 e #167: nem a lenha nem o celeiro que decide: com o lenheiro disputando braço e a lenha a moeda da casa, o laço só pega em metade das vilas até o ano 12
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
-                    family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
+                    before189: true, family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);
                 clock.Run(world, (Years - Last) * 12 * Month);
@@ -304,8 +307,9 @@ public sealed class CirculationTests
             var field = world.FindCropAt(farm.Location)!;
             var rules = world.AgricultureRules;
             long residents = world.Households.Sum(h => h.Members.Count);
-            double need = residents * rules.HandKeepPerYear / 360.0
-                * (CropSystem.DaysToNextHarvest(world, rules, field) * (1 + rules.BarnPriceMargin) + rules.BarnReserveYears * 360);
+            double days = CropSystem.DaysToNextHarvest(world, rules, field);
+            double need = residents * rules.HandKeepPerYear / 360.0 * (days * (1 + rules.BarnPriceMargin)
+                + rules.BarnReserveYears * (rules.Granary is null ? 360 : days)); // #167: com quem decide guardar, a reserva encolhe conforme a ceifa chega
             farm.Withdraw(Food, farm.Stock.GetValueOrDefault(Food));
             field.TakeBarn(field.Barn);
             field.StoreBarn((long)(need * cover) + 1);

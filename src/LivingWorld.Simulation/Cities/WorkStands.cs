@@ -124,21 +124,46 @@ internal static class WorkStands
 
     /// <summary>#674: as células a que se chega a pé da soleira da lavoura sem pular cerca nem atravessar casa, até <paramref name="reach"/>
     /// células da caixa da planta (e uma folga para dar a volta); nulo se a soleira está fechada (aí vale o campo inteiro).</summary>
-    private static HashSet<CellCoord>? Walkable(WorldState world, Building building, CellCoord origin, Taken blocked, int minX, int minY, int maxX, int maxY, int reach)
+    private static Reach? Walkable(WorldState world, Building building, CellCoord origin, Taken blocked, int minX, int minY, int maxX, int maxY, int reach)
     {
         const int Slack = 8;
-        int x0 = minX - reach - Slack, y0 = minY - reach - Slack, x1 = maxX + reach + Slack, y1 = maxY + reach + Slack;
+        int x0 = minX - reach - Slack, y0 = minY - reach - Slack, w = maxX + reach + Slack - x0 + 1, h = maxY + reach + Slack - y0 + 1;
         var (door, facing) = BuildingLayoutCache.DoorOf(building);
         var start = new CellCoord(origin.X + door.X + facing.X, origin.Y + door.Y + facing.Y);
         if (blocked.Closed.Contains(start) || !world.Map.TryGetCell(start, out _)) return null;
-        var seen = new HashSet<CellCoord> { start };
-        var queue = new Queue<CellCoord>([start]);
+        // a grade e a fila servem a uma lavoura de cada vez: ficam na linha de execução, em vez de um conjunto novo por prédio
+        var seen = (_reached ??= new System.Collections.BitArray(w * h));
+        if (seen.Length < w * h) seen.Length = w * h;
+        seen.SetAll(false);
+        var queue = _toReach ??= new Queue<CellCoord>();
+        queue.Clear();
+        var area = new Reach(seen, x0, y0, w, h);
+        Visit(start);
         while (queue.TryDequeue(out var at))
-            foreach (var next in (ReadOnlySpan<CellCoord>)[new(at.X, at.Y + 1), new(at.X + 1, at.Y), new(at.X, at.Y - 1), new(at.X - 1, at.Y)])
-                if (next.X >= x0 && next.X <= x1 && next.Y >= y0 && next.Y <= y1 && !blocked.Closed.Contains(next)
-                    && world.Map.TryGetCell(next, out _) && seen.Add(next))
-                    queue.Enqueue(next);
-        return seen;
+        {
+            Visit(new(at.X, at.Y + 1));
+            Visit(new(at.X + 1, at.Y));
+            Visit(new(at.X, at.Y - 1));
+            Visit(new(at.X - 1, at.Y));
+        }
+        return area;
+
+        void Visit(CellCoord next)
+        {
+            if (!area.Has(next) || area.Contains(next) || blocked.Closed.Contains(next) || !world.Map.TryGetCell(next, out _)) return;
+            seen[(next.Y - y0) * w + next.X - x0] = true;
+            queue.Enqueue(next);
+        }
+    }
+
+    [ThreadStatic] private static System.Collections.BitArray? _reached;
+    [ThreadStatic] private static Queue<CellCoord>? _toReach;
+
+    /// <summary>As células alcançadas dentro de uma caixa (<see cref="Walkable"/>); vale até a próxima busca.</summary>
+    private readonly record struct Reach(System.Collections.BitArray Seen, int X0, int Y0, int W, int H)
+    {
+        public bool Has(CellCoord cell) => cell.X >= X0 && cell.X < X0 + W && cell.Y >= Y0 && cell.Y < Y0 + H;
+        public bool Contains(CellCoord cell) => Has(cell) && Seen[(cell.Y - Y0) * W + cell.X - X0];
     }
 
     /// <summary>Postos do prédio em coordenadas do mundo, do mais perto ao mais longe: o campo (lavoura) ou o piso do térreo e depois
@@ -187,7 +212,7 @@ internal static class WorkStands
                         if (fields.TryGetValue(key, out inField) && inField.Count >= layout.Crew) continue; // o campo já tem a turma inteira
                     }
                     var cell = new CellCoord(x, y);
-                    if (blocked.Contains(cell) || (walkable is not null && !walkable.Contains(cell)) || !world.Map.TryGetCell(cell, out var terrain) || terrain.HasWater) continue;
+                    if (blocked.Contains(cell) || (walkable is { } reached && !reached.Contains(cell)) || !world.Map.TryGetCell(cell, out var terrain) || terrain.HasWater) continue;
                     if (streets is not null && streets.Contains(cell)) { onStreet.Add(cell); continue; }
                     plots++;
                     if (fields is null) { result.Add(cell); continue; }

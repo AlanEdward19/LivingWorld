@@ -91,10 +91,11 @@ public class OptimizationEquivalenceTests
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
-            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default);
+            agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true } }); // e a cerca que fecha o quintal (#674)
         clock.Run(world, 90 * 24);
 
-        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(canonical, WorldSnapshot.CanonicalHash(ScenarioRunner.WithoutOpenYards(world)));
         Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));
     }
 

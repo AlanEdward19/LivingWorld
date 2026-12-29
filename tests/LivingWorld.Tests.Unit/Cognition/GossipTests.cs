@@ -436,7 +436,7 @@ public class GossipTests
             diseaseRules: LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null }, // #166: a vila de antes também não tinha doença que muda
             populationRules: ScenarioRunner.DefaultPopulationRules with { Transitions = null }, // #161: nem a tristeza no cuidado, nem o ciclo que falha, nem os gêmeos do mesmo óvulo
             familyRules: ScenarioRunner.DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null }, // #151, #192, #173 e #201: nem o cuidado de gestante e idoso, nem o casamento tardio, nem a criação fora de casa, nem a criança no colo
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null } },
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { Places = null, Wells = null, OpenYards = true } }, // #674: nem a cerca do quintal
             dearthRules: new LivingWorld.Domain.Economy.DearthRules(),
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189: nem a lenha
                                                                          // #167: nem a fauna que se caça, nem a venda do celeiro, nem o inverno que adoece
@@ -449,7 +449,7 @@ public class GossipTests
             DyingInSight = null,
             Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
         };
-        return WorldSnapshot.CanonicalHash(world);
+        return WorldSnapshot.CanonicalHash(ScenarioRunner.WithoutOpenYards(world));
     });
 
     /// <summary>Desligada, a vila é a de antes da #144: os hashes gravados saíram do código da <c>main</c> que ainda não tinha a conversa, com a mesma

@@ -537,10 +537,17 @@ public class ObjectEffectsTests
         return samples == 0 ? 0 : sum / samples;
     }
 
+    /// <summary>Os cômodos e as camas da família ficam de fora: onde cada um dorme dentro de casa move com quem se conversa, e não é o efeito da peça.</summary>
     [Fact]
     public void Effects_of_zero_leave_the_npc_world_exactly_as_without_objects()
     {
-        Assert.Equal(Run(11, null, 24 * 6), Run(11, Catalog(bedEffect: "sleep:0", tableEffect: "eat:0"), 24 * 6));
+        static void Roomless(JsonObject root)
+        {
+            foreach (string part in (string[])["Rooms", "FamilyBeds"]) root.Remove(part);
+        }
+
+        for (ulong seed = 11; seed < 15; seed++)
+            Assert.Equal(Run(seed, null, 24 * 6), Run(seed, Catalog(bedEffect: "sleep:0", tableEffect: "eat:0", tweak: Roomless), 24 * 6));
     }
 
     [Fact]

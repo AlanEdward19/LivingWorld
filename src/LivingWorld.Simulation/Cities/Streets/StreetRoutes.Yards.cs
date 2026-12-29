@@ -1,3 +1,4 @@
+using LivingWorld.Domain.Cities.Spatial;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities.Layout;
@@ -43,12 +44,31 @@ public static partial class StreetRoutes
     internal static bool OthersYard(WorldState world, Npc npc, CellCoord cell) =>
         YardOwnerAt(world, cell) is { } owner && !(npc.Household is { } h && world.FindHousehold(h)?.Dwelling?.Value == owner);
 
-    /// <summary>Marca os quintais dos prédios que são obstáculo hoje.</summary>
-    private static void MarkYards(WorldState world, StreetRouteState state, long tick)
+    /// <summary>Marca os quintais dos prédios que são obstáculo hoje. Falso se nenhum prédio nasceu, saiu ou mudou desde a última vez: as cercas e os
+    /// portões guardados continuam valendo (a virada do mês quase sempre).</summary>
+    private static bool MarkYards(WorldState world, StreetRouteState state, long tick)
     {
+        var layout = world.CityRules.EffectiveLayout();
+        ulong built = 0;
+        foreach (var b in world.Buildings)
+        {
+            if (b.Position is not { } p || b.CompletedAtTick > tick) continue;
+            built = StableHash.Mix(unchecked((long)built) ^ b.Id.Value) ^ StableHash.Mix(((long)p.X << 32) ^ p.Y);
+            built = StableHash.Mix(unchecked((long)built) ^ (b.CroftCells is { } croft ? croft + 1L : 0) ^ ((long)b.BuildingTypeId << 32) ^ ((long)(b.Orientation ?? -1) << 20));
+            built = StableHash.Mix(unchecked((long)built) ^ (b.Shape is { } shape ? ((long)shape.Width << 32) ^ shape.Depth ^ ((long)(shape.Plan is { } plan ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(plan) : 0) << 6) : 0));
+            if (world.FindCity(b.City) is { } city) built = StableHash.Mix(unchecked((long)built) ^ ((long)city.Location.X << 32) ^ city.Location.Y);
+        }
+
+        if (state.YardLayout is { } known && state.YardStamp == built && known == layout)
+        {
+            foreach (int cell in state.YardOwner.Keys) state.Kind[cell] = Fenced;
+            return false;
+        }
+
+        (state.YardLayout, state.YardStamp) = (layout, built);
         state.YardOwner.Clear();
         var yards = YardMap.Of(world, tick).Fenced;
-        if (yards.Count == 0) return;
+        if (yards.Count == 0) return true;
         var index = new Dictionary<long, int>();
         for (int k = 1; k < state.OwnerId.Length; k++) index[state.OwnerId[k]] = k;
         foreach (var (cell, owner) in yards)
@@ -58,6 +78,8 @@ public static partial class StreetRoutes
             state.Kind[i] = Fenced;
             state.YardOwner[i] = k;
         }
+
+        return true;
     }
 
     /// <summary>O lugar fechado de que a célula faz parte: a planta do prédio, ou o cercado (negativo); 0 na rua. #684: a casa e o quintal dela são dois
@@ -139,14 +161,16 @@ public static partial class StreetRoutes
 
     private static BentLine MakeBend(StreetRouteState state, int a, int b)
     {
-        var straight = new List<int>();
+        var (straight, cells, around) = (state.BendLine, state.BendCells, state.BendAround); // listas de trabalho: só o contorno pronto se guarda
+        straight.Clear();
+        cells.Clear();
         WalkCells(state, state.W, a, b, straight); // #660: o passo em diagonal, como na reta livre
         for (int i = straight.Count - 1; i > 0; i--) // #684: entre dois lugares fechados que se tocam pela quina não há vão: a reta cruza o quintal ali
         {
             int from = straight[i - 1], dx = straight[i] % state.W - from % state.W, dy = straight[i] / state.W - from / state.W;
             if (Pinched(state, from, dx, dy)) straight.Insert(i, state.Kind[from + dx] == Fenced ? from + dx : from + dy * state.W);
         }
-        var cells = new List<int> { a };
+        cells.Add(a);
         double extra = 0;
         for (int i = 1; i < straight.Count; i++)
         {
@@ -155,15 +179,14 @@ public static partial class StreetRoutes
             int from = i - 1;
             while (from > 0 && state.Kind[straight[from]] != 0) { from--; cells.RemoveAt(cells.Count - 1); }
             int to = i;
-            List<int> around;
             double length;
             while (true)
             {
                 do to++; while (to < straight.Count - 1 && state.Kind[straight[to]] != 0);
                 to = Math.Min(to, straight.Count - 1);
-                (around, length) = Skirt(state, straight[from], straight[to]);
+                length = Skirt(state, straight[from], straight[to], around);
                 // a célula livre entre dois quintais sem saída: a volta passa também o próximo
-                if (to == straight.Count - 1 || !around.Exists(c => state.Kind[c] == Fenced)) break;
+                if (to == straight.Count - 1 || !AnyFenced(state, around)) break;
             }
             for (int k = 1; k < around.Count; k++) cells.Add(around[k]);
             double dx = straight[to] % state.W - straight[from] % state.W, dy = straight[to] / state.W - straight[from] / state.W;
@@ -182,6 +205,12 @@ public static partial class StreetRoutes
         return new BentLine { Cells = [.. cells], Extra = extra * state.Base, OffNet = off, Water = water };
     }
 
+    private static bool AnyFenced(StreetRouteState state, List<int> cells)
+    {
+        foreach (int c in cells) if (state.Kind[c] == Fenced) return true;
+        return false;
+    }
+
     /// <summary>Metros subidos de <paramref name="from"/> a <paramref name="to"/> na lista, mais os descidos, sobre dois: entre as mesmas pontas a
     /// diferença entre dois caminhos é a mesma na ida e na volta (#308).</summary>
     private static double ClimbOf(StreetRouteState state, List<int> cells, int from, int to)
@@ -193,7 +222,7 @@ public static partial class StreetRoutes
 
     /// <summary>O caminho a pé mais curto entre duas células que rodeia casas e quintais (A* de oito vizinhos, sem cortar a quina da cerca), preferindo o
     /// chão pisado; empate pela célula. Sempre há um: o que está fechado custa muito, não é proibido.</summary>
-    private static (List<int> Cells, double Length) Skirt(StreetRouteState state, int from, int to)
+    private static double Skirt(StreetRouteState state, int from, int to, List<int> cells)
     {
         int w = state.W, h = state.H;
         int fx = from % w, fy = from / w, tx = to % w, ty = to / w;
@@ -236,7 +265,7 @@ public static partial class StreetRoutes
                 Push(state, ref size, c + Left(nx, ny), n);
             }
         }
-        var cells = new List<int>();
+        cells.Clear();
         double length = 0;
         for (int c = to; c >= 0; c = state.Prev[c])
         {
@@ -244,7 +273,7 @@ public static partial class StreetRoutes
             cells.Add(c);
         }
         cells.Reverse();
-        return (cells, length);
+        return length;
     }
 
     /// <summary>As células por onde a pessoa anda a reta: a volta, se ela cruza quintal; senão o passo em diagonal (#660). O passo que corta a quina de

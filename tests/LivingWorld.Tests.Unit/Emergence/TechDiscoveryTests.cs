@@ -39,6 +39,9 @@ public class TechDiscoveryTests
         return (world, clock);
     }
 
+    /// <summary>A primeira invenção da vila; vazio se ninguém terminou nenhuma ainda.</summary>
+    private static string First(WorldState world) => world.Technologies.FirstOrDefault(t => !t.IsVariation)?.Vector.Key ?? "";
+
     private static string Keys(WorldState world) => string.Join(";", world.Technologies.Select(t => $"{t.Culture.Id}:{t.Vector.Key}:{t.VariationOfKey}"));
 
     [Trait("Speed", "Slow")]
@@ -285,12 +288,12 @@ public class TechDiscoveryTests
         (v, _) =>
         {
             v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 2);
-            return new PressuredRun(v.World.Technologies.FirstOrDefault(t => !t.IsVariation)?.Vector.Key ?? "", Keys(v.World), null, null, null, null, null);
+            return new PressuredRun(First(v.World), Keys(v.World), null, null, null, null, null);
         },
         (v, before) =>
         {
             v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 18);
-            return before! with { Keys20 = Keys(v.World), Hash20 = WorldSnapshot.CanonicalHash(v.World), Count20 = v.World.Technologies.Count };
+            return before! with { FirstKey = First(v.World), Keys20 = Keys(v.World), Hash20 = WorldSnapshot.CanonicalHash(v.World), Count20 = v.World.Technologies.Count };
         },
         (v, before) =>
         {
@@ -306,6 +309,7 @@ public class TechDiscoveryTests
         [Fact]
         public void Isolated_cultures_solving_the_same_problem_diverge_in_at_least_half_of_the_seeds()
         {
+            // As seeds 1..10 vão a 20 anos: quem fazia a primeira peça pode morrer no meio dela (na seed 10, de apoplexia no nono dia), e outra pessoa a faz depois.
             // Os 20 mundos (seeds 1..10 e 1001..1010) são independentes: rodam em paralelo, cada um citado pela sua seed real.
             ulong[] worlds = [.. Enumerable.Range(1, 10).Select(i => (ulong)i), .. Enumerable.Range(1, 10).Select(i => (ulong)(1000 + i))];
             var firsts = ParallelSeeds.Map(worlds, seed =>
