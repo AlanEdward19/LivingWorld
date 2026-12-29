@@ -64,6 +64,14 @@ public sealed class PavingWork
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? Prototype { get; set; }
 
+    /// <summary>#184: a obra é uma ponte (as células são as cabeceiras e a água entre elas); nulo, calçamento.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Bridge { get; set; }
+
+    /// <summary>O que a obra é, nos eventos dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal string Label => Bridge == true ? "ponte" : "calcamento";
+
     /// <summary>AD-184: parada (sem hora de turma há <c>StallDays</c>) até a turma voltar.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public bool? Stalled { get; set; }
@@ -141,6 +149,10 @@ public sealed class GroundLedger
     /// <summary>#194: muda quando um poço nasce, some, seca, volta a dar água ou muda de quem pode tirar (volátil: só invalida caches).</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     internal long WellVersion { get; set; }
+
+    /// <summary>#204: visitas de lazer a outra cidade (em curso, passadas e a renda que deixaram); nulo enquanto ninguém viajou.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Cities.Visits.VisitLedger? Visits { get; set; }
 
     /// <summary>AD-184: quem trabalha em que obra (diarista ou ajudante) — índice volátil, refeito do canônico quando alguém entra
     /// ou sai de uma turma (<see cref="LivingWorld.Simulation.Cities.Streets.SiteWork.Touch"/>).</summary>

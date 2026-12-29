@@ -72,7 +72,7 @@ Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 mi
 | well-century (#583: 20 vilas com poço × 100 anos, tirado do `longrunning`, que ia de 33 min a mais de 60 conforme o runner; aqui, 15,3 min e o `longrunning` 18,9) | a medir no runner | 60 |
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
-| chemistry (120 sementes; 23,5 min aqui, com a máquina dividida) | a medir no runner | 60 |
+| chemistry (120 sementes × 25 anos; 33 min aqui, com a máquina livre; eram 26 no runner com 12 anos) | a medir no runner | 90 |
 | century seeds 0/1/2/3 (5 seeds cada) | 15,2 / 10,0 / 9,4 / 14,5 min | 60 |
 | century (lê as 20 corridas, 22 leitores) | 7,7 min | 30 |
 | **Noite inteira (caminho crítico: shards + century)** | **23,4 min** | — |

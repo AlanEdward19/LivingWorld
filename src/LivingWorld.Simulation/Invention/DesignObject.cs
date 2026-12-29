@@ -6,7 +6,7 @@ using LivingWorld.Simulation.Core;
 namespace LivingWorld.Simulation.Invention;
 
 /// <summary>#47: a invenção descrita como os outros objetos: forma e materiais tirados das partes, o ponto de uso (onde o corpo fica, para onde olha, a ação e a pose, do vocabulário
-/// de <see cref="ObjectPoses"/>) tirado da função medida, e o que a sonda física mediu como efeito. <c>Category</c> é a função do design (<c>crossing</c>, <c>carry</c>, <c>haul</c>, <c>signal</c>).</summary>
+/// de <see cref="ObjectPoses"/>) tirado da função medida, e o que a sonda física mediu como efeito. <c>Category</c> é a função do design (<c>crossing</c>, <c>carry</c>, <c>haul</c>, <c>signal</c>, <c>air</c>).</summary>
 public sealed record DesignObject(
     string Id, string Category, IReadOnlyList<DesignPartView> Shape, IReadOnlyList<MaterialLookView> Materials,
     IReadOnlyList<ObjectUsePoint> UsePoints, IReadOnlyList<ObjectEffect> Effects);
@@ -16,10 +16,14 @@ public sealed record DesignObject(
 public static class DesignObjects
 {
     /// <summary>O que a sonda mediu, no nome do efeito. Nenhum é alvo de <see cref="ObjectEffectTargets"/>: a descrição não entra na conta de dormir, comer ou beber.</summary>
-    public const string SpeedMps = "water-speed-mps", PayloadKg = "payload-kg", VolumeL = "volume-l", WatertightL = "watertight-l", AudibleM = "audible-m";
+    public const string SpeedMps = "water-speed-mps", PayloadKg = "payload-kg", VolumeL = "volume-l", WatertightL = "watertight-l", AudibleM = "audible-m",
+        LiftKg = "lift-kg", AirSpeedMps = "air-speed-mps";
 
     /// <summary>Do corpo à peça que ele segura ou puxa (m): o braço meio estendido.</summary>
     private const double ArmM = 0.45;
+
+    /// <summary>Quem vai pendurado sob o oco de ar quente: os pés abaixo da boca dele (m).</summary>
+    private const double HangM = 1.9;
     private const double M = 0.001;
 
     public static string IdOf(int designId) => FormattableString.Invariant($"design-{designId}");
@@ -45,6 +49,7 @@ public static class DesignObjects
             HaulInvention.Function => Hauled(design.Parts, rules),
             CarryInvention.Function => Carried(design.Parts, rules),
             SignalInvention.Function => Struck(design.Parts, rules),
+            AirInvention.Function => Lifted(design.Parts, rules), // #178
             0 => Crossed(design.Parts, rules),
             _ => (null, []), // função nova sem descrição ainda: calar é melhor que chamá-la de embarcação
         };
@@ -99,6 +104,23 @@ public static class DesignObjects
         if (rules.Signals is not { } signals || PhysicsEvaluator.Sound(parts, rules, signals) is not { Works: true } heard) return (null, []);
         var (_, _, minY, _) = Bounds(parts);
         return (new ObjectUsePoint("strike", [0, 0, minY * M - ArmM], 0, (int)ActionType.Socialize, "work"), [new ObjectEffect(AudibleM, heard.RangeM)]);
+    }
+
+    /// <summary>#178: a peça que ergue uma pessoa leva-a a bordo (sob o oco de ar quente, ou em cima da asa que ela mesma move); a que não a ergue sobe
+    /// presa por uma linha, que alguém segura do chão, contra o vento. O que ergue é medido no vento de referência, a peça bem feita.</summary>
+    private static (ObjectUsePoint?, IReadOnlyList<ObjectEffect>) Lifted(IReadOnlyList<DesignPart> parts, InventionRules rules)
+    {
+        if (rules.Air is not { } air || PhysicsEvaluator.Fly(parts, rules, rules.AllMaterials) is not { Works: true } flight) return (null, []);
+        long seconds = air.MinFireMinutes * 60L, free = flight.FreeG(air, seconds), line = flight.LineG(air, air.WindMmS);
+        var (minX, _, _, _) = Bounds(parts);
+        if (free >= rules.ReferenceRiderKg * 1000L)
+        {
+            bool own = flight.ByOwnForce(air, seconds);
+            double height = own ? parts.Max(p => p.Top) * M : parts.Min(p => p.OffsetZMm) * M - HangM;
+            var aboard = new ObjectUsePoint("ride", [0, height, 0], 90, (int)ActionType.Travel, own ? "work" : "idle");
+            return (aboard, own ? [new ObjectEffect(LiftKg, free * M), new ObjectEffect(AirSpeedMps, flight.OwnSpeedMmS * M)] : [new ObjectEffect(LiftKg, free * M)]);
+        }
+        return line <= 0 ? (null, []) : (new ObjectUsePoint("line", [minX * M - ArmM, 0, 0], 90, (int)ActionType.Travel, "work"), [new ObjectEffect(LiftKg, line * M)]);
     }
 
     private static (int MinX, int MaxX, int MinY, int MaxY) Bounds(IReadOnlyList<DesignPart> parts)

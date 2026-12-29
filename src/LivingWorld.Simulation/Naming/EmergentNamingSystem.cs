@@ -1,7 +1,6 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scheduling;
@@ -14,7 +13,7 @@ namespace LivingWorld.Simulation.Naming;
 /// coisa por nomes diferentes. Coisa de tipo novo entra com uma linha em <see cref="Sources"/>.</summary>
 [LivingCapability("EMERGENT_NAMES", Events = [WorldEventKind.ThingNamed], Consumers = ["invention.teaching", "timeline.names", "inspector.item"])]
 [RunsAfter(typeof(InventionSystem))]
-[RunsAfter(typeof(TechDiscoverySystem))]
+[RunsAfter(typeof(LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem))]
 [RunsAfter(typeof(TradeEmergenceSystem))]
 public sealed class EmergentNamingSystem : ISimulationSystem
 {
