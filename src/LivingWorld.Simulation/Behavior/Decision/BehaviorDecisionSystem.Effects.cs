@@ -110,7 +110,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.SleepRecoverPerHour > 0) return;
         double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
+        if (!(share > 0) || !AtRestPlace(world, npc, rest)) return;
         double best = rest.RecoveryEfficiency;
         if (rest.Kind == RestPlaceKind.Lodging
             && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
@@ -123,7 +123,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static void ApplySleep(WorldState world, Npc npc, long tick)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (rest.Location != npc.CurrentLocation) return;
+        if (!AtRestPlace(world, npc, rest)) return;
         if (npc.SleepRecoverPerHour > 0) // #270: o sono já subiu aos poucos enquanto dormia; ao fim da ação só o teto do lugar de descanso vale (nada de salto)
         {
             if (npc.SleepAt(tick) > 100 * rest.RecoveryEfficiency) npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);

@@ -290,6 +290,33 @@ public class OpenHouseTests
         Assert.Null(SpareRoom.For(off, off.FindNpc(founder.Id)!, 1));
     }
 
+    /// <summary>A oficina dentro de casa fica noutra célula do mesmo prédio. Quem acabava o turno já estava "em casa", deitava ali e não
+    /// descansava: dias de sono zerado e a saúde caindo de hora em hora.</summary>
+    [Fact]
+    public void Who_works_inside_the_own_home_sleeps_there_and_rests()
+    {
+        var (world, _) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(12, initialPopulation: 100);
+        long now = world.CurrentDate.TotalHours;
+        var home = world.Households.Where(h => !h.IsEmpty && h.Dwelling is { } d && world.FindBuilding(d) is { Position: { } at } && at != h.Location
+            && Adults(world, h).Count > 0).OrderBy(h => h.Id.Value).First();
+        var building = world.FindBuilding(home.Dwelling!.Value)!;
+        var worker = Adults(world, home)[0];
+        void LieDownAt(Npc npc)
+        {
+            npc.MoveTo(building.Position!.Value, now);
+            npc.EnterBuilding(building.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(0, 0));
+            npc.SetSleep(0, now);
+            LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.ApplySleep(world, npc, now);
+        }
+
+        LieDownAt(worker);
+        Assert.True(worker.SleepAt(now) >= 90, $"sono {worker.SleepAt(now)}");
+
+        var stranger = Outsider(world, home); // na casa dos outros não é a cama dele
+        LieDownAt(stranger);
+        Assert.Equal(0, stranger.SleepAt(now));
+    }
+
     [Fact]
     public void Name_and_description_come_from_what_earns_most_and_the_language_of_the_keeper()
     {

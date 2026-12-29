@@ -22,12 +22,17 @@ public sealed partial class BehaviorDecisionSystem
                 : world.FindWorkplace(workplaceId)?.Location
             : LivingWorld.Simulation.Cities.Streets.SiteWork.DestinationOf(world, npc)); // #427: o ofício com um chamado vai à casa do chamado
 
+    /// <summary>O corpo já está onde dorme: na célula do lugar de descanso ou (#284) noutra célula do prédio em que a família mora — quem anda pela
+    /// casa e quem trabalha na oficina que fica dentro dela (#186). Ir e descansar usam a mesma conta: antes quem deitava ali não saía e não descansava.</summary>
+    private static bool AtRestPlace(WorldState world, Npc npc, RestPlaceRef rest) =>
+        rest.Location == npc.CurrentLocation
+        || (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
+            && LivingWorld.Simulation.Cities.BuildingOccupancySystem.InOwnHome(world, npc, household, dwelling));
+
     private static CellCoord? SleepDestinationOf(WorldState world, Npc npc)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (rest.Location == npc.CurrentLocation) return null;
-        if (npc.Interior is not null && npc.Household is { } h && world.FindHousehold(h) is { Dwelling: { } dwelling } household && rest.Location == household.Location
-            && LivingWorld.Simulation.Cities.BuildingOccupancySystem.InOwnHome(world, npc, household, dwelling)) return null; // #284: o corpo que anda pela casa (outra célula do prédio) já está em casa: "ir para casa dormir" o tirava da cama e o deixava dormindo fora do prédio, sem ouvir barulho
+        if (AtRestPlace(world, npc, rest)) return null;
         return RestPlaceResolver.IsReachable(world, npc.CurrentLocation, rest.Location) ? rest.Location : null;
     }
 
