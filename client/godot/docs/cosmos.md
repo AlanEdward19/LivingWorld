@@ -7,11 +7,15 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 
 | Ação | Como |
 | --- | --- |
-| Aproximar e afastar | roda, + −, pinça |
-| Girar | arrastar, WASD ou setas |
+| Aproximar e afastar | roda, + −, pinça, dois dedos, gatilhos do controle; para dentro vai ao corpo sob o ponteiro |
+| Girar | arrastar, WASD, setas ou direcional do controle |
 | Ver os dados e viajar | clique num corpo, estrela, universo ou luz de cidade |
-| Ir a uma escala | botões à direita |
-| Voltar para casa | Esc ou Home |
+| Ir a uma escala | botões à direita; LB e RB |
+| Voltar para onde se está | Esc, Home, Backspace ou B; o botão "Onde estou (…)" ("Voltar para …" sem personagem); o nome na borda da tela |
+| Ir ao lugar de um acontecimento | clique nele, ou N |
+
+**O zoom (#1376, `zoom_feel.gd`).** Um clique muda a altura em 1,18 vez em toda escala, do mapa ao multiverso; girar depressa acelera até 2,5 vezes. Na beira de uma escala a câmera para e pede mais um pouco, e um gesto só nunca passa de uma. Sensibilidade em Opções > Controles.
+**Onde se está** vem de `cosmos_host.stands_on()`: hoje o motor só põe gente no planeta do mapa; quando disser outro, o botão, a tecla e a seta já vão a ele, e a casa vira um segundo botão. Pousar em outro planeta é a #1377: a ficha diz se é limite do jogo ou da física.
 
 ## O que alimenta a tela
 
@@ -31,8 +35,7 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 eles, 40° N. Aberta, a vista relê tempo, acontecimentos, universos e incursões a cada 30 s. Só um "não tenho" (400, 404, 410) vira ausência; falha ou
 20 s sem resposta valem outra tentativa. As respostas gravadas do motor estão em `tests/fixtures/` e `test_cosmos_contract.gd` as lê.
 
-Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai da tela com um aviso no log
-que diz a rota e o campo. Sem `/planet/*`, um mundo com água líquida possível (ar e temperatura do motor) ganha mares e nuvens sorteados pela
+Só a primeira é obrigatória (com o sistema da casa); cada uma que falta tira só a parte dela. Dado ruim sai com um aviso no log (rota e campo). Sem `/planet/*`, um mundo com água líquida possível (ar e temperatura do motor) ganha mares e nuvens sorteados pela
 semente dele (`cosmos_terrain.gd`), e a ficha diz "Superfície: ilustrativa". As cores do chão saem do que o corpo é (densidade, frio, ar), por regra única em `cosmos_tones.gd`.
 
 `seed` vem em texto (64 bits) ou número. `isCurrent` diz qual universo é o aberto; `cosmosId` diz de que céu ele é: ramos do mesmo céu têm a
@@ -44,7 +47,6 @@ terreno do jogo, árvores do mesmo tamanho, os rios saindo por onde cruzam a bor
 Em volta da borda as árvores do jogo seguem em 3D e rareiam (`cosmos_fringe.gd`, até 4 mil, só enquanto a passagem se vê). Uma foto do mapa
 e dessa faixa (`cosmos_ground.gd`) fica no chão quando o 3D sai. A câmera de cima recua com a vista (`camera_rig.gd`, `iso_back`), para o
 pé da tela não ser cortado. O som da cidade, música inclusive, some no mesmo trecho, pausa enquanto o mapa está coberto e volta de onde parou.
-
 **Entrada para outras telas.** `app.cosmos.universe_chosen(id)` avisa o universo escolhido no Multiverso; `app.cosmos.back_to_multiverse()` leva até lá.
 
 **Nomes** (`cosmos_names.gd`). O do servidor manda. Onde ele só tem código: o nome do mundo salvo, "Lua", "Estrela do mundo", "Buraco negro
@@ -75,11 +77,10 @@ o anel e o tremeluzir. Sem nave, a camada não existe. A queda vista do chão: [
 | `cosmos_voyage.gd`, `cosmos_craft.gd`, `cosmos_orders.gd` | a nave a caminho: ler e pôr em palavras, desenhar, mandar |
 | `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
 
-## Memória
+## Memória e custo
 Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo dois planetas com relevo (1024 × 512), o céu, a galáxia,
 as nebulosas, o ruído e o mapa pintado. Fechar a vista solta tudo; os testes conferem o pior caso e a soltura.
 
-## Custo
 Script por quadro (mediana, headless): 0,3 a 0,7 ms conforme a escala; 63 nós com a vista aberta; no pior quadro medido, 22 desenhos
 (Sistema Solar inteiro; 25 no meio da viagem). O teste trava 5 mil estrelas abaixo de 6 ms. O custo de verdade é de pixel: meça em placa.
 
@@ -88,7 +89,7 @@ ar e do buraco negro e o número de nebulosas e estrelas de enfeite. No render p
 
 ## Capturas e medida
 Passo `cosmos:<lugar>[,yaw=graus][,pitch=graus][,nivel=N][,hora=H][,nitidez=E]` (`nitidez` prende a escala da imagem); lugares: `regiao`, `planeta`, `noite`, `sistema`, `cinturao`,
-`cometa`, `lua`, `rochoso`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha) `nave` (segue a que vem; `anos=0.02` usa a do exemplo, `luz=1` como quem joga a vê) e `viagem` (sobe e volta
+`cometa`, `lua`, `rochoso`, `estrela`, `gigante`, `aneis`, `buraco`, `estrelas`, `galaxia`, `multiverso`, `casa` (volta e fecha), `volta` (pelo botão), `roda` (`cliques=N,x=,y=`), `nave` (segue a que vem; `anos=0.02` usa a do exemplo, `luz=1` como quem joga a vê) e `viagem` (sobe e volta
 medindo cada quadro). Um lugar que o mundo não tem é erro no log, e a câmera não se mexe. Sem a rota, os passos usam o exemplo do contrato. FPS por escala, em placa de verdade:
 
 ```bash
