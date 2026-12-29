@@ -7,7 +7,7 @@
 #                   e PR cuja base ($BASE_REF) não é a main: o verde dela continua valendo quando a base vira main, então vale pelo todo
 #   unit, integration, client   partes de cada suíte, em JSON
 #   world   true se a mudança pode mudar o mundo (compara os hashes com os da main)
-#   suites  suítes pesadas, `,a,b,`: na noite todas; no disparo manual, as pedidas
+#   suites  suítes pesadas, `,a,b,`: na noite todas; no disparo manual, as pedidas. As de BY_NAME só pelo nome: nem a noite, nem `tudo`
 # `ci-scope.sh --client-readers` imprime o filtro das classes do .NET que leem client/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -47,6 +47,7 @@ fi
 
 # As suítes que existem saem do próprio ci.yml: uma nova na matriz da noite já pode ser pedida.
 KNOWN="$(sed -nE 's/^ *- \{.*suite: *([A-Za-z0-9_-]+).*/\1/p' .github/workflows/ci.yml | uniq | tr '\n' ' ')century reference"
+BY_NAME="mind-century" # três séculos de quase uma hora cada um (#147, #148, #149): quando a regra deles muda
 suites=""
 case "$EVENT:$ASKED" in
   schedule:*|workflow_dispatch:tudo) suites="$KNOWN";;
@@ -54,7 +55,7 @@ case "$EVENT:$ASKED" in
     for s in $KNOWN; do case "$s" in unit|integration|lint|report|reference) ;; *) suites="$suites $s";; esac; done;;
   workflow_dispatch:*)
     for s in ${ASKED//,/ }; do
-      case " $KNOWN " in *" $s "*) suites="$suites $s";; *) echo "ci-scope: suíte '$s' não existe (há: $KNOWN; ou pesadas, tudo)" >&2; exit 1;; esac
+      case " $KNOWN $BY_NAME " in *" $s "*) suites="$suites $s";; *) echo "ci-scope: suíte '$s' não existe (há: $KNOWN $BY_NAME; ou pesadas, tudo)" >&2; exit 1;; esac
     done;;
 esac
 

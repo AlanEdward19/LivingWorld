@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 17387.9
+      "BytesPerTick": 17255.8
     },
     "Impact": {
       "BytesPerTick": 0
@@ -294,7 +294,7 @@
     },
     "street-ground": {
       "Time": 0.05107,
-      "BytesPerTick": 1183.2
+      "BytesPerTick": 1069.9
     },
     "tech-discovery": {
       "Time": 0,

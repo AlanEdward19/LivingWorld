@@ -85,7 +85,10 @@ ok "suíte que não existe reprova" "$(rc bash scripts/ci-scope.sh workflow_disp
 
 CI=.github/workflows/ci.yml
 ok "toda suíte da matriz da noite pode ser pedida" "$(suites workflow_dispatch tudo | tr ',' '\n' | grep -vxE '|century|reference' | sort)" "$(grep -oE 'suite: *[^,} ]+' $CI | sed 's/.*: *//' | sort -u)"
-ok "a noite roda cada suíte sem consultar a lista" "$(grep 'needs.scope.outputs.suites' $CI | grep -vc "github.event_name == 'schedule' ||")" 0
+ok "a noite roda cada suíte sem consultar a lista" "$(grep 'needs.scope.outputs.suites' $CI | grep -v "',mind-century,'" | grep -vc "github.event_name == 'schedule' ||")" 0
+ok "o século da mente se pede pelo nome" "$(suites workflow_dispatch mind-century,heavy)" ",mind-century,heavy,"
+ok "e só pelo nome: nem a noite, nem tudo, nem pesadas" "$(for a in 'schedule' 'workflow_dispatch tudo' 'workflow_dispatch pesadas'; do suites $a; done | grep -c mind-century)" 0
+ok "e o job dele existe, uma regra por runner" "$(grep -cE "^    if: contains\(needs.scope.outputs.suites, ',mind-century,'\)|rule: \[needs, aspirations, routine\]" $CI)" 2
 
 # Quem no .NET lê o cliente está na lista, e todo .md lido por teste faz rodar tudo.
 READERS="$(bash scripts/ci-scope.sh --client-readers)"; lost=""
