@@ -17,6 +17,7 @@ const Water := preload("res://Scenes/render/water_renderer.gd")
 static func steps(holder: Node3D) -> Array[Callable]:
 	var out: Array[Callable] = []
 	out.append(func(): _piece(holder, _cone(), Leaf.make()))
+	out.append(func(): _piece(holder, _cone(), Leaf.make(false, true)))
 	out.append(func():
 		var water := Water.new()
 		_piece(holder, PlaneMesh.new(), water._water_material({}))

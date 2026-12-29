@@ -155,8 +155,9 @@ static func _chunk(total: PackedFloat32Array, data: Dictionary, hills: PackedFlo
 			var up := total[i - nx] if y0 + y > 0 else total[i]
 			var down := total[i + nx] if y0 + y < ny - 1 else total[i]
 			var lean := Vector2(left - right, up - down)
-			if lean.length_squared() > 0.36: # barranco: a luz pela média das vizinhas; pela diferença de um canto só, a margem em diagonal sai em cortina
-				lean = _wide_lean(total, nx, ny, x0 + x, y0 + y)
+			var steep := smoothstep(0.25, 0.6, lean.length())
+			if steep > 0.0: # barranco: a luz pela média das vizinhas; pela diferença de um canto só, a margem em diagonal sai em cortina
+				lean = lean.lerp(_wide_lean(total, nx, ny, x0 + x, y0 + y), steep)
 			normals[k] = Vector3(lean.x, 2.0 * Grid.CELL, lean.y).normalized()
 			tones[k] = colors[i]
 	var middles := {} # o mesmo, pelo quadrado do bloco (y * w + x)
@@ -197,16 +198,16 @@ static func _chunk(total: PackedFloat32Array, data: Dictionary, hills: PackedFlo
 	return {"mesh": mesh, "lods": steps.size(), "rect": Rect2i(x0, y0, w, h), "fans": fans}
 
 
-## A inclinação do canto por uma janela de 5×5 (a mesma escala de `esquerda - direita`).
+## A inclinação do canto por uma janela de 7×7, com mais peso no meio (a mesma escala de `esquerda - direita`).
 static func _wide_lean(total: PackedFloat32Array, nx: int, ny: int, x: int, y: int) -> Vector2:
 	var out := Vector2.ZERO
 	var weight := 0.0
-	for dy in range(-2, 3):
+	for dy in range(-3, 4):
 		var row := clampi(y + dy, 0, ny - 1) * nx
-		for dx in range(-2, 3):
-			var h := total[row + clampi(x + dx, 0, nx - 1)]
-			out -= Vector2(dx, dy) * h
-			weight += dx * dx
+		for dx in range(-3, 4):
+			var near := 1.0 / (4.0 + dx * dx + dy * dy)
+			out -= Vector2(dx, dy) * total[row + clampi(x + dx, 0, nx - 1)] * near
+			weight += dx * dx * near
 	return out * 2.0 / weight
 
 

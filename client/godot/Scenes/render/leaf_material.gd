@@ -38,6 +38,13 @@ void vertex() {
 void fragment() {
 	vec3 col = paint;
 	vec3 n = normalize(wnormal);
+#ifndef CLOSE
+	// a copa barata é um sólido de poucas faces: rente ao contorno (do olho ou da luz) ela se rasga em folhas
+	vec3 lean_out = abs(n);
+	vec2 rim_at = lean_out.y > max(lean_out.x, lean_out.z) ? wpos.xz : lean_out.x > lean_out.z ? wpos.zy : wpos.xy;
+	float facing = abs(dot(n, RIM_VIEW));
+	if (facing < 0.7 && facing < 0.7 * smoothstep(0.60, 0.36, texture(detail, vec3(rim_at * 1.1, CLUMP)).b)) discard;
+#endif
 	float snow = lw_snow * smoothstep(0.05, 0.6, n.y);
 	float thin = 1.0;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz); // o verso do ramo acende como a frente
@@ -76,13 +83,14 @@ void fragment() {
 static var _shaders := {}
 
 
-## `close`: a copa de perto, com ramos que se veem dos dois lados.
-static func make(close := false) -> ShaderMaterial:
-	if not _shaders.has(close):
-		_shaders[close] = Shader.new()
-		_shaders[close].code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
-			.replace("CLUMP", "%d.0" % Detail.GRASS)
+## `close`: a copa de perto, com ramos que se veem dos dois lados. `shade`: a que só faz sombra (o contorno é o que a luz vê).
+static func make(close := false, shade := false) -> ShaderMaterial:
+	var key := [close, shade]
+	if not _shaders.has(key):
+		_shaders[key] = Shader.new()
+		_shaders[key].code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
+			.replace("CLUMP", "%d.0" % Detail.GRASS).replace("RIM_VIEW", "INV_VIEW_MATRIX[2].xyz" if shade else "normalize(CAMERA_POSITION_WORLD - wpos)")
 	var out := ShaderMaterial.new()
-	out.shader = _shaders[close]
+	out.shader = _shaders[key]
 	Detail.use(out)
 	return out
