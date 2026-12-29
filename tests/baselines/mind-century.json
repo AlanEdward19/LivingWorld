@@ -7,14 +7,16 @@
     "High": 0.11495145631067952
   },
   "HungryShare": {
-    "Mean": 0.0002697437054773492,
-    "Low": 8.189806930151197e-06,
-    "High": 0.0005312976040245472
+    "Mean": 0.0006211290706439396,
+    "Low": 0.0003595751720967416,
+    "High": 0.0008826829691911376,
+    "Why": "#167: o celeiro vende a sobra em vez de guardar seis anos de comida; na semente 8, sete safras ruins seguidas dão fome"
   },
   "WorkHoursPerAdultYear": {
-    "Mean": 2643.95,
-    "Low": 2626.9946882162485,
-    "High": 2660.905311783751
+    "Mean": 2524.7027702497794,
+    "Low": 2507.747458466028,
+    "High": 2541.6580820335307,
+    "Why": "#189: no frio que a roupa não cobre, quem trabalha ao ar livre falta"
   },
   "TraitSpread": {
     "Mean": 18.4821,
