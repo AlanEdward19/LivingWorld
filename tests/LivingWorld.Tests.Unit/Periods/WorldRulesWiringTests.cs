@@ -35,6 +35,8 @@ public class WorldRulesWiringTests
         Assert.True(root.Remove("Invention")); // o cenário padrão declara Invention.Cargo (#176); sem o bloco, a regra é a do código
         var json = Load(root);
         var created = ScenarioRunner.Create(1).World;
+        Assert.Null(created.PlayerRules); // #1383: a vila de código é o sensor dos hashes e fica sem a regra do corpo; o mundo de cenário nasce com ela, e só com ela a mais
+        created.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(created.PlayerRules));
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => (p.Name.EndsWith("Rules") || p.Name.EndsWith("Catalog")) && !DeclaredByScenarioOrState.Contains(p.Name))
