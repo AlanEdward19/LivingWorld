@@ -8,6 +8,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SpeedRain := preload("res://Scenes/speed/speed_rain.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
 const Trail := preload("res://Scenes/speed/speed_trail.gd")
+const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
@@ -72,6 +73,7 @@ static func look_of(app, id: int) -> Variant:
 
 static func attach(app) -> void:
 	detach(app)
+	Clock.halted = func() -> bool: return is_instance_valid(app.player_hud) and app.player_hud.clock_stopped()
 	app.player_hud.scale_heard = func(scale: float, at_ms: float) -> void: _changed(app, scale, at_ms)
 	var npcs = app.world_view.npcs
 	if not looks.is_empty(): # os sons ficam prontos antes do primeiro arranque
@@ -83,6 +85,7 @@ static func attach(app) -> void:
 
 
 static func detach(app) -> void:
+	Clock.halted = Callable()
 	if app.speed_feel != null:
 		app.speed_feel.undo()
 	if app.world_view == null or not is_instance_valid(app.world_view):
@@ -150,7 +153,7 @@ func step(delta: float) -> void:
 	if absf(share - target) < 0.004:
 		share = target
 	NpcActor.world_share = share
-	var stopped := NpcActor.frozen
+	var stopped := Clock.stopped()
 	var moment := 0.0 if stopped else delta ## em pausa, a tela segura tudo como estava: não é freada
 	_world_s += moment * share
 	for entry in _particles:

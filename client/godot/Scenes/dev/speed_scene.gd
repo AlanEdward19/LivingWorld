@@ -34,6 +34,11 @@ class Hud extends RefCounted:
 	var scale_heard := Callable()
 	var quick := 1.0 ## 2 ou 3: a velocidade do relógio de quem joga
 
+	var halted := false
+
+	func clock_stopped() -> bool:
+		return halted
+
 	func clock_pace() -> float:
 		return quick
 
@@ -96,7 +101,7 @@ func run(way: Vector2, mps: float, scale: float, dt := 1.0 / 60.0) -> void:
 	actor.driven = true # como no jogo: o corpo vai pela posição fina, e as pernas pela velocidade desenhada
 	actor.running = player_hud.run_mps > 0.0 and way != Vector2.ZERO
 	if way != Vector2.ZERO:
-		actor.set_fine(Vector2(actor.position.x, actor.position.z) / Grid.CELL + way * Grid.units(mps) / Grid.CELL * share * player_hud.quick * (0.0 if NpcActor.frozen else dt))
+		actor.set_fine(Vector2(actor.position.x, actor.position.z) / Grid.CELL + way * Grid.units(mps) / Grid.CELL * share * player_hud.quick * (0.0 if NpcActor.frozen or player_hud.halted else dt))
 	if speed_feel != null:
 		speed_feel.step(dt)
 	for id in world_view.npc_nodes:

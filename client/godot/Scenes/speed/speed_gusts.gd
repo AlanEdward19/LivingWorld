@@ -6,6 +6,7 @@ extends Node
 
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const PART := preload("res://shaders/speed/gust_part.gdshader")
 
 const LAST_S := 1.4 ## o balanço inteiro
@@ -110,7 +111,7 @@ func _blow(actor, way: Vector3, at: float) -> void:
 
 
 func _process(delta: float) -> void:
-	step(delta * NpcActor.world_share if NpcActor.world_rate > 0.0 else 0.0)
+	step(delta * Clock.rate())
 
 
 func step(dt: float) -> void:

@@ -9,6 +9,7 @@ const Body := preload("res://Scenes/speed/speed_body.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
 const Sound := preload("res://Scenes/speed/speed_sound.gd")
 const Gusts := preload("res://Scenes/speed/speed_gusts.gd")
+const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const BODY := preload("res://shaders/speed/body.gdshader")
 const WAKE := preload("res://shaders/speed/wake.gdshader")
 const DEBRIS := preload("res://shaders/speed/debris.gdshader")
@@ -65,7 +66,7 @@ var _clock := 0.0
 var _beats := 0.0 ## quantas vezes as fitas e as descargas já mudaram de caminho
 var _sign := 0 ## o que ele vestia e levava quando as imagens foram tiradas
 var _sign_seen := 0
-var _signed_at := 0.0
+var _signed_at := -1.0
 var _way := Vector3.FORWARD
 var _wake: MeshInstance3D
 var _debris: MultiMeshInstance3D
@@ -111,7 +112,7 @@ func let_go() -> void:
 
 
 func _process(delta: float) -> void:
-	follow(0.0 if NpcActor.frozen else delta * NpcActor.world_share, false)
+	follow(delta * Clock.rate(), false, 0.0, 0.0 if Clock.stopped() else delta)
 	if done():
 		queue_free()
 
@@ -122,7 +123,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 	var watched := seen_dt if not is_nan(seen_dt) else dt / maxf(NpcActor.world_share, 0.01)
 	_burst_age += watched
 	_beats += minf(dt * BEATS, watched * CALM_BEATS) if calm else dt * BEATS
-	sound.hold(NpcActor.frozen)
+	sound.hold(Clock.stopped())
 	var there: bool = _actor != null and is_instance_valid(_actor) and _actor.is_inside_tree()
 	if there and dt > 0.0:
 		var at: Vector3 = _actor.position
@@ -145,7 +146,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 			_catch_pose()
 		if world != null and Gusts.on and (on or braking > 0.02 or world.has_node("SpeedGusts")):
 			Gusts.of(world).run(_actor, mps, on and step >= 1.0, _way * ((braking * 1.1 - _force() * (1.0 - braking)) if on or braking > 0.0 else 0.0))
-		if not NpcActor.frozen: # suspenso, o som diz que não toca: aqui ele recomeçaria
+		if not Clock.stopped(): # suspenso, o som diz que não toca: aqui ele recomeçaria
 			sound.follow(at, _way * mps, _force() * fed if on else 0.0, braking)
 	_forget()
 	_draw_shapes(on and there)

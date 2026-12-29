@@ -74,6 +74,7 @@ var current_action := ""
 var body_asleep := false ## #289: o corpo conduzido dorme (a ficha do motor): o E não oferece nada (o "E Sair · Porta" com a Marina na cama)
 const SLEEP_ACTION := 1 ## `ActionType.Sleep` no contrato do motor
 var paused := false
+var pausing := false ## #1361: a pausa foi pedida e o motor ainda não respondeu
 var action_buttons: Dictionary = {} ## "Eat" -> Button
 var power_buttons: Dictionary = {} ## powerId -> Button (AD-196: os poderes que o NPC porta, segundo o servidor)
 var _powers_row: HFlowContainer
@@ -529,7 +530,9 @@ func set_speed(speed: int) -> void:
 		speed_changed.emit(speed)
 	if not is_active or speed == int(time_view.get("speed", 1)) and time_view.has("speed"):
 		return
+	pausing = speed == 0
 	var response: Dictionary = await api.player_speed(player_id, speed)
+	pausing = false
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
@@ -2087,6 +2090,11 @@ func _search_over() -> void:
 func clock_pace() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
 	return base * float(maxi(1, speed_now()))
+
+
+## #1361: o tempo já parou para quem joga? Vale no clique da pausa e com a janela aberta, sem esperar a leitura do relógio.
+func clock_stopped() -> bool:
+	return is_active and (pausing or ClockState.stopped(clock_state()))
 
 
 func _time_scale() -> float:

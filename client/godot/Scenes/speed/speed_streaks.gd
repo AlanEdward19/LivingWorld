@@ -6,6 +6,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Trail := preload("res://Scenes/speed/speed_trail.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
+const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const Marks := preload("res://Scenes/speed/speed_marks.gd")
 
 const MOST := 6 ## corredores com rastro inteiro ao mesmo tempo: os mais perto da câmera; os outros deixam um risco (`speed_marks.gd`)
@@ -120,7 +121,7 @@ func step(now_s: float) -> void:
 	var dt := clampf(now_s - _last_s, 0.0, 0.25) if not is_nan(_last_s) else 0.0
 	_last_s = now_s
 	_shared += dt
-	if _runs.size() > MOST and _shared >= SHARE_S:
+	if _shared >= SHARE_S and holders() < _runs.size():
 		_shared = 0.0
 		_share_out()
 	if _marks != null:
@@ -134,7 +135,7 @@ func step(now_s: float) -> void:
 				run.trail.let_go()
 			continue
 		var seen: bool = NpcActor.world_share < 1.0
-		var moving: bool = run.on and (run.moving if NpcActor.frozen else actor.is_moving()) # na pausa, a passagem fica como estava
+		var moving: bool = run.on and (run.moving if Clock.stopped() else actor.is_moving()) # na pausa, a passagem fica como estava
 		run.moving = moving
 		if dt > 0.0:
 			var moved: Vector3 = actor.position - run.at

@@ -174,6 +174,19 @@ func test_with_many_runners_none_is_invisible_and_the_nearest_get_the_whole_trai
 	check(streaks._runs[12].trail != null, "a vaga livre passa ao mais perto que esperava")
 	streaks.clear()
 	eq(streaks.marked(), 0, "e tudo se desfaz")
+	for id in people: # sete: sai um que tinha a vaga e a lista cabe inteira nas seis
+		if id >= 12:
+			people[id].stepping = true
+			streaks.observe(id, people[id], true)
+	streaks.step(10.0)
+	var idle: int = streaks._runs.keys().filter(func(id: int) -> bool: return streaks._runs[id].trail == null)[0]
+	streaks.forget(12 if idle != 12 else 13)
+	for i in 40:
+		for id in people:
+			people[id].position.x += 0.1
+		streaks.step(10.0 + i * FRAME)
+	check(streaks._runs.size() == 6 and streaks.holders() == 6, "com seis, todos têm rastro inteiro: %d" % streaks.holders())
+	streaks.clear()
 	camera.free()
 	scene.free_all()
 
@@ -253,3 +266,59 @@ func test_what_is_taken_in_the_arms_shows_in_the_silhouette_and_meshes_are_read_
 		scene.run(Vector2.RIGHT if i % 200 < 100 else Vector2.LEFT, 24.0, 0.2)
 	check(not trail._poses.is_empty() and trail._poses[0][0].mesh != mesh, "com alguém no colo, a imagem é outra")
 	scene.free_all()
+
+
+func test_the_pause_holds_the_run_at_the_click_before_the_engine_answers() -> void:
+	var scene := _running()
+	var feel = scene.speed_feel
+	var clock: float = feel.trail._clock
+	scene.player_hud.halted = true # o menu abriu; o relógio do motor ainda diz que corre
+	check(not NpcActor.frozen, "o motor ainda não respondeu")
+	for i in 30:
+		scene.run(Vector2.ZERO, 24.0, 0.1)
+	check(is_equal_approx(feel.trail._clock, clock) and feel._slowing < 0.01, "já está tudo parado: %.2f" % feel._slowing)
+	scene.free_all()
+
+
+func test_what_is_left_in_the_air_follows_the_clock_at_three_times() -> void:
+	var scene := _running(60, 1.0)
+	var trail: Trail = scene.speed_feel.trail
+	trail.let_go()
+	NpcActor.world_rate = 3.0 / 3600.0
+	var before: float = trail._clock
+	trail._process(0.1)
+	check(absf(trail._clock - before - 0.3) < 0.001, "o rastro solto: %.3f" % (trail._clock - before))
+	var gusts = load("res://Scenes/speed/speed_gusts.gd").of(scene.world_view)
+	before = gusts.now
+	gusts._process(0.1)
+	check(absf(gusts.now - before - 0.3) < 0.001, "a rajada: %.3f" % (gusts.now - before))
+	NpcActor.world_rate = 0.0
+	scene.speed_feel.trail = null
+	scene.free_all()
+
+
+func test_a_change_right_after_the_start_also_remakes_the_silhouette() -> void:
+	var scene := _running(20, 0.9) # um terço de segundo
+	var actor = scene.world_view.npc_nodes[1]
+	var trail: Trail = scene.speed_feel.trail
+	check(trail._sign != 0, "o que ele veste já foi visto antes da primeira imagem")
+	var was := trail._sign
+	var load_node := MeshInstance3D.new()
+	load_node.mesh = BoxMesh.new()
+	actor._body.add_child(load_node)
+	for i in 120:
+		scene.run(Vector2.RIGHT, 24.0, 0.9)
+	check(trail._sign != was, "e a troca conta")
+	scene.free_all()
+
+
+func test_the_hud_stops_the_run_at_the_click_of_the_pause() -> void:
+	var hud = load("res://Scenes/player_hud.gd").new()
+	hud.is_active = true
+	check(not hud.clock_stopped(), "o tempo corre")
+	hud.pausing = true
+	check(hud.clock_stopped(), "a pausa pedida já vale")
+	hud.pausing = false
+	hud.time_view = {"speed": 0}
+	check(hud.clock_stopped(), "e a respondida também")
+	hud.free()
