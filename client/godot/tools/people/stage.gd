@@ -22,6 +22,7 @@ static func actor(root: Node, p: Dictionary, at: Vector3) -> Node3D:
 	holder.scale = Vector3.ONE * 1.5
 	holder.position = at
 	holder.rotation.y = float(p.get("yaw", 0.0))
+	PersonSkin.on = p.get("new", true)
 	var a := NpcActor.new()
 	holder.add_child(a)
 	var age := int(d.age)

@@ -21,8 +21,7 @@ var level := 0
 const PAINTS := ["face_paint", "face_age", "face_bump", "cloth_folds", "cloth_weave"]
 
 
-## O material de todas as pessoas, com as pinturas. Montado quando o jogo abre (`app.gd`), junto das texturas do mundo: mais tarde, a placa abria
-## outra memória de envio só para elas, 1,5 MB que não voltam.
+## O material de todas as pessoas, com as pinturas. Montado quando o jogo abre (`app.gd`): a primeira pessoa não engasga o quadro.
 static func body_material(glow := false) -> ShaderMaterial:
 	if _body_mat == null or _glow != glow:
 		_glow = glow

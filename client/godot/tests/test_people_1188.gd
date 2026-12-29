@@ -219,6 +219,11 @@ func test_hair_and_beard_grow_on_the_same_person() -> void:
 		seen.append([skin.fig.form.cut, skin.fig.form.beard])
 	eq(seen, [["", ""], ["crop", ""], ["short", "full"], ["bob", "long"], ["long", "long"]], "raspado, curtinho, curto, médio e longo")
 	check(is_same(skin, actor.skin), "sem recriar a pessoa")
+	actor.apply_look(genes.merged({"person": {"sex": "Male", "age": 30, "hair_len": 0.3}}))
+	skin.refit(0)
+	check(skin._job >= 0, "monta em segundo plano")
+	skin.refit(0, true)
+	eq(skin.fig.form.cut, "short", "pedida para já, não espera nem perde a que estava em montagem")
 	skin.due = false
 	actor.apply_outfit({"kind": "shirt", "name": "camisa", "color": "#3366aa", "dirt": 0, "condition": 100})
 	check(skin.due, "a roupa trocada também")

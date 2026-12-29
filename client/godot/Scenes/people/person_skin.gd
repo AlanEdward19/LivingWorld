@@ -53,6 +53,7 @@ func refit(p_level: int, now := false) -> void:
 	if now and _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
+		_key = 0 # o que estava em montagem não serve mais: monta agora
 	if key == _key or _job >= 0:
 		return
 	_key = key

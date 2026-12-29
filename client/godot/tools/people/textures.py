@@ -66,6 +66,11 @@ def strands(x, y, angle, freq, seed, long=6.):
     return .5 + .5 * np.clip(look(a * freq / long, b * freq) * 1.3 + .6 * look(a * freq / long * 2 + .3, b * freq * 2.1), -1, 1)
 
 
+def half(c):
+    """metade também na largura: acima de 256x512 a placa abre 1 MB a mais de memória de envio, que não volta"""
+    return low(c).reshape(HT // 2, W // 2, 2).mean(2)
+
+
 def face(out):
     h, x, y, z, row, R = face_grid()
     # lábios
@@ -102,7 +107,7 @@ def face(out):
     sc = np.minimum(np.where(z > .05, np.maximum(front, (zl - z) * 1.0), 1.), y - .10 - .12 * ss(-.2, .02, z))
     sf = strands(x, y, np.full_like(x, np.pi / 2) - 1.2 * x, 24, 31, 8)
     scalp = np.clip(.5 + sc * 5.0 + (sf - .5) * .22 * np.exp(-(sc / .05) ** 2), 0, 1)
-    save(f'{out}/face_paint.png', *map(low, (np.clip(lip * .8 + seam * .0, 0, 1), brow, beard, scalp)))
+    save(f'{out}/face_paint.png', *map(half, (np.clip(lip * .8 + seam * .0, 0, 1), brow, beard, scalp)))
     # marcas da idade
     wr = np.zeros_like(x)
     def line(dist, wdt, on): return np.exp(-(dist / wdt) ** 2) * on
@@ -134,12 +139,12 @@ def face(out):
     cr = np.exp(-((row - R['crease']) / .30) ** 2) * ss(1.15, .8, np.abs(s)) * .42
     lash = np.maximum(np.maximum(lash, lowl), cr)
     nostril = np.exp(-((x - .024) / .013) ** 2 - ((y - h.nb - .000) / .010) ** 2) * (z > .3) * .85
-    save(f'{out}/face_age.png', *map(low, (wr, fre, bl, np.maximum(np.maximum(lash, seam * .95), nostril))))
+    save(f'{out}/face_age.png', *map(half, (wr, fre, bl, np.maximum(np.maximum(lash, seam * .95), nostril))))
     # relevo: rugas (idade) e poros
     gx, gy = height_grad(-wr, 1.6)
     po = noise(W, HT, (170, 340), 41) * .6 + noise(W, HT, (80, 160), 42) * .5
     px, py = height_grad(po, .30)
-    save(f'{out}/face_bump.png', *(low(c).reshape(HT // 2, W // 2, 2).mean(2) for c in (gx, gy, px, py)))  # o relevo é macio: metade também na largura
+    save(f'{out}/face_bump.png', *map(half, (gx, gy, px, py)))
 
 
 def cloth(out):
