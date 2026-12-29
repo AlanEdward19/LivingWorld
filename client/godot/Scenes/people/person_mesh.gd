@@ -67,10 +67,10 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	var tris := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
 	for name in names:
 		var m = Mold.pieces.get(name)
-		var level := 0 if name == "belt" else p_level # o cinto é barato, e simplificado some no pano
+		var level := 0 if String(name).begins_with("belt") and p_level == 1 else p_level # o cinto é barato, e simplificado ondula
 		if m == null:
 			continue
-		var count: int = m.n if level == 0 else (m.mid if level == 1 else m.far)
+		var count: int = m.n if level == 0 else (m.mid if level == 1 else m.far if level == 2 else m.last)
 		if count == 0:
 			continue
 		var a: PackedVector3Array = m.p.slice(0, count)

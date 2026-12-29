@@ -95,7 +95,7 @@ static func _wait(app: Node) -> void:
 			break
 	var ready: int = app.world_view.npc_nodes.values().filter(func(n): return n.skin != null and n.skin.fig != null).size()
 	print("gente: molde na memoria=", not preload("res://Scenes/people/person_mold.gd").pieces.is_empty(), " montando=", preload("res://Scenes/people/person_mold.gd")._busy, " parado ha ms=", Time.get_ticks_msec() - preload("res://Scenes/people/person_mold.gd")._used)
-	print("gente: por malha (cheia, média, leve)=", [0, 1, 2].map(func(l): return app.world_view.npc_nodes.values().filter(func(n): return n.skin != null and n.skin.fig != null and n.skin.level == l).size()))
+	print("gente: por malha (cheia, média, leve, mínima)=", [0, 1, 2, 3].map(func(l): return app.world_view.npc_nodes.values().filter(func(n): return n.skin != null and n.skin.fig != null and n.skin.level == l).size()))
 	print("gente: prontas=", ready, " de ", app.world_view.npc_nodes.size(), " em ", t, " s; memoria estatica MB=", snappedf(Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, 0.1), " video MB=", snappedf(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, 0.01), " texturas MB=", snappedf(Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED) / 1048576.0, 0.01), " malhas MB=", snappedf(Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED) / 1048576.0, 0.01))
 
 

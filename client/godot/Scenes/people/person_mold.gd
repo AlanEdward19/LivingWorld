@@ -56,7 +56,7 @@ static func _load() -> void:
 	for e in info.pieces:
 		var n := int(e.verts)
 		var at := int(e.at)
-		var p := {"n": n, "mid": int(e.mid), "far": int(e.far)}
+		var p := {"n": n, "mid": int(e.mid), "far": int(e.far), "last": int(e.last)}
 		p.p = data.slice(at, at + n * 12).to_vector3_array(); at += n * 12
 		p.nrm = data.slice(at, at + n * 12).to_vector3_array(); at += n * 12
 		p.uv = data.slice(at, at + n * 8).to_vector2_array(); at += n * 8

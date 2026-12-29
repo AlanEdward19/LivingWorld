@@ -114,6 +114,7 @@ SHEETS += [
     sheet('andar', 640, 400, [dict(people=[npc(d, speed=.8, t=2. + k / 15, yaw=1.1) for d in (SIX[1], TWELVE[2], TWELVE[4])], gap=1.25) for k in range(32)], frame=2.6, cols=6, cam=.0),
     sheet('chapeus', 330, 400, [dict(data=dict(d, cut=c, wear=dict(d['wear'], hat=h)), cam=k) for d, c, h, k in ((SIX[1], 'wavy', 'straw', .5), (SIX[1], 'curls', 'straw', 2.6), (TWELVE[3], 'afro', 'straw', .5), (SIX[2], 'messy', 'felt', 1.4), (SIX[1], 'long', 'felt', 2.6), (TWELVE[4], 'short', 'straw', 3.1))], view='face', zoom=2.0),
     sheet('longe', 300, 640, [dict(data=d, level=l) for d in (TWELVE[0], TWELVE[3], TWELVE[7], TWELVE[8]) for l in (0, 1)], frame=2.12),
+    sheet('niveis', 300, 640, [dict(data=d, level=l) for d in (TWELVE[0], TWELVE[7], TWELVE[8]) for l in (0, 1, 2, 3)], frame=2.12),
     sheet('caras', 330, 400, [npc(d, feel=f) for d, f in ((SIX[1], 'joy'), (SIX[1], 'anger'), (SIX[1], 'grief'), (SIX[2], 'joy'), (SIX[4], 'anger'), (SIX[5], 'grief'))], view='face', zoom=1.7, cam=.3),
 ]
 CUTS = [('short', 0), ('messy', 0), ('crop', 2), ('swept', 10), ('curly', 6), ('ring', 8), ('tuft', 4), ('afro', 3), ('fringe', 9), ('bob', 11), ('long', 7), ('wavy', 7), ('curls', 5), ('bun', 1), ('tail', 9), ('braid', 5)]

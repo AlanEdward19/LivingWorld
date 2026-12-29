@@ -105,9 +105,13 @@ func test_strangers_do_not_share_a_face() -> void:
 
 func test_far_people_use_lighter_meshes_without_flicker() -> void:
 	var Skin := load("res://Scenes/people/person_skin.gd")
-	check(Skin.level_for(2.0, -1) == 0 and Skin.level_for(6.0, 0) == 1 and Skin.level_for(25.0, 1) == 2, "perto a cheia, depois a média, longe a leve")
-	check(Skin.level_for(3.5, 0) == 0 and Skin.level_for(3.5, 1) == 1, "na divisa fica com a que tem")
-	check(Skin.level_for(8.0, 1) == 1 and Skin.level_for(8.0, 2) == 2, "na outra divisa também")
+	check(Skin.level_for(1.5, -1) == 0 and Skin.level_for(6.0, 0) == 1 and Skin.level_for(10.0, 1) == 2 and Skin.level_for(25.0, 1) == 3, "perto a cheia, depois a média, longe a leve e muito longe a mínima")
+	check(Skin.level_for(2.1, 0) == 0 and Skin.level_for(2.1, 1) == 1, "na divisa fica com a que tem")
+	check(Skin.level_for(7.0, 1) == 1 and Skin.level_for(7.0, 2) == 2, "na outra divisa também")
+	check(Skin.level_for(12.0, 2) == 2 and Skin.level_for(12.0, 3) == 3 and Skin.level_for(10.0, 3) == 2, "e na última")
+	Mold.load_once()
+	var sizes := range(4).map(func(l): return Mesh_.build(Form.of({"sex": "Female", "age": 30, "cut": "long", "wear": {"top": "dress"}}), l).body.p.size())
+	check(sizes[1] < 2650 and sizes[2] < 950 and sizes[3] < 420 and sizes[3] > 200, "pontos por malha: %s" % [sizes])
 
 
 func test_red_hair_ages_to_sand_and_white_never_to_pink() -> void:

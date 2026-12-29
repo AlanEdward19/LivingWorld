@@ -15,9 +15,10 @@ const Grips := preload("res://Scenes/npc_grips.gd")
 const NONE := [null, null]
 const UNIT := 1.5 ## metros por unidade do jogo
 
-const NEAR := 3.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
-const FAR := 4.0
-const THIN := [7.0, 8.5] ## e da segunda para longe a leve (a cheia pesa perto de 0,9 MB na placa, a média 0,2 e a leve 0,1)
+const NEAR := 1.8 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
+const FAR := 2.4
+const THIN := [6.0, 7.5] ## e da segunda para longe a leve
+const LAST := [11.0, 13.0] ## e daqui para longe a mínima (na placa: a cheia perto de 0,8 MB, a média 0,15, a leve 0,06 e a mínima 0,03)
 
 static var on := true ## #1188: o corpo novo; falso só nos testes que medem o boneco por baixo
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
@@ -182,7 +183,9 @@ static func level_for(far: float, now: int) -> int:
 		return 0
 	if far < FAR and now == 0:
 		return 0
-	if far > THIN[1] or (far > THIN[0] and now == 2):
+	if far > LAST[1] or (far > LAST[0] and now == 3):
+		return 3
+	if far > THIN[1] or (far > THIN[0] and now >= 2):
 		return 2
 	return 1
 
