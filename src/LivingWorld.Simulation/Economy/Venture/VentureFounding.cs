@@ -165,14 +165,17 @@ internal static class VentureFounding
             }
         workplace.CreditTreasury(new Money(work.Escrow));
         work.Escrow = 0;
-        var profession = new ProfessionType(work.TradeProfession);
-        if (founder.Employer is { } old) world.FindWorkplace(old)?.Fire(founder.Id);
-        founder.Fire();
-        workplace.Hire(founder.Id);
-        founder.Hire(workplace.Id);
-        founder.ChangeTrade(profession, ctx.CurrentTick); // #449: quem abre oficina de outro ofício vira ex- do de antes
-        founder.MarkJobChange(ctx.CurrentTick);
-        ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
+        if (VentureSystem.DecidesForSelf(world, founder)) // preso, dependente ou conduzido: a oficina que já tinha pago abre no nome dele, mas o motor não troca o trabalho dele
+        {
+            var profession = new ProfessionType(work.TradeProfession);
+            if (founder.Employer is { } old) world.FindWorkplace(old)?.Fire(founder.Id);
+            founder.Fire();
+            workplace.Hire(founder.Id);
+            founder.Hire(workplace.Id);
+            founder.ChangeTrade(profession, ctx.CurrentTick); // #449: quem abre oficina de outro ofício vira ex- do de antes
+            founder.MarkJobChange(ctx.CurrentTick);
+            ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
+        }
         if (work.Loan > 0 && world.CreditOn && world.CreditBook.Loans.FirstOrDefault(l => l.Id == work.Loan) is { } loan) loan.Workplace = workplace.Id.Value;
         var origin = (work.Origin ?? "poupanca|0|0|0").Split('|');
         ctx.LogEvent(WorldEventKind.VentureFounded,
