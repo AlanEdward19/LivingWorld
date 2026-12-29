@@ -30,6 +30,7 @@ func observe(id: int, actor, on: bool) -> void:
 		run = {"actor": actor, "trail": null, "on": true}
 		if _runs.size() < MOST:
 			run.trail = Trail.new(actor, look_of.call(id) if look_of.is_valid() else null)
+			run.trail.world = parent if "npc_nodes" in parent else null
 			parent.add_child(run.trail)
 		_runs[id] = run
 	if run.actor != actor:

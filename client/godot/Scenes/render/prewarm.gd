@@ -20,6 +20,7 @@ const InteriorView := preload("res://Scenes/interior_view.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
+const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const SECONDS := 1.5
@@ -117,6 +118,7 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		_unpick(far)
 		far.set_far(true)
 		FarMerge.new().refresh(far))
+	out.append_array(SpeedWarm.steps(holder)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 

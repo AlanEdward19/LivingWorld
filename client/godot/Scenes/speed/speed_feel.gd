@@ -38,7 +38,6 @@ var breath: AudioStreamPlayer
 var fed := 1.0
 var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poeira e risco da freada (`speed_trail.gd`)
 var look = null ## a aparência do poder, em dado
-var wisps: CPUParticles3D
 var rain: SpeedRain
 var wind: AudioStreamPlayer
 var _particles: Array = [] ## [nó, a escala que ele tinha]
@@ -195,6 +194,7 @@ func _pass_by(delta: float) -> void:
 	if trail == null:
 		trail = Trail.new(actor, look, true)
 		trail.shadowing = true
+		trail.world = app.world_view
 		root.add_child(trail)
 	var falling := (_pace_was - pace) / maxf(delta * maxf(share, 0.01), 0.001) # m/s² de mundo
 	_pace_was = pace
@@ -228,16 +228,15 @@ func _limits(delta: float) -> void:
 		if gauge == null:
 			gauge = Gauge.new()
 			canvas.add_child(gauge)
-		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s / maxf(hud.world_scale, 0.01), delta)
+		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta)
 	elif gauge != null:
 		gauge.visible = false
-	if loose and warning == null:
-		_build_hunger()
-	if short and warning == null:
+	var skids: bool = hud != null and hud.run_skid > 0.05
+	if (short or loose or skids) and warning == null:
 		_build_hunger()
 	if warning == null:
 		return
-	warning.visible = short or loose
+	warning.visible = short or loose or skids
 	if loose and not short:
 		warning.text = "Chão escorregadio: vire aos poucos, ou você cai."
 		warning.modulate = Color("bfe8ff")
@@ -250,6 +249,9 @@ func _limits(delta: float) -> void:
 			breath.play()
 	elif breath.playing:
 		breath.stop()
+	if skids: # o aviso da queda vence os outros: é o que ele ainda pode evitar
+		warning.text = "Derrapando! Abra a curva, ou você cai."
+		warning.modulate = Color("ffd27a").lerp(Color("ff8a6b"), hud.run_skid)
 
 
 ## O aviso do que segura a corrida.
@@ -257,6 +259,8 @@ static func warning_of(why: String, left: float) -> String:
 	match why:
 		"cold":
 			return "O frio enrijece o corpo: você corre menos. Procure abrigo."
+		"tired":
+			return "Exausto: as pernas não respondem. Durma antes de correr assim."
 		"weakness":
 			return "Algo aqui corta a sua força. Afaste-se."
 		"energy":
@@ -301,13 +305,6 @@ func _air(delta: float) -> void:
 		m.set_shader_parameter("head", _head)
 		m.set_shader_parameter("tint", look.colors[0] if look != null else Color(0.93, 0.96, 1.0))
 		m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
-	wisps.emitting = actor != null and weight > 0.1 and lines_on > 0.05
-	if actor != null and _path.size() > 0:
-		var way: Vector3 = actor.position - _path[-1][0]
-		way.y = 0.0
-		if way.length() > 0.01:
-			wisps.position = actor.position + Vector3(0, 0.55 * actor.scale.y, 0) - way.normalized() * 0.5
-			wisps.rotation.y = atan2(way.x, way.z)
 	_carve(actor)
 	if camera != null:
 		rain.step(delta, share, 1.0 if share < 0.97 or weight > 0.02 else 0.0, app.world_view.weather, camera.global_position, _path)
@@ -399,24 +396,6 @@ func _build_lines() -> void:
 
 
 func _build_air() -> void:
-	wisps = CPUParticles3D.new()
-	wisps.amount = 14
-	wisps.lifetime = 0.35
-	var thread := BoxMesh.new()
-	thread.size = Vector3(0.008, 0.008, 0.9)
-	thread.material = _clear(Color(0.92, 0.95, 1.0, 0.35))
-	wisps.mesh = thread
-	wisps.direction = Vector3.BACK
-	wisps.spread = 0.0
-	wisps.gravity = Vector3.ZERO
-	wisps.local_coords = true
-	wisps.initial_velocity_min = -2.6
-	wisps.initial_velocity_max = -1.4
-	wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	wisps.emission_box_extents = Vector3(0.35, 0.45, 0.2)
-	wisps.emitting = false
-	wisps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(wisps)
 	rain = SpeedRain.new()
 	root.add_child(rain)
 
@@ -493,11 +472,3 @@ static func _wind_noise() -> AudioStreamWAV:
 	_noise.loop_end = RATE * 2
 	_noise.data = data
 	return _noise
-
-
-static func _clear(color: Color) -> StandardMaterial3D:
-	var made := StandardMaterial3D.new()
-	made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	made.albedo_color = color
-	return made

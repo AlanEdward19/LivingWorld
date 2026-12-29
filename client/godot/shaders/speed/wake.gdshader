@@ -3,6 +3,7 @@
 // `points`: xyz e o instante em que o corpo passou; `marks`: força, freada, distância andada, 0. Do mais velho ao mais novo.
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled, skip_vertex_transform;
+#include "res://shaders/speed/keep.gdshaderinc"
 uniform vec4 points[48];
 uniform vec4 marks[48];
 uniform int count = 0;
@@ -16,7 +17,7 @@ uniform float density = 0.6; // descargas
 uniform float beat = 14.0; // vezes por segundo que a descarga muda de caminho
 uniform float power = 1.0;
 uniform float bright = 1.0;
-uniform float day = 0.0; // de dia o traço tem borda escura e cor cheia: luz somada não se vê no claro
+uniform float day = 0.0; // de dia o brilho também tapa um pouco o fundo: só luz somada não se vê no claro
 uniform float bands = 5.0; // quantas das 8 fitas
 uniform int form = 0; // 0 arco quebrado, 1 véu que ondula, 2 cacos
 uniform vec4 main_color : source_color = vec4(1.0);
@@ -28,6 +29,7 @@ varying float age;
 varying float force;
 varying float far;
 varying float along;
+varying float shown;
 
 float hash(float n) { return fract(sin(n * 78.233) * 43758.5453); }
 float zig(float d, float s) { float i = floor(d); return mix(hash(i + s), hash(i + 1.0 + s), fract(d)) * 2.0 - 1.0; }
@@ -42,6 +44,11 @@ vec4 mark_at(float k) {
 	return mix(marks[i], marks[i + 1], clamp(k - float(i), 0.0, 1.0));
 }
 
+// O desvio de uma fita quebrada em volta da altura dela: a descarga sai do mesmo ponto.
+vec2 broken(float d, float s, float b) {
+	return vec2(zig(d * 2.6, s + b), zig(d * 2.6, s + 31.0 + b)) * 0.20 + vec2(zig(d * 0.7, s), zig(d * 0.7, s + 11.0)) * 0.16;
+}
+
 void vertex() {
 	kind = UV2.x;
 	seed = UV2.y;
@@ -50,8 +57,7 @@ void vertex() {
 	float k = UV.x * top;
 	float beat_now = floor(now * beat + seed * 7.0);
 	if (kind == 1.0) {
-		float back = hash(seed * 311.0 + beat_now);
-		k = top - back * back * top * 0.75; // a maioria sai de perto do corpo
+		k = top * mix(0.15, 0.92, hash(seed * 311.0 + beat_now)); // salta de um ponto do caminho, não do corpo
 	}
 	vec4 p = point_at(k);
 	vec4 m = mark_at(k);
@@ -63,13 +69,19 @@ void vertex() {
 	far = m.z;
 	age = clamp((now - p.w) / last, 0.0, 1.0);
 	vec3 world = p.xyz;
-	float w = VERTEX.z * width;
+	float w = VERTEX.z * width * 1.7;
 	vec3 side = vec3(0.0);
+	float gone = max(marks[max(count - 1, 0)].z - far, 0.0); // quanto o corpo já andou desde ali
+	vec3 eye = PROJECTION_MATRIX[3][3] > 0.5 ? normalize(INV_VIEW_MATRIX[2].xyz) : normalize(INV_VIEW_MATRIX[3].xyz - world);
+	float behind = smoothstep(0.72, 0.97, abs(dot(axis, eye))); // visto por trás, o caminho todo cai em cima do corpo: as fitas abrem para os lados
+	float open = behind * smoothstep(0.0, 0.9, gone);
+	shown = smoothstep(0.15 + 0.6 * behind, 0.9 + 0.6 * behind, gone) * (1.0 - 0.2 * behind); // por trás, a fita só aparece já aberta: não sai da mão
 	if (kind == 0.0) {
 		float s = seed * 97.0;
 		vec2 off;
 		if (form == 0) {
-			off = vec2(zig(far * 2.6, s + beat_now), zig(far * 2.6, s + 31.0 + beat_now)) * 0.20 + vec2(zig(far * 0.7, s), zig(far * 0.7, s + 11.0)) * 0.16;
+			off = broken(far, s, beat_now);
+			w *= (0.45 + 0.75 * hash(floor(far * 1.3) + s)) * mix(1.0, 0.55 + 0.45 * zig(far * 1.9, s + 3.0), 0.7);
 		} else if (form == 1) {
 			off = vec2(sin(far * 1.1 - now * 5.0 + s), cos(far * 0.8 - now * 4.0 + s * 1.7)) * 0.16;
 			w *= 2.6 + 2.0 * age;
@@ -78,20 +90,23 @@ void vertex() {
 			off.y -= age * age * 0.5;
 		}
 		off *= jag * 2.0 * smoothstep(0.0, 0.10, 1.0 - UV.x + age * 0.6);
-		world += vec3(0.0, max(0.03, VERTEX.x * tall + off.y), 0.0) + across * (VERTEX.y + off.x);
-		w *= (1.0 - 0.6 * age) * step(seed * 8.0, bands - 0.5);
+		float turn = floor(seed * 8.0 + 0.5); // por trás: metade corre rente ao chão, metade pelos lados, uma de cada lado
+		vec2 wide = vec2((mod(turn, 2.0) * 2.0 - 1.0) * (0.34 + 0.16 * floor(turn * 0.5)), turn < 4.0 ? 0.03 : 0.12 + 0.13 * (turn - 4.0));
+		vec2 place = mix(vec2(VERTEX.y, VERTEX.x), wide, open);
+		world += vec3(0.0, max(0.03, place.y * tall + off.y * (1.0 - 0.6 * open)), 0.0) + across * (place.x + off.x);
+		w *= (1.0 - 0.85 * age) * smoothstep(0.0, 0.18, UV.x) * step(seed * 8.0, bands - 0.5);
 	} else if (kind == 1.0) {
 		float s = seed * 311.0 + beat_now * 3.7;
-		vec3 from = world + vec3(0.0, tall * mix(0.12, 0.95, hash(s + 1.0)), 0.0) + across * 0.14 * (hash(s + 2.0) * 2.0 - 1.0);
-		vec3 way = across * (hash(s + 3.0) * 2.0 - 1.0) * 1.3 - axis * hash(s + 4.0) * 0.9 + vec3(0.0, hash(s + 5.0) * 1.2 - 0.85, 0.0);
-		vec3 to = from + way * (0.55 + 0.75 * force);
+		vec3 from = world + vec3(0.0, tall * mix(0.12, 0.95, hash(s + 1.0)), 0.0) + across * (0.2 + 0.7 * open) * (hash(s + 2.0) * 2.0 - 1.0);
+		vec3 way = across * (hash(s + 3.0) * 2.0 - 1.0) * 0.8 - axis * (0.3 + hash(s + 4.0) * 0.8) + vec3(0.0, hash(s + 5.0) * 1.1 - 0.7, 0.0);
+		vec3 to = from + way * (0.35 + 0.35 * force);
 		to.y = max(to.y, world.y + 0.02);
 		vec3 line = to - from;
-		float bend = sin(UV.x * PI) * 0.17;
+		float bend = sin(UV.x * PI) * 0.09;
 		world = from + line * UV.x + (across * zig(UV.x * 7.0, s) + vec3(0.0, 1.0, 0.0) * zig(UV.x * 7.0, s + 13.0)) * bend;
 		world.y = max(world.y, p.y + 0.02);
 		axis = normalize(line);
-		w *= (1.0 - 0.75 * UV.x) * step(1.0 - density * force, hash(s + 6.0)) * step(0.001, 1.0 - age);
+		w *= 0.55 * (1.0 - UV.x) * step(1.0 - density * force, hash(s + 6.0)) * step(0.001, 1.0 - age);
 	} else {
 		world.y += kind == 2.0 ? 0.035 : 0.025;
 		world += across * VERTEX.y;
@@ -106,8 +121,7 @@ void vertex() {
 		if (PROJECTION_MATRIX[3][3] < 0.5) { // colada à câmera a fita viraria uma barra branca: afina, não tapa quem corre
 			w *= smoothstep(0.2, 3.2, length(INV_VIEW_MATRIX[3].xyz - world));
 		}
-		vec3 view = PROJECTION_MATRIX[3][3] > 0.5 ? normalize(INV_VIEW_MATRIX[2].xyz) : normalize(INV_VIEW_MATRIX[3].xyz - world);
-		side = cross(axis, view);
+		side = cross(axis, eye);
 		side = length(side) < 0.001 ? vec3(1.0, 0.0, 0.0) : normalize(side);
 	}
 	if (count < 2) {
@@ -119,18 +133,19 @@ void vertex() {
 
 void fragment() {
 	float c = abs(UV.y * 2.0 - 1.0);
+	float free = clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);
 	float left = (1.0 - age) * (1.0 - age);
 	if (kind == 3.0) {
 		float grain = 0.55 + 0.45 * hash(floor(far * 9.0) + floor(UV.y * 5.0) * 7.0);
 		ALBEDO = vec3(0.0);
 		ALPHA = clamp(force * (1.0 - age) * (1.0 - c * c) * grain * 0.7, 0.0, 0.7);
 	} else if (kind == 2.0) {
-		float pool = exp(-c * c * 5.0) * left * force * power;
+		float pool = exp(-c * c * 5.0) * shown * smoothstep(0.0, 0.2, along) * left * force * power * free;
 		ALBEDO = main_color.rgb * pool * 0.55 * bright * (1.0 - 0.72 * day);
 		ALPHA = 0.0;
 	} else {
-		float core = smoothstep(0.30, 0.06, c);
-		float halo = exp(-c * c * 5.5);
+		float core = smoothstep(0.17, 0.05, c); // miolo branco fino
+		float halo = pow(1.0 - c, 2.6); // brilho largo, que morre antes da borda
 		float on = kind == 1.0 ? 1.0 : left;
 		if (form == 1 && kind == 0.0) {
 			core *= 0.25;
@@ -139,14 +154,11 @@ void fragment() {
 		} else if (form == 2 && kind == 0.0) {
 			on *= step(0.35 + 0.45 * age, hash(floor(far * 3.1 + seed * 13.0) + seed * 71.0));
 		}
-		on *= force * power;
-		vec3 col = mix(edge_color.rgb, main_color.rgb, halo) * halo * 0.9 + core_color.rgb * core * 2.4;
-		float body = smoothstep(0.62, 0.40, c); // de dia: miolo claro, corpo na cor do poder, borda de tinta
-		float ink = smoothstep(1.0, 0.72, c);
+		on *= force * power * shown * free;
+		vec3 aura = mix(edge_color.rgb, main_color.rgb, smoothstep(0.0, 0.5, halo)) * halo;
+		vec3 col = aura * mix(1.0, 0.85, day) + mix(core_color.rgb, vec3(1.0), 0.6) * core * 2.4;
 		float veil = form == 1 && kind == 0.0 ? 0.55 : 1.0;
-		vec3 drawn = mix(edge_color.rgb * 0.10, main_color.rgb * 1.05, body);
-		drawn = mix(drawn, core_color.rgb * 1.5, core);
-		ALBEDO = mix(col * bright, drawn * ink * veil, day) * on;
-		ALPHA = clamp(mix(halo * 0.35 + core * 0.65, ink * veil, day) * on, 0.0, 0.97);
+		ALBEDO = col * bright * on;
+		ALPHA = clamp((halo * mix(0.30, 0.62 * veil, day) + core * 0.65) * on, 0.0, 0.97);
 	}
 }

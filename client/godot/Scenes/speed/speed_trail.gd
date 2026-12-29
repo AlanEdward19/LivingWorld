@@ -8,6 +8,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Body := preload("res://Scenes/speed/speed_body.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
 const Sound := preload("res://Scenes/speed/speed_sound.gd")
+const Gusts := preload("res://Scenes/speed/speed_gusts.gd")
 const BODY := preload("res://shaders/speed/body.gdshader")
 const WAKE := preload("res://shaders/speed/wake.gdshader")
 const DEBRIS := preload("res://shaders/speed/debris.gdshader")
@@ -24,8 +25,8 @@ const POINTS := 48
 const STEP_U := 0.55
 const DEBRIS_S := 1.8
 const SKID_S := 4.0
-const BURST_S := 0.5
-const BOLTS := 14
+const BURST_S := 0.3 ## segundos de quem olha, não do mundo: com ele quase parado, o anel taparia o chão
+const BOLTS := 8
 const SMOOTH := 14.0
 
 var look: Look
@@ -37,6 +38,7 @@ var mps := 0.0
 var step := 0.0 ## o degrau de agora, 0..4
 var pieces := 0 ## imagens à vista (os testes leem)
 
+var world: Node ## a cena com `npc_nodes`: quem está perto leva a rajada (`speed_gusts.gd`); nula, ninguém
 var _actor
 var _loose := false ## sem dono: apaga-se sozinho
 var _day := 1.0
@@ -48,6 +50,7 @@ var _drawn := 0
 var _bones: ShaderMaterial
 var _echoes: Array = [] ## {at: Transform3D, born, pose}
 var _next_pose := 0
+var _parts: Dictionary = {} ## as peças do corpo já lidas: só a primeira imagem as busca
 var _points: Array = [] ## [posição, instante, força, freada, distância]
 var _spots := PackedVector4Array()
 var _ways := PackedVector4Array()
@@ -60,7 +63,7 @@ var _way := Vector3.FORWARD
 var _wake: MeshInstance3D
 var _debris: MultiMeshInstance3D
 var _burst: MeshInstance3D
-var _burst_at := -10.0
+var _burst_age := 10.0
 var _burst_step := 0
 var _lamp: OmniLight3D
 var _after: OmniLight3D
@@ -109,6 +112,7 @@ func _process(delta: float) -> void:
 ## Um quadro. `dt`: segundos de mundo; `on`: corre muito agora; `braking`: 0..1 o quanto freia.
 func follow(dt: float, on: bool, braking := 0.0) -> void:
 	_clock += dt
+	_burst_age += dt / maxf(NpcActor.world_share, 0.01)
 	var there: bool = _actor != null and is_instance_valid(_actor) and _actor.is_inside_tree()
 	if there and dt > 0.0:
 		var at: Vector3 = _actor.position
@@ -129,16 +133,19 @@ func follow(dt: float, on: bool, braking := 0.0) -> void:
 			_steps(at)
 		if on and not _actor.far_lod:
 			_catch_pose()
+		if world != null and Gusts.on and (on or braking > 0.02 or world.has_node("SpeedGusts")):
+			Gusts.of(world).run(_actor, mps, on and step >= 1.0, _way * ((braking * 1.1 - _force() * (1.0 - braking)) if on or braking > 0.0 else 0.0))
 		sound.follow(at, _way * mps, _force() * fed if on else 0.0, braking)
 	_forget()
 	_draw_shapes(on and there)
 	_draw_wake(there and (on or braking > 0.0))
 	_draw_air()
+	_keep_clear()
 	_draw_light(on and there)
 
 
 func done() -> bool:
-	return _points.is_empty() and _echoes.is_empty() and _clock > _debris_until and _clock - _burst_at > BURST_S
+	return _points.is_empty() and _echoes.is_empty() and _clock > _debris_until and _burst_age > BURST_S
 
 
 func _force() -> float:
@@ -169,8 +176,8 @@ func _where() -> Transform3D:
 ## O arranque e cada degrau novo estouram o ar.
 func _steps(at: Vector3) -> void:
 	var now := int(floor(step))
-	if now > _burst_step and _clock - _burst_at > 0.12:
-		_burst_at = _clock
+	if now > _burst_step and _burst_age > 0.12:
+		_burst_age = 0.0
 		_burst.position = at
 		_burst.rotation.y = atan2(_way.x, _way.z)
 		_burst.material_override.set_shader_parameter("size", 1.5 + 0.7 * now)
@@ -190,12 +197,14 @@ func _catch_pose() -> void:
 		var turned := fposmod(rig.phase - _pose_phase, TAU)
 		if rig.gait < 0.85 or rig.run < 0.7 or (not _poses.is_empty() and turned < TAU / POSES * 0.8 and _clock - _pose_at < 0.25):
 			return
+		if rig.rush < 0.8 * clampf(step / 3.0, 0.0, 1.0) and _walked < 40.0: # ainda se deita na corrida: a imagem sairia em pé
+			return
 		_pose_phase = rig.phase
 	_pose_at = _clock
 	if Body.skinned(_actor):
 		_catch_skin()
 		return
-	var mesh := Body.of(_actor)
+	var mesh := Body.of(_actor, _parts)
 	if mesh != null:
 		_poses.append(_pile(mesh))
 
@@ -276,7 +285,7 @@ func _draw_shapes(on: bool) -> void:
 		var gap := clampf((mps - 6.0) * 0.012, 0.04, 0.26) # u entre uma cópia e a outra
 		for k in range(SMEAR, 0, -1): # da mais longe para a mais perto: a pessoa nítida por cima
 			_put(pose, here.translated(-_way * gap * k * (1.0 + 0.25 * k)), Color(0.5 * pow(0.62, k - 1), gap * 1.6, 0.06 * k, 0.1 * k))
-		_put(pose, here, Color(1.0, gap * 0.9, 0.0, 0.0))
+		_put(pose, here, Color(1.0, 0.0, 0.0, 0.0)) # nítida: quem escorre são as cópias
 	for pose in _poses:
 		if pose[0] != null:
 			pose[0].visible_instance_count = pose[1]
@@ -344,14 +353,23 @@ func _draw_air() -> void:
 		m.set_shader_parameter("ways", _ways)
 		m.set_shader_parameter("now", _clock)
 		_debris.custom_aabb = AABB(_last - Vector3.ONE * 40.0, Vector3.ONE * 80.0)
-	var t := (_clock - _burst_at) / BURST_S
+	var t := _burst_age / BURST_S
 	_burst.visible = t >= 0.0 and t < 1.0
 	if _burst.visible:
 		_burst.material_override.set_shader_parameter("t", t)
 
 
+## Quem joga vê o próprio corpo de costas: o rastro se abre na frente dele.
+func _keep_clear() -> void:
+	var at: Vector3 = _actor.position + Vector3(0, 0.55 * _actor.scale.y, 0) if shadowing and _actor != null and is_instance_valid(_actor) else Vector3.ZERO
+	var keep := Vector4(at.x, at.y, at.z, 1.0 if at != Vector3.ZERO else 0.0)
+	for m: ShaderMaterial in [_skin, _bones, _wake.material_override, _debris.material_override, _burst.material_override]:
+		if m != null:
+			m.set_shader_parameter("keep", keep)
+
+
 func _draw_light(on: bool) -> void:
-	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
+	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.03 if shadowing else 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
 	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
 	_lamp.light_energy = lerpf(_lamp.light_energy, want, 0.35)
 	_lamp.visible = _lamp.light_energy > 0.02

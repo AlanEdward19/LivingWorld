@@ -1,12 +1,16 @@
 extends SceneTree
 ## #1164, #1361: os vídeos da corrida extrema, numa rua com muro, casas e gente. Precisa de placa.
+## `aquece`: só desenha uma vez cada shader da corrida; um erro de compilação aparece no texto da saída.
 ## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta> [cena,cena]
 ## `medir` no lugar das cenas: o custo por quadro, em ms, de três corredores vistos da rua e de quem joga correndo, em rodadas alternadas com e sem a corrida.
-## Cenas: chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
+## `medir-praca`: 80 pessoas e três corredores, com e sem a rajada na roupa.
+## Cenas: rajada (três pessoas na rua, alguém passa), rajada-parada (o mesmo com o mundo quase parado, e a freada), chuva-parada (o mundo quase parado), chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
+const Gusts := preload("res://Scenes/speed/speed_gusts.gd")
+const NpcMesh := preload("res://Scenes/npc_mesh.gd")
 const DT := 1.0 / 30.0
 const ARC := {"form": "arc", "colors": ["ffb03a", "e0361c", "fff3cf"], "width": 0.05, "jag": 0.55, "discharge": 0.75, "lastsS": 0.75, "light": 2.4, "bands": 6}
 const VEIL := {"form": "veil", "colors": ["5fe6cf", "2a6fd6", "f0fffb"], "width": 0.07, "jag": 0.6, "discharge": 0.12, "lastsS": 1.0, "light": 1.6, "bands": 5}
@@ -28,13 +32,18 @@ func _init() -> void:
 	for name in only:
 		match name:
 			"chuva": await _run(name, ARC, 28.0, 0.2, false)
+			"chuva-parada": await _run(name, ARC, 28.0, 0.02, false)
 			"chuva-fraco": await _run(name, VEIL, 12.0, 0.75, false)
 			"rastro": await _pass(name, ARC, 28.0, false)
 			"noite": await _pass(name, ARC, 28.0, true)
 			"noite-outro": await _pass(name, VEIL, 20.0, true)
 			"perto": await _beside(name, true)
 			"perfil": await _beside(name, false)
+			"aquece": await _compile()
+			"rajada": await _gust(name, false)
+			"rajada-parada": await _gust(name, true)
 			"medir": await _measure()
+			"medir-praca": await _measure_square()
 	quit()
 
 
@@ -110,6 +119,61 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 	scene.free_all()
 
 
+## Três pessoas de roupa e cabelo diferentes à beira do caminho: vestido e cabelo comprido, agasalho e rabo de cavalo, túnica e chapéu de palha.
+func _gust(name: String, still: bool) -> void:
+	_light(false)
+	var scene := Scene.new()
+	scene.look = Look.parse(ARC)
+	scene.build(self, "")
+	var runner = scene.add(1, Vector2(-7, 7) if still else Vector2(40, 40))
+	var three := [scene.add(2, Vector2(8.2, 6.0)), scene.add(4, Vector2(9.7, 5.7)), scene.add(3, Vector2(11.2, 6.0))]
+	for k in 3:
+		three[k].rotation.y = [0.35, -0.3, -0.6][k]
+	three[1].apply_outfit({"kind": "work", "color": "#7a5a3a", "dirt": 0, "condition": 100, "outer": {"kind": "coat", "color": "#4a5a6a", "dirt": 0, "condition": 100}})
+	three[2]._set_hat("straw")
+	three[2]._fit_hair()
+	three[0]._hair_mesh.mesh = NpcMesh.hair("long")
+	three[1]._hair_mesh.mesh = NpcMesh.hair("ponytail")
+	var other = null if still else scene.add(5, Vector2(-7, 7))
+	scene.world_view.npcs.streaks_wanted.call()
+	var streaks = scene.world_view.npcs.streaks
+	streaks.look_of = func(_id): return scene.look
+	await _warm(scene)
+	var frames: Array = []
+	var keep: Array = []
+	var passed := -1
+	var speed := 0.0
+	for i in 190 if still else 75:
+		if still: # passa entre elas com tudo parado, e freia logo depois
+			var running: bool = runner.position.x < 15.0
+			speed = move_toward(speed, 28.0 if running else 0.0, 28.0 * (2.4 if running else 2.0) * DT)
+			scene.run(Vector2.RIGHT, speed, lerpf(1.0, 0.05 if runner.position.x > 5.0 else 0.4, smoothstep(8.0, 28.0, speed)), DT)
+			if passed < 0 and runner.position.x > 9.0:
+				passed = i
+				keep = [i, i + 25, i + 50, i + 90, i + 94, i + 99]
+		else:
+			var passing: bool = other.position.x < 26.0
+			other.routed = passing
+			other.stepping = passing
+			other.running = passing
+			speed = move_toward(speed, 28.0 if passing else 0.0, 28.0 * 3.0 * DT)
+			streaks.observe(5, other, passing)
+			if passing:
+				other.position.x += Grid.units(speed) * DT
+				other.rotation.y = PI / 2.0
+			scene.run(Vector2.ZERO, 0.0, 1.0, DT)
+			streaks.step(i * DT)
+			if passed < 0 and other.position.x > 8.0:
+				passed = i
+				keep = [i, i + 3, i + 6, i + 10, i + 18, i + 34]
+		camera.fov = 36.0
+		camera.position = Vector3(9.7, 1.0, 11.0)
+		camera.look_at(Vector3(9.7, 0.62, 6))
+		await _shot(name, i, frames, keep)
+	_strip(name, frames)
+	scene.free_all()
+
+
 ## A câmera corre ao lado: a silhueta e a passada, de perto.
 func _beside(name: String, blurred: bool) -> void:
 	_light(false)
@@ -158,6 +222,18 @@ func _warm(scene) -> void:
 	print("corpo novo: nem todos ficaram prontos")
 
 
+func _compile() -> void:
+	var holder := Node3D.new()
+	holder.position = Vector3(0, -0.5, -4)
+	camera.add_child(holder)
+	for item in load("res://Scenes/speed/speed_warm.gd").steps(holder):
+		item.call()
+		await process_frame
+		await RenderingServer.frame_post_draw
+	print("shaders desenhados: %d" % holder.get_child_count())
+	holder.free()
+
+
 func _measure() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_light(false)
@@ -175,13 +251,32 @@ func _measure() -> void:
 			middle.call(false, 0.5), middle.call(true, 0.5), middle.call(false, 0.99), middle.call(true, 0.99), spent[true].size()])
 
 
+## A praça cheia com a rajada na roupa e sem ela; os corredores e a gente são os mesmos.
+func _measure_square() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_light(false)
+	var spent := {false: [], true: []}
+	for turn in 12:
+		Gusts.on = turn % 2 == 1
+		var took := await _lap(false, true, 80)
+		if turn >= 2:
+			spent[Gusts.on].append_array(took)
+	Gusts.on = true
+	for on: bool in spent:
+		spent[on].sort()
+	for at: float in [0.5, 0.95, 0.99, 0.999]:
+		print("praça de 80, percentil %.1f: %.2f para %.2f ms" % [at * 100.0, spent[false][int(spent[false].size() * at)] / 1000.0, spent[true][int(spent[true].size() * at)] / 1000.0])
+
+
 ## Uma volta: devolve o tempo de cada quadro (us). `on` falso: a mesma gente andando no mesmo caminho, sem nada da corrida.
-func _lap(mine: bool, on: bool) -> Array:
+func _lap(mine: bool, on: bool, crowd := 0) -> Array:
 	var scene := Scene.new()
 	scene.look = Look.parse(ARC)
 	scene.build(self)
 	scene.add(1, Vector2(2, 8) if mine else Vector2(12.5, 11.2))
 	var others: Array = [] if mine else [scene.add(2, Vector2(-6, 7)), scene.add(3, Vector2(-9, 6)), scene.add(4, Vector2(-12, 8))]
+	for i in crowd:
+		scene.add(10 + i, Vector2(1.0 + (i % 20) * 1.1, [5.2, 9.2, 10.0, 4.4][i / 20]))
 	scene.world_view.npcs.streaks_wanted.call()
 	var streaks = scene.world_view.npcs.streaks
 	streaks.look_of = func(_id): return scene.look

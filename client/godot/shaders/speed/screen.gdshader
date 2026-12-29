@@ -41,7 +41,7 @@ void fragment() {
 			white += line;
 		}
 	}
-	vec3 col = mix(seen, seen * 0.25, clamp(ink, 0.0, 1.0) * strength * 0.40);
+	vec3 col = mix(seen, seen * 0.25, clamp(ink, 0.0, 1.0) * strength * 0.16);
 	col = mix(col, mix(vec3(1.0), tint.rgb, 0.45), clamp(white, 0.0, 1.0) * strength * 0.38);
 	COLOR = vec4(col, 1.0);
 }

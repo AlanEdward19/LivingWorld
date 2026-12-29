@@ -5,13 +5,14 @@ extends RefCounted
 const MOST := 24000 ## pontos: além disto (roupa muito detalhada) as peças que faltam ficam de fora
 
 
-static func of(actor) -> ArrayMesh:
+## `parts`: o que já se leu das malhas (dicionário de quem chama), para os instantes seguintes.
+static func of(actor, parts := {}) -> ArrayMesh:
 	if skinned(actor):
 		return null
 	var roots: Array = [actor._body] + actor._legs
 	if actor._rig != null and actor._rig._pelvis != null:
 		roots.append(actor._rig._pelvis)
-	return _bake(roots, actor.global_transform.affine_inverse())
+	return _bake(roots, actor.global_transform.affine_inverse(), true, parts)
 
 
 ## O corpo é o de pele e osso (#1188)?
@@ -33,13 +34,13 @@ static func instant(actor) -> Dictionary:
 	return {"body": body, "at": home * body.transform, "rest": rest}
 
 
-static func _bake(roots: Array, home: Transform3D, placed := true) -> ArrayMesh:
+static func _bake(roots: Array, home: Transform3D, placed := true, parts := {}) -> ArrayMesh:
 	var points := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	for root in roots:
-		_gather(root, home, points, normals, colors, indices, true, placed)
+		_gather(root, home, points, normals, colors, indices, true, placed, parts)
 	if points.is_empty():
 		return null
 	var arrays := []
@@ -53,7 +54,7 @@ static func _bake(roots: Array, home: Transform3D, placed := true) -> ArrayMesh:
 	return out
 
 
-static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, root := false, placed := true) -> void:
+static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, normals: PackedVector3Array, colors: PackedColorArray, indices: PackedInt32Array, root := false, placed := true, parts := {}) -> void:
 	if not node is Node3D or (not node.visible and not root): # a raiz some quando o corpo já é borrão: vale o que ela tem dentro
 		return
 	if node is MeshInstance3D and node.mesh != null and node.transparency < 0.5 and points.size() < MOST:
@@ -64,7 +65,10 @@ static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, n
 			var tint: Variant = _tint(material)
 			if tint == null:
 				continue
-			var from: Array = node.mesh.surface_get_arrays(s)
+			var key := [node.mesh, s]
+			if not parts.has(key):
+				parts[key] = node.mesh.surface_get_arrays(s)
+			var from: Array = parts[key]
 			var base := points.size()
 			var own: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
 			points.append_array(into * own)
@@ -83,14 +87,19 @@ static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, n
 				flat.fill((tint as Color).srgb_to_linear())
 				colors.append_array(flat)
 			var order: Variant = from[Mesh.ARRAY_INDEX]
-			if order is PackedInt32Array and not order.is_empty():
-				for i: int in order:
-					indices.append(base + i)
-			else:
-				for i in own.size():
-					indices.append(base + i)
+			var place := [node.mesh, s, base]
+			if not parts.has(place):
+				var moved := PackedInt32Array()
+				if order is PackedInt32Array and not order.is_empty():
+					for i: int in order:
+						moved.append(base + i)
+				else:
+					for i in own.size():
+						moved.append(base + i)
+				parts[place] = moved
+			indices.append_array(parts[place])
 	for child in node.get_children():
-		_gather(child, home, points, normals, colors, indices)
+		_gather(child, home, points, normals, colors, indices, false, true, parts)
 
 
 ## A cor de uma peça; nulo no que é vidro, brilho ou texto (não faz parte da silhueta).

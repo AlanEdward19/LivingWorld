@@ -130,10 +130,11 @@ var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
 var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
 var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende agora
-var run_held := "" ## #1361: o que a segura: `hunger`, `cold`, `weakness` ou `energy`
+var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
 var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
+var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
 var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder)
-var run_left_s := INF ## #1361: segundos de mundo até a fome derrubar
+var run_left_s := INF ## #1361: segundos de quem joga até a fome derrubar
 var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
 var scale_heard := Callable() ## (escala, instante do motor em ms)
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
@@ -2321,6 +2322,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_fed = float(pose.runFed) if pose.get("runFed") != null else 1.0
 		run_held = String(pose.runHeldBy) if pose.get("runHeldBy") != null else ""
 		run_grip = float(pose.runGrip) if pose.get("runGrip") != null else 1.0
+		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
 		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
 		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
 		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0

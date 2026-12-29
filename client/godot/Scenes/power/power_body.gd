@@ -259,6 +259,8 @@ func _add_part(data: Dictionary, mirrored: bool) -> void:
 	var turned: Vector3 = data.rot * (PI / 180.0)
 	node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if data.shape == "cape" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if data.shape == "cape":
+		node.set_meta("cape", true) # #1361: a rajada de quem passa correndo a levanta
 	(holder[0] as Node3D).add_child(node)
 	_parts.append([node, data, mirrored])
 

@@ -86,7 +86,7 @@ func test_the_options_turn_down_the_lines_and_the_camera() -> void:
 	scene.settings.speed_view = 0.0
 	for i in 60:
 		scene.run(Vector2.RIGHT, 24.0, 0.1)
-	check(not scene.speed_feel.lines.visible and not scene.speed_feel.wisps.emitting, "sem linhas")
+	check(not scene.speed_feel.lines.visible, "sem linhas")
 	check(scene.rig.speed_fov == 0.0 and scene.rig.speed_near == 0.0 and scene.rig.speed_lean == 0.0, "câmera parada")
 	scene.free_all()
 
@@ -203,7 +203,7 @@ func test_the_screen_says_why_the_run_fails_and_how_far_the_ceiling_is() -> void
 	var feel = scene.speed_feel
 	check(feel.gauge == null, "sem teto dito pelo motor, nenhum medidor nasce")
 	scene.player_hud.run_ceiling = 0.95
-	scene.player_hud.run_left_s = 0.4
+	scene.player_hud.run_left_s = 2.0
 	scene.player_hud.world_scale = 0.2
 	scene.player_hud.run_grip = 0.3
 	for i in 60:
@@ -212,11 +212,15 @@ func test_the_screen_says_why_the_run_fails_and_how_far_the_ceiling_is() -> void
 	check(absf(feel.gauge.left_s - 2.0) < 0.01, "o fôlego é dito em segundos de quem joga: %.2f" % feel.gauge.left_s)
 	check(feel.warning.visible and feel.warning.text.contains("escorregadio"), "o chão que não segura é avisado")
 	scene.player_hud.run_fed = 0.4
-	for why in ["cold", "weakness", "energy", "hunger"]:
+	for why in ["cold", "tired", "weakness", "energy", "hunger"]:
 		scene.player_hud.run_held = why
 		for i in 60:
 			scene.run(Vector2.RIGHT, 24.0, 0.2)
 		eq(feel.warning.text, feel.warning_of(why, 0.4), "o porquê: %s" % why)
+	scene.player_hud.run_skid = 0.7
+	scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(feel.warning.visible and feel.warning.text.contains("Derrapando"), "a derrapagem avisa antes da queda")
+	scene.player_hud.run_skid = 0.0
 	scene.player_hud.run_ceiling = 0.0
 	scene.run(Vector2.LEFT, 24.0, 0.2)
 	check(not feel.gauge.visible, "parou: o medidor some")

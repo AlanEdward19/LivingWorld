@@ -27,6 +27,7 @@ class Hud extends RefCounted:
 	var run_fed := 1.0
 	var run_held := ""
 	var run_grip := 1.0
+	var run_skid := 0.0
 	var run_ceiling := 0.0
 	var run_left_s := INF
 	var world_scale := 1.0
@@ -96,6 +97,10 @@ func run(way: Vector2, mps: float, scale: float, dt := 1.0 / 60.0) -> void:
 		speed_feel.step(dt)
 	for id in world_view.npc_nodes:
 		world_view.npc_nodes[id].advance(dt)
+	var gusts := world_view.get_node_or_null("SpeedGusts")
+	if gusts != null: # aqui o quadro dura `dt`, não o que a máquina levou
+		gusts.set_process(false)
+		gusts.step(dt * NpcActor.world_share)
 
 
 func free_all() -> void:

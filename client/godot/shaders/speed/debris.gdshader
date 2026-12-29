@@ -2,6 +2,7 @@
 // sozinha a conta de onde está: poeira que incha, folha e papel que o vento arrasta atrás do corpo, terra que salta na freada. Nada disso custa no processador.
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+#include "res://shaders/speed/keep.gdshaderinc"
 uniform vec4 spots[48];
 uniform vec4 ways[48];
 uniform float now = 0.0;
@@ -47,7 +48,7 @@ void vertex() {
 		at.y += 0.03 + max(0.0, up * 2.6 * f * (1.0 - f) * (0.7 + w.z * 0.5));
 		float spin = now * (5.0 + 7.0 * hash(s + 5.0)) * (1.0 - f) + s;
 		corner = mat2(vec2(cos(spin), sin(spin)), vec2(-sin(spin), cos(spin))) * (corner * vec2(1.0, 0.25 + 0.75 * abs(cos(spin * 1.3))));
-		size = (tone > 0.86 ? 0.11 : 0.055) * step(0.0, t - wait);
+		size = (tone > 0.95 ? 0.055 : (tone > 0.35 ? 0.042 : 0.016)) * step(0.0, t - wait);
 		left = step(f, 0.999) * smoothstep(1.0, 0.75, f) * step(hash(s + 6.0), 0.25 + 0.5 * w.z + 0.4 * w.w);
 	}
 	near = w.z;
@@ -60,12 +61,14 @@ void vertex() {
 }
 
 void fragment() {
-	float r = length(UV * 2.0 - 1.0);
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
 	if (kind == 0.0) {
 		ALBEDO = mix(dust.rgb * day, lit.rgb, 0.12 * near);
-		ALPHA = left * smoothstep(1.0, 0.1, r);
+		ALPHA = left * smoothstep(1.0, 0.1, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);
 	} else {
-		ALBEDO = (tone > 0.86 ? vec3(0.86, 0.84, 0.78) : (tone > 0.5 ? leaf.rgb : dust.rgb * 0.6)) * day;
-		ALPHA = left;
+		ALBEDO = (tone > 0.95 ? vec3(0.86, 0.84, 0.78) : (tone > 0.35 ? mix(leaf.rgb, vec3(0.62, 0.36, 0.13), smoothstep(0.55, 0.9, tone)) * (abs(q.y) < 0.07 ? 0.75 : 1.0) : dust.rgb * 0.55)) * day;
+		float shape = tone > 0.95 ? 1.0 : (tone > 0.35 ? step(abs(q.y), 0.62 * (1.0 - q.x * q.x)) : step(r, 0.55 + 0.25 * sin(atan(q.y, q.x) * 3.0 + tone * 40.0))); // papel, folha, torrão
+		ALPHA = left * shape;
 	}
 }

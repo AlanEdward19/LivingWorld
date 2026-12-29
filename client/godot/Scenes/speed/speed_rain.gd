@@ -1,11 +1,13 @@
 extends MultiMeshInstance3D
 ## #1164: a chuva (ou a neve) em volta de quem corre muito. A de sempre nasce acima da câmera e leva um segundo para cair: a câmera rápida sai de baixo dela,
-## e com o mundo a um décimo ela leva dez. Aqui a gota já está no ar em toda a volta, cai no tempo do mundo (`fallen`) e some no túnel que o corpo abriu.
+## e com o mundo a um décimo ela leva dez. Aqui a gota já está no ar em toda a volta, cai no tempo do mundo (`fallen`) e o corpo que passa a espalha para os lados. Quanto mais devagar o mundo, mais curto
+## o risco: quase parado, é uma gota redonda no ar.
 ## A gota é presa ao mundo e só dá a volta na caixa: correr passa por ela, não a leva junto.
 
 const Weather := preload("res://Scenes/render/weather_renderer.gd")
 
 const MOST := 900
+const STILL_MOST := 3000 ## com o mundo quase parado a gota é um ponto, não um risco: são precisas mais
 const BOX := Vector3(18.0, 9.0, 18.0)
 const POINTS := 8
 
@@ -21,11 +23,16 @@ uniform float weight = 0.0;
 uniform vec3 path[8];
 uniform int path_n = 0;
 uniform float hole = 0.42;
+uniform float pace = 1.0; // quanto do tempo o mundo anda: o risco é o caminho da gota num piscar
+uniform vec2 drop = vec2(0.0); // a gota de sempre (largura e altura); 0 = floco, que já é redondo
 varying float seen;
+varying float bead;
+varying float shaken;
 void vertex() {
 	vec3 seed = INSTANCE_CUSTOM.xyz * box;
+	bead = drop.x > 0.0 ? 1.0 - smoothstep(0.03, 0.45, pace) : 0.0;
 	vec3 at = mod(seed + moved - eye + box * 0.5, box) - box * 0.5 + eye;
-	seen = weight * smoothstep(1.4, 3.4, distance(at, eye)) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, distance(at.xz, eye.xz)));
+	seen = weight * smoothstep(mix(1.4, 0.35, bead), mix(3.4, 0.9, bead), distance(at, eye)) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, distance(at.xz, eye.xz)));
 	for (int i = 0; i + 1 < path_n; i++) {
 		vec3 a = path[i];
 		vec3 ab = path[i + 1] - a;
@@ -33,13 +40,29 @@ void vertex() {
 		float k = clamp(dot(flat_at - a, vec3(ab.x, 0.0, ab.z)) / max(dot(ab.xz, ab.xz), 1e-5), 0.0, 1.0);
 		vec3 near = a + ab * k;
 		near.y = flat_at.y;
-		seen *= smoothstep(hole * 0.7, hole, distance(at, near));
+		vec3 out_of = at - near; // o corpo passou por aqui: a gota sai de lado, estilhaçada, e fica no ar onde foi parar
+		float d = max(length(out_of), 1e-4);
+		float hit = 1.0 - smoothstep(hole * 0.5, hole, d);
+		at += out_of / d * hit * (hole * 0.8 + seed.x / box.x * 0.35);
+		shaken = max(shaken, hit);
+	}
+	if (drop.x > 0.0) {
+		float round_u = 0.055 * mix(0.75, 1.3, seed.z / box.z) * mix(1.0, 0.55, shaken);
+		vec2 size = mix(vec2(drop.x, max(drop.y * pace, round_u)), vec2(round_u), bead);
+		vec3 right = INV_VIEW_MATRIX[0].xyz;
+		vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), INV_VIEW_MATRIX[1].xyz, bead));
+		VERTEX = right * VERTEX.x * size.x + up * VERTEX.y * size.y;
 	}
 	VERTEX += at;
 }
 void fragment() {
-	ALBEDO = tint.rgb * glow;
-	ALPHA = tint.a * seen;
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
+	float body = mix(1.0, smoothstep(1.0, 0.82, r), bead);
+	float rim = smoothstep(0.45, 0.95, r) * bead; // a gota parada: borda que dobra a luz e um ponto de brilho
+	float spark = smoothstep(0.34, 0.12, length(q - vec2(-0.32, -0.38))) * bead;
+	ALBEDO = (tint.rgb * mix(1.0, 0.42, rim) + vec3(spark)) * glow;
+	ALPHA = clamp(mix(tint.a, 0.28 + 0.6 * rim, bead) + spark, 0.0, 1.0) * seen * body;
 }
 """
 static var _shader: Shader
@@ -76,8 +99,9 @@ func step(dt: float, share: float, want: float, weather, eye: Vector3, path: Arr
 	var process: ParticleProcessMaterial = source.process_material
 	var way: Vector3 = source.global_basis * process.direction
 	moved = (moved + way.normalized() * (process.initial_velocity_min + process.initial_velocity_max) * 0.5 * dt * share).posmodv(BOX)
-	multimesh.visible_instance_count = int(MOST * clampf(weather.ratio, 0.0, 1.0))
+	multimesh.visible_instance_count = int(lerpf(STILL_MOST, MOST, smoothstep(0.03, 0.45, share)) * clampf(weather.ratio, 0.0, 1.0))
 	_material.set_shader_parameter("moved", moved)
+	_material.set_shader_parameter("pace", share)
 	_material.set_shader_parameter("eye", eye)
 	_material.set_shader_parameter("weight", weight)
 	_material.set_shader_parameter("glow", weather.glow)
@@ -98,10 +122,17 @@ func _build(source: GPUParticles3D) -> void:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_custom_data = true
-	multi.mesh = source.draw_pass_1.duplicate()
+	var drop := Vector2.ZERO
+	if source.draw_pass_1 is BoxMesh:
+		var box: Vector3 = source.draw_pass_1.size
+		drop = Vector2(maxf(box.x, box.z), box.y)
+		multi.mesh = QuadMesh.new()
+	else:
+		multi.mesh = source.draw_pass_1.duplicate()
+	_material.set_shader_parameter("drop", drop)
 	(multi.mesh as PrimitiveMesh).material = _material
-	multi.instance_count = MOST
-	for i in MOST:
+	multi.instance_count = STILL_MOST
+	for i in STILL_MOST:
 		multi.set_instance_transform(i, Transform3D())
 		multi.set_instance_custom_data(i, Color(fposmod(i * 0.8191725, 1.0), fposmod(i * 0.6710436, 1.0), fposmod(i * 0.5497005, 1.0)))
 	multi.set_meta("of", source)
