@@ -86,6 +86,17 @@ static func _same_air(holder: Node3D) -> void:
 		port.find_world_3d().environment = (port.get_parent() as Node3D).get_world_3d().environment
 
 
+## #1188: de cima (isométrica) o jogo desliga a oclusão, e a placa desenha tudo por outro programa: a vista escondida mostra as mesmas peças também assim.
+static func _other_air(holder: Node3D) -> bool:
+	var port := holder.get_viewport() as SubViewport
+	if port == null or not port.own_world_3d or port.find_world_3d().environment == null:
+		return false
+	var other: Environment = port.find_world_3d().environment.duplicate()
+	other.ssao_enabled = not other.ssao_enabled
+	port.find_world_3d().environment = other
+	return true
+
+
 ## Os itens do aquecimento, na ordem (cada um ~10–60 ms, num quadro só dele).
 static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Callable]:
 	var out: Array[Callable] = []
@@ -148,6 +159,20 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	out.append(func(): # #1188: o corpo novo dela: lê o molde, monta e envia uma malha, compila o desenho da pele, da roupa e do cabelo
 		if PersonSkin.on:
 			PersonSkin.put_on(people[0]))
+	out.append(func(): # #1188: o mesmo corpo meio transparente (some perto da câmera e no limite da vista): outro desenho para a placa
+		if PersonSkin.on:
+			var ghost: Node3D = people[0].skin.echo()
+			holder.add_child(ghost)
+			ghost.global_transform = Transform3D.IDENTITY
+			for part: GeometryInstance3D in ghost.get_children():
+				part.transparency = 0.5)
+	out.append(func(): # #1188: a sombra do abajur é feita noutro molde que a do sol: sem isto, a primeira pessoa numa sala acesa travava a tela
+		var lamp := OmniLight3D.new()
+		lamp.shadow_enabled = true
+		lamp.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID
+		lamp.omni_range = 6.0
+		lamp.position = Vector3(0.5, 1.5, 1.5)
+		holder.add_child(lamp))
 	out.append(func(): # a pessoa de longe numa malha só (material da multidão e formas das peças guardadas)
 		var far := NpcActor.new()
 		holder.add_child(far)
@@ -183,6 +208,11 @@ static func _drive(holder: Node3D, items: Array[Callable]) -> void:
 	if not is_instance_valid(holder) or not holder.is_inside_tree():
 		return
 	await holder.get_tree().create_timer(SECONDS).timeout
+	if is_instance_valid(holder) and _other_air(holder):
+		for i in 4:
+			await holder.get_tree().process_frame
+			if not is_instance_valid(holder):
+				return
 	if is_instance_valid(holder):
 		keep(holder)
 		var port := holder.get_viewport()
