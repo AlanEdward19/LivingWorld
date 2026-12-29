@@ -20,44 +20,60 @@ public class NeedPairsTests
     private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_NEEDS_FIRST_SEED"), out int first) && first > 0 ? first : 1;
     private const string Town = "cidade-media";
 
-    private static void Pair(Action<JsonObject> without, Func<NeedsProbe, double> metric, bool rises, Func<WorldState, Npc, bool>? only = null, Action<JsonObject>? with = null)
+    /// <summary>Cada braço é simulado uma vez e serve a todos os pares: a vila inteira entra em sete deles, e simulá-la de novo em cada um custava quase metade da suíte.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<NeedsProbe[]>> Arms = new();
+
+    private sealed record Arm(string Name, Action<JsonObject>? Edit, Func<WorldState, Npc, bool>? Only = null, int? FirstSeed = null);
+
+    private static readonly Arm Whole = new("inteira", null);
+
+    private static Arm Without(params string[] needs) => new("sem " + string.Join(" ", needs), NeedsProbe.Without(needs));
+
+    private static NeedsProbe[] Lives(Arm arm)
     {
-        var results = new (double Off, double On)[Seeds];
-        Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
+        int first = arm.FirstSeed ?? First;
+        return Arms.GetOrAdd($"{arm.Name} {first}", _ => new(() =>
         {
-            double value = metric(NeedsProbe.Run(Town, (ulong)(i / 2 + First), Days, i % 2 == 0 ? without : with, only: only));
-            if (i % 2 == 0) results[i / 2].Off = value; else results[i / 2].On = value;
-        });
+            var probes = new NeedsProbe[Seeds];
+            Parallel.For(0, Seeds, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => probes[i] = NeedsProbe.Run(Town, (ulong)(i + first), Days, arm.Edit, only: arm.Only));
+            return probes;
+        })).Value;
+    }
+
+    private static void Pair(Arm off, Arm on, Func<NeedsProbe, double> metric, bool rises)
+    {
+        var results = Lives(off).Zip(Lives(on), (a, b) => (Off: metric(a), On: metric(b))).ToArray();
         int hits = results.Count(r => rises ? r.On > r.Off : r.On < r.Off);
         Assert.True(hits >= Wins, $"{hits}/{Seeds}: " + string.Join(" ", results.Select(r => $"{r.Off:F3}→{r.On:F3}")));
     }
 
     [Fact]
-    public void The_day_is_more_varied_with_the_catalog() => Pair(NeedsProbe.Without(), p => p.Entropy, rises: true);
+    public void The_day_is_more_varied_with_the_catalog() => Pair(Without(), Whole, p => p.Entropy, rises: true);
 
     [Fact]
-    public void Less_of_the_free_time_is_idle_at_home_without_a_reason() => Pair(NeedsProbe.Without(), p => p.IdleWithoutReason / p.FreeHours, rises: false);
+    public void Less_of_the_free_time_is_idle_at_home_without_a_reason() => Pair(Without(), Whole, p => p.IdleWithoutReason / p.FreeHours, rises: false);
 
     [Fact]
-    public void Who_misses_their_own_talks_more() => Pair(NeedsProbe.Without("belonging"), p => p.PerDay(p.SocialHours), rises: true);
+    public void Who_misses_their_own_talks_more() => Pair(Without("belonging"), Whole, p => p.PerDay(p.SocialHours), rises: true);
 
     [Fact]
-    public void Who_lacks_esteem_shows_up_at_the_square() => Pair(NeedsProbe.Without("esteem"), p => p.PerDay(p.SquareHours), rises: true);
+    public void Who_lacks_esteem_shows_up_at_the_square() => Pair(Without("esteem"), Whole, p => p.PerDay(p.SquareHours), rises: true);
 
     /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede. Quem parou porque o corpo não dá mais
     /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.</summary>
     [Fact]
     public void Who_has_no_job_lacks_purpose_and_leaves_the_house() =>
-        Pair(FewJobs(NeedsProbe.Without("purpose")), p => p.PerDay(p.HomeFreeHours), rises: false,
-            (world, npc) => npc.Employer is null && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id), FewJobs(null));
+        Pair(new("poucos postos, sem propósito", FewJobs(NeedsProbe.Without("purpose")), Jobless), new("poucos postos", FewJobs(null), Jobless), p => p.PerDay(p.HomeFreeHours), rises: false);
+
+    private static bool Jobless(WorldState world, Npc npc) => npc.Employer is null && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id);
 
     [Fact]
-    public void A_tired_body_rests_after_the_shift() => Pair(NeedsProbe.Without("rest"), p => p.AfterWorkIdle / p.AfterWork, rises: true);
+    public void A_tired_body_rests_after_the_shift() => Pair(Without("rest"), Whole, p => p.AfterWorkIdle / p.AfterWork, rises: true);
 
     /// <summary>O entediado procura gente. Numa vila sem folga nem festa: com elas (#149) o domingo no largo já enche o lazer da semana, e a falta quase some.</summary>
     [Fact]
     public void Who_lacks_leisure_looks_for_people() =>
-        Pair(PlainWeeks(NeedsProbe.Without("leisure")), p => p.PerDay(p.SocialHours), rises: true, with: PlainWeeks(null));
+        Pair(new("semana lisa, sem lazer", PlainWeeks(NeedsProbe.Without("leisure"))), new("semana lisa", PlainWeeks(null)), p => p.PerDay(p.SocialHours), rises: true);
 
     private static Action<JsonObject> PlainWeeks(Action<JsonObject>? more) => root =>
     {
@@ -68,7 +84,7 @@ public class NeedPairsTests
 
     /// <summary>O exemplo da issue: a mesma vila sem o largo como lugar de lazer (nada mais muda) é mais sozinha.</summary>
     [Fact]
-    public void A_village_with_a_square_is_less_lonely() => Pair(WithoutSquare, p => p.Loneliness, rises: false);
+    public void A_village_with_a_square_is_less_lonely() => Pair(new("sem o largo", WithoutSquare), Whole, p => p.Loneliness, rises: false);
 
     private static void WithoutSquare(JsonObject root)
     {
@@ -114,8 +130,7 @@ public class NeedPairsTests
     [Fact]
     public void Work_and_food_stay_inside_the_recorded_range()
     {
-        var probes = new NeedsProbe[Seeds];
-        Parallel.For(0, Seeds, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i => probes[i] = NeedsProbe.Run(Town, (ulong)(i + 1), Days));
+        var probes = Lives(Whole with { FirstSeed = 1 }); // a faixa é das seeds 1 a 20
         var measured = new (string Name, double[] BySeed)[]
         {
             ("WorkHoursPerDay", probes.Select(p => p.PerDay(p.WorkHours)).ToArray()),

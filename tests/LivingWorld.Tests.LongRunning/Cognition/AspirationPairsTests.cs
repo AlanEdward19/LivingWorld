@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cognition.Aspirations;
 using LivingWorld.Tests.Shared.Cognition;
 
@@ -17,7 +16,7 @@ public class AspirationPairsTests
     private const string Town = "cidade-media";
     private static readonly int First = int.TryParse(Environment.GetEnvironmentVariable("LW_ASPIRATION_FIRST_SEED"), out int first) && first > 0 ? first : 1;
 
-    private static (AspirationProbe Off, AspirationProbe On)[] Pairs(int years, Action<JsonObject>? on, Action<JsonObject>? both = null)
+    private static (AspirationProbe Off, AspirationProbe On)[] Pairs(int years, Action<JsonObject>? on, Action<JsonObject>? both = null, Action<int, bool, AspirationProbe>? atThree = null)
     {
         var worlds = new (AspirationProbe Off, AspirationProbe On)[Seeds];
         Parallel.For(0, Seeds * 2, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount - 1) }, i =>
@@ -26,7 +25,9 @@ public class AspirationPairsTests
             {
                 both?.Invoke(root);
                 if (i % 2 == 0) AspirationProbe.Without(root); else on?.Invoke(root);
-            }).Years(years);
+            }).Years(3);
+            atThree?.Invoke(i / 2, i % 2 != 0, probe);
+            probe.Years(years - 3);
             if (i % 2 == 0) worlds[i / 2].Off = probe; else worlds[i / 2].On = probe;
         });
         return worlds;
@@ -54,19 +55,32 @@ public class AspirationPairsTests
         return -groups.Sum(c => c / total * Math.Log2(c / total));
     }
 
-    /// <summary>As MESMAS pessoas nos dois braços: quem quis ser mestre no primeiro ano, contra o que elas sabem do mesmo ofício no mundo sem a meta.</summary>
+    /// <summary>O que se sabe de cada um no terceiro ano: o ofício, quem segue querendo ser mestre (e em quê) e a perícia por ofício.</summary>
+    private sealed record Known(Dictionary<long, (int Profession, int Craft, LivingWorld.Domain.Population.Skills.SkillSet Skills)> People, List<long> WantedMastery);
+
+    private static Known Look(AspirationProbe probe) => new(
+        probe.World.AliveNpcIndex.Alive.ToDictionary(n => n.Id.Value, n => (n.Profession.Id, n.Aspiration is { Id: "master", Craft: > 0 } wish ? wish.Craft : 0, n.Skills)),
+        [.. probe.Of(WorldEventKind.AspirationFormed).Where(f => f[1] == "master").Select(f => long.Parse(f[0])).Distinct()]);
+
+    /// <summary>A mesma corrida de dez anos serve aos dois testes: o do mestre lê o terceiro ano dela, em vez de simular de novo as mesmas vilas.</summary>
+    private static readonly Lazy<((AspirationProbe Off, AspirationProbe On)[] Decade, (Known Off, Known On)[] AtThree)> Whole = new(() =>
+    {
+        var three = new (Known Off, Known On)[Seeds];
+        return (Pairs(10, null, atThree: (i, on, probe) => { if (on) three[i].On = Look(probe); else three[i].Off = Look(probe); }), three);
+    });
+
+    /// <summary>As MESMAS pessoas nos dois braços: quem quis ser mestre nos três primeiros anos, contra o que elas sabem do mesmo ofício no mundo sem a meta.</summary>
     [Fact]
     public void Who_wants_to_be_a_master_knows_more_of_the_trade()
     {
-        Rises(Pairs(3, null).Select(pair =>
+        Rises(Whole.Value.AtThree.Select(pair =>
         {
             double off = 0, on = 0;
             int people = 0;
-            foreach (var formed in pair.On.Of(WorldEventKind.AspirationFormed).Where(f => f[1] == "master").Select(f => new NpcId(long.Parse(f[0]))).Distinct())
+            foreach (long id in pair.On.WantedMastery)
             {
-                if (pair.On.World.FindNpc(formed) is not { IsAlive: true, Aspiration: { Id: "master", Craft: > 0 } wish } with
-                    || pair.Off.World.FindNpc(formed) is not { IsAlive: true } without || without.Profession != with.Profession) continue;
-                var skill = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.SkillByProfession[wish.Craft];
+                if (!pair.On.People.TryGetValue(id, out var with) || with.Craft == 0 || !pair.Off.People.TryGetValue(id, out var without) || without.Profession != with.Profession) continue;
+                var skill = LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.SkillByProfession[with.Craft];
                 on += with.Skills.Get(skill);
                 off += without.Skills.Get(skill);
                 people++;
@@ -97,7 +111,7 @@ public class AspirationPairsTests
     [Fact]
     public void Ten_years_of_wishes_make_different_lives_and_not_everybody_gets_theirs()
     {
-        var pairs = Pairs(10, null);
+        var pairs = Whole.Value.Decade;
         if (Environment.GetEnvironmentVariable("LW_ASPIRATION_OUT") is { Length: > 0 } path)
             File.WriteAllLines(path, pairs.Select((p, i) => FormattableString.Invariant(
                 $"{First + i} vidas {Lives(p.Off):F4} {Lives(p.On):F4} ficou {Lives(p.Off, false):F4} {Lives(p.On, false):F4} partiram {Left(p.Off)} {Left(p.On)} vivos {p.Off.World.AliveNpcIndex.Alive.Count} {p.On.World.AliveNpcIndex.Alive.Count}")));

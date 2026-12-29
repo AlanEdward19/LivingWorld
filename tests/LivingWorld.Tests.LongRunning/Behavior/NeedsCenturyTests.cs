@@ -9,6 +9,7 @@ namespace LivingWorld.Tests.LongRunning.Behavior;
 /// gates, rode à mão: <c>bash scripts/test.sh --project longrunning --heavy --filter NeedsCenturyTests</c>. <c>LW_CENTURY_OFF=1</c> corre o controle, sem o bloco;
 /// <c>LW_CENTURY_OUT=arquivo</c> grava uma linha por seed.</summary>
 [Trait("Category", "Heavy")]
+[Trait("Baseline", "ByHand")] // a noite não o roda (scripts/verify.sh): são três séculos destes, de quase uma hora cada um
 public class NeedsCenturyTests
 {
     private sealed class Tally : IWorldEventSink

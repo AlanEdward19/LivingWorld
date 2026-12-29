@@ -106,7 +106,8 @@ else
   wait_all
 fi
 if [ "$MODE" = "--nightly" ]; then
-  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&Baseline!=Reference&$NOT_PERF"
+  # `Baseline=ByHand`: séculos de quase uma hora cada um, para rodar à mão quando a regra deles muda (#147, #148, #149)
+  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&Baseline!=Reference&Baseline!=ByHand&$NOT_PERF"
   # #141: o cenário de referência (20 seeds × 300 anos) não cabe num runner. LW_REFERENCE_SHARD=k/n simula só as seeds do shard
   # e grava em LW_REFERENCE_DIR; sem o shard, o teste lê as 20 da pasta (ou simula todas aqui, se ela não existe).
   if [ -n "${LW_REFERENCE_SHARD:-}" ]; then
