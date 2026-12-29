@@ -1817,7 +1817,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
 			var plain: bool = not climbs and not actor.driven and id != selected and actor.power == null and actor.loose == null
-			var due: bool = not plain or (_frame + int(id)) % skip == 0 and (actor.skin == null or not actor.skin.waits(now)) # #1188
+			var due: bool = not plain or (_frame + int(id)) % skip == 0 and (not actor.embodied or not actor.skin.waits(now)) # #1188
 			actor.tick(delta if actor.driven else delta * share, true, due)
 			if due:
 				actor.posed_frame = _frame
@@ -1825,7 +1825,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (actor.skin == null or not actor.skin.waits(now)):
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
 			waiting.append(actor)
 	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
 	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo

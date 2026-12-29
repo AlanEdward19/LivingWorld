@@ -117,6 +117,7 @@ func _wear(built: Dictionary) -> void:
 	var began := Time.get_ticks_usec()
 	if fig == null:
 		fig = Figure.new()
+		a.embodied = true
 		add_child(fig)
 	var form: Dictionary = built.form
 	fig.form = form
@@ -170,6 +171,7 @@ func _rehang() -> void:
 func _undress() -> void:
 	var old := fig
 	fig = null
+	a.embodied = false
 	step_back(true)
 	for anchor in _anchors:
 		_anchors[anchor].queue_free()
@@ -391,7 +393,7 @@ func follow() -> void:
 	if paused:
 		return
 	if fig == null:
-		if on:
+		if on and (due or Time.get_ticks_msec() - _checked >= CHECK_MS):
 			check()
 		return
 	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred, a._tool_kind, a._held]

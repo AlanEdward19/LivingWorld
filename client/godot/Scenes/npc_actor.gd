@@ -55,6 +55,7 @@ const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depres
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 var skin: PersonSkin ## #1188: a pessoa nova desenhada sobre a pose de sempre (null: o boneco)
+var embodied := false ## o corpo novo está montado (`skin.fig`): só então `skin.waits` tem o que dizer
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
 static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
 static var world_leaps := false ## #782: o tempo pula ou o relógio do mundo saltou neste quadro: só então se olha quem saltaria
