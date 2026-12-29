@@ -11,7 +11,9 @@ static func escape_pauses(app) -> bool:
 	return app.player_mode or (app.player_hud != null and app.player_hud.is_active)
 
 
-static func escape(app) -> void:
+## `menu`: o Start do controle pede o menu, também no espaço.
+static func escape(app, menu := false) -> void:
+	var in_space: bool = app.cosmos != null and app.cosmos.active() # #1376: o que é do mapa está coberto, e não gasta a tecla
 	if app.player_mode and app.player_hud.orders_open(): # #222: no modo jogador, Esc fecha as ações antes do menu
 		app.player_hud.toggle_orders()
 		return
@@ -33,9 +35,9 @@ static func escape(app) -> void:
 	if _guide(app) != null and _guide(app).visible: # #618: o guia do canto fecha depois de toda janela aberta sobre ele (a conversa antes)
 		_guide(app).close()
 		return
-	if app.reading != null and app.reading.close_overlays():
+	if not in_space and app.reading != null and app.reading.close_overlays():
 		return
-	if app.underground != null and app.underground.is_open(): # #1190: o B do controle sai do corte e da gruta (o Esc eles mesmos tratam)
+	if not in_space and app.underground != null and app.underground.is_open(): # #1190: o B do controle sai do corte e da gruta (o Esc eles mesmos tratam)
 		app.underground.close()
 		return
 	if app.router.close_top():
@@ -46,6 +48,8 @@ static func escape(app) -> void:
 		app.exit_building()
 	elif app.inspector.is_open() and not app.player_mode: # #1190: a ficha não tem mais o ✕
 		app.inspector.close()
+	elif in_space and not menu:
+		app.cosmos.view.back() # #1376: nada mais aberto por cima: volta para onde se está
 	elif app.pause_menu != null:
 		app.pause_menu.open()
 
@@ -83,8 +87,10 @@ static func handle(app, event: InputEvent) -> void:
 			KEY_F1:
 				app.first_steps.toggle_help()
 			KEY_BACKSPACE:
-				if app.inspector.is_open():
+				if app.inspector.is_open() and not app.inspector.history.is_empty():
 					app.inspector.back()
+				elif app.cosmos != null and app.cosmos.active():
+					escape(app)
 			KEY_F10:
 				app.menu_requested.emit()
 			KEY_B:
@@ -138,8 +144,13 @@ static func handle(app, event: InputEvent) -> void:
 			KEY_PAGEDOWN, KEY_BRACKETLEFT:
 				if app.stage.active:
 					app.stage.set_floor(app.stage.interior_view.current_floor - 1)
+	elif event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B and app.cosmos != null and app.cosmos.active():
+		var key := InputEventKey.new() # #1376: no espaço o B vale o Esc (o `ui_cancel` do Godot não o tem): quem está por cima o recebe primeiro
+		key.keycode = KEY_ESCAPE
+		key.pressed = true
+		app.get_viewport().push_input.call_deferred(key)
 	elif event is InputEventJoypadButton and event.pressed and (event.button_index == JOY_BUTTON_START or event.is_action_pressed("ui_cancel")):
-		escape(app) # controle: Start ou B fazem o mesmo que Esc
+		escape(app, event.button_index == JOY_BUTTON_START) # controle: Start ou B fazem o mesmo que Esc (no espaço, Start é o menu e B volta)
 	elif event is InputEventJoypadButton and event.pressed and app.player_mode and event.button_index == JOY_BUTTON_BACK:
 		app.player_menu.open() # #1189
 	elif event is InputEventJoypadButton and event.pressed and not app.player_mode:

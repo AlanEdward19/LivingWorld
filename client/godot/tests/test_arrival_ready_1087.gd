@@ -105,7 +105,15 @@ func _held() -> Node:
 func test_the_wheel_up_leaves_the_wait() -> void:
 	var view := await _held()
 	var from: float = view.camera.level
-	view.zoom(4.0)
+	var tall: float = view.camera.height
+	view.zoom(1.0) # #1376: um clique só já basta
+	view.step(Kit.DT)
+	eq(view.host.called, ["c1", ""], "no quadro seguinte a cidade é dispensada")
+	for i in int(6.0 / Kit.DT):
+		view.step(Kit.DT)
+	check(absf(view.camera.height / tall - 1.18) < 0.02, "sobe um passo e fica: nada o puxa de volta (%.3f)" % (view.camera.height / tall))
+	for i in 12: # e segue subindo; eram 4 cliques do passo antigo
+		view.zoom(1.0)
 	for i in int(2.0 / Kit.DT):
 		view.step(Kit.DT)
 	check(view.camera.level > from + 0.2, "sobe na hora")
@@ -122,11 +130,7 @@ func test_the_wheel_down_and_escape_land_on_the_world_map() -> void:
 		if way == "roda":
 			view.zoom(-1.0)
 		else:
-			view.hud.card.hide_card()
-			var key := InputEventKey.new()
-			key.keycode = KEY_ESCAPE
-			key.pressed = true
-			view._key(key)
+			view.back() # #1376: o Esc chega aqui por `Shortcuts`, depois das janelas abertas por cima
 		view.host.held.clear()
 		for i in 60:
 			view.step(Kit.DT)

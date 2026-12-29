@@ -845,16 +845,30 @@ func _load_names() -> void:
 ## Linha do tempo e atalho N: câmera no lugar do evento e ficha aberta.
 func goto_event(id: int) -> void:
 	director.goto_event(id)
+	_leave_space_for(id)
+
+
+## #1376: com a vista do espaço na frente, a câmera do mapa está coberta: quem desce até o acontecimento é ela.
+func _leave_space_for(id: int) -> void:
+	if cosmos == null or not cosmos.active():
+		return
+	var event: Dictionary = registry.events.get(id, {})
+	if bool(event.get("has_cell", false)):
+		cosmos.visit(Grid.to_world(event.cell))
+	elif not event.is_empty():
+		cosmos.view.hud.say("Este acontecimento não tem um lugar no mapa.")
 
 
 func next_event() -> void:
-	director.next_event()
+	_leave_space_for(director.next_event())
 
 
 func toggle_watch() -> void:
 	director.set_watching(not director.watching)
 	timeline.set_watching(director.watching)
 	timeline.visible = true
+	if director.watching and cosmos != null and cosmos.active():
+		cosmos.view.go_home() # #1376: o que se assiste está no mapa
 
 
 ## Design de uma invenção (`/designs/{id}`), lido uma vez: o recipiente na mão e a peça no chão ganham forma e cor.
@@ -981,6 +995,8 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		if cosmos != null and cosmos.active():
+			cosmos.view.go_home() # #1376: quem se segue está no mapa
 		if player_hud != null:
 			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
@@ -1030,6 +1046,8 @@ func point_of(entity: Dictionary) -> Vector3:
 func focus_point(point: Vector3) -> void:
 	if point != Vector3.INF:
 		rig.focus(point)
+		if cosmos != null:
+			cosmos.visit(point) # #1376
 
 
 func _highlight(id: int) -> void:
