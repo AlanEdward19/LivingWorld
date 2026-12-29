@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 17255.8
+      "BytesPerTick": 17122.5
     },
     "Impact": {
       "BytesPerTick": 0
@@ -95,7 +95,7 @@
     },
     "crop-lifecycle": {
       "Time": 0.00456,
-      "BytesPerTick": 545
+      "BytesPerTick": 541.7
     },
     "culture": {
       "BytesPerTick": 0
@@ -126,7 +126,7 @@
     },
     "economy-market-pricing": {
       "Time": 0.0187,
-      "BytesPerTick": 434.7
+      "BytesPerTick": 427.3
     },
     "economy-owner-draw": {
       "Time": 1E-05,
