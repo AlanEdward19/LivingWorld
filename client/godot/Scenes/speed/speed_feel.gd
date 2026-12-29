@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SpeedRain := preload("res://Scenes/speed/speed_rain.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
+const Trail := preload("res://Scenes/speed/speed_trail.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
@@ -17,29 +18,10 @@ const FOV := 16.0
 const LEAN := 0.05
 const TUNNEL_S := 0.4 ## segundos de mundo que as gotas levam para fechar o caminho
 const NEAR := "Near"
+const PUNCH_S := 0.32 ## a câmera fica um instante para trás no arranque e em cada degrau
+const BANK := 0.38 ## rad: o quanto o corpo cai para dentro da curva
 
-const LINES := """
-shader_type canvas_item;
-uniform float strength = 0.0;
-uniform float phase = 0.0;
-uniform float aspect = 1.78;
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-void fragment() {
-	vec2 p = (UV - 0.5) * vec2(aspect, 1.0);
-	float r = length(p);
-	float turn = atan(p.y, p.x) / TAU + 0.5;
-	float seen = 0.0;
-	for (int i = 0; i < 2; i++) {
-		float many = i == 0 ? 110.0 : 170.0;
-		float id = floor(turn * many) + float(i) * 311.0;
-		float h = hash(id);
-		float across = abs(fract(turn * many) - 0.5) * 2.0;
-		float along = fract(r * 0.9 - phase * (0.7 + h) + h * 7.0);
-		seen += step(0.74, h) * (1.0 - smoothstep(0.1, 0.6, across)) * smoothstep(0.35, 0.95, along) * (1.0 - smoothstep(0.95, 1.0, along));
-	}
-	COLOR = vec4(0.93, 0.96, 1.0, clamp(seen, 0.0, 1.0) * smoothstep(0.36, 0.85, r) * strength);
-}
-"""
+const LINES := preload("res://shaders/speed/screen.gdshader")
 
 var app
 var target := 1.0 ## a escala que o motor disse
@@ -49,7 +31,8 @@ var weight := 0.0 ## 0..1
 var root: Node3D
 var canvas: CanvasLayer
 var lines: ColorRect
-var dust: CPUParticles3D
+var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poeira e risco da freada (`speed_trail.gd`)
+var look = null ## a aparência do poder, em dado
 var wisps: CPUParticles3D
 var rain: SpeedRain
 var wind: AudioStreamPlayer
@@ -58,9 +41,15 @@ var _path: Array = [] ## [posição, segundos de mundo]
 var _world_s := 0.0
 var _last := Vector3.INF
 var _yaw := 0.0
+var _heading := 0.0 ## o rumo do corpo no quadro anterior
 var _still := 0.0
 var _poll := 0.0
 var _phase := 0.0
+var _slowing := 0.0 ## 0..1: o quanto freia
+var _pace_was := 0.0
+var _punch := 0.0
+var _step_was := 0
+var _head := Vector2(0.5, 0.45) ## o ponto da tela para onde o corpo vai
 var _filter: AudioEffectLowPassFilter
 var _pitch: AudioEffectPitchShift
 static var _noise: AudioStreamWAV
@@ -70,7 +59,9 @@ static func attach(app) -> void:
 	detach(app)
 	app.player_hud.scale_heard = func(scale: float, at_ms: float) -> void: _changed(app, scale, at_ms)
 	var npcs = app.world_view.npcs
-	npcs.streaks_wanted = func() -> void: npcs.streaks = Streaks.new(app.world_view)
+	npcs.streaks_wanted = func() -> void:
+		npcs.streaks = Streaks.new(app.world_view)
+		npcs.streaks.settings = app.settings
 
 
 static func detach(app) -> void:
@@ -147,6 +138,7 @@ func step(delta: float) -> void:
 		water.lag += delta * (1.0 - share)
 		water.material.set_shader_parameter("lag", water.lag)
 	_measure(delta)
+	_pass_by(delta)
 	_air(delta)
 	_camera(delta)
 	_sound()
@@ -172,28 +164,67 @@ func _measure(delta: float) -> void:
 	weight = smoothstep(FAST_MPS, FULL_MPS, pace)
 
 
+## A passagem do próprio corpo, no relógio do mundo: com ele quase parado, o rastro fica suspenso atrás de quem corre.
+func _pass_by(delta: float) -> void:
+	var actor = body()
+	if trail != null and trail._actor != actor:
+		trail.reparent(app.world_view)
+		trail.let_go()
+		trail = null
+	if actor == null:
+		return
+	if trail == null:
+		trail = Trail.new(actor, look)
+		trail.shadowing = true
+		root.add_child(trail)
+	var falling := (_pace_was - pace) / maxf(delta * maxf(share, 0.01), 0.001) # m/s² de mundo
+	_pace_was = pace
+	_slowing = lerpf(_slowing, clampf((falling - 12.0) / 40.0, 0.0, 1.0) if pace > 1.5 and weight < 0.98 else 0.0, 1.0 - exp(-16.0 * delta))
+	trail.calm = app.settings != null and app.settings.reduce_flash
+	trail.lines = app.settings.speed_lines if app.settings != null else 1.0
+	if app.world_view.weather != null:
+		trail.set_day(app.world_view.weather.glow)
+	trail.follow(delta * share, pace > FAST_MPS * 0.75, _slowing)
+	var now := int(floor(trail.step))
+	if now > _step_was:
+		_punch = 1.0
+	_step_was = now
+	_punch = maxf(0.0, _punch - delta / PUNCH_S)
+	if actor._rig != null:
+		var rush := clampf(trail.step / 3.0, 0.0, 1.0)
+		actor._rig.rush = lerpf(rush, -0.9, _slowing) # na freada o corpo se joga para trás
+		var turned := angle_difference(_heading, actor.rotation.y) / delta
+		actor._rig.bank = lerpf(actor._rig.bank, clampf(-turned * 0.12, -BANK, BANK) * rush, 1.0 - exp(-9.0 * delta))
+	_heading = actor.rotation.y
+
+
 func _air(delta: float) -> void:
 	var actor = body()
 	var lines_on: float = weight * (app.settings.speed_lines if app.settings != null else 1.0)
 	_phase += delta * (0.8 + 1.6 * weight)
 	lines.visible = lines_on > 0.01
+	var camera := root.get_viewport().get_camera_3d()
 	if lines.visible:
 		var size: Vector2 = lines.get_viewport_rect().size
-		lines.material.set_shader_parameter("strength", lines_on * 0.55)
-		lines.material.set_shader_parameter("phase", _phase)
-		lines.material.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
-	dust.emitting = actor != null and weight > 0.1
-	wisps.emitting = dust.emitting and lines_on > 0.05
-	dust.speed_scale = share
+		if camera != null and trail != null and actor != null: # as linhas fogem do ponto para onde o corpo vai, não do meio da tela
+			var ahead: Vector3 = actor.global_position + trail._way * 30.0 + Vector3(0, 0.8, 0)
+			if not camera.is_position_behind(ahead):
+				_head = _head.lerp((camera.unproject_position(ahead) / size).clamp(Vector2(0.15, 0.2), Vector2(0.85, 0.75)), 1.0 - exp(-8.0 * delta))
+		var m: ShaderMaterial = lines.material
+		m.set_shader_parameter("strength", lines_on)
+		m.set_shader_parameter("smear", weight * (app.settings.speed_view if app.settings != null else 1.0) * (0.55 + 0.45 * _punch))
+		m.set_shader_parameter("phase", _phase)
+		m.set_shader_parameter("head", _head)
+		m.set_shader_parameter("tint", look.colors[0] if look != null else Color(0.93, 0.96, 1.0))
+		m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
+	wisps.emitting = actor != null and weight > 0.1 and lines_on > 0.05
 	if actor != null and _path.size() > 0:
 		var way: Vector3 = actor.position - _path[-1][0]
 		way.y = 0.0
 		if way.length() > 0.01:
-			dust.position = actor.position + Vector3(0, 0.05, 0)
 			wisps.position = actor.position + Vector3(0, 0.55 * actor.scale.y, 0) - way.normalized() * 0.5
 			wisps.rotation.y = atan2(way.x, way.z)
 	_carve(actor)
-	var camera := root.get_viewport().get_camera_3d()
 	if camera != null:
 		rain.step(delta, share, 1.0 if share < 0.97 or weight > 0.02 else 0.0, app.world_view.weather, camera.global_position, _path)
 
@@ -211,8 +242,8 @@ func _camera(delta: float) -> void:
 	var how_much: float = weight * (app.settings.speed_view if app.settings != null else 1.0)
 	var turned := angle_difference(_yaw, rig.view_yaw) / delta
 	_yaw = rig.view_yaw
-	rig.speed_fov = FOV * how_much
-	rig.speed_near = how_much
+	rig.speed_fov = FOV * how_much + 9.0 * _punch * _punch * how_much
+	rig.speed_near = how_much * (1.0 - 1.5 * sin(_punch * PI) * float(_punch > 0.0))
 	rig.speed_lean = lerpf(rig.speed_lean, clampf(turned * 0.03, -LEAN, LEAN) * how_much, 1.0 - exp(-6.0 * delta))
 	if how_much <= 0.0 and absf(rig.speed_lean) < 0.0005:
 		rig.speed_lean = 0.0
@@ -243,6 +274,15 @@ func undo() -> void:
 		if is_instance_valid(entry[0]):
 			entry[0].speed_scale = entry[1]
 	rain.give_back(app.world_view.weather)
+	if trail != null: # o risco da freada e a poeira ficam no mundo depois que a tela volta ao normal
+		if is_instance_valid(app.world_view) and app.world_view.is_inside_tree():
+			trail.reparent(app.world_view)
+			trail.let_go()
+		trail = null
+	var actor = body()
+	if actor != null and actor._rig != null:
+		actor._rig.rush = 0.0
+		actor._rig.bank = 0.0
 	if app.rig != null:
 		app.rig.speed_fov = 0.0
 		app.rig.speed_near = 0.0
@@ -268,27 +308,13 @@ func _build_lines() -> void:
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.visible = false
 	var made := ShaderMaterial.new()
-	made.shader = Shader.new()
-	made.shader.code = LINES
+	made.shader = LINES
 	lines.material = made
 	canvas.add_child(lines)
 	root.add_child(canvas)
 
 
 func _build_air() -> void:
-	dust = CPUParticles3D.new()
-	dust.amount = 48
-	dust.lifetime = 0.9
-	dust.mesh = _puff(0.3, Color(0.72, 0.64, 0.5, 0.55))
-	dust.direction = Vector3.UP
-	dust.spread = 70.0
-	dust.initial_velocity_min = 0.3
-	dust.initial_velocity_max = 0.9
-	dust.gravity = Vector3(0, -0.7, 0)
-	dust.scale_amount_min = 0.5
-	dust.scale_amount_max = 1.4
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	dust.emission_sphere_radius = 0.12
 	wisps = CPUParticles3D.new()
 	wisps.amount = 14
 	wisps.lifetime = 0.35
@@ -304,10 +330,9 @@ func _build_air() -> void:
 	wisps.initial_velocity_max = -1.4
 	wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	wisps.emission_box_extents = Vector3(0.35, 0.45, 0.2)
-	for made in [dust, wisps]:
-		made.emitting = false
-		made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(made)
+	wisps.emitting = false
+	wisps.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(wisps)
 	rain = SpeedRain.new()
 	root.add_child(rain)
 
@@ -353,30 +378,6 @@ static func _wind_noise() -> AudioStreamWAV:
 	_noise.loop_end = RATE * 2
 	_noise.data = data
 	return _noise
-
-
-static func _puff(size: float, color: Color) -> Mesh:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	quad.material = _clear(color)
-	quad.material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	quad.material.albedo_texture = _round()
-	return quad
-
-
-## Uma mancha redonda que some na borda.
-static func _round() -> Texture2D:
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
-	ramp.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	var made := GradientTexture2D.new()
-	made.gradient = ramp
-	made.width = 32
-	made.height = 32
-	made.fill = GradientTexture2D.FILL_RADIAL
-	made.fill_from = Vector2(0.5, 0.5)
-	made.fill_to = Vector2(1.0, 0.5)
-	return made
 
 
 static func _clear(color: Color) -> StandardMaterial3D:

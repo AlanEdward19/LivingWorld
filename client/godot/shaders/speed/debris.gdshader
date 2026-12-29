@@ -1,0 +1,68 @@
+// #1361: o ar que chega depois. Cada peça pertence a um lugar por onde o corpo passou (`spots`: xyz e o instante; `ways`: rumo x/z, força, freada) e faz
+// sozinha a conta de onde está: poeira que incha, folha e papel que o vento arrasta atrás do corpo, terra que salta na freada. Nada disso custa no processador.
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 spots[48];
+uniform vec4 ways[48];
+uniform float now = 0.0;
+uniform vec4 dust : source_color = vec4(0.66, 0.6, 0.5, 1.0);
+uniform vec4 leaf : source_color = vec4(0.42, 0.45, 0.2, 1.0);
+uniform vec4 lit : source_color = vec4(1.0);
+uniform float day = 1.0;
+varying flat float kind;
+varying flat float tone;
+varying float left;
+varying float near;
+
+float hash(float n) { return fract(sin(n * 53.177) * 43758.5453); }
+
+void vertex() {
+	int slot = int(INSTANCE_CUSTOM.x + 0.5);
+	kind = INSTANCE_CUSTOM.y;
+	float s = INSTANCE_CUSTOM.z * 91.0 + float(slot);
+	tone = hash(s + 9.0);
+	vec4 p = spots[slot];
+	vec4 w = ways[slot];
+	vec3 way = vec3(w.x, 0.0, w.y);
+	vec3 across = vec3(-w.y, 0.0, w.x);
+	float out_way = hash(s) < 0.5 ? -1.0 : 1.0;
+	float t = now - p.w;
+	vec3 at = p.xyz;
+	vec2 corner = VERTEX.xy;
+	float size = 0.0;
+	if (kind == 0.0) { // poeira: incha, sobe devagar e abre para os lados
+		float life = 1.0 + 0.5 * hash(s + 1.0);
+		float f = clamp(t / life, 0.0, 1.0);
+		float push = 1.0 - exp(-3.5 * f);
+		at += across * out_way * (0.1 + push * (0.35 + 0.45 * hash(s + 2.0))) + way * push * (0.25 + w.w * 1.3) + vec3(0.0, 0.06 + push * (0.22 + 0.35 * hash(s + 3.0)), 0.0);
+		size = (0.14 + 0.5 * push) * (0.6 + 0.6 * hash(s + 4.0)) * (0.55 + 0.45 * w.z + 0.5 * w.w);
+		left = (1.0 - f) * (1.0 - f) * smoothstep(0.0, 0.06, f) * (0.30 * w.z + 0.35 * w.w);
+	} else { // folha, papel, terra: o vento chega um instante depois do corpo, puxa atrás dele e larga
+		float wait = 0.05 + 0.16 * hash(s + 1.0);
+		float life = 1.5;
+		float f = clamp((t - wait) / life, 0.0, 1.0);
+		float push = 1.0 - exp(-4.0 * f);
+		float up = 0.5 + 1.1 * hash(s + 2.0);
+		at += across * out_way * (0.25 + push * (0.3 + 0.9 * hash(s + 3.0))) + way * push * (0.8 + 1.6 * hash(s + 4.0) + w.w);
+		at.y += 0.03 + max(0.0, up * 2.6 * f * (1.0 - f) * (0.7 + w.z * 0.5));
+		float spin = now * (5.0 + 7.0 * hash(s + 5.0)) * (1.0 - f) + s;
+		corner = mat2(vec2(cos(spin), sin(spin)), vec2(-sin(spin), cos(spin))) * (corner * vec2(1.0, 0.25 + 0.75 * abs(cos(spin * 1.3))));
+		size = (tone > 0.86 ? 0.11 : 0.055) * step(0.0, t - wait);
+		left = step(f, 0.999) * smoothstep(1.0, 0.75, f) * step(hash(s + 6.0), 0.25 + 0.5 * w.z + 0.4 * w.w);
+	}
+	near = w.z;
+	vec3 right = INV_VIEW_MATRIX[0].xyz;
+	vec3 upward = INV_VIEW_MATRIX[1].xyz;
+	VERTEX = at + (right * corner.x + upward * corner.y) * size * 2.0 * step(0.001, left);
+}
+
+void fragment() {
+	float r = length(UV * 2.0 - 1.0);
+	if (kind == 0.0) {
+		ALBEDO = mix(dust.rgb * day, lit.rgb, 0.12 * near);
+		ALPHA = left * smoothstep(1.0, 0.1, r);
+	} else {
+		ALBEDO = (tone > 0.86 ? vec3(0.86, 0.84, 0.78) : (tone > 0.5 ? leaf.rgb : dust.rgb * 0.6)) * day;
+		ALPHA = left;
+	}
+}

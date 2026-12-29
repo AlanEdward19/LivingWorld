@@ -47,6 +47,7 @@ var settings := GameSettings.new()
 var feedback = null
 var clock_panel = null
 var speed_feel = null
+var look = null ## #1361: a aparência do poder de quem corre
 
 
 func build(tree: SceneTree, rain := "heavy") -> void:
@@ -79,6 +80,8 @@ func run(way: Vector2, mps: float, scale: float, dt := 1.0 / 60.0) -> void:
 	Feel.heard(self, scale)
 	if speed_feel == null and Feel.wanted(self):
 		speed_feel = Feel.new(self)
+	if speed_feel != null:
+		speed_feel.look = look
 	var share: float = speed_feel.share if speed_feel != null else 1.0
 	actor.driven = true # como no jogo: o corpo vai pela posição fina, e as pernas pela velocidade desenhada
 	actor.running = player_hud.run_mps > 0.0 and way != Vector2.ZERO

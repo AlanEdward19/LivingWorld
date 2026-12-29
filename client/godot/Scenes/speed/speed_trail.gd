@@ -1,0 +1,411 @@
+extends Node3D
+## #1361: a passagem de uma pessoa que corre demais, vista por qualquer um: o borrão com a silhueta e as cores dela, as imagens que ficam, as fitas e descargas do
+## poder (`speed_look.gd`), a luz que ela joga em volta, a poeira e o vento que chegam depois, o risco da freada. Tudo no relógio do mundo: para quem o vê devagar,
+## também isto fica suspenso no ar. Um nó por corredor; some quando o último rastro se apaga.
+
+const Grid := preload("res://Scenes/grid.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const Body := preload("res://Scenes/speed/speed_body.gd")
+const Look := preload("res://Scenes/speed/speed_look.gd")
+const BODY := preload("res://shaders/speed/body.gdshader")
+const WAKE := preload("res://shaders/speed/wake.gdshader")
+const DEBRIS := preload("res://shaders/speed/debris.gdshader")
+const BURST := preload("res://shaders/speed/burst.gdshader")
+
+const POSES := 5 ## instantes da passada guardados; cada um é um desenho
+const ECHOES := 7
+const ECHO_S := 0.42
+const POINTS := 48
+const STEP_U := 0.55
+const DEBRIS_S := 1.8
+const SKID_S := 4.0
+const BURST_S := 0.5
+const BOLTS := 14
+const SMOOTH := 14.0
+
+var look: Look
+var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
+var lines := 1.0 ## a opção das linhas de velocidade
+var shadowing := false ## o corpo está inteiro à vista (quem joga, ou quem o acompanha com os olhos): só as imagens e as fitas
+var mps := 0.0
+var step := 0.0 ## o degrau de agora, 0..4
+var pieces := 0 ## imagens à vista (os testes leem)
+
+var _actor
+var _poses: Array = [] ## [MultiMesh, contagem deste quadro]
+var _pose_at := -1.0
+var _echoes: Array = [] ## {at: Transform3D, born, pose}
+var _next_pose := 0
+var _points: Array = [] ## [posição, instante, força, freada, distância]
+var _spots := PackedVector4Array()
+var _ways := PackedVector4Array()
+var _slot := 0
+var _walked := 0.0
+var _last := Vector3.INF
+var _echo_from := 0.0
+var _clock := 0.0
+var _way := Vector3.FORWARD
+var _wake: MeshInstance3D
+var _debris: MultiMeshInstance3D
+var _burst: MeshInstance3D
+var _burst_at := -10.0
+var _burst_step := 0
+var _lamp: OmniLight3D
+var _after: OmniLight3D
+var _shapes: Node3D
+var _skin: ShaderMaterial
+var _debris_until := -1.0
+static var _strip: ArrayMesh
+static var _ring: ArrayMesh
+
+
+func _init(actor, p_look = null) -> void:
+	_actor = actor
+	look = p_look if p_look != null else Look.new()
+	name = "SpeedTrail"
+	top_level = true
+	_spots.resize(POINTS)
+	_ways.resize(POINTS)
+	_spots.fill(Vector4(0, -100, 0, -1000))
+	_build()
+	set_process(false)
+
+
+## Quem corria parou, ou saiu de cena: o que ficou no ar e no chão se apaga sozinho, e o nó some.
+func let_go() -> void:
+	_actor = null
+	if done():
+		queue_free()
+		return
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	follow(delta * NpcActor.world_share, false)
+	if done():
+		queue_free()
+
+
+## Um quadro. `dt`: segundos de mundo; `on`: corre muito agora; `braking`: 0..1 o quanto freia.
+func follow(dt: float, on: bool, braking := 0.0) -> void:
+	_clock += dt
+	var there: bool = _actor != null and is_instance_valid(_actor) and _actor.is_inside_tree()
+	if there and dt > 0.0:
+		var at: Vector3 = _actor.position
+		var moved := at - _last if _last != Vector3.INF else Vector3.ZERO
+		if moved.length() > 8.0: # outro lugar (porta, viagem): não risca o caminho
+			_points.clear()
+			moved = Vector3.ZERO
+		var flat := Vector3(moved.x, 0, moved.z)
+		mps = lerpf(mps, flat.length() * Grid.cell_meters / dt, 1.0 - exp(-SMOOTH * dt))
+		if flat.length() > 0.002:
+			var to := flat.normalized()
+			_way = _way.lerp(to, 1.0 - exp(-18.0 * dt)).normalized() if _way.dot(to) > -0.9 else to
+		_last = at
+		_walked += flat.length()
+		step = look.step_at(mps) if on else maxf(0.0, step - dt * 6.0)
+		if on or braking > 0.0:
+			_mark(at, braking)
+			_steps(at)
+		if on and not _actor.far_lod:
+			_catch_pose()
+	_forget()
+	_draw_shapes(on and there)
+	_draw_wake(there and (on or braking > 0.0))
+	_draw_air()
+	_draw_light(on and there)
+
+
+func done() -> bool:
+	return _points.is_empty() and _echoes.is_empty() and _clock > _debris_until and _clock - _burst_at > BURST_S
+
+
+func _force() -> float:
+	return clampf(step / 3.0, 0.0, 1.25)
+
+
+func _mark(at: Vector3, braking: float) -> void:
+	if _points.is_empty() or _points[-1][0].distance_to(at) > (STEP_U if braking <= 0.0 else 0.25):
+		_points.append([at, _clock, _force(), braking, _walked])
+		if _points.size() > POINTS - 1:
+			_points.pop_front()
+		_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
+		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), braking)
+		_slot = (_slot + 1) % POINTS
+		_debris_until = _clock + DEBRIS_S
+	if not _poses.is_empty() and step >= 1.6 and _walked - _echo_from > lerpf(1.5, 2.3, clampf(step - 2.0, 0.0, 1.0)):
+		_echo_from = _walked
+		_next_pose = (_next_pose + 1) % _poses.size()
+		_echoes.append({"at": _where(), "born": _clock, "pose": _next_pose})
+		if _echoes.size() > ECHOES:
+			_echoes.pop_front()
+
+
+func _where() -> Transform3D:
+	return Transform3D(Basis(Vector3.UP, atan2(_way.x, _way.z)).scaled(_actor.scale), _actor.position)
+
+
+## O arranque e cada degrau novo estouram o ar.
+func _steps(at: Vector3) -> void:
+	var now := int(floor(step))
+	if now > _burst_step and _clock - _burst_at > 0.12:
+		_burst_at = _clock
+		_burst.position = at
+		_burst.rotation.y = atan2(_way.x, _way.z)
+		_burst.material_override.set_shader_parameter("size", 1.5 + 0.7 * now)
+		_burst.material_override.set_shader_parameter("power", (0.45 if calm else 0.8) * (0.7 + 0.15 * now))
+		_burst_step = now
+	elif step < _burst_step - 0.3:
+		_burst_step = now
+
+
+## Guarda a passada em alguns instantes: feito uma vez por corrida, um por quadro.
+func _catch_pose() -> void:
+	if _poses.size() >= POSES or _clock - _pose_at < 0.045:
+		return
+	_pose_at = _clock
+	var mesh := Body.of(_actor)
+	if mesh == null:
+		return
+	var many := MultiMesh.new()
+	many.transform_format = MultiMesh.TRANSFORM_3D
+	many.use_custom_data = true
+	many.mesh = mesh
+	many.instance_count = ECHOES + 1
+	many.visible_instance_count = 0
+	var node := MultiMeshInstance3D.new()
+	node.multimesh = many
+	node.material_override = _skin
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.extra_cull_margin = 4.0
+	_shapes.add_child(node)
+	_poses.append([many, 0])
+
+
+func _forget() -> void:
+	while not _echoes.is_empty() and _clock - _echoes[0].born > ECHO_S:
+		_echoes.pop_front()
+	while not _points.is_empty() and _clock - _points[0][1] > (SKID_S if _points[0][3] > 0.05 else look.lasts):
+		_points.pop_front()
+
+
+func _draw_shapes(on: bool) -> void:
+	for pose in _poses:
+		pose[1] = 0
+	pieces = 0
+	for echo in _echoes:
+		var age: float = clampf((_clock - echo.born) / ECHO_S, 0.0, 1.0)
+		if shadowing and _clock - echo.born < 0.05: # colada ao corpo inteiro, só o sujaria
+			continue
+		_put(echo.pose, echo.at, Color((1.0 - age) * 0.8, 0.25 + 0.5 * age, 0.25 + 0.75 * age, float(echo.pose) * 0.37))
+	if on and not shadowing and not _poses.is_empty(): # o corpo de agora: a silhueta esticada para trás
+		_put(int(_clock * 22.0) % _poses.size(), _where(), Color(1.0, clampf((mps - 8.0) * 0.05, 0.15, 1.6), 0.12, fmod(_clock * 3.0, 1.0)))
+	for pose in _poses:
+		pose[0].visible_instance_count = pose[1]
+
+
+func _put(pose: int, at: Transform3D, how: Color) -> void:
+	var entry: Array = _poses[pose]
+	if entry[1] >= ECHOES + 1:
+		return
+	entry[0].set_instance_transform(entry[1], at)
+	entry[0].set_instance_custom_data(entry[1], how)
+	entry[1] += 1
+	pieces += 1
+
+
+func _draw_wake(live: bool) -> void:
+	var count := _points.size()
+	_wake.visible = count > 0 and count + int(live) >= 2
+	if not _wake.visible:
+		return
+	var points := PackedVector4Array()
+	var marks := PackedVector4Array()
+	points.resize(POINTS)
+	marks.resize(POINTS)
+	var box := AABB(_points[0][0], Vector3.ZERO)
+	for i in count:
+		var p: Array = _points[i]
+		points[i] = Vector4(p[0].x, p[0].y, p[0].z, p[1])
+		marks[i] = Vector4(p[2], p[3], p[4], 0)
+		box = box.expand(p[0])
+	if live:
+		var at: Vector3 = _actor.position
+		points[count] = Vector4(at.x, at.y, at.z, _clock)
+		marks[count] = Vector4(_force(), _points[-1][3], _walked, 0)
+		box = box.expand(at)
+		count += 1
+	_wake.custom_aabb = box.grow(3.0)
+	var m: ShaderMaterial = _wake.material_override
+	m.set_shader_parameter("points", points)
+	m.set_shader_parameter("marks", marks)
+	m.set_shader_parameter("count", count)
+	m.set_shader_parameter("now", _clock)
+	m.set_shader_parameter("beat", 5.0 if calm else 14.0)
+	m.set_shader_parameter("power", look.intensity * (0.45 + 0.55 * lines))
+	m.set_shader_parameter("bright", 0.55 if calm else 1.0)
+	m.set_shader_parameter("density", look.discharge * clampf(step - 1.0, 0.0, 1.0))
+
+
+func _draw_air() -> void:
+	_debris.visible = _clock < _debris_until
+	if _debris.visible:
+		var m: ShaderMaterial = _debris.material_override
+		m.set_shader_parameter("spots", _spots)
+		m.set_shader_parameter("ways", _ways)
+		m.set_shader_parameter("now", _clock)
+		_debris.custom_aabb = AABB(_last - Vector3.ONE * 40.0, Vector3.ONE * 80.0)
+	var t := (_clock - _burst_at) / BURST_S
+	_burst.visible = t >= 0.0 and t < 1.0
+	if _burst.visible:
+		_burst.material_override.set_shader_parameter("t", t)
+
+
+func _draw_light(on: bool) -> void:
+	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * (0.5 if calm else 1.0) if on else 0.0
+	_lamp.light_energy = lerpf(_lamp.light_energy, want, 0.35)
+	_lamp.visible = _lamp.light_energy > 0.02
+	if _lamp.visible and on:
+		_lamp.position = _actor.position + Vector3(0, 0.75, 0) - _way * 0.4
+	# a segunda luz fica no caminho, meio rastro atrás, e se apaga com ele
+	_after.visible = false
+	if _points.size() > 4:
+		var back: Array = _points[_points.size() / 2]
+		_after.light_energy = look.light * 0.6 * clampf(1.0 - (_clock - back[1]) / look.lasts, 0.0, 1.0) * float(back[2]) * (0.5 if calm else 1.0)
+		_after.visible = _after.light_energy > 0.02
+		_after.position = back[0] + Vector3(0, 0.6, 0)
+
+
+## A luz do dia de agora: a poeira não brilha à noite.
+func set_day(value: float) -> void:
+	_debris.material_override.set_shader_parameter("day", value)
+
+
+func _build() -> void:
+	_skin = ShaderMaterial.new()
+	_skin.shader = BODY
+	_skin.set_shader_parameter("glow_color", look.colors[0])
+	_skin.set_shader_parameter("glow", look.intensity)
+	_shapes = Node3D.new()
+	add_child(_shapes)
+	_wake = MeshInstance3D.new()
+	_wake.mesh = _strips()
+	var m := ShaderMaterial.new()
+	m.shader = WAKE
+	m.set_shader_parameter("form", Look.FORMS.find(look.form))
+	m.set_shader_parameter("main_color", look.colors[0])
+	m.set_shader_parameter("edge_color", look.colors[1])
+	m.set_shader_parameter("core_color", look.colors[2])
+	m.set_shader_parameter("width", look.width)
+	m.set_shader_parameter("jag", look.jag)
+	m.set_shader_parameter("bands", float(look.bands))
+	m.set_shader_parameter("last", look.lasts)
+	m.set_shader_parameter("skid_last", SKID_S)
+	_wake.material_override = m
+	_debris = MultiMeshInstance3D.new()
+	_debris.multimesh = _pieces_mesh()
+	_debris.material_override = ShaderMaterial.new()
+	_debris.material_override.shader = DEBRIS
+	_debris.material_override.set_shader_parameter("lit", look.colors[0])
+	_burst = MeshInstance3D.new()
+	_burst.mesh = _rings()
+	_burst.material_override = ShaderMaterial.new()
+	_burst.material_override.shader = BURST
+	_burst.material_override.set_shader_parameter("main_color", look.colors[0])
+	_burst.custom_aabb = AABB(Vector3.ONE * -5.0, Vector3.ONE * 10.0)
+	for node in [_wake, _debris, _burst]:
+		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible = false
+		add_child(node)
+	_lamp = _light(5.5)
+	_after = _light(4.5)
+
+
+func _light(reach: float) -> OmniLight3D:
+	var out := OmniLight3D.new()
+	out.light_color = look.colors[0]
+	out.omni_range = reach
+	out.omni_attenuation = 1.2
+	out.light_specular = 0.2
+	out.light_energy = 0.0
+	out.shadow_enabled = false
+	out.visible = false
+	add_child(out)
+	return out
+
+
+func _pieces_mesh() -> MultiMesh:
+	var quad := QuadMesh.new()
+	quad.size = Vector2.ONE
+	var out := MultiMesh.new()
+	out.transform_format = MultiMesh.TRANSFORM_3D
+	out.use_custom_data = true
+	out.mesh = quad
+	out.instance_count = POINTS * 4
+	for i in POINTS * 4:
+		out.set_instance_transform(i, Transform3D())
+		out.set_instance_custom_data(i, Color(i % POINTS, 0.0 if i < POINTS * 2 else 1.0, fposmod(i * 0.754877, 1.0), 0.0))
+	return out
+
+
+## As fitas (até 8 alturas), as descargas, o clarão e os dois riscos no chão, numa malha comum a todos.
+static func _strips() -> ArrayMesh:
+	if _strip != null:
+		return _strip
+	var out := {"v": [], "uv": [], "uv2": [], "i": []}
+	var heights := [0.90, 0.10, 0.62, 0.36, 0.76, 0.22, 0.50, 0.98]
+	var sides := [0.0, 0.07, -0.16, 0.12, 0.17, -0.08, 0.0, 0.03]
+	for i in 8:
+		_ribbon(out, 141, Vector3(heights[i], sides[i], 1.0 if i % 2 == 0 else 0.65), 0, float(i) / 8.0)
+	for i in BOLTS:
+		_ribbon(out, 9, Vector3(0, 0, 0.8), 1, float(i) / BOLTS)
+	_ribbon(out, 47, Vector3(0, 0, 0.75), 2, 0.0)
+	for side in [-0.08, 0.08]:
+		_ribbon(out, 94, Vector3(0, side, 0.05), 3, 0.5 + side)
+	_strip = _made(PackedVector3Array(out.v), PackedVector2Array(out.uv), PackedVector2Array(out.uv2), PackedInt32Array(out.i))
+	return _strip
+
+
+static func _ribbon(out: Dictionary, parts: int, place: Vector3, kind: int, seed_of: float) -> void:
+	var base: int = out.v.size()
+	for i in parts + 1:
+		for side in 2:
+			out.v.append(place)
+			out.uv.append(Vector2(float(i) / parts, side))
+			out.uv2.append(Vector2(kind, seed_of))
+		if i < parts:
+			var a := base + i * 2
+			out.i.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+
+
+static func _rings() -> ArrayMesh:
+	if _ring != null:
+		return _ring
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
+	var order := PackedInt32Array()
+	for kind in 2:
+		for row in 5:
+			for i in 49:
+				v.append(Vector3.ZERO)
+				uv.append(Vector2(i / 48.0, row / 4.0))
+				uv2.append(Vector2(kind, 0))
+		for row in 4:
+			for i in 48:
+				var a: int = kind * 245 + row * 49 + i
+				order.append_array(PackedInt32Array([a, a + 1, a + 49, a + 1, a + 50, a + 49]))
+	_ring = _made(v, uv, uv2, order)
+	return _ring
+
+
+static func _made(v: PackedVector3Array, uv: PackedVector2Array, uv2: PackedVector2Array, order: PackedInt32Array) -> ArrayMesh:
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = v
+	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
+	arrays[Mesh.ARRAY_INDEX] = order
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return out

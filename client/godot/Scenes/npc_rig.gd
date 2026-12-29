@@ -21,6 +21,8 @@ var active := false
 var built := false
 var gait := 0.0 ## peso da passada (0 parado .. 1 andando); sobe e desce suave
 var run := 0.0 ## peso extra de corrida (0 anda .. 1 corre)
+var rush := 0.0 ## #1361: 0..1: corre muito acima de uma pessoa: o corpo se deita sobre a passada (quem põe é `Scenes/speed/`)
+var bank := 0.0 ## #1361: rad: o corpo cai para dentro da curva
 var phase := 0.0 ## fase contínua do ciclo (rad): nunca reinicia, a frequência é que muda
 var speed := 0.0 ## unidades/s medidas do movimento desenhado (suavizadas)
 var _last := Vector3.INF
@@ -377,18 +379,18 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
 			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
-	var amp := lerpf(0.5, 0.95, run)
+	var amp := lerpf(0.5, 0.95, run) + 0.45 * rush
 	for i in 2:
 		var other := 1 - i # o braço vai à frente com a perna do outro lado
 		var u := fposmod(phase / TAU + (0.0 if other == 0 else 0.5), 1.0)
 		var zn := Pose.foot_path(u, _stride, 0.0, _duty).x / (_stride * 0.5)
 		a._arms[i].rotation.x = lerpf(a._arms[i].rotation.x, -amp * zn, gait)
 		a._arms[i].rotation.z = lerpf(a._arms[i].rotation.z, 0.0, gait * 0.5)
-	var lean := lerpf(0.05, 0.26, run) * gait
+	var lean := (lerpf(0.05, 0.26, run) + 0.42 * rush) * gait
 	a._body.rotation.x += lean
 	var twist := 0.12 * sin(phase) * gait * (1.0 + run)
 	a._body.rotation.y += twist
-	a._body.rotation.z += 0.045 * sin(phase) * gait * (1.0 + 0.5 * run) # balanço dos ombros contra o quadril
+	a._body.rotation.z += 0.045 * sin(phase) * gait * (1.0 + 0.5 * run) + bank * gait # balanço dos ombros contra o quadril
 	_pelvis.rotation.z = -0.07 * sin(phase) * gait
 	_pelvis.rotation.y = -twist * 0.6
 	a._head.rotation.y -= twist * 0.6

@@ -1,73 +1,106 @@
 extends SceneTree
-## #1164: os vídeos da corrida extrema. "chuva": anda, dispara com o mundo a 0,1×, freia. "rastro": outro corredor passa por quem está parado. Precisa de placa.
-## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta de saída>
+## #1164, #1361: os vídeos da corrida extrema, numa rua com muro, casas e gente. Precisa de placa.
+## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta> [cena,cena]
+## Cenas: chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const Look := preload("res://Scenes/speed/speed_look.gd")
 const DT := 1.0 / 30.0
+const ARC := {"form": "arc", "colors": ["ffb03a", "e0361c", "fff3cf"], "width": 0.05, "jag": 0.55, "discharge": 0.75, "lastsS": 0.75, "light": 2.4, "bands": 6}
+const VEIL := {"form": "veil", "colors": ["5fe6cf", "2a6fd6", "f0fffb"], "width": 0.07, "jag": 0.6, "discharge": 0.12, "lastsS": 1.0, "light": 1.6, "bands": 5}
 
 var out := ""
 var camera: Camera3D
+var sun: DirectionalLight3D
+var sky: WorldEnvironment
 
 
 func _init() -> void:
 	await process_frame
 	var args := OS.get_cmdline_user_args()
 	out = args[0] if not args.is_empty() else "user://corrida"
+	var only: PackedStringArray = args[1].split(",") if args.size() > 1 else PackedStringArray(["chuva", "chuva-fraco", "rastro", "noite", "noite-outro"])
 	DirAccess.make_dir_recursive_absolute(out)
-	root.size = Vector2i(960, 540)
+	root.size = Vector2i(1280, 720)
 	_stage()
-	await _rain()
-	await _streak()
+	for name in only:
+		match name:
+			"chuva": await _run(name, ARC, 28.0, 0.2, false)
+			"chuva-fraco": await _run(name, VEIL, 12.0, 0.75, false)
+			"rastro": await _pass(name, ARC, 28.0, false)
+			"noite": await _pass(name, ARC, 28.0, true)
+			"noite-outro": await _pass(name, VEIL, 20.0, true)
 	quit()
 
 
-func _rain() -> void:
+## Quem joga: anda, arranca, reta na chuva entre gente quase parada, curva e freada.
+func _run(name: String, look: Dictionary, mps: float, scale: float, night: bool) -> void:
+	_light(night)
 	var scene := Scene.new()
+	scene.look = Look.parse(look)
 	scene.build(self)
 	var runner = scene.add(1, Vector2(2, 8))
-	for i in 5:
-		var other = scene.add(i + 2, Vector2(9 + i * 6, 8.0 + (1.6 if i % 2 == 0 else -1.6)))
-		other.rotation.y = i
+	for i in 7:
+		var other = scene.add(i + 2, Vector2(11 + i * 5, 8.0 + (1.3 if i % 2 == 0 else -1.2)))
+		other.rotation.y = i * 1.7
 	var frames: Array = []
-	for i in 210:
+	var way := Vector2.RIGHT
+	var back := Vector3(-1, 0, 0)
+	var speed := 1.4
+	for i in 200:
 		var t := i * DT
-		var running := t >= 1.0 and t < 5.0
-		scene.run(Vector2.RIGHT if t < 5.6 else Vector2.ZERO, 22.0 if running else 1.4, 0.1 if running else 1.0, DT)
+		var running := t >= 0.8 and t < 5.2
+		if t >= 3.4 and t < 4.3:
+			way = way.rotated(-1.45 * DT / 0.9).normalized()
+		speed = move_toward(speed, mps if running else (1.4 if t < 0.8 else 0.0), (mps * 2.4 if running else mps * 1.6) * DT)
+		scene.run(way, speed, lerpf(1.0, scale, smoothstep(8.0, mps, speed)), DT)
+		var dir := Vector3(way.x, 0, way.y)
+		back = back.lerp(-dir, 1.0 - exp(-5.0 * DT)).normalized()
 		var near: float = scene.rig.speed_near
-		camera.fov = 60.0 + scene.rig.speed_fov
-		camera.position = runner.position + Vector3(-3.2 * (1.0 - 0.18 * near), 1.7, 0.5)
-		camera.look_at(runner.position + Vector3(1.5, 0.8, 0))
+		camera.fov = 62.0 + scene.rig.speed_fov
+		camera.position = runner.position + back * 3.0 * (1.0 - 0.18 * near) + Vector3(0, 1.45, 0) + back.cross(Vector3.UP) * -0.55
+		camera.look_at(runner.position + dir * 2.0 + Vector3(0, 0.75, 0))
+		camera.rotation.z += scene.rig.speed_lean
 		scene.world_view.weather.follow(runner.position, 6.0, 1.0)
-		await _shot("chuva", i, frames, [20, 45, 75, 120, 152, 185])
-	_strip("chuva", frames)
+		await _shot(name, i, frames, [27, 34, 70, 95, 122, 163])
+	_strip(name, frames)
 	scene.free_all()
 
 
-func _streak() -> void:
+## Quem vê: alguém passa pela rua.
+func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
+	_light(night)
 	var scene := Scene.new()
+	scene.look = Look.parse(look)
 	scene.build(self, "")
-	scene.add(1, Vector2(9, 10))
-	var other = scene.add(2, Vector2(1, 6))
-	scene.add(3, Vector2(12, 4.5))
+	scene.world_view.weather.glow = 0.12 if night else 1.0
+	scene.add(1, Vector2(12.5, 11.2))
+	scene.add(3, Vector2(9.0, 4.8)).rotation.y = 0.6
+	scene.add(4, Vector2(15.5, 9.6)).rotation.y = 3.4
+	var other = scene.add(2, Vector2(-9, 7))
 	scene.world_view.npcs.streaks_wanted.call()
 	var streaks = scene.world_view.npcs.streaks
+	streaks.look_of = func(_id): return scene.look
 	var frames: Array = []
-	for i in 60:
-		var passing := i >= 10 and i < 40
+	var speed := 0.0
+	for i in 90:
+		var passing := i >= 12 and i < 52
 		other.routed = passing
 		other.stepping = passing
+		other.running = passing
+		speed = move_toward(speed, mps if passing else 0.0, mps * 3.0 * DT)
 		streaks.observe(2, other, passing)
 		if passing:
-			other.position.x += Grid.units(20.0) * DT
+			other.position += Vector3(Grid.units(speed) * DT, 0, 0)
 			other.rotation.y = PI / 2.0
 		scene.run(Vector2.ZERO, 0.0, 1.0, DT)
 		streaks.step(i * DT)
-		camera.fov = 60.0
-		camera.position = Vector3(8.4, 2.2, 12.5) * Vector3(Grid.CELL, 1, Grid.CELL)
-		camera.look_at(Vector3(9, 0.6, 6) * Vector3(Grid.CELL, 1, Grid.CELL))
-		await _shot("rastro", i, frames, [5, 14, 18, 22, 28, 50])
-	_strip("rastro", frames)
+		camera.fov = 55.0
+		camera.position = Vector3(9.6, 1.35, 13.4)
+		camera.look_at(Vector3(10.6, 0.75, 6))
+		await _shot(name, i, frames, [22, 25, 27, 30, 35, 46])
+	_strip(name, frames)
 	scene.free_all()
 
 
@@ -76,38 +109,58 @@ func _shot(name: String, i: int, frames: Array, keep: Array) -> void:
 	await RenderingServer.frame_post_draw
 	var picture := root.get_texture().get_image()
 	picture.convert(Image.FORMAT_RGB8)
-	picture.save_jpg("%s/%s-%03d.jpg" % [out, name, i])
+	picture.save_jpg("%s/%s-%03d.jpg" % [out, name, i], 0.9)
 	if i in keep:
-		picture.resize(480, 270)
+		picture.resize(640, 360)
 		frames.append(picture)
 
 
 func _strip(name: String, frames: Array) -> void:
-	var strip := Image.create(1440, 540, false, Image.FORMAT_RGB8)
+	var strip := Image.create(1920, 720, false, Image.FORMAT_RGB8)
 	for i in frames.size():
-		strip.blit_rect(frames[i], Rect2i(0, 0, 480, 270), Vector2i(480 * (i % 3), 270 * (i / 3)))
+		strip.blit_rect(frames[i], Rect2i(0, 0, 640, 360), Vector2i(640 * (i % 3), 360 * (i / 3)))
 	strip.save_png("%s/tira-%s.png" % [out, name])
 	print("tira: ", name)
 
 
+func _light(night: bool) -> void:
+	sun.light_energy = 0.12 if night else 1.0
+	sun.light_color = Color("9fb4e8") if night else Color("fff2dd")
+	var e := sky.environment
+	e.background_color = Color("0b1022") if night else Color("8fa3b3")
+	e.ambient_light_color = Color("4a5a88") if night else Color("c9d6e2")
+	e.ambient_light_energy = 0.35 if night else 0.7
+
+
+## A mesma película do jogo (`app_ui.gd`): ACES, e só o que passa de 1 ganha halo.
 func _stage() -> void:
-	var sun := DirectionalLight3D.new()
+	sun = DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.85, 0.7, 0)
 	sun.shadow_enabled = true
 	root.add_child(sun)
-	var sky := WorldEnvironment.new()
-	sky.environment = Environment.new()
-	sky.environment.background_mode = Environment.BG_COLOR
-	sky.environment.background_color = Color("8fa3b3")
-	sky.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	sky.environment.ambient_light_color = Color("c9d6e2")
-	sky.environment.ambient_light_energy = 0.7
+	sky = WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.tonemap_mode = Environment.TONE_MAPPER_ACES
+	e.tonemap_exposure = 0.9
+	e.glow_enabled = true
+	e.glow_intensity = 0.6
+	e.glow_bloom = 0.0
+	e.glow_hdr_threshold = 1.0
+	e.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	sky.environment = e
 	root.add_child(sky)
-	_block(Vector3(400, 0.02, 400), Vector3(0, -0.01, 0), Color("6f8a55"))
-	for i in 24:
-		_block(Vector3(0.12, 1.1, 0.12), Vector3(i * 3.0, 0.55, 14.5 * Grid.CELL), Color("7a5a3a"))
-		if i % 4 == 0:
-			_block(Vector3(3, 2.6, 2), Vector3(i * 3.0, 1.3, 2.0 * Grid.CELL), Color("c8b48c"))
+	_block(Vector3(400, 0.02, 400), Vector3(0, -0.02, 0), Color("6f8a55"))
+	_block(Vector3(400, 0.02, 5.0), Vector3(0, -0.01, 7.5), Color("9a8465"))
+	for i in 26:
+		var x := -12.0 + i * 5.0
+		if x < 60.0:
+			_block(Vector3(3.4, 2.6, 2.2), Vector3(x, 1.3, 2.6), [Color("c8b48c"), Color("b99a78"), Color("d6c7a6")][i % 3])
+			_block(Vector3(3.7, 0.5, 2.6), Vector3(x, 2.8, 2.6), Color("8a4a34"))
+			_block(Vector3(0.7, 1.35, 0.06), Vector3(x + 0.6, 0.68, 3.72), Color("5b3d28"))
+			_block(Vector3(0.6, 0.6, 0.06), Vector3(x - 0.8, 1.3, 3.72), Color("3c4a55"))
+		_block(Vector3(0.12, 1.0, 0.12), Vector3(x, 0.5, 14.6), Color("7a5a3a"))
 	camera = Camera3D.new()
 	root.add_child(camera)
 	camera.make_current()
