@@ -11,7 +11,7 @@ using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Players;
 
-/// <summary>#1383: velocistas criados pelo jogador e soltos vivem alguns dias em mundos novos, no relógio de quem joga: saem de casa, correm até onde vão e voltam. A conta
+/// <summary>#1383: velocistas criados pelo jogador e soltos vivem alguns dias em mundos novos, no relógio de quem joga: saem de casa, correm até o trabalho e voltam. A conta
 /// da corrida de quem viaja já se chamou em círculo (o frio pedia onde ele estava, e onde ele estava pedia a corrida) e derrubava o servidor.</summary>
 public class RunnerDaysTests
 {
@@ -35,8 +35,8 @@ public class RunnerDaysTests
         var runners = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 18 and < 50).OrderBy(n => n.Employer is null).ThenBy(n => n.Id.Value).Take(4).ToList();
         foreach (var npc in runners) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "corredor").IsSuccess);
 
-        int fast = 0, back = 0;
-        var away = new HashSet<long>();
+        int fast = 0, back = 0, worked = 0;
+        var (away, atWork) = (new HashSet<long>(), new HashSet<long>());
         for (long end = world.CurrentDate.TotalMilliseconds + 3 * 24 * 3_600_000L; world.CurrentDate.TotalMilliseconds < end;)
         {
             clock.Tick(world, StepMs);
@@ -46,12 +46,15 @@ public class RunnerDaysTests
                 HighSpeed.HoldOf(world, npc);
                 if (npc.CurrentAction == ActionType.Travel && HighSpeed.MpsOf(world, npc) > world.Players.RunMaxMps) fast++;
                 bool home = npc.Interior?.Building is { } inside && HomeLife.HomeOf(world, npc)?.Id == inside;
+                if (npc.CurrentAction != ActionType.Work && world.Careers?.JobOf(npc.Id.Value) is not { ReturnMs: > 0 }) atWork.Remove(npc.Id.Value);
+                else if (!home && atWork.Add(npc.Id.Value)) worked++;
                 if (!home) away.Add(npc.Id.Value);
                 else if (away.Remove(npc.Id.Value)) back++;
             }
         }
 
         Assert.True(fast > 0, "ninguém correu numa viagem");
+        Assert.True(worked > 0, "ninguém chegou ao trabalho");
         Assert.True(back >= 3, $"voltaram para casa {back} vezes");
     }
 }
