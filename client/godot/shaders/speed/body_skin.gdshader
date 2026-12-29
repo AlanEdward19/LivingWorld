@@ -1,6 +1,6 @@
 // #1361: a mesma silhueta no corpo de pele e osso (#1188): a parte vem em COLOR.r e a cor, dos tons da própria pessoa, nos mesmos nomes e lugares de person.gdshaderinc.
 shader_type spatial;
-render_mode cull_disabled, shadows_disabled, specular_disabled;
+render_mode blend_mix, depth_draw_always, cull_back, shadows_disabled, specular_disabled;
 instance uniform vec4 skin_tone : source_color, instance_index(0) = vec4(0.85, 0.65, 0.5, 0.1);
 instance uniform vec4 hair_tone : source_color, instance_index(1) = vec4(0.2, 0.13, 0.09, 0.0);
 instance uniform vec4 top_tone : source_color, instance_index(2) = vec4(0.5, 0.5, 0.4, 0.1);

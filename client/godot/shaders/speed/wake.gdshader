@@ -16,6 +16,7 @@ uniform float density = 0.6; // descargas
 uniform float beat = 14.0; // vezes por segundo que a descarga muda de caminho
 uniform float power = 1.0;
 uniform float bright = 1.0;
+uniform float day = 0.0; // de dia o traço tem borda escura e cor cheia: luz somada não se vê no claro
 uniform float bands = 5.0; // quantas das 8 fitas
 uniform int form = 0; // 0 arco quebrado, 1 véu que ondula, 2 cacos
 uniform vec4 main_color : source_color = vec4(1.0);
@@ -125,7 +126,7 @@ void fragment() {
 		ALPHA = clamp(force * (1.0 - age) * (1.0 - c * c) * grain * 0.7, 0.0, 0.7);
 	} else if (kind == 2.0) {
 		float pool = exp(-c * c * 5.0) * left * force * power;
-		ALBEDO = main_color.rgb * pool * 0.55 * bright;
+		ALBEDO = main_color.rgb * pool * 0.55 * bright * (1.0 - 0.72 * day);
 		ALPHA = 0.0;
 	} else {
 		float core = smoothstep(0.30, 0.06, c);
@@ -140,7 +141,12 @@ void fragment() {
 		}
 		on *= force * power;
 		vec3 col = mix(edge_color.rgb, main_color.rgb, halo) * halo * 0.9 + core_color.rgb * core * 2.4;
-		ALBEDO = col * on * bright;
-		ALPHA = clamp((halo * 0.35 + core * 0.65) * on, 0.0, 0.95);
+		float body = smoothstep(0.62, 0.40, c); // de dia: miolo claro, corpo na cor do poder, borda de tinta
+		float ink = smoothstep(1.0, 0.72, c);
+		float veil = form == 1 && kind == 0.0 ? 0.55 : 1.0;
+		vec3 drawn = mix(edge_color.rgb * 0.10, main_color.rgb * 1.05, body);
+		drawn = mix(drawn, core_color.rgb * 1.5, core);
+		ALBEDO = mix(col * bright, drawn * ink * veil, day) * on;
+		ALPHA = clamp(mix(halo * 0.35 + core * 0.65, ink * veil, day) * on, 0.0, 0.97);
 	}
 }

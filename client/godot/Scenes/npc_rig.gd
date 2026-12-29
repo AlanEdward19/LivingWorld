@@ -78,6 +78,7 @@ var _air := 0.0
 var _tuck := 0.0
 var _stride := 0.3
 var _pace := Vector3(-1.0, 0.0, 0.0) ## a velocidade, a escala e a corrida da passada em uso: ela só é refeita se mudaram
+var _open := 0.0 ## #1361: a corrida extrema em uso na passada
 var _short := 1.0 ## #953: o quanto o passo em uso está encurtado
 var _hip := Pose.HIP_Y ## #592: o quadril, a coxa e a canela de quem o corpo é (`_fit_legs`), lidos a cada quadro
 var _thigh := Pose.THIGH
@@ -358,15 +359,17 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	var size: float = a.scale.x
 	var roof: bool = a.probe_now and a.power != null and a.power.climb != null
 	var short: float = a.power.climb.short_step() if roof else 1.0 # #953: no telhado inclinado o passo encurta e apressa
-	if absf(speed - _pace.x) > 0.02 * speed or size != _pace.y or run != _pace.z or short != _short:
+	var open := maxf(rush, 0.0)
+	if absf(speed - _pace.x) > 0.02 * speed or size != _pace.y or run != _pace.z or short != _short or absf(open - _open) > 0.02:
 		var gait_now := Pose.gait_params(speed, size, String(a.spec.get("stage", "adult")), run, Grid.cell_meters, _thigh + _shin) # #256: cadência e passada pela velocidade real e pela altura
 		_pace = Vector3(speed, size, run)
 		_short = short
-		_stride = float(gait_now.stride) * short
+		_open = open
+		_stride = float(gait_now.stride) * short * (1.0 + 0.28 * open)
 		_lift = lerpf(0.05, 0.11, run)
 		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * maxf(dt, 0.0), TAU * 64.0)
+		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * (1.0 + 0.6 * _open) * maxf(dt, 0.0), TAU * 64.0) # #1361: passada aberta e também mais rápida
 	else:
 		gait = 0.0
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
@@ -379,14 +382,14 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
 			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
-	var amp := lerpf(0.5, 0.95, run) + 0.45 * rush
+	var amp := lerpf(0.5, 0.95, run) + 0.6 * rush
 	for i in 2:
 		var other := 1 - i # o braço vai à frente com a perna do outro lado
 		var u := fposmod(phase / TAU + (0.0 if other == 0 else 0.5), 1.0)
 		var zn := Pose.foot_path(u, _stride, 0.0, _duty).x / (_stride * 0.5)
 		a._arms[i].rotation.x = lerpf(a._arms[i].rotation.x, -amp * zn, gait)
 		a._arms[i].rotation.z = lerpf(a._arms[i].rotation.z, 0.0, gait * 0.5)
-	var lean := (lerpf(0.05, 0.26, run) + 0.42 * rush) * gait
+	var lean := (lerpf(0.05, 0.26, run) + (0.56 if rush > 0.0 else 0.42) * rush) * gait
 	a._body.rotation.x += lean
 	var twist := 0.12 * sin(phase) * gait * (1.0 + run)
 	a._body.rotation.y += twist
@@ -402,7 +405,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		var fp_need := Pose.foot_path(fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0), _stride, _lift, _duty)
 		var stance := fposmod(phase / TAU + (0.0 if i == 0 else 0.5), 1.0) < _duty
 		var ahead: float = _plant(a, i, fp_need.x * gait, stance) if a.probe_now else fp_need.x * gait
-		reach_need = maxf(reach_need, Pose.drop_for_reach(ahead, fp_need.y * gait, _thigh + _shin))
+		reach_need = maxf(reach_need, Pose.drop_for_reach(ahead, fp_need.y * gait + _kick(ahead), _thigh + _shin))
 		if a.probe_now and (stance or gait < 0.5): # #589: o chão medido (a margem): o quadril desce até o pé que pisa mais baixo, parado
 			# também (o corpo fica no chão mais alto sob ele); soma com a abertura das pernas, que é medida no chão plano
 			ground_need = maxf(ground_need, -a.foot_ground(ahead, (-1.0 if i == 0 else 1.0) * _leg_x))
@@ -412,6 +415,14 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 	if roof: # #953: o pé de baixo pisa quando o corpo chega a ele; agachar até lá poria o joelho de trás na água
 		need = minf(need, a.power.climb.most_drop())
 	_drop += need
+
+
+## #1361: quem corre por poder quase não pisa: aberta a passada, o pé da frente e o de trás estão no ar (unidades acima do chão).
+func _kick(ahead: float) -> float:
+	if _open <= 0.0:
+		return 0.0
+	var wide := clampf(absf(ahead) / maxf(_stride * 0.5, 0.001), 0.0, 1.0)
+	return 0.46 * (_thigh + _shin) * wide * wide * _open * gait
 
 
 ## #592: no chão medido, o pé que pisou fica onde pisou até sair (a velocidade que muda no meio do apoio o arrastava milímetros, e na quina do
@@ -565,6 +576,8 @@ func finalize(a, lying: bool) -> void:
 		if not a.probe_now: # a rota só vale andando; o chão medido vale parado também (o pé na margem)
 			ground *= g
 		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
+		if _open > 0.0:
+			y += _kick(fp.x * g)
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço
 		var foot_pitch := -0.35 * (fp.y / _lift) * g if _lift > 0.0 else 0.0
 		foot_pitch += _sit_toe * sit_w
@@ -838,7 +851,7 @@ func _finalize_arms(a) -> void:
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
-		var flex := clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) + 0.9 * run * gait
+		var flex := clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) + (0.9 + 0.6 * _open) * run * gait
 		var weight: float = _ik_w[i]
 		if weight > 0.001 and _ik_target[i] != null:
 			var side := -1.0 if i == 0 else 1.0

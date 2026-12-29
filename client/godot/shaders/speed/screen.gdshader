@@ -3,6 +3,7 @@ shader_type canvas_item;
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 uniform float strength = 0.0; // linhas
 uniform float smear = 0.0; // borrão da borda
+uniform float fringe = 0.06; // a cor que escapa na borda; 0 no conforto
 uniform float phase = 0.0;
 uniform float aspect = 1.78;
 uniform vec2 head = vec2(0.5, 0.45);
@@ -23,7 +24,7 @@ void fragment() {
 		seen += texture(screen, SCREEN_UV - pull * k).rgb;
 	}
 	seen *= 0.2;
-	seen.r = mix(seen.r, texture(screen, SCREEN_UV - pull * 1.15).r, 0.45);
+	seen.r = mix(seen.r, texture(screen, SCREEN_UV - pull * 1.15).r, fringe);
 	float turn = atan(p.y, p.x) / TAU + 0.5;
 	float white = 0.0;
 	float ink = 0.0;

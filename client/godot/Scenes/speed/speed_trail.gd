@@ -14,7 +14,9 @@ const DEBRIS := preload("res://shaders/speed/debris.gdshader")
 const BURST := preload("res://shaders/speed/burst.gdshader")
 
 const POSES := 5 ## instantes da passada guardados; cada um é um desenho
-const ECHOES := 7
+const ECHOES := 5
+const SMEAR := 4 ## cópias ralas logo atrás do corpo de agora: o borrão
+const ROOM := ECHOES + SMEAR + 1
 const UNLIT := 1 << 16 ## camada das silhuetas: a luz do próprio rastro as lavaria de branco
 const TONES: Array[String] = ["skin_tone", "hair_tone", "top_tone", "pants_tone", "shoe_tone", "leather_tone", "apron_tone", "linen_tone", "eye_tone", "hat_tone"]
 const ECHO_S := 0.42
@@ -40,6 +42,7 @@ var _loose := false ## sem dono: apaga-se sozinho
 var _day := 1.0
 var _poses: Array = [] ## [MultiMesh, contagem deste quadro]
 var _pose_at := -1.0
+var _pose_phase := 0.0
 var _figures: Array[MeshInstance3D] = [] ## corpo de pele e osso: as imagens, todas da mesma malha
 var _drawn := 0
 var _bones: ShaderMaterial
@@ -180,8 +183,14 @@ func _steps(at: Vector3) -> void:
 
 ## Guarda a passada em alguns instantes: feito uma vez por corrida, um por quadro.
 func _catch_pose() -> void:
-	if _poses.size() >= POSES or _clock - _pose_at < 0.045:
+	if _poses.size() >= POSES or _clock - _pose_at < 0.03:
 		return
+	var rig = _actor._rig
+	if rig != null and rig.active: # só passada cheia, e cada instante numa parte diferente dela
+		var turned := fposmod(rig.phase - _pose_phase, TAU)
+		if rig.gait < 0.85 or rig.run < 0.7 or (not _poses.is_empty() and turned < TAU / POSES * 0.8 and _clock - _pose_at < 0.25):
+			return
+		_pose_phase = rig.phase
 	_pose_at = _clock
 	if Body.skinned(_actor):
 		_catch_skin()
@@ -197,7 +206,7 @@ func _pile(mesh: ArrayMesh) -> Array:
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
 	many.mesh = mesh
-	many.instance_count = ECHOES + 1
+	many.instance_count = ROOM
 	many.visible_instance_count = 0
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
@@ -220,7 +229,7 @@ func _catch_skin() -> void:
 	now.body.material_override = _bone_skin()
 	_shapes.add_child(now.body)
 	_poses.append(entry)
-	while _figures.size() < ECHOES + 1:
+	while _figures.size() < ROOM:
 		var figure := MeshInstance3D.new()
 		figure.mesh = now.body.mesh
 		figure.custom_aabb = now.body.custom_aabb
@@ -260,9 +269,14 @@ func _draw_shapes(on: bool) -> void:
 		var age: float = clampf((_clock - echo.born) / ECHO_S, 0.0, 1.0)
 		if shadowing and _clock - echo.born < 0.05: # colada ao corpo inteiro, só o sujaria
 			continue
-		_put(echo.pose, echo.at, Color((1.0 - age) * 0.8, 0.25 + 0.5 * age, 0.25 + 0.75 * age, float(echo.pose) * 0.37))
+		_put(echo.pose, echo.at, Color((1.0 - age) * 0.62, 0.10 + 0.25 * age, 0.35 + 0.65 * age, float(echo.pose) * 0.37))
 	if on and not shadowing and not _poses.is_empty(): # o corpo de agora: a silhueta esticada para trás
-		_put(int(_clock * 22.0) % _poses.size(), _where(), Color(1.0, clampf((mps - 8.0) * 0.05, 0.15, 1.6), 0.12, fmod(_clock * 3.0, 1.0)))
+		var pose := int(_clock * 16.0) % _poses.size()
+		var here := _where()
+		var gap := clampf((mps - 6.0) * 0.012, 0.04, 0.26) # u entre uma cópia e a outra
+		for k in range(SMEAR, 0, -1): # da mais longe para a mais perto: a pessoa nítida por cima
+			_put(pose, here.translated(-_way * gap * k * (1.0 + 0.25 * k)), Color(0.5 * pow(0.62, k - 1), gap * 1.6, 0.06 * k, 0.1 * k))
+		_put(pose, here, Color(1.0, gap * 0.9, 0.0, 0.0))
 	for pose in _poses:
 		if pose[0] != null:
 			pose[0].visible_instance_count = pose[1]
@@ -272,7 +286,7 @@ func _draw_shapes(on: bool) -> void:
 
 func _put(pose: int, at: Transform3D, how: Color) -> void:
 	var entry: Array = _poses[pose]
-	if entry[1] >= ECHOES + 1:
+	if entry[1] >= ROOM:
 		return
 	if entry[0] != null:
 		entry[0].set_instance_transform(entry[1], at)
@@ -356,6 +370,7 @@ func _draw_light(on: bool) -> void:
 func set_day(value: float) -> void:
 	_day = clampf(value, 0.0, 1.0)
 	_debris.material_override.set_shader_parameter("day", value)
+	_wake.material_override.set_shader_parameter("day", smoothstep(0.35, 0.8, _day))
 
 
 func _build() -> void:

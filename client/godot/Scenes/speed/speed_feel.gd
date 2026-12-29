@@ -269,6 +269,7 @@ func _air(delta: float) -> void:
 		m.set_shader_parameter("strength", lines_on)
 		m.set_shader_parameter("smear", weight * (app.settings.speed_view if app.settings != null else 1.0) * (0.55 + 0.45 * _punch))
 		m.set_shader_parameter("phase", _phase)
+		m.set_shader_parameter("fringe", 0.0 if app.settings != null and app.settings.reduce_flash else 0.06)
 		m.set_shader_parameter("head", _head)
 		m.set_shader_parameter("tint", look.colors[0] if look != null else Color(0.93, 0.96, 1.0))
 		m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))

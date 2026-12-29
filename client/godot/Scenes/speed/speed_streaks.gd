@@ -84,6 +84,10 @@ func step(now_s: float) -> void:
 			trail.follow(dt, moving and actor.is_visible_in_tree())
 			_pose(actor, clampf(trail.step / 3.0, 0.0, 1.0))
 		actor.blurred = moving and not seen
+		if actor.blurred and actor._rig != null and actor._rig.active: # ninguém o vê ganhar velocidade: já está em passada cheia
+			actor._rig.gait = 1.0
+			actor._rig.run = 1.0
+			actor._rig.speed = maxf(actor._rig.speed, 6.0)
 		if not run.on:
 			forget(id)
 	if _runs.is_empty():

@@ -2,7 +2,7 @@ extends SceneTree
 ## #1164, #1361: os vídeos da corrida extrema, numa rua com muro, casas e gente. Precisa de placa.
 ## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta> [cena,cena]
 ## `medir` no lugar das cenas: o custo por quadro, em ms, de três corredores vistos da rua e de quem joga correndo, em rodadas alternadas com e sem a corrida.
-## Cenas: chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder).
+## Cenas: chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -21,7 +21,7 @@ func _init() -> void:
 	await process_frame
 	var args := OS.get_cmdline_user_args()
 	out = args[0] if not args.is_empty() else "user://corrida"
-	var only: PackedStringArray = args[1].split(",") if args.size() > 1 else PackedStringArray(["chuva", "chuva-fraco", "rastro", "noite", "noite-outro"])
+	var only: PackedStringArray = args[1].split(",") if args.size() > 1 else PackedStringArray(["chuva", "chuva-fraco", "rastro", "noite", "noite-outro", "perto", "perfil"])
 	DirAccess.make_dir_recursive_absolute(out)
 	root.size = Vector2i(1280, 720)
 	_stage()
@@ -32,6 +32,8 @@ func _init() -> void:
 			"rastro": await _pass(name, ARC, 28.0, false)
 			"noite": await _pass(name, ARC, 28.0, true)
 			"noite-outro": await _pass(name, VEIL, 20.0, true)
+			"perto": await _beside(name, true)
+			"perfil": await _beside(name, false)
 			"medir": await _measure()
 	quit()
 
@@ -46,6 +48,7 @@ func _run(name: String, look: Dictionary, mps: float, scale: float, night: bool)
 	for i in 7:
 		var other = scene.add(i + 2, Vector2(11 + i * 5, 8.0 + (1.3 if i % 2 == 0 else -1.2)))
 		other.rotation.y = i * 1.7
+	await _warm(scene)
 	var frames: Array = []
 	var way := Vector2.RIGHT
 	var back := Vector3(-1, 0, 0)
@@ -84,6 +87,7 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 	scene.world_view.npcs.streaks_wanted.call()
 	var streaks = scene.world_view.npcs.streaks
 	streaks.look_of = func(_id): return scene.look
+	await _warm(scene)
 	var frames: Array = []
 	var speed := 0.0
 	for i in 90:
@@ -104,6 +108,54 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 		await _shot(name, i, frames, [37, 41, 44, 47, 51, 58] if mps > 24.0 else [44, 48, 52, 56, 60, 66])
 	_strip(name, frames)
 	scene.free_all()
+
+
+## A câmera corre ao lado: a silhueta e a passada, de perto.
+func _beside(name: String, blurred: bool) -> void:
+	_light(false)
+	var scene := Scene.new()
+	scene.look = Look.parse(ARC)
+	scene.build(self, "")
+	var mine = scene.add(1, Vector2(-6, 8) if not blurred else Vector2(30, 30))
+	var other = scene.add(3, Vector2(-6, 8)) if blurred else null
+	camera.fov = 45.0
+	var who = other if blurred else mine
+	camera.position = who.position + Vector3(0.6, 0.9, 3.0)
+	camera.look_at(who.position + Vector3(0, 0.7, 0))
+	await _warm(scene)
+	scene.world_view.npcs.streaks_wanted.call()
+	var streaks = scene.world_view.npcs.streaks
+	streaks.look_of = func(_id): return scene.look
+	var frames: Array = []
+	for i in 75:
+		if blurred:
+			other.routed = true
+			other.stepping = true
+			other.running = true
+			streaks.observe(3, other, true)
+			other.position.x += Grid.units(28.0) * DT * 0.35
+			other.rotation.y = PI / 2.0
+		scene.run(Vector2.ZERO if blurred else Vector2.RIGHT, 0.0 if blurred else 28.0, 1.0 if blurred else 0.2, DT)
+		streaks.step(i * DT * (0.35 if blurred else 1.0))
+		camera.position = who.position + Vector3(0.6 - i * 0.02, 0.9, 3.0)
+		camera.look_at(who.position + Vector3(-0.35, 0.7, 0))
+		await _shot(name, i, frames, [24, 32, 40, 48, 56, 64])
+	_strip(name, frames)
+	scene.free_all()
+
+
+## O corpo de pele e osso é montado fora do quadro: espera todos prontos (sem ele, volta na hora).
+func _warm(scene) -> void:
+	for i in 240:
+		var late := false
+		for id in scene.world_view.npc_nodes:
+			var skin: Variant = scene.world_view.npc_nodes[id].get("skin")
+			late = late or skin != null and skin.get("fig") == null
+		if not late:
+			return
+		scene.run(Vector2.ZERO, 0.0, 1.0, DT)
+		await process_frame
+	print("corpo novo: nem todos ficaram prontos")
 
 
 func _measure() -> void:
