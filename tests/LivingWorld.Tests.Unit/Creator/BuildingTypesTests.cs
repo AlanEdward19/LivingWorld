@@ -19,8 +19,8 @@ public class BuildingTypesTests
         if (named) root["Descriptors"] = JsonNode.Parse($$$"""{"LocationType":[{"Id":{{{TeaHouse}}},"Name":"Casa de chá"}]}"""); // onde todo período diz os nomes (#732)
         root["Furnishings"]![TeaHouse.ToString()] = new JsonArray("counter", "table", "bench");
         root["LocationTypeByProfession"]!["3"] = TeaHouse;
-        root["Recipes"]![TeaHouse.ToString()] = JsonNode.Parse("""{"Inputs":{},"Outputs":{"4":40},"MaxWorkersPerCycle":2}"""); // dá mais renda que a lavoura: alguém escolhe trabalhar ali
-        root["Workplaces"]!.AsArray().Add(JsonNode.Parse($$$"""{"LocationTypeId":{{{TeaHouse}}},"X":28,"Y":28,"Treasury":500000,"MaxVacancies":2,"Stock":{},"Prices":{"4":5}}"""));
+        root["Recipes"]![TeaHouse.ToString()] = JsonNode.Parse("""{"Inputs":{},"Outputs":{"2":40},"MaxWorkersPerCycle":2}"""); // serve de beber e dá mais renda que a lavoura: alguém escolhe trabalhar ali (o bem 4 é a ferramenta da lavoura e só vale sob encomenda; a comida vem do campo)
+        root["Workplaces"]!.AsArray().Add(JsonNode.Parse($$$"""{"LocationTypeId":{{{TeaHouse}}},"X":28,"Y":28,"Treasury":500000,"MaxVacancies":2,"Stock":{},"Prices":{"2":5}}"""));
         return root.ToJsonString();
     }
 

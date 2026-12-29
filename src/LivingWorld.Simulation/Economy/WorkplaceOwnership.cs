@@ -15,7 +15,7 @@ public static class WorkplaceOwnership
     public static void AssignFoundingMasters(WorldState world, IReadOnlyCollection<int> craftLocationTypeIds)
     {
         if (craftLocationTypeIds.Count == 0) return;
-        var skills = ScenarioRunner.DefaultSkillsRules;
+        var skills = world.SkillsFor(ScenarioRunner.DefaultSkillsRules);
         foreach (var workplace in world.Workplaces.OrderBy(w => w.Id.Value))
         {
             if (workplace.Owner is not null || !craftLocationTypeIds.Contains(workplace.LocationType.Id)) continue;

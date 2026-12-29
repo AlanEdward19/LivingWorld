@@ -154,7 +154,7 @@ public sealed class CrimeSystem : ISimulationSystem
         if (guardId < 0) return null;
         var guards = new Dictionary<Guid, int>();
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.Profession.Id == guardId) guards[npc.City.Value] = guards.GetValueOrDefault(npc.City.Value) + 1;
+            if (LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, guardId)) guards[npc.City.Value] = guards.GetValueOrDefault(npc.City.Value) + 1;
         return guards;
     }
 

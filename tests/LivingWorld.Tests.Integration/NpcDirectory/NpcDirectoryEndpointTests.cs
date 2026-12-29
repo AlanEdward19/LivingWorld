@@ -166,6 +166,30 @@ public class NpcDirectoryEndpointTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
     }
 
+    /// <summary>#96: a lista filtrada por um ofício traz também quem exerce um que nasceu dele.</summary>
+    [Fact]
+    public async Task Filter_by_profession_also_finds_who_practises_a_trade_born_of_it()
+    {
+        const int born = 1_000_000;
+        var city = SeedCity();
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var world = scope.ServiceProvider.GetRequiredService<WorldState>();
+            world.TradesToWrite().Trades.Add(new() { ProfessionId = born, SkillId = born, FromProfessionId = 2, LocationTypeId = 2, Key = "place:2|skills:0+7" });
+            foreach (var (name, profession) in new[] { ("Alor", 2), ("Beno", born), ("Caio", 1) })
+                world.AddNpc(new Npc(
+                    world.NextNpcIdAndAdvance(), name, Sex.Male, world.CurrentDate.AddYears(-30), new CultureId(1),
+                    new CellCoord(0, 0), motherId: null, fatherId: null, household: null, health: 100,
+                    personality: Personality.Create(50, 50, 50, 50, 50, 50, 50, 50, 50, 50).Value!,
+                    profession: new ProfessionType(profession), currentLocation: new CellCoord(0, 0), city: city));
+        }
+        async Task<string[]> Names(int id) =>
+            [.. (await GetPage($"cityId={city.Value}&professionId={id}")).GetProperty("items").EnumerateArray().Select(i => i.GetProperty("name").GetString()!)];
+
+        Assert.Equal(["Alor", "Beno"], await Names(2));
+        Assert.Equal(["Beno"], await Names(born));
+    }
+
     /// <summary>#532 (AD-375): quem o motor deixa sem ofício (a criança abaixo da idade de ofício) chega à lista sem id de ofício.</summary>
     [Fact]
     public async Task A_person_without_a_trade_has_no_profession_id()

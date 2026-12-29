@@ -20,7 +20,8 @@ public class InventionWorldTests
     internal const int Years = 6;
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
-        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0);
+        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0,
+        IReadOnlySet<long>? Pressed = null, IReadOnlyList<long>? CraftInventors = null);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
     private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
@@ -31,10 +32,16 @@ public class InventionWorldTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights);
         long firstTick = world.Invention!.Designs.Count;
-        clock.Run(world, Years * world.Calendar.HoursPerYear);
+        var pressed = new HashSet<long>(); // quem chegou a perder no vau, a pé, os minutos que fazem pensar numa saída
+        for (int step = world.Calendar.HoursPerDay / 4, h = 0; h < Years * world.Calendar.HoursPerYear; h += step)
+        {
+            clock.Run(world, step);
+            foreach (var mind in world.Invention.Minds) if (mind.FrustrationMinutes >= rules.FrustrationThresholdMinutes) pressed.Add(mind.NpcId);
+        }
         var ledger = world.Invention!;
         return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
-            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips);
+            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, pressed,
+            [.. ledger.Designs.Where(d => d.Origin == DesignOrigin.Invented && ledger.FunctionOf(d.Id) == 0).Select(d => d.InventorId)]);
     }
 
     [Fact]
