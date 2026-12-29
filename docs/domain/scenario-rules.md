@@ -60,7 +60,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `LifeStage` | — | 14 e 64 anos | = | = | = | = | = | = | = | = |
 | `Lineage` | `Lineages` | sem linhagens | = | = | = | = | = | = | = | = |
 | `NaturalWater` | `NaturalWater` | ligada | = | = | = | = | = | = | = | = |
-| `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | = | = | = |
+| `Needs` | `Needs`, campos de raiz | da vila | = | = | = | próprio | próprio | próprio | próprio | próprio |
 | `Novelty` | `Novelty` | todo design é novo | = | = | = | = | = | = | = | = |
 | `Ontogeny` | `Ontogeny` | humana | = | = | = | = | = | = | = | = |
 | `Organization` | `Organizations` | sem guildas | = | = | = | = | = | = | = | = |
