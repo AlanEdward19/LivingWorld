@@ -15,15 +15,26 @@ A velocidade do token `movement.sprint` é a do poder; a da pessoa sai dela.
 
 - `PaceCost` é o que cada metro custa a mais, na raiz da velocidade; sem ele vale o ar empurrado, com o quadrado. `StrainPower` diz quão de repente pesa.
 - Quem alcança mais sustenta o próprio teto por mais tempo. Nos exemplos, saciado e em chão firme, no tempo de quem joga: 60 a 90 s no passo de cruzeiro,
-  12 a 20 s com o mundo quase parado, e por volta de três vezes isso com o poder dominado.
+  12 a 20 s a toda, e por volta de três vezes isso com o poder dominado.
 - O teto conta as formas que a pessoa sabe vestir: correr a 28 m/s é leve para quem pode 260.
 - Ninguém passa do próprio teto: não há comando para forçar além dele. Quem insiste nele desmaia pela fome (`FaintHunger`).
 
+## Correr, com ou sem forma
+
+A origem do poder diz se é preciso virar outra coisa. A corrida escrita nos efeitos do poder é do corpo: basta segurar a tecla de correr (`filho-do-poente`). Escrita numa
+forma, só vale com ela (`doze-vidas`, em que quem corre é o objeto). Um corpo pode ter duas corridas, uma de graça e outra que gasta energia: vale a mais rápida que a energia
+paga, e sem ela o corpo desce aos poucos até a outra. No `filho-do-poente` a forma `mundo-parado` é opcional: a mesma velocidade, com menos energia e um corpo que aguenta mais o tombo.
+
+`RampS` é a arrancada: em quantos segundos de mundo a corrida fica 2,7 vezes mais rápida, a partir da de uma pessoa, sem salto. O teto e o domínio de cada um a encurtam; a ida
+do NPC conta esse tempo. Ausente, a velocidade inteira vem de uma vez.
+
 ## O mundo quase parado
 
-É o degrau mais baixo de `time.scale`, até 1%. Zero não existe: o relógio é um só, e parado ele pararia também quem corre (ADR-0089). A 2%, uma gota leva
+Com `SmoothTime`, quem corre se vê a velocidade dele vezes a escala, e essa conta só sobe: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e o degrau
+que faria a conta cair vale só até onde ela ainda sobe 5%. Vale para o dado de qualquer poder. Assim, 1% pede muita velocidade: a 260 m/s, 7% dá 18 m/s na tela.
+
+O degrau mais baixo é 1%. Zero não existe: o relógio é um só, e parado ele pararia também quem corre (ADR-0089). A 2%, uma gota leva
 quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem teto para isso, e a fome cobra.
-Exemplo: a forma `mundo-parado` do pacote `filho-do-poente`.
 
 ## O que o derruba ou segura
 
@@ -33,10 +44,10 @@ Exemplo: a forma `mundo-parado` do pacote `filho-do-poente`.
 | cansaço | `WeakSleep`, `SleepShare` | com pouco sono corre menos e gasta mais; correr dá sono |
 | frio | `StiffBelowC`, `StiffSpanC`, `ColdDamage` | a sensação fora de casa tira velocidade; quem resiste àquele dano enrijece menos |
 | curva | `TurnM`, `SkidDeg`, `FallDeg`, `SkidLoss` | derrapa e perde velocidade; se insiste, cai para onde ia |
-| perder a corrida | nenhum: o embalo | a forma ou a energia acabou: freia em `StopM`; enfraquecido ou desmaiado, cai e se fere pela velocidade (`ScrapeShare`) |
+| perder a corrida | nenhum: o embalo | a forma acabou: freia em `StopM`; a energia: desce até a corrida que não a gasta; enfraquecido ou desmaiado, cai e se fere pela velocidade (`ScrapeShare`) |
 | chão | `DayGrip` (o tempo do dia) e `TerrainGrip` | lama, neve e gelo encolhem a curva segura e alongam a freada; a rua calçada segura na lama |
 | parada | `StopM` | em chão firme para nesta distância, por mais depressa que vá |
-| parede e gente | `Players.Impact` | o choque da velocidade, nos dois |
+| parede e gente | `Players.Impact` | o choque da velocidade, nos dois; a borda do mapa só o para |
 | o poder | `Origins.Emitters`, `Origins.Weaknesses` | cada poder com o seu: ver [powers.md](powers.md) |
 
 Os dois exemplos têm pontos fracos diferentes. Em `filho-do-poente`, o caco cala a corrida enquanto está perto. Em `doze-vidas`, o vidro dos caçadores corta

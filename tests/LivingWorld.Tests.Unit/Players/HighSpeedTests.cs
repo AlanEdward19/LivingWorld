@@ -286,6 +286,9 @@ public class HighSpeedTests
 
     private static string Pace(int mps) => Power("corredor", $"\"movement.sprint:{mps}\", \"time.scale:12:50\", \"time.scale:24:10\"", mode: "Passive");
 
+    /// <summary>#1361: degraus em que quem corre se vê sempre mais depressa; os de <see cref="Pace"/> pedem mais do que isso deixa.</summary>
+    private static string Curve(int mps) => Pace(mps).Replace("12:50", "12:70", StringComparison.Ordinal).Replace("24:10", "24:40", StringComparison.Ordinal);
+
     private static readonly FastBodyRules Hungry = new() { SmoothTime = true, WeakHunger = 40, FaintHunger = 4 };
 
     private static void Feed(PowerArena a, double hunger) => a.Hero.SetBuiltinNeedAtMs("hunger", hunger, a.World.CurrentDate.TotalMilliseconds);
@@ -295,20 +298,20 @@ public class HighSpeedTests
     {
         (double Scale, double PerKm) Of(int mps)
         {
-            var a = Arena(Pace(mps), Hungry);
+            var a = Arena(Curve(mps), Hungry);
             Field(a);
             Feed(a, 95);
             a.Service.Walk(a.World, "alan", 1000, 0, run: true);
             double scale = HighSpeed.ScalePercent(a.World);
             double real = HighSpeed.MpsOf(a.World, a.Hero); // o chão tira um pouco
-            if (mps == 18) Assert.Equal(50 - 40 * (real - 12) / 12, scale, 3); // entre dois degraus, na reta
+            if (mps == 18) Assert.Equal(1 / (1 / 70.0 + (1 / 40.0 - 1 / 70.0) * (real - 12) / 12), scale, 3); // entre dois degraus o mundo fica N vezes mais lento, com N na reta
             HighSpeed.Exert(a.World, a.Ctx, a.Hero, mps, 1000);
             return (scale, 95 - a.Hero.HungerNeed.ValueAtMs(a.World.CurrentDate.TotalMilliseconds));
         }
-        var (weak, middle, strong) = (Of(7), Of(18), Of(24));
-        Assert.InRange(weak.Scale, 70, 95); // pouco acima de uma pessoa: o mundo mal desacelera
-        Assert.InRange(middle.Scale, 25, 45);
-        Assert.InRange(strong.Scale, 10, 18);
+        var (weak, middle, strong) = (Of(9), Of(18), Of(24));
+        Assert.InRange(weak.Scale, 80, 98); // pouco acima de uma pessoa: o mundo mal desacelera
+        Assert.InRange(middle.Scale, 50, 62);
+        Assert.InRange(strong.Scale, 40, 45);
         Assert.True(strong.PerKm > middle.PerKm * 1.2 && middle.PerKm > weak.PerKm * 1.2, $"{weak} {middle} {strong}");
     }
 
@@ -326,14 +329,14 @@ public class HighSpeedTests
     [Fact]
     public void A_starving_runner_is_slower_and_the_world_speeds_up_again()
     {
-        var a = Arena(Pace(24), Hungry);
+        var a = Arena(Curve(24), Hungry);
         Field(a);
         Feed(a, 90);
         a.Service.Walk(a.World, "alan", 1000, 0, run: true);
         double full = HighSpeed.MpsOf(a.World, a.Hero), slow = HighSpeed.ScalePercent(a.World);
         Feed(a, 20);
         Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), full * 0.5, full * 0.7);
-        Assert.True(HighSpeed.ScalePercent(a.World) > slow * 2.5);
+        Assert.True(HighSpeed.ScalePercent(a.World) > slow * 1.25);
         Feed(a, 0);
         Assert.True(HighSpeed.MpsOf(a.World, a.Hero) <= a.World.Players.RunMaxMps + 0.01);
     }

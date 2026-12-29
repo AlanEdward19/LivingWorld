@@ -108,17 +108,18 @@ public class HighSpeedLimitsTests
     [Fact]
     public void Only_who_is_fast_enough_sees_the_world_stand_still_and_the_body_pays_for_it()
     {
-        const string steps = ", \"time.scale:12:50\", \"time.scale:24:20\", \"time.scale:200:1\"";
-        var strong = Arena(Pace(280, steps), Own);
+        const string steps = ", \"time.scale:12:70\", \"time.scale:24:46\", \"time.scale:1100:1.2\"";
+        var strong = Arena(Pace(1500, steps), Own);
         var weak = Arena(Pace(20, steps), Own);
         Walk(strong, 1000, 0);
         Walk(weak, 1000, 0);
-        Assert.Equal(1, HighSpeed.ScalePercent(strong.World), 3);
+        Assert.Equal(1.2, HighSpeed.ScalePercent(strong.World), 3);
         Assert.InRange(HighSpeed.ScalePercent(weak.World), 20, 60);
         double most = HighSpeed.LeftSeconds(strong.World, strong.Hero)!.Value;
         Assert.True(most < HighSpeed.LeftSeconds(weak.World, weak.Hero)!.Value / 50);
         double before = strong.Hero.HungerNeed.ValueAtMs(strong.World.CurrentDate.TotalMilliseconds);
-        for (int i = 0; i < 5; i++) { strong.Clock.Tick(strong.World, 5); Walk(strong, 1000, 0); }
+        for (int i = 0; i < 5 && strong.Hero.HungerNeed.ValueAtMs(strong.World.CurrentDate.TotalMilliseconds) >= before - 1; i++) { strong.Clock.Tick(strong.World, 5); Walk(strong, 1000, 0); }
+        Assert.False(LivingWorld.Simulation.Objects.Fainting.Down(strong.Hero));
         Assert.True(strong.Hero.HungerNeed.ValueAtMs(strong.World.CurrentDate.TotalMilliseconds) < before - 1);
         double at = PlayerCombat.Where(strong.World, strong.Hero).X;
         strong.Service.Walk(strong.World, "alan", 0, 0);
@@ -456,5 +457,208 @@ public class HighSpeedLimitsTests
         }
         var same = Curve(260, 1, 178, 2, stepMs: 1);
         Assert.True(same.Fell);
+    }
+
+    /// <summary>Uma faixa sem prédio até a borda leste do mapa; o corredor a <paramref name="cells"/> células dela.</summary>
+    private static PowerArena ToTheEdge(int mps, int cells, FastBodyRules? rules = null)
+    {
+        var a = Arena(Pace(mps), rules ?? Own);
+        int far = a.World.Map.Width - 1;
+        int row = Enumerable.Range(2, a.World.Map.Height - 4).First(y => Enumerable.Range(0, cells + 1).All(i =>
+            Enumerable.Range(-1, 3).All(d => PlayerGround.BuildingIdAt(a.World, new CellCoord(far - i, y + d)) is null
+                && a.World.Map.TryGetCell(new CellCoord(far - i, y + d), out var ground) && !ground.HasWater)));
+        var start = new CellCoord(far - cells, row);
+        a.ClearOutdoors(start, 400);
+        Place(a.World, a.Hero, start);
+        a.Hero.SetHealth(100);
+        a.Hero.SetFine(null);
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 5).IsSuccess);
+        return a;
+    }
+
+    /// <summary>#1361: soltou a tecla perto do fim do mapa: a freada o leva até a borda e acaba ali, sem batida.</summary>
+    [Fact]
+    public void Braking_past_the_end_of_the_map_does_not_wound()
+    {
+        var a = ToTheEdge(100, 12);
+        for (int i = 0; i < 400 && PlayerCombat.Where(a.World, a.Hero).X < a.World.Map.Width - 5; i++) { Walk(a, 1000, 0); a.Clock.Tick(a.World, 5); }
+        a.Service.Walk(a.World, "alan", 0, 0);
+        Assert.Equal("freada", a.Hero.Combat?.Thrown?.Cause);
+        a.Fast(3000);
+        Assert.True(PlayerCombat.Where(a.World, a.Hero).X > a.World.Map.Width - 2, $"{PlayerCombat.Where(a.World, a.Hero).X}");
+        Assert.Equal(100, a.Hero.Health);
+        Assert.False(Impacts.Down(a.World, a.Hero));
+    }
+
+    /// <summary>#1361: o fim do mapa não é parede: quem chega nele correndo para, inteiro, e pode voltar.</summary>
+    [Theory]
+    [InlineData(30, 1000, 0)]
+    [InlineData(47, 1000, 0)]
+    [InlineData(100, 1000, 0)]
+    [InlineData(100, 990, 140)]
+    public void The_end_of_the_map_stops_the_runner_without_a_blow(int mps, int dx, int dy)
+    {
+        var a = ToTheEdge(mps, 12);
+        for (int i = 0; i < 400; i++) { Walk(a, dx, dy); a.Clock.Tick(a.World, 5); }
+        Assert.True(PlayerCombat.Where(a.World, a.Hero).X > a.World.Map.Width - 1, $"{PlayerCombat.Where(a.World, a.Hero).X}");
+        Assert.Equal(100, a.Hero.Health);
+        Assert.False(Impacts.Down(a.World, a.Hero));
+        Walk(a, -1000, 0);
+        for (int i = 0; i < 40; i++) { Walk(a, -1000, 0); a.Clock.Tick(a.World, 5); }
+        Assert.True(PlayerCombat.Where(a.World, a.Hero).X < a.World.Map.Width - 1.5);
+    }
+
+    /// <summary>#1361: nem quem chega freando ou caído bate na borda.</summary>
+    [Fact]
+    public void Who_slides_into_the_end_of_the_map_is_not_hurt_by_it()
+    {
+        var braking = ToTheEdge(100, 3);
+        HighSpeed.Stop(braking.World, braking.Ctx, braking.Hero, 1, 0, 100);
+        braking.Fast(3000);
+        Assert.Equal(100, braking.Hero.Health);
+        double Fallen(int cells)
+        {
+            var a = ToTheEdge(47, cells);
+            HighSpeed.Slip(a.World, a.Ctx, a.Hero, 1, 0, 47);
+            a.Fast(9000);
+            return 100 - a.Hero.Health;
+        }
+        Assert.Equal(Fallen(30), Fallen(2)); // o que feriu foi a queda, igual longe ou perto da borda
+    }
+
+    /// <summary>#1361: perder a força em plena corrida derruba e fere conforme a velocidade; em chão aberto, sem nada em que bater, 47 m/s não matam quem está inteiro.</summary>
+    [Fact]
+    public void Falling_in_the_open_hurts_by_the_speed_and_a_death_has_its_cause()
+    {
+        double Lost(int mps, int health = 100)
+        {
+            var a = ToTheEdge(mps, 30);
+            a.Hero.SetHealth(health);
+            HighSpeed.Slip(a.World, a.Ctx, a.Hero, 1, 0, mps);
+            Assert.Equal(HighSpeed.Slipped, a.Hero.Combat!.Thrown!.Cause);
+            a.Fast(9000);
+            if (!a.Hero.IsAlive) Assert.Equal(("queda", "morreu de uma queda"), BodyPeril.CauseOf(a.World, a.Hero));
+            return a.Hero.IsAlive ? health - a.Hero.Health : double.PositiveInfinity;
+        }
+        double[] lost = [Lost(30), Lost(47), Lost(100), Lost(260)];
+        Assert.InRange(lost[0], 8, 25);
+        Assert.InRange(lost[1], 25, 45);
+        Assert.InRange(lost[2], 40, 65);
+        Assert.InRange(lost[3], 66, 99);
+        Assert.Equal(double.PositiveInfinity, Lost(47, 30)); // já ferido, pode morrer
+    }
+
+    /// <summary>#1361: quem corre nunca se vê mais devagar por ir mais depressa: a velocidade na tela (a dele vezes a escala do mundo) sobe sem parar, do passo de qualquer
+    /// pessoa ao dobro do teto, também com o dado mal feito de quem cria um poder.</summary>
+    [Theory]
+    [InlineData("time.scale:12:70", "time.scale:24:46", "time.scale:240:7")]
+    [InlineData("time.scale:12:50", "time.scale:24:20", "time.scale:240:2")] // em cada degrau ele se veria mais devagar
+    [InlineData("time.scale:20:1", "time.scale:30:90", "time.scale:40:1")] // o mundo quase para e volta a andar
+    [InlineData("time.scale:1:1", "time.scale:2:99", "time.scale:9:1")] // antes de correr
+    [InlineData("time.scale:100:1")]
+    [InlineData("time.scale:8:1", "time.scale:8.5:1", "time.scale:9:1", "time.scale:300:1")]
+    [InlineData("time.scale:240:7", "time.scale:12:70", "time.scale:12:3", "time.scale:24:46")] // fora de ordem e repetido
+    public void Going_faster_never_looks_slower(params string[] steps)
+    {
+        var a = Arena(Pace(260, ", " + string.Join(", ", steps.Select(s => $"\"{s}\""))), Own);
+        double run = a.World.Players.RunMaxMps, seen = 0, share = 100;
+        for (double mps = 0; mps <= 520; mps += 0.25)
+        {
+            double scale = HighSpeed.ScaleAt(a.World, a.Hero, mps);
+            Assert.InRange(scale, 0.5, 100);
+            Assert.True(mps * scale / 100 >= seen - 1e-9, $"a {mps} m/s ele se vê a {mps * scale / 100:0.00} m/s; antes, a {seen:0.00}");
+            if (mps <= run) Assert.Equal(100, scale);
+            else Assert.True(share / scale < 1.4, $"o mundo dá um salto a {mps} m/s: de {share} a {scale}%");
+            (seen, share) = (mps * scale / 100, scale);
+        }
+        Assert.True(seen > run * 1.02);
+    }
+
+    /// <summary>De volta à célula <paramref name="to"/> no meio da corrida: a pista acaba, a velocidade e o rumo do corpo não.</summary>
+    internal static void Back(LivingWorld.Simulation.Core.WorldState world, Npc npc, CellCoord to)
+    {
+        var pose = npc.Fine;
+        Place(world, npc, to);
+        if (pose is not null) npc.SetFine(pose with { X = to.X * FinePose.PerCell + 500, Y = to.Y * FinePose.PerCell + 500 });
+    }
+
+    private static readonly FastBodyRules Eager = Own with { RampS = 0.15, SkidDeg = 0 };
+
+    /// <summary>#1361: a arrancada é uma curva: a cada instante ele vai mais depressa que no anterior, sem salto e sem pausa, na velocidade que for o relógio; o corpo treinado
+    /// chega antes.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(10)]
+    public void The_start_of_the_run_is_a_curve_without_a_stop(int stepMs)
+    {
+        (double Ms, double Top) Starts(int mastery)
+        {
+            var a = Arena(Pace(100, ", \"time.scale:12:70\", \"time.scale:24:46\", \"time.scale:240:7\""), Eager);
+            Master(a, mastery);
+            Assert.True(a.Service.SetTickDelta(a.World, "admin", stepMs).IsSuccess);
+            double top = PlayerWalk.LegsNow(a.World, a.Hero, PlayerWalk.FineOf(a.World, a.Hero, a.World.CurrentDate.TotalMilliseconds) with { HeadingX = 1000, Run = true }), last = a.World.Players.RunMaxMps, seen = last;
+            Walk(a, 1000, 0);
+            for (int i = 1; i < 2000; i++)
+            {
+                a.Clock.Tick(a.World, stepMs);
+                a.Hero.SetBuiltinNeedAtMs("hunger", 100, a.World.CurrentDate.TotalMilliseconds); // o teto não baixa no meio: aqui só a arrancada
+                double mps = HighSpeed.MpsOf(a.World, a.Hero), shown = mps * HighSpeed.ScaleAt(a.World, a.Hero, mps) / 100;
+                Assert.True(mps >= last * 0.999 && shown >= seen * 0.999, // o chão de cada célula muda o passo num fio de cabelo
+                     $"passo {i}: de {last} a {mps} m/s, na tela de {seen} a {shown}");
+                Assert.True(mps <= last * (1 + stepMs / 60.0) + 0.02, $"salto de {last} a {mps} m/s em {stepMs} ms");
+                (last, seen) = (mps, shown);
+                if (mps >= top * 0.99) return (i * stepMs, top);
+                Walk(a, 1000, 0);
+            }
+            throw new InvalidOperationException("nunca chegou ao teto");
+        }
+        var (ms, top) = Starts(0);
+        Assert.InRange(ms, 0.8 * 150 * Math.Log(top / 7.3), 1.25 * 150 * Math.Log(top / 7.3));
+        var (masterMs, masterTop) = Starts(100_000);
+        Assert.True(masterTop > top * 1.4 && masterMs < ms, $"{ms} ms até {top}; treinado, {masterMs} até {masterTop}");
+    }
+
+    /// <summary>#1361: a mesma arrancada para o NPC: a ida dele dura o tempo de ganhar velocidade.</summary>
+    [Fact]
+    public void Who_travels_alone_also_takes_time_to_gain_speed()
+    {
+        long Trip(double ramp, int cells)
+        {
+            var a = Arena(Pace(100), Own with { RampS = ramp }, player: false);
+            var at = PlayerGround.PoseOf(a.World, a.Hero);
+            return PowerMobility.TripMs(a.World, a.Hero, at, new CellCoord(at.X + cells, at.Y));
+        }
+        Assert.InRange(Trip(3, 36) - Trip(0, 36), 1000, 6000);
+        Assert.True(Trip(3, 36) > Trip(3, 12));
+        Assert.True(Trip(3, 36) < 36 * 1500 / 7.3); // ainda antes de quem só corre
+    }
+
+    /// <summary>#1361: duas corridas no corpo: a que gasta energia vale enquanto ela dura; acabou, ele perde velocidade aos poucos até a outra e fica nela, sem freada, sem
+    /// tombo e sem tentar de novo a cada gota de energia que volta.</summary>
+    [Fact]
+    public void Out_of_energy_he_eases_down_to_the_run_that_is_free()
+    {
+        const string Tired = "{\"Id\": \"corredor\", \"Source\": \"x\", \"Effects\": [\"movement.sprint:28\", \"movement.sprint:100:50\"], \"Mode\": \"Passive\", \"Reliability\": \"Guaranteed\", "
+            + "\"Energy\": {\"Max\": 60, \"Regen\": [\"base:400\"]}}";
+        var a = Arena(Tired, Eager with { CeilingSpread = 0, CeilingGain = 0, Strain = 0 });
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 5).IsSuccess);
+        var start = PlayerGround.PoseOf(a.World, a.Hero);
+        double top = 0, last = 0;
+        bool falling = false;
+        for (int i = 0; i < 700; i++)
+        {
+            if (i % 40 == 0) Back(a.World, a.Hero, start); // a pista acaba logo: volta ao começo, com o corpo como está
+            Walk(a, 1000, 0);
+            a.Clock.Tick(a.World, 5);
+            Assert.Null(a.Hero.Combat?.Thrown);
+            double mps = HighSpeed.MpsOf(a.World, a.Hero);
+            if (mps < top * 0.95) falling = true;
+            if (falling) Assert.True(mps <= last * 1.001, $"passo {i}: voltou a acelerar, de {last} a {mps} m/s, com {PowerEnergy.NowMilli(a.World, a.State)} de energia");
+            (top, last) = (Math.Max(top, mps), mps);
+        }
+        Assert.InRange(top, 95, 100.1);
+        Assert.InRange(last, 27, 28.1);
+        Assert.Equal("energy", HighSpeed.HoldOf(a.World, a.Hero)?.Why); // e a tela diz por quê
     }
 }

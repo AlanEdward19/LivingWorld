@@ -190,6 +190,7 @@ public static class Impacts
         var how = felt >= rules.ThrowMps ? ThrownHow.Throw : felt >= rules.FallMps ? ThrownHow.Fall : felt >= rules.StepMps ? ThrownHow.Step : ThrownHow.Stagger;
         if (felt < rules.StaggerMps || lies && how < ThrownHow.Fall) return;
         if (how == ThrownHow.Step && (held || height > 0)) how = height > 0 && !PowerMobility.OnRoof(world, npc) ? ThrownHow.Fall : ThrownHow.Stagger; // quem é seguro não sai do lugar; na parede ou no ar não há onde pisar
+        if (how == ThrownHow.Throw && cause == HighSpeed.Slipped) how = ThrownHow.Fall; // #1361: quem tropeça correndo vai ao chão e desliza; nada o joga para cima
         if (brake is not null) how = ThrownHow.Step; // #1163: não foi empurrado: é o próprio corpo que não para de uma vez
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));
         if (how == ThrownHow.Stagger)

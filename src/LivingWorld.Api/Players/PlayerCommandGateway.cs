@@ -473,7 +473,7 @@ public sealed partial class PlayerCommandGateway(
         int hx = Math.Sign(npc.Fine?.HeadingX ?? 0), hy = Math.Sign(npc.Fine?.HeadingY ?? 0);
         var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)
             : new LivingWorld.Domain.Geography.CellCoord(at.X + hx, at.Y + hy);
-        return world.Map.TryGetCell(ahead, out _) ? running && npc.Fine is { } pose ? HighSpeed.Skidding(world, npc, pose, PlayerWalk.SpeedMps(world, npc, at, ahead, running)) : PlayerWalk.SpeedMps(world, npc, at, ahead, running) : world.Players.WalkMps;
+        return world.Map.TryGetCell(ahead, out _) ? running && npc.Fine is { } pose ? HighSpeed.Skidding(world, npc, pose, HighSpeed.Ramped(world, npc, pose, PlayerWalk.SpeedMps(world, npc, at, ahead, running), 0)) : PlayerWalk.SpeedMps(world, npc, at, ahead, running) : world.Players.WalkMps;
     }
 
     /// <summary>#238: o chão sob o corpo e o que atrasa o passo (terreno, carga, sono, tempo, corpo), no mesmo rumo de <see cref="WalkSpeed"/>.</summary>

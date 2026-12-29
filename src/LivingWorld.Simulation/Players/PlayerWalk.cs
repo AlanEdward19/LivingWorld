@@ -167,10 +167,10 @@ public static partial class PlayerWalk
     }
 
     /// <summary>#1163: a velocidade (m/s) do corpo no rumo da pose.</summary>
-    internal static double PaceNow(WorldState world, Npc npc, FinePose pose)
+    internal static double PaceNow(WorldState world, Npc npc, FinePose pose, long elapsedMs = 0)
     {
         double mps = LegsNow(world, npc, pose);
-        return pose.Run && PowerMobility.AirOf(world, npc) is null && CanExert(world, npc) ? HighSpeed.Skidding(world, npc, pose, mps) : mps;
+        return pose.Run && PowerMobility.AirOf(world, npc) is null && CanExert(world, npc) ? HighSpeed.Skidding(world, npc, pose, HighSpeed.Ramped(world, npc, pose, mps, elapsedMs)) : mps;
     }
 
     /// <summary>#1361: o que as pernas (ou as asas) dão agora no rumo da pose, por qualquer meio, sem contar a derrapagem.</summary>
@@ -186,7 +186,7 @@ public static partial class PlayerWalk
         var cell = new CellCoord(pose.CellX, pose.CellY);
         bool running = pose.Run && CanExert(world, npc); // o fôlego pode acabar no meio do trecho: segue andando
         bool flying = PowerMobility.AirOf(world, npc) is not null; // ADR-0073
-        double mps = PaceNow(world, npc, pose);
+        double mps = PaceNow(world, npc, pose, elapsed);
         double cellsPerMs = mps / world.Players.CellM / 1000.0;
         long distance = (long)Math.Round(cellsPerMs * elapsed * FinePose.PerCell); // milésimos de célula
         long x = pose.X, y = pose.Y, walked = 0, moved = 0; // #1361: raspando numa parede só anda o eixo livre
@@ -201,7 +201,7 @@ public static partial class PlayerWalk
             if (!TryEnter(world, ctx, npc, ref x, ref y, nx, ny))
             {
                 bool alongX = TryEnter(world, ctx, npc, ref x, ref y, nx, y), alongY = !alongX && TryEnter(world, ctx, npc, ref x, ref y, x, ny);
-                crashed = fast && (came || moved >= FinePose.PerCell) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
+                crashed = fast && OnMap(world, nx, ny) && (came || moved >= FinePose.PerCell) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
                 if (crashed || !alongX && !alongY) break; // barrado nos dois eixos: para onde está
                 moved += chunk * Math.Abs(alongX ? pose.HeadingX : pose.HeadingY) / 1000;
             }
@@ -220,7 +220,7 @@ public static partial class PlayerWalk
             long now = world.CurrentDate.TotalMilliseconds;
             if (now / WorldMillis.PerSecond != (now - elapsed) / WorldMillis.PerSecond) HighSpeed.Passed(world, ctx, npc, [new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell))], real);
         }
-        if (walked > 0 && running) PowerMobility.PaySprint(world, ctx, npc, elapsed);
+        if (walked > 0 && running) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps);
         if (walked > 0)
             npc.Step(npc.StepReadyAtMs,
                 world.Players.StepSleep * (running && PowerMobility.SprintOf(world, npc) is null ? world.Players.RunSleepFactor : 1.0) * elapsed * walked / Math.Max(1, distance) / (double)WorldMillis.PerHour,
@@ -242,7 +242,7 @@ public static partial class PlayerWalk
     {
         long elapsed = Math.Clamp(world.CurrentDate.TotalMilliseconds - pose.AtMs, 0, world.Players.WalkHold);
         if (elapsed <= 0 || (pose.HeadingX == 0 && pose.HeadingY == 0)) return pose;
-        long distance = (long)Math.Round(PaceNow(world, npc, pose) / world.Players.CellM / 1000.0 * elapsed * FinePose.PerCell);
+        long distance = (long)Math.Round(PaceNow(world, npc, pose, elapsed) / world.Players.CellM / 1000.0 * elapsed * FinePose.PerCell);
         long x = pose.X, y = pose.Y, walked = 0;
         while (walked < distance)
         {
@@ -296,6 +296,10 @@ public static partial class PlayerWalk
         y = ny;
         return true;
     }
+
+    /// <summary>#1361: o mapa acaba ali? Na borda não há em que bater: o corpo para.</summary>
+    private static bool OnMap(WorldState world, long x, long y) =>
+        world.Map.TryGetCell(new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell)), out _);
 
     /// <summary>ADR-0073: o corpo no ar cabe neste trecho? Nulo para quem está no chão (vale a regra do chão).</summary>
     private static bool? Airborne(WorldState world, Npc npc, long x, long y, long nx, long ny) =>

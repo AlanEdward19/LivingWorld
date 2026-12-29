@@ -1,6 +1,7 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Llm;
@@ -42,20 +43,41 @@ public static class HighSpeed
     }
 
     /// <summary>A escala (%) que o poder desta pessoa pede a uma velocidade (negativa = a de agora).</summary>
-    private static double ScaleAt(WorldState world, Npc npc, double mps)
+    internal static double ScaleAt(WorldState world, Npc npc, double mps)
     {
         if (world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 100;
-        double below = 100, from = -1, above = 100, to = double.MaxValue; // o degrau em que o corpo está e o seguinte
+        if (world.Players.Fast is { SmoothTime: true }) return SmoothAt(world, npc, carrier, mps);
+        double below = 100, from = -1;
         foreach (string effect in PowerEffects.Of(world, carrier))
         {
             if (!TimeScaleMechanic.Step.TryParse(effect, out var step)) continue;
             if (mps < 0) mps = MpsOf(world, npc);
             if (step.FromMps <= mps && step.FromMps > from) (below, from) = (step.Percent, step.FromMps);
-            if (step.FromMps > mps && step.FromMps < to) (above, to) = (step.Percent, step.FromMps);
         }
-        if (mps < 0 || world.Players.Fast is not { SmoothTime: true } || to == double.MaxValue) return below;
-        double start = from < 0 ? Math.Min(world.Players.RunMaxMps, to) : from; // antes do primeiro degrau, a reta sai da corrida de qualquer pessoa
-        return mps <= start ? below : below + (above - below) * (mps - start) / (to - start);
+        return below;
+    }
+
+    private const double Gains = 1.05; // de um degrau ao seguinte, quem corre se vê pelo menos 5% mais rápido
+
+    /// <summary>#1361: a escala sem degraus. Quem corre se vê à velocidade dele vezes a escala: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e
+    /// aí essa conta só sobe; o degrau que a faria cair (dado de quem cria o poder) vale até onde ela ainda sobe. Parte da corrida de qualquer pessoa.</summary>
+    private static double SmoothAt(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, double mps)
+    {
+        double run = world.Players.RunMaxMps, at = run, scale = 100, last = -1;
+        while (true)
+        {
+            double from = double.MaxValue, percent = 100;
+            foreach (string effect in PowerEffects.Of(world, carrier))
+                if (TimeScaleMechanic.Step.TryParse(effect, out var step) && step.FromMps > last && step.FromMps < from) (from, percent) = (step.FromMps, step.Percent);
+            if (from == double.MaxValue) return scale;
+            if (mps < 0) mps = MpsOf(world, npc);
+            if (mps <= at) return scale;
+            last = from;
+            double next = Math.Max(at, from <= run ? 2 * run : from); // devagar como qualquer pessoa, ninguém segura o mundo
+            double slow = percent > scale ? percent : Math.Min(scale, Math.Max(percent, Gains * scale * at / next));
+            if (mps < next) return 1 / (1 / scale + (1 / slow - 1 / scale) * (mps - at) / (next - at));
+            (at, scale) = (next, slow);
+        }
     }
 
     /// <summary>A que velocidade (m/s) o corpo vai agora, pelas próprias pernas: com <see cref="PlayerRules.Fast"/>, quem vai de carro não corre.</summary>
@@ -89,6 +111,26 @@ public static class HighSpeed
     /// <summary>Soltou a corrida: o corpo desliza até parar, pelo mesmo trajeto de quem é empurrado (parede, gente, água).</summary>
     internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+
+    /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos.</summary>
+    internal static double Ramped(WorldState world, Npc npc, FinePose pose, double mps, long elapsedMs)
+    {
+        double run = world.Players.RunMaxMps;
+        if (world.Players.Fast is not { RampS: > 0 } || !pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
+        double has = Math.Max(run, (pose.Cmps ?? 0) / 100.0), x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2;
+        return has < mps ? Math.Min(mps, has * grows) : Math.Max(mps, has / grows);
+    }
+
+    private static double RampS(WorldState world, Npc npc) => world.Players.Fast!.RampS / Reach(world, npc);
+
+    /// <summary>#1361: quanto dura (ms) uma ida destes metros a esta velocidade, contando a arrancada.</summary>
+    internal static double RampedMs(WorldState world, Npc npc, double mps, double meters)
+    {
+        double run = world.Players.RunMaxMps;
+        if (world.Players.Fast is not { RampS: > 0 } || mps <= run) return meters / mps * 1000;
+        double ramp = RampS(world, npc), needs = ramp * (mps - run);
+        return 1000 * (needs < meters ? ramp * DeterministicMath.Log(mps / run) + (meters - needs) / mps : ramp * DeterministicMath.Log(1 + meters / (ramp * run)));
+    }
 
     /// <summary>#1361: quanto ele freia (em g) indo a esta velocidade, neste chão.</summary>
     private static double BrakeOf(WorldState world, Npc npc, double mps)
@@ -190,7 +232,7 @@ public static class HighSpeed
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, null, defended: false,
-            shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // o empurrão que o leva tem o mesmo limite
+            shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
 
     /// <summary>#1361: apagou correndo: o corpo leva o embalo, cai e se fere conforme a velocidade. Quem apaga ao volante não cai do carro.</summary>
     internal static void Collapse(WorldState world, TickContext ctx, Npc npc)
@@ -210,6 +252,7 @@ public static class HighSpeed
         double able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
         able = Math.Max(able, npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? PlayerWalk.LegsNow(world, npc, pose) // qualquer poder que apresse o passo, não só o de correr
             : PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false));
+        if (able > world.Players.RunMaxMps && world.Players.Fast.RampS > 0 && npc.Fine is { Run: true, Cmps: not null } && !PowerMobility.Weakened(world, npc)) return false; // ainda corre por poder: perde velocidade aos poucos
         if (!TooFast(world, mps, able) || Way(world, npc) is not var (ux, uy)) return false;
         if (PowerMobility.Weakened(world, npc)) Slip(world, ctx, npc, ux, uy, mps);
         else Stop(world, ctx, npc, ux, uy, mps);

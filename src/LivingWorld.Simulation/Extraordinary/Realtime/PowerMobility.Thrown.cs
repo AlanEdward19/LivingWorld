@@ -63,10 +63,13 @@ public static partial class PowerMobility
 
         void Shock(double speed, Building? building, Npc? body = null, double after = 0) => shocks.Add(new ThrownShock(speed, (long)Math.Round(at + after * 1000), building, body));
 
+        // #1361: o mapa acaba ali: o corpo para, mas não há em que bater
+        bool Beyond(double nx, double ny) => !world.Map.TryGetCell(CellOf(nx, ny), out _);
+
         // algo barra o corpo entre os dois pontos, na altura em que ele está?
         bool Barred(double nx, double ny, double height)
         {
-            if (!world.Map.TryGetCell(CellOf(nx, ny), out _)) return true;
+            if (Beyond(nx, ny)) return true;
             if (inside is not null)
             {
                 double chest = floor * WorldScale.FloorMeters + 1;
@@ -124,7 +127,7 @@ public static partial class PowerMobility
                         return;
                     }
                     hit = below ?? Touching(nx, ny);
-                    Shock(vh, hit, null, t);
+                    if (!Beyond(nx, ny)) Shock(vh, hit, null, t);
                     vh = 0;
                     if (t > 0) End(ThrownLegKind.Air, t, ApexM(), wall: true);
                     Again();
@@ -190,7 +193,7 @@ public static partial class PowerMobility
                     }
                     if (brakeG is not null) speed /= Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc)); // o mesmo que a batida de frente (HighSpeed.Hit)
                     hit = inside ?? BuildingGroundIndex.Covering(world, CellOf(nx, ny)) ?? Touching(nx, ny);
-                    Shock(speed, hit, null, t);
+                    if (!Beyond(nx, ny)) Shock(speed, hit, null, t);
                     End(ThrownLegKind.Slide, Math.Max(0.05, t), wall: true);
                     return;
                 }

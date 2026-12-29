@@ -16,7 +16,7 @@ public sealed record FastBodyRules
     /// <summary>A fome da corrida, em vezes a energia que o corpo gastaria (o passo e o ar que empurra); 0 = correr não dá fome.</summary>
     public double HungerShare { get; init; } = 1;
 
-    /// <summary>#1361: o mundo desacelera aos poucos, na reta entre um degrau e outro de <c>time.scale</c>, conforme o corpo vai mais depressa; falso = em degraus.</summary>
+    /// <summary>#1361: o mundo desacelera aos poucos entre um degrau e outro de <c>time.scale</c>, e nunca tanto que, para quem corre, ir mais depressa pareça ir mais devagar; falso = em degraus.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SmoothTime { get; init; }
 
     /// <summary>#1361: abaixo desta fome (0–100, 100 = saciado) a corrida por poder perde velocidade, até a de qualquer pessoa no zero; 0 = a fome não pesa na corrida.</summary>
@@ -86,6 +86,10 @@ public sealed record FastBodyRules
     /// <summary>#1361: quão de repente o esforço cresce perto do teto (a potência); nulo = 6.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? StrainPower { get; init; }
 
+    /// <summary>#1361: a arrancada: em quantos segundos de mundo a corrida por poder fica 2,7 vezes mais rápida, a partir da de uma pessoa. O teto e o domínio de cada um
+    /// a encurtam. 0 = chega à velocidade inteira de uma vez.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double RampS { get; init; }
+
     /// <summary>O primeiro campo fora do limite, ou nulo.</summary>
     public string? Validate(bool impact) =>
         !impact ? "Players.Fast: precisa de Players.Impact"
@@ -100,6 +104,7 @@ public sealed record FastBodyRules
         : !((SkidLoss ?? 0) is >= 0 and <= 0.95) ? "Players.Fast.SkidLoss: deve ficar entre 0 e 0.95"
         : !((ScrapeShare ?? 0) is >= 0 and <= 1) ? "Players.Fast.ScrapeShare: deve ficar entre 0 e 1"
         : DayGrip?.Validate() is { } day ? day
+        : !(RampS is >= 0 and <= 600) ? "Players.Fast.RampS: deve ficar entre 0 e 600"
         : !(WeakSleep is >= 0 and <= 100) ? "Players.Fast.WeakSleep: deve ficar entre 0 e 100"
         : !(SleepShare is >= 0 and <= 10) ? "Players.Fast.SleepShare: deve ficar entre 0 e 10"
         : !(PaceCost is >= 0 and <= 1_000_000) ? "Players.Fast.PaceCost: deve ficar entre 0 e 1000000"
