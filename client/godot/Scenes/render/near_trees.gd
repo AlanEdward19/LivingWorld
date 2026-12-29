@@ -8,10 +8,10 @@ const Shapes := preload("res://Scenes/render/tree_shapes.gd")
 const Leaf := preload("res://Scenes/render/leaf_material.gd")
 const Bark := preload("res://Scenes/render/bark_material.gd")
 
-const REACH := [0.0, 42.0, 80.0] ## por nível das Opções
-const MOST := [0, 150, 360] ## árvores detalhadas ao mesmo tempo: em mata fechada o alcance encolhe até caber
-const MIDDLE := [0.0, 90.0, 140.0] ## além delas, a copa média (os maços sem os raminhos), até aqui
-const MIDDLE_MOST := [0, 450, 900] ## contadas as de perto
+const REACH := [0.0, 22.0, 60.0] ## por nível das Opções
+const MOST := [0, 80, 300] ## árvores detalhadas ao mesmo tempo: em mata fechada o alcance encolhe até caber
+const MIDDLE := [0.0, 60.0, 140.0] ## além delas, a copa média (os maços sem os raminhos), até aqui
+const MIDDLE_MOST := [0, 260, 900] ## contadas as de perto
 const MOVE := 1.5
 const MIDDLE_MOVE := 6.0
 const SECTORS := 6 ## fatias em volta da vista: a placa pula inteiras as que estão atrás do olho

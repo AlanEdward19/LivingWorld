@@ -131,8 +131,10 @@ void light() {
 	float edge = 2.0 * half_way * half_way * ROUGHNESS - 0.5;
 	float body = (1.0 + edge * grazing(clamp(dot(NORMAL, VIEW), 0.0, 1.0))) * (1.0 + edge * grazing(to_light)) * to_light / PI;
 	float shade = ATTENUATION;
-	if (off > 0.0 && LIGHT_IS_DIRECTIONAL) {
-		shade = mix(ATTENUATION, 1.0, smoothstep(0.0, SKIRT_END, off));
+	if (LIGHT_IS_DIRECTIONAL) {
+		// o barranco em dobras faria sombra em si mesmo com o sol rasante, em lajes retas: ali vale a luz da superfície lisa
+		float leaning = 1.0 - smoothstep(0.70, 0.93, normalize(up).y);
+		shade = mix(ATTENUATION, 1.0, max(smoothstep(0.0, SKIRT_END, off), leaning * 0.85));
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR * body * shade;
 }
