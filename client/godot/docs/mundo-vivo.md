@@ -17,7 +17,7 @@
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
 | `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve. "Perto" só até uns metros da vista; "Alto" também longe | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
 | `trees` | Copa com ramos, raiz e casca em relevo perto da vista (até 80 ou 300 árvores); depois delas (até 260 ou 900) os maços sem raminhos; a mata inteira numa malha só de 42 triângulos, com a sombra noutra de 24 | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
-| `water` | Onda comprida e miúda, brilho do sol, refração, cor pela profundidade, espuma; na Média, a margem refletida achada na própria tela (a fonte da praça não a lê); no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
+| `water` | Onda comprida e miúda, brilho do sol, refração, cor pela profundidade, espuma; na Média, a margem refletida achada na própria tela (a fonte pula a procura); no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem; o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
 | `shards`, `gaze` | Blocos do material no dano, no corte e no projétil; cabeça que acompanha quem passa | `shards.gd`, `gaze.gd` |
