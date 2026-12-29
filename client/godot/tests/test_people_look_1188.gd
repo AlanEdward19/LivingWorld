@@ -212,3 +212,43 @@ func test_what_the_card_swaps_in_is_the_whole_person() -> void:
 				var got: Dictionary = parts.call(b.tris[k])
 				for what in [1, TOP, HAIR]:
 					check(got.has(what) or not full.has(what), "nível %d, troca %d: a peça %d está nela (%s)" % [level, k, what, data])
+
+
+## De longe a pessoa tem o mesmo contorno que de perto, de braço baixo, à frente e dobrado: medida só na pose do molde, a manga virava uma asa.
+func test_the_far_person_keeps_the_shape_when_she_bends() -> void:
+	const Thin := preload("res://tools/people/thin.gd")
+	for data in [{"age": 30}, {"sex": "Female", "age": 30, "wear": {"top": "dress"}}, {"age": 30, "wear": {"top": "smock"}}]:
+		for turns in [Thin._down(0.0), Thin._down(1.45), Thin._down(0.75, 1.7)]:
+			var near := _shadow(data, 1, turns)
+			for level in [2, 3]:
+				var far := _shadow(data, level, turns)
+				var off := 0; var all := 0
+				for k in near.size():
+					off += int(near[k] != far[k]); all += near[k]
+				check(off < all * [0.0, 0.0, 0.10, 0.16][level], "nível %d, %s: %d de %d quadradinhos fora do contorno" % [level, data, off, all])
+
+
+## O contorno visto de frente e de lado, em quadradinhos de 1,5 cm.
+func _shadow(data: Dictionary, level: int, turns: Dictionary) -> PackedByteArray:
+	const Thin := preload("res://tools/people/thin.gd")
+	const STEP := 0.015
+	const SIDE := 140
+	var made := _built(data, level)
+	var b: Dictionary = made.body
+	var bones := PackedByteArray()
+	for i in b.bone:
+		bones.append(i)
+	var p: PackedVector3Array = Thin._posed(b.p, bones, b.weight, made.joints, turns)
+	var out := PackedByteArray(); out.resize(SIDE * SIDE * 2)
+	for view in 2:
+		for t in range(0, b.tris[0].size(), 3):
+			var c := []
+			for k in 3:
+				var v := p[b.tris[0][t + k]]
+				c.append(Vector2(v.x if view == 0 else v.z, v.y) / STEP + Vector2(SIDE * 0.5, 4))
+			var low := Vector2(c[0]).min(c[1]).min(c[2]).floor(); var high := Vector2(c[0]).max(c[1]).max(c[2]).ceil()
+			for y in range(maxi(int(low.y), 0), mini(int(high.y), SIDE)):
+				for x in range(maxi(int(low.x), 0), mini(int(high.x), SIDE)):
+					if out[(view * SIDE + y) * SIDE + x] == 0 and Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), c[0], c[1], c[2]):
+						out[(view * SIDE + y) * SIDE + x] = 1
+	return out

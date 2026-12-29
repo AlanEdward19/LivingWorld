@@ -1,7 +1,10 @@
 extends SceneTree
 ## #1188: junta as peças cruas do `mold.py` no molde que o jogo lê (res://people/people.mold): tira os vértices que não mudam a forma e faz os
 ## níveis de detalhe sobre os mesmos vértices. Uso: godot --headless --path client/godot -s res://tools/people/bake.gd -- <pasta crua> <saída>
+const Thin := preload("res://tools/people/thin.gd")
 const LEVELS := 4
+## o que dobra com o corpo, em triângulos de longe e de muito longe: medido em várias poses (`thin.gd`)
+const BENDS := {"head": [330, 130], "arms": [96, 40], "top_tunic": [300, 120], "top_dress": [300, 120], "top": [280, 110], "pants": [150, 70], "boots": [84, 36], "shoes": [70, 30], "apron": [60, 24]}
 ## triângulos por peça: perto, médio e longe (médio e longe usam só parte dos vértices)
 const KEEP := {"head": [4700, 1300, 250], "eyes": [168, 48, 0], "teeth": [16, 0, 0], "ears": [420, 110, 24], "hands": [1100, 560, 70], "arms": [480, 180, 60],
 	"top_tunic": [2700, 820, 184], "top_dress": [3000, 860, 184], "top_tee": [1800, 560, 128], "top_shirt": [2500, 760, 168], "top_smock": [2300, 700, 160],
@@ -57,6 +60,15 @@ func _init() -> void:
 			if points[k - 1] > 0:
 				var from: PackedInt32Array = levels[k - 1] if k == LEVELS - 1 or String(piece.name) in ["ears", "hands"] else levels[k]
 				levels[k] = _fewer(p, from, points[k - 1], pairs)
+		for key in BENDS:
+			if String(piece.name).begins_with(key) and String(piece.name) != "boot_top":
+				var rest := PackedVector3Array()
+				for at_bone in info.rest:
+					rest.append(Vector3(at_bone[0], at_bone[1], at_bone[2]))
+				var thin := Thin.new(p, bones, weights, rest)
+				levels[2] = thin.run(levels[1], BENDS[key][0])
+				levels[3] = thin.run(levels[2], BENDS[key][1])
+				break
 		# só os vértices que o nível de perto usa
 		var use := PackedInt32Array(); use.resize(n); use.fill(-1)
 		var order := PackedInt32Array()

@@ -72,7 +72,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	var cloth := {} # o relevo da roupa de cima pronta: o cinto e a barba assentam nela, de qualquer volume e em qualquer nível
 	for name in names:
 		var m = Mold.pieces.get(name)
-		var level := 0 if String(name).begins_with("belt") and p_level == 1 else p_level # o cinto é barato, e simplificado ondula
+		var level := p_level - 1 if String(name).begins_with("belt") and p_level in [1, 2] else p_level # o cinto é barato, e simplificado ondula
 		if m == null:
 			continue
 		var count: int = m.n if level == 0 else (m.mid if level == 1 else m.far if level == 2 else m.last)
@@ -99,14 +99,19 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("top_"):
 			cloth = {"p": a, "ix": ix[0] + ix[1] + ix[2]}
+			cloth["over"] = a if level < 2 else _filled(a, ix[0])
 		elif not cloth.is_empty() and String(name).begins_with("belt"):
 			_snug(a, cloth.p, cloth.ix)
 		elif not cloth.is_empty() and (String(name).begins_with("beard_") or String(name).begins_with("hair_")):
-			_rest_on(a, cloth.p, j[3], 1.0)
-			_rest_on(a, cloth.p, j[3], -1.0)
+			_rest_on(a, cloth.over, j[3], 1.0)
+			_rest_on(a, cloth.over, j[3], -1.0)
 		elif name == "hands" and level > 1:
 			_curl(a, an, m.bone, m.weight, j)
 		if String(name).begins_with("hair_"):
+			if level > 1: # de longe os lados da cabeça e do cabelo são retos e se cruzam: o cabelo passa por fora
+				var crown: Vector3 = j[4] + Vector3(0, 0.105, -0.004)
+				for i in a.size():
+					a[i] = crown + (a[i] - crown) * (1.0 + (0.035 if level == 2 else 0.08) * smoothstep(-0.14, 0.0, a[i].y - crown.y))
 			for w in bands:
 				_flatten(w, a)
 		var base := p.size()
@@ -193,6 +198,18 @@ static func _between(value: PackedFloat32Array, at: PackedFloat32Array, f: float
 	var n := (k + 1) % TURNS if f >= at[k] else posmod(k - 1, TURNS)
 	var gap := fposmod(at[n] - at[k] if f >= at[k] else at[k] - at[n], TURNS)
 	return lerpf(value[k], value[n], clampf(absf(f - at[k]) / maxf(gap, 0.01), 0.0, 1.0))
+
+
+## Os vértices e mais uns pontos no meio de cada triângulo: na malha de longe eles ficam distantes, e o que está entre eles também cobre.
+static func _filled(a: PackedVector3Array, ix: PackedInt32Array) -> PackedVector3Array:
+	var out := a.duplicate()
+	for t in range(0, ix.size(), 3):
+		var u := a[ix[t]]; var v := a[ix[t + 1]]; var w := a[ix[t + 2]]
+		if maxf(maxf(u.y, v.y), w.y) > 1.2: # só o peito e a nuca
+			for i in 5:
+				for k in 5 - i:
+					out.append(u + (v - u) * (i / 4.0) + (w - u) * (k / 4.0))
+	return out
 
 
 const CELL := 0.03
@@ -415,7 +432,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
 		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
 			for i in a.size():
-				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0)
+				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 + [0.0, 0.0, 0.008, 0.026][level] if name.begins_with("apron") else 0.0)
 	if name.begins_with("pants") or name in ["boots", "shoes", "boot_top"]:
 		for side in [1.0, -1.0]:
 			var lost := _lost(form, "leg", side)
@@ -577,8 +594,6 @@ static func _lost(form: Dictionary, limb: String, side: float) -> float:
 
 
 ## O corpo, a roupa e o cabelo num desenho só.
-static var packed := 0 ## Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: posição, normal e UV em 16 bits, um quinto a menos por ponto
-
 static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for pair in [[built.body, body_mat]]:
@@ -592,6 +607,6 @@ static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 		var lods := {}
 		if s.tris[1].size() > 0: lods[ERR[0]] = s.tris[1]
 		if s.tris[2].size() > 0: lods[ERR[1]] = s.tris[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods, packed)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, pair[1])
 	return mesh
