@@ -8,6 +8,7 @@
 #   --project     integration (host/DB/e2e) ou longrunning (100 anos, golden hashes) — sempre pesados
 #   --no-build    não recompila (o verify.sh compila uma vez com build.sh e roda as suítes com --no-build)
 #   --no-century  pula os testes `Category=Century` (20 seeds × 100 anos), que o gate de lote deixa para o --full diário
+#   --filter @<arq> lê o padrão de um arquivo (a seleção do test-affected.sh passa do limite da linha de comando)
 #   --part <k/N>  só a parte k de N, dividida por duração (tests/weights/, #1329), e falha se o que rodou não é a parte inteira
 #   --list <arq>  não roda: grava em <arq> o nome inteiro de cada método que rodaria (é contra ela que o CI prova a divisão)
 #   --heavy       inclui os testes `Category=Heavy` (10 mil NPCs / 100x / sensor de 5 mil), que o longrunning pula por padrão
@@ -40,6 +41,8 @@ while [ $# -gt 0 ]; do case "$1" in
   --project) PROJECT="${2:?--project exige unit|integration|longrunning}"; shift;;
   *) echo "arg desconhecido: $1" >&2; exit 2;;
 esac; shift; done
+
+case "$FILTER" in @*) FILTER="$(cat "${FILTER#@}")";; esac
 
 case "$PROJECT" in
   unit) PROJ=tests/LivingWorld.Tests.Unit;;
@@ -95,7 +98,11 @@ fi
 
 ARGS=(-c Release --nologo)
 [ "$NOBUILD" = 1 ] && [ "$WATCH" = 0 ] && ARGS+=(--no-build)
-[ -n "$COMBINED" ] && ARGS+=(--filter "$COMBINED")
+if [ "${#COMBINED}" -gt 8000 ]; then # o Windows corta a linha de comando em 32 mil letras: filtro grande vai por arquivo
+  SETTINGS="$(mktemp -d)"; trap 'rm -rf "$SETTINGS" ${PARTDIR:+"$PARTDIR"}' EXIT
+  printf '<RunSettings><RunConfiguration><TestCaseFilter>%s</TestCaseFilter></RunConfiguration></RunSettings>' "$(printf '%s' "$COMBINED" | sed 's/&/\&amp;/g')" > "$SETTINGS/filter.runsettings"
+  ARGS+=(--settings "$SETTINGS/filter.runsettings")
+elif [ -n "$COMBINED" ]; then ARGS+=(--filter "$COMBINED"); fi
 # LW_TEST_TRX_DIR: grava um .trx por suíte (duração de cada teste), para cronometrar o gate.
 [ -n "${LW_TEST_TRX_DIR:-}" ] && ARGS+=(--logger "trx;LogFileName=$PROJECT-$MODE-$$.trx" --results-directory "$LW_TEST_TRX_DIR")
 if [ "$WATCH" = 1 ]; then

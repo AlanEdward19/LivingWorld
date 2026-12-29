@@ -20,6 +20,8 @@ ok "sem título reprova" "$(verdict - 2000 1000)" "1"
 ok "sem o projeto vazio reprova" "$(verdict 2000 - 1000)" "1"
 ok "a parte do jogo sai escrita" "$(open_verdict 2892 2070 1000)" "parte do jogo: 822 ms (alvo 1000 ms)"
 ok "mediana pula a abertura que falhou" "$(median 30 - 10 20)" "20"
+ok "o relógio não perde o zero à esquerda dos ms (date do Ubuntu 26.04)" \
+  "$(date() { case "$1" in *%3N) echo 1798493045163 ;; *) echo 1798493045016325188 ;; esac; }; now)" "1798493045016"
 
 # A rodada inteira, com um Godot falso: o vazio desenha na hora, o jogo demora LW_FAKE_S.
 T="$(mktemp -d "${TMPDIR:-/tmp}/lw-open-test.XXXXXX")"
