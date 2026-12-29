@@ -12,8 +12,9 @@ const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const UNIT := 1.5 ## metros por unidade do jogo
 
-const NEAR := 7.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
-const FAR := 9.0
+const NEAR := 3.5 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
+const FAR := 4.5
+const THIN := [7.0, 8.5] ## e da segunda para longe a leve (a cheia pesa perto de 0,9 MB na placa, a média 0,2 e a leve 0,1)
 
 static var on := OS.get_environment("LW_GENTE_NOVA") == "1" ## #1188: desligado até o dono aprovar as fotos
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
@@ -123,7 +124,7 @@ func _mute(node: Node) -> void:
 
 
 func _process(_dt: float) -> void:
-	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
+	if _job >= 0 and WorkerThreadPool.is_task_completed(_job) and _my_turn():
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
 		var ready := _next
@@ -133,6 +134,17 @@ func _process(_dt: float) -> void:
 		follow()
 	if _job < 0 and not _late:
 		set_process(false)
+
+
+## Um envio por vez para a placa, com folga para o anterior terminar: juntos, cada um abria a sua memória de envio, e ela não encolhe.
+const REST := 4 ## quadros
+static var _sent_at := -REST
+static func _my_turn() -> bool:
+	var frame := Engine.get_process_frames()
+	if frame - _sent_at < REST:
+		return false
+	_sent_at = frame
+	return Figure.warm()
 
 
 func _exit_tree() -> void:
@@ -147,11 +159,22 @@ func check() -> void:
 	if cam == null or _job >= 0:
 		return
 	var far: float = cam.global_position.distance_to(a.global_position)
-	_pace = 0 if far < NEAR else 33 if far < 16.0 else 66 if far < 30.0 else 120
-	var want := 0 if far < NEAR else (1 if far > FAR else maxi(level, 0))
+	_pace = 0 if far < 7.0 else 33 if far < 16.0 else 66 if far < 30.0 else 120
+	var want := level_for(far, level)
 	if want != level or due:
 		due = false
 		refit(want)
+
+
+## A malha pela distância, com folga na volta: quem fica na divisa não troca a cada passo.
+static func level_for(far: float, now: int) -> int:
+	if far < NEAR:
+		return 0
+	if far < FAR and now == 0:
+		return 0
+	if far > THIN[1] or (far > THIN[0] and now == 2):
+		return 2
+	return 1
 
 var due := false
 var _pace := 0 ## milissegundos entre uma pose e a outra, pela distância

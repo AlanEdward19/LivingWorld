@@ -81,6 +81,17 @@ static func of(data: Dictionary) -> Dictionary:
 			["eye_open", "eye_open"], ["eye_deep", "eye_deep"], ["hood", "lid"], ["brow_h", "brow_high"], ["brow_a", "brow_tilt"], ["asym", "crooked"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
 			["eye_big", "eye_big"], ["eye_sep", "eye_apart"], ["eye_tilt", "eye_tilt"], ["lip", "lips"], ["mouth_w", "mouth"], ["brow", "brow"], ["forehead", "forehead"], ["ear", "ear"], ["skull_w", "skull"]]:
 		put.call(pair[0], off(f, pair[1]) * soft_face * (g if pair[0] in ["jaw", "chin", "chin_w", "chin_l", "long", "nose_l", "nose_out", "nose_hump", "nose_tip", "brow", "eye_deep", "hood"] else 1.0) + float(sp.get(pair[1], 0.0)))
+	# maçã larga com queixo e mandíbula estreitos ao mesmo tempo afinam o rosto até virar cunha: os dois juntos têm um limite
+	var pinch := maxf(-float(t.get("jaw", 0.0)), 0.0) + maxf(-float(t.get("chin_w", 0.0)), 0.0)
+	var most := 1.15 - 0.85 * maxf(float(t.get("cheek", 0.0)), 0.0)
+	if pinch > most:
+		for key in ["jaw", "chin_w"]:
+			if float(t.get(key, 0.0)) < 0.0:
+				t[key] = float(t[key]) * most / pinch
+	if float(t.get("cheek", 0.0)) > 0.4 and float(t.get("cheekfat", 0.0)) < -0.15: # e o vão sob a maçã não cava até o osso
+		t["cheekfat"] = -0.15
+	if float(t.get("neck", 0.0)) < -0.04 and age > 12.0:
+		t["neck"] = lerpf(-0.04, float(t["neck"]), 0.35)
 	put.call("ear_point", float(sp.get("ear_point", 0.0)))
 	# medidas: a cabeça e a perna de cada idade; a raça multiplica
 	var heads := at(HEADS, age) * pow(tall / at(TALL_F if female else TALL_M, age), 0.45) / float(sp.get("head", 1.0))
@@ -99,14 +110,18 @@ static func of(data: Dictionary) -> Dictionary:
 	var hue := func(key: String, base: String) -> Color: return colors.get(key, Color(base))
 	var skin: Color = data.get("skin", Color("d9a680"))
 	var hair: Color = data.get("hair", Color("3a261a"))
-	hair.v *= 1.0 - 0.36 * smoothstep(0.55, 0.80, hair.s) * smoothstep(0.62, 0.85, hair.v) # ruivo é cobre, não laranja vivo
 	var grey := float(data.get("grey", soft(38.0, 72.0, age)))
+	var red := smoothstep(0.085, 0.045, hair.h if hair.h < 0.5 else 0.0) * smoothstep(0.50, 0.72, hair.s) * smoothstep(0.35, 0.60, hair.v) # ruivo é cobre, não vermelho vivo
+	hair = Color.from_hsv(lerpf(hair.h if hair.h < 0.5 else 0.0, 0.056, red), lerpf(hair.s, minf(hair.s, 0.64), red), hair.v * (1.0 - 0.36 * red))
+	if grey > 0.0 and hair.s > 0.2: # o ruivo e o castanho clareiam para areia antes do branco, nunca para rosa
+		hair.h = lerpf(hair.h, maxf(hair.h, 0.095), smoothstep(0.0, 0.45, grey))
+		hair.s *= 1.0 - 0.35 * grey
 	return {"age": age, "female": female, "traits": t, "size": size, "rest": {"smile": 0.10 + 0.34 * off(f, "rest_smile") * soft_face + 0.12 * child, "brow": 0.45 * off(f, "rest_brow") * soft_face + 0.25 * baby, "lid": 0.24 * off(f, "rest_lid") - 0.10 * young, "frown": 0.20 * maxf(off(f, "rest_frown"), 0.0), "sad": 0.30 * maxf(-off(f, "rest_frown"), 0.0)},
 		"stoop": 0.05 + 0.14 * aged + 0.38 * old * (0.4 + 1.2 * float(b.get("stoop", 0.5))) + (0.10 if float(b.get("stoop", 0.5)) > 0.75 else 0.0),
 		"top": top, "hem": float(wear.get("hem", 0.0)), "sleeve": float(wear.get("sleeve", 2.0)), "boots": boots, "apron": bool(wear.get("apron", false)),
 		"belt": bool(wear.get("belt", true)), "hat": String(wear.get("hat", "")), "cut": String(data.get("cut", "short")), "beard": "" if kid else ("long" if float(data.get("beard", 0.0)) > 0.85 else ("full" if float(data.get("beard", 0.0)) > 0.6 else "")), "baby": baby, "infant": age < 1.0, "child": child, "old": old,
 		"wounds": data.get("wounds", []), "missing": data.get("missing", []),
-		"paint": {"skin_tone": _rgba(skin, clampf(aged * 0.9 + 0.1, 0.0, 1.0)), "hair_tone": _rgba(hair.lerp(Color("d3d0ca"), grey * 0.92), grey),
+		"paint": {"skin_tone": _rgba(skin, clampf(aged * 0.9 + 0.1, 0.0, 1.0)), "hair_tone": _rgba(hair.lerp(Color("d8cfc0"), grey * 0.92), grey),
 			"top_tone": _rgba(hue.call("top", "8c8262"), float(wear.get("dirt", 0.15))), "pants_tone": _rgba(hue.call("pants", "5a5346"), float(wear.get("worn", 0.2))),
 			"shoe_tone": _rgba(hue.call("shoe", "4a3626"), 0.0), "leather_tone": _rgba(hue.call("leather", "4e3a2a"), 0.0), "apron_tone": _rgba(hue.call("apron", "cfc4ac"), 0.0),
 			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), 0.0), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), 0.0),

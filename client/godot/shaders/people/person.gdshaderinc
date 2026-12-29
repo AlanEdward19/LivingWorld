@@ -45,9 +45,11 @@ void fragment() {
 	float light = dot(skin_tone.rgb, vec3(0.3, 0.59, 0.11));
 	vec3 flush = skin_tone.rgb * vec3(1.02, 0.66, 0.60);
 	vec3 shade = skin_tone.rgb * vec3(0.62, 0.42, 0.36);
-	float glow = 0.0;
+	float glow = 0.0, deep = 0.0;
 	if (part <= 1) {
 		glow = 1.0;
+		deep = 1.0 - smoothstep(0.03, 0.15, light); // pele escura: o vão e a sombra pintados não podem apagar os traços
+		c *= 1.0 + 0.22 * deep;
 		c = mix(c, c * vec3(1.03, 0.90, 0.86), clamp(1.0 - gap, 0.0, 1.0) * 1.2); // a sombra na pele é quente
 		if (part == 1) {
 			vec4 a = texture(face_paint, UV);
@@ -65,9 +67,9 @@ void fragment() {
 			float scalp = smoothstep(line - 0.14, line + 0.20, a.a) * (1.0 - smoothstep(0.6, 0.9, marks2.z));
 			c = mix(c, hair_tone.rgb * 0.72, scalp * 0.93);
 			float stub = smoothstep(1.02 - marks.w * 0.95, 1.30 - marks.w * 0.70, a.b + 0.18 * marks.w);
-			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb, 0.75), stub * min(marks.w * 2.6, 0.92));
+			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb * mix(vec3(1.0), vec3(0.95, 0.82, 0.68), hair_tone.a), 0.75), stub * min(marks.w * 2.6, 0.92));
 			float br = smoothstep(0.90 - marks2.x * 0.72, 1.28 - marks2.x * 0.55, a.g);
-			c = mix(c, hair_tone.rgb * 0.85, br * 0.90);
+			c = mix(c, hair_tone.rgb * mix(vec3(0.85), vec3(0.80, 0.70, 0.60), hair_tone.a) * (0.62 + 0.38 * smoothstep(0.0, 0.30, light)), br * 0.90); // a branca é quente: fria, parecia azul na pele
 			rough = mix(rough, 0.72, max(scalp, max(stub, br)));
 			c = mix(c, vec3(0.065, 0.040, 0.034), b.a * 0.90);
 			if (scar.z != 0.0 && side * scar.z > 0.0) {
@@ -152,7 +154,9 @@ void fragment() {
 			n = bent(n, VERTEX, uv, vec2(0.0, smoothstep(0.75, 1.0, s) * 0.7 - 0.12));
 		}
 	}
-	if (!FRONT_FACING) { gap *= part == 14 ? 0.62 : 0.30; } // o avesso do pano, pela boca da barra e do punho
+	if (!FRONT_FACING) { gap *= part == 14 ? 0.62 : mix(0.30, 0.75, smoothstep(0.6, 0.9, gap)); } // o avesso do pano, pela boca da barra e do punho
+	gap = mix(gap, 1.0, deep * 0.55);
+	spec += 0.14 * deep; // o contorno aparece no brilho do céu
 	ALBEDO = c * mix(0.34, 1.0, gap); // o vão escurece mesmo com a luz de frente
 	AO = mix(1.0, gap, 0.8);
 	AO_LIGHT_AFFECT = 0.15;

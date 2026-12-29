@@ -18,12 +18,23 @@ var aids: Aids
 var level := 0
 
 
+const PAINTS := ["face_paint", "face_age", "face_bump", "cloth_folds", "cloth_weave"]
+static var _paints: Array = [] ## guardadas: a primeira pessoa as encontra prontas
+
+## Põe uma pintura por vez na placa; verdade quando estão todas. De uma vez, a memória de envio crescia o tamanho delas e não encolhia mais.
+static func warm() -> bool:
+	if _paints.size() < PAINTS.size():
+		_paints.append(_texture(PAINTS[_paints.size()]))
+		return false
+	return true
+
+
 static func body_material(glow := false) -> ShaderMaterial:
 	if _body_mat == null or _glow != glow:
 		_glow = glow
 		_body_mat = ShaderMaterial.new()
 		_body_mat.shader = load("res://shaders/people/person_glow.gdshader" if glow else "res://shaders/people/person.gdshader")
-		for t in ["face_paint", "face_age", "face_bump", "cloth_folds", "cloth_weave"]:
+		for t in PAINTS:
 			_body_mat.set_shader_parameter(t, _texture(t))
 	return _body_mat
 

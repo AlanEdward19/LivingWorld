@@ -138,6 +138,11 @@ SHEETS += [sheet('maos_corpo', 420, 600, [dict(h, cam=.75) for h in HANDS], fram
 STREET = [npc(dict(sex='Female' if i % 2 else 'Male', age=20 + i * 7 % 50, height_cm=0), street=True, id=2100 + i * 37) for i in range(18)]
 SHEETS += [sheet('rua_rosto', 330, 400, STREET, view='face', zoom=1.75, cam=.45, cols=9), sheet('rua', 330, 640, STREET, frame=2.05, cols=9)]
 SHEETS += [sheet('golpe', 330, 500, [dict(grabs(d, k, t=1.2 + i * .45, yaw=y), new=False) for d in (TWELVE[5], SIX[2]) for k in ('hoe', 'axe') for i, y in enumerate((0, 1.6, 3.1, -1.6, 2.4, -2.4))], frame=2.2, cols=12)]
+NAPE = [dict(data=dict(TWELVE[i], cut=c, wear=dict(TWELVE[i]['wear'], hat=h)), cam=k) for i, c, h, k in ((0, 'short', 'straw', 2.2), (0, 'short', 'straw', 3.1), (2, 'crop', 'straw', 2.4), (10, 'messy', 'straw', 2.4), (4, 'swept', 'straw', 2.4),
+    (6, 'curly', 'straw', 2.4), (4, 'tuft', 'straw', 2.4), (9, 'bob', 'straw', 2.4), (1, 'bun', 'straw', 2.4), (0, 'short', 'felt', 2.4), (10, 'messy', 'felt', 3.1), (2, 'crop', 'felt', 1.6))]
+SHEETS += [sheet('nuca', 330, 400, NAPE, view='face', zoom=1.9, cols=6), sheet('ruivos', 330, 400, [dict(data=dict(TWELVE[i], hair=h, grey=g, beard=.45 if i in (0, 10) else 0)) for i, h, g in
+    ((0, '#c8502a', 0), (7, '#e0582c', 0), (10, '#a83a20', .2), (9, '#c8502a', .4), (10, '#d8552c', .6), (11, '#c8502a', .8))], view='face', zoom=1.8, cam=.45)]
+SHEETS += [sheet('escura', 330, 400, [dict(data=dict(d, skin=c, wear=dict(d['wear'], hat='straw')), cam=k) for c in ('#4e2f1f', '#7a4b30') for d, k in ((TWELVE[3], -1.1), (TWELVE[6], -1.1), (TWELVE[2], .45))], view='face', zoom=1.8, cols=6)]
 if __name__ == '__main__':
     want = sys.argv[2].split(',') if len(sys.argv) > 2 else None
     json.dump(dict(sheets=[s for s in SHEETS if not want or s['name'] in want]), open(sys.argv[1], 'w'))

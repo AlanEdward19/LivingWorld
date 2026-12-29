@@ -24,6 +24,11 @@ def save(path, *ch, mode=None):
     Image.fromarray((im * 255 + .5).astype(np.uint8)).save(path)
 
 
+def low(h):
+    """metade da altura: 512x512 no rosto. Cada pintura passa por uma memória de envio do tamanho dela sem compressão, que a placa não devolve"""
+    return h.reshape(h.shape[0] // 2, 2, -1).mean(1)
+
+
 def height_grad(h, k):
     gx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * .5
     gy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * .5
@@ -97,7 +102,7 @@ def face(out):
     sc = np.minimum(np.where(z > .05, np.maximum(front, (zl - z) * 1.0), 1.), y - .10 - .12 * ss(-.2, .02, z))
     sf = strands(x, y, np.full_like(x, np.pi / 2) - 1.2 * x, 24, 31, 8)
     scalp = np.clip(.5 + sc * 5.0 + (sf - .5) * .22 * np.exp(-(sc / .05) ** 2), 0, 1)
-    save(f'{out}/face_paint.png', np.clip(lip * .8 + seam * .0, 0, 1), brow, beard, scalp)
+    save(f'{out}/face_paint.png', *map(low, (np.clip(lip * .8 + seam * .0, 0, 1), brow, beard, scalp)))
     # marcas da idade
     wr = np.zeros_like(x)
     def line(dist, wdt, on): return np.exp(-(dist / wdt) ** 2) * on
@@ -129,12 +134,12 @@ def face(out):
     cr = np.exp(-((row - R['crease']) / .30) ** 2) * ss(1.15, .8, np.abs(s)) * .42
     lash = np.maximum(np.maximum(lash, lowl), cr)
     nostril = np.exp(-((x - .024) / .013) ** 2 - ((y - h.nb - .000) / .010) ** 2) * (z > .3) * .85
-    save(f'{out}/face_age.png', wr, fre, bl, np.maximum(np.maximum(lash, seam * .95), nostril))
+    save(f'{out}/face_age.png', *map(low, (wr, fre, bl, np.maximum(np.maximum(lash, seam * .95), nostril))))
     # relevo: rugas (idade) e poros
     gx, gy = height_grad(-wr, 1.6)
     po = noise(W, HT, (170, 340), 41) * .6 + noise(W, HT, (80, 160), 42) * .5
     px, py = height_grad(po, .30)
-    save(f'{out}/face_bump.png', gx, gy, px, py)
+    save(f'{out}/face_bump.png', *map(low, (gx, gy, px, py)))
 
 
 def cloth(out):
@@ -159,7 +164,8 @@ def cloth(out):
         for _ in range(r): h = (h + np.roll(h, 1, 0) + np.roll(h, -1, 0) + np.roll(h, 1, 1) + np.roll(h, -1, 1)) / 5
         return h
     v, cr = blur(v, 5), blur(cr, 26)
-    save(f'{out}/cloth_folds.png', *height_grad(v, 9.), *height_grad(cr, 5.))
+    half = lambda h: h.reshape(n // 2, 2, n // 2, 2).mean((1, 3))  # é tudo macio: a metade do lado mostra o mesmo com um quarto da memória
+    save(f'{out}/cloth_folds.png', *map(half, height_grad(v, 9.)), *map(half, height_grad(cr, 5.)))
     n = 256
     y, x = np.mgrid[0:n, 0:n].astype(F) / n
     k = 32

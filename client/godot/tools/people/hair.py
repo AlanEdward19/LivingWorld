@@ -117,7 +117,7 @@ def flat_normals(P, ring):
 
 class Hair(Part):
     """cabelo esculpido: uma folha contínua que veste o couro no rumo do penteado e, por cima, mechas largas de ponta fina. Sem transparência."""
-    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'brow', 'ear', 'face_w')]
+    traits = [t for t in FACE if t in ('masc', 'fem', 'child', 'baby', 'aged', 'forehead', 'skull_w', 'brow', 'ear', 'face_w', 'neck')]
     def __init__(q, name): q.style, q.name = name, 'hair_' + name
     def paths(q):
         """as colunas: de onde o fio parte até o fim do couro. Devolve pontos no couro [C, R, 3], o fim de cada uma e a volta fechada ou não"""
@@ -204,6 +204,13 @@ class Hair(Part):
             f = P.reshape(-1, 3); a = 26. if q.style == 'afro' else 17.
             m = np.sin(f[:, 0] * a + 1.3 * np.sin(f[:, 1] * a * .7)) * np.sin(f[:, 1] * a + 1.1 * np.sin(f[:, 2] * a * .8)) + .6 * np.sin(f[:, 2] * a * 1.1 + 2 * np.sin(f[:, 0] * a * .5))
             P = P + G * (s['lump'] * m.reshape(C, R) * edge)[..., None]
+        # no côncavo da nuca o volume empurra uma linha por cima da outra e a folha dobrava, um traço preto atravessado: ela alisa e só desce
+        low = ss(-.12, -.28, z[:, 1:-1]) * ss(.50, .36, y[:, 1:-1])
+        for _ in range(6): P[:, 1:-1] = P[:, 1:-1] * (1 - .6 * low[..., None]) + (P[:, :-2] + P[:, 2:]) * .5 * (.6 * low[..., None])
+        for r in range(1, R):
+            step = B_[:, r] - B_[:, r - 1]; got = P[:, r] - P[:, r - 1]
+            short = np.maximum(.35 - (got * step).sum(-1) / np.maximum((step * step).sum(-1), 1e-9), 0) * ss(-.10, -.20, z[:, r]) * ss(.55, .45, y[:, r])
+            P[:, r] += step * short[:, None]
         q.R = R
         if falls.any():
             K = 5 if max(s['fall']) < .3 else 8 if max(s['fall']) < .7 else 11
@@ -310,7 +317,7 @@ class Hair(Part):
                 Q.append(got[0][0] * (1 - f) + got[1][0] * f); M.append(got[0][1] * (1 - f) + got[1][1] * f)
             Q, M = np.array(Q), unit(np.array(M))
             dist = skull(Q.astype(F)).astype(float)
-            Q = Q + M * np.maximum(.008 - dist, 0)[:, None]
+            Q = Q + M * np.maximum(.008 + .006 * ss(.6, 1., t) - dist, 0)[:, None]
             rise = s['high'] * rs.uniform(.6, 1.2) * np.sin(np.pi * np.clip(t * .82 + .06, 0, 1)) ** .7
             wd = s['wide'] * rs.uniform(.7, 1.2) * np.interp(t, [0, .2, .55, .85, 1], [.25, .85, 1., .72, .14]) * .5
             Tn = unit(np.gradient(Q, axis=0)); S = unit(np.cross(Tn, M))
@@ -325,7 +332,9 @@ class Hair(Part):
             a0, a1, b0, b1 = i.ravel(), i.ravel() + 1, i.ravel() + 3, i.ravel() + 4
             tr = np.concatenate([np.stack([a0, b0, b1], -1), np.stack([a0, b1, a1], -1)])
             g = np.stack([.80 + 0 * t, np.interp(t, [0, .3, 1], [.84, 1, 1]), .80 + 0 * t], 1).ravel()
-            out.append((p, nn, uv, tr, g, float(np.clip(.5 + rs.normal(0, .16), .1, .9))))
+            tone = float(np.clip(.5 + rs.normal(0, .16), .1, .9))
+            if not curly and min((Tn[1:] * Tn[:-1]).sum(-1).min(), (S[1:] * S[:-1]).sum(-1).min()) < .45: continue  # a mecha que dobra de repente na nuca virava um espeto atravessado
+            out.append((p, nn, uv, tr, g, tone))
         return out
     def skin(q, p):
         A = H0.sheet()[5:]

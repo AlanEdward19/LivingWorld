@@ -47,7 +47,7 @@ class Head:
         zz = np.where(z > 0, z / zf, z / .24)
         n = 2.12
         k = ((ax / W) ** n + np.abs(zz) ** n) ** (1 / n)
-        face = np.maximum((k - 1) * np.minimum(W, zf) * .9, np.maximum(-.022 - y, y - .80))
+        face = np.maximum(smax((k - 1) * np.minimum(W, zf) * .9, y - .82, .24), -.022 - y)  # o alto do rosto some no crânio sem vinco na testa
         d = smin(d, face, .10)
         front = ss(.0, .16, z)
         def g(x0, y0, sx, sy): return np.exp(-((ax - x0) / sx) ** 2 - ((y - y0) / sy) ** 2) * front

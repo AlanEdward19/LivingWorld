@@ -101,3 +101,18 @@ func test_strangers_do_not_share_a_face() -> void:
 			for i in faces[a].size():
 				apart += 1 if absf(faces[a][i] - faces[b][i]) > 0.25 else 0
 			check(apart >= 5, "%d e %d só diferem em %d traços" % [a, b, apart])
+
+
+func test_far_people_use_lighter_meshes_without_flicker() -> void:
+	var Skin := load("res://Scenes/people/person_skin.gd")
+	check(Skin.level_for(2.0, -1) == 0 and Skin.level_for(6.0, 0) == 1 and Skin.level_for(25.0, 1) == 2, "perto a cheia, depois a média, longe a leve")
+	check(Skin.level_for(4.0, 0) == 0 and Skin.level_for(4.0, 1) == 1, "na divisa fica com a que tem")
+	check(Skin.level_for(8.0, 1) == 1 and Skin.level_for(8.0, 2) == 2, "na outra divisa também")
+
+
+func test_red_hair_ages_to_sand_and_white_never_to_pink() -> void:
+	for red: Color in [Color("b5482a"), Color("d8552c"), Color("c03a20")]:
+		for step in 11:
+			var c: Color = load("res://Scenes/people/person_form.gd").of({"hair": red, "grey": step / 10.0}).paint.hair_tone
+			check(c.h > 0.045 and c.h < 0.16, "matiz %.3f com %d0%% de brancos" % [c.h, step])
+			check(c.s < 0.72, "o ruivo não é vermelho vivo: %.2f" % c.s)

@@ -154,16 +154,24 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 					d.x *= room / out; d.z *= room / out
 				d.y = minf(d.y, line + 0.01)
 				a[i] = c + d
+	var bulk := clampf(0.8 * float(form.traits.get("muscle", 0.0)) + 0.5 * maxf(float(form.traits.get("neck", 0.0)), 0.0), 0.0, 1.0)
 	if name == "head": # o colo por baixo do pano recua um pouco: nada de pele furando a gola
 		for i in a.size():
+			if bulk > 0.0: # o músculo do ombro de quem é forte sobe pelo lado do pescoço: do lado de fora ele fica sob a gola
+				a[i].y -= 0.030 * bulk * smoothstep(0.052, 0.088, Vector2(a[i].x, minf(a[i].z - j[3].z, 0.0)).length()) * smoothstep(j[3].y + 0.075, j[3].y + 0.035, a[i].y)
 			var edge: float = j[3].y - lerpf(0.004, 0.030, smoothstep(-0.02, 0.03, a[i].z - j[3].z))
 			var under := smoothstep(edge, edge - 0.034, a[i].y)
 			if under > 0.0:
 				a[i].x *= 1.0 - (0.09 + 0.08 * float(form.baby)) * under
 				a[i].z = j[3].z + (a[i].z - j[3].z) * (1.0 - (0.12 + 0.08 * float(form.baby)) * under)
 	var is_top := name.begins_with("top_") or name.begins_with("trim_")
+	if bulk > 0.0 and name.begins_with("trim_"): # e o cordão da gola engrossa com ele, para cobrir a beira do pano
+		for i in a.size():
+			if a[i].y > j[3].y - 0.06 and absf(a[i].x) < 0.13:
+				a[i] += an[i].normalized() * 0.0035 * bulk
 	if is_top: # a gola encosta no pescoço de quem é largo ou curvado, em vez de abrir atrás
 		var tight := 0.13 + 0.30 * float(form.stoop) + 0.45 * maxf(float(form.size.wide) / float(form.size.head) - 1.0, 0.0)
+		tight *= 1.0 - 0.75 * bulk
 		for i in a.size():
 			var up := smoothstep(j[3].y - 0.034, j[3].y - 0.004, a[i].y)
 			if up > 0.0 and absf(a[i].x) < 0.12:
@@ -410,6 +418,6 @@ static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 		var lods := {}
 		if s.tris[1].size() > 0: lods[ERR[0]] = s.tris[1]
 		if s.tris[2].size() > 0: lods[ERR[1]] = s.tris[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) # 32 bytes por ponto em vez de 44
 		mesh.surface_set_material(mesh.get_surface_count() - 1, pair[1])
 	return mesh
