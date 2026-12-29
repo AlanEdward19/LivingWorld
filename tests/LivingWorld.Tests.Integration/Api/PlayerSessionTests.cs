@@ -23,7 +23,8 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
 
     private WorldState World() => _factory.Services.GetRequiredService<WorldHost>().Current;
 
-    private long FreeNpc() => World().Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null).Id.Value;
+    /// <summary>O mundo é o mesmo para a classe toda: quem o teste do golpe derrubou (#1383) ainda pode estar no chão, e caído não atende.</summary>
+    private long FreeNpc() => World().Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Combat?.Thrown is null).Id.Value;
 
     private async Task<(HttpClient Client, SessionResponse Session)> Session()
     {
