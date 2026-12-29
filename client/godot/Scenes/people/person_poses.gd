@@ -60,6 +60,9 @@ static func armpit(r: Rig, s: float) -> Vector3:
 ## Fecha os dedos: 0 = solta, 1 = punho em volta de um cabo.
 static func grip(r: Rig, hand: int, k: float) -> void:
 	var s := 1.0 if hand == Rig.HAND_L else -1.0
+	if r.fist[0 if s > 0.0 else 1] == k:
+		return
+	r.fist[0 if s > 0.0 else 1] = k
 	r.rot[hand + 1] = e(0, 0, -1.15 * k * s)
 	r.rot[hand + 2] = e(0, 0, -1.25 * k * s)
 	r.rot[hand + 3] = e(0.15 * k, 0.5 * k * s, -0.65 * k * s)

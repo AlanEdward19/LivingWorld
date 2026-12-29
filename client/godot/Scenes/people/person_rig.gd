@@ -11,6 +11,7 @@ enum {PELVIS, WAIST, CHEST, NECK, HEAD, CLAV_L, CLAV_R, ARM_L, FORE_L, HAND_L, F
 const SMALL := [false, false, false, false, false, false, false, false, false, false, true, true, true, false, false, false, true, true, true, false, false, false, false, false, false]
 
 var rot: Array[Basis] = [] ## a pose: rotação de cada osso no do pai (braço em zero = caído reto)
+var fist := [-1.0, -1.0] ## quanto cada mão (esquerda, direita) já está fechada em `rot` (`Poses.grip`)
 var hip := Vector3.ZERO ## quanto o quadril sai do lugar de pé (metros)
 var calm := {"smile": 0.0, "brow": 0.0, "lid": 0.0, "frown": 0.0, "sad": 0.0} ## o ar de repouso desta pessoa: soma-se a qualquer expressão
 var face := {"blink": 0.0, "jaw": 0.0, "smile": 0.0, "brow": 0.0, "frown": 0.0, "gaze": Vector2.ZERO}
@@ -25,6 +26,9 @@ var ankle := 0.08
 var _off: PackedVector3Array = []
 var _bind: PackedVector3Array = []
 var _scale: Array[Basis] = [] ## escala do osso já no desenho do molde
+var _fit: Array[Transform3D] = [] ## do molde ao osso: a escala dele e o lugar de onde ele sai
+var _mask: Array[Transform3D] = [] ## os ossos do rosto na cabeça, com a expressão `_look`
+var _look: Array = []
 var _skel := RID()
 var coarse := false ## malha de longe: rosto e dedos não têm osso próprio
 var _rest: Array[Basis] = [] ## por osso, o giro que desfaz o repouso até o filho (`_aim`)
@@ -32,6 +36,7 @@ var _rest: Array[Basis] = [] ## por osso, o giro que desfaz o repouso até o fil
 
 func setup(size: Dictionary, joints: PackedVector3Array) -> void:
 	_bind = joints
+	fist = [-1.0, -1.0]
 	rot.clear(); turn.clear(); _scale.clear()
 	at.resize(COUNT); _off.resize(COUNT)
 	ankle = 0.084 * float(size.foot)
@@ -59,6 +64,10 @@ func setup(size: Dictionary, joints: PackedVector3Array) -> void:
 		var up: int = PARENT[i]
 		if up >= 0: # o lugar no osso do pai, com a escala dele
 			_off[i] = _scale[up] * (joints[i] - joints[up]) * (float(size.get("neck", 1.0)) if i == HEAD else 1.0)
+	_look = []
+	_fit.clear()
+	for i in COUNT:
+		_fit.append(Transform3D(_scale[i], -(_scale[i] * joints[i])))
 	_rest.clear()
 	for i in COUNT:
 		var ry := -_off[i].normalized()
@@ -91,9 +100,24 @@ func free_skeleton() -> void:
 
 
 func reset() -> void:
+	fist = [-1.0, -1.0]
 	for i in COUNT:
 		rot[i] = Basis.IDENTITY
 	hip = Vector3.ZERO
+
+
+## Só o tronco, a cabeça e a raiz dos braços, sem mandar nada à placa: é do que os membros precisam para achar o lugar deles.
+func trunk() -> void:
+	var g := rot[PELVIS]
+	turn[PELVIS] = g
+	at[PELVIS] = Vector3(0, hip_y, 0) + hip + _scale[PELVIS] * (_bind[PELVIS] - Vector3(0, 0.915, 0))
+	for i in range(1, ARM_L):
+		var up: int = PARENT[i]
+		g = turn[up]
+		turn[i] = g * rot[i]
+		at[i] = at[up] + g * _off[i]
+	at[ARM_L] = at[CLAV_L] + turn[CLAV_L] * _off[ARM_L]
+	at[ARM_R] = at[CLAV_R] + turn[CLAV_R] * _off[ARM_R]
 
 
 ## Leva a pose aos ossos. `with_face` falso poupa as contas do rosto (de longe ele não muda).
@@ -109,22 +133,25 @@ func apply(with_face := true) -> void:
 	for i in JAW:
 		if coarse and SMALL[i]:
 			continue
-		var b := turn[i] * _scale[i]
-		RenderingServer.skeleton_bone_set_transform(_skel, i, Transform3D(b, at[i] - b * _bind[i]))
-	var g := turn[HEAD]
+		RenderingServer.skeleton_bone_set_transform(_skel, i, Transform3D(turn[i], at[i]) * _fit[i])
 	if with_face and not coarse:
-		_face(g)
+		var now := [face.blink, face.jaw, face.smile, face.brow, face.frown, face.get("sad", 0.0), face.gaze]
+		if now != _look: # a conta do rosto só quando ele muda; no resto do tempo ele só vai com a cabeça
+			_look = now
+			_face()
+		var head := Transform3D(turn[HEAD], at[HEAD])
+		for i in range(JAW, COUNT):
+			RenderingServer.skeleton_bone_set_transform(_skel, i, head * _mask[i - JAW])
 
 
-func _send(i: int, b: Basis) -> void:
-	RenderingServer.skeleton_bone_set_transform(_skel, i, Transform3D(b, at[i] - b * _bind[i]))
+## O osso `i` do rosto, no referencial da cabeça.
+func _put(i: int, b: Basis, move := Vector3.ZERO) -> void:
+	_mask[i - JAW] = Transform3D(b, _off[i] + move) * _fit[i]
 
 
-func _face(g: Basis) -> void:
-	var hs := _scale[HEAD]
-	for i in range(JAW, COUNT):
-		at[i] = at[HEAD] + g * _off[i]
-	_send(JAW, g * Basis(Vector3.RIGHT, 0.30 * float(face.jaw)) * hs)
+func _face() -> void:
+	_mask.resize(COUNT - JAW)
+	_put(JAW, Basis(Vector3.RIGHT, 0.30 * float(face.jaw)))
 	var gaze: Vector2 = face.gaze
 	var smile := clampf(float(face.smile) + float(calm.smile) * (1.0 - absf(float(face.smile))), -1.0, 1.0)
 	var frown := maxf(float(face.frown), float(calm.frown))
@@ -133,20 +160,18 @@ func _face(g: Basis) -> void:
 	var look := Basis.from_euler(Vector3(-gaze.y, gaze.x, 0))
 	var shut := clampf(float(face.blink) + float(calm.lid) * (1.0 - float(face.blink)) + 0.22 * maxf(smile, 0.0) - 0.35 * gaze.y, -0.25, 1.0)
 	for i in [LID_L, LID_R]:
-		_send(i, g * Basis(Vector3.RIGHT, 0.86 * shut) * hs)
+		_put(i, Basis(Vector3.RIGHT, 0.86 * shut))
 	for i in [EYE_L, EYE_R]:
-		_send(i, g * look * hs)
-	var k := hs.x.x * 0.232
+		_put(i, look)
+	var k := _scale[HEAD].x.x * 0.232
 	for i in [BROW_L, BROW_R]:
 		var s := 1.0 if i == BROW_L else -1.0
-		at[i] += g * Vector3(-0.020 * frown * s, 0.050 * lift - 0.030 * frown, 0.0) * k
 		# a ponta de dentro sobe na tristeza e desce na raiva
-		_send(i, g * Basis(Vector3.BACK, s * (0.42 * frown - 0.50 * sad)) * hs)
+		_put(i, Basis(Vector3.BACK, s * (0.42 * frown - 0.50 * sad)), Vector3(-0.020 * frown * s, 0.050 * lift - 0.030 * frown, 0.0) * k)
 	for i in [LIP_L, LIP_R]:
 		var s := 1.0 if i == LIP_L else -1.0
 		var v := smile
-		at[i] += g * Vector3(0.022 * maxf(v, 0.0) * s, (0.044 if v > 0.0 else 0.026) * v, -0.010 * absf(v)) * k
-		_send(i, g * hs)
+		_put(i, Basis.IDENTITY, Vector3(0.022 * maxf(v, 0.0) * s, (0.044 if v > 0.0 else 0.026) * v, -0.010 * absf(v)) * k)
 
 
 ## Dobra um membro de dois ossos até `to` (metros, referencial da pessoa); `pole` diz para onde a junta aponta.
@@ -154,8 +179,9 @@ func reach(root: int, to: Vector3, pole: Vector3) -> void:
 	var up: int = PARENT[root]
 	var base := turn[up]
 	var from := at[up] + base * _off[root]
-	var l1 := _off[root + 1].length()
-	var l2 := _off[root + 2].length()
+	var arm := root == ARM_L or root == ARM_R
+	var l1 := upper if arm else thigh
+	var l2 := fore if arm else shin
 	var d := to - from
 	var len := clampf(d.length(), absf(l1 - l2) + 0.005, (l1 + l2) * 0.9995)
 	var dir := d.normalized()
@@ -163,7 +189,7 @@ func reach(root: int, to: Vector3, pole: Vector3) -> void:
 	var a := acos(clampf((l1 * l1 + len * len - l2 * l2) / (2.0 * l1 * len), -1.0, 1.0))
 	var joint := from + (dir * cos(a) + p * sin(a)) * l1
 	var end := from + dir * len
-	var front := -p if root == ARM_L or root == ARM_R else p # o joelho aponta para a frente do osso; o cotovelo, para trás
+	var front := -p if arm else p # o joelho aponta para a frente do osso; o cotovelo, para trás
 	var g1 := _aim(joint - from, root + 1, front)
 	var g2 := _aim(end - joint, root + 2, front)
 	rot[root] = base.inverse() * g1

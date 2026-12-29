@@ -401,7 +401,7 @@ func follow() -> void:
 	var nod: Basis = a._head.transform.basis.orthonormalized()
 	r.rot[Rig.NECK] = Poses.e(0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.35))
 	r.rot[Rig.HEAD] = Poses.e(-0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.65))
-	r.apply(false)
+	r.trunk()
 	_held = rig.holding.held_by if on and rig.holding != null and rig.holding.needed(a, rig) else NONE
 	var lead := 1 if _held[1] != null and _held[1].has("first") else 0 # a mão que manda vai primeiro: a outra segue a peça
 	_first = null
