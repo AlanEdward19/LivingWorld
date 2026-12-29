@@ -14,6 +14,7 @@ const BURST := preload("res://shaders/speed/burst.gdshader")
 
 const POSES := 5 ## instantes da passada guardados; cada um é um desenho
 const ECHOES := 7
+const TONES: Array[String] = ["skin_tone", "hair_tone", "top_tone", "pants_tone", "shoe_tone", "leather_tone", "apron_tone", "linen_tone", "eye_tone", "hat_tone"]
 const ECHO_S := 0.42
 const POINTS := 48
 const STEP_U := 0.55
@@ -37,6 +38,9 @@ var _loose := false ## sem dono: apaga-se sozinho
 var _day := 1.0
 var _poses: Array = [] ## [MultiMesh, contagem deste quadro]
 var _pose_at := -1.0
+var _figures: Array[MeshInstance3D] = [] ## corpo de pele e osso: as imagens, todas da mesma malha
+var _drawn := 0
+var _bones: ShaderMaterial
 var _echoes: Array = [] ## {at: Transform3D, born, pose}
 var _next_pose := 0
 var _points: Array = [] ## [posição, instante, força, freada, distância]
@@ -171,9 +175,16 @@ func _catch_pose() -> void:
 	if _poses.size() >= POSES or _clock - _pose_at < 0.045:
 		return
 	_pose_at = _clock
-	var mesh := Body.of(_actor)
-	if mesh == null:
+	if Body.skinned(_actor):
+		_catch_skin()
 		return
+	var mesh := Body.of(_actor)
+	if mesh != null:
+		_poses.append(_pile(mesh))
+
+
+## Um instante da passada desenhado várias vezes: [MultiMesh, contagem deste quadro, corpo de osso ou nulo].
+func _pile(mesh: ArrayMesh) -> Array:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
@@ -186,7 +197,41 @@ func _catch_pose() -> void:
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.extra_cull_margin = 4.0
 	_shapes.add_child(node)
-	_poses.append([many, 0])
+	return [many, 0, {}]
+
+
+## No corpo de pele e osso cada instante guarda uma cópia dos ossos, e poucas figuras repartidas entre os instantes mostram as imagens.
+func _catch_skin() -> void:
+	var now := Body.instant(_actor)
+	if now.is_empty():
+		return
+	var entry: Array = _pile(now.rest) if now.rest != null else [null, 0, {}]
+	entry[2] = now
+	now.body.visible = false
+	now.body.material_override = _bone_skin()
+	_shapes.add_child(now.body)
+	_poses.append(entry)
+	while _figures.size() < ECHOES + 1:
+		var figure := MeshInstance3D.new()
+		figure.mesh = now.body.mesh
+		figure.custom_aabb = now.body.custom_aabb
+		figure.extra_cull_margin = 4.0
+		figure.material_override = _bone_skin()
+		figure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		figure.visible = false
+		for tone in TONES:
+			figure.set_instance_shader_parameter(tone, now.body.get_instance_shader_parameter(tone))
+		_shapes.add_child(figure)
+		_figures.append(figure)
+
+
+func _bone_skin() -> ShaderMaterial:
+	if _bones == null:
+		_bones = ShaderMaterial.new()
+		_bones.shader = preload("res://shaders/speed/body_skin.gdshader")
+		for key in ["glow_color", "glow"]:
+			_bones.set_shader_parameter(key, _skin.get_shader_parameter(key))
+	return _bones
 
 
 func _forget() -> void:
@@ -199,6 +244,7 @@ func _forget() -> void:
 func _draw_shapes(on: bool) -> void:
 	for pose in _poses:
 		pose[1] = 0
+	_drawn = 0
 	pieces = 0
 	for echo in _echoes:
 		var age: float = clampf((_clock - echo.born) / ECHO_S, 0.0, 1.0)
@@ -208,15 +254,26 @@ func _draw_shapes(on: bool) -> void:
 	if on and not shadowing and not _poses.is_empty(): # o corpo de agora: a silhueta esticada para trás
 		_put(int(_clock * 22.0) % _poses.size(), _where(), Color(1.0, clampf((mps - 8.0) * 0.05, 0.15, 1.6), 0.12, fmod(_clock * 3.0, 1.0)))
 	for pose in _poses:
-		pose[0].visible_instance_count = pose[1]
+		if pose[0] != null:
+			pose[0].visible_instance_count = pose[1]
+	for i in _figures.size():
+		_figures[i].visible = i < _drawn
 
 
 func _put(pose: int, at: Transform3D, how: Color) -> void:
 	var entry: Array = _poses[pose]
 	if entry[1] >= ECHOES + 1:
 		return
-	entry[0].set_instance_transform(entry[1], at)
-	entry[0].set_instance_custom_data(entry[1], how)
+	if entry[0] != null:
+		entry[0].set_instance_transform(entry[1], at)
+		entry[0].set_instance_custom_data(entry[1], how)
+	if not entry[2].is_empty() and _drawn < _figures.size():
+		var figure: MeshInstance3D = _figures[_drawn]
+		figure.transform = at * entry[2].at
+		var big: float = maxf(entry[2].at.basis.get_scale().z, 0.001)
+		figure.set_instance_shader_parameter("how", Vector4(how.r, how.g / big, how.b, how.a))
+		RenderingServer.instance_attach_skeleton(figure.get_instance(), entry[2].body._skel)
+		_drawn += 1
 	entry[1] += 1
 	pieces += 1
 

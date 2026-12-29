@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4}},
+    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4, "QuickHands": true}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

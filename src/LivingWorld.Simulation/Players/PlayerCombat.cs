@@ -105,7 +105,7 @@ public static class PlayerCombat
         if (rules.CombatOn)
             body.SetCombat((body.Combat ?? new CombatState()) with
             {
-                StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body)),
+                StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body) / HighSpeed.Hands(world, body)),
             });
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Senses(world, target, body)) // ADR-0073: quem sente o perigo já se esquiva
         {
@@ -151,7 +151,7 @@ public static class PlayerCombat
             Guard = guard,
             GuardFromMs = now,
             GuardUntilMs = now + window,
-            GuardReadyAtMs = now + rules.GuardCooldownMs,
+            GuardReadyAtMs = now + (long)Math.Ceiling(rules.GuardCooldownMs / HighSpeed.Hands(world, body)),
         });
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -281,7 +281,7 @@ public static class PlayerCombat
     internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now, Npc? defends = null)
     {
         double calm = 1.5 - who.Personality.Impulsivity / 100.0;
-        long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm));
+        long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm / HighSpeed.Hands(world, who)));
         who.SetCombat((who.Combat ?? new CombatState()) with
         {
             RetaliateAtMs = at,

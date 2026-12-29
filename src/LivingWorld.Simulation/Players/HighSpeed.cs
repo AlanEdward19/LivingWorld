@@ -129,6 +129,10 @@ public static class HighSpeed
     /// <summary>Quanto da corrida por poder a fome deixa a este corpo (0 a 1); nulo se ela está inteira ou se ele não corre por poder.</summary>
     public static double? FedShare(WorldState world, Npc npc) => Left(world, npc) is { } left && PowerMobility.SprintOf(world, npc) is not null ? Math.Round(left, 2) : null;
 
+    /// <summary>#1361: quantas vezes mais rápido que uma pessoa este corpo se mexe na briga: o que ele corre por poder sobre a corrida comum (com fome, menos).</summary>
+    internal static double Hands(WorldState world, Npc npc) =>
+        world.Players.Fast is { QuickHands: true } && world.Players.RunMaxMps > 0 && PowerMobility.SprintOf(world, npc) is { } sprint ? Math.Max(1, sprint.Mps / world.Players.RunMaxMps) : 1;
+
     /// <summary>A fome ainda derruba quem correu demais?</summary>
     internal static bool Spent(WorldState world, Npc npc) =>
         world.Players.Fast is { FaintHunger: > 0 } fast && npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) <= fast.FaintHunger;

@@ -25,6 +25,9 @@ public sealed record FastBodyRules
     /// <summary>#1361: quem insiste em correr com a fome até aqui desmaia; 0 = ninguém desmaia de correr.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double FaintHunger { get; init; }
 
+    /// <summary>#1361: os braços acompanham as pernas: quem corre N vezes mais que uma pessoa se recupera do golpe e da guarda, e revida, em até N vezes menos tempo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool QuickHands { get; init; }
+
     /// <summary>O primeiro campo fora do limite, ou nulo.</summary>
     public string? Validate(bool impact) =>
         !impact ? "Players.Fast: precisa de Players.Impact"

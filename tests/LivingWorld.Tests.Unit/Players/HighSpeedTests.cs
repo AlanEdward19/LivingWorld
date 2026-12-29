@@ -368,6 +368,27 @@ public class HighSpeedTests
         Assert.True(Trip(12) > Trip(90) * 1.5);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 3)]
+    public void The_arms_of_a_runner_keep_up_with_the_legs_and_hunger_slows_them(bool quick, int least)
+    {
+        (long Wait, long Guard) After(double hunger, bool runner)
+        {
+            var a = Arena(runner ? null : Power("corredor", "\"attribute.strength:1.1\"", mode: "Passive"), new FastBodyRules { WeakHunger = 40, QuickHands = quick });
+            Feed(a, hunger);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            Assert.True(PlayerCombat.Guard(a.World, a.Hero, CombatGuard.Block).IsSuccess);
+            PlayerCombat.Strike(a.World, a.Ctx, a.Hero, a.Other);
+            return (a.Hero.Combat!.StrikeReadyAtMs - now, a.Hero.Combat.GuardReadyAtMs - now);
+        }
+        var (common, fed, weak) = (After(100, false), After(100, true), After(10, true));
+
+        Assert.True(common.Wait >= least * fed.Wait && common.Guard >= least * fed.Guard, $"comum {common}, corredor {fed}");
+        Assert.Equal(quick, weak.Wait > fed.Wait && fed.Wait < common.Wait);
+        if (!quick) Assert.Equal(common, fed);
+    }
+
     [Fact]
     public void The_edge_refuses_what_makes_no_sense()
     {
