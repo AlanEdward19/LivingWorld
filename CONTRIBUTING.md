@@ -47,7 +47,7 @@ Always use the scripts in `scripts/` instead of putting `dotnet test` together b
 
 1. Fork the repository (or create a branch, if you have access) from `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`.
 2. Changes come in through pull requests; keep each PR focused on one thing.
-3. Run `bash scripts/verify.sh` before pushing (and `bash scripts/client-test.sh` if you touched `client/godot/`).
+3. Before pushing, run `bash scripts/test-affected.sh` (only what your change reaches). The PR runs everything: it is ready when `gate`, `client` and `integration` are green, or when `bash scripts/verify.sh` exits 0 locally.
 4. Fill in the PR template and link the issue (`Closes #123`).
 
 ### Commit messages
