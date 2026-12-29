@@ -1,0 +1,57 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Unit.Packs;
+using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
+
+namespace LivingWorld.Tests.Unit.Players;
+
+/// <summary>#1383: velocistas criados pelo jogador e soltos vivem alguns dias em mundos novos, no relógio de quem joga: saem de casa, correm até onde vão e voltam. A conta
+/// da corrida de quem viaja já se chamou em círculo (o frio pedia onde ele estava, e onde ele estava pedia a corrida) e derrubava o servidor.</summary>
+public class RunnerDaysTests
+{
+    private const int StepMs = 30_000;
+
+    [Theory]
+    [InlineData("sandbox-casal")]
+    [InlineData("bairro")]
+    [InlineData("medieval")]
+    public void Runners_left_alone_go_out_and_come_back_for_days(string period)
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", period + ".json"))!.AsObject();
+        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{Power("corredor", "\"movement.sprint:24\"", mode: "Passive")}}] }""");
+        var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        var world = loaded.Value.World;
+        Assert.NotNull(world.Players.Fast);
+        var sink = new PlayerAbsenceTests.AllEvents();
+        var clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, sink);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
+        var runners = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 18 and < 50).OrderBy(n => n.Employer is null).ThenBy(n => n.Id.Value).Take(4).ToList();
+        foreach (var npc in runners) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "corredor").IsSuccess);
+
+        int fast = 0, back = 0;
+        var away = new HashSet<long>();
+        for (long end = world.CurrentDate.TotalMilliseconds + 3 * 24 * 3_600_000L; world.CurrentDate.TotalMilliseconds < end;)
+        {
+            clock.Tick(world, StepMs);
+            foreach (var npc in runners.Where(n => n.IsAlive))
+            {
+                PlayerGround.PoseOf(world, npc); // o que a tela lê a cada quadro
+                HighSpeed.HoldOf(world, npc);
+                if (npc.CurrentAction == ActionType.Travel && HighSpeed.MpsOf(world, npc) > world.Players.RunMaxMps) fast++;
+                bool home = npc.Interior?.Building is { } inside && HomeLife.HomeOf(world, npc)?.Id == inside;
+                if (!home) away.Add(npc.Id.Value);
+                else if (away.Remove(npc.Id.Value)) back++;
+            }
+        }
+
+        Assert.True(fast > 0, "ninguém correu numa viagem");
+        Assert.True(back >= 3, $"voltaram para casa {back} vezes");
+    }
+}
