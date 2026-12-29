@@ -48,7 +48,7 @@ func test_the_piece_in_the_hand_has_its_real_size_and_is_held_by_its_near_edge()
 	check(box.size.is_equal_approx(Vector3(0.2, 0.34, 0.4) * metre), "0,2 x 0,34 x 0,4 m, comprida para a frente: %s" % (box.size / metre))
 	for step in 10:
 		actor.advance(0.05)
-	var palm: Vector3 = actor._rig._hands[1 - actor.main_hand()].global_transform * Vector3(0, -0.04, 0) # #1188: a mão fechada na alça, a outra livre
+	var palm: Vector3 = actor._rig._hands[0].global_transform * Vector3(0, -0.04, 0) # #1188: a mão fechada na alça, a outra (a dos gestos) livre
 	var handle: Vector3 = actor._held.global_transform * Vector3(0.0, 0.32, 0.0)
 	check(palm.distance_to(handle) * Grid.cell_meters < 0.01, "a mão está na alça (%.1f cm)" % (palm.distance_to(handle) * Grid.cell_meters * 100.0))
 	check(actor._sack.visible, "na mão, o saco segue nas costas")

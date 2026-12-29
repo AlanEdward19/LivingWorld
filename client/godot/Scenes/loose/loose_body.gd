@@ -278,6 +278,7 @@ func draw() -> void:
 		var down := clampf(-trunk.z.y, 0.0, 1.0) # de bruços a ponta do pé deita
 		_blend(a._rig._ankles[i], Basis(Vector3.RIGHT, flat * lerpf(0.35, 1.35, down)), a._rig._ankles[i].position)
 	_blend(a._rig._pelvis, trunk, hip)
+	a._rig.settle_held(a)
 
 
 func _blend(node: Node3D, basis: Basis, at: Vector3) -> void:

@@ -116,7 +116,7 @@ func test_the_tool_is_in_the_hand_of_the_doll_of_today() -> void:
 	_measure(false)
 
 
-## O que se leva: pela alça, fechado na mão ou nos dois lados; parado, andando e sentado.
+## O que se leva: pela alça, fechado na mão ou nos dois lados; parado e andando (sentado e o resto: `test_grips_moves_1188.gd`).
 func _design(id: int, parts: Array) -> Dictionary:
 	return {"id": id, "materials": [{"id": 1, "color": "#8b5a2b"}], "parts": parts, "usePoints": [{"name": "hold", "offset": [-0.6, 0.0, 0.0], "facing": 90.0, "pose": "walk"}]}
 
@@ -128,10 +128,15 @@ func _loads() -> Dictionary:
 		"tocha (fina)": _design(9103, [{"shape": "cylinder", "size": [0.02, 0.5], "offset": [0, 0.25, 0], "axis": "y", "material": 1}])}
 
 
-## Da palma à superfície (caixa) da peça, em m.
+## Da palma à superfície (caixa) da peça, em m; por dentro também conta: a mão enterrada na caixa não a segura.
 static func skin_gap(prop: MeshInstance3D, at: Vector3) -> float:
 	var box := prop.mesh.get_aabb()
 	var q := prop.global_transform.affine_inverse() * at
+	if box.has_point(q):
+		var a := q - box.position
+		var b := box.end - q
+		var deep := minf(minf(minf(a.x, b.x), minf(a.y, b.y)), minf(a.z, b.z))
+		return deep * prop.global_transform.basis.get_scale().x * Grid.cell_meters
 	return (prop.global_transform * q.clamp(box.position, box.end)).distance_to(at) * Grid.cell_meters
 
 

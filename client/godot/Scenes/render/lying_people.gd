@@ -6,6 +6,7 @@ extends RefCounted
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Body := preload("res://Scenes/loose/loose_body.gd")
+const Prop := preload("res://Scenes/loose/loose_prop.gd")
 
 const SEEN_M := 90.0
 const PUSH_U := 1.6 ## u/s: o tranco no rumo da queda (de quem o matou para ele)
@@ -58,6 +59,8 @@ func forget(id: int) -> void:
 		return
 	bodies.erase(id)
 	_moving.erase(id)
+	for prop in state.props:
+		prop.back()
 	if is_instance_valid(state.actor):
 		state.actor.loose = null
 		state.actor.queue_free()
@@ -102,8 +105,19 @@ func _lay(id: int, info: Dictionary, actor, loose, seen: bool) -> void:
 	actor.loose = body
 	actor.visible = seen
 	actor.shut_eyes()
-	bodies[id] = {"actor": actor, "body": body, "root": root, "hidden": not seen, "from": actor.position, "t": 0.0}
+	bodies[id] = {"actor": actor, "body": body, "root": root, "hidden": not seen, "from": actor.position, "t": 0.0, "props": _drop(actor, loose, info.way)}
 	_moving.append(id)
+
+
+## #1188: a mão de quem morre se abre: a ferramenta e a carga caem ao lado dele e ficam até o levarem.
+func _drop(actor, loose, way: Vector2) -> Array:
+	var out: Array = []
+	if loose != null: # já caía: a peça, guardada durante a queda, sai de onde a mão está agora
+		loose.draw()
+	for piece in [actor._tool, actor._held]:
+		if piece != null and piece.visible:
+			out.append(Prop.new(piece, layer, Vector3(way.x, 0.0, way.y), PUSH_U * 0.5))
+	return out
 
 
 func step(dt: float) -> void:
@@ -116,7 +130,9 @@ func step(dt: float) -> void:
 			state.t += slice
 			state.actor.position = state.from.lerp(state.root, minf(state.t / 0.4, 1.0))
 			body.fall(slice, state.actor.position, 0.0, false, Grid.units(Body.GRAVITY_M))
-		if body.resting or state.t >= MOST_S:
+			for prop in state.props:
+				prop.step(slice, Grid.units(Body.GRAVITY_M), body.ground_of, body.solids)
+		if body.resting and state.props.all(func(prop) -> bool: return prop.resting) or state.t >= MOST_S:
 			_moving.erase(id)
 			_rest(state)
 		if not state.hidden:
@@ -127,5 +143,8 @@ func _rest(state: Dictionary) -> void:
 	state.body.draw()
 	state.actor.visible = true
 	state.hidden = false
-	for node in state.actor.find_children("*", "GeometryInstance3D", true, false):
+	var seen: Array = state.actor.find_children("*", "GeometryInstance3D", true, false)
+	for prop in state.props:
+		seen.append_array([prop.node] + prop.node.get_children())
+	for node in seen.filter(func(n: Node) -> bool: return n is GeometryInstance3D):
 		node.visibility_range_end = Grid.units(SEEN_M)
