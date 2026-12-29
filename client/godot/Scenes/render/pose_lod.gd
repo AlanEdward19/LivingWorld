@@ -65,17 +65,20 @@ func screen_frac(at: Vector3, scale_y: float) -> float:
 
 
 ## #1188: o mesmo tamanho na tela, para a malha do corpo, também de quem está fora dela (`screen_frac` dá zero): em perspectiva, o que teria de
-## frente àquela distância; na isométrica, cai com o quadrado do quanto ela teria de abrir (no zoom máximo a cidade inteira pedia a malha de perto).
+## frente àquela distância, sem passar de `UNSEEN` (a malha cheia é de quem se vê); na isométrica, cai com o cubo do quanto ela teria de abrir (no
+## zoom máximo a cidade inteira pedia a malha de perto).
+const UNSEEN := 0.39
 static func size_frac(camera: Camera3D, at: Vector3, scale_y: float, aspect: float) -> float:
 	var height := BODY_UNITS * maxf(scale_y, 0.1)
 	var local := camera.global_transform.affine_inverse() * (at + Vector3(0, height * 0.5, 0))
 	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
 		var size := maxf(camera.size, 0.01)
 		var open := maxf(size, 2.0 * maxf(absf(local.y) - height, (absf(local.x) - height) / maxf(aspect, 0.01)))
-		return height * size / (open * open)
+		return height / size * pow(size / open, 3.0)
 	var tan_v := tan(deg_to_rad(clampf(camera.fov, 1.0, 179.0)) * 0.5)
 	var seen := -local.z > 0.0 and absf(local.x) < -local.z * tan_v * aspect + height and absf(local.y) < -local.z * tan_v + height
-	return height / (2.0 * maxf(-local.z if seen else local.length(), 0.05) * tan_v)
+	var frac := height / (2.0 * maxf(-local.z if seen else local.length(), 0.05) * tan_v)
+	return frac if seen else minf(frac, UNSEEN)
 
 
 const POSE_S := 0.008 ## #1188: perto da câmera, nenhuma pose dura menos que isto

@@ -260,6 +260,31 @@ func _may_build() -> bool:
 	return true
 
 
+## Dentro de casa fechada ninguém vê a pessoa: passado um tempo ela fica só com a malha leve, e a de perto volta quando ela sai.
+const HIDDEN_S := 2.0
+const HIDDEN_LEVEL := 2
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and not a.is_visible_in_tree():
+		_rest_later()
+
+
+func _rest_later() -> void:
+	if fig != null and level < HIDDEN_LEVEL and not pinned and not _resting:
+		_resting = true
+		get_tree().create_timer(HIDDEN_S).timeout.connect(rest_hidden)
+
+
+var _resting := false
+func rest_hidden() -> void:
+	_resting = false
+	if not is_inside_tree() or a.is_visible_in_tree() or fig == null or level >= HIDDEN_LEVEL:
+		return
+	refit(HIDDEN_LEVEL)
+	due = false # escondida ela não pede a vez; volta a pedir na primeira pose à vista
+	if level < HIDDEN_LEVEL: # não era a vez dela: tenta depois
+		_rest_later()
+
+
 func _exit_tree() -> void:
 	if _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)

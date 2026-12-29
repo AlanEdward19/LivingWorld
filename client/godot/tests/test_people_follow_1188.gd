@@ -591,3 +591,30 @@ func test_between_two_poses_body_clothes_and_tool_go_together() -> void:
 		check(waited > 0 or fps <= 60.0, "a %d FPS houve quadros entre poses" % fps)
 		check(worst < Kit.NEAR_M and apart < 0.001, "a %d FPS a ferramenta fica na mão em todo quadro (%.1f cm)" % [fps, worst * 100.0])
 		actor.free()
+
+
+## Quem não se vê (dentro de casa, atrás da câmera) não segura a malha cheia; à vista de novo, ela volta.
+func test_who_is_not_seen_gives_back_the_full_mesh() -> void:
+	var cam := _camera(Vector3(0, 0.9, 1.6))
+	var actor := _actor()
+	actor.skin.pinned = false
+	actor.skin.check()
+	eq(actor.skin.level, 0, "de perto, a cheia")
+	actor.visible = false
+	PersonSkin._sent_at = -100; PersonSkin._bid = 0.0
+	actor.skin.rest_hidden()
+	for i in 300:
+		if actor.skin._job < 0: break
+		await tree.process_frame
+	eq(actor.skin.level, PersonSkin.HIDDEN_LEVEL, "escondida, a leve")
+	check(actor.skin.fig.mesh_node.mesh != null, "e continua com corpo")
+	actor.visible = true
+	for i in 300:
+		actor.advance(0.02)
+		if actor.skin.level == 0 and actor.skin._job < 0: break
+		await tree.process_frame
+	eq(actor.skin.level, 0, "à vista, a cheia de novo")
+	cam.look_at(Vector3(0, 0.9, 9.0))
+	check(PersonSkin.level_for(PoseLod.size_frac(cam, actor.global_position, 1.0, 16.0 / 9.0), 0) == 1, "atrás da câmera, a média")
+	actor.free()
+	cam.free()
