@@ -127,6 +127,11 @@ func has_character() -> bool:
 	return app.player_hud != null and app.player_hud.is_active
 
 
+## Uma janela do jogo está aberta por cima?
+func busy() -> bool:
+	return app.modal != null and app.modal.active
+
+
 func world_name() -> String:
 	return _title
 
@@ -208,6 +213,7 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 		_take_sound()
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
+		app.rig.let_go()
 		if app.help_label != null: # a vista tem a própria linha de ajuda no mesmo lugar
 			_help = app.help_label.visible
 			app.help_label.visible = false
@@ -297,6 +303,7 @@ func release_map() -> void:
 	_give_sound_back()
 	app.rig.set_process(true)
 	app.rig.set_process_unhandled_input(true)
+	app.rig.let_go() # o que foi solto lá em cima o mapa não viu
 	if app.help_label != null:
 		app.help_label.visible = _help
 	app.rig.zoom_size = _zoom

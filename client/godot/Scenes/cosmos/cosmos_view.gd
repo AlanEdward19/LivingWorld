@@ -367,7 +367,7 @@ func go_here() -> void:
 	go_place(here())
 
 
-## A tecla de voltar: a ficha aberta diante do próprio planeta só se fecha; longe, fecha e volta.
+## A tecla de voltar (Esc, Backspace, B), quando nada mais está aberto (`Shortcuts.escape`): a ficha aberta diante do próprio planeta só se fecha; longe, fecha e volta.
 func back() -> void:
 	if hud.card.visible and close_to_here():
 		hud.card.hide_card()
@@ -701,7 +701,7 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 	if is_finite(line) and not feel.may_pass(clicks):
 		to = line
 		hud.say("Continue para ver: %s" % Scale.RUNGS[clampi(Scale.rung(line) + (1 if clicks > 0.0 else -1), 0, Scale.RUNGS.size() - 1)][3])
-	var under := _under(at, from) if clicks < 0.0 and at.is_finite() and not camera.route.get("hand", false) else {}
+	var under := _under(at) if clicks < 0.0 and at.is_finite() and not camera.route.get("hand", false) else {}
 	if not under.is_empty():
 		_travel_to(under, to, true)
 	elif camera.route.get("hand", false) and clicks < 0.0:
@@ -711,29 +711,40 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 			_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
 		camera.zoom_to(to)
 		if clicks < 0.0 and to < camera.floor_level() and model.at_home():
-			hud.say(Hud.Text.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
+			hud.say(Hud.Card.NakedEye.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
 
 
-## O outro corpo, a outra estrela ou o outro universo sob o ponteiro, na escala em que se troca de um ao outro.
-func _under(at: Vector2, level: float) -> Dictionary:
-	if level < FAR_FROM_HERE:
+## O outro corpo, a outra estrela ou o outro universo sob o ponteiro. Só se troca de um ao outro numa escala certa (ADR-0074, 6); abaixo dela
+## seria preciso subir, e aproximar nunca afasta: aí a roda segue no que está em foco, e o clique leva ao outro.
+func _under(at: Vector2) -> Dictionary:
+	if camera.level < Scale.SYSTEM:
 		return {}
 	var what := pick(at)
 	var place := here()
+	var to := {}
 	match what.get("kind", ""):
 		"here":
-			return place
+			to = place
 		"body":
-			if what.id != model.body_id and model.system.bodies.has(what.id):
-				return {"universe": model.universe_id, "system": model.system_id, "body": what.id}
+			if model.system.bodies.has(what.id):
+				to = {"universe": model.universe_id, "system": model.system_id, "body": what.id}
 		"star":
-			if level >= Scale.RUNGS[2][2] and model.at_home() and what.id != model.system_id:
-				data.unreachable.erase(what.id)
-				return {"universe": model.universe_id, "system": what.id, "body": place.body if what.id == place.system else ""}
+			if model.at_home():
+				to = {"universe": model.universe_id, "system": what.id, "body": place.body if what.id == place.system else ""}
 		"universe":
-			if level >= Scale.RUNGS[4][2] and what.id != model.universe_id:
-				return {"universe": what.id, "system": place.system, "body": place.body}
-	return {}
+			to = {"universe": what.id, "system": place.system, "body": place.body}
+	if to.is_empty() or at_place(to) or camera.level < _switch_level(to):
+		return {}
+	if what.kind == "star":
+		data.unreachable.erase(what.id)
+	return to
+
+
+## Em que nível se troca o foco de agora por `to`.
+func _switch_level(to: Dictionary) -> float:
+	if to.universe != model.universe_id:
+		return Scale.MULTIVERSE
+	return Scale.STARS if to.system != model.system_id else Scale.SYSTEM
 
 
 ## Com o ponteiro sobre o globo em foco, ele vira um pouco para que aquele lado venha ao meio: `share` do caminho.
@@ -767,19 +778,21 @@ func _climb(side: int) -> void:
 
 func _pad_button(button: int) -> bool:
 	match button:
-		JOY_BUTTON_B, JOY_BUTTON_BACK:
-			back()
 		JOY_BUTTON_RIGHT_SHOULDER:
 			_climb(-1)
 		JOY_BUTTON_LEFT_SHOULDER:
 			_climb(1)
 		_:
-			return button != JOY_BUTTON_START # o menu é do jogo
+			return false # B, Select e Start são do jogo: `Shortcuts` fecha o que está por cima e só então chama `back`
 	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_to_show:
+		return
+	if host.busy(): # uma janela por cima: o que ela não quis não mexe no espaço atrás dela
+		_pad.clear()
+		_press = Vector2.INF
 		return
 	var used := true
 	if event is InputEventMouseButton:
@@ -831,7 +844,7 @@ func _button(event: InputEventMouseButton) -> bool:
 func _key(event: InputEventKey) -> bool:
 	match event.keycode:
 		KEY_ESCAPE, KEY_BACKSPACE:
-			back()
+			return false # `Shortcuts` fecha primeiro o que está aberto por cima e só então chama `back`
 		KEY_HOME:
 			go_here()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
@@ -944,7 +957,7 @@ func name_of(what: Dictionary) -> String:
 ## O nome da escala; diante de um corpo, o que ele é.
 func scale_name() -> String:
 	var u: float = camera.level
-	if Scale.rung(u) == 1 and model.at_home() and not model.on_home_body():
+	if Scale.rung(u) == 1 and model.at_home() and not model.on_home_body() and not host.has_character():
 		return Hud.Text.KINDS.get(model.body(model.body_id).kind, "Planeta")
 	return Scale.title(u)
 

@@ -2,6 +2,7 @@ extends PanelContainer
 ## #689: a ficha do que foi clicado: nome, tipo e os números que o servidor deu.
 
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
+const NakedEye := preload("res://Scenes/cosmos/cosmos_naked_eye.gd")
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 
 var view
@@ -50,7 +51,8 @@ func show_for(what: Dictionary) -> void:
 	var lines: Array = []
 	var title: String = view.name_of(what)
 	var kind := ""
-	match what.kind:
+	var restricted: bool = view.host.has_character() and what.kind in ["body", "star", "universe"]
+	match "" if restricted else String(what.kind):
 		"body":
 			if String(what.id).begins_with("incursion:"):
 				kind = "Planeta de outro universo"
@@ -60,7 +62,7 @@ func show_for(what: Dictionary) -> void:
 			else:
 				var b: Dictionary = view.model.body(what.id)
 				kind = Text.KINDS.get(b.kind, b.kind)
-				lines = Text.body(b, view.model, view.data.events, view.now_ms, not view.host.has_character())
+				lines = Text.body(b, view.model, view.data.events, view.now_ms)
 		"star":
 			var s: Dictionary = view.data.neighbour(what.id)
 			if not s.is_empty():
@@ -81,6 +83,9 @@ func show_for(what: Dictionary) -> void:
 			for c in view.host.cities():
 				if c.id == what.id:
 					lines = [["Moradores", Text.number(c.people)], ["Largura", Text.length(c.half * 2.0)]]
+	if restricted:
+		kind = "Outro universo" if what.kind == "universe" else "Astro no céu"
+		lines = NakedEye.lines(what, view)
 	shown = what
 	_title.text = title
 	_kind.text = kind

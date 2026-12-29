@@ -7,15 +7,16 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 
 | Ação | Como |
 | --- | --- |
-| Aproximar e afastar | roda, + −, pinça, dois dedos, gatilhos do controle; para dentro vai ao corpo sob o ponteiro |
+| Aproximar e afastar | roda, + −, pinça, dois dedos, gatilhos do controle; da escala do sistema para cima, para dentro vai ao que está sob o ponteiro |
 | Girar | arrastar, WASD, setas ou direcional do controle |
 | Ver os dados e viajar | clique num corpo, estrela, universo ou luz de cidade |
 | Ir a uma escala | botões à direita; LB e RB |
-| Voltar para onde se está | Esc, Home, Backspace ou B; o botão "Onde estou (…)" ("Voltar para …" sem personagem); o nome na borda da tela |
+| Voltar | Esc, Backspace ou B (antes fecham o que está aberto por cima), Home; o botão "Voltar para …"; o nome na borda da tela |
 | Ir ao lugar de um acontecimento | clique nele, ou N |
 
 **O zoom (#1376, `zoom_feel.gd`).** Um clique muda a altura em 1,18 vez em toda escala, do mapa ao multiverso; girar depressa acelera até 2,5 vezes. Na beira de uma escala a câmera para e pede mais um pouco, e um gesto só nunca passa de uma. Sensibilidade em Opções > Controles.
-**Onde se está** vem de `cosmos_host.stands_on()`: hoje o motor só põe gente no planeta do mapa; quando disser outro, o botão, a tecla e a seta já vão a ele, e a casa vira um segundo botão. Pousar e descobrir o que há em outro planeta é a #1377: quem só observa lê na ficha o ar, a zona habitável, quem mora lá e por que não se pousa; quem conduz alguém lê só que ainda não se sabe.
+Trocar de alvo só acontece onde não é preciso subir: aproximar nunca afasta. "Altura da vista" é a de verdade (`model.real_height`), sem a compressão das órbitas.
+**Só quem observa chega aqui hoje.** Com um personagem conduzido a vista não abre; o acesso, o pouso e a descoberta são a #1377. Já está preparado: a volta é a `cosmos_host.stands_on()` (hoje, sempre o planeta do mapa), com a casa em outro corpo como segundo botão, e a ficha de quem conduz é uma lista do que se pode dizer (`cosmos_naked_eye.gd`: nome, cor, brilho, tamanho no céu).
 
 ## O que alimenta a tela
 
@@ -55,7 +56,7 @@ central" ou um nome próprio tirado da semente (mesma semente, mesmo nome).
 **Tamanhos.** Entre o planeta e o sistema quase tudo é vazio: o corpo em foco e as luas dele são desenhados maiores que a escala. A ficha diz
 o tamanho de verdade. Da galáxia ao multiverso, a galáxia em volume dá lugar ao disco dentro da bolha no mesmo plano e tamanho.
 
-**Uma nave a caminho (#1181).** Clique nela: a câmera enquadra a nave e o mundo e desce com ela até o ponto do mapa em que ela cai (a roda solta a altura, qualquer
+**Uma nave a caminho (#1181).** Clique: a câmera enquadra a nave e o mundo e desce com ela até o ponto do mapa em que ela cai (a roda solta a altura, qualquer
 viagem solta a nave); perto de uma vila, ela já aparece montada (#1087), com a queda no meio da tela. Cheio = percorrido, tracejado = previsto, ponto forte = algo aconteceu; a chama aponta para onde o motor joga. Só a escolhida e a apontada mostram o trajeto inteiro; o das outras é curto e some perto do planeta. Nave atrás de um corpo, ou longe demais para brilhar, não tem nome. O botão **Viagens (admin)** mostra o
 que ninguém do mundo sabe e dá as ordens, com a chance de chegar antes e depois. A posição entre leituras é a conta do motor; nada é sorteado. A opção *Reduzir clarões* tira
 o anel e o tremeluzir. Sem nave, a camada não existe. A queda vista do chão: [ceu-visto-do-chao.md](ceu-visto-do-chao.md).
@@ -75,7 +76,7 @@ o anel e o tremeluzir. Sem nave, a camada não existe. A queda vista do chão: [
 | `cosmos_terrain.gd`, `cosmos_tones.gd` | relevo sorteado enquanto falta a rota; cores do chão |
 | `cosmos_bodies.gd`, `_orbits`, `_heavens`, `_multiverse`, `_lights` | as camadas do desenho; shaders em `shaders/cosmos/` |
 | `cosmos_voyage.gd`, `cosmos_craft.gd`, `cosmos_orders.gd` | a nave a caminho: ler e pôr em palavras, desenhar, mandar |
-| `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, escada, rótulos, cartão e um som por escala |
+| `cosmos_hud.gd`, `cosmos_card.gd`, `cosmos_sound.gd` | título, caminho, volta, escada, rótulos, cartão e um som por escala |
 
 ## Memória e custo
 Teto declarado de 48 MiB para todas as texturas (`Textures.CEILING`): no máximo dois planetas com relevo (1024 × 512), o céu, a galáxia,

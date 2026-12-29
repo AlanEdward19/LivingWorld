@@ -819,6 +819,12 @@ func wheel(clicks: float, at := Vector2.INF) -> void:
 	_zoom_pull = _pull_of(at)
 
 
+## Solta os gatilhos: com o espaço na frente este nó não ouve o controle, e o que se soltou lá ficaria apertado aqui.
+func let_go() -> void:
+	_pad_in = 0.0
+	_pad_out = 0.0
+
+
 ## O chão sob o ponto `at` da tela, a partir do meio da vista, por unidade de zoom.
 func _pull_of(at: Vector2) -> Vector3:
 	if not at.is_finite() or not is_inside_tree():
@@ -916,8 +922,6 @@ func _process(delta: float) -> void:
 	var pad := ZoomFeel.pad_clicks(_pad_out, _pad_in, delta)
 	if pad != 0.0 and mode == ISO:
 		wheel(pad)
-	elif pad != 0.0 and mode == THIRD:
-		zoom_third(pow(10.0, feel.turn(pad)))
 	if absf(_zoom_goal - zoom_size) > 0.001:
 		var next := zoom_size * pow(_zoom_goal / zoom_size, clampf(delta * 9.0, 0.0, 1.0))
 		_pull(zoom_size - next)
@@ -1771,7 +1775,7 @@ static func covering(from: Vector3, body: Vector3, boxes: Array, kept: Dictionar
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventJoypadMotion: # #1376: gatilhos: o direito aproxima, o esquerdo afasta (só ISO e 3ª pessoa os leem)
+	if event is InputEventJoypadMotion: # #1376: gatilhos: o direito aproxima, o esquerdo afasta (só a vista de cima os lê)
 		if event.axis == JOY_AXIS_TRIGGER_RIGHT:
 			_pad_in = event.axis_value
 		elif event.axis == JOY_AXIS_TRIGGER_LEFT:
@@ -1823,13 +1827,13 @@ func zoom_third(factor: float) -> void:
 
 func _player_input(event: InputEvent) -> void:
 	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
-		zoom_third(pow(10.0, feel.turn(-1.0)))
+		zoom_third(pow(0.85, PlayPrefs.zoom_scale))
 		return
 	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_OUT_KEYS:
-		zoom_third(pow(10.0, feel.turn(1.0)))
+		zoom_third(pow(1.18, PlayPrefs.zoom_scale))
 		return
 	if mode == THIRD and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		zoom_third(pow(10.0, feel.turn(ZoomFeel.clicks_of(event))))
+		zoom_third(pow(0.85 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.18, PlayPrefs.zoom_scale))
 		return
 	if event is InputEventMouseMotion and (cursor_captured or event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 		look(event.relative)

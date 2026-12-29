@@ -7,6 +7,8 @@ const Gate := preload("res://tests/test_cosmos_gate.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Feel := preload("res://Scenes/zoom_feel.gd")
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
+const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
+const NakedEye := preload("res://Scenes/cosmos/cosmos_naked_eye.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Rig := preload("res://Scenes/camera_rig.gd")
 const Settings := preload("res://Scenes/menu/game_settings.gd")
@@ -78,19 +80,122 @@ func test_from_every_body_the_way_back_is_on_the_screen_and_works() -> void:
 	await _drop(v)
 
 
-func test_the_back_key_works_with_a_card_open_and_in_the_middle_of_a_trip() -> void:
-	for code in [KEY_ESCAPE, KEY_HOME, KEY_BACKSPACE]:
-		for frames in [0, 40, 400]: # logo depois do clique, no meio da viagem, já lá
-			var v = await _view()
-			Kit.put(v, 1.0)
-			v.choose({"kind": "body", "id": "home_p6"})
-			for i in frames:
-				v.step(Kit.DT)
-			check(v.hud.card.visible, "a ficha do planeta está aberta")
-			v._key(_key(code))
-			_go(v)
-			check(v.host.released > 0, "%s, %d quadros depois: uma tecla só volta ao mapa" % [OS.get_keycode_string(code), frames])
-			await _drop(v)
+func test_the_way_back_works_with_a_card_open_and_in_the_middle_of_a_trip() -> void:
+	for frames in [0, 40, 400]: # logo depois do clique, no meio da viagem, já lá
+		var v = await _view()
+		Kit.put(v, 1.0)
+		v.choose({"kind": "body", "id": "home_p6"})
+		for i in frames:
+			v.step(Kit.DT)
+		check(v.hud.card.visible, "a ficha do planeta está aberta")
+		v.back()
+		_go(v)
+		check(v.host.released > 0, "%d quadros depois: uma vez só volta ao mapa" % frames)
+		await _drop(v)
+
+
+func _pad_button(code: int) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = code
+	event.pressed = true
+	return event
+
+
+func _in_space(body := "home_p6") -> Node:
+	var gate := Gate.new()
+	gate.tree = tree
+	var app = await gate._app()
+	await app.cosmos.open(1.0)
+	var view = app.cosmos.view
+	await wait_until(func() -> bool: return view.ready_to_show and app.cosmos.data.busy == 0)
+	view.set_process(false)
+	Kit.put(view, 1.0, body)
+	return app
+
+
+## As teclas de verdade, pelo caminho do jogo: o que está aberto por cima fecha primeiro; sem nada, voltam.
+func test_the_back_keys_close_what_is_on_top_first() -> void:
+	for event in [_key(KEY_ESCAPE), _key(KEY_BACKSPACE), _pad_button(JOY_BUTTON_B)]:
+		var app = await _in_space()
+		var view = app.cosmos.view
+		var what: String = event.as_text()
+		if not (event is InputEventKey and event.keycode == KEY_BACKSPACE): # a pausa não usa o Backspace
+			app.pause_menu.open()
+			await tree.process_frame
+			check(app.pause_menu.is_open(), "a pausa abriu")
+			tree.root.push_input(event.duplicate())
+			await tree.process_frame
+			eq([app.pause_menu.is_open(), view.camera.travelling()], [false, false], "%s fecha a pausa, e a câmera fica" % what)
+		app.inspector.inspect({"kind": "city", "id": "city-a"})
+		await tree.process_frame
+		check(app.inspector.is_open(), "a ficha do mapa abriu")
+		tree.root.push_input(event.duplicate())
+		await tree.process_frame
+		eq([app.inspector.is_open(), view.camera.travelling()], [false, false], "%s fecha a ficha do mapa, e a câmera fica" % what)
+		tree.root.push_input(event.duplicate())
+		await tree.process_frame
+		check(view.camera.travelling() and view.camera.route.body == "home_p3", "%s, sem nada aberto, volta" % what)
+		check(not app.pause_menu.is_open(), "%s não abre a pausa" % what)
+		await _drop(app)
+
+
+func test_start_and_select_stay_with_the_game() -> void:
+	var app = await _in_space()
+	tree.root.push_input(_pad_button(JOY_BUTTON_START))
+	await tree.process_frame
+	eq([app.pause_menu.is_open(), app.cosmos.view.camera.travelling()], [true, false], "Start abre o menu")
+	var before: float = app.cosmos.view.camera.goal
+	var pull := InputEventJoypadMotion.new()
+	pull.axis = JOY_AXIS_TRIGGER_LEFT
+	pull.axis_value = 1.0
+	tree.root.push_input(pull)
+	app.cosmos.view.step(0.5)
+	eq(app.cosmos.view.camera.goal, before, "com o menu aberto o gatilho não mexe no espaço")
+	app.pause_menu.close()
+	await tree.process_frame
+	tree.root.push_input(_pad_button(JOY_BUTTON_BACK))
+	check(not app.cosmos.view.camera.travelling(), "Select é o menu ☰, não a volta")
+	await _drop(app)
+
+
+## Subir com o gatilho, soltá-lo no espaço e voltar: o mapa não pode seguir afastando e reabrir o espaço.
+func test_the_trigger_released_in_space_is_released_on_the_map() -> void:
+	var gate := Gate.new()
+	gate.tree = tree
+	var app = await gate._app()
+	app.rig.set_process(false)
+	var pull := InputEventJoypadMotion.new()
+	pull.axis = JOY_AXIS_TRIGGER_LEFT
+	pull.axis_value = 1.0
+	app.rig._unhandled_input(pull)
+	for i in 900:
+		app.rig._process(Kit.DT)
+		await tree.process_frame
+		if app.cosmos.active():
+			break
+	check(app.cosmos.active(), "o gatilho sobe até o espaço")
+	var view = app.cosmos.view
+	await wait_until(func() -> bool: return view.ready_to_show and app.cosmos.data.busy == 0)
+	view.set_process(false)
+	view.step(Kit.DT)
+	tree.root.push_input(pull.duplicate())
+	var free := InputEventJoypadMotion.new()
+	free.axis = JOY_AXIS_TRIGGER_LEFT
+	tree.root.push_input(free) # solto aqui: o rig está desligado e não ouve
+	tree.root.push_input(_pad_button(JOY_BUTTON_B))
+	await tree.process_frame
+	for i in 2000:
+		if not app.cosmos.active():
+			break
+		view.step(Kit.DT)
+	check(not app.cosmos.active(), "o B volta ao mapa")
+	app.rig.set_process(false)
+	for i in 300:
+		app.rig._process(Kit.DT)
+	for i in 5:
+		await tree.process_frame
+	eq([app.cosmos.active(), app.rig._pad_out], [false, 0.0], "e fica nele")
+	await _drop(app)
 
 
 func test_the_way_back_is_to_where_the_character_is_not_to_the_origin() -> void:
@@ -237,6 +342,42 @@ func test_zooming_in_goes_to_what_is_under_the_pointer() -> void:
 	await _drop(v)
 
 
+## Aproximar nunca afasta, esteja o que estiver sob o ponteiro.
+func test_a_click_in_never_raises_the_height() -> void:
+	var v = await _view()
+	var swapped := 0
+	for level in [1.35, 1.4, 1.5, 1.6, 1.65, 1.9, 2.0, 2.1, 2.26, 2.35, 2.45, 2.5, 2.6, 2.9, 3.5, 4.0]:
+		Kit.put(v, level, "home_p3")
+		var spots := {}
+		for group in [v.bodies.on_screen, v.heavens.seen, v.multiverse.seen]:
+			for id in group:
+				if group[id].show >= 0.25 and Rect2(Vector2.ZERO, v.hud.size).has_point(group[id].at):
+					spots[id] = group[id].at
+		if v.hud.marker_box.has_area():
+			spots["marcador"] = v.hud.marker_box.get_center()
+		for id in spots.keys().slice(0, 14):
+			Kit.put(v, level, "home_p3")
+			_now[0] += 5.0
+			var start: float = v.model.real_height(v.camera.height, v.camera.level)
+			v._button(_wheel(spots[id], false))
+			var top := start
+			for i in 240:
+				v.step(Kit.DT)
+				top = maxf(top, v.model.real_height(v.camera.height, v.camera.level))
+			swapped += 1 if v.model.body_id != "home_p3" else 0
+			check(top <= start * 1.001, "nível %.2f, sobre %s: a altura foi a %.2f vezes" % [level, id, top / start])
+			if level != 1.35: # na beira da escala, o primeiro clique só pede mais um
+				check(v.camera.level < level, "nível %.2f, sobre %s: e desceu" % [level, id])
+	check(swapped > 3, "e onde a escala permite, troca de alvo (%d)" % swapped)
+	var last := 0.0
+	for i in 400:
+		Kit.put(v, i * 0.01, "home_p3")
+		var tall: float = v.model.real_height(v.camera.height, v.camera.level)
+		check(tall > last, "a altura escrita na tela só cresce com o nível (%.2f)" % (i * 0.01))
+		last = tall
+	await _drop(v)
+
+
 func test_the_sensitivity_of_the_options_is_kept_and_felt() -> void:
 	var file := "user://test_zoom_1376.cfg"
 	var settings = Settings.load_from(file)
@@ -253,7 +394,7 @@ func test_the_sensitivity_of_the_options_is_kept_and_felt() -> void:
 	await _drop(screen)
 
 
-func test_the_gamepad_zooms_turns_and_comes_back() -> void:
+func test_the_gamepad_zooms_and_climbs() -> void:
 	var v = await _view()
 	Kit.put(v, 1.0, "home_p6")
 	var pull := InputEventJoypadMotion.new()
@@ -267,12 +408,9 @@ func test_the_gamepad_zooms_turns_and_comes_back() -> void:
 	check(v.camera.height > before * 1.2, "o gatilho afasta sem parar enquanto está apertado")
 	pull.axis_value = 0.0
 	v._unhandled_input(pull)
-	var button := InputEventJoypadButton.new()
-	button.button_index = JOY_BUTTON_B
-	button.pressed = true
-	v._unhandled_input(button)
+	v._unhandled_input(_pad_button(JOY_BUTTON_LEFT_SHOULDER))
 	_go(v)
-	check(v.host.released > 0, "e o B volta")
+	eq(v.camera.level, Scale.SYSTEM, "e LB sobe um degrau")
 	await _drop(v)
 
 
@@ -334,6 +472,25 @@ func test_one_gesture_does_not_go_from_the_city_to_space() -> void:
 	await _drop(rig)
 
 
+## Em 3ª pessoa a roda é a de sempre: sem aceleração, só com a sensibilidade das Opções.
+func test_the_wheel_behind_the_character_does_not_accelerate() -> void:
+	var rig := _rig("World", 40.0)
+	rig.set_mode(rig.THIRD)
+	rig.third_scale = 1.0
+	var steps: Array = []
+	for i in 3:
+		var before: float = rig.third_scale
+		rig._unhandled_input(_wheel(Vector2.ZERO, false))
+		steps.append(snappedf(rig.third_scale / before, 0.001))
+	eq(steps, [0.85, 0.85, 0.85], "o mesmo passo, por mais depressa que gire")
+	PlayPrefs.zoom_scale = 2.0
+	rig.third_scale = 1.0
+	rig._unhandled_input(_wheel(Vector2.ZERO, true))
+	PlayPrefs.reset()
+	check(absf(rig.third_scale - 1.18 * 1.18) < 0.001, "a sensibilidade vale (%.3f)" % rig.third_scale)
+	await _drop(rig)
+
+
 # --- saber onde se está ----------------------------------------------------------------------------------------------------------
 
 func test_the_screen_says_the_whole_way() -> void:
@@ -360,21 +517,59 @@ func test_the_card_says_why_there_is_no_landing() -> void:
 	Kit.put(v, v.camera.BODY_FLOOR, "home_p4")
 	v.zoom(-1.0)
 	check(v.hud._hint.text.begins_with("Ainda não é possível pousar"), "no fim da descida a tela diz o mesmo (%s)" % v.hud._hint.text)
-	v.host.character = true # com um personagem conduzido, nada do que ele teria de descobrir
-	var got: Dictionary = v.model.body("home_p4")
-	got.habitable = true
-	got.life = {"people": 9000.0}
-	got.air = {"pressure": 1.0, "layers": [], "gases": [{"gas": "O2", "share": 0.21}]}
-	var open: Array = Text.body(got, v.model, [], v.now_ms).map(func(line: Array) -> String: return line[0])
-	for id in ["home_p4", "home_p6"]:
-		v.hud.card.show_for({"kind": "body", "id": id})
+	eq(Text.gases({"gases": [{"gas": "O2", "share": 0.21}, {"gas": "N2", "share": 0.78}]}), "nitrogênio 78%, oxigênio 21%", "o ar, do que há mais ao que há menos")
+	await _drop(v)
+
+
+## Com um personagem conduzido (#1377 dará o acesso), a ficha tem uma lista do que PODE dizer; campo novo não passa sozinho.
+func test_the_card_of_who_drives_someone_only_says_what_the_eye_sees() -> void:
+	var v = await _view()
+	v.host.character = true
+	var may := ["Cor", "Brilho", "Tamanho no céu", "Pouso", "Mais", "Aqui"]
+	var asked: Array = v.model.system.order.map(func(id: String) -> Dictionary: return {"kind": "body", "id": id})
+	asked.append_array(v.data.neighbours.map(func(s: Dictionary) -> Dictionary: return {"kind": "star", "id": s.id}))
+	asked.append_array(v.data.universes.map(func(u: Dictionary) -> Dictionary: return {"kind": "universe", "id": u.id}))
+	asked.append_array(v.data.incursions.map(func(i: Dictionary) -> Dictionary: return {"kind": "body", "id": "incursion:" + i.id}))
+	check(asked.size() > 20, "corpos, estrelas, universos e incursões (%d)" % asked.size())
+	var bright := 0
+	for what in asked:
+		v.hud.card.show_for(what)
+		var rows: Array = v.hud.card._rows.get_children()
+		for i in range(0, rows.size(), 2):
+			check(rows[i].text in may, "%s: '%s' não vem de graça" % [what.id, rows[i].text])
 		var text: String = v.hud.card.text()
-		check(text.contains(Text.NO_LANDING) and text.contains(Text.UNKNOWN) and not text.contains("impossível"), "%s: não diz o motivo (%s)" % [id, text])
-		for word in ["Zona habitável", "Quem mora lá", "oxigênio"]:
-			check(not text.contains(word), "%s: '%s' não vem de graça" % [id, word])
-	check(open.has("Zona habitável") and open.has("Quem mora lá") and open.has("Ar"), "quem só observa vê tudo")
+		check(v.hud.card._kind.text in ["Astro no céu", "Outro universo"], "%s: nem o tipo (%s)" % [what.id, v.hud.card._kind.text])
+		check(text.contains(NakedEye.UNKNOWN) or text.contains("onde você está"), "%s: diz que não se sabe mais" % what.id)
+		check(not text.contains("impossível") and not text.contains(" K") and not text.contains("°C"), "%s: %s" % [what.id, text])
+		bright += 1 if text.contains("Cor") else 0
+	check(bright > 2, "e há o que se vê a olho nu (%d)" % bright)
 	Kit.put(v, v.camera.BODY_FLOOR, "home_p6")
 	v.zoom(-1.0)
-	eq(v.hud._hint.text, Text.NO_LANDING + ".", "nem o fim da descida conta")
-	eq(Text.gases({"gases": [{"gas": "O2", "share": 0.21}, {"gas": "N2", "share": 0.78}]}), "nitrogênio 78%, oxigênio 21%", "o ar, do que há mais ao que há menos")
+	eq(v.hud._hint.text, NakedEye.NO_LANDING + ".", "nem o fim da descida conta o motivo")
+	check(not v.hud._measure.text.contains("asos"), "nem o título diz que é gasoso (%s)" % v.hud._measure.text)
+	await _drop(v)
+
+
+## Interface em 160%: a tela tem 1000 × 562 pontos.
+func test_the_arrow_and_the_way_fit_beside_the_card_on_a_big_interface() -> void:
+	var v = await _view()
+	v.hud.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	v.hud.size = Vector2(1000.0, 562.0)
+	for level in [0.8, 1.0, 1.3, 1.7]:
+		for yaw in 12:
+			v.camera.yaw_goal = yaw * TAU / 12.0
+			v.camera.user_yaw = v.camera.yaw_goal
+			Kit.put(v, level, "home_p6")
+			v.hud.card.show_for({"kind": "body", "id": "home_p6"})
+			v.hud.follow(0.0)
+			if v.hud.marker_box.has_area():
+				check(not v.hud.marker_box.intersects(v.hud.card.get_rect()), "nível %.1f, giro %d: a seta não fica atrás da ficha" % [level, yaw])
+				check(not v.hud.marker_box.intersects(v.hud._ladder.get_rect()), "nem da escada")
+	var steps := [["Mapa", 0], ["Um planeta de nome comprido", 1], ["Um sistema de nome comprido", 2], ["Uma galáxia de nome comprido", 4], ["Multiverso", 5]]
+	var wide := func(t: String) -> float: return t.length() * 8.0
+	eq(Hud.fit_path(steps, 1, 5000.0, wide), steps, "cabendo, sai inteiro")
+	for rung in [0, 1, 2, 4, 5]:
+		var out: Array = Hud.fit_path(steps, rung, 400.0, wide)
+		check(wide.call(Hud.JOIN.join(out.map(func(step: Array) -> String: return step[0]))) <= 400.0, "degrau %d: cabe" % rung)
+		check(out.any(func(step: Array) -> bool: return step[1] == rung) and out.any(func(step: Array) -> bool: return step[0] == "…"), "degrau %d: o de agora fica, com o corte à vista (%s)" % [rung, out])
 	await _drop(v)

@@ -42,6 +42,7 @@ func zoom_feel() -> RefCounted: return feel
 func stands_on(u: Dictionary) -> Dictionary: return {"universe": u.id, "system": u.system, "body": u.body}.merged(stands, true)
 func house_on(u: Dictionary) -> Dictionary: return {"universe": u.id, "system": u.system, "body": u.body}.merged(house, true)
 func has_character() -> bool: return character
+func busy() -> bool: return false
 func now_ms() -> float: return time_ms
 func hour() -> float: return at_hour
 func daylight() -> float: return light

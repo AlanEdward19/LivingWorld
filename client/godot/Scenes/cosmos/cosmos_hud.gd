@@ -11,6 +11,8 @@ const HINT := "Roda: aproximar e afastar  ·  Arrastar: girar  ·  Clique: dados
 const MAX_LABELS := 26
 const CROWD_PX := 20.0
 const PLACE_H := 32.0
+const PATH_SIZE := 15
+const JOIN := "  ›  "
 const MARGIN := Vector2(110.0, 210.0) ## a seta para onde se está fica fora do título, da ficha e da escada
 const ORDERS_END := 24.0 ## o que sobra embaixo do painel de quem administra
 
@@ -49,7 +51,7 @@ func _ready() -> void:
 	_path.scroll_active = false
 	_path.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_path.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_path.add_theme_font_size_override("normal_font_size", 15)
+	_path.add_theme_font_size_override("normal_font_size", PATH_SIZE)
 	_path.add_theme_color_override("font_outline_color", Color(0.0, 0.01, 0.04, 0.85))
 	_path.add_theme_constant_override("outline_size", 6)
 	add_child(_path)
@@ -130,9 +132,11 @@ func _place_button(action: Callable) -> Button:
 func _show_way(u: float, top: float) -> void:
 	var rung := Scale.rung(u)
 	var text := ""
-	for step in view.path():
+	var font := get_theme_default_font()
+	var room := size.x - 48.0
+	for step in fit_path(view.path(), rung, room, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
 		var name: String = step[0].replace("[", "[lb]")
-		text += ("  ›  " if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
+		text += (JOIN if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
 	if text != _path_text:
 		_path_text = text
 		_path.text = text
@@ -150,12 +154,42 @@ func _show_way(u: float, top: float) -> void:
 	if house_button.visible:
 		house_button.text = "Casa (%s)" % view.place_called(living)
 		house_button.position = here_button.position + Vector2(here_button.size.x + 8.0, 0.0)
-	_marker = view.pointer_here(Rect2(MARGIN, size - MARGIN - Vector2(170.0, 70.0)))
+	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
+	_marker = view.pointer_here(_marker_room())
 	marker_box = Rect2()
 	if not _marker.is_empty():
 		_marker["text"] = called
 		var wide: float = get_theme_default_font().get_string_size(called, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
 		marker_box = Rect2(_marker.at - Vector2(wide, 30.0) * 0.5, Vector2(wide, 30.0))
+
+
+## O caminho que cabe em `room` pixels: saem primeiro as pontas mais longe do lugar de agora, com "…" no lugar delas.
+static func fit_path(steps: Array, rung: int, room: float, wide: Callable) -> Array:
+	var now := 0
+	for i in steps.size():
+		if steps[i][1] == rung:
+			now = i
+	var first := 0
+	var last := steps.size() - 1
+	while true:
+		var out := steps.slice(first, last + 1)
+		if first > 0:
+			out.push_front(["…", -1])
+		if last < steps.size() - 1:
+			out.append(["…", -1])
+		if first == last or wide.call(JOIN.join(out.map(func(step: Array) -> String: return step[0]))) <= room:
+			return out
+		if last - now >= now - first:
+			last -= 1
+		else:
+			first += 1
+	return []
+
+
+## Onde a seta pode ficar: fora do título, da escada e da ficha aberta.
+func _marker_room() -> Rect2:
+	var left: float = card.position.x + card.size.x + MARGIN.x if card.visible else MARGIN.x
+	return Rect2(left, MARGIN.y, maxf(size.x - left - 170.0 - 70.0, 1.0), maxf(size.y - MARGIN.y - 70.0, 1.0))
 
 
 func _draw_marker(font: Font) -> void:
@@ -200,7 +234,7 @@ func follow(delta: float) -> void:
 	var u: float = view.camera.level
 	modulate.a = smoothstep(0.03, 0.14, u)
 	_title.text = view.place_name()
-	_measure.text = "%s  ·  altura da vista: %s" % [view.scale_name(), Text.length(view.camera.height)]
+	_measure.text = "%s  ·  altura da vista: %s" % [view.scale_name(), Text.length(view.model.real_height(view.camera.height, u))]
 	var top := 66.0
 	_title.position = Vector2(24.0, top)
 	_measure.position = Vector2(24.0, top + 32.0)
@@ -208,7 +242,6 @@ func follow(delta: float) -> void:
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
 	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
 	_show_way(u, top)
-	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
 	card.tick()
 	if _oversee != null:
 		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)

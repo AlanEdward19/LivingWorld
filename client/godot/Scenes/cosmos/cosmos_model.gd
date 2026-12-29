@@ -172,6 +172,16 @@ func squeeze(r: float, k: float) -> float:
 	return a_ref * pow(r / a_ref, lerpf(1.0, SQUEEZE, k)) if r > 0.0 else 0.0
 
 
+## #1376: a altura `h` da vista em metros de verdade, sem a compressão das órbitas. Ela muda de tamanho com o corpo em foco; esta não: trocar de
+## um planeta a outro na escala do sistema não muda o que se vê nem o número na tela.
+func real_height(h: float, u: float) -> float:
+	var k := squeeze_at(u) if at_home() else 0.0
+	if k <= 0.0 or u >= Scale.STARS:
+		return h
+	k *= 1.0 - smoothstep(Scale.SYSTEM + 0.05, Scale.STARS - 0.05, u) # daí para cima mandam as distâncias entre estrelas
+	return a_ref * pow(h / a_ref, 1.0 / lerpf(1.0, SQUEEZE, k))
+
+
 static func squeeze_at(u: float) -> float:
 	return smoothstep(1.2, Scale.SYSTEM, u)
 
