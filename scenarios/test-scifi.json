@@ -36,10 +36,29 @@
   "ConditionalInitialMortality": true,
   "MaxBytesPerNpcPerYear": 4000,
 
-  "HungerDecayPerHour": 1.5,
-  "ThirstDecayPerHour": 2.0,
-  "SleepDecayPerHour": 1.0,
-  "SocialDecayPerHour": 0.5,
+  "NeedCatalog": {
+    "MinAgeYears": 18,
+    "VenueLocationTypeIds": [2],
+    "Needs": [
+      { "Id": "hunger", "DecayPerHour": 1.5, "SatisfiedBy": [{ "Action": "Eat" }] },
+      { "Id": "thirst", "DecayPerHour": 2.0, "SatisfiedBy": [{ "Action": "Eat" }] },
+      { "Id": "sleep", "DecayPerHour": 1.0, "SatisfiedBy": [{ "Action": "Sleep" }] },
+      { "Id": "social", "DecayPerHour": 0.5, "SatisfiedBy": [{ "Action": "Socialize" }] },
+      {
+        "Id": "open-space", "DecayPerHour": 1.0, "Low": 50,
+        "SatisfiedBy": [{ "Place": "Venue", "PerHour": 15 }, { "Action": "Idle", "PerHour": 6 }],
+        "Places": { "Venue": 200, "Stroll": 60 },
+        "Variety": 30,
+        "Mood": { "Emotion": "Anger", "PerDay": 0.005 }
+      },
+      {
+        "Id": "crew", "DecayPerHour": 0.8, "Low": 45,
+        "SatisfiedBy": [{ "Company": "Anyone", "Amount": 10 }, { "Action": "Work", "PerHour": 0.8 }],
+        "Actions": { "Socialize": 20 },
+        "Mood": { "Emotion": "Loneliness", "PerDay": 0.01 }
+      }
+    ]
+  },
   "UrgencyThreshold": 75,
   "MaxActionSelectionSteps": 10,
   "HysteresisEnabled": true,

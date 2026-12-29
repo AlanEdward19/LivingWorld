@@ -171,7 +171,7 @@ public sealed class RelationshipSystem : ISimulationSystem
             {
                 var other = present[met[k]];
                 double affection = world.FindRelationship(self.Id, other.Id)?.Affection ?? 0.0;
-                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality) + 20.0 * rng.NextDouble();
+                appeal[k] = affection + 50.0 * SocialBondRules.Likability(self.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale) + 20.0 * rng.NextDouble();
                 if (!leaning.IsInert) appeal[k] = Math.Max(0, appeal[k] + leaning.AppealToward(world, self, other, affection, now));
             }
 
@@ -198,7 +198,7 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         var relationship = world.GetOrCreateRelationship(new RelationshipKey(from.Id, to.Id), now);
         double trustCeiling = bonds.TrustCeiling(to.Personality);
-        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold);
+        double affectionCeiling = bonds.AffectionCeiling(from.Personality, to.Personality, sameHousehold, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale);
         // mágoa com o cônjuge baixa o que a convivência consegue refazer (AD-136)
         if (from.Spouse == to.Id && from.Union is { Grievance: > 0 } union)
             (affectionCeiling, trustCeiling) = UnionSystem.MaritalCeilings(affectionCeiling, trustCeiling, union.Grievance);
@@ -214,13 +214,17 @@ public sealed class RelationshipSystem : ISimulationSystem
     {
         long lossThresholdHours = (long)rules.ContactLossThresholdDays * world.CurrentDate.Calendar.HoursPerDay;
         _forgotten.Clear();
+        double loyal = world.NeedsRules.Psyche.PersonalityOrDefault.LoyalBonds;
         // Cada par só lê e escreve a si mesmo: a ordem de iteração não chega ao estado. As remoções saem ordenadas.
         foreach (var (key, relationship) in world.Relationships)
         {
             if (now - relationship.LastContactTick <= lossThresholdHours) continue;
 
-            bool kin = IsKin(world.FindNpc(key.From), world.FindNpc(key.To));
-            relationship.Fade(rules, bonds.FadeEveryDays, kin ? bonds.KinBondFloor : 0.0);
+            var from = world.FindNpc(key.From);
+            bool kin = IsKin(from, world.FindNpc(key.To));
+            int days = loyal == 0 || from is null ? bonds.FadeEveryDays // #150: o leal guarda por mais tempo quem não vê
+                : (int)Math.Round(bonds.FadeEveryDays * PersonalityRules.Lean(-loyal, from.Personality.Loyalty), MidpointRounding.AwayFromZero);
+            relationship.Fade(rules, days, kin ? bonds.KinBondFloor : 0.0);
             if (!kin && relationship.IsFaded(rules.NeutralAxisValue)) _forgotten.Add(key);
         }
 

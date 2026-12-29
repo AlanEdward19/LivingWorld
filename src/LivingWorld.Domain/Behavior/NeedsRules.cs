@@ -67,9 +67,21 @@ public sealed record NeedsRules(
     /// <see cref="LivingWorld.Domain.Cognition.PsycheRules.Disabled"/> desliga.</summary>
     public LivingWorld.Domain.Cognition.PsycheRules Psyche { get; init; } = LivingWorld.Domain.Cognition.PsycheRules.Default;
 
+    /// <summary>#148: o que as pessoas podem querer da vida (<c>Aspirations</c>). Nulo ou sem tipos = ninguém aspira a nada (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Cognition.Aspirations.AspirationCatalog? Aspirations { get; init; }
+
     /// <summary>Como a casa se abastece no mercado (AD-148). Snapshot ou cenário sem o campo herda o padrão;
     /// <see cref="ProvisioningRules.Legacy"/> volta ao jeito antigo.</summary>
     public ProvisioningRules Provisioning { get; init; } = ProvisioningRules.Default;
+
+    /// <summary>#147: as necessidades de dentro que o cenário declara (<c>NeedCatalog</c>). Nulo = só as quatro do corpo (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Behavior.Needs.NeedCatalog? Catalog { get; init; }
+
+    /// <summary>#147: o peso de cada necessidade do corpo na decisão; nulo = todas 1, como sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BodyNeedWeights? BodyWeights { get; init; }
 
     /// <summary>O que a vista de alguém à beira da morte faz com quem está perto (#1214). Nulo = <see cref="DyingInSightRules.Default"/> (e fora do
     /// snapshot); <see cref="DyingInSightRules.Legacy"/> volta à fuga de todos.</summary>
@@ -111,3 +123,6 @@ public sealed record NeedsRules(
             starvationSurvivalHours));
     }
 }
+
+/// <summary>#147: quanto cada necessidade do corpo pesa na utilidade da ação que a serve (1 = o déficit dela).</summary>
+public sealed record BodyNeedWeights(double Hunger = 1, double Thirst = 1, double Sleep = 1, double Social = 1);

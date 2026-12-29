@@ -22,9 +22,10 @@ internal static class SavedWorld
 
     /// <summary>Grava a vila com os campos novos em uso (<paramref name="use"/>), tira-os do JSON (<paramref name="fields"/>: caminhos separados
     /// por ponto, que têm de existir), reabre e exige o hash da vila que nunca os teve, no JSON e no posicional.</summary>
-    public static void OpensWithout(Action<WorldState, Npc> use, params string[] fields)
+    /// <param name="before">A mente daquele tempo, sem a regra: o mundo novo nasce com ela, e o arquivo que não a tem não a ganha ao abrir.</param>
+    public static void OpensWithout(Action<WorldState, Npc> use, Func<PsycheRules, PsycheRules> before, params string[] fields)
     {
-        string hash = WorldSnapshot.CanonicalHash(Village(null));
+        string hash = WorldSnapshot.CanonicalHash(Village((world, _) => world.NeedsRules = world.NeedsRules with { Psyche = before(world.NeedsRules.Psyche) }));
         var saved = JsonNode.Parse(WorldSnapshot.Serialize(Village(use)))!;
         Assert.NotEqual(hash, WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(saved.ToJsonString())));
 
