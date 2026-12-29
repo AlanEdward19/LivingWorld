@@ -98,7 +98,8 @@ func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
 			if frac >= PersonSkin.STRIDE_FRAC:
 				check(actor.skin.pace() == 0, "andando de perto, todo quadro: o pé no chão não escorrega")
 			else:
-				check(_poses_in_a_second(actor, 104.0) >= 60, "andando a %.1f unidades: 60 ou mais" % far)
+				for fps in [60.0, 104.0, 144.0]:
+					check(_poses_in_a_second(actor, fps) >= 60, "andando a %.1f unidades, a %d FPS: 60 ou mais" % [far, fps])
 			actor.routed = false; actor.stepping = false
 		actor.skin._posed = -1000
 		actor.skin.follow()
@@ -558,3 +559,35 @@ func test_there_is_a_body_in_every_frame_while_the_mesh_changes() -> void:
 	check(seen.has(-1) and seen.has(0) and seen.size() >= 4, "o passeio passou pelo boneco e pelas malhas (%s)" % [seen.keys()])
 	actor.free()
 	cam.free()
+
+
+## Quem anda e posa 62 vezes por segundo não treme: nos quadros entre uma pose e outra o corpo, a roupa e a ferramenta vão juntos com a pessoa.
+func test_between_two_poses_body_clothes_and_tool_go_together() -> void:
+	const Kit := preload("res://tests/test_grips_1188.gd")
+	for fps in [60.0, 104.0, 144.0]:
+		var actor := _actor()
+		var skin = actor.skin
+		_hoe(actor)
+		for i in 20: actor.advance(0.05)
+		skin._seen_frac = 0.12
+		actor.routed = true; actor.stepping = true
+		var last := 0
+		var waited := 0
+		var worst := 0.0
+		var apart := 0.0
+		for f in int(fps):
+			var now := int((f + 1) * 1000.0 / fps)
+			actor.position.x += 1.4 / fps # anda: a pessoa inteira sai do lugar em todo quadro
+			var before: Transform3D = skin.global_transform.affine_inverse() * actor._get_tool().global_transform
+			if now - last < skin.pace():
+				waited += 1
+				apart = maxf(apart, before.origin.distance_to(skin.global_transform.affine_inverse() * actor._get_tool().global_position))
+				check(skin.fig.mesh_node.global_transform.origin.distance_to(skin.global_position) < 0.001, "a malha está onde a pessoa está")
+			else:
+				last = skin.next_turn(last, now)
+				actor.advance(1.0 / fps)
+			if actor._get_tool().is_visible_in_tree():
+				worst = maxf(worst, minf(Kit.gap(actor._get_tool(), Kit.palm(actor, 0)), Kit.gap(actor._get_tool(), Kit.palm(actor, 1))))
+		check(waited > 0 or fps <= 60.0, "a %d FPS houve quadros entre poses" % fps)
+		check(worst < Kit.NEAR_M and apart < 0.001, "a %d FPS a ferramenta fica na mão em todo quadro (%.1f cm)" % [fps, worst * 100.0])
+		actor.free()
