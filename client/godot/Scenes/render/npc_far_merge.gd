@@ -107,7 +107,7 @@ func refresh(actor) -> bool:
 	node.set_meta("signature", signature)
 	node.set_meta("parts", parts)
 	for piece in parts:
-		piece.layers = 0
+		draw_piece(piece, false)
 	merges += 1
 	return true
 
@@ -139,10 +139,21 @@ static func _restore(body: Node3D) -> void:
 		return
 	for piece in node.get_meta("parts", []):
 		if is_instance_valid(piece):
-			piece.layers = 1
+			draw_piece(piece, true)
 	node.set_meta("parts", [])
 	node.set_meta("signature", [])
 	node.visible = false
+
+
+## A peça se desenha, ou só a malha juntada a mostra. #1379: no Godot 4.7 a luz não se desliga da peça que passa a `layers = 0`; ela guarda
+## a peça já solta e o jogo cai ao soltar a luz (sair para o título, fechar). Fora de cena na hora da troca, a ligação se desfaz antes.
+static func draw_piece(piece: MeshInstance3D, on: bool) -> void:
+	var shown := piece.is_visible_in_tree()
+	if shown:
+		RenderingServer.instance_set_visible(piece.get_instance(), false)
+	piece.layers = 1 if on else 0
+	if shown:
+		RenderingServer.instance_set_visible(piece.get_instance(), true)
 
 
 ## Peças que entram na malha: opacas, de cor lisa e sem sombra (como todo o corpo de longe). As demais seguem sozinhas.
