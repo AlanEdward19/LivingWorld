@@ -4,6 +4,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared.Performance;
+using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.LongRunning.Performance;
 
@@ -13,8 +14,10 @@ namespace LivingWorld.Tests.LongRunning.Performance;
 [Collection(ScalePerformanceCollection.Name)]
 [Trait("Category", "Heavy")]
 [Trait("Category", "Measure")]
-public class ScaleProfileTests
+public class ScaleProfileTests(ITestOutputHelper output)
 {
+    private const int TimePairs = 5;
+
     private sealed class TimedSystem(ISimulationSystem inner, Dictionary<string, long> ticks) : ISimulationSystem
     {
         public string Name => inner.Name;
@@ -85,19 +88,35 @@ public class ScaleProfileTests
     /// <summary>tick-cost-scaling AC 1-2 (como medido, AD-096): a alocação por NPC-tick a 10.000 fica em no máximo 110% da
     /// de 1.000, e o custo por NPC-tick tem um joelho de cache entre 1.000 e 3.000 NPCs (a 10.000, cerca de 1,8x o de 1.000)
     /// mas é plano depois dele: 10.000 em no máximo 125% do de 5.000. Só gate de pesados (<c>--heavy</c>). #521: a razão é de
-    /// tempo de relógio, então é <c>Timing</c>: roda na fase quieta dos pesados (<c>heavy-timing</c>), não ao lado dos outros.</summary>
+    /// tempo de relógio, então é <c>Timing</c>: roda na fase quieta dos pesados (<c>heavy-timing</c>), não ao lado dos outros.
+    /// Uma medida só reprovava por acaso (0,87 a 1,36 no mesmo código): vale a mediana de <see cref="TimePairs"/> razões, cada uma de duas medidas vizinhas, com a ordem trocada a cada par.</summary>
     [Fact]
     [Trait("Category", "Timing")]
     public void Allocation_is_flat_across_scale_and_time_is_flat_beyond_the_cache_knee()
     {
         for (int warm = 0; warm < 3; warm++) _ = Profile(1_000, days: 10);
         var small = Profile(1_000, days: 14, warmDays: 3);
-        var mid = Profile(5_000, days: 14, warmDays: 3);
-        var large = Profile(10_000, days: 7, warmDays: 3);
+        var ratios = new double[TimePairs];
+        double largeAlloc = 0;
+        for (int pair = 0; pair < TimePairs; pair++)
+        {
+            bool midFirst = pair % 2 == 0; // a máquina que esquenta ou alivia no meio do par não pesa sempre para o mesmo lado
+            var first = midFirst ? Mid() : Large();
+            var second = midFirst ? Large() : Mid();
+            var (mid, large) = midFirst ? (first, second) : (second, first);
+            ratios[pair] = large.TotalMicros / mid.TotalMicros;
+            if (pair == 0) largeAlloc = large.AllocPerNpcTick;
+        }
 
-        Assert.True(large.AllocPerNpcTick <= 1.10 * small.AllocPerNpcTick,
-            $"alocação a 10.000 ({large.AllocPerNpcTick:F0} B/NPC-tick) passa de 110% da de 1.000 ({small.AllocPerNpcTick:F0})");
-        Assert.True(large.TotalMicros <= 1.25 * mid.TotalMicros,
-            $"custo a 10.000 ({large.TotalMicros:F3} us/NPC-tick) passa de 125% do de 5.000 ({mid.TotalMicros:F3})");
+        double median = ratios.Order().ElementAt(TimePairs / 2);
+        string measured = $"mediana {median:F3} de {string.Join(' ', ratios.Select(r => r.ToString("F3")))}";
+        output.WriteLine(measured);
+
+        Assert.True(largeAlloc <= 1.10 * small.AllocPerNpcTick,
+            $"alocação a 10.000 ({largeAlloc:F0} B/NPC-tick) passa de 110% da de 1.000 ({small.AllocPerNpcTick:F0})");
+        Assert.True(median <= 1.25, $"custo por NPC-tick a 10.000 passa de 125% do de 5.000: {measured}");
+
+        static (double TotalMicros, Dictionary<string, double> BySystem, double AllocPerNpcTick) Mid() => Profile(5_000, days: 14, warmDays: 3);
+        static (double TotalMicros, Dictionary<string, double> BySystem, double AllocPerNpcTick) Large() => Profile(10_000, days: 7, warmDays: 3);
     }
 }
