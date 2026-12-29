@@ -608,8 +608,9 @@ public sealed partial class BehaviorDecisionSystem
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
         var owned = world.RelationshipsFrom(npc.Id);
+        var (index, from) = (world.AliveNpcIndex, npc.CurrentLocation);
         for (int i = 0; i < targets.Count; i++)
-            if (world.AliveNpcIndex.MayBeWithin(targets[i], npc.CurrentLocation, radius)
+            if (index.MayBeWithin(targets[i], from, radius)
                 && world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.City == npc.City
                 && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
                 && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)

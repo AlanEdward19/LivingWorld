@@ -58,7 +58,7 @@ public static partial class StreetRoutes
     private static long GateKey(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
 
     /// <summary>A aresta entre duas células vizinhas é cerca sem portão. O lado que encosta em prédio é da regra da parede.</summary>
-    private static bool Pulled(StreetRouteState state, int a, int b)
+    internal static bool Pulled(StreetRouteState state, int a, int b)
     {
         if (state.Kind[a] != Fenced && state.Kind[b] != Fenced) return false;
         if (state.Owner[a] != 0 || state.Owner[b] != 0) return false;

@@ -1,13 +1,13 @@
 {
   "ByPopulation": {
     "1000": {
-      "MillisPerTick": 0.104,
-      "BytesPerTick": 148
+      "MillisPerTick": 0.075,
+      "BytesPerTick": 0
     },
     "5000": {
-      "MillisPerTick": 0.44,
-      "BytesPerTick": 200
+      "MillisPerTick": 0.455,
+      "BytesPerTick": 0
     }
   },
-  "CacheBytesPerBuildingAtTenThousand": 7804
+  "CacheBytesPerBuildingAtTenThousand": 7806
 }

@@ -30,7 +30,7 @@ public sealed partial class WorldState
     internal int RelationshipOwnerCount => _relationships.OwnerCount;
 
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
-    internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
+    internal List<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
 
     /// <summary>As relações de <paramref name="from"/> na mesma ordem de <see cref="RelationshipTargetsOf"/>, sem busca por
     /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga uma busca por relação.</summary>

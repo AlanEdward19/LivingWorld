@@ -10,6 +10,8 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
   É o que impede o lobo de comer o último coelho.
 - `RoamCells`: o predador com fome segue o rastro da presa mais próxima; o bando inteiro toma o mesmo rumo no dia.
 - `ArrivalsPerYear`: um bando chega de fora do mapa. O mapa é um pedaço de uma região, não uma ilha.
+- O bicho morto sai do mundo na virada do ano (`DeadKeptYears`, 0) e fica no arquivo frio. Com o prazo das pessoas (5 anos) havia mil
+  mortos para cada vinte vivos.
 - A projeção leva porte, se é filhote e o que está fazendo (pastando, fugindo, caçando, dormindo), tudo do estado.
 
 ## A caça

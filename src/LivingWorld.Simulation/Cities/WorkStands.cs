@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Production;
 
@@ -65,6 +66,17 @@ internal static class WorkStands
         if (derived.Stands.TryGetValue((building.Id.Value, wanted), out var known)) return known;
         derived.Blocked ??= BlockedCells(world);
         return derived.Stands[(building.Id.Value, wanted)] = Of(world, building, workplace, derived.Blocked, wanted);
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<WorldState, Dictionary<(long Building, CellCoord Local), LivingWorld.Domain.Population.InteriorOccupancy>> Posts = new();
+
+    /// <summary>#1338 (custo): o registro de quem está neste posto, um por posto: a turma do pátio troca de posto entre si todo dia, e cada chegada
+    /// criava um igual ao de ontem. O registro é imutável e diz só o próprio lugar: obra nenhuma o envelhece.</summary>
+    internal static LivingWorld.Domain.Population.InteriorOccupancy PostAt(WorldState world, BuildingId building, CellCoord local)
+    {
+        var posts = Posts.GetValue(world, static _ => []);
+        if (!posts.TryGetValue((building.Value, local), out var post)) posts[(building.Value, local)] = post = new(building, new(0), local);
+        return post;
     }
 
     /// <summary>#308: os postos em volta da boca da mina (fora do poço e do monte de rejeito, e aonde se vai da casa sem passar por eles), do mais

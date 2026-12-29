@@ -43,16 +43,29 @@ public static class HearthNow
     /// bastante ou com a regra desligada.</summary>
     public static double OutdoorLoss(WorldState world, Npc npc)
     {
-        if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || npc.Employer is not { } employer
-            || world.FindWorkplace(employer) is not { } workplace || !Contains(rules.OutdoorLocationTypeIds, workplace.LocationType.Id)) return 0;
-        return ColdLoss(world, rules, npc, workplace.Location);
+        if (OutdoorPost(world, npc) is not { } post) return 0;
+        return ColdLoss(world, world.HearthRules!, post, GarmentC(world, npc.Id));
     }
+
+    /// <summary>Onde a pessoa trabalha ao ar livre; nulo em lugar fechado, sem emprego ou com a regra do frio desligada.</summary>
+    private static CellCoord? OutdoorPost(WorldState world, Npc npc) =>
+        world.HearthRules is { OutdoorLostPerC: > 0 } rules && npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
+            && Contains(rules.OutdoorLocationTypeIds, workplace.LocationType.Id) ? workplace.Location : null;
 
     /// <summary>#189, #167: não vai ao trabalho hoje quem foi à mata, atrás de lenha ou de caça, nem (um sorteio por pessoa e dia) quem trabalha ao ar livre num dia
     /// frio demais para a roupa que tem.</summary>
     internal static bool KeptFromWork(WorldState world, Npc npc, long day) =>
         world.Wildlife?.OutToday(npc.Id.Value, day) == true
-        || world.HearthOn && (GathersToday(world, npc, day) || OutdoorLoss(world, npc) is > 0 and var loss && ColdDraw(world, npc, day) < loss);
+        || world.HearthOn && (GathersToday(world, npc, day) || OutdoorPost(world, npc) is { } post && ColdKeepsIn(world, world.HearthRules!, npc, post, day));
+
+    /// <summary>O frio de hoje em <paramref name="where"/> segura a pessoa: o sorteio do dia dela abaixo da perda. Primeiro a perda sem roupa, que não é menor: quem nem assim fica
+    /// dispensa a procura da roupa.</summary>
+    private static bool ColdKeepsIn(WorldState world, HearthRules rules, Npc npc, CellCoord where, long day)
+    {
+        if (ColdLoss(world, rules, where, 0) is not (> 0 and var bare)) return false;
+        double draw = ColdDraw(world, npc, day);
+        return draw < bare && draw < ColdLoss(world, rules, where, GarmentC(world, npc.Id));
+    }
 
     /// <summary>O sorteio do dia da pessoa contra o frio: um só, para o trabalho e para a festa.</summary>
     private static double ColdDraw(WorldState world, Npc npc, long day) => world.Rng.DrawFor("cold-workday", unchecked(npc.Id.Value * 1_000_003L + day));
@@ -62,18 +75,16 @@ public static class HearthNow
     internal static bool TooColdToGoOut(WorldState world, Npc npc)
     {
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
-        if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || !LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)
-            || ColdLoss(world, rules, npc, npc.CurrentLocation) is not (> 0 and var loss)) return false;
-        return ColdDraw(world, npc, day) < loss
-            && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null;
+        return world.HearthRules is { OutdoorLostPerC: > 0 } rules && LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)
+            && ColdKeepsIn(world, rules, npc, npc.CurrentLocation, day) && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null;
     }
 
-    private static double ColdLoss(WorldState world, HearthRules rules, Npc npc, CellCoord where)
+    private static double ColdLoss(WorldState world, HearthRules rules, CellCoord where, double garmentC)
     {
         if (WeatherNow.RowAt(world, where) is not { } row) return 0;
         double feels = WeatherNow.ApparentC(row.MeanCenti / 100.0, row);
         if (feels >= rules.OutdoorBelowC) return 0;
-        return Math.Clamp((rules.OutdoorBelowC - feels - GarmentC(world, npc.Id)) * rules.OutdoorLostPerC, 0, 1);
+        return Math.Clamp((rules.OutdoorBelowC - feels - garmentC) * rules.OutdoorLostPerC, 0, 1);
     }
 
     private static bool Contains(IReadOnlyList<int> ids, int id)
@@ -84,7 +95,7 @@ public static class HearthNow
 
     /// <summary>A pessoa foi à mata catar lenha hoje (o dia de trabalho dela é esse).</summary>
     public static bool GathersToday(WorldState world, Npc npc, long day) =>
-        HouseOf(world, npc) is { } house && house.GatherDay == day && house.Gatherer == npc.Id.Value;
+        world.Hearth?.MayGather(npc.Id.Value, day) == true && HouseOf(world, npc) is { } house && house.GatherDay == day && house.Gatherer == npc.Id.Value;
 
     /// <summary>#149: a pessoa está na mata agora, atrás de lenha ou de caça: enquanto é dia, nem a festa nem o largo a chamam. O casamento e o velório, sim.</summary>
     internal static bool Afield(WorldState world, Npc npc)
@@ -96,9 +107,8 @@ public static class HearthNow
     }
 
     /// <summary>A luz que a casa da pessoa tem à noite: 0 candeia (ou regra desligada, ou sem casa), 1 só o fogo, 2 nada.</summary>
-    /// <param name="known">A linha da casa dela, se já foi achada (a linha da casa é a mesma enquanto a casa existe).</param>
-    internal static int Darkness(WorldState world, Npc npc, HouseHearth? known) =>
-        !world.HearthOn || (known ?? HouseOf(world, npc)) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
+    internal static int Darkness(WorldState world, Npc npc) =>
+        HouseOf(world, npc) is not { LampOn: false } house ? 0 : house.BurnedMilli > 0 ? 1 : 2;
 
     /// <summary>A casa está com o fogo aceso hoje (a fumaça da chaminé).</summary>
     public static bool Heated(WorldState world, HouseholdId household) => world.Hearth?.House(household.Value) is { BurnedMilli: > 0 };

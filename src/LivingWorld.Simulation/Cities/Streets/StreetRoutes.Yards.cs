@@ -28,6 +28,62 @@ internal sealed class BentLine
     public int Water;
 }
 
+/// <summary>Uma célula da janela em que se procura a volta (<c>Skirt</c>): o chão dela e o caminho até ela.</summary>
+internal struct SkirtNode
+{
+    public double Cost, Weight;
+    public float Alt;
+    public int Prev, Stamp;
+    public byte Kind;
+}
+
+/// <summary>Uma das duas pontas da busca da volta: o que ela sabe de cada célula da janela e as células em aberto (a de menor custo primeiro, empate pela célula).</summary>
+internal sealed class SkirtSide
+{
+    public SkirtNode[] Nodes = [];
+    public double[] Key = new double[256];
+    private int[] _cell = new int[256];
+    public int Size;
+
+    public void Push(double key, int cell)
+    {
+        if (Size == Key.Length)
+        {
+            Array.Resize(ref Key, Size * 2);
+            Array.Resize(ref _cell, Size * 2);
+        }
+        var (keys, cells) = (Key, _cell);
+        int i = Size++;
+        while (i > 0)
+        {
+            int parent = (i - 1) >> 1;
+            if (!Before(key, cell, keys[parent], cells[parent])) break;
+            (keys[i], cells[i]) = (keys[parent], cells[parent]);
+            i = parent;
+        }
+        (keys[i], cells[i]) = (key, cell);
+    }
+
+    public int Pop()
+    {
+        var (keys, cells) = (Key, _cell);
+        int top = cells[0], size = --Size;
+        double key = keys[size];
+        int cell = cells[size], i = 0;
+        while (2 * i + 1 is var child && child < size)
+        {
+            if (child + 1 < size && Before(keys[child + 1], cells[child + 1], keys[child], cells[child])) child++;
+            if (!Before(keys[child], cells[child], key, cell)) break;
+            (keys[i], cells[i]) = (keys[child], cells[child]);
+            i = child;
+        }
+        (keys[i], cells[i]) = (key, cell);
+        return top;
+    }
+
+    private static bool Before(double ka, int ca, double kb, int cb) => ka < kb || (ka == kb && ca < cb);
+}
+
 // #674 (AD-428): a cerca do quintal vale para quem anda. O quintal fica atrás da casa e tem um portão só (#684), então para quem passa ele é beco sem
 // saída, da própria família ou não. A rede de caminhos não anda por ele, a reta que o cruzaria dá a volta e quem está nele sai pelo portão. O passo do
 // jogador lê a mesma cerca (<c>FenceBetween</c>). Função pura dos prédios, como os obstáculos.
@@ -38,10 +94,10 @@ public static partial class StreetRoutes
 
     /// <summary>O peso de um passo, em passos de chão livre, no contorno: a casa solta se rodeia, a colada se passa por cima se a volta é longa, e o
     /// quintal só quando não há outro jeito (ninguém fica preso).</summary>
-    private const double SolidStep = 40, GluedStep = 12, FencedStep = 400;
+    internal const double SolidStep = 40, GluedStep = 12, FencedStep = 400;
 
     /// <summary>Quanto o contorno pode sair da caixa do trecho, em células: a fileira de casas mais comprida cabe.</summary>
-    private const int BendMargin = 32;
+    internal const int BendMargin = 32;
 
     /// <summary>O prédio dono do quintal cercado em <paramref name="cell"/>; nulo fora de quintal, sem a rua de verdade ou com a regra desligada.</summary>
     internal static long? YardOwnerAt(WorldState world, CellCoord cell)
@@ -97,7 +153,7 @@ public static partial class StreetRoutes
     /// <summary>O lugar fechado de que a célula faz parte: a planta do prédio, ou o cercado (negativo); 0 na rua. #684: a casa e o quintal dela são dois
     /// lugares: entre um e outro se vai pela porta da frente e pelo portão.</summary>
     private static int PropertyOf(StreetRouteState state, int cell) =>
-        state.Owner[cell] is var owner && owner != 0 ? owner : state.Kind[cell] == Fenced ? -state.YardPart[cell] : 0;
+        state.Kind[cell] switch { 0 => 0, Fenced => -state.YardPart[cell], _ => state.Owner[cell] };
 
     private static bool SameYards(byte[] a, byte[] b)
     {
@@ -202,7 +258,7 @@ public static partial class StreetRoutes
                 // a célula livre entre dois quintais sem saída: a volta passa também o próximo
                 if (to == straight.Count - 1 || !AnyFenced(state, around)) break;
             }
-            for (int k = 1; k < around.Count; k++) cells.Add(around[k]);
+            cells.AddRange(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(around)[1..]);
             double dx = straight[to] % state.W - straight[from] % state.W, dy = straight[to] / state.W - straight[from] / state.W;
             extra += Math.Max(0, length - Math.Sqrt(dx * dx + dy * dy)) * (state.Terrain[straight[from]] + state.Terrain[straight[to]]) / 2.0;
             if (state.Relief) extra += Math.Max(0, ClimbOf(state, around, 0, around.Count - 1) - ClimbOf(state, straight, from, to)) * state.AltWeight / state.Base;
@@ -221,7 +277,12 @@ public static partial class StreetRoutes
         return new BentLine { From = cells[0], To = cells[^1], Steps = steps, Extra = extra * state.Base, OffNet = off, Water = water };
     }
 
-    private static byte StepCode(int from, int to, int w) => (byte)((to / w - from / w + 1) * 3 + to % w - from % w + 1);
+    /// <summary>O passo entre duas células que se tocam, num byte. #167 (custo): pela diferença, sem dividir (o mapa tem mais de três colunas).</summary>
+    private static byte StepCode(int from, int to, int w)
+    {
+        int step = to - from, dy = step > 1 ? 1 : step < -1 ? -1 : 0;
+        return (byte)((dy + 1) * 3 + step - dy * w + 1);
+    }
 
     internal static int StepOf(byte code, int w) => (code / 3 - 1) * w + code % 3 - 1;
 
@@ -261,67 +322,109 @@ public static partial class StreetRoutes
         return length;
     }
 
-    /// <summary>O caminho a pé mais curto entre duas células que rodeia casas e quintais (A* de oito vizinhos, sem cortar a quina da cerca), preferindo o
-    /// chão pisado; empate pela célula. Sempre há um: o que está fechado custa muito, não é proibido.</summary>
-    private static double Skirt(StreetRouteState state, int from, int to, List<int> cells)
+    /// <summary>O caminho a pé mais curto entre duas células que rodeia casas e quintais (oito vizinhos, sem cortar a quina da cerca), preferindo o chão pisado; empate pela
+    /// célula. Sempre há um: o que está fechado custa muito, não é proibido. #167 (custo): a busca sai das duas pontas ao mesmo tempo e acaba quando nada em aberto melhora o melhor
+    /// encontro. Quem está num beco só abre o beco: de uma ponta só, a volta comprida abria a janela inteira.</summary>
+    internal static double Skirt(StreetRouteState state, int from, int to, List<int> cells)
     {
         int w = state.W, h = state.H;
         int fx = from % w, fy = from / w, tx = to % w, ty = to / w;
         int x0 = Math.Max(0, Math.Min(fx, tx) - BendMargin), x1 = Math.Min(w - 1, Math.Max(fx, tx) + BendMargin);
         int y0 = Math.Max(0, Math.Min(fy, ty) - BendMargin), y1 = Math.Min(h - 1, Math.Max(fy, ty) + BendMargin);
-        int stamp = ++state.Stamp;
-        if (stamp == int.MaxValue) { Array.Clear(state.Seen); state.Stamp = stamp = 1; }
-        var r = state.Rules;
-        double unit = Math.Min(1000, Math.Min(Math.Min(r.TrailPm, r.DirtPm), Math.Min(r.GravelPm, r.StonePm))) / 1000.0;
-        double Left(int x, int y)
-        {
-            int dx = Math.Abs(x - tx), dy = Math.Abs(y - ty);
-            return unit * (Math.Max(dx, dy) + 0.41421356237309515 * Math.Min(dx, dy));
-        }
+        // a janela da busca é um vetor só dela, com o que se sabe de cada célula junto: os da cidade inteira (um por dado, uma casa por célula do mapa) saíam
+        // da memória rápida a cada volta. A ordem das células na janela é a do mapa, então o desempate também
+        int bw = x1 - x0 + 1, area = bw * (y1 - y0 + 1);
+        SkirtSide ahead = state.SkirtAhead, back = state.SkirtBack;
+        if (ahead.Nodes.Length < area || state.SkirtStamp == int.MaxValue) (ahead.Nodes, back.Nodes, state.SkirtStamp) = (new SkirtNode[area * 3 / 2], new SkirtNode[area * 3 / 2], 0);
+        int stamp = ++state.SkirtStamp;
+        double unit = state.LeastFactor;
         double wade = 1 + Math.Max(3, state.FordPerCell / state.Base); // o vau pesa o que a rota cobra por ele
         double climb = state.Relief ? state.AltWeight / state.Base / 2 : 0; // #308: a volta sobe o menos que pode; sobe e desce pesam igual, a ida e a volta são o mesmo caminho
-        var (kind, water, factor, seen, cost, prev, alt) = (state.Kind, state.Wade, state.Factor, state.Seen, state.G, state.Prev, state.Alt);
-        double Weight(int c) => kind[c] switch { 0 => water[c] ? wade : factor[c], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
-        int size = 0;
-        seen[from] = stamp; cost[from] = 0; prev[from] = -1;
-        Push(state, ref size, Left(fx, fy), from);
-        while (size > 0)
+        int start = (fy - y0) * bw + fx - x0, goal = (ty - y0) * bw + tx - x0;
+        ahead.Size = back.Size = 0;
+        Open(ahead, start, from, Lean(fx, fy));
+        Open(back, goal, to, -Lean(tx, ty));
+        double best = double.PositiveInfinity; // o melhor encontro das duas pontas
+        int meet = -1;
+        while (ahead.Size > 0 && back.Size > 0 && ahead.Key[0] + back.Key[0] < best - 1e-9)
         {
-            double f = state.HeapKey[0];
-            int at = Pop(state, ref size);
-            if (at == to) break;
-            int x = at % w, y = at / w;
-            double g = cost[at];
-            if (f > g + Left(x, y) + 1e-9) continue;
-            double here = Weight(at);
-            bool inside = kind[at] == Fenced;
-            foreach (var (dx, dy, len) in Steps)
+            bool forward = ahead.Size <= back.Size; // a ponta com menos em aberto: a que está num beco o esgota
+            var (side, other) = forward ? (ahead, back) : (back, ahead);
+            var (nodes, met) = (side.Nodes, other.Nodes);
+            double f = side.Key[0], left = other.Key[0];
+            int here = side.Pop();
+            int x = here % bw + x0, y = here / bw + y0, at = y * w + x;
+            var node = nodes[here];
+            double g = node.Cost;
+            if (f > g + (forward ? Lean(x, y) : -Lean(x, y)) + 1e-9) continue;
+            bool inside = node.Kind == Fenced, border = x == x0 || x == x1 || y == y0 || y == y1;
+            int closed = 0; // dos quatro lados (na ordem de Steps), os que não são chão livre: a diagonal entre eles não passa
+            for (int i = 0; i < 8; i++)
             {
-                int nx = x + dx, ny = y + dy;
-                if (nx < x0 || ny < y0 || nx > x1 || ny > y1) continue;
-                int n = ny * w + nx;
-                if (dx != 0 && dy != 0 && (kind[at + dx] != 0 || kind[n - dx] != 0)) continue;
-                double c = g + len * (here + Weight(n)) * 0.5 + (climb > 0 ? Math.Abs(alt[n] - alt[at]) * climb : 0);
-                if (seen[n] == stamp && c >= cost[n]) continue;
-                if ((inside || kind[n] == Fenced) && Pulled(state, at, n)) // #684: por dentro do quintal, só se não há outro jeito, e aí pelo portão
+                ref readonly var step = ref Steps[i];
+                int dx = step.Dx, dy = step.Dy;
+                if (border && (x + dx < x0 || y + dy < y0 || x + dx > x1 || y + dy > y1)) continue;
+                if (i >= 4 && (closed & ((dx > 0 ? 1 : 2) | (dy > 0 ? 4 : 8))) != 0) continue;
+                int next = here + dy * bw + dx;
+                ref var there = ref NodeAt(state, nodes, next, at + dy * w + dx, stamp, wade);
+                if (i < 4 && there.Kind != 0) closed |= 1 << i;
+                if (there.Cost <= g) continue; // já se chegou lá por menos do que custa estar aqui: nem se pesa o passo
+                double c = g + step.Len * (node.Weight + there.Weight) * 0.5 + (climb > 0 ? Math.Abs(there.Alt - node.Alt) * climb : 0);
+                if (c >= there.Cost) continue;
+                if ((inside || there.Kind == Fenced) && Pulled(state, at, at + dy * w + dx)) // #684: por dentro do quintal, só se não há outro jeito, e aí pelo portão
                 {
                     c += FencedStep;
-                    if (seen[n] == stamp && c >= cost[n]) continue;
+                    if (c >= there.Cost) continue;
                 }
 
-                seen[n] = stamp; cost[n] = c; prev[n] = at;
-                Push(state, ref size, c + Left(nx, ny), n);
+                (there.Cost, there.Prev) = (c, here);
+                ref readonly var across = ref met[next];
+                if (across.Stamp == stamp && c + across.Cost < best) (best, meet) = (c + across.Cost, next);
+                double key = c + (forward ? Lean(x + dx, y + dy) : -Lean(x + dx, y + dy));
+                if (key + left < best) side.Push(key, next); // por ali já não se chega por menos que o melhor encontro
             }
         }
+
         cells.Clear();
-        double length = 0;
-        for (int c = to; c >= 0; c = prev[c])
-        {
-            if (cells.Count > 0) length += cells[^1] % w != c % w && cells[^1] / w != c / w ? Math.Sqrt(2) : 1;
-            cells.Add(c);
-        }
+        for (int l = meet; l >= 0; l = ahead.Nodes[l].Prev) cells.Add(CellOf(l));
         cells.Reverse();
+        for (int l = back.Nodes[meet].Prev; l >= 0; l = back.Nodes[l].Prev) cells.Add(CellOf(l));
+        double length = 0;
+        for (int i = 1; i < cells.Count; i++) length += StepCode(cells[i - 1], cells[i], w) % 2 == 1 ? 1 : Math.Sqrt(2);
         return length;
+
+        int CellOf(int local) => (local / bw + y0) * w + local % bw + x0;
+
+        void Open(SkirtSide side, int local, int cell, double key)
+        {
+            ref var first = ref NodeAt(state, side.Nodes, local, cell, stamp, wade);
+            (first.Cost, first.Prev) = (0, -1);
+            side.Push(key, local);
+        }
+
+        // o que falta até o fim menos o que se andou desde o começo, pela metade: a mesma conta para as duas pontas, com o sinal trocado, e o encontro das buscas sai certo
+        double Lean(int x, int y) => (SkirtLeft(x - tx, y - ty, unit) - SkirtLeft(x - fx, y - fy, unit)) / 2;
+    }
+
+    /// <summary>A célula na janela da busca, com o que o mapa diz dela lido na primeira vez que a busca a olha.</summary>
+    private static ref SkirtNode NodeAt(StreetRouteState state, SkirtNode[] nodes, int local, int cell, int stamp, double wade)
+    {
+        ref var node = ref nodes[local];
+        if (node.Stamp == stamp) return ref node;
+        byte kind = state.Kind[cell];
+        node.Stamp = stamp;
+        node.Kind = kind;
+        node.Cost = double.PositiveInfinity;
+        node.Weight = kind switch { 0 => state.Wade[cell] ? wade : state.Factor[cell], 1 => SolidStep, 2 => GluedStep, _ => FencedStep };
+        if (state.Relief) node.Alt = state.Alt[cell];
+        return ref node;
+    }
+
+    /// <summary>O mínimo que falta: a distância de oito vizinhos no chão mais barato.</summary>
+    private static double SkirtLeft(int dx, int dy, double unit)
+    {
+        (dx, dy) = (Math.Abs(dx), Math.Abs(dy));
+        return unit * (Math.Max(dx, dy) + 0.41421356237309515 * Math.Min(dx, dy));
     }
 
     /// <summary>As células por onde a pessoa anda a reta: a volta, se ela cruza quintal; senão o passo em diagonal (#660). O passo que corta a quina de

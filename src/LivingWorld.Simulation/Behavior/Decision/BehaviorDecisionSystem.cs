@@ -702,12 +702,22 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
         return true;
     }
 
+    /// <summary>O começo da pessoa que a decisão lê (<see cref="MemoryHint"/>): errar para mais ou para menos só muda o custo.</summary>
+    private const int NpcBytes = 640;
+
     /// <summary>#353: o lote do tick e, depois dele, quem saiu e chegou dentro da mesma hora (a ida de segundos): a chegada e a ação do motivo
     /// (o turno, a compra, a cama) começam no tick da saída, pela mesma decisão de quem chega (até <see cref="SameHourTrips"/> idas por
     /// pessoa e tick; a seguinte chega no próximo despertar). A lista cresce enquanto é lida (por índice).</summary>
-    private IEnumerable<Npc> WithSameHourArrivals(WorldState world, IEnumerable<Npc> batch)
+    private IEnumerable<Npc> WithSameHourArrivals(WorldState world, IReadOnlyList<Npc> batch)
     {
-        foreach (var npc in batch) yield return npc;
+        long today = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        for (int i = 0; i < batch.Count; i++)
+        {
+            // #167 (custo): quem vem logo atrás na fila já vai sendo buscado na memória: primeiro a pessoa, depois o plano do dia dela
+            if (i + 4 < batch.Count) MemoryHint.Fetch(batch[i + 4], NpcBytes);
+            if (i + 2 < batch.Count) PersonalRhythm.Expect(world, batch[i + 2].Id, today);
+            yield return batch[i];
+        }
         for (int i = 0; i < _arrivedNow.Count; i++)
         {
             if (!_arrivedNow[i].IsAlive) continue;
@@ -738,7 +748,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
             : eligibility with { BlockedMask = eligibility.BlockedMask | (1u << (int)ActionType.Work) };
     }
 
-    internal static IEnumerable<Npc> TargetsForTick(WorldState world) => world.NpcWakeBatch;
+    internal static IReadOnlyList<Npc> TargetsForTick(WorldState world) => world.NpcWakeBatch;
 
     /// <summary>Só grava rastro quando o NPC está materializado (linha em
     /// <see cref="WorldState.Npcs"/>) e dentro do escopo observacional com detalhe cosmético

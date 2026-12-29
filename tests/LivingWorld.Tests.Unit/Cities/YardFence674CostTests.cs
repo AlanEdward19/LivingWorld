@@ -62,6 +62,68 @@ public class YardFence674CostTests
         Assert.True(state.SkirtsMade - before < (other.SkirtsMade - forgotten) / 2, $"buscas {state.SkirtsMade - before} e {other.SkirtsMade - forgotten}");
     }
 
+    /// <summary>#167 (custo): a volta procurada das duas pontas ao mesmo tempo custa o mesmo que a de uma busca simples, que olha a janela inteira sem estimativa nenhuma.</summary>
+    [Fact]
+    public void The_way_around_a_yard_is_never_worse_than_the_one_a_plain_search_finds()
+    {
+        var (world, _) = MenuWorlds.Load("cidade-media", 4242);
+        var state = StreetRoutes.StateOf(world);
+        var points = Points(world, 40);
+        foreach (var from in points) foreach (var to in points) if (from != to) StreetRoutes.CostOf(world, from, to);
+        var asked = state.Skirts.Keys.Order().ToList();
+        Assert.True(asked.Count > 100, $"voltas {asked.Count}");
+        var cells = new List<int>();
+        int longer = 0;
+        for (int i = 0; i < asked.Count; i += Math.Max(1, asked.Count / 100))
+        {
+            int from = (int)(asked[i] >> 32), to = (int)asked[i];
+            StreetRoutes.Skirt(state, from, to, cells);
+            Assert.Equal((from, to), (cells[0], cells[^1]));
+            double walked = Enumerable.Range(1, cells.Count - 1).Sum(k => StepCost(state, cells[k - 1], cells[k]));
+            Assert.Equal(Plain(state, from, to), walked, 6);
+            if (cells.Count > 20) longer++;
+        }
+        Assert.True(longer > 5, $"voltas compridas {longer}");
+    }
+
+    private static double Weight(StreetRouteState state, int c) => state.Kind[c] switch
+    {
+        0 => state.Wade[c] ? 1 + Math.Max(3, state.FordPerCell / state.Base) : state.Factor[c],
+        1 => StreetRoutes.SolidStep,
+        2 => StreetRoutes.GluedStep,
+        _ => StreetRoutes.FencedStep,
+    };
+
+    /// <summary>O que custa o passo, em passos de chão livre; infinito se ele corta a quina de um lugar fechado ou se as células não se tocam.</summary>
+    private static double StepCost(StreetRouteState state, int a, int b)
+    {
+        int w = state.W, dx = b % w - a % w, dy = b / w - a / w;
+        if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != 1) return double.PositiveInfinity;
+        if (dx != 0 && dy != 0 && (state.Kind[a + dx] != 0 || state.Kind[a + dy * w] != 0)) return double.PositiveInfinity;
+        double climb = state.Relief ? Math.Abs(state.Alt[b] - state.Alt[a]) * state.AltWeight / state.Base / 2 : 0;
+        return (dx != 0 && dy != 0 ? Math.Sqrt(2) : 1) * (Weight(state, a) + Weight(state, b)) / 2 + climb + (StreetRoutes.Pulled(state, a, b) ? StreetRoutes.FencedStep : 0);
+    }
+
+    private static double Plain(StreetRouteState state, int from, int to)
+    {
+        int w = state.W, m = StreetRoutes.BendMargin;
+        int x0 = Math.Max(0, Math.Min(from % w, to % w) - m), x1 = Math.Min(w - 1, Math.Max(from % w, to % w) + m);
+        int y0 = Math.Max(0, Math.Min(from / w, to / w) - m), y1 = Math.Min(state.H - 1, Math.Max(from / w, to / w) + m);
+        var known = new Dictionary<int, double> { [from] = 0 };
+        var open = new PriorityQueue<int, double>([(from, 0)]);
+        while (open.TryDequeue(out int at, out double cost))
+        {
+            if (at == to) return cost;
+            if (cost > known[at]) continue;
+            for (int y = Math.Max(y0, at / w - 1); y <= Math.Min(y1, at / w + 1); y++)
+                for (int x = Math.Max(x0, at % w - 1); x <= Math.Min(x1, at % w + 1); x++)
+                    if (y * w + x is var next && next != at && cost + StepCost(state, at, next) is var c && c < known.GetValueOrDefault(next, double.PositiveInfinity))
+                        open.Enqueue(next, known[next] = c);
+        }
+
+        return double.PositiveInfinity;
+    }
+
     [Fact]
     public void What_is_kept_of_the_ways_around_never_passes_its_memory_limit_and_a_full_store_changes_no_route()
     {

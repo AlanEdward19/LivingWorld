@@ -472,21 +472,22 @@ public sealed partial class BehaviorDecisionSystem
         var profession = NoneIfSentinel(npc.Profession);
         var date = world.CurrentDate;
         long hour = date.TotalHours;
-        var routine = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour); // #285: o horário do cargo no local é a rotina
+        var rota = new LivingWorld.Simulation.Careers.CareerRoutine.Rota(world, npc, catalog, profession, stage, hour);
+        var routine = rota.At(hour); // #285: o horário do cargo no local é a rotina
 
         if (routine != ActionType.Work && WorkDestinationOf(world, npc) is { } workplace)
         {
-            if (LeadMayReach(world, npc, catalog, profession, stage, hour, workplace, ActionType.Work)
+            if (LeadMayReach(world, npc, rota, hour, workplace, ActionType.Work)
                 && LeadHoursTo(world, npc, workplace) is > 0 and var workLead
-                && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + workLead) == ActionType.Work)
+                && rota.At(hour + workLead) == ActionType.Work)
                 return ActionType.Work;
         }
 
         if (routine != ActionType.Sleep && routine != ActionType.Work
             && SleepDestinationOf(world, npc) is { } bed
-            && LeadMayReach(world, npc, catalog, profession, stage, hour, bed, ActionType.Sleep)
+            && LeadMayReach(world, npc, rota, hour, bed, ActionType.Sleep)
             && LeadHoursTo(world, npc, bed) is > 0 and var bedLead
-            && LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + bedLead) == ActionType.Sleep)
+            && rota.At(hour + bedLead) == ActionType.Sleep)
             return ActionType.Sleep;
 
         return routine;
@@ -576,17 +577,17 @@ public sealed partial class BehaviorDecisionSystem
     /// só quando nenhuma hora entre 1 e o teto da ida (<see cref="Mobility.TravelTicksCeiling"/>, sem buscar a rota) é <paramref name="target"/>:
     /// aí a ida real (de 1 até o teto) também não cai, e a rota de quem está de folga longe do posto nem é calculada. A resposta de
     /// <see cref="RoutineWithCommuteLead"/> é a mesma.</summary>
-    private static bool LeadMayReach(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long hour,
+    private static bool LeadMayReach(WorldState world, Npc npc, in LivingWorld.Simulation.Careers.CareerRoutine.Rota rota, long hour,
         CellCoord destination, ActionType target)
     {
         if (destination == npc.CurrentLocation) return true;
         // a ida leva ao menos uma hora: com a hora que vem já no alvo, o teto não muda a resposta
-        if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + 1) == target) return true;
+        if (rota.At(hour + 1) == target) return true;
         if (Mobility.TravelTicksCeiling(world, npc, npc.CurrentLocation, destination, BodyMechanic.MovementCostMultiplier(world, npc), toWork: target == ActionType.Work) is not { } ceiling
             || ceiling > world.Calendar.HoursPerDay)
             return true;
         for (long ahead = 2; ahead <= ceiling; ahead++)
-            if (LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + ahead) == target) return true;
+            if (rota.At(hour + ahead) == target) return true;
         return false;
     }
 

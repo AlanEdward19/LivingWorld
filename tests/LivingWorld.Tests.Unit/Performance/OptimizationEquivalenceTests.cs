@@ -46,12 +46,12 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "bb5656be62685ae57433d0a397bc4edf3f7765255a00354e4fedeb0d04be3501", "80bd33350a2dcaeb9cb207efc6249c4d6cd9995cbddfce9c24d7a9fe05525d12")]
+    [InlineData(1UL, "cad0e4351ab78c6e7b5b607082b843d1a503cbff359f5dfc3969f086ac15460a", "066a56b22d839aee20f3d49f8ca8c403106eda62bb12f95c68f1ec0b86dd8319")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "077f3ecc84f1c184c61da609e4edcae84f762b353a149771766cc6f6fadee077", "58bced384a3ce07251f9e2cba63953876c4e9d642c9fdedcfb19b782f2539ed6")]
+    [InlineData(2UL, "5fa6d07dc84842a13f3fa84a62508af43942b4b901c91bb10fa008e9882bec34", "7ff4d3d2ea4e43c3fce4c0e172b6d97330a7a6011ee189a5941474e55122320c")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

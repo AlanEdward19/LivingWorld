@@ -115,6 +115,10 @@ public sealed record WildlifeRules
     /// <summary>Quanto mais fácil é pegar um filhote recém-nascido que um adulto (1 = igual).</summary>
     public double YoungCatchFactor { get; init; } = 2.5;
 
+    /// <summary>#1338: anos inteiros que o bicho morto ainda fica no mundo, até a virada de ano seguinte. Com caça e predador vivos no século, os
+    /// cinco anos das pessoas juntavam mais de mil mortos para cada vinte vivos.</summary>
+    public int DeadKeptYears { get; init; }
+
     public static WildlifeRules Disabled { get; } = new() { Enabled = false };
 
     public static WildlifeRules Default { get; } = new()
@@ -157,6 +161,7 @@ public sealed record WildlifeRules
         }
         if (InitialPasture is < 0 or > 2_000) return "InitialPasture: deve ficar em 0..2000";
         if (!double.IsFinite(YoungCatchFactor) || YoungCatchFactor < 1) return "YoungCatchFactor: deve ser >= 1";
+        if (DeadKeptYears is < 0 or > 100) return "DeadKeptYears: deve ficar em 0..100";
         var h = Hunting;
         if (!h.Enabled) return null;
         if (!Enum.IsDefined(h.Right)) return "Hunting.Right: Free ou Lord";

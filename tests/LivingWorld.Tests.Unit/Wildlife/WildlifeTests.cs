@@ -46,6 +46,23 @@ public sealed class WildlifeTests
         new(new AnimalId(id), body.Species, new CellCoord(x, y), true, null, LazyNeed.Initial((int)energy, 0, 0))
         { BornTick = -(long)ageDays * DayHours };
 
+    /// <summary>#1338: com a fauna viva o século inteiro, guardar cada morto cinco anos fazia mil mortos para vinte vivos no mundo salvo.</summary>
+    [Fact]
+    public void The_dead_leave_the_world_at_the_turn_of_the_year_unless_the_scenario_keeps_them()
+    {
+        Assert.Equal(["2"], Left(Rules));
+        Assert.Equal(["1", "2"], Left(Rules with { DeadKeptYears = 3 }));
+        Assert.Equal(["1", "2"], Left(null)); // sem a regra vale o prazo das pessoas, como antes
+
+        static string[] Left(WildlifeRules? rules)
+        {
+            var world = Wild(rules, 0, Of(1, Rabbit, 200) with { IsAlive = false, DeathTick = 24 }, Of(2, Rabbit, 200));
+            new WorldClock([new LivingWorld.Simulation.Population.Archive.ColdArchiveSystem()]).Run(world, world.Calendar.HoursPerYear);
+            Assert.Equal(world.Fauna.Count == 1, world.ColdArchive.LookupAnimal(1) is { Species: "rabbit" });
+            return [.. world.Fauna.Select(a => a.Id.Value.ToString())];
+        }
+    }
+
     // ---------- corpo
 
     [Fact]

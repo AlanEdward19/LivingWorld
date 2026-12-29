@@ -6,7 +6,15 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 17122.5
+      "BytesPerTick": 16942.4
+    },
+    "Impact": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "LyingDead": {
+      "Time": 0,
+      "BytesPerTick": 0
     },
     "behavior-decision": {
       "Time": 5.87701,
@@ -30,7 +38,7 @@
     },
     "building-occupancy": {
       "Time": 0.42217,
-      "BytesPerTick": 161.9
+      "BytesPerTick": 31
     },
     "careers": {
       "Time": 0.00072,
@@ -204,10 +212,6 @@
       "Time": 0,
       "BytesPerTick": 0
     },
-    "Impact": {
-      "Time": 0,
-      "BytesPerTick": 0
-    },
     "incursion": {
       "Time": 0.0004,
       "BytesPerTick": 0
@@ -227,10 +231,6 @@
     "llm-conversation-expiry": {
       "Time": 0.00043,
       "BytesPerTick": 32
-    },
-    "LyingDead": {
-      "Time": 0,
-      "BytesPerTick": 0
     },
     "narrative-chronicle-generation": {
       "Time": 0.0003,
@@ -375,12 +375,6 @@
     },
     "(total)": {
       "Time": 54.32921
-    },
-    "Impact": {
-      "Time": 0
-    },
-    "LyingDead": {
-      "Time": 0
     },
     "behavior-decision": {
       "Time": 44.64458
@@ -529,6 +523,9 @@
     "ideology": {
       "Time": 0
     },
+    "Impact": {
+      "Time": 0
+    },
     "incursion": {
       "Time": 0.00058
     },
@@ -543,6 +540,9 @@
     },
     "llm-conversation-expiry": {
       "Time": 0.00114
+    },
+    "LyingDead": {
+      "Time": 0
     },
     "narrative-chronicle-generation": {
       "Time": 0.00034

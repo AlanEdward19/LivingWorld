@@ -15,7 +15,15 @@ public sealed class HouseHearth
 
     /// <summary>Lenha que o frio de hoje pede e a que queimou (milésimos).</summary>
     public int NeedMilli { get; set; }
-    public int BurnedMilli { get; set; }
+    public int BurnedMilli
+    {
+        get => _burnedMilli;
+        set
+        {
+            if (value > 0 != _burnedMilli > 0) Ledger?.LightChanged();
+            _burnedMilli = value;
+        }
+    }
 
     /// <summary>Graus abaixo do conforto dentro de casa hoje, a soma do mês e a média do último mês fechado.</summary>
     public int ChillCenti { get; set; }
@@ -24,14 +32,37 @@ public sealed class HouseHearth
     public int LastChillCenti { get; set; }
 
     /// <summary>Tem com que acender a candeia esta noite.</summary>
-    public bool LampOn { get; set; }
+    public bool LampOn
+    {
+        get => _lampOn;
+        set
+        {
+            if (value != _lampOn) Ledger?.LightChanged();
+            _lampOn = value;
+        }
+    }
+
+    private int _burnedMilli;
+    private bool _lampOn;
+    /// <summary>O livro em que a linha está, para avisar que a luz da casa mudou (quem já a leu lê de novo).</summary>
+    internal HearthLedger? Ledger;
 
     /// <summary>Horas (centésimos) de fiar, tecer e coser já postas na peça de inverno em curso.</summary>
     public int SewnCentiHours { get; set; }
 
     /// <summary>Quem foi hoje à mata catar lenha e em que dia (0 e −1: ninguém).</summary>
     public long Gatherer { get; set; }
-    public long GatherDay { get; set; } = -1;
+    public long GatherDay
+    {
+        get => _gatherDay;
+        set
+        {
+            if (value != _gatherDay) Ledger?.GatherersChanged();
+            _gatherDay = value;
+        }
+    }
+
+    private long _gatherDay = -1;
 }
 
 /// <summary>A roupa de inverno de uma pessoa (#189): de que é feita e quanto ainda presta (0–10.000). Quem fez e quando
@@ -76,16 +107,55 @@ public sealed class HearthLedger
     private Dictionary<long, WinterGarment>? _garments;
     private Dictionary<Guid, CityWoods>? _cities;
 
-    public HouseHearth? House(long household) => (_houses ??= Houses.ToDictionary(h => h.Household)).GetValueOrDefault(household);
+    /// <summary>Quantas vezes a luz de alguma casa mudou neste livro: quem guardou a luz da sua confere só este número (não é gravado).</summary>
+    internal int LightVersion { get; private set; }
+    internal void LightChanged() => LightVersion++;
+
+    /// <summary>#189 (custo): um bit por pessoa que foi à mata catar lenha em <see cref="_gatherersDay"/>. São poucas, e a decisão pergunta de cada uma a cada despertar: sem o
+    /// bit a resposta é não, sem procurar a casa. Só memória.</summary>
+    private ulong[] _gatherers = [];
+    private long _gatherersDay = long.MinValue;
+    internal void GatherersChanged() => _gatherersDay = long.MinValue;
+
+    /// <summary>A pessoa pode ter ido à mata catar lenha em <paramref name="day"/> (a linha da casa dela confirma); falso: não foi.</summary>
+    internal bool MayGather(long npc, long day)
+    {
+        if (_gatherersDay != day) ReadGatherers(day);
+        return (ulong)(npc >> 6) < (ulong)_gatherers.Length && (_gatherers[npc >> 6] >> (int)(npc & 63) & 1) != 0;
+    }
+
+    private void ReadGatherers(long day)
+    {
+        _houses ??= Index(); // as linhas avisam ao livro quando alguém sai
+        Array.Clear(_gatherers);
+        foreach (var house in Houses)
+        {
+            if (house.GatherDay != day || house.Gatherer < 0) continue;
+            int word = checked((int)(house.Gatherer >> 6));
+            if (word >= _gatherers.Length) Array.Resize(ref _gatherers, Math.Max(word + 1, _gatherers.Length * 2));
+            _gatherers[word] |= 1UL << (int)(house.Gatherer & 63);
+        }
+        _gatherersDay = day;
+    }
+
+    public HouseHearth? House(long household) => (_houses ??= Index()).GetValueOrDefault(household);
+
+    private Dictionary<long, HouseHearth> Index()
+    {
+        foreach (var row in Houses) row.Ledger = this;
+        return Houses.ToDictionary(h => h.Household);
+    }
+
     public WinterGarment? GarmentOf(long npc) => (_garments ??= Garments.ToDictionary(g => g.Npc)).GetValueOrDefault(npc);
     public CityWoods? City(Guid city) => (_cities ??= Cities.ToDictionary(c => c.City)).GetValueOrDefault(city);
 
     internal HouseHearth HouseOrNew(long household)
     {
         if (House(household) is { } known) return known;
-        var row = new HouseHearth { Household = household };
+        var row = new HouseHearth { Household = household, Ledger = this };
         Insert(Houses, row, static r => r.Household);
         _houses![household] = row;
+        LightChanged(); // a casa sem linha tem luz; a linha nova começa sem
         return row;
     }
 
@@ -103,7 +173,12 @@ public sealed class HearthLedger
         _garments![garment.Npc] = garment;
     }
 
-    internal void RemoveHouses(Predicate<HouseHearth> gone) => Remove(Houses, _houses, gone, static r => r.Household);
+    internal void RemoveHouses(Predicate<HouseHearth> gone)
+    {
+        int before = Houses.Count;
+        Remove(Houses, _houses, gone, static r => r.Household);
+        if (Houses.Count != before) LightChanged();
+    }
 
     internal void RemoveGarments(Predicate<WinterGarment> gone) => Remove(Garments, _garments, gone, static g => g.Npc);
 

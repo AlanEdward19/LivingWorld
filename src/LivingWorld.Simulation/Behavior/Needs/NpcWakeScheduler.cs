@@ -148,8 +148,7 @@ public static class NpcWakeScheduler
         long hour = date.TotalHours;
 
         // #285: o horário do cargo no local é a rotina (sem cargo no local, a tabela de sempre)
-        int untilChange = LivingWorld.Simulation.Careers.CareerRoutine.HoursUntilChange(world, npc, catalog, profession, stage, hour);
-        var upcoming = LivingWorld.Simulation.Careers.CareerRoutine.At(world, npc, catalog, profession, stage, hour + untilChange);
+        var (untilChange, upcoming) = LivingWorld.Simulation.Careers.CareerRoutine.NextChange(world, npc, catalog, profession, stage, hour);
         // Quem já está a caminho da próxima ação da rotina não precisa sair mais cedo de novo: sem isto, um trajeto
         // maior que o tempo até a fronteira acordava o NPC a cada hora só para confirmar a mesma viagem (#152).
         // #469 (AD-346): quem já faz o que a rotina vai pedir (dorme antes da hora de dormir, está à toa antes da folga) não acorda na

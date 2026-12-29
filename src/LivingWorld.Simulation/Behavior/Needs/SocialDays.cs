@@ -72,12 +72,15 @@ internal static class SocialDays
     public static bool Reaping(WorldState world, Npc npc)
     {
         if (world.ActionCatalog.Rhythm?.Calendar is null || npc.Employer is not { } employer || !world.AgricultureRules.Enabled) return false;
-        int month = world.SeasonDate().Month;
-        if (month < world.AgricultureRules.EarliestRipeningMonth || month > world.AgricultureRules.FailMonth || world.FindWorkplace(employer) is not { } place) return false;
+        if (!ReapMonth(world) || world.FindWorkplace(employer) is not { } place) return false;
         var crops = world.CropBatches;
         for (int i = 0; i < crops.Count; i++) if (crops[i].Status == CropStatus.Mature && crops[i].Plot == place.Location) return true;
         return false;
     }
+
+    /// <summary>O mês em que a roça pode estar madura e em pé.</summary>
+    internal static bool ReapMonth(WorldState world) =>
+        world.SeasonDate().Month is var month && month >= world.AgricultureRules.EarliestRipeningMonth && month <= world.AgricultureRules.FailMonth;
 
     /// <summary>A hora em que a rua chama no dia <paramref name="day"/> e a em que deixa de chamar; nulo num dia comum.</summary>
     public static (double From, double To)? Gathering(SocialCalendar? rules, WorldCalendar calendar, long day, int culture)
