@@ -419,9 +419,28 @@ public class HeroPacksTests
             return PowerMobility.TripMs(world, scene.Hero, scene.Start, new CellCoord(scene.Start.X + 8, scene.Start.Y));
         }
         Assert.True(Mps(form) > fast, $"{Mps(form)}");
-        if (form is null) return;
+        if (form is null)
+        {
+            long usual = (long)(8 * world.Players.CellM * 1000 / top); // o que leva quem só corre
+            Assert.True(Trip(null) < usual, $"{Trip(null)} e {usual}");
+            return;
+        }
         Assert.Equal(top, Mps(null));
         Assert.True(Trip(null) > Trip(form) * 2, $"{Trip(null)} e {Trip(form)}");
+    }
+
+    /// <summary>#1361: o que o pacote põe num lugar do mapa está dentro do mapa, e em terra.</summary>
+    [Fact]
+    public void What_a_pack_places_on_the_map_is_on_the_map()
+    {
+        var world = Running("filho-do-poente", Period("campina-do-poente")).World;
+        var placed = world.Extraordinary.Origins!.Emitters.Where(e => e.Source.StartsWith("place:", StringComparison.Ordinal)).ToList();
+        Assert.NotEmpty(placed);
+        foreach (var emitter in placed)
+        {
+            var at = emitter.Source.Split(':');
+            Assert.True(world.Map.TryGetCell(new CellCoord(int.Parse(at[1]), int.Parse(at[2])), out var cell) && cell.Terrain.Id != 6, emitter.Id);
+        }
     }
 
     /// <summary>#1361: quem corre por poder e vai de carro anda na velocidade do carro: não freia, não gasta a fome da corrida, não segura o mundo e, se apaga, não voa dele.</summary>

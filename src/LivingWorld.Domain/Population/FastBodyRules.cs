@@ -101,7 +101,7 @@ public sealed record FastBodyRules
         : !((SkidLoss ?? 0) is >= 0 and <= 0.95) ? "Players.Fast.SkidLoss: deve ficar entre 0 e 0.95"
         : !((ScrapeShare ?? 0) is >= 0 and <= 1) ? "Players.Fast.ScrapeShare: deve ficar entre 0 e 1"
         : DayGrip?.Validate() is { } day ? day
-        : !(RampS is >= 0 and <= 600) ? "Players.Fast.RampS: deve ficar entre 0 e 600"
+        : !(RampS is >= 0 and <= 10) ? "Players.Fast.RampS: deve ficar entre 0 e 10"
         : !(WeakSleep is >= 0 and <= 100) ? "Players.Fast.WeakSleep: deve ficar entre 0 e 100"
         : !(SleepShare is >= 0 and <= 10) ? "Players.Fast.SleepShare: deve ficar entre 0 e 10"
         : !(PaceCost is >= 0 and <= 1_000_000) ? "Players.Fast.PaceCost: deve ficar entre 0 e 1000000"
