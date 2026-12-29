@@ -116,7 +116,7 @@ internal static class Theft
         if (guardId < 0) return 0;
         int guards = 0;
         foreach (var npc in world.AliveNpcIndex.Alive)
-            if (npc.City == city && npc.Profession.Id == guardId) guards++;
+            if (npc.City == city && LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, guardId)) guards++;
         return guards;
     }
 

@@ -3,6 +3,7 @@
 > Decisão: [ADR-0046](../adr/ADR-0046-cerebro-com-ganhos-sinapticos-aprendidos.md). Desenho, contas e vereditos:
 > `.specs/features/neural-brain/` (`verdict-ad160b.md` é o atual). **Ligado por padrão** no cenário de código e nos mundos
 > JSON; `{"Brain":{"Enabled":false}}` ou `world.UseBrain(null)` desliga (`BrainRules.Off`, `LW_BRAIN=0` nos relatórios).
+> Os números, a origem e a faixa a testar: [neural-brain-numbers.md](neural-brain-numbers.md).
 
 ## A rede
 - **Entrada**: os 22 `UtilityTerm` (fome, sede, despensa, luto, medo, memória de fome...).

@@ -145,6 +145,7 @@ internal static class BridgeDecision
         Learn(world, city, ctx.CurrentTick);
         ctx.LogEvent(LivingWorld.Domain.History.WorldEventKind.TechnologyDiscovered,
             $"{city.Value}|{world.Technologies[^1].Culture.Id.ToString(CultureInfo.InvariantCulture)}|{world.Technologies[^1].Vector.Key}|", sourceSystem: "tech-discovery");
+        Naming.Denominating.AtBirth(world, ctx, world.Technologies[^1]); // #61
     }
 
     private static void Learn(WorldState world, CityId city, long tick)

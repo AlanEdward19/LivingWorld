@@ -40,6 +40,7 @@ Prazos e intervalos: `Players.Offers` (`AnswerDays`, `UrgentDays`, `QuietDays`, 
 | servir em outra casa; receber criado na casa que ele chefia (#192) | `ServiceSystem`, na feira de contratar |
 | mudar a família, partir só, acolher órfão | `MigrationSystem`, `EmigrationSystem`, `OrphanCareSystem` |
 | sócio, empréstimo, oficina em garantia | `VentureCapital`, `Lending`, `WorkingCapitalSystem` |
+| o ofício que nasceu do que ele já faz (#96) | `TradeEmergenceSystem` |
 | emprego, obra por dia, ceifa | `BehaviorDecisionSystem`, `SiteWork`, `DayLabourSystem` |
 | casa vazia, pensão (só o personagem próprio), conserto | `BuildWorks`, `LodgingSystem`, `RepairWorks` |
 | cama de aluguel, refeição, comida para levar, noite; a própria casa aberta a gente de fora (#186) | `OpenHouseSystem`, `OpenHouses` |

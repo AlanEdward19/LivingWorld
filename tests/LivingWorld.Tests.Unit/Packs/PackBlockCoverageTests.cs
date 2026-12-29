@@ -14,6 +14,10 @@ public class PackBlockCoverageTests
 
     private static readonly Dictionary<string, Sample> Samples = new()
     {
+        ["EmergentTrades"] = new("""{"MinPractitioners":3}""", Invalid: """{"MinPractitioners":0}"""),
+        ["EmergentNames"] = new("""{"NoWordLossPm":250}""", Invalid: """{"NoWordLossPm":-1}"""),
+        ["Lineages"] = new("""{"CrossFertilityPm":0}""", Invalid: """{"MinMembers":1}"""),
+        ["Novelty"] = new("""{"Measure":"Parts","MinParts":3}""", Invalid: """{"Measure":"Olho"}"""),
         ["TerrainIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["BiomeIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
@@ -106,6 +110,7 @@ public class PackBlockCoverageTests
         ["Disease"] = new("""{"Enabled":true,"Diseases":[{"Id":91,"ContagionPerContactDay":0.2,"Lethality":0.1,"DurationDays":5,"ImmunityDays":10}]}"""),
         ["Climate"] = new("""{"Enabled":true,"Weather":{"Planet":{"DayHours":30}}}"""),
         ["Theft"] = new("""{"Enabled":false}"""),
+        ["Rules"] = new("""{"Family":{"DecayPerDay":0.2}}"""),
         ["Invention"] = new("""{"Enabled":false,"Cargo":{},"Haul":{},"Air":{}}""", "\"Invention.Cargo\",\"Invention.Haul\",\"Invention.Air\""),
         ["Crime"] = new("""{"Court":{"JailDaysMin":2}}"""),
         ["Brain"] = new("""{"Enabled":false}"""),

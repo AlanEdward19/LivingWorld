@@ -56,6 +56,7 @@ public sealed class PeriodEvolutionSystem : ISimulationSystem
                     {
                         professionIds.Remove(source);
                         ReassignHolders(world, source, new ProfessionType(target));
+                        MoveOrigin(world, source, target);
                     }
                     professionIds.Add(target);
                     world.ProfessionsChanged();
@@ -69,9 +70,26 @@ public sealed class PeriodEvolutionSystem : ISimulationSystem
                         professionIds.Add(target);
                     world.ProfessionsChanged();
                     ReassignHoldersAmongTargets(world, ctx, source, rule.TargetProfessionIds);
+                    MoveOrigin(world, source, SamePlaceOf(world, source, rule.TargetProfessionIds));
                     break;
                 }
         }
+    }
+
+    /// <summary>#96: o ofício que nasceu de um que virou outro passa a ser deste (a guilda, a guarda e o ensino perguntam pela origem). Quem o exerce fica com ele: é
+    /// outro ofício, e a prática não mudou. Se a origem some sem deixar outra, ele a sobrevive.</summary>
+    private static void MoveOrigin(WorldState world, int source, int target)
+    {
+        if (world.TradeBook?.Trades.Exists(t => t.FromProfessionId == source) != true) return;
+        foreach (var trade in world.TradesToWrite().Trades)
+            if (trade.FromProfessionId == source) trade.FromProfessionId = target;
+    }
+
+    /// <summary>Dos ofícios em que <paramref name="source"/> se dividiu, o que trabalha no mesmo lugar que ele (o de menor id); se nenhum, o de menor id.</summary>
+    private static int SamePlaceOf(WorldState world, int source, IReadOnlyList<int> targets)
+    {
+        var places = world.EconomyCatalog.LocationTypeByProfession;
+        return targets.OrderBy(id => places.TryGetValue(source, out int was) && places.TryGetValue(id, out int now) && was == now ? 0 : 1).ThenBy(id => id).First();
     }
 
     private static void ReassignHolders(WorldState world, int sourceProfessionId, ProfessionType target)

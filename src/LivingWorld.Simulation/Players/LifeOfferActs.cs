@@ -30,7 +30,7 @@ internal static class LifeOfferActs
     internal const string Debt = "debt", Courtship = "courtship", Marriage = "marriage", Shotgun = "wed-pregnancy", Child = "child", Move = "move-city", Emigrate = "emigrate",
         Orphan = "orphan", Partner = "partner", Lend = "lend", Pawn = "pawn", Job = "job", Site = "site", Day = "day", House = "house", Repair = "repair",
         Fish = "fish", Piece = "piece", Material = "material", Idea = "idea", Lodging = "lodging",
-        Serve = "serve", Servant = "servant", Custom = "custom",
+        Serve = "serve", Servant = "servant", Custom = "custom", NewTrade = "new-trade",
         Bed = "bed", Night = "night", Host = "host", Meal = "meal", Goods = "goods";
 
     private const string FoodLoan = "food";
@@ -148,10 +148,24 @@ internal static class LifeOfferActs
             amount: wage, subject: to.Id.Value, place: trade.Id.ToString(CultureInfo.InvariantCulture));
     }
 
+    /// <summary>#96: o que ele já faz virou ofício, e um morador passaria a exercê-lo. Mudar de ofício é escolha de quem conduz.</summary>
+    internal static void AskTrade(WorldState world, Npc npc, LivingWorld.Domain.Population.Trades.EmergentTrade trade)
+    {
+        var wages = world.EconomyRules.WageByProfession;
+        long wage = wages.GetValueOrDefault(trade.ProfessionId), now = wages.GetValueOrDefault(npc.Profession.Id);
+        LifeOffers.Propose(world, NewTrade, npc, null, trade.Activity switch
+        {
+            LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork => "A cidade já trata o trabalho nas obras, que é o seu, como um ofício.",
+            LivingWorld.Domain.Population.Trades.TradeActivity.Fishing => "A cidade já trata a pesca, de que você vive, como um ofício.",
+            _ => "Você junta duas artes no mesmo trabalho, e a cidade já trata isso como um ofício novo.",
+        }, trade.LocationTypeId is null ? "Você passa a ter esse ofício. O de antes continua valendo quando houver vaga nele."
+            : $"Você passa a ter esse ofício, no mesmo lugar, por {Coins(wage)} por mês (hoje são {Coins(now)}).", amount: wage, subject: trade.ProfessionId);
+    }
+
     internal static void AskSite(WorldState world, Npc npc, WorkSite site) => LifeOffers.Propose(world, Site, npc, null,
-        $"Uma obra na cidade paga {Coins(PavingDecision.DayWage(world) * site.OfferPm / 1000)} por dia de trabalho.",
+        $"Uma obra na cidade paga {Coins(SiteWork.DayPayFor(world, npc, site))} por dia de trabalho.",
         npc.Employer is null ? "Você recebe pelas horas que trabalhar nela." : "Você larga o emprego de agora e recebe pelas horas que trabalhar nela.",
-        amount: PavingDecision.DayWage(world) * site.OfferPm / 1000, place: site.Label, urgent: true);
+        amount: SiteWork.DayPayFor(world, npc, site), place: site.Label, urgent: true);
 
     internal static void AskDayJob(WorldState world, Npc npc, DayJobKind kind, long payer, int days) => LifeOffers.Propose(world, Day, npc, null,
         $"Uma fazenda chama você para a ceifa: {Coins(DayWork.DayPay(world))} por dia.", $"O trato vale por {days} dias; você recebe pelas horas que estiver lá.",
@@ -360,6 +374,8 @@ internal static class LifeOfferActs
                 return BehaviorDecisionSystem.TakeJob(world, ctx, npc, offer.Subject, int.Parse(offer.Place!, CultureInfo.InvariantCulture));
             case Site:
                 return SiteWork.Join(world, ctx, npc, offer.Place!);
+            case NewTrade:
+                return LivingWorld.Simulation.Population.Trades.TradeEmergenceSystem.TakeUpAsked(world, ctx, npc, offer.Subject);
             case Day:
                 return DayLabourSystem.TakeAsked(world, ctx, npc, offer.Subject);
             case House:
@@ -403,6 +419,7 @@ internal static class LifeOfferActs
     /// cela (a palavra dada e a moeda combinada). A proposta segue aberta: recusar e ver depois valem sempre.</summary>
     private static string? OutOfCell(string kind) => kind switch
     {
+        NewTrade => "você não tem como trocar de ofício",
         Job or Site or Day => "você não tem como trabalhar",
         House or Lodging or Bed => "você não tem como se mudar",
         Move or Emigrate => "você não viaja",

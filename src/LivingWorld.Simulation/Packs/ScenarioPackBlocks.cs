@@ -10,12 +10,14 @@ using LivingWorld.Simulation.Economy.Production;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Geography;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Ontogeny;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Population;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Naming;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scenarios;
 
 namespace LivingWorld.Simulation.Packs;
@@ -61,6 +63,11 @@ public static class ScenarioPackBlocks
         .. Group(WorldRulesScenarioLoader.LoadClimate, "Climate"),
         .. Group(WorldRulesScenarioLoader.LoadTheft, "Theft"),
         .. Group(WorldRulesScenarioLoader.LoadCrime, "Crime"),
+        .. Group(EmergentTradesBlock.Load, EmergentTradesBlock.Key),
+        .. Group(NamingBlocks.LoadNames, NamingBlocks.Names),
+        .. Group(NamingBlocks.LoadNovelty, NamingBlocks.Novelty),
+        .. Group(NamingBlocks.LoadLineages, NamingBlocks.Lineages),
+        .. Group(PeriodDefinitionValidator.Validate, ScenarioRules.BlockId), // #162: qualquer regra do mundo, conferida por cima do cenário inteiro
         .. Group(json => NamingScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Naming"),
         .. Group(json => MarriageScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "Marriage"),
         .. Group(json => HouseholdCareScenarioBlock.Apply(json, ScenarioRunner.DefaultFamilyRules), "HouseholdCare"),

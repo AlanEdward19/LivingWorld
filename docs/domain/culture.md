@@ -43,6 +43,8 @@ as constantes do cenário, só as faz variar por povo.
 A migração lê a **dissonância** (distância da casa ao perfil da cidade): passa a procurar outra cidade quando ela supera a tolerância,
 e a nota de cada cidade vale `1 ÷ (1 + peso × dissonância)`.
 
+O bloco `Ideologies`, dentro de `CultureValues`, liga as [ideologias](ideology.md): valores que nascem de um acontecimento e passam por laço.
+
 ## Ganchos para governo, comércio, revolta e guerra
 - Alvo novo: constante em `CultureTargets` + linha em `Effects`; leia com `CultureMechanic.CityFactor` ou `PersonFactor` (1 sem cultura).
 - Distância entre povos: `CultureMechanic.CityDistance`; da casa à cidade: `CultureMechanic.Dissonance` (as duas em 0 a 1).

@@ -168,6 +168,7 @@ internal static class AirInvention
         bool isNew = ledger.FindDesign(design.Id) is null;
         ledger.AddDesign(design);
         ledger.MarkAirDesign(design.Id);
+        if (isNew) DesignNovelty.Register(world, design);
         ledger.Learn(new KnownDesign(npc.Id.Value, design.Id, 1000, origin, now));
         InventionSystem.AddItem(world, npc, design, skill, now);
         ledger.PutAirMind(mind with { LastTried = null, LastFailure = FailureMode.None });
@@ -176,6 +177,7 @@ internal static class AirInvention
         if (judged.Aboard) world.InventionTally.AirAboardDesigns++;
         ctx.LogEvent(WorldEventKind.DesignPrototyped,
             string.Create(CultureInfo.InvariantCulture, $"{npc.Id.Value}|{design.Id}|{(int)origin}|{parent}|0"), InventionSystem.SystemName);
+        Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfDesign(world, design.Id), npc.Culture.Id, npc.Id.Value); // #61
         if (aboard && judged.Aboard && rng.NextDouble() * 1000 < air.MishapPm) Fall(world, ctx, npc, built, design.Id, air.TrialHeightMm, rng);
         return design.Id;
     }

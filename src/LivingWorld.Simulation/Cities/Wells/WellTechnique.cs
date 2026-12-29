@@ -76,7 +76,9 @@ public static class WellTechnique
         var vector = new TechnologyVector(parts[1].Split('.').Select(a => int.Parse(a, CultureInfo.InvariantCulture)).ToArray());
         var adopter = world.FindActiveCity(city)?.Id ?? city;
         if (SkillAxis(world, adopter) >= 0) return; // aprendeu de outra cidade enquanto cavava
-        world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, city, null, [adopter]));
+        var born = new Technology(culture, Category, vector, ctx.CurrentTick, city, null, [adopter]);
+        world.AddTechnology(born);
         ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{city.Value}|{culture.Id}|{vector.Key}|", sourceSystem: LivingWorld.Simulation.Cities.Streets.PavingTechniqueSystem.SystemName);
+        LivingWorld.Simulation.Naming.Denominating.AtBirth(world, ctx, born); // #61
     }
 }

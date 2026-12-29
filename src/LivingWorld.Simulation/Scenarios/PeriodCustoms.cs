@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Economy;
+using LivingWorld.Domain.Health;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -11,7 +12,7 @@ namespace LivingWorld.Simulation.Scenarios;
 /// <c>Invention</c> e <c>CropYear</c> (a lavoura do ano agrícola). Bloco ausente = o padrão, como sempre foi.</summary>
 internal sealed record PeriodCustoms(FamilyRules Family, InventionRules? Invention, AgricultureRules Agriculture)
 {
-    public static Result<PeriodCustoms> Load(JsonNode root, FamilyRules standard)
+    public static Result<PeriodCustoms> Load(JsonNode root, FamilyRules standard, DiseaseRules? diseases = null)
     {
         var family = FamilyOver(root, standard);
         if (!family.IsSuccess) return Result<PeriodCustoms>.Fail(family.Error!);
@@ -19,8 +20,8 @@ internal sealed record PeriodCustoms(FamilyRules Family, InventionRules? Inventi
         if (!unions.IsSuccess) return Result<PeriodCustoms>.Fail(unions.Error!);
         if (unions.Value!.Validate() is { } union) return Result<PeriodCustoms>.Fail(union);
         // #177: a química do cenário só vale contra doença que ele tem
-        var diseases = root["Invention"]?["Chemistry"] is null ? null : WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value;
-        var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? LivingWorld.Domain.Health.DiseaseRules.Disabled, Epochs.Declared(root));
+        diseases ??= root["Invention"]?["Chemistry"] is null ? null : WorldRulesScenarioLoader.LoadDisease(root.ToJsonString()).Value;
+        var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? DiseaseRules.Disabled, Epochs.Declared(root));
         if (!invention.IsSuccess) return Result<PeriodCustoms>.Fail(invention.Error!);
         var agriculture = RuleBlock.Over(root, "CropYear", AgricultureRules.Default);
         if (!agriculture.IsSuccess) return Result<PeriodCustoms>.Fail(agriculture.Error!);

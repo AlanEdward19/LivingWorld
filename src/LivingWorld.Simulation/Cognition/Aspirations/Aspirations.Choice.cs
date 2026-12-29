@@ -131,10 +131,15 @@ internal static partial class Aspirations
     /// <summary>Por que não dá mais: o prazo dela, a idade, o ofício que mudou. Nulo: ainda dá.</summary>
     private static string? Lost(WorldState world, AspirationType type, Npc npc, AspirationState state, long now)
     {
-        if (type.Goal == AspirationGoal.Mastery && npc.Profession.Id != state.Craft) return "profession";
+        if (type.Goal == AspirationGoal.Mastery && !LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, npc, state.Craft)
+            && !JoinsTheCraft(world, npc, state.Craft)) return "profession"; // #96: a junção que nasceu do ofício dela é o mesmo ofício, maior
         if (npc.AgeYears(world.CurrentDate) > type.MaxAgeYears) return "age";
         return now - state.SinceTick >= type.GiveUpYears * world.Calendar.HoursPerYear ? "time" : null;
     }
+
+    /// <summary>#96: a pessoa exerce um ofício nascido que junta a habilidade de <paramref name="wanted"/> a outra, mesmo que tenha nascido entre gente de outro ofício.</summary>
+    private static bool JoinsTheCraft(WorldState world, Npc npc, int wanted) => world.TradeBook?.Find(npc.Profession.Id) is { Skills.Count: > 0 } trade
+        && world.SkillsFor(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules).SkillByProfession.TryGetValue(wanted, out var skill) && trade.Skills.Contains(skill.Id);
 
     private static bool OwnsWorkplace(WorldState world, Npc npc)
     {

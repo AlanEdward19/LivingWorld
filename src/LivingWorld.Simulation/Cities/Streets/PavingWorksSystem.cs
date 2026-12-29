@@ -162,7 +162,9 @@ public static class PavingTechnique
         var adopter = world.FindActiveCity(cityId)?.Id ?? cityId;
         var knows = BestSurface(world, adopter);
         if (knows == GroundSurface.Stone || (knows != GroundSurface.None && (vector.Axes.Length < 2 || vector.Axes[1] < world.StreetRules.StoneSkillAxis))) return;
-        world.AddTechnology(new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]));
+        var born = new Technology(culture, Category, vector, ctx.CurrentTick, cityId, null, [adopter]);
+        world.AddTechnology(born);
         ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{cityId.Value}|{culture.Id}|{vector.Key}|", sourceSystem: PavingTechniqueSystem.SystemName);
+        LivingWorld.Simulation.Naming.Denominating.AtBirth(world, ctx, born);
     }
 }

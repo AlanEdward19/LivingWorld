@@ -4,6 +4,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Trades;
 
 namespace LivingWorld.Simulation.Cities.Migration;
 
@@ -138,11 +139,11 @@ internal sealed class MigrationOutlook(WorldState world)
         return count;
     }
 
-    /// <summary>Quem está em idade de trabalhar procura vaga na oficina do próprio ofício.</summary>
+    /// <summary>Quem está em idade de trabalhar procura vaga na oficina do próprio ofício; quem vive de um sem oficina (#96), na do que tinha antes.</summary>
     private void Seek(Dictionary<int, int> seekers, Npc npc, int count)
     {
         int age = npc.AgeYears(world.CurrentDate);
         if (world.LifeStageRules.LifeStageOf(age) != LifeStage.Adult || !world.PopulationRules.IsTradeAge(age)) return;
-        if (world.EconomyCatalog.LocationTypeByProfession.TryGetValue(npc.Profession.Id, out int trade)) seekers[trade] = seekers.GetValueOrDefault(trade) + count;
+        if (world.EconomyCatalog.LocationTypeByProfession.TryGetValue(TradeWork.PlacedTradeOf(world, npc).Id, out int trade)) seekers[trade] = seekers.GetValueOrDefault(trade) + count;
     }
 }

@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Trades;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Organizations;
@@ -22,9 +23,9 @@ public static class OrganizationMechanic
         if (!npc.IsAlive || npc.IsAway) return "Npc: não está vivo no mundo";
         if (npc.City != city) return "Npc: não mora na cidade-sede";
         if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) return "Npc: ainda é criança";
-        if (type.SameProfession && (npc.Profession == ProfessionType.None || (profession is { } trade && npc.Profession.Id != trade)))
+        if (type.SameProfession && (npc.Profession == ProfessionType.None || (profession is { } trade && !TradeWork.Practises(world, npc, trade))))
             return "Npc: não é do ofício";
-        if (type.Professions.Count > 0 && !type.Professions.Contains(npc.Profession.Id)) return "Npc: o ofício não forma este tipo";
+        if (type.Professions.Count > 0 && !type.Professions.Contains(npc.Profession.Id) && !type.Professions.Contains(TradeWork.RootOf(world, npc.Profession.Id))) return "Npc: o ofício não forma este tipo";
         return null;
     }
 
@@ -36,7 +37,7 @@ public static class OrganizationMechanic
             return Result<Organization>.Fail("Type: o cenário não declara este tipo");
         var people = founders.DistinctBy(n => n.Id).OrderBy(n => n.Id.Value).ToList();
         if (people.Count < type.FoundingMembers) return Result<Organization>.Fail("Founders: gente de menos");
-        int? profession = type.SameProfession ? people[0].Profession.Id : null;
+        int? profession = type.SameProfession ? TradeWork.RootOf(world, people[0].Profession.Id) : null; // #96: quem juntou outra habilidade ao ofício é da mesma guilda
         foreach (var npc in people)
             if (Ineligible(world, type, city, profession, npc) is { } why) return Result<Organization>.Fail(why);
 
@@ -48,6 +49,7 @@ public static class OrganizationMechanic
         organization.Lead(leader.Id.Value, tick);
         ctx.LogEvent(WorldEventKind.OrganizationFounded,
             $"{organization.Id}|{leader.Id.Value}|{type.Id}|{city.Value}|{people.Count}", sourceSystem: SourceSystem);
+        Naming.Denominating.AtBirth(world, ctx, Naming.Denominating.OfOrganization(organization.Id), leader.Culture.Id, leader.Id.Value);
         return Result<Organization>.Ok(organization);
     }
 
@@ -176,7 +178,7 @@ public static class OrganizationMechanic
             if (staying && Ineligible(world, type, organization.City, organization.Profession, npc) is not null) continue;
             double score = type.Succession switch
             {
-                SuccessionRules.Skilled => SkillOf(npc),
+                SuccessionRules.Skilled => SkillOf(world, npc),
                 SuccessionRules.Trusted => TrustFromMembers(world, organization, npc.Id),
                 _ => 0, // o mais antigo: o primeiro da ordem de entrada
             };
@@ -186,8 +188,8 @@ public static class OrganizationMechanic
         return best;
     }
 
-    private static double SkillOf(Npc npc) =>
-        LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)
+    private static double SkillOf(WorldState world, Npc npc) =>
+        world.SkillsFor(LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultSkillsRules).SkillByProfession.TryGetValue(npc.Profession.Id, out var skill)
             ? npc.Skills.Get(skill) : 0;
 
     /// <summary>A confiança média dos membros em alguém, contando quem não o conhece como zero.</summary>

@@ -36,7 +36,7 @@ internal static class BuildingCraftWorks
         ctx.LogEvent(WorldEventKind.BuildingImproved, $"{building.Id.Value}|{household}|{part}|{level}|{tech}|{how}",
             sourceSystem: BuildingCraftSystem.SystemName, causeEventId: cause > 0 ? cause : null);
 
-    private static void Learned(WorldState world, TickContext ctx, CityId city, string key, int level, string trial, long cause)
+    internal static void Learned(WorldState world, TickContext ctx, CityId city, string key, int level, string trial, long cause)
     {
         if (world.StreetRules.Crafts is not { } rules || rules.Parts.FirstOrDefault(p => p.Key == key) is not { } part) return;
         var adopter = world.FindActiveCity(city)?.Id ?? city;
@@ -44,9 +44,11 @@ internal static class BuildingCraftWorks
         var pieces = trial.Split('|');
         var culture = new CultureId(int.Parse(pieces[0], CultureInfo.InvariantCulture));
         var vector = new TechnologyVector(pieces[1].Split('.').Select(a => int.Parse(a, CultureInfo.InvariantCulture)).ToArray());
-        world.AddTechnology(new Technology(culture, BuildingCraft.CategoryOf(part), vector, ctx.CurrentTick, city, null, [adopter]));
+        var born = new Technology(culture, BuildingCraft.CategoryOf(part), vector, ctx.CurrentTick, city, null, [adopter]);
+        world.AddTechnology(born);
         ctx.LogEvent(WorldEventKind.TechnologyDiscovered, $"{city.Value}|{culture.Id}|{vector.Key}|", sourceSystem: Streets.PavingTechniqueSystem.SystemName,
             causeEventId: cause > 0 ? cause : null);
+        Naming.Denominating.AtBirth(world, ctx, born); // #61
     }
 
     /// <summary>A casa nova: cada parte no melhor nível da cidade que vale o custo e cabe no que sobra da moeda da família, da que mais

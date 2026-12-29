@@ -11,9 +11,9 @@ public sealed record CharacterFilter(Sex? Sex = null, int? MinAge = null, int? M
 {
     public static CharacterFilter None { get; } = new();
 
-    internal bool Accepts(MaterializationProfile p) =>
+    internal bool Accepts(WorldState world, MaterializationProfile p) =>
         (Sex is null || p.Sex == Sex) && (MinAge is null || p.AgeYears >= MinAge) && (MaxAge is null || p.AgeYears <= MaxAge)
-        && (ProfessionId is null || p.Profession.Id == ProfessionId);
+        && (ProfessionId is not { } profession || Population.Trades.TradeWork.Practises(world, p.Profession.Id, profession));
 }
 
 /// <summary>Um candidato: o membro reservado <see cref="NpcId"/> do agregado de <see cref="CityId"/> e quem ele vira ao materializar.
@@ -52,7 +52,7 @@ public static class CharacterCreation
         {
             var profile = prior.Profile(id);
             if (profile.Tie is not null && profile.AgeYears < MaterializationPrior.AdultYears) continue; // #212: as crianças do agregado vêm com a família
-            if (filter.Accepts(profile)) matching.Add(profile);
+            if (filter.Accepts(world, profile)) matching.Add(profile);
         }
         if (matching.Count == 0)
             return Result<CharacterSample>.Fail($"{PlayerCommands.Conflict} ninguém no agregado de {city.Name} com esse filtro");

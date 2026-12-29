@@ -41,9 +41,11 @@ internal static class Acquaintance
     internal static double InTrade(WorldState world, Npc seeker)
     {
         double best = 0;
+        var trade = LivingWorld.Simulation.Population.Trades.TradeWork.PlacedTradeOf(world, seeker); // #96: o pedreiro procura pelo ofício que tinha
+        int root = LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, trade.Id); // quem juntou outra habilidade ao ofício segue no meio dele
         var known = world.RelationshipTargetsOf(seeker.Id);
         for (int i = 0; i < known.Count; i++)
-            if (world.FindNpc(known[i]) is { IsAlive: true, Employer: not null } npc && npc.City == seeker.City && npc.Profession == seeker.Profession)
+            if (world.FindNpc(known[i]) is { IsAlive: true, Employer: not null } npc && npc.City == seeker.City && LivingWorld.Simulation.Population.Trades.TradeWork.RootOf(world, npc.Profession.Id) == root)
                 best = Math.Max(best, Tie(world, npc, seeker));
         return best;
     }
