@@ -64,6 +64,14 @@ func screen_frac(at: Vector3, scale_y: float) -> float:
 	return height / (2.0 * maxf(depth, 0.05) * _tan_v)
 
 
+const POSE_S := 0.008 ## #1188: perto da câmera, nenhuma pose dura menos que isto
+
+## #1188: de quantos em quantos quadros posa quem está perto, com o quadro de `beat` s: todo quadro até 125 FPS; acima disso as poses se
+## revezam, sempre mais de 60 por segundo. O corpo anda em todo quadro.
+static func skip_for(beat: float) -> int:
+	return clampi(ceili(POSE_S / maxf(beat, 0.0001)), 1, 8)
+
+
 ## A cada quantos quadros a pose é refeita para quem ocupa `frac` da tela (1 = todo quadro). Parado, o dobro fora de perto.
 static func stride_for(frac: float, moving: bool) -> int:
 	if frac >= FULL_FRAC:

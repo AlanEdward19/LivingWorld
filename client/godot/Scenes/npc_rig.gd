@@ -569,10 +569,11 @@ func finalize(a, lying: bool) -> void:
 		if _sit_toe != 0.0 and sit_w > 0.0: # #589: ao ajoelhar, o pé que já gira (a ponta para baixo) sobe o que a malha dele pede
 			y = maxf(y, ground + floor_lift + _ankle_for(foot_pitch))
 		a._legs[i].position = Vector3((-1 if i == 0 else 1) * _leg_x + sd, hip_y + _air, hip_z)
-		var sol := Pose.solve_limb(Vector3(0, y - (hip_y + _air), tz), _thigh, _shin, Vector3(0, 0, 1))
+		var sol := Pose.limb(Vector3(0, y - (hip_y + _air), tz), _thigh, _shin, Vector3(0, 0, 1))
+		var knee := Basis(Vector3.RIGHT, sol.origin.x)
 		a._legs[i].basis = sol.basis
-		_knees[i].basis = Basis(Vector3.RIGHT, float(sol.flex))
-		_ankles[i].basis = (sol.basis * _knees[i].basis).inverse() * Basis(Vector3.RIGHT, foot_pitch)
+		_knees[i].basis = knee
+		_ankles[i].basis = (sol.basis * knee).inverse() * Basis(Vector3.RIGHT, foot_pitch)
 
 
 ## #589: a barra cai até o apoio (o chão em pé; o assento sob a pelve sentado) e o pano dobra sobre o colo em vez de atravessá-lo

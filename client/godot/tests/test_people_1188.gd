@@ -274,3 +274,27 @@ func test_hair_and_beard_grow_on_the_same_person() -> void:
 	actor.apply_outfit({"kind": "shirt", "name": "camisa", "color": "#3366aa", "dirt": 0, "condition": 100})
 	check(skin.due, "a roupa trocada também")
 	actor.free()
+
+
+## Mais longe o corpo novo se desenha menos vezes: o boneco não calcula a pose que ninguém vê. Peça trocada, LOD novo e gente de perto não esperam.
+func test_the_doll_does_not_pose_when_the_body_would_not_draw_it() -> void:
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(5, Vector2i.ZERO, 5, null, {})
+	actor.skin = PersonSkin.put_on(actor)
+	var skin = actor.skin
+	skin.pinned = true
+	actor.advance(0.02)
+	var now: int = skin._posed
+	check(not skin.waits(now + 1), "de perto: toda pose")
+	skin._pace = 33
+	check(skin.waits(now + 10), "de longe, cedo demais: espera")
+	check(not skin.waits(now + 33), "na hora: posa")
+	var hat: Node3D = actor._hat
+	actor._hat = Node3D.new()
+	check(not skin.waits(now + 10), "peça trocada não espera")
+	actor._hat.free()
+	actor._hat = hat
+	skin.step_back(false)
+	check(not skin.waits(now + 10), "LOD novo não espera")
+	actor.free()

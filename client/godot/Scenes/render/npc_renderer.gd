@@ -53,6 +53,7 @@ var detail_zoom := false ## LOD "perto": o app liga quando a câmera está bem p
 var _frame := 0
 var far_merge := FarMerge.new() ## #527: de longe, na multidão, cada pessoa é uma malha só
 var pose_lod := PoseLod.new() ## #564: quem posa em cada quadro, pelo tamanho na tela
+var _beat := 1.0 / 60.0 ## #1188: quanto dura um quadro, na média
 var full_posed := 0 ## testável: poses completas (perto da câmera) no último quadro
 var lod_posed := 0 ## testável: poses de quem não está perto no último quadro (no máximo PoseLod.BUDGET)
 var _lod_cursor := 0
@@ -1778,6 +1779,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var detail_sq := detail_radius * detail_radius
 	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
 	full_posed = 0
+	_beat = lerpf(_beat, delta, 0.05)
+	var skip := PoseLod.skip_for(_beat)
+	var now := Time.get_ticks_msec()
 	for id in nodes:
 		var actor = nodes[id]
 		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
@@ -1810,13 +1814,16 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
 		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
-			actor.tick(delta if actor.driven else delta * share, true, true)
-			actor.posed_frame = _frame
-			full_posed += 1
-			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
+			var plain: bool = not climbs and not actor.driven and id != selected and actor.power == null and actor.loose == null
+			var due: bool = not plain or (_frame + int(id)) % skip == 0 and (actor.skin == null or not actor.skin.waits(now)) # #1188
+			actor.tick(delta if actor.driven else delta * share, true, due)
+			if due:
+				actor.posed_frame = _frame
+				full_posed += 1
+				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()):
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (actor.skin == null or not actor.skin.waits(now)):
 			waiting.append(actor)
 	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
 	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo

@@ -197,6 +197,12 @@ var _late := false
 var _state: Array = []
 
 
+## O corpo ainda não desenharia uma pose nova agora? Então nem o boneco precisa dela. Peça trocada ou LOD novo não esperam.
+func waits(now: int) -> bool:
+	return _pace > 0 and now - _posed < _pace and fig != null and visible and not _late and not _state.is_empty() \
+			and is_same(a._face, _state[5]) and is_same(a._beard, _state[6]) and is_same(a._hat, _state[7]) and is_same(a._rig, _state[4])
+
+
 ## Depois de cada pose do jogo.
 func follow() -> void:
 	if paused:
@@ -349,6 +355,7 @@ func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 
 
 const PALM := Vector3(-0.026, -0.080, 0.004) ## do punho ao meio do punho fechado, na mão esquerda (a direita espelha x)
+var _bend: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _first: Variant = null ## a palma que manda neste quadro: {old, new} (metros, no corpo)
 var _props: Array = [] ## [peça, onde está no ator]
 var _front := 0.18 ## até onde vão a barriga e as costas desta pessoa (metros), do eixo do corpo
@@ -421,8 +428,10 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 			slid = slid.dot(ahead) * ahead # a caixa não corre com as mãos, só sobe
 	var pole := body.basis * Vector3(0.8 * s, -0.85, -0.35)
 	var d := (to - from).normalized()
-	var wrist := to - d * absf(fist.y)
+	var last: Vector3 = _bend[i] # do pulso à palma na pose anterior: quase sempre a de agora
+	var wrist := to - (body.basis * last if last != Vector3.ZERO else d * absf(fist.y))
 	var hand := Basis.IDENTITY
+	var settled := false
 	for k in 3: # o pulso depende do antebraço, e o antebraço do pulso
 		r.reach(root, wrist, pole)
 		var fore: Vector3 = (r.at[root + 2] - r.at[root + 1]).normalized()
@@ -435,8 +444,14 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 		var out := along * cos(bent) + side * sin(bent)
 		var z := (along - out * along.dot(out)).normalized()
 		hand = Basis((-out).cross(z), -out, z)
+		var was := wrist
 		wrist = to - hand * fist
-	r.reach(root, wrist, pole)
+		if was.distance_squared_to(wrist) < 0.0000003: # meio milímetro: já está
+			settled = true
+			break
+	_bend[i] = body.basis.inverse() * (to - wrist)
+	if not settled:
+		r.reach(root, wrist, pole)
 	# o antebraço gira com a mão (como o osso de verdade), senão o pulso torce como pano
 	var bone := r._off[root + 2].normalized()
 	var q := (r.turn[root + 1].inverse() * hand).get_rotation_quaternion()

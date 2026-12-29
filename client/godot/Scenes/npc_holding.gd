@@ -20,6 +20,10 @@ const GROUND := 2 ## `_seat`: 0 e 1 são as mãos
 var _busy: Array[bool] = [false, false] ## a mão tem algo neste quadro
 var held_by: Array = [null, null] ## #1188: o que cada mão segura, para o corpo novo pôr a palma dele ali: {palm, axis, first, wide, hang, prop, at} no corpo
 var _tool_hand := -1
+var _kind := "" ## a ferramenta de `_stands` e `_second` (`Grips`)
+var _stands := false
+var _second := 0.0
+var _wrist := Transform3D() ## a mão que `_palm_to` pôs por último, no corpo
 var _tool_rel := Transform3D() ## a peça vista da mão
 var _seat := -1 ## onde a carga está: 0 ou 1 (a mão), GROUND, −1 em lugar nenhum
 var _rel := Transform3D()
@@ -99,32 +103,41 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 	var s := -1.0 if m == 0 else 1.0
 	var kind: String = a._tool_kind
 	var arm: Node3D = a._arms[m]
-	if not Grips.stands(kind): # o quadril vai com o tronco no golpe: parado, ele furava a saia
-		rig._pelvis.rotation = Vector3(a._body.rotation.x, a._body.rotation.y, 0.0)
+	if kind != _kind:
+		_kind = kind
+		_stands = Grips.stands(kind)
+		_second = float(Grips.of(kind).get("second", 0.0))
+	var lean: Transform3D = a._body.transform
+	if not _stands: # o quadril vai com o tronco no golpe: parado, ele furava a saia
+		var bow: Vector3 = a._body.rotation
+		rig._pelvis.rotation = Vector3(bow.x, bow.y, 0.0)
 	var way := Grips.place(kind, rig.swing, s, arm.position.y, a.work_arc == a.SwingRoom.BRIEF)
 	var grip := 0.0 # onde a mão pega, ao longo do cabo
-	if Grips.stands(kind): # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
-		grip = clampf((a._body.transform * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
-		way = a._body.transform.affine_inverse() * way
+	if _stands: # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
+		grip = clampf((lean * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
+		way = lean.affine_inverse() * way
 	if m == 0: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela)
-		a._arms[1].rotation = Vector3(-0.08 if Grips.stands(kind) else -0.5, 0, 0)
+		a._arms[1].rotation = Vector3(-0.08 if _stands else -0.5, 0, 0)
 		rig._elbows[1].basis = Basis(Vector3.RIGHT, rig.LOOSE_FLEX + 0.16)
-	var second := float(Grips.of(kind).get("second", 0.0))
+	var second := _second
 	if second != 0.0 and not single and a.has_hand(1 - m):
 		var from: Vector3 = a._arms[1 - m].position
-		for k in 6: # o braço não chega até lá: a segunda mão pega mais perto da primeira
-			if from.distance_to(way * Vector3(0, second, 0)) <= REACH:
-				break
-			second = move_toward(second, -0.065, 0.015)
 		var far := way * Vector3(0, second, 0) - from
-		way.origin -= far.normalized() * maxf(far.length() - REACH, 0.0) # nem assim: a ferramenta vem para junto do corpo
+		if far.length() > REACH: # o braço não chega até lá: a segunda mão pega mais perto da primeira
+			for k in 6:
+				if far.length() <= REACH:
+					break
+				second = move_toward(second, -0.065, 0.015)
+				far = way * Vector3(0, second, 0) - from
+			way.origin -= far.normalized() * maxf(far.length() - REACH, 0.0) # nem assim: a ferramenta vem para junto do corpo
 		held_by[1 - m] = {"palm": _palm_to(a, rig, 1 - m, way * Vector3(0, second, 0)), "axis": way.basis.y}
-	_palm_to(a, rig, m, way * Vector3(0, grip, 0))
+	var palm := way * Vector3(0, grip, 0)
+	_palm_to(a, rig, m, palm)
 	a._tool.transform = way
 	_tool_hand = m
-	_tool_rel = _hand(a, rig, m).affine_inverse() * way
-	held_by[m] = {"palm": way * Vector3(0, grip, 0), "axis": way.basis.y, "first": true, "prop": a._tool, "at": way}
-	if rig._hem.visible and a._body.rotation.x > 0.08: # curvado no golpe, a saia cai reta da cintura em vez de deixar as pernas de fora
+	_tool_rel = _wrist.affine_inverse() * way
+	held_by[m] = {"palm": palm, "axis": way.basis.y, "first": true, "prop": a._tool, "at": way}
+	if rig._hem.visible and lean.basis.z.y < -0.079 and a._body.rotation.x > 0.08: # curvado no golpe, a saia cai reta da cintura em vez de deixar as pernas de fora
 		rig._hem.rotation.x = -a._body.rotation.x
 		rig._hem.scale *= Vector3(1.07, 1.0, 1.10) # e folga um pouco, com as pernas para dentro dela
 		rig._hem_free = Vector3.ZERO
@@ -236,12 +249,22 @@ func _palm_to(a, rig, i: int, to: Vector3, own := 0.0) -> Vector3:
 	_busy[i] = true
 	rig.close_hand(i, true)
 	if own >= 1.0:
-		return _palm_at(a, rig, i)
+		_wrist = _hand(a, rig, i)
+		return _wrist * Vector3(0, -PALM, 0)
 	var arm: Node3D = a._arms[i]
-	var sol := Pose.solve_limb(to - arm.position, Pose.UPPER_ARM, Pose.FOREARM + PALM, Vector3(-0.7 if i == 0 else 0.7, -0.8, -0.35))
-	arm.basis = Pose.blend_basis(sol.basis, arm.basis, own) if own > 0.0 else sol.basis
-	rig._elbows[i].basis = Basis(Vector3.RIGHT, lerpf(float(sol.flex), rig._elbows[i].rotation.x, own))
-	return _palm_at(a, rig, i)
+	var from := arm.position
+	var sol := Pose.limb(to - from, Pose.UPPER_ARM, Pose.FOREARM + PALM, Vector3(-0.7 if i == 0 else 0.7, -0.8, -0.35))
+	var elbow: Node3D = rig._elbows[i]
+	var fore := Basis(Vector3.RIGHT, sol.origin.x)
+	var upper := sol.basis
+	if own > 0.0:
+		upper = Pose.blend_basis(upper, arm.basis, own)
+		fore = Basis(Vector3.RIGHT, lerpf(sol.origin.x, elbow.rotation.x, own))
+	arm.basis = upper
+	elbow.basis = fore
+	var turn := upper * fore
+	_wrist = Transform3D(turn, from + upper * elbow.position - turn.y * Pose.FOREARM) # o mesmo que `_hand`, sem reler os nós
+	return _wrist.origin - turn.y * PALM
 
 
 func _palm_at(a, rig, i: int) -> Vector3:

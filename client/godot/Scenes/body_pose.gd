@@ -22,6 +22,12 @@ const MAX_STEP := 0.25 ## degrau máximo que o pé acompanha (em unidades do bon
 ## para onde o cotovelo/joelho dobra. Devolve `basis` (orientação do pivô do osso de cima: o -Y local aponta ao cotovelo, o eixo X
 ## local é o eixo da dobra) e `flex` (rotação X do pivô do osso de baixo, 0 = esticado). Alvo fora do alcance estica sem quebrar.
 static func solve_limb(to_target: Vector3, l1: float, l2: float, pole: Vector3) -> Dictionary:
+	var sol := limb(to_target, l1, l2, pole)
+	return {"basis": sol.basis, "flex": sol.origin.x, "reach": sol.origin.y}
+
+
+## A mesma conta sem criar dicionário, para quem a faz a cada quadro: a base e, na origem, (dobra, alcance, 0).
+static func limb(to_target: Vector3, l1: float, l2: float, pole: Vector3) -> Transform3D:
 	var reach := to_target.length()
 	var d := clampf(reach, absf(l1 - l2) + 0.002, l1 + l2 - 0.0002)
 	var dir := to_target / reach if reach > 0.00001 else Vector3.DOWN
@@ -35,7 +41,7 @@ static func solve_limb(to_target: Vector3, l1: float, l2: float, pole: Vector3) 
 	var toward := dir * sin(a) - p * cos(a) # perpendicular a `upper`, do lado do alvo: para onde o osso de baixo dobra
 	var y_axis := -upper
 	var z_axis := -toward
-	return {"basis": Basis(y_axis.cross(z_axis), y_axis, z_axis), "flex": flex, "reach": reach}
+	return Transform3D(Basis(y_axis.cross(z_axis), y_axis, z_axis), Vector3(flex, reach, 0.0))
 
 
 ## Ponta do membro (relativa ao ombro/quadril) que a solução alcança: confere o IK em teste e posiciona a mão no objeto.
