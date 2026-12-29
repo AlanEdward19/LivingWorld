@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {}},
+    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -67,7 +67,7 @@
         {
           "Id": "passo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.sprint:28:1", "time.scale:12:50", "time.scale:24:20"],
+          "Effects": ["movement.sprint:28:1", "time.scale:12:50", "time.scale:24:20", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
@@ -167,6 +167,19 @@
       }
     },
     "Presentation": {
+      "runs": [
+        {
+          "id": "risca-do-poente",
+          "form": "arc",
+          "colors": ["ffb03a", "e0361c", "fff3cf"],
+          "width": 0.05,
+          "jag": 0.55,
+          "discharge": 0.75,
+          "lastsS": 0.75,
+          "light": 2.4,
+          "bands": 6
+        }
+      ],
       "effects": [
         {
           "id": "olhar-feixe",

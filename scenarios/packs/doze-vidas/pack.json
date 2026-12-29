@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {}},
+    "Players": {"Impact": {}, "Fast": {"SmoothTime": true, "WeakHunger": 40, "FaintHunger": 4}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -34,7 +34,7 @@
             {
               "Id": "vento-fino",
               "EffectId": "vira-vento-fino",
-              "Effects": ["movement.sprint:20", "time.scale:10:50", "time.scale:18:25", "attribute.reaction-speed:2"],
+              "Effects": ["movement.sprint:20", "time.scale:10:50", "time.scale:18:25", "movement.trail:fita-de-vento", "attribute.reaction-speed:2"],
               "Powers": ["rajada-fina"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -393,6 +393,20 @@
       }
     },
     "Presentation": {
+      "runs": [
+        {
+          "id": "fita-de-vento",
+          "form": "veil",
+          "colors": ["5fe6cf", "2a6fd6", "f0fffb"],
+          "width": 0.07,
+          "jag": 0.6,
+          "discharge": 0.12,
+          "lastsS": 1.0,
+          "light": 1.6,
+          "bands": 5,
+          "steps": [7, 11, 17, 343]
+        }
+      ],
       "effects": [
         {
           "id": "vira-barro-antigo",

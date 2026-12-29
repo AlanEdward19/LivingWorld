@@ -24,6 +24,7 @@ class Hud extends RefCounted:
 	var npc_id := 1
 	var is_active := true
 	var run_mps := 0.0
+	var run_fed := 1.0
 	var world_scale := 1.0
 	var scale_heard := Callable()
 

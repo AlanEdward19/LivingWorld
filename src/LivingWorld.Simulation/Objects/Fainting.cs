@@ -62,6 +62,26 @@ public static class Fainting
         Faint(world, ctx, npc, rules, faint, now);
     }
 
+    /// <summary>#1361: correu até acabar o que o corpo tinha: cai no instante <paramref name="at"/>, se até lá não comeu.</summary>
+    internal static void Starve(TickContext ctx, Npc npc, long at) =>
+        ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fs");
+
+    public static void Starved(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!CanFall(world, npc) || !Players.HighSpeed.Spent(world, npc)) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (BodySymptoms.RulesOf(world) is { Faint: { } faint } rules)
+        {
+            Faint(world, ctx, npc, rules, faint, now);
+            return;
+        }
+        Drop(world, ctx, npc, now);
+        long until = now + 5 * 60_000L; // sem o catálogo de sintomas: o tempo de um desmaio comum
+        npc.SetBodyTask(new BodyTask(FaintAction, now, until));
+        npc.Step(until, 0, now);
+        ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|fw");
+    }
+
     private static void Faint(WorldState world, TickContext ctx, Npc npc, SymptomRules rules, FaintRules faint, long now)
     {
         Drop(world, ctx, npc, now);

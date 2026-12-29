@@ -52,7 +52,7 @@ func _run(name: String, look: Dictionary, mps: float, scale: float, night: bool)
 		var t := i * DT
 		var running := t >= 0.8 and t < 5.2
 		if t >= 3.4 and t < 4.3:
-			way = way.rotated(-1.45 * DT / 0.9).normalized()
+			way = way.rotated(1.2 * DT / 0.9).normalized()
 		speed = move_toward(speed, mps if running else (1.4 if t < 0.8 else 0.0), (mps * 2.4 if running else mps * 1.6) * DT)
 		scene.run(way, speed, lerpf(1.0, scale, smoothstep(8.0, mps, speed)), DT)
 		var dir := Vector3(way.x, 0, way.y)
@@ -99,7 +99,7 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 		camera.fov = 55.0
 		camera.position = Vector3(9.6, 1.35, 13.4)
 		camera.look_at(Vector3(10.6, 0.75, 6))
-		await _shot(name, i, frames, [22, 25, 27, 30, 35, 46])
+		await _shot(name, i, frames, [37, 41, 44, 47, 51, 58])
 	_strip(name, frames)
 	scene.free_all()
 

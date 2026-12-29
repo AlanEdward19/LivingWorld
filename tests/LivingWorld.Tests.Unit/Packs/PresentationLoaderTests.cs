@@ -109,4 +109,30 @@ public class PresentationLoaderTests
 
         Assert.Contains("Presentation.effects[0].kind", loaded.Error);
     }
+
+    private static JsonObject Runs(string runs) => JsonNode.Parse($$"""{"Presentation":{"runs":[{{runs}}]} }""")!.AsObject();
+
+    [Fact]
+    public void A_run_look_is_read_with_defaults_and_its_own_steps()
+    {
+        var looks = PresentationLoader.Load(Runs("""{"id":"a","form":"arc","colors":["#FFB03A"]},{"id":"b","form":"veil","colors":["5fe6cf","2a6fd6"],"steps":[7,11,17,343]}""")).Value!.Runs!;
+
+        Assert.Equal(("a", "arc", "ffb03a"), (looks[0].Id, looks[0].Form, looks[0].Colors[0]));
+        Assert.Equal(PresentationLoader.RunSteps, looks[0].Steps);
+        Assert.Equal([7, 11, 17, 343], looks[1].Steps);
+    }
+
+    [Theory]
+    [InlineData("""{"id":"a","form":"nuvem","colors":["ffffff"]}""", "runs[0].form")]
+    [InlineData("""{"id":"a","form":"arc","colors":[]}""", "runs[0].colors")]
+    [InlineData("""{"id":"a","form":"arc","colors":["ffffff"],"width":9}""", "runs[0].width")]
+    [InlineData("""{"id":"a","form":"arc","colors":["ffffff"],"steps":[9,8,22,343]}""", "runs[0].steps")]
+    [InlineData("""{"id":"a","form":"arc","colors":["ffffff"],"brilho":1}""", "runs[0].brilho")]
+    [InlineData("""{"id":"a","form":"arc","colors":["ffffff"]},{"id":"a","form":"veil","colors":["ffffff"]}""", "runs")]
+    public void An_invalid_run_look_is_refused_and_says_where(string runs, string expected) =>
+        Assert.Contains($"Presentation.{expected}", PresentationLoader.Load(Runs(runs)).Error);
+
+    [Fact]
+    public void A_presentation_without_run_looks_is_saved_as_before() =>
+        Assert.DoesNotContain("Runs", System.Text.Json.JsonSerializer.Serialize(PresentationLoader.Load(Root("""[{"id":"x","kind":"aura","colors":["ffffff"]}]""")).Value));
 }

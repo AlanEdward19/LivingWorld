@@ -25,12 +25,12 @@ void vertex() {
 void fragment() {
 	float lane = wave(at.y * 62.0 + mine.w * 31.0) * 0.65 + wave(at.y * 23.0 + at.x * 14.0 + mine.w * 17.0) * 0.35;
 	float along = wave(at.y * 40.0 + at.z * 2.2 + mine.w * 9.0);
-	float left = mine.x * (1.0 - tail * tail * 0.92);
+	float left = mine.x * (1.0 - tail * tail * 0.92) * smoothstep(1.2, 3.0, length(VERTEX)); // colada à câmera, a imagem se abre: não tapa quem corre
 	if (lane * 0.8 + along * 0.2 > left * 1.12) {
 		discard;
 	}
 	float rim = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.2);
-	ALBEDO = mix(COLOR.rgb, glow_color.rgb * 0.55, mine.z * 0.8);
+	ALBEDO = mix(COLOR.rgb, glow_color.rgb * 0.5, mine.z * 0.55);
 	ROUGHNESS = 1.0;
-	EMISSION = COLOR.rgb * 0.22 + glow_color.rgb * glow * (rim * (0.35 + 1.5 * mine.z) + mine.z * 0.45 + tail * 0.35);
+	EMISSION = COLOR.rgb * 0.22 + glow_color.rgb * glow * (rim * (0.35 + 1.3 * mine.z) + mine.z * 0.12 + tail * 0.22);
 }

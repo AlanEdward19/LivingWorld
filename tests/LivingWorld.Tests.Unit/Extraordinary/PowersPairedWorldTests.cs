@@ -199,6 +199,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["luck.capacity-bonus:"] = ("ExtraordinaryInvocationEngine e o combate: a chance de acertar", typeof(LuckMechanicTests)),
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
+        ["movement.trail"] = ("ObservableProjector: a aparência da corrida, só para a tela", typeof(LivingWorld.Tests.Unit.Packs.PresentationLoaderTests)),
         ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
@@ -329,6 +330,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 onCarrier = string.Join(",", onCarrier.Split(',').Concat(carrier.InnerNeeds is null ? ["Psyche"] : ["InnerNeeds", "Psyche"]).Order(StringComparer.Ordinal)); // #147: quem sente relê as necessidades
                 if (!Startled(carrier, target)) wrong.Add($"{token}: quem usou conhecia o morto e não guardou a volta dele");
             }
+            // #147: e quem volta sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
+            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
+                onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");

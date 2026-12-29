@@ -94,5 +94,6 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new ForesightMechanic(),
         new IllnessEaseMechanic(),
         new MultiverseMechanic(),
+        new TrailMechanic(),
     ]);
 }

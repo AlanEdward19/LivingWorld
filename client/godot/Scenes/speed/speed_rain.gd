@@ -25,7 +25,7 @@ varying float seen;
 void vertex() {
 	vec3 seed = INSTANCE_CUSTOM.xyz * box;
 	vec3 at = mod(seed + moved - eye + box * 0.5, box) - box * 0.5 + eye;
-	seen = weight * smoothstep(0.9, 2.2, distance(at, eye)) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, distance(at.xz, eye.xz)));
+	seen = weight * smoothstep(1.4, 3.4, distance(at, eye)) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, distance(at.xz, eye.xz)));
 	for (int i = 0; i + 1 < path_n; i++) {
 		vec3 a = path[i];
 		vec3 ab = path[i + 1] - a;

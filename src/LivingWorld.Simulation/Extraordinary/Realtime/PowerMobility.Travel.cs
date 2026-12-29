@@ -23,7 +23,8 @@ public static partial class PowerMobility
         PowerSprint? best = null;
         foreach (string effect in PowerEffects.Of(world, carrier))
             if (SprintMechanic.Sprint.TryParse(effect, out var sprint) && (best is null || sprint.Mps > best.Value.Mps)) best = sprint;
-        return best is { EnergyPerSecond: > 0 } && PowerEnergy.NowMilli(world, carrier) <= 0 ? null : best;
+        if (best is not { } found || found.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) <= 0) return null;
+        return found with { Mps = HighSpeed.Fed(world, npc, found.Mps) }; // #1361: com fome, corre menos
     }
 
     /// <summary>A velocidade (m/s) do passo solto com o que os poderes mudam: <paramref name="mps"/> é a do corpo sem eles.</summary>
@@ -139,7 +140,7 @@ public static partial class PowerMobility
         PaySprint(world, ctx, npc, tripMs);
         if (world.Players.Fast is null || SprintOf(world, npc) is not { } sprint || tripMs <= 0) return; // #1163
         double meters = sprint.Mps * tripMs / 1000;
-        HighSpeed.Exert(world, npc, sprint.Mps, meters);
+        HighSpeed.Exert(world, ctx, npc, sprint.Mps, meters);
         if (npc.TravelLegTo is not { } to || FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
         var cells = TripCells(world, npc, npc.TravelOrigin, to);
         HighSpeed.Passed(world, ctx, npc, cells.Take((int)Math.Ceiling(meters / world.Players.CellM) + 1).ToList(), sprint.Mps);

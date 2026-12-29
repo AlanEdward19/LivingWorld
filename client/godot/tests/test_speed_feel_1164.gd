@@ -172,3 +172,34 @@ func test_the_aim_leans_to_who_is_near_it_when_the_world_does_not_slow() -> void
 	eq(wire.near_aim(camera, Vector2.ZERO, scene.world_view.npc_nodes, 1), -1, "longe da mira, ninguém")
 	camera.free()
 	scene.free_all()
+
+
+func test_a_starving_runner_is_warned_breathes_hard_and_the_trail_fails() -> void:
+	var scene := _scene("")
+	for i in 90:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	check(scene.speed_feel.warning == null, "alimentado, nenhum aviso nem som nasce")
+	scene.player_hud.run_fed = 0.5
+	for i in 120:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	var feel = scene.speed_feel
+	check(feel.warning != null and feel.warning.visible and feel.warning.text.contains("Coma"), "o aviso diz o que fazer")
+	check(is_equal_approx(snappedf(feel.fed, 0.01), 0.5) and absf(feel.trail.fed - 0.5) < 0.01, "o rastro sabe da fome: %.2f" % feel.fed)
+	scene.player_hud.run_fed = 0.1
+	for i in 120:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	check(feel.warning.text.contains("desmaiar"), "perto do fim, o aviso é outro")
+	scene.player_hud.run_fed = 1.0
+	for i in 160:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(not feel.warning.visible, "comeu: o aviso some")
+	scene.free_all()
+
+
+func test_the_look_of_the_run_comes_from_the_data_of_the_scenario() -> void:
+	var Presentation = load("res://Scenes/power/presentation.gd")
+	var catalog = Presentation.parse({"runs": [{"id": "a", "form": "arc", "colors": ["ffb03a", "e0361c"], "steps": [8, 12, 20, 343]},
+		{"id": "b", "form": "nuvem", "colors": ["5fe6cf"]}]})
+	eq(catalog.runs["a"].form, "arc", "a forma do rastro")
+	eq(int(catalog.runs["a"].step_at(13.0)), 2, "o degrau é o do dado")
+	check(catalog.errors.any(func(line: String) -> bool: return line.contains("runs[1]")), "forma desconhecida é dita: %s" % [catalog.errors])

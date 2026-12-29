@@ -193,7 +193,7 @@ public static partial class PlayerWalk
         }
         if (fast)
         {
-            HighSpeed.Exert(world, npc, mps, walked * world.Players.CellM / FinePose.PerCell);
+            HighSpeed.Exert(world, ctx, npc, mps, walked * world.Players.CellM / FinePose.PerCell);
             long now = world.CurrentDate.TotalMilliseconds;
             if (now / WorldMillis.PerSecond != (now - elapsed) / WorldMillis.PerSecond) HighSpeed.Passed(world, ctx, npc, [new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell))], mps);
         }

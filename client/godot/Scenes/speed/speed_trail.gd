@@ -27,11 +27,14 @@ var look: Look
 var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
 var lines := 1.0 ## a opção das linhas de velocidade
 var shadowing := false ## o corpo está inteiro à vista (quem joga, ou quem o acompanha com os olhos): só as imagens e as fitas
+var fed := 1.0 ## 0..1: com fome o rastro e as descargas falham
 var mps := 0.0
 var step := 0.0 ## o degrau de agora, 0..4
 var pieces := 0 ## imagens à vista (os testes leem)
 
 var _actor
+var _loose := false ## sem dono: apaga-se sozinho
+var _day := 1.0
 var _poses: Array = [] ## [MultiMesh, contagem deste quadro]
 var _pose_at := -1.0
 var _echoes: Array = [] ## {at: Transform3D, born, pose}
@@ -68,12 +71,16 @@ func _init(actor, p_look = null) -> void:
 	_ways.resize(POINTS)
 	_spots.fill(Vector4(0, -100, 0, -1000))
 	_build()
-	set_process(false)
+
+
+func _ready() -> void: # o motor liga o `_process` sozinho ao entrar na árvore: enquanto alguém corre, quem chama `follow` é o dono
+	set_process(_loose)
 
 
 ## Quem corria parou, ou saiu de cena: o que ficou no ar e no chão se apaga sozinho, e o nó some.
 func let_go() -> void:
 	_actor = null
+	_loose = true
 	if done():
 		queue_free()
 		return
@@ -242,9 +249,10 @@ func _draw_wake(live: bool) -> void:
 	m.set_shader_parameter("count", count)
 	m.set_shader_parameter("now", _clock)
 	m.set_shader_parameter("beat", 5.0 if calm else 14.0)
-	m.set_shader_parameter("power", look.intensity * (0.45 + 0.55 * lines))
+	var cough := 1.0 if fed >= 1.0 else clampf(0.25 + 0.75 * fed + 0.5 * sin(_clock * 9.0) * sin(_clock * 23.0) * (1.0 - fed), 0.0, 1.0) # falha como motor sem combustível
+	m.set_shader_parameter("power", look.intensity * (0.45 + 0.55 * lines) * cough)
 	m.set_shader_parameter("bright", 0.55 if calm else 1.0)
-	m.set_shader_parameter("density", look.discharge * clampf(step - 1.0, 0.0, 1.0))
+	m.set_shader_parameter("density", look.discharge * clampf(step - 1.0, 0.0, 1.0) * lerpf(0.25, 1.0, fed))
 
 
 func _draw_air() -> void:
@@ -262,22 +270,24 @@ func _draw_air() -> void:
 
 
 func _draw_light(on: bool) -> void:
-	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * (0.5 if calm else 1.0) if on else 0.0
+	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.35, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
+	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
 	_lamp.light_energy = lerpf(_lamp.light_energy, want, 0.35)
 	_lamp.visible = _lamp.light_energy > 0.02
 	if _lamp.visible and on:
-		_lamp.position = _actor.position + Vector3(0, 0.75, 0) - _way * 0.4
+		_lamp.position = _actor.position + Vector3(0, 0.55, 0) - _way * 1.1
 	# a segunda luz fica no caminho, meio rastro atrás, e se apaga com ele
 	_after.visible = false
 	if _points.size() > 4:
 		var back: Array = _points[_points.size() / 2]
-		_after.light_energy = look.light * 0.6 * clampf(1.0 - (_clock - back[1]) / look.lasts, 0.0, 1.0) * float(back[2]) * (0.5 if calm else 1.0)
+		_after.light_energy = look.light * 0.6 * clampf(1.0 - (_clock - back[1]) / look.lasts, 0.0, 1.0) * float(back[2]) * dim
 		_after.visible = _after.light_energy > 0.02
 		_after.position = back[0] + Vector3(0, 0.6, 0)
 
 
 ## A luz do dia de agora: a poeira não brilha à noite.
 func set_day(value: float) -> void:
+	_day = clampf(value, 0.0, 1.0)
 	_debris.material_override.set_shader_parameter("day", value)
 
 

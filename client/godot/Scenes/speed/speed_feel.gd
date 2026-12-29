@@ -31,6 +31,9 @@ var weight := 0.0 ## 0..1
 var root: Node3D
 var canvas: CanvasLayer
 var lines: ColorRect
+var warning: Label ## a fome que derruba a corrida, dita na tela
+var breath: AudioStreamPlayer
+var fed := 1.0
 var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poeira e risco da freada (`speed_trail.gd`)
 var look = null ## a aparência do poder, em dado
 var wisps: CPUParticles3D
@@ -53,6 +56,15 @@ var _head := Vector2(0.5, 0.45) ## o ponto da tela para onde o corpo vai
 var _filter: AudioEffectLowPassFilter
 var _pitch: AudioEffectPitchShift
 static var _noise: AudioStreamWAV
+static var _gasp: AudioStreamWAV
+static var looks: Dictionary = {} ## `Presentation.runs` do cenário: id -> `speed_look.gd` (`power_wire.gd` põe e tira)
+
+
+## A aparência da corrida de alguém, pelo que o motor diz dele; nulo = só o ar deslocado.
+static func look_of(app, id: int) -> Variant:
+	if looks.is_empty() or not "store" in app or app.store == null:
+		return null
+	return looks.get(app.store.npcs.get(id, {}).get("obs", {}).get("run", ""))
 
 
 static func attach(app) -> void:
@@ -62,6 +74,7 @@ static func attach(app) -> void:
 	npcs.streaks_wanted = func() -> void:
 		npcs.streaks = Streaks.new(app.world_view)
 		npcs.streaks.settings = app.settings
+		npcs.streaks.look_of = func(id: int) -> Variant: return look_of(app, id)
 
 
 static func detach(app) -> void:
@@ -141,6 +154,7 @@ func step(delta: float) -> void:
 	_pass_by(delta)
 	_air(delta)
 	_camera(delta)
+	_hunger(delta)
 	_sound()
 	_poll += delta
 	if target < 1.0 and _poll >= POLL_S and app.clock_panel != null:
@@ -167,7 +181,9 @@ func _measure(delta: float) -> void:
 ## A passagem do próprio corpo, no relógio do mundo: com ele quase parado, o rastro fica suspenso atrás de quem corre.
 func _pass_by(delta: float) -> void:
 	var actor = body()
-	if trail != null and trail._actor != actor:
+	if "store" in app: # a forma trocou o poder: outra aparência
+		look = look_of(app, app.player_hud.npc_id)
+	if trail != null and (trail._actor != actor or (look != null and trail.look != look)):
 		trail.reparent(app.world_view)
 		trail.let_go()
 		trail = null
@@ -184,6 +200,7 @@ func _pass_by(delta: float) -> void:
 	trail.lines = app.settings.speed_lines if app.settings != null else 1.0
 	if app.world_view.weather != null:
 		trail.set_day(app.world_view.weather.glow)
+	trail.fed = fed
 	trail.follow(delta * share, pace > FAST_MPS * 0.75, _slowing)
 	var now := int(floor(trail.step))
 	if now > _step_was:
@@ -192,10 +209,48 @@ func _pass_by(delta: float) -> void:
 	_punch = maxf(0.0, _punch - delta / PUNCH_S)
 	if actor._rig != null:
 		var rush := clampf(trail.step / 3.0, 0.0, 1.0)
-		actor._rig.rush = lerpf(rush, -0.9, _slowing) # na freada o corpo se joga para trás
+		actor._rig.rush = lerpf(rush * lerpf(0.55, 1.0, fed), -0.9, _slowing) # na freada o corpo se joga para trás; com fome, não se deita mais na corrida
 		var turned := angle_difference(_heading, actor.rotation.y) / delta
 		actor._rig.bank = lerpf(actor._rig.bank, clampf(-turned * 0.12, -BANK, BANK) * rush, 1.0 - exp(-9.0 * delta))
 	_heading = actor.rotation.y
+
+
+## A fome de quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o que fazer.
+func _hunger(delta: float) -> void:
+	var said: Variant = app.player_hud.get("run_fed") if app.player_hud != null else null
+	fed = lerpf(fed, float(said) if said != null else 1.0, 1.0 - exp(-3.0 * delta))
+	var short := fed < 0.97
+	if short and warning == null:
+		_build_hunger()
+	if warning == null:
+		return
+	warning.visible = short
+	if short:
+		warning.text = "Faminto: a corrida está falhando. Coma alguma coisa." if fed > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
+		warning.modulate = Color("ffd27a") if fed > 0.3 else Color("ff8a6b")
+		breath.volume_db = linear_to_db(clampf((1.0 - fed) * 0.6, 0.0001, 0.6))
+		breath.pitch_scale = lerpf(1.35, 0.9, fed)
+		if not breath.playing:
+			breath.play()
+	elif breath.playing:
+		breath.stop()
+
+
+func _build_hunger() -> void:
+	warning = Label.new()
+	warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	warning.offset_bottom = -170
+	warning.add_theme_font_size_override("font_size", 22)
+	warning.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	warning.add_theme_constant_override("outline_size", 7)
+	warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(warning)
+	breath = AudioStreamPlayer.new()
+	breath.stream = _breathing()
+	breath.bus = NEAR
+	root.add_child(breath)
 
 
 func _air(delta: float) -> void:
@@ -355,6 +410,37 @@ func _build_sound() -> void:
 	wind.stream = _wind_noise()
 	wind.bus = NEAR
 	root.add_child(wind)
+
+
+## A respiração de quem está no fim das forças: puxa e solta, o mesmo ruído com duas alturas.
+static func _breathing() -> AudioStreamWAV:
+	if _gasp != null:
+		return _gasp
+	const RATE := 11025
+	const LONG := 1.15
+	var count := int(RATE * LONG)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var low := 0.0
+	var high := 0.0
+	var seed_now := 7
+	for i in count:
+		seed_now = (seed_now * 1103515245 + 12345) & 0x7fffffff
+		var raw := float(seed_now) / 0x3fffffff - 1.0
+		var t := float(i) / count
+		var inward := t < 0.42
+		var k := t / 0.42 if inward else (t - 0.46) / 0.46
+		low = lerpf(low, raw, 0.34 if inward else 0.17)
+		high = lerpf(high, low, 0.05)
+		var shape := pow(sin(clampf(k, 0.0, 1.0) * PI), 1.4) * (0.7 if inward else 1.0)
+		data.encode_s16(i * 2, int(clampf((low - high) * 1.9 * shape, -1.0, 1.0) * 30000.0))
+	_gasp = AudioStreamWAV.new()
+	_gasp.format = AudioStreamWAV.FORMAT_16_BITS
+	_gasp.mix_rate = RATE
+	_gasp.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_gasp.loop_end = count
+	_gasp.data = data
+	return _gasp
 
 
 ## O vento no ouvido: um ruído grave que emenda, sempre o mesmo (sem sorteio).

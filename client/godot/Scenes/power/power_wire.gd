@@ -35,6 +35,7 @@ static func load_into(app, mine: int) -> void:
 
 static func attach(app, catalog) -> void:
 	detach(app)
+	SpeedFeel.looks = catalog.runs
 	app.player_hud.powers_changed = func(has: bool) -> void: _player_panel(app, has)
 	var asking := {"on": false}
 	app.world_view.npcs.powers_heard = func(id: int) -> void: _heard(app, id, asking)
@@ -81,6 +82,7 @@ static func _build(app, catalog) -> void:
 
 static func detach(app) -> void:
 	Indoors.detach(app)
+	SpeedFeel.looks = {}
 	if app.world_view.npcs != null:
 		app.world_view.npcs.powers_heard = Callable()
 		app.world_view.npcs.powers_wanted = Callable()

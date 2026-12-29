@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -32,14 +33,17 @@ public static class HighSpeed
         {
             if (!npc.IsAlive || npc.ControllerId is null) continue;
             if (world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 100;
-            double scale = 100, reached = -1, mps = -1;
+            double mps = -1, below = 100, from = -1, above = 100, to = double.MaxValue; // o degrau em que o corpo está e o seguinte
             foreach (string effect in PowerEffects.Of(world, carrier))
             {
                 if (!TimeScaleMechanic.Step.TryParse(effect, out var step)) continue;
                 if (mps < 0) mps = MpsOf(world, npc);
-                if (step.FromMps <= mps && step.FromMps > reached) (scale, reached) = (step.Percent, step.FromMps);
+                if (step.FromMps <= mps && step.FromMps > from) (below, from) = (step.Percent, step.FromMps);
+                if (step.FromMps > mps && step.FromMps < to) (above, to) = (step.Percent, step.FromMps);
             }
-            return scale;
+            if (mps < 0 || world.Players.Fast is not { SmoothTime: true } || to == double.MaxValue) return below;
+            double start = from < 0 ? Math.Min(world.Players.RunMaxMps, to) : from; // antes do primeiro degrau, a reta sai da corrida de qualquer pessoa
+            return mps <= start ? below : below + (above - below) * (mps - start) / (to - start);
         }
         return 100;
     }
@@ -102,7 +106,7 @@ public static class HighSpeed
     internal static bool HeadOn(int along) => Math.Abs(along) < Slanted * 1000;
 
     /// <summary>A fome da corrida: 1 kcal por quilo por quilômetro, mais o ar que o corpo empurra (com o quadrado da velocidade).</summary>
-    internal static void Exert(WorldState world, Npc npc, double mps, double meters)
+    internal static void Exert(WorldState world, TickContext ctx, Npc npc, double mps, double meters)
     {
         if (world.Players.Fast is not { HungerShare: > 0 } fast || mps <= world.Players.RunMaxMps || meters <= 0) return;
         const double joulesPerKgM = 4.184, airDrag = 0.3 / 0.25, joulesPerDay = 8_400_000; // o músculo aproveita um quarto
@@ -110,7 +114,24 @@ public static class HighSpeed
         long now = world.CurrentDate.TotalMilliseconds;
         double perDay = Math.Abs(npc.HungerNeed.DecayRatePerHour) * 24;
         npc.SetBuiltinNeedAtMs("hunger", Math.Max(0, npc.HungerNeed.ValueAtMs(now) - fast.HungerShare * joules / joulesPerDay * perDay), now);
+        if (fast.FaintHunger > 0 && npc.HungerNeed.ValueAtMs(now) <= fast.FaintHunger) Fainting.Starve(ctx, npc, now + 1);
     }
+
+    /// <summary>#1361: a velocidade que a corrida por poder alcança com a fome de agora: abaixo de <see cref="FastBodyRules.WeakHunger"/> o corpo perde força, até a
+    /// corrida de qualquer pessoa. O mundo volta a andar junto, porque a escala sai da velocidade.</summary>
+    internal static double Fed(WorldState world, Npc npc, double mps) =>
+        mps > world.Players.RunMaxMps && Left(world, npc) is { } left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+
+    private static double? Left(WorldState world, Npc npc) =>
+        world.Players.Fast is { WeakHunger: > 0 } fast && npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) is var hunger && hunger < fast.WeakHunger
+            ? Math.Max(0, hunger) / fast.WeakHunger : null;
+
+    /// <summary>Quanto da corrida por poder a fome deixa a este corpo (0 a 1); nulo se ela está inteira ou se ele não corre por poder.</summary>
+    public static double? FedShare(WorldState world, Npc npc) => Left(world, npc) is { } left && PowerMobility.SprintOf(world, npc) is not null ? Math.Round(left, 2) : null;
+
+    /// <summary>A fome ainda derruba quem correu demais?</summary>
+    internal static bool Spent(WorldState world, Npc npc) =>
+        world.Players.Fast is { FaintHunger: > 0 } fast && npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) <= fast.FaintHunger;
 
     // --- quem vê ---
 
