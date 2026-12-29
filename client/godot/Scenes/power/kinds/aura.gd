@@ -18,7 +18,7 @@ static func step(fx, dt: float) -> void:
 	var charge: float = clampf(fx.charge, 0.0, 1.0)
 	var pulse: float = 1.0 + 0.10 * sin(fx.age * 7.0) + 0.05 * sin(fx.age * 17.3)
 	var rise: float = 1.0 + 0.7 * exp(-fx.age * 3.0) # estoura ao acender e assenta
-	fx.memory.hush = lerpf(fx.memory.get("hush", 0.0), _running(fx.actor), 1.0 - exp(-dt * HUSH))
+	fx.memory.hush = lerpf(fx.memory.get("hush", 0.0), _running(fx.actor) if fx.memory.get("form", false) else 0.0, 1.0 - exp(-dt * HUSH))
 	var on: float = fx.presence() * (1.0 - float(fx.memory.hush))
 	var tall: float = fx.tall * 1.75 * s * (1.0 + charge * 0.35) * lerpf(1.0, rise, 0.45)
 	var wide: float = fx.tall * (0.62 + fx.width() * 0.75) * s * (1.0 + charge * 0.3) * lerpf(1.0, rise, 0.3)
@@ -37,7 +37,7 @@ static func step(fx, dt: float) -> void:
 	fx.show_light(fx.feet + Vector3(0, fx.tall * 0.8, 0), on * 1.0 * pulse * rise * (1.0 + charge), (3.2 + 2.0 * charge) * s + 1.0)
 
 
-## #1361: 0..1: corre tanto que a chama esconderia o corpo e o rastro dele; parado, freando ou andando ela volta.
+## #1361: só a chama da forma (`memory.form`): 0..1: corre tanto que a chama esconderia o corpo e o rastro dele; parado, freando ou andando ela volta.
 static func _running(actor) -> float:
 	if not is_instance_valid(actor) or not "blurred" in actor:
 		return 0.0

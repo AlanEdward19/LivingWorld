@@ -7,12 +7,15 @@ const ActionLabels := preload("res://Store/action_labels.gd")
 
 
 ## Um ciclo inteiro: por quadro, `[mão, cotovelo, ombro, tornozelo do mesmo lado]` no tronco, e a fase.
-func _cycle(rush: float, running := true) -> Dictionary:
+func _cycle(rush: float, running := true, tool := "") -> Dictionary:
 	var actor := NpcActor.new()
 	actor.setup(5, Vector2i(0, 0), 5, ActionLabels.new())
 	actor.set_detail(true)
 	actor.move_to(Vector2i(400, 0), 100.0 if running else 400.0)
 	actor.running = running
+	if tool != "":
+		actor._set_tool_kind(tool)
+		actor._get_tool().visible = true
 	for i in 60:
 		actor._rig.rush = rush
 		actor.advance(0.02)
@@ -72,3 +75,8 @@ func test_who_walks_swings_loose_arms_with_open_hands() -> void:
 	for f: Dictionary in _cycle(0.0, false).frames:
 		check(rad_to_deg((f.shoulder - f.elbow).angle_to(f.hand - f.elbow)) > 150.0, "andando, o braço quase reto")
 		check(not f.fist, "andando, a mão aberta")
+
+
+func test_who_runs_with_a_tool_in_one_hand_still_pumps_the_other_arm() -> void:
+	var zs: Array = _cycle(0.0, true, "hammer").frames.filter(func(f): return f.side == 1).map(func(f): return f.hand.z)
+	check(zs.max() - zs.min() > 0.12, "o braço livre acompanha a passada: %.2f" % (zs.max() - zs.min()))

@@ -361,6 +361,8 @@ func _aura(state: Dictionary) -> void:
 	if live == null and wanted != "":
 		state.aura = layer.play(wanted, {"actor": state.actor, "loop": true, "charge": state.power.charge})
 		live = layer.find(state.aura)
+		if live != null:
+			live.memory.form = true # #1361: a chama da forma sai da frente de quem corre
 	if live != null:
 		live.charge = state.power.charge
 

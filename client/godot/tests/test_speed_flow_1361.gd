@@ -9,7 +9,9 @@ const Sync := preload("res://tests/test_walk_sync.gd")
 const DT := 1.0 / 60.0
 const RUN := 7.3
 const RAMP_S := 0.15
-const STEPS := [[12.0, 0.70], [24.0, 0.46], [240.0, 0.07]]
+const STEPS := [[12.0, 0.70], [24.0, 0.46], [240.0, 0.07]] ## as escalas do pacote filho-do-poente
+const SLIM := [[10.0, 0.82], [18.0, 0.58]] ## as do doze-vidas
+const BAD := [[12.0, 0.50], [24.0, 0.05], [30.0, 0.9], [240.0, 0.01]] ## de propósito: cada degrau faria quem corre se ver mais devagar
 
 
 class OpenGround:
@@ -34,17 +36,20 @@ class Engine_:
 	var top := 260.0
 	var quick := 1.0
 	var ticked := 0.0
+	var steps := STEPS
 
+	## A regra do motor (`HighSpeed.SmoothAt`): N vezes mais lento, com N em reta, e a velocidade vezes a escala sempre sobe.
 	func scale() -> float:
 		if quick > 1.0:
 			return 1.0
 		var from := RUN
 		var slow := 1.0
-		for step in STEPS:
+		for step in steps:
+			var next: float = step[1] if step[1] > slow else minf(slow, maxf(step[1], 1.05 * slow * from / step[0]))
 			if mps < step[0]:
-				return 1.0 / lerpf(1.0 / slow, 1.0 / step[1], clampf((mps - from) / (step[0] - from), 0.0, 1.0))
+				return 1.0 / lerpf(1.0 / slow, 1.0 / next, clampf((mps - from) / (step[0] - from), 0.0, 1.0))
 			from = step[0]
-			slow = step[1]
+			slow = next
 		return slow
 
 	func advance_to(t: float) -> void:
@@ -63,7 +68,7 @@ class Engine_:
 
 
 ## A velocidade do corpo na tela (m/s), por quadro, da tecla apertada ao teto e um segundo além.
-func _run(top: float, quick: int, jitter: bool, seconds: float) -> Array:
+func _run(top: float, quick: int, jitter: bool, seconds: float, steps: Array) -> Array:
 	var hud := PlayerHud.new()
 	hud.set_process(false)
 	var api := Sync.FakeApi.new()
@@ -75,6 +80,7 @@ func _run(top: float, quick: int, jitter: bool, seconds: float) -> Array:
 	hud.clock = func(): return now[0]
 	var engine := Engine_.new()
 	engine.top = top
+	engine.steps = steps
 	engine.quick = quick
 	hud.body.ground = OpenGround.new()
 	hud.ground = hud.body.ground
@@ -116,16 +122,16 @@ func _run(top: float, quick: int, jitter: bool, seconds: float) -> Array:
 
 
 func test_the_speed_on_the_screen_never_falls_while_the_key_is_held() -> void:
-	for case in [[28.0, 1, 3.0], [260.0, 1, 6.0], [390.0, 1, 7.0], [28.0, 3, 2.0], [260.0, 3, 2.0]]:
+	for case in [[28.0, 1, 3.0, STEPS], [260.0, 1, 6.0, STEPS], [390.0, 1, 7.0, STEPS], [28.0, 3, 2.0, STEPS], [260.0, 3, 2.0, STEPS], [20.0, 1, 3.0, SLIM], [260.0, 1, 8.0, BAD]]:
 		for jitter in [false, true]:
-			var shown := _run(case[0], case[1], jitter, case[2])
+			var shown := _run(case[0], case[1], jitter, case[2], case[3])
 			var gap: float = shown.pop_back()
-			var name := "%d m/s a %dx%s" % [case[0], case[1], " com a rede irregular" if jitter else ""]
+			var name := "%d m/s a %dx%s%s" % [case[0], case[1], " com a rede irregular" if jitter else "", " com escalas ruins" if case[3] == BAD else ""]
 			var most: float = RUN * case[1] * 0.9
 			var fell := 0.0
 			var step := 0.0
 			for i in range(8, shown.size()):
-				if 1.0 - shown[i] / most > maxf(fell, 0.06):
+				if 1.0 - shown[i] / most > maxf(fell, 0.02):
 					print("  cai no quadro ", i, ": ", shown.slice(maxi(0, i - 4), i + 5))
 				fell = maxf(fell, 1.0 - shown[i] / most)
 				most = maxf(most, shown[i])
@@ -133,13 +139,14 @@ func test_the_speed_on_the_screen_never_falls_while_the_key_is_held() -> void:
 			var end: float = shown[-1]
 			print("na tela, ", name, ": começa a %.1f, acaba a %.1f m/s; maior queda %.1f%%; longe do motor %.2f m" % [shown[8], end, fell * 100.0, gap])
 			check(step < 0.01, "%s: de um quadro ao outro a velocidade na tela caiu %.1f%%" % [name, step * 100.0])
-			check(fell < 0.06, "%s: a velocidade na tela caiu %.1f%%" % [name, fell * 100.0])
-			var right: float = case[0] * (1.0 if case[1] > 1 else _share(case[0])) * case[1]
+			check(fell < 0.02, "%s: a velocidade na tela caiu %.1f%%" % [name, fell * 100.0])
+			var right: float = case[0] * (1.0 if case[1] > 1 else _share(case[0], case[3])) * case[1]
 			check(absf(end / right - 1.0) < 0.06, "%s: chega à velocidade certa (%.1f de %.1f)" % [name, end, right])
 			check(gap < right * 0.12 + 0.2, "%s: o corpo não se perde do motor (%.2f m)" % [name, gap])
 
 
-func _share(mps: float) -> float:
+func _share(mps: float, steps: Array) -> float:
 	var engine := Engine_.new()
+	engine.steps = steps
 	engine.mps = mps
 	return engine.scale()

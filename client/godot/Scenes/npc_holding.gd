@@ -104,7 +104,7 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 	if Grips.stands(kind): # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
 		grip = clampf((a._body.transform * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
 		way = a._body.transform.affine_inverse() * way
-	if m == 0: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela)
+	if m == 0 and rig.run * rig.gait <= 0.6: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela); correndo, ela segue a passada
 		a._arms[1].rotation = Vector3(-0.08 if Grips.stands(kind) else -0.5, 0, 0)
 		rig._elbows[1].basis = Basis(Vector3.RIGHT, rig.LOOSE_FLEX + 0.16)
 	var second := float(Grips.of(kind).get("second", 0.0))

@@ -335,6 +335,7 @@ func test_the_flame_of_the_form_steps_back_while_he_runs() -> void:
 	layer.process_mode = Node.PROCESS_MODE_DISABLED
 	var actor = scene.world_view.npc_nodes[1]
 	var fx = layer.find(layer.play("aura-brasa", {"actor": actor, "loop": true, "charge": 0.0}))
+	fx.memory.form = true
 	var shown := func() -> int: return fx.parts.filter(func(part) -> bool: return part.visible).size()
 	actor._rig.rush = 0.0
 	for i in 30:
@@ -345,6 +346,11 @@ func test_the_flame_of_the_form_steps_back_while_he_runs() -> void:
 		layer._process(FRAME)
 	check(actor._rig.rush > 0.25, "corre: %.2f" % actor._rig.rush)
 	eq(shown.call(), 0, "correndo, nada da chama cobre o corpo")
+	fx.memory.form = false
+	for i in 30:
+		layer._process(FRAME)
+	eq(shown.call(), fx.parts.size(), "a aura que não é da forma continua em quem corre")
+	fx.memory.form = true
 	for i in 90:
 		scene.run(Vector2.ZERO, 0.0, 1.0)
 		layer._process(FRAME)
@@ -357,6 +363,8 @@ func test_while_he_gains_speed_the_gauge_says_that_holding_the_key_is_enough() -
 	var gauge: Control = load("res://Scenes/speed/speed_gauge.gd").new()
 	check(gauge.text_of(28.0, 60.0, true).contains("segure para acelerar"), "acelerando")
 	check(not gauge.text_of(28.0, 60.0).contains("segure"), "no teto, só o número e o fôlego")
+	var wide: float = ThemeDB.fallback_font.get_string_size(gauge.text_of(260.0, 60.0, true), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+	check(wide < gauge.WORDS - 10.0, "o texto cabe: %.0f" % wide)
 	gauge.show_run(10.0, 0.1, 60.0, FRAME)
 	gauge.show_run(12.0, 0.1, 60.0, FRAME)
 	check(gauge.gains > 0.0, "a velocidade subiu")

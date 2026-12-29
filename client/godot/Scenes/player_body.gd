@@ -26,9 +26,9 @@ const SWIFT_FROM := 3.0
 const SWIFT_FULL := 4.5
 const SWIFT_SLACK_S := 0.06 ## s de corrida que a pose pode errar ao longo do rumo
 const SWIFT_FAR_S := 0.25 ## s de corrida a partir dos quais é erro de verdade
-const SWIFT_BACK := 0.02 ## fração do passo do quadro que a correção pode tirar
+const SWIFT_BACK := 0.007 ## fração do passo do quadro que a correção pode tirar
 const SWIFT_TURN := 0.12 ## 1/s
-const SWIFT_AHEAD := 0.05 ## e a que pode somar: mais que isto se via como um arranco e uma freada
+const SWIFT_AHEAD := 0.016 ## e a que pode somar: mais que isto se via como um arranco e uma freada
 
 var pos := Vector2.INF
 var velocity := Vector2.ZERO

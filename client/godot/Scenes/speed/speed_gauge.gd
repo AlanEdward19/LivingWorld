@@ -3,6 +3,7 @@ extends Control
 ## Nasce com a corrida por poder e some com ela.
 
 const WIDE := 220.0
+const WORDS := 360.0 ## o texto passa da barra: "260 m/s · segure para acelerar" não cabe nela
 const NEAR := 0.9 ## dali para cima o gasto dispara: a barra muda de cor
 const SOON_S := 6.0
 
@@ -44,8 +45,8 @@ func _draw() -> void:
 	var font := get_theme_default_font()
 	var tint := Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
 	var words := text_of(mps, left_s, gains > 0.0)
-	draw_string_outline(font, Vector2(0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WIDE, 15, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2(0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WIDE, 15, tint)
+	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, tint)
 	draw_rect(Rect2(0, 19, WIDE, 6), Color(0, 0, 0, 0.55))
 	draw_rect(Rect2(1, 20, (WIDE - 2.0) * _shown, 4), tint)
 	draw_rect(Rect2(WIDE * NEAR, 18, 1, 8), Color(1, 1, 1, 0.7)) # onde o esforço começa a pesar
