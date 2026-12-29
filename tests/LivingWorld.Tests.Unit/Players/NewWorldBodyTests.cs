@@ -5,7 +5,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Body;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
-using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Periods;
 using LivingWorld.Simulation.Players;
@@ -113,8 +112,13 @@ public class NewWorldBodyTests
         Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, hero.Id, "corredor").IsSuccess);
         var a = new PowerArena
         {
-            World = world, Clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, sink), Sink = sink, Ctx = ctx,
-            Service = new PlayerService(sink), Hero = hero, Other = other,
+            World = world,
+            Clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, sink),
+            Sink = sink,
+            Ctx = ctx,
+            Service = new PlayerService(sink),
+            Hero = hero,
+            Other = other,
         };
         Assert.True(a.Service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
         var o = Clearing(a, 26, 9);
