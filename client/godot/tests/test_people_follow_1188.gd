@@ -505,3 +505,34 @@ func test_the_face_shape_of_the_creator_changes_the_face() -> void:
 		wide.append(float(actor.skin.fig.form.traits.get("face_w", 0.0)) - float(actor.skin.fig.form.traits.get("long", 0.0)))
 		actor.free()
 	check(wide[1] - wide[0] > 0.5 and wide[2] - wide[1] > 0.5, "de comprido a largo: %s" % [wide])
+
+
+## Chegando perto e voltando, em nenhum quadro falta corpo: até a malha nova chegar fica a de antes, ou o boneco. (A malha trazer a pessoa inteira
+## em cada nível é de test_people_look_1188::test_what_the_card_swaps_in_is_the_whole_person.)
+func test_there_is_a_body_in_every_frame_while_the_mesh_changes() -> void:
+	var cam := _camera(Vector3(0, 1.0, 60.0))
+	var actor := NpcActor.new()
+	tree.root.add_child(actor)
+	actor.setup(31, Vector2i.ZERO, IDLE, ActionLabels.new(), {})
+	actor.apply_observable(ADULT)
+	actor.set_detail(true)
+	var seen := {}
+	var empty := []
+	var both := []
+	for far in [60.0, 14.0, 5.0, 1.7, 5.0, 14.0, 60.0, 1.7]:
+		cam.global_position = Vector3(0, 1.0, far)
+		for f in 90:
+			actor.advance(0.05)
+			await tree.process_frame
+			var fig = actor.skin.fig if actor.skin != null else null
+			var new_one: bool = fig != null and fig.mesh_node.is_visible_in_tree() and fig.mesh_node.mesh != null and fig.mesh_node.mesh.get_surface_count() > 0
+			var doll: bool = actor._torso.is_visible_in_tree() and actor._torso.layers != 0
+			if not (new_one or doll): empty.append(far)
+			if new_one and doll: both.append(far)
+			seen[actor.skin.level if new_one else -1] = true
+			if f > 8 and actor.skin != null and actor.skin._job < 0 and not actor.skin.due: break
+	check(empty.is_empty(), "quadros sem corpo a %s" % [empty])
+	check(both.is_empty(), "quadros com dois corpos a %s" % [both])
+	check(seen.has(-1) and seen.has(0) and seen.size() >= 4, "o passeio passou pelo boneco e pelas malhas (%s)" % [seen.keys()])
+	actor.free()
+	cam.free()
