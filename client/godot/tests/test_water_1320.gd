@@ -17,9 +17,7 @@ func _lake(side: int) -> Dictionary:
 func test_each_level_reads_only_what_it_needs() -> void:
 	check(not "#define" in Water.shader_of(0).code, "a simples não lê a tela")
 	check(not "#define TRUE_REFRACTION" in Water.shader_of(1).code and "#define NEAR_REFLECTION" in Water.shader_of(1).code, "a média reflete a margem que está na tela")
-	check(not "#define" in Water.shader_of(1, false).code, "a fonte da praça não copia a tela")
 	check("#define TRUE_REFRACTION" in Water.shader_of(2).code, "a alta lê")
-	check(Water.shader_of(0) == Water.shader_of(1, false), "a fonte usa o programa da simples")
 	for part in ["thick", "foam", "bent", "fres", "swell", "glance"]:
 		check(part in Water.SHADER, part)
 

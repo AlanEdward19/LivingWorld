@@ -51,6 +51,7 @@ uniform float mirror_on = 0.0;
 uniform float mirror_level = 0.0;
 #endif
 uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable;
+uniform float banks = 1.0; // 0: poça pequena, sem margem para refletir
 uniform float rich = 1.0; // 0: a água simples (cor pela profundidade e onda)
 uniform vec4 shallow : source_color = vec4(0.32, 0.56, 0.68, 1.0);
 uniform vec4 deep : source_color = vec4(0.10, 0.27, 0.47, 1.0);
@@ -159,7 +160,7 @@ void fragment() {
 	col += vec3(0.07) * smoothstep(0.05, 0.16, dot(wide, vec2(0.6, 0.8))) * still; // o dorso claro da onda
 #ifdef NEAR_REFLECTION
 	float glance = 0.05 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	if (glance > 0.09 && still > 0.0) {
+	if (banks > 0.5 && glance > 0.09 && still > 0.0) {
 		vec3 lean = normalize((VIEW_MATRIX * vec4(normalize(vec3(fine.x * 0.12 + wide.x * 0.35, 1.0, fine.y * 0.12 + wide.y * 0.35)), 0.0)).xyz);
 		vec4 shown = seen_in_water(VERTEX, reflect(-VIEW, lean), PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 		float much = shown.a * glance * still * (1.0 - foam);
@@ -542,6 +543,7 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 		return
 	if spring_material == null:
 		spring_material = _water_material(SPRING_COLORS)
+		spring_material.set_shader_parameter("banks", 0.0)
 	spring_mesh = _instance("Springs", build(springs, true, 1.0, SPRING_SUB), spring_material, SPRING_LEVEL - LEVEL)
 	rim_mesh = _instance("SpringRims", build(springs, false, THRESHOLD / RIM_THRESHOLD, SPRING_SUB), _rim_material(), SPRING_LEVEL - LEVEL - 0.01)
 	_apply_far()
@@ -558,7 +560,7 @@ static func _rim_material() -> StandardMaterial3D:
 
 func _water_material(colors: Dictionary) -> ShaderMaterial:
 	var made := ShaderMaterial.new()
-	made.shader = shader_of(Levels.of("water"), colors == COLORS)
+	made.shader = shader_of(Levels.of("water"))
 	made.set_shader_parameter("rich", float(Levels.on("water")))
 	Detail.use(made)
 	made.render_priority = PRIORITY
@@ -569,9 +571,9 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 
 
 ## #1320: o programa da água no nível das Opções: a "Alta" lê a cena por baixo e o espelho; a "Média" acha a margem refletida na própria tela.
-## As duas copiam a tela, só com a água à vista. `wide` falso (fonte e poço, que estão em toda praça): a "Média" fica sem o reflexo.
-static func shader_of(level: int, wide := true) -> Shader:
-	var high := "#define TRUE_REFRACTION" if level >= HIGH else "#define NEAR_REFLECTION" if level > 0 and wide else ""
+## As duas copiam a tela, só com a água à vista. Lago, rio e fonte usam o mesmo programa (#537): na fonte, `banks` em 0 pula a procura da margem.
+static func shader_of(level: int) -> Shader:
+	var high := "#define TRUE_REFRACTION" if level >= HIGH else "#define NEAR_REFLECTION" if level > 0 else ""
 	if not _shaders.has(high):
 		var code := SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("WAVE_LAYER", "%d.0" % Detail.SNOW) \
 			.replace("BED_LAYER", "%d.0" % Detail.GRAVEL).replace("CRACK_LAYER", "%d.0" % Detail.ROCK)
@@ -590,7 +592,7 @@ func _on_level(key: String) -> void:
 		return
 	for made in [material, spring_material]:
 		if made != null:
-			made.shader = shader_of(Levels.of("water"), made == material)
+			made.shader = shader_of(Levels.of("water"))
 			made.set_shader_parameter("rich", float(Levels.on("water")))
 			Detail.use(made)
 	if mirror != null and Levels.of("water") < HIGH:
