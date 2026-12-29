@@ -202,16 +202,77 @@ func test_the_pieces_go_with_whoever_is_drawn() -> void:
 	actor.free()
 
 
-## Rápido demais para o olho comum: some inteiro, e volta inteiro.
+func _hoe(actor) -> void:
+	actor._set_tool_kind("hoe")
+	actor._get_tool().visible = true
+
+
+func _drawn(actor) -> Array:
+	return actor.find_children("*", "GeometryInstance3D", true, false).filter(func(n): return n.is_visible_in_tree() and n.layers != 0 and n.transparency < 1.0)
+
+
+## Rápido demais para o olho comum: some com tudo o que veste, segura e leva, em qualquer troca de vista, e volta inteiro.
 func test_a_blurred_runner_is_not_seen_at_all() -> void:
+	var kit = preload("res://tests/test_design_held_47.gd").new()
+	for case in ["ferramenta", "carro", "saco", "forma", "muleta", "longe"]:
+		var actor := _actor()
+		match case:
+			"ferramenta": _hoe(actor)
+			"carro":
+				actor.spec = actor.spec.merged({"held": {"item_id": 4, "design_id": 9010, "pose": "hold"}}, true)
+				actor.set_held_design(kit._cart(9010))
+				actor._refresh_held()
+				check(actor._held.get_parent() == actor, "o carro vai atrás, fora do corpo")
+			"saco":
+				actor._sack = preload("res://Scenes/npc_props.gd").sack(actor._body, {"total": 3, "name": "trigo", "color": Color.TAN})
+			"forma":
+				actor.power = PowerBody.new(actor)
+				actor.power.wear(Presentation.parse({"forms": [FORM]}).forms["forma-do-teste"])
+			"muleta":
+				actor.look = {"person": {"missing": [{"limb": "leg", "side": "L", "level": 1.0, "aid": "crutch"}]}}
+		actor.skin.refit(0, true)
+		actor.advance(0.05)
+		var before := _drawn(actor)
+		check(before.size() > 0 and actor.skin.visible, "%s: à vista (%d peças)" % [case, before.size()])
+		actor.blurred = true
+		eq(_drawn(actor), [], "%s: correndo, nada dele se vê" % case)
+		for i in 4:
+			actor.advance(0.05)
+		if case == "longe":
+			actor.set_far(true)
+			actor.set_far(false)
+			actor.set_detail(false)
+			actor.set_detail(true)
+			actor.advance(0.05)
+		eq(_drawn(actor).map(func(n): return str(n.get_path())), [], "%s: nem na pose seguinte" % case)
+		actor.blurred = false
+		actor.advance(0.05)
+		check(_drawn(actor).size() == before.size() and actor.skin.visible, "%s: volta inteiro (%d de %d)" % [case, _drawn(actor).size(), before.size()])
+		actor.free()
+
+
+## #1361: o rastro pede a pessoa na pose de agora, com o que ela leva, sem remontar nada, mesmo enquanto ela não se vê.
+func test_the_trail_can_ask_for_the_person_as_she_is_now() -> void:
 	var actor := _actor()
-	check(actor.skin.visible, "à vista")
-	actor.blurred = true
-	check(not actor.skin.visible, "correndo, some")
+	_hoe(actor)
 	actor.advance(0.05)
-	check(not actor.skin.visible, "e a pose seguinte não o traz de volta")
-	actor.blurred = false
-	check(actor.skin.visible, "volta")
+	actor.blurred = true
+	actor.glide_to(Vector3(0, 0, 6), 2.0)
+	var poses := []
+	for i in 2:
+		for k in 8:
+			actor.advance(0.05)
+		var shape: int = actor.skin._shape
+		var echo: Node3D = actor.skin.echo()
+		tree.root.add_child(echo)
+		var body: MeshInstance3D = echo.get_child(0)
+		check(body.mesh == actor.skin.fig.mesh_node.mesh and actor.skin._shape == shape, "a mesma malha, sem outra montagem")
+		check(body.global_position.distance_to(actor.skin.fig.mesh_node.global_position) < 0.001 and body.is_visible_in_tree(), "no lugar dela, à vista")
+		check(echo.get_child_count() >= 2, "com o que ela segura")
+		eq(body.get_instance_shader_parameter("top_tone"), actor.skin.fig.form.paint.top_tone, "na cor da roupa dela")
+		poses.append(actor.skin.fig.rig.at[Rig.FOOT_L])
+		echo.free()
+	check(poses[0] != poses[1], "e a pose segue mesmo sem ninguém a ver")
 	actor.free()
 
 

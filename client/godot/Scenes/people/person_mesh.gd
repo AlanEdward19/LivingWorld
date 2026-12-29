@@ -69,6 +69,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	var p := PackedVector3Array(); var n := PackedVector3Array(); var uv := PackedVector2Array(); var c := PackedColorArray()
 	var bone := PackedInt32Array(); var weight := PackedFloat32Array()
 	var tris := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+	var cloth := {} # o relevo da roupa de cima pronta: o cinto e a barba assentam nela, de qualquer volume e em qualquer nível
 	for name in names:
 		var m = Mold.pieces.get(name)
 		var level := 0 if String(name).begins_with("belt") and p_level == 1 else p_level # o cinto é barato, e simplificado ondula
@@ -96,6 +97,15 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 		if level > 0:
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
 		_tailor(form, j, String(name), a, an, col, ix, level)
+		if String(name).begins_with("top_"):
+			cloth = {"p": a, "j": j}
+		elif not cloth.is_empty() and String(name).begins_with("belt"):
+			_snug(a, cloth.p)
+		elif not cloth.is_empty() and (String(name).begins_with("beard_") or String(name).begins_with("hair_")):
+			_rest_on(a, cloth.p, j[3], 1.0)
+			_rest_on(a, cloth.p, j[3], -1.0)
+		elif name == "hands" and level > 1:
+			_curl(a, an, m.bone, m.weight, j)
 		if String(name).begins_with("hair_"):
 			for w in bands:
 				_flatten(w, a)
@@ -121,6 +131,135 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 	for i in n.size():
 		n[i] = n[i].normalized()
 	return {"p": p, "n": n, "uv": uv, "c": c, "bone": bone, "weight": weight, "tris": tris}
+
+
+const TURNS := 32
+
+## O cinto encosta no pano: em cada direção ele entra ou sai até ficar logo por fora do ponto mais saliente da roupa naquela altura.
+static func _snug(a: PackedVector3Array, cloth: PackedVector3Array) -> void:
+	if a.is_empty():
+		return
+	var y := 0.0
+	var line := PackedFloat32Array(); line.resize(TURNS) # o raio médio da tira em cada setor, e em que ângulo ele foi medido
+	var at := PackedFloat32Array(); at.resize(TURNS)
+	var seen := PackedInt32Array(); seen.resize(TURNS)
+	for v in a:
+		y += v.y / a.size()
+		var f := _turn_of(v)
+		line[int(f)] += Vector2(v.x, v.z + 0.012).length(); at[int(f)] += f; seen[int(f)] += 1
+	for k in TURNS:
+		if seen[k] == 0:
+			return
+		line[k] /= seen[k]; at[k] /= seen[k]
+	var shift := PackedFloat32Array(); shift.resize(TURNS); shift.fill(-INF)
+	for reach in [0.016, 0.026, 0.045]: # na malha de longe os pontos do pano são poucos
+		for v in cloth:
+			var r := Vector2(v.x, v.z + 0.012).length()
+			if absf(v.y - y) < reach and r < 0.29: # a manga aberta do molde passa mais longe
+				var f := _turn_of(v)
+				if reach < 0.02 or shift[int(f)] == -INF:
+					shift[int(f)] = maxf(shift[int(f)], r - _between(line, at, f))
+	for k in TURNS:
+		if shift[k] == -INF:
+			shift[k] = maxf(shift[k - 1], shift[(k + 1) % TURNS])
+		if shift[k] == -INF:
+			shift[k] = 0.0
+	for i in a.size():
+		var by := _between(shift, at, _turn_of(a[i])) + 0.0015
+		var way := Vector2(a[i].x, a[i].z + 0.012).normalized() * by
+		a[i] += Vector3(way.x, 0, way.y)
+
+
+static func _turn_of(v: Vector3) -> float:
+	return fposmod(atan2(v.x, v.z + 0.012) / TAU * TURNS, TURNS - 0.0001)
+
+
+## O valor na direção `f` entre os dois setores medidos em volta dela.
+static func _between(value: PackedFloat32Array, at: PackedFloat32Array, f: float) -> float:
+	var k := int(f)
+	var n := (k + 1) % TURNS if f >= at[k] else posmod(k - 1, TURNS)
+	var gap := fposmod(at[n] - at[k] if f >= at[k] else at[k] - at[n], TURNS)
+	return lerpf(value[k], value[n], clampf(absf(f - at[k]) / maxf(gap, 0.01), 0.0, 1.0))
+
+
+const CELL := 0.03
+const WIDE := 9
+const TALL := 11
+
+## O que cai do rosto ou da nuca descansa por fora da roupa: onde o fio de dentro ficaria sob o pano, a mecha inteira anda para fora.
+static func _rest_on(a: PackedVector3Array, cloth: PackedVector3Array, neck: Vector3, front: float) -> void:
+	var low := INF
+	for v in a:
+		if (v.z - neck.z) * front > 0.0:
+			low = minf(low, v.y)
+	var top := neck.y + 0.03
+	if low > neck.y - 0.015:
+		return
+	var cover := PackedFloat32Array(); cover.resize(WIDE * TALL); cover.fill(-INF)
+	var inner := PackedFloat32Array(); inner.resize(WIDE * TALL); inner.fill(INF)
+	for v in cloth:
+		var c := _cell(v, top)
+		if c >= 0 and (v.z - neck.z) * front > 0.0:
+			cover[c] = maxf(cover[c], v.z * front)
+	for v in a:
+		var c := _cell(v, top)
+		if c >= 0 and (v.z - neck.z) * front > 0.0:
+			inner[c] = minf(inner[c], v.z * front)
+	var push := PackedFloat32Array(); push.resize(WIDE * TALL)
+	for y in TALL:
+		for x in WIDE:
+			var c := y * WIDE + x
+			var over := cover[c]
+			if over == -INF: # sem ponto do pano na casa (malha de longe): o vizinho mais alto vale
+				for q in [c - 1 if x > 0 else c, c + 1 if x < WIDE - 1 else c, c - WIDE if y > 0 else c, c + WIDE if y < TALL - 1 else c]:
+					over = maxf(over, cover[q])
+			if inner[c] < INF and over > -INF:
+				push[c] = clampf(over + 0.006 - inner[c], 0.0, 0.09)
+	for i in a.size():
+		var v := a[i]
+		if (v.z - neck.z) * front <= 0.0 or v.y > top:
+			continue
+		var fx := clampf(v.x / CELL + WIDE * 0.5 - 0.5, 0.0, WIDE - 1.001); var fy := clampf((top - v.y) / CELL - 0.5, 0.0, TALL - 1.001)
+		var x := int(fx); var y := int(fy); fx -= x; fy -= y
+		var c := y * WIDE + x
+		var by := lerpf(lerpf(push[c], push[c + 1], fx), lerpf(push[c + WIDE], push[c + WIDE + 1], fx), fy)
+		by = maxf(by, push[clampi(int(roundf(y + fy)), 0, TALL - 1) * WIDE + clampi(int(roundf(x + fx)), 0, WIDE - 1)] * 0.9)
+		a[i].z += by * front * smoothstep(top, neck.y - 0.012, v.y) * smoothstep(WIDE * CELL * 0.5 + 0.03, WIDE * CELL * 0.5 - 0.01, absf(v.x))
+
+
+static func _cell(v: Vector3, top: float) -> int:
+	var x := int(floorf(v.x / CELL + WIDE * 0.5)); var y := int(floorf((top - v.y) / CELL))
+	return y * WIDE + x if x >= 0 and x < WIDE and y >= 0 and y < TALL else -1
+
+
+const CURL := 0.72
+
+## De longe os dedos vão com a mão, sem osso próprio: ficam fechados na malha, que serve ao cabo que ela segura e à mão solta.
+static func _curl(a: PackedVector3Array, an: PackedVector3Array, bone: PackedInt32Array, weight: PackedFloat32Array, j: PackedVector3Array) -> void:
+	for side in 2:
+		var s := 1.0 if side == 0 else -1.0
+		var hand: int = [9, 15][side] # depois dele: dedos, pontas, polegar
+		var frame := Basis(Vector3.BACK, ARM * s)
+		var fing := Basis(Vector3.BACK, -1.15 * CURL * s); var tip := Basis(Vector3.BACK, -1.25 * CURL * s)
+		var thumb := frame * Basis.from_euler(Vector3(0.15 * CURL, 0.5 * CURL * s, -0.65 * CURL * s)) * frame.inverse()
+		for i in a.size():
+			if a[i].x * s <= 0.0:
+				continue
+			var at := Vector3.ZERO; var way := Vector3.ZERO; var left := 1.0
+			for q in 4:
+				var b: int = bone[i * 4 + q] - hand
+				var w := weight[i * 4 + q]
+				if w <= 0.0 or b < 1 or b > 3:
+					continue
+				left -= w
+				if b == 3:
+					at += (j[hand + 3] + thumb * (a[i] - j[hand + 3])) * w; way += thumb * an[i] * w
+				else:
+					var p := a[i]; var n := an[i]
+					if b == 2:
+						p = j[hand + 2] + tip * (p - j[hand + 2]); n = tip * n
+					at += (j[hand + 1] + fing * (p - j[hand + 1])) * w; way += fing * n * w
+			a[i] = at + a[i] * left; an[i] = way + an[i] * left
 
 
 ## O colo sob o pano fica com o peito quando a cabeça vira: só o pescoço que se vê torce.
@@ -245,8 +384,10 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 		var hip: Vector3 = j[Mold.bones.find("thighL")]; var knee: Vector3 = j[Mold.bones.find("shinL")]
 		for i in a.size():
 			var y := a[i].y
-			if y > hem + (0.05 - 0.04 * minf(level, 1) if hem < 0.8 else 0.02):
+			var most := hem + (0.05 - 0.04 * minf(level, 1) if hem < 0.8 else 0.02)
+			if y > most: # o ponto descartado desce ao corte: de longe os triângulos são compridos e o que sobra deles furava a saia de quem dobra a perna
 				dead[i] = 1; any = true
+				y = most
 			if y > hem - 0.03: # e perto da barra ela recolhe para a perna
 				var x := lerpf(hip.x, knee.x, clampf((hip.y - y) / (hip.y - knee.y), 0.0, 1.0)) * signf(a[i].x)
 				var k := lerpf(1.0, 0.80 if hem < 0.8 else 0.93, smoothstep(hem - 0.03, hem + 0.03, y))
@@ -261,7 +402,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				a[i].y = maxf(a[i].y, low) # nenhum bico abaixo da barra
 		elif not is_top: # avental e cinto por cima do pano, em corpo de qualquer volume
 			for i in a.size():
-				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0040 + 0.0050 * minf(form.get("level", 0), 1) + extra * 0.0050)
+				a[i] += Vector3(an[i].x, 0, an[i].z) * (extra * 0.0055 if name.begins_with("apron") else 0.0)
 	if name.begins_with("pants") or name in ["boots", "shoes", "boot_top"]:
 		for side in [1.0, -1.0]:
 			var lost := _lost(form, "leg", side)

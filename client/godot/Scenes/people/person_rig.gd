@@ -75,6 +75,15 @@ func attach(instance: RID) -> void:
 	RenderingServer.instance_attach_skeleton(instance, _skel)
 
 
+## Os ossos como estão agora, num esqueleto à parte: quem recebe o apaga.
+func copy() -> RID:
+	var out := RenderingServer.skeleton_create()
+	RenderingServer.skeleton_allocate_data(out, COUNT)
+	for i in COUNT:
+		RenderingServer.skeleton_bone_set_transform(out, i, RenderingServer.skeleton_bone_get_transform(_skel, i))
+	return out
+
+
 func free_skeleton() -> void:
 	if _skel.is_valid():
 		RenderingServer.free_rid(_skel)

@@ -8,6 +8,7 @@ const PersonMesh := preload("res://Scenes/people/person_mesh.gd")
 const Form := preload("res://Scenes/people/person_form.gd")
 const From := preload("res://Scenes/people/person_from_npc.gd")
 const Poses := preload("res://Scenes/people/person_poses.gd")
+const Echo := preload("res://Scenes/people/person_echo.gd")
 const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
 const Holding := preload("res://Scenes/npc_holding.gd")
@@ -302,7 +303,7 @@ func follow() -> void:
 		_state = now
 		_posed = -1000
 		sync()
-	if not visible:
+	if not stands(): # quem corre borrado continua posando: o rastro sai da pose dele
 		return
 	var tick := Time.get_ticks_msec()
 	if tick - _posed < pace(): # mais longe, menos poses por segundo; a que ficou para trás sai no `_process`
@@ -527,6 +528,30 @@ func _dress_up(r: Rig) -> void:
 	elif _crest != null:
 		_crest.queue_free()
 		_crest = null
+
+
+## #1361: a porta do rastro. A pessoa inteira na pose de agora, com o que veste, segura e leva da forma de poder: mesmas malhas, materiais e
+## cores, sem remontar nada; vale também enquanto ela está borrada. Já em coordenadas do mundo (o pai fica na origem). Quem pede apaga.
+func echo() -> Node3D:
+	var out := Node3D.new()
+	if fig == null:
+		return out
+	var body: MeshInstance3D = Echo.of(fig)
+	body.transform = fig.mesh_node.global_transform
+	out.add_child(body)
+	var rest := find_children("*", "MeshInstance3D", true, false)
+	for prop in [a._tool, a._held, a._sack]:
+		if prop != null and prop.visible:
+			rest.append_array([prop] + prop.find_children("*", "MeshInstance3D", true, false))
+	for piece in rest:
+		if piece is MeshInstance3D and piece != fig.mesh_node and piece.visible:
+			var twin := MeshInstance3D.new()
+			twin.mesh = piece.mesh
+			twin.material_override = piece.material_override
+			twin.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			twin.transform = piece.global_transform
+			out.add_child(twin)
+	return out
 
 
 ## Uma palma no referencial deste nó (metros).

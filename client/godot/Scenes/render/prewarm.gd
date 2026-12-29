@@ -12,6 +12,7 @@ extends RefCounted
 
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 const MeshArrays := preload("res://Scenes/render/mesh_arrays.gd")
@@ -109,6 +110,9 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		people[0].apply_observable(PERSON_OBS)
 		people[0].apply_outfit(OUTFIT))
 	out.append(func(): people[0].set_detail(true)) # de perto: esqueleto, rosto, barba, ferramenta e objeto na mão
+	out.append(func(): # #1188: o corpo novo dela: lê o molde, monta e envia uma malha, compila o desenho da pele, da roupa e do cabelo
+		if PersonSkin.on:
+			PersonSkin.put_on(people[0]))
 	out.append(func(): # a pessoa de longe numa malha só (material da multidão e formas das peças guardadas)
 		var far := NpcActor.new()
 		holder.add_child(far)

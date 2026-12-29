@@ -933,7 +933,7 @@ func _refresh_held() -> void:
 			_held.mesh = DesignMesh.mesh_of(_held_design)
 			_held.material_override = null
 	if _held != null:
-		_held.visible = wants and near_detail
+		_held.visible = wants and near_detail and not (blurred and held_pose() == DesignMesh.PULL) # a peça puxada não é filha do corpo
 		if _held_design.is_empty():
 			_held.material_override = Props.material(held_color)
 			if load_shape.is_empty():
@@ -1133,8 +1133,9 @@ func set_far(value: bool) -> void:
 	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
-	for limb in _arms + _legs:
-		limb.visible = not value
+	for arm in _arms:
+		arm.visible = not value
+	_show_parts()
 	if skin != null:
 		skin.step_back(value)
 	for part in _shadow_parts:
@@ -1158,9 +1159,7 @@ func set_bubble(value: bool) -> void:
 		skin.step_back(value)
 	_refresh_thought()
 	_sync_rig()
-	_body.visible = not value
-	for leg in _legs:
-		leg.visible = not value
+	_show_parts()
 	if value:
 		if _bubble_node == null:
 			_bubble_node = MeshInstance3D.new()
@@ -1176,7 +1175,7 @@ func set_bubble(value: bool) -> void:
 			_bubble_node.position.y = 0.4
 			_bubble_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_bubble_node)
-		_bubble_node.visible = true
+		_bubble_node.visible = not blurred
 		_reset_pose()
 	elif _bubble_node != null:
 		_bubble_node.visible = false
@@ -1580,11 +1579,22 @@ var blurred := false:
 		if blurred == value:
 			return
 		blurred = value
-		_body.visible = not value
-		for leg in _legs:
-			leg.visible = not value and not far_lod
+		_show_parts()
+		if _held != null:
+			_refresh_held()
 		if skin != null: # #1188
 			skin.sync()
+
+
+## O que se desenha dele, num lugar só: a troca de vista não traz de volta quem corre borrado.
+func _show_parts() -> void:
+	_body.visible = not (blurred or bubble)
+	if blurred and _rig != null:
+		_rig._pelvis.visible = false # a pose seguinte o devolve
+	for leg in _legs:
+		leg.visible = not (blurred or bubble or far_lod)
+	if _bubble_node != null:
+		_bubble_node.visible = bubble and not blurred
 
 
 ## #1188: some a partir desta distância (0 = nunca): a do corpo caído no chão.

@@ -44,7 +44,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var sp: Dictionary = data.get("species", {})
 	var wear: Dictionary = data.get("wear", {})
 	var baby := soft(5.0, 0.7, age)
-	var child := soft(18.0, 6.0, age) * (1.0 - baby)
+	var child := soft(18.5, 7.5, age) * (1.0 - baby)
 	var young := child + baby
 	var grown := soft(10.5, 19.5, age) if female else soft(11.5, 20.0, age)
 	var old := soft(46.0, 84.0, age)
@@ -75,12 +75,12 @@ static func of(data: Dictionary) -> Dictionary:
 	put.call("preg", float(data.get("pregnancy", 0.0)))
 	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9 + 1.15 * teen - 0.30 * aged)
 	put.call("neck", maxf(fat, 0.0) * 0.8 + maxf(trunk, 0.0) * 0.6 - thin * 0.35 + (float(sp.get("neck", 1.0)) - 1.0) * 2.0)
-	var g := 1.0 - 0.45 * young # os traços do adulto aparecem aos poucos
-	var soft_face := 1.0 - 0.15 * child - 0.70 * baby # o rosto do bebê é quase o mesmo em todos
+	var g := 1.0 - 0.75 * young # os traços do adulto aparecem aos poucos: nariz, queixo e testa marcados são de gente crescida
+	var soft_face := 1.0 - 0.35 * child - 0.70 * baby # o rosto do bebê é quase o mesmo em todos
 	for pair in [["jaw", "jaw"], ["chin", "chin"], ["chin_w", "chin_wide"], ["chin_l", "chin_long"], ["face_w", "wide"], ["mid", "middle"], ["nose_up", "nose_up"], ["nose_tip", "nose_tip"], ["nose_br", "nose_low"],
 			["eye_open", "eye_open"], ["eye_deep", "eye_deep"], ["hood", "lid"], ["brow_h", "brow_high"], ["brow_a", "brow_tilt"], ["asym", "crooked"], ["cheek", "cheek"], ["long", "long"], ["nose_l", "nose_long"], ["nose_w", "nose_wide"], ["nose_out", "nose_out"], ["nose_hump", "nose_hump"],
 			["eye_big", "eye_big"], ["eye_sep", "eye_apart"], ["eye_tilt", "eye_tilt"], ["lip", "lips"], ["mouth_w", "mouth"], ["brow", "brow"], ["forehead", "forehead"], ["ear", "ear"], ["skull_w", "skull"]]:
-		put.call(pair[0], off(f, pair[1]) * soft_face * (g if pair[0] in ["jaw", "chin", "chin_w", "chin_l", "long", "nose_l", "nose_out", "nose_hump", "nose_tip", "brow", "eye_deep", "hood"] else 1.0) + float(sp.get(pair[1], 0.0)))
+		put.call(pair[0], off(f, pair[1]) * soft_face * (g if pair[0] in ["cheek", "nose_w", "jaw", "chin", "chin_w", "chin_l", "long", "nose_l", "nose_out", "nose_hump", "nose_tip", "brow", "eye_deep", "hood"] else 1.0) + float(sp.get(pair[1], 0.0)))
 	# maçã larga com queixo e mandíbula estreitos ao mesmo tempo afinam o rosto até virar cunha: os dois juntos têm um limite
 	var pinch := maxf(-float(t.get("jaw", 0.0)), 0.0) + maxf(-float(t.get("chin_w", 0.0)), 0.0)
 	var most := 1.15 - 0.85 * maxf(float(t.get("cheek", 0.0)), 0.0)

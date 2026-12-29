@@ -20,7 +20,7 @@ class Head:
         q.ex = .137 + .019 * G['eye_sep'] + .004 * y
         q.ey = .497 - .036 * y - .030 * b
         q.ez = .262 - .004 * y - .016 * G['eye_deep']
-        q.eye = 1 + .17 * G['eye_big'] + .22 * y + .14 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['aged']
+        q.eye = 1 + .17 * G['eye_big'] + .30 * y + .14 * b + .05 * G['fem'] - .05 * G['masc'] - .06 * G['aged']
         q.tilt = .07 + .27 * G['eye_tilt'] + .05 * G['fem'] - .10 * G['aged']
         q.my = .222 + .008 * G['fem'] - .004 * y - .013 * G['mid']  # a altura da boca
         q.mw = .095 * (1 + .24 * G['mouth_w'] - .16 * y - .13 * b + .04 * G['masc'] - .02 * G['fem'])
@@ -36,7 +36,7 @@ class Head:
         d = ell(p, (0, .655 + .012 * yo, -.070 - .01 * yo), ((.313 + .012 * yo + .020 * b) * sw, .345 - .008 * yo + .014 * b, .398 - .012 * yo + .010 * b))
         jaw = 1 + .115 * G['jaw'] + .07 * m - .055 * f - .05 * b
         ch = 1 + .065 * G['cheek'] + .05 * yo + .05 * b
-        fat = G['cheekfat'] * .020 + .009 * yo + .020 * b
+        fat = G['cheekfat'] * .020 + .014 * yo + .016 * b
         cw = 1 + .24 * G['chin_w']
         yy = y
         ys = [-.02, .02, .07, .14, .22, .31, .40, .50, .60, .72, .80]
@@ -72,8 +72,8 @@ class Head:
         yo, m, f = q.young, G['masc'], G['fem']
         ax = np.abs(p[:, 0])
         pm = np.stack([ax, p[:, 1], p[:, 2]], -1)
-        out = (.074 + .031 * G['nose_out'] + .008 * m - .010 * f - .030 * yo - .004 * G['baby'] + .006 * G['aged'])
-        wd = 1 + .38 * G['nose_w'] + .06 * m - .08 * f - .20 * yo - .10 * G['baby']
+        out = (.074 + .031 * G['nose_out'] + .008 * m - .010 * f - .037 * yo - .000 * G['baby'] + .006 * G['aged'])
+        wd = 1 + .38 * G['nose_w'] + .06 * m - .08 * f - .24 * yo - .08 * G['baby']
         yb = q.nb
         up = G['nose_up'] + .42 * yo + .12 * G['baby'] - .35 * G['aged']
         bulb = G['nose_tip']
@@ -157,7 +157,7 @@ class Head:
         ax, sg = np.abs(x), np.tanh(x / .03)
         fade = ss(-.42, -.02, y)
         # a metade de baixo do rosto encurta ou alonga; o queixo, por si
-        k = .13 * G['long'] - .10 * q.young - .09 * G['baby']
+        k = .13 * G['long'] - .15 * q.young - .05 * G['baby']
         dy = (np.minimum(y, .50) - .50) * k * fade * ss(-.30, .02, z) - .030 * G['chin_l'] * ss(.17, .02, y) * fade * ss(-.10, .10, z)
         # a abertura do olho não encolhe com o rosto estreito: o globo não encolhe junto, e sairia pela têmpora
         keep = 1 - np.exp(-((y - q.ey) / .075) ** 4) * ss(.255, .205, ax)

@@ -128,6 +128,10 @@ class Skin(Part):
         r = ln(d)[..., None]
         low = (np.arange(len(A)) < 5)[:, None, None]
         A = np.where(low, axis + d * np.minimum(1, .43 / np.maximum(r, 1e-6)), A)
+        # onde a folha do rosto encontra o leque do alto a testa quebrava numa linha: as linhas de lá se alisam ao longo da coluna
+        i = h.names.index('top')
+        for _ in range(8):
+            for r, k in ((i - 1, .35), (i, .6), (i + 1, .6), (i + 2, .5), (i + 3, .3)): A[r] = A[r] * (1 - k) + (A[r - 1] + A[r + 1]) * .5 * k
         return h, A
     def build(q):
         h, A = q.shape({})
@@ -174,6 +178,10 @@ class Skin(Part):
         fe = lambda x: np.minimum(f(x), h.ear(x))
         ph = (p - HO) / HH
         ao = np.concatenate([occlusion(fe, ph[:R * C], n[:R * C], .10, .85), np.concatenate([np.concatenate([np.full(len(a), .80), np.full(len(b), .46 if d < 2 else .16)]) for _, _, d, a, b in q.rims])])
+        g = ao[:R * C].reshape(R, C)
+        i = h.names.index('br1')
+        for _ in range(6): g[i:R - 1] = (g[i - 1:R - 2] + 2 * g[i:R - 1] + g[i + 1:R]) / 4
+        ao[:R * C] = g.ravel()
         under = ss(-.03, -.30, ph[:, 1])
         ao = ao * (1 - .15 * under)
         c = np.stack([np.full(len(p), PARTS['face'] / 16), ao, 0 * ao, 0 * ao], -1)
@@ -435,7 +443,8 @@ class Top(Net):
         y = p[:, 1]
         k = Wear.KINDS[q.kind]
         torso = a < .5
-        c[:, 1] = np.maximum(c[:, 1], .58)
+        pit = np.exp(-(ln(np.stack([np.abs(p[:, 0]), y, p[:, 2]], -1) - (b.sh + b.dir * .06 - np.array([.03, .05, 0])).astype(F)) / .10) ** 2)
+        c[:, 1] = np.maximum(c[:, 1], .58 + .32 * pit)  # o vão da axila é medido de braço aberto; de braço baixo ou à frente ele virava uma mancha
         drop = ss(1.0, k['hem'], y) if k['hem'] < .8 else .25 * ss(1.15, .9, y)
         c[:, 2] = np.where(torso, .15 + .85 * drop, .10)
         crush = np.where(torso, .25 + .55 * np.exp(-((y - (k['belt'] or 1.03) - .03) / .07) ** 2) + .3 * ss(1.24, 1.36, y), .35 + .65 * np.exp(-((s - UPPER) / .09) ** 2))

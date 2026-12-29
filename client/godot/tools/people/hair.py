@@ -21,28 +21,28 @@ def hat(v): return v / max(np.linalg.norm(v), 1e-9)
 class Style:
     """o penteado em dados: de onde o fio parte (`pole`), até onde vai (`fall`: testa, lado, nuca), o volume e as mechas esculpidas"""
     def __init__(q, **k):
-        q.k = dict(pole=(0, .93, -.22), part=None, vol=.040, side=.55, fall=(0, 0, 0), low=.14, wave=0., curl=0., lump=0., locks=60, wide=.075, high=.013, over=.10, drift=.0, comb=None, cols=72, puff=0.)
+        q.k = dict(pole=(0, .93, -.22), part=None, vol=.040, side=.55, fall=(0, 0, 0), low=.14, wave=0., curl=0., lump=0., locks=60, wide=.075, high=.013, over=.10, drift=.0, comb=None, cols=72, puff=0., taper=0., flick=0.)
         q.k.update(k)
 
 
 STYLES = dict(
-    short=Style(pole=(.0, .90, -.24), vol=.052, comb='side', locks=74, wide=.082, high=.021, over=.02, low=.16),
-    crop=Style(pole=(0, .92, -.20), vol=.026, side=.6, locks=80, wide=.060, high=.011, over=.05, low=.18),
-    messy=Style(pole=(.05, .92, -.20), vol=.066, side=.62, fall=(.10, .10, .10), locks=92, wide=.088, high=.026, over=.09, wave=.5, comb='mess', low=.13),
-    swept=Style(pole=(0, .60, -.47), vol=.060, side=.5, locks=70, wide=.092, high=.015, over=.05, wave=.3, low=.14),
-    curly=Style(vol=.095, side=.72, lump=.026, curl=.9, locks=120, wide=.070, high=.030, over=.12, low=.15),
+    short=Style(pole=(.07, .92, -.20), vol=.062, side=.36, comb='side', locks=92, wide=.074, high=.026, over=.05, low=.19, taper=.30, flick=.034),
+    crop=Style(pole=(0, .92, -.20), vol=.024, side=.45, locks=96, wide=.050, high=.012, over=.05, low=.21, taper=.26, flick=.012),
+    messy=Style(pole=(.05, .92, -.20), vol=.070, side=.50, fall=(.12, .07, .05), locks=112, wide=.078, high=.030, over=.10, wave=.5, comb='mess', low=.17, taper=.22, flick=.055),
+    swept=Style(pole=(0, .60, -.47), vol=.060, side=.42, locks=84, wide=.080, high=.018, over=.05, wave=.3, low=.17, taper=.26, flick=.016),
+    curly=Style(vol=.090, side=.52, taper=.26, lump=.026, curl=.9, locks=120, wide=.070, high=.030, over=.12, low=.15),
     afro=Style(pole=(0, .95, -.10), vol=.155, side=.92, lump=.020, curl=1., locks=0, low=.13, cols=96),
-    fringe=Style(vol=.040, side=.7, fall=(.23, .19, .10), locks=64, wide=.088, high=.014, over=.05, low=.12),
-    bob=Style(part=.05, vol=.046, side=.8, fall=(.38, .40, .26), locks=50, wide=.100, high=.016, over=.02, low=.05, puff=.02),
+    fringe=Style(vol=.040, side=.7, fall=(.21, .13, .06), locks=84, wide=.076, high=.018, over=.07, low=.14, taper=.18, flick=.018),
+    bob=Style(part=.05, vol=.046, side=.8, fall=(.38, .40, .26), locks=66, wide=.088, high=.020, over=.05, low=.05, puff=.02, flick=.022),
     long=Style(part=-.04, vol=.040, side=.8, fall=(1.18, 1.22, 1.15), locks=60, wide=.105, high=.017, over=.03, wave=.25, low=.05),
     wavy=Style(part=.06, vol=.052, side=.85, fall=(.92, .98, .95), locks=70, wide=.110, high=.018, over=.04, wave=1., low=.05, puff=.02),
     curls=Style(part=.0, vol=.066, side=.9, fall=(.44, .48, .50), locks=110, wide=.085, high=.030, over=.06, wave=1.2, curl=.8, lump=.014, low=.05, puff=.05),
     bun=Style(pole=(0, .66, -.475), vol=.026, side=.8, locks=52, wide=.085, high=.007, over=-.02, low=.17),
-    tail=Style(pole=(0, .60, -.470), vol=.030, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.17),
-    braid=Style(pole=(0, .60, -.470), vol=.028, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.15),
+    tail=Style(pole=(0, .56, -.462), vol=.030, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.17),
+    braid=Style(pole=(0, .44, -.430), vol=.028, side=.8, locks=52, wide=.085, high=.008, over=-.02, low=.15),
     ring=Style(vol=.034, side=1., locks=44, wide=.065, high=.011, over=.03, low=.17),
     tuft=Style(vol=.020, side=.7, locks=50, wide=.055, high=.010, over=.06, low=.20))
-KNOT = dict(bun=V(0, .66, -.475), tail=V(0, .60, -.470), braid=V(0, .46, -.455))
+KNOT = dict(bun=V(0, .66, -.475), tail=V(0, .56, -.462), braid=V(0, .40, -.415))
 
 
 def hairline(name, p):
@@ -208,6 +208,9 @@ class Hair(Part):
             side = np.minimum(np.arange(C), np.arange(C)[::-1])[:, None]  # a borda da frente afina
             e = e * (.35 + .65 * np.clip(side / 4, 0, 1))
         if q.style == 'ring': e = e * round_(seg, .06)
+        if s['taper']:  # curto dos lados e na nuca: o volume é do alto e some até a pele, sem a beira de capacete
+            back = ss(.10, -.10, E[:, 2])[:, None]
+            e = e * (1 - back * .82 * (1 - ss(0, s['taper'], end)))
         ear = np.exp(-((z + .03) / .07) ** 2 - ((y - .44) / .11) ** 2) * (np.abs(x) > .2)
         e = e * (1 - np.where(falls[:, None], .3, .9) * np.clip(ear * 1.6, 0, 1))
         P = B_ + G * (e + .002)[..., None]
@@ -330,6 +333,9 @@ class Hair(Part):
             dist = skull(Q.astype(F)).astype(float)
             Q = Q + M * np.maximum(.008 + .006 * ss(.6, 1., t) - dist, 0)[:, None]
             rise = s['high'] * rs.uniform(.6, 1.2) * np.sin(np.pi * np.clip(t * .82 + .06, 0, 1)) ** .7
+            if s['flick']:  # a ponta solta da cabeça: o contorno do cabelo fica quebrado, não liso
+                up = s['flick'] * rs.uniform(-.2, 1.) * ss(.35, .75, Q[:, 1]) * t ** 2
+                Q = Q + M * np.maximum(up, 0)[:, None]
             wd = s['wide'] * rs.uniform(.7, 1.2) * np.interp(t, [0, .2, .55, .85, 1], [.25, .85, 1., .72, .14]) * .5
             Tn = unit(np.gradient(Q, axis=0)); S = unit(np.cross(Tn, M))
             tip = np.clip(rise, .002, None)[:, None]
@@ -378,6 +384,14 @@ class Hair(Part):
             v = np.concatenate([[0], np.cumsum(ln(np.diff(c, axis=0)))])
             uv = np.stack([np.tile(a * float(np.mean(r)), n), np.repeat(v, sides + 1)], -1)
             return p.reshape(-1, 3), unit(e.reshape(-1, 3) + 1e-9), uv, tr, np.full(n * (sides + 1), .95), tone
+        def hang(y, r, out):
+            """o caminho de quem pende da nuca: solta do nó, encosta no pescoço e descansa nas costas, por cima da roupa"""
+            o = np.stack([0 * y, y, 0 * y - .10], -1).astype(F)
+            z = raycast(skull, o, np.tile(V(0, 0, -1), (len(y), 1)), .8)[:, 2].astype(float) - .030 * ss(.02, -.12, y) - r * .80
+            z[0] = k[2] - out
+            z = np.minimum(z, np.interp(np.arange(len(y)), [0, len(y) * .28, len(y)], [z[0], z[0] - .02, 9]))
+            for _ in range(len(y) // 2): z[1:-1] = np.minimum((z[:-2] + 2 * z[1:-1] + z[2:]) / 4, z[1:-1] + .004)
+            return z
         if q.style == 'bun':
             c = k + V(0, .010, -.050)
             for j, (r0, r1, lift) in enumerate(((.082, .066, .0), (.036, .066, -.052))):  # duas voltas enroladas
@@ -387,7 +401,8 @@ class Hair(Part):
                 out.append(rope(P, r1 * (1 + .10 * np.sin(th * 2 + j)), 9, 1., .45 + .1 * j))
         elif q.style == 'tail':
             t = np.linspace(0, 1, 12)
-            c = np.stack([.012 * np.sin(5 * t), k[1] - .90 * t + .06 * np.sin(np.pi * np.clip(t * 4, 0, 1)), k[2] - .040 - .085 * np.sin(np.pi * np.clip(t * 1.4, 0, 1)) + .05 * t], -1)
+            y = k[1] - .92 * t + .05 * np.sin(np.pi * np.clip(t * 4, 0, 1))
+            c = np.stack([.012 * np.sin(5 * t), y, hang(y, np.interp(t, [0, .12, .45, .8, 1], [.03, .07, .100, .075, .02]), .020)], -1)
             out.append(rope(c, np.interp(t, [0, .06, .12, .45, .8, 1], [.060, .042, .070, .105, .075, .008]), 10, .8))
             for j in range(7):
                 a = j / 7 * 6.28 + .3
@@ -397,7 +412,8 @@ class Hair(Part):
             for j in range(3):
                 t = np.linspace(0, 1, 34); ph = j * 2 * np.pi / 3; w = 5.5 * 2 * np.pi * t + ph
                 amp = np.interp(t, [0, .1, .8, 1], [.024, .048, .036, .012])
-                c = np.stack([amp * np.sin(w), k[1] - .80 * t, k[2] - .040 - .012 * np.sin(np.pi * t) + amp * .5 * np.sin(2 * w)], -1)
+                y = k[1] - .84 * t
+                c = np.stack([amp * np.sin(w), y, hang(y, np.full(34, .062), .012) + amp * .5 * np.sin(2 * w)], -1)
                 out.append(rope(c, np.interp(t, [0, .08, .85, 1], [.032, .042, .032, .007]), 7, .85, .4 + .1 * j))
         q.always = len(out) if q.style != 'tail' else 8
         return out

@@ -29,6 +29,7 @@ static func arms_down(r: Rig, form: Dictionary, way := 0.0) -> void:
 	# quem é largo de quadril ou de barriga deixa o braço mais aberto
 	var t: Dictionary = form.traits
 	var open := 0.105 + 0.10 * float(t.get("belly", 0.0)) + 0.13 * float(t.get("hips", 0.0)) + 0.07 * float(t.get("muscle", 0.0)) + 0.06 * float(t.get("fatup", 0.0)) + 0.05 * float(t.get("frame", 0.0))
+	open += 0.10 if String(form.top) == "dress" else 0.0 # a saia rodada: a mão desce por fora dela
 	open = clampf(open + 0.04 * float(form.child) + 0.12 * float(form.baby), 0.09, 0.40)
 	for i in [Rig.ARM_L, Rig.ARM_R]:
 		var s := 1.0 if i == Rig.ARM_L else -1.0

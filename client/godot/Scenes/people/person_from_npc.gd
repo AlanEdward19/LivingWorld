@@ -19,6 +19,12 @@ static func level(id: int, salt: int, spread := 1.0) -> float:
 	return clampf(0.5 + (0.6 * a + 0.4 * b - 0.5) * 1.35 * spread, 0.0, 1.0)
 
 
+## O porte: as pessoas se espalham do magro ao gordo e do estreito ao largo, em vez de se juntarem no meio (o nível comum é um entre muitos).
+static func spread_of(id: int, salt: int) -> float:
+	var v := float(Look.pick(id, salt) % 1000) / 499.5 - 1.0
+	return 0.5 + 0.5 * signf(v) * pow(absf(v), 0.8)
+
+
 ## Um traço do rosto: quase sempre perto do comum, e uns bem marcados, que são os que fazem a pessoa ser reconhecida.
 static func trait_of(id: int, salt: int, marked: bool) -> float:
 	var v := float(Look.pick(id, salt) % 1000) / 999.0
@@ -43,11 +49,11 @@ static func of(a) -> Dictionary:
 		face.wide = lerpf(0.04, 0.96, wide); face.long = lerpf(0.92, 0.10, wide); face.jaw = lerpf(0.18, 0.88, wide); face.cheek = lerpf(0.35, 0.72, wide)
 	for i in REST.size():
 		face[REST[i]] = level(id, 200 + i, 1.4)
-	var fat := clampf(level(id, 130) * 0.7 + build * 0.3, 0.0, 1.0)
+	var fat := clampf(spread_of(id, 130) + (build - 0.5) * 0.7, 0.02, 0.98)
 	var tool := String(spec.get("tool", ""))
 	var work := 0.15 if tool in ["hammer", "axe", "pick", "spear"] else 0.0
-	var body := {"frame": clampf(0.6 * build + 0.4 * level(id, 131), 0.0, 1.0), "fat": fat, "fat_belly": level(id, 132), "fat_hips": level(id, 133), "stoop": level(id, 134),
-		"muscle_arms": clampf(level(id, 135) * 0.85 + work, 0.0, 1.0), "muscle_trunk": clampf(level(id, 135) * 0.75 + work, 0.0, 1.0), "muscle_legs": level(id, 136) * 0.8}
+	var body := {"frame": clampf(spread_of(id, 131) + (build - 0.5) * 0.7, 0.02, 0.98), "fat": fat, "fat_belly": level(id, 132), "fat_hips": level(id, 133), "stoop": level(id, 134),
+		"muscle_arms": clampf(spread_of(id, 135) * 0.85 + work, 0.0, 1.0), "muscle_trunk": clampf(spread_of(id, 135) * 0.80 + work, 0.0, 1.0), "muscle_legs": level(id, 136) * 0.8}
 	var cuts: Array = (CUTS_F if female else CUTS_M).get(String(style.get("hair", "short")), ["tuft", "tuft", "tuft"])
 	var cut: String = cuts[0 if curl < 0.4 else (1 if curl < 0.7 else 2)]
 	var beard: float = [0.0, 0.45, 0.78][int(style.get("beard", 0))] + (0.15 if int(style.get("beard", 0)) == 2 and Look.pick(id, 62) % 3 == 0 else 0.0)

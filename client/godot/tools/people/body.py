@@ -84,7 +84,7 @@ class Body:
         G = q.g
         k = 1 + .10 * G['masc'] - .11 * G['fem'] + .06 * G['frame'] - .17 * G['thin'] - .07 * G['old'] + .04 * G['child'] + .30 * G['baby']
         m, f = G['muscle'], G['fatup']
-        return np.array([.0440 + .010 * m + .008 * f, .0470 + .013 * m + .013 * f, .0430 + .011 * m + .014 * f, .0375 + .004 * m + .008 * f, .0390 + .008 * m + .007 * f, .0330 + .004 * m + .006 * f, .0245 + .002 * m + .003 * f]) * k
+        return np.array([.0420 + .008 * m + .005 * f, .0430 + .012 * m + .009 * f, .0430 + .011 * m + .014 * f, .0375 + .004 * m + .008 * f, .0390 + .008 * m + .007 * f, .0330 + .004 * m + .006 * f, .0245 + .002 * m + .003 * f]) * k
 
     def arm_pts(q):
         d = q.dir
@@ -99,8 +99,8 @@ class Body:
         d = limb(a, q.arm_pts(), r, .025)
         # deltoide: o ombro arredonda para fora e desce até o meio do braço
         o = np.array([np.cos(ARM), np.sin(ARM), 0])
-        dr = np.array([.039, .056, .044]) * (1 + .05 * G['masc'] - .09 * G['fem'] + .20 * G['muscle'] + .10 * G['fatup'] - .14 * G['thin'] - .06 * G['old'])
-        d = smin(d, ell(a, q.sh + q.dir * .046 + o * .004, dr + grow), .03)
+        dr = np.array([.034, .056, .040]) * (1 + .04 * G['masc'] - .10 * G['fem'] + .16 * G['muscle'] + .04 * G['fatup'] - .14 * G['thin'] - .08 * G['old'])
+        d = smin(d, ell(a, q.sh + q.dir * .050 - o * .003, dr + grow), .024)
         if G['muscle'] > 0:
             d = smin(d, ell(a, q.sh + q.dir * .160 + np.array([0, 0, .020]), np.array([.034, .062, .030]) * (.6 + .4 * G['muscle']) + grow), .02)
         return d
@@ -251,7 +251,7 @@ class Wear:
                 m = m - .0020 * el * np.sin(s * 95 + 1.6 * np.sin(ang + .5)) * (.6 + .4 * np.cos(ang - 1.2)) - (.0012 * np.sin(s * 70 + ang) * ss(.42, .50, s) if k['sleeve'] > 1.5 else 0)
             if k['sleeve'] > 1.5: m = m + (.010) * ss(-.030, -.004, al)  # o punho fecha
             m = smax(m, al - q.open, .006)
-            t = smin(t, m, .020 + .030 * ss(1.30, 1.40, y))
+            t = smin(t, m, .018 + .014 * ss(1.30, 1.40, y))
         t = smax(t, k['hem'] - q.open - y, .006)
         t = smax(t, y - (1.50 if hole else 1.462), .006)
         if hole: t = smax(t, -q.neck_hole(p), .004)
