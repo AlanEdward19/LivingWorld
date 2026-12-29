@@ -21,6 +21,10 @@ const UNIT := 1.5 ## metros por unidade do jogo
 ## placa: a cheia perto de 0,8 MB, a média 0,15, a leve 0,06 e a mínima 0,03). A folga na saída evita trocar a cada passo na divisa.
 const SIZES := [[0.48, 0.36], [0.145, 0.116], [0.079, 0.067]]
 
+## [entra, sai]: menor que isto na tela (uns 45 pontos de altura em 1080p) o corpo novo não se distingue do boneco, que a multidão distante já usa:
+## fica ele, e a malha da pessoa sai da placa.
+const TINY := [0.045, 0.036]
+
 static var on := true ## #1188: o corpo novo; falso só nos testes que medem o boneco por baixo
 static var paused := false ## só na medida pareada: o boneco volta e nada daqui roda
 
@@ -159,6 +163,21 @@ func _rehang() -> void:
 		a.power.dress()
 
 
+## Tira o corpo novo: volta o boneco, com o que estiver preso nele.
+func _undress() -> void:
+	var old := fig
+	fig = null
+	step_back(true)
+	for anchor in _anchors:
+		_anchors[anchor].queue_free()
+	_anchors.clear()
+	_crest = null
+	_key = 0
+	_shape = 0
+	level = -1
+	old.queue_free()
+
+
 ## Esmaecer (o véu do pulo do tempo, a vista do fantasma): 0 inteira, 1 sumida.
 func fade(value: float) -> void:
 	if fig != null:
@@ -253,6 +272,11 @@ func check() -> void:
 	_pace = pace_for(_seen_frac)
 	if _job >= 0:
 		return
+	if _seen_frac < TINY[0 if fig == null else 1] and pace() > 0:
+		due = false # `level` fica em -1: chegando perto, é montado
+		if fig != null:
+			_undress()
+		return
 	var want := level_for(_seen_frac, level)
 	if want != level or due:
 		due = false
@@ -315,6 +339,8 @@ func follow() -> void:
 	_late = false
 	if on:
 		check()
+		if fig == null: # ficou um ponto na distância
+			return
 	var r: Rig = fig.rig
 	var body: Transform3D = a._body.transform
 	var rig = a._rig

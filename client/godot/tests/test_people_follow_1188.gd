@@ -84,7 +84,7 @@ func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
 		actor.skin._posed = -1000
 		actor.skin.follow()
 		var now: int = actor.skin._posed
-		check(actor.skin.waits(now + 1) == (frac < PoseLod.FULL_FRAC), "a %.0f unidades espera só quem é pequeno: %d ms" % [far, actor.skin._pace])
+		check(actor.skin.fig == null if frac < PersonSkin.TINY[1] else actor.skin.waits(now + 1) == (frac < PoseLod.FULL_FRAC), "a %.0f unidades espera só quem é pequeno: %d ms" % [far, actor.skin._pace])
 		for case in ["driven", "is_self", "_selected"]:
 			actor.set(case, true)
 			check(not actor.skin.waits(now + 1), "%s a %.0f unidades não espera" % [case, far])
@@ -168,6 +168,36 @@ func test_the_isometric_view_keeps_the_good_mesh_for_who_is_on_screen() -> void:
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, Vector3.ZERO, 1.0, aspect), -1) <= 1, "no meio da tela")
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 2.4, 1.0, aspect), -1) <= 1, "na beira da tela")
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 30.0, 1.0, aspect), -1) == 3, "longe dela, a mínima")
+	cam.free()
+
+
+## Muito longe fica o boneco, com as peças da forma de poder, e a malha sai da placa; perto outra vez, volta o corpo novo.
+func test_a_speck_in_the_distance_gives_its_mesh_back() -> void:
+	var cam := _camera(Vector3(0, 1, 4))
+	var actor := _actor()
+	actor.power = PowerBody.new(actor)
+	actor.power.wear(Presentation.parse({"forms": [FORM]}).forms["forma-do-teste"])
+	actor.skin.refit(0, true)
+	actor.skin.pinned = false
+	actor.advance(0.05)
+	check(actor.skin.stands(), "de perto, o corpo novo")
+	for i in 200: # a malha que a pose pediu chega antes
+		if actor.skin._job < 0:
+			break
+		await tree.process_frame
+	cam.global_position = Vector3(0, 1, 90)
+	actor.skin.check()
+	check(actor.skin.fig == null and not actor.skin.visible, "um ponto na distância não tem malha própria")
+	check(actor._torso.layers != 0 and actor._body.visible, "e o boneco se desenha")
+	check(actor.power._parts.all(func(e): return not actor.skin.is_ancestor_of(e[0]) and not e[0].is_queued_for_deletion()), "com as peças dele")
+	cam.global_position = Vector3(0, 1, 4)
+	actor.skin.check()
+	for i in 200:
+		await tree.process_frame
+		if actor.skin.fig != null:
+			break
+	check(actor.skin.stands() and actor._torso.layers == 0, "de perto, volta")
+	actor.free()
 	cam.free()
 
 
