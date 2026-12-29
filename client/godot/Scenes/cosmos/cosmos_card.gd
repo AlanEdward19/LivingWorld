@@ -60,7 +60,7 @@ func show_for(what: Dictionary) -> void:
 			else:
 				var b: Dictionary = view.model.body(what.id)
 				kind = Text.KINDS.get(b.kind, b.kind)
-				lines = Text.body(b, view.model, view.data.events, view.now_ms)
+				lines = Text.body(b, view.model, view.data.events, view.now_ms, not view.host.has_character())
 		"star":
 			var s: Dictionary = view.data.neighbour(what.id)
 			if not s.is_empty():

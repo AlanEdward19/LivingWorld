@@ -16,6 +16,8 @@ const MAX_EVENTS := 5
 const LAYERS := {"troposphere": "troposfera", "stratosphere": "estratosfera", "mesosphere": "mesosfera", "thermosphere": "termosfera", "exosphere": "exosfera"}
 const GASES := {"N2": "nitrogênio", "O2": "oxigênio", "Ar": "argônio", "CO2": "gás carbônico", "H2": "hidrogênio", "He": "hélio", "CH4": "metano", "NH3": "amônia", "H2O": "vapor de água", "SO2": "dióxido de enxofre", "CO": "monóxido de carbono", "O": "oxigênio atômico", "Na": "sódio"}
 const MAX_GASES := 3
+const NO_LANDING := "Ainda não é possível pousar em outros planetas" ## quem conduz alguém só ouve isto: o motivo é coisa a descobrir (#1377)
+const UNKNOWN := "Ainda não se sabe mais sobre este lugar"
 ## #1376: onde não há chão, o motivo é da física, não do jogo.
 const NO_GROUND := {"star": "impossível: é plasma, sem chão, e nada resiste ao calor", "whiteDwarf": "impossível: a gravidade esmaga qualquer nave", "neutron": "impossível: a gravidade desfaz qualquer matéria",
 	"blackHole": "impossível: quem cruza o horizonte não volta", "gasGiant": "impossível: é gás até o fundo, sem chão, e a pressão esmaga", "iceGiant": "impossível: é gás e fluido até o fundo, sem chão, e a pressão esmaga"}
@@ -90,7 +92,8 @@ static func gases(air: Dictionary) -> String:
 	return ", ".join(list.slice(0, MAX_GASES).map(func(g) -> String: return "%s %s%%" % [GASES.get(g.gas, g.gas), number(float(g.share) * 100.0)]))
 
 
-static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
+## `watching` = quem só observa, sem personagem: vê também o ar, a zona habitável, quem mora lá e por que não se pousa.
+static func body(b: Dictionary, model, events: Array, now_ms: float, watching := true) -> Array:
 	var lines: Array = []
 	lines.append(["Raio", length(b.radius)])
 	if b.temp_k > 0.0:
@@ -108,13 +111,13 @@ static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
 			if layer is Dictionary and layer.has("id"):
 				names.append(LAYERS.get(layer.id, str(layer.id)))
 		lines.append(["Pressão do ar", number(b.air.pressure) + " atm"])
-		if gases(b.air) != "":
+		if watching and gases(b.air) != "":
 			lines.append(["Ar", gases(b.air)])
 		if not names.is_empty():
 			lines.append(["Camadas", ", ".join(names)])
-	if b.habitable:
+	if watching and b.habitable:
 		lines.append(["Zona habitável", "sim"])
-	if not b.life.is_empty():
+	if watching and not b.life.is_empty():
 		lines.append(["Quem mora lá", "%s habitantes" % number(b.life.people)])
 	if model.data.surfaces.get(b.id, {}).get("drawn", false):
 		lines.append(["Superfície", "ilustrativa"]) # o servidor não a descreve: o relevo é sorteio do cliente
@@ -126,7 +129,12 @@ static func body(b: Dictionary, model, events: Array, now_ms: float) -> Array:
 		lines.append(["Planetas e outros" if b.is_star else "Luas", str(moons)])
 	if not b.rings.is_empty():
 		lines.append(["Anéis até", length(b.rings.outer)])
-	lines.append(["Pouso", landing_line(b, model.at_home() and model.system_id == model.data.universe.system and b.id == model.data.universe.body)])
+	var is_map: bool = model.at_home() and model.system_id == model.data.universe.system and b.id == model.data.universe.body
+	if watching or is_map:
+		lines.append(["Pouso", landing_line(b, is_map)])
+	else:
+		lines.append(["Pouso", NO_LANDING])
+		lines.append(["Mais", UNKNOWN])
 	lines.append_array(happening(events.filter(func(e: Dictionary) -> bool: return e.body == b.id or (e.source == model.system_id and b.id == model.system.star)), now_ms))
 	return lines
 

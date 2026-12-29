@@ -711,7 +711,7 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 			_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
 		camera.zoom_to(to)
 		if clicks < 0.0 and to < camera.floor_level() and model.at_home():
-			hud.say(Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
+			hud.say(Hud.Text.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
 
 
 ## O outro corpo, a outra estrela ou o outro universo sob o ponteiro, na escala em que se troca de um ao outro.

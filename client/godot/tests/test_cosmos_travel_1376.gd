@@ -360,5 +360,21 @@ func test_the_card_says_why_there_is_no_landing() -> void:
 	Kit.put(v, v.camera.BODY_FLOOR, "home_p4")
 	v.zoom(-1.0)
 	check(v.hud._hint.text.begins_with("Ainda não é possível pousar"), "no fim da descida a tela diz o mesmo (%s)" % v.hud._hint.text)
+	v.host.character = true # com um personagem conduzido, nada do que ele teria de descobrir
+	var got: Dictionary = v.model.body("home_p4")
+	got.habitable = true
+	got.life = {"people": 9000.0}
+	got.air = {"pressure": 1.0, "layers": [], "gases": [{"gas": "O2", "share": 0.21}]}
+	var open: Array = Text.body(got, v.model, [], v.now_ms).map(func(line: Array) -> String: return line[0])
+	for id in ["home_p4", "home_p6"]:
+		v.hud.card.show_for({"kind": "body", "id": id})
+		var text: String = v.hud.card.text()
+		check(text.contains(Text.NO_LANDING) and text.contains(Text.UNKNOWN) and not text.contains("impossível"), "%s: não diz o motivo (%s)" % [id, text])
+		for word in ["Zona habitável", "Quem mora lá", "oxigênio"]:
+			check(not text.contains(word), "%s: '%s' não vem de graça" % [id, word])
+	check(open.has("Zona habitável") and open.has("Quem mora lá") and open.has("Ar"), "quem só observa vê tudo")
+	Kit.put(v, v.camera.BODY_FLOOR, "home_p6")
+	v.zoom(-1.0)
+	eq(v.hud._hint.text, Text.NO_LANDING + ".", "nem o fim da descida conta")
 	eq(Text.gases({"gases": [{"gas": "O2", "share": 0.21}, {"gas": "N2", "share": 0.78}]}), "nitrogênio 78%, oxigênio 21%", "o ar, do que há mais ao que há menos")
 	await _drop(v)

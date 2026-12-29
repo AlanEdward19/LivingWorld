@@ -15,7 +15,7 @@ vizinhas, galáxia, multiverso. A subida começa no zoom em que o mapa está e a
 | Ir ao lugar de um acontecimento | clique nele, ou N |
 
 **O zoom (#1376, `zoom_feel.gd`).** Um clique muda a altura em 1,18 vez em toda escala, do mapa ao multiverso; girar depressa acelera até 2,5 vezes. Na beira de uma escala a câmera para e pede mais um pouco, e um gesto só nunca passa de uma. Sensibilidade em Opções > Controles.
-**Onde se está** vem de `cosmos_host.stands_on()`: hoje o motor só põe gente no planeta do mapa; quando disser outro, o botão, a tecla e a seta já vão a ele, e a casa vira um segundo botão. Pousar em outro planeta é a #1377: a ficha diz se é limite do jogo ou da física.
+**Onde se está** vem de `cosmos_host.stands_on()`: hoje o motor só põe gente no planeta do mapa; quando disser outro, o botão, a tecla e a seta já vão a ele, e a casa vira um segundo botão. Pousar e descobrir o que há em outro planeta é a #1377: quem só observa lê na ficha o ar, a zona habitável, quem mora lá e por que não se pousa; quem conduz alguém lê só que ainda não se sabe.
 
 ## O que alimenta a tela
 
