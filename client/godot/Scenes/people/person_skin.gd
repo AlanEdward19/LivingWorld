@@ -10,6 +10,9 @@ const From := preload("res://Scenes/people/person_from_npc.gd")
 const Poses := preload("res://Scenes/people/person_poses.gd")
 const Rig := preload("res://Scenes/people/person_rig.gd")
 const Pose := preload("res://Scenes/body_pose.gd")
+const Holding := preload("res://Scenes/npc_holding.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
+const NONE := [null, null]
 const UNIT := 1.5 ## metros por unidade do jogo
 
 const NEAR := 3.5 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
@@ -27,6 +30,7 @@ var _job := -1
 var _next := {}
 var _u := UNIT
 var _open := 0.1
+var _held: Array = NONE ## o que cada mão segura (`npc_holding.held_by`)
 var _hidden: Array = [] ## peças do boneco antigo que não se desenham: [nó, camadas, sombra]
 
 
@@ -262,7 +266,8 @@ func follow() -> void:
 	r.rot[Rig.NECK] = Poses.e(0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.35))
 	r.rot[Rig.HEAD] = Poses.e(-0.03 - stoop * 0.30, 0, 0) * Basis(Quaternion.IDENTITY.slerp(nod.get_rotation_quaternion(), 0.65))
 	r.apply(false)
-	var lead := 1 if on and rig.held_by[1] != null and rig.held_by[1].has("first") else 0 # a mão que manda vai primeiro: a outra segue a peça
+	_held = rig.holding.held_by if on and rig.holding != null and rig.holding.needed(a, rig) else NONE
+	var lead := 1 if _held[1] != null and _held[1].has("first") else 0 # a mão que manda vai primeiro: a outra segue a peça
 	_first = null
 	for i in 2:
 		_arm(r, i if lead == 0 else 1 - i, rig if on else null, body, lean)
@@ -298,7 +303,7 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		var old: Vector3 = (body * (arm.position + (b * Vector3(0, -Pose.UPPER_ARM, 0) + b * fore * Vector3(0, -Pose.FOREARM, 0)))) * _u
 		hand = hand.lerp(old, float(rig._ik_w[i]))
 		grip = 0.35
-	if rig != null and rig.held_by[i] != null:
+	if _held[i] != null:
 		_grasp(r, i, rig, body)
 		return
 	r.reach(root, hand, pole)
@@ -349,6 +354,10 @@ func palm(i: int) -> Vector3:
 	return r.at[h] + r.turn[h] * _palm_off(r, i)
 
 
+static func _root_of(i: int) -> int:
+	return Rig.ARM_R if i == 0 else Rig.ARM_L
+
+
 func _palm_off(r: Rig, i: int) -> Vector3:
 	return PALM * Vector3(-1.0 if i == 0 else 1.0, 1, 1) * r._scale[Rig.HAND_L].y.length()
 
@@ -357,15 +366,18 @@ func _palm_off(r: Rig, i: int) -> Vector3:
 func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 	var s := -1.0 if i == 0 else 1.0
 	var root := Rig.ARM_R if i == 0 else Rig.ARM_L
-	var hold: Dictionary = rig.held_by[i]
+	var hold: Dictionary = _held[i]
 	var old: Vector3 = body * (hold.palm as Vector3) * _u
 	var axis: Vector3 = (body.basis * (hold.axis as Vector3)).normalized()
 	var fist := _palm_off(r, i)
 	var most := r.upper + r.fore + absf(fist.y) - 0.012
-	var ratio: float = most / ((Pose.UPPER_ARM + Pose.FOREARM + rig.PALM) * _u)
+	var ratio: float = most / ((Pose.UPPER_ARM + Pose.FOREARM + Holding.PALM) * _u)
 	var from := r.at[r.PARENT[root]] + r.turn[r.PARENT[root]] * r._off[root]
 	var to: Vector3
-	if _first != null: # a segunda mão: no mesmo lugar da peça que a do boneco, mais perto da primeira se o braço não chega
+	var slid := Vector3.ZERO
+	if _first != null and hold.has("wide_too"): # a outra mão da caixa: do lado dela, na mesma altura e profundidade
+		to = _first.new + old - _first.old
+	elif _first != null and not hold.has("first"): # a segunda mão: no mesmo lugar da peça que a do boneco, mais perto da primeira se o braço não chega
 		var gap: Vector3 = old - _first.old
 		for k in 8:
 			to = _first.new + gap * (1.0 - 0.07 * k)
@@ -375,7 +387,7 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 		var middle := old
 		var half := Vector3.ZERO
 		if hold.has("wide"): # as duas mãos dos lados: o meio da peça à frente do corpo
-			var other: Vector3 = body * (rig.held_by[1 - i].palm as Vector3) * _u
+			var other: Vector3 = body * (_held[1 - i].palm as Vector3) * _u
 			middle = (old + other) * 0.5; half = (old - other) * 0.5
 		var c_old: Vector3 = body * Vector3(0, a._arms[i].position.y, 0) * _u
 		var c_new := (r.at[Rig.ARM_L] + r.at[Rig.ARM_R]) * 0.5
@@ -385,6 +397,18 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 			to.x = s * maxf(absf(to.x), _wide + 0.05)
 		else:
 			to += ahead * maxf(_front - DOLL_FRONT, 0.0)
+		if hold.has("wide"): # o braço não chega: as mãos correm para trás pelos lados da caixa e, se ainda falta, ela sobe
+			var from_2 := r.at[r.PARENT[_root_of(1 - i)]] + r.turn[r.PARENT[_root_of(1 - i)]] * r._off[_root_of(1 - i)]
+			for k in 16:
+				var at := to + slid
+				if from.distance_to(at) <= most and from_2.distance_to(at - half * 2.0) <= most:
+					break
+				if k < 8:
+					slid -= ahead * 0.015
+				else:
+					slid += Vector3.UP * 0.015
+			to += slid
+			slid = slid.dot(ahead) * ahead # a caixa não corre com as mãos, só sobe
 	var pole := body.basis * Vector3(0.8 * s, -0.85, -0.35)
 	var d := (to - from).normalized()
 	var wrist := to - d * absf(fist.y)
@@ -411,19 +435,20 @@ func _grasp(r: Rig, i: int, rig, body: Transform3D) -> void:
 	r.turn[root + 1] = r.turn[root + 1] * Basis(bone, roll * 0.7)
 	r.rot[root + 2] = r.turn[root + 1].inverse() * hand
 	r.turn[root + 2] = hand
-	Poses.grip(r, root + 2, 0.22 if hold.has("wide") or rig.held_by[1 - i] != null and rig.held_by[1 - i].has("wide") else 0.95)
-	if _first == null:
+	Poses.grip(r, root + 2, 0.22 if hold.has("wide") or _held[1 - i] != null and _held[1 - i].has("wide") else 0.95)
+	if hold.has("first"):
 		_first = {"old": old, "new": r.at[root + 2] + hand * fist}
+		hold.move = _first.new - _first.old - slid
 
 
 ## O que se segura vai com a palma desta pessoa; o que vai nas costas, com as costas dela.
 func _carry(rig, body: Transform3D) -> void:
 	for i in 2:
-		var hold: Variant = rig.held_by[i]
+		var hold: Variant = _held[i]
 		if hold != null and hold.has("first"):
 			var at: Transform3D = body * (hold.at as Transform3D)
-			at.origin += (_first.new - _first.old) / _u
-			if hold.prop == a._tool and rig.Grips.stands(a._tool_kind):
+			at.origin += (hold.move as Vector3) / _u
+			if hold.prop == a._tool and Grips.stands(a._tool_kind):
 				at.origin.y = 0.016 # a ponta no chão
 			_props.append([hold.prop, at])
 	var back := Vector3(0, 0, minf(DOLL_BACK - _back, 0.02) / _u)

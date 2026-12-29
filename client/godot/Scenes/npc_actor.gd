@@ -441,16 +441,39 @@ func _build() -> void:
 ## pronto custam muitos nós; assim a maioria dos NPCs tem só corpo, cabeça, braços e pernas.
 ## #1188: a mão que manda (0 a direita, 1 a esquerda, −1 nenhuma) e se tem aquela mão.
 func main_hand() -> int:
-	return Grips.main_hand(npc_id, look.get("person", {}))
+	_read_hands()
+	return _main_hand
 
 
 func has_hand(i: int) -> bool:
-	return Grips.has_hand(look.get("person", {}), i)
+	_read_hands()
+	return _hands_left[i]
+
+
+var _main_hand := 0
+var _hands_left: Array[bool] = [true, true]
+var _hands_of: Variant = null ## o `look` da última conta
+func _read_hands() -> void:
+	if is_same(_hands_of, look):
+		return
+	_hands_of = look
+	var person: Dictionary = look.get("person", {})
+	_main_hand = Grips.main_hand(npc_id, person)
+	_hands_left = [Grips.has_hand(person, 0), Grips.has_hand(person, 1)]
+
+
+## #1188: o que está em volta (cercas, paredes, móveis da casa), para pousar a carga.
+func around() -> Array[Rect2]:
+	if house_near.is_valid():
+		return house_near.call(Vector2(position.x, position.z))
+	if street_near.is_valid():
+		return street_near.call(Grid.to_cell(position))
+	return _near
 
 
 func _get_tool() -> Node3D:
 	if _tool == null:
-		_tool = Props.tool(_body, _tool_kind) # #1188: do tronco; a mão vai até ela (`npc_rig._hold_things`)
+		_tool = Props.tool(_body, _tool_kind) # #1188: do tronco; a mão vai até ela (`npc_holding.gd`)
 	return _tool
 
 
@@ -533,7 +556,8 @@ func _set_tool_kind(kind: String) -> void:
 		return
 	_tool_kind = kind
 	_swing = {}
-	if _tool != null and _tool_ready: # só guarda: quem volta à mão espera o desenho com o golpe novo
+	_pose_due = true
+	if _tool != null:
 		var shown := _tool.visible
 		_tool.free()
 		_tool = null
@@ -881,7 +905,21 @@ func wants_held() -> bool:
 	return near_detail and not spec.get("held", {}).is_empty()
 
 
+## #1188: a forma da carga que vai na mão: {box, turn, way (`Grips.carry_of`), handle}; vazio se vai nas costas ou puxada.
+var load_shape: Dictionary = {}
+func _measure_load() -> void:
+	var in_hand := held_pose() in ["", DesignMesh.HOLD]
+	if _held == null or _held.mesh == null or not in_hand:
+		load_shape = {}
+		return
+	var turn: Basis = _held.get_meta("turn", Basis.IDENTITY)
+	var box: AABB = Transform3D(turn) * _held.mesh.get_aabb()
+	var handle: Variant = Grips.handle_of(_held_design)
+	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+
+
 func _refresh_held() -> void:
+	_pose_due = true
 	var wants: bool = not spec.get("held", {}).is_empty()
 	if wants and _held == null:
 		_held = Props.held(_arms[0], "cylinder", held_color)
@@ -894,6 +932,8 @@ func _refresh_held() -> void:
 		_held.visible = wants and near_detail
 		if _held_design.is_empty():
 			_held.material_override = Props.material(held_color)
+			if load_shape.is_empty():
+				_measure_load()
 		elif wants:
 			_place_held()
 	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
@@ -916,11 +956,7 @@ func _place_held() -> void:
 		_held.basis = place.basis
 		_held.set_meta("grip", place.origin)
 		_held.set_meta("turn", place.basis)
-		var handle: Variant = Grips.handle_of(_held_design)
-		if handle != null:
-			_held.set_meta("handle", handle)
-		elif _held.has_meta("handle"):
-			_held.remove_meta("handle")
+		_measure_load()
 		if _rig != null and _rig.active:
 			_rig.attach_new_prop(self, _held)
 			_held.basis = place.basis
@@ -928,6 +964,7 @@ func _place_held() -> void:
 			_reparent_held(_arms[0])
 			_held.position = Vector3(0, -0.4, 0.06) + place.origin
 		return
+	load_shape = {}
 	_reparent_held(_body if pose == DesignMesh.WEAR else self)
 	_held.transform = place
 	_pulled = place if pose == DesignMesh.PULL else null
@@ -950,10 +987,10 @@ func _trail_held() -> void:
 		_trailed_at = transform
 		var box := _pulled_box
 		var mid := box.get_center()
-		var back := _floor_under(Vector3(mid.x, 0.0, box.position.z))
-		var front := _floor_under(Vector3(mid.x, 0.0, box.end.z))
-		var left := _floor_under(Vector3(box.position.x, 0.0, mid.z))
-		var right := _floor_under(Vector3(box.end.x, 0.0, mid.z))
+		var back := floor_under(Vector3(mid.x, 0.0, box.position.z))
+		var front := floor_under(Vector3(mid.x, 0.0, box.end.z))
+		var left := floor_under(Vector3(box.position.x, 0.0, mid.z))
+		var right := floor_under(Vector3(box.end.x, 0.0, mid.z))
 		var along := (front - back) / maxf(box.size.z, 0.001)
 		var across := (right - left) / maxf(box.size.x, 0.001)
 		for axis in 3:
@@ -966,7 +1003,7 @@ func _trail_held() -> void:
 
 
 ## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés.
-func _floor_under(at: Vector3) -> float:
+func floor_under(at: Vector3) -> float:
 	var point := transform * at
 	var y: Variant = ground_probe.call(point) if _has_probe else NAN
 	var ground := float(y) if y is float and not is_nan(y) else (Grid.lift_at(point.x, point.z) if Grid.hilly() else _on_plane().y)
@@ -1003,6 +1040,7 @@ func set_held_look(shape: String, color: Color) -> void:
 			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
+		_measure_load()
 	_refresh_held()
 
 
@@ -1567,6 +1605,8 @@ func _lean_out() -> void:
 	for leg in _legs:
 		leg.transform = Transform3D(turn, Vector3.ZERO) * leg.transform
 	for i in 2: # os braços abrem para se equilibrar
+		if _rig != null and _rig.active and _rig.holds(i): # a que segura algo fica nele
+			continue
 		_arms[i].rotation.z += (-1.0 if i == 0 else 1.0) * minf(angle * 3.0, 1.1)
 
 
@@ -2777,6 +2817,8 @@ func _animate(dt: float) -> void:
 		power.apply(dt)
 	if loose != null: # #1192: acaba de se levantar: do corpo solto à pose de sempre, sem estalo
 		loose.draw()
+	if rig_on and (sway != Vector3.ZERO or power != null): # (o corpo solto já o faz)
+		_rig.settle_held(self)
 	if skin != null: # #1188
 		skin.follow()
 	if _ring != null and (_selected or _hovered):

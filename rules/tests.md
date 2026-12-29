@@ -42,7 +42,7 @@ avança o mesmo mundo só até a etapa pedida, em vez de um `Lazy` que simula o 
 ## O que rodar em cada etapa (#1329)
 | Quando | O quê |
 |---|---|
-| Trabalhando | build e os testes do que mudou (`test.sh --filter <classe>`, `client-test.sh --filter <arquivo>`) |
+| Trabalhando | `bash scripts/test-affected.sh`: compila e roda só o que a mudança alcança, ~1,5 min, e diz o que deixou para o PR. É amostra, não gate |
 | Cedo, com o ramo em pé | PR em **rascunho**: `gate`, `client` e `integration` são o gate. Não repita a suíte inteira na máquina |
 | Mudou `src/` ou `scenarios/` | `scripts/world-diff.sh` (ou o job `world-diff` do PR) diz quais mundos padrão mudaram. Mudou um que não devia: pare e ache por quê |
 | Uma vez por fatia, só se o mundo mudou | prova pesada no CI: `gh workflow run ci.yml --ref <ramo> -f suites=pesadas` |
