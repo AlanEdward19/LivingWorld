@@ -300,6 +300,7 @@ func check() -> void:
 	if cam == null or pinned:
 		return
 	var view := get_viewport().get_visible_rect().size
+	_checked = Time.get_ticks_msec()
 	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
 	_pace = pace_for(_seen_frac)
 	if _job >= 0:
@@ -354,9 +355,23 @@ var _state: Array = []
 
 ## O corpo ainda não desenharia uma pose nova agora? Então nem o boneco precisa dela. Peça trocada ou LOD novo não esperam.
 func waits(now: int) -> bool:
-	return now - _posed < pace() and fig != null and visible and not _late and not _state.is_empty() \
-			and is_same(a._face, _state[5]) and is_same(a._beard, _state[6]) and is_same(a._hat, _state[7]) and is_same(a._rig, _state[4]) \
-			and a._tool_kind == _state[9] and is_same(a._held, _state[10]) # a peça nova não fica um quadro no ar
+	if now - _posed >= SLOWEST or now - _posed >= pace(): # é chamada por pessoa e por quadro: o barato primeiro
+		return false
+	return fig != null and not _late and visible and not _state.is_empty() and a._face == _was_face and a._beard == _was_beard and a._hat == _was_hat \
+			and a._rig == _was_rig and a._tool_kind == _was_kind and a._held == _was_held # a peça nova não fica um quadro no ar
+
+
+const SLOWEST := 120 ## o maior intervalo de `pace_for`
+var _was_face: Variant
+var _was_beard: Variant
+var _was_hat: Variant
+var _was_rig: Variant
+var _was_held: Variant
+var _was_kind := ""
+
+
+const CHECK_MS := 50 ## de quanto em quanto tempo o tamanho na tela é medido
+var _checked := -1000
 
 
 ## Depois de cada pose do jogo.
@@ -370,6 +385,7 @@ func follow() -> void:
 	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred, a._tool_kind, a._held]
 	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
 		_state = now
+		_was_rig = a._rig; _was_face = a._face; _was_beard = a._beard; _was_hat = a._hat; _was_kind = a._tool_kind; _was_held = a._held
 		_posed = -1000
 		sync()
 	if not stands(): # quem corre borrado continua posando: o rastro sai da pose dele
@@ -383,7 +399,7 @@ func follow() -> void:
 		return
 	_posed = next_turn(_posed, tick)
 	_late = false
-	if on:
+	if on and (due or tick - _checked >= CHECK_MS):
 		check()
 		if fig == null: # ficou um ponto na distância
 			return
@@ -426,6 +442,7 @@ func follow() -> void:
 			var top := r.hip_y - 0.006
 			for i in 2:
 				var foot := _foot(r, i, rig, walk)
+				_feet[i] = foot
 				var gap := foot.z - r.hip.z
 				var lift := foot.y + sqrt(maxf(most * most - gap * gap, 0.04)) - r._off[Rig.THIGH_L].y
 				var h := clampf(0.5 + 0.5 * (lift - top) / 0.03, 0.0, 1.0)
@@ -466,6 +483,9 @@ func follow() -> void:
 	_props_back()
 
 
+static var REST_HAND: Array[Basis] = [Poses.e(0, -0.16, 0), Poses.e(0, 0.16, 0)]
+
+
 ## O braço: a mão vai para onde a pose do jogo a pôs, na medida deste braço; o cotovelo cai para fora e para trás.
 func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	var s := -1.0 if i == 0 else 1.0
@@ -491,8 +511,9 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		_grasp(r, i, rig, body)
 		return
 	r.reach(root, hand, pole)
-	r.rot[root + 2] = Poses.e(0, 0.16 * s, 0)
-	Poses.grip(r, root + 2, grip)
+	r.rot[root + 2] = REST_HAND[i]
+	if not r.coarse: # de longe os dedos vão com a mão
+		Poses.grip(r, root + 2, grip)
 
 
 ## Onde a pose do jogo pôs o tornozelo, na medida desta pessoa.
@@ -504,6 +525,7 @@ func _foot(r: Rig, i: int, rig, walk: float) -> Vector3:
 	return Vector3(s * r._off[Rig.THIGH_L].x * lerpf(1.08, 0.80, walk) + rig._pelvis.position.x * _u, (foot.y - Pose.ANKLE_H) * _u + r.ankle, foot.z * _u + 0.035 * (1.0 - walk) * (s if a.npc_id % 2 == 0 else -s))
 
 
+var _feet: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO] ## os tornozelos desta pose, quando a passada já os achou
 func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 	var s := -1.0 if i == 0 else 1.0
 	var root := Rig.THIGH_R if i == 0 else Rig.THIGH_L
@@ -518,7 +540,7 @@ func _leg(r: Rig, i: int, rig, lying: bool, walk: float) -> void:
 	var knee: Basis = rig._knees[i].transform.basis
 	var turn: Basis = (b * knee * rig._ankles[i].transform.basis).orthonormalized()
 	var still := 1.0 - walk
-	r.reach(root, _foot(r, i, rig, walk), Vector3(0.18 * s, 0, 1))
+	r.reach(root, _feet[i] if walk > 0.0 else _foot(r, i, rig, walk), Vector3(0.18 * s, 0, 1))
 	r.rot[root + 2] = r.turn[root + 1].inverse() * turn * Poses.e(0, 0.14 * s * (0.5 + 0.5 * still), 0)
 
 

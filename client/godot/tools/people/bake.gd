@@ -7,7 +7,7 @@ const KEEP := {"head": [4700, 1300, 250], "eyes": [168, 48, 0], "teeth": [16, 0,
 	"top_tunic": [2700, 820, 184], "top_dress": [3000, 860, 184], "top_tee": [1800, 560, 128], "top_shirt": [2500, 760, 168], "top_smock": [2300, 700, 160],
 	"trim": [700, 0, 0], "belt": [352, 120, 0], "pants": [1300, 420, 104], "boots": [900, 260, 64], "shoes": [700, 200, 60], "boot_top": [290, 0, 0], "apron": [600, 130, 50], "hat": [600, 180, 80], "hair": [99999, 0, 0], "beard": [99999, 0, 0]}
 ## vértices por peça onde tirar triângulos não basta (peças de muitos pedaços pequenos): médio, longe e muito longe (0: como em KEEP)
-const POINTS := {"head": [0, 0, 64], "arms": [0, 0, 18], "ears": [0, 24, 8], "hands": [0, 48, 16], "top": [0, 0, 48], "pants": [0, 0, 32], "boots": [0, 0, 18], "shoes": [0, 0, 16], "apron": [0, 0, 16], "hat": [0, 0, 24], "hair": [0, 0, 30], "beard": [0, 0, 12]}
+const POINTS := {"head": [0, 0, 74], "arms": [0, 0, 18], "ears": [0, 24, 8], "hands": [0, 48, 16], "top": [0, 0, 48], "pants": [0, 0, 32], "boots": [0, 0, 18], "shoes": [0, 0, 16], "apron": [0, 0, 16], "hat": [0, 0, 24], "hair": [0, 0, 30], "beard": [0, 0, 12]}
 
 
 func _init() -> void:
