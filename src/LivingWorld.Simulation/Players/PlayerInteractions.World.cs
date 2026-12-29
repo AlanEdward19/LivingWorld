@@ -277,8 +277,8 @@ public static partial class PlayerInteractions
     /// <summary>#1338: catar lenha para o fogo de casa, na mata comum, como os vizinhos sem emprego fazem (<see cref="PlayerFirewood"/>).</summary>
     private static Result<InteractionResult> GatherFirewood(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer, long? quantity)
     {
-        if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} firewood: o corpo ainda está ocupado");
-        if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} firewood: não dá para catar lenha agora");
+        if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} gather_fuel: o corpo ainda está ocupado");
+        if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} gather_fuel: não dá para catar lenha agora");
         LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
         PlayerCommands.TakeTheWheel(world, npc);
         PlayerTasks.BeginGather(world, ctx, npc, new ResourceType(offer.Resources[0].ResourceId), new CellCoord(offer.X, offer.Y), session.Units, session.PerUnitMs, PlayerFirewood.Verb);

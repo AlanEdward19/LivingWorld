@@ -31,16 +31,16 @@ public class PlayerFirewoodTests
         var rules = w.HearthRules!;
         var home = w.FindHousehold(npc.Household!.Value)!;
         var offer = Assert.Single(PlayerService.Reach(w, "alan")!, o => o.Kind == "woods");
-        Assert.Equal(["firewood"], offer.Verbs);
+        Assert.Equal(["gather_fuel"], offer.Verbs);
         Assert.Equal(rules.FuelResourceId, offer.Resources.Single().ResourceId);
         long standing = w.Hearth!.City(npc.City.Value)!.StandingMilli, now = w.CurrentDate.TotalMilliseconds;
         int hunger = npc.HungerAt(w.CurrentDate.TotalHours);
 
-        var done = service.Interact(w, "alan", "woods", offer.Id, "firewood");
+        var done = service.Interact(w, "alan", "woods", offer.Id, "gather_fuel");
         Assert.True(done.IsSuccess, done.Error);
         Assert.Equal(rules.GatherUnitsPerDay, done.Value!.Quantity); // o dia de mata de um vizinho
         Assert.Equal(w.StreetRules.CrewHoursPerDay * (long)WorldMillis.PerHour, npc.StepReadyAtMs - now);
-        Assert.Equal("firewood", PlayerTasks.Of(w, npc)!.Action);
+        Assert.Equal("gather_fuel", PlayerTasks.Of(w, npc)!.Action);
         while (PlayerTasks.Of(w, npc) is not null) arm.Clock.Tick(w, 600_000);
         Assert.Equal(rules.GatherUnitsPerDay, InHands(npc, w));
         Assert.True(w.Hearth.City(npc.City.Value)!.StandingMilli <= standing - rules.GatherUnitsPerDay * 1000, "saiu da mata comum");
@@ -72,7 +72,7 @@ public class PlayerFirewoodTests
         w.UseHearth(w.HearthRules! with { GatherUnitsPerDay = 4 }, w.Hearth);
         var offer = Assert.Single(PlayerService.Reach(w, "alan")!, o => o.Kind == "woods");
         long standing = w.Hearth!.City(npc.City.Value)!.StandingMilli;
-        Assert.True(service.Interact(w, "alan", "woods", offer.Id, "firewood").IsSuccess);
+        Assert.True(service.Interact(w, "alan", "woods", offer.Id, "gather_fuel").IsSuccess);
         long whole = npc.StepReadyAtMs - w.CurrentDate.TotalMilliseconds;
         for (long gone = 0; gone < whole / 2; gone += 600_000) arm.Clock.Tick(w, 600_000);
         Assert.True(service.Interrupt(w, "alan").IsSuccess);

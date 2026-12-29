@@ -10,7 +10,7 @@ const POSE_GESTURE := {"work": "work", "eat": "eat", "sleep": "rest", "socialize
 ## ação do motor -> o que o corpo está fazendo ("Cortando madeira") e o gesto em laço do rig procedural (`npc_actor.GESTURES`)
 const ACTIONS := {
 	"gather": {"doing": "Cortando madeira", "gesture": "chop", "stopped": "Parou de cortar madeira."},
-	"firewood": {"doing": "Catando lenha", "gesture": "reach", "stopped": "Parou de catar lenha."}, ## #1338: a lenha do fogo de casa
+	"gather_fuel": {"doing": "Catando lenha", "gesture": "reach", "stopped": "Parou de catar lenha."}, ## #1338: a lenha do fogo de casa
 	"work": {"doing": "Trabalhando", "gesture": "work", "stopped": "Parou de trabalhar."},
 	"drink": {"doing": "Bebendo", "gesture": "drink", "stopped": "Parou de beber."},
 	"sleep": {"doing": "Dormindo", "gesture": "rest", "stopped": "Parou de dormir."},

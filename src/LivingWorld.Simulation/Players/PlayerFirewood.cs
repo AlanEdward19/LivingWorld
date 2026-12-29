@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Players;
 /// funda. Vai nas mãos; guardada na despensa de casa, o fogo da noite a queima como a de qualquer família.</summary>
 internal static class PlayerFirewood
 {
-    public const string Kind = "woods", Verb = "firewood";
+    public const string Kind = "woods", Verb = "gather_fuel";
 
     /// <summary>Quanto se cata num dia de trabalho e o tempo de cada unidade; nulo se não dá agora (mundo sem a regra, mata vazia, mãos cheias, fome, mau tempo).</summary>
     internal static (long Units, long PerUnitMs)? Session(WorldState world, Npc npc, long? wanted)

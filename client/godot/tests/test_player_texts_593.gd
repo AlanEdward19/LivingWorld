@@ -12,7 +12,7 @@ const Designer := preload("res://Scenes/character_designer.gd")
 const BrainPanel := preload("res://Scenes/brain_panel.gd")
 
 ## Os prefixos de comando que o motor escreve antes do motivo (`"{Conflict} go: ..."`, `PlayerCommands`), como saem do servidor hoje.
-const COMMANDS := ["go", "use", "interact", "social", "visita", "candidatura", "fala", "carry", "goal", "gather", "firewood", "walk", "move", "aluguel",
+const COMMANDS := ["go", "use", "interact", "social", "visita", "candidatura", "fala", "carry", "goal", "gather", "gather_fuel", "walk", "move", "aluguel",
 	"strike", "start", "fila", "crop", "contas", "action", "interrupt", "jump", "trabalho", "loja", "altura", "ajuda", "dodge", "block"]
 
 

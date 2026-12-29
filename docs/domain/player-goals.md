@@ -50,9 +50,9 @@ Tecla **J** abre "Metas e diário"; a meta mais urgente fica numa linha discreta
   (`label` "Árvore", `fx`/`fy` = o tronco em células) só aparece a ≤ 1,5 m dele; o anel de mira realça o tronco.
 - **Duração**: uma sessão corta o que cabe numa jornada (`CrewHoursPerDay`) no ritmo por unidade dos NPCs (`WorkHaul.CutHours` da carga que o
   corpo aguenta, sem a viagem, que o jogador anda). Os ~67 h antigos eram o corte da carga cheia (20 un.) de uma vez, em horas de trabalho.
-- **Catar lenha** (#1338, `PlayerFirewood`): junto da mesma árvore, a oferta `woods`/`firewood` rende a lenha que aquece a casa (recurso 6; a madeira da obra é o
+- **Catar lenha** (#1338, `PlayerFirewood`): junto da mesma árvore, a oferta `woods`/`gather_fuel` rende a lenha que aquece a casa (recurso 6; a madeira da obra é o
   3), da mata comum da cidade, no ritmo, na fome e no tempo que valem para os vizinhos. Guardada na despensa, o fogo de casa a queima.
-- **`busy`** na pose de todo comando (aditivo, opcional): `action` (`gather`, `firewood`), `untilMs`, `totalMs`, `remainingMs`. A tarefa mora em
+- **`busy`** na pose de todo comando (aditivo, opcional): `action` (`gather`, `gather_fuel`), `untilMs`, `totalMs`, `remainingMs`. A tarefa mora em
   `Npc.BodyTask`; enquanto dura, `walk`/`gather` dão 409. Outras ações (beber, dormir, usar) são instantâneas no motor: só gesto.
 - **Interromper**: `POST /players/{id}/interrupt` e `{"command":"interrupt"}` no canal. A carga fica proporcional ao tempo cortado, para baixo,
   sem sorteio; 409 sem ação em andamento. Entra no registro (replay).

@@ -155,9 +155,9 @@ func test_the_interaction_menu_shows_only_what_the_engine_offers_and_sends_the_c
 		"resources": [{"resourceId": 3, "quantity": 2, "price": 0}]}], func(id: int) -> String: return "Madeira")
 	eq([woods[0].text, woods[0].verb, woods[0].resource], ["Árvore: Cortar madeira", "gather", 3], "coletar na mata, pelo recurso do motor")
 	# #1338: a lenha do fogo de casa é outra oferta, junto da mesma árvore
-	var twigs := PlayerHud.menu_entries([{"kind": "woods", "id": 5, "label": "Galhos secos", "verbs": ["firewood"], "x": 1, "y": 1,
+	var twigs := PlayerHud.menu_entries([{"kind": "woods", "id": 5, "label": "Galhos secos", "verbs": ["gather_fuel"], "x": 1, "y": 1,
 		"resources": [{"resourceId": 6, "quantity": 1, "price": 0}]}])
-	eq([twigs[0].text, twigs[0].verb], ["Galhos secos: Catar lenha", "firewood"], "catar lenha para casa")
+	eq([twigs[0].text, twigs[0].verb], ["Galhos secos: Catar lenha", "gather_fuel"], "catar lenha para casa")
 	hud.queue_free()
 
 
