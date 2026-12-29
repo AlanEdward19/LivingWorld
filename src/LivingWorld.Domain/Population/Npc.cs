@@ -565,11 +565,13 @@ public sealed class Npc
     }
 
     /// <summary>#61: 32 loci que contam de que povo ela vem (2 bits cada), guardados só por quem nasceu no mundo; do fundador, lidos da semente por
-    /// <c>LineageGenes.Of</c>. Ausente do snapshot quando 0.</summary>
+    /// <c>LineageGenes.Of</c>. 0 é valor de verdade: em quem nasceu (<see cref="GestationAtBirthDays"/> presente), genes todos do alelo 0; no fundador, "leia da
+    /// semente". Por isso o 0 fica fora do snapshot e volta igual, sem precisar de nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ulong LineageGenome { get; private set; }
 
-    /// <summary>#61: a linhagem que se separou a que ela pertence; 0 = a de todos (ausente do snapshot).</summary>
+    /// <summary>#61: a linhagem que se separou a que ela pertence. 0 é valor de verdade, a linhagem de todos, de onde as outras saíram: não quer dizer "sem
+    /// linhagem". Fica fora do snapshot e volta igual, sem precisar de nulo.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int Lineage { get; private set; }
 

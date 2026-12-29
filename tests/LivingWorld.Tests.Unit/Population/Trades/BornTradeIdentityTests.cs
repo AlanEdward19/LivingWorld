@@ -324,4 +324,101 @@ public class BornTradeIdentityTests
         Assert.Empty(world.TradeBook.Holders);
         Assert.False(TradeEmergenceSystem.KnownIn(world, smiths[0].City, trade.ProfessionId));
     }
+
+    // ---- quem procura, mede, olha e larga ----
+
+    /// <summary>Quem busca ferreiros na administração ou no criador de personagem acha também o ferreiro-lavrador; quem busca o nascido acha só ele.</summary>
+    [Fact]
+    public void Searching_for_a_trade_finds_who_practises_one_born_of_it()
+    {
+        var (world, smiths, trade) = Joined();
+        smiths[3].SwitchProfession(new ProfessionType(Forge));
+        HashSet<long> Admin(int id) => [.. LivingWorld.Simulation.Hosting.AdminSearch.Npcs(world, "profession", $"{id}").Value!.Select(h => h.Id)];
+        Assert.Superset(smiths.Select(s => s.Id.Value).ToHashSet(), Admin(Forge));
+        Assert.Equal(smiths.Take(3).Select(s => s.Id.Value).ToHashSet(), Admin(trade.ProfessionId));
+
+        var city = world.FindCity(smiths[0].City)!;
+        city.AbsorbPool(new LivingWorld.Domain.Cities.AggregatePopulationPool(60, 60 * 300, 60 * 70), world.ReserveNpcIdBlock(60));
+        List<int> Pool(int id) => [.. CharacterCreation.Candidates(world, city.Id, 0, new CharacterFilter(ProfessionId: id), 12).Value!.Candidates.Select(c => c.ProfessionId)];
+        Assert.Contains(trade.ProfessionId, Pool(Forge));
+        Assert.All(Pool(trade.ProfessionId), id => Assert.Equal(trade.ProfessionId, id));
+    }
+
+    /// <summary>A medida da família: o filho de ferreiro que virou ferreiro-lavrador seguiu o pai, e a parte que seguiria por acaso conta do mesmo jeito.</summary>
+    [Fact]
+    public void The_child_in_a_trade_born_of_the_fathers_counts_as_following()
+    {
+        (long Followed, double ByChance) Grown(Func<EmergentTrade, int> chosen)
+        {
+            var (world, smiths, trade) = Joined();
+            var father = smiths[0];
+            father.SwitchProfession(new ProfessionType(Forge));
+            var child = new Npc(world.NextNpcIdAndAdvance(), "Filho", Sex.Male, world.CurrentDate.AddYears(-12), father.Culture, father.CurrentLocation, null, father.Id,
+                father.Household, 100, father.Personality, ProfessionType.None, father.CurrentLocation, city: father.City);
+            world.AddNpc(child);
+            world.FindHousehold(father.Household!.Value)!.AddMember(child.Id);
+            var tally = new LivingWorld.Simulation.Observation.FamilyLifeTally(world);
+            tally.SampleMonth();
+            child.SwitchProfession(new ProfessionType(chosen(trade)));
+            world.CurrentDate = world.CurrentDate.AddYears(13);
+            tally.SampleMonth();
+            return (tally.Followed, tally.FollowByChance);
+        }
+        var (same, born, other) = (Grown(_ => Forge), Grown(t => t.ProfessionId), Grown(_ => Farm));
+        Assert.Equal(other.Followed + 1, born.Followed);
+        Assert.Equal(same.Followed, born.Followed);
+        Assert.Equal(same.ByChance, born.ByChance, 9);
+    }
+
+    /// <summary>Ver o ferreiro-lavrador trabalhar ensina o mesmo que ele ensinaria como mestre: a forja a quem não é do ofício, a nova a quem já a exerce.</summary>
+    [Fact]
+    public void Watching_the_master_teaches_the_same_skill_as_being_taught_by_him()
+    {
+        (double Smithing, double Joined) Learn(bool mentor, bool ofTheTrade)
+        {
+            var (world, smiths, trade) = Joined();
+            var (master, pupil) = (smiths[0], smiths[1]);
+            long now = world.CurrentDate.TotalHours;
+            foreach (var npc in world.Npcs.Where(n => n.IsAlive)) npc.SetCurrentAction(ActionType.Idle, now);
+            master.SetCurrentAction(ActionType.Work, now);
+            pupil.MoveTo(master.CurrentLocation, now);
+            if (!ofTheTrade) pupil.SwitchProfession(new ProfessionType(Farm));
+            world.FindWorkplace(pupil.Employer!.Value)!.Fire(pupil.Id);
+            pupil.Fire();
+            Set(pupil, Smithing, 10);
+            Set(pupil, trade.SkillId, 10);
+            if (mentor) pupil.AssignMentor(master.Id); else pupil.ClearMentor();
+            new SkillTeachingSystem(ScenarioRunner.DefaultSkillsRules, ScenarioRunner.DefaultLifeStageRules).Tick(world, Ctx(world));
+            return (pupil.Skills.Get(new(Smithing)) - 10, pupil.Skills.Get(new(trade.SkillId)) - 10);
+        }
+        foreach (bool mentor in new[] { true, false })
+        {
+            var (outsider, insider) = (Learn(mentor, ofTheTrade: false), Learn(mentor, ofTheTrade: true));
+            Assert.True(outsider.Smithing > 0 && outsider.Joined <= 0, $"mestre {mentor}: {outsider}");
+            Assert.True(insider.Joined > 0 && insider.Smithing <= 0, $"mestre {mentor}: {insider}");
+        }
+    }
+
+    /// <summary>O jogador recusou e largou o corpo: a vida só volta a decidir por ele depois dos dias de silêncio da recusa.</summary>
+    [Fact]
+    public void The_body_the_player_left_keeps_the_refusal_for_the_quiet_days()
+    {
+        var (world, _, smiths) = TradeEmergenceTests.Village(5);
+        var me = Drive(smiths[0]);
+        TradeEmergenceTests.Months(world, 6);
+        var trade = Assert.Single(world.TradeBook!.Trades);
+        var offer = world.LifeOffers!.Open.Single(o => o.To == me.Id.Value && o.Kind == LifeOfferActs.NewTrade);
+        Assert.True(LifeOffers.Answer(world, Ctx(world), me, offer.Id, LifeOffers.DeclineVerb).IsSuccess);
+        long until = world.CurrentDate.TotalHours + (long)LifeOffers.RulesOf(world).QuietDays * world.Calendar.HoursPerDay;
+        me.ReleaseController();
+        Assert.Null(me.ControllerId);
+        while (true)
+        {
+            TradeEmergenceTests.Months(world, 1);
+            if (world.CurrentDate.TotalHours >= until) break;
+            Assert.Equal(Forge, me.Profession.Id);
+        }
+        TradeEmergenceTests.Months(world, 1);
+        Assert.Equal(trade.ProfessionId, me.Profession.Id);
+    }
 }

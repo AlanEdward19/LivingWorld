@@ -245,7 +245,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     private SkillType? SourceOf(WorldState world, Npc npc) =>
         TradeWork.RootOf(world, npc.Profession.Id) is var root && root != npc.Profession.Id && _rules.SkillByProfession.TryGetValue(root, out var source) ? source : null;
 
-    /// <summary>O que <paramref name="master"/> ensina a este aprendiz: a habilidade do ofício dele. #96: se o ofício dele nasceu de outro, a nova é para quem já a
+    /// <summary>O que <paramref name="master"/> ensina a este aprendiz, ou a quem o vê trabalhar: a habilidade do ofício dele. #96: se o ofício dele nasceu de outro, a nova é para quem já a
     /// exerce ou a escolheu; os demais aprendem com ele o ofício de origem.</summary>
     private SkillType? TaughtBy(WorldState world, Npc master, Npc apprentice)
     {
@@ -327,7 +327,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         }
 
         if (observed is null) return;
-        if (!_rules.SkillByProfession.TryGetValue(observed.Profession.Id, out var skillType)) return;
+        if (TaughtBy(world, observed, observer) is not { } skillType) return; // #96: a mesma habilidade que ele lhe ensinaria como mestre
 
         // Vendo, só se aprende o que o outro sabe: a curva tem teto na habilidade do observado.
         double known = Math.Min(observed.Skills.Get(skillType), _rules.Cap);

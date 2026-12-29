@@ -174,7 +174,8 @@ public sealed class TradeEmergenceSystem(SkillsRules skillsRules) : ISimulationS
         {
             if (book.FindKey(p.Key) is not { } trade || world.FindNpc(new NpcId(p.Npc)) is not { } npc || !CanTakeUp(world, rules, skills, book, p, trade, npc)) continue;
             if (npc.ControllerId is not null) LivingWorld.Simulation.Players.LifeOfferActs.AskTrade(world, npc, trade);
-            else TakeUp(world, ctx, rules, skills, trade, npc);
+            else if (!LivingWorld.Simulation.Players.LifeOffers.Declined(world, npc, LivingWorld.Simulation.Players.LifeOfferActs.NewTrade, subject: trade.ProfessionId))
+                TakeUp(world, ctx, rules, skills, trade, npc); // o corpo que o jogador largou respeita a recusa dele pelos dias de sempre
         }
     }
 

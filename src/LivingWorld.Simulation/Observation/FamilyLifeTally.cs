@@ -4,6 +4,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Population.Trades;
 
 namespace LivingWorld.Simulation.Observation;
 
@@ -203,7 +204,8 @@ public sealed class FamilyLifeTally(WorldState world)
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
             if (npc.Profession == ProfessionType.None || npc.AgeYears(now) <= childMax) continue;
-            _professionShare[npc.Profession.Id] = _professionShare.GetValueOrDefault(npc.Profession.Id) + 1;
+            int trade = TradeWork.RootOf(world, npc.Profession.Id);
+            _professionShare[trade] = _professionShare.GetValueOrDefault(trade) + 1;
         }
         foreach (var npc in world.AliveNpcIndex.Alive)
         {
@@ -266,10 +268,12 @@ public sealed class FamilyLifeTally(WorldState world)
     {
         if (adult.Profession == ProfessionType.None) return;
         double pressure = adult.Vocation?.Pressure ?? house.Pressure;
-        bool followed = adult.Profession.Id == house.Profession;
+        // #96: o ofício que nasceu do ofício da casa ainda é ele: o ferreiro-lavrador filho de ferreiro seguiu o pai, e vice-versa; a parte por acaso conta igual
+        int ofTheHouse = TradeWork.RootOf(world, house.Profession);
+        bool followed = TradeWork.Practises(world, adult, ofTheHouse);
         FollowCompared++;
         if (followed) Followed++;
-        FollowByChance += _professionShare.GetValueOrDefault(house.Profession) / Math.Max(1.0, _professionShare.Values.Sum());
+        FollowByChance += _professionShare.GetValueOrDefault(ofTheHouse) / Math.Max(1.0, _professionShare.Values.Sum());
         if (pressure >= HighPressureCut) { HighPressureCompared++; if (followed) HighPressureFollowed++; }
         else { LowPressureCompared++; if (followed) LowPressureFollowed++; }
     }

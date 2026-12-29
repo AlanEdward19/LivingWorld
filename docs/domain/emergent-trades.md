@@ -32,10 +32,10 @@ Uma vez por mês, só com o bloco no cenário:
 **De quem ele nasce.** A junção num lugar nasce do ofício da maioria de quem a praticou (no empate, o de menor id): dali vêm o salário, o perfil de
 vocação e a habilidade que o dia de trabalho continua a ensinar. Ninguém troca de ofício para ganhar menos, a não ser que o novo combine tanto mais com ele
 que valha a pena (a conta com que se escolhe um emprego). Preso não troca de ofício: solto, se ainda o pratica, sim. A quem um jogador conduz, a vida
-[propõe](player-choices.md).
+[propõe](player-choices.md); a recusa vale pelos dias de silêncio mesmo que o jogador largue o corpo.
 
 **Quem o exerce ainda é do ofício de origem.** O ferreiro que juntou a lavoura à forja segue ferreiro onde o mundo pergunta por ferreiros: guilda e
-sucessão, guarda, oficina própria, objeto reservado, ofício leve do idoso, jornada, conhecidos e ensino. A pergunta é uma só (`TradeWork.Practises`). Se a época
+sucessão, guarda, oficina própria, objeto reservado, ofício leve do idoso, jornada, conhecidos, ensino e as buscas por ofício. Quem o vê trabalhar aprende o mesmo que aprenderia com ele como mestre. A pergunta é uma só (`TradeWork.Practises`). Se a época
 funde ou divide o ofício de origem, o nascido passa a ser do que ficou. Quem o exerce em cada cidade é contado uma vez por mês (`TradeBook.Holders`).
 
 Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jornada de quem tem o ofício da obra é paga pelo que rende a mais, e a pesca se

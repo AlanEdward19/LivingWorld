@@ -36,7 +36,11 @@ internal static class TradeWork
     /// <summary>A pessoa exerce o ofício <paramref name="profession"/>, ou um que nasceu dele (o ferreiro que juntou a lavoura à forja é ferreiro): a pergunta de
     /// quem quer saber do ofício dela (guilda, guarda, ensino, oficina, objeto, jornada). Sem ofício nascido, é o id e mais nada.</summary>
     public static bool Practises(WorldState world, Npc npc, int profession) =>
-        npc.Profession.Id == profession || (world.TradeBook is { Trades.Count: > 0 } && RootOf(world, npc.Profession.Id) == profession);
+        Practises(world, npc.Profession.Id, profession);
+
+    /// <summary>A mesma pergunta para quem ainda não é uma pessoa do mundo (o morador do agregado): <paramref name="held"/> é o ofício que ele tem.</summary>
+    public static bool Practises(WorldState world, int held, int profession) =>
+        held == profession || (world.TradeBook is { Trades.Count: > 0 } && RootOf(world, held) == profession);
 
     /// <summary>O ofício de que <paramref name="profession"/> nasceu, ou ele mesmo se não nasceu de nenhum.</summary>
     public static int RootOf(WorldState world, int profession) =>
