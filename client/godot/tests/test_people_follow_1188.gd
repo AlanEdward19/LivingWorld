@@ -95,7 +95,10 @@ func test_nobody_big_on_screen_waits_and_the_chosen_never_do() -> void:
 			for fps in [60.0, 75.0, 104.0, 144.0]: # parado: nunca menos de 60 poses num segundo, a qualquer FPS
 				check(_poses_in_a_second(actor, fps) >= 60, "a %.1f unidades (%.3f da tela), a %d FPS: %d poses por segundo" % [far, frac, fps, _poses_in_a_second(actor, fps)])
 			actor.routed = true; actor.stepping = true
-			check(actor.skin.pace() == 0, "andando, todo quadro: o pé no chão não escorrega")
+			if frac >= PersonSkin.STRIDE_FRAC:
+				check(actor.skin.pace() == 0, "andando de perto, todo quadro: o pé no chão não escorrega")
+			else:
+				check(_poses_in_a_second(actor, 104.0) >= 60, "andando a %.1f unidades: 60 ou mais" % far)
 			actor.routed = false; actor.stepping = false
 		actor.skin._posed = -1000
 		actor.skin.follow()

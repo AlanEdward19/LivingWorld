@@ -287,7 +287,7 @@ func test_the_doll_does_not_pose_when_the_body_would_not_draw_it() -> void:
 	actor.advance(0.02)
 	var now: int = skin._posed
 	check(skin.waits(now + 1) and not skin.waits(now + 16), "de perto e parado: a cada 16 ms")
-	actor.routed = true; actor.stepping = true
+	actor.routed = true; actor.stepping = true; skin._seen_frac = 0.5
 	check(not skin.waits(now + 1), "de perto e andando: toda pose")
 	actor.routed = false; actor.stepping = false
 	skin._pace = 33

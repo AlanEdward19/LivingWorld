@@ -306,11 +306,12 @@ static func pace_for(frac: float) -> int:
 func pace() -> int:
 	if a.driven or a.is_self or a._selected or a.loose != null:
 		return 0
-	return STILL_PACE if _pace == 0 and a.power == null and not a.is_moving() else _pace
+	return STILL_PACE if _pace == 0 and a.power == null and (_seen_frac < STRIDE_FRAC or not a.is_moving()) else _pace
 
 
-## Quem ocupa a tela mas não sai do lugar: 62 poses por segundo, contadas pelo relógio e não por quadros (a 60 FPS ou menos, todo quadro). Quem
-## anda posa em todo quadro: o pé no chão escorregaria com o corpo.
+## Quem ocupa a tela: 62 poses por segundo, contadas pelo relógio e não por quadros (a 60 FPS ou menos, todo quadro). De perto, quem anda posa em
+## todo quadro: entre uma pose e outra o pé no chão corre com o corpo, 1 a 2 cm, que abaixo de `STRIDE_FRAC` não chegam a 2 pixels em 1080p.
+const STRIDE_FRAC := 0.2
 const STILL_PACE := 16
 
 ## De quando se conta a próxima vez de quem posou em `tick`: a sobra desta espera vale para a outra.
