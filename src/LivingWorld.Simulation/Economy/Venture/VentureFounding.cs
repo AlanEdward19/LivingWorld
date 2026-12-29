@@ -157,7 +157,8 @@ internal static class VentureFounding
         founder.Fire();
         workplace.Hire(founder.Id);
         founder.Hire(workplace.Id);
-        founder.ChangeTrade(profession, ctx.CurrentTick); // #449: quem abre oficina de outro ofício vira ex- do de antes
+        if (!LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, founder, profession.Id)) // #96: quem juntou outra habilidade a este ofício abre a oficina com o que é
+            founder.ChangeTrade(profession, ctx.CurrentTick); // #449: quem abre oficina de outro ofício vira ex- do de antes
         founder.MarkJobChange(ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
         if (work.Loan > 0 && world.CreditOn && world.CreditBook.Loans.FirstOrDefault(l => l.Id == work.Loan) is { } loan) loan.Workplace = workplace.Id.Value;
@@ -334,7 +335,7 @@ internal static class VentureFounding
         founder.Fire();
         workplace.Hire(founder.Id);
         founder.Hire(workplace.Id);
-        founder.ChangeTrade(trade.Profession, ctx.CurrentTick); // #449
+        if (!LivingWorld.Simulation.Population.Trades.TradeWork.Practises(world, founder, trade.Profession.Id)) founder.ChangeTrade(trade.Profession, ctx.CurrentTick); // #449, #96
         founder.MarkJobChange(ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.Hired, $"{founder.Id.Value}|{workplace.Id.Value}", sourceSystem: VentureSystem.SystemName);
     }

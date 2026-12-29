@@ -351,6 +351,35 @@ public sealed partial class InventionLedger
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<int>? HaulDesigns { get; set; }
 
+    /// <summary>#61: os designs que são variação de outro (ordenados por id). Nulo sem o bloco <c>Novelty</c> ou enquanto nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<DesignVariation>? Variations { get; set; }
+
+    internal bool IsVariation(int designId) => VariationIndex(designId) >= 0;
+
+    /// <summary>A primeira invenção da linhagem deste design: ele mesmo, se não é variação.</summary>
+    public int RootOf(int designId) => VariationIndex(designId) is >= 0 and var i ? Variations![i].RootId : designId;
+
+    internal void MarkVariation(DesignVariation variation)
+    {
+        int i = VariationIndex(variation.DesignId);
+        if (i >= 0) return;
+        (Variations ??= []).Insert(~i, variation);
+        Version++;
+    }
+
+    private int VariationIndex(int designId)
+    {
+        int lo = 0, hi = (Variations?.Count ?? 0) - 1;
+        while (lo <= hi)
+        {
+            int mid = (lo + hi) >> 1, at = Variations![mid].DesignId;
+            if (at == designId) return mid;
+            if (at < designId) lo = mid + 1; else hi = mid - 1;
+        }
+        return ~lo;
+    }
+
     private Dictionary<int, Design>? _designById;
     private Dictionary<long, Craft>? _bestCraftByHousehold;
     private Dictionary<long, int>? _listingsByMarket;
@@ -1143,6 +1172,8 @@ public sealed class InventionTally
     public double WaterRouteHours;
     public long WaterTrips, WaterTripsHome, WaterUnitsHome, DrankAtSource, WaterTripsByThirst, WaterTripsByEmployed;
     public long WaterAidGiven, WaterAidUnits;
+    /// <summary>#1262: pedidos de ajuda das casas em aperto (água, comida ou moeda), atendidos ou não: o que falta para dizer quantos ficam sem resposta.</summary>
+    public long AidAsked;
     // #196: horas de gente na bancada, protótipos largados (morte, mudança, meses sem hora) e quem viu a peça sendo feita
     public long BenchHours, BenchesAbandoned, BenchSightings;
     // #179: saídas de casa por meio (carro à mão, animal de carga, carro com animal), g × km levados com um meio, frete, rebanho e conserto

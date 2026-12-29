@@ -5,10 +5,11 @@ namespace LivingWorld.Workers;
 
 /// <summary>Modo CLI <c>demography-report &lt;seed-inicial&gt; &lt;seeds&gt; &lt;anos&gt; &lt;aquecimento&gt;</c> (AD-130): roda o cenário
 /// padrão de código (<see cref="ScenarioRunner.Create"/>) em seeds consecutivas, em paralelo, e imprime natalidade,
-/// mortalidade, 1q0, e0, intervalo entre partos, razão de sexo e calendário dos nascimentos.</summary>
+/// mortalidade, 1q0, e0, intervalo entre partos, razão de sexo e calendário dos nascimentos. #162: com <c>&lt;cenario.json&gt; [pacote.json...]</c>
+/// no fim, a mesma medida no mundo do cenário (as regras saem dele, não dos interruptores).</summary>
 public static class DemographyReportCommand
 {
-    public static int Run(ulong firstSeed, int seeds, int years, int warmupYears)
+    public static int Run(ulong firstSeed, int seeds, int years, int warmupYears, string? scenarioJson = null)
     {
         var runs = new DemographyReport.SeedResult[seeds];
         // AD-142: LW_BRAIN=1 liga o cérebro; LW_BRAIN_BASE_FLOOR=n muda o piso do grupo base (variante do experimento)
@@ -31,6 +32,7 @@ public static class DemographyReportCommand
             naturalWaterRules: CityLayoutSwitch.NaturalWaterRules(), // AD-185
             presenceRules: PresenceSwitch.Rules(), // #68
             dearthRules: DearthSwitch.Rules(), // #191
+            create: scenarioJson is null ? null : ScenarioSource.World(scenarioJson, firstSeed + (ulong)i),
             observe: powers is null ? null : world => { powerTallies[i] = new PowerGeneticsReport.Tally(world); return null; },
             afterMonth: powers is null ? null : (_, m) => powerTallies[i]!.SampleMonth(m)));
         Console.Write(DemographyReport.Summarize(runs, years, warmupYears, ScenarioRunner.DefaultCalendar.HoursPerYear));

@@ -41,6 +41,7 @@ public sealed class EmigrationSystem : ISimulationSystem
         {
             bool wants = LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Move); // #148
             if (!MayLeave(world, rules, npc, now, wants)) continue;
+            if (!wants && LivingWorld.Simulation.Population.Trades.TradeWork.Sustains(world, npc)) continue; // #96: vive da obra ou da pesca daqui
             if (npc.ControllerId is not null) // #923, #955: ir embora é de quem conduz: se há trabalho para ele noutra cidade, é uma proposta
             {
                 vacancies ??= VacancyIndex.BuildForTick(world);

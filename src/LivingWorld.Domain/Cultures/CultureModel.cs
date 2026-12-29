@@ -240,6 +240,7 @@ public sealed class CultureModel
             (nameof(r.DissonanceWeight), r.DissonanceWeight), (nameof(r.DissonanceLeavePerYear), r.DissonanceLeavePerYear), (nameof(r.ContactRangeHours), r.ContactRangeHours),
         })
             if (!(value >= 0)) return $"{name}: deve ser >= 0";
+        if (r.Ideologies?.Validate(r.Axes.Count) is { } ideology) return $"Ideologies.{ideology}";
         if (r.SplitYears < 1) return "SplitYears: deve ser >= 1";
         if (r.SplitMinResidents < 1) return "SplitMinResidents: deve ser >= 1";
         return null;
