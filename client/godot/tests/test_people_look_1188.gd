@@ -193,3 +193,22 @@ func test_a_child_has_no_adult_features() -> void:
 		var t: Dictionary = Form.of({"age": age, "face": face}).traits
 		for key in ["nose_l", "nose_out", "nose_hump", "jaw", "chin", "cheek", "brow", "long"]:
 			check(float(t.get(key, 0.0)) < float(grown[key]) * 0.5, "aos %d anos o traço %s ainda não é de adulto (%.2f)" % [age, key, float(t.get(key, 0.0))])
+
+
+## Os níveis que a placa escolhe sozinha trazem a pessoa inteira: com um só do cinto, a isométrica desenhava um cinto no ar.
+func test_what_the_card_swaps_in_is_the_whole_person() -> void:
+	for data in [{"age": 30}, {"sex": "Female", "age": 30}, {"age": 60, "beard": 1.0, "wear": {"hat": "straw", "apron": true}}, {"age": 8}]:
+		for level in 4:
+			var b: Dictionary = _built(data, level).body
+			var parts := func(ix: PackedInt32Array) -> Dictionary:
+				var out := {}
+				for i in ix:
+					out[_part(b, i)] = true
+				return out
+			var full: Dictionary = parts.call(b.tris[0])
+			for k in [1, 2]:
+				if b.tris[k].is_empty():
+					continue
+				var got: Dictionary = parts.call(b.tris[k])
+				for what in [1, TOP, HAIR]:
+					check(got.has(what) or not full.has(what), "nível %d, troca %d: a peça %d está nela (%s)" % [level, k, what, data])

@@ -87,7 +87,7 @@ def leg_weights(W, b, p, t, wide, shin=1.):
         W[:, B['shin' + S]] += t * m * k
 
 
-def soft_armpit(W, p, t, b, turns=30):
+def soft_armpit(W, p, t, b, turns=85):
     """na axila o peso passa do tronco ao braço aos poucos, ao longo do pano: com o braço à frente ele estica, sem rasgar em dentes"""
     e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0)
     a = np.stack([np.abs(p[:, 0]), p[:, 1], p[:, 2]], -1)
@@ -134,7 +134,7 @@ class Skin(Part):
             for r, k in ((i - 1, .35), (i, .6), (i + 1, .6), (i + 2, .5), (i + 3, .3)): A[r] = A[r] * (1 - k) + (A[r - 1] + A[r + 1]) * .5 * k
         # alisar puxa para dentro e o crânio ficava em ponta: os pontos voltam para a superfície da cabeça
         z = A[i - 1:i + 5].reshape(-1, 3)
-        for _ in range(3): z = z - (h.f(z) * .85)[:, None] * grad(h.f, z)
+        for _ in range(3): z = z - ((h.f(z) + .006) * .85)[:, None] * grad(h.f, z)
         A[i - 1:i + 5] = z.reshape(A[i - 1:i + 5].shape)
         return h, A
     def build(q):

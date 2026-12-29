@@ -100,6 +100,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var torso := maxf(tall - head - leg, tall * 0.18)
 	var wide := tall / 1.72 * (1.0 + 0.05 * child + 0.22 * baby) * float(sp.get("girth", 1.0))
 	wide *= pow(1.72 / maxf(tall, 0.3), 0.25) if age >= 15.0 else 1.0 # quem é alto não é mais largo na mesma conta
+	wide *= 1.0 + (0.085 * off(b, "frame") + 0.045 * maxf(fat, 0.0) - 0.075 * thin - (0.0 if female else 0.03)) * (1.0 - young) # o porte alcança o corpo todo, ombro e quadril
 	var arm := tall / 1.72 * (1.0 - 0.03 * child - 0.10 * baby) * float(sp.get("arm", 1.0))
 	var size := {"tall": tall, "head": head / 0.232, "leg": leg / 0.915, "torso": torso / 0.573, "wide": wide, "arm": arm,
 		"neck": 1.0 - 0.45 * baby - 0.10 * child, "limb": wide * lerpf(1.0, 0.97, child), "hand": tall / 1.72 * float(sp.get("hand", 1.0)) * (1.0 + 0.02 * young), "foot": tall / 1.72 * float(sp.get("foot", 1.0)) * (1.0 + 0.06 * child)}

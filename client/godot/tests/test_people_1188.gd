@@ -147,9 +147,9 @@ func test_the_hand_stays_inside_the_sleeve_on_every_mesh() -> void:
 
 func test_far_people_use_lighter_meshes_without_flicker() -> void:
 	var Skin := load("res://Scenes/people/person_skin.gd")
-	check(Skin.level_for(0.6, -1) == 0 and Skin.level_for(0.15, 0) == 1 and Skin.level_for(0.09, 1) == 2 and Skin.level_for(0.03, 1) == 3, "grande na tela a cheia, depois a média, pequena a leve e muito pequena a mínima")
+	check(Skin.level_for(0.6, -1) == 0 and Skin.level_for(0.17, 0) == 1 and Skin.level_for(0.09, 1) == 2 and Skin.level_for(0.03, 1) == 3, "grande na tela a cheia, depois a média, pequena a leve e muito pequena a mínima")
 	check(Skin.level_for(0.4, 0) == 0 and Skin.level_for(0.4, 1) == 1, "na divisa fica com a que tem")
-	check(Skin.level_for(0.13, 1) == 1 and Skin.level_for(0.13, 2) == 2, "na outra divisa também")
+	check(Skin.level_for(0.15, 1) == 1 and Skin.level_for(0.15, 2) == 2, "na outra divisa também")
 	check(Skin.level_for(0.07, 2) == 2 and Skin.level_for(0.07, 3) == 3 and Skin.level_for(0.1, 3) == 2, "e na última")
 	Mold.load_once()
 	var sizes := range(4).map(func(l): return Mesh_.build(Form.of({"sex": "Female", "age": 30, "cut": "long", "wear": {"top": "dress"}}), l).body.p.size())

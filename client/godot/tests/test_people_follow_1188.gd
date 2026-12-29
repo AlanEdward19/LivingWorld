@@ -167,6 +167,7 @@ func test_the_isometric_view_keeps_the_good_mesh_for_who_is_on_screen() -> void:
 	var right := cam.global_basis.x
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, Vector3.ZERO, 1.0, aspect), -1) <= 1, "no meio da tela")
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 2.4, 1.0, aspect), -1) <= 1, "na beira da tela")
+	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 9.0, 1.0, aspect), -1) >= 2, "a três telas dela, uma leve")
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 30.0, 1.0, aspect), -1) == 3, "longe dela, a mínima")
 	cam.free()
 

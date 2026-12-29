@@ -94,7 +94,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 				an[v] += dn[i] * k
 		var col: PackedColorArray = m.col.slice(0, count)
 		var ix := [m.tris[0], m.tris[1], m.tris[2]]
-		if level > 0:
+		if p_level > 0: # um nível só: se uma peça levasse os seus, a placa trocava a pessoa inteira por ela (sobrava o cinto no ar)
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
 		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("top_"):
@@ -163,7 +163,7 @@ static func _snug(a: PackedVector3Array, cloth: PackedVector3Array, ix: PackedIn
 		if shift[k] == -INF:
 			shift[k] = 0.0
 	for k in TURNS: # uma dobra do pano num setor só não quebra a tira: ela passa por cima
-		shift[k] = maxf(shift[k], (shift[k - 1] + shift[(k + 1) % TURNS]) * 0.5)
+		shift[k] = maxf(shift[k], (shift[k - 1] + shift[(k + 1) % TURNS]) * 0.5 - 0.003)
 	for i in a.size():
 		var by := _between(shift, at, _turn_of(a[i])) + out
 		var way := Vector2(a[i].x, a[i].z + 0.012).normalized() * by

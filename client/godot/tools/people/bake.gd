@@ -3,7 +3,7 @@ extends SceneTree
 ## níveis de detalhe sobre os mesmos vértices. Uso: godot --headless --path client/godot -s res://tools/people/bake.gd -- <pasta crua> <saída>
 const LEVELS := 4
 ## triângulos por peça: perto, médio e longe (médio e longe usam só parte dos vértices)
-const KEEP := {"head": [4700, 1600, 330], "eyes": [168, 48, 0], "teeth": [16, 0, 0], "ears": [420, 110, 24], "hands": [1100, 800, 70], "arms": [480, 180, 60],
+const KEEP := {"head": [4700, 1300, 330], "eyes": [168, 48, 0], "teeth": [16, 0, 0], "ears": [420, 110, 24], "hands": [1100, 560, 70], "arms": [480, 180, 60],
 	"top_tunic": [2700, 820, 230], "top_dress": [3000, 860, 230], "top_tee": [1800, 560, 160], "top_shirt": [2500, 760, 210], "top_smock": [2300, 700, 200],
 	"trim": [700, 0, 0], "belt": [352, 120, 0], "pants": [1300, 420, 130], "boots": [900, 260, 80], "shoes": [700, 200, 60], "boot_top": [290, 0, 0], "apron": [600, 130, 50], "hat": [600, 180, 80], "hair": [99999, 0, 0], "beard": [99999, 0, 0]}
 ## vértices por peça onde tirar triângulos não basta (peças de muitos pedaços pequenos): médio, longe e muito longe (0: como em KEEP)
