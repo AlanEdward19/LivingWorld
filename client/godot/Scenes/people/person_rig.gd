@@ -130,9 +130,29 @@ func apply(with_face := true) -> void:
 		var up: int = PARENT[i]
 		turn[i] = turn[up] * rot[i]
 		at[i] = at[up] + turn[up] * _off[i]
-	for i in JAW:
-		if coarse and SMALL[i]:
-			continue
+	_send(with_face)
+
+
+const ENDS: Array[int] = [HAND_L, HAND_R, FOOT_L, FOOT_R]
+const LARGE: Array[int] = [PELVIS, WAIST, CHEST, NECK, HEAD, CLAV_L, CLAV_R, ARM_L, FORE_L, HAND_L, ARM_R, FORE_R, HAND_R, THIGH_L, SHIN_L, FOOT_L, THIGH_R, SHIN_R, FOOT_R]
+
+static var ALL: Array[int] = Array(range(JAW), TYPE_INT, "", null)
+
+## Como `apply`, com o tronco e os quatro membros já no lugar (`trunk` e `reach`): só faltam a mão, o pé e os dedos.
+func finish(with_face := true) -> void:
+	for i in ENDS:
+		turn[i] = turn[i - 1] * rot[i]
+	if not coarse:
+		for hand: int in [HAND_L, HAND_R]:
+			for i in range(hand + 1, hand + 4):
+				var up: int = PARENT[i]
+				turn[i] = turn[up] * rot[i]
+				at[i] = at[up] + turn[up] * _off[i]
+	_send(with_face)
+
+
+func _send(with_face: bool) -> void:
+	for i: int in LARGE if coarse else ALL:
 		RenderingServer.skeleton_bone_set_transform(_skel, i, Transform3D(turn[i], at[i]) * _fit[i])
 	if with_face and not coarse:
 		var now := [face.blink, face.jaw, face.smile, face.brow, face.frown, face.get("sad", 0.0), face.gaze]

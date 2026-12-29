@@ -93,7 +93,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 				a[v] += dp[i] * k
 				an[v] += dn[i] * k
 		var col: PackedColorArray = m.col.slice(0, count)
-		var ix := [m.tris[0], m.tris[1], m.tris[2]]
+		var ix := [m.tris[0], m.tris[1], PackedInt32Array()] # a cheia só se usa de perto: a de longe nunca entraria no lugar dela
 		if p_level > 0: # um nível só: se uma peça levasse os seus, a placa trocava a pessoa inteira por ela (sobrava o cinto no ar)
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
 		_tailor(form, j, String(name), a, an, col, ix, level)
@@ -577,6 +577,8 @@ static func _lost(form: Dictionary, limb: String, side: float) -> float:
 
 
 ## O corpo, a roupa e o cabelo num desenho só.
+static var packed := 0 ## Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES: posição, normal e UV em 16 bits, um quinto a menos por ponto
+
 static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	for pair in [[built.body, body_mat]]:
@@ -590,6 +592,6 @@ static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 		var lods := {}
 		if s.tris[1].size() > 0: lods[ERR[0]] = s.tris[1]
 		if s.tris[2].size() > 0: lods[ERR[1]] = s.tris[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods, packed)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, pair[1])
 	return mesh

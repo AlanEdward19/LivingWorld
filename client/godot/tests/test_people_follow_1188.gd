@@ -606,15 +606,47 @@ func test_who_is_not_seen_gives_back_the_full_mesh() -> void:
 	for i in 300:
 		if actor.skin._job < 0: break
 		await tree.process_frame
-	eq(actor.skin.level, PersonSkin.HIDDEN_LEVEL, "escondida, a leve")
+	eq(actor.skin.level, PersonSkin.HIDDEN_LEVEL, "escondida, a média")
 	check(actor.skin.fig.mesh_node.mesh != null, "e continua com corpo")
 	actor.visible = true
 	for i in 300:
 		actor.advance(0.02)
+		check(actor.skin.visible and actor.skin.level <= 1, "ao sair, em nenhum quadro a malha de longe nem o boneco (nível %d)" % actor.skin.level)
 		if actor.skin.level == 0 and actor.skin._job < 0: break
 		await tree.process_frame
 	eq(actor.skin.level, 0, "à vista, a cheia de novo")
 	cam.look_at(Vector3(0, 0.9, 9.0))
 	check(PersonSkin.level_for(PoseLod.size_frac(cam, actor.global_position, 1.0, 16.0 / 9.0), 0) == 1, "atrás da câmera, a média")
+	for turn in 12: # a câmera vira depressa, de costas até de frente
+		cam.rotate_y(PI / 12.0)
+		actor.advance(0.02)
+		await tree.process_frame
+		check(actor.skin.visible and actor.skin.level <= 1, "virando depressa, no pior caso a média (nível %d)" % actor.skin.level)
 	actor.free()
 	cam.free()
+
+
+## A conta curta dos ossos (tronco e membros já no lugar) dá o mesmo corpo que a inteira, parado, andando, com peça na mão e de longe.
+func test_the_short_way_puts_every_bone_where_the_long_one_does() -> void:
+	for level in [0, 2]:
+		for walks in [false, true]:
+			var actor := _actor()
+			actor.skin.refit(level, true)
+			_hoe(actor)
+			if walks:
+				actor.routed = true; actor.stepping = true
+			for i in 30:
+				if walks: actor.position.x += 0.03
+				actor.advance(0.03)
+			var r = actor.skin.fig.rig
+			actor.skin._posed = -1000
+			actor.skin.follow()
+			var at: PackedVector3Array = r.at.duplicate()
+			var turn: Array = r.turn.duplicate()
+			r.apply(true)
+			var off := 0.0
+			for i in r.JAW:
+				if r.coarse and r.SMALL[i]: continue
+				off = maxf(off, at[i].distance_to(r.at[i]) + (turn[i].x - r.turn[i].x).length() + (turn[i].y - r.turn[i].y).length())
+			check(off < 0.002, "nível %d, andando %s: %.4f" % [level, walks, off])
+			actor.free()

@@ -67,7 +67,7 @@ func screen_frac(at: Vector3, scale_y: float) -> float:
 ## #1188: o mesmo tamanho na tela, para a malha do corpo, também de quem está fora dela (`screen_frac` dá zero): em perspectiva, o que teria de
 ## frente àquela distância, sem passar de `UNSEEN` (a malha cheia é de quem se vê); na isométrica, cai com o cubo do quanto ela teria de abrir (no
 ## zoom máximo a cidade inteira pedia a malha de perto).
-const UNSEEN := 0.39
+const UNSEEN := 0.43
 static func size_frac(camera: Camera3D, at: Vector3, scale_y: float, aspect: float) -> float:
 	var height := BODY_UNITS * maxf(scale_y, 0.1)
 	var local := camera.global_transform.affine_inverse() * (at + Vector3(0, height * 0.5, 0))

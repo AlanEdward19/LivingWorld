@@ -87,7 +87,10 @@ func _notification(what: int) -> void:
 		rig.free_skeleton()
 
 
-func draw(with_face := true) -> void:
-	rig.apply(with_face)
+func draw(with_face := true, placed := false) -> void:
+	if placed:
+		rig.finish(with_face)
+	else:
+		rig.apply(with_face)
 	if aids != null:
 		aids.follow(rig)

@@ -20,7 +20,7 @@ const UNIT := 1.5 ## metros por unidade do jogo
 
 ## A malha pelo quanto a pessoa ocupa da altura da tela, em qualquer câmera: [entra, sai] da cheia, da média e da leve; abaixo, a mínima (na
 ## placa: a cheia perto de 0,8 MB, a média 0,2, a leve 0,06 e a mínima 0,03). A folga na saída evita trocar a cada passo na divisa.
-const SIZES := [[0.50, 0.40], [0.165, 0.132], [0.079, 0.067]]
+const SIZES := [[0.50, 0.44], [0.165, 0.132], [0.079, 0.067]]
 
 ## [entra, sai]: menor que isto na tela (uns 45 pontos de altura em 1080p) o corpo novo não se distingue do boneco, que a multidão distante já usa:
 ## fica ele, e a malha da pessoa sai da placa.
@@ -260,9 +260,9 @@ func _may_build() -> bool:
 	return true
 
 
-## Dentro de casa fechada ninguém vê a pessoa: passado um tempo ela fica só com a malha leve, e a de perto volta quando ela sai.
+## Dentro de casa fechada ninguém vê a pessoa: passado um tempo ela fica sem a malha cheia, que volta quando ela sai.
 const HIDDEN_S := 2.0
-const HIDDEN_LEVEL := 2
+const HIDDEN_LEVEL := 1 ## a média: ao abrir a porta ninguém aparece com a de longe
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and not a.is_visible_in_tree():
 		_rest_later()
@@ -374,6 +374,18 @@ const CHECK_MS := 50 ## de quanto em quanto tempo o tamanho na tela é medido
 var _checked := -1000
 
 
+## O boneco acabou de ser desenhado deitado?
+var _lies_key := ""
+var _lies_so := false
+func _lies() -> bool:
+	if a._last_effective == "": # ainda sem pose
+		return a.lies_down()
+	if a._last_effective != _lies_key:
+		_lies_key = a._last_effective
+		_lies_so = a._lies(_lies_key)
+	return _lies_so
+
+
 ## Depois de cada pose do jogo.
 func follow() -> void:
 	if paused:
@@ -408,7 +420,7 @@ func follow() -> void:
 	var rig = a._rig
 	var on: bool = rig != null and rig.active
 	var loose: bool = a.loose != null and a.loose.weight >= 1.0
-	var lying: bool = loose or on and not rig._pelvis.visible or a.lies_down()
+	var lying: bool = loose or on and not rig._pelvis.visible or _lies()
 	var lean: Basis = body.basis.orthonormalized()
 	var flown := 0.0 # o tronco inteiro inclina no ar: a bacia vai com ele e as pernas atrás
 	if a.power != null and not lying:
@@ -475,7 +487,7 @@ func follow() -> void:
 		Poses.crutch(r, fig.form, 0.10 + (0.22 * cos(rig.phase) * walk if on else 0.0))
 	if not r.coarse:
 		_expression(r)
-	fig.draw(true)
+	fig.draw(true, on and not lying and flown <= 0.5)
 	_dress_up(r)
 	_props.clear()
 	if on:
@@ -766,6 +778,8 @@ func _carry(rig, body: Transform3D) -> void:
 
 
 func _props_back() -> void:
+	if _props.is_empty():
+		return
 	var into: Transform3D = a._body.transform.affine_inverse()
 	for p in _props:
 		if is_instance_valid(p[0]):
