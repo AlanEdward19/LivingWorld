@@ -410,7 +410,7 @@ public class HeroPacksTests
         var world = s.World;
         var hero = s.Hero;
         string[] parts = effect.Split(':');
-        _ = double.TryParse(parts[^1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number);
+        double number = parts[0] == "movement.trail" ? 0 : double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture); // #1361: a aparência não é número; o resto tem de ser
         bool acts = parts[0] switch
         {
             "attribute.strength" => AttributeMechanic.StrengthMultiplier(world, hero) >= number - 1e-6,
