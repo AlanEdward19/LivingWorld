@@ -8,6 +8,7 @@ const WorldView := preload("res://Scenes/world_view.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const House := preload("res://tests/test_interior_view.gd")
+const Grips := preload("res://Scenes/npc_grips.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const T := preload("res://tests/test_inspector.gd")
@@ -132,6 +133,12 @@ static func _through(actor: Node3D, edges: Array) -> Array:
 	return [past * Grid.cell_meters, -low * Grid.cell_meters]
 
 
+## A ponta do golpe desenhado (a da ferramenta na mão; sem ela, a palma), vista do corpo, em m.
+static func _tip(actor) -> Vector3:
+	var at: Vector3 = actor._tool.global_transform * Vector3(0, 0.45, 0) if actor._tool.visible else actor._rig._hands[1].global_transform * Vector3(0, -0.04, 0)
+	return actor.global_transform.affine_inverse() * at * actor.scale.y * Grid.cell_meters
+
+
 ## Roda `seconds` desde a chegada e guarda o pior de cada pessoa; também o maior salto num quadro e se saiu da célula do motor.
 func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, worst: Dictionary, seconds := 2.8) -> void:
 	NpcActor.frozen = false
@@ -161,9 +168,12 @@ func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, wor
 			if Grid.to_cell(actor.position) != actor.cell:
 				worst.left = tag
 			if actor._last_effective == "work" and (actor._tool.visible or actor.get("work_arc") == 2):
-				swung[id] = [minf(actor._arms[1].rotation.x, swung.get(id, [9.0, 0.0])[0]), maxf(actor._arms[1].rotation.x, swung.get(id, [0.0, -9.0])[1])]
+				var tip := _tip(actor) # o golpe desenhado
+				if not swung.has(id):
+					swung[id] = [tip, 0.0]
+				swung[id][1] = maxf(swung[id][1], tip.distance_to(swung[id][0]))
 	for id in view.npcs.nodes:
-		if not swung.has(id) or swung[id][1] - swung[id][0] < 0.4:
+		if not swung.has(id) or swung[id][1] < 0.08 and not Grips.stands(view.npcs.nodes[id]._tool_kind): # a lança e o cajado ficam em pé, apoiados
 			worst.idle += "%s parado na célula %s" % [trade, view.npcs.nodes[id].cell]
 		var hands := "%s %s" % [trade, view.npcs.nodes[id].cell]
 		if view.npcs.nodes[id].get("work_arc") == 2 and not hands in worst.hands:
