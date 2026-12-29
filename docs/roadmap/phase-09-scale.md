@@ -9,12 +9,16 @@ menos de 1 GB em disco.
 
 | Grandeza | Hoje | Alvo da fase |
 |---|---|---|
-| Tempo por NPC vivo por tick | 0,6–0,9 µs | ≤ 0,05 µs (≤ 500 µs/tick a 10k vivos) |
+| Tempo por NPC vivo por tick | 0,6–0,9 µs | o custo gravado por sistema, que só desce (ver abaixo) |
 | Alocação por NPC-tick | 150–320 B (8,4 GB/ano a 5.000 NPCs) | ~0 B em regime permanente |
 | RAM residente por entidade NPC | ~5,6 KB | ≤ 500 B |
 | Snapshot por NPC | ~900 B (JSON), mundo inteiro a cada snapshot | ≤ 100 B/NPC vivo, só o que sujou |
 | Event log | 350–900 B por NPC vivo por ano (medido: ~85 B de tipo mais payload, sem compactação, a 1.000 NPCs) | ≤ 50 B/NPC vivo/ano após compactação (medido: ~25 B de tipo mais payload, sem as colunas fixas de tick, sequência e ids; AD-097) |
 | Custo de snapshot a 5.000 NPCs | serializar 90 ms + hash 81 ms | ≤ 10 ms combinados |
+
+**Teto de tempo vigente (decisão do dono, 2026-12-28, #158):** o de `tests/baselines/system-costs.json`, medido e cobrado
+como em [system-costs.md](../domain/system-costs.md): 2,0–2,6 µs por NPC-tick a 1.000 NPCs e 2,8–3,8 µs a 5.000. O alvo antigo,
+≤ 0,05 µs (≤ 500 µs/tick a 10k vivos), era de antes dos sistemas de realismo e não vale como critério.
 
 Extrapolação do problema (10k vivos, 100 anos): hoje ~6 ms/tick × 864k ticks ≈ **1,4 h de CPU**
 e, com snapshot mensal, ~1.200 × 30 MB ≈ **35 GB em disco**. As duas contas crescem com todo NPC

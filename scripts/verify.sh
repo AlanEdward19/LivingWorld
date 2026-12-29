@@ -8,7 +8,7 @@
 #   --nightly  --full + `Category=Heavy` (10 mil NPCs, 100x, sensor de 5 mil).
 #   --only <suíte>  roda só uma suíte do modo (docs e build continuam): é o que cada job da matriz noturna da CI chama, um
 #              runner por suíte (#521). Suítes: lint unit unit-scenarios chemistry integration longrunning
-#              century longrunning-performance heavy reference report heavy-timing.
+#              well-century century longrunning-performance heavy reference report heavy-timing.
 # Um build só (build.sh); os `dotnet test` rodam com --no-build. As suítes independentes rodam em paralelo, cada uma
 # com o seu log; os testes `Category=Timing` (asserts e medidas de tempo de relógio) rodam depois, sozinhos na máquina. Qualquer suíte reprovada derruba o gate e tem o log impresso. Logs: $LW_VERIFY_LOGS (padrão: dir temporário).
 # O cliente web foi aposentado do gate (migração para Godot): build/test/tipos TS não rodam mais aqui.
@@ -21,7 +21,7 @@ while [ $# -gt 0 ]; do case "$1" in
   *) echo "uso: verify.sh [--lote|--full|--nightly] [--only <suíte>]" >&2; exit 2;;
 esac; shift; done
 SUITES="lint unit"
-[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios chemistry integration longrunning longrunning-performance"
+[ -n "$MODE" ] && SUITES="$SUITES unit-scenarios chemistry integration longrunning well-century longrunning-performance"
 [ -n "$MODE" ] && [ "$MODE" != "--lote" ] && SUITES="$SUITES century"
 [ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy reference report heavy-timing"
 case " $SUITES " in *" ${ONLY:-lint} "*) ;; *) echo "verify: suíte '$ONLY' não existe em '${MODE:-padrão}' ($SUITES)" >&2; exit 2;; esac
@@ -36,6 +36,7 @@ bash check-docs.sh
 bash test-find-godot.sh
 bash test-client-stress.sh
 bash test-client-open.sh # #546: o alvo da abertura é a parte do jogo, sobre a do projeto vazio (Godot falso)
+bash test-test-affected.sh # #1329: a seleção local escolhe quem cita o que mudou, corta no orçamento e diz o que cortou
 bash test-ci-parts.sh # #1329: a divisão da CI em partes, a prova de que não falta teste, o que cada mudança alcança e o veredito
 bash test-close-issues.sh # o que o workflow close-issues.yml fecha, com um gh falso e um corpo de PR hostil
 bash test-gameplay-reel.sh # #591: o roteiro da gravação de gameplay e o corte do AVI (sem Godot nem GPU)
@@ -82,7 +83,9 @@ else
   # ele); os outros leitores do século (SkillByAge, VillageSurvives seed 7) simulam o próprio mundo, como no --lote.
   # LW_PREWARM_SHARED_RUNS: o século começa no carregamento do assembly. Só nesta suíte: no LongRunning.Performance ele
   # competiria com os asserts de tempo.
-  start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF"
+  start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF&Baseline!=WellCentury"
+  # #583: 20 vilas com poço × 100 anos: um teste só, de um terço da suíte. Num runner lento o longrunning passava dos 60 min com ele
+  start well-century test.sh --project longrunning --no-build --filter "Baseline=WellCentury"
   if [ "$MODE" != "--lote" ] && [ -n "${LW_CENTURY_SHARD:-}" ]; then
     # Na CI o século se divide em runners: LW_CENTURY_SHARD=k/n simula só as seeds do shard e grava em LW_CENTURY_DIR; o
     # job final (sem o shard, com LW_CENTURY_DIR) lê as 20 e roda os `Category=Century` (DefaultVillageCentury, AD-371).

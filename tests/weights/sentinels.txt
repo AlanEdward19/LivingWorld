@@ -1,0 +1,22 @@
+# Rodam em toda mudança do motor ou dos dados (scripts/test-affected.sh, #1329): os testes baratos que mais reprovaram PRs, 4 mudanças
+# diferentes ou mais entre 484 execuções da CI até 28/12/2026, ~22 s ao todo. `Classe.` são os testes de menos de 0,5 s dela; sem ponto no fim, um teste.
+LivingWorld.Tests.Unit.Cities.EatBeforeCare443Tests.
+LivingWorld.Tests.Unit.Cities.Round9Tests.
+LivingWorld.Tests.Unit.Cities.SymptomCauses320Tests.
+LivingWorld.Tests.Unit.Cities.WorkStandsTests.After_the_shift_the_crew_that_stays_keeps_its_posts
+LivingWorld.Tests.Unit.Climate.Planet.GaleTests.
+LivingWorld.Tests.Unit.Climate.Planet.GaleTests.A_warned_village_is_indoors_when_the_gale_arrives
+LivingWorld.Tests.Unit.Cognition.GossipTests.With_the_rule_off_the_world_has_the_hash_it_had_before_the_rule
+LivingWorld.Tests.Unit.Core.WorldSnapshotTests.
+LivingWorld.Tests.Unit.Extraordinary.Engine.DataOnlyPowerTests.
+LivingWorld.Tests.Unit.Extraordinary.PowersPairedWorldTests.Every_primitive_of_the_catalog_can_be_used_in_a_living_village_and_touches_only_whom_it_declares
+LivingWorld.Tests.Unit.History.EventPeopleTests.
+LivingWorld.Tests.Unit.Packs.PackBlockCoverageTests.
+LivingWorld.Tests.Unit.Performance.OptimizationEquivalenceTests.
+LivingWorld.Tests.Unit.Performance.WakeEffectRatchetTests.
+LivingWorld.Tests.Unit.Periods.SkillArchitectureTests.
+LivingWorld.Tests.Unit.Players.BodyCare908Tests.A_newcomer_left_without_orders_for_ten_days_stays_alive
+LivingWorld.Tests.Unit.Players.PlayerPossessionTests.
+LivingWorld.Tests.Unit.Population.Body.HeritableDisorderTests.
+LivingWorld.Tests.Unit.Realism.SocialAndSurvivalRealismTests.A_faded_bond_between_people_who_are_not_kin_is_forgotten
+LivingWorld.Tests.Unit.Snapshot.PositionalSnapshotTests.
