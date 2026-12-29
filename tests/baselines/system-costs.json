@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 18069.3
+      "BytesPerTick": 17387.9
     },
     "Impact": {
       "BytesPerTick": 0
@@ -16,7 +16,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 4915.8
+      "BytesPerTick": 4234.4
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
