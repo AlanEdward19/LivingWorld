@@ -42,8 +42,10 @@ const SHADER := """
 shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_opaque;
 DETAIL_CHUNK
-#ifdef TRUE_REFRACTION
+#if defined(TRUE_REFRACTION) || defined(NEAR_REFLECTION)
 uniform sampler2D under : hint_screen_texture, filter_linear, repeat_disable;
+#endif
+#ifdef TRUE_REFRACTION
 uniform sampler2D mirror : filter_linear, repeat_disable;
 uniform float mirror_on = 0.0;
 uniform float mirror_level = 0.0;
@@ -62,6 +64,51 @@ const float FAR_SIDE = 12.0; // a que distância se supõe o que a água reflete
 varying vec3 wpos;
 varying float depth;
 varying float off; // unidades além da borda do mapa: ali a água some na cor do rio que o chão de fora já traz pintada
+// A onda comprida: três cristas em rumos diferentes, entortadas por uma mancha larga para nenhuma linha se repetir à vista.
+vec2 swell(vec2 p, float now, float bend) {
+	float a = dot(p, vec2(1.25, 0.55)) + now * 0.9 + bend * 5.0;
+	float b = dot(p, vec2(-0.60, 1.75)) - now * 1.1 + bend * 3.5;
+	float c = dot(p, vec2(2.60, -1.90)) + now * 1.5 - bend * 4.0;
+	return cos(a) * vec2(1.25, 0.55) * 0.050 + cos(b) * vec2(-0.60, 1.75) * 0.036 + cos(c) * vec2(2.60, -1.90) * 0.013;
+}
+#ifdef NEAR_REFLECTION
+// O que a margem põe na água, lido da própria tela: o raio refletido anda até passar por trás de algo desenhado. rgb e quanto vale.
+vec4 seen_in_water(vec3 from, vec3 way, mat4 to_clip, mat4 from_clip) {
+	float t = 0.35;
+	float before = 0.0;
+	for (int k = 0; k < 14; k++) {
+		vec3 at = from + way * t;
+		vec4 clip = to_clip * vec4(at, 1.0);
+		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
+		if (clip.w <= 0.0 || uv.y > 1.0 || uv.y < 0.0 || uv.x < 0.0 || uv.x > 1.0) {
+			break;
+		}
+		vec4 there = from_clip * vec4(uv * 2.0 - 1.0, textureLod(behind, uv, 0.0).r, 1.0);
+		float past = there.z / there.w - at.z; // positivo: o raio já está atrás do que se vê ali
+		if (past > 0.0 && past < 0.6 + t * 0.6) {
+			float low = before;
+			float high = t;
+			for (int j = 0; j < 4; j++) {
+				float mid = (low + high) * 0.5;
+				at = from + way * mid;
+				clip = to_clip * vec4(at, 1.0);
+				uv = clip.xy / clip.w * 0.5 + 0.5;
+				there = from_clip * vec4(uv * 2.0 - 1.0, textureLod(behind, uv, 0.0).r, 1.0);
+				if (there.z / there.w > at.z) {
+					high = mid;
+				} else {
+					low = mid;
+				}
+			}
+			vec2 rim = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
+			return vec4(textureLod(under, uv, 0.0).rgb, rim.x * rim.y);
+		}
+		before = t;
+		t *= 1.42;
+	}
+	return vec4(0.0);
+}
+#endif
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
@@ -73,7 +120,9 @@ void fragment() {
 	float still = 1.0 - ice_amount;
 	vec4 one = texture(detail, vec3(p * 0.31 + vec2(0.021, 0.013) * now, WAVE_LAYER));
 	vec4 two = texture(detail, vec3(p.yx * 0.47 + vec2(-0.017, 0.024) * now, WAVE_LAYER));
-	vec2 slope = (one.rg + two.gr - 1.0) * 0.55 * still;
+	vec2 fine = (one.rg + two.gr - 1.0) * 0.55 * still;
+	vec2 wide = swell(p, now, texture(detail, vec3(p * 0.037, WAVE_LAYER)).b) * still;
+	vec2 slope = fine + wide;
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(slope.x, 1.0, slope.y)), 0.0)).xyz);
 	float d = smoothstep(0.0, 1.0, depth);
 	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
@@ -107,13 +156,24 @@ void fragment() {
 #endif
 	}
 	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
+	col += vec3(0.07) * smoothstep(0.05, 0.16, dot(wide, vec2(0.6, 0.8))) * still; // o dorso claro da onda
+#ifdef NEAR_REFLECTION
+	float glance = 0.05 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	if (glance > 0.09 && still > 0.0) {
+		vec3 lean = normalize((VIEW_MATRIX * vec4(normalize(vec3(fine.x * 0.12 + wide.x * 0.35, 1.0, fine.y * 0.12 + wide.y * 0.35)), 0.0)).xyz);
+		vec4 shown = seen_in_water(VERTEX, reflect(-VIEW, lean), PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+		float much = shown.a * glance * still * (1.0 - foam);
+		EMISSION = shown.rgb * 0.9 * much;
+		col *= 1.0 - much;
+	}
+#endif
 #ifdef TRUE_REFRACTION
 	float near_level = mirror_on * (1.0 - smoothstep(0.4, 1.8, abs(wpos.y - mirror_level)));
 	if (near_level > 0.0) {
 		// o rio desce e o espelho é um plano: o raio refletido de cada ponto é seguido por `FAR_SIDE` e lido onde o espelho mostra aquele lugar.
 		// No nível do espelho a conta dá o próprio ponto da tela; acima e abaixo, a margem segue no lugar em vez de saltar
 		vec3 from_eye = PROJECTION_MATRIX[3][3] > 0.5 ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz); // na vista isométrica os raios são paralelos
-		vec3 goes = reflect(from_eye, normalize(vec3(slope.x * 0.10, 1.0, slope.y * 0.10)));
+		vec3 goes = reflect(from_eye, normalize(vec3(fine.x * 0.10 + wide.x * 0.35, 1.0, fine.y * 0.10 + wide.y * 0.35)));
 		vec3 hit = wpos + goes * FAR_SIDE;
 		vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(hit.x, 2.0 * mirror_level - hit.y, hit.z, 1.0);
 		vec2 on_screen = clip.xy / clip.w * 0.5 + 0.5;
@@ -130,7 +190,7 @@ void fragment() {
 	ALBEDO = mix(col, frozen, ice_amount);
 	ALPHA = mix(max(alpha, foam), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
 	ROUGHNESS = mix(0.16 + foam * 0.6, 0.35, ice_amount);
-	SPECULAR = 0.22;
+	SPECULAR = 0.5;
 }
 """
 const Detail := preload("res://Scenes/render/material_detail.gd")
@@ -498,7 +558,7 @@ static func _rim_material() -> StandardMaterial3D:
 
 func _water_material(colors: Dictionary) -> ShaderMaterial:
 	var made := ShaderMaterial.new()
-	made.shader = shader_of(Levels.of("water"))
+	made.shader = shader_of(Levels.of("water"), colors == COLORS)
 	made.set_shader_parameter("rich", float(Levels.on("water")))
 	Detail.use(made)
 	made.render_priority = PRIORITY
@@ -508,14 +568,14 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 	return made
 
 
-## #1320: o programa da água no nível das Opções: a "Alta" lê a cena por baixo, o que copia a tela; as outras não.
-static func shader_of(level: int) -> Shader:
-	var high := level >= HIGH
+## #1320: o programa da água no nível das Opções: a "Alta" lê a cena por baixo e o espelho; a "Média" acha a margem refletida na própria tela.
+## As duas copiam a tela, só com a água à vista. `wide` falso (fonte e poço, que estão em toda praça): a "Média" fica sem o reflexo.
+static func shader_of(level: int, wide := true) -> Shader:
+	var high := "#define TRUE_REFRACTION" if level >= HIGH else "#define NEAR_REFLECTION" if level > 0 and wide else ""
 	if not _shaders.has(high):
 		var code := SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("WAVE_LAYER", "%d.0" % Detail.SNOW) \
 			.replace("BED_LAYER", "%d.0" % Detail.GRAVEL).replace("CRACK_LAYER", "%d.0" % Detail.ROCK)
-		if high:
-			code = code.replace("shader_type spatial;", "shader_type spatial;\n#define TRUE_REFRACTION")
+		code = code.replace("shader_type spatial;", "shader_type spatial;\n" + high)
 		_shaders[high] = Shader.new()
 		_shaders[high].code = code
 	return _shaders[high]
@@ -530,7 +590,7 @@ func _on_level(key: String) -> void:
 		return
 	for made in [material, spring_material]:
 		if made != null:
-			made.shader = shader_of(Levels.of("water"))
+			made.shader = shader_of(Levels.of("water"), made == material)
 			made.set_shader_parameter("rich", float(Levels.on("water")))
 			Detail.use(made)
 	if mirror != null and Levels.of("water") < HIGH:

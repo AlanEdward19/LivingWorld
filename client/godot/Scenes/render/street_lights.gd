@@ -125,10 +125,10 @@ func _ease() -> void:
 	_easing = false
 	for i in lights.size():
 		if _share[i] <= 0.0 and _wanted.find(_spots[i]) < 0:
-			_spots[i] = waiting.pop_front() if not waiting.is_empty() else Vector3.INF
+			_spots[i] = waiting.pop_front() if i < _count and not waiting.is_empty() else Vector3.INF
 		var goal := 1.0 if _spots[i] != Vector3.INF and _wanted.find(_spots[i]) >= 0 else 0.0
 		_share[i] = move_toward(_share[i], goal, RISE)
-		_easing = _easing or _share[i] != goal or (goal == 0.0 and not waiting.is_empty())
+		_easing = _easing or _share[i] != goal or (goal == 0.0 and i < _count and not waiting.is_empty())
 		lights[i].visible = _share[i] > 0.0
 		if lights[i].visible:
 			lights[i].position = _spots[i]

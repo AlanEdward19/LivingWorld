@@ -17,7 +17,7 @@
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
 | `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve. "Perto" só até uns metros da vista; "Alto" também longe | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
 | `trees` | Copa com ramos, raiz e casca em relevo perto da vista (até 80 ou 300 árvores); depois delas (até 260 ou 900) os maços sem raminhos; a mata inteira numa malha só de 42 triângulos, com a sombra noutra de 24 | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
-| `water` | Refração, cor pela profundidade, espuma; no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
+| `water` | Onda comprida e miúda, brilho do sol, refração, cor pela profundidade, espuma; na Média, a margem refletida achada na própria tela (a fonte da praça não a lê); no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem; o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
 | `shards`, `gaze` | Blocos do material no dano, no corte e no projétil; cabeça que acompanha quem passa | `shards.gd`, `gaze.gd` |
@@ -29,7 +29,7 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 
 - **O chão plano recebe a mesma luz do horizonte.** `sky_light.level_gain` iguala o céu à cor única da ambiente; sem isso a borda do
   mapa vira uma linha.
-- **De dia, ninguém some na sombra.** O rosto mais escuro fica perto de 25 de 255 (era 2 a 6): céu do dia a 0,7 com o sol a 0,72, o chão que
+- **De dia, ninguém some na sombra.** O rosto mais escuro fica entre 25 e 38 de 255 (medido em 6 rostos) (era 2 a 6): céu do dia a 0,7 com o sol a 0,72, o chão que
   devolve luz a quem está de pé (`sky_light.bounce`) e a curva que abre o quase preto (`OPEN_SHADE`), também com `grade` desligado. Nada olha
   a cor da pessoa, então madeira e vidro escuros abrem junto; num cômodo a abertura é menos da metade, e a noite não abre.
 - **O lampião segue a luz do céu** (`street_lights.gloom`: hora, estação e nuvem), sobe aos poucos; são três, quem já está aceso tem a vez, e a troca apaga um antes de acender o outro.

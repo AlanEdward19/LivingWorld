@@ -134,6 +134,13 @@ func test_lamps_at_the_same_distance_keep_three_lit() -> void:
 			street.step(at * 0.99 + Vector3(0, tick, 0), 0.0)
 		check(street.lights.all(func(light: OmniLight3D) -> bool: return light.visible and is_equal_approx(light.light_energy, Street.ENERGY)), "no meio do cruzamento as três seguem inteiras")
 	eq(street.lights.map(func(light: OmniLight3D) -> Vector3: return light.position), first, "e nenhuma troca de canto por um passo")
+	Levels.put("lamps", 2)
+	street.step(Vector3.ZERO, 0.0)
+	Levels.put("lamps", 1)
+	for tick in 12:
+		street.step(Vector3.ZERO, 0.0)
+		check(street.lights.filter(func(light: OmniLight3D) -> bool: return light.visible).size() <= Street.COUNT[1], "de Muitas para Poucas: só as três")
+	eq(street.lights.slice(0, 3).filter(func(light: OmniLight3D) -> bool: return light.visible).size(), 3, "e as três seguem acesas")
 	glow.posts._lamps.erase(0)
 	glow.posts.lamps_moved = true
 	street.step(Vector3.ZERO, 0.0)
