@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Population.Skills;
+using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Domain.Population.Family;
 
@@ -25,6 +26,14 @@ public sealed class Relationship
     /// <summary>Posição desta relação na ordem de criação que o mundo mantém (derivada, nunca persistida).</summary>
     [JsonIgnore]
     public int OrderSlot { get; set; }
+
+    /// <summary>#147 (custo): de quem é o outro lado, posto pelo mundo que guarda a relação; derivado, nunca persistido.</summary>
+    [JsonIgnore]
+    public NpcId To { get; set; }
+
+    /// <summary>#147 (custo): a pessoa do outro lado, achada uma vez pelo mundo que guarda a relação; derivada, nunca persistida.</summary>
+    [JsonIgnore]
+    public Npc? Other { get; set; }
 
     public double Trust { get; private set; }
     public double Affection { get; private set; }
@@ -100,11 +109,14 @@ public sealed class Relationship
     private void Set(RelationshipAxis axis, double value)
     {
         TouchAxes();
-        double clamped = Math.Clamp(value, AxisMin, AxisMax);
+        double clamped = Math.Clamp(value, AxisMin, AxisMax), before = Affection;
         switch (axis)
         {
             case RelationshipAxis.Trust: Trust = clamped; break;
-            case RelationshipAxis.Affection: Affection = clamped; break;
+            case RelationshipAxis.Affection:
+                Affection = clamped;
+                OwnerStamp?.AffectionMoved(this, before);
+                break;
             case RelationshipAxis.Respect: Respect = clamped; break;
             case RelationshipAxis.Debt: Debt = clamped; break;
             default:
@@ -209,10 +221,12 @@ public sealed class Relationship
     public void CopyAxesFrom(Relationship source)
     {
         TouchAxes();
+        double before = Affection;
         Trust = source.Trust;
         Affection = source.Affection;
         Respect = source.Respect;
         Debt = source.Debt;
+        OwnerStamp?.AffectionMoved(this, before);
     }
 }
 
@@ -224,4 +238,32 @@ public sealed class RelationshipAxesStamp(long start = 0)
     public long Version { get; private set; } = start;
 
     public void Touch() => Version++;
+
+    /// <summary>#147: a relação de maior afeto (acima de zero; empate pelo menor id), nula sem nenhuma, quando <see cref="DearestKnown"/>: quem procura a casa do
+    /// amigo não varre a lista de novo a cada conversa. Derivada, nunca persistida.</summary>
+    public Relationship? Dearest { get; private set; }
+
+    public bool DearestKnown { get; private set; }
+
+    public void SetDearest(Relationship? dearest) => (Dearest, DearestKnown) = (dearest, true);
+
+    /// <summary>A lista mudou (<paramref name="relationship"/> entrou ou saiu): só importa se ela é, ou pode ser, a de maior afeto.</summary>
+    public void ListChanged(Relationship relationship)
+    {
+        if (ReferenceEquals(relationship, Dearest) || relationship.Affection > 0) (Dearest, DearestKnown) = (null, false);
+    }
+
+    /// <summary>O afeto de <paramref name="relationship"/> passou de <paramref name="before"/> ao de agora: quem sobe acima do maior toma o lugar; o maior que cai
+    /// e o empate pedem a varredura.</summary>
+    internal void AffectionMoved(Relationship relationship, double before)
+    {
+        if (!DearestKnown) return;
+        double now = relationship.Affection;
+        if (ReferenceEquals(relationship, Dearest))
+        {
+            if (now < before) (Dearest, DearestKnown) = (null, false);
+        }
+        else if (now > 0 && (Dearest is not { } dearest || now > dearest.Affection)) Dearest = relationship;
+        else if (now > 0 && now == Dearest!.Affection) (Dearest, DearestKnown) = (null, false);
+    }
 }

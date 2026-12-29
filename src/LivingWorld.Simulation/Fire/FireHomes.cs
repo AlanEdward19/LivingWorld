@@ -17,6 +17,7 @@ internal static class FireHomes
     internal static void Unhouse(WorldState world, TickContext ctx, Household home, Building burnt)
     {
         if (world.Ground?.Lodgers.Contains(home.Id.Value) != true) Suspend(world, ctx, home, burnt); // quem já morava ali de favor não tem casa para onde voltar
+        LivingWorld.Simulation.Behavior.Needs.Customs.LostPlace(world, home.Location, home.City); // #149: a festa que seria ali
         home.Evict(ctx.CurrentTick);
         if (PlayerGround.DoorOf(burnt) is { } door) home.CampAt(door.Doorstep); // ninguém dorme dentro da ruína
         TakingIn.TryHost(world, ctx, home);

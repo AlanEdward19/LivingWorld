@@ -150,7 +150,7 @@ public sealed partial class HearthSystem : ISimulationSystem
         int alive = 0;
         double frailty = 0;
         long cash = 0;
-        Npc? keeper = null, idle = null, worker = null;
+        Npc? keeper = null, idle = null, resting = null, worker = null, guest = null;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
         {
@@ -163,8 +163,14 @@ public sealed partial class HearthSystem : ISimulationSystem
             cash += npc.Wallet.Amount;
             if (keeper is null || npc.Id == household.Head) keeper = npc;
             if (world.LifeStageRules.LifeStageOf(age) != LivingWorld.Domain.Population.Body.LifeStage.Adult || npc.PregnantUntil is not null) continue;
-            if (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc)) worker ??= npc; else idle ??= npc;
+            if (LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) || LivingWorld.Simulation.Population.Family.HouseholdCare.IsDependent(world, npc.Id)) continue; // o acamado não vai à mata
+            if (LivingWorld.Simulation.Behavior.Needs.Customs.Called(world, npc, day)) guest ??= npc; // #149: quem tem casamento ou velório hoje só vai à mata se não há mais ninguém
+            else if (!LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc)) idle ??= npc;
+            else if (LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)) resting ??= npc; // #149: na folga, quem trabalha tem o dia para a lenha da casa
+            else worker ??= npc;
         }
+        idle ??= resting;
+        worker ??= guest;
         var ag = world.AgricultureRules;
         double perPerson = ag.Enabled ? ag.HandKeepPerYear / (double)(world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear) : 1;
         return new HouseView(alive, frailty, cash, Math.Max(0.1, alive * perPerson),

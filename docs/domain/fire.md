@@ -24,6 +24,8 @@
    distância, e a criança dorme mais fundo. Quem está dentro foge, quem vê grita, quem ouve levanta. Adultos saudáveis fazem a fila do balde do
    poço (cabe pouca gente na beira), da água encanada ou do estoque; sem água, abafam. Quem fica no fogo forte se fere e pode morrer. `Brigade`
    chama os bombeiros. O exausto, o preso pelo poder de alguém e quem está no ar não são chamados.
+   **Quem mora ali e está longe** (na festa, no posto, na roça) sabe no tempo de alguém correr até ele (`RunMps`), larga o que faz e vem, mesmo com a
+   fila do balde cheia. A festa marcada na casa que queimou cai, e o velório vai para o largo.
    **Quem não sai sozinho** (menor de 5 anos, caído, acamado, quem não acordou; `FireRescue`): um adulto de dentro vai até o quarto e o traz,
    mais devagar (`CarryMps`). Se não há, alguém da rua entra: a família sempre, o vizinho conforme a coragem e o tamanho do fogo, e pode se
    queimar. Um por viagem; acima de `RescueBelowPm` ninguém entra mais.

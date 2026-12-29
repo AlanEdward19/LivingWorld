@@ -62,7 +62,9 @@ public sealed class WaterFetchTests
                 && BehaviorDecisionSystem.WaterFromSource(world, h, m) == fetch);
             var free = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 16).OrderBy(n => n.Id.Value).First();
             free.CreditWallet(new Money(500));
-            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market);
+            // a meta desta pessoa: a paciência (#163) e a prudência (#150) dela mudam a da casa
+            double target = BehaviorDecisionSystem.ProvisionTargetFor(world, free, market) * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, free)
+                * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, free, world.CurrentDate.TotalHours);
             // comida a três quartos da meta, água cheia: com a água da fonte a casa repõe; comprando a água, ainda não
             long foodLevel = (long)Math.Floor(target * 0.75 * home.Members.Count);
             home.Withdraw(food, home.Stock.GetValueOrDefault(food));

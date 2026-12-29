@@ -36,11 +36,11 @@ public class DefaultVillageCenturyTests
     {
         var runs = DefaultVillageCentury.Runs;
         long personYears = runs.Sum(r => r.Alive.Sum(a => (long)a));
-        string all = $"mortes por mês {ByMonth(r => r.DeathsByMonth!)}; doentes do frio por mês {ByMonth(r => r.SickByMonth!)}; fome {runs.Sum(r => r.Starved)} em {personYears} pessoas-ano";
+        string all = $"mortes por mês {ByMonth(r => r.DeathsByMonth!)}; doentes do frio por mês {ByMonth(r => r.SickByMonth!)}; fome {runs.Sum(r => r.Mind.Starved)} em {personYears} pessoas-ano";
         Assert.True(Surplus(r => r.DeathsByMonth!) > 0, all);
         Assert.True(Surplus(r => r.SickByMonth!) > 0, all);
         Assert.All(runs, r => Assert.True(r.Alive.Min() > 0, all)); // nenhuma vila some
-        Assert.True(runs.Sum(r => r.Starved) < personYears / 1000.0, all); // menos de uma morte de fome por mil pessoas-ano
+        Assert.True(runs.Sum(r => r.Mind.Starved) < personYears / 1000.0, all); // menos de uma morte de fome por mil pessoas-ano
 
         string ByMonth(Func<DefaultVillageCentury.Run, int[]> of) => string.Join(" ", Enumerable.Range(0, 12).Select(m => runs.Sum(r => of(r)[m])));
         // o piso do intervalo de 95% de (dezembro a fevereiro) − (junho a agosto), por seed

@@ -74,7 +74,7 @@ public sealed class ReactiveMarketTests
             field.TakeBarn(field.Barn * 7 / 10); // a safra que não veio
             bool dearWithStock = false;
             long n0 = normal.World.PurchaseTally.FoodUnits, b0 = broken.World.PurchaseTally.FoodUnits;
-            for (int d = 0; d < 180; d++) // até perto da safra seguinte (215 dias): nos primeiros 60 as casas ainda gastam a despensa e compram quase o mesmo
+            for (int d = 0; d < 180; d++) // meio ano: nos dois primeiros meses a casa ainda come da despensa e a diferença é pequena (em 80 vilas, 0,7 de 15 unidades); até a safra seguinte, um terço a menos
             {
                 normal.Clock.Run(normal.World, Day);
                 broken.Clock.Run(broken.World, Day);

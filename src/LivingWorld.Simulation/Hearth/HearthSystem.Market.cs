@@ -207,8 +207,10 @@ public sealed partial class HearthSystem
         house.EmberMilli -= burn;
         house.BurnedMilli = burn;
         house.ChillCenti = (int)Math.Round((rules.ComfortC - rules.PassiveC - outside) * 100 * cold * (1 - burn / (double)need));
-        if (burn == 0 && wasWarm)
-            ctx.LogEvent(WorldEventKind.HouseWentCold, $"{household.Id.Value}|{house.ChillCenti}", sourceSystem: SystemName);
+        if (burn != 0 || !wasWarm) return;
+        ctx.LogEvent(WorldEventKind.HouseWentCold, $"{household.Id.Value}|{house.ChillCenti}", sourceSystem: SystemName);
+        for (int i = 0; i < household.Members.Count; i++) // #147: a segurança de quem mora ali é relida ao acordar
+            if (world.FindNpc(household.Members[i]) is { } npc) LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Lived(npc);
     }
 
     /// <summary>O mundo que começa no meio do dia (<c>StartHour</c>) só vê o passe da casa à meia-noite: as casas abrem com o fogo e a candeia

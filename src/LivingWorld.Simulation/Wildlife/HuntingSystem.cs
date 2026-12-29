@@ -71,10 +71,13 @@ public sealed class HuntingSystem : ISimulationSystem
     internal static Npc? Hunter(WorldState world, HuntingRules rules, Household household, bool hungry)
     {
         Npc? best = null;
+        long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         foreach (var id in household.Members)
         {
             if (world.FindNpc(id) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || world.IsHeld(id) || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
-            if (npc.Health < 50 || (!hungry && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc))) continue;
+            if (npc.Health < 50 || LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, id) || LivingWorld.Simulation.Behavior.Needs.Customs.Called(world, npc, day)) continue; // #149: hoje tem casamento ou velório
+            // no dia de folga quem trabalha também caça: a lei inglesa de 1390 (13 Ric. II) queixa-se dos lavradores que caçam nos dias santos
+            if (!hungry && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) && !LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)) continue;
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder) continue;
             if (best is null || Rank(npc) > Rank(best) || (Rank(npc) == Rank(best) && npc.Id.Value < best.Id.Value)) best = npc;
         }

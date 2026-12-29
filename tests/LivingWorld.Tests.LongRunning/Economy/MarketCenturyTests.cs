@@ -5,7 +5,8 @@ using LivingWorld.Tests.LongRunning.Population;
 namespace LivingWorld.Tests.LongRunning.Economy;
 
 /// <summary>#170: salário, preço e mobilidade social por 100 anos na vila padrão (20 seeds, a corrida compartilhada do século). As faixas de
-/// <c>tests/baselines/market-century.json</c> são o menor e o maior valor das 20 seeds com a #168, a #170 e a #171 ligadas; as dez seeds do meio têm de caber.</summary>
+/// <c>tests/baselines/market-century.json</c> são o menor e o maior valor das 20 seeds com a #168, a #170 e a #171 ligadas; as dez seeds do meio têm de caber.
+/// A de habilidade e salário foi regravada com a personalidade (#150): o zelo separa a perícia dos colegas, e a correlação média foi de 0,60 a 0,70.</summary>
 [Trait("Category", "Century")]
 [Trait("Category", "Scenario")]
 public class MarketCenturyTests

@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Hearth;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
@@ -42,8 +44,23 @@ public static class HearthNow
     public static double OutdoorLoss(WorldState world, Npc npc)
     {
         if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || npc.Employer is not { } employer
-            || world.FindWorkplace(employer) is not { } workplace || !Contains(rules.OutdoorLocationTypeIds, workplace.LocationType.Id)
-            || WeatherNow.RowAt(world, workplace.Location) is not { } row) return 0;
+            || world.FindWorkplace(employer) is not { } workplace || !Contains(rules.OutdoorLocationTypeIds, workplace.LocationType.Id)) return 0;
+        return ColdLoss(world, rules, npc, workplace.Location);
+    }
+
+    /// <summary>#149: no dia frio demais para a roupa que tem, a pessoa também não vai ao largo, à feira ou à visita: fica junto do fogo. É o mesmo sorteio do dia
+    /// de trabalho ao ar livre, então quem saiu para a roça sai para a feira. O casamento e o velório a tiram de casa assim mesmo.</summary>
+    internal static bool TooColdToGoOut(WorldState world, Npc npc)
+    {
+        if (world.HearthRules is not { OutdoorLostPerC: > 0 } rules || ColdLoss(world, rules, npc, npc.CurrentLocation) is not (> 0 and var loss)) return false;
+        long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        return world.Rng.DrawFor("cold-workday", unchecked(npc.Id.Value * 1_000_003L + day)) < loss
+            && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null;
+    }
+
+    private static double ColdLoss(WorldState world, HearthRules rules, Npc npc, CellCoord where)
+    {
+        if (WeatherNow.RowAt(world, where) is not { } row) return 0;
         double feels = WeatherNow.ApparentC(row.MeanCenti / 100.0, row);
         if (feels >= rules.OutdoorBelowC) return 0;
         return Math.Clamp((rules.OutdoorBelowC - feels - GarmentC(world, npc.Id)) * rules.OutdoorLostPerC, 0, 1);
@@ -58,6 +75,15 @@ public static class HearthNow
     /// <summary>A pessoa foi à mata catar lenha hoje (o dia de trabalho dela é esse).</summary>
     public static bool GathersToday(WorldState world, Npc npc, long day) =>
         HouseOf(world, npc) is { } house && house.GatherDay == day && house.Gatherer == npc.Id.Value;
+
+    /// <summary>#149: a pessoa está na mata agora, atrás de lenha ou de caça: enquanto é dia, nem a festa nem o largo a chamam. O casamento e o velório, sim.</summary>
+    internal static bool Afield(WorldState world, Npc npc)
+    {
+        if (!world.HearthOn && world.Wildlife is null) return false;
+        long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        return ((world.HearthOn && GathersToday(world, npc, day)) || world.Wildlife?.OutToday(npc.Id.Value, day) == true)
+            && LivingWorld.Simulation.Behavior.Needs.PersonalRhythm.IsDaylight(world) && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is null;
+    }
 
     /// <summary>A luz que a casa da pessoa tem à noite: 0 candeia (ou regra desligada, ou sem casa), 1 só o fogo, 2 nada.</summary>
     /// <param name="known">A linha da casa dela, se já foi achada (a linha da casa é a mesma enquanto a casa existe).</param>

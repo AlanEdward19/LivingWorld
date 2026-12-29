@@ -61,6 +61,7 @@ internal static class FireCrew
         if (building is not null) Evacuate(world, ctx, rules, fire, building, crowd, rng, Spots, now);
         Arrive(world, ctx, rules, fire, crowd, rng, now);
         if (fire.NoticedMs > 0 && fire.Crew.Count < rules.MaxCrew) Muster(world, ctx, rules, fire, building, crowd, rng, Spots, now);
+        if (fire.NoticedMs > 0 && building is not null) CallHome(world, ctx, rules, fire, building, crowd, Spots, now);
     }
 
     /// <summary>Alguém vê: quem está acordado lá dentro, quem passa na rua, e de dentro de outra casa só quem está perto.</summary>
@@ -331,6 +332,33 @@ internal static class FireCrew
             crowd.Left(npc);
             fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = arrives });
         }
+    }
+
+    /// <summary>#1338: a notícia de que a casa queima alcança quem mora nela, na festa, no posto ou na roça, no tempo de alguém correr até lá. Quem pode apaga; quem não
+    /// pode, ou não cabe na fila dos baldes, fica por perto. Ninguém segue na festa com a casa em chamas.</summary>
+    private static void CallHome(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Building building, FireCrowd crowd, Func<List<CellCoord>> spots, long now)
+    {
+        var box = Fires.BoxOf(world, fire);
+        foreach (var household in crowd.HomesOf(building))
+            foreach (var id in household.Members)
+            {
+                if (world.FindNpc(id) is not { IsAlive: true } npc || npc.City != building.City || world.Fire!.Spent.Contains(id.Value) || Bound(world, npc) || !Able(world, npc)
+                    || world.IsHeld(id) || ChildCare.BearerOf(world, npc) is not null) continue;
+                var at = PlayerGround.PoseOf(world, npc);
+                double far = Fires.Gap(box, (at.X, at.Y, at.X, at.Y));
+                if (far <= 0 || now < fire.NoticedMs + (long)(far * WorldScale.CellMeters / rules.RunMps * 1000)) continue; // ainda não soube
+                Fainting.Drop(world, ctx, npc, ctx.CurrentMs);
+                npc.ExitBuilding();
+                npc.SetFine(null);
+                if (npc.CurrentLocation != at) Shift(world, npc, at, ctx.CurrentTick);
+                var around = spots();
+                var to = around.Count > 0 ? around[(int)(id.Value % around.Count)] : new CellCoord(fire.X, fire.Y);
+                bool fights = CanFight(world, rules, npc) && fire.Crew.Count < rules.MaxCrew;
+                long arrives = Send(world, ctx, rules, fire, npc, fights ? Fight : Flee, at, to, now, 0);
+                crowd.Left(npc);
+                if (fights) fire.Crew.Add(new FireHand { Npc = id.Value, ArrivesMs = arrives });
+                else world.Fire!.Spent.Add(id.Value); // já veio: não é chamado de novo a cada passo
+            }
     }
 
     private static void Arrive(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, FireCrowd crowd, WorldRng rng, long now)

@@ -168,20 +168,35 @@ internal static class PassageWitnesses
     {
         var from = PlayerGround.PoseOf(world, who);
         if (PlayerGround.OpenNeighbour(world, who, from, to) is not { } next || Distance(next, to) >= Distance(from, to)) return false; // sem caminho reto
+        StepOnto(world, ctx, who, next);
+        return true;
+    }
+
+    /// <summary>Um passo pelos cômodos do andar em que está, pelas portas de dentro: a linha reta pára na parede do quarto.</summary>
+    /// <returns>Falso se não há passagem na planta.</returns>
+    internal static bool StepIndoors(WorldState world, TickContext ctx, Npc who, CellCoord to)
+    {
+        int floor = PlayerGround.FloorOf(who);
+        if (PlayerWalk.Route(world, who, floor, PlayerGround.PoseOf(world, who), to, cell => PlayerGround.At(world, cell, floor), blocked: null, hops: false) is not { Count: > 0 } route) return false;
+        StepOnto(world, ctx, who, route[0]);
+        return true;
+    }
+
+    private static void StepOnto(WorldState world, TickContext ctx, Npc who, CellCoord next)
+    {
         var road = Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, who);
         if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, world.CurrentDate.TotalMilliseconds);
         if (who.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
             && PlayerGround.InsideBuilding(world, who) is { } here && (inside.Floor.Value > 0 || PlayerGround.BuildingIdAt(world, next) == here))
         {
             who.MoveWithinBuilding(new CellCoord(next.X - origin.X, next.Y - origin.Y));
-            return true;
+            return;
         }
         if (who.Interior is not null) who.ExitBuilding();
         var left = who.CurrentLocation;
         who.MoveTo(next, ctx.CurrentTick);
         LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         Behavior.Decision.BehaviorDecisionSystem.PayRoad(world, ctx, who, road); // quem largou a viagem paga o que andou
-        return true;
     }
 
     private static long Distance(CellCoord a, CellCoord b) => (long)(a.X - b.X) * (a.X - b.X) + (long)(a.Y - b.Y) * (a.Y - b.Y);

@@ -52,8 +52,12 @@ A lista é a de `scripts/ci-scope.sh`; caminho fora dela roda tudo, e a `main`, 
   `docs/` sem entrar na lista reprova o `test-ci-parts.sh`.
 
 ## Prova pesada sob pedido
-`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários (em 2 partes), química, corridas longas, século e sensor, um runner para cada, sem a referência de 300
+`gh workflow run ci.yml --ref <ramo> -f suites=pesadas` roda no ramo cenários (em 7 partes), química, corridas longas, século e sensor, um runner para cada, sem a referência de 300
 anos. `-f suites=century,heavy-timing` roda só essas; `-f suites=tudo`, a noite inteira. Fora da `main` nunca mexe na issue `nightly-red`; na `main`, só com `tudo`.
+
+**`mind-century`: só pelo nome.** `-f suites=mind-century` roda a vila com as necessidades (#147), as vontades (#148) e a rotina do ano (#149), 20 sementes × 100 anos, um runner
+por regra (52, 33 e 52 min); o resumo traz uma linha por semente. Não está na noite, em `tudo` nem em `pesadas`. **Rode ao mudar uma dessas regras** (o `scope` da PR avisa) e ponha o resultado na PR. A noite
+guarda uma versão curta de cada uma (quatro sementes, dez anos, no `heavy`), que reprova com a regra desligada.
 
 ## Defeitos plantados
 | Defeito | Ficou vermelho | Execução |

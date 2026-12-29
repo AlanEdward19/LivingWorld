@@ -34,6 +34,7 @@ public static class PlayerAway
         Objects.DailyCar.Lose(world, ctx, npc); // #296: o carro fica onde ele o deixou
         npc.LeaveWorld(world.CurrentDate.TotalMilliseconds, ctx.CurrentTick);
         world.AliveNpcIndex.OnDied(npc);
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149
         PowerAbsence.Leave(world, npc);
         LivingWorld.Simulation.Multiverse.Passages.Pause(world, npc.Id); // #1166: a etapa espera por ele, como o corpo
         Disappearance.ReleaseJob(world, ctx, npc);

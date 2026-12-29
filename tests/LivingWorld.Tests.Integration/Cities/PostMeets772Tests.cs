@@ -134,7 +134,8 @@ public class PostMeets772Tests
             walker.SetSleep(1, world.CurrentDate.TotalHours);
             world.ReplaceNpcWakeAtMs(walker.Id.Value, world.CurrentDate.TotalMilliseconds + DeltaMs);
             Until(world, clock, walker, () => walker.TravelLegTo != stand, 3);
-            Assert.Equal(0, Holding(world, stand));
+            Assert.Null(walker.TravelStand);
+            Assert.Equal(world.AliveNpcIndex.Travellers().Count(n => n.TravelStand == stand && n.ActionStartedAtMs >= walker.ActionStartedAtMs), Holding(world, stand)); // só o segura quem saiu para ele depois de ele o devolver
             Assert.Equal((Timber.Id, 3L), Hands.Of(world, walker));
             return;
         }

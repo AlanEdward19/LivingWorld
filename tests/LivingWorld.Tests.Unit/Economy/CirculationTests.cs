@@ -29,10 +29,10 @@ public sealed class CirculationTests
     }
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(CirculationRules? circulation, ulong seed = 5, int people = 30, InitialCoinRules? coin = null,
-        LivingWorld.Domain.Population.Family.FamilyRules? family = null, bool before189 = false)
+        LivingWorld.Domain.Population.Family.FamilyRules? family = null, bool before189 = false, LivingWorld.Domain.Behavior.NeedsRules? needs = null)
     {
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family,
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family, needsRules: needs,
             hearthRules: before189 ? LivingWorld.Domain.Hearth.HearthRules.Disabled : null, wildlifeRules: before189 ? LivingWorld.Domain.Ecology.WildlifeRules.Disabled : null,
             agricultureRules: before189 ? LivingWorld.Domain.Economy.AgricultureRules.Default : null);
         var sink = new Sink();
@@ -93,7 +93,9 @@ public sealed class CirculationTests
             {
                 // #189 e #167: nem a lenha nem o celeiro que decide: com o lenheiro disputando braço e a lenha a moeda da casa, o laço só pega em metade das vilas até o ano 12
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
-                    before189: true, family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
+                    // sem a mente da #163, #146 e #150 também: com ela o laço começa mais tarde (até o ano 12 o salário passou de 1100 em só 6 de 20 vilas), e o corte o segura igual (1061)
+                    before189: true, needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") },
+                    family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);
                 clock.Run(world, (Years - Last) * 12 * Month);

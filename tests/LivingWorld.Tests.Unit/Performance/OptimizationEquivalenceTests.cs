@@ -46,12 +46,12 @@ public class OptimizationEquivalenceTests
     // #771: só o volátil regravado, e só pelo estado novo (`LaborOfDay`, o valor do trabalho de hoje, agora vai no mundo salvo): sem o campo os hashes das sementes 1 e 2 são os de antes, byte a byte; o canônico é o mesmo
     // #165: canônico e volátil regravados de propósito: a corte é presidida por alguém da cidade, a guarda é ofício pago, a pena é proporcional (`CrimeRules.Court`, ligada no padrão);
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
-    [InlineData(1UL, "4a7da1219d5a442d60c7c7f172a1e7a3ab200e6a9dbf6a377a1d0d0084537f79", "64b790ef3e8486fea81f2ee38c5ec01ea958579045022702a50cb323cc64171e")]
+    [InlineData(1UL, "bc8843f809ecf1622a579040786681daf0b79fa8de98fc6dc508922e117cadfa", "9ff754a8314b3ace231cb430a2d924ae14d7e012e2b0f7e97abf50f306e65484")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "eeefe18a6dd262e3d22b4a1a8da708b3460b17dc7b4dfa078b3a013c4f0b6cb1", "e31e8010cd07258e454a01dc7891f92591f6ee4e69b18a53293a723fb55124ea")]
+    [InlineData(2UL, "77aff1368767d38cc44a3adacafbbc0b09e6e37d645daf1ac976521f279e05f8", "75c407a6c03aba1e59d475de29ff8cb3c49a3ee90b2903cfb2f6bbe8a082c0fe")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {
@@ -92,8 +92,10 @@ public class OptimizationEquivalenceTests
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,
-            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true } }); // e a cerca que fecha o quintal (#674)
+            cityLayout: ScenarioRunner.DefaultCityLayout with { Streets = ScenarioRunner.DefaultCityLayout.Streets with { OpenYards = true } }, // e a cerca que fecha o quintal (#674)
+            needsRules: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") }); // #163, #146 e #150 também
         clock.Run(world, 90 * 24);
+        LivingWorld.Tests.Unit.Cognition.WorldWithout.Strip(world);
 
         Assert.Equal(canonical, WorldSnapshot.CanonicalHash(ScenarioRunner.WithoutOpenYards(world)));
         Assert.Equal(volatileHash, WorldSnapshot.VolatileHash(world));

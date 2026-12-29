@@ -124,6 +124,9 @@ public class FireHelplessTests
         Assert.False(FireCrew.Able(v.World, weak));
         foreach (var other in v.World.AliveNpcIndex.Alive.Where(n => n.Id != weak.Id && Inside(v, n, house)).ToList())
             if (!company) Kidnapping.Put(other, v.World.Households.First(h => h.Dwelling is { } d && d != house.Id).Location, v.World.CurrentDate.TotalHours);
+        if (!company) // quem é da casa vem de onde está (#1338); aqui ninguém dela se aguenta em pé
+            foreach (var kin in v.World.FindHousehold(weak.Household!.Value)!.Members.Where(m => m != weak.Id))
+                v.World.AddInfection(new Infection(kin, 1, v.World.CurrentDate.TotalHours + 500) { Symptomatic = true, Bedridden = true });
         if (company && !v.Sleepers(house.Id.Value).Any(n => n.Id != weak.Id && FireCrew.CanFight(v.World, v.World.FireRules!, n)))
         {
             var helper = v.World.AliveNpcIndex.Alive.First(n => Adult(v, n) && !Inside(v, n, house) && n.CurrentAction != ActionType.Travel);

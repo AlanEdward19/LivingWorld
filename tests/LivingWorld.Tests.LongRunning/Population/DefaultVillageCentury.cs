@@ -30,8 +30,8 @@ public static class DefaultVillageCentury
         ulong Seed, int[] Alive, double[] VitalityCv, int[] LaborMoves,
         double GateVitalityDifference, double GateOpennessDifference, string GateHash, double CenturySelfDifference, double CenturyOpennessSelfDifference,
         FamilyLifeScenarioTests.Observed? FamilyLife, SkillByAgeScenarioTests.Curve? SkillCurve, int Children60, int Employed60,
-        WorldDiseaseCount Diseases, CareHours Care, NuptialityTally? Nuptiality = null, KinTally? Kin = null,
-        int[]? DeathsByMonth = null, int Starved = 0, int[]? SickByMonth = null) // #167: por mês do ano, nos cem anos: mortes, doentes no fim do mês; e mortes de fome
+        WorldDiseaseCount Diseases, CareHours Care, MindOutcome Mind, NuptialityTally? Nuptiality = null, KinTally? Kin = null,
+        int[]? DeathsByMonth = null, int[]? SickByMonth = null) // #167: por mês do ano, nos cem anos: mortes e doentes no fim do mês
     {
         /// <summary>#156: o tamanho de cada seção do snapshot a cada <see cref="SnapshotPlateau.SampleYears"/> anos.</summary>
         public SnapshotPlateau.Sample[] Snapshot { get; init; } = [];
@@ -58,6 +58,10 @@ public static class DefaultVillageCentury
     /// <summary>#172: trabalho no século: dias por adulto-ano, parte dos adultos sem um dia de trabalho no ano, demitidos e os que voltaram em
     /// 12 meses, e as jornadas contratadas.</summary>
     public sealed record LaborCentury(double WorkDays, double Idle, int Dismissed, int Returned, int DayJobs, double[] FreeHandsByYear, int[] DayJobsByYear);
+    /// <summary>#163: o que a mente faz com a vila em cem anos: mortes de fome e de sede por pessoa-ano e, no primeiro dia de cada mês,
+    /// que parte das horas das pessoas passa em fome crítica (<see cref="NeedDistressTally.Critical"/>) e, #146, quantas horas
+    /// o adulto de 16 a 64 anos trabalha por ano; #150, o desvio dos traços dos adultos em cada década (média dos dez traços).</summary>
+    public sealed record MindOutcome(int Starved, double PersonYears, double HungryShare, double WorkHoursPerAdultYear, double[] TraitSpread);
 
     /// <summary>AD-167: o século é simulado neste processo (o <c>verify.sh --full</c> liga <c>LW_PREWARM_SHARED_RUNS</c>). Aí os
     /// leitores fora da categoria Century (<see cref="SkillByAgeScenarioTests"/>, seeds 1..5 no ano 35, e
@@ -159,7 +163,7 @@ public static class DefaultVillageCentury
             if (evt.Kind == WorldEventKind.Fired && evt.SourceSystem == "LaborAllocation") Moves++;
             if (evt.SourceSystem != YearEventTally.DeathSource || !DemographyDeath.IsNpcDeath(evt.Kind)) return;
             DeathsByMonth[evt.Tick / hoursPerMonth % 12]++;
-            if (evt.Kind == WorldEventKind.Starvation) Starved++;
+            if (evt.Kind is WorldEventKind.Starvation or WorldEventKind.Dehydration) Starved++;
         }
     }
 
@@ -222,6 +226,8 @@ public static class DefaultVillageCentury
         var snapshot = new List<SnapshotPlateau.Sample>();
         double gateVitality = 0, gateOpenness = 0;
         string gateHash = "";
+        double hours = 0, hungry = 0, personYears = 0, adultHours = 0, worked = 0;
+        var spread = new List<double> { TraitSpreadOf(real) };
         for (int year = 1; year <= CenturyYears; year++)
         {
             for (int m = 0; m < real.Calendar.MonthsPerYear; m++)
@@ -230,11 +236,13 @@ public static class DefaultVillageCentury
                 {
                     Advance(1);
                     labor.SampleHour();
+                    if (h < real.Calendar.HoursPerDay) SampleMind();
                 }
                 tally.SampleMonth();
                 // #167: o que o frio favorece (o perfil da doença diz), também nas cepas novas; a diarreia de verão tem a estação dela
                 sick[m] += real.Infections.Where(i => i.Symptomatic && real.FindDisease(i.Disease) is { ColdSensitivityPerC: > 0 }).Select(i => i.Npc).Distinct().Count();
                 labor.SampleMonth();
+                personYears += real.AliveNpcIndex.Alive.Count / (double)real.Calendar.MonthsPerYear;
             }
             if (year == FamilyLifeScenarioTests.Years && seed <= FamilyLifeScenarioTests.Seeds) familyLife = FamilyLifeScenarioTests.Collect(real, tally, familySink);
             labor.SampleYear();
@@ -245,6 +253,7 @@ public static class DefaultVillageCentury
             cv[year] = Cv(real.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality));
             moves[year] = counter.Moves;
             marriages.EndOfYear(year);
+            if (year % 10 == 0) spread.Add(TraitSpreadOf(real));
             if (year % SnapshotPlateau.SampleYears == 0) snapshot.Add(SnapshotPlateau.Observe(real, year));
             if (year == SkillByAgeScenarioTests.Years && seed <= SkillByAgeScenarioTests.Seeds)
                 skill = SkillByAgeScenarioTests.CurveOf(real, start);
@@ -268,8 +277,10 @@ public static class DefaultVillageCentury
         return new Run(seed, alive, cv, moves, gateVitality, gateOpenness, gateHash,
             Cv(last.Select(n => n.Vitality)) - Cv(last.Select(n => n.Vitality)),
             Cv(last.Select(n => (double)n.Personality.Openness)) - Cv(last.Select(n => (double)n.Personality.Openness)), familyLife,
-            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!, nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart),
-            counter.DeathsByMonth, counter.Starved, sick)
+            skill, children60, employed60, WorldDiseaseCount.Of(real), careHours!,
+            new MindOutcome(counter.Starved, personYears, hungry / hours, worked / adultHours * real.Calendar.HoursPerYear, [.. spread]),
+            nuptiality, new KinTally(tally.SiblingPairs, tally.SiblingPairsApart),
+            counter.DeathsByMonth, sick)
         {
             Plain = SimulatePlain(seed),
             Snapshot = snapshot.ToArray(),
@@ -280,6 +291,50 @@ public static class DefaultVillageCentury
             Market = new MarketCentury(coin.Samples.ToArray(), wages.PeerSkillPayCorrelation, labor.MobilityCorrelation,
                 labor.OwnersBornIn(poor: true).Children, labor.OwnersBornIn(poor: true).Owners, labor.OwnersBornIn(poor: false).Children, labor.OwnersBornIn(poor: false).Owners),
         };
+
+        // #163: no primeiro dia de cada mês, o que as pessoas passam e fazem
+        void SampleMind()
+        {
+            foreach (var npc in real.AliveNpcIndex.Alive)
+            {
+                hours++;
+                if (100 - npc.HungerAt(real.CurrentDate.TotalHours) > NeedDistressTally.Critical) hungry++;
+                if (npc.AgeYears(real.CurrentDate) is < 16 or > 64) continue;
+                adultHours++;
+                if (npc.CurrentAction == Domain.Behavior.ActionType.Work) worked++;
+            }
+        }
+    }
+
+    /// <summary>O <see cref="MindOutcome.TraitSpread"/> da vila na fundação e depois de <paramref name="years"/> anos, sem as outras observações do século: é o mesmo mundo.
+    /// Com <paramref name="flattened"/>, o defeito plantado: a cada ano a deriva leva cada traço de cada adulto um ponto para o meio da escala.</summary>
+    public static (double Founded, double Now) TraitSpreadAfter(ulong seed, int years, bool flattened = false)
+    {
+        var (world, _) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems());
+        double founded = TraitSpreadOf(world);
+        for (int year = 1; year <= years; year++)
+        {
+            clock.Run(world, world.Calendar.HoursPerYear);
+            if (!flattened) continue;
+            foreach (var npc in world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) >= 18))
+            {
+                var before = npc.Personality;
+                var (now, drift) = Domain.Population.TraitDrift.Shift(before, npc.TraitDrift, trait => Math.Sign(50 - Domain.Population.TraitDrift.TraitOf(before, trait)), Domain.Population.TraitDrift.Limit);
+                npc.DriftPersonality(now, drift);
+            }
+        }
+        return (founded, TraitSpreadOf(world));
+    }
+
+    private static double TraitSpreadOf(WorldState world)
+    {
+        var adults = world.AliveNpcIndex.Alive.Where(n => n.AgeYears(world.CurrentDate) >= 18).Select(n => n.Personality).ToList();
+        return Enumerable.Range(0, 10).Average(trait =>
+        {
+            double mean = adults.Average(p => (double)Domain.Population.TraitDrift.TraitOf(p, trait));
+            return Math.Sqrt(adults.Average(p => Math.Pow(Domain.Population.TraitDrift.TraitOf(p, trait) - mean, 2)));
+        });
     }
 
     /// <summary>Mínimo acumulado até <paramref name="years"/> (inclusive o ano 0), na mesma ordem de dobra de antes.</summary>

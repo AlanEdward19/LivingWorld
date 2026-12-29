@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 21497
+      "BytesPerTick": 17255.8
     },
     "Impact": {
       "BytesPerTick": 0
@@ -16,7 +16,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 4343.3
+      "BytesPerTick": 4234.4
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -24,7 +24,7 @@
     },
     "body-growth": {
       "Time": 0.00155,
-      "BytesPerTick": 33.1
+      "BytesPerTick": 33
     },
     "body-task": {
       "Time": 0,
@@ -32,11 +32,11 @@
     },
     "build-works": {
       "Time": 0.00354,
-      "BytesPerTick": 1870.7
+      "BytesPerTick": 14
     },
     "building-occupancy": {
       "Time": 0.42217,
-      "BytesPerTick": 1759.8
+      "BytesPerTick": 161.9
     },
     "careers": {
       "Time": 0.00072,
@@ -60,7 +60,7 @@
     },
     "cities-materialization": {
       "Time": 0.00799,
-      "BytesPerTick": 844.8
+      "BytesPerTick": 843.9
     },
     "cities-migration": {
       "Time": 0.00028,
@@ -91,7 +91,7 @@
     },
     "crime": {
       "Time": 0.01787,
-      "BytesPerTick": 218.9
+      "BytesPerTick": 220.2
     },
     "crop-lifecycle": {
       "Time": 0.00456,
@@ -101,7 +101,7 @@
       "BytesPerTick": 0
     },
     "death-news": {
-      "BytesPerTick": 3.6
+      "BytesPerTick": 3.3
     },
     "economy-city-purse": {
       "BytesPerTick": 0
@@ -115,7 +115,7 @@
     },
     "economy-employment": {
       "Time": 0.00814,
-      "BytesPerTick": 284
+      "BytesPerTick": 283.5
     },
     "economy-home-wares": {
       "BytesPerTick": 0.1
@@ -134,7 +134,7 @@
     },
     "economy-production": {
       "Time": 0.02991,
-      "BytesPerTick": 524.3
+      "BytesPerTick": 522.6
     },
     "economy-shop-management": {
       "BytesPerTick": 0
@@ -174,14 +174,14 @@
     },
     "health-outbreak": {
       "Time": 0.02293,
-      "BytesPerTick": 343.6
+      "BytesPerTick": 343.5
     },
     "health-physiology": {
       "Time": 0.00766,
-      "BytesPerTick": 17.5
+      "BytesPerTick": 15.6
     },
     "hearth": {
-      "BytesPerTick": 65.7
+      "BytesPerTick": 64.5
     },
     "history-book-rediscovery": {
       "Time": 0.00027,
@@ -219,7 +219,7 @@
     },
     "ontogeny-milestone-progress": {
       "Time": 0.00312,
-      "BytesPerTick": 1048.2
+      "BytesPerTick": 1047.7
     },
     "organizations": {
       "BytesPerTick": 0
@@ -260,7 +260,7 @@
     },
     "population-mortality": {
       "Time": 0.01403,
-      "BytesPerTick": 47.1
+      "BytesPerTick": 46.4
     },
     "population-mutual-aid": {
       "Time": 0.00917,
@@ -268,7 +268,7 @@
     },
     "population-natality": {
       "Time": 0.00195,
-      "BytesPerTick": 105.9
+      "BytesPerTick": 104.1
     },
     "population-orphan-care": {
       "Time": 0.00449,
@@ -276,18 +276,18 @@
     },
     "population-relationship": {
       "Time": 0.39655,
-      "BytesPerTick": 852.1
+      "BytesPerTick": 839.1
     },
     "population-service": {
       "BytesPerTick": 0
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 2046.7
+      "BytesPerTick": 1711.7
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 3091.6
+      "BytesPerTick": 2748.1
     },
     "population-union": {
       "Time": 0.00368,
@@ -303,7 +303,7 @@
     },
     "street-ground": {
       "Time": 0.05107,
-      "BytesPerTick": 618.8
+      "BytesPerTick": 508.5
     },
     "tech-discovery": {
       "Time": 0,

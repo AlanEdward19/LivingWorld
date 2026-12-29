@@ -151,7 +151,7 @@ internal static class Strangers
             id, PersonNaming.NameStranger(world, near.Culture, sex, id), sex,
             world.CurrentDate.AddHours(-(long)(who.ArriveAgeYears * world.Calendar.HoursPerYear)), near.Culture, at,
             motherId: null, fatherId: null, household: null, health: who.Passage is { } trip ? Math.Clamp((int)Math.Ceiling(100 * trip.Health), 1, 100) : 100,
-            personality: Personality.RollFrom(Rng("personality")), profession: ProfessionType.None, currentLocation: at,
+            personality: Personality.RollFrom(Rng("personality"), world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread), profession: ProfessionType.None, currentLocation: at,
             rateGene: RateGene.RollInitial(Rng("rategene")), vitality: HeredityService.RollInitialVitality(Rng("vitality")),
             upbringing: HeredityService.RollInitialUpbringing(Rng("upbringing")), city: near.City,
             height: BodyGeneration.RollHeight(Rng("height"), body), weight: BodyGeneration.RollWeight(Rng("weight"), body),
@@ -160,6 +160,7 @@ internal static class Strangers
         (world.SkyBook().Strangers ??= []).Add(new Stranger(id.Value, who.From.Id, who.People.Species, who.From.GravityMs2 / EarthGravity, who.Insolation));
 
         BodyGrowth.InitializeFounder(world, npc);
+        LivingWorld.Simulation.Cognition.PersonalityMechanic.Settle(world, npc); // #150: a personalidade da idade que tem
         npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
         LivingWorld.Simulation.Objects.HomeLife.Seed(world, npc);
         world.AddNpc(npc);

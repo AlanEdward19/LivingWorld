@@ -26,9 +26,9 @@ internal sealed class FireWorlds
     public WorldClock Clock { get; }
     public Sink Log { get; } = new();
 
-    public FireWorlds(ulong seed = 3, FireRules? rules = null, int hours = 27)
+    public FireWorlds(ulong seed = 3, FireRules? rules = null, int hours = 27, LivingRhythmRules? rhythm = null, NeedsRules? needs = null)
     {
-        var (world, clock) = ScenarioRunner.Create(seed);
+        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs, actionCatalog: rhythm is null ? null : ScenarioRunner.DefaultActionCatalog with { Rhythm = rhythm });
         World = world;
         world.UseFire(rules ?? Quiet);
         Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Log);
