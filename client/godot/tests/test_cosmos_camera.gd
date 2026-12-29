@@ -64,14 +64,14 @@ func _smooth(w: Dictionary, what: String) -> void:
 func test_house_to_multiverse_and_back_never_jumps() -> void:
 	var c = await _open()
 	var start := Kit.shot(c)
-	for i in 80:
+	for i in 400: # #1376: um clique é 1,18 vez a altura; da casa ao multiverso são 20 ordens de grandeza
 		c.zoom(1.0)
 	eq(c.goal, Scale.MULTIVERSE, "a roda leva até o fim")
 	var up: Dictionary = await _ride(c, 3000)
 	eq(c.level, Scale.MULTIVERSE, "chega ao multiverso")
 	check(up.frames > 200, "é uma viagem, não um corte (%d quadros)" % up.frames)
 	_smooth(up, "subida")
-	c.zoom(-80.0)
+	c.zoom(-400.0)
 	var down: Dictionary = await _ride(c, 3000)
 	eq(c.level, 0.0, "volta à casa")
 	_smooth(down, "descida")
@@ -82,7 +82,7 @@ func test_house_to_multiverse_and_back_never_jumps() -> void:
 
 func test_a_fast_world_does_not_shake_the_trip() -> void:
 	var c = await _open()
-	c.zoom(80.0)
+	c.zoom(400.0)
 	var up: Dictionary = await _ride(c, 3000, 24.0)
 	check(up.jerk_zoom < JERK_ZOOM and up.jerk_pan < JERK_PAN and up.pan < PAN * 1.5, "um dia por segundo: o planeta gira, a câmera não treme (%s)" % up)
 

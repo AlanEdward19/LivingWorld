@@ -51,6 +51,8 @@ var space_pick: OptionButton
 var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
+var zoom_slider: HSlider ## #1376
+var zoom_label: Label
 var invert_check: CheckButton
 var subtitle_pick: OptionButton
 var subtitle_sample: Label
@@ -202,6 +204,12 @@ func _build_controls(page: VBoxContainer) -> void:
 	sensitivity_slider = sensitivity[0]
 	sensitivity_label = sensitivity[1]
 	_line(page, "Sensibilidade do mouse", sensitivity[2])
+	var zoom := _slider(round(settings.zoom_sensitivity * 100), GameSettings.SENSITIVITY_MIN * 100, GameSettings.SENSITIVITY_MAX * 100,
+		func(v: float): settings.zoom_sensitivity = v / 100.0; _changed())
+	zoom_slider = zoom[0]
+	zoom_slider.tooltip_text = "Quanto cada clique da roda aproxima ou afasta, da rua ao espaço (vale também para teclas, touchpad e controle)"
+	zoom_label = zoom[1]
+	_line(page, "Sensibilidade do zoom", zoom[2])
 	invert_check = _check(settings.invert_y, func(on: bool): settings.invert_y = on; _changed())
 	_line(page, "Inverter o eixo vertical", invert_check)
 	subtitle_pick = OptionButton.new()
@@ -309,6 +317,7 @@ func _refresh_labels() -> void:
 	music_label.text = "%d%%" % int(round(settings.music_volume * 100))
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
 	sensitivity_label.text = "%d%%" % int(round(settings.mouse_sensitivity * 100))
+	zoom_label.text = "%d%%" % int(round(settings.zoom_sensitivity * 100))
 	resolution_pick.disabled = settings.fullscreen
 	resolution_note.visible = settings.fullscreen
 	subtitle_sample.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * settings.subtitle_scale)) # a base é a da conversa

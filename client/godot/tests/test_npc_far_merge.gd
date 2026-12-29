@@ -111,3 +111,33 @@ func test_near_people_are_not_merged() -> void:
 	eq(merge.merged_count(), 0, "perto (com pose) ninguém é juntado")
 	check(_drawn(nodes[1]).size() >= 5, "as peças continuam se desenhando")
 	_free(nodes)
+
+
+## #1379: `layers = 0` numa peça já ligada a uma luz deixa a luz presa à peça solta, e o jogo cai ao soltar a luz (Godot 4.7). Sem placa de
+## vídeo a ligação não existe (o caso com placa é `Scenes/dev/light_pair_probe.gd`), então a guarda aqui é no código.
+func test_only_the_safe_swap_takes_a_piece_off_every_layer() -> void:
+	var found: Array[String] = []
+	var folders: Array[String] = ["res://Scenes"]
+	while not folders.is_empty():
+		var folder: String = folders.pop_back()
+		for inner in DirAccess.get_directories_at(folder):
+			folders.append(folder.path_join(inner))
+		for file in DirAccess.get_files_at(folder):
+			if file.get_extension() != "gd" or file == "light_pair_probe.gd":
+				continue
+			for line in FileAccess.get_file_as_string(folder.path_join(file)).split("\n"):
+				var code := line.get_slice("#", 0)
+				if code.contains("layers = 0") or code.contains("layers = 1 if on else 0"):
+					found.append(file)
+	eq(found, ["npc_far_merge.gd"] as Array[String], "quem some por camada passa por draw_piece")
+
+
+func test_the_safe_swap_leaves_a_hidden_piece_hidden() -> void:
+	var piece := MeshInstance3D.new()
+	piece.visible = false
+	FarMerge.draw_piece(piece, false)
+	eq(piece.layers, 0, "a malha juntada mostra a peça")
+	FarMerge.draw_piece(piece, true)
+	eq(piece.layers, 1, "a peça volta a se desenhar")
+	check(not piece.visible, "e a escondida segue escondida")
+	piece.free()

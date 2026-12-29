@@ -818,6 +818,7 @@ static func build_scene(app) -> void:
 	app.world_view.add_child(app.home_freight)
 	app.rig = CameraRig.new()
 	app.rig.city_at = func(point: Vector3) -> String: return app.world_view.city_at(point)
+	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
 	app.rig.scope_requested.connect(func(kind: String, ref_id: String): app.enter_scope(kind, ref_id))
 	app.add_child(app.rig)

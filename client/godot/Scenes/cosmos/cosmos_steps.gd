@@ -1,7 +1,7 @@
 extends RefCounted
 ## #689: passos de captura e medida do cosmos (`--steps "cosmos:planeta;shot:..."`). Sem as rotas no servidor, usam o exemplo do contrato.
 ## `cosmos:<lugar>[,chave=valor…]`; lugares: regiao, planeta, noite, sistema, cinturao, estrela, buraco, aneis, estrelas, galaxia, multiverso,
-## cometa, gigante, nave (segue a que estiver a caminho; `anos` = uma de exemplo, a tantos anos de chegar, `luz` = só o que se vê daqui, `naves` = quantas, `painel` = com o de quem administra), casa (volta e fecha), viagem (sobe tudo e volta, medindo cada quadro). Chaves: yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
+## cometa, gigante, nave (segue a que estiver a caminho; `anos` = uma de exemplo, a tantos anos de chegar, `luz` = só o que se vê daqui, `naves` = quantas, `painel` = com o de quem administra), casa (volta e fecha), volta (o botão de voltar), roda (`cliques`, `x`, `y`), viagem (sobe tudo e volta, medindo cada quadro). Chaves: ficha=1, yaw e pitch (graus), nivel, hora, nitidez (1 = prende a
 ## resolução da janela, 0 = deixa a placa decidir).
 
 const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
@@ -38,8 +38,27 @@ static func run(app, arg: String) -> void:
 	if place == "nave":
 		await _craft(app, view, extra)
 		return
-	if place == "casa":
-		view.go_home()
+	if place == "roda": # #1376: `cliques` > 0 afasta; um evento por clique, com o ponteiro em x,y (0..1 da tela), no ritmo da mão
+		var screen: Vector2 = app.get_viewport().get_visible_rect().size
+		for i in absi(int(extra.get("cliques", 1.0))):
+			var event := InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_WHEEL_DOWN if extra.cliques > 0.0 else MOUSE_BUTTON_WHEEL_UP
+			event.pressed = true
+			event.position = screen * Vector2(extra.get("x", 0.5), extra.get("y", 0.5))
+			view._unhandled_input(event)
+			await app.get_tree().create_timer(0.08).timeout
+		await app.get_tree().create_timer(1.5).timeout
+		if is_instance_valid(view):
+			print("cosmos: roda nivel=%.3f altura=%s foco=%s" % [view.camera.level, view.hud._measure.text, view.model.body_id])
+		return
+	if place == "volta": # o botão "Voltar para …"; `s` = só tantos segundos do caminho
+		view.hud.here_button.pressed.emit()
+		if extra.has("s"):
+			await app.get_tree().create_timer(extra.s).timeout
+			return
+	if place == "casa" or place == "volta":
+		if place == "casa":
+			view.go_home()
 		while gate.active():
 			await app.get_tree().process_frame
 		print("cosmos: casa")
@@ -49,6 +68,10 @@ static func run(app, arg: String) -> void:
 		return
 	if not await go(app, view, PLACES[place].merged(extra, true)):
 		return
+	if extra.has("ficha") and view.model.at_home():
+		view.hud.card.show_for({"kind": "body", "id": view.model.body_id})
+	else:
+		view.hud.card.hide_card()
 	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d imagem=%dx%d placa_ms=%.2f" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size(), view.port_size().x, view.port_size().y, view.host.gpu_ms(view.port_rid())])
 
 

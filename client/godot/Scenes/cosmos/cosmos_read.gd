@@ -222,7 +222,7 @@ static func _still(id: String, name: String, kind: String, is_star: bool) -> Dic
 	var colors_of: Array[Color] = []
 	return {"id": id, "name": name, "kind": kind, "is_star": is_star, "radius": 1.0, "mass": 0.0, "temp_k": 0.0, "parent": "", "a": 0.0, "e": 0.0, "i": 0.0, "node": 0.0, "peri": 0.0, "m0": 0.0,
 		"period_ms": 0.0, "node_ms": 0.0, "apsis_ms": 0.0, "rotation_ms": 0.0, "rotation0": 0.0, "tilt": 0.0, "azimuth": 0.0, "azimuth_ms": 0.0, "colors": colors_of, "icy": false, "habitable": false,
-		"insolation": 0.0, "gravity": 0.0, "magnitude": NAN, "air": {}, "rings": {}, "disk": {}}
+		"insolation": 0.0, "gravity": 0.0, "magnitude": NAN, "air": {}, "rings": {}, "disk": {}, "life": {}}
 
 
 func _star_body(sun: Dictionary, d: Dictionary, where: String) -> Dictionary:
@@ -256,6 +256,8 @@ func _body(d: Dictionary, where: String) -> Dictionary:
 		"rotation_ms": num(d, "rotationMs", at, -INF, INF, 0.0), "rotation0": angle(d, "rotation0Deg", at, -INF, INF, 0.0), "tilt": angle(d, "axialTiltDeg", at, -360.0, 360.0, 0.0),
 		"azimuth": angle(d, "axisAzimuthDeg", at, -INF, INF, 0.0), "azimuth_ms": num(d, "axisPeriodMs", at, -INF, INF, 0.0), "temp_k": num(d, "equilibriumTempK", at, 0.0, 1e5, 0.0),
 		"insolation": num(d, "insolation", at, 0.0, INF, 0.0), "gravity": num(d, "gravity", at, 0.0, INF, 0.0), "habitable": d.get("habitable") == true}, true)
+	if d.get("civilization") is Dictionary: # #1376: quem mora lá, só o agregado
+		out.life = {"people": num(d.civilization, "population", at + ".civilization", 0.0, INF, 0.0)}
 	if d.get("absoluteMagnitude") != null:
 		out.magnitude = num(d, "absoluteMagnitude", at)
 	var air := _dict(d.get("atmosphere"))
