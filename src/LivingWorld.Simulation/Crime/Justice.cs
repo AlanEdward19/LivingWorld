@@ -453,6 +453,7 @@ internal static class Justice
         var keeper = Keeper(world, npc);
         long toCity = EstateSystem.Forfeit(world, ctx, npc, keeper, bundle);
         world.AliveNpcIndex.OnDied(npc);
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149
         world.ForgetHealthOf(npc.Id);
         ctx.LogEvent(WorldEventKind.Banished,
             $"{npc.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|{mode}" + (toCity > 0 ? $"|{toCity}" : ""), Theft.SourceName);

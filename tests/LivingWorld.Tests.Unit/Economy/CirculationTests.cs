@@ -29,10 +29,10 @@ public sealed class CirculationTests
     }
 
     private static (WorldState World, WorldClock Clock, Sink Sink) Create(CirculationRules? circulation, ulong seed = 5, int people = 30, InitialCoinRules? coin = null,
-        LivingWorld.Domain.Population.Family.FamilyRules? family = null)
+        LivingWorld.Domain.Population.Family.FamilyRules? family = null, LivingWorld.Domain.Behavior.NeedsRules? needs = null)
     {
         var rules = ScenarioRunner.DefaultEconomyRules with { Circulation = circulation, InitialCoin = coin };
-        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family);
+        var (world, clock) = ScenarioRunner.Create(seed, initialPopulation: people, economyRules: rules, familyRules: family, needsRules: needs);
         var sink = new Sink();
         return (world, new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink), sink);
     }
@@ -90,6 +90,8 @@ public sealed class CirculationTests
             (double Price, double Wage) Run(bool loop)
             {
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
+                    // sem a mente da #163, #146 e #150 também: com ela o laço começa mais tarde (até o ano 12 o salário passou de 1100 em só 6 de 20 vilas), e o corte o segura igual (1061)
+                    needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") },
                     family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);

@@ -1,21 +1,20 @@
 extends RefCounted
 ## #1188: o que o boneco segura, no fim de cada pose (`npc_rig.finalize`): a peça manda e a mão vai até ela; o que mexe nos braços depois (cambalear,
 ## poder, corpo solto) chama `settle`, e a peça segue a mão. A carga nunca some nem flutua: quem precisa das duas mãos (cabo comprido, sentar,
-## vestir, passar mal) a pousa no chão ao lado; sem lugar para pousar, ela fica numa mão e a outra trabalha. Só desenho: no motor ela segue com ele.
+## vestir, passar mal, deitar) a pousa no chão ao lado (`load_spot.gd`); sem lugar para pousar, ela fica numa mão e a outra trabalha. Só desenho: no motor ela segue com ele.
 ## Só existe para quem tem ferramenta ou carga; os pontos são do corpo (unidades do boneco), salvo dito.
 
 const Pose := preload("res://Scenes/body_pose.gd")
 const Grips := preload("res://Scenes/npc_grips.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const UseMotion := preload("res://Scenes/use_motion.gd")
-const UseAnchor := preload("res://Scenes/use_anchor.gd")
+const LoadSpot := preload("res://Scenes/load_spot.gd")
 
 const PALM := 0.04 ## do punho ao meio da palma (`NpcMesh.hand`)
 const REACH := Pose.UPPER_ARM + Pose.FOREARM + PALM - 0.001
 const DEEP := 0.10 ## as mãos pegam os lados até esta distância da face de trás da peça: mais longe o braço não chega
 const WIDE := 0.22 ## meia largura até onde as mãos vão pelos lados; a peça mais larga se segura por baixo
 const EASE_S := 0.3 ## da mão ao chão, de uma mão à outra e de volta
-const ASIDE := 0.32 ## do meio do corpo à beira da carga pousada
 const GROUND := 2 ## `_seat`: 0 e 1 são as mãos
 
 var _busy: Array[bool] = [false, false] ## a mão tem algo neste quadro
@@ -24,9 +23,7 @@ var _tool_hand := -1
 var _tool_rel := Transform3D() ## a peça vista da mão
 var _seat := -1 ## onde a carga está: 0 ou 1 (a mão), GROUND, −1 em lugar nenhum
 var _rel := Transform3D()
-var _down := Transform3D() ## a carga pousada, no mundo
-var _down_key: Array = []
-var _spot_free := false
+var _spot := LoadSpot.new() ## onde ela pousa
 var _was := Transform3D() ## a carga no último desenho, vista do ator
 var _from := Transform3D() ## de onde ela sai na troca de lugar
 var _from_at := -INF
@@ -42,6 +39,15 @@ func holds(i: int) -> bool:
 	return _busy[i]
 
 
+## A carga está pousada? `drawn`: onde, vista do ator.
+func on_ground() -> bool:
+	return _seat == GROUND
+
+
+func drawn() -> Transform3D:
+	return _was
+
+
 func hold(a, rig, lying: bool) -> void:
 	_busy[0] = false; _busy[1] = false
 	held_by[0] = null; held_by[1] = null
@@ -55,7 +61,9 @@ func hold(a, rig, lying: bool) -> void:
 	var seat := -1
 	if load:
 		seat = _seat_for(a, rig, m, tool, lying)
-		a._held.visible = seat >= 0 # na cama, só guardada por ora
+		a._held.visible = seat >= 0
+	if seat != GROUND and _spot.free: # voltou à mão (ou a pessoa anda): da próxima vez procura de novo
+		_spot.forget()
 	if tool:
 		_hold_tool(a, rig, m, load and seat == 1 - m)
 	if load and seat >= 0:
@@ -71,49 +79,20 @@ func hold(a, rig, lying: bool) -> void:
 func _seat_for(a, rig, m: int, tool: bool, lying: bool) -> int:
 	if m < 0:
 		return -1
-	if lying and a._last_effective != "fallen":
-		return -1
+	if lying:
+		_spot.find(a, false, true)
+		return GROUND
 	var hand := 0 if a.has_hand(0) else 1
 	if tool and hand == m:
 		hand = 1 - m if a.has_hand(1 - m) else -1
+	elif a.power != null and a.power.acting_hand() == hand and a.has_hand(1 - hand): # a que lança, ou segura o fio, fica livre
+		hand = 1 - hand
 	var both: bool = tool and (hand < 0 or float(Grips.of(a._tool_kind).get("second", 0.0)) != 0.0 or a.load_shape.way == Grips.SIDES)
 	var taken: bool = a.load_shape.way == Grips.SIDES and rig._ik_target[0] != null and rig._ik_target[1] != null # o gesto quer as duas mãos (apanhar, empurrar)
-	if lying or not a.is_moving() and (both or taken or UseMotion.drawn_here(a._last_effective)):
-		if _find_spot(a, tool) or hand < 0:
+	if not a.is_moving() and (both or taken or UseMotion.drawn_here(a._last_effective)):
+		if _spot.find(a, tool, hand < 0) or hand < 0:
 			return GROUND
 	return maxi(hand, 0) if hand >= 0 or not tool else GROUND
-
-
-## Onde pousar a carga: dos lados, atrás ou à frente, fora do golpe, das paredes, das cercas e dos móveis. O lugar fica no mundo até a pessoa sair dele.
-func _find_spot(a, tool: bool) -> bool:
-	var key := [a.position.snappedf(0.05), snappedf(a.rotation.y, 0.2), a._held.mesh, tool, a._tool_kind if tool else "", a.use_boxes.size(), a._last_effective]
-	if key == _down_key:
-		return _spot_free
-	_down_key = key
-	var box: AABB = a.load_shape.box
-	var half := box.size * 0.5
-	var out := ASIDE + half.x
-	var back := 0.26 + half.z
-	var s := 1.0 if a.main_hand() == 0 else -1.0
-	var rects: Array[Rect2] = a.around()
-	var k: float = Grid.cell_meters * maxf(a.scale.y, 0.01)
-	var lies: bool = UseMotion.lying(a._last_effective)
-	var places: Array[Vector2] = [Vector2(s * out, 0.0), Vector2(-s * out, 0.0), Vector2(s * out, -back), Vector2(-s * out, -back), Vector2(0.0, -back), Vector2(s * out, back), Vector2(-s * out, back)]
-	_spot_free = false
-	var at := places[0]
-	for place in places:
-		var part := Rect2(place - Vector2(half.x, half.z), Vector2(box.size.x, box.size.z))
-		if lies and absf(place.x) < 0.1 or tool and part.intersects(a.swing().full) or a.SwingRoom.hits(part, Vector2(a.position.x, a.position.z), a.rotation.y, a.scale.x, rects):
-			continue
-		var solid := AABB(Vector3(part.position.x, 0.02, part.position.y) * k, Vector3(part.size.x, box.size.y, part.size.y) * k)
-		if a.use_boxes.any(func(entry) -> bool: return (entry.box as AABB).intersects(solid)):
-			continue
-		at = place
-		_spot_free = true
-		break
-	var up := Vector3(at.x - box.get_center().x, a.floor_under(Vector3(at.x, 0.0, at.y)) - box.position.y, at.y - box.get_center().z)
-	_down = a.transform * Transform3D(a.load_shape.turn, up)
-	return _spot_free
 
 
 func _hold_tool(a, rig, m: int, single: bool) -> void:
@@ -130,8 +109,17 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 	if m == 0: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela)
 		a._arms[1].rotation = Vector3(-0.08 if Grips.stands(kind) else -0.5, 0, 0)
 		rig._elbows[1].basis = Basis(Vector3.RIGHT, rig.LOOSE_FLEX + 0.16)
-	var to := way * Vector3(0, grip, 0)
-	way.origin += _palm_to(a, rig, m, to) - to
+	var second := float(Grips.of(kind).get("second", 0.0))
+	if second != 0.0 and not single and a.has_hand(1 - m):
+		var from: Vector3 = a._arms[1 - m].position
+		for k in 6: # o braço não chega até lá: a segunda mão pega mais perto da primeira
+			if from.distance_to(way * Vector3(0, second, 0)) <= REACH:
+				break
+			second = move_toward(second, -0.065, 0.015)
+		var far := way * Vector3(0, second, 0) - from
+		way.origin -= far.normalized() * maxf(far.length() - REACH, 0.0) # nem assim: a ferramenta vem para junto do corpo
+		held_by[1 - m] = {"palm": _palm_to(a, rig, 1 - m, way * Vector3(0, second, 0)), "axis": way.basis.y}
+	_palm_to(a, rig, m, way * Vector3(0, grip, 0))
 	a._tool.transform = way
 	_tool_hand = m
 	_tool_rel = _hand(a, rig, m).affine_inverse() * way
@@ -142,42 +130,46 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 		rig._hem_free = Vector3.ZERO
 		rig.hip_z += 0.075 * sin(a._body.rotation.x)
 		rig._pelvis.position.z = rig.hip_z
-	var second := float(Grips.of(kind).get("second", 0.0))
-	if second != 0.0 and not single and a.has_hand(1 - m):
-		var from: Vector3 = a._arms[1 - m].position
-		for k in 6: # o braço não chega até lá: a segunda mão pega mais perto da primeira
-			if from.distance_to(way * Vector3(0, second, 0)) <= REACH:
-				break
-			second = move_toward(second, -0.065, 0.015)
-		held_by[1 - m] = {"palm": _palm_to(a, rig, 1 - m, way * Vector3(0, second, 0)), "axis": way.basis.y}
 
 
 ## A carga pela forma dela: pela alça, com o braço caído; fina, fechada na mão; larga, com as duas mãos à frente da barriga (uma só, apoiada por
 ## baixo). Sempre de pé, sem girar com o braço. A mão que o gesto pede leva a carga com ela, na medida em que o gesto entra.
 func _hold_load(a, rig, seat: int) -> void:
-	var load: MeshInstance3D = a._held
 	if seat != _seat:
 		_from_at = a._clock if _seat >= 0 and not a.frozen else -INF
 		_from = _was
 		_seat = seat
+	elif seat == GROUND and _spot.moved: # saiu do caminho do golpe
+		_from_at = a._clock if not a.frozen else -INF
+		_from = _was
 	var goal: Transform3D ## visto do ator
 	if seat == GROUND:
-		goal = a.transform.affine_inverse() * _down
+		goal = a.transform.affine_inverse() * _spot.down
 	else:
 		goal = a._body.transform * _in_hand(a, rig, seat)
-	var w := smoothstep(0.0, 1.0, (a._clock - _from_at) / EASE_S)
-	_was = goal
-	if w < 1.0:
-		var turn := _from.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), w)
-		var t: float = (a._clock - _from_at) / EASE_S # primeiro para o lado e só então para trás (e o contrário na volta): em linha reta cortava o quadril
-		var early := smoothstep(0.0, 0.6, t)
-		var late := smoothstep(0.4, 1.0, t)
-		var across := early if seat == GROUND else late
-		_was = Transform3D(Basis(turn).scaled_local(goal.basis.get_scale()), Vector3(lerpf(_from.origin.x, goal.origin.x, across), lerpf(_from.origin.y, goal.origin.y, w), lerpf(_from.origin.z, goal.origin.z, late if seat == GROUND else early)))
-	load.transform = a._body.transform.affine_inverse() * _was
 	if seat != GROUND:
-		_rel = _hand(a, rig, seat).affine_inverse() * load.transform
+		_rel = _hand(a, rig, seat).affine_inverse() * a._body.transform.affine_inverse() * goal
+	_ease_to(a, goal)
+	if seat != GROUND:
 		_note(a, rig, seat)
+
+
+## A caminho de `goal` (visto do ator) na troca de lugar, ou já nele.
+func _ease_to(a, goal: Transform3D) -> void:
+	var t: float = (a._clock - _from_at) / EASE_S
+	_was = goal
+	if t < 1.0:
+		var w := smoothstep(0.0, 1.0, t)
+		var turn := _from.basis.orthonormalized().get_rotation_quaternion().slerp(goal.basis.orthonormalized().get_rotation_quaternion(), w)
+		var early := smoothstep(0.0, 0.6, t) # primeiro para o lado e só então para trás (e o contrário na volta): em linha reta cortava o quadril
+		var late := smoothstep(0.4, 1.0, t)
+		var grounded := _seat == GROUND
+		var across := early if grounded else late
+		_was = Transform3D(Basis(turn).scaled_local(goal.basis.get_scale()), Vector3(lerpf(_from.origin.x, goal.origin.x, across), lerpf(_from.origin.y, goal.origin.y, w), lerpf(_from.origin.z, goal.origin.z, late if grounded else early)))
+	a._held.transform = a._body.transform.affine_inverse() * _was
+	if t < 1.0:
+		a._held.transform.origin += _way_out(a._held.transform, a._held.mesh.get_aabb(), _solids(a)) # por fora do corpo
+		_was = a._body.transform * a._held.transform
 
 
 ## O que as mãos fazem com a carga, para o corpo novo.
@@ -269,11 +261,84 @@ func settle(a, rig) -> void:
 	if _seat < 0 or a._held == null or a.load_shape.is_empty() or not a._held.visible:
 		return
 	if _seat == GROUND:
-		a._held.transform = a._body.transform.affine_inverse() * a.transform.affine_inverse() * _down
+		a._held.transform = a._body.transform.affine_inverse() * a.transform.affine_inverse() * _spot.down
 	else:
-		a._held.transform = _hand(a, rig, _seat) * _rel
+		var hand := _hand(a, rig, _seat)
+		a._held.transform = hand * _rel
+		if a.load_shape.way == Grips.HANDLE: # pende da alça, qualquer que seja o giro da mão
+			var up: Basis = a._body.transform.basis.inverse() * (a.load_shape.turn as Basis)
+			a._held.transform = Transform3D(up, hand * Vector3(0, -PALM, 0) - up * (a.load_shape.handle.at as Vector3))
+		_clear_body(a, rig)
+		if a._clock - _from_at < EASE_S:
+			_ease_to(a, a._body.transform * a._held.transform)
 		_moved(a, rig, _seat, a._held)
 	_was = a._body.transform * a._held.transform
+
+
+const SKIN := 0.96 ## do tamanho do tronco e da cabeça: a roupa cede este pouco
+
+## A pose de poder (ou o tranco) levou a mão para junto do corpo: a carga sai dele pelo caminho mais curto, e a palma vai com ela.
+func _clear_body(a, rig) -> void:
+	var load: MeshInstance3D = a._held
+	var box := load.mesh.get_aabb()
+	var solids := _solids(a)
+	var palm := _palm_at(a, rig, _seat)
+	for turn in 8:
+		var out := _way_out(load.transform, box, solids)
+		if out == Vector3.ZERO:
+			return
+		load.transform.origin += out
+		palm += out
+		var reach: Vector3 = palm - a._arms[_seat].position
+		if reach.length() > REACH: # o braço não chega: a mão desliza na peça; se nem assim, a peça volta com ela e sai por outro lado
+			var near: Vector3 = a._arms[_seat].position + reach.normalized() * REACH
+			if a.load_shape.way != Grips.HANDLE:
+				palm = load.transform * (load.transform.affine_inverse() * near).clamp(box.position, box.end)
+				reach = palm - a._arms[_seat].position
+				near = a._arms[_seat].position + reach.limit_length(REACH)
+			load.transform.origin += near - palm
+			palm = near
+		_palm_to(a, rig, _seat, palm)
+
+
+## O tronco e a cabeça, como a esfera de raio 1 esticada até eles (no espaço do corpo).
+static func _solids(a) -> Array[Transform3D]:
+	var trunk: AABB = a._torso.mesh.get_aabb()
+	return [a._torso.transform * Transform3D(Basis.from_scale(trunk.size * 0.5 * SKIN), trunk.get_center()),
+		Transform3D(a._head.basis * Basis.from_scale(Vector3(0.115, 0.135, 0.115)), a._head.position)]
+
+
+## Quanto a caixa `box` em `place` precisa andar para sair dos elipsoides `solids`.
+static func _way_out(place: Transform3D, box: AABB, solids: Array[Transform3D]) -> Vector3:
+	var out := Vector3.ZERO
+	for turn in 4:
+		var hit := false
+		for solid in solids:
+			var seen := solid.affine_inverse() * Transform3D(place.basis, place.origin + out)
+			var q := _nearest(seen, box)
+			var deep := 1.0 - q.length()
+			if deep <= 0.001:
+				continue
+			hit = true
+			var way := q.normalized() if q.length() > 0.05 else Vector3(0, 0, 1)
+			out += solid.basis * (way * (deep + 0.002))
+		if not hit:
+			break
+	return out
+
+
+## O ponto da caixa mais perto da origem (a esfera de raio 1 em que o elipsoide virou).
+static func _nearest(seen: Transform3D, box: AABB) -> Vector3:
+	var half := box.size * 0.5
+	var p := seen * box.get_center()
+	var at := Vector3.ZERO
+	for turn in 6:
+		for i in 3:
+			var axis := seen.basis[i]
+			var to := clampf(at[i] - p.dot(axis) / maxf(axis.length_squared(), 0.000001), -half[i], half[i])
+			p += axis * (to - at[i])
+			at[i] = to
+	return p
 
 
 func _moved(a, rig, h: int, prop: Node3D) -> void:

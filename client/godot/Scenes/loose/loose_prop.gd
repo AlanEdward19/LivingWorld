@@ -24,14 +24,16 @@ func _init(from: Node3D, parent: Node3D, way: Vector3, speed_u: float) -> void:
 	node.reset_physics_interpolation()
 	source.visible = false
 	var first := true
+	var seen := {} # cada canto uma vez só
 	for part: Node3D in ([node] + node.get_children()):
 		if part is MeshInstance3D and part.mesh != null:
-			var box: AABB = (Transform3D() if part == node else part.transform) * part.mesh.get_aabb()
+			var place: Transform3D = Transform3D() if part == node else part.transform
+			var box: AABB = place * part.mesh.get_aabb()
 			_box = box if first else _box.merge(box)
 			for p in part.mesh.get_faces():
-				if not _points.has(p if part == node else part.transform * p):
-					_points.append(p if part == node else part.transform * p)
+				seen[place * p] = true
 			first = false
+	_points = PackedVector3Array(seen.keys())
 	speed = way * speed_u * 0.8 + Vector3(0, speed_u * 0.35, 0)
 	spin = Vector3(way.z, 0.4, -way.x) * minf(speed_u * SPIN, SPIN_MAX)
 

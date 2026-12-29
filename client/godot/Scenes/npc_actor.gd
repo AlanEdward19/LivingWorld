@@ -462,13 +462,13 @@ func _read_hands() -> void:
 	_hands_left = [Grips.has_hand(person, 0), Grips.has_hand(person, 1)]
 
 
-## #1188: o que está em volta (cercas, paredes, móveis da casa), para pousar a carga.
-func around() -> Array[Rect2]:
-	if house_near.is_valid():
-		return house_near.call(Vector2(position.x, position.z))
-	if street_near.is_valid():
-		return street_near.call(Grid.to_cell(position))
-	return _near
+## #1188: o que está em volta, para pousar a carga: {walls: paredes e cercas, things: móveis, pessoas e o que elas pousaram} (Array[Rect2], x/z).
+## Quem o diz é a casa em foco (`house_around`) ou a rua (`street_around`).
+var house_around := Callable()
+var street_around := Callable()
+func around() -> Dictionary:
+	var asked := house_around if house_around.is_valid() else street_around
+	return asked.call(self) if asked.is_valid() else {"walls": [] as Array[Rect2], "things": [] as Array[Rect2]}
 
 
 func _get_tool() -> Node3D:
@@ -1002,11 +1002,14 @@ func _trail_held() -> void:
 		_held.transform = place
 
 
-## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés.
+## A altura do chão num ponto do corpo (`at` nas unidades dele), contada dos pés. #1188: dentro de casa é o piso do andar; na rua, a encosta, com
+## o que a pessoa está acima dela (a escada, a laje).
 func floor_under(at: Vector3) -> float:
 	var point := transform * at
-	var y: Variant = ground_probe.call(point) if _has_probe else NAN
-	var ground := float(y) if y is float and not is_nan(y) else (Grid.lift_at(point.x, point.z) if Grid.hilly() else _on_plane().y)
+	var plane := _on_plane()
+	var indoors := house_around.is_valid()
+	var y: Variant = ground_probe.call(point) if _has_probe and not indoors and not in_air() else NAN
+	var ground := float(y) if y is float and not is_nan(y) else (plane.y if indoors else _carried(plane, point).y)
 	return (ground - position.y) / maxf(scale.y, 0.01)
 
 

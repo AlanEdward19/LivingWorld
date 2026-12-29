@@ -40,7 +40,8 @@ public static class PopulationSeeder
                 Naming.PersonNaming.NameFounders(world, culture, groups); // AD-178: nome próprio e de família por casa
             },
             tradeMinAgeYears: world.PopulationRules.TradeAge, // #532 (AD-375): a criança fundadora não tem ofício
-            marriage: world.FamilyRules.Marriage?.Of(culture.Id));
+            marriage: world.FamilyRules.Marriage?.Of(culture.Id),
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread);
 
         Register(world, generated, houseIds);
         WakeAtOpening(world, generated.Npcs);
@@ -74,19 +75,24 @@ public static class PopulationSeeder
                 ? [PlaceDrawnHome(world, city, drawn, lot, houseIds)] // #46: a casa que o autor desenhou, no lote já escolhido
                 : PlaceHouseholdBuildings(world, city, household.Members.Count, householdCount, houseIds, composition),
             bodyRules: world.BodyRules, appearanceRules: world.AppearanceRules,
-            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge); // #532 (AD-375)
-        Register(world, generated, houseIds);
+            householdsComposed: groups => composition = groups, tradeMinAgeYears: world.PopulationRules.TradeAge,
+            personalitySpread: world.NeedsRules.Psyche.PersonalityOrDefault.BirthSpread); // #532 (AD-375)
+        Register(world, generated, houseIds, i => household.Members[i].Personality is not null);
         if (houseIds.Count > 0 && world.FindBuilding(houseIds[0]) is { } home)
             HouseholdStart.Spread(world, generated.Npcs.Where(n => n.Household == generated.Households[0].Id).ToList(), home); // #260
     }
 
-    private static void Register(WorldState world, PopulationGenerator.GeneratedPopulation generated, List<BuildingId> houseIds)
+    private static void Register(
+        WorldState world, PopulationGenerator.GeneratedPopulation generated, List<BuildingId> houseIds, Func<int, bool>? personalityIsAuthored = null)
     {
-        foreach (var npc in generated.Npcs)
+        for (int n = 0; n < generated.Npcs.Count; n++)
         {
+            var npc = generated.Npcs[n];
             npc.ConfigureNeedDecay(world.NeedsRules, world.CurrentDate.TotalHours);
             LivingWorld.Simulation.Objects.HomeLife.Seed(world, npc); // #255: necessidades do catálogo do cenário
             LivingWorld.Simulation.Population.Body.BodyGrowth.InitializeFounder(world, npc); // corpo da idade (AD-134)
+            // #150: o fundador já amadureceu até a idade que tem; a personalidade escrita pelo autor já é a dessa idade
+            if (personalityIsAuthored?.Invoke(n) != true) LivingWorld.Simulation.Cognition.PersonalityMechanic.Settle(world, npc);
             world.AddNpc(npc);
             LivingWorld.Simulation.Ontogeny.OntogenyMechanic.Initialize(world, npc);
             SeedPracticedSkill(world, npc);

@@ -68,5 +68,5 @@ chamada tardia de um caminho novo aparecia como +3% a +5% de CPU sem custo de ve
 |---|---|---|
 | Teto gravado, em vezes a referência | 7,47 | 54,3 |
 | µs por NPC-tick, nas medidas do dia | 1,99 a 2,62 | 2,75 a 3,84 |
-| Alocação por tick (o teto a 1.000 é de 2026-12-27; em 23/12 eram 41,3 KB) | 21,7 KB | 199 KB (JIT em camadas, sem teto) |
+| Alocação por tick (o teto a 1.000 é de 2026-12-29; em 23/12 eram 41,3 KB) | 17,3 KB | 199 KB (JIT em camadas, sem teto) |
 | `behavior-decision` / `building-occupancy` / `population-relationship` | 79% / 6% / 5% | 82% / 6% / 4% |

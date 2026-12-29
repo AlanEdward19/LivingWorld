@@ -75,8 +75,13 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         foreach (var body in t.Bodies)
         {
             Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, body.Id, $"p{body.Id.Value}").IsSuccess);
-            for (int i = 0; i < 3; i++) PossessionWitness.OnOrder(t.World, t.Ctx, body, 100);
+            ActStrange(t, body);
         }
+    }
+
+    private static void ActStrange(Town t, Npc body)
+    {
+        for (int i = 0; i < 3; i++) PossessionWitness.OnOrder(t.World, t.Ctx, body, 100);
     }
 
     /// <summary>Anda de hora em hora até <paramref name="done"/> (quem chama ou quem trata pode estar dormindo ou longe agora).</summary>
@@ -135,6 +140,24 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         Assert.InRange(t.Healer.Wallet.Amount, healerCoins + 250, healerCoins + 350);
         Assert.True(t.Healer.Skills.Get(new SkillType(Rites)) > skill, "tratar é praticar o ofício");
         Assert.True(PossessionContest.Control(t.World, t.Bodies[0], t.World.CurrentDate.TotalHours) < 0.75 * before, "quem possui perdeu força");
+    }
+
+    /// <summary>#149: a festa e o velório na mesma hora não tiram ninguém do ritual: quem trata e quem chamou ficam até o fim, e o convite espera por eles.</summary>
+    [Fact]
+    public void A_wake_at_the_same_hour_does_not_take_anyone_out_of_the_rite()
+    {
+        var t = Build(2, Rite with { SuccessBase = 1 });
+        Possess(t);
+        Until(t, () => Holding(t));
+        long now = t.World.CurrentDate.TotalHours;
+        var square = t.World.FindCity(t.Healer.City)!.Location;
+        var there = t.World.AliveNpcIndex.Alive.Where(n => n.BodyTask?.Action == PossessionTreatment.Action).ToList();
+        Assert.Contains(t.Healer, there);
+        foreach (var n in there) n.Invite(new LivingWorld.Domain.Behavior.Invitation(LivingWorld.Domain.Behavior.CustomKind.Wedding, square.X, square.Y, now, now + 48, 0));
+        Assert.All(there, n => Assert.Equal(square, LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(t.World, n))); // chamados agora
+        t.Clock.Run(t.World, Rite.Hours + 1);
+        Assert.Equal(PossessionTreatment.Strengthened, t.Of(WorldEventKind.RiteHeld).First()[3]);
+        Assert.All(there, n => Assert.NotNull(n.Invitation));
     }
 
     [Fact]
@@ -446,8 +469,11 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
     {
         var t = Build(2, Rite with { SuccessBase = 1 });
         var body = t.Bodies[0];
-        Possess(t);
+        // sem ritual não há o que recusar, com a pessoa já possuída; estranhada, quem trata pode sair na mesma hora (os vizinhos passam mais tempo juntos)
+        Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, body.Id, "p").IsSuccess);
         Assert.False(PlayerInteractions.Interact(t.World, t.Ctx, body, PlayerRite.Kind, body.Id.Value, PlayerRite.RefuseVerb).IsSuccess);
+        ActStrange(t, body);
+        Assert.Equal(t.World.Possession?.Rites is { Count: > 0 }, PlayerInteractions.Offers(t.World, body).Any(o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb)));
         Until(t, () => Holding(t));
         Assert.Contains(PlayerInteractions.Offers(t.World, body), o => o.Kind == PlayerRite.Kind && o.Verbs.Contains(PlayerRite.RefuseVerb));
         Assert.Contains("começou o ritual", PlayerRite.NoteFor(t.World, body)!.Text);

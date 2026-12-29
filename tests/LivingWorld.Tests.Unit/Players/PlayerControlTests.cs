@@ -116,6 +116,7 @@ public class PlayerControlTests
         Assert.Equal(hash, WorldSnapshot.CanonicalHash(w));
 
         Place(w, npc, home.Location);
+        Place(w, home.Members.Where(m => m != npc.Id).Select(m => w.FindNpc(m)!).First(m => m.IsAlive), home.Location); // alguém da família em casa, seja qual for a agenda do dia
         home.Deposit(new ResourceType(w.EconomyRules.FoodResourceId), 5);
         var kinds = PlayerService.Reach(w, "alan")!.Select(o => o.Kind).ToHashSet();
         Assert.Contains("stock", kinds);
