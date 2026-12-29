@@ -129,9 +129,9 @@ func _reach(next: float) -> float:
 	return at
 
 
-## De onde o próximo passo do zoom conta: a altura já pedida ou, numa viagem, a de agora (o alvo dela é outro lugar).
+## De onde o próximo passo do zoom conta: a altura já pedida ou, quando quem leva a vista é uma viagem ou a nave seguida, a de agora.
 func wanted() -> float:
-	return goal if route.is_empty() else level
+	return goal if route.is_empty() and not (follow.is_valid() and follow_level) else level
 
 
 func orbit(delta: Vector2) -> void:

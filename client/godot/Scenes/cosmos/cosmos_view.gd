@@ -257,6 +257,7 @@ func picked_craft() -> String:
 	return hud.orders.picked if hud.orders != null and hud.orders.visible else ""
 
 
+## Solta a nave: o que se sabia dela e a câmera, sempre os dois juntos.
 func release_craft() -> void:
 	tracking = {}
 	_falling = 0.0
@@ -387,7 +388,7 @@ func visit(cell: Vector2i) -> void:
 func _travel_to(place: Dictionary, level: float) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	if data.systems.get(place.system, {}).get("bodies", {}).has(place.body):
 		data.load_planet(place.body, now_ms)
 	camera.travel({"universe": place.universe, "system": place.system, "body": place.body, "level": level})
@@ -636,11 +637,10 @@ func choose(what: Dictionary) -> void:
 func go_to(what: Dictionary) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	if what.get("kind", "") == "craft":
 		follow_craft(what.id)
 		return
-	camera.follow = Callable()
 	var home: Dictionary = data.universe
 	match what.get("kind", ""):
 		"body":
@@ -661,7 +661,7 @@ func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
@@ -675,7 +675,7 @@ func back_to_multiverse() -> void:
 func go_level(level: float) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	if level <= 0.0:
 		go_home()
 		return
@@ -701,6 +701,8 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 	if is_finite(line) and not feel.may_pass(clicks):
 		to = line
 		hud.say("Continue para ver: %s" % Scale.RUNGS[clampi(Scale.rung(line) + (1 if clicks > 0.0 else -1), 0, Scale.RUNGS.size() - 1)][3])
+	elif is_finite(line):
+		hud.hush() # passou: o "continue" já não vale
 	var toward := _toward(at) if clicks < 0.0 else {}
 	if clicks < 0.0 and at.is_finite():
 		_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
@@ -710,17 +712,25 @@ func zoom(clicks: float, at := Vector2.INF) -> void:
 
 
 var _aimed_at := Vector2.INF ## o ponteiro quando o alvo de `camera.aim` foi escolhido
+var _aimed_in := -1 ## e o gesto da roda em que foi (`zoom_feel.gesture`)
 
 
-## Para onde a roda aproxima: o que está sob o ponteiro ou, com ele parado enquanto a vista anda, o que estava quando o gesto começou.
+## Para onde a roda aproxima: o que estava sob o ponteiro no começo do gesto, mesmo que a mão trema ou outra coisa passe por baixo. Num gesto
+## novo escolhe de novo; sem nada embaixo e com o ponteiro parado, segue o de antes. Teclas e gatilhos não têm ponteiro: vão ao que está em foco.
 func _toward(at: Vector2) -> Dictionary:
-	if not at.is_finite() or not camera.aim.is_empty() and at.distance_to(_aimed_at) <= DRAG_PX: # parado, segue valendo: outra coisa pode passar por baixo
+	if not at.is_finite():
+		return {}
+	var gesture: int = host.zoom_feel().gesture
+	if not camera.aim.is_empty() and gesture == _aimed_in:
 		return camera.aim
 	var under := _under(at)
+	if under.is_empty() and at.distance_to(_aimed_at) <= DRAG_PX:
+		return camera.aim
 	if not under.is_empty():
 		_aimed_at = at
+		_aimed_in = gesture
 		spot = Vector2i(-1, -1)
-		tracking = {}
+		release_craft()
 		data.unreachable.erase(under.system)
 		if data.systems.get(under.system, {}).get("bodies", {}).has(under.body):
 			data.load_planet(under.body, now_ms)

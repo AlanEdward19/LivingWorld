@@ -9,6 +9,8 @@ const Feel := preload("res://Scenes/zoom_feel.gd")
 const Text := preload("res://Scenes/cosmos/cosmos_text.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
 const NakedEye := preload("res://Scenes/cosmos/cosmos_naked_eye.gd")
+const Sample := preload("res://Scenes/cosmos/cosmos_sample.gd")
+const Craft := preload("res://tests/test_cosmos_craft.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Rig := preload("res://Scenes/camera_rig.gd")
 const Settings := preload("res://Scenes/menu/game_settings.gd")
@@ -364,6 +366,9 @@ func _targets(v: Node) -> Dictionary:
 	var out := {"vazio": Vector2(2.0, 2.0)}
 	if v.hud.marker_box.has_area():
 		out["marcador"] = v.hud.marker_box.get_center()
+	if v.craft != null:
+		for id in v.craft.seen:
+			out["nave"] = v.craft.seen[id].at
 	var best := {}
 	for group in [v.bodies.on_screen, v.heavens.seen, v.multiverse.seen]:
 		for id in group:
@@ -381,7 +386,8 @@ func _targets(v: Node) -> Dictionary:
 
 ## Um gesto a partir de um nível: em todo quadro a altura anda para o lado pedido, e nunca passa da pedida.
 func _gesture(v: Node, level: float, body: String, what: String, at: Vector2, clicks: int, out: bool) -> void:
-	Kit.put(v, level, body)
+	if body != "": # vazio: a vista fica como está
+		Kit.put(v, level, body)
 	_now[0] += 5.0
 	var start := _tall(v)
 	for i in clicks:
@@ -407,7 +413,7 @@ func _gesture(v: Node, level: float, body: String, what: String, at: Vector2, cl
 
 
 func _sweep(bodies: Array, step: float, clicks: Array) -> void:
-	var v = await _view()
+	var v = (await _with_craft())[0]
 	var met := {}
 	for body in bodies:
 		Kit.put(v, 1.0, body)
@@ -422,7 +428,7 @@ func _sweep(bodies: Array, step: float, clicks: Array) -> void:
 			for many in clicks:
 				_gesture(v, minf(level, 4.0), body, "vazio", targets.vazio, many, true)
 			level += step
-	for kind in ["corpo", "lua", "estrela", "universo", "marcador", "vazio"]:
+	for kind in ["corpo", "lua", "estrela", "universo", "marcador", "nave", "vazio"]:
 		check(met.has(kind) or bodies.size() == 1, "a varredura passou por %s" % kind)
 	await _drop(v)
 
@@ -436,6 +442,102 @@ func test_no_frame_of_a_long_spin_goes_the_other_way() -> void:
 	await _sweep(["home_p4", "home_p5_m1"], 0.2, [9])
 
 
+func _with_craft() -> Array:
+	var v = await _view()
+	var maker := Craft.new()
+	maker.tree = tree
+	maker._send(v, Sample.lights(v.now_ms))
+	var ask: Callable = v.data.fetch
+	v.data.fetch = func(path: String) -> Dictionary: # a leitura seguinte do céu não apaga a nave do teste
+		return {"status": 500} if path.contains("voyages") else await ask.call(path)
+	v.step(Kit.DT)
+	return [v, v.data.crafts[0].id]
+
+
+## Quem segue uma nave e roda para dentro sobre outra coisa larga a nave inteira; em nenhum quadro a vista anda para trás.
+func test_the_wheel_over_another_body_lets_the_craft_go() -> void:
+	var made: Array = await _with_craft()
+	var v = made[0]
+	var tried := 0
+	for level in [1.2, 1.6, 2.0, 2.1, 2.2, 2.4, 2.55, 3.0]:
+		Kit.put(v, level, "home_p3")
+		for what in _targets(v):
+			v.release_craft()
+			for f in 90: # o deslize de antes se desfaz
+				Kit.put(v, level, "home_p3")
+			var at: Vector2 = _targets(v).get(what, Vector2(2.0, 2.0))
+			var other: Dictionary = v._under(at)
+			v.follow_craft(made[1])
+			check(v.camera.follow.is_valid(), "segue a nave")
+			_gesture(v, level, "", what, at, 1, false)
+			eq(v.tracking.is_empty(), not other.is_empty(), "nível %.2f, sobre %s: larga a nave só quando há outro alvo" % [level, what])
+			eq(v.camera.follow.is_valid(), not v.tracking.is_empty(), "nível %.2f, sobre %s: a nave e a câmera se soltam juntas" % [level, what])
+			tried += 1 if v.tracking.is_empty() else 0
+	check(tried > 1, "e soltou onde havia outro alvo (%d)" % tried)
+	v.release_craft()
+	Kit.put(v, 2.05, "home_p3")
+	v.follow_craft(made[1])
+	v.step(Kit.DT)
+	_now[0] += 5.0
+	var at: Vector2 = v.bodies.on_screen["home_p6"].at
+	for i in 60:
+		_now[0] += 0.1
+		v._button(_wheel(at, false))
+		for f in 4:
+			v.step(Kit.DT)
+	for i in 240:
+		v.step(Kit.DT)
+	eq([v.model.body_id, v.tracking, v.camera.follow.is_valid()], ["home_p6", {}, false], "o foco é o planeta apontado, e a nave ficou")
+	check(v.bodies.on_screen["home_p6"].at.distance_to(v.hud.size * 0.5) < 3.0, "no meio da tela (%s)" % v.bodies.on_screen["home_p6"].at)
+	for leave in [func() -> void: v.go_home(), func() -> void: v.go_level(2.0), func() -> void: v.go_to({"kind": "body", "id": "home_p4"}), func() -> void: v.go_here()]:
+		Kit.put(v, 1.5, "home_p3")
+		v.follow_craft(made[1])
+		leave.call()
+		eq([v.tracking, v.camera.follow.is_valid()], [{}, false], "toda viagem solta os dois")
+	await _drop(v)
+
+
+## O alvo vale pelo gesto: a mão pode tremer; num gesto novo, vale o que está embaixo agora; teclas não o herdam.
+func test_the_target_lasts_as_long_as_the_gesture() -> void:
+	var v = await _view()
+	Kit.put(v, 2.2, "home_p3")
+	_now[0] += 5.0
+	var first: Vector2 = v.bodies.on_screen["home_p6"].at
+	var other: Vector2 = v.bodies.on_screen["home_p7"].at
+	v._button(_wheel(first, false))
+	_now[0] += 0.1
+	v._button(_wheel(first + Vector2(40.0, 25.0), false))
+	eq(v.camera.aim.get("body", ""), "home_p6", "a mão tremeu 47 px no mesmo gesto: o alvo fica")
+	_now[0] += 5.0
+	v._button(_wheel(other, false))
+	eq(v.camera.aim.get("body", ""), "home_p7", "gesto novo sobre outro: é o outro")
+	_now[0] += 5.0
+	v.zoom(-1.0)
+	eq(v.camera.aim, {}, "a tecla aproxima do que está em foco")
+	await _drop(v)
+
+
+func test_the_wheel_reaches_another_universe_from_the_top() -> void:
+	var v = await _view()
+	Kit.put(v, Scale.MULTIVERSE, "home_p3")
+	var ours: String = v.model.universe_id
+	var id := ""
+	for other in v.multiverse.seen:
+		if other != ours and v.multiverse.seen[other].show >= 0.25 and v.pick(v.multiverse.seen[other].at).get("id", "") == other:
+			id = other
+	check(id != "", "há outra bolha na tela")
+	var at: Vector2 = v.multiverse.seen[id].at
+	for i in 12:
+		_now[0] += 0.1
+		v._button(_wheel(at, false))
+		for f in 6:
+			v.step(Kit.DT)
+	eq(v.model.universe_id, id, "a roda entra nela")
+	check(v.camera.level < Scale.MULTIVERSE, "e aproxima (%.2f)" % v.camera.level)
+	check(v.hud.here_button.visible, "com a volta à vista")
+	await _drop(v)
+
+
 ## Passando pelo nível da troca o foco vira o que estava sob o ponteiro, venha de onde vier.
 func test_the_target_under_the_pointer_becomes_the_focus_on_the_way_down() -> void:
 	var v = await _view()
@@ -447,7 +549,7 @@ func test_the_target_under_the_pointer_becomes_the_focus_on_the_way_down() -> vo
 			continue
 		var at: Vector2 = seen[case[3]].at
 		for i in 40:
-			_now[0] += 1.0
+			_now[0] += 0.1
 			v._button(_wheel(at, false))
 			for f in 25:
 				v.step(Kit.DT)

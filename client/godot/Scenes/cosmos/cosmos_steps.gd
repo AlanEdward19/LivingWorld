@@ -70,6 +70,8 @@ static func run(app, arg: String) -> void:
 		return
 	if extra.has("ficha") and view.model.at_home():
 		view.hud.card.show_for({"kind": "body", "id": view.model.body_id})
+	else:
+		view.hud.card.hide_card()
 	print("cosmos: %s nivel=%.2f altura=%s geometrias=%d draw_calls=%d textura=%.1f MiB erros=%d imagem=%dx%d placa_ms=%.2f" % [place, view.camera.level, view.hud._measure.text, view.draw_count(), view.draw_calls(), view.texture_bytes() / 1048576.0, gate.data.errors.size(), view.port_size().x, view.port_size().y, view.host.gpu_ms(view.port_rid())])
 
 

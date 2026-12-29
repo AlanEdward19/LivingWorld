@@ -203,8 +203,8 @@ func _draw_marker(font: Font) -> void:
 		if way == Vector2.ZERO:
 			draw_circle(tip, 5.0, tint)
 		else:
-			var side := way.orthogonal() * 6.0
-			draw_colored_polygon(PackedVector2Array([tip + way * 9.0, tip - way * 6.0 + side, tip - way * 6.0 - side]), tint)
+			var side := way.orthogonal() * 5.5
+			draw_colored_polygon(PackedVector2Array([tip + way * 11.0, tip - way * 8.0 + side, tip - way * 4.0, tip - way * 8.0 - side]), tint)
 		draw_string(font, marker_box.position + Vector2(33.0, 20.0), _marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
 
 
@@ -223,6 +223,11 @@ func _label(size_px: int, color: Color) -> Label:
 func say(what: String) -> void:
 	_hint.text = what
 	_saying = 6.0
+
+
+func hush() -> void:
+	_hint.text = HINT
+	_saying = 0.0
 
 
 func follow(delta: float) -> void:

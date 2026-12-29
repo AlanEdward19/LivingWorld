@@ -14,6 +14,7 @@ const PAD_RATE := 7.0 ## cliques por segundo com o gatilho do controle no fundo
 const PAD_DEAD := 0.15
 
 var clock: Callable = func() -> float: return Time.get_ticks_msec() / 1000.0 ## os testes põem o deles
+var gesture := 0 ## conta os gestos: cliques com menos de GESTURE_S entre eles, para o mesmo lado, são um só
 var _last := -INF
 var _side := 0.0
 var _run := 0.0
@@ -32,6 +33,7 @@ func turn(clicks: float) -> float:
 	if side != _side or now - _last > GESTURE_S:
 		_run = 0.0
 		_passed = false
+		gesture += 1
 	_side = side
 	_last = now
 	var faster := lerpf(1.0, RAMP, clampf(_run / RAMP_CLICKS, 0.0, 1.0))
