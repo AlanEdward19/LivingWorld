@@ -38,6 +38,9 @@ static func of(a) -> Dictionary:
 	var face := {}
 	for i in FACE.size():
 		face[FACE[i]] = trait_of(id, 100 + i, Look.pick(id, 160 + i) % 10 < 4)
+	if a.look.has("face_shape"): # o formato que o jogador escolheu ao criar: de comprido e estreito a largo e curto
+		var wide := float(a.look.face_shape) / 100.0
+		face.wide = lerpf(0.04, 0.96, wide); face.long = lerpf(0.92, 0.10, wide); face.jaw = lerpf(0.18, 0.88, wide); face.cheek = lerpf(0.35, 0.72, wide)
 	for i in REST.size():
 		face[REST[i]] = level(id, 200 + i, 1.4)
 	var fat := clampf(level(id, 130) * 0.7 + build * 0.3, 0.0, 1.0)

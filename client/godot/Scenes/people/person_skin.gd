@@ -142,6 +142,8 @@ func sync() -> void:
 		for root in [a._body, a._rig._pelvis if a._rig != null else null] + a._legs:
 			if root != null:
 				_mute(root)
+	elif a._first_person: # as peças voltaram às camadas de antes: a própria cabeça continua fora da vista
+		a._own_head_layers()
 	_rehang()
 
 

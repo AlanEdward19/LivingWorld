@@ -315,3 +315,35 @@ func test_a_street_that_comes_into_view_is_built_one_by_one() -> void:
 	for actor in all:
 		actor.free()
 	cam.free()
+
+
+## De volta da figura de longe só um corpo se desenha, com a sombra dele; e na primeira pessoa a própria cabeça não entra na tela.
+func test_only_one_body_is_drawn_after_every_change_of_view() -> void:
+	var actor := _actor()
+	var shadow: int = actor.skin.fig.mesh_node.cast_shadow
+	actor.set_far(true)
+	check(not actor.skin.visible and actor._torso.layers == 1, "de longe, o boneco")
+	actor.set_far(false)
+	check(actor.skin.visible and actor._torso.layers == 0, "de perto, no mesmo quadro, só o corpo novo")
+	actor.advance(0.05)
+	eq(actor.skin.fig.mesh_node.cast_shadow, shadow, "com a sombra de antes")
+	actor.set_first_person(true)
+	actor.advance(0.05)
+	check(not actor.skin.visible and actor._skin_mesh.layers == NpcActor.OWN_HEAD_LAYER and actor._torso.layers == 1, "primeira pessoa: os braços do boneco, sem a cabeça (%d)" % actor._skin_mesh.layers)
+	actor.set_first_person(false)
+	actor.advance(0.05)
+	check(actor.skin.visible and actor._skin_mesh.layers == 0, "e volta")
+	actor.free()
+
+
+## O formato do rosto que o jogador escolhe ao criar a pessoa muda o rosto dela.
+func test_the_face_shape_of_the_creator_changes_the_face() -> void:
+	var wide := []
+	for shape in [0, 50, 100]:
+		var actor := NpcActor.new()
+		actor.setup(5, Vector2i.ZERO, IDLE, null, {"skin_tone": 40, "hair_tone": 30, "hair_curl": 10, "build": 50, "face_shape": shape})
+		actor.apply_observable(ADULT)
+		PersonSkin.put_on(actor)
+		wide.append(float(actor.skin.fig.form.traits.get("face_w", 0.0)) - float(actor.skin.fig.form.traits.get("long", 0.0)))
+		actor.free()
+	check(wide[1] - wide[0] > 0.5 and wide[2] - wide[1] > 0.5, "de comprido a largo: %s" % [wide])

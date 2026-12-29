@@ -1144,6 +1144,8 @@ func set_far(value: bool) -> void:
 		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
 		_reset_pose()
+	elif skin != null: # #1188: as peças do boneco voltaram a se desenhar: some com elas já, sem esperar a pose
+		skin.sync()
 
 
 ## Bolha de longe: esconde corpo e pernas e mostra uma esfera na cor da camisa (nada de animar nem sombrear).
