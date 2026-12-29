@@ -118,8 +118,7 @@ public class EmergentNamingTests
     {
         var log = new Log();
         var (single, usual) = ScenarioRunner.Create(1, initialPopulation: 60, costWeights: ScenarioRunner.RegionalCostWeights,
-            inventionRules: InventionRules.Default with { BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30 },
-            emergenceRules: EmergenceRules.Mobility with { PressureTravelTicks = 2 });
+            inventionRules: InventionRules.Default with { BaseAttemptChancePm = 1000, FrustrationThresholdMinutes = 30 });
         single.ActiveCities().First().DepositStock(new(4), 5000);
         var world = HalfOfAnotherCulture(single);
         world.UseEmergentNames(new(), new());
@@ -131,16 +130,38 @@ public class EmergentNamingTests
             string[] part = e.Payload.Split('|');
             if (e.Kind == WorldEventKind.DesignPrototyped) Knows(Denominating.OfDesign(world, int.Parse(part[1])), CultureOf(part[0]), e.Tick);
             else if (e.Kind == WorldEventKind.DesignLearned) Knows(Denominating.OfDesign(world, int.Parse(part[2])), CultureOf(part[0]), e.Tick);
-            else if (e.Kind == WorldEventKind.TechnologyDiscovered) Knows($"technology:mobility:{(part[3] == "" ? part[2] : part[3])}", int.Parse(part[1]), e.Tick);
         }
         Assert.Contains(expected.Keys, k => k.Entity.StartsWith("design:", StringComparison.Ordinal));
-        Assert.Contains(expected.Keys, k => k.Entity.StartsWith("technology:", StringComparison.Ordinal));
         Assert.Contains(expected.Keys.GroupBy(k => k.Entity), g => g.Count() == 2); // as duas culturas chegaram à mesma coisa
         Assert.All(expected, known => Assert.Equal(known.Value, world.Denominations!.Find(known.Key.Entity, known.Key.Culture)?.Tick));
         Assert.Equal(world.Denominations!.Items.Count(d => !d.Entity.StartsWith("trade:", StringComparison.Ordinal)), log.Events.Count(e => e.Kind == WorldEventKind.ThingNamed));
 
         void Knows(string entity, int culture, long tick) => expected.TryAdd((entity, culture), tick);
         int CultureOf(string npc) => world.Npcs.First(n => n.Id.Value == long.Parse(npc)).Culture.Id;
+    }
+
+    /// <summary>A técnica da cidade (calçar, cavar poço, uma parte do prédio, a ponte) também sai com nome da obra que a descobriu.</summary>
+    [Theory]
+    [InlineData("paving")]
+    [InlineData("well")]
+    [InlineData("bridge")]
+    [InlineData("building:")]
+    public void A_technique_of_the_city_is_named_in_the_hour_the_trial_ends(string category)
+    {
+        var (world, maker, _, _, _) = Discovered();
+        var ctx = new TickContext(world, world.Rng, world.Scheduler);
+        var city = world.ActiveCities().First().Id;
+        int culture = maker.Culture.Id;
+        if (category == "paving") LivingWorld.Simulation.Cities.Streets.PavingTechnique.Handle(world, ctx, $"paving|{city.Value}|{culture}|5.5.5");
+        else if (category == "well") LivingWorld.Simulation.Cities.Wells.WellTechnique.Learned(world, ctx, city, $"{culture}|5.5.5");
+        else if (category == "building:")
+        {
+            category += world.StreetRules.Crafts!.Parts[0].Key;
+            LivingWorld.Simulation.Cities.Crafts.BuildingCraftWorks.Learned(world, ctx, city, world.StreetRules.Crafts.Parts[0].Key, 2, $"{culture}|5.5.5", 0);
+        }
+        else LivingWorld.Simulation.Cities.Streets.BridgeDecision.Finish(world, ctx, new() { City = city.Value, Cells = [] });
+        var born = Assert.Single(world.Technologies, t => t.Category == category);
+        Assert.Equal(ctx.CurrentTick, world.Denominations!.Find(Denominating.OfTechnology(category, born.Vector.Key), born.Culture.Id)?.Tick);
     }
 
     [Fact]
@@ -158,11 +179,11 @@ public class EmergentNamingTests
     {
         var (world, maker, _, _, _) = Discovered();
         var city = world.ActiveCities().First().Id;
-        world.AddTechnology(new Technology(maker.Culture, EmergenceRules.MobilityCategory, new([3, 1, 4]), 1, city, null, [city]));
-        world.AddTechnology(new Technology(maker.Culture, EmergenceRules.MobilityCategory, new([3, 1, 5]), 2, city, "3.1.4", [city]));
+        world.AddTechnology(new Technology(maker.Culture, "paving", new([3, 1, 4]), 1, city, null, [city]));
+        world.AddTechnology(new Technology(maker.Culture, "paving", new([3, 1, 5]), 2, city, "3.1.4", [city]));
         Month(world);
         Assert.Single(world.Denominations!.Items, d => d.Entity.StartsWith("technology:", StringComparison.Ordinal));
-        Assert.NotNull(world.Denominations.Find("technology:mobility:3.1.4", maker.Culture.Id));
+        Assert.NotNull(world.Denominations.Find("technology:paving:3.1.4", maker.Culture.Id));
     }
 
     [Theory]

@@ -46,6 +46,16 @@ public sealed record DearthKitchenRules
     [System.Text.Json.Serialization.JsonIgnore]
     public double TableShare => TableShareOfReaping ?? DefaultTableShare;
 
+    /// <summary>#1206: refeições por boca e por dia que a mesa da cidade guarda até a próxima ceifa antes de semear, na fome (uma a cada poucos dias salva
+    /// quase todos), até <see cref="TableShare"/> do grão que há. Nulo = <see cref="DefaultFastMeals"/>, e fica fora do JSON, como o campo acima.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? FastMealsPerMouth { get; init; }
+
+    public const double DefaultFastMeals = 0.25;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public double FastMeals => FastMealsPerMouth ?? DefaultFastMeals;
+
     /// <summary>O primeiro campo fora do intervalo, com o intervalo; nulo = tudo certo.</summary>
     public string? Problem() =>
         ShareOfRation is not (> 0 and <= 1) ? "ShareOfRation: maior que 0, até 1"
@@ -53,7 +63,8 @@ public sealed record DearthKitchenRules
         : MaxWalkHours is < 1 or > 24 ? "MaxWalkHours: de 1 a 24"
         : MealsForHousebound is < 0 or > 5 ? "MealsForHousebound: de 0 a 5"
         : RollHours is < 0 or > 24 ? "RollHours: de 0 a 24"
-        : TableShare is not (>= 0 and <= 1) ? "TableShareOfReaping: de 0 a 1" : null;
+        : TableShare is not (>= 0 and <= 1) ? "TableShareOfReaping: de 0 a 1"
+        : FastMeals is not (>= 0 and <= 10) ? "FastMealsPerMouth: de 0 a 10" : null;
 }
 
 /// <summary>O furto de comida que compensa. Com a banca vazia, o ladrão olha as despensas que têm mais de <see cref="WorthDays"/> dias de comida

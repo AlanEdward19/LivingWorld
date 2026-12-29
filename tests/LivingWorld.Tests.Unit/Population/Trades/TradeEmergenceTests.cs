@@ -399,7 +399,7 @@ public class TradeEmergenceTests
         string file = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "mente", "mundo-antes-do-tipo.bin");
         var world = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(File.ReadAllBytes(file));
         Assert.Equal((null, null, null, null, null), (world.Trades, world.EmergentTradeRules, world.TradeBook, world.Denominations, world.NameLabels));
-        Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", WorldSnapshot.CanonicalHash(world));
+        Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", LivingWorld.Tests.Shared.Snapshot.OldSaves.HashBeforeConversion(world)); // #175: refeito como estava
     }
 
     [Fact]

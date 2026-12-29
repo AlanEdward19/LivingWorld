@@ -76,8 +76,9 @@ public sealed record ScenarioWorldRules(
         var presence = LivingWorld.Simulation.Population.Presence.PresenceScenarioBlock.Read(json); // #68
         if (!presence.IsSuccess) return Result<ScenarioWorldRules>.Fail(presence.Error!);
 
-        var invention = InventionScenarioReader.Read(root["Invention"], diseases ?? DiseaseRules.Disabled); // AD-141, #176, #177, #179
-        if (!invention.IsSuccess) return Result<ScenarioWorldRules>.Fail(invention.Error!);
+        // #183: a norma da família, a vida conjugal, a invenção (AD-141, #176, #177, #179) e a lavoura também são dado do período; por cima dos blocos de costume
+        var customs = PeriodCustoms.Load(root, family.Value!, diseases);
+        if (!customs.IsSuccess) return Result<ScenarioWorldRules>.Fail(customs.Error!);
 
         var dearth = LivingWorld.Simulation.Economy.Relief.DearthScenarioBlock.Read(json); // #191
         if (!dearth.IsSuccess) return Result<ScenarioWorldRules>.Fail(dearth.Error!);
@@ -90,7 +91,7 @@ public sealed record ScenarioWorldRules(
         if (!towns.IsSuccess) return Result<ScenarioWorldRules>.Fail(towns.Error!);
 
         var world = new ScenarioWorldRules(
-            rules.Over(nameof(WorldState.FamilyRules), family.Value!),
+            rules.Over(nameof(WorldState.FamilyRules), customs.Value!.Family),
             rules.Over(nameof(WorldState.LifeStageRules), ScenarioRunner.DefaultLifeStageRules),
             rules.Over(nameof(WorldState.BodyRules), BodyRules.Default),
             // Mesmos padrões de ScenarioRunner.Create (#112 D)
@@ -103,11 +104,11 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.CombatRules), CombatRules.Default),
             // #258: lavoura de ano agrícola ligada por padrão; {"CropYear": {"Enabled": false}} a desliga (o mercado do bairro é abastecido
             // pelo trabalho da receita do local, o lote diário de antes, não por uma safra por ano)
-            rules.Over(nameof(WorldState.AgricultureRules), Off(root, "CropYear") ? AgricultureRules.Disabled : AgricultureRules.Default),
+            rules.Over(nameof(WorldState.AgricultureRules), customs.Value.Agriculture),
             // AD-135: água de rio e fonte ligada por padrão
             rules.Over(nameof(WorldState.NaturalWaterRules), Off(root, "NaturalWater") ? NaturalWaterRules.Disabled : NaturalWaterRules.Default),
             // AD-141 e AD-149: invenção ligada por padrão, a mesma do cenário de código
-            rules.Over<InventionRules?>(nameof(WorldState.InventionRules), invention.Value, offBy: "Invention"),
+            rules.Over<InventionRules?>(nameof(WorldState.InventionRules), customs.Value.Invention, offBy: "Invention"),
             // AD-160b: cérebro ligado por padrão, como o cenário de código
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
             rules.Over(nameof(WorldState.PlayerRules), players),

@@ -23,7 +23,7 @@ public class MenuWorldsLiveTests
         var sampled = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, probe);
         long hoursPerMonth = world.Calendar.HoursPerMonth;
         Assert.True(world.EconomyRules.Enabled, "o período do menu tem economia");
-        Assert.True(world.EmergenceRules.Enabled, "o período do menu tem tecnologia e descoberta");
+        Assert.True(world.PavingRules.Enabled && world.InventionOn, "o período do menu tem invenção e quem descubra como calçar");
         Assert.NotEmpty(world.Workplaces);
 
         for (long h = 0; h < 3 * hoursPerMonth; h++) { sampled.Run(world, 1); probe.SampleHour(); }

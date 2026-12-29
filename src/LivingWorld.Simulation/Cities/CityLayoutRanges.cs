@@ -20,6 +20,9 @@ internal static class CityLayoutRanges
         ["FarmerCroftCells"] = (0, 16),
         ["ArtisanCroftCells"] = (0, 16),
         ["HistoryRounds"] = (0, 12),
+        // #186: só se comparam com uma distância; nunca viram laço
+        ["ReachCells"] = (0, 10_000),
+        ["LodgeCells"] = (0, 10_000),
         // o custo de andar em cada chão: zero ou menos deixaria a busca de rota sem fim
         ["TrailPm"] = (1, 10_000),
         ["DirtPm"] = (1, 10_000),
@@ -43,6 +46,7 @@ internal static class CityLayoutRanges
             return Result<CityLayoutRules?>.Fail($"CityLayout: valor inválido em {e.Path}");
         }
 
+        if (layout?.Streets?.Crossing?.Problem() is { } problem) return Result<CityLayoutRules?>.Fail($"CityLayout.Streets.Crossing.{problem}");
         return layout?.Sizes is { } sizes && sizes.HouseMaxLengthMeters < sizes.HouseBaseLengthMeters
             ? Result<CityLayoutRules?>.Fail("CityLayout.Sizes.HouseMaxLengthMeters: não pode ser menor que HouseBaseLengthMeters")
             : Result<CityLayoutRules?>.Ok(layout);
