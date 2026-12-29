@@ -8,10 +8,10 @@ const R := 0.34 ## os de `scenery.gd` (CROWN_RADIUS, CROWN_HEIGHT, TRUNK_RADIUS,
 const H := 0.9
 const TRUNK_R := 0.07
 const TRUNK_H := 0.5
-const SIDES := 11
+const SIDES := 7
 ## Perfil de longe, de baixo para cima: [altura, raio] da conífera e da folhosa, o mesmo número de anéis.
-const FIR := [[-0.5, 0.96], [-0.20, 0.50], [-0.25, 0.76], [0.10, 0.28], [0.05, 0.50]]
-const BROAD := [[-0.43, 0.52], [-0.22, 0.92], [0.02, 1.0], [0.22, 0.84], [0.37, 0.50]]
+const FIR := [[-0.5, 0.96], [-0.08, 0.46], [-0.12, 0.70]]
+const BROAD := [[-0.40, 0.62], [-0.10, 1.0], [0.26, 0.74]]
 ## Os maços da folhosa: centro (em raios e alturas da copa) e tamanho; dois arranjos.
 const PUFFS := [
 	[[Vector3(0, -0.02, 0), 0.66], [Vector3(0.46, -0.16, 0.14), 0.46], [Vector3(-0.36, -0.10, 0.34), 0.48], [Vector3(0.10, 0.24, 0.08), 0.50],
@@ -60,7 +60,7 @@ static func far() -> ArrayMesh:
 	return mesh
 
 
-## `lumps`: quanto o contorno se dobra em maços (a folhosa); sem recorte por ponto, que custava 0,2 ms na mata inteira.
+## `lumps`: quanto o contorno se dobra em maços (a folhosa); mais faces ou recorte por ponto aqui custam 0,2 ms na mata inteira: o volume é da malha média.
 static func _rings(profile: Array, top: float, lumps: float) -> PackedVector3Array:
 	var out := PackedVector3Array([Vector3(0, float(profile[0][0]) * H + 0.05 * H, 0)])
 	for ring in profile.size():
@@ -104,22 +104,23 @@ static func _tri(tool: SurfaceTool, points: Array, normals: Array, tones: Array)
 
 
 ## A conífera: andares de ramos que saem do tronco e caem na ponta, cada ramo uma telha com dois raminhos de lado; por dentro um cone escuro.
-static func fir() -> ArrayMesh:
-	if _made.has("fir"):
-		return _made.fir
+static func fir(middle := false) -> ArrayMesh:
+	var key := "fir%s" % middle
+	if _made.has(key):
+		return _made[key]
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var tiers := 10
+	var tiers := 6 if middle else 10
 	for tier in tiers:
 		var k := float(tier) / (tiers - 1)
 		var y := H * lerpf(-0.42, 0.40, pow(k, 0.92))
 		var wide := R * lerpf(1.0, 0.13, pow(k, 0.85))
-		var count := roundi(lerpf(11.0, 5.0, k))
+		var count := roundi(lerpf(8.0, 4.0, k)) if middle else roundi(lerpf(11.0, 5.0, k))
 		for i in count:
 			var roll := _roll(tier * 31 + i, 7)
 			var a := TAU * (i + tier * 0.38 + (roll - 0.5) * 0.5) / count
 			var long := wide * (0.74 + 0.26 * _roll(i, tier + 40))
-			_bough(tool, Vector3(0, y + H * 0.045, 0), a, long, H * (0.05 + 0.035 * roll) * (1.0 - 0.4 * k), long * lerpf(0.30, 0.42, k), 0.66 + 0.34 * k)
+			_bough(tool, Vector3(0, y + H * 0.045, 0), a, long, H * (0.05 + 0.035 * roll) * (1.0 - 0.4 * k), long * lerpf(0.30, 0.42, k) * (1.6 if middle else 1.0), 0.66 + 0.34 * k, not middle)
 	for i in 7: # o miolo: ninguém vê o céu pelo meio da árvore
 		var a := TAU * i / 7.0
 		var b := TAU * (i + 1) / 7.0
@@ -127,11 +128,11 @@ static func fir() -> ArrayMesh:
 		var low := Vector3(0, -H * 0.42, 0)
 		_tri(tool, [low + foot[0] * R * 0.6, Vector3(0, H * 0.5, 0), low + foot[1] * R * 0.6], [foot[0], Vector3.UP, foot[1]], [0.34, 0.9, 0.34])
 		_tri(tool, [low + foot[0] * R * 0.6, low + foot[1] * R * 0.6, low + Vector3(0, H * 0.03, 0)], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN], [0.34, 0.34, 0.25])
-	_made.fir = tool.commit()
-	return _made.fir
+	_made[key] = tool.commit()
+	return _made[key]
 
 
-static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, fall: float, wide: float, light: float) -> void:
+static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, fall: float, wide: float, light: float, twigs: bool) -> void:
 	var out := Vector3(cos(angle), 0, sin(angle))
 	var side := Vector3(-out.z, 0, out.x)
 	var mid := from + out * long * 0.58 - Vector3(0, fall * 0.35, 0)
@@ -146,7 +147,7 @@ static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, 
 	_tri(tool, [from, mid, right], [up, up, to_right], [dark, 0.8 * light, 0.72 * light])
 	_tri(tool, [mid, left, tip], [up, to_left, up], [0.8 * light, 0.72 * light, 1.12 * light])
 	_tri(tool, [mid, tip, right], [up, up, to_right], [0.8 * light, 1.12 * light, 0.72 * light])
-	for way: float in [-1.0, 1.0]: # o raminho que abre o contorno
+	for way: float in ([-1.0, 1.0] if twigs else []): # o raminho que abre o contorno
 		var root := from + out * long * 0.42 - Vector3(0, fall * 0.2, 0)
 		var end := root + (out * 0.62 + side * way * 0.72) * long * 0.52 - Vector3(0, fall * 0.8, 0)
 		var across := (out * 0.72 - side * way * 0.62) * wide * 0.22
@@ -154,11 +155,12 @@ static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, 
 		_tri(tool, [root - across, end, root + across], [lean, lean, lean], [0.6 * light, 1.08 * light, 0.7 * light])
 
 
+## `middle`: a de meia distância, os mesmos maços sem os raminhos.
 ## A folhosa: maços irregulares que se atravessam e, na face de cada um, raminhos de folha que quebram o contorno.
-static func broad(kind: int) -> ArrayMesh:
-	var key := "broad%d" % kind
+static func broad(kind: int, middle := false) -> ArrayMesh:
+	var key := "broad%d%s" % [kind, middle]
 	if not _made.has(key):
-		_made[key] = _leafy(PUFFS[kind], 2, kind)
+		_made[key] = _leafy(PUFFS[kind], 0 if middle else 2, kind)
 	return _made[key]
 
 

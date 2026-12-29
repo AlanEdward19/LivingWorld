@@ -27,12 +27,12 @@ func test_the_meshes_fit_the_volume_the_engine_gives() -> void:
 	eq(Shapes.H, Scenery.CROWN_HEIGHT)
 	eq(Shapes.TRUNK_R, Scenery.TRUNK_RADIUS)
 	eq(Shapes.TRUNK_H, Scenery.TRUNK_HEIGHT)
-	for mesh: Mesh in [Shapes.far(), Shapes.fir(), Shapes.broad(0), Shapes.broad(1)]:
+	for mesh: Mesh in [Shapes.far(), Shapes.fir(), Shapes.broad(0), Shapes.broad(1), Shapes.fir(true), Shapes.broad(0, true), Shapes.broad(1, true)]:
 		for v: Vector3 in mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
 			if Vector2(v.x, v.z).length() > Shapes.R * 1.06 or v.y > Shapes.H * 0.501 or v.y < -Shapes.H * 0.58:
 				check(false, "ponto %s fora do volume da copa" % v)
 				break
-	check(Shapes.far().surface_get_array_index_len(0) / 3 <= 110, "a de longe segue barata: é a mata inteira")
+	check(Shapes.far().surface_get_array_index_len(0) / 3 <= 48, "a de longe segue barata: é a mata inteira")
 
 
 func test_only_near_trees_get_the_full_shape_and_the_simple_level_has_none() -> void:
@@ -43,9 +43,13 @@ func test_only_near_trees_get_the_full_shape_and_the_simple_level_has_none() -> 
 	check(near.count > 0 and near.count <= Near.MOST[1], "perto=%d" % near.count)
 	check(near.reach > 0.0 and near.reach <= Near.REACH[1], "alcance %s" % near.reach)
 	eq(woods.trees_near(Vector3(5, 0, 5), near.reach).size(), near.count, "as que a malha de longe recolhe são as que a de perto põe")
-	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at").z, near.reach)
+	eq((woods.far_materials()[1] as ShaderMaterial).get_shader_parameter("near_at").z, near.reach, "o tronco de longe se recolhe onde há o de perto")
+	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at").z, near.middle, "e a copa de longe, onde há a média")
+	check(near.middle > near.reach, "a média vai além da de perto")
+	eq(near._middle_leaf.get_shader_parameter("near_at").z, near.reach, "e se recolhe dentro dela")
 	woods.look_from(Vector3(5, 0, 5), Near.ZOOM_MAX + 1.0)
 	eq(near.reach, 0.0, "do alto, todas simples")
+	eq((woods.far_materials()[0] as ShaderMaterial).get_shader_parameter("near_at"), Vector4.ZERO, "e nenhuma falta")
 	Levels.put("trees", 0)
 	woods.look_from(Vector3(5, 0, 5), 3.0)
 	eq(near.reach, 0.0, "nível simples")
