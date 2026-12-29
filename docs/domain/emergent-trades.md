@@ -33,6 +33,8 @@ Obra e pesca não têm lugar de trabalho: não há vaga nem folha delas. A jorna
 paga em peixe. Quem vive delas não emigra nem conta como parado (#172) por falta de emprego, e segue podendo ser contratado pelo ofício que tinha antes, ao qual volta. Quem se muda por uma vaga no lugar do
 seu ofício nascido o leva consigo, pelo que a oficina paga hoje (#170); na folha, a habilidade nascida conta como as outras.
 Quem junta um ofício a outro continua praticando a habilidade do lugar, então a peça que ele faz segue melhorando.
+Com a vontade de vida (#148), quem quer dominar um ofício continua querendo quando ele se junta a outro, e o nascido também pode ser dominado. Quem quer
+partir vai mesmo vivendo da obra. O dia mais longo do ritmo pessoal ensina as duas habilidades na mesma proporção.
 
 O que nasce depende do mundo. Na vila padrão quase sempre é lavoura com artesanato. A obra nasceu em 8 de 20 mundos com uma
 obra grande paga por anos. A pesca, em 18 de 20 em dez anos, na vila ribeirinha com canoas, água farta, poucas vagas na fazenda, água em casa e o passo
