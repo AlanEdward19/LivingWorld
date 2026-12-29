@@ -54,9 +54,9 @@ void vertex() {
 void fragment() {
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(vec3(0.0, 1.0, 0.0), wnormal, solid), 0.0)).xyz); // acende como o chão, dos dois lados: sem recorte escuro
 	vec3 col = mix(COLOR.rgb * mix(0.86, 0.42, solid), tip, high);
-	// molhado, o chão espelha o céu e clareia; sem brilho próprio o capim viraria risco escuro nele
-	ALBEDO = mix(col * (1.0 + 0.35 * lw_wet), vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8) * clouded;
-	BACKLIGHT = ALBEDO * 0.35 * high;
+	ALBEDO = mix(col * (1.0 + 0.06 * lw_wet), // molhado, o chão clareia um pouco com o céu e o capim vai com ele
+		 vec3(0.80, 0.85, 0.90), lw_snow * high * 0.8) * clouded;
+	BACKLIGHT = ALBEDO * 0.16 * high;
 	ROUGHNESS = 0.9;
 }
 """
@@ -73,7 +73,9 @@ var _chunks := {} ## Vector2i -> {old, tuft, bit, fern, bush, reed, stone}: as l
 var _groups := {} ## Vector2i -> Node3D: o desenho de cada grupo de pedaços
 var _rest: Node3D ## o do que é pouco
 var _key := ""
+var _revision := -1
 var _climate := {}
+var _marks := {} ## pedaço -> o que é rua, lote ou prédio nele quando foi plantado
 var _amount := 0.0
 var _center := Vector3.INF
 var _wind := Vector2.INF
@@ -242,11 +244,22 @@ func settled() -> bool:
 
 
 ## O que muda o plantio: estação, ruas e lotes, terreno e nível. Quem chama confere de tempos em tempos; `step` só planta.
+## `revision`: a cidade mudou em algum lugar: só o pedaço em que rua, lote ou prédio mudou é replantado.
 func season(climate: Dictionary, revision: int) -> void:
 	if terrain == null or terrain.ground_mesh == null:
 		return
-	var key := "%d|%d|%d|%s" % [Levels.of("cover"), revision, terrain.ground_mesh.get_instance_id(), terrain.season_signature(climate)]
+	var key := "%d|%d|%s" % [Levels.of("cover"), terrain.ground_mesh.get_instance_id(), terrain.season_signature(climate)]
+	if key == _key and revision != _revision:
+		_revision = revision
+		for spot: Vector2i in _chunks:
+			if _mark(spot) != _marks.get(spot, 0):
+				_chunks[spot].old = true
+				_settled = false
+		if not _half.is_empty() and _mark(_half.spot) != _marks.get(_half.spot, 0):
+			_half = {}
+			_settled = false
 	if key != _key:
+		_revision = revision
 		_key = key
 		_climate = climate
 		_settled = false
@@ -255,7 +268,20 @@ func season(climate: Dictionary, revision: int) -> void:
 			old.old = true
 
 
+## Quais células do pedaço estão tomadas, num número.
+func _mark(spot: Vector2i) -> int:
+	if not taken.is_valid():
+		return 0
+	var full := PackedByteArray()
+	full.resize(CHUNK * CHUNK)
+	for y in CHUNK:
+		for x in CHUNK:
+			full[y * CHUNK + x] = int(taken.call(spot * CHUNK + Vector2i(x, y)))
+	return hash(full)
+
+
 func clear() -> void:
+	_marks.clear()
 	for node: Node3D in _groups.values():
 		node.queue_free()
 	if _rest != null:
@@ -289,12 +315,14 @@ func _one_chunk(at: Vector3) -> bool: ## falso: não havia mais o que fazer
 				best = spot
 	if best != Vector2i.MAX:
 		_half = {"spot": best, "row": 0, "made": {"old": false}}
+		_marks[best] = _mark(best)
 		_grow_half()
 		return true
 	for spot: Vector2i in _chunks:
 		if _away(spot, here) > REACH + CHUNK * 0.5:
 			var gone: Dictionary = _chunks[spot]
 			_chunks.erase(spot)
+			_marks.erase(spot)
 			_gather(spot, _has_rest(gone))
 			return true
 	return false

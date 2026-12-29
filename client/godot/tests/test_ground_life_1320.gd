@@ -95,6 +95,29 @@ func test_cover_comes_a_few_rows_a_frame_and_leaves_with_the_zoom() -> void:
 	land.ground_mesh.free()
 
 
+func test_a_building_replants_only_the_piece_it_stands_on() -> void:
+	Levels.restore({})
+	var cover := Cover.new()
+	var land := _land(1)
+	var taken := {}
+	cover.terrain = land
+	cover.taken = func(cell: Vector2i) -> bool: return taken.has(cell)
+	cover.season({}, 0)
+	for i in 120:
+		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
+	check(cover._settled and cover._chunks.size() > 4, "tudo plantado")
+	cover.season({}, 1)
+	check(cover._settled, "um prédio longe mudou: aqui nada se refaz")
+	taken[Vector2i(2, 2)] = true
+	cover.season({}, 2)
+	eq(cover._chunks.values().filter(func(made: Dictionary) -> bool: return made.old).size(), 1, "só o pedaço da célula nova")
+	for i in 20:
+		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
+	check(cover._settled, "e ele se refaz")
+	cover.free()
+	land.ground_mesh.free()
+
+
 func test_the_ground_decides_the_mark() -> void:
 	eq(Footprints.kind_of("snow", 3, 1), "snow", "neve cobre até a pedra")
 	eq(Footprints.kind_of("mud", 0, 1), "mud", "lama na trilha")

@@ -124,6 +124,15 @@ static func _beyond(at: int, count: int) -> float:
 	return APRON[at - count] if at >= count else 0.0
 
 
+const BANK := Vector2(0.08, 0.3) ## a queda (por duas células) em que a luz lisa do barranco começa e está cheia
+
+
+## A luz de um barranco: a queda pela média das vizinhas. Pela diferença de um canto só, a margem em diagonal sai em cortina; e é a queda larga
+## que diz se ali há barranco, para o canto de cima e o de baixo de uma dobra entrarem juntos. Pura.
+static func _bank(lean: Vector2, wide: Vector2) -> Vector2:
+	return lean.lerp(wide, smoothstep(BANK.x, BANK.y, maxf(lean.length(), wide.length())))
+
+
 static func _chunk(total: PackedFloat32Array, data: Dictionary, hills: PackedFloat32Array, x0: int, y0: int, w: int, h: int) -> Dictionary:
 	var nx: int = data.nx
 	var ny: int = data.ny
@@ -155,9 +164,8 @@ static func _chunk(total: PackedFloat32Array, data: Dictionary, hills: PackedFlo
 			var up := total[i - nx] if y0 + y > 0 else total[i]
 			var down := total[i + nx] if y0 + y < ny - 1 else total[i]
 			var lean := Vector2(left - right, up - down)
-			var steep := smoothstep(0.25, 0.6, lean.length())
-			if steep > 0.0: # barranco: a luz pela média das vizinhas; pela diferença de um canto só, a margem em diagonal sai em cortina
-				lean = lean.lerp(_wide_lean(total, nx, ny, x0 + x, y0 + y), steep)
+			if lean.length() > BANK.x:
+				lean = _bank(lean, _wide_lean(total, nx, ny, x0 + x, y0 + y))
 			normals[k] = Vector3(lean.x, 2.0 * Grid.CELL, lean.y).normalized()
 			tones[k] = colors[i]
 	var middles := {} # o mesmo, pelo quadrado do bloco (y * w + x)
@@ -166,10 +174,10 @@ static func _chunk(total: PackedFloat32Array, data: Dictionary, hills: PackedFlo
 		var i := cell.y * nx + cell.x
 		middles[(cell.y - y0) * w + cell.x - x0] = k
 		vertices[k] = Vector3((cell.x + 0.5) * Grid.CELL, _center(data, hills, cell), (cell.y + 0.5) * Grid.CELL)
-		normals[k] = Vector3(total[i] + total[i + nx] - total[i + 1] - total[i + nx + 1], 2.0 * Grid.CELL, total[i] + total[i + 1] - total[i + nx] - total[i + nx + 1]).normalized()
-		if normals[k].y < 0.95:
-			var lean := (_wide_lean(total, nx, ny, cell.x, cell.y) + _wide_lean(total, nx, ny, cell.x + 1, cell.y + 1)) * 0.5
-			normals[k] = Vector3(lean.x, 2.0 * Grid.CELL, lean.y).normalized()
+		var lean := Vector2(total[i] + total[i + nx] - total[i + 1] - total[i + nx + 1], total[i] + total[i + 1] - total[i + nx] - total[i + nx + 1])
+		if lean.length() > BANK.x: # a mesma regra dos cantos: o meio com outra luz era uma listra por célula
+			lean = _bank(lean, (_wide_lean(total, nx, ny, cell.x, cell.y) + _wide_lean(total, nx, ny, cell.x + 1, cell.y + 1)) * 0.5)
+		normals[k] = Vector3(lean.x, 2.0 * Grid.CELL, lean.y).normalized()
 		tones[k] = colors[centers[cell]] if centers.has(cell) else colors[i].lerp(colors[i + nx + 1], 0.5)
 	var errors: Array[float] = []
 	var steps: Array[int] = []

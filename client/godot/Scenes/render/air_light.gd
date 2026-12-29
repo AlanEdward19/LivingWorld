@@ -49,7 +49,7 @@ func light_street(focus: Vector3) -> void:
 
 func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, environment: Environment) -> void:
 	haze = haze_of(weather)
-	street.step(focus, haze)
+	street.step(focus, haze, StreetLights.gloom(float(sky.light), float(sky.get("dim", 0.0))))
 	var volume: bool = Levels.of("rays") >= VOLUME and bool(sky.outside)
 	if environment.volumetric_fog_enabled != volume:
 		environment.volumetric_fog_enabled = volume

@@ -53,6 +53,9 @@ void fragment() {
 			vec4 g = texture(detail, vec3(uv.yx * GRAIN, layer));
 			d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
 		}
+		if (by_colour > 0.5 && layer == SLAB_LAYER) { // a laje da rua é grão fino: com a luz rasante da lua o relevo cheio parecia reboco rachado
+			d.rgb = mix(vec3(0.5), d.rgb, 0.4);
+		}
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
 		n = normalize(n + side * slope.x - rise * slope.y);
 		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
@@ -70,6 +73,7 @@ void fragment() {
 """
 static var _shader: Shader
 static var _cache := {}
+const KEPT := 512 ## cores guardadas: passou disso, a lista recomeça (quem usa um material o segura)
 
 
 static func shader() -> Shader:
@@ -93,6 +97,8 @@ static func make(kind := -1, color := Color.WHITE) -> ShaderMaterial:
 static func of(color: Color, kind: int) -> ShaderMaterial:
 	var key := [color, kind]
 	if not _cache.has(key):
+		if _cache.size() >= KEPT:
+			_cache.clear()
 		var out := make(kind, color)
 		out.set_meta(KIND_META, kind)
 		_cache[key] = out

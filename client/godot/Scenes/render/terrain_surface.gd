@@ -67,7 +67,7 @@ void fragment() {
 	float broken = (1.0 - smoothstep(0.62, 0.86, normalize(up).y + (n - 0.5) * 0.35)) * (1.0 - smoothstep(0.3, 0.7, lw_snow));
 	float tinted = max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b));
 	ALBEDO = mix(ALBEDO, tinted * vec3(0.72, 0.56, 0.38), broken * 0.75 * smoothstep(0.06, 0.2, (tinted - min(ALBEDO.r, min(ALBEDO.g, ALBEDO.b))) / max(tinted, 0.01)));
-	ALBEDO *= mix(0.55, 1.0, smoothstep(0.25, 1.0, land));
+	ALBEDO *= mix(0.82, 1.0, smoothstep(0.0, 1.0, land)); // de leve: `land` salta de canto em canto na margem em diagonal, e escurecer forte desenhava listras
 	ALBEDO *= mix(clouded, vec3(1.0), smoothstep(0.0, SKIRT_END, off)); // fora do mapa a mancha some, com o horizonte que não a recebe
 	ROUGHNESS = 0.95;
 	SPECULAR = 0.35;

@@ -75,6 +75,31 @@ func test_everything_stands_on_the_engine_height() -> void:
 	Grid.clear_hills()
 
 
+## #1320: a margem que desce em degraus na diagonal tem uma luz só: nem o canto nem o meio da célula vira listra.
+func test_a_diagonal_bank_has_no_stripes() -> void:
+	var n := 33
+	var heights := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var flipped := {}
+	for y in n:
+		for x in n:
+			heights.append(-0.45 if x > 8 + y / 2 else 0.0)
+			colors.append(Color.WHITE)
+	for y in range(8, 24):
+		flipped[Vector2i(8 + y / 2, y)] = true
+	var flat := PackedFloat32Array()
+	flat.resize(n * n)
+	var block: Dictionary = HillMesh.build({"lo": Vector2i.ZERO, "nx": n, "ny": n, "heights": heights, "colors": colors, "centers": {}, "flipped": flipped}, flat)[0]
+	var normals: PackedVector3Array = block.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	for off in [-1, 0, 1, 2]:
+		for y in range(8, 23):
+			var here := normals[y * n + 8 + y / 2 + off]
+			check(here.dot(normals[(y + 1) * n + 8 + (y + 1) / 2 + off]) > 0.995, "canto %d da fileira %d acende como o seguinte" % [off, y])
+	for cell: Vector2i in block.fans:
+		check(normals[block.fans[cell]].dot(normals[cell.y * n + cell.x]) > 0.995, "e o meio da célula %s como o canto dela" % cell)
+	check(normals[2 * n + 2].dot(Vector3.UP) > 0.9999, "longe da margem o chão plano fica como era")
+
+
 func test_the_hill_mesh_has_levels_of_detail_and_keeps_the_heights() -> void:
 	_hills(40, 32, func(x, y): return 6.0 * sin(x * 0.4) + 4.0 * cos(y * 0.3))
 	var flat := PackedFloat32Array()

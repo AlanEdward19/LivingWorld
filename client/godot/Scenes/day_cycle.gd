@@ -50,7 +50,14 @@ func bind(p_sun: DirectionalLight3D, p_environment: Environment, p_window_materi
 	lamp_material = p_lamp_material
 	environment.adjustment_enabled = true # #452: gradação leve (saturação e contraste pela hora), ligada uma vez
 	sky_light = SkyLight.new(environment)
+	SkyLight.Levels.watch(_on_level)
 	_apply()
+
+
+## #1320: a paleta e o céu de luz acompanham as Opções também com o relógio parado.
+func _on_level(key: String) -> void:
+	if key in ["grade", "sky_light"]:
+		_apply()
 
 
 ## Calendário do cenário (`GET /world/calendar`): quantos ticks formam dia, mês e ano.
@@ -187,8 +194,8 @@ const DAY_SATURATION := 0.9
 const GOLDEN_SATURATION := 1.0
 ## #540: o luar espalhado pelo céu. Era azul fundo (0,35 0,42 0,7 a 0,55): a parede de madeira virada para a câmera, sem a lua, saía preta.
 const NIGHT_AMBIENT := Color(0.46, 0.5, 0.74)
-const DAY_AMBIENT_ENERGY := 0.8 ## #1320: era 0,5; na sombra aberta do dia um rosto escuro sumia
-const NOON_SUN := 0.68 ## #1320: era 0,8; cede ao céu o que ele ganhou, e o chão ao sol fica como era
+const DAY_AMBIENT_ENERGY := 0.7 ## #1320: era 0,5; na sombra aberta do dia um rosto escuro sumia
+const NOON_SUN := 0.72 ## #1320: era 0,8; cede ao céu o que ele ganhou, e o chão ao sol fica como era
 const NIGHT_AMBIENT_ENERGY := 0.72
 const NIGHT_SATURATION := 0.72
 const CONTRAST := SkyLight.CONTRAST
@@ -341,7 +348,7 @@ func _apply() -> void:
 		lamp_glow.set_level(1.0 - light)
 	var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
 		environment.ambient_light_color, environment.ambient_light_energy)
-	air = {"golden": graded.golden, "cover": drawn.cover, "sun": drawn.star_dir, "light": light}
+	air = {"golden": graded.golden, "cover": drawn.cover, "sun": drawn.star_dir, "light": light, "dim": float(sky.dim)}
 	if sky_light != null:
 		sky_light.apply(drawn, light, _ground, SkyLight._linear(environment.ambient_light_color) * environment.ambient_light_energy) # o motor gráfico não aplica a energia à parte do céu
 		sky_light.aim(SkyLight.palette(snappedf(graded.golden, 0.1), night, float(sky.dim), snappedf(_snow, 0.1), season, sky_light.place))

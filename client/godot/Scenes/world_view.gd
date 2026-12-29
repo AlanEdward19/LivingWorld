@@ -488,6 +488,11 @@ func _apply_climate() -> void:
 	_set_weather(store.weather_at(Vector2i(int(view_center.x), int(view_center.z))))
 
 
+## #1320: o molhado e a neve são deste mundo: o título e o mundo seguinte começam secos.
+func _exit_tree() -> void:
+	MaterialDetail.weather(0.0, 0.0)
+
+
 func _set_weather(here: Dictionary) -> void:
 	weather.apply(here)
 	MaterialDetail.weather(MaterialDetail.wetness(here), Season.snow_cover(store.climate) if store != null else 0.0) # #1320

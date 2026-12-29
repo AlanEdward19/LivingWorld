@@ -153,6 +153,42 @@ func test_the_open_shade_of_the_day_is_never_darker_than_the_single_color_was() 
 	_free(parts)
 
 
+func test_the_shade_opens_with_the_grade_off_too() -> void:
+	Levels.restore({})
+	var parts := _cycle()
+	Levels.put("grade", 0)
+	parts[0].hold(12.0)
+	parts[0].sky_light.step(5.0)
+	check(parts[1].adjustment_color_correction != null, "a curva segue ligada")
+	var now: Array[Vector3] = parts[0].sky_light._now
+	check(SkyLight.tone(now, 0.04).y > 0.04 * 1.9, "o quase preto abre do mesmo jeito")
+	var mid := SkyLight.tone(now, 0.5)
+	check(absf(mid.x - mid.z) < 0.002, "e sem cor nenhuma")
+	parts[0].hold(0.0)
+	parts[0].sky_light.step(5.0)
+	check(SkyLight.tone(parts[0].sky_light._now, 0.04).y < 0.04, "à noite não")
+	Levels.restore({})
+	_free(parts)
+
+
+func test_the_weather_of_a_world_does_not_follow_to_the_title() -> void:
+	var Detail := preload("res://Scenes/render/material_detail.gd")
+	var world = preload("res://Scenes/world_view.gd").new()
+	var parts := _cycle()
+	tree.root.add_child(world)
+	tree.root.add_child(parts[0].shade)
+	Detail.weather(1.0, 0.8)
+	parts[0].hold(12.0)
+	parts[0].shade.apply(1.0, 0.4, Vector3.UP)
+	check(CloudShade.told_dark > 0.0, "há mancha de nuvem no mundo")
+	tree.root.remove_child(world)
+	tree.root.remove_child(parts[0].shade)
+	eq(Detail.told, Vector2.ZERO, "nem molhado nem neve no título")
+	eq(CloudShade.told_dark, 0.0, "nem mancha")
+	world.free()
+	_free(parts)
+
+
 func test_the_sky_is_mirrored_only_by_wet_ground() -> void:
 	Levels.restore({})
 	var parts := _cycle()

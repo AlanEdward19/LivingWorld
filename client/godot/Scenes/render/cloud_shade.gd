@@ -70,7 +70,20 @@ func _on_level(key: String) -> void:
 func _show() -> void:
 	visible = level > 0.0 and Levels.on("clouds")
 	darkness = level if visible else 0.0
-	RenderingServer.global_shader_parameter_set(DARK, Vector2(darkness, _cover))
+	_tell(darkness, _cover)
+
+
+static var told_dark := 0.0 ## testável: o que as superfícies leem agora
+
+
+static func _tell(dark: float, cover: float) -> void:
+	told_dark = dark
+	RenderingServer.global_shader_parameter_set(DARK, Vector2(dark, cover))
+
+
+## A mancha é deste mundo: fora dele (o título, outro mundo) nada escurece.
+func _exit_tree() -> void:
+	_tell(0.0, _cover)
 
 
 ## `wind` em unidades do mundo por segundo.

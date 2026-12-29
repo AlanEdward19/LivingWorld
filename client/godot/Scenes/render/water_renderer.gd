@@ -112,7 +112,7 @@ void fragment() {
 	if (near_level > 0.0) {
 		// o rio desce e o espelho é um plano: o raio refletido de cada ponto é seguido por `FAR_SIDE` e lido onde o espelho mostra aquele lugar.
 		// No nível do espelho a conta dá o próprio ponto da tela; acima e abaixo, a margem segue no lugar em vez de saltar
-		vec3 from_eye = normalize(wpos - INV_VIEW_MATRIX[3].xyz);
+		vec3 from_eye = PROJECTION_MATRIX[3][3] > 0.5 ? -INV_VIEW_MATRIX[2].xyz : normalize(wpos - INV_VIEW_MATRIX[3].xyz); // na vista isométrica os raios são paralelos
 		vec3 goes = reflect(from_eye, normalize(vec3(slope.x * 0.10, 1.0, slope.y * 0.10)));
 		vec3 hit = wpos + goes * FAR_SIDE;
 		vec4 clip = PROJECTION_MATRIX * VIEW_MATRIX * vec4(hit.x, 2.0 * mirror_level - hit.y, hit.z, 1.0);

@@ -79,8 +79,30 @@ func test_the_nearest_lamps_light_for_real_and_only_at_night() -> void:
 	glow.set_level(1.0)
 	street.step(Vector3.ZERO, 0.0)
 	eq(street.lights.size(), Street.COUNT[1], "conta fixa")
-	check(street.lights[0].position.x < 1.0 and street.lights[5].position.x < 12.0, "as mais perto")
+	check(street.lights[0].position.x < 1.0 and street.lights[-1].position.x < Street.COUNT[1] * 2.0, "as mais perto")
+	for sky: Array in [[1.0, 0.0, false], [0.35, 0.0, false], [0.25, 0.45, true], [0.05, 0.0, true]]:
+		street.step(Vector3.ZERO, 0.0, Street.gloom(sky[0], sky[1]))
+		eq(street.visible, sky[2], "luz do dia %s e nuvem %s: quem decide é a luz que há no céu" % [sky[0], sky[1]])
+	var last := 0.0
+	for k in 41: # do dia claro à noite
+		street.step(Vector3.ZERO, 0.0, k / 40.0)
+		var shown: float = street.lights[0].light_energy if street.visible else 0.0
+		check(shown >= last and shown - last < Street.ENERGY * 0.25, "sobe aos poucos, sem estalo: %.2f -> %.2f" % [last, shown])
+		last = shown
+	street.step(Vector3.ZERO, 0.0, 1.0)
 	check(street.halo == null, "ar limpo: sem halo")
+	var lit := func(x: float) -> float: # quanto o lampião do meio (x = 20) ilumina com a vista em x
+		street.step(Vector3(x, 0, 0), 0.0, 1.0)
+		for light in street.lights:
+			if light.visible and is_equal_approx(light.position.x, 20.0):
+				return light.light_energy
+		return 0.0
+	var had := 0.0
+	for k in 41: # a vista chega perto dele de meio em meio passo
+		var has: float = lit.call(k * 0.5)
+		check(absf(has - had) < Street.ENERGY * 0.45, "trocar de lampião não estala: %.2f -> %.2f" % [had, has])
+		had = has
+	check(had > Street.ENERGY * 0.95, "e debaixo dele a luz é inteira")
 	street.step(Vector3(38, 0, 0), 0.8)
 	eq(street.lights.size(), Street.COUNT[1], "a vista andou: as mesmas luzes")
 	check(street.lights[0].position.x > 30.0, "agora as de lá")

@@ -29,8 +29,11 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 
 - **O chão plano recebe a mesma luz do horizonte.** `sky_light.level_gain` iguala o céu à cor única da ambiente; sem isso a borda do
   mapa vira uma linha.
-- **De dia, ninguém some na sombra.** O rosto mais escuro fica em 25 a 28 de 255 (era 2 a 6): céu do dia a 0,8 com o sol a 0,68, o chão que
-  devolve luz a quem está de pé (`sky_light.bounce`) e a curva que abre o quase preto (`OPEN_SHADE`). Nada olha a cor da pessoa; a noite não abre.
+- **De dia, ninguém some na sombra.** O rosto mais escuro fica em 25 a 29 de 255 (era 2 a 6): céu do dia a 0,7 com o sol a 0,72, o chão que
+  devolve luz a quem está de pé (`sky_light.bounce`) e a curva que abre o quase preto (`OPEN_SHADE`), também com `grade` desligado. Nada olha
+  a cor da pessoa, então madeira e vidro escuros abrem junto; num cômodo a abertura é menos da metade, e a noite não abre.
+- **O lampião segue a luz do céu** (`street_lights.gloom`: hora, estação e nuvem), sobe aos poucos, e o mais longe dos escolhidos some antes da troca.
+- **O tempo é deste mundo**: ao sair, molhado, neve e mancha de nuvem zeram (`world_view`, `cloud_shade`).
 - **A curva guarda o tom do meio de cada ponto** (`sky_light.bake`): a placa lê com meio ponto de folga, e sem isso a sombra toda escurece.
 - **O material sai da cor e do tipo do motor**, e a camada de detalhe tem média neutra: a cor do prédio e do terreno não muda.
 - **Detalhe miúdo some de longe** (mapas de nível e `fwidth`): nenhuma listra na vista de cima.
@@ -44,6 +47,7 @@ Ali o limite é o processador: contam os desenhos e o script, não o efeito na p
 
 - **Capim em grupos**: cada 2×2 pedaços é um desenho (`ground_cover.gd`), e pedrinha, folha, samambaia, arbusto, junco e pedra são um cada.
 - **Sombra da mata**: a copa que só faz sombra leva o tronco junto (`Shapes.shade`); o sol a desenha uma vez por fatia da sombra.
+- **Capim por pedaço**: um prédio novo replanta só o pedaço de 12×12 em que ele está.
 - **Poste que muda**: `lamps_moved` vale um quadro; é a única leitura da rua que não pode esperar a lenta.
 
 A praça de medida é sempre a mesma cena (`dev/plaza_scene.gd`: 17h em ponto, a pessoa com mais gente em volta, empate pelo menor id)
@@ -52,7 +56,7 @@ e imprime tick, id e quantos há em volta; rodada com outro valor não conta.
 ## O que o motor ainda não diz
 
 Corrimão, pedra solta com dano próprio e a matéria do projétil (flecha crava, bola ricocheteia) não existem no contrato. O projétil
-chega onde o motor disse e solta lascas da cor dele; pedra grande não quebra.
+chega onde o motor disse e solta lascas da cor dele; pedra grande não quebra. O que falta está em #1363.
 
 ## Fotos
 

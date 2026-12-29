@@ -6,6 +6,7 @@ extends SubViewport
 const HIDDEN_LAYER := 1 << 15 ## o que o espelho não vê
 const LAND_LAYER := 1 << 16 ## o que só o espelho vê: o chão cortado no nível da água
 const SHARE := 0.5
+const OWN_HEAD_LAYER := preload("res://Scenes/camera_rig.gd").OWN_HEAD_LAYER ## a 1ª pessoa não vê a própria cabeça; o espelho vê
 const FEWEST := 12 ## células de água ligadas para haver espelho: poça e fonte ficam com o reflexo barato
 
 var camera := Camera3D.new()
@@ -56,7 +57,7 @@ func follow(eye: Camera3D, from: Environment) -> void:
 	camera.near = eye.near
 	camera.far = eye.far
 	camera.keep_aspect = eye.keep_aspect
-	camera.cull_mask = (eye.cull_mask & ~HIDDEN_LAYER) | LAND_LAYER
+	camera.cull_mask = (eye.cull_mask & ~HIDDEN_LAYER) | LAND_LAYER | OWN_HEAD_LAYER
 	if eye.cull_mask & LAND_LAYER != 0:
 		eye.cull_mask &= ~LAND_LAYER
 	_follow_land()

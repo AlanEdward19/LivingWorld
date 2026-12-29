@@ -1453,6 +1453,8 @@ static func _shared_flat(color: Color, kind := 0) -> Material:
 	if kind > 0:
 		return Solid.of(color, kind)
 	if not _flats.has(color):
+		if _flats.size() >= Solid.KEPT:
+			_flats.clear()
 		var material := StandardMaterial3D.new()
 		material.albedo_color = color
 		material.roughness = 0.9

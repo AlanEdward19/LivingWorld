@@ -136,7 +136,11 @@ static func _flat() -> Texture2DArray:
 
 
 ## O tempo do motor nas superfícies (uma vez por mudança): molhado e nevado.
+static var told := Vector2.ZERO ## testável: o molhado e a neve que as superfícies leem agora
+
+
 static func weather(wet: float, snow: float) -> void:
+	told = Vector2(wet, snow)
 	RenderingServer.global_shader_parameter_set(WET, wet)
 	RenderingServer.global_shader_parameter_set(SNOW_NOW, snow)
 

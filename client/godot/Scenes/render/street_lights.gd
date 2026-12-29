@@ -7,13 +7,14 @@ const Levels := preload("res://Scenes/render/visual_levels.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 
-const COUNT := [0, 6, 14] ## por nível
+const COUNT := [0, 3, 14] ## por nível
+const RANGES := [0.0, 3.0, 4.2] ## o custo é por ponto da tela que elas tocam: seis de 4,2 levavam 0,5 ms de placa na praça
 const BULB_Y := 0.9
-const RANGE := 4.2
 const ENERGY := 0.85
 const COLOR := Color("ffb066")
-const DUSK := Vector2(0.5, 0.9) ## com sol ainda na rua, o lampião só mostra a mancha pintada
-const STEP := 1.0 ## a vista anda isto antes de uma nova escolha
+const DUSK := Vector2(0.80, 0.98) ## a falta de luz no céu (sol baixo, inverno, nuvem pesada) em que a luz de verdade começa a subir e está cheia; antes disso só a mancha pintada
+const FADE := 4.0 ## o mais longe dos escolhidos some aos poucos nesta folga até o seguinte: trocar de lampião não estala
+const STEP := 0.3 ## a vista anda isto antes de uma nova escolha
 const HALO := 1.5 ## diâmetro do halo (unidades)
 
 var glow ## `lamp_glow.gd`: a noite, os postes e a casa aberta
@@ -22,7 +23,9 @@ var halo: MultiMeshInstance3D
 var haze := 0.0 ## 0 ar limpo, 1 neblina fechada
 var _around := Vector3.INF
 var _night := 0.0
+var _dark := -1.0 ## `gloom` da última leitura; sem ela, a noite da mancha pintada
 var _spots := PackedVector3Array()
+var _share := PackedFloat32Array() ## quanto de cada luz, pela folga até o primeiro lampião que ficou de fora
 
 
 func _init() -> void:
@@ -39,6 +42,16 @@ static func nearest(from: PackedVector3Array, at: Vector3, count: int) -> Packed
 	return out
 
 
+## A parte de cada um dos `count` primeiros de `near` (do mais perto ao mais longe): inteira, e zero na distância do seguinte. Pura.
+static func shares(near: PackedVector3Array, at: Vector3, count: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	var far := func(spot: Vector3) -> float: return Vector2(spot.x - at.x, spot.z - at.z).length() # no plano: a altura da lâmpada não conta
+	var edge: float = far.call(near[count]) if near.size() > count else INF
+	for i in mini(count, near.size()):
+		out.append(smoothstep(0.0, FADE, edge - far.call(near[i])) if edge < INF else 1.0)
+	return out
+
+
 func bulbs() -> PackedVector3Array:
 	var out := PackedVector3Array()
 	for id in glow.posts._lamps:
@@ -48,9 +61,16 @@ func bulbs() -> PackedVector3Array:
 	return out
 
 
-func step(at: Vector3, air: float) -> void:
+## A falta de luz no céu (0 dia claro, 1 noite): a hora e a estação (`light`) e a nuvem (`dim`). Pura.
+static func gloom(light: float, dim: float) -> float:
+	return 1.0 - light * (1.0 - dim)
+
+
+func step(at: Vector3, air: float, dark := -1.0) -> void:
+	if dark >= 0.0:
+		_dark = dark
 	var count: int = COUNT[Levels.of("lamps")]
-	var night: float = smoothstep(DUSK.x, DUSK.y, glow._level) if glow != null and glow.visible else 0.0
+	var night: float = smoothstep(DUSK.x, DUSK.y, _dark if _dark >= 0.0 else float(glow._level)) if glow != null and glow.visible else 0.0
 	if count == 0 or night <= 0.02:
 		if visible:
 			visible = false
@@ -60,12 +80,15 @@ func step(at: Vector3, air: float) -> void:
 	visible = true
 	if moved:
 		_around = at
-		_place(nearest(bulbs(), at, count))
+		var near := nearest(bulbs(), at, count + 1)
+		_share = shares(near, at, count)
+		_place(near.slice(0, count))
 	if moved or not is_equal_approx(night, _night) or absf(air - haze) > 0.02:
 		_night = night
 		haze = air
-		for light in lights:
-			light.light_energy = ENERGY * night
+		for i in _spots.size():
+			lights[i].light_energy = ENERGY * night * _share[i]
+			lights[i].visible = _share[i] > 0.02
 		_shine()
 
 
@@ -74,7 +97,6 @@ func _place(spots: PackedVector3Array) -> void:
 	while lights.size() < spots.size():
 		var light := OmniLight3D.new()
 		light.light_color = COLOR
-		light.omni_range = RANGE
 		light.omni_attenuation = 1.3
 		light.shadow_enabled = false
 		light.light_specular = 0.4
@@ -83,6 +105,7 @@ func _place(spots: PackedVector3Array) -> void:
 		lights.append(light)
 	for i in lights.size():
 		lights[i].visible = i < spots.size()
+		lights[i].omni_range = RANGES[Levels.of("lamps")]
 		if i < spots.size():
 			lights[i].position = spots[i]
 

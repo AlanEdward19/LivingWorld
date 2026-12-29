@@ -13,9 +13,9 @@ const EASE_STEP := 0.1 ## de quanto em quanto a curva se refaz na troca: a conta
 const WIDTH := 128 ## pontos da curva; com 16 a borda da textura apagava o que tinha menos de 8/255
 const BOUNCE := 3.0 ## o chão ao sol devolve luz para o que está de pé na sombra (rosto, parede)…
 const BOUNCE_MOST := 1.2 ## …sem passar disto da luz do céu: a neve não acende o mundo por baixo
-const OPEN_SHADE := 2.4 ## de dia, quanto a curva abre o quase preto; o preto continua preto e o meio-tom quase não anda
+const OPEN_SHADE := 3.0 ## de dia, quanto a curva abre o quase preto; o preto continua preto e o meio-tom quase não anda
 const CONTRAST := 1.03 ## #452; com a gradação ligada mora na curva: aplicado antes dela, tirava ~4/255 de todo tom escuro
-const OPEN_REACH := 0.07 ## onde a abertura é maior (tom 0..1)
+const OPEN_REACH := 0.052 ## onde a abertura é maior (tom 0..1)
 const HIGH := 42.0 ## daqui para cima a vista é alta
 
 const SHADER := """
@@ -78,8 +78,8 @@ func refresh() -> void:
 	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if lit else Environment.AMBIENT_SOURCE_COLOR
 	environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if lit and wet else Environment.REFLECTION_SOURCE_BG
 	environment.glow_enabled = Levels.on("bloom")
-	environment.adjustment_color_correction = _texture() if Levels.on("grade") else null
-	environment.adjustment_contrast = 1.0 if Levels.on("grade") else CONTRAST
+	environment.adjustment_color_correction = _texture() # sem a gradação a curva fica sem cor, mas abre a sombra: um rosto escuro não some por uma opção
+	environment.adjustment_contrast = 1.0
 	RenderingServer.environment_glow_set_use_bicubic_upscale(false) # o halo largo não mostra a diferença, a placa sim
 	var ao := Levels.of("ssao")
 	environment.ssao_enabled = ao > 0 and not from_high
@@ -87,7 +87,7 @@ func refresh() -> void:
 	environment.ssao_intensity = 1.7
 	environment.ssao_power = 1.4
 	environment.ssao_detail = 0.0 if ao < 2 else 0.5
-	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 1 if ao < 2 else 2, 50.0, 300.0)
+	RenderingServer.environment_set_ssao_quality(RenderingServer.ENV_SSAO_QUALITY_VERY_LOW if ao < 2 else RenderingServer.ENV_SSAO_QUALITY_HIGH, true, 0.5, 1 if ao < 2 else 2, 50.0, 300.0)
 
 
 ## O chão que o tempo do motor molhou (`Detail.wetness`).
@@ -107,6 +107,9 @@ func look_from(zoom: float) -> void:
 
 ## O céu de agora (`day_cycle.sky_look`), a luz do dia (0..1), a cor média do chão e a luz ambiente (linear, já com a energia).
 func apply(look: Dictionary, light: float, ground: Vector3, ambient := Vector3.ZERO) -> void:
+	if not Levels.on("sky_light"): # desligado: nem a conta se faz; religado, o céu nasce de novo
+		_shown = {}
+		return
 	environment.ambient_light_sky_contribution = SHARE * smoothstep(0.0, 0.35, light)
 	var dawn := _linear(look.glow) * (1.0 - float(look.moon)) * (1.0 - smoothstep(0.55, 0.95, float(look.cover)))
 	var lit: Vector3 = look.ground_light
@@ -160,7 +163,9 @@ static func palette(golden: float, night: bool, dim: float, snow: float, season:
 	var low := Vector3(0.004, 0.006, 0.014)
 	var mid := Vector3(0.505, 0.5, 0.49)
 	var high := Vector3(1.0, 0.99, 0.965)
-	var open := Vector3.ONE * OPEN_SHADE
+	var open := Vector3.ONE * OPEN_SHADE * (0.45 if where == "indoors" else 1.0) # a curva é por canal: aberta inteira num cômodo, o sofá azul-escuro virava cinza
+	if not Levels.on("grade"):
+		return [Vector3.ZERO, Vector3.ONE * 0.5, Vector3.ONE, Vector3.ZERO if night or where == "cave" else open]
 	match season:
 		"autumn":
 			mid += Vector3(0.008, 0.0, -0.01)
@@ -182,7 +187,11 @@ static func palette(golden: float, night: bool, dim: float, snow: float, season:
 	mid += Vector3(-0.004, 0.002, 0.008) * snow
 	match where:
 		"indoors":
-			mid = mid.lerp(Vector3(0.512, 0.5, 0.482), 0.7)
+			if night: # de luz apagada o cômodo fica no escuro que sempre teve
+				low = Vector3(0.0, 0.0, 0.006)
+				mid = Vector3(0.472, 0.475, 0.486)
+			else:
+				mid = mid.lerp(Vector3(0.512, 0.5, 0.482), 0.7)
 		"cave":
 			low = Vector3(0.0, 0.004, 0.01)
 			mid = Vector3(0.485, 0.497, 0.505)
