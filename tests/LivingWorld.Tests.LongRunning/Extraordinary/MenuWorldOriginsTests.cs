@@ -65,11 +65,14 @@ public sealed class MenuWorldOriginsTests
         return rows;
     }
 
+    /// <summary>Numa semente só, quem desperta é sorte: qualquer mudança nos acasos troca o mundo em que acontece (#1383). Medido nas mesmas doze: 7 sem a regra do corpo, 7 com ela
+    /// (uma semente a menos, outra a mais) e 0 com o ofício desligado. O mínimo sai do braço sem a regra: com a taxa (7 + 1) / 14, menos de 2 em 12 é azar de 1 em 1.500, e menos
+    /// de 3 já passaria de 1 em 300.</summary>
     [Fact]
     public void A_life_of_work_awakens_what_the_family_carries()
     {
         var rows = Masters();
-        Assert.True(rows.Count(r => r.Awoke) >= 1, string.Join(" ", rows.Select(r => $"{r.Seed}:{(r.Awoke ? 1 : 0)}")));
+        Assert.True(rows.Count(r => r.Awoke) >= 2, string.Join(" ", rows.Select(r => $"{r.Seed}:{(r.Awoke ? 1 : 0)}")));
     }
 
     [Fact]
