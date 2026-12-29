@@ -614,7 +614,8 @@ public static partial class StreetRoutes
                 int i = Index(state, new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
                 if (i >= 0 && state.Owner[i] == 0) { state.Owner[i] = k + 1; state.Kind[i] = 1; }
             }
-            doorsLocal[k + 1] = LotGeometry.DoorOf(footprint);
+            var cut = LotCut.Of(footprint);
+            doorsLocal[k + 1] = (cut.Door, cut.Facing);
         }
         // casa colada (parede-meia): quem encosta noutro prédio é atravessado por cima (escada, laje, telhado), não contornado
         var glued = new bool[placed.Count + 1];
@@ -1633,7 +1634,14 @@ public static partial class StreetRoutes
     {
         static void Walk(StreetRouteState state, int a, int b, ref T visitor, bool straight = false) // as células da reta (Bresenham)
         {
-            if (!straight && CrossesYard(state, a, b)) { foreach (int c in Bend(state, a, b, out _).Cells) visitor.Visit(c); return; } // #674
+            if (!straight && CrossesYard(state, a, b)) // #674
+            {
+                var bent = Bend(state, a, b, out _);
+                int at = bent.From;
+                visitor.Visit(at);
+                foreach (byte step in bent.Steps) visitor.Visit(at += StepOf(step, state.W));
+                return;
+            }
             int ax = a % state.W, ay = a / state.W, bx = b % state.W, by = b / state.W;
             int dx = Math.Abs(bx - ax), dy = -Math.Abs(by - ay), sx = bx > ax ? 1 : -1, sy = by > ay ? 1 : -1, err = dx + dy;
             while (true)
@@ -1816,8 +1824,11 @@ public static partial class StreetRoutes
     private static void LineCells(StreetRouteState state, int a, int b, List<int> into, bool skipFirst = false, bool all = false)
     {
         if (!CrossesYard(state, a, b)) { StraightCells(state, a, b, into, skipFirst, all); return; }
-        var cells = Bend(state, a, b, out bool backward).Cells;
-        for (int i = skipFirst ? 1 : 0; i < cells.Length; i++) Keep(state, cells[backward ? cells.Length - 1 - i : i], into, all);
+        var bent = Bend(state, a, b, out bool backward);
+        int at = backward ? bent.To : bent.From;
+        if (!skipFirst) Keep(state, at, into, all);
+        for (int i = 0; i < bent.Steps.Length; i++)
+            Keep(state, at += backward ? -StepOf(bent.Steps[^(i + 1)], state.W) : StepOf(bent.Steps[i], state.W), into, all);
     }
 
     private static void StraightCells(StreetRouteState state, int a, int b, List<int> into, bool skipFirst = false, bool all = false)

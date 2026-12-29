@@ -55,7 +55,7 @@ public class YardFence674CostTests
                 if (from == to) continue;
                 Assert.Equal(StreetRoutes.CostOf(world, from, to), StreetRoutes.CostOf(tight, from, to));
                 Assert.Equal(StreetRoutes.PathOf(world, from, to), StreetRoutes.PathOf(tight, from, to));
-                Assert.InRange(small.BendSize, small.Bends.Values.Sum(b => b.Cells.Length), small.BendLimit);
+                Assert.InRange(small.BendSize, small.Bends.Values.Sum(b => b.Steps.Length / 4), small.BendLimit);
                 if (small.Bends.Count < before) emptied++;
                 before = small.Bends.Count;
             }

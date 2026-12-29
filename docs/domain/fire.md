@@ -60,6 +60,9 @@
 | Calor irradiado até 3 m; cada pessoa divide o risco por 1 + 0,5n | — | calibrado: 20 vilas × 10 anos: 94 focos, 24 propagados, 52 prédios perdidos, uma vila com 14 | média |
 | Balde de 10 L, corrida de 2,2 m/s, 1,4 com alguém no colo | — | ordem de grandeza de uma pessoa carregada | média |
 
+**Focos medidos** (20 vilas × 5 anos, por 1.000 casas e ano): com lenha e luz, 15,0 (cozinha 7,4, oficina 2,8, candeia 2,3, lareira 2,3), 3
+passaram a outro prédio e 18 prédios se perderam; sem essa regra, com a lareira sempre acesa no frio, 13,9 (lareira 3,4), 30 e 39.
+
 Nenhum destes números foi conferido em fonte histórica: são ponto de partida e ficam no dado, para trocar sem mexer no código.
 
 ## O que o cliente recebe

@@ -9,7 +9,19 @@ namespace LivingWorld.Simulation.Cities.Streets;
 /// <summary>A reta que contorna os quintais cercados do caminho (#674): as células, em ordem, das duas pontas inclusive, e o que a volta custa a mais.</summary>
 internal sealed class BentLine
 {
-    public int[] Cells = [];
+    /// <summary>A primeira célula e a última; entre elas, um byte por passo (cada célula encosta na anterior), e não quatro por célula: há milhares guardadas.</summary>
+    public int From, To;
+    public byte[] Steps = [];
+
+    /// <summary>As células, em ordem, na grade de <paramref name="w"/> colunas (para conferir; quem anda soma os passos sem alocar).</summary>
+    public int[] CellsOf(int w)
+    {
+        var cells = new int[Steps.Length + 1];
+        cells[0] = From;
+        for (int i = 0; i < Steps.Length; i++) cells[i + 1] = cells[i] + StreetRoutes.StepOf(Steps[i], w);
+        return cells;
+    }
+
     public double Extra;
     public int OffNet;
     /// <summary>As células d'água que a volta vadeia (sem as pontas, como na reta): as dela, não as da reta que ela substitui.</summary>
@@ -101,13 +113,13 @@ public static partial class StreetRoutes
         long key = ((long)a << 32) | (uint)b;
         if (state.Bends.TryGetValue(key, out var known)) return known;
         var bend = MakeBend(state, a, b);
-        int size = bend.Cells.Length + BendOverhead;
+        int size = bend.Steps.Length / 4 + BendOverhead;
         if (state.BendSize + size > state.BendLimit) ClearBends(state);
         state.BendSize += size;
         return state.Bends[key] = bend;
     }
 
-    /// <summary>O teto de memória dos contornos guardados, em inteiros de 4 bytes (8 MB): as células de cada um mais o que o objeto, o vetor e a
+    /// <summary>O teto de memória dos contornos guardados, em inteiros de 4 bytes (8 MB): os passos de cada um mais o que o objeto, o vetor e a
     /// entrada na tabela ocupam. Cheio, esvazia: o contorno é função pura do mundo e sai igual.</summary>
     internal const int MaxBendSize = 2_000_000;
     private const int BendOverhead = 32;
@@ -202,8 +214,14 @@ public static partial class StreetRoutes
             if (i > 0 && i < cells.Count - 1 && state.Wade[c]) water++;
         }
         state.BendsMade++;
-        return new BentLine { Cells = [.. cells], Extra = extra * state.Base, OffNet = off, Water = water };
+        var steps = new byte[cells.Count - 1];
+        for (int i = 0; i < steps.Length; i++) steps[i] = StepCode(cells[i], cells[i + 1], state.W);
+        return new BentLine { From = cells[0], To = cells[^1], Steps = steps, Extra = extra * state.Base, OffNet = off, Water = water };
     }
+
+    private static byte StepCode(int from, int to, int w) => (byte)((to / w - from / w + 1) * 3 + to % w - from % w + 1);
+
+    internal static int StepOf(byte code, int w) => (code / 3 - 1) * w + code % 3 - 1;
 
     private static bool AnyFenced(StreetRouteState state, List<int> cells)
     {

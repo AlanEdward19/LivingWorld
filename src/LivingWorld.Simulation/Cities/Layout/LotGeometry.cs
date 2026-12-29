@@ -50,6 +50,51 @@ internal sealed class LotShape
     }
 }
 
+/// <summary>Os recortes de uma planta (porta, quintal, faixas entre fileiras), em células locais, guardados com ela. A planta é uma só por prédio e não muda
+/// (<see cref="BuildingFootprintGenerator.Generate(Building)"/>), e o chão da cidade se refaz a cada obra: refazer os recortes de todos os prédios custava
+/// megabytes por casa que muda. Função pura da planta: publicado inteiro, nunca muda depois.</summary>
+internal sealed class LotCut
+{
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<FootprintCell>, LotCut> Known = new();
+
+    private volatile Strip? _croft, _rows;
+
+    private sealed record Strip(int Depth, CellCoord[] Cells);
+
+    public CellCoord[] Cells { get; }
+    public CellCoord Door { get; }
+    public CellCoord Facing { get; }
+
+    private LotCut(IReadOnlyList<FootprintCell> footprint)
+    {
+        Cells = new CellCoord[footprint.Count];
+        for (int i = 0; i < Cells.Length; i++) Cells[i] = footprint[i].Cell;
+        (Door, Facing) = LotGeometry.DoorOf(footprint, [.. Cells]);
+    }
+
+    public static LotCut Of(IReadOnlyList<FootprintCell> footprint) => Known.TryGetValue(footprint, out var known) ? known : Known.GetValue(footprint, static f => new LotCut(f));
+
+    /// <summary>O quintal de trás com <paramref name="depth"/> células de fundo (<see cref="LotGeometry.CroftOf"/>). Guarda o último fundo pedido: o prédio tem um só.</summary>
+    public CellCoord[] Croft(int depth)
+    {
+        if (depth <= 0) return [];
+        if (_croft is { } known && known.Depth == depth) return known.Cells;
+        var fresh = new Strip(depth, LotGeometry.CroftOf(Cells, [.. Cells], Facing, depth));
+        _croft = fresh;
+        return fresh.Cells;
+    }
+
+    /// <summary>As faixas da frente e do fundo (<see cref="LotGeometry.RowStrips"/>).</summary>
+    public CellCoord[] Rows(int depth)
+    {
+        if (depth <= 0) return [];
+        if (_rows is { } known && known.Depth == depth) return known.Cells;
+        var fresh = new Strip(depth, LotGeometry.RowStrips(Cells, [.. Cells], Facing, depth));
+        _rows = fresh;
+        return fresh.Cells;
+    }
+}
+
 internal static class LotGeometry
 {
     private static readonly CellCoord[] Directions = [new(0, 1), new(1, 0), new(0, -1), new(-1, 0)];

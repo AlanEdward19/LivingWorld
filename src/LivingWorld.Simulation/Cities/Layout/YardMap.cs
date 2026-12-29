@@ -23,23 +23,25 @@ internal sealed class YardMap
         if (!layout.Enabled || layout.Streets.OpenYards) return map;
         var grounds = new Dictionary<LivingWorld.Domain.Shared.CityId, CityGround>();
         List<(Building Building, CellCoord Origin)>? yards = null;
+        int planted = 0, fenced = 0; // os conjuntos já nascem do tamanho: crescer dobrando gastava outro tanto a cada obra
+        foreach (var building in world.Buildings) if (building.Position is not null) planted += BuildingFootprintGenerator.Generate(building).Count;
         foreach (var building in world.Buildings.OrderBy(b => b.Id.Value))
         {
             if (building.Position is not { } origin || building.CompletedAtTick > tick || world.FindCity(building.City) is not { } city) continue;
-            if (!grounds.TryGetValue(building.City, out var ground)) grounds[building.City] = ground = new CityGround();
+            if (!grounds.TryGetValue(building.City, out var ground)) grounds[building.City] = ground = new CityGround { KeepsClearance = false };
+            if (ground.Occupied.Count == 0) ground.Occupied.EnsureCapacity(planted);
             ground.Add(BuildingFootprintGenerator.Generate(building), origin, building.CroftCells ?? 0, CityStreets.Of(world, city), world.Map, layout);
-            if (building.CroftCells > 0) (yards ??= []).Add((building, origin));
+            if (building.CroftCells is not > 0) continue;
+            (yards ??= []).Add((building, origin));
+            fenced += LotCut.Of(BuildingFootprintGenerator.Generate(building)).Croft(building.CroftCells.Value).Length;
         }
 
         foreach (var ground in grounds.Values) map.Paths.UnionWith(ground.Passages);
         if (yards is null) return map;
+        map.Fenced.EnsureCapacity(fenced);
         foreach (var (building, origin) in yards)
         {
-            var footprint = BuildingFootprintGenerator.Generate(building);
-            var cells = new CellCoord[footprint.Count];
-            for (int i = 0; i < cells.Length; i++) cells[i] = footprint[i].Cell;
-            var set = cells.ToHashSet();
-            foreach (var local in LotGeometry.CroftOf(cells, set, LotGeometry.DoorOf(footprint, set).Facing, building.CroftCells!.Value))
+            foreach (var local in LotCut.Of(BuildingFootprintGenerator.Generate(building)).Croft(building.CroftCells!.Value))
             {
                 var cell = new CellCoord(local.X + origin.X, local.Y + origin.Y);
                 if (map.Paths.Contains(cell) || !world.Map.TryGetCell(cell, out _)) continue;

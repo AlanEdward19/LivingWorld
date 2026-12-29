@@ -108,7 +108,10 @@ internal static class WorkStands
     /// <summary>Células (mundo) cobertas por planta de prédio, quintal cercado (#674) ou caminho de porta: ali não é campo.</summary>
     internal static Taken BlockedCells(WorldState world)
     {
-        var closed = new HashSet<CellCoord>();
+        var yards = Layout.YardMap.Of(world, long.MaxValue);
+        int planted = 0;
+        foreach (var building in world.Buildings) if (building.Position is not null) planted += BuildingFootprintGenerator.Generate(building).Count;
+        var closed = new HashSet<CellCoord>(planted + yards.Fenced.Count);
         foreach (var building in world.Buildings)
         {
             if (building.Position is not { } origin) continue;
@@ -116,8 +119,7 @@ internal static class WorkStands
                 closed.Add(new CellCoord(origin.X + cell.Cell.X, origin.Y + cell.Cell.Y));
         }
 
-        var yards = Layout.YardMap.Of(world, long.MaxValue);
-        closed.UnionWith(yards.Fenced.Keys);
+        foreach (var cell in yards.Fenced.Keys) closed.Add(cell);
         HillGround.AddTo(world, closed); // #308: a mina e a gruta
         return new Taken(closed, yards.Paths);
     }

@@ -69,8 +69,10 @@ public class YardFence674WalkTests
         foreach (var from in Points(world)) foreach (var to in Points(world)) if (from != to) StreetRoutes.Get(world, from, to);
         foreach (var bend in state.Bends.OrderBy(b => b.Key).Select(b => b.Value))
         {
-            double charged = Straight(bend.Cells[0], bend.Cells[^1], state.W) + bend.Extra / state.Base;
-            Assert.True(Length(state, bend.Cells) <= charged * 1.09, $"{Length(state, bend.Cells):F1} células no tempo de {charged:F1}");
+            var cells = bend.CellsOf(state.W);
+            Assert.Equal(bend.To, cells[^1]); // os passos guardados levam mesmo à outra ponta
+            double charged = Straight(cells[0], cells[^1], state.W) + bend.Extra / state.Base;
+            Assert.True(Length(state, cells) <= charged * 1.09, $"{Length(state, cells):F1} células no tempo de {charged:F1}");
         }
         Assert.True(state.Bends.Count > 50, $"voltas medidas {state.Bends.Count}");
     }
