@@ -16,7 +16,6 @@ using LivingWorld.Simulation.Cities.Founding;
 using LivingWorld.Simulation.Cities.Migration;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 
@@ -56,15 +55,14 @@ public class SpatialSettlementFoundingSystemTests
 
     // Mapa bem maior que map/2 pra nenhum teste bater no teto de borda por acidente (mesma tática
     // de OverflowClusterFinderTests/CityOccupancyTests).
-    private static WorldState MakeWorld(CityRules rules, ulong seed, EmergenceRules? emergence = null)
+    private static WorldState MakeWorld(CityRules rules, ulong seed)
     {
         var map = MapGenerator.Generate(seed, width: 300, height: 300, regionSize: 300, TinyCatalog, TinyCostWeights, [])
             .Value ?? throw new InvalidOperationException("mapa de teste inválido — bug no teste, não no gerador");
         return new WorldState(
             ScenarioRunner.DefaultCalendar, seed, map, ScenarioRunner.DefaultPopulationCatalog,
             ScenarioRunner.DefaultPopulationRules, ScenarioRunner.DefaultNeedsRules,
-            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules,
-            emergenceRules: emergence);
+            ScenarioRunner.DefaultActionCatalog, ScenarioRunner.DefaultLifeStageRules, cityRules: rules);
     }
 
     private static TickContext MakeCtx(WorldState world) => new(world, world.Rng, world.Scheduler);
@@ -607,14 +605,14 @@ public class SpatialSettlementFoundingSystemTests
 
     private static (WorldState World, City Mother, City Daughter, Technology Tech) MergeWithTech(bool motherKnew, RecordingSink sink)
     {
-        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 916, EmergenceRules.Mobility);
+        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 916);
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         var daughter = new City(world.NextCityId(), new CellCoord(105, 100), 1, mother.Id, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         world.AddCity(daughter);
         var adopters = motherKnew ? new List<CityId> { daughter.Id, mother.Id } : [daughter.Id];
         world.AddTechnology(new Technology(
-            ScenarioRunner.DefaultCulture, EmergenceRules.MobilityCategory, new TechnologyVector([7, 0, 0]), 0,
+            ScenarioRunner.DefaultCulture, LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category, new TechnologyVector([7, 0, 0]), 0,
             daughter.Id, null, adopters));
         var system = new SpatialSettlementFoundingSystem();
         system.Tick(world, MakeCtx(world));
@@ -630,7 +628,6 @@ public class SpatialSettlementFoundingSystemTests
 
         Assert.Equal([mother.Id], tech.AdoptedBy);
         Assert.Equal(daughter.Id, tech.OriginCity);
-        Assert.True(Mobility.BonusPct(world, mother.Id) > 0);
         var merged = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.CityMerged);
         var adopted = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.TechnologyAdopted);
         Assert.Equal(merged.EventId, adopted.CauseEventId);
@@ -641,14 +638,14 @@ public class SpatialSettlementFoundingSystemTests
     [Fact]
     public void HandleEvent_emits_inherited_adoptions_in_technology_index_order()
     {
-        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 917, EmergenceRules.Mobility);
+        var world = MakeWorld(MakeRules(organizationTicks: 10), seed: 917);
         var mother = new City(world.NextCityId(), new CellCoord(100, 100), 0, null, AggregatePopulationPool.Empty);
         var daughter = new City(world.NextCityId(), new CellCoord(105, 100), 1, mother.Id, AggregatePopulationPool.Empty);
         world.AddCity(mother);
         world.AddCity(daughter);
         foreach (var axis in new[] { 9, 2, 5 }) // ordem de índice deliberadamente não ordenada por vetor
             world.AddTechnology(new Technology(
-                ScenarioRunner.DefaultCulture, EmergenceRules.MobilityCategory, new TechnologyVector([axis, 0, 0]), 0,
+                ScenarioRunner.DefaultCulture, LivingWorld.Simulation.Cities.Streets.PavingTechnique.Category, new TechnologyVector([axis, 0, 0]), 0,
                 daughter.Id, null, [daughter.Id]));
         var sink = new RecordingSink();
         var system = new SpatialSettlementFoundingSystem();

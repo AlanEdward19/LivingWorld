@@ -339,7 +339,8 @@ public enum WorldEventKind
     /// (quemPaga: tesouro ou frente = as casas de frente).</summary>
     StreetWorkStarted,
 
-    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago</c>.</summary>
+    /// <summary>Obra de calçamento pronta (AD-176) — payload: <c>obraId|cidadeId|superficie|conserto|celulas|pago|x|y</c>; #184: a ponte
+    /// termina em <c>|ponte</c>, aqui e na abertura.</summary>
     StreetWorkDone,
 
     /// <summary>Diarista entrou na turma da obra (AD-179), decisão dele pela utilidade — payload: <c>npcId|obraId|oferta</c>
@@ -767,4 +768,31 @@ public enum WorldEventKind
 
     /// <summary>#61: ninguém mais segue uma ideologia — payload: <c>ideologiaId|cidadeId|quantos já a seguiram</c>.</summary>
     IdeologyFaded,
+
+    /// <summary>#178: alguém caiu de uma peça que o levava pelo ar — payload: <c>npcId|designId|altura em mm|dano|morto ou ferido</c>.</summary>
+    FlightFell,
+
+    /// <summary>#186: uma casa passou a atender gente de fora — payload: <c>prédioId|casaId|quemAtendeId|lugares|camas|falta|nome</c>
+    /// (falta: <c>companhia:N</c> e <c>cama:N</c>, a que levou a isso). Vem da obra que a preparou.</summary>
+    HouseOpened,
+
+    /// <summary>#186: a casa deixou de atender — payload: <c>prédioId|casaId|motivo (sem-gente, sem-dono)|atendidos|nome</c>.</summary>
+    HouseClosed,
+
+    /// <summary>#186: alguém alugou uma cama numa casa aberta — payload: <c>npcId|prédioId|casaNovaId|aluguel|motivo (aperto, sem-teto)</c>.</summary>
+    BedTaken,
+
+    /// <summary>#186: o hóspede deixou a cama — payload: <c>casaId|prédioId|motivo (saiu, atraso)</c>.</summary>
+    BedLeft,
+
+    /// <summary>#218: uma parte de um prédio passou a ser feita com a técnica da cidade — payload:
+    /// <c>prédioId|casaId|parte|nível|tecnologia|como (tentativa, reforma, casa-nova)</c>.</summary>
+    BuildingImproved,
+
+    /// <summary>#204: alguém chegou a passeio ao bairro denso de outra cidade — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasDeCaminho</c>.</summary>
+    VisitorArrived,
+
+    /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
+    /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida; #151: cuida-de-idoso, ajuda-em-casa, dependente, resguardo)</c>.</summary>
+    VisitorLeft,
 }

@@ -5,15 +5,18 @@ using LivingWorld.Simulation.Cultures;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Statistics;
 
 namespace LivingWorld.Tests.LongRunning.Emergence;
 
 /// <summary>#61: a ideologia que as pessoas adotam muda o que elas fazem, no sentido que ela prega, contra o mesmo mundo da mesma semente sem ela.</summary>
 public class IdeologyActionsTests
 {
-    private const int Pairs = 20, Needed = 18;
+    private const int Pairs = 20;
 
-    /// <summary>Sementes que não serviram para escolher <see cref="IdeologyRules.Zeal"/> (1 a 20 e 41 a 60). Medido nelas: 18 de 20 (eram 20 antes de a doutrina deixar de valer com o corpo em estado crítico).</summary>
+    /// <summary>Sementes que não serviram para escolher <see cref="IdeologyRules.Zeal"/> (1 a 20 e 41 a 60). O critério é a média do par
+    /// (<see cref="PairedRise"/>), e não 18 de 20: em 40 sementes novas (81 a 120) sobem 34 na main (9428867f9) e 36 aqui, com o mesmo ganho (+0,175 ± 0,027 e
+    /// +0,191 ± 0,026 ponto percentual do dia).</summary>
     private const ulong First = 61;
 
     [Fact]
@@ -24,8 +27,7 @@ public class IdeologyActionsTests
         Parallel.For(0, Pairs * 2, new ParallelOptions { MaxDegreeOfParallelism = ParallelSeeds.Degree },
             i => (i < Pairs ? with : without)[i % Pairs] = TimeWithOthers(First + (ulong)(i % Pairs), preached: i < Pairs));
 
-        int more = with.Zip(without).Count(pair => pair.First > pair.Second);
-        Assert.True(more >= Needed, $"{more} de {Pairs}: {string.Join(' ', with.Zip(without, (a, b) => $"{(a - b) * 100:F2}"))}");
+        PairedRise.Holds([.. with.Zip(without, (on, off) => (off * 100, on * 100))]);
     }
 
     /// <summary>A parte do tempo dos adultos em conversa, no terceiro ano depois da pregação.</summary>

@@ -1,4 +1,9 @@
+using LivingWorld.Domain.Invention;
+using LivingWorld.Domain.Naming;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Naming;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.LongRunning.Emergence;
 
@@ -18,7 +23,7 @@ public class EmergentNamesTests
 
         Assert.Equal(on, again); // hash, ids do que nasceu e a ordem dos nomes
         Assert.NotEqual("", on[1]);
-        Assert.Contains("technology:", on[1], StringComparison.Ordinal);
+        Assert.Contains("design:", on[1], StringComparison.Ordinal);
         Assert.NotEqual("0", on[3]);
         Assert.Equal("0", on[4]);
 
@@ -36,5 +41,25 @@ public class EmergentNamesTests
         Assert.Equal(on[5], labels[5]);
         Assert.Equal("", creedless[5]);
         Assert.NotEqual(on[0], creedless[0]);
+    }
+
+    /// <summary>#1339: ninguém mais sorteia técnica; a cidade a aprende na primeira obra (cavar, calçar, erguer, passar o rio), e o mapa de região do teste de cima não tem rua.
+    /// Numa vila do menu, inteira, cada uma que nasce ganha nome no povo que a fez na hora em que nasceu, e o mesmo mundo dá os mesmos nomes. Medido: poço no segundo ano e
+    /// calçamento no terceiro.</summary>
+    [Fact]
+    public void Every_technique_a_whole_village_learns_is_named_in_the_hour_it_is_born()
+    {
+        string[] runs = new string[2];
+        Parallel.For(0, runs.Length, i =>
+        {
+            var (world, clock) = MenuWorlds.Load("vila-pequena", 1);
+            world.UseEmergentNames(new EmergentNameRules(), new NoveltyRules());
+            clock.Run(world, 5 * world.Calendar.HoursPerYear);
+            Assert.True(world.Technologies.Count >= 2, $"nasceram {world.Technologies.Count}");
+            foreach (var born in world.Technologies.Where(t => t.VariationOfKey is null))
+                Assert.Equal(born.DiscoveredAtTick, world.Denominations!.Find(Denominating.OfTechnology(born.Category, born.Vector.Key), born.Culture.Id)?.Tick);
+            runs[i] = string.Join(' ', world.Denominations!.Items.Select(d => $"{d.Entity}@{d.Culture}={d.Token}")) + WorldSnapshot.CanonicalHash(world);
+        });
+        Assert.Equal(runs[0], runs[1]);
     }
 }

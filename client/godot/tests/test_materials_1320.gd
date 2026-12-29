@@ -56,6 +56,8 @@ func test_walls_and_roofs_get_the_layer_of_their_material() -> void:
 	eq(Buildings.wall_kind(1, ""), Detail.PLANKS)
 	eq(Buildings.wall_kind(1, "plaster"), Detail.PLASTER)
 	eq(Buildings.roof_kind({"roof": Forms.THATCH, "rise": 1.0}), Detail.THATCH)
+	eq([Buildings.wall_kind(1, "", 1), Buildings.wall_kind(1, "timber", 2), Buildings.wall_kind(0, "", 3)], [Detail.PLASTER, Detail.STONE, Detail.PLASTER], "#218: a técnica da parede diz a matéria")
+	eq([Buildings.roof_kind({}, 1), Buildings.roof_kind({"roof": Forms.THATCH, "rise": 1.0}, 2)], [Detail.THATCH, Detail.TILES], "e a do telhado também")
 	eq(Buildings.roof_kind({"roof": Color("9a5a4a"), "rise": 1.0}), Detail.TILES)
 	eq(Buildings.roof_kind({"roof": Color("9a5a4a"), "rise": 0.0}), Detail.PLAIN, "laje não tem telha")
 

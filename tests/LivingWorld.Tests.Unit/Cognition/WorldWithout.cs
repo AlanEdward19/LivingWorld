@@ -8,6 +8,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared.Baselines;
+using LivingWorld.Tests.Shared.Snapshot;
 
 namespace LivingWorld.Tests.Unit.Cognition;
 
@@ -58,7 +59,7 @@ internal static class WorldWithout
                     Provisioning = world.NeedsRules.Provisioning with { DependentHungerSendsShopper = null },
                 };
             Strip(world);
-            return WorldSnapshot.CanonicalHash(world);
+            return OldSaves.HashWithOldTechnology(world); // #175: a vila de antes levava no estado as regras da tecnologia por cidade, desligadas
         });
     }
 
@@ -67,8 +68,10 @@ internal static class WorldWithout
     private static (WorldState World, WorldClock Clock) Village(string rule, ulong seed, PsycheRules psyche)
     {
         var needs = ScenarioRunner.DefaultNeedsRules with { Psyche = psyche };
-        if (rule != "gossip") return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs);
         var layout = ScenarioRunner.DefaultCityLayout;
+        // #186, #218 e #204: a casa que abre a porta, a técnica do prédio e a visita a outra cidade vieram depois de todas as da mente
+        layout = layout with { Streets = layout.Streets with { OpenHouses = null, Crafts = null, CityVisits = null } };
+        if (rule != "gossip") return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default, needsRules: needs, cityLayout: layout);
         return ScenarioRunner.Create(seed, historyRules: HistoryRules.Default with { Towns = null } /* #827 */, crimeRules: CrimeRules.Default with { Court = null },
             // #170, #168 e #172: nem o salário e o preço que reagem, nem o destino da moeda, nem o trabalho por dia; #903: a oficina contratava sem olhar o caixa
             economyRules: ScenarioRunner.DefaultEconomyRules with { Circulation = null, InitialCoin = null, DayLabour = null, Reactive = null, Tenure = null, Credit = CreditRules.Default },

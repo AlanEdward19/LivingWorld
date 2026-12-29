@@ -15,7 +15,7 @@ const BOUNCE := 3.0 ## o chão ao sol devolve luz para o que está de pé na som
 const BOUNCE_MOST := 1.2 ## …sem passar disto da luz do céu: a neve não acende o mundo por baixo
 const OPEN_SHADE := 3.0 ## de dia, quanto a curva abre o quase preto; o preto continua preto e o meio-tom quase não anda
 const CONTRAST := 1.03 ## #452; com a gradação ligada mora na curva: aplicado antes dela, tirava ~4/255 de todo tom escuro
-const OPEN_REACH := 0.052 ## onde a abertura é maior (tom 0..1)
+const OPEN_REACH := 0.062 ## onde a abertura é maior (tom 0..1)
 const HIGH := 42.0 ## daqui para cima a vista é alta
 
 const SHADER := """
