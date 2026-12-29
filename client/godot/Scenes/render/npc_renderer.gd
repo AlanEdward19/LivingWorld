@@ -118,6 +118,7 @@ var _finishing: Dictionary = {} ## #597: id -> célula de chegada de quem o moto
 var ground_probe := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var ground_zone = null ## #611: as células com relevo: fora delas ninguém pergunta o chão
 var posts = null ## #636: os postes de lampião (LampPosts do building_renderer; o world_view liga)
+var nature := Callable() ## #1188: (célula) -> Array[Rect2], os troncos e as pedras em volta (o world_view liga)
 var room := SwingRoom.new() ## #673: as cercas e paredes em volta de quem trabalha
 var _left: Dictionary = {} ## #782: id -> onde estava à vista quem saiu do desenho neste quadro (o retrato novo o refaz noutro lugar)
 var _skip_left := 0.0 ## #782: o pulo do tempo ainda vale por tantos segundos (`skip_veil.gd`)
@@ -946,10 +947,12 @@ func _work_spot(actor, spot: Vector3, offsets: Dictionary) -> Vector3:
 	return Vector3(stance.spot.x, spot.y, stance.spot.y)
 
 
-## #1188: as cercas, as paredes e quem mais está em volta da pessoa, para a carga que ela pousa.
+## #1188: as cercas, as paredes, os troncos, as pedras e quem mais está em volta da pessoa, para a carga que ela pousa.
 func _around_person(who) -> Dictionary:
 	var cell: Vector2i = Grid.to_cell(who.position)
 	var things: Array[Rect2] = []
+	if nature.is_valid():
+		things.append_array(nature.call(cell))
 	for dy in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			for id in cell_members.get(cell + Vector2i(dx, dy), []):

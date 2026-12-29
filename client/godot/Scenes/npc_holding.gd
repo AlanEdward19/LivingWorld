@@ -261,7 +261,8 @@ func settle(a, rig) -> void:
 	if _seat < 0 or a._held == null or a.load_shape.is_empty() or not a._held.visible:
 		return
 	if _seat == GROUND:
-		a._held.transform = a._body.transform.affine_inverse() * a.transform.affine_inverse() * _spot.down
+		_ease_to(a, a.transform.affine_inverse() * _spot.down) # o mesmo caminho da pose, sem salto
+		return
 	else:
 		var hand := _hand(a, rig, _seat)
 		a._held.transform = hand * _rel
