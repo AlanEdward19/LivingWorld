@@ -168,9 +168,9 @@
       "SlopeError": 0.00357
     },
     "Invention": {
-      "BytesPerAlive": 120.7,
-      "SlopePerYear": 0.00241,
-      "SlopeError": 0.00207
+      "BytesPerAlive": 190.1,
+      "SlopePerYear": -0.00087,
+      "SlopeError": 0.0022
     },
     "InventionRules": {
       "BytesPerAlive": 32,

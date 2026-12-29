@@ -128,8 +128,8 @@ public static class ScaleScenarioFixture
 
     public static (WorldState World, WorldClock Clock) CreateWorld(
         ulong seed, int initialPopulation, HistoryRules? historyRules = null, LivingWorld.Domain.Objects.ObjectCatalog? objectCatalog = null,
-        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null,
-        LivingWorld.Domain.Climate.ClimateRules? climateRules = null)
+        LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? extraordinary = null, LivingWorld.Domain.Behavior.NeedsRules? needsRules = null,
+        LivingWorld.Domain.Climate.ClimateRules? climateRules = null, LivingWorld.Domain.Behavior.ActionCatalog? actionCatalog = null)
     {
         int vacancyMult = Math.Max(1, initialPopulation / 100);
         var scenario = ScenarioRunner.Create(
@@ -141,6 +141,7 @@ public static class ScaleScenarioFixture
             populationRules: ScalePopulationRules,
             perfRules: PerfRules.ScaleSensorInitial,
             workplaceVacancyMultiplier: vacancyMult,
+            actionCatalog: actionCatalog ?? MeasuredActions(),
             // AD-173: LW_CITY_LAYOUT=off mede o custo do código com a colocação de antes (separa custo de código de mundo diferente)
             // AD-176: LW_STREETS=off mede sem a rua de verdade (linha reta, sem pisoteio)
             cityLayout: Ad192((Environment.GetEnvironmentVariable("LW_CITY_LAYOUT") == "off", Environment.GetEnvironmentVariable("LW_STREETS") == "off") switch
@@ -163,10 +164,8 @@ public static class ScaleScenarioFixture
             animalSpeciesRules: ScaleAnimalSpeciesRules,
             plantSpeciesRules: ScalePlantSpeciesRules,
             objectCatalog: objectCatalog,
+            needsRules: needsRules ?? MeasuredNeeds(),
             extraordinary: extraordinary,
-            // #606: LW_MEASURE_LIGHT=1 mede com a cama seguindo o sol, como nos mundos do menu
-            actionCatalog: Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1"
-                ? ScenarioRunner.DefaultActionCatalog with { Rhythm = ScenarioRunner.DefaultLivingRhythm with { Light = ScenarioRunner.DefaultLight } } : null,
             climateRules: climateRules,
             naturalWaterRules: Ad185Off ? LivingWorld.Domain.Economy.NaturalWaterRules.Default with { Fetch = LivingWorld.Domain.Economy.WaterFetchRules.Off } : null);
 
@@ -186,5 +185,32 @@ public static class ScaleScenarioFixture
         EcologyScenarioSeeder.SeedMass(scenario.World, initialPopulation);
 
         return scenario;
+    }
+
+    /// <summary>Mede com o que os mundos do menu trazem: LW_MEASURE_NEEDS=1 o catálogo de necessidades (#147), LW_MEASURE_ASPIRATIONS=1 as aspirações (#148).</summary>
+    private static LivingWorld.Domain.Behavior.NeedsRules? MeasuredNeeds()
+    {
+        bool needs = Environment.GetEnvironmentVariable("LW_MEASURE_NEEDS") == "1", aspirations = Environment.GetEnvironmentVariable("LW_MEASURE_ASPIRATIONS") == "1";
+        if (!needs && !aspirations) return null;
+        var rules = ScenarioRunner.DefaultNeedsRules;
+        if (needs) rules = LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.ApplyTo(rules);
+        return aspirations ? LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.ApplyTo(rules) : rules;
+    }
+
+    /// <summary>O ritmo que a medida pede: <c>LW_MEASURE_LIGHT=1</c> (#606), a cama seguindo o sol; <c>LW_MEASURE_YEAR</c> (#149), <c>1</c> para o calendário e o turno que
+    /// segue a luz, <c>luz</c> e <c>calendario</c> para cada parte. Nulo sem nenhum dos dois.</summary>
+    private static LivingWorld.Domain.Behavior.ActionCatalog? MeasuredActions()
+    {
+        string? year = Environment.GetEnvironmentVariable("LW_MEASURE_YEAR");
+        bool light = Environment.GetEnvironmentVariable("LW_MEASURE_LIGHT") == "1";
+        if (!light && year is not ("1" or "luz" or "calendario")) return null;
+        var rhythm = year switch
+        {
+            "1" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm),
+            "luz" => ScenarioRunner.OfTheYear(ScenarioRunner.DefaultLivingRhythm) with { Calendar = null },
+            "calendario" => ScenarioRunner.DefaultLivingRhythm with { Calendar = ScenarioRunner.DefaultSocialCalendar },
+            _ => ScenarioRunner.DefaultLivingRhythm,
+        };
+        return ScenarioRunner.DefaultActionCatalog with { Rhythm = light ? rhythm with { Light = ScenarioRunner.DefaultLight } : rhythm };
     }
 }

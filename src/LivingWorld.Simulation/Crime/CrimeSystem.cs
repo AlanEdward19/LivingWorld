@@ -165,7 +165,8 @@ public sealed class CrimeSystem : ISimulationSystem
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return 0.5 * fromGuards;
         double city = Justice.CityDeterrence(world, npc.City, now);
         double own = PsycheMechanic.Strongest(world, npc, LifeEventKind.Punished, now) / 100.0;
-        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own), fromGuards);
+        // #163: o medo de ser punido pesa mais em quem sente mais a perda; a guarda na rua estorva qualquer um por igual
+        return world.CrimeRules.Justice.DeterrenceWeight * Math.Max(Math.Max(city, own) * BiasMechanic.RulesOf(world, npc).LossRatioOf(npc.Personality), fromGuards);
     }
 
     /// <summary>Furto planejado: só quem o temperamento leva além da barreira moral (mais a dissuasão); a miséria multiplica.</summary>
@@ -219,7 +220,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var rules = world.TheftRules;
         poor = false;
-        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(npc.Personality, ActionType.Steal), rules.PlannedBarrier(deterrence));
+        double inclination = rules.Inclination(PersonalityWeighting.WeightOf(PersonalityMechanic.AgainstPeers(world, npc), ActionType.Steal), rules.PlannedBarrier(deterrence));
         if (inclination <= 0) return 0;
         poor = IsPoor(world, npc);
         double body = LivingWorld.Simulation.Population.Body.Endocrine.AggressionFactor(world, npc, now);

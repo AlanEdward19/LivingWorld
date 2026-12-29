@@ -87,7 +87,7 @@ public sealed class UnionSystem : ISimulationSystem
     private static void Strain(WorldState world, UnionRules rules, Npc self, Npc spouse, bool poor)
     {
         var me = self.Personality;
-        double conflict = (1 - SocialBondRules.Likability(me, spouse.Personality))
+        double conflict = (1 - SocialBondRules.Likability(me, spouse.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale))
             * Math.Clamp(0.5 + (50.0 - me.EmotionalStability) / Scale + (50.0 - spouse.Personality.Agreeableness) / Scale, 0, 1.5);
         double g = self.Union!.Grievance + rules.QuarrelPerMonth * conflict;
         if (poor) g += rules.PovertyPerMonth * (1.5 - me.EmotionalStability / Scale);
@@ -113,7 +113,7 @@ public sealed class UnionSystem : ISimulationSystem
         if (self.Union is not { Grievance: > 0 } union) return;
         if (!world.Relationships.TryGetValue(new RelationshipKey(self.Id, spouse.Id), out var rel)) return;
         var bonds = world.FamilyRules.Bonds;
-        double affection = bonds?.AffectionCeiling(self.Personality, spouse.Personality, sameHousehold: true) ?? Scale;
+        double affection = bonds?.AffectionCeiling(self.Personality, spouse.Personality, sameHousehold: true, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale) ?? Scale;
         double trust = bonds?.TrustCeiling(spouse.Personality) ?? Scale;
         var (a, t) = MaritalCeilings(affection, trust, union.Grievance);
         rel.CoolTo(a, t);

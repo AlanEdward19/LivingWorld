@@ -50,6 +50,7 @@ public sealed class WagePaymentSystem : ISimulationSystem
             for (int i = 0; i < due.Count; i++)
             {
                 var (npc, wage) = due[i];
+                if (npc.Aspiration is { Stay: { UnpaidMs: > 0 } stay } wish) npc.SetAspiration(wish with { Stay = wish.ExtraHours > 0 ? stay with { UnpaidMs = 0 } : null }); // #148: já estão neste salário
                 if (kind is { } grain && grain[i] > 0) wage = new Money(wage.Amount - Circulation.CommonFarm.PayKind(world, workplace, npc, grain[i]));
                 var pay = fraction >= 1.0 ? wage : new Money((long)Math.Floor(wage.Amount * fraction));
                 if (pay.Amount < wage.Amount)
@@ -84,6 +85,7 @@ public sealed class WagePaymentSystem : ISimulationSystem
                 }
 
                 npc.CreditWallet(new Money(pay.Amount - tax - board));
+                LivingWorld.Simulation.Cognition.BiasMechanic.OnPayday(world, npc, pay.Amount - tax - board, ctx.CurrentTick); // #163
             }
             SettleLeftBoard(world, workplace);
         }

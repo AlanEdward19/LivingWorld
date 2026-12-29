@@ -45,7 +45,13 @@ public sealed record PlanMark(string Id, IReadOnlyList<string> SetOnUse, IReadOn
 public sealed record PlanPastimes(int CheckMin, IReadOnlyList<PlanPastime> Items, int LeaveSlackMin = 120, bool ApplyAfterSearch = true, int MinAgeYears = 16, double SessionWeight = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double SettleWeight = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<int, string>? SkillNames = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SettleDark = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool SettleDark = false)
+{
+    /// <summary>Os pontos de sono que a saída mais cansativa do catálogo (a caminhada longa) tira além da vigília: a folga de quem prevê o sono de alguém que ainda pode sair.</summary>
+    [JsonIgnore]
+    public double OutingTires { get; } = Items.Select(i => i.Outing is { } o
+        ? o.Effects.Where(e => e.Need == "sleep").Sum(e => -e.PerHour) * (o.StayMaxMin + 2 * o.WalkMin) / 60 : 0).DefaultIfEmpty(0).Max();
+}
 
 /// <summary>#297 (AD-326): o gosto da pessoa por um passatempo, que soma ao peso (nunca portão): <c>Traits</c> (peso × (traço − 50)/50, como a afinidade da aspiração), <c>Aspirations</c> (pontos a mais para quem tem
 /// aquela aspiração do catálogo de humor) e a prática (<c>Skill</c>, <c>PerSkill</c> pontos por ponto da habilidade: quem já ficou bom numa coisa a escolhe mais; o hábito se firma com o tempo).

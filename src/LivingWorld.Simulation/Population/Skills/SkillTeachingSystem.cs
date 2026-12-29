@@ -80,6 +80,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         _workersByCell.Clear();
 
         var learning = _rules.Learning;
+        var personality = world.NeedsRules.Psyche.PersonalityOrDefault;
         int tradeAge = world.PopulationRules.TradeAge;
         double choiceAge = Math.Max(learning.ApprenticeAgeYears, tradeAge); // #532 (AD-375): a escolha do ofício nunca antes da idade de ofício do período
         for (int i = 0; i < living.Count; i++)
@@ -92,7 +93,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                 SampleRearing(world, npc);
             else if (stage != LifeStage.Child && npc.Rearing is { } record)
             {
-                npc.ConcludeRearing(_rearing.Apply(npc.Personality, record, world.FamilyRules.PersonalityHeritability));
+                LivingWorld.Simulation.Cognition.PersonalityMechanic.GrowUp(world, npc, _rearing, record, ctx.CurrentTick);
                 LivingWorld.Simulation.Population.Naming.Honor.OnChildRaised(world, npc, ctx.CurrentTick); // AD-186: criou um filho
             }
 
@@ -108,7 +109,8 @@ public sealed class SkillTeachingSystem : ISimulationSystem
                     VocationMechanic.Choose(world, ctx, npc, _rules, _lifeStageRules);
             }
 
-            double aptitude = learning.Aptitude(age);
+            LivingWorld.Simulation.Cognition.PersonalityMechanic.Mature(world, npc, age, personality);
+            double aptitude = learning.Aptitude(age) * PersonalityRules.Lean(personality.ConscientiousLearning, npc.Personality.Conscientiousness); // #150
             if (aptitude > 0)
             {
                 if (stage == LifeStage.Adult) GainFromDeliberateTraining(world, npc, aptitude);
@@ -228,14 +230,20 @@ public sealed class SkillTeachingSystem : ISimulationSystem
     /// dinheiro) pra treinar a habilidade da própria profissão. Sem saldo, sem emprego ou sem profissão mapeada — sem-op.</summary>
     private void GainFromDeliberateTraining(WorldState world, Npc npc, double aptitude)
     {
-        if (npc.CurrentAction != ActionType.Idle) return;
+        if (npc.CurrentAction != ActionType.Idle || LivingWorld.Simulation.Cognition.Aspirations.Aspirations.Wants(world, npc, LivingWorld.Domain.Cognition.Aspirations.AspirationGoal.Savings)) return; // #148: quem junta não gasta com isto
         if (!_rules.SkillByProfession.TryGetValue(npc.Profession.Id, out var skillType)) return;
         if (npc.Employer is not { } employerId) return;
         if (world.FindWorkplace(employerId) is not { } workplace) return;
-        if (!npc.TryDebitWallet(new Money(DeliberateTrainingCost)).IsSuccess) return;
-        workplace.CreditTreasury(new Money(DeliberateTrainingCost));
+        double patience = LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc); // #163: treinar é pagar hoje para saber depois
+        if (patience < 1 && world.Rng.DrawFor("patience-training", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours)) >= patience) return;
+        // #150: o ambicioso paga mais treino, o acomodado menos (em média, uma lição)
+        double ambition = PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.AmbitiousTraining, npc.Personality.Ambition);
+        int lessons = ambition == 1 ? 1 : (int)(ambition + world.Rng.DrawFor("ambition-training", unchecked(npc.Id.Value * 1_000_003L + world.CurrentDate.TotalHours)));
+        if (lessons == 0 || !npc.TryDebitWallet(new Money(DeliberateTrainingCost * lessons)).IsSuccess) return;
+        workplace.CreditTreasury(new Money(DeliberateTrainingCost * lessons));
+        world.PurchaseTally.Training += lessons;
 
-        double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.DeliberateTraining, npc.RateGene.Value) * aptitude;
+        double gain = _rules.Gain(npc.Skills.Get(skillType), SkillGainSource.DeliberateTraining, npc.RateGene.Value) * aptitude * lessons;
         _pending.Add((skillType, gain));
     }
 
@@ -389,7 +397,7 @@ public sealed class SkillTeachingSystem : ISimulationSystem
         {
             if (memberId == child.Id || world.FindNpc(memberId) is not { IsAlive: true } adult) continue;
             if (!IsCaregiverAge(world, adult)) continue;
-            _caregivers.Add(adult.Personality);
+            _caregivers.Add(adult.Nature); // #150: a deriva dos pais não vira herança
             _caregiverNpcs.Add(adult);
             if (memberId == child.MotherId || memberId == child.FatherId) biological++;
         }

@@ -8,7 +8,7 @@
 #   --nightly  --full + `Category=Heavy` (10 mil NPCs, 100x, sensor de 5 mil).
 #   --only <suíte>  roda só uma suíte do modo (docs e build continuam): é o que cada job da matriz noturna da CI chama, um
 #              runner por suíte (#521). Suítes: lint unit unit-scenarios chemistry integration longrunning
-#              well-century century longrunning-performance heavy reference report heavy-timing.
+#              well-century century longrunning-performance heavy reference report heavy-timing. E a mind-century, que só roda pelo nome.
 # Um build só (build.sh); os `dotnet test` rodam com --no-build. As suítes independentes rodam em paralelo, cada uma
 # com o seu log; os testes `Category=Timing` (asserts e medidas de tempo de relógio) rodam depois, sozinhos na máquina. Qualquer suíte reprovada derruba o gate e tem o log impresso. Logs: $LW_VERIFY_LOGS (padrão: dir temporário).
 # O cliente web foi aposentado do gate (migração para Godot): build/test/tipos TS não rodam mais aqui.
@@ -24,6 +24,7 @@ SUITES="lint unit"
 [ -n "$MODE" ] && SUITES="$SUITES unit-scenarios chemistry integration longrunning well-century longrunning-performance"
 [ -n "$MODE" ] && [ "$MODE" != "--lote" ] && SUITES="$SUITES century"
 [ "$MODE" = "--nightly" ] && SUITES="$SUITES heavy reference report heavy-timing"
+[ "$MODE" = "--nightly" ] && [ "$ONLY" = mind-century ] && SUITES="$SUITES mind-century" # só pelo nome: fora da agenda da noite
 case " $SUITES " in *" ${ONLY:-lint} "*) ;; *) echo "verify: suíte '$ONLY' não existe em '${MODE:-padrão}' ($SUITES)" >&2; exit 2;; esac
 # AD-167: coletor de servidor nas suítes do gate (um heap por núcleo, coleta em paralelo). Só o coletor muda, nunca o mundo
 # (hashes e goldens iguais). Medido no --full: 17 min 44 s → 15 min 02 s, pico de ~6 GB de RSS somando os processos, sem swap.
@@ -107,13 +108,22 @@ else
   wait_all
 fi
 if [ "$MODE" = "--nightly" ]; then
-  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&Baseline!=Reference&$NOT_PERF"
+  start heavy test.sh --project longrunning --no-build --heavy --filter "Category=Heavy&Baseline!=Reference&Baseline!=MindCentury&$NOT_PERF"
   # #141: o cenário de referência (20 seeds × 300 anos) não cabe num runner. LW_REFERENCE_SHARD=k/n simula só as seeds do shard
   # e grava em LW_REFERENCE_DIR; sem o shard, o teste lê as 20 da pasta (ou simula todas aqui, se ela não existe).
   if [ -n "${LW_REFERENCE_SHARD:-}" ]; then
     start reference test.sh --project longrunning --no-build --filter "Category=ReferenceShard"
   else
     start reference test.sh --project longrunning --no-build --heavy --filter "Baseline=Reference"
+  fi
+  # #147, #148, #149: a vila com cada regra da mente por 100 anos, 20 seeds: num runner, needs 52 min, aspirations 33 e routine 52. LW_MIND_CENTURY=needs|aspirations|routine roda só
+  # uma (na CI, um runner por regra). Os dez primeiros anos de quatro seeds ficam no `heavy`, toda noite.
+  if [ "$ONLY" = mind-century ]; then
+    case "${LW_MIND_CENTURY:-}" in
+      "") RULE="";; needs) RULE="&FullyQualifiedName~NeedsCenturyTests";; aspirations) RULE="&FullyQualifiedName~AspirationsCenturyTests";;
+      routine) RULE="&FullyQualifiedName~RoutineCenturyTests";; *) echo "verify: LW_MIND_CENTURY='$LW_MIND_CENTURY' não existe (needs, aspirations, routine)" >&2; exit 2;;
+    esac
+    start mind-century test.sh --project longrunning --no-build --heavy --filter "Baseline=MindCentury$RULE"
   fi
   start report test.sh --project longrunning --no-build --filter "Category=Report"
   wait_all

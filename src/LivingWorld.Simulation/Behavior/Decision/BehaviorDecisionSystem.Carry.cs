@@ -88,7 +88,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, npc)
             || TravelDestinationOf(world, npc, marketIndex) is not { } to || to == npc.CurrentLocation) return;
         long stay = npc.TravelPurpose is { } purpose ? Objects.ObjectUse.DurationHours(world, npc, purpose, world.ActionCatalog) : 0;
-        LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, stay, now);
+        LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, stay, now, byChoice: npc.TravelPurpose is ActionType.Idle or ActionType.Socialize);
     }
 
     internal static void PackOnDeparture(WorldState world, Npc npc, MarketIndex marketIndex, long now)

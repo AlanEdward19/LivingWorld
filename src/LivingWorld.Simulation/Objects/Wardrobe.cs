@@ -750,10 +750,18 @@ public static class Wardrobe
     {
         if (BedAfterShift(world, owner, nowMs, untilMs)) return true; // #416: o do turno da noite deita ao voltar, de manhã, fora do hábito da noite
         if (Rhythm.WantsBed(world, owner, nowMs)) return true; // #607: já quer a cama agora, a caminho do guarda-roupa: o vigia que voltou do turno às 6:05 achava o único pijama lavado às 6:15 e deitava de roupa de casa
+        long tired = TiredMs(world, owner); // #384, #961: a folga da cama em toda hora até secar, não só na última: a caminhada da tarde cansa mais que a conta da vigília, e o vigia deitava antes do turno com os dois no varal
         for (long ms = nowMs; ms < untilMs; ms += WorldMillis.PerHour)
-            if (Asleep(world, owner, rules, ms) || Rhythm.WantsBed(world, owner, ms)) return true; // #961: e o sono que ele terá até lá (o vigia que deita à tarde, antes do turno, fora do hábito): os dois pijamas iam ao varal e ele deitava de roupa de casa
-        long tired = Rhythm.Rules(world) is { Bed.NeedMarginMin: > 0 and var margin } ? margin * MinuteMs : 0;
-        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs, tired); // #384: a folga da cama: uma saída cansa mais que a conta, e o vigia deitava antes do turno com os dois no varal
+            if (Asleep(world, owner, rules, ms) || Rhythm.WantsBed(world, owner, ms, ms > nowMs ? tired : 0)) return true;
+        return Asleep(world, owner, rules, untilMs) || Rhythm.WantsBed(world, owner, untilMs, tired);
+    }
+
+    /// <summary>A folga do sono previsto, em horas de vigília: a do dado (<c>bed.needMarginMin</c>) ou, se maior, o que a saída mais cansativa do catálogo tira (<see cref="PlanPastimes.OutingTires"/>).</summary>
+    private static long TiredMs(WorldState world, Npc owner)
+    {
+        if (Rhythm.Rules(world) is not { Bed.NeedMarginMin: > 0 and var margin }) return 0;
+        double tires = HomePlan.Of(world)?.Pastimes?.OutingTires ?? 0, perHour = owner.SleepNeed.DecayRatePerHour;
+        return Math.Max(margin * MinuteMs, perHour > 0 ? (long)(tires / perHour * WorldMillis.PerHour) : 0);
     }
 
     /// <summary>#416 (AD-327): o dono está no turno, volta antes de <paramref name="untilMs"/> e chega com o sono (a queda de vigília até a volta) abaixo de <c>bed.neverAbove</c>: deita ao chegar (o turno da noite).</summary>
