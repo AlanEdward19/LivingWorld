@@ -40,6 +40,15 @@ public class AspirationPairsTests
         Assert.True(hits >= Wins, $"{hits}/{all.Count}: " + string.Join(" ", all.Select(p => $"{p.Off:F3}→{p.On:F3}")));
     }
 
+    /// <summary>#1339: a diferença de cada vila contra ela mesma, na média, é maior que zero com 99% de certeza (t de Student). Contar 18 de 20 vilas era sorte: em
+    /// 40 sementes sobem 35 na main (2a55fc0f9) e 34 aqui, com o mesmo ganho (+0,137 ± 0,017 e +0,136 ± 0,019), e a main reprovava nas sementes 21 a 40.</summary>
+    private static void RisesOnAverage(IReadOnlyList<(double Off, double On)> pairs)
+    {
+        double mean = pairs.Average(p => p.On - p.Off);
+        double error = Math.Sqrt(pairs.Sum(p => Math.Pow(p.On - p.Off - mean, 2)) / (pairs.Count - 1) / pairs.Count);
+        Assert.True(mean > 2.861 * error, $"{mean:F3} ± {error:F3}: " + string.Join(" ", pairs.Select(p => $"{p.Off:F3}→{p.On:F3}"))); // 2,861: 19 graus de liberdade; com mais sementes sobra
+    }
+
     private static Action<JsonObject> Only(string id) => root =>
     {
         var block = root[DefaultAspirations.Block]!.AsObject();
@@ -115,7 +124,7 @@ public class AspirationPairsTests
         if (Environment.GetEnvironmentVariable("LW_ASPIRATION_OUT") is { Length: > 0 } path)
             File.WriteAllLines(path, pairs.Select((p, i) => FormattableString.Invariant(
                 $"{First + i} vidas {Lives(p.Off):F4} {Lives(p.On):F4} ficou {Lives(p.Off, false):F4} {Lives(p.On, false):F4} partiram {Left(p.Off)} {Left(p.On)} vivos {p.Off.World.AliveNpcIndex.Alive.Count} {p.On.World.AliveNpcIndex.Alive.Count}")));
-        Rises(pairs.Select(p => (Lives(p.Off), Lives(p.On))));
+        RisesOnAverage([.. pairs.Select(p => (Lives(p.Off), Lives(p.On)))]);
 
         int starvedOff = pairs.Sum(p => p.Off.Count(WorldEventKind.Starvation) + p.Off.Count(WorldEventKind.Dehydration));
         int starvedOn = pairs.Sum(p => p.On.Count(WorldEventKind.Starvation) + p.On.Count(WorldEventKind.Dehydration));
