@@ -711,6 +711,29 @@ func test_the_gust_finds_the_new_body() -> void:
 	actor.free()
 
 
+## #1361: o corpo novo ficou pronto no meio da corrida ou da rajada: o pano que voa passa a ser o dele, sem esperar o vento mudar.
+func test_the_gust_goes_over_to_the_new_body_when_it_is_ready() -> void:
+	var gusts: Node = preload("res://Scenes/speed/speed_gusts.gd").new()
+	tree.root.add_child(gusts)
+	var actor := _actor()
+	var skin = actor.skin
+	actor.skin = null
+	var pull := Vector3(-1.0, 0.0, 0.0)
+	gusts.run(actor, 28.0, false, pull)
+	gusts._blow(actor, Vector3.RIGHT, 0.0)
+	gusts.step(0.01)
+	check(gusts._runners.values()[0].parts.size() > 1, "antes, voam as peças do boneco")
+	check(gusts.swept.values()[0].parts.size() > 1, "e a rajada também as acha")
+	actor.skin = skin
+	gusts.run(actor, 28.0, false, pull)
+	gusts.step(0.01); gusts.step(0.01)
+	for one in [gusts._runners.values()[0], gusts.swept.values()[0]]:
+		eq(one.parts.size(), 1, "depois, uma malha só")
+		eq(one.parts[0][0], skin.fig.mesh_node, "a do corpo novo")
+	actor.free()
+	gusts.free()
+
+
 ## #1379: a peça do boneco só troca de camada fora de cena: ligada à luz, derrubava o jogo ao fechar.
 func test_the_doll_leaves_the_scene_before_it_changes_layers() -> void:
 	var text := FileAccess.get_file_as_string("res://Scenes/people/person_skin.gd")

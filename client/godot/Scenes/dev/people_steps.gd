@@ -3,6 +3,7 @@ extends RefCounted
 ## vistas da rua com mais gente, à altura dos olhos, com as pessoas novas e com o boneco; `gente:perto,<pasta>,<rótulo>` a conversa mais próxima;
 ## `gente:trabalho,<pasta>,<rótulo>` quem trabalha na rua com a ferramenta na mão.
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
+const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 
 
 static func run(app: Node, arg: String) -> void:
@@ -73,7 +74,7 @@ static func run(app: Node, arg: String) -> void:
 static func _plain(app: Node) -> void:
 	for n in app.find_children("*", "MeshInstance3D", true, false):
 		if n.mesh is TorusMesh:
-			n.layers = 0 # a argola volta a ficar visível sozinha com o rato em cima
+			FarMerge.draw_piece(n, false) # a argola volta a ficar visível sozinha com o rato em cima
 	app.world_view.npcs._links.visible = false
 
 

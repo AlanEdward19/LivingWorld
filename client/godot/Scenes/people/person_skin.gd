@@ -2,6 +2,7 @@ extends Node3D
 ## #1188: veste um NpcActor com a pessoa nova. A pose continua sendo a do jogo (andar, trabalhar, sentar, deitar, gestos, mão no objeto): aqui
 ## só se lê onde ela pôs tronco, mãos e pés e se leva o corpo desta pessoa até lá, com o comprimento de braço e perna que ela tem.
 
+const FarMerge := preload("res://Scenes/render/npc_far_merge.gd")
 const Mold := preload("res://Scenes/people/person_mold.gd")
 const Figure := preload("res://Scenes/people/person_figure.gd")
 const PersonMesh := preload("res://Scenes/people/person_mesh.gd")
@@ -223,7 +224,8 @@ func _mute(node: Node) -> void:
 		return
 	if node is MeshInstance3D:
 		_hidden.append([node, node.layers, node.cast_shadow])
-		_set_layers(node, 0) # e fica fora da lista de quem se desenha, sem mexer no `visible` do jogo
+		FarMerge.draw_piece(node, false)
+		RenderingServer.instance_set_visible(node.get_instance(), false) # e fica fora da lista de quem se desenha, sem mexer no `visible` do jogo
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_notify_transform(false) # nem avisa a placa a cada pose
 	for child in node.get_children():

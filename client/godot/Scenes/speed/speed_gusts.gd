@@ -62,7 +62,7 @@ func run(actor, mps: float, on: bool, pull: Vector3) -> void:
 	var key: int = actor.get_instance_id()
 	var mine: Variant = _runners.get(key)
 	if mine == null:
-		mine = {"actor": actor, "pull": Vector3.ZERO, "from": actor.position, "parts": []}
+		mine = {"actor": actor, "pull": Vector3.ZERO, "from": actor.position, "parts": [], "whole": null}
 		_runners[key] = mine
 	mine.last = now
 	if not actor.blurred:
@@ -105,7 +105,7 @@ func _blow(actor, way: Vector3, at: float) -> void:
 		return
 	if before == null and swept.size() >= MOST:
 		return
-	swept[key] = {"actor": actor, "way": way, "at": at if before == null else minf(at, maxf(before.at, now)), "parts": before.parts if before != null else []}
+	swept[key] = {"actor": actor, "way": way, "at": at if before == null else minf(at, maxf(before.at, now)), "parts": before.parts if before != null else [], "whole": before.whole if before != null else null}
 	if not _waiting.has(key):
 		_waiting.append(key)
 
@@ -122,6 +122,7 @@ func step(dt: float) -> void:
 		var one: Variant = swept.get(key)
 		if one != null and is_instance_valid(one.actor) and _seen(one.actor):
 			if one.parts.is_empty():
+				one.whole = whole_of(one.actor)
 				one.parts = parts_of(one.actor)
 				for part in one.parts:
 					_dress(part)
@@ -133,6 +134,8 @@ func step(dt: float) -> void:
 		var one: Dictionary = swept[key]
 		if not is_instance_valid(one.actor):
 			swept.erase(key)
+		elif _changed(one) and not _waiting.has(key):
+			_waiting.append(key)
 		elif now - one.at >= LAST_S:
 			swept.erase(key)
 			_undress(one.parts)
@@ -167,10 +170,13 @@ func _seen(actor) -> bool:
 
 ## O pano de quem corre: só as peças soltas, e só quando o vento dele muda.
 func _stream(mine: Dictionary, pull: Vector3) -> void:
+	if _changed(mine):
+		mine.pull = Vector3.ZERO
 	if (mine.pull as Vector3).distance_to(pull) < 0.03:
 		return
 	mine.pull = pull
 	if mine.parts.is_empty():
+		mine.whole = whole_of(mine.actor)
 		mine.parts = parts_of(mine.actor).filter(func(part: Array) -> bool: return part[1].z > 0.0)
 		for part in mine.parts:
 			_dress(part)
@@ -202,12 +208,26 @@ func _undress(parts: Array) -> void:
 			RenderingServer.instance_geometry_set_material_override(part[0].get_instance(), mine.get_rid() if mine != null else RID())
 
 
+## A malha única do corpo de pele e osso, quando é ele que se desenha; nulo enquanto quem se vê é o boneco de peças.
+static func whole_of(actor) -> GeometryInstance3D:
+	var skin: Variant = actor.get("skin")
+	return skin.gust_mesh() if skin != null and skin.has_method("gust_mesh") else null
+
+
+## O corpo que se desenha trocou (o novo acabou de ser montado, ou voltou o de peças)? Então o pano vestido já não é o que se vê: larga.
+func _changed(one: Dictionary) -> bool:
+	if one.parts.is_empty() or one.whole == whole_of(one.actor):
+		return false
+	_undress(one.parts)
+	one.parts = []
+	return true
+
+
 ## As peças do corpo que a rajada move: [nó, onde prende e até onde vai, o material dela com a rajada]. Um corpo de uma malha só (`gust_mesh`) entrega a dele.
 static func parts_of(actor) -> Array:
-	var skin: Variant = actor.get("skin")
-	if skin != null and skin.has_method("gust_mesh"):
-		var whole: GeometryInstance3D = skin.gust_mesh()
-		return [[whole, Vector4(0, 0, 1, (actor._head.global_position.y - actor.global_position.y) + 0.16 * actor.scale.y), null]] if whole != null else []
+	var whole := whole_of(actor)
+	if whole != null:
+		return [[whole, Vector4(0, 0, 1, (actor._head.global_position.y - actor.global_position.y) + 0.16 * actor.scale.y), null]]
 	var out: Array = []
 	for node: MeshInstance3D in actor.find_children("*", "MeshInstance3D", true, false):
 		if node.mesh == null or node.material_overlay != null:
