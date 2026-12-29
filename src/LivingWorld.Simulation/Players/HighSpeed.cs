@@ -29,7 +29,7 @@ public static class HighSpeed
 
     // --- o relógio ---
 
-    /// <summary>Quantos por cento do tempo de todos o mundo anda agora: o degrau do poder para a velocidade de quem joga sozinho. 100 = o de sempre, e sempre que há
+    /// <summary>Quantos por cento do tempo de todos o mundo anda agora: o que o poder pede para a velocidade de quem joga sozinho. 100 = o de sempre, e sempre que há
     /// mais de um jogador (ADR-0089).</summary>
     public static double ScalePercent(WorldState world)
     {
@@ -43,19 +43,8 @@ public static class HighSpeed
     }
 
     /// <summary>A escala (%) que o poder desta pessoa pede a uma velocidade (negativa = a de agora).</summary>
-    internal static double ScaleAt(WorldState world, Npc npc, double mps)
-    {
-        if (world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return 100;
-        if (world.Players.Fast is { SmoothTime: true }) return SmoothAt(world, npc, carrier, mps);
-        double below = 100, from = -1;
-        foreach (string effect in PowerEffects.Of(world, carrier))
-        {
-            if (!TimeScaleMechanic.Step.TryParse(effect, out var step)) continue;
-            if (mps < 0) mps = MpsOf(world, npc);
-            if (step.FromMps <= mps && step.FromMps > from) (below, from) = (step.Percent, step.FromMps);
-        }
-        return below;
-    }
+    internal static double ScaleAt(WorldState world, Npc npc, double mps) =>
+        world.CarrierOf(npc.Id) is { IsManifested: true } carrier ? SmoothAt(world, npc, carrier, mps) : 100;
 
     private const double Gains = 1.05; // de um degrau ao seguinte, quem corre se vê pelo menos 5% mais rápido
 

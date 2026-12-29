@@ -16,9 +16,6 @@ public sealed record FastBodyRules
     /// <summary>A fome da corrida, em vezes a energia que o corpo gastaria (o passo e o ar que empurra); 0 = correr não dá fome.</summary>
     public double HungerShare { get; init; } = 1;
 
-    /// <summary>#1361: o mundo desacelera aos poucos entre um degrau e outro de <c>time.scale</c>, e nunca tanto que, para quem corre, ir mais depressa pareça ir mais devagar; falso = em degraus.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool SmoothTime { get; init; }
-
     /// <summary>#1361: abaixo desta fome (0–100, 100 = saciado) a corrida por poder perde velocidade, até a de qualquer pessoa no zero; 0 = a fome não pesa na corrida.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public double WeakHunger { get; init; }
 

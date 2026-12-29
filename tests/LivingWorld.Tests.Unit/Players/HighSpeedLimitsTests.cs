@@ -16,7 +16,7 @@ public class HighSpeedLimitsTests
 {
     private static string Pace(int mps, string more = "") => Power("corredor", $"\"movement.sprint:{mps}\"{more}", mode: "Passive");
 
-    private static readonly FastBodyRules Own = new() { SmoothTime = true, WeakHunger = 40, FaintHunger = 4, StopM = 12, CeilingSpread = 0.2, CeilingGain = 0.5, Strain = 2 };
+    private static readonly FastBodyRules Own = new() { WeakHunger = 40, FaintHunger = 4, StopM = 12, CeilingSpread = 0.2, CeilingGain = 0.5, Strain = 2 };
 
     private static PowerArena Arena(string power, FastBodyRules fast, bool player = true)
     {

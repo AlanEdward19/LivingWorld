@@ -136,7 +136,7 @@ public sealed class ClimbMechanic : LaunchMechanic
 /// <summary>#1163: um degrau da percepção de quem corre: a partir de <paramref name="FromMps"/> m/s o mundo dele anda a <paramref name="Percent"/>% do tempo.</summary>
 public readonly record struct PowerTimeStep(double FromMps, double Percent);
 
-/// <summary><c>time.scale:&lt;m/s&gt;:&lt;% do mundo&gt;</c>: contínuo; um token por degrau. Para quem joga sozinho o relógio de todos anda devagar enquanto ele corre a essa
+/// <summary><c>time.scale:&lt;m/s&gt;:&lt;% do mundo&gt;</c>: contínuo; um token por degrau, com passagem contínua entre eles. Para quem joga sozinho o relógio de todos anda devagar enquanto ele corre a essa
 /// velocidade (<see cref="Players.HighSpeed.ScalePercent"/>); o mundo que sai é o mesmo.</summary>
 public sealed class TimeScaleMechanic : LaunchMechanic
 {
