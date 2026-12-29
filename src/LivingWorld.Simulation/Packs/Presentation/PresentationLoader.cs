@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 public static class PresentationLoader
 {
     public const string Block = "Presentation";
-    public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3;
+    public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3, MaxRuns = 100;
 
     public static readonly IReadOnlyList<string> Kinds =
         ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"];
@@ -20,23 +20,28 @@ public static class PresentationLoader
         ["head", "torso", "back", "waist", "handL", "handR", "footL", "footR"];
     public static readonly IReadOnlyList<string> Shapes = ["box", "cylinder", "sphere", "capsule", "cone", "blade", "ring", "cape"];
 
+    public static readonly IReadOnlyList<string> RunForms = ["arc", "veil", "shard"];
+    public static readonly IReadOnlyList<double> RunSteps = [9, 15, 22, 343]; // vento, imagens, descarga, estouro do som
+
     private static readonly Regex Color = new(@"^#?[0-9a-fA-F]{6}\z", RegexOptions.Compiled);
 
     public static Result<WorldPresentation?> Load(JsonObject root)
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
             var forms = List(block["forms"], $"{Block}.forms", MaxForms, Form);
             Unique(effects.Select(e => e.Id), $"{Block}.effects");
             Unique(forms.Select(f => f.Id), $"{Block}.forms");
+            var runs = block["runs"] is null ? null : List(block["runs"], $"{Block}.runs", MaxRuns, Run);
+            Unique((runs ?? []).Select(r => r.Id), $"{Block}.runs");
             for (int i = 0; i < forms.Count; i++)
                 if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
                     throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count == 0 ? null : new WorldPresentation(effects, forms));
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) == 0 ? null : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null));
         }
         catch (Invalid e)
         {
@@ -55,6 +60,24 @@ public static class PresentationLoader
             Number(o, "width", at, 0.02, 12, 0.5), Number(o, "scale", at, 0.1, 12, 1), Number(o, "intensity", at, 0, 4, 1),
             Number(o, "noise", at, 0, 1, 0.4), Number(o, "light", at, 0, 8, 1), Whole(o, "durationMs", at, 0, 600_000, 900),
             Child(o, "sound", at, (sound, path) => Sound(sound, path, id)), Child(o, "camera", at, Camera));
+    }
+
+    private static PresentationRun Run(JsonObject o, string at)
+    {
+        Only(o, at, "id", "form", "colors", "width", "jag", "discharge", "lastsS", "light", "intensity", "bands", "steps");
+        string id = Id(o, at);
+        if (o["colors"] is not JsonArray { Count: >= 1 and <= MaxColors } list) throw new Invalid($"{at}.colors: lista de 1 a {MaxColors} cores");
+        var steps = RunSteps;
+        if (o["steps"] is { } node)
+        {
+            var read = (node as JsonArray)?.Select(n => n is JsonValue v && v.TryGetValue(out double d) ? d : double.NaN).ToList();
+            if (read is not { Count: 4 } || !(read[0] >= 1) || !(read[3] <= 10_000) || !read.Zip(read.Skip(1)).All(p => p.First < p.Second))
+                throw new Invalid($"{at}.steps: quatro velocidades crescentes, de 1 a 10000 m/s");
+            steps = read;
+        }
+        return new PresentationRun(id, OneOf(o, "form", at, RunForms, null), list.Select((c, i) => ColorOf(c, $"{at}.colors[{i}]")).ToList(),
+            Number(o, "width", at, 0.01, 0.4, 0.05), Number(o, "jag", at, 0, 1, 0.5), Number(o, "discharge", at, 0, 1, 0.5), Number(o, "lastsS", at, 0.1, 2, 0.7),
+            Number(o, "light", at, 0, 6, 1.5), Number(o, "intensity", at, 0, 2, 1), Whole(o, "bands", at, 1, 8, 5), steps);
     }
 
     private static EffectSound Sound(JsonObject o, string at, string effectId)

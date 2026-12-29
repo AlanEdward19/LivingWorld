@@ -227,7 +227,7 @@ public class HighSpeedTests
             Field(a);
             long now = a.World.CurrentDate.TotalMilliseconds;
             a.Hero.SetBuiltinNeedAtMs("hunger", 90, now);
-            HighSpeed.Exert(a.World, a.Hero, 24, 10_000);
+            HighSpeed.Exert(a.World, a.Ctx, a.Hero, 24, 10_000);
             return 90 - a.Hero.HungerNeed.ValueAtMs(now);
         }
         Assert.Equal(0, Spent(0), 6);
@@ -245,6 +245,9 @@ public class HighSpeedTests
         a.Service.Walk(a.World, "alan", 1000, 0, run: true);
         Assert.False(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
         Assert.DoesNotContain(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: false);
+        a.Fast(3000); // #1361: largou a corrida: freia, e só então é gente de novo
+        Place(a.World, a.Hero, start);
         a.Service.Walk(a.World, "alan", 1000, 0, run: false);
         Assert.True(HighSpeed.Recognizes(a.World, a.Other, a.Hero));
         Assert.Contains(PowerWitness.Of(a.World, a.Hero, o, PowerCombat.Motive), n => n.Id == a.Other.Id);
@@ -281,10 +284,140 @@ public class HighSpeedTests
         Assert.StartsWith($"{a.Other.Id.Value}|-1|", seen.Payload, StringComparison.Ordinal);
     }
 
+    private static string Pace(int mps) => Power("corredor", $"\"movement.sprint:{mps}\", \"time.scale:12:50\", \"time.scale:24:10\"", mode: "Passive");
+
+    /// <summary>#1361: degraus em que quem corre se vê sempre mais depressa; os de <see cref="Pace"/> pedem mais do que isso deixa.</summary>
+    private static string Curve(int mps) => Pace(mps).Replace("12:50", "12:70", StringComparison.Ordinal).Replace("24:10", "24:40", StringComparison.Ordinal);
+
+    private static readonly FastBodyRules Hungry = new() { SmoothTime = true, WeakHunger = 40, FaintHunger = 4 };
+
+    private static void Feed(PowerArena a, double hunger) => a.Hero.SetBuiltinNeedAtMs("hunger", hunger, a.World.CurrentDate.TotalMilliseconds);
+
+    [Fact]
+    public void Two_runners_of_different_speeds_have_a_different_world_and_a_different_hunger()
+    {
+        (double Scale, double PerKm) Of(int mps)
+        {
+            var a = Arena(Curve(mps), Hungry);
+            Field(a);
+            Feed(a, 95);
+            a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+            double scale = HighSpeed.ScalePercent(a.World);
+            double real = HighSpeed.MpsOf(a.World, a.Hero); // o chão tira um pouco
+            if (mps == 18) Assert.Equal(1 / (1 / 70.0 + (1 / 40.0 - 1 / 70.0) * (real - 12) / 12), scale, 3); // entre dois degraus o mundo fica N vezes mais lento, com N na reta
+            HighSpeed.Exert(a.World, a.Ctx, a.Hero, mps, 1000);
+            return (scale, 95 - a.Hero.HungerNeed.ValueAtMs(a.World.CurrentDate.TotalMilliseconds));
+        }
+        var (weak, middle, strong) = (Of(9), Of(18), Of(24));
+        Assert.InRange(weak.Scale, 80, 98); // pouco acima de uma pessoa: o mundo mal desacelera
+        Assert.InRange(middle.Scale, 50, 62);
+        Assert.InRange(strong.Scale, 40, 45);
+        Assert.True(strong.PerKm > middle.PerKm * 1.2 && middle.PerKm > weak.PerKm * 1.2, $"{weak} {middle} {strong}");
+    }
+
+    [Fact]
+    public void Without_the_data_the_clock_goes_by_steps_and_hunger_does_not_slow_the_run()
+    {
+        var a = Arena(Pace(18));
+        Field(a);
+        Feed(a, 1);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+        Assert.Equal(50, HighSpeed.ScalePercent(a.World), 3);
+        Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), 16, 18);
+    }
+
+    [Fact]
+    public void A_starving_runner_is_slower_and_the_world_speeds_up_again()
+    {
+        var a = Arena(Curve(24), Hungry);
+        Field(a);
+        Feed(a, 90);
+        a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+        double full = HighSpeed.MpsOf(a.World, a.Hero), slow = HighSpeed.ScalePercent(a.World);
+        Feed(a, 20);
+        Assert.InRange(HighSpeed.MpsOf(a.World, a.Hero), full * 0.5, full * 0.7);
+        Assert.True(HighSpeed.ScalePercent(a.World) > slow * 1.25);
+        Feed(a, 0);
+        Assert.True(HighSpeed.MpsOf(a.World, a.Hero) <= a.World.Players.RunMaxMps + 0.01);
+    }
+
+    [Fact]
+    public void Whoever_insists_on_running_starved_faints()
+    {
+        var a = Arena(Pace(24), Hungry);
+        Field(a, 60);
+        Feed(a, 4.005);
+        Run(a, 1000, 0, 60);
+        Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(a.Hero), $"fome {a.Hero.HungerNeed.ValueAtMs(a.World.CurrentDate.TotalMilliseconds)}");
+        double x = X(a);
+        Run(a, 1000, 0, 20);
+        Assert.Equal(x, X(a), 3);
+        var fed = Arena(Pace(24), Hungry);
+        Field(fed, 60);
+        Feed(fed, 60);
+        Run(fed, 1000, 0, 40);
+        Assert.False(LivingWorld.Simulation.Objects.Fainting.Down(fed.Hero));
+    }
+
+    [Fact]
+    public void A_starving_runner_npc_takes_longer_by_the_same_rule()
+    {
+        long Trip(double hunger)
+        {
+            var a = Of(3, Pace(24), "corredor", player: false, rules: r => r with { Impact = new BodyImpactRules(), Fast = Hungry });
+            var start = Clearing(a, 40, 9);
+            Place(a.World, a.Hero, start);
+            a.Fast(Fine);
+            Feed(a, hunger);
+            return PowerMobility.TripMs(a.World, a.Hero, start, new CellCoord(start.X + 30, start.Y));
+        }
+        Assert.True(Trip(12) > Trip(90) * 1.5);
+    }
+
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 3)]
+    public void The_arms_of_a_runner_keep_up_with_the_legs_and_hunger_slows_them(bool quick, int least)
+    {
+        (long Wait, long Guard) After(double hunger, bool runner)
+        {
+            var a = Arena(runner ? null : Power("corredor", "\"attribute.strength:1.1\"", mode: "Passive"), new FastBodyRules { WeakHunger = 40, QuickHands = quick });
+            Feed(a, hunger);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            a.Service.Walk(a.World, "alan", 1000, 0, run: true); // #1361: só com o poder em uso
+            Assert.True(PlayerCombat.Guard(a.World, a.Hero, CombatGuard.Block).IsSuccess);
+            PlayerCombat.Strike(a.World, a.Ctx, a.Hero, a.Other);
+            return (a.Hero.Combat!.StrikeReadyAtMs - now, a.Hero.Combat.GuardReadyAtMs - now);
+        }
+        var (common, fed, weak) = (After(100, false), After(100, true), After(10, true));
+
+        Assert.True(common.Wait >= least * fed.Wait && common.Guard >= least * fed.Guard, $"comum {common}, corredor {fed}");
+        Assert.Equal(quick, weak.Wait > fed.Wait && fed.Wait < common.Wait);
+        if (!quick) Assert.Equal(common, fed);
+    }
+
+    [Fact]
+    public void Quick_hands_cost_hunger_and_only_come_with_the_power_in_use()
+    {
+        (long Wait, double Hunger) Blow(bool running, bool quick = true)
+        {
+            var a = Arena(fast: new FastBodyRules { WeakHunger = 40, QuickHands = quick });
+            Feed(a, 90);
+            long now = a.World.CurrentDate.TotalMilliseconds;
+            if (running) a.Service.Walk(a.World, "alan", 1000, 0, run: true);
+            PlayerCombat.Strike(a.World, a.Ctx, a.Hero, a.Other);
+            return (a.Hero.Combat!.StrikeReadyAtMs - now, 90 - a.Hero.HungerNeed.ValueAtMs(now));
+        }
+        Assert.Equal(Blow(running: false, quick: false), Blow(running: false)); // parado, sem a forma: as mãos de qualquer um
+        Assert.True(Blow(running: true).Wait * 3 <= Blow(running: false).Wait);
+        Assert.True(Blow(running: true).Hunger > Blow(running: false).Hunger);
+    }
+
     [Fact]
     public void The_edge_refuses_what_makes_no_sense()
     {
         Assert.Equal("Players.Fast: precisa de Players.Impact", new FastBodyRules().Validate(impact: false));
+        Assert.StartsWith("Players.Fast.FaintHunger", new FastBodyRules { WeakHunger = 10, FaintHunger = 20 }.Validate(impact: true));
         Assert.StartsWith("Players.Fast.BrakeG", new FastBodyRules { BrakeG = 0 }.Validate(impact: true));
         Assert.Null(new FastBodyRules().Validate(impact: true));
         Assert.Contains("time.scale", LoadError(Power("x", "\"time.scale:10:100\"", mode: "Passive")));

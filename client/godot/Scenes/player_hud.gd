@@ -74,6 +74,7 @@ var current_action := ""
 var body_asleep := false ## #289: o corpo conduzido dorme (a ficha do motor): o E não oferece nada (o "E Sair · Porta" com a Marina na cama)
 const SLEEP_ACTION := 1 ## `ActionType.Sleep` no contrato do motor
 var paused := false
+var pausing := false ## #1361: a pausa foi pedida e o motor ainda não respondeu
 var action_buttons: Dictionary = {} ## "Eat" -> Button
 var power_buttons: Dictionary = {} ## powerId -> Button (AD-196: os poderes que o NPC porta, segundo o servidor)
 var _powers_row: HFlowContainer
@@ -129,6 +130,12 @@ var _held_for_care := false
 var _wake_shown := "" ## #593: o aviso de despertar em tela (some sozinho)
 var time_view: Dictionary = {}
 var world_scale := 1.0 ## #1163: quanto do tempo de todos o mundo anda agora (o poder de quem corre)
+var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende agora
+var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
+var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
+var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
+var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder)
+var run_left_s := INF ## #1361: segundos de quem joga até a fome derrubar
 var run_mps := 0.0 ## #1164: m/s de mundo da corrida que o motor deu (0 andando)
 var scale_heard := Callable() ## (escala, instante do motor em ms)
 var world_rate := 0.0 ## #241: ms de mundo por ms real do ritmo em vigor, como o motor o diz no relógio (0 = ainda não sei)
@@ -523,7 +530,9 @@ func set_speed(speed: int) -> void:
 		speed_changed.emit(speed)
 	if not is_active or speed == int(time_view.get("speed", 1)) and time_view.has("speed"):
 		return
+	pausing = speed == 0
 	var response: Dictionary = await api.player_speed(player_id, speed)
+	pausing = false
 	if not is_active:
 		return
 	if response.ok and response.body is Dictionary:
@@ -1710,6 +1719,7 @@ func _show_relation_of(list: Array) -> void:
 ## AD-197k: o passo solto. Teclas apertadas viram um rumo contínuo pelo olhar da câmera (milésimos, sem arredondar a 8 direções).
 ## #248: o motor anda o corpo a cada tick pelo rumo mantido; o cliente só renova o rumo (WALK_SEND é o "ainda estou aqui") e o manda NA HORA
 ## que muda. Cada comando tem número; a pose do motor devolve o último aplicado e o cliente reaplica o que o motor ainda não viu.
+const PACE_EASE := 12.0 ## 1/s
 const WALK_SEND := 0.1 ## s entre rumos renovados com a tecla segurada (o motor para se ficar ~1 s sem notícia)
 const TURN_SEND := 0.03 ## rad: mudança de rumo que vale mandar já
 const GROUND_RADIUS := 8 ## células de cada lado da janela de chão pedida ao motor
@@ -1727,6 +1737,7 @@ var _near_clock := 0.0
 var _near_cell := Vector2i(1 << 30, 1 << 30)
 var _still_responses := 0
 var fine := Vector2.INF ## posição fina do corpo (células, absoluta): a do motor, mais a previsão desde a última resposta
+var _pace_cells := 0.0 ## #1361: a de agora na tela: entre duas poses, a velocidade de quem corre por poder não anda aos degraus
 var speed_cells := 0.0 ## células por segundo real (m/s do motor / metros por célula, na escala do relógio)
 var _walk_dir := Vector2.ZERO
 var _walk_clock := 0.0
@@ -1780,7 +1791,9 @@ func glide(direction: Vector2, delta: float) -> void:
 		_refresh_neighborhood(delta)
 		var before := body.pos
 		var on_ground: bool = body.ground != null and body.ground.is_valid()
-		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, speed_cells, delta)
+		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO
+		_pace_cells = lerpf(_pace_cells, speed_cells, 1.0 - exp(-PACE_EASE * delta)) if eases else speed_cells
+		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, _pace_cells, delta)
 		_note_frame(before, body.pos, delta, direction)
 		if body.pos != fine:
 			fine = body.pos
@@ -1818,7 +1831,7 @@ func _note_frame(before: Vector2, after: Vector2, delta: float, direction: Vecto
 	var walking := direction != Vector2.ZERO
 	walk_stats.frames += 1
 	var cell_m := maxf(float(_cell_meters), 0.01)
-	var allowed := (speed_cells * delta * 1.1 if walking else 0.0) + 0.002
+	var allowed := (maxf(speed_cells, _pace_cells) * delta * 1.1 if walking else 0.0) + 0.002
 	var excess_m := maxf(after.distance_to(before) - allowed, 0.0) * cell_m
 	walk_stats.worst_m = maxf(float(walk_stats.worst_m), excess_m)
 	if excess_m > 0.3:
@@ -2077,9 +2090,19 @@ func _search_over() -> void:
 		sync_pose()
 
 
-func _time_scale() -> float:
+## #1361: quanto o relógio de quem joga anda por segundo real, fora a escala de quem corre.
+func clock_pace() -> float:
 	var base := float(time_view.get("timeScale", 1.0)) if time_view.get("timeScale") != null else 1.0
-	return base * world_scale * float(maxi(1, speed_now())) # #260: com 2× ou 3× o mundo anda mais por segundo real
+	return base * float(maxi(1, speed_now()))
+
+
+## #1361: o tempo já parou para quem joga? Vale no clique da pausa e com a janela aberta, sem esperar a leitura do relógio.
+func clock_stopped() -> bool:
+	return is_active and (pausing or ClockState.stopped(clock_state()))
+
+
+func _time_scale() -> float:
+	return clock_pace() * world_scale # #260: com 2× ou 3× o mundo anda mais por segundo real
 
 
 ## O ritmo do relógio do motor (`hours_per_second` do status): quanto do mundo passa por segundo real agora. O mundo acelera para a
@@ -2313,6 +2336,12 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 			world_scale = heard
 			if scale_heard.is_valid():
 				scale_heard.call(heard, float(pose.get("atMs", 0)))
+		run_fed = float(pose.runFed) if pose.get("runFed") != null else 1.0
+		run_held = String(pose.runHeldBy) if pose.get("runHeldBy") != null else ""
+		run_grip = float(pose.runGrip) if pose.get("runGrip") != null else 1.0
+		run_skid = float(pose.runSkid) if pose.get("runSkid") != null else 0.0
+		run_ceiling = float(pose.runCeiling) if pose.get("runCeiling") != null else 0.0
+		run_left_s = float(pose.runLeftS) if pose.get("runLeftS") != null else INF
 		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))

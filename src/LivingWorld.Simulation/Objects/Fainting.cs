@@ -62,8 +62,32 @@ public static class Fainting
         Faint(world, ctx, npc, rules, faint, now);
     }
 
+    /// <summary>#1361: correu até acabar o que o corpo tinha: cai no instante <paramref name="at"/>, se até lá não comeu.</summary>
+    internal static void Starve(TickContext ctx, Npc npc, long at) =>
+        ctx.ScheduleEventAtMs(at, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{at}|fs");
+
+    public static void Starved(WorldState world, TickContext ctx, Npc npc)
+    {
+        if (!CanFall(world, npc) || !Players.HighSpeed.Spent(world, npc)) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (BodySymptoms.RulesOf(world) is { Faint: { } faint } rules)
+        {
+            Faint(world, ctx, npc, rules, faint, now);
+            return;
+        }
+        Players.HighSpeed.Collapse(world, ctx, npc);
+        if (!npc.IsAlive) return;
+        Drop(world, ctx, npc, now);
+        long until = now + 5 * 60_000L; // sem o catálogo de sintomas: o tempo de um desmaio comum
+        npc.SetBodyTask(new BodyTask(FaintAction, now, until));
+        npc.Step(until, 0, now);
+        ctx.ScheduleEventAtMs(until, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|fw");
+    }
+
     private static void Faint(WorldState world, TickContext ctx, Npc npc, SymptomRules rules, FaintRules faint, long now)
     {
+        Players.HighSpeed.Collapse(world, ctx, npc); // #1361: apagou correndo: o embalo o leva
+        if (!npc.IsAlive) return;
         Drop(world, ctx, npc, now);
         var rng = ctx.OneShot($"faint-down-{npc.Id.Value}-{now}");
         long until = now + (faint.DownMin + (long)(rng.NextDouble() * (faint.DownMaxMin - faint.DownMin + 1))) * 60_000L;
@@ -97,7 +121,7 @@ public static class Fainting
         if (npc.CurrentAction == ActionType.Work) CareerWork.ClosePlain(world, npc, now);
         if (npc.CurrentAction is { } action && action != ActionType.Idle) npc.SetCurrentActionAtMs(ActionType.Idle, now);
         if (npc.ControllerId is not null && npc.ControlledAction is not null and not ActionType.Idle) npc.SetControlledAction(ActionType.Idle);
-        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
+        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = now, Cmps = null, Lean = 0 });
     }
 
     /// <summary>O evento do fim do desmaio: o corpo volta a si, tonto (o episódio <c>after</c>), e decide de novo. Desmaiar de novo no prazo do dado pede médico.</summary>

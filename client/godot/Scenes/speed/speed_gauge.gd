@@ -1,0 +1,52 @@
+extends Control
+## #1361: o quanto falta para o teto de quem corre e para o corpo dele se esgotar. Os números são do motor (`runCeiling`, `runLeftS` da pose); aqui só se desenham.
+## Nasce com a corrida por poder e some com ela.
+
+const WIDE := 220.0
+const WORDS := 360.0 ## o texto passa da barra: "260 m/s · segure para acelerar" não cabe nela
+const NEAR := 0.9 ## dali para cima o gasto dispara: a barra muda de cor
+const SOON_S := 6.0
+
+var near := 0.0 ## 0..1 do próprio teto
+var left_s := INF ## segundos de quem joga até a fome derrubar
+var gains := 0.0 ## s: ainda ganha velocidade
+var mps := 0.0
+var _shown := 0.0
+
+
+func _init() -> void:
+	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	offset_left = -WIDE / 2.0
+	offset_right = WIDE / 2.0
+	offset_top = -184.0 # acima dos avisos compactos do jogo (`app.gd`, até 150 da base)
+	offset_bottom = -156.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func show_run(speed: float, share: float, seconds: float, delta: float) -> void:
+	visible = true
+	gains = move_toward(gains, 1.0 if speed > mps + 0.05 else 0.0, delta * (30.0 if speed > mps + 0.05 else 2.0))
+	mps = speed
+	near = clampf(share, 0.0, 1.0)
+	left_s = seconds
+	_shown = lerpf(_shown, near, 1.0 - exp(-8.0 * delta))
+	queue_redraw()
+
+
+## Enquanto acelera, diz como: "28 m/s · segure para acelerar". Depois, "28 m/s", com o fôlego quando ele já conta: "260 m/s · 7 s de fôlego".
+static func text_of(speed: float, seconds: float, faster := false) -> String:
+	var said := "%d m/s" % roundi(speed)
+	if faster and seconds > SOON_S:
+		return said + " · segure para acelerar"
+	return said if seconds > 120.0 else "%s · %d s de fôlego" % [said, maxi(0, floori(seconds))]
+
+
+func _draw() -> void:
+	var font := get_theme_default_font()
+	var tint := Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
+	var words := text_of(mps, left_s, gains > 0.0)
+	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, tint)
+	draw_rect(Rect2(0, 19, WIDE, 6), Color(0, 0, 0, 0.55))
+	draw_rect(Rect2(1, 20, (WIDE - 2.0) * _shown, 4), tint)
+	draw_rect(Rect2(WIDE * NEAR, 18, 1, 8), Color(1, 1, 1, 0.7)) # onde o esforço começa a pesar

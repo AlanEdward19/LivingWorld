@@ -25,7 +25,7 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (walked is not { } road || road.From == road.Here) return;
         ctx ??= new TickContext(world, world.Rng, world.Scheduler);
-        if (!road.Hourly) PowerMobility.PayTrip(world, ctx, npc, road.Ms);
+        if (!road.Hourly) PowerMobility.PayTrip(world, ctx, npc, road.Ms, (road.From, road.Here));
         PayGround(world, ctx, npc, road.From, road.Here, road.StartMs, road.Heading);
     }
 

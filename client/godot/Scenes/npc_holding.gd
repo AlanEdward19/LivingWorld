@@ -76,7 +76,7 @@ func hold(a, rig, lying: bool) -> void:
 		_seat = -1
 	for i in 2:
 		if not _busy[i]:
-			rig.close_hand(i, false)
+			rig.close_hand(i, rig.run * rig.gait > 0.6) # #1361: quem corre fecha a mão
 
 
 ## A mão que os gestos deixam livre (a direita), a outra se a ferramenta está nela, ou o chão.
@@ -116,7 +116,7 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 	if _stands: # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
 		grip = clampf((lean * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
 		way = lean.affine_inverse() * way
-	if m == 0: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela)
+	if m == 0 and rig.run * rig.gait <= 0.6: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela); correndo, ela segue a passada
 		a._arms[1].rotation = Vector3(-0.08 if _stands else -0.5, 0, 0)
 		rig._elbows[1].basis = Basis(Vector3.RIGHT, rig.LOOSE_FLEX + 0.16)
 	var second := _second

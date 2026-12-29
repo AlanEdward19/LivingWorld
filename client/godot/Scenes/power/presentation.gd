@@ -3,6 +3,7 @@ extends RefCounted
 ## existe no código. Lê com tolerância (o motor já valida na borda, #106): campo com tipo errado vira o padrão e entra em `errors` com o
 ## caminho do campo; efeito sem `id` ou de `kind` desconhecido é recusado; nada disso derruba o jogo. Chave ausente = bloco desligado.
 
+const SpeedLook := preload("res://Scenes/speed/speed_look.gd")
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
 const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"]
 const WAVES: Array[String] = ["sine", "triangle", "saw", "square", "noise"]
@@ -21,6 +22,7 @@ const PARTS_MAX := 12 ## peças por forma (cada uma é um desenho)
 
 var effects: Dictionary = {} ## id -> efeito pronto para desenhar
 var forms: Dictionary = {} ## id -> forma pronta
+var runs: Dictionary = {} ## #1361: id -> `speed_look.gd`: a passagem de quem corre muito
 var errors: Array[String] = [] ## "effects[3].colors[1]: cor inválida"
 
 
@@ -37,6 +39,13 @@ static func parse(raw: Variant):
 	var list: Variant = raw.get("effects", [])
 	for i in (list.size() if list is Array else 0):
 		out._effect(list[i], "effects[%d]" % i)
+	list = raw.get("runs")
+	for i in (list.size() if list is Array else 0):
+		var id: String = out._id(list[i], "runs[%d]" % i, out.runs)
+		if id != "":
+			out.runs[id] = SpeedLook.parse(list[i])
+			for line in out.runs[id].errors:
+				out.errors.append("runs[%d].%s" % [i, line])
 	list = raw.get("forms", [])
 	for i in (list.size() if list is Array else 0):
 		out._form(list[i], "forms[%d]" % i)

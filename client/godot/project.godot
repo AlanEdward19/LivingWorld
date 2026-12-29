@@ -19,6 +19,13 @@ window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[shader_globals]
+
+gust_now={
+"type": "float",
+"value": 0.0
+}
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

@@ -2,7 +2,7 @@ extends RefCounted
 ## #536: a primeira fumaça, o primeiro lote de prédios, a primeira pessoa e a primeira pessoa de longe juntada (#527) da sessão compilam
 ## programas de desenho e montam as formas guardadas (partículas; o corpo dos prédios; o material com contorno de luz das figuras; a malha
 ## da multidão): 40–140 ms no quadro em que a cidade aparece. Ao nascer o jogo, atrás da
-## tela de entrada, um de cada aparece um instante diante da câmera e some: a troca de vista encontra tudo compilado. Nada disso é do
+## tela de entrada, um de cada é desenhado um instante numa vista que não aparece (`booth`) e some: a troca de vista encontra tudo compilado. Nada disso é do
 ## mundo (sem id, sem estado do motor).
 ## #561: (1) um item por quadro e só em quadro folgado (`FrameCost.frame_usec`): antes, tudo num quadro de 150–200 ms junto da montagem
 ## da interface; (2) um tipo de material por quadro (cada programa novo custa ~50 ms mesmo com o cache de shaders do disco); (3) o programa
@@ -22,6 +22,7 @@ const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const EffectsWarm := preload("res://Scenes/render/prewarm_effects.gd")
+const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const SECONDS := 1.5
@@ -44,12 +45,45 @@ static var kept: Array = [] ## materiais de cada tipo usado: o programa de desen
 static func run(camera: Node3D, labels, buildings: Node = null) -> Node3D:
 	if camera == null or not camera.is_inside_tree():
 		return null
-	var holder := Node3D.new()
-	holder.name = "Prewarm"
-	holder.position = Vector3(0, -0.5, -4)
-	camera.add_child(holder)
+	var holder := booth(camera, "Prewarm")
 	_drive(holder, steps(holder, labels, buildings))
 	return holder
+
+
+## #1361: o lugar do aquecimento: uma vista de poucos pontos, com o mundo dela, que ninguém vê. Diante da câmera do jogo, quem assumia uma pessoa depressa via as peças e as
+## letras no meio da sala. A vista copia o desenho da tela (suavização, ambiente, sol com sombra): o programa compilado é o mesmo.
+static func booth(camera: Node3D, title: String, holder: Node3D = null) -> Node3D:
+	var port := SubViewport.new()
+	port.name = title
+	port.size = Vector2i(32, 32)
+	port.own_world_3d = true
+	port.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	var screen := camera.get_viewport()
+	port.msaa_3d = screen.msaa_3d
+	port.screen_space_aa = screen.screen_space_aa
+	port.use_taa = screen.use_taa
+	port.use_hdr_2d = screen.use_hdr_2d
+	port.use_debanding = screen.use_debanding
+	var eye := Camera3D.new()
+	port.add_child(eye)
+	var sun := DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.rotation = Vector3(-0.9, 0.5, 0.0)
+	port.add_child(sun)
+	if holder == null:
+		holder = Node3D.new()
+	holder.name = "Shown"
+	holder.position = Vector3(0, -0.5, -4)
+	eye.add_child(holder)
+	camera.add_child(port)
+	return holder
+
+
+## O ambiente da tela pode nascer depois do aquecimento: vale o de agora.
+static func _same_air(holder: Node3D) -> void:
+	var port := holder.get_viewport() as SubViewport
+	if port != null and port.get_parent() is Node3D and port.get_parent().is_inside_tree():
+		port.find_world_3d().environment = (port.get_parent() as Node3D).get_world_3d().environment
 
 
 ## Os itens do aquecimento, na ordem (cada um ~10–60 ms, num quadro só dele).
@@ -123,6 +157,7 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		far.set_far(true)
 		FarMerge.new().refresh(far))
 	out.append_array(EffectsWarm.steps(holder)) # #1320: folha, água, capim, pegada, blocos, feixe, borrão
+	out.append_array(SpeedWarm.steps(holder)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 
@@ -142,6 +177,7 @@ static func _drive(holder: Node3D, items: Array[Callable]) -> void:
 		if not is_instance_valid(holder) or not holder.is_inside_tree():
 			return
 		var started := Time.get_ticks_usec()
+		_same_air(holder)
 		item.call()
 		FrameCost.add("prewarm", started)
 	if not is_instance_valid(holder) or not holder.is_inside_tree():
@@ -149,7 +185,8 @@ static func _drive(holder: Node3D, items: Array[Callable]) -> void:
 	await holder.get_tree().create_timer(SECONDS).timeout
 	if is_instance_valid(holder):
 		keep(holder)
-		holder.queue_free()
+		var port := holder.get_viewport()
+		(port if port is SubViewport else holder).queue_free()
 
 
 ## Guarda os materiais de tudo o que o aquecimento desenhou (o programa de desenho de cada tipo fica vivo na sessão).

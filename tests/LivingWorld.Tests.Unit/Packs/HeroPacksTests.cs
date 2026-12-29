@@ -46,6 +46,17 @@ public class HeroPacksTests
         return pack.Value!;
     }
 
+    /// <summary>#1361: a pessoa que o cartão apresenta é a de menor id: ela já corre muito no primeiro instante, sem acelerar o tempo nem comando.</summary>
+    [Fact]
+    public void The_runner_world_opens_with_the_first_person_already_able_to_run()
+    {
+        var world = PackFixtures.World(Period("campina-do-poente"), Read("filho-do-poente")).World;
+        var first = world.Npcs.MinBy(n => n.Id.Value)!;
+
+        Assert.True(PowerMobility.SprintOf(world, first) is { Mps: >= 20 }, first.Name);
+        Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
+    }
+
     private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();
 
     /// <summary>A cena de um pacote: a vila do menu depois de <paramref name="hours"/> horas, quem recebeu o objeto e um estranho ao lado, em chão aberto.</summary>
@@ -296,6 +307,177 @@ public class HeroPacksTests
         }
     }
 
+    /// <summary>#1361: quanto dura a corrida de quem joga, saciado, em chão firme: medida no relógio da tela (o do mundo sobre a escala), da fome de verdade.</summary>
+    [Theory]
+    [InlineData("filho-do-poente", "campina-do-poente", null, true, 12, 20)]
+    [InlineData("filho-do-poente", "campina-do-poente", "mundo-parado", true, 12, 20)]
+    [InlineData("filho-do-poente", "campina-do-poente", null, false, 60, 90)] // sem energia sobra a corrida que não a gasta
+    [InlineData("doze-vidas", "bairro-das-horas", "vento-fino", true, 45, 90)]
+    public void The_run_lasts_as_long_as_the_pack_says(string id, string period, string? form, bool charged, double least, double most)
+    {
+        var scene = Runner(id, period);
+        var world = scene.World;
+        double Lasts(int mastery)
+        {
+            scene.Reset(3, form);
+            world.UpsertExtraordinaryCarrier(scene.State with { Runtime = scene.State.Runtime! with { MasteryMilli = mastery * 1000 } });
+            if (!charged) PowerEnergy.Add(world, null, scene.Hero, -100_000);
+            var hero = scene.Hero;
+            long now = world.CurrentDate.TotalMilliseconds;
+            Rest(scene);
+            double Runs() // a toda, já passada a arrancada
+            {
+                var pose = PlayerWalk.FineOf(world, hero, now) with { HeadingX = 1000, HeadingY = 0, Run = true, AtMs = now, Cmps = null };
+                hero.SetFine(pose);
+                hero.SetFine(pose with { Cmps = (int)Math.Round((PowerMobility.SprintOf(world, hero)?.Mps ?? 0) * 100) });
+                return HighSpeed.MpsOf(world, hero);
+            }
+            Runs();
+            double said = HighSpeed.LeftSeconds(world, hero, felt: true)!.Value;
+            double seconds = 0, floor = world.Players.Fast!.FaintHunger;
+            for (int i = 0; i < 20_000 && hero.HungerNeed.ValueAtMs(now) > floor; i++)
+            {
+                double mps = Runs(), scale = HighSpeed.ScalePercent(world) / 100;
+                HighSpeed.Exert(world, null, hero, mps, mps * 0.05 * scale); // um passo de 50 ms de quem joga
+                seconds += 0.05;
+                if (mps <= world.Players.RunMaxMps + 0.5) break;
+            }
+            Assert.InRange(said / seconds, 0.75, 1.35); // o que a tela diz é o que ele tem
+            return seconds;
+        }
+        double fresh = Lasts(0), master = Lasts(100);
+        string all = $"DURA {id} {form ?? "sem forma"} {(charged ? "" : "sem energia")}: {fresh:0.0} s; dominado {master:0.0} s";
+        Assert.True(fresh >= least && fresh <= most, all);
+        Assert.True(master / fresh is >= 2 and <= 4, all);
+    }
+
+    /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), só com a tecla de correr, sem forma: a velocidade na tela sobe sem parar até o
+    /// teto; a fome acaba com a corrida no tempo que o pacote diz; saciado, é a energia que acaba, e ele desce até a corrida que não a gasta.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_real_walk_spends_the_hunger_and_the_energy_of_the_body(bool hungry)
+    {
+        var scene = Runner("filho-do-poente", "campina-do-poente");
+        var world = scene.World;
+        var service = new PlayerService(scene.Sink);
+        scene.Reset(3);
+        Place(world, scene.Other, new CellCoord(1, 1));
+        Rest(scene);
+        Assert.True(service.SetTickDelta(world, "admin", 1).IsSuccess);
+        double felt = 0, ran = 0, top = 0, last = 0, shown = 0, energy = PowerEnergy.NowMilli(world, scene.State) / 1000.0;
+        bool slows = false;
+        int ms = 0, spent = 0;
+        for (; ms < 12000 && scene.Hero.Combat?.Thrown is null; ms++)
+        {
+            if (ms % 15 == 0) LivingWorld.Tests.Unit.Players.HighSpeedLimitsTests.Back(world, scene.Hero, scene.Start); // a pista tem poucos metros: volta ao começo, com o corpo como está
+            if (!hungry) Rest(scene);
+            Assert.True(service.Walk(world, "alan", 1000, 0, run: true).IsSuccess);
+            if (scene.Hero.Combat?.Thrown is not null) break;
+            double scale = HighSpeed.ScalePercent(world), mps = HighSpeed.MpsOf(world, scene.Hero);
+            felt += 0.1 / scale;
+            ran += mps / 1000;
+            slows |= mps < last - 0.02;
+            if (!slows) Assert.True(mps * scale / 100 >= shown - 0.01, $"{ms} ms: na tela, de {shown} a {mps * scale / 100} m/s");
+            else if (spent == 0) spent = ms;
+            (top, last, shown) = (Math.Max(top, mps), mps, mps * scale / 100);
+            scene.Clock.Tick(world, 1);
+        }
+        string all = $"REAL fome={hungry}: {felt:0.0} s de quem joga, {ms} ms de mundo, {ran:0} m, teto {top:0}, desce aos {spent} ms, no fim {last:0} m/s, energia {energy:0} -> {PowerEnergy.NowMilli(world, scene.State) / 1000.0:0}, {scene.Hero.Combat?.Thrown?.Cause}, fome {scene.Hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0}";
+        Assert.True(top > 200, all);
+        if (hungry)
+        {
+            Assert.True(felt is >= 12 and <= 22, all);
+            Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(scene.Hero), all);
+        }
+        else
+        {
+            Assert.True(spent / 1000.0 is var s && s > energy / 50 * 0.8 && s < energy / 50 * 1.2, all);
+            Assert.True(scene.Hero.Combat?.Thrown is null && last is > 24 and < 32, all);
+        }
+    }
+
+    /// <summary>#1361: a origem do poder diz se é preciso virar outra coisa para correr: quem tem a corrida no corpo só corre; quem a tem num objeto precisa da forma. Vale para quem
+    /// joga e para quem viaja sozinho.</summary>
+    [Theory]
+    [InlineData("filho-do-poente", "campina-do-poente", null, 200)]
+    [InlineData("doze-vidas", "bairro-das-horas", "vento-fino", 15)]
+    public void The_origin_of_the_power_says_if_running_needs_a_form(string id, string period, string? form, double fast)
+    {
+        var scene = Runner(id, period);
+        var world = scene.World;
+        double top = world.Players.RunMaxMps;
+        double Mps(string? worn)
+        {
+            scene.Reset(3, worn);
+            Rest(scene);
+            return PowerMobility.SprintOf(world, scene.Hero)?.Mps ?? top;
+        }
+        long Trip(string? worn)
+        {
+            Mps(worn);
+            return PowerMobility.TripMs(world, scene.Hero, scene.Start, new CellCoord(scene.Start.X + 8, scene.Start.Y));
+        }
+        Assert.True(Mps(form) > fast, $"{Mps(form)}");
+        if (form is null) return;
+        Assert.Equal(top, Mps(null));
+        Assert.True(Trip(null) > Trip(form) * 2, $"{Trip(null)} e {Trip(form)}");
+    }
+
+    /// <summary>#1361: quem corre por poder e vai de carro anda na velocidade do carro: não freia, não gasta a fome da corrida, não segura o mundo e, se apaga, não voa dele.</summary>
+    [Fact]
+    public void The_runner_behind_the_wheel_is_a_driver()
+    {
+        var root = SandboxFixtures.Parse();
+        SandboxFixtures.Daily296(root); // traz o catálogo da casa para editar
+        root["Home"]!["haul"]!["vehicles"]![0]!["mps"] = 16;
+        var scene = Running("filho-do-poente", root.ToJsonString());
+        var (world, hero) = (scene.World, scene.Hero);
+        var service = new PlayerService(scene.Sink);
+        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        Assert.True(service.SetTickDelta(world, "admin", Fine).IsSuccess);
+        scene.Reset(6);
+        Place(world, scene.Other, new CellCoord(1, 1));
+        Rest(scene);
+        long now = world.CurrentDate.TotalMilliseconds;
+        hero.SetBodyTask(new BodyTask(LivingWorld.Simulation.Objects.HomeFreight.DriveAction, now, now + 3_600_000) { Building = world.Buildings[0].Id.Value, CellX = scene.Start.X + 6, CellY = scene.Start.Y, LastMs = now });
+        scene.Ctx.ScheduleEventAtMs(now + 1, LivingWorld.Simulation.Players.BodyTaskSystem.SystemName, $"{hero.Id.Value}|{now}|f"); // a direção é do motor
+        Assert.Equal(16, LivingWorld.Simulation.Objects.HomeFreight.DrivingMps(world, hero));
+        var from = PlayerCombat.Where(world, hero);
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.True(service.Walk(world, "alan", 0, 0).IsSuccess); // a tela de quem joga segue mandando o comando de parado
+            scene.Clock.Tick(world, Fine);
+            Assert.Null(hero.Combat?.Thrown);
+            Assert.Equal(100, HighSpeed.ScalePercent(world));
+        }
+        var at = PlayerCombat.Where(world, hero);
+        Assert.InRange(Math.Sqrt((at.X - from.X) * (at.X - from.X) + (at.Y - from.Y) * (at.Y - from.Y)) * world.Players.CellM, 4.6, 8.1); // meio segundo: acima de 9 m/s, onde a freada o pegava, e nunca mais que o carro
+        Assert.InRange(hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), 99.9, 100);
+        Assert.Null(HighSpeed.LeftSeconds(world, hero));
+        hero.SetBuiltinNeedAtMs("hunger", 0, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Objects.Fainting.Starved(world, scene.Ctx, hero);
+        Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(hero));
+        Assert.Null(hero.Combat?.Thrown);
+        Assert.Equal(100, hero.Health);
+    }
+
+    private static Scene Runner(string id, string period)
+    {
+        var scene = Running(id, Period(period));
+        scene.Fast(Fine);
+        Sky(scene, 20, 0);
+        Assert.True(new PlayerService(scene.Sink).Incarnate(scene.World, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        return scene;
+    }
+
+    private static void Rest(Scene scene)
+    {
+        long now = scene.World.CurrentDate.TotalMilliseconds;
+        scene.Hero.SetBuiltinNeedAtMs("sleep", 100, now);
+        scene.Hero.SetBuiltinNeedAtMs("hunger", 100, now);
+    }
+
     /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e carregar), e quem ensina a
     /// forma é a passada de hora em hora do relógio do mundo.</summary>
     [Theory]
@@ -370,13 +552,137 @@ public class HeroPacksTests
     {
         var scene = new Scene("filho-do-poente");
         var world = scene.World;
-        Place(world, scene.Hero, new CellCoord(33, 8));
+        Place(world, scene.Hero, new CellCoord(58, 37));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
         Place(world, scene.Hero, scene.Start);
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         Assert.Null(PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
+    }
+
+    /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
+    [Fact]
+    public void Each_runner_is_stopped_by_a_different_thing()
+    {
+        var sunset = Running("filho-do-poente");
+        sunset.Reset(3);
+        Sky(sunset, 20, 0);
+        Assert.Null(HighSpeed.HoldOf(sunset.World, sunset.Hero));
+        Place(sunset.World, sunset.Hero, new CellCoord(58, 37));
+        PowerEmissions.Refresh(sunset.World, sunset.Ctx, sunset.Hero);
+        Assert.Equal(new HighSpeed.Hold(0, "weakness"), HighSpeed.HoldOf(sunset.World, sunset.Hero));
+
+        var watch = Running("doze-vidas");
+        watch.Reset(3, "vento-fino");
+        Sky(watch, 20, 0);
+        double whole = PowerMobility.SprintOf(watch.World, watch.Hero)!.Value.Mps;
+        PowerWeakness.Struck(watch.World, watch.Ctx, watch.Hero, "luz", "estilhaco");
+        var held = HighSpeed.HoldOf(watch.World, watch.Hero)!.Value;
+        Assert.Equal("weakness", held.Why);
+        Assert.InRange(held.Share, 0.01, 0.6);
+        Assert.InRange(PowerMobility.SprintOf(watch.World, watch.Hero)!.Value.Mps, watch.World.Players.RunMaxMps * 0.5, whole * 0.7);
+        watch.Fast(9000);
+        Assert.Null(HighSpeed.HoldOf(watch.World, watch.Hero)); // passou
+    }
+
+    /// <summary>#1361: o tempo do mundo pesa na corrida: o frio enrijece quem não resiste a ele, e a neve tira o pé do chão.</summary>
+    [Fact]
+    public void Cold_and_snow_hold_the_runner_by_the_weather_of_the_world()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.Reset(3, "vento-fino");
+        Sky(scene, 20, 0);
+        double warm = PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps, firm = HighSpeed.Grip(scene.World, scene.Hero);
+        Sky(scene, -15, 20);
+        Assert.True(PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps < warm * 0.8);
+        Assert.Equal("cold", HighSpeed.HoldOf(scene.World, scene.Hero)!.Value.Why);
+        Assert.True(HighSpeed.Grip(scene.World, scene.Hero) < firm / 2);
+    }
+
+    [Fact]
+    public void Each_ground_of_the_day_has_its_own_grip_and_who_resists_the_cold_stiffens_less()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.Reset(3, "vento-fino");
+        Sky(scene, 20, 0);
+        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(scene.World, scene.Start)!;
+        double Of(int soilPm, int meanCenti = 2000)
+        {
+            (row.SoilPm, row.MeanCenti, row.SnowMm) = (soilPm, meanCenti, 0);
+            return HighSpeed.Grip(scene.World, scene.Hero);
+        }
+        Assert.Equal((Of(200), Of(200)), (Of(500), Of(800))); // na rua calçada, a lama é só água
+        var soft = Enumerable.Range(0, 400).Select(i => new CellCoord(scene.Start.X - 10 + i % 20, scene.Start.Y - 10 + i / 20)).First(c =>
+        {
+            Place(scene.World, scene.Hero, c);
+            return PlayerGround.InsideBuilding(scene.World, scene.Hero) is null && Of(500) < Of(200);
+        });
+        Place(scene.World, scene.Hero, soft);
+        double[] grips = [Of(0), Of(200), Of(500), Of(800), Of(200, -2000)]; // seco, molhado, lama, lama pesada e gelo
+        Assert.Equal(1, grips[0]);
+        for (int i = 1; i < grips.Length; i++) Assert.True(grips[i] < grips[i - 1], string.Join(" ", grips));
+
+        double Kept(string? resists)
+        {
+            var fast = scene.World.Players.Fast!;
+            var cold = Running("filho-do-poente");
+            cold.World.UsePlayers(cold.World.Players with { Fast = fast with { ColdDamage = resists } });
+            cold.Reset(3);
+            Sky(cold, 20, 0);
+            double warm = PowerMobility.SprintOf(cold.World, cold.Hero)!.Value.Mps;
+            Sky(cold, -15, 0);
+            return PowerMobility.SprintOf(cold.World, cold.Hero)!.Value.Mps / warm;
+        }
+        Assert.True(Kept("frio") > Kept(null) + 0.05, $"{Kept("frio")} e {Kept(null)}"); // o corpo que resiste àquele dano sente menos
+    }
+
+    /// <summary>#1361: a forma do pacote acaba no meio da corrida: ele vem no embalo e freia, não para no lugar.</summary>
+    [Fact]
+    public void The_real_form_ending_at_full_speed_carries_the_body_on()
+    {
+        var scene = Running("doze-vidas", Period("bairro-das-horas"));
+        scene.Fast(Fine);
+        var service = new PlayerService(scene.Sink);
+        scene.Reset(3, "vento-fino");
+        Sky(scene, 20, 0);
+        Assert.True(service.Incarnate(scene.World, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        long now = scene.World.CurrentDate.TotalMilliseconds;
+        scene.Hero.SetBuiltinNeedAtMs("hunger", 100, now);
+        scene.Hero.SetBuiltinNeedAtMs("sleep", 100, now);
+        Assert.True(service.SetTickDelta(scene.World, "admin", 1).IsSuccess);
+        Assert.True(service.Walk(scene.World, "alan", 1000, 0, run: true).IsSuccess);
+        for (int i = 0; i < 100 && scene.Hero.Fine!.Cmps is null or < 1_900; i++)
+        {
+            if (i % 40 == 0) LivingWorld.Tests.Unit.Players.HighSpeedLimitsTests.Back(scene.World, scene.Hero, scene.Start);
+            scene.Clock.Tick(scene.World, 3);
+            Assert.True(service.Walk(scene.World, "alan", 1000, 0, run: true).IsSuccess);
+        }
+        Assert.True(scene.Hero.Fine!.Cmps is >= 1_800 and <= 2_300, $"{scene.Hero.Fine} {scene.State.Runtime} {PowerMobility.SprintOf(scene.World, scene.Hero)} {scene.Hero.Combat?.Thrown} {PlayerGround.PoseOf(scene.World, scene.Hero)} {scene.Start}");
+        PowerForms.Leave(scene.World, scene.Ctx, scene.Hero, "energia");
+        service.Walk(scene.World, "alan", 1000, 0, run: true);
+        Assert.Equal("freada", scene.Hero.Combat?.Thrown?.Cause);
+    }
+
+    /// <summary>O dia da cena: tantos graus agora, sem vento nem chuva, com tanta neve no chão seco.</summary>
+    private static void Sky(Scene scene, double celsius, int snowMm)
+    {
+        var world = scene.World;
+        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, scene.Start)!;
+        (row.WindDecims, row.Kind, row.SnowMm, row.SoilPm) = (0, LivingWorld.Simulation.Climate.Precipitation.None, snowMm, 0);
+        double now = LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours);
+        world.AddEnvironmentTemperatureAdjustment(new(new RegionId(row.Region), (float)(celsius - now), long.MaxValue));
+        Assert.Equal(celsius, LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours), 2);
+    }
+
+    /// <summary>A cena com as regras de corrida que o pacote declara.</summary>
+    private static Scene Running(string id, string? scenario = null)
+    {
+        var pack = Read(id);
+        var scene = new Scene(pack, scenario: scenario);
+        var fast = System.Text.Json.JsonSerializer.Deserialize<LivingWorld.Domain.Population.FastBodyRules>(pack.Blocks["Players"]!["Fast"]!.ToJsonString())!;
+        scene.World.UsePlayers(scene.World.Players with { Impact = new(), Fast = fast });
+        return scene;
     }
 
     /// <summary>4º aceite: o quinto mundo do guia (<c>docs/domain/hero-packs.md</c>) funciona como está escrito.</summary>
@@ -399,7 +705,7 @@ public class HeroPacksTests
         var world = s.World;
         var hero = s.Hero;
         string[] parts = effect.Split(':');
-        double number = double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture);
+        double number = parts[0] == "movement.trail" ? 0 : double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture); // #1361: a aparência não é número; o resto tem de ser
         bool acts = parts[0] switch
         {
             "attribute.strength" => AttributeMechanic.StrengthMultiplier(world, hero) >= number - 1e-6,
@@ -408,6 +714,7 @@ public class HeroPacksTests
             "combat.resist" => PowerCombat.Passes(world, hero, parts[1] == "all" ? "qualquer" : parts[1]) <= 1 - number / 100 + 1e-6,
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
+            "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),
             "time.scale" => PowerMobility.SprintOf(world, hero) is { } run && run.Mps >= double.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), // a escala em si: HighSpeedTests
             "movement.speed-multiplier" => ExtraordinaryLocomotion.Resolve(world, hero).SpeedMultiplier >= number - 1e-6,
             "body.native" => AttributeMechanic.StrengthMultiplier(world, hero) > 1.5 && PowerBody.StarFactor(world, s.State) > 1.5,

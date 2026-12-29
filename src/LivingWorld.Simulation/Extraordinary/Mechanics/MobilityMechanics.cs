@@ -188,3 +188,32 @@ public sealed class SprintMechanic : LaunchMechanic
     public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
         Sprint.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
 }
+
+/// <summary>#1361: <c>movement.trail:&lt;id&gt;</c>: contínuo; a aparência (<c>Presentation.runs</c>) de quem corre muito com este poder. Só a tela lê: nenhuma regra depende dela.</summary>
+public sealed class TrailMechanic : LaunchMechanic
+{
+    public const string Key = "movement.trail";
+    private const string Format = "movement.trail:<id de Presentation.runs>";
+    public override string Prefix => Key;
+    public static readonly ExtraordinaryPrimitive<string> Trail = new(Key, Format, false, "carrier", PrimitiveSyntax.From<string>(
+        (string token, out string value) =>
+        {
+            value = token.StartsWith(Key + ":", StringComparison.Ordinal) ? token[(Key.Length + 1)..] : "";
+            return Packs.PackIds.IsValid(value);
+        },
+        token => $"Effects: '{token}' não segue {Format}"), allowTyped: false);
+    public override IReadOnlyList<ExtraordinaryPrimitive> Primitives { get; } = [Trail];
+
+    /// <summary>A aparência da corrida deste corpo agora, ou nulo.</summary>
+    public static string? Of(Core.WorldState world, LivingWorld.Domain.Population.Npc npc)
+    {
+        if (world.Presentation?.Runs is null || !world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier) return null;
+        string? found = null;
+        foreach (string effect in PowerEffects.Of(world, carrier)) // o último vale: a forma vem depois do poder de base
+            if (Trail.TryParse(effect, out var id)) found = id;
+        return found;
+    }
+
+    public override Result<PreparedMutation?> PrepareEffect(ExtraordinaryMechanicContext ctx, string declaration) =>
+        Trail.Parse(declaration) is { IsSuccess: false, Error: { } error } ? Result<PreparedMutation?>.Fail(error) : Result<PreparedMutation?>.Ok(null);
+}

@@ -18,12 +18,16 @@ uniform sampler2D face_bump : repeat_disable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cloth_folds : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D cloth_weave : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform float skin_glow = 0.35;
+#include "res://shaders/speed/gust.gdshaderinc"
 varying float side;
 varying flat int part;
 
 void vertex() {
 	part = int(COLOR.r * 16.0 + 0.5); // sem misturar uma peça com a outra
 	side = VERTEX.x;
+	if (gust_on()) {
+		VERTEX += inverse(mat3(MODEL_MATRIX)) * gust_person(part, (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz, mat3(MODEL_MATRIX) * VERTEX);
+	}
 }
 
 vec3 bent(vec3 n, vec3 v, vec2 uv, vec2 slope) {

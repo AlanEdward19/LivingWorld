@@ -190,6 +190,7 @@ public static class Impacts
         var how = felt >= rules.ThrowMps ? ThrownHow.Throw : felt >= rules.FallMps ? ThrownHow.Fall : felt >= rules.StepMps ? ThrownHow.Step : ThrownHow.Stagger;
         if (felt < rules.StaggerMps || lies && how < ThrownHow.Fall) return;
         if (how == ThrownHow.Step && (held || height > 0)) how = height > 0 && !PowerMobility.OnRoof(world, npc) ? ThrownHow.Fall : ThrownHow.Stagger; // quem é seguro não sai do lugar; na parede ou no ar não há onde pisar
+        if (how == ThrownHow.Throw && cause == HighSpeed.Slipped) how = ThrownHow.Fall; // #1361: quem tropeça correndo vai ao chão e desliza; nada o joga para cima
         if (brake is not null) how = ThrownHow.Step; // #1163: não foi empurrado: é o próprio corpo que não para de uma vez
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));
         if (how == ThrownHow.Stagger)
@@ -468,7 +469,8 @@ public sealed class ImpactSystem : ISimulationSystem
     {
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long started)
             || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
-        if (kind == "land") Impacts.Land(world, ctx, npc, started);
+        if (kind == HighSpeed.TripEvent && rest is [var what]) HighSpeed.OnTrip(world, ctx, npc, started, what); // #1361
+        else if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);
         else if (kind == "help" && rest is [var aid] && long.TryParse(aid, out long helperId) && world.FindNpc(new NpcId(helperId)) is { IsAlive: true } helper)
             Impacts.Help(world, ctx, npc, started, helper, evt.TargetMs);

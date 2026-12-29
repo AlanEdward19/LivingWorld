@@ -195,7 +195,7 @@ func fade(value: float) -> void:
 func bare() -> void:
 	for h in _hidden:
 		if is_instance_valid(h[0]):
-			h[0].layers = h[1]
+			_set_layers(h[0], h[1])
 			h[0].cast_shadow = h[2]
 			h[0].set_notify_transform(true)
 			if h[0].is_inside_tree():
@@ -212,13 +212,18 @@ func step_back(away: bool) -> void:
 	_rehang()
 
 
+## #1379: a luz não se desliga da peça que muda de `layers` à vista, e o jogo caía ao soltá-la: sai de cena antes (como `draw_piece`, da malha de longe).
+static func _set_layers(piece: MeshInstance3D, value: int) -> void:
+	RenderingServer.instance_set_visible(piece.get_instance(), false)
+	piece.layers = value
+
+
 func _mute(node: Node) -> void:
 	if node == a._tool or node == a._held or node == a._sack or node == a._zzz or node is Label3D:
 		return
 	if node is MeshInstance3D:
 		_hidden.append([node, node.layers, node.cast_shadow])
-		node.layers = 0
-		RenderingServer.instance_set_visible(node.get_instance(), false) # nem na lista de quem se desenha, sem mexer no `visible` do jogo
+		_set_layers(node, 0) # e fica fora da lista de quem se desenha, sem mexer no `visible` do jogo
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_notify_transform(false) # nem avisa a placa a cada pose
 	for child in node.get_children():
@@ -541,6 +546,10 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 	if _held[i] != null:
 		_grasp(r, i, rig, body)
 		return
+	if rig != null and rig.run > 0.0: # #1361: correndo, o cotovelo dobrado vai para trás, junto do corpo, e a mão fecha
+		var runs: float = rig.run * rig.gait
+		pole = pole.lerp(lean * Vector3(s * 0.30, -0.35, -1.0), runs)
+		grip = lerpf(grip, 0.8, runs)
 	r.reach(root, hand, pole)
 	r.rot[root + 2] = REST_HAND[i]
 	if not r.coarse: # de longe os dedos vão com a mão
@@ -677,6 +686,11 @@ func echo() -> Node3D:
 			twin.transform = piece.global_transform
 			out.add_child(twin)
 	return out
+
+
+## #1361: a malha que a rajada de quem passou correndo move; nulo enquanto não é este o corpo que se desenha.
+func gust_mesh() -> GeometryInstance3D:
+	return fig.mesh_node if stands() else null
 
 
 ## Uma palma no referencial deste nó (metros).

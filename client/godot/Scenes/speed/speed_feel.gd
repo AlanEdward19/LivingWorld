@@ -1,45 +1,32 @@
 extends RefCounted
 ## #1164: correr muito acima de uma pessoa, na tela. O motor diz quanto do tempo o mundo anda (`worldScale`, #1163): a chuva, a neve, a fumaça, a água e o gesto
 ## dos outros vão nessa escala; o corpo abre um túnel nas gotas, levanta poeira e risca o ar; o som de fora abafa e o próprio passo e o vento vêm à frente; a
-## câmera abre, chega perto e inclina. Nasce quando alguém passa da corrida comum e se desfaz quando ele para. O mundo não sabe de nada disto.
+## câmera abre e inclina. Nasce quando alguém passa da corrida comum e se desfaz quando ele para. O mundo não sabe de nada disto.
 
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SpeedRain := preload("res://Scenes/speed/speed_rain.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
+const Trail := preload("res://Scenes/speed/speed_trail.gd")
+const Clock := preload("res://Scenes/speed/speed_clock.gd")
+const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
+const FAR_MPS := 240.0 ## a câmera acaba de abrir
 const EASE := 7.0 ## 1/s: a escala da tela alcança a do motor sem salto
 const REST_S := 1.0
 const POLL_S := 0.2 ## enquanto o mundo anda devagar, o relógio relê o motor a cada tanto (quem freia não manda comando)
-const FOV := 16.0
+const FOV := 22.0
+const CAM_OUT := 5.0 ## 1/s: a câmera abre com a velocidade
+const CAM_BACK := 2.2 ## e volta devagar quando ele freia
 const LEAN := 0.05
 const TUNNEL_S := 0.4 ## segundos de mundo que as gotas levam para fechar o caminho
 const NEAR := "Near"
+const PUNCH_S := 0.32 ## o tranco do arranque e de cada degrau: só no borrão da borda da tela, nunca na câmera nem no corpo
+const BANK := 0.38 ## rad: o quanto o corpo cai para dentro da curva
 
-const LINES := """
-shader_type canvas_item;
-uniform float strength = 0.0;
-uniform float phase = 0.0;
-uniform float aspect = 1.78;
-float hash(float n) { return fract(sin(n * 12.9898) * 43758.5453); }
-void fragment() {
-	vec2 p = (UV - 0.5) * vec2(aspect, 1.0);
-	float r = length(p);
-	float turn = atan(p.y, p.x) / TAU + 0.5;
-	float seen = 0.0;
-	for (int i = 0; i < 2; i++) {
-		float many = i == 0 ? 110.0 : 170.0;
-		float id = floor(turn * many) + float(i) * 311.0;
-		float h = hash(id);
-		float across = abs(fract(turn * many) - 0.5) * 2.0;
-		float along = fract(r * 0.9 - phase * (0.7 + h) + h * 7.0);
-		seen += step(0.74, h) * (1.0 - smoothstep(0.1, 0.6, across)) * smoothstep(0.35, 0.95, along) * (1.0 - smoothstep(0.95, 1.0, along));
-	}
-	COLOR = vec4(0.93, 0.96, 1.0, clamp(seen, 0.0, 1.0) * smoothstep(0.36, 0.85, r) * strength);
-}
-"""
+const LINES := preload("res://shaders/speed/screen.gdshader")
 
 var app
 var target := 1.0 ## a escala que o motor disse
@@ -49,8 +36,12 @@ var weight := 0.0 ## 0..1
 var root: Node3D
 var canvas: CanvasLayer
 var lines: ColorRect
-var dust: CPUParticles3D
-var wisps: CPUParticles3D
+var warning: Label ## o que segura a corrida, dito na tela
+var gauge: Gauge ## #1361: o teto e o fôlego de quem corre
+var breath: AudioStreamPlayer
+var fed := 1.0
+var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poeira e risco da freada (`speed_trail.gd`)
+var look = null ## a aparência do poder, em dado
 var rain: SpeedRain
 var wind: AudioStreamPlayer
 var _particles: Array = [] ## [nó, a escala que ele tinha]
@@ -58,24 +49,51 @@ var _path: Array = [] ## [posição, segundos de mundo]
 var _world_s := 0.0
 var _last := Vector3.INF
 var _yaw := 0.0
+var _heading := 0.0 ## o rumo do corpo no quadro anterior
 var _still := 0.0
 var _poll := 0.0
 var _phase := 0.0
+var _slowing := 0.0 ## 0..1: o quanto freia
+var _pace_was := 0.0
+var _punch := 0.0
+var _cam := 0.0 ## 0..1: o quanto a câmera abriu
+var _step_was := 0
+var _head := Vector2(0.5, 0.45) ## o ponto da tela para onde o corpo vai
+var _worn = null ## o corpo que está com a pose da corrida
+var _thaw := 0.0 ## s: acabou a pausa e o corpo ainda não voltou a andar
 var _filter: AudioEffectLowPassFilter
 var _pitch: AudioEffectPitchShift
 static var _noise: AudioStreamWAV
+static var _gasp: AudioStreamWAV
+static var looks: Dictionary = {} ## `Presentation.runs` do cenário: id -> `speed_look.gd` (`power_wire.gd` põe e tira)
+
+
+## A aparência da corrida de alguém, pelo que o motor diz dele; nulo = só o ar deslocado.
+static func look_of(app, id: int) -> Variant:
+	if looks.is_empty() or not "store" in app or app.store == null:
+		return null
+	return looks.get(app.store.npcs.get(id, {}).get("obs", {}).get("run", ""))
 
 
 static func attach(app) -> void:
 	detach(app)
+	Clock.halted = func() -> bool: return is_instance_valid(app.player_hud) and app.player_hud.clock_stopped()
 	app.player_hud.scale_heard = func(scale: float, at_ms: float) -> void: _changed(app, scale, at_ms)
 	var npcs = app.world_view.npcs
-	npcs.streaks_wanted = func() -> void: npcs.streaks = Streaks.new(app.world_view)
+	if not looks.is_empty(): # os sons ficam prontos antes do primeiro arranque
+		Trail.Sound.prepare()
+	npcs.streaks_wanted = func() -> void:
+		npcs.streaks = Streaks.new(app.world_view)
+		npcs.streaks.settings = app.settings
+		npcs.streaks.look_of = func(id: int) -> Variant: return look_of(app, id)
 
 
 static func detach(app) -> void:
+	Clock.halted = Callable()
 	if app.speed_feel != null:
 		app.speed_feel.undo()
+	if app.world_view == null or not is_instance_valid(app.world_view):
+		return
 	var npcs = app.world_view.npcs
 	if npcs != null and npcs.streaks != null:
 		npcs.streaks.clear()
@@ -109,7 +127,8 @@ static func _changed(app, scale: float, at_ms: float) -> void:
 
 ## O corpo do jogador já corre bastante para a tela sentir, com ou sem escala?
 static func wanted(app) -> bool:
-	return app.player_hud != null and app.player_hud.is_active and app.player_hud.run_mps > FAST_MPS
+	var hud = app.player_hud
+	return hud != null and hud.is_active and (hud.run_mps > FAST_MPS or hud.run_mps > 0.0 and hud.run_fed < 0.97) # fraco demais para correr também se vê, com o porquê
 
 
 func _init(owner) -> void:
@@ -138,7 +157,9 @@ func step(delta: float) -> void:
 	if absf(share - target) < 0.004:
 		share = target
 	NpcActor.world_share = share
-	_world_s += delta * share
+	var stopped := Clock.stopped()
+	var moment := 0.0 if stopped else delta ## em pausa, a tela segura tudo como estava: não é freada
+	_world_s += moment * share
 	for entry in _particles:
 		if is_instance_valid(entry[0]):
 			entry[0].speed_scale = entry[1] * share
@@ -146,17 +167,39 @@ func step(delta: float) -> void:
 	if share < 1.0 and water != null and water.material != null:
 		water.lag += delta * (1.0 - share)
 		water.material.set_shader_parameter("lag", water.lag)
-	_measure(delta)
-	_air(delta)
+	if stopped:
+		_thaw = 0.3
+	else:
+		_thaw = maxf(0.0, _thaw - delta)
+		_measure(delta)
+	_pass_by(moment)
+	_air(moment)
 	_camera(delta)
+	_limits(delta)
 	_sound()
+	for one: AudioStreamPlayer in [wind, breath]:
+		if one != null and one.stream_paused != stopped:
+			one.stream_paused = stopped
 	_poll += delta
 	if target < 1.0 and _poll >= POLL_S and app.clock_panel != null:
 		_poll = 0.0
 		app.clock_panel.refresh()
-	_still = _still + delta if target >= 1.0 and share >= 1.0 and weight < 0.01 and rain.weight <= 0.0 and not wanted(app) else 0.0
+	_still = _still + delta if target >= 1.0 and share >= 1.0 and weight < 0.01 and _cam < 0.01 and rain.weight <= 0.0 and not wanted(app) else 0.0
 	if _still > REST_S:
 		undo()
+
+
+## O relógio de quem joga a 2× ou 3×: o corpo anda mais na tela, não corre mais no mundo.
+func _quick() -> float:
+	return maxf(app.player_hud.clock_pace(), 0.01) if app.player_hud != null else 1.0
+
+
+## O corpo que quem joga deixou (outra pessoa, ninguém) volta a ficar em pé.
+func _unbend() -> void:
+	if is_instance_valid(_worn) and _worn._rig != null:
+		_worn._rig.rush = 0.0
+		_worn._rig.bank = 0.0
+	_worn = null
 
 
 func _measure(delta: float) -> void:
@@ -164,12 +207,127 @@ func _measure(delta: float) -> void:
 	var now := 0.0
 	if actor != null:
 		if _last != Vector3.INF and _last.distance_to(actor.position) < 6.0:
-			now = Vector2(actor.position.x - _last.x, actor.position.z - _last.z).length() / Grid.units(1.0) / delta / maxf(share, 0.01)
+			now = Vector2(actor.position.x - _last.x, actor.position.z - _last.z).length() / Grid.units(1.0) / delta / maxf(share * _quick(), 0.01)
 		_last = actor.position
 	else:
 		_last = Vector3.INF
+	if _thaw > 0.0 and now < 0.1 and app.player_hud.run_mps > 0.0:
+		return
 	pace = lerpf(pace, now, 1.0 - exp(-10.0 * delta))
 	weight = smoothstep(FAST_MPS, FULL_MPS, pace)
+
+
+## A passagem do próprio corpo, no relógio do mundo: com ele quase parado, o rastro fica suspenso atrás de quem corre.
+func _pass_by(delta: float) -> void:
+	var actor = body()
+	if "store" in app: # a forma trocou o poder: outra aparência
+		look = look_of(app, app.player_hud.npc_id)
+	if trail != null and (trail._actor != actor or (look != null and trail.look != look)):
+		trail.reparent(app.world_view)
+		trail.let_go()
+		trail = null
+	if not is_same(_worn, actor):
+		_unbend()
+		_worn = actor
+		_slowing = 0.0
+		_pace_was = 0.0
+		_heading = actor.rotation.y if actor != null else 0.0
+	if actor == null:
+		return
+	if trail == null:
+		trail = Trail.new(actor, look, true)
+		trail.shadowing = true
+		trail.world = app.world_view
+		root.add_child(trail)
+	var world_dt := delta * share * _quick()
+	var falling := (_pace_was - pace) / maxf(maxf(delta, 0.0001) * maxf(share, 0.01) * _quick(), 0.001) # m/s² de mundo
+	_pace_was = pace
+	_slowing = lerpf(_slowing, clampf((falling - 12.0) / 40.0, 0.0, 1.0) if pace > 1.5 and weight < 0.98 else 0.0, 1.0 - exp(-16.0 * delta))
+	trail.calm = app.settings != null and app.settings.reduce_flash
+	trail.lines = app.settings.speed_lines if app.settings != null else 1.0
+	if app.world_view.weather != null:
+		trail.set_day(app.world_view.weather.glow)
+	trail.fed = fed
+	trail.follow(world_dt, pace > FAST_MPS * 0.75, _slowing, delta)
+	var now := int(floor(trail.step))
+	if now > _step_was:
+		_punch = 1.0
+	_step_was = now
+	_punch = maxf(0.0, _punch - delta / PUNCH_S)
+	if actor._rig != null and delta > 0.0:
+		var rush := clampf(trail.step / 3.0, 0.0, 1.0)
+		actor._rig.rush = lerpf(rush * lerpf(0.55, 1.0, fed), -0.9, _slowing) # na freada o corpo se joga para trás; com fome, não se deita mais na corrida
+		var turned := angle_difference(_heading, actor.rotation.y) / delta
+		actor._rig.bank = lerpf(actor._rig.bank, clampf(-turned * 0.12, -BANK, BANK) * rush, 1.0 - exp(-9.0 * delta))
+	_heading = actor.rotation.y
+
+
+## O que segura quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o porquê e o que fazer.
+func _limits(delta: float) -> void:
+	var hud = app.player_hud
+	var dry: bool = hud != null and hud.run_held == "energy" and hud.run_fed < 0.97 # falta energia ao poder, não ao corpo: ele não ofega
+	fed = lerpf(fed, hud.run_fed if hud != null and not dry else 1.0, 1.0 - exp(-3.0 * delta))
+	var short := fed < 0.97 or dry
+	var loose: bool = hud != null and hud.run_ceiling > 0.0 and hud.run_grip < 0.9
+	if hud != null and hud.run_ceiling > 0.0:
+		if gauge == null:
+			gauge = Gauge.new()
+			canvas.add_child(gauge)
+		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta)
+	elif gauge != null:
+		gauge.visible = false
+	var skids: bool = hud != null and hud.run_skid > 0.05
+	if (short or loose or skids) and warning == null:
+		_build_hunger()
+	if warning == null:
+		return
+	warning.visible = short or loose or skids
+	if loose and not short:
+		warning.text = "Chão escorregadio: vire aos poucos, ou você cai."
+		warning.modulate = Color("bfe8ff")
+	if short:
+		warning.text = warning_of(hud.run_held if hud != null else "", fed)
+		warning.modulate = Color("ffd27a") if fed > 0.3 else Color("ff8a6b")
+		breath.volume_db = linear_to_db(clampf((1.0 - fed) * 0.6, 0.0001, 0.6))
+		breath.pitch_scale = lerpf(1.35, 0.9, fed)
+		if not breath.playing:
+			breath.play()
+	elif breath.playing:
+		breath.stop()
+	if skids: # o aviso da queda vence os outros: é o que ele ainda pode evitar
+		warning.text = "Derrapando! Abra a curva, ou você cai."
+		warning.modulate = Color("ffd27a").lerp(Color("ff8a6b"), hud.run_skid)
+
+
+## O aviso do que segura a corrida.
+static func warning_of(why: String, left: float) -> String:
+	match why:
+		"cold":
+			return "O frio enrijece o corpo: você corre menos. Procure abrigo."
+		"tired":
+			return "Exausto: as pernas não respondem. Durma antes de correr assim."
+		"weakness":
+			return "Algo aqui corta a sua força. Afaste-se."
+		"energy":
+			return "A energia do poder acabou: sem ela você corre menos. Espere ela voltar."
+	return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
+
+
+func _build_hunger() -> void:
+	warning = Label.new()
+	warning.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	warning.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	warning.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	warning.offset_bottom = -192 # acima do medidor
+	warning.add_theme_font_size_override("font_size", 22)
+	warning.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	warning.add_theme_constant_override("outline_size", 7)
+	warning.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(warning)
+	breath = AudioStreamPlayer.new()
+	breath.stream = _breathing()
+	breath.bus = NEAR
+	root.add_child(breath)
 
 
 func _air(delta: float) -> void:
@@ -177,23 +335,22 @@ func _air(delta: float) -> void:
 	var lines_on: float = weight * (app.settings.speed_lines if app.settings != null else 1.0)
 	_phase += delta * (0.8 + 1.6 * weight)
 	lines.visible = lines_on > 0.01
+	var camera := root.get_viewport().get_camera_3d()
 	if lines.visible:
 		var size: Vector2 = lines.get_viewport_rect().size
-		lines.material.set_shader_parameter("strength", lines_on * 0.55)
-		lines.material.set_shader_parameter("phase", _phase)
-		lines.material.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
-	dust.emitting = actor != null and weight > 0.1
-	wisps.emitting = dust.emitting and lines_on > 0.05
-	dust.speed_scale = share
-	if actor != null and _path.size() > 0:
-		var way: Vector3 = actor.position - _path[-1][0]
-		way.y = 0.0
-		if way.length() > 0.01:
-			dust.position = actor.position + Vector3(0, 0.05, 0)
-			wisps.position = actor.position + Vector3(0, 0.55 * actor.scale.y, 0) - way.normalized() * 0.5
-			wisps.rotation.y = atan2(way.x, way.z)
+		if camera != null and trail != null and actor != null: # as linhas fogem do ponto para onde o corpo vai, não do meio da tela
+			var ahead: Vector3 = actor.global_position + trail._way * 30.0 + Vector3(0, 0.8, 0)
+			if not camera.is_position_behind(ahead):
+				_head = _head.lerp((camera.unproject_position(ahead) / size).clamp(Vector2(0.15, 0.2), Vector2(0.85, 0.75)), 1.0 - exp(-8.0 * delta))
+		var m: ShaderMaterial = lines.material
+		m.set_shader_parameter("strength", lines_on)
+		m.set_shader_parameter("smear", weight * (app.settings.speed_view if app.settings != null else 1.0) * (0.55 + 0.45 * _punch))
+		m.set_shader_parameter("phase", _phase)
+		m.set_shader_parameter("fringe", 0.0 if app.settings != null and app.settings.reduce_flash else 0.06)
+		m.set_shader_parameter("head", _head)
+		m.set_shader_parameter("tint", look.colors[0] if look != null else Color(0.93, 0.96, 1.0))
+		m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
 	_carve(actor)
-	var camera := root.get_viewport().get_camera_3d()
 	if camera != null:
 		rain.step(delta, share, 1.0 if share < 0.97 or weight > 0.02 else 0.0, app.world_view.weather, camera.global_position, _path)
 
@@ -211,8 +368,9 @@ func _camera(delta: float) -> void:
 	var how_much: float = weight * (app.settings.speed_view if app.settings != null else 1.0)
 	var turned := angle_difference(_yaw, rig.view_yaw) / delta
 	_yaw = rig.view_yaw
-	rig.speed_fov = FOV * how_much
-	rig.speed_near = how_much
+	var open: float = (0.6 * weight + 0.4 * smoothstep(FULL_MPS, FAR_MPS, pace)) * (app.settings.speed_view if app.settings != null else 1.0)
+	_cam = move_toward(lerpf(_cam, open, 1.0 - exp(-(CAM_OUT if open > _cam else CAM_BACK) * delta)), open, 0.2 * delta)
+	rig.speed_fov = FOV * _cam
 	rig.speed_lean = lerpf(rig.speed_lean, clampf(turned * 0.03, -LEAN, LEAN) * how_much, 1.0 - exp(-6.0 * delta))
 	if how_much <= 0.0 and absf(rig.speed_lean) < 0.0005:
 		rig.speed_lean = 0.0
@@ -242,12 +400,18 @@ func undo() -> void:
 	for entry in _particles:
 		if is_instance_valid(entry[0]):
 			entry[0].speed_scale = entry[1]
-	rain.give_back(app.world_view.weather)
-	if app.rig != null:
+	if is_instance_valid(app.world_view) and is_instance_valid(rain):
+		rain.give_back(app.world_view.weather)
+	if is_instance_valid(trail): # o risco da freada e a poeira ficam no mundo depois que a tela volta ao normal
+		if is_instance_valid(app.world_view) and app.world_view.is_inside_tree():
+			trail.reparent(app.world_view)
+			trail.let_go()
+		trail = null
+	_unbend()
+	if is_instance_valid(app.rig):
 		app.rig.speed_fov = 0.0
-		app.rig.speed_near = 0.0
 		app.rig.speed_lean = 0.0
-	if app.feedback != null:
+	if is_instance_valid(app.feedback):
 		app.feedback.near_bus = ""
 	var bus := AudioServer.get_bus_index("SFX")
 	if bus >= 0 and _filter != null:
@@ -268,46 +432,13 @@ func _build_lines() -> void:
 	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lines.visible = false
 	var made := ShaderMaterial.new()
-	made.shader = Shader.new()
-	made.shader.code = LINES
+	made.shader = LINES
 	lines.material = made
 	canvas.add_child(lines)
 	root.add_child(canvas)
 
 
 func _build_air() -> void:
-	dust = CPUParticles3D.new()
-	dust.amount = 48
-	dust.lifetime = 0.9
-	dust.mesh = _puff(0.3, Color(0.72, 0.64, 0.5, 0.55))
-	dust.direction = Vector3.UP
-	dust.spread = 70.0
-	dust.initial_velocity_min = 0.3
-	dust.initial_velocity_max = 0.9
-	dust.gravity = Vector3(0, -0.7, 0)
-	dust.scale_amount_min = 0.5
-	dust.scale_amount_max = 1.4
-	dust.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	dust.emission_sphere_radius = 0.12
-	wisps = CPUParticles3D.new()
-	wisps.amount = 14
-	wisps.lifetime = 0.35
-	var thread := BoxMesh.new()
-	thread.size = Vector3(0.008, 0.008, 0.9)
-	thread.material = _clear(Color(0.92, 0.95, 1.0, 0.35))
-	wisps.mesh = thread
-	wisps.direction = Vector3.BACK
-	wisps.spread = 0.0
-	wisps.gravity = Vector3.ZERO
-	wisps.local_coords = true
-	wisps.initial_velocity_min = -2.6
-	wisps.initial_velocity_max = -1.4
-	wisps.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	wisps.emission_box_extents = Vector3(0.35, 0.45, 0.2)
-	for made in [dust, wisps]:
-		made.emitting = false
-		made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(made)
 	rain = SpeedRain.new()
 	root.add_child(rain)
 
@@ -332,6 +463,37 @@ func _build_sound() -> void:
 	root.add_child(wind)
 
 
+## A respiração de quem está no fim das forças: puxa e solta, o mesmo ruído com duas alturas.
+static func _breathing() -> AudioStreamWAV:
+	if _gasp != null:
+		return _gasp
+	const RATE := 11025
+	const LONG := 1.15
+	var count := int(RATE * LONG)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var low := 0.0
+	var high := 0.0
+	var seed_now := 7
+	for i in count:
+		seed_now = (seed_now * 1103515245 + 12345) & 0x7fffffff
+		var raw := float(seed_now) / 0x3fffffff - 1.0
+		var t := float(i) / count
+		var inward := t < 0.42
+		var k := t / 0.42 if inward else (t - 0.46) / 0.46
+		low = lerpf(low, raw, 0.34 if inward else 0.17)
+		high = lerpf(high, low, 0.05)
+		var shape := pow(sin(clampf(k, 0.0, 1.0) * PI), 1.4) * (0.7 if inward else 1.0)
+		data.encode_s16(i * 2, int(clampf((low - high) * 1.9 * shape, -1.0, 1.0) * 30000.0))
+	_gasp = AudioStreamWAV.new()
+	_gasp.format = AudioStreamWAV.FORMAT_16_BITS
+	_gasp.mix_rate = RATE
+	_gasp.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	_gasp.loop_end = count
+	_gasp.data = data
+	return _gasp
+
+
 ## O vento no ouvido: um ruído grave que emenda, sempre o mesmo (sem sorteio).
 static func _wind_noise() -> AudioStreamWAV:
 	if _noise != null:
@@ -353,35 +515,3 @@ static func _wind_noise() -> AudioStreamWAV:
 	_noise.loop_end = RATE * 2
 	_noise.data = data
 	return _noise
-
-
-static func _puff(size: float, color: Color) -> Mesh:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(size, size)
-	quad.material = _clear(color)
-	quad.material.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	quad.material.albedo_texture = _round()
-	return quad
-
-
-## Uma mancha redonda que some na borda.
-static func _round() -> Texture2D:
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(1, 1, 1, 0.8), Color(1, 1, 1, 0.35), Color(1, 1, 1, 0)])
-	ramp.offsets = PackedFloat32Array([0.0, 0.5, 1.0])
-	var made := GradientTexture2D.new()
-	made.gradient = ramp
-	made.width = 32
-	made.height = 32
-	made.fill = GradientTexture2D.FILL_RADIAL
-	made.fill_from = Vector2(0.5, 0.5)
-	made.fill_to = Vector2(1.0, 0.5)
-	return made
-
-
-static func _clear(color: Color) -> StandardMaterial3D:
-	var made := StandardMaterial3D.new()
-	made.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	made.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	made.albedo_color = color
-	return made
