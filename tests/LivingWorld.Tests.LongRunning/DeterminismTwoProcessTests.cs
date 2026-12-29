@@ -81,14 +81,15 @@ public class DeterminismTwoProcessTests
         Assert.Equal(a, b);
     }
 
+    /// <summary>Quantas culturas nascem em três anos muda de vila para vila (12 vilas, seis anos: 38 na main 2f6314c2b e 38 com a #1338). Duas vilas, porque a da semente 5 pode
+    /// parar na primeira cisão, e sem duas culturas novas não há ordem para conferir.</summary>
     [Fact]
     public void Same_seed_forms_the_same_cultures_in_the_same_order_across_two_separate_processes()
     {
-        string a = RunCommand("culture-hash 5 25920");
-        string b = RunCommand("culture-hash 5 25920");
+        var villages = new[] { 5, 6 }.Select(seed => (A: RunCommand($"culture-hash {seed} 25920"), B: RunCommand($"culture-hash {seed} 25920"))).ToList();
 
-        Assert.Equal(a, b);
-        Assert.True(a.Split(';')[1].Split(',').Length >= 3, $"menos de duas culturas novas, o teste não mediu a ordem: {a}");
+        Assert.All(villages, v => Assert.Equal(v.A, v.B));
+        Assert.True(villages.Any(v => v.A.Split(';')[1].Split(',').Length >= 3), $"menos de duas culturas novas, o teste não mediu a ordem: {string.Join(" ", villages)}");
     }
 
     [Fact]
