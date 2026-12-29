@@ -98,9 +98,9 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 			ix = [m.tris[level], PackedInt32Array(), PackedInt32Array()]
 		_tailor(form, j, String(name), a, an, col, ix, level)
 		if String(name).begins_with("top_"):
-			cloth = {"p": a, "j": j}
+			cloth = {"p": a, "ix": ix[0] + ix[1] + ix[2]}
 		elif not cloth.is_empty() and String(name).begins_with("belt"):
-			_snug(a, cloth.p)
+			_snug(a, cloth.p, cloth.ix)
 		elif not cloth.is_empty() and (String(name).begins_with("beard_") or String(name).begins_with("hair_")):
 			_rest_on(a, cloth.p, j[3], 1.0)
 			_rest_on(a, cloth.p, j[3], -1.0)
@@ -136,7 +136,7 @@ static func _join(form: Dictionary, j: PackedVector3Array, names: Array, p_level
 const TURNS := 32
 
 ## O cinto encosta no pano: em cada direção ele entra ou sai até ficar logo por fora do ponto mais saliente da roupa naquela altura.
-static func _snug(a: PackedVector3Array, cloth: PackedVector3Array) -> void:
+static func _snug(a: PackedVector3Array, cloth: PackedVector3Array, ix: PackedInt32Array, out := 0.003) -> void:
 	if a.is_empty():
 		return
 	var y := 0.0
@@ -152,22 +152,35 @@ static func _snug(a: PackedVector3Array, cloth: PackedVector3Array) -> void:
 			return
 		line[k] /= seen[k]; at[k] /= seen[k]
 	var shift := PackedFloat32Array(); shift.resize(TURNS); shift.fill(-INF)
-	for reach in [0.016, 0.026, 0.045]: # na malha de longe os pontos do pano são poucos
-		for v in cloth:
-			var r := Vector2(v.x, v.z + 0.012).length()
-			if absf(v.y - y) < reach and r < 0.29: # a manga aberta do molde passa mais longe
-				var f := _turn_of(v)
-				if reach < 0.02 or shift[int(f)] == -INF:
-					shift[int(f)] = maxf(shift[int(f)], r - _between(line, at, f))
+	for v in _cut(cloth, ix, y):
+		var r := Vector2(v.x, v.z + 0.012).length()
+		if r < 0.29: # a manga aberta do molde passa mais longe
+			var f := _turn_of(v)
+			shift[int(f)] = maxf(shift[int(f)], r - _between(line, at, f))
 	for k in TURNS:
 		if shift[k] == -INF:
 			shift[k] = maxf(shift[k - 1], shift[(k + 1) % TURNS])
 		if shift[k] == -INF:
 			shift[k] = 0.0
+	for k in TURNS: # uma dobra do pano num setor só não quebra a tira: ela passa por cima
+		shift[k] = maxf(shift[k], (shift[k - 1] + shift[(k + 1) % TURNS]) * 0.5)
 	for i in a.size():
-		var by := _between(shift, at, _turn_of(a[i])) + 0.0015
+		var by := _between(shift, at, _turn_of(a[i])) + out
 		var way := Vector2(a[i].x, a[i].z + 0.012).normalized() * by
 		a[i] += Vector3(way.x, 0, way.y)
+
+
+## Onde os triângulos do pano cruzam a altura da tira: na malha de longe os cantos ficam longe dela, e a tira sumia dentro do lado reto entre eles.
+static func _cut(cloth: PackedVector3Array, ix: PackedInt32Array, y: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for high: float in [y - 0.007, y, y + 0.007]:
+		for t in range(0, ix.size(), 3):
+			for e in 3:
+				var u := cloth[ix[t + e]]
+				var v := cloth[ix[t + (e + 1) % 3]]
+				if (u.y < high) != (v.y < high):
+					out.append(u.lerp(v, (high - u.y) / (v.y - u.y)))
+	return out
 
 
 static func _turn_of(v: Vector3) -> float:

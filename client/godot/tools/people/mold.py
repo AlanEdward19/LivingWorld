@@ -132,6 +132,10 @@ class Skin(Part):
         i = h.names.index('top')
         for _ in range(8):
             for r, k in ((i - 1, .35), (i, .6), (i + 1, .6), (i + 2, .5), (i + 3, .3)): A[r] = A[r] * (1 - k) + (A[r - 1] + A[r + 1]) * .5 * k
+        # alisar puxa para dentro e o crânio ficava em ponta: os pontos voltam para a superfície da cabeça
+        z = A[i - 1:i + 5].reshape(-1, 3)
+        for _ in range(3): z = z - (h.f(z) * .85)[:, None] * grad(h.f, z)
+        A[i - 1:i + 5] = z.reshape(A[i - 1:i + 5].shape)
         return h, A
     def build(q):
         h, A = q.shape({})

@@ -13,7 +13,7 @@ class Body:
         q.g.update({k: v for k, v in g.items() if k in q.g})
         G = q.g
         yo = q.young = max(G['child'], G['baby'])
-        sx = .151 + .014 * G['masc'] - .015 * G['fem'] + .015 * G['frame'] + .008 * G['muscle'] - .010 * yo + .006 * G['fatup']
+        sx = .151 + .010 * G['masc'] - .015 * G['fem'] + .022 * G['frame'] + .008 * G['muscle'] - .010 * yo + .006 * G['fatup']
         q.sh = V(sx, 1.372 + .004 * G['masc'], -.014 + .010 * G['old'])
         d = np.array([np.sin(ARM), -np.cos(ARM), 0])
         q.dir = d
@@ -33,7 +33,7 @@ class Body:
         w = w + G['fem'] * (-.010 * bump(1.29, .10) - .016 * bump(1.10, .07) + .012 * bump(.90, .08))
         fr = fr + G['masc'] * .008 * bump(1.27, .09) - G['fem'] * .008 * bump(1.09, .08)
         bk = bk + G['fem'] * .010 * bump(.90, .06)
-        w = w + G['frame'] * (.016 * bump(1.27, .14) + .012 * bump(.92, .12) + .008 * bump(1.08, .08))
+        w = w + G['frame'] * (.024 * bump(1.27, .14) + .015 * bump(.92, .12) + .013 * bump(1.08, .08))
         fr, bk = fr + G['frame'] * .008, bk + G['frame'] * .006
         w = w + G['muscle'] * (.020 * bump(1.29, .08) + .006 * bump(1.15, .08))
         fr, bk = fr + G['muscle'] * .014 * bump(1.30, .06), bk + G['muscle'] * .014 * bump(1.32, .08)
@@ -82,7 +82,7 @@ class Body:
 
     def arm_r(q):
         G = q.g
-        k = 1 + .10 * G['masc'] - .11 * G['fem'] + .06 * G['frame'] - .17 * G['thin'] - .07 * G['old'] + .04 * G['child'] + .30 * G['baby']
+        k = 1 + .05 * G['masc'] - .11 * G['fem'] + .09 * G['frame'] - .17 * G['thin'] - .07 * G['old'] + .04 * G['child'] + .30 * G['baby']
         m, f = G['muscle'], G['fatup']
         return np.array([.0420 + .008 * m + .005 * f, .0430 + .012 * m + .009 * f, .0430 + .011 * m + .014 * f, .0375 + .004 * m + .008 * f, .0390 + .008 * m + .007 * f, .0330 + .004 * m + .006 * f, .0245 + .002 * m + .003 * f]) * k
 
@@ -175,7 +175,7 @@ class Body:
 class Wear:
     """uma roupa de cima: barra, manga, folga, cinto e roda; cai do corpo que está dentro"""
     KINDS = dict(
-        tunic=dict(hem=.585, sleeve=1.93, ease=.014, belt=1.035, flare=.046, sl=.0080, neck=(.052, .050)),
+        tunic=dict(hem=.585, sleeve=1.93, ease=.011, belt=1.035, flare=.040, sl=.0070, neck=(.052, .050)),
         dress=dict(hem=.150, sleeve=1.93, ease=.010, belt=1.105, flare=.104, sl=.0062, neck=(.062, .064)),
         tee=dict(hem=.850, sleeve=.66, ease=.016, belt=None, flare=.0, sl=.024, neck=(.050, .046)),
         shirt=dict(hem=.835, sleeve=1.95, ease=.017, belt=None, flare=.004, sl=.0115, neck=(.036, .030)),

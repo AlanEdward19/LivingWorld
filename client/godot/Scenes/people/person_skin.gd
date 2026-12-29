@@ -60,6 +60,10 @@ func refit(p_level: int, now := false) -> void:
 		_shape = 0
 	if _job >= 0:
 		return
+	if not now and not _may_build(): # antes da conta: numa praça cheia, quem espera a vez não a refaz em todo quadro
+		due = true
+		set_process(true) # com o mundo parado ninguém volta a perguntar
+		return
 	var data := From.of(a)
 	var key := hash(data) * 4 + p_level
 	if key == _key:
@@ -70,17 +74,13 @@ func refit(p_level: int, now := false) -> void:
 		_key = key
 		fig.paint(form)
 		return
-	if not now and not _may_build():
-		due = true
-		set_process(true) # com o mundo parado ninguém volta a perguntar
-		return
 	_key = key
 	_shape = shape
 	level = p_level
 	if now:
-		_work(form, level, _next)
-		_wear(_next)
-		_next = {}
+		var built := {} # não em `_next`: a pose que `_wear` dá já pode pedir outra montagem
+		_work(form, level, built)
+		_wear(built)
 	else:
 		_next = {}
 		_building = self

@@ -64,11 +64,13 @@ func screen_frac(at: Vector3, scale_y: float) -> float:
 	return height / (2.0 * maxf(depth, 0.05) * _tan_v)
 
 
-## #1188: o mesmo tamanho na tela sem saber se está nela, para a malha do corpo: quem está atrás da câmera conta como na borda da vista.
+## #1188: o mesmo tamanho na tela sem saber se está nela, para a malha do corpo: quem está atrás da câmera conta como na borda da vista, e
+## quem está fora da isométrica, como se ela abrisse até ele (no zoom máximo a cidade inteira pedia a malha de perto).
 static func size_frac(camera: Camera3D, at: Vector3, scale_y: float, aspect: float) -> float:
 	var height := BODY_UNITS * maxf(scale_y, 0.1)
 	if camera.projection == Camera3D.PROJECTION_ORTHOGONAL:
-		return height / maxf(camera.size, 0.01)
+		var flat := camera.global_transform.affine_inverse() * (at + Vector3(0, height * 0.5, 0))
+		return height / maxf(maxf(camera.size, 0.01), 2.0 * maxf(absf(flat.y) - height, (absf(flat.x) - height) / maxf(aspect, 0.01)))
 	var off := at + Vector3(0, height * 0.5, 0) - camera.global_position
 	var tan_v := tan(deg_to_rad(clampf(camera.fov, 1.0, 179.0)) * 0.5)
 	var depth := maxf(off.dot(-camera.global_basis.z), off.length() / sqrt(1.0 + tan_v * tan_v * (1.0 + aspect * aspect)))

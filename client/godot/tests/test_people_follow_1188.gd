@@ -141,6 +141,72 @@ func test_the_dead_lie_down_even_if_the_body_is_built_later() -> void:
 		layer.free()
 
 
+## A montagem na hora pode pedir outra (a câmera longe quer outra malha): o resultado dessa segunda não se perde.
+func test_a_build_asked_during_another_one_arrives() -> void:
+	var cam := _camera(Vector3(0, 1, 9))
+	var actor := _actor()
+	actor.skin.pinned = false
+	actor.skin.due = true
+	actor.skin._key = 0
+	actor.skin._shape = 0
+	actor.skin.refit(0, true)
+	check(actor.skin._job >= 0, "a pose de quem acabou de ser montado pediu a malha de longe")
+	for i in 200:
+		if actor.skin._job < 0:
+			break
+		await tree.process_frame
+	check(actor.skin.level > 0 and actor.skin.fig.rig._off.size() > 0, "e ela chegou (nível %d)" % actor.skin.level)
+	actor.free()
+	cam.free()
+
+
+## No zoom máximo da isométrica só quem está na tela tem a malha de perto; a vizinhança inteira nela não cabia na placa.
+func test_the_isometric_view_keeps_the_good_mesh_for_who_is_on_screen() -> void:
+	var cam := _camera(Vector3(46, 46.55, 46), 3.0)
+	var aspect := 16.0 / 9.0
+	var right := cam.global_basis.x
+	check(PersonSkin.level_for(PoseLod.size_frac(cam, Vector3.ZERO, 1.0, aspect), -1) <= 1, "no meio da tela")
+	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 2.4, 1.0, aspect), -1) <= 1, "na beira da tela")
+	check(PersonSkin.level_for(PoseLod.size_frac(cam, right * 30.0, 1.0, aspect), -1) == 3, "longe dela, a mínima")
+	cam.free()
+
+
+## Quem espera a vez de ser montado não refaz a conta da pessoa em todo quadro (com a câmera no meio da praça isso custava metade do FPS).
+func test_who_waits_for_a_turn_does_not_work_every_frame() -> void:
+	var actor := _actor()
+	PersonSkin._building = actor.skin # a vez é de outro
+	actor.skin.due = true
+	var before := Time.get_ticks_usec()
+	for i in 200:
+		actor.skin.refit(1)
+	var spent := (Time.get_ticks_usec() - before) / 200.0
+	PersonSkin._building = null
+	check(actor.skin.due and spent < 12.0, "esperar custa quase nada (%.1f us por pessoa e quadro)" % spent)
+	actor.free()
+
+
+class HookSpy extends Rig:
+	var node: Node3D
+	var held := false
+	func attach(_instance: RID) -> void:
+		held = node.is_inside_tree() # antes disso a própria malha solta os ossos ao entrar
+
+
+## Quem muda de lugar na árvore (o morto, quem entra em casa) continua preso aos ossos, em vez de voltar à pose do molde.
+func test_the_bones_hold_when_the_person_changes_parent() -> void:
+	var actor := _actor()
+	var spy := HookSpy.new()
+	spy.node = actor.skin.fig.mesh_node
+	var before = actor.skin.fig.rig
+	actor.skin.fig.rig = spy
+	var other := Node3D.new()
+	tree.root.add_child(other)
+	actor.reparent(other)
+	check(spy.held, "presa depois de a malha entrar na árvore")
+	actor.skin.fig.rig = before
+	other.free()
+
+
 ## A forma de poder inteira, do dado, no corpo que se vê: tamanho, pele, cabelo, olhos, roupa, luz, peças e a energia da troca.
 func test_a_power_form_shows_on_the_new_body() -> void:
 	var form: Dictionary = Presentation.parse({"forms": [FORM]}).forms["forma-do-teste"]

@@ -53,6 +53,9 @@ func dress(data: Dictionary, p_level := 0) -> void:
 func wear(built: Dictionary) -> void:
 	if mesh_node == null:
 		mesh_node = MeshInstance3D.new()
+		# ao entrar na árvore a malha solta os ossos (não tem um Skeleton3D): prende de novo depois disso, senão quem muda de pai (o morto, quem
+		# entra em casa) volta à pose do molde, em pé de braços abertos
+		mesh_node.tree_entered.connect(func(): rig.attach(mesh_node.get_instance()))
 		add_child(mesh_node)
 	mesh_node.mesh = built.mesh
 	var tall: float = form.size.tall
@@ -80,9 +83,7 @@ func paint(from: Dictionary) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_ENTER_TREE and mesh_node != null:
-		rig.attach(mesh_node.get_instance())
-	elif what == NOTIFICATION_PREDELETE:
+	if what == NOTIFICATION_PREDELETE:
 		rig.free_skeleton()
 
 

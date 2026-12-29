@@ -93,28 +93,39 @@ func test_the_far_hand_is_closed() -> void:
 
 
 func test_the_belt_touches_the_cloth() -> void:
-	for data in [{"age": 30}, {"age": 30, "body": {"fat": 0.95, "fat_belly": 0.95}}, {"sex": "Female", "age": 35, "body": {"fat": 0.1}}, {"sex": "Female", "age": 70, "body": {"fat": 0.8, "fat_hips": 0.9}}]:
+	for data in [{"age": 30}, {"age": 30, "body": {"fat": 0.95, "fat_belly": 0.95}}, {"sex": "Female", "age": 35, "body": {"fat": 0.1}}, {"age": 30, "body": {"frame": 0.9, "fat": 0.6}}, {"age": 30, "body": {"frame": 0.1, "fat": 0.05, "muscle_trunk": 0.8}}, {"sex": "Female", "age": 70, "body": {"fat": 0.8, "fat_hips": 0.9}}]:
 		for level in 2:
 			var b: Dictionary = _built(data, level).body
 			var belt := _used(b, LEATHER).filter(func(v): return b.p[v].y > 0.95 and b.p[v].y < 1.2)
 			check(belt.size() > 20, "o cinto está lá")
-			var gap := 0.0; var sunk := 0.0; var y := 0.0
+			var gaps := []; var sunk := 0.0; var y := 0.0
 			for v in belt:
 				y += b.p[v].y / belt.size()
+			var faces := [] # onde o pano cruza a altura do cinto, também no meio dos triângulos grandes da malha de longe
+			for ix in b.tris:
+				for t in range(0, ix.size(), 3):
+					if _part(b, ix[t]) == TOP:
+						for e in 3:
+							var u: Vector3 = b.p[ix[t + e]]; var v: Vector3 = b.p[ix[t + (e + 1) % 3]]
+							if (u.y < y) != (v.y < y):
+								var x := u.lerp(v, (y - u.y) / (v.y - u.y))
+								if Vector2(x.x, x.z + 0.012).length() < 0.29:
+									faces.append(Vector2(x.x, x.z + 0.012))
 			for k in 24: # em cada direção, o lado de dentro da tira contra o pano
 				var way := Vector2.from_angle(k * TAU / 24.0)
 				var near := 0.0; var inner := INF; var outer := 0.0
-				for q in b.p.size():
-					var w := Vector2(b.p[q].x, b.p[q].z + 0.012)
-					if absf(b.p[q].y - y) > 0.026 or w.length() > 0.29 or absf(way.angle_to(w)) > 0.10:
-						continue
-					if _part(b, q) == TOP:
-						near = maxf(near, w.length())
-					elif _part(b, q) == LEATHER:
+				for v in belt:
+					var w := Vector2(b.p[v].x, b.p[v].z + 0.012)
+					if absf(way.angle_to(w)) < 0.12:
 						inner = minf(inner, w.length()); outer = maxf(outer, w.length())
+				for w in faces:
+					if absf(way.angle_to(w)) < 0.05:
+						near = maxf(near, w.length())
 				if near > 0.0 and inner < INF:
-					gap = maxf(gap, inner - near); sunk = maxf(sunk, near - outer)
-			check(gap < 0.010, "o cinto encosta na roupa (nível %d, %s: %.1f cm)" % [level, data, gap * 100.0])
+					gaps.append(inner - near); sunk = maxf(sunk, near - outer)
+			gaps.sort()
+			check(gaps.size() >= 5 and absf(gaps[gaps.size() / 2]) < 0.007, "o cinto encosta na roupa (nível %d, %s: %.1f cm)" % [level, data, gaps[gaps.size() / 2] * 100.0])
+			check(gaps[-1] < 0.024, "e só passa por cima do fundo de uma dobra (nível %d, %s: %.1f cm)" % [level, data, gaps[-1] * 100.0])
 			check(sunk < 0.006, "e não some dentro dela (nível %d, %s: %.1f cm)" % [level, data, sunk * 100.0])
 
 
