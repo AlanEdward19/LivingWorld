@@ -90,6 +90,17 @@ func test_furniture_and_floors_have_relief_that_the_options_turn_off() -> void:
 	check(floor_material.normal_enabled, "e volta")
 
 
+func test_the_relief_stays_in_the_foreground_until_the_high_level() -> void:
+	Levels.restore({})
+	var material := ShaderMaterial.new()
+	Detail.use(material)
+	eq(material.get_shader_parameter("detail_reach"), Detail.NEAR, "no padrão, só o primeiro plano")
+	Levels.put("surface", 2)
+	Detail.use(material)
+	eq(material.get_shader_parameter("detail_reach"), 1.0, "no Alto, até onde se vê")
+	Levels.restore({})
+
+
 func test_far_away_no_surface_reads_the_texture() -> void:
 	for code: String in [preload("res://Scenes/render/solid_material.gd").shader().code, preload("res://Scenes/render/terrain_surface.gd").SHADER]:
 		check(code.contains("detail_seen(") and code.contains("if (seen > 0.0)"), "de longe a textura não é lida")

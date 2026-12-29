@@ -70,7 +70,7 @@ void fragment() {
 	SPECULAR = 0.35;
 	vec3 far_x = dFdx(wpos);
 	vec3 far_y = dFdy(wpos);
-	if (detail_on > 0.5) {
+	if (detail_on > 0.5 && (lw_wet > 0.0 || detail_seen(far_x, far_y, SCALES[int(SNOW_LAYER)]) > 0.0)) { // além do alcance da camada mais larga nada se vê: nem a conta se faz
 		// o tipo de chão sai da própria cor do motor: verde é capim, cinza (ou encosta em pé) é rocha, claro é areia (só no plano: ondinha de areia não para em barranco), o resto é terra
 		float v = max(COLOR.r, max(COLOR.g, COLOR.b));
 		float s = (v - min(COLOR.r, min(COLOR.g, COLOR.b))) / max(v, 0.01);
@@ -93,7 +93,7 @@ void fragment() {
 		float first = covered > 0.5 ? SNOW_LAYER : grass > 0.5 ? GRASS_LAYER : bare;
 		float scale = SCALES[int(first)];
 		float seen = detail_seen(far_x, far_y, scale);
-		vec4 d = vec4(0.5, 0.5, 0.5, ROUGHS[int(first)]);
+		vec4 d = vec4(0.5, 0.5, 0.5, 0.95);
 		vec2 dx = steep ? vec2(east ? far_x.z : far_x.x, -far_x.y) : far_x.xz;
 		vec2 dy = steep ? vec2(east ? far_y.z : far_y.x, -far_y.y) : far_y.xz;
 		if (seen > 0.0) {
@@ -111,7 +111,7 @@ void fragment() {
 			float other = grass > 0.5 ? bare : GRASS_LAYER;
 			d = mix(d, textureGrad(detail, vec3(at * SCALES[int(other)], other), dx * SCALES[int(other)], dy * SCALES[int(other)]), blend);
 		}
-		d = calm(d, seen, ROUGHS[int(first)]);
+		d = calm(d, seen, 0.95);
 		float keep = 0.35 + 0.65 * land; // o leito molhado é mais liso
 		vec2 slope = (d.rg * 2.0 - 1.0) * keep;
 		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(face + side * slope.x - rise * slope.y), 0.0)).xyz);

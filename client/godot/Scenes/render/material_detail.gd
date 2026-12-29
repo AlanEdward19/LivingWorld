@@ -27,11 +27,13 @@ const SEED := 1320
 const SCALES: Array[float] = [0.9, 1.05, 1.15, 0.6, 1.15, 1.6, 0.8, 0.8, 0.6, 0.9, 1.4, 3.0, 0.6, 0.35, 1.3, 1.0]
 ## O quanto a altura inclina a normal de cada camada.
 const DEPTHS: Array[float] = [0.3, 0.55, 0.45, 0.3, 0.8, 0.7, 0.6, 0.55, 0.7, 0.7, 0.3, 0.6, 0.35, 0.3, 0.45, 0.8]
+const NEAR := 0.4 ## no padrão o relevo fica no primeiro plano (uns 10 m); além dele ninguém lê textura (#1320: 0,18 ms na rua inteira)
 const WET := &"lw_wet"
 const SNOW_NOW := &"lw_snow"
 
 const CHUNK := """
 uniform sampler2DArray detail : filter_linear_mipmap, repeat_enable;
+uniform float detail_reach = 1.0; // até onde o relevo vai: 1 no nível Alto, NEAR no de perto
 uniform float detail_on = 0.0; // 0 até a textura ficar pronta (ou desligado nas Opções)
 global uniform float lw_wet; // 0 seco, 1 chão e paredes molhados (o tempo do motor)
 global uniform float lw_snow; // 0..1, a neve que o motor diz no chão
@@ -41,7 +43,7 @@ const float GRAIN = 5.3; // o grão da pedra vista de perto, em voltas a mais qu
 // quanto do detalhe se vê com `spread` voltas da textura por ponto da tela: cheio até um ponto por ponto, nada a partir de quatro. Quem
 // recebe 0 não lê a textura: na cidade vista de cima o relevo não custa nada
 float detail_seen(vec3 per_x, vec3 per_y, float scale) {
-	return 1.0 - smoothstep(0.007, 0.032, max(length(per_x), length(per_y)) * scale);
+	return 1.0 - smoothstep(0.007, 0.032, max(length(per_x), length(per_y)) * scale / detail_reach);
 }
 vec4 calm(vec4 d, float seen, float rough) {
 	return mix(vec4(0.5, 0.5, 0.5, rough), d, seen);
@@ -80,6 +82,7 @@ static func use(material: ShaderMaterial) -> void:
 
 static func _give(material: ShaderMaterial) -> void:
 	material.set_shader_parameter("detail", _array if _array != null else _flat())
+	material.set_shader_parameter("detail_reach", 1.0 if Levels.of("surface") > 1 else NEAR)
 	material.set_shader_parameter("detail_on", 1.0 if _array != null and Levels.on("surface") else 0.0)
 
 
