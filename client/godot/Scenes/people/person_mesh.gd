@@ -302,7 +302,7 @@ static func _wraps(form: Dictionary, j: PackedVector3Array, name: String) -> Arr
 		var sh: Vector3 = j[Mold.bones.find("armL")]; sh.x *= sign
 		var dir := Vector3(sin(ARM) * sign, -cos(ARM), 0)
 		var lost := _lost(form, "arm", sign)
-		if name == "arms" and lost < minf(form.sleeve, {"tee": 0.66, "smock": 1.40}.get(form.top, 2.0)): # o coto coberto; sob a manga é ela que o cobre
+		if name == "arms" and lost != INF and lost > minf(form.sleeve, {"tee": 0.66, "smock": 1.40}.get(form.top, 2.0)): # o coto coberto; sob a manga é ela que o cobre
 			var stop := UPPER * lost if lost <= 1.0 else UPPER + FORE * (lost - 1.0)
 			out.append({"base": sh, "along": dir, "from": stop - 0.105, "to": stop + 0.010, "shut": true})
 		for w in form.wounds:

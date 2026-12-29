@@ -103,6 +103,16 @@ func test_strangers_do_not_share_a_face() -> void:
 			check(apart >= 5, "%d e %d só diferem em %d traços" % [a, b, apart])
 
 
+## O coto à mostra leva faixa; dentro da manga é o pano que o cobre, sem faixa furando por baixo.
+func test_the_stump_is_covered_once() -> void:
+	for case in [[0.55, 2.0, false], [1.45, 0.75, true], [1.45, 2.0, false]]:
+		var form: Dictionary = Form.of({"sex": "Male", "age": 30, "wear": {"top": "tunic", "sleeve": case[1]}, "missing": [{"limb": "arm", "side": "R", "level": case[0]}]})
+		var linen := false
+		for c: Color in Mesh_.build(form, 0).body.c:
+			linen = linen or is_equal_approx(c.r, Mesh_.LINEN)
+		check(linen == case[2], "coto em %.2f, manga %.2f: faixa %s" % [case[0], case[1], linen])
+
+
 ## A malha média aparece a dois passos da câmera: os dedos ainda fecham no cabo.
 func test_the_middle_mesh_still_has_fingers() -> void:
 	var form: Dictionary = Form.of({"sex": "Male", "age": 30})
