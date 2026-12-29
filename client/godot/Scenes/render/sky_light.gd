@@ -9,6 +9,7 @@ const Levels := preload("res://Scenes/render/visual_levels.gd")
 const STEP := 0.03 ## diferença de cor (0..1) abaixo da qual o céu de luz fica como está
 const SHARE := 0.45 ## quanto da luz ambiente do dia vem do céu; o resto segue a cor única
 const EASE_SECONDS := 1.6 ## a troca de paleta
+const EASE_STEP := 0.1 ## de quanto em quanto a curva se refaz na troca: a conta dela por quadro pesava na rua ao fim da tarde
 const WIDTH := 128 ## pontos da curva; com 16 a borda da textura apagava o que tinha menos de 8/255
 const BOUNCE := 3.0 ## o chão ao sol devolve luz para o que está de pé na sombra (rosto, parede)…
 const BOUNCE_MOST := 1.2 ## …sem passar disto da luz do céu: a neve não acende o mundo por baixo
@@ -37,6 +38,7 @@ static var _shader: Shader
 
 var environment: Environment
 var material: ShaderMaterial
+var bakes := 0 ## testável: quantas vezes a curva foi refeita
 var rebuilds := 0 ## testável: quantas vezes o céu de luz foi refeito
 var place := "" ## "" ao ar livre, "indoors" dentro de casa, "cave" debaixo da terra
 var wet := false ## chão molhado: só ele (e a água, que tem o espelho dela) mostra o reflexo do céu; seco, a leitura não muda um tom
@@ -205,7 +207,10 @@ func aim(next: Array[Vector3]) -> void:
 func step(delta: float) -> void:
 	if _age >= EASE_SECONDS:
 		return
+	var was := floori(_age / EASE_STEP)
 	_age += delta
+	if floori(_age / EASE_STEP) == was and _age < EASE_SECONDS:
+		return
 	var t := smoothstep(0.0, 1.0, minf(_age / EASE_SECONDS, 1.0))
 	for i in _now.size():
 		_now[i] = _from[i].lerp(_want[i], t)
@@ -239,6 +244,7 @@ static func bake(p: Array[Vector3]) -> Image:
 
 
 func _draw() -> void:
+	bakes += 1
 	var image := bake(_now)
 	if _curve == null:
 		_curve = ImageTexture.create_from_image(image)

@@ -64,6 +64,11 @@ func test_the_palette_moves_slowly_and_then_rests() -> void:
 	check(light._now[1] != noon and not light.settled(), "anda")
 	light.step(5.0)
 	check(light.settled() and light._now[1].x > noon.x and light._now[1].z < noon.z, "o fim da tarde esquenta: %s -> %s" % [noon, light._now[1]])
+	parts[0].set_place("indoors")
+	var baked: int = light.bakes
+	for i in 300:
+		light.step(1.0 / 170.0)
+	check(light.settled() and light.bakes - baked <= 17, "a troca refaz a curva umas dez vezes por segundo, não a cada quadro: %d" % (light.bakes - baked))
 	parts[0].set_place("cave")
 	check(not light.settled(), "e o lugar também muda a paleta")
 	_free(parts)
