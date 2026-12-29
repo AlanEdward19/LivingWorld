@@ -149,15 +149,16 @@ public sealed partial class HearthSystem
         return quantity;
     }
 
-    /// <summary>Quem da casa tem mais moeda (empate: o menor id) e a soma de todos; nulo se ninguém tem.</summary>
-    private static Npc? Richest(WorldState world, Household household, out long total)
+    /// <summary>Quem da casa tem mais moeda (empate: o menor id) e a soma de todos; nulo se ninguém tem. Quem um jogador conduz só gasta por ordem dele, e o preso não gasta na vila: é a
+    /// conta de toda compra da casa (a lenha, a candeia, o grão do celeiro).</summary>
+    internal static Npc? Richest(WorldState world, Household household, out long total)
     {
         total = 0;
         Npc? richest = null;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)
         {
-            if (world.FindNpc(members[i]) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || npc.Wallet.Amount <= 0 || world.IsHeld(npc.Id)
+            if (world.FindNpc(members[i]) is not { IsAlive: true, ControllerId: null } npc || npc.Wallet.Amount <= 0 || world.IsHeld(npc.Id)
                 || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Child) continue;
             total += npc.Wallet.Amount;
             if (richest is null || npc.Wallet.Amount > richest.Wallet.Amount
@@ -166,6 +167,10 @@ public sealed partial class HearthSystem
         return richest;
     }
 
+    /// <summary>Dá para ir à mata hoje: sem temporal nem neve funda.</summary>
+    internal static bool WoodsOpen(WorldState world, CellCoord cell) =>
+        WeatherNow.RowAt(world, cell) is not { } row || !row.Storm && row.SnowMm < world.ClimateRules.Weather!.CartStopSnowCm;
+
     /// <summary>Sem lenha nem com que comprar: alguém da casa passa o dia na mata comum. Quem não tem emprego vai primeiro; sem ele, quem
     /// trabalha perde o dia quando a lenha acabou de todo. Custa o dia e fome; com a mata vazia, neve funda ou temporal, não há o que catar.</summary>
     private static long Gather(WorldState world, TickContext ctx, HearthRules rules, HearthLedger ledger, Household household, HouseHearth house, in HouseView view, long day)
@@ -173,7 +178,7 @@ public sealed partial class HearthSystem
         if (rules.GatherUnitsPerDay <= 0) return 0;
         var who = view.Idle ?? (household.Stock.GetValueOrDefault(new ResourceType(rules.FuelResourceId)) == 0 ? view.Worker : null);
         if (who is null || who.HungerAt(ctx.CurrentTick) <= rules.GatherHunger) return 0;
-        if (WeatherNow.RowAt(world, household.Location) is { } row && (row.Storm || row.SnowMm >= world.ClimateRules.Weather!.CartStopSnowCm)) return 0;
+        if (!WoodsOpen(world, household.Location)) return 0;
         long got = HearthSetup.TakeFromWoods(world, rules, ledger, household.City, rules.GatherUnitsPerDay);
         if (got <= 0) return 0;
         var fuel = new ResourceType(rules.FuelResourceId);

@@ -9,6 +9,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Ecology;
+using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Wildlife;
@@ -17,11 +18,15 @@ namespace LivingWorld.Simulation.Wildlife;
 /// da validade se perde. A casa com a despensa curta manda à caça quem não tem emprego e, com fome, quem tem: custa o dia, fome e risco. O
 /// que pega sai da fauna. Com a caça do senhor, o medo da corte segura parte e o couteiro às vezes pega (AD-150).</summary>
 [LivingCapability("GAME_HUNTING", Events = [WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident], Consumers = ["household.food", "map.fauna"])]
+[RunsAfter(typeof(LivingWorld.Simulation.Hearth.HearthSystem))] // #1338: quem a casa mandou à lenha hoje não caça
 public sealed class HuntingSystem : ISimulationSystem
 {
     public const string SystemName = "wildlife-hunting";
     public string Name => SystemName;
     public TickFrequency Frequency => TickFrequency.Daily;
+
+    /// <summary>A causa registrada de quem não volta da mata.</summary>
+    internal const string DeathCause = "caca";
 
     /// <summary>Hora em que a caçada do dia começa.</summary>
     private const int StartHour = 8;
@@ -35,6 +40,7 @@ public sealed class HuntingSystem : ISimulationSystem
         ledger.Out.Clear();
         ledger.OutDay = ctx.CurrentTick / world.Calendar.HoursPerDay;
         List<Animal>? game = null;
+        List<Npc>? lost = null;
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         foreach (var household in world.Households)
         {
@@ -43,15 +49,17 @@ public sealed class HuntingSystem : ISimulationSystem
                 / (double)household.Members.Count;
             if (days >= rules.Hunting.IdleBelowDays) continue;
             game ??= Game(world, rules);
-            if (game.Count == 0) return;
+            if (game.Count == 0) break;
             if (Hunter(world, rules.Hunting, household, days < rules.Hunting.HungryBelowDays) is not { } hunter) continue;
             if (!Climate.WeatherNow.OutdoorWorkable(world, household.Location)) continue;
             double will = (1 - days / rules.Hunting.IdleBelowDays) * Math.Min(1, game.Count / (double)rules.Hunting.ReferenceAnimals); // mata rala desanima
             if (rules.Hunting.Right == HuntRight.Lord && world.CrimeOn)
                 will *= 1 - rules.Hunting.FearOfCourt * Justice.CityDeterrence(world, household.City, ctx.CurrentTick);
             if (ctx.DrawFor("hunt-will", Key(hunter, ctx.CurrentTick)) >= will) continue;
-            Hunt(world, ctx, rules, ledger, household, hunter, game);
+            if (!Hunt(world, ctx, rules, ledger, household, hunter, game)) (lost ??= []).Add(hunter);
         }
+        if (lost is not null)
+            foreach (var hunter in lost) NpcDeath.Apply(world, ctx, hunter, WorldEventKind.Accident, DeathCause); // depois da volta pelas casas: a morte mexe nelas
     }
 
     private static long Key(Npc npc, long tick) => unchecked(npc.Id.Value * 1_000_003L + tick);
@@ -74,8 +82,9 @@ public sealed class HuntingSystem : ISimulationSystem
         long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
         foreach (var id in household.Members)
         {
-            if (world.FindNpc(id) is not { IsAlive: true, ControlMode: null, ControlledAction: null } npc || world.IsHeld(id) || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
+            if (world.FindNpc(id) is not { IsAlive: true, ControllerId: null, ControlledAction: null } npc || world.IsHeld(id) || npc.AgeYears(world.CurrentDate) < rules.MinAgeYears) continue;
             if (npc.Health < 50 || LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, id) || LivingWorld.Simulation.Behavior.Needs.Customs.Called(world, npc, day)) continue; // #149: hoje tem casamento ou velório
+            if (world.HearthOn && LivingWorld.Simulation.Hearth.HearthNow.GathersToday(world, npc, day)) continue; // #1338: hoje cata lenha, e o dia é um só
             // no dia de folga quem trabalha também caça: a lei inglesa de 1390 (13 Ric. II) queixa-se dos lavradores que caçam nos dias santos
             if (!hungry && LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) && !LivingWorld.Simulation.Behavior.Needs.SocialDays.FreeToday(world, npc, day)) continue;
             if (world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Elder) continue;
@@ -86,7 +95,8 @@ public sealed class HuntingSystem : ISimulationSystem
         int Rank(Npc npc) => (LivingWorld.Simulation.Economy.Labor.Daily.DayWork.HasWork(world, npc) ? 0 : 1000) + npc.Health;
     }
 
-    private static void Hunt(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, List<Animal> game)
+    /// <summary>Um dia de caça; falso se o caçador não volta dela.</summary>
+    private static bool Hunt(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, List<Animal> game)
     {
         var hunting = rules.Hunting;
         long tick = ctx.CurrentTick;
@@ -110,8 +120,8 @@ public sealed class HuntingSystem : ISimulationSystem
             if (weights[i] > 0) total += weights[i] *= FaunaLifecycleSystem.InTheOpen(near[game[i].Species], bodies[game[i].Species].Shelter);
 
         var rng = ctx.OneShot($"hunt-{hunter.Id.Value}-{tick}");
-        Danger(world, ctx, rules, ledger, household, hunter, rng);
-        if (total <= 0) return;
+        if (!Danger(world, ctx, rules, ledger, household, hunter, rng)) return false;
+        if (total <= 0) return true;
         double perHour = Math.Min(0.5, hunting.CatchPerHour * total / hunting.ReferenceAnimals);
         double miss = 1;
         for (int hour = 0; hour < hunting.HoursPerHunt; hour++) miss *= 1 - perHour;
@@ -135,9 +145,10 @@ public sealed class HuntingSystem : ISimulationSystem
             if (units > 0) Store(world, hunting, ledger, household, units);
         }
 
-        if (hunting.Right != HuntRight.Lord || !world.CrimeOn || rng.NextDouble() >= hunting.WardenPerHunt) return;
+        if (hunting.Right != HuntRight.Lord || !world.CrimeOn || rng.NextDouble() >= hunting.WardenPerHunt) return true;
         long price = Math.Max(1, world.EconomyRules.PriceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId, 1)); // AD-191: preço de costume
         if (Justice.CaughtPoaching(world, ctx, hunter, Math.Max(1, units) * price)) ledger.Poachings++;
+        return true;
     }
 
     /// <summary>Quanto um animal conta para o encontro: 1 o adulto que não percebe; mais o filhote; menos o que está acordado (percebe e foge) ou
@@ -154,18 +165,20 @@ public sealed class HuntingSystem : ISimulationSystem
 
     private static long RoundByChance(double value, Domain.Shared.WorldRng rng) => (long)value + (rng.NextDouble() < value - Math.Floor(value) ? 1 : 0);
 
-    /// <summary>O mato fere: queda, machado, corda, e o bicho que ataca se há um perto.</summary>
-    private static void Danger(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, Domain.Shared.WorldRng rng)
+    /// <summary>O mato fere: queda, machado, corda, e o bicho que ataca se há um perto. Uma parte dos acidentes mata (#1338); falso se foi este.</summary>
+    private static bool Danger(WorldState world, TickContext ctx, WildlifeRules rules, WildLedger ledger, Household household, Npc hunter, Domain.Shared.WorldRng rng)
     {
         double risk = rules.Hunting.AccidentPerHunt;
         var bodies = AnimalBody.Bodies(rules);
         foreach (var animal in world.Fauna)
             if (animal.IsAlive && bodies.TryGetValue(animal.Species, out var body) && body.DangerPerHunt > 0
                 && FaunaLifecycleSystem.Chebyshev(animal.Position, household.Location) <= rules.Hunting.RangeCells) risk += body.DangerPerHunt;
-        if (rng.NextDouble() >= risk) return;
+        if (rng.NextDouble() >= risk) return true;
         ledger.Accidents++;
-        hunter.SetHealth(Math.Max(1, hunter.Health - rules.Hunting.AccidentHarm));
+        if (rng.NextDouble() < rules.Hunting.AccidentFatalShare || hunter.Health <= rules.Hunting.AccidentHarm) return false;
+        hunter.SetHealth(hunter.Health - rules.Hunting.AccidentHarm);
         ctx.LogEvent(WorldEventKind.HuntingAccident, $"{hunter.Id.Value}|{rules.Hunting.AccidentHarm}", sourceSystem: SystemName);
+        return true;
     }
 
     // ---------- a carne

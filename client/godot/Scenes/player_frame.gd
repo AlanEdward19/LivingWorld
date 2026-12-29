@@ -314,7 +314,7 @@ func _init() -> void:
 	away_skip.add_theme_font_size_override("font_size", 16)
 	away_skip.pressed.connect(func(): skip_requested.emit())
 	away_box.add_child(away_skip)
-	busy_panel = PanelContainer.new() # #241: "Cortando lenha — 40%" e a barra, acima do cartão; só enquanto o motor diz que o corpo está ocupado
+	busy_panel = PanelContainer.new() # #241: "Cortando madeira — 40%" e a barra, acima do cartão; só enquanto o motor diz que o corpo está ocupado
 	busy_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.72), 8))
 	busy_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	busy_panel.offset_left = EDGE
@@ -971,7 +971,7 @@ static func queue_text(list: Array) -> String:
 	return "Fila: " + " · ".join(parts) + "\n(Shift+%s tira da fila)" % ("1" if list.size() == 1 else "1–%d" % list.size()) # #543: um item, "Shift+1" (não "1–1")
 
 
-## #241: a ação em andamento ("Cortando lenha — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
+## #241: a ação em andamento ("Cortando madeira — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
 func set_busy(text: String, fraction: float) -> void:
 	busy_panel.visible = text != ""
 	var doing := text.get_slice(" — ", 0).trim_suffix("…") if text != "" else "" # #246: o cartão diz o que faz, não "Parado" com a barra acima; #268: nem quando o motor leva o corpo ("Indo: Escritório")

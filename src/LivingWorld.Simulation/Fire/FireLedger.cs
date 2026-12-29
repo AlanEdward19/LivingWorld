@@ -55,13 +55,16 @@ public sealed class FireDamage
     public int Pm { get; set; }
 }
 
-/// <summary>#210: a família que o fogo tirou de casa e espera a volta: o dono do imóvel se ela morava de aluguel (0 = a casa era dela) e as
+/// <summary>#210: a família que o fogo tirou de casa e espera a volta: o dono do imóvel se a casa não era dela e as
 /// contas da casa, paradas desde <see cref="SinceMs"/>.</summary>
 public sealed class FireDisplaced
 {
     public long Household { get; set; }
     public long Building { get; set; }
-    public long Landlord { get; set; }
+    /// <summary>#1338: de quem é a casa: a pessoa (qualquer id, o 0 inclusive), <see cref="LivingWorld.Simulation.Economy.Tenure.HomeTitle.Commune"/>, ou nulo se é da própria família.</summary>
+    public long? Landlord { get; set; }
+    /// <summary>O aluguel era conta do livro das carreiras: volta a correr com a casa de pé. O do registro das posses (#171) se refaz sozinho.</summary>
+    public bool Leased { get; set; }
     public long SinceMs { get; set; }
     public List<LivingWorld.Simulation.Careers.BillState> Bills { get; set; } = [];
 }

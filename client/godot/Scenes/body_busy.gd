@@ -7,9 +7,10 @@ extends RefCounted
 const POSE_GESTURE := {"work": "work", "eat": "eat", "sleep": "rest", "socialize": "talk", "idle": "rest", "buy": "give", "power": "reach",
 	"talk": "talk", "hug": "hug", "kiss": "kiss", "laugh": "laugh", "argue": "argue", "plead": "plead"} ## #259: os gestos da interação social (o nome vem do catálogo; o que o cliente não conhece cai em "talk")
 
-## ação do motor -> o que o corpo está fazendo ("Cortando lenha") e o gesto em laço do rig procedural (`npc_actor.GESTURES`)
+## ação do motor -> o que o corpo está fazendo ("Cortando madeira") e o gesto em laço do rig procedural (`npc_actor.GESTURES`)
 const ACTIONS := {
-	"gather": {"doing": "Cortando lenha", "gesture": "chop", "stopped": "Parou de cortar lenha."},
+	"gather": {"doing": "Cortando madeira", "gesture": "chop", "stopped": "Parou de cortar madeira."},
+	"firewood": {"doing": "Catando lenha", "gesture": "reach", "stopped": "Parou de catar lenha."}, ## #1338: a lenha do fogo de casa
 	"work": {"doing": "Trabalhando", "gesture": "work", "stopped": "Parou de trabalhar."},
 	"drink": {"doing": "Bebendo", "gesture": "drink", "stopped": "Parou de beber."},
 	"sleep": {"doing": "Dormindo", "gesture": "rest", "stopped": "Parou de dormir."},
@@ -173,7 +174,7 @@ static func stopped(kind: String) -> String:
 	return String(ACTIONS.get(kind, {}).get("stopped", "Parou."))
 
 
-## "Cortando lenha — 40% · tempo acelerado": a linha da barra. Sem acelerar (mais de um jogador, ou ação curta), diz o que falta em
+## "Cortando madeira — 40% · tempo acelerado": a linha da barra. Sem acelerar (mais de um jogador, ou ação curta), diz o que falta em
 ## horas e minutos de mundo ("· faltam 4 h 12 min"), para o jogador saber quanto vai demorar.
 func name_now() -> String:
 	if (action in ["use", "social"] or action in BODY_LABELED) and label != "":

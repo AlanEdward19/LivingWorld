@@ -56,6 +56,16 @@ public static class SocialOuting
             ? seen.AloneSinceMs + rules.AloneGiveUpMin * 60_000L : null;
     }
 
+    /// <summary>#1338: quando olha em volta de novo quem está com gente no largo, ou no fim do passeio, e não tem outro despertar marcado: na metade da espera do dado, para que a partida da
+    /// companhia mais a desistência caibam numa espera e meia. Nulo fora de lá, em casa, no turno, e no mundo sem o catálogo <c>Social</c>. Só lê.</summary>
+    internal static long? LookAgainMs(WorldState world, Npc npc, long nowMs)
+    {
+        if (world.ObjectCatalog?.Social?.Rules.Outing is not { } rules || npc.CurrentAction is not (LivingWorld.Domain.Behavior.ActionType.Idle or LivingWorld.Domain.Behavior.ActionType.Socialize)) return null;
+        var here = npc.CurrentLocation;
+        if (world.FindCity(npc.City)?.Location != here && !WentOutTo(npc, here) || AtHomeIn(world, npc, here)) return null;
+        return nowMs + rules.AloneGiveUpMin * 60_000L / 2;
+    }
+
     /// <summary>#297 (AD-327): a célula é o destino da saída de folga ou da ida atrás de companhia que a trouxe (o intento <c>Socialize</c> guarda "x,y" na saída): o passeio curto (#242) que para
     /// numa célula qualquer também é sair para ver gente, e quem chega lá e não vê ninguém não fica o bloco inteiro parado (Dona Lúcia, 155 min ao lado do largo na semente 277). Com o catálogo
     /// <c>Social</c> (o sandbox) e, #441 (AD-350), na vila de código (#398) por <c>StreetRules.SightAtOutingDestination</c>.</summary>

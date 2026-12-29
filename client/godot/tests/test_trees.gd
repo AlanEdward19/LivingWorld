@@ -225,7 +225,7 @@ func test_plus_one_wood_shows_the_moment_a_unit_reaches_the_hands() -> void:
 func test_the_bar_says_how_many_units_are_out() -> void:
 	var busy := BodyBusy.new()
 	busy.note_pose({"busy": {"action": "gather", "untilMs": 1000000, "totalMs": 500000, "remainingMs": 300000, "units": 5, "done": 2}}, 0.0, 1.0)
-	eq(busy.text(0.0), "Cortando lenha — 40% · 2 de 5 · faltam 5 min", "40% de 5 unidades: duas já saíram")
+	eq(busy.text(0.0), "Cortando madeira — 40% · 2 de 5 · faltam 5 min", "40% de 5 unidades: duas já saíram")
 	busy.note_pose({"busy": {"action": "work", "untilMs": 1000000, "totalMs": 500000, "remainingMs": 300000}}, 0.0, 1.0)
 	check(String(busy.text(0.0)).find(" de ") < 0, "ação sem unidades não fala em unidades")
 
@@ -293,13 +293,13 @@ func test_the_prompt_follows_the_camera_between_a_tree_and_a_person_next_to_it()
 	var offers := [_offer("person", 77, 10.0, 8.0, ["talk"], {"label": "Caio"}),
 		_offer("nature", 1, 11.0, 10.3, ["gather"], {"fx": 11.0, "fy": 10.3, "resources": [{"resourceId": 3, "quantity": 4, "price": 0}]})]
 	hud.set_reach_hint(offers)
-	check(String(hud.reach_hint.text).find("Cortar lenha") >= 0, "olhando a árvore, a dica é cortar lenha: %s" % hud.reach_hint.text)
+	check(String(hud.reach_hint.text).find("Cortar madeira") >= 0, "olhando a árvore, a dica é cortar madeira: %s" % hud.reach_hint.text)
 	look[0] = Vector2(0, -1) # a câmera gira para a pessoa
 	hud._refresh_reach_hint(0.016)
 	check(String(hud.reach_hint.text).find("Conversar") >= 0, "girou para a pessoa: a dica muda sem nova leitura do motor: %s" % hud.reach_hint.text)
 	look[0] = Vector2(1, 0)
 	hud._refresh_reach_hint(0.016)
-	check(String(hud.reach_hint.text).find("Cortar lenha") >= 0, "e volta à árvore: %s" % hud.reach_hint.text)
+	check(String(hud.reach_hint.text).find("Cortar madeira") >= 0, "e volta à árvore: %s" % hud.reach_hint.text)
 	made[0].frame.queue_free()
 	made[0].queue_free()
 

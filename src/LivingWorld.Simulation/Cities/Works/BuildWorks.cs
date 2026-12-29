@@ -136,7 +136,7 @@ public static class BuildWorks
         if (work.Kind == BuildKind.Repair && (work.Household == BuildWork.CityPays || world.FindBuilding(new BuildingId(work.Building)) is null))
             return world.FindBuilding(new BuildingId(work.Building)) is null; // a cidade é dona; sem prédio não há o que reparar
         if (work.Kind == BuildKind.Workshop) return world.FindNpc(new NpcId(work.Owner)) is not { IsAlive: true };
-        if (work.ByCity) return false; // #194: a cidade encomenda
+        if (work.ByCity || work is { Kind: BuildKind.House, Household: BuildWork.CityPays }) return false; // #194: a cidade encomenda; #1338: a casa da comuna que o fogo levou
         if (MovedAway(world, work)) return true;
         return world.FindHousehold(new HouseholdId(work.Household)) is not { } home
             || !CanOrder(world, home, elders: work.Kind == BuildKind.Repair || world.FindNpc(new NpcId(work.Owner)) is { PlayerCharacterOf: not null } or { ControllerId: not null }); // #1065: o idoso que um jogador conduz também encomenda
@@ -570,7 +570,7 @@ public static class BuildWorks
 
     /// <summary>#210: a casa que o fogo levou volta a ser canteiro no mesmo lote (a mesma planta e o mesmo dono): as horas são as da casa na
     /// parte que queimou mais o dano que ela já tinha (vento, golpe), e o material, o mutirão e o fim são os de toda obra.</summary>
-    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, Household household, int burntPm, long cause)
+    internal static BuildWork Rebuild(WorldState world, TickContext ctx, City city, Building ruin, (long Household, long Owner) payer, int burntPm, long cause)
     {
         foreach (var repair in world.Ground!.Builds.Where(w => w.Building == ruin.Id.Value).ToList()) Abandon(world, ctx, repair, "fogo"); // ADR-0073: o reparo aberto não vale mais: a casa inteira se refaz
         long lostPm = Math.Min(1000, burntPm + ruin.DamagePm);
@@ -578,8 +578,8 @@ public static class BuildWorks
         ruin.UnderWork = world.Ground!.NextWorkId++;
         Building.TouchLayoutVersion();
         long hours = Math.Max(1, world.StreetRules.HouseHours * lostPm / 1000);
-        return OpenOn(world, ctx, city, BuildKind.House, ruin, ruin.Position!.Value, ruin.CroftCells ?? 0, household.Id.Value, household.Head.Value, hours, 0,
-            $"{household.Id.Value}|{hours}|0|0", cause);
+        return OpenOn(world, ctx, city, BuildKind.House, ruin, ruin.Position!.Value, ruin.CroftCells ?? 0, payer.Household, payer.Owner, hours, 0,
+            $"{payer.Household}|{hours}|0|0", cause);
     }
 
     private static BuildWork OpenOn(WorldState world, TickContext ctx, City city, BuildKind kind, Building canteiro, CellCoord position, int croft,

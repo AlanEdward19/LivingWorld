@@ -1437,7 +1437,7 @@ public sealed class Npc
         TouchCanonical();
     }
 
-    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar lenha...). Nula enquanto nunca houve; vencida (agora ≥
+    /// <summary>#241: a tarefa em curso que ocupa o corpo do jogador (cortar madeira...). Nula enquanto nunca houve; vencida (agora ≥
     /// <c>UntilMs</c>) vale como livre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BodyTask? BodyTask { get; private set; }

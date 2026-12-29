@@ -33,7 +33,7 @@ internal static class HousePricing
             if (title.City != city.Value || world.FindBuilding(new BuildingId(title.Building)) is not { UnderWork: null } house) continue;
             houses++;
             int count = tenants.GetValueOrDefault(house.Id);
-            if (count == 0) vacant++;
+            if (count == 0) vacant += LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, title.Building) ? 0 : 1; // #1338: a casa em chamas ou em ruína não está à disposição de ninguém
             else seeking += Math.Max(0, count - DwellingCapacity.Of(world, house));
         }
         return Math.Clamp(1 + rules.DemandSensitivity * (seeking - vacant) / Math.Max(1.0, houses), rules.MinDemand, rules.MaxDemand);

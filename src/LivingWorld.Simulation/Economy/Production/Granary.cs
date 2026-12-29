@@ -1,9 +1,6 @@
 using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
-using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Body;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Core;
@@ -108,12 +105,12 @@ public static class Granary
             if (home.City != farm.City || home.Members.Count == 0) continue;
             long room = (long)(home.Members.Count * perDay * rules.HomeStoreDays) - home.Stock.GetValueOrDefault(food);
             if (room <= 0) continue;
-            var buyer = Purse(world, home, out long coins);
+            var buyer = LivingWorld.Simulation.Hearth.HearthSystem.Richest(world, home, out long coins);
             long spare = coins - (long)Math.Ceiling(home.Members.Count * perDay * rules.HomeCushionDays * price);
             long units = Math.Min(Math.Min(room, surplus - sold), spare / price);
             if (buyer is null || units <= 0) continue;
             long due = units * price, left = due;
-            for (var payer = buyer; payer is not null && left > 0; payer = Purse(world, home, out _))
+            for (var payer = buyer; payer is not null && left > 0; payer = LivingWorld.Simulation.Hearth.HearthSystem.Richest(world, home, out _))
             {
                 long part = Math.Min(left, payer.Wallet.Amount);
                 payer.TryDebitWallet(new Money(part));
@@ -125,21 +122,5 @@ public static class Granary
             sold += units;
         }
         return sold;
-    }
-
-    /// <summary>Quem da casa tem mais moeda (empate: o menor id) e a soma de todos. O corpo do jogador não compra sozinho.</summary>
-    private static Npc? Purse(WorldState world, Household home, out long total)
-    {
-        total = 0;
-        Npc? richest = null;
-        foreach (var id in home.Members)
-        {
-            if (world.FindNpc(id) is not { IsAlive: true, ControlMode: null } npc || npc.Wallet.Amount <= 0
-                || world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child) continue;
-            total += npc.Wallet.Amount;
-            if (richest is null || npc.Wallet.Amount > richest.Wallet.Amount || (npc.Wallet.Amount == richest.Wallet.Amount && npc.Id.Value < richest.Id.Value))
-                richest = npc;
-        }
-        return richest;
     }
 }

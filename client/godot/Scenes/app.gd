@@ -1863,7 +1863,7 @@ func aim_point() -> Vector2:
 
 ## AD-197j: o golpe saiu: o braço do personagem desce (a mesma pose para quem olha de fora).
 ## #224: verbo aceito pelo motor -> gesto no corpo (o mesmo em 1ª e 3ª pessoa).
-const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
+const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "firewood": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
 	"tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
@@ -1888,7 +1888,7 @@ func _frame_scene(action: String) -> void:
 	rig.set_scene_framing(social or action.begins_with("use:"), _actor_by_id(player_hud.busy.partner) if social else null)
 
 
-## #241: a ação que ocupa o corpo (cortar lenha...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
+## #241: a ação que ocupa o corpo (cortar madeira...): o gesto da ação em laço enquanto o motor diz que dura; "" (acabou ou parou) o solta.
 func _on_player_busy(action: String, seconds: float) -> void:
 	var node = player_actor()
 	if node == null:

@@ -298,13 +298,74 @@ public sealed class WildlifeTests
     [Fact]
     public void The_hunt_can_wound_the_hunter()
     {
-        var world = Village(Sure with { Hunting = Sure.Hunting with { AccidentPerHunt = 1 } }, foodPerHome: 0);
+        var world = Village(Sure with { Hunting = Sure.Hunting with { AccidentPerHunt = 1, AccidentFatalShare = 0 } }, foodPerHome: 0);
         var sink = new Sink();
         HuntDays(world, 1, sink);
         var hurt = sink.Events.Where(e => e.Kind == WorldEventKind.HuntingAccident).Select(e => long.Parse(e.Payload.Split('|')[0])).ToList();
 
         Assert.Equal(world.Wildlife!.Hunts, hurt.Count);
         Assert.All(hurt, id => Assert.True(world.FindNpc(new NpcId(id))!.Health < 100));
+    }
+
+    /// <summary>#1338: o mato também mata, com a causa no registro; e é raro: poucas mortes em cem mil dias de caça.</summary>
+    [Fact]
+    public void A_hunting_accident_may_kill_and_the_cause_is_recorded()
+    {
+        var world = Village(Sure with { Hunting = Sure.Hunting with { AccidentPerHunt = 1, AccidentFatalShare = 1 } }, foodPerHome: 0);
+        var sink = new Sink();
+        HuntDays(world, 1, sink);
+        var dead = sink.Events.Where(e => e.Kind == WorldEventKind.Accident).ToList();
+
+        Assert.NotEmpty(dead);
+        Assert.Equal(world.Wildlife!.Hunts, dead.Count);
+        Assert.All(dead, e => Assert.EndsWith("|" + HuntingSystem.DeathCause, e.Payload));
+        Assert.All(dead, e => Assert.False(world.FindNpc(new NpcId(long.Parse(e.Payload.Split('|')[0])))!.IsAlive));
+        Assert.DoesNotContain(sink.Events, e => e.Kind == WorldEventKind.HuntingAccident);
+        Assert.InRange(Rules.Hunting.AccidentPerHunt * Rules.Hunting.AccidentFatalShare, 1e-6, 1e-4);
+    }
+
+    /// <summary>#1338: o corpo já no fim não resiste ao ferimento que outro aguentaria.</summary>
+    [Fact]
+    public void A_weak_hunter_dies_of_the_wound_a_strong_one_survives()
+    {
+        var world = Village(Sure with { Hunting = Sure.Hunting with { AccidentPerHunt = 1, AccidentFatalShare = 0, AccidentHarm = 60 } }, foodPerHome: 0);
+        foreach (var npc in world.Npcs) npc.SetHealth(npc.Id.Value % 2 == 0 ? 55 : 100);
+        var sink = new Sink();
+        HuntDays(world, 1, sink);
+        var hurt = sink.Events.Where(e => e.Kind == WorldEventKind.HuntingAccident).Select(e => long.Parse(e.Payload.Split('|')[0])).ToList();
+        var dead = sink.Events.Where(e => e.Kind == WorldEventKind.Accident).Select(e => long.Parse(e.Payload.Split('|')[0])).ToList();
+
+        Assert.Equal(world.Wildlife!.Hunts, hurt.Count + dead.Count);
+        Assert.NotEmpty(dead);
+        Assert.All(dead, id => Assert.Equal(0, id % 2));
+        Assert.All(hurt, id => Assert.Equal(40, world.FindNpc(new NpcId(id))!.Health));
+    }
+
+    /// <summary>#1338: o dia é um só: quem cata lenha hoje não caça hoje.</summary>
+    [Fact]
+    public void Who_gathers_wood_today_does_not_hunt_today()
+    {
+        var world = Village(Sure, foodPerHome: 0);
+        var fuel = new ResourceType(world.HearthRules!.FuelResourceId);
+        foreach (var home in world.Households)
+            if (home.Stock.GetValueOrDefault(fuel) is > 0 and var had) home.Withdraw(fuel, had);
+        foreach (var house in world.Hearth!.Houses) house.EmberMilli = 0;
+        foreach (var npc in world.Npcs) npc.TryDebitWallet(npc.Wallet);
+        var clock = new WorldClock(ScenarioRunner.DefaultSystems().Where(s => s is HuntingSystem || s.Name is "climate-year" or "weather" or LivingWorld.Simulation.Hearth.HearthSystem.SystemName).ToList());
+        int gathered = 0, hunted = 0;
+        for (int d = 0; d < 20; d++)
+        {
+            clock.Run(world, DayHours);
+            long day = world.Wildlife!.OutDay;
+            hunted += world.Wildlife.Out.Count;
+            foreach (var house in world.Hearth!.Houses.Where(h => h.GatherDay == day))
+            {
+                gathered++;
+                Assert.DoesNotContain(house.Gatherer, world.Wildlife.Out);
+            }
+        }
+
+        Assert.True(gathered > 0 && hunted > 0, $"{gathered} dias de lenha, {hunted} de caça");
     }
 
     [Theory]

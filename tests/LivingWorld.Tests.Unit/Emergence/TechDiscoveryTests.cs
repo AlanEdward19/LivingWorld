@@ -292,8 +292,17 @@ public class TechDiscoveryTests
         },
         (v, before) =>
         {
-            v.Clock.Run(v.World, v.World.Calendar.HoursPerYear * 18);
-            return before! with { FirstKey = First(v.World), Keys20 = Keys(v.World), Hash20 = WorldSnapshot.CanonicalHash(v.World), Count20 = v.World.Technologies.Count };
+            // quem ainda não tinha inventado nada: a primeira é lida no dia em que aparece, e a corrida segue até o ano 20
+            string first = before!.FirstKey;
+            long left = v.World.Calendar.HoursPerYear * 18;
+            for (; first.Length == 0 && left > 0; left -= v.World.Calendar.HoursPerDay)
+            {
+                v.Clock.Run(v.World, v.World.Calendar.HoursPerDay);
+                first = First(v.World);
+            }
+
+            v.Clock.Run(v.World, left);
+            return before with { FirstKey = first, Keys20 = Keys(v.World), Hash20 = WorldSnapshot.CanonicalHash(v.World), Count20 = v.World.Technologies.Count };
         },
         (v, before) =>
         {

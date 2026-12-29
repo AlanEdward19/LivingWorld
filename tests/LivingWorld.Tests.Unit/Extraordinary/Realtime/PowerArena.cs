@@ -52,8 +52,7 @@ internal sealed class PowerArena
         LivingWorld.Domain.Climate.ClimateRules? climate = null, LivingWorld.Domain.Cosmos.CosmosRules? cosmos = null)
     {
         var data = Load(descriptors, block);
-        // #189: a arena supõe chão aberto em volta das seeds escolhidas; o pátio de lenha põe um prédio a mais ali
-        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, objectCatalog: objects, historyRules: history, climateRules: climate, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled);
+        var (world, _) = ScenarioRunner.Create(seed, 40, extraordinary: data, cityLayout: layout, objectCatalog: objects, historyRules: history, climateRules: climate);
         if (cosmos is not null) world.UseCosmos(cosmos);
         world.UsePlayers((rules ?? (r => r))(NoPace));
         var sink = new AllEvents();

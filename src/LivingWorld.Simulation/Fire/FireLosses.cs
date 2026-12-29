@@ -83,9 +83,10 @@ internal static class FireLosses
         bool house = BuildWorks.IsHouseType(world, building.BuildingTypeId) && !world.Workplaces.Any(w => w.Building == building.Id);
         foreach (var home in homes) FireHomes.Unhouse(world, ctx, home, building); // ninguém mora na ruína, seja casa, oficina ou hospedaria
         MoveCells(world, building);
+        Clear(world, ctx, building);
         if (house && world.Ground is not null && world.FindActiveCity(building.City) is { } city) // o que não é casa (oficina, igreja, hospedaria) fica em ruína e é consertado aos poucos, como no mundo sem o chão de verdade
         {
-            if (homes.Count > 0) work = BuildWorks.Rebuild(world, ctx, city, building, FireHomes.Owner(world, homes[0]), fire.BurntPm, outEvent).Id;
+            if (homes.Count > 0) work = BuildWorks.Rebuild(world, ctx, city, building, FireHomes.Payer(world, homes[0], building), fire.BurntPm, outEvent).Id;
             else world.RemoveBuilding(building);
             world.Fire.SetDamage(building.Id.Value, 0);
         }
@@ -101,6 +102,22 @@ internal static class FireLosses
 
         ctx.LogEvent(WorldEventKind.BuildingBurned, $"{building.Id.Value}|{fire.X}|{fire.Y}|{fire.Id}|{(homes.Count > 0 ? homes[0].Id.Value : -1)}|{work}|{fire.Cause}",
             FireSystem.SystemName, outEvent);
+    }
+
+    /// <summary>#1338: quem ficou lá dentro até o fogo acabar (a visita, quem um jogador conduz e não saiu, quem entrou na casa vazia) está agora à porta do que sobrou:
+    /// o prédio vira canteiro ou some, e ninguém fica no interior de um lugar que já não existe. As luzes dele se apagam.</summary>
+    private static void Clear(WorldState world, TickContext ctx, Building ruin)
+    {
+        var door = PlayerGround.DoorOf(ruin) is { } d ? d.Doorstep : ruin.Position;
+        foreach (var npc in world.AliveNpcIndex.Alive.Where(n => PlayerGround.InsideBuilding(world, n) == ruin.Id.Value).OrderBy(n => n.Id.Value).ToList())
+        {
+            npc.ExitBuilding();
+            npc.SetFine(null);
+            if (door is { } at) FireCrew.Shift(world, npc, at, ctx.CurrentTick);
+        }
+
+        for (int piece = 0; world.Lights is { } lights && piece < lights.On.Count;)
+            if (lights.On[piece].Building == ruin.Id.Value) world.SetLight(ruin.Id.Value, lights.On[piece].Piece, false); else piece++;
     }
 
     /// <summary>#1338: ninguém é preso de volta na ruína: o cativeiro vai com quem sequestrou, o esconderijo com a casa de quem se esconde, e a cela passa a ser à porta do que sobrou.</summary>

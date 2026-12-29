@@ -23,10 +23,10 @@ public class PlayerIncarnationTests
         public void Record(WorldEvent evt) => Events.Add(evt);
     }
 
-    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed, bool deciding = true, LivingWorld.Domain.Hearth.HearthRules? hearth = null)
+    private static (WorldState World, WorldClock Clock, BufferingWorldEventSink Sink, TickContext Ctx) Village(ulong seed, bool deciding = true)
     {
         var rules = ScenarioRunner.DefaultEconomyRules;
-        var (world, _) = ScenarioRunner.Create(seed, economyRules: deciding ? rules : rules with { Circulation = null, Tenure = null }, hearthRules: hearth);
+        var (world, _) = ScenarioRunner.Create(seed, economyRules: deciding ? rules : rules with { Circulation = null, Tenure = null });
         var sink = new BufferingWorldEventSink();
         var clock = new WorldClock(ScenarioRunner.DefaultSystems(), sink: sink);
         clock.Run(world, 96); // contratações acontecem nos primeiros dias
@@ -91,9 +91,8 @@ public class PlayerIncarnationTests
     {
         // sem as peças da #168 (compra de ferro, obra do celeiro) nem o mercado de casas e terra (#171): elas decidem pela pessoa livre, mas não por quem um
         // jogador conduz, e aqui se compara o corpo, não as escolhas
-        // #189: e sem a lenha: com ela os dois se separam no dia em que o preço dela muda, porque o valor do trabalho do dia é fotografado por quem pergunta primeiro
-        var (a, clockA, _, _) = Village(3, deciding: false, LivingWorld.Domain.Hearth.HearthRules.Disabled);
-        var (b, clockB, _, ctxB) = Village(3, deciding: false, LivingWorld.Domain.Hearth.HearthRules.Disabled);
+        var (a, clockA, _, _) = Village(3, deciding: false);
+        var (b, clockB, _, ctxB) = Village(3, deciding: false);
         var controlled = Pick(b);
         var twin = a.FindNpc(controlled.Id)!;
         Assert.True(PlayerCommands.Incarnate(b, ctxB, controlled.Id, "alan").IsSuccess);

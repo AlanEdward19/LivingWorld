@@ -2,7 +2,6 @@ using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
-using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -213,8 +212,9 @@ public class WorkStandsTests
         static int Peak(bool linger) => new ulong[] { 1, 2, 3 }.Sum(seed => Peak1(seed, linger));
         static int Peak1(ulong seed, bool linger)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", seed, root => { RoutineProbe.WithoutSeason(root); root.Remove("Hearth"); }); // #149, #189: a cena é a do turno de 8 h; com o de inverno (6 h) ou com o frio, a turma já foi embora às 16 h
+            var (world, clock) = MenuWorlds.Load("cidade-media", seed); // a vila do jogo, com a estação (#149) e a lenha (#189)
             world.UsePlayers(world.Players with { LingerAtPostValue = linger });
+            clock.Run(world, 240 * 24); // no fim do verão: no inverno o turno é de 6 h e faz frio, e às 16 h a turma já foi embora
             int peak = 0;
             for (int hour = 0; hour < 24 * 2; hour++)
             {

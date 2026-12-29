@@ -197,13 +197,13 @@ public class CellNurslingTests
     [Fact]
     public void In_the_running_village_the_baby_lives_in_the_cell_and_returns()
     {
-        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1, hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled); // #189: sem a lenha; com ela o primeiro bebê desta vila morre no berço dentro dos dez dias
+        var (world, clock) = LivingWorld.Simulation.Scenarios.ScenarioRunner.Create(1);
         Npc? baby = null;
         for (int month = 0; month < 60 && baby is null; month++)
         {
             clock.Run(world, 30 * Hpd);
             long at = world.CurrentDate.TotalHours;
-            baby = world.AliveNpcIndex.Alive.FirstOrDefault(n => Lactation.IsNursling(world, n, at) && Lactation.AgeDays(world, n, at) < 300
+            baby = world.AliveNpcIndex.Alive.FirstOrDefault(n => Lactation.IsNursling(world, n, at) && Lactation.AgeDays(world, n, at) is >= 28 and < 300 // o recém-nascido ainda pode morrer de debilidade (#189: o primeiro desta vila morre aos sete dias)
                 && Lactation.FindCaregiver(world, n, at) is { ControllerId: null } m && m.Id == n.MotherId && !world.IsHeld(m.Id));
         }
         var mother = world.FindNpc(baby!.MotherId!.Value)!;

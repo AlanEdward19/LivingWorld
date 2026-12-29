@@ -131,6 +131,11 @@ public sealed record FireRules
     public int HelperMinAge { get; init; } = 14;
     public int HelperMaxAge { get; init; } = 65;
     public int MaxHoldMinutes { get; init; } = 240;
+    /// <summary>#1338: chance, por passo e no fogo pleno, de a brasa ou a telha que cai ferir quem apaga, a saúde que isso tira, e a parte desses ferimentos que mata
+    /// (o telhado que desaba em cima).</summary>
+    public double HelperHurtPerStep { get; init; } = 0.01;
+    public int HelperHarm { get; init; } = 10;
+    public double HelperFatalShare { get; init; } = 0.005;
 
     // -------------------------------------------------- água
     public double BucketLitres { get; init; } = 10;
@@ -212,7 +217,7 @@ public sealed record FireRules
         if (OutBelowPm is < 1 or > 500) return "Fire.OutBelowPm: fora de [1,500]";
         if (ImpactHeatPm is < 1 or > 1000) return "Fire.ImpactHeatPm: fora de [1,1000]";
         if (RuinPm is < 1 or > 1000) return "Fire.RuinPm: fora de [1,1000]";
-        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("VoiceWake", VoiceWake), ("ChildWake", ChildWake), ("HearPerStep", HearPerStep), ("ArsonExecutionShare", ArsonExecutionShare), ("HelpWill", HelpWill), ("HelpWillAltruism", HelpWillAltruism) })
+        foreach (var (name, value) in new[] { ("SpreadPerStep", SpreadPerStep), ("WakePerStep", WakePerStep), ("VoiceWake", VoiceWake), ("ChildWake", ChildWake), ("HearPerStep", HearPerStep), ("HelperHurtPerStep", HelperHurtPerStep), ("HelperFatalShare", HelperFatalShare), ("ArsonExecutionShare", ArsonExecutionShare), ("HelpWill", HelpWill), ("HelpWillAltruism", HelpWillAltruism) })
             if (value is not (>= 0 and <= 1)) return $"Fire.{name}: fora de [0,1]";
         foreach (var (name, value) in new[] { ("GrowthPerStep", GrowthPerStep), ("DryFactor", DryFactor), ("WetFactor", WetFactor), ("SoakingRainMm", SoakingRainMm),
             ("BucketLitres", BucketLitres), ("RunMps", RunMps), ("CarryMps", CarryMps), ("LitresPerStockUnit", LitresPerStockUnit), ("CropBurnsFaster", CropBurnsFaster) })
@@ -225,6 +230,7 @@ public sealed record FireRules
         foreach (var (name, value) in new[] { ("NoticeCells", NoticeCells), ("AlarmCells", AlarmCells), ("ShoutCells", ShoutCells), ("MaxCrew", MaxCrew), ("WaterCells", WaterCells),
             ("FillSeconds", FillSeconds), ("RiseSeconds", RiseSeconds), ("HelperMinAge", HelperMinAge), ("ChildAge", ChildAge), ("ArsonGrudge", ArsonGrudge) })
             if (value is < 0 or > 1000) return $"Fire.{name}: fora de [0,1000]";
+        if (HelperHarm is < 0 or > 100) return "Fire.HelperHarm: fora de [0,100]";
         if (HelperMaxAge < HelperMinAge) return "Fire.HelperMaxAge: menor que HelperMinAge";
         if (MaxHoldMinutes is < 1 or > 1440) return "Fire.MaxHoldMinutes: fora de [1,1440]";
         if (RepairHours is < 1 or > 100000) return "Fire.RepairHours: fora de [1,100000]";

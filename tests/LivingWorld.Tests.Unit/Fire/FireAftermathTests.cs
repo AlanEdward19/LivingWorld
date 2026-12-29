@@ -285,10 +285,10 @@ public class FireAftermathTests
         Assert.Null(world.Careers.TenancyOf(id));
         Assert.Null(world.Careers.BillOf(id, "aluguel"));
         var gone = Assert.Single(world.Fire.Displaced);
-        Assert.Equal(rented ? landlord.Id.Value : 0, gone.Landlord);
-        Assert.Equal(rented ? landlord.Household : tenant.Id, FireHomes.Owner(world, tenant).Id);
+        Assert.Equal(rented ? landlord.Id.Value : null, gone.Landlord);
+        Assert.Equal((rented ? landlord.Household!.Value : tenant.Id).Value, FireHomes.Payer(world, tenant, house).Household);
         if (house.UnderWork is { } workId)
-            Assert.Equal(FireHomes.Owner(world, tenant).Id.Value, world.Ground!.Builds.Single(b => b.Id == workId).Household);
+            Assert.Equal(FireHomes.Payer(world, tenant, house).Household, world.Ground!.Builds.Single(b => b.Id == workId).Household);
 
         for (int h = 0; h < 24 * 20; h++)
         {

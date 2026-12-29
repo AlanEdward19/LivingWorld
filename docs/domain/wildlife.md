@@ -13,8 +13,9 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 - A projeção leva porte, se é filhote e o que está fazendo (pastando, fugindo, caçando, dormindo), tudo do estado.
 
 ## A caça
+- Quem catou lenha hoje não caça: o dia é um só. O preso e o corpo que o jogador conduz também não vão.
 - Sai quem tem comida para poucos dias: o desempregado abaixo de `IdleBelowDays`; o empregado só abaixo de `HungryBelowDays`.
-- Custa `HoursPerHunt` horas do dia, fome a mais e risco de ferimento. A chance depende dos animais ao alcance de casa.
+- Custa `HoursPerHunt` horas do dia, fome a mais e risco de ferimento; 5% dos acidentes matam (causa `caca`), e quem já está fraco morre do ferimento. A chance depende dos animais ao alcance de casa.
 - Os poucos que restam estão nas tocas (`Shelter`, a mesma conta do lobo) e a mata rala desanima quem ia: a caça rareia o
   coelho e raramente acaba com ele. Quando acaba (1 de 10 vilas em 8 anos), a mata se refaz com o bando que chega de fora.
 - O animal caçado sai da fauna. A carne é um recurso com validade própria, que cai com o calor, e entra na refeição.
@@ -44,7 +45,7 @@ Bloco opcional `Wildlife` do cenário (`WildlifeRules`). Ausente ou desligado: f
 Os números com link vêm do resumo da busca; o texto completo não foi lido.
 
 **Escolhidos, sem fonte conferida:** `Shelter`, `RoamCells`, chegadas, ninhada e idade de cruza do lobo, longevidades, parte
-comível, chance por hora, acidente, couteiro, medo da corte, validade da carne e `RoughSleepContagion` (3).
+comível, chance por hora, acidente e a parte dele que mata, couteiro, medo da corte, validade da carne e `RoughSleepContagion` (3).
 
 ## O que se mede
 `WildlifeVillageTests` (pares da mesma seed) e `PredatorPreyCenturyTests` (20 seeds × 100 anos): a caça põe carne na mesa e

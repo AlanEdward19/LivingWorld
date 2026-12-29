@@ -81,20 +81,22 @@ public sealed class CirculationTests
     }
 
     /// <summary>O laço entre a #168 e a #170: o salário segue o preço, esvazia o caixa, e o caixa vazio sobe o preço outra vez. Com
-    /// <c>PriceRecoversRaises</c> os dois se empurram; sem ela, a fazenda paga acima da tabela só com o caixa na reserva.</summary>
-    [Fact]
+    /// <c>PriceRecoversRaises</c> os dois se empurram; sem ela, a fazenda paga acima da tabela só com o caixa na reserva. No mundo de hoje
+    /// (#189, #167) o corte segura o preço e o salário do mesmo jeito; em 3 a 5 das 20 vilas a venda do celeiro enche o caixa até a reserva, e aí a fazenda paga acima da tabela porque pode.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
     [Trait("Speed", "Slow")]
-    public void The_common_farm_price_and_wage_stop_pushing_each_other_up()
+    public void The_common_farm_price_and_wage_stop_pushing_each_other_up(bool before189)
     {
         const int Seeds = 20, Years = 12, Last = 4;
         var arms = ParallelSeeds.Map(1, Seeds, seed =>
         {
             (double Price, double Wage) Run(bool loop)
             {
-                // #189 e #167: nem a lenha nem o celeiro que decide: com o lenheiro disputando braço e a lenha a moeda da casa, o laço só pega em metade das vilas até o ano 12
                 var (world, clock, _) = Create(CirculationRules.Default with { CommonFarm = new CommonFarmRules { PriceRecoversRaises = loop } }, seed, people: 100, coin: new(),
                     // sem a mente da #163, #146 e #150 também: com ela o laço começa mais tarde (até o ano 12 o salário passou de 1100 em só 6 de 20 vilas), e o corte o segura igual (1061)
-                    before189: true, needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") },
+                    before189: before189, needs: ScenarioRunner.DefaultNeedsRules with { Psyche = LivingWorld.Tests.Unit.Cognition.WorldWithout.Off("biases") },
                     family: ScenarioRunner.FamilyRulesWithout("Marriage")); // a cena de quando a #770 mediu o laço, sem #173 nem #201: com elas ele começa em menos vilas até o ano 12 (11 de 20, contra 14), e o corte segura o salário igual (1050, contra 1042)
                 var farm = world.Workplaces.First(w => w.LocationType.Id == LivingWorld.Simulation.Economy.Production.CropSystem.DefaultFarmLocationTypeId);
                 var food = new ResourceType(world.EconomyRules.FoodResourceId);
@@ -114,7 +116,7 @@ public sealed class CirculationTests
         // média pareada com intervalo de 95%: em algumas vilas o laço só começa depois do ano 12, e aí os dois lados andam juntos
         Assert.True(LowerBound([.. arms.Select(a => a.Loop.Wage - a.Cut.Wage)]) > 0, seen);
         Assert.True(LowerBound([.. arms.Select(a => a.Loop.Price - a.Cut.Price)]) > 0, seen);
-        Assert.True(arms.Average(a => a.Cut.Wage) < 1100, seen); // com o corte o salário para na tabela (1000), sem ele vai ao teto (1600)
+        Assert.True((before189 ? arms.Average(a => a.Cut.Wage) : arms.Select(a => a.Cut.Wage).Order().ElementAt(Seeds / 2)) < 1100, seen); // com o corte o salário para na tabela (1000), sem ele vai ao teto (1600)
 
         static double LowerBound(double[] d)
         {

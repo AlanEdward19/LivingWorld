@@ -167,7 +167,7 @@ public sealed partial class PlayerService
         LastWakeReason = null;
     }
 
-    /// <summary>#241: com o corpo ocupado numa ação longa (cortar lenha leva uma jornada) e o jogador podendo pular o tempo (sozinho no
+    /// <summary>#241: com o corpo ocupado numa ação longa (cortar madeira leva uma jornada) e o jogador podendo pular o tempo (sozinho no
     /// mundo), o mundo acelera até ela acabar: a mesma sequência de ticks do salto do sono, só mais rápida, com as mesmas interrupções
     /// (<see cref="SkipEnding"/>). Ação curta (menos de uma hora de mundo, o Δ do salto) corre em tempo normal. Com mais de um jogador
     /// não há salto e a ação corre no ritmo normal.</summary>

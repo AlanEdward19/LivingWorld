@@ -23,13 +23,13 @@
 4. **Gente**: cada um acorda por si, num sorteio por passo: a fumaça e o barulho crescem com o calor, o grito de quem está de pé cai com a
    distância, e a criança dorme mais fundo. Quem está dentro foge, quem vê grita, quem ouve levanta. Adultos saudáveis fazem a fila do balde do
    poço (cabe pouca gente na beira), da água encanada ou do estoque; sem água, abafam. Quem fica no fogo forte se fere e pode morrer. `Brigade`
-   chama os bombeiros. O exausto, o preso pelo poder de alguém e quem está no ar não são chamados.
+   chama os bombeiros. A brasa e a telha que cai ferem quem apaga, e às vezes o telhado mata. O exausto, o preso pelo poder de alguém e quem está no ar não são chamados.
    **Quem mora ali e está longe** (na festa, no posto, na roça) sabe no tempo de alguém correr até ele (`RunMps`), larga o que faz e vem, mesmo com a
    fila do balde cheia. A festa marcada na casa que queimou cai, e o velório vai para o largo.
    **Quem não sai sozinho** (menor de 5 anos, caído, acamado, quem não acordou; `FireRescue`): um adulto de dentro vai até o quarto e o traz,
    mais devagar (`CarryMps`). Se não há, alguém da rua entra: a família sempre, o vizinho conforme a coragem e o tamanho do fogo, e pode se
    queimar. Um por viagem; acima de `RescueBelowPm` ninguém entra mais.
-   **Preso e dono do corpo:** o preso na cela só sai se alguém a abre e volta para ela depois do fogo; o bebê que está lá sai com a mãe. O corpo
+   **Preso e dono do corpo:** o preso não sai para pôr fogo nem para acudir; na cela em chamas ele só sai se alguém a abre, e volta para ela depois do fogo; o bebê que está lá sai com a mãe. O corpo
    que outro conduz obedece a quem o conduz.
    **Ninguém atravessa parede:** toda ida passa pela porta e contorna os prédios (`FireExit`), e na ladeira pesa a subida. O cativo sai com os
    outros e o cativeiro acaba. **A cerca não prende ninguém no fogo:** quem foge dele ou do vendaval, e quem acode, pula a cerca do quintal quando
@@ -37,8 +37,8 @@
    **Memória:** quem passou por isso guarda o lugar como perigo (`KnowledgeKind.Danger`) e, por meses, vai menos lá a passeio ou visita.
    **Homicídio:** quem morre num fogo posto (à mão ou por poder) é vítima de homicídio, e o caso aberto passa a sê-lo com a lista dos mortos.
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o
-   grão em pé some sem o fato: ainda não é estoque). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. A casa vira obra no mesmo
-   lote, em nome do dono (um reparo já aberto nela dá lugar à obra), e a família vai para a de um parente ou vizinho que a queira,
+   grão em pé some sem o fato: ainda não é estoque). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
+   lote, paga pelo dono (o senhorio, com ou sem carreiras no cenário; se ele morre, o herdeiro assume, e sem herdeiro a casa é de quem mora nela), e a família vai para a de um parente ou vizinho que a queira,
    ou para um abrigo, ou para a rua ([shelter.md](shelter.md)); quem estava de favor na casa sai com ela; o que não é casa
    (igreja, hospedaria) fica em ruína até o conserto; a oficina produz menos até o conserto, feito por quem é dali ou por um
    vizinho. Fica luto e medo; o criminoso visto responde à justiça e ganha a mágoa da vítima.
@@ -60,6 +60,7 @@
 | Combustível da pedra | 55% da madeira | escolhido: a parede não queima; telhado, piso e móveis sim | baixa |
 | Seco 1,5×, molhado 0,3× | — | calibrado pelo aceite: seco com vento espalha mais que úmido em ≥ 18 de 20 seeds | média |
 | Calor irradiado até 3 m; cada pessoa divide o risco por 1 + 0,5n | — | calibrado: 20 vilas × 10 anos: 94 focos, 24 propagados, 52 prédios perdidos, uma vila com 14 | média |
+| Quem apaga se fere | 1% por passo no fogo pleno, 10 de saúde; 0,5% desses morrem | escolhido: raro, mas possível | baixa |
 | Balde de 10 L, corrida de 2,2 m/s, 1,4 com alguém no colo | — | ordem de grandeza de uma pessoa carregada | média |
 
 **Focos medidos** (20 vilas × 5 anos, por 1.000 casas e ano): com lenha e luz, 15,0 (cozinha 7,4, oficina 2,8, candeia 2,3, lareira 2,3), 3

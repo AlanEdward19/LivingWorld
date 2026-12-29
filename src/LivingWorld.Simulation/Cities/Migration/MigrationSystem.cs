@@ -180,7 +180,7 @@ public sealed class MigrationSystem : ISimulationSystem
         var bounds = new Dictionary<CityId, CityBounds>();
         foreach (var b in world.Buildings)
         {
-            if (b.Position is not { } at || b.UnderWork is not null || !CityOccupancy.IsDwelling(world, b.BuildingTypeId)) continue;
+            if (b.Position is not { } at || b.UnderWork is not null || !CityOccupancy.IsDwelling(world, b.BuildingTypeId) || LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, b.Id.Value)) continue;
             if (world.CityCatalog.BuildingRecipes.TryGetValue(b.BuildingTypeId, out var recipe) && recipe.Lodging is not null) continue;
             if (world.HouseholdsIn(b.Id).Any(h => !h.IsEmpty) || world.FindActiveCity(b.City) is not { } city) continue;
             if (!bounds.TryGetValue(city.Id, out var limits))

@@ -82,6 +82,8 @@ public sealed record HuntingRules
     public double HungerPerHunt { get; init; } = 8;
     public double AccidentPerHunt { get; init; } = 0.002;
     public int AccidentHarm { get; init; } = 15;
+    /// <summary>#1338: a parte dos acidentes de que o caçador não volta (a queda feia, o machado, o javali).</summary>
+    public double AccidentFatalShare { get; init; } = 0.05;
 
     /// <summary>Com a caça do senhor: chance por dia de caça de o couteiro pegar, e quanto o medo da corte tira da vontade de ir.</summary>
     public double WardenPerHunt { get; init; } = 0.03;
@@ -162,7 +164,7 @@ public sealed record WildlifeRules
             ("IdleBelowDays", h.IdleBelowDays), ("HungryBelowDays", h.HungryBelowDays), ("HungerPerHunt", h.HungerPerHunt) })
             if (!Positive(value)) return $"Hunting.{name}: deve ser >= 0";
         foreach (var (name, value) in new (string, double)[] {
-            ("CatchPerHour", h.CatchPerHour), ("FlightShare", h.FlightShare), ("AccidentPerHunt", h.AccidentPerHunt), ("WardenPerHunt", h.WardenPerHunt),
+            ("CatchPerHour", h.CatchPerHour), ("FlightShare", h.FlightShare), ("AccidentPerHunt", h.AccidentPerHunt), ("AccidentFatalShare", h.AccidentFatalShare), ("WardenPerHunt", h.WardenPerHunt),
             ("FearOfCourt", h.FearOfCourt) })
             if (!Share(value)) return $"Hunting.{name}: deve ficar em 0..1";
         foreach (var (name, value) in new (string, double)[] {

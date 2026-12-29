@@ -2326,7 +2326,7 @@ func play_gesture(kind: String, seconds: float = 0.9, target: Vector3 = Vector3.
 	_gesture_loop = false
 
 
-var _gesture_loop := false ## #241: gesto em laço enquanto a ação do motor dura (cortar lenha...): peso constante, ciclo pelo relógio
+var _gesture_loop := false ## #241: gesto em laço enquanto a ação do motor dura (cortar madeira...): peso constante, ciclo pelo relógio
 
 
 ## #241: o gesto da ação que ocupa o corpo, em laço por `seconds` reais (o fim vem do motor; `stop_gesture` corta antes).

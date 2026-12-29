@@ -161,7 +161,7 @@ internal static class FireRescue
         HeldBody.Release(world, ctx, who);
         long arrives = FireCrew.Send(world, ctx, rules, fire, npc, Carry, from, to, now, 0, who.Id.Value, rules.CarryMps);
         Grateful(world, ctx, npc, who);
-        if (FireCrew.Bound(world, who)) return; // caído: a cena dele segue, e ele aparece lá fora com quem o trouxe (Outside)
+        if (FireCrew.Occupied(world, who)) return; // caído: a cena dele segue, e ele aparece lá fora com quem o trouxe (Outside)
         Fainting.Drop(world, ctx, who, ctx.CurrentMs);
         who.ExitBuilding();
         who.SetFine(null);
@@ -169,12 +169,12 @@ internal static class FireRescue
         FireCrew.Escort(world, ctx, rules, fire, who, Carried, to, arrives, npc.Id.Value); // no colo: o mesmo caminho, na mesma hora
     }
 
-    private static Npc? Nursling(WorldState world, ActiveFire fire, Domain.Cities.Buildings.Building building, Npc mother)
+    internal static Npc? Nursling(WorldState world, ActiveFire fire, Domain.Cities.Buildings.Building building, Npc mother)
     {
         if (world.Crime is not { AnyHeld: true } || mother.Household is not { } h || world.FindHousehold(h) is not { } home) return null;
         foreach (var id in home.Members)
             if (world.FindNpc(id) is { IsAlive: true } child && InCellWith(world, child, mother) && !Fires.Holds(child) && PlayerGround.InsideBuilding(world, child) == building.Id.Value
-                && !world.AliveNpcIndex.Alive.Any(n => n.BodyTask is { Action: FireCrew.Action } task && task.Units == fire.Id && task.Partner == child.Id.Value)) return child;
+                && !world.AliveNpcIndex.Alive.Any(n => n.BodyTask is { Action: FireCrew.Action } task && task.Units == fire.Id && task.Use is Fetch or Carry && task.Partner == child.Id.Value)) return child;
         return null;
     }
 

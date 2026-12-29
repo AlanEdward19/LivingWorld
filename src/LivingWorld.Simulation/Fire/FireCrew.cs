@@ -29,8 +29,11 @@ internal static class FireCrew
 {
     public const string Action = "fire", Fight = "fight", Flee = "flee", Arsonist = "arson";
 
-    /// <summary>Quem não pode atender agora: preso noutra cena do corpo ou noutro incêndio, fora do mapa, sob ordem de um jogador.</summary>
-    internal static bool Bound(WorldState world, Npc npc) => npc.ControllerId is not null || Busy(world, npc);
+    /// <summary>Quem não pode atender agora: na cadeia ou no asilo (#1338), preso noutra cena do corpo ou noutro incêndio, fora do mapa, sob ordem de um jogador.</summary>
+    internal static bool Bound(WorldState world, Npc npc) => world.IsHeld(npc.Id) || Occupied(world, npc);
+
+    /// <summary>O corpo não está livre para se mover agora, mesmo que a corte já não o segure (a cela que alguém abriu por causa do fogo).</summary>
+    internal static bool Occupied(WorldState world, Npc npc) => npc.ControllerId is not null || Busy(world, npc);
 
     private static bool Busy(WorldState world, Npc npc) =>
         Fires.Holds(npc) || Fainting.Holds(npc) || CareerWork.IsAway(world, npc) || Visits.Holds(world, npc)
@@ -343,7 +346,7 @@ internal static class FireCrew
             foreach (var id in household.Members)
             {
                 if (world.FindNpc(id) is not { IsAlive: true } npc || npc.City != building.City || world.Fire!.Spent.Contains(id.Value) || Bound(world, npc) || !Able(world, npc)
-                    || world.IsHeld(id) || ChildCare.BearerOf(world, npc) is not null) continue;
+                    || ChildCare.BearerOf(world, npc) is not null) continue;
                 var at = PlayerGround.PoseOf(world, npc);
                 double far = Fires.Gap(box, (at.X, at.Y, at.X, at.Y));
                 if (far <= 0 || now < fire.NoticedMs + (long)(far * WorldScale.CellMeters / rules.RunMps * 1000)) continue; // ainda não soube
@@ -370,8 +373,8 @@ internal static class FireCrew
             if (ctx.CurrentMs >= npc.BodyTask!.UntilMs) { fire.Crew.RemoveAt(i); world.Fire!.Spent.Add(hand.Npc); Free(world, npc); continue; } // exausto: volta à vida dele
             if (now < hand.ArrivesMs) continue;
 
-            // brasa, telha que cai: queima leve em quem apaga, raramente
-            if (rng.NextDouble() < 0.01 * fire.HeatPm / 1000) npc.SetHealth(Math.Max(Math.Min(npc.Health, AliveNpcIndex.EndangeredHealth + 1), npc.Health - 10));
+            // brasa, telha que cai: raramente fere quem apaga, e um desses ferimentos pode matar (#1338)
+            if (rng.NextDouble() < rules.HelperHurtPerStep * fire.HeatPm / 1000) Hurt(world, ctx, fire, npc, rng.NextDouble() < rules.HelperFatalShare ? 0 : npc.Health - rules.HelperHarm);
         }
 
         foreach (var npc in crowd.Held) // quem só fugiu

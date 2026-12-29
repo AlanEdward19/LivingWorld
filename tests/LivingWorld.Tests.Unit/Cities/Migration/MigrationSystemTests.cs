@@ -389,9 +389,10 @@ public class MigrationSystemTests
     /// <summary>#171: a casa vazia da outra vila só é teto se o dono a daria a esta família: a da comuna abriga quem não tem casa; a de quem um
     /// jogador conduz espera por ele, e ninguém pega a estrada por ela.</summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void An_empty_house_whose_owner_does_not_let_it_is_no_roof_to_move_for(bool conducted)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)] // #1338: nem a que o fogo deixou em ruína
+    public void An_empty_house_whose_owner_does_not_let_it_is_no_roof_to_move_for(bool conducted, bool ruined)
     {
         int w = ScarcityProbeShape.Max(c => c.X) + 1, h = ScarcityProbeShape.Max(c => c.Y) + 1;
         var world = MakeWorldWithTinyMap(MakeRules(foodWeight: 1), width: w, height: h, seed: 701, tenure: true);
@@ -409,9 +410,15 @@ public class MigrationSystemTests
             Owner = conducted ? owner.Id.Value : LivingWorld.Simulation.Economy.Tenure.HomeTitle.Commune,
         });
 
+        if (ruined)
+        {
+            world.UseFire(new LivingWorld.Domain.Fire.FireRules { Causes = [] });
+            world.Fire!.SetDamage(house.Value, 1000);
+        }
+
         new MigrationSystem().Tick(world, MakeCtx(world));
 
-        Assert.Equal(conducted ? null : destination.Id, household.PendingRelocationCity);
+        Assert.Equal(conducted || ruined ? null : destination.Id, household.PendingRelocationCity);
     }
 
     [Fact]

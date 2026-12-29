@@ -82,6 +82,35 @@ public sealed class GranaryTests
         Assert.Equal(60_000, world.CropBatches.Single().Barn + homes + lost + farm.Stock.GetValueOrDefault(Food) - ShopStart(world));
     }
 
+    /// <summary>#1338: a moeda de quem um jogador conduz só sai por ordem dele, e a do preso não compra nada na vila.</summary>
+    [Theory]
+    [InlineData("conduzido")]
+    [InlineData("preso")]
+    public void The_coin_of_a_conducted_or_jailed_person_does_not_buy_the_grain(string why)
+    {
+        var world = AtDecision(Ag, barn: 60_000, coins: 0);
+        var free = new HashSet<long>();
+        foreach (var home in world.Households.Where(h => !h.IsEmpty))
+        {
+            var adults = home.Members.Select(m => world.FindNpc(m)!).Where(n => n.AgeYears(world.CurrentDate) >= 18).ToList();
+            foreach (var npc in adults) npc.CreditWallet(new Money(5_000));
+            if (home.Id.Value % 2 == 0) { free.Add(home.Id.Value); continue; }
+            foreach (var npc in adults)
+                if (why == "conduzido") Assert.True(npc.Incarnate($"p{npc.Id.Value}").IsSuccess);
+                else LivingWorld.Simulation.Crime.CourtCustody.Put(world, npc, LivingWorld.Simulation.Crime.CustodyKind.Sentence, -1, npc.CurrentLocation, null, world.CurrentDate.TotalHours);
+        }
+
+        var sink = new Sink();
+        Day(world, sink);
+        Assert.Single(sink.Events, e => e.Kind == WorldEventKind.GranarySale);
+        Assert.Contains(world.Households, h => free.Contains(h.Id.Value) && h.Stock.GetValueOrDefault(Food) > 0);
+        Assert.All(world.Households.Where(h => !h.IsEmpty && !free.Contains(h.Id.Value)), h =>
+        {
+            Assert.Equal(0, h.Stock.GetValueOrDefault(Food));
+            Assert.All(h.Members, m => Assert.True(world.FindNpc(m)!.Wallet.Amount is 0 or 5_000));
+        });
+    }
+
     private static long ShopStart(WorldState world) => ScenarioRunner.Create(7, initialPopulation: 40, agricultureRules: Ag).World.Workplaces
         .Single(w => w.LocationType.Id == CropSystem.DefaultFarmLocationTypeId).Stock.GetValueOrDefault(Food);
 

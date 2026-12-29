@@ -254,11 +254,8 @@ public class BiasTests
     /// braços (a regra medida entra depois dos primeiros dias): senão a vaga que não abre para um não seria a mesma para o outro.</summary>
     private static double DaysToFindWork(BiasRules biases, bool knowsSomeone)
     {
-        // sem a lenha nem a caça (#189, #167): o lenheiro e quem vive da mata disputam as mesmas vagas, e sobravam seis sem disputa
-        var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(5, needsRules: needs with { Psyche = needs.Psyche with { Biases = BiasRules.Disabled } },
-            hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled);
-        clock.Run(world, 4 * world.Calendar.HoursPerDay);
+        var (world, clock) = Village(BiasRules.Disabled);
+        clock.Run(world, 30 * world.Calendar.HoursPerDay); // #189: na primeira semana o lenheiro novo disputa as mesmas vagas, e só seis ficavam sem disputa
         world.NeedsRules = world.NeedsRules with { Psyche = world.NeedsRules.Psyche with { Biases = biases } };
         var system = new LivingWorld.Simulation.Economy.Labor.EmploymentSystem();
         var workers = world.Npcs.Where(n => n.IsAlive && n.Employer is { } e && world.FindWorkplace(e)!.Employees.Count > 1

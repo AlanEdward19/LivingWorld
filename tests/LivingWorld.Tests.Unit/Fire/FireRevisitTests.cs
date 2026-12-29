@@ -181,7 +181,7 @@ public class FireRevisitTests
         var home = v.World.Households.First(h => !h.IsEmpty && h.Dwelling is { } d && v.World.FindBuilding(d) is { UnderWork: null } b && BuildWorks.IsHouseType(v.World, b.BuildingTypeId));
         var house = v.World.FindBuilding(home.Dwelling!.Value)!;
         if (wind > 0) house.TakeDamage(wind);
-        var work = BuildWorks.Rebuild(v.World, v.Ctx, v.World.FindActiveCity(house.City)!, house, home, burnt, 0);
+        var work = BuildWorks.Rebuild(v.World, v.Ctx, v.World.FindActiveCity(house.City)!, house, (home.Id.Value, home.Head.Value), burnt, 0);
         Assert.Equal(v.World.StreetRules.HouseHours * (long)charged / 1000, work.HoursTotal);
         Assert.Equal(0, house.DamagePm);
     }

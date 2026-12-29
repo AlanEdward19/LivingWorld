@@ -30,7 +30,9 @@ internal static class CellNursling
     public static bool Hold(WorldState world, Npc baby, long now)
     {
         if (CellOf(world, baby, now) is not { } held) return false;
-        CourtCustody.StayPut(world, baby, new CellCoord(held.X, held.Y), now, indoors: held.Kind == CustodyKind.Asylum);
+        // #1338: com a cela aberta por causa do fogo, ela está lá fora, e a criança com ela: ninguém a leva de volta para o prédio que queima
+        var cell = LivingWorld.Simulation.Fire.FireRescue.Opened(world, baby.MotherId!.Value) ? world.FindNpc(baby.MotherId.Value)!.CurrentLocation : new CellCoord(held.X, held.Y);
+        CourtCustody.StayPut(world, baby, cell, now, indoors: held.Kind == CustodyKind.Asylum);
         int urgent = 100 - world.NeedsRules.UrgencyThreshold;
         if (baby.SleepAt(now) <= urgent) baby.SetSleep(100, now); // no colo
         bool hungry = baby.HungerAt(now) <= urgent, thirsty = baby.ThirstAt(now) <= urgent;

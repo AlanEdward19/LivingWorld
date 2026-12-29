@@ -22,7 +22,7 @@ internal static class Arson
         double sum = 0;
         foreach (var grudge in world.Crime.Grudges)
         {
-            if (grudge.Intensity < rules.ArsonGrudge || world.FindNpc(new NpcId(grudge.Holder)) is not { IsAlive: true } holder || holder.ControllerId is not null
+            if (grudge.Intensity < rules.ArsonGrudge || world.FindNpc(new NpcId(grudge.Holder)) is not { IsAlive: true } holder || !CanSet(world, rules, holder)
                 || TargetHome(world, holder, grudge.Target) is null) continue;
             sum += perDay * Math.Min(Hottest, Violence.Propensity(world, world.CrimeRules!.Violence, holder, ctx.CurrentTick)) * grudge.Intensity / 100.0;
             if (u >= sum) continue;
@@ -30,6 +30,11 @@ internal static class Arson
             return;
         }
     }
+
+    /// <summary>#1338: quem pode sair de casa de noite com uma tocha: ninguém o conduz, não está preso, na cadeia, caído, de cama nem dependente de quem o cuide, e já
+    /// não é criança (a idade de quem atende a um incêndio).</summary>
+    private static bool CanSet(WorldState world, FireRules rules, Npc npc) =>
+        npc.ControllerId is null && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= rules.HelperMinAge && FireCrew.Able(world, npc);
 
     /// <summary>A casa do odiado, se não for também a de quem odeia.</summary>
     private static Building? TargetHome(WorldState world, Npc holder, long target) =>
@@ -40,7 +45,7 @@ internal static class Arson
     /// <summary>Chegou a hora: ele sai de onde está e vai até a casa do odiado. Só acende quem chega lá (<see cref="Commit"/>).</summary>
     internal static void Set(WorldState world, TickContext ctx, FireRules rules, string cause, long by, long whom, int heatPm)
     {
-        if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } author || FireCrew.Bound(world, author) || TargetHome(world, author, whom) is not { } building
+        if (world.FindNpc(new NpcId(by)) is not { IsAlive: true } author || !CanSet(world, rules, author) || FireCrew.Bound(world, author) || TargetHome(world, author, whom) is not { } building
             || PlayerGround.DoorOf(building) is not { } door) return;
         FireCrew.Sneak(world, ctx, rules, author, building.Id.Value, door.Doorstep, $"{FireSystem.TorchPayload}|{cause}|{by}|{whom}|{heatPm}");
     }

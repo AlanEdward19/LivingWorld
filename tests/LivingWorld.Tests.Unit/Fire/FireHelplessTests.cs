@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Health;
@@ -139,14 +140,20 @@ public class FireHelplessTests
         if (!company) Assert.Equal("fogo", Cause(v, weak));
     }
 
-    [Fact]
-    public void The_infant_in_the_cell_leaves_with_the_mother_who_was_freed()
+    /// <summary>A mãe presa na casa que vai queimar, com o lactente dela na cela.</summary>
+    private static (FireWorlds V, Building House, Npc Mother, Npc Baby) InTheCell(bool zero = false)
     {
-        var (v, house, mother, cell) = Scene(1, (w, n) => n.Sex == Sex.Female && n.AgeYears(w.World.CurrentDate) < 40 && n.Household is not null);
+        var (v, house, mother, cell) = Scene(1, (w, n) => n.Id.Value != 0 && n.Sex == Sex.Female && n.AgeYears(w.World.CurrentDate) < 40 && n.Household is not null);
         long now = v.World.CurrentDate.TotalHours, birth = now - 60 * 24;
         mother.SetReproduction(new LivingWorld.Domain.Population.Body.ReproductiveState(Parity: 1, LastBirthTick: birth, InfecundUntilTick: now + 200 * 24));
         mother.MarkLactation(now);
-        var baby = new Npc(v.World.NextNpcIdAndAdvance(), "Lia", Sex.Female, v.World.CurrentDate.AddHours(-60 * 24), mother.Culture, mother.CurrentLocation, mother.Id, null,
+        if (zero && v.World.FindNpc(new NpcId(0)) is { } first)
+        {
+            v.World.FindHousehold(first.Household!.Value)!.RemoveMember(first.Id);
+            v.World.RemoveNpc(first.Id);
+        }
+
+        var baby = new Npc(zero ? new NpcId(0) : v.World.NextNpcIdAndAdvance(), "Lia", Sex.Female, v.World.CurrentDate.AddHours(-60 * 24), mother.Culture, mother.CurrentLocation, mother.Id, null,
             household: null, health: 100, personality: mother.Personality, profession: mother.Profession, currentLocation: mother.CurrentLocation, city: mother.City);
         baby.SetGestationAtBirth(268);
         v.World.AddNpc(baby);
@@ -157,10 +164,33 @@ public class FireHelplessTests
         Lactation.RefreshHousehold(v.World, mother, now);
         Jail(v, mother, cell);
         Assert.True(Inside(v, mother, house) && Inside(v, baby, house));
+        return (v, house, mother, baby);
+    }
+
+    /// <summary>O id 0 é uma pessoa como as outras: quem foge sem ninguém nos braços não está levando a criança 0.</summary>
+    [Fact]
+    public void An_infant_whose_id_is_zero_is_not_taken_for_nobody()
+    {
+        var (v, house, mother, baby) = InTheCell(zero: true);
+        var fire = Fires.IgniteBuilding(v.World, v.Ctx, "cozinha", house, 200)!;
+        var alone = v.World.AliveNpcIndex.Alive.First(n => Adult(v, n) && n != mother && !Inside(v, n, house));
+        alone.SetBodyTask(new BodyTask(FireCrew.Action, v.Ctx.CurrentMs, v.Ctx.CurrentMs + 60_000) { Use = FireCrew.Flee, Units = fire.Id, Building = house.Id.Value });
+        Assert.Equal(baby, FireRescue.Nursling(v.World, fire, house, mother));
+        alone.SetBodyTask(alone.BodyTask! with { Use = FireRescue.Carry, Partner = baby.Id.Value });
+        Assert.Null(FireRescue.Nursling(v.World, fire, house, mother));
+    }
+
+    [Fact]
+    public void The_infant_in_the_cell_leaves_with_the_mother_who_was_freed()
+    {
+        var (v, house, mother, baby) = InTheCell();
         CellCoord? hers = null, its = null;
+        bool left = false;
         Burn(v, house, () =>
         {
             if (its is null && !Inside(v, baby, house) && baby.CurrentAction != ActionType.Travel) (hers, its) = (mother.CurrentLocation, baby.CurrentLocation);
+            left |= !Inside(v, baby, house);
+            Assert.False(left && Inside(v, baby, house), "a criança voltou para a casa em chamas");
         });
         Assert.True(mother.IsAlive && baby.IsAlive);
         Assert.Equal(hers, its); // quem leva deixa a criança onde ele mesmo chega: foi ela

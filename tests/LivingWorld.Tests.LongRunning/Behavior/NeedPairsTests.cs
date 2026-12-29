@@ -79,7 +79,6 @@ public class NeedPairsTests
     {
         RoutineProbe.WithoutCalendar(root);
         RoutineProbe.WithoutSeason(root);
-        root.Remove("Hearth"); // #189: a lenha e o frio também são estação, e seguram em casa quem o tédio levaria à rua
         more?.Invoke(root);
     };
 

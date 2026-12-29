@@ -25,7 +25,7 @@ nome do campo. A vila de código e os mundos do menu ligam. Com o bloco, a cidad
 - **Folga e festa** (#149): na folga quem trabalha também vai à mata, e até anoitecer a festa não o chama ([social-calendar.md](social-calendar.md)).
 - **Frio na rua** (#149): na folga fria demais para a roupa que tem, a pessoa não vai ao largo nem à feira, no mesmo sorteio do trabalho ao ar livre; a conversa do fim de um dia de serviço segue. O acamado não cata nem caça.
 - **Segurança** (#147): o frio sentido em casa e o abrigo gastam a segurança ([inner-needs.md](inner-needs.md)); quem está sem ela fica mais em casa e guarda mais.
-- **Quem o jogador comanda** não é mandado à mata nem paga a lenha.
+- **Quem o jogador comanda** não é mandado à mata nem paga a lenha; ele mesmo pode catá-la junto da árvore, no mesmo ritmo ([player-goals.md](player-goals.md)).
 - **Render**: com lenha para menos de `RationBelowDays`, a casa queima só parte do que o frio pede.
 
 ## Quem sente a casa fria
@@ -62,4 +62,4 @@ fuma com `heated`; trocar refaz a fumaça do quadrado, nenhuma malha. O mundo qu
   lenheiro, preços, contágio, falta ao trabalho, calor, duração e horas da roupa, fibra e sebo por dia, horas de deitar.
 
 ## Não entregue
-Lenha para cozinhar (#815; só o aquecimento queima); incêndio (#210); carvão e outros combustíveis (#187).
+Lenha para cozinhar (#815; só o aquecimento queima); carvão e outros combustíveis (#187).
