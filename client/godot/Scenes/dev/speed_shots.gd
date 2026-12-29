@@ -1,6 +1,7 @@
 extends SceneTree
 ## #1164, #1361: os vídeos da corrida extrema, numa rua com muro, casas e gente. Precisa de placa.
 ## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta> [cena,cena]
+## `medir` no lugar das cenas: o custo por quadro, em ms, de três corredores vistos da rua e de quem joga correndo, em rodadas alternadas com e sem a corrida.
 ## Cenas: chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
@@ -31,6 +32,7 @@ func _init() -> void:
 			"rastro": await _pass(name, ARC, 28.0, false)
 			"noite": await _pass(name, ARC, 28.0, true)
 			"noite-outro": await _pass(name, VEIL, 20.0, true)
+			"medir": await _measure()
 	quit()
 
 
@@ -85,7 +87,7 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 	var frames: Array = []
 	var speed := 0.0
 	for i in 90:
-		var passing := i >= 12 and i < 52
+		var passing := i >= 12 and i < (52 if mps > 24.0 else 60)
 		other.routed = passing
 		other.stepping = passing
 		other.running = passing
@@ -99,9 +101,64 @@ func _pass(name: String, look: Dictionary, mps: float, night: bool) -> void:
 		camera.fov = 55.0
 		camera.position = Vector3(9.6, 1.35, 13.4)
 		camera.look_at(Vector3(10.6, 0.75, 6))
-		await _shot(name, i, frames, [37, 41, 44, 47, 51, 58])
+		await _shot(name, i, frames, [37, 41, 44, 47, 51, 58] if mps > 24.0 else [44, 48, 52, 56, 60, 66])
 	_strip(name, frames)
 	scene.free_all()
+
+
+func _measure() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	_light(false)
+	for mine: bool in [false, true]:
+		var spent := {false: [], true: []}
+		for turn in 12: # os dois primeiros só aquecem
+			var on := turn % 2 == 1
+			var took := await _lap(mine, on)
+			if turn >= 2:
+				spent[on].append_array(took)
+		for on: bool in spent:
+			spent[on].sort()
+		var middle := func(on: bool, at: float) -> float: return spent[on][int(spent[on].size() * at)] / 1000.0
+		print("custo %s: mediana %.2f para %.2f ms, p99 %.2f para %.2f ms (%d quadros por lado)" % ["de quem joga correndo" if mine else "de 3 corredores vistos da rua",
+			middle.call(false, 0.5), middle.call(true, 0.5), middle.call(false, 0.99), middle.call(true, 0.99), spent[true].size()])
+
+
+## Uma volta: devolve o tempo de cada quadro (us). `on` falso: a mesma gente andando no mesmo caminho, sem nada da corrida.
+func _lap(mine: bool, on: bool) -> Array:
+	var scene := Scene.new()
+	scene.look = Look.parse(ARC)
+	scene.build(self)
+	scene.add(1, Vector2(2, 8) if mine else Vector2(12.5, 11.2))
+	var others: Array = [] if mine else [scene.add(2, Vector2(-6, 7)), scene.add(3, Vector2(-9, 6)), scene.add(4, Vector2(-12, 8))]
+	scene.world_view.npcs.streaks_wanted.call()
+	var streaks = scene.world_view.npcs.streaks
+	streaks.look_of = func(_id): return scene.look
+	var spent: Array = []
+	var last := Time.get_ticks_usec()
+	var clock := 0.0
+	for i in 420:
+		var dt := clampf((Time.get_ticks_usec() - last) / 1000000.0, 0.001, 0.05)
+		if i > 60:
+			spent.append(Time.get_ticks_usec() - last)
+		last = Time.get_ticks_usec()
+		clock += dt
+		for k in others.size():
+			var other = others[k]
+			other.routed = true
+			other.stepping = true
+			other.running = true
+			if on:
+				streaks.observe(k + 2, other, true)
+			other.position.x = fposmod(other.position.x + 8.0 + Grid.units(28.0) * dt, 34.0) - 8.0
+			other.rotation.y = PI / 2.0
+		scene.run(Vector2.RIGHT.rotated(clock * 0.9) if mine else Vector2.ZERO, (28.0 if on else 5.0) if mine else 0.0, 0.2 if mine and on else 1.0, dt)
+		streaks.step(clock)
+		camera.fov = 60.0
+		camera.position = scene.world_view.npc_nodes[1].position + Vector3(-2.5, 1.5, 2.0) if mine else Vector3(9.6, 1.35, 13.4)
+		camera.look_at(scene.world_view.npc_nodes[1].position + Vector3(0, 0.7, 0) if mine else Vector3(10.6, 0.75, 6))
+		await process_frame
+	scene.free_all()
+	return spent
 
 
 func _shot(name: String, i: int, frames: Array, keep: Array) -> void:

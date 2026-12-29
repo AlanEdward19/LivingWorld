@@ -190,7 +190,7 @@ func _pass_by(delta: float) -> void:
 	if actor == null:
 		return
 	if trail == null:
-		trail = Trail.new(actor, look)
+		trail = Trail.new(actor, look, true)
 		trail.shadowing = true
 		root.add_child(trail)
 	var falling := (_pace_was - pace) / maxf(delta * maxf(share, 0.01), 0.001) # m/s² de mundo

@@ -51,6 +51,9 @@ void vertex() {
 		left = step(f, 0.999) * smoothstep(1.0, 0.75, f) * step(hash(s + 6.0), 0.25 + 0.5 * w.z + 0.4 * w.w);
 	}
 	near = w.z;
+	if (PROJECTION_MATRIX[3][3] < 0.5) {
+		size *= smoothstep(0.9, 3.0, length(INV_VIEW_MATRIX[3].xyz - at));
+	}
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 upward = INV_VIEW_MATRIX[1].xyz;
 	VERTEX = at + (right * corner.x + upward * corner.y) * size * 2.0 * step(0.001, left);

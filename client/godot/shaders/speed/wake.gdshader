@@ -102,6 +102,9 @@ void vertex() {
 		}
 	}
 	if (kind < 2.0) {
+		if (PROJECTION_MATRIX[3][3] < 0.5) { // colada à câmera a fita viraria uma barra branca: afina, não tapa quem corre
+			w *= smoothstep(0.2, 3.2, length(INV_VIEW_MATRIX[3].xyz - world));
+		}
 		vec3 view = PROJECTION_MATRIX[3][3] > 0.5 ? normalize(INV_VIEW_MATRIX[2].xyz) : normalize(INV_VIEW_MATRIX[3].xyz - world);
 		side = cross(axis, view);
 		side = length(side) < 0.001 ? vec3(1.0, 0.0, 0.0) : normalize(side);

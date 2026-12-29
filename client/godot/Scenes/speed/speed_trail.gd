@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Body := preload("res://Scenes/speed/speed_body.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
+const Sound := preload("res://Scenes/speed/speed_sound.gd")
 const BODY := preload("res://shaders/speed/body.gdshader")
 const WAKE := preload("res://shaders/speed/wake.gdshader")
 const DEBRIS := preload("res://shaders/speed/debris.gdshader")
@@ -14,6 +15,7 @@ const BURST := preload("res://shaders/speed/burst.gdshader")
 
 const POSES := 5 ## instantes da passada guardados; cada um é um desenho
 const ECHOES := 7
+const UNLIT := 1 << 16 ## camada das silhuetas: a luz do próprio rastro as lavaria de branco
 const TONES: Array[String] = ["skin_tone", "hair_tone", "top_tone", "pants_tone", "shoe_tone", "leather_tone", "apron_tone", "linen_tone", "eye_tone", "hat_tone"]
 const ECHO_S := 0.42
 const POINTS := 48
@@ -60,13 +62,14 @@ var _burst_step := 0
 var _lamp: OmniLight3D
 var _after: OmniLight3D
 var _shapes: Node3D
+var sound: Sound
 var _skin: ShaderMaterial
 var _debris_until := -1.0
 static var _strip: ArrayMesh
 static var _ring: ArrayMesh
 
 
-func _init(actor, p_look = null) -> void:
+func _init(actor, p_look = null, own := false) -> void:
 	_actor = actor
 	look = p_look if p_look != null else Look.new()
 	name = "SpeedTrail"
@@ -75,6 +78,8 @@ func _init(actor, p_look = null) -> void:
 	_ways.resize(POINTS)
 	_spots.fill(Vector4(0, -100, 0, -1000))
 	_build()
+	sound = Sound.new(own)
+	add_child(sound)
 
 
 func _ready() -> void: # o motor liga o `_process` sozinho ao entrar na árvore: enquanto alguém corre, quem chama `follow` é o dono
@@ -85,6 +90,7 @@ func _ready() -> void: # o motor liga o `_process` sozinho ao entrar na árvore:
 func let_go() -> void:
 	_actor = null
 	_loose = true
+	sound.hush()
 	if done():
 		queue_free()
 		return
@@ -120,6 +126,7 @@ func follow(dt: float, on: bool, braking := 0.0) -> void:
 			_steps(at)
 		if on and not _actor.far_lod:
 			_catch_pose()
+		sound.follow(at, _way * mps, _force() * fed if on else 0.0, braking)
 	_forget()
 	_draw_shapes(on and there)
 	_draw_wake(there and (on or braking > 0.0))
@@ -166,6 +173,7 @@ func _steps(at: Vector3) -> void:
 		_burst.material_override.set_shader_parameter("size", 1.5 + 0.7 * now)
 		_burst.material_override.set_shader_parameter("power", (0.45 if calm else 0.8) * (0.7 + 0.15 * now))
 		_burst_step = now
+		sound.burst(now)
 	elif step < _burst_step - 0.3:
 		_burst_step = now
 
@@ -195,6 +203,7 @@ func _pile(mesh: ArrayMesh) -> Array:
 	node.multimesh = many
 	node.material_override = _skin
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.layers = UNLIT
 	node.extra_cull_margin = 4.0
 	_shapes.add_child(node)
 	return [many, 0, {}]
@@ -218,6 +227,7 @@ func _catch_skin() -> void:
 		figure.extra_cull_margin = 4.0
 		figure.material_override = _bone_skin()
 		figure.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		figure.layers = UNLIT
 		figure.visible = false
 		for tone in TONES:
 			figure.set_instance_shader_parameter(tone, now.body.get_instance_shader_parameter(tone))
@@ -327,12 +337,12 @@ func _draw_air() -> void:
 
 
 func _draw_light(on: bool) -> void:
-	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.35, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
+	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
 	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
 	_lamp.light_energy = lerpf(_lamp.light_energy, want, 0.35)
 	_lamp.visible = _lamp.light_energy > 0.02
 	if _lamp.visible and on:
-		_lamp.position = _actor.position + Vector3(0, 0.55, 0) - _way * 1.1
+		_lamp.position = _actor.position + Vector3(0, 0.4, 0) - _way * 1.7
 	# a segunda luz fica no caminho, meio rastro atrás, e se apaga com ele
 	_after.visible = false
 	if _points.size() > 4:
@@ -394,6 +404,7 @@ func _light(reach: float) -> OmniLight3D:
 	out.omni_range = reach
 	out.omni_attenuation = 1.2
 	out.light_specular = 0.2
+	out.light_cull_mask = 0xFFFFF & ~UNLIT
 	out.light_energy = 0.0
 	out.shadow_enabled = false
 	out.visible = false
