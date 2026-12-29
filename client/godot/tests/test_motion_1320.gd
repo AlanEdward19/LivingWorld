@@ -163,4 +163,13 @@ func test_slow_things_are_read_a_few_times_a_second_and_a_door_at_once() -> void
 	looks._place = "indoors"
 	looks.step(app, 0.0, 0.0, {})
 	eq(looks.looks, before + 1, "quem passa a porta não espera a vez")
+	var street = app.world_view.air_light.street
+	street.glow = app.world_view.buildings.glow
+	app.day_cycle.hold(0.0)
+	looks.step(app, 0.2, 0.0, {})
+	street._around = Vector3.INF
+	looks._wait = 1.0
+	street.glow.posts.lamps_moved = true
+	looks.step(app, 0.001, 0.0, {})
+	check(street._around != Vector3.INF or not street.visible, "o poste que mudou, avisado num quadro só, não se perde entre duas leituras")
 	app.queue_free()

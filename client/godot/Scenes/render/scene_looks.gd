@@ -31,6 +31,8 @@ func step(app, delta: float, mist_level: float, now: Dictionary) -> void:
 		_wait = EVERY_S
 		_place = place
 		_look(app, view, place, zoom, mist_level, now)
+	else:
+		view.air_light.light_street(rig.target)
 	if view.terrain.water != null and Levels.of("water") > 1: # o espelho do lago (só na água "Alta")
 		view.terrain.water.reflect(rig.camera, app._environment)
 	var talking: bool = app.conversation != null and app.conversation.is_open

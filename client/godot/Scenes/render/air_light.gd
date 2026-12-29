@@ -38,8 +38,16 @@ static func forest_strength(low: float, cover: float, mist: float) -> float:
 	return clampf(low, 0.0, 1.0) * (1.0 - smoothstep(0.45, 0.75, cover)) * (0.085 + 0.05 * clampf(mist, 0.0, 1.0))
 
 
+var haze := 0.0
+
+
+## As luzes da rua, por quadro: o aviso de que um poste mudou (`lamps_moved`) vale um quadro só. De dia são duas comparações.
+func light_street(focus: Vector3) -> void:
+	street.step(focus, haze)
+
+
 func step(focus: Vector3, eye: Vector3, weather: Dictionary, sky: Dictionary, environment: Environment) -> void:
-	var haze := haze_of(weather)
+	haze = haze_of(weather)
 	street.step(focus, haze)
 	var volume: bool = Levels.of("rays") >= VOLUME and bool(sky.outside)
 	if environment.volumetric_fog_enabled != volume:
