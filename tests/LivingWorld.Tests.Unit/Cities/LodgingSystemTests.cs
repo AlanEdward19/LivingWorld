@@ -335,6 +335,35 @@ public class LodgingSystemTests
         Assert.Equal(total + 40 + 500, TotalMoney(world));
     }
 
+    /// <summary>#186: deitar no último minuto da noite paga é outra noite: quem tem moeda paga, quem não tem descansa como no chão, e nunca de graça.</summary>
+    [Theory]
+    [InlineData(40, true)]
+    [InlineData(0, false)]
+    public void Lying_down_at_the_very_end_of_the_paid_night_is_another_night(long left, bool pays)
+    {
+        var world = WorldWithInn(tune: recipe => WithNightly(recipe));
+        var npc = Traveller(world, 0);
+        npc.CreditWallet(new Money(40 + left - npc.Wallet.Amount));
+        npc.MoveTo(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location)!.Value.Cell, 0);
+        long treasury = Landlord(world).Treasury.Amount;
+        int night = world.ActionCatalog.DurationOf(ActionType.Sleep);
+        var clock = new WorldClock([]);
+        npc.SetCurrentAction(ActionType.Sleep, 0);
+        clock.Run(world, night - 1);
+        BehaviorDecisionSystem.RestForHoursSlept(world, npc, world.ActionCatalog, world.CurrentDate.TotalHours, world.CurrentDate.TotalMilliseconds);
+        Assert.Equal(treasury + 40, Landlord(world).Treasury.Amount);
+
+        npc.SetSleep(0, world.CurrentDate.TotalHours);
+        npc.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours); // uma hora antes de a noite acabar
+        clock.Run(world, night);
+        BehaviorDecisionSystem.ApplySleep(world, npc, world.CurrentDate.TotalHours);
+        Assert.Equal((0, treasury + 40 + left), (npc.Wallet.Amount, Landlord(world).Treasury.Amount));
+        var rules = world.RestPlaceCatalog;
+        double efficiency = pays ? rules.EfficiencyOf(RestPlaceKind.Lodging) : rules.GroundEfficiency;
+        Assert.Equal((int)(100 * efficiency), npc.SleepAt(world.CurrentDate.TotalHours));
+        Assert.Null(npc.PaidNight);
+    }
+
     [Fact]
     public void Price_formula_includes_exact_centrality_amenity_waterfront_and_demand_terms()
     {

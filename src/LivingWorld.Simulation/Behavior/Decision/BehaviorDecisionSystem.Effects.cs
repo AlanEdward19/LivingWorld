@@ -110,8 +110,7 @@ public sealed partial class BehaviorDecisionSystem
         if (npc.SleepRecoverPerHour > 0) return;
         double hours = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
         double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / hours;
-        var rest = RestPlaceResolver.Resolve(world, npc);
-        if (!(share > 0) || !AtRestPlace(world, npc, rest)) return;
+        if (!(share > 0) || RestWhereHeSleeps(world, npc) is not { } rest) return;
         double best = rest.RecoveryEfficiency;
         if (rest.Kind == RestPlaceKind.Lodging)
         {
@@ -124,10 +123,18 @@ public sealed partial class BehaviorDecisionSystem
         if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
     }
 
-    internal static void ApplySleep(WorldState world, Npc npc, long tick)
+    /// <summary>O lugar de descanso, se é ali que ele dorme. Quem passou da noite que pagou e não tem com que pagar outra descansa como no
+    /// chão: a cama já não é dele, mas o sono não se perde. Nulo: dorme fora do lugar dele, e não descansa.</summary>
+    private static RestPlaceRef? RestWhereHeSleeps(WorldState world, Npc npc)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (!AtRestPlace(world, npc, rest)) return;
+        if (AtRestPlace(world, npc, rest)) return rest;
+        return GuestLodging.SleptInto(npc) ? new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, world.RestPlaceCatalog.GroundEfficiency) : null;
+    }
+
+    internal static void ApplySleep(WorldState world, Npc npc, long tick)
+    {
+        if (RestWhereHeSleeps(world, npc) is not { } rest) return;
         if (npc.SleepRecoverPerHour > 0) // #270: o sono já subiu aos poucos enquanto dormia; ao fim da ação só o teto do lugar de descanso vale (nada de salto)
         {
             if (npc.SleepAt(tick) > 100 * rest.RecoveryEfficiency) npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);

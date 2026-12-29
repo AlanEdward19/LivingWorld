@@ -1,8 +1,11 @@
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Behavior.Resolvers;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Visits;
@@ -146,6 +149,53 @@ public class OpenHousePlayerTests
         Assert.True(GuestLodging.TryCharge(world, me, room));
         Assert.Equal(coins - room.Nightly, me.Wallet.Amount);
         Assert.Null(OpenHouses.BedFor(world, me, 1000, long.MaxValue)); // a noite paga acabou: outra é outro pedido
+    }
+
+    /// <summary>#186: o jogador que levanta no meio da noite que pediu volta à mesma cama sem pedir nem pagar de novo, mesmo que o dono tenha
+    /// fechado a casa nesse meio tempo; a noite seguinte é outro pedido.</summary>
+    [Fact]
+    public void The_player_who_gets_up_goes_back_to_the_paid_bed_even_after_the_owner_closed_the_house()
+    {
+        var (world, _, _) = OpenHouseTests.World(rules: r => r with { LodgeCells = 0 });
+        var (building, _, home, keeper) = Opened(world, seats: 0, beds: 1);
+        Bring(world, keeper, home);
+        var me = Bring(world, Outsider(world, home), home);
+        me.CreditWallet(new Money(5000));
+        me.LeaveHousehold(world.CurrentDate);
+        var far = new Household(world.NextHouseholdIdAndAdvance(), new CellCoord(home.Location.X + 9, home.Location.Y), me.Id, [me.Id], new Dictionary<ResourceType, long>(), city: me.City);
+        world.AddHousehold(far);
+        me.JoinHousehold(far.Id); // mora longe daqui
+        Assert.True(me.Incarnate("p1").IsSuccess);
+        string ask = LifeRequests.ForSelf(world, me).Single(u => u.Id.StartsWith("night:", StringComparison.Ordinal)).Id;
+        Assert.True(LifeRequests.Do(world, Ctx(world), me, LifeRequests.Self, ask).IsSuccess);
+        var bed = RestPlaceResolver.Resolve(world, me);
+        Assert.Equal((RestPlaceKind.Lodging, building.Id.Value), (bed.Kind, bed.TargetId));
+        me.MoveTo(bed.Location, world.CurrentDate.TotalHours);
+        int night = world.ActionCatalog.DurationOf(ActionType.Sleep);
+        var clock = new WorldClock([]);
+        void Sleep(int hours)
+        {
+            me.SetCurrentAction(ActionType.Sleep, world.CurrentDate.TotalHours);
+            clock.Run(world, hours);
+            BehaviorDecisionSystem.RestForHoursSlept(world, me, world.ActionCatalog, world.CurrentDate.TotalHours, world.CurrentDate.TotalMilliseconds);
+            me.SetCurrentAction(ActionType.Idle, world.CurrentDate.TotalHours);
+        }
+
+        long coins = me.Wallet.Amount;
+        Sleep(night / 2);
+        long paid = coins - me.Wallet.Amount;
+        Assert.True(paid > 0);
+
+        building.Open = null; // o dono fechou a casa, a única cama do lugar
+        world.TouchBuildings();
+        Assert.False(GuestLodging.Exists(world));
+        Assert.Equal(bed, RestPlaceResolver.Resolve(world, me));
+        Sleep(1);
+        Assert.Equal(coins - paid, me.Wallet.Amount);
+
+        clock.Run(world, night);
+        Assert.NotEqual(RestPlaceKind.Lodging, RestPlaceResolver.Resolve(world, me).Kind);
+        Assert.Equal(coins - paid, me.Wallet.Amount);
     }
 
     /// <summary>O prazo do sim de receber gente é novo: o salvo que não o traz abre sem ele, com o mesmo hash, e vale um ano.</summary>

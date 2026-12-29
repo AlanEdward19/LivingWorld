@@ -19,7 +19,7 @@ public static class RestPlaceResolver
         var catalog = world.RestPlaceCatalog;
         if (npc.Household is { } householdId && world.FindHousehold(householdId) is { IsHomeless: false } household)
         {
-            if (GuestLodging.Exists(world) && GuestLodging.FindRoom(world, npc, household.Location) is { } room)
+            if ((npc.PaidNight is not null || GuestLodging.Exists(world)) && GuestLodging.FindRoom(world, npc, household.Location) is { } room)
                 return new RestPlaceRef(RestPlaceKind.Lodging, room.Building.Id.Value, room.Cell, catalog.EfficiencyOf(RestPlaceKind.Lodging));
 
             if (FamilyBeds.FloorRestOf(world, npc, household) is { } floorRest) // #182: em casa, mas sem leito: o chão da casa, com o descanso que o dado diz

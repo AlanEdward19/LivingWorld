@@ -31,9 +31,17 @@ public static class GuestLodging
     /// <summary>O quarto: quem recebe a diária é o locador (a oficina do prédio) ou, na casa aberta (#186), quem a mantém. <c>Paid</c>: a cama desta noite, que ele já pagou.</summary>
     public readonly record struct Room(Building Building, Workplace? Landlord, long Nightly, CellCoord Cell, bool Paid = false);
 
-    /// <summary>A noite que ele pagou ainda vale: não acabou, ou ele dorme desde antes do fim dela.</summary>
-    internal static bool NightHolds(WorldState world, Npc npc) => npc.PaidNight is { } night
-        && (world.CurrentDate.TotalMilliseconds < night.UntilMs || npc.CurrentAction == ActionType.Sleep && npc.ActionStartedAtMs < night.UntilMs);
+    /// <summary>A noite que ele pagou ainda vale: não acabou, ou menos da metade do sono em curso passou do fim dela (quem deita no
+    /// último minuto dorme outra noite, e paga por ela).</summary>
+    internal static bool NightHolds(WorldState world, Npc npc)
+    {
+        if (npc.PaidNight is not { } night) return false;
+        long now = world.CurrentDate.TotalMilliseconds;
+        return now < night.UntilMs || SleptInto(npc) && 2 * (now - night.UntilMs) < now - npc.ActionStartedAtMs;
+    }
+
+    /// <summary>O sono em curso começou dentro da noite que ele pagou.</summary>
+    internal static bool SleptInto(Npc npc) => npc.PaidNight is { } night && npc.CurrentAction == ActionType.Sleep && npc.ActionStartedAtMs < night.UntilMs;
 
     /// <summary>A cama está guardada para quem a pagou e levantou no meio da noite.</summary>
     internal static bool Kept(WorldState world, Npc other, Building building) =>
