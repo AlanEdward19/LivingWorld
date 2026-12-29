@@ -55,6 +55,14 @@ internal static class AirInvention
         if (metres > mind.NeedMl) world.Invention.PutAirMind(mind with { NeedMl = metres });
     }
 
+    /// <summary>Os minutos de trabalho que cabem nas horas livres da pessoa pelos dias que ela aceita (<see cref="AirRules.MaxBuildDays"/>).</summary>
+    private static long Patience(WorldState world, Npc npc) =>
+        world.InventionRules!.Air!.MaxBuildDays * 60L * Math.Max(1, InventionSystem.FreeHours(world, npc, world.InventionRules));
+
+    /// <summary>A pessoa termina esta peça no prazo que aceita? Vale para a que inventa, a que copia e a que já sabe fazer.</summary>
+    internal static bool InTime(WorldState world, Npc npc, IReadOnlyList<DesignPart> parts) =>
+        PhysicsEvaluator.Fly(parts, world.InventionRules!, world.InventionRules!.AllMaterials).BuildMinutes <= Patience(world, npc);
+
     internal static void Start(WorldState world, TickContext ctx, Npc npc, InventionMind water, double skill, WorldRng rng, long now)
     {
         var rules = world.InventionRules!;
@@ -96,7 +104,7 @@ internal static class AirInvention
 
         List<DesignPart>? best = null;
         Judgment verdict = default;
-        long patience = air.MaxBuildDays * 60L * Math.Max(1, InventionSystem.FreeHours(world, npc, rules));
+        long patience = Patience(world, npc);
         for (int v = 0; v < rules.VariantsPerAttempt && seeds.Count > 0; v++)
         {
             var seed = seeds[v == 0 && mind.LastTried is not null ? 0 : (int)(rng.NextDouble() * seeds.Count)];
@@ -111,12 +119,13 @@ internal static class AirInvention
         Schedule(world, ctx, npc, best, DesignOrigin.Invented, 0, verdict.Aboard, now);
     }
 
-    /// <summary>Copia a peça que viu voar.</summary>
+    /// <summary>Copia a peça que viu voar, se a termina no prazo que aceita.</summary>
     internal static void StartCopy(WorldState world, TickContext ctx, Npc npc, Design design, DesignOrigin origin, IReadOnlyList<DesignPart> parts, long now)
     {
         var rules = world.InventionRules!;
         long riderG = InventionSystem.RiderKg(npc, rules) * 1000L;
         int metres = Math.Max(1, world.Invention!.AirMindOf(npc.Id.Value)?.NeedMl ?? 1);
+        if (!InTime(world, npc, parts)) { world.InventionTally.AirIdeasDiscarded++; return; }
         Schedule(world, ctx, npc, parts, origin, design.Id, Judge(design.Parts, riderG, metres, rules, rules.AllMaterials).Aboard, now);
     }
 

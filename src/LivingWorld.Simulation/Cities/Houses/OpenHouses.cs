@@ -79,7 +79,7 @@ public static class OpenHouses
     internal static bool TableAt(WorldState world, CellCoord at, int cells)
     {
         foreach (var building in Of(world))
-            if (building.Open!.Seats > 0 && world.FindHousehold(new HouseholdId(building.Open.Household)) is { } home && Cells(home.Location, at) <= cells) return true;
+            if (building.Open!.Seats > 0 && world.FindHousehold(new HouseholdId(building.Open.Household)) is { } home && Cells(home.Location, at) <= cells && MayServe(world, home)) return true;
         return false;
     }
 
@@ -104,9 +104,10 @@ public static class OpenHouses
             var house = building.Open!;
             if (house.Beds <= 0 || building.Position is not { } position || house.Household == npc.Household?.Value) continue;
             long distance = Cells(npc.CurrentLocation, position);
-            long price = NightPrice(world, house);
+            var asked = npc.ControllerId is null ? null : LifeOffers.Agreed(world, npc, LifeOfferActs.Night, null, building.Id.Value);
+            if (npc.ControllerId is not null && asked is null) continue; // quem um jogador conduz só paga a noite que pediu, pelo preço que lhe disseram
+            long price = asked is { Amount: > 0 } ? asked.Amount : NightPrice(world, house);
             if (distance >= bestDistance || npc.Wallet.Amount < price || house.Guests.Count + Sleeping(world, building, npc) >= house.Beds) continue;
-            if (npc.ControllerId is not null && LifeOffers.Agreed(world, npc, LifeOfferActs.Night, null, building.Id.Value) is null) continue; // quem um jogador conduz só paga a noite que pediu
             if (world.FindHousehold(new HouseholdId(house.Household)) is not { } host || !MayServe(world, host)) continue;
             (best, bestDistance, nightly) = (building, distance, price);
         }

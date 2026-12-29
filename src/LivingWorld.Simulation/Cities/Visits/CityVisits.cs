@@ -20,6 +20,9 @@ public static class CityVisits
 
     public static bool On(WorldState world) => world.StreetRules.CityVisits is not null && world.StreetsOn && world.Ground is not null;
 
+    /// <summary>Há alguém de visita agora: a pergunta curta de quem passa por aqui a cada decisão de cada pessoa.</summary>
+    internal static bool Any(WorldState world) => world.Ground?.Visits is { Now.Count: > 0 };
+
     /// <summary>A visita em curso da pessoa, ou nulo.</summary>
     public static CityVisit? Of(WorldState world, long npc) =>
         world.Ground?.Visits is { Now.Count: > 0 } ledger && ledger.IndexOf(npc) is >= 0 and var i ? ledger.Now[i] : null;
@@ -40,7 +43,7 @@ public static class CityVisits
     /// <summary>No tempo livre, no dia em que pensa nisso: vai? Marca a ida; a viagem começa nesta hora.</summary>
     internal static bool WantsToGo(WorldState world, Npc npc, long now)
     {
-        if (!On(world)) return false;
+        if (world.Cities.Count < 2 || !On(world)) return false; // sem outra cidade não há aonde ir
         var rules = world.StreetRules.CityVisits!;
         long day = now / world.Calendar.HoursPerDay;
         if ((npc.Id.Value + day) % Math.Max(1, rules.ThinkEveryDays) != 0) return false; // o caso comum: uma conta

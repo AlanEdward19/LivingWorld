@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using LivingWorld.Domain.History;
 using LivingWorld.Simulation.Cognition.Aspirations;
 using LivingWorld.Tests.Shared.Cognition;
+using LivingWorld.Tests.Shared.Statistics;
 
 namespace LivingWorld.Tests.LongRunning.Cognition;
 
@@ -42,12 +43,7 @@ public class AspirationPairsTests
 
     /// <summary>#1339: a diferença de cada vila contra ela mesma, na média, é maior que zero com 99% de certeza (t de Student). Contar 18 de 20 vilas era sorte: em
     /// 40 sementes sobem 35 na main (2a55fc0f9) e 34 aqui, com o mesmo ganho (+0,137 ± 0,017 e +0,136 ± 0,019), e a main reprovava nas sementes 21 a 40.</summary>
-    private static void RisesOnAverage(IReadOnlyList<(double Off, double On)> pairs)
-    {
-        double mean = pairs.Average(p => p.On - p.Off);
-        double error = Math.Sqrt(pairs.Sum(p => Math.Pow(p.On - p.Off - mean, 2)) / (pairs.Count - 1) / pairs.Count);
-        Assert.True(mean > 2.861 * error, $"{mean:F3} ± {error:F3}: " + string.Join(" ", pairs.Select(p => $"{p.Off:F3}→{p.On:F3}"))); // 2,861: 19 graus de liberdade; com mais sementes sobra
-    }
+    private static void RisesOnAverage(IReadOnlyList<(double Off, double On)> pairs) => PairedRise.Holds(pairs);
 
     private static Action<JsonObject> Only(string id) => root =>
     {

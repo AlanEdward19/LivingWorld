@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Population;
 
 /// <summary>#955: os prazos das propostas que a vida faz a quem um jogador conduz. Escolhas do modelo; o cenário troca (<c>Players.Offers</c>).</summary>
@@ -20,8 +22,13 @@ public sealed record LifeOfferRules
     /// <summary>Dias que vale o sim dado a quem ainda vai abrir o negócio (o dinheiro só sai quando ele abre).</summary>
     public int PledgeDays { get; init; } = 60;
 
-    /// <summary>Meses que vale o sim a receber gente na casa que serve mesa ou aluga cama (#186); depois a pergunta volta.</summary>
-    public int HostMonths { get; init; } = 12;
+    /// <summary>Meses que vale o sim a receber gente na casa que serve mesa ou aluga cama (#186); depois a pergunta volta. Nulo: <see cref="HostMonthsOrDefault"/>, e fica fora do salvo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? HostMonths { get; init; }
+
+    /// <summary>O prazo que vale quando o cenário não diz: um ano.</summary>
+    [JsonIgnore]
+    public int HostMonthsOrDefault => HostMonths ?? 12;
 
     /// <summary>O campo fora da faixa, com o nome dele; nulo se tudo vale.</summary>
     public string? Problem() =>

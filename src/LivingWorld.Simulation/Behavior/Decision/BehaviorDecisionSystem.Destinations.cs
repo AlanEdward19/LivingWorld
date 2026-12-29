@@ -86,7 +86,7 @@ public sealed partial class BehaviorDecisionSystem
             ? water
         : LivingWorld.Simulation.Invention.FishingOuting.HomewardOf(world, npc) is { } withFish
             ? withFish // #176: com o peixe na mão, para casa
-        : LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited
+        : LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.Destination(world, npc) is { } visited
             ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro

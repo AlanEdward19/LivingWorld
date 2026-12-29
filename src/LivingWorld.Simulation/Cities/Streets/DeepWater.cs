@@ -61,9 +61,10 @@ internal static class DeepWater
     }
 
     /// <summary>A reta entre as duas células (as pontas inclusive) toca água funda, ou passa na quina entre duas.</summary>
-    internal static bool Cuts(StreetRouteState state, int a, int b)
+    internal static bool Cuts(StreetRouteState state, int a, int b) => state.AnyDeep && Touches(state, a, b);
+
+    private static bool Touches(StreetRouteState state, int a, int b)
     {
-        if (!state.AnyDeep) return false;
         var deep = state.Deep;
         if (deep[a] || deep[b]) return true;
         int ax = a % state.W, ay = a / state.W, bx = b % state.W, by = b / state.W;

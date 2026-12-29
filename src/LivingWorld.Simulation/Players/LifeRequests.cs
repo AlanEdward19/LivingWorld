@@ -160,7 +160,7 @@ internal static class LifeRequests
                 long at = long.Parse(arg, CultureInfo.InvariantCulture);
                 return Done(OpenHouses.Buy(world, npc, at, goods: head == "door", long.MaxValue, ctx.CurrentTick), head == "door" ? "A comida vai para a sua despensa." : "Você foi atendido à mesa.");
             case "night":
-                LifeOffers.Agree(world, npc, LifeOfferActs.Night, null, long.Parse(arg, CultureInfo.InvariantCulture), 0, ctx.CurrentTick + world.Calendar.HoursPerDay);
+                LifeOffers.Agree(world, npc, LifeOfferActs.Night, null, long.Parse(arg, CultureInfo.InvariantCulture), NightPrice(world, npc, arg), ctx.CurrentTick + world.Calendar.HoursPerDay);
                 return Said("done", "A cama é sua por esta noite: deite-se aqui para dormir.");
             case "repair":
                 return Done(Mend(world, ctx, npc, long.Parse(arg, CultureInfo.InvariantCulture)), "A obra do conserto abriu; você paga conforme ela anda.");
@@ -180,6 +180,11 @@ internal static class LifeRequests
                 return No("pedido desconhecido");
         }
     }
+
+    /// <summary>O preço que a oferta disse: é o que a noite cobra.</summary>
+    private static long NightPrice(WorldState world, Npc npc, string building) =>
+        world.FindBuilding(new BuildingId(long.Parse(building, CultureInfo.InvariantCulture))) is { } house && npc.Household is { } h && world.FindHousehold(h) is { } home
+            ? OpenHouses.NightAt(world, npc, home, house) ?? 0 : 0;
 
     private static Result<string> No(string why) => Result<string>.Fail($"{PlayerCommands.Conflict} {why}");
 

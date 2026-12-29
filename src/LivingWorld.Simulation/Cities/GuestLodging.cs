@@ -73,6 +73,8 @@ public static class GuestLodging
             room.Building.Open!.Earn(HouseAct.Bed, room.Nightly);
             room.Building.Open.Served++;
             room.Building.Open.ServedTotal++;
+            if (npc.ControllerId is not null && Players.LifeOffers.Agreed(world, npc, Players.LifeOfferActs.Night, null, room.Building.Id.Value) is { } night)
+                Players.LifeOffers.Spend(world, night); // #186: o jogador pediu uma noite, e ela está paga
         }
         return true;
     }

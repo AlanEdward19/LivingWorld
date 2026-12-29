@@ -26,7 +26,7 @@
   sair: sorteio por mês (`LeaveChildrenChance`), que o cuidado, a generosidade e o afeto dele por elas baixam até zero. Se sai, elas são
   crianças sós e alguém as acolhe (`OrphanCareSystem`).
 - **Quem um jogador conduz:** nada disso acontece sem ordem. A cama, a refeição e a comida para levar chegam como proposta (`bed`, `meal`,
-  `goods`), e à porta ele também pode pedir (mesa, comida, cama por uma noite). A casa de uma família em que ele decide só serve e aluga
+  `goods`), e à porta ele também pode pedir (mesa, comida, cama por uma noite: um pedido paga uma noite, pelo preço dito). A casa de uma família em que ele decide só serve e aluga
   com o sim dele (`host`, vale `HostMonths`). Sem resposta, é recusa.
 - **Despensa:** a casa compra a mais o que vendeu no mês anterior. Nenhuma comida ou moeda nasce aqui.
 

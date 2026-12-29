@@ -144,7 +144,7 @@ internal static class BridgeDecision
         if (work.Repair || world.Technologies.Any(t => t.Category == Category && t.AdoptedBy.Contains(city))) return;
         Learn(world, city, ctx.CurrentTick);
         ctx.LogEvent(LivingWorld.Domain.History.WorldEventKind.TechnologyDiscovered,
-            $"{city.Value}|{world.Technologies[^1].Culture.Id.ToString(CultureInfo.InvariantCulture)}|{world.Technologies[^1].Vector.Key}|", sourceSystem: "tech-discovery");
+            $"{city.Value}|{world.Technologies[^1].Culture.Id.ToString(CultureInfo.InvariantCulture)}|{world.Technologies[^1].Vector.Key}|", sourceSystem: PavingTechniqueSystem.SystemName);
         Naming.Denominating.AtBirth(world, ctx, world.Technologies[^1]); // #61
     }
 

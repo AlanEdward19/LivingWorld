@@ -239,7 +239,7 @@ internal static class LifeOfferActs
     /// <summary>A casa de quem um jogador conduz serve mesa ou aluga cama: continua?</summary>
     internal static void AskHost(WorldState world, Npc npc, Household home, Building building) => LifeOffers.Propose(world, Host, npc, null,
         building.Open!.Beds > 0 && building.Open.Seats > 0 ? "A sua casa serve mesa e aluga cama a quem chega. Quer continuar?" : building.Open.Beds > 0 ? "A sua casa aluga cama a quem chega. Quer continuar?" : "A sua casa serve mesa a quem chega. Quer continuar?",
-        $"Quem estiver em casa atende e recebe o dinheiro; a comida servida sai da despensa de vocês. O sim vale por {LifeOffers.RulesOf(world).HostMonths} meses. Sem ele a porta fica fechada.", subject: home.Id.Value);
+        $"Quem estiver em casa atende e recebe o dinheiro; a comida servida sai da despensa de vocês. O sim vale por {LifeOffers.RulesOf(world).HostMonthsOrDefault} meses. Sem ele a porta fica fechada.", subject: home.Id.Value);
 
     internal static void AskMeal(WorldState world, Npc npc, Npc host, Building building, (bool Hungry, long Price) order) => LifeOffers.Propose(world, Meal, npc, host,
         order.Hungry ? $"{{who}} oferece um lugar à mesa: a refeição custa {Coins(order.Price)}." : $"{{who}} oferece um lugar à mesa: um copo custa {Coins(order.Price)}.",
@@ -406,7 +406,7 @@ internal static class LifeOfferActs
             case Bed:
                 return LivingWorld.Simulation.Cities.Houses.OpenHouseSystem.TakeBed(world, ctx, npc, offer.Subject, offer.Amount);
             case Host:
-                LifeOffers.Agree(world, npc, Host, null, offer.Subject, 0, now + (long)rules.HostMonths * world.Calendar.HoursPerMonth);
+                LifeOffers.Agree(world, npc, Host, null, offer.Subject, 0, now + (long)rules.HostMonthsOrDefault * world.Calendar.HoursPerMonth);
                 return null;
             case Meal or Goods:
                 return LivingWorld.Simulation.Cities.Houses.OpenHouses.Buy(world, npc, offer.Subject, goods: offer.Kind == Goods, offer.Amount, now);

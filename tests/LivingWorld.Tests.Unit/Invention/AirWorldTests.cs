@@ -396,6 +396,23 @@ public class AirWorldTests
         Assert.True(Of(360).Tried > 0);
     }
 
+    /// <summary>Copiar o que viu voar, ou fazer de novo o que já sabe, tem o mesmo prazo de quem inventa.</summary>
+    [Theory]
+    [InlineData(360, true)]
+    [InlineData(1, false)]
+    public void A_copy_and_a_known_piece_respect_the_days_too(int days, bool starts)
+    {
+        var world = World(Rules with { Air = Air with { MaxBuildDays = days } });
+        var npc = world.Npcs.First(n => n.IsAlive && n.Household is not null);
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, null);
+        Assert.Equal(starts, AirInvention.InTime(world, npc, Kite)); // a mesma conta decide quem refaz o que sabe
+
+        AirInvention.StartCopy(world, ctx, npc, Design.Create(Kite, 1, 0, 0, 0, DesignOrigin.Invented), DesignOrigin.Copied, Kite, world.CurrentDate.TotalHours);
+
+        Assert.Equal(starts, world.InventionTally.AirAttempts == 1);
+        Assert.Equal(starts, world.PendingEvents.Any(e => e.Payload?.StartsWith("A|", StringComparison.Ordinal) == true));
+    }
+
     [Fact]
     public void Absent_the_block_the_world_keeps_its_hash_and_the_snapshot_brings_the_idea_back()
     {

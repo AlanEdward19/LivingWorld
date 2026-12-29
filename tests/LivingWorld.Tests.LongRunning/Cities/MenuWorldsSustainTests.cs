@@ -18,11 +18,12 @@ namespace LivingWorld.Tests.LongRunning.Cities;
 public class MenuWorldsSustainTests
 {
     public const double PopulationFloor = 0.9;
+    public const double VillageFloor = 0.7;
     public const double StarvationCeilingPerThousand = 1.0;
     public const int Years = 10;
 
     /// <summary>#1339: a vila de quarenta pessoas tem uns oito nascimentos na década; sozinha, uma em cada catorze fica abaixo do piso por sorte (7 de 100
-    /// sementes). O piso é o mesmo, na soma de 24 vilas. De sede não morre ninguém; de fome, no máximo uma pessoa nas 24 juntas: uma só já é
+    /// sementes). O piso é o mesmo, na soma de 24 vilas, e nenhuma delas perde mais de três em cada dez (<see cref="VillageFloor"/>; a pior de 200 vilas perdeu um quarto). De sede não morre ninguém; de fome, no máximo uma pessoa nas 24 juntas: uma só já é
     /// 2,5 por mil na vila dela (medido: 1 em 100 vilas aqui, 0 em 100 na main de antes; #1358).</summary>
     [Fact]
     public void The_small_villages_of_the_menu_feed_themselves_for_a_decade()
@@ -32,6 +33,7 @@ public class MenuWorldsSustainTests
             i => villages[i] = Live("vila-pequena", (ulong)(i + 1), MenuWorlds.Load("vila-pequena", (ulong)(i + 1))));
         Assert.All(villages, v => Assert.True(v.Dehydrated == 0, v.Told));
         Assert.True(villages.Sum(v => v.Starved) <= 1, string.Join("; ", villages.Where(v => v.Starved > 0).Select(v => v.Told)));
+        Assert.All(villages, v => Assert.True(v.After >= v.Before * VillageFloor, v.Told));
         int before = villages.Sum(v => v.Before), after = villages.Sum(v => v.After);
         Assert.True(after >= before * PopulationFloor, $"{before} → {after}: {string.Join("; ", villages.Select(v => v.Told))}");
     }

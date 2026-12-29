@@ -6,7 +6,7 @@
 ## O que muda
 Quem perde tempo na água e resolve inventar às vezes pensa em ir por cima, mais quanto mais já falhou na água. Sem água no caminho,
 ninguém tenta. Nada proíbe voar e nada diz como: a busca compõe partes, a sonda faz a conta e a prova decide. Ninguém começa o que acha que
-não termina em um ano de horas livres (`MaxBuildDays`): o balão de 8 m de linho levaria de 5 a 35 anos de uma pessoa só.
+não termina em um ano de horas livres (`MaxBuildDays`), seja ideia nova, cópia ou peça que já sabe fazer: o balão de 8 m de linho levaria de 5 a 35 anos de uma pessoa só.
 
 ## A sonda (`PhysicsEvaluator.Fly`)
 - **Lâmina no vento**: parte chata no plano do chão; ergue ½ · ρ · v² · C · A. O pano só puxa: sem varas que atravessem os dois

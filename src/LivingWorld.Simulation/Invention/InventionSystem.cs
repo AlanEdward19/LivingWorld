@@ -133,7 +133,7 @@ public sealed class InventionSystem : ISimulationSystem
             if (rumors.Contains(npc.City)) { chance *= 1 + rules.RumorAttemptBoostPm / 1000.0; world.InventionTally.RumorBoosts++; }
             if (!LivingWorld.Simulation.Players.LifeOfferActs.Tries(world, npc, rng.NextDouble() < chance, 1)) continue; // #1187
 
-            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0 || CanFly(ledger, k, home.Value)) is { DesignId: > 0 } known)
+            if (ledger.KnownBy(npc.Id.Value).FirstOrDefault(k => ledger.FunctionOf(k.DesignId) == 0 || CanFly(world, npc, k, home.Value)) is { DesignId: > 0 } known)
                 StartBuild(world, npc, known, current, now);
             else if (DesignSights.InMind(world, npc, current.SeenDesignId, carry: false) is { } seen
                      && rng.NextDouble() < rules.CopyPreferencePm / 1000.0)
@@ -145,9 +145,10 @@ public sealed class InventionSystem : ISimulationSystem
         }
     }
 
-    /// <summary>#178: sabe fazer uma peça de ar e a casa ainda não tem nenhuma.</summary>
-    private static bool CanFly(InventionLedger ledger, KnownDesign known, long home) =>
-        ledger.IsAir(known.DesignId) && !ledger.HasFlyer(home);
+    /// <summary>#178: sabe fazer uma peça de ar, a casa ainda não tem nenhuma e ela a termina no prazo que aceita.</summary>
+    private static bool CanFly(WorldState world, Npc npc, KnownDesign known, long home) =>
+        world.Invention!.IsAir(known.DesignId) && !world.Invention.HasFlyer(home)
+        && world.Invention.FindDesign(known.DesignId) is { } design && AirInvention.InTime(world, npc, design.Parts);
 
     /// <summary>Concebe variantes a partir do que conhece, julga com a crença e manda construir a melhor que acredita funcionar.</summary>
     private static void StartInvention(WorldState world, TickContext ctx, Npc npc, InventionMind mind, double skill, WorldRng rng, long now)
@@ -393,7 +394,7 @@ public sealed class InventionSystem : ISimulationSystem
             bool busy = (mindIndex >= 0 && ledger.Minds[mindIndex].BusyUntilTick > now) || ledger.OrderIndex(teacher.Id.Value) >= 0 || PrototypeBench.Busy(world, teacher.Id.Value);
             bool needs = mindIndex >= 0 && ledger.Minds[mindIndex].FrustrationMinutes > 0;
             if (busy || teacher.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) continue;
-            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && (!ledger.IsAir(known.DesignId) || CanFly(ledger, known, home.Value)) && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, 0))
+            if (needs && ledger.BestCraftSpeed(home.Value, rules) == 0 && (!ledger.IsAir(known.DesignId) || CanFly(world, teacher, known, home.Value)) && rng.NextDouble() < InventionMarket.WillToMake(world, teacher, 0))
                 builders.Add((teacher, known, null));
             else if (open.GetValueOrDefault(teacher.City) > 0 && !ledger.IsAir(known.DesignId) && rng.NextDouble() < rules.BuildChancePm / 1000.0
                      && InventionMarket.MarketFor(world, teacher) is { } market)

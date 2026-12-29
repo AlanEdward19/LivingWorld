@@ -3,6 +3,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Visits;
 using LivingWorld.Simulation.Core;
@@ -131,8 +132,47 @@ public class OpenHousePlayerTests
         Assert.NotNull(OpenHouses.BedFor(world, me, 1000, long.MaxValue)); // o morador a paga ao dormir
         Assert.True(me.Incarnate("p1").IsSuccess);
         Assert.Null(OpenHouses.BedFor(world, me, 1000, long.MaxValue));
-        LifeOffers.Agree(world, me, LifeOfferActs.Night, null, building.Id.Value, 0, world.CurrentDate.TotalHours + 24);
-        Assert.NotNull(OpenHouses.BedFor(world, me, 1000, long.MaxValue));
+        me.LeaveHousehold(world.CurrentDate);
+        var far = new Household(world.NextHouseholdIdAndAdvance(), new CellCoord(home.Location.X + 1, home.Location.Y), me.Id, [me.Id], new Dictionary<ResourceType, long>(), city: me.City);
+        world.AddHousehold(far);
+        me.JoinHousehold(far.Id); // mora longe daqui
+        long coins = me.Wallet.Amount;
+        string ask = LifeRequests.ForSelf(world, me).Single(u => u.Id.StartsWith("night:", StringComparison.Ordinal)).Id;
+        Assert.True(LifeRequests.Do(world, Ctx(world), me, LifeRequests.Self, ask).IsSuccess);
+        var room = OpenHouses.BedFor(world, me, 1000, long.MaxValue)!.Value;
+        building.Open!.BedRent *= 10; // o preço subiu depois do pedido: vale o que lhe disseram
+        Assert.Equal(room.Nightly, OpenHouses.BedFor(world, me, 1000, long.MaxValue)!.Value.Nightly);
+
+        Assert.True(GuestLodging.TryCharge(world, me, room));
+        Assert.Equal(coins - room.Nightly, me.Wallet.Amount);
+        Assert.Null(OpenHouses.BedFor(world, me, 1000, long.MaxValue)); // a noite paga acabou: outra é outro pedido
+    }
+
+    /// <summary>O prazo do sim de receber gente é novo: o salvo que não o traz abre sem ele, com o mesmo hash, e vale um ano.</summary>
+    [Fact]
+    public void The_months_the_host_agreed_to_are_absent_from_a_save_that_never_had_them()
+    {
+        var (world, _, _) = OpenHouseTests.World();
+        world.UsePlayers(new PlayerRules { Offers = new LifeOfferRules { AnswerDays = 5 } });
+        string saved = WorldSnapshot.Serialize(world);
+        Assert.Contains("\"AnswerDays\":5", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("HostMonths", saved, StringComparison.Ordinal);
+        Assert.Equal(12, WorldSnapshot.Deserialize(saved).PlayerRules!.Offers!.HostMonthsOrDefault);
+        world.UsePlayers(new PlayerRules { Offers = new LifeOfferRules { HostMonths = 3 } });
+        Assert.Equal(3, WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)).PlayerRules!.Offers!.HostMonthsOrDefault);
+    }
+
+    /// <summary>#147 e #955: a mesa que o jogador fechou não é lugar de lazer de ninguém.</summary>
+    [Fact]
+    public void A_table_the_player_closed_is_not_a_place_to_unwind()
+    {
+        var (world, _, _) = OpenHouseTests.World();
+        var (_, _, home, keeper) = Opened(world, seats: 2);
+        Assert.True(OpenHouses.TableAt(world, home.Location, 2));
+        Assert.True(keeper.Incarnate("p1").IsSuccess);
+        Assert.False(OpenHouses.TableAt(world, home.Location, 2));
+        LifeOffers.Agree(world, LifeOfferActs.DeciderOf(world, home)!, LifeOfferActs.Host, null, home.Id.Value, 0, world.CurrentDate.TotalHours + 24);
+        Assert.True(OpenHouses.TableAt(world, home.Location, 2));
     }
 
     /// <summary>A despensa e o teto da casa em que um jogador assumiu alguém não são vendidos sem ele: sem o sim a porta fica fechada.</summary>

@@ -15,7 +15,7 @@ public static class RestPlaceResolver
 {
     public static RestPlaceRef Resolve(WorldState world, Npc npc)
     {
-        if (CityVisitsBed(world, npc) is { } visiting) return visiting; // #204: de visita, dorme na cama que pagou lá
+        if (LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && CityVisitsBed(world, npc) is { } visiting) return visiting; // #204: de visita, dorme na cama que pagou lá
         var catalog = world.RestPlaceCatalog;
         if (npc.Household is { } householdId && world.FindHousehold(householdId) is { IsHomeless: false } household)
         {
@@ -45,7 +45,8 @@ public static class RestPlaceResolver
 
     /// <summary>No mundo de agora: o mapa liga os dois lugares e nenhuma água funda sem ponte os separa (#184).</summary>
     public static bool IsReachable(WorldState world, CellCoord origin, CellCoord destination) =>
-        IsReachable(world.Map, origin, destination) && LivingWorld.Simulation.Cities.Streets.StreetRoutes.Reachable(world, origin, destination);
+        origin == destination || (MapPathfinder.IsReachable(world.Map, origin, destination)
+            && (world.StreetRules.Crossing is null || LivingWorld.Simulation.Cities.Streets.StreetRoutes.Reachable(world, origin, destination)));
 
     public static bool IsReachable(WorldMap map, CellCoord origin, CellCoord destination) =>
         origin == destination || MapPathfinder.IsReachable(map, origin, destination);
