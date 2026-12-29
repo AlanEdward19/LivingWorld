@@ -171,6 +171,7 @@ func _rehang() -> void:
 func _undress() -> void:
 	var old := fig
 	fig = null
+	_near_ones.erase(self)
 	a.embodied = false
 	step_back(true)
 	for anchor in _anchors:
@@ -267,6 +268,7 @@ const HIDDEN_S := 2.0
 const HIDDEN_LEVEL := 1 ## a média: ao abrir a porta ninguém aparece com a de longe
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and is_inside_tree() and not a.is_visible_in_tree():
+		_near_ones.erase(self)
 		_rest_later()
 
 
@@ -288,6 +290,7 @@ func rest_hidden() -> void:
 
 
 func _exit_tree() -> void:
+	_near_ones.erase(self)
 	if _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
@@ -312,10 +315,24 @@ func check() -> void:
 		if fig != null:
 			_undress()
 		return
-	var want := level_for(_seen_frac, level)
+	var want := maxi(level_for(_seen_frac, level), 0 if _is_among_the_closest() else 1)
 	if want != level or due:
 		due = false
 		refit(want)
+
+
+## A malha cheia pesa quatro médias e fica com as `CLOSEST` pessoas maiores na tela entre as que a pedem; quem já a tem só a perde para alguém bem maior.
+const CLOSEST := 2
+static var _near_ones := {} ## pele -> o tamanho dela na tela
+func _is_among_the_closest() -> bool:
+	if level_for(_seen_frac, level) > 0:
+		_near_ones.erase(self)
+		return false
+	_near_ones[self] = _seen_frac * (1.15 if level == 0 else 1.0)
+	var bigger := 0
+	for other in _near_ones:
+		bigger += int(other != self and _near_ones[other] > _near_ones[self])
+	return bigger < CLOSEST or pace() == 0 and (a.driven or a.is_self or a._selected)
 
 
 static func level_for(frac: float, now: int) -> int:

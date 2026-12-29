@@ -650,3 +650,31 @@ func test_the_short_way_puts_every_bone_where_the_long_one_does() -> void:
 				off = maxf(off, at[i].distance_to(r.at[i]) + (turn[i].x - r.turn[i].x).length() + (turn[i].y - r.turn[i].y).length())
 			check(off < 0.002, "nível %d, andando %s: %.4f" % [level, walks, off])
 			actor.free()
+
+
+## Num grupo colado na câmera a malha cheia fica com os dois maiores na tela (e com quem se escolheu); os outros usam a média, e ninguém fica sem corpo.
+func test_only_the_closest_two_carry_the_full_mesh() -> void:
+	var cam := _camera(Vector3(0, 0.6, 1.4))
+	var group := []
+	for i in 5:
+		var actor := _actor(30 + i)
+		actor.position = Vector3(0.12 * (i - 2), 0, 0.1 * i)
+		actor._from = actor.position; actor._to = actor.position
+		actor.skin.pinned = false
+		group.append(actor)
+	for i in 400:
+		for actor in group: actor.skin.check()
+		await tree.process_frame
+	eq(group.map(func(one): return one.skin.level), [1, 1, 1, 0, 0], "os dois da frente")
+	group[0]._selected = true
+	for i in 200:
+		for actor in group: actor.skin.check()
+		await tree.process_frame
+	eq(group[0].skin.level, 0, "o escolhido também")
+	group[4].free()
+	for i in 200:
+		for actor in group.slice(0, 4): actor.skin.check()
+		await tree.process_frame
+	eq(group[2].skin.level, 0, "quando um sai, o seguinte toma o lugar")
+	for actor in group.slice(0, 4): actor.free()
+	cam.free()
