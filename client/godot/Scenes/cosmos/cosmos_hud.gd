@@ -12,6 +12,7 @@ const MAX_LABELS := 26
 const CROWD_PX := 20.0
 const PLACE_H := 32.0
 const PATH_SIZE := 15
+const WAY_S := 0.5 ## um nome pode chegar depois: os textos se conferem também de tempo em tempo
 const JOIN := "  ›  "
 const MARGIN := Vector2(110.0, 210.0) ## a seta para onde se está fica fora do título, da ficha e da escada
 const ORDERS_END := 24.0 ## o que sobra embaixo do painel de quem administra
@@ -30,8 +31,14 @@ var here_button: Button ## #1376: sempre à vista longe do mapa: volta para onde
 var house_button: Button ## e a casa dele, se fica em outro corpo
 var marker_box := Rect2() ## o nome na borda da tela que aponta para onde se está; sem área = não há
 var _marker := {}
+var _arrow: Control ## o desenho dela, num nó próprio: anda sem se redesenhar
+var _drawn: Array = [] ## como foi desenhada: [nome, direção, sob o ponteiro]
 var _path: RichTextLabel
 var _path_text := ""
+var _way_key: Array = [] ## de que foram feitos os textos do caminho e do botão: iguais, não se refazem a cada quadro
+var _way_age := -INF
+var _called := "" ## o nome de onde se está
+var _called_wide := 0.0
 var _age := 0.0
 var _saying := 0.0 ## segundos que o aviso ainda fica
 
@@ -55,6 +62,10 @@ func _ready() -> void:
 	_path.add_theme_color_override("font_outline_color", Color(0.0, 0.01, 0.04, 0.85))
 	_path.add_theme_constant_override("outline_size", 6)
 	add_child(_path)
+	_arrow = Control.new()
+	_arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_arrow.draw.connect(_draw_marker)
+	add_child(_arrow)
 	here_button = _place_button(func() -> void: view.go_here())
 	house_button = _place_button(func() -> void: view.go_place(view.house()))
 	_ladder = VBoxContainer.new()
@@ -131,36 +142,49 @@ func _place_button(action: Callable) -> Button:
 ## O caminho, o botão de volta e a seta na borda.
 func _show_way(u: float, top: float) -> void:
 	var rung := Scale.rung(u)
+	var place: Dictionary = view.here()
+	var living: Dictionary = view.house()
+	var key := [view.model.universe_id, view.model.system_id, view.model.body_id, rung, size.x, view.host.has_character(), place, living]
+	if key != _way_key or _age - _way_age > WAY_S:
+		_way_key = key
+		_way_age = _age
+		_write_way(rung, place, living)
+	_path.position = Vector2(24.0, top + 54.0)
+	here_button.visible = rung > 0 or not view.at_place(place)
+	here_button.position = Vector2(24.0, top + 82.0)
+	house_button.visible = here_button.visible and living != place
+	house_button.position = here_button.position + Vector2(here_button.size.x + 8.0, 0.0)
+	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
+	_marker = view.pointer_here(_marker_room())
+	marker_box = Rect2()
+	if not _marker.is_empty():
+		_marker["text"] = _called
+		marker_box = Rect2(_marker.at - Vector2(_called_wide, 30.0) * 0.5, Vector2(_called_wide, 30.0))
+		_arrow.position = marker_box.position
+		var look := [_called, _marker.way.snapped(Vector2(0.01, 0.01)), view.hovered.get("kind", "") == "here"]
+		if look != _drawn:
+			_drawn = look
+			_arrow.queue_redraw()
+	_arrow.visible = not _marker.is_empty()
+
+
+func _write_way(rung: int, place: Dictionary, living: Dictionary) -> void:
 	var text := ""
 	var font := get_theme_default_font()
-	var room := size.x - 48.0
-	for step in fit_path(view.path(), rung, room, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
+	for step in fit_path(view.path(), rung, size.x - 48.0, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
 		var name: String = step[0].replace("[", "[lb]")
 		text += (JOIN if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
 	if text != _path_text:
 		_path_text = text
 		_path.text = text
-	_path.position = Vector2(24.0, top + 54.0)
-	var place: Dictionary = view.here()
-	var called: String = view.place_called(place)
-	var label := ("Onde estou (%s)" if view.host.has_character() else "Voltar para %s") % called
+	_called = view.place_called(place)
+	_called_wide = font.get_string_size(_called, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
+	var label := ("Onde estou (%s)" if view.host.has_character() else "Voltar para %s") % _called
 	if here_button.text != label:
 		here_button.text = label
 		here_button.reset_size()
-	here_button.visible = rung > 0 or not view.at_place(place)
-	here_button.position = Vector2(24.0, top + 82.0)
-	var living: Dictionary = view.house()
-	house_button.visible = here_button.visible and living != place
-	if house_button.visible:
+	if living != place:
 		house_button.text = "Casa (%s)" % view.place_called(living)
-		house_button.position = here_button.position + Vector2(here_button.size.x + 8.0, 0.0)
-	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
-	_marker = view.pointer_here(_marker_room())
-	marker_box = Rect2()
-	if not _marker.is_empty():
-		_marker["text"] = called
-		var wide: float = get_theme_default_font().get_string_size(called, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
-		marker_box = Rect2(_marker.at - Vector2(wide, 30.0) * 0.5, Vector2(wide, 30.0))
 
 
 ## O caminho que cabe em `room` pixels: saem primeiro as pontas mais longe do lugar de agora, com "…" no lugar delas.
@@ -192,20 +216,22 @@ func _marker_room() -> Rect2:
 	return Rect2(left, MARGIN.y, maxf(size.x - left - 170.0 - 70.0, 1.0), maxf(size.y - MARGIN.y - 70.0, 1.0))
 
 
-func _draw_marker(font: Font) -> void:
-	if marker_box.has_area():
-		var hot: bool = view.hovered.get("kind", "") == "here"
-		var tint := Color(1.0, 0.86, 0.5)
-		draw_rect(marker_box, Color(0.05, 0.08, 0.16, 0.92 if hot else 0.72))
-		draw_rect(marker_box, Color(tint, 1.0 if hot else 0.6), false, 1.5)
-		var tip := marker_box.position + Vector2(17.0, 15.0)
-		var way: Vector2 = _marker.way
-		if way == Vector2.ZERO:
-			draw_circle(tip, 5.0, tint)
-		else:
-			var side := way.orthogonal() * 5.5
-			draw_colored_polygon(PackedVector2Array([tip + way * 11.0, tip - way * 8.0 + side, tip - way * 4.0, tip - way * 8.0 - side]), tint)
-		draw_string(font, marker_box.position + Vector2(33.0, 20.0), _marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
+func _draw_marker() -> void:
+	if _marker.is_empty():
+		return
+	var hot: bool = _drawn[2]
+	var tint := Color(1.0, 0.86, 0.5)
+	var box := Rect2(Vector2.ZERO, marker_box.size)
+	_arrow.draw_rect(box, Color(0.05, 0.08, 0.16, 0.92 if hot else 0.72))
+	_arrow.draw_rect(box, Color(tint, 1.0 if hot else 0.6), false, 1.5)
+	var tip := Vector2(17.0, 15.0)
+	var way: Vector2 = _marker.way
+	if way == Vector2.ZERO:
+		_arrow.draw_circle(tip, 5.0, tint)
+	else:
+		var side := way.orthogonal() * 5.5
+		_arrow.draw_colored_polygon(PackedVector2Array([tip + way * 11.0, tip - way * 8.0 + side, tip - way * 4.0, tip - way * 8.0 - side]), tint)
+	_arrow.draw_string(get_theme_default_font(), Vector2(33.0, 20.0), _marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
 
 
 func _label(size_px: int, color: Color) -> Label:
@@ -366,7 +392,6 @@ func _draw() -> void:
 		tint.a = l.alpha * (1.0 if l.strong else 0.86)
 		draw_string_outline(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.0, 0.01, 0.04, 0.8 * tint.a))
 		draw_string(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
-	_draw_marker(font)
 	if view.hovered.is_empty():
 		return
 	for group in [view.craft.seen if view.craft != null else {}, view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:
