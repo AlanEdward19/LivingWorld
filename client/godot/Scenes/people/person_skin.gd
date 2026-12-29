@@ -15,8 +15,8 @@ const Grips := preload("res://Scenes/npc_grips.gd")
 const NONE := [null, null]
 const UNIT := 1.5 ## metros por unidade do jogo
 
-const NEAR := 3.5 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
-const FAR := 4.5
+const NEAR := 3.0 ## unidades do jogo: daqui para perto a malha é a cheia; de `FAR` para longe, a média (a mesma pessoa, sem salto visível)
+const FAR := 4.0
 const THIN := [7.0, 8.5] ## e da segunda para longe a leve (a cheia pesa perto de 0,9 MB na placa, a média 0,2 e a leve 0,1)
 
 static var on := OS.get_environment("LW_GENTE_NOVA") == "1" ## #1188: desligado até o dono aprovar as fotos

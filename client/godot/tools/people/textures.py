@@ -139,7 +139,7 @@ def face(out):
     gx, gy = height_grad(-wr, 1.6)
     po = noise(W, HT, (170, 340), 41) * .6 + noise(W, HT, (80, 160), 42) * .5
     px, py = height_grad(po, .30)
-    save(f'{out}/face_bump.png', *map(low, (gx, gy, px, py)))
+    save(f'{out}/face_bump.png', *(low(c).reshape(HT // 2, W // 2, 2).mean(2) for c in (gx, gy, px, py)))  # o relevo é macio: metade também na largura
 
 
 def cloth(out):

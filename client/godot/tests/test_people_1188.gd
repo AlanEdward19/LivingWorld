@@ -106,7 +106,7 @@ func test_strangers_do_not_share_a_face() -> void:
 func test_far_people_use_lighter_meshes_without_flicker() -> void:
 	var Skin := load("res://Scenes/people/person_skin.gd")
 	check(Skin.level_for(2.0, -1) == 0 and Skin.level_for(6.0, 0) == 1 and Skin.level_for(25.0, 1) == 2, "perto a cheia, depois a média, longe a leve")
-	check(Skin.level_for(4.0, 0) == 0 and Skin.level_for(4.0, 1) == 1, "na divisa fica com a que tem")
+	check(Skin.level_for(3.5, 0) == 0 and Skin.level_for(3.5, 1) == 1, "na divisa fica com a que tem")
 	check(Skin.level_for(8.0, 1) == 1 and Skin.level_for(8.0, 2) == 2, "na outra divisa também")
 
 
