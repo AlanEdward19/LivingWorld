@@ -396,6 +396,7 @@ public class HeroPacksTests
     {
         var sunset = Running("filho-do-poente");
         sunset.Reset(3);
+        Sky(sunset, 20, 0);
         Assert.Null(HighSpeed.HoldOf(sunset.World, sunset.Hero));
         Place(sunset.World, sunset.Hero, new CellCoord(33, 8));
         PowerEmissions.Refresh(sunset.World, sunset.Ctx, sunset.Hero);
@@ -403,6 +404,7 @@ public class HeroPacksTests
 
         var watch = Running("doze-vidas");
         watch.Reset(3, "vento-fino");
+        Sky(watch, 20, 0);
         double whole = PowerMobility.SprintOf(watch.World, watch.Hero)!.Value.Mps;
         PowerWeakness.Struck(watch.World, watch.Ctx, watch.Hero, "luz", "estilhaco");
         var held = HighSpeed.HoldOf(watch.World, watch.Hero)!.Value;
@@ -419,14 +421,23 @@ public class HeroPacksTests
     {
         var scene = Running("doze-vidas", Period("bairro-das-horas"));
         scene.Reset(3, "vento-fino");
-        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(scene.World, scene.Start)!;
-        void Sky(int centi, int snowMm) => (row.MinCenti, row.MeanCenti, row.MaxCenti, row.SnowMm) = ((short)(centi - 200), (short)centi, (short)(centi + 200), (short)snowMm);
-        Sky(2200, 0);
+        Sky(scene, 20, 0);
         double warm = PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps, firm = HighSpeed.Grip(scene.World, scene.Hero);
-        Sky(-1500, 200);
+        Sky(scene, -15, 20);
         Assert.True(PowerMobility.SprintOf(scene.World, scene.Hero)!.Value.Mps < warm * 0.8);
         Assert.Equal("cold", HighSpeed.HoldOf(scene.World, scene.Hero)!.Value.Why);
         Assert.True(HighSpeed.Grip(scene.World, scene.Hero) < firm / 2);
+    }
+
+    /// <summary>O dia da cena: tantos graus agora, sem vento nem chuva, com tanta neve no chão seco.</summary>
+    private static void Sky(Scene scene, double celsius, int snowMm)
+    {
+        var world = scene.World;
+        var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, scene.Start)!;
+        (row.WindDecims, row.Kind, row.SnowMm, row.SoilPm) = (0, LivingWorld.Domain.Climate.Precipitation.None, snowMm, 0);
+        double now = LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours);
+        world.AddEnvironmentTemperatureAdjustment(new(new RegionId(row.Region), (float)(celsius - now), long.MaxValue));
+        Assert.Equal(celsius, LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours), 2);
     }
 
     /// <summary>A cena com as regras de corrida que o pacote declara.</summary>

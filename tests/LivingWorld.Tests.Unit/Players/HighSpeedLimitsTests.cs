@@ -31,6 +31,9 @@ public class HighSpeedLimitsTests
         return a;
     }
 
+    /// <summary>A mesma aderência nos três terrenos do mapa: o corredor cruza de um para outro em poucos passos.</summary>
+    private static FastBodyRules On(double grip) => new() { TurnDeg = 75, TerrainGrip = new Dictionary<int, double> { [1] = grip, [2] = grip, [3] = grip } };
+
     private static void Master(PowerArena a, int milli) =>
         a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { MasteryMilli = milli } });
 
@@ -63,14 +66,18 @@ public class HighSpeedLimitsTests
             return HighSpeed.LeftSeconds(a.World, a.Hero)!.Value;
         }
         Assert.True(Left(100_000) > Left(0) * 1.4, $"{Left(100_000)} contra {Left(0)}");
-        Assert.InRange(Left(0, strain: 0) / Left(0), 2.9, 3.1); // no próprio teto, 1 + Strain
+        var run = Arena(Pace(100), Own);
+        Walk(run, 1000, 0);
+        double near = HighSpeed.MpsOf(run.World, run.Hero) / HighSpeed.CeilingOf(run.World, run.Hero)!.Value; // o terreno tira um pouco: ele corre logo abaixo do teto
+        Assert.InRange(near, 0.8, 1);
+        Assert.Equal(1 + 2 * Math.Pow(near, 6), Left(0, strain: 0) / Left(0), 6); // Strain inteiro só no próprio teto
         var far = Arena(Power("corredor", "\"movement.sprint:20\"", mode: "Passive",
             extra: "\"Forms\": [{ \"Id\": \"solta\", \"EffectId\": \"x\", \"Effects\": [\"movement.sprint:100\"] }]"), Own);
         Walk(far, 1000, 0);
         double cruise = HighSpeed.LeftSeconds(far.World, far.Hero)!.Value;
         var top = Arena(Pace(20), Own);
         Walk(top, 1000, 0);
-        Assert.InRange(cruise / HighSpeed.LeftSeconds(top.World, top.Hero)!.Value, 2.8, 3.1); // a mesma velocidade, longe do teto de quem pode mais
+        Assert.InRange(cruise / HighSpeed.LeftSeconds(top.World, top.Hero)!.Value, 1 + 1.9 * Math.Pow(near, 6), 3.01); // a mesma velocidade, longe do teto de quem pode mais
     }
 
     [Fact]
@@ -118,10 +125,8 @@ public class HighSpeedLimitsTests
     [InlineData(0.3, 15, false)]
     public void A_turn_the_ground_does_not_hold_throws_the_runner_the_way_he_was_going(double grip, int degrees, bool falls)
     {
-        var rules = new FastBodyRules { TurnDeg = 75 };
-        var probe = Arena(Pace(16), rules);
-        Assert.True(probe.World.Map.TryGetCell(PlayerGround.PoseOf(probe.World, probe.Hero), out var cell));
-        var a = Arena(Pace(16), rules with { TerrainGrip = new Dictionary<int, double> { [cell.Terrain.Id] = grip } });
+        var a = Arena(Pace(16), On(grip));
+        Assert.Equal(grip, HighSpeed.Grip(a.World, a.Hero), 6);
         for (int i = 0; i < 5; i++) { Walk(a, 1000, 0); a.Fast(Fine); }
         double x = PlayerCombat.Where(a.World, a.Hero).X, turn = degrees * Math.PI / 180;
         Walk(a, (int)(1000 * Math.Cos(turn)), (int)(1000 * Math.Sin(turn)));
@@ -136,12 +141,9 @@ public class HighSpeedLimitsTests
     [Fact]
     public void Poor_ground_makes_the_stop_longer_and_the_npc_more_careful()
     {
-        (double Stop, long Trip) On(double grip)
+        (double Stop, long Trip) Of(double grip)
         {
-            var rules = new FastBodyRules { TurnDeg = 75 };
-            var probe = Arena(Pace(20), rules);
-            Assert.True(probe.World.Map.TryGetCell(PlayerGround.PoseOf(probe.World, probe.Hero), out var cell));
-            var a = Arena(Pace(20), rules with { TerrainGrip = new Dictionary<int, double> { [cell.Terrain.Id] = grip } });
+            var a = Arena(Pace(20), On(grip));
             var at = PlayerGround.PoseOf(a.World, a.Hero);
             long trip = PowerMobility.TripMs(a.World, a.Hero, at, new CellCoord(at.X + 30, at.Y));
             for (int i = 0; i < 3; i++) { Walk(a, 1000, 0); a.Fast(Fine); }
@@ -150,7 +152,7 @@ public class HighSpeedLimitsTests
             a.Fast(4000);
             return (PlayerCombat.Where(a.World, a.Hero).X - x, trip);
         }
-        var (firm, loose) = (On(1), On(0.4));
+        var (firm, loose) = (Of(1), Of(0.4));
         Assert.InRange(loose.Stop / firm.Stop, 2, 3);
         Assert.True(loose.Trip > firm.Trip, $"{loose.Trip} e {firm.Trip}");
     }
