@@ -170,6 +170,7 @@
  "Circulation": { "Enabled": false },
  "DayLabour": { "Enabled": false },
  "Reactive": { "Enabled": false },
+ "Fire": { "Enabled": true },
  "Dearth": {},
  "Invention": { "Enabled": true },
  "Paving": { "Enabled": true },

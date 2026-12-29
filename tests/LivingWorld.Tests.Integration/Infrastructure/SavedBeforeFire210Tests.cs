@@ -55,7 +55,7 @@ public class SavedBeforeFire210Tests
 
     private static void SameAsBefore(WorldState world)
     {
-        Assert.Equal(Recorded[1], WorldSnapshot.CanonicalHash(world));
+        Assert.Equal(Recorded[1], LivingWorld.Tests.Shared.Snapshot.OldSaves.HashBeforeConversion(world)); // #175: abrir passa a tecnologia por cidade para o calçar das ruas
         Assert.Equal(Recorded[2], WorldSnapshot.VolatileHash(world));
         Assert.Null(world.FireRules);
         Assert.Null(world.Fire);
@@ -67,7 +67,7 @@ public class SavedBeforeFire210Tests
     {
         var (_, clock) = MenuWorlds.Load("vila-pequena", 1);
         new WorldClock(clock.Systems, clock.MaxIterationsPerTick).Run(world, 48);
-        Assert.Equal(Recorded[3], WorldSnapshot.CanonicalHash(WorldSnapshot.Deserialize(OpenYards(WorldSnapshot.Serialize(world), false))));
+        Assert.Equal(Recorded[3], LivingWorld.Tests.Shared.Snapshot.OldSaves.HashBeforeConversion(WorldSnapshot.Deserialize(OpenYards(WorldSnapshot.Serialize(world), false))));
     }
 
     /// <summary>#674: a cerca do quintal vale também para o mundo salvo antes dela, e muda por onde se anda. Aqui se mede só o incêndio: os dois dias
