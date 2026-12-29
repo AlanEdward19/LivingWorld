@@ -434,7 +434,7 @@ public class HeroPacksTests
     {
         var world = scene.World;
         var row = LivingWorld.Simulation.Climate.WeatherNow.RowAt(world, scene.Start)!;
-        (row.WindDecims, row.Kind, row.SnowMm, row.SoilPm) = (0, LivingWorld.Domain.Climate.Precipitation.None, snowMm, 0);
+        (row.WindDecims, row.Kind, row.SnowMm, row.SoilPm) = (0, LivingWorld.Simulation.Climate.Precipitation.None, snowMm, 0);
         double now = LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours);
         world.AddEnvironmentTemperatureAdjustment(new(new RegionId(row.Region), (float)(celsius - now), long.MaxValue));
         Assert.Equal(celsius, LivingWorld.Simulation.Climate.WeatherNow.TemperatureAt(world, scene.Start, world.CurrentDate.TotalHours), 2);
