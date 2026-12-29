@@ -51,7 +51,6 @@ class Npcs extends RefCounted:
 class Rig extends RefCounted:
 	var view_yaw := 0.0
 	var speed_fov := 0.0
-	var speed_near := 0.0
 	var speed_lean := 0.0
 
 

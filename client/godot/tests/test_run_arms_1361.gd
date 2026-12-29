@@ -1,0 +1,74 @@
+extends "res://tests/test_base.gd"
+## #1361: o braço de quem corre, medido no boneco: cotovelo a cerca de 90 graus dobrando para a frente, mão fechada do quadril ao queixo, junto ao corpo, contra a perna do
+## mesmo lado; em velocidade extrema, mais curto e mais depressa.
+
+const NpcActor := preload("res://Scenes/npc_actor.gd")
+const ActionLabels := preload("res://Store/action_labels.gd")
+
+
+## Um ciclo inteiro: por quadro, `[mão, cotovelo, ombro, tornozelo do mesmo lado]` no tronco, e a fase.
+func _cycle(rush: float, running := true) -> Dictionary:
+	var actor := NpcActor.new()
+	actor.setup(5, Vector2i(0, 0), 5, ActionLabels.new())
+	actor.set_detail(true)
+	actor.move_to(Vector2i(400, 0), 100.0 if running else 400.0)
+	actor.running = running
+	for i in 60:
+		actor._rig.rush = rush
+		actor.advance(0.02)
+	var frames: Array = []
+	var from: float = actor._rig.phase
+	var steps := 0
+	while steps < 400 and actor._rig.phase - from < TAU:
+		actor._rig.rush = rush
+		actor.advance(0.01)
+		steps += 1
+		for i in 2:
+			var arm: Transform3D = actor._arms[i].transform
+			var elbow: Transform3D = arm * actor._rig._elbows[i].transform
+			var ankle: Vector3 = (actor._legs[i].transform * actor._rig._knees[i].transform * actor._rig._ankles[i].transform).origin
+			frames.append({"side": i, "hand": (elbow * actor._rig._hands[i].transform).origin, "elbow": elbow.origin, "shoulder": arm.origin, "ankle": ankle, "fist": actor._rig._closed[i]})
+	var out := {"frames": frames, "seconds": steps * 0.01, "lean": actor._body.rotation.x}
+	actor.free()
+	return out
+
+
+func test_the_runner_pumps_bent_arms_close_to_the_body() -> void:
+	for rush: float in [0.0, 0.5, 1.0]:
+		var cycle := _cycle(rush)
+		var least := INF
+		var most := -INF
+		var opposite := 0.0
+		check(cycle.frames.size() > 20, "o ciclo foi medido")
+		for f: Dictionary in cycle.frames:
+			var bend := rad_to_deg((f.shoulder - f.elbow).angle_to(f.hand - f.elbow))
+			check(bend > 60.0 and bend < 115.0, "cotovelo a %.0f graus (rush %.1f)" % [bend, rush])
+			var fore: Vector3 = f.hand - f.elbow
+			check(fore.z > 0.0, "o antebraço aponta para a frente (%.3f)" % fore.z)
+			check(absf(f.hand.x) <= absf(f.shoulder.x) + 0.02, "a mão não abre para o lado (%.3f)" % f.hand.x)
+			check(f.hand.y < f.shoulder.y + 0.07 and f.hand.y > f.shoulder.y - 0.28, "a mão fica entre o quadril e o queixo (%.3f)" % (f.hand.y - f.shoulder.y))
+			check(f.fist, "a mão fechada")
+			least = minf(least, f.hand.z)
+			most = maxf(most, f.hand.z)
+			opposite += f.hand.z * f.ankle.z
+		check(least < 0.03 and most > 0.12, "a mão vai do quadril à frente do peito (%.2f a %.2f)" % [least, most])
+		check(opposite < 0.0, "o braço vai contra a perna do mesmo lado")
+		check(cycle.lean > 0.15, "o tronco vai à frente (%.2f)" % cycle.lean)
+
+
+func test_at_extreme_speed_the_arms_are_shorter_and_quicker() -> void:
+	var travel := []
+	var seconds := []
+	for rush: float in [0.0, 1.0]:
+		var cycle := _cycle(rush)
+		var zs: Array = cycle.frames.map(func(f): return f.hand.z)
+		travel.append(zs.max() - zs.min())
+		seconds.append(cycle.seconds)
+	check(travel[1] < travel[0] * 0.8, "menos amplitude: %.2f e %.2f" % travel)
+	check(seconds[1] < seconds[0], "mais cadência: %.2f e %.2f s" % seconds)
+
+
+func test_who_walks_swings_loose_arms_with_open_hands() -> void:
+	for f: Dictionary in _cycle(0.0, false).frames:
+		check(rad_to_deg((f.shoulder - f.elbow).angle_to(f.hand - f.elbow)) > 150.0, "andando, o braço quase reto")
+		check(not f.fist, "andando, a mão aberta")

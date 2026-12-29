@@ -87,7 +87,7 @@ func test_the_options_turn_down_the_lines_and_the_camera() -> void:
 	for i in 60:
 		scene.run(Vector2.RIGHT, 24.0, 0.1)
 	check(not scene.speed_feel.lines.visible, "sem linhas")
-	check(scene.rig.speed_fov == 0.0 and scene.rig.speed_near == 0.0 and scene.rig.speed_lean == 0.0, "câmera parada")
+	check(scene.rig.speed_fov == 0.0 and scene.rig.speed_lean == 0.0, "câmera parada")
 	scene.free_all()
 
 

@@ -71,9 +71,8 @@ func _run(name: String, look: Dictionary, mps: float, scale: float, night: bool)
 		scene.run(way, speed, lerpf(1.0, scale, smoothstep(8.0, mps, speed)), DT)
 		var dir := Vector3(way.x, 0, way.y)
 		back = back.lerp(-dir, 1.0 - exp(-5.0 * DT)).normalized()
-		var near: float = scene.rig.speed_near
 		camera.fov = 62.0 + scene.rig.speed_fov
-		camera.position = runner.position + back * 3.0 * (1.0 - 0.18 * near) + Vector3(0, 1.45, 0) + back.cross(Vector3.UP) * -0.55
+		camera.position = runner.position + back * 3.0 + Vector3(0, 1.45, 0) + back.cross(Vector3.UP) * -0.55
 		camera.look_at(runner.position + dir * 2.0 + Vector3(0, 0.75, 0))
 		camera.rotation.z += scene.rig.speed_lean
 		scene.world_view.weather.follow(runner.position, 6.0, 1.0)

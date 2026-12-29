@@ -133,9 +133,7 @@ func warm() -> void:
 	if items.is_empty():
 		holder.free()
 		return
-	holder.name = "SkyPrewarm"
-	holder.position = Vector3(0, -0.5, -4)
-	app.rig.camera.add_child(holder)
+	Prewarm.booth(app.rig.camera, "SkyPrewarm", holder)
 	Prewarm._drive(holder, items)
 
 

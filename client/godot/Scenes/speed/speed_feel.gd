@@ -1,7 +1,7 @@
 extends RefCounted
 ## #1164: correr muito acima de uma pessoa, na tela. O motor diz quanto do tempo o mundo anda (`worldScale`, #1163): a chuva, a neve, a fumaça, a água e o gesto
 ## dos outros vão nessa escala; o corpo abre um túnel nas gotas, levanta poeira e risca o ar; o som de fora abafa e o próprio passo e o vento vêm à frente; a
-## câmera abre, chega perto e inclina. Nasce quando alguém passa da corrida comum e se desfaz quando ele para. O mundo não sabe de nada disto.
+## câmera abre e inclina. Nasce quando alguém passa da corrida comum e se desfaz quando ele para. O mundo não sabe de nada disto.
 
 const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
@@ -13,14 +13,17 @@ const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
+const FAR_MPS := 240.0 ## a câmera acaba de abrir
 const EASE := 7.0 ## 1/s: a escala da tela alcança a do motor sem salto
 const REST_S := 1.0
 const POLL_S := 0.2 ## enquanto o mundo anda devagar, o relógio relê o motor a cada tanto (quem freia não manda comando)
-const FOV := 16.0
+const FOV := 22.0
+const CAM_OUT := 5.0 ## 1/s: a câmera abre com a velocidade
+const CAM_BACK := 2.2 ## e volta devagar quando ele freia
 const LEAN := 0.05
 const TUNNEL_S := 0.4 ## segundos de mundo que as gotas levam para fechar o caminho
 const NEAR := "Near"
-const PUNCH_S := 0.32 ## a câmera fica um instante para trás no arranque e em cada degrau
+const PUNCH_S := 0.32 ## o tranco do arranque e de cada degrau: só no borrão da borda da tela, nunca na câmera nem no corpo
 const BANK := 0.38 ## rad: o quanto o corpo cai para dentro da curva
 
 const LINES := preload("res://shaders/speed/screen.gdshader")
@@ -53,6 +56,7 @@ var _phase := 0.0
 var _slowing := 0.0 ## 0..1: o quanto freia
 var _pace_was := 0.0
 var _punch := 0.0
+var _cam := 0.0 ## 0..1: o quanto a câmera abriu
 var _step_was := 0
 var _head := Vector2(0.5, 0.45) ## o ponto da tela para onde o corpo vai
 var _worn = null ## o corpo que está com a pose da corrida
@@ -180,7 +184,7 @@ func step(delta: float) -> void:
 	if target < 1.0 and _poll >= POLL_S and app.clock_panel != null:
 		_poll = 0.0
 		app.clock_panel.refresh()
-	_still = _still + delta if target >= 1.0 and share >= 1.0 and weight < 0.01 and rain.weight <= 0.0 and not wanted(app) else 0.0
+	_still = _still + delta if target >= 1.0 and share >= 1.0 and weight < 0.01 and _cam < 0.01 and rain.weight <= 0.0 and not wanted(app) else 0.0
 	if _still > REST_S:
 		undo()
 
@@ -363,8 +367,9 @@ func _camera(delta: float) -> void:
 	var how_much: float = weight * (app.settings.speed_view if app.settings != null else 1.0)
 	var turned := angle_difference(_yaw, rig.view_yaw) / delta
 	_yaw = rig.view_yaw
-	rig.speed_fov = FOV * how_much + 9.0 * _punch * _punch * how_much
-	rig.speed_near = how_much * (1.0 - sin(_punch * PI) * float(_punch > 0.0)) # nunca abaixo de zero: mais longe que o braço, a câmera entraria na parede
+	var open: float = (0.6 * weight + 0.4 * smoothstep(FULL_MPS, FAR_MPS, pace)) * (app.settings.speed_view if app.settings != null else 1.0)
+	_cam = move_toward(lerpf(_cam, open, 1.0 - exp(-(CAM_OUT if open > _cam else CAM_BACK) * delta)), open, 0.2 * delta)
+	rig.speed_fov = FOV * _cam
 	rig.speed_lean = lerpf(rig.speed_lean, clampf(turned * 0.03, -LEAN, LEAN) * how_much, 1.0 - exp(-6.0 * delta))
 	if how_much <= 0.0 and absf(rig.speed_lean) < 0.0005:
 		rig.speed_lean = 0.0
@@ -404,7 +409,6 @@ func undo() -> void:
 	_unbend()
 	if is_instance_valid(app.rig):
 		app.rig.speed_fov = 0.0
-		app.rig.speed_near = 0.0
 		app.rig.speed_lean = 0.0
 	if is_instance_valid(app.feedback):
 		app.feedback.near_bus = ""

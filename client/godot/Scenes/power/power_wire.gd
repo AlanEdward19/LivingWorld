@@ -98,10 +98,7 @@ static func detach(app) -> void:
 
 
 static func _warm(app) -> void:
-	var holder := Node3D.new()
-	holder.name = "PowerPrewarm"
-	holder.position = Vector3(0, -0.5, -4)
-	app.rig.camera.add_child(holder)
+	var holder := Prewarm.booth(app.rig.camera, "PowerPrewarm")
 	Prewarm._drive(holder, FxKit.prewarm_steps(holder))
 
 

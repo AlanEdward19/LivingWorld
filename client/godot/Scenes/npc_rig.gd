@@ -13,6 +13,11 @@ const UseAnchor := preload("res://Scenes/use_anchor.gd")
 const ClipProbe := preload("res://Scenes/clip_probe.gd")
 const Holding := preload("res://Scenes/npc_holding.gd")
 const LOOSE_FLEX := 0.10 ## rad: o cotovelo de quem não usa a mão
+## #1361: o braço de quem corre (rad): o cotovelo a cerca de 90 graus, a mão do quadril (atrás) ao queixo (à frente), junto ao corpo.
+const PUMP_MID := -0.1 ## o ombro, no meio do vaivém
+const PUMP := 0.85
+const PUMP_FLEX := 1.65
+const PUMP_CLOSE := 0.3 ## à frente o cotovelo fecha; atrás, abre
 const SHOE := Color("4a3524")
 const BELT := Color("3a2a1c")
 const LEG_X := 0.08
@@ -21,6 +26,7 @@ var active := false
 var built := false
 var gait := 0.0 ## peso da passada (0 parado .. 1 andando); sobe e desce suave
 var run := 0.0 ## peso extra de corrida (0 anda .. 1 corre)
+var _bend: Array[float] = [0.0, 0.0] ## #1361: a dobra do cotovelo na corrida
 var rush := 0.0 ## #1361: 0..1: corre muito acima de uma pessoa: o corpo se deita sobre a passada (quem põe é `Scenes/speed/`)
 var bank := 0.0 ## #1361: rad: o corpo cai para dentro da curva
 var phase := 0.0 ## fase contínua do ciclo (rad): nunca reinicia, a frequência é que muda
@@ -369,7 +375,7 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 		_lift = lerpf(0.05, 0.11, run)
 		_duty = float(gait_now.duty)
 	if gait > 0.004:
-		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * (1.0 + 0.6 * _open) * maxf(dt, 0.0), TAU * 64.0) # #1361: passada aberta e também mais rápida
+		phase = fmod(phase + TAU * speed / maxf(size, 0.01) * _duty * sqrt(_short) / maxf(_stride, 0.0001) * (1.0 + 0.8 * _open) * maxf(dt, 0.0), TAU * 64.0) # #1361: passada aberta e também mais rápida
 	else:
 		gait = 0.0
 	if not lying and not a._lies(a._last_effective): # #592, #611: deitado, as costas ficam retas (a curva do idoso erguia o corpo do colchão e do chão)
@@ -382,12 +388,14 @@ func locomotion(a, dt: float, moving: bool, lying: bool = false) -> void:
 				low = maxf(low, -a.foot_ground(0.0, (-1.0 if i == 0 else 1.0) * _leg_x))
 			_drop += low * (1.0 - sit_w if _sit_toe != 0.0 else 1.0) # #592: ajoelhado é o joelho que apoia: descer mais o enterrava
 		return
-	var amp := lerpf(0.5, 0.95, run) + 0.6 * rush
+	var most := (1.0 - 0.4 * absf(rush)) # #1361: a toda, o braço bate mais curto e mais depressa
 	for i in 2:
 		var other := 1 - i # o braço vai à frente com a perna do outro lado
 		var u := fposmod(phase / TAU + (0.0 if other == 0 else 0.5), 1.0)
 		var zn := Pose.foot_path(u, _stride, 0.0, _duty).x / (_stride * 0.5)
-		a._arms[i].rotation.x = lerpf(a._arms[i].rotation.x, -amp * zn, gait)
+		var ahead_by := lerpf(0.5 * zn, PUMP_MID + PUMP * zn * most, run) # andando, o braço balança solto; correndo, o cotovelo dobrado vai e vem junto ao corpo
+		a._arms[i].rotation.x = lerpf(a._arms[i].rotation.x, -ahead_by, gait)
+		_bend[i] = PUMP_FLEX + PUMP_CLOSE * zn * most
 		a._arms[i].rotation.z = lerpf(a._arms[i].rotation.z, 0.0, gait * 0.5)
 	var lean := (lerpf(0.05, 0.26, run) + (0.56 if rush > 0.0 else 0.42) * rush) * gait
 	a._body.rotation.x += lean
@@ -851,7 +859,7 @@ func _finalize_arms(a) -> void:
 	for i in 2:
 		var arm: Node3D = a._arms[i]
 		var rx := -arm.rotation.x
-		var flex := clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) + (0.9 + 0.6 * _open) * run * gait
+		var flex: float = clampf(LOOSE_FLEX + 0.32 * maxf(0.0, rx), 0.0, 2.3) * (1.0 - run * gait) - _bend[i] * run * gait # o antebraço dobra para a frente
 		var weight: float = _ik_w[i]
 		if weight > 0.001 and _ik_target[i] != null:
 			var side := -1.0 if i == 0 else 1.0
@@ -862,3 +870,5 @@ func _finalize_arms(a) -> void:
 			arm.basis = Pose.blend_basis(arm.basis, sol.basis, weight)
 			flex = lerpf(flex, float(sol.flex), weight)
 		_elbows[i].basis = Basis(Vector3.RIGHT, flex)
+		if holding == null or not holding.holds(i):
+			close_hand(i, run * gait > 0.6)

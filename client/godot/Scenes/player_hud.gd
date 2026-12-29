@@ -1719,6 +1719,7 @@ func _show_relation_of(list: Array) -> void:
 ## AD-197k: o passo solto. Teclas apertadas viram um rumo contínuo pelo olhar da câmera (milésimos, sem arredondar a 8 direções).
 ## #248: o motor anda o corpo a cada tick pelo rumo mantido; o cliente só renova o rumo (WALK_SEND é o "ainda estou aqui") e o manda NA HORA
 ## que muda. Cada comando tem número; a pose do motor devolve o último aplicado e o cliente reaplica o que o motor ainda não viu.
+const PACE_EASE := 12.0 ## 1/s
 const WALK_SEND := 0.1 ## s entre rumos renovados com a tecla segurada (o motor para se ficar ~1 s sem notícia)
 const TURN_SEND := 0.03 ## rad: mudança de rumo que vale mandar já
 const GROUND_RADIUS := 8 ## células de cada lado da janela de chão pedida ao motor
@@ -1736,6 +1737,7 @@ var _near_clock := 0.0
 var _near_cell := Vector2i(1 << 30, 1 << 30)
 var _still_responses := 0
 var fine := Vector2.INF ## posição fina do corpo (células, absoluta): a do motor, mais a previsão desde a última resposta
+var _pace_cells := 0.0 ## #1361: a de agora na tela: entre duas poses, a velocidade de quem corre por poder não anda aos degraus
 var speed_cells := 0.0 ## células por segundo real (m/s do motor / metros por célula, na escala do relógio)
 var _walk_dir := Vector2.ZERO
 var _walk_clock := 0.0
@@ -1789,7 +1791,9 @@ func glide(direction: Vector2, delta: float) -> void:
 		_refresh_neighborhood(delta)
 		var before := body.pos
 		var on_ground: bool = body.ground != null and body.ground.is_valid()
-		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, speed_cells, delta)
+		var eases := run_ceiling > 0.0 and direction != Vector2.ZERO and _pace_cells > 0.0 and body.velocity != Vector2.ZERO
+		_pace_cells = lerpf(_pace_cells, speed_cells, 1.0 - exp(-PACE_EASE * delta)) if eases else speed_cells
+		body.advance(Vector2.ZERO if _walk_refused or (_blocked and not on_ground) else direction, _pace_cells, delta)
 		_note_frame(before, body.pos, delta, direction)
 		if body.pos != fine:
 			fine = body.pos
@@ -1827,7 +1831,7 @@ func _note_frame(before: Vector2, after: Vector2, delta: float, direction: Vecto
 	var walking := direction != Vector2.ZERO
 	walk_stats.frames += 1
 	var cell_m := maxf(float(_cell_meters), 0.01)
-	var allowed := (speed_cells * delta * 1.1 if walking else 0.0) + 0.002
+	var allowed := (maxf(speed_cells, _pace_cells) * delta * 1.1 if walking else 0.0) + 0.002
 	var excess_m := maxf(after.distance_to(before) - allowed, 0.0) * cell_m
 	walk_stats.worst_m = maxf(float(walk_stats.worst_m), excess_m)
 	if excess_m > 0.3:

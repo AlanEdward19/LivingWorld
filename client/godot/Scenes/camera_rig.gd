@@ -139,7 +139,6 @@ var _v_ots := 0.0
 var _arm_hold := 0.0
 var _run_fov := 0.0
 var speed_fov := 0.0 ## #1164: graus que a corrida extrema abre
-var speed_near := 0.0 ## 0..1: quanto a câmera chega mais perto (na mesma linha: nunca entra em parede que já não a barrasse)
 var speed_lean := 0.0 ## rad: o quanto ela inclina na curva
 var fx_fov := 0.0 ## #692: o empurrão do campo de visão dos efeitos de poder (graus; 0 sem efeito)
 var fx_lifts := false ## #692: há alguém com poder à vista: só então se olha se o corpo seguido voa
@@ -241,7 +240,7 @@ func _apply() -> void:
 	_pivot.rotation = Vector3(view_pitch, 0, 0)
 	if mode == THIRD:
 		var up := lift if following != null and is_instance_valid(following) else maxf(lift, await_lift())
-		var k := _reach * (1.0 - 0.18 * clampf(speed_near, 0.0, 1.0)) # #641/#655: a câmera nunca passa do primeiro prédio na linha da cabeça até ela (mesma direção, mais perto)
+		var k := _reach # #641/#655: a câmera nunca passa do primeiro prédio na linha da cabeça até ela (mesma direção, mais perto)
 		_pivot.position = Vector3(_ots * k, eye_height() + shoulder_height() + up * k, 0)
 		camera.position = Vector3(shoulder * k, 0, arm * k)
 		camera.rotation = Vector3(maxf(-atan2(up, maxf(arm, 0.01)), MAX_DOWN - view_pitch), atan2(shoulder, maxf(arm, 0.01)), 0) # AD-197s4: a ombro, gira para mirar o corpo # sobe olhando para o corpo, sem passar da vertical

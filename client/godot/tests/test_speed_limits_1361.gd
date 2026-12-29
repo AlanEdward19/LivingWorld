@@ -11,7 +11,6 @@ const Warm := preload("res://Scenes/speed/speed_warm.gd")
 const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AppScene := preload("res://Scenes/app.gd")
-const CameraRig := preload("res://Scenes/camera_rig.gd")
 
 const FRAME := 1.0 / 60.0
 
@@ -62,29 +61,30 @@ func test_leaving_the_world_in_the_middle_of_a_run_gives_back_the_scale_and_the_
 	scene.free_all()
 
 
-func test_the_camera_never_goes_past_the_arm_that_the_wall_allows() -> void:
+## O dono viu a corrida "parar" a cada aumento de velocidade: a câmera avançava e recuava em cada degrau. Ela só abre, sem voltar, e fecha devagar na freada.
+func test_the_camera_only_opens_while_he_speeds_up_and_closes_slowly() -> void:
 	var scene := Scene.new()
 	scene.build(tree, "")
 	scene.add(1, Vector2(4.5, 4.5))
-	var least := 1.0
+	var last := 0.0
 	var punched := 0.0
-	for i in 240: # sobe todos os degraus
-		scene.run(Vector2.RIGHT, 8.0 + i * 0.4, 0.2)
+	var leap := 0.0
+	for i in 300: # sobe todos os degraus, de 8 a 260 m/s
+		var mps := 8.0 * exp(i / 300.0 * log(260.0 / 8.0))
+		scene.run(Vector2.RIGHT, mps, clampf(11.0 / mps, 0.07, 1.0))
+		check(scene.rig.speed_fov >= last - 0.001, "quadro %d: a câmera voltou, de %.3f a %.3f graus" % [i, last, scene.rig.speed_fov])
+		leap = maxf(leap, scene.rig.speed_fov - last)
+		last = scene.rig.speed_fov
 		if scene.speed_feel != null:
-			least = minf(least, scene.rig.speed_near)
 			punched = maxf(punched, scene.speed_feel._punch)
-	check(punched > 0.5, "houve arranque")
-	check(least >= 0.0, "a câmera não passa do braço: %.3f" % least)
+	check(punched > 0.5, "houve degraus")
+	check(last > 15.0, "abriu: %.1f" % last)
+	check(leap < 0.5, "sem salto num quadro: %.2f graus" % leap)
+	for i in 60: # um segundo parado
+		scene.run(Vector2.ZERO, 0.0, 1.0)
+		check(scene.rig.speed_fov <= last + 0.001 and last - scene.rig.speed_fov < 1.2, "volta devagar: de %.2f a %.2f" % [last, scene.rig.speed_fov])
+		last = scene.rig.speed_fov
 	scene.free_all()
-	var rig := CameraRig.new()
-	tree.root.add_child(rig)
-	rig.set_mode(rig.THIRD)
-	rig._apply()
-	var arm: float = rig.camera.position.length()
-	rig.speed_near = -0.5
-	rig._apply()
-	check(rig.camera.position.length() <= arm + 0.001, "nem com um pedido errado: %.3f de %.3f" % [rig.camera.position.length(), arm])
-	rig.free()
 
 
 func test_a_pause_is_not_a_brake() -> void:
@@ -322,3 +322,32 @@ func test_the_hud_stops_the_run_at_the_click_of_the_pause() -> void:
 	hud.time_view = {"speed": 0}
 	check(hud.clock_stopped(), "e a respondida também")
 	hud.free()
+
+
+## A chama da forma é da transformação e de quem está parado: correndo, ela sai da frente do corpo e do rastro; parou, volta.
+func test_the_flame_of_the_form_steps_back_while_he_runs() -> void:
+	const PowerLayer := preload("res://Scenes/power/power_layer.gd")
+	const Presentation := preload("res://Scenes/power/presentation.gd")
+	var scene := _running(1, 0.1)
+	var layer := PowerLayer.new()
+	layer.catalog = Presentation.parse(JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/power_presentation.json")))
+	tree.root.add_child(layer)
+	layer.process_mode = Node.PROCESS_MODE_DISABLED
+	var actor = scene.world_view.npc_nodes[1]
+	var fx = layer.find(layer.play("aura-brasa", {"actor": actor, "loop": true, "charge": 0.0}))
+	var shown := func() -> int: return fx.parts.filter(func(part) -> bool: return part.visible).size()
+	actor._rig.rush = 0.0
+	for i in 30:
+		layer._process(FRAME)
+	eq(shown.call(), fx.parts.size(), "parado, a chama inteira")
+	for i in 60:
+		scene.run(Vector2.RIGHT, 24.0, 0.1)
+		layer._process(FRAME)
+	check(actor._rig.rush > 0.25, "corre: %.2f" % actor._rig.rush)
+	eq(shown.call(), 0, "correndo, nada da chama cobre o corpo")
+	for i in 90:
+		scene.run(Vector2.ZERO, 0.0, 1.0)
+		layer._process(FRAME)
+	eq(shown.call(), fx.parts.size(), "parou: a chama volta")
+	layer.free()
+	scene.free_all()

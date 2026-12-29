@@ -70,7 +70,7 @@ func hold(a, rig, lying: bool) -> void:
 		_seat = -1
 	for i in 2:
 		if not _busy[i]:
-			rig.close_hand(i, false)
+			rig.close_hand(i, rig.run * rig.gait > 0.6) # #1361: quem corre fecha a mão
 
 
 ## A mão que os gestos deixam livre (a direita), a outra se a ferramenta está nela, ou o chão.
