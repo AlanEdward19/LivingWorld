@@ -40,7 +40,6 @@ Precisa de `Impact`. Vale acima de `RunMaxMps`, para jogador e NPC.
 | `BlurMps` | a partir daqui o olho comum só vê um rastro: não reconhece, não testemunha o autor. Quem reage N vezes mais rápido vê até N vezes isto |
 | `BrakeG` | soltou a corrida, desliza até parar |
 | `HungerShare` | a fome pela distância e pela velocidade |
-| `SmoothTime` | o mundo desacelera aos poucos entre um degrau e outro de `time.scale`, e quem corre nunca se vê mais devagar por ir mais depressa; ausente, em degraus |
 | `WeakHunger` | abaixo desta fome a corrida por poder perde velocidade, até a de qualquer pessoa; o mundo volta a andar junto |
 | `FaintHunger` | quem insiste em correr com a fome até aqui desmaia |
 | `QuickHands` | golpe, guarda e revide se recuperam na proporção da corrida por poder (com fome, menos) |
@@ -53,7 +52,8 @@ atropelado, e os dois se ferem.
 
 ## `time.scale:<m/s>:<% do mundo>`: o relógio de quem corre
 
-Um token por degrau no poder. Quem joga sozinho e corre a essa velocidade vê o mundo inteiro andar devagar; o mundo que sai é o mesmo
+Um token por degrau no poder; entre dois degraus a passagem é contínua, e quem corre nunca se vê mais devagar por ir mais depressa
+([speed-limits](speed-limits.md)). Quem joga sozinho e corre a essa velocidade vê o mundo inteiro andar devagar; o mundo que sai é o mesmo
 ([ADR-0089](../adr/ADR-0089-tempo-de-quem-corre.md)). O cliente recebe a escala em `worldScale` da pose e do status.
 
 ### Na tela (`Scenes/speed/`, #1164, #1361)

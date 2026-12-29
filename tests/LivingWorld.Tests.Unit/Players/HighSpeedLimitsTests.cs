@@ -16,7 +16,7 @@ public class HighSpeedLimitsTests
 {
     private static string Pace(int mps, string more = "") => Power("corredor", $"\"movement.sprint:{mps}\"{more}", mode: "Passive");
 
-    private static readonly FastBodyRules Own = new() { SmoothTime = true, WeakHunger = 40, FaintHunger = 4, StopM = 12, CeilingSpread = 0.2, CeilingGain = 0.5, Strain = 2 };
+    private static readonly FastBodyRules Own = new() { WeakHunger = 40, FaintHunger = 4, StopM = 12, CeilingSpread = 0.2, CeilingGain = 0.5, Strain = 2 };
 
     private static PowerArena Arena(string power, FastBodyRules fast, bool player = true)
     {
@@ -660,5 +660,133 @@ public class HighSpeedLimitsTests
         Assert.InRange(top, 95, 100.1);
         Assert.InRange(last, 27, 28.1);
         Assert.Equal("energy", HighSpeed.HoldOf(a.World, a.Hero)?.Why); // e a tela diz por quê
+    }
+
+    private static void Fly(PowerArena a, bool flying)
+    {
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = flying ? new PowerAir("corredor", PowerAir.Flight, now, now, 5000, 5000) : null } });
+    }
+
+    /// <summary>#1361: quem voa segurando a corrida ganha velocidade na mesma curva do chão, a energia de saída é pedida uma vez só e, quando ela acaba, ele desce aos poucos até o voo que
+    /// ainda paga. Com a energia voltando depressa (ao sol) ele pode tentar de novo, mas nunca salta de uma velocidade para outra.</summary>
+    [Theory]
+    [InlineData(400)]
+    [InlineData(40_000)]
+    public void Flying_at_a_run_gains_and_loses_speed_without_a_jump(int regen)
+    {
+        string power = "{\"Id\": \"corredor\", \"Source\": \"x\", \"Effects\": [\"movement.sprint:28\", \"movement.sprint:100:50\", \"time.scale:12:70\", \"time.scale:240:7\"], "
+            + $"\"Mode\": \"Passive\", \"Reliability\": \"Guaranteed\", \"Energy\": {{\"Max\": 60, \"Regen\": [\"base:{regen}\"]}}}}";
+        var a = Arena(power, Eager with { CeilingSpread = 0, CeilingGain = 0, Strain = 0 });
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 5).IsSuccess);
+        Fly(a, true);
+        var start = PlayerGround.PoseOf(a.World, a.Hero);
+        double top = 0, last = 0, seen = 0, low = double.MaxValue;
+        for (int i = 0; i < 900; i++)
+        {
+            if (i % 40 == 0) Back(a.World, a.Hero, start);
+            Walk(a, 1000, 0);
+            a.Clock.Tick(a.World, 5);
+            Assert.NotNull(PowerMobility.AirOf(a.World, a.Hero));
+            double mps = HighSpeed.MpsOf(a.World, a.Hero), shown = mps * HighSpeed.ScaleAt(a.World, a.Hero, mps) / 100;
+            if (last > 0) Assert.True(mps <= last * 1.06 + 0.02 && mps >= last / 1.06 - 0.02 && shown >= seen / 1.06 - 0.02, $"passo {i}: de {last} a {mps} m/s, na tela de {seen} a {shown}");
+            (top, last, seen) = (Math.Max(top, mps), mps, shown);
+            if (top > 95) low = Math.Min(low, mps);
+        }
+        Assert.InRange(top, 95, 100.1);
+        if (regen > 1000) return;
+        Assert.InRange(low, 27, 28.1);
+        Assert.InRange(last, 27, 28.1);
+    }
+
+    /// <summary>#1361: decolar e pousar correndo não muda a velocidade, e soltar a corrida no ar é uma descida, não um corte.</summary>
+    [Fact]
+    public void Taking_off_and_landing_keep_the_speed_and_letting_go_in_the_air_eases_it()
+    {
+        var a = Arena(Pace(100), Eager with { CeilingSpread = 0, CeilingGain = 0, Strain = 0 });
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 5).IsSuccess);
+        var start = PlayerGround.PoseOf(a.World, a.Hero);
+        double Step(int i, bool run)
+        {
+            if (i % 40 == 0) Back(a.World, a.Hero, start);
+            Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, run).IsSuccess);
+            a.Clock.Tick(a.World, 5);
+            Assert.Null(a.Hero.Combat?.Thrown);
+            return HighSpeed.MpsOf(a.World, a.Hero);
+        }
+        double last = a.World.Players.RunMaxMps;
+        for (int i = 0; i < 240; i++)
+        {
+            if (i is 40 or 160) Fly(a, true); // decola no meio da arrancada, e de novo já no teto
+            if (i is 110) Fly(a, false);
+            double mps = Step(i, true);
+            Assert.True(mps >= last * 0.98 && mps <= last * 1.06, $"passo {i}: de {last} a {mps} m/s");
+            last = mps;
+        }
+        Assert.InRange(last, 99, 100.1);
+        for (int i = 240; i < 480; i++)
+        {
+            double mps = Step(i, false);
+            Assert.True(mps <= last * 1.001 && mps >= last / 1.06, $"passo {i}: de {last} a {mps} m/s");
+            last = mps;
+        }
+        Assert.InRange(last, 0.5, a.World.Players.RunMaxMps); // o voo de quem não corre
+    }
+
+    /// <summary>#1361: a derrapagem tira da velocidade a que a arrancada chegou, uma vez só: não depende do tamanho do passo nem se soma a si mesma.</summary>
+    [Fact]
+    public void The_skid_is_taken_once_from_the_speed_the_start_reached()
+    {
+        double After(int stepMs)
+        {
+            var a = Arena(Pace(60), Eager with { CeilingSpread = 0, CeilingGain = 0, Strain = 0, TurnM = 1000 });
+            Assert.True(a.Service.SetTickDelta(a.World, "admin", stepMs).IsSuccess);
+            Walk(a, 1000, 0);
+            a.Hero.SetFine(a.Hero.Fine! with { Cmps = 6000, Lean = 600 }); // no teto, com uma curva por segurar
+            for (int ms = 0; ms < 200; ms += stepMs)
+            {
+                a.Clock.Tick(a.World, stepMs);
+                a.Hero.SetFine(a.Hero.Fine! with { Lean = 600 }); // a mesma curva o tempo todo: aqui só a velocidade
+            }
+            Assert.InRange(a.Hero.Fine!.Cmps!.Value, 5700, 6001);
+            return HighSpeed.MpsOf(a.World, a.Hero);
+        }
+        double fine = After(2), coarse = After(20);
+        Assert.True(fine < 57, $"{fine}"); // derrapa
+        Assert.InRange(fine, coarse * 0.98, coarse * 1.02);
+    }
+
+    /// <summary>#1361: num passo de 1 ms uma arrancada lenta também sai do lugar.</summary>
+    [Fact]
+    public void A_slow_start_still_moves_with_the_shortest_step()
+    {
+        var a = Arena(Pace(60), Own with { RampS = 10 });
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 1).IsSuccess);
+        for (int i = 0; i < 200; i++)
+        {
+            Walk(a, 1000, 0);
+            a.Clock.Tick(a.World, 1);
+        }
+        Assert.True(HighSpeed.MpsOf(a.World, a.Hero) > a.World.Players.RunMaxMps + 1, $"{HighSpeed.MpsOf(a.World, a.Hero)}");
+        Assert.NotNull(new FastBodyRules { RampS = 11 }.Validate(true));
+    }
+
+    /// <summary>#1361: a ida só sai pela corrida que a energia paga até o fim, com a arrancada na conta.</summary>
+    [Fact]
+    public void The_energy_of_the_trip_counts_the_start()
+    {
+        const int cells = 36;
+        var a = Arena("{\"Id\": \"corredor\", \"Source\": \"x\", \"Effects\": [\"movement.sprint:100:50\"], \"Mode\": \"Passive\", \"Reliability\": \"Guaranteed\", \"Energy\": {\"Max\": 200, \"Regen\": [\"base:1\"]}}",
+            Own with { RampS = 1, CeilingSpread = 0, CeilingGain = 0, Strain = 0 }, player: false);
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        long Trip(int energyMilli)
+        {
+            a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { EnergyMilli = energyMilli, EnergyAtMs = a.World.CurrentDate.TotalMilliseconds } });
+            return PowerMobility.TripMs(a.World, a.Hero, at, new CellCoord(at.X + cells, at.Y));
+        }
+        long fast = Trip(200_000);
+        Assert.True(fast * 50 > 40_000, $"{fast}"); // sem a arrancada, a conta daria 27 de energia
+        Assert.Equal(fast, Trip((int)fast * 50 + 100));
+        Assert.True(Trip((int)fast * 50 - 100) > fast);
     }
 }

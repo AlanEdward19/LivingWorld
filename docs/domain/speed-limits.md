@@ -26,11 +26,12 @@ forma, só vale com ela (`doze-vidas`, em que quem corre é o objeto). Um corpo 
 paga, e sem ela o corpo desce aos poucos até a outra. No `filho-do-poente` a forma `mundo-parado` é opcional: a mesma velocidade, com menos energia e um corpo que aguenta mais o tombo.
 
 `RampS` é a arrancada: em quantos segundos de mundo a corrida fica 2,7 vezes mais rápida, a partir da de uma pessoa, sem salto. O teto e o domínio de cada um a encurtam; a ida
-do NPC conta esse tempo. Ausente, a velocidade inteira vem de uma vez.
+do NPC conta esse tempo. Ausente, a velocidade inteira vem de uma vez. Vai até 10. Voando é a mesma curva, a partir do voo de quem não corre: decolar
+e pousar correndo não mudam a velocidade, e soltar a corrida no ar é uma descida.
 
 ## O mundo quase parado
 
-Com `SmoothTime`, quem corre se vê a velocidade dele vezes a escala, e essa conta só sobe: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e o degrau
+Em qualquer mundo, quem corre se vê a velocidade dele vezes a escala, e essa conta só sobe: entre dois degraus o mundo fica N vezes mais lento com N em linha reta, e o degrau
 que faria a conta cair vale só até onde ela ainda sobe 5%. Vale para o dado de qualquer poder. Assim, 1% pede muita velocidade: a 260 m/s, 7% dá 18 m/s na tela.
 
 O degrau mais baixo é 1%. Zero não existe: o relógio é um só, e parado ele pararia também quem corre (ADR-0089). A 2%, uma gota leva

@@ -469,6 +469,7 @@ public sealed partial class PlayerCommandGateway(
     /// correndo (AD-197u), a da corrida.</summary>
     private static double WalkSpeed(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc, bool running)
     {
+        if (npc.Fine is { } aloft && HighSpeed.Soars(world, npc)) return PlayerWalk.PaceNow(world, npc, aloft); // #1361: no ar, a do voo, com a arrancada e a descida
         var at = npc.CurrentLocation;
         int hx = Math.Sign(npc.Fine?.HeadingX ?? 0), hy = Math.Sign(npc.Fine?.HeadingY ?? 0);
         var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)

@@ -9,6 +9,7 @@ const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
+const LateFree := preload("res://Contract/late_free.gd")
 const HOUR_MS := 3.6e6
 const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
@@ -23,6 +24,7 @@ var base_tick := 0.0
 var _title := "Mundo"
 var set_hour := NAN ## só os passos de captura: segura a hora do mapa
 var _held := false
+var _painting := -1 ## a tarefa que pinta o chão (`paint_ground`)
 var _zoom := 0.0 ## o zoom do mapa na hora em que a visão abriu: é para ele que se volta
 var _help := true
 var _covered := false
@@ -291,6 +293,9 @@ func _set_modes() -> void:
 
 
 func release_map() -> void:
+	if _painting >= 0: # #1384: a vista fechou antes da pintura, e quem a esperava some com ela; largada, a tarefa derruba o jogo na saída
+		LateFree.adopt(_painting)
+		_painting = -1
 	if not _held or not is_instance_valid(app) or app.rig == null:
 		return
 	_held = false
@@ -350,8 +355,12 @@ func paint_ground(done: Callable) -> void:
 		box[0] = painted[0]
 		box[1] = painted[1]
 		box[2] = painted[2])
-	while not WorkerThreadPool.is_task_completed(task):
+	_painting = task
+	while _painting == task and not WorkerThreadPool.is_task_completed(task):
 		await Engine.get_main_loop().process_frame
+	if _painting != task:
+		return # a vista fechou: `release_map` já entregou a tarefa
+	_painting = -1
 	WorkerThreadPool.wait_for_task_completion(task)
 	var color: Color = box[1]
 	var water: Color = box[2]
