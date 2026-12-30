@@ -138,6 +138,9 @@ public static partial class PowerMobility
     /// <summary>Grudado na parede (e não de pé no telhado).</summary>
     internal static bool Clings(WorldState world, Npc npc, PowerAir air) => air.Kind == PowerAir.Climb && !OnRoof(world, npc, air);
 
+    /// <summary>#1361: sobe a parede só pelo embalo: até a beira não se desvia nem para o lado.</summary>
+    internal static bool RisesByMomentum(WorldState world, Npc npc, PowerAir air) => GoingOver(air) && ClimbOf(world, npc) is null && Clings(world, npc, air);
+
     /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
     /// <param name="share">Que parte do caminho ele venceu: raspando ou preso numa parede, paga o que andou.</param>
     internal static void PaySprint(WorldState world, TickContext ctx, Npc npc, long elapsedMs, double mps = 0, double share = 1)

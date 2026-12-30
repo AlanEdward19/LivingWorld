@@ -247,6 +247,7 @@ public static partial class PowerMobility
     {
         var cell = new CellCoord((int)Math.Floor(to.X), (int)Math.Floor(to.Y));
         if (OnRoof(world, npc, air)) return RoofAt(world, cell)?.Id.Value == air.AnchorBuilding;
+        if (RisesByMomentum(world, npc, air)) return false;
         if (!OpenGround(world, cell) || air.AnchorBuilding is not { } anchor) return false;
         double clearance = StandingCells(world, npc), reach = clearance + ClingSlack;
         if (!Passes(Gap(world, from.X, from.Y, 0, clearance), Gap(world, to.X, to.Y, 0, clearance), clearance)) return false;

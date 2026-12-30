@@ -182,6 +182,19 @@ public static partial class PlayerWalk
         return pose.Run && PowerMobility.AirOf(world, npc) is null && CanExert(world, npc, pose.Pace) ? HighSpeed.Skidding(world, npc, pose, mps) : mps;
     }
 
+    /// <summary>AD-197k: a velocidade (m/s) que o corpo solto tenta no rumo em que anda (parado: para o lado de +x), para o cliente prever o passo. No ar e na parede é a que o motor
+    /// usa ali, e não a do chão: quem vira o embalo para cima não anda para lado nenhum.</summary>
+    public static double TriesMps(WorldState world, Npc npc)
+    {
+        if (npc.Fine is { } aloft && PowerMobility.AirOf(world, npc) is { } air) return PowerMobility.RisesByMomentum(world, npc, air) ? 0 : PaceNow(world, npc, aloft);
+        bool running = npc.Fine is { Run: true } and not { HeadingX: 0, HeadingY: 0 };
+        var at = npc.CurrentLocation;
+        int hx = Math.Sign(npc.Fine?.HeadingX ?? 0), hy = Math.Sign(npc.Fine?.HeadingY ?? 0);
+        var ahead = hx == 0 && hy == 0 ? new CellCoord(at.X + 1, at.Y) : new CellCoord(at.X + hx, at.Y + hy);
+        if (!world.Map.TryGetCell(ahead, out _)) return world.Players.WalkMps;
+        return running && npc.Fine is { } pose ? HighSpeed.Skidding(world, npc, pose, HighSpeed.Ramped(world, npc, pose, SpeedMps(world, npc, at, ahead, running, pose.Pace), 0)) : SpeedMps(world, npc, at, ahead, running);
+    }
+
     /// <summary>#1361: a velocidade a que a arrancada já chegou, antes do que a derrapagem tira.</summary>
     private static double HeldNow(WorldState world, Npc npc, FinePose pose, long elapsedMs) => LegsNow(world, npc, pose) is var legs && (pose.Run && CanExert(world, npc, pose.Pace) || HighSpeed.Soars(world, npc))
         ? HighSpeed.Ramped(world, npc, pose, legs, elapsedMs) : legs;

@@ -118,6 +118,33 @@ public class RunSurfaces1361Tests
         Assert.Equal("batida", Cause(b));
     }
 
+    /// <summary>O que o cliente lê a cada instante, da rua ao telhado: subindo pelo embalo o corpo não anda para lado nenhum, e ninguém lhe diz a velocidade do teto da corrida.</summary>
+    [Fact]
+    public void The_speed_told_while_he_climbs_never_jumps_and_he_does_not_slide_along_the_wall()
+    {
+        var (a, street, building, _) = Wall(260);
+        Jump(a);
+        PlayerControlTests.Place(a.World, a.Hero, street);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetFine(new FinePose(street.X * FinePose.PerCell + 500, street.Y * FinePose.PerCell + 500, 1000, 0, now) { Run = true, CmdMs = now, Cmps = 6000 });
+        double most = PlayerWalk.TriesMps(a.World, a.Hero);
+        Assert.InRange(most, 55, 65);
+        var seen = new List<(bool Up, double Mps, long X, long Y)>();
+        for (int i = 0; i < 400 && !PowerMobility.OnRoof(a.World, a.Hero); i++)
+        {
+            var walked = a.Service.Walk(a.World, "alan", 990, 140, true);
+            Assert.True(walked.IsSuccess, $"{i}: {walked.Error} {Cause(a)} {a.Hero.Fine} no ar {PowerMobility.Aloft(a.World, a.Hero)}");
+            a.Clock.Tick(a.World, 5);
+            if (!PowerMobility.OnRoof(a.World, a.Hero)) seen.Add((PowerMobility.Aloft(a.World, a.Hero), PlayerWalk.TriesMps(a.World, a.Hero), a.Hero.Fine!.X, a.Hero.Fine.Y));
+        }
+        Assert.Equal(building, PlayerGround.BuildingIdAt(a.World, a.Hero.CurrentLocation));
+        var up = seen.Where(s => s.Up).ToList();
+        Assert.True(up.Count > 3, $"{up.Count} leituras na parede");
+        Assert.All(up, s => Assert.Equal((0.0, up[0].X, up[0].Y), (s.Mps, s.X, s.Y)));
+        Assert.All(seen, s => Assert.InRange(s.Mps, 0, 1.5 * most));
+        Assert.True(PlayerWalk.TriesMps(a.World, a.Hero) < 1.5 * most);
+    }
+
     [Fact]
     public void Without_the_speed_for_the_whole_wall_he_falls_from_where_it_ended()
     {
