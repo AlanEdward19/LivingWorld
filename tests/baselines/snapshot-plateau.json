@@ -52,10 +52,11 @@
       "FixedBytes": 503.1
     },
     "CityRules": {
-      "BytesPerAlive": 43.9,
+      "BytesPerAlive": 52.1,
       "SlopePerYear": 0,
       "SlopeError": 0,
-      "FixedBytes": 4969
+      "FixedBytes": 6545,
+      "Why": "#1394: os blocos da #1346 que o mundo novo grava, tamanho fixo: Crafts 791 bytes, OpenHouses 523, CityVisits 262"
     },
     "ClimateRules": {
       "BytesPerAlive": 20.5,

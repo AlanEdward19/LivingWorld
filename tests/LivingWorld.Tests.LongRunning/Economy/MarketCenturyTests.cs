@@ -1,4 +1,3 @@
-using System.Text.Json;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Tests.LongRunning.Population;
 
@@ -60,21 +59,8 @@ public class MarketCenturyTests
 
     private static void AssertBand(string file, IEnumerable<(string Name, IEnumerable<double> Values)> measured)
     {
-        var bands = JsonSerializer.Deserialize<Dictionary<string, double[]>>(File.ReadAllText(Path.Combine(RepoRoot(), "tests", "baselines", file)))!;
-        var outside = new List<string>();
-        foreach (var (name, raw) in measured)
-        {
-            var values = raw.OrderBy(v => v).ToList();
-            double low = values[values.Count / 4], high = values[values.Count - 1 - values.Count / 4];
-            if (low < bands[name][0] || high > bands[name][1]) outside.Add($"{name}: [{low:F4}; {high:F4}] fora de [{bands[name][0]}; {bands[name][1]}]");
-        }
+        var villages = measured.ToDictionary(m => m.Name, m => m.Values.ToArray());
+        var outside = VillageBands.Outside(VillageBands.Load(file, villages), villages);
         Assert.True(outside.Count == 0, string.Join("\n", outside));
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln"))) dir = dir.Parent;
-        return dir.FullName;
     }
 }

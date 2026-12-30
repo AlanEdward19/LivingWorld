@@ -22,6 +22,9 @@ public class SnapshotPlateauTests
             return;
         }
 
+        if (Environment.GetEnvironmentVariable(SnapshotPlateau.RecordVariable) is { Length: > 0 } sections)
+            SnapshotPlateau.Record(SnapshotPlateau.With(SnapshotPlateau.Recorded(), Century(), sections.Split(','), Environment.GetEnvironmentVariable("LW_RECORD_WHY_SNAPSHOT_PLATEAU")));
+
         var failures = SnapshotPlateau.Verdict(Century(), SnapshotPlateau.Recorded());
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }

@@ -6,8 +6,8 @@ namespace LivingWorld.Tests.LongRunning.Population;
 
 /// <summary>#163: cem anos de vinte vilas com a mente completa: nenhuma some, e as mortes de fome e sede por pessoa-ano e a
 /// parte das horas em fome crítica ficam na faixa registrada (média ± 1,96 erros-padrão entre sementes). Regravar de propósito: <c>LW_RECORD_MIND_CENTURY=1</c>.
-/// <c>=hunger</c> e <c>=hours</c> (juntos, com vírgula) regravam só o centro dessas faixas, com a largura que já tinham (#1338); a causa vai em
-/// <see cref="Band.Why"/>, de <c>LW_RECORD_WHY_HUNGER</c> e <c>LW_RECORD_WHY_HOURS</c>.
+/// <c>=hunger</c>, <c>=hours</c> e <c>=traits</c> (juntos, com vírgula) regravam só o centro dessas faixas, com a largura que já tinham (#1338); a causa vai em
+/// <see cref="Band.Why"/>, de <c>LW_RECORD_WHY_HUNGER</c>, <c>LW_RECORD_WHY_HOURS</c> e <c>LW_RECORD_WHY_TRAITS</c>.
 /// A faixa dos traços sai de <see cref="TraitSeeds"/> vilas: com vinte, o erro da própria gravação já era do tamanho da diferença que ela acusava.</summary>
 [Trait("Category", "Century")] // 20 seeds × 100 anos: fora do gate de lote, roda no --full diário
 public class MindCenturyTests
@@ -66,7 +66,9 @@ public class MindCenturyTests
             recorded = recorded with { HungryShare = recorded.HungryShare.MovedTo(DefaultVillageCentury.Runs.Average(r => r.Mind.HungryShare), Environment.GetEnvironmentVariable("LW_RECORD_WHY_HUNGER")) };
         if (moved.Contains("hours"))
             recorded = recorded with { WorkHoursPerAdultYear = recorded.WorkHoursPerAdultYear.MovedTo(DefaultVillageCentury.Runs.Average(r => r.Mind.WorkHoursPerAdultYear), Environment.GetEnvironmentVariable("LW_RECORD_WHY_HOURS")) };
-        if (moved.Contains("hunger") || moved.Contains("hours")) File.WriteAllText(path, JsonSerializer.Serialize(recorded, Json) + "\n");
+        if (moved.Contains("traits"))
+            recorded = recorded with { TraitSpread = recorded.TraitSpread.MovedTo(TraitBand().Mean, Environment.GetEnvironmentVariable("LW_RECORD_WHY_TRAITS")) };
+        if (moved.Contains("hunger") || moved.Contains("hours") || moved.Contains("traits")) File.WriteAllText(path, JsonSerializer.Serialize(recorded, Json) + "\n");
         return recorded;
     });
 
