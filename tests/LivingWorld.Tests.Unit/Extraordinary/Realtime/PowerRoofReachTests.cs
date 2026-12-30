@@ -80,47 +80,41 @@ public class PowerRoofReachTests
         Assert.True(PlayerCombat.MetersBetween(world, a.Other, child) > world.Players.StrikeReachM);
     }
 
+    /// <summary>A de casa e a dos outros: voando por cima da casa, o motor aceitava pegar e furtar de lá.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void The_pantry_is_at_hand_from_just_above_it_and_not_from_high_up(bool own)
+    public void Flying_over_a_house_its_pantry_is_neither_offered_nor_given(bool own)
     {
-        var a = Of(3, Power("asas", "\"movement.flight:4\", \"movement.ascend:30:10\""), "asas");
+        var a = Of(3, Power("asas", "\"movement.flight:20\", \"movement.ascend:30:10\""), "asas");
         var world = a.World;
         a.Hero.TakeCarried();
         string verb = own ? "take" : "steal";
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
-        InteractionOffer? Pantry() => PlayerInteractions.Offers(world, a.Hero).FirstOrDefault(o => o.Kind == "stock" && o.Verbs.Contains(verb));
-        foreach (var family in world.Households.Where(h => !h.IsEmpty && h.City == a.Hero.City && h.Id == a.Hero.Household == own))
-        {
-            family.Deposit(food, 50);
-            var beside = Enumerable.Range(0, 9).Select(i => new CellCoord(family.Location.X + i % 3 - 1, family.Location.Y + i / 3 - 1))
-                .Where(c => world.Map.TryGetCell(c, out _) && PowerMobility.ObstacleM(world, c) <= 0 && PlayerGround.BuildingIdAt(world, c) is null && PlayerGround.Walkable(world, c)).ToList();
-            if (beside.Count == 0) continue;
-            Place(world, a.Hero, beside[0]);
-            if (Pantry() is not null) break;
-        }
+        var family = world.Households.First(h => !h.IsEmpty && h.City == a.Hero.City && h.Id == a.Hero.Household == own);
+        family.Deposit(food, 50);
+        bool Offered() => PlayerInteractions.Offers(world, a.Hero).Any(o => o.Kind == "stock" && o.Id == family.Id.Value && o.Verbs.Contains(verb));
+        Result<InteractionResult> Ask() => a.Service.Interact(world, "alan", "stock", family.Id.Value, verb, food.Id);
+
         a.Fast(Fine);
-        long id = Pantry()!.Id;
-        void Rise(double height)
-        {
-            var up = a.Service.UsePower(world, "alan", "asas", null, null, null, height);
-            Assert.True(up.IsSuccess, up.Error);
-            a.Fast(2000);
-            Assert.Equal(height, PowerMobility.HeightM(world, a.Hero), 1);
-        }
-        long Stock() => world.FindHousehold(new HouseholdId(id))!.Stock[food];
-        Rise(1);
-        Assert.NotNull(Pantry());
-        Rise(9);
-        Assert.Null(Pantry());
-        long had = Stock();
-        var asked = a.Service.Interact(world, "alan", "stock", id, verb, food.Id);
+        var up = a.Service.UsePower(world, "alan", "asas", null, null, null, 12);
+        Assert.True(up is { IsSuccess: true, Value.Applied: true }, up.Error ?? up.Value?.Reason);
+        a.Fast(3000);
+        var start = PlayerGround.PoseOf(world, a.Hero);
+        Place(world, a.Hero, family.Location); // voou até lá
+        Assert.Equal(12, PowerMobility.HeightM(world, a.Hero), 1);
+        Assert.False(Offered());
+        long had = family.Stock[food];
+        var asked = Ask();
         Assert.False(asked.IsSuccess);
         Assert.Contains("pouse antes", asked.Error);
-        Assert.Equal(had, Stock());
-        Rise(0);
-        Assert.NotNull(Pantry());
-        Assert.True(a.Service.Interact(world, "alan", "stock", id, verb, food.Id).IsSuccess);
+        Assert.Equal(had, family.Stock[food]);
+
+        Place(world, a.Hero, start); // e de volta à rua, onde pode pousar
+        Assert.True(a.Service.UsePower(world, "alan", "asas", null, null, null, 0).IsSuccess);
+        for (int i = 0; i < 100 && PowerMobility.AirOf(world, a.Hero) is not null; i++) a.Fast(200);
+        Place(world, a.Hero, family.Location); // entrou
+        Assert.True(Offered());
+        Assert.True(Ask().IsSuccess);
     }
 }

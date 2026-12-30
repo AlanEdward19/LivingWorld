@@ -1,12 +1,6 @@
-using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
-using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Unit.Cities;
