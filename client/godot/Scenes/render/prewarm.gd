@@ -19,6 +19,7 @@ const Props := preload("res://Scenes/npc_props.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -122,12 +123,16 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 			Props.hat_shell(kind))
 	out.append(func(): holder.add_child(_label(false))) # placa e "Z" do sono
 	out.append(func(): holder.add_child(_label(true))) # nome e fala por cima de tudo
+	var standing := []
 	if buildings != null:
 		out.append(func(): # o prédio peça a peça (peças, janela acesa, poste, placa) e o mesmo prédio mesclado (formas do lote)
 			var shown: Node3D = buildings.make_building(BUILDING, BUILDING_STATE)
 			_unpick(shown)
 			shown.position = Vector3(-3, -1, -2)
-			holder.add_child(shown))
+			holder.add_child(shown)
+			standing.append(shown))
+		out.append(func(): # #1361: a parede ferida: a primeira batida de quem corre travava 100 ms compilando-a
+			Damage.dress(standing[0], {"damage_pm": 1000}))
 		out.append(func():
 			var merged: Node3D = buildings.make_building(BUILDING, BUILDING_STATE)
 			Merge.collapse(merged)
@@ -152,7 +157,7 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		_unpick(far)
 		far.set_far(true)
 		FarMerge.new().refresh(far))
-	out.append_array(SpeedWarm.steps(holder)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
+	out.append_array(SpeedWarm.steps(holder, people)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 

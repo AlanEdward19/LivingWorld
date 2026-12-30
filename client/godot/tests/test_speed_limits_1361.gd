@@ -240,10 +240,93 @@ func test_every_drawing_of_the_run_is_known_before_the_first_one() -> void:
 		var material: Variant = node.material_override if node is GeometryInstance3D else node.material if node is CanvasItem else null
 		if material is ShaderMaterial:
 			seen[material.shader] = true
-	for path in ["body", "body_skin", "wake", "debris", "burst", "mark", "screen", "gust_part"]:
+	for path in ["body", "body_skin", "wake", "debris", "burst", "mark", "screen", "screen_plain", "gust_part"]:
 		check(seen.has(load("res://shaders/speed/%s.gdshader" % path)), "falta aquecer %s" % path)
 	check(seen.has(preload("res://Scenes/speed/speed_rain.gd").shader()), "falta aquecer a chuva")
+	var many := {}
+	for node: MultiMeshInstance3D in holder.find_children("*", "MultiMeshInstance3D", true, false):
+		many[node.material_override.shader] = node.multimesh.use_custom_data or node.multimesh.use_colors
+	for shader in [Trail.BODY, Trail.DEBRIS, load("res://shaders/speed/mark.gdshader"), preload("res://Scenes/speed/speed_rain.gd").shader()]:
+		check(many.get(shader, false), "a corrida desenha em lote; aquecido solto, compilaria de novo: %s" % shader.resource_path)
 	holder.free()
+
+
+func test_the_cloth_of_the_run_is_known_in_every_shape_of_the_clothes() -> void:
+	var scene := _running(1)
+	var actor = scene.world_view.npc_nodes[1]
+	var holder := Node3D.new()
+	tree.root.add_child(holder)
+	for item in Warm.steps(holder, [actor]):
+		item.call()
+	var ready := {}
+	for node: MeshInstance3D in holder.find_children("*", "MeshInstance3D", true, false):
+		if node.material_override is ShaderMaterial and node.material_override.shader == preload("res://shaders/speed/gust_part.gdshader"):
+			ready[_form(node.mesh)] = true
+	for part in preload("res://Scenes/speed/speed_gusts.gd").parts_of(actor):
+		check(part[2] == null or ready.has(_form(part[0].mesh)), "falta uma forma de pano: %s" % part[0].name)
+	holder.free()
+	scene.free_all()
+
+
+func test_the_light_version_keeps_the_lines_and_drops_the_blur_and_the_second_light() -> void:
+	var looks := preload("res://Scenes/speed/speed_look.gd")
+	var was: bool = looks.full
+	for full in [true, false]:
+		looks.full = full
+		var scene := _running(1, 0.2)
+		scene.look = looks.parse(preload("res://Scenes/dev/speed_shots.gd").ARC)
+		scene.world_view.weather.glow = 0.0
+		for i in 200:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		var feel = scene.speed_feel
+		check(feel.lines.visible, "as linhas ficam nas duas")
+		eq(feel.lines.material.shader == feel.LINES, full, "só na completa o borrão relê a tela")
+		check(feel.trail._lamp.visible, "a luz que segue o corpo fica: %.2f" % feel.trail._lamp.light_energy)
+		eq(feel.trail._after.visible, full, "a segunda luz só na completa")
+		scene.free_all()
+	looks.full = was
+
+
+func test_at_a_high_frame_rate_the_effects_do_not_run_in_every_frame_and_look_the_same() -> void:
+	var seen := []
+	for fps in [60.0, 240.0]:
+		var scene := _running(1, 0.2)
+		var changes := 0
+		var was := -1.0
+		for i in int(fps * 1.5):
+			scene.run(Vector2.RIGHT, 24.0, 0.2, 1.0 / fps)
+			changes += int(scene.speed_feel._phase != was)
+			was = scene.speed_feel._phase
+		check(changes <= 115, "%d quadros por segundo: %d contas em 1,5 s" % [fps, changes])
+		seen.append([scene.speed_feel.pace, scene.speed_feel.trail.step, scene.rig.speed_fov])
+		scene.free_all()
+	for i in 3:
+		check(absf(seen[0][i] - seen[1][i]) < 0.06 * maxf(seen[0][i], 1.0), "a 60 e a 240 quadros, o mesmo: %s" % [seen])
+
+
+func _form(mesh: Mesh) -> int:
+	return mesh.surface_get_format(0) if mesh is ArrayMesh else -1
+
+
+func test_the_first_silhouette_does_not_read_the_whole_body_in_one_frame() -> void:
+	var scene := _running(1)
+	var actor = scene.world_view.npc_nodes[1]
+	Body._read.clear()
+	var frames := 0
+	var most := 0
+	var ready := false
+	while not ready and frames < 500:
+		var before: int = Body._read.size()
+		ready = Body.read_ahead(actor, 0)
+		most = maxi(most, Body._read.size() - before)
+		frames += 1
+	check(ready, "acaba de ler")
+	eq(most, 1, "sem tempo sobrando, uma malha por quadro")
+	var known: int = Body._read.size()
+	check(known > 4, "o corpo tem várias peças: %d" % known)
+	Body.of(actor, {})
+	eq(Body._read.size(), known, "a silhueta não lê mais nada da placa")
+	scene.free_all()
 
 
 func test_what_is_taken_in_the_arms_shows_in_the_silhouette_and_meshes_are_read_once() -> void:

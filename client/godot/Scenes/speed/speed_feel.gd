@@ -8,6 +8,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const SpeedRain := preload("res://Scenes/speed/speed_rain.gd")
 const Streaks := preload("res://Scenes/speed/speed_streaks.gd")
 const Trail := preload("res://Scenes/speed/speed_trail.gd")
+const Look := preload("res://Scenes/speed/speed_look.gd")
 const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 
@@ -16,7 +17,9 @@ const FULL_MPS := 24.0
 const FAR_MPS := 240.0 ## a câmera acaba de abrir
 const EASE := 7.0 ## 1/s: a escala da tela alcança a do motor sem salto
 const REST_S := 1.0
-const POLL_S := 0.2 ## enquanto o mundo anda devagar, o relógio relê o motor a cada tanto (quem freia não manda comando)
+const LOOK_S := 0.15
+const STEP_S := 1.0 / 75.0 ## o rastro, as linhas e a chuva não ganham nada em mudar mais vezes que isto por segundo
+const POLL_S := 0.5 ## enquanto o mundo anda devagar, o relógio relê o motor a cada tanto (a escala nova já vem com a pose do corpo)
 const FOV := 22.0
 const CAM_OUT := 5.0 ## 1/s: a câmera abre com a velocidade
 const CAM_BACK := 2.2 ## e volta devagar quando ele freia
@@ -27,6 +30,8 @@ const PUNCH_S := 0.32 ## o tranco do arranque e de cada degrau: só no borrão d
 const BANK := 0.38 ## rad: o quanto o corpo cai para dentro da curva
 
 const LINES := preload("res://shaders/speed/screen.gdshader")
+const PLAIN_LINES := preload("res://shaders/speed/screen_plain.gdshader") ## as linhas sem o borrão da borda: não relê a tela
+const CALM_S := 1.0 / 30.0 ## o que não segue o corpo (medidor, avisos, som, a força das luzes) se atualiza a este passo
 
 var app
 var target := 1.0 ## a escala que o motor disse
@@ -44,15 +49,24 @@ var trail: Trail ## a passagem de quem joga: imagens, fitas, descargas, luz, poe
 var look = null ## a aparência do poder, em dado
 var rain: SpeedRain
 var wind: AudioStreamPlayer
-var _particles: Array = [] ## [nó, a escala que ele tinha]
+var _weather: Array = [] ## [nó, a escala que ele tinha]: a chuva e a neve
+var _particles: Array = [] ## as outras: [nó, a escala que ele tinha]
 var _path: Array = [] ## [posição, segundos de mundo]
 var _world_s := 0.0
 var _last := Vector3.INF
 var _yaw := 0.0
 var _heading := 0.0 ## o rumo do corpo no quadro anterior
 var _still := 0.0
+var _held := 0.0 ## s de quadros que ainda não contaram
+var _look_in := 0.0 ## s até olhar de novo se a forma trocou o poder
+var _slips := false
+var _calm_s := 0.0 ## s desde a última vez do que se atualiza devagar
+var _share_seen := NAN ## a escala que as partículas têm
+var _share_heard := NAN ## e a que o som tem
+var _weight_heard := NAN
 var _poll := 0.0
 var _phase := 0.0
+var _lines_said: Array = [] ## o que as linhas da tela já sabem e quase nunca muda
 var _slowing := 0.0 ## 0..1: o quanto freia
 var _pace_was := 0.0
 var _punch := 0.0
@@ -142,7 +156,14 @@ func _init(owner) -> void:
 	for kind in ["GPUParticles3D", "CPUParticles3D"]:
 		for node in app.world_view.find_children("*", kind, true, false):
 			if not root.is_ancestor_of(node):
-				_particles.append([node, node.speed_scale])
+				var weather = app.world_view.weather
+				(_weather if weather != null and weather.is_ancestor_of(node) else _particles).append([node, node.speed_scale])
+
+
+static func _slow_down(entries: Array, to: float) -> void:
+	for entry in entries:
+		if is_instance_valid(entry[0]):
+			entry[0].speed_scale = entry[1] * to
 
 
 func body() -> Variant:
@@ -153,6 +174,12 @@ func body() -> Variant:
 func step(delta: float) -> void:
 	if delta <= 0.0:
 		return
+	_camera(delta)
+	_held += delta
+	if _held < STEP_S: # acima de 75 quadros por segundo, só a câmera anda em todos
+		return
+	delta = _held
+	_held = 0.0
 	share = lerpf(share, target, 1.0 - exp(-EASE * delta))
 	if absf(share - target) < 0.004:
 		share = target
@@ -160,9 +187,11 @@ func step(delta: float) -> void:
 	var stopped := Clock.stopped()
 	var moment := 0.0 if stopped else delta ## em pausa, a tela segura tudo como estava: não é freada
 	_world_s += moment * share
-	for entry in _particles:
-		if is_instance_valid(entry[0]):
-			entry[0].speed_scale = entry[1] * share
+	if share != _share_seen: # a chuva e a neve, em volta dos olhos, a cada quadro; as dezenas de fumaças, sem pressa
+		_slow_down(_weather, share)
+		if _calm_s + delta >= CALM_S:
+			_share_seen = share
+			_slow_down(_particles, share)
 	var water = app.world_view.terrain.water
 	if share < 1.0 and water != null and water.material != null:
 		water.lag += delta * (1.0 - share)
@@ -172,11 +201,15 @@ func step(delta: float) -> void:
 	else:
 		_thaw = maxf(0.0, _thaw - delta)
 		_measure(delta)
-	_pass_by(moment)
+	_pass_by(moment, delta)
 	_air(moment)
-	_camera(delta)
-	_limits(delta)
-	_sound()
+	_calm_s += delta
+	var slips: bool = app.player_hud != null and app.player_hud.run_skid > 0.05
+	if _calm_s >= CALM_S or slips != _slips: # o aviso da queda não espera
+		_slips = slips
+		_limits(_calm_s)
+		_sound()
+		_calm_s = 0.0
 	for one: AudioStreamPlayer in [wind, breath]:
 		if one != null and one.stream_paused != stopped:
 			one.stream_paused = stopped
@@ -218,9 +251,11 @@ func _measure(delta: float) -> void:
 
 
 ## A passagem do próprio corpo, no relógio do mundo: com ele quase parado, o rastro fica suspenso atrás de quem corre.
-func _pass_by(delta: float) -> void:
+func _pass_by(delta: float, seen: float) -> void:
 	var actor = body()
-	if "store" in app: # a forma trocou o poder: outra aparência
+	_look_in -= seen
+	if "store" in app and (_look_in <= 0.0 or not is_same(_worn, actor)): # a forma trocou o poder: outra aparência
+		_look_in = LOOK_S
 		look = look_of(app, app.player_hud.npc_id)
 	if trail != null and (trail._actor != actor or (look != null and trail.look != look)):
 		trail.reparent(app.world_view)
@@ -343,13 +378,20 @@ func _air(delta: float) -> void:
 			if not camera.is_position_behind(ahead):
 				_head = _head.lerp((camera.unproject_position(ahead) / size).clamp(Vector2(0.15, 0.2), Vector2(0.85, 0.75)), 1.0 - exp(-8.0 * delta))
 		var m: ShaderMaterial = lines.material
+		var plain := not Look.full
+		if (m.shader == PLAIN_LINES) != plain:
+			m.shader = PLAIN_LINES if plain else LINES
+			_lines_said = []
 		m.set_shader_parameter("strength", lines_on)
 		m.set_shader_parameter("smear", weight * (app.settings.speed_view if app.settings != null else 1.0) * (0.55 + 0.45 * _punch))
 		m.set_shader_parameter("phase", _phase)
-		m.set_shader_parameter("fringe", 0.0 if app.settings != null and app.settings.reduce_flash else 0.06)
 		m.set_shader_parameter("head", _head)
-		m.set_shader_parameter("tint", look.colors[0] if look != null else Color(0.93, 0.96, 1.0))
-		m.set_shader_parameter("aspect", size.x / maxf(size.y, 1.0))
+		var rest := [0.0 if app.settings != null and app.settings.reduce_flash else 0.06, look.colors[0] if look != null else Color(0.93, 0.96, 1.0), size.x / maxf(size.y, 1.0)]
+		if rest != _lines_said:
+			_lines_said = rest
+			m.set_shader_parameter("fringe", rest[0])
+			m.set_shader_parameter("tint", rest[1])
+			m.set_shader_parameter("aspect", rest[2])
 	_carve(actor)
 	if camera != null:
 		rain.step(delta, share, 1.0 if share < 0.97 or weight > 0.02 else 0.0, app.world_view.weather, camera.global_position, _path)
@@ -377,6 +419,10 @@ func _camera(delta: float) -> void:
 
 
 func _sound() -> void:
+	if share == _share_heard and absf(weight - _weight_heard) < 0.01 and (weight > 0.02) == wind.playing:
+		return
+	_share_heard = share
+	_weight_heard = weight
 	var muffled := clampf((1.0 - share) / 0.7, 0.0, 1.0)
 	if _filter != null:
 		_filter.cutoff_hz = 20000.0 * pow(0.04, muffled)
@@ -397,9 +443,7 @@ func _sound() -> void:
 
 func undo() -> void:
 	NpcActor.world_share = 1.0
-	for entry in _particles:
-		if is_instance_valid(entry[0]):
-			entry[0].speed_scale = entry[1]
+	_slow_down(_weather + _particles, 1.0)
 	if is_instance_valid(app.world_view) and is_instance_valid(rain):
 		rain.give_back(app.world_view.weather)
 	if is_instance_valid(trail): # o risco da freada e a poeira ficam no mundo depois que a tela volta ao normal
