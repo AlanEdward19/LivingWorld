@@ -177,7 +177,7 @@ public static class Impacts
     /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
-        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false)
+        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false, long? news = null)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -237,6 +237,7 @@ public static class Impacts
             WayY = wayY,
             By = by?.Id.Value,
             Unseen = unseen,
+            News = news,
             Cmps = Cm(mps),
             Harm = (int)Math.Round(harm),
             ShockCmps = Cm(worst),
@@ -359,6 +360,7 @@ public static class Impacts
         if (t.How >= ThrownHow.Fall) LiftedPeople.PutDown(world, npc, ctx); // #1361: quem ele levava nos braços cai deles
         foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
+        if (t is { Harm: > 0, Unseen: true, By: { } hidden, News: { } fact }) SnareNews.Fell(world, ctx, npc, hidden, fact, t.Harm); // #1361: se um dia lhe contarem quem foi
         if (npc.IsAlive && t.Out && !leaves) CallHelp(world, ctx, npc, by, t);
     }
 
@@ -390,9 +392,10 @@ public static class Impacts
     private static void Wound(WorldState world, TickContext ctx, Npc npc, Npc? by, ThrownBody t)
     {
         bool lethal = npc.Health - t.Harm <= AliveNpcIndex.EndangeredHealth;
-        if (by is not null && !t.Unseen && world.CrimeOn && (lethal || t.Cause is Body or Dropped))
+        if (by is not null && !t.Unseen && world.CrimeOn && (lethal || t.Cause is Body or Dropped or HighSpeed.Snared or HighSpeed.Slipped))
         {
-            Violence.Wound(world, ctx, by, npc, PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended);
+            bool snare = t.Cause is HighSpeed.Snared or HighSpeed.Slipped; // #1361: a armadilha é o golpe, e ele sabe de quem
+            Violence.Wound(world, ctx, by, npc, snare ? SnareNews.Motive : PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended, victimKnows: snare);
             return;
         }
         if (lethal) NpcDeath.Apply(world, ctx, npc, by is null ? WorldEventKind.Death : WorldEventKind.Homicide, by is null ? "queda" : "", killer: by?.Id);
@@ -424,10 +427,17 @@ public static class Impacts
         var combat = npc.Combat! with { Thrown = null };
         npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger && combat.HeldUntilMs <= t.UpMs ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
         if (t.How == ThrownHow.Stagger) return;
-        if (t.By is { } id && !t.Defended && !t.Unseen && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(npc.Id)
-            && (npc.ControllerId is null || CriticalNeeds.FreeWillOn(world, npc)) && PlayerCombat.MetersBetween(world, npc, by) <= world.Players.SightCells * world.Players.CellM)
-            PlayerCombat.React(world, ctx, npc, by, world.CurrentDate.TotalMilliseconds);
-        else PlayerCommands.WakeNow(world, npc);
+        if (t.By is not { } id || t.Defended || t.Unseen || world.FindNpc(new NpcId(id)) is not { IsAlive: true } by || !Faces(world, ctx, npc, by)) PlayerCommands.WakeNow(world, npc);
+    }
+
+    /// <summary>Quem lhe fez mal está à vista: reage a ele agora, do jeito dele.</summary>
+    /// <returns>Se reagiu.</returns>
+    internal static bool Faces(WorldState world, TickContext ctx, Npc npc, Npc by)
+    {
+        if (!world.Players.CombatOn || !world.CrimeOn || !world.FineTime || world.IsHeld(npc.Id) || (npc.ControllerId is not null && !CriticalNeeds.FreeWillOn(world, npc))
+            || PlayerCombat.MetersBetween(world, npc, by) > world.Players.SightCells * world.Players.CellM) return false;
+        PlayerCombat.React(world, ctx, npc, by, world.CurrentDate.TotalMilliseconds);
+        return true;
     }
 
     /// <summary>Quem está perto, livre e não foi quem fez corre até o desacordado.</summary>

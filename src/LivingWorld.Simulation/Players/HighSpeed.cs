@@ -252,8 +252,8 @@ public static partial class HighSpeed
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
     {
-        var (setter, unseen) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen,
+        var (setter, unseen, news) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen, news: news,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
         Unmasked(world, ctx, npc, mps);
     }

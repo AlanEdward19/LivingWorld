@@ -48,4 +48,6 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 
 - Quem anda passa por cima. Quem corre só vê a corda se tiver meio segundo para isso: 10 m de dia, 3 m à noite, vezes a reação dele.
 - Qualquer um que corra ali cai. O mundo guarda quem armou (`SnareSet`), e quem cai só sabe se viu armarem, se lhe contaram ou se o culpado está à vista ao lado; sem saber, não o acusa. A pose traz as que se veem (`snares`), e o cliente as desenha.
+- Quem soube na hora responde como a qualquer golpe: ferimento, caso, mágoa e reação. Se alguém viu armarem, a queda de quem não soube espera a notícia (`Snares.Sprung`, até o caso prescrever): se lhe contarem um nome, certo ou trocado, vêm a lembrança, a raiva, a mágoa e o caso, que ele denuncia ou cala, e a reação se o culpado está à vista (`SnareNews.cs`). A família de quem morreu nela também.
+- O corpo do jogador, ao ouvir a notícia, só ganha a lembrança e o aviso; o que fazer é com ele.
 - Cerco: quem confia em quem armou (ou mora com ele), também o viu correr, está perto e vê a armadilha (ou mora com ele) vai a pé e fecha outro lado do mesmo lugar, a 4 células, até os quatro lados.

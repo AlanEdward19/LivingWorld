@@ -56,11 +56,13 @@ internal static class Gossip
     }
 
     /// <summary>#1361: o fato que acaba de entrar na história, na versão de cada um que o viu de longe: quem reconheceu guarda o nome, quem só viu um rastro não.</summary>
-    internal static void LearnSight(WorldState world, WorldEventKind kind, IReadOnlyList<(Npc Who, long Named)> seen)
+    /// <returns>O fato, se há um.</returns>
+    internal static long? LearnSight(WorldState world, WorldEventKind kind, IReadOnlyList<(Npc Who, long Named)> seen)
     {
-        if (!On(world, out var rules) || world.Facts.Count == 0 || world.Facts[^1] is not { } fact || fact.Kind != kind) return;
+        if (!On(world, out var rules) || world.Facts.Count == 0 || world.Facts[^1] is not { } fact || fact.Kind != kind) return null;
         foreach (var (who, named) in seen)
             if (who.IsAlive) Learn(world, who, VersionOf(fact, who.CurrentLocation) with { Who = named, Whom = Knowledge.Nobody }, rules);
+        return fact.Id.Value;
     }
 
     /// <summary>#1361: já lhe contaram, ou viu, algo deste tipo?</summary>
@@ -140,6 +142,7 @@ internal static class Gossip
         var told = Retold(world, teller, hearer, known[best], tick);
         Learn(world, hearer, told, rules);
         if (IsDeath(told.What)) DeathNews.HeardOf(world, ctx, told.Who, hearer, teller.Id.Value); // o nome que chegou, certo ou trocado
+        else LivingWorld.Simulation.Players.SnareNews.Heard(world, ctx, hearer, told); // #1361
         return true;
     }
 

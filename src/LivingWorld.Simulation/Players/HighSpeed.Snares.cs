@@ -24,7 +24,8 @@ namespace LivingWorld.Simulation.Players;
 public static partial class HighSpeed
 {
     internal const string Snared = "corda", ArmEvent = "snare";
-    private const int ArmingHour = 20, SnareDays = 3, ReachCells = 3, RingCells = 4, HelpCells = 12, SeenCells = 14, WalkCells = 60;
+    internal const int SnareDays = 3;
+    private const int ArmingHour = 20, ReachCells = 3, RingCells = 4, HelpCells = 12, SeenCells = 14, WalkCells = 60;
     private const double IceGrip = 0.15, GreaseGrip = 0.2, SandGrip = 0.4;
     private const double DaySightM = 10, NightSightM = 3; // de que distância se vê uma corda no chão
 
@@ -35,6 +36,7 @@ public static partial class HighSpeed
     {
         if (world.Players.Fast is not { RampS: > 0 } || ctx.CurrentTick % world.Calendar.HoursPerDay != ArmingHour) return;
         if (world.Snares is { } old && old.Snares.Any(s => s.UntilTick <= ctx.CurrentTick)) world.SetSnares(old.Snares.Where(s => s.UntilTick > ctx.CurrentTick).ToList());
+        SnareNews.Forget(world, ctx.CurrentTick);
         HashSet<long>? busy = null;
         foreach (var (_, runner) in world.LivingCarriers().ToList())
         {
@@ -245,12 +247,13 @@ public static partial class HighSpeed
         if (world.Snares?.Snares.Any(s => Covers(s, at)) == true || !Spend(world, npc, kind, at)) return false;
         var seers = PowerWitness.Watching(world, npc);
         seers.RemoveAll(n => n.Id == npc.Id);
-        world.SetSnares([.. world.Snares?.Snares ?? [], new Snare(at.X, at.Y, npc.Id.Value, runner.Id.Value, ctx.CurrentTick + SnareDays * world.Calendar.HoursPerDay, GripOf(kind)) { Seen = seers.Exists(n => n.Id == runner.Id) }]);
+        var snare = new Snare(at.X, at.Y, npc.Id.Value, runner.Id.Value, ctx.CurrentTick + SnareDays * world.Calendar.HoursPerDay, GripOf(kind)) { Seen = seers.Exists(n => n.Id == runner.Id) };
+        world.SetSnares([.. world.Snares?.Snares ?? [], snare]);
         world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, $"{npc.Name} {kind switch { Rope => "esticou uma corda", Ice => "jogou água no chão para congelar", Grease => "espalhou gordura no chão", _ => "espalhou areia no chão" }} à espera de {runner.Name}",
             60, ctx.CurrentTick, [runner.Id], at, LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.Danger, runner.Id);
         if (seers.Count == 0) return true;
         ctx.LogEvent(WorldEventKind.SnareSet, $"{npc.Id.Value}|{at.X}|{at.Y}|{kind}", ImpactSystem.SystemName);
-        Gossip.LearnSight(world, WorldEventKind.SnareSet, seers.ConvertAll(n => (n, npc.Id.Value)));
+        if (Gossip.LearnSight(world, WorldEventKind.SnareSet, seers.ConvertAll(n => (n, npc.Id.Value))) is { } news) world.SetSnares(world.Snares!.Snares.Select(s => s == snare ? s with { News = news } : s).ToList());
         return true;
     }
 
@@ -262,14 +265,14 @@ public static partial class HighSpeed
         || PlayerGround.PoseOf(world, by) is var stands && Math.Max(Math.Abs(stands.X - snare.X), Math.Abs(stands.Y - snare.Y)) <= ReachCells && PowerWitness.InView(world, npc, by);
 
     /// <summary>Quem espalhou o que há neste chão, e se ele não sabe; ninguém, se o chão é só o chão.</summary>
-    private static (Npc? By, bool Unseen) WhoLaid(WorldState world, Npc npc)
+    private static (Npc? By, bool Unseen, long? News) WhoLaid(WorldState world, Npc npc)
     {
-        if (world.Snares is not { } all) return (null, false);
+        if (world.Snares is not { } all) return (null, false, null);
         var cell = PlayerGround.PoseOf(world, npc);
         Snare? worst = null;
         foreach (var snare in all.Snares)
             if (snare.Grip is { } left && Covers(snare, cell) && (worst is null || left < worst.Grip)) worst = snare;
-        return worst is not null && worst.By != npc.Id.Value && world.FindNpc(new NpcId(worst.By)) is { IsAlive: true } by ? (by, !KnowsWhose(world, npc, worst, by)) : (null, false);
+        return worst is not null && worst.By != npc.Id.Value && world.FindNpc(new NpcId(worst.By)) is { IsAlive: true } by ? (by, !KnowsWhose(world, npc, worst, by), worst.News) : (null, false, null);
     }
 
     /// <summary>As armadilhas que se veem dali, na rua; nulo = nenhuma.</summary>
@@ -337,7 +340,7 @@ public static partial class HighSpeed
     {
         world.SetSnares(world.Snares!.Snares.Where(s => s != rope).ToList());
         var by = world.FindNpc(new NpcId(rope.By)) is { IsAlive: true } setter ? setter : null;
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Snared, by, defended: false, unseen: by is not null && !KnowsWhose(world, npc, rope, by),
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Snared, by, defended: false, unseen: by is not null && !KnowsWhose(world, npc, rope, by), news: rope.News,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25));
         Unmasked(world, ctx, npc, mps);
     }

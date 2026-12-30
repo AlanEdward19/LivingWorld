@@ -11,12 +11,14 @@ public sealed partial class WorldState
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SnareLedger? Snares { get; private set; }
 
-    /// <summary>Troca a lista inteira; vazia volta a nulo.</summary>
-    internal void SetSnares(IEnumerable<Snare> snares) => RestoreSnares(new SnareLedger { Snares = [.. snares] });
+    /// <summary>Troca a lista inteira das armadas; sem nada armado nem queda sem culpado, volta a nulo.</summary>
+    internal void SetSnares(IEnumerable<Snare> snares) => RestoreSnares(new SnareLedger { Snares = [.. snares], Sprung = Snares?.Sprung });
+
+    internal void SetSprung(IEnumerable<SprungSnare> falls) => RestoreSnares(new SnareLedger { Snares = Snares?.Snares ?? [], Sprung = falls.ToList() is { Count: > 0 } left ? left : null });
 
     internal void RestoreSnares(SnareLedger? ledger)
     {
-        Snares = ledger is { Snares.Count: > 0 } ? ledger : null;
+        Snares = ledger is { Snares.Count: > 0 } or { Sprung.Count: > 0 } ? ledger : null;
         CanonicalHashCache.MarkPropertyDirty(nameof(Snares));
     }
 }
