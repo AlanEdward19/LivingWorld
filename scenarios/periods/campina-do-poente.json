@@ -1610,7 +1610,7 @@
   "TradeMinAgeYears": 16,
   "MaxBytesPerNpcPerYear": 4000,
   "Needs": [
-    {"id": "hunger", "decayPerHour": 6.5, "mealDeficit": 35, "sleepFactor": 0.35, "variation": {"jitter": 12}},
+    {"id": "hunger", "decayPerHour": 6.5, "mealDeficit": 35, "sleepFactor": 0.35, "startCurve": [[5, 90], [12, 60], [13, 94], [19, 62], [20, 95]], "variation": {"jitter": 12}},
     {"id": "thirst", "decayPerHour": 3, "sleepFactor": 0.45, "variation": {"jitter": 10}},
     {
       "id": "sleep",

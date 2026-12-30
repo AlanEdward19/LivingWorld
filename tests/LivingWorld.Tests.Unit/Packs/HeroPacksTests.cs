@@ -352,6 +352,51 @@ public class HeroPacksTests
         Assert.True(master / fresh is >= 2 and <= 4, all);
     }
 
+    /// <summary>#1361: alimentado, quem limita a corrida é o fôlego, em qualquer passo que o acabe: ele falta antes do aviso de fome, e a fome cobra a sua parte. Com fome ele corre
+    /// menos, é avisado, e o que falta é a comida.</summary>
+    [Theory]
+    [InlineData("filho-do-poente", "campina-do-poente", null)]
+    [InlineData("doze-vidas", "bairro-das-horas", "vento-fino")]
+    public void Fed_the_breath_ends_the_run_and_hungry_the_food_does(string id, string period, string? form)
+    {
+        var scene = Runner(id, period);
+        var (world, hero) = (scene.World, scene.Hero);
+        var fast = world.Players.Fast!;
+        (bool Winded, double Hunger, double Top) Run(double hunger, double share)
+        {
+            scene.Reset(3, form);
+            Rest(scene);
+            long now = world.CurrentDate.TotalMilliseconds;
+            hero.SetBuiltinNeedAtMs("hunger", hunger, now);
+            double top = 0, ask = 0;
+            for (int i = 0; i < 20_000 && hero.HungerNeed.ValueAtMs(now) > fast.FaintHunger; i++)
+            {
+                var pose = PlayerWalk.FineOf(world, hero, now) with { HeadingX = 1000, HeadingY = 0, Run = true, AtMs = now, Cmps = null };
+                hero.SetFine(pose);
+                double can = PowerMobility.SprintOf(world, hero)?.Mps ?? 0;
+                ask = Math.Max(ask, can * share);
+                double mps = Math.Min(ask, can), scale;
+                hero.SetFine(pose with { Cmps = (int)Math.Round(mps * 100) });
+                scale = HighSpeed.ScalePercent(world) / 100;
+                top = Math.Max(top, mps);
+                PowerMobility.PaySprint(world, scene.Ctx, hero, Math.Max(1, (long)Math.Round(50 * scale)), mps);
+                HighSpeed.Exert(world, null, hero, mps, mps * 0.05 * scale);
+                if (PowerBreath.Share(world, hero) < PowerBreath.Winded) return (true, hero.HungerNeed.ValueAtMs(now), top);
+            }
+            return (false, hero.HungerNeed.ValueAtMs(now), top);
+        }
+        double fastest = 0;
+        foreach (double share in new[] { 1, 0.7, 0.4 })
+        {
+            var fed = Run(90, share);
+            fastest = Math.Max(fastest, fed.Top);
+            Assert.True(fed.Winded && fed.Hunger > fast.WeakHunger, $"{id} a {share:0%}: fôlego acabou={fed.Winded}, fome {fed.Hunger:0}");
+            Assert.True(fed.Hunger < 80, $"{id} a {share:0%}: a corrida saiu barata, fome {fed.Hunger:0}");
+        }
+        var hungry = Run(fast.WeakHunger * 0.6, 1);
+        Assert.True(hungry.Top < fastest * 0.8 && hungry.Hunger <= fast.FaintHunger + 1, $"{id} com fome: {hungry.Top:0} de {fastest:0} m/s, fome {hungry.Hunger:0}");
+    }
+
     /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), sem forma: a velocidade na tela sobe sem parar até o teto; o fôlego acaba no tempo
     /// que o pacote diz e ele desce aos poucos, sem cair; a energia dos outros poderes não é tocada; a fome fica para a corrida seguinte.</summary>
     [Theory]

@@ -50,7 +50,7 @@ quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem te
 
 | Causa | Dado | Consequência |
 |---|---|---|
-| fome | `WeakHunger`, `FaintHunger` | corre menos; insistindo, desmaia |
+| fome | `HungerShare`, `WeakHunger`, `FaintHunger` | alimentado, quem acaba primeiro é o fôlego; com fome corre menos, é avisado e, insistindo, desmaia |
 | cansaço | `WeakSleep`, `SleepShare` | com pouco sono corre menos e gasta mais; correr dá sono |
 | frio | `StiffBelowC`, `StiffSpanC`, `ColdDamage` | a sensação fora de casa tira velocidade; quem resiste àquele dano enrijece menos |
 | curva | `TurnM`, `SkidDeg`, `FallDeg`, `SkidLoss` | derrapa e perde velocidade; se insiste, cai para onde ia |
