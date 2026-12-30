@@ -137,6 +137,15 @@ func test_who_was_already_seen_does_not_blink() -> void:
 	cam.free()
 
 
+## Sem câmera (a tela que ainda monta o mundo), ninguém some nem dá erro.
+func test_without_a_camera_nobody_vanishes() -> void:
+	var renderer := _street([Vector3.ZERO, Vector3(1, 0, 0)])
+	for f in 3:
+		await _frame(renderer)
+	check(renderer.nodes.values().all(func(n): return not n.skin._shy), "com o boneco à vista")
+	renderer.free()
+
+
 ## A mais perto e no centro primeiro; várias montagens de uma vez, mas nunca mais que o limite, e uma vestida por quadro.
 func test_the_closest_in_the_middle_is_built_first_and_a_few_at_once() -> void:
 	var cam := _camera(Vector3(0, 1, 0))

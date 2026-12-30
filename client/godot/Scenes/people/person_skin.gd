@@ -352,7 +352,7 @@ var seen_at := -100000 ## a última vez em que o boneco dela esteve à vista (`n
 func awaits(cam: Camera3D, now: int, cut: bool) -> void:
 	var fresh := cut or now - seen_at > AWAY_MS
 	seen_at = now
-	if not fresh or _shy or not on or paused or a.veil != null or a.bubble or a._first_person or _is_watched():
+	if not fresh or _shy or not is_inside_tree() or not on or paused or a.veil != null or a.bubble or a._first_person or _is_watched():
 		return
 	var view := get_viewport().get_visible_rect().size
 	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))

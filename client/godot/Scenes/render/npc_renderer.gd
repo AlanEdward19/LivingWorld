@@ -1848,7 +1848,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
 		near = near or climbs and not bubble_zoom
-		if frac > 0.0 and not actor.embodied and not actor.far_lod and actor.skin != null and actor.visible: # #1399
+		if camera != null and frac > 0.0 and not actor.embodied and not actor.far_lod and actor.skin != null and actor.visible: # #1399
 			actor.skin.awaits(camera, now, cut)
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
 			actor.tick(delta * share, false, false)
