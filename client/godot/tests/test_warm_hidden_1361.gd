@@ -77,13 +77,29 @@ func test_a_person_who_fades_was_already_drawn_fading() -> void:
 func test_entering_another_world_does_not_pile_up_materials() -> void:
 	var was: Array = Prewarm.kept.duplicate()
 	for i in 2:
-		var camera := Camera3D.new()
-		tree.root.add_child(camera)
-		var holder := Prewarm.booth(camera, "Prewarm")
-		Prewarm._drive(holder, [func(): Prewarm._swatch(holder, StandardMaterial3D.new(), 0)])
-		var began := Time.get_ticks_msec()
-		while camera.get_node_or_null("Prewarm") != null and Time.get_ticks_msec() - began < 12000:
-			await tree.process_frame
-		camera.free()
+		await _warmed("Prewarm", StandardMaterial3D.new())
 		eq(Prewarm.kept.size(), 1, "só os do mundo de agora")
 	Prewarm.kept = was
+
+
+## O dos poderes e o do céu acabam quando calha: soltar o que o mundo guardou faria a primeira casa aberta compilar de novo (#561).
+func test_the_warm_up_of_the_powers_does_not_drop_what_the_world_kept() -> void:
+	var was: Array = Prewarm.kept.duplicate()
+	var floor_paint := StandardMaterial3D.new()
+	var spark := StandardMaterial3D.new()
+	await _warmed("Prewarm", floor_paint)
+	await _warmed("PowerPrewarm", spark)
+	check(Prewarm.kept.has(floor_paint), "o do mundo continua guardado")
+	check(Prewarm.kept.has(spark), "e o do poder também")
+	Prewarm.kept = was
+
+
+func _warmed(title: String, material: Material) -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	var holder := Prewarm.booth(camera, title)
+	Prewarm._drive(holder, [func(): Prewarm._swatch(holder, material, 0)])
+	var began := Time.get_ticks_msec()
+	while camera.get_node_or_null(title) != null and Time.get_ticks_msec() - began < 12000:
+		await tree.process_frame
+	camera.free()

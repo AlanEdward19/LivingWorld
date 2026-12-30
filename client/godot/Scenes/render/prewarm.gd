@@ -30,6 +30,7 @@ const BUSY_USEC := 12000 ## #561: quadro com mais que isto já medido (interface
 const WAIT_FRAMES := 4 ## …por no máximo tantos quadros (o aquecimento acaba antes de a tela de entrada abrir)
 const LIMIT_MS := 20000 ## #1361: numa máquina lenta, o que não coube até aqui compila quando aparecer: a vista não fica desenhando por trás do jogo
 const SETTLED := "prewarm_settled"
+const MAIN := "Prewarm" ## a vista do aquecimento do mundo
 ## O prédio do aquecimento (sem id do motor): 2×2 em dois andares, porta, paredes de pedra e madeira, chaminé; uma oficina acesa (placa).
 const BUILDING := {"id": -1, "cell": Vector2i(-2, 0), "floors": 2, "type": -1, "footprint": [{"cell": Vector2i(0, 0), "material": 2},
 	{"cell": Vector2i(1, 0), "material": 0}, {"cell": Vector2i(0, 1), "material": 1}, {"cell": Vector2i(1, 1), "material": 0}]}
@@ -46,7 +47,7 @@ static var kept: Array = [] ## materiais de cada tipo usado: o programa de desen
 static func run(camera: Node3D, labels, buildings: Node = null) -> Node3D:
 	if camera == null or not camera.is_inside_tree():
 		return null
-	var holder := booth(camera, "Prewarm")
+	var holder := booth(camera, MAIN)
 	_drive(holder, steps(holder, labels, buildings))
 	return holder
 
@@ -199,7 +200,7 @@ static func _drive(holder: Node3D, items: Array[Callable], limit_ms := LIMIT_MS)
 		return
 	await holder.get_tree().create_timer(SECONDS).timeout
 	if is_instance_valid(holder):
-		if Time.get_ticks_msec() < until: # aqueceu tudo: os do mundo anterior já não fazem falta
+		if holder.get_viewport().name == MAIN and Time.get_ticks_msec() < until: # aqueceu tudo: os do mundo anterior já não fazem falta (o dos poderes e o do céu só somam)
 			kept.clear()
 		keep(holder)
 		var port := holder.get_viewport()
