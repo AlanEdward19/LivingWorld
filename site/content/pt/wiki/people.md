@@ -8,6 +8,8 @@ As pessoas nascem do tamanho de um recém-nascido, crescem por uma curva real e 
 
 Quem está fraco trabalha menos e anda mais devagar. As doenças passam pelo contato e explicam boa parte das mortes.
 
+Rosto, porte, cabelo e barba saem da semente da própria pessoa. Ninguém os desenha à mão.
+
 ## Temperamento
 
 Dez traços, da extroversão à aversão ao risco, são herdados em parte. Eles mudam a chance de alguém escolher uma coisa, mas nunca proíbem. Até a pessoa mais disciplinada larga a lavoura quando a fome aperta.

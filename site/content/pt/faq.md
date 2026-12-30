@@ -4,7 +4,7 @@ desc: Respostas curtas sobre o estado do projeto, idioma, IA, licença e como aj
 ---
 ## Dá para baixar o jogo?
 
-Ainda não como pacote pronto. Hoje você [roda a partir do código](page:play), no Windows, no macOS ou no Linux.
+Sim. A [build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest) roda no Windows, no Linux e no macOS, sem instalar mais nada. Ela ainda não é assinada, então o sistema pode avisar na primeira vez: [como abrir](page:play#baixar).
 
 ## O jogo está em português?
 

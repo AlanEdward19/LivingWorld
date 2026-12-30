@@ -30,6 +30,18 @@ Each one appears under **Novo mundo** (new world), with its pack already on. Ent
 
 ![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Altos do Varal.")
 
+## Super speed
+
+Above a certain speed, the world slows down for the runner. In the fastest pack it drops to 7% of its normal pace at 240 meters per second. This only happens when you play alone. Ordinary eyes see a blur with a trail behind it and cannot tell who it was.
+
+- **Your own limit.** Top speed varies from person to person. Practice raises it.
+- **Hunger and sleep.** Running burns food and makes you sleepy. Hungry, tired or cold, you run slower. Keep pushing on an empty stomach and you faint.
+- **Turns and ground.** Mud, snow and ice make safe turns wider and braking longer. You skid first, then fall.
+- **Impact.** Hitting a wall or a person hurts both sides.
+- **Weak points.** Each power has its own. Someone who learns yours can use it against you.
+
+NPCs follow the same rules and weigh hunger, distance and risk before they run. To try it, become Elias in Campina do Poente and hold the run key. In Bairro das Horas, one of Nuno's twelve bodies runs too.
+
 ## Using them
 
 Hold **X** and press a number to use a power, hold **H** to charge and hold **N** to choose a form. The rest is on the [controls page](page:controls#powers).

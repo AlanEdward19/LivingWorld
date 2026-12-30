@@ -1,10 +1,28 @@
 title: Sua primeira hora
 nav: Como jogar
-desc: Instale o jogo, crie uma vila pequena, conheça quem mora nela e entre na vida de alguém.
+desc: Baixe o jogo, crie uma vila pequena, conheça quem mora nela e entre na vida de alguém.
 ---
-## Instalar
+## Baixar
 
-Ainda não há um pacote pronto para baixar, então o jogo roda a partir do código. Você precisa de:
+[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest) para Windows, Linux ou macOS e extraia o zip. O servidor do mundo vem junto, liga e desliga com o jogo, e não é preciso instalar mais nada.
+
+A build ainda não é assinada, então o sistema pode avisar na primeira vez:
+
+- **Windows:** abra `LivingWorld.exe`. Se o SmartScreen aparecer, clique em **Mais informações** e depois em **Executar assim mesmo**.
+- **macOS:** arraste `LivingWorld.app` para Aplicativos e tente abrir. Se o macOS bloquear, clique com o botão direito no app e escolha **Abrir**, ou libere em **Ajustes do Sistema › Privacidade e Segurança**.
+- **Linux:** abra `LivingWorld.x86_64`, ou rode `./LivingWorld.x86_64` no terminal.
+
+Para atualizar, baixe o zip novo. Os seus mundos ficam fora da pasta do jogo e continuam onde estão.
+
+### O que ainda falta polir
+
+- Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
+- A interface é só em português.
+- NPCs com supervelocidade ainda vão andando a visitas e compras, e ninguém corre na parede nem na água.
+
+## Rodar a partir do código
+
+Só é preciso para acompanhar o desenvolvimento ou mudar o jogo. Instale:
 
 - [SDK do .NET 10](https://dotnet.microsoft.com/download)
 - [Godot 4.7](https://godotengine.org/download)

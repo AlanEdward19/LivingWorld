@@ -4,7 +4,7 @@ desc: Short answers about the state of the project, language, AI, license and ho
 ---
 ## Can I download the game?
 
-Not as a finished package yet. Today you [run it from source](page:play), on Windows, macOS or Linux.
+Yes. The [latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) runs on Windows, Linux and macOS with nothing else to install. It is not signed yet, so your system may warn you the first time: [how to open it](page:play#download).
 
 ## Is the game in English?
 
