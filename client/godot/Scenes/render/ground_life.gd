@@ -25,7 +25,12 @@ var drift := Drifting.new()
 var shards := Shards.new()
 var gaze := Gaze.new()
 var world ## `world_view.gd`
-var own: Node3D ## o corpo de quem joga (nulo sem ele)
+## O corpo de quem joga (nulo sem ele). #1413: guardado pelo id, não pela referência: quem lê (`scene_looks`) o faz a cada 0,1 s e o passo roda
+## por quadro; liberado no meio (troca de escopo, morte, saída da casa), volta nulo em vez de um objeto morto.
+var own: Node3D:
+	get: return instance_from_id(_own_id) as Node3D if _own_id != 0 else null
+	set(body): _own_id = body.get_instance_id() if body != null else 0
+var _own_id := 0
 var _taken_revision := 0
 var _search := false ## a cidade já foi olhada; falta quem está perto
 var _wait := 0.0
