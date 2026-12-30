@@ -56,7 +56,7 @@ casais, tendo filhos e produzindo linhagens rastreáveis que não colapsam em cl
   deve ficar na faixa medida e seu IC95 pareado deve conter zero.
   Em checkpoints anuais até 100 anos do cenário completo, a população viva não fica abaixo do
   mínimo das 20 seeds versionadas. O menor CV de Vitality de cada vila (#1338): a média das 20
-  não cai, contra a gravada, mais que o erro da diferença, e no máximo 3 ficam abaixo do menor
+  não cai, contra a gravada, mais que dois erros da diferença, e no máximo 3 ficam abaixo do menor
   valor gravado; a herança por mistura deve reprovar. O baseline exige CV positivo e mais de um vivo. Seleção de mortalidade amplificada deve reprovar a mesma faixa.
   *A seleção direcional pode reduzir variância; o critério antigo contra zero foi substituído
   por decisão explícita do usuário (#65). Preservar a cidade ao nascer e casar corrige o

@@ -91,7 +91,7 @@ public class FamilyDiversityCalibrationTests
     public class LostHeredity
     {
         /// <summary>#1338: com a mistura antiga (o filho é a média dos pais, sem o sorteio da herança) a variação some, e a regra reprova. Bastam 40 anos: o menor valor de uma vila só
-        /// desce com o tempo. Medido: média 0,254 contra 0,294, com 5 vilas abaixo do piso. Com metade do sorteio, a queda já passa do erro aos 40 anos (0,274).</summary>
+        /// desce com o tempo. Medido: média 0,254 contra 0,294, com 5 vilas abaixo do piso. Com metade do sorteio, a queda passa de dois erros aos 40 anos (0,274).</summary>
         [Fact, Trait("Category", "Scenario")]
         public void Blended_heredity_is_rejected_by_the_same_rule()
         {
@@ -129,8 +129,11 @@ public class FamilyDiversityCalibrationTests
     /// <summary>Quantas das vinte vilas podem ficar abaixo do menor valor gravado.</summary>
     private const int BelowFloorAllowed = 3;
 
+    /// <summary>Quantos erros da diferença a média pode cair: com um, 1 em cada 6 mundos iguais reprovaria por sorte; com dois, 1 em cada 40 (ADR-0036).</summary>
+    private const double ErrorsAllowed = 2;
+
     /// <summary>#1338: a variação da vitalidade não se perde. O menor valor de vinte vilas é má medida: em cinco versões do mundo com a mesma média (0,284 a 0,287), de nenhuma a três
-    /// vilas ficavam abaixo dele, e quais mudava de uma para outra. Valem as duas: a média das vinte não cai, contra a gravada, mais que o erro da diferença; e no máximo três ficam abaixo.</summary>
+    /// vilas ficavam abaixo dele, e quais mudava de uma para outra. Valem as duas: a média das vinte não cai, contra a gravada, mais que dois erros da diferença; e no máximo três ficam abaixo.</summary>
     private static bool VitalityHolds(IReadOnlyList<Sample> villages, out string detail)
     {
         double[] recorded = Baseline().Samples.Take(DefaultVillageCentury.Seeds).Select(s => s.MinimumVitalityCv).ToArray(), now = villages.Select(s => s.MinimumVitalityCv).ToArray();
@@ -138,7 +141,7 @@ public class FamilyDiversityCalibrationTests
         double error = Math.Sqrt(Math.Pow(StandardError(recorded), 2) + Math.Pow(StandardError(now), 2));
         int below = now.Count(v => v < floor);
         detail = $"média {now.Average():F4} contra {recorded.Average():F4}: queda {drop:F4}, erro da diferença {error:F4}; abaixo de {floor:F4}: {below} ({string.Join(" ", villages.Select(s => $"{s.Seed}:{s.MinimumVitalityCv:F3}"))})";
-        return drop <= error && below <= BelowFloorAllowed;
+        return drop <= ErrorsAllowed * error && below <= BelowFloorAllowed;
     }
 
     [Fact]
