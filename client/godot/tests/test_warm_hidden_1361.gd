@@ -68,6 +68,9 @@ func test_a_person_who_fades_was_already_drawn_fading() -> void:
 		check(parts.size() > 0, "a pessoa tem peças")
 		for part in parts:
 			check(part.transparency > 0.0 and part.transparency < 1.0, "%s aquece esmaecendo: %.2f" % [part.name, part.transparency])
+	var others := holder.get_children().filter(func(n): return n is GeometryInstance3D and n.transparency > 0.0)
+	check(others.any(func(n): return n is Label3D and n.no_depth_test) and others.any(func(n): return n is Label3D and not n.no_depth_test), "o nome também")
+	check(others.any(func(n): return n is MeshInstance3D and n.mesh is ArrayMesh and not (n.mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_INDEX)), "e a peça sem lista de índices")
 	camera.free()
 
 

@@ -162,6 +162,14 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	out.append_array(SpeedWarm.steps(holder, people)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
 	for i in 2: # #1361: quem some ou volta aos poucos (`skip_veil.gd`) é outro desenho para a placa: a primeira pessoa a esmaecer travava 100 ms
 		out.append(func(): SkipVeil.new()._fade(people[i], 0.5))
+	out.append(func(): # e o que a pessoa do aquecimento não tem: a peça sem lista de índices e o nome
+		var loose := MeshInstance3D.new()
+		loose.mesh = SpeedWarm._loose()
+		loose.material_override = NpcActor._rim_material(Color("c08a6a"))
+		loose.position = Vector3(1.6, 0.8, 0)
+		for piece: GeometryInstance3D in [loose, _label(false), _label(true)]:
+			piece.transparency = 0.5
+			holder.add_child(piece))
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 
