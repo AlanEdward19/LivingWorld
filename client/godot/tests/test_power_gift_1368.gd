@@ -6,6 +6,13 @@ const Catalog := preload("res://Scenes/creator/power_catalog.gd")
 const Designers := preload("res://tests/test_character_designer.gd")
 const ApiClient := preload("res://Contract/api_client.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
+## O servidor de verdade nunca responde no mesmo quadro: sem esta espera, um `await` esquecido passava aqui e falhava no jogo.
+class SlowTransport extends "res://tests/fake_transport.gd":
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		await Engine.get_main_loop().process_frame
+		return super(method, path, body, extra_headers)
+
+
 const GRANT := "POST /authoring/npcs/7/extraordinary/grant"
 const REVOKE := "POST /authoring/npcs/7/extraordinary/revoke"
 
@@ -28,7 +35,7 @@ func _gift(transport) -> Gift:
 
 
 func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
-	var transport := FakeTransport.new()
+	var transport := SlowTransport.new()
 	var has: Array = []
 	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog(has.duplicate())})
 	transport.on(GRANT, func(_p): has.append("b"); return {"status": 200, "body": {}})
@@ -58,7 +65,7 @@ func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
 
 
 func test_the_reason_of_a_refusal_stays_on_screen() -> void:
-	var transport := FakeTransport.new()
+	var transport := SlowTransport.new()
 	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
 	transport.on(GRANT, {"status": 409, "body": {"error": "o mundo está em pausa de admin"}})
 	var gift := _gift(transport)
@@ -69,7 +76,7 @@ func test_the_reason_of_a_refusal_stays_on_screen() -> void:
 
 
 func test_a_visitor_reads_the_catalog_and_gives_nothing() -> void:
-	var transport := FakeTransport.new()
+	var transport := SlowTransport.new()
 	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog([], false)})
 	var gift := _gift(transport)
 	await gift.open(7, "Ana")
@@ -79,7 +86,7 @@ func test_a_visitor_reads_the_catalog_and_gives_nothing() -> void:
 
 
 func test_a_new_power_is_kept_and_shows_up_in_the_catalog() -> void:
-	var transport := FakeTransport.new()
+	var transport := SlowTransport.new()
 	var extra: Array = []
 	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog([], true, extra)})
 	transport.on("GET /creator/templates", {"status": 200, "body": []})
@@ -97,7 +104,7 @@ func test_a_new_power_is_kept_and_shows_up_in_the_catalog() -> void:
 
 
 func test_the_search_reads_names_and_effects() -> void:
-	var transport := FakeTransport.new()
+	var transport := SlowTransport.new()
 	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
 	var gift := _gift(transport)
 	await gift.open(7, "Ana")

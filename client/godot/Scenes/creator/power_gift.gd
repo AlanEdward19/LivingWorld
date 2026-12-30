@@ -94,7 +94,11 @@ func _send(power: Dictionary, origin: String) -> void:
 		return
 	_busy = true
 	await before.call()
-	var response: Dictionary = await (api.revoke_power(npc_id, String(power.id)) if taking else api.grant_power(npc_id, String(power.id), origin))
+	var response: Dictionary
+	if taking:
+		response = await api.revoke_power(npc_id, String(power.id))
+	else:
+		response = await api.grant_power(npc_id, String(power.id), origin)
 	_busy = false
 	if not response.ok:
 		var why := String(response.body.get("error", "")) if response.body is Dictionary else ""
