@@ -61,7 +61,7 @@ duas coleções são seriais (`CosmeticEquivalence`, `Population baseline`), e s
 Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 min e era cancelado (de 03/12 em diante só
 07/12 e 13/12 chegaram ao fim, vermelhas). Na 1ª matriz (uma suíte por runner, run 50152923102) o século sozinho levou
 66,6 min (20 seeds × 100 anos em 4 núcleos) e o Unit inteiro 34 min. Agora cada job roda `verify.sh --nightly --only
-<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 4 shards (`LW_CENTURY_SHARD=k/4` grava as corridas; o job
+<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 8 shards (4 até a #1393; `LW_CENTURY_SHARD=k/8` grava as corridas; o job
 `century` lê as 20 e roda os leitores). Dispatch na branch, run 50165601990 (ubuntu-latest, 4 núcleos):
 
 | Job | Tempo | Limite (min) |

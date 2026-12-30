@@ -85,17 +85,19 @@ public class DefaultVillageCenturyShardTests
         Assert.Equal(run.Diseases, back.Diseases);
     }
 
-    [Fact]
-    public void Four_shards_cover_the_twenty_seeds_once_each()
+    [Theory]
+    [InlineData(4)]
+    [InlineData(8)] // a noite da CI (#1393)
+    public void The_shards_cover_the_twenty_seeds_once_each(int count)
     {
-        var shards = Enumerable.Range(0, 4).Select(k => DefaultVillageCentury.SeedsOf($"{k}/4")).ToArray();
+        var shards = Enumerable.Range(0, count).Select(k => DefaultVillageCentury.SeedsOf($"{k}/{count}")).ToArray();
 
-        Assert.All(shards, seeds => Assert.Equal(5, seeds.Length));
+        Assert.All(shards, seeds => Assert.InRange(seeds.Length, 20 / count, (20 + count - 1) / count));
         Assert.Equal(Enumerable.Range(1, DefaultVillageCentury.Seeds).Select(s => (ulong)s), shards.SelectMany(s => s).Order());
         Assert.Equal(Enumerable.Range(1, DefaultVillageCentury.Seeds).Select(s => (ulong)s), DefaultVillageCentury.SeedsOf("0/1"));
         int first = DefaultVillageCentury.Seeds + 1, last = FamilyDiversityCalibrationTests.GateSeeds;
         Assert.Equal(Enumerable.Range(first, last - first + 1).Select(s => (ulong)s),
-            Enumerable.Range(0, 4).SelectMany(k => DefaultVillageCentury.SeedsOf($"{k}/4", first, last)).Order());
+            Enumerable.Range(0, count).SelectMany(k => DefaultVillageCentury.SeedsOf($"{k}/{count}", first, last)).Order());
         foreach (var bad in new[] { "4/4", "-1/4", "1/0", "x", "1/2/3" })
             Assert.Throws<ArgumentException>(() => DefaultVillageCentury.SeedsOf(bad));
     }
