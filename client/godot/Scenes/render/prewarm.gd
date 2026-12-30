@@ -191,6 +191,8 @@ static func _drive(holder: Node3D, items: Array[Callable], limit_ms := LIMIT_MS)
 		return
 	await holder.get_tree().create_timer(SECONDS).timeout
 	if is_instance_valid(holder):
+		if Time.get_ticks_msec() < until: # aqueceu tudo: os do mundo anterior já não fazem falta
+			kept.clear()
 		keep(holder)
 		var port := holder.get_viewport()
 		(port if port is SubViewport else holder).queue_free()

@@ -60,6 +60,7 @@ var _points := PackedVector4Array() ## por onde passou: posição e instante
 var _marks := PackedVector4Array() ## e ali: força, freada, distância andada, 0
 var _calm_said := -1
 var _light_s := 0.0
+var _lit := false ## a luz segue o corpo
 var _day_said := NAN
 var _spots_new := true
 var _spots := PackedVector4Array()
@@ -402,7 +403,7 @@ func _draw_air() -> void:
 			m.set_shader_parameter("spots", _spots)
 			m.set_shader_parameter("ways", _ways)
 		m.set_shader_parameter("now", _clock)
-		if _debris.custom_aabb.get_center().distance_to(_last) > 15.0:
+		if not _debris.custom_aabb.has_volume() or _debris.custom_aabb.get_center().distance_to(_last) > 15.0:
 			_debris.custom_aabb = AABB(_last - Vector3.ONE * 50.0, Vector3.ONE * 100.0)
 	var t := _burst_age / BURST_S
 	_burst.visible = t >= 0.0 and t < 1.0
@@ -444,8 +445,19 @@ func _draw_light(on: bool, watched: float) -> void:
 		if left != _after.light_energy:
 			_after.light_energy = left
 			_after.visible = left > 0.02
-	if _lamp.visible and on:
+	_lit = on
+	_place_lamp()
+
+
+func _place_lamp() -> void:
+	if _lit and _lamp.visible and is_instance_valid(_actor):
 		_lamp.position = _actor.position + Vector3(0, 0.4, 0) - _way * 1.7
+
+
+## Nos quadros em que o resto espera: a luz e o vão em volta do corpo andam com ele.
+func stay_close() -> void:
+	_keep_clear()
+	_place_lamp()
 
 
 ## A luz do dia de agora: a poeira não brilha à noite.

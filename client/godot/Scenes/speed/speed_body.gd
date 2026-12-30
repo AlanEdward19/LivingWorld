@@ -17,7 +17,9 @@ static func read_ahead(actor, most_usec := 1000) -> bool:
 	if actor._rig != null and actor._rig._pelvis != null:
 		next.append(actor._rig._pelvis)
 	while not next.is_empty():
-		var node: Node = next.pop_back()
+		var node = next.pop_back()
+		if not is_instance_valid(node): # uma perna que o corpo não tem
+			continue
 		if node is MeshInstance3D and node.mesh != null:
 			for s in node.mesh.get_surface_count():
 				if not _read.has([node.mesh.get_instance_id(), s]):

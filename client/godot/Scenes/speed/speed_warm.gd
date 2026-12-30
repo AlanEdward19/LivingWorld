@@ -96,7 +96,7 @@ static func _many(holder: Node3D, material: ShaderMaterial, mesh: Mesh) -> Multi
 ## As linhas da tela, num canto de dois pontos e sem força: só para a placa conhecer o desenho.
 static func _lines(holder: Node3D, shader: Shader) -> void:
 	var screen := _of(shader)
-	_screens.append(screen)
+	_screens = _screens.slice(-1) + ([screen] as Array[ShaderMaterial]) # os dois últimos: cada mundo aquece os seus
 	var layer := CanvasLayer.new()
 	layer.layer = 1
 	var dot := ColorRect.new()

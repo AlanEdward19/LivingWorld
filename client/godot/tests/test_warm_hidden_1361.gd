@@ -69,3 +69,18 @@ func test_a_person_who_fades_was_already_drawn_fading() -> void:
 		for part in parts:
 			check(part.transparency > 0.0 and part.transparency < 1.0, "%s aquece esmaecendo: %.2f" % [part.name, part.transparency])
 	camera.free()
+
+
+func test_entering_another_world_does_not_pile_up_materials() -> void:
+	var was: Array = Prewarm.kept.duplicate()
+	for i in 2:
+		var camera := Camera3D.new()
+		tree.root.add_child(camera)
+		var holder := Prewarm.booth(camera, "Prewarm")
+		Prewarm._drive(holder, [func(): Prewarm._swatch(holder, StandardMaterial3D.new(), 0)])
+		var began := Time.get_ticks_msec()
+		while camera.get_node_or_null("Prewarm") != null and Time.get_ticks_msec() - began < 12000:
+			await tree.process_frame
+		camera.free()
+		eq(Prewarm.kept.size(), 1, "só os do mundo de agora")
+	Prewarm.kept = was

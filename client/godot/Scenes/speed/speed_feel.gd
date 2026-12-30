@@ -58,6 +58,7 @@ var _yaw := 0.0
 var _heading := 0.0 ## o rumo do corpo no quadro anterior
 var _still := 0.0
 var _held := 0.0 ## s de quadros que ainda não contaram
+var _due := 0.0 ## s: o que já se deve à próxima vez; fica abaixo de zero quando ela veio meio quadro antes
 var _look_in := 0.0 ## s até olhar de novo se a forma trocou o poder
 var _slips := false
 var _calm_s := 0.0 ## s desde a última vez do que se atualiza devagar
@@ -176,8 +177,12 @@ func step(delta: float) -> void:
 		return
 	_camera(delta)
 	_held += delta
-	if _held < STEP_S: # acima de 75 quadros por segundo, só a câmera anda em todos
+	_due += delta
+	if _due < STEP_S - delta * 0.5: # acima de 75 quadros por segundo, só a câmera e o que está colado ao corpo andam em todos
+		if trail != null:
+			trail.stay_close()
 		return
+	_due = clampf(_due - STEP_S, -STEP_S, STEP_S * 0.5) # a sobra conta para a próxima vez: a 90 ou a 100 quadros também dá 75
 	delta = _held
 	_held = 0.0
 	share = lerpf(share, target, 1.0 - exp(-EASE * delta))

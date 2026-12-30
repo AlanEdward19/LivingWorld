@@ -455,3 +455,50 @@ func test_while_he_gains_speed_the_gauge_says_that_holding_the_key_is_enough() -
 		gauge.show_run(12.0, 0.1, 60.0, FRAME)
 	check(gauge.gains == 0.0, "parou de subir")
 	gauge.free()
+
+
+func test_the_effects_keep_the_same_pace_at_any_frame_rate() -> void:
+	for fps in [75, 90, 100, 144]:
+		var scene := _running(1, 0.2)
+		var feel = scene.speed_feel
+		var times := 0
+		var idle := 0
+		var longest := 0
+		var was: float = feel._world_s
+		for i in fps * 2:
+			scene.run(Vector2.RIGHT, 24.0, 0.2, 1.0 / fps)
+			var ran: bool = feel._world_s != was
+			was = feel._world_s
+			times += int(ran)
+			idle = 0 if ran else idle + 1
+			longest = maxi(longest, idle)
+			if feel.trail != null and feel.trail._lamp.visible and feel.trail._lit:
+				var body: Vector3 = scene.world_view.npc_nodes[1].position
+				check(absf(feel.trail._lamp.position.distance_to(body) - Vector3(1.7, 0.4, 0).length()) < 0.02, "a %d quadros a luz fica junto do corpo em todos eles" % fps)
+		check(absi(times - 150) <= 3, "a %d quadros por segundo: %d contas em 2 s" % [fps, times])
+		check(longest <= 1, "a %d quadros, nunca dois seguidos à espera: %d" % [fps, longest])
+		scene.free_all()
+
+
+func test_who_runs_near_the_middle_of_the_world_also_raises_dust() -> void:
+	var scene := Scene.new()
+	scene.build(tree, "")
+	scene.add(1, Vector2(0.5, 0.5))
+	for i in 12:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	var trail: Trail = scene.speed_feel.trail
+	check(trail._debris.visible, "há poeira")
+	check(trail._debris.custom_aabb.has_volume() and trail._debris.custom_aabb.has_point(scene.world_view.npc_nodes[1].position), "a caixa dela envolve o corpo: %s" % trail._debris.custom_aabb)
+	scene.free_all()
+
+
+func test_a_body_with_a_missing_part_is_read_without_error() -> void:
+	var scene := _running(1)
+	var actor = scene.world_view.npc_nodes[1]
+	var legs: Array = actor._legs.duplicate()
+	actor._legs.append(null)
+	Body._read.clear()
+	check(Body.read_ahead(actor, 1000000), "lê o que há")
+	check(Body._read.size() > 4, "e não para na peça que falta")
+	actor._legs.assign(legs)
+	scene.free_all()
