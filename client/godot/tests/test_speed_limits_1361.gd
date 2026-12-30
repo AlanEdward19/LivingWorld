@@ -559,3 +559,26 @@ func test_every_batch_of_the_warm_up_enters_with_its_mesh() -> void:
 		[b.multimesh.transform_format, b.multimesh.use_custom_data, b.multimesh.use_colors, b.multimesh.instance_count, b.multimesh.mesh.get_class(), b.cast_shadow], "na mesma forma em que a corrida desenha")
 	run.free()
 	holder.free()
+
+
+## #1361: passar do som não é mais um degrau: o som é o do estrondo, e o anel de ar abre bem mais.
+func test_passing_the_speed_of_sound_is_its_own_boom() -> void:
+	Trail.Sound.prepare()
+	for _i in 300:
+		if Trail.Sound._made.has("boom"):
+			break
+		await tree.process_frame
+	var run := Trail.new(null)
+	tree.root.add_child(run)
+	run._way = Vector3(1, 0, 0)
+	run.step = 3.2
+	run._steps(Vector3.ZERO)
+	var small := float(run._burst.material_override.get_shader_parameter("size"))
+	run._burst_age = 1.0
+	run.step = 4.0
+	run._steps(Vector3.ZERO)
+	eq(run.sound.played, ["burst", "boom"] as Array[String], "cada um com o seu som")
+	check(float(run._burst.material_override.get_shader_parameter("size")) > small * 2.0, "o anel é bem maior")
+	run.free()
+
+

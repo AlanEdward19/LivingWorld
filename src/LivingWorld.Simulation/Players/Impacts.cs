@@ -465,7 +465,7 @@ public static class Impacts
 }
 
 /// <summary>#1191: o que falta de um impacto (o choque em quem está no caminho, parar, acudir, levantar). Só eventos agendados.</summary>
-[LivingCapability("BODY_IMPACT", Events = [WorldEventKind.BodyThrown, WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen], Consumers = ["movement.pose", "crime.violence", "works.repair", "player.pose"])]
+[LivingCapability("BODY_IMPACT", Events = [WorldEventKind.BodyThrown, WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom], Consumers = ["movement.pose", "crime.violence", "works.repair", "player.pose"])]
 public sealed class ImpactSystem : ISimulationSystem
 {
     public const string SystemName = "Impact";

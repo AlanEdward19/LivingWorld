@@ -26,6 +26,7 @@ const POINTS := 48
 const STEP_U := 0.55
 const DEBRIS_S := 1.8
 const SKID_S := 4.0
+const BOOM_SIZE := 9.0 ## o anel de quem passa do som: abre bem mais que o de um degrau
 const BURST_S := 0.3 ## segundos de quem olha, não do mundo: com ele quase parado, o anel taparia o chão
 const BOLTS := 8
 const SMOOTH := 14.0
@@ -202,10 +203,13 @@ func _steps(at: Vector3) -> void:
 		_burst_age = 0.0
 		_burst.position = at
 		_burst.rotation.y = atan2(_way.x, _way.z)
-		_burst.material_override.set_shader_parameter("size", 1.5 + 0.7 * now)
+		_burst.material_override.set_shader_parameter("size", BOOM_SIZE if now >= 4 else 1.5 + 0.7 * now)
 		_burst.material_override.set_shader_parameter("power", (0.45 if calm else 0.8) * (0.7 + 0.15 * now))
 		_burst_step = now
-		sound.burst(now)
+		if now >= 4:
+			sound.boom()
+		else:
+			sound.burst(now)
 	elif step < _burst_step - 0.3:
 		_burst_step = now
 
@@ -501,7 +505,7 @@ func _build() -> void:
 	_burst.material_override = ShaderMaterial.new()
 	_burst.material_override.shader = BURST
 	_burst.material_override.set_shader_parameter("main_color", look.colors[0])
-	_burst.custom_aabb = AABB(Vector3.ONE * -5.0, Vector3.ONE * 10.0)
+	_burst.custom_aabb = AABB(Vector3.ONE * -BOOM_SIZE, Vector3.ONE * BOOM_SIZE * 2.0)
 	for node in [_wake, _debris, _burst]:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visible = false

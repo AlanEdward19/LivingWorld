@@ -1,6 +1,6 @@
 # O teto e os pontos fracos de quem corre (#1361)
 
-Continuação de [impact-and-speed.md](impact-and-speed.md). Tudo é campo de `Players.Fast`, com o padrão de `FastBodyRules.NewWorld` em todo mundo novo (#1383), e vale igual para
+Continuação de [impact-and-speed.md](impact-and-speed.md); o que a corrida faz aos outros e ao corpo: [speed-consequences.md](speed-consequences.md). Tudo é campo de `Players.Fast`, com o padrão de `FastBodyRules.NewWorld` em todo mundo novo (#1383), e vale igual para
 jogador e NPC. Código: `Players/HighSpeed.cs`. Testes: `HighSpeedLimitsTests`, `HeroPacksTests`.
 
 ## O teto de cada um

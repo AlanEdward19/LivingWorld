@@ -800,4 +800,7 @@ public enum WorldEventKind
     /// <summary>#1361: o primeiro espanto com quem corre por poder, de quem nunca viu nem ouviu falar disso: vira fato e corre de boca em boca — payload:
     /// <c>quem corria (-1 = só se viu um rastro)|quem viu|x|y|velocidade em m/s|como reagiu</c>.</summary>
     RunnerSeen,
+
+    /// <summary>#1361: alguém passou da velocidade do som, e a onda foi com ele — payload: <c>x|y|velocidade em m/s</c>. O vidro que quebrar aponta para este fato.</summary>
+    SonicBoom,
 }

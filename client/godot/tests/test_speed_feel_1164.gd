@@ -243,7 +243,7 @@ func test_the_run_is_heard_where_it_happens_and_the_passer_changes_pitch() -> vo
 		if not Sound._made.is_empty():
 			break
 		await tree.process_frame
-	eq(Sound._made.size(), 3, "os sons são feitos aqui mesmo")
+	eq(Sound._made.size(), 5, "os sons são feitos aqui mesmo")
 	var ear := Vector3(0, 0, 3)
 	check(Sound.shift(Vector3(-20, 0, 0), Vector3(28, 0, 0), ear) > 1.05, "quem vem soa mais agudo")
 	check(Sound.shift(Vector3(20, 0, 0), Vector3(28, 0, 0), ear) < 0.95, "quem se afasta, mais grave")

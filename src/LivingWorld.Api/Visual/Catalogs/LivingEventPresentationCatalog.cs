@@ -238,6 +238,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
             [WorldEventKind.StreakSeen] = "Alguém viu passar um rastro",
             [WorldEventKind.RunnerSeen] = "Alguém corre como ninguém corre",
+            [WorldEventKind.SonicBoom] = "Um estrondo no ar",
             [WorldEventKind.BodyTaken] = "Alguém levou o corpo de quem morreu",
             [WorldEventKind.BodyThrown] = "Um impacto derrubou alguém",
             [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",

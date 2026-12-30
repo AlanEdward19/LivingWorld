@@ -8,7 +8,8 @@ const RATE := 11025
 const SOUND_MPS := 343.0
 const NEAR_M := 9.0
 const FAR_M := 140.0
-const LONG := {"burst": 0.7, "skid": 0.55, "rush": 1.6}
+const BOOM_NEAR_M := 40.0 ## o estrondo do som se ouve cheio até aqui
+const LONG := {"burst": 0.7, "skid": 0.55, "rush": 1.6, "boom": 1.8, "glass": 0.9}
 
 static var _made: Dictionary = {} ## nome -> AudioStreamWAV
 static var _task := -1
@@ -44,7 +45,29 @@ static func _ready_all(done: Dictionary) -> void:
 
 ## O ar que estoura: `level` é o degrau novo, 1..4.
 func burst(level: int) -> void:
+	_hit.unit_size = Grid.units(NEAR_M)
 	_play("burst", linear_to_db(clampf(0.35 + 0.16 * level, 0.0, 1.0)), 1.15 - 0.12 * level)
+
+
+## Passou da velocidade do som: dois estalos colados e o trovão que rola depois.
+func boom() -> void:
+	_hit.unit_size = Grid.units(BOOM_NEAR_M)
+	_play("boom", 0.0, 1.0)
+
+
+## O vidro de uma casa que quebrou, em `at`: um som só, que se desfaz ao acabar.
+static func glass(host: Node3D, at: Vector3) -> void:
+	if not _made.has("glass") or not host.is_inside_tree():
+		return
+	var voice := AudioStreamPlayer3D.new()
+	voice.bus = _outside()
+	voice.unit_size = Grid.units(NEAR_M)
+	voice.max_distance = Grid.units(FAR_M)
+	voice.stream = _made.glass
+	voice.finished.connect(voice.queue_free)
+	host.add_child(voice)
+	voice.position = at
+	voice.play()
 
 
 ## Um quadro. `at`: onde o corpo está; `way_mps`: para onde e quão rápido vai, em m/s de mundo; `strength` 0..1; `braking` 0..1.
@@ -117,6 +140,10 @@ static func _bake(name: String) -> AudioStreamWAV:
 	var low := 0.0
 	var mid := 0.0
 	var turn := 0.0
+	var chimes: Array[Vector3] = [] ## o vidro: quando cada caco bate, o tom e a força
+	if name == "glass":
+		for n in 22:
+			chimes.append(Vector3(0.02 + 0.55 * pow(float((n * 7919) % 97) / 97.0, 1.5), 1900.0 + (n * 6151) % 3300, 0.10 + 0.14 * float((n * 31) % 10) / 10.0))
 	var seed_now := 11
 	for i in count:
 		seed_now = (seed_now * 1103515245 + 12345) & 0x7fffffff
@@ -128,6 +155,16 @@ static func _bake(name: String) -> AudioStreamWAV:
 			turn += TAU * lerpf(38.0, 130.0, exp(-t * 14.0)) / RATE
 			out = raw * 0.5 * exp(-t * 70.0) + sin(turn) * 0.85 * exp(-t * 7.5) + low * 1.6 * exp(-t * 5.0)
 			out *= minf(1.0, (LONG[name] - t) / 0.05)
+		elif name == "boom": # a onda em N: sobe e desce de uma vez, na frente e atrás do corpo; depois rola
+			low = lerpf(low, raw, 0.05)
+			var after := t - 0.09
+			out = raw * 0.55 * (exp(-t * 90.0) + (exp(-after * 90.0) if after > 0.0 else 0.0)) + sin(TAU * 41.0 * t) * 0.8 * exp(-t * 5.0) + low * 3.0 * exp(-t * 2.2) * minf(1.0, t / 0.04)
+			out *= minf(1.0, (LONG[name] - t) / 0.3)
+		elif name == "glass": # o estalo da vidraça e os cacos no chão
+			out = raw * 0.45 * exp(-t * 45.0)
+			for chime in chimes:
+				if t > chime.x:
+					out += sin(TAU * chime.y * (t - chime.x)) * chime.z * exp(-(t - chime.x) * 38.0)
 		elif name == "skid": # terra raspada: ruído médio, granulado
 			low = lerpf(low, raw, 0.45)
 			mid = lerpf(mid, low, 0.12)

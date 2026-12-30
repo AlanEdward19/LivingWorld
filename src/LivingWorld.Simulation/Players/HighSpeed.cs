@@ -546,6 +546,7 @@ public static partial class HighSpeed
     /// <summary>Passou correndo: quem está à vista do caminho e nunca viu coisa assim guarda o que viu, um rastro ou a pessoa.</summary>
     internal static void Passed(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> cells, double mps)
     {
+        if (mps >= SurelyBelowMps && cells.Count > 1) Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, crossed: true); // #1361
         if (world.Players.Fast is not { } fast || mps < fast.BlurMps || !world.NeedsRules.Psyche.Enabled || cells.Count == 0) return;
         if (fast.RampS > 0) { Astonish(world, ctx, npc, cells, mps, shown: false); return; } // #1361
         const int every = 8, sight = 20;

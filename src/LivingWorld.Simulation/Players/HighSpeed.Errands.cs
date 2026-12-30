@@ -100,6 +100,9 @@ public static partial class HighSpeed
         Passed(world, ctx, npc, [npc.CurrentLocation], mps);
     }
 
+    /// <summary>Abaixo desta amabilidade, o estrondo que ele deixa na cidade não o segura.</summary>
+    private const int RudeBelow = 30;
+
     /// <summary>Até que velocidade (m/s) ele vai com quem está por perto: quem esconde o que tem não corre à vista de ninguém, e quem está no caminho tem de caber no tempo que ele leva
     /// para ver e desviar. Quem reage rápido desvia de mais gente; quem não teme nada conta com a sorte.</summary>
     internal static double Considerate(WorldState world, Npc npc, double mps, CellCoord from, IReadOnlyList<CellCoord>? way)
@@ -107,6 +110,7 @@ public static partial class HighSpeed
         double run = world.Players.RunMaxMps;
         if (world.Players.Fast is not { RampS: > 0 } || mps <= run) return mps;
         if (PowerConduct.Hides(world, npc) && PowerWitness.AnyoneAt(world, npc, from)) return 0;
+        if (mps >= SurelyBelowMps && npc.Personality.Agreeableness >= RudeBelow) mps = Math.Min(mps, 0.95 * SoundMps(world, from)); // quem se importa com os outros não quebra os vidros da rua
         int met = 0;
         for (int i = 1; way is not null && i < way.Count - 1; i++) // quem está à porta de onde sai ou aonde vai não está no caminho
             foreach (var other in world.AliveNpcIndex.At(way[i]))
