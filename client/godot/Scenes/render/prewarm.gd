@@ -26,6 +26,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const SECONDS := 1.5
 const BUSY_USEC := 12000 ## #561: quadro com mais que isto já medido (interface, cena) não recebe item do aquecimento…
 const WAIT_FRAMES := 4 ## …por no máximo tantos quadros (o aquecimento acaba antes de a tela de entrada abrir)
+const LIMIT_MS := 20000 ## #1361: numa máquina lenta, o que não coube até aqui compila quando aparecer: a vista não fica desenhando por trás do jogo
 const SETTLED := "prewarm_settled"
 ## O prédio do aquecimento (sem id do motor): 2×2 em dois andares, porta, paredes de pedra e madeira, chaminé; uma oficina acesa (placa).
 const BUILDING := {"id": -1, "cell": Vector2i(-2, 0), "floors": 2, "type": -1, "footprint": [{"cell": Vector2i(0, 0), "material": 2},
@@ -157,9 +158,12 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 
 
 ## Um item por quadro; depois de `SECONDS` à vista guarda os materiais e solta os nós.
-static func _drive(holder: Node3D, items: Array[Callable]) -> void:
+static func _drive(holder: Node3D, items: Array[Callable], limit_ms := LIMIT_MS) -> void:
 	holder.add_user_signal(SETTLED)
+	var until := Time.get_ticks_msec() + limit_ms
 	for item in items:
+		if Time.get_ticks_msec() >= until:
+			break
 		for wait in WAIT_FRAMES: # o quadro em que a interface ou a cena já montaram algo pesado fica para eles
 			await holder.get_tree().process_frame
 			if not is_instance_valid(holder):

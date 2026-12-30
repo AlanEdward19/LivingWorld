@@ -35,3 +35,20 @@ func test_when_it_ends_nothing_is_left() -> void:
 		await tree.create_timer(0.01).timeout
 	check(camera.get_child_count() == 0, "a vista escondida se desfaz")
 	camera.free()
+
+
+func test_a_slow_machine_does_not_keep_the_hidden_view_drawing() -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	var holder := Prewarm.booth(camera, "Prewarm")
+	var ran := [0]
+	var items: Array[Callable] = []
+	for i in 400:
+		items.append(func(): ran[0] += 1; OS.delay_msec(5))
+	var began := Time.get_ticks_msec()
+	Prewarm._drive(holder, items, 100)
+	while camera.get_node_or_null("Prewarm") != null and Time.get_ticks_msec() - began < 12000:
+		await tree.process_frame
+	check(ran[0] > 0 and ran[0] < 400, "parou no prazo, no meio do trabalho: %d de 400" % ran[0])
+	check(camera.get_child_count() == 0, "passado o prazo a vista some, mesmo com peças por aquecer")
+	camera.free()
