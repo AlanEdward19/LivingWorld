@@ -19,6 +19,7 @@ var catalog: Catalog
 var status: Label
 var title: Label
 var tabs: Array[Button] = []
+var _close_button: Button
 var _busy := false
 
 
@@ -39,7 +40,7 @@ func _init() -> void:
 		tab.toggle_mode = true
 		tab.custom_minimum_size.x = 90
 		tabs.append(tab)
-	Kit.button("Fechar (Esc)", top, close)
+	_close_button = Kit.button("Fechar (Esc)", top, close)
 	catalog = Catalog.new()
 	catalog.host = self
 	catalog.custom_minimum_size.y = 440
@@ -63,10 +64,11 @@ func open(id: int, who: String, take: bool = false) -> void:
 	_say("")
 	show_side(take)
 	await catalog.open_for(id)
-	if not is_open:
+	if not is_open or npc_id != id:
 		return
 	if not catalog.may_give and catalog.error == "":
 		_say("Neste servidor, só quem administra dá ou tira poderes.", Kit.ERROR)
+	_chain()
 	catalog.list.grab_focus()
 
 
@@ -78,6 +80,27 @@ func show_side(take: bool) -> void:
 	catalog.with_origin = not take
 	catalog.create_button.visible = not take
 	catalog.sync()
+	_chain()
+
+
+## Tab dá a volta só pela janela. Refeito a cada mudança do que está à vista.
+func _chain() -> void:
+	Kit.chain_focus([tabs[0], tabs[1], _close_button, catalog.search, catalog.type_pick, catalog.list, catalog.create_button, catalog.preview,
+		catalog.origin_pick if catalog.origin_row.visible else null, catalog.action])
+
+
+## O mundo e os botões atrás da janela não recebem o foco enquanto ela está aberta.
+func _keep_focus(owner_now: Control) -> void:
+	if is_visible_in_tree() and catalog.editor == null and not is_ancestor_of(owner_now):
+		catalog.list.grab_focus.call_deferred()
+
+
+func _enter_tree() -> void:
+	get_viewport().gui_focus_changed.connect(_keep_focus)
+
+
+func _exit_tree() -> void:
+	get_viewport().gui_focus_changed.disconnect(_keep_focus)
 
 
 func close() -> void:
@@ -93,20 +116,33 @@ func _send(power: Dictionary, origin: String) -> void:
 	if _busy:
 		return
 	_busy = true
+	# a janela pode trocar de pessoa ou de lado enquanto o mundo responde: o pedido e a resposta são de quem estava nela
+	var id := npc_id
+	var who := npc_name
+	var take := taking
 	await before.call()
 	var response: Dictionary
-	if taking:
-		response = await api.revoke_power(npc_id, String(power.id))
+	if take:
+		response = await api.revoke_power(id, String(power.id))
 	else:
-		response = await api.grant_power(npc_id, String(power.id), origin)
+		response = await api.grant_power(id, String(power.id), origin)
 	_busy = false
+	var here := is_open and npc_id == id
 	if not response.ok:
 		var why := String(response.body.get("error", "")) if response.body is Dictionary else ""
-		_say(why if why != "" else "O mundo não respondeu (erro %d)." % int(response.status), Kit.ERROR)
+		if here:
+			_say(why if why != "" else "O mundo não respondeu (erro %d)." % int(response.status), Kit.ERROR)
 		return
-	_say(("%s não tem mais “%s”." if taking else "%s agora tem “%s”.") % [npc_name, String(power.name)], Kit.OK)
-	changed.emit(npc_id)
-	await catalog.open_for(npc_id)
+	changed.emit(id)
+	if not here:
+		return
+	_say(("%s não tem mais “%s”." if take else "%s agora tem “%s”.") % [who, String(power.name)], Kit.OK)
+	await catalog.open_for(id)
+	if not is_open or npc_id != id:
+		return
+	_chain()
+	if catalog.editor == null: # o botão já fala de outro poder (ou sumiu): Enter outra vez não dá um segundo sem querer
+		catalog.list.grab_focus()
 
 
 func _say(text: String, color: Color = Kit.SOFT) -> void:

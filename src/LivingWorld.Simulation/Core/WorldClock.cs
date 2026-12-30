@@ -71,7 +71,11 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
     {
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
-        if (world.PowersArrived) TakePowers();
+        if (world.PowersArrived)
+        {
+            TakePowers();
+            world.PowersSettled();
+        }
         bool fine = world.FineTime;
         if (fine && world.InFineStep is null)
         {

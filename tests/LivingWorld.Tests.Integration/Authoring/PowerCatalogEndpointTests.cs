@@ -117,4 +117,33 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
         await Body(await Command(admin, who, "grant", new { powerId = Flight, origin = "acidente" }));
         Assert.Contains(Flight, world.CarrierOf(who)!.PowerIds);
     }
+
+    /// <summary>A prévia do criador roda sob a trava do mundo: quem não pode chegar com poder nem faz o catálogo ser lido, e a lista tem teto e não repete.</summary>
+    [Fact]
+    public async Task The_preview_of_a_character_refuses_powers_like_the_creation_does()
+    {
+        using var exposed = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["PLAYER_AUTH"] = "required", ["ADMIN_TOKEN"] = "chave-do-teste" })));
+        var visitor = exposed.CreateClient();
+        visitor.DefaultRequestHeaders.Authorization = new("Bearer", exposed.Services.GetRequiredService<LivingWorld.Api.Players.PlayerSessionTokens>().Create("visita").Token);
+        var world = Open(exposed);
+        var city = world.ActiveCities().First().Id.Value;
+        object With(params string[] powers) => new { cityId = city, seed = 3, powers = powers.Select(p => new { id = p, origin = "nascenca" }) };
+        string many = string.Join(' ', Enumerable.Range(0, 2000).Select(i => $"p{i}"));
+
+        foreach (string route in new[] { "/players/visita/character/preview", "/players/visita/character" })
+        {
+            await Body(await visitor.PostAsJsonAsync(route, With(Flight)), HttpStatusCode.Unauthorized);
+            Assert.Contains("no máximo", (string)(await Body(await visitor.PostAsJsonAsync(route, With(many.Split(' '))), HttpStatusCode.BadRequest))["error"]!);
+            Assert.Contains("duas vezes", (string)(await Body(await visitor.PostAsJsonAsync(route, With(Flight, Flight)), HttpStatusCode.BadRequest))["error"]!);
+        }
+        await Body(await visitor.PostAsJsonAsync("/players/visita/character/preview", With()));
+
+        var gateway = exposed.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        JsonObject Socket(object spec) => LivingWorld.Api.Players.PlayerChannelEndpoints.Handle(gateway, "visita",
+            System.Text.Json.JsonSerializer.Serialize(new { seq = 1, command = "character", spec }));
+        foreach (var spec in new[] { With(Flight), With(many.Split(' ')), With(Flight, Flight) }) Assert.False((bool)Socket(spec)["ok"]!);
+        Assert.Empty(world.ExtraordinaryCarriers);
+        Assert.True((bool)Socket(With())["ok"]!, "sem poder ele chega");
+    }
 }

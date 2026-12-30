@@ -17,7 +17,9 @@ public static class PowerParcel
     public static JsonObject? Cut(JsonObject blocks, string powerId, int nearTownCells)
     {
         if (blocks["Extraordinary"] is not JsonObject extra) return null;
-        var all = Items(extra["Descriptors"]).ToDictionary(d => (string)d["Id"]!, StringComparer.Ordinal);
+        var all = new Dictionary<string, JsonObject>(StringComparer.Ordinal);
+        foreach (var power in Items(extra["Descriptors"]))
+            if (IdOf(power) is { } id) all.TryAdd(id, power); // o repetido e o sem nome não valem (PowerCatalog avisa)
         if (!all.ContainsKey(powerId)) return null;
         var chosen = new List<string>();
         Take(powerId);
@@ -26,15 +28,15 @@ public static class PowerParcel
         var words = new HashSet<string>(powers.SelectMany(Texts), StringComparer.Ordinal);
         var weak = new HashSet<string>(words.Select(PowerCatalogData.Head), StringComparer.Ordinal); // "tipo:fator" nas fraquezas; o nome do tipo nas estrelas que adoecem
         var cut = new JsonObject { ["Enabled"] = true, ["Descriptors"] = Clone(powers.Select(p => Teachable(p, powers))) };
-        Put(cut, "CulturalResponses", Items(extra["CulturalResponses"]).Where(r => words.Contains((string?)r["Manifestation"] ?? "")));
+        Put(cut, "CulturalResponses", Items(extra["CulturalResponses"]).Where(r => words.Contains(Text(r["Manifestation"]) ?? "")));
         if (extra["Origins"] is JsonObject origins)
         {
             var kept = new JsonObject();
-            var emitters = Items(origins["Emitters"]).Where(e => weak.Contains((string?)e["Type"] ?? "") && !((string?)e["Source"] ?? "").StartsWith("artifact:", StringComparison.Ordinal))
+            var emitters = Items(origins["Emitters"]).Where(e => weak.Contains(Text(e["Type"]) ?? "") && !(Text(e["Source"]) ?? "").StartsWith("artifact:", StringComparison.Ordinal))
                 .Select((e, i) => Settle(e, nearTownCells * (i + 1))).ToList();
             Put(kept, "Emitters", emitters);
-            var forms = powers.SelectMany(p => Items(p["Forms"])).Select(f => (string?)f["Id"]).ToHashSet();
-            Put(kept, "Weaknesses", Items(origins["Weaknesses"]).Where(w => weak.Contains((string?)w["Type"] ?? "")).Select(w => Narrow(w, chosen, forms)).OfType<JsonObject>());
+            var forms = powers.SelectMany(p => Items(p["Forms"])).Select(f => Text(f["Id"])).ToHashSet();
+            Put(kept, "Weaknesses", Items(origins["Weaknesses"]).Where(w => weak.Contains(Text(w["Type"]) ?? "")).Select(w => Narrow(w, chosen, forms)).OfType<JsonObject>());
             if (kept.Count > 0)
             {
                 if (origins["WeaknessSum"] is { } sum) kept["WeaknessSum"] = sum.DeepClone();
@@ -50,12 +52,20 @@ public static class PowerParcel
             if (chosen.Contains(id) || !all.TryGetValue(id, out var power)) return;
             chosen.Add(id);
             foreach (var form in Items(power["Forms"]))
-                foreach (var given in form["Powers"] as JsonArray ?? []) Take((string)given!);
+                foreach (var given in form["Powers"] as JsonArray ?? []) Take(Text(given) ?? "");
         }
     }
 
     /// <summary>Um poder solto (o que o jogador criou): já é o recorte inteiro.</summary>
     public static JsonObject Of(JsonObject power) => new() { ["Extraordinary"] = new JsonObject { ["Enabled"] = true, ["Descriptors"] = new JsonArray(power.DeepClone()) } };
+
+    /// <summary>O id de um poder ainda não lido; nulo se não é um texto.</summary>
+    internal static string? IdOf(JsonNode? power) => Text((power as JsonObject)?["Id"]) is { Length: > 0 } id ? id : null;
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+
+    /// <summary>Por que o recorte não serve a mundo nenhum, ou nulo: os poderes e a aparência, lidos como <see cref="Bring"/> os lê.</summary>
+    internal static string? Problem(JsonObject parcel) => Read(parcel) is { IsSuccess: false, Error: var error } ? error : PresentationLoader.Load(parcel).Error;
 
     /// <summary>Os poderes que o recorte traz, na ordem dele, ou por que não serve.</summary>
     public static Result<ExtraordinaryScenarioData> Read(JsonObject parcel) =>
@@ -129,11 +139,11 @@ public static class PowerParcel
     /// <summary>Uma forma que se aprende com quem já tem outra: se essa outra ficou no pacote, sobram os outros caminhos de aprender.</summary>
     private static JsonObject Teachable(JsonObject power, List<JsonObject> came)
     {
-        var known = came.SelectMany(p => Items(p["Forms"])).Select(f => (string?)f["Id"]).ToHashSet();
+        var known = came.SelectMany(p => Items(p["Forms"])).Select(f => Text(f["Id"])).ToHashSet();
         var copy = (JsonObject)power.DeepClone();
         foreach (var form in Items(copy["Forms"]))
             foreach (var way in (form["Learn"] as JsonArray ?? []).ToList())
-                if ((string?)way is { } token && token.StartsWith("contact:", StringComparison.Ordinal) && !known.Contains(token["contact:".Length..])) ((JsonArray)form["Learn"]!).Remove(way);
+                if (Text(way) is { } token && token.StartsWith("contact:", StringComparison.Ordinal) && !known.Contains(token["contact:".Length..])) ((JsonArray)form["Learn"]!).Remove(way);
         return copy;
     }
 
@@ -141,7 +151,7 @@ public static class PowerParcel
     private static JsonObject Settle(JsonObject emitter, int near)
     {
         var copy = (JsonObject)emitter.DeepClone();
-        if (((string?)copy["Source"] ?? "").StartsWith("place:", StringComparison.Ordinal)) copy["Source"] = "near:town:" + near.ToString(CultureInfo.InvariantCulture);
+        if ((Text(copy["Source"]) ?? "").StartsWith("place:", StringComparison.Ordinal)) copy["Source"] = "near:town:" + near.ToString(CultureInfo.InvariantCulture);
         copy["DosePerHour"] = 0;
         return copy;
     }
@@ -152,11 +162,11 @@ public static class PowerParcel
         var copy = (JsonObject)rule.DeepClone();
         if (copy["Powers"] is JsonArray { Count: > 0 } named)
         {
-            var left = named.Select(p => (string)p!).Where(powers.Contains).ToList();
+            var left = named.Select(p => Text(p) ?? "").Where(powers.Contains).ToList();
             if (left.Count == 0) return null;
             copy["Powers"] = new JsonArray([.. left.Select(p => (JsonNode)p)]);
         }
-        if (copy["Form"] is { } form && !forms.Contains((string?)form)) copy.Remove("Form");
+        if (copy["Form"] is { } form && !forms.Contains(Text(form))) copy.Remove("Form");
         return copy;
     }
 
@@ -172,7 +182,7 @@ public static class PowerParcel
         Put(cut, "runs", Cited(looks["runs"]));
         return cut;
 
-        List<JsonObject> Cited(JsonNode? list) => [.. Items(list).Where(i => cited.Contains((string?)i["id"] ?? ""))];
+        List<JsonObject> Cited(JsonNode? list) => [.. Items(list).Where(i => cited.Contains(Text(i["id"]) ?? ""))];
     }
 
     private static IEnumerable<JsonObject> Items(JsonNode? node) => (node as JsonArray ?? []).OfType<JsonObject>();

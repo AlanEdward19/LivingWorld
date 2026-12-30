@@ -12,9 +12,16 @@
     "Lost": {"Salience": 80, "Joy": 0, "Fear": 0.15, "Grief": 0.5},
     "Reserves": [
       {
+        "Effect": "movement.sprint", "Above": 20,
+        "Power": {
+          "Id": "corpo-de-corredor", "Name": "Corpo de corredor", "Source": "o corpo que aguenta a própria velocidade", "Effects": ["attribute.reaction-speed:2", "combat.resist:impact:55"],
+          "Mode": "Passive", "Reliability": "Guaranteed"
+        }
+      },
+      {
         "Effect": "movement.sprint",
         "Power": {
-          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["attribute.reaction-speed:2", "combat.resist:impact:55"],
+          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["attribute.reaction-speed:1.05"],
           "Mode": "Passive", "Reliability": "Guaranteed", "Energy": {"Max": 600, "Regen": ["base:72000"], "MasteryScale": 1}
         }
       },
@@ -77,6 +84,49 @@
       {"Id": "fio-das-horas", "Name": "Viajar no tempo", "Description": "Salta no tempo e entre universos, se este mundo tiver outros. Cobra saúde e sono.", "Origins": ["nascenca"]},
       {"Id": "lume-do-farol", "Name": "Luz que cura", "Description": "Uma luz que cura quem está em volta e cansa quem a acende.", "Origins": ["nascenca", "treino"]}
     ],
+    "Types": [
+      {"Id": "movimento", "Name": "Movimento", "Color": "#6cc7ff"},
+      {"Id": "ataque", "Name": "Ataque", "Color": "#ff8a4c"},
+      {"Id": "defesa", "Name": "Defesa", "Color": "#9fb4d8"},
+      {"Id": "cura", "Name": "Cura", "Color": "#7fdc8a"},
+      {"Id": "sentidos", "Name": "Sentidos", "Color": "#ffe08a"},
+      {"Id": "formas", "Name": "Formas", "Color": "#c99bff"},
+      {"Id": "tempo", "Name": "Tempo", "Color": "#7fe3d0"},
+      {"Id": "corpo", "Name": "Corpo e força", "Color": "#f2a0a0"},
+      {"Id": "outros", "Name": "Outros", "Color": "#c8c8c8"}
+    ],
+    "Sorts": [
+      {"Effect": "movement.sprint", "Type": "movimento", "Icon": "trail", "Find": ["correr", "corrida", "velocidade", "veloz", "rápido"]},
+      {"Effect": "movement.ascend", "Type": "movimento", "Icon": "wing", "Find": ["voar", "voo", "voa", "asa", "subir", "céu"]},
+      {"Effect": "movement.leap", "Type": "movimento", "Icon": "leap", "Find": ["saltar", "pular", "pulo", "salto"]},
+      {"Effect": "movement.tether", "Type": "movimento", "Icon": "tether", "Find": ["balançar", "fio", "corda", "teia", "pendurar"]},
+      {"Effect": "movement.speed-multiplier", "Type": "movimento", "Icon": "trail", "Find": ["correr", "velocidade", "veloz", "rápido"]},
+      {"Effect": "movement.flight", "Type": "movimento", "Icon": "wing", "Find": ["voar", "voo", "voa", "asa", "subir", "céu"]},
+      {"Effect": "movement.climb", "Type": "movimento", "Icon": "leap", "Find": ["escalar", "subir", "parede", "telhado"]},
+      {"Effect": "npc.teleport", "Type": "movimento", "Icon": "portal", "Find": ["teleporte", "sumir", "aparecer"]},
+      {"Effect": "combat.projectile", "Type": "ataque", "Icon": "projectile", "Find": ["atirar", "tiro", "bola", "arremessar", "longe"]},
+      {"Effect": "combat.beam", "Type": "ataque", "Icon": "beam", "Find": ["raio", "feixe", "laser", "disparar"]},
+      {"Effect": "combat.burst", "Type": "ataque", "Icon": "burst", "Find": ["explosão", "explodir", "onda", "área"]},
+      {"Effect": "combat.grab", "Type": "ataque", "Icon": "grab", "Find": ["prender", "segurar", "agarrar", "puxar"]},
+      {"Effect": "combat.strike", "Type": "ataque", "Icon": "strength", "Find": ["bater", "golpe", "soco"]},
+      {"Effect": "npc.health:-", "Type": "ataque", "Icon": "strength", "Find": ["ferir", "machucar", "tirar"]},
+      {"Effect": "combat.resist", "Type": "defesa", "Icon": "shield", "Find": ["defesa", "defender", "proteger", "resistir", "aguentar", "pele", "dura"]},
+      {"Effect": "npc.health", "Type": "cura", "Icon": "heal", "Find": ["curar", "cura", "saúde", "sarar"]},
+      {"Effect": "illness.ease", "Type": "cura", "Icon": "heal", "Find": ["curar", "doença", "aliviar"]},
+      {"Effect": "combat.danger-sense", "Type": "sentidos", "Icon": "eyes", "Find": ["sentir", "perigo", "pressentir", "instinto"]},
+      {"Effect": "attribute.perception", "Type": "sentidos", "Icon": "eyes", "Find": ["ver", "ouvir", "enxergar", "sentidos"]},
+      {"Effect": "mind.read", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
+      {"Effect": "mind.read-memory", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
+      {"Effect": "mind.commune", "Type": "sentidos", "Icon": "eyes", "Find": ["mente", "pensamento", "ler", "memória"]},
+      {"Effect": "forms", "Type": "formas", "Icon": "transform", "Find": ["transformar", "forma", "mudar", "virar"]},
+      {"Effect": "npc.clone", "Type": "formas", "Icon": "transform", "Find": ["copiar", "duplicar", "clone"]},
+      {"Effect": "multiverse.jump", "Type": "tempo", "Icon": "clock", "Find": ["tempo", "viajar", "passado", "futuro"]},
+      {"Effect": "multiverse.cross", "Type": "tempo", "Icon": "portal", "Find": ["universo", "mundo", "atravessar", "portal"]},
+      {"Effect": "time.scale", "Type": "tempo", "Icon": "clock", "Find": ["tempo", "parar", "lento", "devagar"]},
+      {"Effect": "attribute.strength", "Type": "corpo", "Icon": "strength", "Find": ["força", "forte", "bater", "erguer"]},
+      {"Effect": "attribute.reaction-speed", "Type": "corpo", "Icon": "strength", "Find": ["reflexo", "ágil", "rápido"]},
+      {"Effect": "body.native", "Type": "corpo", "Icon": "strength", "Find": ["força", "forte", "gravidade"]}
+    ],
     "Words": {
       "movement.sprint/1": "corre a {0} m/s sem gastar energia",
       "movement.sprint/2": "corre a {0} m/s gastando {1} de energia por segundo",
@@ -84,6 +134,19 @@
       "movement.leap": "salta {0} m",
       "movement.tether": "balança num fio de até {0} m",
       "movement.trail": "",
+      "movement.speed-multiplier": "anda e corre ×{0}",
+      "movement.flight": "voa",
+      "movement.climb": "escala paredes a {0} m/s",
+      "npc.teleport/1": "aparece noutro lugar a até {0} células",
+      "npc.teleport/2": "aparece noutro lugar a até {1} células",
+      "combat.strike/1": "golpe de dano {0}",
+      "combat.strike/2": "golpe de dano {1}",
+      "mind.read": "lê o pensamento",
+      "mind.read-memory": "lê a memória",
+      "mind.commune": "fala com os mortos",
+      "npc.clone": "faz uma cópia de si",
+      "attribute.fertility": "fertilidade ×{0}",
+      "illness.ease": "alivia a doença",
       "time.scale": "",
       "attribute.strength": "força ×{0}",
       "attribute.reaction-speed": "reflexos ×{0}",

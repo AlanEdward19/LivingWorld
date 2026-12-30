@@ -14,7 +14,17 @@ jogador guardou no editor. A definição continua onde está; `scenarios/catalog
 | `Origins` | as origens: se é de nascença, se quem está perto vê, e o que a pessoa sente |
 | `Reserves` | a reserva que vem junto quando o poder gasta mais do que a do corpo |
 | `Words` | cada token em português; `""` esconde o que não interessa a quem joga |
+| `Types` | os grupos da lista, em ordem, com nome e cor; o último recebe o que ninguém classificou |
+| `Sorts` | de cada efeito: o tipo, o desenho e as palavras de quem procura ("correr", "voar") |
 | `Seen`, `Lost` | o que sente quem viu e quem perdeu |
+
+O tipo não se escreve em cada poder: sai do primeiro efeito dele que esteja em `Sorts` (num corpo passivo com formas, as formas).
+Poder de pacote ou criado pelo jogador entra no grupo certo sozinho. A procura lê nome, frase, efeitos e essas palavras, sem acento.
+
+## Só com o teclado
+Setas na lista, Enter leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
+pontas. O foco não passa para o que está atrás. Conferido por teste automático, inclusive com botões de controle simulados; falta
+experimentar com um controle de verdade.
 
 ## O que o mundo recebe
 O recorte (`PowerParcel`): o poder, os que as formas dele dão, as fraquezas e o lugar delas, a reação das culturas e a

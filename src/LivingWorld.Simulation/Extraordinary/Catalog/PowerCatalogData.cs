@@ -16,16 +16,39 @@ public sealed record PowerFeeling(int Salience, double Joy = 0, double Fear = 0,
 /// <summary>O nome, a descrição e as origens de um poder que um pacote define; a definição continua só no pacote.</summary>
 public sealed record PowerLabel(string Id, string Name, string Description, IReadOnlyList<string> Origins);
 
-/// <summary>A reserva que vem junto quando o corpo não tem com que pagar o poder; <see cref="Effect"/> nulo serve a qualquer um.</summary>
-public sealed record PowerReserve(string? Effect, JsonObject Power)
+/// <summary>O que vem junto com um poder. Sem energia declarada é o corpo que o aguenta: vem sempre que algum poder tem <see cref="Effect"/> acima de
+/// <see cref="Above"/> e nenhum já o protege assim. Com energia é a reserva: só quando a do corpo não paga; <see cref="Effect"/> nulo serve a qualquer um.</summary>
+public sealed record PowerReserve(string? Effect, JsonObject Power, double Above = 0)
 {
     public string Id => (string)Power["Id"]!;
+
+    public bool IsBody => Power["Energy"] is null;
+
+    /// <summary>É este, em qualquer tamanho?</summary>
+    public bool Is(string powerId) => powerId == Id || !IsBody && powerId.StartsWith(Id + "-", StringComparison.Ordinal) && powerId[(Id.Length + 1)..].All(char.IsAsciiDigit);
+
+    /// <summary>A reserva que paga <paramref name="need"/>: a de sempre ou, para um poder mais caro, uma maior, em centenas.</summary>
+    internal JsonObject For(double need)
+    {
+        if (IsBody || need <= (double)Power["Energy"]!["Max"]!) return Power;
+        var larger = (JsonObject)Power.DeepClone();
+        double max = Math.Ceiling(need / 100) * 100;
+        larger["Id"] = string.Create(CultureInfo.InvariantCulture, $"{Id}-{max:0}");
+        larger["Energy"]!["Max"] = max;
+        return larger;
+    }
 }
+
+/// <summary>Um tipo de poder, na ordem em que a lista os mostra.</summary>
+public sealed record PowerType(string Id, string Name, string Color);
+
+/// <summary>O que um efeito diz do poder a quem o procura: o tipo, o desenho e as palavras de sempre ("correr", "voar").</summary>
+public sealed record PowerSort(string Effect, string Type, string Icon, IReadOnlyList<string> Find);
 
 /// <summary>#1368: o dado de <c>scenarios/catalog/powers.json</c>: nomes, origens, reservas e as palavras com que um token vira frase.</summary>
 public sealed record PowerCatalogData(
     IReadOnlyList<PowerOriginKind> Origins, int NearTownCells, PowerFeeling Seen, PowerFeeling Lost, IReadOnlyList<PowerReserve> Reserves,
-    IReadOnlyList<PowerLabel> Powers, IReadOnlyDictionary<string, string> Words)
+    IReadOnlyList<PowerLabel> Powers, IReadOnlyDictionary<string, string> Words, IReadOnlyList<PowerType> Types, IReadOnlyList<PowerSort> Sorts)
 {
     private static readonly Lazy<PowerCatalogData> Shipped = new(() =>
         HomeLifeLoader.Embedded("powers")?["PowerCatalog"].Deserialize<PowerCatalogData>() ?? throw new InvalidOperationException("powers.json: vazio"));
@@ -36,8 +59,41 @@ public sealed record PowerCatalogData(
 
     public PowerLabel? Label(string powerId) => Powers.FirstOrDefault(p => p.Id == powerId);
 
-    public PowerReserve? ReserveFor(PowerDescriptor power) =>
-        Reserves.FirstOrDefault(r => r.Effect is null || power.Effects.Any(e => Head(e) == r.Effect));
+    /// <summary>Vem junto com outro poder; ninguém o dá nem o tira sozinho.</summary>
+    public bool ComesAlong(string powerId) => Reserves.Any(r => r.Is(powerId));
+
+    /// <summary>O que estes poderes, juntos, pedem que venha com eles. Depende só do conjunto, nunca da ordem em que chegaram.</summary>
+    internal IReadOnlyList<JsonObject> Along(IReadOnlyCollection<PowerDescriptor> powers)
+    {
+        var effects = powers.SelectMany(p => p.Effects).ToList();
+        var along = Reserves.Where(r => r.IsBody && effects.Any(e => Head(e) == r.Effect && Level(e) > r.Above)
+            && !((JsonArray)r.Power["Effects"]!).All(e => Covered((string)e!, effects))).Select(r => r.Power).ToList();
+        double has = powers.Select(p => p.Energy?.Max ?? 0).DefaultIfEmpty().Max(), needs = powers.Select(EnergyNeeded).DefaultIfEmpty().Max();
+        if (needs > has && Reserves.FirstOrDefault(r => !r.IsBody
+            && (r.Effect is null || powers.Any(p => EnergyNeeded(p) > has && p.Effects.Any(e => Head(e) == r.Effect)))) is { } reserve) along.Add(reserve.For(needs));
+        return along;
+    }
+
+    /// <summary>Um deles já dá isto, no mesmo tanto ou mais? O número é o fim do token.</summary>
+    private static bool Covered(string effect, List<string> effects)
+    {
+        int cut = effect.LastIndexOf(':') + 1;
+        return effects.Any(e => e.StartsWith(effect[..cut], StringComparison.Ordinal) && !e[cut..].Contains(':') && Number(e[cut..]) >= Number(effect[cut..]));
+    }
+
+    private static double Level(string effect) => effect.Split(':') is [_, var level, ..] ? Number(level) : 0;
+
+    public const string NoType = "outros";
+    private const string Forms = "forms";
+
+    /// <summary>O que os efeitos do poder dizem dele, o principal primeiro: o corpo que muda de forma sozinho é antes de tudo as formas; nos demais, a ordem
+    /// é a dos efeitos. O que tira em vez de dar (<c>npc.health:-10</c>) é procurado antes com <c>:-</c>.</summary>
+    public IReadOnlyList<PowerSort> SortsOf(PowerDescriptor power)
+    {
+        IEnumerable<string> heads = power.Effects.Select(e => e.Contains(":-", StringComparison.Ordinal) ? Head(e) + ":-" : Head(e));
+        if (power.Forms is { Count: > 0 }) heads = power.Mode == "Passive" ? heads.Prepend(Forms) : heads.Append(Forms);
+        return [.. heads.Distinct().Select(h => Sorts.FirstOrDefault(s => s.Effect == h)).OfType<PowerSort>()];
+    }
 
     /// <summary>O token em português; vazio = detalhe que não se mostra. O que o dado não conhece sai como está.</summary>
     public string Say(string token)

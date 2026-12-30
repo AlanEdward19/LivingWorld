@@ -92,11 +92,13 @@ public static class PlayerEndpoints
         // AD-197t: criador de personagem de verdade — o que a cidade oferece (só lê), a prévia validada pelo motor (só lê, não registra)
         // e a criação (nome, idade, traços, família ou chegada, dinheiro, aparência); incoerência é 409 com o motivo e o mundo intacto
         app.MapGet("/players/origins/{cityId:guid}", (Guid cityId) => Reply(gateway.CityOptions(cityId)));
-        app.MapPost("/players/{playerId}/character/preview", (HttpContext http, string playerId, JsonObject body) =>
+        app.MapPost("/players/{playerId}/character/preview", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (Identify(http, tokens, policy.Required, playerId) is { } refused) return refused;
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
-            return TryParseSpec(body, out var spec, out var error) ? Reply(gateway.Preview(playerId, spec)) : Results.BadRequest(new { error });
+            if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
+            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: nem a prévia lê o catálogo por ele
+            return Reply(gateway.Preview(playerId, spec));
         });
         app.MapPost("/players/{playerId}/character", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
@@ -246,7 +248,7 @@ public static class PlayerEndpoints
             var parsed = node?.Deserialize<CharacterSpec>(SpecJson);
             if (parsed is null || parsed.CityId == Guid.Empty) { error = "cityId: obrigatório"; return false; }
             if (parsed.Sex is { } sex && !Enum.IsDefined(sex)) { error = "sex: Female ou Male"; return false; }
-            if (parsed.Powers?.Any(p => p is null || string.IsNullOrEmpty(p.Id) || string.IsNullOrEmpty(p.Origin)) == true) { error = "powers: cada um com id e origin"; return false; }
+            if (parsed.PowersProblem() is { } powers) { error = powers; return false; }
             spec = parsed;
             return true;
         }

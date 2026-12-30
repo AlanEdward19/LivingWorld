@@ -15,6 +15,8 @@ public sealed partial class WorldState
     /// o mundo reaberto já monta o relógio com eles.</summary>
     internal bool PowersArrived { get; private set; }
 
+    internal void PowersSettled() => PowersArrived = false;
+
     /// <summary>#1368: o único ponto em que o mundo em andamento ganha poderes que não tinha. O bloco antigo não muda: o "desligado" é um só para todos.</summary>
     internal void UseExtraordinary(ExtraordinaryScenarioData data)
     {

@@ -13,9 +13,9 @@ namespace LivingWorld.Api.Authoring;
 /// mundo. Só na própria máquina, qualquer um; num servidor que outra alcança, só com o token de admin.</summary>
 public sealed class PowerCatalogService(PackLibrary packs, CreatorTemplateLibrary templates, PlayerAuthPolicy policy)
 {
-    public IReadOnlyList<PowerCatalogEntry> List(WorldState world) => PowerCatalog.Build(
+    public IReadOnlyList<PowerCatalogEntry> List(WorldState world, ICollection<string>? skipped = null) => PowerCatalog.Build(
         world, packs.All().Where(p => p.Pack is not null).Select(p => new PowerSource(p.Id, p.Pack!.Name, p.Pack.Blocks)),
-        templates.List("power").Where(t => t.Error is null).Select(t => JsonNode.Parse(t.Block)).OfType<JsonObject>());
+        templates.List("power").Where(t => t.Error is null).Select(t => JsonNode.Parse(t.Block)).OfType<JsonObject>(), skipped);
 
     /// <summary>O recorte que leva o poder a este mundo; nulo se ele já o tem ou se ninguém o conhece (o motor diz qual dos dois).</summary>
     public JsonObject? ParcelOf(WorldState world, string powerId) => List(world).FirstOrDefault(e => e.Id == powerId)?.Parcel;

@@ -9,10 +9,12 @@ namespace LivingWorld.Simulation.Extraordinary.Catalog;
 public sealed record PowerSource(string Id, string Name, JsonObject Blocks);
 
 /// <summary>Um poder do catálogo, pronto para a tela: o que faz, quanto custa e o que o enfraquece já em frases. <see cref="Kind"/>: <c>world</c>, <c>pack</c> ou
-/// <c>own</c> (criado pelo jogador). <see cref="Brings"/>: o nome da reserva que vem junto se o corpo não tiver outra ("" = nenhuma).</summary>
+/// <c>own</c> (criado pelo jogador). <see cref="Brings"/>: o que vem junto com ele, se o corpo não tiver ("" = nada). <see cref="Type"/> e
+/// <see cref="Icon"/> saem do efeito principal; <see cref="Find"/>: as palavras de quem procura por qualquer efeito dele.</summary>
 public sealed record PowerCatalogEntry(
     string Id, string Name, string Description, string Kind, string From, bool Passive, IReadOnlyList<string> Does, IReadOnlyList<string> Costs,
-    IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits, string Brings)
+    IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits, string Brings,
+    string Type, string Icon, IReadOnlyList<string> Find)
 {
     /// <summary>O que o mundo precisa receber para ter este poder; nulo se já o tem.</summary>
     [JsonIgnore] public JsonObject? Parcel { get; init; }
@@ -24,37 +26,56 @@ public static class PowerCatalog
 {
     public const string World = "world", Pack = "pack", Own = "own";
 
-    public static IReadOnlyList<PowerCatalogEntry> Build(WorldState world, IEnumerable<PowerSource> packs, IEnumerable<JsonObject> own)
+    /// <param name="skipped">Recebe o que não deu para ler, com o motivo: um poder mal escrito não derruba os outros.</param>
+    public static IReadOnlyList<PowerCatalogEntry> Build(WorldState world, IEnumerable<PowerSource> packs, IEnumerable<JsonObject> own, ICollection<string>? skipped = null)
     {
         var data = PowerCatalogData.Embedded;
         var entries = new List<PowerCatalogEntry>();
-        var taken = new HashSet<string>(data.Reserves.Select(r => r.Id), StringComparer.Ordinal); // a reserva vem sozinha, não se escolhe
+        var taken = new HashSet<string>(data.Reserves.Select(r => r.Id), StringComparer.Ordinal); // o que vem junto não se escolhe
         if (world.Extraordinary.Enabled)
             foreach (var power in world.Extraordinary.Descriptors)
                 Add(power, World, world.Name ?? "", world.Extraordinary.InheritanceRules, null);
         foreach (var pack in packs)
+        {
+            var here = new HashSet<string>(StringComparer.Ordinal);
             foreach (var item in (pack.Blocks["Extraordinary"] as JsonObject)?["Descriptors"] as JsonArray ?? [])
-                if ((string?)item?["Id"] is { } id && !taken.Contains(id) && PowerParcel.Cut(pack.Blocks, id, data.NearTownCells) is { } parcel) FromParcel(id, Pack, pack.Name, parcel);
+                if (PowerParcel.IdOf(item) is not { } id) skipped?.Add($"{pack.Name}: um poder sem nome escrito como texto");
+                else if (!here.Add(id)) skipped?.Add($"{pack.Name}: '{id}' aparece duas vezes; vale o primeiro");
+                else FromParcel(id, Pack, pack.Name, () => PowerParcel.Cut(pack.Blocks, id, data.NearTownCells)!);
+        }
         foreach (var block in own)
-            if ((string?)block["Id"] is { } id && !taken.Contains(id)) FromParcel(id, Own, "", PowerParcel.Of(block));
+            if (PowerParcel.IdOf(block) is { } id) FromParcel(id, Own, "", () => PowerParcel.Of(block));
         return [.. entries.OrderBy(e => e.Name, StringComparer.Ordinal).ThenBy(e => e.Id, StringComparer.Ordinal)];
 
-        void FromParcel(string id, string kind, string from, JsonObject parcel)
+        void FromParcel(string id, string kind, string from, Func<JsonObject> cut)
         {
-            var read = PowerParcel.Read(parcel);
-            if (read.IsSuccess && read.Value!.Descriptors.FirstOrDefault(d => d.Id == id) is { } power) Add(power, kind, from, read.Value.InheritanceRules, parcel);
+            if (taken.Contains(id)) return;
+            string? why;
+            try
+            {
+                var parcel = cut();
+                var read = PowerParcel.Read(parcel);
+                why = read.IsSuccess ? PowerParcel.Problem(parcel) : read.Error;
+                if (why is null && read.Value!.Descriptors.FirstOrDefault(d => d.Id == id) is { } power) Add(power, kind, from, read.Value.InheritanceRules, parcel);
+            }
+            catch (Exception e) when (e is InvalidOperationException or FormatException or ArgumentException or System.Text.Json.JsonException) // um campo com o tipo trocado
+            {
+                why = e.Message;
+            }
+            if (why is not null) skipped?.Add($"{(from.Length > 0 ? from + ": " : "")}'{id}': {why}");
         }
 
         void Add(PowerDescriptor power, string kind, string from, PowerInheritanceRules? rules, JsonObject? parcel)
         {
-            if (!taken.Add(power.Id)) return;
+            if (data.ComesAlong(power.Id) || !taken.Add(power.Id)) return;
             var label = data.Label(power.Id);
-            double needs = PowerCatalogData.EnergyNeeded(power);
+            var sorts = data.SortsOf(power);
             entries.Add(new PowerCatalogEntry(
                 power.Id, label?.Name ?? power.Name ?? Title(power.Id), label?.Description ?? power.Source, kind, from, power.Mode == "Passive",
                 Lines(power.Effects), Lines(power.Costs), [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
                 label?.Origins ?? [.. data.Origins.Select(o => o.Id)], rules?.PerPower?.GetValueOrDefault(power.Id) is { Penetrance: > 0 },
-                needs > (power.Energy?.Max ?? 0) && data.ReserveFor(power) is { } reserve ? (string?)reserve.Power["Name"] ?? "" : "")
+                string.Join(", ", data.Along([power]).Select(r => (string?)r["Name"])),
+                sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()])
             { Parcel = parcel });
         }
 

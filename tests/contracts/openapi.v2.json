@@ -1719,7 +1719,16 @@
             },
             "type": "array"
           },
+          "find": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "from": {
+            "type": "string"
+          },
+          "icon": {
             "type": "string"
           },
           "id": {
@@ -1743,6 +1752,9 @@
           "passive": {
             "type": "boolean"
           },
+          "type": {
+            "type": "string"
+          },
           "weakTo": {
             "items": {
               "type": "string"
@@ -1762,7 +1774,10 @@
           "weakTo",
           "origins",
           "inherits",
-          "brings"
+          "brings",
+          "type",
+          "icon",
+          "find"
         ],
         "type": "object"
       },
@@ -1788,13 +1803,27 @@
               "$ref": "#/components/schemas/PowerCatalogEntry"
             },
             "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "types": {
+            "items": {
+              "$ref": "#/components/schemas/PowerType"
+            },
+            "type": "array"
           }
         },
         "required": [
           "mayGive",
           "origins",
           "powers",
-          "has"
+          "has",
+          "types",
+          "skipped"
         ],
         "type": "object"
       },
@@ -1920,6 +1949,25 @@
         "required": [
           "primitives",
           "genetics"
+        ],
+        "type": "object"
+      },
+      "PowerType": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "color"
         ],
         "type": "object"
       },
