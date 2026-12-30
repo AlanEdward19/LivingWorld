@@ -36,17 +36,20 @@ public class DefaultVillageCenturyShardTests
         Assert.Equal(all.Order(), Enumerable.Range(0, 8).SelectMany(k => EpochDemographyTests.WorldsOf($"{k}/8")).Order());
     }
 
-    /// <summary>Doze anos (os dez primeiros ficam fora da conta): o mundo gravado e lido é, bit a bit, o mesmo mundo simulado de novo sem arquivo.</summary>
+    /// <summary>O mundo gravado e lido é, bit a bit, o mesmo mundo simulado de novo sem arquivo. São 25 anos porque o primeiro parto só conta o de mãe nascida no mundo: na
+    /// primeira época ele vem aos 18 anos e meio em média, e com menos de 16 anos de mundo não há nenhum.</summary>
     [Fact]
     public void An_epoch_world_read_from_its_file_is_the_one_simulated_directly()
     {
         string epoch = EpochDemographyTests.WorldsOf("0/1")[0].Epoch, dir = Directory.CreateTempSubdirectory("lw-epoch").FullName;
         try
         {
-            EpochDemographyTests.Write(dir, EpochDemographyTests.Live(epoch, 3, years: 12));
+            EpochDemographyTests.Life saved = null!, direct = null!;
+            Parallel.Invoke(() => saved = EpochDemographyTests.Live(epoch, 3, years: 25), () => direct = EpochDemographyTests.Live(epoch, 3, years: 25));
+            EpochDemographyTests.Write(dir, saved);
             var read = EpochDemographyTests.Read(dir, epoch, 3);
-            var direct = EpochDemographyTests.Live(epoch, 3, years: 12);
-            Assert.True(direct.PersonYears > 0 && direct.Births > 0 && direct.FirstBirths.Length > 0, "nada foi vivido: a prova ficaria vazia");
+            Assert.True(direct.PersonYears > 0 && direct.Births > 0 && direct.FirstBirths.Length > 0,
+                $"a prova ficaria vazia: pessoas-ano {direct.PersonYears}, nascimentos {direct.Births}, primeiros partos {direct.FirstBirths.Length}");
             Assert.Equal((direct.Epoch, direct.Seed, direct.Alive, direct.Births), (read.Epoch, read.Seed, read.Alive, read.Births));
             Assert.Equal(BitConverter.DoubleToInt64Bits(direct.PersonYears), BitConverter.DoubleToInt64Bits(read.PersonYears));
             Assert.Equal(direct.DeathsByAge, read.DeathsByAge);
