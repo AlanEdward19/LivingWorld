@@ -16,6 +16,7 @@ const MOST := 14 ## pessoas balançando ao mesmo tempo
 const PER_FRAME := 2 ## vestir a rajada em alguém custa uma vez: reparte entre quadros
 const FAR := 30.0 ## u da câmera: mais longe não se vê
 const STRETCH := 0.6 ## u andadas entre uma busca e outra
+const STRETCH_S := 0.012 ## s de corrida: muito depressa, o trecho de cada busca é maior (a busca olha o trecho inteiro)
 const REST_S := 0.5
 
 var now := 0.0 ## segundos de mundo, só destas rajadas
@@ -69,7 +70,7 @@ func run(actor, mps: float, on: bool, pull: Vector3) -> void:
 		_stream(mine, pull)
 	var way: Vector3 = actor.position - mine.from
 	way.y = 0.0
-	if way.length() < STRETCH:
+	if way.length() < maxf(STRETCH, mps * STRETCH_S):
 		return
 	if on and way.length() < 8.0:
 		_pass(actor, mine.from, way, mps)

@@ -19,14 +19,18 @@ const Props := preload("res://Scenes/npc_props.gd")
 const InteriorView := preload("res://Scenes/interior_view.gd")
 const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
+const Damage := preload("res://Scenes/power/structure_damage.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const SECONDS := 1.5
 const BUSY_USEC := 12000 ## #561: quadro com mais que isto já medido (interface, cena) não recebe item do aquecimento…
 const WAIT_FRAMES := 4 ## …por no máximo tantos quadros (o aquecimento acaba antes de a tela de entrada abrir)
+const LIMIT_MS := 20000 ## #1361: numa máquina lenta, o que não coube até aqui compila quando aparecer: a vista não fica desenhando por trás do jogo
 const SETTLED := "prewarm_settled"
+const MAIN := "Prewarm" ## a vista do aquecimento do mundo
 ## O prédio do aquecimento (sem id do motor): 2×2 em dois andares, porta, paredes de pedra e madeira, chaminé; uma oficina acesa (placa).
 const BUILDING := {"id": -1, "cell": Vector2i(-2, 0), "floors": 2, "type": -1, "footprint": [{"cell": Vector2i(0, 0), "material": 2},
 	{"cell": Vector2i(1, 0), "material": 0}, {"cell": Vector2i(0, 1), "material": 1}, {"cell": Vector2i(1, 1), "material": 0}]}
@@ -43,7 +47,7 @@ static var kept: Array = [] ## materiais de cada tipo usado: o programa de desen
 static func run(camera: Node3D, labels, buildings: Node = null) -> Node3D:
 	if camera == null or not camera.is_inside_tree():
 		return null
-	var holder := booth(camera, "Prewarm")
+	var holder := booth(camera, MAIN)
 	_drive(holder, steps(holder, labels, buildings))
 	return holder
 
@@ -121,12 +125,16 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 			Props.hat_shell(kind))
 	out.append(func(): holder.add_child(_label(false))) # placa e "Z" do sono
 	out.append(func(): holder.add_child(_label(true))) # nome e fala por cima de tudo
+	var standing := []
 	if buildings != null:
 		out.append(func(): # o prédio peça a peça (peças, janela acesa, poste, placa) e o mesmo prédio mesclado (formas do lote)
 			var shown: Node3D = buildings.make_building(BUILDING, BUILDING_STATE)
 			_unpick(shown)
 			shown.position = Vector3(-3, -1, -2)
-			holder.add_child(shown))
+			holder.add_child(shown)
+			standing.append(shown))
+		out.append(func(): # #1361: a parede ferida: a primeira batida de quem corre travava 100 ms compilando-a
+			Damage.dress(standing[0], {"damage_pm": 1000}))
 		out.append(func():
 			var merged: Node3D = buildings.make_building(BUILDING, BUILDING_STATE)
 			Merge.collapse(merged)
@@ -145,21 +153,35 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	out.append(func(): people[0].set_detail(true)) # de perto: esqueleto, rosto, barba, ferramenta e objeto na mão
 	out.append(func(): # a pessoa de longe numa malha só (material da multidão e formas das peças guardadas)
 		var far := NpcActor.new()
+		people.append(far)
 		holder.add_child(far)
 		far.setup(-2, Vector2i.ZERO, 0, labels)
 		far.position = Vector3(2, 0, 0)
 		_unpick(far)
 		far.set_far(true)
 		FarMerge.new().refresh(far))
-	out.append_array(SpeedWarm.steps(holder)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
+	out.append_array(SpeedWarm.steps(holder, people)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
+	for i in 2: # #1361: quem some ou volta aos poucos (`skip_veil.gd`) é outro desenho para a placa: a primeira pessoa a esmaecer travava 100 ms
+		out.append(func(): SkipVeil.new()._fade(people[i], 0.5))
+	out.append(func(): # e o que a pessoa do aquecimento não tem: a peça sem lista de índices e o nome
+		var loose := MeshInstance3D.new()
+		loose.mesh = SpeedWarm._loose()
+		loose.material_override = NpcActor._rim_material(Color("c08a6a"))
+		loose.position = Vector3(1.6, 0.8, 0)
+		for piece: GeometryInstance3D in [loose, _label(false), _label(true)]:
+			piece.transparency = 0.5
+			holder.add_child(piece))
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 
 
 ## Um item por quadro; depois de `SECONDS` à vista guarda os materiais e solta os nós.
-static func _drive(holder: Node3D, items: Array[Callable]) -> void:
+static func _drive(holder: Node3D, items: Array[Callable], limit_ms := LIMIT_MS) -> void:
 	holder.add_user_signal(SETTLED)
+	var until := Time.get_ticks_msec() + limit_ms
 	for item in items:
+		if Time.get_ticks_msec() >= until:
+			break
 		for wait in WAIT_FRAMES: # o quadro em que a interface ou a cena já montaram algo pesado fica para eles
 			await holder.get_tree().process_frame
 			if not is_instance_valid(holder):
@@ -178,6 +200,8 @@ static func _drive(holder: Node3D, items: Array[Callable]) -> void:
 		return
 	await holder.get_tree().create_timer(SECONDS).timeout
 	if is_instance_valid(holder):
+		if holder.get_viewport().name == MAIN and Time.get_ticks_msec() < until: # aqueceu tudo: os do mundo anterior já não fazem falta (o dos poderes e o do céu só somam)
+			kept.clear()
 		keep(holder)
 		var port := holder.get_viewport()
 		(port if port is SubViewport else holder).queue_free()

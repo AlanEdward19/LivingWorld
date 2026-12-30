@@ -8,6 +8,37 @@ const KEPT := 400
 const MOST := 24000 ## pontos: além disto (roupa muito detalhada) as peças que faltam ficam de fora
 
 
+## Lê da placa as malhas que faltam, por no máximo `most_usec` neste quadro: ler as vinte de uma vez parava a arrancada. Verdadeiro quando não falta nenhuma.
+static func read_ahead(actor, most_usec := 1000) -> bool:
+	if skinned(actor):
+		return true
+	var until := Time.get_ticks_usec() + most_usec
+	var next: Array = [actor._body] + actor._legs
+	if actor._rig != null and actor._rig._pelvis != null:
+		next.append(actor._rig._pelvis)
+	while not next.is_empty():
+		var node = next.pop_back()
+		if not is_instance_valid(node): # uma perna que o corpo não tem
+			continue
+		if node is MeshInstance3D and node.mesh != null:
+			for s in node.mesh.get_surface_count():
+				if not _read.has([node.mesh.get_instance_id(), s]):
+					_arrays(node.mesh, s)
+					if Time.get_ticks_usec() >= until:
+						return false
+		next.append_array(node.get_children())
+	return true
+
+
+static func _arrays(mesh: Mesh, surface: int) -> Array:
+	var key := [mesh.get_instance_id(), surface]
+	if not _read.has(key):
+		if _read.size() >= KEPT:
+			_read.clear()
+		_read[key] = mesh.surface_get_arrays(surface)
+	return _read[key]
+
+
 ## `parts`: o que já se leu das malhas (dicionário de quem chama), para os instantes seguintes.
 static func of(actor, parts := {}) -> ArrayMesh:
 	if skinned(actor):
@@ -90,12 +121,7 @@ static func _gather(node: Node, home: Transform3D, points: PackedVector3Array, n
 			var tint: Variant = _tint(material)
 			if tint == null:
 				continue
-			var key := [node.mesh.get_instance_id(), s]
-			if not _read.has(key):
-				if _read.size() >= KEPT:
-					_read.clear()
-				_read[key] = node.mesh.surface_get_arrays(s)
-			var from: Array = _read[key]
+			var from: Array = _arrays(node.mesh, s)
 			var base := points.size()
 			var own: PackedVector3Array = from[Mesh.ARRAY_VERTEX]
 			points.append_array(into * own)
