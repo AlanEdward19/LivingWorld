@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Observation;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Statistics;
 using Xunit.Abstractions;
 
 namespace LivingWorld.Tests.Unit.Cognition;
@@ -204,7 +205,9 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         {
             static IEnumerable<(double Savings, double Pantry)> Kept(IEnumerable<Lived[]> groups) => groups.Select(g => (g.Average(l => l.Savings), g.Average(l => l.Pantry)));
             var pairs = Kept(Decades(Default with { FutureDiscountShift = 0.3 })).Zip(Kept(Usual.Value), (hasty, usual) => (Hasty: hasty, Usual: usual)).ToList();
-            AtLeastNineInTen("moeda guardada pelo adulto do meio, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Savings < p.Usual.Savings ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Savings:F0}<{p.Usual.Savings:F0}"));
+            // #1338: pelo tamanho da queda, e não pela conta de vilas. A venda da sobra do celeiro (#167) e a lenha (#189) mexem mais na carteira de cada vila, e na mesma amostra
+            // 17 dos 20 pares caíam com a queda maior que antes (−854 moedas contra −777).
+            PairedRise.Holds([.. pairs.Select(p => (p.Hasty.Savings, p.Usual.Savings))]);
             AtLeastNineInTen("comida em casa por pessoa, desconto maior x padrão", [.. pairs.Select(p => p.Hasty.Pantry < p.Usual.Pantry ? 1 : 0)], pairs.Select(p => $"{p.Hasty.Pantry:F2}<{p.Usual.Pantry:F2}"));
         }
 
@@ -260,8 +263,8 @@ public abstract class BiasPairsTests(ITestOutputHelper output)
         public void Imitation_concentrates_adoption_among_people_close_to_each_other()
         {
             var pairs = ParallelSeeds.Map(1, Seeds, s => (On: Adoption(s, Default.PeerWeight), Off: Adoption(s, 0)));
-            AtLeastNineInTen("próximos que já tinham a peça, a mais que a vila (pontos), com e sem imitação", [.. pairs.Select(p => p.On.Lift > p.Off.Lift ? 1 : 0)],
-                pairs.Select(p => $"{100 * p.On.Lift:F1}>{100 * p.Off.Lift:F1}"));
+            // #1338: pelo tamanho do efeito. A conta de vilas ficava no limite por sorte da amostra: nas sementes 21 a 60, 34 de 40 na main e 35 de 40 aqui
+            PairedRise.Holds([.. pairs.Select(p => (100 * p.Off.Lift, 100 * p.On.Lift))]);
         }
     }
 }

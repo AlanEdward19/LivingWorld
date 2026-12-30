@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Tests.Shared.Behavior;
 using LivingWorld.Tests.Shared.Cities;
+using LivingWorld.Tests.Shared.Statistics;
 
 namespace LivingWorld.Tests.LongRunning.Behavior;
 
@@ -60,10 +61,16 @@ public class NeedPairsTests
     public void Who_lacks_esteem_shows_up_at_the_square() => Pair(Without("esteem"), Whole, p => p.PerDay(p.SquareHours), rises: true);
 
     /// <summary>O trabalho do dia enche o propósito de quem tem emprego; a falta é de quem não tem, e é nele que o par se mede. Quem parou porque o corpo não dá mais
-    /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.</summary>
+    /// guarda o que já tinha (<see cref="LivingWorld.Domain.Behavior.Needs.NeedState.Retired"/>) e não entra.
+    /// <para>#1338: o par se mede pelo tamanho da queda, e não pela conta de vilas. Ela caiu de 0,28 para 0,21 hora por dia (60 vilas) por causa da casa aquecida (#189): a janela é de
+    /// janeiro a maio, e quem está parado fica perto do fogo mesmo com falta de propósito. Sem a casa aquecida, nestas 20 vilas, a queda é de 0,35 hora, e em todas.</para></summary>
     [Fact]
-    public void Who_has_no_job_lacks_purpose_and_leaves_the_house() =>
-        Pair(new("poucos postos, sem propósito", FewJobs(NeedsProbe.Without("purpose")), Jobless), new("poucos postos", FewJobs(null), Jobless), p => p.PerDay(p.HomeFreeHours), rises: false);
+    public void Who_has_no_job_lacks_purpose_and_leaves_the_house()
+    {
+        var without = Lives(new("poucos postos, sem propósito", FewJobs(NeedsProbe.Without("purpose")), Jobless));
+        var with = Lives(new("poucos postos", FewJobs(null), Jobless));
+        PairedRise.Holds([.. with.Zip(without, (on, off) => (on.PerDay(on.HomeFreeHours), off.PerDay(off.HomeFreeHours)))]); // com a falta de propósito, menos horas em casa
+    }
 
     private static bool Jobless(WorldState world, Npc npc) => npc.Employer is null && !LivingWorld.Simulation.Population.Family.HouseholdCare.IsRetired(world, npc.Id);
 
