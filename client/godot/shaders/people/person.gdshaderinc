@@ -22,8 +22,8 @@ global uniform vec3 lw_ambient; // #1398: a luz do céu de agora (linear, já co
 
 const float SKY_FLOOR = 0.06;
 // #1398: quanto da luz do céu a pele muito escura devolve a mais, em partes da cor dela. Multiplica a cor (olho, boca e sobrancelha mantêm o contraste) e
-// acaba antes do tom seguinte; `skin_light.gd` faz a mesma conta para o teste.
-float sky_floor(float l) { return SKY_FLOOR * (1.0 - smoothstep(0.0, 0.17, l)) / max(l, 0.01); }
+// se apaga aos poucos nos tons seguintes, que assim seguem mais claros; `skin_light.gd` faz a mesma conta para o teste.
+float sky_floor(float l) { return SKY_FLOOR * (1.0 - smoothstep(0.0, 0.28, l)) / max(l, 0.01); }
 #include "res://shaders/speed/gust.gdshaderinc"
 varying float side;
 varying flat int part;
@@ -177,7 +177,7 @@ void fragment() {
 	vec3 low = vec3(0.0);
 	if (part <= 1) {
 		float up = (INV_VIEW_MATRIX * vec4(n, 0.0)).y; // o céu vem de cima: testa, nariz e maçã pegam mais que o vão do olho
-		low = lw_ambient * ALBEDO * sky_floor(light) * mix(0.55, 1.45, up * 0.5 + 0.5);
+		low = lw_ambient * ALBEDO * sky_floor(light) * mix(0.35, 1.65, up * 0.5 + 0.5);
 	}
 	EMISSION = low + (part == 14 ? hair_tone.rgb * aura.a : aura.rgb * (part <= 1 ? 0.7 : part == 2 ? 0.0 : 1.0));
 #ifdef SKIN_GLOW

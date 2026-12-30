@@ -163,6 +163,7 @@ func test_the_closest_in_the_middle_is_built_first_and_a_few_at_once() -> void:
 ## A pele mais escura devolve mais luz do céu do que antes, as outras quase nada, e um tom nunca alcança o seguinte.
 func test_the_sky_floor_lifts_the_darkest_skin_and_keeps_the_order() -> void:
 	var before := -1.0
+	var was := 0.0
 	for gene in range(100, -1, -NpcActor.GENE_STEP):
 		var skin := NpcActor.ramp_color(NpcActor.SKIN_RAMP, gene)
 		var light := SkinLight.light_of(skin)
@@ -170,10 +171,11 @@ func test_the_sky_floor_lifts_the_darkest_skin_and_keeps_the_order() -> void:
 		if gene == 100:
 			check(back > light * 2.0, "a mais escura devolve %.3f em vez de %.3f" % [back, light])
 		if gene <= 70:
-			check(back <= light * 1.05, "tom %d não muda: %.3f e %.3f" % [gene, light, back])
+			check(back <= light * (1.12 if gene > 50 else 1.001), "tom %d quase não muda: %.3f e %.3f" % [gene, light, back])
 		if before >= 0.0 and light > 0.0:
-			check(back > before, "tom %d mais claro que o anterior" % gene)
+			check(back - before >= (light - was) * 0.6, "tom %d continua mais claro que o anterior" % gene)
 		before = back
+		was = light
 
 
 ## Só a luz do lugar: no breu total não sobra nada, e o material leva os mesmos números da conta.
@@ -184,7 +186,11 @@ func test_the_floor_is_only_the_light_of_the_place() -> void:
 	here.ambient_light_energy = 0.4
 	cam.environment = here
 	SkinLight.follow(cam)
-	check(SkinLight.ambient.is_equal_approx(Vector3.ONE * 0.4), "a do lugar: %s" % SkinLight.ambient)
+	var lit := SkinLight.ambient.x
+	check(lit > 0.2 and lit < 0.4, "a do lugar: %.2f" % lit)
+	here.ambient_light_energy = 0.01
+	SkinLight.follow(cam)
+	check(SkinLight.ambient.x < 0.015, "quase sem luz, quase nada: %.3f" % SkinLight.ambient.x)
 	here.ambient_light_energy = 0.0
 	SkinLight.follow(cam)
 	eq(SkinLight.ambient, Vector3.ZERO, "no breu, nada")

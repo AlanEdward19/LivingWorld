@@ -16,6 +16,7 @@ Raça é proporção no dado (`spec`), nunca um nome no código.
 | `person_mesh.gd` | Soma os traços e corta a roupa: a malha pronta, fora da linha principal |
 | `person_rig.gd`, `person_poses.gd` | Os ossos e as poses |
 | `person_figure.gd` | A malha na cena, as cores e os apoios (`person_aids.gd`) |
+| `skin_light.gd` | A luz do céu na pele muito escura |
 | `person_skin.gd` | A ponte com o jogo: quando refazer, com que detalhe, que pose copiar |
 
 O boneco antigo continua por baixo: a pose é calculada nele e copiada em `follow()`. Ele desenha a multidão distante e a primeira pessoa.
@@ -26,6 +27,9 @@ O boneco antigo continua por baixo: a pose é calculada nele e copiada em `follo
 - **Detalhe**: quatro malhas pelo tamanho na tela (`SIZES`). A cheia fica com duas pessoas por vez (`CLOSEST`) e com o jogador e o selecionado.
 - **Vaga da cheia**: quem vai para longe, bolha ou primeira pessoa a larga na hora; quem sai da tela, quando outro a pede.
 - **Montagem**: uma pessoa por vez no jogo inteiro, em linha de trabalho; a maior na tela primeiro. Até lá fica a malha de antes.
+- **Salto da câmera** (#1399): perto (15 m) e ainda sem corpo, até três montagens de uma vez (`LINES`), a maior e mais ao centro primeiro, uma
+  vestida por quadro. Enquanto isso o boneco não se mostra: a pessoa surge com o corpo em até 0,3 s (`SHY_MS`), ou o boneco volta. O jogador e o escolhido nunca somem.
+- **Pele escura** (#1398): `skin_light.gd` leva ao material a luz ambiente do lugar, e a pele mais escura devolve um pouco mais dela. No breu, nada.
 - **Só cor** (sujeira, desgaste, palidez) não refaz a malha.
 - **Pose**: `pace()` e `PoseLod`. O jogador, o selecionado e o corpo solto posam em todo quadro.
 - **Corredor**: quem passa de 9 m/s de mundo também, até seis (os maiores na tela); o resto volta à fila, no mesmo teto por quadro.

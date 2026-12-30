@@ -3,7 +3,7 @@ extends RefCounted
 ## luz ambiente do lugar onde a câmera está: num porão sem luz não sobra nada, e nenhuma pele brilha.
 
 const FLOOR := 0.06 ## o mesmo `SKY_FLOOR` do material
-const ENDS := 0.17 ## a claridade (linear) a partir da qual a pele não precisa
+const ENDS := 0.28 ## a claridade (linear) a partir da qual a pele não precisa
 
 static var ambient := Vector3.ZERO ## a que o material recebeu
 
@@ -24,7 +24,8 @@ static func of(here: Environment) -> Vector3:
 	if here == null:
 		return Vector3.ZERO
 	var c := here.ambient_light_color.srgb_to_linear() * here.ambient_light_energy
-	return Vector3(c.r, c.g, c.b)
+	var all := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
+	return Vector3(c.r, c.g, c.b) * (1.36 / (1.0 + 2.13 * all)) # proporcional no escuro; de dia, com céu de sobra, cresce menos: 1 vez a luz da noite, 0,7 a do meio-dia
 
 
 ## Quanto da luz do céu a pele devolve, com o piso: cresce sempre com a claridade dela, então um tom nunca alcança o outro.
