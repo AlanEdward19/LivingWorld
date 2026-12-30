@@ -225,6 +225,12 @@ static func _rest_on(a: PackedVector3Array, cloth: PackedVector3Array, neck: Vec
 	var top := neck.y + 0.03
 	if low > neck.y - 0.015:
 		return
+	if front < 0.0: # nas costas a mecha se junta entre os ombros e acaba em ponta arredondada, não numa barra reta que abre em leque
+		for i in a.size():
+			if a[i].z < neck.z and a[i].y < top:
+				var down := smoothstep(top, low, a[i].y)
+				var side := minf(absf(a[i].x) / 0.13, 1.3)
+				a[i] = Vector3(a[i].x * (1.0 - 0.30 * down), a[i].y + 0.055 * down * down * side * side, a[i].z)
 	var cover := PackedFloat32Array(); cover.resize(WIDE * TALL); cover.fill(-INF)
 	var inner := PackedFloat32Array(); inner.resize(WIDE * TALL); inner.fill(INF)
 	for v in cloth:
@@ -245,6 +251,16 @@ static func _rest_on(a: PackedVector3Array, cloth: PackedVector3Array, neck: Vec
 					over = maxf(over, cover[q])
 			if inner[c] < INF and over > -INF:
 				push[c] = clampf(over + 0.006 - inner[c], 0.0, 0.09)
+	for x in WIDE: # a mecha que já saiu por cima do ombro não volta para dentro mais abaixo: dobrava em ziguezague
+		for y in range(1, TALL):
+			var c := y * WIDE + x
+			push[c] = maxf(push[c], push[c - WIDE] - 0.018)
+	var even := push.duplicate() # e uma mecha não se separa da vizinha num degrau
+	for y in TALL:
+		for x in WIDE:
+			var c := y * WIDE + x
+			var beside := (even[c - 1 if x > 0 else c] + even[c + 1 if x < WIDE - 1 else c]) * 0.5
+			push[c] = maxf(even[c], beside)
 	for i in a.size():
 		var v := a[i]
 		if (v.z - neck.z) * front <= 0.0 or v.y > top:

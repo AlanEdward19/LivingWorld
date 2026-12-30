@@ -1069,7 +1069,7 @@ func _refresh_face() -> void:
 	if wants and expression != _face_expression:
 		if _face != null:
 			_face.free()
-		var iris: Color = _eye_color if _eye_color != null else Color(_style.get("eyes", Look.EYE_COLORS[0]))
+		var iris: Color = _eye_color if _eye_color != null else Look.eyes_for(npc_id, _skin_color, _hair_base)
 		_face = Props.face(_head, expression, iris, _hair_mesh.material_override.albedo_color.darkened(0.15), String(spec.get("stage", "adult")), _skin_mesh.material_override,
 			float(spec.get("age", 30)))
 		_face_expression = expression

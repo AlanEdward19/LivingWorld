@@ -252,3 +252,36 @@ func _shadow(data: Dictionary, level: int, turns: Dictionary) -> PackedByteArray
 					if out[(view * SIDE + y) * SIDE + x] == 0 and Geometry2D.point_is_inside_triangle(Vector2(x + 0.5, y + 0.5), c[0], c[1], c[2]):
 						out[(view * SIDE + y) * SIDE + x] = 1
 	return out
+
+
+## A pele mais clara não é giz (menos claro, mais vermelho e amarelo), as claras seguem em ordem e do tom médio para baixo nada muda.
+func test_the_fairest_skin_is_skin_and_not_chalk() -> void:
+	var ramp: Array = preload("res://Scenes/npc_actor.gd").SKIN_RAMP
+	var form := preload("res://Scenes/people/person_form.gd")
+	var last := INF
+	for i in ramp.size():
+		var c: Color = form.fair(ramp[i])
+		check(c.get_luminance() < last, "a rampa segue do claro ao escuro")
+		last = c.get_luminance()
+		if i >= 3:
+			eq(c, ramp[i], "o tom médio e o escuro não mudam")
+	var top: Color = form.fair(ramp[0])
+	check(top.get_luminance() < 0.76 and top.s > 0.33, "a mais clara: luz %.2f, cor %.2f" % [top.get_luminance(), top.s])
+	eq(form.fair(Color(0.4, 0.8, 0.9)), Color(0.4, 0.8, 0.9), "a cor de uma forma de poder fica como é")
+
+
+## Os olhos que o motor não diz seguem os tons que ele diz: claros são comuns em pele e cabelo claros, raros em pele escura, e nunca proibidos.
+func test_light_eyes_are_as_rare_as_in_life() -> void:
+	var look := preload("res://Scenes/npc_look.gd")
+	var ramp: Array = preload("res://Scenes/npc_actor.gd").SKIN_RAMP
+	var hair: Array = preload("res://Scenes/npc_actor.gd").HAIR_RAMP
+	var share := func(skin: Color, tone: Color) -> float:
+		var light := 0
+		for id in 4000:
+			light += int(look.eyes_for(id, skin, tone) in [look.EYE_COLORS[3], look.EYE_COLORS[4]])
+		return light / 4000.0
+	var fair: float = share.call(ramp[0], hair[0])
+	var dark: float = share.call(ramp[6], hair[4])
+	var mixed: float = share.call(ramp[6], hair[0])
+	check(fair > 0.45 and fair < 0.85, "pele e cabelo claros: %.3f" % fair)
+	check(dark < 0.02 and mixed > 0.0 and mixed < 0.03, "pele escura: %.4f; com cabelo claro: %.4f" % [dark, mixed])
