@@ -35,6 +35,19 @@ func test_holding_runs_and_two_taps_ask_for_the_power() -> void:
 	eq(run.full, false, "o terceiro toque começa outra vez")
 
 
+func test_two_taps_standing_still_wait_for_the_step() -> void:
+	var run := RunIntent.new()
+	run.press(1000, 300)
+	run.release()
+	run.press(1150, 300)
+	for i in 5: # ainda parado, com a tecla apertada
+		run.poll(true)
+		run.drop()
+	eq(run.asked(), 100, "ao andar, já sai em supervelocidade")
+	run.release()
+	eq([run.on, run.full], [false, false])
+
+
 func test_toggling_needs_no_holding() -> void:
 	var run := RunIntent.new()
 	run.press(1000, 300, true)

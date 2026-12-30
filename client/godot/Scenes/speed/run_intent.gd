@@ -42,11 +42,11 @@ func poll(down: bool, toggles: bool = false) -> void:
 	full = full and on
 
 
-## O corpo parou ou não obedece: a corrida por poder não fica armada.
+## O corpo parou ou não obedece. Com "alternar", a corrida se desliga; segurando, vale a tecla: quem deu os dois toques parado e ainda a segura sai já em supervelocidade.
 func drop(toggles: bool = false) -> void:
-	full = false
 	if toggles:
 		on = false
+		full = false
 
 
 ## A roda: mais ou menos ritmo. Falso = não corre por poder, a roda é da câmera.

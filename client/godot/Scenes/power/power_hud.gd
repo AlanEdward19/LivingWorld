@@ -65,7 +65,12 @@ var flying := false: ## o corpo está em voo: o rodapé diz como subir e descer
 			flying = value
 			queue_redraw()
 var rate := 1.0 ## segundos de mundo por segundo
-var wheel_open := false
+signal wheel_shown(open: bool) ## #1361: a roda abriu ou fechou: a mira e os nomes do mundo saem de baixo dela
+var wheel_open := false:
+	set(on):
+		if on != wheel_open:
+			wheel_open = on
+			wheel_shown.emit(on)
 var wheel_pick := -1
 var hint := "" ## recusa do motor, por pouco tempo
 var _hint_left := 0.0

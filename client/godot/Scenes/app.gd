@@ -1828,6 +1828,24 @@ func _on_player_menu(open: bool) -> void:
 			node._refresh_label()
 
 
+## #1361: com a roda dos poderes aberta, a mira, os nomes e os números do mundo saem de baixo dela.
+func on_power_wheel(open: bool) -> void:
+	var popup: bool = modal != null and modal.active
+	if crosshair != null:
+		crosshair.visible = rig.mode != rig.ISO and not popup and not open
+	if feedback != null:
+		feedback.suppressed = popup or open
+	if not is_instance_valid(world_view):
+		return
+	NpcActor.labels_muted = open or player_hud.popup_open()
+	for node in world_view.npc_nodes.values():
+		if is_instance_valid(node):
+			node._refresh_label()
+			node._refresh_thought()
+	if reading.labels_on:
+		world_view.building_labels.set_names(not open)
+
+
 var _predicted_from := Vector2i.ZERO ## a célula de antes do passo previsto (a recusa volta para ela)
 
 

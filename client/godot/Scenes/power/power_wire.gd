@@ -119,6 +119,7 @@ static func _player_panel(app, has: bool) -> void:
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
 	play.setup(hud, app.player_frame)
+	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
 
