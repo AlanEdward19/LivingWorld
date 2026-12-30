@@ -73,7 +73,7 @@ func rebuild(p_store) -> void:
 	# #536: o chão, a água e as árvores do mapa inteiro (170×170 na metrópole: ~600 ms) montam numa tarefa em segundo plano, fora da
 	# árvore de cena; o quadro segue e o terreno de antes (se havia) fica até o novo entrar inteiro, num quadro só (`_process`).
 	var box: Array = [null]
-	_running += 1
+	Detail.begin()
 	_tasks.append({"task": WorkerThreadPool.add_task(func() -> void: box[0] = job.call()), "box": box, "mine": _building})
 
 
@@ -137,15 +137,10 @@ func _process(_delta: float) -> void:
 			_discard(entry.box[0]) # um terreno mais novo foi pedido enquanto este montava
 
 
-static var _running := 0 ## terrenos em montagem no jogo inteiro (só o fio principal conta)
-
-
-## Une a tarefa. Sem nenhuma outra montando, os materiais nascidos fora daqui passam a receber a textura do relevo e as Opções.
+## Une a tarefa; os materiais nascidos nela passam a receber a textura do relevo e as Opções quando nada mais estiver em montagem.
 static func _join(entry: Dictionary) -> void:
 	WorkerThreadPool.wait_for_task_completion(entry.task)
-	_running -= 1
-	if _running == 0:
-		Detail.settle()
+	Detail.finish()
 
 
 ## #536: o terreno montado que não vai entrar (superado, ou o desenho saiu da cena) é solto: os nós dele nunca entraram na árvore.

@@ -248,3 +248,13 @@ func test_the_heavy_water_level_says_so_before_it_is_applied() -> void:
 		await tree.process_frame
 	eq(GameSettings.Levels.of("water"), 0, "e volta")
 	_restore(screen)
+
+
+func test_the_water_choice_survives_the_screen_closing_during_the_notice() -> void:
+	var screen := _screen()
+	screen.effect_picks.water.item_selected.emit(1)
+	eq(GameSettings.Levels.of("water"), 0, "ainda no aviso")
+	screen.free()
+	eq(GameSettings.Levels.of("water"), 1, "a escolha valeu")
+	eq(int(GameSettings.load_from(PATH).effects.get("water", -1)), 1, "e ficou guardada")
+	_restore(_screen())

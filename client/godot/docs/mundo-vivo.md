@@ -40,7 +40,7 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 - **De fábrica, nada na rua lê a tela nem a profundidade**: um material só à vista já paga a cópia inteira. `test_water_1320.gd` percorre os materiais.
 - **A fonte da praça e o poço não são beira de rio**: junco, pedra e capim ficam fora deles.
 - **O terreno monta em outro fio** (`terrain_renderer.gd`): o que os dois fios usam passa por `shared_make.gd`, e o material nascido lá só entra na
-  lista de `material_detail.gd` quando a montagem acaba (`settle`). Sem isso a memória se corrompia e o jogo fechava ao abrir o mundo.
+  lista de `material_detail.gd` quando nenhuma montagem está em curso (`begin`, `finish`). Sem isso a memória se corrompia e o jogo fechava ao abrir o mundo.
 - **Um anel fixo** guarda pegadas e blocos: o mais velho dá lugar ao novo; o movimento é todo no shader.
 - **Nada é sorteado do mundo**: a variação é ruído pela posição e não volta ao motor.
 - **Aquecimento**: cada programa novo passa por `prewarm_effects.gd` atrás da tela de entrada. Efeito novo entra ali.

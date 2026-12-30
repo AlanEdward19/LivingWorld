@@ -199,6 +199,22 @@ func _build_graphics(page: VBoxContainer) -> void:
 		_line(page, effect.name, pick)
 
 
+var _chosen: Array = [] ## [efeito, nível] à espera do aviso
+
+
+## Vale mesmo com a tela fechada ou solta durante o aviso: o jogador escolheu.
+func _apply_chosen() -> void:
+	if _chosen.is_empty():
+		return
+	settings.set_effect(_chosen[0], _chosen[1])
+	_chosen = []
+	_changed()
+
+
+func _exit_tree() -> void:
+	_apply_chosen()
+
+
 ## Na primeira vez, a placa de vídeo leva segundos para montar o desenho da água de cada nível: o aviso chega à tela antes, senão o jogo parece travado.
 func _apply_effect(key: String, level: int, pick: OptionButton) -> void:
 	var slow := key == "water" and is_inside_tree()
@@ -206,11 +222,14 @@ func _apply_effect(key: String, level: int, pick: OptionButton) -> void:
 	if slow:
 		pick.set_item_text(level, APPLYING)
 		pick.disabled = true
+		_chosen = [key, level]
 		for frame in 2:
 			if is_inside_tree():
 				await get_tree().process_frame
-	settings.set_effect(key, level) # vale mesmo com a tela já fechada: o jogador escolheu
-	_changed()
+		_apply_chosen()
+	else:
+		settings.set_effect(key, level)
+		_changed()
 	if slow:
 		if is_inside_tree():
 			await get_tree().process_frame

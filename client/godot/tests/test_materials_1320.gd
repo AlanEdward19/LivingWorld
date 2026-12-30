@@ -141,3 +141,20 @@ func test_materials_enlisted_on_another_thread_never_race_the_shared_lists() -> 
 			listed[ref.get_ref()] = true
 		check(theirs.all(func(one: ShaderMaterial) -> bool: return listed.has(one)), "e todos entram na lista")
 	Levels.restore({})
+
+
+## Duas montagens ao mesmo tempo: a que acaba primeiro não solta os materiais da outra, que o outro fio ainda escreve.
+func test_nobody_is_enlisted_while_another_build_is_running() -> void:
+	Detail.settle()
+	var one := ShaderMaterial.new()
+	one.shader = preload("res://Scenes/render/leaf_material.gd").make().shader
+	var listed := func() -> int: return Detail._users.filter(func(ref: WeakRef) -> bool: return ref.get_ref() == one).size()
+	Detail.begin()
+	Detail.begin()
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(func() -> void: Detail.use(one)))
+	Detail.finish()
+	eq([listed.call(), Detail._waiting.size()], [0, 1], "a outra ainda monta: espera")
+	Detail.finish()
+	eq([listed.call(), Detail._waiting.size()], [1, 0], "acabaram todas: entra")
+	Detail.use(one)
+	eq(listed.call(), 1, "e só uma vez")

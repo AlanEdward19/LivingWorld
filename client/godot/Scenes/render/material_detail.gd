@@ -87,7 +87,22 @@ static func use(material: ShaderMaterial) -> void:
 	_enlist(material)
 
 
-## Os que esperavam entram na lista (fio principal, sem nenhum terreno em montagem).
+static var _building := 0 ## montagens (terreno, mata da borda) em outro fio agora; só o fio principal conta
+
+
+## Uma montagem que cria materiais vai para outro fio. Quem chama chama `finish` depois de unir a tarefa, também se jogar fora o resultado.
+static func begin() -> void:
+	_building += 1
+
+
+## A montagem acabou. Com outra ainda em curso, ninguém entra: os materiais dela também estão na espera.
+static func finish() -> void:
+	_building -= 1
+	if _building == 0:
+		settle()
+
+
+## Os que esperavam entram na lista (fio principal, sem nenhuma montagem em curso).
 static func settle() -> void:
 	_gate.lock()
 	var ready_ones := _waiting
@@ -101,7 +116,8 @@ static func settle() -> void:
 
 static func _enlist(material: ShaderMaterial) -> void:
 	_users = _users.filter(func(ref: WeakRef) -> bool: return ref.get_ref() != null)
-	_users.append(weakref(material))
+	if not _users.any(func(ref: WeakRef) -> bool: return ref.get_ref() == material):
+		_users.append(weakref(material))
 	_give(material)
 	if _array == null and _task < 0 and DisplayServer.get_name() != "headless":
 		_task = WorkerThreadPool.add_task(_paint, false, "relevo dos materiais")
