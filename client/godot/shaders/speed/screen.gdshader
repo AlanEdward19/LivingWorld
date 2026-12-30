@@ -18,10 +18,11 @@ void fragment() {
 	float edge = smoothstep(0.22, 0.95, r);
 	vec2 pull = from * edge * smear * 0.085;
 	float grain = hash(dot(floor(FRAGCOORD.xy), vec2(1.0, 57.0))) - 0.5;
+	vec3 here = texture(screen, SCREEN_UV).rgb;
 	vec3 seen = vec3(0.0);
 	for (int i = 0; i < 5; i++) {
 		float k = (float(i) + grain) * 0.25;
-		seen += texture(screen, SCREEN_UV - pull * k).rgb;
+		seen += min(texture(screen, SCREEN_UV - pull * k).rgb, here + 0.10); // a gota clara não se espalha em grãos pelo fundo escuro
 	}
 	seen *= 0.2;
 	seen.r = mix(seen.r, texture(screen, SCREEN_UV - pull * 1.15).r, fringe);

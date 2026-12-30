@@ -333,7 +333,7 @@ func _draw_shapes(on: bool) -> void:
 			_put(pose, here.translated(-_way * gap * k * (1.0 + 0.25 * k)), Color(0.5 * pow(0.62, k - 1), gap * 1.6, 0.06 * k, 0.1 * k))
 		_put(pose, here, Color(1.0, 0.0, 0.0, 0.0)) # nítida: quem escorre são as cópias
 	for pose in _poses:
-		if pose[0] != null:
+		if pose[0] != null and pose[0].visible_instance_count != pose[1]:
 			pose[0].visible_instance_count = pose[1]
 	for i in _figures.size():
 		_figures[i].visible = i < _drawn
@@ -375,7 +375,9 @@ func _draw_wake(live: bool) -> void:
 		count += 1
 	points.resize(POINTS)
 	marks.resize(POINTS)
-	_wake.custom_aabb = AABB(end, Vector3.ZERO).grow(long + 3.0)
+	var box := AABB(end, Vector3.ZERO).grow(long + 3.0)
+	if not _wake.custom_aabb.encloses(box): # com folga: mudar a caixa a cada vez custa ao desenho
+		_wake.custom_aabb = box.grow(6.0)
 	var m: ShaderMaterial = _wake.material_override
 	m.set_shader_parameter("points", points)
 	m.set_shader_parameter("marks", marks)
@@ -400,7 +402,8 @@ func _draw_air() -> void:
 			m.set_shader_parameter("spots", _spots)
 			m.set_shader_parameter("ways", _ways)
 		m.set_shader_parameter("now", _clock)
-		_debris.custom_aabb = AABB(_last - Vector3.ONE * 40.0, Vector3.ONE * 80.0)
+		if _debris.custom_aabb.get_center().distance_to(_last) > 15.0:
+			_debris.custom_aabb = AABB(_last - Vector3.ONE * 50.0, Vector3.ONE * 100.0)
 	var t := _burst_age / BURST_S
 	_burst.visible = t >= 0.0 and t < 1.0
 	if _burst.visible:
