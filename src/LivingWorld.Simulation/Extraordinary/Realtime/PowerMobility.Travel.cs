@@ -20,11 +20,11 @@ public static partial class PowerMobility
     /// <summary>A corrida longa do corpo: a mais rápida para a qual ele tem energia. <paramref name="under"/>: só as que gastam menos que isto por segundo;
     /// <paramref name="reach"/>: a mais barata que chega a esta velocidade;
     /// <paramref name="leaves"/>: a de uma ida que sai daqui, sem perguntar onde o corpo está (isso sai da duração da ida).</summary>
-    internal static PowerSprint? SprintOf(WorldState world, Npc npc, double under = double.MaxValue, double reach = 0, CellCoord? leaves = null)
+    internal static PowerSprint? SprintOf(WorldState world, Npc npc, double under = double.MaxValue, double reach = 0, CellCoord? leaves = null, bool pushes = false)
     {
         if (Pick(world, npc, under, reach) is not { } found) return null;
         double mps = found.Mps * HighSpeed.Reach(world, npc);
-        if (found.EnergyPerSecond <= 0 && PowerBreath.Share(world, npc, leaves) is < PowerBreath.Winded and var breath && mps > world.Players.RunMaxMps) // #1361: sem fôlego, perde velocidade
+        if (!pushes && found.EnergyPerSecond <= 0 && PowerBreath.Share(world, npc, leaves) is < PowerBreath.Winded and var breath && mps > world.Players.RunMaxMps) // #1361: sem fôlego, perde velocidade
             mps = world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * breath / PowerBreath.Winded;
         return found with { Mps = HighSpeed.Fed(world, npc, mps, leaves) }; // #1361: cada um tem o seu teto; com fome ou frio, corre menos
     }
@@ -120,12 +120,12 @@ public static partial class PowerMobility
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is null) return mps;
         double paced = mps * ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier;
-        return running && pace != 0 && SprintOf(world, npc) is { } sprint ? Math.Max(paced, Wanted(world, sprint.Mps, pace)) : paced;
+        return running && pace != 0 && SprintOf(world, npc, pushes: HighSpeed.Beyond(world, pace)) is { } sprint ? Math.Max(paced, Wanted(world, sprint.Mps, pace)) : paced;
     }
 
     /// <summary>#1361: o ritmo que ele segura, entre a corrida de uma pessoa e a que o poder dá.</summary>
     internal static double Wanted(WorldState world, double mps, int? pace) =>
-        pace is not { } share || mps <= world.Players.RunMaxMps ? mps : world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * share / 100.0;
+        pace is not { } share || mps <= world.Players.RunMaxMps ? mps : world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * Math.Min(share, world.Players.Fast is { RampS: > 0 } ? HighSpeed.MostPace : 100) / 100.0;
 
     /// <summary>A velocidade de quem voa: a de referência do corpo (sem chão, sem lama) vezes a do poder; correndo, a da corrida. Grudado na
     /// parede, a de escalar.</summary>

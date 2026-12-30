@@ -14,7 +14,7 @@ public sealed record PlayerSwitchRequest(long NpcId);
 /// <c>PowerId</c> (AD-196, opcional) é o poder que o NPC porta, exigido com UsePower.</summary>
 public sealed record PlayerActionRequest(string? Action, string? PowerId = null);
 /// <summary>Passo do jogador (AD-197e): direção −1..1 em cada eixo, intenção e não posição.</summary>
-/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #1361: <c>Pace</c> (opcional) separa a corrida comum (0) da supervelocidade (1 a 100, quanto dela). #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
+/// AD-197u: <c>Run</c> (opcional) pede correr no <c>walk</c>; o <c>move</c> não usa. #1361: <c>Pace</c> (opcional) separa a corrida comum (0) da supervelocidade (1 a 100, quanto dela; até 130, forçando o corpo além do que ele aguenta). #248: <c>Wseq</c> numera o comando de andar (a pose devolve <c>seq</c>, o último aplicado).
 public sealed record PlayerMoveRequest(int Dx, int Dy, bool? Run = null, int? Wseq = null, int? Pace = null);
 /// <summary>Golpe do jogador (AD-197e) no NPC ao alcance.</summary>
 public sealed record PlayerStrikeRequest(long NpcId);

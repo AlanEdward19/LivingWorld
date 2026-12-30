@@ -4,10 +4,11 @@ extends RefCounted
 
 const STEP := 10 ## quanto cada clique da roda muda o ritmo
 const SLOWEST := 10
+const FASTEST := 130 ## acima de 100 é o corpo que paga: o motor fere, apaga e mata quem insiste
 
 var on := false ## correndo
 var full := false ## pede a corrida por poder
-var pace := 100 ## quanto dela (10 a 100): a roda do mouse segura um ritmo menor
+var pace := 100 ## quanto dela (10 a 130): a roda do mouse segura um ritmo menor ou força o corpo
 var _down := false
 var _last_press := -100000
 
@@ -53,10 +54,10 @@ func drop(toggles: bool = false) -> void:
 func hold(clicks: int) -> bool:
 	if not full:
 		return false
-	pace = clampi(pace + clicks * STEP, SLOWEST, 100)
+	pace = clampi(pace + clicks * STEP, SLOWEST, FASTEST)
 	return true
 
 
-## O que vai ao motor: 0 = a corrida de qualquer pessoa; 10 a 100 = quanto do poder.
+## O que vai ao motor: 0 = a corrida de qualquer pessoa; 10 a 100 = quanto do poder; dali a 130, além do que o corpo aguenta.
 func asked() -> int:
 	return pace if full else 0

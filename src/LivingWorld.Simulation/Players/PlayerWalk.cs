@@ -43,7 +43,7 @@ public static partial class PlayerWalk
         double walk = PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false) / factor / LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc); // #265: o móvel nas mãos atrasa o passo
         if (!running) return walk;
         double run = Math.Max(walk, Math.Min(walk * world.Players.RunFactor, world.Players.RunMaxMps));
-        if (pace == 0 || PowerMobility.SprintOf(world, npc) is not { } sprint) return run;
+        if (pace == 0 || PowerMobility.SprintOf(world, npc, pushes: HighSpeed.Beyond(world, pace)) is not { } sprint) return run;
         double wanted = PowerMobility.Wanted(world, sprint.Mps, pace);
         if (world.Players.Fast is { RampS: > 0 } && (PowerMobility.Wet(world, ahead) || PowerMobility.Wet(world, from))) // #1361: por cima da água, só quem já vem depressa o bastante e aguenta manter
             return PowerMobility.Sinks(world, npc, from, ahead, Math.Min(wanted, (npc.Fine?.Cmps ?? 0) / 100.0)) ? run : Math.Max(run, wanted);
@@ -58,7 +58,7 @@ public static partial class PlayerWalk
     /// saúde (não abaixo de <see cref="PlayerRules.ExertionMinHealth"/>).</summary>
     /// <param name="pace">#1361: 0 = só a corrida de uma pessoa, e aí o cansaço vale como para qualquer uma.</param>
     public static bool CanExert(WorldState world, Npc npc, int? pace = null) =>
-        npc.Health >= world.Players.ExertionMinHealth
+        (npc.Health >= world.Players.ExertionMinHealth || HighSpeed.Beyond(world, pace) && PowerMobility.SprintOf(world, npc) is not null) // #1361: forçando o corpo, corre até ferido
         && (npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired || pace != 0 && PowerMobility.SprintOf(world, npc) is not null); // ADR-0073: quem corre por poder não cansa
 
     /// <summary>#630: a posição fina de onde o próximo passo parte: a gravada, se está na célula em que o corpo está; senão o centro dessa
@@ -75,7 +75,7 @@ public static partial class PlayerWalk
     /// <summary><paramref name="seq"/> (#248, 0 = sem número) é o número do comando: o motor o devolve na pose e o cliente reaplica o que o motor ainda não viu.</summary>
     public static Result<Unit> Walk(WorldState world, TickContext ctx, Npc npc, int dx, int dy, bool run = false, int seq = 0, int? pace = null)
     {
-        if (pace is < 0 or > 100) return Result<Unit>.Fail("pace: de 0 (corrida comum) a 100 (tudo o que o poder dá)");
+        if (pace is < 0 or > HighSpeed.MostPace) return Result<Unit>.Fail($"pace: de 0 (corrida comum) a 100 (tudo o que o poder dá) e, forçando o corpo, até {HighSpeed.MostPace}");
         if (dx is < -1000 or > 1000 || dy is < -1000 or > 1000) return Result<Unit>.Fail("walk: rumo fora de −1000..1000");
         long now = world.CurrentDate.TotalMilliseconds;
         if ((dx != 0 || dy != 0) && PowerMobility.ArcPoint(world, npc) is not null)
@@ -238,6 +238,7 @@ public static partial class PlayerWalk
         }
         if (walked > 0 && running && pose.Pace != 0) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps);
         else PowerBreath.Moved(world, npc, elapsed, 0);
+        if (moved > 0 && running && HighSpeed.Beyond(world, pose.Pace)) HighSpeed.Overexert(world, ctx, npc, real, elapsed); // #1361
         if (walked > 0)
             npc.Step(npc.StepReadyAtMs,
                 world.Players.StepSleep * (running && (pose.Pace == 0 || PowerMobility.SprintOf(world, npc) is null) ? world.Players.RunSleepFactor : 1.0) * elapsed * walked / Math.Max(1, distance) / (double)WorldMillis.PerHour,

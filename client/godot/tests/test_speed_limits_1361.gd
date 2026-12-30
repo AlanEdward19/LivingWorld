@@ -479,6 +479,7 @@ func test_while_he_gains_speed_the_gauge_says_that_holding_the_key_is_enough() -
 	var gauge: Control = load("res://Scenes/speed/speed_gauge.gd").new()
 	check(gauge.text_of(28.0, 60.0, true).contains("segure para acelerar"), "acelerando")
 	check(not gauge.text_of(28.0, 60.0).contains("segure"), "no teto, só o número e o fôlego")
+	check(gauge.text_of(28.0, 3.0, false, true).ends_with("3 s até desmaiar de fome"), "é a fome que o derruba, e a tela diz")
 	var wide: float = ThemeDB.fallback_font.get_string_size(gauge.text_of(260.0, 60.0, true), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	check(wide < gauge.WORDS - 10.0, "o texto cabe: %.0f" % wide)
 	gauge.show_run(10.0, 0.1, 60.0, FRAME)

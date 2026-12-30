@@ -11,6 +11,7 @@ var near := 0.0 ## 0..1 do próprio teto
 var left_s := INF ## segundos de quem joga até o fôlego faltar ou a fome derrubar
 var breath := -1.0 ## 0..1 do fôlego; -1 = não gasta fôlego
 var pace := 100 ## o ritmo que a roda segura (%)
+var hungry := false ## é a fome, não o fôlego, que vai derrubá-lo primeiro
 var gains := 0.0 ## s: ainda ganha velocidade
 var mps := 0.0
 var _shown := 0.0
@@ -26,13 +27,14 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func show_run(speed: float, share: float, seconds: float, delta: float, air: float = -1.0, held: int = 100) -> void:
+func show_run(speed: float, share: float, seconds: float, delta: float, air: float = -1.0, held: int = 100, empty: bool = false) -> void:
 	visible = true
 	gains = move_toward(gains, 1.0 if speed > mps + 0.05 else 0.0, delta * (30.0 if speed > mps + 0.05 else 2.0))
 	mps = speed
 	near = clampf(share, 0.0, 1.0)
 	left_s = seconds
 	breath = air
+	hungry = empty
 	pace = held
 	_shown = lerpf(_shown, near, 1.0 - exp(-8.0 * delta))
 	var now := Vector4i(roundi(mps), floori(minf(left_s, 999.0)), int(gains > 0.0) + 2 * int(near >= NEAR) + 4 * pace, roundi(_shown * WIDE) + 1000 * roundi(breath * WIDE))
@@ -42,17 +44,18 @@ func show_run(speed: float, share: float, seconds: float, delta: float, air: flo
 
 
 ## Enquanto acelera, diz como: "28 m/s · segure para acelerar". Depois, "28 m/s", com o fôlego quando ele já conta: "260 m/s · 7 s de fôlego".
-static func text_of(speed: float, seconds: float, faster := false) -> String:
+static func text_of(speed: float, seconds: float, faster := false, empty := false) -> String:
 	var said := "%d m/s" % roundi(speed)
 	if faster and seconds > SOON_S:
 		return said + " · segure para acelerar"
-	return said if seconds > 120.0 else "%s · %d s de fôlego" % [said, maxi(0, floori(seconds))]
+	return said if seconds > 120.0 else "%s · %d s %s" % [said, maxi(0, floori(seconds)), "até desmaiar de fome" if empty else "de fôlego"]
 
 
 func _draw() -> void:
 	var font := get_theme_default_font()
-	var tint := Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
-	var words := text_of(mps, left_s, gains > 0.0) + (" · ritmo %d%%" % pace if pace < 100 else "")
+	var forced := pace > 100
+	var tint := Color("ff5a4a") if forced else Color("ff8a6b") if left_s < SOON_S else Color("ffd27a") if near >= NEAR else Color("e8f4ff")
+	var words := "%d m/s · além do limite: o corpo paga" % roundi(mps) if forced else text_of(mps, left_s, gains > 0.0, hungry) + (" · ritmo %d%%" % pace if pace < 100 else "")
 	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))
 	draw_string(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, tint)
 	draw_rect(Rect2(0, 19, WIDE, 6), Color(0, 0, 0, 0.55))

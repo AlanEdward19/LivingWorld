@@ -23,3 +23,10 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 - O peso tira até metade da velocidade e gasta mais fôlego; arrancada e freada ficam em 4 g, o que um corpo sem poder aguenta.
 - Acima de 120 m/s o vento fere quem vai de carona. Num tombo os dois se machucam, e ele cai dos braços.
 - No save, é `Npc.Arms` com `Lifted`: as regras das crianças pequenas não valem para ele.
+
+## Além do limite (`HighSpeed.Beyond.cs`)
+
+- `pace` vai até 130. De 101 em diante a corrida passa do teto e ignora a falta de fôlego, e o corpo paga: até 8 de saúde por segundo, na medida do que passa do que ele aguenta agora.
+- A chance de apagar cresce com a saúde perdida; quem apaga correndo leva o embalo. Sem saúde, morre, com a causa `uso-de-poder`.
+- O NPC que corre por poder acode correndo quem caiu. Por quem ama mais do que teme (`CareFor` ≥ 60), e inteiro (saúde ≥ 50), passa do limite.
+- No cliente: dois toques em Shift e a roda do mouse para cima; o medidor fica vermelho.

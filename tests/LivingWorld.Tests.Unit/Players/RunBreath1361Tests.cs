@@ -66,7 +66,7 @@ public class RunBreath1361Tests
         Assert.Null(old.Hero.Fine!.Pace);
         double half = Hold(Arena(), 2000, true, 50);
         Assert.InRange(half, run + (100 - run) * 0.4, run + (100 - run) * 0.52);
-        Assert.False(common.Service.Walk(common.World, "alan", 1000, 0, true, pace: 101).IsSuccess);
+        Assert.False(common.Service.Walk(common.World, "alan", 1000, 0, true, pace: 131).IsSuccess);
     }
 
     private static PowerArena NoSprint() => Arena("\"attribute.strength:1\"", "");

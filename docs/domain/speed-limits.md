@@ -17,7 +17,7 @@ A velocidade do token `movement.sprint` é a do poder; a da pessoa sai dela.
 - Quem alcança mais sustenta o próprio teto por mais tempo. Nos exemplos, saciado e em chão firme, a toda: 12 a 20 s de quem joga, e mais com o poder dominado.
 - Mais rápido custa sempre mais, por segundo e por metro: nenhum pacote pode ter uma corrida maior que saia mais barata que uma menor (`RunBreath1361Tests` varre todos).
 - O teto conta as formas que a pessoa sabe vestir: correr a 28 m/s é leve para quem pode 260.
-- Ninguém passa do próprio teto. Quem insiste nele desmaia pela fome (`FaintHunger`).
+- Só passa do próprio teto quem força o corpo, e ele cobra ([além do limite](speed-consequences.md)). Quem insiste nele desmaia pela fome (`FaintHunger`).
 
 ## Correr, com ou sem forma
 

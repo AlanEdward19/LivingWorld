@@ -454,8 +454,12 @@ public static class Impacts
         if (npc.Combat?.Thrown is not { } t || t.StartMs != started || !PassageWitnesses.Reaches(world, npc, helper) || !PassageWitnesses.Unbound(world, helper)) return;
         if (!PassageWitnesses.IsBeside(world, npc, helper))
         {
+            var run = world.Players.Fast is null ? null : HighSpeed.Rescue(world, helper, npc); // #1361
             if (PassageWitnesses.StepToward(world, ctx, helper, PlayerGround.PoseOf(world, npc)))
-                ctx.ScheduleEventAtMs(now + PassageWitnesses.StrideMs(world), ImpactSystem.SystemName, $"help|{npc.Id.Value}|{started}|{helper.Id.Value}");
+            {
+                if (run is { } fast) HighSpeed.PayRescue(world, ctx, helper, fast);
+                ctx.ScheduleEventAtMs(now + (run?.EachMs ?? PassageWitnesses.StrideMs(world)), ImpactSystem.SystemName, $"help|{npc.Id.Value}|{started}|{helper.Id.Value}");
+            }
             else PlayerCommands.WakeNow(world, helper);
             return;
         }

@@ -48,6 +48,22 @@ func test_two_taps_standing_still_wait_for_the_step() -> void:
 	eq([run.on, run.full], [false, false])
 
 
+func test_the_wheel_goes_past_what_the_body_stands() -> void:
+	var run := RunIntent.new()
+	run.press(1000, 300)
+	run.release()
+	run.press(1150, 300)
+	run.hold(1)
+	eq(run.asked(), 110, "mais um clique força o corpo")
+	run.hold(20)
+	eq(run.asked(), 130, "até onde ele dá")
+	run.release()
+	run.press(5000, 300)
+	run.release()
+	run.press(5100, 300)
+	eq(run.asked(), 100, "a corrida seguinte começa no próprio limite")
+
+
 func test_toggling_needs_no_holding() -> void:
 	var run := RunIntent.new()
 	run.press(1000, 300, true)
