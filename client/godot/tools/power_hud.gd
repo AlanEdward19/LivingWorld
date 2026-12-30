@@ -47,12 +47,13 @@ func _ready() -> void:
 	# #1361: quem corre: o fôlego no painel e no medidor, e a roda dele
 	view.close_wheel(false)
 	view.set_view({"energy": 0.0, "energyMax": 0.0, "charges": false, "breath": 0.46, "forms": [], "powers": [
-		{"id": "corrida", "name": "Passo do poente", "mode": "Active", "effects": ["movement.sprint:260"], "readyInMs": 0, "usable": true},
+		{"id": "corrida", "name": "Passo do poente", "mode": "Passive", "effects": ["movement.sprint:260"], "readyInMs": 0, "usable": true},
 		{"id": "salto", "name": "Salto", "mode": "Active", "effects": ["movement.leap:30:12"], "readyInMs": 0, "usable": true},
 		{"id": "olhos", "name": "Calor nos olhos", "mode": "Active", "effects": ["combat.beam:calor:30:12"], "readyInMs": 2400, "usable": false}]})
 	var gauge := SpeedGauge.new()
 	frame.add_child(gauge)
 	for i in 90:
+		view.gauged = true # como no jogo: correndo, o fôlego está só no centro
 		gauge.show_run(212.0, 0.82, 9.0, 1.0 / 30.0, 0.46, 80)
 	for shot in [["folego", false], ["folego-roda", true]]:
 		if shot[1]:

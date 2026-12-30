@@ -274,7 +274,7 @@ func test_a_runner_has_breath_and_nothing_to_concentrate() -> void:
 	runner.erase("breath")
 	play.view.set_view(runner)
 	eq(play.view.breath, -1.0, "sem fôlego no dado, sem barra")
-	eq(play.view.panel_size(), before, "e o painel é o de sempre")
+	eq(play.view.panel_size().y, before.y, "e o painel tem a altura de sempre")
 	hud.free()
 
 
@@ -531,4 +531,43 @@ func test_a_use_says_whether_it_happened() -> void:
 	eq(await made[1].use("p-feixe"), "A reserva não chega", "recusado: o porquê")
 	made[0].api.answer = {"ok": false, "status": 409, "body": {"error": "conflict: formId: ainda não aprendeu esta forma"}}
 	check("aprendeu" in await made[1].change_form("abissal"), "a forma também")
+	made[0].free()
+
+
+## #1361: quem só tem fôlego não tem o arco da energia, e correndo o fôlego está só no medidor do centro.
+func test_breath_has_no_ring_and_shows_in_one_place() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var runner := {"energy": 0.0, "energyMax": 0.0, "charges": false, "breath": 0.5, "forms": [], "powers": [
+		{"id": "passo", "mode": "Passive", "effects": ["movement.sprint:260"]}, {"id": "salto", "mode": "Active", "effects": ["movement.leap:30:12"]}]}
+	view.set_view(runner)
+	check(not view._has_ring(), "sem reserva, sem arco")
+	eq(view.wheel_entries().map(func(e: Dictionary) -> String: return e.power.id), ["salto"], "o passivo não ocupa lugar da roda")
+	var still: Vector2 = view.panel_size()
+	check(view._has_bar(), "parado, a barra é do painel")
+	view.gauged = true
+	check(not view._has_bar() and view.panel_size().y < still.y, "correndo, ela é do centro")
+	made[0].free()
+
+
+## #1361: o desenho diz o que o poder faz, pelo efeito dele, nunca pelo nome.
+func test_the_icon_comes_from_what_the_power_does() -> void:
+	const Icons := preload("res://Scenes/power/power_icons.gd")
+	for pair in [[["movement.sprint:260"], "", "run"], [["movement.leap:30:12"], "aura", "leap"], [["movement.ascend:80:14"], "trail", "wings"], [["combat.beam:calor:70:26"], "eyes", "eyes"],
+			[["combat.beam:calor:70:26"], "", "beam"], [["attribute.strength:2"], "", "fist"], [["mind.read"], "", "mind"], [["algo.novo"], "", ""]]:
+		eq(Icons.kind_of(pair[0], pair[1]), pair[2], str(pair[0]))
+
+
+## #1361: o nome comprido parte em duas linhas e nenhum texto da roda passa da borda, com qualquer número de lugares.
+func test_long_names_fit_inside_the_wheel() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var font: Font = view.get_theme_default_font()
+	eq(view.split_name("Calor nos olhos", font, 13, 60.0), ["Calor nos", "olhos"] as Array[String], "parte no espaço")
+	eq(view.split_name("Salto", font, 13, 20.0), ["Salto"] as Array[String], "uma palavra só não parte")
+	for n in range(1, 9):
+		for i in n:
+			var at: Vector2 = Vector2.from_angle(-PI / 2.0 + TAU / n * i) * (view.WHEEL_HOLE + view.WHEEL_R) * 0.52 + Vector2(0, 26)
+			var half: float = view._room(at, TAU / n) / 2.0
+			check(Vector2(absf(at.x) + half, at.y).length() <= view.WHEEL_R, "%d de %d passa da borda" % [i, n])
 	made[0].free()

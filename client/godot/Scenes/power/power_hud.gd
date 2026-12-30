@@ -16,6 +16,8 @@ const BAR := 20.0 ## a linha do fôlego
 const AIR := Color("8fe0c0")
 const SHORT := 0.2 ## dali para baixo a corrida falha (o motor, `PowerBreath.Winded`)
 const RING := 44.0 ## raio do medidor
+const NARROW := 180.0 ## o painel nunca é mais estreito: a recusa do motor precisa caber
+const WIDEST := 300.0 ## nem o rodapé o alarga além disto
 const PAD := 10.0
 const BACK := Color(0.05, 0.06, 0.09, 0.78)
 const INK := Color("eef2f7")
@@ -36,6 +38,11 @@ var entries: Array = [] ## #1361: o que a roda mostra: {power: poder} ou {form: 
 var wheel_page := 0
 var charges := false ## o corpo sabe concentrar energia (o motor diz)
 var breath := -1.0 ## o fôlego (0..1); -1 = nenhum poder dele gasta fôlego
+var gauged := false: ## correndo por poder, o fôlego está no medidor do centro (`speed_gauge.gd`): aqui ele sai
+	set(value):
+		if value != gauged:
+			gauged = value
+			queue_redraw()
 var sprints := false ## algum poder dá uma corrida: o rodapé ensina os dois toques
 var energy := 0.0
 var energy_max := 0.0
@@ -89,7 +96,7 @@ func set_view(view: Dictionary) -> void:
 			_totals[String(raw.id)] = maxf(wait, _totals.get(String(raw.id), 0.0)) # a recarga inteira é o maior resto já visto
 		else:
 			_totals.erase(String(raw.id))
-		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": fx.get("kind", ""), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
+		powers.append({"id": String(raw.id), "name": label_of(raw), "kind": Icons.kind_of(raw.get("effects"), String(fx.get("kind", ""))), "colors": fx.get("colors", [REST, REST, Color.WHITE]),
 			"ready_ms": wait, "total_ms": float(_totals.get(String(raw.id), 0.0)), "usable": bool(raw.get("usable", true)),
 			"why": reason(raw.get("refusal")), "aim": (raw.aim if raw.get("aim") is String else "") if raw.has("needsTarget") else "?",
 			"range_m": float(raw.get("rangeM", 0.0)), "needs_target": bool(raw.get("needsTarget", true)), "max_height_m": ceiling(raw.get("effects")), "price": price_of(raw.get("price")),
@@ -497,8 +504,19 @@ func panel_size() -> Vector2:
 	var shown := mini(powers.size() - page * PAGE, PAGE)
 	var rows := ceili(float(shown) / PER_ROW)
 	var wide := mini(shown, PER_ROW)
-	var slots := Vector2(wide * (SLOT + GAP), rows * (SLOT + GAP) - GAP)
-	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0 + (BAR if breath >= 0.0 else 0.0) + _warning_height(slots.x + RING * 2.0))
+	var slots := Vector2(wide * (SLOT + GAP), maxf(0.0, rows * (SLOT + GAP) - GAP))
+	var ring := RING * 2.0 if _has_ring() else 0.0
+	var inner := maxf(slots.x + ring, clampf(get_theme_default_font().get_string_size(_keys(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 4.0, NARROW, WIDEST))
+	return Vector2(inner + PAD * 2.0, maxf(ring, slots.y) + PAD * 2.0 + 18.0 + (BAR if _has_bar() else 0.0) + _warning_height(inner))
+
+
+## O medidor é de quem tem uma reserva de energia, ou de quem veste uma forma; quem só tem fôlego não tem arco nenhum.
+func _has_ring() -> bool:
+	return energy_max > 0.0 or form_id != ""
+
+
+func _has_bar() -> bool:
+	return breath >= 0.0 and not gauged
 
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
@@ -528,13 +546,14 @@ func _draw() -> void:
 		var font := get_theme_default_font()
 		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), warning, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
 	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING + top)
-	_draw_ring(center)
+	if _has_ring():
+		_draw_ring(center)
 	var first := page * PAGE
 	for i in range(first, mini(powers.size(), first + PAGE)):
 		var n := i - first
 		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + top + (n / PER_ROW) * (SLOT + GAP))
 		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
-	if breath >= 0.0:
+	if _has_bar():
 		_draw_breath(Rect2(rect.position.x + PAD, rect.end.y - 18.0 - PAD - BAR + 8.0, rect.size.x - PAD * 2.0, BAR))
 	var foot := _foot()
 	_text(foot, Vector2(rect.position.x + PAD, rect.end.y - 8.0), 12, INK if hint != "" and _hint_left > 0.0 else DIM, rect.size.x - PAD * 2.0)
@@ -552,8 +571,10 @@ func _draw_breath(rect: Rect2) -> void:
 
 
 func _foot() -> String:
-	if _hint_left > 0.0 and hint != "":
-		return hint
+	return hint if _hint_left > 0.0 and hint != "" else _keys()
+
+
+func _keys() -> String:
 	var out: Array[String] = []
 	for state in [weak, hurt, sun]:
 		if state != "":
@@ -666,13 +687,19 @@ func _draw_wheel(center: Vector2) -> void:
 				Color(color.darkened(0.35 if picked else 0.66), 0.95 if open else 0.6))
 		draw_arc(center, outer - 3.0, mid - step / 2.0 + 0.03, mid + step / 2.0 - 0.03, 32, Color(color.lightened(0.25), 1.0 if picked or on else 0.4), 5.0, true)
 		var at := center + Vector2.from_angle(mid) * (WHEEL_HOLE + outer) * 0.52
+		var title: String = item.name if known else "???"
+		var room := _room(at + Vector2(0, 26) - center, step)
+		var lines := split_name(title, get_theme_default_font(), 13, room)
+		at.y -= 7.0 * (lines.size() - 1)
 		if form.is_empty():
 			Icons.draw(self, power.kind, at - Vector2(0, 12), 15.0, power.colors, 1.0 if open else 0.4)
 		else:
 			Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, known)
-		_centered(item.name if known else "???", at + Vector2(0, 23), 13, INK if open else DIM, clampf(WHEEL_R * step * 0.72, 62.0, 104.0))
+		for l in lines.size():
+			_centered(lines[l], at + Vector2(0, 23 + 14 * l), 13, INK if open else DIM, room)
+		at.y += 14.0 * (lines.size() - 1)
 		var state := seconds(item.ready_ms) if item.ready_ms > 0.0 else ("ativa" if not form.is_empty() else "escolhido") if on else ""
-		_centered("%d%s" % [i + 1, " · " + state if state != "" else ""], at + Vector2(0, 37), 11, color.lightened(0.45), 90.0)
+		_centered("%d%s" % [i + 1, " · " + state if state != "" else ""], at + Vector2(0, 38), 12, color.lightened(0.45), 90.0)
 	draw_circle(center, WHEEL_HOLE, Color(0.05, 0.06, 0.09, 0.95))
 	if wheel_pick >= 0 and wheel_pick < n:
 		draw_line(center + _aim.normalized() * (WHEEL_HOLE - 12.0), center + _aim.normalized() * (WHEEL_HOLE - 2.0), Color.WHITE, 3.0, true)
@@ -684,7 +711,34 @@ func _draw_wheel(center: Vector2) -> void:
 		_centered("Poderes", center + Vector2(0, -4), 16, INK, WHEEL_HOLE * 1.8)
 		_centered("mova o mouse e solte", center + Vector2(0, 14), 11, DIM, WHEEL_HOLE * 1.8)
 	if wheel_pages() > 1:
-		_centered("%d/%d · roda do mouse ou 9" % [wheel_page + 1, wheel_pages()], center + Vector2(0, WHEEL_HOLE - 22.0), 10, DIM, WHEEL_HOLE * 1.5)
+		var where := Rect2(center + Vector2(-140, WHEEL_R + 18.0), Vector2(280, 24)) # fora do círculo, longe do ponteiro
+		draw_style_box(_box(BACK, 12), where)
+		_centered("Página %d de %d · roda do mouse ou 9" % [wheel_page + 1, wheel_pages()], where.get_center() + Vector2(0, 5), 15, INK, where.size.x - 16.0)
+
+
+## Quanto texto cabe (px) neste ponto da roda, medido do centro dela: até a borda de fora e o furo, e sem entrar no setor vizinho.
+static func _room(at: Vector2, step: float) -> float:
+	var free := sqrt(maxf(0.0, WHEEL_R * WHEEL_R - at.y * at.y)) - absf(at.x)
+	if absf(at.y) < WHEEL_HOLE:
+		free = minf(free, absf(at.x) - sqrt(WHEEL_HOLE * WHEEL_HOLE - at.y * at.y))
+	return clampf((free - 7.0) * 2.0, 58.0, clampf(WHEEL_R * step * 0.72, 62.0, 112.0))
+
+
+## Um nome que não cabe numa linha, partido no espaço que deixa as duas mais parecidas.
+static func split_name(title: String, font: Font, font_size: int, width: float) -> Array[String]:
+	var best: Array[String] = [title]
+	var wide := func(text: String) -> float: return font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+	var least: float = wide.call(title)
+	if least <= width:
+		return best
+	for i in title.length():
+		if title[i] == " ":
+			var pair: Array[String] = [title.left(i), title.substr(i + 1)]
+			var most := maxf(wide.call(pair[0]), wide.call(pair[1]))
+			if most < least:
+				least = most
+				best = pair
+	return best
 
 
 static func _wedge(center: Vector2, a: float, b: float, inner: float, outer: float) -> PackedVector2Array:

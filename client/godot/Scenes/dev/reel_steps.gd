@@ -101,7 +101,18 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 		"walk":
 			var parts := arg.split(",")
 			var held: Array = []
-			for one in parts[0].split("+"): # #1361: `walk:Shift+W,3` corre
+			for one in parts[0].split("+"): # #1361: `walk:Shift+W,3` corre; `walk:Shift+Shift+W,3` dá os dois toques e pede o poder
+				for old: InputEventKey in held:
+					if old.keycode == OS.find_keycode_from_string(one):
+						for down in [false, true]:
+							var again: InputEventKey = old.duplicate()
+							again.pressed = down
+							Input.parse_input_event(again)
+							await app.get_tree().process_frame
+						one = ""
+						break
+				if one == "":
+					continue
 				var key := InputEventKey.new()
 				key.keycode = OS.find_keycode_from_string(one)
 				key.physical_keycode = key.keycode

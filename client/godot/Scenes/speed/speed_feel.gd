@@ -316,6 +316,9 @@ func _limits(delta: float) -> void:
 		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta, hud.run_breath, hud.run.pace if hud.run.full else 100)
 	elif gauge != null:
 		gauge.visible = false
+	var play: Variant = hud.get("power_play") if hud != null else null
+	if play != null and is_instance_valid(play):
+		play.view.gauged = gauge != null and gauge.visible
 	var skids: bool = hud != null and hud.run_skid > 0.05
 	if (short or loose or skids) and warning == null:
 		_build_hunger()
