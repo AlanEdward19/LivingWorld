@@ -1,13 +1,18 @@
 using System.Globalization;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Packs.Presentation;
 
 namespace LivingWorld.Simulation.Extraordinary.Catalog;
+
+/// <summary>Poderes já lidos, com o que precisam para existir noutro mundo (<see cref="PowerParcel"/>).</summary>
+public sealed record CarriedPowers(ExtraordinaryScenarioData Powers, WorldPresentation? Looks);
 
 /// <summary>#1368: o recorte de um pacote com só o que um poder precisa para existir noutro mundo: ele, os poderes que as formas dele dão, o que o enfraquece,
 /// a reação das culturas ao que se vê e a aparência. É um pedaço de cenário comum: os mesmos leitores do cenário o conferem.</summary>
@@ -80,7 +85,61 @@ public static class PowerParcel
         if (!read.IsSuccess) return Result<Unit>.Fail(read.Error!);
         var looks = PresentationLoader.Load(parcel);
         if (!looks.IsSuccess) return Result<Unit>.Fail(looks.Error!);
-        var (had, more) = (world.Extraordinary, read.Value!);
+        Bring(world, new CarriedPowers(read.Value!, looks.Value));
+        return Result<Unit>.Ok(Unit.Value);
+    }
+
+    /// <summary>O recorte dos poderes dados a quem parte deste mundo, para existirem no outro; nulo se não lhe deram nenhum.</summary>
+    internal static CarriedPowers? Pack(WorldState world, IReadOnlyCollection<string> gifts)
+    {
+        var chosen = new List<PowerDescriptor>();
+        foreach (string id in gifts) Take(id);
+        if (chosen.Count == 0) return null;
+        var laws = world.Extraordinary;
+        var words = new HashSet<string>(chosen.SelectMany(p => Texts(JsonSerializer.SerializeToNode(p))), StringComparer.Ordinal);
+        var weak = new HashSet<string>(words.Select(PowerCatalogData.Head), StringComparer.Ordinal);
+        var ids = chosen.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        var forms = chosen.SelectMany(p => p.Forms ?? []).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        PowerOriginRules? origins = null;
+        if (laws.Origins is { } rules)
+        {
+            int near = PowerCatalogData.Embedded.NearTownCells;
+            var emitters = rules.Emitters.Where(e => weak.Contains(e.Type) && !e.Source.StartsWith("artifact:", StringComparison.Ordinal))
+                .Select((e, i) => e with { DosePerHour = 0, Source = e.Source.StartsWith("place:", StringComparison.Ordinal) ? Near(near * (i + 1)) : e.Source }).ToList();
+            var weaknesses = (rules.Weaknesses ?? []).Where(w => weak.Contains(w.Type) && (w.Powers.Count == 0 || w.Powers.Any(ids.Contains)))
+                .Select(w => w with { Powers = [.. w.Powers.Where(ids.Contains)], Form = w.Form is { } form && forms.Contains(form) ? form : null }).ToList();
+            if (emitters.Count + weaknesses.Count > 0)
+                origins = new PowerOriginRules(null, emitters, [], []) { Weaknesses = weaknesses.Count > 0 ? weaknesses : null, WeaknessSum = rules.WeaknessSum };
+        }
+        var own = (laws.InheritanceRules?.PerPower ?? new Dictionary<string, PowerGenetics>()).Where(g => ids.Contains(g.Key)).ToDictionary(StringComparer.Ordinal);
+        return new CarriedPowers(new ExtraordinaryScenarioData(true, chosen, [.. laws.CulturalResponses.Where(r => words.Contains(r.Manifestation))], 0,
+            own.Count > 0 ? new PowerInheritanceRules(null, own) : null)
+        { Origins = origins }, Looks());
+
+        void Take(string id)
+        {
+            if (chosen.Any(p => p.Id == id) || PowerEffects.Find(world, id) is not { } power) return;
+            chosen.Add(power);
+            foreach (var form in power.Forms ?? [])
+                foreach (string given in form.Powers ?? []) Take(given);
+        }
+
+        WorldPresentation? Looks()
+        {
+            if (world.Presentation is not { } looks) return null;
+            var cited = new HashSet<string>(words.SelectMany(w => w.Split(':')), StringComparer.Ordinal);
+            var seen = looks.Forms.Where(f => cited.Contains(f.Id)).ToList();
+            cited.UnionWith(seen.Select(f => f.AuraId).OfType<string>());
+            var (effects, runs) = (looks.Effects.Where(e => cited.Contains(e.Id)).ToList(), (looks.Runs ?? []).Where(r => cited.Contains(r.Id)).ToList());
+            return effects.Count + seen.Count + runs.Count == 0 ? null : new WorldPresentation(effects, seen, runs.Count > 0 ? runs : null);
+        }
+    }
+
+    private static string Near(int cells) => "near:town:" + cells.ToString(CultureInfo.InvariantCulture);
+
+    internal static void Bring(WorldState world, CarriedPowers carried)
+    {
+        var (had, more) = (world.Extraordinary, carried.Powers);
         var news = more.Descriptors.Where(d => !had.Descriptors.Any(h => h.Id == d.Id)).ToList();
         var origins = Join(had.Origins, more.Origins);
         if (news.Count > 0 || !had.Enabled || !ReferenceEquals(origins, had.Origins))
@@ -88,8 +147,7 @@ public static class PowerParcel
                 [.. had.CulturalResponses, .. more.CulturalResponses.Where(r => !had.CulturalResponses.Any(h => h.CultureId == r.CultureId && h.Manifestation == r.Manifestation))],
                 had.Enabled ? had.Prevalence : 0, Quiet(had, more, news))
             { Origins = origins, Afterlife = had.Afterlife, Conduct = had.Conduct });
-        if (looks.Value is { } look) world.UsePresentation(Join(world.Presentation, look));
-        return Result<Unit>.Ok(Unit.Value);
+        if (carried.Looks is { } look) world.UsePresentation(Join(world.Presentation, look));
     }
 
     /// <summary>A genética do mundo com os recém-chegados calados. Os de antes ficam com a frequência que tinham: ela divide a prevalência pelo número de
@@ -151,7 +209,7 @@ public static class PowerParcel
     private static JsonObject Settle(JsonObject emitter, int near)
     {
         var copy = (JsonObject)emitter.DeepClone();
-        if ((Text(copy["Source"]) ?? "").StartsWith("place:", StringComparison.Ordinal)) copy["Source"] = "near:town:" + near.ToString(CultureInfo.InvariantCulture);
+        if ((Text(copy["Source"]) ?? "").StartsWith("place:", StringComparison.Ordinal)) copy["Source"] = Near(near);
         copy["DosePerHour"] = 0;
         return copy;
     }

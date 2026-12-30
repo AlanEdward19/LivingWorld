@@ -16,8 +16,6 @@ namespace LivingWorld.Simulation.Extraordinary.Catalog;
 /// reserva se o corpo não tem com que pagar, e o ganho vira fato, lembrança e emoção na vida da pessoa e de quem viu.</summary>
 public static class PowerGifts
 {
-    private const string TakenAway = "tirado";
-
     /// <summary>Por que este poder não pode ser dado neste mundo com esta origem, ou nulo. Só lê.</summary>
     public static string? Problem(WorldState world, string powerId, string origin, JsonObject? parcel)
     {
@@ -49,8 +47,7 @@ public static class PowerGifts
         if (kind.Born && PowerInheritanceRules.Resolve(world.Extraordinary.InheritanceRules).For(powerId).Penetrance > 0) PowerGenome.Explain(world, npc, [powerId]);
         var saw = kind.Seen ? PowerWitness.Watching(world, npc) : [];
         string seenBy = saw.Count == 0 ? "" : "|" + string.Join(',', saw.Select(n => n.Id.Value));
-        ExtraordinaryStateSystem.Acquire(world, ctx, npc, powerId, $"{origin}{seenBy}", causeEventId: null, seen: saw.Count > 0); // sem ninguém por perto a cultura não tem a que reagir
-        Accompany(world, ctx, npc, Chosen(world, npcId), origin);
+        ExtraordinaryStateSystem.Acquire(world, ctx, npc, powerId, $"{origin}{seenBy}", causeEventId: null, seen: saw.Count > 0, gift: true); // sem ninguém por perto a cultura não tem a que reagir
         PowerForms.Reschedule(world, ctx, npc);
 
         PsycheMechanic.Experience(world, npc, LifeEventKind.GainedPower, npcId.Value, ctx.CurrentTick, 1, new LifeEventImpact(kind.Salience, Joy: kind.Joy, Fear: kind.Fear));
@@ -65,37 +62,12 @@ public static class PowerGifts
         if (PowerCatalogData.Embedded.ComesAlong(powerId)) return Result<ExtraordinaryCarrierState?>.Fail($"powerId: '{powerId}' vem junto com outro poder; tire o outro");
         if (world.CarrierOf(npcId) is not { } had || !had.PowerIds.Contains(powerId, StringComparer.Ordinal))
             return Result<ExtraordinaryCarrierState?>.Fail("powerId: a pessoa não tem este poder");
-        var rest = Chosen(world, npcId).Where(p => p.Id != powerId).ToList();
-        Accompany(world, ctx, npc, rest, Together, leaving: powerId);
+        ExtraordinaryStateSystem.Lose(world, ctx, npc, powerId, PowerCompany.TakenAway, falls: true);
         PowerForms.Reschedule(world, ctx, npc);
         var lost = PowerCatalogData.Embedded.Lost;
         PsycheMechanic.Experience(world, npc, LifeEventKind.LostPower, npcId.Value, ctx.CurrentTick, 1,
             new LifeEventImpact(lost.Salience, Joy: lost.Joy, Fear: lost.Fear, Grief: lost.Grief));
         return Result<ExtraordinaryCarrierState?>.Ok(world.CarrierOf(npcId));
-    }
-
-    private const string Together = "junto";
-
-    /// <summary>Os poderes dela sem o que veio junto com eles.</summary>
-    private static List<PowerDescriptor> Chosen(WorldState world, NpcId npcId) =>
-        [.. world.CarrierOf(npcId)!.PowerIds.Where(id => !PowerCatalogData.Embedded.ComesAlong(id)).Select(id => PowerEffects.Find(world, id)).OfType<PowerDescriptor>()];
-
-    /// <summary>Deixa junto de <paramref name="chosen"/> só o que eles pedem: chega o que falta, sai <paramref name="leaving"/> e depois o que sobrou, para o corpo não passar
-    /// um instante sem energia.</summary>
-    private static void Accompany(WorldState world, TickContext ctx, Npc npc, IReadOnlyCollection<PowerDescriptor> chosen, string origin, string? leaving = null)
-    {
-        var data = PowerCatalogData.Embedded;
-        var along = data.Along(chosen);
-        foreach (var power in along)
-        {
-            var brought = PowerParcel.Bring(world, PowerParcel.Of(power));
-            if (!brought.IsSuccess) throw new InvalidOperationException($"powers.json: {brought.Error}");
-            ExtraordinaryStateSystem.Acquire(world, ctx, npc, (string)power["Id"]!, origin, causeEventId: null, seen: false);
-        }
-        var keep = along.Select(p => (string)p["Id"]!).ToHashSet(StringComparer.Ordinal);
-        if (leaving is not null) ExtraordinaryStateSystem.Lose(world, ctx, npc, leaving, TakenAway, falls: true);
-        foreach (string id in (world.CarrierOf(npc.Id)?.PowerIds ?? []).Where(id => data.ComesAlong(id) && !keep.Contains(id)).ToList())
-            ExtraordinaryStateSystem.Lose(world, ctx, npc, id, TakenAway, falls: true);
     }
 
     /// <summary>Quem viu acontecer sabe. A cultura que tem o que dizer do que apareceu reage como a qualquer uso; os outros só se espantam.</summary>

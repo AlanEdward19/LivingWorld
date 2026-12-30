@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Objects;
 
 namespace LivingWorld.Simulation.Extraordinary.Catalog;
@@ -62,23 +63,26 @@ public sealed record PowerCatalogData(
     /// <summary>Vem junto com outro poder; ninguém o dá nem o tira sozinho.</summary>
     public bool ComesAlong(string powerId) => Reserves.Any(r => r.Is(powerId));
 
-    /// <summary>O que estes poderes, juntos, pedem que venha com eles. Depende só do conjunto, nunca da ordem em que chegaram.</summary>
-    internal IReadOnlyList<JsonObject> Along(IReadOnlyCollection<PowerDescriptor> powers)
+    /// <summary>O que falta a <paramref name="given"/>, os poderes dados, em quem tem ao todo <paramref name="powers"/>: o que ela já tinha ajuda e não pede nada. Depende só do
+    /// conjunto, nunca da ordem em que chegaram.</summary>
+    internal IReadOnlyList<JsonObject> Along(IReadOnlyCollection<PowerDescriptor> powers, IReadOnlyCollection<PowerDescriptor> given)
     {
         var effects = powers.SelectMany(p => p.Effects).ToList();
-        var along = Reserves.Where(r => r.IsBody && effects.Any(e => Head(e) == r.Effect && Level(e) > r.Above)
+        var along = Reserves.Where(r => r.IsBody && given.SelectMany(p => p.Effects).Any(e => Head(e) == r.Effect && Level(e) > r.Above)
             && !((JsonArray)r.Power["Effects"]!).All(e => Covered((string)e!, effects))).Select(r => r.Power).ToList();
-        double has = powers.Select(p => p.Energy?.Max ?? 0).DefaultIfEmpty().Max(), needs = powers.Select(EnergyNeeded).DefaultIfEmpty().Max();
+        double has = powers.Select(p => p.Energy?.Max ?? 0).DefaultIfEmpty().Max(), needs = given.Select(EnergyNeeded).DefaultIfEmpty().Max();
         if (needs > has && Reserves.FirstOrDefault(r => !r.IsBody
-            && (r.Effect is null || powers.Any(p => EnergyNeeded(p) > has && p.Effects.Any(e => Head(e) == r.Effect)))) is { } reserve) along.Add(reserve.For(needs));
+            && (r.Effect is null || given.Any(p => EnergyNeeded(p) > has && p.Effects.Any(e => Head(e) == r.Effect)))) is { } reserve) along.Add(reserve.For(needs));
         return along;
     }
 
-    /// <summary>Um deles já dá isto, no mesmo tanto ou mais? O número é o fim do token.</summary>
+    /// <summary>Um deles já dá isto, no mesmo tanto ou mais? O número é o fim do token; quem resiste a tudo resiste a isto.</summary>
     private static bool Covered(string effect, List<string> effects)
     {
         int cut = effect.LastIndexOf(':') + 1;
-        return effects.Any(e => e.StartsWith(effect[..cut], StringComparison.Ordinal) && !e[cut..].Contains(':') && Number(e[cut..]) >= Number(effect[cut..]));
+        return Gives(effect[..cut]) || Head(effect) == ResistMechanic.Key && Gives($"{ResistMechanic.Key}:{ResistMechanic.All}:");
+
+        bool Gives(string token) => effects.Any(e => e.StartsWith(token, StringComparison.Ordinal) && !e[token.Length..].Contains(':') && Number(e[token.Length..]) >= Number(effect[cut..]));
     }
 
     private static double Level(string effect) => effect.Split(':') is [_, var level, ..] ? Number(level) : 0;

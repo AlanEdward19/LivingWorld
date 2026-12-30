@@ -38,6 +38,7 @@ public static class PowerCatalog
         foreach (var pack in packs)
         {
             var here = new HashSet<string>(StringComparer.Ordinal);
+            if (pack.Blocks["Extraordinary"] is { } extra && (extra is not JsonObject || extra["Descriptors"] is not (null or JsonArray))) skipped?.Add($"{pack.Name}: a parte dos poderes não é uma lista; nenhum foi lido");
             foreach (var item in (pack.Blocks["Extraordinary"] as JsonObject)?["Descriptors"] as JsonArray ?? [])
                 if (PowerParcel.IdOf(item) is not { } id) skipped?.Add($"{pack.Name}: um poder sem nome escrito como texto");
                 else if (!here.Add(id)) skipped?.Add($"{pack.Name}: '{id}' aparece duas vezes; vale o primeiro");
@@ -74,13 +75,16 @@ public static class PowerCatalog
                 power.Id, label?.Name ?? power.Name ?? Title(power.Id), label?.Description ?? power.Source, kind, from, power.Mode == "Passive",
                 Lines(power.Effects), Lines(power.Costs), [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
                 label?.Origins ?? [.. data.Origins.Select(o => o.Id)], rules?.PerPower?.GetValueOrDefault(power.Id) is { Penetrance: > 0 },
-                string.Join(", ", data.Along([power]).Select(r => (string?)r["Name"])),
+                string.Join(", ", data.Along([power], [power]).Select(r => (string?)r["Name"])),
                 sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()])
             { Parcel = parcel });
         }
 
         IReadOnlyList<string> Lines(IReadOnlyList<string> tokens) => [.. tokens.Select(data.Say).Where(t => t.Length > 0)];
     }
+
+    /// <summary>O nome de um poder que este mundo pode não conhecer.</summary>
+    internal static string NameOf(string id) => PowerCatalogData.Embedded.Label(id)?.Name ?? Title(id);
 
     private static string Title(string id)
     {

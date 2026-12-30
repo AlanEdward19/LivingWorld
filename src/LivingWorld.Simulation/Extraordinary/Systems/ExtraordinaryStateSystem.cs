@@ -5,6 +5,7 @@ using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -160,7 +161,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, tick);
     }
 
-    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId, bool seen = true)
+    internal static void Acquire(WorldState world, TickContext ctx, Npc npc, string powerId, string origin, long? causeEventId, bool seen = true, bool gift = false)
     {
         var existing = world.CarrierOf(npc.Id);
         if (existing?.PowerIds.Contains(powerId, StringComparer.Ordinal) == true) return;
@@ -168,9 +169,11 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var powerIds = (existing?.PowerIds ?? []).Append(powerId)
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var resolved = Endowed(world, npc, powerIds);
+        if (gift) resolved = resolved with { Gifts = [.. resolved.Gifts ?? [], powerId] };
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
         LogAcquired(world, ctx, npc, resolved, powerId, origin, causeEventId, resolved.IsManifested && existing?.IsManifested != true, seen);
+        PowerCompany.Settle(world, ctx, npc, powerId, origin);
     }
 
     /// <summary>A aquisição entra no registro e, se foi ela que manifestou a pessoa, a cultura responde; <paramref name="seen"/> falso: ninguém
@@ -212,7 +215,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.ExtraordinaryAcquired, $"{npcId.Value}|{powerId}|authoring:web", sourceSystem: SystemName);
-        return Result<ExtraordinaryCarrierState>.Ok(resolved);
+        PowerCompany.Settle(world, ctx, npc, powerId, "authoring:web");
+        return Result<ExtraordinaryCarrierState>.Ok(world.CarrierOf(npcId)!);
     }
 
     public static Result<ExtraordinaryCarrierState?> RevokeAuthored(
@@ -227,8 +231,16 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     /// nenhum desce como quem ainda porta algo, e só deixa de ser portadora no chão; senão já está na rua.</summary>
     internal static ExtraordinaryCarrierState? Lose(WorldState world, TickContext ctx, Npc npc, string powerId, string why, bool falls = false)
     {
+        if (world.CarrierOf(npc.Id) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npc.Id);
+        if (existing.Gifts is null || PowerCatalogData.Embedded.ComesAlong(powerId)) return Drop(world, ctx, npc, existing, powerId, why, falls);
+        PowerCompany.Leave(world, ctx, npc, existing, powerId, why, falls); // #1368: o que os dados precisam é refeito
+        return world.CarrierOf(npc.Id);
+    }
+
+    /// <summary>Só este sai; quem chama cuida do que vinha junto.</summary>
+    internal static ExtraordinaryCarrierState? Drop(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState existing, string powerId, string why, bool falls)
+    {
         var npcId = npc.Id;
-        if (world.CarrierOf(npcId) is not { } existing || !existing.PowerIds.Contains(powerId, StringComparer.Ordinal)) return world.CarrierOf(npcId);
         double came = npc.CurrentAction == ActionType.Travel ? HighSpeed.MpsOf(world, npc) : 0;
         if (existing.Runtime?.FormId is { } form && PowerForms.Find(world, existing, form)?.Power.Id == powerId)
         {
@@ -276,7 +288,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
     /// <summary>A pessoa com estes poderes, um deles novo: quem não tinha nenhum retoma o que já aprendeu (#825). Ter registro de portador não diz que
     /// tinha: a possessão e a memória mexida criam um, sem poder.</summary>
     private static ExtraordinaryCarrierState Endowed(WorldState world, Npc npc, IReadOnlyList<string> powerIds) =>
-        PowerPractices.Recall(world, Resolve(world, npc, powerIds));
+        Resolve(world, npc, powerIds) is var now && PowerPractices.Recall(world, now) is var recalled && now.Runtime?.EnergyMilli is null && recalled.Runtime?.EnergyMilli is not null
+            ? PowerEnergy.Rated(world, npc, recalled) : recalled;
 
     internal static ExtraordinaryCarrierState Resolve(WorldState world, Npc npc, IReadOnlyList<string> powerIds)
     {
@@ -316,7 +329,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing?.ImpersonatingId,
             existing?.UseCount ?? 0,
             existing?.CurrentStageIndex ?? 0,
-            existing?.Runtime);
+            existing?.Runtime,
+            existing?.Gifts?.All(id => powerIds.Contains(id, StringComparer.Ordinal)) == false ? [.. existing.Gifts.Where(id => powerIds.Contains(id, StringComparer.Ordinal))] : existing?.Gifts);
         return existing is null ? resolved : PowerEnergy.Carried(world, npc, existing, resolved);
     }
 

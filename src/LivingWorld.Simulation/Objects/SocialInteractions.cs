@@ -194,6 +194,7 @@ public static partial class SocialInteractions
         double perM = FinePose.PerCell / Math.Max(0.1, world.Players.CellM);
         double dx = bx - ax, dy = by - ay, len = Math.Sqrt(dx * dx + dy * dy);
         if (len > catalog.Rules.ApproachM * perM) return false;
+        if (!HandReach.Level(world, a, b)) return false; // #1368: não se conversa com quem passa voando
         int floor = PlayerGround.FloorOf(a);
         var own = a.Interior?.Building;
         var cache = ground ?? [];
@@ -551,6 +552,12 @@ public static partial class SocialInteractions
         if (CatalogOf(world)?.Find(id) is not { } def || world.FindNpc(new NpcId(task.Partner)) is not { IsAlive: true } partner
             || !(partner.BodyTask is { Action: Action, Partner: var back } && back == actor.Id.Value
                 || def.CompatibleWithUse && Sitting(world, partner, now))) // #261: o alvo que usa um móvel segue nele
+        {
+            Release(world, ctx, actor, now);
+            return;
+        }
+
+        if (!HandReach.Level(world, actor, partner)) // #1368: um dos dois saiu do chão
         {
             Release(world, ctx, actor, now);
             return;

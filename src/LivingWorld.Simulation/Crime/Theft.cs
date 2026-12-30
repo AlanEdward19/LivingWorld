@@ -192,7 +192,7 @@ internal static class Theft
         Npc? best = null;
         foreach (var other in world.AliveNpcIndex.At(thief.CurrentLocation))
         {
-            if (other.Id == thief.Id || other.Wallet.Amount < 1 || SameHome(thief, other)) continue;
+            if (other.Id == thief.Id || other.Wallet.Amount < 1 || SameHome(thief, other) || !Players.HandReach.Touches(world, thief, other)) continue;
             if (best is null || other.Wallet.Amount > best.Wallet.Amount
                 || (other.Wallet.Amount == best.Wallet.Amount && other.Id.Value < best.Id.Value))
                 best = other;

@@ -817,14 +817,16 @@ func _refresh_reach_hint(delta: float) -> void:
 		_reach_at = Vector2.INF
 		reach_clock = REACH_HINT_EVERY
 	var every := REACH_HINT_NEAR_EVERY if _hint_offer.has("reachCells") else REACH_HINT_EVERY
-	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or fine.distance_to(_reach_at) < REACH_MOVE:
+	var rising := _aloft and reach_hint.text != "" # #1368: subindo, a mesma célula deixa de alcançar
+	if not rpg or _busy or _reach_pending or reach_clock < every or fine == Vector2.INF or (fine.distance_to(_reach_at) < REACH_MOVE and not rising):
 		return
 	reach_clock = 0.0
 	_reach_at = fine
 	_reach_pending = true
+	var asked_aloft := _aloft
 	var response: Dictionary = await api.player_reach(player_id)
 	_reach_pending = false
-	if not rpg:
+	if not rpg or _aloft != asked_aloft: # #1368: saiu do chão ou pousou no meio da pergunta: a resposta é de outra altura
 		return
 	if response.ok and response.body is Dictionary:
 		set_reach_hint(response.body.get("offers", []))
@@ -1992,7 +1994,11 @@ func note_power(power: Dictionary) -> void:
 	var up: bool = not (power.get("air", {}) as Dictionary).is_empty()
 	if up or _aloft or not (power.get("casts", []) as Array).is_empty():
 		note_power_use()
-	_aloft = up
+	if up != _aloft: # #1368: as mãos do chão não alcançam do ar, e quem pousa volta a alcançar: a dica velha sai e outra leitura vem já
+		_aloft = up
+		if rpg:
+			set_reach_hint([])
+		_refresh_relation_soon()
 
 
 func note_power_use() -> void:

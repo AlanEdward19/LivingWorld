@@ -44,8 +44,12 @@ aparência. São blocos comuns de cenário, lidos pelos mesmos leitores.
 - É fato na vida da pessoa: `ExtraordinaryAcquired` com a origem e quem viu, memória e emoção. Só sabe quem viu, acordado e
   por perto, ou quem ouviu contar.
 - Passa aos filhos só o poder que declara `Genetics`, e só se a origem é de nascença.
-- O que vem junto depende só do conjunto de poderes, nunca da ordem, e é refeito ao dar e ao tirar: quem corre rápido tem reflexo e
-  resistência à batida; quem gasta mais do que tem ganha uma reserva, maior se o poder for mais caro. A toda, uma parede ainda mata.
+- O que vem junto (`PowerCompany`) depende só do conjunto de poderes, nunca da ordem: quem corre rápido tem reflexo e resistência à
+  batida; quem gasta mais do que tem ganha uma reserva, maior se o poder for mais caro. A toda, uma parede ainda mata.
+- É refeito ao dar, tirar, perder por qualquer caminho (o objeto furtado) e chegar de outro universo. Só o que foi dado pede algo;
+  o que a pessoa já tinha, de nascença ou de objeto, ajuda e não muda. Tirar e dar de novo não enche a reserva.
+- Quem atravessa leva o poder dado, com o recorte dele na cápsula, também para o passado e para onde ninguém o conhece. O poder que
+  é das leis de um mundo fica nele, e a resposta da travessia diz qual ("o poder (…)").
 - Tudo é conferido antes de mudar o mundo, também a aparência. Quem cria personagem escolhe até 12 poderes, sem repetir.
 - Tirar no meio do uso segue a regra: sai da forma, cai do voo, e quem viajava a toda freia.
 - Um poder com defeito num pacote fica de fora da lista, com o motivo na tela (`skipped`); os outros seguem.

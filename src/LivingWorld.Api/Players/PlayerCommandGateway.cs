@@ -513,7 +513,8 @@ public sealed partial class PlayerCommandGateway(
     {
         lock (library.Gate)
             return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && host.Current.FindNpc(new NpcId(npcId)) is { } other
-                ? LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
+                ? !HandReach.Level(host.Current, me, other) ? "não ouve você dessa altura" // #1368
+                : LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
                 : null;
     }
 

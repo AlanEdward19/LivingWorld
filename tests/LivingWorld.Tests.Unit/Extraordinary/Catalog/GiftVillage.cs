@@ -31,9 +31,9 @@ internal sealed class GiftVillage
     public PlayerService Service { get; }
     public Npc Hero { get; }
 
-    public GiftVillage(int hours = 34)
+    public GiftVillage(int hours = 34, JsonObject? period = null)
     {
-        var loaded = ScenarioLoaderV2.LoadWorld(PackFixtures.Edit(DefaultPeriodSeeder.PayloadFor("vila-pequena"), root => root.Remove("Extraordinary")));
+        var loaded = ScenarioLoaderV2.LoadWorld(PackFixtures.Edit(period?.ToJsonString() ?? DefaultPeriodSeeder.PayloadFor("vila-pequena"), root => root.Remove("Extraordinary")));
         Assert.True(loaded.IsSuccess, loaded.Error);
         World = loaded.Value.World;
         Clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, Sink);
