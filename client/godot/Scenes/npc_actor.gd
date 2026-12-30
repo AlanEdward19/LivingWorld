@@ -54,6 +54,7 @@ static var world_share := 1.0
 const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const PersonSkin := preload("res://Scenes/people/person_skin.gd")
+var plain := false ## #1188: fica no boneco (o título, enquanto a placa ainda não preparou as pessoas)
 var skin: PersonSkin ## #1188: a pessoa nova desenhada sobre a pose de sempre (null: o boneco)
 var embodied := false ## o corpo novo está montado (`skin.fig`): só então `skin.waits` tem o que dizer
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
@@ -207,7 +208,7 @@ func setup(id: int, p_cell: Vector2i, p_action: int, labels, p_look: Dictionary 
 	_to = position
 	_build()
 	set_action(p_action, labels)
-	if PersonSkin.on:
+	if PersonSkin.on and not plain:
 		skin = PersonSkin.put_on(self, false)
 
 

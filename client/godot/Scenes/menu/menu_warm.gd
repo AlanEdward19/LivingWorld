@@ -7,6 +7,7 @@ const Surface := preload("res://Scenes/render/terrain_surface.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const Merge := preload("res://Scenes/render/building_mesh.gd")
 const BuildingRenderer := preload("res://Scenes/render/building_renderer.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Props := preload("res://Scenes/npc_props.gd")
 const SkyBackdrop := preload("res://Scenes/render/sky_backdrop.gd")
@@ -23,6 +24,7 @@ func _init(buildings: Node, ground: Node) -> void:
 	if not kept.is_empty():
 		return
 	_todo = [
+		_people,
 		func(): _show(Surface.material()),
 		func():
 			var water := Water.new()
@@ -40,6 +42,19 @@ func _init(buildings: Node, ground: Node) -> void:
 		func(): _keep(SkyBackdrop.new()),
 		func(): _keep(Front.plume(PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 0)]))),
 	]
+
+
+## #1188: o corpo novo, atrás da câmera: a placa começa a preparar o desenho dele enquanto o título está aberto, e ninguém espera.
+func _people() -> void:
+	if not PersonSkin.on:
+		return
+	var person := NpcActor.new()
+	add_child(person)
+	person.setup(-1, Vector2i.ZERO, 0, null)
+	person.apply_observable({"age": 30, "sex": "Female", "profession_id": 0})
+	person.position = Vector3(0, 0, 12)
+	PersonSkin.put_on(person)
+	person.skin.fig.mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Mais um tipo (um por quadro); false quando acabou.

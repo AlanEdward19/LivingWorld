@@ -3,6 +3,7 @@ extends Node3D
 ## figuras, que não são pessoas de mundo nenhum, seguindo as ruas de célula em célula; quem não acha rua anda entre as casas. O passeio
 ## sai do sorteio por célula (`Scenery.cell_hash`), sem `randf`: abrir o jogo de novo mostra a mesma tarde.
 
+const FirstDraw := preload("res://Scenes/render/first_draw.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
@@ -40,6 +41,9 @@ static func ground_of(place: Dictionary) -> Dictionary:
 	return out
 
 
+var _plain := FirstDraw.is_first() ## #1188: na primeira vez da máquina o título não para à espera da placa: a vila dele abre com os bonecos
+
+
 func _init(place: Dictionary) -> void:
 	name = "People"
 	_free = ground_of(place)
@@ -56,6 +60,7 @@ func add_one() -> bool:
 	if i >= mini(COUNT, _spots.size()):
 		return false
 	var actor := NpcActor.new()
+	actor.plain = _plain
 	add_child(actor)
 	actor.setup(5750 + i, _spots[i], -1, null)
 	actor.apply_observable({"age": [34, 9, 41, 27, 63, 22, 38, 11, 52][i % 9], "sex": "Female" if i % 2 == 0 else "Male", "profession_id": i})

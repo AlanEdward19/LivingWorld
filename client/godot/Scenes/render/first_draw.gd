@@ -21,9 +21,13 @@ static func key() -> String:
 	return out.sha256_text()
 
 
-static func text(at := path()) -> String:
+static func is_first(at := path()) -> bool:
 	var file := ConfigFile.new()
-	return TEXT if file.load(at) == OK and String(file.get_value("pessoas", "feito", "")) == key() else FIRST
+	return file.load(at) != OK or String(file.get_value("pessoas", "feito", "")) != key()
+
+
+static func text(at := path()) -> String:
+	return FIRST if is_first(at) else TEXT
 
 
 static func done(at := path()) -> void:

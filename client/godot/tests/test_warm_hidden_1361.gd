@@ -121,3 +121,16 @@ func test_a_stage_that_changes_does_not_hide_the_notice() -> void:
 	screen.set_notice("")
 	check(screen.stage_label.text == screen.STAGES[3], "e devolve a etapa")
 	screen.free()
+
+
+## #1188: na primeira vez da máquina o título não para com o menu à vista: a vila dele fica com os bonecos e o corpo novo se prepara fora da vista.
+func test_the_title_never_waits_for_the_new_body() -> void:
+	const MenuPeople := preload("res://Scenes/menu/menu_people.gd")
+	var village: Dictionary = preload("res://Scenes/menu/menu_village.gd").bundled()
+	for first in [true, false]:
+		var people := MenuPeople.new(village)
+		people._plain = first
+		tree.root.add_child(people)
+		check(people.add_one(), "há lugar para alguém")
+		check((people.walkers[0].actor.skin == null) == first, "primeira vez %s" % first)
+		people.free()
