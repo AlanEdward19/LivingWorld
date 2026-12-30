@@ -1420,7 +1420,7 @@ func thought_anchor() -> Vector3:
 
 ## As duas linhas do balão (ação e humor) no lugar de agora, para cima da cabeça: o humor embaixo, a ação sobre ele, as duas levantadas por `_hud_lift`.
 func _place_thought() -> void:
-	if _head == null:
+	if _body == null:
 		return
 	var at := thought_anchor()
 	var base := _hud_lift + THOUGHT_BASE_PX + (THOUGHT_LINE_PX if label_visible() else 0.0)
@@ -1442,9 +1442,13 @@ static func lift_for(at: Vector2, rects: Array, line_px: float) -> float:
 
 
 func _process(_delta: float) -> void:
+	if _body == null or (thought_text == "" and mood_text == ""):
+		set_process(false) # o motor liga o `_process` de todo ator novo: sem balão não há o que fazer por quadro
+		return
 	_place_thought() # a cabeça muda de lugar com a pose (#1410)
 	var camera := get_viewport().get_camera_3d()
-	var at := to_global(thought_anchor())
+	var line: Label3D = _mood_tag if _mood_tag != null else _thought
+	var at := to_global(line.position)
 	if camera == null or camera.is_position_behind(at):
 		return
 	var lift := lift_for(camera.unproject_position(at), hud_rects, THOUGHT_LINE_PX)
