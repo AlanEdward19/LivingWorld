@@ -3,8 +3,11 @@ extends RefCounted
 ##   gift:me · gift:mate · gift:mate,take   abre a janela pelo menu de quem joga, ou pela ficha de quem mora junto (ou da primeira pessoa à vista)
 ##   gift:pick,<id>[,<origem>]     põe o poder à vista · gift:send  confirma e imprime o que a janela disse
 ##   gift:new,<nome>               abre o editor e dá o nome · gift:keep  conclui · gift:close  fecha
+##   gift:hold,<ação> · gift:stop  segura a tecla que as preferências dão à ação (jump, descend, forward…); solta todas
+##   gift:fire,<id>,<nome>         usa o poder e guarda em LW_REEL_DIR um quadro a cada três, por dois segundos: o disparo dura menos que um passo
 ##   creatorpower:<id>[,<origem>]  na etapa Poderes do criador de personagem, escolhe (ou desfaz) o poder
 
+const PowerWire := preload("res://Scenes/power/power_wire.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 
 
@@ -58,12 +61,24 @@ static func run(app: Node, name: String, arg: String) -> void:
 			_press(PlayPrefs.code("run"), true)
 			await app.get_tree().create_timer(float(a[1]) if a.size() > 1 else 1.0).timeout
 			print("gift: correu %.0f m, a %.0f m/s" % [app.world_view.npc_nodes[hud.npc_id].global_position.distance_to(from), hud.run_mps])
+		"fire":
+			var use := func() -> void: print("gift: ", await PowerWire.game_use(app, a[1]))
+			use.call()
+			var shots: Array[Image] = []
+			for i in 120:
+				await RenderingServer.frame_post_draw
+				if i % 3 == 0:
+					shots.append(app.get_viewport().get_texture().get_image())
+			for i in shots.size():
+				shots[i].save_png(OS.get_environment("LW_REEL_DIR").path_join("%s-%02d.png" % [a[2], i]))
 		"where": # onde estão o corpo e a câmera
 			var body: Node3D = app.world_view.npc_nodes[app.player_hud.npc_id]
 			var cam: Camera3D = app.get_viewport().get_camera_3d()
 			print("gift: corpo %s visível=%s câmera %s frente %s na_tela=%s" % [body.global_position, body.is_visible_in_tree(), cam.global_position, -cam.global_basis.z, cam.is_position_in_frustum(body.global_position)])
+		"hold":
+			_press(PlayPrefs.code(a[1]), true)
 		"stop":
-			for action in ["forward", "run"]:
+			for action in ["forward", "run", "jump", "descend"]:
 				_press(PlayPrefs.code(action), false)
 		"close":
 			app.power_gift.close()
