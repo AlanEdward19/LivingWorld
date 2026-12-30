@@ -535,3 +535,27 @@ func test_a_body_with_a_missing_part_is_read_without_error() -> void:
 	check(Body._read.size() > 4, "e não para na peça que falta")
 	actor._legs.assign(legs)
 	scene.free_all()
+
+
+## Um lote sem malha ao entrar em cena é erro da placa a cada abertura do jogo; e o da poeira tem de ser igual ao da corrida, senão ela compila de novo.
+func test_every_batch_of_the_warm_up_enters_with_its_mesh() -> void:
+	var holder := Node3D.new()
+	tree.root.add_child(holder)
+	var entered := []
+	holder.child_entered_tree.connect(func(node: Node) -> void:
+		if node is MultiMeshInstance3D:
+			entered.append([node, node.multimesh != null and node.multimesh.mesh != null]))
+	for item in Warm.steps(holder):
+		item.call()
+	check(entered.size() >= 4, "os lotes da corrida: %d" % entered.size())
+	for one in entered:
+		check(one[1], "entra já com a malha: %s" % one[0].material_override.shader.resource_path)
+	var warm: Array = entered.filter(func(one): return one[0].material_override.shader == Trail.DEBRIS)
+	eq(warm.size(), 1, "a poeira aquece uma vez")
+	var run := Trail.new(null)
+	var a: MultiMeshInstance3D = warm[0][0]
+	var b: MultiMeshInstance3D = run._debris
+	eq([a.multimesh.transform_format, a.multimesh.use_custom_data, a.multimesh.use_colors, a.multimesh.instance_count, a.multimesh.mesh.get_class(), a.cast_shadow],
+		[b.multimesh.transform_format, b.multimesh.use_custom_data, b.multimesh.use_colors, b.multimesh.instance_count, b.multimesh.mesh.get_class(), b.cast_shadow], "na mesma forma em que a corrida desenha")
+	run.free()
+	holder.free()
