@@ -57,7 +57,7 @@ Esta é a lança de água daquele arquivo:
 Não precisa de arquivo para isto, e vale em qualquer mundo, mesmo num que nasceu sem poderes.
 
 1. Abra a ficha de alguém e escolha **Mais ▾**, **Dar poder…**. Quem joga acha o mesmo no menu da pessoa, em **Ganhar ou perder um poder…**.
-2. Escolha na lista. Ela junta os poderes de todos os pacotes e os que você criou, e diz o que cada um faz, custa e o que o enfraquece.
+2. Escolha na lista, agrupada por tipo, ou procure por palavras comuns, como "voar" e "correr". Ela junta os poderes de todos os pacotes e os que você criou, e diz o que cada um faz, custa e o que o enfraquece.
 3. Diga de onde ele veio: nascença, acidente, objeto, treino ou outro mundo. A pessoa se lembra disso, e quem estava perto pode ter visto.
 
 **Criar um poder novo…** abre o editor ali mesmo. Quem cria uma pessoa do zero também pode escolher poderes, numa etapa opcional.

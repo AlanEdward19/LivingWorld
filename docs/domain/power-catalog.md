@@ -12,7 +12,7 @@ jogador guardou no editor. A definição continua onde está; `scenarios/catalog
 |---|---|
 | `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source` |
 | `Origins` | as origens: se é de nascença, se quem está perto vê, e o que a pessoa sente |
-| `Reserves` | a reserva que vem junto quando o poder gasta mais do que a do corpo |
+| `Reserves` | o que vem junto: o corpo que aguenta um efeito (`Effect` acima de `Above`), e a reserva quando a energia dele não paga |
 | `Words` | cada token em português; `""` esconde o que não interessa a quem joga |
 | `Types` | os grupos da lista, em ordem, com nome e cor; o último recebe o que ninguém classificou |
 | `Sorts` | de cada efeito: o tipo, o desenho e as palavras de quem procura ("correr", "voar") |
@@ -23,7 +23,7 @@ Poder de pacote ou criado pelo jogador entra no grupo certo sozinho. A procura l
 
 ## Só com o teclado
 Setas na lista, Enter leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
-pontas. O foco não passa para o que está atrás. Conferido por teste automático, inclusive com botões de controle simulados; falta
+pontas, A confirma e B fecha. O foco não passa para o que está atrás. Conferido por teste automático, inclusive com botões de controle simulados; falta
 experimentar com um controle de verdade.
 
 ## O que o mundo recebe
@@ -44,8 +44,11 @@ aparência. São blocos comuns de cenário, lidos pelos mesmos leitores.
 - É fato na vida da pessoa: `ExtraordinaryAcquired` com a origem e quem viu, memória e emoção. Só sabe quem viu, acordado e
   por perto, ou quem ouviu contar.
 - Passa aos filhos só o poder que declara `Genetics`, e só se a origem é de nascença.
-- A reserva que veio junto sai com o último poder que precisava dela. A de quem corre traz também reflexo e resistência à batida: no pacote,
-  quem dá isso é outro poder da personagem. A toda, uma parede ainda mata.
+- O que vem junto depende só do conjunto de poderes, nunca da ordem, e é refeito ao dar e ao tirar: quem corre rápido tem reflexo e
+  resistência à batida; quem gasta mais do que tem ganha uma reserva, maior se o poder for mais caro. A toda, uma parede ainda mata.
+- Tudo é conferido antes de mudar o mundo, também a aparência. Quem cria personagem escolhe até 12 poderes, sem repetir.
+- Tirar no meio do uso segue a regra: sai da forma, cai do voo, e quem viajava a toda freia.
+- Um poder com defeito num pacote fica de fora da lista, com o motivo na tela (`skipped`); os outros seguem.
 
 ## Custo
 Num mundo sem poderes dados nada muda: nenhum campo novo é gravado, e o relógio faz uma pergunta por tique. Quando o
