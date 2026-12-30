@@ -239,6 +239,11 @@ func test_the_app_hides_crosshair_ring_prompt_and_asks_for_the_hold_then_restore
 	check(app.modal.active and not app.crosshair.visible and not app.player_frame.prompt.visible, "o guia esconde a mira e a dica do E")
 	app.player_frame.guide.visible = false
 	check(not app.modal.active and app.crosshair.visible, "fechou o guia: volta")
+
+	app.on_power_wheel(true) # #1361: a roda dos poderes não é popup, mas nada do mundo aparece por cima dela
+	eq([app.crosshair.visible, app.feedback.suppressed, app.NpcActor.labels_muted, app.world_view.building_labels.visible], [false, true, true, false], "a roda abriu")
+	app.on_power_wheel(false)
+	eq([app.crosshair.visible, app.feedback.suppressed, app.NpcActor.labels_muted, app.world_view.building_labels.visible], [true, false, false, true], "a roda fechou")
 	app.queue_free()
 
 

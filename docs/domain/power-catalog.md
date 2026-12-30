@@ -12,7 +12,7 @@ jogador guardou no editor. A definição continua onde está; `scenarios/catalog
 |---|---|
 | `Powers` | nome, frase e origens possíveis de cada poder; sem isso valem o id e o `Source` |
 | `Origins` | as origens: se é de nascença, se quem está perto vê, e o que a pessoa sente |
-| `Reserves` | o que vem junto: o corpo que aguenta um efeito (`Effect` acima de `Above`), e a reserva quando a energia dele não paga |
+| `Reserves` | o que vem junto: o corpo que aguenta um efeito (`Effect` acima de `Above`), o fôlego da corrida que não traz o seu, e a reserva quando a energia não paga |
 | `Words` | cada token em português; `""` esconde o que não interessa a quem joga |
 | `Types` | os grupos da lista, em ordem, com nome e cor; o último recebe o que ninguém classificou |
 | `Sorts` | de cada efeito: o tipo, o desenho e as palavras de quem procura ("correr", "voar") |
@@ -45,9 +45,10 @@ aparência. São blocos comuns de cenário, lidos pelos mesmos leitores.
   por perto, ou quem ouviu contar.
 - Passa aos filhos só o poder que declara `Genetics`, e só se a origem é de nascença.
 - O que vem junto (`PowerCompany`) depende só do conjunto de poderes, nunca da ordem: quem corre rápido tem reflexo e resistência à
-  batida; quem gasta mais do que tem ganha uma reserva, maior se o poder for mais caro. A toda, uma parede ainda mata.
+  batida, e o fôlego da corrida (`Breath`), que só ela gasta e que volta sozinho; quem gasta mais do que tem ganha uma reserva, maior se o poder for mais caro. A toda, uma parede ainda mata.
 - É refeito ao dar, tirar, perder por qualquer caminho (o objeto furtado) e chegar de outro universo. Só o que foi dado pede algo;
   o que a pessoa já tinha, de nascença ou de objeto, ajuda e não muda. Tirar e dar de novo não enche a reserva.
+- Num mundo salvo antes do fôlego, a corrida já dada continua a gastar a energia que gastava: o que o mundo define vence.
 - Quem atravessa leva o poder dado, com o recorte dele na cápsula, também para o passado e para onde ninguém o conhece. O poder que
   é das leis de um mundo fica nele, e a resposta da travessia diz qual ("o poder (…)").
 - Tudo é conferido antes de mudar o mundo, também a aparência. Quem cria personagem escolhe até 12 poderes, sem repetir.

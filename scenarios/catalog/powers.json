@@ -19,10 +19,10 @@
         }
       },
       {
-        "Effect": "movement.sprint",
+        "Effect": "movement.sprint", "Above": 20,
         "Power": {
-          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["attribute.reaction-speed:1.05"],
-          "Mode": "Passive", "Reliability": "Guaranteed", "Energy": {"Max": 600, "Regen": ["base:72000"], "MasteryScale": 1}
+          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["movement.sprint:5"],
+          "Mode": "Passive", "Reliability": "Guaranteed", "Breath": {"Max": 100, "SpendPerSecond": 5, "StillPerSecond": 6, "WalkPerSecond": 2}
         }
       },
       {
@@ -128,7 +128,8 @@
       {"Effect": "body.native", "Type": "corpo", "Icon": "strength", "Find": ["força", "forte", "gravidade"]}
     ],
     "Words": {
-      "movement.sprint/1": "corre a {0} m/s sem gastar energia",
+      "movement.sprint/1": "corre a {0} m/s",
+      "breath": "cansa, e o fôlego cai só com a corrida e volta sozinho",
       "movement.sprint/2": "corre a {0} m/s gastando {1} de energia por segundo",
       "movement.ascend": "voa até {0} m de altura, a {1} m/s",
       "movement.leap": "salta {0} m",

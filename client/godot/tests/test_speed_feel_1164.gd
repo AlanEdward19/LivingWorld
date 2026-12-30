@@ -179,6 +179,7 @@ func test_a_starving_runner_is_warned_breathes_hard_and_the_trail_fails() -> voi
 	for i in 90:
 		scene.run(Vector2.RIGHT, 24.0, 0.2)
 	check(scene.speed_feel.warning == null, "alimentado, nenhum aviso nem som nasce")
+	scene.player_hud.run_held = "hunger" # o motor manda sempre os dois
 	scene.player_hud.run_fed = 0.5
 	for i in 120:
 		scene.run(Vector2.LEFT, 24.0, 0.2)
@@ -190,9 +191,30 @@ func test_a_starving_runner_is_warned_breathes_hard_and_the_trail_fails() -> voi
 		scene.run(Vector2.RIGHT, 24.0, 0.2)
 	check(feel.warning.text.contains("desmaiar"), "perto do fim, o aviso é outro")
 	scene.player_hud.run_fed = 1.0
+	scene.player_hud.run_held = ""
 	for i in 160:
 		scene.run(Vector2.LEFT, 24.0, 0.2)
 	check(not feel.warning.visible, "comeu: o aviso some")
+	scene.free_all()
+
+
+## Saiu do frio: enquanto o aviso some ele diz o mesmo, e nunca uma causa que o motor não deu.
+func test_a_warning_never_changes_its_reason_while_it_fades() -> void:
+	var scene := _scene("")
+	for why in ["cold", "tired", "weakness", "breath", "energy", "hunger"]:
+		scene.player_hud.run_fed = 0.6
+		scene.player_hud.run_held = why
+		for i in 90:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		var said: String = scene.speed_feel.warning.text
+		eq(said, scene.speed_feel.warning_of(why, 0.6))
+		scene.player_hud.run_fed = 1.0
+		scene.player_hud.run_held = ""
+		for i in 160:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+			check(not scene.speed_feel.warning.visible or scene.speed_feel.warning.text == said, "%s virou: %s" % [why, scene.speed_feel.warning.text])
+		check(not scene.speed_feel.warning.visible, "%s: o aviso some" % why)
+	eq(scene.speed_feel.warning_of("", 0.6), "", "sem causa, sem texto")
 	scene.free_all()
 
 
@@ -243,7 +265,7 @@ func test_the_run_is_heard_where_it_happens_and_the_passer_changes_pitch() -> vo
 		if not Sound._made.is_empty():
 			break
 		await tree.process_frame
-	eq(Sound._made.size(), 3, "os sons são feitos aqui mesmo")
+	eq(Sound._made.size(), 5, "os sons são feitos aqui mesmo")
 	var ear := Vector3(0, 0, 3)
 	check(Sound.shift(Vector3(-20, 0, 0), Vector3(28, 0, 0), ear) > 1.05, "quem vem soa mais agudo")
 	check(Sound.shift(Vector3(20, 0, 0), Vector3(28, 0, 0), ear) < 0.95, "quem se afasta, mais grave")

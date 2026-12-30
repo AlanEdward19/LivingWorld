@@ -73,7 +73,7 @@ public static class PowerCatalog
             var sorts = data.SortsOf(power);
             entries.Add(new PowerCatalogEntry(
                 power.Id, label?.Name ?? power.Name ?? Title(power.Id), label?.Description ?? power.Source, kind, from, power.Mode == "Passive",
-                Lines(power.Effects), Lines(power.Costs), [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
+                Lines(power.Effects), [.. power.Breath is null ? [] : Lines(["breath"]), .. Lines(power.Costs)], [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
                 label?.Origins ?? [.. data.Origins.Select(o => o.Id)], rules?.PerPower?.GetValueOrDefault(power.Id) is { Penetrance: > 0 },
                 string.Join(", ", data.Along([power], [power]).Select(r => (string?)r["Name"])),
                 sorts.Count > 0 ? sorts[0].Type : PowerCatalogData.NoType, sorts.Count > 0 ? sorts[0].Icon : "", [.. sorts.SelectMany(s => s.Find).Distinct()])

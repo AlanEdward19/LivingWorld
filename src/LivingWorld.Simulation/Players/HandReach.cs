@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 
@@ -27,6 +28,12 @@ internal static class HandReach
         !world.Extraordinary.Enabled || PowerMobility.HeightM(world, a) == PowerMobility.HeightM(world, b)
         || PlayerCombat.MetersBetween(world, a, b) <= world.Players.StrikeReachM;
 
+    /// <summary>#1361: no ar, na parede ou no telhado, conversar vale com quem está ali ao lado, na mesma altura.</summary>
+    public static bool Speaks(WorldState world, Npc npc, long id) =>
+        world.FindNpc(new NpcId(id)) is { IsAlive: true } other && PlayerGround.SameLevel(npc, other) && Beside(PlayerGround.PoseOf(world, npc), PlayerGround.PoseOf(world, other)) && Touches(world, npc, other);
+
+    private static bool Beside(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y)) <= 1;
+
     /// <summary>Do corpo no ar à borda mais perto da célula, no chão.</summary>
     private static bool Touches(WorldState world, Npc npc, CellCoord cell)
     {
@@ -44,9 +51,10 @@ internal static class HandReach
         {
             bool self = AtHand(offer.Kind) || offer.Kind == LifeRequests.Kind && offer.Id == LifeRequests.Self;
             if (NeedsFeet(offer.Kind) || offer.Kind == LifeRequests.Kind && !self) continue;
-            var verbs = offer.Verbs.Where(v => PlayerBody.ForInteraction(offer.Kind, v) is null or ActionType.Travel or ActionType.UsePower).ToList();
-            if (verbs.Count == 0 || !self && offer.Kind != "person" && !Touches(world, npc, new CellCoord(offer.X, offer.Y))) continue; // a pessoa já veio medida
-            left.Add(offer with { Verbs = verbs, Uses = offer.Uses?.Where(u => verbs.Contains(u.Id)).ToList(), Social = null });
+            bool speaks = offer.Kind == "person" && Speaks(world, npc, offer.Id);
+            var verbs = offer.Verbs.Where(v => speaks && v == "talk" || PlayerBody.ForInteraction(offer.Kind, v) is null or ActionType.Travel or ActionType.UsePower).ToList();
+            if (verbs.Count == 0 && !(speaks && offer.Social is not null) || !self && offer.Kind != "person" && !Touches(world, npc, new CellCoord(offer.X, offer.Y))) continue; // a pessoa já veio medida
+            left.Add(offer with { Verbs = verbs, Uses = offer.Uses?.Where(u => verbs.Contains(u.Id)).ToList(), Social = speaks ? offer.Social : null });
         }
         return left;
     }

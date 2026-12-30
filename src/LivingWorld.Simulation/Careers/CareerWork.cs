@@ -119,7 +119,7 @@ public static class CareerWork
     /// <summary>#263: quanto depois da meia-noite a pessoa sai de casa para o turno: o começo menos a caminhada real (<see cref="CommuteMsOf"/>; #296: longe e com o carro da casa livre, a ida de carro) menos a folga do dado
     /// (<see cref="CareerRules.CommuteMarginMin"/>). No mundo de minuto a saída é neste minuto (evento agendado); no de hora em hora, na hora cheia de antes (como sempre foi).</summary>
     public static long LeaveOffsetMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId) =>
-        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - DailyCar.CommuteMs(world, npc, CommuteMsOf(world, npc, def, employerId)) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
+        Math.Max(0, level.StartHour * (long)WorldMillis.PerHour - DailyCar.CommuteMs(world, npc, HighSpeed.OnFootMs(world, npc, CommuteMsOf(world, npc, def, employerId))) - (CatalogOf(world)?.Rules.CommuteMarginMin ?? 0) * 60_000L);
 
     /// <summary>#263: o instante de sair para o turno do dia <paramref name="day"/>: no minuto (<see cref="LeaveOffsetMs"/>) quando o mundo anda de minuto; senão na hora cheia da janela.</summary>
     public static long LeaveMs(WorldState world, Npc npc, CareerDef def, CareerLevel level, long employerId, long day) =>
@@ -330,7 +330,7 @@ public static class CareerWork
         if (def.OnSite) return GoOnSite(world, npc); // #285: o posto é no bairro: o corpo vai a pé, não some
         long day = DayOf(world, nowMs);
         var (start, end) = Shift(world, level, day);
-        long walk = CommuteMsOf(world, npc, def, job.Employer), commute = DailyCar.CommuteMs(world, npc, walk);
+        long foot = CommuteMsOf(world, npc, def, job.Employer), walk = HighSpeed.OnFootMs(world, npc, foot), commute = DailyCar.CommuteMs(world, npc, walk); // #1397: quem corre por poder corre ao turno
         bool drives = commute < walk; // #296: longe, com o carro da casa
         if (!drives) commute = LivingWorld.Simulation.Objects.Making.Commute(world, npc, walk, end, nowMs); // #304: sem o carro, no veículo que a casa tem, ou a pé
         long arrive = Math.Max(start, nowMs + commute);
@@ -364,6 +364,7 @@ public static class CareerWork
         if (npc.IntentStatus == IntentStatus.Active && npc.CurrentIntent == ActionType.Socialize) { npc.InvalidateIntent(); world.InventionTally.IntentsDropped++; } // #288 (P1-d da #279): quem sai para o turno largou a ida atrás de companhia (o turno não passa pela decisão que a larga)
         npc.SetCurrentActionAtMs(ActionType.Work, nowMs);
         if (drives) DailyCar.Depart(world, ctx, npc, world.FindWorkplace(new WorkplaceId(job.Employer)), commute, job.ReturnMs, nowMs);
+        else if (commute == walk) HighSpeed.PayOnFoot(world, ctx, npc, foot, walk);
         ctx.ScheduleEventAtMs(job.ReturnMs, CareerSystem.SystemName, $"r|{npc.Id.Value}|{job.ReturnMs}");
         Notify(world, ledger, catalog, nowMs, npc, "departed", $"{npc.GivenName} saiu para o trabalho ({level.TitleFor(npc.Sex)}). Volta {Clock(world, job.ReturnMs)}.", 0, null);
         world.CareersChanged();

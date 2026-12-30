@@ -219,7 +219,7 @@ public static class KnowledgeMechanic
         return null;
     }
 
-    private static int EvidenceOf(in EpisodicMemory m) => m.Other == 0 && m.RehearsedTick > m.Tick ? 2 : 1;
+    private static int EvidenceOf(in EpisodicMemory m) => m.Other is 0 or Knowledge.Nobody && m.RehearsedTick > m.Tick ? 2 : 1;
 
     private static bool Joins(in EpisodicMemory seed, in EpisodicMemory other, KnowledgeKind kind, int pass) =>
         KnowledgeCatalog.Of(other.Kind) == kind && (pass == 0 ? other.Other == seed.Other : other.Place == seed.Place || pass == 2 && other.Place is null);

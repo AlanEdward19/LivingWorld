@@ -10,11 +10,11 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// salto e a dose seguem de onde estavam. Os eventos marcados antes da saída se perdem; a volta marca outros.</summary>
 internal static class PowerAbsence
 {
-    /// <summary>Já fora do mundo: a energia é acertada até aqui, com saldo zero, e a carga acaba (ninguém carrega fora do jogo).</summary>
+    /// <summary>Já fora do mundo: a energia e o fôlego são acertados até aqui, com saldo zero, e a carga acaba (ninguém carrega fora do jogo).</summary>
     internal static void Leave(WorldState world, Npc npc)
     {
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { Runtime: not null } carrier) return;
-        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } });
+        PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerBreath.Settled(world, carrier, PowerEnergy.Settled(world, carrier)) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } });
     }
 
     /// <summary>De volta ao mundo depois de <paramref name="awayMs"/>: tudo que tem hora anda esse tempo. O corpo que ficaria preso no que se ergueu
@@ -32,6 +32,7 @@ internal static class PowerAbsence
             Runtime = runtime with
             {
                 EnergyAtMs = runtime.EnergyMilli is null ? runtime.EnergyAtMs : now,
+                BreathAtMs = runtime.BreathMilli is null ? runtime.BreathAtMs : now,
                 FormSinceMs = runtime.FormId is null ? 0 : runtime.FormSinceMs + awayMs,
                 FormUntilMs = 0,
                 Timers = runtime.Timers?.Select(t => t with { ReadyAtMs = t.ReadyAtMs + awayMs }).ToList(),
@@ -48,12 +49,12 @@ internal static class PowerAbsence
         PowerForms.Reschedule(world, ctx, npc);
     }
 
-    /// <summary>#690: o portador como ele parte para outro universo: a energia acertada até aqui e a carga encerrada.</summary>
+    /// <summary>#690: o portador como ele parte para outro universo: a energia e o fôlego acertados até aqui e a carga encerrada.</summary>
     internal static ExtraordinaryCarrierState? Leaving(WorldState world, NpcId id) =>
         world.CarrierOf(id) is { Runtime: not null } carrier && world.Extraordinary.Enabled
-            ? carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } } : world.CarrierOf(id);
+            ? carrier with { Runtime = PowerBreath.Settled(world, carrier, PowerEnergy.Settled(world, carrier)) with { ChargeFromMs = null, Weakened = PowerWeakness.Paused(world, carrier) } } : world.CarrierOf(id);
 
-    /// <summary>#690: chegou <paramref name="awayMs"/> depois (ou antes) no calendário: recarga, energia e forma seguem com o que faltava delas. O que
+    /// <summary>#690: chegou <paramref name="awayMs"/> depois (ou antes) no calendário: recarga, energia, fôlego e forma seguem com o que faltava delas. O que
     /// era do lugar (o uso em curso, o corpo no ar, o que o enfraquecia, quem viu) ficou lá; o que a fraqueza com regra deixou no corpo vem (#1155).</summary>
     internal static void Arrive(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState carrier, long awayMs)
     {
@@ -67,6 +68,7 @@ internal static class PowerAbsence
             Runtime = runtime with
             {
                 EnergyAtMs = runtime.EnergyMilli is null ? runtime.EnergyAtMs : world.CurrentDate.TotalMilliseconds,
+                BreathAtMs = runtime.BreathMilli is null ? runtime.BreathAtMs : world.CurrentDate.TotalMilliseconds, // #1361: o calendário daqui não é o de lá
                 FormSinceMs = runtime.FormId is null ? 0 : runtime.FormSinceMs + awayMs,
                 FormUntilMs = 0,
                 ChargeFromMs = null,

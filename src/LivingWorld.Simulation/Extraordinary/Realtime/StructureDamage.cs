@@ -32,6 +32,13 @@ internal static class StructureDamage
         if (author is not null) Blame(world, ctx, author, building, pm);
     }
 
+    /// <summary>#1361: os vidros que alguém quebrou sem tocar no prédio: quem é dono paga o conserto, e quem viu quem foi pode apontar.</summary>
+    internal static void Shatter(WorldState world, TickContext ctx, Npc author, Building building, int pm, long? cause)
+    {
+        Hurt(world, ctx, building, pm, author.Id.Value, ImpactSystem.SystemName, cause);
+        Blame(world, ctx, author, building, pm);
+    }
+
     /// <summary>O dano que ninguém fez (#317: o vento).</summary>
     internal const long NoAuthor = 0;
 

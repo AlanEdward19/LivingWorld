@@ -16,7 +16,7 @@ Este conta a história de uma concha que escolhe alguém. A água obedece a essa
 2. Cole o arquivo completo que está no [guia dos mundos de poder](repo:docs/domain/hero-packs.md).
 3. Abra o jogo, escolha **Novo mundo** e marque o pacote no primeiro passo.
 4. Crie o mundo e entre em alguém da família mais antiga. A concha chega na primeira hora cheia, então acelere o tempo.
-5. Segure **X** e aperte um número para usar um poder.
+5. Segure **R** e aperte um número para escolher um poder; **R** sozinho usa o escolhido.
 
 ## Anatomia de um poder
 

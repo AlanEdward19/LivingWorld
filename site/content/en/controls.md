@@ -31,10 +31,10 @@ Some keys do one thing while you watch from above and another while you control 
 | Key | What it does |
 |---|---|
 | WASD, mouse | Walk and look |
-| Shift, Space | Run, jump |
+| Hold Shift, Space | Run, jump |
 | E | Use what you are aiming at; hold for all options |
-| Click or R | Strike |
-| Right button or F | Block |
+| Hold the right button | Raise your guard and block |
+| Click with your guard up | Strike; in a fight, just click someone who is in it |
 | Ctrl or Alt | Dodge |
 | I or Tab | Backpack |
 | J | Goals and diary |
@@ -55,9 +55,24 @@ These keys only work when the body you are in has a power.
 
 | Key | What it does |
 |---|---|
-| X + 1 to 8 | Use a power; X alone repeats the last one |
-| Hold H | Charge energy |
-| Hold N | Wheel of forms |
+| R | Use the selected power |
+| Hold R | Wheel with the powers and forms of this body; pick with the mouse or 1 to 8 |
+| Hold F | Concentrate energy, if the power has that |
+| Shift twice, holding the second | Super speed; the mouse wheel holds a slower pace |
 | Hold Space, hold Y | Climb and descend while flying |
+
+Under **Opções > Controles** you can set the time between the two taps, make running a toggle instead of a hold, and choose keys for striking and blocking.
+
+## On a gamepad
+
+| Button | What it does |
+|---|---|
+| Left stick, right stick | Walk, look |
+| L3; twice, holding the second | Run; super speed |
+| D-pad up and down | Super speed pace |
+| Left trigger, right trigger | Guard, strike |
+| RB; hold RB | Use the power; open the wheel |
+
+The rest of the game still needs a keyboard and mouse.
 
 If flashes bother you, turn on **Reduzir clarões** (reduce flashes) in the video options.

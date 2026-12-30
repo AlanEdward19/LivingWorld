@@ -53,6 +53,9 @@ var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
 var zoom_slider: HSlider ## #1376
+var tap_slider: HSlider ## #1361
+var tap_label: Label
+var toggle_check: CheckButton
 var zoom_label: Label
 var invert_check: CheckButton
 var subtitle_pick: OptionButton
@@ -251,6 +254,15 @@ func _build_controls(page: VBoxContainer) -> void:
 	_line(page, "Sensibilidade do zoom", zoom[2])
 	invert_check = _check(settings.invert_y, func(on: bool): settings.invert_y = on; _changed())
 	_line(page, "Inverter o eixo vertical", invert_check)
+	var tap := _slider(settings.tap_ms, PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX, func(v: float): settings.tap_ms = int(v); _changed())
+	tap_slider = tap[0]
+	tap_slider.step = 25
+	tap_slider.tooltip_text = "Quanto tempo o segundo toque de correr tem para virar supervelocidade"
+	tap_label = tap[1]
+	_line(page, "Dois toques: tempo", tap[2])
+	toggle_check = _check(settings.run_toggles, func(on: bool): settings.run_toggles = on; _changed())
+	toggle_check.tooltip_text = "Um toque liga a corrida e outro desliga, sem segurar; dois toques seguidos ligam a supervelocidade"
+	_line(page, "Correr sem segurar a tecla", toggle_check)
 	subtitle_pick = OptionButton.new()
 	for i in GameSettings.SUBTITLE_SCALES.size():
 		subtitle_pick.add_item("%s (%d%%)" % [SUBTITLE_NAMES[i], int(round(GameSettings.SUBTITLE_SCALES[i] * 100))])
@@ -357,6 +369,7 @@ func _refresh_labels() -> void:
 	sfx_label.text = "%d%%" % int(round(settings.sfx_volume * 100))
 	sensitivity_label.text = "%d%%" % int(round(settings.mouse_sensitivity * 100))
 	zoom_label.text = "%d%%" % int(round(settings.zoom_sensitivity * 100))
+	tap_label.text = "%d ms" % settings.tap_ms
 	resolution_pick.disabled = settings.fullscreen
 	resolution_note.visible = settings.fullscreen
 	subtitle_sample.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * settings.subtitle_scale)) # a base é a da conversa

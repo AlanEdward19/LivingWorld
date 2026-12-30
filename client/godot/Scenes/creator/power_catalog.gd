@@ -21,6 +21,7 @@ var types: Array = [] ## os grupos da lista, em ordem: {id, name, color}
 var may_give := false
 var has: Array = [] ## os ids dos poderes da pessoa consultada
 var error := ""
+var loading := false ## a primeira leitura ainda não voltou
 var showing: Callable = func(_power: Dictionary) -> bool: return true ## quais entram na lista
 var marked: Callable = func(_id: String) -> bool: return false ## os que levam ✓
 var action_of: Callable = func(_power: Dictionary) -> String: return "Escolher" ## o texto do botão
@@ -36,6 +37,7 @@ var left_out: Label ## o que um pacote trouxe com defeito e ficou de fora
 var heading: Label
 var preview: ScrollContainer
 var details: Label
+var retry: Button
 var origin_row: Control
 var origin_pick: OptionButton
 var origin_text: Label
@@ -93,6 +95,8 @@ func _init() -> void:
 	scroll.get_v_scroll_bar().changed.connect(func(): scroll.focus_mode = Control.FOCUS_ALL if _hidden_lines(scroll) > 1.0 else Control.FOCUS_NONE) # só para o que não cabe
 	details = Kit.text("", scroll, 16, Color(1, 1, 1, 0.9))
 	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	retry = Kit.button("Tentar de novo", right, func(): load_list(_read_for, _read_select))
+	retry.visible = false
 	origin_row = VBoxContainer.new()
 	right.add_child(origin_row)
 	Kit.text("De onde veio", origin_row, 15)
@@ -198,11 +202,20 @@ func _exit_tree() -> void:
 func load_list(npc: int = -1, select: String = "") -> void:
 	_asked += 1
 	var mine := _asked
+	_read_for = npc
+	_read_select = select
+	error = ""
+	loading = entries.is_empty()
+	if loading:
+		create_button.disabled = true
+		type_pick.visible = false
+		_show_details()
 	var response: Dictionary = await api.powers_to_give(npc)
 	if mine != _asked or not is_instance_valid(list):
 		return
 	var body: Dictionary = response.body if response.ok and response.body is Dictionary else {}
-	error = "" if response.ok else "Não deu para ler o catálogo de poderes (erro %d)." % int(response.status)
+	loading = false
+	error = "" if response.ok else "O jogo não respondeu, e o catálogo de poderes não foi lido." if int(response.status) == 0 else "Não deu para ler o catálogo de poderes (erro %d)." % int(response.status)
 	entries = body.get("powers", [])
 	origins = body.get("origins", [])
 	types = body.get("types", [])
@@ -338,7 +351,8 @@ func _show_details() -> void:
 	var p := power()
 	var none := p.is_empty()
 	heading.text = "" if none else String(p.name)
-	details.text = (error if error != "" else "Nenhum poder com essas palavras." if search.text != "" else "Nenhum poder aqui.") if none else describe(p)
+	details.text = ("Carregando os poderes…" if loading else error if error != "" else "Nenhum poder com essas palavras." if search.text != "" else "Nenhum poder aqui.") if none else describe(p)
+	retry.visible = error != ""
 	action.visible = not none
 	origin_row.visible = not none and with_origin
 	if none:
@@ -418,6 +432,8 @@ func _keep(powers: Array) -> void:
 
 
 var _npc := -1
+var _read_for := -1 ## o que a última leitura pediu, para tentar de novo
+var _read_select := ""
 
 
 ## Lê de novo para a pessoa `npc` (a criação de um poder volta a ela).

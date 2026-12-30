@@ -309,14 +309,17 @@ public static class Visits
         npc.SetCurrentActionAtMs(ActionType.Idle, now);
         npc.MoveTo(door.Doorstep, ctx.CurrentTick);
         Hold(npc, state, now);
-        Schedule(ctx, npc, state, now + HopMs(world));
+        Schedule(ctx, npc, state, now + HighSpeed.FirstHopMs(world, npc, HopMs(world)));
         world.CareersChanged();
     }
 
     private static long HopMs(WorldState world) => Math.Max(200, (long)(Math.Max(0.1, world.Players.CellM) / Math.Max(0.3, world.Players.WalkMps) * 1000));
 
-    private static void Hold(Npc npc, VisitState state, long now) =>
-        npc.SetBodyTask(new BodyTask(Action, state.StartedMs, Math.Max(state.UntilMs, now + 60 * SecondMs)) { Use = state.Stage, Partner = state.Host, Building = state.Building, LastMs = now });
+    private static void Hold(Npc npc, VisitState state, long now, int? cmps = null, CellCoord goal = default)
+    {
+        var task = new BodyTask(Action, state.StartedMs, Math.Max(state.UntilMs, now + 60 * SecondMs)) { Use = state.Stage, Partner = state.Host, Building = state.Building, LastMs = now };
+        npc.SetBodyTask(cmps is null ? task : task with { Cmps = cmps, Boom = npc.BodyTask?.Boom, CellX = goal.X, CellY = goal.Y });
+    }
 
     private static void Schedule(TickContext ctx, Npc npc, VisitState state, long atMs) =>
         ctx.ScheduleEventAtMs(atMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{state.Seq}|v");
@@ -342,7 +345,9 @@ public static class Visits
         {
             case "walk":
                 if (world.FindBuilding(new BuildingId(state.Building)) is not { } target || PlayerGround.DoorOf(target) is not { } door) { Finish(world, ctx, npc, state); return; }
-                if (!Hop(world, ctx, npc, door.Doorstep, state.UntilMs)) { state.UntilMs = now; Hold(npc, state, now); Schedule(ctx, npc, state, now + HopMs(world)); return; }
+                var gone = HighSpeed.Hop(world, ctx, npc, door.Doorstep, state.UntilMs, HopMs(world));
+                if (!npc.IsAlive) { Forget(world, state); return; } // #1397: caiu correndo
+                if (!gone.Arrived) { state.UntilMs = now; Hold(npc, state, now, gone.Cmps, door.Doorstep); Schedule(ctx, npc, state, now + gone.NextMs); return; }
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
             case "ring":
@@ -367,25 +372,15 @@ public static class Visits
                 Leave(world, ctx, npc, state, rules); // #286: a estada acabou, ou quem recebeu saiu (o turno, a rua) ou foi dormir: a visita se despede e vai embora
                 return;
             default: // leave
-                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back || Hop(world, ctx, npc, back.Doorstep, state.UntilMs)) { Finish(world, ctx, npc, state); return; }
+                if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back) { Finish(world, ctx, npc, state); return; }
+                var hopped = HighSpeed.Hop(world, ctx, npc, back.Doorstep, state.UntilMs, HopMs(world));
+                if (!npc.IsAlive) { Forget(world, state); return; }
+                if (hopped.Arrived) { Finish(world, ctx, npc, state); return; }
                 state.UntilMs = now;
-                Hold(npc, state, now);
-                Schedule(ctx, npc, state, now + HopMs(world));
+                Hold(npc, state, now, hopped.Cmps, back.Doorstep);
+                Schedule(ctx, npc, state, now + hopped.NextMs);
                 return;
         }
-    }
-
-    /// <summary>O trecho da rota do chão até <paramref name="goal"/> que cabe no tempo desde o último passo (<paramref name="sinceMs"/>), uma célula a cada <see cref="HopMs"/>, ao menos uma;
-    /// sem rota, chega (nunca fica preso). Verdadeiro ao chegar. #302: o passo acelerado (5 min) dava uma célula por passo: a visita de doze células levava uma hora de caminhada.</summary>
-    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal, long sinceMs)
-    {
-        var here = npc.CurrentLocation;
-        if (here == goal) return true;
-        var route = PlayerWalk.Route(world, npc, 0, here, goal, c => PlayerGround.At(world, c));
-        if (route is not { Count: > 0 }) { npc.MoveTo(goal, ctx.CurrentTick); return true; }
-        long cells = Math.Clamp((world.CurrentDate.TotalMilliseconds - sinceMs) / HopMs(world), 1, route.Count);
-        npc.MoveTo(route[(int)cells - 1], ctx.CurrentTick);
-        return cells == route.Count;
     }
 
     private static void Arrived(WorldState world, TickContext ctx, Npc npc, VisitState state, VisitRules rules, (CellCoord Door, CellCoord Doorstep) door)
@@ -572,7 +567,7 @@ public static class Visits
         NextPhase(world, ctx, npc, state, "leave", now);
         state.Asker = null;
         Hold(npc, state, now);
-        Schedule(ctx, npc, state, now + HopMs(world));
+        Schedule(ctx, npc, state, now + HighSpeed.FirstHopMs(world, npc, HopMs(world)));
         return true;
     }
 
@@ -589,7 +584,7 @@ public static class Visits
         NextPhase(world, ctx, npc, state, "leave", now);
         state.Asker = null;
         Hold(npc, state, now);
-        Schedule(ctx, npc, state, now + HopMs(world));
+        Schedule(ctx, npc, state, now + HighSpeed.FirstHopMs(world, npc, HopMs(world)));
         if (wasInside && host?.Household is { } hid && world.FindHousehold(hid) is { } home && PlayerHost(world, home, rules) is { } listener)
             Notify(world, listener, NoticeKind, Text(rules, "left", npc, listener, "{actor} foi embora"), null);
     }

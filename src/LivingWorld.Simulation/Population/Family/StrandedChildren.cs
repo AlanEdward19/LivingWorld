@@ -64,6 +64,11 @@ public static class StrandedChildren
     internal static bool Fall(WorldState world, TickContext ctx, Npc dying)
     {
         if (dying.Arms is not { } arms) return false;
+        if (arms.Lifted)
+        {
+            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, dying, ctx, lost: true); // #1361
+            return false;
+        }
         var small = new List<Npc>(arms.Children.Count);
         foreach (long id in arms.Children)
             if (world.FindNpc(new NpcId(id)) is { IsAlive: true } child && child.CarriedBy == dying.Id.Value && child.CurrentLocation == dying.CurrentLocation) small.Add(child);

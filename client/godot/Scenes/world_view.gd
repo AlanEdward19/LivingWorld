@@ -359,6 +359,11 @@ func ground_at(point: Vector3) -> float:
 	return terrain.height_at(point)
 
 
+## #1361: o ponto está sobre o rio ou o lago desenhado?
+func over_water(point: Vector3) -> bool:
+	return terrain.under_water(Grid.to_cell(point))
+
+
 ## #611: o terreno monta em segundo plano: quando entra, a trilha que cruza a água dele some sob ela e a margem se acerta às ruas.
 func _on_terrain() -> void:
 	if ground.crosses_water():

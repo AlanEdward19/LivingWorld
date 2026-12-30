@@ -25,6 +25,7 @@ const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
+const CarriedPeople := preload("res://Scenes/carried_people.gd") ## #1361: quem vai nos braços de alguém
 const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
@@ -296,6 +297,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if mine != _starts:
 		return
 	LooseWire.attach(self) # #1192
+	CarriedPeople.attach(self) # #1361
 	SpeedFeel.attach(self) # #1164
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
 	CavePlaces.use(relief_view)
@@ -1857,6 +1859,24 @@ func _on_player_menu(open: bool) -> void:
 			node._refresh_label()
 
 
+## #1361: com a roda dos poderes aberta, a mira, os nomes e os números do mundo saem de baixo dela.
+func on_power_wheel(open: bool) -> void:
+	var popup: bool = modal != null and modal.active
+	if crosshair != null:
+		crosshair.visible = rig.mode != rig.ISO and not popup and not open
+	if feedback != null:
+		feedback.suppressed = popup or open
+	if not is_instance_valid(world_view):
+		return
+	NpcActor.labels_muted = open or player_hud.popup_open()
+	for node in world_view.npc_nodes.values():
+		if is_instance_valid(node):
+			node._refresh_label()
+			node._refresh_thought()
+	if reading.labels_on:
+		world_view.building_labels.set_names(not open)
+
+
 var _predicted_from := Vector2i.ZERO ## a célula de antes do passo previsto (a recusa volta para ela)
 
 
@@ -1914,7 +1934,7 @@ func aim_point() -> Vector2:
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
-	"tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
+	"lift": "lift", "putdown": "putdown", "letlift": "talk", "getdown": "talk", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo
@@ -2492,7 +2512,7 @@ var help_label: Label ## AD-197p: rodapé de atalhos (espectador ou jogador)
 
 
 ## #267: o clique encarnado é "ir até / interagir" com o que está sob a mira (pessoa, móvel ou prédio), como o Sims: a roda daquele alvo abre se ele está ao alcance, senão o corpo
-## anda até lá pela rota do motor. O golpe é Shift+clique ou R.
+## anda até lá pela rota do motor. O golpe é guarda + clique (`Shortcuts.click`).
 func click_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
 	if hit.is_empty():
@@ -2511,7 +2531,7 @@ func click_at(screen_position: Vector2) -> void:
 	await player_hud.click_target(hit, label)
 
 
-## AD-197d: golpe no NPC sob a mira (Shift+clique ou R); o motor valida o alcance.
+## AD-197d: golpe no NPC sob a mira (a tecla de golpe das Opções); o motor valida o alcance.
 func strike_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON:

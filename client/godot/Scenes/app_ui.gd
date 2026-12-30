@@ -332,6 +332,8 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.labels = app.labels
 	app.player_hud.player_id = app.player_id if app.player_id != "" else PlayerProfile.load_or_create()
 	app.player_hud.session_enabled = true
+	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
+	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
@@ -821,6 +823,7 @@ static func build_scene(app) -> void:
 	app.rig.city_at = func(point: Vector3) -> String: return app.world_view.city_at(point)
 	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
+	app.rig.pace_wheel = func(clicks: int) -> bool: return app.player_hud != null and app.player_hud.hold_pace(clicks) # #1361
 	app.rig.scope_requested.connect(func(kind: String, ref_id: String): app.enter_scope(kind, ref_id))
 	app.add_child(app.rig)
 	app.rig.camera.current = true

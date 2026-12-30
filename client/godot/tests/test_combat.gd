@@ -180,7 +180,7 @@ func test_block_shows_the_guard_and_the_cooldown_in_the_frame() -> void:
 	hud.queue_free()
 
 
-func test_keys_block_with_right_button_or_f_and_dodge_with_ctrl_or_double_tap() -> void:
+func test_guard_with_right_button_and_dodge_with_ctrl_or_double_tap() -> void:
 	var transport := _transport()
 	transport.on("POST /players/p-1/block", {"status": 200, "body": _pose(CALM)})
 	transport.on("POST /players/p-1/dodge", {"status": 200, "body": _pose(CALM)})
@@ -198,10 +198,7 @@ func test_keys_block_with_right_button_or_f_and_dodge_with_ctrl_or_double_tap() 
 	var f := InputEventKey.new()
 	f.keycode = KEY_F
 	f.pressed = true
-	hud.combat_input(f)
-	eq(hud._block_held, true, "F segura a guarda")
-	f.pressed = false
-	hud.combat_input(f)
+	eq([hud.combat_input(f), hud._block_held], [false, false], "F não é mais da guarda")
 	await hud.get_tree().process_frame
 	check(transport.calls.count("POST /players/p-1/block") >= 1, "o bloqueio foi ao motor (%s)" % str(transport.calls))
 	var ctrl := InputEventKey.new()
@@ -331,4 +328,4 @@ func test_projection_parses_the_optional_combat_field_and_the_reach_ring_follows
 
 func test_the_hint_line_tells_how_to_block_and_dodge() -> void:
 	check("bloquear" in PlayerFrame.COMBAT_HINTS and "esquivar" in PlayerFrame.COMBAT_HINTS, "a dica diz como defender")
-	check("R golpe" in PlayerFrame.COMBAT_HINTS and "Clique ir até" in PlayerFrame.HINTS, "a dica do golpe (R) e do clique (ir até) estão na tela") # #267: o clique vai até; o golpe é R (#543: só numa briga)
+	check("Guarda + clique golpe" in PlayerFrame.COMBAT_HINTS and "Clique ir até" in PlayerFrame.HINTS, "a dica do golpe e do clique (ir até) estão na tela") # #267: o clique vai até; o golpe é R (#543: só numa briga)

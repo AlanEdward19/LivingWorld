@@ -81,7 +81,7 @@ public class PowerCompanyTests
         var a = PowerArena.Of(3, PowerArena.Power("casca", "\"attribute.reaction-speed:6\", \"combat.resist:all:55\"", "Passive"), "casca");
         Give(a, a.Hero, Speed);
         Assert.DoesNotContain("corpo-de-corredor", a.State.PowerIds);
-        Assert.Contains("folego-de-corredor", a.State.PowerIds);
+        Assert.NotNull(PowerBreath.Share(a.World, a.Hero)); // #1361: a corrida traz o próprio fôlego, sem reserva de energia
     }
 
     // --- perder sem ninguém tirar ---

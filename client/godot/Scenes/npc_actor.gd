@@ -102,6 +102,30 @@ var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN:
 	set(value):
 		ground_probe = value
 		_has_probe = value.is_valid()
+## Corre agora por cima da água?
+func skims() -> bool:
+	return _skimmed.is_valid()
+
+
+## #1361: quem corre por cima da água pisa na superfície dela, não no leito.
+func skim(on: bool) -> void:
+	if on == _skimmed.is_valid():
+		return
+	if not on:
+		ground_probe = _skimmed
+		_skimmed = Callable()
+		return
+	if not _has_probe:
+		return
+	_skimmed = ground_probe
+	var bed := _skimmed
+	ground_probe = func(point: Vector3) -> float:
+		var y: float = bed.call(point)
+		return y if is_nan(y) else maxf(y, WATER_Y + (Grid.lift_at(point.x, point.z) if Grid.hilly() else 0.0))
+
+
+const WATER_Y := -0.05 ## a altura da água desenhada (`water_renderer.gd`, LEVEL)
+var _skimmed := Callable() ## a sonda de antes, enquanto ele corre sobre a água
 var _has_probe := false ## #612: há sonda (guardado na troca: a multidão não pergunta à Callable a cada quadro)
 var probe_now := false ## #612: `probing()` deste quadro e o chão plano (`ground_flat()`), uma conta por pose: o rig lê daqui
 var flat_now := true
@@ -757,7 +781,21 @@ func hat_for(trade_hat: String) -> String:
 
 ## De pijama ou deitado numa cama (#1249), sem chapéu.
 func _wears_hat() -> bool:
-	return String(worn.get("kind", "")) != "sleep" and not _abed
+	return String(worn.get("kind", "")) != "sleep" and not _abed and not _hat_gone
+
+
+var _hat_gone := false ## #1361: o vento da passagem o levou, até a pessoa o pegar de volta
+var noticed_at := -1.0 ## #1361: o instante (ms de mundo) da última reação que o motor projetou
+
+
+func hat_away(gone: bool) -> void:
+	if _hat_gone == gone:
+		return
+	_hat_gone = gone
+	if _hat != null:
+		_hat.visible = _wears_hat()
+	_fit_hair()
+	_pose_due = true
 
 
 func _set_hat(kind: String) -> void:
@@ -2312,6 +2350,17 @@ func _bounce(wave: float, height: float) -> float:
 var gaze_at := Vector3.INF ## #1320: o ponto que os olhos acompanham (`render/gaze.gd`); INF = ninguém
 var _gaze := Vector2.ZERO ## a volta (x) e a inclinação (y) da cabeça agora
 const NECK := Vector2(1.0, 0.35)
+var _glance_until := -1.0 ## #1361: até quando ele acompanha o que passou, antes de voltar a olhar quem está perto
+
+
+## #1361: vira a cabeça para um ponto por `seconds`.
+func glance(at: Vector3, seconds: float) -> void:
+	gaze_at = at
+	_glance_until = _clock + seconds
+
+
+func glancing() -> bool:
+	return _clock < _glance_until
 
 
 ## #1320: a cabeça acompanha `gaze_at` por cima da pose parada ou da caminhada, dentro do que o pescoço alcança.
@@ -2451,7 +2500,8 @@ func play_jump(air_s: float) -> void:
 
 ## #224: gesto curto por cima da pose (o verbo que o motor aceitou: pegar, dar, beber, comer, empurrar a porta, subir, conversar,
 ## trabalhar). Toca igual em 1ª e 3ª pessoa; em 1ª as mãos sobem para dentro do quadro.
-const GESTURES := ["reach", "give", "drink", "eat", "push", "climb", "talk", "work", "rest", "call", "chop", "hug", "kiss", "laugh", "argue", "plead"]
+const GESTURES := ["reach", "give", "drink", "eat", "push", "climb", "talk", "work", "rest", "call", "chop", "hug", "kiss", "laugh", "argue", "plead", "lift", "putdown"]
+var carries := false ## #1361: leva alguém nos braços (`carried_people.gd`)
 var _gesture := ""
 var _gesture_from := -1.0
 var _gesture_len := 0.0
@@ -2572,6 +2622,14 @@ func _apply_gesture(amplitude: float = -1.0) -> void:
 			_arms[1].rotation.z = -0.35 * k
 			_head.rotation.x = 0.38 * k
 			_body.rotation.x = 0.1 * k
+		"lift", "putdown": # #1361: abaixa-se, passa os braços por baixo da pessoa e se ergue com ela; pousar é o contrário
+			var low := (1.0 - smoothstep(0.35, 0.85, t) if _gesture == "lift" else smoothstep(0.1, 0.6, t)) * k
+			_body.rotation.x = 0.6 * low - 0.06 * (k - low)
+			_body.position.y = -0.1 * low
+			_head.rotation.x = 0.2 * k
+			for i in 2:
+				_arms[i].rotation.x = lerpf(-1.15, -0.9, low) * k
+				_legs[i].rotation.x = 0.45 * low
 		"call": # #234: pedir ajuda: os dois braços para o alto, acenando
 			_arms[0].rotation.x = -2.8 * k
 			_arms[1].rotation.x = -2.9 * k
@@ -2847,6 +2905,13 @@ func _animate(dt: float) -> void:
 			_rig.gesture(self)
 		else:
 			_apply_gesture()
+	elif carries: # #1361: o peso no colo: o corpo para trás e os dois braços por baixo
+		_body.rotation.x -= 0.06
+		if rig_on:
+			_rig.cradle()
+		else:
+			for i in 2:
+				_arms[i].rotation.x = -1.15
 	if _jump_from >= 0.0 and _clock < _jump_from + _jump_air: # por cima da pose: o pulo
 		var t := (_clock - _jump_from) / _jump_air
 		var lift := 4.0 * JUMP_HEIGHT * t * (1.0 - t)

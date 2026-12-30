@@ -247,6 +247,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             PowerForms.Leave(world, ctx, npc, "poder"); // #1368: o corpo volta ao tamanho dele antes de perder quem o explicava
             existing = world.CarrierOf(npcId)!;
         }
+        PowerBreath.Settle(world, npc); // #1361: sem o poder não há mais como fazer a conta do fôlego
+        existing = world.CarrierOf(npcId)!;
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = null;
         if (ids.Count == 0 && !(falls && existing.Runtime?.Air is not null)) Cease(world, ctx, npc);

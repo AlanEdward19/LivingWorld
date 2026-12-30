@@ -24,8 +24,10 @@ const TONES: Array[String] = ["skin_tone", "hair_tone", "top_tone", "pants_tone"
 const ECHO_S := 0.42
 const POINTS := 48
 const STEP_U := 0.55
+const FOAM_U := 0.45
 const DEBRIS_S := 1.8
 const SKID_S := 4.0
+const BOOM_SIZE := 9.0 ## o anel de quem passa do som: abre bem mais que o de um degrau
 const BURST_S := 0.3 ## segundos de quem olha, não do mundo: com ele quase parado, o anel taparia o chão
 const BOLTS := 8
 const SMOOTH := 14.0
@@ -37,6 +39,7 @@ const LIGHT_S := 1.0 / 30.0 ## s: a força das luzes muda a este passo; o lugar 
 var look: Look
 var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
 var lines := 1.0 ## a opção das linhas de velocidade
+const SEEN := 0.12 ## #1396: a luz mais fraca que isto o dia esconde, e ela custava 0,14 ms por quadro acesa: nem acende
 var shadowing := false ## o corpo está inteiro à vista (quem joga, ou quem o acompanha com os olhos): só as imagens e as fitas
 var fed := 1.0 ## 0..1: com fome o rastro e as descargas falham
 var mps := 0.0
@@ -86,6 +89,7 @@ var _shapes: Node3D
 var sound: Sound
 var _skin: ShaderMaterial
 var _debris_until := -1.0
+var _wet := false ## corre sobre a água: em vez de poeira, espuma e respingo
 static var _strip: ArrayMesh
 static var _ring: ArrayMesh
 
@@ -109,6 +113,9 @@ func _ready() -> void: # o motor liga o `_process` sozinho ao entrar na árvore:
 
 ## Quem corria parou, ou saiu de cena: o que ficou no ar e no chão se apaga sozinho, e o nó some.
 func let_go() -> void:
+	if _wet and is_instance_valid(_actor):
+		_actor.skim(false)
+	_wet = false
 	_actor = null
 	_loose = true
 	sound.hush()
@@ -147,6 +154,10 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 		_last = at
 		_walked += flat.length()
 		step = look.step_at(mps) if on else maxf(0.0, step - dt * 6.0)
+		var wet: bool = (on or braking > 0.0) and world != null and world.has_method("over_water") and world.over_water(at)
+		if wet != _wet:
+			_wet = wet
+			_actor.skim(wet)
 		if on or braking > 0.0:
 			_mark(at, braking)
 			_steps(at)
@@ -179,9 +190,12 @@ func _mark(at: Vector3, braking: float) -> void:
 		if _points.size() > POINTS - 1:
 			_drop_point()
 		_spots_new = true
-		_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
-		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), braking)
-		_slot = (_slot + 1) % POINTS
+		if _wet and _points.size() > 1 and _ways[_slot - 1].w < 0.0: # a toda, um quadro anda metros: a espuma não pode ter buracos
+			var last := Vector3(_points[-2].x, at.y, _points[-2].z)
+			var gaps := mini(int(last.distance_to(at) / FOAM_U), 8)
+			for i in range(1, gaps + 1):
+				_lay(last.lerp(at, float(i) / (gaps + 1)), -1.0)
+		_lay(at, -1.0 if _wet else braking)
 		_debris_until = _clock + DEBRIS_S
 	if not _poses.is_empty() and step >= 1.6 and _walked - _echo_from > lerpf(1.5, 2.3, clampf(step - 2.0, 0.0, 1.0)):
 		_echo_from = _walked
@@ -189,6 +203,12 @@ func _mark(at: Vector3, braking: float) -> void:
 		_echoes.append({"at": _where(), "born": _clock, "pose": _next_pose})
 		if _echoes.size() > ECHOES:
 			_echoes.pop_front()
+
+
+func _lay(at: Vector3, kind: float) -> void:
+	_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
+	_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), kind)
+	_slot = (_slot + 1) % POINTS
 
 
 func _where() -> Transform3D:
@@ -202,10 +222,13 @@ func _steps(at: Vector3) -> void:
 		_burst_age = 0.0
 		_burst.position = at
 		_burst.rotation.y = atan2(_way.x, _way.z)
-		_burst.material_override.set_shader_parameter("size", 1.5 + 0.7 * now)
+		_burst.material_override.set_shader_parameter("size", BOOM_SIZE if now >= 4 else 1.5 + 0.7 * now)
 		_burst.material_override.set_shader_parameter("power", (0.45 if calm else 0.8) * (0.7 + 0.15 * now))
 		_burst_step = now
-		sound.burst(now)
+		if now >= 4:
+			sound.boom()
+		else:
+			sound.burst(now)
 	elif step < _burst_step - 0.3:
 		_burst_step = now
 
@@ -429,6 +452,7 @@ func _draw_light(on: bool, watched: float) -> void:
 	if _light_s >= LIGHT_S:
 		var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.03 if shadowing else 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
 		var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
+		want = want if want >= SEEN else 0.0
 		var now := lerpf(_lamp.light_energy, want, 1.0 - exp(-26.0 * _light_s))
 		_light_s = 0.0
 		if now != _lamp.light_energy:
@@ -440,6 +464,7 @@ func _draw_light(on: bool, watched: float) -> void:
 			var half := _points.size() / 2
 			var back := _points[half]
 			left = look.light * 0.6 * clampf(1.0 - (_clock - back.w) / look.lasts, 0.0, 1.0) * _marks[half].x * dim
+			left = left if look.light * dim >= SEEN else 0.0
 			if left > 0.02:
 				_after.position = Vector3(back.x, back.y + 0.6, back.z)
 		if left != _after.light_energy:
@@ -501,7 +526,7 @@ func _build() -> void:
 	_burst.material_override = ShaderMaterial.new()
 	_burst.material_override.shader = BURST
 	_burst.material_override.set_shader_parameter("main_color", look.colors[0])
-	_burst.custom_aabb = AABB(Vector3.ONE * -5.0, Vector3.ONE * 10.0)
+	_burst.custom_aabb = AABB(Vector3.ONE * -BOOM_SIZE, Vector3.ONE * BOOM_SIZE * 2.0)
 	for node in [_wake, _debris, _burst]:
 		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visible = false

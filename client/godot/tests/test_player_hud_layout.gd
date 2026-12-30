@@ -297,7 +297,7 @@ func test_the_key_strip_says_only_what_works_now() -> void:
 	var home := PlayerFrame.hint_text(5, false, true)
 	check("0–5 tempo" in home and "B comprar" in home and "V paredes" in home, "em casa e com o tempo do motor: %s" % home)
 	var fight := PlayerFrame.hint_text(0, true, false)
-	check("R golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
+	check("Guarda + clique golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
 	eq(PlayerFrame.wheel_title(1), "O que fazer\n1 escolhe · Esc fecha", "uma linha na roda: '1 escolhe', não '1–1'")
 	eq(PlayerFrame.wheel_title(8), "O que fazer\n1–8 escolhe · Esc fecha")
 	eq(PlayerFrame.queue_text([{"label": "Beber água"}]), "Fila: 1 Beber água\n(Shift+1 tira da fila)", "fila de um: 'Shift+1', não 'Shift+1–1'")

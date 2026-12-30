@@ -66,6 +66,10 @@ var zoom_sensitivity := 1.0 ## #1376: o passo do zoom, da rua ao espaço
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
 var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
+const KEYS_VERSION := 2 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse
+var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
+var run_toggles := false ## #1361: alternar a corrida em vez de segurar
+var keys_changed := false ## #1361: quem já jogava com as teclas de antes ainda não foi avisado
 var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando a escolha muda (o volume não mexe na janela)
 var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
 
@@ -114,6 +118,9 @@ static func load_from(p_path: String = ""):
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
 	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	settings.tap_ms = clampi(int(file.get_value("controls", "tap_ms", PlayPrefs.TAP_MS)), PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX)
+	settings.run_toggles = bool(file.get_value("controls", "run_toggles", false))
+	settings.keys_changed = settings.has_played and int(file.get_value("controls", "keys_version", 1)) < KEYS_VERSION
 	return settings
 
 
@@ -149,12 +156,27 @@ func save() -> void:
 	file.set_value("controls", "invert_y", invert_y)
 	file.set_value("controls", "subtitle_scale", subtitle_scale)
 	file.set_value("controls", "bindings", bindings)
+	file.set_value("controls", "tap_ms", tap_ms)
+	file.set_value("controls", "run_toggles", run_toggles)
+	file.set_value("controls", "keys_version", 1 if keys_changed else KEYS_VERSION)
 	file.save(path)
 
 
 ## #273: o corpo em que o jogador estava neste mundo (-1: nenhum).
 func body_of(world_key: String) -> int:
 	return int(last_body.get(world_key, -1)) if world_key != "" else -1
+
+
+## #1361: o aviso das teclas que mudaram, uma vez só; "" = nada a dizer.
+func tell_keys() -> String:
+	if not keys_changed:
+		return ""
+	keys_changed = false
+	for lesson in ["strike", "block", "run"]: # mudaram: a dica delas volta
+		lessons.erase(lesson)
+	save()
+	return "Teclas novas: %s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+		PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")]
 
 
 func remember_body(world_key: String, npc_id: int) -> void:
@@ -178,7 +200,7 @@ func mark_guide_seen(key: String) -> void:
 ## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
-	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity)
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles)
 	Levels.restore(effects)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale

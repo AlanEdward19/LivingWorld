@@ -20,7 +20,7 @@ internal static class PowerCompany
         var data = PowerCatalogData.Embedded;
         var whole = powers.Where(id => !data.ComesAlong(id)).ToList();
         var known = whole.Select(id => PowerEffects.Find(world, id)).OfType<PowerDescriptor>().ToList();
-        foreach (var power in data.Along(known, [.. known.Where(p => gifts.Contains(p.Id))]))
+        foreach (var power in data.Along(known, [.. known.Where(p => gifts.Contains(p.Id))], id => PowerEffects.Find(world, id)))
         {
             var brought = PowerParcel.Bring(world, PowerParcel.Of(power));
             if (!brought.IsSuccess) throw new InvalidOperationException($"powers.json: {brought.Error}");

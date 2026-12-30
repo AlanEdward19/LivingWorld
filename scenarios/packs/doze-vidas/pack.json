@@ -7,7 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1200, "RampS": 0.15, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 2.6, "StrainPower": 6}},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1200, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 2.6, "StrainPower": 6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -19,7 +19,8 @@
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["vidro-de-cacador:2"],
           "Manifestations": ["corpo que não é o seu"],
-          "Energy": {"Max": 100, "Regen": ["base:300"], "ChargePerSecond": 2, "MasteryScale": 1},
+          "Energy": {"Max": 100, "Regen": ["base:1800"], "MasteryScale": 1},
+          "Breath": {"Max": 100, "SpendPerSecond": 2.3, "StillPerSecond": 6, "WalkPerSecond": 2},
           "Forms": [
             {
               "Id": "barro-antigo",
@@ -350,7 +351,7 @@
           "Reliability": "Guaranteed",
           "Manifestations": ["pele de vidro"],
           "Cast": {"EffectId": "vidro-lasca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1500},
-          "Energy": {"Max": 60, "Regen": ["base:60"], "ChargePerSecond": 2},
+          "Energy": {"Max": 60, "Regen": ["base:900"]},
           "Forms": [
             {
               "Id": "cacador-de-vidro",

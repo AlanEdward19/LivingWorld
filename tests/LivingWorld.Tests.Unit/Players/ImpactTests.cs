@@ -451,6 +451,23 @@ public class ImpactTests
     }
 
     [Fact]
+    public void The_ceiling_stops_who_is_thrown_up_indoors()
+    {
+        var a = Arena();
+        var o = Clearing(a, 13, 13);
+        a.ClearOutdoors(o, 60);
+        var house = Raise(a, new CellCoord(o.X + 3, o.Y + 3), 7, 7, 1);
+        Place(a.World, a.Hero, o);
+        a.Other.EnterBuilding(house.Id, new LivingWorld.Domain.Geography.Spatial.FloorLevel(0), new CellCoord(3, 3));
+        a.Fast(0);
+        Push(a, a.Other, 0, -1, a.Other.Weight * 40);
+        var body = a.Other.Combat!.Thrown!;
+        Assert.Equal(ThrownHow.Throw, body.How);
+        Assert.True(body.LandMs > body.StartMs);
+        for (long at = body.StartMs; at <= body.LandMs; at += 10) Assert.InRange(Impacts.At(body, at).H, 0, 1.5);
+    }
+
+    [Fact]
     public void A_collapsing_building_knocks_down_who_is_inside()
     {
         var a = Arena();

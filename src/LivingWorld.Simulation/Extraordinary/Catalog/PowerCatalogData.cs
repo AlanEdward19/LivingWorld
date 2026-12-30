@@ -18,12 +18,15 @@ public sealed record PowerFeeling(int Salience, double Joy = 0, double Fear = 0,
 public sealed record PowerLabel(string Id, string Name, string Description, IReadOnlyList<string> Origins);
 
 /// <summary>O que vem junto com um poder. Sem energia declarada é o corpo que o aguenta: vem sempre que algum poder tem <see cref="Effect"/> acima de
-/// <see cref="Above"/> e nenhum já o protege assim. Com energia é a reserva: só quando a do corpo não paga; <see cref="Effect"/> nulo serve a qualquer um.</summary>
+/// <see cref="Above"/> e nenhum já o protege assim. Com fôlego (#1361) é o de quem corre: só quando a corrida
+/// não gasta energia e nenhum poder já o traz; ele não paga mais nada. Com energia é a reserva: só quando a do corpo não paga; <see cref="Effect"/> nulo serve a qualquer um.</summary>
 public sealed record PowerReserve(string? Effect, JsonObject Power, double Above = 0)
 {
     public string Id => (string)Power["Id"]!;
 
-    public bool IsBody => Power["Energy"] is null;
+    public bool IsBreath => Power["Breath"] is not null;
+
+    public bool IsBody => Power["Energy"] is null && !IsBreath;
 
     /// <summary>É este, em qualquer tamanho?</summary>
     public bool Is(string powerId) => powerId == Id || !IsBody && powerId.StartsWith(Id + "-", StringComparison.Ordinal) && powerId[(Id.Length + 1)..].All(char.IsAsciiDigit);
@@ -31,7 +34,7 @@ public sealed record PowerReserve(string? Effect, JsonObject Power, double Above
     /// <summary>A reserva que paga <paramref name="need"/>: a de sempre ou, para um poder mais caro, uma maior, em centenas.</summary>
     internal JsonObject For(double need)
     {
-        if (IsBody || need <= (double)Power["Energy"]!["Max"]!) return Power;
+        if (Power["Energy"] is null || need <= (double)Power["Energy"]!["Max"]!) return Power;
         var larger = (JsonObject)Power.DeepClone();
         double max = Math.Ceiling(need / 100) * 100;
         larger["Id"] = string.Create(CultureInfo.InvariantCulture, $"{Id}-{max:0}");
@@ -65,13 +68,17 @@ public sealed record PowerCatalogData(
 
     /// <summary>O que falta a <paramref name="given"/>, os poderes dados, em quem tem ao todo <paramref name="powers"/>: o que ela já tinha ajuda e não pede nada. Depende só do
     /// conjunto, nunca da ordem em que chegaram.</summary>
-    internal IReadOnlyList<JsonObject> Along(IReadOnlyCollection<PowerDescriptor> powers, IReadOnlyCollection<PowerDescriptor> given)
+    /// <param name="known">O poder com este id que o mundo já define, e que vence o daqui: num mundo salvo antes do fôlego, o de quem corre ainda é uma reserva de energia.</param>
+    internal IReadOnlyList<JsonObject> Along(IReadOnlyCollection<PowerDescriptor> powers, IReadOnlyCollection<PowerDescriptor> given, Func<string, PowerDescriptor?>? known = null)
     {
         var effects = powers.SelectMany(p => p.Effects).ToList();
         var along = Reserves.Where(r => r.IsBody && given.SelectMany(p => p.Effects).Any(e => Head(e) == r.Effect && Level(e) > r.Above)
             && !((JsonArray)r.Power["Effects"]!).All(e => Covered((string)e!, effects))).Select(r => r.Power).ToList();
-        double has = powers.Select(p => p.Energy?.Max ?? 0).DefaultIfEmpty().Max(), needs = given.Select(EnergyNeeded).DefaultIfEmpty().Max();
-        if (needs > has && Reserves.FirstOrDefault(r => !r.IsBody
+        var breath = Reserves.FirstOrDefault(r => r.IsBreath && powers.All(p => p.Breath is null)
+            && given.SelectMany(p => p.Effects).Any(e => e.Split(':') is [var head, var level] && head == r.Effect && Number(level) > r.Above));
+        if (breath is not null) along.Add(breath.Power);
+        double has = powers.Select(p => p.Energy?.Max ?? 0).Append(breath is null ? 0 : known?.Invoke(breath.Id)?.Energy?.Max ?? 0).Max(), needs = given.Select(EnergyNeeded).DefaultIfEmpty().Max();
+        if (needs > has && Reserves.FirstOrDefault(r => !r.IsBody && !r.IsBreath
             && (r.Effect is null || given.Any(p => EnergyNeeded(p) > has && p.Effects.Any(e => Head(e) == r.Effect)))) is { } reserve) along.Add(reserve.For(needs));
         return along;
     }

@@ -114,4 +114,51 @@ public class PowerHandReachTests
         Meet();
         Assert.True(Sees() && Near() && Offered());
     }
+
+    /// <summary>#1361: no ar também se conversa, com quem está ao lado na mesma altura; a porta e o colo continuam a pedir o chão.</summary>
+    [Fact]
+    public void Two_in_the_air_at_the_same_height_talk_and_one_of_them_landing_ends_it()
+    {
+        var v = new GiftVillage(20, SandboxFixtures.Parse());
+        var world = v.World;
+        var other = world.Npcs.First(n => n.IsAlive && n.Id != v.Hero.Id && n.City == v.Hero.City && n.AgeYears(world.CurrentDate) is >= 20 and < 60
+            && !LivingWorld.Simulation.Careers.CareerWork.IsAway(world, n)); // quem está no trabalho não está ali
+        var street = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).First(c => c is { } open && PowerMobility.ObstacleM(world, open) <= 0)!.Value;
+        Assert.True(v.Service.Incarnate(world, v.Hero.Id, "p", PossessionMode.Full).IsSuccess);
+        Assert.True(v.Give(Flight).IsSuccess);
+        Assert.True(v.Give(Flight, to: other).IsSuccess);
+        v.Clock.Tick(world, 50);
+        Place(world, v.Hero, street);
+        Place(world, other, street);
+        void To(Npc who, double height)
+        {
+            Assert.True(PowerCommands.Use(world, v.Context, who, Flight, null, null, height).IsSuccess);
+            for (int i = 0; i < 80; i++) v.Clock.Tick(world, 50);
+            Place(world, v.Hero, street);
+            Place(world, other, street);
+        }
+        InteractionOffer? Person() => PlayerInteractions.Offers(world, v.Hero).SingleOrDefault(o => o.Kind == "person" && o.Id == other.Id.Value);
+        string social = SocialInteractions.CatalogOf(world)!.Interactions[0].Id;
+
+        To(v.Hero, 9);
+        Assert.Null(Person());
+        Assert.Contains("pouse antes", v.Service.Interact(world, "p", "person", other.Id.Value, "talk").Error);
+        Assert.Contains("pouse antes", v.Service.Interact(world, "p", "person", other.Id.Value, "social:" + social).Error);
+
+        To(other, 9);
+        Assert.Equal(9, PowerMobility.HeightM(world, other), 1);
+        Assert.NotEmpty(Person()!.Social!);
+        Assert.Contains("talk", Person()!.Verbs);
+        Assert.DoesNotContain(LiftedPeople.LiftVerb, Person()!.Verbs);
+        Assert.DoesNotContain(PlayerInteractions.Offers(world, v.Hero), o => o.Kind is "door" or "object" or "stock");
+        var talk = v.Service.Interact(world, "p", "person", other.Id.Value, "talk");
+        Assert.True(talk.IsSuccess, talk.Error);
+        var greet = v.Service.Interact(world, "p", "person", other.Id.Value, "social:" + social);
+        Assert.True(greet.IsSuccess, greet.Error);
+        for (int i = 0; i < 40; i++) v.Clock.Tick(world, 50);
+        Assert.Equal(9, PowerMobility.HeightM(world, v.Hero), 1); // conversar não derruba ninguém
+
+        To(other, 0);
+        Assert.Null(Person());
+    }
 }

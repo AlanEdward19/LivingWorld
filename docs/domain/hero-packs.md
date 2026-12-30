@@ -18,7 +18,8 @@ células no centro com mercado, trabalho, escola e loja nas quinas, e quatro loj
 1. Novo mundo → escolha o período: ele já traz o pacote ligado (`"Packs"`, [packs.md](packs.md)). Entre na pessoa que o cartão apresenta: a primeira da
    **primeira família** é quem recebe o objeto. O pacote também soma a outro mundo: marque-o no passo Começo e entre na casa mais antiga.
 2. O poder chega na primeira hora cheia do mundo: acelere o tempo (teclas 4 e 5).
-3. **X** + número usa, **H** carrega, **N** abre as formas. Nos corpos do relógio, os poderes mudam com a forma.
+3. **R** usa o poder escolhido e, segurado, abre a roda de poderes e formas; **F** segurado concentra energia, em quem sabe (Caio); dois toques em **Shift**, segurando o
+   segundo, correm por poder. Nos corpos do relógio, os poderes mudam com a forma.
 
 ## Como cada peça vira regra
 

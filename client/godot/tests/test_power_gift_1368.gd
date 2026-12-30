@@ -143,6 +143,29 @@ func test_a_new_power_is_kept_and_shows_up_in_the_catalog() -> void:
 	gift.free()
 
 
+func test_the_catalog_says_it_is_reading_and_a_failure_can_be_tried_again() -> void:
+	var answers := [{"status": 0, "body": null}, {"status": 500, "body": {}}, {"status": 200, "body": catalog()}]
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog", func(_p): return answers.pop_front())
+	var shown := Catalog.new()
+	shown.api = ApiClient.new(transport)
+	tree.root.add_child(shown)
+	var blank := func(): return shown.action.visible or shown.origin_row.visible or shown.type_pick.visible
+	shown.load_list(-1, "b")
+	eq([shown.details.text, shown.retry.visible, blank.call()], ["Carregando os poderes…", false, false], "lendo, ele diz")
+	await shown.loaded
+	check("não respondeu" in shown.details.text and shown.retry.visible and not blank.call(), shown.details.text)
+	shown.retry.pressed.emit()
+	eq([shown.details.text, shown.retry.visible], ["Carregando os poderes…", false], "de novo")
+	await shown.loaded
+	check("erro 500" in shown.details.text and shown.retry.visible, shown.details.text)
+	shown.retry.pressed.emit()
+	await shown.loaded
+	eq([shown.retry.visible, shown.action.visible, shown.power().get("id")], [false, true, "b"], "leu, com o que se pedia à vista")
+	await tree.process_frame # quem avisou ainda está a responder
+	shown.free()
+
+
 func test_the_search_reads_names_and_effects() -> void:
 	var transport := SlowTransport.new()
 	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
@@ -393,3 +416,29 @@ func test_the_step_of_the_creator_only_with_the_keyboard() -> void:
 	await _key(KEY_ENTER)
 	check(not designer.spec().has("powers"), "desfeito pelo teclado")
 	suite._free(creator)
+
+
+## #1361: a janela da corrida fala de fôlego, não de energia nem de tecla.
+func test_the_run_of_the_catalog_speaks_of_breath() -> void:
+	var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(ProjectSettings.globalize_path("res://").path_join("../../scenarios/catalog/powers.json")))
+	var words: Dictionary = data.PowerCatalog.Words
+	var run := power("passo-do-poente", "Supervelocidade")
+	run.does = [String(words["movement.sprint/1"]).replace("{0}", "260")]
+	run.costs = [words.breath]
+	run.brings = "Corpo de corredor"
+	var said := Catalog.describe(run)
+	check("fôlego" in said and "volta sozinho" in said and not "energia" in said, said)
+	var keys := RegEx.create_from_string("\\b(Shift|tecla|[XHNF])\\b")
+	for label in data.PowerCatalog.Powers:
+		check(keys.search(String(label.Description)) == null, "sem tecla no texto: %s" % label.Description)
+	check(keys.search(said) == null, said)
+
+
+## #1361: no ar, ao lado de alguém na mesma altura, o motor oferece a conversa e a tela a mostra; sem a porta e sem o colo.
+func test_the_talk_offered_in_the_air_is_on_the_menu() -> void:
+	const PlayerHud := preload("res://Scenes/player_hud.gd")
+	var chat := {"id": "chat", "name": "Bater papo", "category": "friendly", "categoryName": "Amigável", "enabled": true, "seconds": 60}
+	var entries: Array = PlayerHud.menu_entries([{"kind": "person", "id": 8, "label": "Rafael", "verbs": ["talk"], "social": [chat], "x": 1, "y": 1, "resources": []}])
+	check(entries.size() == 1 and "Rafael" in String(entries[0].text), str(entries))
+	entries = PlayerHud.menu_entries([{"kind": "person", "id": 8, "label": "Rafael", "verbs": ["talk"], "x": 1, "y": 1, "resources": []}])
+	eq(entries.map(func(e): return e.verb), ["talk"], "sem menu social no mundo, a conversa")

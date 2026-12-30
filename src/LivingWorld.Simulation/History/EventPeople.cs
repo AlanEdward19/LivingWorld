@@ -20,6 +20,7 @@ public static class EventPeople
             or WorldEventKind.BodyTaken // #1188: o morto e quem o levou
             or WorldEventKind.BodyThrown // #1191: quem foi derrubado e quem empurrou
             or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
+            or WorldEventKind.RunnerSeen // #1361: quem corria (-1 = ninguém soube) e quem viu
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
@@ -73,6 +74,7 @@ public static class EventPeople
             or WorldEventKind.HouseClosed or WorldEventKind.BedLeft or WorldEventKind.BuildingImproved // prédio e casa (#186, #218)
             or WorldEventKind.AuthoringCommandApplied or WorldEventKind.AuthoringCommandRejected
             or WorldEventKind.HomeWaresBought or WorldEventKind.CommonsShared // #168
+            or WorldEventKind.SonicBoom // #1361: o lugar; de quem foi, só sabe quem viu
             or WorldEventKind.WageChanged => None, // #170
         WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic or WorldEventKind.DiseaseExtinct => None, // #166: o número é da doença
 
@@ -86,6 +88,7 @@ public static class EventPeople
             or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged
             or WorldEventKind.ExtraordinaryConstructRemoved or WorldEventKind.ExtraordinaryRevoked or WorldEventKind.ExtraordinaryFailureApplied
             or WorldEventKind.CombatResolved or WorldEventKind.NpcInstantiated or WorldEventKind.IdentityChanged or WorldEventKind.PowerInherited
+            or WorldEventKind.SnareSet // #1361: quem armou
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
             or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade

@@ -49,11 +49,13 @@ No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da
 
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
-**X** segurada + **1–8** usa o poder; X sozinha repete o último; X+9 vira a página · **H** segurada carrega · **N** segurada abre a roda de
-formas (mouse ou 1–9; Esc cancela) · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Painel aberto, texto, janela sem
+**R**: um toque usa o poder escolhido; segurada, abre a roda única com os poderes e as formas daquele corpo (mouse ou 1–8; a roda do mouse ou
+o 9 passa a página; Esc cancela): soltar num poder o escolhe, numa forma a veste · **F** segurada concentra energia, só em quem sabe
+(`charges`); nos outros não faz nada nem aparece · **Shift** duas vezes, segurando a segunda: supervelocidade, e a roda do mouse segura um ritmo
+menor · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Quem corre tem a barra de **fôlego** (`breath`). Painel aberto, texto, janela sem
 foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
 alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões** vale na hora, também
-no que já está aceso, na troca de forma e no pouso. Quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre.
+no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra ação em R, F ou Y fica com a tecla; a ação nova vai para uma livre, e quem já jogava é avisado uma vez.
 
 ## Ver e medir sem jogar
 

@@ -265,7 +265,7 @@ public static class PowerToll
 
     // --- o que fica no corpo ---
 
-    private static void Harm(Npc npc, string kind, long milli, double careDays)
+    internal static void Harm(Npc npc, string kind, long milli, double careDays)
     {
         long heal = careDays > 0 ? Math.Max(1, (long)Math.Round(milli / careDays)) : 0;
         var had = npc.Harms ?? [];

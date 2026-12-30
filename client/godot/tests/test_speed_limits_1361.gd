@@ -270,6 +270,24 @@ func test_the_cloth_of_the_run_is_known_in_every_shape_of_the_clothes() -> void:
 	scene.free_all()
 
 
+## #1396: ao sol, a luz do rastro de quem se vê por inteiro não aparece no chão e custava um desenho a mais da rua: não acende. À noite, ou no rastro dos outros, acende.
+func test_the_glow_the_sun_hides_is_not_lit() -> void:
+	Levels.put("blur", 2)
+	for case in [[1.0, true, false], [0.0, true, true], [1.0, false, true]]:
+		var scene := _running(1, 0.2)
+		scene.look = preload("res://Scenes/speed/speed_look.gd").parse(preload("res://Scenes/dev/speed_shots.gd").ARC)
+		for i in 60:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		var trail = scene.speed_feel.trail
+		trail._day = case[0]
+		trail.shadowing = case[1]
+		for i in 30:
+			trail._draw_light(true, trail.LIGHT_S)
+		eq([trail._lamp.visible, trail._after.visible], [case[2], case[2]], "dia %s, corpo à vista %s" % [case[0], case[1]])
+		scene.free_all()
+	Levels.restore({})
+
+
 func test_the_light_version_keeps_the_lines_and_drops_the_blur_and_the_second_light() -> void:
 	var looks := preload("res://Scenes/speed/speed_look.gd")
 	for full in [true, false]:
@@ -479,6 +497,7 @@ func test_while_he_gains_speed_the_gauge_says_that_holding_the_key_is_enough() -
 	var gauge: Control = load("res://Scenes/speed/speed_gauge.gd").new()
 	check(gauge.text_of(28.0, 60.0, true).contains("segure para acelerar"), "acelerando")
 	check(not gauge.text_of(28.0, 60.0).contains("segure"), "no teto, só o número e o fôlego")
+	check(gauge.text_of(28.0, 3.0, false, true).ends_with("3 s até desmaiar de fome"), "é a fome que o derruba, e a tela diz")
 	var wide: float = ThemeDB.fallback_font.get_string_size(gauge.text_of(260.0, 60.0, true), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 	check(wide < gauge.WORDS - 10.0, "o texto cabe: %.0f" % wide)
 	gauge.show_run(10.0, 0.1, 60.0, FRAME)
@@ -559,3 +578,146 @@ func test_every_batch_of_the_warm_up_enters_with_its_mesh() -> void:
 		[b.multimesh.transform_format, b.multimesh.use_custom_data, b.multimesh.use_colors, b.multimesh.instance_count, b.multimesh.mesh.get_class(), b.cast_shadow], "na mesma forma em que a corrida desenha")
 	run.free()
 	holder.free()
+
+
+## #1361: passar do som não é mais um degrau: o som é o do estrondo, e o anel de ar abre bem mais.
+func test_passing_the_speed_of_sound_is_its_own_boom() -> void:
+	Trail.Sound.prepare()
+	for _i in 300:
+		if Trail.Sound._made.has("boom"):
+			break
+		await tree.process_frame
+	var run := Trail.new(null)
+	tree.root.add_child(run)
+	run._way = Vector3(1, 0, 0)
+	run.step = 3.2
+	run._steps(Vector3.ZERO)
+	var small := float(run._burst.material_override.get_shader_parameter("size"))
+	run._burst_age = 1.0
+	run.step = 4.0
+	run._steps(Vector3.ZERO)
+	eq(run.sound.played, ["burst", "boom"] as Array[String], "cada um com o seu som")
+	check(float(run._burst.material_override.get_shader_parameter("size")) > small * 2.0, "o anel é bem maior")
+	run.free()
+
+
+func test_what_is_laid_on_the_ground_shows_and_goes() -> void:
+	var Marks := preload("res://Scenes/speed/snare_marks.gd")
+	var world := Node3D.new()
+	tree.root.add_child(world)
+	Marks.show(world, [])
+	eq(world.get_child_count(), 0, "sem armadilha não há nó")
+	var near := [{"x": 3, "y": 4, "kind": "rope"}, {"x": 8, "y": 4, "kind": "ice"}]
+	Marks.show(world, near)
+	var drawn := world.get_node("SnareMarks")
+	eq(drawn.get_child_count(), 2)
+	Marks.show(world, near.duplicate(true))
+	check(world.get_node("SnareMarks") == drawn, "a mesma coisa não se desenha de novo")
+	Marks.show(world, [])
+	check(world.get_node_or_null("SnareMarks") == null, "desarmada, some")
+	world.free()
+
+
+## #1361: quem vai nos braços de alguém sobe do chão com ele, vai junto e volta a ficar de pé.
+func test_who_is_carried_rides_in_the_arms() -> void:
+	var People := preload("res://Scenes/carried_people.gd")
+	var scene := Scene.new()
+	scene.build(tree, "")
+	var bearer := scene.add(1, Vector2(4.5, 4.5))
+	var body := scene.add(2, Vector2(5.0, 4.5))
+	var people := People.new()
+	people.actor_of = func(id: int) -> Variant: return scene.world_view.npc_nodes.get(id)
+	scene.world_view.add_child(people)
+	people.set_process(false)
+	var pass_time := func(s: float) -> void:
+		for i in int(s / FRAME):
+			for actor in [bearer, body]:
+				actor.advance(FRAME)
+			people._process(FRAME)
+	people.tell(2, -1)
+	check(people.held.is_empty(), "ninguém no colo")
+	people.tell(2, 1)
+	pass_time.call(People.WAIT_S * 0.8)
+	check(body.position.y < 0.05, "enquanto ele se abaixa, ela ainda está no chão")
+	pass_time.call(1.2)
+	check(bearer.carries and body.seated, "os braços seguram")
+	var hips: Vector3 = body.global_transform * Vector3(0, body.shin + 0.1, 0)
+	var chest: Vector3 = bearer.global_transform * Vector3(0, 0.82, 0.3)
+	check(hips.distance_to(chest) < 0.12, "no colo: %s e %s" % [hips, chest])
+	check(body.global_transform.basis.y.y < 0.8, "deitada para trás")
+	bearer.position += Vector3(6, 0, 2)
+	pass_time.call(FRAME * 2)
+	check((body.global_transform * Vector3(0, body.shin + 0.1, 0) as Vector3).distance_to(hips + Vector3(6, 0, 2)) < 0.12, "vai junto")
+	people.tell(2, -1)
+	pass_time.call(1.0)
+	check(not body.seated and not bearer.carries and absf(body.rotation.x) < 0.01 and absf(body.position.y) < 0.05, "de pé no chão: %s %s" % [body.position, body.rotation])
+	check(people.held.is_empty(), "e nada sobra")
+	scene.free_all()
+
+
+class Lake extends Node3D:
+	var npc_nodes := {}
+
+	func over_water(at: Vector3) -> bool:
+		return at.x > 2.0
+
+
+## #1361: sobre a água ele pisa na superfície, com espuma em vez de poeira; na margem volta ao chão.
+func test_over_the_water_he_treads_on_it_and_raises_foam() -> void:
+	var scene := Scene.new()
+	scene.build(tree, "")
+	var body := scene.add(1, Vector2(1.0, 4.5))
+	body.ground_probe = func(_at: Vector3) -> float: return -0.22
+	var lake := Lake.new()
+	tree.root.add_child(lake)
+	var run := Trail.new(body)
+	run.world = lake
+	lake.add_child(run)
+	for x in [1.0, 2.0, 3.0, 4.0]:
+		body.position = Vector3(x, 0, 4.5)
+		run.follow(FRAME, true)
+	check(run._ways[run._slot - 1].w < 0.0, "espuma")
+	var before: int = run._slot
+	body.position = Vector3(7.0, 0, 4.5) # três metros num quadro só
+	run.follow(FRAME, true)
+	var from := 4.0
+	for i in range(before, run._slot):
+		check(run._ways[i].w < 0.0 and run._spots[i].x - from < 0.6, "a esteira não tem buraco: %s" % run._spots[i])
+		from = run._spots[i].x
+	eq(from, 7.0, "até onde ele está")
+	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.05)) < 0.001, "na superfície")
+	body.position = Vector3(1.0, 0, 4.5)
+	run.follow(FRAME, true)
+	check(run._ways[run._slot - 1].w >= 0.0, "de volta à poeira")
+	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.22)) < 0.001, "e ao chão")
+	lake.free()
+	scene.free_all()
+
+
+## #1361: nos braços de alguém, andar é pedir para descer: diz uma vez que pediu, e uma vez que desceu.
+func test_in_the_arms_walking_asks_to_get_down_and_says_so() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	var said: Array[String] = []
+	hud.warning.connect(func(text: String) -> void: said.append(text))
+	hud._note_arms({"by": 3, "name": "Elias", "asked": false})
+	eq(said.size(), 0, "só ser levado não avisa")
+	for _i in 3:
+		hud._note_arms({"by": 3, "name": "Elias", "asked": true})
+	eq(said.size(), 1, "pediu")
+	check("Elias" in said[0], said[0])
+	hud._note_arms(null)
+	hud._note_arms(null)
+	eq(said.size(), 2, "desceu")
+	hud.free()
+
+
+## #1361: no chão depois da batida, o mostrador não segue dizendo a velocidade de antes; com o mundo em pausa, a corrida só espera.
+func test_who_fell_is_not_running_any_more() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	hud.run_mps = 50.0
+	hud.run_ceiling = 0.3
+	hud._halted({"status": 409, "body": {"error": "Conflict walk: o mundo está em pausa"}})
+	eq(hud.run_mps, 50.0, "pausa")
+	hud._halted({"status": 409, "body": {"error": "Conflict Elias está caído: espere levantar"}})
+	eq([hud.run_mps, hud.run_ceiling], [0.0, 0.0], "caído, sem velocidade e sem mostrador")
+	hud.free()
