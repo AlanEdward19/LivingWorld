@@ -456,8 +456,10 @@ func grow(cell: Vector2i, more: Dictionary, bits: Array) -> void:
 	var dense := float(Levels.of("cover"))
 	var white := Season.snow_cover(_climate) > 0.0
 	var wet := rivers.has(cell)
+	var water = terrain.get("water")
+	var springs: Dictionary = water.springs if water != null else {} # a fonte da praça não é beira de rio
 	for way: Vector2i in STREAM:
-		if land.has(cell + way) and rivers.has(cell + way) != wet and not (taken.is_valid() and taken.call(cell + way)):
+		if land.has(cell + way) and rivers.has(cell + way) != wet and not springs.has(cell if wet else cell + way) and not (taken.is_valid() and taken.call(cell + way)):
 			_bank(cell, way, wet, more, dense)
 	if wet or kind not in [1, 3]:
 		return

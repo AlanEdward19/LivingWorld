@@ -27,6 +27,7 @@ var _taken_revision := 0
 var _wait := 0.0
 var _near: Array = []
 var _taken_key := ""
+var _wells := {} ## as células de poço e chafariz: nada cresce por dentro deles
 var _push := Vector2.ZERO
 var _carried := "" ## o que o vento leva agora
 var _since := 0.0
@@ -54,7 +55,7 @@ func _listen() -> void:
 
 
 func built(cell: Vector2i) -> bool:
-	return world.ground.drawn_roads.has(cell) or world.ground.lot_cells.has(cell) or world._house_cells().has(cell)
+	return _wells.has(cell) or world.ground.drawn_roads.has(cell) or world.ground.lot_cells.has(cell) or world._house_cells().has(cell)
 
 
 ## O chão sob um ponto, como `Footprints.kind_of` o lê: a rua diz o dela; fora dela, o tempo do lugar.
@@ -154,7 +155,10 @@ func _look(at: Vector3, zoom: float) -> void:
 	_listen()
 	cover.terrain = world.terrain
 	cover.taken = built
-	var key := "%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision]
+	_wells.clear()
+	for well: Dictionary in world.store.wells.values():
+		_wells[well.cell] = true
+	var key := "%d|%d|%d|%d" % [world.ground.drawn_roads.size(), world.ground.lot_cells.size(), world.buildings.revision, _wells.hash()]
 	if key != _taken_key:
 		_taken_key = key
 		_taken_revision += 1

@@ -11,6 +11,7 @@ class Land:
 	var store := self
 	var terrain := {}
 	var rivers := {}
+	var water ## só no teste da fonte
 	var ground_mesh := MeshInstance3D.new()
 	func shown_color(_c: Vector2i) -> Color: return Color(0.3, 0.5, 0.2)
 	func season_signature(climate: Dictionary) -> String: return str(climate)
@@ -52,6 +53,30 @@ func test_each_ground_grows_its_own() -> void:
 	check(stone[1] > meadow[1], "pedrinha na pedra")
 	eq(_count(_land(1), {}, func(_c: Vector2i) -> bool: return true)[0], 0, "rua, lote e prédio ficam limpos")
 	eq(_count(_land(1))[2], meadow[2], "a mesma célula tem sempre o mesmo capim")
+
+
+func test_reeds_and_stones_stay_on_the_river_and_off_the_plaza_spring() -> void:
+	Levels.restore({})
+	var land := _land(1)
+	for x in range(-24, 24):
+		land.rivers[Vector2i(x, -6)] = true
+	land.rivers[Vector2i(5, 8)] = true
+	land.water = preload("res://Scenes/render/water_renderer.gd").new()
+	land.water.rebuild(land.rivers)
+	var cover := Cover.new()
+	cover.terrain = land
+	var counts: Array = []
+	for rows in [range(-9, -3), range(5, 12)]:
+		var more := {"fern": [], "bush": [], "reed": [], "stone": []}
+		for x in range(-24, 24):
+			for y in rows:
+				cover.grow(Vector2i(x, y), more, [])
+		counts.append([more.reed.size(), more.stone.size()])
+	check(counts[0][0] > 10 and counts[0][1] > 10, "o rio tem junco e pedra (%s)" % [counts[0]])
+	eq(counts[1], [0, 0], "a fonte sozinha fica limpa")
+	cover.free()
+	land.water.free()
+	land.ground_mesh.free()
 
 
 func test_leaves_fall_with_the_engine_foliage() -> void:

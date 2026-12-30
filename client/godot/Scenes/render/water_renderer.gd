@@ -207,6 +207,7 @@ var material: ShaderMaterial
 var spring_mesh: MeshInstance3D ## #537: as fontes (trechos pequenos), uma malha só
 var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
 var spring_material: ShaderMaterial
+var springs := {} ## #537: as células das fontes; em volta delas o chão é de praça, não de margem
 var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
 static var _shaders := {} ## variante -> programa, compilado uma vez por execução
 static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
@@ -530,6 +531,7 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 	if parts.is_empty():
 		parts = split(rivers)
 	_bodies = parts.bodies
+	springs = parts.springs
 	_mirror_cell = Vector2i.MAX
 	_lake_known = false
 	var data := build(parts.bodies)
@@ -540,7 +542,6 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 		if material == null:
 			material = _water_material(COLORS)
 		mesh_instance = _instance("Water", data, material, 0.0, parts.bodies)
-	var springs: Dictionary = parts.springs
 	if springs.is_empty():
 		return
 	if spring_material == null:
