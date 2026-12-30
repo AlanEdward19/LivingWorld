@@ -49,6 +49,7 @@ static func of(data: Dictionary) -> Dictionary:
 	var grown := soft(10.5, 19.5, age) if female else soft(11.5, 20.0, age)
 	var old := soft(46.0, 84.0, age)
 	var aged := 0.55 * soft(21.0, 52.0, age) + 0.45 * soft(48.0, 80.0, age) # o rosto e as costas contam a idade antes do corpo
+	var lines := 0.6 * soft(45.0, 62.0, age) + 0.4 * soft(58.0, 80.0, age) if female else aged # as rugas do rosto dela só vêm depois dos 45
 	var teen := grown * soft(27.0, 18.0, age)
 	var tall := float(data.get("height_cm", 0.0)) / 100.0
 	if tall <= 0.0:
@@ -65,7 +66,7 @@ static func of(data: Dictionary) -> Dictionary:
 		if absf(v) > 0.015:
 			t[key] = float(t.get(key, 0.0)) + v
 	put.call("fem" if female else "masc", grown)
-	put.call("child", child + 0.34 * teen); put.call("baby", baby); put.call("old", old); put.call("aged", aged)
+	put.call("child", child + 0.34 * teen); put.call("baby", baby); put.call("old", old); put.call("aged", lines)
 	put.call("frame", off(b, "frame") * (1.0 - 0.5 * young) + (float(sp.get("shoulders", 1.0)) - 1.0) * 2.2)
 	put.call("muscle", (maxf(trunk, arms) if maxf(trunk, arms) > 0.0 else 0.0) * (1.0 - 0.8 * young) * (0.62 if female else 1.0))
 	put.call("legs", maxf(legs, 0.0) * (1.0 - 0.7 * young))
@@ -73,7 +74,7 @@ static func of(data: Dictionary) -> Dictionary:
 	put.call("belly", belly * (1.0 - 0.45 * young)); put.call("hips", hips * (1.0 - 0.5 * young))
 	put.call("fatup", maxf(fat, 0.0) * (1.0 - 0.4 * young))
 	put.call("preg", float(data.get("pregnancy", 0.0)))
-	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.9 + 1.15 * teen - 0.30 * aged)
+	put.call("cheekfat", maxf(fat, 0.0) * 1.1 - thin * 0.4 + 1.15 * teen - 0.12 * aged + grown * (0.22 + (0.18 + 0.20 * soft(42.0, 22.0, age) if female else 0.06))) # a bochecha não cava nem em quem é magro
 	put.call("neck", maxf(fat, 0.0) * 0.8 + maxf(trunk, 0.0) * 0.6 - thin * 0.35 + (float(sp.get("neck", 1.0)) - 1.0) * 2.0)
 	var g := 1.0 - 0.75 * young # os traços do adulto aparecem aos poucos: nariz, queixo e testa marcados são de gente crescida
 	var soft_face := 1.0 - 0.35 * child - 0.70 * baby # o rosto do bebê é quase o mesmo em todos
@@ -127,8 +128,8 @@ static func of(data: Dictionary) -> Dictionary:
 			"top_tone": _rgba(hue.call("top", "8c8262"), float(wear.get("dirt", 0.15))), "pants_tone": _rgba(hue.call("pants", "5a5346"), float(wear.get("worn", 0.2))),
 			"shoe_tone": _rgba(hue.call("shoe", "4a3626"), 0.0), "leather_tone": _rgba(hue.call("leather", "4e3a2a"), 0.0), "apron_tone": _rgba(hue.call("apron", "cfc4ac"), 0.0),
 			"hat_tone": _rgba(hue.call("hat", {"straw": "c9ab6a", "felt": "5b4a3a", "hood": "6a5a44"}.get(String(wear.get("hat", "")), "ddd5c2")), 0.0), "linen_tone": _rgba(hue.call("linen", "ddd5c2"), 0.0), "eye_tone": _rgba(data.get("eye", Color("4a3524")), 0.0),
-			"marks": Vector4(aged, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young + 0.25 * teen - 0.2 * aged)), 0.0 if kid else float(data.get("beard", 0.0))),
-			"marks2": Vector4(lerpf(0.35, 0.95, clampf(0.5 + 0.5 * off(f, "brow") + (-0.12 if female else 0.18) - 0.35 * young, 0.0, 1.0)), 0.75 if female else 0.45, float(data.get("bald", 0.0)), float(data.get("ill", 0.0))),
+			"marks": Vector4(lines, float(data.get("freckles", 0.0)), float(data.get("blush", 0.45 + 0.3 * young + 0.25 * teen - 0.2 * aged)), 0.0 if kid else float(data.get("beard", 0.0))),
+			"marks2": Vector4(lerpf(0.35, 0.95, clampf(0.5 + 0.5 * off(f, "brow") + (0.14 if female else 0.18) - 0.35 * young, 0.0, 1.0)), 0.75 if female else 0.45, float(data.get("bald", 0.0)), float(data.get("ill", 0.0))),
 			"scar": _scar(data.get("wounds", []))}}
 
 

@@ -8,6 +8,11 @@ const CUTS_F := {"long": ["long", "wavy", "curls"], "ponytail": ["tail", "tail",
 const CUTS_M := {"short": ["short", "messy", "curly"], "buzz": ["crop", "crop", "tuft"], "curly": ["messy", "curly", "afro"], "fringe": ["ring", "ring", "ring"]}
 const FACE := ["jaw", "chin", "chin_wide", "chin_long", "cheek", "long", "wide", "middle", "nose_long", "nose_wide", "nose_out", "nose_hump", "nose_up", "nose_tip", "nose_low", "eye_big", "eye_apart", "eye_tilt",
 	"eye_open", "eye_deep", "lid", "lips", "mouth", "brow", "brow_high", "brow_tilt", "forehead", "ear", "skull", "crooked"]
+## A média do rosto, em níveis de 0 a 1 somados ao traço de cada um: a de todos (nariz de aresta macia, pálpebra leve) e a da mulher adulta
+## (queixo e mandíbula estreitos, arco da sobrancelha e nariz pequenos, olhos e lábios cheios). `softness` diz quanto da segunda cada um tem.
+const MEAN := {"nose_low": 0.04, "nose_hump": -0.04, "lid": -0.10, "eye_big": 0.08, "eye_open": 0.06, "chin_long": -0.08}
+const SOFT := {"jaw": -0.12, "chin": -0.26, "chin_wide": -0.06, "chin_long": -0.20, "cheek": -0.16, "brow": -0.24, "nose_long": 0.14, "nose_out": -0.04, "nose_wide": -0.12, "nose_hump": 0.05, "middle": -0.06,
+	"lips": 0.18, "eye_big": 0.22, "eye_deep": -0.10, "eye_tilt": 0.05, "long": -0.10}
 const REST := ["rest_smile", "rest_brow", "rest_lid", "rest_frown"]
 const HATS := {"straw": "straw", "cap": "felt", "cloth": "coif", "hood": "hood"}
 
@@ -33,6 +38,20 @@ static func trait_of(id: int, salt: int, marked: bool) -> float:
 	return 0.10 * v * 2.0 if v < 0.5 else 1.0 - 0.10 * (1.0 - v) * 2.0
 
 
+## O traço que se vê: meio caminho até a média, para ninguém virar caricatura; uns poucos ficam bem marcados. O torto quase não aparece.
+static func shown(id: int, key: String, raw: float) -> float:
+	var much := 0.12 if key == "crooked" else 0.85 if Look.pick(id, 159) % 100 < 5 else 0.3 if key in ["nose_long", "nose_up", "middle", "nose_low"] else 0.5
+	return 0.5 + (raw - 0.5) * much
+
+
+## Quanto do rosto suave cada um tem: quase toda mulher, umas bem pouco (rosto anguloso), e uns homens também.
+static func softness(id: int, female: bool) -> float:
+	var v := float(Look.pick(id, 158) % 1000) / 999.0
+	if female:
+		return 0.25 if v < 0.10 else 0.8 + 0.4 * (v - 0.10) / 0.90
+	return 0.4 if v < 0.15 else 0.0
+
+
 static func of(a) -> Dictionary:
 	var spec: Dictionary = a.spec
 	var style: Dictionary = a._style
@@ -43,12 +62,17 @@ static func of(a) -> Dictionary:
 	var curl := float(a.look.get("hair_curl", Look.pick(id, 61) % 100)) / 100.0
 	var face := {}
 	for i in FACE.size():
-		face[FACE[i]] = trait_of(id, 100 + i, Look.pick(id, 160 + i) % 10 < 4)
+		face[FACE[i]] = shown(id, FACE[i], trait_of(id, 100 + i, Look.pick(id, 160 + i) % 10 < 4))
+	var soft := softness(id, female) * smoothstep(9.0, 19.0, age)
+	for key in MEAN:
+		face[key] = float(face[key]) + float(MEAN[key]) * smoothstep(9.0, 19.0, age)
+	for key in SOFT:
+		face[key] = clampf(float(face[key]) + float(SOFT[key]) * soft, 0.02, 0.98)
 	if a.look.has("face_shape"): # o formato que o jogador escolheu ao criar: de comprido e estreito a largo e curto
 		var wide := float(a.look.face_shape) / 100.0
 		face.wide = lerpf(0.04, 0.96, wide); face.long = lerpf(0.92, 0.10, wide); face.jaw = lerpf(0.18, 0.88, wide); face.cheek = lerpf(0.35, 0.72, wide)
 	for i in REST.size():
-		face[REST[i]] = level(id, 200 + i, 1.4)
+		face[REST[i]] = level(id, 200 + i, 0.7)
 	var fat := clampf(spread_of(id, 130) + (build - 0.5) * 0.7, 0.02, 0.98)
 	var tool := String(spec.get("tool", ""))
 	var work := 0.15 if tool in ["hammer", "axe", "pick", "spear"] else 0.0

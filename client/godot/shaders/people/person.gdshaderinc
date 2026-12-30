@@ -74,7 +74,7 @@ void fragment() {
 			float stub = smoothstep(1.02 - marks.w * 0.95, 1.30 - marks.w * 0.70, a.b + 0.18 * marks.w);
 			c = mix(c, mix(skin_tone.rgb * 0.55, hair_tone.rgb * mix(vec3(1.0), vec3(0.95, 0.82, 0.68), hair_tone.a), 0.75), stub * min(marks.w * 2.6, 0.92));
 			float br = smoothstep(0.90 - marks2.x * 0.72, 1.28 - marks2.x * 0.55, a.g);
-			c = mix(c, hair_tone.rgb * mix(vec3(0.85), vec3(0.80, 0.70, 0.60), hair_tone.a) * (0.62 + 0.38 * smoothstep(0.0, 0.30, light)), br * 0.90); // a branca é quente: fria, parecia azul na pele
+			c = mix(c, hair_tone.rgb * mix(vec3(0.85), vec3(0.80, 0.70, 0.60), hair_tone.a) * (0.62 + 0.38 * smoothstep(0.0, 0.30, light)) * mix(vec3(1.0), vec3(0.62, 0.49, 0.42), smoothstep(0.25, 0.65, hair_tone.g) * (1.0 - hair_tone.a)), br * 0.90); // a branca é quente: fria, parecia azul na pele
 			rough = mix(rough, 0.72, max(scalp, max(stub, br)));
 			c = mix(c, vec3(0.065, 0.040, 0.034), b.a * 0.90);
 			if (scar.z != 0.0 && side * scar.z > 0.0) {

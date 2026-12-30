@@ -91,3 +91,41 @@ func _bare_under_cloth(body: Dictionary, p: PackedVector3Array, neck: Vector3) -
 			cloth_above = cloth_above or seen[s * ROWS + row] == 1
 			bad += int(cloth_above and seen[s * ROWS + row] == 2)
 	return bad
+
+
+## O rosto que se vê: a meio caminho da média (ninguém é caricatura), sem que dois estranhos fiquem iguais, e com poucos bem marcados.
+func test_faces_stay_near_the_average_and_still_differ() -> void:
+	var Look := preload("res://Scenes/npc_look.gd")
+	var faces := []
+	var strong := 0
+	for id in 200:
+		var face := []
+		var marked := 0
+		for i in FromNpc.FACE.size():
+			var raw: float = FromNpc.trait_of(id, 100 + i, Look.pick(id, 160 + i) % 10 < 4)
+			var seen: float = FromNpc.shown(id, FromNpc.FACE[i], raw)
+			face.append(seen)
+			marked += int(absf(seen - 0.5) > 0.3)
+			if FromNpc.FACE[i] == "crooked":
+				check(absf(seen - 0.5) <= absf(raw - 0.5) * 0.25, "%d: o rosto torto fica a um quarto" % id)
+		strong += int(marked > 0)
+		faces.append(face)
+	check(strong >= 2 and strong <= 20, "bem marcados são poucos, mas existem: %d em 200" % strong)
+	var least := 99
+	for a in 40:
+		for b in a:
+			var apart := 0
+			for i in faces[a].size():
+				apart += int(absf(faces[a][i] - faces[b][i]) > 0.125)
+			least = mini(least, apart)
+	check(least >= 5, "dois estranhos só diferem em %d traços à vista" % least)
+
+
+## Só depois dos 45 o rosto da mulher tem rugas, e ela tem sobrancelha.
+func test_a_young_woman_has_brows_and_no_wrinkles() -> void:
+	for age in [20, 32, 44]:
+		var form: Dictionary = Form.of({"sex": "Female", "age": age})
+		eq(form.paint.marks.x, 0.0, "%d anos, sem ruga" % age)
+		check(not form.traits.has("aged"), "%d anos, sem vinco" % age)
+		check(form.paint.marks2.x > 0.65, "%d anos, sobrancelha à vista: %.2f" % [age, form.paint.marks2.x])
+	check(Form.of({"sex": "Female", "age": 66}).paint.marks.x > 0.5, "aos 66 tem")
