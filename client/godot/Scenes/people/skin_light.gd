@@ -25,7 +25,7 @@ static func of(here: Environment) -> Vector3:
 		return Vector3.ZERO
 	var c := here.ambient_light_color.srgb_to_linear() * here.ambient_light_energy
 	var all := c.r * 0.3 + c.g * 0.59 + c.b * 0.11
-	return Vector3(c.r, c.g, c.b) * (1.36 / (1.0 + 2.13 * all)) # proporcional no escuro; de dia, com céu de sobra, cresce menos: 1 vez a luz da noite, 0,7 a do meio-dia
+	return Vector3(c.r, c.g, c.b) * (0.83 / (1.0 + 0.62 * all)) # proporcional no escuro; de dia, com céu de sobra, cresce menos: 0,75 da luz da noite, 0,65 da do meio-dia
 
 
 ## Quanto da luz do céu a pele devolve, com o piso: cresce sempre com a claridade dela, então um tom nunca alcança o outro.

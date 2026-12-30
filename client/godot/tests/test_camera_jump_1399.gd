@@ -144,17 +144,27 @@ func test_the_closest_in_the_middle_is_built_first_and_a_few_at_once() -> void:
 	var renderer := _street(spots)
 	await _frame(renderer)
 	cam.position = STREET + Vector3.UP
-	var started: Array = []; var most := 0; var worn := 0
+	var started: Array = []; var worn := 0
+	for id in renderer.nodes:
+		renderer.nodes[id].skin.process_mode = Node.PROCESS_MODE_DISABLED # ninguém recolhe o que ficou pronto: as montagens se acumulam até o limite
+	for f in 12:
+		for id in renderer.nodes:
+			var skin = renderer.nodes[id].skin
+			if skin._job < 0:
+				skin.due = true
+				skin.check()
+			if skin._job >= 0 and not started.has(id):
+				started.append(id)
+		await tree.process_frame
+	eq(started.size(), PersonSkin.LINES, "até o limite de uma vez: %s" % [started])
+	for id in renderer.nodes:
+		renderer.nodes[id].skin.process_mode = Node.PROCESS_MODE_INHERIT
 	var began := Time.get_ticks_msec()
 	while worn < spots.size() and Time.get_ticks_msec() - began < 8000:
 		await _frame(renderer)
-		for id in renderer.nodes:
-			if renderer.nodes[id].skin._job >= 0 and not started.has(id):
-				started.append(id)
-		most = maxi(most, PersonSkin._lines.size())
+		check(PersonSkin._lines.size() <= PersonSkin.LINES, "nunca mais que o limite")
 		worn = renderer.nodes.values().filter(func(n): return n.skin.fig != null).size()
 	eq(started[0], 5, "a primeira é a que está à frente da câmera: %s" % [started])
-	check(most > 1 and most <= PersonSkin.LINES, "%d de uma vez" % most)
 	eq(worn, spots.size(), "todas prontas")
 	renderer.free()
 	cam.free()
