@@ -37,7 +37,9 @@ public class RunnerDaysTests
         var runners = adults.Take(4).ToList();
         foreach (var npc in runners) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "corredor").IsSuccess);
 
-        int fast = 0, back = 0, worked = 0;
+        int fast = 0, back = 0, worked = 0, meals = 0;
+        var stocked = new HashSet<long>(); // quem teve comida em casa: sem ninguém assim, o critério da fome não provaria nada
+        var fed = new Dictionary<long, double>(); // a saciedade no passo anterior: só comer a faz subir
         var starving = new Dictionary<long, long>(); // desde quando (ms) está com fome extrema tendo comida em casa
         var starved = new SortedSet<string>(StringComparer.Ordinal);
         var (away, atWork) = (new HashSet<long>(), new HashSet<long>());
@@ -47,7 +49,12 @@ public class RunnerDaysTests
             long now = world.CurrentDate.TotalMilliseconds;
             foreach (var npc in adults) // velocista ou gente comum: ninguém com comida em casa passa mais de 2 h com fome abaixo de 10 (100 = saciado)
             {
-                bool food = npc.Household is { } id && world.FindHousehold(id) is { } house && house.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) > 0;
+                bool food = !world.EconomyRules.Enabled // sem economia não há despensa: a comida está sempre ao alcance
+                    || npc.Household is { } id && world.FindHousehold(id) is { } house && world.EconomyRules.FoodIn(house.Stock) > 0;
+                double sated = npc.HungerNeed.ValueAtMs(now);
+                if (npc.IsAlive && food) stocked.Add(npc.Id.Value);
+                if (npc.IsAlive && fed.TryGetValue(npc.Id.Value, out double before) && sated > before + 1) meals++;
+                fed[npc.Id.Value] = sated;
                 if (!npc.IsAlive || !food || npc.HungerNeed.ValueAtMs(now) >= 10) starving.Remove(npc.Id.Value);
                 else if (starving.TryAdd(npc.Id.Value, now) || now - starving[npc.Id.Value] <= 2 * 3_600_000L) continue;
                 else starved.Add($"{(runners.Contains(npc) ? "velocista" : "comum")} {npc.Name} ({npc.Id.Value})");
@@ -67,6 +74,8 @@ public class RunnerDaysTests
 
         Assert.True(fast > 0, "ninguém correu numa viagem");
         Assert.True(worked > 0, "ninguém chegou ao trabalho");
+        Assert.True(stocked.Count > 0, "ninguém teve comida em casa: o critério da fome não olhou ninguém");
+        Assert.True(meals > 0, "ninguém comeu em três dias");
         Assert.True(starved.Count == 0, "com fome e comida em casa: " + string.Join(", ", starved));
         Assert.True(back >= 3, $"voltaram para casa {back} vezes");
     }

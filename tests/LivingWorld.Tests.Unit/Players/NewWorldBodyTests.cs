@@ -283,6 +283,7 @@ public class NewWorldBodyTests
     [Theory]
     [InlineData("criança")]
     [InlineData("grávida")]
+    [InlineData("grávida e fraca")]
     [InlineData("com bebê")]
     [InlineData("de cama")]
     public void A_common_blow_never_lifts_the_frail(string who)
@@ -293,13 +294,12 @@ public class NewWorldBodyTests
         var struck = who switch
         {
             "criança" => a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) is >= 4 and <= 10),
-            "grávida" => a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40),
+            "grávida" or "grávida e fraca" => a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40),
             _ => a.Other,
         };
         var from = a.Other.CurrentLocation;
         if (struck.Id != a.Other.Id) Place(a.World, a.Other, new CellCoord(1, 1));
         Place(a.World, struck, from);
-        if (who == "grávida") struck.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(hour - 200 * 24, hour + 68 * 24, a.Hero.Id.Value, "F", 268, false)));
         if (who == "de cama") a.World.AddInfection(new LivingWorld.Domain.Health.Infection(struck.Id, 1, hour + 500) { Symptomatic = true, Bedridden = true });
         var baby = who == "com bebê" ? ImpactTests.InArms(a) : null;
         for (int i = 0; i < 200; i++)
@@ -308,6 +308,13 @@ public class NewWorldBodyTests
             if (who == "criança") struck.SetBody(1.15, 21, 8);
             else struck.SetBody(1.65, 60, 24);
             struck.SetHealth(100);
+            if (who.StartsWith("grávida", StringComparison.Ordinal)) // a cada golpe: a briga pode custar a gravidez
+                struck.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(hour - 200 * 24, hour + 68 * 24, a.Hero.Id.Value, "F", 268, false)));
+            if (who == "grávida e fraca") // miúda e com a saúde abaixo de 40: firma-se tão pouco que só a regra do golpe comum a mantém no chão
+            {
+                struck.SetBody(1.55, 45, 16);
+                struck.SetHealth(39);
+            }
             struck.SetCombat(null);
             Place(a.World, struck, from);
             if (baby is not null) Place(a.World, baby, from);
@@ -322,6 +329,28 @@ public class NewWorldBodyTests
         if (baby is not null) Assert.DoesNotContain(a.Sink.Events, e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{baby.Id.Value}|", StringComparison.Ordinal)); // vai com quem o leva
         if (who == "criança") Assert.True(down > 100, $"caiu {down} vezes em 200");
         else if (who != "de cama") Assert.True(down > 0, "o golpe não derrubou ninguém"); // deitado, o golpe fraco não o tira do lugar
+    }
+
+    /// <summary>O golpe que faz dar um passo atrás: quem está de pé anda, quem está de cama fica onde está.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_blow_worth_a_step_moves_who_stands_and_not_who_is_bedridden(bool bedridden)
+    {
+        var a = Of(3, Power("nada"), "nada", 1, player: false, rules: r => r with { Impact = new BodyImpactRules().ForNewWorld() });
+        a.Fast(0);
+        a.Other.SetBody(1.65, 60, 24);
+        a.Other.SetHealth(100);
+        a.Other.SetCombat(null);
+        if (bedridden) a.World.AddInfection(new LivingWorld.Domain.Health.Infection(a.Other.Id, 1, a.World.CurrentDate.TotalHours + 500) { Symptomatic = true, Bedridden = true });
+        Assert.NotEqual(ActionType.Sleep, a.Other.CurrentAction); // é a cama da doença que conta aqui, não o sono
+        Impacts.Struck(a.World, a.Ctx, a.Hero, a.Other, 20, "teste", defended: false, bare: true);
+        if (bedridden) Assert.Null(a.Other.Combat?.Thrown);
+        else
+        {
+            Assert.Equal(ThrownHow.Step, a.Other.Combat?.Thrown?.How);
+            Assert.NotEmpty(a.Other.Combat!.Thrown!.Legs);
+        }
     }
 
     [Fact]
