@@ -224,3 +224,31 @@ func test_the_list_for_the_card_keeps_place_colours_and_sway() -> void:
 	for row in 3:
 		eq(Vector4(list[row * 4], list[row * 4 + 1], list[row * 4 + 2], list[row * 4 + 3]).is_equal_approx(Vector4(at.basis.x[row], at.basis.y[row], at.basis.z[row], at.origin[row])), true, "linha %d" % row)
 	check(is_equal_approx(list[12], 0.1) and is_equal_approx(list[16], 0.4) and is_equal_approx(list[19], 0.75), "cores e balanço")
+
+
+class Passerby extends Walker:
+	var npc_id := 0
+	var gaze_at := Vector3.INF
+
+
+## #1413: o corpo de quem joga é lido a cada 0,1 s e o passo roda por quadro: liberado no meio (troca de escopo, morte, saída da casa),
+## a referência guardada não pode chegar ao olhar.
+func test_the_body_of_who_plays_freed_between_the_reading_and_the_step_is_no_body() -> void:
+	var life: Node3D = load("res://Scenes/render/ground_life.gd").new()
+	var other := Passerby.new()
+	var body := Passerby.new()
+	life.own = body
+	eq(life.own, body, "com o corpo em cena, é ele")
+	life._near = [other, body]
+	life._wait = 100.0 # sem leitura lenta: é a janela entre ela e o passo
+	life._at = Vector3.ZERO
+	life._zoom = 0.0
+	life.cover._idle = true # nada a plantar
+	life.steps.visible = false
+	life.drift.visible = false
+	body.free()
+	life.step(0.1, Vector3.ZERO, 0.0, true, 1.0)
+	check(life.own == null, "liberado, deixa de ser o corpo de quem joga")
+	eq(life._since, 0.0, "o passo foi até o fim, com quem sobrou")
+	other.free()
+	life.free()
