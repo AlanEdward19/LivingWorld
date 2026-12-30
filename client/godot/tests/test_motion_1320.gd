@@ -187,6 +187,12 @@ func test_slow_things_are_read_a_few_times_a_second_and_a_door_at_once() -> void
 		looks.step(app, 1.0 / 60.0, 0.0, {})
 	check(looks.looks - before >= 8 and looks.looks - before <= 12, "um segundo a 60 quadros: %d leituras" % (looks.looks - before))
 	check(app.world_view.ground_life.visible, "ao ar livre")
+	var dug := Vector2i(-90, -90)
+	check(not app.world_view.ground_life.built(dug), "campo aberto cresce")
+	app.store.wells[7] = {"id": 7, "cell": dug}
+	app.world_view.ground_life._look(app.rig.target, 0.0)
+	check(app.world_view.ground_life.built(dug), "dentro do poço não nasce capim")
+	app.store.wells.erase(7)
 	before = looks.looks
 	looks._place = "indoors"
 	looks.step(app, 0.0, 0.0, {})

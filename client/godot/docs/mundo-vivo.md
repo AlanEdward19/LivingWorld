@@ -17,9 +17,9 @@
 | `ssao`, `penumbra` | Sombra de contato; sombra do sol que abre com a distância | `sky_light.gd`, `game_settings.gd` |
 | `surface` | Ruído, relevo e aspereza de chão, parede, telhado, madeira, metal e tecido; molhado e neve. "Perto" só até uns metros da vista; "Alto" também longe | `material_detail.gd`, `solid_material.gd`, `surface_textures.gd` |
 | `trees` | Copa com ramos, raiz e casca em relevo perto da vista (até 80 ou 300 árvores); depois delas (até 260 ou 900) os maços sem raminhos; a mata inteira numa malha só de 42 triângulos, com a sombra noutra de 24 | `tree_shapes.gd`, `near_trees.gd`, `bark_material.gd` |
-| `water` | Onda comprida e miúda, brilho do sol, refração, cor pela profundidade, espuma; na Média, a margem refletida achada na própria tela (a fonte pula a procura); no Alto, fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
+| `water` | De fábrica ("Simples"), a água de antes, sem ler textura. "Média": onda comprida e miúda, fundo, espuma e a cor da margem na água rasa (~0,4 ms de placa com o rio à vista). "Alta": fundo torcido de verdade e espelho sobre todo o rio, com o chão cortado no nível da água | `water_renderer.gd`, `planar_mirror.gd` |
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
-| `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem; o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
+| `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem (só no "Alto"); o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
 | `shards`, `gaze` | Blocos do material no dano, no corte e no projétil; cabeça que acompanha quem passa | `shards.gd`, `gaze.gd` |
 | `blur`, `focus` | Borrão só em velocidade extrema (segue a opção de conforto); foco só na conversa | `lens.gd` |
 
@@ -37,6 +37,10 @@ Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `su
 - **A curva guarda o tom do meio de cada ponto** (`sky_light.bake`): a placa lê com meio ponto de folga, e sem isso a sombra toda escurece.
 - **O material sai da cor e do tipo do motor**, e a camada de detalhe tem média neutra: a cor do prédio e do terreno não muda.
 - **Detalhe miúdo some de longe** (mapas de nível e `fwidth`): nenhuma listra na vista de cima.
+- **De fábrica, nada na rua lê a tela nem a profundidade**: um material só à vista já paga a cópia inteira. `test_water_1320.gd` percorre os materiais.
+- **A fonte da praça e o poço não são beira de rio**: junco, pedra e capim ficam fora deles.
+- **O terreno monta em outro fio** (`terrain_renderer.gd`): o que os dois fios usam passa por `shared_make.gd`, e o material nascido lá só entra na
+  lista de `material_detail.gd` quando nenhuma montagem está em curso (`begin`, `finish`). Sem isso a memória se corrompia e o jogo fechava ao abrir o mundo.
 - **Um anel fixo** guarda pegadas e blocos: o mais velho dá lugar ao novo; o movimento é todo no shader.
 - **Nada é sorteado do mundo**: a variação é ruído pela posição e não volta ao motor.
 - **Aquecimento**: cada programa novo passa por `prewarm_effects.gd` atrás da tela de entrada. Efeito novo entra ali.

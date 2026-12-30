@@ -3,6 +3,7 @@ extends RefCounted
 ## vem no alfa da cor do vértice (`code`) ou no uniforme `kind` da peça solta. Chuva escurece e dá brilho; a neve do motor pousa no que olha
 ## para cima. Um programa só para todos: o prédio do lote, o prédio sozinho e a peça solta são idênticos.
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 const KIND_META := "surface_kind"
 
@@ -19,6 +20,9 @@ varying vec3 wnormal;
 varying vec3 clouded;
 varying flat vec3 paint;
 varying flat float layer;
+varying vec2 plane; // onde se lê a camada, na face
+varying flat vec3 along; // os dois rumos da face, já na vista: por face, não em cada ponto da tela
+varying flat vec3 upward;
 varying flat vec2 traits; // a escala e a aspereza da camada: lidas aqui, a tabela não é copiada em cada ponto da tela
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -33,32 +37,31 @@ void vertex() {
 		layer = wnormal.y < 0.5 ? PLANKS_LAYER : s < 0.17 ? SLAB_LAYER : c.g > c.r ? GRASS_LAYER : SOIL_LAYER;
 	}
 	traits = vec2(SCALES[int(layer)], ROUGHS[int(layer)]);
+	vec3 side;
+	vec3 rise;
+	surface_axes(wnormal, side, rise);
+	plane = vec2(dot(wpos, side), -dot(wpos, rise)) * traits.x;
+	along = (VIEW_MATRIX * vec4(side, 0.0)).xyz;
+	upward = (VIEW_MATRIX * vec4(rise, 0.0)).xyz;
 }
 void fragment() {
 	vec3 col = paint;
 	float rough = 0.9;
 	float snow = open_sky * lw_snow * smoothstep(0.3, 0.75, wnormal.y);
-	float scale = traits.x;
-	float seen = detail_on > 0.5 ? detail_seen(dFdx(wpos), dFdy(wpos), scale) : 0.0;
+	float seen = detail_on > 0.5 ? detail_seen(vec3(dFdx(plane), 0.0), vec3(dFdy(plane), 0.0), 1.0) : 0.0;
 	rough = mix(0.9, traits.y, detail_on);
 	if (seen > 0.0) {
-		vec3 n = normalize(wnormal);
-		vec3 side;
-		vec3 rise;
-		surface_axes(n, side, rise);
-		vec2 uv = vec2(dot(wpos, side), -dot(wpos, rise)) * scale;
-		vec4 d = calm(texture(detail, vec3(uv, layer)), seen, rough);
-		float close = layer == ROCK_LAYER ? detail_seen(dFdx(wpos), dFdy(wpos), scale * GRAIN) : 0.0;
+		vec4 d = calm(texture(detail, vec3(plane, layer)), seen, rough);
+		float close = layer == ROCK_LAYER ? detail_seen(vec3(dFdx(plane), 0.0), vec3(dFdy(plane), 0.0), GRAIN) : 0.0;
 		if (close > 0.0) {
-			vec4 g = texture(detail, vec3(uv.yx * GRAIN, layer));
+			vec4 g = texture(detail, vec3(plane.yx * GRAIN, layer));
 			d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
 		}
 		if (by_colour > 0.5 && layer == SLAB_LAYER) { // a laje da rua é grão fino: com a luz rasante da lua o relevo cheio parecia reboco rachado
 			d.rgb = mix(vec3(0.5), d.rgb, 0.4);
 		}
 		vec2 slope = (d.rg * 2.0 - 1.0) * (1.0 - snow * 0.8);
-		n = normalize(n + side * slope.x - rise * slope.y);
-		NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+		NORMAL = normalize(NORMAL + along * slope.x - upward * slope.y);
 		col *= mix(d.b * 2.0, 1.0, snow);
 		rough = d.a;
 		snow *= smoothstep(0.0, 0.25, lw_snow - (d.b - 0.5) * 0.6); // a neve rala deixa o relevo à mostra
@@ -71,17 +74,16 @@ void fragment() {
 	SPECULAR = 0.4;
 }
 """
-static var _shader: Shader
 static var _cache := {}
 const KEPT := 512 ## cores guardadas: passou disso, a lista recomeça (quem usa um material o segura)
 
 
 static func shader() -> Shader:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("ROCK_LAYER", "%d.0" % Detail.ROCK).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
+	return Shared.once("solid", func() -> Shader:
+		var made := Shader.new()
+		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("ROCK_LAYER", "%d.0" % Detail.ROCK).replace("PLANKS_LAYER", "%d.0" % Detail.PLANKS) \
 			.replace("SLAB_LAYER", "%d.0" % Detail.PLASTER).replace("GRASS_LAYER", "%d.0" % Detail.GRASS).replace("SOIL_LAYER", "%d.0" % Detail.SOIL)
-	return _shader
+		return made)
 
 
 static func make(kind := -1, color := Color.WHITE) -> ShaderMaterial:

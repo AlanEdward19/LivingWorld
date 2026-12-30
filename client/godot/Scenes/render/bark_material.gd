@@ -2,6 +2,7 @@ extends RefCounted
 ## #1320: a casca: sulcos em pé em volta do tronco (a volta vem do UV da malha, então não há emenda nem torção), cor própria por árvore,
 ## musgo no pé e do lado da sombra, molhado e neve do motor (a neve só pega no que olha para cima e num risco do lado do vento).
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 
 const SHADER := """
@@ -44,15 +45,14 @@ void fragment() {
 	SPECULAR = 0.3;
 }
 """
-static var _shader: Shader
 
 
 static func make() -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("BARK_LAYER", "%d.0" % Detail.BARK)
 	var out := ShaderMaterial.new()
-	out.shader = _shader
+	out.shader = Shared.once("bark", func() -> Shader:
+		var made := Shader.new()
+		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("BARK_LAYER", "%d.0" % Detail.BARK)
+		return made)
 	Detail.use(out)
 	return out
 

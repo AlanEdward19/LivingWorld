@@ -107,3 +107,54 @@ func test_far_away_no_surface_reads_the_texture() -> void:
 	for code: String in [preload("res://Scenes/render/solid_material.gd").shader().code, preload("res://Scenes/render/terrain_surface.gd").SHADER]:
 		check(code.contains("detail_seen(") and code.contains("if (seen > 0.0)"), "de longe a textura não é lida")
 	check(Detail.chunk().contains("ROUGHS[%d]" % Detail.LAYERS), "e a aspereza de longe é a média da camada")
+
+
+## O terreno registra materiais em outro fio enquanto a textura do relevo fica pronta e as Opções mudam. Antes, os dois fios mexiam nas mesmas
+## listas e o jogo fechava ao abrir o mundo. Os materiais nascem aqui: sem placa, criar qualquer um fora do fio principal já derruba o Godot (#536).
+func test_materials_enlisted_on_another_thread_never_race_the_shared_lists() -> void:
+	var Leaf = preload("res://Scenes/render/leaf_material.gd")
+	var Levels = preload("res://Scenes/render/visual_levels.gd")
+	Detail.settle()
+	var shader: Shader = Leaf.make().shader
+	for turn in 25:
+		var theirs: Array[ShaderMaterial] = []
+		for i in 200:
+			var one := ShaderMaterial.new()
+			one.shader = shader
+			theirs.append(one)
+		var before: int = Detail._users.size()
+		var task := WorkerThreadPool.add_task(func() -> void:
+			for one in theirs:
+				Detail.use(one))
+		var kept: Array = []
+		while not WorkerThreadPool.is_task_completed(task) or kept.size() < 10:
+			kept.append(Leaf.make(kept.size() % 2 == 0))
+			Levels.put("surface", kept.size() % 3)
+			Detail._refresh("surface")
+		WorkerThreadPool.wait_for_task_completion(task)
+		check(Detail._users.size() <= before + kept.size(), "o que o outro fio registrou ainda espera")
+		eq(Detail._waiting.size(), theirs.size(), "todos na espera, nenhum perdido")
+		Detail.settle()
+		eq(Detail._waiting.size(), 0, "a montagem acabou")
+		var listed := {}
+		for ref: WeakRef in Detail._users:
+			listed[ref.get_ref()] = true
+		check(theirs.all(func(one: ShaderMaterial) -> bool: return listed.has(one)), "e todos entram na lista")
+	Levels.restore({})
+
+
+## Duas montagens ao mesmo tempo: a que acaba primeiro não solta os materiais da outra, que o outro fio ainda escreve.
+func test_nobody_is_enlisted_while_another_build_is_running() -> void:
+	Detail.settle()
+	var one := ShaderMaterial.new()
+	one.shader = preload("res://Scenes/render/leaf_material.gd").make().shader
+	var listed := func() -> int: return Detail._users.filter(func(ref: WeakRef) -> bool: return ref.get_ref() == one).size()
+	Detail.begin()
+	Detail.begin()
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(func() -> void: Detail.use(one)))
+	Detail.finish()
+	eq([listed.call(), Detail._waiting.size()], [0, 1], "a outra ainda monta: espera")
+	Detail.finish()
+	eq([listed.call(), Detail._waiting.size()], [1, 0], "acabaram todas: entra")
+	Detail.use(one)
+	eq(listed.call(), 1, "e só uma vez")

@@ -13,8 +13,8 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const CHUNK := 12 ## o plantio anda de pedaço em pedaço
 const GROUP := 2 ## e o desenho junta 2×2 deles: na rua o que pesa é cada desenho no processador, não o capim em si; o que é pouco (pedrinha, folha, samambaia, arbusto, junco, pedra) vai num só de cada
 const STRIDE := 20 ## números por item na placa
-const ROWS := 3 ## fileiras plantadas por quadro
-const REACH := 15.0 ## da vista: daqui para fora não há nada (some entre 60% e 100%)
+const ROWS := 2 ## fileiras plantadas por quadro
+const REACH := 12.0 ## da vista: daqui para fora não há nada (some entre 60% e 100%)
 const TUFTS := [0, 6, 14] ## por célula de capim cheio, por nível
 const ZOOM_FAR := Vector2(12.0, 20.0) ## a altura da vista em que o capim começa a sumir e some
 const GREEN := {1: 1.0, 3: 0.75, 6: 0.25, 2: 0.12} ## (ids do motor, na ordem de `TERRAIN_COLORS`, do 1) o quanto do capim cheio cada terreno do motor tem
@@ -23,9 +23,9 @@ const FLOWERS := [Color("e8e0f0"), Color("e8c84a"), Color("c86a8a"), Color("7a7a
 
 const SHADER := """
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_disabled, world_vertex_coords; // no mundo: sem inverter a matriz em cada ponto de cada folha
 uniform vec3 center;
-uniform float reach = 15.0;
+uniform float reach = 12.0;
 uniform float amount = 1.0; // o zoom
 uniform vec2 wind = vec2(0.0);
 CLOUD_CHUNK
@@ -38,17 +38,15 @@ varying float solid; // 1: pedra e arbusto, com volume; 0: folha fina, que acend
 varying vec3 wnormal;
 void vertex() {
 	solid = UV.x;
-	wnormal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	wnormal = normalize(NORMAL);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float far = length(root.xz - center.xz) / reach;
 	high = UV.y;
 	clouded = cloud_at(root);
 	float size = amount * (1.0 - smoothstep(0.6, 1.0, far)) * mix(1.0, 0.35, lw_snow * step(0.5, INSTANCE_CUSTOM.a));
-	VERTEX *= size;
-	vec3 at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	VERTEX = root + (VERTEX - root) * size;
 	float gust = sin(TIME * 1.7 + root.x * 0.9 + root.z * 0.6) * 0.5 + 0.5 * sin(TIME * 2.9 + root.z * 1.3);
-	at.xz += (wind * (0.7 + 0.5 * gust) + vec2(gust) * 0.008) * high * high * INSTANCE_CUSTOM.a;
-	VERTEX = (inverse(MODEL_MATRIX) * vec4(at, 1.0)).xyz;
+	VERTEX.xz += (wind * (0.7 + 0.5 * gust) + vec2(gust) * 0.008) * high * high * INSTANCE_CUSTOM.a;
 	tip = INSTANCE_CUSTOM.rgb;
 }
 void fragment() {
@@ -159,10 +157,10 @@ static func reed() -> ArrayMesh:
 	if not _more.has("reed"):
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-		for k in 11:
+		for k in 7:
 			var out := Vector3.RIGHT.rotated(Vector3.UP, k * 2.4)
-			var foot := out * 0.018 * k
-			var side := out.cross(Vector3.UP) * 0.011
+			var foot := out * 0.026 * k
+			var side := out.cross(Vector3.UP) * 0.013
 			var tall := 0.62 + 0.3 * Scenery.cell_hash(Vector2i(k, 3))
 			var bend := foot + out * (0.03 + 0.05 * (k % 3)) + Vector3.UP * tall * 0.62
 			var end := bend + out * (0.05 + 0.06 * (k % 4)) + Vector3.UP * tall * 0.38
@@ -178,8 +176,8 @@ static func reed() -> ArrayMesh:
 static func stone() -> ArrayMesh:
 	if not _more.has("stone"):
 		var ball := SphereMesh.new()
-		ball.radial_segments = 8
-		ball.rings = 4
+		ball.radial_segments = 7
+		ball.rings = 3
 		var arrays := ball.get_mesh_arrays()
 		var at: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		for i in at.size():
@@ -456,8 +454,10 @@ func grow(cell: Vector2i, more: Dictionary, bits: Array) -> void:
 	var dense := float(Levels.of("cover"))
 	var white := Season.snow_cover(_climate) > 0.0
 	var wet := rivers.has(cell)
-	for way: Vector2i in STREAM:
-		if land.has(cell + way) and rivers.has(cell + way) != wet and not (taken.is_valid() and taken.call(cell + way)):
+	var water = terrain.get("water")
+	var springs: Dictionary = water.springs if water != null else {} # a fonte da praça não é beira de rio
+	for way: Vector2i in STREAM if dense > 1.0 else []: # junco e pedra só no "Alto": na beira do rio passavam do limite de custo
+		if land.has(cell + way) and rivers.has(cell + way) != wet and not springs.has(cell if wet else cell + way) and not (taken.is_valid() and taken.call(cell + way)):
 			_bank(cell, way, wet, more, dense)
 	if wet or kind not in [1, 3]:
 		return

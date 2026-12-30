@@ -1,11 +1,11 @@
 extends RefCounted
 ## O ruído largo do céu, do chão e da névoa: 128×128, repete sem emenda, com mipmaps, sempre o mesmo (semente fixa do #540).
 
-static var _noise: ImageTexture
+const Shared := preload("res://Scenes/render/shared_make.gd")
 
 
 static func texture() -> ImageTexture:
-	if _noise == null:
+	return Shared.once("sky_noise", func() -> ImageTexture:
 		var source := FastNoiseLite.new()
 		source.seed = 540
 		source.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
@@ -13,5 +13,4 @@ static func texture() -> ImageTexture:
 		source.fractal_octaves = 4
 		var image := source.get_seamless_image(128, 128)
 		image.generate_mipmaps()
-		_noise = ImageTexture.create_from_image(image)
-	return _noise
+		return ImageTexture.create_from_image(image))

@@ -6,6 +6,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
@@ -72,6 +73,7 @@ func rebuild(p_store) -> void:
 	# #536: o chão, a água e as árvores do mapa inteiro (170×170 na metrópole: ~600 ms) montam numa tarefa em segundo plano, fora da
 	# árvore de cena; o quadro segue e o terreno de antes (se havia) fica até o novo entrar inteiro, num quadro só (`_process`).
 	var box: Array = [null]
+	Detail.begin()
 	_tasks.append({"task": WorkerThreadPool.add_task(func() -> void: box[0] = job.call()), "box": box, "mine": _building})
 
 
@@ -125,7 +127,7 @@ func _process(_delta: float) -> void:
 		if not WorkerThreadPool.is_task_completed(entry.task):
 			i += 1
 			continue
-		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_join(entry)
 		_tasks.remove_at(i)
 		var started := Time.get_ticks_usec()
 		if int(entry.mine) == _building:
@@ -133,6 +135,12 @@ func _process(_delta: float) -> void:
 			FrameCost.add("terrain_attach", started)
 		else:
 			_discard(entry.box[0]) # um terreno mais novo foi pedido enquanto este montava
+
+
+## Une a tarefa; os materiais nascidos nela passam a receber a textura do relevo e as Opções quando nada mais estiver em montagem.
+static func _join(entry: Dictionary) -> void:
+	WorkerThreadPool.wait_for_task_completion(entry.task)
+	Detail.finish()
 
 
 ## #536: o terreno montado que não vai entrar (superado, ou o desenho saiu da cena) é solto: os nós dele nunca entraram na árvore.
@@ -145,7 +153,7 @@ static func _discard(made: Variant) -> void:
 ## depois que o desenho saiu, e nada fica órfão (vazava malhas e instâncias de desenho no fim do processo).
 func _exit_tree() -> void:
 	for entry in _tasks:
-		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_join(entry)
 		_discard(entry.box[0])
 	_tasks.clear()
 

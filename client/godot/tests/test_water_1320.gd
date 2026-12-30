@@ -15,24 +15,65 @@ func _lake(side: int) -> Dictionary:
 
 
 func test_each_level_reads_only_what_it_needs() -> void:
-	check(not "#define" in Water.shader_of(0).code, "a simples não lê a tela")
-	check(not "#define TRUE_REFRACTION" in Water.shader_of(1).code and "#define NEAR_REFLECTION" in Water.shader_of(1).code, "a média reflete a margem que está na tela")
+	check(not "texture(" in Water.shader_of(0).code and not "hint_" in Water.shader_of(0).code, "a simples, de fábrica, não lê nada")
+	check(not "#define" in Water.shader_of(1).code, "a média não lê a tela")
 	check("#define TRUE_REFRACTION" in Water.shader_of(2).code, "a alta lê")
-	for part in ["thick", "foam", "bent", "fres", "swell", "glance"]:
+	for part in ["thick", "foam", "bent", "fres", "swell", "near_bank"]:
 		check(part in Water.SHADER, part)
+
+
+## O que a placa compila: sem a parte da "Alta" quando ela não está definida.
+static func _reads_back(code: String) -> bool:
+	if not "#define TRUE_REFRACTION" in code:
+		var kept := RegEx.create_from_string("(?s)#ifdef TRUE_REFRACTION.*?#endif")
+		code = kept.sub(code, "", true)
+	return "hint_screen_texture" in code or "hint_depth_texture" in code
+
+
+func test_from_the_factory_nothing_in_the_street_copies_the_screen() -> void:
+	Levels.restore({})
+	check(not _reads_back(Water.shader_of(1).code) and _reads_back(Water.shader_of(2).code), "a leitura do teste separa a média da alta")
+	var app = await preload("res://tests/test_street_life.gd").city_app(tree)
+	for i in 5:
+		app.looks.step(app, 0.2, 0.0, {})
+	var water := Water.new()
+	app.world_view.add_child(water)
+	var cells := _lake(5)
+	cells[Vector2i(30, 30)] = true
+	water.rebuild(cells)
+	check(water.mesh_instance != null and water.spring_mesh != null, "lago e fonte em cena")
+	var seen := 0
+	for node in app.world_view.find_children("*", "GeometryInstance3D", true, false):
+		if not node.is_visible_in_tree():
+			continue
+		var all: Array = [node.material_override, node.material_overlay]
+		var mesh: Mesh = node.mesh if node is MeshInstance3D else node.multimesh.mesh if node is MultiMeshInstance3D and node.multimesh != null else null
+		for k in mesh.get_surface_count() if mesh != null else 0:
+			all.append(mesh.surface_get_material(k))
+			if node is MeshInstance3D:
+				all.append(node.get_surface_override_material(k))
+		for one in all:
+			if one is ShaderMaterial and one.shader != null:
+				seen += 1
+				check(not _reads_back(one.shader.code), "%s lê a tela ou a profundidade" % node.name)
+			elif one is BaseMaterial3D:
+				seen += 1
+				check(not one.refraction_enabled and not one.proximity_fade_enabled, "%s lê a tela ou a profundidade" % node.name)
+	check(seen > 10, "olhou materiais de verdade (%d)" % seen)
+	app.queue_free()
 
 
 func test_the_level_changes_the_drawn_water_at_once() -> void:
 	Levels.restore({})
 	var water := Water.new()
 	water.rebuild(_lake(5))
-	eq(water.material.get_shader_parameter("rich"), 1.0, "a de fábrica tem fundo e espuma")
-	Levels.put("water", 0)
-	eq(water.material.get_shader_parameter("rich"), 0.0, "simples")
+	check(water.material.shader == Water.shader_of(0), "de fábrica, a simples")
+	Levels.put("water", 1)
+	check(water.material.shader == Water.shader_of(1), "média")
 	Levels.put("water", 2)
 	check(water.material.shader == Water.shader_of(2), "alta")
 	Levels.restore({})
-	check(water.material.shader == Water.shader_of(1), "e volta")
+	check(water.material.shader == Water.shader_of(0), "e volta")
 	water.free()
 
 

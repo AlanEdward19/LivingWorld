@@ -4,6 +4,7 @@ extends RefCounted
 ## conífera em andares de ramos caídos, a folhosa em maços com ramos na borda, o tronco com raiz e galho. Todas cabem no volume do cone de
 ## `scenery.gd` (a largura e a altura são do motor). A cor do vértice é a sombra própria: fundo escuro, ponta clara.
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const R := 0.34 ## os de `scenery.gd` (CROWN_RADIUS, CROWN_HEIGHT, TRUNK_RADIUS, TRUNK_HEIGHT)
 const H := 0.9
 const TRUNK_R := 0.07
@@ -22,7 +23,6 @@ const PUFFS := [
 	[[Vector3(0.05, 0.02, 0), 0.62], [Vector3(-0.50, -0.20, 0.05), 0.44], [Vector3(0.36, -0.04, 0.38), 0.46], [Vector3(-0.08, 0.27, -0.10), 0.46],
 		[Vector3(0.44, -0.22, -0.28), 0.44], [Vector3(-0.22, -0.02, -0.48), 0.44], [Vector3(-0.20, 0.10, 0.42), 0.42], [Vector3(0.14, -0.28, 0.10), 0.5]],
 ]
-static var _made := {}
 
 
 static func _roll(a: int, b: int) -> float:
@@ -32,8 +32,9 @@ static func _roll(a: int, b: int) -> float:
 
 
 static func far() -> ArrayMesh:
-	if _made.has("far"):
-		return _made.far
+	var ready: Variant = Shared.got("tree_far")
+	if ready != null:
+		return ready
 	var places := [_rings(FIR, 0.5, 0.0), _rings(BROAD, 0.47, 1.0)]
 	var index := PackedInt32Array()
 	for ring in FIR.size() - 1:
@@ -59,15 +60,15 @@ static func far() -> ArrayMesh:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
 		(Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT) | (Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM1_SHIFT))
-	_made.far = mesh
-	return mesh
+	return Shared.keep("tree_far", mesh)
 
 
 ## A copa que só faz sombra: o contorno das de longe com menos da metade dos triângulos (a mata inteira passa por aqui uma vez por fatia da
 ## sombra do sol). Sem o fundo, que a luz do sol não vê; com o tronco junto, que assim não é outro desenho.
 static func shade() -> ArrayMesh:
-	if _made.has("shade"):
-		return _made.shade
+	var ready: Variant = Shared.got("tree_shade")
+	if ready != null:
+		return ready
 	var n := 6
 	var places := [_rings(FIR_SHADE, 0.5, 0.0, n), _rings(BROAD_SHADE, 0.47, 0.5, n)]
 	var index := PackedInt32Array()
@@ -92,8 +93,7 @@ static func shade() -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = index
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_CUSTOM_RGB_FLOAT << Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
-	_made.shade = mesh
-	return mesh
+	return Shared.keep("tree_shade", mesh)
 
 
 ## `lumps`: quanto o contorno se dobra em maços (a folhosa); mais faces ou recorte por ponto aqui custam 0,2 ms na mata inteira: o volume é da malha média.
@@ -142,8 +142,9 @@ static func _tri(tool: SurfaceTool, points: Array, normals: Array, tones: Array)
 ## A conífera: andares de ramos que saem do tronco e caem na ponta, cada ramo uma telha com dois raminhos de lado; por dentro um cone escuro.
 static func fir(middle := false) -> ArrayMesh:
 	var key := "fir%s" % middle
-	if _made.has(key):
-		return _made[key]
+	var ready: Variant = Shared.got("tree_%s" % key)
+	if ready != null:
+		return ready
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var tiers := 6 if middle else 10
@@ -164,8 +165,7 @@ static func fir(middle := false) -> ArrayMesh:
 		var low := Vector3(0, -H * 0.42, 0)
 		_tri(tool, [low + foot[0] * R * 0.6, Vector3(0, H * 0.5, 0), low + foot[1] * R * 0.6], [foot[0], Vector3.UP, foot[1]], [0.34, 0.9, 0.34])
 		_tri(tool, [low + foot[0] * R * 0.6, low + foot[1] * R * 0.6, low + Vector3(0, H * 0.03, 0)], [Vector3.DOWN, Vector3.DOWN, Vector3.DOWN], [0.34, 0.34, 0.25])
-	_made[key] = tool.commit()
-	return _made[key]
+	return Shared.keep("tree_%s" % key, tool.commit())
 
 
 static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, fall: float, wide: float, light: float, twigs: bool) -> void:
@@ -195,16 +195,12 @@ static func _bough(tool: SurfaceTool, from: Vector3, angle: float, long: float, 
 ## A folhosa: maços irregulares que se atravessam e, na face de cada um, raminhos de folha que quebram o contorno.
 static func broad(kind: int, middle := false) -> ArrayMesh:
 	var key := "broad%d%s" % [kind, middle]
-	if not _made.has(key):
-		_made[key] = _leafy(PUFFS[kind], 0 if middle else 2, kind)
-	return _made[key]
+	return Shared.once("tree_%s" % key, func() -> ArrayMesh: return _leafy(PUFFS[kind], 0 if middle else 2, kind))
 
 
 ## O arbusto: três maços baixos, no mesmo desenho da copa.
 static func bush() -> ArrayMesh:
-	if not _made.has("bush"):
-		_made.bush = _leafy([[Vector3(0, 0, 0), 0.62], [Vector3(0.48, -0.16, 0.2), 0.46], [Vector3(-0.4, -0.12, -0.28), 0.5]], 2, 5)
-	return _made.bush
+	return Shared.once("tree_bush", func() -> ArrayMesh: return _leafy([[Vector3(0, 0, 0), 0.62], [Vector3(0.48, -0.16, 0.2), 0.46], [Vector3(-0.4, -0.12, -0.28), 0.5]], 2, 5))
 
 
 static func _leafy(puffs: Array, sprigs: int, kind: int) -> ArrayMesh:
@@ -290,8 +286,9 @@ static func _sprig(tool: SurfaceTool, at: Vector3, center: Vector3, salt: int) -
 ## longe (raio e altura) mais o que entra na copa.
 static func trunk(boughs: bool) -> ArrayMesh:
 	var key := "trunk%s" % boughs
-	if _made.has(key):
-		return _made[key]
+	var ready: Variant = Shared.got("tree_%s" % key)
+	if ready != null:
+		return ready
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var sides := 10
@@ -310,8 +307,7 @@ static func trunk(boughs: bool) -> ArrayMesh:
 		var a := k * 2.4 + 0.4
 		var from := Vector3(0, TRUNK_H * (0.80 + 0.09 * k), 0)
 		_limb(tool, from, from + Vector3(cos(a) * TRUNK_R * 7.0, TRUNK_H * (0.34 + 0.05 * (k % 3)), sin(a) * TRUNK_R * 7.0), TRUNK_R * (0.36 - 0.03 * k))
-	_made[key] = tool.commit()
-	return _made[key]
+	return Shared.keep("tree_%s" % key, tool.commit())
 
 
 static func _ring_point(ring: Array, i: int, sides: int) -> Array:
