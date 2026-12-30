@@ -73,8 +73,8 @@ Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 mi
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
 | chemistry (120 sementes × 25 anos; 33 min aqui, com a máquina livre; eram 26 no runner com 12 anos) | a medir no runner | 90 |
-| century seeds 0/1/2/3 (5 seeds cada) | 15,2 / 10,0 / 9,4 / 14,5 min | 60 |
-| century (lê as 20 corridas, 22 leitores) | 7,7 min | 30 |
+| century seeds, 8 shards (#1393: 2 ou 3 seeds da vila e 5 mundos das épocas cada; eram 4, de 21 a 29 min) | a medir no runner | 60 |
+| century em 3 partes por duração + o veredito da união (#1393: num runner só, 56 min depois da #1346) | a medir no runner | 30 |
 | **Noite inteira (caminho crítico: shards + century)** | **23,4 min** | — |
 
 O cenário de referência (20 seeds × 300 anos, #141) entra do mesmo jeito: `reference-seeds` em 7 shards (`LW_REFERENCE_SHARD=k/7`, até 3

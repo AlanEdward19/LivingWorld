@@ -17,6 +17,45 @@ public class DefaultVillageCenturyShardTests
         Assert.All(seeds, seed => Assert.True(File.Exists(DefaultVillageCentury.FileOf(dir, seed))));
     }
 
+    /// <summary>#1393: as épocas do catálogo também se simulam por shard; o século só as julga.</summary>
+    [Fact]
+    [Trait("Category", "CenturyShard")]
+    public void Simulate_this_shard_of_the_epochs_and_write_its_worlds()
+    {
+        if (DefaultVillageCentury.ShardSpec is not { } shard) return;
+        string dir = DefaultVillageCentury.RunsDir ?? throw new InvalidOperationException("LW_CENTURY_SHARD sem LW_CENTURY_DIR");
+        Assert.All(EpochDemographyTests.SimulateShardTo(shard, dir), file => Assert.True(File.Exists(file)));
+    }
+
+    [Fact]
+    public void Eight_shards_cover_every_epoch_and_seed_once_each()
+    {
+        var all = EpochDemographyTests.WorldsOf("0/1");
+        Assert.Equal(EpochDemographyTests.Epochs().Count() * 20, all.Length);
+        Assert.Equal(all.Length, all.Distinct().Count());
+        Assert.Equal(all.Order(), Enumerable.Range(0, 8).SelectMany(k => EpochDemographyTests.WorldsOf($"{k}/8")).Order());
+    }
+
+    /// <summary>Doze anos (os dez primeiros ficam fora da conta): o mundo gravado e lido é, bit a bit, o mesmo mundo simulado de novo sem arquivo.</summary>
+    [Fact]
+    public void An_epoch_world_read_from_its_file_is_the_one_simulated_directly()
+    {
+        string epoch = EpochDemographyTests.WorldsOf("0/1")[0].Epoch, dir = Directory.CreateTempSubdirectory("lw-epoch").FullName;
+        try
+        {
+            EpochDemographyTests.Write(dir, EpochDemographyTests.Live(epoch, 3, years: 12));
+            var read = EpochDemographyTests.Read(dir, epoch, 3);
+            var direct = EpochDemographyTests.Live(epoch, 3, years: 12);
+            Assert.True(direct.PersonYears > 0 && direct.Births > 0 && direct.FirstBirths.Length > 0, "nada foi vivido: a prova ficaria vazia");
+            Assert.Equal((direct.Epoch, direct.Seed, direct.Alive, direct.Births), (read.Epoch, read.Seed, read.Alive, read.Births));
+            Assert.Equal(BitConverter.DoubleToInt64Bits(direct.PersonYears), BitConverter.DoubleToInt64Bits(read.PersonYears));
+            Assert.Equal(direct.DeathsByAge, read.DeathsByAge);
+            Assert.Equal(direct.ExposureByAge.Select(BitConverter.DoubleToInt64Bits), read.ExposureByAge.Select(BitConverter.DoubleToInt64Bits));
+            Assert.Equal(direct.FirstBirths.Select(BitConverter.DoubleToInt64Bits), read.FirstBirths.Select(BitConverter.DoubleToInt64Bits));
+        }
+        finally { Directory.Delete(dir, recursive: true); }
+    }
+
     [Fact]
     public void A_run_survives_the_file_bit_for_bit()
     {
