@@ -21,9 +21,7 @@ static func steps(holder: Node3D, people := []) -> Array[Callable]:
 	out.append(func() -> void: _show(holder, Gusts.twin(load("res://Scenes/npc_actor.gd")._rim_material(Color("c08a6a"))), _loose()))
 	out.append(func() -> void: _many(holder, _of(Trail.BODY), _figure()))
 	out.append(func() -> void: _show(holder, _of(Trail.WAKE), Trail._strips()))
-	out.append(func() -> void:
-		var pieces := _many(holder, _of(Trail.DEBRIS), null)
-		pieces.multimesh = Trail._pieces_mesh())
+	out.append(func() -> void: _batch(holder, _of(Trail.DEBRIS), Trail._pieces_mesh()))
 	out.append(func() -> void: _show(holder, _of(Trail.BURST), Trail._rings()))
 	out.append(func() -> void: _show(holder, _of(SKIN), BoxMesh.new()))
 	out.append(func() -> void:
@@ -82,6 +80,10 @@ static func _many(holder: Node3D, material: ShaderMaterial, mesh: Mesh) -> Multi
 	many.instance_count = 1
 	many.set_instance_transform(0, Transform3D())
 	many.set_instance_custom_data(0, Color(1, 0, 0, 0))
+	return _batch(holder, material, many)
+
+
+static func _batch(holder: Node3D, material: ShaderMaterial, many: MultiMesh) -> MultiMeshInstance3D:
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = many
 	node.material_override = material
