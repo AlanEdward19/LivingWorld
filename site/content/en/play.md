@@ -1,10 +1,27 @@
 title: Your first hour
 nav: How to play
-desc: Install the game, create a small village, meet someone who lives there and step into their life.
+desc: Download the game, create a small village, meet someone who lives there and step into their life.
 ---
-## Install
+## Download
 
-There is no packaged download yet, so the game runs from source. You need:
+[Get the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest) for Windows, Linux or macOS and unzip it. The world server comes inside and starts and stops with the game, so there is nothing else to install.
+
+The build is not signed yet, so your system may warn you the first time:
+
+- **Windows:** open `LivingWorld.exe`. If SmartScreen appears, choose **More info** and then **Run anyway**.
+- **macOS:** move `LivingWorld.app` to Applications and try to open it. If macOS blocks it, right-click the app and choose **Open**, or allow it in **System Settings › Privacy & Security**.
+- **Linux:** open `LivingWorld.x86_64`, or run `./LivingWorld.x86_64` in a terminal.
+
+To update, download the new zip. Your worlds are stored outside the game folder and stay where they are.
+
+### What is still rough
+
+- The first time you enter a world, the picture can freeze for about three seconds.
+- The interface is in Portuguese only.
+
+## Run from source
+
+You only need this to follow development or change the game. Install:
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Godot 4.7](https://godotengine.org/download)
@@ -62,7 +79,7 @@ With a person selected, press **I**. You are now in their body, in third person.
 - Press **J** for goals and diary, **O** for the career, and **I** for the backpack.
 - Press **P** for the character menu, which is also where you leave the character.
 
-![A character walking down a village street while neighbors work the soil](media:street.webp "Walking a village street in someone else's life.")
+![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")
 
 There is an important difference in how you leave. If you took over a person who already lived there, they pick their life back up. If you created your own character, that character leaves the world, and the people close to them notice the absence.
 

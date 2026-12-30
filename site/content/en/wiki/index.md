@@ -10,7 +10,7 @@ desc: How the world works, one subject at a time. Start with people, since every
 - [Powers](page:wiki/powers): one model for magic, mutation, relics and technology
 - [Engine and AI](page:wiki/engine): why the same seed gives the same world
 
-![A timber-framed medieval town in the snow, seen from above](media:winter-town.webp "Winter in a medieval town. The season follows the planet around its star.")
+![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street in the game.")
 
 ## Three ideas behind everything
 

@@ -22,6 +22,8 @@ Todo bem está em algum lugar: uma casa, uma loja, um celeiro. Por isso furto, s
 
 As vagas são limitadas, então o desemprego é normal. As oficinas têm dono, que fica com o lucro e pode deixar o negócio de herança. As ferramentas se gastam, e trabalhar sem elas rende bem menos.
 
+![Três pessoas com ferramentas sob um céu escuro e estrelado, perto de um lampião e de uma janela acesa](media:night-street.webp "O trabalho continua à luz dos lampiões.")
+
 ## O ano na lavoura
 
 Nos mundos medievais, o trigo é semeado no outono e colhido à mão numa janela curta de verão. Parte da safra vira a semente do ano seguinte, e o resto precisa durar até a próxima colheita. A fome do fim da primavera sai dessa conta.
