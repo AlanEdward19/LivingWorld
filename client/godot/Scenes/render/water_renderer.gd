@@ -101,8 +101,10 @@ vec4 seen_in_water(vec3 from, vec3 way, mat4 to_clip, mat4 from_clip) {
 					low = mid;
 				}
 			}
-			vec2 rim = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(0.0), vec2(0.08), 1.0 - uv);
-			return vec4(textureLod(under, uv, 0.0).rgb, rim.x * rim.y);
+			vec2 rim = smoothstep(vec2(0.0), vec2(0.12, 0.20), uv) * smoothstep(vec2(0.0), vec2(0.12, 0.20), 1.0 - uv);
+			vec2 blur = vec2(0.0012, 0.0045) * min(high, 5.0); // quanto mais longe da margem, mais a onda borra
+			vec3 soft = textureLod(under, uv, 0.0).rgb * 0.4 + (textureLod(under, uv + blur, 0.0).rgb + textureLod(under, uv - blur, 0.0).rgb) * 0.3;
+			return vec4(soft, rim.x * rim.y * exp(-high * 0.075));
 		}
 		before = t;
 		t *= 1.42;
@@ -157,11 +159,11 @@ void fragment() {
 #endif
 	}
 	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
-	col += vec3(0.07) * smoothstep(0.05, 0.16, dot(wide, vec2(0.6, 0.8))) * still; // o dorso claro da onda
+	col += mix(vec3(0.015), sky.rgb, 0.09) * smoothstep(0.02, 0.13, dot(wide, vec2(0.6, 0.8)) + 0.45 * (one.b + two.b - 1.0)) * still; // o dorso claro da onda
 #ifdef NEAR_REFLECTION
 	float glance = 0.05 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	if (banks > 0.5 && glance > 0.09 && still > 0.0) {
-		vec3 lean = normalize((VIEW_MATRIX * vec4(normalize(vec3(fine.x * 0.12 + wide.x * 0.35, 1.0, fine.y * 0.12 + wide.y * 0.35)), 0.0)).xyz);
+		vec3 lean = normalize((VIEW_MATRIX * vec4(normalize(vec3(fine.x * 0.20 + wide.x * 0.55, 1.0, fine.y * 0.20 + wide.y * 0.55)), 0.0)).xyz);
 		vec4 shown = seen_in_water(VERTEX, reflect(-VIEW, lean), PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 		float much = shown.a * glance * still * (1.0 - foam);
 		EMISSION = shown.rgb * 0.9 * much;

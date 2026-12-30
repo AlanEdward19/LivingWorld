@@ -121,6 +121,34 @@ func test_the_head_follows_who_passes_within_the_neck() -> void:
 	actor.free()
 
 
+func test_the_look_around_is_spread_over_the_steps_and_lets_go() -> void:
+	Levels.restore({})
+	var people: Array = []
+	for i in 14:
+		var actor := NpcActor.new()
+		actor.npc_id = 0 # todos na mesma fase da volta de atenção: olhando
+		actor.position = Vector3(i * 0.1, 0, i * 0.2)
+		people.append(actor)
+	var gaze := Gaze.new()
+	gaze.step(0.05, people, null)
+	check(gaze._looking.size() == 2, "um sétimo por passada, não todos num quadro (%d)" % gaze._looking.size())
+	for i in 7:
+		gaze.step(0.05, people, null)
+	eq(gaze._looking.size(), 14, "a volta inteira em %.2f s" % Gaze.EVERY_S)
+	check(people[0].gaze_at != Vector3.INF, "quem tem alguém à frente olha")
+	var gone: Node3D = people.pop_front()
+	for i in 8:
+		gaze.step(0.05, people, null)
+	eq(gone.gaze_at, Vector3.INF, "quem saiu de perto solta o olhar")
+	Levels.put("gaze", 0)
+	gaze.step(0.05, people, null)
+	check(gaze._looking.is_empty() and people[0].gaze_at == Vector3.INF, "desligado, na hora")
+	Levels.restore({})
+	gone.free()
+	for actor in people:
+		actor.free()
+
+
 func test_the_lens_blurs_only_real_speed_and_obeys_comfort() -> void:
 	eq(Lens.amount(5.0, 1.0), 0.0, "andando, nada")
 	eq(Lens.amount(60.0, 0.0), 0.0, "a opção de conforto a zero desliga")
