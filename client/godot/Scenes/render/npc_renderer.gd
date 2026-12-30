@@ -1837,8 +1837,10 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
-			if actor.embodied and actor.skin.changed() or powers_on and actor.power != null and actor.is_moving(): # #1188: nem a peça trocada nem quem corre por poder espera a fila
+		if powers_on and actor.power != null and actor.is_moving(): # #1188: quem corre por poder posa em todo quadro, de qualquer tamanho
+			_pose_far(actor)
+		elif _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
+			if actor.embodied and actor.skin.changed(): # #1188: a peça trocada não espera a fila
 				_pose_far(actor)
 			else:
 				if place <= _lod_cursor:

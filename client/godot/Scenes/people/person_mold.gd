@@ -35,11 +35,11 @@ static func end() -> void:
 	_gate.unlock()
 
 
+## Chamada na linha principal: se alguém está com a trava (lendo os 40 MB), não espera; quem monta agenda outra vez ao vestir a pessoa.
 static func rest_if_idle() -> void:
-	if pieces.is_empty() or _busy > 0 or Time.get_ticks_msec() - _used < IDLE_MS:
+	if not _gate.try_lock():
 		return
-	_gate.lock()
-	if _busy == 0:
+	if _busy == 0 and Time.get_ticks_msec() - _used >= IDLE_MS:
 		pieces = {}
 	_gate.unlock()
 

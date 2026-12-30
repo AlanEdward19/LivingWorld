@@ -1158,7 +1158,7 @@ func set_bubble(value: bool) -> void:
 	bubble = value
 	_pose_due = true
 	if skin != null:
-		skin.step_back(value)
+		skin.step_back(value or far_lod) # quem já era a figura de longe continua sendo
 	_refresh_thought()
 	_sync_rig()
 	_show_parts()
@@ -1181,6 +1181,8 @@ func set_bubble(value: bool) -> void:
 		_reset_pose()
 	elif _bubble_node != null:
 		_bubble_node.visible = false
+	if skin != null and not value: # #1188: como em `set_far`: some com as peças do boneco já
+		skin.sync()
 
 
 ## #232: fase, peso e corrida da passada do rig ([] sem rig, ou no ar: quem voa não pisa): o tempo dos passos do corpo do jogador.

@@ -89,7 +89,8 @@ static func skip_for(beat: float) -> int:
 	return clampi(ceili(POSE_S / maxf(beat, 0.0001)), 1, 8)
 
 
-const SPREAD_S := 0.0168 ## #1188: a pose de quem não está perto atrasa no máximo cerca de um quadro de 60 FPS
+const SPREAD_S := 0.0168 ## #1188: a fila de quem não está perto se divide pelos quadros que cabem num quadro de 60 FPS (até 6). Como entra gente o
+## tempo todo, a espera de cada um pode passar disso; o teste não deixa chegar a 0,1 s.
 
 ## #1188: por quantos quadros se divide a fila de quem não está perto: todos de uma vez até 60 FPS; acima disso, aos poucos (as poses que caíam juntas
 ## num quadro só eram os quadros mais lentos).

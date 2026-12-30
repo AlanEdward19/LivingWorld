@@ -126,7 +126,8 @@ func _wear(built: Dictionary) -> void:
 	fig.form = form
 	fig.wear(built)
 	fig.mesh_node.material_overlay = a._skin_mesh.material_overlay
-	fig.mesh_node.visibility_range_end = a.seen_u
+	for part: GeometryInstance3D in fig.find_children("*", "GeometryInstance3D", true, false): # o corpo e o que o apoia (muleta, perna de pau)
+		part.visibility_range_end = a.seen_u
 	fade(a._skin_mesh.transparency)
 	_aura = Color(-1, 0, 0)
 	var r: Rig = fig.rig
@@ -148,6 +149,8 @@ func sync() -> void:
 	if fig == null:
 		return
 	bare()
+	if not stands():
+		_near_ones.erase(self)
 	visible = stands() and not a.blurred
 	if visible:
 		fig.mesh_node.cast_shadow = a._torso.cast_shadow
@@ -210,7 +213,9 @@ func bare() -> void:
 ## O LOD do jogo vai trocar as peças: devolve as dele antes, e some se a pessoa passa a ser a figura de longe.
 func step_back(away: bool) -> void:
 	bare()
-	visible = not away
+	if away:
+		_near_ones.erase(self)
+	visible = not away and stands() and not a.blurred
 	_state = []
 	_rehang()
 
@@ -290,10 +295,12 @@ func _rest_later() -> void:
 var _resting := false
 func rest_hidden() -> void:
 	_resting = false
-	if not is_inside_tree() or a.is_visible_in_tree() or fig == null or level >= HIDDEN_LEVEL:
+	if not is_inside_tree() or fig == null or level >= HIDDEN_LEVEL or a.is_visible_in_tree() and not _is_stale():
 		return
+	var idle := _job < 0
 	refit(HIDDEN_LEVEL)
-	due = false # escondida ela não pede a vez; volta a pedir na primeira pose à vista
+	if idle and _job >= 0: # a montagem que começou agora já leva a roupa nova; sem começar, o pedido fica para quando ela for vista
+		due = false
 	if level < HIDDEN_LEVEL: # não era a vez dela: tenta depois
 		_rest_later()
 
@@ -306,6 +313,8 @@ func _exit_tree() -> void:
 		_building = null
 		_key = 0
 		_shape = 0
+		due = true # a montagem foi jogada fora: pede outra ao voltar
+		level = -1
 
 
 ## Maior na tela a malha cheia, menor a média; quem muda (roupa, idade, ferida) é refeito na primeira pose.
@@ -315,11 +324,12 @@ func check() -> void:
 		return
 	var view := get_viewport().get_visible_rect().size
 	_checked = Time.get_ticks_msec()
+	_checked_frame = Engine.get_process_frames()
 	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
 	_pace = pace_for(_seen_frac)
 	if _job >= 0:
 		return
-	if _seen_frac < TINY[0 if fig == null else 1] and pace() > 0:
+	if _seen_frac < TINY[0 if fig == null else 1] and not _is_watched():
 		due = false # `level` fica em -1: chegando perto, é montado
 		if fig != null:
 			_undress()
@@ -339,9 +349,20 @@ func _is_among_the_closest() -> bool:
 		return false
 	_near_ones[self] = _seen_frac * (1.15 if level == 0 else 1.0)
 	var bigger := 0
+	for other in _near_ones.keys():
+		if other != self and other._is_stale(): # saiu da tela: ninguém a posa nem a mede; deixa a vaga e, se não voltar logo, a malha cheia
+			_near_ones.erase(other)
+			other._rest_later()
 	for other in _near_ones:
 		bigger += int(other != self and _near_ones[other] > _near_ones[self])
-	return bigger < CLOSEST or pace() == 0 and (a.driven or a.is_self or a._selected)
+	return bigger < CLOSEST or a.driven or a.is_self or a._selected
+
+
+## Faz tempo que ninguém mede o tamanho dela na tela (em tempo e em quadros: um quadro longo não envelhece ninguém)?
+const STALE_MS := 200
+const STALE_FRAMES := 6
+func _is_stale() -> bool:
+	return not pinned and Time.get_ticks_msec() - _checked > STALE_MS and Engine.get_process_frames() - _checked_frame > STALE_FRAMES
 
 
 static func level_for(frac: float, now: int) -> int:
@@ -356,9 +377,14 @@ static func pace_for(frac: float) -> int:
 	return 0 if frac >= PoseLod.FULL_FRAC else 33 if frac >= PoseLod.HALF_FRAC else 66 if frac >= PoseLod.QUARTER_FRAC else 120
 
 
+func _is_watched() -> bool:
+	return a.driven or a.is_self or a._selected or a.loose != null
+
+
 ## O corpo do jogador e o escolhido não esperam a vez, de qualquer tamanho; o corpo solto também não: ninguém o repõe depois.
+## Quem corre por poder também não: entre uma pose e outra ele anda muito.
 func pace() -> int:
-	if a.driven or a.is_self or a._selected or a.loose != null:
+	if _is_watched() or a.power != null and a.is_moving():
 		return 0
 	return STILL_PACE if _pace == 0 and a.power == null and (_seen_frac < STRIDE_FRAC or not a.is_moving()) else _pace
 
@@ -405,6 +431,7 @@ var _was_kind := ""
 
 const CHECK_MS := 50 ## de quanto em quanto tempo o tamanho na tela é medido
 var _checked := -1000
+var _checked_frame := -1000
 
 
 ## O boneco acabou de ser desenhado deitado?
@@ -466,6 +493,7 @@ func follow() -> void:
 		if not r.coarse:
 			_expression(r)
 		fig.draw(true)
+		_dress_up(r)
 		_props.clear()
 		return
 	var stoop: float = fig.form.stoop

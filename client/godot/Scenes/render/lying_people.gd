@@ -145,6 +145,9 @@ func look() -> void:
 	_turn = (_turn + 1) % maxi(ids.size(), 1)
 	if not ids.is_empty() and not bodies[ids[_turn]].hidden and bodies[ids[_turn]].actor.skin != null:
 		bodies[ids[_turn]].actor.skin.check()
+	for id in ids: # quem tem a malha cheia é medido sempre: senão, entre muitos caídos, perderia a vaga à espera da vez
+		if not bodies[id].hidden and bodies[id].actor.skin != null and bodies[id].actor.skin.level == 0:
+			bodies[id].actor.skin.check()
 
 
 var _turn := 0
