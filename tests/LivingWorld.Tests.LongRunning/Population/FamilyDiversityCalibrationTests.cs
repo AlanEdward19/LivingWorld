@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Population;
@@ -84,15 +86,59 @@ public class FamilyDiversityCalibrationTests
         }
     }
 
+    /// <summary>O controle negativo de <see cref="VitalityHolds"/>. Roda com as pesadas (7 min): não lê as corridas do século, e o runner dele já está cheio.</summary>
+    [Trait("Category", "Heavy")]
+    public class LostHeredity
+    {
+        /// <summary>#1338: com a mistura antiga (o filho é a média dos pais, sem o sorteio da herança) a variação some, e a regra reprova. Bastam 40 anos: o menor valor de uma vila só
+        /// desce com o tempo. Medido: média 0,254 contra 0,294, com 5 vilas abaixo do piso. Com metade do sorteio, a queda já passa do erro aos 40 anos (0,274).</summary>
+        [Fact, Trait("Category", "Scenario")]
+        public void Blended_heredity_is_rejected_by_the_same_rule()
+        {
+            var villages = new Sample[DefaultVillageCentury.Seeds];
+            ParallelSeeds.ForEach(1, DefaultVillageCentury.Seeds, seed =>
+            {
+                var (made, clock) = ScenarioRunner.Create(seed, familyRules: ScenarioRunner.LateMarriageFamilyRules);
+                var json = JsonNode.Parse(WorldSnapshot.Serialize(made))!;
+                json["BodyRules"]!["Genetics"]!["Mendelian"] = false;
+                var world = WorldSnapshot.Deserialize(json.ToJsonString());
+                Assert.False(world.BodyRules.Genetics.Mendelian);
+                double minimum = double.PositiveInfinity;
+                for (int year = 1; year <= 40; year++)
+                {
+                    clock.Run(world, world.Calendar.HoursPerYear);
+                    minimum = Math.Min(minimum, Cv(world.Npcs.Where(n => n.IsAlive).Select(n => n.Vitality)));
+                }
+
+                int alive = world.Npcs.Count(n => n.IsAlive);
+                villages[seed - 1] = new((int)seed, 0, 0, minimum, alive, alive);
+            });
+            Assert.False(VitalityHolds(villages, out string detail), detail);
+        }
+    }
+
     [Fact, Trait("Category", "Scenario")]
     public void Vitality_does_not_collapse_at_century_checkpoints()
     {
-        double floor = Baseline().Samples.Take(DefaultVillageCentury.Seeds).Min(s => s.MinimumVitalityCv);
-        Assert.True(floor > 0, "Baseline não pode tornar o piso tautológico.");
         int populationFloor = Baseline().Samples.Take(DefaultVillageCentury.Seeds).Min(s => s.MinimumAlive);
         Assert.True(populationFloor > 1);
-        Assert.All(Century.Value, s => Assert.True(s.MinimumVitalityCv >= floor && s.MinimumAlive >= populationFloor,
-            $"seed={s.Seed}, mínimo CV={s.MinimumVitalityCv}, piso medido={floor}"));
+        Assert.All(Century.Value, s => Assert.True(s.MinimumAlive >= populationFloor, $"seed={s.Seed}, mínimo de vivos={s.MinimumAlive}, piso medido={populationFloor}"));
+        Assert.True(VitalityHolds(Century.Value, out string detail), detail);
+    }
+
+    /// <summary>Quantas das vinte vilas podem ficar abaixo do menor valor gravado.</summary>
+    private const int BelowFloorAllowed = 3;
+
+    /// <summary>#1338: a variação da vitalidade não se perde. O menor valor de vinte vilas é má medida: em cinco versões do mundo com a mesma média (0,284 a 0,287), de nenhuma a três
+    /// vilas ficavam abaixo dele, e quais mudava de uma para outra. Valem as duas: a média das vinte não cai, contra a gravada, mais que o erro da diferença; e no máximo três ficam abaixo.</summary>
+    private static bool VitalityHolds(IReadOnlyList<Sample> villages, out string detail)
+    {
+        double[] recorded = Baseline().Samples.Take(DefaultVillageCentury.Seeds).Select(s => s.MinimumVitalityCv).ToArray(), now = villages.Select(s => s.MinimumVitalityCv).ToArray();
+        double floor = recorded.Min(), drop = recorded.Average() - now.Average();
+        double error = Math.Sqrt(Math.Pow(StandardError(recorded), 2) + Math.Pow(StandardError(now), 2));
+        int below = now.Count(v => v < floor);
+        detail = $"média {now.Average():F4} contra {recorded.Average():F4}: queda {drop:F4}, erro da diferença {error:F4}; abaixo de {floor:F4}: {below} ({string.Join(" ", villages.Select(s => $"{s.Seed}:{s.MinimumVitalityCv:F3}"))})";
+        return drop <= error && below <= BelowFloorAllowed;
     }
 
     [Fact]

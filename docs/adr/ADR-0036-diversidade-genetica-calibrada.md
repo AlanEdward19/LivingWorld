@@ -26,6 +26,8 @@ Um atributo sem seleção direta de mortalidade é controle negativo,
 comparado ao braço neutro nas mesmas seeds, com faixa também medida.
 O CV de Vitality não pode colapsar em checkpoints até 100 anos;
 o piso vem do cenário medido, com prova curta e sensor longo.
+Desde #1338 o piso não é mais o de cada vila: a média do menor CV das 20 não cai mais que o erro
+da diferença, e no máximo 3 ficam abaixo do menor valor gravado. A herança por mistura reprova.
 O teste deve rejeitar um braço com seleção de mortalidade muito forte.
 Nenhum limiar pode ser escolhido só para fazer o modelo passar.
 
