@@ -623,6 +623,6 @@ static func to_mesh(built: Dictionary, body_mat: Material) -> ArrayMesh:
 		var lods := {}
 		if s.tris[1].size() > 0: lods[ERR[0]] = s.tris[1]
 		if s.tris[2].size() > 0: lods[ERR[1]] = s.tris[2]
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES) # um quinto a menos na placa
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr, [], lods)
 		mesh.surface_set_material(mesh.get_surface_count() - 1, pair[1])
 	return mesh
