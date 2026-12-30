@@ -90,6 +90,8 @@ func refit(p_level: int, now := false) -> void:
 	else:
 		_next = {}
 		_building = self
+		for list in ["wounds", "missing"]: # as da pessoa são da linha principal: a de trabalho leva a sua cópia
+			form[list] = form[list].duplicate(true)
 		Figure.body_material() # o material nasce aqui, não na linha de trabalho
 		_job = WorkerThreadPool.add_task(_work.bind(form, level, _next))
 		set_process(true)
