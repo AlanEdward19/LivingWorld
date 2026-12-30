@@ -138,6 +138,6 @@ func test_a_balloon_behind_the_hud_card_lifts_above_it_and_one_clear_of_it_stays
 	var actor = view.occupant_nodes[7]
 	actor._hud_lift = 80.0
 	actor._place_thought()
-	eq(actor._thought.offset, Vector2(0, 80), "a linha da ação sobe")
-	eq(actor._mood_tag.offset, Vector2(0, 80.0 - 26.0), "e a do humor segue logo abaixo")
+	eq(actor._mood_tag.offset, Vector2(0, 80.0 + actor.THOUGHT_BASE_PX), "a linha do humor sobe")
+	eq(actor._thought.offset, Vector2(0, 80.0 + actor.THOUGHT_BASE_PX + 26.0), "e a da ação segue logo acima")
 	view.queue_free()
