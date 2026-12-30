@@ -1,4 +1,5 @@
 using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
@@ -488,6 +489,32 @@ public class HeroPacksTests
         Sky(scene, 20, 0);
         Assert.True(new PlayerService(scene.Sink).Incarnate(scene.World, scene.Hero.Id, "alan", PossessionMode.Full).IsSuccess);
         return scene;
+    }
+
+    /// <summary>#1361: soltar o corpo no meio da corrida (sair para o menu): o motor segue, e a pessoa vai cuidar da vida com a fome que ficou.</summary>
+    [Fact]
+    public void Letting_the_body_go_in_the_middle_of_the_run_keeps_the_world_going()
+    {
+        var scene = Runner("filho-do-poente", "campina-do-poente");
+        var world = scene.World;
+        var service = new PlayerService(scene.Sink);
+        scene.Reset(3);
+        Sky(scene, -5, 0);
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.True(service.Walk(world, "alan", 1000, 0, run: true).IsSuccess);
+            scene.Fast(Fine);
+        }
+        scene.Hero.SetBuiltinNeedAtMs("hunger", 12, world.CurrentDate.TotalMilliseconds);
+        Assert.True(service.Logout(world, "alan").IsSuccess);
+        Assert.True(service.SetTickDelta(world, "admin", 1000).IsSuccess);
+        bool left = false;
+        for (int second = 0; second < 6 * 3600; second++)
+        {
+            scene.Clock.Tick(world, 1000);
+            left |= scene.Hero.CurrentAction == ActionType.Travel;
+        }
+        Assert.True(left, "ele sai sozinho para algum lugar");
     }
 
     private static void Rest(Scene scene)
