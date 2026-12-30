@@ -46,18 +46,26 @@ public static class PowerBreath
     private static CellCoord? Where(Npc npc, CellCoord? leaves) => leaves ?? (npc.CurrentAction == ActionType.Travel ? npc.TravelOrigin : null);
 
     /// <summary>Moveu-se por <paramref name="elapsedMs"/> até agora a esta velocidade: gasta, se corre por poder; senão recupera devagar.</summary>
-    internal static void Moved(WorldState world, Npc npc, long elapsedMs, double mps)
+    internal static void Moved(WorldState world, Npc npc, long elapsedMs, double mps, double share = 1)
     {
         if (elapsedMs <= 0 || world.CarrierOf(npc.Id) is not { } carrier || Of(world, carrier) is not { } breath) return;
         long now = world.CurrentDate.TotalMilliseconds;
         bool runs = mps > world.Players.RunMaxMps && !HighSpeed.Drives(world, npc);
         if (!runs && carrier.Runtime?.BreathMilli is null) return; // cheio e nunca gasto
         double had = Milli(world, npc, carrier, breath, now - elapsedMs, null);
-        double change = runs ? -SpendPerSecond(world, npc, breath, mps) * elapsedMs : breath.WalkPerSecond * elapsedMs * HighSpeed.Vigor(world, npc, Where(npc, null));
+        double change = runs ? -PowerEnergy.Whole(SpendPerSecond(world, npc, breath, mps) * share, now, elapsedMs) : breath.WalkPerSecond * elapsedMs * HighSpeed.Vigor(world, npc, Where(npc, null));
         world.UpsertExtraordinaryCarrier(carrier with
         {
             Runtime = (carrier.Runtime ?? new PowerRuntime()) with { BreathMilli = (long)Math.Clamp(Math.Round(had + change), 0, breath.Max * 1000), BreathAtMs = now },
         });
+    }
+
+    /// <summary>Correu por <paramref name="elapsedMs"/> à custa da energia: o fôlego não se gasta, e também não volta.</summary>
+    internal static void Held(WorldState world, Npc npc, long elapsedMs)
+    {
+        if (elapsedMs <= 0 || world.CarrierOf(npc.Id) is not { Runtime.BreathMilli: not null } carrier || Of(world, carrier) is not { } breath) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        world.UpsertExtraordinaryCarrier(carrier with { Runtime = carrier.Runtime with { BreathMilli = (long)Math.Round(Milli(world, npc, carrier, breath, now - elapsedMs, null)), BreathAtMs = now } });
     }
 
     /// <summary>Acerta o que recuperou parado até agora: vai começar a se mover.</summary>

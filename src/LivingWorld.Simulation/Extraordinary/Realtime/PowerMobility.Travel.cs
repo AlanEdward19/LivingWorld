@@ -139,15 +139,17 @@ public static partial class PowerMobility
     internal static bool Clings(WorldState world, Npc npc, PowerAir air) => air.Kind == PowerAir.Climb && !OnRoof(world, npc, air);
 
     /// <summary>Cobra a corrida longa pelo tempo corrido; zerou, a forma que gasta também acerta o fim.</summary>
-    internal static void PaySprint(WorldState world, TickContext ctx, Npc npc, long elapsedMs, double mps = 0)
+    /// <param name="share">Que parte do caminho ele venceu: raspando ou preso numa parede, paga o que andou.</param>
+    internal static void PaySprint(WorldState world, TickContext ctx, Npc npc, long elapsedMs, double mps = 0, double share = 1)
     {
         if (SprintOf(world, npc, reach: mps) is not { } sprint) return;
         if (sprint.EnergyPerSecond <= 0)
         {
-            PowerBreath.Moved(world, npc, elapsedMs, mps);
+            PowerBreath.Moved(world, npc, elapsedMs, mps, share);
             return;
         } // #1361: na velocidade em que vai: a da corrida mais barata que chega a ela
-        PowerEnergy.Add(world, null, npc, -EnergyFor(world, npc, sprint, mps) * elapsedMs / 1000.0);
+        PowerBreath.Held(world, npc, elapsedMs);
+        PowerEnergy.Add(world, null, npc, -PowerEnergy.Whole(EnergyFor(world, npc, sprint, mps) * share, world.CurrentDate.TotalMilliseconds, elapsedMs) / 1000.0);
         if (PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) <= 0) PowerForms.Reschedule(world, ctx, npc);
     }
 

@@ -215,6 +215,10 @@ public static class PowerEnergy
     internal static int Practice(int masteryMilli, double points) =>
         (int)Math.Clamp(masteryMilli + Math.Round(points * 1000), 0, FullMastery);
 
+    /// <summary>#1361: quantas unidades inteiras cabem neste passo de um gasto contínuo (<paramref name="perMs"/> por ms): a conta sai do relógio, então vinte passos curtos cobram o
+    /// mesmo que um longo. Arredondar cada passo dava de graça a corrida leve e cobrava o mesmo de velocidades diferentes.</summary>
+    internal static long Whole(double perMs, long nowMs, long elapsedMs) => (long)(Math.Floor(perMs * nowMs) - Math.Floor(perMs * (nowMs - elapsedMs)));
+
     /// <summary>Soma (ou tira) energia depois de acertar, entre zero e a reserva cheia, e remarca o fim da forma que gasta.</summary>
     internal static void Add(WorldState world, TickContext? ctx, Npc npc, double amount)
     {

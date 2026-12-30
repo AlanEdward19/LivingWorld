@@ -241,7 +241,7 @@ public static partial class PlayerWalk
             long now = world.CurrentDate.TotalMilliseconds;
             if (now / WorldMillis.PerSecond != (now - elapsed) / WorldMillis.PerSecond) HighSpeed.Passed(world, ctx, npc, [new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell))], real);
         }
-        if (walked > 0 && running && pose.Pace != 0) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps);
+        if (walked > 0 && running && pose.Pace != 0) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps, (double)moved / Math.Max(1, distance));
         else PowerBreath.Moved(world, npc, elapsed, 0);
         if (moved > 0 && running && HighSpeed.Beyond(world, pose.Pace)) HighSpeed.Overexert(world, ctx, npc, real, elapsed); // #1361
         if (walked > 0)

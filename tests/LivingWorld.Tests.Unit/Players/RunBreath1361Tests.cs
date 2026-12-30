@@ -248,6 +248,86 @@ public class RunBreath1361Tests
         Assert.True(swept > 0);
     }
 
+    /// <summary>A corrida leve custa o que a conta diz também passo a passo: antes cada passo curto se arredondava, e abaixo de um décimo do teto a energia saía de graça.</summary>
+    [Theory]
+    [InlineData("\"movement.sprint:9:1\"", "\"Energy\": { \"Max\": 100, \"Start\": 1 }")]
+    [InlineData("\"movement.sprint:9\"", "\"Breath\": { \"Max\": 100, \"SpendPerSecond\": 1, \"StillPerSecond\": 1, \"WalkPerSecond\": 1 }")]
+    public void Twenty_short_steps_cost_what_one_long_step_costs(string effect, string reserve)
+    {
+        double Spent(int steps)
+        {
+            var a = Arena(effect, reserve, player: false);
+            a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { BreathMilli = 100_000, BreathAtMs = a.World.CurrentDate.TotalMilliseconds } });
+            double mps = a.World.Players.RunMaxMps + 0.07 * (9 - a.World.Players.RunMaxMps), energy = a.Energy, breath = PowerBreath.Share(a.World, a.Hero) ?? 0;
+            for (int i = 0; i < steps; i++)
+            {
+                a.Clock.Tick(a.World, 2000 / steps);
+                PowerMobility.PaySprint(a.World, a.Ctx, a.Hero, 2000 / steps, mps);
+            }
+            return energy - a.Energy + 100 * (breath - (PowerBreath.Share(a.World, a.Hero) ?? 0));
+        }
+        Assert.True(Spent(1) > 0.005);
+        Assert.Equal(Spent(1), Spent(40), 0.0021);
+    }
+
+    /// <summary>O mesmo trajeto cobra o mesmo no passo do motor, no passo de 100 ms de um NPC e no de quem joga com a tela aos trancos.</summary>
+    [Fact]
+    public void The_same_way_costs_the_same_at_any_step()
+    {
+        double PerMetre(int step)
+        {
+            var a = Arena("\"movement.sprint:30\"");
+            var start = PlayerGround.PoseOf(a.World, a.Hero);
+            Hold(a, 2000, true, 100); // já no teto
+            double breath = Has(a), hunger = a.Hero.HungerNeed.ValueAtMs(a.World.CurrentDate.TotalMilliseconds), metres = 0;
+            for (int ms = 0; ms < 2000; ms += step)
+            {
+                HighSpeedLimitsTests.Back(a.World, a.Hero, start);
+                Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, true, pace: 100).IsSuccess);
+                long from = a.Hero.Fine!.X;
+                a.Clock.Tick(a.World, step);
+                metres += (a.Hero.Fine!.X - from) * a.World.Players.CellM / FinePose.PerCell;
+            }
+            Assert.InRange(metres, 55, 61);
+            Assert.True(a.Hero.HungerNeed.ValueAtMs(a.World.CurrentDate.TotalMilliseconds) < hunger);
+            return (breath - Has(a)) / metres;
+        }
+        double fine = PerMetre(20);
+        foreach (int step in (int[])[50, 100, 200, 250]) Assert.Equal(1, PerMetre(step) / fine, 0.02);
+    }
+
+    /// <summary>Preso contra a parede ele não sai do lugar, e não paga corrida.</summary>
+    [Fact]
+    public void Pushing_a_wall_spends_no_breath()
+    {
+        var a = Arena("\"movement.sprint:30\"");
+        PlayerControlTests.Place(a.World, a.Hero, new(a.World.Map.Width - 1, PlayerGround.PoseOf(a.World, a.Hero).Y)); // a beira do mapa barra os dois eixos de quem vai reto
+        a.Fast(Fine);
+        for (int i = 0; i < 40; i++)
+        {
+            Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, true, pace: 100).IsSuccess);
+            a.Clock.Tick(a.World, Fine);
+        }
+        Assert.InRange(Has(a), 0.98, 1); // o meio passo até a beira, e mais nada
+    }
+
+    /// <summary>Com fôlego e energia, correr à custa da energia não gasta o fôlego, e também não o devolve.</summary>
+    [Fact]
+    public void Running_on_energy_gives_no_breath_back()
+    {
+        var a = Arena("\"movement.sprint:30\", \"movement.sprint:100:1\"", Breath + ", \"Energy\": { \"Max\": 1000, \"Start\": 1 }");
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { BreathMilli = 50_000, BreathAtMs = a.World.CurrentDate.TotalMilliseconds } });
+        double energy = a.Energy;
+        PowerMobility.PaySprint(a.World, a.Ctx, a.Hero, 1, 90);
+        for (int i = 0; i < 20; i++)
+        {
+            a.Clock.Tick(a.World, Fine);
+            PowerMobility.PaySprint(a.World, a.Ctx, a.Hero, Fine, 90);
+        }
+        Assert.True(a.Energy < energy);
+        Assert.InRange(Has(a), 0.499, 0.501);
+    }
+
     /// <summary>O que um segundo a esta velocidade tira: energia (por cem), fôlego e fome (em partes do todo).</summary>
     private static (double Energy, double Breath, double Hunger) Cost(WorldState world, LivingWorld.Simulation.Scheduling.TickContext ctx, Npc hero, double mps)
     {
@@ -256,9 +336,9 @@ public class RunBreath1361Tests
         hero.SetBuiltinNeedAtMs("hunger", 100, now);
         hero.SetBuiltinNeedAtMs("sleep", 100, now);
         double energy = PowerEnergy.NowMilli(world, before), breath = PowerBreath.Share(world, hero) ?? 0;
-        PowerMobility.PaySprint(world, ctx, hero, 100, mps);
+        PowerMobility.PaySprint(world, ctx, hero, 1000, mps); // um segundo inteiro: a reserva se guarda em milésimos, e um décimo dele media o arredondamento, não a corrida
         double spent = energy <= 0 ? 0 : (energy - PowerEnergy.NowMilli(world, world.CarrierOf(hero.Id)!)) / 100_000, gone = breath - (PowerBreath.Share(world, hero) ?? 0);
         world.UpsertExtraordinaryCarrier(before);
-        return (spent * 10, gone * 10, HighSpeed.HungerPerMeter(world, hero, mps) * mps / 100);
+        return (spent, gone, HighSpeed.HungerPerMeter(world, hero, mps) * mps / 100);
     }
 }
