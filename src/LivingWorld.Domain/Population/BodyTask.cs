@@ -25,6 +25,9 @@ public sealed record BodyTask(string Action, long StartedAtMs, long UntilMs)
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int CellY { get; init; }
 
+    /// <summary>#1397: a velocidade (cm/s) do último trecho de quem faz esta ida correndo por poder; nula para quem anda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Cmps { get; init; }
+
     /// <summary>#255: o uso de objeto em curso. <see cref="Use"/> é o id do uso no catálogo, <see cref="Building"/> e <see cref="Piece"/> dizem qual peça
     /// de qual prédio; <see cref="Doing"/> é falso enquanto o corpo anda até o lugar de uso e verdadeiro quando a ação começou;
     /// <see cref="LastMs"/> é até quando os efeitos já foram aplicados (o resto entra a cada fatia, ao interromper e ao fim).</summary>

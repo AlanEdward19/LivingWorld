@@ -204,16 +204,24 @@ public static partial class PowerMobility
             ms = StreetRoutes.Above(world, from, to).Hours * WorldMillis.PerHour * Math.Max(0.1, BodyMechanic.MovementCostMultiplier(world, npc) * Mobility.LoadFactor(world, npc));
         if (FlightPlan(world, npc, from, to) is { } flight) ms *= (flight.Cells.Count - 1) / (double)(Ground(world, from, to).Count - 1);
         double factor = Math.Max(0.1, ExtraordinaryLocomotion.Resolve(world, npc).SpeedMultiplier);
+        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(RunFor(world, npc, ms, from, factor, null, to: to)?.Ms ?? ms / factor));
+    }
+
+    /// <summary>A corrida por poder com que ele faz, saindo de <paramref name="from"/>, uma ida que a pé leva <paramref name="ms"/>, e quanto ela dura; nula se vai melhor no passo dele
+    /// (<paramref name="factor"/> vezes o de referência). <paramref name="way"/>: as células do caminho, se quem chama já as tem; senão as do chão até <paramref name="to"/>.</summary>
+    internal static (double Mps, double Ms)? RunFor(WorldState world, Npc npc, double ms, CellCoord from, double factor, IReadOnlyList<CellCoord>? way, CellCoord? to = null, bool errand = false)
+    {
         double meters = ms * world.Players.WalkMps / 1000;
         for (var next = SprintOf(world, npc, leaves: from); next is { } sprint; next = SprintOf(world, npc, under: sprint.EnergyPerSecond, leaves: from)) // #1361: sem energia para a melhor, a seguinte
         {
-            double fast = HighSpeed.PlanMps(world, npc, sprint.Mps, meters, from) / world.Players.WalkMps;
+            if (way is null && to is { } end && world.Players.Fast is { RampS: > 0 } && FlightPlan(world, npc, from, end) is null) way = Ground(world, from, end);
+            double fast = HighSpeed.PlanMps(world, npc, sprint.Mps, meters, from, way, errand) / world.Players.WalkMps;
             if (fast <= factor) break;
             double takes = world.Players.Fast is { RampS: > 0 } ? HighSpeed.RampedMs(world, npc, fast * world.Players.WalkMps, meters) : ms / fast; // #1361: a arrancada também dura e também gasta
-            if (sprint.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, carrier) < sprint.EnergyPerSecond * takes) continue; // ms de corrida × energia/s = milésimos
-            return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(takes));
+            if (sprint.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) < sprint.EnergyPerSecond * takes) continue; // ms de corrida × energia/s = milésimos
+            return (fast * world.Players.WalkMps, takes);
         }
-        return Math.Max(WorldMillis.PerSecond, (long)Math.Ceiling(ms / factor));
+        return null;
     }
 
     /// <summary>A chegada paga o que o poder cobra por viajar: os custos do poder de movimento e a corrida longa pelo tempo da ida.</summary>

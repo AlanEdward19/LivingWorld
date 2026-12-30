@@ -491,6 +491,59 @@ public class HeroPacksTests
         return scene;
     }
 
+    /// <summary>#1361: o corredor solto vive alguns dias no mundo dele, com fome e no frio: sai correndo (a viagem, a visita, a compra), e a hora da chegada decidida na saída não muda no caminho.</summary>
+    [Theory]
+    [InlineData("filho-do-poente", "campina-do-poente", null)]
+    [InlineData("doze-vidas", "bairro-das-horas", "vento-fino")]
+    public void The_runner_left_alone_lives_for_days(string id, string period, string? form)
+    {
+        var scene = Runner(id, period);
+        var (world, hero) = (scene.World, scene.Hero);
+        scene.Reset(3, form);
+        Assert.True(new PlayerService(scene.Sink).SetTickDelta(world, "admin", 2000).IsSuccess); // correndo, uma ida dura segundos
+        Assert.True(world.FineTime);
+        Sky(scene, -5, 0);
+        hero.SetBuiltinNeedAtMs("hunger", world.Players.Fast!.WeakHunger * 0.7, world.CurrentDate.TotalMilliseconds);
+        Assert.True(new PlayerService(scene.Sink).Logout(world, "alan").IsSuccess); // daqui em diante ele vive sozinho
+        int trips = 0, runs = 0;
+        (long Started, CellCoord To, long End)? leg = null;
+        var was = hero.CurrentLocation;
+        var moves = new List<string>(); // para a mensagem: onde ele esteve, visto ou não em viagem
+        long nextForm = 0;
+        bool errand = false;
+        for (long end = world.CurrentDate.TotalMilliseconds + 2 * 24 * 3_600_000L; world.CurrentDate.TotalMilliseconds < end && hero.IsAlive;)
+        {
+            long at0 = world.CurrentDate.TotalMilliseconds;
+            if (form is not null && scene.State.Runtime?.FormId is null && at0 >= nextForm)
+            {
+                PowerCommands.Form(world, scene.Ctx, hero, form);
+                nextForm = at0 + 60_000;
+            }
+            // uma ida dentro da vila dura menos de meio segundo: num passo de 2 s ele sai e chega sem que ninguém veja. Perto da hora de decidir, e no caminho, o passo é curto
+            bool close = hero.CurrentAction == ActionType.Travel || hero.BodyTask is { Action: LivingWorld.Simulation.Objects.HomeHaulTrip.WalkAction } || LivingWorld.Simulation.Objects.Visits.Holds(world, hero) || world.PendingWakeMsOf(hero.Id.Value) is { } wake && wake <= at0 + 2000;
+            scene.Clock.Tick(world, close || at0 % 2000 != 0 ? Fine : 2000);
+            var at = hero.CurrentLocation;
+            if (at != was) moves.Add($"{world.CurrentDate.TotalMilliseconds / 3600000.0:0.00}h {was.X},{was.Y}>{at.X},{at.Y} {hero.CurrentAction}");
+            was = at;
+            if (hero.BodyTask is { Cmps: { } made }) // #1397: a visita e a busca andam por conta própria
+            {
+                if (!errand) { trips++; runs++; }
+                Assert.True(made > world.Players.RunMaxMps * 100);
+            }
+            errand = hero.BodyTask?.Cmps is not null;
+            if (hero.CurrentAction != ActionType.Travel || hero.TravelLegTo is not { } to) { leg = null; continue; }
+            var now = (hero.ActionStartedAtMs, to, hero.TravelLegEndMs);
+            if (leg is { } had && had.Started == now.Item1 && had.To == to) Assert.Equal(had.End, now.Item3);
+            else
+            {
+                trips++;
+                if (HighSpeed.MpsOf(world, hero) > world.Players.RunMaxMps) runs++;
+            }
+            leg = now;
+        }
+        Assert.True(trips > 0 && runs > 0, $"DIAS {id}: {trips} idas, {runs} correndo, vivo {hero.IsAlive}, {hero.CurrentAction} desde {hero.ActionStartedAtMs / 3600000.0:0.0} de {world.CurrentDate.TotalMilliseconds / 3600000.0:0.0} h, acorda {world.PendingWakeMsOf(hero.Id.Value) / 3600000.0:0.0}, fome {hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0}, caído {LivingWorld.Simulation.Objects.Fainting.Down(hero)}, teto {HighSpeed.CeilingOf(world, hero):0}, {moves.Count} mudanças: {string.Join(" | ", moves.Take(25))}");
+    }
+
     /// <summary>#1361: soltar o corpo no meio da corrida (sair para o menu): o motor segue, e a pessoa vai cuidar da vida com a fome que ficou.</summary>
     [Fact]
     public void Letting_the_body_go_in_the_middle_of_the_run_keeps_the_world_going()

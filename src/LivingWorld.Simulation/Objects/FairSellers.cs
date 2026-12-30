@@ -116,7 +116,7 @@ public static class FairSellers
 
     private static void Begin(WorldState world, TickContext ctx, Npc npc, OutingState state, (long AtMs, long BackMs) plan, Workplace store, long nowMs)
     {
-        ShopTrip.Leave(world, ctx, npc, plan, "oa", "ob", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "oa", "ob", nowMs, store.Location, store);
         state.Stage = PastimeOuting.Away;
         state.LeftMs = nowMs;
         state.AtMs = plan.AtMs;

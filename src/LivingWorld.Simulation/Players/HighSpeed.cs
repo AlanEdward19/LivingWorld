@@ -21,7 +21,7 @@ namespace LivingWorld.Simulation.Players;
 
 /// <summary>#1163: quem corre muito acima de uma pessoa. A escala do mundo que o poder pede (só leitura: quem a aplica é o hospedeiro, no relógio de todos), a freada, o
 /// choque, a fome e quem consegue enxergá-lo. O jogador e o NPC passam pela mesma regra.</summary>
-public static class HighSpeed
+public static partial class HighSpeed
 {
     internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem";
     private const double Slanted = 0.5; // de lado assim, o corpo raspa na parede e segue; mais de frente, bate
@@ -76,6 +76,7 @@ public static class HighSpeed
         if (npc.Combat?.Thrown is { Landed: false, How: not ThrownHow.Stagger } moved && now < moved.LandMs)
             return moved.Cmps / 100.0 * (moved.LandMs - now) / Math.Max(1.0, moved.LandMs - moved.StartMs);
         if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return world.Players.Fast is not null && Drives(world, npc) ? 0 : Going(world, npc, pose);
+        if (npc.BodyTask is { Cmps: { } made }) return made / 100.0; // #1397
         if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to || (world.Players.Fast is null ? PowerMobility.SprintOf(world, npc) is null : CeilingOf(world, npc) is null || Drives(world, npc))) return 0; // #1361: quem perdeu a corrida no caminho ainda vem no embalo
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
         return span <= 0 ? 0 : (PowerMobility.TripCells(world, npc, npc.TravelOrigin, to).Count - 1) * world.Players.CellM * 1000 / span;
@@ -109,7 +110,13 @@ public static class HighSpeed
         if (world.Players.Fast is not { RampS: > 0 }) return mps;
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
-        double has = Math.Max(run, (pose.Cmps ?? 0) / 100.0), x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
+        return Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
+    }
+
+    /// <summary>A velocidade depois de <paramref name="elapsedMs"/>, indo da que ele tem para a que quer, pela arrancada de cada um.</summary>
+    private static double Eased(WorldState world, Npc npc, double has, double mps, long elapsedMs)
+    {
+        double x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
         return has < mps ? Math.Min(mps, Math.Max(has * grows, has + least)) : Math.Max(mps, Math.Min(has / grows, has - least));
     }
 
@@ -270,6 +277,7 @@ public static class HighSpeed
     private static (double X, double Y)? Way(WorldState world, Npc npc)
     {
         if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0)) return (pose.HeadingX, pose.HeadingY);
+        if (npc.BodyTask is { Cmps: not null } errand) return (errand.CellX - npc.CurrentLocation.X, errand.CellY - npc.CurrentLocation.Y); // #1397
         if (npc.CurrentAction != ActionType.Travel || npc.TravelLegTo is not { } to) return null;
         var cells = PowerMobility.TripCells(world, npc, npc.TravelOrigin, to);
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
@@ -285,11 +293,12 @@ public static class HighSpeed
 
     /// <summary>#1361: a que velocidade (m/s) o NPC faz uma ida destes metros: a maior que o chão deixa e que a fome paga, sobrando o que a prudência dele guarda. 0 = vai como
     /// qualquer pessoa. Quem não teme nada não guarda nada, e pode errar a conta.</summary>
-    internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null)
+    internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null, IReadOnlyList<CellCoord>? way = null, bool errand = false)
     {
         double most = Careful(world, npc, top, leaves);
+        if (leaves is { } from) most = Considerate(world, npc, most, from, way);
         if (world.Players.Fast is not { WeakHunger: > 0, HungerShare: > 0 } fast || most <= world.Players.RunMaxMps) return most;
-        double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0);
+        double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = errand ? fast.WeakHunger : fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0); // #1397: por uma visita ou uma compra ninguém passa fome
         foreach (double share in Paces)
         {
             double mps = world.Players.RunMaxMps + (most - world.Players.RunMaxMps) * share;

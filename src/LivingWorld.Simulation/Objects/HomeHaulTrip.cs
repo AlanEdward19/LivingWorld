@@ -267,8 +267,9 @@ public static class HomeHaulTrip
 
     private static void Hold(WorldState world, TickContext ctx, Npc npc, BodyTask task)
     {
-        npc.SetBodyTask(task);
-        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + CellMs(world, npc, task), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
+        npc.SetBodyTask(task with { Cmps = null });
+        long foot = CellMs(world, npc, task);
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + (task.Action == WalkAction ? HighSpeed.FirstHopMs(world, npc, foot) : foot), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
     }
 
     /// <summary>Quanto leva uma célula: o passo do corpo (mais devagar com o móvel nas mãos, <see cref="HomeFreight.LoadFactor"/>) ou o carro.</summary>
@@ -289,12 +290,14 @@ public static class HomeHaulTrip
         if (npc.ControllerId is not null) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // o jogador assumiu o corpo: a carga fica com ele, o resto é dele
         var goal = new CellCoord(task.CellX, task.CellY);
         bool there = task.Use != Board || npc.CurrentLocation == goal; // #296: quem chega ao lado do carro ainda é visto ali antes de entrar
-        bool arrived = Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task)) && there;
+        var hopped = HighSpeed.Hop(world, ctx, npc, goal, task.LastMs, CellMs(world, npc, task));
+        if (!npc.IsAlive) { Release(world, ctx, npc, partner); Drop(world, npc, home, seq); return; } // #1397: caiu correndo
+        bool arrived = hopped.Arrived && there;
         Ride(world, ctx, npc, partner, task, now);
         if (!arrived)
         {
-            npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs) }); // a tarefa vale enquanto anda
-            ctx.ScheduleEventAtMs(now + CellMs(world, npc, task), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
+            npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs), Cmps = hopped.Cmps }); // a tarefa vale enquanto anda
+            ctx.ScheduleEventAtMs(now + hopped.NextMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
             return;
         }
 
@@ -359,19 +362,6 @@ public static class HomeHaulTrip
     {
         if (HomeFreight.Find(home, seq) is { Where: "shop" } p) HomeFreight.Update(world, home, p, p with { Fetcher = null });
         HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"deliver:{seq}");
-    }
-
-    /// <summary>A trilha da rota do chão até <paramref name="goal"/> que cabe no tempo desde <paramref name="sinceMs"/>, uma célula a cada <paramref name="cellMs"/>, ao menos uma; sem rota, chega (nunca
-    /// fica preso). Verdadeiro ao chegar. A mesma caminhada da visita de vizinho (#272).</summary>
-    private static bool Hop(WorldState world, TickContext ctx, Npc npc, CellCoord goal, long sinceMs, long cellMs)
-    {
-        var here = npc.CurrentLocation;
-        if (here == goal) return true;
-        var route = PlayerWalk.Route(world, npc, 0, here, goal, c => PlayerGround.At(world, c));
-        if (route is not { Count: > 0 }) { npc.MoveTo(goal, ctx.CurrentTick); return true; }
-        long cells = Math.Clamp((world.CurrentDate.TotalMilliseconds - sinceMs) / Math.Max(1, cellMs), 1, route.Count);
-        npc.MoveTo(route[(int)cells - 1], ctx.CurrentTick);
-        return cells == route.Count;
     }
 
     /// <summary>Chegou em casa: o pedido sai da marca da ida, o corpo entra pela porta e põe a peça no lugar (o mesmo <c>autoplace</c> do plano).</summary>
