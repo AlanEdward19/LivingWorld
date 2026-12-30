@@ -212,3 +212,49 @@ func test_the_keys_of_new_actions_give_way_to_what_the_player_had_chosen() -> vo
 			check(not PlayPrefs.RESERVED.has(full[id]) and (full[id] in [PlayPrefs.defaults()[id], old.get(id)] or not full[id] in [KEY_K, KEY_L, KEY_M, KEY_P]), "%s: «%s» numa tecla que já faz outra coisa" % [old, id])
 		eq(PlayPrefs.sanitize(kept), kept, "guardada e relida, é a mesma")
 		check(PlayPrefs.assign(old, "career", KEY_COMMA).ok, "e trocar outra tecla depois funciona")
+
+
+## #1320 e #1376 mexem na mesma função: perder um dos dois ao juntar não dá erro, só volta o zoom a 100% ou os efeitos à fábrica.
+func test_apply_hands_over_the_zoom_step_and_the_effects() -> void:
+	var play := preload("res://Scenes/play_prefs.gd")
+	var levels := preload("res://Scenes/render/visual_levels.gd")
+	var settings := preload("res://Scenes/menu/game_settings.gd").new()
+	settings.zoom_sensitivity = 0.5
+	settings.effects = {"water": 1}
+	settings.apply(null)
+	eq(play.zoom_scale, 0.5, "o passo do zoom chega à câmera")
+	eq(levels.of("water"), 1, "e o nível da água ao desenho")
+	preload("res://Scenes/menu/game_settings.gd").new().apply(null)
+	eq(play.zoom_scale, 1.0, "a escolha de fábrica volta")
+	eq(levels.of("water"), 0, "nas duas")
+
+
+## #1320: a água de outro nível pode levar segundos na primeira vez: o aviso aparece antes da troca; os outros efeitos valem na hora.
+func test_the_heavy_water_level_says_so_before_it_is_applied() -> void:
+	var screen := _screen()
+	var pick: OptionButton = screen.effect_picks.water
+	screen.effect_picks.cover.item_selected.emit(0)
+	eq(GameSettings.Levels.of("cover"), 0, "o capim vale na hora")
+	screen.effect_picks.cover.item_selected.emit(1)
+	pick.item_selected.emit(2)
+	eq(pick.get_item_text(2), screen.APPLYING, "o aviso vem primeiro")
+	eq(GameSettings.Levels.of("water"), 0, "e a troca ainda não aconteceu")
+	for frame in 5:
+		await tree.process_frame
+	eq(GameSettings.Levels.of("water"), 2, "aplicada")
+	check(pick.get_item_text(2) == "Alta" and not pick.disabled, "a opção volta ao nome dela")
+	pick.item_selected.emit(0)
+	for frame in 5:
+		await tree.process_frame
+	eq(GameSettings.Levels.of("water"), 0, "e volta")
+	_restore(screen)
+
+
+func test_the_water_choice_survives_the_screen_closing_during_the_notice() -> void:
+	var screen := _screen()
+	screen.effect_picks.water.item_selected.emit(1)
+	eq(GameSettings.Levels.of("water"), 0, "ainda no aviso")
+	screen.free()
+	eq(GameSettings.Levels.of("water"), 1, "a escolha valeu")
+	eq(int(GameSettings.load_from(PATH).effects.get("water", -1)), 1, "e ficou guardada")
+	_restore(_screen())

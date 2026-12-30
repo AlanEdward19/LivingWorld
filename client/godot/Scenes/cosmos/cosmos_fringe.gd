@@ -4,6 +4,8 @@ extends Node3D
 
 const Scenery := preload("res://Scenes/scenery.gd")
 const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
 
 var trees: Scenery
 var wide_m := 0.0
@@ -19,11 +21,16 @@ func setup(stage: Dictionary) -> void:
 	var mouths := Land.river_mouths(stage.get("rivers", {}), size, cell_m)
 	wide_m = Land.fringe_m(size, cell_m)
 	var made := _made
-	_task = WorkerThreadPool.add_task(func() -> void:
+	var build := func() -> void:
 		var forest := Scenery.new()
 		forest.build(Land.fringe_cells(size, cell_m, mouths), {}, [])
 		forest.apply_season(climate)
-		made[0] = forest)
+		made[0] = forest
+	if not FrameCost.render_off_thread(): # sem placa: nós e malhas só no fio principal
+		build.call()
+		return
+	Detail.begin()
+	_task = WorkerThreadPool.add_task(build)
 
 
 func ready_now() -> bool:
@@ -33,10 +40,11 @@ func ready_now() -> bool:
 ## `shown` 0..1: a mata cresce da borda para fora. Falso `drawn` = o mapa não se vê, nada se desenha.
 func follow(shown: float, drawn: bool) -> void:
 	if trees == null:
-		if _task < 0 or not WorkerThreadPool.is_task_completed(_task):
+		if _task >= 0 and not WorkerThreadPool.is_task_completed(_task):
 			return
-		WorkerThreadPool.wait_for_task_completion(_task)
-		_task = -1
+		_join()
+		if _made[0] == null:
+			return
 		trees = _made[0]
 		_made[0] = null
 		add_child(trees)
@@ -51,10 +59,15 @@ func follow(shown: float, drawn: bool) -> void:
 				many.multimesh.visible_instance_count = count
 
 
-func _exit_tree() -> void:
+func _join() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+		Detail.finish()
+
+
+func _exit_tree() -> void:
+	_join()
 	if _made[0] != null:
 		_made[0].free()
 		_made[0] = null

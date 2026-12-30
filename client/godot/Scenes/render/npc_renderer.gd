@@ -25,6 +25,7 @@ const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const SkinLight := preload("res://Scenes/people/skin_light.gd")
 const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
@@ -53,9 +54,10 @@ var detail_zoom := false ## LOD "perto": o app liga quando a câmera está bem p
 var _frame := 0
 var far_merge := FarMerge.new() ## #527: de longe, na multidão, cada pessoa é uma malha só
 var pose_lod := PoseLod.new() ## #564: quem posa em cada quadro, pelo tamanho na tela
+var _beat := 1.0 / 60.0 ## #1188: quanto dura um quadro, na média
 var full_posed := 0 ## testável: poses completas (perto da câmera) no último quadro
 var lod_posed := 0 ## testável: poses de quem não está perto no último quadro (no máximo PoseLod.BUDGET)
-var _lod_cursor := 0
+var _lod_cursor := -1
 var _hovered := -1
 var _links: MultiMeshInstance3D
 var _link_clock := 0.0
@@ -1725,6 +1727,35 @@ func refresh_links() -> void:
 	_links.visible = not transforms.is_empty()
 
 
+## #1188: corre mais depressa do que gente corre? Pela velocidade medida no tempo do mundo (em 60× quem passeia não vira corredor); `dt` serve ao
+## passo que anda no tempo real. Quem tem poder e só caminha não conta.
+func _outruns_people(actor, dt: float) -> bool:
+	if not actor.is_moving():
+		actor.ran = []
+		return false
+	var was: Array = actor.ran
+	var mps := 0.0
+	if not was.is_empty():
+		mps = was[3]
+		var s: float = (clock.tick - was[2]) * 3600.0 if NpcActor.world_rate > 0.0 else dt
+		if was[0] == _frame - 1 and s > 0.0 and not NpcActor.world_leaps:
+			mps = lerpf(mps, Vector2(actor.position.x - was[1].x, actor.position.z - was[1].z).length() * Grid.cell_meters / s, 0.3)
+	actor.ran = [_frame, actor.position, clock.tick, mps]
+	return mps > PoseLod.SPRINT_MPS * (0.8 if actor.sprints else 1.0)
+
+
+## A pose de quem não está perto, na vez dele.
+func _pose_far(actor) -> void:
+	var posed := Time.get_ticks_usec()
+	actor.pose_now()
+	actor.posed_frame = _frame
+	FrameCost.add("npc_pose", posed)
+
+
+const CUT := 8.0 ## unidades: a câmera que anda mais que isto num quadro saltou (12 m; nem quem corre com poder chega a tanto)
+var _eye := Vector3.INF
+
+
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
 	spawn_step()
@@ -1735,6 +1766,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var view_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
 	pose_lod.begin(camera, view_size.x / view_size.y if view_size.y > 0.0 else 0.0)
+	SkinLight.follow(camera)
+	var cut := camera != null and camera.global_position.distance_squared_to(_eye) > CUT * CUT # #1399
+	_eye = camera.global_position if camera != null else Vector3.INF
 	var person_view := pose_lod.active and not pose_lod.ortho
 	var crowded := nodes.size() > 150
 	var far_iso := far_zoom and crowded and not person_view
@@ -1769,6 +1803,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		powers.step(delta, clock.tick * 3600000.0)
 	if lying != null and lying.busy():
 		lying.step(delta * NpcActor.world_share)
+	if lying != null and not lying.bodies.is_empty():
+		lying.look()
 	if streaks != null and streaks.busy():
 		streaks.step(clock.tick * 3600.0)
 	var share: float = NpcActor.world_share
@@ -1777,8 +1813,16 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var radius_sq := view_radius * view_radius
 	var detail_sq := detail_radius * detail_radius
 	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
+	var places := PackedInt32Array() ## o lugar de cada um deles em `nodes`
+	var place := -1
+	var sprinters: Array = [] ## #1188: [tamanho na tela, lugar, boneco] de quem corre mais que gente
+	var start := 0 ## a fila gira: começa em quem vem depois do último que posou
 	full_posed = 0
+	_beat = lerpf(_beat, delta, 0.05)
+	var skip := PoseLod.skip_for(_beat)
+	var now := Time.get_ticks_msec()
 	for id in nodes:
+		place += 1
 		var actor = nodes[id]
 		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
@@ -1804,30 +1848,52 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
 		near = near or climbs and not bubble_zoom
+		if camera != null and frac > 0.0 and not actor.embodied and not actor.far_lod and actor.skin != null and actor.visible: # #1399
+			actor.skin.awaits(camera, now, cut)
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
 			actor.tick(delta * share, false, false)
 			continue
 		# perto da câmera, o corpo do jogador (#222), o selecionado e quem tem esqueleto: pose e animação completas todo quadro
 		if climbs or actor.driven or id == selected or actor.near_detail or frac >= PoseLod.FULL_FRAC:
 			var posed := Time.get_ticks_usec()
-			actor.tick(delta if actor.driven else delta * share, true, true)
-			actor.posed_frame = _frame
-			full_posed += 1
-			FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
+			var plain: bool = not climbs and not actor.driven and id != selected and actor.power == null and actor.loose == null
+			var due: bool = not plain or (_frame + int(id)) % skip == 0 and (not actor.embodied or not actor.skin.waits(now)) # #1188
+			actor.tick(delta if actor.driven else delta * share, true, due)
+			if due:
+				actor.posed_frame = _frame
+				full_posed += 1
+				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()):
-			waiting.append(actor)
-	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
-	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo
-		var start := _lod_cursor % waiting.size()
+		if powers_on and actor.power != null and _outruns_people(actor, delta * share):
+			sprinters.append([frac, place, actor])
+			continue
+		actor.sprints = false
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
+			if actor.embodied and actor.skin.changed(): # #1188: a peça trocada não espera a fila
+				_pose_far(actor)
+			else:
+				if place <= _lod_cursor:
+					start += 1
+				waiting.append(actor)
+				places.append(place)
+	if sprinters.size() > PoseLod.SPRINTERS:
+		sprinters.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for k in sprinters.size():
+		var actor = sprinters[k][2]
+		actor.sprints = k < PoseLod.SPRINTERS
+		if actor.sprints:
+			_pose_far(actor)
+		elif _frame - actor.posed_frame >= PoseLod.stride_for(sprinters[k][0], true) and (not actor.embodied or not actor.skin.waits(now)): # sem vaga: a fila, no lugar dele
+			var spot := places.bsearch(sprinters[k][1])
+			places.insert(spot, sprinters[k][1])
+			waiting.insert(spot, actor)
+			start += int(sprinters[k][1] <= _lod_cursor)
+	lod_posed = mini(ceili(waiting.size() / float(PoseLod.spread_for(_beat))), PoseLod.BUDGET - mini(sprinters.size(), PoseLod.SPRINTERS))
+	if lod_posed > 0: # quem ficou de fora deste quadro entra primeiro no próximo
 		for k in lod_posed:
-			var actor = waiting[(start + k) % waiting.size()]
-			var posed := Time.get_ticks_usec()
-			actor.pose_now()
-			actor.posed_frame = _frame
-			FrameCost.add("npc_pose", posed)
-		_lod_cursor = start + lod_posed
+			_pose_far(waiting[(start + k) % waiting.size()])
+		_lod_cursor = places[(start + lod_posed - 1) % waiting.size()]
 	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:

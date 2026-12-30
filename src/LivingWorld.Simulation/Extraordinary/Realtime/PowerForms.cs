@@ -123,6 +123,7 @@ public static partial class PowerForms
         Refresh(world, npc);
         ctx.LogEvent(WorldEventKind.PowerFormChanged, $"{npc.Id.Value}|{found?.Power.Id}|{formId}|{reason}", PowerRealtimeSystem.SystemName);
         PowerMobility.CheckHold(world, ctx, npc, hourly: false); // o voo que a forma dava acaba com ela
+        HighSpeed.Falter(world, ctx, npc); // #1361: e a corrida
         if (npc.ControllerId is not null) PlayerCommands.WakeNow(world, npc); // #958: o corpo conduzido olha o que esperou enquanto a forma durou
     }
 

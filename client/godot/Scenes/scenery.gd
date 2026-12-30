@@ -2,6 +2,11 @@ extends Node3D
 ## Cenário decorativo do mundo: árvores e pedras (a água é do `render/water_renderer.gd`, #451). Determinístico por célula (mesma
 ## célula, mesma árvore). A altura da árvore é do motor (#214: espécie e idade em metros, `scale.trees` de `GET /world/info`).
 
+const Leaf := preload("res://Scenes/render/leaf_material.gd")
+const Bark := preload("res://Scenes/render/bark_material.gd")
+const Shapes := preload("res://Scenes/render/tree_shapes.gd")
+const NearTrees := preload("res://Scenes/render/near_trees.gd")
+const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
@@ -123,6 +128,8 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 		child.free()
 	var trunks: Array = []
 	var crowns: Array = []
+	var barks: Array = []
+	near = null # saiu com os outros filhos
 	_tree_index = {}
 	_evergreen = PackedByteArray()
 	_stage_of = {}
@@ -149,9 +156,11 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 				continue
 			_tree_index[cell] = trunks.size()
 			_chunks.get_or_add(Vector2i(floori(cell.x / float(CHUNK)), floori(cell.y / float(CHUNK))), []).append(trunks.size())
-			var color := Color.from_hsv(0.28 + cell_hash(cell, 4) * 0.06, 0.55, 0.45 + cell_hash(cell, 5) * 0.2)
+			var conifer := bool(tree_species(cell_hash(cell, 7)).get("conifer", false))
+			var color := leaf_color(cell, conifer)
 			var made := tree_transforms(cell, _foot_of(cell, jitter))
-			_evergreen.append(1 if bool(tree_species(cell_hash(cell, 7)).get("conifer", false)) else 0)
+			_evergreen.append(1 if conifer else 0)
+			barks.append(Bark.tone(conifer, species_place(cell_hash(cell, 7)), cell_hash(cell, 8)))
 			trunks.append(made[0])
 			crowns.append([made[1], color])
 		elif roll < 0.2:
@@ -173,10 +182,16 @@ func build(terrain: Dictionary, rivers: Dictionary, cities: Array, treeless := P
 		_base.append(maxf(xf.origin.y - CROWN_HEIGHT * 0.5 * xf.basis.y.length(), Grid.lift_at(xf.origin.x, xf.origin.z)))
 		_spread.append(CROWN_RADIUS * xf.basis.x.length())
 		_tallest = maxf(_tallest, _top[_top.size() - 1])
-	_multi("Trunks", _cylinder(TRUNK_RADIUS, TRUNK_HEIGHT), Palette.TRUNK, trunks.map(func(t): return t), [], TRUNK_LIFT)
+	_multi("Trunks", _cylinder(TRUNK_RADIUS, TRUNK_HEIGHT), Palette.TRUNK, trunks.map(func(t): return t), barks, TRUNK_LIFT)
+	_bark_colors = barks
 	_crown_colors = crowns.map(func(c): return c[1])
 	_crown_transforms = crowns.map(func(c): return c[0])
-	_multi("Crowns", _cone(CROWN_RADIUS, CROWN_HEIGHT), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
+	_leaf_colors = _crown_colors.duplicate()
+	_multi("Crowns", Shapes.far(), Color.WHITE, crowns.map(func(c): return c[0]), _crown_colors, 0.0)
+	var drawn := get_node_or_null("Crowns") as MultiMeshInstance3D
+	for i in _evergreen.size() if drawn != null else 0:
+		drawn.multimesh.set_instance_custom_data(i, Color(0.0 if is_evergreen(i) else 1.0, 0, 0))
+	_told = false
 	crown_scale = 1.0 # a malha nova nasce cheia
 	_leaves = 1.0
 	_multi("Rocks", _rock(), Palette.ROCK, rocks, [], 0.0)
@@ -196,9 +211,11 @@ func apply_season(climate: Dictionary) -> void:
 	_leaves = leaves
 	_show_branches(Season.branch(climate))
 	for i in _crown_colors.size():
-		node.multimesh.set_instance_color(i, crown_color(i, climate))
+		_leaf_colors[i] = crown_color(i, climate)
+		node.multimesh.set_instance_color(i, _leaf_colors[i])
 		if resize and i < _crown_transforms.size():
 			_place_crown(node.multimesh, i)
+	_touched()
 
 
 func crown_color(i: int, climate: Dictionary) -> Color:
@@ -226,7 +243,7 @@ func _show_branches(color: Color) -> void:
 	if node == null:
 		return
 	node.visible = on
-	(node.material_override as StandardMaterial3D).albedo_color = color
+	(node.material_override as ShaderMaterial).set_shader_parameter("tint", color)
 
 
 ## Os galhos da árvore `i`: no lugar e no volume da copa cheia, vezes o que resta da árvore cortada; some no toco, na recortada e na escondida.
@@ -239,6 +256,7 @@ func branches_at(i: int) -> Transform3D:
 ## A copa `i` pelo tamanho da folhagem do motor e pelo que resta da árvore cortada (#243). #639: a conífera não perde a agulha no inverno.
 func _place_crown(multi: MultiMesh, i: int) -> void:
 	multi.set_instance_transform(i, crown_at(_crown_transforms[i], crown_shown(i)))
+	_touched()
 	if i < _bare.size() and _bare[i] >= 0:
 		(get_node("Branches") as MultiMeshInstance3D).multimesh.set_instance_transform(_bare[i], branches_at(i))
 
@@ -309,12 +327,19 @@ func apply_trees(list: Array) -> void:
 			factor = lerpf(CUT_CROWN_MIN, 1.0, clampf(float(tree.get("left", capacity)) / capacity, 0.0, 1.0))
 		if _crown_factor[i] == factor and String(_stage_of.get(i, "")) == stage:
 			continue
+		if _told and factor < _crown_factor[i]:
+			chopped.emit(Vector3(_foot[i].x, _base[i], _foot[i].y), _spread[i], stage == "stump")
 		_crown_factor[i] = factor
 		_stage_of[i] = stage
 		if crowns != null:
 			_place_crown(crowns.multimesh, i)
 		if trunks != null:
 			_place_trunk(trunks.multimesh, i, stage == "stump")
+	_told = true
+
+
+signal chopped(at: Vector3, spread: float, felled: bool) ## #1320: o motor cortou uma árvore à vista (lascas e folhas que caem)
+var _told := false ## o primeiro estado é o mundo como estava: nada salta dele
 
 
 ## #258: as zonas sem árvore que o motor diz (`GET /world/trees`: `clear`). A árvore que a regra do cliente poria dentro de uma zona some (copa e tronco); a que
@@ -371,6 +396,13 @@ func _restore_tree(i: int, crowns: MultiMeshInstance3D, trunks: MultiMeshInstanc
 
 
 func _place_trunk(multi: MultiMesh, i: int, stump: bool) -> void:
+	multi.set_instance_transform(i, trunk_at(i, stump))
+	multi.set_instance_custom_data(i, Color(0.0 if trunk_whole(i) else 1.0, 0, 0)) # o toco e o recortado não têm versão de perto
+	_touched()
+
+
+## Onde e de que tamanho o tronco `i` se desenha agora.
+func trunk_at(i: int, stump: bool) -> Transform3D:
 	var xf: Transform3D = _trunk_raw[i]
 	if _hidden.has(i):
 		xf.basis = xf.basis.scaled(Vector3.ONE * 0.0001) # #258: o motor não aceita árvore aqui
@@ -380,7 +412,130 @@ func _place_trunk(multi: MultiMesh, i: int, stump: bool) -> void:
 			else minf(1.0, Grid.units(CUT_TRUNK_METERS) / maxf(tall, 0.001)) # #448: recortada da vista: um metro de tronco
 		xf.basis = xf.basis.scaled(Vector3(1.0, shown, 1.0))
 	xf.origin.y += TRUNK_LIFT * xf.basis.y.y
-	multi.set_instance_transform(i, xf)
+	return xf
+
+
+## #1320: a árvore está inteira (nem toco, nem cortada, nem recortada da vista, nem escondida): só essa ganha tronco de perto.
+func trunk_whole(i: int) -> bool:
+	return not _hidden.has(i) and not _cut.has(i) and _crown_factor[i] >= 1.0
+
+
+## #1320: as árvores perto da vista (`near_trees.gd`), que nascem na primeira vez que a vista pousa ao ar livre.
+var near: NearTrees
+var shade_material: ShaderMaterial
+var _shade_old := false
+var _bark_colors: Array = []
+var _leaf_colors: Array = [] ## a cor de agora de cada copa
+
+
+func look_from(at: Vector3, zoom: float) -> void:
+	if near == null:
+		if _foot.is_empty():
+			return
+		near = NearTrees.new()
+		near.scenery = self
+		add_child(near)
+		_shade()
+	near.step(at, zoom)
+	if _shade_old:
+		_copy_shade()
+
+
+## A sombra das copas quando há árvore de perto: as mesmas árvores, com a malha de poucos lados, só na passada da sombra.
+func _shade() -> void:
+	var crowns := get_node("Crowns") as MultiMeshInstance3D
+	crowns.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var shade := MultiMeshInstance3D.new()
+	shade.name = "CrownShade"
+	var from := crowns.multimesh
+	var multi := MultiMesh.new()
+	multi.transform_format = from.transform_format
+	multi.use_colors = from.use_colors
+	multi.use_custom_data = from.use_custom_data
+	multi.mesh = Shapes.shade()
+	multi.instance_count = from.instance_count
+	shade.multimesh = multi
+	shade.material_override = Leaf.shade(0.86)
+	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	shade_material = shade.material_override
+	add_child(shade)
+	_shade_old = true
+
+
+## As árvores da sombra são uma cópia inteira da lista das copas, refeita quando alguma mudou.
+func _copy_shade() -> void:
+	_shade_old = false
+	var from := (get_node("Crowns") as MultiMeshInstance3D).multimesh.buffer
+	if not from.is_empty(): # sem placa (testes) não há lista a copiar
+		(get_node("CrownShade") as MultiMeshInstance3D).multimesh.buffer = from
+
+
+## O tronco da mata só faz a própria sombra quando a copa não a leva junto: sem árvore de perto (vista alta) ou com as copas ralas.
+func shade_trunks() -> void:
+	(get_node("Trunks") as MultiMeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if near.reach > 0.0 and _leaves >= Season.THIN \
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+func trunk_mesh() -> Mesh:
+	return (get_node("Trunks") as MultiMeshInstance3D).multimesh.mesh
+
+
+## O corte que o motor já fez na árvore `i`: "", "cut" ou "stump".
+func cut_of(i: int) -> String:
+	return String(_stage_of.get(i, ""))
+
+
+func _touched() -> void:
+	_shade_old = true
+	if near != null:
+		near.dirty = true
+
+
+## Há árvore em pé na célula?
+func has_tree(cell: Vector2i) -> bool:
+	return _tree_index.has(cell) and not _hidden.has(int(_tree_index[cell]))
+
+
+func shown_color(i: int) -> Color:
+	return _leaf_colors[i]
+
+
+func trunk_color(i: int) -> Color:
+	return _bark_colors[i]
+
+
+func far_materials() -> Array:
+	return ["Crowns", "Trunks"].map(func(n: String) -> Material: return (get_node(n) as MultiMeshInstance3D).material_override)
+
+
+## #1320: as árvores a até `reach` de `center`: [[distância, índice]], da mais perto para a mais longe.
+func trees_near(center: Vector3, reach: float) -> Array:
+	var at := Vector2(center.x, center.z)
+	var size := CHUNK * Grid.CELL
+	var found: Array = []
+	for cx in range(floori((at.x - reach) / size), floori((at.x + reach) / size) + 1):
+		for cy in range(floori((at.y - reach) / size), floori((at.y + reach) / size) + 1):
+			for i in _chunks.get(Vector2i(cx, cy), []):
+				var far := at.distance_to(_foot[i])
+				if far < reach:
+					found.append([far, i])
+	found.sort()
+	return found
+
+
+## A posição da espécie na tabela do motor (0..1): varia o tom sem saber o nome dela.
+static func species_place(pick: float) -> float:
+	var list: Array = Grid.trees.get("species", []) if Grid.trees.get("species") is Array else []
+	return float(list.find(tree_species(pick))) / maxi(list.size() - 1, 1) if not list.is_empty() else pick
+
+
+## O verde da copa: azulado e fundo na conífera; na folhosa vai do oliva ao verde vivo, pela espécie e pela árvore.
+static func leaf_color(cell: Vector2i, conifer: bool) -> Color:
+	var a := cell_hash(cell, 4)
+	var b := cell_hash(cell, 5)
+	if conifer:
+		return Color.from_hsv(0.34 + a * 0.07, 0.46 + b * 0.1, 0.40 + b * 0.16)
+	return Color.from_hsv(0.235 + species_place(cell_hash(cell, 7)) * 0.045 + a * 0.045, 0.56 + a * 0.1, 0.44 + b * 0.18)
 
 
 ## #448: o recorte da vista isométrica. Do alto e de lado, a árvore de 20 m tapa o chão até H/tg(elevação) atrás dela (no povoado de
@@ -422,6 +577,15 @@ func cut_view(center: Vector2, radius: float, toward: Vector2, rise: float) -> v
 			_place_trunk(trunks.multimesh, i, String(_stage_of.get(i, "")) == "stump")
 
 
+## #1320: o alto das copas inteiras a até `reach` de `center`, da mais perto para a mais longe, no máximo `most` (o feixe de luz da mata).
+func crowns_near(center: Vector3, reach: float, most: int) -> PackedVector3Array:
+	var found := trees_near(center, reach).filter(func(pair: Array) -> bool: return not _hidden.has(pair[1]) and crown_shown(pair[1]) > 0.3)
+	var out := PackedVector3Array()
+	for pair in found.slice(0, most):
+		out.append(Vector3(_foot[pair[1]].x, _top[pair[1]], _foot[pair[1]].y))
+	return out
+
+
 ## Quantas árvores estão recortadas da vista agora (testável).
 func cut_count() -> int:
 	return _cut.size()
@@ -459,16 +623,6 @@ func _cylinder(radius: float, height: float) -> Mesh:
 	mesh.radial_segments = 12 # #575: o tronco com o padrão do motor (64 lados, 4 anéis) eram 768 triângulos por árvore; assim são 36
 	mesh.rings = 0
 	mesh.cap_bottom = false # enterrado
-	return mesh
-
-
-func _cone(radius: float, height: float) -> Mesh:
-	var mesh := CylinderMesh.new()
-	mesh.top_radius = 0.0
-	mesh.bottom_radius = radius
-	mesh.height = height
-	mesh.radial_segments = 8
-	mesh.rings = 0 # #575: o lado do cone é reto: os 4 anéis do padrão davam 88 triângulos por copa para a mesma forma de 24
 	return mesh
 
 
@@ -518,6 +672,7 @@ func _multi(node_name: String, mesh: Mesh, color: Color, transforms: Array, colo
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = not colors.is_empty()
+	multi.use_custom_data = not colors.is_empty() # copa: a espécie; tronco: sem versão de perto
 	multi.mesh = mesh
 	multi.instance_count = transforms.size()
 	for i in transforms.size():
@@ -529,10 +684,7 @@ func _multi(node_name: String, mesh: Mesh, color: Color, transforms: Array, colo
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
 	instance.multimesh = multi
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.vertex_color_use_as_albedo = not colors.is_empty()
-	material.roughness = 0.9
-	instance.material_override = material
+	# #1320: a copa é folha (luz de trás, tufos, neve), o tronco é casca; galho e pedra têm o relevo e o molhado do resto do mundo
+	instance.material_override = Leaf.make() if node_name == "Crowns" else Bark.make() if node_name == "Trunks" else Solid.make(Solid.Detail.ROCK if node_name == "Rocks" else Solid.Detail.PLANKS, color)
 	add_child(instance)
 

@@ -170,7 +170,11 @@ func test_height_and_speed_choose_the_flight_the_run_and_the_landing() -> void:
 	for i in 40:
 		actor.position.x += 0.1
 		_run(0.0167)
-	eq(actor.power.pose, "dash", "no chão, depressa: corre")
+	eq(actor.power.pose, "", "no chão, depressa: nenhuma pose por cima da corrida")
+	check(actor.running, "corre com a passada de quem corre")
+	for i in 60:
+		_run(0.0167)
+	check(not actor.running, "e para de correr")
 	_end()
 
 

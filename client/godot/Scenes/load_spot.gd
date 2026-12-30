@@ -53,7 +53,7 @@ static func taken_by(a) -> Array[Rect2]:
 	if a.is_moving():
 		out.append(ground(part, Vector2(a._to.x, a._to.z), a.rest_yaw if not is_nan(a.rest_yaw) else a.rotation.y, a.scale.x))
 	var held = a._rig.holding if a._rig != null else null
-	if held != null and held.on_ground() and a._held != null and a._held.visible:
+	if held != null and held.on_ground() and a._held != null and a._held.visible and not a.load_shape.is_empty():
 		var box: AABB = a.transform * (held.drawn() * a._held.mesh.get_aabb())
 		out.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 	return out

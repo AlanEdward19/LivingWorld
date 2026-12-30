@@ -5,6 +5,11 @@ var failures: Array[String] = []
 var tree: SceneTree
 
 
+## O executor chama no fim de cada teste, mesmo do que parou num erro: aqui volta o que é estático e o teste mexeu.
+func after() -> void:
+	pass
+
+
 func check(condition: bool, message: String = "check falhou") -> void:
 	if not condition:
 		failures.append(message)

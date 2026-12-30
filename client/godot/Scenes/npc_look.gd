@@ -257,13 +257,23 @@ static func era_for(wardrobe: String) -> String:
 
 
 ## Variação estável por id e sal (mesma pessoa, mesmo traço; nada aleatório): inteiro não negativo.
+## A cor dos olhos quando o motor não a diz (só diz a de quem foi montado no criador): sai dos tons de pele e de cabelo que ele manda. Olho claro é comum
+## em quem tem a pele e o cabelo claros e raro nos demais, sem ser proibido a ninguém.
+static func eyes_for(id: int, skin: Color, hair: Color) -> Color:
+	var light := lerpf(0.01, 0.55, smoothstep(0.40, 0.86, skin.get_luminance())) * lerpf(0.45, 1.25, smoothstep(0.15, 0.65, hair.get_luminance()))
+	var roll := (pick(id, 7) % 10000) / 10000.0
+	if roll < light:
+		return EYE_COLORS[3 if pick(id, 9) % 3 > 0 else 4]
+	return EYE_COLORS[pick(id, 9) % 3]
+
+
 static func pick(id: int, salt: int) -> int:
 	return posmod((id * 73856093) ^ (salt * 19349663 + 83492791), 1000003)
 
 
 ## Estilo gerado pela semente (id): cabelo, barba, roupa e cores que o motor não diz. Nunca contradiz o corpo: sexo, idade e cor de pele
 ## e cabelo vêm do motor; aqui só o corte, a barba e o corte da roupa. Devolve {hair, beard (0 nenhuma, 1 curta, 2 cheia), outfit, skirt,
-## belt, long_sleeves, pants, shoe, boot, eyes}.
+## belt, long_sleeves, pants, shoe, boot}.
 static func style_of(id: int, stage: String, female: bool, the_era: String = "") -> Dictionary:
 	var e := the_era if the_era != "" else era
 	var hair := "short"
@@ -295,4 +305,4 @@ static func style_of(id: int, stage: String, female: bool, the_era: String = "")
 	if stage == "child" or stage == "baby":
 		pants = pants.lightened(0.25)
 	return {"hair": hair, "beard": beard, "outfit": outfit, "skirt": skirt, "belt": belt, "long_sleeves": long_sleeves, "pants": pants,
-		"shoe": SNEAKERS[pick(id, 6) % SNEAKERS.size()] if modern else BOOT, "boot": not modern, "eyes": EYE_COLORS[pick(id, 7) % EYE_COLORS.size()]}
+		"shoe": SNEAKERS[pick(id, 6) % SNEAKERS.size()] if modern else BOOT, "boot": not modern}

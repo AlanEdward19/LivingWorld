@@ -11,7 +11,8 @@ Quem corre a dezenas de metros por segundo não consegue dirigir o corpo no temp
 ## Decisão
 - **A escala é ritmo do hospedeiro, não estado do mundo.** `HighSpeed.ScalePercent` só lê; `SimulationHost.Plan` dá um tick com menos mundo, à mesma
   cadência real. O Δ fica no registro do jogador, como em qualquer troca de velocidade: os mesmos atos com os mesmos Δ dão o mesmo mundo.
-- **O pedido é dado do poder**: um token `time.scale:<m/s>:<% do mundo>` por degrau. Vale o maior degrau que a velocidade do corpo alcança.
+- **O pedido é dado do poder**: um token `time.scale:<m/s>:<% do mundo>` por degrau. Desde a #1361 a escala passa de um degrau a outro
+  aos poucos, e o degrau que faria quem corre se ver mais devagar ao acelerar vale só até onde a velocidade na tela ainda sobe.
 - **Só com um jogador no mundo, e na velocidade 1×.** Quem escolheu 3× ou o pulo manda no relógio. Entrou outro jogador, o mundo volta a 1× na hora.
 - **Com mais de um jogador não há desaceleração.** Quem corre fica com o que já é do corpo dele e não do relógio: a reação (`attribute.reaction-speed`) freia
   antes do choque e enxerga outro corredor; e o cliente ajuda a mira, puxando o alvo para a pessoa mais perto dela.

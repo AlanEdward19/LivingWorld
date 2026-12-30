@@ -94,6 +94,17 @@ func test_particle_and_label_pools_do_not_grow() -> void:
 	fb.queue_free()
 
 
+## #1361: a poeira do passo era uma placa lisa: atrás de quem corre viam-se quadrados brancos.
+func test_the_dust_of_a_step_is_a_soft_disc_that_fades() -> void:
+	var fb := _feedback()
+	for puff: CPUParticles3D in fb._puffs:
+		var dot := ((puff.mesh as QuadMesh).material as StandardMaterial3D).albedo_texture as GradientTexture2D
+		check(dot != null and dot.fill == GradientTexture2D.FILL_RADIAL, "um disco, sem quina")
+		eq(dot.gradient.sample(1.0).a, 0.0, "transparente na borda")
+		eq(puff.color_ramp.sample(1.0).a, 0.0, "e some aos poucos")
+	fb.queue_free()
+
+
 func test_sheet_changes_show_only_after_a_confirmed_action() -> void:
 	var fb := _feedback()
 	fb.note_sheet({"money": 50, "hunger": 40.0, "health": 90.0})

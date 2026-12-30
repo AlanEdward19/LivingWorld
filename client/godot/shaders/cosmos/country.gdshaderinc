@@ -1,6 +1,7 @@
 // #689: a terra em volta do mapa, em metros a partir do meio dele. De perto é o chão do jogo (mesma cor, mesmo ruído, mesma estação, árvores do
 // mesmo tamanho); subindo aparecem colinas, rios, matas, lavoura em faixas e estradas. Os números vêm de `cosmos_land.gd`.
 uniform sampler2D edge_colors : filter_linear, repeat_disable; // a cor do chão na borda do mapa (a do horizonte do jogo, #540)
+uniform sampler2D ground_noise : filter_linear_mipmap, repeat_enable; // o ruído do chão do jogo (`render/sky_noise.gd`)
 uniform vec3 average = vec3(0.4, 0.45, 0.3);
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
@@ -15,14 +16,6 @@ uniform vec3 river_color = vec3(0.16, 0.30, 0.42);
 uniform float farm_m = 800.0; // raio da terra trabalhada
 uniform float fringe_m = 0.0; // a faixa além da borda em que as árvores são as 3D do jogo (0 = não há)
 
-float g_hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-
-float g_noise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(g_hash(i), g_hash(i + vec2(1.0, 0.0)), u.x), mix(g_hash(i + vec2(0.0, 1.0)), g_hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 
 // O chão do terreno do jogo (`terrain_surface.gd`, `sky_backdrop.gd`) neste ponto; `foot_m` apaga o ruído que já não cabe num pixel.
 vec3 game_ground(vec2 g, vec2 half_map, float foot_m) {
@@ -36,7 +29,7 @@ vec3 game_ground(vec2 g, vec2 half_map, float foot_m) {
 	float fine = smoothstep(9.0, 3.0, foot_m / cell_m);
 	float n = 0.5;
 	if (fine > 0.0)
-		n = mix(0.5, g_noise(units * 0.09) * 0.6 + g_noise(units * 0.37 + 17.0) * 0.4, fine);
+		n = mix(0.5, textureLod(ground_noise, units * 0.022, 0.0).r * 0.6 + textureLod(ground_noise, units * 0.09 + 0.37, 0.0).r * 0.4, fine);
 	base *= 1.0 + (n - 0.5) * 0.3;
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6);
 	vec3 c = base * tint_scale + tint_offset;

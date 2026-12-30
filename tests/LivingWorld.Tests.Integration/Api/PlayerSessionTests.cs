@@ -23,7 +23,8 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
 
     private WorldState World() => _factory.Services.GetRequiredService<WorldHost>().Current;
 
-    private long FreeNpc() => World().Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null).Id.Value;
+    /// <summary>O mundo é o mesmo para a classe toda: quem o teste do golpe derrubou (#1383) ainda pode estar no chão, e caído não atende.</summary>
+    private long FreeNpc() => World().Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Combat?.Thrown is null).Id.Value;
 
     private async Task<(HttpClient Client, SessionResponse Session)> Session()
     {
@@ -184,7 +185,8 @@ public class PlayerSessionTests : IClassFixture<LivingWorldApiFactory>
         var logout = await Send(socket, """{"seq":5,"command":"logout"}""");
 
         Assert.Equal((1L, true, 200), (incarnate["seq"]!.GetValue<long>(), incarnate["ok"]!.GetValue<bool>(), incarnate["status"]!.GetValue<int>()));
-        Assert.Equal((2L, true), (act["seq"]!.GetValue<long>(), act["ok"]!.GetValue<bool>()));
+        Assert.True(act["ok"]!.GetValue<bool>(), act.ToJsonString()); // recusado, diz por quê
+        Assert.Equal(2L, act["seq"]!.GetValue<long>());
         Assert.Equal((3L, false, 400), (refused["seq"]!.GetValue<long>(), refused["ok"]!.GetValue<bool>(), refused["status"]!.GetValue<int>()));
         Assert.Equal("pong", ping["body"]!.GetValue<string>());
         Assert.Equal(200, logout["status"]!.GetValue<int>());

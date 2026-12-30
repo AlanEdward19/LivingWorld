@@ -115,32 +115,45 @@ func _show_signs(on: bool) -> void:
 			sign_text.visible = on
 
 
+## #1361: o nome que continua fica: refazer os de toda a cidade a cada parede ferida pesava no quadro da batida.
 func rebuild(store, registry, building_nodes: Dictionary) -> void:
-	for label in labels.values():
-		if label.is_inside_tree():
-			label.queue_free()
-		else:
-			label.free()
-	labels.clear()
-	if store == null or store.kind != "City":
-		return
-	for id in store.buildings:
+	var here: Dictionary = store.buildings if store != null and store.kind == "City" else {}
+	for id in labels.keys():
+		if not here.has(id) or building_nodes.get(id) == null:
+			var gone: Label3D = labels[id]
+			labels.erase(id)
+			if gone.is_inside_tree():
+				gone.queue_free()
+			else:
+				gone.free()
+	for id in here:
 		var node: Node3D = building_nodes.get(id)
 		if node == null:
 			continue
-		var label := Label3D.new()
-		label.name = "Label_%d" % int(id)
-		label.text = text_for(store.buildings[id], store.building_states.get(id, {}), registry)
-		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		_see_through(label)
-		label.pixel_size = 0.0045
-		label.font_size = 40
-		label.outline_size = 12
-		Palette.legible(label)
-		label.position = _over(node)
-		label.visible = shown
-		add_child(label)
-		labels[id] = label
+		var text := text_for(here[id], store.building_states.get(id, {}), registry)
+		var label: Label3D = labels.get(id)
+		if label == null:
+			label = _born(id)
+		if label.text != text:
+			label.text = text
+		var at := _over(node)
+		if label.position != at:
+			label.position = at
+
+
+func _born(id) -> Label3D:
+	var label := Label3D.new()
+	label.name = "Label_%d" % int(id)
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_see_through(label)
+	label.pixel_size = 0.0045
+	label.font_size = 40
+	label.outline_size = 12
+	Palette.legible(label)
+	label.visible = shown
+	add_child(label)
+	labels[id] = label
+	return label
 
 
 ## #695: a casa refeita numa fatia seguinte (a obra que acabou) muda de altura depois do rótulo: ele vai para cima dela, sem refazer os outros.

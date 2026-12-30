@@ -209,6 +209,9 @@ public static class PowerEnergy
         if (world.CarrierOf(npc.Id) is { Runtime.EnergyMilli: not null }) Refresh(world, null, npc);
     }
 
+    /// <summary>#1361: o domínio do poder, de 0 a 1.</summary>
+    internal static double MasteryShare(ExtraordinaryCarrierState? carrier) => (carrier?.Runtime?.MasteryMilli ?? 0) / (double)FullMastery;
+
     internal static int Practice(int masteryMilli, double points) =>
         (int)Math.Clamp(masteryMilli + Math.Round(points * 1000), 0, FullMastery);
 

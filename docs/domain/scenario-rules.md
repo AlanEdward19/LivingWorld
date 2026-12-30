@@ -67,7 +67,7 @@ Habilidades (`SkillsRules`) não são regra do mundo: os sistemas as recebem do 
 | `Perf` | — | tetos da vila | = | = | = | = | = | = | = | = |
 | `Period` | `Dynamics` | sem mudança de ofício | = | = | = | = | = | = | = | = |
 | `PlantSpecies` | — | da vila | = | = | = | = | = | = | = | = |
-| `Player` | `Players` | sem jogador | = | = | = | = | próprio | próprio | próprio | próprio |
+| `Player` | `Players` | corpo e corrida de mundo novo (#1383) | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Population` | `LifeTableBrackets` | a tabela é obrigatória | próprio | próprio | próprio | próprio | próprio | próprio | próprio | próprio |
 | `Presence` | `Presence` | desligada | = | desligado | desligado | desligado | = | = | = | = |
 | `Theft` | `Theft` | ligado | = | próprio | = | = | = | = | = | = |

@@ -75,6 +75,31 @@ func test_everything_stands_on_the_engine_height() -> void:
 	Grid.clear_hills()
 
 
+## #1320: a margem que desce em degraus na diagonal tem uma luz só: nem o canto nem o meio da célula vira listra.
+func test_a_diagonal_bank_has_no_stripes() -> void:
+	var n := 33
+	var heights := PackedFloat32Array()
+	var colors := PackedColorArray()
+	var flipped := {}
+	for y in n:
+		for x in n:
+			heights.append(-0.45 if x > 8 + y / 2 else 0.0)
+			colors.append(Color.WHITE)
+	for y in range(8, 24):
+		flipped[Vector2i(8 + y / 2, y)] = true
+	var flat := PackedFloat32Array()
+	flat.resize(n * n)
+	var block: Dictionary = HillMesh.build({"lo": Vector2i.ZERO, "nx": n, "ny": n, "heights": heights, "colors": colors, "centers": {}, "flipped": flipped}, flat)[0]
+	var normals: PackedVector3Array = block.mesh.surface_get_arrays(0)[Mesh.ARRAY_NORMAL]
+	for off in [-1, 0, 1, 2]:
+		for y in range(8, 23):
+			var here := normals[y * n + 8 + y / 2 + off]
+			check(here.dot(normals[(y + 1) * n + 8 + (y + 1) / 2 + off]) > 0.995, "canto %d da fileira %d acende como o seguinte" % [off, y])
+	for cell: Vector2i in block.fans:
+		check(normals[block.fans[cell]].dot(normals[cell.y * n + cell.x]) > 0.995, "e o meio da célula %s como o canto dela" % cell)
+	check(normals[2 * n + 2].dot(Vector3.UP) > 0.9999, "longe da margem o chão plano fica como era")
+
+
 func test_the_hill_mesh_has_levels_of_detail_and_keeps_the_heights() -> void:
 	_hills(40, 32, func(x, y): return 6.0 * sin(x * 0.4) + 4.0 * cos(y * 0.3))
 	var flat := PackedFloat32Array()
@@ -130,12 +155,13 @@ func test_the_cloud_shadows_pass_over_the_mountain() -> void:
 	_hills(20, 16, func(x, _y): return x * 3.0) # até 40 unidades
 	var sky := SkyLife.new()
 	sky.build(Vector2(20, 16))
-	sky.advance(0.0)
-	for cloud in sky.clouds:
-		check(cloud.position.y >= Grid.hill_top + SkyLife.HEIGHT, "nuvem a %.1f com serra de %.1f" % [cloud.position.y, Grid.hill_top])
+	sky.shade.apply(1.0, 0.38, Vector3(0.5, 0.7, 0.3).normalized())
+	check(sky.shade.visible, "com sol há mancha de nuvem")
+	check("lw_cloud.zw * at.y" in sky.shade.chunk(),
+		"#1091: a mancha pousa no ponto visto, em qualquer altura: não há nuvem que a serra atravesse")
+	var slope: Vector2 = sky.shade.slope
+	check(slope.x < 0.0 and slope.y < 0.0, "e na encosta alta ela anda para o lado do sol: %s" % slope)
 	Grid.clear_hills()
-	sky.advance(0.0)
-	check(sky.clouds[0].position.y < SkyLife.HEIGHT + 3.0, "no mundo plano voltam à altura de sempre")
 	sky.free()
 
 

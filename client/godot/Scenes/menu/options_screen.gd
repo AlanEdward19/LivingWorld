@@ -17,6 +17,7 @@ const CONTROLS := 2
 const SUBTITLE_NAMES: Array[String] = ["Pequenas", "Normais", "Grandes", "Enormes"]
 const SUBTITLE_SAMPLE := "Marina: Bom dia! O pão da padaria acabou de sair do forno."
 const GRAPHICS_NOTE := "Sombras mais simples e escala 3D menor deixam cada quadro mais leve: mais FPS em placas de vídeo modestas."
+const APPLYING := "Aplicando…"
 const FULLSCREEN_NOTE := "Em tela cheia o jogo usa a resolução do monitor; para mais FPS, baixe a escala 3D."
 const LISTEN_TEXT := "Aperte uma tecla… (Esc cancela)"
 
@@ -48,6 +49,7 @@ var resolution_note: Label
 var shadows_pick: OptionButton
 var render_scale_pick: OptionButton
 var space_pick: OptionButton
+var effect_picks := {} ## #1320: efeito -> OptionButton
 var sensitivity_slider: HSlider
 var sensitivity_label: Label
 var zoom_slider: HSlider ## #1376
@@ -184,6 +186,55 @@ func _build_graphics(page: VBoxContainer) -> void:
 	space_pick.item_selected.connect(func(i: int): settings.space = i; _changed())
 	_line(page, "Detalhe do espaço", space_pick)
 	Kit.text(GRAPHICS_NOTE, page, 14)
+	Kit.title("Efeitos", 20, page, Kit.GOLD) # #1320
+	for key: String in GameSettings.Levels.EFFECTS:
+		var effect: Dictionary = GameSettings.Levels.EFFECTS[key]
+		var pick := OptionButton.new()
+		for level: String in effect.levels:
+			pick.add_item(level)
+		pick.select(GameSettings.Levels.of(key))
+		pick.tooltip_text = effect.note
+		pick.item_selected.connect(func(i: int): _apply_effect(key, i, pick))
+		effect_picks[key] = pick
+		_line(page, effect.name, pick)
+
+
+var _chosen: Array = [] ## [efeito, nível] à espera do aviso
+
+
+## Vale mesmo com a tela fechada ou solta durante o aviso: o jogador escolheu.
+func _apply_chosen() -> void:
+	if _chosen.is_empty():
+		return
+	settings.set_effect(_chosen[0], _chosen[1])
+	_chosen = []
+	_changed()
+
+
+func _exit_tree() -> void:
+	_apply_chosen()
+
+
+## Na primeira vez, a placa de vídeo leva segundos para montar o desenho da água de cada nível: o aviso chega à tela antes, senão o jogo parece travado.
+func _apply_effect(key: String, level: int, pick: OptionButton) -> void:
+	var slow := key == "water" and is_inside_tree()
+	var caption := pick.get_item_text(level)
+	if slow:
+		pick.set_item_text(level, APPLYING)
+		pick.disabled = true
+		_chosen = [key, level]
+		for frame in 2:
+			if is_inside_tree():
+				await get_tree().process_frame
+		_apply_chosen()
+	else:
+		settings.set_effect(key, level)
+		_changed()
+	if slow:
+		if is_inside_tree():
+			await get_tree().process_frame
+		pick.set_item_text(level, caption)
+		pick.disabled = false
 
 
 func _build_controls(page: VBoxContainer) -> void:
