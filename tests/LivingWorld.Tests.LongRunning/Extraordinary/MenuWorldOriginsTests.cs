@@ -48,8 +48,14 @@ public sealed class MenuWorldOriginsTests
     private const int MasterWorlds = 12;
 
     /// <summary>As primeiras doze sementes em que dois jovens de 10 a 20 anos levam o traço: o despertar pede uns trinta anos de lavoura.</summary>
-    private static readonly Lazy<ulong[]> MasterSeeds = new(() => [.. Enumerable.Range(1, 2000).Select(s => (ulong)s).Where(s => MenuWorlds.Load("vila-pequena", s).World is var born
-        && born.Npcs.Count(n => n.AgeYears(born.CurrentDate) is >= 10 and <= 20 && ExtraordinaryStateSystem.PassesGenotypeGate(born, n, Master)) >= 2).Take(MasterWorlds)]);
+    private static readonly Lazy<ulong[]> MasterSeeds = new(() => [.. Enumerable.Range(1, 2000).Select(s => (ulong)s).Chunk(64) // aos blocos: monta umas trezentas vilas
+        .SelectMany(block => block.AsParallel().AsOrdered().WithDegreeOfParallelism(4).Where(HasTwoYoungCarriers).ToList()).Take(MasterWorlds)]);
+
+    private static bool HasTwoYoungCarriers(ulong seed)
+    {
+        var born = MenuWorlds.Load("vila-pequena", seed).World;
+        return born.Npcs.Count(n => n.AgeYears(born.CurrentDate) is >= 10 and <= 20 && ExtraordinaryStateSystem.PassesGenotypeGate(born, n, Master)) >= 2;
+    }
 
     /// <summary>Em quais das doze sementes alguém desperta pelo ofício em 38 anos.</summary>
     internal static (ulong Seed, bool Awoke)[] Masters(Action<System.Text.Json.Nodes.JsonObject>? edit = null)
