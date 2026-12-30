@@ -52,6 +52,16 @@ This is the water spear from that file:
 | A form that must be earned | `Forms` with `Learn`: training, emotion or contact |
 | A town that reacts | `CulturalResponses` |
 
+## Give a power to anyone
+
+This needs no file, and it works in any world, even one that was born without powers.
+
+1. Open someone's sheet and choose **Mais ▾** (more), then **Dar poder…** (give a power). When you are playing a person, the same thing is in the person menu, under **Ganhar ou perder um poder…**.
+2. Pick one from the list. It brings together the powers of every pack and the ones you made, and says what each one does, what it costs and what weakens it.
+3. Say where it came from: birth, an accident, an object, training or another world. The person remembers it, and whoever was close may have seen it.
+
+**Criar um poder novo…** (make a new power) opens the editor right there. When you create a person from scratch you can choose powers too, in an optional step.
+
 ## Check it without opening the game
 
 This loads the pack, runs one day and prints the result. A pack with a mistake is refused, with the name of the field that is wrong.

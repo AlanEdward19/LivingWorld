@@ -93,6 +93,7 @@ func _init() -> void:
 	city_select.item_selected.connect(func(_i: int): _city_changed())
 	designer = Designer.new()
 	designer.hud = hud
+	designer.powers.host = self
 	designer.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	designer.created.connect(func(id: int, who: String, city: String): _entered(id, who, city))
 	designer.warning.connect(func(text: String): warning.emit(text))
