@@ -31,7 +31,7 @@ public class DefaultVillageCenturyShardTests
     public void Eight_shards_cover_every_epoch_and_seed_once_each()
     {
         var all = EpochDemographyTests.WorldsOf("0/1");
-        Assert.Equal(EpochDemographyTests.Epochs().Count() * 20, all.Length);
+        Assert.Equal(EpochDemographyTests.EpochIds().Length * 20, all.Length);
         Assert.Equal(all.Length, all.Distinct().Count());
         Assert.Equal(all.Order(), Enumerable.Range(0, 8).SelectMany(k => EpochDemographyTests.WorldsOf($"{k}/8")).Order());
     }

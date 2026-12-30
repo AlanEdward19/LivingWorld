@@ -20,8 +20,10 @@ public class EpochDemographyTests
 
     public sealed record Reference(Range LifeExpectancy, Range AgeAtFirstBirth, Range BirthsPer1000);
 
-    public static TheoryData<string> Epochs() =>
+    internal static string[] EpochIds() =>
         [.. DefaultPeriodSeeder.DataPeriodIds.Where(id => Simulation.Scenarios.Epochs.Declared(JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor(id)!)))];
+
+    public static TheoryData<string> Epochs() => [.. EpochIds()];
 
     /// <summary>O que o julgamento lê de um mundo. A noite da CI grava um por arquivo, como as corridas da vila padrão (<see cref="DefaultVillageCentury.ShardSpec"/>).</summary>
     public sealed record Life(string Epoch, ulong Seed, int Alive, long Births, double PersonYears, long[] DeathsByAge, double[] ExposureByAge, double[] FirstBirths);
@@ -35,7 +37,7 @@ public class EpochDemographyTests
     /// <summary>Os mundos do shard <c>k/n</c>: toda época do catálogo × toda semente, em roda.</summary>
     internal static (string Epoch, ulong Seed)[] WorldsOf(string shard)
     {
-        var all = Epochs().Select(row => (string)row[0]).SelectMany(epoch => Enumerable.Range(1, Seeds).Select(seed => (epoch, (ulong)seed))).ToArray();
+        var all = EpochIds().SelectMany(epoch => Enumerable.Range(1, Seeds).Select(seed => (epoch, (ulong)seed))).ToArray();
         return [.. DefaultVillageCentury.SeedsOf(shard, 1, all.Length).Select(i => all[(int)i - 1])];
     }
 
