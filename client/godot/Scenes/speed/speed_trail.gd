@@ -32,6 +32,7 @@ const SMOOTH := 14.0
 const BEATS := 14.0 ## por segundo de mundo
 const CALM_BEATS := 2.5 ## «Reduzir clarões»: por segundo de quem olha, e o rastro inteiro muda junto
 const SIGN_S := 0.4
+const LIGHT_S := 1.0 / 30.0 ## s: a força das luzes muda a este passo; o lugar da que segue o corpo, a cada quadro
 
 var look: Look
 var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
@@ -55,7 +56,13 @@ var _bones: ShaderMaterial
 var _echoes: Array = [] ## {at: Transform3D, born, pose}
 var _next_pose := 0
 var _parts: Dictionary = {} ## as peças do corpo já lidas: só a primeira imagem as busca
-var _points: Array = [] ## [posição, instante, força, freada, distância]
+var _points := PackedVector4Array() ## por onde passou: posição e instante
+var _marks := PackedVector4Array() ## e ali: força, freada, distância andada, 0
+var _calm_said := -1
+var _light_s := 0.0
+var _lit := false ## a luz segue o corpo
+var _day_said := NAN
+var _spots_new := true
 var _spots := PackedVector4Array()
 var _ways := PackedVector4Array()
 var _slot := 0
@@ -130,6 +137,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 		var moved := at - _last if _last != Vector3.INF else Vector3.ZERO
 		if moved.length() > 8.0: # outro lugar (porta, viagem): não risca o caminho
 			_points.clear()
+			_marks.clear()
 			moved = Vector3.ZERO
 		var flat := Vector3(moved.x, 0, moved.z)
 		mps = lerpf(mps, flat.length() * Grid.cell_meters / dt, 1.0 - exp(-SMOOTH * dt))
@@ -153,7 +161,7 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 	_draw_wake(there and (on or braking > 0.0))
 	_draw_air()
 	_keep_clear()
-	_draw_light(on and there)
+	_draw_light(on and there, watched)
 
 
 func done() -> bool:
@@ -165,10 +173,12 @@ func _force() -> float:
 
 
 func _mark(at: Vector3, braking: float) -> void:
-	if _points.is_empty() or _points[-1][0].distance_to(at) > (STEP_U if braking <= 0.0 else 0.25):
-		_points.append([at, _clock, _force(), braking, _walked])
+	if _points.is_empty() or Vector3(_points[-1].x, _points[-1].y, _points[-1].z).distance_to(at) > (STEP_U if braking <= 0.0 else 0.25):
+		_points.append(Vector4(at.x, at.y, at.z, _clock))
+		_marks.append(Vector4(_force(), braking, _walked, 0))
 		if _points.size() > POINTS - 1:
-			_points.pop_front()
+			_drop_point()
+		_spots_new = true
 		_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
 		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), braking)
 		_slot = (_slot + 1) % POINTS
@@ -211,6 +221,8 @@ func _catch_pose() -> void:
 			_sign = now
 		_sign_seen = now
 	if _poses.size() >= POSES or _clock - _pose_at < 0.03:
+		return
+	if _poses.is_empty() and not Body.read_ahead(_actor):
 		return
 	var rig = _actor._rig
 	if rig != null and rig.active: # só passada cheia, e cada instante numa parte diferente dela
@@ -295,8 +307,13 @@ func _bone_skin() -> ShaderMaterial:
 func _forget() -> void:
 	while not _echoes.is_empty() and _clock - _echoes[0].born > ECHO_S:
 		_echoes.pop_front()
-	while not _points.is_empty() and _clock - _points[0][1] > (SKID_S if _points[0][3] > 0.05 else look.lasts):
-		_points.pop_front()
+	while not _points.is_empty() and _clock - _points[0].w > (SKID_S if _marks[0].y > 0.05 else look.lasts):
+		_drop_point()
+
+
+func _drop_point() -> void:
+	_points.remove_at(0)
+	_marks.remove_at(0)
 
 
 func _draw_shapes(on: bool) -> void:
@@ -317,7 +334,7 @@ func _draw_shapes(on: bool) -> void:
 			_put(pose, here.translated(-_way * gap * k * (1.0 + 0.25 * k)), Color(0.5 * pow(0.62, k - 1), gap * 1.6, 0.06 * k, 0.1 * k))
 		_put(pose, here, Color(1.0, 0.0, 0.0, 0.0)) # nítida: quem escorre são as cópias
 	for pose in _poses:
-		if pose[0] != null:
+		if pose[0] != null and pose[0].visible_instance_count != pose[1]:
 			pose[0].visible_instance_count = pose[1]
 	for i in _figures.size():
 		_figures[i].visible = i < _drawn
@@ -346,33 +363,34 @@ func _draw_wake(live: bool) -> void:
 	_wake.visible = count > 0 and count + int(live) >= 2
 	if not _wake.visible:
 		return
-	var points := PackedVector4Array()
-	var marks := PackedVector4Array()
-	points.resize(POINTS)
-	marks.resize(POINTS)
-	var box := AABB(_points[0][0], Vector3.ZERO)
-	for i in count:
-		var p: Array = _points[i]
-		points[i] = Vector4(p[0].x, p[0].y, p[0].z, p[1])
-		marks[i] = Vector4(p[2], p[3], p[4], 0)
-		box = box.expand(p[0])
+	var points := _points.duplicate()
+	var marks := _marks.duplicate()
+	var end := Vector3(_points[-1].x, _points[-1].y, _points[-1].z)
+	var long := _marks[-1].z - _marks[0].z ## o caminho andado: nenhum ponto está mais longe que isto do último
 	if live:
 		var at: Vector3 = _actor.position
-		points[count] = Vector4(at.x, at.y, at.z, _clock)
-		marks[count] = Vector4(_force(), _points[-1][3], _walked, 0)
-		box = box.expand(at)
+		long += end.distance_to(at)
+		end = at
+		points.append(Vector4(at.x, at.y, at.z, _clock))
+		marks.append(Vector4(_force(), _marks[-1].y, _walked, 0))
 		count += 1
-	_wake.custom_aabb = box.grow(3.0)
+	points.resize(POINTS)
+	marks.resize(POINTS)
+	var box := AABB(end, Vector3.ZERO).grow(long + 3.0)
+	if not _wake.custom_aabb.encloses(box): # com folga: mudar a caixa a cada vez custa ao desenho
+		_wake.custom_aabb = box.grow(6.0)
 	var m: ShaderMaterial = _wake.material_override
 	m.set_shader_parameter("points", points)
 	m.set_shader_parameter("marks", marks)
 	m.set_shader_parameter("count", count)
 	m.set_shader_parameter("now", _clock)
 	m.set_shader_parameter("beats", _beats)
-	m.set_shader_parameter("apart", 0.0 if calm else 7.0)
+	if int(calm) != _calm_said:
+		_calm_said = int(calm)
+		m.set_shader_parameter("apart", 0.0 if calm else 7.0)
+		m.set_shader_parameter("bright", 0.55 if calm else 1.0)
 	var cough := 1.0 if fed >= 1.0 else lerpf(0.4, 1.0, fed) if calm else clampf(0.25 + 0.75 * fed + 0.5 * sin(_clock * 9.0) * sin(_clock * 23.0) * (1.0 - fed), 0.0, 1.0) # falha como motor sem combustível
 	m.set_shader_parameter("power", look.intensity * (0.45 + 0.55 * lines) * cough)
-	m.set_shader_parameter("bright", 0.55 if calm else 1.0)
 	m.set_shader_parameter("density", look.discharge * clampf(step - 1.0, 0.0, 1.0) * lerpf(0.25, 1.0, fed))
 
 
@@ -380,10 +398,13 @@ func _draw_air() -> void:
 	_debris.visible = _clock < _debris_until
 	if _debris.visible:
 		var m: ShaderMaterial = _debris.material_override
-		m.set_shader_parameter("spots", _spots)
-		m.set_shader_parameter("ways", _ways)
+		if _spots_new:
+			_spots_new = false
+			m.set_shader_parameter("spots", _spots)
+			m.set_shader_parameter("ways", _ways)
 		m.set_shader_parameter("now", _clock)
-		_debris.custom_aabb = AABB(_last - Vector3.ONE * 40.0, Vector3.ONE * 80.0)
+		if not _debris.custom_aabb.has_volume() or _debris.custom_aabb.get_center().distance_to(_last) > 15.0:
+			_debris.custom_aabb = AABB(_last - Vector3.ONE * 50.0, Vector3.ONE * 100.0)
 	var t := _burst_age / BURST_S
 	_burst.visible = t >= 0.0 and t < 1.0
 	if _burst.visible:
@@ -394,29 +415,56 @@ func _draw_air() -> void:
 func _keep_clear() -> void:
 	var at: Vector3 = _actor.position + Vector3(0, 0.55 * _actor.scale.y, 0) if shadowing and _actor != null and is_instance_valid(_actor) else Vector3.ZERO
 	var keep := Vector4(at.x, at.y, at.z, 1.0 if at != Vector3.ZERO else 0.0)
-	for m: ShaderMaterial in [_skin, _bones, _wake.material_override, _debris.material_override, _burst.material_override]:
-		if m != null:
-			m.set_shader_parameter("keep", keep)
+	for node: GeometryInstance3D in [_wake, _debris, _burst]:
+		if node.visible:
+			node.material_override.set_shader_parameter("keep", keep)
+	if pieces > 0:
+		_skin.set_shader_parameter("keep", keep)
+		if _bones != null:
+			_bones.set_shader_parameter("keep", keep)
 
 
-func _draw_light(on: bool) -> void:
-	var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.03 if shadowing else 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
-	var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
-	_lamp.light_energy = lerpf(_lamp.light_energy, want, 0.35)
-	_lamp.visible = _lamp.light_energy > 0.02
-	if _lamp.visible and on:
+func _draw_light(on: bool, watched: float) -> void:
+	_light_s += watched
+	if _light_s >= LIGHT_S:
+		var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.03 if shadowing else 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
+		var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
+		var now := lerpf(_lamp.light_energy, want, 1.0 - exp(-26.0 * _light_s))
+		_light_s = 0.0
+		if now != _lamp.light_energy:
+			_lamp.light_energy = now
+			_lamp.visible = now > 0.02
+		# a segunda luz fica no caminho, meio rastro atrás, e se apaga com ele
+		var left := 0.0
+		if _points.size() > 4 and Look.full:
+			var half := _points.size() / 2
+			var back := _points[half]
+			left = look.light * 0.6 * clampf(1.0 - (_clock - back.w) / look.lasts, 0.0, 1.0) * _marks[half].x * dim
+			if left > 0.02:
+				_after.position = Vector3(back.x, back.y + 0.6, back.z)
+		if left != _after.light_energy:
+			_after.light_energy = left
+			_after.visible = left > 0.02
+	_lit = on
+	_place_lamp()
+
+
+func _place_lamp() -> void:
+	if _lit and _lamp.visible and is_instance_valid(_actor):
 		_lamp.position = _actor.position + Vector3(0, 0.4, 0) - _way * 1.7
-	# a segunda luz fica no caminho, meio rastro atrás, e se apaga com ele
-	_after.visible = false
-	if _points.size() > 4:
-		var back: Array = _points[_points.size() / 2]
-		_after.light_energy = look.light * 0.6 * clampf(1.0 - (_clock - back[1]) / look.lasts, 0.0, 1.0) * float(back[2]) * dim
-		_after.visible = _after.light_energy > 0.02
-		_after.position = back[0] + Vector3(0, 0.6, 0)
+
+
+## Nos quadros em que o resto espera: a luz e o vão em volta do corpo andam com ele.
+func stay_close() -> void:
+	_keep_clear()
+	_place_lamp()
 
 
 ## A luz do dia de agora: a poeira não brilha à noite.
 func set_day(value: float) -> void:
+	if absf(value - _day_said) < 0.004:
+		return
+	_day_said = value
 	_day = clampf(value, 0.0, 1.0)
 	_debris.material_override.set_shader_parameter("day", value)
 	_wake.material_override.set_shader_parameter("day", smoothstep(0.35, 0.8, _day))
@@ -476,7 +524,7 @@ func _light(reach: float) -> OmniLight3D:
 	return out
 
 
-func _pieces_mesh() -> MultiMesh:
+static func _pieces_mesh() -> MultiMesh:
 	var quad := QuadMesh.new()
 	quad.size = Vector2.ONE
 	var out := MultiMesh.new()

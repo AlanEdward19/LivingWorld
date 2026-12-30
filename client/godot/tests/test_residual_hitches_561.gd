@@ -91,6 +91,8 @@ func test_the_prewarm_covers_the_near_person_and_a_building_and_keeps_its_materi
 	var people := holder.find_children("*", "Node3D", false, false).filter(func(n): return "near_detail" in n)
 	check(people.any(func(p): return p.near_detail), "a pessoa do aquecimento é vista de perto (esqueleto, rosto, objeto na mão)")
 	check(holder.find_children("Building_*", "Node3D", false, false).size() > 0, "o prédio de exemplo é desenhado peça a peça")
+	var wounds := holder.find_children("*", "MeshInstance3D", true, false).filter(func(n): return n.material_override is ShaderMaterial and n.material_override.shader == preload("res://shaders/power/structure_wound.gdshader") and n.mesh != null)
+	check(not wounds.is_empty(), "#1361: a parede ferida também (a primeira batida de quem corre a compilava no meio da corrida)")
 	Prewarm.keep(holder)
 	var rim: Array = Prewarm.kept.filter(func(m): return m is BaseMaterial3D and m.rim_enabled and not m.vertex_color_use_as_albedo)
 	check(not rim.is_empty(), "o material de contorno da pessoa fica guardado (o programa dele não é solto com o boneco)")

@@ -12,6 +12,7 @@ var left_s := INF ## segundos de quem joga até a fome derrubar
 var gains := 0.0 ## s: ainda ganha velocidade
 var mps := 0.0
 var _shown := 0.0
+var _drawn := Vector4i(-1, -1, -1, -1)
 
 
 func _init() -> void:
@@ -30,7 +31,10 @@ func show_run(speed: float, share: float, seconds: float, delta: float) -> void:
 	near = clampf(share, 0.0, 1.0)
 	left_s = seconds
 	_shown = lerpf(_shown, near, 1.0 - exp(-8.0 * delta))
-	queue_redraw()
+	var now := Vector4i(roundi(mps), floori(minf(left_s, 999.0)), int(gains > 0.0) + 2 * int(near >= NEAR), roundi(_shown * WIDE))
+	if now != _drawn: # escrever o texto custa: só quando algo do que se vê mudou
+		_drawn = now
+		queue_redraw()
 
 
 ## Enquanto acelera, diz como: "28 m/s · segure para acelerar". Depois, "28 m/s", com o fôlego quando ele já conta: "260 m/s · 7 s de fôlego".
