@@ -109,43 +109,35 @@ func test_far_away_no_surface_reads_the_texture() -> void:
 	check(Detail.chunk().contains("ROUGHS[%d]" % Detail.LAYERS), "e a aspereza de longe é a média da camada")
 
 
-## O terreno monta em outro fio enquanto a textura do relevo fica pronta e as Opções mudam. Antes, os dois fios mexiam nas mesmas listas e o jogo
-## fechava ao abrir o mundo. Força a corrida muitas vezes: o material de lá só entra na lista de todos quando a montagem acaba.
-func test_a_terrain_built_on_another_thread_never_races_the_shared_lists() -> void:
-	var Water = preload("res://Scenes/render/water_renderer.gd")
+## O terreno registra materiais em outro fio enquanto a textura do relevo fica pronta e as Opções mudam. Antes, os dois fios mexiam nas mesmas
+## listas e o jogo fechava ao abrir o mundo. Os materiais nascem aqui: sem placa, criar qualquer um fora do fio principal já derruba o Godot (#536).
+func test_materials_enlisted_on_another_thread_never_race_the_shared_lists() -> void:
 	var Leaf = preload("res://Scenes/render/leaf_material.gd")
-	var Bark = preload("res://Scenes/render/bark_material.gd")
-	var Surface = preload("res://Scenes/render/terrain_surface.gd")
 	var Levels = preload("res://Scenes/render/visual_levels.gd")
 	Detail.settle()
-	var rivers := {}
-	for x in 6:
-		rivers[Vector2i(x, 0)] = true
+	var shader: Shader = Leaf.make().shader
 	for turn in 25:
-		var made: Array = []
+		var theirs: Array[ShaderMaterial] = []
+		for i in 200:
+			var one := ShaderMaterial.new()
+			one.shader = shader
+			theirs.append(one)
 		var before: int = Detail._users.size()
 		var task := WorkerThreadPool.add_task(func() -> void:
-			for i in 12:
-				var water = Water.new()
-				water.rebuild(rivers)
-				made.append_array([water, Leaf.make(), Leaf.make(true), Bark.make(), Surface.material()]))
+			for one in theirs:
+				Detail.use(one))
 		var kept: Array = []
-		var i := 0
-		while not WorkerThreadPool.is_task_completed(task):
-			i += 1
-			kept.append(Leaf.make(i % 2 == 0))
-			Levels.put("surface", i % 3)
-			Levels.put("water", i % 3)
+		while not WorkerThreadPool.is_task_completed(task) or kept.size() < 10:
+			kept.append(Leaf.make(kept.size() % 2 == 0))
+			Levels.put("surface", kept.size() % 3)
 			Detail._refresh("surface")
-			if i % 40 == 0:
-				await tree.process_frame
 		WorkerThreadPool.wait_for_task_completion(task)
-		if turn == 0:
-			check(Detail._users.size() <= before + kept.size(), "o que o outro fio fez ainda espera")
-			check(Detail._waiting.size() >= 12 * 5, "na lista de espera: %d" % Detail._waiting.size())
+		check(Detail._users.size() <= before + kept.size(), "o que o outro fio registrou ainda espera")
+		eq(Detail._waiting.size(), theirs.size(), "todos na espera, nenhum perdido")
 		Detail.settle()
-		eq(Detail._waiting.size(), 0, "a montagem acabou: todos na lista")
-		for thing in made:
-			if thing is Node:
-				thing.free()
+		eq(Detail._waiting.size(), 0, "a montagem acabou")
+		var listed := {}
+		for ref: WeakRef in Detail._users:
+			listed[ref.get_ref()] = true
+		check(theirs.all(func(one: ShaderMaterial) -> bool: return listed.has(one)), "e todos entram na lista")
 	Levels.restore({})
