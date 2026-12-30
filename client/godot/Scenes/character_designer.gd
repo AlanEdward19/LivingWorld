@@ -392,9 +392,10 @@ func _build_powers(box: VBoxContainer) -> void:
 	_powers_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_powers_note)
 	powers = PowerCatalog.new()
-	powers.custom_minimum_size.y = 380
+	powers.custom_minimum_size.y = 455
 	powers.marked = func(id: String) -> bool: return _power_at(id) >= 0
 	powers.action_of = func(p: Dictionary) -> String: return "Chegar sem ele" if _power_at(String(p.id)) >= 0 else "Chegar com este poder"
+	powers.origin_of = func(id: String) -> String: return String(chosen_powers[_power_at(id)].origin) if _power_at(id) >= 0 else ""
 	powers.chosen.connect(toggle_power)
 	powers.loaded.connect(_say_powers)
 	box.add_child(powers)

@@ -34,7 +34,8 @@ aparência. São blocos comuns de cenário, lidos pelos mesmos leitores.
 - É fato na vida da pessoa: `ExtraordinaryAcquired` com a origem e quem viu, memória e emoção. Só sabe quem viu, acordado e
   por perto, ou quem ouviu contar.
 - Passa aos filhos só o poder que declara `Genetics`, e só se a origem é de nascença.
-- A reserva que veio junto sai com o último poder que precisava dela.
+- A reserva que veio junto sai com o último poder que precisava dela. A de quem corre traz também reflexo e resistência à batida: no pacote,
+  quem dá isso é outro poder da personagem. A toda, uma parede ainda mata.
 
 ## Custo
 Num mundo sem poderes dados nada muda: nenhum campo novo é gravado, e o relógio faz uma pergunta por tique. Quando o

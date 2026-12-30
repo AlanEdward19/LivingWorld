@@ -20,6 +20,7 @@ var error := ""
 var showing: Callable = func(_power: Dictionary) -> bool: return true ## quais entram na lista
 var marked: Callable = func(_id: String) -> bool: return false ## os que levam ✓
 var action_of: Callable = func(_power: Dictionary) -> String: return "Escolher" ## o texto do botão
+var origin_of: Callable = func(_id: String) -> String: return "" ## a origem já escolhida para o poder; vazio = a primeira da lista
 var with_origin := true
 var editor: Control
 
@@ -163,6 +164,9 @@ func _show_details() -> void:
 		if String(o.id) in p.origins:
 			origin_pick.add_item(String(o.name))
 			origin_pick.set_item_metadata(origin_pick.item_count - 1, String(o.id))
+			if String(o.id) == String(origin_of.call(String(p.id))):
+				origin_pick.select(origin_pick.item_count - 1)
+	origin_pick.disabled = String(origin_of.call(String(p.id))) != "" # para trocar, tira e escolhe de novo
 	_say_origin()
 
 

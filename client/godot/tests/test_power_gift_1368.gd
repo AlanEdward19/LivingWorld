@@ -134,6 +134,7 @@ func test_the_character_only_carries_powers_that_were_chosen() -> void:
 	designer.powers.press()
 	eq(designer.spec().powers, [{"id": "a", "origin": "acidente"}])
 	eq([designer.powers.action.text, designer.powers.list.get_item_text(0)], ["Chegar sem ele", "✓ Asa"])
+	eq([designer.powers.origin(), designer.powers.origin_pick.disabled], ["acidente", true], "a origem à vista é a escolhida")
 	await designer.go_to(5)
 	check("5 · Poderes: Asa." in designer._review.text, designer._review.text)
 	await designer.go_to(4)

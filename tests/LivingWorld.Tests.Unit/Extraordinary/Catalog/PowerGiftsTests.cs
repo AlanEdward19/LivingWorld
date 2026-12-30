@@ -9,10 +9,12 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Inheritance;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cities;
 using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
@@ -90,7 +92,8 @@ public class PowerGiftsTests
     [Fact]
     public void Every_name_in_the_data_belongs_to_a_power_that_exists()
     {
-        var known = Catalog(new Village(0).World).Select(e => e.Id).ToHashSet();
+        var menu = ScenarioLoaderV2.LoadWorld(DefaultPeriodSeeder.PayloadFor("vila-pequena")).Value.World; // com o bloco de poderes que o menu dá a todo mundo novo
+        var known = Catalog(menu).Select(e => e.Id).ToHashSet();
         Assert.Empty(PowerCatalogData.Embedded.Powers.Select(p => p.Id).Except(known));
     }
 
@@ -150,6 +153,22 @@ public class PowerGiftsTests
         for (int i = 0; i < 60; i++) v.Clock.Tick(v.World, 50);
         var shot = v.Service.UsePower(v.World, "p", Beam, null, at.X + 6, at.Y, null);
         Assert.True(shot.IsSuccess, shot.Error);
+    }
+
+    /// <summary>No pacote quem protege quem corre é outro poder: quem ganha só a corrida não pode morrer na primeira parede.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_was_given_speed_survives_a_wall_at_cruise_pace(bool given)
+    {
+        var v = new Village();
+        if (given) Assert.True(v.Give(Speed).IsSuccess);
+        v.Hero.SetHealth(100);
+        var ctx = new TickContext(v.World, v.World.Rng, v.World.Scheduler);
+        double left = 28 / Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(v.World, v.Hero)); // a conta de HighSpeed.Hit, com o choque inteiro na parede
+        Impacts.Push(v.World, ctx, v.Hero, 1, 0, Impacts.MassKg(v.World, v.Hero) * left, HighSpeed.Crash, null, defended: false, shockMps: left);
+        Assert.Equal(given, v.Hero.IsAlive);
+        if (given) Assert.True(v.Hero.Health < 100, "a parede ainda dói");
     }
 
     [Fact]

@@ -14,7 +14,7 @@
       {
         "Effect": "movement.sprint",
         "Power": {
-          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["attribute.reaction-speed:1.2"],
+          "Id": "folego-de-corredor", "Name": "Fôlego de corredor", "Source": "o corpo que aprendeu a correr demais", "Effects": ["attribute.reaction-speed:2", "combat.resist:impact:55"],
           "Mode": "Passive", "Reliability": "Guaranteed", "Energy": {"Max": 600, "Regen": ["base:72000"], "MasteryScale": 1}
         }
       },
@@ -26,7 +26,13 @@
       }
     ],
     "Powers": [
-      {"Id": "passo-do-poente", "Name": "Supervelocidade", "Description": "Corre mais rápido que qualquer bicho e, no limite, o mundo quase para em volta.", "Origins": ["acidente", "nascenca", "objeto", "outro-mundo"]},
+      {"Id": "corpo-de-outra-gravidade", "Name": "Corpo de outra gravidade", "Description": "Um corpo feito para um mundo mais pesado: aqui, tudo é leve para ele.", "Origins": ["nascenca", "outro-mundo"]},
+      {"Id": "luz-no-sangue", "Name": "Luz no sangue", "Description": "O sol daqui é forte demais para o sangue dele, e ele sobe do chão.", "Origins": ["nascenca", "outro-mundo"]},
+      {"Id": "sentido-da-rocha", "Name": "Sentido da rocha", "Description": "Sente o perigo antes de ele chegar e reage mais depressa.", "Origins": ["acidente", "objeto"]},
+      {"Id": "pele-do-aro", "Name": "Força do aro", "Description": "Fica um pouco mais forte.", "Origins": ["objeto"]},
+      {"Id": "guarda-de-longe", "Name": "Guarda de longe", "Description": "Todo golpe chega mais fraco ao corpo.", "Origins": ["objeto", "outro-mundo"]},
+      {"Id": "mao-de-mestre", "Name": "Mão de mestre", "Description": "Mãos mais fortes e mais rápidas, de tanto trabalhar.", "Origins": ["treino", "nascenca"]},
+      {"Id": "passo-do-poente", "Name": "Supervelocidade", "Description": "Corre mais rápido que qualquer bicho e, no limite, o mundo quase para em volta. Bater a toda numa parede pode matar.", "Origins": ["acidente", "nascenca", "objeto", "outro-mundo"]},
       {"Id": "voo-do-poente", "Name": "Voo", "Description": "Sobe e voa por cima dos telhados.", "Origins": ["nascenca", "acidente", "outro-mundo", "objeto"]},
       {"Id": "olhar-de-brasa", "Name": "Raio de calor pelos olhos", "Description": "Um feixe que queima o que estiver na linha do olhar.", "Origins": ["nascenca", "acidente", "outro-mundo"]},
       {"Id": "raio-de-quartzo", "Name": "Raio de luz", "Description": "Um feixe forte de luz que atravessa a rua inteira.", "Origins": ["objeto", "acidente", "nascenca", "treino"]},

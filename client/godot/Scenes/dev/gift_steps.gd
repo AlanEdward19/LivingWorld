@@ -5,6 +5,17 @@ extends RefCounted
 ##   gift:new,<nome>               abre o editor e dá o nome · gift:keep  conclui · gift:close  fecha
 ##   creatorpower:<id>[,<origem>]  na etapa Poderes do criador de personagem, escolhe (ou desfaz) o poder
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+
+
+static func _press(code: int, down: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code as Key
+	event.physical_keycode = code as Key
+	event.pressed = down
+	Input.parse_input_event(event)
+
+
 static func run(app: Node, name: String, arg: String) -> void:
 	var a := arg.split(",")
 	if name == "creatorpower":
@@ -38,6 +49,20 @@ static func run(app: Node, name: String, arg: String) -> void:
 		"keep":
 			await app.power_gift.catalog._keep(app.power_gift.catalog.editor.powers)
 			print("gift: criado ", app.power_gift.catalog.power().get("name"))
+		"run": # corre com a tecla de correr das preferências (dois toques e segura) e imprime quanto andou
+			var hud = app.player_hud
+			var from: Vector3 = app.world_view.npc_nodes[hud.npc_id].global_position
+			if a.size() > 2:
+				app.rig.yaw += deg_to_rad(float(a[2]))
+			_press(PlayPrefs.code("forward"), true)
+			for down in [true, false, true]:
+				_press(PlayPrefs.code("run"), down)
+				await app.get_tree().create_timer(0.12).timeout
+			await app.get_tree().create_timer(float(a[1]) if a.size() > 1 else 1.0).timeout
+			print("gift: correu %.0f m, a %.0f m/s" % [app.world_view.npc_nodes[hud.npc_id].global_position.distance_to(from), hud.run_mps])
+		"stop":
+			for action in ["forward", "run"]:
+				_press(PlayPrefs.code(action), false)
 		"close":
 			app.power_gift.close()
 		_:
