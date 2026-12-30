@@ -53,6 +53,7 @@ public static class SignificanceCalculator
             [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
             [WorldEventKind.StreakSeen] = 0.2,
             [WorldEventKind.SonicBoom] = 0.6, // #1361: a cidade inteira ouviu, e ninguém precisa saber de onde veio
+            [WorldEventKind.SnareSet] = 0.8, // #1361: quem viu conta, e pode chegar a quem corre; com uma pessoa só, menos que isto não vira fato
             [WorldEventKind.RunnerSeen] = 0.8, // #1361: a primeira vez que alguém vê é assunto da cidade; uma pessoa ou duas, abaixo disto não passa do limiar
             [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GaleWarning] = 0.4,

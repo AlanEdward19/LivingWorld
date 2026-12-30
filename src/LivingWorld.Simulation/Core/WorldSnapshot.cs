@@ -445,6 +445,9 @@ public static class WorldSnapshot
         rehydrated.RestoreSnares( // #1361: ausente = ninguém armou nada contra quem corre
             node.TryGetPropertyValue("Snares", out var snaresNode) && snaresNode is not null
                 ? snaresNode.Deserialize<LivingWorld.Simulation.Players.SnareLedger>(JsonOptions) : null);
+        rehydrated.RestoreLifts( // #1361: ausente = ninguém espera resposta para levar alguém nos braços
+            node.TryGetPropertyValue("Lifts", out var liftsNode) && liftsNode is not null
+                ? liftsNode.Deserialize<LivingWorld.Simulation.Players.LiftLedger>(JsonOptions) : null);
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);

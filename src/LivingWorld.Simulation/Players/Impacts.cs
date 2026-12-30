@@ -27,7 +27,7 @@ namespace LivingWorld.Simulation.Players;
 public static class Impacts
 {
     /// <summary>De onde vem o impulso, como vai no evento e na projeção.</summary>
-    public const string Blow = "golpe", Shot = "disparo", Blast = "estouro", Body = "corpo", Vehicle = "veiculo", Wind = "vento", Rubble = "desabamento";
+    public const string Blow = "golpe", Shot = "disparo", Blast = "estouro", Body = "corpo", Vehicle = "veiculo", Wind = "vento", Rubble = "desabamento", Dropped = "solto";
 
     private const long StaggerMs = 400;
     private const double HeldShare = 0.5; // quanto da massa de quem segura também resiste
@@ -58,7 +58,7 @@ public static class Impacts
         : Landings.CarrierOf(world, npc) is { IsAlive: true } carrier ? carrier : null;
 
     /// <summary>Quem está nos braços desta pessoa agora, por id.</summary>
-    private static List<Npc> BorneBy(WorldState world, Npc npc)
+    internal static List<Npc> BorneBy(WorldState world, Npc npc)
     {
         var borne = new List<Npc>();
         if (Landings.CarriedBy(world, npc) is { IsAlive: true } carried) borne.Add(carried);
@@ -177,7 +177,7 @@ public static class Impacts
     /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
     internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
-        double riseMps = 0)
+        double riseMps = 0, (double X, double Y, double H)? from = null, bool unseen = false)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -191,7 +191,7 @@ public static class Impacts
             double turns = ctx.OneShot($"impact-way-{npc.Id.Value}-{now}").NextDouble();
             (dx, dy, length) = (DeterministicMath.CosTurns(turns), DeterministicMath.SinTurns(turns), 1);
         }
-        double height = PowerMobility.HeightM(world, npc), mass = MassKg(world, npc);
+        double height = from?.H ?? PowerMobility.HeightM(world, npc), mass = MassKg(world, npc);
         bool held = PowerCombat.IsHeld(world, npc) && npc.Combat!.HeldBy != npc.Id.Value;
         double mps = Math.Min(brake is null ? rules.MaxMps : double.MaxValue, newtonSeconds / (held ? mass + HeldShare * MassKg(world, world.FindNpc(new NpcId(npc.Combat!.HeldBy))!) : mass));
         double felt = mps / Footing(world, npc, height);
@@ -209,11 +209,11 @@ public static class Impacts
             if (world.FineTime && was is null) Keep(world, ctx, npc, new ThrownBody(how, cause, now, now, now + StaggerMs, 0, 0, []) { By = by?.Id.Value, Cmps = Cm(mps), WayX = wayX, WayY = wayY });
             return;
         }
-        var from = PlayerCombat.Where(world, npc);
+        var start = from is { } let ? (let.X, let.Y) : PlayerCombat.Where(world, npc);
         long senseless = Math.Max(npc.BodyTask is { Action: Fainting.FaintAction } faint ? faint.UntilMs : 0, was is { Out: true } ? was.UpMs : 0);
         long lying = was is { Landed: true, How: not ThrownHow.Stagger } ? was.UpMs : 0;
         LetGo(world, ctx, npc, now);
-        var course = PowerMobility.Course(world, npc, from, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps);
+        var course = PowerMobility.Course(world, npc, start, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps);
         double worst = shockMps, harm = 0;
         long? building = null;
         foreach (var shock in course.Shocks)
@@ -230,12 +230,13 @@ public static class Impacts
         bool faints = worst > rules.FaintMps && ctx.OneShot($"impact-out-{npc.Id.Value}-{now}").NextDouble() < worst / rules.FaintMps - 1;
         long rest = how == ThrownHow.Step ? 0 : faints ? (long)(rules.FaintSeconds * 1000) : rules.DownMs + (long)(rules.DownMsPerMps * worst);
         if (how != ThrownHow.Step) rest = Math.Max(rest, Math.Max(senseless, lying) - land); // quem já estava no chão não se levanta antes por ter apanhado de novo
-        var body = new ThrownBody(how, cause, now, land, land + rest, (long)Math.Round(from.X * FinePose.PerCell), (long)Math.Round(from.Y * FinePose.PerCell), course.Legs)
+        var body = new ThrownBody(how, cause, now, land, land + rest, (long)Math.Round(start.X * FinePose.PerCell), (long)Math.Round(start.Y * FinePose.PerCell), course.Legs)
         {
             FromCm = Cm(height),
             WayX = wayX,
             WayY = wayY,
             By = by?.Id.Value,
+            Unseen = unseen,
             Cmps = Cm(mps),
             Harm = (int)Math.Round(harm),
             ShockCmps = Cm(worst),
@@ -348,14 +349,14 @@ public static class Impacts
         {
             var at = PlayerGround.PoseOf(world, npc);
             ctx.LogEvent(WorldEventKind.BodyThrown, string.Create(CultureInfo.InvariantCulture,
-                $"{npc.Id.Value}|{t.By ?? -1}|{(t.How == ThrownHow.Throw ? "lancado" : "caido")}|{t.Cause}|{t.Cmps}|{t.Harm}|{at.X}|{at.Y}|{t.Building ?? -1}|{(t.Out ? 1 : 0)}"), ImpactSystem.SystemName);
+                $"{npc.Id.Value}|{(t.Unseen ? -1 : t.By ?? -1)}|{(t.How == ThrownHow.Throw ? "lancado" : "caido")}|{t.Cause}|{t.Cmps}|{t.Harm}|{at.X}|{at.Y}|{t.Building ?? -1}|{(t.Out ? 1 : 0)}"), ImpactSystem.SystemName);
         }
         if (t.Building is { } wall && world.FindBuilding(new BuildingId(wall)) is { } building)
         {
             double damage = t.Harm * MassKg(world, npc) / 70;
             StructureDamage.Strike(world, ctx, t.Defended ? null : by, building, damage);
         }
-        if (t.How >= ThrownHow.Fall) LiftedPeople.PutDown(world, npc); // #1361: quem ele levava nos braços cai deles
+        if (t.How >= ThrownHow.Fall) LiftedPeople.PutDown(world, npc, ctx); // #1361: quem ele levava nos braços cai deles
         foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
         if (npc.IsAlive && t.Out && !leaves) CallHelp(world, ctx, npc, by, t);
@@ -389,7 +390,7 @@ public static class Impacts
     private static void Wound(WorldState world, TickContext ctx, Npc npc, Npc? by, ThrownBody t)
     {
         bool lethal = npc.Health - t.Harm <= AliveNpcIndex.EndangeredHealth;
-        if (by is not null && world.CrimeOn && (lethal || t.Cause == Body))
+        if (by is not null && !t.Unseen && world.CrimeOn && (lethal || t.Cause is Body or Dropped))
         {
             Violence.Wound(world, ctx, by, npc, PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended);
             return;
@@ -423,7 +424,7 @@ public static class Impacts
         var combat = npc.Combat! with { Thrown = null };
         npc.SetCombat(combat.HeldBy == npc.Id.Value && t.How != ThrownHow.Stagger && combat.HeldUntilMs <= t.UpMs ? combat with { HeldUntilMs = 0, HeldBy = 0 } : combat);
         if (t.How == ThrownHow.Stagger) return;
-        if (t.By is { } id && !t.Defended && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(npc.Id)
+        if (t.By is { } id && !t.Defended && !t.Unseen && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(npc.Id)
             && (npc.ControllerId is null || CriticalNeeds.FreeWillOn(world, npc)) && PlayerCombat.MetersBetween(world, npc, by) <= world.Players.SightCells * world.Players.CellM)
             PlayerCombat.React(world, ctx, npc, by, world.CurrentDate.TotalMilliseconds);
         else PlayerCommands.WakeNow(world, npc);
@@ -482,7 +483,7 @@ public static class Impacts
 }
 
 /// <summary>#1191: o que falta de um impacto (o choque em quem está no caminho, parar, acudir, levantar). Só eventos agendados.</summary>
-[LivingCapability("BODY_IMPACT", Events = [WorldEventKind.BodyThrown, WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom], Consumers = ["movement.pose", "crime.violence", "works.repair", "player.pose"])]
+[LivingCapability("BODY_IMPACT", Events = [WorldEventKind.BodyThrown, WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet], Consumers = ["movement.pose", "crime.violence", "works.repair", "player.pose"])]
 public sealed class ImpactSystem : ISimulationSystem
 {
     public const string SystemName = "Impact";
@@ -498,6 +499,8 @@ public sealed class ImpactSystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long started)
             || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
         if (kind == HighSpeed.TripEvent && rest is [var what]) HighSpeed.OnTrip(world, ctx, npc, started, what); // #1361
+        else if (kind == LiftedPeople.BeatEvent) LiftedPeople.Beat(world, ctx, npc, started); // #1361
+        else if (kind == HighSpeed.ArmEvent) HighSpeed.ArmStep(world, ctx, npc, started, rest, evt.TargetMs); // #1361
         else if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);
         else if (kind == "help" && rest is [var aid] && long.TryParse(aid, out long helperId) && world.FindNpc(new NpcId(helperId)) is { IsAlive: true } helper)

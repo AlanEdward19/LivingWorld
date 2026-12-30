@@ -240,7 +240,7 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     {
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<InteractionResult>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
-        if (AwayRefusal(world, npc, PlayerBody.ForInteraction(kind, verb)) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (verb != LiftedPeople.LetVerb && AwayRefusal(world, npc, PlayerBody.ForInteraction(kind, verb)) is { } away) return Result<InteractionResult>.Fail(away); // #263: no turno de trabalho o corpo não responde; #1361: caído, ainda diz se deixa que o levem
         if (PlayerCustody.InteractRefusal(world, npc, kind) is { } held) return Result<InteractionResult>.Fail(held); // #165
         EndSkipOnCommand(world, playerId);
         bool home = PossessorLore.SeesHome(world, npc); // #209

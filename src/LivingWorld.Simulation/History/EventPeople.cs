@@ -88,6 +88,7 @@ public static class EventPeople
             or WorldEventKind.ExtraordinaryConstructCreated or WorldEventKind.ExtraordinaryConstructDamaged
             or WorldEventKind.ExtraordinaryConstructRemoved or WorldEventKind.ExtraordinaryRevoked or WorldEventKind.ExtraordinaryFailureApplied
             or WorldEventKind.CombatResolved or WorldEventKind.NpcInstantiated or WorldEventKind.IdentityChanged or WorldEventKind.PowerInherited
+            or WorldEventKind.SnareSet // #1361: quem armou
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
             or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade

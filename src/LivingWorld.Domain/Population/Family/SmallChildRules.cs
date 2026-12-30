@@ -73,4 +73,13 @@ public sealed record ArmsLoad(IReadOnlyList<long> Children, int Grams)
 {
     /// <summary>#1361: quem vai nos braços é uma pessoa crescida, uma só: as regras das pequenas (a casa, a comida, quem fica só) não valem para ela.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Lifted { get; init; }
+
+    /// <summary>#1361: desde quando (ms do mundo) a leva.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public long SinceMs { get; init; }
+
+    /// <summary>#1361: quem vai nos braços pediu para descer, e desde quando (ms do mundo); nulo = não pediu.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public long? AskedDownMs { get; init; }
+
+    /// <summary>#1361: pediu e não foi solto: já é sequestro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Forced { get; init; }
 }

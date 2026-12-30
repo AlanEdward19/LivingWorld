@@ -409,7 +409,7 @@ public static class ChildCare
         if (npc.Arms is not { } arms) return;
         if (arms.Lifted)
         {
-            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, npc); // #1361
+            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, npc, ctx); // #1361
             return;
         }
         var small = new List<Npc>(arms.Children.Count);
@@ -516,6 +516,7 @@ public static class ChildCare
     /// <summary>O despertar da pequena no colo: bebe e come com quem a leva e volta a dormir ou fica quieta. Devolve a ação.</summary>
     internal static ActionType Held(WorldState world, Npc child, Npc carrier, long now)
     {
+        if (carrier.Arms is { Lifted: true } && world.Invention is not null && !LivingWorld.Simulation.Players.LiftedPeople.Unconscious(world, child)) Feed(world, child, carrier, now, 0); // #1361: come e bebe do que ele tiver
         if (carrier.Arms is { Lifted: true }) return child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90 ? ActionType.Sleep : ActionType.Idle; // #1361
         bool tired = 100 - child.SleepAt(now) > world.NeedsRules.MealTimeDeficit;
         var next = tired || (child.CurrentAction == ActionType.Sleep && child.SleepAt(now) < 90) ? ActionType.Sleep : ActionType.Idle;

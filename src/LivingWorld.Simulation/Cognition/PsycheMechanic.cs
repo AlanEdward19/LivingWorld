@@ -216,7 +216,7 @@ public static class PsycheMechanic
                 continue;
             }
 
-            if (other != 0 && memory.Other == other)
+            if (other is not (0 or Knowledge.Nobody) && memory.Other == other)
             {
                 int boosted = (int)Math.Min(100, Math.Round(strength + rules.RehearsalBoost / 2.0));
                 kept.Add(memory with { Salience = Math.Max(memory.Salience, boosted), RehearsedTick = tick });

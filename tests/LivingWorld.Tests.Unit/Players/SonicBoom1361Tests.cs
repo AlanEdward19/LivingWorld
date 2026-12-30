@@ -71,6 +71,62 @@ public class SonicBoom1361Tests
     }
 
     [Fact]
+    public void Who_he_carries_goes_with_the_wave_and_does_not_hear_it()
+    {
+        var a = Arena();
+        var start = a.Hero.CurrentLocation;
+        a.Other.MoveTo(start, a.World.CurrentDate.TotalHours);
+        a.Hero.SetArms(new LivingWorld.Domain.Population.Family.ArmsLoad([a.Other.Id.Value], 60_000) { Lifted = true });
+        a.Other.SetCarriedBy(a.Hero.Id.Value);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, crossed: true);
+        Assert.Null(a.Other.Harms);
+        a.Hero.SetArms(null);
+        a.Other.SetCarriedBy(null);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, crossed: true);
+        Assert.NotNull(a.Other.Harms);
+    }
+
+    [Fact]
+    public void One_run_is_one_boom_however_many_steps_it_takes()
+    {
+        var a = Arena();
+        PlayerControlTests.Place(a.World, a.Other, new CellCoord(1, 1));
+        a.Fast(Fine);
+        var start = PlayerGround.PoseOf(a.World, a.Hero);
+        for (int i = 0; i < 60; i++)
+        {
+            HighSpeedLimitsTests.Back(a.World, a.Hero, start);
+            if (a.Hero.Fine is { } pose) a.Hero.SetFine(pose with { Cmps = i % 7 == 6 ? 30_000 : 39_000 }); // oscila em torno do som, sem parar de correr
+            Assert.True(a.Service.Walk(a.World, "alan", 1000, 0, true).IsSuccess);
+            a.Clock.Tick(a.World, 5);
+        }
+        Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.SonicBoom);
+    }
+
+    [Fact]
+    public void Step_by_step_a_house_shakes_once_and_far_away_nothing_does()
+    {
+        var a = Arena();
+        var building = a.World.Buildings.Where(b => b.Position is not null).OrderBy(b => b.Id.Value).First();
+        var at = building.Position!.Value;
+        int whole = 0;
+        for (int i = -20; i < 40; i++)
+        {
+            int had = building.DamagePm;
+            HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(at.X + i, at.Y - 2.5), (at.X + i + 1, at.Y - 2.5)], 400, crossed: false);
+            if (building.DamagePm != had) whole++;
+        }
+        Assert.Equal(1, whole);
+        var before = a.World.NoticeOf(a.Other);
+        double far = 1;
+        while (HighSpeed.ShockKPa(1.2, far) >= 0.2) far *= 1.1;
+        PlayerControlTests.Place(a.World, a.Other, a.Hero.CurrentLocation);
+        double cells = far * 1.3 / a.World.Players.CellM;
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(a.Other.CurrentLocation.X - 3, a.Other.CurrentLocation.Y + cells), (a.Other.CurrentLocation.X + 3, a.Other.CurrentLocation.Y + cells)], 1.15 * HighSpeed.SoundMps(a.World, a.Hero.CurrentLocation), crossed: false);
+        Assert.Same(before, a.World.NoticeOf(a.Other)); // o susto que ele já tinha tomado, e nenhum novo
+    }
+
+    [Fact]
     public void The_ringing_goes_away_by_itself()
     {
         var a = Arena();

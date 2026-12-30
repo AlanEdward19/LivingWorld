@@ -803,4 +803,7 @@ public enum WorldEventKind
 
     /// <summary>#1361: alguém passou da velocidade do som, e a onda foi com ele — payload: <c>x|y|velocidade em m/s</c>. O vidro que quebrar aponta para este fato.</summary>
     SonicBoom,
+
+    /// <summary>#1361: alguém foi visto armando o chão contra quem corre por poder — payload: <c>quem armou|x|y|o quê (rope, grease, ice, sand)</c>. Contra quem, só ele e quem ouvir dele.</summary>
+    SnareSet,
 }

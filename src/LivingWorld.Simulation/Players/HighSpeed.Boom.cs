@@ -1,5 +1,6 @@
 using System.Globalization;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
@@ -60,30 +61,47 @@ public static partial class HighSpeed
         if (mach <= 1) return;
         long? cause = crossed ? ctx.LogEvent(WorldEventKind.SonicBoom, string.Create(CultureInfo.InvariantCulture, $"{at.X}|{at.Y}|{(int)Math.Round(mps)}"), ImpactSystem.SystemName) : null; // de quem foi, só sabe quem viu
 
-        // O ponto do trecho em que ele passa ao lado de (x, y), em metros; nulo se não passa: ainda não chegou lá, ou já vinha de adiante.
-        double? Beside(double x, double y)
+        double reach = GirthM; // até onde a onda ainda assusta alguém
+        while (ShockKPa(mach, reach) >= StartleKPa) reach *= 1.2;
+        if (heightM >= reach) return;
+        double cells = reach / cellM + 1;
+        double minX = way.Min(p => p.X) - cells, maxX = way.Max(p => p.X) + cells, minY = way.Min(p => p.Y) - cells, maxY = way.Max(p => p.Y) + cells;
+
+        // O trecho em que ele passa ao lado de (x, y) e a que distância, em células; nulo se não passa: ainda não chegou lá, ou já vinha de adiante. Com folga, em volta do trecho.
+        (int Leg, double Cells)? Passes(double x, double y, double slack = 0)
         {
-            double? least = null;
+            if (x < minX - slack || x > maxX + slack || y < minY - slack || y > maxY + slack) return null;
+            (int, double)? least = null;
             for (int i = 1; i < way.Count; i++)
             {
-                double dx = way[i].X - way[i - 1].X, dy = way[i].Y - way[i - 1].Y, length = dx * dx + dy * dy;
+                double dx = way[i].X - way[i - 1].X, dy = way[i].Y - way[i - 1].Y, length = Math.Sqrt(dx * dx + dy * dy);
                 if (length <= 0) continue;
-                double t = ((x - way[i - 1].X) * dx + (y - way[i - 1].Y) * dy) / length;
-                if (t is <= 0 or > 1) continue;
-                double ox = way[i - 1].X + t * dx - x, oy = way[i - 1].Y + t * dy - y, far = Math.Sqrt((ox * ox + oy * oy) * cellM * cellM + heightM * heightM);
-                if (least is null || far < least) least = far;
+                double along = ((x - way[i - 1].X) * dx + (y - way[i - 1].Y) * dy) / length;
+                if (along <= -slack || along > length + slack) continue;
+                double far = Math.Abs((x - way[i - 1].X) * dy - (y - way[i - 1].Y) * dx) / length;
+                if (least is not (_, var has) || far < has) least = (i, far);
             }
             return least;
         }
 
-        foreach (var building in world.Buildings.OrderBy(b => b.Id.Value).ToList())
+        double Meters(double far) => Math.Sqrt(far * far * cellM * cellM + heightM * heightM);
+
+        // Um prédio a recebe uma vez: quando ele passa pelo meio dele.
+        List<(Building Building, double Meters)>? shaken = null;
+        foreach (var building in world.Buildings)
         {
-            if (building.Position is not { } origin) continue;
-            var size = BuildingLayoutCache.Of(building).GroundCells;
-            double? near = null;
-            foreach (var cell in size)
-                if (Beside(origin.X + cell.X + 0.5, origin.Y + cell.Y + 0.5) is { } m && (near is null || m < near)) near = m;
-            if (near is not { } meters) continue;
+            if (building.Position is not { } origin || Passes(origin.X, origin.Y, 40) is null) continue;
+            var ground = BuildingLayoutCache.Of(building).GroundCells;
+            int x0 = int.MaxValue, x1 = int.MinValue, y0 = int.MaxValue, y1 = int.MinValue;
+            foreach (var cell in ground) (x0, x1, y0, y1) = (Math.Min(x0, cell.X), Math.Max(x1, cell.X), Math.Min(y0, cell.Y), Math.Max(y1, cell.Y));
+            if (x1 < x0 || Passes(origin.X + (x0 + x1 + 1) / 2.0, origin.Y + (y0 + y1 + 1) / 2.0) is not (var leg, var least)) continue;
+            double dx = way[leg].X - way[leg - 1].X, dy = way[leg].Y - way[leg - 1].Y, length = Math.Sqrt(dx * dx + dy * dy);
+            foreach (var cell in ground)
+                least = Math.Min(least, Math.Abs((origin.X + cell.X + 0.5 - way[leg - 1].X) * dy - (origin.Y + cell.Y + 0.5 - way[leg - 1].Y) * dx) / length);
+            if (Meters(least) <= reach) (shaken ??= []).Add((building, Meters(least)));
+        }
+        foreach (var (building, meters) in shaken?.OrderBy(s => s.Building.Id.Value).ToList() ?? [])
+        {
             double kpa = ShockKPa(mach, meters);
             if (building.DamagePm < GlassPm && kpa >= HarmKPa) // o vidro quebra uma vez, até o conserto
             {
@@ -93,11 +111,18 @@ public static partial class HighSpeed
             Noise.Blast(world, ctx, building, 94 + 20 * DeterministicMath.Log(Math.Max(0.001, kpa) * 1000) / Ln10, npc.Id.Value, world.CurrentDate.TotalMilliseconds);
         }
 
-        foreach (var other in world.AliveNpcIndex.Alive.ToList())
+        List<(Npc Who, CellCoord Here, double Meters)>? struck = null;
+        foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Id == npc.Id || !other.IsAlive) continue;
+            if (other.Id == npc.Id || other is { Interior: null, Fine: null, CurrentAction: not ActionType.Travel } && Passes(other.CurrentLocation.X + 0.5, other.CurrentLocation.Y + 0.5, PostCells) is null) continue;
             var here = PlayerGround.PoseOf(world, other);
-            if (Beside(here.X + 0.5, here.Y + 0.5) is not { } meters) continue;
+            if (Passes(here.X + 0.5, here.Y + 0.5) is (_, var far) && Meters(far) <= reach) (struck ??= []).Add((other, here, Meters(far)));
+        }
+        if (struck is null) return;
+        var riders = Impacts.BorneBy(world, npc); // quem ele leva vai dentro da onda, não na frente dela: sofre o vento e a arrancada, não o estrondo
+        foreach (var (other, here, meters) in struck)
+        {
+            if (!other.IsAlive || riders.Exists(r => r.Id == other.Id)) continue;
             bool inside = PlayerGround.InsideBuilding(world, other) is not null;
             double kpa = ShockKPa(mach, meters) * (inside ? IndoorShare : 1);
             if (kpa >= HarmKPa) Deafen(other, kpa);
@@ -106,18 +131,24 @@ public static partial class HighSpeed
         }
     }
 
+    /// <summary>Quem trabalha no campo tem o corpo no posto dele, a poucas células do lugar em que o mundo o guarda.</summary>
+    private const int PostCells = 24;
+
     private const double Ln10 = 2.302585092994046;
 
     /// <summary>Abaixo disto (m/s) nem no frio mais fundo alguém passa do som: não se olha o tempo.</summary>
     private const double SurelyBelowMps = 260;
 
     /// <summary>A corrida deste trecho do comando de andar, de um ponto a outro em milésimos de célula.</summary>
-    internal static void BoomStep(WorldState world, TickContext ctx, Npc npc, FinePose from, long x, long y, double mps)
+    /// <returns>Se passou do som.</returns>
+    internal static bool BoomStep(WorldState world, TickContext ctx, Npc npc, FinePose from, long x, long y, double mps)
     {
-        if (mps < SurelyBelowMps || world.Players.Fast is not { RampS: > 0 }) return;
+        if (mps < SurelyBelowMps || world.Players.Fast is not { RampS: > 0 }) return false;
         const double per = FinePose.PerCell;
         double sound = SoundMps(world, new CellCoord(from.CellX, from.CellY));
-        Boom(world, ctx, npc, [(from.X / per, from.Y / per), (x / per, y / per)], mps, (from.Cmps ?? 0) / 100.0 <= sound, PowerMobility.HeightM(world, npc));
+        if (mps <= sound) return false;
+        Boom(world, ctx, npc, [(from.X / per, from.Y / per), (x / per, y / per)], mps, crossed: !from.Boomed, PowerMobility.HeightM(world, npc)); // um fato por corrida
+        return true;
     }
 
     /// <summary>O ouvido depois da onda: um zumbido que passa em dias e, perto demais, uma parte que não volta. A onda seguinte só pesa pelo que passar da que já o feriu.</summary>
@@ -137,10 +168,11 @@ public static partial class HighSpeed
         long tick = ctx.CurrentTick;
         double weight = Math.Min(1, 0.4 + kpa / 10) * (1.5 - other.Personality.EmotionalStability / 100.0);
         world.Notice(other, new Noticed(NoticeKind.Startle, at, world.CurrentDate.TotalMilliseconds, !inside && kpa >= HarmKPa, false));
+        if (other.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.SawPower && m.RehearsedTick == tick) == true) return; // o susto desta hora ele já tomou
         if (!inside) Flinch(world, ctx, other, at);
-        if (!world.NeedsRules.Psyche.Enabled || other.Psyche?.Memories.Any(m => m.Kind == LifeEventKind.SawPower && m.RehearsedTick == tick) == true) return; // o susto desta hora ele já tomou
+        if (!world.NeedsRules.Psyche.Enabled) return;
         bool knows = PowerWitness.InView(world, other, npc) && Recognizes(world, other, npc);
-        PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : 0, tick, weight, FeltOf(NoticeKind.Startle));
+        PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : Knowledge.Nobody, tick, weight, FeltOf(NoticeKind.Startle));
         world.AddNpcMemory(other.Id, MemoryCategory.Episodic, $"{other.Name} ouviu um estrondo que fez tremer as janelas", 50, tick, [], here,
             Domain.Llm.LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, null);
     }

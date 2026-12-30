@@ -51,18 +51,18 @@ public static partial class HighSpeed
             double gust = shown ? 0 : Math.Max(0, 1 - meters / GustM) * Math.Min(1.5, mps / 30);
             var (kind, weight) = Moved(world, other, meters, gust, used);
             bool marked = first || named || used * 100 < UsedTo;
-            var beside = kind == NoticeKind.Startle ? null : Beside(world, other);
+            var beside = kind == NoticeKind.Startle || other.ControllerId is not null ? null : Beside(world, other);
             world.Notice(other, new Noticed(kind, at, now, gust >= 0.35, beside is not null));
             if (marked)
             {
-                PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, suspect >= 0 ? suspect : 0, tick, 0.4 + 0.4 * weight, FeltOf(kind));
+                PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, suspect >= 0 ? suspect : Knowledge.Nobody, tick, 0.4 + 0.4 * weight, FeltOf(kind));
                 Keep(world, other, npc, suspect, knows, at, tick);
                 ctx.LogEvent(WorldEventKind.StreakSeen, string.Create(CultureInfo.InvariantCulture,
                     $"{other.Id.Value}|{(knows ? npc.Id.Value : -1)}|{at.X}|{at.Y}|{(int)Math.Round(mps)}|{kind}"), ImpactSystem.SystemName);
                 tellers.Add((other, knows, at, kind, first && !Gossip.HeardOf(other, WorldEventKind.RunnerSeen) ? 1 + weight : 0));
             }
             if (kind == NoticeKind.Startle) Flinch(world, ctx, other, at);
-            if (beside is not null && !ids.Contains(beside.Id.Value)) Gossip.Converse(world, other, beside, tick, ctx); // "você viu aquilo?"
+            if (beside is not null && other.ControllerId is null && !ids.Contains(beside.Id.Value)) Gossip.Converse(world, other, beside, tick, ctx); // "você viu aquilo?"
         }
         if (tellers.Count == 0 || tellers.MaxBy(t => t.Weight) is not { Weight: > 0 } most) return;
         ctx.LogEvent(WorldEventKind.RunnerSeen, string.Create(CultureInfo.InvariantCulture,

@@ -13,4 +13,8 @@ public sealed record SnareView(int X, int Y, string Kind);
 
 /// <summary>Uma armadilha: a célula do meio (ela pega também as vizinhas), quem a armou e contra quem, e até quando dura.</summary>
 /// <param name="Grip">A aderência que ela deixa no chão; nulo = é uma corda, que prende o pé e se solta depois de usada.</param>
-public sealed record Snare(int X, int Y, long By, long Against, long UntilTick, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Grip = null);
+public sealed record Snare(int X, int Y, long By, long Against, long UntilTick, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Grip = null)
+{
+    /// <summary>Aquele contra quem é viu armarem: sabe de quem é, e passa por cima da corda.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Seen { get; init; }
+}

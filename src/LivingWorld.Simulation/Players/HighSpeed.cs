@@ -125,9 +125,9 @@ public static partial class HighSpeed
     private static double Eased(WorldState world, Npc npc, double has, double mps, long elapsedMs)
     {
         double x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
-        if (LiftedPeople.Held(world, npc) is not null) // #1361: com alguém nos braços, no que esse corpo aguenta
+        if (LiftedPeople.GentleOf(world, npc) is { } stands) // #1361: com alguém nos braços, no que esse corpo aguenta
         {
-            double gentle = Math.Max(least, LiftedPeople.GentleG * 9.81 * elapsedMs / 1000);
+            double gentle = Math.Max(least, stands * 9.81 * elapsedMs / 1000);
             return has < mps ? Math.Min(mps, Math.Min(has * grows, has + gentle)) : Math.Max(mps, Math.Max(has / grows, has - gentle));
         }
         return has < mps ? Math.Min(mps, Math.Max(has * grows, has + least)) : Math.Max(mps, Math.Min(has / grows, has - least));
@@ -152,7 +152,7 @@ public static partial class HighSpeed
     {
         var fast = world.Players.Fast!;
         double brake = fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
-        if (LiftedPeople.Held(world, npc) is not null) brake = Math.Min(brake, LiftedPeople.GentleG); // #1361
+        if (LiftedPeople.GentleOf(world, npc) is { } stands) brake = Math.Min(brake, stands); // #1361
         return brake * Grip(world, npc);
     }
 
@@ -252,7 +252,8 @@ public static partial class HighSpeed
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
     internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
     {
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, null, defended: false,
+        var (setter, unseen) = WhoLaid(world, npc); // #1361: escorregou no que alguém espalhou ali
+        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, setter, defended: false, unseen: unseen,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
         Unmasked(world, ctx, npc, mps);
     }
@@ -316,6 +317,7 @@ public static partial class HighSpeed
     internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null, IReadOnlyList<CellCoord>? way = null, bool errand = false)
     {
         double most = Careful(world, npc, top, leaves);
+        if (LiftedPeople.WindOf(world, npc) is { } stands) most = Math.Min(most, stands); // #1361: não mais do que aguenta quem ele leva
         if (leaves is { } from) most = Considerate(world, npc, most, from, way);
         if (world.Players.Fast is not { WeakHunger: > 0, HungerShare: > 0 } fast || most <= world.Players.RunMaxMps) return most;
         double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = errand ? fast.WeakHunger : fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0); // #1397: por uma visita ou uma compra ninguém passa fome
@@ -556,7 +558,7 @@ public static partial class HighSpeed
     /// <summary>Passou correndo: quem está à vista do caminho e nunca viu coisa assim guarda o que viu, um rastro ou a pessoa.</summary>
     internal static void Passed(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> cells, double mps)
     {
-        if (mps >= SurelyBelowMps && cells.Count > 1) Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, crossed: true); // #1361
+        if (mps >= SurelyBelowMps && cells.Count > 1) Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, crossed: npc.BodyTask?.Cmps is not { } had || had / 100.0 <= SoundMps(world, cells[0])); // #1361: a ida inteira de uma vez, ou um trecho dela
         if (world.Players.Fast is not { } fast || mps < fast.BlurMps || !world.NeedsRules.Psyche.Enabled || cells.Count == 0) return;
         if (fast.RampS > 0) { Astonish(world, ctx, npc, cells, mps, shown: false); return; } // #1361
         const int every = 8, sight = 20;
@@ -568,7 +570,7 @@ public static partial class HighSpeed
         foreach (var (other, at) in seen.Values)
         {
             bool knows = Follows(world, other, mps);
-            PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : 0, ctx.CurrentTick, 0.5, new LifeEventImpact(60, Fear: 0.2, Joy: 0.2));
+            PsycheMechanic.Experience(world, other, LifeEventKind.SawPower, knows ? npc.Id.Value : Knowledge.Nobody, ctx.CurrentTick, 0.5, new LifeEventImpact(60, Fear: 0.2, Joy: 0.2));
             world.AddNpcMemory(other.Id, MemoryCategory.Episodic, knows ? $"{other.Name} viu {npc.Name} correr como ninguém corre" : $"{other.Name} viu um rastro passar e sentiu o vento, sem ver quem era",
                 55, ctx.CurrentTick, knows ? [npc.Id] : [], at, LlmRules.Default.CanonicalMemoryImportanceThreshold, KnowledgeKind.None, knows ? npc.Id : null);
             ctx.LogEvent(WorldEventKind.StreakSeen, string.Create(CultureInfo.InvariantCulture, $"{other.Id.Value}|{(knows ? npc.Id.Value : -1)}|{at.X}|{at.Y}|{(int)Math.Round(mps)}"), ImpactSystem.SystemName);

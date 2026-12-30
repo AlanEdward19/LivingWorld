@@ -13,15 +13,18 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 | perto de 35 kPa | estoura o tímpano: parte da perda fica |
 
 - Dentro de casa chega 30%. A onda pega cada um quando ele passa ao lado, não só onde cruzou o limite.
+- Cada pessoa e cada prédio o recebem uma vez por passagem, só dentro do alcance, e a corrida inteira é um fato só. Quem vai nos braços dele viaja com a onda e não a ouve.
 - `SonicBoom` guarda o lugar e a velocidade, não quem foi: isso só sabe quem viu. O vidro quebrado aponta para ele.
 - O NPC amável (`Agreeableness` ≥ 30) fica a 95% do som perto de gente; o outro não se importa.
 
 ## Alguém nos braços (`LiftedPeople.cs`)
 
-- Oferta `person` com os verbos `lift` e `putdown`. A força diz quem ele aguenta: 2,6 kg por kg de músculo, vezes `attribute.strength`.
-- Quem está desperto só vai se for da casa ou se gosta dele e confia (25 e 25). Desacordado ou quase morto, é levado. Quem outro jogador conduz decide por si.
+- Oferta `person` com os verbos `lift` e `putdown`; de quem é levado, `letlift` (deixar) e `getdown` (pedir para descer). A força diz quem ele aguenta: 2,6 kg por kg de músculo, vezes `attribute.strength`.
+- Quem está desperto só vai se for da casa ou se gosta dele e confia (25 e 25). Só o inconsciente é levado sem perguntar: caído ou ferido, mas desperto, responde por si. O corpo de outro jogador só vai com o sim de quem o joga.
+- Quem acorda nos braços decide de novo: fica, ou pede para descer. Também pede quem tem fome ou sede. Dez segundos sem ser solto é sequestro (`Crime`), com vítima, testemunhas e rancor. Preso, sai dos braços.
+- Solto no alto ou sobre a água, cai pela regra de qualquer queda, e quem soltou responde.
 - O peso tira até metade da velocidade e gasta mais fôlego; arrancada e freada ficam em 4 g, o que um corpo sem poder aguenta.
-- Acima de 120 m/s o vento fere quem vai de carona. Num tombo os dois se machucam, e ele cai dos braços.
+- Acima de 120 m/s o vento fere quem vai de carona; criança aguenta menos (70%; menor de 3 anos, 40%), e quem resiste a pancada resiste a ele. Num tombo os dois se machucam, e ele cai dos braços.
 - No save, é `Npc.Arms` com `Lifted`: as regras das crianças pequenas não valem para ele.
 
 ## Além do limite (`HighSpeed.Beyond.cs`)
@@ -34,15 +37,15 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 ## Armadilhas (`HighSpeed.Snares.cs`)
 
 - Ao anoitecer, arma quem viu o velocista correr, sabe quem é, sofreu nas mãos dele (violência, roubo, morte de parente) e é de planejar (`Conscientiousness` ≥ 40).
-- Arma onde está: no lugar em que o viu ou foi ferido, ou à própria porta. Dura 3 dias (`WorldState.Snares`).
+- Arma onde o viu ou foi ferido, se há caminho a pé até lá, ou à própria porta: apanha o material, vai andando e arma. Preso, levado, de cama ou ferido não arma. Dura 3 dias (`WorldState.Snares`).
 
-| Armadilha | Quando | Efeito |
-|---|---|---|
-| gelo | abaixo de 0 °C | aderência 0,15 |
-| corda | gente de ideias (`Openness` ≥ 50) | derruba; some depois de usada |
-| graxa | quem tem oficina | aderência 0,2 |
-| areia | os outros | aderência 0,4 |
+| Armadilha | Quando | O que gasta | Efeito |
+|---|---|---|---|
+| gelo | abaixo de 0 °C | 1 de água, de casa ou do rio | aderência 0,15 |
+| corda | gente de ideias (`Openness` ≥ 50) | a roupa mais gasta que lhe sobra | derruba; some depois de usada |
+| gordura | há comida além do que a casa precisa | 1 de comida | aderência 0,2 |
+| areia | os outros | chão solto por perto | aderência 0,4 |
 
 - Quem anda passa por cima. Quem corre só vê a corda se tiver meio segundo para isso: 10 m de dia, 3 m à noite, vezes a reação dele.
-- Qualquer um que corra ali cai. Quem armou responde pelo tombo, e pela morte. A pose traz as que se veem (`snares`), e o cliente as desenha.
-- Cerco: quem confia em quem armou (ou mora com ele), também o viu correr e está perto fecha outro lado do mesmo lugar, a 4 células, até os quatro lados.
+- Qualquer um que corra ali cai. O mundo guarda quem armou (`SnareSet`), e quem cai só sabe se viu armarem, se lhe contaram ou se o culpado está à vista ao lado; sem saber, não o acusa. A pose traz as que se veem (`snares`), e o cliente as desenha.
+- Cerco: quem confia em quem armou (ou mora com ele), também o viu correr, está perto e vê a armadilha (ou mora com ele) vai a pé e fecha outro lado do mesmo lugar, a 4 células, até os quatro lados.

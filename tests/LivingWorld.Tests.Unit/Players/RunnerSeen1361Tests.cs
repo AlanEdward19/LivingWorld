@@ -58,9 +58,9 @@ public class RunnerSeen1361Tests
     {
         var a = Arena();
         var start = a.Hero.CurrentLocation;
-        Place(a.World, a.Other, new CellCoord(start.X + 22, start.Y + 5));
+        Place(a.World, a.Other, new CellCoord(start.X + 22, start.Y + 4)); // a menos de 8 m de onde ele vai parar
         HighSpeed.Passed(a.World, a.Ctx, a.Hero, Way(start), 55);
-        Assert.Equal(0, Assert.Single(a.Other.Psyche!.Memories, m => m.Kind == Saw).Other);
+        Assert.Equal(Knowledge.Nobody, Assert.Single(a.Other.Psyche!.Memories, m => m.Kind == Saw).Other); // ninguém, e não a pessoa de número 0
 
         Place(a.World, a.Hero, new CellCoord(start.X + 24, start.Y));
         HighSpeed.Stop(a.World, a.Ctx, a.Hero, 1, 0, 55);
@@ -85,7 +85,7 @@ public class RunnerSeen1361Tests
         Assert.True(named >= 0);
         Place(a.World, third, new CellCoord(start.X + 22, start.Y + 6));
         HighSpeed.Passed(a.World, a.Ctx, a.Hero, Way(start), 55);
-        Assert.Contains(third.Psyche!.Memories, m => m.Kind == Saw && m.Other == (named == third.Id.Value ? 0 : named)); // desconfia de quem lhe disseram, certo ou não
+        Assert.Contains(third.Psyche!.Memories, m => m.Kind == Saw && m.Other == (named == third.Id.Value ? Knowledge.Nobody : named)); // desconfia de quem lhe disseram, certo ou não
         Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.StreakSeen && e.Payload.StartsWith($"{third.Id.Value}|-1|", StringComparison.Ordinal)); // o registro não afirma o que ele só suspeita
         Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.RunnerSeen); // já não é novidade
     }
@@ -100,9 +100,46 @@ public class RunnerSeen1361Tests
         for (int day = 0; day < 6; day++)
         {
             HighSpeed.Passed(a.World, a.Ctx, a.Hero, Way(start), 55);
-            PsycheMechanic.Remember(a.World, a.Other, Saw, 0, a.Ctx.CurrentTick - 1, 60);
+            PsycheMechanic.Remember(a.World, a.Other, Saw, Knowledge.Nobody, a.Ctx.CurrentTick - 1, 60);
         }
         Assert.Equal(NoticeKind.Look, a.World.NoticeOf(a.Other)?.Kind);
+    }
+
+    /// <summary>O corpo de quem joga se espanta, e não abre a boca sem ordem; o de um NPC comenta com quem está ao lado.</summary>
+    [Fact]
+    public void The_body_of_a_player_does_not_talk_by_itself()
+    {
+        foreach (bool played in (bool[])[false, true])
+        {
+            var a = Arena();
+            var start = a.Hero.CurrentLocation;
+            var third = a.World.Npcs.First(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18);
+            Is(a.Other, 95, 5, 90);
+            Place(a.World, a.Other, new CellCoord(start.X + 22, start.Y + 12));
+            Place(a.World, third, new CellCoord(start.X + 23, start.Y + 12));
+            if (played) Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+            HighSpeed.Passed(a.World, a.Ctx, a.Hero, Way(start), 55);
+            Assert.Equal(!played, a.World.NoticeOf(a.Other)!.Talks);
+        }
+    }
+
+    /// <summary>A pessoa de número 0 existe: um rastro sem dono não é ela, e quem a vê de perto sabe que é ela.</summary>
+    [Fact]
+    public void The_runner_of_number_zero_is_known_only_when_seen()
+    {
+        var a = Arena();
+        var zero = a.World.FindNpc(new LivingWorld.Domain.Shared.NpcId(0));
+        Assert.NotNull(zero);
+        var start = a.Hero.CurrentLocation;
+        var other = a.World.Npcs.First(n => n.IsAlive && n.Id != zero.Id && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) >= 18);
+        if (zero.Id != a.Hero.Id) Place(a.World, a.Hero, new CellCoord(1, 1));
+        Place(a.World, zero, start);
+        Place(a.World, other, new CellCoord(start.X + 22, start.Y + 4));
+        HighSpeed.Passed(a.World, a.Ctx, zero, Way(start), 55);
+        Assert.DoesNotContain(other.Psyche!.Memories, m => m.Kind == Saw && m.Other == 0);
+        Place(a.World, zero, new CellCoord(start.X + 24, start.Y));
+        HighSpeed.Stop(a.World, a.Ctx, zero, 1, 0, 55);
+        Assert.Contains(other.Psyche!.Memories, m => m.Kind == Saw && m.Other == 0);
     }
 
     [Fact]

@@ -144,6 +144,8 @@ public static partial class PlayerInteractions
                 if (PlayerOrders.DependentChild(world, npc, other)) verbs.Add("abandon");
                 if (LiftedPeople.Offered(world, npc, other)) verbs.Add(LiftedPeople.LiftVerb); // #1361
                 else if (other.CarriedBy == npc.Id.Value && LiftedPeople.Held(world, npc)?.Id == other.Id) verbs.Add(LiftedPeople.PutVerb);
+                if (LiftedPeople.Asked(world, other, npc)) verbs.Insert(0, LiftedPeople.LetVerb); // a pergunta vem primeiro: é o que o corpo mostra
+                if (npc.CarriedBy == other.Id.Value && other.Arms is { Lifted: true, AskedDownMs: null }) verbs.Insert(0, LiftedPeople.DownVerb);
             }
 
             bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #209: o corpo conhece, quem possui não sabe o nome
@@ -244,9 +246,11 @@ public static partial class PlayerInteractions
             ("person", "talk") => Talk(world, npc, world.FindNpc(new NpcId(id))!, offer),
             ("person", "strike") => PlayerCommands.Strike(world, ctx, npc.Id, npc.ControllerId!, new NpcId(id)) is { IsSuccess: false } hit
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
-            ("person", LiftedPeople.LiftVerb) => LiftedPeople.Take(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } unwilling
-                ? Fail(unwilling.Error!) : Done(offer, verb, 0, 0),
-            ("person", LiftedPeople.PutVerb) => PutDown(world, npc, offer),
+            ("person", LiftedPeople.LiftVerb) => Lift(world, ctx, npc, offer),
+            ("person", LiftedPeople.PutVerb) => PutDown(world, ctx, npc, offer),
+            ("person", LiftedPeople.LetVerb) => LiftedPeople.Let(world, ctx, world.FindNpc(new NpcId(id))!, npc) is { IsSuccess: false } late
+                ? Fail(late.Error!) : Done(offer, verb, 0, 0),
+            ("person", LiftedPeople.DownVerb) => AskDown(world, ctx, npc, offer),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
             (RiftKind, _) => (verb == IncursionActs.TearVerb ? IncursionActs.Tear(world, ctx, npc) : IncursionActs.Mend(world, ctx, npc)) is { IsSuccess: false } kept
@@ -256,10 +260,22 @@ public static partial class PlayerInteractions
         };
     }
 
-    private static Result<InteractionResult> PutDown(WorldState world, Npc npc, InteractionOffer offer)
+    private static Result<InteractionResult> Lift(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        var asked = LiftedPeople.Ask(world, ctx, npc, world.FindNpc(new NpcId(offer.Id))!);
+        return asked.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(offer.Kind, offer.Id, LiftedPeople.LiftVerb, 0, 0, "done", asked.Value)) : Fail(asked.Error!);
+    }
+
+    private static Result<InteractionResult> AskDown(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        LiftedPeople.AskDown(world, ctx, world.FindNpc(new NpcId(offer.Id))!, npc);
+        return Done(offer, LiftedPeople.DownVerb, 0, 0);
+    }
+
+    private static Result<InteractionResult> PutDown(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
     {
         if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) || Impacts.Down(world, npc)) return Fail($"{PlayerCommands.Conflict} interact: pare antes de pôr {offer.Label} no chão");
-        LiftedPeople.PutDown(world, npc);
+        LiftedPeople.PutDown(world, npc, ctx);
         return Done(offer, LiftedPeople.PutVerb, 0, 0);
     }
 

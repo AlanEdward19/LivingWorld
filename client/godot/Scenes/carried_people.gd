@@ -27,9 +27,15 @@ static func _tell(app, id: int, by: int) -> void:
 		people = new()
 		people.name = "CarriedPeople"
 		people.process_priority = 100 # depois dos bonecos e da câmera
-		people.actor_of = app._actor_by_id
+		people.actor_of = func(id: int) -> Variant: return _seen(app, id)
 		app.world_view.add_child(people)
 	people.tell(id, by)
+
+
+## O boneco que está à vista: dentro da casa aberta, quem desceu do colo é o da casa, e o da rua da mesma pessoa está escondido.
+static func _seen(app, id: int) -> Variant:
+	var indoors = app.stage.interior_view.occupant_nodes.get(id) if app.stage != null else null
+	return indoors if is_instance_valid(indoors) and indoors.visible else app._actor_by_id(id)
 
 
 func tell(id: int, by: int) -> void:

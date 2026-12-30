@@ -124,7 +124,7 @@ public static partial class PlayerWalk
         }
         // AD-197u: cansado ou ferido demais, o corpo anda em vez de correr (a resposta diz running: false)
         bool running = run && (hx != 0 || hy != 0) && CanExert(world, npc, pace);
-        if (!running && !(HighSpeed.Soars(world, npc) && (hx != 0 || hy != 0)) || pose.HeadingX == 0 && pose.HeadingY == 0) pose = pose with { Cmps = null, Lean = 0 }; // #1361: a corrida começa (ou acaba) aqui
+        if (!running && !(HighSpeed.Soars(world, npc) && (hx != 0 || hy != 0)) || pose.HeadingX == 0 && pose.HeadingY == 0) pose = pose with { Cmps = null, Lean = 0, Boomed = false }; // #1361: a corrida começa (ou acaba) aqui
         pose = pose with { HeadingX = hx, HeadingY = hy, AtMs = now, Run = running, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now, Pace = running && pace != 100 ? pace : null };
         npc.SetFine(hx != 0 || hy != 0 ? Pumped(world, ctx, npc, pose) : pose);
         return Result<Unit>.Ok(Unit.Value);
@@ -227,10 +227,15 @@ public static partial class PlayerWalk
         if (fast && world.Snares is not null) // #1361: uma corda no caminho
         {
             npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
-            if (HighSpeed.Trips(world, ctx, npc, pose.X, pose.Y, x, y, mps)) return npc.Fine ?? pose with { X = x, Y = y };
+            if (HighSpeed.Trips(world, ctx, npc, pose.X, pose.Y, x, y, mps))
+            {
+                HighSpeed.Exert(world, ctx, npc, mps, moved * world.Players.CellM / FinePose.PerCell); // o passo que acabou na corda custou o que qualquer passo custa
+                if (pose.Pace != 0) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps, (double)moved / Math.Max(1, distance));
+                return npc.Fine ?? pose with { X = x, Y = y };
+            }
         }
         double meters = moved * world.Players.CellM / FinePose.PerCell, real = distance > 0 ? mps * moved / distance : mps;
-        if (moved > 0) HighSpeed.BoomStep(world, ctx, npc, pose, x, y, real); // #1361
+        if (moved > 0 && HighSpeed.BoomStep(world, ctx, npc, pose, x, y, real)) pose = pose with { Boomed = true }; // #1361
         LiftedPeople.Rode(world, ctx, npc, real, elapsed);
         if (HighSpeed.Soars(world, npc)) pose = distance > 0 ? pose with { Cmps = (int)Math.Round(held * moved / distance * 100), Lean = 0 } : pose with { Lean = 0 }; // #1361: no ar guarda a velocidade, e não há chão em que derrapar
         else if (world.Players.Fast is not null && (!running || flying)) pose = pose with { Cmps = null, Lean = 0 }; // #1361: acabou o fôlego: a velocidade não é mais a desta corrida
