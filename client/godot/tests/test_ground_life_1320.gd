@@ -108,7 +108,8 @@ func test_cover_comes_a_few_rows_a_frame_and_leaves_with_the_zoom() -> void:
 		cover.season({}, 0)
 		cover.step(Vector3.ZERO, 5.0, Vector2.ZERO)
 	check(cover.get_child_count() <= 16, "poucos nós: %d" % cover.get_child_count())
-	for spot: Vector2 in [Vector2(-14, 0), Vector2(14, 0), Vector2(0, -14), Vector2(0, 14), Vector2(10, 10), Vector2(-10, -10)]:
+	var edge := Cover.REACH - 0.5
+	for spot: Vector2 in [Vector2(-edge, 0), Vector2(edge, 0), Vector2(0, -edge), Vector2(0, edge), Vector2(10, 10), Vector2(-10, -10)]:
 		check(cover._chunks.has(Vector2i((spot / Cover.CHUNK).floor())), "o alcance está cheio em %s" % spot)
 	check(cover._settled, "cheio e parado: nenhuma conta por quadro")
 	cover.step(Vector3(20, 0, 0), 5.0, Vector2.ZERO)

@@ -220,13 +220,13 @@ func test_apply_hands_over_the_zoom_step_and_the_effects() -> void:
 	var levels := preload("res://Scenes/render/visual_levels.gd")
 	var settings := preload("res://Scenes/menu/game_settings.gd").new()
 	settings.zoom_sensitivity = 0.5
-	settings.effects = {"water": 0}
+	settings.effects = {"water": 1}
 	settings.apply(null)
 	eq(play.zoom_scale, 0.5, "o passo do zoom chega à câmera")
-	eq(levels.of("water"), 0, "e o nível da água ao desenho")
+	eq(levels.of("water"), 1, "e o nível da água ao desenho")
 	preload("res://Scenes/menu/game_settings.gd").new().apply(null)
 	eq(play.zoom_scale, 1.0, "a escolha de fábrica volta")
-	eq(levels.of("water"), 1, "nas duas")
+	eq(levels.of("water"), 0, "nas duas")
 
 
 ## #1320: a água de outro nível pode levar segundos na primeira vez: o aviso aparece antes da troca; os outros efeitos valem na hora.
