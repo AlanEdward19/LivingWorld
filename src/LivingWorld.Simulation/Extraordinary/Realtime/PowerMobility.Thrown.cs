@@ -27,7 +27,7 @@ public static partial class PowerMobility
 
     /// <summary>Para onde vai o corpo que sai a <paramref name="mps"/> no rumo (<paramref name="ux"/>, <paramref name="uy"/>), de tamanho 1.</summary>
     internal static ThrownCourse Course(WorldState world, Npc npc, (double X, double Y) from, double fromM, double ux, double uy, double mps, ThrownHow how, double massKg,
-        BodyImpactRules rules, long now, long? pusher, double? brakeG = null)
+        BodyImpactRules rules, long now, long? pusher, double? brakeG = null, double riseMps = 0)
     {
         var legs = new List<ThrownLeg>();
         var shocks = new List<ThrownShock>();
@@ -43,13 +43,14 @@ public static partial class PowerMobility
             double slant = Math.Sqrt(1 + rules.Lift * rules.Lift);
             (vh, vz) = (mps / slant, mps * rules.Lift / slant);
         }
+        if (riseMps > 0) (vh, vz) = (0, riseMps); // #1361: subiu correndo pela parede e a força acabou: desce por onde subiu
         double at = now; // ms, com fração
         var good = start;
         var others = Near(world, npc, inside, floor, from, pusher, Math.Max(2, mps * mps / 4));
         Building? hit = null;
 
         if (vz > 0 || h > 0) Fly();
-        if (vh > 0 && !Wet(CellOf(x, y)) && h <= 0) Slide(brakeG is { } grip ? grip * StandardGravity / g : how == ThrownHow.Step ? rules.Friction / 4 : rules.Friction);
+        if (vh > 0 && (brakeG is not null || !Wet(CellOf(x, y))) && h <= 0) Slide(brakeG is { } grip ? grip * StandardGravity / g : how == ThrownHow.Step ? rules.Friction / 4 : rules.Friction);
         Settle();
         return new ThrownCourse(legs, CellOf(x, y), shocks);
 

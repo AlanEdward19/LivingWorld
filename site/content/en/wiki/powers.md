@@ -39,15 +39,14 @@ Above a certain speed, the world slows down for the runner. In the fastest pack 
 - **Hunger and sleep.** Running burns food and makes you sleepy. Hungry, tired or cold, you run slower. Keep pushing on an empty stomach and you faint.
 - **Turns and ground.** Mud, snow and ice make safe turns wider and braking longer. You skid first, then fall.
 - **Impact.** Hitting a wall or a person hurts both sides.
+- **Water and walls.** Go fast enough and you cross water on foot. Jump at a wall while running and you run up it. Too slow, and you sink or fall.
 - **Weak points.** Each power has its own. Someone who learns yours can use it against you.
 
 NPCs follow the same rules and weigh hunger, distance and risk before they run.
 
 ![A fair-haired runner crossing a paved square with thin glowing lines trailing behind](media:speedster.webp "A runner and the trail he leaves.")
 
-Still missing: NPC runners walk to visits and shops, and nobody runs up walls or across water yet.
-
-To try it, become Elias in Campina do Poente tap Shift twice and hold the second tap. A single press is an ordinary run. In Bairro das Horas, one of Nuno's twelve bodies runs too.
+To try it, become Elias in Campina do Poente, tap Shift twice and hold the second tap. A single press is an ordinary run. In Bairro das Horas, one of Nuno's twelve bodies runs too.
 
 ## Using them
 

@@ -39,13 +39,12 @@ Acima de certa velocidade, o mundo desacelera para quem corre. No pacote mais r�
 - **Fome e sono.** Correr gasta comida e dá sono. Com fome, cansaço ou frio, você corre menos. Quem insiste de estômago vazio desmaia.
 - **Curva e chão.** Lama, neve e gelo pedem curvas mais abertas e alongam a freada. Primeiro você derrapa, depois cai.
 - **Impacto.** Bater numa parede ou numa pessoa fere os dois lados.
+- **Água e parede.** Depressa o bastante, você passa por cima da água. Pule contra uma parede correndo e suba por ela. Se faltar velocidade, afunda ou cai.
 - **Ponto fraco.** Cada poder tem o seu. Quem descobre o seu pode usá-lo contra você.
 
 Os NPCs seguem as mesmas regras e pesam fome, distância e risco antes de correr.
 
 ![Uma pessoa loira corre por uma praça calçada, com linhas finas e brilhantes atrás dela](media:speedster.webp "Um corredor e o rastro que ele deixa.")
-
-Ainda falta: NPCs corredores vão andando a visitas e compras, e ninguém corre na parede nem na água.
 
 Para experimentar, entre no Elias, na Campina do Poente, toque duas vezes em Shift e segure a segunda. Um toque só é a corrida comum. No Bairro das Horas, um dos doze corpos do Nuno também corre.
 

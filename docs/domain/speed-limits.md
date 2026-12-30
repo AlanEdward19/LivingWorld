@@ -17,7 +17,7 @@ A velocidade do token `movement.sprint` é a do poder; a da pessoa sai dela.
 - Quem alcança mais sustenta o próprio teto por mais tempo. Nos exemplos, saciado e em chão firme, a toda: 12 a 20 s de quem joga, e mais com o poder dominado.
 - Mais rápido custa sempre mais, por segundo e por metro: nenhum pacote pode ter uma corrida maior que saia mais barata que uma menor (`RunBreath1361Tests` varre todos).
 - O teto conta as formas que a pessoa sabe vestir: correr a 28 m/s é leve para quem pode 260.
-- Ninguém passa do próprio teto: não há comando para forçar além dele. Quem insiste nele desmaia pela fome (`FaintHunger`).
+- Ninguém passa do próprio teto. Quem insiste nele desmaia pela fome (`FaintHunger`).
 
 ## Correr, com ou sem forma
 
@@ -69,6 +69,13 @@ O chão segura uma curva de raio `TurnM` no passo de quem corre, vezes a aderên
 comando após comando, e some conforme ele anda; virar para o outro lado desfaz. Só conta a parte da velocidade acima da corrida de uma pessoa. A partir de `SkidDeg` ele derrapa; em
 `FallDeg` está no limite, e só quem já derrapava e puxa mais uma vez cai. Voltar sobre os passos é freada.
 
+## Por cima da água e parede acima
+
+Só a velocidade segura o corpo ali (`PowerMobility.Surfaces.cs`), pelo peso com o que ele leva, pela gravidade do mundo e pelo atrito. O pé que bate na água iguala o peso perto de
+30 m/s num adulto; mais devagar ele vadeia, e quem perde a corrida no meio afunda (`agua`) e sai pela margem. Pular contra a parede vira metade do embalo para cima: ou acaba de
+pé no telhado, ou cai da altura a que chegou (`parede`). Sem o pulo, bate. Do telhado sai caindo (`telhado`): correndo, com o embalo; andando, pendura-se antes e se fere
+menos. A ida do NPC cruza a água pela mesma conta.
+
 ## O que ele faz de verdade
 
 A lentidão do mundo e a fome saem do que o corpo andou, não do que tentou: contra a parede, nada; raspando nela, só o eixo livre. As mãos rápidas
@@ -90,5 +97,4 @@ guarda `WeakHunger`; quem não teme nada abusa do chão e da fome e pode cair no
 | `runLeftS` | segundos de quem joga até o fôlego faltar ou a fome derrubá-lo, já contando que ele perde velocidade |
 | `breath` | o fôlego (0 a 1); ausente em quem não o gasta |
 
-Todos ausentes quando não valem. A tela mostra a velocidade, a barra do teto, o fôlego em segundos de quem joga e o aviso com o porquê (`speed_gauge.gd`,
-`speed_feel.gd`).
+Todos ausentes quando não valem. A tela mostra a velocidade, a barra do teto, o fôlego em segundos de quem joga e o aviso com o porquê (`speed_gauge.gd`, `speed_feel.gd`).

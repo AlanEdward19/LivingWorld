@@ -336,7 +336,7 @@ public static partial class PowerMobility
         var roof = RoofAt(world, PlayerGround.PoseOf(world, npc))!;
         if (Lost(world, npc, air)) FallOff(world, ctx, npc, air);
         else if (Cm(HeightM(roof)) != air.ToCm) Stand(world, ctx, npc, (air.PowerId, new PowerClimb(air.ClimbMps, 0)), roof, HeightM(roof), 0);
-        else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
+        else if (hourly && ClimbOf(world, npc) is null && !PowerCombat.IsHeld(world, npc) && !(npc.ControllerId is not null && world.Players.Fast is { RampS: > 0 } && SprintOf(world, npc) is not null)) FallOff(world, ctx, npc, air); // enfraquecido por algo que não sai dali: não espera para sempre
         else if (leaves && Climbing(world, npc, air.PowerId) is { } climb)
         {
             if (Beside(world, npc, null, new LandingGround(world, PlayerGround.PoseOf(world, npc)).Fits) is not null) ClimbTo(world, ctx, npc, climb, null, 0);

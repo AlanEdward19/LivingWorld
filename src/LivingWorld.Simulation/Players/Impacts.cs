@@ -174,8 +174,10 @@ public static class Impacts
     /// <summary>A regra única: o impulso no corpo, no rumo dado (de qualquer tamanho).</summary>
     /// <param name="beside">Quem ele acabou de atropelar: já saiu na frente dele, e não é um segundo choque.</param>
     /// <param name="lifts">O impulso pode tirar o corpo do chão; falso = no máximo o derruba.</param>
+    /// <param name="riseMps">#1361: o corpo sobe a esta velocidade em vez de ir para a frente.</param>
     /// <param name="shockMps">O choque de quem é atingido por um corpo sólido, além do que ele encontra no caminho.</param>
-    internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true)
+    internal static void Push(WorldState world, TickContext ctx, Npc npc, double dx, double dy, double newtonSeconds, string cause, Npc? by, bool defended, double shockMps = 0, double? brake = null, long? beside = null, bool lifts = true,
+        double riseMps = 0)
     {
         if (world.Players.Impact is not { } rules || !(newtonSeconds > 0) || !CanBeMoved(world, npc)) return;
         npc = BearerOf(world, npc) ?? npc;
@@ -200,6 +202,7 @@ public static class Impacts
         if (how == ThrownHow.Throw && !lifts) how = ThrownHow.Fall;
         if (how == ThrownHow.Throw && cause == HighSpeed.Slipped) how = ThrownHow.Fall; // #1361: quem tropeça correndo vai ao chão e desliza; nada o joga para cima
         if (brake is not null) how = ThrownHow.Step; // #1163: não foi empurrado: é o próprio corpo que não para de uma vez
+        if (riseMps > 0) how = riseMps <= rules.SafeMps ? ThrownHow.Step : ThrownHow.Throw; // #1361: cai da altura a que o embalo o levou na parede; de baixa, cai em pé
         var (wayX, wayY) = ((int)Math.Round(dx / length * 1000), (int)Math.Round(dy / length * 1000));
         if (how == ThrownHow.Stagger)
         {
@@ -210,7 +213,7 @@ public static class Impacts
         long senseless = Math.Max(npc.BodyTask is { Action: Fainting.FaintAction } faint ? faint.UntilMs : 0, was is { Out: true } ? was.UpMs : 0);
         long lying = was is { Landed: true, How: not ThrownHow.Stagger } ? was.UpMs : 0;
         LetGo(world, ctx, npc, now);
-        var course = PowerMobility.Course(world, npc, from, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake);
+        var course = PowerMobility.Course(world, npc, from, height, dx / length, dy / length, mps, how, mass, rules, now, beside ?? by?.Id.Value, brake, riseMps);
         double worst = shockMps, harm = 0;
         long? building = null;
         foreach (var shock in course.Shocks)

@@ -260,6 +260,7 @@ public static partial class PowerMobility
             if (sprint.EnergyPerSecond <= 0) fast = HighSpeed.BreathMps(world, npc, fast * world.Players.WalkMps, meters, from) / world.Players.WalkMps;
             if (fast <= factor) break;
             double takes = world.Players.Fast is { RampS: > 0 } ? HighSpeed.RampedMs(world, npc, fast * world.Players.WalkMps, meters) : ms / fast; // #1361: a arrancada também dura e também gasta
+            takes = OverWater(world, npc, way, fast * world.Players.WalkMps, ms, factor, takes);
             if (sprint.EnergyPerSecond > 0 && PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) < EnergyFor(world, npc, sprint, fast * world.Players.WalkMps) * takes) continue; // ms de corrida × energia/s = milésimos
             return (fast * world.Players.WalkMps, takes);
         }

@@ -23,7 +23,7 @@ namespace LivingWorld.Simulation.Players;
 /// choque, a fome e quem consegue enxergá-lo. O jogador e o NPC passam pela mesma regra.</summary>
 public static partial class HighSpeed
 {
-    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem";
+    internal const string Brake = "freada", Crash = "batida", Slipped = "derrapagem", Climbed = "parede", Fell = "telhado", Sunk = "agua";
     private const double Slanted = 0.5; // de lado assim, o corpo raspa na parede e segue; mais de frente, bate
     private const double TouchM = 0.45;
 
@@ -101,9 +101,14 @@ public static partial class HighSpeed
     /// <summary>Soltou a corrida: o corpo desliza até parar, pelo mesmo trajeto de quem é empurrado (parede, gente, água).</summary>
     internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
     {
-        Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+        if (Sinks(world, npc)) // #1361: na água não há onde frear: ele afunda, e ela bate
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Sunk, null, defended: false, brake: world.Players.Fast!.BrakeG,
+                shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * (world.Players.Fast.ScrapeShare ?? 0.25) * world.Players.Impact.WaterShare);
+        else Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
         Unmasked(world, ctx, npc, mps);
     }
+
+    private static bool Sinks(WorldState world, Npc npc) => world.Players.Fast is { RampS: > 0 } && PlayerGround.InsideBuilding(world, npc) is null && PowerMobility.Wet(world, PlayerGround.PoseOf(world, npc));
 
     /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos. No ar é a mesma curva, a partir do voo
     /// que ele faz sem correr, e vale também para quem solta a corrida: ali não há chão que o freie.</summary>
@@ -152,6 +157,7 @@ public static partial class HighSpeed
         if (world.Players.Fast is not { TurnM: > 0 } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
         var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
+        if (fast.RampS > 0 && ground.HasWater) return WaterGrip;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
         if (WeatherNow.RowAt(world, cell) is not { } row) return grip;
         var rules = world.ClimateRules.Weather!;
@@ -168,6 +174,7 @@ public static partial class HighSpeed
         return Math.Min(grip, day);
     }
 
+    private const double WaterGrip = 0.4; // #1361: por cima da água o pé escorrega para o lado
     private static readonly DayGripRules Usual = new();
 
     private static bool Paved(WorldState world, CellCoord cell) =>

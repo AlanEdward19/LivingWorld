@@ -30,6 +30,7 @@ public static partial class PlayerWalk
         // a rua calçada encurta a viagem longa (menos desvio, chão firme), mas ninguém anda mais que um passo largo: piso de 0,8
         // (1,4 m/s → no máximo 1,75 m/s)
         double factor = Math.Max(0.8, PlayerCommands.PaceMs(world, npc, from, to) / reference);
+        var ahead = to;
         if (factor > 1.5 && PlayerGround.StepRefusal(world, npc, from, to) is not null)
         {
             // #255: o par está do outro lado de uma parede (o rumo aponta para a parede, no canto da casa): a rota contorna o prédio até a porta e o passo parecia
@@ -42,7 +43,11 @@ public static partial class PlayerWalk
         double walk = PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false) / factor / LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc); // #265: o móvel nas mãos atrasa o passo
         if (!running) return walk;
         double run = Math.Max(walk, Math.Min(walk * world.Players.RunFactor, world.Players.RunMaxMps));
-        return pace != 0 && PowerMobility.SprintOf(world, npc) is { } sprint ? Math.Max(run, PowerMobility.Wanted(world, sprint.Mps, pace) / (world.Players.Fast is null ? factor : Math.Max(1, factor))) : run; // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
+        if (pace == 0 || PowerMobility.SprintOf(world, npc) is not { } sprint) return run;
+        double wanted = PowerMobility.Wanted(world, sprint.Mps, pace);
+        if (world.Players.Fast is { RampS: > 0 } && (PowerMobility.Wet(world, ahead) || PowerMobility.Wet(world, from))) // #1361: por cima da água, só quem já vem depressa o bastante e aguenta manter
+            return PowerMobility.Sinks(world, npc, from, ahead, Math.Min(wanted, (npc.Fine?.Cmps ?? 0) / 100.0)) ? run : Math.Max(run, wanted);
+        return Math.Max(run, wanted / (world.Players.Fast is null ? factor : Math.Max(1, factor))); // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
     }
 
     /// <summary>A velocidade do passo agora: no ar é a do voo (sem chão); no chão, <see cref="SpeedMps"/>.</summary>
@@ -209,6 +214,7 @@ public static partial class PlayerWalk
             {
                 bool alongX = TryEnter(world, ctx, npc, ref x, ref y, nx, y), alongY = !alongX && TryEnter(world, ctx, npc, ref x, ref y, x, ny);
                 crashed = fast && OnMap(world, nx, ny) && (came || moved >= FinePose.PerCell) && HighSpeed.HeadOn(alongX ? pose.HeadingX : alongY ? pose.HeadingY : 0);
+                if (flying && !alongX && !alongY && PowerMobility.StepOff(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
                 if (crashed || !alongX && !alongY) break; // barrado nos dois eixos: para onde está
                 moved += chunk * Math.Abs(alongX ? pose.HeadingX : pose.HeadingY) / 1000;
             }
@@ -237,6 +243,7 @@ public static partial class PlayerWalk
         if (crashed || struck is not null)
         {
             npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
+            if (crashed && PowerMobility.RunUp(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps)) return npc.Fine!; // #1361
             if (struck is not null) HighSpeed.Ram(world, ctx, npc, struck, pose.HeadingX, pose.HeadingY, mps);
             else HighSpeed.Hit(world, ctx, npc, pose.HeadingX, pose.HeadingY, mps);
         }
