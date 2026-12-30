@@ -21,3 +21,16 @@
     Windows com as medidas acima. Os alvos de antes (total ≤ 2500 e ≤ 4000) vieram do Linux, onde o vazio leva ~570 e ~1000 ms; aqui o vazio sozinho já leva 2070 e 5077.
     `client-open.sh` sai 1 acima do alvo e segue imprimindo o total.
   - #694, os quatro mundos de herói pelo menu, 3 vezes cada: do clique em Criar ao corpo jogável, 7,2 a 8,0 s (4 s são esperas do roteiro). Dentro da casa, sem vsync, 144 a 186 FPS.
+- #1320 (o mundo mais vivo, PR #1337): 2026-12-29 e 30 (windows, RTX 3050, máquina dividida com outros trabalhos), pares alternados contra a main `76fcf31670` com os passos de
+  foto. Limite: −3% no FPS e −5% no p1. Mediana dos pares, FPS / p1:
+  - **Dentro**: praça 17h −2,0% / −0,3% e 21h −1,4% no FPS; rua 21h −1,5% / −2,0% e outra rua −0,9% / −2,1%; rio com vista rasante −2,6% / 0,0% (placa 2,18 → 2,46 ms).
+  - **Fora**: atrás das casas do rio-largo −5,2% / −6,2% (458 → 435 FPS, 153 → 169 desenhos: árvores e capim); rua 17h −3,8% / −6,1% e outra rua −3,0% / −9,9% (4 pares).
+  - Rua 17h com a fila de poses repartida (como na #1347), 3 pares: +3,6% / +18,5% e +2,1% / +3,7%. A main oscilou de 165 a 203 FPS na mesma cena: a diferença entre as duas
+    rodadas é mais da máquina que do código. Os efeitos daqui somam 0,04 a 0,05 ms de script por quadro na rua; os quadros lentos são pessoas e desenho, também na main.
+  - Rio "Médio": +0,4 ms de placa; por isso a fábrica usa a água "Simples". O que a casa esconde ainda se desenha: corte por oclusão na #1322.
+  - Primeira entrada fria: ~3 s parados também na main (#1389). A praça é sempre a mesma cena; os números dela de antes desta entrega não servem de base.
+- #1188 (corpo novo das pessoas, ligado de fábrica), contra o mesmo código sem os corpos (`066756e132`), ordem sem/com/com/sem, média / 1% mais lento:
+  - Praça +7,0% / -2,0%; colada nas pessoas +4,7% / +1,6%; isométrica +0,8% / +1,4%. Um par anterior reprovou (praça 173 → 151 FPS), com carga de fora provável, não provada.
+  - Memória de vídeo na praça, mediana de 10 aberturas por lado: 187,39 → 189,78 MB (+1,3%, limite +3%). A placa reserva em degraus de uns 5 MB, que mudam de abertura para abertura:
+    um bloco anterior, de 6 por lado, deu +3,3% por causa deles.
+  - Borrão da lente em quem corre com poder: +0,06 a +0,09 ms por quadro em 4 pares (`speed_shots.gd -- <pasta> medir-lente`); por isso ele fica desligado nessa corrida.

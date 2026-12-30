@@ -55,6 +55,7 @@ var _out := -1.0 ## s desde que a pose acabou (-1 = em pose)
 var _now: Dictionary = {} ## os alvos desenhados no último quadro
 var _parts: Array = [] ## [nó, peça, espelhada?]
 var _on_rig := false
+var on_skin := false ## #1188: as peças estão no corpo novo
 var _swap := 1.0 ## 0..1 da troca de tamanho
 var _from_scale := 1.0
 var _flash := 0.0
@@ -79,6 +80,11 @@ func idle() -> bool:
 
 func on_wall() -> bool:
 	return climb != null and climb.mode == climb.WALL
+
+
+## O penteado da forma é dos que se erguem (malha própria, `FormMesh.SPIKED`)?
+func raises_hair() -> bool:
+	return String(form.get("hair", {}).get("style", "")) in FormMesh.SPIKED
 
 
 ## ---- forma --------------------------------------------------------------------------------------------------------------
@@ -131,6 +137,8 @@ func dress() -> void:
 	_build_parts()
 	a._face_expression = "-"
 	a._refresh_face()
+	if a.skin != null: # #1188
+		a.skin.due = true
 	_grow()
 
 
@@ -155,6 +163,8 @@ func _undress() -> void:
 		a._rig.refit(a)
 	a._face_expression = "-"
 	a._refresh_face()
+	if a.skin != null: # #1188
+		a.skin.due = true
 
 
 var aim: Variant = null ## o ponto do mundo a que o uso de agora vai (nulo = para onde o corpo já olha)
@@ -235,6 +245,7 @@ func _build_parts() -> void:
 			entry[0].free()
 	_parts.clear()
 	_on_rig = _rigged()
+	on_skin = _actor.skin != null and _actor.skin.stands()
 	for data in form.get("parts", []):
 		_add_part(data, false)
 		if data.mirror:
@@ -259,6 +270,8 @@ func _add_part(data: Dictionary, mirrored: bool) -> void:
 	var turned: Vector3 = data.rot * (PI / 180.0)
 	node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
 	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if data.shape == "cape" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if data.shape == "cape":
+		node.set_meta("cape", true) # #1361: a rajada de quem passa correndo a levanta
 	(holder[0] as Node3D).add_child(node)
 	_parts.append([node, data, mirrored])
 
@@ -279,6 +292,8 @@ func _rigged() -> bool:
 ## [nó, ponto] da âncora: com o corpo articulado a mão e o pé são os de verdade; longe, a ponta do braço e da perna.
 func _holder(anchor: String) -> Array:
 	var a = _actor
+	if on_skin: # #1188: no corpo novo, na medida dele
+		return [a.skin.holder(anchor), Vector3.ZERO]
 	if ANCHOR_AT.has(anchor):
 		return [a._head if anchor == "head" else a._body, ANCHOR_AT[anchor]]
 	var i := 0 if anchor.ends_with("L") else 1
@@ -316,7 +331,8 @@ func _cover(burn: float) -> void:
 	_overlay.set_shader_parameter("tint", _glow_color() if not form.is_empty() else Color("ffd9a0"))
 	if _covered.is_empty():
 		for found in _actor._body.find_children("*", "MeshInstance3D", true, false) + _actor._legs[0].find_children("*", "MeshInstance3D", true, false) \
-				+ _actor._legs[1].find_children("*", "MeshInstance3D", true, false):
+				+ _actor._legs[1].find_children("*", "MeshInstance3D", true, false) \
+				+ (_actor.skin.find_children("*", "MeshInstance3D", true, false) if _actor.skin != null else []):
 			(found as MeshInstance3D).material_overlay = _overlay
 			_covered.append(found)
 
@@ -349,7 +365,7 @@ func strike_pose(name: String, restart: bool = false) -> void:
 func apply(dt: float) -> void:
 	var a = _actor
 	if not form.is_empty():
-		if _on_rig != _rigged():
+		if _on_rig != _rigged() or on_skin != (a.skin != null and a.skin.stands()):
 			dress() # o corpo ganhou ou perdeu as juntas: as peças da mão e do pé mudam de nó
 		var glow: float = float(form.glow.strength)
 		if glow > 0.0:
@@ -1026,15 +1042,16 @@ func _hang(dt: float) -> void:
 		if entry[1].shape != "cape" or not is_instance_valid(entry[0]):
 			continue
 		var node: MeshInstance3D = entry[0]
-		var at: Vector3 = a._body.transform * node.position
-		var length: float = entry[1].size.y
+		var hung: Transform3D = a._body.transform if not on_skin else a.skin.transform * (node.get_parent() as Node3D).transform
+		var at: Vector3 = hung * node.position
+		var length: float = entry[1].size.y * (hung.basis.get_scale().y if on_skin else 1.0)
 		var open: float = 0.10 + 0.05 * sin(_pulse * 2.1) + clampf(_speed * 0.16, 0.0, 1.15)
 		var room: float = at.y - CAPE_CLEAR - 0.03
 		if room < length: # agachado ou no chão: a barra arrasta para trás, por cima dele
 			open = maxf(open, acos(clampf(room / length, -1.0, 1.0)))
-		var body: Basis = a._body.basis.orthonormalized()
+		var body: Basis = hung.basis.orthonormalized()
 		var lean := body.get_euler().x
-		if a._body.basis.y.y < 0.75: # deitado no voo: o pano segue as costas
+		if body.y.y < 0.75: # deitado no voo: o pano segue as costas
 			open = maxf(open, lean + 0.10 + 0.06 * sin(_pulse * 7.0))
 		node.basis = body.inverse() * Basis(Vector3.UP, 0.0) * Basis(Vector3.RIGHT, open)
 

@@ -13,7 +13,7 @@ const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const MAN := {"age": 30, "sex": "Male", "height_cm": 175}
 const NEAR := Hold.NEAR_M
 
-var kit := Hold.new()
+var kit: Hold = Hold.new()
 
 
 func _worker(kind: String, load: Dictionary = {}) -> NpcActor:

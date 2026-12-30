@@ -13,6 +13,11 @@ var lamp_material: StandardMaterial3D
 var lamp_glow ## #540: a luz dos lampiões na rua (`render/lamp_glow.gd`); nulo nos testes que só olham a luz
 var backdrop ## #540: o céu e o horizonte desenhados (`render/sky_backdrop.gd`); nulo nos testes que só olham a luz
 
+var sky_light ## #1320: o céu que ilumina e a gradação (`render/sky_light.gd`); nasce em `bind`
+var shade ## #1091: a sombra das nuvens (`render/cloud_shade.gd`); nulo nos testes que só olham a luz
+
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const SkyLight := preload("res://Scenes/render/sky_light.gd")
 const Look := preload("res://Scenes/render/weather_look.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd") ## #557: o ano da tela conta a partir de 1
 const DEFAULT_SUNRISE := 5.0
@@ -20,6 +25,7 @@ const DEFAULT_SUNSET := 19.0
 const GOLDEN_LIGHT := 0.6 ## #644: abaixo desta luz (`daylight()`) o sol está baixo e a cena é dourada (`grade`); é o amanhecer/entardecer
 const TWILIGHT_MAX_HOURS := 1.0 ## #644: o crepúsculo civil não passa de ~1 h, mesmo no verão de dias longos
 
+var air := {"golden": 0.0, "cover": CLEAR_COVER, "sun": Vector3.UP, "light": 0.0} ## #1320: o que os feixes de luz leem (`render/air_light.gd`)
 var hour := 9.0 ## hora do dia, 0–24
 var sunrise := DEFAULT_SUNRISE ## hora do nascer do sol (do motor)
 var sunset := DEFAULT_SUNSET
@@ -43,7 +49,15 @@ func bind(p_sun: DirectionalLight3D, p_environment: Environment, p_window_materi
 	window_material = p_window_material
 	lamp_material = p_lamp_material
 	environment.adjustment_enabled = true # #452: gradação leve (saturação e contraste pela hora), ligada uma vez
+	sky_light = SkyLight.new(environment)
+	SkyLight.Levels.watch(_on_level)
 	_apply()
+
+
+## #1320: a paleta e o céu de luz acompanham as Opções também com o relógio parado.
+func _on_level(key: String) -> void:
+	if key in ["grade", "sky_light"]:
+		_apply()
 
 
 ## Calendário do cenário (`GET /world/calendar`): quantos ticks formam dia, mês e ano.
@@ -62,6 +76,9 @@ func set_weather(weather: Dictionary) -> void:
 	sunset = set_hour if valid else DEFAULT_SUNSET
 	sky = Look.sky(weather)
 	_haze = Look.haze_reach(weather)
+	_snow = Look.snow_cover(weather)
+	if sky_light != null:
+		sky_light.soak(Detail.wetness(weather))
 	_apply()
 
 
@@ -100,6 +117,15 @@ func advance(seconds: float) -> void:
 
 func _process(delta: float) -> void:
 	advance(delta)
+	if sky_light != null and not sky_light.settled():
+		sky_light.step(delta)
+
+
+## #1320: onde a câmera está ("" ao ar livre, "indoors", "cave"): a paleta da gradação muda aos poucos.
+func set_place(where: String) -> void:
+	if sky_light != null and sky_light.place != where:
+		sky_light.place = where
+		_apply()
 
 
 ## 0 = noite plena, 1 = meio-dia.
@@ -168,9 +194,11 @@ const DAY_SATURATION := 0.9
 const GOLDEN_SATURATION := 1.0
 ## #540: o luar espalhado pelo céu. Era azul fundo (0,35 0,42 0,7 a 0,55): a parede de madeira virada para a câmera, sem a lua, saía preta.
 const NIGHT_AMBIENT := Color(0.46, 0.5, 0.74)
+const DAY_AMBIENT_ENERGY := 0.7 ## #1320: era 0,5; na sombra aberta do dia um rosto escuro sumia
+const NOON_SUN := 0.72 ## #1320: era 0,8; cede ao céu o que ele ganhou, e o chão ao sol fica como era
 const NIGHT_AMBIENT_ENERGY := 0.72
 const NIGHT_SATURATION := 0.72
-const CONTRAST := 1.03
+const CONTRAST := SkyLight.CONTRAST
 ## #452: a estação muda a luz do sol: no inverno o sol sobe menos e a luz é mais fria e pálida; no verão, alta e quente; no
 ## outono, mais baixa e dourada. O nascer e o pôr continuam sendo os do motor (latitude e dia do ano, AD-180).
 const SEASON_LIGHT := {
@@ -235,6 +263,8 @@ static func sky_look(light: float, night: bool, background: Color, sky_now: Dict
 
 const CLEAR_COVER := 0.38 ## nuvens soltas com o tempo limpo
 var _haze := Look.CLEAR_REACH
+var _snow := 0.0
+var _ground := Vector3(0.22, 0.24, 0.14) ## a cor média do chão (linear), que devolve luz por baixo
 var _flash := 0.0
 
 
@@ -268,6 +298,13 @@ func _darken_by_omen() -> void:
 	environment.ambient_light_energy += _omen_flash
 
 
+## A cor média da borda do chão (`terrain_renderer.land_drawn`).
+func set_land(land: Dictionary, _rect: Rect2) -> void:
+	var middle := (land.middle as Color).srgb_to_linear()
+	_ground = Vector3(middle.r, middle.g, middle.b)
+	_apply()
+
+
 func _apply() -> void:
 	if sun == null:
 		return
@@ -285,15 +322,15 @@ func _apply() -> void:
 		sun.rotation = Vector3(-deg_to_rad(8.0 + elevation * 52.0 * height), deg_to_rad(-35.0 + (hour - 12.0) * 9.0), 0)
 		var warm := clampf(1.0 - elevation * height * 2.2, 0.0, 1.0)
 		sun.light_color = Color(1.0, 0.97, 0.9).lerp(Color(1.0, 0.62, 0.35), warm)
-		# #452: sol a pino 0,8 (era 1,0) e céu de dia 0,5: a luz de verdade tem sombra mais funda que o céu, e o chão claro não estoura
-		sun.light_energy = (0.3 + 0.5 * clampf(elevation * lerpf(1.0, height, 0.5), 0.0, 1.0)) * (1.0 - float(sky.dim))
+		# #452: o sol a pino e o céu de dia (`NOON_SUN`, `DAY_AMBIENT_ENERGY`): a luz de verdade tem sombra mais funda que o céu, e o chão claro não estoura
+		sun.light_energy = (0.3 + (NOON_SUN - 0.3) * clampf(elevation * lerpf(1.0, height, 0.5), 0.0, 1.0)) * (1.0 - float(sky.dim))
 		sun.light_color *= Color(sky.tint) * Color(look.tint)
 	environment.background_color = Color("101c36").lerp(Color("a9c7d8"), light)
 	if light > 0.0 and light < 0.6:
 		environment.background_color = environment.background_color.lerp(Color("e9a56d"), (1.0 - light / 0.6) * 0.45)
 	environment.background_color = environment.background_color.lerp(Color("5d6670"), float(sky.dim) * light) # céu encoberto
 	environment.ambient_light_color = NIGHT_AMBIENT.lerp(Color(0.78, 0.82, 0.9) * Color(look.tint), light)
-	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, 0.5, light) + _flash * 1.1
+	environment.ambient_light_energy = lerpf(NIGHT_AMBIENT_ENERGY, DAY_AMBIENT_ENERGY, light) + _flash * 1.1
 	if _omen > 0.0 or _omen_flash > 0.0:
 		_darken_by_omen()
 	# #225: ao meio-dia (neve e chão claro) a cena estourava e a placa da cidade sumia; a exposição desce com a luz do dia e a noite
@@ -301,16 +338,23 @@ func _apply() -> void:
 	var graded := grade(light, night, season)
 	environment.tonemap_exposure = graded.exposure
 	environment.adjustment_saturation = graded.saturation
-	environment.adjustment_contrast = graded.contrast
+	if sky_light == null: # senão é dela: com a gradação ligada o contraste mora na curva
+		environment.adjustment_contrast = graded.contrast
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
 	if lamp_material != null:
 		lamp_material.emission_energy_multiplier = (1.0 - light) * 3.0
 	if lamp_glow != null:
 		lamp_glow.set_level(1.0 - light)
+	var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
+		environment.ambient_light_color, environment.ambient_light_energy)
+	air = {"golden": graded.golden, "cover": drawn.cover, "sun": drawn.star_dir, "light": light, "dim": float(sky.dim)}
+	if sky_light != null:
+		sky_light.apply(drawn, light, _ground, SkyLight._linear(environment.ambient_light_color) * environment.ambient_light_energy) # o motor gráfico não aplica a energia à parte do céu
+		sky_light.aim(SkyLight.palette(snappedf(graded.golden, 0.1), night, float(sky.dim), snappedf(_snow, 0.1), season, sky_light.place))
+	if shade != null:
+		shade.apply(light if sky_light == null or sky_light.place == "" else 0.0, float(drawn.cover), drawn.star_dir) # dentro de casa não há mancha
 	if backdrop != null:
-		var drawn := sky_look(light, night, environment.background_color, sky, sun.basis, sun.light_color, sun.light_energy,
-			environment.ambient_light_color, environment.ambient_light_energy)
 		drawn.haze_reach = _haze
 		drawn.flash = _flash * 0.5
 		if _omen > 0.0:

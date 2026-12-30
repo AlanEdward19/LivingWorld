@@ -255,6 +255,25 @@ func test_building_labels_are_readable_up_close_and_hidden_from_afar() -> void:
 	app.queue_free()
 
 
+## #1361: a primeira parede ferida por quem corre refazia os nomes da cidade inteira no mesmo quadro.
+func test_the_names_that_did_not_change_are_not_made_again() -> void:
+	var app = await city_app(tree)
+	var view = app.world_view
+	var was: Dictionary = view.building_labels.labels.duplicate()
+	check(was.has(4), "a padaria tem nome")
+	view._relabel()
+	for id in was:
+		check(view.building_labels.labels.get(id) == was[id], "o nome do prédio %d é o mesmo nó" % id)
+	view.store.building_states[4] = {"function": "house", "location_type_name": "Forno"}
+	view._relabel()
+	eq(view.building_labels.labels[4].text, "Forno", "o que mudou muda, no mesmo rótulo")
+	check(view.building_labels.labels[4] == was[4], "sem outro nó")
+	view.store.buildings.erase(4)
+	view._relabel()
+	check(not view.building_labels.labels.has(4), "o prédio que sumiu perde o nome")
+	app.queue_free()
+
+
 static func _key(code: Key) -> InputEventKey:
 	var event := InputEventKey.new()
 	event.keycode = code

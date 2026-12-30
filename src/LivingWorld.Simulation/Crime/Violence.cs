@@ -85,7 +85,7 @@ internal static class Violence
         Wound(world, ctx, aggressor, victim, motive, harm, lethal, rng, defense);
         if (world.Players.Impact is not null) // #1191: o golpe também empurra
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
-                defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds));
+                defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds), bare: true);
         return (harm, lethal);
     }
 

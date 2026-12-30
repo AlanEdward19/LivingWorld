@@ -100,7 +100,7 @@ public static class DefaultVillageCentury
     public static Run Deserialize(string json) =>
         JsonSerializer.Deserialize<Run>(json, Json) ?? throw new InvalidOperationException("corrida do século vazia");
 
-    /// <summary>As seeds do shard <c>k/n</c>: <c>(seed - 1) % n == k</c> (com n = 4, cinco seeds espalhadas por runner).</summary>
+    /// <summary>As seeds do shard <c>k/n</c>: <c>(seed - 1) % n == k</c> (com n = 8, duas ou três seeds espalhadas por runner).</summary>
     public static ulong[] SeedsOf(string shard, int first = 1, int last = Seeds)
     {
         var parts = shard.Split('/');

@@ -628,6 +628,7 @@ public sealed partial class BehaviorDecisionSystem
         {
             var leg = TravelLegNow(world, npc, index, reserve: true);
             if (leg is { } planned) npc.SetTravelLeg(planned.To, planned.EndMs);
+            if (leg is not null) LivingWorld.Simulation.Players.HighSpeed.Departed(world, ctx, npc); // #1361
             NpcWakeScheduler.RescheduleAtMs(world, npc, world.NeedsRules, world.ActionCatalog, leg?.EndMs, stage);
         }
         else

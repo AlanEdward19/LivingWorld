@@ -54,7 +54,13 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.QueueView>? Queue = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Objects.SocialEvent? Social = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] LivingWorld.Simulation.Players.CustodyView? Custody = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunFed = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? RunHeldBy = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunGrip = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunCeiling = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunLeftS = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunSkid = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -409,6 +415,9 @@ public sealed partial class PlayerCommandGateway(
             return new PlayerPose(playerId, -1L, 0, 0, null, 0, 0L, 0.0, 0.0, 0.0, world.Players.CellM, false, airMs);
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
         var fine = PlayerWalk.FineOf(world, npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
+        double speed = WalkSpeed(world, npc, running), made = running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
+        var hold = HighSpeed.HoldOf(world, npc);
+        bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
             playerId,
             npc.Id.Value,
@@ -419,7 +428,7 @@ public sealed partial class PlayerCommandGateway(
             Math.Max(0, npc.StepReadyAtMs - world.CurrentDate.TotalMilliseconds),
             fine.X / (double)FinePose.PerCell,
             fine.Y / (double)FinePose.PerCell,
-            WalkSpeed(world, npc, running),
+            speed,
             world.Players.CellM,
             running,
             airMs,
@@ -433,7 +442,13 @@ public sealed partial class PlayerCommandGateway(
             LivingWorld.Simulation.Objects.ObjectUsage.QueueOf(world, npc), // #255: a fila de ações do corpo
             LivingWorld.Simulation.Objects.SocialInteractions.LastFor(world, npc, SocialNoticeMs), // #259: o último fato social do corpo, para o aviso curto
             LivingWorld.Simulation.Players.PlayerCustody.View(world, npc), // #165: preso, por quê e quanto falta
-            simulation.WorldScale(world, players)); // #1163: quanto do tempo de todos o mundo anda agora, por ele correr; nulo = o de sempre
+            simulation.WorldScale(world, players), // #1163: quanto do tempo de todos o mundo anda agora, por ele correr; nulo = o de sempre
+            hold?.Share, // #1361: o que sobra da corrida por poder (0 a 1) e o que a segura: fome, frio, fraqueza, energia; nulo = inteira
+            hold?.Why,
+            runs && HighSpeed.Grip(world, npc) is < 0.9 and var grip ? Math.Round(grip, 2) : null, // #1361: o chão que não segura a curva
+            runs ? Math.Round(Math.Min(1, made / HighSpeed.CeilingOf(world, npc)!.Value), 3) : null, // #1361: quanto do próprio teto ele usa agora
+            runs && HighSpeed.LeftSeconds(world, npc, felt: true) is { } left ? Math.Round(left, 1) : null, // #1361: segundos de quem joga até a fome derrubá-lo neste passo
+            runs && HighSpeed.SkidOf(world, npc) is > 0.01 and var skid ? Math.Round(skid, 2) : null); // #1361: o quanto derrapa (1 = mais um puxão e cai)
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>
@@ -454,11 +469,12 @@ public sealed partial class PlayerCommandGateway(
     /// correndo (AD-197u), a da corrida.</summary>
     private static double WalkSpeed(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc, bool running)
     {
+        if (npc.Fine is { } aloft && HighSpeed.Soars(world, npc)) return PlayerWalk.PaceNow(world, npc, aloft); // #1361: no ar, a do voo, com a arrancada e a descida
         var at = npc.CurrentLocation;
         int hx = Math.Sign(npc.Fine?.HeadingX ?? 0), hy = Math.Sign(npc.Fine?.HeadingY ?? 0);
         var ahead = hx == 0 && hy == 0 ? new LivingWorld.Domain.Geography.CellCoord(at.X + 1, at.Y)
             : new LivingWorld.Domain.Geography.CellCoord(at.X + hx, at.Y + hy);
-        return world.Map.TryGetCell(ahead, out _) ? PlayerWalk.SpeedMps(world, npc, at, ahead, running) : world.Players.WalkMps;
+        return world.Map.TryGetCell(ahead, out _) ? running && npc.Fine is { } pose ? HighSpeed.Skidding(world, npc, pose, HighSpeed.Ramped(world, npc, pose, PlayerWalk.SpeedMps(world, npc, at, ahead, running), 0)) : PlayerWalk.SpeedMps(world, npc, at, ahead, running) : world.Players.WalkMps;
     }
 
     /// <summary>#238: o chão sob o corpo e o que atrasa o passo (terreno, carga, sono, tempo, corpo), no mesmo rumo de <see cref="WalkSpeed"/>.</summary>

@@ -157,6 +157,8 @@ func _fade(actor, to: float) -> void:
 	for part in _parts:
 		if is_instance_valid(part):
 			part.transparency = 1.0 - step_now
+	if actor.skin != null: # #1188: o corpo que ficou pronto depois da lista
+		actor.skin.fade(1.0 - step_now)
 
 
 ## O pulo, pelo relógio da rota: o ritmo do pulo e o instante logo depois dele. `left` é o que resta desse instante (s).

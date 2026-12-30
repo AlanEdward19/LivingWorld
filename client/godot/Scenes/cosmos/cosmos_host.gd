@@ -9,6 +9,7 @@ const Tone := preload("res://Scenes/cosmos/cosmos_tone.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
+const LateFree := preload("res://Contract/late_free.gd")
 const HOUR_MS := 3.6e6
 const GROUND := 0.5 ## refletância de um chão comum: onde a luz do mapa é medida
 const QUIET_AT := 0.08 ## nível em que a cidade já não se ouve (o mapa sai da tela junto)
@@ -23,6 +24,7 @@ var base_tick := 0.0
 var _title := "Mundo"
 var set_hour := NAN ## só os passos de captura: segura a hora do mapa
 var _held := false
+var _painting := -1 ## a tarefa que pinta o chão (`paint_ground`)
 var _zoom := 0.0 ## o zoom do mapa na hora em que a visão abriu: é para ele que se volta
 var _help := true
 var _covered := false
@@ -106,6 +108,32 @@ func ui_theme() -> Theme:
 	return app._ui.theme if app._ui != null else null
 
 
+## #1376: a mão do zoom é a do mapa: um gesto só não atravessa duas escalas, venha de onde vier.
+func zoom_feel() -> RefCounted:
+	return app.rig.feel
+
+
+## #1376: em que corpo o personagem está. O motor roda um mundo por vez e quem vive nele está no corpo dele; no dia em que o estado disser o
+## corpo de cada pessoa (#1377), muda só aqui.
+func stands_on(universe: Dictionary) -> Dictionary:
+	return {"universe": universe.id, "system": universe.system, "body": universe.body}
+
+
+## E em que corpo fica a casa dele.
+func house_on(universe: Dictionary) -> Dictionary:
+	return stands_on(universe)
+
+
+## Há um personagem nas mãos do jogador, ou ele só observa?
+func has_character() -> bool:
+	return app.player_hud != null and app.player_hud.is_active
+
+
+## Uma janela do jogo está aberta por cima?
+func busy() -> bool:
+	return app.modal != null and app.modal.active
+
+
 func world_name() -> String:
 	return _title
 
@@ -187,6 +215,7 @@ func hold_map(u: float, height_m: float, covered: bool) -> void:
 		_take_sound()
 		app.rig.set_process(false)
 		app.rig.set_process_unhandled_input(false)
+		app.rig.let_go()
 		if app.help_label != null: # a vista tem a própria linha de ajuda no mesmo lugar
 			_help = app.help_label.visible
 			app.help_label.visible = false
@@ -264,6 +293,9 @@ func _set_modes() -> void:
 
 
 func release_map() -> void:
+	if _painting >= 0: # #1384: a vista fechou antes da pintura, e quem a esperava some com ela; largada, a tarefa derruba o jogo na saída
+		LateFree.adopt(_painting)
+		_painting = -1
 	if not _held or not is_instance_valid(app) or app.rig == null:
 		return
 	_held = false
@@ -276,6 +308,7 @@ func release_map() -> void:
 	_give_sound_back()
 	app.rig.set_process(true)
 	app.rig.set_process_unhandled_input(true)
+	app.rig.let_go() # o que foi solto lá em cima o mapa não viu
 	if app.help_label != null:
 		app.help_label.visible = _help
 	app.rig.zoom_size = _zoom
@@ -322,8 +355,12 @@ func paint_ground(done: Callable) -> void:
 		box[0] = painted[0]
 		box[1] = painted[1]
 		box[2] = painted[2])
-	while not WorkerThreadPool.is_task_completed(task):
+	_painting = task
+	while _painting == task and not WorkerThreadPool.is_task_completed(task):
 		await Engine.get_main_loop().process_frame
+	if _painting != task:
+		return # a vista fechou: `release_map` já entregou a tarefa
+	_painting = -1
 	WorkerThreadPool.wait_for_task_completion(task)
 	var color: Color = box[1]
 	var water: Color = box[2]

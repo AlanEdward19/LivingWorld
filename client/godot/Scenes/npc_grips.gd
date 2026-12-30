@@ -60,7 +60,7 @@ static func place(kind: String, arm: float, s: float, shoulder_y := Pose.SHOULDE
 	if tight and g.has("tight"): # o braço só faz o fim do arco
 		tilt = lerpf(g.tight[0], g.tight[1], clampf(inverse_lerp(0.75, 1.0, k), 0.0, 1.0))
 		out *= 0.9
-	return Transform3D(Basis(Vector3.UP, s * _turned(g, tight)) * Basis(Vector3.RIGHT, PI * 0.5 - tilt), Vector3(float(g.side) * s, shoulder_y - out * cos(turn), out * sin(turn)))
+	return Transform3D(Basis.from_euler(Vector3(PI * 0.5 - tilt, s * _turned(g, tight), 0.0)), Vector3(float(g.side) * s, shoulder_y - out * cos(turn), out * sin(turn)))
 
 
 static func stands(kind: String) -> bool:

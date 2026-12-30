@@ -279,6 +279,8 @@ func draw() -> void:
 		_blend(a._rig._ankles[i], Basis(Vector3.RIGHT, flat * lerpf(0.35, 1.35, down)), a._rig._ankles[i].position)
 	_blend(a._rig._pelvis, trunk, hip)
 	a._rig.settle_held(a)
+	if weight >= 1.0 and a.skin != null: # #1188: solto, a pose de sempre não roda: o corpo novo segue daqui
+		a.skin.follow()
 
 
 func _blend(node: Node3D, basis: Basis, at: Vector3) -> void:

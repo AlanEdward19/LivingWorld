@@ -26,6 +26,7 @@ const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Warm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const Names := preload("res://Scenes/cosmos/cosmos_names.gd")
 const Hud := preload("res://Scenes/cosmos/cosmos_hud.gd")
+const Feel := preload("res://Scenes/zoom_feel.gd")
 const Sound := preload("res://Scenes/cosmos/cosmos_sound.gd")
 
 const HANDOVER := 0.14 ## nível em que o 3D do mapa já deu lugar à foto dele no chão do planeta
@@ -41,6 +42,9 @@ const FALL_ASK_S := 1.5
 const PICK_PX := 26.0
 const DRAG_PX := 5.0
 const TURN_SPEED := 0.005
+const PAD_TURN := 1.4 ## rad/s com o direcional do controle no fundo
+const FAR_FROM_HERE := 1.35 ## acima deste nível já não se está diante de um planeta
+const PULL_FROM := 0.62 ## #1376: daqui para cima o globo cabe na tela, e a roda o vira para o ponteiro
 
 var data ## CosmosData
 var host ## CosmosHost: a cola com o jogo (relógio, mapa, cidades); os testes põem um de mentira
@@ -253,6 +257,7 @@ func picked_craft() -> String:
 	return hud.orders.picked if hud.orders != null and hud.orders.visible else ""
 
 
+## Solta a nave: o que se sabia dela e a câmera, sempre os dois juntos.
 func release_craft() -> void:
 	tracking = {}
 	_falling = 0.0
@@ -313,6 +318,128 @@ func _fetch_system(id: String) -> void:
 var _fetching := ""
 
 
+# --- #1376: onde se está e o caminho de volta -------------------------------------------------------------------------------------
+
+## Onde o personagem está agora ({universe, system, body}); quem só observa está no mundo que acompanhava.
+func here() -> Dictionary:
+	return host.stands_on(data.universe)
+
+
+## Onde fica a casa dele: é outro destino só quando fica em outro corpo.
+func house() -> Dictionary:
+	return host.house_on(data.universe)
+
+
+## O corpo em foco é este?
+func at_place(place: Dictionary) -> bool:
+	return model.universe_id == place.universe and (not model.at_home() or (model.system_id == place.system and model.body_id == place.body))
+
+
+## Diante do planeta em que se está, ou no mapa dele?
+func close_to_here() -> bool:
+	return at_place(here()) and model.at_home() and not camera.travelling() and camera.level < FAR_FROM_HERE
+
+
+func is_map_place(place: Dictionary) -> bool:
+	return place.universe == data.universe.id and place.system == data.universe.system and place.body == data.universe.body
+
+
+func place_called(place: Dictionary) -> String:
+	var there: Dictionary = data.systems.get(place.system, {})
+	if there.is_empty() or not there.bodies.has(place.body):
+		return host.world_name()
+	return Names.body(there.bodies[place.body], there, data.universe, host.world_name())
+
+
+func _map_name() -> String:
+	return place_called({"system": data.universe.system, "body": data.universe.body})
+
+
+## A viagem de volta: ao mapa, se o lugar é o do mapa; senão, até o planeta. De qualquer escala e no meio de qualquer outra viagem.
+func go_place(place: Dictionary) -> void:
+	hud.card.hide_card()
+	if is_map_place(place):
+		go_home()
+	else:
+		_travel_to(place, Scale.PLANET)
+
+
+func go_here() -> void:
+	go_place(here())
+
+
+## A tecla de voltar (Esc, Backspace, B), quando nada mais está aberto (`Shortcuts.escape`): a ficha aberta diante do próprio planeta só se fecha; longe, fecha e volta.
+func back() -> void:
+	if hud.card.visible and close_to_here():
+		hud.card.hide_card()
+	else:
+		go_here()
+
+
+## Um ponto do mapa foi escolhido por fora (um acontecimento): desce até ele.
+func visit(cell: Vector2i) -> void:
+	hud.card.hide_card()
+	if cover >= 1.0:
+		_come_down(cell)
+	else:
+		go_home() # o mapa ainda está à vista: a câmera dele já sabe aonde ir, e desliza no pouso
+
+
+func _travel_to(place: Dictionary, level: float) -> void:
+	to_city = ""
+	spot = Vector2i(-1, -1)
+	release_craft()
+	if data.systems.get(place.system, {}).get("bodies", {}).has(place.body):
+		data.load_planet(place.body, now_ms)
+	camera.travel({"universe": place.universe, "system": place.system, "body": place.body, "level": level})
+
+
+## Do menor ao maior: [[nome, degrau da escada], …]; o degrau de agora é `Scale.rung(camera.level)`.
+func path() -> Array:
+	var out: Array = []
+	var rung := Scale.rung(camera.level)
+	if model.at_home():
+		var b: Dictionary = model.body(model.body_id)
+		if model.on_home_body():
+			out.append(["Mapa", 0])
+		if not b.is_star:
+			out.append([model.body_name(b.id), 1])
+			if b.parent != "" and b.parent != model.system.star:
+				out.append([model.body_name(b.parent), -1])
+		out.append([Names.system(model.system.name, model.system_id, data.universe), 2 if not b.is_star or rung != 1 else 1])
+		if rung == 3:
+			out.append([Scale.RUNGS[3][3], 3])
+		out.append([data.universe.galaxy.name if data.universe.galaxy.name != "" else "Galáxia", 4])
+	else:
+		out.append([name_of({"kind": "universe", "id": model.universe_id}), 4])
+	out.append(["Multiverso", 5])
+	return out
+
+
+## Em que direção fica o planeta em que se está, quando ele não aparece na tela: {at: ponto da borda (ou dele), way}. Vazio = ele está à vista,
+## em foco, ou a escala já é a das estrelas, que têm nome próprio.
+func pointer_here(area: Rect2) -> Dictionary:
+	var place := here()
+	if not model.at_home() or place.universe != model.universe_id or at_place(place) or camera.level >= Scale.RUNGS[2][2] or camera.level < Scale.RUNGS[0][2]:
+		return {}
+	var seen: Dictionary = bodies.on_screen.get(place.body, {}) if place.system == model.system_id else {}
+	if not seen.is_empty() and seen.show >= 0.25 and area.has_point(seen.at):
+		return {}
+	var at: PackedFloat64Array = model.positions[place.body] if model.system.bodies.has(place.body) else M.add(model.system_offset(place.system), model.home_offset, -1.0)
+	var off := M.add(at, camera.eye, -1.0)
+	var way: Vector3 = camera.basis.inverse() * M.to3(off, 1.0 / maxf(M.length(off), 1.0))
+	var middle := area.get_center()
+	var flat := Vector2(way.x, -way.y)
+	if way.z < 0.0:
+		var spot_at := _screen.get_viewport_rect().size * 0.5 + flat / -way.z * _screen.get_viewport_rect().size.y * 0.5 / tan(deg_to_rad(camera.fov) * 0.5)
+		if area.has_point(spot_at):
+			return {"at": spot_at, "way": Vector2.ZERO}
+		flat = spot_at - middle
+	flat = flat.normalized() if flat.length() > 1e-6 else Vector2.RIGHT
+	var reach := minf(area.size.x * 0.5 / maxf(absf(flat.x), 1e-6), area.size.y * 0.5 / maxf(absf(flat.y), 1e-6))
+	return {"at": middle + flat * reach, "way": flat}
+
+
 func _process(delta: float) -> void:
 	if not ready_to_show:
 		if _noise_task >= 0 and WorkerThreadPool.is_task_completed(_noise_task):
@@ -334,6 +461,7 @@ func step(delta: float) -> void:
 	now_ms = host.now_ms()
 	hour = host.hour()
 	model.world_name = host.world_name()
+	_step_pad(delta)
 	_since_read += delta
 	if _since_read >= REFRESH_EVERY_S:
 		_since_read = 0.0
@@ -457,6 +585,8 @@ func draw(window: Vector2, delta: float) -> void:
 
 ## O que está sob o ponto da tela: {kind: body|star|universe|city, id}. Vale o mais perto do cursor; o corpo grande perde para o ponto.
 func pick(at: Vector2) -> Dictionary:
+	if hud.marker_box.has_point(at):
+		return {"kind": "here", "id": here().body}
 	var best := {}
 	var best_score := INF
 	for group in [["city", lights.seen], ["universe", multiverse.seen], ["body", bodies.on_screen], ["craft", craft.seen if craft != null else {}]]:
@@ -479,7 +609,11 @@ func pick(at: Vector2) -> Dictionary:
 
 
 func hover(at: Vector2) -> void:
-	hovered = pick(at)
+	_mark(pick(at))
+
+
+func _mark(what: Dictionary) -> void:
+	hovered = what
 	if craft != null:
 		craft.chosen = hovered.id if hovered.get("kind", "") == "craft" else ""
 	orbits.chosen = hovered.id if hovered.get("kind", "") == "body" else ""
@@ -492,6 +626,10 @@ func choose(what: Dictionary) -> void:
 	if what.is_empty():
 		hud.card.hide_card()
 		return
+	if what.kind == "here": # o marcador na borda da tela
+		hud.card.hide_card()
+		_travel_to(here(), Scale.PLANET)
+		return
 	hud.card.show_for(what)
 	go_to(what)
 	if what.get("kind", "") == "craft" and hud.orders != null and hud.orders.visible:
@@ -503,11 +641,10 @@ func choose(what: Dictionary) -> void:
 func go_to(what: Dictionary) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	if what.get("kind", "") == "craft":
 		follow_craft(what.id)
 		return
-	camera.follow = Callable()
 	var home: Dictionary = data.universe
 	match what.get("kind", ""):
 		"body":
@@ -516,7 +653,7 @@ func go_to(what: Dictionary) -> void:
 				data.load_planet(what.id, now_ms)
 		"star":
 			data.unreachable.erase(what.id) # um novo clique é uma nova tentativa
-			camera.travel({"system": what.id, "body": "", "level": Scale.SYSTEM})
+			camera.travel({"system": what.id, "body": here().body if what.id == here().system else "", "level": Scale.SYSTEM})
 		"universe":
 			camera.travel({"universe": what.id, "system": home.system, "body": home.body, "level": Scale.GALAXY if what.id != model.universe_id else Scale.GALAXY})
 		"city":
@@ -528,7 +665,7 @@ func go_home() -> void:
 	var home: Dictionary = data.universe
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	camera.travel({"universe": home.id, "system": home.system, "body": home.body, "level": camera.low})
 
 
@@ -542,7 +679,7 @@ func back_to_multiverse() -> void:
 func go_level(level: float) -> void:
 	to_city = ""
 	spot = Vector2i(-1, -1)
-	tracking = {}
+	release_craft()
 	if level <= 0.0:
 		go_home()
 		return
@@ -553,18 +690,142 @@ func go_level(level: float) -> void:
 	camera.travel({"level": level})
 
 
-## Zoom pela mão do jogador: desiste da viagem em curso, e da cidade em que ela ia acabar.
-func zoom(clicks: float) -> void:
+## Zoom pela mão do jogador: desiste da viagem em curso, e da cidade em que ela ia acabar. #1376: a altura muda na mesma proporção em toda
+## escala; na beira de uma, a câmera para e pede mais um pouco. Aproximar vai ao que está sob o ponteiro (`at`), ou ao que está em foco.
+func zoom(clicks: float, at := Vector2.INF) -> void:
+	if clicks == 0.0: # o touchpad manda também o arrasto só de lado
+		return
 	to_city = ""
 	if clicks > 0.0:
 		spot = Vector2i(-1, -1)
 		if arrived(): # ainda à espera de saber onde caiu: quem sobe não é puxado de volta depois
 			release_craft()
-	camera.zoom(clicks)
+	var feel: RefCounted = host.zoom_feel()
+	var from: float = camera.wanted()
+	var to: float = model.scale.stepped(from, feel.turn(clicks))
+	var line := Scale.edge(from, to)
+	if is_finite(line) and not feel.may_pass(clicks):
+		to = line
+		hud.say("Continue para ver: %s" % Scale.RUNGS[clampi(Scale.rung(line) + (1 if clicks > 0.0 else -1), 0, Scale.RUNGS.size() - 1)][3])
+	elif is_finite(line):
+		hud.hush() # passou: o "continue" já não vale
+	var toward := _toward(at) if clicks < 0.0 else {}
+	if clicks < 0.0 and at.is_finite():
+		_face(at, 1.0 - model.scale.height(to) / model.scale.height(from))
+	camera.zoom_to(to, toward)
+	if at.is_finite(): # o destaque é o alvo de verdade, mesmo que outra coisa tenha passado para baixo do ponteiro
+		_mark(pick(at) if clicks > 0.0 else (_aimed_what if not toward.is_empty() else {}))
+	if clicks < 0.0 and toward.is_empty() and to < camera.floor_level() and model.at_home():
+		hud.say(Hud.Card.NakedEye.NO_LANDING + "." if host.has_character() else Hud.Text.landing(model.body(model.body_id), model.body_name(model.body_id), _map_name()))
+
+
+const AIM_S := 1.5 ## com o ponteiro parado, o alvo vale por este tempo entre um giro e outro
+var _aimed_at := Vector2.INF ## onde estava o ponteiro no último giro com alvo
+var _aimed_in := -1 ## o gesto dele (`zoom_feel.gesture`)
+var _aimed_s := -INF ## e a hora
+var _aimed_what := {} ## o alvo de `camera.aim`, como `pick` o disse
+
+
+## Para onde a roda aproxima: o que estava sob o ponteiro no começo do gesto, mesmo que a mão trema ou outra coisa passe por baixo. Com o
+## ponteiro parado vale também para o giro seguinte (AIM_S); depois escolhe de novo e, sem nada embaixo, segue o de antes. Teclas e gatilhos não têm ponteiro: vão ao que está em foco.
+func _toward(at: Vector2) -> Dictionary:
+	if not at.is_finite():
+		return {}
+	var feel: RefCounted = host.zoom_feel()
+	var now: float = feel.clock.call()
+	var still := at.distance_to(_aimed_at) <= DRAG_PX
+	var kept: bool = not camera.aim.is_empty() and (feel.gesture == _aimed_in or still and now - _aimed_s <= AIM_S)
+	var under: Dictionary = camera.aim if kept else _under(at)
+	if under.is_empty() and still:
+		under = camera.aim
+		kept = true
+	if not under.is_empty():
+		_aimed_at = at
+		_aimed_in = feel.gesture
+		_aimed_s = now
+	if not kept and not under.is_empty():
+		_aimed_what = pick(at)
+		spot = Vector2i(-1, -1)
+		release_craft()
+		data.unreachable.erase(under.system)
+		if data.systems.get(under.system, {}).get("bodies", {}).has(under.body):
+			data.load_planet(under.body, now_ms)
+	return under
+
+
+## O outro corpo, a outra estrela ou o outro universo sob o ponteiro. Só se troca de um ao outro numa escala certa; abaixo dela seria preciso
+## subir, e aproximar nunca afasta: aí a roda segue no que está em foco, e o clique leva ao outro.
+func _under(at: Vector2) -> Dictionary:
+	if camera.level < Scale.SYSTEM:
+		return {}
+	var what := pick(at)
+	var place := here()
+	var to := {}
+	match what.get("kind", ""):
+		"here":
+			to = place
+		"body":
+			if model.system.bodies.has(what.id):
+				to = {"universe": model.universe_id, "system": model.system_id, "body": what.id}
+		"star":
+			if model.at_home():
+				to = {"universe": model.universe_id, "system": what.id, "body": place.body if what.id == place.system else ""}
+		"universe":
+			to = {"universe": what.id, "system": place.system, "body": place.body}
+	if to.is_empty() or at_place(to) or camera.level < camera.switch_level(to):
+		return {}
+	return to
+
+
+## Com o ponteiro sobre o globo em foco, ele vira um pouco para que aquele lado venha ao meio: `share` do caminho.
+func _face(at: Vector2, share: float) -> void:
+	if camera.level < PULL_FROM or camera.level > FAR_FROM_HERE or not bodies.on_screen.has(model.body_id):
+		return
+	var s: Dictionary = bodies.on_screen[model.body_id]
+	var off: Vector2 = (at - s.at) / maxf(s.px, 1.0)
+	if off.length() < 0.95:
+		camera.orbit(-Vector2(asin(off.x), asin(off.y)) * clampf(share, 0.0, 1.0))
+
+
+var _pad := {} ## eixo do controle -> valor
+
+
+func _step_pad(delta: float) -> void:
+	if _pad.is_empty():
+		return
+	if host.busy(): # uma janela abriu com o gatilho apertado
+		_pad.clear()
+		return
+	var pull := Feel.pad_clicks(_pad.get(JOY_AXIS_TRIGGER_LEFT, 0.0), _pad.get(JOY_AXIS_TRIGGER_RIGHT, 0.0), delta)
+	if pull != 0.0:
+		zoom(pull)
+	var stick := Vector2(_pad.get(JOY_AXIS_RIGHT_X, 0.0) + _pad.get(JOY_AXIS_LEFT_X, 0.0), _pad.get(JOY_AXIS_RIGHT_Y, 0.0) + _pad.get(JOY_AXIS_LEFT_Y, 0.0))
+	if stick.length() > Feel.PAD_DEAD:
+		camera.orbit(-stick.limit_length(1.0) * PAD_TURN * delta)
+
+
+## Um degrau da escada para cima ou para baixo.
+func _climb(side: int) -> void:
+	go_level(Scale.RUNGS[clampi(Scale.rung(camera.wanted()) + side, 0, Scale.RUNGS.size() - 1)][1])
+
+
+func _pad_button(button: int) -> bool:
+	match button:
+		JOY_BUTTON_RIGHT_SHOULDER:
+			_climb(-1)
+		JOY_BUTTON_LEFT_SHOULDER:
+			_climb(1)
+		_:
+			return false # B, Select e Start são do jogo: `Shortcuts` fecha o que está por cima e só então chama `back`
+	return true
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not ready_to_show:
+		return
+	if host.busy(): # uma janela por cima: o que ela não quis não mexe no espaço atrás dela
+		_pad.clear()
+		_press = Vector2.INF
 		return
 	var used := true
 	if event is InputEventMouseButton:
@@ -577,9 +838,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		else:
 			hover(event.position)
 	elif event is InputEventMagnifyGesture:
-		zoom(-log(event.factor) / log(1.18))
+		zoom(-log(event.factor) / log(Feel.STEP), event.position)
 	elif event is InputEventPanGesture:
-		zoom(event.delta.y * 0.5)
+		zoom(event.delta.y * 0.5, event.position)
+	elif event is InputEventJoypadMotion:
+		_pad[event.axis] = event.axis_value
+	elif event is InputEventJoypadButton:
+		used = not event.pressed or _pad_button(event.button_index)
 	elif event is InputEventKey and event.pressed:
 		used = _key(event)
 	else:
@@ -592,10 +857,10 @@ func _button(event: InputEventMouseButton) -> bool:
 	match event.button_index:
 		MOUSE_BUTTON_WHEEL_UP:
 			if event.pressed:
-				zoom(-1.0)
+				zoom(Feel.clicks_of(event), event.position)
 		MOUSE_BUTTON_WHEEL_DOWN:
 			if event.pressed:
-				zoom(1.0)
+				zoom(Feel.clicks_of(event), event.position)
 		MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE:
 			if event.pressed:
 				_press = event.position
@@ -611,11 +876,10 @@ func _button(event: InputEventMouseButton) -> bool:
 
 func _key(event: InputEventKey) -> bool:
 	match event.keycode:
-		KEY_ESCAPE, KEY_HOME:
-			if hud.card.visible and event.keycode == KEY_ESCAPE:
-				hud.card.hide_card()
-			else:
-				go_home()
+		KEY_ESCAPE, KEY_BACKSPACE:
+			return false # `Shortcuts` fecha primeiro o que está aberto por cima e só então chama `back`
+		KEY_HOME:
+			go_here()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
 			zoom(-1.0)
 		KEY_MINUS, KEY_KP_SUBTRACT:
@@ -630,6 +894,8 @@ func _key(event: InputEventKey) -> bool:
 			camera.orbit(Vector2(0.0, -0.10))
 		KEY_M:
 			return false # o mudo é do jogo, e vale aqui também
+		KEY_N:
+			return false # #1376: o próximo acontecimento: a câmera desce até ele
 		KEY_F1, KEY_F8, KEY_F10:
 			return false
 	return true
@@ -712,6 +978,8 @@ func name_of(what: Dictionary) -> String:
 				if u.id == id:
 					return Names.universe(u, data.universe.id, data.universe.get("name", ""))
 			return Names.universe({"id": id, "name": "", "seed": data.universe.seed}, data.universe.id, data.universe.get("name", ""))
+		"here":
+			return place_called(here())
 		"city":
 			for c in host.cities():
 				if c.id == id:
@@ -722,7 +990,7 @@ func name_of(what: Dictionary) -> String:
 ## O nome da escala; diante de um corpo, o que ele é.
 func scale_name() -> String:
 	var u: float = camera.level
-	if Scale.rung(u) == 1 and model.at_home() and not model.on_home_body():
+	if Scale.rung(u) == 1 and model.at_home() and not model.on_home_body() and not host.has_character():
 		return Hud.Text.KINDS.get(model.body(model.body_id).kind, "Planeta")
 	return Scale.title(u)
 

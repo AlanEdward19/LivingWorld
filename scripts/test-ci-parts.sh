@@ -86,6 +86,9 @@ ok "suíte que não existe reprova" "$(rc bash scripts/ci-scope.sh workflow_disp
 CI=.github/workflows/ci.yml
 ok "toda suíte da matriz da noite pode ser pedida" "$(suites workflow_dispatch tudo | tr ',' '\n' | grep -vxE '|century|reference' | sort)" "$(grep -oE 'suite: *[^,} ]+' $CI | sed 's/.*: *//' | sort -u)"
 ok "a noite roda cada suíte sem consultar a lista" "$(grep 'needs.scope.outputs.suites' $CI | grep -v "',mind-century,'" | grep -vc "github.event_name == 'schedule' ||")" 0
+century_parts="$(sed -n '/^  century-parts:/,/^  [a-z]/p' $CI | sed -n 's/^ *part: \[\(.*\)\]/\1/p' | tr -d ' ')"
+ok "o século em partes: a prova da união pede todas elas" "$(sed -n 's/.*test-parts.py union \([0-9]*\) parts.*/\1/p' $CI)" "${century_parts##*,}"
+ok "e cada parte roda a sua" "$(grep -cE 'LW_CENTURY_PART: \$\{\{ matrix.part \}\}/\$\{\{ strategy.job-total \}\}' $CI)$(grep -c 'LW_CENTURY_PART:+--part' scripts/verify.sh)" 11
 ok "o século da mente se pede pelo nome" "$(suites workflow_dispatch mind-century,heavy)" ",mind-century,heavy,"
 ok "e só pelo nome: nem a noite, nem tudo, nem pesadas" "$(for a in 'schedule' 'workflow_dispatch tudo' 'workflow_dispatch pesadas'; do suites $a; done | grep -c mind-century)" 0
 asks() { printf '%s\n' "$@" | bash scripts/ci-scope.sh pull_request 2>&1 >/dev/null | grep -c '^::warning title=mind-century::'; }

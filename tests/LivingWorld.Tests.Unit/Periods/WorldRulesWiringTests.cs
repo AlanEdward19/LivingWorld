@@ -36,6 +36,8 @@ public class WorldRulesWiringTests
         var json = Load(root);
         var created = ScenarioRunner.Create(1, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default).World; // #167: o JSON não traz os blocos Wildlife e Granary
+        Assert.Null(created.PlayerRules); // #1383: a vila de código é o sensor dos hashes e fica sem a regra do corpo; o mundo de cenário nasce com ela, e só com ela a mais
+        created.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(created.PlayerRules));
 
         var rules = typeof(WorldState).GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => (p.Name.EndsWith("Rules") || p.Name.EndsWith("Catalog")) && !DeclaredByScenarioOrState.Contains(p.Name))

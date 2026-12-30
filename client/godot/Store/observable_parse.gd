@@ -104,6 +104,7 @@ static func observable(raw: Variant) -> Dictionary:
 			"pose": _s(held, "pose", "") if held.get("pose") != null else ""} if held is Dictionary else {},
 		"outfit": raw.get("outfit") if raw.get("outfit") is Dictionary else null, # #316: a roupa vestida {kind, name, color?, dirt, condition, outer?} (#361: `outer` = o agasalho por cima, mesma forma; o dicionário vai inteiro; omitida sem o catálogo de roupa)
 		"blur": raw.get("blur") == true, # #1163: corre rápido demais para o olho comum
+		"run": raw.run if raw.get("run") is String else "", # #1361: a aparência da corrida dele (`Presentation.runs`)
 		"thrown": LoosePath.parse(raw.get("thrown")), # #1192: o trajeto de quem um impacto move ({} de pé)
 		"body": raw.get("body") if raw.get("body") is Dictionary else null, # #322/#320: o corpo como o motor o tem {state, label, pose, with} (vomitando na rua, caído, acudindo; omitido fora disso)
 	}

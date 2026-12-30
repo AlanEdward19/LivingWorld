@@ -9,6 +9,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
 
+const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
+
 const SHADER := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled, ambient_light_disabled;
@@ -59,7 +61,7 @@ vec3 land_at(vec2 p) {
 	float far = smoothstep(0.0, 16.0, off);
 	vec3 base = mix(edge.rgb, average, far);
 	float dry = mix(edge.a, 1.0, far);
-	float n = vnoise(p * 0.09) * 0.6 + vnoise(p * 0.37 + 17.0) * 0.4;
+	float n = textureLod(cloud_noise, p * 0.022, 0.0).r * 0.6 + textureLod(cloud_noise, p * 0.09 + 0.37, 0.0).r * 0.4; // a conta de `terrain_surface.WIDE_NOISE`
 	base *= 1.0 + (n - 0.5) * 0.3 * dry;
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * dry);
 	vec3 soil = mix(base, muted(base * tint_scale + tint_offset), dry);
@@ -102,7 +104,7 @@ void fragment() {
 			col += vec3(0.85, 0.9, 1.0) * point * step(0.965, pick) * (0.3 + 0.7 * hash(id + 11.0)) * stars * clear_sky * smoothstep(0.02, 0.2, up);
 		}
 		float disc = mix(smoothstep(0.99935, 0.9997, toward), smoothstep(0.99955, 0.9997, toward) * (0.75 + 0.25 * vnoise(dir.xz * 160.0)), moon);
-		col = mix(col, mix(vec3(1.6, 1.45, 1.15), vec3(0.85, 0.88, 0.95), moon), disc * clear_sky);
+		col = mix(col, mix(vec3(5.0, 4.3, 3.1), vec3(1.15, 1.18, 1.25), moon), disc * clear_sky);
 		vec2 sheet = dir.xz / (up + 0.12);
 		float puff = textureLod(cloud_noise, sheet * 0.09 + drift, 0.0).r * 0.68 + textureLod(cloud_noise, sheet * 0.31 + drift * 1.7, 0.0).r * 0.32;
 		float body = smoothstep(1.0 - cover, 1.0 - cover + 0.26, puff + 0.18 * cover);
@@ -120,7 +122,6 @@ void fragment() {
 """
 
 static var _shader: Shader ## compilado uma vez por execução
-static var _noise: ImageTexture
 
 var material: ShaderMaterial
 var map_rect := Rect2(0, 0, 30, 30)
@@ -192,13 +193,6 @@ func set_drift(offset: Vector2) -> void:
 	material.set_shader_parameter("drift", offset)
 
 
-## O ruído das nuvens: 128×128, repete sem emenda, sempre o mesmo (semente fixa).
+## O ruído das nuvens: 128×128, repete sem emenda, sempre o mesmo (`sky_noise.gd`).
 static func noise_texture() -> ImageTexture:
-	if _noise == null:
-		var source := FastNoiseLite.new()
-		source.seed = 540
-		source.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-		source.frequency = 0.028
-		source.fractal_octaves = 4
-		_noise = ImageTexture.create_from_image(source.get_seamless_image(128, 128))
-	return _noise
+	return SkyNoise.texture()

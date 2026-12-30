@@ -76,7 +76,7 @@ public class ImpactTests
     }
 
     /// <summary>#201: a.Other leva nos braços uma pequena da casa dele, na rua. A casa fica longe dali.</summary>
-    private static Npc InArms(PowerArena a, double weight = 9)
+    internal static Npc InArms(PowerArena a, double weight = 9)
     {
         var world = a.World;
         world.FamilyRules = world.FamilyRules with { SmallChild = LivingWorld.Domain.Population.Family.SmallChildRules.Default };

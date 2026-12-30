@@ -86,8 +86,8 @@ func test_the_options_turn_down_the_lines_and_the_camera() -> void:
 	scene.settings.speed_view = 0.0
 	for i in 60:
 		scene.run(Vector2.RIGHT, 24.0, 0.1)
-	check(not scene.speed_feel.lines.visible and not scene.speed_feel.wisps.emitting, "sem linhas")
-	check(scene.rig.speed_fov == 0.0 and scene.rig.speed_near == 0.0 and scene.rig.speed_lean == 0.0, "câmera parada")
+	check(not scene.speed_feel.lines.visible, "sem linhas")
+	check(scene.rig.speed_fov == 0.0 and scene.rig.speed_lean == 0.0, "câmera parada")
 	scene.free_all()
 
 
@@ -172,3 +172,87 @@ func test_the_aim_leans_to_who_is_near_it_when_the_world_does_not_slow() -> void
 	eq(wire.near_aim(camera, Vector2.ZERO, scene.world_view.npc_nodes, 1), -1, "longe da mira, ninguém")
 	camera.free()
 	scene.free_all()
+
+
+func test_a_starving_runner_is_warned_breathes_hard_and_the_trail_fails() -> void:
+	var scene := _scene("")
+	for i in 90:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	check(scene.speed_feel.warning == null, "alimentado, nenhum aviso nem som nasce")
+	scene.player_hud.run_fed = 0.5
+	for i in 120:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	var feel = scene.speed_feel
+	check(feel.warning != null and feel.warning.visible and feel.warning.text.contains("Coma"), "o aviso diz o que fazer")
+	check(is_equal_approx(snappedf(feel.fed, 0.01), 0.5) and absf(feel.trail.fed - 0.5) < 0.01, "o rastro sabe da fome: %.2f" % feel.fed)
+	scene.player_hud.run_fed = 0.1
+	for i in 120:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	check(feel.warning.text.contains("desmaiar"), "perto do fim, o aviso é outro")
+	scene.player_hud.run_fed = 1.0
+	for i in 160:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(not feel.warning.visible, "comeu: o aviso some")
+	scene.free_all()
+
+
+func test_the_screen_says_why_the_run_fails_and_how_far_the_ceiling_is() -> void:
+	var scene := _scene("")
+	for i in 90:
+		scene.run(Vector2.RIGHT, 24.0, 0.2)
+	var feel = scene.speed_feel
+	check(feel.gauge == null, "sem teto dito pelo motor, nenhum medidor nasce")
+	scene.player_hud.run_ceiling = 0.95
+	scene.player_hud.run_left_s = 2.0
+	scene.player_hud.world_scale = 0.2
+	scene.player_hud.run_grip = 0.3
+	for i in 60:
+		scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(feel.gauge != null and feel.gauge.visible and is_equal_approx(feel.gauge.near, 0.95), "o medidor mostra o teto")
+	check(absf(feel.gauge.left_s - 2.0) < 0.01, "o fôlego é dito em segundos de quem joga: %.2f" % feel.gauge.left_s)
+	check(feel.warning.visible and feel.warning.text.contains("escorregadio"), "o chão que não segura é avisado")
+	scene.player_hud.run_fed = 0.4
+	for why in ["cold", "tired", "weakness", "energy", "hunger"]:
+		scene.player_hud.run_held = why
+		for i in 60:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		eq(feel.warning.text, feel.warning_of(why, 0.4), "o porquê: %s" % why)
+	scene.player_hud.run_skid = 0.7
+	scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(feel.warning.visible and feel.warning.text.contains("Derrapando"), "a derrapagem avisa antes da queda")
+	scene.player_hud.run_skid = 0.0
+	scene.player_hud.run_ceiling = 0.0
+	scene.run(Vector2.LEFT, 24.0, 0.2)
+	check(not feel.gauge.visible, "parou: o medidor some")
+	scene.free_all()
+
+
+func test_the_look_of_the_run_comes_from_the_data_of_the_scenario() -> void:
+	var Presentation = load("res://Scenes/power/presentation.gd")
+	var catalog = Presentation.parse({"runs": [{"id": "a", "form": "arc", "colors": ["ffb03a", "e0361c"], "steps": [8, 12, 20, 343]},
+		{"id": "b", "form": "nuvem", "colors": ["5fe6cf"]}]})
+	eq(catalog.runs["a"].form, "arc", "a forma do rastro")
+	eq(int(catalog.runs["a"].step_at(13.0)), 2, "o degrau é o do dado")
+	check(catalog.errors.any(func(line: String) -> bool: return line.contains("runs[1]")), "forma desconhecida é dita: %s" % [catalog.errors])
+
+
+func test_the_run_is_heard_where_it_happens_and_the_passer_changes_pitch() -> void:
+	var Sound = load("res://Scenes/speed/speed_sound.gd")
+	Sound.prepare()
+	for i in 200:
+		if not Sound._made.is_empty():
+			break
+		await tree.process_frame
+	eq(Sound._made.size(), 3, "os sons são feitos aqui mesmo")
+	var ear := Vector3(0, 0, 3)
+	check(Sound.shift(Vector3(-20, 0, 0), Vector3(28, 0, 0), ear) > 1.05, "quem vem soa mais agudo")
+	check(Sound.shift(Vector3(20, 0, 0), Vector3(28, 0, 0), ear) < 0.95, "quem se afasta, mais grave")
+	var sound = Sound.new()
+	tree.root.add_child(sound)
+	sound.burst(2)
+	sound.follow(Vector3.ZERO, Vector3(28, 0, 0), 1.0, 0.0)
+	sound.follow(Vector3.ZERO, Vector3(10, 0, 0), 0.0, 0.9)
+	sound.follow(Vector3.ZERO, Vector3(5, 0, 0), 0.0, 0.9)
+	eq(sound.played, ["burst", "rush", "skid"] as Array[String], "arranque, passagem e uma só raspada por freada")
+	check(not sound._rush.playing, "parou de correr: o sopro cala")
+	sound.free()

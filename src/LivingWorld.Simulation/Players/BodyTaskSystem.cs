@@ -59,11 +59,12 @@ public sealed class BodyTaskSystem : ISimulationSystem
             return;
         }
 
-        if (parts.Length == 3 && parts[2] is "fa" or "fw" or "fh" && long.TryParse(parts[0], out long bodyId) && long.TryParse(parts[1], out long faintMs))
+        if (parts.Length == 3 && parts[2] is "fa" or "fw" or "fh" or "fs" && long.TryParse(parts[0], out long bodyId) && long.TryParse(parts[1], out long faintMs))
         {
             if (world.FindNpc(new NpcId(bodyId)) is not { IsAlive: true } body) return;
             if (parts[2] == "fa") LivingWorld.Simulation.Objects.Fainting.At(world, ctx, body); // #320: o desmaio sorteado na hora
             else if (parts[2] == "fw") LivingWorld.Simulation.Objects.Fainting.Wake(world, ctx, body, faintMs); // #320: volta a si
+            else if (parts[2] == "fs") LivingWorld.Simulation.Objects.Fainting.Starved(world, ctx, body); // #1361: correu até a fome derrubar
             else LivingWorld.Simulation.Objects.Fainting.Release(world, ctx, body, faintMs); // #320: quem acudiu volta à vida dele
             return;
         }

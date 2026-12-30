@@ -74,6 +74,7 @@ public static class BodyPeril
         long tick = dead.DeathDate!.Value.TotalHours;
         foreach (var id in world.HistoryIndex.ByEntity(dead.Id).Reverse()) // só os dele: a lista do mundo não está na ordem do tempo (#827, o fato do ano)
             if (world.FindFact(id) is { } fact && fact.Tick >= tick && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
+        if (dead.Combat?.Thrown is { By: null }) return Told(dead, WorldEventKind.Death, "|queda")!.Value; // #1361: morreu com o corpo ainda levado pela queda
         if (dead.ThirstNeed.ValueAt(tick) <= 0) return Told(dead, WorldEventKind.Dehydration, "")!.Value;
         if (dead.HungerZeroSinceTick is not null) return Told(dead, WorldEventKind.Starvation, "")!.Value;
         return ("unknown", "morreu");
@@ -113,6 +114,7 @@ public static class BodyPeril
         Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
         Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
         "impacto" => "morreu no impacto",
+        "queda" => "morreu de uma queda",
         "fim-do-mundo" => "morreu no fim do mundo",
         "debilidade" => "morreu de debilidade",
         "convulsoes" => "morreu de convulsões",

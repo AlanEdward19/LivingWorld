@@ -159,6 +159,10 @@ if [ "$world" = sandbox-casal ]; then # como o motor de verdade: pausado ele rec
     echo "$steps" >"$FAKE_LOG.steps"
   case "$steps" in *useverb:Piscina*) echo "useverb: FALHOU Piscina: não há esse uso ao alcance" ;; esac
 fi
+case "$steps" in *praca:*) # como o cliente: diz a cena com o mundo parado e espera quem mede soltá-lo
+  echo "praca: tick=$hours id=7 em_volta=$([ -n "${FAKE_CROWD:-}" ] && wc -l <"$FAKE_LOG.runs" | tr -d ' ' || echo 34)"
+  for _ in $(seq 100); do [ "$(curl -s "$LW_API_URL/fake" | cut -d' ' -f4)" = 1 ] && { echo "$arm horas=$hours" >>"$FAKE_LOG.plaza"; break; }; sleep 0.1; done ;;
+esac
 case "$steps" in *stress:*) echo "stress: npcs=500 fps=100.0 pior_quadro_ms=12.0 montagem_ms=$((engine * 3)).5 (monitor 60)" ;; esac
 echo "perf[x]: $fps worst_ms=12.0 draws=$engine scope=$scope dentro=$inside"
 SHEOF
@@ -169,7 +173,7 @@ g() { git -c user.name=t -c user.email=t@t -c commit.gpgsign=false -c core.autoc
 fake_repo() {
   mkdir -p "$1/scripts" "$1/src" "$1/scenarios" "$1/client/godot/Scenes"
   cp scripts/client-stress.sh scripts/find-godot.sh scripts/godot-dev.sh "$1/scripts/"
-  echo 100 >"$1/src/engine.txt"; echo '{}' >"$1/scenarios/a.json"; printf '"perf":\n"praca":\n"casa":\n' >"$1/client/godot/Scenes/dev_steps.gd"
+  echo 100 >"$1/src/engine.txt"; echo '{}' >"$1/scenarios/a.json"; printf '"perf":\n"praca":\n"anda":\n"casa":\n' >"$1/client/godot/Scenes/dev_steps.gd"
   (cd "$1" && g init -q . && g add -A && g commit -qm antes && g tag antes)
 }
 free_ports() { "$PY" -c 'import socket
@@ -193,8 +197,8 @@ wait "$c"; ok "motor igual: a comparação termina" "$?" "0"
 ok "motor diferente: compila a API de cada lado" "$(sort "$T/motor.builds" | tr '\n' ' ')" "100 200 "
 ok "... a base roda na API da ref e o ramo na dele, com o mesmo mundo" "$(runs motor cidade-media)" \
   "3 base motor=100 mundo=cidade-media horas=0 andando=0 outra=0;3 cur motor=200 mundo=cidade-media horas=0 andando=0 outra=0;"
-ok "... na praça, a mesma hora nos dois, e só o mundo medido anda" "$(runs motor grande-metropole)" \
-  "3 base motor=100 mundo=grande-metropole horas=8 andando=1 outra=0;3 cur motor=200 mundo=grande-metropole horas=8 andando=1 outra=0;"
+ok "... na praça, o mundo refeito às 17h e parado quando o cliente entra, em toda rodada" "$(runs motor grande-metropole)" \
+  "3 base motor=100 mundo=grande-metropole horas=8 andando=0 outra=0;3 cur motor=200 mundo=grande-metropole horas=8 andando=0 outra=0;"
 ok "... a saída diz a API de cada braço" "$(sed -n 's/http:[^)]*/URL/g; s/desde [0-9a-f]*/desde REF/; /^API:/p' "$T/motor.out")" \
   "API: o motor mudou desde REF; base = API da ref (URL), atual = API do ramo (URL)"
 ok "... e a mudança do motor aparece na medida" "$(grep -c 'draws 100 -> 200' "$T/motor.out")" "2"
@@ -207,6 +211,12 @@ ok "medidas diferentes: a saída e a linha do registro avisam" "$(grep -c 'ATEN�
 ok "medidas iguais: nada a avisar" "$(grep -c 'ATENÇÃO' "$T/motor.out")" "0"
 ok "ramo sem a main da #794 contra uma ref com ela: avisa" "$(measure_note "$T/cliente/client/godot" "$T/motor/client/godot" | cut -d'(' -f1)" "ATENÇÃO: o ramo ainda mede pelo delta do motor "
 ok "nenhum worktree fica para trás" "$(cd "$T/motor" && git worktree list | grep -c .)" "1"
+# #1320: a mesma pessoa no mesmo tick em toda rodada: o mundo só anda depois da linha da cena, e a rodada com outra cena não conta.
+ok "praça: o mundo anda depois da escolha, nos dois braços" "$(sort "$T/motor.plaza" | uniq -c | sed 's/^ *//' | tr '\n' ';')" "3 base horas=8;3 cur horas=8;"
+ok "... a cena fica no log de cada rodada" "$(grep -c '^praca: tick=8 id=7 em_volta=34$' "$T/motor.out")" "6"
+fake_repo "$T/multidao"; (cd "$T/multidao" && echo 200 >src/engine.txt && g commit -qam motor); FAKE_CROWD=1 compare_fake multidao praca; ok "praça com outra gente a cada rodada: sem pares, inconclusivo" "$?" "4"
+ok "... e diz qual era a cena" "$(grep -c 'rodada FALHOU.*outra cena: .praca: tick=8' "$T/multidao.out")" "4"
+ok "praça sem a linha da cena não vale" "$(round_problem praca 'perf[x]: avg_fps=100.0' '')" "a praça não disse a cena (falta o passo \`praca\`)"
 # #828: a casa de ponta a ponta. Depois da praça (que deixa o seu mundo aberto), nas duas APIs, com o mundo solto a 0.01 tick/s e novo a cada rodada.
 fake_repo "$T/casa"; (cd "$T/casa" && echo 200 >src/engine.txt && g commit -qam motor)
 compare_fake casa stress,praca,house; ok "casa: a comparação termina" "$?" "0"
@@ -227,8 +237,8 @@ rm "$T/casa.house"; LW_STRESS_HOUSE_STEPS="casa;useverb:Piscina|Nadar;perf:5" co
 ok "... e o perf espera o corpo começar o uso" "$(cat "$T/casa.steps")" "casa;useverb:Piscina|Nadar;usestart:60;perf:5"
 ok "... com o mundo no tempo de quem joga, para o corpo poder ir" "$(cut -d' ' -f4 "$T/casa.house" | sort -u)" "tps=20"
 # uma ref de antes da #828 (sem o passo `casa`): mede só o ramo e o piso, e avisa
-(cd "$T/casa" && g checkout -q antes && printf '"perf":\n"praca":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam velha && g tag -f antes >/dev/null &&
-  printf '"perf":\n"praca":\n"casa":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam nova)
+(cd "$T/casa" && g checkout -q antes && printf '"perf":\n"praca":\n"anda":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam velha && g tag -f antes >/dev/null &&
+  printf '"perf":\n"praca":\n"anda":\n"casa":\n' >client/godot/Scenes/dev_steps.gd && g commit -qam nova)
 rm "$T/casa.house"; compare_fake casa house; ok "ref sem o passo da casa: a comparação termina" "$?" "0"
 ok "... só o ramo entra na casa" "$(cut -d' ' -f1 "$T/casa.house" | sort | uniq -c | sed 's/^ *//')" "3 cur"
 ok "... e a saída avisa" "$(grep -c '^== casa do sandbox por dentro (#828): a ref não tem o cenário' "$T/casa.out")" "1"

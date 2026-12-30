@@ -3,6 +3,8 @@ extends Node
 ## mundo: o único que escreve no servidor são os comandos explícitos (relógio do admin, conversa, jogador).
 ## Módulos: Session (escopos), Selection (clique e dica), Inspector (ficha), WindowRouter (janelas que convivem),
 ## FollowDirector (seguir), AppUi (montagem da interface), WorldView (um renderizador por tipo).
+const PersonFigure := preload("res://Scenes/people/person_figure.gd")
+const SceneLooks := preload("res://Scenes/render/scene_looks.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
 const Soundscape := preload("res://Scenes/soundscape.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
@@ -87,6 +89,7 @@ var player_hud
 var ghost ## #783: o fantasma que o corpo do jogador vê
 var feedback ## #232: sons, poeira e números do retorno de ação
 var creator ## AD-197q: criador de personagem pelo motor
+var looks := SceneLooks.new() ## #1320: os efeitos do mundo que dependem da vista
 var spectating := false ## #63 (Fase 25 task 6): só assistir: nenhuma superfície de escrita no mundo (nada vai a /players/*)
 var observer_menu ## #1190: Scenes/observer_menu.gd, o ☰ da barra
 var spectator_banner: Label
@@ -119,6 +122,7 @@ var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando m
 var weather_label: Label ## AD-180: indicador do tempo do dia
 var last_weather: Dictionary = {} ## #533: o último tempo do motor sob a câmera (o texto da barra junta com a estação)
 var loading: Control
+var warm: Variant ## #1188: o aquecimento dos desenhos; o mundo só abre com o das pessoas pronto
 var tooltip: PanelContainer
 var tooltip_label: Label
 var hover_text := ""
@@ -173,6 +177,8 @@ var _starts := 0
 
 func _ready() -> void:
 	entry_t0 = Time.get_ticks_msec()
+	PersonFigure.body_material() # #1188: as pinturas das pessoas sobem com as do mundo
+	add_child(looks)
 	var real := HttpTransport.new()
 	add_child(real)
 	var mine := _starts + 1
@@ -438,6 +444,7 @@ func note_home_food(sheet: Dictionary) -> void:
 		stage.interior_view.set_food(sheet.career.get("food"), CareerPanel.all_notices(sheet.career), world_ms) # #298: o lixo de quem da casa jogou comida fora também
 
 
+const COMPACT_TOASTS_TOP := -150.0 ## os avisos discretos do jogo, acima do rodapé
 var speed_feel = null ## #1164: nasce quando o corpo do jogador passa da corrida comum
 
 
@@ -520,6 +527,7 @@ func _update_air(delta: float) -> void:
 		open_house = world_view.house_box_at(rig.camera.global_position)
 	mist.shelter(open_house)
 	mist.step(delta)
+	looks.step(self, delta, mist.level, now) # #1320
 	world_view.buildings.blow(WeatherLook.wind_push(now))
 	world_view.buildings.set_smoke_light(day_cycle.daylight())
 
@@ -531,6 +539,7 @@ func _update_house_lights() -> void:
 	var occupied: bool = stage.active and (view.immersive or not view.occupant_nodes.is_empty())
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
 	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
+	view.shine_windows(day_cycle.air) # #1320: o sol que entra pela janela
 	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 
@@ -685,6 +694,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 
 func _exit_tree() -> void:
+	SpeedFeel.detach(self) # #1361: a escala do mundo e o som abafado de quem corria não vão para o próximo mundo
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
 		cosmos.shutdown()
@@ -849,16 +859,30 @@ func _load_names() -> void:
 ## Linha do tempo e atalho N: câmera no lugar do evento e ficha aberta.
 func goto_event(id: int) -> void:
 	director.goto_event(id)
+	_leave_space_for(id)
+
+
+## #1376: com a vista do espaço na frente, a câmera do mapa está coberta: quem desce até o acontecimento é ela.
+func _leave_space_for(id: int) -> void:
+	if cosmos == null or not cosmos.active():
+		return
+	var event: Dictionary = registry.events.get(id, {})
+	if bool(event.get("has_cell", false)):
+		cosmos.visit(Grid.to_world(event.cell))
+	elif not event.is_empty():
+		cosmos.view.hud.say("Este acontecimento não tem um lugar no mapa.")
 
 
 func next_event() -> void:
-	director.next_event()
+	_leave_space_for(director.next_event())
 
 
 func toggle_watch() -> void:
 	director.set_watching(not director.watching)
 	timeline.set_watching(director.watching)
 	timeline.visible = true
+	if director.watching and cosmos != null and cosmos.active():
+		cosmos.view.go_home() # #1376: o que se assiste está no mapa
 
 
 ## Design de uma invenção (`/designs/{id}`), lido uma vez: o recipiente na mão e a peça no chão ganham forma e cor.
@@ -986,6 +1010,8 @@ func inspect(entity: Dictionary) -> void:
 func follow(entity: Dictionary) -> void:
 	if not entity.is_empty():
 		director.follow(entity)
+		if cosmos != null and cosmos.active():
+			cosmos.view.go_home() # #1376: quem se segue está no mapa
 		if player_hud != null:
 			player_hud.collapse_notice() # #633: seguir alguém muda a cena: o aviso de "Sem personagem" recolhe
 
@@ -1035,6 +1061,8 @@ func point_of(entity: Dictionary) -> Vector3:
 func focus_point(point: Vector3) -> void:
 	if point != Vector3.INF:
 		rig.focus(point)
+		if cosmos != null:
+			cosmos.visit(point) # #1376
 
 
 func _highlight(id: int) -> void:
@@ -2138,11 +2166,11 @@ func set_player_mode(on: bool) -> void:
 		player_hud.offset_right = -316
 		player_hud.offset_top = 60
 	toasts.compact = on
-	if on:
+	if on: # #1361: o medidor da corrida (`speed_gauge.gd`) fica logo acima deles
 		toasts.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		toasts.offset_left = -260
 		toasts.offset_right = 260
-		toasts.offset_top = -150
+		toasts.offset_top = COMPACT_TOASTS_TOP
 		toasts.offset_bottom = -62 # #246: acima das duas linhas de teclas (antes -40: o aviso sentava em cima delas)
 	else:
 		toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)

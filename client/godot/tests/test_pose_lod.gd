@@ -87,6 +87,67 @@ func test_near_people_pose_every_frame_far_ones_within_budget_and_none_behind_th
 	_done(renderer)
 
 
+## #1188: acima de 125 FPS os de perto se revezam: cada um posa mais de 60 vezes por segundo, nunca todos no mesmo quadro, e o tempo da pose é
+## o mesmo. O corpo do jogador e o selecionado posam em todo quadro.
+func test_above_125_fps_near_people_take_turns_and_lose_no_time() -> void:
+	eq([30.0, 60.0, 120.0, 160.0, 280.0].map(func(fps): return PoseLod.skip_for(1.0 / fps)), [1, 1, 1, 2, 3], "de quantos em quantos quadros")
+	_view()
+	var spots: Array = []
+	for i in 8:
+		spots.append(Vector3(-2.0 + i * 0.5, 0, -5))
+	var renderer := _crowd(spots)
+	renderer._beat = 1.0 / 160.0
+	renderer.nodes[1].driven = true
+	renderer.selected = 2
+	var posed := {}
+	var began := {}
+	for id in renderer.nodes:
+		began[id] = renderer.nodes[id]._clock
+	var most := 0
+	for frame in 160:
+		var before := {}
+		for id in renderer.nodes:
+			before[id] = renderer.nodes[id]._clock
+		renderer.advance(1.0 / 160.0, Vector3.ZERO, 200.0, false, false)
+		most = maxi(most, renderer.full_posed)
+		for id in renderer.nodes:
+			posed[id] = int(posed.get(id, 0)) + int(renderer.nodes[id]._clock > before[id])
+	eq([posed[1], posed[2]], [160, 160], "o jogador e o selecionado: todo quadro")
+	for id in range(3, 9):
+		check(posed[id] >= 79, "%d: %d poses em 1 s" % [id, posed[id]])
+		check(absf(renderer.nodes[id]._clock - began[id] - 1.0) < 0.02, "%d: o tempo não se perde (%.3f s)" % [id, renderer.nodes[id]._clock - began[id]])
+	check(most <= 5, "os dois de sempre e metade dos outros por quadro; veio %d" % most)
+	_done(renderer)
+
+
+## #1188: acima de 60 FPS a fila de quem não está perto se divide pelos quadros: ninguém fica para trás e nenhum quadro leva a multidão inteira.
+func test_above_60_fps_the_far_queue_is_spread_and_nobody_starves() -> void:
+	eq([30.0, 60.0, 120.0, 240.0, 1000.0].map(func(fps): return PoseLod.spread_for(1.0 / fps)), [1, 1, 2, 4, 6], "por quantos quadros")
+	_view()
+	var renderer := _crowd(_plaza())
+	renderer._beat = 1.0 / 240.0
+	var last := {}
+	var longest := 0
+	var most := 0
+	for frame in 240:
+		var before := {}
+		for id in range(4, 124):
+			before[id] = renderer.nodes[id]._clock
+		renderer.advance(1.0 / 240.0, Vector3.ZERO, 200.0, false, false)
+		if frame >= 40: # a fila já assentou
+			most = maxi(most, renderer.lod_posed)
+		for id in range(4, 124):
+			if renderer.nodes[id]._clock > before[id]:
+				longest = maxi(longest, frame - int(last.get(id, 0)))
+				last[id] = frame
+	eq(last.size(), 120, "todos posam")
+	for id in last:
+		longest = maxi(longest, 239 - int(last[id]))
+	check(longest <= 24, "ninguém espera mais de 0,1 s (24 quadros); veio %d" % longest)
+	check(most <= 20, "as poses se espalham pelos quadros; veio %d" % most)
+	_done(renderer)
+
+
 func test_person_view_in_a_crowd_keeps_limbs_near_and_far_figure_far() -> void:
 	_view()
 	var spots := _plaza()

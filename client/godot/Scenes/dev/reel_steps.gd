@@ -9,7 +9,7 @@ extends RefCounted
 ##   orbit:<graus>,<s>   gira a câmera em volta do alvo em s segundos (começo e fim suaves)
 ##   dolly:<fator>,<s>   aproxima (< 1) ou afasta (> 1) a câmera em s segundos (isométrica: zoom; 3ª pessoa: braço)
 ##   tilt:<graus>,<s>    inclina o olhar (1ª/3ª pessoa) em s segundos
-##   walk:<tecla>,<s>[,<graus>]  segura a tecla s segundos virando o olhar <graus> no total (curva suave)
+##   walk:<tecla[+tecla]>,<s>[,<graus>]  segura a tecla (ou `Shift+W`) s segundos virando o olhar <graus> no total (curva suave)
 ##   pace:<velocidade>|off  o mundo anda no tempo do VÍDEO: mede o tempo real de um quadro gravado, fixa o quadro em k× o tempo real e
 ##                       pede ao motor o mesmo k (Δ do degrau, k× os ticks); o relógio do cliente divide o ritmo por k (`pace`)
 ##   creatorlook:<semente>  o "Tudo aleatório" do criador com sorteio semeado · audit  a aba Auditoria do admin · closeall  fecha janelas
@@ -100,16 +100,20 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 			await _ease(app, float(arg.get_slice(",", 1)), func(step: float): app.rig.pitch = clampf(app.rig.pitch + lift * step, app.rig.pitch_floor(), app.rig.MAX_PITCH))
 		"walk":
 			var parts := arg.split(",")
-			var key := InputEventKey.new()
-			key.keycode = OS.find_keycode_from_string(parts[0])
-			key.physical_keycode = key.keycode
-			key.pressed = true
-			Input.parse_input_event(key)
+			var held: Array = []
+			for one in parts[0].split("+"): # #1361: `walk:Shift+W,3` corre
+				var key := InputEventKey.new()
+				key.keycode = OS.find_keycode_from_string(one)
+				key.physical_keycode = key.keycode
+				key.pressed = true
+				Input.parse_input_event(key)
+				held.push_front(key)
 			var turn := deg_to_rad(float(parts[2])) if parts.size() > 2 else 0.0
 			await _ease(app, float(parts[1]) if parts.size() > 1 else 1.0, func(step: float): app.rig.orbit(turn * step))
-			var release: InputEventKey = key.duplicate()
-			release.pressed = false
-			Input.parse_input_event(release)
+			for key: InputEventKey in held:
+				var release: InputEventKey = key.duplicate()
+				release.pressed = false
+				Input.parse_input_event(release)
 		"pace":
 			await _pace(app, arg)
 		"observerspeed": # #615: `observerspeed:<n>`: o degrau da régua de quem observa, sem o ritmo da gravação (`pace`)

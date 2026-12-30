@@ -66,9 +66,9 @@ public sealed record ScenarioWorldRules(
             {
                 return Result<ScenarioWorldRules>.Fail($"Players: {e.Message}");
             }
-
-            if (WrongPlayers(players, people, ground) is { } wrongPlayers) return Result<ScenarioWorldRules>.Fail(wrongPlayers);
         }
+
+        if (WrongPlayers(WholeBody(players, root["Players"]), people, ground) is { } wrongPlayers) return Result<ScenarioWorldRules>.Fail(wrongPlayers);
 
         // #688 (ADR-0067): o universo do mundo; bloco opcional Cosmos, ausente = desligado
         var cosmos = LivingWorld.Simulation.Cosmos.CosmosScenarioBlock.Load(json);
@@ -115,7 +115,7 @@ public sealed record ScenarioWorldRules(
             rules.Over<InventionRules?>(nameof(WorldState.InventionRules), customs.Value.Invention, offBy: "Invention"),
             // AD-160b: cérebro ligado por padrão, como o cenário de código
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
-            rules.Over(nameof(WorldState.PlayerRules), players),
+            rules.Ready(nameof(WorldState.PlayerRules)) ? rules.Over(nameof(WorldState.PlayerRules), players) : WholeBody(rules.Over(nameof(WorldState.PlayerRules), players), root["Players"], root[ScenarioRules.BlockId] is JsonObject over ? over["Player"] : null), // depois de Rules.Player, que pode trocar ou desligar
             rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
             rules.Over(nameof(WorldState.PresenceRules), presence.Value),
             rules.Over(nameof(WorldState.DearthRules), dearth.Value),
@@ -129,6 +129,14 @@ public sealed record ScenarioWorldRules(
         return rules.Error is { } wrong ? Result<ScenarioWorldRules>.Fail(wrong)
             : WrongPlayers(world.Player, people, ground) is { } wrongPlayer ? Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Player{wrongPlayer["Players".Length..]}")
             : Result<ScenarioWorldRules>.Ok(world);
+    }
+
+    /// <summary>#1383: a regra completa do corpo vale em todo mundo novo. Escrever <c>"Impact": null</c> (ou <c>"Fast": null</c>) a desliga; dos <paramref name="blocks"/>, do
+    /// mais fraco ao mais forte, vale o último que traz o campo.</summary>
+    private static PlayerRules WholeBody(PlayerRules? own, params JsonNode?[] blocks)
+    {
+        bool On(string field) => blocks.OfType<JsonObject>().SelectMany(b => b).LastOrDefault(p => p.Key.Equals(field, StringComparison.OrdinalIgnoreCase)) is not { Key: not null, Value: null };
+        return PlayerRules.ForNewWorld(own, On(nameof(PlayerRules.Impact)), On(nameof(PlayerRules.Fast)));
     }
 
     /// <summary>O que o bloco <c>Players</c> (ou <c>Rules.Player</c>) não pode dizer, com o caminho a partir de <c>Players</c>.</summary>

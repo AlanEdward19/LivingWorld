@@ -263,7 +263,8 @@ jobs:
           - { suite: unit-scenarios, timeout: 60, part: 6, of: 7 }
           - { suite: unit-scenarios, timeout: 60, part: 7, of: 7 }
           - { suite: chemistry, timeout: 90 }
-          - { suite: longrunning, timeout: 60 }
+          - { suite: longrunning, timeout: 60, part: 1, of: 2 }
+          - { suite: longrunning, timeout: 60, part: 2, of: 2 }
           - { suite: well-century, timeout: 60 }
           - { suite: unit, timeout: 60 }
           - { suite: integration, timeout: 60 }
@@ -273,7 +274,7 @@ jobs:
           - { suite: heavy-timing, timeout: 60 }
           - { suite: report, timeout: 60 }
     env:
-      LW_SCENARIOS_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
+      LW_SUITE_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
       ASKED: ${{ github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, format(',{0},', matrix.suite)) }}
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
@@ -288,6 +289,9 @@ jobs:
           dotnet-version: 10.0.x
       - if: env.ASKED == 'true'
         run: bash scripts/verify.sh --nightly --only ${{ matrix.suite }}
+      - name: Os pesos medidos nesta parte (tests/weights/)
+        if: always() && env.ASKED == 'true' && matrix.part
+        run: python3 scripts/test-parts.py weigh "$RUNNER_TEMP/pesos.tsv" nightly-out/trx && cat "$RUNNER_TEMP/pesos.tsv"
       - name: Guarda o log e o .trx (duração de cada teste)
         if: always() && env.ASKED == 'true'
         uses: actions/upload-artifact@v7
@@ -298,18 +302,19 @@ jobs:
           retention-days: 14
 
   century-seeds:
-    # O século (20 seeds × 100 anos, ADR-0044) não cabia num runner: cada um simula 5 seeds e grava as corridas (AD-371).
+    # O século (20 seeds × 100 anos, ADR-0044) não cabia num runner: cada um simula 2 ou 3 seeds e grava as corridas (AD-371); #1393: e a sua
+    # parte dos mundos de cada época do catálogo.
     needs: scope
     if: github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, ',century,')
-    name: nightly (century seeds ${{ matrix.shard }}/4)
+    name: nightly (century seeds ${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
     env:
-      LW_CENTURY_SHARD: ${{ matrix.shard }}/4
+      LW_CENTURY_SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
       LW_CENTURY_DIR: ${{ github.workspace }}/century-runs
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
@@ -334,14 +339,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  century:
-    # Lê as 20 corridas dos shards e roda os testes `Category=Century` sobre elas (a seed 1 é conferida contra uma corrida isolada).
+  century-parts:
+    # Lê as 20 corridas dos shards e roda os testes `Category=Century` sobre elas (a seed 1 é conferida contra uma corrida isolada). Num
+    # runner só passava de 30 min desde a #1346: cada um roda uma parte, dividida pelo tempo de cada classe (tests/weights/longrunning.tsv).
     needs: [scope, century-seeds]
     if: github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, ',century,')
-    name: nightly (century)
+    name: nightly (century ${{ matrix.part }}/${{ strategy.job-total }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
     env:
+      LW_CENTURY_PART: ${{ matrix.part }}/${{ strategy.job-total }}
       LW_CENTURY_DIR: ${{ github.workspace }}/century-runs
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
@@ -360,10 +371,33 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: nightly-century
+          name: nightly-century-part-${{ matrix.part }}
           path: nightly-out/
           if-no-files-found: ignore
           retention-days: 14
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: century-part-${{ matrix.part }}
+          path: nightly-out/trx/
+          if-no-files-found: ignore
+          retention-days: 3
+
+  century:
+    # O veredito: as partes somam a lista inteira de testes `Category=Century`. Teste que nenhuma parte rodou, parte vermelha ou cortada reprova.
+    needs: [scope, century-parts]
+    if: always() && (github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, ',century,'))
+    name: nightly (century)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: century-part-*
+          path: parts/
+      - run: python3 scripts/test-parts.py union 3 parts/
+      - run: test "${{ needs.century-parts.result }}" = success
 
   reference-seeds:
     # O cenário de referência (20 seeds × 300 anos, #141): ~40 min de CPU por seed, então cada runner simula até 3 e grava as corridas, como o século (AD-371).
@@ -469,7 +503,7 @@ jobs:
   nightly-alert:
     # Noite vermelha (falha ou cancelada por tempo em qualquer job) abre/comenta a issue `nightly-red`; verde fecha a aberta
     # (#521). Fora da main, ou num disparo que não pediu `tudo`, só lê e imprime o que faria: meia noite verde não fecha a issue.
-    needs: [scope, nightly, century-seeds, century, reference-seeds, reference]
+    needs: [scope, nightly, century-seeds, century-parts, century, reference-seeds, reference]
     if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5

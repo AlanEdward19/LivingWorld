@@ -466,6 +466,25 @@ func test_a_load_out_of_sight_takes_no_room() -> void:
 	actor.free()
 
 
+## Com a carga no chão, a pessoa troca para uma peça de vestir nas costas: a peça não ocupa o chão nem deixa lugar guardado andando com ela.
+func test_a_piece_worn_on_the_back_takes_no_room() -> void:
+	var actor := kit_actor()
+	actor.set_action(0, null)
+	actor.set_use_motion("drink")
+	var load: Dictionary = kit._loads()["caixa grande"]
+	_give(actor, load)
+	_run(actor, 30)
+	eq(LoadSpot.taken_by(actor).size(), 2, "a carga no chão")
+	var pack := load.duplicate(true)
+	pack.id = 9104
+	pack.usePoints = [{"name": "wear", "offset": [-0.2, 0.0, 0.0], "facing": 270.0, "pose": "walk"}]
+	_give(actor, pack)
+	_run(actor, 5)
+	check(actor._held != null and actor._held.visible and actor.load_shape.is_empty(), "a peça está nas costas, à vista")
+	eq(LoadSpot.taken_by(actor).size(), 1, "só o corpo")
+	actor.free()
+
+
 func _many(parts: int) -> MeshInstance3D:
 	var list: Array = []
 	for i in parts:

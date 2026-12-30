@@ -6,6 +6,7 @@ extends Node
 
 const Synth := preload("res://Scenes/feedback_synth.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const UseFx := preload("res://Scenes/render/use_fx.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const VOICES := 6
@@ -86,14 +87,10 @@ func _ready() -> void:
 		voice.bus = "SFX"
 		add_child(voice)
 		_voices.append(voice)
-	var puff_mesh := QuadMesh.new()
-	puff_mesh.size = Vector2(0.18, 0.18)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.vertex_color_use_as_albedo = true
-	puff_mesh.material = material
+	var puff_mesh := UseFx._puff(0.24) # #1361: disco macio; a placa lisa aparecia como quadrados atrás de quem corre
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color(1, 1, 1, 0))
 	for i in PUFFS:
 		var puff := CPUParticles3D.new()
 		puff.emitting = false
@@ -108,6 +105,7 @@ func _ready() -> void:
 		puff.initial_velocity_max = 0.9
 		puff.gravity = Vector3(0, -0.6, 0)
 		puff.color = Color(0.72, 0.66, 0.55, 0.55)
+		puff.color_ramp = fade
 		puff.scale_amount_min = 0.5
 		puff.scale_amount_max = 1.1
 		add_child(puff)

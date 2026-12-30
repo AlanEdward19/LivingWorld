@@ -16,16 +16,15 @@ const GROUPS: Array[String] = [BODY, ROOF, WINDOWS, LAMPS]
 static var _arrays: Dictionary = {} ## chave da forma -> [vértices, normais] já sem índice (a mesma forma em mil prédios gera uma vez)
 static var _by_mesh: Dictionary = {} ## malha compartilhada -> as mesmas [vértices, normais]
 const SHARED := "shared_shape" ## meta da malha que vive o jogo inteiro (cache de caixas, poste): pode ser chave
-static var _body_material: StandardMaterial3D
+const Solid := preload("res://Scenes/render/solid_material.gd")
+static var _body_material: ShaderMaterial
 
 
 ## Material único do corpo e do telhado de todos os prédios: a cor vem do vértice (a mesma cor que o material da peça tinha).
-static func body_material() -> StandardMaterial3D:
+## #1320: o alfa do vértice diz o tipo (pedra, tábua, reboco, telha, palha…), que dá o relevo.
+static func body_material() -> ShaderMaterial:
 	if _body_material == null:
-		_body_material = StandardMaterial3D.new()
-		_body_material.vertex_color_use_as_albedo = true
-		_body_material.vertex_color_is_srgb = true
-		_body_material.roughness = 0.9
+		_body_material = Solid.make()
 	return _body_material
 
 
@@ -52,7 +51,7 @@ static func collapse(root: Node3D) -> Dictionary:
 			continue
 		var group := group_of(piece)
 		var material: Material = piece.material_override if piece.material_override != null else piece.mesh.surface_get_material(0)
-		var color := (material as BaseMaterial3D).albedo_color if material is BaseMaterial3D else Color.WHITE
+		var color := Solid.paint_of(material)
 		var into: Dictionary = parts.get(group, {})
 		if into.is_empty():
 			into = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "material": material, "shadow": false}

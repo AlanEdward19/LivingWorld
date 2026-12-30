@@ -1,6 +1,7 @@
 extends "res://tests/test_base.gd"
 
 const DevSteps := preload("res://Scenes/dev_steps.gd")
+const PlazaScene := preload("res://Scenes/dev/plaza_scene.gd")
 const Grid := preload("res://Scenes/grid.gd")
 
 
@@ -42,7 +43,6 @@ func test_the_plaza_scene_opens_on_someone_standing_in_the_square_641() -> void:
 		nodes[id] = Node3D.new()
 		tree.root.add_child(nodes[id])
 		nodes[id].position = Grid.to_world(spots[id])
-	eq(DevSteps.plaza_spot(nodes, 3.0)[0], 1, "o raio sozinho pega o grupo do quintal")
 	var spot := DevSteps.square_spot(nodes, roads, 20.0)
 	eq([spot[0], spot[1], spot[2]], [5, 3, 2], "quem está no largo, com os dois ao ar livre perto dele")
 	for id in [5, 6]:
@@ -55,18 +55,10 @@ func test_the_plaza_scene_opens_on_someone_standing_in_the_square_641() -> void:
 		nodes[id].free()
 
 
-func test_the_square_scene_follows_someone_on_the_street() -> void:
-	# #659: às 18 h quem tinha mais gente em volta estava dentro de casa, e a câmera da praça filmava por dentro do prédio
-	var nodes := {}
-	var tree := Engine.get_main_loop() as SceneTree
-	for spot in [[1, Vector3(0, 0, 0)], [2, Vector3(1, 0, 0)], [3, Vector3(2, 0, 0)], [4, Vector3(5, 0, 0)]]:
-		var node := Node3D.new()
-		tree.root.add_child(node)
-		node.position = spot[1]
-		nodes[spot[0]] = node
-	var house := AABB(Vector3(-1, 0, -1), Vector3(4, 3, 2)) # 1, 2 e 3 em casa; 4 na rua
-	eq(DevSteps.plaza_spot(nodes, 3.5), [3, 4], "sem as casas: quem tem mais gente em volta")
-	eq(DevSteps.plaza_spot(nodes, 3.5, [house]), [4, 2], "com as casas: quem está na rua, e os de dentro ainda contam em volta")
-	eq(DevSteps.plaza_spot(nodes, 3.5, [house, AABB(Vector3(4, 0, -1), Vector3(2, 3, 2))]), [3, 4], "ninguém na rua: volta a valer todo mundo")
-	for node in nodes.values():
-		node.free()
+func test_the_measured_plaza_follows_the_same_person_every_round() -> void:
+	# #1320: a escolha sai das células do motor, não de quem está desenhado; #659: quem está em casa conta em volta, mas não é seguido
+	var cells := {4: Vector2i(5, 0), 3: Vector2i(2, 0), 2: Vector2i(1, 0), 1: Vector2i(0, 0)}
+	eq(PlazaScene.pick(cells, 4.0), [2, 4], "quem tem mais gente em volta; no empate com o 3, o menor id")
+	eq(PlazaScene.pick(cells, 3.0, {1: true, 2: true, 3: true}), [4, 2], "com 1, 2 e 3 em casa: quem está na rua, e os de dentro ainda contam em volta")
+	eq(PlazaScene.pick(cells, 4.0, {1: true, 2: true, 3: true, 4: true}), [2, 4], "ninguém na rua: volta a valer todo mundo")
+	eq(PlazaScene.pick({}, 3.0), [-1, 0], "cidade vazia: ninguém")

@@ -86,7 +86,7 @@ public class MeasureHarness
             world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
         // LW_MEASURE_IMPACT=1 liga Players.Impact e Players.Fast (#1191, #1163): mede os blocos presentes sem ninguém ser empurrado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_IMPACT") == "1")
-            world.UsePlayers(world.Players with { Impact = new LivingWorld.Domain.Population.BodyImpactRules(), Fast = new LivingWorld.Domain.Population.FastBodyRules() });
+            world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(world.Players)); // #1383: a regra de um mundo novo
         // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
         if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
         // LW_MEASURE_FIRE=quieto sorteia todo dia as mesmas causas com chance ínfima: o custo de ter o bloco sem ninguém queimando

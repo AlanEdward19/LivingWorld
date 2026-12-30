@@ -678,6 +678,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 if (leg is { } planned)
                 {
                     npc.SetTravelLeg(planned.To, planned.EndMs);
+                    LivingWorld.Simulation.Players.HighSpeed.Departed(world, ctx, npc); // #1361
                     StepOutFor(world, npc, planned.To); // #371: a caminho de fora do prédio, já fora dele (a passada horária só o tirava na hora cheia)
                 }
                 NpcWakeScheduler.RescheduleAtMs(world, npc, rules, catalog, leg?.EndMs, stage);

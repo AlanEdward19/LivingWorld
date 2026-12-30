@@ -53,6 +53,10 @@ static var world_rate := 0.0
 static var world_share := 1.0
 const AVOID_MPS := 0.7 ## #660: o desvio de lado (AD-197r) não muda mais depressa que isto (m/s de mundo; meio passo de quem anda)
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
+var plain := false ## #1188: fica no boneco (o título, enquanto a placa ainda não preparou as pessoas)
+var skin: PersonSkin ## #1188: a pessoa nova desenhada sobre a pose de sempre (null: o boneco)
+var embodied := false ## o corpo novo está montado (`skin.fig`): só então `skin.waits` tem o que dizer
 var _drawn := false ## #782: já passou um quadro à vista: quem acabou de nascer não tem de onde sumir
 static var world_skips := false ## #782: o tempo pula: quem teria de saltar some e volta no lugar (`skip_veil.gd`), posto pelo NpcRenderer
 static var world_leaps := false ## #782: o tempo pula ou o relógio do mundo saltou neste quadro: só então se olha quem saltaria
@@ -204,6 +208,8 @@ func setup(id: int, p_cell: Vector2i, p_action: int, labels, p_look: Dictionary 
 	_to = position
 	_build()
 	set_action(p_action, labels)
+	if PersonSkin.on and not plain:
+		skin = PersonSkin.put_on(self, false)
 
 
 func _mat(color: Color) -> StandardMaterial3D:
@@ -232,6 +238,8 @@ static func ramp_color(ramp: Array[Color], gene: int) -> Color:
 ## Pele, cabelo, volume do cabelo e porte a partir dos genes; sem genes, não mexe em nada.
 func apply_look(p_look: Dictionary) -> void:
 	look = p_look
+	if skin != null:
+		skin.due = true
 	if look.is_empty() or _skin_mesh == null:
 		return
 	_skin_color = ramp_color(SKIN_RAMP, int(look.skin_tone))
@@ -282,6 +290,8 @@ func apply_outfit(outfit: Variant) -> void:
 	worn = next
 	worn_outer = outer
 	_paint_shirt()
+	if skin != null:
+		skin.due = true
 	if coat_changed:
 		_sync_coat()
 	if _hat != null:
@@ -596,10 +606,11 @@ func _own_bed_boxes() -> Array:
 func _get_ring() -> MeshInstance3D:
 	if _ring == null:
 		_ring = MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.36
-		ring.outer_radius = 0.46
-		_ring.mesh = ring
+		_ring.mesh = _shared_mesh("ring", func(): # uma para todos: são 110 KB, e cada pessoa apontada deixava a sua na placa
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.36
+			ring.outer_radius = 0.46
+			return ring)
 		var ring_material := _mat(Palette.PLAYER_MARK) # #452: fora do teto de saturação da paleta, de propósito
 		ring_material.emission_enabled = true
 		ring_material.emission = Palette.PLAYER_MARK
@@ -799,6 +810,8 @@ func apply_observable(obs: Dictionary, catalog = null) -> void:
 	if spec.is_empty():
 		return
 	_apply_look(before)
+	if skin != null:
+		skin.due = true
 	if power != null: # #692: a forma de poder por cima do que o motor vestiu
 		power.dress()
 	if _first_person: # #538: o chapéu, o rosto e a barba refeitos agora também ficam fora da 1ª pessoa
@@ -923,7 +936,7 @@ func _refresh_held() -> void:
 			_held.mesh = DesignMesh.mesh_of(_held_design)
 			_held.material_override = null
 	if _held != null:
-		_held.visible = wants and near_detail
+		_held.visible = wants and near_detail and not (blurred and held_pose() == DesignMesh.PULL) # a peça puxada não é filha do corpo
 		if _held_design.is_empty():
 			_held.material_override = Props.material(held_color)
 			if load_shape.is_empty():
@@ -1058,7 +1071,7 @@ func _refresh_face() -> void:
 	if wants and expression != _face_expression:
 		if _face != null:
 			_face.free()
-		var iris: Color = _eye_color if _eye_color != null else Color(_style.get("eyes", Look.EYE_COLORS[0]))
+		var iris: Color = _eye_color if _eye_color != null else Look.eyes_for(npc_id, _skin_color, _hair_base)
 		_face = Props.face(_head, expression, iris, _hair_mesh.material_override.albedo_color.darkened(0.15), String(spec.get("stage", "adult")), _skin_mesh.material_override,
 			float(spec.get("age", 30)))
 		_face_expression = expression
@@ -1123,8 +1136,11 @@ func set_far(value: bool) -> void:
 	_pose_due = true
 	_refresh_thought()
 	_sync_rig()
-	for limb in _arms + _legs:
-		limb.visible = not value
+	for arm in _arms:
+		arm.visible = not value
+	_show_parts()
+	if skin != null:
+		skin.step_back(value)
 	for part in _shadow_parts:
 		part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if value else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_shade_head()
@@ -1132,6 +1148,8 @@ func set_far(value: bool) -> void:
 		_sync_coat() # #361: longe a casca some e o tronco veste a cor do agasalho
 	if value:
 		_reset_pose()
+	elif skin != null: # #1188: as peças do boneco voltaram a se desenhar: some com elas já, sem esperar a pose
+		skin.sync()
 
 
 ## Bolha de longe: esconde corpo e pernas e mostra uma esfera na cor da camisa (nada de animar nem sombrear).
@@ -1140,11 +1158,11 @@ func set_bubble(value: bool) -> void:
 		return
 	bubble = value
 	_pose_due = true
+	if skin != null:
+		skin.step_back(value or far_lod) # quem já era a figura de longe continua sendo
 	_refresh_thought()
 	_sync_rig()
-	_body.visible = not value
-	for leg in _legs:
-		leg.visible = not value
+	_show_parts()
 	if value:
 		if _bubble_node == null:
 			_bubble_node = MeshInstance3D.new()
@@ -1160,10 +1178,12 @@ func set_bubble(value: bool) -> void:
 			_bubble_node.position.y = 0.4
 			_bubble_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(_bubble_node)
-		_bubble_node.visible = true
+		_bubble_node.visible = not blurred
 		_reset_pose()
 	elif _bubble_node != null:
 		_bubble_node.visible = false
+	if skin != null and not value: # #1188: como em `set_far`: some com as peças do boneco já
+		skin.sync()
 
 
 ## #232: fase, peso e corrida da passada do rig ([] sem rig, ou no ar: quem voa não pisa): o tempo dos passos do corpo do jogador.
@@ -1564,9 +1584,26 @@ var blurred := false:
 		if blurred == value:
 			return
 		blurred = value
-		_body.visible = not value
-		for leg in _legs:
-			leg.visible = not value and not far_lod
+		_show_parts()
+		if _held != null:
+			_refresh_held()
+		if skin != null: # #1188
+			skin.sync()
+
+
+## O que se desenha dele, num lugar só: a troca de vista não traz de volta quem corre borrado.
+func _show_parts() -> void:
+	_body.visible = not (blurred or bubble)
+	if blurred and _rig != null:
+		_rig._pelvis.visible = false # a pose seguinte o devolve
+	for leg in _legs:
+		leg.visible = not (blurred or bubble or far_lod)
+	if _bubble_node != null:
+		_bubble_node.visible = bubble and not blurred
+
+
+## #1188: some a partir desta distância (0 = nunca): a do corpo caído no chão.
+var seen_u := 0.0
 
 
 ## O trajeto acabou: o corpo fica onde o motor o deixou; só anda se o lugar dele é outro (a célula mudou enquanto ele caía).
@@ -2150,6 +2187,8 @@ func animate(dt: float) -> void:
 	if frozen:
 		if _pose_due and not far_lod and not bubble:
 			_pose_still()
+		elif skin != null and not far_lod and not bubble: # #1188: em pausa a câmera anda e a malha segue o tamanho na tela
+			skin.check()
 		return
 	_clock += dt
 	if not far_lod and not bubble:
@@ -2212,6 +2251,8 @@ func tick(dt: float, near: bool, due: bool) -> bool:
 	return rests
 
 
+var sprints := false ## #1188: corre mais que gente e é dos maiores na tela: posa em todo quadro (quem decide é o NpcRenderer)
+var ran: Array = [] ## a medida disso: [quadro, onde estava, tick, m/s de mundo]
 var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose refeita: o LOD por tela sabe quem está atrasado
 
 
@@ -2259,6 +2300,29 @@ func _bounce(wave: float, height: float) -> float:
 
 ## #912: só apresentação. Quem está à toa ou andando, sem nada a que se virar, levanta os olhos para a rachadura, de tempos em tempos e cada um na sua hora (mais, quanto mais aberta);
 ## parado, vira-se para ela, e um em cada quatro aponta.
+var gaze_at := Vector3.INF ## #1320: o ponto que os olhos acompanham (`render/gaze.gd`); INF = ninguém
+var _gaze := Vector2.ZERO ## a volta (x) e a inclinação (y) da cabeça agora
+const NECK := Vector2(1.0, 0.35)
+
+
+## #1320: a cabeça acompanha `gaze_at` por cima da pose parada ou da caminhada, dentro do que o pescoço alcança.
+func _look_to(effective: String, dt: float) -> void:
+	var want := Vector2.ZERO
+	if gaze_at != Vector3.INF and effective in ["idle", "walk"] and not guarding and combat_reaction == "" and _clock >= _strike_until:
+		var to := gaze_at - position - Vector3(0, 0.95 * scale.y, 0)
+		var flat := Vector2(to.x, to.z).length()
+		var turn := angle_difference(rotation.y, atan2(to.x, to.z))
+		if flat > 0.15 and absf(turn) < 2.0:
+			want = Vector2(clampf(turn, -NECK.x, NECK.x), clampf(-atan2(to.y, flat), -NECK.y, NECK.y))
+	elif _gaze == Vector2.ZERO:
+		return
+	_gaze = _gaze.lerp(want, 1.0 - exp(-5.0 * maxf(dt, 0.0)))
+	if want == Vector2.ZERO and _gaze.length_squared() < 0.0001:
+		_gaze = Vector2.ZERO
+	_head.rotation.y += _gaze.x
+	_head.rotation.x += _gaze.y
+
+
 func _watch_sky(effective: String, dt: float) -> void:
 	if sky_omen.w < 0.02 or not effective in ["idle", "walk"] or not base_pose() in ["idle", "walk"] or is_self or driven:
 		return
@@ -2675,6 +2739,8 @@ func _animate(dt: float) -> void:
 			if _hat != null:
 				_hat.visible = _wears_hat()
 			_fit_hair()
+			if skin != null: # #1188
+				skin.due = true
 	_reset_pose()
 	var own := UseMotion.drawn_here(key) # #315: o uso da casa desenha o corpo inteiro por cima da respiração parada
 	_use_w = BodyPose.approach(_use_w, 1.0 if own else 0.0, UseMotion.BLEND_RATE, maxf(dt, 0.0))
@@ -2758,6 +2824,7 @@ func _animate(dt: float) -> void:
 		_rig.step_x = 0.0
 	if not UseMotion.lying(effective):
 		_apply_posture(effective)
+		_look_to(effective, dt)
 		_watch_sky(effective, dt)
 	var breath := 0.0 if breathless else sin(_clock * 1.7 + float(npc_id))
 	_torso.scale *= Vector3(1.0 + 0.008 * breath, 1.0 + 0.014 * breath, 1.0 + 0.012 * breath) # respiração
@@ -2838,5 +2905,7 @@ func _animate(dt: float) -> void:
 		loose.draw()
 	if rig_on and (sway != Vector3.ZERO or power != null): # (o corpo solto já o faz)
 		_rig.settle_held(self)
+	if skin != null: # #1188
+		skin.follow()
 	if _ring != null and (_selected or _hovered):
 		_ring.rotation.y = _clock * 1.5
