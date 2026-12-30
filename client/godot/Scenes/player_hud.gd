@@ -2357,6 +2357,19 @@ var _tap_at := -1_000_000
 const DOUBLE_TAP_MS := 260
 
 
+var in_arms := {} ## #1361: quem leva este corpo nos braços (`by`, `name`, `asked`), como o motor disse na pose; vazio = ninguém
+
+
+## Nos braços de alguém, andar é pedir para descer: o motor diz se já pediu, e quem joga lê por que ainda não anda.
+func _note_arms(told: Variant) -> void:
+	var now: Dictionary = told if told is Dictionary else {}
+	if now.get("asked") == true and in_arms.get("asked") != true:
+		warning.emit("Você pediu para descer. %s ainda não soltou você." % now.name)
+	elif now.is_empty() and in_arms.get("asked") == true:
+		warning.emit("Você desceu dos braços de %s." % in_arms.name)
+	in_arms = now
+
+
 ## A posição fina do motor manda: a previsão volta para ela (o motor sabe da parede, da porta e de quem está no caminho).
 func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	if pose.get("atMs") != null:
@@ -2365,6 +2378,7 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 	_note_busy(pose)
 	if frame != null:
 		frame.set_queue(pose.get("queue", [])) # #255: a fila de ações do corpo, como o motor guarda
+	_note_arms(pose.get("inArms"))
 	building_id = int(pose.buildingId) if pose.get("buildingId") != null else -1
 	floor_level = int(pose.get("floor", 0))
 	placed.emit(building_id, int(pose.get("floor", 0)))

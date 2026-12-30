@@ -267,7 +267,7 @@ public static class HomeHaulTrip
 
     private static void Hold(WorldState world, TickContext ctx, Npc npc, BodyTask task)
     {
-        npc.SetBodyTask(task with { Cmps = null });
+        npc.SetBodyTask(task with { Cmps = null, Boom = null });
         long foot = CellMs(world, npc, task);
         ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + (task.Action == WalkAction ? HighSpeed.FirstHopMs(world, npc, foot) : foot), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
     }
@@ -296,7 +296,7 @@ public static class HomeHaulTrip
         Ride(world, ctx, npc, partner, task, now);
         if (!arrived)
         {
-            npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs), Cmps = hopped.Cmps }); // a tarefa vale enquanto anda
+            npc.SetBodyTask(task with { LastMs = now, UntilMs = Math.Max(task.UntilMs, now + MinuteMs), Cmps = hopped.Cmps, Boom = hopped.Cmps is null ? null : npc.BodyTask?.Boom }); // a tarefa vale enquanto anda
             ctx.ScheduleEventAtMs(now + hopped.NextMs, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|{EventKind}");
             return;
         }

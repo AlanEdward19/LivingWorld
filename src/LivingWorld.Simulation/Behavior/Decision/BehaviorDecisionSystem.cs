@@ -618,7 +618,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 npc.SetTravelPurpose(travelPurpose);
             if (departing && travelPurpose == ActionType.Idle && fine && OutdoorsRulesFor(world, npc) is not null) StoppedOutdoors(world, npc, now, ctx); // #594: a parada na rua acabou ali
             if (departing && IsOutingPurpose(world, travelPurpose)) PinCompanyTarget(world, npc, now); // AD-186: o destino vale a ida toda
-            if (npc.Arms is not null && (departing || npc.CurrentAction != ActionType.Travel)) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, npc); // #201: a saída que não aconteceu
+            if (npc.Arms is not null && (departing || npc.CurrentAction != ActionType.Travel)) LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(world, ctx, npc); // #201: a saída que não aconteceu
             if (departing) TakeSmallChildren(world, ctx, npc, marketIndex, now); // #201: antes de arrumar a carga e de medir a ida
             if (departing && world.InventionOn) LivingWorld.Simulation.Invention.AirCrossing.OnDeparture(world, npc); // #178: o vento da saída decide o meio
             if (departing) PackOnDeparture(world, npc, marketIndex, now); // AD-147: ao sair de casa, leva o que a viagem vai pedir

@@ -318,7 +318,7 @@ public static class Visits
     private static void Hold(Npc npc, VisitState state, long now, int? cmps = null, CellCoord goal = default)
     {
         var task = new BodyTask(Action, state.StartedMs, Math.Max(state.UntilMs, now + 60 * SecondMs)) { Use = state.Stage, Partner = state.Host, Building = state.Building, LastMs = now };
-        npc.SetBodyTask(cmps is null ? task : task with { Cmps = cmps, CellX = goal.X, CellY = goal.Y });
+        npc.SetBodyTask(cmps is null ? task : task with { Cmps = cmps, Boom = npc.BodyTask?.Boom, CellX = goal.X, CellY = goal.Y });
     }
 
     private static void Schedule(TickContext ctx, Npc npc, VisitState state, long atMs) =>

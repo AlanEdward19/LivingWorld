@@ -510,6 +510,7 @@ public sealed class ImpactSystem : ISimulationSystem
             || world.FindNpc(new NpcId(id)) is not { IsAlive: true } npc) return;
         if (kind == HighSpeed.TripEvent && rest is [var what]) HighSpeed.OnTrip(world, ctx, npc, started, what); // #1361
         else if (kind == LiftedPeople.BeatEvent) LiftedPeople.Beat(world, ctx, npc, started); // #1361
+        else if (kind == LiftedPeople.LapseEvent) LiftedPeople.Lapse(world); // #1361
         else if (kind == HighSpeed.ArmEvent) HighSpeed.ArmStep(world, ctx, npc, started, rest, evt.TargetMs); // #1361
         else if (kind == "land") Impacts.Land(world, ctx, npc, started);
         else if (kind == "up" && npc.Combat?.Thrown is { } t && t.UpMs <= world.CurrentDate.TotalMilliseconds) Impacts.GetUp(world, ctx, npc, started);

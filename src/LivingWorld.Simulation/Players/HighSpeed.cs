@@ -558,7 +558,11 @@ public static partial class HighSpeed
     /// <summary>Passou correndo: quem está à vista do caminho e nunca viu coisa assim guarda o que viu, um rastro ou a pessoa.</summary>
     internal static void Passed(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> cells, double mps)
     {
-        if (mps >= SurelyBelowMps && cells.Count > 1) Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, crossed: npc.BodyTask?.Cmps is not { } had || had / 100.0 <= SoundMps(world, cells[0])); // #1361: a ida inteira de uma vez, ou um trecho dela
+        if (mps >= SurelyBelowMps && cells.Count > 1) // #1361: a ida inteira de uma vez, ou um trecho dela
+        {
+            var boom = Boom(world, ctx, npc, [.. cells.Select(c => (c.X + 0.5, c.Y + 0.5))], mps, npc.BodyTask is { Cmps: { } had } going && had / 100.0 > SoundMps(world, cells[0]) ? going.Boom : null);
+            if (npc.BodyTask is { } task && task.Boom != boom) npc.SetBodyTask(task with { Boom = boom });
+        }
         if (world.Players.Fast is not { } fast || mps < fast.BlurMps || !world.NeedsRules.Psyche.Enabled || cells.Count == 0) return;
         if (fast.RampS > 0) { Astonish(world, ctx, npc, cells, mps, shown: false); return; } // #1361
         const int every = 8, sight = 20;

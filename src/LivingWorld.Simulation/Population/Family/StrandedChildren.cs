@@ -66,7 +66,7 @@ public static class StrandedChildren
         if (dying.Arms is not { } arms) return false;
         if (arms.Lifted)
         {
-            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, dying); // #1361
+            LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, dying, ctx, lost: true); // #1361
             return false;
         }
         var small = new List<Npc>(arms.Children.Count);

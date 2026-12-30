@@ -370,11 +370,11 @@ public static class ChildCare
 
     /// <summary>Quem decidiu outra coisa com pequenas nos braços: em casa (a saída que não aconteceu, ou outra que começa) elas descem; fora, o
     /// peso é o das que ainda estão com ele.</summary>
-    internal static void OnDecided(WorldState world, Npc carrier)
+    internal static void OnDecided(WorldState world, TickContext ctx, Npc carrier)
     {
         if (carrier.Arms is { Lifted: true })
         {
-            if (carrier.CurrentAction is not (null or ActionType.Idle or ActionType.Travel or ActionType.Socialize)) LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, carrier); // #1361
+            if (carrier.CurrentAction is not (null or ActionType.Idle or ActionType.Travel or ActionType.Socialize)) LivingWorld.Simulation.Players.LiftedPeople.PutDown(world, carrier, ctx); // #1361
             return;
         }
         if (carrier.Arms is { } arms && HomeOf(world, carrier) is { IsHomeless: false } home && AtHome(world, carrier, home))
@@ -453,7 +453,7 @@ public static class ChildCare
         if (npc.Arms is not { } arms) return;
         if (arms.Lifted)
         {
-            LivingWorld.Simulation.Players.LiftedPeople.Moved(world, npc, tick); // #1361
+            LivingWorld.Simulation.Players.LiftedPeople.Moved(world, npc, from, tick); // #1361
             return;
         }
         bool home = HomeOf(world, npc) is { } h && AtHome(world, npc, h), parted = false;

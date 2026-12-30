@@ -23,7 +23,7 @@ public static class LiftedPeople
     public const string LiftVerb = "lift", PutVerb = "putdown", LetVerb = "letlift", DownVerb = "getdown";
 
     /// <summary>O evento que confere, a cada segundo de mundo, quem vai nos braços.</summary>
-    internal const string BeatEvent = "arms";
+    internal const string BeatEvent = "arms", LapseEvent = "ask-over";
 
     /// <summary>Quanto tempo (ms) espera a resposta de quem outra pessoa joga, e em quanto não soltar quem pediu para descer vira sequestro.</summary>
     private const long AnswerMs = 30_000, ForcedMs = 10_000;
@@ -42,7 +42,7 @@ public static class LiftedPeople
 
     /// <summary>Quem esta pessoa leva nos braços agora, ou nulo.</summary>
     public static Npc? Held(WorldState world, Npc npc) =>
-        npc.Arms is { Lifted: true } arms && world.FindNpc(new NpcId(arms.Children[0])) is { IsAlive: true } held && held.CarriedBy == npc.Id.Value ? held : null;
+        npc.Arms is { Lifted: true } arms && world.FindNpc(new NpcId(arms.Children[0])) is { IsAlive: true } held && held.CarriedBy == npc.Id.Value && held.CurrentLocation == npc.CurrentLocation ? held : null;
 
     /// <summary>Quem leva esta pessoa crescida nos braços agora, ou nulo.</summary>
     public static Npc? BearerOf(WorldState world, Npc npc) => npc.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && Held(world, by)?.Id == npc.Id ? by : null;
@@ -100,8 +100,16 @@ public static class LiftedPeople
         if (other.ControllerId is null) return Take(world, ctx, npc, other) is { IsSuccess: false } no ? Result<string?>.Fail(no.Error!) : Result<string?>.Ok(null);
         if (!Offered(world, npc, other)) return Result<string?>.Fail($"{PlayerCommands.Conflict} interact: não consegue levar {other.Name} agora");
         long now = world.CurrentDate.TotalMilliseconds;
-        world.SetLifts([.. (world.Lifts?.Asks ?? []).Where(a => a.UntilMs > now && a.Of != other.Id.Value), new LiftAsk(npc.Id.Value, other.Id.Value, now + AnswerMs)]);
+        world.SetLifts([.. (world.Lifts?.Asks ?? []).Where(a => a.UntilMs > now && (a.Of != other.Id.Value || a.By != npc.Id.Value)), new LiftAsk(npc.Id.Value, other.Id.Value, now + AnswerMs)]);
+        ctx.ScheduleEventAtMs(now + AnswerMs, ImpactSystem.SystemName, $"{LapseEvent}|{other.Id.Value}|{now}");
         return Result<string?>.Ok($"Você perguntou. {other.Name} decide.");
+    }
+
+    /// <summary>Os pedidos que ninguém respondeu a tempo saem do estado.</summary>
+    internal static void Lapse(WorldState world)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        if (world.Lifts?.Asks.Exists(a => a.UntilMs <= now) == true) world.SetLifts(world.Lifts.Asks.Where(a => a.UntilMs > now));
     }
 
     /// <summary>Quem joga este corpo deixou <paramref name="npc"/> levá-lo.</summary>
@@ -122,6 +130,28 @@ public static class LiftedPeople
         LetDown(world, ctx, npc);
     }
 
+    /// <summary>Andar nos braços de alguém é pedir para descer. Verdadeiro = o corpo segue levado e não anda agora.</summary>
+    internal static bool Walks(WorldState world, TickContext ctx, Npc npc, bool moves)
+    {
+        if (npc.CarriedBy is null || BearerOf(world, npc) is not { } bearer) return false;
+        if (moves) AskDown(world, ctx, bearer, npc);
+        return npc.CarriedBy is not null;
+    }
+
+    /// <summary>Por que quem vai nos braços não faz isto agora, ou nulo: fala, bate, se defende e usa poder dali; o que pede os pés no chão, só depois de descer.</summary>
+    internal static string? Refusal(WorldState world, Npc npc, ActionType? needs) =>
+        needs is null or ActionType.Socialize or ActionType.Idle || npc.CarriedBy is null || BearerOf(world, npc) is not { } bearer ? null
+            : $"{PlayerCommands.Conflict} {npc.Name} está nos braços de {bearer.Name}: ande para pedir para descer";
+
+    /// <summary>O poder tirou dos braços quem ia neles (voou, saltou para outro lugar).</summary>
+    internal static void Escaped(WorldState world, Npc npc)
+    {
+        if (npc.CarriedBy is not { } id || world.FindNpc(new NpcId(id)) is not { Arms: { Lifted: true } } bearer) return;
+        if (Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is null && Held(world, bearer)?.Id == npc.Id) return;
+        bearer.SetArms(null);
+        npc.SetCarriedBy(null);
+    }
+
     /// <summary>Parado e no chão, ele a deixa descer.</summary>
     private static bool LetDown(WorldState world, TickContext ctx, Npc npc)
     {
@@ -133,6 +163,10 @@ public static class LiftedPeople
     /// <summary>Quem o soltasse aqui o deixaria cair, ou na água.</summary>
     private static bool Unsafe(WorldState world, Npc npc) =>
         PlayerGround.InsideBuilding(world, npc) is null && (Extraordinary.Realtime.PowerMobility.HeightM(world, npc) > StepOffM || Extraordinary.Realtime.PowerMobility.Wet(world, PlayerGround.PoseOf(world, npc)));
+
+    /// <summary>Não tem como a pôr no chão: está no meio de um salto ou de um tombo, ou num telhado de que só sairia caindo.</summary>
+    private static bool Stuck(WorldState world, Npc npc) =>
+        Impacts.Down(world, npc) || Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is not null || Extraordinary.Realtime.PowerMobility.Stranded(world, npc);
 
     /// <summary>Um segundo depois: quem acordou decide de novo, quem tem fome ou sede quer descer, e quem pediu e não foi solto está sendo levado à força.</summary>
     internal static void Beat(WorldState world, TickContext ctx, Npc npc, long since)
@@ -146,7 +180,9 @@ public static class LiftedPeople
             if (held.ControllerId is null && (Unwilling(world, npc, held) is not null || Needs(world, held))) AskDown(world, ctx, npc, held);
             return;
         }
-        if (LetDown(world, ctx, npc) || arms.Forced || now - arms.AskedDownMs < ForcedMs) return;
+        if (LetDown(world, ctx, npc) || arms.Forced) return;
+        if (Stuck(world, npc)) { npc.SetArms(arms with { AskedDownMs = arms.AskedDownMs + WorldMillis.PerSecond }); return; } // só conta contra ele o tempo em que podia soltá-la
+        if (now - arms.AskedDownMs < ForcedMs) return;
         npc.SetArms(arms with { Forced = true });
         if (!world.CrimeOn) return;
         string category = world.LifeStageRules.LifeStageOf(held.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
@@ -178,7 +214,9 @@ public static class LiftedPeople
     private const double StepOffM = 0.6;
 
     /// <summary>Solta quem leva, onde ele está: no chão, ela fica de pé; no alto ou sobre a água, cai pela regra de qualquer corpo, e quem a soltou responde pelo que lhe acontecer.</summary>
-    internal static void PutDown(WorldState world, Npc npc, TickContext? ctx = null)
+    /// <param name="ctx">Nulo só onde não há altura de que cair.</param>
+    /// <param name="lost">Não a soltou: morreu, sumiu ou foi levado. Ela cai do mesmo jeito, e ninguém responde por isso.</param>
+    internal static void PutDown(WorldState world, Npc npc, TickContext? ctx = null, bool lost = false)
     {
         if (npc.Arms is not { Lifted: true } arms) return;
         var held = Held(world, npc);
@@ -197,10 +235,10 @@ public static class LiftedPeople
         if (!drops) SetBeside(world, held, npc);
         if (drops && world.Players.Impact is { } rules)
         {
-            Impacts.Push(world, ctx!, held, ux, uy, Impacts.MassKg(world, held) * Math.Max(mps, rules.FallMps * 2), Impacts.Dropped, npc, defended: false, lifts: false, from: (atX, atY, high));
+            Impacts.Push(world, ctx!, held, ux, uy, Impacts.MassKg(world, held) * Math.Max(mps, rules.FallMps * 2), Impacts.Dropped, lost ? null : npc, defended: false, lifts: false, from: (atX, atY, high));
             return;
         }
-        if (arms.Forced && ctx is not null && held.ControllerId is null && npc.IsAlive && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(held.Id))
+        if (arms.Forced && !lost && ctx is not null && held.ControllerId is null && npc.IsAlive && world.Players.CombatOn && world.CrimeOn && world.FineTime && !world.IsHeld(held.Id))
             PlayerCombat.React(world, ctx, held, npc, world.CurrentDate.TotalMilliseconds);
         else if (world.FineTime && held.IsAlive) world.ReplaceNpcWakeAtMs(held.Id.Value, world.CurrentDate.TotalMilliseconds + StandsMs);
     }
@@ -226,10 +264,10 @@ public static class LiftedPeople
     }
 
     /// <summary>Quem o leva mudou de célula: ele vai junto.</summary>
-    internal static void Moved(WorldState world, Npc npc, long tick)
+    internal static void Moved(WorldState world, Npc npc, CellCoord from, long tick)
     {
-        if (Held(world, npc) is not { } held) PutDown(world, npc);
-        else if (held.CurrentLocation != npc.CurrentLocation) held.MoveTo(npc.CurrentLocation, tick);
+        if (npc.Arms is { } arms && world.FindNpc(new NpcId(arms.Children[0])) is { IsAlive: true } held && held.CarriedBy == npc.Id.Value && held.CurrentLocation == from) held.MoveTo(npc.CurrentLocation, tick);
+        else if (Held(world, npc) is null) PutDown(world, npc); // já não estava com ele: só desfaz o vínculo
     }
 
     /// <summary>Correu este trecho com alguém nos braços: o vento de quem não tem o poder para se proteger, e a primeira corrida, que ninguém esquece. Uma vez por segundo de mundo.</summary>

@@ -42,6 +42,14 @@ public static partial class PowerMobility
     /// <summary>Está de pé no telhado em que subiu ou pousou (ou descendo sobre ele)?</summary>
     public static bool OnRoof(WorldState world, Npc npc) => AirOf(world, npc) is { Kind: PowerAir.Climb } air && OnRoof(world, npc, air);
 
+    /// <summary>#1361: está num telhado a que o embalo o levou, sem poder que o desça: dali só se sai caindo.</summary>
+    internal static bool Stranded(WorldState world, Npc npc)
+    {
+        if (!OnRoof(world, npc) || ClimbOf(world, npc) is not null || world.CarrierOf(npc.Id) is not { } carrier) return false;
+        foreach (string effect in PowerEffects.Of(world, carrier)) if (Mechanics.AscendMechanic.Ascend.TryParse(effect, out _)) return false;
+        return true;
+    }
+
     private static bool OnRoof(WorldState world, Npc npc, PowerAir air) => RoofAt(world, PlayerGround.PoseOf(world, npc))?.Id.Value == air.AnchorBuilding;
 
     /// <summary>O ponto da parede em que o corpo está grudado (células), para quem o desenha; nulo no telhado e para quem não escala.</summary>

@@ -62,7 +62,11 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunLeftS = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunSkid = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InArmsView? InArms = null);
+
+/// <summary>#1361: este corpo vai nos braços de alguém: quem o leva, e se já pediu para descer.</summary>
+public sealed record InArmsView(long By, string Name, bool Asked);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -416,8 +420,9 @@ public sealed partial class PlayerCommandGateway(
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return new PlayerPose(playerId, -1L, 0, 0, null, 0, 0L, 0.0, 0.0, 0.0, world.Players.CellM, false, airMs);
         bool running = npc.Fine is { Run: true } && (npc.Fine.HeadingX != 0 || npc.Fine.HeadingY != 0);
-        var fine = PlayerWalk.FineOf(world, npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
-        double speed = WalkSpeed(world, npc, running), made = running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
+        var bearer = LiftedPeople.BearerOf(world, npc); // #1361: vai onde vai quem o leva, e não anda por si
+        var fine = PlayerWalk.FineOf(world, bearer ?? npc, world.CurrentDate.TotalMilliseconds); // #630: a mesma de que o próximo passo parte (a porta pelo E não deixa o corpo na soleira)
+        double speed = bearer is null ? WalkSpeed(world, npc, running) : 0, made = running ? HighSpeed.MpsOf(world, npc) : 0; // #1361: o passo que ele tenta e o que faz de verdade
         var hold = HighSpeed.HoldOf(world, npc);
         bool runs = made > world.Players.RunMaxMps && HighSpeed.CeilingOf(world, npc) is not null; // #1361: corre por poder agora
         return new PlayerPose(
@@ -452,7 +457,8 @@ public sealed partial class PlayerCommandGateway(
             runs && HighSpeed.LeftSeconds(world, npc, felt: true) is { } left ? Math.Round(left, 1) : null, // #1361: segundos de quem joga até a fome derrubá-lo neste passo
             runs && HighSpeed.SkidOf(world, npc) is > 0.01 and var skid ? Math.Round(skid, 2) : null, // #1361: o quanto derrapa (1 = mais um puxão e cai)
             LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null, // #1361: o fôlego da corrida (0 a 1)
-            HighSpeed.SnaresNear(world, npc)); // #1361: o que alguém armou no chão ali perto
+            HighSpeed.SnaresNear(world, npc), // #1361: o que alguém armou no chão ali perto
+            bearer is null ? null : new InArmsView(bearer.Id.Value, bearer.Name, bearer.Arms?.AskedDownMs is not null));
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>

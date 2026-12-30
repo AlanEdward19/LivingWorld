@@ -338,4 +338,148 @@ public class LiftedPeople1361Tests
         Assert.True(back.FindNpc(a.Hero.Id)!.Arms!.Lifted);
         Assert.Equal(a.Other.Id, LiftedPeople.Held(back, back.FindNpc(a.Hero.Id)!)!.Id);
     }
+
+    /// <summary>O corpo que "bia" joga, nos braços de quem "alan" joga, com o sim dela.</summary>
+    private static PowerArena BiaInArms()
+    {
+        var a = Arena(60);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        Trusts(a);
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        var yes = a.Service.Interact(a.World, "bia", "person", a.Hero.Id.Value, LiftedPeople.LetVerb);
+        Assert.True(yes.IsSuccess, yes.Error);
+        return a;
+    }
+
+    [Fact]
+    public void Walking_in_the_arms_of_someone_standing_is_getting_down()
+    {
+        var a = BiaInArms();
+        a.Service.Walk(a.World, "bia", 0, 0); // só pergunta a pose
+        Assert.NotNull(a.Hero.Arms);
+        Assert.True(a.Service.Walk(a.World, "bia", 0, 1000).IsSuccess);
+        Assert.Null(a.Hero.Arms);
+        Assert.Null(a.Other.CarriedBy);
+        var stood = PlayerGround.PoseOf(a.World, a.Other);
+        for (int i = 0; i < 80; i++)
+        {
+            a.Service.Walk(a.World, "bia", 0, 1000);
+            a.Clock.Tick(a.World, Fine);
+        }
+        Assert.True(PlayerGround.PoseOf(a.World, a.Other).Y > stood.Y);
+    }
+
+    [Fact]
+    public void Walking_in_the_arms_of_who_does_not_stop_moves_nobody_and_starts_the_clock()
+    {
+        var a = BiaInArms();
+        for (int i = 0; i < 600; i++)
+        {
+            a.Service.Walk(a.World, "alan", i / 40 % 2 == 0 ? 1000 : -1000, 0);
+            a.Service.Walk(a.World, "bia", 0, 1000);
+            a.Clock.Tick(a.World, Fine);
+            Assert.Equal(PlayerGround.PoseOf(a.World, a.Hero), PlayerGround.PoseOf(a.World, a.Other));
+            if (i == 150) { Assert.NotNull(a.Hero.Arms!.AskedDownMs); Assert.Empty(Kidnaps(a)); }
+        }
+        Assert.Equal(a.Other.Id, LiftedPeople.Held(a.World, a.Hero)?.Id);
+        Assert.Single(Kidnaps(a));
+    }
+
+    [Fact]
+    public void In_the_arms_whatever_needs_the_feet_waits_for_the_ground()
+    {
+        var a = BiaInArms();
+        Assert.Contains("nos braços", a.Service.Jump(a.World, "bia").Error);
+        Assert.Contains("nos braços", a.Service.Go(a.World, "bia", 1, 1, null, null, null).Error);
+        Assert.Contains("nos braços", a.Service.Move(a.World, "bia", 0, 1).Error);
+        Assert.Contains("nos braços", a.Service.Act(a.World, "bia", LivingWorld.Domain.Behavior.ActionType.Eat).Error);
+        Assert.Contains("nos braços", a.Service.Interact(a.World, "bia", "item", 1, "take").Error);
+        Assert.DoesNotContain("nos braços", a.Service.Guard(a.World, "bia", CombatGuard.Block).Error ?? "");
+        Assert.NotNull(a.Hero.Arms);
+    }
+
+    [Fact]
+    public void Held_means_in_the_same_place()
+    {
+        var a = Arena(60);
+        Trusts(a);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        PlayerControlTests.Place(a.World, a.Other, new CellCoord(1, 1));
+        Assert.Null(LiftedPeople.Held(a.World, a.Hero));
+        Assert.Null(LiftedPeople.BearerOf(a.World, a.Other));
+        Run(a, 60);
+        Assert.Null(a.Other.CarriedBy); // o vínculo se desfaz, e ninguém é puxado de volta
+        Assert.NotEqual(PlayerGround.PoseOf(a.World, a.Hero), PlayerGround.PoseOf(a.World, a.Other));
+    }
+
+    private static void Up(PowerArena a, int cm)
+    {
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = new LivingWorld.Domain.Extraordinary.PowerAir("corredor", LivingWorld.Domain.Extraordinary.PowerAir.Flight, now, now, cm, cm) { ClimbMps = 10 } } });
+    }
+
+    [Fact]
+    public void Who_dies_flying_lets_her_fall_and_nobody_answers_for_it()
+    {
+        var a = Arena(60);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        Trusts(a);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        Up(a, 1500);
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(a.World, a.Ctx, a.Hero, LivingWorld.Domain.History.WorldEventKind.Death);
+        Assert.Null(a.Other.CarriedBy);
+        Assert.Equal((Impacts.Dropped, (long?)null), (a.Other.Combat?.Thrown?.Cause, a.Other.Combat?.Thrown?.By));
+        Assert.True(a.Other.Combat!.Thrown!.FromCm >= 1400);
+        a.Fast(5000);
+        Assert.True(!a.Other.IsAlive || a.Other.Health < 70, $"{a.Other.Health}");
+        Assert.DoesNotContain(a.Sink.Events, e => e.Kind is LivingWorld.Domain.History.WorldEventKind.Assault or LivingWorld.Domain.History.WorldEventKind.Homicide);
+    }
+
+    [Fact]
+    public void Who_decides_to_do_something_else_up_high_lets_her_fall()
+    {
+        var a = Arena(60);
+        Trusts(a);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        Up(a, 1500);
+        a.Hero.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Work, a.World.CurrentDate.TotalHours);
+        LivingWorld.Simulation.Population.Family.ChildCare.OnDecided(a.World, a.Ctx, a.Hero);
+        Assert.Null(a.Hero.Arms);
+        Assert.True(a.Other.Combat?.Thrown?.FromCm >= 1400);
+    }
+
+    [Fact]
+    public void A_question_nobody_answered_leaves_the_world_and_another_does_not_erase_it()
+    {
+        var a = Arena(60);
+        Trusts(a);
+        Assert.True(a.Service.Incarnate(a.World, a.Other.Id, "bia", PossessionMode.Full).IsSuccess);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        var third = a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.Arms is null && n.CarriedBy is null).MaxBy(n => n.MuscleMass)!;
+        PlayerControlTests.Place(a.World, third, a.Hero.CurrentLocation);
+        var second = LiftedPeople.Ask(a.World, a.Ctx, third, a.Other);
+        Assert.True(second.IsSuccess, second.Error);
+        Assert.True(LiftedPeople.Asked(a.World, a.Hero, a.Other) && LiftedPeople.Asked(a.World, third, a.Other));
+        a.Fast(31_000);
+        Assert.Null(a.World.Lifts);
+    }
+
+    [Fact]
+    public void On_a_roof_with_no_way_down_the_clock_waits()
+    {
+        var a = Arena(60);
+        a.World.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default);
+        Lies(a, a.Other, 1000, senseless: true);
+        Assert.True(Do(a, LiftedPeople.LiftVerb).IsSuccess);
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        var house = Raise(a, new CellCoord(at.X - 1, at.Y - 1), 5, 5, 1);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        int top = (int)Math.Round(LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(house) * 100);
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { Air = new LivingWorld.Domain.Extraordinary.PowerAir("corredor", LivingWorld.Domain.Extraordinary.PowerAir.Climb, now, now, top, top) { ClimbMps = 10, AnchorBuilding = house.Id.Value } } });
+        Assert.True(LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.OnRoof(a.World, a.Hero));
+        a.Fast(20_000);
+        Assert.NotNull(a.Hero.Arms?.AskedDownMs);
+        Assert.Empty(Kidnaps(a));
+    }
 }

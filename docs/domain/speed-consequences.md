@@ -22,6 +22,7 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 - Oferta `person` com os verbos `lift` e `putdown`; de quem é levado, `letlift` (deixar) e `getdown` (pedir para descer). A força diz quem ele aguenta: 2,6 kg por kg de músculo, vezes `attribute.strength`.
 - Quem está desperto só vai se for da casa ou se gosta dele e confia (25 e 25). Só o inconsciente é levado sem perguntar: caído ou ferido, mas desperto, responde por si. O corpo de outro jogador só vai com o sim de quem o joga.
 - Quem acorda nos braços decide de novo: fica, ou pede para descer. Também pede quem tem fome ou sede. Dez segundos sem ser solto é sequestro (`Crime`), com vítima, testemunhas e rancor. Preso, sai dos braços.
+- Andar nos braços de alguém é pedir para descer: solta na hora em chão firme; senão segue levado e o relógio corre. Ele não corre num salto, num tombo ou num telhado de que só se sairia caindo. Pular, ir até, agir e pegar objeto esperam o chão; falar, bater, se defender e usar poder, não. Se quem leva morre ou some no alto, quem ia nos braços cai, e ninguém responde por isso. Um pedido de colo sem resposta some em 30 s.
 - Solto no alto ou sobre a água, cai pela regra de qualquer queda, e quem soltou responde.
 - O peso tira até metade da velocidade e gasta mais fôlego; arrancada e freada ficam em 4 g, o que um corpo sem poder aguenta.
 - Acima de 120 m/s o vento fere quem vai de carona; criança aguenta menos (70%; menor de 3 anos, 40%), e quem resiste a pancada resiste a ele. Num tombo os dois se machucam, e ele cai dos braços.

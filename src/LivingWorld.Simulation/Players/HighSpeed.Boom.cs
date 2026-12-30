@@ -51,19 +51,20 @@ public static partial class HighSpeed
     }
 
     /// <summary>Ele fez o caminho <paramref name="way"/> (em células, com fração) a <paramref name="mps"/>: a onda pega quem ele deixou para trás neste trecho.</summary>
-    /// <param name="crossed">Ele passou do som agora: é aí que se ouve falar.</param>
+    /// <param name="boom">O fato do estrondo desta corrida; nulo = ele passou do som agora, e é aí que se ouve falar.</param>
     /// <param name="heightM">A altura a que ele vai.</param>
-    internal static void Boom(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<(double X, double Y)> way, double mps, bool crossed, double heightM = 0)
+    /// <returns>O fato do estrondo; nulo se não houve.</returns>
+    internal static long? Boom(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<(double X, double Y)> way, double mps, long? boom, double heightM = 0)
     {
-        if (world.Players.Fast is not { RampS: > 0 } || way.Count < 2) return;
+        if (world.Players.Fast is not { RampS: > 0 } || way.Count < 2) return boom;
         var at = new CellCoord((int)Math.Floor(way[0].X), (int)Math.Floor(way[0].Y));
         double mach = mps / SoundMps(world, at), cellM = world.Players.CellM;
-        if (mach <= 1) return;
-        long? cause = crossed ? ctx.LogEvent(WorldEventKind.SonicBoom, string.Create(CultureInfo.InvariantCulture, $"{at.X}|{at.Y}|{(int)Math.Round(mps)}"), ImpactSystem.SystemName) : null; // de quem foi, só sabe quem viu
+        if (mach <= 1) return boom;
+        long cause = boom ?? ctx.LogEvent(WorldEventKind.SonicBoom, string.Create(CultureInfo.InvariantCulture, $"{at.X}|{at.Y}|{(int)Math.Round(mps)}"), ImpactSystem.SystemName); // de quem foi, só sabe quem viu
 
         double reach = GirthM; // até onde a onda ainda assusta alguém
         while (ShockKPa(mach, reach) >= StartleKPa) reach *= 1.2;
-        if (heightM >= reach) return;
+        if (heightM >= reach) return cause;
         double cells = reach / cellM + 1;
         double minX = way.Min(p => p.X) - cells, maxX = way.Max(p => p.X) + cells, minY = way.Min(p => p.Y) - cells, maxY = way.Max(p => p.Y) + cells;
 
@@ -118,7 +119,7 @@ public static partial class HighSpeed
             var here = PlayerGround.PoseOf(world, other);
             if (Passes(here.X + 0.5, here.Y + 0.5) is (_, var far) && Meters(far) <= reach) (struck ??= []).Add((other, here, Meters(far)));
         }
-        if (struck is null) return;
+        if (struck is null) return cause;
         var riders = Impacts.BorneBy(world, npc); // quem ele leva vai dentro da onda, não na frente dela: sofre o vento e a arrancada, não o estrondo
         foreach (var (other, here, meters) in struck)
         {
@@ -129,6 +130,7 @@ public static partial class HighSpeed
             if (kpa < StartleKPa || other.CurrentAction == ActionType.Sleep) continue; // quem dorme é com o barulho
             Jolt(world, ctx, npc, other, here, at, kpa, inside);
         }
+        return cause;
     }
 
     /// <summary>Quem trabalha no campo tem o corpo no posto dele, a poucas células do lugar em que o mundo o guarda.</summary>
@@ -140,15 +142,14 @@ public static partial class HighSpeed
     private const double SurelyBelowMps = 260;
 
     /// <summary>A corrida deste trecho do comando de andar, de um ponto a outro em milésimos de célula.</summary>
-    /// <returns>Se passou do som.</returns>
-    internal static bool BoomStep(WorldState world, TickContext ctx, Npc npc, FinePose from, long x, long y, double mps)
+    /// <returns>O fato do estrondo desta corrida, se vai acima do som.</returns>
+    internal static long? BoomStep(WorldState world, TickContext ctx, Npc npc, FinePose from, long x, long y, double mps)
     {
-        if (mps < SurelyBelowMps || world.Players.Fast is not { RampS: > 0 }) return false;
+        if (mps < SurelyBelowMps || world.Players.Fast is not { RampS: > 0 }) return null;
         const double per = FinePose.PerCell;
         double sound = SoundMps(world, new CellCoord(from.CellX, from.CellY));
-        if (mps <= sound) return false;
-        Boom(world, ctx, npc, [(from.X / per, from.Y / per), (x / per, y / per)], mps, crossed: !from.Boomed, PowerMobility.HeightM(world, npc)); // um fato por corrida
-        return true;
+        if (mps <= sound) return null;
+        return Boom(world, ctx, npc, [(from.X / per, from.Y / per), (x / per, y / per)], mps, from.Boom, PowerMobility.HeightM(world, npc)); // um fato por corrida
     }
 
     /// <summary>O ouvido depois da onda: um zumbido que passa em dias e, perto demais, uma parte que não volta. A onda seguinte só pesa pelo que passar da que já o feriu.</summary>

@@ -656,6 +656,8 @@ func test_who_is_carried_rides_in_the_arms() -> void:
 
 
 class Lake extends Node3D:
+	var npc_nodes := {}
+
 	func over_water(at: Vector3) -> bool:
 		return at.x > 2.0
 
@@ -682,6 +684,23 @@ func test_over_the_water_he_treads_on_it_and_raises_foam() -> void:
 	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.22)) < 0.001, "e ao chão")
 	lake.free()
 	scene.free_all()
+
+
+## #1361: nos braços de alguém, andar é pedir para descer: diz uma vez que pediu, e uma vez que desceu.
+func test_in_the_arms_walking_asks_to_get_down_and_says_so() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	var said: Array[String] = []
+	hud.warning.connect(func(text: String) -> void: said.append(text))
+	hud._note_arms({"by": 3, "name": "Elias", "asked": false})
+	eq(said.size(), 0, "só ser levado não avisa")
+	for _i in 3:
+		hud._note_arms({"by": 3, "name": "Elias", "asked": true})
+	eq(said.size(), 1, "pediu")
+	check("Elias" in said[0], said[0])
+	hud._note_arms(null)
+	hud._note_arms(null)
+	eq(said.size(), 2, "desceu")
+	hud.free()
 
 
 ## #1361: no chão depois da batida, o mostrador não segue dizendo a velocidade de antes; com o mundo em pausa, a corrida só espera.

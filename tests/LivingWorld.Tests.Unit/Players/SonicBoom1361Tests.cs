@@ -78,11 +78,11 @@ public class SonicBoom1361Tests
         a.Other.MoveTo(start, a.World.CurrentDate.TotalHours);
         a.Hero.SetArms(new LivingWorld.Domain.Population.Family.ArmsLoad([a.Other.Id.Value], 60_000) { Lifted = true });
         a.Other.SetCarriedBy(a.Hero.Id.Value);
-        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, crossed: true);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, boom: null);
         Assert.Null(a.Other.Harms);
         a.Hero.SetArms(null);
         a.Other.SetCarriedBy(null);
-        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, crossed: true);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(start.X - 2, start.Y + 0.5), (start.X + 20, start.Y + 0.5)], 400, boom: null);
         Assert.NotNull(a.Other.Harms);
     }
 
@@ -113,7 +113,7 @@ public class SonicBoom1361Tests
         for (int i = -20; i < 40; i++)
         {
             int had = building.DamagePm;
-            HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(at.X + i, at.Y - 2.5), (at.X + i + 1, at.Y - 2.5)], 400, crossed: false);
+            HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(at.X + i, at.Y - 2.5), (at.X + i + 1, at.Y - 2.5)], 400, boom: 1);
             if (building.DamagePm != had) whole++;
         }
         Assert.Equal(1, whole);
@@ -122,7 +122,7 @@ public class SonicBoom1361Tests
         while (HighSpeed.ShockKPa(1.2, far) >= 0.2) far *= 1.1;
         PlayerControlTests.Place(a.World, a.Other, a.Hero.CurrentLocation);
         double cells = far * 1.3 / a.World.Players.CellM;
-        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(a.Other.CurrentLocation.X - 3, a.Other.CurrentLocation.Y + cells), (a.Other.CurrentLocation.X + 3, a.Other.CurrentLocation.Y + cells)], 1.15 * HighSpeed.SoundMps(a.World, a.Hero.CurrentLocation), crossed: false);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, [(a.Other.CurrentLocation.X - 3, a.Other.CurrentLocation.Y + cells), (a.Other.CurrentLocation.X + 3, a.Other.CurrentLocation.Y + cells)], 1.15 * HighSpeed.SoundMps(a.World, a.Hero.CurrentLocation), boom: 1);
         Assert.Same(before, a.World.NoticeOf(a.Other)); // o susto que ele já tinha tomado, e nenhum novo
     }
 
@@ -144,13 +144,31 @@ public class SonicBoom1361Tests
         var building = a.World.Buildings.Where(b => b.Position is not null).OrderBy(b => b.Id.Value).First();
         var at = building.Position!.Value;
         var way = Enumerable.Range(-6, 20).Select(i => (at.X + i + 0.5, at.Y - 2.5)).ToList();
-        HighSpeed.Boom(a.World, a.Ctx, a.Hero, way, 400, crossed: true);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, way, 400, boom: null);
         int broken = building.DamagePm;
         Assert.InRange(broken, 1, 20);
         var hit = Assert.Single(a.Sink.Events, e => e.Kind == WorldEventKind.StructureDamaged && e.Payload.StartsWith($"{building.Id.Value}|"));
         Assert.Equal(a.Sink.Events.Single(e => e.Kind == WorldEventKind.SonicBoom).EventId, hit.CauseEventId);
-        HighSpeed.Boom(a.World, a.Ctx, a.Hero, way, 400, crossed: false);
+        HighSpeed.Boom(a.World, a.Ctx, a.Hero, way, 400, boom: 1);
         Assert.Equal(broken, building.DamagePm);
+    }
+
+    [Fact]
+    public void Glass_broken_farther_on_points_to_the_boom_of_that_run()
+    {
+        var a = Arena();
+        PlayerControlTests.Place(a.World, a.Other, new CellCoord(1, 1));
+        var building = a.World.Buildings.Where(b => b.Position is not null).OrderBy(b => b.Id.Value).First();
+        var at = building.Position!.Value;
+        var pose = new FinePose((at.X - 40) * 1000L + 500, (at.Y - 3) * 1000L + 500, 1000, 0, 0);
+        for (int i = 0; i < 70; i++)
+        {
+            long next = pose.X + 1000;
+            pose = pose with { Boom = HighSpeed.BoomStep(a.World, a.Ctx, a.Hero, pose, next, pose.Y, 400), X = next };
+        }
+        long boom = a.Sink.Events.Single(e => e.Kind == WorldEventKind.SonicBoom).EventId;
+        Assert.All(a.Sink.Events.Where(e => e.Kind == WorldEventKind.StructureDamaged), e => Assert.Equal(boom, e.CauseEventId));
+        Assert.Contains(a.Sink.Events, e => e.Kind == WorldEventKind.StructureDamaged && e.Payload.StartsWith($"{building.Id.Value}|"));
     }
 
     [Fact]
