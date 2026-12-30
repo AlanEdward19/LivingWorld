@@ -14,8 +14,9 @@ namespace LivingWorld.Api.Authoring;
 
 public sealed record PowerCommandRequest(string PowerId, string? Origin = null);
 
-/// <summary>#1368: o catálogo inteiro, com as origens possíveis e se quem pergunta pode dar poderes neste servidor.</summary>
-public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOriginView> Origins, IReadOnlyList<PowerCatalogEntry> Powers);
+/// <summary>#1368: o catálogo inteiro, com as origens possíveis e se quem pergunta pode dar poderes neste servidor.
+/// <see cref="Has"/>: com <c>?npc=</c>, os poderes que essa pessoa já tem.</summary>
+public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOriginView> Origins, IReadOnlyList<PowerCatalogEntry> Powers, IReadOnlyList<string> Has);
 
 public sealed record PowerOriginView(string Id, string Name, string Description);
 
@@ -33,11 +34,12 @@ public static class AuthoringEndpoints
             Results.Ok(host.Current.Extraordinary.Descriptors));
 
         // #1368: todos os poderes que se pode dar aqui, venham do mundo, dos pacotes ou do jogador
-        app.MapGet("/powers/catalog", (HttpContext http, IConfiguration config, WorldHost host, SavedWorldLibrary library) =>
+        app.MapGet("/powers/catalog", (HttpContext http, IConfiguration config, long? npc, WorldHost host, SavedWorldLibrary library) =>
         {
             lock (library.Gate)
                 return Results.Ok(new PowerCatalogResponse(catalog.MayGive(http, config),
-                    [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current)));
+                    [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current),
+                    npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : []));
         }).Produces<PowerCatalogResponse>();
 
         // Sem origem é o comando antigo do operador, sobre um poder que o mundo já tem; com ela, o poder pode vir do catálogo e vira fato na vida da pessoa.

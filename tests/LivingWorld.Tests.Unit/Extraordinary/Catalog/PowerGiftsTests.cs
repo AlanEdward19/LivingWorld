@@ -16,7 +16,6 @@ using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Unit.Cities;
 using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
-using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Catalog;
 
@@ -174,7 +173,7 @@ public class PowerGiftsTests
     {
         var v = new Village(0);
         Assert.True(v.Give(power, origin).IsSuccess);
-        Assert.Equal(gene, PowerGeneticsMechanic.HasAffectedGenotype(v.World, v.Hero, PowerGenome.Find(v.World, power)!) );
+        Assert.Equal(gene, PowerGeneticsMechanic.HasAffectedGenotype(v.World, v.Hero, PowerGenome.Find(v.World, power)!));
     }
 
     [Fact]

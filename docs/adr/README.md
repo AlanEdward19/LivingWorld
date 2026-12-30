@@ -75,3 +75,4 @@ conteúdo de ADR para dentro dele.
 | [0083](ADR-0083-organizacao-como-primitivo.md) | Organização como primitivo único: tipo como dado do cenário, sucessão, caixa e reputação; guilda como primeiro uso, desligada por padrão | aceito |
 | [0089](ADR-0089-tempo-de-quem-corre.md) | O mundo só desacelera para quem corre quando ele joga sozinho; com mais jogadores, sem escala e com ajuda de mira | aceito |
 | [0090](ADR-0090-de-onde-vem-o-caixa-do-servico.md) | O escritório vende para fora as horas cumpridas e a escola recebe da cidade por aluno; quem paga é o tesouro da cidade, sem moeda nova | aceito |
+| [0092](ADR-0092-poder-chega-a-um-mundo-vivo.md) | Um poder chega a um mundo que já vive: o recorte do pacote vai no registro do comando, e o mundo segue sem depender do arquivo | aceito |

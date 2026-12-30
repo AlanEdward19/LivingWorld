@@ -1699,8 +1699,113 @@
         ],
         "type": "object"
       },
+      "PowerCatalogEntry": {
+        "properties": {
+          "brings": {
+            "type": "string"
+          },
+          "costs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "does": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "from": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inherits": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "passive": {
+            "type": "boolean"
+          },
+          "weakTo": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "kind",
+          "from",
+          "passive",
+          "does",
+          "costs",
+          "weakTo",
+          "origins",
+          "inherits",
+          "brings"
+        ],
+        "type": "object"
+      },
+      "PowerCatalogResponse": {
+        "properties": {
+          "has": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mayGive": {
+            "type": "boolean"
+          },
+          "origins": {
+            "items": {
+              "$ref": "#/components/schemas/PowerOriginView"
+            },
+            "type": "array"
+          },
+          "powers": {
+            "items": {
+              "$ref": "#/components/schemas/PowerCatalogEntry"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mayGive",
+          "origins",
+          "powers",
+          "has"
+        ],
+        "type": "object"
+      },
       "PowerCommandRequest": {
         "properties": {
+          "origin": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "powerId": {
             "type": "string"
           }
@@ -1734,6 +1839,25 @@
           "type",
           "default",
           "values"
+        ],
+        "type": "object"
+      },
+      "PowerOriginView": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description"
         ],
         "type": "object"
       },
@@ -6182,6 +6306,39 @@
         },
         "responses": {
           "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/powers/catalog": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "npc",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PowerCatalogResponse"
+                }
+              }
+            },
             "description": "OK"
           }
         },

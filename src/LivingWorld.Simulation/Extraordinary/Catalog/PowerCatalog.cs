@@ -9,11 +9,10 @@ namespace LivingWorld.Simulation.Extraordinary.Catalog;
 public sealed record PowerSource(string Id, string Name, JsonObject Blocks);
 
 /// <summary>Um poder do catálogo, pronto para a tela: o que faz, quanto custa e o que o enfraquece já em frases. <see cref="Kind"/>: <c>world</c>, <c>pack</c> ou
-/// <c>own</c> (criado pelo jogador). <see cref="Brings"/>: o nome da reserva que vem junto se o corpo não tiver outra.</summary>
+/// <c>own</c> (criado pelo jogador). <see cref="Brings"/>: o nome da reserva que vem junto se o corpo não tiver outra ("" = nenhuma).</summary>
 public sealed record PowerCatalogEntry(
     string Id, string Name, string Description, string Kind, string From, bool Passive, IReadOnlyList<string> Does, IReadOnlyList<string> Costs,
-    IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Brings)
+    IReadOnlyList<string> WeakTo, IReadOnlyList<string> Origins, bool Inherits, string Brings)
 {
     /// <summary>O que o mundo precisa receber para ter este poder; nulo se já o tem.</summary>
     [JsonIgnore] public JsonObject? Parcel { get; init; }
@@ -55,7 +54,7 @@ public static class PowerCatalog
                 power.Id, label?.Name ?? power.Name ?? Title(power.Id), label?.Description ?? power.Source, kind, from, power.Mode == "Passive",
                 Lines(power.Effects), Lines(power.Costs), [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()],
                 label?.Origins ?? [.. data.Origins.Select(o => o.Id)], rules?.PerPower?.GetValueOrDefault(power.Id) is { Penetrance: > 0 },
-                needs > (power.Energy?.Max ?? 0) && data.ReserveFor(power) is { } reserve ? (string?)reserve.Power["Name"] : null)
+                needs > (power.Energy?.Max ?? 0) && data.ReserveFor(power) is { } reserve ? (string?)reserve.Power["Name"] ?? "" : "")
             { Parcel = parcel });
         }
 

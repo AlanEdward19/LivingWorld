@@ -1,9 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
-using LivingWorld.Api.Authoring;
 using LivingWorld.Api.Creator;
-using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Hosting;
@@ -55,9 +53,13 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
         var flight = catalog["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!;
         Assert.Equal("pack", (string)flight["kind"]!);
         Assert.Null(flight["parcel"]);
+        Assert.Empty(catalog["has"]!.AsArray());
 
         await Body(await Command(client, who, "grant", new { powerId = Flight, origin = "acidente" }));
         Assert.Contains(Flight, world.CarrierOf(who)!.PowerIds);
+        var known = await Body(await client.GetAsync($"/powers/catalog?npc={who.Value}"));
+        Assert.Contains(Flight, known["has"]!.AsArray().Select(p => (string)p!));
+        Visual.ApiContractTests.AssertMatchesContract("shape.power-catalog.json", Visual.ApiContractTests.ShapeOf(known)); // o que o cliente confere
         Assert.Contains("já tem", (string)(await Body(await Command(client, who, "grant", new { powerId = Flight, origin = "acidente" }), HttpStatusCode.BadRequest))["error"]!);
         Assert.Equal("world", (string)(await Body(await client.GetAsync("/powers/catalog")))["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!["kind"]!);
 

@@ -1,0 +1,35 @@
+{
+  "has": [
+    "string"
+  ],
+  "mayGive": "boolean",
+  "origins": [
+    {
+      "description": "string",
+      "id": "string",
+      "name": "string"
+    }
+  ],
+  "powers": [
+    {
+      "brings": "string",
+      "costs": [
+        "string"
+      ],
+      "description": "string",
+      "does": [
+        "string"
+      ],
+      "from": "string",
+      "id": "string",
+      "inherits": "boolean",
+      "kind": "string",
+      "name": "string",
+      "origins": [
+        "string"
+      ],
+      "passive": "boolean",
+      "weakTo": "[]"
+    }
+  ]
+}
