@@ -10,7 +10,7 @@ desc: Como o mundo funciona, um assunto por vez. Comece pelas pessoas, porque o 
 - [Poderes](page:wiki/powers): um modelo só para magia, mutação, relíquia e tecnologia
 - [Motor e IA](page:wiki/engine): por que a mesma semente dá o mesmo mundo
 
-![Uma cidade medieval de casas de madeira na neve, vista de cima](media:winter-town.webp "Inverno numa cidade medieval. A estação acompanha o planeta em volta da estrela.")
+![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila no jogo.")
 
 ## Três ideias por trás de tudo
 

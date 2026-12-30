@@ -136,21 +136,15 @@ public class CitySceneCostTests(ITestOutputHelper output)
     [Fact]
     public void The_scene_and_the_cards_do_not_grow_with_the_people_of_other_cities()
     {
-        // #468: no chão de antes: as vizinhas ficam fora do mapa e, no bairro de 56 células, a borda corta o limite delas em cima do da primeira cidade
-        var world = Playtest13Tests.Couple(body: false, 22, 11, root => SmallMaps.OldNeighborhood(root)).World;
-        var home = world.ActiveCities().First();
-        Neighbours(world, 0);
-        var ctx = new ObservableContext(world);
-        var house = world.Buildings.First(b => b.City == home.Id);
-        Assert.True(ObservableProjector.IsNight(world));
-        var alone = (Scene: Cost(Scene), Card: Cost(Card), Name: Cost(Name));
-        string before = JsonSerializer.Serialize(LivingScopeProjector.Build(world, Scope(home)).BuildingStates);
-
-        Neighbours(world, 27_000);
-        var crowded = (Scene: Cost(Scene), Card: Cost(Card), Name: Cost(Name));
+        // #1388: dois mundos iguais, um com as vizinhas vazias e outro com elas cheias, lidos um atrás do outro (ver Settled)
+        var (empty, scene, card, name) = NightTown(0);
+        var (world, crowdedScene, crowdedCard, crowdedName) = NightTown(27_000);
+        var costs = Settled(scene, crowdedScene, card, crowdedCard, name, crowdedName);
+        var alone = (Scene: costs[0], Card: costs[2], Name: costs[4]);
+        var crowded = (Scene: costs[1], Card: costs[3], Name: costs[5]);
 
         output.WriteLine($"cena {alone.Scene} → {crowded.Scene}; ficha {alone.Card} → {crowded.Card}; nome {alone.Name} → {crowded.Name} (µs, bytes)");
-        Assert.Equal(before, JsonSerializer.Serialize(LivingScopeProjector.Build(world, Scope(home)).BuildingStates));
+        Assert.Equal(Windows(empty), Windows(world));
         Assert.InRange(crowded.Scene.Bytes, 0, alone.Scene.Bytes * 1.02);
         Assert.InRange(crowded.Card.Bytes, 0, alone.Card.Bytes * 1.02);
         Assert.InRange(crowded.Name.Bytes, 0, alone.Name.Bytes * 1.02);
@@ -158,9 +152,51 @@ public class CitySceneCostTests(ITestOutputHelper output)
         Assert.True(crowded.Scene.Micros < scan / 3 && crowded.Card.Micros < scan / 10 && crowded.Name.Micros < scan / 10,
             $"cena {crowded.Scene.Micros:F1}, ficha {crowded.Card.Micros:F1}, nome {crowded.Name.Micros:F1}, varredura {scan:F1} µs");
 
-        object Scene() => LivingScopeProjector.Build(world, Scope(home));
-        object Card() => ObservableProjector.BuildingStates(ctx, [house]);
-        object Name() => ObservableProjector.BuildingStates(ctx, [house], windows: false);
+        static string Windows(WorldState w) => JsonSerializer.Serialize(LivingScopeProjector.Build(w, Scope(w.ActiveCities().First())).BuildingStates);
+    }
+
+    /// <summary>A noite da primeira cidade com <paramref name="people"/> pessoas nas nove vizinhas, e as três leituras medidas nela: a cena, a ficha e o nome de uma casa.</summary>
+    private static (WorldState World, Func<object> Scene, Func<object> Card, Func<object> Name) NightTown(int people)
+    {
+        // #468: no chão de antes: as vizinhas ficam fora do mapa e, no bairro de 56 células, a borda corta o limite delas em cima do da primeira cidade
+        var world = Playtest13Tests.Couple(body: false, 22, 11, root => SmallMaps.OldNeighborhood(root)).World;
+        var home = world.ActiveCities().First();
+        Neighbours(world, people);
+        var ctx = new ObservableContext(world);
+        var house = world.Buildings.First(b => b.City == home.Id);
+        Assert.True(ObservableProjector.IsNight(world));
+        return (world, () => LivingScopeProjector.Build(world, Scope(home)), () => ObservableProjector.BuildingStates(ctx, [house]),
+            () => ObservableProjector.BuildingStates(ctx, [house], windows: false));
+    }
+
+    /// <summary>#1388: os bytes de um mesmo método mudam com o nível do JIT (a ficha de um mundo parado aloca 1696, depois 1568, 1536 e 1608), então medir um mundo inteiro
+    /// e depois o outro compara códigos diferentes. Aqui todas as leituras se intercalam e vale a volta de 20 em que os menores já não mudam há cinco voltas.</summary>
+    private static (double Micros, long Bytes)[] Settled(params Func<object>[] reads)
+    {
+        var micros = Enumerable.Repeat(double.MaxValue, reads.Length).ToArray();
+        long[] last = [];
+        for (int round = 0, same = 0; round < 500 && same < 5; round++)
+        {
+            var bytes = Enumerable.Repeat(long.MaxValue, reads.Length).ToArray();
+            for (int i = 0; i < 20; i++)
+                for (int r = 0; r < reads.Length; r++)
+                {
+                    var (took, allocated) = Read(reads[r]);
+                    micros[r] = Math.Min(micros[r], took);
+                    bytes[r] = Math.Min(bytes[r], allocated);
+                }
+            same = bytes.SequenceEqual(last) ? same + 1 : 0;
+            last = bytes;
+        }
+        return [.. micros.Zip(last)];
+    }
+
+    private static (double Micros, long Bytes) Read(Func<object> read)
+    {
+        long before = GC.GetAllocatedBytesForCurrentThread(), start = Stopwatch.GetTimestamp();
+        GC.KeepAlive(read());
+        double micros = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+        return (micros, GC.GetAllocatedBytesForCurrentThread() - before);
     }
 
     private static VisualScope Scope(City city) => new(VisualScopeKind.City, city.Id.ToString());
@@ -168,16 +204,13 @@ public class CitySceneCostTests(ITestOutputHelper output)
     private static (double Micros, long Bytes) Cost(Func<object> read)
     {
         for (int i = 0; i < 5; i++) read();
-        double best = double.MaxValue;
-        long bytes = long.MaxValue;
-        for (int i = 0; i < 20; i++)
+        var best = Read(read);
+        for (int i = 1; i < 20; i++)
         {
-            long before = GC.GetAllocatedBytesForCurrentThread(), start = Stopwatch.GetTimestamp();
-            GC.KeepAlive(read());
-            best = Math.Min(best, Stopwatch.GetElapsedTime(start).TotalMicroseconds);
-            bytes = Math.Min(bytes, GC.GetAllocatedBytesForCurrentThread() - before);
+            var next = Read(read);
+            best = (Math.Min(best.Micros, next.Micros), Math.Min(best.Bytes, next.Bytes));
         }
-        return (best, bytes);
+        return best;
     }
 
     /// <summary>Nove cidades longe da primeira (criadas na primeira chamada), com famílias de quatro, cada uma na casa dela e acordada.</summary>

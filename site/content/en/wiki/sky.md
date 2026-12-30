@@ -18,6 +18,8 @@ Scroll out from a street and you reach the planet, then its star, the galaxy and
 
 With no tilt there are no seasons, and every day is as long as the night. Double Earth's tilt and the gap between January and July doubles too. Sunrise changes when people wake and how long they can work in the field.
 
+![A blue river reflecting trees, with timber-framed houses on the bank above it](media:river.webp "A river next to a village.")
+
 ## What happens up there
 
 - Eclipses, calculated from the actual shadows

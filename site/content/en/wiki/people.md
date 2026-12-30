@@ -8,6 +8,10 @@ People are born at a newborn's size, grow along a real growth curve and shrink a
 
 A weak person works less and walks slower. Illness spreads through contact and explains a good share of deaths.
 
+Face, build, hair and beard come from the person's own seed. Nobody draws them by hand.
+
+![A red-haired person and a white-haired person, both in straw hats, between wooden houses](media:people-close-2.webp "Everyone has a face and a build of their own.")
+
 ## Temperament
 
 Ten traits, from extroversion to risk aversion, are partly inherited. They shift how likely a person is to choose something, but they never forbid it. Even the most disciplined farmer stops working when hungry enough.
@@ -30,7 +34,7 @@ Nobody is born with a profession. A child learns from the adults at home, and a 
 
 Trust, attraction and shared history lead to courtship and marriage. Children inherit genes from both parents and habits from whoever actually raises them. Surnames carry reputation, good or bad, across generations.
 
-![An adult and a small child crossing a stream in the forest](media:child.webp "Care, debt and grudges all begin between two people.")
+![A woman in green, an old man leaning on a tool and a white-haired woman in front of a stone house](media:people-close.webp "Neighbors in front of a stone house.")
 
 ## More
 

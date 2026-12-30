@@ -18,6 +18,8 @@ Afaste a câmera de uma rua e você chega ao planeta, depois à estrela dele, à
 
 Sem inclinação não há estações, e todo dia dura o mesmo que a noite. Com o dobro da inclinação da Terra, a diferença entre janeiro e julho também dobra. O nascer do sol muda a hora em que as pessoas acordam e quanto tempo podem trabalhar na lavoura.
 
+![Um rio azul reflete as árvores, com casas de madeira no alto da margem](media:river.webp "Um rio ao lado de uma vila.")
+
 ## O que acontece lá em cima
 
 - Eclipses, calculados pelas sombras de verdade
