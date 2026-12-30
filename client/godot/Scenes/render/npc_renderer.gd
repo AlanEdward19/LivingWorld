@@ -25,6 +25,7 @@ const SideRoom := preload("res://Scenes/render/side_room.gd")
 const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
+const SkinLight := preload("res://Scenes/people/skin_light.gd")
 const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
@@ -1751,6 +1752,10 @@ func _pose_far(actor) -> void:
 	FrameCost.add("npc_pose", posed)
 
 
+const CUT := 8.0 ## unidades: a câmera que anda mais que isto num quadro saltou (12 m; nem quem corre com poder chega a tanto)
+var _eye := Vector3.INF
+
+
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
 	spawn_step()
@@ -1761,6 +1766,9 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	var view_size := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
 	pose_lod.begin(camera, view_size.x / view_size.y if view_size.y > 0.0 else 0.0)
+	SkinLight.follow(camera)
+	var cut := camera != null and camera.global_position.distance_squared_to(_eye) > CUT * CUT # #1399
+	_eye = camera.global_position if camera != null else Vector3.INF
 	var person_view := pose_lod.active and not pose_lod.ortho
 	var crowded := nodes.size() > 150
 	var far_iso := far_zoom and crowded and not person_view
@@ -1840,6 +1848,8 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		if actor.near_detail != detail:
 			actor.set_detail(detail)
 		near = near or climbs and not bubble_zoom
+		if frac > 0.0 and not actor.embodied and not actor.far_lod and actor.skin != null and actor.visible: # #1399
+			actor.skin.awaits(camera, now, cut)
 		if not near or actor.far_lod: # a figura de longe não posa (AD-189): só anda
 			actor.tick(delta * share, false, false)
 			continue
