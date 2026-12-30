@@ -35,10 +35,16 @@ nome do campo. A vila de código e os mundos do menu ligam. Com o bloco, a cidad
 | Contágio (`OutbreakSystem`) | em casa, +4% por grau, só na doença com `ColdSensitivityPerC` |
 | Fome | +0,8% da fome do dia por grau sentido |
 | Trabalho ao ar livre | abaixo de 3 °C de sensação, 8% de chance de faltar por grau que a roupa não cobre |
-| Sono (`PersonalRhythm`) | sem candeia deita-se antes: 3 h depois do pôr do sol à luz do fogo, 1,5 h no escuro |
+| Sono (`PersonalRhythm`) | sem candeia deita-se antes: 3 h depois do pôr do sol à luz do fogo, 1,5 h no escuro; de visita noutra cidade (#204) não vale a luz de casa |
 
 A roupa segura metade do que vale dentro de casa e tudo lá fora e ao relento. A casa com lenha dá multiplicador 1: a tábua já é a de
 gente abrigada.
+
+**A falta tira horas, não pão.** Medido em `cidade-media`, 5 sementes, 1 ano, com e sem a falta: a roça perde 9% das horas (22 a 35% de
+janeiro a março) e a colheita não muda (+0,1%). A produção do dia conta quem está no posto, mas a roça só usa braços em duas épocas: a
+semeadura (outubro e novembro; −0,5% de semente, com 6% mais dias) e a ceifa (julho, quando ninguém falta). O tanto semeado segue as bocas e
+a terra, e a lavra já para com a terra gelada. Onde o serviço é do inverno, a falta pesa: o pátio perde 16% das horas e corta 6% menos
+lenha. A folha é do mês e não desconta a falta. Dia mais curto e serviço coberto no frio: #1415.
 
 ## Roupa de inverno
 Uma peça por pessoa a partir de 1 ano: material, quem fez, dia e conservação. Gasta nos dias frios e dura ~4 invernos. A casa com

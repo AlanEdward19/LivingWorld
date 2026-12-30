@@ -46,7 +46,7 @@ internal static class PersonalRhythm
         public Personality? Personality, MatePersonality;
         public long SleepStart, BaseMs; // BaseMs: a meia-noite de BaseDay, de onde os minutos de Day contam
         public int PullMax;
-        public bool Asleep, Fine, Reaping; // Reaping (#149): a roça dela está madura e a folga da semana não vale
+        public bool Asleep, Fine, Reaping, Away; // Away (#204): de visita noutra cidade, fora da luz de casa; Reaping (#149): a roça dela está madura e a folga da semana não vale
         public ActionType Default;
         public int Extra; // #148: as horas a mais no posto de quem aspira a algo
         public Invitation? Invitation; // #149: o costume a que foi chamada
@@ -395,6 +395,8 @@ internal static class PersonalRhythm
         if (!ReferenceEquals(memo.World, world) || !ReferenceEquals(memo.Hearth, world.Hearth)) memo.Reset(world);
         bool reaping = memo.ReapMonth(world, now) && SocialDays.Reaping(world, npc);
         int light = memo.Hearth?.LightVersion ?? 0;
+        // #204, #1338: a luz é a de onde ela dorme; de visita noutra cidade, a de casa não vale (LivingWorld.Simulation.Hearth.HearthNow.FeltHouse)
+        bool away = memo.Hearth is not null && LivingWorld.Simulation.Cities.Visits.CityVisits.Any(world) && LivingWorld.Simulation.Cities.Visits.CityVisits.There(world, npc);
         long slot = id * 2 + (baseDay & 1); // dois planos por pessoa (dia par e ímpar): um não desfaz o outro
         int pageAt = checked((int)(slot / PagePlans)), planAt = (int)(slot % PagePlans);
         if ((uint)pageAt < (uint)memo.Pages.Length && memo.Pages[pageAt] is { } seen)
@@ -402,7 +404,7 @@ internal static class PersonalRhythm
             ref var last = ref seen[planAt];
             if (last.Owner == id + 1 && last.Now == atMs && last.BaseDay == baseDay
                 && last.Employer == employer && last.SpouseRaw == spouseRaw && last.Profession == job && last.Stage == stage
-                && last.Daylight == daylight && last.Home == home && last.Light == light && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
+                && last.Daylight == daylight && last.Home == home && last.Light == light && last.Away == away && last.Asleep == asleep && last.SleepStart == sleepStart && last.Fine == fine && ReferenceEquals(last.Rules, r)
                 && last.Extra == extra && last.Reaping == reaping && ReferenceEquals(last.Invitation, npc.Invitation)
                 && last.SleepNeed.Equals(npc.SleepNeed)
                 && last.Spouse == (last.MateRef is { IsAlive: true } same && same.Household == npc.Household ? spouseRaw : -1))
@@ -421,10 +423,10 @@ internal static class PersonalRhythm
         if (memo.Used >= MaxPages) memo.Reset(world);
         ref var plan = ref memo.Page(pageAt)[planAt];
         // #189: sem candeia nem fogo a noite acaba mais cedo
-        int dark = plan.Owner == id + 1 && plan.Home == home && plan.Light == light ? plan.Dark : LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc);
+        int dark = !MemoOff && plan.Owner == id + 1 && plan.Home == home && plan.Light == light && plan.Away == away ? plan.Dark : LivingWorld.Simulation.Hearth.HearthNow.Darkness(world, npc);
         // o que só a leitura usa (quem já dormia segue dormindo; a ação padrão) e a chave da hora acompanham sem refazer o plano
         plan.Asleep = asleep; plan.SleepStart = sleepStart; plan.Default = world.ActionCatalog.DefaultAction;
-        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef; plan.Home = home; plan.Light = light;
+        plan.Now = atMs; plan.Employer = employer; plan.Profession = job; plan.SleepNeed = npc.SleepNeed; plan.SpouseRaw = spouseRaw; plan.MateRef = mateRef; plan.Home = home; plan.Light = light; plan.Away = away;
         if (!MemoOff && plan.Owner == id + 1 && plan.BaseDay == baseDay && ReferenceEquals(plan.Rules, r) && plan.Stage == stage && ReferenceEquals(plan.Shift, shift)
             && ReferenceEquals(plan.Personality, npc.Personality) && plan.Spouse == spouse && plan.MateStage == mateStage
             && ReferenceEquals(plan.MatePersonality, mate?.Personality) && plan.Tired == tired && plan.Daylight == daylight && plan.Dark == dark && plan.Fine == fine && plan.Extra == extra && plan.Reaping == reaping
