@@ -142,6 +142,8 @@ public static partial class PlayerInteractions
                 verbs.Add("talk");
                 if (world.CrimeOn) verbs.Add("strike");
                 if (PlayerOrders.DependentChild(world, npc, other)) verbs.Add("abandon");
+                if (LiftedPeople.Offered(world, npc, other)) verbs.Add(LiftedPeople.LiftVerb); // #1361
+                else if (other.CarriedBy == npc.Id.Value && LiftedPeople.Held(world, npc)?.Id == other.Id) verbs.Add(LiftedPeople.PutVerb);
             }
 
             bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #209: o corpo conhece, quem possui não sabe o nome
@@ -242,6 +244,9 @@ public static partial class PlayerInteractions
             ("person", "talk") => Talk(world, npc, world.FindNpc(new NpcId(id))!, offer),
             ("person", "strike") => PlayerCommands.Strike(world, ctx, npc.Id, npc.ControllerId!, new NpcId(id)) is { IsSuccess: false } hit
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
+            ("person", LiftedPeople.LiftVerb) => LiftedPeople.Take(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } unwilling
+                ? Fail(unwilling.Error!) : Done(offer, verb, 0, 0),
+            ("person", LiftedPeople.PutVerb) => PutDown(world, npc, offer),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
             (RiftKind, _) => (verb == IncursionActs.TearVerb ? IncursionActs.Tear(world, ctx, npc) : IncursionActs.Mend(world, ctx, npc)) is { IsSuccess: false } kept
@@ -249,6 +254,13 @@ public static partial class PlayerInteractions
             (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };
+    }
+
+    private static Result<InteractionResult> PutDown(WorldState world, Npc npc, InteractionOffer offer)
+    {
+        if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) || Impacts.Down(world, npc)) return Fail($"{PlayerCommands.Conflict} interact: pare antes de pôr {offer.Label} no chão");
+        LiftedPeople.PutDown(world, npc);
+        return Done(offer, LiftedPeople.PutVerb, 0, 0);
     }
 
     /// <summary>#259: uma interação social do catálogo com a pessoa ao alcance (o mesmo <see cref="SocialInteractions.Start"/> que a iniciativa de quem ninguém conduz usa). A recusa do alvo

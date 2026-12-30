@@ -15,3 +15,11 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 - Dentro de casa chega 30%. A onda pega cada um quando ele passa ao lado, não só onde cruzou o limite.
 - `SonicBoom` guarda o lugar e a velocidade, não quem foi: isso só sabe quem viu. O vidro quebrado aponta para ele.
 - O NPC amável (`Agreeableness` ≥ 30) fica a 95% do som perto de gente; o outro não se importa.
+
+## Alguém nos braços (`LiftedPeople.cs`)
+
+- Oferta `person` com os verbos `lift` e `putdown`. A força diz quem ele aguenta: 2,6 kg por kg de músculo, vezes `attribute.strength`.
+- Quem está desperto só vai se for da casa ou se gosta dele e confia (25 e 25). Desacordado ou quase morto, é levado. Quem outro jogador conduz decide por si.
+- O peso tira até metade da velocidade e gasta mais fôlego; arrancada e freada ficam em 4 g, o que um corpo sem poder aguenta.
+- Acima de 120 m/s o vento fere quem vai de carona. Num tombo os dois se machucam, e ele cai dos braços.
+- No save, é `Npc.Arms` com `Lifted`: as regras das crianças pequenas não valem para ele.

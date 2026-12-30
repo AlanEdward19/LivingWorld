@@ -355,6 +355,7 @@ public static class Impacts
             double damage = t.Harm * MassKg(world, npc) / 70;
             StructureDamage.Strike(world, ctx, t.Defended ? null : by, building, damage);
         }
+        if (t.How >= ThrownHow.Fall) LiftedPeople.PutDown(world, npc); // #1361: quem ele levava nos braços cai deles
         foreach (var other in borne) Wound(world, ctx, other, by, t);
         if (t.Harm > 0 && npc.IsAlive) Wound(world, ctx, npc, by, t);
         if (npc.IsAlive && t.Out && !leaves) CallHelp(world, ctx, npc, by, t);
@@ -397,6 +398,18 @@ public static class Impacts
         else
         {
             npc.SetHealth(npc.Health - t.Harm);
+            PowerCombat.Wounded(world, ctx, npc);
+        }
+    }
+
+    /// <summary>#1361: o vento da corrida em quem vai nos braços de quem corre: fere, e quem o leva responde por isso.</summary>
+    internal static void WindBurn(WorldState world, TickContext ctx, Npc npc, Npc by, int harm)
+    {
+        if (harm <= 0 || !npc.IsAlive) return;
+        if (npc.Health - harm <= AliveNpcIndex.EndangeredHealth) NpcDeath.Apply(world, ctx, npc, WorldEventKind.Homicide, "", killer: by.Id);
+        else
+        {
+            npc.SetHealth(npc.Health - harm);
             PowerCombat.Wounded(world, ctx, npc);
         }
     }

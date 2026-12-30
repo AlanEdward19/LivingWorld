@@ -69,4 +69,8 @@ public sealed record SmallChildRules
 }
 
 /// <summary>As pequenas que a pessoa leva consigo (ids em ordem) e quanto pesam para ela (g).</summary>
-public sealed record ArmsLoad(IReadOnlyList<long> Children, int Grams);
+public sealed record ArmsLoad(IReadOnlyList<long> Children, int Grams)
+{
+    /// <summary>#1361: quem vai nos braços é uma pessoa crescida, uma só: as regras das pequenas (a casa, a comida, quem fica só) não valem para ela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] public bool Lifted { get; init; }
+}

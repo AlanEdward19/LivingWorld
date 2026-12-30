@@ -26,7 +26,7 @@ public static class PowerBreath
     /// <summary>Correr a esta velocidade gasta quanto por segundo: cresce com o quadrado do que passa da corrida de uma pessoa, então mais rápido custa sempre mais, por segundo e
     /// por metro. Com fome, sono ou frio, cada passo pesa mais.</summary>
     internal static double SpendPerSecond(WorldState world, Npc npc, PowerBreathDescriptor breath, double mps, CellCoord? leaves = null) =>
-        breath.SpendPerSecond * PowerMobility.Steep(world, mps, PowerMobility.WholeSprint(world, npc) ?? mps) * (2 - HighSpeed.Vigor(world, npc, Where(npc, leaves))) / Cube(HighSpeed.Reach(world, npc));
+        breath.SpendPerSecond * PowerMobility.Steep(world, mps, PowerMobility.WholeSprint(world, npc) ?? mps) * (2 - HighSpeed.Vigor(world, npc, Where(npc, leaves))) / Cube(HighSpeed.Reach(world, npc)) * LiftedPeople.Toil(world, npc);
 
     /// <summary>Quem alcança mais sustenta o próprio teto por muito mais tempo.</summary>
     private static double Cube(double reach) => reach * reach * reach;

@@ -125,6 +125,11 @@ public static partial class HighSpeed
     private static double Eased(WorldState world, Npc npc, double has, double mps, long elapsedMs)
     {
         double x = elapsedMs / 1000.0 / RampS(world, npc), grows = 1 + x + x * x / 2, least = elapsedMs > 0 ? 0.01 : 0; // a pose guarda centímetros por segundo: num passo curto ela ainda muda um
+        if (LiftedPeople.Held(world, npc) is not null) // #1361: com alguém nos braços, no que esse corpo aguenta
+        {
+            double gentle = Math.Max(least, LiftedPeople.GentleG * 9.81 * elapsedMs / 1000);
+            return has < mps ? Math.Min(mps, Math.Min(has * grows, has + gentle)) : Math.Max(mps, Math.Max(has / grows, has - gentle));
+        }
         return has < mps ? Math.Min(mps, Math.Max(has * grows, has + least)) : Math.Max(mps, Math.Min(has / grows, has - least));
     }
 
@@ -147,6 +152,7 @@ public static partial class HighSpeed
     {
         var fast = world.Players.Fast!;
         double brake = fast.StopM > 0 ? Math.Max(fast.BrakeG, mps * mps / (2 * 9.81 * fast.StopM)) : fast.BrakeG;
+        if (LiftedPeople.Held(world, npc) is not null) brake = Math.Min(brake, LiftedPeople.GentleG); // #1361
         return brake * Grip(world, npc);
     }
 

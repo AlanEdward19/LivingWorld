@@ -52,7 +52,7 @@ public static partial class PlayerWalk
 
     /// <summary>A velocidade do passo agora: no ar é a do voo (sem chão); no chão, <see cref="SpeedMps"/>.</summary>
     private static double PaceOf(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running, bool flying, int? pace) =>
-        flying ? PowerMobility.FlyingMps(world, npc, running, pace) : SpeedMps(world, npc, from, to, running, pace);
+        (flying ? PowerMobility.FlyingMps(world, npc, running, pace) : SpeedMps(world, npc, from, to, running, pace)) * LiftedPeople.Share(world, npc);
 
     /// <summary>AD-197u: o corpo aguenta esforço (correr, pular): descansado (sono não abaixo de <see cref="PlayerRules.Tired"/>) e com
     /// saúde (não abaixo de <see cref="PlayerRules.ExertionMinHealth"/>).</summary>
@@ -226,6 +226,7 @@ public static partial class PlayerWalk
         }
         double meters = moved * world.Players.CellM / FinePose.PerCell, real = distance > 0 ? mps * moved / distance : mps;
         if (moved > 0) HighSpeed.BoomStep(world, ctx, npc, pose, x, y, real); // #1361
+        LiftedPeople.Rode(world, ctx, npc, real, elapsed);
         if (HighSpeed.Soars(world, npc)) pose = distance > 0 ? pose with { Cmps = (int)Math.Round(held * moved / distance * 100), Lean = 0 } : pose with { Lean = 0 }; // #1361: no ar guarda a velocidade, e não há chão em que derrapar
         else if (world.Players.Fast is not null && (!running || flying)) pose = pose with { Cmps = null, Lean = 0 }; // #1361: acabou o fôlego: a velocidade não é mais a desta corrida
         else if (world.Players.Fast is not null && distance > 0) pose = HighSpeed.Settled(world, npc, pose with { Cmps = crashed ? 0 : (int)Math.Round(held * moved / distance * 100) }, meters);
