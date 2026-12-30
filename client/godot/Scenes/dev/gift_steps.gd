@@ -58,6 +58,10 @@ static func run(app: Node, name: String, arg: String) -> void:
 			_press(PlayPrefs.code("run"), true)
 			await app.get_tree().create_timer(float(a[1]) if a.size() > 1 else 1.0).timeout
 			print("gift: correu %.0f m, a %.0f m/s" % [app.world_view.npc_nodes[hud.npc_id].global_position.distance_to(from), hud.run_mps])
+		"where": # onde estão o corpo e a câmera
+			var body: Node3D = app.world_view.npc_nodes[app.player_hud.npc_id]
+			var cam: Camera3D = app.get_viewport().get_camera_3d()
+			print("gift: corpo %s visível=%s câmera %s frente %s na_tela=%s" % [body.global_position, body.is_visible_in_tree(), cam.global_position, -cam.global_basis.z, cam.is_position_in_frustum(body.global_position)])
 		"stop":
 			for action in ["forward", "run"]:
 				_press(PlayPrefs.code(action), false)
