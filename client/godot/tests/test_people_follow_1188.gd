@@ -469,33 +469,35 @@ func test_dirt_and_wear_do_not_rebuild_the_mesh() -> void:
 
 ## Uma rua inteira que entra na tela: uma pessoa montada por vez, a maior na frente.
 func test_a_street_that_comes_into_view_is_built_one_by_one() -> void:
-	var cam := _camera(Vector3(0, 1.0, 6.0))
-	var all := []
-	for i in 6:
-		var actor := NpcActor.new()
-		tree.root.add_child(actor)
-		actor.setup(20 + i, Vector2i.ZERO, IDLE, ActionLabels.new(), {})
-		actor.apply_observable(ADULT)
-		actor.global_position = Vector3(i - 3, 0, -i * 1.5)
-		all.append(actor)
-	var most := 0
-	var order := []
-	for f in 600:
+	for row in [["longe", 8.5, 0.3, 1], ["a poucos passos", 0.0, 1.5, PersonSkin.LINES]]: # #1399: perto e ainda sem corpo, algumas de uma vez
+		var cam := _camera(Vector3(0, 1.0, 6.0))
+		var all := []
+		for i in 6:
+			var actor := NpcActor.new()
+			tree.root.add_child(actor)
+			actor.setup(20 + i, Vector2i.ZERO, IDLE, ActionLabels.new(), {})
+			actor.apply_observable(ADULT)
+			actor.global_position = Vector3(i - 3, 0, -float(row[1]) - i * float(row[2]))
+			all.append(actor)
+		var most := 0
+		var order := []
+		for f in 600:
+			for actor in all:
+				actor.skin.check() if actor.skin.fig == null else actor.skin.follow()
+			await tree.process_frame
+			most = maxi(most, all.filter(func(a): return a.skin._job >= 0).size())
+			for a in all:
+				if a.skin.fig != null and not order.has(a.npc_id):
+					order.append(a.npc_id)
+			if order.size() == all.size():
+				break
+		eq(order.size(), all.size(), "%s: todos ficaram prontos" % row[0])
+		check(most <= int(row[3]), "%s: %d montagens de uma vez" % [row[0], most])
+		if row[0] != "longe":
+			check(order.find(20) <= 2, "o de perto não fica para o fim: %s" % [order])
 		for actor in all:
-			actor.skin.check() if actor.skin.fig == null else actor.skin.follow()
-		await tree.process_frame
-		most = maxi(most, all.filter(func(a): return a.skin._job >= 0).size())
-		for a in all:
-			if a.skin.fig != null and not order.has(a.npc_id):
-				order.append(a.npc_id)
-		if order.size() == all.size():
-			break
-	eq(order.size(), all.size(), "todos ficaram prontos")
-	check(most == 1, "uma montagem por vez: %d" % most)
-	check(order.find(20) <= 2, "o de perto não fica para o fim: %s" % [order])
-	for actor in all:
-		actor.free()
-	cam.free()
+			actor.free()
+		cam.free()
 
 
 ## De volta da figura de longe só um corpo se desenha, com a sombra dele; e na primeira pessoa a própria cabeça não entra na tela.

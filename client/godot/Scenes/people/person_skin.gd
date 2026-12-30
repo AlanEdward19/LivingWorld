@@ -61,12 +61,12 @@ func refit(p_level: int, now := false) -> void:
 	if now and _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		_building = null
+		_free_line()
 		_key = 0 # o que estava em montagem não serve mais: monta agora
 		_shape = 0
 	if _job >= 0:
 		return
-	if not now and not _may_build(): # antes da conta: numa praça cheia, quem espera a vez não a refaz em todo quadro
+	if not now and not _may_build(p_level): # antes da conta: numa praça cheia, quem espera a vez não a refaz em todo quadro
 		due = true
 		set_process(true) # com o mundo parado ninguém volta a perguntar
 		return
@@ -90,6 +90,7 @@ func refit(p_level: int, now := false) -> void:
 	else:
 		_next = {}
 		_building = self
+		_lines.append(self)
 		for list in ["wounds", "missing"]: # as da pessoa são da linha principal: a de trabalho leva a sua cópia
 			form[list] = form[list].duplicate(true)
 		Figure.body_material() # o material nasce aqui, não na linha de trabalho
@@ -129,6 +130,7 @@ func _wear(built: Dictionary) -> void:
 	for part: GeometryInstance3D in fig.find_children("*", "GeometryInstance3D", true, false): # o corpo e o que o apoia (muleta, perna de pau)
 		part.visibility_range_end = a.seen_u
 	fade(a._skin_mesh.transparency)
+	_come_in()
 	_aura = Color(-1, 0, 0)
 	var r: Rig = fig.rig
 	var size := r._scale[Rig.CHEST].get_scale()
@@ -212,6 +214,7 @@ func bare() -> void:
 
 ## O LOD do jogo vai trocar as peças: devolve as dele antes, e some se a pessoa passa a ser a figura de longe.
 func step_back(away: bool) -> void:
+	_bare_again()
 	bare()
 	if away:
 		_near_ones.erase(self)
@@ -240,10 +243,12 @@ func _mute(node: Node) -> void:
 
 
 func _process(_dt: float) -> void:
-	if _job >= 0 and WorkerThreadPool.is_task_completed(_job):
+	if _shy or _coming > 0:
+		_appear()
+	if _job >= 0 and Engine.get_process_frames() != _sent_at and WorkerThreadPool.is_task_completed(_job): # uma pessoa vestida por quadro
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		_building = null
+		_free_line()
 		_sent_at = Engine.get_process_frames()
 		var ready := _next
 		_next = {}
@@ -253,7 +258,7 @@ func _process(_dt: float) -> void:
 	var asks: bool = due and a.is_visible_in_tree() and not (a.far_lod or a.bubble)
 	if asks and _job < 0:
 		check()
-	if _job < 0 and not _late and not (due and asks):
+	if _job < 0 and not _late and not (due and asks) and not _shy and _coming == 0:
 		set_process(false)
 
 
@@ -265,8 +270,10 @@ static var _sent_at := -REST
 static var _building: Object = null
 static var _bid := 0.0
 static var _bid_at := -BID_FRAMES
-func _may_build() -> bool:
+func _may_build(p_level := 0) -> bool:
 	var frame := Engine.get_process_frames()
+	if fig == null and p_level > 0 and _is_close(): # #1399: ninguém a vê ainda, e está a poucos passos
+		return _may_rush(frame)
 	if _seen_frac < _bid and frame - _bid_at < BID_FRAMES:
 		return false
 	if is_instance_valid(_building) or frame - _sent_at < REST:
@@ -275,6 +282,137 @@ func _may_build() -> bool:
 		return false
 	_bid = 0.0
 	return true
+
+
+## #1399: logo depois de um salto da câmera (ou de uma porta que se abre) há gente perto sem corpo: várias montagens de uma vez, uma começada por
+## quadro, e a maior e mais ao centro da tela primeiro. A média basta para surgir; a cheia vem depois, na fila de sempre.
+const LINES := 3
+static var _lines: Array = [] ## quem está em montagem
+static var _rush: Object = null ## quem está na frente da fila dos sem corpo
+static var _rush_bid := 0.0
+static var _rush_at := -REST
+static var _rush_said := -REST ## o quadro em que quem está na frente se pôs lá
+func _may_rush(frame: int) -> bool:
+	var stale := not is_instance_valid(_rush) or frame - _rush_at > 2
+	if _rush == self and not stale:
+		_rush_at = frame
+		_rush_bid = _merit
+		if frame == _rush_said or _lines.size() >= LINES: # um quadro para todos pedirem: o primeiro a perguntar não é o mais perto
+			return false
+		_rush = null
+		_rush_bid = 0.0
+		return true
+	if stale or _merit > _rush_bid:
+		_rush = self
+		_rush_bid = _merit
+		_rush_at = frame
+		_rush_said = frame
+	return false
+
+
+func _free_line() -> void:
+	_lines.erase(self)
+	for i in range(_lines.size() - 1, -1, -1):
+		if not is_instance_valid(_lines[i]):
+			_lines.remove_at(i)
+	if _building == self:
+		_building = _lines[-1] if not _lines.is_empty() else null
+
+
+## A que distância (metros) ninguém aparece como boneco, e, na isométrica, o tamanho na tela que corresponde a isso.
+const CLOSE_M := 15.0
+const CLOSE_FRAC := 0.1
+var _merit := 0.0 ## a vez na fila: o tamanho na tela, menos na beira dela e quase nada fora
+var _close := false
+func _is_close() -> bool:
+	return _close
+
+
+func _weigh(cam: Camera3D) -> void:
+	var to: Vector3 = cam.global_transform.affine_inverse() * (a.global_position + Vector3.UP * 0.6 * a.scale.y)
+	var iso := cam.projection == Camera3D.PROJECTION_ORTHOGONAL
+	_close = to.z < 0.0 and (_seen_frac >= CLOSE_FRAC * a.scale.y if iso else to.length() <= CLOSE_M / UNIT)
+	var off := Vector2(to.x, to.y).length() / (maxf(cam.size, 0.01) if iso else maxf(-to.z, 0.01))
+	_merit = _seen_frac * (0.05 if to.z >= 0.0 else 1.0 / (1.0 + off * off * 4.0))
+
+
+## #1399: enquanto o corpo não fica pronto, quem entrou na vista de um salto não se mostra com o boneco: surge já com o corpo, num esmaecer curto. Tudo cabe
+## em `SHY_MS`; passou disso, o boneco volta, que ninguém fica sem corpo. Quem se controla ou se escolheu nunca some.
+const SHY_MS := 300
+const COME_MS := 120
+const AWAY_MS := 250 ## fora da tela há mais que isto, volta como quem chega
+var _shy := false
+var _shy_at := -100000
+var _coming := 0 ## o instante (ms) em que ela tem de estar inteira; 0: não está surgindo
+var _came := 0
+var seen_at := -100000 ## a última vez em que o boneco dela esteve à vista (`npc_renderer`)
+
+
+## Chamada por quadro para quem está à vista, a pé e ainda sem corpo; `cut`: a câmera acabou de saltar.
+func awaits(cam: Camera3D, now: int, cut: bool) -> void:
+	var fresh := cut or now - seen_at > AWAY_MS
+	seen_at = now
+	if not fresh or _shy or not is_inside_tree() or not on or paused or a.veil != null or a.bubble or a._first_person or _is_watched():
+		return
+	var view := get_viewport().get_visible_rect().size
+	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_weigh(cam)
+	if not _close or _seen_frac < TINY[0]:
+		return
+	_shy = true
+	_shy_at = now
+	due = true
+	_cover(false)
+	set_process(true)
+
+
+## As peças do boneco (e o que ele carrega) fora do desenho, ou de volta, sem mexer no `visible` do jogo: para ele a pessoa está ali.
+func _cover(back: bool) -> void:
+	for part: GeometryInstance3D in a.find_children("*", "GeometryInstance3D", true, false):
+		RenderingServer.instance_set_visible(part.get_instance(), back and part.is_visible_in_tree())
+
+
+func _bare_again() -> void:
+	if _shy:
+		_shy = false
+		_cover(true)
+
+
+## O corpo ficou pronto a tempo: surge no que resta do prazo.
+func _come_in() -> void:
+	if not _shy:
+		return
+	_bare_again()
+	_came = Time.get_ticks_msec()
+	_coming = mini(_came + COME_MS, _shy_at + SHY_MS)
+	if _coming <= _came:
+		_coming = 0
+	else:
+		_dim(1.0)
+
+
+func _appear() -> void:
+	var now := Time.get_ticks_msec()
+	if _shy:
+		if now - _shy_at >= SHY_MS or _is_watched() or a.veil != null:
+			_bare_again()
+		elif fig == null: # uma peça pode ter nascido neste meio tempo (ferramenta, chapéu)
+			_cover(false)
+	elif _coming > 0:
+		var left := 0.0 if now >= _coming or _is_watched() or a.veil != null else float(_coming - now) / maxf(_coming - _came, 1.0)
+		if a.veil == null:
+			_dim(left)
+		if left == 0.0:
+			_coming = 0
+
+
+func _dim(value: float) -> void:
+	fade(value)
+	for thing in [a._tool, a._held, a._sack]:
+		if thing != null and is_instance_valid(thing):
+			for part in [thing] + thing.find_children("*", "GeometryInstance3D", true, false):
+				if part is GeometryInstance3D:
+					part.transparency = value
 
 
 ## Dentro de casa fechada ninguém vê a pessoa: passado um tempo ela fica sem a malha cheia, que volta quando ela sai.
@@ -307,10 +445,14 @@ func rest_hidden() -> void:
 
 func _exit_tree() -> void:
 	_near_ones.erase(self)
+	_shy = false # de volta à árvore, cada peça se mostra como o jogo mandar
+	if _coming > 0:
+		_coming = 0
+		_dim(0.0)
 	if _job >= 0:
 		WorkerThreadPool.wait_for_task_completion(_job)
 		_job = -1
-		_building = null
+		_free_line()
 		_key = 0
 		_shape = 0
 		due = true # a montagem foi jogada fora: pede outra ao voltar
@@ -327,6 +469,8 @@ func check() -> void:
 	_checked_frame = Engine.get_process_frames()
 	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
 	_pace = pace_for(_seen_frac)
+	if fig == null:
+		_weigh(cam)
 	if _job >= 0:
 		return
 	if _seen_frac < TINY[0 if fig == null else 1] and not _is_watched():
@@ -335,6 +479,8 @@ func check() -> void:
 			_undress()
 		return
 	var want := maxi(level_for(_seen_frac, level), 0 if _is_among_the_closest() else 1)
+	if fig == null and want == 0 and not _is_watched(): # #1399: primeiro um corpo
+		want = 1
 	if want != level or due:
 		due = false
 		refit(want)
