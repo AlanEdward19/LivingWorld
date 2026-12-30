@@ -328,8 +328,13 @@ func _is_close() -> bool:
 	return _close
 
 
+## Onde ela é desenhada: quem voa está acima do nó, que fica no chão (#1368: medida do chão, de perto ficava com a malha de longe, ou sem corpo).
+func _drawn_at() -> Vector3:
+	return a.global_position if a.power == null else a.global_position + a.power.drawn_at() - a.position
+
+
 func _weigh(cam: Camera3D) -> void:
-	var to: Vector3 = cam.global_transform.affine_inverse() * (a.global_position + Vector3.UP * 0.6 * a.scale.y)
+	var to: Vector3 = cam.global_transform.affine_inverse() * (_drawn_at() + Vector3.UP * 0.6 * a.scale.y)
 	var iso := cam.projection == Camera3D.PROJECTION_ORTHOGONAL
 	_close = to.z < 0.0 and (_seen_frac >= CLOSE_FRAC * a.scale.y if iso else to.length() <= CLOSE_M / UNIT)
 	var off := Vector2(to.x, to.y).length() / (maxf(cam.size, 0.01) if iso else maxf(-to.z, 0.01))
@@ -355,7 +360,7 @@ func awaits(cam: Camera3D, now: int, cut: bool) -> void:
 	if not fresh or _shy or not is_inside_tree() or not on or paused or a.veil != null or a.bubble or a._first_person or _is_watched():
 		return
 	var view := get_viewport().get_visible_rect().size
-	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_seen_frac = PoseLod.size_frac(cam, _drawn_at(), a.scale.y, view.x / maxf(view.y, 1.0))
 	_weigh(cam)
 	if not _close or _seen_frac < TINY[0]:
 		return
@@ -467,7 +472,7 @@ func check() -> void:
 	var view := get_viewport().get_visible_rect().size
 	_checked = Time.get_ticks_msec()
 	_checked_frame = Engine.get_process_frames()
-	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_seen_frac = PoseLod.size_frac(cam, _drawn_at(), a.scale.y, view.x / maxf(view.y, 1.0))
 	_pace = pace_for(_seen_frac)
 	if fig == null:
 		_weigh(cam)
