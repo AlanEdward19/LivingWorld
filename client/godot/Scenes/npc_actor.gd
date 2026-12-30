@@ -102,6 +102,11 @@ var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN:
 	set(value):
 		ground_probe = value
 		_has_probe = value.is_valid()
+## Corre agora por cima da água?
+func skims() -> bool:
+	return _skimmed.is_valid()
+
+
 ## #1361: quem corre por cima da água pisa na superfície dela, não no leito.
 func skim(on: bool) -> void:
 	if on == _skimmed.is_valid():

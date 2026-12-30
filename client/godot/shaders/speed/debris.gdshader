@@ -38,16 +38,16 @@ void vertex() {
 	bool flat_on = false;
 	if (wet > 0.5) {
 		flat_on = kind == 0.0;
-		float f = clamp(t / (flat_on ? 1.5 : 0.45 + 0.4 * hash(s + 1.0)), 0.0, 1.0);
-		float open = 1.0 - exp(-3.0 * f);
+		float f = clamp(t / (flat_on ? 1.7 : 0.7 + 0.5 * hash(s + 1.0)), 0.0, 1.0);
+		float open = 1.0 - 0.75 * exp(-3.0 * f); // já nasce aberta e à vista: para quem corre a toda, a travessia inteira leva centésimos de segundo do mundo
 		if (flat_on) { // a esteira: duas faixas de espuma que se afastam
-			at += across * out_way * (0.06 + open * (0.35 + 0.35 * hash(s + 2.0))) + way * (hash(s + 3.0) - 0.5) * 0.5 + vec3(0.0, 0.02, 0.0);
-			size = 0.1 + 0.3 * open * (0.6 + 0.6 * hash(s + 4.0));
-			left = (1.0 - f) * smoothstep(0.0, 0.05, f) * (0.35 + 0.4 * w.z);
+			at += across * out_way * (0.05 + open * (0.45 + 0.4 * hash(s + 2.0))) + way * (hash(s + 3.0) - 0.5) * 0.5 + vec3(0.0, 0.05, 0.0);
+			size = 0.2 + 0.55 * open * (0.6 + 0.6 * hash(s + 4.0));
+			left = (1.0 - f) * step(0.0, t) * (0.35 + 0.3 * w.z);
 		} else { // a gota sai para o lado e cai
 			at += across * out_way * open * (0.3 + 0.7 * hash(s + 3.0)) + way * open * 0.8 * hash(s + 4.0);
-			at.y += (0.5 + 1.6 * hash(s + 2.0)) * (0.5 + w.z) * 2.0 * f * (1.0 - f);
-			size = 0.02 + 0.035 * hash(s + 5.0);
+			at.y += (0.7 + 2.2 * hash(s + 2.0)) * (0.5 + w.z) * 2.0 * (f + 0.06) * (1.0 - f);
+			size = 0.02 + 0.07 * hash(s + 5.0) * open;
 			left = 0.85 * step(0.0, t) * (1.0 - f * f);
 		}
 	} else if (kind == 0.0) { // poeira: incha, sobe devagar e abre para os lados
@@ -88,7 +88,7 @@ void fragment() {
 	float r = length(q);
 	if (wet > 0.5) {
 		ALBEDO = foam.rgb * day;
-		ALPHA = left * smoothstep(1.0, 0.35, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);
+		ALPHA = left * smoothstep(1.0, 0.35, r) * (kind == 0.0 ? 1.0 : clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz)); // a deitada fica abaixo dos pés: não tapa o corpo
 	} else if (kind == 0.0) {
 		ALBEDO = mix(dust.rgb * day, lit.rgb, 0.12 * near);
 		ALPHA = left * smoothstep(1.0, 0.1, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);

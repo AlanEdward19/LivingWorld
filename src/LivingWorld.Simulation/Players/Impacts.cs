@@ -37,8 +37,9 @@ public static class Impacts
         npc.Combat?.Thrown is { How: not ThrownHow.Stagger } t && t.UpMs > world.CurrentDate.TotalMilliseconds;
 
     /// <summary>Por que o corpo não atende agora, ou nulo.</summary>
-    internal static string? Refusal(WorldState world, Npc npc) => Down(world, npc)
-        ? $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("caído", "caída", npc.Sex)}: espere levantar" : null;
+    internal static string? Refusal(WorldState world, Npc npc) => !Down(world, npc) ? null
+        : npc.Combat!.Thrown is { Landed: false, Cause: HighSpeed.Climbed } ? $"{PlayerCommands.Conflict} {npc.Name} sobe a parede no embalo: espere chegar"
+        : $"{PlayerCommands.Conflict} {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("caído", "caída", npc.Sex)}: espere levantar";
 
     internal static bool CanBeMoved(WorldState world, Npc npc) =>
         npc.IsAlive && !npc.IsAway && !CareerWork.IsAway(world, npc);
@@ -398,13 +399,16 @@ public static class Impacts
             Violence.Wound(world, ctx, by, npc, snare ? SnareNews.Motive : PowerCombat.Motive, t.Harm, lethal, ctx.OneShot($"impact-wound-{npc.Id.Value}-{t.StartMs}"), t.Defended, victimKnows: snare);
             return;
         }
-        if (lethal) NpcDeath.Apply(world, ctx, npc, by is null ? WorldEventKind.Death : WorldEventKind.Homicide, by is null ? "queda" : "", killer: by?.Id);
+        if (lethal) NpcDeath.Apply(world, ctx, npc, by is null ? WorldEventKind.Death : WorldEventKind.Homicide, by is null ? DeathOf(t) : "", killer: by?.Id);
         else
         {
             npc.SetHealth(npc.Health - t.Harm);
             PowerCombat.Wounded(world, ctx, npc);
         }
     }
+
+    /// <summary>O nome da morte de quem o próprio impacto matou: bater correndo não é cair.</summary>
+    internal static string DeathOf(ThrownBody t) => t.Cause == HighSpeed.Crash ? HighSpeed.Crash : "queda";
 
     /// <summary>#1361: o vento da corrida em quem vai nos braços de quem corre: fere, e quem o leva responde por isso.</summary>
     internal static void WindBurn(WorldState world, TickContext ctx, Npc npc, Npc by, int harm)

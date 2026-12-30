@@ -2070,6 +2070,7 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 func _halted(response: Dictionary) -> void:
 	if response.status == 409 and not paused and not "pausa" in String(response.body.get("error", "") if response.body is Dictionary else ""):
 		run_mps = 0.0
+		run_ceiling = 0.0 # e o mostrador sai
 		running = false
 
 

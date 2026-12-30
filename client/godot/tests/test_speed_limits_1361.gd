@@ -677,6 +677,14 @@ func test_over_the_water_he_treads_on_it_and_raises_foam() -> void:
 		body.position = Vector3(x, 0, 4.5)
 		run.follow(FRAME, true)
 	check(run._ways[run._slot - 1].w < 0.0, "espuma")
+	var before: int = run._slot
+	body.position = Vector3(7.0, 0, 4.5) # três metros num quadro só
+	run.follow(FRAME, true)
+	var from := 4.0
+	for i in range(before, run._slot):
+		check(run._ways[i].w < 0.0 and run._spots[i].x - from < 0.6, "a esteira não tem buraco: %s" % run._spots[i])
+		from = run._spots[i].x
+	eq(from, 7.0, "até onde ele está")
 	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.05)) < 0.001, "na superfície")
 	body.position = Vector3(1.0, 0, 4.5)
 	run.follow(FRAME, true)
@@ -707,8 +715,9 @@ func test_in_the_arms_walking_asks_to_get_down_and_says_so() -> void:
 func test_who_fell_is_not_running_any_more() -> void:
 	var hud := preload("res://Scenes/player_hud.gd").new()
 	hud.run_mps = 50.0
+	hud.run_ceiling = 0.3
 	hud._halted({"status": 409, "body": {"error": "Conflict walk: o mundo está em pausa"}})
 	eq(hud.run_mps, 50.0, "pausa")
 	hud._halted({"status": 409, "body": {"error": "Conflict Elias está caído: espere levantar"}})
-	eq(hud.run_mps, 0.0, "caído")
+	eq([hud.run_mps, hud.run_ceiling], [0.0, 0.0], "caído, sem velocidade e sem mostrador")
 	hud.free()

@@ -602,6 +602,18 @@ public class HighSpeedLimitsTests
         Assert.Equal(Fallen(30), Fallen(2)); // o que feriu foi a queda, igual longe ou perto da borda
     }
 
+    /// <summary>#1361: bater correndo não é cair: quem perdeu o corpo lê do que foi.</summary>
+    [Fact]
+    public void Who_dies_against_a_wall_died_of_the_crash()
+    {
+        var a = ToTheEdge(260, 30);
+        a.Hero.SetHealth(5);
+        HighSpeed.Hit(a.World, a.Ctx, a.Hero, 1, 0, 260);
+        a.Fast(9000);
+        Assert.False(a.Hero.IsAlive);
+        Assert.Equal(("batida", "morreu de uma batida"), BodyPeril.CauseOf(a.World, a.Hero));
+    }
+
     /// <summary>#1361: perder a força em plena corrida derruba e fere conforme a velocidade; em chão aberto, sem nada em que bater, 47 m/s não matam quem está inteiro.</summary>
     [Fact]
     public void Falling_in_the_open_hurts_by_the_speed_and_a_death_has_its_cause()

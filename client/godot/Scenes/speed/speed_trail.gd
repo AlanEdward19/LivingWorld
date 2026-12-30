@@ -24,6 +24,7 @@ const TONES: Array[String] = ["skin_tone", "hair_tone", "top_tone", "pants_tone"
 const ECHO_S := 0.42
 const POINTS := 48
 const STEP_U := 0.55
+const FOAM_U := 0.45
 const DEBRIS_S := 1.8
 const SKID_S := 4.0
 const BOOM_SIZE := 9.0 ## o anel de quem passa do som: abre bem mais que o de um degrau
@@ -189,9 +190,12 @@ func _mark(at: Vector3, braking: float) -> void:
 		if _points.size() > POINTS - 1:
 			_drop_point()
 		_spots_new = true
-		_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
-		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), -1.0 if _wet else braking)
-		_slot = (_slot + 1) % POINTS
+		if _wet and _points.size() > 1 and _ways[_slot - 1].w < 0.0: # a toda, um quadro anda metros: a espuma não pode ter buracos
+			var last := Vector3(_points[-2].x, at.y, _points[-2].z)
+			var gaps := mini(int(last.distance_to(at) / FOAM_U), 8)
+			for i in range(1, gaps + 1):
+				_lay(last.lerp(at, float(i) / (gaps + 1)), -1.0)
+		_lay(at, -1.0 if _wet else braking)
 		_debris_until = _clock + DEBRIS_S
 	if not _poses.is_empty() and step >= 1.6 and _walked - _echo_from > lerpf(1.5, 2.3, clampf(step - 2.0, 0.0, 1.0)):
 		_echo_from = _walked
@@ -199,6 +203,12 @@ func _mark(at: Vector3, braking: float) -> void:
 		_echoes.append({"at": _where(), "born": _clock, "pose": _next_pose})
 		if _echoes.size() > ECHOES:
 			_echoes.pop_front()
+
+
+func _lay(at: Vector3, kind: float) -> void:
+	_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
+	_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), kind)
+	_slot = (_slot + 1) % POINTS
 
 
 func _where() -> Transform3D:

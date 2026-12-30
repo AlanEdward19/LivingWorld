@@ -125,6 +125,7 @@ public class RunSurfaces1361Tests
         Jump(a);
         Come(a, street, 1, 10, steps: 10, into: 950); // já ao pé da parede, ainda no começo da arrancada
         Assert.True(Cause(a) == "parede", $"{Cause(a)}: {a.Hero.Fine}, {HighSpeed.MpsOf(a.World, a.Hero)} m/s de {HighSpeed.CeilingOf(a.World, a.Hero)}");
+        Assert.Contains("sobe a parede", a.Service.Walk(a.World, "alan", 0, 1000).Error);
         double top = a.Hero.Combat!.Thrown!.Legs.Max(l => l.ApexCm) / 100.0;
         Assert.InRange(top, 0.5, height);
         a.Fast(10_000);
