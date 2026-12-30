@@ -2059,9 +2059,18 @@ func send_walk(direction: Vector2, runs: bool = false, pace: int = 0) -> void:
 		_lost_control()
 	elif direction != Vector2.ZERO:
 		_walk_refused = true
+		_halted(response)
 		_refused_step(response)
 	else:
+		_halted(response)
 		_stop_refused = true
+
+
+## #1361: caído, segurado ou preso, ele não corre mais, e a recusa não traz pose que o diga: sem isto a velocidade de antes do tombo ficava na tela.
+func _halted(response: Dictionary) -> void:
+	if response.status == 409 and not paused and not "pausa" in String(response.body.get("error", "") if response.body is Dictionary else ""):
+		run_mps = 0.0
+		running = false
 
 
 ## #222: o passo recusado não fica calado: mundo pausado diz como voltar; outra recusa diz o motivo do motor (no máximo a cada 3 s).

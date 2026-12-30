@@ -653,3 +653,43 @@ func test_who_is_carried_rides_in_the_arms() -> void:
 	check(not body.seated and not bearer.carries and absf(body.rotation.x) < 0.01 and absf(body.position.y) < 0.05, "de pé no chão: %s %s" % [body.position, body.rotation])
 	check(people.held.is_empty(), "e nada sobra")
 	scene.free_all()
+
+
+class Lake extends Node3D:
+	func over_water(at: Vector3) -> bool:
+		return at.x > 2.0
+
+
+## #1361: sobre a água ele pisa na superfície, com espuma em vez de poeira; na margem volta ao chão.
+func test_over_the_water_he_treads_on_it_and_raises_foam() -> void:
+	var scene := Scene.new()
+	scene.build(tree, "")
+	var body := scene.add(1, Vector2(1.0, 4.5))
+	body.ground_probe = func(_at: Vector3) -> float: return -0.22
+	var lake := Lake.new()
+	tree.root.add_child(lake)
+	var run := Trail.new(body)
+	run.world = lake
+	lake.add_child(run)
+	for x in [1.0, 2.0, 3.0, 4.0]:
+		body.position = Vector3(x, 0, 4.5)
+		run.follow(FRAME, true)
+	check(run._ways[run._slot - 1].w < 0.0, "espuma")
+	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.05)) < 0.001, "na superfície")
+	body.position = Vector3(1.0, 0, 4.5)
+	run.follow(FRAME, true)
+	check(run._ways[run._slot - 1].w >= 0.0, "de volta à poeira")
+	check(absf(float(body.ground_probe.call(Vector3.ZERO)) - (-0.22)) < 0.001, "e ao chão")
+	lake.free()
+	scene.free_all()
+
+
+## #1361: no chão depois da batida, o mostrador não segue dizendo a velocidade de antes; com o mundo em pausa, a corrida só espera.
+func test_who_fell_is_not_running_any_more() -> void:
+	var hud := preload("res://Scenes/player_hud.gd").new()
+	hud.run_mps = 50.0
+	hud._halted({"status": 409, "body": {"error": "Conflict walk: o mundo está em pausa"}})
+	eq(hud.run_mps, 50.0, "pausa")
+	hud._halted({"status": 409, "body": {"error": "Conflict Elias está caído: espere levantar"}})
+	eq(hud.run_mps, 0.0, "caído")
+	hud.free()

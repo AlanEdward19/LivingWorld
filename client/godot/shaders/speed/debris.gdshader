@@ -1,5 +1,5 @@
 // #1361: o ar que chega depois. Cada peça pertence a um lugar por onde o corpo passou (`spots`: xyz e o instante; `ways`: rumo x/z, força, freada) e faz
-// sozinha a conta de onde está: poeira que incha, folha e papel que o vento arrasta atrás do corpo, terra que salta na freada. Nada disso custa no processador.
+// sozinha a conta de onde está: na água (freada -1), espuma que se abre deitada e respingo que sobe e cai; na terra, poeira que incha, folha e papel que o vento arrasta atrás do corpo, terra que salta na freada. Nada disso custa no processador.
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 #include "res://shaders/speed/keep.gdshaderinc"
@@ -8,10 +8,12 @@ uniform vec4 ways[48];
 uniform float now = 0.0;
 uniform vec4 dust : source_color = vec4(0.66, 0.6, 0.5, 1.0);
 uniform vec4 leaf : source_color = vec4(0.42, 0.45, 0.2, 1.0);
+uniform vec4 foam : source_color = vec4(0.86, 0.93, 0.96, 1.0);
 uniform vec4 lit : source_color = vec4(1.0);
 uniform float day = 1.0;
 varying flat float kind;
 varying flat float tone;
+varying flat float wet;
 varying float left;
 varying float near;
 
@@ -24,6 +26,8 @@ void vertex() {
 	tone = hash(s + 9.0);
 	vec4 p = spots[slot];
 	vec4 w = ways[slot];
+	wet = step(w.w, -0.5);
+	w.w = max(w.w, 0.0);
 	vec3 way = vec3(w.x, 0.0, w.y);
 	vec3 across = vec3(-w.y, 0.0, w.x);
 	float out_way = hash(s) < 0.5 ? -1.0 : 1.0;
@@ -31,7 +35,22 @@ void vertex() {
 	vec3 at = p.xyz;
 	vec2 corner = VERTEX.xy;
 	float size = 0.0;
-	if (kind == 0.0) { // poeira: incha, sobe devagar e abre para os lados
+	bool flat_on = false;
+	if (wet > 0.5) {
+		flat_on = kind == 0.0;
+		float f = clamp(t / (flat_on ? 1.5 : 0.45 + 0.4 * hash(s + 1.0)), 0.0, 1.0);
+		float open = 1.0 - exp(-3.0 * f);
+		if (flat_on) { // a esteira: duas faixas de espuma que se afastam
+			at += across * out_way * (0.06 + open * (0.35 + 0.35 * hash(s + 2.0))) + way * (hash(s + 3.0) - 0.5) * 0.5 + vec3(0.0, 0.02, 0.0);
+			size = 0.1 + 0.3 * open * (0.6 + 0.6 * hash(s + 4.0));
+			left = (1.0 - f) * smoothstep(0.0, 0.05, f) * (0.35 + 0.4 * w.z);
+		} else { // a gota sai para o lado e cai
+			at += across * out_way * open * (0.3 + 0.7 * hash(s + 3.0)) + way * open * 0.8 * hash(s + 4.0);
+			at.y += (0.5 + 1.6 * hash(s + 2.0)) * (0.5 + w.z) * 2.0 * f * (1.0 - f);
+			size = 0.02 + 0.035 * hash(s + 5.0);
+			left = 0.85 * step(0.0, t) * (1.0 - f * f);
+		}
+	} else if (kind == 0.0) { // poeira: incha, sobe devagar e abre para os lados
 		float life = 1.0 + 0.5 * hash(s + 1.0);
 		float f = clamp(t / life, 0.0, 1.0);
 		float push = 1.0 - exp(-3.5 * f);
@@ -57,13 +76,20 @@ void vertex() {
 	}
 	vec3 right = INV_VIEW_MATRIX[0].xyz;
 	vec3 upward = INV_VIEW_MATRIX[1].xyz;
+	if (flat_on) {
+		right = vec3(1.0, 0.0, 0.0);
+		upward = vec3(0.0, 0.0, 1.0);
+	}
 	VERTEX = at + (right * corner.x + upward * corner.y) * size * 2.0 * step(0.001, left);
 }
 
 void fragment() {
 	vec2 q = UV * 2.0 - 1.0;
 	float r = length(q);
-	if (kind == 0.0) {
+	if (wet > 0.5) {
+		ALBEDO = foam.rgb * day;
+		ALPHA = left * smoothstep(1.0, 0.35, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);
+	} else if (kind == 0.0) {
 		ALBEDO = mix(dust.rgb * day, lit.rgb, 0.12 * near);
 		ALPHA = left * smoothstep(1.0, 0.1, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);
 	} else {

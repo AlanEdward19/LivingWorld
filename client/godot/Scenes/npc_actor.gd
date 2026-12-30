@@ -102,6 +102,25 @@ var ground_probe := Callable(): ## (Vector3 do mundo) -> altura do chão ou NAN:
 	set(value):
 		ground_probe = value
 		_has_probe = value.is_valid()
+## #1361: quem corre por cima da água pisa na superfície dela, não no leito.
+func skim(on: bool) -> void:
+	if on == _skimmed.is_valid():
+		return
+	if not on:
+		ground_probe = _skimmed
+		_skimmed = Callable()
+		return
+	if not _has_probe:
+		return
+	_skimmed = ground_probe
+	var bed := _skimmed
+	ground_probe = func(point: Vector3) -> float:
+		var y: float = bed.call(point)
+		return y if is_nan(y) else maxf(y, WATER_Y + (Grid.lift_at(point.x, point.z) if Grid.hilly() else 0.0))
+
+
+const WATER_Y := -0.05 ## a altura da água desenhada (`water_renderer.gd`, LEVEL)
+var _skimmed := Callable() ## a sonda de antes, enquanto ele corre sobre a água
 var _has_probe := false ## #612: há sonda (guardado na troca: a multidão não pergunta à Callable a cada quadro)
 var probe_now := false ## #612: `probing()` deste quadro e o chão plano (`ground_flat()`), uma conta por pose: o rig lê daqui
 var flat_now := true

@@ -88,6 +88,7 @@ var _shapes: Node3D
 var sound: Sound
 var _skin: ShaderMaterial
 var _debris_until := -1.0
+var _wet := false ## corre sobre a água: em vez de poeira, espuma e respingo
 static var _strip: ArrayMesh
 static var _ring: ArrayMesh
 
@@ -111,6 +112,9 @@ func _ready() -> void: # o motor liga o `_process` sozinho ao entrar na árvore:
 
 ## Quem corria parou, ou saiu de cena: o que ficou no ar e no chão se apaga sozinho, e o nó some.
 func let_go() -> void:
+	if _wet and is_instance_valid(_actor):
+		_actor.skim(false)
+	_wet = false
 	_actor = null
 	_loose = true
 	sound.hush()
@@ -149,6 +153,10 @@ func follow(dt: float, on: bool, braking := 0.0, seen_dt := NAN) -> void: # `see
 		_last = at
 		_walked += flat.length()
 		step = look.step_at(mps) if on else maxf(0.0, step - dt * 6.0)
+		var wet: bool = (on or braking > 0.0) and world != null and world.has_method("over_water") and world.over_water(at)
+		if wet != _wet:
+			_wet = wet
+			_actor.skim(wet)
 		if on or braking > 0.0:
 			_mark(at, braking)
 			_steps(at)
@@ -182,7 +190,7 @@ func _mark(at: Vector3, braking: float) -> void:
 			_drop_point()
 		_spots_new = true
 		_spots[_slot] = Vector4(at.x, at.y, at.z, _clock)
-		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), braking)
+		_ways[_slot] = Vector4(_way.x, _way.z, clampf(step / 3.0, 0.0, 1.0), -1.0 if _wet else braking)
 		_slot = (_slot + 1) % POINTS
 		_debris_until = _clock + DEBRIS_S
 	if not _poses.is_empty() and step >= 1.6 and _walked - _echo_from > lerpf(1.5, 2.3, clampf(step - 2.0, 0.0, 1.0)):
