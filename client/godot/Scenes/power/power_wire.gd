@@ -33,12 +33,15 @@ static func load_into(app, mine: int) -> void:
 	attach(app, catalog)
 
 
-static func attach(app, catalog) -> void:
+## `asked`: o que já se pediu de novo ao servidor e ele também não conhece (#1368); vale enquanto o mundo for o mesmo.
+static func attach(app, catalog, asked := {}) -> void:
 	detach(app)
 	SpeedFeel.looks = catalog.runs
 	app.player_hud.powers_changed = func(has: bool) -> void: _player_panel(app, has)
 	var asking := {"on": false}
-	app.world_view.npcs.powers_heard = func(id: int) -> void: _heard(app, id, asking)
+	app.world_view.npcs.powers_heard = func(id: int) -> void:
+		_learn(app, id, catalog, asked)
+		_heard(app, id, asking)
 	if catalog.is_empty(): # nada nasce até alguém sair do chão por poder
 		app.world_view.npcs.powers_wanted = func() -> void: _build(app, catalog)
 		return
@@ -122,6 +125,36 @@ static func _player_panel(app, has: bool) -> void:
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
+
+
+## #1368: alguém ganhou (ou nasceu com) um poder que este mundo não tinha: a aparência dele chegou ao mundo depois de a tela ler o bloco. Um efeito ou
+## uma forma desconhecidos fazem ler de novo, uma vez por nome; quem não tem poder à vista custa uma pergunta ao dicionário.
+static func _learn(app, id: int, catalog, asked: Dictionary) -> void:
+	if app.store == null:
+		return
+	var unknown := false
+	for who in app.store.npcs.keys() if id < 0 else [id]:
+		var power: Variant = app.store.npcs.get(who, {}).get("power")
+		if not power is Dictionary or power.is_empty():
+			continue
+		var wants: Array = power.casts.filter(func(c): return not catalog.effects.has(c.effect)).map(func(c): return c.effect)
+		if power.form != "" and not catalog.forms.has(power.form):
+			wants.append(power.form)
+		var run: String = app.store.npcs[who].get("obs", {}).get("run", "")
+		if run != "" and not catalog.runs.has(run):
+			wants.append(run)
+		for want in wants:
+			unknown = unknown or not asked.has(want)
+			asked[want] = true
+	if not unknown:
+		return
+	var mine: int = app._starts
+	var response: Dictionary = await app.api.power_presentation()
+	if mine != app._starts or not response.ok:
+		return
+	var fresh = Presentation.parse(response.body)
+	if asked.keys().any(func(want): return fresh.effects.has(want) or fresh.forms.has(want) or fresh.runs.has(want)):
+		attach(app, fresh, asked)
 
 
 ## O observável do corpo conduzido chegou: acorda o painel. Quem ganha (ou perde) poder no meio do jogo não passa pela entrada no corpo, que

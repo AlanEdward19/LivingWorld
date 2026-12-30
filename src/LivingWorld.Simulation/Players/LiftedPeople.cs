@@ -84,6 +84,7 @@ public static class LiftedPeople
     internal static string? Refusal(WorldState world, Npc npc, Npc other, bool asks = true)
     {
         if (!Offered(world, npc, other)) return $"não consegue levar {other.Name} agora";
+        if (!HandReach.Touches(world, npc, other)) return $"não alcança {other.Name} dessa altura";
         if (Impacts.Down(world, npc) || Extraordinary.Realtime.PowerMobility.Aloft(world, npc) || Extraordinary.Realtime.PowerMobility.Aloft(world, other)) return "só com os dois no chão";
         if (world.IsHeld(other.Id)) return $"{other.Name} está sob custódia";
         if (Impacts.Moving(world, other) is not null) return $"{other.Name} ainda está caindo";

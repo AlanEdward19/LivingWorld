@@ -3,7 +3,7 @@ using LivingWorld.Domain.Multiverse;
 
 namespace LivingWorld.Simulation.Multiverse;
 
-/// <summary>O que não passou numa chegada. <paramref name="Kind"/>: profession, skill ou resource; <paramref name="Quantity"/>: quanto, só do recurso.</summary>
+/// <summary>O que não passou numa chegada. <paramref name="Kind"/>: profession, skill, resource ou power; <paramref name="Quantity"/>: quanto, só do recurso.</summary>
 public sealed record LeftBehind(string Kind, int Id, string? Name = null, long Quantity = 0)
 {
     /// <summary>Em frase, para quem viajou; nulo = passou tudo.</summary>
@@ -16,10 +16,12 @@ public sealed record LeftBehind(string Kind, int Id, string? Name = null, long Q
         if (skills.Count > 0)
             parts.Add((skills.Count == 1 ? "uma habilidade" : $"{skills.Count} habilidades") + (skills.All(s => s.Name is not null) ? $" ({string.Join(", ", skills.Select(s => s.Name))})" : ""));
         foreach (var thing in lost.Where(l => l.Kind == Resource)) parts.Add(thing.Name is { } name ? $"{thing.Quantity} de {name}" : $"a carga ({thing.Quantity})");
+        var powers = lost.Where(l => l.Kind == Power).ToList();
+        if (powers.Count > 0) parts.Add($"{(powers.Count == 1 ? "o poder" : "os poderes")} ({string.Join(", ", powers.Select(p => p.Name))})");
         return $"Não existe aqui e ficou para trás: {string.Join("; ", parts)}.";
     }
 
-    public const string Profession = "profession", Skill = "skill", Resource = "resource";
+    public const string Profession = "profession", Skill = "skill", Resource = "resource", Power = "power";
 }
 
 /// <summary>O que a pessoa sabe e o universo onde ela está não conhece: <paramref name="Kept"/> espera até ela chegar onde aquilo exista, e

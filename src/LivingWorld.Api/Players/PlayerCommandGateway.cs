@@ -228,6 +228,7 @@ public sealed partial class PlayerCommandGateway(
             if (command is { Kind: PlayerCommandKind.Incarnate, NpcId: { } wanted } && world.FindNpc(new NpcId(wanted))?.PlayerCharacterOf == playerId
                 && LostAbroad?.Invoke(new NpcId(wanted)) is { } lost) return new PlayerReply(StatusCodes.Status409Conflict, null, lost);
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            if (command is { Kind: PlayerCommandKind.Character, Spec: { Powers: not null } picked } && Catalog is { } catalog) command = command with { Spec = catalog.Fill(world, picked) }; // #1368
             var before = players.Log.Last;
             var captive = BeforeOrder(world, playerId, command.Kind); // #207
             // #63 (AD-366): o personagem próprio que volta ao mundo recebe o relatório do que mudou enquanto esteve fora
@@ -396,6 +397,26 @@ public sealed partial class PlayerCommandGateway(
             Engagement: body is null ? null : LivingWorld.Simulation.Population.Family.EngagementText.NoticeOf(world, body)); // #1186: o noivo que espera
     }
 
+    /// <summary>#1368: quem conduz o mundo dá ou tira um poder; vai ao registro do jogador, porque o replay do mundo precisa dele.</summary>
+    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState> GivePower(string actor, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel) =>
+        Conducted(world => players.GivePower(world, actor, npcId, powerId, origin, parcel));
+
+    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState?> TakePower(string actor, NpcId npcId, string powerId) =>
+        Conducted(world => players.TakePower(world, actor, npcId, powerId));
+
+    private Result<T> Conducted<T>(Func<LivingWorld.Simulation.Core.WorldState, Result<T>> command)
+    {
+        lock (library.Gate)
+        {
+            var world = host.Current;
+            log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);
+            var before = players.Log.Last;
+            var result = command(world);
+            if (players.Log.Last is { } accepted && !ReferenceEquals(accepted, before)) AppendSince(before);
+            return result;
+        }
+    }
+
     /// <summary>Avanço do admin (<c>step</c>, <c>advance-year</c>) pelo registro do jogador (AD-197c): o replay roda os mesmos ticks.</summary>
     public PlayerReply Advance(string actor, long ticks, int deltaMs)
     {
@@ -502,7 +523,8 @@ public sealed partial class PlayerCommandGateway(
     {
         lock (library.Gate)
             return PlayerCommands.ControlledBy(host.Current, playerId) is { } me && host.Current.FindNpc(new NpcId(npcId)) is { } other
-                ? LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
+                ? !HandReach.Level(host.Current, me, other) ? "não ouve você dessa altura" // #1368
+                : LivingWorld.Simulation.Llm.Hostility.Against(host.Current, other, me, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules)
                 : null;
     }
 

@@ -151,6 +151,17 @@ static func first_focusable(node: Node) -> Control:
 	return null
 
 
+## Tudo o que o teclado alcança dentro de `node`, na ordem da tela.
+static func focusables(node: Node) -> Array:
+	var out: Array = []
+	for child in node.get_children():
+		if child is Control and (child as Control).is_visible_in_tree():
+			if (child as Control).focus_mode == Control.FOCUS_ALL and not (child is BaseButton and (child as BaseButton).disabled):
+				out.append(child)
+			out.append_array(focusables(child))
+	return out
+
+
 ## Setas e Tab/controle andam pela lista na ordem dada (e dão a volta), só entre os visíveis.
 static func chain_focus(controls: Array) -> void:
 	var shown: Array = controls.filter(func(c): return c != null and c.visible)

@@ -1,5 +1,5 @@
 extends VBoxContainer
-## AD-197t / #222: o criador de personagem em etapas (1 Origem, 2 Identidade, 3 Aparência, 4 Atributos, 5 Revisar). Nome, sexo, idade,
+## AD-197t / #222: o criador de personagem em etapas (1 Origem, 2 Identidade, 3 Aparência, 4 Atributos, 5 Poderes, 6 Revisar). Nome, sexo, idade,
 ## traços, ofício, saúde, dinheiro, família ou chegada de fora e aparência completa. O que não se escolhe o motor sorteia. Cada mudança
 ## vai ao motor (`/players/{id}/character/preview`, com atraso de ~0,4 s ou ao trocar de etapa), que valida e devolve a pessoa; a prévia,
 ## o resumo e o que as barras mostram do que ficou em branco vêm dessa resposta, nunca da escolha local. Criar só vale com a prévia aceita.
@@ -7,12 +7,13 @@ extends VBoxContainer
 const Preview := preload("res://Scenes/character_preview.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const MenuKit := preload("res://Scenes/menu/menu_kit.gd")
+const PowerCatalog := preload("res://Scenes/creator/power_catalog.gd") ## #1368
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal created(npc_id: int, name: String, city_id: String)
 signal warning(text: String)
 
-const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Revisar"]
+const STEPS := ["Origem", "Identidade", "Aparência", "Atributos", "Poderes", "Revisar"]
 const SEXES := [["", "Sortear"], ["Female", "Mulher"], ["Male", "Homem"]]
 const OUTFIT_OF_TRADE := "O do ofício" ## #646: em branco, o motor veste o traje do ofício (dado do período), não um sorteio
 const ROLES := [["newcomer", "Recém-chegado(a) de fora"], ["child", "Filho(a) de alguém da cidade"], ["grandchild", "Neto(a) de alguém da cidade"],
@@ -76,6 +77,10 @@ var next_button: Button ## "Avançar"; na última etapa vira "Criar e entrar"
 var create_button: Button ## o mesmo botão do rodapé (só vale criar com a prévia aceita)
 var attrs_toggle: Button
 var reroll_button: Button
+var powers: PowerCatalog
+var chosen_powers: Array = [] ## #1368: [{id, origin, name}], na ordem em que foram escolhidos
+var _powers_note: Label
+var _powers_read := false
 var figure
 var summary: Label
 var _hint: Label
@@ -107,7 +112,7 @@ func _init() -> void:
 	body.add_theme_constant_override("separation", 18)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	add_child(body)
-	var pages := Control.new() # as cinco páginas dividem o mesmo lugar; só a da etapa atual aparece
+	var pages := Control.new() # as páginas dividem o mesmo lugar; só a da etapa atual aparece
 	pages.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pages.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	pages.custom_minimum_size = Vector2(520, 300)
@@ -118,7 +123,8 @@ func _init() -> void:
 	_build_identity(_page_box(1))
 	_build_look(_page_box(2))
 	_build_attributes(_page_box(3))
-	_build_review(_page_box(4))
+	_build_powers(_page_box(4))
+	_build_review(_page_box(5))
 	body.add_child(_build_side())
 	_build_footer()
 	_timer = Timer.new()
@@ -377,6 +383,49 @@ func _build_attributes(box: VBoxContainer) -> void:
 	_section(_attrs_box, "Personalidade (as barras apagadas o motor sorteia)")
 	for pair in TRAITS:
 		_opt(_attrs_box, "trait." + pair[0], String(pair[1]).capitalize(), 0, 100, 50, 1.0)
+
+
+## #1368: etapa opcional. Sem escolher nada, a pessoa chega como sempre chegou.
+func _build_powers(box: VBoxContainer) -> void:
+	_heading(box, "Poderes (opcional)", "Pule se quiser uma pessoa comum. Um poder tem custo e fraqueza, e as pessoas reagem a quem o usa.")
+	_powers_note = Label.new()
+	_powers_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_powers_note)
+	powers = PowerCatalog.new()
+	powers.custom_minimum_size.y = 455
+	powers.marked = func(id: String) -> bool: return _power_at(id) >= 0
+	powers.action_of = func(p: Dictionary) -> String: return "Chegar sem ele" if _power_at(String(p.id)) >= 0 else "Chegar com este poder"
+	powers.origin_of = func(id: String) -> String: return String(chosen_powers[_power_at(id)].origin) if _power_at(id) >= 0 else ""
+	powers.chosen.connect(toggle_power)
+	powers.loaded.connect(_say_powers)
+	box.add_child(powers)
+
+
+func _power_at(id: String) -> int:
+	for i in chosen_powers.size():
+		if chosen_powers[i].id == id:
+			return i
+	return -1
+
+
+func toggle_power(power: Dictionary, origin: String) -> void:
+	var at := _power_at(String(power.id))
+	if at >= 0:
+		chosen_powers.remove_at(at)
+	else:
+		chosen_powers.append({"id": String(power.id), "origin": origin, "name": String(power.name)})
+	powers.sync()
+	_say_powers()
+	_changed()
+
+
+func _power_names() -> String:
+	return ", ".join(PackedStringArray(chosen_powers.map(func(p): return p.name)))
+
+
+func _say_powers() -> void:
+	_powers_note.text = "Neste servidor, só quem administra dá poderes." if not powers.may_give and powers.error == "" else \
+		"Nenhum escolhido." if chosen_powers.is_empty() else "Vai chegar com: %s." % _power_names()
 
 
 func _build_review(box: VBoxContainer) -> void:
@@ -642,6 +691,8 @@ func open_city(id: String) -> void:
 func restart() -> void:
 	step = 0
 	reached = 0
+	chosen_powers = []
+	_powers_read = false
 	state = {}
 	error_step = -1
 	_show_message("", -1)
@@ -905,6 +956,8 @@ func spec() -> Dictionary:
 		if kind in VIA_LABELS and via_select.selected >= 0:
 			role["viaId"] = int(via_select.get_item_metadata(via_select.selected))
 	result["role"] = role
+	if not chosen_powers.is_empty():
+		result["powers"] = chosen_powers.map(func(p): return {"id": p.id, "origin": p.origin})
 	return result
 
 
@@ -932,6 +985,10 @@ func go_to(target: int) -> void:
 	step = target
 	reached = maxi(reached, step)
 	_show_step()
+	if STEPS[step] == "Poderes" and not _powers_read: # o catálogo só é lido por quem chega aqui
+		_powers_read = true
+		powers.api = hud.api
+		powers.load_list()
 	if step == STEPS.size() - 1 or not state.is_empty():
 		_timer.stop()
 		await refresh() # trocar de etapa roda a prévia do motor na hora
@@ -1008,6 +1065,7 @@ func _update_review() -> void:
 	var look: Dictionary = state.look
 	lines.append("3 · Aparência: %s, %s, %.0f kg." % [outfit_text(state), meters_text(float(look.heightM)), float(look.weightKg)])
 	lines.append("4 · Atributos: %s" % _attrs_note.text.trim_prefix("O motor sorteou: ").trim_suffix("."))
+	lines.append("5 · Poderes: %s." % ("nenhum" if chosen_powers.is_empty() else _power_names()))
 	_review.text = "\n\n".join(lines)
 	if String(role.kind) == "newcomer" and String(role.get("fromCityId", "")) != "":
 		_review.text += "\n\nVocê veio de outra cidade do mundo."
@@ -1107,7 +1165,7 @@ func _step_of_error(text: String) -> int:
 	for word in ["saúde", "traço", "personalidade"]:
 		if low.contains(word):
 			return 3
-	return step
+	return 4 if low.contains("poder") else step
 
 
 ## O resumo da pessoa como o motor a validou (cada linha é um campo da resposta).

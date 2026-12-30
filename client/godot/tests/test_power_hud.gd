@@ -554,6 +554,21 @@ func test_breath_has_no_ring_and_shows_in_one_place() -> void:
 	made[0].free()
 
 
+## #1361: quem ganhou pelo catálogo a corrida, o raio e o voo: a roda tem o raio e o voo, nunca a corrida nem o corpo que veio junto; só a corrida, e não há o que carregar.
+func test_the_gifted_runner_has_the_same_wheel_and_no_charge() -> void:
+	var made: Array = await _play()
+	var view = made[1].view
+	var run := [{"id": "corpo-de-corredor", "mode": "Passive", "effects": ["attribute.reaction-speed:2", "combat.resist:impact:55"]},
+		{"id": "passo-do-poente", "mode": "Passive", "effects": ["movement.sprint:260"]}]
+	view.set_view({"energy": 0.0, "energyMax": 0.0, "charges": false, "breath": 1.0, "forms": [], "powers": run})
+	check(not view.charges and view.sprints and view.visible, "sem carga, e o rodapé ensina os dois toques")
+	eq(view.wheel_entries(), [], "a corrida não está na roda")
+	view.set_view({"energy": 100.0, "energyMax": 100.0, "charges": true, "breath": 1.0, "forms": [], "powers": run + [
+		{"id": "raio-de-quartzo", "mode": "Active", "effects": ["combat.beam:luz:70:26"]}, {"id": "voo-do-poente", "mode": "Active", "effects": ["movement.ascend:80:14"]}]})
+	eq(view.wheel_entries().map(func(e: Dictionary) -> String: return e.power.id), ["raio-de-quartzo", "voo-do-poente"], "só o que se aperta")
+	made[0].free()
+
+
 ## #1361: o desenho diz o que o poder faz, pelo efeito dele, nunca pelo nome.
 func test_the_icon_comes_from_what_the_power_does() -> void:
 	const Icons := preload("res://Scenes/power/power_icons.gd")

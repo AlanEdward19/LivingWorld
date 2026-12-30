@@ -294,6 +294,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	inspector.enter_requested.connect(func(id: int): app.enter_building(id))
 	inspector.trades_requested.connect(func(id: int): app.open_trades(id))
 	inspector.focus_requested.connect(app.focus_point)
+	inspector.powers_requested.connect(func(id: int, who: String, take: bool): app.open_powers(id, who, take))
 	side.add_child(inspector)
 	app.inspector = inspector
 	var npc_panel = inspector.npc_panel

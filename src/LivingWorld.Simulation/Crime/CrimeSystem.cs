@@ -302,7 +302,7 @@ public sealed class CrimeSystem : ISimulationSystem
         var rng = ctx.OneShot($"crime-act-{evt.Id}");
         if (parts[0] == "T" && world.TheftRules.Enabled)
         {
-            if (Find(world, parts[1]) is not { IsAlive: true } thief || Held(world, thief)) return;
+            if (Find(world, parts[1]) is not { IsAlive: true } thief || Held(world, thief) || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, thief)) return; // #1368
             var motive = (TheftMotive)int.Parse(parts[2], CultureInfo.InvariantCulture);
             int resource = parts.Length > 3 && int.TryParse(parts[3], CultureInfo.InvariantCulture, out int r) ? r : -1;
             if (Theft.FindTarget(world, thief, motive, rng: rng, resourceId: resource) is { } target && (motive == TheftMotive.Hunger || !Watched(world, thief, target, rng)))
@@ -311,7 +311,7 @@ public sealed class CrimeSystem : ISimulationSystem
         else if (parts[0] == "F" && parts.Length >= 4 && world.CrimeOn && world.CrimeRules!.Violence.Enabled)
         {
             if (Find(world, parts[1]) is not { IsAlive: true } aggressor || Find(world, parts[2]) is not { IsAlive: true } victim) return;
-            if (aggressor.City != victim.City || Violence.Domestic(aggressor, victim) || Held(world, aggressor) || Held(world, victim)) return;
+            if (aggressor.City != victim.City || Violence.Domestic(aggressor, victim) || Held(world, aggressor) || Held(world, victim) || !Players.HandReach.Level(world, aggressor, victim)) return; // #1368
             // #165: a ronda que chega na hora aparta (metade do dano) e testemunha
             Violence.Fight(world, ctx, aggressor, victim, parts[3], rng, CityWatch.OnRound(world, victim.City, aggressor, victim, rng) is null ? 1.0 : 0.5);
         }
@@ -325,7 +325,7 @@ public sealed class CrimeSystem : ISimulationSystem
     {
         var rules = world.CrimeRules!;
         if (Find(world, parts[1]) is not { IsAlive: true } offender || Find(world, parts[2]) is not { IsAlive: true } victim) return;
-        if (Held(world, offender) || Held(world, victim)) return;
+        if (Held(world, offender) || Held(world, victim) || !Players.HandReach.Level(world, offender, victim)) return; // #1368
         switch (parts[0])
         {
             case "D" when rules.DomesticOn && Violence.Domestic(offender, victim) && offender.Household == victim.Household:

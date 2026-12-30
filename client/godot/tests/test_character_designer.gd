@@ -475,13 +475,13 @@ func test_when_nobody_allows_the_link_the_screen_explains_the_engine_reason() ->
 
 
 
-func test_the_wizard_has_five_steps_and_next_needs_the_step_to_be_valid() -> void:
+func test_the_wizard_has_six_steps_and_next_needs_the_step_to_be_valid() -> void:
 	var transport := _transport()
 	var creator = _creator(transport)
 	await creator.open()
 	var designer = creator.designer
 
-	eq(designer.STEPS.size(), 5)
+	eq(designer.STEPS.size(), 6)
 	eq(designer.step, 0)
 	eq(designer.step_buttons[1].disabled, true, "as etapas à frente só se abrem pelo Avançar")
 	designer.role_select.select(5) # tio: ninguém serve
@@ -504,6 +504,7 @@ func test_the_wizard_has_five_steps_and_next_needs_the_step_to_be_valid() -> voi
 	await designer.go_to(2)
 	await designer.go_to(3)
 	await designer.go_to(4)
+	await designer.go_to(5)
 	eq(designer.next_button.text, "Criar e entrar  ✓")
 	check("Origem" in designer._review.text and "Identidade" in designer._review.text, designer._review.text)
 	await designer.go_to(0)

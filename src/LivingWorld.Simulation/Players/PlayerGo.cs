@@ -103,6 +103,7 @@ public static class PlayerGo
         {
             npc.SetFine(moved.Pose with { HeadingX = 0, HeadingY = 0, AtMs = now });
             Finish(world, npc, now);
+            if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, npc) is not null) return; // #1368: chegou por cima: a porta se abre de pé no chão
             if (!person && moved.Arrived && world.Careers is not null) LivingWorld.Simulation.Careers.CareerWork.OnArrived(world, ctx, npc, new CellCoord(task.CellX, task.CellY)); // #268: a candidatura que esperava a chegada
             if (!person && moved.Arrived && (task.ThenEnter > 0 ? new BuildingId(task.ThenEnter - 1) : OwnDoorBuilding(world, npc, new CellCoord(task.CellX, task.CellY))) is { } enter) EnterDoor(world, ctx, npc, enter); // #269: a porta da própria casa leva para dentro
             return;

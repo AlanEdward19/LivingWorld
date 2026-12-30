@@ -54,6 +54,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
   paredes não tem saída). Quem cai vai à célula assim mais perto, até 64 células, em arco se couber; sem nenhuma, ao chão aberto mais perto. O salto e a teia
   param antes da água e do vão, ou são recusados com o motivo; quem voa por cima deles não desce até o chão, e quem já desce não passa para cima deles.
   Quem escala desce para a água se quiser, mas não para um vão se outra beira do telhado dá para a rua.
+- **As mãos alcançam em três dimensões** (`HandReach`): do ar ou do telhado, nada de 2,2 m para baixo se toca, fala ou furta, nem o contrário; porta, escada e objeto pedem os pés no chão.
 - Preso, ferido ou tomado pelo jogador no alto de uma viagem voando, o corpo cai dali até a rua, nunca para dentro da casa de baixo.
 
 ## O NPC e a cidade

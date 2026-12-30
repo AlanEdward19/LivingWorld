@@ -268,10 +268,10 @@ public static partial class HighSpeed
     /// <summary>#1361: as pernas de agora já não dão a velocidade em que ele vem (a forma acabou, a energia zerou, algo o enfraqueceu): sem força ele cai; com ela, freia
     /// deslizando.</summary>
     /// <returns>Se perdeu a corrida.</returns>
-    internal static bool Loses(WorldState world, TickContext ctx, Npc npc)
+    internal static bool Loses(WorldState world, TickContext ctx, Npc npc, double? came = null)
     {
         if (world.Players.Fast is null || Impacts.Down(world, npc) || PowerMobility.AirOf(world, npc) is not null) return false;
-        double mps = MpsOf(world, npc);
+        double mps = came ?? MpsOf(world, npc);
         if (!Fast(world, mps)) return false;
         double able = Math.Max(world.Players.RunMaxMps, PlayerWalk.CanExert(world, npc) ? PowerMobility.SprintOf(world, npc)?.Mps ?? 0 : 0);
         able = Math.Max(able, npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) ? PlayerWalk.LegsNow(world, npc, pose) // qualquer poder que apresse o passo, não só o de correr
@@ -287,11 +287,11 @@ public static partial class HighSpeed
     internal static bool TooFast(WorldState world, double mps, double able) => mps - able > Math.Max(world.Players.RunMaxMps, mps / 3);
 
     /// <summary>#1361: algo mudou no poder de quem viaja: confere a corrida já (fora da conta de quem chamou, que pode estar no meio do passo dele). O corpo conduzido confere
-    /// no passo dele.</summary>
-    internal static void Falter(WorldState world, TickContext ctx, Npc npc)
+    /// no passo dele. <paramref name="came"/>: a que velocidade vinha, para quem já não tem o poder de que ela sairia (#1368).</summary>
+    internal static void Falter(WorldState world, TickContext ctx, Npc npc, double? came = null)
     {
-        if (world.Players.Fast is null || !world.FineTime || npc.CurrentAction != ActionType.Travel || !Fast(world, MpsOf(world, npc))) return;
-        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + 1, ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|perde");
+        if (world.Players.Fast is null || !world.FineTime || npc.CurrentAction != ActionType.Travel || !Fast(world, came ?? MpsOf(world, npc))) return;
+        ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + 1, ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|{Loss}{(came is { } mps ? string.Create(CultureInfo.InvariantCulture, $":{mps * 100:0}") : "")}");
     }
 
     /// <summary>Para onde o corpo vai agora: o rumo do passo solto ou o do caminho.</summary>
@@ -310,6 +310,7 @@ public static partial class HighSpeed
     // --- quem viaja sozinho ---
 
     internal const string TripEvent = "trip";
+    private const string Loss = "perde";
     private static readonly double[] Paces = [1, 0.75, 0.5, 0.3, 0.15];
 
     /// <summary>#1361: a que velocidade (m/s) o NPC faz uma ida destes metros: a maior que o chão deixa e que a fome paga, sobrando o que a prudência dele guarda. 0 = vai como
@@ -368,7 +369,7 @@ public static partial class HighSpeed
         if (npc.CurrentAction != ActionType.Travel || npc.ActionStartedAtMs != started) return;
         if (kind == "cai") Collapse(world, ctx, npc);
         else if (kind == "corda") SpringTrip(world, ctx, npc);
-        else Loses(world, ctx, npc);
+        else Loses(world, ctx, npc, kind.Length > Loss.Length && long.TryParse(kind.AsSpan(Loss.Length + 1), CultureInfo.InvariantCulture, out long cmps) ? cmps / 100.0 : null);
     }
 
     /// <summary>#1361: quem viaja sozinho conhece o chão: corre o que a aderência deixa; quem gosta de risco abusa um pouco.</summary>

@@ -1454,6 +1454,33 @@ func open_creator() -> void:
 	await creator.open()
 
 
+var power_gift ## #1368: a janela de dar e tirar poder; nasce na primeira vez que se abre
+
+
+func open_powers(id: int, who: String, take: bool = false) -> void:
+	if power_gift == null:
+		power_gift = load("res://Scenes/creator/power_gift.gd").new()
+		power_gift.api = api
+		power_gift.before = resume_for_play
+		router.host.add_child(power_gift)
+		router.floating[power_gift] = true
+		power_gift.closed.connect(func(): router.closed(power_gift))
+		power_gift.changed.connect(_on_powers_given)
+		modal.watch(power_gift)
+	router.opened(power_gift)
+	await power_gift.open(id, who, take)
+
+
+## O mundo pode ter ganhado a aparência do poder junto com ele: ela é lida de novo, e quem está no corpo já fica com o painel.
+func _on_powers_given(id: int) -> void:
+	api.invalidate_npc(id)
+	await PowerWire.load_into(self, _starts)
+	if player_hud != null and player_hud.is_active and player_hud.npc_id == id:
+		await _load_powers(id)
+	if inspector != null and inspector.is_open():
+		await inspector.refresh(true)
+
+
 ## #63 (Fase 25 task 6): liga ou desliga o modo espectador. Ligado, não há como encarnar nem criar pessoa (nada vai a /players/*) e a
 ## faixa diz que se vê a verdade do mundo. Quem controla alguém sai antes: assistir não pode deixar um corpo preso.
 func set_spectating(on: bool) -> bool:
@@ -1499,6 +1526,8 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)
+	if player_hud.power_play != null: # #1368: criada com poder: a aparência dele (o rastro, as formas) entrou no mundo com ela
+		await PowerWire.load_into(self, _starts)
 
 
 ## #529/#552: a chegada ao corpo sob a cortina (Criar e entrar, Continuar, "Voltar como"): a cidade dele desenhada, o corpo no desenho e a

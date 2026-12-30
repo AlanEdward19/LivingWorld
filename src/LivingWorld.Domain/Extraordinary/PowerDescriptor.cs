@@ -76,7 +76,8 @@ public sealed record ExtraordinaryCarrierState(
     NpcId? ImpersonatingId = null,
     int UseCount = 0,
     int CurrentStageIndex = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerRuntime? Runtime = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerRuntime? Runtime = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Gifts = null); // #1368: os que lhe foram dados; nulo = nunca lhe deram nenhum
 
 /// <summary>Fração de skills/traços a aplicar no próximo nascimento natural.</summary>
 public sealed record PendingReincarnationPayload(

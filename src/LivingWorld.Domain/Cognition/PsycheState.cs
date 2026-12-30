@@ -97,6 +97,11 @@ public enum LifeEventKind : byte
     AspirationAchieved = 49,
     /// <summary>#148: desistiu do que queria da vida (frustração).</summary>
     AspirationAbandoned = 50,
+
+    /// <summary>#1368: passou a ter um poder (<c>Other</c> é ele mesmo; o impacto vem da origem, em <c>powers.json</c>).</summary>
+    GainedPower = 51,
+    /// <summary>#1368: perdeu um poder que tinha (<c>Other</c> é ele mesmo).</summary>
+    LostPower = 52,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

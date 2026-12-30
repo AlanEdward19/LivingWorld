@@ -154,7 +154,7 @@ public static class PlayerChannelEndpoints
                     new PlayerCommandRequest(PlayerCommandKind.Create, id.GetValue<long>(), CityId: Guid.Parse(city.GetValue<string>()),
                         SampleNumber: sample.GetValue<long>()),
                 // AD-197t: criador de personagem de verdade — a escolha inteira em "spec" (a mesma forma da rota)
-                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) =>
+                "character" when PlayerEndpoints.TryParseSpec(node?["spec"], out var spec, out _) && (spec.Powers is not { Count: > 0 } || gateway.Catalog is { Local: true }) => // #1368: visitante não chega com poder
                     new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec),
                 _ => null,
             };

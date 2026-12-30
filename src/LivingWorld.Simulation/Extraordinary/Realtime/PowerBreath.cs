@@ -16,7 +16,7 @@ public static class PowerBreath
 
     /// <summary>O fôlego que os poderes deste corpo dão; nulo = a corrida dele não gasta fôlego.</summary>
     internal static PowerBreathDescriptor? Of(WorldState world, ExtraordinaryCarrierState? carrier) =>
-        carrier is not null && world.Extraordinary.Enabled && world.Players.Fast is { RampS: > 0 } ? PowerEffects.BreathOf(world, carrier) : null;
+        carrier is not null && world.Extraordinary.Enabled ? PowerEffects.BreathOf(world, carrier) : null;
 
     /// <summary>Quanto do fôlego há agora (0 a 1); nulo para quem não o tem. Só lê.</summary>
     /// <param name="leaves">De onde sai a ida que se mede: a conta não pode perguntar onde o corpo está.</param>

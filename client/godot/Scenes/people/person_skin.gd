@@ -328,8 +328,13 @@ func _is_close() -> bool:
 	return _close
 
 
+## Onde ela é desenhada: quem voa está acima do nó, que fica no chão (#1368: medida do chão, de perto ficava com a malha de longe, ou sem corpo).
+func _drawn_at() -> Vector3:
+	return a.global_position if a.power == null else a.global_position + a.power.drawn_at() - a.position
+
+
 func _weigh(cam: Camera3D) -> void:
-	var to: Vector3 = cam.global_transform.affine_inverse() * (a.global_position + Vector3.UP * 0.6 * a.scale.y)
+	var to: Vector3 = cam.global_transform.affine_inverse() * (_drawn_at() + Vector3.UP * 0.6 * a.scale.y)
 	var iso := cam.projection == Camera3D.PROJECTION_ORTHOGONAL
 	_close = to.z < 0.0 and (_seen_frac >= CLOSE_FRAC * a.scale.y if iso else to.length() <= CLOSE_M / UNIT)
 	var off := Vector2(to.x, to.y).length() / (maxf(cam.size, 0.01) if iso else maxf(-to.z, 0.01))
@@ -355,7 +360,7 @@ func awaits(cam: Camera3D, now: int, cut: bool) -> void:
 	if not fresh or _shy or not is_inside_tree() or not on or paused or a.veil != null or a.bubble or a._first_person or _is_watched():
 		return
 	var view := get_viewport().get_visible_rect().size
-	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_seen_frac = PoseLod.size_frac(cam, _drawn_at(), a.scale.y, view.x / maxf(view.y, 1.0))
 	_weigh(cam)
 	if not _close or _seen_frac < TINY[0]:
 		return
@@ -467,7 +472,7 @@ func check() -> void:
 	var view := get_viewport().get_visible_rect().size
 	_checked = Time.get_ticks_msec()
 	_checked_frame = Engine.get_process_frames()
-	_seen_frac = PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
+	_seen_frac = PoseLod.size_frac(cam, _drawn_at(), a.scale.y, view.x / maxf(view.y, 1.0))
 	_pace = pace_for(_seen_frac)
 	if fig == null:
 		_weigh(cam)
@@ -645,6 +650,8 @@ func follow() -> void:
 	var stoop: float = fig.form.stoop
 	var hip_old: Vector3 = body * Vector3(0, a.hip_y, 0)
 	var walk := 0.0
+	var up: float = a.power.lift * _u if a.power != null else 0.0 # #1368: no telhado ou no ar, o chão da passada é onde o corpo está, não a rua
+	var flies: bool = up > 0.0 and a.power.pose in AIRBORNE
 	if lying:
 		r.rot[Rig.PELVIS] = lean
 		r.rot[Rig.WAIST] = Basis.IDENTITY
@@ -653,12 +660,12 @@ func follow() -> void:
 	else:
 		if on:
 			hip_old = rig._pelvis.position
-			walk = rig.gait
+			walk = 0.0 if flies else rig.gait
 		var low := clampf((1.0 - hip_old.y / a.hip_y) / 0.35, 0.0, 1.0)
 		r.hip = Vector3(hip_old.x * _u, (r.hip_y + (hip_old.y - a.hip_y) * _u if hip_old.y > a.hip_y else lerpf(hip_old.y / a.hip_y * r.hip_y, hip_old.y * _u + 0.03, low)) - r.hip_y - 0.006, hip_old.z * _u)
 		if walk > 0.0: # a perna de apoio quase reta: a bacia fica na altura que as pernas desta pessoa alcançam, e não na do boneco
 			var most := (r.thigh + r.shin) * 0.988
-			var top := r.hip_y - 0.006
+			var top := up + r.hip_y - 0.006
 			for i in 2:
 				var foot := _foot(r, i, rig, walk)
 				_feet[i] = foot

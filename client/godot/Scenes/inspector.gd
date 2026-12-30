@@ -22,6 +22,7 @@ signal city_enter_requested(city_id: String)
 signal enter_requested(building_id: int)
 signal trades_requested(workplace_id: int)
 signal focus_requested(point: Vector3)
+signal powers_requested(npc_id: int, name: String, take: bool) ## #1368
 signal inspected(entity: Dictionary)
 
 const REFRESH_SECONDS := 1.0
