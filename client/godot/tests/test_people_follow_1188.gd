@@ -441,6 +441,26 @@ func test_who_flies_stays_in_view() -> void:
 	actor.free()
 
 
+## #1368: avançar no ar é andar para o motor, e a passada punha a bacia à altura das pernas sobre o chão: quem voava em frente era desenhado na rua,
+## lá embaixo, e sumia da vista. O mesmo para quem anda num telhado.
+func test_who_moves_up_there_is_drawn_up_there() -> void:
+	var actor := _actor()
+	var body = PowerBody.new(actor)
+	actor.power = body
+	body.lift = 10.0
+	for pose in ["fly", "hover", "glide", ""]:
+		body.strike_pose(pose)
+		for i in 60:
+			actor.advance(1.0 / 60.0)
+		var still: float = actor.skin.fig.rig.at[Rig.HEAD].y
+		actor._rig.gait = 1.0
+		actor.skin._posed = -1000
+		actor.skin.follow()
+		var moving: float = actor.skin.fig.rig.at[Rig.HEAD].y
+		check(still > 10.0 and absf(moving - still) < 0.35, "'%s': a cabeça a %.2f parado e a %.2f avançando" % [pose, still, moving])
+	actor.free()
+
+
 ## #1368: o tamanho na tela é o de onde a pessoa é desenhada: pairando perto da câmera tem a malha de perto, e não vira um ponto na distância.
 func test_who_hovers_near_the_camera_has_the_near_mesh() -> void:
 	var cam := _camera(Vector3(0, 200.5, 1.5))

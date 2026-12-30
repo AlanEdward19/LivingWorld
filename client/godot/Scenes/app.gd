@@ -1524,6 +1524,8 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)
+	if player_hud.power_play != null: # #1368: criada com poder: a aparência dele (o rastro, as formas) entrou no mundo com ela
+		await PowerWire.load_into(self, _starts)
 
 
 ## #529/#552: a chegada ao corpo sob a cortina (Criar e entrar, Continuar, "Voltar como"): a cidade dele desenhada, o corpo no desenho e a

@@ -650,6 +650,8 @@ func follow() -> void:
 	var stoop: float = fig.form.stoop
 	var hip_old: Vector3 = body * Vector3(0, a.hip_y, 0)
 	var walk := 0.0
+	var up: float = a.power.lift * _u if a.power != null else 0.0 # #1368: no telhado ou no ar, o chão da passada é onde o corpo está, não a rua
+	var flies: bool = up > 0.0 and a.power.pose in AIRBORNE
 	if lying:
 		r.rot[Rig.PELVIS] = lean
 		r.rot[Rig.WAIST] = Basis.IDENTITY
@@ -658,12 +660,12 @@ func follow() -> void:
 	else:
 		if on:
 			hip_old = rig._pelvis.position
-			walk = rig.gait
+			walk = 0.0 if flies else rig.gait
 		var low := clampf((1.0 - hip_old.y / a.hip_y) / 0.35, 0.0, 1.0)
 		r.hip = Vector3(hip_old.x * _u, (r.hip_y + (hip_old.y - a.hip_y) * _u if hip_old.y > a.hip_y else lerpf(hip_old.y / a.hip_y * r.hip_y, hip_old.y * _u + 0.03, low)) - r.hip_y - 0.006, hip_old.z * _u)
 		if walk > 0.0: # a perna de apoio quase reta: a bacia fica na altura que as pernas desta pessoa alcançam, e não na do boneco
 			var most := (r.thigh + r.shin) * 0.988
-			var top := r.hip_y - 0.006
+			var top := up + r.hip_y - 0.006
 			for i in 2:
 				var foot := _foot(r, i, rig, walk)
 				_feet[i] = foot

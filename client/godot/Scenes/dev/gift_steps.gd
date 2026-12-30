@@ -75,6 +75,10 @@ static func run(app: Node, name: String, arg: String) -> void:
 			var body: Node3D = app.world_view.npc_nodes[app.player_hud.npc_id]
 			var cam: Camera3D = app.get_viewport().get_camera_3d()
 			print("gift: corpo %s visível=%s câmera %s frente %s na_tela=%s" % [body.global_position, body.is_visible_in_tree(), cam.global_position, -cam.global_basis.z, cam.is_position_in_frustum(body.global_position)])
+			var skin = body.skin
+			var pw = body.power
+			print("gift: pele fig=%s vis=%s nível=%s tímida=%s borrado=%s longe=%s bolha=%s 1ªp=%s | " % [skin != null and skin.fig != null, skin != null and skin.visible, skin.level if skin != null else null, skin._shy if skin != null else null, body.blurred, body.far_lod, body.bubble, body._first_person],
+				[pw.pose, pw.lift, pw.carry, pw.drawn_at(), cam.is_position_in_frustum(pw.drawn_at())] if pw != null else [], " ", [skin.fig.rig.hip, skin.fig.mesh_node.custom_aabb, skin.fig.global_position, skin.fig.mesh_node.is_visible_in_tree(), skin.fig.mesh_node.transparency, skin.fig.mesh_node.layers] if skin != null and skin.fig != null else [])
 		"hold":
 			_press(PlayPrefs.code(a[1]), true)
 		"stop":
