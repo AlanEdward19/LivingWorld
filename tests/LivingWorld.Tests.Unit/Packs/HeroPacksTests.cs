@@ -308,11 +308,10 @@ public class HeroPacksTests
         }
     }
 
-    /// <summary>#1361: quanto dura a corrida de quem joga, saciado, em chão firme: medida no relógio da tela (o do mundo sobre a escala), da fome de verdade.</summary>
+    /// <summary>#1361: quanto dura a corrida de quem joga, a toda, saciado, em chão firme, até o fôlego faltar: medida no relógio da tela (o do mundo sobre a escala).</summary>
     [Theory]
     [InlineData("filho-do-poente", "campina-do-poente", null, true, 12, 20)]
-    [InlineData("filho-do-poente", "campina-do-poente", "mundo-parado", true, 12, 20)]
-    [InlineData("filho-do-poente", "campina-do-poente", null, false, 60, 90)] // sem energia sobra a corrida que não a gasta
+    [InlineData("filho-do-poente", "campina-do-poente", null, false, 12, 20)] // a energia dos outros poderes não entra na conta
     [InlineData("doze-vidas", "bairro-das-horas", "vento-fino", true, 45, 90)]
     public void The_run_lasts_as_long_as_the_pack_says(string id, string period, string? form, bool charged, double least, double most)
     {
@@ -339,9 +338,10 @@ public class HeroPacksTests
             for (int i = 0; i < 20_000 && hero.HungerNeed.ValueAtMs(now) > floor; i++)
             {
                 double mps = Runs(), scale = HighSpeed.ScalePercent(world) / 100;
-                HighSpeed.Exert(world, null, hero, mps, mps * 0.05 * scale); // um passo de 50 ms de quem joga
+                PowerMobility.PaySprint(world, scene.Ctx, hero, Math.Max(1, (long)Math.Round(50 * scale)), mps); // um passo de 50 ms de quem joga
+                HighSpeed.Exert(world, null, hero, mps, mps * 0.05 * scale);
                 seconds += 0.05;
-                if (mps <= world.Players.RunMaxMps + 0.5) break;
+                if (PowerBreath.Share(world, hero) < PowerBreath.Winded) break;
             }
             Assert.InRange(said / seconds, 0.75, 1.35); // o que a tela diz é o que ele tem
             return seconds;
@@ -352,12 +352,12 @@ public class HeroPacksTests
         Assert.True(master / fresh is >= 2 and <= 4, all);
     }
 
-    /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), só com a tecla de correr, sem forma: a velocidade na tela sobe sem parar até o
-    /// teto; a fome acaba com a corrida no tempo que o pacote diz; saciado, é a energia que acaba, e ele desce até a corrida que não a gasta.</summary>
+    /// <summary>#1361: a mesma conta pelo caminho do jogo (o comando de andar e o relógio do mundo), sem forma: a velocidade na tela sobe sem parar até o teto; o fôlego acaba no tempo
+    /// que o pacote diz e ele desce aos poucos, sem cair; a energia dos outros poderes não é tocada; a fome fica para a corrida seguinte.</summary>
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void The_real_walk_spends_the_hunger_and_the_energy_of_the_body(bool hungry)
+    public void The_real_walk_spends_the_breath_and_the_hunger_of_the_body(bool hungry)
     {
         var scene = Runner("filho-do-poente", "campina-do-poente");
         var world = scene.World;
@@ -366,7 +366,7 @@ public class HeroPacksTests
         Place(world, scene.Other, new CellCoord(1, 1));
         Rest(scene);
         Assert.True(service.SetTickDelta(world, "admin", 1).IsSuccess);
-        double felt = 0, ran = 0, top = 0, last = 0, shown = 0, energy = PowerEnergy.NowMilli(world, scene.State) / 1000.0;
+        double felt = 0, atSpent = 0, ran = 0, top = 0, last = 0, shown = 0, energy = PowerEnergy.NowMilli(world, scene.State) / 1000.0;
         bool slows = false;
         int ms = 0, spent = 0;
         for (; ms < 12000 && scene.Hero.Combat?.Thrown is null; ms++)
@@ -380,22 +380,15 @@ public class HeroPacksTests
             ran += mps / 1000;
             slows |= mps < last - 0.02;
             if (!slows) Assert.True(mps * scale / 100 >= shown - 0.01, $"{ms} ms: na tela, de {shown} a {mps * scale / 100} m/s");
-            else if (spent == 0) spent = ms;
+            else if (spent == 0) (spent, atSpent) = (ms, felt);
             (top, last, shown) = (Math.Max(top, mps), mps, mps * scale / 100);
             scene.Clock.Tick(world, 1);
         }
-        string all = $"REAL fome={hungry}: {felt:0.0} s de quem joga, {ms} ms de mundo, {ran:0} m, teto {top:0}, desce aos {spent} ms, no fim {last:0} m/s, energia {energy:0} -> {PowerEnergy.NowMilli(world, scene.State) / 1000.0:0}, {scene.Hero.Combat?.Thrown?.Cause}, fome {scene.Hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0}";
+        string all = $"REAL fome={hungry}: {felt:0.0} s de quem joga, {ms} ms de mundo, {ran:0} m, teto {top:0}, desce aos {spent} ms ({atSpent:0.0} s de quem joga), no fim {last:0} m/s, energia {energy:0} -> {PowerEnergy.NowMilli(world, scene.State) / 1000.0:0}, {scene.Hero.Combat?.Thrown?.Cause}, fome {scene.Hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0}";
         Assert.True(top > 200, all);
-        if (hungry)
-        {
-            Assert.True(felt is >= 12 and <= 22, all);
-            Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(scene.Hero), all);
-        }
-        else
-        {
-            Assert.True(spent / 1000.0 is var s && s > energy / 50 * 0.8 && s < energy / 50 * 1.2, all);
-            Assert.True(scene.Hero.Combat?.Thrown is null && last is > 24 and < 32, all);
-        }
+        Assert.True(atSpent is >= 12 and <= 28 && last < 40 && scene.Hero.Combat?.Thrown is null, all);
+        Assert.True(PowerEnergy.NowMilli(world, scene.State) / 1000.0 >= energy - 0.001, all);
+        Assert.True(!hungry || scene.Hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) is > 10 and < 90, all);
     }
 
     /// <summary>#1361: a origem do poder diz se é preciso virar outra coisa para correr: quem tem a corrida no corpo só corre; quem a tem num objeto precisa da forma. Vale para quem
@@ -577,7 +570,7 @@ public class HeroPacksTests
         scene.Hero.SetBuiltinNeedAtMs("hunger", 100, now);
     }
 
-    /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e carregar), e quem ensina a
+    /// <summary>3º aceite: quem usa fica melhor e a cidade que vê reage. O domínio só vem do que o personagem faz (usar e concentrar), e quem ensina a
     /// forma é a passada de hora em hora do relógio do mundo.</summary>
     [Theory]
     [InlineData("brasa-interior", "disparo-de-brasa", "brasa-rubra", 15)]
@@ -605,9 +598,10 @@ public class HeroPacksTests
                 scene.Fast((int)done.Value.ReadyInMs + Fine);
                 continue;
             }
-            var charge = PowerCommands.Charge(world, scene.Ctx, scene.Hero, true); // a reserva acabou: carrega parado, como no jogo
-            Assert.True(charge.IsSuccess, $"nem usa ({done.Error ?? done.Value!.Reason}) nem carrega ({charge.Error})");
+            double had = PowerEnergy.NowMilli(world, scene.State);
+            PowerCommands.Charge(world, scene.Ctx, scene.Hero, true); // a reserva acabou: quem sabe concentrar concentra; a dos outros volta sozinha com a pausa
             scene.Fast(20_000);
+            Assert.True(PowerEnergy.NowMilli(world, scene.State) > had, $"nem usa ({done.Error ?? done.Value!.Reason}) nem recupera");
         }
         Assert.True(uses >= 5 && Mastery() >= level * 1000, $"{uses} usos deram domínio {Mastery()}");
         scene.Clock.Run(world, 1);

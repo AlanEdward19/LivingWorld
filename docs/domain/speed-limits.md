@@ -14,8 +14,8 @@ A velocidade do token `movement.sprint` é a do poder; a da pessoa sai dela.
 | `Strain` | quantas vezes a mais a corrida custa no próprio teto; a 80% dele, um quarto disso; na metade, quase nada |
 
 - `PaceCost` é o que cada metro custa a mais, na raiz da velocidade; sem ele vale o ar empurrado, com o quadrado. `StrainPower` diz quão de repente pesa.
-- Quem alcança mais sustenta o próprio teto por mais tempo. Nos exemplos, saciado e em chão firme, no tempo de quem joga: 60 a 90 s no passo de cruzeiro,
-  12 a 20 s a toda, e por volta de três vezes isso com o poder dominado.
+- Quem alcança mais sustenta o próprio teto por mais tempo. Nos exemplos, saciado e em chão firme, a toda: 12 a 20 s de quem joga, e mais com o poder dominado.
+- Mais rápido custa sempre mais, por segundo e por metro: nenhum pacote pode ter uma corrida maior que saia mais barata que uma menor (`RunBreath1361Tests` varre todos).
 - O teto conta as formas que a pessoa sabe vestir: correr a 28 m/s é leve para quem pode 260.
 - Ninguém passa do próprio teto: não há comando para forçar além dele. Quem insiste nele desmaia pela fome (`FaintHunger`).
 
@@ -23,7 +23,16 @@ A velocidade do token `movement.sprint` é a do poder; a da pessoa sai dela.
 
 A origem do poder diz se é preciso virar outra coisa. A corrida escrita nos efeitos do poder é do corpo: basta segurar a tecla de correr (`filho-do-poente`). Escrita numa
 forma, só vale com ela (`doze-vidas`, em que quem corre é o objeto). Um corpo pode ter duas corridas, uma de graça e outra que gasta energia: vale a mais rápida que a energia
-paga, e sem ela o corpo desce aos poucos até a outra. No `filho-do-poente` a forma `mundo-parado` é opcional: a mesma velocidade, com menos energia e um corpo que aguenta mais o tombo.
+paga, e sem ela o corpo desce aos poucos até a outra. No mesmo corpo, a corrida mais rápida nunca gasta menos energia que a mais lenta.
+
+O comando de andar diz a intenção em `pace`: `0` é a corrida de qualquer pessoa, mesmo em quem tem o poder; de 1 a 100, quanto do poder. Sem o campo (cliente antigo), a
+corrida é o poder inteiro. O NPC corre como gente e só usa o poder quando a conta da viagem vale.
+
+## O fôlego (`Energy.Breath`)
+
+Quem corre pode ter fôlego em vez de uma reserva que se carrega: `{Max, SpendPerSecond, StillPerSecond, WalkPerSecond}`. `SpendPerSecond` cai por segundo a toda, com a velocidade e o esforço; os outros dois
+devolvem por segundo, parado e andando, e nada volta em supervelocidade. Fome, sono e frio pioram a volta. Perto do fim a corrida perde força até a de uma pessoa. Quem não
+declara `ChargePerSecond` não tem o que carregar: a carga é recusada, e a tela não a mostra.
 
 `RampS` é a arrancada: em quantos segundos de mundo a corrida fica 2,7 vezes mais rápida, a partir da de uma pessoa, sem salto. O teto e o domínio de cada um a encurtam; a ida
 do NPC conta esse tempo. Ausente, a velocidade inteira vem de uma vez. Vai até 10. Voando é a mesma curva, a partir do voo de quem não corre: decolar
@@ -74,11 +83,12 @@ guarda `WeakHunger`; quem não teme nada abusa do chão e da fome e pode cair no
 
 | Campo | O que é |
 |---|---|
-| `runFed`, `runHeldBy` | quanto da corrida sobra (0 a 1) e o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy` |
+| `runFed`, `runHeldBy` | quanto da corrida sobra (0 a 1) e o que a segura: `hunger`, `tired`, `cold`, `weakness`, `breath` ou `energy` |
 | `runGrip` | a aderência, quando o chão não é firme |
 | `runSkid` | quanto ele derrapa (1 = mais um puxão e cai) |
 | `runCeiling` | quanto do próprio teto ele usa agora (0 a 1) |
-| `runLeftS` | segundos de quem joga até a fome derrubá-lo, já contando que ele perde velocidade |
+| `runLeftS` | segundos de quem joga até o fôlego faltar ou a fome derrubá-lo, já contando que ele perde velocidade |
+| `breath` | o fôlego (0 a 1); ausente em quem não o gasta |
 
 Todos ausentes quando não valem. A tela mostra a velocidade, a barra do teto, o fôlego em segundos de quem joga e o aviso com o porquê (`speed_gauge.gd`,
 `speed_feel.gd`).

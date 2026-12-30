@@ -18,6 +18,10 @@ public sealed record PowerEnergyDescriptor(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double WeakBelow = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerSunDescriptor? Sun = null);
 
+/// <summary>#1361: o fôlego de quem corre por poder, para a corrida que não gasta a reserva de energia. Cai <see cref="SpendPerSecond"/> por segundo no teto da pessoa (longe dele,
+/// muito menos) e volta sozinho: <see cref="StillPerSecond"/> parado, <see cref="WalkPerSecond"/> andando, nada em supervelocidade. Não há como carregá-lo.</summary>
+public sealed record PowerBreathDescriptor(double Max, double SpendPerSecond, double StillPerSecond, double WalkPerSecond = 0);
+
 /// <summary>ADR-0073: uma forma do portador. Enquanto ativa soma <see cref="Effects"/> aos do poder, dá os poderes de
 /// <see cref="Powers"/>, muda o tamanho (<see cref="Scale"/>) e a reserva (<see cref="EnergyFactor"/>). A troca paga
 /// <see cref="Costs"/>, gasta <see cref="DrainPerSecond"/>, dura <see cref="DurationMs"/> (0 = sem prazo) e recarrega em
@@ -111,6 +115,11 @@ public sealed record PowerRuntime
 
     /// <summary>Instante em que começou a carregar energia parado; nulo = não carrega.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? ChargeFromMs { get; init; }
+
+    /// <summary>#1361: o fôlego da corrida em milésimos, no instante <see cref="BreathAtMs"/>; nulo = cheio, nunca gasto.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? BreathMilli { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BreathAtMs { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? FormId { get; init; }
 

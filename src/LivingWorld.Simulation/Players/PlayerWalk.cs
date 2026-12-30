@@ -18,7 +18,7 @@ public static partial class PlayerWalk
 {
     /// <summary>Velocidade do corpo agora indo de <paramref name="from"/> para <paramref name="to"/> (vizinha), em m/s; correndo
     /// (<paramref name="running"/>, AD-197u), <see cref="PlayerRules.RunFactor"/> vezes, até o teto de <see cref="PlayerRules.RunMaxMps"/>.</summary>
-    public static double SpeedMps(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running = false)
+    public static double SpeedMps(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running = false, int? pace = null)
     {
         if (LivingWorld.Simulation.Objects.HomeFreight.DrivingMps(world, npc) is { } driving) return driving; // #265: quem dirige o carro da casa anda à velocidade do veículo (dado)
         if (!world.Map.TryGetCell(from, out _) || !world.Map.TryGetCell(to, out _)) return world.Players.WalkMps;
@@ -42,18 +42,19 @@ public static partial class PlayerWalk
         double walk = PowerMobility.PacedMps(world, npc, world.Players.WalkMps, running: false) / factor / LivingWorld.Simulation.Objects.HomeFreight.LoadFactor(world, npc); // #265: o móvel nas mãos atrasa o passo
         if (!running) return walk;
         double run = Math.Max(walk, Math.Min(walk * world.Players.RunFactor, world.Players.RunMaxMps));
-        return PowerMobility.SprintOf(world, npc) is { } sprint ? Math.Max(run, sprint.Mps / (world.Players.Fast is null ? factor : Math.Max(1, factor))) : run; // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
+        return pace != 0 && PowerMobility.SprintOf(world, npc) is { } sprint ? Math.Max(run, PowerMobility.Wanted(world, sprint.Mps, pace) / (world.Players.Fast is null ? factor : Math.Max(1, factor))) : run; // ADR-0073: a corrida longa também sente o chão; #1361: a rua calçada não o leva acima do próprio teto
     }
 
     /// <summary>A velocidade do passo agora: no ar é a do voo (sem chão); no chão, <see cref="SpeedMps"/>.</summary>
-    private static double PaceOf(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running, bool flying) =>
-        flying ? PowerMobility.FlyingMps(world, npc, running) : SpeedMps(world, npc, from, to, running);
+    private static double PaceOf(WorldState world, Npc npc, CellCoord from, CellCoord to, bool running, bool flying, int? pace) =>
+        flying ? PowerMobility.FlyingMps(world, npc, running, pace) : SpeedMps(world, npc, from, to, running, pace);
 
     /// <summary>AD-197u: o corpo aguenta esforço (correr, pular): descansado (sono não abaixo de <see cref="PlayerRules.Tired"/>) e com
     /// saúde (não abaixo de <see cref="PlayerRules.ExertionMinHealth"/>).</summary>
-    public static bool CanExert(WorldState world, Npc npc) =>
+    /// <param name="pace">#1361: 0 = só a corrida de uma pessoa, e aí o cansaço vale como para qualquer uma.</param>
+    public static bool CanExert(WorldState world, Npc npc, int? pace = null) =>
         npc.Health >= world.Players.ExertionMinHealth
-        && (npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired || PowerMobility.SprintOf(world, npc) is not null); // ADR-0073: quem corre por poder não cansa
+        && (npc.SleepNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds) >= world.Players.Tired || pace != 0 && PowerMobility.SprintOf(world, npc) is not null); // ADR-0073: quem corre por poder não cansa
 
     /// <summary>#630: a posição fina de onde o próximo passo parte: a gravada, se está na célula em que o corpo está; senão o centro dessa
     /// célula (começou solto, ou a grade o moveu: a porta pela roda do E é um passo de célula). A pose que a API responde usa a mesma.</summary>
@@ -67,8 +68,9 @@ public static partial class PlayerWalk
     public const string PumpSystem = "player-walk";
 
     /// <summary><paramref name="seq"/> (#248, 0 = sem número) é o número do comando: o motor o devolve na pose e o cliente reaplica o que o motor ainda não viu.</summary>
-    public static Result<Unit> Walk(WorldState world, TickContext ctx, Npc npc, int dx, int dy, bool run = false, int seq = 0)
+    public static Result<Unit> Walk(WorldState world, TickContext ctx, Npc npc, int dx, int dy, bool run = false, int seq = 0, int? pace = null)
     {
+        if (pace is < 0 or > 100) return Result<Unit>.Fail("pace: de 0 (corrida comum) a 100 (tudo o que o poder dá)");
         if (dx is < -1000 or > 1000 || dy is < -1000 or > 1000) return Result<Unit>.Fail("walk: rumo fora de −1000..1000");
         long now = world.CurrentDate.TotalMilliseconds;
         if ((dx != 0 || dy != 0) && PowerMobility.ArcPoint(world, npc) is not null)
@@ -94,6 +96,7 @@ public static partial class PlayerWalk
         if (PowerMobility.ArcPoint(world, npc) is not null) return Result<Unit>.Ok(Unit.Value); // ADR-0073: tomou o corpo em pleno voo, por cima de um prédio: cai até a rua
         if (PowerMobility.AirOf(world, npc) is not null) pose = FineOf(world, npc, now);
         if (HighSpeed.Loses(world, ctx, npc) && Tumbled(world, npc, npc.Fine ?? pose, now)) return Result<Unit>.Ok(Unit.Value); // #1361
+        if (pose.HeadingX == 0 && pose.HeadingY == 0 && (dx != 0 || dy != 0)) PowerBreath.Settle(world, npc);
         long elapsed = Math.Clamp(now - pose.AtMs, 0, world.Players.WalkHold);
         if (elapsed > 0 && (pose.HeadingX != 0 || pose.HeadingY != 0))
             pose = Advance(world, ctx, npc, pose, elapsed);
@@ -102,7 +105,7 @@ public static partial class PlayerWalk
         if (pose.Run && world.Players.Fast is { } fast && !HighSpeed.Drives(world, npc) && (pose.HeadingX != 0 || pose.HeadingY != 0) && PowerMobility.AirOf(world, npc) is null
             && HighSpeed.Going(world, npc, pose) is var mps && HighSpeed.Fast(world, mps))
         {
-            bool walks = !run && LegsNow(world, npc, pose with { Run = false }) is var able && (able <= world.Players.RunMaxMps || HighSpeed.TooFast(world, mps, able)); // quem anda quase tão depressa sem correr não freia por soltar a tecla de correr
+            bool walks = (!run || pace == 0) && LegsNow(world, npc, pose with { Run = run, Pace = pace }) is var able && (able <= world.Players.RunMaxMps || HighSpeed.TooFast(world, mps, able)); // quem anda quase tão depressa sem correr não freia por soltar a tecla de correr
             var end = walks || hx == 0 && hy == 0 ? HighSpeed.TurnEnd.Stops : HighSpeed.TurnEnd.Holds; // #1163: soltou a corrida (ou só a tecla de correr): desliza até parar
             if (end == HighSpeed.TurnEnd.Holds && fast.TurnM > 0) (pose, end) = HighSpeed.Turn(world, npc, pose, hx, hy, mps); // #1361
             else if ((long)hx * pose.HeadingX + (long)hy * pose.HeadingY <= 0) end = HighSpeed.TurnEnd.Stops;
@@ -115,9 +118,9 @@ public static partial class PlayerWalk
             }
         }
         // AD-197u: cansado ou ferido demais, o corpo anda em vez de correr (a resposta diz running: false)
-        bool running = run && (hx != 0 || hy != 0) && CanExert(world, npc);
+        bool running = run && (hx != 0 || hy != 0) && CanExert(world, npc, pace);
         if (!running && !(HighSpeed.Soars(world, npc) && (hx != 0 || hy != 0)) || pose.HeadingX == 0 && pose.HeadingY == 0) pose = pose with { Cmps = null, Lean = 0 }; // #1361: a corrida começa (ou acaba) aqui
-        pose = pose with { HeadingX = hx, HeadingY = hy, AtMs = now, Run = running, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now };
+        pose = pose with { HeadingX = hx, HeadingY = hy, AtMs = now, Run = running, Seq = seq > 0 ? seq : pose.Seq, CmdMs = now, Pace = running && pace != 100 ? pace : null };
         npc.SetFine(hx != 0 || hy != 0 ? Pumped(world, ctx, npc, pose) : pose);
         return Result<Unit>.Ok(Unit.Value);
     }
@@ -170,25 +173,25 @@ public static partial class PlayerWalk
     internal static double PaceNow(WorldState world, Npc npc, FinePose pose, long elapsedMs = 0)
     {
         double mps = HeldNow(world, npc, pose, elapsedMs);
-        return pose.Run && PowerMobility.AirOf(world, npc) is null && CanExert(world, npc) ? HighSpeed.Skidding(world, npc, pose, mps) : mps;
+        return pose.Run && PowerMobility.AirOf(world, npc) is null && CanExert(world, npc, pose.Pace) ? HighSpeed.Skidding(world, npc, pose, mps) : mps;
     }
 
     /// <summary>#1361: a velocidade a que a arrancada já chegou, antes do que a derrapagem tira.</summary>
-    private static double HeldNow(WorldState world, Npc npc, FinePose pose, long elapsedMs) => LegsNow(world, npc, pose) is var legs && (pose.Run && CanExert(world, npc) || HighSpeed.Soars(world, npc))
+    private static double HeldNow(WorldState world, Npc npc, FinePose pose, long elapsedMs) => LegsNow(world, npc, pose) is var legs && (pose.Run && CanExert(world, npc, pose.Pace) || HighSpeed.Soars(world, npc))
         ? HighSpeed.Ramped(world, npc, pose, legs, elapsedMs) : legs;
 
     /// <summary>#1361: o que as pernas (ou as asas) dão agora no rumo da pose, por qualquer meio, sem contar a derrapagem.</summary>
     internal static double LegsNow(WorldState world, Npc npc, FinePose pose)
     {
         var cell = new CellCoord(pose.CellX, pose.CellY);
-        return PaceOf(world, npc, cell, new CellCoord(cell.X + Math.Sign(pose.HeadingX), cell.Y + Math.Sign(pose.HeadingY)), pose.Run && CanExert(world, npc), PowerMobility.AirOf(world, npc) is not null);
+        return PaceOf(world, npc, cell, new CellCoord(cell.X + Math.Sign(pose.HeadingX), cell.Y + Math.Sign(pose.HeadingY)), pose.Run && CanExert(world, npc, pose.Pace), PowerMobility.AirOf(world, npc) is not null, pose.Pace);
     }
 
     /// <summary>Anda <paramref name="elapsed"/> ms pelo rumo da pose, em trechos de no máximo um quarto de célula.</summary>
     private static FinePose Advance(WorldState world, TickContext ctx, Npc npc, FinePose pose, long elapsed)
     {
         var cell = new CellCoord(pose.CellX, pose.CellY);
-        bool running = pose.Run && CanExert(world, npc); // o fôlego pode acabar no meio do trecho: segue andando
+        bool running = pose.Run && CanExert(world, npc, pose.Pace); // o fôlego pode acabar no meio do trecho: segue andando
         bool flying = PowerMobility.AirOf(world, npc) is not null; // ADR-0073
         double mps = PaceNow(world, npc, pose, elapsed), held = world.Players.Fast is null ? mps : HeldNow(world, npc, pose, elapsed);
         double cellsPerMs = mps / world.Players.CellM / 1000.0;
@@ -225,10 +228,11 @@ public static partial class PlayerWalk
             long now = world.CurrentDate.TotalMilliseconds;
             if (now / WorldMillis.PerSecond != (now - elapsed) / WorldMillis.PerSecond) HighSpeed.Passed(world, ctx, npc, [new CellCoord((int)Math.Floor(x / (double)FinePose.PerCell), (int)Math.Floor(y / (double)FinePose.PerCell))], real);
         }
-        if (walked > 0 && running) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps);
+        if (walked > 0 && running && pose.Pace != 0) PowerMobility.PaySprint(world, ctx, npc, elapsed, mps);
+        else PowerBreath.Moved(world, npc, elapsed, 0);
         if (walked > 0)
             npc.Step(npc.StepReadyAtMs,
-                world.Players.StepSleep * (running && PowerMobility.SprintOf(world, npc) is null ? world.Players.RunSleepFactor : 1.0) * elapsed * walked / Math.Max(1, distance) / (double)WorldMillis.PerHour,
+                world.Players.StepSleep * (running && (pose.Pace == 0 || PowerMobility.SprintOf(world, npc) is null) ? world.Players.RunSleepFactor : 1.0) * elapsed * walked / Math.Max(1, distance) / (double)WorldMillis.PerHour,
                 world.CurrentDate.TotalMilliseconds);
         if (crashed || struck is not null)
         {

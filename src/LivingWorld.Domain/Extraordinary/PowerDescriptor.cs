@@ -29,7 +29,8 @@ public sealed record PowerDescriptor(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PowerFormDescriptor>? Forms = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerCastDescriptor? Cast = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerTollDescriptor? Toll = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerTollDescriptor? Toll = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerBreathDescriptor? Breath = null);
 
 /// <summary>Indícios visuais genéricos; strings são tokens autorados, nunca arquétipos.</summary>
 public sealed record ExtraordinaryAppearanceDescriptor(

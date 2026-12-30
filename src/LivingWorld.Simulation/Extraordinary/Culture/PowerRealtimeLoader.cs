@@ -30,17 +30,17 @@ internal static class PowerRealtimeLoader
 
     private static string At(string id, string field) => $"Extraordinary.Descriptors[{id}].{field}";
 
-    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name, PowerTollDescriptor? Toll)> Load(JsonObject item, string id)
+    internal static Result<(PowerEnergyDescriptor? Energy, IReadOnlyList<PowerFormDescriptor>? Forms, PowerCastDescriptor? Cast, string? Name, PowerTollDescriptor? Toll, PowerBreathDescriptor? Breath)> Load(JsonObject item, string id)
     {
         try
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?)>.Ok(
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?, PowerBreathDescriptor?)>.Ok(
                 (Energy(item["Energy"], At(id, "Energy")), Forms(item["Forms"], id), Cast(item["Cast"], At(id, "Cast")), Text(item, $"Extraordinary.Descriptors[{id}]", "Name"),
-                    Toll(item["Toll"], At(id, "Toll"))));
+                    Toll(item["Toll"], At(id, "Toll")), Breath(item, At(id, "Breath"))));
         }
         catch (FieldError error)
         {
-            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?)>.Fail(error.Message);
+            return Result<(PowerEnergyDescriptor?, IReadOnlyList<PowerFormDescriptor>?, PowerCastDescriptor?, string?, PowerTollDescriptor?, PowerBreathDescriptor?)>.Fail(error.Message);
         }
     }
 
@@ -80,6 +80,17 @@ internal static class PowerRealtimeLoader
             Number(block, at, "MasteryScale", 0, 0, 1000),
             Number(block, at, "WeakBelow", 0, 0, 100),
             PowerSunLoader.Load(block["Sun"], $"{at}.Sun", regen));
+    }
+
+    /// <summary>#1361: o fôlego só serve a quem corre pelo próprio poder ou por uma forma dele.</summary>
+    private static PowerBreathDescriptor? Breath(JsonObject item, string at)
+    {
+        if (item["Breath"] is not { } node) return null;
+        var block = Object(node, at, "Max", "SpendPerSecond", "StillPerSecond", "WalkPerSecond");
+        if (!item.ToJsonString().Contains(SprintMechanic.Key, StringComparison.Ordinal)) throw new FieldError($"{at}: só vale num poder com {SprintMechanic.Key}");
+        double still = Number(block, at, "StillPerSecond", 10, 0.001, MaxNumber);
+        return new PowerBreathDescriptor(Number(block, at, "Max", 100, 1, MaxNumber), Number(block, at, "SpendPerSecond", 20, 0.001, MaxNumber), still,
+            Number(block, at, "WalkPerSecond", 0, 0, still));
     }
 
     /// <summary>Efeitos que algum sistema lê o tempo todo, sem uso: os únicos que valem numa forma ou sob uma estrela.</summary>

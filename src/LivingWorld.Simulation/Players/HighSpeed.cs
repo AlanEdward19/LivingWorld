@@ -313,6 +313,18 @@ public static partial class HighSpeed
         return 0;
     }
 
+    /// <summary>#1361: destes metros, a que velocidade o fôlego chega ao fim sem faltar; 0 = vai como qualquer pessoa.</summary>
+    internal static double BreathMps(WorldState world, Npc npc, double most, double meters, CellCoord? leaves)
+    {
+        double run = world.Players.RunMaxMps;
+        if (most <= run) return most;
+        foreach (double share in BreathPaces)
+            if (run + (most - run) * share is var mps && PowerBreath.Pays(world, npc, mps, RampedMs(world, npc, mps, meters), leaves)) return mps;
+        return 0;
+    }
+
+    private static readonly double[] BreathPaces = [1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1, 0.05];
+
     /// <summary>#1361: saiu correndo: se a fome não chega até lá, ou se ele corre mais do que o chão segura, o tombo tem hora no caminho, pela regra de quem é conduzido.</summary>
     internal static void Departed(WorldState world, TickContext ctx, Npc npc)
     {
@@ -428,7 +440,7 @@ public static partial class HighSpeed
             double then = run + (mps - run) * (whole - (i + 0.5) * slice) / whole;
             if (HungerPerMeter(world, npc, then) * then is > 0 and var slower) seconds += slice / slower / Clock(then);
         }
-        return seconds;
+        return Math.Min(seconds, PowerBreath.LeftSeconds(world, npc, mps) / Clock(mps) ?? double.MaxValue);
     }
 
     /// <summary>A fome (pontos) de cada metro: 1 kcal por quilo por quilômetro, mais o ar que o corpo empurra (com o quadrado da velocidade).</summary>
@@ -455,7 +467,10 @@ public static partial class HighSpeed
     /// <summary>#1361: a velocidade que a corrida por poder alcança com a fome de agora: abaixo de <see cref="FastBodyRules.WeakHunger"/> o corpo perde força, até a
     /// corrida de qualquer pessoa. O mundo volta a andar junto, porque a escala sai da velocidade.</summary>
     internal static double Fed(WorldState world, Npc npc, double mps, CellCoord? leaves = null) =>
-        mps > world.Players.RunMaxMps && (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+        mps > world.Players.RunMaxMps && Vigor(world, npc, leaves) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+
+    /// <summary>#1361: quanto do corpo a fome, o frio e o cansaço deixam (0 a 1).</summary>
+    internal static double Vigor(WorldState world, Npc npc, CellCoord? leaves = null) => (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc);
 
     /// <summary>#1361: quanto da corrida o frio deixa (0 a 1): fora de casa, pela sensação de agora e pelo quanto o corpo resiste ao frio. Medindo uma ida, é o
     /// frio de onde ela sai (<paramref name="leaves"/>).</summary>
@@ -489,7 +504,7 @@ public static partial class HighSpeed
         if (share > 0.995) return null;
         double body = fed * warm * rested, power = body > 0 ? share / body : 1; // o que falta e não é do corpo é do poder
         string why = warm < Math.Min(fed, rested) ? "cold" : rested < fed ? "tired" : "hunger";
-        return new Hold(Math.Round(share, 2), power < Math.Min(fed, Math.Min(warm, rested)) - 1e-6 ? PowerMobility.Weakened(world, npc) ? "weakness" : "energy" : why);
+        return new Hold(Math.Round(share, 2), power < Math.Min(fed, Math.Min(warm, rested)) - 1e-6 ? PowerMobility.Weakened(world, npc) ? "weakness" : PowerBreath.Share(world, npc) < PowerBreath.Winded ? "breath" : "energy" : why);
     }
 
     /// <summary>#1361: quantas vezes mais rápido que uma pessoa este corpo se mexe na briga: o que ele corre por poder sobre a corrida comum (com fome, menos). Só com o poder em
