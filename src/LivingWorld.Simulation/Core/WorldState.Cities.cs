@@ -86,6 +86,7 @@ public sealed partial class WorldState
         _buildingById.Remove(building.Id);
         BuildingsStamp++;
         Building.TouchLayoutVersion();
+        LivingWorld.Simulation.Cities.Wells.WellSources.HouseGone(this, building.Id.Value);
     }
 
     /// <summary>#186: o prédio cresceu: o de agora entra no lugar do de antes (mesmo id, mesma posição na lista).</summary>

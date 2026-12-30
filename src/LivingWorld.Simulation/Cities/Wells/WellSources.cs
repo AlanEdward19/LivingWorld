@@ -47,6 +47,21 @@ internal static class WellSources
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
 
+    /// <summary>#1338: a casa saiu do mundo (queimou vazia, caiu, a obra foi largada) e o lote voltou a ser da cidade: o poço do quintal dela passa a ser de
+    /// todos, e a cidade o mantém se vale. Sem isto ele ficava preso a uma casa que não existe, e ninguém o consertava nunca mais.</summary>
+    internal static void HouseGone(WorldState world, long building)
+    {
+        if (world.Ground?.Wells is not { } wells) return;
+        bool changed = false;
+        foreach (var well in wells)
+        {
+            if (well.Building != building) continue;
+            (well.Building, well.Access, well.Price) = (-1, WellAccess.Free, 0);
+            changed = true;
+        }
+        if (changed) Changed(world);
+    }
+
     private static Memo Of(WorldState world)
     {
         var memo = Memos.GetOrCreateValue(world);

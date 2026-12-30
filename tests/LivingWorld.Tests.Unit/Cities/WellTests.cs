@@ -372,6 +372,54 @@ public class WellTests
         Assert.Single(world.Ground.Wells!, w => w.Id == well.Id); // o conserto não faz outro poço
     }
 
+    /// <summary>#1338: a casa vazia que queima sai do mundo; o poço do quintal dela não fica preso a uma casa que não existe.</summary>
+    [Fact]
+    public void The_well_of_an_empty_house_that_burns_down_becomes_the_citys_and_is_mended_again()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        var city = Town(world);
+        Teach(world, city);
+        Fund(city);
+        var plan = WellDecision.Public(world, city, WellDecision.UsesOf(world, city.Id))!.Value;
+        var home = Homes(world, city).First(h => LivingWorld.Simulation.Cities.Works.BuildWorks.IsHouseType(world, world.FindBuilding(h.Dwelling!.Value)!.BuildingTypeId)
+            && world.Workplaces.All(w => w.Building != h.Dwelling) && world.Households.Count(o => !o.IsEmpty && o.Dwelling == h.Dwelling) == 1);
+        var house = world.FindBuilding(home.Dwelling!.Value)!;
+        var well = Dig(world, city, plan.Cell, home, depth: plan.DepthM);
+        (well.Condition, well.Access, well.Price) = (500, WellAccess.Paid, 3);
+        var other = Dig(world, city, Homes(world, city).First(h => h.Dwelling != home.Dwelling).Location, Homes(world, city).First(h => h.Dwelling != home.Dwelling));
+        home.Evict(world.CurrentDate.TotalHours);
+
+        if (world.Fire is null) world.UseFire(new LivingWorld.Domain.Fire.FireRules());
+        LivingWorld.Simulation.Fire.FireLosses.Settle(world, Ctx(world, sink),
+            new LivingWorld.Simulation.Fire.ActiveFire { Id = 1, Kind = LivingWorld.Simulation.Fire.FireTarget.Building, Target = house.Id.Value, X = house.Position!.Value.X, Y = house.Position.Value.Y, BurntPm = 1000 }, 0, 0);
+
+        Assert.Null(world.FindBuilding(house.Id));
+        Assert.True(well.IsPublic);
+        Assert.Equal((WellAccess.Free, 0L), (well.Access, well.Price));
+        Assert.False(other.IsPublic); // só o da casa que sumiu
+        Assert.True(WellWorks.TryRepair(world, Ctx(world, sink), city, well, WellDecision.UsesOf(world, city.Id)));
+    }
+
+    [Fact]
+    public void A_well_finished_after_its_house_is_gone_belongs_to_the_city()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        var city = Town(world);
+        var home = Homes(world, city)[0];
+        var (gone, stands) = (world.FindBuilding(home.Dwelling!.Value)!, Homes(world, city).First(h => h.Dwelling != home.Dwelling));
+        var cell = new CellCoord(home.Location.X, home.Location.Y + 1);
+        var orphan = WellWorks.Draft(city, new WellPlan(WellKind.Well, cell, home, 5, 40, 1, 0, 0, 0));
+        var kept = WellWorks.Draft(city, new WellPlan(WellKind.Well, new CellCoord(cell.X, cell.Y + 1), stands, 5, 40, 1, 0, 0, 0));
+        (orphan.Id, kept.Id) = (world.Ground!.NextWorkId++, world.Ground.NextWorkId++);
+        world.RemoveBuilding(gone);
+        WellWorks.Finished(world, Ctx(world, sink), orphan, 0);
+        WellWorks.Finished(world, Ctx(world, sink), kept, 0);
+        Assert.True(world.Ground.Wells!.Single(w => w.Id == orphan.Id).IsPublic);
+        Assert.Equal(stands.Dwelling!.Value.Value, world.Ground.Wells!.Single(w => w.Id == kept.Id).Building);
+    }
+
     [Fact]
     public void A_house_of_children_only_orders_no_repair_and_the_well_does_not_reopen_it_every_month()
     {
