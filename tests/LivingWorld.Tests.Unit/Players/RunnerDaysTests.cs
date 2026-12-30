@@ -1,6 +1,5 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
-using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Objects;
@@ -37,7 +36,8 @@ public class RunnerDaysTests
         var runners = adults.Take(4).ToList();
         foreach (var npc in runners) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "corredor").IsSuccess);
 
-        int fast = 0, back = 0, worked = 0, meals = 0;
+        int fast = 0, back = 0, worked = 0;
+        var ate = new HashSet<long>();
         var stocked = new HashSet<long>(); // quem teve comida em casa: sem ninguém assim, o critério da fome não provaria nada
         var fed = new Dictionary<long, double>(); // a saciedade no passo anterior: só comer a faz subir
         var starving = new Dictionary<long, long>(); // desde quando (ms) está com fome extrema tendo comida em casa
@@ -53,7 +53,7 @@ public class RunnerDaysTests
                     || npc.Household is { } id && world.FindHousehold(id) is { } house && world.EconomyRules.FoodIn(house.Stock) > 0;
                 double sated = npc.HungerNeed.ValueAtMs(now);
                 if (npc.IsAlive && food) stocked.Add(npc.Id.Value);
-                if (npc.IsAlive && fed.TryGetValue(npc.Id.Value, out double before) && sated > before + 1) meals++;
+                if (npc.IsAlive && fed.TryGetValue(npc.Id.Value, out double before) && sated > before + 1) ate.Add(npc.Id.Value);
                 fed[npc.Id.Value] = sated;
                 if (!npc.IsAlive || !food || npc.HungerNeed.ValueAtMs(now) >= 10) starving.Remove(npc.Id.Value);
                 else if (starving.TryAdd(npc.Id.Value, now) || now - starving[npc.Id.Value] <= 2 * 3_600_000L) continue;
@@ -75,7 +75,7 @@ public class RunnerDaysTests
         Assert.True(fast > 0, "ninguém correu numa viagem");
         Assert.True(worked > 0, "ninguém chegou ao trabalho");
         Assert.True(stocked.Count > 0, "ninguém teve comida em casa: o critério da fome não olhou ninguém");
-        Assert.True(meals > 0, "ninguém comeu em três dias");
+        Assert.True(runners.All(n => !n.IsAlive || ate.Contains(n.Id.Value)), "velocista vivo que não comeu em três dias: " + string.Join(", ", runners.Where(n => n.IsAlive && !ate.Contains(n.Id.Value)).Select(n => n.Name)));
         Assert.True(starved.Count == 0, "com fome e comida em casa: " + string.Join(", ", starved));
         Assert.True(back >= 3, $"voltaram para casa {back} vezes");
     }

@@ -283,7 +283,6 @@ public class NewWorldBodyTests
     [Theory]
     [InlineData("criança")]
     [InlineData("grávida")]
-    [InlineData("grávida e fraca")]
     [InlineData("com bebê")]
     [InlineData("de cama")]
     public void A_common_blow_never_lifts_the_frail(string who)
@@ -294,7 +293,7 @@ public class NewWorldBodyTests
         var struck = who switch
         {
             "criança" => a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) is >= 4 and <= 10),
-            "grávida" or "grávida e fraca" => a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40),
+            "grávida" => a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40),
             _ => a.Other,
         };
         var from = a.Other.CurrentLocation;
@@ -308,13 +307,8 @@ public class NewWorldBodyTests
             if (who == "criança") struck.SetBody(1.15, 21, 8);
             else struck.SetBody(1.65, 60, 24);
             struck.SetHealth(100);
-            if (who.StartsWith("grávida", StringComparison.Ordinal)) // a cada golpe: a briga pode custar a gravidez
+            if (who == "grávida") // a cada golpe: a briga pode custar a gravidez
                 struck.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(hour - 200 * 24, hour + 68 * 24, a.Hero.Id.Value, "F", 268, false)));
-            if (who == "grávida e fraca") // miúda e com a saúde abaixo de 40: firma-se tão pouco que só a regra do golpe comum a mantém no chão
-            {
-                struck.SetBody(1.55, 45, 16);
-                struck.SetHealth(39);
-            }
             struck.SetCombat(null);
             Place(a.World, struck, from);
             if (baby is not null) Place(a.World, baby, from);
@@ -329,6 +323,25 @@ public class NewWorldBodyTests
         if (baby is not null) Assert.DoesNotContain(a.Sink.Events, e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{baby.Id.Value}|", StringComparison.Ordinal)); // vai com quem o leva
         if (who == "criança") Assert.True(down > 100, $"caiu {down} vezes em 200");
         else if (who != "de cama") Assert.True(down > 0, "o golpe não derrubou ninguém"); // deitado, o golpe fraco não o tira do lugar
+    }
+
+    /// <summary>Grávida, miúda e com a saúde abaixo de 40, ela se firma tão pouco que o golpe comum passa da velocidade de voar: só a regra do golpe comum a mantém no chão.</summary>
+    [Fact]
+    public void A_common_blow_floors_a_weak_pregnant_woman_and_never_lifts_her()
+    {
+        var a = Of(3, Power("nada"), "nada", 1, player: false, rules: r => r with { Impact = new BodyImpactRules().ForNewWorld() });
+        a.Fast(0);
+        long hour = a.World.CurrentDate.TotalHours;
+        var she = a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40);
+        var from = a.Other.CurrentLocation;
+        if (she.Id != a.Other.Id) Place(a.World, a.Other, new CellCoord(1, 1));
+        Place(a.World, she, from);
+        she.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(hour - 200 * 24, hour + 68 * 24, a.Hero.Id.Value, "F", 268, false)));
+        she.SetBody(1.55, 45, 16);
+        she.SetHealth(39);
+        she.SetCombat(null);
+        Impacts.Struck(a.World, a.Ctx, a.Hero, she, 30, "teste", defended: false, bare: true);
+        Assert.Equal(ThrownHow.Fall, she.Combat?.Thrown?.How);
     }
 
     /// <summary>O golpe que faz dar um passo atrás: quem está de pé anda, quem está de cama fica onde está.</summary>
