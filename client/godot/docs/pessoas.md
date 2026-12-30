@@ -24,7 +24,7 @@ O boneco antigo continua por baixo: a pose é calculada nele e copiada em `follo
 ## O que segura o custo
 
 - **Detalhe**: quatro malhas pelo tamanho na tela (`SIZES`). A cheia fica com duas pessoas por vez (`CLOSEST`) e com o jogador e o selecionado.
-- **Vaga da cheia**: quem vai para longe, bolha ou primeira pessoa a larga na hora; quem sai da tela, 2 s depois ou assim que outro a pede (`PersonSkin.sweep`, uma por quadro).
+- **Vaga da cheia**: quem vai para longe, bolha ou primeira pessoa a larga na hora; quem sai da tela, quando outro a pede.
 - **Montagem**: uma pessoa por vez no jogo inteiro, em linha de trabalho; a maior na tela primeiro. Até lá fica a malha de antes.
 - **Só cor** (sujeira, desgaste, palidez) não refaz a malha.
 - **Pose**: `pace()` e `PoseLod`. O jogador, o selecionado e o corpo solto posam em todo quadro.

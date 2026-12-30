@@ -78,47 +78,6 @@ func test_who_leaves_the_screen_gives_the_place_to_who_comes_close() -> void:
 	cam.free()
 
 
-## Quem saiu da tela não guarda a malha de perto: em 2 s a cheia vira média, sem ninguém pedir a vaga; e virar de volta nunca mostra outra pior.
-func test_who_is_long_unseen_lets_the_full_mesh_go_by_itself() -> void:
-	var cam := _camera(Vector3(0, 0.6, 0))
-	var renderer := _street([Vector3(-0.35, 0, -1.3), Vector3(0.35, 0, -1.3)])
-	var levels := func() -> Array: return renderer.nodes.values().map(func(n): return n.skin.level)
-	await _run(renderer, 8.0, func() -> bool: return levels.call() == [0, 0])
-	eq(levels.call(), [0, 0], "à vista, a cheia")
-	cam.rotation.y = PI
-	await _run(renderer, PersonSkin.UNSEEN_S * 0.7)
-	eq(levels.call(), [0, 0], "quem olha para trás um instante não perde nada")
-	await _run(renderer, 6.0, func() -> bool: return levels.call() == [1, 1])
-	eq(levels.call(), [1, 1], "depois, a média, e não menos: está a dois passos")
-	await _run(renderer, PersonSkin.UNSEEN_S + 0.5)
-	eq(levels.call(), [1, 1], "e assim fica")
-	renderer.free()
-	cam.free()
-
-
-## Na isométrica, quem ficou fora do quadro fica com a malha leve, e volta a melhorar ao entrar nele; em nenhum quadro some ou volta o boneco.
-func test_out_of_the_isometric_frame_the_light_mesh_is_enough() -> void:
-	var cam := _camera(Vector3(20, 20, 20))
-	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 4.0
-	cam.look_at(Vector3.ZERO)
-	var renderer := _street([Vector3.ZERO])
-	var skin = renderer.nodes[1].skin
-	await _run(renderer, 8.0, func() -> bool: return skin.level == 1)
-	eq(skin.level, 1, "no quadro, a média")
-	cam.position += Vector3(30, 0, -30)
-	await _run(renderer, 8.0, func() -> bool: return skin.level == 2)
-	eq([skin.level, skin.visible], [2, true], "longe do quadro, a leve")
-	cam.position -= Vector3(30, 0, -30)
-	var held := [true]
-	await _run(renderer, 8.0, func() -> bool:
-		held[0] = held[0] and skin.visible and skin.fig != null and skin.level <= 2
-		return skin.level == 1)
-	eq([skin.level, held[0]], [1, true], "de volta, a média, sem um quadro com o boneco")
-	renderer.free()
-	cam.free()
-
-
 ## A primeira pessoa e a figura de longe largam a vaga na hora.
 func test_the_place_is_free_at_once_for_who_is_no_longer_drawn() -> void:
 	for leave: Callable in [func(n): n.set_far(true), func(n): n.set_bubble(true), func(n): n.set_first_person(true); n.skin.sync()]:

@@ -120,8 +120,6 @@ func _wear(built: Dictionary) -> void:
 	var began := Time.get_ticks_usec()
 	if fig == null:
 		fig = Figure.new()
-		if not _dressed.has(self):
-			_dressed.append(self)
 		a.embodied = true
 		add_child(fig)
 	var form: Dictionary = built.form
@@ -140,10 +138,6 @@ func _wear(built: Dictionary) -> void:
 	Poses.arms_down(fig.rig, form)
 	_open = absf(fig.rig.rot[Rig.ARM_L].get_euler().z)
 	_state = []
-	if _slimming: # ninguém a vê: fica com esta malha até alguém a ver
-		_slimming = false
-		_checked = Time.get_ticks_msec()
-		_checked_frame = Engine.get_process_frames()
 	if is_inside_tree(): # sem mais ninguém para montar, o molde sai da memória; por tempo, que numa praça parada ninguém pergunta
 		get_tree().create_timer(Mold.IDLE_MS / 1000.0 + 0.5).timeout.connect(Mold.rest_if_idle)
 	follow()
@@ -320,7 +314,6 @@ func _exit_tree() -> void:
 		_key = 0
 		_shape = 0
 		due = true # a montagem foi jogada fora: pede outra ao voltar
-		_slimming = false
 		level = -1
 
 
@@ -363,50 +356,6 @@ func _is_among_the_closest() -> bool:
 	for other in _near_ones:
 		bigger += int(other != self and _near_ones[other] > _near_ones[self])
 	return bigger < CLOSEST or a.driven or a.is_self or a._selected
-
-
-## #1188: quem saiu da tela e não voltou em `UNSEEN_S` larga a malha que tinha por ser vista de perto e fica com a do tamanho que teria se a
-## câmera virasse para ela (na isométrica, a leve). Um olhar por quadro, no `NpcRenderer`; a montagem segue a fila de todos.
-const UNSEEN_S := 2.0
-const LOOKS := 8 ## quantos se olham por quadro, até achar um
-static var _dressed: Array = []
-static var _look := 0
-var _slimming := false
-
-
-static func sweep() -> void:
-	var frame := Engine.get_process_frames()
-	if is_instance_valid(_building) or frame - _sent_at < REST or frame - _bid_at < BID_FRAMES: # alguém à vista espera a vez
-		return
-	for k in mini(LOOKS, _dressed.size()):
-		_look = (_look + 1) % _dressed.size()
-		var skin = _dressed[_look]
-		if not is_instance_valid(skin) or skin.fig == null:
-			_dressed.remove_at(_look)
-			if _dressed.is_empty():
-				return
-		elif skin._slim():
-			return
-
-
-func _slim() -> bool:
-	if level >= 2 or _job >= 0 or pinned or _is_watched() or Time.get_ticks_msec() - _checked < UNSEEN_S * 1000.0 or not _is_stale() or not a.is_visible_in_tree():
-		return false
-	var cam := get_viewport().get_camera_3d()
-	if cam == null:
-		return false
-	var view := get_viewport().get_visible_rect().size
-	var frac := PoseLod.size_frac(cam, a.global_position, a.scale.y, view.x / maxf(view.y, 1.0))
-	var want := clampi(level_for(frac, level), HIDDEN_LEVEL, 2)
-	if want <= level:
-		return false
-	_near_ones.erase(self)
-	_seen_frac = minf(frac, PoseLod.UNSEEN) # na fila de montagem, quem está à vista passa na frente
-	refit(want)
-	_slimming = _job >= 0
-	if _slimming:
-		due = false
-	return _slimming
 
 
 ## Faz tempo que ninguém mede o tamanho dela na tela (em tempo e em quadros: um quadro longo não envelhece ninguém)?

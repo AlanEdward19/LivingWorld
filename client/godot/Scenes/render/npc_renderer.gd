@@ -26,7 +26,6 @@ const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
-const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -1885,7 +1884,6 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 		for k in lod_posed:
 			_pose_far(waiting[(start + k) % waiting.size()])
 		_lod_cursor = places[(start + lod_posed - 1) % waiting.size()]
-	PersonSkin.sweep()
 	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:
