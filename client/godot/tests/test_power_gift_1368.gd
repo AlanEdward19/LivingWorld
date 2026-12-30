@@ -143,6 +143,29 @@ func test_a_new_power_is_kept_and_shows_up_in_the_catalog() -> void:
 	gift.free()
 
 
+func test_the_catalog_says_it_is_reading_and_a_failure_can_be_tried_again() -> void:
+	var answers := [{"status": 0, "body": null}, {"status": 500, "body": {}}, {"status": 200, "body": catalog()}]
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog", func(_p): return answers.pop_front())
+	var shown := Catalog.new()
+	shown.api = ApiClient.new(transport)
+	tree.root.add_child(shown)
+	var blank := func(): return shown.action.visible or shown.origin_row.visible or shown.type_pick.visible
+	shown.load_list(-1, "b")
+	eq([shown.details.text, shown.retry.visible, blank.call()], ["Carregando os poderes…", false, false], "lendo, ele diz")
+	await shown.loaded
+	check("não respondeu" in shown.details.text and shown.retry.visible and not blank.call(), shown.details.text)
+	shown.retry.pressed.emit()
+	eq([shown.details.text, shown.retry.visible], ["Carregando os poderes…", false], "de novo")
+	await shown.loaded
+	check("erro 500" in shown.details.text and shown.retry.visible, shown.details.text)
+	shown.retry.pressed.emit()
+	await shown.loaded
+	eq([shown.retry.visible, shown.action.visible, shown.power().get("id")], [false, true, "b"], "leu, com o que se pedia à vista")
+	await tree.process_frame # quem avisou ainda está a responder
+	shown.free()
+
+
 func test_the_search_reads_names_and_effects() -> void:
 	var transport := SlowTransport.new()
 	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
