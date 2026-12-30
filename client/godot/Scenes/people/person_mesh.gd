@@ -344,6 +344,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 				d.y = minf(d.y, line + 0.01)
 				a[i] = c + d
 	var bulk := clampf(0.8 * float(form.traits.get("muscle", 0.0)) + 0.5 * maxf(float(form.traits.get("neck", 0.0)), 0.0), 0.0, 1.0)
+	var loose := 0.70 * maxf(float(form.size.head) / float(form.size.wide) - 1.0, 0.0) # em quem é estreito o osso do pescoço é mais largo que o do peito: a gola acompanha
 	if name == "head": # o colo por baixo do pano recua um pouco: nada de pele furando a gola
 		for i in a.size():
 			if bulk > 0.0: # o músculo do ombro de quem é forte sobe pelo lado do pescoço: do lado de fora ele fica sob a gola
@@ -352,7 +353,7 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 			var under := smoothstep(edge, edge - 0.034, a[i].y)
 			if under > 0.0:
 				a[i].x *= 1.0 - (0.09 + 0.08 * float(form.baby)) * under
-				a[i].z = j[3].z + (a[i].z - j[3].z) * (1.0 - (0.12 + 0.08 * float(form.baby)) * under)
+				a[i].z = j[3].z + (a[i].z - j[3].z) * (1.0 - (0.12 + 0.08 * float(form.baby) + 0.6 * loose) * under)
 	if name == "hands" and not _bare(form): # sem braço por baixo, o punho entra na manga: entre os dois não sobra vão
 		for side in 2:
 			var wrist: Vector3 = j[[9, 15][side]]
@@ -377,9 +378,10 @@ static func _tailor(form: Dictionary, j: PackedVector3Array, name: String, a: Pa
 		tight *= 1.0 - 0.75 * bulk
 		for i in a.size():
 			var up := smoothstep(j[3].y - 0.034, j[3].y - 0.004, a[i].y)
-			if up > 0.0 and absf(a[i].x) < 0.12:
+			if (up > 0.0 or loose > 0.0) and absf(a[i].x) < 0.12:
 				var d := Vector2(a[i].x, a[i].z - j[3].z)
 				d *= 1.0 - up * minf(tight, 0.32) * lerpf(0.15, 1.0, smoothstep(0.5, -0.6, d.normalized().y))
+				d *= 1.0 + smoothstep(j[3].y - 0.050, j[3].y - 0.004, a[i].y) * loose
 				a[i].x = d.x; a[i].z = j[3].z + d.y
 	var dead := PackedByteArray(); dead.resize(a.size())
 	var any := false
