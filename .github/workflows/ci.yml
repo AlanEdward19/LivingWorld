@@ -263,7 +263,8 @@ jobs:
           - { suite: unit-scenarios, timeout: 60, part: 6, of: 7 }
           - { suite: unit-scenarios, timeout: 60, part: 7, of: 7 }
           - { suite: chemistry, timeout: 90 }
-          - { suite: longrunning, timeout: 60 }
+          - { suite: longrunning, timeout: 60, part: 1, of: 2 }
+          - { suite: longrunning, timeout: 60, part: 2, of: 2 }
           - { suite: well-century, timeout: 60 }
           - { suite: unit, timeout: 60 }
           - { suite: integration, timeout: 60 }
@@ -273,7 +274,7 @@ jobs:
           - { suite: heavy-timing, timeout: 60 }
           - { suite: report, timeout: 60 }
     env:
-      LW_SCENARIOS_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
+      LW_SUITE_PART: ${{ matrix.part && format('{0}/{1}', matrix.part, matrix.of) || '' }}
       ASKED: ${{ github.event_name == 'schedule' || inputs.suites == 'tudo' || contains(needs.scope.outputs.suites, format(',{0},', matrix.suite)) }}
       LW_VERIFY_LOGS: ${{ github.workspace }}/nightly-out/logs
       LW_TEST_TRX_DIR: ${{ github.workspace }}/nightly-out/trx
@@ -288,6 +289,9 @@ jobs:
           dotnet-version: 10.0.x
       - if: env.ASKED == 'true'
         run: bash scripts/verify.sh --nightly --only ${{ matrix.suite }}
+      - name: Os pesos medidos nesta parte (tests/weights/)
+        if: always() && env.ASKED == 'true' && matrix.part
+        run: python3 scripts/test-parts.py weigh "$RUNNER_TEMP/pesos.tsv" nightly-out/trx && cat "$RUNNER_TEMP/pesos.tsv"
       - name: Guarda o log e o .trx (duração de cada teste)
         if: always() && env.ASKED == 'true'
         uses: actions/upload-artifact@v7
