@@ -1,6 +1,9 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Behavior.Decision;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
@@ -344,12 +347,46 @@ public class HighSpeedLimitsTests
         long now = a.World.CurrentDate.TotalMilliseconds;
         a.Hero.SetBuiltinNeedAtMs("hunger", 20, now);
         Assert.True(a.World.FineTime);
+        bool leaves = false;
         foreach (var why in new[] { LivingWorld.Domain.Behavior.ActionType.Sleep, LivingWorld.Domain.Behavior.ActionType.Eat, LivingWorld.Domain.Behavior.ActionType.Work })
         {
             a.Hero.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, now);
             a.Hero.SetTravelPurpose(why);
             Assert.Null(a.Hero.TravelLegTo);
+            var to = BehaviorDecisionSystem.TravelDestinationFor(a.World, a.Hero, MarketIndex.BuildForTick(a.World));
+            leaves |= to is not null && to != a.Hero.CurrentLocation;
             Assert.Equal(a.Hero.CurrentLocation, PlayerGround.PoseOf(a.World, a.Hero));
+        }
+        Assert.True(leaves, "nenhum motivo o tira do lugar: a duração não foi medida");
+    }
+
+    /// <summary>#1361: salvar e reabrir no meio da corrida: o corpo está no mesmo lugar, chega na mesma hora e faz o mesmo caminho até lá.</summary>
+    [Fact]
+    public void Saving_and_reopening_in_the_middle_of_the_run_keeps_the_place_and_the_arrival()
+    {
+        var a = Arena(Pace(20), Own with { StiffBelowC = 200, StiffSpanC = 400, TurnM = 2 }, player: false);
+        var from = PlayerGround.PoseOf(a.World, a.Hero);
+        var to = new CellCoord(from.X + 30, from.Y);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetBuiltinNeedAtMs("hunger", 60, now);
+        a.Hero.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, now);
+        a.Hero.SetTravelLeg(to, now + PowerMobility.TripMs(a.World, a.Hero, from, to));
+        a.Fast(1000);
+        Assert.Equal(LivingWorld.Domain.Behavior.ActionType.Travel, a.Hero.CurrentAction);
+        Assert.NotEqual(from, PlayerGround.PoseOf(a.World, a.Hero));
+        Assert.NotEqual(to, PlayerGround.PoseOf(a.World, a.Hero));
+
+        var again = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        again.TickDeltaMs = a.World.TickDeltaMs; // o passo é de quem roda o mundo, não do save
+        var hero = again.FindNpc(a.Hero.Id)!;
+        (CellCoord, double, long, long?) Seen(WorldState world, Npc npc) => (PlayerGround.PoseOf(world, npc), HighSpeed.MpsOf(world, npc), npc.TravelLegEndMs,
+            BehaviorDecisionSystem.TravelArrivalMs(world, npc, MarketIndex.BuildForTick(world)));
+        Assert.Equal(Seen(a.World, a.Hero), Seen(again, hero));
+        for (int i = 0; i < 80; i++)
+        {
+            a.Clock.Tick(a.World, Fine);
+            a.Clock.Tick(again, Fine);
+            Assert.Equal((a.Hero.CurrentAction, PlayerGround.PoseOf(a.World, a.Hero)), (hero.CurrentAction, PlayerGround.PoseOf(again, hero)));
         }
     }
 
