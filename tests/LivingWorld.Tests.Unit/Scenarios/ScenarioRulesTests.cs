@@ -187,7 +187,7 @@ public sealed class ScenarioRulesTests
     [InlineData("""{"History":{"Towns":{"Events":[{"Milestone":"nao-existe","Weight":0.5,"MinPerYear":1,"MinShare":0}]}}}""", "Rules.History.Towns")]
     [InlineData("""{"Player":{"Possession":{"Belief":0.5}}}""", "Rules.Player.Possession.Belief")]
     [InlineData("""{"Player":{"Dead":{"Hours":721}}}""", "Rules.Player.Dead.Hours")]
-    [InlineData("""{"Player":{"Fast":{}}}""", "Rules.Player.Fast")]
+    [InlineData("""{"Player":{"Fast":{"BlurMps":0}}}""", "Rules.Player.Fast.BlurMps")]
     [InlineData("""{"EmergentTrade":{"MinMonths":0}}""", "Rules.EmergentTrade.MinMonths")]
     [InlineData("""{"EmergentName":{"NoWordLossPm":901}}""", "Rules.EmergentName.NoWordLossPm")]
     [InlineData("""{"Novelty":{"Measure":"Cor"}}""", "Rules.Novelty.Measure")]

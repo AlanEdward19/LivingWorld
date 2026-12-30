@@ -77,6 +77,7 @@ if (world is null)
     // famílias na mesma célula (LIVE-POLISH). 20 casa com o preset "Pequeno" do World Creator
     // pro mesmo tamanho de mapa.
     (world, _) = ScenarioRunner.Create(seed: 1, initialPopulation: 20, historyRules: HistoryRules.Default);
+    world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(null)); // #1383: como todo mundo novo
 
     // Bugfix real (usuário, 2026-08-15): o comentário acima sempre disse "já persiste", mas
     // nada chamava Snapshot aqui — só `PersistentWorldRunner.Run` salva, e só a cada 24 ticks

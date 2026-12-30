@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
+using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Players;
@@ -336,19 +337,8 @@ public class HighSpeedTests
     [InlineData("time.scale:12:1", "time.scale:30:90", "time.scale:60:2")]
     public void In_the_sandbox_the_speed_on_the_screen_never_falls(params string[] steps)
     {
-        string power = Power("corredor", "\"movement.sprint:90\", " + string.Join(", ", steps.Select(s => $"\"{s}\"")), mode: "Passive");
-        string scenario = Packs.PackFixtures.Edit(LivingWorld.Api.Periods.DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!, root =>
-            root["Extraordinary"] = System.Text.Json.Nodes.JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{power}}] }"""));
-        var (world, clock) = Packs.PackFixtures.World(scenario);
+        var (world, clock, hero, service, start) = SandboxRunner(steps, rule: false);
         Assert.Null(world.Players.Fast);
-        var sink = new PlayerAbsenceTests.AllEvents();
-        var hero = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18);
-        Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, sink), hero.Id, "corredor").IsSuccess);
-        var service = new PlayerService(sink);
-        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
-        var start = PlayerWalkTests.OpenRun(world, hero, 4);
-        Place(world, hero, start);
-        Assert.True(service.SetTickDelta(world, "admin", 5).IsSuccess);
         double seen = 0, slowest = 100;
         for (int i = 0; i < 60; i++)
         {
@@ -367,6 +357,63 @@ public class HighSpeedTests
             Assert.True(shown >= before - 1e-9, $"a {mps} m/s ele se vê a {shown}; antes, a {before}");
             before = shown;
         }
+    }
+
+    /// <summary>#1383: o mesmo corredor no mundo novo, que já nasce com a regra: em linha reta, no mesmo chão, descansado e alimentado, a velocidade na tela sobe da arrancada
+    /// até o máximo sem cair em passo nenhum, e fica lá. Curva, frio, chão ruim e fome a baixam de propósito, e têm testes próprios.</summary>
+    [Theory]
+    [InlineData("time.scale:12:70", "time.scale:24:46", "time.scale:80:15")]
+    [InlineData("time.scale:8:50", "time.scale:20:10")]
+    [InlineData("time.scale:12:1", "time.scale:30:90", "time.scale:60:2")]
+    public void In_a_new_world_the_speed_on_the_screen_never_falls_up_to_the_top(params string[] steps)
+    {
+        var (world, clock, hero, service, start) = SandboxRunner(steps, rule: true);
+        Assert.True(world.Players.Fast is { RampS: > 0 });
+        long began = world.CurrentDate.TotalMilliseconds;
+        hero.SetHealth(100);
+        foreach (string need in new[] { "hunger", "sleep" }) hero.SetBuiltinNeedAtMs(need, 100, began); // só no começo: o que a corrida gastar conta
+        double seen = 0, slowest = 100;
+        int held = 0; // passos já no máximo
+        var told = new List<string>();
+        for (int i = 0; i < 1000 && held < 40; i++)
+        {
+            if (i % 8 == 0) HighSpeedLimitsTests.Back(world, hero, start);
+            var walked = service.Walk(world, "alan", 1000, 0, run: i >= 10); // anda e então segura a corrida
+            Assert.True(walked.IsSuccess && hero.Fine is not null, $"parou no passo {i}: {walked.Error}{Told()}");
+            double mps = HighSpeed.MpsOf(world, hero), scale = HighSpeed.ScalePercent(world), shown = mps * scale / 100, legs = PlayerWalk.LegsNow(world, hero, hero.Fine!);
+            told.Add(FormattableString.Invariant($"{world.CurrentDate.TotalMilliseconds - began} ms: {mps:0.00} m/s no mundo (pernas {legs:0.00}), escala {scale:0.00}%, {shown:0.000} m/s na tela, fome {hero.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds):0.0}"));
+            Assert.True(shown >= seen - 0.01, $"caiu no passo {i}, de {seen} a {shown} m/s na tela{Told()}"); // a pose guarda centímetros por segundo
+            (seen, slowest) = (Math.Max(seen, shown), Math.Min(slowest, scale));
+            if (i >= 10 && legs > world.Players.RunMaxMps && mps >= legs - 0.01) held++;
+            clock.Tick(world, 5);
+        }
+        Assert.True(held == 40, "não chegou ao máximo" + Told());
+        Assert.True(seen > world.Players.RunMaxMps && slowest < 60, $"{seen} m/s na tela, mundo a {slowest}%{Told()}");
+
+        string Told() => "\n" + string.Join("\n", told);
+    }
+
+    /// <summary>Quem cria um corredor no sandbox e o assume, parado num trecho aberto de um chão só; sem <paramref name="rule"/>, o mundo é o de antes da #1383.</summary>
+    private static (WorldState World, WorldClock Clock, Npc Hero, PlayerService Service, CellCoord Start) SandboxRunner(string[] steps, bool rule)
+    {
+        string power = Power("corredor", "\"movement.sprint:90\", " + string.Join(", ", steps.Select(s => $"\"{s}\"")), mode: "Passive");
+        string scenario = Packs.PackFixtures.Edit(LivingWorld.Api.Periods.DefaultPeriodSeeder.DataPayloadFor("sandbox-casal")!, root =>
+        {
+            root["Extraordinary"] = System.Text.Json.Nodes.JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{power}}] }""");
+            if (rule) return;
+            if (root["Players"] is not System.Text.Json.Nodes.JsonObject players) root["Players"] = players = [];
+            players["Fast"] = null;
+        });
+        var (world, clock) = Packs.PackFixtures.World(scenario);
+        var sink = new PlayerAbsenceTests.AllEvents();
+        var hero = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler, sink), hero.Id, "corredor").IsSuccess);
+        var service = new PlayerService(sink);
+        Assert.True(service.Incarnate(world, hero.Id, "alan", PossessionMode.Full).IsSuccess);
+        var start = PlayerWalkTests.OpenRun(world, hero, 4);
+        Place(world, hero, start);
+        Assert.True(service.SetTickDelta(world, "admin", 5).IsSuccess);
+        return (world, clock, hero, service, start);
     }
 
     [Fact]

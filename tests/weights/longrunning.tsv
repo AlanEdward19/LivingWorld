@@ -1,0 +1,20 @@
+# segundos<TAB>item. Gerado por scripts/test-parts.py weigh; não edite na mão.
+1190.40	LivingWorld.Tests.LongRunning.Cities.MenuWorldsPlacesTests
+1041.90	LivingWorld.Tests.LongRunning.Cities.BuildingCraftCenturyTests
+355.60	LivingWorld.Tests.LongRunning.Population.FamilyDiversityCalibrationTests+StrongSelection
+347.10	LivingWorld.Tests.LongRunning.Cities.OpenHouseCenturyTests
+231.40	LivingWorld.Tests.LongRunning.Population.SnapshotPlateauTests
+213.20	LivingWorld.Tests.LongRunning.Population.MindCenturyTests
+88.80	LivingWorld.Tests.LongRunning.Population.FamilyPairedScenarioTests
+44.20	LivingWorld.Tests.LongRunning.Population.DefaultVillageCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Economy.CoinDistributionTests
+0.01	LivingWorld.Tests.LongRunning.Economy.LaborCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Economy.MarketCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Population.DiseaseEvolutionCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Population.EpochDemographyTests
+0.01	LivingWorld.Tests.LongRunning.Population.FamilyDiversityCalibrationTests
+0.01	LivingWorld.Tests.LongRunning.Population.FamilyLifeScenarioTests
+0.01	LivingWorld.Tests.LongRunning.Population.HouseholdCareCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Population.KinCenturyTests
+0.01	LivingWorld.Tests.LongRunning.Population.LaborAllocationVillageTests
+0.01	LivingWorld.Tests.LongRunning.Population.MarriageCustomCenturyTests

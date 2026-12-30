@@ -7,6 +7,31 @@ namespace LivingWorld.Domain.Population;
 /// corrida por poder de antes.</summary>
 public sealed record FastBodyRules
 {
+    /// <summary>#1383: a corrida de um mundo novo que não declara a sua: a fome, o sono, o frio, a curva e o chão pesam, e a arrancada e a freada têm distância.</summary>
+    public static readonly FastBodyRules NewWorld = new()
+    {
+        WeakHunger = 40,
+        FaintHunger = 4,
+        QuickHands = true,
+        TurnM = 2,
+        SkidDeg = 60,
+        FallDeg = 130,
+        SkidLoss = 0.6,
+        ScrapeShare = 0.25,
+        WeakSleep = 30,
+        SleepShare = 0.25,
+        PaceCost = 1200,
+        RampS = 0.15,
+        StopM = 14,
+        StiffBelowC = 8,
+        StiffSpanC = 30,
+        ColdDamage = "frio",
+        CeilingSpread = 0.1,
+        CeilingGain = 0.5,
+        Strain = 2.6,
+        StrainPower = 6,
+    };
+
     /// <summary>A partir daqui (m/s) o olho comum só vê um rastro. Quem reage N vezes mais rápido enxerga até N vezes isto.</summary>
     public double BlurMps { get; init; } = 15;
 

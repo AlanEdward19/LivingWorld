@@ -61,7 +61,7 @@ duas coleções são seriais (`CosmeticEquivalence`, `Population baseline`), e s
 Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 min e era cancelado (de 03/12 em diante só
 07/12 e 13/12 chegaram ao fim, vermelhas). Na 1ª matriz (uma suíte por runner, run 50152923102) o século sozinho levou
 66,6 min (20 seeds × 100 anos em 4 núcleos) e o Unit inteiro 34 min. Agora cada job roda `verify.sh --nightly --only
-<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 4 shards (`LW_CENTURY_SHARD=k/4` grava as corridas; o job
+<suíte>`, o Unit em `unit` + `unit-scenarios` e o século em 8 shards (4 até a #1393; `LW_CENTURY_SHARD=k/8` grava as corridas; o job
 `century` lê as 20 e roda os leitores). Dispatch na branch, run 50165601990 (ubuntu-latest, 4 núcleos):
 
 | Job | Tempo | Limite (min) |
@@ -73,8 +73,8 @@ Antes: o `verify.sh --nightly` inteiro num runner (4 núcleos) passava dos 60 mi
 | unit · longrunning-performance | 10,9 · 11,8 min | 60 |
 | unit-scenarios | 18,0 min | 60 |
 | chemistry (120 sementes × 25 anos; 33 min aqui, com a máquina livre; eram 26 no runner com 12 anos) | a medir no runner | 90 |
-| century seeds 0/1/2/3 (5 seeds cada) | 15,2 / 10,0 / 9,4 / 14,5 min | 60 |
-| century (lê as 20 corridas, 22 leitores) | 7,7 min | 30 |
+| century seeds, 8 shards (#1393: 2 ou 3 seeds da vila e 5 mundos das épocas cada; eram 4, de 21 a 29 min) | a medir no runner | 60 |
+| century em 3 partes por duração + o veredito da união (#1393: num runner só, 56 min depois da #1346) | a medir no runner | 30 |
 | **Noite inteira (caminho crítico: shards + century)** | **23,4 min** | — |
 
 O cenário de referência (20 seeds × 300 anos, #141) entra do mesmo jeito: `reference-seeds` em 7 shards (`LW_REFERENCE_SHARD=k/7`, até 3

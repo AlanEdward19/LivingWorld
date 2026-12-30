@@ -324,5 +324,14 @@ public sealed record PlayerRules
 
     public static readonly PlayerRules Default = new();
 
+    /// <summary>#1383: as regras de um mundo que nasce agora: o choque move o corpo e quem corre demais freia, bate, cansa e cai. O que <paramref name="own"/> já traz fica.
+    /// Mundo salvo não passa por aqui: continua com as regras com que nasceu.</summary>
+    public static PlayerRules ForNewWorld(PlayerRules? own, bool impact = true, bool fast = true)
+    {
+        var rules = own ?? Default;
+        if (impact) rules = rules with { Impact = (rules.Impact ?? new BodyImpactRules()).ForNewWorld() };
+        return fast && rules.Impact is not null ? rules with { Fast = rules.Fast ?? FastBodyRules.NewWorld } : rules;
+    }
+
     public static readonly PlayerRules Off = new() { Enabled = false };
 }

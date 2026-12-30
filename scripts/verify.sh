@@ -93,7 +93,8 @@ else
     start century test.sh --project longrunning --no-build --filter "Category=CenturyShard"
   elif [ "$MODE" != "--lote" ]; then
     export LW_PREWARM_SHARED_RUNS=1
-    start century test.sh --project longrunning --no-build --filter "Category=Century"
+    # LW_CENTURY_PART=k/N roda só a parte k (na CI, uma por runner; a união das partes é conferida contra a lista inteira de testes).
+    start century test.sh --project longrunning --no-build --filter "Category=Century" ${LW_CENTURY_PART:+--part "$LW_CENTURY_PART"}
     unset LW_PREWARM_SHARED_RUNS
   fi
   # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.

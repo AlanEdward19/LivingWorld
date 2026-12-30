@@ -188,6 +188,8 @@ public static partial class PowerMobility
             ? FlightPlan(world, npc, npc.TravelOrigin, to) : null;
 
     /// <summary>Quanto a viagem dura em ms: a de qualquer pessoa, na proporção da linha reta (quem voa) e da velocidade do poder.</summary>
+    /// <remarks>#1361: onde o corpo está sai desta duração. Tudo o que entra nela (<see cref="HighSpeed.Fed"/>, <see cref="HighSpeed.Careful"/>, o frio, a aderência) tem de receber
+    /// <c>leaves</c>, de onde a ida sai, e nunca perguntar onde o corpo está: senão a conta se chama em círculo e o processo cai.</remarks>
     internal static long TripMs(WorldState world, Npc npc, CellCoord from, CellCoord to)
     {
         bool toStand = npc.TravelStand == to && from == npc.TravelOrigin && FlightPlan(world, npc, from, to) is null; // #772: a pé, com a volta nos prédios
