@@ -9,9 +9,12 @@ const NUMBERS := {"width": [0.05, 0.01, 0.4], "jag": [0.5, 0.0, 1.0], "discharge
 const COLORS: Array[Color] = [Color("cfe0f2"), Color("8fa6c4"), Color("ffffff")] ## sem dado: só o ar deslocado, sem cor de poder
 const STEPS: Array[float] = [9.0, 15.0, 22.0, 343.0] ## vento, imagens, descarga, estouro do som
 
-## O único lugar que decide entre a corrida completa (o borrão da borda da tela e a segunda luz do rastro) e a leve. #1337 traz os níveis de aparência do mundo:
-## na junção, quem responde aqui é o nível dela.
-static var full := false
+const Levels := preload("res://Scenes/render/visual_levels.gd")
+
+## O único lugar que decide entre a corrida completa (o borrão da borda da tela e a segunda luz do rastro) e a leve, a de fábrica: a opção "Borrão de velocidade".
+static var full: bool:
+	get:
+		return Levels.of("blur") > 1
 
 
 var form := "veil"

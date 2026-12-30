@@ -7,6 +7,9 @@ const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 const Form := preload("res://Scenes/people/person_form.gd")
 const Mold := preload("res://Scenes/people/person_mold.gd")
 const PowerBody := preload("res://Scenes/power/power_body.gd")
+const PoseLod := preload("res://Scenes/render/pose_lod.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const ADULT := {"stage": "Adult", "age": 30, "sex": "Female", "height_cm": 168, "profession_name": "Lavrador"}
 
@@ -75,6 +78,47 @@ func test_who_leaves_the_screen_gives_the_place_to_who_comes_close() -> void:
 	cam.free()
 
 
+## Quem saiu da tela não guarda a malha de perto: em 2 s a cheia vira média, sem ninguém pedir a vaga; e virar de volta nunca mostra outra pior.
+func test_who_is_long_unseen_lets_the_full_mesh_go_by_itself() -> void:
+	var cam := _camera(Vector3(0, 0.6, 0))
+	var renderer := _street([Vector3(-0.35, 0, -1.3), Vector3(0.35, 0, -1.3)])
+	var levels := func() -> Array: return renderer.nodes.values().map(func(n): return n.skin.level)
+	await _run(renderer, 8.0, func() -> bool: return levels.call() == [0, 0])
+	eq(levels.call(), [0, 0], "à vista, a cheia")
+	cam.rotation.y = PI
+	await _run(renderer, PersonSkin.UNSEEN_S * 0.7)
+	eq(levels.call(), [0, 0], "quem olha para trás um instante não perde nada")
+	await _run(renderer, 6.0, func() -> bool: return levels.call() == [1, 1])
+	eq(levels.call(), [1, 1], "depois, a média, e não menos: está a dois passos")
+	await _run(renderer, PersonSkin.UNSEEN_S + 0.5)
+	eq(levels.call(), [1, 1], "e assim fica")
+	renderer.free()
+	cam.free()
+
+
+## Na isométrica, quem ficou fora do quadro fica com a malha leve, e volta a melhorar ao entrar nele; em nenhum quadro some ou volta o boneco.
+func test_out_of_the_isometric_frame_the_light_mesh_is_enough() -> void:
+	var cam := _camera(Vector3(20, 20, 20))
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.size = 4.0
+	cam.look_at(Vector3.ZERO)
+	var renderer := _street([Vector3.ZERO])
+	var skin = renderer.nodes[1].skin
+	await _run(renderer, 8.0, func() -> bool: return skin.level == 1)
+	eq(skin.level, 1, "no quadro, a média")
+	cam.position += Vector3(30, 0, -30)
+	await _run(renderer, 8.0, func() -> bool: return skin.level == 2)
+	eq([skin.level, skin.visible], [2, true], "longe do quadro, a leve")
+	cam.position -= Vector3(30, 0, -30)
+	var held := [true]
+	await _run(renderer, 8.0, func() -> bool:
+		held[0] = held[0] and skin.visible and skin.fig != null and skin.level <= 2
+		return skin.level == 1)
+	eq([skin.level, held[0]], [1, true], "de volta, a média, sem um quadro com o boneco")
+	renderer.free()
+	cam.free()
+
+
 ## A primeira pessoa e a figura de longe largam a vaga na hora.
 func test_the_place_is_free_at_once_for_who_is_no_longer_drawn() -> void:
 	for leave: Callable in [func(n): n.set_far(true), func(n): n.set_bubble(true), func(n): n.set_first_person(true); n.skin.sync()]:
@@ -136,27 +180,85 @@ func test_the_mold_is_never_dropped_under_who_is_reading_it() -> void:
 	check(outs.all(func(o): return o.has("mesh") and o.mesh.get_surface_count() == 1), "todas as malhas saíram")
 
 
-## Quem corre por poder posa em todo quadro, por pequeno que seja na tela; quem anda a pé, não.
-func test_a_far_power_runner_poses_every_frame() -> void:
-	var cam := _camera(Vector3(0, 1, 0))
-	var renderer := _street([Vector3(0, 0, -14), Vector3(2, 0, -14)])
+## Uma rua de gente com poder, pequena na tela, andando para o fundo a `mps[i]` metros por segundo.
+func _walkers(spots: Array, mps: Array) -> NpcRenderer:
+	var renderer := _street(spots)
 	renderer.powers_on = true
 	renderer._beat = 1.0 / 60.0
-	var runner = renderer.nodes[1]
+	for id in renderer.nodes:
+		var actor = renderer.nodes[id]
+		actor.power = PowerBody.new(actor)
+		actor.glide_to(actor.position + Vector3(0, 0, -Grid.units(mps[id - 1]) * 4.0), 4.0)
+	return renderer
+
+
+## Roda `frames` quadros: {id: poses}, e o maior número de poses num quadro em `most[0]`.
+func _count(renderer: NpcRenderer, frames: int, most := [0]) -> Dictionary:
+	var posed := {}
+	for frame in frames:
+		var before := {}
+		for id in renderer.nodes:
+			before[id] = renderer.nodes[id]._clock
+		renderer.advance(1.0 / 60.0, Vector3.ZERO, 200.0, false, false)
+		var now := 0
+		for id in renderer.nodes:
+			var did := int(renderer.nodes[id]._clock > before[id])
+			posed[id] = int(posed.get(id, 0)) + did
+			now += did
+		most[0] = maxi(most[0], now)
+	return posed
+
+
+## Quem corre mais que gente posa em todo quadro, por pequeno que seja na tela; quem tem poder e só caminha, não.
+func test_a_far_sprinter_poses_every_frame_and_a_walker_with_powers_does_not() -> void:
+	eq(PoseLod.SPRINT_MPS, preload("res://Scenes/speed/speed_feel.gd").FAST_MPS, "a mesma divisa do resto do jogo")
+	var cam := _camera(Vector3(0, 1, 0))
+	var renderer := _walkers([Vector3(0, 0, -14), Vector3(2, 0, -14)], [20.0, 1.4])
 	for id in renderer.nodes:
 		renderer.nodes[id].skin.refit(2, true)
-		renderer.nodes[id].glide_to(renderer.nodes[id].position + Vector3(0, 0, -20), 20.0)
-	runner.power = PowerBody.new(runner)
-	var posed := {1: 0, 2: 0}
-	for frame in 30:
-		var before := {1: renderer.nodes[1]._clock, 2: renderer.nodes[2]._clock}
-		renderer.advance(1.0 / 60.0, Vector3.ZERO, 200.0, false, false)
-		for id in posed:
-			posed[id] += int(renderer.nodes[id]._clock > before[id])
+	_count(renderer, 6) # a velocidade é medida em alguns quadros
+	var posed := _count(renderer, 30)
+	var runner = renderer.nodes[1]
 	check(runner.is_moving() and runner.skin._seen_frac < 0.09, "corre e é pequeno na tela (%.3f)" % runner.skin._seen_frac)
-	eq(runner.skin.pace(), 0, "e o corpo novo acompanha cada pose")
-	eq(posed[1], 30, "o corredor posa nos 30 quadros")
-	check(posed[2] < 25, "quem anda, não: %d" % posed[2])
+	eq([runner.sprints, runner.skin.pace(), posed[1]], [true, 0, 30], "o corredor posa nos 30 quadros, e o corpo novo com ele")
+	check(not renderer.nodes[2].sprints and posed[2] < 25, "quem caminha, não: %d" % posed[2])
+	runner.glide_to(runner.position + Vector3(0, 0, -2), 4.0)
+	_count(renderer, 20)
+	check(not runner.sprints, "freou: volta à fila")
+	renderer.free()
+	cam.free()
+
+
+## Quarenta pessoas com poder andando gastam o mesmo que quarenta sem.
+func test_a_crowd_of_walkers_with_powers_stays_in_the_budget() -> void:
+	var spots: Array = []
+	for i in 40:
+		spots.append(Vector3(-4.0 + (i % 10) * 0.9, 0, -12.0 - (i / 10)))
+	var cam := _camera(Vector3(0, 1, 0))
+	var renderer := _walkers(spots, spots.map(func(_at): return 1.4))
+	var most := [0]
+	var posed := _count(renderer, 40, most)
+	check(most[0] > 0 and most[0] <= PoseLod.BUDGET, "no máximo %d por quadro; veio %d" % [PoseLod.BUDGET, most[0]])
+	check(posed.values().min() > 0, "e ninguém fica parado")
+	renderer.free()
+	cam.free()
+
+
+## Muitos correndo ao mesmo tempo: os mais próximos posam sempre, os outros voltam à fila, e a conta do quadro não passa do limite.
+func test_only_the_closest_sprinters_pose_every_frame() -> void:
+	var spots: Array = []
+	for i in 40:
+		spots.append(Vector3(-4.0 + (i % 10) * 0.9, 0, -11.0 - i * 0.2))
+	var cam := _camera(Vector3(0, 1, 0))
+	var renderer := _walkers(spots, spots.map(func(_at): return 15.0))
+	_count(renderer, 6)
+	var most := [0]
+	var posed := _count(renderer, 30, most)
+	for id in range(1, PoseLod.SPRINTERS + 1):
+		eq(posed[id], 30, "o %dº mais próximo" % id)
+	eq(renderer.nodes.values().filter(func(n): return n.sprints).size(), PoseLod.SPRINTERS, "só estes")
+	check(most[0] <= PoseLod.BUDGET, "no máximo %d por quadro; veio %d" % [PoseLod.BUDGET, most[0]])
+	check(posed.values().min() > 0, "os outros seguem na fila, sem congelar")
 	renderer.free()
 	cam.free()
 
@@ -189,3 +291,42 @@ func test_what_supports_the_dead_has_the_limit_of_the_body() -> void:
 	for part: GeometryInstance3D in actor.skin.fig.find_children("*", "GeometryInstance3D", true, false):
 		eq(part.visibility_range_end, 60.0, String(part.name))
 	actor.free()
+
+
+## Entre muitos caídos só se mede, por quadro, quem pede a malha cheia e um dos outros.
+func test_a_field_of_the_dead_is_not_measured_whole_every_frame() -> void:
+	var cam := _camera(Vector3(0, 1, 8))
+	var lying := LyingPeople.new()
+	for id in range(1, 31):
+		var actor := _actor(id)
+		actor.skin.refit(1, true)
+		lying.bodies[id] = {"actor": actor, "hidden": false}
+	var close = lying.bodies[7].actor
+	PersonSkin._near_ones[close.skin] = 0.9
+	var seen := {}
+	for frame in 30:
+		for id in lying.bodies:
+			lying.bodies[id].actor.skin._checked = -5000
+		PersonSkin._near_ones[close.skin] = 0.9
+		lying.look()
+		var measured: Array = lying.bodies.keys().filter(func(id): return lying.bodies[id].actor.skin._checked != -5000)
+		check(measured.has(7) and measured.size() <= 2, "quadro %d: %s" % [frame, measured])
+		for id in measured:
+			seen[id] = true
+	eq(seen.size(), 30, "e numa volta todos têm a vez")
+	for id in lying.bodies:
+		lying.bodies[id].actor.free()
+	cam.free()
+
+
+## Com o mundo a 60 segundos por segundo, quem passeia atravessa a tela depressa e continua a não ser corredor: conta o tempo do mundo.
+func test_a_fast_clock_makes_nobody_a_sprinter() -> void:
+	var cam := _camera(Vector3(0, 1, 0))
+	var renderer := _walkers([Vector3(0, 0, -14)], [1.4 * 60.0])
+	renderer.clock.set_status(0.0, 60.0 / 3600.0, false, 1.0)
+	_count(renderer, 10)
+	var ran: Array = renderer.nodes[1].ran
+	check(NpcActor.world_rate > 0.0 and not ran.is_empty() and ran[3] > 0.5, "o relógio anda, e ela com ele: %s" % [ran])
+	check(not renderer.nodes[1].sprints, "1,4 m/s de mundo é passeio (%s)" % [renderer.nodes[1].ran])
+	renderer.free()
+	cam.free()

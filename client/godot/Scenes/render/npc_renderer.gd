@@ -26,6 +26,7 @@ const GiveWay := preload("res://Scenes/render/give_way.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd")
 const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const DesignMesh := preload("res://Scenes/render/design_mesh.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 const OVER_FLOOR := 1.0 ## altura de um andar (a mesma do `building_renderer.gd`): quem passa por cima anda no telhado
 const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a posição, o cliente só interpola
@@ -1726,6 +1727,23 @@ func refresh_links() -> void:
 	_links.visible = not transforms.is_empty()
 
 
+## #1188: corre mais depressa do que gente corre? Pela velocidade medida no tempo do mundo (em 60× quem passeia não vira corredor); `dt` serve ao
+## passo que anda no tempo real. Quem tem poder e só caminha não conta.
+func _outruns_people(actor, dt: float) -> bool:
+	if not actor.is_moving():
+		actor.ran = []
+		return false
+	var was: Array = actor.ran
+	var mps := 0.0
+	if not was.is_empty():
+		mps = was[3]
+		var s: float = (clock.tick - was[2]) * 3600.0 if NpcActor.world_rate > 0.0 else dt
+		if was[0] == _frame - 1 and s > 0.0 and not NpcActor.world_leaps:
+			mps = lerpf(mps, Vector2(actor.position.x - was[1].x, actor.position.z - was[1].z).length() * Grid.cell_meters / s, 0.3)
+	actor.ran = [_frame, actor.position, clock.tick, mps]
+	return mps > PoseLod.SPRINT_MPS * (0.8 if actor.sprints else 1.0)
+
+
 ## A pose de quem não está perto, na vez dele.
 func _pose_far(actor) -> void:
 	var posed := Time.get_ticks_usec()
@@ -1790,6 +1808,7 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
 	var places := PackedInt32Array() ## o lugar de cada um deles em `nodes`
 	var place := -1
+	var sprinters: Array = [] ## #1188: [tamanho na tela, lugar, boneco] de quem corre mais que gente
 	var start := 0 ## a fila gira: começa em quem vem depois do último que posou
 	full_posed = 0
 	_beat = lerpf(_beat, delta, 0.05)
@@ -1837,9 +1856,11 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 				FrameCost.add("npc_pose", posed) # AD-189: diagnóstico do bench (pose refeita)
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
-		if powers_on and actor.power != null and actor.is_moving(): # #1188: quem corre por poder posa em todo quadro, de qualquer tamanho
-			_pose_far(actor)
-		elif _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
+		if powers_on and actor.power != null and _outruns_people(actor, delta * share):
+			sprinters.append([frac, place, actor])
+			continue
+		actor.sprints = false
+		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
 			if actor.embodied and actor.skin.changed(): # #1188: a peça trocada não espera a fila
 				_pose_far(actor)
 			else:
@@ -1847,11 +1868,24 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 					start += 1
 				waiting.append(actor)
 				places.append(place)
-	lod_posed = mini(ceili(waiting.size() / float(PoseLod.spread_for(_beat))), PoseLod.BUDGET)
+	if sprinters.size() > PoseLod.SPRINTERS:
+		sprinters.sort_custom(func(x: Array, y: Array) -> bool: return x[0] > y[0])
+	for k in sprinters.size():
+		var actor = sprinters[k][2]
+		actor.sprints = k < PoseLod.SPRINTERS
+		if actor.sprints:
+			_pose_far(actor)
+		elif _frame - actor.posed_frame >= PoseLod.stride_for(sprinters[k][0], true) and (not actor.embodied or not actor.skin.waits(now)): # sem vaga: a fila, no lugar dele
+			var spot := places.bsearch(sprinters[k][1])
+			places.insert(spot, sprinters[k][1])
+			waiting.insert(spot, actor)
+			start += int(sprinters[k][1] <= _lod_cursor)
+	lod_posed = mini(ceili(waiting.size() / float(PoseLod.spread_for(_beat))), PoseLod.BUDGET - mini(sprinters.size(), PoseLod.SPRINTERS))
 	if lod_posed > 0: # quem ficou de fora deste quadro entra primeiro no próximo
 		for k in lod_posed:
 			_pose_far(waiting[(start + k) % waiting.size()])
 		_lod_cursor = places[(start + lod_posed - 1) % waiting.size()]
+	PersonSkin.sweep()
 	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:

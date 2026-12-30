@@ -48,6 +48,7 @@ Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **
 | Luz, matéria, água, ar, vida e movimento; níveis em Opções (#1320) | [docs/mundo-vivo.md](docs/mundo-vivo.md) |
 | Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
 | Viajar no tempo e mudar de linha (#695) | [docs/multiverso.md](docs/multiverso.md) |
+| O corpo das pessoas e como refazer o molde (#1188) | [docs/pessoas.md](docs/pessoas.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |
 | Medições por entrega (antes/depois, FPS) | [docs/desempenho-por-pr.md](docs/desempenho-por-pr.md) |

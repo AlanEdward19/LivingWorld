@@ -36,6 +36,7 @@ void fragment() {
 """
 
 var blur: MeshInstance3D
+var yields := false ## a corrida completa já borra a tela: um borrão só por vez, e este some no mesmo quadro
 var focus: CameraAttributesPractical
 var _was := Vector3.INF
 var _shown := 0.0
@@ -57,8 +58,8 @@ func step(delta: float, camera: Camera3D, free: bool, partner: Vector3, comfort:
 		if blur != null and blur.visible:
 			blur.visible = false
 		return # andando ou parado, sem conversa: nada a borrar nem a desfocar
-	var want := amount(mps, comfort) if free and Levels.on("blur") else 0.0
-	_shown = lerpf(_shown, want, 1.0 - exp(-9.0 * delta))
+	var want := amount(mps, comfort) if free and not yields and Levels.on("blur") else 0.0
+	_shown = 0.0 if yields else lerpf(_shown, want, 1.0 - exp(-9.0 * delta))
 	_smear(camera, moved / maxf(delta, 0.0001) / 60.0 * SHUTTER * _shown)
 	_focus(camera, delta, partner if free and Levels.on("focus") else Vector3.INF)
 

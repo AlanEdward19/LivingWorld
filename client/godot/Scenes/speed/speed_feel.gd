@@ -370,6 +370,11 @@ func _build_hunger() -> void:
 	root.add_child(breath)
 
 
+## O borrão da corrida completa está na tela: a lente (`lens.gd`) cede a vez, nunca há dois.
+func smears() -> bool:
+	return Look.full and is_instance_valid(lines) and lines.visible
+
+
 func _air(delta: float) -> void:
 	var actor = body()
 	var lines_on: float = weight * (app.settings.speed_lines if app.settings != null else 1.0)

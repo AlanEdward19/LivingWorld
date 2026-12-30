@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const Body := preload("res://Scenes/loose/loose_body.gd")
 const Prop := preload("res://Scenes/loose/loose_prop.gd")
+const PersonSkin := preload("res://Scenes/people/person_skin.gd")
 
 const SEEN_M := 90.0
 const PUSH_U := 1.6 ## u/s: o tranco no rumo da queda (de quem o matou para ele)
@@ -141,16 +142,21 @@ func step(dt: float) -> void:
 
 ## #1188: um assentado por quadro confere o tamanho na tela: a malha do corpo segue a câmera que chega perto.
 func look() -> void:
-	var ids := bodies.keys()
-	_turn = (_turn + 1) % maxi(ids.size(), 1)
-	if not ids.is_empty() and not bodies[ids[_turn]].hidden and bodies[ids[_turn]].actor.skin != null:
-		bodies[ids[_turn]].actor.skin.check()
-	for id in ids: # quem tem a malha cheia é medido sempre: senão, entre muitos caídos, perderia a vaga à espera da vez
-		if not bodies[id].hidden and bodies[id].actor.skin != null and bodies[id].actor.skin.level == 0:
-			bodies[id].actor.skin.check()
+	if _turns.is_empty():
+		_turns = bodies.keys()
+	_check(_turns.pop_back())
+	for skin in PersonSkin._near_ones.keys(): # quem pede a malha cheia é medido sempre: senão, entre muitos caídos, perderia a vaga à espera da vez
+		if is_instance_valid(skin) and bodies.has(skin.a.npc_id) and bodies[skin.a.npc_id].actor == skin.a:
+			_check(skin.a.npc_id)
 
 
-var _turn := 0
+func _check(id: Variant) -> void:
+	var state: Variant = bodies.get(id)
+	if state != null and not state.hidden and state.actor.skin != null:
+		state.actor.skin.check()
+
+
+var _turns: Array = [] ## quem ainda não teve a vez nesta volta
 
 
 func _rest(state: Dictionary) -> void:

@@ -11,6 +11,8 @@ const Warm := preload("res://Scenes/speed/speed_warm.gd")
 const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const AppScene := preload("res://Scenes/app.gd")
+const Grid := preload("res://Scenes/grid.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
 
 const FRAME := 1.0 / 60.0
 
@@ -270,9 +272,9 @@ func test_the_cloth_of_the_run_is_known_in_every_shape_of_the_clothes() -> void:
 
 func test_the_light_version_keeps_the_lines_and_drops_the_blur_and_the_second_light() -> void:
 	var looks := preload("res://Scenes/speed/speed_look.gd")
-	var was: bool = looks.full
 	for full in [true, false]:
-		looks.full = full
+		Levels.put("blur", 2 if full else 1)
+		eq(looks.full, full, "a opção decide")
 		var scene := _running(1, 0.2)
 		scene.look = looks.parse(preload("res://Scenes/dev/speed_shots.gd").ARC)
 		scene.world_view.weather.glow = 0.0
@@ -284,7 +286,33 @@ func test_the_light_version_keeps_the_lines_and_drops_the_blur_and_the_second_li
 		check(feel.trail._lamp.visible, "a luz que segue o corpo fica: %.2f" % feel.trail._lamp.light_energy)
 		eq(feel.trail._after.visible, full, "a segunda luz só na completa")
 		scene.free_all()
-	looks.full = was
+	Levels.restore({})
+	eq(looks.full, false, "de fábrica, a leve")
+	Levels.put("blur", 0)
+	eq(looks.full, false, "desligada, a leve")
+	Levels.restore({})
+
+
+func test_the_lens_and_the_run_never_blur_together() -> void:
+	var lens := preload("res://Scenes/render/lens.gd").new()
+	tree.root.add_child(lens)
+	var eye := Camera3D.new()
+	tree.root.add_child(eye)
+	for level in [1, 2, 1, 0]: # troca a meio da corrida, com a lente já borrando
+		Levels.put("blur", level)
+		var scene := _running(1, 1.0)
+		for i in 30:
+			scene.run(Vector2.RIGHT, 24.0, 1.0)
+			eye.position.x += Grid.units(60.0) * FRAME
+			lens.yields = scene.speed_feel.smears()
+			lens.step(FRAME, eye, true, Vector3.INF, 1.0)
+			check(not (scene.speed_feel.smears() and lens.blur != null and lens.blur.visible), "nível %d, quadro %d: dois borrões" % [level, i])
+		eq(scene.speed_feel.smears(), level == 2, "nível %d: o borrão da corrida" % level)
+		eq(lens.blur != null and lens.blur.visible, level == 1, "nível %d: o borrão da lente" % level)
+		scene.free_all()
+	Levels.restore({})
+	eye.free()
+	lens.free()
 
 
 func test_at_a_high_frame_rate_the_effects_do_not_run_in_every_frame_and_look_the_same() -> void:

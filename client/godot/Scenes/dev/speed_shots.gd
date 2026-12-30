@@ -4,6 +4,7 @@ extends SceneTree
 ## Uso: bash scripts/godot-dev.sh --path client/godot --script res://Scenes/dev/speed_shots.gd -- <pasta> [cena,cena]
 ## `medir` no lugar das cenas: o custo por quadro, em ms, de três corredores vistos da rua e de quem joga correndo, em rodadas alternadas com e sem a corrida.
 ## `medir-praca`: 80 pessoas e três corredores, com e sem a rajada na roupa.
+## `medir-lente`: quem joga correndo com o mundo no ritmo normal (o caso em que a lente borra), com a opção de borrão no Leve e desligada, em 4 pares alternados.
 ## Cenas: rajada (três pessoas na rua, alguém passa), rajada-parada (o mesmo com o mundo quase parado, e a freada), chuva-parada (o mundo quase parado), chuva (quem corre: arranque, reta, curva, freada), chuva-fraco (o mesmo por alguém bem menos rápido), rastro (visto da rua), noite, noite-outro (outro poder), perto (a câmera ao lado de quem passa borrado) e perfil (ao lado de quem joga).
 
 const Scene := preload("res://Scenes/dev/speed_scene.gd")
@@ -11,6 +12,8 @@ const Grid := preload("res://Scenes/grid.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
 const Gusts := preload("res://Scenes/speed/speed_gusts.gd")
 const NpcMesh := preload("res://Scenes/npc_mesh.gd")
+const Lens := preload("res://Scenes/render/lens.gd")
+const Levels := preload("res://Scenes/render/visual_levels.gd")
 const DT := 1.0 / 30.0
 const ARC := {"form": "arc", "colors": ["ffb03a", "e0361c", "fff3cf"], "width": 0.05, "jag": 0.55, "discharge": 0.75, "lastsS": 0.75, "light": 2.4, "bands": 6}
 const VEIL := {"form": "veil", "colors": ["5fe6cf", "2a6fd6", "f0fffb"], "width": 0.07, "jag": 0.6, "discharge": 0.12, "lastsS": 1.0, "light": 1.6, "bands": 5}
@@ -19,6 +22,8 @@ var out := ""
 var camera: Camera3D
 var sun: DirectionalLight3D
 var sky: WorldEnvironment
+var _card: Array = [] ## ms da placa em cada quadro da volta (`medir-lente`)
+var _smeared := 0
 
 
 func _init() -> void:
@@ -44,6 +49,7 @@ func _init() -> void:
 			"rajada-parada": await _gust(name, true)
 			"medir": await _measure()
 			"medir-praca": await _measure_square()
+			"medir-lente": await _measure_lens()
 	quit()
 
 
@@ -267,8 +273,31 @@ func _measure_square() -> void:
 		print("praça de 80, percentil %.1f: %.2f para %.2f ms" % [at * 100.0, spent[false][int(spent[false].size() * at)] / 1000.0, spent[true][int(spent[true].size() * at)] / 1000.0])
 
 
+func _measure_lens() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(), true)
+	_light(false)
+	var lens := Lens.new()
+	root.add_child(lens)
+	await _lap(true, true, 0, lens) # só aquece
+	for pair in 4:
+		var said := {}
+		for level: int in [0, 1] if pair % 2 == 0 else [1, 0]:
+			Levels.put("blur", level)
+			_card.clear()
+			_smeared = 0
+			var took := await _lap(true, true, 0, lens, 1500)
+			took.sort()
+			_card.sort()
+			said[level] = [took[took.size() / 2] / 1000.0, _card[_card.size() / 2], _smeared, took.size()]
+		print("lente, par %d: quadro %.3f para %.3f ms (%+.3f), placa %.3f para %.3f ms (%+.3f); borrou em %d e %d de %d quadros" % [pair + 1, said[0][0], said[1][0],
+			said[1][0] - said[0][0], said[0][1], said[1][1], said[1][1] - said[0][1], said[0][2], said[1][2], said[1][3]])
+	Levels.restore({})
+	lens.free()
+
+
 ## Uma volta: devolve o tempo de cada quadro (us). `on` falso: a mesma gente andando no mesmo caminho, sem nada da corrida.
-func _lap(mine: bool, on: bool, crowd := 0) -> Array:
+func _lap(mine: bool, on: bool, crowd := 0, lens: Lens = null, frames := 420) -> Array:
 	var scene := Scene.new()
 	scene.look = Look.parse(ARC)
 	scene.build(self)
@@ -282,7 +311,7 @@ func _lap(mine: bool, on: bool, crowd := 0) -> Array:
 	var spent: Array = []
 	var last := Time.get_ticks_usec()
 	var clock := 0.0
-	for i in 420:
+	for i in frames:
 		var dt := clampf((Time.get_ticks_usec() - last) / 1000000.0, 0.001, 0.05)
 		if i > 60:
 			spent.append(Time.get_ticks_usec() - last)
@@ -297,11 +326,16 @@ func _lap(mine: bool, on: bool, crowd := 0) -> Array:
 				streaks.observe(k + 2, other, true)
 			other.position.x = fposmod(other.position.x + 8.0 + Grid.units(28.0) * dt, 34.0) - 8.0
 			other.rotation.y = PI / 2.0
-		scene.run(Vector2.RIGHT.rotated(clock * 0.9) if mine else Vector2.ZERO, (28.0 if on else 5.0) if mine else 0.0, 0.2 if mine and on else 1.0, dt)
+		scene.run(Vector2.RIGHT.rotated(clock * 0.9) if mine else Vector2.ZERO, (28.0 if on else 5.0) if mine else 0.0, 0.2 if mine and on and lens == null else 1.0, dt)
 		streaks.step(clock)
 		camera.fov = 60.0
 		camera.position = scene.world_view.npc_nodes[1].position + Vector3(-2.5, 1.5, 2.0) if mine else Vector3(9.6, 1.35, 13.4)
 		camera.look_at(scene.world_view.npc_nodes[1].position + Vector3(0, 0.7, 0) if mine else Vector3(10.6, 0.75, 6))
+		if lens != null:
+			lens.step(dt, camera, true, Vector3.INF, 1.0)
+			if i > 60:
+				_card.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+				_smeared += int(lens.blur != null and lens.blur.visible)
 		await process_frame
 	scene.free_all()
 	return spent

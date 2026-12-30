@@ -606,10 +606,11 @@ func _own_bed_boxes() -> Array:
 func _get_ring() -> MeshInstance3D:
 	if _ring == null:
 		_ring = MeshInstance3D.new()
-		var ring := TorusMesh.new()
-		ring.inner_radius = 0.36
-		ring.outer_radius = 0.46
-		_ring.mesh = ring
+		_ring.mesh = _shared_mesh("ring", func(): # uma para todos: são 110 KB, e cada pessoa apontada deixava a sua na placa
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.36
+			ring.outer_radius = 0.46
+			return ring)
 		var ring_material := _mat(Palette.PLAYER_MARK) # #452: fora do teto de saturação da paleta, de propósito
 		ring_material.emission_enabled = true
 		ring_material.emission = Palette.PLAYER_MARK
@@ -2233,6 +2234,8 @@ func tick(dt: float, near: bool, due: bool) -> bool:
 	return rests
 
 
+var sprints := false ## #1188: corre mais que gente e é dos maiores na tela: posa em todo quadro (quem decide é o NpcRenderer)
+var ran: Array = [] ## a medida disso: [quadro, onde estava, tick, m/s de mundo]
 var posed_frame := -1000000 ## #564: quadro (do NpcRenderer) da última pose refeita: o LOD por tela sabe quem está atrasado
 
 
