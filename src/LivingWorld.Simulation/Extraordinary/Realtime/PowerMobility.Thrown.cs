@@ -21,6 +21,7 @@ public static partial class PowerMobility
 {
     private const double ThrownStep = 0.125; // o caminho se confere a cada oitavo de célula
     private const double TouchM = 0.6, BodyHighM = 1.6; // a que distância (no plano e na altura) dois corpos se tocam
+    private const double HeadroomM = WorldScale.FloorMeters - BodyHighM; // dentro de casa os pés sobem até aqui: a cabeça bate no teto
     private const double RollMps = 2.5, WadeMps = 1.2;
     private const double Scrape = 0.7; // o que sobra da velocidade para a frente quando o corpo toca o chão
     private const int MaxBumps = 3;
@@ -141,6 +142,13 @@ public static partial class PowerMobility
                     Bump(body, t);
                     End(ThrownLegKind.Air, t, ApexM(), wall: true);
                     Again();
+                }
+                if (inside is not null && h > HeadroomM && sz > g * t) // #1361: o teto segura quem sobe dentro de casa
+                {
+                    h = HeadroomM;
+                    Shock(sz - g * t, inside, null, t);
+                    End(ThrownLegKind.Air, t, ApexM(), wall: true);
+                    (sh, sz, t) = (h, 0, 0);
                 }
                 if (!ground) continue;
                 bool water = Wet(CellOf(x, y));
