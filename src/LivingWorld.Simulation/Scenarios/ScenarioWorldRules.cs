@@ -111,7 +111,7 @@ public sealed record ScenarioWorldRules(
             rules.Over<InventionRules?>(nameof(WorldState.InventionRules), customs.Value.Invention, offBy: "Invention"),
             // AD-160b: cérebro ligado por padrão, como o cenário de código
             rules.Over<BrainRules?>(nameof(WorldState.BrainRules), Off(root, "Brain") ? null : BrainRules.Default, offBy: "Brain"),
-            WholeBody(rules.Over(nameof(WorldState.PlayerRules), players), root["Players"], root[ScenarioRules.BlockId] is JsonObject over ? over["Player"] : null), // depois de Rules.Player, que pode trocar ou desligar
+            rules.Ready(nameof(WorldState.PlayerRules)) ? rules.Over(nameof(WorldState.PlayerRules), players) : WholeBody(rules.Over(nameof(WorldState.PlayerRules), players), root["Players"], root[ScenarioRules.BlockId] is JsonObject over ? over["Player"] : null), // depois de Rules.Player, que pode trocar ou desligar
             rules.Over(nameof(WorldState.CosmosRules), cosmos.Value, offBy: "Cosmos"),
             rules.Over(nameof(WorldState.PresenceRules), presence.Value),
             rules.Over(nameof(WorldState.DearthRules), dearth.Value),

@@ -25,6 +25,9 @@ public sealed class ScenarioRules
     /// <summary>Regras prontas em código no lugar das do JSON (o braço de comparação do teste de paridade).</summary>
     internal static ScenarioRules FromCode(IReadOnlyDictionary<string, object> rules) => new(new Dictionary<string, JsonNode>(), rules);
 
+    /// <summary>A regra veio pronta do código: já é inteira, e o que nela é nulo está desligado.</summary>
+    internal bool Ready(string rule) => _code.ContainsKey(rule[..^BlockId.Length]);
+
     /// <summary>O primeiro erro de <see cref="Over{T}"/>, com o caminho do campo.</summary>
     public string? Error { get; private set; }
 
