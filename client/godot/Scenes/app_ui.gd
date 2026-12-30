@@ -824,7 +824,7 @@ static func build_scene(app) -> void:
 	app.add_child(app.rig)
 	app.rig.camera.current = true
 	if not FrameCost.unbounded_slices:
-		Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings) # #536/#561: compila atrás da tela de entrada, não na cidade
+		app.warm = Prewarm.run(app.rig.camera, app.labels, app.world_view.buildings, app.loading.set_notice if app.loading != null else Callable()) # #536/#561: compila atrás da tela de entrada, não na cidade
 	app.underground = Underground.new() # #308: o corte do chão e a gruta por dentro
 	app.add_child(app.underground)
 	app._sun = DirectionalLight3D.new()

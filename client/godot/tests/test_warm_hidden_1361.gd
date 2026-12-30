@@ -56,3 +56,68 @@ func test_the_warm_up_draws_the_new_body_the_ways_the_game_does() -> void:
 	check(Prewarm._other_air(holder) and not port.find_world_3d().environment.ssao_enabled, "e sem a oclusão, como de cima")
 	check(air.ssao_enabled, "o ambiente do jogo não muda")
 	camera.free()
+
+
+## #1188: na primeira vez da máquina a placa leva segundos para preparar o corpo: o aviso está escrito um quadro antes de ele vir à vista.
+func test_the_notice_is_up_before_the_body_is_drawn() -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	var holder := Prewarm.booth(camera, "Prewarm")
+	var said: Array = [""]
+	holder.set_meta(Prewarm.NOTICE, func(text: String) -> void: said.append(text))
+	var eye := holder.get_viewport().get_camera_3d()
+	var paint: Material = preload("res://Scenes/people/person_figure.gd").body_material()
+	var told := -1
+	var shown := -1
+	var i := 0
+	for item in Prewarm.steps(holder, ActionLabels.new()):
+		item.call()
+		if told < 0 and said.size() > 1:
+			told = i
+		if shown < 0:
+			for node in holder.find_children("*", "MeshInstance3D", true, false):
+				if node.mesh != null and node.mesh.get_surface_count() > 0 and node.mesh.surface_get_material(0) == paint and not eye.is_position_behind(node.global_position):
+					shown = i
+		i += 1
+	check(told >= 0 and shown >= told + 2, "aviso no item %d, corpo à vista no %d" % [told, shown])
+	check(said[1].begins_with("Preparando as pessoas"), said[1])
+	check(said[-1] == "" and holder.get_meta(Prewarm.PEOPLE, false), "acabou: o aviso sai e o mundo pode abrir")
+	camera.free()
+
+
+func test_the_world_waits_for_the_people_and_only_for_them() -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	var holder := Prewarm.booth(camera, "Prewarm")
+	var opened := [false]
+	(func(): await Prewarm.wait_people(holder); opened[0] = true).call()
+	for i in 3:
+		await tree.process_frame
+	check(not opened[0], "sem o desenho das pessoas o mundo não abre")
+	check(holder.get_meta(Prewarm.HURRY, false), "e o aquecimento se apressa")
+	holder.set_meta(Prewarm.PEOPLE, true)
+	for i in 3:
+		await tree.process_frame
+	check(opened[0], "com ele, abre")
+	camera.free()
+	await Prewarm.wait_people(null)
+
+
+func test_only_the_first_time_is_called_the_first_time() -> void:
+	const FirstDraw := preload("res://Scenes/render/first_draw.gd")
+	var at := OS.get_temp_dir().path_join("desenho-teste-%d.cfg" % OS.get_process_id())
+	check(FirstDraw.text(at) == FirstDraw.FIRST, "nunca feito")
+	FirstDraw.done(at)
+	check(FirstDraw.text(at) == FirstDraw.TEXT, "já feito nesta placa")
+	DirAccess.remove_absolute(at)
+
+
+func test_a_stage_that_changes_does_not_hide_the_notice() -> void:
+	var screen := preload("res://Scenes/menu/loading_screen.gd").new()
+	tree.root.add_child(screen)
+	screen.set_notice("aviso")
+	screen.set_stage(3)
+	check(screen.stage_label.text == "aviso", "o aviso fica")
+	screen.set_notice("")
+	check(screen.stage_label.text == screen.STAGES[3], "e devolve a etapa")
+	screen.free()

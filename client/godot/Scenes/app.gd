@@ -121,6 +121,7 @@ var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando m
 var weather_label: Label ## AD-180: indicador do tempo do dia
 var last_weather: Dictionary = {} ## #533: o último tempo do motor sob a câmera (o texto da barra junta com a estação)
 var loading: Control
+var warm: Variant ## #1188: o aquecimento dos desenhos; o mundo só abre com o das pessoas pronto
 var tooltip: PanelContainer
 var tooltip_label: Label
 var hover_text := ""

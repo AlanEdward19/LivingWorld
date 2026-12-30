@@ -23,12 +23,18 @@ const UseFx := preload("res://Scenes/render/use_fx.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
 const EffectsWarm := preload("res://Scenes/render/prewarm_effects.gd")
 const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
+const FirstDraw := preload("res://Scenes/render/first_draw.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const SECONDS := 1.5
 const BUSY_USEC := 12000 ## #561: quadro com mais que isto já medido (interface, cena) não recebe item do aquecimento…
 const WAIT_FRAMES := 4 ## …por no máximo tantos quadros (o aquecimento acaba antes de a tela de entrada abrir)
 const SETTLED := "prewarm_settled"
+const BEHIND := Vector3(0, 0, 12) ## atrás da câmera da vista escondida: a placa prepara, ninguém espera
+const PEOPLE := "people_ready" ## o desenho das pessoas já existe
+const HURRY := "hurry" ## alguém espera por ele: sem procurar quadro folgado
+const NOTICE := "notice" ## quem mostra o aviso (texto vazio: tira)
+const WAIT_MS := 60000 ## no máximo isto à espera, se algo der errado
 ## O prédio do aquecimento (sem id do motor): 2×2 em dois andares, porta, paredes de pedra e madeira, chaminé; uma oficina acesa (placa).
 const BUILDING := {"id": -1, "cell": Vector2i(-2, 0), "floors": 2, "type": -1, "footprint": [{"cell": Vector2i(0, 0), "material": 2},
 	{"cell": Vector2i(1, 0), "material": 0}, {"cell": Vector2i(0, 1), "material": 1}, {"cell": Vector2i(1, 1), "material": 0}]}
@@ -42,12 +48,34 @@ static var kept: Array = [] ## materiais de cada tipo usado: o programa de desen
 
 
 ## Começa o aquecimento (um item por quadro) e devolve o nó dele; `buildings` (opcional) desenha o prédio de exemplo.
-static func run(camera: Node3D, labels, buildings: Node = null) -> Node3D:
+static func run(camera: Node3D, labels, buildings: Node = null, notice := Callable()) -> Node3D:
 	if camera == null or not camera.is_inside_tree():
 		return null
 	var holder := booth(camera, "Prewarm")
+	holder.set_meta(NOTICE, notice)
 	_drive(holder, steps(holder, labels, buildings))
 	return holder
+
+
+static func _say(holder: Node3D, text: String) -> void:
+	var notice: Callable = holder.get_meta(NOTICE, Callable())
+	if notice.is_valid():
+		notice.call(text)
+
+
+## O corpo novo que aguarda atrás da câmera não faz sombra: a do sol o desenharia mesmo dali.
+static func _cast(people: Array, yes: bool) -> void:
+	if people.is_empty() or people[0].skin == null or people[0].skin.fig == null:
+		return
+	people[0].skin.fig.mesh_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if yes else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## #1188: o mundo não abre com o desenho das pessoas por fazer (ele prenderia a tela com o mundo à vista). Volta na hora se já existe.
+static func wait_people(holder) -> void:
+	var until := Time.get_ticks_msec() + WAIT_MS
+	while is_instance_valid(holder) and holder.is_inside_tree() and not holder.get_meta(PEOPLE, false) and Time.get_ticks_msec() < until:
+		holder.set_meta(HURRY, true)
+		await holder.get_tree().process_frame
 
 
 ## #1361: o lugar do aquecimento: uma vista de poucos pontos, com o mundo dela, que ninguém vê. Diante da câmera do jogo, quem assumia uma pessoa depressa via as peças e as
@@ -100,6 +128,31 @@ static func _other_air(holder: Node3D) -> bool:
 ## Os itens do aquecimento, na ordem (cada um ~10–60 ms, num quadro só dele).
 static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Callable]:
 	var out: Array[Callable] = []
+	var people := [] # nascem no item delas (um aquecimento interrompido não deixa boneco solto)
+	out.append(func():
+		var person := NpcActor.new()
+		people.append(person)
+		holder.add_child(person)
+		person.setup(-1, Vector2i.ZERO, 0, labels)
+		person.position = BEHIND
+		_unpick(person))
+	out.append(func(): # vestida e com o corpo do motor (forma, chapéu, carga, barriga)
+		people[0].apply_observable(PERSON_OBS)
+		people[0].apply_outfit(OUTFIT))
+	out.append(func(): people[0].set_detail(true)) # de perto: esqueleto, rosto, barba, ferramenta e objeto na mão
+	out.append(func(): # #1188: o corpo novo dela: lê o molde, monta e envia uma malha, e a placa começa a montar o desenho da pele, da roupa e do cabelo
+		if PersonSkin.on:
+			PersonSkin.put_on(people[0])
+		_cast(people, false))
+	out.append(func(): # #1188: o mesmo corpo meio transparente (some perto da câmera e no limite da vista): outro desenho para a placa
+		if PersonSkin.on:
+			var ghost: Node3D = people[0].skin.echo()
+			holder.add_child(ghost)
+			ghost.global_transform = Transform3D.IDENTITY
+			ghost.position = BEHIND
+			for part: GeometryInstance3D in ghost.get_children():
+				part.transparency = 0.5
+			people.append(ghost))
 	out.append(func(): holder.add_child(BuildingRenderer._smoke(Vector3.ZERO)))
 	out.append(func(): holder.add_child(BuildingRenderer._smoke_at(PackedVector3Array([Vector3.ZERO, Vector3(0.5, 0, 0)]))))
 	out.append(func(): # o corpo dos prédios em lote (cor por vértice) e os moldes de caixa e prisma (lidos da placa uma vez)
@@ -144,28 +197,17 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 			var merged: Node3D = buildings.make_building(BUILDING, BUILDING_STATE)
 			Merge.collapse(merged)
 			merged.free())
-	var people := [] # nascem no item delas (um aquecimento interrompido não deixa boneco solto)
+	# #1188: o corpo novo nasceu no começo da lista, atrás da câmera da vista: a placa monta o desenho dele à parte, enquanto o resto do mundo
+	# carrega. Aqui ele vem para a frente, e o quadro só espera o que ainda faltar, com o aviso já na tela.
+	out.append(func(): _say(holder, FirstDraw.text()))
+	out.append(func(): pass) # o aviso chega à tela antes do quadro que pode demorar
 	out.append(func():
-		var person := NpcActor.new()
-		people.append(person)
-		holder.add_child(person)
-		person.setup(-1, Vector2i.ZERO, 0, labels)
-		person.position = Vector3(1, 0, 0)
-		_unpick(person))
-	out.append(func(): # vestida e com o corpo do motor (forma, chapéu, carga, barriga)
-		people[0].apply_observable(PERSON_OBS)
-		people[0].apply_outfit(OUTFIT))
-	out.append(func(): people[0].set_detail(true)) # de perto: esqueleto, rosto, barba, ferramenta e objeto na mão
-	out.append(func(): # #1188: o corpo novo dela: lê o molde, monta e envia uma malha, compila o desenho da pele, da roupa e do cabelo
-		if PersonSkin.on:
-			PersonSkin.put_on(people[0]))
-	out.append(func(): # #1188: o mesmo corpo meio transparente (some perto da câmera e no limite da vista): outro desenho para a placa
-		if PersonSkin.on:
-			var ghost: Node3D = people[0].skin.echo()
-			holder.add_child(ghost)
-			ghost.global_transform = Transform3D.IDENTITY
-			for part: GeometryInstance3D in ghost.get_children():
-				part.transparency = 0.5)
+		if people.is_empty():
+			return
+		people[0].position = Vector3(1, 0, 0)
+		if people.size() > 1:
+			people[1].position = Vector3.ZERO)
+	out.append(func(): _cast(people, true))
 	out.append(func(): # #1188: a sombra do abajur é feita noutro molde que a do sol: sem isto, a primeira pessoa numa sala acesa travava a tela
 		var lamp := OmniLight3D.new()
 		lamp.shadow_enabled = true
@@ -173,6 +215,11 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		lamp.omni_range = 6.0
 		lamp.position = Vector3(0.5, 1.5, 1.5)
 		holder.add_child(lamp))
+	out.append(func(): pass)
+	out.append(func(): # pronto: quem espera para abrir o mundo pode abrir
+		_say(holder, "")
+		FirstDraw.done()
+		holder.set_meta(PEOPLE, true))
 	out.append(func(): # a pessoa de longe numa malha só (material da multidão e formas das peças guardadas)
 		var far := NpcActor.new()
 		holder.add_child(far)
@@ -197,7 +244,7 @@ static func _drive(holder: Node3D, items: Array[Callable]) -> void:
 				return
 			(func(): if is_instance_valid(holder): holder.emit_signal(SETTLED)).call_deferred() # depois de todos os que acordam no quadro
 			await Signal(holder, SETTLED)
-			if FrameCost.frame_usec() < BUSY_USEC:
+			if FrameCost.frame_usec() < BUSY_USEC or holder.get_meta(HURRY, false):
 				break
 		if not is_instance_valid(holder) or not holder.is_inside_tree():
 			return
