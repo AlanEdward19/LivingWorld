@@ -1373,8 +1373,11 @@ func _own_head_layers() -> void:
 ## #271: o balão sobre a cabeça. O motor diz o que a pessoa faz ou vai fazer (`thought`: o uso do catálogo, a conversa, o "ir até") e o humor (emoção dominante do catálogo:
 ## nome e cor); o cliente só desenha, sem regra própria. Um Label3D de tamanho fixo na tela por linha, criado só para quem tem o que dizer e refeito só quando o texto muda.
 const THOUGHT_FONT := 20
-const THOUGHT_HEIGHT := 1.8
+## #1410: o balão nasce no alto da cabeça de agora (em pé, sentado, deitado, criança), não numa altura fixa; antes 1,8 unidade = 2,7 m do
+## chão, uns 90 cm acima da cabeça, solto no meio da rua. O texto é de tamanho fixo na tela: o que o separa da cabeça também é em pixels.
+const THOUGHT_HEAD_CLEAR := 0.22 ## do meio da cabeça ao alto do cabelo e do chapéu mais alto (unidades do boneco)
 const THOUGHT_LINE_PX := 26.0 ## pixels de texto entre a linha da ação e a do humor
+const THOUGHT_BASE_PX := 17.0 ## do ponto no alto da cabeça ao meio da linha de baixo: meia linha e um respiro
 var thought_text := ""
 var mood_text := ""
 var mood_color := ""
@@ -1393,23 +1396,40 @@ func set_thought(text: String, mood_name: String = "", color_hex: String = "") -
 	mood_color = color_hex
 	if text != "":
 		if _thought == null:
-			_thought = _thought_label(THOUGHT_HEIGHT, Color("ffffff"))
+			_thought = _thought_label(Color("ffffff"))
 		_thought.text = text
 	if mood_name != "":
 		if _mood_tag == null:
-			_mood_tag = _thought_label(THOUGHT_HEIGHT, Color.WHITE)
+			_mood_tag = _thought_label(Color.WHITE)
 		_mood_tag.text = "● " + mood_name
 		_mood_tag.modulate = Color(color_hex) if color_hex != "" else Color("d8d8d8")
 	_place_thought()
 	_refresh_thought()
 
 
-## As duas linhas do balão (ação e humor) no lugar de agora: a do humor logo abaixo da ação, as duas levantadas por `_hud_lift`.
+## O ponto do balão no ator: logo acima da cabeça como ela está agora. Com o balão de conversa (#642) ou o nome à vista, acima deles.
+func thought_anchor() -> Vector3:
+	var head: Transform3D = _body.transform * _head.transform
+	var at := head.origin + Vector3(0, THOUGHT_HEAD_CLEAR * _head.scale.y, 0)
+	if _bubble != null and _bubble.visible:
+		at.y = maxf(at.y, Props.BALLOON_AT.y + Props.BALLOON_CENTER.y + Props.BALLOON_SIZE.y)
+	if label_visible():
+		at.y = maxf(at.y, _label.position.y)
+	return at
+
+
+## As duas linhas do balão (ação e humor) no lugar de agora, para cima da cabeça: o humor embaixo, a ação sobre ele, as duas levantadas por `_hud_lift`.
 func _place_thought() -> void:
-	if _thought != null:
-		_thought.offset = Vector2(0, _hud_lift)
+	if _body == null:
+		return
+	var at := thought_anchor()
+	var base := _hud_lift + THOUGHT_BASE_PX + (THOUGHT_LINE_PX if label_visible() else 0.0)
 	if _mood_tag != null:
-		_mood_tag.offset = Vector2(0, _hud_lift - (THOUGHT_LINE_PX if thought_text != "" else 0.0))
+		_mood_tag.position = at
+		_mood_tag.offset = Vector2(0, base)
+	if _thought != null:
+		_thought.position = at
+		_thought.offset = Vector2(0, base + (THOUGHT_LINE_PX if mood_text != "" else 0.0))
 
 
 ## #274: quanto subir o balão (px) para não ficar atrás do cartão do HUD: a cabeça (`at`, tela) dentro de algum retângulo, ou a poucas linhas dele, sobe até o topo do retângulo mais duas linhas. 0 fora.
@@ -1422,17 +1442,23 @@ static func lift_for(at: Vector2, rects: Array, line_px: float) -> float:
 
 
 func _process(_delta: float) -> void:
-	var camera := get_viewport().get_camera_3d()
-	if camera == null or camera.is_position_behind(global_position + Vector3(0, THOUGHT_HEIGHT, 0)):
+	if _body == null or (thought_text == "" and mood_text == ""):
+		set_process(false) # o motor liga o `_process` de todo ator novo: sem balão não há o que fazer por quadro
 		return
-	var lift := lift_for(camera.unproject_position(global_position + Vector3(0, THOUGHT_HEIGHT, 0)), hud_rects, THOUGHT_LINE_PX)
+	_place_thought() # a cabeça muda de lugar com a pose (#1410)
+	var camera := get_viewport().get_camera_3d()
+	var line: Label3D = _mood_tag if _mood_tag != null else _thought
+	var at := to_global(line.position)
+	if camera == null or camera.is_position_behind(at):
+		return
+	var lift := lift_for(camera.unproject_position(at), hud_rects, THOUGHT_LINE_PX)
 	if not is_equal_approx(lift, _hud_lift):
 		_hud_lift = lift
 		_place_thought()
 
 
-func _thought_label(height: float, color: Color) -> Label3D:
-	var label := _text(Vector3(0, height, 0), THOUGHT_FONT, color)
+func _thought_label(color: Color) -> Label3D:
+	var label := _text(Vector3.ZERO, THOUGHT_FONT, color)
 	label.fixed_size = true
 	label.pixel_size = NAME_PIXEL_SIZE
 	label.outline_size = 8
