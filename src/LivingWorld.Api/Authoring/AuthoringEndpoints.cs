@@ -1,15 +1,24 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Admin;
+using LivingWorld.Api.Players;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Authoring;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Hosting;
 
 namespace LivingWorld.Api.Authoring;
 
-public sealed record PowerCommandRequest(string PowerId);
+public sealed record PowerCommandRequest(string PowerId, string? Origin = null);
+
+/// <summary>#1368: o catálogo inteiro, com as origens possíveis e se quem pergunta pode dar poderes neste servidor.</summary>
+public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOriginView> Origins, IReadOnlyList<PowerCatalogEntry> Powers);
+
+public sealed record PowerOriginView(string Id, string Name, string Description);
+
 public sealed record InvokePowerRequest(
     string PowerId, long? TargetNpcId = null, CellCoord? TargetCell = null,
     ResolutionResult? Resolution = null);
@@ -18,18 +27,32 @@ public sealed record ForceActionRequest(ActionType Action);
 
 public static class AuthoringEndpoints
 {
-    public static void MapAuthoringEndpoints(this WebApplication app)
+    public static void MapAuthoringEndpoints(this WebApplication app, PowerCatalogService catalog)
     {
         app.MapGet("/authoring/extraordinary/catalog", (WorldHost host) =>
             Results.Ok(host.Current.Extraordinary.Descriptors));
 
+        // #1368: todos os poderes que se pode dar aqui, venham do mundo, dos pacotes ou do jogador
+        app.MapGet("/powers/catalog", (HttpContext http, IConfiguration config, WorldHost host, SavedWorldLibrary library) =>
+        {
+            lock (library.Gate)
+                return Results.Ok(new PowerCatalogResponse(catalog.MayGive(http, config),
+                    [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current)));
+        }).Produces<PowerCatalogResponse>();
+
+        // Sem origem é o comando antigo do operador, sobre um poder que o mundo já tem; com ela, o poder pode vir do catálogo e vira fato na vida da pessoa.
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/grant",
-            (long id, PowerCommandRequest request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.Grant(host.Current, new NpcId(id), request.PowerId)));
+            (HttpContext http, IConfiguration config, long id, PowerCommandRequest request, WorldHost host, SimulationHost simulation, SavedWorldLibrary library,
+                WorldAuthoringService commands, PlayerCommandGateway gateway, AdminAuditStore audit) =>
+                Conduct(http, config, simulation, host, library, catalog, audit, "power.give", $"{id}|{request.PowerId}", () => request.Origin is { } origin
+                    ? gateway.GivePower(Actor(http), new NpcId(id), request.PowerId, origin, catalog.ParcelOf(host.Current, request.PowerId))
+                    : commands.Grant(host.Current, new NpcId(id), request.PowerId)));
 
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/revoke",
-            (long id, PowerCommandRequest request, WorldHost host, WorldAuthoringService commands) =>
-                ResultOf(commands.Revoke(host.Current, new NpcId(id), request.PowerId)));
+            (HttpContext http, IConfiguration config, long id, PowerCommandRequest request, WorldHost host, SimulationHost simulation, SavedWorldLibrary library,
+                PlayerCommandGateway gateway, AdminAuditStore audit) =>
+                Conduct(http, config, simulation, host, library, catalog, audit, "power.take", $"{id}|{request.PowerId}",
+                    () => gateway.TakePower(Actor(http), new NpcId(id), request.PowerId)));
 
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/invoke",
             (long id, InvokePowerRequest request, WorldHost host, WorldAuthoringService commands) =>
@@ -61,6 +84,24 @@ public static class AuthoringEndpoints
             WorldAuthoringService commands, AdminAuditStore audit) =>
             LiveCreate(http, config, simulation, host, audit, "authoring.workplace",
                 () => commands.CreateWorkplace(host.Current, body)));
+    }
+
+    private static string Actor(HttpContext http) => http.Request.Headers[AdminEndpoints.ActorHeader].FirstOrDefault() is { Length: > 0 } actor ? actor : "local";
+
+    /// <summary>#1368: o que só quem conduz o mundo faz, sob a trava dele e na auditoria; a pausa de admin segura o de todos.</summary>
+    private static IResult Conduct<T>(
+        HttpContext http, IConfiguration config, SimulationHost simulation, WorldHost host, SavedWorldLibrary library, PowerCatalogService catalog, AdminAuditStore audit,
+        string action, string what, Func<Result<T>> command)
+    {
+        if (catalog.Refusal(http, config) is { } refused) return refused;
+        if (simulation.AdminPause is not null)
+            return Results.Json(new { error = "o mundo está em pausa de admin" }, statusCode: StatusCodes.Status409Conflict);
+        lock (library.Gate)
+        {
+            var result = command();
+            audit.Append(BranchId.Root, host.Current.CurrentDate.TotalHours, Actor(http), action, what, result.IsSuccess ? "ok" : $"rejected: {result.Error}");
+            return ResultOf(result);
+        }
     }
 
     private static IResult LiveCreate<T>(

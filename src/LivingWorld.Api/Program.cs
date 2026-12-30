@@ -352,7 +352,9 @@ app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
-LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory), playerPolicy); // #46
+var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
+LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
+playerGateway.Catalog = new PowerCatalogService(packLibrary, creatorTemplates, playerPolicy); // #1368
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapCultureEndpoints(worldHost); // #115
 app.MapOrganizationEndpoints(worldHost); // #116
@@ -368,7 +370,7 @@ app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
-app.MapAuthoringEndpoints();
+app.MapAuthoringEndpoints(playerGateway.Catalog);
 app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro

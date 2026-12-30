@@ -137,7 +137,7 @@ public sealed partial class WorldState
     [Canonical] public HistoryRules HistoryRules { get; }
 
     /// <summary>Descritores extraordinários do cenário; desligado continua estado explícito vazio.</summary>
-    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; }
+    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; private set; }
 
     private readonly List<ExtraordinaryCarrierState> _extraordinaryCarriers;
 

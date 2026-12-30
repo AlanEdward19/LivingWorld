@@ -1,0 +1,118 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using LivingWorld.Api.Authoring;
+using LivingWorld.Api.Creator;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Tests.Shared;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace LivingWorld.Tests.Integration.Authoring;
+
+/// <summary>#1368: o catálogo e os comandos de dar e tirar, pela API, num mundo que não tem poder nenhum.</summary>
+public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFactory>
+{
+    private const string Flight = "voo-do-poente";
+    private readonly LivingWorldApiFactory _factory;
+
+    public PowerCatalogEndpointTests(LivingWorldApiFactory factory) => _factory = factory;
+
+    /// <summary>Um mundo do gerador padrão, com uma cidade onde chegar.</summary>
+    private static WorldState Open(WebApplicationFactory<Program> server)
+    {
+        string scenario = File.ReadAllText(Path.Combine(World.WorldCreateEndpointsTests.FindRepoRoot(), "scenarios", "test-living-village.json"));
+        var loaded = ScenarioLoaderV2.LoadWorld(scenario);
+        Assert.True(loaded.IsSuccess, loaded.Error);
+        server.Services.GetRequiredService<WorldHost>().Replace(loaded.Value.World, loaded.Value.Clock);
+        return loaded.Value.World;
+    }
+
+    private static async Task<JsonNode> Body(HttpResponseMessage answer, HttpStatusCode expected = HttpStatusCode.OK)
+    {
+        string body = await answer.Content.ReadAsStringAsync();
+        Assert.True(answer.StatusCode == expected, $"{answer.StatusCode}: {body}");
+        return JsonNode.Parse(body)!;
+    }
+
+    private static Task<HttpResponseMessage> Command(HttpClient client, NpcId who, string verb, object body) =>
+        client.PostAsJsonAsync($"/authoring/npcs/{who.Value}/extraordinary/{verb}", body);
+
+    [Fact]
+    public async Task A_power_from_a_pack_the_world_does_not_have_is_listed_given_and_taken()
+    {
+        var client = _factory.CreateClient();
+        var world = Open(_factory);
+        var who = world.Npcs.First(n => n.IsAlive).Id;
+
+        var catalog = await Body(await client.GetAsync("/powers/catalog"));
+        Assert.True((bool)catalog["mayGive"]!);
+        var flight = catalog["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!;
+        Assert.Equal("pack", (string)flight["kind"]!);
+        Assert.Null(flight["parcel"]);
+
+        await Body(await Command(client, who, "grant", new { powerId = Flight, origin = "acidente" }));
+        Assert.Contains(Flight, world.CarrierOf(who)!.PowerIds);
+        Assert.Contains("já tem", (string)(await Body(await Command(client, who, "grant", new { powerId = Flight, origin = "acidente" }), HttpStatusCode.BadRequest))["error"]!);
+        Assert.Equal("world", (string)(await Body(await client.GetAsync("/powers/catalog")))["powers"]!.AsArray().Single(p => (string)p!["id"]! == Flight)!["kind"]!);
+
+        Assert.Equal(HttpStatusCode.OK, (await Command(client, who, "revoke", new { powerId = Flight })).StatusCode);
+        Assert.Null(world.CarrierOf(who));
+    }
+
+    [Fact]
+    public async Task A_power_made_in_the_editor_enters_the_catalog_at_once()
+    {
+        var client = _factory.CreateClient();
+        var world = Open(_factory);
+        const string block = """{"Id":"Sopro morno","Source":"dom","Effects":["npc.health:+5"],"Mode":"Active","Costs":["carrier.sleep:3"],"Reliability":"Guaranteed"}""";
+        (await client.PostAsJsonAsync("/creator/templates", new SaveTemplateRequest("power", "Sopro morno", block))).EnsureSuccessStatusCode();
+
+        var mine = (await Body(await client.GetAsync("/powers/catalog")))["powers"]!.AsArray().Single(p => (string)p!["id"]! == "Sopro morno")!;
+        Assert.Equal("own", (string)mine["kind"]!);
+        var who = world.Npcs.First(n => n.IsAlive).Id;
+        await Body(await Command(client, who, "grant", new { powerId = "Sopro morno", origin = "treino" }));
+        Assert.Contains("Sopro morno", world.CarrierOf(who)!.PowerIds);
+    }
+
+    [Fact]
+    public async Task A_new_character_arrives_with_the_chosen_power()
+    {
+        var client = _factory.CreateClient();
+        var world = Open(_factory);
+        var body = new { cityId = world.ActiveCities().First().Id.Value, seed = 3, powers = new[] { new { id = Flight, origin = "nascenca" } } };
+
+        await Body(await client.PostAsJsonAsync("/players/voador/character/preview", body));
+        Assert.Empty(world.ExtraordinaryCarriers);
+        await Body(await client.PostAsJsonAsync("/players/voador/character", body));
+        Assert.Contains(Flight, Assert.Single(world.ExtraordinaryCarriers).PowerIds);
+    }
+
+    /// <summary>Num servidor que outra máquina alcança, quem visita lê o catálogo e não dá, não tira e não chega com poder nenhum.</summary>
+    [Fact]
+    public async Task On_an_exposed_server_a_visitor_never_gives_a_power()
+    {
+        using var exposed = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) =>
+            c.AddInMemoryCollection(new Dictionary<string, string?> { ["PLAYER_AUTH"] = "required", ["ADMIN_TOKEN"] = "chave-do-teste" })));
+        var visitor = exposed.CreateClient();
+        var world = Open(exposed);
+        var who = world.Npcs.First(n => n.IsAlive).Id;
+
+        Assert.False((bool)(await Body(await visitor.GetAsync("/powers/catalog")))["mayGive"]!);
+        await Body(await Command(visitor, who, "grant", new { powerId = Flight, origin = "acidente" }), HttpStatusCode.Unauthorized);
+        await Body(await Command(visitor, who, "revoke", new { powerId = Flight }), HttpStatusCode.Unauthorized);
+        var body = new { cityId = world.ActiveCities().First().Id.Value, powers = new[] { new { id = Flight, origin = "nascenca" } } };
+        await Body(await visitor.PostAsJsonAsync("/players/visita/character", body), HttpStatusCode.Unauthorized);
+        Assert.Empty(world.ExtraordinaryCarriers);
+
+        var admin = exposed.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Token", "chave-do-teste");
+        await Body(await Command(admin, who, "grant", new { powerId = Flight, origin = "acidente" }));
+        Assert.Contains(Flight, world.CarrierOf(who)!.PowerIds);
+    }
+}

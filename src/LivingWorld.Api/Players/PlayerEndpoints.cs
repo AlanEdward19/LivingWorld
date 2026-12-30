@@ -98,11 +98,12 @@ public static class PlayerEndpoints
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
             return TryParseSpec(body, out var spec, out var error) ? Reply(gateway.Preview(playerId, spec)) : Results.BadRequest(new { error });
         });
-        app.MapPost("/players/{playerId}/character", (HttpContext http, string playerId, JsonObject body) =>
+        app.MapPost("/players/{playerId}/character", (HttpContext http, IConfiguration config, string playerId, JsonObject body) =>
         {
             if (gateway.PauseRefusal() is { } paused) return Reply(paused);
-            return !TryParseSpec(body, out var spec, out var error) ? Results.BadRequest(new { error })
-                : Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
+            if (!TryParseSpec(body, out var spec, out var error)) return Results.BadRequest(new { error });
+            if (spec.Powers is { Count: > 0 } && gateway.Catalog?.Refusal(http, config) is { } mayNot) return mayNot; // #1368: visitante não chega com poder
+            return Run(http, tokens, policy.Required, playerId, gateway, new PlayerCommandRequest(PlayerCommandKind.Character, Spec: spec));
         });
 
         app.MapPost("/players/{playerId}/action", (HttpContext http, string playerId, PlayerActionRequest request) =>
@@ -245,6 +246,7 @@ public static class PlayerEndpoints
             var parsed = node?.Deserialize<CharacterSpec>(SpecJson);
             if (parsed is null || parsed.CityId == Guid.Empty) { error = "cityId: obrigatório"; return false; }
             if (parsed.Sex is { } sex && !Enum.IsDefined(sex)) { error = "sex: Female ou Male"; return false; }
+            if (parsed.Powers?.Any(p => p is null || string.IsNullOrEmpty(p.Id) || string.IsNullOrEmpty(p.Origin)) == true) { error = "powers: cada um com id e origin"; return false; }
             spec = parsed;
             return true;
         }
