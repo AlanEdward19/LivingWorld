@@ -269,7 +269,7 @@ public static partial class SocialInteractions
             if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
             if (PlayerGround.InsideBuilding(world, o) != inside) return false;
         }
-        return true;
+        return HandReach.Level(world, npc, o); // #1368
     }
 
     /// <summary>#259: quem ninguém conduz procura companhia: com a necessidade do catálogo (<see cref="SocialRules.InitiateNeed"/>) abaixo do limite, à toa, escolhe entre as

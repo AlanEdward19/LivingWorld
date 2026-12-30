@@ -1,0 +1,395 @@
+extends "res://tests/test_base.gd"
+## #1368: dar e tirar o poder de uma pessoa, e a etapa "Poderes" do criador de personagem. Transporte falso: o catálogo é o que o servidor manda.
+
+const Gift := preload("res://Scenes/creator/power_gift.gd")
+const Catalog := preload("res://Scenes/creator/power_catalog.gd")
+const Designers := preload("res://tests/test_character_designer.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+## O servidor de verdade nunca responde no mesmo quadro: sem esta espera, um `await` esquecido passava aqui e falhava no jogo.
+class SlowTransport extends "res://tests/fake_transport.gd":
+	func request(method: String, path: String, body: Variant = null, extra_headers: Dictionary = {}) -> Dictionary:
+		await Engine.get_main_loop().process_frame
+		return super(method, path, body, extra_headers)
+
+
+const GRANT := "POST /authoring/npcs/7/extraordinary/grant"
+const REVOKE := "POST /authoring/npcs/7/extraordinary/revoke"
+
+
+static func power(id: String, name: String, kind: String = "pack") -> Dictionary:
+	return {"id": id, "name": name, "description": "Frase de %s." % name, "kind": kind, "from": "Pacote A", "passive": false, "does": ["faz %s" % id], "costs": ["12 de energia"],
+		"weakTo": ["pedra azul"], "origins": ["nascenca", "acidente"], "inherits": false, "brings": "", "type": "ataque", "icon": "beam", "find": ["raio"]}
+
+
+static func catalog(has: Array = [], may: bool = true, extra: Array = []) -> Dictionary:
+	return {"mayGive": may, "origins": [{"id": "nascenca", "name": "Nasceu com ele", "description": "Desde o berço."}, {"id": "acidente", "name": "Um acidente", "description": "Foi de repente."}],
+		"powers": [power("a", "Asa"), power("b", "Brasa")] + extra, "has": has, "skipped": [], "types": [{"id": "movimento", "name": "Movimento", "color": "#6cc7ff"},
+			{"id": "ataque", "name": "Ataque", "color": "#ff8a4c"}, {"id": "outros", "name": "Outros", "color": "#c8c8c8"}]}
+
+
+func _gift(transport) -> Gift:
+	var gift := Gift.new()
+	gift.api = ApiClient.new(transport)
+	tree.root.add_child(gift)
+	return gift
+
+
+func test_a_power_is_given_with_its_origin_and_taken_back() -> void:
+	var transport := SlowTransport.new()
+	var has: Array = []
+	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog(has.duplicate())})
+	transport.on(GRANT, func(_p): has.append("b"); return {"status": 200, "body": {}})
+	transport.on(REVOKE, func(_p): has.clear(); return {"status": 200, "body": {}})
+	var gift := _gift(transport)
+	var told: Array = []
+	gift.changed.connect(func(id: int): told.append(id))
+	await gift.open(7, "Ana")
+	eq(gift.catalog.api.validate_shapes, true)
+	check(gift.catalog.pick("b", "acidente"), "o poder está na lista")
+	for part in ["Frase de Brasa.", "faz b", "12 de energia", "pedra azul", "Pacote A"]:
+		check(part in gift.catalog.details.text, "a prévia diz %s: %s" % [part, gift.catalog.details.text])
+	eq(gift.catalog.origin_text.text, "Foi de repente.")
+	eq(gift.catalog.action.text, "Dar a Ana")
+	await gift._send(gift.catalog.power(), gift.catalog.origin())
+	eq(transport.bodies[GRANT].back(), {"powerId": "b", "origin": "acidente"})
+	eq([told, gift.catalog._shown.map(func(p): return p.id)], [[7], ["a"]], "quem já tem não ganha de novo")
+	check("Ana agora tem" in gift.status.text, gift.status.text)
+
+	gift.show_side(true)
+	eq(gift.catalog._shown.map(func(p): return p.id), ["b"], "tirar mostra só o que ela tem")
+	check(not gift.catalog.origin_row.visible, "tirar não pede origem")
+	await gift._send(gift.catalog.power(), "")
+	eq(transport.bodies[REVOKE].back(), {"powerId": "b"})
+	check(gift.catalog._shown.is_empty() and not gift.catalog.action.visible, "não sobrou o que tirar")
+	gift.free()
+
+
+func test_the_reason_of_a_refusal_stays_on_screen() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
+	transport.on(GRANT, {"status": 409, "body": {"error": "o mundo está em pausa de admin"}})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	await gift._send(gift.catalog.power(), "nascenca")
+	eq(gift.status.text, "o mundo está em pausa de admin")
+	gift.free()
+
+
+func test_a_broken_power_of_a_pack_is_told_and_the_others_stay() -> void:
+	var transport := SlowTransport.new()
+	var body := catalog()
+	body.skipped = ["Meu pacote: 'x' aparece duas vezes; vale o primeiro", "Meu pacote: 'y': sem efeito"]
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": body})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	eq(gift.catalog.left_out.text, "Ficou de fora: Meu pacote: 'x' aparece duas vezes; vale o primeiro (e mais 1)")
+	check(gift.catalog.left_out.visible and gift.catalog._shown.size() == 2, "e os bons seguem na lista")
+	gift.free()
+
+
+## A resposta demora e quem joga já abriu outra pessoa: o poder vai para quem foi escolhido, e a janela da outra não fala dele.
+func test_changing_person_while_the_world_answers_never_gives_to_the_other() -> void:
+	for swap_before in [true, false]:
+		var transport := SlowTransport.new()
+		transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog(["b"])})
+		transport.on("GET /powers/catalog?npc=8", {"status": 200, "body": catalog(["a"])})
+		transport.on(GRANT, {"status": 200, "body": {}})
+		var gift := _gift(transport)
+		var told: Array = []
+		gift.changed.connect(func(id: int): told.append(id))
+		await gift.open(7, "Ana")
+		if swap_before:
+			gift.before = func() -> void:
+				await tree.process_frame
+				gift.open(8, "Bia", true)
+		gift._send(gift.catalog.power(), "acidente")
+		if not swap_before:
+			gift.open(8, "Bia", true)
+		for i in 8:
+			await tree.process_frame
+		eq([transport.bodies.get(GRANT, []).size(), transport.bodies.get(REVOKE, []).size()], [1, 0])
+		eq(told, [7])
+		eq([gift.npc_id, gift.taking, gift.catalog.has], [8, true, ["a"]], "a janela mostra a segunda pessoa")
+		check(not "Ana" in gift.status.text and not "Bia" in gift.status.text, gift.status.text)
+		gift.free()
+
+
+func test_a_visitor_reads_the_catalog_and_gives_nothing() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog([], false)})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	check(gift.catalog.action.disabled and gift.catalog.create_button.disabled, "nada a apertar")
+	check("só quem administra" in gift.status.text, gift.status.text)
+	gift.free()
+
+
+func test_a_new_power_is_kept_and_shows_up_in_the_catalog() -> void:
+	var transport := SlowTransport.new()
+	var extra: Array = []
+	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog([], true, extra)})
+	transport.on("GET /creator/templates", {"status": 200, "body": []})
+	transport.on("GET /authoring/extraordinary/primitives", {"status": 200, "body": {"primitives": [], "genetics": []}})
+	transport.on("POST /creator/check", {"status": 200, "body": {"error": null, "beds": 0, "workPosts": 0, "usePoints": 0}})
+	transport.on("POST /creator/templates", func(_p): extra.append(power("Sopro", "Sopro", "own")); return {"status": 200, "body": {}})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	await gift.catalog.open_editor()
+	check("a" in gift.catalog.editor.taken, "o editor recusa um nome que já existe")
+	await gift.catalog._keep([{"Id": "Sopro", "Source": "dom", "Effects": ["npc.health:+5"], "Mode": "Active", "Reliability": "Guaranteed"}])
+	eq(transport.bodies["POST /creator/templates"].back().kind, "power")
+	eq([gift.catalog.editor, gift.catalog.power().get("id")], [null, "Sopro"], "volta à lista já com ele à vista")
+	gift.free()
+
+
+func test_the_search_reads_names_and_effects() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	gift.catalog.search.text = "faz b"
+	gift.catalog.sync()
+	eq(gift.catalog._shown.map(func(p): return p.id), ["b"])
+	gift.catalog.search.text = "xyz"
+	gift.catalog.sync()
+	eq(gift.catalog.details.text, "Nenhum poder com essas palavras.")
+	gift.free()
+
+
+func test_the_character_only_carries_powers_that_were_chosen() -> void:
+	var suite = Designers.new()
+	suite.tree = tree
+	var transport = suite._transport()
+	transport.on("GET /powers/catalog", {"status": 200, "body": catalog()})
+	var creator = suite._creator(transport)
+	await creator.open()
+	var designer = creator.designer
+	check(not designer.spec().has("powers"), "sem escolher, a escolha é a de sempre")
+	for i in range(1, 5):
+		await designer.go_to(i)
+	await tree.process_frame
+	eq(designer.STEPS[designer.step], "Poderes")
+	check(designer.powers.pick("a", "acidente"), "o catálogo foi lido ao chegar na etapa")
+	designer.powers.press()
+	eq(designer.spec().powers, [{"id": "a", "origin": "acidente"}])
+	eq([designer.powers.action.text, designer.powers.list.get_item_text(1)], ["Chegar sem ele", "✓ Asa"])
+	eq([designer.powers.origin(), designer.powers.origin_pick.disabled], ["acidente", true], "a origem à vista é a escolhida")
+	await designer.go_to(5)
+	check("5 · Poderes: Asa." in designer._review.text, designer._review.text)
+	await designer.go_to(4)
+	designer.powers.pick("a")
+	designer.powers.press()
+	check(not designer.spec().has("powers"), "desfeito")
+	suite._free(creator)
+
+
+static func typed(id: String, name: String, type: String, find: Array) -> Dictionary:
+	var out := power(id, name)
+	out.merge({"type": type, "find": find}, true)
+	return out
+
+
+func test_the_list_is_grouped_by_type_and_everyday_words_find_the_power() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog([], true, [typed("p", "Passo", "movimento", ["correr"]), typed("v", "Pena", "movimento", ["voar", "céu"]),
+		typed("z", "Zelo", "coisa-nova", [])])})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	var shelf = gift.catalog
+	var texts: Array = range(shelf.list.item_count).map(func(i): return shelf.list.get_item_text(i))
+	eq(texts, ["Movimento", "Passo", "Pena", "Ataque", "Asa", "Brasa", "Outros", "Zelo"])
+	check(not shelf.list.is_item_selectable(0) and shelf.list.is_item_selectable(1), "o nome do grupo não se escolhe")
+	eq(shelf.power().id, "p", "começa no primeiro poder")
+	for pair in [["correr", ["p"]], ["VOAR", ["v"]], ["ceu", ["v"]], ["raio", ["a", "b"]]]:
+		shelf.search.text = pair[0]
+		shelf.sync()
+		eq(shelf._shown.map(func(p): return p.id), pair[1], pair[0])
+	shelf.search.text = ""
+	eq(range(shelf.type_pick.item_count).map(func(i): return shelf.type_pick.get_item_text(i)), ["Todos os tipos", "Movimento", "Ataque", "Outros"])
+	shelf.type_pick.select(2)
+	shelf.sync()
+	eq(shelf._shown.map(func(p): return p.id), ["a", "b"], "o filtro mostra um tipo só")
+	await shelf.load_list(7)
+	eq(shelf.type_shown(), "ataque", "ler de novo não troca o filtro")
+	gift.free()
+
+
+# --- só com o teclado, e com o controle ----------------------------------------------------
+
+func _key(code: Key, shift := false) -> void:
+	for down in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.physical_keycode = code
+		event.shift_pressed = shift
+		event.pressed = down
+		tree.root.push_input(event)
+	await tree.process_frame
+
+
+func _pad(button: JoyButton) -> void:
+	for down in [true, false]:
+		var event := InputEventJoypadButton.new()
+		event.button_index = button
+		event.pressed = down
+		event.pressure = 1.0 if down else 0.0
+		tree.root.push_input(event)
+	await tree.process_frame
+
+
+func _focus() -> Control:
+	return tree.root.gui_get_focus_owner()
+
+
+## Tab leva a tudo o que se aperta em `needed`, sem passar por nada de fora de `inside`.
+func _walk(inside: Control, needed: Array, what: String) -> void:
+	var seen: Array = []
+	for i in 80:
+		await _key(KEY_TAB)
+		await tree.process_frame # quem escapa é trazido de volta no fim do quadro
+		var at := _focus()
+		check(at != null and inside.is_ancestor_of(at), "%s: o foco saiu para %s" % [what, at])
+		if at == null:
+			return
+		seen.append(at)
+	for control in needed:
+		check(control in seen, "%s: Tab não chega a %s" % [what, control.text if "text" in control else control])
+
+
+func _by_hand(step: Callable, next: Callable, ok: Callable, code_name: String) -> void:
+	var transport := SlowTransport.new()
+	var has: Array = []
+	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog(has.duplicate())})
+	transport.on(GRANT, func(_p): has.append(transport.bodies[GRANT].back().powerId); return {"status": 200, "body": {}})
+	transport.on(REVOKE, func(_p): has.erase(transport.bodies[REVOKE].back().powerId); return {"status": 200, "body": {}})
+	var behind := Button.new() # um botão do jogo, atrás da janela
+	tree.root.add_child(behind)
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	var shelf = gift.catalog
+	eq(_focus(), shelf.list, "%s: começa na lista" % code_name)
+	await step.call()
+	eq(shelf.power().id, "b", "%s: a seta escolhe na lista" % code_name)
+	await ok.call()
+	eq(_focus(), shelf.origin_pick, "%s: confirmar vai à origem" % code_name)
+	await next.call()
+	eq(_focus(), shelf.action, "%s: e dali ao botão" % code_name)
+	await ok.call()
+	for i in 6:
+		await tree.process_frame
+	eq(has, ["b"], "%s: deu" % code_name)
+	eq(_focus(), shelf.list, "%s: o foco volta à lista, não fica num botão que já fala de outro poder" % code_name)
+	gift.show_side(true)
+	await ok.call()
+	eq(_focus(), shelf.action, "%s: tirar vai direto ao botão" % code_name)
+	await ok.call()
+	for i in 6:
+		await tree.process_frame
+	eq(has, [], "%s: tirou" % code_name)
+	check(_focus() != null and gift.is_ancestor_of(_focus()), "%s: sem nada a tirar, o foco continua na janela" % code_name)
+	gift.free()
+	behind.free()
+
+
+func test_giving_and_taking_only_with_the_keyboard() -> void:
+	await _by_hand(_key.bind(KEY_DOWN), _key.bind(KEY_TAB), _key.bind(KEY_ENTER), "teclado")
+
+
+func test_giving_and_taking_only_with_the_gamepad_buttons() -> void:
+	await _by_hand(_pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_A), "controle")
+	check(not _pad_event(JOY_BUTTON_A).is_action("ui_accept"), "fechada a janela, o botão volta a ser só do jogo")
+
+
+func test_b_closes_the_window() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	await _pad(JOY_BUTTON_B)
+	check(not gift.is_open, "B fecha")
+	gift.free()
+
+
+func _pad_event(button: JoyButton) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button
+	event.pressed = true
+	return event
+
+
+func test_every_control_of_the_window_is_reached_and_the_focus_never_leaves_it() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog(["b"], true, [typed("p", "Passo", "movimento", ["correr"])])})
+	var behind := Button.new()
+	tree.root.add_child(behind)
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	var shelf = gift.catalog
+	await _walk(gift, gift.tabs + [gift._close_button, shelf.search, shelf.type_pick, shelf.list, shelf.create_button, shelf.origin_pick, shelf.action], "dar")
+	shelf.list.grab_focus()
+	for i in 2: # do primeiro poder para cima; no controle não há Tab
+		await _pad(JOY_BUTTON_DPAD_UP)
+	eq(_focus(), shelf.search, "a seta sai da lista pela ponta de cima")
+	shelf.list.grab_focus()
+	for i in 2: # os dois que ela não tem
+		await _pad(JOY_BUTTON_DPAD_DOWN)
+	eq(_focus(), shelf.create_button, "e pela de baixo")
+	gift.tabs[1].grab_focus()
+	await _key(KEY_ENTER)
+	check(gift.taking, "a aba se troca pelo teclado")
+	await _walk(gift, gift.tabs + [shelf.list, shelf.action], "tirar")
+	await _key(KEY_ESCAPE)
+	check(not gift.is_open, "Esc fecha")
+	gift.free()
+	behind.free()
+
+
+func test_the_editor_of_a_new_power_keeps_the_focus_too() -> void:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog?npc=7", {"status": 200, "body": catalog()})
+	transport.on("GET /creator/templates", {"status": 200, "body": []})
+	transport.on("GET /authoring/extraordinary/primitives", {"status": 200, "body": {"primitives": [], "genetics": []}})
+	transport.on("POST /creator/check", {"status": 200, "body": {"error": null, "beds": 0, "workPosts": 0, "usePoints": 0}})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	gift.catalog.create_button.grab_focus()
+	await _key(KEY_ENTER)
+	for i in 8:
+		await tree.process_frame
+	var editor = gift.catalog.editor
+	check(editor != null, "Enter abre o editor")
+	await _walk(editor, [editor.list, editor.done_button], "editor")
+	var pick: OptionButton = editor.form.find_children("*", "OptionButton", true, false)[0]
+	pick.grab_focus()
+	pick.item_selected.emit(1)
+	check(_focus() is OptionButton and editor.is_ancestor_of(_focus()), "quem troca uma escolha continua nela")
+	await _key(KEY_ESCAPE)
+	eq([gift.catalog.editor, gift.is_open], [null, true], "Esc fecha só o editor")
+	eq(_focus(), gift.catalog.create_button, "e volta ao botão que o abriu")
+	gift.free()
+
+
+func test_the_step_of_the_creator_only_with_the_keyboard() -> void:
+	var suite = Designers.new()
+	suite.tree = tree
+	var transport = suite._transport()
+	transport.on("GET /powers/catalog", {"status": 200, "body": catalog()})
+	var creator = suite._creator(transport)
+	await creator.open()
+	var designer = creator.designer
+	for i in range(1, 5):
+		await designer.go_to(i)
+	await tree.process_frame
+	var shelf = designer.powers
+	await _walk(creator, [shelf.search, shelf.list, shelf.create_button, shelf.origin_pick, shelf.action], "criador")
+	shelf.list.grab_focus()
+	await _key(KEY_ENTER)
+	eq(_focus(), shelf.origin_pick, "Enter vai à origem")
+	await _key(KEY_TAB)
+	await _key(KEY_ENTER)
+	eq(designer.spec().get("powers", []).map(func(p): return p.id), ["a"], "e escolhe")
+	eq(_focus(), shelf.action, "o botão agora desfaz o mesmo poder")
+	await _key(KEY_ENTER)
+	check(not designer.spec().has("powers"), "desfeito pelo teclado")
+	suite._free(creator)

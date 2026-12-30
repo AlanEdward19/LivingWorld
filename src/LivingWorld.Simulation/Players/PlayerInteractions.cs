@@ -74,7 +74,8 @@ public static partial class PlayerInteractions
     {
         var offers = new List<InteractionOffer>();
         var at = PlayerGround.PoseOf(world, npc);
-        var inside = PlayerGround.At(world, at)?.Building.Id;
+        bool aloft = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc);
+        var inside = aloft ? null : PlayerGround.At(world, at)?.Building.Id; // #1368: por cima do prédio, não dentro
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
 
         int floor = PlayerGround.FloorOf(npc);
@@ -134,7 +135,7 @@ public static partial class PlayerInteractions
             if (other.CurrentAction != ActionType.Travel && other.Interior is null && Chebyshev(other.CurrentLocation, at) > approachCells) continue;
             var pose = PlayerGround.PoseOf(world, other);
             if (Chebyshev(pose, at) > approachCells || !PlayerGround.SameLevel(npc, other)) continue;
-            bool adjacent = Chebyshev(pose, at) <= 1;
+            bool adjacent = Chebyshev(pose, at) <= 1 && HandReach.Touches(world, npc, other);
             if (!adjacent && (socialCatalog is null || !SocialInteractions.InSight(world, socialCatalog, npc, other))) continue; // longe: só o menu social, e com linha de visão
             var verbs = new List<string>();
             if (adjacent)
@@ -166,6 +167,7 @@ public static partial class PlayerInteractions
             offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
+        if (aloft) offers = HandReach.FromTheAir(world, npc, offers); // #1368
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
@@ -213,6 +215,7 @@ public static partial class PlayerInteractions
         if (kind == "person" && verb == "call") return CallOver(world, ctx, npc, id); // #268: chamar quem está num móvel
         string lookup = verb.StartsWith("queue:", StringComparison.Ordinal) ? "use:" + verb[6..] : verb; // #255: pôr na fila vale para o que a roda oferece como uso
         var offer = Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Id == id && o.Verbs.Contains(lookup));
+        if (offer is null && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc)) return Fail($"{PlayerCommands.Conflict} interact: não se alcança do ar: pouse antes"); // #1368
         if (offer is null) return Fail($"{PlayerCommands.Conflict} interact: {kind} {id} {verb} fora do alcance ou indisponível agora");
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         return (kind, verb) switch

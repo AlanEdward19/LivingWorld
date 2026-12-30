@@ -267,7 +267,7 @@ public static class PlayerCommands
         if (world.FindNpc(targetId) is not { IsAlive: true } target || target.Id == npc.Id)
             return Result<StrikeResult>.Fail($"{NotFound} alvo ausente ou morto");
         // AD-197c: no passo fino o alcance é o da pose de agora (quem passa pela rua no meio da viagem está ao alcance)
-        if (!world.Players.CombatOn && LivingWorld.Simulation.Behavior.Decision.TravelPose.Reach(world, npc, target) > 1)
+        if (!world.Players.CombatOn && (LivingWorld.Simulation.Behavior.Decision.TravelPose.Reach(world, npc, target) > 1 || !HandReach.Touches(world, npc, target)))
             return Result<StrikeResult>.Fail("strike: alvo fora do alcance");
         if (!world.CrimeOn) return Result<StrikeResult>.Fail("strike: violência desligada no cenário");
         if (PlayerCombat.StrikeRefusal(world, npc, target) is { } tooFar) return Result<StrikeResult>.Fail(tooFar); // #234: metros e recarga

@@ -1,8 +1,10 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -23,8 +25,10 @@ namespace LivingWorld.Simulation.Players;
 /// AD-197t: <see cref="Character"/> é montar a pessoa no criador (<see cref="PlayerCommandRecord.Spec"/>: tudo o que o jogador escolheu).
 /// ADR-0073: <see cref="UsePower"/> usa um poder (<see cref="PlayerCommandRecord.PowerId"/>, com alvo ou célula), <see cref="Charge"/> começa ou para de
 /// carregar energia (<see cref="PlayerCommandRecord.Verb"/>) e <see cref="Form"/> troca de forma (<see cref="PlayerCommandRecord.Interaction"/>; nula volta ao corpo).
+/// #1368: <see cref="GivePower"/> e <see cref="TakePower"/> são de quem conduz o mundo, não do corpo: a pessoa em <see cref="PlayerCommandRecord.NpcId"/>, a origem em
+/// <see cref="PlayerCommandRecord.Origin"/> e o que o mundo recebeu em <see cref="PlayerCommandRecord.Parcel"/>.
 /// #220: <see cref="Grow"/> é a criança pequena crescer com o tempo acelerado até <see cref="PlayerCommandRecord.UntilMs"/>.
-public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form }
+public enum PlayerCommandKind { Incarnate, Act, Logout, Move, Strike, Persuade, TickDelta, Advance, Sleep, Accelerate, Wake, Interact, Walk, Sample, Create, Character, Jump, Dodge, Block, Interrupt, Switch, Speed, Go, Release, Grow, UsePower, Charge, Form, GivePower, TakePower }
 
 
 /// <summary>Um comando de jogador, no instante do mundo em que foi aplicado (antes do tick seguinte rodar), em milissegundos
@@ -40,7 +44,9 @@ public sealed record PlayerCommandRecord(
     bool Refused = false, string? Reason = null, int? DeltaMs = null, long? Ticks = null, long? UntilMs = null,
     string? Interaction = null, string? Verb = null, int? ResourceId = null, long? Quantity = null,
     Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
-    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null);
+    CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -408,6 +414,24 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         return result;
     }
 
+    /// <summary>#1368: quem conduz o mundo dá um poder a alguém. O registro leva o recorte: o replay não depende dos arquivos de pacote.</summary>
+    public Result<ExtraordinaryCarrierState> GivePower(WorldState world, string requestedBy, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel)
+    {
+        var result = PowerGifts.Give(world, Context(world), npcId, powerId, origin, parcel);
+        if (result.IsSuccess)
+            Record(world, requestedBy, PlayerCommandKind.GivePower, npcId.Value,
+                new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.GivePower, PowerId: powerId, Origin: origin, Parcel: parcel));
+        return result;
+    }
+
+    public Result<ExtraordinaryCarrierState?> TakePower(WorldState world, string requestedBy, NpcId npcId, string powerId)
+    {
+        var result = PowerGifts.Take(world, Context(world), npcId, powerId);
+        if (result.IsSuccess)
+            Record(world, requestedBy, PlayerCommandKind.TakePower, npcId.Value, new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.TakePower, PowerId: powerId));
+        return result;
+    }
+
     /// <summary>Troca a duração do tick do mundo a partir de agora (ADR-0050): Δ em ms, que divide a hora. Quem pede é o hospedeiro
     /// (admin; na AD-197c, a troca de modo com jogador presente); vai para o registro para o replay reproduzir a mesma sequência de Δ.</summary>
     public Result<Unit> SetTickDelta(WorldState world, string requestedBy, int deltaMs)
@@ -457,6 +481,8 @@ public static class PlayerReplay
                 PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM).IsSuccess, // ADR-0073
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
+                PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel).IsSuccess, // #1368
+                PlayerCommandKind.TakePower => service.TakePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220
                 PlayerCommandKind.Speed => true, // #260: estado do hospedeiro; o que muda o mundo é o Δ, que vai no registro de Δ

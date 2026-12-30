@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Behavior.Needs;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Invention;
@@ -211,7 +212,8 @@ public static partial class Crossing
     {
         if (world.Extraordinary is not { Enabled: true } laws) return null;
         return new CapsulePowers(PowerArtifacts.Pack(world, id), [.. laws.Descriptors.Select(d => d.Id)], [.. (laws.Origins?.Artifacts ?? []).Select(a => a.Id)],
-            laws.Origins is null ? null : [.. (world.PowerOrigins?.Doses ?? []).Where(d => d.NpcId == id.Value).Select(d => d with { })], PowerPractices.Find(world, id));
+            laws.Origins is null ? null : [.. (world.PowerOrigins?.Doses ?? []).Where(d => d.NpcId == id.Value).Select(d => d with { })], PowerPractices.Find(world, id),
+            world.CarrierOf(id)?.Gifts is { Count: > 0 } gifts ? PowerParcel.Pack(world, gifts) : null);
     }
 
     /// <summary>O poder vai com o corpo, no ponto em que estava, quando as leis daqui o conhecem (o descritor existe no cenário); o que um objeto
@@ -219,8 +221,10 @@ public static partial class Crossing
     /// conheciam o esperou aqui.</summary>
     private static void Powers(WorldState world, TickContext ctx, TravelerCapsule capsule, Npc body, Npc? own, List<LeftBehind> lost)
     {
+        if (capsule.Powers?.Gifts is { } brought) PowerParcel.Bring(world, brought); // #1368: o poder dado é da pessoa, não das leis de onde ela veio
         if (!world.Extraordinary.Enabled)
         {
+            Lost([]);
             PowerWeakness.Release(body, capsule.Carrier); // #1155
             Pocket(world, capsule, false, lost);
             return;
@@ -233,6 +237,10 @@ public static partial class Crossing
         var home = own is null ? null : world.CarrierOf(own.Id);
         var powers = (capsule.Carrier?.PowerIds ?? []).Where(id => world.Extraordinary.Descriptors.Any(d => d.Id == id))
             .Union(waited, StringComparer.Ordinal).Union((home?.PowerIds ?? []).Except(capsule.Powers?.KnownPowers ?? [], StringComparer.Ordinal), StringComparer.Ordinal).ToList();
+        List<string>? gifts = (capsule.Carrier?.Gifts ?? home?.Gifts) is null ? null
+            : [.. (capsule.Carrier?.Gifts ?? []).Union(home?.Gifts ?? [], StringComparer.Ordinal).Where(id => powers.Contains(id, StringComparer.Ordinal))];
+        if (gifts is not null) powers = PowerCompany.Whole(world, powers, gifts);
+        Lost(powers.Except(left, StringComparer.Ordinal));
         if (powers.Count == 0)
         {
             PowerWeakness.Release(body, capsule.Carrier); // #1155
@@ -258,8 +266,12 @@ public static partial class Crossing
             ImpersonatingId = null,
             LuckCurseAmount = 0,
             LuckCurseUntilTick = 0,
+            Gifts = gifts,
         }), capsule.Carrier is null ? waitedMs : away);
         foreach (string power in left) ExtraordinaryStateSystem.Lose(world, ctx, body, power, "artifact:ficou"); // o objeto não existe aqui
+
+        void Lost(IEnumerable<string> kept) => lost.AddRange((capsule.Carrier?.PowerIds ?? []).Where(id => !PowerCatalogData.Embedded.ComesAlong(id)).Except(kept, StringComparer.Ordinal)
+            .Select(id => new LeftBehind(LeftBehind.Power, 0, PowerCatalog.NameOf(id))));
     }
 
     /// <summary>O que o viajante guardava fora do mundo, nos recursos daqui; sem poder que o guarde (<paramref name="holds"/>) ou sem par, fica para trás.</summary>

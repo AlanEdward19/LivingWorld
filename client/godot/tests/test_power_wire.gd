@@ -141,6 +141,34 @@ func test_a_new_picture_of_the_city_starts_and_ends_the_power() -> void:
 		app.free()
 
 
+## #1368: a pessoa criada (ou que ganhou) um poder que o mundo não tinha usa-o: o efeito dele é lido na hora e toca; o que nem o servidor conhece
+## é pedido uma vez só.
+func test_a_power_that_came_later_brings_its_looks() -> void:
+	for before in [null, {"effects": [{"id": "outro", "kind": "aura", "colors": ["ffffff"]}], "forms": []}]:
+		var app := await _app(before)
+		var transport = app.api.transport
+		var node := NpcActor.new()
+		app.world_view.add_child(node)
+		node.setup(7, Vector2i(1, 1), 5, app.labels)
+		app.world_view.npc_nodes[7] = node
+		_person(app, transport, 7, ["p-feixe"])
+		var sample: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(SAMPLE))
+		var beam: String = sample.effects.filter(func(e): return e.kind == "beam")[0].id
+		transport.on("GET /extraordinary/presentation", {"status": 200, "body": sample})
+		var asked: int = transport.count_calls("GET /extraordinary/presentation")
+		for effect in [beam, beam, "ninguem-conhece", "ninguem-conhece"]:
+			var power := {"manifested": true, "charge": 0, "energy": 5, "energyMax": 10, "casts": [{"effectId": effect, "startMs": 0, "durationMs": 0}]}
+			app.store._observe(app.store.npcs[7], {"id": 7, "power": power}, app.store.npcs[7].duplicate(true))
+			app.world_view.npcs.apply_observable(7)
+			for i in 3:
+				await tree.process_frame
+			if effect == beam:
+				check(app.power_layer != null and app.power_layer.catalog.effects.has(beam), "o efeito chegou à tela")
+				check(app.power_layer != null and not app.world_view.npcs.powers._people.get(7, {"casts": {}}).casts.is_empty(), "e toca no corpo de quem usou")
+		eq(transport.count_calls("GET /extraordinary/presentation") - asked, 2, "um pedido por nome desconhecido")
+		app.free()
+
+
 ## Uma pessoa conduzível: na loja e com a ficha que o servidor responde.
 func _person(app: Node, transport: Object, id: int, powers: Array) -> void:
 	var sheet: Dictionary = Fx.npc_inspect([]).duplicate(true)

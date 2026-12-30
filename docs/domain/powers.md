@@ -92,7 +92,7 @@ pode reportar "3 portadores conhecidos" sem que nenhum tenha nome.
 - [npc.md](npc.md) — atributos e habilidades que a capacidade consulta
 - [society.md](society.md) — cultura decidindo a reação ao extraordinário
 - [powers-realtime.md](powers-realtime.md) — formas, energia, voo, combate, conduta do NPC e origem por dado
-- [powers-genetics.md](powers-genetics.md) — como o poder passa de pais a filhos (genótipo, Mendel, penetrância, custo)
+- [powers-genetics.md](powers-genetics.md) — como passa de pais a filhos · [power-catalog.md](power-catalog.md) — dar um poder a qualquer pessoa
 - [afterlife.md](afterlife.md) — não envelhecer, voltar da morte, renascer e assombrar
 - [genetics-and-family.md](genetics-and-family.md) — predisposição, nunca habilidade pronta
 - [divinity-and-belief.md](divinity-and-belief.md) — potência acoplada a crença

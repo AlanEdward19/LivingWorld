@@ -145,7 +145,7 @@ public static class PowerEnergy
     private static long? SunMilli(WorldState world, ExtraordinaryCarrierState carrier, PowerEnergyDescriptor energy) =>
         energy.Sun?.Store is { } store ? PowerSun.StoredMilli(world, carrier, store) : carrier.Runtime?.SunMilli;
 
-    private static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled)
+    internal static ExtraordinaryCarrierState Rated(WorldState world, Npc npc, ExtraordinaryCarrierState settled)
     {
         if (settled.Runtime is null || DescriptorOf(world, settled) is not { } energy) return settled;
         var runtime = settled.Runtime with { };
@@ -158,6 +158,12 @@ public static class PowerEnergy
     {
         if (before.Runtime?.EnergyMilli is null || before.PowerIds.SequenceEqual(after.PowerIds, StringComparer.Ordinal)) return after;
         var runtime = Settled(world, before);
+        if (after.Gifts is not null) // #1368: o que vem junto chega e sai um de cada vez, e no meio pode não haver reserva, ou só uma menor: a energia que havia espera a próxima
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            if (before.Runtime.EnergyAtMs == now || DescriptorOf(world, before) is null) runtime = runtime with { EnergyMilli = before.Runtime.EnergyMilli, EnergyAtMs = now };
+            return Rated(world, npc, after with { Runtime = runtime }); // quem lê nunca passa da reserva
+        }
         return Rated(world, npc, after with { Runtime = runtime with { EnergyMilli = Math.Min(runtime.EnergyMilli ?? 0, MaxMilli(world, after)) } });
     }
 

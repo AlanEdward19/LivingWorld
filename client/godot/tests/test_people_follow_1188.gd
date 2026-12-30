@@ -419,6 +419,69 @@ func test_who_flies_goes_up_whole() -> void:
 	actor.free()
 
 
+## #1368: a câmera descarta quem está fora da caixa da malha; ela sobe com quem voa e volta com quem pousa.
+func test_who_flies_stays_in_view() -> void:
+	var actor := _actor()
+	var body = PowerBody.new(actor)
+	actor.power = body
+	var node: MeshInstance3D = actor.skin.fig.mesh_node
+	var rest := node.custom_aabb
+	for step in [["", 0.0], ["hover", 0.5], ["hover", 30.0], ["fly", 30.0], ["fly", 4.0], ["land", 0.0]]:
+		body.lift = step[1]
+		body.strike_pose(step[0])
+		for i in 90:
+			actor.advance(1.0 / 60.0)
+			var r: Rig = actor.skin.fig.rig
+			for bone in [Rig.HEAD, Rig.PELVIS, Rig.HAND_L, Rig.HAND_R, Rig.FOOT_L, Rig.FOOT_R]:
+				if not node.custom_aabb.has_point(r.at[bone]):
+					failures.append("%s a %.1f: o osso %d em %s fora da caixa %s" % [step[0], step[1], bone, r.at[bone], node.custom_aabb])
+					actor.free()
+					return
+	eq(node.custom_aabb, rest, "no chão, a caixa de sempre")
+	actor.free()
+
+
+## #1368: avançar no ar é andar para o motor, e a passada punha a bacia à altura das pernas sobre o chão: quem voava em frente era desenhado na rua,
+## lá embaixo, e sumia da vista. O mesmo para quem anda num telhado.
+func test_who_moves_up_there_is_drawn_up_there() -> void:
+	var actor := _actor()
+	var body = PowerBody.new(actor)
+	actor.power = body
+	body.lift = 10.0
+	for pose in ["fly", "hover", "glide", ""]:
+		body.strike_pose(pose)
+		for i in 60:
+			actor.advance(1.0 / 60.0)
+		var still: float = actor.skin.fig.rig.at[Rig.HEAD].y
+		actor._rig.gait = 1.0
+		actor.skin._posed = -1000
+		actor.skin.follow()
+		var moving: float = actor.skin.fig.rig.at[Rig.HEAD].y
+		check(still > 10.0 and absf(moving - still) < 0.35, "'%s': a cabeça a %.2f parado e a %.2f avançando" % [pose, still, moving])
+	actor.free()
+
+
+## #1368: o tamanho na tela é o de onde a pessoa é desenhada: pairando perto da câmera tem a malha de perto, e não vira um ponto na distância.
+func test_who_hovers_near_the_camera_has_the_near_mesh() -> void:
+	var cam := _camera(Vector3(0, 200.5, 1.5))
+	cam.look_at(Vector3(0, 200.5, 0))
+	var actor := _actor()
+	actor.power = PowerBody.new(actor)
+	actor.power.lift = 200.0 / actor.scale.y
+	actor.skin.refit(1, true)
+	actor.skin.pinned = false
+	actor.skin.check()
+	check(actor.skin.fig != null, "não perde o corpo")
+	for i in 200: # a malha de perto é montada fora do quadro, quando chega a vez
+		if actor.skin.level == 0 and actor.skin._job < 0:
+			break
+		await tree.process_frame
+		actor.skin.check()
+	eq(actor.skin.level, 0, "e tem a malha de perto")
+	actor.free()
+	cam.free()
+
+
 ## O véu do pulo do tempo apanha também o corpo que ficou pronto depois da lista de peças.
 func test_the_veil_fades_a_body_that_came_late() -> void:
 	var actor := _actor()

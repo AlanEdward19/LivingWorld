@@ -10,12 +10,16 @@ namespace LivingWorld.Api.Players;
 /// prévia validada pelo motor (só lê, nada vai ao registro) e a pessoa como o motor a tem.</summary>
 public sealed partial class PlayerCommandGateway
 {
+    /// <summary>#1368: de onde saem os poderes que a pessoa nova pode trazer; nulo só em teste sem servidor.</summary>
+    public Authoring.PowerCatalogService? Catalog { get; set; }
+
     /// <summary>Prévia: a pessoa que a escolha daria, validada e com o que ficou em branco sorteado pela mesma chave. Não registra.</summary>
     public PlayerReply Preview(string playerId, CharacterSpec spec)
     {
         lock (library.Gate)
         {
             var world = host.Current;
+            if (Catalog is { } catalog) spec = catalog.Fill(world, spec); // #1368
             return Map(CharacterBuilder.Resolve(world, playerId, spec),
                 r => new { character = CharacterView(world, r.Npc, r.Role, r.Money, r.Anchor, r.Ancestors, r.Nurse) });
         }

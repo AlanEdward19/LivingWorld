@@ -783,8 +783,22 @@ func _power_command(command: String, route: String, player_id: String, body: Dic
 	return _checked("/players/powers/" + route, await _player_command(sent, "POST", "/players/%s/powers/%s" % [player_id.uri_encode(), route], body), "")
 
 
-func grant_power(npc_id: int, power_id: String) -> Dictionary:
-	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, {"powerId": power_id})
+## #1368: todo poder que se pode dar neste mundo (dele, dos pacotes e os do jogador), as origens e, com `npc_id`, o que essa pessoa já tem (`has`).
+func powers_to_give(npc_id: int = -1) -> Dictionary:
+	return await _fetch("/powers/catalog" + ("?npc=%d" % npc_id if npc_id >= 0 else ""), "power-catalog")
+
+
+## `origin` = um id das origens do catálogo; sem ela é o comando antigo, só com poder que o mundo já tem.
+func grant_power(npc_id: int, power_id: String, origin: String = "") -> Dictionary:
+	var body := {"powerId": power_id}
+	if origin != "":
+		body["origin"] = origin
+	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/grant" % npc_id, body)
+	return {"ok": response.status == 200, "status": response.status, "body": response.body}
+
+
+func revoke_power(npc_id: int, power_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("POST", "/authoring/npcs/%d/extraordinary/revoke" % npc_id, {"powerId": power_id})
 	return {"ok": response.status == 200, "status": response.status, "body": response.body}
 
 

@@ -163,6 +163,7 @@ public static class OpenHouses
     /// <summary>As casas abertas em cuja porta <paramref name="npc"/> está, com alguém que o receba.</summary>
     internal static IEnumerable<(Building Building, Household Home)> AtDoor(WorldState world, Npc npc)
     {
+        if (Extraordinary.Realtime.PowerMobility.Aloft(world, npc)) yield break; // #1368: por cima da porta não se bate nela
         foreach (var building in Of(world))
             if (building.Open!.Household != npc.Household?.Value && world.FindHousehold(new HouseholdId(building.Open.Household)) is { } home
                 && home.Location == npc.CurrentLocation && MayServe(world, home) && Host(world, home) is not null) yield return (building, home);

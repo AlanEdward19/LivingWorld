@@ -57,6 +57,34 @@ static func draw(on: CanvasItem, kind: String, at: Vector2, r: float, colors: Ar
 			on.draw_arc(at, r, 0.3, TAU - 0.4, 28, a, 4.0, true)
 			on.draw_arc(at, r * 0.62, 1.8, TAU + 0.9, 24, b, 3.0, true)
 			on.draw_circle(at, r * 0.26, core)
+		"wing":
+			for k in 3:
+				var tip := at + Vector2(r * (1.15 - 0.3 * k), r * (-0.9 + 0.6 * k))
+				on.draw_line(at + Vector2(-r * 0.9, r * 0.75), tip, [a, b, a][k], 4.0, true)
+			on.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.9, r * 0.75), at + Vector2(-r * 0.35, -r * 0.55), at + Vector2(r * 1.15, -r * 0.9)]), core, 2.5, true)
+		"leap":
+			on.draw_arc(at + Vector2(0, r * 0.6), r * 0.95, PI, TAU - 0.35, 20, a, 3.0, true)
+			on.draw_line(at + Vector2(-r, r * 0.8), at + Vector2(r, r * 0.8), b, 2.5, true)
+			on.draw_circle(at + Vector2(r * 0.8, r * 0.05), r * 0.3, core)
+		"grab":
+			on.draw_circle(at, r * 0.36, core)
+			for k in 4:
+				var side := Vector2.from_angle(PI * 0.25 + PI * 0.5 * k)
+				on.draw_line(at + side * r * 1.2, at + side * r * 0.5, a, 3.0, true)
+			on.draw_arc(at, r * 0.8, 0, TAU, 24, b, 2.5, true)
+		"heal":
+			on.draw_circle(at, r, Color(a, alpha * 0.3))
+			on.draw_line(at + Vector2(0, -r * 0.8), at + Vector2(0, r * 0.8), a, 5.0, true)
+			on.draw_line(at + Vector2(-r * 0.8, 0), at + Vector2(r * 0.8, 0), a, 5.0, true)
+		"clock":
+			on.draw_arc(at, r, 0, TAU, 28, a, 3.0, true)
+			on.draw_line(at, at + Vector2(0, -r * 0.7), core, 2.5, true)
+			on.draw_line(at, at + Vector2(r * 0.5, r * 0.2), core, 2.5, true)
+		"strength":
+			on.draw_line(at + Vector2(-r * 0.7, 0), at + Vector2(r * 0.7, 0), core, 3.0, true)
+			for side in [-1.0, 1.0]:
+				on.draw_line(at + Vector2(side * r * 0.6, -r * 0.75), at + Vector2(side * r * 0.6, r * 0.75), a, 4.5, true)
+				on.draw_line(at + Vector2(side * r, -r * 0.45), at + Vector2(side * r, r * 0.45), b, 3.5, true)
 		_: # aura, ou poder sem efeito declarado
 			on.draw_colored_polygon(_flame(at, r * 1.1), a)
 			on.draw_circle(at + Vector2(0, r * 0.35), r * 0.36, core)
