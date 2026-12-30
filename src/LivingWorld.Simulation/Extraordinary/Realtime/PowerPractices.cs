@@ -12,10 +12,11 @@ internal static class PowerPractices
     internal static void Keep(WorldState world, NpcId id, ExtraordinaryCarrierState carrier)
     {
         var runtime = PowerEnergy.Settled(world, carrier);
-        // #1368: tirar e dar de novo não enche a reserva
-        long? spent = (carrier.Gifts is not null || carrier.PowerIds.Any(PowerCatalogData.Embedded.ComesAlong)) && runtime.EnergyMilli is { } energy
+        // #1368: tirar e dar de novo não enche a reserva nem o fôlego
+        bool gifted = carrier.Gifts is not null || carrier.PowerIds.Any(PowerCatalogData.Embedded.ComesAlong);
+        long? spent = gifted && runtime.EnergyMilli is { } energy
             && (PowerEnergy.DescriptorOf(world, carrier) is null || energy < PowerEnergy.MaxMilli(world, carrier)) ? runtime.EnergyMilli : null;
-        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent));
+        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null));
     }
 
     /// <summary>Junta <paramref name="learned"/> ao que a pessoa já guardava.</summary>
@@ -35,6 +36,7 @@ internal static class PowerPractices
         var runtime = carrier.Runtime ?? new PowerRuntime();
         var all = Merge(kept, new PowerPractice(kept.NpcId, runtime.MasteryMilli, runtime.LearnedForms))!;
         runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms };
+        if (runtime.BreathMilli is null && kept.BreathMilli is { } breath) runtime = runtime with { BreathMilli = breath, BreathAtMs = world.CurrentDate.TotalMilliseconds };
         return carrier with { Runtime = runtime.EnergyMilli is null && kept.EnergyMilli is { } left ? runtime with { EnergyMilli = left, EnergyAtMs = world.CurrentDate.TotalMilliseconds } : runtime };
     }
 
@@ -55,6 +57,7 @@ internal static class PowerPractices
         var forms = (a?.Forms ?? []).Union(b.Forms ?? [], StringComparer.Ordinal).OrderBy(f => f, StringComparer.Ordinal).ToList();
         int mastery = Math.Max(a?.MasteryMilli ?? 0, b.MasteryMilli);
         long? energy = b.EnergyMilli ?? a?.EnergyMilli;
-        return mastery == 0 && forms.Count == 0 && energy is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy);
+        long? breath = b.BreathMilli ?? a?.BreathMilli;
+        return mastery == 0 && forms.Count == 0 && energy is null && breath is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath);
     }
 }

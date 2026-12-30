@@ -99,6 +99,43 @@ public class GiftedRunner1361Tests
         }
     }
 
+    /// <summary>Tirar a corrida e dá-la de novo não enche o fôlego: o que faltava continua a faltar, também num mundo gravado no meio.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Taking_the_run_and_giving_it_back_does_not_fill_the_breath(bool withBeam, bool reopen)
+    {
+        var (v, who) = Gifted(false, withBeam ? [Speed, Beam] : [Speed]);
+        Hold(v, who, 1500, 100);
+        Assert.True(v.Service.Walk(v.World, "p", 0, 0).IsSuccess);
+        double left = PowerBreath.Share(v.World, who)!.Value;
+        Assert.InRange(left, 0, 0.95);
+        foreach (string power in withBeam ? new[] { Speed, Beam } : [Speed]) Assert.True(v.Service.TakePower(v.World, "local", who.Id, power).IsSuccess);
+        Assert.Null(v.World.CarrierOf(who.Id));
+        if (reopen)
+        {
+            var again = new GiftVillage(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(v.World)));
+            Assert.Equal(WorldSnapshot.CanonicalHash(v.World), WorldSnapshot.CanonicalHash(again.World));
+            (v, who) = (again, again.World.FindNpc(who.Id)!);
+        }
+        Assert.True(v.Give(Speed, to: who).IsSuccess);
+        Assert.Equal(left, PowerBreath.Share(v.World, who)!.Value, 2);
+        Assert.Null(v.World.PowerOrigins?.Practice);
+        for (int i = 0; i < 100; i++) v.Clock.Tick(v.World, 50);
+        Assert.True(PowerBreath.Share(v.World, who) > left + 0.02); // e volta a encher daqui
+    }
+
+    /// <summary>Quem nunca se cansou não deixa nada guardado.</summary>
+    [Fact]
+    public void Taking_a_run_never_used_leaves_nothing_behind()
+    {
+        var v = new GiftVillage();
+        Assert.True(v.Give(Speed).IsSuccess);
+        Assert.True(v.Service.TakePower(v.World, "local", v.Hero.Id, Speed).IsSuccess);
+        Assert.Null(v.World.PowerOrigins?.Practice);
+    }
+
     private static JsonObject Made(string effect, string extra = "") =>
         PowerParcel.Of(JsonNode.Parse($$"""{"Id":"meu-passo","Source":"x","Effects":["{{effect}}"],"Mode":"Passive","Reliability":"Guaranteed"{{extra}}}""")!.AsObject());
 

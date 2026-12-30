@@ -76,6 +76,18 @@ public static class PowerBreath
         if (has != had || carrier.Runtime.BreathAtMs != now) world.UpsertExtraordinaryCarrier(carrier with { Runtime = carrier.Runtime with { BreathMilli = has, BreathAtMs = now } });
     }
 
+    /// <summary>O estado com o fôlego acertado até agora; nada muda no mundo.</summary>
+    internal static PowerRuntime Settled(WorldState world, ExtraordinaryCarrierState carrier, PowerRuntime runtime)
+    {
+        if (runtime.BreathMilli is null || Of(world, carrier) is not { } breath || world.FindNpc(carrier.CarrierId) is not { } npc) return runtime;
+        long now = world.CurrentDate.TotalMilliseconds;
+        return runtime with { BreathMilli = (long)Math.Round(Milli(world, npc, carrier, breath, now, null)), BreathAtMs = now };
+    }
+
+    /// <summary>O fôlego que resta a quem vai deixar de ser portador; nulo = cheio.</summary>
+    internal static long? Spent(WorldState world, ExtraordinaryCarrierState carrier) =>
+        Settled(world, carrier, carrier.Runtime ?? new PowerRuntime()).BreathMilli is { } left && (Of(world, carrier) is not { } breath || left < breath.Max * 1000) ? left : null;
+
     /// <summary>O fôlego de agora paga correr assim por este tempo, sem chegar arfando?</summary>
     internal static bool Pays(WorldState world, Npc npc, double mps, double ms, CellCoord? leaves)
     {

@@ -4,6 +4,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Unit.Cities;
 using LivingWorld.Tests.Unit.Extraordinary.Realtime;
@@ -51,6 +52,46 @@ public class RunBreath1361Tests
     }
 
     private static double Has(PowerArena a) => PowerBreath.Share(a.World, a.Hero)!.Value;
+
+    /// <summary>Atravessou para outra data: o fôlego chega como saiu, igual à energia (o tempo entre os dois calendários não descansa ninguém), e volta com a pessoa parada.</summary>
+    [Theory]
+    [InlineData(-60)]
+    [InlineData(60)]
+    public void The_breath_crosses_to_another_date_as_it_left_and_comes_back_standing_still(int minutes)
+    {
+        const string Reserve = Breath + ", \"Energy\": { \"Max\": 1000, \"Start\": 0.5, \"Regen\": [\"base:3600\"] }";
+        var (a, b) = (Arena(extra: Reserve, player: false), Arena(extra: Reserve, player: false));
+        (minutes < 0 ? a : b).Clock.Run((minutes < 0 ? a : b).World, Math.Abs(minutes), 60_000);
+        a.World.UseMultiverse(new());
+        b.World.UseMultiverse(new());
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        Assert.Equal(minutes, (int)Math.Round((b.World.CurrentDate.TotalMilliseconds - now) / 60_000.0));
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = PowerEnergy.Settled(a.World, a.State) with { EnergyMilli = 300_000, BreathMilli = 40_000, BreathAtMs = now } });
+        a.Hero.SetBuiltinNeedAtMs("hunger", 100, now);
+        a.Hero.SetBuiltinNeedAtMs("sleep", 100, now);
+
+        var there = Crossing.Arrive(b.World, b.Ctx, Crossing.Leave(a.World, a.Ctx, a.Hero, b.World.Seed));
+        Assert.Equal(0.4, PowerBreath.Share(b.World, there)!.Value, 3);
+        Assert.Equal(300, PowerEnergy.NowMilli(b.World, b.World.CarrierOf(there.Id)!) / 1000.0, 0);
+        b.Fast(1000); // parado
+        Assert.Equal(0.5, PowerBreath.Share(b.World, there)!.Value, 2);
+        Assert.Equal(301, PowerEnergy.NowMilli(b.World, b.World.CarrierOf(there.Id)!) / 1000.0, 0);
+    }
+
+    /// <summary>Saiu do jogo cansada: volta como saiu, a mesma regra da energia.</summary>
+    [Fact]
+    public void Who_left_the_game_out_of_breath_comes_back_as_she_left()
+    {
+        var a = Arena(player: false);
+        a.Hero.MarkPlayerCharacter("alan");
+        Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan").IsSuccess);
+        a.Fast(0);
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { BreathMilli = 40_000, BreathAtMs = a.World.CurrentDate.TotalMilliseconds } });
+        Assert.True(a.Service.Logout(a.World, "alan").IsSuccess);
+        a.Clock.Run(a.World, 60, 60_000);
+        Assert.True(a.Service.Incarnate(a.World, a.Hero.Id, "alan").IsSuccess);
+        Assert.Equal(0.4, Has(a), 3);
+    }
 
     [Fact]
     public void Holding_the_run_is_the_run_of_anyone_and_only_asking_for_more_is_the_power()
