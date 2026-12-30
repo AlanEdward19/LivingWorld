@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
@@ -57,8 +58,11 @@ public class NewWorldBodyTests
             var root = SandboxFixtures.Parse();
             if (blocks["Players"] is { } players) root["Players"] = players.DeepClone();
             var rules = RulesOf(root);
-            Assert.NotNull(rules.Impact);
-            Assert.True((blocks["Players"]?["Fast"]?["PaceCost"]?.GetValue<double>() ?? FastBodyRules.NewWorld.PaceCost) == rules.Fast!.PaceCost, pack);
+            var own = blocks["Players"]?.Deserialize<PlayerRules>(ScenarioLoaderV2.PlayersJson);
+            string Text<T>(T part) => $"{pack}: {JsonSerializer.Serialize(part, ScenarioLoaderV2.PlayersJson)}";
+            Assert.Equal(Text(own?.Fast ?? FastBodyRules.NewWorld), Text(rules.Fast)); // campo a campo
+            var impact = own?.Impact ?? new BodyImpactRules();
+            Assert.Equal(Text(impact with { BlowMps = impact.BlowMps ?? 3.2, ElderFooting = impact.ElderFooting ?? 0.8 }), Text(rules.Impact));
         }
     }
 
@@ -72,6 +76,25 @@ public class NewWorldBodyTests
         root["Players"] = JsonNode.Parse(players);
         var rules = RulesOf(root);
         Assert.Equal((impact, fast), (rules.Impact is not null, rules.Fast is not null));
+    }
+
+    /// <summary><c>Rules.Player</c> vale por cima de <c>Players</c>: desliga o que quiser, e o padrão com nome não tira a regra de um mundo novo.</summary>
+    [Theory]
+    [InlineData(null, """{ "Impact": null }""", false, false)]
+    [InlineData(null, """{ "Fast": null }""", true, false)]
+    [InlineData(null, """{ "Preset": "Default" }""", true, true)]
+    [InlineData(null, """{ "Impact": { "MomentumPerHarm": 6 } }""", true, true)]
+    [InlineData("""{ "Impact": null }""", """{ "WalkMetersPerSecond": 1.1 }""", false, false)]
+    [InlineData("""{ "Impact": null }""", """{ "Impact": { "MomentumPerHarm": 6 } }""", true, true)]
+    public void The_rules_block_has_the_last_word(string? players, string player, bool impact, bool fast)
+    {
+        var root = SandboxFixtures.Parse();
+        if (players is not null) root["Players"] = JsonNode.Parse(players);
+        root["Rules"] = new JsonObject { ["Player"] = JsonNode.Parse(player) };
+        var rules = RulesOf(root);
+        Assert.Equal((impact, fast), (rules.Impact is not null, rules.Fast is not null));
+        if (!impact) return;
+        Assert.Equal((player.Contains("Momentum", StringComparison.Ordinal) ? 6 : new BodyImpactRules().MomentumPerHarm, 3.2, 0.8), (rules.Impact!.MomentumPerHarm, rules.Impact.BlowMps, rules.Impact.ElderFooting));
     }
 
     [Fact]
@@ -243,6 +266,62 @@ public class NewWorldBodyTests
         a.Fast(0);
         Impacts.Gust(a.World, a.Ctx, a.Other, wind);
         Assert.Equal(falls ? ThrownHow.Fall : ThrownHow.Step, a.Other.Combat?.Thrown?.How);
+    }
+
+    [Fact]
+    public void In_a_world_saved_before_the_strong_wind_still_lifts_people()
+    {
+        var a = Of(3, Power("nada"), "nada", 1, player: false, rules: r => r with { Impact = new BodyImpactRules() }); // o bloco como os mundos salvos o têm
+        a.Other.SetBody(1.75, 70, 30);
+        a.Other.SetHealth(100);
+        a.Fast(0);
+        Impacts.Gust(a.World, a.Ctx, a.Other, 45); // no mundo novo, este vento só derruba
+        Assert.Equal(ThrownHow.Throw, a.Other.Combat?.Thrown?.How);
+    }
+
+    /// <summary>O golpe comum em quem é mais frágil: ninguém sai do chão, seja quem for.</summary>
+    [Theory]
+    [InlineData("criança")]
+    [InlineData("grávida")]
+    [InlineData("com bebê")]
+    [InlineData("de cama")]
+    public void A_common_blow_never_lifts_the_frail(string who)
+    {
+        var a = Of(3, Power("nada"), "nada", 1, player: false, rules: r => r with { Impact = new BodyImpactRules().ForNewWorld() });
+        a.World.UseCrime(a.World.CrimeRules! with { Violence = a.World.CrimeRules.Violence with { LethalChance = 0 } }, a.World.Crime);
+        long hour = a.World.CurrentDate.TotalHours;
+        var struck = who switch
+        {
+            "criança" => a.World.Npcs.First(n => n.IsAlive && n.AgeYears(a.World.CurrentDate) is >= 4 and <= 10),
+            "grávida" => a.World.Npcs.First(n => n.IsAlive && n.Sex == Sex.Female && n.Id != a.Hero.Id && n.AgeYears(a.World.CurrentDate) is >= 18 and <= 40),
+            _ => a.Other,
+        };
+        var from = a.Other.CurrentLocation;
+        if (struck.Id != a.Other.Id) Place(a.World, a.Other, new CellCoord(1, 1));
+        Place(a.World, struck, from);
+        if (who == "grávida") struck.SetReproduction(new ReproductiveState(Pregnancy: new PregnancyState(hour - 200 * 24, hour + 68 * 24, a.Hero.Id.Value, "F", 268, false)));
+        if (who == "de cama") a.World.AddInfection(new LivingWorld.Domain.Health.Infection(struck.Id, 1, hour + 500) { Symptomatic = true, Bedridden = true });
+        var baby = who == "com bebê" ? ImpactTests.InArms(a) : null;
+        for (int i = 0; i < 200; i++)
+        {
+            a.Hero.SetBody(1.75, 70, 30);
+            if (who == "criança") struck.SetBody(1.15, 21, 8);
+            else struck.SetBody(1.65, 60, 24);
+            struck.SetHealth(100);
+            struck.SetCombat(null);
+            Place(a.World, struck, from);
+            if (baby is not null) Place(a.World, baby, from);
+            Violence.Fight(a.World, a.Ctx, a.Hero, struck, "teste", a.Ctx.OneShot($"frail-{i}"), defense: true);
+            if (baby is null) continue;
+            Assert.Equal((struck.CurrentLocation, (long?)struck.Id.Value), (baby.CurrentLocation, baby.CarriedBy));
+        }
+        // pelos eventos: fora do tempo fino, quem cai já está de pé quando o golpe volta
+        int Times(string how) => a.Sink.Events.Count(e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{struck.Id.Value}|", StringComparison.Ordinal) && e.Payload.Contains($"|{how}|", StringComparison.Ordinal));
+        int down = Times("caido"), lifted = Times("lancado");
+        Assert.Equal(0, lifted);
+        if (baby is not null) Assert.DoesNotContain(a.Sink.Events, e => e.Kind == WorldEventKind.BodyThrown && e.Payload.StartsWith($"{baby.Id.Value}|", StringComparison.Ordinal)); // vai com quem o leva
+        if (who == "criança") Assert.True(down > 100, $"caiu {down} vezes em 200");
+        else if (who != "de cama") Assert.True(down > 0, "o golpe não derrubou ninguém"); // deitado, o golpe fraco não o tira do lugar
     }
 
     [Fact]

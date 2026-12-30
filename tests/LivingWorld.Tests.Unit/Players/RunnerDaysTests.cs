@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Objects;
@@ -11,7 +12,7 @@ using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Players;
 
-/// <summary>#1383: velocistas criados pelo jogador e soltos vivem alguns dias em mundos novos, no relógio de quem joga: saem de casa, correm até o trabalho e voltam. A conta
+/// <summary>#1383: velocistas criados pelo jogador e soltos vivem alguns dias em mundos novos, no relógio de quem joga: saem de casa, correm até o trabalho, comem e voltam. A conta
 /// da corrida de quem viaja já se chamou em círculo (o frio pedia onde ele estava, e onde ele estava pedia a corrida) e derrubava o servidor.</summary>
 public class RunnerDaysTests
 {
@@ -32,14 +33,25 @@ public class RunnerDaysTests
         var sink = new PlayerAbsenceTests.AllEvents();
         var clock = new WorldClock(loaded.Value.Clock.Systems, loaded.Value.Clock.MaxIterationsPerTick, sink);
         var ctx = new TickContext(world, world.Rng, world.Scheduler, sink);
-        var runners = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 18 and < 50).OrderBy(n => n.Employer is null).ThenBy(n => n.Id.Value).Take(4).ToList();
+        var adults = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 18 and < 50).OrderBy(n => n.Employer is null).ThenBy(n => n.Id.Value).ToList();
+        var runners = adults.Take(4).ToList();
         foreach (var npc in runners) Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, npc.Id, "corredor").IsSuccess);
 
         int fast = 0, back = 0, worked = 0;
+        var starving = new Dictionary<long, long>(); // desde quando (ms) está com fome extrema tendo comida em casa
+        var starved = new SortedSet<string>(StringComparer.Ordinal);
         var (away, atWork) = (new HashSet<long>(), new HashSet<long>());
         for (long end = world.CurrentDate.TotalMilliseconds + 3 * 24 * 3_600_000L; world.CurrentDate.TotalMilliseconds < end;)
         {
             clock.Tick(world, StepMs);
+            long now = world.CurrentDate.TotalMilliseconds;
+            foreach (var npc in adults) // velocista ou gente comum: ninguém com comida em casa passa mais de 2 h com fome abaixo de 10 (100 = saciado)
+            {
+                bool food = npc.Household is { } id && world.FindHousehold(id) is { } house && house.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) > 0;
+                if (!npc.IsAlive || !food || npc.HungerNeed.ValueAtMs(now) >= 10) starving.Remove(npc.Id.Value);
+                else if (starving.TryAdd(npc.Id.Value, now) || now - starving[npc.Id.Value] <= 2 * 3_600_000L) continue;
+                else starved.Add($"{(runners.Contains(npc) ? "velocista" : "comum")} {npc.Name} ({npc.Id.Value})");
+            }
             foreach (var npc in runners.Where(n => n.IsAlive))
             {
                 PlayerGround.PoseOf(world, npc); // o que a tela lê a cada quadro
@@ -55,6 +67,7 @@ public class RunnerDaysTests
 
         Assert.True(fast > 0, "ninguém correu numa viagem");
         Assert.True(worked > 0, "ninguém chegou ao trabalho");
+        Assert.True(starved.Count == 0, "com fome e comida em casa: " + string.Join(", ", starved));
         Assert.True(back >= 3, $"voltaram para casa {back} vezes");
     }
 }

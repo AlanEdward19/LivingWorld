@@ -154,7 +154,7 @@ public static class Impacts
         double newtons = 0.5 * airKgM3 * drag * area * windMps * windMps;
         double turns = (Climate.WeatherNow.RowAt(world, PlayerGround.PoseOf(world, npc))?.WindFromDeg ?? 0) / 360.0;
         Push(world, ctx, npc, -DeterministicMath.SinTurns(turns), DeterministicMath.CosTurns(turns), newtons * rules.GustSeconds, Wind, null, defended: false,
-            lifts: newtons > MassKg(world, npc) * 9.81); // #1383: o vento derruba, e só tira do chão quando empurra mais que o peso do corpo
+            lifts: rules.BlowMps is null || newtons > MassKg(world, npc) * 9.81); // #1383: o vento derruba, e só tira do chão quando empurra mais que o peso do corpo; mundo salvo antes fica como era
     }
 
     /// <summary>O prédio veio abaixo: o que cai derruba e fere quem está nele.</summary>
