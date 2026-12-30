@@ -52,3 +52,20 @@ func test_a_slow_machine_does_not_keep_the_hidden_view_drawing() -> void:
 	check(ran[0] > 0 and ran[0] < 400, "parou no prazo, no meio do trabalho: %d de 400" % ran[0])
 	check(camera.get_child_count() == 0, "passado o prazo a vista some, mesmo com peças por aquecer")
 	camera.free()
+
+
+## Quem some ou volta aos poucos é outro desenho para a placa: a primeira pessoa a esmaecer, ao fim da corrida, travava o jogo compilando-o.
+func test_a_person_who_fades_was_already_drawn_fading() -> void:
+	var camera := Camera3D.new()
+	tree.root.add_child(camera)
+	var holder := Prewarm.booth(camera, "Prewarm")
+	for item in Prewarm.steps(holder, ActionLabels.new()):
+		item.call()
+	var people := holder.get_children().filter(func(n): return n is Prewarm.NpcActor)
+	check(people.size() == 2, "a de perto e a de longe: %d" % people.size())
+	for person in people:
+		var parts: Array = person.find_children("*", "GeometryInstance3D", true, false)
+		check(parts.size() > 0, "a pessoa tem peças")
+		for part in parts:
+			check(part.transparency > 0.0 and part.transparency < 1.0, "%s aquece esmaecendo: %.2f" % [part.name, part.transparency])
+	camera.free()

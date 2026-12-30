@@ -21,6 +21,7 @@ const FurnitureModels := preload("res://Scenes/render/furniture_models.gd")
 const UseFx := preload("res://Scenes/render/use_fx.gd")
 const Damage := preload("res://Scenes/power/structure_damage.gd")
 const CosmosWarm := preload("res://Scenes/cosmos/cosmos_warm.gd")
+const SkipVeil := preload("res://Scenes/skip_veil.gd")
 const SpeedWarm := preload("res://Scenes/speed/speed_warm.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
@@ -151,6 +152,7 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 	out.append(func(): people[0].set_detail(true)) # de perto: esqueleto, rosto, barba, ferramenta e objeto na mão
 	out.append(func(): # a pessoa de longe numa malha só (material da multidão e formas das peças guardadas)
 		var far := NpcActor.new()
+		people.append(far)
 		holder.add_child(far)
 		far.setup(-2, Vector2i.ZERO, 0, labels)
 		far.position = Vector3(2, 0, 0)
@@ -158,6 +160,8 @@ static func steps(holder: Node3D, labels, buildings: Node = null) -> Array[Calla
 		far.set_far(true)
 		FarMerge.new().refresh(far))
 	out.append_array(SpeedWarm.steps(holder, people)) # #1361: a corrida extrema e a rajada, que nascem no meio do jogo
+	for i in 2: # #1361: quem some ou volta aos poucos (`skip_veil.gd`) é outro desenho para a placa: a primeira pessoa a esmaecer travava 100 ms
+		out.append(func(): SkipVeil.new()._fade(people[i], 0.5))
 	out.append_array(CosmosWarm.steps(holder)) # #689: os shaders do espaço, para o fim do zoom não travar a vila
 	return out
 
