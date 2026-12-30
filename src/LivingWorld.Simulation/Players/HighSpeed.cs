@@ -136,10 +136,11 @@ public static class HighSpeed
     }
 
     /// <summary>#1361: o quanto o pé agarra no chão agora (0 a 1, 1 = firme): o terreno e, fora de casa, a lama, a neve e o gelo do dia. A rua calçada segura na lama.</summary>
-    public static double Grip(WorldState world, Npc npc)
+    /// <param name="leaves">De onde sai a ida que se está medindo: a duração dela não pergunta onde o corpo está, porque onde ele está sai da duração.</param>
+    public static double Grip(WorldState world, Npc npc, CellCoord? leaves = null)
     {
-        if (world.Players.Fast is not { TurnM: > 0 } fast || PlayerGround.InsideBuilding(world, npc) is not null) return 1;
-        var cell = PlayerGround.PoseOf(world, npc);
+        if (world.Players.Fast is not { TurnM: > 0 } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
+        var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
         if (WeatherNow.RowAt(world, cell) is not { } row) return grip;
@@ -284,9 +285,9 @@ public static class HighSpeed
 
     /// <summary>#1361: a que velocidade (m/s) o NPC faz uma ida destes metros: a maior que o chão deixa e que a fome paga, sobrando o que a prudência dele guarda. 0 = vai como
     /// qualquer pessoa. Quem não teme nada não guarda nada, e pode errar a conta.</summary>
-    internal static double PlanMps(WorldState world, Npc npc, double top, double meters)
+    internal static double PlanMps(WorldState world, Npc npc, double top, double meters, CellCoord? leaves = null)
     {
-        double most = Careful(world, npc, top);
+        double most = Careful(world, npc, top, leaves);
         if (world.Players.Fast is not { WeakHunger: > 0, HungerShare: > 0 } fast || most <= world.Players.RunMaxMps) return most;
         double has = npc.HungerNeed.ValueAtMs(world.CurrentDate.TotalMilliseconds), keeps = fast.WeakHunger * Math.Min(1, npc.Personality.RiskAversion / 50.0);
         foreach (double share in Paces)
@@ -301,13 +302,13 @@ public static class HighSpeed
     internal static void Departed(WorldState world, TickContext ctx, Npc npc)
     {
         if (world.Players.Fast is not { WeakHunger: > 0 } fast || !world.FineTime || npc.TravelLegTo is not { } to || TravelPose.HourlyLeg(npc)
-            || PowerMobility.SprintOf(world, npc) is not { } sprint || PowerMobility.FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
+            || PowerMobility.SprintOf(world, npc, leaves: npc.TravelOrigin) is not { } sprint || PowerMobility.FlightPlan(world, npc, npc.TravelOrigin, to) is not null) return;
         double mps = MpsOf(world, npc);
         if (!Fast(world, mps)) return;
         long span = npc.TravelLegEndMs - npc.ActionStartedAtMs;
         double cost = HungerPerMeter(world, npc, mps) * mps * span / 1000, has = npc.HungerNeed.ValueAtMs(npc.ActionStartedAtMs), at = 2;
         if (cost > 0 && has - cost < fast.FaintHunger) at = Math.Max(0, (has - fast.FaintHunger) / cost);
-        double firm = world.Players.RunMaxMps + (sprint.Mps - world.Players.RunMaxMps) * Grip(world, npc);
+        double firm = world.Players.RunMaxMps + (sprint.Mps - world.Players.RunMaxMps) * Grip(world, npc, npc.TravelOrigin);
         if (mps > firm * 1.001)
         {
             var rng = ctx.OneShot($"run-slip-{npc.Id.Value}-{npc.ActionStartedAtMs}");
@@ -325,10 +326,10 @@ public static class HighSpeed
     }
 
     /// <summary>#1361: quem viaja sozinho conhece o chão: corre o que a aderência deixa; quem gosta de risco abusa um pouco.</summary>
-    internal static double Careful(WorldState world, Npc npc, double mps)
+    internal static double Careful(WorldState world, Npc npc, double mps, CellCoord? leaves = null)
     {
         if (mps <= world.Players.RunMaxMps) return mps;
-        double grip = Grip(world, npc), dares = Math.Max(0, 40 - npc.Personality.RiskAversion) / 80.0;
+        double grip = Grip(world, npc, leaves), dares = Math.Max(0, 40 - npc.Personality.RiskAversion) / 80.0;
         return world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * (grip + (1 - grip) * dares);
     }
 
@@ -436,14 +437,15 @@ public static class HighSpeed
 
     /// <summary>#1361: a velocidade que a corrida por poder alcança com a fome de agora: abaixo de <see cref="FastBodyRules.WeakHunger"/> o corpo perde força, até a
     /// corrida de qualquer pessoa. O mundo volta a andar junto, porque a escala sai da velocidade.</summary>
-    internal static double Fed(WorldState world, Npc npc, double mps) =>
-        mps > world.Players.RunMaxMps && (Left(world, npc) ?? 1) * Warm(world, npc) * Rested(world, npc) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
+    internal static double Fed(WorldState world, Npc npc, double mps, CellCoord? leaves = null) =>
+        mps > world.Players.RunMaxMps && (Left(world, npc) ?? 1) * Warm(world, npc, leaves) * Rested(world, npc) is < 1 and var left ? world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * left : mps;
 
-    /// <summary>#1361: quanto da corrida o frio deixa (0 a 1): fora de casa, pela sensação de agora e pelo quanto o corpo resiste ao frio.</summary>
-    private static double Warm(WorldState world, Npc npc)
+    /// <summary>#1361: quanto da corrida o frio deixa (0 a 1): fora de casa, pela sensação de agora e pelo quanto o corpo resiste ao frio. Medindo uma ida, é o
+    /// frio de onde ela sai (<paramref name="leaves"/>).</summary>
+    private static double Warm(WorldState world, Npc npc, CellCoord? leaves = null)
     {
-        if (world.Players.Fast is not { StiffBelowC: { } from, StiffSpanC: > 0 and var span } fast || PlayerGround.InsideBuilding(world, npc) is not null) return 1;
-        var cell = PlayerGround.PoseOf(world, npc);
+        if (world.Players.Fast is not { StiffBelowC: { } from, StiffSpanC: > 0 and var span } fast || leaves is null && PlayerGround.InsideBuilding(world, npc) is not null) return 1;
+        var cell = leaves ?? PlayerGround.PoseOf(world, npc);
         if (WeatherNow.RowAt(world, cell) is not { } row) return 1;
         double lost = Math.Clamp((from - WeatherNow.ApparentC(WeatherNow.TemperatureAt(world, cell, world.CurrentDate.TotalHours), row)) / span, 0, 1);
         return lost <= 0 ? 1 : 1 - lost * (fast.ColdDamage is { } cold ? PowerCombat.Passes(world, npc, cold) : 1);

@@ -332,6 +332,45 @@ public class HighSpeedLimitsTests
         Assert.True(a.Hero.Health < 100);
     }
 
+    /// <summary>#1361: na partida a viagem ainda não tem perna gravada: onde o corpo está sai da duração, e a duração não pode perguntar onde o corpo está. Sem isso a conta não
+    /// acaba e o processo cai.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Leaving_on_a_run_asks_nothing_of_where_the_body_is(bool cold, bool ground)
+    {
+        var a = Arena(Pace(60), Own with { StiffBelowC = cold ? 200 : null, StiffSpanC = cold ? 400 : 0, TurnM = ground ? 2 : 0 }, player: false);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetBuiltinNeedAtMs("hunger", 20, now);
+        Assert.True(a.World.FineTime);
+        foreach (var why in new[] { LivingWorld.Domain.Behavior.ActionType.Sleep, LivingWorld.Domain.Behavior.ActionType.Eat, LivingWorld.Domain.Behavior.ActionType.Work })
+        {
+            a.Hero.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, now);
+            a.Hero.SetTravelPurpose(why);
+            Assert.Null(a.Hero.TravelLegTo);
+            Assert.Equal(a.Hero.CurrentLocation, PlayerGround.PoseOf(a.World, a.Hero));
+        }
+    }
+
+    /// <summary>#1361: a ida dura o que a saída decidiu: fome, energia ou poder que faltem no caminho não mudam a chegada (o corpo mudaria de lugar).</summary>
+    [Fact]
+    public void What_happens_on_the_way_does_not_change_how_long_the_trip_takes()
+    {
+        var a = Arena(Pace(60), Own, player: false);
+        var at = PlayerGround.PoseOf(a.World, a.Hero);
+        var to = new CellCoord(at.X + 30, at.Y);
+        long now = a.World.CurrentDate.TotalMilliseconds;
+        a.Hero.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Travel, now);
+        long takes = PowerMobility.TripMs(a.World, a.Hero, at, to);
+        a.Hero.SetTravelLeg(to, now + takes);
+        a.Hero.SetBuiltinNeedAtMs("hunger", 6, now);
+        Assert.Equal(takes, PowerMobility.TripMs(a.World, a.Hero, at, to));
+        a.World.UpsertExtraordinaryCarrier(a.State with { Runtime = (a.State.Runtime ?? new()) with { WeakenedBy = "algo" } });
+        Assert.Null(PowerMobility.SprintOf(a.World, a.Hero));
+        Assert.Equal(takes, PowerMobility.TripMs(a.World, a.Hero, at, to));
+    }
+
     [Fact]
     public void Poor_ground_makes_the_stop_longer_and_the_npc_more_careful()
     {
