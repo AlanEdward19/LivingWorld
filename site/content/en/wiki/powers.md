@@ -30,7 +30,7 @@ Each one appears under **Novo mundo** (new world), with its pack already on. Ent
 
 ![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Altos do Varal.")
 
-## Super speed
+## One example: super speed
 
 Above a certain speed, the world slows down for the runner. In the fastest pack it drops to 7% of its normal pace at 240 meters per second. This only happens when you play alone. Ordinary eyes see a blur with a trail behind it and cannot tell who it was.
 
@@ -40,7 +40,11 @@ Above a certain speed, the world slows down for the runner. In the fastest pack 
 - **Impact.** Hitting a wall or a person hurts both sides.
 - **Weak points.** Each power has its own. Someone who learns yours can use it against you.
 
-NPCs follow the same rules and weigh hunger, distance and risk before they run. To try it, become Elias in Campina do Poente and hold the run key. In Bairro das Horas, one of Nuno's twelve bodies runs too.
+NPCs follow the same rules and weigh hunger, distance and risk before they run.
+
+Still missing: NPC runners walk to visits and shops, and nobody runs up walls or across water yet.
+
+To try it, become Elias in Campina do Poente and hold the run key. In Bairro das Horas, one of Nuno's twelve bodies runs too.
 
 ## Using them
 

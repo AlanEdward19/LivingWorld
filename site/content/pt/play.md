@@ -18,7 +18,6 @@ Para atualizar, baixe o zip novo. Os seus mundos ficam fora da pasta do jogo e c
 
 - Na primeira vez que você entra num mundo, a imagem pode parar por uns três segundos.
 - A interface é só em português.
-- NPCs com supervelocidade ainda vão andando a visitas e compras, e ninguém corre na parede nem na água.
 
 ## Rodar a partir do código
 

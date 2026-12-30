@@ -18,9 +18,6 @@ Everyone has a body, needs, a temperament, a family, a job and a memory. They le
 |:---:|:---:|
 | <sub>Step into anyone's life and walk their street. The neighbors have work to do.</sub> | <sub>A child sent away from a dying world, and the stranger who went out to find them. Rarer than once a century.</sub> |
 
-## Faster than the world
-Run fast enough and the world slows down around you. At 240 meters per second, in the fastest pack, it moves at 7% of its normal pace. You leave a trail with your own silhouette and colors, and ordinary eyes see only a blur. It costs you. Speed burns food, and running tired, cold or hungry makes you slower. Turn too hard and you skid, then fall. Hit a wall and it hurts. Everyone has their own top speed, set at birth and raised by practice, and NPCs run by the same rules. The world only slows down when you play alone. To try it, pick **Campina do Poente** and become Elias.
-
 ## Powers are just data
 <p align="center"><img alt="A small golden ship with a child inside flees a planet breaking apart in fire" src="docs/media/origin-escape.webp" width="100%"><br><sub>A world ends. One child gets out.</sub></p>
 
@@ -28,7 +25,7 @@ Run fast enough and the world slows down around you. At 240 meters per second, i
 |:---:|:---:|
 | <sub>Falling toward someone else's sky.</sub> | <sub>Two people look up at the right moment.</sub> |
 
-An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them.
+An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, a thread that swings, a body that changes shape, or a runner so fast that the world slows down around him.
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
@@ -82,7 +79,7 @@ Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the c
 - **Time travel you live through.** Today it is a menu command that opens a new branch and leaves the original untouched. It is being redesigned as part of play ([#695](https://github.com/AlanEdward19/LivingWorld/issues/695)).
 - **Deeper civilizations.** Culture, organizations, government, law and diplomacy ([#111](https://github.com/AlanEdward19/LivingWorld/issues/111)).
 
-**Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)). NPC speedsters still walk to visits and shops ([#1397](https://github.com/AlanEdward19/LivingWorld/issues/1397)). Nobody runs up walls or across water yet ([#1361](https://github.com/AlanEdward19/LivingWorld/issues/1361)).
+**Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
 
 Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Game captures come from development builds and may run slightly ahead of `main`.
 

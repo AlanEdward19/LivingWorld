@@ -18,7 +18,6 @@ To update, download the new zip. Your worlds are stored outside the game folder 
 
 - The first time you enter a world, the picture can freeze for about three seconds.
 - The interface is in Portuguese only.
-- NPCs with super speed still walk to visits and shops, and nobody runs up walls or across water yet.
 
 ## Run from source
 
