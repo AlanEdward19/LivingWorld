@@ -313,7 +313,7 @@ func _limits(delta: float) -> void:
 		if gauge == null:
 			gauge = Gauge.new()
 			canvas.add_child(gauge)
-		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta)
+		gauge.show_run(hud.run_mps, hud.run_ceiling, hud.run_left_s, delta, hud.run_breath, hud.run.pace if hud.run.full else 100)
 	elif gauge != null:
 		gauge.visible = false
 	var skids: bool = hud != null and hud.run_skid > 0.05
@@ -348,6 +348,8 @@ static func warning_of(why: String, left: float) -> String:
 			return "Exausto: as pernas não respondem. Durma antes de correr assim."
 		"weakness":
 			return "Algo aqui corta a sua força. Afaste-se."
+		"breath":
+			return "Sem fôlego: a corrida perde força. Ande ou pare que ele volta sozinho."
 		"energy":
 			return "A energia do poder acabou: sem ela você corre menos. Espere ela voltar."
 	return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."

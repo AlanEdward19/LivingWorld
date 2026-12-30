@@ -359,12 +359,13 @@ func player_move(player_id: String, dx: int, dy: int) -> Dictionary:
 
 
 ## AD-197k: o rumo do passo solto (milésimos por eixo; 0, 0 para); a resposta é a pose com a posição fina e a velocidade.
-func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0) -> Dictionary:
+func player_walk(player_id: String, dx: int, dy: int, run: bool = false, wseq: int = 0, pace: int = 100) -> Dictionary:
 	var body := {"dx": dx, "dy": dy}
 	if wseq > 0:
 		body["wseq"] = wseq # #248: número do comando; a pose do motor devolve o último aplicado (`seq`)
 	if run:
 		body["run"] = true # #222: Shift corre; o motor decide se o corpo aguenta (cansado, anda)
+		body["pace"] = pace # #1361: 0 = a corrida de qualquer pessoa; até 100 = quanto da corrida por poder
 	var command := body.duplicate()
 	command["command"] = "walk"
 	var response: Dictionary = await _player_command(command, "POST", "/players/%s/walk" % player_id.uri_encode(), body)

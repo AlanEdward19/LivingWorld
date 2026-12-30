@@ -35,6 +35,7 @@ Each one appears under **Novo mundo** (new world), with its pack already on. Ent
 Above a certain speed, the world slows down for the runner. In the fastest pack it drops to 7% of its normal pace at 240 meters per second. This only happens when you play alone. Ordinary eyes see a blur with a trail behind it and cannot tell who it was.
 
 - **Your own limit.** Top speed varies from person to person. Practice raises it.
+- **Breath.** It drops while you run and comes back on its own, fast when you stand still and slowly when you walk. The faster you go, the more it costs.
 - **Hunger and sleep.** Running burns food and makes you sleepy. Hungry, tired or cold, you run slower. Keep pushing on an empty stomach and you faint.
 - **Turns and ground.** Mud, snow and ice make safe turns wider and braking longer. You skid first, then fall.
 - **Impact.** Hitting a wall or a person hurts both sides.
@@ -46,11 +47,11 @@ NPCs follow the same rules and weigh hunger, distance and risk before they run.
 
 Still missing: NPC runners walk to visits and shops, and nobody runs up walls or across water yet.
 
-To try it, become Elias in Campina do Poente and hold the run key. In Bairro das Horas, one of Nuno's twelve bodies runs too.
+To try it, become Elias in Campina do Poente tap Shift twice and hold the second tap. A single press is an ordinary run. In Bairro das Horas, one of Nuno's twelve bodies runs too.
 
 ## Using them
 
-Hold **X** and press a number to use a power, hold **H** to charge and hold **N** to choose a form. The rest is on the [controls page](page:controls#powers).
+Press **R** to use the selected power and hold **R** to open the wheel of powers and forms. Hold **F** to concentrate energy, for powers that have it. The rest is on the [controls page](page:controls#powers).
 
 ## More
 

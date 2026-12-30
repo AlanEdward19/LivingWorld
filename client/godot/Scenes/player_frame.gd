@@ -34,8 +34,8 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas troc
 ## #574: cada dica de tecla é "<tecla> <palavra>" (o texto acima traz as padrão); trocada nas Opções, a faixa diz a nova.
 const KEYED_HINTS: Array[Array] = [["run", "correr"], ["jump", "pular"], ["interact", "interagir"], ["backpack", "mochila"],
 	["goals", "metas"], ["career", "carreira"], ["camera", "câmera"], ["shoulder", "ombro"], ["buy", "comprar"], ["walls", "paredes"],
-	["strike", "golpe"], ["person_menu", "menu"]]
-const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
+	["strike", "golpe"], ["block", "bloquear"], ["person_menu", "menu"]]
+const COMBAT_HINTS := "   Botão direito bloquear   Guarda + clique golpe   Ctrl esquivar" ## #234, #1361: combate (guarda + clique golpeia; na briga, só o clique); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
 ## O miolo (40% x 40%) é do corpo e da mira: nada do HUD fica nele.
@@ -519,7 +519,7 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 ## de um "0–3" inventado que virava "0–5"), o combate só numa briga, comprar e paredes só dentro de casa.
 static func hint_text(speed_count: int = 0, combat: bool = false, inside: bool = false) -> String:
 	var lines := HINTS.split("\n")
-	var first := lines[0] + (COMBAT_HINTS if combat else "")
+	var first := lines[0].replace("   Clique ir até/interagir", "") + COMBAT_HINTS if combat else lines[0] # #1361: na briga, o clique que importa é o do golpe
 	var second := (HOME_HINTS if inside else "") + lines[1] + ("   0–%d tempo" % speed_count if speed_count > 0 else "")
 	return keyed(first + "\n" + second)
 
@@ -529,11 +529,10 @@ static func keyed(text: String) -> String:
 	var defaults := PlayPrefs.defaults()
 	for pair in KEYED_HINTS:
 		var now := PlayPrefs.label(pair[0])
-		var before := PlayPrefs.key_name(int(defaults[pair[0]]))
+		var before := String(PlayPrefs.MOUSE.get(pair[0], PlayPrefs.key_name(int(defaults[pair[0]]))))
 		if now != before:
 			text = text.replace("%s %s" % [before, pair[1]], "%s %s" % [now, pair[1]])
-	text = text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
-	return text.replace("/F bloquear", "/%s bloquear" % PlayPrefs.label("block"))
+	return text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
 
 
 var _hint_speeds := 0
@@ -608,6 +607,8 @@ func _input(event: InputEvent) -> void:
 		learn(lessons.pressed(event))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		learn(lessons.used("click"))
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		learn(lessons.used("block"))
 
 
 func _typing() -> bool:

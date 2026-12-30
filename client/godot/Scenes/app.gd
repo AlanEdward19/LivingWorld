@@ -2463,7 +2463,7 @@ var help_label: Label ## AD-197p: rodapé de atalhos (espectador ou jogador)
 
 
 ## #267: o clique encarnado é "ir até / interagir" com o que está sob a mira (pessoa, móvel ou prédio), como o Sims: a roda daquele alvo abre se ele está ao alcance, senão o corpo
-## anda até lá pela rota do motor. O golpe é Shift+clique ou R.
+## anda até lá pela rota do motor. O golpe é guarda + clique (`Shortcuts.click`).
 func click_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
 	if hit.is_empty():
@@ -2482,7 +2482,7 @@ func click_at(screen_position: Vector2) -> void:
 	await player_hud.click_target(hit, label)
 
 
-## AD-197d: golpe no NPC sob a mira (Shift+clique ou R); o motor valida o alcance.
+## AD-197d: golpe no NPC sob a mira (a tecla de golpe das Opções); o motor valida o alcance.
 func strike_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
 	if not hit.is_empty() and String(hit.kind) == Registry.PERSON:

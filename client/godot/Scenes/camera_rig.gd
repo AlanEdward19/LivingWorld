@@ -1827,7 +1827,13 @@ func zoom_third(factor: float) -> void:
 	third_scale = clampf(third_scale * factor, THIRD_SCALE_MIN, THIRD_SCALE_MAX)
 
 
+var pace_wheel: Callable = Callable() ## #1361: em supervelocidade a roda segura o ritmo, não o zoom
+
+
 func _player_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and pace_wheel.is_valid() \
+			and pace_wheel.call(1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1):
+		return
 	if mode == THIRD and event is InputEventKey and event.pressed and event.keycode in ZOOM_IN_KEYS:
 		zoom_third(pow(0.85, PlayPrefs.zoom_scale))
 		return

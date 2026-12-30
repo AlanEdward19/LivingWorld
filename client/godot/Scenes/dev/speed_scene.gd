@@ -30,6 +30,8 @@ class Hud extends RefCounted:
 	var run_skid := 0.0
 	var run_ceiling := 0.0
 	var run_left_s := INF
+	var run_breath := -1.0
+	var run := preload("res://Scenes/speed/run_intent.gd").new()
 	var world_scale := 1.0
 	var scale_heard := Callable()
 	var quick := 1.0 ## 2 ou 3: a velocidade do relógio de quem joga

@@ -1,6 +1,6 @@
 extends Control
-## #692: o painel dos poderes do corpo do jogador: o medidor de energia com a forma atual, os poderes por atalho com a recarga e a roda de
-## formas. Só desenha o que o motor disse (`GET /players/{id}/powers`, ADR-0073) com as cores do bloco `Presentation`; não decide nada.
+## #692: o painel dos poderes do corpo do jogador: o medidor de energia com a forma atual, o fôlego de quem corre, os poderes com a recarga e a
+## roda única de poderes e formas (#1361). Só desenha o que o motor disse (`GET /players/{id}/powers`, ADR-0073) com as cores do bloco `Presentation`; não decide nada.
 ## Só nasce quando o corpo conduzido porta poder. Redesenha quando algo muda ou uma recarga corre; parado não custa quadro.
 
 signal form_chosen(id: String) ## "" = o corpo de sempre
@@ -11,7 +11,10 @@ const Icons := preload("res://Scenes/power/power_icons.gd")
 const SLOT := 48.0
 const GAP := 6.0
 const PER_ROW := 4
-const PAGE := 8 ## poderes à vista (teclas 1–8); o 9 passa a página
+const PAGE := 8 ## poderes à vista e lugares da roda (teclas 1–8); o 9 passa a página
+const BAR := 20.0 ## a linha do fôlego
+const AIR := Color("8fe0c0")
+const SHORT := 0.2 ## dali para baixo a corrida falha (o motor, `PowerBreath.Winded`)
 const RING := 44.0 ## raio do medidor
 const PAD := 10.0
 const BACK := Color(0.05, 0.06, 0.09, 0.78)
@@ -29,6 +32,11 @@ var catalog = null ## `presentation.gd`; nulo = só os textos do motor
 var body: Dictionary = {} ## a última lista do motor
 var powers: Array = [] ## {id, name, kind, colors, ready_ms, total_ms, usable, why}
 var forms: Array = [] ## a primeira é o corpo de sempre
+var entries: Array = [] ## #1361: o que a roda mostra: {power: poder} ou {form: forma}; o corpo de sempre só entra com uma forma vestida
+var wheel_page := 0
+var charges := false ## o corpo sabe concentrar energia (o motor diz)
+var breath := -1.0 ## o fôlego (0..1); -1 = nenhum poder dele gasta fôlego
+var sprints := false ## algum poder dá uma corrida: o rodapé ensina os dois toques
 var energy := 0.0
 var energy_max := 0.0
 var charging := false
@@ -96,6 +104,18 @@ func set_view(view: Dictionary) -> void:
 		forms.append({"id": String(raw.id), "name": label_of(raw, String(look.get("name", ""))), "color": form_color(look), "known": bool(raw.get("known", true)),
 			"active": bool(raw.get("active", false)), "usable": bool(raw.get("usable", true)), "ready_ms": float(raw.get("readyInMs", 0)), "why": reason(raw.get("refusal")),
 			"note": _form_note(raw), "price": price_of(raw.get("price"))})
+	entries = []
+	for power in powers:
+		entries.append({"power": power})
+	for form in forms:
+		if form.id != "" or not form.active:
+			entries.append({"form": form})
+	charges = bool(view.get("charges", float(view.get("energyMax", 0.0)) > 0.0)) # motor antigo: toda reserva se carregava
+	sprints = view.get("powers", []).any(func(raw: Dictionary) -> bool: return leads(raw, "movement.sprint"))
+	if view.get("breath") != null:
+		set_breath(float(view.breath))
+	elif view.has("charges"):
+		set_breath(-1.0)
 	weak = weakness(view.get("weakened"))
 	sun = sunlight(view.get("sun"))
 	hurt = toll_of(view)
@@ -114,8 +134,21 @@ func set_live(now: float, most: float, is_charging: bool, form: String) -> void:
 	form_id = form
 	if _shown_energy < 0.0:
 		_shown_energy = now
-	visible = not powers.is_empty() or forms.size() > 1 or energy_max > 0.0
+	_show()
 	_wake()
+
+
+func _show() -> void:
+	visible = not powers.is_empty() or forms.size() > 1 or energy_max > 0.0 or breath >= 0.0
+
+
+## #1361: o fôlego, da pose do motor.
+func set_breath(share: float) -> void:
+	if absf(share - breath) < 0.004 and (share >= 1.0) == (breath >= 1.0):
+		return
+	breath = share
+	_show()
+	queue_redraw()
 
 
 func say(text: String) -> void:
@@ -186,23 +219,40 @@ func select(id: String) -> void:
 	for i in powers.size():
 		if powers[i].id == id:
 			selected = i
+			page = i / PAGE
 	_wake()
 
 
-## --- a roda de formas: segura a tecla, empurra o mouse para o setor e solta (ou 1–9); o mouse preso serve igual ------------------
+## --- a roda: segura a tecla, empurra o mouse para o setor e solta (ou 1–8); o mouse preso serve igual ----------------------------
 
 func open_wheel() -> void:
-	if forms.size() < 2:
+	if entries.is_empty():
 		return
 	wheel_open = true
 	wheel_pick = -1
+	wheel_page = clampi(wheel_page, 0, wheel_pages() - 1)
 	_aim = Vector2.ZERO
 	_wake()
 
 
+func wheel_pages() -> int:
+	return maxi(1, ceili(float(entries.size()) / PAGE))
+
+
+func wheel_entries() -> Array:
+	return entries.slice(wheel_page * PAGE, (wheel_page + 1) * PAGE)
+
+
+func turn_page(way: int) -> void:
+	wheel_page = posmod(wheel_page + way, wheel_pages())
+	wheel_pick = -1
+	_aim = Vector2.ZERO
+	queue_redraw()
+
+
 func aim_wheel(relative: Vector2) -> void:
 	_aim = (_aim + relative).limit_length(WHEEL_AIM * 3.0)
-	wheel_pick = sector_at(_aim, forms.size()) if _aim.length() >= WHEEL_AIM else -1
+	wheel_pick = sector_at(_aim, wheel_entries().size()) if _aim.length() >= WHEEL_AIM else -1
 	queue_redraw()
 
 
@@ -211,8 +261,22 @@ func close_wheel(take: bool) -> void:
 		return
 	wheel_open = false
 	queue_redraw()
-	if take:
-		pick_form(wheel_pick)
+	if take and wheel_pick >= 0:
+		pick_entry(wheel_pick)
+
+
+## #1361: o lugar `i` da página: o poder fica escolhido (o toque na tecla o usa); a forma é vestida já.
+func pick_entry(i: int) -> void:
+	wheel_open = false
+	queue_redraw()
+	var shown := wheel_entries()
+	if i < 0 or i >= shown.size():
+		return
+	if shown[i].has("form"):
+		pick_form(forms.find(shown[i].form))
+		return
+	select(shown[i].power.id)
+	say("%s: %s usa." % [shown[i].power.name, PlayPrefs.label("power")])
 
 
 func pick_form(i: int) -> void:
@@ -434,7 +498,7 @@ func panel_size() -> Vector2:
 	var rows := ceili(float(shown) / PER_ROW)
 	var wide := mini(shown, PER_ROW)
 	var slots := Vector2(wide * (SLOT + GAP), rows * (SLOT + GAP) - GAP)
-	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0 + _warning_height(slots.x + RING * 2.0))
+	return Vector2(slots.x + RING * 2.0 + PAD * 2.0, maxf(RING * 2.0, slots.y) + PAD * 2.0 + 18.0 + (BAR if breath >= 0.0 else 0.0) + _warning_height(slots.x + RING * 2.0))
 
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
@@ -455,7 +519,7 @@ func panel_rect() -> Rect2:
 
 
 func _draw() -> void:
-	if powers.is_empty() and forms.size() < 2 and energy_max <= 0.0:
+	if powers.is_empty() and forms.size() < 2 and energy_max <= 0.0 and breath < 0.0:
 		return
 	var rect := panel_rect()
 	draw_style_box(_box(BACK, 12), rect)
@@ -470,10 +534,21 @@ func _draw() -> void:
 		var n := i - first
 		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + top + (n / PER_ROW) * (SLOT + GAP))
 		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
+	if breath >= 0.0:
+		_draw_breath(Rect2(rect.position.x + PAD, rect.end.y - 18.0 - PAD - BAR + 8.0, rect.size.x - PAD * 2.0, BAR))
 	var foot := _foot()
 	_text(foot, Vector2(rect.position.x + PAD, rect.end.y - 8.0), 12, INK if hint != "" and _hint_left > 0.0 else DIM, rect.size.x - PAD * 2.0)
 	if wheel_open:
 		_draw_wheel(size / 2.0)
+
+
+## #1361: o fôlego da corrida: cheio e claro; perto do fim, laranja.
+func _draw_breath(rect: Rect2) -> void:
+	_text("Fôlego", Vector2(rect.position.x, rect.position.y + 12.0), 12, DIM, 50.0)
+	var bar := Rect2(rect.position.x + 52.0, rect.position.y + 4.0, rect.size.x - 52.0, 9.0)
+	draw_style_box(_box(Color(0, 0, 0, 0.5), 4), bar)
+	if breath > 0.01:
+		draw_style_box(_box(WARN if breath < SHORT else AIR, 4), Rect2(bar.position, Vector2(maxf(8.0, bar.size.x * breath), bar.size.y)))
 
 
 func _foot() -> String:
@@ -484,11 +559,13 @@ func _foot() -> String:
 		if state != "":
 			out.append(state)
 	if not powers.is_empty():
-		out.append("%s+1–%d usar" % [PlayPrefs.label("power"), mini(powers.size() - page * PAGE, PAGE)])
-	if energy_max > 0.0:
-		out.append("%s carregar" % PlayPrefs.label("charge"))
-	if forms.size() > 1:
-		out.append("%s formas" % PlayPrefs.label("forms"))
+		out.append("%s usar" % PlayPrefs.label("power"))
+	if entries.size() > 1 or powers.is_empty() and not entries.is_empty():
+		out.append("%s segurado: roda" % PlayPrefs.label("power"))
+	if charges:
+		out.append("%s concentrar" % PlayPrefs.label("charge"))
+	if sprints:
+		out.append("%s 2×: super" % PlayPrefs.label("run"))
 	if flying:
 		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
 		for state in [sun, hurt, weak]:
@@ -569,33 +646,45 @@ func _veil(rect: Rect2, part: float) -> void:
 
 
 func _draw_wheel(center: Vector2) -> void:
-	var n := forms.size()
+	var shown := wheel_entries()
+	var n := shown.size()
 	var step := TAU / n
 	draw_circle(center, WHEEL_R + 10.0, Color(0.03, 0.04, 0.07, 0.66))
 	for i in n:
-		var form: Dictionary = forms[i]
+		var form: Dictionary = shown[i].get("form", {})
+		var power: Dictionary = shown[i].get("power", {})
+		var item: Dictionary = power if form.is_empty() else form
+		var known: bool = form.get("known", true)
+		var on: bool = form.active if not form.is_empty() else power.id == powers[selected].id
 		var mid := -PI / 2.0 + step * i
 		var picked := i == wheel_pick
-		var open: bool = form.usable or form.active
-		var color: Color = form.color if form.known else Color(0.45, 0.47, 0.52)
+		var open: bool = item.usable or on
+		var color: Color = (form.color if known else Color(0.45, 0.47, 0.52)) if not form.is_empty() else power.colors[0]
 		var outer := WHEEL_R + (8.0 if picked else 0.0)
-		draw_colored_polygon(_wedge(center, mid - step / 2.0 + 0.025, mid + step / 2.0 - 0.025, WHEEL_HOLE + 8.0, outer),
-			Color(color.darkened(0.35 if picked else 0.66), 0.95 if open else 0.6))
-		draw_arc(center, outer - 3.0, mid - step / 2.0 + 0.03, mid + step / 2.0 - 0.03, 32, Color(color.lightened(0.25), 1.0 if picked or form.active else 0.4), 5.0, true)
+		if n > 1:
+			draw_colored_polygon(_wedge(center, mid - step / 2.0 + 0.025, mid + step / 2.0 - 0.025, WHEEL_HOLE + 8.0, outer),
+				Color(color.darkened(0.35 if picked else 0.66), 0.95 if open else 0.6))
+		draw_arc(center, outer - 3.0, mid - step / 2.0 + 0.03, mid + step / 2.0 - 0.03, 32, Color(color.lightened(0.25), 1.0 if picked or on else 0.4), 5.0, true)
 		var at := center + Vector2.from_angle(mid) * (WHEEL_HOLE + outer) * 0.52
-		Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, form.known)
-		_centered(form.name if form.known else "???", at + Vector2(0, 23), 13, INK if open else DIM, 104.0)
-		var under := "ativa" if form.active else (seconds(form.ready_ms) if form.ready_ms > 0.0 else str(i + 1))
-		_centered(under, at + Vector2(0, 37), 11, color.lightened(0.45), 90.0)
+		if form.is_empty():
+			Icons.draw(self, power.kind, at - Vector2(0, 12), 15.0, power.colors, 1.0 if open else 0.4)
+		else:
+			Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, known)
+		_centered(item.name if known else "???", at + Vector2(0, 23), 13, INK if open else DIM, clampf(WHEEL_R * step * 0.72, 62.0, 104.0))
+		var state := seconds(item.ready_ms) if item.ready_ms > 0.0 else ("ativa" if not form.is_empty() else "escolhido") if on else ""
+		_centered("%d%s" % [i + 1, " · " + state if state != "" else ""], at + Vector2(0, 37), 11, color.lightened(0.45), 90.0)
 	draw_circle(center, WHEEL_HOLE, Color(0.05, 0.06, 0.09, 0.95))
-	if wheel_pick >= 0:
+	if wheel_pick >= 0 and wheel_pick < n:
 		draw_line(center + _aim.normalized() * (WHEEL_HOLE - 12.0), center + _aim.normalized() * (WHEEL_HOLE - 2.0), Color.WHITE, 3.0, true)
-		var form: Dictionary = forms[wheel_pick]
-		_centered(form.name if form.known else "Desconhecida", center + Vector2(0, -12), 15, INK, WHEEL_HOLE * 1.8)
-		_paragraph(form.why if form.why != "" and not form.active else form.note, center + Vector2(0, 6), 11, DIM, WHEEL_HOLE * 1.6)
+		var item: Dictionary = shown[wheel_pick].get("form", shown[wheel_pick].get("power", {}))
+		_centered(item.name if item.get("known", true) else "Desconhecida", center + Vector2(0, -12), 15, INK, WHEEL_HOLE * 1.8)
+		var note: String = item.why if item.why != "" and not item.get("active", false) else item.get("note", "solte para escolher")
+		_paragraph(note, center + Vector2(0, 6), 11, DIM, WHEEL_HOLE * 1.6)
 	else:
-		_centered("Formas", center + Vector2(0, -4), 16, INK, WHEEL_HOLE * 1.8)
+		_centered("Poderes", center + Vector2(0, -4), 16, INK, WHEEL_HOLE * 1.8)
 		_centered("mova o mouse e solte", center + Vector2(0, 14), 11, DIM, WHEEL_HOLE * 1.8)
+	if wheel_pages() > 1:
+		_centered("%d/%d · roda do mouse ou 9" % [wheel_page + 1, wheel_pages()], center + Vector2(0, WHEEL_HOLE - 22.0), 10, DIM, WHEEL_HOLE * 1.5)
 
 
 static func _wedge(center: Vector2, a: float, b: float, inner: float, outer: float) -> PackedVector2Array:
