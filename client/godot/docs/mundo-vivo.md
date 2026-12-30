@@ -21,7 +21,7 @@
 | `lamps`, `rays` | Lampiões que iluminam; feixes na janela e na mata, halo na neblina; no Volume, névoa que recebe luz | `street_lights.gd`, `light_shafts.gd`, `air_light.gd` |
 | `cover`, `steps` | Capim, flor, folha caída, samambaia e arbusto em grupos; pedra e junco na margem (só no "Alto"); o que o vento leva; pegada, poeira e respingo pelo chão | `ground_cover.gd`, `drifting.gd`, `footprints.gd` |
 | `shards`, `gaze` | Blocos do material no dano, no corte e no projétil; cabeça que acompanha quem passa | `shards.gd`, `gaze.gd` |
-| `blur`, `focus` | Borrão só em velocidade extrema (segue a opção de conforto); no "Completo" (não é o de fábrica), a corrida com poder usa o dela e a lente cede; foco só na conversa | `lens.gd` |
+| `blur`, `focus` | Borrão só em velocidade extrema (segue a opção de conforto); quem corre com poder não tem o da lente: no "Completo" (não é o de fábrica) usa o da corrida; foco só na conversa | `lens.gd` |
 
 Copa das árvores com luz por trás, vento e neve: `leaf_material.gd` (segue `surface`). Arco do projétil: `power/kinds/projectile.gd`.
 

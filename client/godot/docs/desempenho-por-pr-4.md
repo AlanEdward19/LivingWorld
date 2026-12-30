@@ -29,3 +29,8 @@
     rodadas é mais da máquina que do código. Os efeitos daqui somam 0,04 a 0,05 ms de script por quadro na rua; os quadros lentos são pessoas e desenho, também na main.
   - Rio "Médio": +0,4 ms de placa; por isso a fábrica usa a água "Simples". O que a casa esconde ainda se desenha: corte por oclusão na #1322.
   - Primeira entrada fria: ~3 s parados também na main (#1389). A praça é sempre a mesma cena; os números dela de antes desta entrega não servem de base.
+- #1188 (corpo novo das pessoas, ligado de fábrica), contra o mesmo código sem os corpos (`066756e132`), ordem sem/com/com/sem, média / 1% mais lento:
+  - Praça +7,0% / -2,0%; colada nas pessoas +4,7% / +1,6%; isométrica +0,8% / +1,4%. Um par anterior reprovou (praça 173 → 151 FPS), com carga de fora provável, não provada.
+  - Memória de vídeo na praça, mediana de 10 aberturas por lado: 187,39 → 189,78 MB (+1,3%, limite +3%). A placa reserva em degraus de uns 5 MB, que mudam de abertura para abertura:
+    um bloco anterior, de 6 por lado, deu +3,3% por causa deles.
+  - Borrão da lente em quem corre com poder: +0,06 a +0,09 ms por quadro em 4 pares (`speed_shots.gd -- <pasta> medir-lente`); por isso ele fica desligado nessa corrida.

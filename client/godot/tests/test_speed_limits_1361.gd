@@ -304,12 +304,17 @@ func test_the_lens_and_the_run_never_blur_together() -> void:
 		for i in 30:
 			scene.run(Vector2.RIGHT, 24.0, 1.0)
 			eye.position.x += Grid.units(60.0) * FRAME
-			lens.yields = scene.speed_feel.smears()
+			lens.yields = scene.speed_feel.rules_the_view()
 			lens.step(FRAME, eye, true, Vector3.INF, 1.0)
-			check(not (scene.speed_feel.smears() and lens.blur != null and lens.blur.visible), "nível %d, quadro %d: dois borrões" % [level, i])
-		eq(scene.speed_feel.smears(), level == 2, "nível %d: o borrão da corrida" % level)
-		eq(lens.blur != null and lens.blur.visible, level == 1, "nível %d: o borrão da lente" % level)
+			check(not (scene.speed_feel.lines.visible and lens.blur != null and lens.blur.visible), "nível %d, quadro %d: dois borrões" % [level, i])
+		var feel = scene.speed_feel
+		eq(feel.lines.visible and feel.lines.material.shader == feel.LINES, level == 2, "nível %d: o borrão da corrida" % level)
 		scene.free_all()
+		lens.yields = false # sem a corrida (queda, veículo), o da lente volta
+		for i in 30:
+			eye.position.x += Grid.units(60.0) * FRAME
+			lens.step(FRAME, eye, true, Vector3.INF, 1.0)
+		eq(lens.blur != null and lens.blur.visible, level > 0, "nível %d: o borrão da lente" % level)
 	Levels.restore({})
 	eye.free()
 	lens.free()

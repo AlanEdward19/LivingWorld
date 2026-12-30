@@ -36,7 +36,7 @@ void fragment() {
 """
 
 var blur: MeshInstance3D
-var yields := false ## a corrida completa já borra a tela: um borrão só por vez, e este some no mesmo quadro
+var yields := false ## quem corre com poder tem os efeitos da corrida: este borrão some no mesmo quadro
 var focus: CameraAttributesPractical
 var _was := Vector3.INF
 var _shown := 0.0

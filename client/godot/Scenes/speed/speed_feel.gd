@@ -370,9 +370,10 @@ func _build_hunger() -> void:
 	root.add_child(breath)
 
 
-## O borrão da corrida completa está na tela: a lente (`lens.gd`) cede a vez, nunca há dois.
-func smears() -> bool:
-	return Look.full and is_instance_valid(lines) and lines.visible
+## Os efeitos da corrida estão na tela: a lente (`lens.gd`) cede a vez. No Completo o borrão é o da corrida, nunca há dois; no Leve não há nenhum
+## (o da lente custa 0,06 a 0,09 ms por quadro a quem corre, e a leve foi medida sem ele).
+func rules_the_view() -> bool:
+	return weight > 0.01
 
 
 func _air(delta: float) -> void:

@@ -46,7 +46,7 @@ func step(app, delta: float, mist_level: float, now: Dictionary) -> void:
 	if rig.mode != rig.ISO or lens.busy():
 		var talking: bool = app.conversation != null and app.conversation.is_open
 		var partner: Node3D = app.talk_actor(app.conversation.npc_id) if talking else null
-		lens.yields = app.speed_feel != null and app.speed_feel.smears()
+		lens.yields = app.speed_feel != null and app.speed_feel.rules_the_view()
 		lens.step(_since, rig.camera, rig.mode != rig.ISO, partner.global_position if partner != null else Vector3.INF, _comfort)
 	view.ground_life.step(_since, rig.target, rig.zoom_size if rig.mode == rig.ISO else 0.0, _outside, app.day_cycle.air.light)
 	_since = 0.0

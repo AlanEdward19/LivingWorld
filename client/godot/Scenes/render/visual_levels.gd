@@ -17,7 +17,7 @@ const EFFECTS := {
 	"steps": {"name": "Pegadas e poeira", "levels": ["Desligadas", "Baixo", "Alto"], "start": 1, "note": "Marca na neve, na lama e na areia; poeira e respingo do passo"},
 	"shards": {"name": "Blocos que se quebram", "levels": ["Desligados", "Baixo", "Alto"], "start": 1, "note": "Parede ferida, árvore cortada e projétil soltam pedaços"},
 	"gaze": {"name": "Olhar que acompanha", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Quem está perto vira a cabeça para quem passa"},
-	"blur": {"name": "Borrão de velocidade", "levels": ["Desligado", "Leve", "Completo"], "start": 1, "note": "Só em corrida extrema, queda ou veículo; segue a opção de conforto da corrida. Completo: quem corre com poder borra a borda da tela e deixa luz no rastro"},
+	"blur": {"name": "Borrão de velocidade", "levels": ["Desligado", "Leve", "Completo"], "start": 1, "note": "Só em queda, veículo ou corrida extrema; segue a opção de conforto da corrida. Quem corre com poder só tem borrão no Completo, com a luz no rastro"},
 	"focus": {"name": "Foco na conversa", "levels": ["Desligado", "Ligado"], "start": 1, "note": "O fundo atrás de quem fala fica levemente desfocado"},
 	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 0, "note": "Média: onda miúda, fundo e espuma; com o rio à vista custa cerca de 0,4 ms de placa por quadro. Alta: fundo torcido de verdade e o reflexo da cena nos lagos (com lago à vista, desenha a cena de novo: até 20% menos quadros)"},
 	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele. Custa cerca de 0,3 ms de placa por quadro"},
