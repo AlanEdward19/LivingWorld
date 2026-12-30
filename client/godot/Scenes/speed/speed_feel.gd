@@ -306,6 +306,9 @@ func _pass_by(delta: float, seen: float) -> void:
 	_heading = actor.rotation.y
 
 
+var _cause := "" ## o que o aviso diz, enquanto ele está à vista
+
+
 ## O que segura quem corre, sem abrir menu: a respiração pesa, o rastro falha e o aviso diz o porquê e o que fazer.
 func _limits(delta: float) -> void:
 	var hud = app.player_hud
@@ -333,14 +336,18 @@ func _limits(delta: float) -> void:
 		warning.text = "Chão escorregadio: vire aos poucos, ou você cai."
 		warning.modulate = Color("bfe8ff")
 	if short:
-		warning.text = warning_of(hud.run_held if hud != null else "", fed)
+		if hud != null and hud.run_held != "": # #1361: a causa que passou não vira outra enquanto o aviso some
+			_cause = warning_of(hud.run_held, fed)
+		warning.text = _cause
 		warning.modulate = Color("ffd27a") if fed > 0.3 else Color("ff8a6b")
 		breath.volume_db = linear_to_db(clampf((1.0 - fed) * 0.6, 0.0001, 0.6))
 		breath.pitch_scale = lerpf(1.35, 0.9, fed)
 		if not breath.playing:
 			breath.play()
-	elif breath.playing:
-		breath.stop()
+	else:
+		_cause = ""
+		if breath.playing:
+			breath.stop()
 	if skids: # o aviso da queda vence os outros: é o que ele ainda pode evitar
 		warning.text = "Derrapando! Abra a curva, ou você cai."
 		warning.modulate = Color("ffd27a").lerp(Color("ff8a6b"), hud.run_skid)
@@ -359,7 +366,9 @@ static func warning_of(why: String, left: float) -> String:
 			return "Sem fôlego: a corrida perde força. Ande ou pare que ele volta sozinho."
 		"energy":
 			return "A energia do poder acabou: sem ela você corre menos. Espere ela voltar."
-	return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
+		"hunger":
+			return "Faminto: a corrida está falhando. Coma alguma coisa." if left > 0.3 else "Sem forças. Pare e coma, ou você vai desmaiar."
+	return ""
 
 
 func _build_hunger() -> void:
