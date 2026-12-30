@@ -42,6 +42,8 @@ Acima de certa velocidade, o mundo desacelera para quem corre. No pacote mais r�
 
 Os NPCs seguem as mesmas regras e pesam fome, distância e risco antes de correr.
 
+![Uma pessoa loira corre por uma praça calçada, com linhas finas e brilhantes atrás dela](media:speedster.webp "Um corredor e o rastro que ele deixa.")
+
 Ainda falta: NPCs corredores vão andando a visitas e compras, e ninguém corre na parede nem na água.
 
 Para experimentar, entre no Elias, na Campina do Poente, e segure a tecla de correr. No Bairro das Horas, um dos doze corpos do Nuno também corre.

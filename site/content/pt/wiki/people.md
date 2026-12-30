@@ -10,6 +10,8 @@ Quem está fraco trabalha menos e anda mais devagar. As doenças passam pelo con
 
 Rosto, porte, cabelo e barba saem da semente da própria pessoa. Ninguém os desenha à mão.
 
+![Uma pessoa ruiva e outra de cabelo branco, as duas de chapéu de palha, entre casas de madeira](media:people-close-2.webp "Cada pessoa tem rosto e porte próprios.")
+
 ## Temperamento
 
 Dez traços, da extroversão à aversão ao risco, são herdados em parte. Eles mudam a chance de alguém escolher uma coisa, mas nunca proíbem. Até a pessoa mais disciplinada larga a lavoura quando a fome aperta.
@@ -32,7 +34,7 @@ Ninguém nasce com profissão. A criança aprende com os adultos da casa, e na a
 
 Confiança, atração e história em comum levam ao namoro e ao casamento. Os filhos herdam genes dos dois pais e costumes de quem de fato os cria. O sobrenome carrega fama, boa ou má, por gerações.
 
-![Uma pessoa adulta e uma criança pequena atravessam um riacho na floresta](media:child.webp "Cuidado, dívida e mágoa começam sempre entre duas pessoas.")
+![Uma mulher de verde, um idoso apoiado numa ferramenta e uma mulher de cabelo branco diante de uma casa de pedra](media:people-close.webp "Vizinhos diante de uma casa de pedra.")
 
 ## Mais
 

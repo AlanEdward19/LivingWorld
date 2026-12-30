@@ -42,6 +42,8 @@ Above a certain speed, the world slows down for the runner. In the fastest pack 
 
 NPCs follow the same rules and weigh hunger, distance and risk before they run.
 
+![A fair-haired runner crossing a paved square with thin glowing lines trailing behind](media:speedster.webp "A runner and the trail he leaves.")
+
 Still missing: NPC runners walk to visits and shops, and nobody runs up walls or across water yet.
 
 To try it, become Elias in Campina do Poente and hold the run key. In Bairro das Horas, one of Nuno's twelve bodies runs too.

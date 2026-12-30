@@ -79,7 +79,7 @@ With a person selected, press **I**. You are now in their body, in third person.
 - Press **J** for goals and diary, **O** for the career, and **I** for the backpack.
 - Press **P** for the character menu, which is also where you leave the character.
 
-![A character walking down a village street while neighbors work the soil](media:street.webp "Walking a village street in someone else's life.")
+![An orange sky and a low sun over a village street, with lit windows and people between the houses](media:town-dusk.webp "A village street, with people going about their work.")
 
 There is an important difference in how you leave. If you took over a person who already lived there, they pick their life back up. If you created your own character, that character leaves the world, and the people close to them notice the absence.
 

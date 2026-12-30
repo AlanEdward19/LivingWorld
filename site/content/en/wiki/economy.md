@@ -22,6 +22,8 @@ Goods are always somewhere: a house, a shop, a barn. That is why theft, drought 
 
 There are only so many jobs, so unemployment is normal. Workshops have owners who keep the profit and can pass the business on. Tools wear out, and working without them yields much less.
 
+![Three people with tools under a dark starry sky, with a lamp and a lit window nearby](media:night-street.webp "Work goes on under the lamps.")
+
 ## The farming year
 
 In the medieval worlds, wheat is sown in autumn and harvested by hand in a short summer window. Part of the crop becomes next year's seed, and the rest has to last until the next harvest. Hunger in late spring comes out of that arithmetic.

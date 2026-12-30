@@ -8,15 +8,17 @@ Scroll out from a street and you reach the planet, then its star, the galaxy, an
 | <img alt="A planet with clouds, a night side and an aurora near the pole" src="docs/media/planet.webp"> | <img alt="A black hole with a glowing accretion disk" src="docs/media/black-hole.webp"> |
 |:---:|:---:|
 | <sub>The planet a town lives on, with its own weather and aurora.</sub> | <sub>A black hole in the same universe. The galaxy grows from the world's seed.</sub> |
+| <img alt="An orange sky and a low sun over a village street, with lit windows and people between the houses" src="docs/media/town-dusk.webp"> | <img alt="A blue river reflecting trees, with timber-framed houses on the bank above it" src="docs/media/river.webp"> |
+| <sub>The same sky, seen from a village street.</sub> | <sub>The river below the houses.</sub> |
 
 ## People, not props
 Everyone has a body, needs, a temperament, a family, a job and a memory. They learn trades, earn wages, pay rent, marry, pass on their genes and grow old. Each one has a face, a build and hair of their own, drawn from the same seed as the rest of the world. Towns grow, shrink and found new towns. When the last witness dies, the facts turn into stories, and every retelling bends them a little more.
 
-<p align="center"><img alt="A timber-framed medieval town seen from above, in the snow, surrounded by bare trees" src="docs/media/winter-town.webp" width="100%"><br><sub>Winter in a medieval town. The season follows the planet around its star.</sub></p>
+<p align="center"><img alt="People walking and working along a street of timber-framed houses while clouds move above" src="docs/media/town-day.webp" width="100%"><br><sub>An ordinary day in town. Nobody here is following a script. Captured in the game.</sub></p>
 
-| <img alt="A character walking down a village street while neighbors work the soil" src="docs/media/street.webp"> | <img alt="An adult and a small child crossing a stream in the forest" src="docs/media/child.webp"> |
-|:---:|:---:|
-| <sub>Step into anyone's life and walk their street. The neighbors have work to do.</sub> | <sub>A child sent away from a dying world, and the stranger who went out to find them. Rarer than once a century.</sub> |
+| <img alt="A woman in green, an old man leaning on a tool and a white-haired woman in front of a stone house" src="docs/media/people-close.webp"> | <img alt="A red-haired person and a white-haired person, both in straw hats, between wooden houses" src="docs/media/people-close-2.webp"> | <img alt="Three people with tools under a dark starry sky, with a lamp and a lit window nearby" src="docs/media/night-street.webp"> |
+|:---:|:---:|:---:|
+| <sub>Neighbors, each with a life of their own.</sub> | <sub>Click anyone to meet them, or become them.</sub> | <sub>The lamps are lit, and there is still work to do.</sub> |
 
 ## Powers are just data
 <p align="center"><img alt="A small golden ship with a child inside flees a planet breaking apart in fire" src="docs/media/origin-escape.webp" width="100%"><br><sub>A world ends. One child gets out.</sub></p>
@@ -25,13 +27,15 @@ Everyone has a body, needs, a temperament, a family, a job and a memory. They le
 |:---:|:---:|
 | <sub>Falling toward someone else's sky.</sub> | <sub>Two people look up at the right moment.</sub> |
 
-An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, a thread that swings, a body that changes shape, or a runner so fast that the world slows down around him.
+An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, a thread that swings, a body that changes shape and a runner's speed.
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
 | <sub><b>Vale da Brasa.</b> Energy you charge, and four forms you earn.</sub> | <sub><b>Bairro das Horas.</b> A watch with twelve bodies, three minutes each.</sub> |
 | <img alt="A young woman shooting a white thread across a paved square" src="docs/media/world-threads.webp"> | <img alt="A man in a straw hat with a golden aura firing heat from his eyes" src="docs/media/world-sunset.webp"> |
 | <sub><b>Altos do Varal.</b> A light body, a strong thread, and a shiver before danger.</sub> | <sub><b>Campina do Poente.</b> Raised by a family here, built for another gravity.</sub> |
+| <img alt="A fair-haired runner crossing a paved square with thin glowing lines trailing behind" src="docs/media/speedster.webp"> | <a href="#build-your-own-world"><b>Yours?</b></a> |
+| <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
 ## Build your own world
 If you can describe it, you can try to live in it. Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
@@ -81,7 +85,7 @@ Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the c
 
 **Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
 
-Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Game captures come from development builds and may run slightly ahead of `main`.
+Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Images are captured in the game. The powered worlds and the farmhouse scene were captured before the current character models.
 
 ## Contributing
 Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), open an issue before a big idea, and report vulnerabilities privately ([SECURITY.md](SECURITY.md)). Internal docs are written in Portuguese: [domain](docs/README.md) · [decisions](docs/adr/) · [engine rules](rules/) · [scripts](scripts/README.md) · [AI agents](AGENTS.md).

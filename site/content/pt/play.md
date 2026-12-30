@@ -77,7 +77,7 @@ Com uma pessoa selecionada, aperte **I**. Agora você está no corpo dela, em te
 - Aperte **J** para metas e diário, **O** para a carreira e **I** para a mochila.
 - Aperte **P** para o menu do personagem, onde também fica a opção de sair dele.
 
-![Alguém caminha pela rua de uma vila enquanto os vizinhos trabalham a terra](media:street.webp "Andando pela rua da vila na vida de outra pessoa.")
+![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila, com gente cuidando do trabalho.")
 
 O jeito de sair faz diferença. Se você entrou em alguém que já morava ali, essa pessoa retoma a própria vida. Se você criou o seu personagem, ele some do mundo, e quem é próximo sente a falta.
 
