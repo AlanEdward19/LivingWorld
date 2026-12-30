@@ -168,9 +168,9 @@ class Walled:
 
 ## Leituras gravadas no jogo, a cada tique de 50 ms: [x, y, m/s, no telhado]. Com `wrong`, a velocidade que o motor informava enquanto o corpo subia.
 func _climb(wrong: bool) -> Array:
-	var told := [[9.30, 20.42, 15.0, false], [9.21, 20.80, 15.0, false]]
+	var told := [[9.30, 20.42, 15.0, false], [9.21, 20.98, 15.0, false]]
 	for i in 6:
-		told.append([9.14, 20.80, 274.0 if wrong else 0.0, false])
+		told.append([9.14, 20.65, 274.0 if wrong else 0.0, false])
 	for i in 6:
 		told.append([9.10, 21.30 + 0.17 * i, 5.0, true])
 	var hud := PlayerHud.new()
@@ -209,7 +209,7 @@ func test_the_body_on_the_screen_stays_at_the_wall_while_it_climbs() -> void:
 			aside = maxf(aside, absf(step[0].x - 9.14))
 			back = maxf(back, was - step[0].y)
 			was = step[0].y
-			check(wrong or step[1] or step[0].y < 21.0, "da rua ninguém passa da parede: %s" % step[0])
+			check(wrong or step[1] or step[0].y < 20.67, "da rua o corpo não entra na parede: %s" % step[0])
 		print("subindo a parede", " com a leitura de antes" if wrong else "", ": %.3f quadrados para o lado, %.4f para trás" % [aside, back])
 		if wrong:
 			check(aside > 1.0, "a leitura de antes levava o corpo parede afora: o teste a vê")

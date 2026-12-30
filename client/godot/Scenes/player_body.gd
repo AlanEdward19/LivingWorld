@@ -28,6 +28,7 @@ const SWIFT_SLACK_S := 0.06 ## s de corrida que a pose pode errar ao longo do ru
 const SWIFT_FAR_S := 0.25 ## s de corrida a partir dos quais é erro de verdade
 const SWIFT_BACK := 0.007 ## fração do passo do quadro que a correção pode tirar
 const SWIFT_TURN := 0.12 ## 1/s
+const SWIFT_CLEAR := 0.36 ## células entre o centro de quem corre e a parede à frente: onde o motor o põe ao começar a subi-la
 const SWIFT_AHEAD := 0.016 ## e a que pode somar: mais que isto se via como um arranco e uma freada
 
 var pos := Vector2.INF
@@ -226,10 +227,29 @@ func _advance_on_ground(direction: Vector2, speed: float, delta: float) -> Vecto
 	var start := pos
 	if direction != Vector2.ZERO and speed > 0.0:
 		pos = walk_through(pos, direction, speed * delta)
+		if speed > SWIFT_FROM:
+			pos = _clear_of_walls(start, pos)
 	velocity = (pos - start) / delta
 	if nudge.length_squared() > 0.0:
+		var walked := pos
 		pos = walk_through(pos, nudge.normalized(), nudge.length())
+		if speed > SWIFT_FROM:
+			pos = _clear_of_walls(walked, pos)
 	return pos
+
+
+## #1361: a célula em que se pode estar vai até a parede, e de perto dela o corpo entrava pela casa num quadro e voltava no outro. Quem corre depressa para onde cabe.
+func _clear_of_walls(from: Vector2, to: Vector2) -> Vector2:
+	var cell := Vector2i(floori(to.x), floori(to.y))
+	if to.x > from.x and not ground.can_step(cell, cell + Vector2i.RIGHT):
+		to.x = maxf(from.x, minf(to.x, cell.x + 1.0 - SWIFT_CLEAR))
+	elif to.x < from.x and not ground.can_step(cell, cell + Vector2i.LEFT):
+		to.x = minf(from.x, maxf(to.x, cell.x + SWIFT_CLEAR))
+	if to.y > from.y and not ground.can_step(cell, cell + Vector2i.DOWN):
+		to.y = maxf(from.y, minf(to.y, cell.y + 1.0 - SWIFT_CLEAR))
+	elif to.y < from.y and not ground.can_step(cell, cell + Vector2i.UP):
+		to.y = minf(from.y, maxf(to.y, cell.y + SWIFT_CLEAR))
+	return to
 
 
 ## #248: anda `distance` células de `from` no rumo unitário `heading`, como o motor: trechos de no máximo CHUNK; em cada um tenta o passo
