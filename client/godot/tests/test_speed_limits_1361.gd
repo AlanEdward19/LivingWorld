@@ -270,6 +270,24 @@ func test_the_cloth_of_the_run_is_known_in_every_shape_of_the_clothes() -> void:
 	scene.free_all()
 
 
+## #1396: ao sol, a luz do rastro de quem se vê por inteiro não aparece no chão e custava um desenho a mais da rua: não acende. À noite, ou no rastro dos outros, acende.
+func test_the_glow_the_sun_hides_is_not_lit() -> void:
+	Levels.put("blur", 2)
+	for case in [[1.0, true, false], [0.0, true, true], [1.0, false, true]]:
+		var scene := _running(1, 0.2)
+		scene.look = preload("res://Scenes/speed/speed_look.gd").parse(preload("res://Scenes/dev/speed_shots.gd").ARC)
+		for i in 60:
+			scene.run(Vector2.RIGHT, 24.0, 0.2)
+		var trail = scene.speed_feel.trail
+		trail._day = case[0]
+		trail.shadowing = case[1]
+		for i in 30:
+			trail._draw_light(true, trail.LIGHT_S)
+		eq([trail._lamp.visible, trail._after.visible], [case[2], case[2]], "dia %s, corpo à vista %s" % [case[0], case[1]])
+		scene.free_all()
+	Levels.restore({})
+
+
 func test_the_light_version_keeps_the_lines_and_drops_the_blur_and_the_second_light() -> void:
 	var looks := preload("res://Scenes/speed/speed_look.gd")
 	for full in [true, false]:

@@ -38,6 +38,7 @@ const LIGHT_S := 1.0 / 30.0 ## s: a força das luzes muda a este passo; o lugar 
 var look: Look
 var calm := false ## «Reduzir clarões»: a luz e o brilho baixam, a descarga muda devagar
 var lines := 1.0 ## a opção das linhas de velocidade
+const SEEN := 0.12 ## #1396: a luz mais fraca que isto o dia esconde, e ela custava 0,14 ms por quadro acesa: nem acende
 var shadowing := false ## o corpo está inteiro à vista (quem joga, ou quem o acompanha com os olhos): só as imagens e as fitas
 var fed := 1.0 ## 0..1: com fome o rastro e as descargas falham
 var mps := 0.0
@@ -433,6 +434,7 @@ func _draw_light(on: bool, watched: float) -> void:
 	if _light_s >= LIGHT_S:
 		var dim: float = (0.5 if calm else 1.0) * lerpf(1.0, 0.03 if shadowing else 0.25, _day) # de dia a luz do rastro só tinge; à noite ela é que mostra a rua
 		var want: float = look.light * clampf(step - 1.0, 0.0, 1.6) * dim if on else 0.0
+		want = want if want >= SEEN else 0.0
 		var now := lerpf(_lamp.light_energy, want, 1.0 - exp(-26.0 * _light_s))
 		_light_s = 0.0
 		if now != _lamp.light_energy:
@@ -444,6 +446,7 @@ func _draw_light(on: bool, watched: float) -> void:
 			var half := _points.size() / 2
 			var back := _points[half]
 			left = look.light * 0.6 * clampf(1.0 - (_clock - back.w) / look.lasts, 0.0, 1.0) * _marks[half].x * dim
+			left = left if look.light * dim >= SEEN else 0.0
 			if left > 0.02:
 				_after.position = Vector3(back.x, back.y + 0.6, back.z)
 		if left != _after.light_energy:
