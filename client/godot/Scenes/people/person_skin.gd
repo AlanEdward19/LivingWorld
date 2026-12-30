@@ -385,8 +385,13 @@ var _state: Array = []
 func waits(now: int) -> bool:
 	if now - _posed >= SLOWEST or now - _posed >= pace(): # é chamada por pessoa e por quadro: o barato primeiro
 		return false
-	return fig != null and not _late and visible and not _state.is_empty() and a._face == _was_face and a._beard == _was_beard and a._hat == _was_hat \
-			and a._rig == _was_rig and a._tool_kind == _was_kind and a._held == _was_held # a peça nova não fica um quadro no ar
+	return fig != null and not _late and visible and not changed()
+
+
+## Alguma peça do boneco mudou desde a última pose? A nova não fica um quadro no ar.
+func changed() -> bool:
+	return _state.is_empty() or a._face != _was_face or a._beard != _was_beard or a._hat != _was_hat or a._rig != _was_rig \
+			or a._tool_kind != _was_kind or a._held != _was_held
 
 
 const SLOWEST := 120 ## o maior intervalo de `pace_for`

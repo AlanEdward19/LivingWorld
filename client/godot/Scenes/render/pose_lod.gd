@@ -89,6 +89,14 @@ static func skip_for(beat: float) -> int:
 	return clampi(ceili(POSE_S / maxf(beat, 0.0001)), 1, 8)
 
 
+const SPREAD_S := 0.0168 ## #1188: a pose de quem não está perto atrasa no máximo cerca de um quadro de 60 FPS
+
+## #1188: por quantos quadros se divide a fila de quem não está perto: todos de uma vez até 60 FPS; acima disso, aos poucos (as poses que caíam juntas
+## num quadro só eram os quadros mais lentos).
+static func spread_for(beat: float) -> int:
+	return clampi(floori(SPREAD_S / maxf(beat, 0.0001)), 1, 6)
+
+
 ## A cada quantos quadros a pose é refeita para quem ocupa `frac` da tela (1 = todo quadro). Parado, o dobro fora de perto.
 static func stride_for(frac: float, moving: bool) -> int:
 	if frac >= FULL_FRAC:

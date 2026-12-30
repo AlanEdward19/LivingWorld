@@ -120,6 +120,34 @@ func test_above_125_fps_near_people_take_turns_and_lose_no_time() -> void:
 	_done(renderer)
 
 
+## #1188: acima de 60 FPS a fila de quem não está perto se divide pelos quadros: ninguém fica para trás e nenhum quadro leva a multidão inteira.
+func test_above_60_fps_the_far_queue_is_spread_and_nobody_starves() -> void:
+	eq([30.0, 60.0, 120.0, 240.0, 1000.0].map(func(fps): return PoseLod.spread_for(1.0 / fps)), [1, 1, 2, 4, 6], "por quantos quadros")
+	_view()
+	var renderer := _crowd(_plaza())
+	renderer._beat = 1.0 / 240.0
+	var last := {}
+	var longest := 0
+	var most := 0
+	for frame in 240:
+		var before := {}
+		for id in range(4, 124):
+			before[id] = renderer.nodes[id]._clock
+		renderer.advance(1.0 / 240.0, Vector3.ZERO, 200.0, false, false)
+		if frame >= 40: # a fila já assentou
+			most = maxi(most, renderer.lod_posed)
+		for id in range(4, 124):
+			if renderer.nodes[id]._clock > before[id]:
+				longest = maxi(longest, frame - int(last.get(id, 0)))
+				last[id] = frame
+	eq(last.size(), 120, "todos posam")
+	for id in last:
+		longest = maxi(longest, 239 - int(last[id]))
+	check(longest <= 24, "ninguém espera mais de 0,1 s (24 quadros); veio %d" % longest)
+	check(most <= 20, "as poses se espalham pelos quadros; veio %d" % most)
+	_done(renderer)
+
+
 func test_person_view_in_a_crowd_keeps_limbs_near_and_far_figure_far() -> void:
 	_view()
 	var spots := _plaza()

@@ -56,7 +56,7 @@ var pose_lod := PoseLod.new() ## #564: quem posa em cada quadro, pelo tamanho na
 var _beat := 1.0 / 60.0 ## #1188: quanto dura um quadro, na média
 var full_posed := 0 ## testável: poses completas (perto da câmera) no último quadro
 var lod_posed := 0 ## testável: poses de quem não está perto no último quadro (no máximo PoseLod.BUDGET)
-var _lod_cursor := 0
+var _lod_cursor := -1
 var _hovered := -1
 var _links: MultiMeshInstance3D
 var _link_clock := 0.0
@@ -1726,6 +1726,14 @@ func refresh_links() -> void:
 	_links.visible = not transforms.is_empty()
 
 
+## A pose de quem não está perto, na vez dele.
+func _pose_far(actor) -> void:
+	var posed := Time.get_ticks_usec()
+	actor.pose_now()
+	actor.posed_frame = _frame
+	FrameCost.add("npc_pose", posed)
+
+
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
 	spawn_step()
@@ -1780,11 +1788,15 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 	var radius_sq := view_radius * view_radius
 	var detail_sq := detail_radius * detail_radius
 	var waiting: Array = [] ## quem não está perto e já deu o intervalo da pose: o orçamento escolhe quem posa neste quadro
+	var places := PackedInt32Array() ## o lugar de cada um deles em `nodes`
+	var place := -1
+	var start := 0 ## a fila gira: começa em quem vem depois do último que posou
 	full_posed = 0
 	_beat = lerpf(_beat, delta, 0.05)
 	var skip := PoseLod.skip_for(_beat)
 	var now := Time.get_ticks_msec()
 	for id in nodes:
+		place += 1
 		var actor = nodes[id]
 		var at: Vector3 = actor.position if not powers_on or actor.power == null else actor.power.drawn_at() # #692: quem voa está na tela onde é desenhado, não no chão
 		# a figura de longe da isométrica e a bolha não posam: nem medem a tela (a cidade de longe fica no custo de antes)
@@ -1826,17 +1838,18 @@ func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: b
 			continue
 		var rests: bool = actor.tick(delta * share, true, false) # anda todo quadro; o tempo da pose se acumula até a vez dela
 		if _frame - actor.posed_frame >= PoseLod.stride_for(frac, not rests and actor.is_moving()) and (not actor.embodied or not actor.skin.waits(now)):
-			waiting.append(actor)
-	lod_posed = mini(waiting.size(), PoseLod.BUDGET)
-	if lod_posed > 0: # a fila gira: quem ficou de fora deste quadro entra primeiro no próximo
-		var start := _lod_cursor % waiting.size()
+			if actor.embodied and actor.skin.changed(): # #1188: a peça trocada não espera a fila
+				_pose_far(actor)
+			else:
+				if place <= _lod_cursor:
+					start += 1
+				waiting.append(actor)
+				places.append(place)
+	lod_posed = mini(ceili(waiting.size() / float(PoseLod.spread_for(_beat))), PoseLod.BUDGET)
+	if lod_posed > 0: # quem ficou de fora deste quadro entra primeiro no próximo
 		for k in lod_posed:
-			var actor = waiting[(start + k) % waiting.size()]
-			var posed := Time.get_ticks_usec()
-			actor.pose_now()
-			actor.posed_frame = _frame
-			FrameCost.add("npc_pose", posed)
-		_lod_cursor = start + lod_posed
+			_pose_far(waiting[(start + k) % waiting.size()])
+		_lod_cursor = places[(start + lod_posed - 1) % waiting.size()]
 	far_merge.step(nodes, any_far and not bubble_zoom)
 	_link_clock += delta
 	if _link_clock >= LINK_SECONDS:
