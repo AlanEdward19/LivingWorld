@@ -25,6 +25,7 @@ const Store := preload("res://Store/world_store.gd")
 const ActionLabels := preload("res://Store/action_labels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd") ## #1164: correr muito acima de uma pessoa, na tela
+const CarriedPeople := preload("res://Scenes/carried_people.gd") ## #1361: quem vai nos braços de alguém
 const LooseWire := preload("res://Scenes/loose/loose_wire.gd") ## #1192: quem um impacto derruba
 const PowerWire := preload("res://Scenes/power/power_wire.gd") ## #692: o bloco `Presentation` do cenário
 const NpcActor := preload("res://Scenes/npc_actor.gd")
@@ -296,6 +297,7 @@ func start(p_transport, validate_shapes: bool = true, sleeper: Callable = Callab
 	if mine != _starts:
 		return
 	LooseWire.attach(self) # #1192
+	CarriedPeople.attach(self) # #1361
 	SpeedFeel.attach(self) # #1164
 	world_view.terrain.use_relief(relief_view) # depois da escala: metros viram unidades da grade
 	CavePlaces.use(relief_view)
@@ -1903,7 +1905,7 @@ func aim_point() -> Vector2:
 const GESTURE_BY_VERB := {"home": "reach", "make": "reach", "take": "reach", "collect": "reach", "carry": "reach", "gather": "reach", "fill": "reach", "steal": "reach", "deposit": "give", "return": "give",
 	"buy": "give", "sell": "give", "abandon": "give", "handover": "give", "drink": "drink", "eat": "eat", "enter": "push", "exit": "push", "up": "climb",
 	"down": "climb", "talk": "talk", "socialize": "talk", "work": "work", "sleep": "rest", "idle": "rest",
-	"tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
+	"lift": "lift", "putdown": "putdown", "tear": "push", "mend": "reach"} # #695: rasgar a fronteira, fechar a fenda
 
 
 const DEFENSE_BY_OUTCOME := {"Hit": "hurt", "Dodged": "dodge", "Blocked": "block", "Missed": "dodge"} ## #234: resultado do motor -> reação no corpo

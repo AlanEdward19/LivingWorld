@@ -1089,6 +1089,7 @@ var thrown = null ## #1192: `LoosePeople`: quem um impacto move; null até o pri
 var lying = null ## #1188: `LyingPeople`: os corpos no chão; null até o primeiro
 var streaks = null ## #1163: `SpeedStreaks`: o rastro de quem corre rápido demais; null até o primeiro
 var streaks_wanted := Callable()
+var arms_told := Callable() ## #1361: (id, quem o leva nos braços; -1 = ninguém)
 var thrown_wanted := Callable() ## () -> cria-o
 var powers_on := false ## #692: há alguém com poder à vista (o diretor avisa quando muda): sem ninguém, o quadro não pergunta nada a ele
 const ALL := -1
@@ -1183,6 +1184,8 @@ func apply_observable(id: int) -> void:
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
 	tell_thrown(id, actor, obs.get("thrown", {}))
+	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
+		arms_told.call(id, int(obs.get("held_by", -1)))
 	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
 		SpeedNotice.tell(actor.get_parent(), actor, obs.notice)
 	if obs.get("blur", false) or streaks != null:

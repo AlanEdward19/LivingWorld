@@ -34,6 +34,9 @@ public static class LiftedPeople
     public static Npc? Held(WorldState world, Npc npc) =>
         npc.Arms is { Lifted: true } arms && world.FindNpc(new NpcId(arms.Children[0])) is { IsAlive: true } held && held.CarriedBy == npc.Id.Value ? held : null;
 
+    /// <summary>Quem leva esta pessoa crescida nos braços agora, ou nulo.</summary>
+    public static Npc? BearerOf(WorldState world, Npc npc) => npc.CarriedBy is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true } by && Held(world, by)?.Id == npc.Id ? by : null;
+
     /// <summary>O peso (kg) que ele consegue levar.</summary>
     internal static double MostKg(WorldState world, Npc npc) => npc.MuscleMass * KgPerMuscleKg * AttributeMechanic.StrengthMultiplier(world, npc);
 

@@ -85,6 +85,47 @@ public class Snares1361Tests
         Assert.Equal(set, Assert.Single(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World)).Snares!.Snares));
     }
 
+    /// <summary>Salvo no meio da corrida, com uma armadilha de cada tipo no chão, um cerco e uma pessoa nos braços: os dois formatos abrem o mesmo mundo, e daí em diante, com os mesmos
+    /// comandos, ele é o mesmo de quem não salvou, até a corda.</summary>
+    [Fact]
+    public void The_saved_world_goes_on_exactly_as_the_one_that_was_not_saved()
+    {
+        var a = Arena();
+        a.Other.RewritePersonality(a.Other.Personality with { Conscientiousness = 80, Openness = 80 });
+        var (hero, other, at, until) = (a.Hero.Id.Value, a.Other.Id.Value, a.Hero.CurrentLocation, a.World.CurrentDate.TotalHours + 48);
+        a.World.SetSnares([new(at.X + 34, at.Y, other, hero, until, null), new(at.X + 34, at.Y + 4, other, hero, until, 0.2), new(at.X + 34, at.Y - 4, other, hero, until, 0.15), new(at.X + 14, at.Y, other, hero, until, 0.4)]);
+        a.Hero.SetArms(new ArmsLoad([other], (int)(a.Other.Weight * 1000)) { Lifted = true });
+        a.Other.SetCarriedBy(hero);
+        a.Other.MoveTo(at, a.World.CurrentDate.TotalHours);
+        Go(a, 20, run: true);
+        Assert.NotNull(LiftedPeople.Held(a.World, a.Hero));
+        Assert.Equal(4, a.World.Snares!.Snares.Count);
+
+        var json = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
+        var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(LivingWorld.Simulation.Snapshot.PositionalSnapshot.EncodeFull(a.World, out _));
+        foreach (var opened in new[] { json, positional })
+        {
+            Assert.Equal(a.World.Snares.Snares, opened.Snares!.Snares);
+            Assert.Equal(other, LiftedPeople.Held(opened, opened.FindNpc(a.Hero.Id)!)?.Id.Value);
+        }
+        string End(WorldState world)
+        {
+            var service = new PlayerService(new PlayerAbsenceTests.AllEvents());
+            var runner = world.FindNpc(a.Hero.Id)!;
+            for (int i = 0; i < 90; i++)
+            {
+                service.Walk(world, "alan", 1000, 0, true, 0, 100);
+                a.Clock.Tick(world, Fine);
+            }
+            Assert.Equal(HighSpeed.Snared, runner.Combat?.Thrown?.Cause);
+            Assert.Equal(3, world.Snares!.Snares.Count);
+            return WorldSnapshot.CanonicalHash(world) + WorldSnapshot.VolatileHash(world);
+        }
+        string unsaved = End(a.World);
+        Assert.Equal(unsaved, End(json));
+        Assert.Equal(unsaved, End(positional));
+    }
+
     [Fact]
     public void Who_trusts_the_one_who_armed_closes_another_side_and_a_stranger_does_not()
     {

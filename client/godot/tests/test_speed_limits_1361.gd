@@ -598,3 +598,40 @@ func test_what_is_laid_on_the_ground_shows_and_goes() -> void:
 	Marks.show(world, [])
 	check(world.get_node_or_null("SnareMarks") == null, "desarmada, some")
 	world.free()
+
+
+## #1361: quem vai nos braços de alguém sobe do chão com ele, vai junto e volta a ficar de pé.
+func test_who_is_carried_rides_in_the_arms() -> void:
+	var People := preload("res://Scenes/carried_people.gd")
+	var scene := Scene.new()
+	scene.build(tree, "")
+	var bearer := scene.add(1, Vector2(4.5, 4.5))
+	var body := scene.add(2, Vector2(5.0, 4.5))
+	var people := People.new()
+	people.actor_of = func(id: int) -> Variant: return scene.world_view.npc_nodes.get(id)
+	scene.world_view.add_child(people)
+	people.set_process(false)
+	var pass_time := func(s: float) -> void:
+		for i in int(s / FRAME):
+			for actor in [bearer, body]:
+				actor.advance(FRAME)
+			people._process(FRAME)
+	people.tell(2, -1)
+	check(people.held.is_empty(), "ninguém no colo")
+	people.tell(2, 1)
+	pass_time.call(People.WAIT_S * 0.8)
+	check(body.position.y < 0.05, "enquanto ele se abaixa, ela ainda está no chão")
+	pass_time.call(1.2)
+	check(bearer.carries and body.seated, "os braços seguram")
+	var hips: Vector3 = body.global_transform * Vector3(0, body.shin + 0.1, 0)
+	var chest: Vector3 = bearer.global_transform * Vector3(0, 0.82, 0.3)
+	check(hips.distance_to(chest) < 0.12, "no colo: %s e %s" % [hips, chest])
+	check(body.global_transform.basis.y.y < 0.8, "deitada para trás")
+	bearer.position += Vector3(6, 0, 2)
+	pass_time.call(FRAME * 2)
+	check((body.global_transform * Vector3(0, body.shin + 0.1, 0) as Vector3).distance_to(hips + Vector3(6, 0, 2)) < 0.12, "vai junto")
+	people.tell(2, -1)
+	pass_time.call(1.0)
+	check(not body.seated and not bearer.carries and absf(body.rotation.x) < 0.01 and absf(body.position.y) < 0.05, "de pé no chão: %s %s" % [body.position, body.rotation])
+	check(people.held.is_empty(), "e nada sobra")
+	scene.free_all()
