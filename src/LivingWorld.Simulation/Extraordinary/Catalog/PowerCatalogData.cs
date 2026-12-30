@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Extraordinary;
-using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Objects;
 
 namespace LivingWorld.Simulation.Extraordinary.Catalog;
@@ -29,7 +28,7 @@ public sealed record PowerCatalogData(
     IReadOnlyList<PowerLabel> Powers, IReadOnlyDictionary<string, string> Words)
 {
     private static readonly Lazy<PowerCatalogData> Shipped = new(() =>
-        HomeLifeLoader.Embedded("powers").Deserialize<PowerCatalogData>() ?? throw new InvalidOperationException("powers.json: vazio"));
+        HomeLifeLoader.Embedded("powers")?["PowerCatalog"].Deserialize<PowerCatalogData>() ?? throw new InvalidOperationException("powers.json: vazio"));
 
     public static PowerCatalogData Embedded => Shipped.Value;
 
