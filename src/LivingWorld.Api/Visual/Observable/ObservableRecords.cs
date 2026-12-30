@@ -38,7 +38,13 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     bool? Blur = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Run = null);
+    string? Run = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NoticeVisual? Notice = null);
+
+/// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
+/// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>
+public sealed record NoticeVisual(string Kind, double X, double Y, long AtMs, bool Gust, bool Talks);
 
 /// <summary>Gravidez só depois de aparecer (<c>Intimacy.ShowsAfterDays</c>, o mesmo marco em que a vila reage); fração da gestação
 /// em vigésimos.</summary>

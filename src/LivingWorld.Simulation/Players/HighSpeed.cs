@@ -99,8 +99,11 @@ public static partial class HighSpeed
     internal static bool Fast(WorldState world, double mps) => world.Players.Fast is not null && world.Players.Impact is not null && world.FineTime && mps > world.Players.RunMaxMps;
 
     /// <summary>Soltou a corrida: o corpo desliza até parar, pelo mesmo trajeto de quem é empurrado (parede, gente, água).</summary>
-    internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
+    internal static void Stop(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
+    {
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+        Unmasked(world, ctx, npc, mps);
+    }
 
     /// <summary>#1361: a arrancada (e a perda de fôlego): a velocidade que ele faz agora, indo da que tem para a que as pernas dão, sem saltos. No ar é a mesma curva, a partir do voo
     /// que ele faz sem correr, e vale também para quem solta a corrida: ali não há chão que o freie.</summary>
@@ -233,9 +236,12 @@ public static partial class HighSpeed
             : pose with { Lean = Math.Sign(pose.Lean) * Math.Max(0, Math.Abs(pose.Lean) - (int)Math.Ceiling(meters / fast.TurnM * 573 * Grip(world, npc))) };
 
     /// <summary>#1361: perdeu o pé: cai para onde ia, com a velocidade que tinha, e rala no chão.</summary>
-    internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps) =>
+    internal static void Slip(WorldState world, TickContext ctx, Npc npc, double ux, double uy, double mps)
+    {
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Slipped, null, defended: false,
             shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * Math.Sqrt(Math.Sqrt(Math.Max(1, mps / world.Players.Impact.MaxMps))) * (world.Players.Fast!.ScrapeShare ?? 0.25)); // acima do limite do empurrão ele mais rola do que rala: o dano ainda cresce, bem menos
+        Unmasked(world, ctx, npc, mps);
+    }
 
     /// <summary>#1361: apagou correndo: o corpo leva o embalo, cai e se fere conforme a velocidade. Quem apaga ao volante não cai do carro.</summary>
     internal static void Collapse(WorldState world, TickContext ctx, Npc npc)
@@ -347,6 +353,7 @@ public static partial class HighSpeed
     {
         double left = mps / Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, npc));
         Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * left, Crash, null, defended: false);
+        Unmasked(world, ctx, npc, mps);
     }
 
     /// <summary>Alguém estava no caminho: os dois saem na velocidade comum, e o choque é a diferença de cada um.</summary>
@@ -354,6 +361,7 @@ public static partial class HighSpeed
     {
         double mass = Impacts.MassKg(world, npc), lost = Impacts.Rammed(world, ctx, other, ux, uy, mass, mps, Impacts.Body, npc);
         if (lost > 0 && npc.IsAlive) Impacts.Push(world, ctx, npc, ux, uy, mass * (mps - lost), Crash, null, defended: false, shockMps: lost, beside: other.Id.Value);
+        Unmasked(world, ctx, npc, mps);
     }
 
     /// <summary>Quem está perto o bastante para ser atropelado neste trecho.</summary>
@@ -517,6 +525,7 @@ public static partial class HighSpeed
     internal static void Passed(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> cells, double mps)
     {
         if (world.Players.Fast is not { } fast || mps < fast.BlurMps || !world.NeedsRules.Psyche.Enabled || cells.Count == 0) return;
+        if (fast.RampS > 0) { Astonish(world, ctx, npc, cells, mps, shown: false); return; } // #1361
         const int every = 8, sight = 20;
         var seen = new SortedDictionary<long, (Npc Who, CellCoord At)>();
         for (int i = 0; i < cells.Count; i += every)

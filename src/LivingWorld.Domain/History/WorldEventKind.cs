@@ -684,7 +684,8 @@ public enum WorldEventKind
     /// veiculo, vento, desabamento)|velocidade em cm/s|dano do choque|x|y|prédio em que bateu (-1 = nenhum)|1 se desmaiou</c>.</summary>
     BodyThrown,
 
-    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s</c>.</summary>
+    /// <summary>#1163: alguém viu passar quem corre rápido demais — payload: <c>quem viu|quem corria (-1 = só viu um rastro)|x|y|velocidade em m/s|como reagiu</c>
+    /// (<c>Look</c>, <c>Startle</c>, <c>Fear</c> ou <c>Awe</c>; ausente nos mundos de antes da #1361).</summary>
     StreakSeen,
 
     /// <summary>#955: a vida propôs algo a quem um jogador conduz — payload: <c>npcId|tipo|quemPropõe (0 = ninguém)|valor</c>.</summary>
@@ -795,4 +796,8 @@ public enum WorldEventKind
     /// <summary>#204: o visitante foi embora — payload: <c>npcId|cidadeDele|cidadeVisitada|x|y|horasLá|noites|moedaDaCama|moedaDoMercado|motivo
     /// (tempo, trabalho, medo, comida, cama, cidade, preso, interrompida; #151: cuida-de-idoso, ajuda-em-casa, dependente, resguardo)</c>.</summary>
     VisitorLeft,
+
+    /// <summary>#1361: o primeiro espanto com quem corre por poder, de quem nunca viu nem ouviu falar disso: vira fato e corre de boca em boca — payload:
+    /// <c>quem corria (-1 = só se viu um rastro)|quem viu|x|y|velocidade em m/s|como reagiu</c>.</summary>
+    RunnerSeen,
 }

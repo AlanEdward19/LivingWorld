@@ -757,7 +757,21 @@ func hat_for(trade_hat: String) -> String:
 
 ## De pijama ou deitado numa cama (#1249), sem chapéu.
 func _wears_hat() -> bool:
-	return String(worn.get("kind", "")) != "sleep" and not _abed
+	return String(worn.get("kind", "")) != "sleep" and not _abed and not _hat_gone
+
+
+var _hat_gone := false ## #1361: o vento da passagem o levou, até a pessoa o pegar de volta
+var noticed_at := -1.0 ## #1361: o instante (ms de mundo) da última reação que o motor projetou
+
+
+func hat_away(gone: bool) -> void:
+	if _hat_gone == gone:
+		return
+	_hat_gone = gone
+	if _hat != null:
+		_hat.visible = _wears_hat()
+	_fit_hair()
+	_pose_due = true
 
 
 func _set_hat(kind: String) -> void:
@@ -2286,6 +2300,17 @@ func _bounce(wave: float, height: float) -> float:
 var gaze_at := Vector3.INF ## #1320: o ponto que os olhos acompanham (`render/gaze.gd`); INF = ninguém
 var _gaze := Vector2.ZERO ## a volta (x) e a inclinação (y) da cabeça agora
 const NECK := Vector2(1.0, 0.35)
+var _glance_until := -1.0 ## #1361: até quando ele acompanha o que passou, antes de voltar a olhar quem está perto
+
+
+## #1361: vira a cabeça para um ponto por `seconds`.
+func glance(at: Vector3, seconds: float) -> void:
+	gaze_at = at
+	_glance_until = _clock + seconds
+
+
+func glancing() -> bool:
+	return _clock < _glance_until
 
 
 ## #1320: a cabeça acompanha `gaze_at` por cima da pose parada ou da caminhada, dentro do que o pescoço alcança.

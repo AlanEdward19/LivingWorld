@@ -20,6 +20,7 @@ public static class EventPeople
             or WorldEventKind.BodyTaken // #1188: o morto e quem o levou
             or WorldEventKind.BodyThrown // #1191: quem foi derrubado e quem empurrou
             or WorldEventKind.StreakSeen // #1163: quem viu e quem corria
+            or WorldEventKind.RunnerSeen // #1361: quem corria (-1 = ninguém soube) e quem viu
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga

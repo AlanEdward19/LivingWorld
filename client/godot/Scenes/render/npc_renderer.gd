@@ -11,6 +11,7 @@ const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const SpeedNotice := preload("res://Scenes/speed/speed_notice.gd")
 const RouteClock := preload("res://Scenes/route_clock.gd")
 const RouteWalk := preload("res://Scenes/route_walk.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -1182,6 +1183,8 @@ func apply_observable(id: int) -> void:
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
 	tell_thrown(id, actor, obs.get("thrown", {}))
+	if not (obs.get("notice", {}) as Dictionary).is_empty(): # #1361: viu passar quem corre
+		SpeedNotice.tell(actor.get_parent(), actor, obs.notice)
 	if obs.get("blur", false) or streaks != null:
 		if streaks == null and streaks_wanted.is_valid():
 			streaks_wanted.call()

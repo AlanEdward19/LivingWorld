@@ -53,6 +53,7 @@ internal static class HeardFactText
         WorldEventKind.Evicted => "uma família despejada",
         WorldEventKind.Death or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.Exhaustion or WorldEventKind.MaternalDeath
             or WorldEventKind.PresumedDead => "uma morte",
+        WorldEventKind.RunnerSeen => "alguém que corre como ninguém corre",
         _ => null,
     };
 }

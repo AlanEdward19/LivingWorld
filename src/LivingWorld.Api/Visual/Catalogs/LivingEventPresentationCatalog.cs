@@ -237,6 +237,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
             [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
             [WorldEventKind.StreakSeen] = "Alguém viu passar um rastro",
+            [WorldEventKind.RunnerSeen] = "Alguém corre como ninguém corre",
             [WorldEventKind.BodyTaken] = "Alguém levou o corpo de quem morreu",
             [WorldEventKind.BodyThrown] = "Um impacto derrubou alguém",
             [WorldEventKind.GaleInjury] = "O vendaval feriu alguém na rua",

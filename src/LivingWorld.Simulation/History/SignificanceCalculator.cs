@@ -52,6 +52,7 @@ public static class SignificanceCalculator
             [WorldEventKind.BodyThrown] = 0.2,
             [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
             [WorldEventKind.StreakSeen] = 0.2,
+            [WorldEventKind.RunnerSeen] = 0.8, // #1361: a primeira vez que alguém vê é assunto da cidade; uma pessoa ou duas, abaixo disto não passa do limiar
             [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GaleWarning] = 0.4,
             [WorldEventKind.GalePassed] = 0.4,
