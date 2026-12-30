@@ -49,15 +49,13 @@ static func run(app: Node, name: String, arg: String) -> void:
 		"keep":
 			await app.power_gift.catalog._keep(app.power_gift.catalog.editor.powers)
 			print("gift: criado ", app.power_gift.catalog.power().get("name"))
-		"run": # corre com a tecla de correr das preferências (dois toques e segura) e imprime quanto andou
+		"run": # `gift:run,<s>[,<graus>]` vira o olhar, corre segurando a tecla de correr das preferências e imprime quanto andou
 			var hud = app.player_hud
 			var from: Vector3 = app.world_view.npc_nodes[hud.npc_id].global_position
 			if a.size() > 2:
 				app.rig.yaw += deg_to_rad(float(a[2]))
 			_press(PlayPrefs.code("forward"), true)
-			for down in [true, false, true]:
-				_press(PlayPrefs.code("run"), down)
-				await app.get_tree().create_timer(0.12).timeout
+			_press(PlayPrefs.code("run"), true)
 			await app.get_tree().create_timer(float(a[1]) if a.size() > 1 else 1.0).timeout
 			print("gift: correu %.0f m, a %.0f m/s" % [app.world_view.npc_nodes[hud.npc_id].global_position.distance_to(from), hud.run_mps])
 		"stop":

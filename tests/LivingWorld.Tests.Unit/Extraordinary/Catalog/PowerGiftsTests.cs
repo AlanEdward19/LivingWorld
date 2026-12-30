@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Periods;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
@@ -16,6 +17,7 @@ using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Cities;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
 using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
@@ -153,6 +155,23 @@ public class PowerGiftsTests
         for (int i = 0; i < 60; i++) v.Clock.Tick(v.World, 50);
         var shot = v.Service.UsePower(v.World, "p", Beam, null, at.X + 6, at.Y, null);
         Assert.True(shot.IsSuccess, shot.Error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_npc_answers_a_blow_with_the_power_it_was_given_by_its_own_mind(bool given)
+    {
+        var a = PowerArena.Of(3, PowerArena.Power("nada"), "nada", apart: 1);
+        if (given) Assert.True(a.Service.GivePower(a.World, "local", a.Other.Id, Beam, "acidente", ParcelOf(Beam, a.World)).IsSuccess);
+        a.Other.RewritePersonality(Personality.Create(90, 40, 50, 60, 60, 90, 80, 90, 80, 0).Value!);
+        foreach (var npc in a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id)) npc.SetCurrentActionAtMs(ActionType.Sleep, a.World.CurrentDate.TotalMilliseconds);
+        a.Fast(0);
+        a.Sink.Events.Clear();
+        PlayerCombat.ScheduleRetaliation(a.World, a.Other, a.Hero, a.World.CurrentDate.TotalMilliseconds);
+        a.Fast(1500);
+        Assert.Equal(given, a.Sink.Events.Any(e => e.Kind == WorldEventKind.ExtraordinaryUseAttempted
+            && e.Payload.StartsWith($"{a.Other.Id.Value}|", StringComparison.Ordinal) && e.Payload.Contains($"|{Beam}|", StringComparison.Ordinal)));
     }
 
     /// <summary>No pacote quem protege quem corre é outro poder: quem ganha só a corrida não pode morrer na primeira parede.</summary>
