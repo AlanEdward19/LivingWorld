@@ -2,6 +2,7 @@ extends RefCounted
 ## #1320: a folha: a copa ganha tufos (o relevo do capim), deixa passar a luz de trás (contra o sol ela acende em vez de virar mancha
 ## escura), balança de leve e segura a neve por cima. Um programa e um material para todas as copas; a cor segue na instância.
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 
 const SHADER := """
@@ -90,26 +91,25 @@ void vertex() {
 	VERTEX *= shrink * vec3(0.93, 1.0, 0.93); // a largura média da silhueta de `SHADER`
 }
 """
-static var _shaders := {}
 
 
 static func shade(shrink: float) -> ShaderMaterial:
-	if not _shaders.has("shade"):
-		_shaders["shade"] = Shader.new()
-		_shaders["shade"].code = SHADE
 	var out := ShaderMaterial.new()
-	out.shader = _shaders["shade"]
+	out.shader = Shared.once("leaf_shade", func() -> Shader:
+		var made := Shader.new()
+		made.code = SHADE
+		return made)
 	out.set_shader_parameter("shrink", shrink)
 	return out
 
 
 ## `close`: a copa de perto, com ramos que se veem dos dois lados.
 static func make(close := false) -> ShaderMaterial:
-	if not _shaders.has(close):
-		_shaders[close] = Shader.new()
-		_shaders[close].code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
-			.replace("CLUMP", "%d.0" % Detail.GRASS)
 	var out := ShaderMaterial.new()
-	out.shader = _shaders[close]
+	out.shader = Shared.once("leaf_close" if close else "leaf", func() -> Shader:
+		var made := Shader.new()
+		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("FACES", "render_mode cull_disabled;\n#define CLOSE" if close else "") \
+			.replace("CLUMP", "%d.0" % Detail.GRASS)
+		return made)
 	Detail.use(out)
 	return out

@@ -9,6 +9,7 @@ extends Node3D
 ## mancha escura em volta), com borda definida (a margem de terra e pedra molhada, `RIM_THRESHOLD`) e a cor de água rasa sobre lama;
 ## no mapa-múndi some, como detalhe sem leitura nessa escala. Lago e rio (trecho maior) seguem como antes.
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
@@ -35,24 +36,10 @@ const LEVEL := -0.05 ## altura da superfície (o chão em volta fica em 0; o lei
 const PRIORITY := -9 ## #926: a água é pintada antes de todo o resto que é transparente: a névoa baixa (`dawn_mist.gd`) passa por cima dela
 const BED := 0.22 ## quanto o leito desce sob a água (a margem desce até ele)
 
-## #1320: a onda são duas camadas de relevo que andam uma por cima da outra (sem desenho repetido à vista). O fundo aparece torcido
-## por ela e se perde com a profundidade, a espuma nasce onde a água encosta em alguma coisa (margem, pedra, poste, perna) e o que se vê de
-## lado é o céu da hora. `TRUE_REFRACTION` (Opções: água "Alta") torce a cena de verdade por baixo e lê o espelho de `planar_mirror.gd`.
-const SHADER := """
+## A água "Simples", a de fábrica: duas ondas e a cor pela profundidade, sem ler textura nenhuma. A de "Média" custa ~0,4 ms de placa com o rio à vista (#1320).
+const PLAIN := """
 shader_type spatial;
 render_mode blend_mix, cull_back, depth_draw_opaque;
-DETAIL_CHUNK
-#if defined(TRUE_REFRACTION) || defined(NEAR_REFLECTION)
-uniform sampler2D under : hint_screen_texture, filter_linear, repeat_disable;
-#endif
-#ifdef TRUE_REFRACTION
-uniform sampler2D mirror : filter_linear, repeat_disable;
-uniform float mirror_on = 0.0;
-uniform float mirror_level = 0.0;
-#endif
-uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable;
-uniform float banks = 1.0; // 0: poça pequena, sem margem para refletir
-uniform float rich = 1.0; // 0: a água simples (cor pela profundidade e onda)
 uniform vec4 shallow : source_color = vec4(0.32, 0.56, 0.68, 1.0);
 uniform vec4 deep : source_color = vec4(0.10, 0.27, 0.47, 1.0);
 uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
@@ -61,57 +48,9 @@ uniform float ice_amount = 0.0;
 uniform vec2 flow = vec2(0.0);
 uniform float lag = 0.0; // #1164: segundos que a água deixou de andar enquanto o mundo esteve devagar
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
-const float FAR_SIDE = 12.0; // a que distância se supõe o que a água reflete
 varying vec3 wpos;
 varying float depth;
 varying float off; // unidades além da borda do mapa: ali a água some na cor do rio que o chão de fora já traz pintada
-// A onda comprida: três cristas em rumos diferentes, entortadas por uma mancha larga para nenhuma linha se repetir à vista.
-vec2 swell(vec2 p, float now, float bend) {
-	float a = dot(p, vec2(1.25, 0.55)) + now * 0.9 + bend * 5.0;
-	float b = dot(p, vec2(-0.60, 1.75)) - now * 1.1 + bend * 3.5;
-	float c = dot(p, vec2(2.60, -1.90)) + now * 1.5 - bend * 4.0;
-	return cos(a) * vec2(1.25, 0.55) * 0.050 + cos(b) * vec2(-0.60, 1.75) * 0.036 + cos(c) * vec2(2.60, -1.90) * 0.013;
-}
-#ifdef NEAR_REFLECTION
-// O que a margem põe na água, lido da própria tela: o raio refletido anda até passar por trás de algo desenhado. rgb e quanto vale.
-vec4 seen_in_water(vec3 from, vec3 way, mat4 to_clip, mat4 from_clip) {
-	float t = 0.35;
-	float before = 0.0;
-	for (int k = 0; k < 14; k++) {
-		vec3 at = from + way * t;
-		vec4 clip = to_clip * vec4(at, 1.0);
-		vec2 uv = clip.xy / clip.w * 0.5 + 0.5;
-		if (clip.w <= 0.0 || uv.y > 1.0 || uv.y < 0.0 || uv.x < 0.0 || uv.x > 1.0) {
-			break;
-		}
-		vec4 there = from_clip * vec4(uv * 2.0 - 1.0, textureLod(behind, uv, 0.0).r, 1.0);
-		float past = there.z / there.w - at.z; // positivo: o raio já está atrás do que se vê ali
-		if (past > 0.0 && past < 0.6 + t * 0.6) {
-			float low = before;
-			float high = t;
-			for (int j = 0; j < 4; j++) {
-				float mid = (low + high) * 0.5;
-				at = from + way * mid;
-				clip = to_clip * vec4(at, 1.0);
-				uv = clip.xy / clip.w * 0.5 + 0.5;
-				there = from_clip * vec4(uv * 2.0 - 1.0, textureLod(behind, uv, 0.0).r, 1.0);
-				if (there.z / there.w > at.z) {
-					high = mid;
-				} else {
-					low = mid;
-				}
-			}
-			vec2 rim = smoothstep(vec2(0.0), vec2(0.12, 0.20), uv) * smoothstep(vec2(0.0), vec2(0.12, 0.20), 1.0 - uv);
-			vec2 blur = vec2(0.0012, 0.0045) * min(high, 5.0); // quanto mais longe da margem, mais a onda borra
-			vec3 soft = textureLod(under, uv, 0.0).rgb * 0.4 + (textureLod(under, uv + blur, 0.0).rgb + textureLod(under, uv - blur, 0.0).rgb) * 0.3;
-			return vec4(soft, rim.x * rim.y * exp(-high * 0.075));
-		}
-		before = t;
-		t *= 1.42;
-	}
-	return vec4(0.0);
-}
-#endif
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
@@ -120,32 +59,107 @@ void vertex() {
 void fragment() {
 	float now = TIME - lag;
 	vec2 p = wpos.xz - flow * now;
+	float a = p.x * 2.3 + p.y * 1.1 + now * 1.3;
+	float b = p.y * 2.9 - p.x * 0.7 - now * 1.1;
+	float wave = (sin(a) + sin(b)) * 0.25 + 0.5;
+	float still = 1.0 - ice_amount;
+	vec3 n = normalize(vec3((cos(a) * 2.3 - cos(b) * 0.7) * 0.03 * still, 1.0, (cos(a) * 1.1 + cos(b) * 2.9) * 0.03 * still));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+	float d = smoothstep(0.0, 1.0, depth);
+	vec3 col = mix(shallow.rgb, deep.rgb, d);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	col = mix(col, sky.rgb, 0.12 + 0.45 * fres);
+	col += vec3(0.05) * pow(wave, 6.0) * still;
+	ALBEDO = mix(col, ice.rgb, ice_amount);
+	ALPHA = mix(0.75 + 0.22 * smoothstep(0.0, 0.5, depth), 1.0, ice_amount) * (1.0 - smoothstep(1.0, 8.0, off));
+	ROUGHNESS = mix(0.22, 0.5, ice_amount);
+	SPECULAR = 0.45;
+}
+"""
+
+## #1320: a onda são duas camadas de relevo que andam uma por cima da outra (sem desenho repetido à vista). O fundo aparece torcido
+## por ela e se perde com a profundidade, a espuma nasce onde a água encosta em alguma coisa (margem, pedra, poste, perna) e o que se vê de
+## lado é o céu da hora. `TRUE_REFRACTION` (Opções: água "Alta") torce a cena de verdade por baixo e lê o espelho de `planar_mirror.gd`.
+const SHADER := """
+shader_type spatial;
+render_mode blend_mix, cull_back, depth_draw_opaque;
+DETAIL_CHUNK
+#ifdef TRUE_REFRACTION
+uniform sampler2D under : hint_screen_texture, filter_linear, repeat_disable;
+uniform sampler2D behind : hint_depth_texture, filter_nearest, repeat_disable;
+uniform sampler2D mirror : filter_linear, repeat_disable;
+uniform float mirror_on = 0.0;
+uniform float mirror_level = 0.0;
+#endif
+uniform float banks = 1.0; // 0: poça pequena, sem cor de margem
+uniform vec4 shallow : source_color = vec4(0.32, 0.56, 0.68, 1.0);
+uniform vec4 deep : source_color = vec4(0.10, 0.27, 0.47, 1.0);
+uniform vec4 sky : source_color = vec4(0.74, 0.85, 0.93, 1.0);
+uniform vec4 bank : source_color = vec4(0.45, 0.47, 0.32, 1.0);
+uniform vec4 ice : source_color = vec4(0.84, 0.89, 0.93, 1.0);
+uniform float ice_amount = 0.0;
+uniform vec2 flow = vec2(0.0);
+uniform float lag = 0.0; // #1164: segundos que a água deixou de andar enquanto o mundo esteve devagar
+uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0);
+const float FAR_SIDE = 12.0; // a que distância se supõe o que a água reflete
+varying vec3 wpos;
+varying float depth;
+varying float broad; // a mancha larga e a onda comprida saem dos vértices (três por lado de célula): na tela seriam contas de sobra
+varying vec2 wave;
+varying float off; // unidades além da borda do mapa: ali a água some na cor do rio que o chão de fora já traz pintada
+// A onda comprida: três cristas em rumos diferentes, entortadas por uma mancha larga para nenhuma linha se repetir à vista.
+vec2 swell(vec2 p, float now, float bend) {
+	float a = dot(p, vec2(1.25, 0.55)) + now * 0.9 + bend * 5.0;
+	float b = dot(p, vec2(-0.60, 1.75)) - now * 1.1 + bend * 3.5;
+	float c = dot(p, vec2(2.60, -1.90)) + now * 1.5 - bend * 4.0;
+	return cos(a) * vec2(1.25, 0.55) * 0.050 + cos(b) * vec2(-0.60, 1.75) * 0.036 + cos(c) * vec2(2.60, -1.90) * 0.013;
+}
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	off = length(max(max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw), vec2(0.0)));
+	depth = UV.x;
+	vec2 p = wpos.xz - flow * (TIME - lag);
+	broad = textureLod(detail, vec3(p * 0.037, WAVE_LAYER), 0.0).b;
+	wave = swell(p, TIME - lag, broad);
+}
+void fragment() {
+	float now = TIME - lag;
+	vec2 p = wpos.xz - flow * now;
 	float still = 1.0 - ice_amount;
 	vec4 one = texture(detail, vec3(p * 0.31 + vec2(0.021, 0.013) * now, WAVE_LAYER));
 	vec4 two = texture(detail, vec3(p.yx * 0.47 + vec2(-0.017, 0.024) * now, WAVE_LAYER));
 	vec2 fine = (one.rg + two.gr - 1.0) * 0.55 * still;
-	vec2 wide = swell(p, now, texture(detail, vec3(p * 0.037, WAVE_LAYER)).b) * still;
-	vec2 slope = fine + wide;
+	vec2 wide = wave * still;
+	float map_view = step(0.5, PROJECTION_MATRIX[3][3]);
+	float close = (1.0 - smoothstep(3.0, 10.0, length(VERTEX))) * (1.0 - map_view); // os primeiros 15 m: ali a onda miúda é que dá corpo à água
+	vec2 slope = fine * (1.0 + 1.3 * close) + wide * (1.0 + 0.6 * close);
 	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(vec3(slope.x, 1.0, slope.y)), 0.0)).xyz);
 	float d = smoothstep(0.0, 1.0, depth);
 	float fres = 0.03 + 0.97 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0);
 	vec3 col = mix(shallow.rgb, deep.rgb, d);
 	float alpha = 0.72 + 0.25 * smoothstep(0.0, 0.5, depth);
 	float foam = 0.0;
-	if (rich > 0.5) {
+	{
+		float thick = depth * 0.27;
+#ifdef TRUE_REFRACTION
 		vec2 seen_at = SCREEN_UV;
 		vec4 seen = INV_PROJECTION_MATRIX * vec4(seen_at * 2.0 - 1.0, textureLod(behind, seen_at, 0.0).r, 1.0);
 		vec3 bottom = (INV_VIEW_MATRIX * vec4(seen.xyz / seen.w, 1.0)).xyz;
-		float thick = max(wpos.y - bottom.y, 0.0);
+		thick = min(thick, max(wpos.y - bottom.y, 0.0)); // a espuma também em volta do que sai da água
+#endif
 		// o fundo torcido: areia e pedra lidas onde o raio quebrado chega, com a rede de luz que o sol faz na água rasa
-		vec3 ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
-		vec2 bent = wpos.xz + (ray.xz / max(-ray.y, 0.35) * 0.75 + slope * 1.6) * (0.08 + depth * 0.35);
-		float bed = texture(detail, vec3(bent * 0.55, BED_LAYER)).b * 2.0;
-		float net = 1.0 - abs(one.b + texture(detail, vec3(bent * 0.9 - vec2(0.03, 0.02) * now, WAVE_LAYER)).b - 1.0) * 9.0;
-		float clear = exp(-depth * 2.6);
-		col = mix(col, shallow.rgb * bed * 1.12 + vec3(0.10, 0.11, 0.08) * max(net, 0.0) * still, clear * 0.75);
+		float clear = max(exp(-depth * 2.6) - 0.12, 0.0) * 1.136;
+		vec2 per_x = dFdx(wpos.xz);
+		vec2 per_y = dFdy(wpos.xz);
+		if (clear > 0.0) { // onde já não se vê o fundo ninguém o lê
+			vec3 ray = normalize((INV_VIEW_MATRIX * vec4(-VIEW, 0.0)).xyz);
+			vec2 bent = wpos.xz + (ray.xz / max(-ray.y, 0.35) * 0.75 + slope * 1.6) * (0.08 + depth * 0.35);
+			float bed = textureGrad(detail, vec3(bent * 0.55, BED_LAYER), per_x * 0.55, per_y * 0.55).b * 2.0;
+			float net = 1.0 - abs(one.b + textureGrad(detail, vec3(bent * 0.9 - vec2(0.03, 0.02) * now, WAVE_LAYER), per_x * 0.9, per_y * 0.9).b - 1.0) * 9.0;
+			col = mix(col, shallow.rgb * bed * 1.12 + vec3(0.10, 0.11, 0.08) * max(net, 0.0) * still, clear * 0.75);
+		}
 		alpha = mix(0.55, 0.97, smoothstep(0.0, 0.35, depth));
-		float edge = 1.0 - smoothstep(0.0, 0.035 + 0.03 * one.b, min(thick, depth * 0.27));
+		float edge = 1.0 - smoothstep(0.0, 0.035 + 0.03 * one.b, thick);
 		foam = edge * smoothstep(0.40, 0.62, two.b + 0.25 * sin(now * 0.9 + (wpos.x + wpos.z) * 2.2) * 0.3) * still * 0.55;
 #ifdef TRUE_REFRACTION
 		vec2 shift = slope * vec2(0.05, 0.03) * smoothstep(0.0, 0.3, depth);
@@ -158,16 +172,16 @@ void fragment() {
 		alpha = 1.0;
 #endif
 	}
-	col = mix(col, sky.rgb, 0.06 + 0.5 * fres);
-	col += mix(vec3(0.015), sky.rgb, 0.09) * smoothstep(0.02, 0.13, dot(wide, vec2(0.6, 0.8)) + 0.45 * (one.b + two.b - 1.0)) * still; // o dorso claro da onda
-#ifdef NEAR_REFLECTION
-	float glance = 0.05 + 0.75 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	if (banks > 0.5 && glance > 0.09 && still > 0.0) {
-		vec3 lean = normalize((VIEW_MATRIX * vec4(normalize(vec3(fine.x * 0.20 + wide.x * 0.55, 1.0, fine.y * 0.20 + wide.y * 0.55)), 0.0)).xyz);
-		vec4 shown = seen_in_water(VERTEX, reflect(-VIEW, lean), PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
-		float much = shown.a * glance * still * (1.0 - foam);
-		EMISSION = shown.rgb * 0.9 * much;
-		col *= 1.0 - much;
+	float side = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	col = mix(col, sky.rgb, mix(0.06 + 0.5 * fres, 0.05 + 0.6 * side * side * side, close));
+	// o dorso claro da onda. Na vista paralela do mapa ele caía em manchas redondas enfileiradas: ali vem em trechos soltos, mais rasgado e mais fraco
+	float crest = smoothstep(0.02, 0.13, dot(wide, vec2(0.6, 0.8)) + mix(0.45, 1.1, map_view) * (one.b + two.b - 1.0));
+	crest *= mix(1.0, 0.55 * smoothstep(0.25, 0.85, broad + 0.35 * sin(dot(p, vec2(0.41, -0.23)) + broad * 9.0)), map_view);
+	col += mix(vec3(0.015), sky.rgb, 0.09) * crest * still;
+#ifndef TRUE_REFRACTION
+	if (banks > 0.5) { // a cor da margem na água rasa vista de lado, ondulada: sem ler a tela, que custaria uma cópia inteira dela
+		float near_bank = 1.0 - smoothstep(0.05, 0.95, depth + dot(slope, vec2(1.1, 0.8)));
+		col = mix(col, bank.rgb, near_bank * (0.12 + 0.55 * side * side) * still * (1.0 - map_view));
 	}
 #endif
 #ifdef TRUE_REFRACTION
@@ -209,8 +223,6 @@ var rim_mesh: MeshInstance3D ## #537: a margem das fontes, uma malha só
 var spring_material: ShaderMaterial
 var springs := {} ## #537: as células das fontes; em volta delas o chão é de praça, não de margem
 var far := false ## #537: no mapa-múndi as fontes somem (detalhe sem leitura de longe)
-static var _shaders := {} ## variante -> programa, compilado uma vez por execução
-static var _rim: StandardMaterial3D ## #537: a margem das fontes, compartilhada por todos os pedaços
 var land: Node3D ## #1320: o chão desenhado (o espelho o mostra cortado no nível da água)
 var mirror: Mirror ## #1320: só com a água em "Alta" e lago grande no mundo
 var lake := AABB() ## #1320: a caixa da maior água ligada (o que o espelho reflete); vazia sem lago
@@ -554,17 +566,16 @@ func rebuild(rivers: Dictionary, parts: Dictionary = {}, bed := Callable()) -> v
 
 ## A margem: um material só na sessão, do mesmo tipo da cor lisa dos prédios (albedo + aspereza; o programa já vem do aquecimento #561).
 static func _rim_material() -> StandardMaterial3D:
-	if _rim == null:
-		_rim = StandardMaterial3D.new()
-		_rim.albedo_color = Palette.earthy(RIM_COLOR)
-		_rim.roughness = 0.9
-	return _rim
+	return Shared.once("water_rim", func() -> StandardMaterial3D:
+		var made := StandardMaterial3D.new()
+		made.albedo_color = Palette.earthy(RIM_COLOR)
+		made.roughness = 0.9
+		return made)
 
 
 func _water_material(colors: Dictionary) -> ShaderMaterial:
 	var made := ShaderMaterial.new()
 	made.shader = shader_of(Levels.of("water"))
-	made.set_shader_parameter("rich", float(Levels.on("water")))
 	Detail.use(made)
 	made.render_priority = PRIORITY
 	made.set_shader_parameter("ice_amount", ice)
@@ -573,21 +584,38 @@ func _water_material(colors: Dictionary) -> ShaderMaterial:
 	return made
 
 
-## #1320: o programa da água no nível das Opções: a "Alta" lê a cena por baixo e o espelho; a "Média" acha a margem refletida na própria tela.
-## As duas copiam a tela, só com a água à vista. Lago, rio e fonte usam o mesmo programa (#537): na fonte, `banks` em 0 pula a procura da margem.
+## #1320: o programa da água no nível das Opções: só a "Alta" lê a tela, a profundidade e o espelho.
+## Um material só que leia a tela à vista já paga a cópia inteira dela (~0,4 ms de placa no rio): a "Média" pinta a margem pela distância da beira.
+## Lago, rio e fonte usam o mesmo programa (#537); na fonte, `banks` em 0 tira a cor da margem.
 static func shader_of(level: int) -> Shader:
-	var high := "#define TRUE_REFRACTION" if level >= HIGH else "#define NEAR_REFLECTION" if level > 0 else ""
-	if not _shaders.has(high):
+	if level <= 0:
+		return Shared.once("water_plain", func() -> Shader:
+			var simple := Shader.new()
+			simple.code = PLAIN
+			return simple)
+	var high := "#define TRUE_REFRACTION" if level >= HIGH else ""
+	return Shared.once("water" + high, func() -> Shader:
 		var code := SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("WAVE_LAYER", "%d.0" % Detail.SNOW) \
 			.replace("BED_LAYER", "%d.0" % Detail.GRAVEL).replace("CRACK_LAYER", "%d.0" % Detail.ROCK)
 		code = code.replace("shader_type spatial;", "shader_type spatial;\n" + high)
-		_shaders[high] = Shader.new()
-		_shaders[high].code = code
-	return _shaders[high]
+		var made := Shader.new()
+		made.code = code
+		return made)
+
+
+var _level_made := Levels.of("water") ## o nível em que os materiais nasceram
 
 
 func _init() -> void:
+	if Shared.on_main():
+		Levels.watch(_on_level)
+
+
+## O que nasceu em outro fio só passa a ouvir as Opções quando entra na cena.
+func _ready() -> void:
 	Levels.watch(_on_level)
+	if Levels.of("water") != _level_made:
+		_on_level("water")
 
 
 func _on_level(key: String) -> void:
@@ -596,7 +624,6 @@ func _on_level(key: String) -> void:
 	for made in [material, spring_material]:
 		if made != null:
 			made.shader = shader_of(Levels.of("water"))
-			made.set_shader_parameter("rich", float(Levels.on("water")))
 			Detail.use(made)
 	if mirror != null and Levels.of("water") < HIGH:
 		mirror.free()

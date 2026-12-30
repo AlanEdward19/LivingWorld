@@ -107,3 +107,45 @@ func test_far_away_no_surface_reads_the_texture() -> void:
 	for code: String in [preload("res://Scenes/render/solid_material.gd").shader().code, preload("res://Scenes/render/terrain_surface.gd").SHADER]:
 		check(code.contains("detail_seen(") and code.contains("if (seen > 0.0)"), "de longe a textura não é lida")
 	check(Detail.chunk().contains("ROUGHS[%d]" % Detail.LAYERS), "e a aspereza de longe é a média da camada")
+
+
+## O terreno monta em outro fio enquanto a textura do relevo fica pronta e as Opções mudam. Antes, os dois fios mexiam nas mesmas listas e o jogo
+## fechava ao abrir o mundo. Força a corrida muitas vezes: o material de lá só entra na lista de todos quando a montagem acaba.
+func test_a_terrain_built_on_another_thread_never_races_the_shared_lists() -> void:
+	var Water = preload("res://Scenes/render/water_renderer.gd")
+	var Leaf = preload("res://Scenes/render/leaf_material.gd")
+	var Bark = preload("res://Scenes/render/bark_material.gd")
+	var Surface = preload("res://Scenes/render/terrain_surface.gd")
+	var Levels = preload("res://Scenes/render/visual_levels.gd")
+	Detail.settle()
+	var rivers := {}
+	for x in 6:
+		rivers[Vector2i(x, 0)] = true
+	for turn in 25:
+		var made: Array = []
+		var before: int = Detail._users.size()
+		var task := WorkerThreadPool.add_task(func() -> void:
+			for i in 12:
+				var water = Water.new()
+				water.rebuild(rivers)
+				made.append_array([water, Leaf.make(), Leaf.make(true), Bark.make(), Surface.material()]))
+		var kept: Array = []
+		var i := 0
+		while not WorkerThreadPool.is_task_completed(task):
+			i += 1
+			kept.append(Leaf.make(i % 2 == 0))
+			Levels.put("surface", i % 3)
+			Levels.put("water", i % 3)
+			Detail._refresh("surface")
+			if i % 40 == 0:
+				await tree.process_frame
+		WorkerThreadPool.wait_for_task_completion(task)
+		if turn == 0:
+			check(Detail._users.size() <= before + kept.size(), "o que o outro fio fez ainda espera")
+			check(Detail._waiting.size() >= 12 * 5, "na lista de espera: %d" % Detail._waiting.size())
+		Detail.settle()
+		eq(Detail._waiting.size(), 0, "a montagem acabou: todos na lista")
+		for thing in made:
+			if thing is Node:
+				thing.free()
+	Levels.restore({})

@@ -4,6 +4,7 @@ extends RefCounted
 ## e pano ganham relevo pelo preço de uma leitura. As camadas nascem numa tarefa de fundo (a abertura não espera) e até lá tudo segue liso.
 ## Os pedaços de shader (`CHUNK`) são os mesmos do terreno, da rua, dos prédios e da mata: a neve e o molhado do motor valem igual em todos.
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const PLAIN := 0
 const STONE := 1
 const PLANKS := 2
@@ -57,9 +58,10 @@ void surface_axes(vec3 n, out vec3 side, out vec3 rise) {
 """
 
 static var _array: Texture2DArray
-static var _neutral: Texture2DArray
 static var _task := -1
-static var _users: Array[WeakRef] = []
+static var _users: Array[WeakRef] = [] ## só o fio principal mexe
+static var _gate := Mutex.new() ## `_waiting` e `_array`
+static var _waiting: Array[WeakRef] = [] ## os que nasceram em outro fio, até o terreno deles entrar na cena
 static var _images: Array[Image] = []
 
 
@@ -73,19 +75,45 @@ static func _numbers(list: Array) -> String:
 
 
 ## `material` passa a usar as camadas (lisas enquanto não há textura) e as recebe quando ficarem prontas.
+## Fora do fio principal o material fica à espera: na lista de todos, a textura pronta o mudaria aqui enquanto o outro fio ainda o monta.
 static func use(material: ShaderMaterial) -> void:
+	Clouds.use(material)
+	if not Shared.on_main():
+		_give(material)
+		_gate.lock()
+		_waiting.append(weakref(material))
+		_gate.unlock()
+		return
+	_enlist(material)
+
+
+## Os que esperavam entram na lista (fio principal, sem nenhum terreno em montagem).
+static func settle() -> void:
+	_gate.lock()
+	var ready_ones := _waiting
+	_waiting = []
+	_gate.unlock()
+	for ref in ready_ones:
+		var material: ShaderMaterial = ref.get_ref()
+		if material != null:
+			_enlist(material)
+
+
+static func _enlist(material: ShaderMaterial) -> void:
 	_users = _users.filter(func(ref: WeakRef) -> bool: return ref.get_ref() != null)
 	_users.append(weakref(material))
-	Clouds.use(material)
 	_give(material)
 	if _array == null and _task < 0 and DisplayServer.get_name() != "headless":
 		_task = WorkerThreadPool.add_task(_paint, false, "relevo dos materiais")
 
 
 static func _give(material: ShaderMaterial) -> void:
-	material.set_shader_parameter("detail", _array if _array != null else _flat())
+	_gate.lock()
+	var painted := _array
+	_gate.unlock()
+	material.set_shader_parameter("detail", painted if painted != null else _flat())
 	material.set_shader_parameter("detail_reach", 1.0 if Levels.of("surface") > 1 else NEAR)
-	material.set_shader_parameter("detail_on", 1.0 if _array != null and Levels.on("surface") else 0.0)
+	material.set_shader_parameter("detail_on", 1.0 if painted != null and Levels.on("surface") else 0.0)
 
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
@@ -110,8 +138,11 @@ static func _paint() -> void:
 static func _done(made: Array[Image]) -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task)
-	_array = Texture2DArray.new()
-	_array.create_from_images(made)
+	var painted := Texture2DArray.new()
+	painted.create_from_images(made)
+	_gate.lock()
+	_array = painted
+	_gate.unlock()
 	if not _watching:
 		_watching = true
 		Levels.watch(_refresh)
@@ -124,15 +155,15 @@ static func ready() -> bool:
 
 ## Uma camada 1×1 sem relevo: o que se vê antes de a textura ficar pronta.
 static func _flat() -> Texture2DArray:
-	if _neutral == null:
+	return Shared.once("detail_flat", func() -> Texture2DArray:
 		var one := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 		one.fill(Color(0.5, 0.5, 0.5, 0.9))
 		var all: Array[Image] = []
 		for i in LAYERS:
 			all.append(one)
-		_neutral = Texture2DArray.new()
-		_neutral.create_from_images(all)
-	return _neutral
+		var made := Texture2DArray.new()
+		made.create_from_images(all)
+		return made)
 
 
 ## O tempo do motor nas superfícies (uma vez por mudança): molhado e nevado.

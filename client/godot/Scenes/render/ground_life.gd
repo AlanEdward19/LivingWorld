@@ -24,6 +24,7 @@ var gaze := Gaze.new()
 var world ## `world_view.gd`
 var own: Node3D ## o corpo de quem joga (nulo sem ele)
 var _taken_revision := 0
+var _search := false ## a cidade já foi olhada; falta quem está perto
 var _wait := 0.0
 var _near: Array = []
 var _taken_key := ""
@@ -126,6 +127,10 @@ func step(delta: float, at: Vector3, zoom: float, outside: bool, light: float) -
 		_wait = LOOK_S
 		_look(at, zoom)
 		_moved = true
+		_search = true
+	elif _search: # quem está perto fica para o quadro seguinte: as duas olhadas juntas davam meio milissegundo num quadro só
+		_search = false
+		_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
 	if _moved or not cover.settled() or at != _at or zoom != _zoom: # vista parada e tudo plantado: nada a refazer
 		_moved = false
 		_at = at
@@ -163,6 +168,5 @@ func _look(at: Vector3, zoom: float) -> void:
 		_taken_key = key
 		_taken_revision += 1
 	cover.season(world.store.climate, _taken_revision)
-	_near = walkers(at) if zoom < Cover.ZOOM_FAR.y else []
 	if not Levels.on("steps"):
 		steps.visible = false

@@ -19,12 +19,19 @@ const EFFECTS := {
 	"gaze": {"name": "Olhar que acompanha", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Quem está perto vira a cabeça para quem passa"},
 	"blur": {"name": "Borrão de velocidade", "levels": ["Desligado", "Ligado"], "start": 1, "note": "Só em corrida extrema, queda ou veículo; segue a opção de conforto da corrida"},
 	"focus": {"name": "Foco na conversa", "levels": ["Desligado", "Ligado"], "start": 1, "note": "O fundo atrás de quem fala fica levemente desfocado"},
-	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 1, "note": "Alta: fundo torcido de verdade e o reflexo da cena nos lagos (com lago à vista, desenha a cena de novo: até 20% menos quadros)"},
+	"water": {"name": "Água", "levels": ["Simples", "Média", "Alta"], "start": 0, "note": "Média: onda miúda, fundo e espuma; com o rio à vista custa cerca de 0,4 ms de placa por quadro. Alta: fundo torcido de verdade e o reflexo da cena nos lagos (com lago à vista, desenha a cena de novo: até 20% menos quadros)"},
 	"penumbra": {"name": "Sombra que abre com a distância", "levels": ["Desligada", "Ligada"], "start": 0, "note": "Nítida junto do objeto e macia longe dele. Custa cerca de 0,3 ms de placa por quadro"},
 }
 
-static var _now := {} ## só o que foi escolhido
+static var _now := _factory() ## toda chave já existe: trocar um nível não refaz o dicionário que outro fio pode estar lendo
 static var _watchers: Array[Callable] = []
+
+
+static func _factory() -> Dictionary:
+	var out := {}
+	for key: String in EFFECTS:
+		out[key] = int(EFFECTS[key].start)
+	return out
 
 
 static func of(key: String) -> int:
@@ -50,7 +57,8 @@ static func put(key: String, level: int) -> void:
 ## `call(key)` a cada troca; some sozinho quando o dono é solto.
 static func watch(call: Callable) -> void:
 	_watchers = _watchers.filter(func(old: Callable) -> bool: return old.is_valid())
-	_watchers.append(call)
+	if not _watchers.has(call):
+		_watchers.append(call)
 
 
 ## O que as preferências guardam (só o que difere da fábrica) e o caminho de volta.

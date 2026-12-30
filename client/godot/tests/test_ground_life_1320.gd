@@ -56,7 +56,7 @@ func test_each_ground_grows_its_own() -> void:
 
 
 func test_reeds_and_stones_stay_on_the_river_and_off_the_plaza_spring() -> void:
-	Levels.restore({})
+	Levels.put("cover", 2)
 	var land := _land(1)
 	for x in range(-24, 24):
 		land.rivers[Vector2i(x, -6)] = true
@@ -74,6 +74,12 @@ func test_reeds_and_stones_stay_on_the_river_and_off_the_plaza_spring() -> void:
 		counts.append([more.reed.size(), more.stone.size()])
 	check(counts[0][0] > 10 and counts[0][1] > 10, "o rio tem junco e pedra (%s)" % [counts[0]])
 	eq(counts[1], [0, 0], "a fonte sozinha fica limpa")
+	Levels.restore({})
+	var factory := {"fern": [], "bush": [], "reed": [], "stone": []}
+	for x in range(-24, 24):
+		for y in range(-9, -3):
+			cover.grow(Vector2i(x, y), factory, [])
+	eq([factory.reed.size(), factory.stone.size()], [0, 0], "de fábrica a margem é a do terreno")
 	cover.free()
 	land.water.free()
 	land.ground_mesh.free()

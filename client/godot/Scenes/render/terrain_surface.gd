@@ -10,6 +10,7 @@ extends RefCounted
 ## o rio corta em diagonal (`QUOIN`) baixa um pouco, para a água seguir sem escada, e volta ao plano se há rua, lote ou prédio nela
 ## (`shore_heights`).
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
@@ -532,9 +533,6 @@ static func _beyond(at: int, count: int) -> float:
 
 ## A variação larga do chão: ruído pronto (duas leituras no lugar de oito senos por ponto), a mesma conta no terreno e no horizonte.
 const WIDE_NOISE := "float wide_noise_at(vec2 p) { return texture(NOISE, p * 0.022).r * 0.6 + texture(NOISE, p * 0.09 + 0.37).r * 0.4; }"
-static var _shader: Shader ## compilado uma vez por execução
-
-
 static var _cut_shader: Shader ## o do chão que o espelho d'água vê
 
 
@@ -553,11 +551,11 @@ static func code() -> String:
 
 ## `data`: o que `build` devolveu (a borda do mapa, de onde a faixa de fora conta a distância).
 static func material(data: Dictionary = {}) -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = code()
 	var made := ShaderMaterial.new()
-	made.shader = _shader
+	made.shader = Shared.once("ground", func() -> Shader:
+		var program := Shader.new()
+		program.code = code()
+		return program)
 	made.set_shader_parameter("wide_noise", SkyNoise.texture())
 	Detail.use(made)
 	if not data.is_empty():

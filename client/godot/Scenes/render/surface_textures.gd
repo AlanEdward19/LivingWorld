@@ -7,7 +7,7 @@ const SIZE := {"wood": 128, "fabric": 64, "planks": 128, "tiles": 128, "plaster"
 const SEED := 306
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
-const BUMP := {"wood": 2.2, "fabric": 3.0, "planks": 3.0, "tiles": 3.0, "plaster": 2.5} ## #1320: o quanto o desenho vira relevo
+const BUMP := {"wood": 2.2, "fabric": 3.0, "planks": 1.9, "tiles": 3.0, "plaster": 2.5} ## #1320: o quanto o desenho vira relevo
 
 static var _cache: Dictionary = {}
 static var _bumps: Dictionary = {} ## #1320: tipo -> normal feita do próprio desenho
