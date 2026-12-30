@@ -136,6 +136,7 @@ var run_fed := 1.0 ## #1361: 0..1: quanto da corrida por poder o corpo rende ago
 var run_held := "" ## #1361: o que a segura: `hunger`, `tired`, `cold`, `weakness` ou `energy`
 var run_grip := 1.0 ## #1361: 0..1: quanto o chão segura o pé
 var run_skid := 0.0 ## #1361: 0..1: quanto o corpo derrapa na curva (1 = mais um puxão e cai)
+var snares_heard := Callable() ## #1361: `(armadilhas à vista)`: o que alguém armou no chão contra quem corre
 var run_ceiling := 0.0 ## #1361: 0..1 do próprio teto (0 = não corre por poder)
 var run_breath := -1.0 ## #1361: o fôlego da corrida por poder (0..1); -1 = o corpo não tem um
 const RunIntent := preload("res://Scenes/speed/run_intent.gd")
@@ -2376,6 +2377,8 @@ func apply_pose(pose: Dictionary, from_walk: bool = false) -> void:
 		run_breath = float(pose.breath) if pose.get("breath") != null else -1.0
 		if power_play != null:
 			power_play.view.set_breath(run_breath)
+		if snares_heard.is_valid(): # #1361
+			snares_heard.call(pose.get("snares") if pose.get("snares") is Array else [])
 		run_mps = float(pose.get("speedMps", 0.0)) if pose.get("running") == true else 0.0
 		var scale := _time_scale()
 		_cell_meters = float(pose.get("cellMeters", 1.5))

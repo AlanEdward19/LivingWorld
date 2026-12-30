@@ -61,7 +61,8 @@ public sealed record PlayerPose(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunCeiling = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunLeftS = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? RunSkid = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Breath = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<SnareView>? Snares = null);
 
 /// <summary>A resposta de um comando: status HTTP (200, 400, 404, 409) e o corpo (sucesso) ou o erro.</summary>
 public sealed record PlayerReply(int Status, object? Body, string? Error)
@@ -450,7 +451,8 @@ public sealed partial class PlayerCommandGateway(
             runs ? Math.Round(Math.Min(1, made / HighSpeed.CeilingOf(world, npc)!.Value), 3) : null, // #1361: quanto do próprio teto ele usa agora
             runs && HighSpeed.LeftSeconds(world, npc, felt: true) is { } left ? Math.Round(left, 1) : null, // #1361: segundos de quem joga até a fome derrubá-lo neste passo
             runs && HighSpeed.SkidOf(world, npc) is > 0.01 and var skid ? Math.Round(skid, 2) : null, // #1361: o quanto derrapa (1 = mais um puxão e cai)
-            LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null); // #1361: o fôlego da corrida (0 a 1)
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerBreath.Share(world, npc) is { } breath ? Math.Round(breath, 3) : null, // #1361: o fôlego da corrida (0 a 1)
+            HighSpeed.SnaresNear(world, npc)); // #1361: o que alguém armou no chão ali perto
     }
 
     /// <summary>#234: a resposta do golpe: o que houve, o dano, a reação do alvo e a recarga (o que o cliente anima), mais a pose.</summary>

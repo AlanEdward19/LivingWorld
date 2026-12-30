@@ -224,6 +224,11 @@ public static partial class PlayerWalk
                 if (HighSpeed.Touches(world, x / (double)FinePose.PerCell, y / (double)FinePose.PerCell, others[i].X, others[i].Y)) struck = others[i].Npc;
             if (struck is not null) break;
         }
+        if (fast && world.Snares is not null) // #1361: uma corda no caminho
+        {
+            npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });
+            if (HighSpeed.Trips(world, ctx, npc, pose.X, pose.Y, x, y, mps)) return npc.Fine ?? pose with { X = x, Y = y };
+        }
         double meters = moved * world.Players.CellM / FinePose.PerCell, real = distance > 0 ? mps * moved / distance : mps;
         if (moved > 0) HighSpeed.BoomStep(world, ctx, npc, pose, x, y, real); // #1361
         LiftedPeople.Rode(world, ctx, npc, real, elapsed);

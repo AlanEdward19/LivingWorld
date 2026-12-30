@@ -34,6 +34,7 @@ class Hud extends RefCounted:
 	var run := preload("res://Scenes/speed/run_intent.gd").new()
 	var world_scale := 1.0
 	var scale_heard := Callable()
+	var snares_heard := Callable()
 	var quick := 1.0 ## 2 ou 3: a velocidade do relógio de quem joga
 
 	var halted := false

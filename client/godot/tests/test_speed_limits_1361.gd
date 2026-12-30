@@ -583,3 +583,18 @@ func test_passing_the_speed_of_sound_is_its_own_boom() -> void:
 	run.free()
 
 
+func test_what_is_laid_on_the_ground_shows_and_goes() -> void:
+	var Marks := preload("res://Scenes/speed/snare_marks.gd")
+	var world := Node3D.new()
+	tree.root.add_child(world)
+	Marks.show(world, [])
+	eq(world.get_child_count(), 0, "sem armadilha não há nó")
+	var near := [{"x": 3, "y": 4, "kind": "rope"}, {"x": 8, "y": 4, "kind": "ice"}]
+	Marks.show(world, near)
+	var drawn := world.get_node("SnareMarks")
+	eq(drawn.get_child_count(), 2)
+	Marks.show(world, near.duplicate(true))
+	check(world.get_node("SnareMarks") == drawn, "a mesma coisa não se desenha de novo")
+	Marks.show(world, [])
+	check(world.get_node_or_null("SnareMarks") == null, "desarmada, some")
+	world.free()

@@ -165,6 +165,7 @@ public static partial class HighSpeed
         if (!world.Map.TryGetCell(cell, out var ground)) return 1;
         if (fast.RampS > 0 && ground.HasWater) return WaterGrip;
         double grip = fast.TerrainGrip?.TryGetValue(ground.Terrain.Id, out double of) == true ? of : 1;
+        if (world.Snares is not null && leaves is null) grip = Math.Min(grip, SnareGrip(world, cell)); // quem sai de casa não sabe do que lhe armaram
         if (WeatherNow.RowAt(world, cell) is not { } row) return grip;
         var rules = world.ClimateRules.Weather!;
         var held = fast.DayGrip ?? Usual;
@@ -354,7 +355,9 @@ public static partial class HighSpeed
             var rng = ctx.OneShot($"run-slip-{npc.Id.Value}-{npc.ActionStartedAtMs}");
             if (rng.NextDouble() < 1 - firm / mps) at = Math.Min(at, rng.NextDouble());
         }
-        if (at < 1) ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * at)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|cai");
+        if (RopeShare(world, npc, npc.TravelOrigin, to, mps) is var rope && rope < at)
+            ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * rope)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|corda");
+        else if (at < 1) ctx.ScheduleEventAtMs(npc.ActionStartedAtMs + Math.Max(1, (long)(span * at)), ImpactSystem.SystemName, $"{TripEvent}|{npc.Id.Value}|{npc.ActionStartedAtMs}|cai");
     }
 
     /// <summary>#1361: a hora marcada no caminho chegou: se ele ainda faz essa ida, cai (ou confere se perdeu a corrida). O trecho andado ele paga ao cair.</summary>
@@ -362,6 +365,7 @@ public static partial class HighSpeed
     {
         if (npc.CurrentAction != ActionType.Travel || npc.ActionStartedAtMs != started) return;
         if (kind == "cai") Collapse(world, ctx, npc);
+        else if (kind == "corda") SpringTrip(world, ctx, npc);
         else Loses(world, ctx, npc);
     }
 

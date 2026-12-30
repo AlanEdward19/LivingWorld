@@ -11,6 +11,7 @@ const Trail := preload("res://Scenes/speed/speed_trail.gd")
 const Look := preload("res://Scenes/speed/speed_look.gd")
 const Clock := preload("res://Scenes/speed/speed_clock.gd")
 const Gauge := preload("res://Scenes/speed/speed_gauge.gd")
+const SnareMarks := preload("res://Scenes/speed/snare_marks.gd")
 
 const FAST_MPS := 9.0 ## a partir daqui a tela sente a corrida
 const FULL_MPS := 24.0
@@ -94,6 +95,9 @@ static func attach(app) -> void:
 	detach(app)
 	Clock.halted = func() -> bool: return is_instance_valid(app.player_hud) and app.player_hud.clock_stopped()
 	app.player_hud.scale_heard = func(scale: float, at_ms: float) -> void: _changed(app, scale, at_ms)
+	app.player_hud.snares_heard = func(near: Array) -> void:
+		if is_instance_valid(app.world_view):
+			SnareMarks.show(app.world_view, near)
 	var npcs = app.world_view.npcs
 	if not looks.is_empty(): # os sons ficam prontos antes do primeiro arranque
 		Trail.Sound.prepare()

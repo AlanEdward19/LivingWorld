@@ -30,3 +30,19 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 - A chance de apagar cresce com a saúde perdida; quem apaga correndo leva o embalo. Sem saúde, morre, com a causa `uso-de-poder`.
 - O NPC que corre por poder acode correndo quem caiu. Por quem ama mais do que teme (`CareFor` ≥ 60), e inteiro (saúde ≥ 50), passa do limite.
 - No cliente: dois toques em Shift e a roda do mouse para cima; o medidor fica vermelho.
+
+## Armadilhas (`HighSpeed.Snares.cs`)
+
+- Ao anoitecer, arma quem viu o velocista correr, sabe quem é, sofreu nas mãos dele (violência, roubo, morte de parente) e é de planejar (`Conscientiousness` ≥ 40).
+- Arma onde está: no lugar em que o viu ou foi ferido, ou à própria porta. Dura 3 dias (`WorldState.Snares`).
+
+| Armadilha | Quando | Efeito |
+|---|---|---|
+| gelo | abaixo de 0 °C | aderência 0,15 |
+| corda | gente de ideias (`Openness` ≥ 50) | derruba; some depois de usada |
+| graxa | quem tem oficina | aderência 0,2 |
+| areia | os outros | aderência 0,4 |
+
+- Quem anda passa por cima. Quem corre só vê a corda se tiver meio segundo para isso: 10 m de dia, 3 m à noite, vezes a reação dele.
+- Qualquer um que corra ali cai. Quem armou responde pelo tombo, e pela morte. A pose traz as que se veem (`snares`), e o cliente as desenha.
+- Cerco: quem confia em quem armou (ou mora com ele), também o viu correr e está perto fecha outro lado do mesmo lugar, a 4 células, até os quatro lados.

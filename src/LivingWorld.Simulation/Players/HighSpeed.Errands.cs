@@ -58,6 +58,8 @@ public static partial class HighSpeed
         PowerMobility.PaySprint(world, ctx, npc, (long)Math.Ceiling(meters / mps * 1000), mps);
         Exert(world, ctx, npc, mps, meters);
         Passed(world, ctx, npc, route.GetRange(0, cells), mps);
+        if (world.Snares is not null && Trips(world, ctx, npc, here.X * FinePose.PerCell + 500, here.Y * FinePose.PerCell + 500, route[cells - 1].X * FinePose.PerCell + 500, route[cells - 1].Y * FinePose.PerCell + 500, mps)) // #1361
+            return new(false, Math.Max(footMs, (npc.Combat?.Thrown?.UpMs ?? now) - now + 1), null);
         bool arrived = cells == route.Count;
         double firm = world.Players.RunMaxMps + (mps - world.Players.RunMaxMps) * Grip(world, npc, here);
         if (!arrived && mps > firm * 1.001 && ctx.OneShot($"errand-slip-{npc.Id.Value}-{now}").NextDouble() < (1 - firm / mps) * meters / SlideM)
