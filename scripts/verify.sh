@@ -84,7 +84,7 @@ else
   # ele); os outros leitores do século (SkillByAge, VillageSurvives seed 7) simulam o próprio mundo, como no --lote.
   # LW_PREWARM_SHARED_RUNS: o século começa no carregamento do assembly. Só nesta suíte: no LongRunning.Performance ele
   # competiria com os asserts de tempo.
-  start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF&Baseline!=WellCentury"
+  start longrunning test.sh --project longrunning --no-build --no-century --filter "$NOT_PERF&Baseline!=WellCentury" ${LW_SUITE_PART:+--part "$LW_SUITE_PART"} # #1393: 55 min num runner só
   # #583: 20 vilas com poço × 100 anos: um teste só, de um terço da suíte. Num runner lento o longrunning passava dos 60 min com ele
   start well-century test.sh --project longrunning --no-build --filter "Baseline=WellCentury"
   if [ "$MODE" != "--lote" ] && [ -n "${LW_CENTURY_SHARD:-}" ]; then
@@ -99,8 +99,8 @@ else
   fi
   # #521: o Unit em duas suítes (as do gate e os `Category=Scenario`), cada uma num runner na noite da CI.
   start unit test.sh --no-build
-  # #1329: até 45 min num runner; na CI, LW_SCENARIOS_PART=k/N roda só a parte k (cada parte confere que rodou a lista dela inteira).
-  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds" ${LW_SCENARIOS_PART:+--part "$LW_SCENARIOS_PART"}
+  # #1329: até 45 min num runner; na CI, LW_SUITE_PART=k/N, só com --only, roda a parte k da suíte (cada parte confere que rodou a lista dela inteira).
+  start unit-scenarios test.sh --scenarios --no-build --filter "Baseline!=ChemistrySeeds" ${LW_SUITE_PART:+--part "$LW_SUITE_PART"}
   start chemistry test.sh --scenarios --no-build --filter "Baseline=ChemistrySeeds" # #177: 120 vilas × 25 anos, um runner só para elas na noite
   start integration test.sh --project integration --no-build
   start lint lint.sh --full
