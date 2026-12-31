@@ -1247,7 +1247,7 @@ func _aim(delta: float) -> Vector2:
 		_pad_mark.autowrap_mode = TextServer.AUTOWRAP_OFF
 		_pad_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_pad_mark)
-	_pad_mark.position = _pad_at - _pad_mark.size / 2.0
+	_pad_mark.global_position = _pad_at - _pad_mark.size / 2.0
 	return _pad_at
 
 
