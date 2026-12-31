@@ -415,6 +415,8 @@ public static class ScenarioLoaderV2
         if (world.WeatherOn && world.CurrentDate.Hour != 0)
             new LivingWorld.Simulation.Climate.WeatherSystem().Tick(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler));
 
+        LivingWorld.Simulation.Objects.Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds); // #1426: cada casa já começa com o veículo dela: escolhido na primeira hora, a vaga pularia de lugar
+
         return Result<(WorldState, WorldClock)>.Ok((world, new WorldClock(systems, maxIterationsPerTick)));
     }
 

@@ -160,4 +160,15 @@ public class Vehicles1426Tests
         Assert.Contains("taper", Say(part with { Taper = [9, 9, 0] }));
         Assert.Contains("seats", VehicleLoader.Error(car with { Seats = 0 }, "v"));
     }
+
+    [Fact]
+    public void Every_lived_in_home_starts_with_its_vehicle_and_no_bay_moves_in_the_first_hours()
+    {
+        var world = World();
+        var bays = world.Households.Where(h => h.Members.Count > 0 && h.Dwelling is not null).Select(h => world.FindBuilding(h.Dwelling!.Value)!).Distinct().ToDictionary(b => b.Id, b => HomeFreight.FrontOf(world, b)?.Park);
+        Assert.NotEmpty(bays);
+        Assert.All(bays.Keys, id => Assert.NotNull(world.FindBuilding(id)!.Vehicle));
+        Vehicles.Hourly(world, world.CurrentDate.TotalMilliseconds + 3_600_000);
+        Assert.All(bays, b => Assert.Equal(b.Value, HomeFreight.FrontOf(world, world.FindBuilding(b.Key)!)?.Park));
+    }
 }
