@@ -36,8 +36,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Portas abertas, fechadas e trancadas como estado; o barulho pela porta e os passos (#325) | [doors-and-footsteps.md](domain/doors-and-footsteps.md) |
 | Vizinhos de verdade, visitas decididas pelo motor (campainha, receber, mandar embora, ir visitar) e ampliar a casa com anexo (#272) | [neighbors-and-visits.md](domain/neighbors-and-visits.md) |
 | Carreiras e contas da casa como dado: turno fora do mapa, desempenho, promoção, salário do empregador, contas que vencem e cortam (#263) | [careers-and-bills.md](domain/careers-and-bills.md) |
-| Modo carreira: como escrever uma campanha, com as vidas que se pode jogar (#1435) | [campaigns.md](domain/campaigns.md) |
-| Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) |
+| Sandbox do casal: período em dados, tamanho da casa no cenário, troca de corpo sem sumir (#252) | [sandbox.md](domain/sandbox.md) · [campaigns.md](domain/campaigns.md) (Modo carreira: como escrever uma campanha) |
 | Acabamento visual do sandbox: luz, materiais procedurais, efeitos de uso pelo motor (`inUse`), rumo do carro (#306) | [sandbox-look.md](domain/sandbox-look.md) |
 | Animação de cada uso da casa (sentar, deitar, banheira, mãos no móvel), casal na cama, corpo caído e quem acode (#315) | [use-animations.md](domain/use-animations.md) |
 | Metas que nascem do mundo, habilidades que sobem com o uso e diário do jogador (#235) | [player-goals.md](domain/player-goals.md) |
