@@ -158,6 +158,6 @@ public static partial class HighSpeed
         if (!world.FineTime || other.Interior is not null || other.CurrentAction != ActionType.Idle || !PassageWitnesses.Free(world, other)) return;
         var here = PlayerGround.PoseOf(world, other);
         var away = new CellCoord(here.X + Math.Sign(here.X - at.X), here.Y + Math.Sign(here.Y - at.Y));
-        if (away != here) PassageWitnesses.StepToward(world, ctx, other, away);
+        if (away != here) PassageWitnesses.StepToward(world, ctx, other, away, around: false);
     }
 }

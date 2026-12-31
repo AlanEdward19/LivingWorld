@@ -347,6 +347,7 @@ public static class Visits
                 if (world.FindBuilding(new BuildingId(state.Building)) is not { } target || PlayerGround.DoorOf(target) is not { } door) { Finish(world, ctx, npc, state); return; }
                 var gone = HighSpeed.Hop(world, ctx, npc, door.Doorstep, state.UntilMs, HopMs(world));
                 if (!npc.IsAlive) { Forget(world, state); return; } // #1397: caiu correndo
+                if (gone.Lost) { Cut(world, npc); npc.Step(now, 0, now); return; } // #1361: não há caminho até lá: a visita acaba aqui
                 if (!gone.Arrived) { state.UntilMs = now; Hold(npc, state, now, gone.Cmps, door.Doorstep); Schedule(ctx, npc, state, now + gone.NextMs); return; }
                 Arrived(world, ctx, npc, state, rules, door);
                 return;
@@ -375,6 +376,7 @@ public static class Visits
                 if (world.FindBuilding(new BuildingId(state.Home)) is not { } home || PlayerGround.DoorOf(home) is not { } back) { Finish(world, ctx, npc, state); return; }
                 var hopped = HighSpeed.Hop(world, ctx, npc, back.Doorstep, state.UntilMs, HopMs(world));
                 if (!npc.IsAlive) { Forget(world, state); return; }
+                if (hopped.Lost) { Cut(world, npc); npc.Step(now, 0, now); return; }
                 if (hopped.Arrived) { Finish(world, ctx, npc, state); return; }
                 state.UntilMs = now;
                 Hold(npc, state, now, hopped.Cmps, back.Doorstep);

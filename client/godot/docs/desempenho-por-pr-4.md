@@ -37,4 +37,4 @@
 - **#1361, o velocista em cena (PR #1416)**, Campina do Poente, 1280x720, sem vsync, cada lado com o próprio motor:
   - Parado na mata, 7 pares: 237,9 → 239,7 FPS (p1 175,3 → 177,9). Correndo a ~145 m/s, 7 pares de 1,7 s: 200,8 → 202,1 FPS, mas p1 121,6 → 111,2 (-8,6%, 6 de 7 pares abaixo).
   - O p1 de uma corrida são 3 ou 4 quadros; medido de novo com 12 corridas por lado e os quadros juntos (~3.000): 207,0 → 209,4 FPS e p1 117,4 → 113,0 (-3,7%, limite -5%).
-  - Motor: 0,993 de CPU e 1,000 de alocação, mesmo hash; a primeira versão da regra do carro deu 1,060 e encarecia o passo em 12% a 20%. Agora o passo fica em 9,5 → 9,7 µs, com os mesmos bytes.
+  - Motor: 0,993 de CPU e 1,000 de alocação (o carro sólido muda 4 dos 16 mundos comparados); a primeira versão da regra do carro deu 1,060 e encarecia o passo em 12% a 20%. Agora o passo fica em 9,5 → 9,7 µs, com os mesmos bytes.
