@@ -2,6 +2,7 @@ using LivingWorld.Api.Multiverse;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Tests.Integration.Multiverse;
 
@@ -82,6 +83,104 @@ public class PreviewTests
         var away = host.Service.Preview(null, home, Player).Value!;
         Assert.Equal((home, (Guid?)home, (long?)null, 0), (away.UniverseId, away.HomeId, away.AtMs, away.Passage!.DriftDays));
     }
+
+    private static ExtraordinaryScenarioData Only(string effect, string cost = "carrier.health:1") =>
+        new(true, [new PowerDescriptor(Power, "test", [effect], "Active", [cost], "Guaranteed", [], [], [], [])]);
+
+    private static Npc Self(MultiverseHost host) => PlayerCommands.ControlledBy(host.World, Player)!;
+
+    private static void Go(MultiverseHost host, Func<Outcome<string>> ask)
+    {
+        var me = Self(host);
+        me.SetHealth(100);
+        var asked = ask();
+        Assert.True(asked.Ok, asked.Error);
+        host.Through(Player);
+        host.Wait();
+    }
+
+    /// <summary>#1463: ir, voltar dentro da viagem e voltar para casa, com o poder que o corpo tem. O que só salta no tempo também serve para a volta.</summary>
+    [Theory]
+    [InlineData("multiverse.cross")]
+    [InlineData("multiverse.jump:3600")]
+    public void Whoever_left_and_is_alive_gets_home_from_a_line_inside_a_line(string wayBack)
+    {
+        using var host = new MultiverseHost(powers: Only(wayBack), name: "Isgard");
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var me = Embodied(host, gifted: true);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
+        Assert.Equal("Isgard, 1ª mudança", host.World.Name);
+        host.Live(1);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(Self(host).Id, Player, ByOrder: true)).Ok);
+        Assert.Equal("Isgard, 2ª mudança", host.World.Name); // nunca o nome da mãe com mais um pedaço
+
+        var preview = host.Service.Preview(null, home, Player).Value!;
+        Assert.Equal((home, (string?)null, "power", (string?)null), (preview.HomeId!.Value, preview.DiedIn, preview.Passage!.Means, preview.Passage.Refusal));
+        Go(host, () => host.Service.Enter(home, host.Service.VoyagerOf(Player)) is { Ok: true } gone ? gone.Value!.Outcome : Outcome<string>.Refuse(409, "não foi"));
+
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.True(Self(host).IsAlive);
+        Assert.Equal(me.Name, Self(host).Name);
+    }
+
+    [Fact]
+    public void A_power_that_only_jumps_leads_to_no_line_but_home()
+    {
+        using var host = new MultiverseHost(powers: Only("multiverse.jump:3600"));
+        host.Live(4);
+        var me = Embodied(host, gifted: true);
+        var other = host.Service.Jump(DayMs, false, "Outra", "admin").Value!.Universe!.Id;
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
+        Assert.Equal("none", host.Service.Preview(null, other, Player).Value!.Passage!.Means);
+    }
+
+    /// <summary>#1463: quem está exausto lê o que fazer, e refeito o corpo a volta abre.</summary>
+    [Fact]
+    public void Who_cannot_pay_the_way_home_is_told_what_the_body_lacks()
+    {
+        using var host = new MultiverseHost(powers: Only("multiverse.cross", "carrier.sleep:25"));
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var me = Embodied(host, gifted: true);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
+        Self(host).SetSleep(0, host.World.CurrentDate.TotalHours);
+        Assert.Equal("Seu corpo não aguenta a passagem agora. Antes de partir: durma algumas horas.", host.Service.Preview(null, home, Player).Value!.Passage!.Refusal);
+        Self(host).SetSleep(100, host.World.CurrentDate.TotalHours);
+        Assert.Null(host.Service.Preview(null, home, Player).Value!.Passage!.Refusal);
+    }
+
+    /// <summary>#1463: morreu na primeira linha, e quem joga reabriu o dia de antes: o de lá está vivo, a tela diz o que houve com o outro, e ele volta.</summary>
+    [Fact]
+    public void Dying_in_a_line_leaves_the_one_from_before_alive_and_free_to_go_home()
+    {
+        using var host = new MultiverseHost(powers: Only("multiverse.cross"), name: "Isgard");
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var me = Embodied(host, gifted: true);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
+        var died = Self(host);
+        host.Live(1);
+        died.Die(host.World.CurrentDate);
+        host.Library.Save(host.World);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin").Ok); // a câmera de quem já não tem corpo
+        Assert.True(host.Gateway.Embody(Player, died.Id, PossessionMode.Common));
+
+        var preview = host.Service.Preview(null, home, Player).Value!;
+        Assert.Equal(("Isgard, 1ª mudança", (string?)null), (preview.DiedIn, preview.Passage!.Refusal));
+        Go(host, () => host.Service.Enter(home, host.Service.VoyagerOf(Player)) is { Ok: true } gone ? gone.Value!.Outcome : Outcome<string>.Refuse(409, "não foi"));
+
+        Assert.Equal(home, host.Library.CurrentId);
+        Assert.True(Self(host).IsAlive);
+    }
+
+    [Theory]
+    [InlineData("Isgard · linha 1", "Isgard, 1ª mudança")]
+    [InlineData("Isgard · linha 1 · linha 2", "Isgard, 2ª mudança")]
+    [InlineData("Isgard · linha 1 · l · linha 3", "Isgard, 3ª mudança")]
+    [InlineData("Isgard, 1ª mudança", "Isgard, 1ª mudança")]
+    [InlineData("Vila · do Sul", "Vila · do Sul")]
+    public void Old_line_names_read_like_the_new_ones(string saved, string shown) => Assert.Equal(shown, LineNames.Modern(saved));
 
     [Fact]
     public void Preview_refuses_before_the_attempt_when_the_body_cannot_pay()

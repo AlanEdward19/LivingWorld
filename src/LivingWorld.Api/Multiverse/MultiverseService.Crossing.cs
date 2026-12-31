@@ -491,7 +491,7 @@ public sealed partial class MultiverseService
     {
         lock (_library.Gate)
             return _host.Current.Multiverse?.IsAbsent(npc) == true && _store.Of(_library.CurrentId)?.Lost.LastOrDefault(l => l.Home == _library.CurrentId && l.Person == npc && l.SplitAt is null) is { } lost
-                ? $"{_host.Current.FindNpc(npc)?.Name} morreu em outro universo ({lost.InName}) e não volta. Escolha outra pessoa ou crie um personagem." : null;
+                ? $"{_host.Current.FindNpc(npc)?.Name} morreu em outro universo ({LineNames.Modern(lost.InName)}) e não volta. Escolha outra pessoa ou crie um personagem." : null;
     }
 
     /// <summary>Uma cápsula que o registro não conhece é travessia que caiu no meio: a pessoa volta a si. As outras estão quitadas. Quem espera a virada para o registro o conhecer segue
