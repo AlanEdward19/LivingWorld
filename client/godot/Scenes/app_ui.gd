@@ -206,8 +206,9 @@ static func _top_bar(app, ui: Control) -> void:
 	app.follow_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app.follow_label.draw.connect(func(): fit_name(app.follow_label, FOLLOW_CAP, ui.size.x)) # #1225: sem isto a largura era zero e o texto não aparecia
 	bar.add_child(app.follow_label)
-	for label: Label in [app.breadcrumb, app.follow_label]: # #1442: a janela mudou de largura: o nome se mede de novo
-		ui.resized.connect(label.queue_redraw)
+	bar.pre_sort_children.connect(func(): # #1442: a janela mudou de largura: o nome se mede antes de a barra se arrumar, não um quadro depois
+		fit_name(app.breadcrumb, CRUMB_CAP, ui.size.x)
+		fit_name(app.follow_label, FOLLOW_CAP, ui.size.x))
 	var left_spacer := Control.new()
 	left_spacer.custom_minimum_size.x = 12
 	bar.add_child(left_spacer)
