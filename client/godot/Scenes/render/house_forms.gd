@@ -58,13 +58,13 @@ static func roll(id: int, salt: int) -> float:
 
 ## {form, wall_top, rise, eave, thick, roof, finish, axis_x, along, span, profile}: as medidas em unidades do mundo. `pitch` > 0 = a
 ## altura do telhado que a função pede (oficina, templo); `floor_h` = altura do andar do motor; `size` = planta (células).
-static func shape(form: String, size: Vector2i, floors: int, floor_h: float, pitch: float, unit: float, id: int) -> Dictionary:
+static func shape(form: String, size: Vector2i, floors: int, floor_h: float, pitch: float, unit: float, id: int, full := false) -> Dictionary:
 	var spec: Dictionary = FORMS[form]
 	var axis_x := size.x >= size.y
 	var along := float(size.x if axis_x else size.y)
 	var span := float(size.y if axis_x else size.x)
 	var top := floors * floor_h
-	var loft: float = float(spec.loft) if floors >= 2 else 0.0
+	var loft: float = float(spec.loft) if floors >= 2 and not full else 0.0 # #1365: `full` = o último andar de pé
 	var wall_top := top - loft * floor_h
 	var rise := pitch if pitch > 0.0 else span * float(spec.rise)
 	if loft > 0.0: # o sótão tem de caber: a cumeeira passa do teto do último andar

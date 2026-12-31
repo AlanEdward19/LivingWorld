@@ -709,7 +709,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 		return 0.0
 	var font: Font = label.get_theme_font("font")
 	var size := label.get_theme_font_size("font_size")
-	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
+	return ceilf(font.get_string_size(label.tr(WeatherLook.state_text(weather) + " · …"), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:
@@ -1441,6 +1441,7 @@ func _name_of(id: int) -> void:
 	var detail: Dictionary = await api.npc_detail(id)
 	if detail.ok and detail.body is Dictionary and String(detail.body.get("name", "")) != "":
 		store.names[id] = String(detail.body.name)
+		preload("res://lang/lang.gd").person(store.names[id]) # #1373
 
 
 func _clock_for_play() -> void:
@@ -1463,6 +1464,7 @@ func enter_first_of_family() -> bool:
 				first_name = String(item.name)
 	if first >= 0:
 		store.names[first] = first_name
+		preload("res://lang/lang.gd").person(first_name) # #1373
 		await select_npc(first)
 		await incarnate(first)
 	quick_start = false
@@ -1567,6 +1569,7 @@ func _on_created(id: int, name: String, city_id: String) -> void:
 	arrival_direction = Vector2.INF # o rumo é o desta chegada (o guia o diz já)
 	_on_creator_closed() # #225: entrou: o mundo volta a andar (agora em tempo real)
 	store.names[id] = name
+	preload("res://lang/lang.gd").person(name) # #1373
 	clock_panel.refresh() # #256
 	await _arrive(id, city_id)
 	await _load_powers(id)

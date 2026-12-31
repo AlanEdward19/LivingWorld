@@ -143,8 +143,16 @@ public static class HomeFurniture
         {
             if (pieces[i].Spot is not { } spot || building.Edit!.Moved.Any(m => m.Piece == i)) continue;
             var others = CellsOf(pieces, catalog, spot.Floor, i);
+            if (building.Edit!.Stair is { } stair) others.Add(stair); // #1365: nem em cima da escada que ele levantou
             if (FurnitureBody.Of(catalog.Find(pieces[i].Id), spot.Cell, spot.Facing).Cells.Any(others.Contains)) pieces[i] = pieces[i] with { Spot = null };
         }
+    }
+
+    /// <summary>#1365: as células que o plano da casa guarda para as camas da gente dela no andar, postas ou não.</summary>
+    internal static HashSet<CellCoord> FamilyBedCells(Building building, ObjectCatalog catalog, int floor)
+    {
+        var (all, start, max, _) = Planned(building, catalog, 0);
+        return CellsOf(all.GetRange(start, max), catalog, floor);
     }
 
     /// <summary>#264: por cima da mobília do catálogo, o que o morador fez: a peça vendida some (o índice fica), a movida muda de lugar e as compradas entram no fim, na ordem da compra.</summary>

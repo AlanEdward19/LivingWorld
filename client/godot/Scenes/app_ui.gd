@@ -156,7 +156,7 @@ const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) o "◀ Mundo" 
 
 
 static func text_width(control: Control, sample: String, size: int) -> float:
-	return ceilf(control.get_theme_font("font").get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
+	return ceilf(control.get_theme_font("font").get_string_size(control.tr(sample), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
 
 
 ## #533: a barra do topo cabe em qualquer largura: #1190: são no máximo cinco controles (voltar ao mundo, o lugar, pausa, velocidade e o menu).
@@ -490,6 +490,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.buy_mode.building_of = func() -> int: return app.session.interior_building
 	app.modal.watch(app.buy_mode) # a pausa de popup vale também aqui: o tempo para enquanto se compra e se constrói
 	app.player_hud.buy_requested.connect(func(): app.toggle_buy_mode())
+	preload("res://Scenes/home_build/home_button.gd").attach(app, ui) # #1365: "Construir e mobiliar" na tela, dentro de casa
 	app.buy_mode.opened.connect(func():
 		app._on_player_menu(true)
 		app.player_frame.visible = false) # a moldura de jogo (barras, relógio) fica atrás do painel: some enquanto se compra
@@ -666,7 +667,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.mind.api = app.api
 	app.api.mind_said.connect(app.mind.receive)
 	app.mind.warning.connect(func(text: String): app.toasts.push(text))
-	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, text], false, 2.0, MindWindow.THOUGHT))
+	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, preload("res://lang/lang.gd").speech(text)], false, 2.0, MindWindow.THOUGHT))
 	app.mind.anchor_left = 1.0
 	app.mind.anchor_right = 1.0
 	app.mind.anchor_bottom = 1.0

@@ -11,7 +11,7 @@ citando o campo.
 | `Stars[]` | o que muda sob cada faixa de cor da estrela (abaixo) | a cor não importa |
 | `Height` | quanto o rendimento segue a altura do sol (0 a 100): 100 = o seno da altura; 40 = 60 fixos mais 40 pelo seno | 0: tudo ou nada |
 | `Eclipse` | `true`: rende só a parte descoberta do disco; na totalidade, nada | não sente |
-| `Weather {Rain, Snow, Storm}` | quanto passa com cada tempo (0 a 100) | 100 em cada |
+| `Weather {Rain, Snow, Storm, Cloud}` | quanto passa com cada tempo (0 a 100); `Cloud` = céu fechado sem chuva (#1250), em proporção no meio do caminho | 100 em cada |
 | `PerKm` | quanto a mais (%) por quilômetro acima do mar, no chão ou voando | 0 |
 | `Store {Max, Keep, PerHour, Start}` | o sol guardado no corpo (abaixo) | nada |
 
@@ -48,10 +48,10 @@ perto ou, com `PerKm` e relevo, ao ponto mais alto que valha a caminhada. Sob a 
 ## A ficha
 
 `GET /players/{id}/powers` traz `sun {percent, why[], stored?, storedMax?}` só para quem tem o bloco. `why`: `indoors`, `night`, `low`, `eclipse`,
-`rain`, `snow`, `storm` ou `star:<Name>`.
+`rain`, `snow`, `storm`, `cloud` ou `star:<Name>`.
 
 ## Limites
 
 - O eclipse é o do lugar do mundo (a mesma conta do evento do céu): todos na vila o veem igual, e a fração é a do diâmetro coberto.
-- O tempo é o da região no dia: não há nuvem sem chuva, porque o clima não a guarda.
+- O tempo é o da região no dia. A nuvem sem chuva não se guarda: sai do sorteio do dia e da região e refaz-se igual (`WeatherNow.CloudPm`). O cliente a desenha (`weather.cloudPm`).
 - No passo de uma hora a energia usa a média da sombra na hora; no passo fino, o instante de cada contato e degraus de cinco minutos.

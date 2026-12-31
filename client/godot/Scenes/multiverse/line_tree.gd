@@ -110,9 +110,9 @@ func _draw() -> void:
 		var over: bool = u.get("ended") != null
 		var note := "você está aqui" if here else "acabou" if over else ("comparando" if String(u.id) == base_id else "")
 		var room := NAMES - left - 12.0 - (104.0 if note != "" else 0.0)
-		draw_string(font, Vector2(left, y + 5.0), _fit(font, String(u.name), room), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		draw_string(font, Vector2(left, y + 5.0), _fit(font, tr(String(u.name)), room), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
 		if note != "":
-			draw_string(font, Vector2(NAMES - 112.0, y + 5.0), note, HORIZONTAL_ALIGNMENT_RIGHT, 100, 13, HERE if here else Kit.ERROR if over else Kit.GOLD)
+			draw_string(font, Vector2(NAMES - 112.0, y + 5.0), tr(note), HORIZONTAL_ALIGNMENT_RIGHT, 100, 13, HERE if here else Kit.ERROR if over else Kit.GOLD)
 		var start := x_of(maxf(float(u.divergeMs), 0.0))
 		var lived := x_of(float(u.simulatedToMs))
 		if rows[i].parent >= 0:

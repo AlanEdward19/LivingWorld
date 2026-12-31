@@ -16,7 +16,7 @@ internal static class PowerPractices
         bool gifted = carrier.Gifts is not null || carrier.PowerIds.Any(PowerCatalogData.Embedded.ComesAlong);
         long? spent = gifted && runtime.EnergyMilli is { } energy
             && (PowerEnergy.DescriptorOf(world, carrier) is null || energy < PowerEnergy.MaxMilli(world, carrier)) ? runtime.EnergyMilli : null;
-        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null));
+        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null, runtime.Paths));
     }
 
     /// <summary>Junta <paramref name="learned"/> ao que a pessoa já guardava.</summary>
@@ -35,7 +35,7 @@ internal static class PowerPractices
         Forget(world, carrier.CarrierId);
         var runtime = carrier.Runtime ?? new PowerRuntime();
         var all = Merge(kept, new PowerPractice(kept.NpcId, runtime.MasteryMilli, runtime.LearnedForms))!;
-        runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms };
+        runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms, Paths = PowerMastery.Joined(kept.Paths, runtime.Paths) };
         if (runtime.BreathMilli is null && kept.BreathMilli is { } breath) runtime = runtime with { BreathMilli = breath, BreathAtMs = world.CurrentDate.TotalMilliseconds };
         return carrier with { Runtime = runtime.EnergyMilli is null && kept.EnergyMilli is { } left ? runtime with { EnergyMilli = left, EnergyAtMs = world.CurrentDate.TotalMilliseconds } : runtime };
     }
@@ -45,7 +45,7 @@ internal static class PowerPractices
     {
         if (world.PowerOrigins is not { Practice: { } practice } origins || !practice.Any(p => p.NpcId == id.Value)) return;
         var others = practice.Where(p => p.NpcId != id.Value).ToList();
-        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false } ? null
+        world.SetPowerOrigins(others.Count == 0 && origins is { Artifacts.Count: 0, Doses.Count: 0, Placed: false, Sky: null } ? null
             : origins with { Practice = others.Count > 0 ? others : null });
     }
 
@@ -58,6 +58,9 @@ internal static class PowerPractices
         int mastery = Math.Max(a?.MasteryMilli ?? 0, b.MasteryMilli);
         long? energy = b.EnergyMilli ?? a?.EnergyMilli;
         long? breath = b.BreathMilli ?? a?.BreathMilli;
-        return mastery == 0 && forms.Count == 0 && energy is null && breath is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath);
+        // #1444: ganhou o poder e nada viveu com ele: não há o que guardar
+        var paths = PowerMastery.Joined(a?.Paths, b.Paths)?.Where(p => p != new PowerPath { PowerId = p.PowerId, New = true }).ToList();
+        if (paths is { Count: 0 }) paths = null;
+        return mastery == 0 && forms.Count == 0 && energy is null && breath is null && paths is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath, paths);
     }
 }

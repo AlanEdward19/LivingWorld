@@ -142,6 +142,9 @@ public class PossessorLore209Tests
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world)); // a recusa não muda o mundo
         Assert.DoesNotContain(PlayerInteractions.Offers(world, body), o => o.Id == body.Employer!.Value.Value && o.Verbs.Contains("work"));
 
+        var mate = world.Npcs.First(n => n.IsAlive && n.Id != body.Id && n.Employer == body.Employer); // #1085: quem vê o serviço errado é quem está no posto
+        Near(mate, body, world.CurrentDate.TotalHours);
+        mate.SetCurrentAction(ActionType.Work, world.CurrentDate.TotalHours);
         Work(world, service, body, errs: true);
         Assert.True(PossessorLore.CraftUnknown(world, body));
         Assert.True(Strangeness(world, body) > 0);

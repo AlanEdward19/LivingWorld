@@ -101,7 +101,7 @@ public static class CityProjector
             {
                 if (BuildingPlacementResolver.Resolve(b, city, world, boundsForPlacement) is not { } resolved)
                     return null;
-                var layout = BuildingLayoutGenerator.Generate(b.Id, b.BuildingTypeId, resolved.Orientation, b.Shape);
+                var layout = HomeEditor.ApplyLayout(BuildingLayoutGenerator.Generate(b.Id, b.BuildingTypeId, resolved.Orientation, b.Shape), b.Edit, BuildingFootprintGenerator.WallMaterialOf(b.BuildingTypeId)); // #1365: com a obra do morador
                 var footprint = layout.FloorLayouts[0].Cells
                     .Select(cell => new CellCoord(
                         resolved.Position.X + cell.Cell.X,
