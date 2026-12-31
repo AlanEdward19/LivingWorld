@@ -129,7 +129,7 @@ public class CarTraffic1433Tests
 
         Assert.NotNull(trip);
         var other = cars.First(c => c.Home != home).Home;
-        var spot = trip.Route[trip.Route.Count / 2];
+        var spot = trip!.Route[trip.Route.Count / 2];
         other.Edit = new HomeEdit { Car = new CarSpot(spot.X, spot.Y) };
         world.CarsStray = null;
         var left = DailyCar.InCity(world, home!.City).Single(c => c.Home == other.Id.Value);
@@ -155,9 +155,9 @@ public class CarTraffic1433Tests
     public void The_waits_stop_the_car_at_the_point_and_nowhere_else()
     {
         var trip = new CarTrip(1, 1000, 100_000, 100, 0, 0, [.. Enumerable.Range(0, 11).Select(i => new CellCoord(i, 0))], false) { Waits = [new CarWait(3, 500), new CarWait(6, 200)], WaitsBack = [new CarWait(2, 1000)] };
-        Assert.Equal((1700, 2000), (trip.LegMs(false), trip.LegMs(true)));
-        Assert.Equal([0, 2.5, 3, 3, 3, 4, 6, 6, 10], new long[] { 0, 250, 300, 600, 800, 900, 1100, 1300, 1700 }.Select(ms => trip.Along(ms, false)));
-        for (int i = 0; i <= 10; i++) Assert.Equal((i, i), (trip.Along(trip.ArriveMs(i, false), false), trip.Along(trip.LeaveMs(i, true), true)));
+        Assert.Equal((1700L, 2000L), (trip.LegMs(false), trip.LegMs(true)));
+        Assert.Equal(new double[] { 0, 2.5, 3, 3, 3, 4, 6, 6, 10 }, new long[] { 0, 250, 300, 600, 800, 900, 1100, 1300, 1700 }.Select(ms => trip.Along(ms, false)).ToArray());
+        for (int i = 0; i <= 10; i++) Assert.Equal(((double)i, (double)i), (trip.Along(trip.ArriveMs(i, false), false), trip.Along(trip.LeaveMs(i, true), true)));
     }
 
     private sealed class Quiet : IWorldEventSink { public void Record(WorldEvent evt) { } }

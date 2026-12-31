@@ -90,7 +90,8 @@ internal static class CarTraffic
         foreach (var (other, going) in DailyCar.Going(world))
         {
             if (other.Id == home.Id || other.City != home.City || going.HomeMs < trip.OutMs || going.OutMs > trip.HomeMs) continue;
-            if ((mine ??= CourseOf(world, home, trip)) is null) return others;
+            mine ??= CourseOf(world, home, trip);
+            if (mine is null) return others;
             if (CourseOf(world, other, going) is not { } course) continue;
             double reach = mine.Body.Half + course.Body.Half + 1;
             if (course.Left <= mine.Right + reach && course.Right >= mine.Left - reach && course.Top <= mine.Bottom + reach && course.Bottom >= mine.Top - reach) others.Add((going, course));

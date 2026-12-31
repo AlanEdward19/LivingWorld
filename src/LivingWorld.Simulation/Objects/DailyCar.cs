@@ -110,10 +110,12 @@ public static class DailyCar
 
         var rest = npc.CurrentLocation;
         long walked = (foot?.Count ?? 0) * stepMs;
-        if (CarTraffic.Fit(world, home, Made(way, off), patient: false) is not { } trip) // #1433: a espera por outro carro passa do máximo: outra rua, ou sair mais tarde
+        var trip = CarTraffic.Fit(world, home, Made(way, off), patient: false);
+        if (trip is null) // #1433: a espera por outro carro passa do máximo: outra rua, ou sair mais tarde
         {
             trip = RouteTo(world, npc, home, front.Park, to, CarTraffic.Contested(world, home, Made(way, off))) is var (around, gone) ? CarTraffic.Fit(world, home, Made(around, gone), patient: false) : null;
-            if ((trip ??= CarTraffic.Fit(world, home, Made(way, off), patient: true)) is null) return;
+            trip ??= CarTraffic.Fit(world, home, Made(way, off), patient: true);
+            if (trip is null) return;
         }
 
         var route = trip.Route;
