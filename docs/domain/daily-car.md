@@ -65,7 +65,7 @@ em que ficou (`CarSpot.AcrossY`).
 `CarRoad` procura o caminho com a lataria inteira (`sizeM`, lida só em `CarGround.Body`), e não com um ponto. Ele anda em passos de meia célula (`CarTrip.Line`),
 em oito rumos, por manobras prontas: reto, meia curva, curva de 90 graus e desvio de lado. Cada pose da manobra é testada contra prédio, cerca, água, poço,
 mina, árvore, poste de porta e carro na vaga. Os dois eixos rodam em cima da linha, no motor e no desenho: o carro que se testa é o que se vê.
-A vaga pode ser também a beira de terra rente à rua, quando a rua é estreita. A casa de cuja vaga o carro não sai tenta outra, a mais perto de que ele saia; sem
+A beira rente à rua pesa pouco na escolha; o terreno que não encosta nela pesa cinco vezes mais, e o carro só o corta quando pela rua não cabe ou a volta é enorme. A vaga pode ser também a beira de terra rente à rua, quando a rua é estreita. A casa de cuja vaga o carro não sai tenta outra, a mais perto de que ele saia; sem
 nenhuma, o carro fica e a pessoa vai a pé, no tempo de quem anda (`CarBays.Leaves`).
 
 ## Quem anda a pé dá a volta (#1417)

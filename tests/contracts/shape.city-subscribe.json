@@ -356,6 +356,12 @@
             "cellMs": "number",
             "driver": "number",
             "homeMs": "number",
+            "line?": [
+              {
+                "x": "number",
+                "y": "number"
+              }
+            ],
             "off": "boolean",
             "outMs": "number",
             "route": [

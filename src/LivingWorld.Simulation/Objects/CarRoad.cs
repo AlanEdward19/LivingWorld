@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Objects;
 /// A linha é de pontos a meia célula um do outro (x e y em meias células: o meio da célula 3 é 7).</summary>
 internal static class CarRoad
 {
-    private const int Street = 1, Paved = 8, Rough = 24; // o peso de uma célula: a rua, a calçada, o resto
+    private const int Street = 1, Paved = 8, Rough = 24, Wild = 120; // o peso de uma célula: a rua, a calçada e a beira de terra rente à rua, e o que não encosta nela
     private const int TurnCost = 6, BendCost = 12; // por oitavo de volta, e a mais se há outro logo em seguida
     private const double Fine = 0.25; // de quanto em quanto passo se confere a lataria
     private static readonly (int X, int Y)[] Ways = [(1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1), (0, -1), (1, -1)];
@@ -206,7 +206,13 @@ internal static class CarRoad
             if (book.Seen[key] == turn) return book.Weight[key];
             book.Seen[key] = turn;
             return book.Weight[key] = (byte)(parked.Contains(cell) && cell != from && !to.Contains(cell) ? 0
-                : net.Contains(cell) ? Street : world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) is { } paving && paving != GroundSurface.None ? Paved : Rough);
+                : net.Contains(cell) ? Street : !Beside(cell) ? Wild : world.Ground?.PavingAt(cell.Y * world.Map.Width + cell.X) is { } paving && paving != GroundSurface.None ? Paved : Rough);
+        }
+
+        bool Beside(CellCoord c) // a roda na beira da rua não é o mesmo que cortar pelo terreno
+        {
+            for (int k = 0; k < 9; k++) if (net.Contains(new CellCoord(c.X + k % 3 - 1, c.Y + k / 3 - 1))) return true;
+            return false;
         }
 
         List<CellCoord> Path(int at, Move? into)
