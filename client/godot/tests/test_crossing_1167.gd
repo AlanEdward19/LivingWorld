@@ -348,7 +348,10 @@ func test_the_portal_waits_for_the_body_to_walk_in() -> void:
 	var gate = app.multiverse
 	check(gate.passage == null and not gate.holds_body() and gate.portals.waiting(), "ninguém viajou ainda, e o corpo anda")
 	eq(Vector2(gate.portals.place(_portal()).x, gate.portals.place(_portal()).z), Vector2(3.5, 1.5) * preload("res://Scenes/grid.gd").CELL, "onde o motor o pôs")
-	check(gate.portals._say().begins_with("Ande até o portal para viajar · fecha em "), gate.portals._say())
+	check(gate.portals._say().begins_with("Ande até o portal") and " · fecha em " in gate.portals._say(), gate.portals._say())
+	var side: Callable = gate.portals.side # câmera a olhar para o norte (z menor)
+	eq([side.call(0.0, Vector2(0, -2)), side.call(0.0, Vector2(0, 2)), side.call(0.0, Vector2(2, 0)), side.call(0.0, Vector2(-2, 0))],
+		["", ", atrás de você", ", à sua direita", ", à sua esquerda"], "o lado de quem olha")
 	transport.on("GET /multiverse/crossing", _heard(_mine("pass"), {"portals": [_portal({"used": true})]}))
 	check(await wait_until(func(): return gate.passage != null and gate.rewind != null), "passou: o mundo começa a correr")
 	eq(gate.rewind.way, -1.0, "para trás")

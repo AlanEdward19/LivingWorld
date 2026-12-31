@@ -147,7 +147,17 @@ func _say() -> String:
 	var left := ceili((float(view.closesMs) - _at_ms - (Time.get_ticks_msec() - _heard_ms) * Glow.rate(app)) / 1000.0)
 	if left <= 0:
 		return "O portal está se fechando"
-	return ("Ande até o portal para viajar · fecha em %d s" if _waits(view) else "O portal ainda está aberto · fecha em %d s") % left
+	if not _waits(view):
+		return "O portal ainda está aberto · fecha em %d s" % left
+	var me = app.player_actor()
+	var gap: Vector3 = place(view) - me.position if me != null else Vector3.ZERO
+	return "Ande até o portal%s · fecha em %d s" % [side(app.rig.view_yaw, Vector2(gap.x, gap.z)), left]
+
+
+## Para que lado de quem olha ele está; "" = já à frente. Ele se abre onde há chão livre, e pode ser às costas.
+static func side(yaw: float, gap: Vector2) -> String:
+	var turn := rad_to_deg(Vector2(-sin(yaw), -cos(yaw)).angle_to(gap)) if gap != Vector2.ZERO else 0.0
+	return "" if absf(turn) < 35.0 else ", atrás de você" if absf(turn) > 125.0 else ", à sua direita" if turn > 0.0 else ", à sua esquerda"
 
 
 func _exit_tree() -> void:
