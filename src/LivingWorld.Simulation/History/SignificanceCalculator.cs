@@ -57,6 +57,7 @@ public static class SignificanceCalculator
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.BuildingWrecked] = 0.8,
+            [WorldEventKind.GuardianActed] = 0.5, // #1174
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
             [WorldEventKind.BodyThrown] = 0.2,

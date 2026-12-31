@@ -123,6 +123,11 @@ public static class Passages
             Alterations.Notice(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
             return;
         }
+        if (parts[0] == Guardians.ReviewEvent)
+        {
+            Guardians.Review(world, ctx, long.Parse(parts[1], CultureInfo.InvariantCulture));
+            return;
+        }
         var id = new NpcId(long.Parse(parts[0], CultureInfo.InvariantCulture));
         long number = long.Parse(parts[1], CultureInfo.InvariantCulture), at = evt.TargetMs;
         if (Current(world, id, number) is not { } crossing) return;

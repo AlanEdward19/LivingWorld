@@ -115,7 +115,18 @@ public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnl
     Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SignatureView? Signature = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ReadSignatureView>? Strangers = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AlteredView? Altered = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] GuardianView? Guardian = null);
+
+/// <summary>#1174: quem zela pela história já o alcançou. <c>Step</c>: warn, follow, intercept, charge, capture; <c>AgentId</c> e <c>AgentName</c>: quem veio, se está à vista; <c>Name</c>: em nome de quem;
+/// <c>Answers</c>: o que ele pode responder agora (return, mend, serve, leave, refuse); <c>Deal</c>: o que combinou. Antes de ser alcançado, nada disto vem: ele não sabe que o procuram.</summary>
+public sealed record GuardianView(string Step, string Name, string Says, IReadOnlyList<string> Answers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? AgentId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AgentName = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Deal = null);
+
+/// <summary>#1174: a resposta de quem joga ao guardião.</summary>
+public sealed record GuardianAnswerRequest(string? PlayerId, string? Answer);
 
 /// <summary>#1173: o que sente da história alterada quem tem o poder de sentir. <c>Size</c>: 1 a 3. <c>X</c>, <c>Y</c> e <c>Who</c> só vêm depois, quando o rastro se define.</summary>
 public sealed record AlteredView(int Year, string? City, int Size,

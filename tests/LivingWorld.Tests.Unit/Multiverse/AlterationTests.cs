@@ -75,6 +75,14 @@ public class AlterationTests
     }
 
     [Fact]
+    public void First_person_of_the_world_counts_like_any_other()
+    {
+        var (world, outsider) = Visited(Rules);
+        Ctx(world).LogEvent(WorldEventKind.Assault, $"{outsider.Id.Value}|0|vinganca|100|morto|0|-1", "test");
+        Assert.True(Alterations.SignalOf(world) > 0);
+    }
+
+    [Fact]
     public void Small_change_stays_unnoticed_and_the_death_of_someone_remembered_does_not()
     {
         var (world, outsider) = Visited(Rules);

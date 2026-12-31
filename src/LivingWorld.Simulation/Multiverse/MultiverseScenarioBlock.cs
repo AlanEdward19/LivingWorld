@@ -11,7 +11,7 @@ namespace LivingWorld.Simulation.Multiverse;
 
 /// <summary>Bloco opcional <c>Multiverse</c> do cenário (épico #687). Ausente = desligado: o mundo, o snapshot e o hash ficam byte a
 /// byte os de antes. <c>{"Multiverse": {}}</c> liga com o padrão; <c>"Enabled": false</c> desliga. Campo desconhecido ou fora da
-/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão. <c>Signature</c> (#1172) e <c>Alteration</c> (#1173) também.</summary>
+/// faixa é recusado com o nome dele. <c>Incursions</c> segue a mesma regra dentro dele: omitido num mundo novo, vale o padrão. <c>Signature</c> (#1172) e <c>Alteration</c> (#1173) e <c>Guardian</c> (#1174) também.</summary>
 public static class MultiverseScenarioBlock
 {
     private static readonly JsonSerializerOptions Options = new()
@@ -21,7 +21,7 @@ public static class MultiverseScenarioBlock
     };
 
     /// <summary>As partes que num mundo novo valem por padrão, e se desligam com <c>"Enabled": false</c>.</summary>
-    private static readonly string[] Parts = ["Incursions", "Signature", "Alteration"];
+    private static readonly string[] Parts = ["Incursions", "Signature", "Alteration", "Guardian"];
 
     public static Result<MultiverseRules?> Read(string json)
     {
@@ -50,6 +50,7 @@ public static class MultiverseScenarioBlock
                 Incursions = off.Contains("Incursions") ? null : rules.Incursions ?? IncursionRules.Default,
                 Signature = off.Contains("Signature") ? null : rules.Signature ?? SignatureRules.Default,
                 Alteration = off.Contains("Alteration") ? null : rules.Alteration ?? AlterationRules.Default,
+                Guardian = off.Contains("Guardian") ? null : rules.Guardian ?? GuardianRules.Default,
             };
             return (rules.Validate() ?? CostError(rules)) is { } error ? Result<MultiverseRules?>.Fail(error) : Result<MultiverseRules?>.Ok(rules);
         }

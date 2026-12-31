@@ -143,6 +143,7 @@ public sealed partial class MultiverseService
         if (turning || (!Slicing && (registry.Slices is null || registry.ActiveId != id))) registry.Sync(id, world.CurrentDate.TotalMilliseconds);
         registry.Rename(id, world.Name);
         registry.Describe(id, world);
+        if (Guardians.Of(world) is { } drawn) Guardians.Adopt(world, registry.UseGuardian(drawn)); // #1174: um por jogo, o mesmo em todos os universos dele
         Prune(registry, keep: id);
         return registry;
     }
@@ -459,6 +460,7 @@ public sealed partial class MultiverseService
             if (world.Multiverse is null) world.UseMultiverse(_host.Current.Multiverse!.Rules with { Words = null }); // de dentro dele também se volta; o que os números dele querem dizer, só ele diria
             if (_library.Contains(world.Seed)) return Outcome<UniverseView>.Refuse(409, "Já existe um universo com esta seed.");
             if (Full(registry, _host.Current.Multiverse!.Rules) is { } full) return Outcome<UniverseView>.Refuse(409, full);
+            if (registry.Guardian is { } guardian) Guardians.Adopt(world, guardian);
             world.Rename(UniqueName(string.IsNullOrWhiteSpace(request.Name) ? $"Universo {registry.Universes.Count + 1}" : request.Name.Trim()));
             world.AssignPeriod(periodId);
             world.AssignPacks(packed.Value!.Packs);

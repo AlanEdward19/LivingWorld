@@ -67,19 +67,19 @@ public static class Alterations
         string[] parts = payload.Split('|');
         if (kind == WorldEventKind.TravelerArrived)
         {
-            if (Id(parts, 0) is { } came && state.LinkOf(came) is not null) Add(world, ctx, rules, AlterationKind.Crossing, rules.Crossing, came, null);
+            if (Id(parts, 0) is { } came && Outsider(state, came)) Add(world, ctx, rules, AlterationKind.Crossing, rules.Crossing, came, null);
             return;
         }
         if (LifeIn(kind, parts) is { } life)
         {
-            if (state.LinkOf(life.Doer) is not null) Add(world, ctx, rules, AlterationKind.Life, rules.Life, life.Doer, life.Touched);
+            if (Outsider(state, life.Doer)) Add(world, ctx, rules, AlterationKind.Life, rules.Life, life.Doer, life.Touched);
             return;
         }
         var evt = new WorldEvent(ctx.CurrentTick, kind, payload, 0, null, source);
         var people = EventPeople.Of(evt, world);
         NpcId? outsider = null, other = null;
         foreach (var id in people)
-            if (outsider is null && state.LinkOf(id) is not null) outsider = id;
+            if (outsider is null && Outsider(state, id)) outsider = id;
             else other ??= id;
         if (outsider is not { } who) return;
         if (kind == WorldEventKind.Birth)
@@ -91,8 +91,11 @@ public static class Alterations
         if (significance >= rules.DeedFrom) Add(world, ctx, rules, AlterationKind.Deed, rules.Deed * significance, who, other);
     }
 
+    /// <summary>Veio de outro universo por conta própria: o agente do guardião (#1174) não deixa rastro.</summary>
+    private static bool Outsider(MultiverseState state, NpcId npc) => state.LinkOf(npc) is { } link && link.HomeSeed != Guardians.HomeSeed;
+
     /// <summary>O que não muda a história de ninguém daqui: a partida e as etapas da passagem (o rastro é o da chegada), a morte do próprio viajante, e a morte que já contou no golpe que a causou.</summary>
-    private static bool Silent(WorldEventKind kind) => kind is WorldEventKind.TravelerDeparted or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.PassageWitnessed
+    private static bool Silent(WorldEventKind kind) => kind is WorldEventKind.TravelerDeparted or WorldEventKind.GuardianActed or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.PassageWitnessed
         or WorldEventKind.CrossingWentWrong or WorldEventKind.Death or WorldEventKind.Homicide or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion
         or WorldEventKind.Disease or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.MaternalDeath or WorldEventKind.Executed or WorldEventKind.PresumedDead or WorldEventKind.DeathNewsHeard;
 
@@ -111,7 +114,7 @@ public static class Alterations
     }
 
     private static NpcId? Id(string[] parts, int at) =>
-        at < parts.Length && long.TryParse(parts[at], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id > 0 ? new NpcId(id) : null;
+        at < parts.Length && long.TryParse(parts[at], NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= 0 ? new NpcId(id) : null; // 0 é a primeira pessoa do mundo
 
     private static void Add(WorldState world, TickContext ctx, AlterationRules rules, AlterationKind kind, double weight, NpcId who, NpcId? touched)
     {
@@ -139,13 +142,13 @@ public static class Alterations
         {
             Signal = signal, AtMs = now, LastId = trace?.Id ?? had?.LastId ?? 0, Traces = traces, NoticedAt = Math.Min(had?.NoticedAt ?? 0, before), Peak = before <= 0 ? 0 : had!.Peak,
         };
-        if (ledger.DueMs == 0 && signal * Keenest(rules) >= ledger.NoticedAt * Keenest(rules) + rules.Threshold) ledger = Expect(world, ctx, ledger, rules.DelayDays, exact: false);
+        if (ledger.DueMs == 0 && signal * Keenest(world, rules) >= ledger.NoticedAt * Keenest(world, rules) + rules.Threshold) ledger = Expect(world, ctx, ledger, rules.DelayDays, exact: false);
         world.TouchMultiverse().Altered(ledger);
     }
 
-    private static double Keenest(AlterationRules rules)
+    private static double Keenest(WorldState world, AlterationRules rules)
     {
-        double most = 1;
+        double most = Math.Max(1, Guardians.Of(world)?.Sense ?? 0);
         foreach (var one in rules.Perceivers) most = Math.Max(most, one.Strength);
         return most;
     }
@@ -229,6 +232,38 @@ public static class Alterations
                     world.AddNpcMemory(npc.Id, MemoryCategory.Episodic, Tell(world, npc, reading), 75, world.CurrentDate.TotalHours, reading.Who is { } who && who != npc.Id ? [who] : [],
                         PlayerGround.PoseOf(world, npc), LlmRules.Default.CanonicalMemoryImportanceThreshold);
         if (!exact) world.TouchMultiverse().Altered(Expect(world, ctx, ledger, rules.PreciseDays, exact: true));
+        Guardians.Noticed(world, ctx);
+    }
+
+    // --- quem conserta (#1174) ---
+
+    /// <summary>O sinal perde <paramref name="amount"/>; com <paramref name="all"/>, some, e com ele os rastros.</summary>
+    internal static void Ease(WorldState world, double amount, bool all = false)
+    {
+        if (world.Multiverse?.Alteration is not { } ledger) return;
+        double signal = all ? 0 : Math.Round(Math.Max(0, SignalOf(world) - amount), 9);
+        world.TouchMultiverse().Altered(ledger with
+        {
+            Signal = signal, AtMs = world.CurrentDate.TotalMilliseconds, NoticedAt = Math.Min(ledger.NoticedAt, signal), Peak = all ? 0 : ledger.Peak, Traces = all ? [] : ledger.Traces,
+            DueMs = all ? 0 : ledger.DueMs, Exact = !all && ledger.Exact,
+        });
+    }
+
+    /// <summary>Tira do mundo o que <paramref name="npc"/> trouxe: o que ainda está com ele ou, com <paramref name="anywhere"/>, onde estiver. Quantos eram.</summary>
+    internal static int TakeBack(WorldState world, TickContext ctx, NpcId npc, bool anywhere)
+    {
+        if (world.Multiverse?.Alteration is not { Brought: { } brought } had) return 0;
+        var taken = new List<BroughtObject>();
+        foreach (var mine in brought.Where(b => b.Npc == npc).ToList())
+            if (world.PowerOrigins?.Artifacts.FirstOrDefault(a => a.ItemId == mine.ItemId) is { } state && (anywhere || state.BearerId == npc.Value))
+            {
+                PowerArtifacts.Spend(world, ctx, state);
+                taken.Add(mine);
+            }
+        if (taken.Count == 0) return 0;
+        var rest = brought.Except(taken).ToList();
+        world.TouchMultiverse().Altered(had with { Brought = rest.Count == 0 ? null : rest });
+        return taken.Count;
     }
 
     private static string Tell(WorldState world, Npc npc, AlterationReading reading)

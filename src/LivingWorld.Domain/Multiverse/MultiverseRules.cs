@@ -47,6 +47,10 @@ public sealed record MultiverseRules
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AlterationRules? Alteration { get; init; }
 
+    /// <summary>#1174: quem zela pela história. Nulo = ninguém; é o que diz todo mundo salvo antes dele. Só age com <see cref="Alteration"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardianRules? Guardian { get; init; }
+
     /// <summary>A passagem deste meio: a que o nomeia, senão a que vale para qualquer um; nulo = atravessa na hora.</summary>
     public PassageRules? PassageOf(string? power, int? resource)
     {
@@ -88,7 +92,7 @@ public sealed record MultiverseRules
             if (Artifacts.Take(i).Any(other => other.ResourceId == artifact.ResourceId))
                 return $"Multiverse.Artifacts[{i}].ResourceId: repetido";
         }
-        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate() ?? Signature?.Validate() ?? Alteration?.Validate();
+        return Words?.Validate() ?? ValidatePassages() ?? Incursions?.Validate() ?? Signature?.Validate() ?? Alteration?.Validate() ?? Guardian?.Validate();
     }
 
     private string? ValidatePassages()

@@ -50,7 +50,29 @@ public sealed partial class MultiverseService
                 [.. (state.Marks ?? []).Where(m => PowerWitness.SeesGround(world, npc, m.Cell)).Select(m => new GroundMarkView(m.Cell.X, m.Cell.Y, m.RadiusM, m.Ease, m.UntilMs))],
                 _library.CurrentId, npc.Id.Value, _leaving == playerId || state.Requests.Any(r => r.Npc == npc.Id), !LostInTime.Is(world, npc.Id),
                 end is null ? null : new PassageEndView(end.AtMs, Name(end.Step), end.Cause is { } cause ? Name(cause) : null, end.Injury, end.Refund, end.Paid),
-                FeltBy(world, npc.Id), ReadBy(world, npc), AlteredBy(world, npc.Id));
+                FeltBy(world, npc.Id), ReadBy(world, npc), AlteredBy(world, npc.Id), GuardedBy(world, npc));
+        }
+    }
+
+    /// <summary>#1174: nulo até um agente falar com ele.</summary>
+    private static GuardianView? GuardedBy(WorldState world, Npc npc)
+    {
+        if (world.Multiverse!.Guardian is not { Open: { Step: >= GuardianStep.Warn } open } ledger || open.Suspect != npc.Id) return null;
+        var agent = open.Agents.Select(world.FindNpc).FirstOrDefault(a => a is not null && PowerWitness.Sees(world, npc, a));
+        return new GuardianView(Name(open.Step), ledger.Who.Name, ledger.Who.Says, [.. Guardians.AnswersOf(world, npc).Select(Name)], agent?.Id.Value, agent?.Name, open.Deal is { } deal ? Name(deal) : null);
+    }
+
+    /// <summary>#1174: responde ao guardião. As respostas possíveis vêm em <see cref="GuardianView.Answers"/>.</summary>
+    public Outcome<PassagesView> AnswerGuardian(string playerId, string? answer)
+    {
+        lock (_library.Gate)
+        {
+            var world = _host.Current;
+            if (world.Multiverse is null || VoyagerOf(playerId) is not { } voyager || world.FindNpc(voyager.Npc) is not { } npc) return Outcome<PassagesView>.Refuse(409, "Só responde quem conduz alguém neste universo.");
+            if (Enum.GetValues<GuardianAnswer>().Where(a => Name(a) == answer).Select(a => (GuardianAnswer?)a).FirstOrDefault() is not { } chosen)
+                return Outcome<PassagesView>.Refuse(400, "answer: return, mend, serve, leave ou refuse");
+            if (Guardians.Answer(world, _library.ContextOf(world), npc, chosen) is not null) return Outcome<PassagesView>.Refuse(409, "Ninguém espera essa resposta agora.");
+            return Passages(playerId)!;
         }
     }
 

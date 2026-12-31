@@ -204,7 +204,7 @@ public static partial class Crossing
             if (!Hands.PickUp(world, body, resource, load.Quantity, load.Quantity).IsSuccess) body.PickUp(resource, load.Quantity, load.Quantity);
         }
         TravelPack.Give(world, body, capsule, lost); // #1031
-        Signatures.Arrive(world, ctx, body, capsule); // #1172
+        if (capsule.HomeSeed != Guardians.HomeSeed) Signatures.Arrive(world, ctx, body, capsule); // #1172; o agente do guardião (#1174) não é de universo nenhum
         Powers(world, ctx, capsule, body, own, lost);
         if (capsule.HomeSeed != world.Seed) Alterations.Arrived(world, body.Id); // #1173
         body.ConfigureNeedDecay(world.NeedsRules, ctx.CurrentTick);

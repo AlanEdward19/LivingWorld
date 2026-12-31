@@ -30,7 +30,7 @@ public sealed class MultiverseState
         IReadOnlyList<Recollection>? recollections = null, IReadOnlyList<WaitingKnowledge>? waiting = null,
         IReadOnlyList<OngoingCrossing>? ongoing = null, IReadOnlyList<GroundMark>? marks = null, IReadOnlyList<NpcId>? undated = null,
         IReadOnlyList<WorldIncursion>? incursions = null, IReadOnlyList<IncursionDeed>? deeds = null, IReadOnlyList<StayedBehind>? stays = null, long acts = 0,
-        IReadOnlyList<PersonSignature>? signatures = null, AlterationLedger? alteration = null)
+        IReadOnlyList<PersonSignature>? signatures = null, AlterationLedger? alteration = null, GuardianLedger? guardian = null)
     {
         Rules = rules;
         Lineage = lineage;
@@ -47,6 +47,7 @@ public sealed class MultiverseState
         Acts = acts;
         _signatures = [.. signatures ?? []];
         Alteration = alteration;
+        Guardian = guardian;
         _incursions = incursions is { Count: > 0 } ? [.. incursions] : null;
         _deeds = deeds is { Count: > 0 } ? [.. deeds] : null;
     }
@@ -100,6 +101,12 @@ public sealed class MultiverseState
     public AlterationLedger? Alteration { get; private set; }
 
     internal void Altered(AlterationLedger ledger) => Alteration = ledger;
+
+    /// <summary>O que o guardião deste jogo fez aqui (#1174, <see cref="Guardians"/>); nulo = nada.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public GuardianLedger? Guardian { get; private set; }
+
+    internal void Guarded(GuardianLedger ledger) => Guardian = ledger;
 
     /// <summary>Como acabou a última travessia de quem alguém conduz, para a tela dizer (#1167). Não se grava, e nada do mundo a lê.</summary>
     public PassageEnd? EndOf(NpcId npc) => _ends.GetValueOrDefault(npc);

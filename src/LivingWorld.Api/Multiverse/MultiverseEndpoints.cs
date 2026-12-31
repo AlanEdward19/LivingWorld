@@ -45,6 +45,10 @@ public static class MultiverseEndpoints
         group.MapDelete("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
             ?? Reply(multiverse.GiveUp(player), _ => false));
 
+        // #1174: a resposta de quem joga ao guardião
+        group.MapPost("/guardian/answer", (GuardianAnswerRequest request, HttpContext http) => PlayerOf(http, tokens, players, request.PlayerId, out string player)
+            ?? Reply(multiverse.AnswerGuardian(player, request.Answer), _ => false));
+
         group.MapGet("/jobs/current", () => multiverse.CurrentJob is { } job ? Results.Ok(job) : Results.NotFound());
 
         group.MapGet("/jobs/{jobId:guid}", (Guid jobId) => multiverse.Job(jobId) is { } job ? Results.Ok(job) : Results.NotFound());
