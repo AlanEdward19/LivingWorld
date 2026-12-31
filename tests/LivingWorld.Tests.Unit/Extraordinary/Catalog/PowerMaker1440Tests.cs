@@ -144,7 +144,7 @@ public class PowerMaker1440Tests
     [InlineData("\"Price\"", "\"Preco\"", "Preco")]
     [InlineData("\"Min\":2", "\"Min\":9", "Controls/alcance")]
     [InlineData("\"Kind\":\"projectile\"", "\"Kind\":\"nada\"", "Shapes/caco")]
-    [InlineData("31:{alcance}", "{alcance}{alcance}:9", "'{alcance}{alcance}'")]
+    [InlineData("31:{alcance}", "{alcance}{alcance}:9", "um deslizante só em cada campo")]
     [InlineData("\"Estilhaçar\"", "\"atirar\"", ".Name")]
     [InlineData("31:{alcance}:9", "{alcance}:{alcance}:{alcance}", ".Effects")]
     public void A_card_the_engine_would_not_run_stays_out(string from, string to, string expected)
@@ -232,7 +232,7 @@ public class PowerMaker1440Tests
     {
         var block = Power(Maker.Cards[0]);
         Assert.NotEmpty(Maker.Weigh(block, Reach).Price);
-        block["Effects"]!.AsArray().Add("npc.mana:3");
+        block["Effects"]!.AsArray().Add("npc.hunger:-10");
         Assert.Null(Maker.Weigh(block, Reach).Error);
         Assert.Empty(Maker.Weigh(block, Reach).Price);
     }
