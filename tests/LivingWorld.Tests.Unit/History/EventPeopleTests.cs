@@ -56,6 +56,48 @@ public class EventPeopleTests
         Assert.Empty(wrong);
     }
 
+    /// <summary>#991: o que um fez ao outro é da vida dos dois, com quem fez primeiro; e o sequestro que acaba, a criança deixada e a pessoa achada também são de dois.</summary>
+    [Theory]
+    [InlineData(WorldEventKind.Assault, "{0}|{1}|raiva|12|ferido|0|0")]
+    [InlineData(WorldEventKind.DomesticViolence, "{0}|{1}|cônjuge|raiva|10|ferido|0|0")]
+    [InlineData(WorldEventKind.Kidnapped, "{0}|{1}|resgate|vida|50|0|0")]
+    [InlineData(WorldEventKind.SexualAssault, "{0}|{1}|vida|0|0|0")]
+    [InlineData(WorldEventKind.KidnappingEnded, "{0}|{1}|solta|3|0|0")]
+    [InlineData(WorldEventKind.ChildAbandoned, "{0}|{1}|4")]
+    [InlineData(WorldEventKind.DisappearedFound, "{0}|{1}|3")]
+    public void What_one_did_to_another_is_in_the_life_of_both(WorldEventKind kind, string payload)
+    {
+        var world = World(threshold: 0.4); // o dos mundos do menu
+        var adults = world.Npcs.Where(n => n.IsAlive && n.AgeYears(world.CurrentDate) >= 18).Take(2).ToList();
+        Ctx(world).LogEvent(kind, string.Format(payload, adults[0].Id.Value, adults[1].Id.Value), sourceSystem: "teste");
+
+        var fact = Assert.Single(world.Facts);
+        Assert.Equal([adults[0].Id, adults[1].Id], fact.Participants);
+        Assert.All(adults, a => Assert.Contains(fact.Id, world.HistoryIndex.ByEntity(a.Id)));
+    }
+
+    /// <summary>#991: o que veio do céu vira relato quando morre a última pessoa que já tinha nascido, e o fato não guarda ninguém.</summary>
+    [Fact]
+    public void What_came_from_the_sky_is_told_only_after_the_last_who_lived_it_dies()
+    {
+        var world = World();
+        world.CurrentDate = WorldDate.FromHours(world.Calendar, 100);
+        var ctx = Ctx(world);
+        ctx.LogEvent(WorldEventKind.AsteroidImpact, "1|1|1|0", sourceSystem: "cosmos");
+        var fact = Assert.Single(world.Facts);
+        Assert.Empty(fact.Participants);
+
+        var old = world.Npcs.Where(n => n.IsAlive).ToList();
+        Assert.All(old, n => Assert.True(n.BirthDate.TotalHours <= fact.Tick));
+        foreach (var npc in old.SkipLast(1)) LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, npc, WorldEventKind.OldAge);
+        Assert.DoesNotContain(Reports(world), f => f == fact.Id.Value);
+        LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, ctx, old[^1], WorldEventKind.OldAge);
+        Assert.Contains(Reports(world), f => f == fact.Id.Value);
+
+        static IEnumerable<long> Reports(WorldState world) => world.Scheduler.Snapshot()
+            .Where(e => e.SystemName == LivingWorld.Simulation.History.Distortion.FactToReportConversionScheduler.SystemName).Select(e => long.Parse(e.Payload!.Split('|')[0]));
+    }
+
     [Fact]
     public void An_outbreak_begins_in_the_life_of_patient_zero_and_ends_as_a_fact_of_the_city()
     {
@@ -240,7 +282,7 @@ public class EventPeopleTests
     [
         "quemAtendeId", "npcId", "npcIds", "quemContouId", "npcAId", "spouseAId", "pretendenteId", "candidatoId", "fundadorId", "attackerId", "defenderId", "childId", "hostId", "ajudanteId",
         "compradorId", "mortoId", "pacienteZeroId", "ladraoId", "criancaId", "quemSaiuId", "infielId", "traidoId", "aprendizId", "maeId", "donoId",
-        "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId",
+        "autorId", "agressorId", "denuncianteId", "acusadoId", "herdeiroId", "vitimaId", "tomadorId", "pagadorId", "quemId", "quem", "observadorId", "buscadorId",
         "quemVoltouId", "fantasmaId", "criançaId", "vendedorId", "paiId", "quemSoubeId", "quemAtravessaId", "spouseBId", "npcBId", "caçadorId", "deId", "paraId", "quemDecidiuId", "doenteId",
         "jovemId", "chefeId", "quemDáId", "filhoId", "cônjugeId", // #192
         "quemEsperaId", "quemNãoRespondeId", // #1186

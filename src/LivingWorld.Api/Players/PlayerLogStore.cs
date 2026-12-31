@@ -104,6 +104,18 @@ public sealed class PlayerLogStore(string? directory)
         return node.Deserialize<PlayerCommandRecord>(Json)!;
     }
 
+    /// <summary>#1196: o último instante do mundo em que alguém conduziu uma pessoa dele; nulo = nunca. Vale também para o que foi jogado antes de reabrir o mundo.</summary>
+    public long? LastConductedMs(string worldKey)
+    {
+        IEnumerable<PlayerCommandRecord> records = _worldKey == worldKey ? _records
+            : directory is not null && File.Exists(LogPath(worldKey)) ? File.ReadLines(LogPath(worldKey)).Where(l => l.Length > 0).Select(ReadRecord) : [];
+        long? last = null;
+        foreach (var record in records)
+            if (record.NpcId is not null || record.Kind is PlayerCommandKind.Logout or PlayerCommandKind.Release or PlayerCommandKind.Character or PlayerCommandKind.Create)
+                last = Math.Max(last ?? long.MinValue, record.AtMs);
+        return last;
+    }
+
     private string BasePath(string worldKey) => Path.Combine(directory!, $"{worldKey}.players.base.json");
 
     private string LogPath(string worldKey) => Path.Combine(directory!, $"{worldKey}.players.log");

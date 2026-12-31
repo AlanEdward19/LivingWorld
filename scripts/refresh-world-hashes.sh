@@ -55,8 +55,8 @@ with open(p, 'w', encoding='utf-8', newline='\n') as fh: fh.write(json.dumps(bas
 PY
 # As trocas de ação por dia (20 sementes) são gravadas pelo próprio teste.
 LW_RECORD_ACTION_SWITCHES=1 bash scripts/test.sh --project longrunning --no-build --filter "FullyQualifiedName~Record_action_switches_baseline"
-# A taxa de colapso da história também: um evento novo de rotina já a muda.
-LW_RECORD_HISTORY_COLLAPSE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_history_collapse_when_explicitly_requested"
+# Os fatos de gente que a história guarda, por tipo e ano (#990).
+LW_RECORD_HISTORY_PEOPLE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_history_people_when_explicitly_requested"
 # Vínculos e lembranças da vila padrão (20 sementes, 10 anos, uma corrida só para os dois; ~2 min).
 LW_RECORD_VILLAGE_DECADE=1 bash scripts/test.sh --scenarios --no-build --filter "FullyQualifiedName~Record_village_decade"
 # Bytes gravados por pessoa a 1.000 e a 5.000 (só o disco; tempo e alocação do sensor ficam como estão).
