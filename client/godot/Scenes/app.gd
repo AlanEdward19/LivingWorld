@@ -842,9 +842,7 @@ func _on_events(events: Array) -> void:
 		multiverse.note(event)
 		ids.append(int(event.id))
 	if timeline != null:
-		timeline.refresh()
-		if player_mode:
-			timeline.visible = false # AD-197p: a lista de acontecimentos é do espectador
+		timeline.refresh() # AD-197p: no modo jogador ela mesma se esconde
 	director.on_events(ids)
 	FrameCost.add("events", started) # AD-189: diagnóstico do bench
 
@@ -879,8 +877,19 @@ func _leave_space_for(id: int) -> void:
 	var event: Dictionary = registry.events.get(id, {})
 	if bool(event.get("has_cell", false)):
 		cosmos.visit(Grid.to_world(event.cell))
+	elif not director.target.is_empty():
+		cosmos.view.go_home() # #1465: sem lugar, mas com gente: a câmera do mapa já segue a pessoa
 	elif not event.is_empty():
 		cosmos.view.hud.say("Este acontecimento não tem um lugar no mapa.")
+
+
+## #1465: a notícia do personagem leva ao lugar, se ele sabe onde foi; onde a pessoa está agora ele não sabe, e a tela não entrega.
+func goto_news(event: Dictionary) -> void:
+	if bool(event.get("has_cell", false)):
+		director.release()
+		rig.focus(Grid.to_world(event.cell) + Vector3(0.5, 0, 0.5))
+	else:
+		toasts.push("Você não sabe onde foi.")
 
 
 func next_event() -> void:
