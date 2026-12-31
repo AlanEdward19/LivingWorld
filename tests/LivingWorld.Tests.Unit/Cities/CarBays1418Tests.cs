@@ -450,7 +450,12 @@ public class CarBays1418Tests
                 var bay = CarBays.For(world, world.FindBuilding(shop.Building!.Value)!);
                 if (goal == car.Cell || bay is not { Curb: true } end || DailyCar.Road(world, world.AliveNpcIndex.LivingIn(city.Id).First(), car.Cell, goal, []) is not { } way) continue;
                 int off = way.Cells.Count(c => !Beside(c) && Far(c, car.Cell) > 5 && Far(c, goal) > 5); // #1432: a vaga pode ser rente a ela, e a curva aberta pisa a beira
-                Assert.True(off * 5 <= way.Cells.Count, $"{id}: {off} de {way.Cells.Count} pontos fora da rua de {car.Cell} a {goal}"); // e a terra livre só onde o carro não cabe na rua
+                if (off > 0) // a terra livre só vale onde, pela rua, o carro não cabe: barrada toda ela, não há caminho ou ele é o triplo
+                {
+                    var land = Enumerable.Range(0, world.Map.Width * world.Map.Height).Select(k => new CellCoord(k % world.Map.Width, k / world.Map.Width)).Where(c => !Beside(c) && Far(c, car.Cell) > 5 && Far(c, goal) > 5).ToHashSet();
+                    var town = DailyCar.Search(world, world.AliveNpcIndex.LivingIn(city.Id).First(), car.Cell, goal, land);
+                    Assert.True(town is null || town.Cells.Count > 3 * way.Cells.Count, $"{id}: {off} de {way.Cells.Count} pontos fora da rua de {car.Cell} a {goal}, e pela rua são {town?.Cells.Count}");
+                }
                 var road = way.Line!;
                 var last = (road[^1].X - road[^2].X, road[^1].Y - road[^2].Y);
                 Assert.True(last == end.Axis || last == (-end.Axis.X, -end.Axis.Y), $"{id}: entrou de lado na vaga {goal}");
