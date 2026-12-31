@@ -19,6 +19,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
 const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
 const SenseView := preload("res://Scenes/power/sense_view.gd")
+const HighwayLayer := preload("res://Scenes/render/highway_layer.gd")
 const FieldLayer := preload("res://Scenes/render/field_layer.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
 const AIM_HELP := 0.14 ## da altura da tela
@@ -34,6 +35,7 @@ static func load_into(app, mine: int) -> void:
 	for line in catalog.errors:
 		push_warning("Presentation: " + line)
 	attach(app, catalog)
+	HighwayLayer.open(app, response.body if response.ok else null) # #1369: e as rodovias
 	FieldLayer.plant(app, response.body if response.ok else null) # #1369: as plantações do mesmo bloco
 
 

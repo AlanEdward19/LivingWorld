@@ -414,6 +414,12 @@ func _add_object(factory, piece_id: String, variation: int, cell: Vector2i, pare
 	var center := _footprint_center(factory, piece_id, yaw)
 	node.position += Grid.flat(cell) + Vector3(center.x, 0.0, center.y) * Grid.CELL
 	node.rotation.y = yaw
+	var made: Variant = factory.descriptor_of(piece_id).get("model")
+	if made is Dictionary and String(made.get("kind", "")) == "parts": # #1369: a parede de fora fica toda para dentro da célula (a de dentro, só meia): a peça encosta na face dela
+		var behind := Vector2i(roundi(-sin(yaw)), roundi(-cos(yaw)))
+		var plan: Dictionary = _plans.get(int(round(parent.get_parent().position.y / Grid.floor_height())) if parent.get_parent() is Node3D else 0, {})
+		if not plan.is_empty() and not plan.has(cell - origin + behind):
+			node.position -= Vector3(behind.x, 0, behind.y) * WallPanels.THICKNESS * 0.5
 	parent.add_child(node)
 	var light: Dictionary = factory.light_of(piece_id)
 	if not light.is_empty():

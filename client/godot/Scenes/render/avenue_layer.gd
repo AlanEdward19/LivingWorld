@@ -19,6 +19,7 @@ var plan: Dictionary = {} ## testável: célula da pista -> {down, side, wide, a
 var _roads: Dictionary = {}
 var _taken := -1
 var _spans := -1
+var _highways := 0
 var _paint: ShaderMaterial
 var _floor: MeshInstance3D
 
@@ -32,8 +33,10 @@ func _process(_delta: float) -> void:
 	var store = ground.get("store")
 	if store == null:
 		return
-	if not is_same(store.roads, _roads) or _taken != ground.walls.size() or _spans != Grid.spans.size():
+	var highway = load("res://Scenes/render/highway_layer.gd") # `load`: ela estende esta
+	if not is_same(store.roads, _roads) or highway.version != _highways or _taken != ground.walls.size() or _spans != Grid.spans.size():
 		_roads = store.roads
+		_highways = highway.version
 		_taken = ground.walls.size()
 		_spans = Grid.spans.size()
 		rebuild(store.roads, ground.walls, func(cell: Vector2i) -> bool: return store.rivers.has(cell))
@@ -49,9 +52,10 @@ func rebuild(roads: Dictionary, walls: Dictionary, wet := Callable()) -> void:
 		child.queue_free()
 	_floor = null
 	kinds = {}
+	var highway: Dictionary = load("res://Scenes/render/highway_layer.gd").covered
 	for cell in roads:
 		var kind := String(roads[cell].get("avenue", ""))
-		if kind != "":
+		if kind != "" and not highway.has(cell):
 			kinds[cell] = kind
 	if kinds.is_empty():
 		return
@@ -63,13 +67,14 @@ func rebuild(roads: Dictionary, walls: Dictionary, wet := Callable()) -> void:
 
 ## O miolo da quadra: o chão livre até `APRON` células depois da calçada é cimento também, e não capim na porta da loja.
 func _fill(walls: Dictionary, wet: Callable) -> void:
+	var highway: Dictionary = load("res://Scenes/render/highway_layer.gd").covered
 	var edge: Array = kinds.keys().filter(func(cell: Vector2i) -> bool: return kinds[cell] == "c")
 	for _step in APRON:
 		var next: Array = []
 		for cell: Vector2i in edge:
 			for dir in [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]:
 				var near: Vector2i = cell + dir
-				if not kinds.has(near) and not walls.has(near) and not (wet.is_valid() and wet.call(near)):
+				if not kinds.has(near) and not highway.has(near) and not walls.has(near) and not (wet.is_valid() and wet.call(near)):
 					kinds[near] = "+"
 					next.append(near)
 		edge = next

@@ -73,6 +73,13 @@ public static class MapScenarioLoader
                 {
                     foreach (var streetNode in streetsNode)
                     {
+                        if (streetNode is JsonObject { } bent && bent["Path"] is { } line)
+                        {
+                            if (RoadPath.CellsOf(line, bent["Width"]?.GetValue<int>() ?? 1, width, height) is not { } along)
+                                return Result<WorldMap>.Fail($"Settlements[{name}].Streets: Path é uma lista de 2 a {RoadPath.MaxPoints} pontos [x, y] dentro do mapa, e Width vai de 1 a {RoadPath.MaxWidth}");
+                            streets.AddRange(along);
+                            continue;
+                        }
                         if (streetNode is not JsonObject street
                             || street["X"]?.GetValue<int>() is not { } sx || street["Y"]?.GetValue<int>() is not { } sy)
                             return Result<WorldMap>.Fail($"Settlements[{name}].Streets: item precisa de X e Y");

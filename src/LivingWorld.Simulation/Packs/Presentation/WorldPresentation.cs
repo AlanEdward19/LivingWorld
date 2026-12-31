@@ -8,7 +8,8 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -55,3 +56,10 @@ public sealed record FormOutfit(string? Color, double Glow);
 /// <summary>Uma peça montada no corpo: primitiva, onde se prende, tamanho e posição em metros, giro em graus. <see cref="Mirror"/> repete do outro lado.</summary>
 public sealed record FormPart(
     string Shape, string Anchor, IReadOnlyList<double> Size, IReadOnlyList<double> At, IReadOnlyList<double> Rot, string? Color, double Glow, bool Mirror);
+
+/// <summary>#1369: uma rodovia desenhada por cima das células de rua (que são de <c>Settlements[].Streets</c>, com o mesmo <c>Path</c>): a linha do meio, a largura em cada ponta
+/// (<see cref="From"/> e <see cref="To"/>, para a pista que abre e fecha), o jeito (<c>highway</c> ou <c>boulevard</c>) e as placas.</summary>
+public sealed record PresentationHighway(string Name, string Style, double Width, double From, double To, int Speed, IReadOnlyList<IReadOnlyList<double>> Path, IReadOnlyList<PresentationSign> Signs);
+
+/// <summary>Uma placa: a quantas células do começo da linha (<see cref="At"/>), para quem vai até o fim (<c>end</c>) ou volta (<c>start</c>), o tipo, as linhas de texto e a seta.</summary>
+public sealed record PresentationSign(double At, string Toward, string Kind, IReadOnlyList<string> Text, string Arrow);

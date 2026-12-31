@@ -48,6 +48,7 @@ static func night(glow: float) -> void:
 		(_fronts[index] as ShaderMaterial).set_shader_parameter("glow", glow)
 	Urban.vitrine().set_shader_parameter("glow", glow)
 	preload("res://Scenes/render/bridges.gd").night(glow)
+	preload("res://Scenes/render/highway_layer.gd").night(glow)
 	if _globe != null:
 		_globe.set_shader_parameter("glow", glow)
 	for light in [_lamp, _neon, _green]:
