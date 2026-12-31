@@ -47,7 +47,7 @@ static func mesh_points(mesh: Mesh) -> PackedVector3Array:
 static func body_meshes(actor) -> Array:
 	var skip := {}
 	for node in [actor.get("_ring"), actor.get("_halo"), actor.get("_aura"), actor.get("_bubble_node"), actor.get("_bed"), actor.get("_sickbed"),
-			actor.get("_tool"), actor.get("_held"), actor.get("_sack")]:
+			actor.get("_tool"), actor.get("_held"), actor.get("_load"), actor.get("_sack")]:
 		if node != null and is_instance_valid(node):
 			skip[node] = true
 	var out: Array = []

@@ -798,6 +798,27 @@
         ],
         "type": "object"
       },
+      "GuardianAnswerRequest": {
+        "properties": {
+          "answer": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "playerId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "playerId",
+          "answer"
+        ],
+        "type": "object"
+      },
       "IncarnateRequest": {
         "properties": {
           "playerId": {
@@ -4269,6 +4290,28 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EnterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "LivingWorld.Api"
+        ]
+      }
+    },
+    "/multiverse/guardian/answer": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianAnswerRequest"
               }
             }
           },

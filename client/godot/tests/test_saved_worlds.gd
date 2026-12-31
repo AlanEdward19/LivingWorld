@@ -175,3 +175,50 @@ func test_loading_asks_for_a_running_world_only_when_allowed() -> void:
 	await menu.load_world("a")
 	check("POST /worlds/a/load?startRunning=true" in transport.calls, "com o token da sessão, pede rodando")
 	menu.free()
+
+
+## #1437: o mundo que não abre nesta versão diz por quê, não oferece Jogar nem Renomear e continua podendo ser apagado.
+func test_a_world_that_does_not_open_shows_why_and_can_only_be_deleted() -> void:
+	var transport := _transport()
+	var broken := item("a", "Aldeia", false).merged({"unopenable": "Feito numa versão antiga do jogo: não abre nesta."})
+	transport.on("GET /worlds", {"status": 200, "body": [broken]})
+	var menu := _menu(transport)
+	await menu.refresh_worlds()
+	var card: Node = menu.rows.get_child(0)
+	check("versão antiga" in Kit.all_text(card), "o aviso está no cartão")
+	check(Kit.find_button(card, "Jogar").disabled, "não deixa abrir")
+	check(Kit.find_button(card, "Renomear").disabled, "não deixa renomear")
+	check(not Kit.find_button(card, "Apagar").disabled, "deixa apagar")
+	eq(MainMenu.saved_world_of([broken.merged({"periodId": "p"}, true)], "p"), {}, "o início rápido não tenta retomá-lo")
+	menu.free()
+
+
+func test_a_world_refused_on_opening_shows_the_server_sentence_and_the_notice() -> void:
+	var transport := _transport()
+	var menu := _menu(transport)
+	await menu.refresh_worlds()
+	var why := "Feito numa versão antiga do jogo: não abre nesta."
+	transport.on("POST /worlds/a/load", {"status": 409, "body": {"error": why}})
+	transport.on("GET /worlds", {"status": 200, "body": [item("a", "Aldeia", false).merged({"unopenable": why})]})
+	await menu.load_world("a")
+	eq(menu.message.text, why, "a frase do servidor")
+	check(why in Kit.all_text(menu.rows), "o cartão ganha o aviso")
+	menu.free()
+
+
+## #1437: o arquivo ocupado não é versão antiga: o cartão deixa tentar de novo e não deixa apagar. O arquivo estragado só conta o motivo.
+func test_a_busy_world_can_be_tried_again_and_a_damaged_file_only_says_why() -> void:
+	var transport := _transport()
+	var busy_world := item("a", "Aldeia", false).merged({"unopenable": "O arquivo deste mundo está ocupado agora.", "unopenableCause": "busy"})
+	var file := item("b", "mundo.db", false, 0, 0).merged({"unopenable": "Arquivo estragado.", "unopenableCause": "file"})
+	transport.on("GET /worlds", {"status": 200, "body": [busy_world, file]})
+	var menu := _menu(transport)
+	await menu.refresh_worlds()
+	var first: Node = menu.rows.get_child(0)
+	check(not Kit.find_button(first, "Tentar de novo").disabled, "ocupado: deixa tentar de novo")
+	check(Kit.find_button(first, "Apagar").disabled, "ocupado: não deixa apagar")
+	var second: Node = menu.rows.get_child(1)
+	check("Arquivo estragado." in Kit.all_text(second) and "mundo.db" in Kit.all_text(second), "estragado: diz qual e por quê")
+	check(Kit.find_button(second, "Jogar").disabled and Kit.find_button(second, "Apagar").disabled, "estragado: nem Jogar nem Apagar")
+	eq(MainMenu.saved_world_of([busy_world.merged({"periodId": "p"}, true)], "p").get("worldId"), "a", "o início rápido tenta o ocupado em vez de criar outro")
+	menu.free()

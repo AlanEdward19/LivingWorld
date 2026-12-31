@@ -44,12 +44,7 @@ public sealed class ScenarioRulesTests
         return root.ToJsonString();
     }
 
-    private static string FindRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.slnx")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        return dir!.FullName;
-    }
+    private static string FindRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     private static string With(string name, JsonNode value)
     {

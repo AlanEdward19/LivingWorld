@@ -14,6 +14,7 @@ using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scheduling;
+using Microsoft.Data.Sqlite;
 
 namespace LivingWorld.Tests.Integration.Multiverse.Incursions;
 
@@ -1129,7 +1130,7 @@ public class IncursionHostTests
     [Trait("Speed", "Slow")]
     public void Crash_at_the_deadline_between_the_world_and_the_registry_ends_on_the_same_day()
     {
-        static (string Story, int Days) Tell(int? crashAt)
+        static (string Story, int Days) Tell(int? crashAt, bool broken = false)
         {
             string directory = Directory.CreateTempSubdirectory("lw-prazo-").FullName;
             var rules = With(Short);
@@ -1161,8 +1162,10 @@ public class IncursionHostTests
                     }
                     host.Library.Closing!();
                     File.WriteAllText(file, before);
+                    if (broken) Break(directory, line);
                     host = new MultiverseHost(directory, rules);
                     host.Library.Closing!();
+                    if (broken) return ($"{host.World.Name} {host.World.CurrentDate.TotalHours}", days);
                 }
                 var ended = Only(host);
                 Assert.NotNull(ended.EndedMs); // sem tick nenhum depois de reabrir
@@ -1176,6 +1179,19 @@ public class IncursionHostTests
 
         var (story, days) = Tell(null);
         Assert.Equal(story, Tell(days).Story);
+        Assert.StartsWith("Mundo de teste ", Tell(days, broken: true).Story, StringComparison.Ordinal); // #1437: o outro lado não abre, e o jogo liga assim mesmo
+    }
+
+    /// <summary>A gravação da linha parada passa a ser de outra versão do jogo; a do mundo aberto, no mesmo banco, fica boa.</summary>
+    private static void Break(string directory, Guid line)
+    {
+        int branch = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, $"{line:D}.json"))).RootElement.GetProperty("Line").GetProperty("Branch").GetInt32();
+        using var connection = new SqliteConnection($"Data Source={Assert.Single(Directory.GetFiles(directory, "*.db"))};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE Snapshots SET CanonicalHash = 'outra-versao' WHERE BranchId = $branch";
+        command.Parameters.AddWithValue("$branch", branch);
+        Assert.True(command.ExecuteNonQuery() > 0);
     }
 
     // --- salvar no meio e determinismo ---

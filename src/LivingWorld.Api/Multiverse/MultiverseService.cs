@@ -55,17 +55,26 @@ public sealed partial class MultiverseService
         host.OnDayTurned(DayTurned);
         host.OnHourTurned(HourTurned);
         players.LostAbroad = LostAbroad;
-        Redo();
+        Unharmed(Redo);
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
         Reopened();
     }
 
-    private void Reopened()
+    private void Reopened() => Unharmed(() =>
     {
         Redo();
         LeaveEnded();
         Resume();
+    });
+
+    private void Unharmed(Action reopen)
+    {
+        try { reopen(); }
+        catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _log?.LogError(error, "Um universo parado não abre; o mundo aberto segue sem ele"); // #1437: não derruba o jogo
+        }
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>

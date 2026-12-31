@@ -260,7 +260,7 @@ public sealed partial class SavedWorldLibrary
     {
         lock (Gate)
         {
-            if (!_info.TryGetValue(rootId, out var root)) return;
+            if (!_info.TryGetValue(rootId, out var root) || _lostCards.Contains(rootId)) return;
             var known = root.Universe ?? new SavedUniverse();
             if (forks <= known.Forks && events <= known.Events) return;
             Store(root with { Universe = known with { Forks = Math.Max(forks, known.Forks), Events = Math.Max(events, known.Events) } });
@@ -296,13 +296,8 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (_directory is null) return; // em memória o banco É a conexão
-            var inUse = _info.GetValueOrDefault(_current)?.Line?.FileId ?? _current;
-            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray())
-            {
-                foreach (var line in _entries.Where(e => ReferenceEquals(e.Value.Context, entry.Context)).Select(e => e.Key).ToArray()) _entries.Remove(line);
-                entry.Context.Dispose();
-                entry.Connection.Dispose();
-            }
+            var inUse = FileInUse;
+            foreach (var (_, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray()) CloseFile(entry);
         }
     }
 
@@ -315,7 +310,8 @@ public sealed partial class SavedWorldLibrary
     private int DeleteLine(Guid id)
     {
         if (_info.Values.Any(w => w.Line?.ParentId == id)) return 409; // outra linha saiu desta: a base dela está aqui
-        Open(id).Line.Delete();
+        try { Open(id).Line.Delete(); }
+        catch (Exception error) when (_unopenable.Contains(id)) { Tell(id, error); } // #1437: o arquivo não se lê; o ramo sai com ele, quando a raiz for apagada
         Forget(id);
         Deleted?.Invoke(id);
         return 204;
@@ -325,7 +321,11 @@ public sealed partial class SavedWorldLibrary
     {
         _entries.Remove(id);
         _info.Remove(id);
+        _unopenable.Remove(id);
+        _lostCards.Remove(id);
+        _busy.Remove(id);
         if (_directory is null) return;
+        File.Delete(MarkPath(id));
         File.Delete(Path.Combine(_directory, $"{id:D}.json"));
         File.Delete(DatabasePath(id) + ".coldtier");
     }
