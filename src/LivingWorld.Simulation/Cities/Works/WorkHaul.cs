@@ -118,7 +118,12 @@ internal static class WorkHaul
             }
             if (trip.Stage == 0 && npc.CurrentLocation == new CellCoord(trip.X, trip.Y))
             {
-                if (!trip.Reached && npc.ControllerId is not null && trip.Source == "natureza") Felling.Equip(world, work, trip, npc); // a ferramenta de agora: a dele não ficou presa no caminho
+                // a ferramenta de agora: a do conduzido não ficou presa no caminho, e outro pode tê-la levado mesmo que o jogador já o tenha soltado
+                if (!trip.Reached && trip.Source == "natureza" && (npc.ControllerId is not null || Felling.Taken(world, trip)))
+                {
+                    Felling.Equip(world, work, trip, npc);
+                    if (trip.ToolX is not null) { trip.Started = ctx.CurrentTick; continue; } // há outra: vai buscá-la antes de cortar
+                }
                 trip.Reached = true;
                 if (trip.Source == "natureza")
                 {

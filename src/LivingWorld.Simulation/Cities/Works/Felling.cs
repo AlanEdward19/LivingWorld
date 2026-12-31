@@ -182,6 +182,10 @@ internal static class Felling
     private static bool Holds(WorldState world, HaulTrip trip) =>
         world.FindNpc(new NpcId(trip.Npc)) is not { ControllerId: not null } led || led.CurrentLocation == new CellCoord(trip.X, trip.Y);
 
+    /// <summary>A peça da casa que esta viagem contava usar já está toda com outros (ou não existe mais).</summary>
+    internal static bool Taken(WorldState world, HaulTrip trip) =>
+        trip.ToolHome is { } home && ToolOf(world) is { } id && HomeWithTool(world, home, new ResourceType(id), trip.Npc) is null;
+
     /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata: quem corta para uma obra e o corpo conduzido que corta para si.</summary>
     private static int InUse(WorldState world, long home, long shop, long asks = -1)
     {

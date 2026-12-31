@@ -514,6 +514,27 @@ public class WorksLabourTests
     }
 
     [Fact]
+    public void A_body_let_go_on_the_way_does_not_cut_with_the_tool_another_took()
+    {
+        var (world, sink, work, home, led, mate) = LedAtWork();
+        work.Crew.Remove(mate.Id.Value);
+        led.SetControlledAction(LivingWorld.Domain.Behavior.ActionType.Work);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        var trip = Assert.Single(work.Hauls);
+        Assert.Equal(home.Id.Value, trip.ToolHome);
+        var tree = new CellCoord(trip.X, trip.Y);
+
+        // no meio da viagem o outro leva a única peça, e só então o jogador solta o corpo
+        work.Crew.Add(mate.Id.Value);
+        work.Hauls.Add(new HaulTrip { Npc = mate.Id.Value, Source = "natureza", Units = 1, X = tree.X, Y = tree.Y, ToolHome = home.Id.Value, Started = world.CurrentDate.TotalHours });
+        led.Disappear(world.CurrentDate.TotalHours);
+        led.MoveTo(tree, world.CurrentDate.TotalHours);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.NotEqual(home.Id.Value, work.Hauls.Single(h => h.Npc == led.Id.Value).ToolHome);
+        Assert.Equal(home.Id.Value, work.Hauls.Single(h => h.Npc == mate.Id.Value).ToolHome); // quem a tem continua com ela
+    }
+
+    [Fact]
     public void Nobody_takes_the_tool_of_a_players_home_without_asking()
     {
         var (world, _, _) = Village();
