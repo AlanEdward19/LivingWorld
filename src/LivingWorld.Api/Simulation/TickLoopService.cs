@@ -27,7 +27,8 @@ public sealed class TickLoopService(
     LivingWorld.Simulation.Players.PlayerService players,
     LivingWorld.Api.Players.PlayerCommandGateway playerGateway,
     ILogger<TickLoopService>? log = null,
-    LongRunOptions? longRun = null) : IHostedService
+    LongRunOptions? longRun = null,
+    LivingWorld.Api.Advance.AdvanceService? advance = null) : IHostedService
 {
     private readonly Dictionary<string, LivingScopeState> _lastStates = new();
     private ScopeProjectionFrame? _lastFrame; // AD-172: o NPC que não mudou reaproveita o registro do tick anterior
@@ -139,7 +140,7 @@ public sealed class TickLoopService(
             long began = Clock.GetTimestamp();
             double sinceMs = _sliceBegan is { } last ? Clock.GetElapsedTime(last, began).TotalMilliseconds : 0;
             // a dívida nunca passa do que duas fatias pediriam: a máquina que não acompanha corre mais devagar, não corre atrás
-            double most = Math.Max(1, plan.TicksPerSecond * 2 * LongRun.SliceMs / 1000);
+            double most = double.IsPositiveInfinity(plan.TicksPerSecond) ? plan.TicksPerSecond : Math.Max(1, plan.TicksPerSecond * 2 * LongRun.SliceMs / 1000); // infinito vezes uma fatia de 0 não é número, e a dívida nunca mais seria
             _owedTicks = Math.Min(most, _owedTicks + (sinceMs > 0 ? plan.TicksPerSecond * sinceMs / 1000 : 1));
             _sliceBegan = began;
             while (_owedTicks >= 1)
@@ -246,8 +247,15 @@ public sealed class TickLoopService(
             return;
         }
 
+        // #1466: o avanço em pausa, ou acabado e com o resumo aberto
+        if (advance?.Holds() == true)
+        {
+            Halt(worldHost.Current);
+            return;
+        }
+
         // #240: popup aberto de quem joga sozinho: o mundo espera (sem tick, sem projeção); a pausa do admin acima tem precedência
-        if (playerGateway.PopupHolding)
+        if (advance?.Running != true && playerGateway.PopupHolding)
         {
             Halt(worldHost.Current);
             return;
@@ -267,6 +275,7 @@ public sealed class TickLoopService(
         var plan = library.DuringLoop(() => simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs)));
         foreach (var record in players.Log.Since(recorded)) playerGateway.Log.Append(record);
         Meter(world, plan);
+        advance?.AfterTick(world); // #1466: antes de gravar e mostrar, para quem volta ao corpo já estar nele
         if (plan.Long)
         {
             AfterLongTick(world);

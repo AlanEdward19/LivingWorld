@@ -149,7 +149,8 @@
           {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
         ],
-        "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4,
+          "Sickness": {"From": 30, "HealthPerDay": 2, "Care": {"Skill": 9, "Level": 10, "Fee": 5}}}],
         "Artifacts": [
           {
             "Id": "berco-de-pedra",

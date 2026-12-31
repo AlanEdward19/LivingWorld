@@ -17,6 +17,9 @@ public static class PowerEffects
         /// <summary>#1155: o que resta dos efeitos, pelo corte de cada poder: montado uma vez por combinação.</summary>
         public ConcurrentDictionary<string, string[]> Left { get; } = new(StringComparer.Ordinal);
 
+        /// <summary>#1224: o último resultado de quem tem um poder só, que não varia: quase sempre o corte é o mesmo da leitura anterior.</summary>
+        public LeftAt? Last { get; set; }
+
         /// <summary>#1158: algum cobra do corpo.</summary>
         public bool Tolled { get; } = Powers.Any(power => power.Toll is not null);
 
@@ -124,11 +127,32 @@ public static class PowerEffects
     /// <summary>A luz de alguma estrela adoece este corpo?</summary>
     internal static bool FeelsStars(WorldState world, ExtraordinaryCarrierState carrier) => SheetOf(world, carrier).Sickens;
 
+    /// <summary>#1224: nenhum poder deste mundo adoece sob estrela nenhuma. Guardado para o último catálogo que esta linha de execução leu.</summary>
+    internal static bool NoStars(WorldState world)
+    {
+        var catalog = world.Extraordinary.Descriptors;
+        if (!ReferenceEquals(_starsOf, catalog))
+            (_starsOf, _noStars) = (catalog, !catalog.Any(power => power.Energy?.Sun?.Stars.Any(star => star.Sickens is not null) == true));
+        return _noStars;
+    }
+
+    [ThreadStatic] private static IReadOnlyList<PowerDescriptor>? _starsOf;
+    private sealed record LeftAt(int Cut, string[] Effects);
+
+    [ThreadStatic] private static bool _noStars;
+
     /// <summary>O que fica dos efeitos com uma fraqueza com regra (#1155), sob a estrela daqui e com a reserva de agora (#1156).</summary>
     private static string[] Dampened(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)
     {
-        double full = sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
+        double full = !sheet.Varies || sheet.Energy is null ? 100 : PowerEnergy.Percent(PowerEnergy.Reserve(world, carrier, sheet.Energy, sheet.Form));
         if (carrier.Runtime?.Weakened is null && !sheet.Starred && full >= sheet.WeakBelow) return sheet.Effects;
+        if (sheet is { Varies: false, Powers.Length: 1 })
+        {
+            int cut = Both(world, carrier, sheet.Powers[0], 0);
+            if (cut == 0) return sheet.Effects;
+            if (sheet.Last is { } last && last.Cut == cut) return last.Effects;
+        }
+
         int each = sheet.Varies ? 3 : 1, size = sheet.Powers.Length * each;
         Span<char> cuts = size <= 64 ? stackalloc char[size] : new char[size];
         for (int i = 0; i < sheet.Powers.Length; i++)
@@ -141,8 +165,9 @@ public static class PowerEffects
             cuts[i * each + 2] = (char)(power.Energy?.Sun is { } sun ? PowerSun.BandAt(world, sun) + 1 : 0);
         }
         if (!cuts.ContainsAnyExcept('\0')) return sheet.Effects;
-        return sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects) ? effects
-            : sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
+        if (!sheet.Left.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(cuts, out string[]? effects)) effects = sheet.Left[new string(cuts)] = Damp(world, carrier, sheet);
+        if (size == 1) sheet.Last = new LeftAt(cuts[0], effects);
+        return effects;
     }
 
     private static string[] Damp(WorldState world, ExtraordinaryCarrierState carrier, Sheet sheet)

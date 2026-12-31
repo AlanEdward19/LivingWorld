@@ -251,6 +251,8 @@ public class ApiContractTests
     [InlineData("action-catalog", "/visual/catalog/actions")]
     [InlineData("world-subscribe", "/visual/subscribe?scope=World&mode=Spectator")]
     [InlineData("simulation-status", "/simulation/status")]
+    [InlineData("advance", "/simulation/advance")] // #1466: sem avanço nenhum; a tela trata o que falta
+    [InlineData("advance-options", "/simulation/advance/options")]
     [InlineData("world-calendar", "/world/calendar")]
     [InlineData("world-trees", "/world/trees")] // #243: as árvores cortadas (esparso: só as tocadas)
     [InlineData("world-info", "/world/info")]
@@ -290,6 +292,7 @@ public class ApiContractTests
             if (shape!["longPaces"]?[0] is JsonObject observed) Optional(observed, "hoursPerSecond", "number");
             Optional(shape!, "longPaces", new JsonArray { pace });
             Optional(shape!, "achievedHoursPerSecond", "number");
+            Optional(shape!, "advance", "string"); // #1466: a fase do «avançar até»; só com um em curso
             Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
@@ -301,6 +304,11 @@ public class ApiContractTests
             // #1427: o servidor sempre manda a natureza; opcional porque o cliente novo abre um servidor de antes dela. Sem limite de distância, nulo
             foreach (var far in new[] { "maxSeaDistanceM", "maxWaterDistanceM", "minSeaDistanceM" }) Optional(shape!["nature"]!["plants"]![0]!, far, "number");
             Optional(shape!, "nature", shape!["nature"]!.DeepClone());
+        }
+        if (name == "saved-worlds") // #1437: só no mundo que não abre
+        {
+            Optional(shape![0]!, "unopenable", "string");
+            Optional(shape![0]!, "unopenableCause", "string");
         }
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
