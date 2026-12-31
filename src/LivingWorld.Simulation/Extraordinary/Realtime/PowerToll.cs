@@ -227,7 +227,7 @@ public static class PowerToll
         foreach (var account in accounts)
         {
             long asked = 0, has;
-            foreach (int amount in account.Amounts) asked += Raised(toll, strain, amount);
+            foreach (int amount in account.Amounts) asked += account.Stat is null ? PowerMastery.Cost(world, carrier, Raised(toll, strain, amount)) : Raised(toll, strain, amount);
             if (account.Stat is { } stat) has = stat.Read(npc, world.CurrentDate.TotalHours);
             else if (PowerEnergy.DescriptorOf(world, carrier) is not null) has = PowerEnergy.NowMilli(world, carrier) / 1000;
             else return (false, 0, strain);

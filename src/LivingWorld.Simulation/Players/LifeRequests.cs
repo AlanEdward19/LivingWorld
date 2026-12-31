@@ -9,6 +9,7 @@ using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Credit;
 using LivingWorld.Simulation.Economy.Venture;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -47,6 +48,8 @@ internal static class LifeRequests
                     Add(string.Create(CultureInfo.InvariantCulture, $"lend:{amount}"), $"Emprestar {amount} moedas");
         }
         else if (grown && NeedsHome(world, npc, other)) Add("takein", $"Acolher {(other.Sex == Sex.Female ? "a menina" : "o menino")}");
+        if (PowerLessons.Aware(npc, other) && PowerLessons.Could(world, other, npc)) Add(PowerLessons.Learn, "Pedir que ensine a lidar com o poder"); // #1444
+        if (PowerLessons.Aware(npc, other) && PowerLessons.Could(world, npc, other)) Add(PowerLessons.Teach, "Oferecer-se para ensinar a lidar com o poder");
         return uses;
     }
 
@@ -152,6 +155,12 @@ internal static class LifeRequests
                     return Said("refused", $"{other!.Name} prefere esperar: falta trabalho ou comida em casa.");
                 LifeOffers.Agree(world, npc, LifeOfferActs.Child, other!.Id.Value, 0, 0, ctx.CurrentTick + (long)LifeOffers.RulesOf(world).ChildMonths * world.Calendar.HoursPerMonth);
                 return Said("done", $"Você e {other.Name} vão tentar ter um filho.");
+            case PowerLessons.Learn or PowerLessons.Teach: // #1444: a mesma regra dos moradores entre si; aqui é o jogador que pede ou oferece
+                bool learns = head == PowerLessons.Learn;
+                if (learns && !PowerLessons.Willing(world, other!, npc)) return Said("refused", $"{other!.Name} não tem confiança em você para isso.");
+                if (!learns && !PowerLessons.Willing(world, other!, npc)) return Said("refused", $"{other!.Name} não quer aprender com você.");
+                PowerLessons.Give(world, ctx, learns ? other! : npc, learns ? npc : other!);
+                return Said("done", learns ? $"{other!.Name} mostrou a você como lidar com o poder." : $"Você mostrou a {other!.Name} como lidar com o poder.");
             case "takein":
                 return Done(LifeOfferActs.TakeIn(world, ctx, npc, other!), $"{other!.Name} agora mora com você.");
             case "lend":
