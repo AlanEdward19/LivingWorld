@@ -8,6 +8,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Wildlife;
+using LivingWorld.Tests.Shared;
 
 namespace LivingWorld.Tests.Unit.Geography.Relief;
 
@@ -18,9 +19,7 @@ public sealed class SeaVillageTests
 
     private static WorldState Load(Action<JsonObject>? edit = null)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scenarios", "periods", "enseada.json"))) dir = dir.Parent;
-        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "periods", "enseada.json")))!.AsObject();
+        var root = JsonNode.Parse(File.ReadAllText(RepoFolder.Of("scenarios", "periods", "enseada.json")))!.AsObject();
         edit?.Invoke(root);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
