@@ -257,6 +257,9 @@ public static class BuildWorks
     {
         world.MoveHousehold(household, house.Id, DwellingCapacity.InteriorCellOf(house, house.Position!.Value));
         Founding.FounderHouse.MovedIn(world, household, house.Id); // #195
+        if (world.Careers?.TenancyOf(household.Id.Value) is null) return;
+        LivingWorld.Simulation.Phones.RentalWork.Drop(world, household.Id.Value); // #1366: o contrato da casa que ficou para trás acaba
+        world.CareersChanged();
     }
 
     /// <summary>#1065: as casas prontas e vazias da cidade que a família pode ocupar, em ordem de id.</summary>

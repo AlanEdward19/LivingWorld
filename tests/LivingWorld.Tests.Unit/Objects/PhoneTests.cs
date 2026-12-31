@@ -306,11 +306,29 @@ public class PhoneTests
         Assert.Equal(before, p.Me.Wallet.Amount);
 
         // a nova já está em casa: a do locador sai para dar lugar, sem render nada (é o que o plano da casa de um morador faz)
-        (house.Edit ??= new LivingWorld.Domain.Cities.Buildings.HomeEdit()).Parcels.Add(new LivingWorld.Domain.Cities.Buildings.Parcel(99, "bed-single", 0, 0, "depot"));
+        (house.Edit ??= new LivingWorld.Domain.Cities.Buildings.HomeEdit()).Parcels.Add(new LivingWorld.Domain.Cities.Buildings.Parcel(98, "nada-parecido", 0, 0, "depot"));
+        Assert.Contains("ela fica", LivingWorld.Simulation.Objects.HomeCommands.Check(p.World, p.Me, house.Id.Value, "discard:0").Error);
+        string first = LivingWorld.Simulation.Objects.HomeFurniture.Of(house, p.World.ObjectCatalog!)[0].Id;
+        house.Edit.Parcels.Add(new LivingWorld.Domain.Cities.Buildings.Parcel(99, first, 0, 0, "depot"));
         Assert.Contains("ela fica", LivingWorld.Simulation.Objects.HomeCommands.Check(p.World, p.Me, house.Id.Value, "sell:0").Error);
         var out0 = LivingWorld.Simulation.Objects.HomeCommands.Apply(p.World, p.Ctx, p.Me, house.Id.Value, "discard:0");
         Assert.True(out0.IsSuccess, out0.Error);
         Assert.Equal(before, p.Me.Wallet.Amount);
+    }
+
+    [Fact]
+    public void A_tenant_who_moves_to_an_empty_house_owes_nothing_there_and_may_change_it()
+    {
+        var p = Start();
+        p.World.CareersLedger().SetTenancy(p.Home.Id.Value, -1); // contrato autorado, sem prédio
+        Assert.True(LeaseRules.BelongsToAnother(p.World, p.Me, p.Home.Dwelling!.Value.Value));
+        var empty = p.World.Buildings.First(b => b.BuildingTypeId == -1 && b.Id != p.Home.Dwelling && !p.World.Careers!.Lets(b.Id.Value));
+        foreach (var other in p.World.Households.Where(h => h.Dwelling == empty.Id).ToList()) other.Evict(p.World.CurrentDate.TotalHours);
+
+        Assert.Null(BuildWorks.Occupy(p.World, p.Ctx, p.Me, p.Home, empty.Id.Value));
+
+        Assert.Null(p.World.Careers!.TenancyOf(p.Home.Id.Value));
+        Assert.False(LeaseRules.BelongsToAnother(p.World, p.Me, empty.Id.Value));
     }
 
     [Fact]

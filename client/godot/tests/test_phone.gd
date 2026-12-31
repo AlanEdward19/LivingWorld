@@ -125,6 +125,11 @@ func test_the_button_appears_only_after_the_engine_says_there_is_a_phone() -> vo
 		button._learn()
 		check(await wait_until(func() -> bool: return made[0].known_for == "p-1"), "perguntou")
 		eq(button.wanted(), case[1])
+		button.app.player_hud.npc_id = 9 # trocou de corpo com o mesmo jogador
+		made[1].on("GET /players/p-1/phone", {"status": 404, "body": {"error": "not_found: sem celular nesta idade"}})
+		button._learn()
+		check(await wait_until(func() -> bool: return made[0].known_for == "p-1" and not made[0].busy), "perguntou de novo")
+		check(not button.wanted(), "a criança não tem celular")
 		button.app.player_hud.is_active = false
 		button._learn()
 		eq(made[0].known_for, "")

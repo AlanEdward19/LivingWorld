@@ -55,7 +55,7 @@ internal static class LeaseRules
         bool fixture = verb.Count == 2 && int.TryParse(verb[1], out int piece) && IsFixture(building, catalog, piece);
         return verb[0] switch
         {
-            "discard" when fixture && (building.Edit?.Parcels.Exists(p => p.Where == "depot") == true || IsBroken(world, npc, building, catalog, int.Parse(verb[1], System.Globalization.CultureInfo.InvariantCulture))) => null,
+            "discard" when fixture && (HasReplacement(building, catalog, int.Parse(verb[1], System.Globalization.CultureInfo.InvariantCulture)) || IsBroken(world, npc, building, catalog, int.Parse(verb[1], System.Globalization.CultureInfo.InvariantCulture))) => null,
             "sell" or "discard" or "stash" when fixture => "essa peça é do imóvel alugado: ela fica",
             "wall" or "open" or "door" or "shut" or "extend" or "window" or "unwindow" or "line" or "room" or "roof" or "storey" => "o imóvel é alugado: obra só com o dono",
             _ => null,
@@ -63,6 +63,12 @@ internal static class LeaseRules
     }
 
     internal static bool IsFixture(Building building, ObjectCatalog catalog, int piece) => piece < HomeFurniture.BaseCount(building, catalog);
+
+    /// <summary>A peça nova que toma o lugar desta já foi entregue em casa: a que o plano da casa comprou, ou uma da mesma categoria da loja.</summary>
+    private static bool HasReplacement(Building building, ObjectCatalog catalog, int piece) =>
+        HomeFurniture.Of(building, catalog) is var pieces && piece >= 0 && piece < pieces.Count && building.Edit is { } edit
+        && edit.Parcels.Exists(p => p.Where == "depot" && (p.Buyer is not null || p.Id == pieces[piece].Id
+            || catalog.Home?.Item(p.Id)?.Category is { } kind && kind == catalog.Home.Item(pieces[piece].Id)?.Category));
 
     private static bool IsBroken(WorldState world, Npc npc, Building building, ObjectCatalog catalog, int piece) =>
         npc.Household is { } home && HomeFurniture.Of(building, catalog) is var pieces && piece >= 0 && piece < pieces.Count && FoodSpoilage.RepairCostOf(world, home.Value, pieces[piece].Id) is not null;

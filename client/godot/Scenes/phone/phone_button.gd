@@ -68,12 +68,12 @@ func _learn() -> void:
 		phone.forget()
 		_ask = 0.0
 		return
-	if phone.known_for == app.player_hud.player_id and phone.exists:
-		return
 	if phone.known_for not in ["", app.player_hud.player_id] or _body != app.player_hud.npc_id:
 		_body = app.player_hud.npc_id
 		phone.forget()
 		_ask = 0.0
+	if phone.exists:
+		return
 	_ask -= 0.25
 	if _ask > 0.0:
 		return

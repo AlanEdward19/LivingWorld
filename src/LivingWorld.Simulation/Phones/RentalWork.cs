@@ -120,7 +120,7 @@ public static class RentalWork
     }
 
     /// <summary>O contrato acaba: a casa sai do livro de inquilinos e a conta de aluguel dela some (quem chama já viu que não há dívida, ou a família já não mora lá).</summary>
-    private static void Drop(WorldState world, long household)
+    internal static void Drop(WorldState world, long household)
     {
         if (world.Careers is not { } ledger || RentBill(world) is not { } bill) return;
         ledger.Bills.RemoveAll(b => b.Household == household && b.Bill == bill.Id);
