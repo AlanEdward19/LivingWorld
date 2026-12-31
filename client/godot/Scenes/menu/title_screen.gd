@@ -37,6 +37,7 @@ func _ready() -> void:
 	logo.autowrap_mode = TextServer.AUTOWRAP_OFF
 	logo.add_theme_constant_override("outline_size", 10)
 	logo.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.55))
+	preload("res://Scenes/menu/brand.gd").over(logo) # #1374
 	Kit.title("Um mundo que continua vivo, mesmo quando você só observa", 18, box, Kit.SOFT)
 	Kit.spacer(box, 28)
 	continue_slot = Control.new()
