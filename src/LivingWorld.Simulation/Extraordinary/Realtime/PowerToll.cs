@@ -53,7 +53,7 @@ public static class PowerToll
     internal static int Raised(PowerTollDescriptor toll, double strain, int amount) =>
         (int)Math.Min(int.MaxValue, Math.Ceiling(Math.Round(amount * (1 + toll.CostPercentPerStrain * strain / 100), 6)));
 
-    private static void Tire(WorldState world, NpcId id, PowerDescriptor power)
+    internal static void Tire(WorldState world, NpcId id, PowerDescriptor power)
     {
         if (!power.Toll!.Tires || world.CarrierOf(id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
@@ -227,7 +227,7 @@ public static class PowerToll
         foreach (var account in accounts)
         {
             long asked = 0, has;
-            foreach (int amount in account.Amounts) asked += account.Stat is null ? PowerMastery.Cost(world, carrier, Raised(toll, strain, amount)) : Raised(toll, strain, amount);
+            foreach (int amount in account.Amounts) asked += account.Stat is null ? PowerMastery.Cost(world, carrier, power.Id, Raised(toll, strain, amount)) : Raised(toll, strain, amount);
             if (account.Stat is { } stat) has = stat.Read(npc, world.CurrentDate.TotalHours);
             else if (PowerEnergy.DescriptorOf(world, carrier) is not null) has = PowerEnergy.NowMilli(world, carrier) / 1000;
             else return (false, 0, strain);

@@ -31,9 +31,14 @@ public sealed record PowerMasteryRules(
     IReadOnlyList<PowerMasteryLevel> Levels, IReadOnlyList<PowerMarkRule> Marks, PowerLessonRule Lesson,
     string Seasoned, double PerUse, double RealFactor, double SlipFactor, double SlipFear);
 
-/// <summary>#1444: o caminho de uma pessoa com o poder: o que viveu com ele. Nulo no portador = já vivia com o poder antes de o mundo contar.</summary>
+/// <summary>#1444: o caminho de uma pessoa com um dos seus poderes: os pontos e o que viveu com ele. Sem caminho para o poder = já vivia com ele antes de o mundo contar.</summary>
 public sealed record PowerPath
 {
+    public string PowerId { get; init; } = "";
+
+    /// <summary>Os pontos neste poder, em milésimos (0 a 100 000).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Milli { get; init; }
+
     /// <summary>Ganhou o poder há pouco e ainda não o controla: ele pode escapar.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool New { get; init; }
 

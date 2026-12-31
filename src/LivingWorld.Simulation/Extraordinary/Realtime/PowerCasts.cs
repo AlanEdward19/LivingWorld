@@ -55,9 +55,10 @@ public static class PowerCasts
         var runtime = carrier.Runtime ?? new PowerRuntime();
         // a reserva cresce com o domínio: acerta antes, para o tempo que passou não render na reserva nova
         if (practiced > 0) runtime = PowerEnergy.Settled(world, carrier) with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, practiced) };
+        if (practiced > 0) runtime = PowerMastery.Practiced(world, runtime, power.Id, practiced);
         if (power.Cast is { } cast)
         {
-            runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, cast.CooldownMs), now);
+            runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
             long lasts = cast.WindupMs + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
             var casts = (runtime.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now).ToList();
             if (cast.EffectId is { } effect && lasts > 0)
@@ -75,8 +76,9 @@ public static class PowerCasts
         if (world.CarrierOf(npc.Id) is not { } carrier) return;
         long now = world.CurrentDate.TotalMilliseconds;
         var runtime = PowerEnergy.Settled(world, carrier);
-        runtime = runtime with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, Practiced(world, power, carrier, paid: true) * part) };
-        if (power.Cast is { } cast) runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, cast.CooldownMs), now);
+        double learned = Practiced(world, power, carrier, paid: true) * part;
+        runtime = PowerMastery.Practiced(world, runtime with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, learned) }, power.Id, learned);
+        if (power.Cast is { } cast) runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + PowerMastery.CooldownMs(world, carrier, power.Id, cast.CooldownMs), now);
         PowerEnergy.Commit(world, npc, carrier with { Runtime = runtime });
         PowerForms.Notice(world, npc, PowerForms.Training);
     }

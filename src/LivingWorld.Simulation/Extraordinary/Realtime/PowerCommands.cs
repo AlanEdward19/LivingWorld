@@ -153,7 +153,6 @@ public static class PowerCommands
         if (world.CarrierOf(npc.Id) is not { Runtime.ChargeFromMs: not null } carrier) return;
         PowerEnergy.Commit(world, npc, carrier with { Runtime = PowerEnergy.Settled(world, carrier) with { ChargeFromMs = null } });
         PowerForms.Reschedule(world, ctx, npc);
-        if (world.CurrentDate.TotalMilliseconds - carrier.Runtime.ChargeFromMs >= PowerMastery.LeastChargeMs && PowerEnergy.DescriptorOf(world, carrier) is { MasteryPerChargeSecond: > 0 }) PowerMastery.Lived(world, ctx, npc.Id, PowerMarks.Train, null); // #1444
     }
 
     /// <summary>Assume a forma, ou volta ao corpo de sempre com <paramref name="formId"/> nulo.</summary>

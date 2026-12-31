@@ -169,7 +169,7 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
         var powerIds = (existing?.PowerIds ?? []).Append(powerId)
             .Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToList();
         var resolved = Endowed(world, npc, powerIds);
-        if (!settled && existing is not { PowerIds.Count: > 0 }) resolved = PowerMastery.Discovered(world, resolved); // #1444: o primeiro poder ainda não obedece
+        if (!settled) resolved = PowerMastery.Discovered(world, resolved, powerId); // #1444: o poder novo ainda não obedece
         if (gift) resolved = resolved with { Gifts = [.. resolved.Gifts ?? [], powerId] };
         world.UpsertExtraordinaryCarrier(resolved);
         PowerGeneticsMechanic.RefreshMetabolism(world, npc, ctx.CurrentTick);
@@ -249,7 +249,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing = world.CarrierOf(npcId)!;
         }
         PowerBreath.Settle(world, npc); // #1361: sem o poder não há mais como fazer a conta do fôlego
-        existing = world.CarrierOf(npcId)!;
+        existing = PowerMastery.Remembered(world, world.CarrierOf(npcId)!, powerId); // #1444
+        world.UpsertExtraordinaryCarrier(existing);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = null;
         if (ids.Count == 0 && !(falls && existing.Runtime?.Air is not null)) Cease(world, ctx, npc);

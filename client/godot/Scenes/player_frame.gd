@@ -1509,6 +1509,7 @@ func inventory_text() -> String:
 func set_goals(body: Dictionary) -> void:
 	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
 		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()
 	goals.set_goals(body)
