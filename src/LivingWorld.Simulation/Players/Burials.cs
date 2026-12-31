@@ -9,6 +9,7 @@ using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Scheduling;
@@ -26,7 +27,7 @@ public static class Burials
     /// <summary>Quem leva peso anda, não corre: o dobro do tempo por célula.</summary>
     private static long PaceMs(WorldState world) => 2 * PassageWitnesses.StrideMs(world);
 
-    public static Burial? Of(WorldState world, long npc) => world.Burials?.FirstOrDefault(b => b.NpcId == npc);
+    public static Burial? Of(WorldState world, long npc) => world.Burials?.FirstOrDefault(b => b.NpcId == npc) ?? world.Graves?.FirstOrDefault(b => b.NpcId == npc);
 
     /// <summary>Alguém o levantou do chão.</summary>
     internal static void Lift(WorldState world, TickContext ctx, LyingBody body, Npc dead, Npc taker, long now)
@@ -43,22 +44,26 @@ public static class Burials
         SetOut(world, ctx, burial, taker, now);
     }
 
-    /// <summary>Ninguém o levou no prazo: a cidade enterra os que tem; onde já não vive ninguém ficam os restos, no lugar.</summary>
+    /// <summary>Ninguém o levou no prazo: a cidade cuida dos que tem; onde já não vive ninguém ficam os restos, no lugar.</summary>
     internal static void LeftAlone(WorldState world, TickContext ctx, LyingBody body, Npc dead, long now)
     {
-        var burial = new Burial(body.NpcId, dead.Name, dead.City.Value, body.DiedMs, body.X, body.Y, BurialStage.Carried) { Marker = "mound" };
-        bool anyone = world.AliveNpcIndex.Alive.Any(n => n.City == dead.City && !n.IsAway);
-        burial = anyone ? ToTheGround(world, burial) : burial with { Stage = BurialStage.Remains, Inside = LyingBodies.InsideOf(world, body), RestedMs = now };
+        var burial = new Burial(body.NpcId, dead.Name, dead.City.Value, body.DiedMs, body.X, body.Y, BurialStage.Carried) { Marker = "mound", Inside = LyingBodies.InsideOf(world, body) };
+        if (!world.AliveNpcIndex.Alive.Any(n => n.City == dead.City && !n.IsAway))
+        {
+            Rest(world, burial with { Stage = BurialStage.Remains, RestedMs = now });
+            return;
+        }
+        burial = ToTheGround(world, burial);
         world.SetBurials([.. world.Burials ?? [], burial]);
-        if (anyone) Arrive(world, ctx, burial, null, now);
-        else Trim(world);
+        Call(world, ctx, burial, now);
     }
 
     /// <summary>De pé outra vez: não há mais quem enterrar.</summary>
     internal static void Forget(WorldState world, long npc)
     {
         if (Of(world, npc) is not { } burial) return;
-        world.SetBurials(world.Burials!.Where(b => b.NpcId != npc).ToList());
+        if (burial.Stage >= BurialStage.Grave) SetGraves(world, world.Graves!.Where(b => b.NpcId != npc).ToList());
+        else world.SetBurials(world.Burials!.Where(b => b.NpcId != npc).ToList());
         Release(world, burial);
     }
 
@@ -77,64 +82,110 @@ public static class Burials
     private static void Reserve(WorldState world, Npc bearer, long now) =>
         world.ReplaceNpcWakeAtMs(bearer.Id.Value, Math.Max(now + 3 * PaceMs(world), world.CurrentDate.TotalMilliseconds + world.TickDeltaMs + 1));
 
+    /// <summary>Um passo: até o corpo, se não o tem nos braços (foi chamado de longe, ou um golpe os separou), e depois com ele.</summary>
     internal static void Go(WorldState world, TickContext ctx, Burial burial, int steps, long now)
     {
         if (burial.Stage != BurialStage.Carried) return;
-        if (burial.Bearer is not { } id || world.FindNpc(new NpcId(id)) is not { } bearer || !CanBear(world, bearer))
+        if (burial.Bearer is not { } id || world.FindNpc(new NpcId(id)) is not { } bearer || !CanBear(world, bearer, burial.NpcId))
         {
-            Put(world, burial = burial with { Bearer = null }); // outra coisa tomou o tempo dele: pousa o corpo, e outro continua
-            Call(world, ctx, burial, now);
+            Call(world, ctx, SetDown(world, burial), now); // outra coisa tomou o tempo dele, ou lhe bateram: o corpo fica ali, e outro vem
             return;
         }
-        var to = new CellCoord(burial.ToX, burial.ToY);
-        var here = PlayerGround.PoseOf(world, bearer);
-        bool there = Math.Abs(here.X - to.X) <= 1 && Math.Abs(here.Y - to.Y) <= 1;
-        if (!world.FineTime || there || steps >= MostSteps || !PassageWitnesses.StepToward(world, ctx, bearer, to))
+        if (!world.FineTime)
         {
             Arrive(world, ctx, burial, bearer, now);
             return;
         }
+        bool holds = Holds(world, burial, bearer);
+        var to = holds ? new CellCoord(burial.ToX, burial.ToY) : CellOf(burial);
+        var here = PlayerGround.PoseOf(world, bearer);
+        if (holds && Math.Abs(here.X - to.X) <= 1 && Math.Abs(here.Y - to.Y) <= 1)
+        {
+            Arrive(world, ctx, burial, bearer, now);
+            return;
+        }
+        if (steps >= MostSteps || !(!holds && burial.Inside is { } room && PassageWitnesses.RoofOf(world, bearer) == room.Building.Value
+            ? PassageWitnesses.StepIndoors(world, ctx, bearer, to) : PassageWitnesses.StepToward(world, ctx, bearer, to)))
+        {
+            Wait(world, ctx, SetDown(world, burial), now); // cansou, ou não há por onde: pousa-o e alguém tenta outra vez dali a pouco
+            return;
+        }
         var (x, y) = PlayerCombat.Where(world, bearer);
-        Put(world, burial with { X = Milli(x), Y = Milli(y) });
+        Put(world, holds ? burial with { X = Milli(x), Y = Milli(y), Inside = null } : burial with { });
         Reserve(world, bearer, now);
         ctx.ScheduleEventAtMs(now + PaceMs(world), BurialSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Payload("go", burial)}|{steps + 1}"));
     }
 
-    /// <summary>O velório acabou, ou quem o levava teve de o pousar: o adulto livre mais perto, da família primeiro, onde estiver na cidade, segue com ele.</summary>
+    /// <summary>Quem o leva já o tem nos braços: está junto dele.</summary>
+    public static bool Holds(WorldState world, Burial burial, Npc bearer)
+    {
+        var at = PlayerGround.PoseOf(world, bearer);
+        var cell = CellOf(burial);
+        return Math.Abs(at.X - cell.X) <= 1 && Math.Abs(at.Y - cell.Y) <= 1;
+    }
+
+    /// <summary>O corpo fica onde está, e quem o levava volta à vida dele.</summary>
+    private static Burial SetDown(WorldState world, Burial burial)
+    {
+        var inside = burial.Bearer is { } id && world.FindNpc(new NpcId(id)) is { IsAlive: true } bearer && Holds(world, burial, bearer) ? LyingBodies.InsideAt(world, bearer) : burial.Inside;
+        var left = burial with { Bearer = null, Inside = inside };
+        Put(world, left);
+        Release(world, burial);
+        return left;
+    }
+
+    private static void Wait(WorldState world, TickContext ctx, Burial burial, long now) =>
+        ctx.ScheduleEventAtMs(now + (world.FineTime ? RetryMs : WorldMillis.PerHour), BurialSystem.SystemName, Payload("call", burial));
+
+    /// <summary>O velório acabou, ou quem o levava teve de o pousar: o adulto livre mais perto, da família primeiro, vai até ele e segue com ele. Passadas as horas dela, a
+    /// cidade manda alguém de mais longe; sem ninguém que possa, enterra-o quando não há quem veja.</summary>
     internal static void Call(WorldState world, TickContext ctx, Burial burial, long now)
     {
         if (burial.Stage is BurialStage.Grave or BurialStage.Remains || burial.Bearer is not null) return;
-        if (burial.Stage == BurialStage.Wake) burial = ToTheGround(world, burial) with { Stage = BurialStage.Carried, Inside = null, WakeUntilMs = 0 };
+        if (burial.Stage == BurialStage.Wake) burial = ToTheGround(world, burial) with { Stage = BurialStage.Carried, WakeUntilMs = 0 };
+        bool city = now - burial.DiedMs >= CityMs(world) + (burial.WakeUntilMs > 0 ? WorldMillis.PerHour * 24 : 0);
+        if (city && burial.WakeUntilMs > 0) burial = ToTheGround(world, burial) with { WakeUntilMs = 0 };
         var dead = world.FindNpc(new NpcId(burial.NpcId));
+        double cells = (city ? LyingBodies.CityReachM : PassageWitnesses.RunToM) / world.Players.CellM;
         Npc? bearer = null;
         bool family = false;
         double nearest = double.MaxValue;
-        foreach (var other in world.AliveNpcIndex.Alive)
+        foreach (var other in world.FineTime ? PowerWitness.Around(world, CellOf(burial), (int)Math.Ceiling(cells)) : world.AliveNpcIndex.Alive)
         {
-            if (other.City.Value != burial.City || !CanBear(world, other)) continue;
+            if (other.City.Value != burial.City) continue;
             var (x, y) = PlayerCombat.Where(world, other);
             double dx = x - burial.X / 1000.0, dy = y - burial.Y / 1000.0, far = dx * dx + dy * dy;
+            if (world.FineTime && far > cells * cells) continue;
             bool kin = dead is not null && LyingBodies.IsKin(dead, other);
-            if (bearer is null || kin && !family || kin == family && (far < nearest || far == nearest && other.Id.Value < bearer.Id.Value)) (bearer, family, nearest) = (other, kin, far);
+            if (bearer is not null && !(kin && !family || kin == family && (far < nearest || far == nearest && other.Id.Value < bearer.Id.Value))) continue;
+            if (CanBear(world, other, burial.NpcId)) (bearer, family, nearest) = (other, kin, far);
         }
-        double cells = PassageWitnesses.RunToM / world.Players.CellM;
-        if (bearer is null || nearest > cells * cells && world.FineTime)
+        if (bearer is not null)
         {
-            // ninguém à mão: espera um pouco; passado o tempo do costume, a cidade cuida
-            if (now - burial.DiedMs < CityMs(world) + (burial.WakeUntilMs > 0 ? WorldMillis.PerHour * 24 : 0))
-            {
-                Put(world, burial);
-                ctx.ScheduleEventAtMs(now + RetryMs, BurialSystem.SystemName, Payload("call", burial));
-            }
-            else
-            {
-                Put(world, burial = burial.WakeUntilMs > 0 ? ToTheGround(world, burial) with { WakeUntilMs = 0 } : burial);
-                Arrive(world, ctx, burial, bearer, now);
-            }
+            Aftershock.Calm(world, bearer);
+            Put(world, burial = burial with { Bearer = bearer.Id.Value });
+            SetOut(world, ctx, burial, bearer, now);
             return;
         }
-        Put(world, burial = burial with { Bearer = bearer.Id.Value });
-        SetOut(world, ctx, burial, bearer, now);
+        Put(world, burial);
+        if (city && !(world.FineTime && (Watched(world, CellOf(burial), burial.Inside) || Watched(world, new CellCoord(burial.ToX, burial.ToY), null)))) Arrive(world, ctx, burial, null, now);
+        else Wait(world, ctx, burial, now);
+    }
+
+    /// <summary>Alguém acordado, morador ou jogador, tem este lugar à vista: ali nada muda de repente.</summary>
+    internal static bool Watched(WorldState world, CellCoord at, InteriorOccupancy? inside)
+    {
+        int sight = PowerWitness.Sight(world);
+        return PowerWitness.Around(world, at, sight).Any(n => n.IsAlive && !n.IsAway && n.CurrentAction != ActionType.Sleep && PassageWitnesses.RoofOf(world, n) == inside?.Building.Value
+            && PlayerGround.PoseOf(world, n) is var pose && Math.Max(Math.Abs(pose.X - at.X), Math.Abs(pose.Y - at.Y)) <= sight);
+    }
+
+    /// <summary>Já vai buscar ou já leva alguém: um corpo por pessoa. <paramref name="but"/> = o morto de que se trata.</summary>
+    internal static bool Serves(WorldState world, long npc, long? but = null)
+    {
+        foreach (var body in world.LyingDead ?? []) if (body.Taker == npc && body.NpcId != but) return true;
+        foreach (var burial in world.Burials ?? []) if (burial.Bearer == npc && burial.NpcId != but) return true;
+        return false;
     }
 
     private static void Arrive(WorldState world, TickContext ctx, Burial burial, Npc? bearer, long now)
@@ -153,15 +204,22 @@ public static class Burials
         }
         else
         {
-            if (burial.WakeUntilMs > 0) to = CellOf(burial = ToTheGround(world, burial)); // chegou depois da hora do velório
-            Put(world, burial with { Stage = BurialStage.Grave, Bearer = null, Inside = null, WakeUntilMs = 0, X = to.X * 1000L + 500, Y = to.Y * 1000L + 500, ToX = 0, ToY = 0, RestedMs = now });
+            if (burial.WakeUntilMs > 0) // chegou depois da hora do velório: segue até a terra
+            {
+                burial = ToTheGround(world, burial) with { WakeUntilMs = 0 };
+                if (bearer is not null && world.FineTime)
+                {
+                    Put(world, burial);
+                    SetOut(world, ctx, burial, bearer, now);
+                    return;
+                }
+                to = new CellCoord(burial.ToX, burial.ToY);
+            }
+            Rest(world, burial with { Stage = BurialStage.Grave, Bearer = null, Inside = null, WakeUntilMs = 0, X = to.X * 1000L + 500, Y = to.Y * 1000L + 500, ToX = 0, ToY = 0, RestedMs = now });
             bool kin = bearer is not null && world.FindNpc(new NpcId(burial.NpcId)) is { } dead && LyingBodies.IsKin(dead, bearer);
             ctx.LogEvent(WorldEventKind.Buried, string.Create(CultureInfo.InvariantCulture, $"{burial.NpcId}|{bearer?.Id.Value ?? -1}|{(kin ? 1 : 0)}|{to.X}|{to.Y}|{burial.Marker}"), BurialSystem.SystemName);
-            Trim(world);
         }
         Release(world, burial with { Bearer = bearer?.Id.Value });
-
-        static CellCoord CellOf(Burial b) => new(b.ToX, b.ToY);
     }
 
     /// <summary>Um lugar livre da planta, o mais perto de <paramref name="near"/>.</summary>
@@ -180,8 +238,8 @@ public static class Burials
         if (burial.Bearer is { } id && world.FindNpc(new NpcId(id)) is { } bearer && PassageWitnesses.Unbound(world, bearer)) PlayerCommands.WakeNow(world, bearer);
     }
 
-    private static bool CanBear(WorldState world, Npc other) =>
-        other.Arms is null && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+    private static bool CanBear(WorldState world, Npc other, long dead) =>
+        other.Arms is null && !Serves(world, other.Id.Value, dead) && Aftershock.MayServe(world, other, dead) && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
         && !world.IsHeld(other.Id) && !Health.SickBehavior.IsBedridden(world, other.Id)
         && !Population.Family.StrandedChildren.Fetches(world, other.Id) && !Population.Family.ChildCare.WouldBeAlone(world, other);
 
@@ -210,15 +268,15 @@ public static class Burials
     /// <summary>Ao lado de quem a cidade já enterrou, em fileiras; o primeiro, no chão aberto mais perto, fora do meio das casas. Nada sorteado: o mesmo mundo dá o mesmo lugar.</summary>
     private static CellCoord GroundFor(WorldState world, Burial burial)
     {
-        var here = new CellCoord((int)Math.Floor(burial.X / 1000.0), (int)Math.Floor(burial.Y / 1000.0));
+        var here = CellOf(burial);
         var taken = new HashSet<CellCoord>();
         CellCoord? first = null;
-        foreach (var other in world.Burials ?? [])
+        foreach (var other in (world.Burials ?? []).Concat(world.Graves ?? []))
         {
             if (other.NpcId == burial.NpcId || other.City != burial.City || other.Stage == BurialStage.Remains) continue;
             bool grave = other.Stage == BurialStage.Grave;
             if (!grave && other.WakeUntilMs > 0) continue; // ainda não escolheram a terra dele
-            var cell = grave ? new CellCoord((int)Math.Floor(other.X / 1000.0), (int)Math.Floor(other.Y / 1000.0)) : new CellCoord(other.ToX, other.ToY);
+            var cell = grave ? CellOf(other) : new CellCoord(other.ToX, other.ToY);
             taken.Add(cell);
             if (grave) first ??= cell;
         }
@@ -242,15 +300,31 @@ public static class Burials
         return here; // sem terra livre em volta: onde está
     }
 
-    /// <summary>O mais antigo se perde quando passa do que o mundo guarda: fica a lembrança de quem o conheceu.</summary>
-    private static void Trim(WorldState world)
+    /// <summary>Descansa: sai dos que estão a caminho. O mais antigo se perde quando passa do que o mundo guarda: fica a lembrança de quem o conheceu.</summary>
+    private static void Rest(WorldState world, Burial burial)
     {
-        int over = world.Burials!.Count(b => b.Stage >= BurialStage.Grave) - world.Players.DeadRules.MaxGraves;
-        if (over <= 0) return;
-        world.SetBurials(world.Burials!.Where(b => b.Stage < BurialStage.Grave || over-- <= 0).ToList());
+        if (world.Burials?.Any(b => b.NpcId == burial.NpcId) == true) world.SetBurials(world.Burials.Where(b => b.NpcId != burial.NpcId).ToList());
+        List<Burial> graves = [.. world.Graves ?? [], burial];
+        int over = graves.Count - world.Players.DeadRules.MaxGraves;
+        if (over <= 0)
+        {
+            world.SetGraves(graves);
+            return;
+        }
+        graves.RemoveRange(0, over);
+        SetGraves(world, graves);
+    }
+
+    /// <summary>Um túmulo a menos: a terra dele volta a servir, e quem procura lote recomeça a busca, como ao abrir o mundo.</summary>
+    private static void SetGraves(WorldState world, List<Burial> graves)
+    {
+        world.SetGraves(graves);
+        CityOccupancy.ForgetPlans(world);
     }
 
     private static void Put(WorldState world, Burial burial) => world.SetBurials(world.Burials!.Select(b => b.NpcId == burial.NpcId ? burial : b).ToList());
+
+    internal static CellCoord CellOf(Burial burial) => new((int)Math.Floor(burial.X / 1000.0), (int)Math.Floor(burial.Y / 1000.0));
 
     private static long Milli(double value) => (long)Math.Round(value * 1000);
 

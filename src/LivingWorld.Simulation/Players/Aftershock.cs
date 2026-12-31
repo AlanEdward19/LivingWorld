@@ -57,9 +57,10 @@ public static class Aftershock
     }
 
     /// <summary>Quem apanhou fica abalado, na medida da dor e dos nervos.</summary>
-    internal static void Begin(WorldState world, TickContext ctx, Npc victim, Npc aggressor, CombatReaction how, long now)
+    /// <param name="hurt">O dano, quando quem apanhou foi a criança que ele tem no colo.</param>
+    internal static void Begin(WorldState world, TickContext ctx, Npc victim, Npc aggressor, CombatReaction how, long now, int? hurt = null)
     {
-        int harm = victim.Combat is { LastIncoming: CombatOutcome.Hit or CombatOutcome.Blocked } c && c.LastIncomingBy == aggressor.Id.Value ? c.LastIncomingDamage : 0;
+        int harm = hurt ?? HarmOf(victim, aggressor);
         double weight = Weight(world, victim, aggressor, harm);
         double stays = 0.5 * (weight - 0.6) + (victim.Health < 60 ? 0.4 : 0) + (how is CombatReaction.Flee or CombatReaction.CallHelp or CombatReaction.Cower ? 0.2 : 0);
         long off = victim.Combat?.Shaken?.OffWorkUntilMs ?? 0;
@@ -138,7 +139,7 @@ public static class Aftershock
             if (npc.IsAlive && s.OffWorkUntilMs <= now) Put(npc, null);
             return false;
         }
-        if (AtTheWheel(world, npc)) return false;
+        if (AtTheWheel(world, npc) || npc.CarriedBy is not null) return false;
         if (s.Victim == s.By) return BesideTheDead(world, ctx, npc, s, now);
         var by = world.FindNpc(new NpcId(s.By)) is { IsAlive: true, IsAway: false } alive ? alive : null;
         bool inView = by is not null && PowerWitness.InView(world, npc, by);
@@ -173,7 +174,7 @@ public static class Aftershock
             .Select(n => (Who: n, Meters: MetersTo(world, n, body))).Where(n => n.Meters <= SeeM)
             .OrderBy(n => n.Meters).ThenBy(n => n.Who.Id.Value).Take(MostOnlookers).ToList();
         var found = new List<long>(near.Count);
-        bool called = body.Seen is not null;
+        bool called = body.Called;
         foreach (var (who, meters) in near)
         {
             double care = PossessionWill.CareFor(world, who, dead) / 100.0;
@@ -300,7 +301,64 @@ public static class Aftershock
         && npc.BodyTask is null or { Auto: true } or { Action: SocialInteractions.Action } && !Impacts.Down(world, npc) && npc.Combat is not { RetaliateAtMs: > 0 }
         && PowerMobility.AirOf(world, npc) is null && !PowerCombat.IsHeld(world, npc) && npc.CarriedBy is null && !Visits.Holds(world, npc) && !HomeHaulTrip.Holds(world, npc)
         && !Fire.Fires.Holds(npc) && !(world.Crime is { AnyHeld: true } crime && crime.Holds(npc.Id.Value)) && !(world.Multiverse?.Ongoing is not null && Passages.Holds(world, npc.Id))
-        && world.LyingDead?.Any(b => b.Taker == npc.Id.Value) != true && !Health.SickBehavior.IsBedridden(world, npc.Id);
+        && !Burials.Serves(world, npc.Id.Value) && !CannotRun(world, npc);
+
+    /// <summary>Não sai dali por si: está no colo de alguém, ainda não anda, ou está de cama.</summary>
+    internal static bool CannotRun(WorldState world, Npc npc) =>
+        npc.CarriedBy is not null || npc.AgeYears(world.CurrentDate) < (Population.Family.ChildCare.RulesOf(world)?.WalksFromAgeYears ?? 1) || Health.SickBehavior.IsBedridden(world, npc.Id);
+
+    /// <summary>Apanhou e não pode correr: encolhe-se onde está; quem o tem no colo reage por ele e foge com ele.</summary>
+    internal static CombatReaction Endure(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
+    {
+        victim.SetCombat((victim.Combat ?? new CombatState()) with { Reaction = CombatReaction.Cower, ReactionUntilMs = now + 3000 });
+        if (victim.CarriedBy is { } id && id != aggressor.Id.Value && world.FindNpc(new NpcId(id)) is { } holder && Applies(world, holder))
+            PlayerCombat.React(world, ctx, holder, aggressor, now, answers: false, hurt: HarmOf(victim, aggressor));
+        return CombatReaction.Cower;
+    }
+
+    private static int HarmOf(Npc victim, Npc aggressor) =>
+        victim.Combat is { LastIncoming: CombatOutcome.Hit or CombatOutcome.Blocked } c && c.LastIncomingBy == aggressor.Id.Value ? c.LastIncomingDamage : 0;
+
+    /// <summary>Pode cuidar deste morto: não está abalado com outra coisa. Quem chora ou olha por ele pode; quem fugiu dele, não.</summary>
+    internal static bool MayServe(WorldState world, Npc npc, long dead) =>
+        Of(world, npc) is not { } s || s.By == dead && s.Victim == dead && s.How != CombatReaction.Flee;
+
+    /// <summary>Levanta-se para cuidar do morto: o abalo acabou, mas não volta ao trabalho hoje se não voltaria.</summary>
+    internal static void Calm(WorldState world, Npc npc)
+    {
+        if (Of(world, npc) is { } s) Put(npc, s with { UntilMs = world.CurrentDate.TotalMilliseconds });
+    }
+
+    // ------------------------------------------------------------------------------------------------ quem matou (#1461)
+
+    /// <summary>Quem já sabe do corpo desde que ele caiu, em ordem de id: o morador que o matou e os estranhos que viram. Quem gostava dele ainda vai até lá.</summary>
+    internal static List<long> Saw(WorldState world, Npc dead, Npc? killer)
+    {
+        var saw = new List<long>();
+        if (killer is { ControllerId: null, IsAlive: true }) saw.Add(killer.Id.Value);
+        if (killer is null) return saw;
+        foreach (var n in PowerWitness.Around(world, PlayerGround.PoseOf(world, dead), (int)Math.Ceiling(SeeM / world.Players.CellM)))
+            if (Of(world, n) is { } s && s.Victim == dead.Id.Value && s.By == killer.Id.Value && PossessionWill.CareFor(world, n, dead) / 100.0 < DearCare && !saw.Contains(n.Id.Value)) saw.Add(n.Id.Value);
+        saw.Sort();
+        return saw;
+    }
+
+    /// <summary>O morador que matou: cai em si e chama alguém, se lhe pesa; senão foge dali e some da vista. Nesse dia não volta ao trabalho.</summary>
+    internal static void Killed(WorldState world, TickContext ctx, Npc dead, Npc killer)
+    {
+        if (!Applies(world, killer) || killer.Id == dead.Id || !CanTurn(world, killer)) return;
+        long now = world.CurrentDate.TotalMilliseconds;
+        var p = killer.Personality;
+        var rng = ctx.OneShot(string.Create(CultureInfo.InvariantCulture, $"killed-{killer.Id.Value}-{dead.Id.Value}"));
+        double regret = 0.5 * PossessionWill.CareFor(world, killer, dead) / 100.0 + 0.5 * p.Altruism / 100.0 + 0.2 * p.EmotionalStability / 100.0 + 0.1 * (rng.NextDouble() - 0.5);
+        var how = regret > 0.6 ? CombatReaction.CallHelp : CombatReaction.Flee;
+        Impacts.LetGo(world, ctx, killer, now);
+        Put(killer, new ShakenState(now, now + 40_000 + (long)(30_000 * rng.NextDouble()), dead.Id.Value, how)
+        {
+            Victim = dead.Id.Value, Moves = how == CombatReaction.Flee ? 16 : 0, NextMs = now + PassageWitnesses.StrideMs(world), OffWorkUntilMs = EndOfDay(world, now),
+        });
+        PlayerCommands.WakeNow(world, killer);
+    }
 
     private static bool IsChild(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child;
 

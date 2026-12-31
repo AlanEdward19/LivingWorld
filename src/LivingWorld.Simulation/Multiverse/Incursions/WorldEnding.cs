@@ -41,7 +41,7 @@ public static class WorldEnding
             NpcDeath.Apply(world, ctx, npc, WorldEventKind.Death, "incursao");
             dead++;
         }
-        world.SetBurials(null); world.SetLyingDead(null); // o chão em que cairiam acabou com o mundo (#1188)
+        world.SetBurials(null); world.SetGraves(null); world.SetLyingDead(null); // o chão em que cairiam acabou com o mundo (#1188)
         return dead;
     }
 

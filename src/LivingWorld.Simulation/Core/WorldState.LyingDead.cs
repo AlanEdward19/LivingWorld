@@ -17,7 +17,7 @@ public sealed partial class WorldState
         CanonicalHashCache.MarkPropertyDirty(nameof(LyingDead));
     }
 
-    /// <summary>#1461: os que já saíram do chão: a caminho, velados ou no túmulo, na ordem em que foram levados. Nulo sem nenhum: omitido do snapshot e do hash.</summary>
+    /// <summary>#1461: os que já saíram do chão e ainda não descansam: a caminho ou velados, na ordem em que foram levados. Nulo sem nenhum: omitido do snapshot e do hash.</summary>
     [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<Burial>? Burials { get; private set; }
 
@@ -25,5 +25,15 @@ public sealed partial class WorldState
     {
         Burials = burials is { Count: > 0 } ? burials : null;
         CanonicalHashCache.MarkPropertyDirty(nameof(Burials));
+    }
+
+    /// <summary>#1461: os túmulos e os restos, do mais antigo ao mais novo. À parte dos que estão a caminho: cada passo de quem carrega não regrava os que já descansam.</summary>
+    [Canonical, JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Burial>? Graves { get; private set; }
+
+    internal void SetGraves(IReadOnlyList<Burial>? graves)
+    {
+        Graves = graves is { Count: > 0 } ? graves : null;
+        CanonicalHashCache.MarkPropertyDirty(nameof(Graves));
     }
 }

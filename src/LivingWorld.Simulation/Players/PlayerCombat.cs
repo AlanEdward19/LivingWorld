@@ -240,11 +240,12 @@ public static class PlayerCombat
         return flee >= recoil ? CombatReaction.Flee : CombatReaction.Recoil;
     }
 
-    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now, bool answers = true)
+    internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now, bool answers = true, int? hurt = null)
     {
         if (Impacts.Down(world, victim) || LivingWorld.Simulation.Objects.Fainting.Down(victim)) return CombatReaction.None; // #1191: reage ao se levantar; #1460: desmaiado, não
         var reaction = Decide(world, ctx, victim, aggressor, now);
         bool stays = Aftershock.Applies(world, victim);
+        if (stays && Aftershock.CannotRun(world, victim)) return Aftershock.Endure(world, ctx, victim, aggressor, now); // #1460: no colo, de cama ou sem andar ainda
         if (stays && Aftershock.AtTheWheel(world, victim)) // #1460: não larga o volante: segue em frente, assustado, e o abalo o espera quando descer
         {
             Aftershock.Begin(world, ctx, victim, aggressor, CombatReaction.Flee, now);
@@ -255,6 +256,7 @@ public static class PlayerCombat
         {
             Impacts.LetGo(world, ctx, victim, now); // #1460: antes de tudo, larga o que fazia
             reaction = Aftershock.Suits(world, victim, aggressor, reaction, ctx.CurrentTick);
+            if (hurt is not null) reaction = CombatReaction.Flee; // com a criança no colo, primeiro a tira dali
             if (!answers && reaction == CombatReaction.Retaliate) reaction = CombatReaction.Wary; // levou o troco: a briga não recomeça sozinha
         }
         long until;
@@ -293,7 +295,7 @@ public static class PlayerCombat
                 break;
         }
         victim.SetCombat((victim.Combat ?? new CombatState()) with { Reaction = reaction, ReactionUntilMs = until });
-        if (stays) Aftershock.Begin(world, ctx, victim, aggressor, reaction, now);
+        if (stays) Aftershock.Begin(world, ctx, victim, aggressor, reaction, now, hurt);
         if (reaction != CombatReaction.Retaliate) PlayerCommands.WakeNow(world, victim); // quem foge ou recua repensa já; o revide tem hora marcada
         return reaction;
     }

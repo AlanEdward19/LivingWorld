@@ -110,12 +110,17 @@ public static class InteriorProjector
 
     /// <summary>#1461: quem está sendo velado aqui dentro.</summary>
     private static IEnumerable<InteriorOccupant> Waked(WorldState world, BuildingId buildingId) =>
-        from burial in world.Burials ?? []
+        from burial in (world.Burials ?? []).Concat(world.Graves ?? [])
         where burial.Stage != LivingWorld.Domain.Population.BurialStage.Grave && burial.Inside?.Building == buildingId
         let npc = world.FindNpc(new NpcId(burial.NpcId))
         where npc is not null
         select new InteriorOccupant(npc.Id, burial.Inside!.Floor, burial.Inside.LocalCell, null, npc.Appearance,
-            Body: new LivingWorld.Simulation.Objects.BodyView("dead", burial.Stage == LivingWorld.Domain.Population.BurialStage.Wake ? "No velório" : "Restos", "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
+            Body: new LivingWorld.Simulation.Objects.BodyView("dead", burial.Stage switch
+            {
+                LivingWorld.Domain.Population.BurialStage.Wake => "No velório",
+                LivingWorld.Domain.Population.BurialStage.Carried => LivingWorld.Domain.Objects.Gendered.Pick("Morto", "Morta", npc.Sex),
+                _ => "Restos",
+            }, "fallen", null), Outfit: InteriorOutfit.Of(world, npc));
 
     /// <summary>#223: quem trabalha no campo em volta do prédio (posto fora da planta) não é ocupante do interior.</summary>
     private static bool IsInside(BuildingLayout layout, LivingWorld.Domain.Population.InteriorOccupancy interior) =>

@@ -272,6 +272,8 @@ public static class Impacts
 
     private static double Harm(BodyImpactRules rules, double mps) => mps <= rules.SafeMps ? 0 : rules.HarmPerEnergy * (mps * mps - rules.SafeMps * rules.SafeMps);
 
+    private const int HeldCells = 12;
+
     /// <summary>Larga o que fazia, seja o que for: o sono, a conversa, a mão que segurava, o uso, a tarefa, a viagem, o voo, a parede.</summary>
     internal static void LetGo(WorldState world, TickContext ctx, Npc npc, long now)
     {
@@ -285,7 +287,8 @@ public static class Impacts
         if (npc.Interior is null && (travels || here != left)) npc.MoveTo(here, ctx.CurrentTick);
         Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         BehaviorDecisionSystem.PayRoad(world, ctx, npc, road);
-        foreach (var other in world.AliveNpcIndex.Alive)
+        // quem não tem poder só segura quem está ao lado; com poder, a presa pode estar longe
+        foreach (var other in world.CarrierOf(npc.Id) is not null ? world.AliveNpcIndex.Alive : LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Around(world, here, HeldCells))
             if (other.Combat is { } c && c.HeldBy == npc.Id.Value && c.HeldUntilMs > now && other.Id != npc.Id)
                 other.SetCombat(c with { HeldUntilMs = 0, HeldBy = 0 }); // quem ele segurava se solta
     }

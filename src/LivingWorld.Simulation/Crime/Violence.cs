@@ -87,7 +87,10 @@ internal static class Violence
             LivingWorld.Simulation.Players.Impacts.Struck(world, ctx, aggressor, victim, harm, LivingWorld.Simulation.Players.Impacts.Blow,
                 defense || LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Started(victim, aggressor, world.CurrentDate.TotalMilliseconds), bare: true);
         if (!lethal && world.Players.CombatOn && aggressor.ControllerId is null && LivingWorld.Simulation.Players.Aftershock.Applies(world, victim)) // #1460: quem apanha de um morador reage como quem apanha do jogador
+        {
+            LivingWorld.Simulation.Players.PlayerCombat.NoteIncoming(victim, damageFactor < 1 ? CombatOutcome.Blocked : CombatOutcome.Hit, harm, aggressor.Id.Value, world.CurrentDate.TotalMilliseconds); // o abalo mede-se pela dor
             LivingWorld.Simulation.Players.PlayerCombat.React(world, ctx, victim, aggressor, world.CurrentDate.TotalMilliseconds, answers: !defense);
+        }
         return (harm, lethal);
     }
 

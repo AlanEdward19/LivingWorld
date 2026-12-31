@@ -14,7 +14,7 @@ using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 namespace LivingWorld.Tests.Unit.Players;
 
 /// <summary>#1461: o corpo não some: é achado, levado, velado e enterrado; sem ninguém, a cidade cuida; numa terra vazia ficam os restos.</summary>
-public class Burial1461Tests
+public partial class Burial1461Tests
 {
     private static PowerArena Arena(LyingDeadRules? rules = null) => Of(3, Power("nada"), "nada", 2, rules: r => r with { Dead = rules });
 
@@ -102,6 +102,8 @@ public class Burial1461Tests
             if (empty) foreach (var n in a.World.Npcs) a.World.AliveNpcIndex.OnDied(n);
             LyingBodies.Forget(a.World, body.NpcId);
             Burials.LeftAlone(a.World, a.Ctx, body, a.Other, body.UntilMs);
+            if (!empty) Place(a.World, a.Hero, new CellCoord(LyingBodies.CellOf(body).X + 90, LyingBodies.CellOf(body).Y)); // ninguém à vista
+            if (!empty) Until(a, () => Mine(a)!.Stage == BurialStage.Grave, 60_000, 60 * 30);
             Assert.Equal(empty ? BurialStage.Remains : BurialStage.Grave, Mine(a)!.Stage);
             Assert.Equal("mound", Mine(a)!.Marker);
         }
@@ -134,12 +136,13 @@ public class Burial1461Tests
         var body = a.World.LyingDead![0];
         LyingBodies.Forget(a.World, body.NpcId);
         var dead = a.World.Npcs.Where(n => n.Id != a.Hero.Id && n.City == a.Other.City).Take(3).ToList();
+        Assert.True(a.Service.SetTickDelta(a.World, "admin", 3_600_000).IsSuccess); // de hora em hora o caminho inteiro cabe no passo
         foreach (var n in dead) Burials.LeftAlone(a.World, a.Ctx, body with { NpcId = n.Id.Value }, n, body.UntilMs);
-        Assert.Equal(dead.Skip(1).Select(n => n.Id.Value), a.World.Burials!.Select(b => b.NpcId)); // o mais antigo se perdeu
-        Assert.Equal(2, a.World.Burials!.Select(b => (b.X, b.Y)).Distinct().Count());
-        Assert.InRange(Math.Abs(a.World.Burials![0].X - a.World.Burials![1].X), 0, 4000);
+        Assert.Equal(dead.Skip(1).Select(n => n.Id.Value), a.World.Graves!.Select(b => b.NpcId)); // o mais antigo se perdeu
+        Assert.Equal(2, a.World.Graves!.Select(b => (b.X, b.Y)).Distinct().Count());
+        Assert.InRange(Math.Abs(a.World.Graves![0].X - a.World.Graves![1].X), 0, 4000);
         var restored = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(a.World));
-        Assert.Equal(a.World.Burials, restored.Burials);
+        Assert.Equal(a.World.Graves, restored.Graves);
         Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(restored));
     }
 

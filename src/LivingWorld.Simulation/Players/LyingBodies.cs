@@ -18,7 +18,7 @@ public static class LyingBodies
     private const long RetryMs = 30 * 60_000L;
     private const int MostSteps = 60; // desiste se o caminho não o leva até lá
     private const int MostFarSteps = 400;
-    private const double CityReachM = 300; // #1461
+    internal const double CityReachM = 300; // #1461
     private static int StepsFor(WorldState world, double meters) => meters <= PassageWitnesses.RunToM ? MostSteps : MostFarSteps;
 
     /// <summary>O corpo como estava no último instante de vida; nulo se não fica nenhum à vista (de hora em hora, fora do mapa, bloco desligado).</summary>
@@ -45,7 +45,7 @@ public static class LyingBodies
     }
 
     /// <summary>O prédio, o andar e a célula da planta em que ele está; quem está acordado em casa sem peça marcada está no térreo dela.</summary>
-    private static InteriorOccupancy? InsideAt(WorldState world, Npc npc)
+    internal static InteriorOccupancy? InsideAt(WorldState world, Npc npc)
     {
         if (PassageWitnesses.RoofOf(world, npc) is not { } id) return null;
         if (npc.Interior is { } inside) return inside;
@@ -57,8 +57,9 @@ public static class LyingBodies
     /// <summary>Onde o corpo está dentro de um prédio; nulo na rua, ou se o prédio já não existe.</summary>
     public static InteriorOccupancy? InsideOf(WorldState world, LyingBody body) => body.Inside is { } inside && world.FindBuilding(inside.Building) is not null ? inside : null;
 
-    internal static void Lay(WorldState world, TickContext ctx, LyingBody body)
+    internal static void Lay(WorldState world, TickContext ctx, LyingBody body, Npc dead, Npc? killer)
     {
+        if (Aftershock.Saw(world, dead, killer) is { Count: > 0 } saw) body = body with { Seen = saw }; // quem o matou, e quem viu, não o «acha»
         world.SetLyingDead([.. world.LyingDead ?? [], body]);
         ctx.ScheduleEventAtMs(body.UntilMs, LyingBodySystem.SystemName, Payload("end", body));
         long first = body.DiedMs + Math.Max(1, world.Players.DeadRules.TakeAfterMinutes * 60_000L);
@@ -66,7 +67,8 @@ public static class LyingBodies
         ctx.ScheduleEventAtMs(body.DiedMs + FirstLookMs, LyingBodySystem.SystemName, Payload("look", body)); // #1461
     }
 
-    private const long FirstLookMs = 3_000, LookMs = 60_000, LateLookMs = 15 * 60_000L;
+    private const long FirstLookMs = 3_000, LookMs = 60_000;
+    internal const long LateLookMs = 15 * 60_000L;
 
     /// <summary>#1461: quem passa e vê o corpo para, chora, chama ou foge; quem já o viu não se assusta outra vez. De minuto em minuto na primeira hora, depois mais espaçado.</summary>
     internal static void Look(WorldState world, TickContext ctx, LyingBody body, Npc dead, long now)
@@ -74,7 +76,7 @@ public static class LyingBodies
         if (world.FineTime)
         {
             var found = Aftershock.Found(world, ctx, dead, body, now);
-            if (found.Count > 0) Put(world, body = body with { Seen = [.. (body.Seen ?? []).Concat(found).Distinct().Order()] });
+            if (found.Count > 0) Put(world, body = body with { Called = body.Called || found.Any(id => world.FindNpc(new NpcId(id))?.Combat?.Shaken?.How == CombatReaction.CallHelp), Seen = [.. (body.Seen ?? []).Concat(found).Distinct().Order()] });
         }
         long next = now + (now - body.DiedMs < WorldMillis.PerHour ? LookMs : LateLookMs);
         if (next < body.UntilMs) ctx.ScheduleEventAtMs(next, LyingBodySystem.SystemName, Payload("look", body));
@@ -105,8 +107,7 @@ public static class LyingBodies
         double reach = city ? CityReachM : PassageWitnesses.RunToM, most = reach;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (Meters(world, body, other) is var meters && meters > reach || !CanGo(world, body, other, anywhere: city)
-                || world.LyingDead!.Any(b => b.Taker == other.Id.Value)) continue; // já vai buscar outro
+            if (Meters(world, body, other) is var meters && meters > reach || !CanGo(world, body, other, anywhere: city)) continue;
             bool kin = IsKin(dead, other);
             if (taker is null || kin && !family || kin == family && (meters < most || meters == most && other.Id.Value < taker.Id.Value)) (taker, family, most) = (other, kin, meters);
         }
@@ -120,6 +121,7 @@ public static class LyingBodies
             Carry(world, ctx, body, dead, taker, now);
             return;
         }
+        Aftershock.Calm(world, taker);
         long stride = PassageWitnesses.StrideMs(world);
         Put(world, body with { Taker = taker.Id.Value, Far = city });
         // vai buscá-lo: não decide outra coisa até chegar ou desistir. As decisões correm antes dos eventos, então a reserva cobre o tick seguinte inteiro
@@ -165,7 +167,7 @@ public static class LyingBodies
 
     /// <summary>Quem tem uma criança nos braços, vai buscar uma que ficou só ou a deixaria sozinha em casa não vai (#201): o vivo vem antes do morto.</summary>
     private static bool CanGo(WorldState world, LyingBody body, Npc other, bool anywhere = false) =>
-        other.Arms is null && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
+        other.Arms is null && !Burials.Serves(world, other.Id.Value, body.NpcId) && Aftershock.MayServe(world, other, body.NpcId) && PassageWitnesses.Unbound(world, other) && world.LifeStageRules.LifeStageOf(other.AgeYears(world.CurrentDate)) != LifeStage.Child
         && InsideOf(world, body) is var inside && (anywhere || PassageWitnesses.RoofOf(world, other) == inside?.Building.Value && PlayerGround.FloorOf(other) == (inside?.Floor.Value ?? 0))
         && !Population.Family.StrandedChildren.Fetches(world, other.Id) && (inside is not null || !Population.Family.ChildCare.WouldBeAlone(world, other));
 
@@ -204,6 +206,8 @@ public sealed class LyingBodySystem : ISimulationSystem
         if (evt.Payload?.Split('|') is not [var kind, var who, var since, .. var rest] || !long.TryParse(who, out long id) || !long.TryParse(since, out long died)
             || world.LyingDead?.FirstOrDefault(b => b.NpcId == id && b.DiedMs == died) is not { } body) return;
         if (world.FindNpc(new NpcId(id)) is not { IsAlive: false } dead) LyingBodies.Forget(world, id);
+        else if (kind == "end" && world.FineTime && (body.Taker is not null || Burials.Watched(world, LyingBodies.CellOf(body), LyingBodies.InsideOf(world, body))))
+            ctx.ScheduleEventAtMs(evt.TargetMs + LyingBodies.LateLookMs, SystemName, evt.Payload); // #1461: à vista de alguém não muda de lugar
         else if (kind == "end")
         {
             LyingBodies.Forget(world, id);

@@ -365,7 +365,7 @@ public class LyingBodyTests
         if (delta == 2_000) Assert.InRange(took, 64_000, 74_000); // 60 s de velório e 22 células a correr
         else Assert.InRange(took, 1, delta);
         Assert.Equal([cell.X.ToString(), cell.Y.ToString()], Taken(a)![3..5]); // levantou-o de onde ele estava
-        var body = Assert.Single(a.World.Burials!); // #1461: quem o levou segue com ele: está onde o corpo está agora, nos dois passos de tempo
+        var body = Burials.Of(a.World, a.Other.Id.Value)!; // #1461: quem o levou segue com ele: está onde o corpo está agora, nos dois passos de tempo
         var at = PlayerGround.PoseOf(a.World, near);
         Assert.InRange(Math.Max(Math.Abs(at.X - Math.Floor(body.X / 1000.0)), Math.Abs(at.Y - Math.Floor(body.Y / 1000.0))), 0, 1);
     }
@@ -432,9 +432,15 @@ public class LyingBodyTests
     public void Without_anyone_near_the_body_goes_at_the_end_of_the_deadline_of_the_scenario()
     {
         var a = Arena(new LyingDeadRules { Hours = 1, TakeAfterMinutes = 60 });
-        Kill(a);
+        var cell = Kill(a);
+        Place(a.World, a.Hero, new CellCoord(cell.X + 90, cell.Y)); // #1461: à vista de alguém o corpo não sai dali de repente
         Run(a, 58);
         Assert.Single(a.World.LyingDead!);
+        foreach (var n in a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id)) // a lavoura fica a 16 m, com gente que o tem à vista: dormem todos
+        {
+            n.SetCurrentAction(ActionType.Sleep, a.World.CurrentDate.TotalHours);
+            a.World.ReplaceNpcWakeAtMs(n.Id.Value, a.World.CurrentDate.TotalMilliseconds + 20 * 60_000);
+        }
         Run(a, 3);
         Assert.Null(a.World.LyingDead);
         Assert.DoesNotContain(a.Sink.Events, e => e.Kind == WorldEventKind.BodyTaken);

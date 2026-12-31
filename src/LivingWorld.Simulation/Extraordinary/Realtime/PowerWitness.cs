@@ -25,7 +25,7 @@ public static class PowerWitness
     private const int SightCells = 20;
 
     /// <summary>Até quantas células se enxerga na rua.</summary>
-    private static int Sight(WorldState world) =>
+    internal static int Sight(WorldState world) =>
         world.Extraordinary.Conduct?.SightM is { } meters ? Math.Max(1, (int)(meters / world.Players.CellM)) : SightCells;
 
     /// <summary>Há no cenário alguma cultura que reage?</summary>

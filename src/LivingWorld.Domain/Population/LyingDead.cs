@@ -49,10 +49,13 @@ public sealed record LyingBody(long NpcId, long DiedMs, long UntilMs, long X, lo
     /// <summary>#1461: quem já topou com ele, em ordem de id.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<long>? Seen { get; init; }
 
+    /// <summary>#1461: alguém que topou com ele já chamou os outros.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Called { get; init; }
+
     /// <summary>Compara a lista pelo que tem: gravar e abrir não muda o corpo.</summary>
     public bool Equals(LyingBody? other) =>
         other is not null && NpcId == other.NpcId && DiedMs == other.DiedMs && UntilMs == other.UntilMs && X == other.X && Y == other.Y
-        && WayX == other.WayX && WayY == other.WayY && Inside == other.Inside && Taker == other.Taker && Far == other.Far && (Seen ?? []).SequenceEqual(other.Seen ?? []);
+        && WayX == other.WayX && WayY == other.WayY && Inside == other.Inside && Taker == other.Taker && Far == other.Far && Called == other.Called && (Seen ?? []).SequenceEqual(other.Seen ?? []);
 
     public override int GetHashCode() => HashCode.Combine(NpcId, DiedMs, X, Y, Taker);
 }
