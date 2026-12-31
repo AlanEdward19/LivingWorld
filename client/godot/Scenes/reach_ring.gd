@@ -5,6 +5,9 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const WIDTH := 0.03 ## espessura do anel em unidades do mundo
 
+const FLAT := Basis(Vector3.RIGHT, Vector3(0, 0.2, 0), Vector3.BACK)
+
+var _tilted := false
 var follow: Node3D
 var reach_m := 0.0
 var ring: MeshInstance3D
@@ -15,7 +18,7 @@ func _init() -> void:
 	set_process(false)
 	ring = MeshInstance3D.new()
 	ring.mesh = TorusMesh.new()
-	ring.scale = Vector3(1.0, 0.2, 1.0)
+	ring.basis = FLAT
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.albedo_color = Color(1.0, 0.55, 0.4, 0.45)
@@ -36,7 +39,7 @@ func show_around(body: Node3D, meters: float) -> void:
 	var mesh: TorusMesh = ring.mesh
 	mesh.outer_radius = radius + WIDTH * 0.5
 	mesh.inner_radius = maxf(radius - WIDTH * 0.5, 0.01)
-	position = body.position + Vector3(0, 0.05, 0)
+	_place()
 	visible = true
 	set_process(true)
 
@@ -55,4 +58,12 @@ func _process(_delta: float) -> void:
 	if follow == null or not is_instance_valid(follow):
 		clear()
 		return
+	_place()
+
+
+## #1128: na encosta o anel se deita nela; na horizontal o lado de cima sumia no chão.
+func _place() -> void:
 	position = follow.position + Vector3(0, 0.05, 0)
+	if Grid.hilly() or _tilted:
+		_tilted = Grid.hilly()
+		ring.basis = Grid.laid(FLAT, position)
