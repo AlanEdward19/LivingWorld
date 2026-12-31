@@ -9,7 +9,8 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationField>? Fields = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationHighway>? Highways = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationStone>? Stones = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -17,6 +18,11 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
+
+/// <summary>#1369: a pedra que emana um tipo (<c>Origins.Emitters[].Type</c>), em <c>Presentation.stones</c>: três cores (miolo, corpo, luz), o tamanho e a força da luz. <see cref="At"/> é preenchido pelo
+/// motor, com onde ela está agora no mapa: x, y e o alcance, em células.</summary>
+public sealed record PresentationStone(string Type, IReadOnlyList<string> Colors, double SizeM, double Light,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<IReadOnlyList<double>>? At = null);
 
 /// <summary>#1369: um talhão do campo (<c>Presentation.fields</c>), do canto <see cref="X"/>,<see cref="Y"/>, com as fileiras ao longo de <see cref="Along"/> (<c>x</c> ou <c>y</c>).
 /// <see cref="Soil"/>: só nasce planta na célula desse terreno; nulo = em qualquer chão livre. Só imagem: a comida vem das lavouras do motor.</summary>

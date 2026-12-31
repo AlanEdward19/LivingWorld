@@ -1,3 +1,5 @@
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Packs.Presentation;
 
@@ -17,8 +19,12 @@ public static class PacksEndpoints
     {
         app.MapGet("/packs", () => packs.All().Select(Describe).ToList());
 
-        app.MapGet("/extraordinary/presentation", () => host.Current.Presentation ?? WorldPresentation.Empty);
+        app.MapGet("/extraordinary/presentation", () => Shown(host.Current));
     }
+
+    /// <summary>#1369: a pedra aparece onde o motor a tem; o tipo sem lugar fixo (a que alguém carrega) fica só com a aparência.</summary>
+    private static WorldPresentation Shown(WorldState world) => world.Presentation is not { } shown ? WorldPresentation.Empty
+        : shown.Stones is not { } stones ? shown : shown with { Stones = [.. stones.Select(s => PowerEmissions.StonesOf(world, s.Type) is { Count: > 0 } at ? s with { At = at } : s)] };
 
     private static PackResponse Describe(PackEntry entry) => entry.Pack is { } pack
         ? new PackResponse(pack.Id, pack.Version, pack.Name, pack.Description, entry.BuiltIn, pack.Requires, pack.Replaces, [.. pack.Blocks.Select(b => b.Key)], null)

@@ -560,6 +560,9 @@ public static partial class HighSpeed
     /// <summary>O olho comum só vê um rastro dele agora?</summary>
     public static bool Blurred(WorldState world, Npc npc) => world.Players.Fast is { } fast && world.CarrierOf(npc.Id) is not null && MpsOf(world, npc) >= fast.BlurMps;
 
+    /// <summary>#1369: o olho acompanha este corpo agora?</summary>
+    internal static bool Follows(WorldState world, Npc observer, Npc npc) => world.Players.Fast is null || Follows(world, observer, MpsOf(world, npc));
+
     private static bool Follows(WorldState world, Npc observer, double mps) =>
         mps < world.Players.Fast!.BlurMps || mps < world.Players.Fast.BlurMps * Math.Max(1, AttributeMechanic.ReactionSpeedMultiplier(world, observer));
 

@@ -6,8 +6,8 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>#106: <c>Presentation</c> num pacote: efeitos, formas, rastros, filmes, plantações e rodovias. O nome e o texto do menu (<c>Name</c>, <c>Era</c>…) são do cenário.</summary>
 public sealed class PresentationPackBlock : IPackBlock
 {
-    // os seis primeiros são do pacote; os outros, do cartão do cenário no menu
-    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "highways", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
+    // os sete primeiros são do pacote; os outros, do cartão do cenário no menu
+    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "highways", "stones", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
 
     public string Id => PresentationLoader.Block;
 

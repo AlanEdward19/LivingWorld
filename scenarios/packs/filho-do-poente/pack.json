@@ -17,7 +17,7 @@
           "Effects": ["body.native:4:0.5", "combat.resist:all:55", "combat.resist:impact:98", "attribute.reaction-speed:1.5", "attribute.lift:8"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Energy": {
             "Max": 120,
@@ -40,10 +40,10 @@
             }
           },
           "Forms": [
-            {"Id": "manto-do-poente", "EffectId": "poente-veste", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
+            {"Id": "manto-do-poente", "EffectId": "poente-veste", "Persona": "o Homem do Poente", "Effects": ["combat.resist:all:20"], "Loss": ["weakness"], "CooldownMs": 2000},
             {
               "Id": "sol-inteiro",
-              "EffectId": "sol-inteiro-sobe",
+              "EffectId": "sol-inteiro-sobe", "Persona": "o Homem do Poente",
               "Effects": ["attribute.strength:2", "attribute.reaction-speed:2", "combat.resist:all:60"],
               "Powers": ["clarao-do-poente"],
               "Costs": ["energy.spend:40"],
@@ -53,7 +53,8 @@
               "DrainPerSecond": 1,
               "CooldownMs": 60000,
               "EnergyFactor": 3
-            }
+            },
+            {"Id": "outro-eu", "EffectId": "outro-eu-toma", "Effects": ["attribute.strength:1.3"], "Learn": ["emotion:anger:100"], "CooldownMs": 2000}
           ]
         },
         {
@@ -63,7 +64,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:12"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "olhar-feixe", "WindupMs": 250, "DurationMs": 900, "CooldownMs": 1500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -74,7 +75,7 @@
           "Effects": ["attribute.perception:12", "combat.danger-sense:20"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"]
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"]
         },
         {
           "Id": "olhos-do-poente",
@@ -83,7 +84,7 @@
           "Effects": ["perception.see-through:30"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"]
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"]
         },
         {
           "Id": "passo-do-poente",
@@ -91,7 +92,7 @@
           "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Breath": {"Max": 100, "SpendPerSecond": 95, "StillPerSecond": 9, "WalkPerSecond": 3}
         },
@@ -102,7 +103,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:10"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "sopro-frio", "WindupMs": 400, "DurationMs": 1100, "CooldownMs": 3000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -114,7 +115,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "poente-rastro", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -126,7 +127,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:60"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1"],
+          "IntrinsicVulnerabilities": ["caco-do-poente:3", "caco-de-cinza:2", "caco-de-aurora:1", "caco-de-geada:1", "caco-de-ouro:1", "caco-de-breu:1"],
           "Manifestations": ["força que não é daqui"],
           "Cast": {"EffectId": "clarao-estoura", "WindupMs": 1500, "DurationMs": 1500, "CooldownMs": 15000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -168,15 +169,25 @@
       "Origins": {
         "Environment": {"GravityG": 1, "Star": 1},
         "Emitters": [
-          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:58:37", "RadiusM": 10, "DosePerHour": 1},
-          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:30:3", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:62:1", "RadiusM": 8, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1},
           {"Id": "caco-do-corrego", "Type": "caco-de-cinza", "Source": "place:12:57", "RadiusM": 9, "DosePerHour": 1},
-          {"Id": "caco-da-divisa", "Type": "caco-de-aurora", "Source": "place:57:60", "RadiusM": 9, "DosePerHour": 1}
+          {"Id": "caco-da-divisa", "Type": "caco-de-aurora", "Source": "place:2:16", "RadiusM": 9, "DosePerHour": 1},
+          {"Id": "caco-do-milharal", "Type": "caco-do-poente", "Source": "place:176:97", "RadiusM": 9, "DosePerHour": 1},
+          {"Id": "caco-da-mansao", "Type": "caco-de-aurora", "Source": "place:187:29", "RadiusM": 7, "DosePerHour": 1},
+          {"Id": "caco-da-corporacao", "Type": "caco-do-poente", "Source": "place:1757:62", "RadiusM": 7, "DosePerHour": 1},
+          {"Id": "caco-do-rio", "Type": "caco-de-geada", "Source": "place:118:4", "RadiusM": 4, "DosePerHour": 0},
+          {"Id": "caco-do-cofre", "Type": "caco-de-ouro", "Source": "place:1766:70", "RadiusM": 2, "DosePerHour": 0},
+          {"Id": "caco-da-mata", "Type": "caco-de-breu", "Source": "place:4:98", "RadiusM": 5, "DosePerHour": 0}
         ],
         "Weaknesses": [
-          {"Type": "caco-de-cinza", "CutPercent": 50, "FullWithinM": 4, "FullDoseSeconds": 20, "AfterSeconds": 600, "Emotion": "fear:45", "BlockedBy": ["box:5:3", "wall:stone"]},
-          {"Type": "caco-de-aurora", "CutPercent": 0, "FullDoseSeconds": 30, "AfterSeconds": 1800, "Trait": "impulsivity:40", "Emotion": "anger:50", "BlockedBy": ["box:5:3"]}
+          {"Type": "caco-do-poente", "CutPercent": 100, "FullWithinM": 4, "HealthPerHour": 60, "Emotion": "fear:35", "BlockedBy": ["box:5:3"]},
+          {"Type": "caco-de-aurora", "CutPercent": 0, "FullDoseSeconds": 20, "AfterSeconds": 300, "Trait": "impulsivity:70", "Emotion": "joy:60", "BlockedBy": ["box:5:3"]},
+          {"Type": "caco-de-cinza", "CutPercent": 10, "FullWithinM": 4, "FullDoseSeconds": 20, "AfterSeconds": 3600, "Trait": "emotionalStability:-60", "Emotion": "fear:75", "BlockedBy": ["box:5:3", "wall:stone"]},
+          {"Type": "caco-de-geada", "CutPercent": 100, "BlockedBy": ["box:5:3"]},
+          {"Type": "caco-de-ouro", "CutPercent": 100, "FullDoseSeconds": 15, "AfterSeconds": 1000000000, "Emotion": "grief:60", "BlockedBy": ["box:5:3"]},
+          {"Type": "caco-de-breu", "CutPercent": 0, "FullDoseSeconds": 10, "AfterSeconds": 900, "Trait": "altruism:-80", "Emotion": "anger:70", "Form": "outro-eu", "BlockedBy": ["box:5:3"]}
         ],
         "WeaknessSum": "add",
         "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
@@ -210,6 +221,14 @@
           {"seconds": 8, "text": "E quem morava perto veio ver.", "sky": {"top": "060a1a", "low": "16233c", "stars": 1.4}, "light": {"color": "a9c0ee", "energy": 0.9, "from": [-6, 12, 8], "ambient": 0.6}, "camera": {"from": [6.5, 3.4, 8.5], "to": [3.4, 2.2, 6.0], "look": [0, 0.6, 0], "fov": 50}, "pieces": [{"shape": "box", "at": [0, -0.5, 0], "size": [400, 1, 400], "color": "3f5a34", "grain": 0.6}, {"shape": "cone", "at": [0, 3.4, -92], "size": [5.5, 9, 5.5], "color": "26402c", "copies": {"count": 130, "area": [130, 0, 18], "clear": 0, "vary": 0.5, "seed": 5}}, {"shape": "sphere", "at": [0, -9, -150], "size": [90, 34, 40], "color": "3b5a3a", "copies": {"count": 9, "area": [170, 0, 14], "clear": 0, "vary": 0.4, "seed": 7}}, {"shape": "model", "model": "corn", "at": [0, 0, 0], "size": [1.12, 1.12, 1.12], "copies": {"count": 400, "area": [13, 0, 13], "clear": 6.5, "vary": 0.35, "seed": 11}}, {"shape": "cylinder", "at": [0, 0.02, 0], "size": [9, 0.05, 9], "color": "33261c", "skin": "rock", "grain": 1.2, "crack": 0.2, "crackTo": 0.05}, {"shape": "sphere", "at": [0, 0, 0], "size": [1.5, 1.0, 1.5], "color": "4a3828", "skin": "rock", "copies": {"count": 34, "area": [4.6, 0, 4.6], "clear": 3.6, "vary": 0.5, "seed": 15}}, {"shape": "sphere", "at": [0, 1.6, -0.6], "size": [2, 1.6, 2], "color": "9a948c", "skin": "cloud", "to": [0.6, 4.4, -1.2], "grow": [5, 5, 5], "alpha": 0.5, "fadeTo": 0.0}, {"shape": "sphere", "size": [1.4300000000000002, 0.8800000000000001, 2.09], "color": "cfc6b2", "at": [0.0, 0.55, 0.0], "to": [0.0, 0.55, 0.0], "skin": "metal", "second": "8a6b3f", "grain": 2.2, "rot": [14, 25, 8]}, {"shape": "dome", "size": [0.9460000000000001, 0.8800000000000001, 1.32], "color": "9fd9ff", "at": [0.0, 0.8140000000000001, 0.11000000000000001], "to": [0.0, 0.8140000000000001, 0.11000000000000001], "alpha": 0.38, "glow": 0.35, "rot": [14, 25, 8]}, {"shape": "ring", "size": [1.6500000000000001, 1.32, 2.3100000000000005], "color": "ffcf6a", "at": [0.0, 0.5720000000000001, 0.0], "to": [0.0, 0.5720000000000001, 0.0], "glow": 2.2, "rot": [14, 25, 8]}, {"shape": "cone", "size": [0.198, 0.9900000000000001, 0.55], "color": "b08a4a", "at": [0.682, 0.6050000000000001, -0.8250000000000001], "to": [0.682, 0.6050000000000001, -0.8250000000000001], "skin": "metal", "rot": [-56, 45, 8]}, {"shape": "cone", "size": [0.198, 0.9900000000000001, 0.55], "color": "b08a4a", "at": [-0.682, 0.6050000000000001, -0.8250000000000001], "to": [-0.682, 0.6050000000000001, -0.8250000000000001], "skin": "metal", "rot": [-56, 5, 8]}, {"shape": "cone", "size": [0.198, 0.9900000000000001, 0.55], "color": "b08a4a", "at": [0.0, 1.0450000000000002, -0.8800000000000001], "to": [0.0, 1.0450000000000002, -0.8800000000000001], "skin": "metal", "rot": [-46, 25, 8]}], "people": [{"age": 36, "sex": "Female", "skin": "8f5a3c", "hair": "1c1310", "top": "b9553f", "pants": "b9553f", "cut": "long", "dress": true, "pose": "walk", "at": [-5.6, 0, 2.0], "to": [-1.7, 0, 0.9]}, {"age": 37, "sex": "Male", "skin": "b77d58", "hair": "2b1d14", "top": "5d6f8a", "pants": "4a3b2c", "cut": "short", "pose": "walk", "at": [-6.4, 0, 0.4], "to": [-2.4, 0, -0.3]}, {"age": 61, "sex": "Male", "pose": "stand", "at": [3.6, 0, -3.0], "yaw": -50, "top": "6a6a4a", "pants": "3a3a3a", "hair": "b8b4ac"}, {"age": 24, "sex": "Female", "pose": "point", "at": [4.6, 0, -1.9], "yaw": -65, "top": "4a7a8a", "pants": "3a3f5a", "hair": "5a3420", "cut": "long"}, {"age": 9, "sex": "Male", "pose": "stand", "at": [4.9, 0, -0.9], "yaw": -75, "top": "c98a3a", "pants": "4a4a5a"}, {"age": 44, "sex": "Male", "pose": "walk", "at": [1.6, 0, -9], "to": [1.2, 0, -4.6], "top": "7a4a3a", "pants": "39404a"}, {"age": 0.8, "sex": "Male", "pose": "sit", "at": [0, 0.78, 0.15], "yaw": -35, "skin": "b07a58", "hair": "17110f", "top": "f3e8d2", "pants": "f3e8d2"}]},
           {"seconds": 7, "fade": 1.0, "text": "Alzira tomou a criança nos braços. Era quente como pedra ao sol.", "sky": {"top": "24406e", "low": "f0a870", "stars": 0.3, "sun": "ffe0a0", "sunSize": 7, "sunAt": [0.4, 0.08, -1]}, "light": {"color": "ffd0a0", "energy": 1.7, "from": [5, 3, -4], "ambient": 0.8}, "camera": {"from": [-1.6, 1.3, 3.4], "to": [-0.6, 1.25, 2.5], "look": [0.1, 0.95, 0], "fov": 42}, "pieces": [{"shape": "box", "at": [0, -0.5, 0], "size": [400, 1, 400], "color": "3f5a34", "grain": 0.6}, {"shape": "cone", "at": [0, 3.4, -92], "size": [5.5, 9, 5.5], "color": "26402c", "copies": {"count": 130, "area": [130, 0, 18], "clear": 0, "vary": 0.5, "seed": 5}}, {"shape": "sphere", "at": [0, -9, -150], "size": [90, 34, 40], "color": "3b5a3a", "copies": {"count": 9, "area": [170, 0, 14], "clear": 0, "vary": 0.4, "seed": 7}}, {"shape": "model", "model": "corn", "at": [0, 0, 0], "size": [1.12, 1.12, 1.12], "copies": {"count": 400, "area": [13, 0, 13], "clear": 4.2, "vary": 0.35, "seed": 17}}, {"shape": "model", "model": "farmhouse", "at": [6.0, 0, -19.0], "size": [1, 1, 1], "glow": 0.5, "rot": [0, -12, 0]}, {"shape": "model", "model": "barn", "at": [23.88, 0, -21.33], "size": [1, 1, 1], "rot": [0, -12, 0]}, {"shape": "model", "model": "silo", "at": [32.12, 0, -21.63], "size": [1, 1, 1], "rot": [0, -12, 0]}, {"shape": "model", "model": "windmill", "at": [-5.68, 0, -26.59], "size": [1, 1, 1], "rot": [0, -12, 0]}, {"shape": "model", "model": "fence", "at": [-4.47, 0, -13.05], "size": [1, 1, 1], "rot": [0, -12, 0]}, {"shape": "model", "model": "fence", "at": [13.14, 0, -9.3], "size": [1, 1, 1], "rot": [0, -12, 0]}], "people": [{"age": 36, "sex": "Female", "skin": "8f5a3c", "hair": "1c1310", "top": "b9553f", "pants": "b9553f", "cut": "long", "dress": true, "pose": "hold", "at": [0, 0, 0], "yaw": -12}, {"age": 37, "sex": "Male", "skin": "b77d58", "hair": "2b1d14", "top": "5d6f8a", "pants": "4a3b2c", "cut": "short", "pose": "stand", "at": [0.75, 0, -0.3], "yaw": -25}, {"age": 0.8, "sex": "Male", "pose": "sit", "at": [-0.03, 0.66, 0.24], "yaw": 35, "skin": "b07a58", "hair": "17110f", "top": "f3e8d2", "pants": "f3e8d2"}]}
         ]}
+      ],
+      "stones": [
+        {"type": "caco-do-poente", "colors": ["f4ffd0", "57d94a", "7dff5c"], "sizeM": 1.3, "light": 2.6},
+        {"type": "caco-de-cinza", "colors": ["f3e9ff", "8d7f9e", "b49be0"], "sizeM": 1.1, "light": 1.8},
+        {"type": "caco-de-aurora", "colors": ["fff0f4", "ff4a6e", "ff7a5c"], "sizeM": 1.0, "light": 2.4},
+        {"type": "caco-de-geada", "colors": ["f0fbff", "3f8dff", "7fc0ff"], "sizeM": 0.9, "light": 2.2},
+        {"type": "caco-de-ouro", "colors": ["fffbe0", "f0b52a", "ffd76a"], "sizeM": 0.6, "light": 2.8},
+        {"type": "caco-de-breu", "colors": ["9a86c4", "17121f", "6a4fa0"], "sizeM": 1.1, "light": 0.8}
       ],
       "runs": [
         {
@@ -348,6 +367,18 @@
           "camera": {"shake": 0.35, "fov": 6, "hitStopMs": 50}
         },
         {
+          "id": "outro-eu-toma",
+          "kind": "transform",
+          "colors": ["7a5cff", "ff4fa0", "1a0f3a"],
+          "scale": 1.6,
+          "intensity": 2.4,
+          "noise": 0.8,
+          "light": 5,
+          "durationMs": 1400,
+          "sound": {"wave": "square", "baseHz": 70, "sweep": 1.2, "noise": 0.5, "gain": 0.8},
+          "camera": {"shake": 0.35, "fov": 6, "hitStopMs": 50}
+        },
+        {
           "id": "caco-aura",
           "kind": "aura",
           "colors": ["7a5cff", "ff4fa0", "1a0f3a"],
@@ -388,6 +419,18 @@
             {"shape": "cape", "anchor": "back", "size": [0.42, 0.66, 0.03], "at": [0, -0.06, -0.1], "color": "ffcf7a", "glow": 0.8},
             {"shape": "ring", "anchor": "back", "size": [0.44, 0.03, 0.44], "at": [0, 0.18, -0.14], "rot": [90, 0, 0], "color": "fff0d0", "glow": 3},
             {"shape": "sphere", "anchor": "torso", "size": [0.08, 0.08, 0.05], "at": [0, 0.09, 0.12], "color": "ffffff", "glow": 3}
+          ]
+        },
+        {
+          "id": "outro-eu",
+          "name": "O outro eu",
+          "scale": 1,
+          "eyes": "c03a5a",
+          "outfit": {"color": "141018", "glow": 0.05},
+          "auraId": "caco-aura",
+          "parts": [
+            {"shape": "cape", "anchor": "back", "size": [0.4, 0.64, 0.03], "at": [0, -0.06, -0.1], "color": "0c0a10"},
+            {"shape": "box", "anchor": "waist", "size": [0.28, 0.05, 0.2], "at": [0, 0, 0], "color": "5a1226"}
           ]
         },
         {

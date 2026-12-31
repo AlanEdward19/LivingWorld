@@ -69,6 +69,12 @@ internal static class PowerEmissions
     private static List<CellCoord> Deposits(WorldMap map, int resource) => DepositsByMap.GetOrCreateValue(map)
         .GetOrAdd(resource, id => map.Cells.Where(c => c.Resources.Any(r => r.Id == id)).Select(c => c.Coord).ToList());
 
+    /// <summary>#1369: onde estão as pedras deste tipo que não se movem: x, y e o alcance, em células.</summary>
+    public static IReadOnlyList<IReadOnlyList<double>> StonesOf(WorldState world, string type) =>
+        world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules ? [] :
+        [.. FieldOf(world, rules).Sources.Where(s => s.Emitter.Type == type && s.Emission.Kind is PowerEmissionKind.Place or PowerEmissionKind.Near)
+            .SelectMany(s => s.At.Where(at => at.X >= 0 && at.Y >= 0 && at.X < world.Map.Width && at.Y < world.Map.Height).Select(at => (IReadOnlyList<double>)[at.X, at.Y, Math.Round(s.Emitter.RadiusM / world.Players.CellM, 1)]))];
+
     private static bool Moves(Source source) => source.Emission.Kind is PowerEmissionKind.Animal or PowerEmissionKind.Artifact;
 
     /// <summary>Acha agora o que se move.</summary>

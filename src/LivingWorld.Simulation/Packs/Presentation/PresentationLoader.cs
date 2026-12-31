@@ -29,7 +29,7 @@ public static partial class PresentationLoader
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null && block["fields"] is null && block["highways"] is null && block["stones"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
@@ -44,13 +44,24 @@ public static partial class PresentationLoader
             var films = Films(block["films"], effects);
             var fields = block["fields"] is null ? null : List(block["fields"], $"{Block}.fields", MaxFields, Field);
             var highways = block["highways"] is null ? null : List(block["highways"], $"{Block}.highways", MaxHighways, Highway);
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) == 0 ? null
-                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null));
+            var stones = block["stones"] is null ? null : List(block["stones"], $"{Block}.stones", MaxStones, Stone);
+            Unique((stones ?? []).Select(s => s.Type), $"{Block}.stones");
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) + (fields?.Count ?? 0) + (highways?.Count ?? 0) + (stones?.Count ?? 0) == 0 ? null
+                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films, fields is { Count: > 0 } ? fields : null, highways is { Count: > 0 } ? highways : null, stones is { Count: > 0 } ? stones : null));
         }
         catch (Invalid e)
         {
             return Result<WorldPresentation?>.Fail(e.Message);
         }
+    }
+
+    public const int MaxStones = 32;
+
+    private static PresentationStone Stone(JsonObject o, string at)
+    {
+        Only(o, at, "type", "colors", "sizeM", "light");
+        if (o["colors"] is not JsonArray { Count: 3 } list) throw new Invalid($"{at}.colors: três cores (miolo, corpo, luz)");
+        return new PresentationStone(Id(o, at, "type"), list.Select((c, i) => ColorOf(c, $"{at}.colors[{i}]")).ToList(), Number(o, "sizeM", at, 0.1, 6, 1), Number(o, "light", at, 0, 6, 1.5));
     }
 
     public const int MaxFields = 400;

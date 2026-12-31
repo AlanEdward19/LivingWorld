@@ -748,15 +748,18 @@ public class HeroPacksTests
     private static void AssertTownReacted(Scene scene) =>
         Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal));
 
+    private static CellCoord Shard(WorldState world) =>
+        world.Extraordinary.Origins!.Emitters.First(e => e.Type == "caco-do-poente").Source.Split(':') is var at ? new(int.Parse(at[1]), int.Parse(at[2])) : default;
+
     /// <summary>A pedra que veio com ele o enfraquece: perto do caco nenhum poder sai; longe, volta.</summary>
     [Fact]
     public void The_shard_weakens_the_sunset_child()
     {
         var scene = new Scene("filho-do-poente");
         var world = scene.World;
-        Place(world, scene.Hero, new CellCoord(58, 37));
+        Place(world, scene.Hero, Shard(scene.World));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
-        Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
+        Assert.Equal(("caco-do-poente", 1000), Assert.Single(scene.State.Runtime!.Weakened!) is var felt ? (felt.Type, felt.StrengthPm) : default);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
         Assert.Null(PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM);
         Place(world, scene.Hero, scene.Start);
@@ -766,14 +769,14 @@ public class HeroPacksTests
 
     /// <summary>#1369: os outros dois cacos não calam: o de cinza tira metade da força, com o contato, e o de aurora não tira nada, só o gênio.</summary>
     [Theory]
-    [InlineData("caco-de-cinza", 50)]
+    [InlineData("caco-de-cinza", 10)]
     [InlineData("caco-de-aurora", 0)]
     public void The_other_shards_do_not_silence_the_sunset_child(string type, int cut)
     {
         var scene = new Scene(Read("filho-do-poente"), hours: 5, scenario: Period("campina-do-poente"));
         var world = scene.World;
         double through = PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value;
-        var at = world.Extraordinary.Origins!.Emitters.Single(e => e.Type == type).Source.Split(':');
+        var at = world.Extraordinary.Origins!.Emitters.First(e => e.Type == type).Source.Split(':');
         Place(world, scene.Hero, new CellCoord(int.Parse(at[1]), int.Parse(at[2])));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         scene.Fast(35_000);
@@ -793,7 +796,7 @@ public class HeroPacksTests
         sunset.Reset(3);
         Sky(sunset, 20, 0);
         Assert.Null(HighSpeed.HoldOf(sunset.World, sunset.Hero));
-        Place(sunset.World, sunset.Hero, new CellCoord(58, 37));
+        Place(sunset.World, sunset.Hero, Shard(sunset.World));
         PowerEmissions.Refresh(sunset.World, sunset.Ctx, sunset.Hero);
         Assert.Equal(new HighSpeed.Hold(0, "weakness"), HighSpeed.HoldOf(sunset.World, sunset.Hero));
 

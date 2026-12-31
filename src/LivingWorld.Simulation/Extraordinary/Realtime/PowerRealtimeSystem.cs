@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
@@ -72,6 +73,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (kind == "hit") PowerShots.OnHit(world, ctx, npc, parts); // o que já saiu da mão chega, mesmo que quem disparou tenha morrido
         if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
+        else if (kind == DoubleLife.Event) DoubleLife.OnDue(world, ctx, npc, due, parts); // #1369
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "cease") Systems.ExtraordinaryStateSystem.CeaseOnTheGround(world, ctx, npc);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);

@@ -79,6 +79,7 @@ public static partial class PowerForms
         long? had = world.CarrierOf(npc.Id)!.Runtime is { EnergyMilli: not null, FormId: not null } ? PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) : null;
         if (world.CarrierOf(npc.Id)!.Runtime?.FormId is not null) Leave(world, ctx, npc, "troca");
         Assume(world, ctx, npc, (power, form), had);
+        if (form.Persona is not null) DoubleLife.Seen(world, ctx, npc, changing: true); // #1369: quem viu a troca sabe quem é
         PowerWitness.Shown(world, ctx, npc, power);
         PowerArtifacts.Wear(world, ctx, npc);
         PlayerStance.Stay(world, npc); // #958
@@ -117,6 +118,8 @@ public static partial class PowerForms
         if (world.CarrierOf(npc.Id) is not { Runtime.FormId: { } formId } carrier) return;
         var found = Find(world, carrier, formId);
         long now = world.CurrentDate.TotalMilliseconds;
+        if (found?.Form.Persona is not null) DoubleLife.Seen(world, ctx, npc, changing: true); // #1369
+        carrier = world.CarrierOf(npc.Id)!;
         var runtime = PowerEnergy.Settled(world, carrier) with { FormId = null, FormSinceMs = 0, FormUntilMs = 0 };
         runtime = PowerCasts.WithTimer(runtime, TimerKey(formId), now + (found?.Form.CooldownMs ?? 0), now);
         Wear(world, npc, carrier with { Runtime = runtime });

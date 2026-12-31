@@ -145,6 +145,7 @@ public static partial class PlayerInteractions
                 if (PlayerOrders.DependentChild(world, npc, other)) verbs.Add("abandon");
                 if (LiftedPeople.Offered(world, npc, other)) verbs.Add(LiftedPeople.LiftVerb); // #1361
                 else if (other.CarriedBy == npc.Id.Value && LiftedPeople.Held(world, npc)?.Id == other.Id) verbs.Add(LiftedPeople.PutVerb);
+                if (DoubleLife.Confides(world, npc, other)) verbs.Add(DoubleLife.ConfessVerb); // #1369
                 if (LiftedPeople.Asked(world, other, npc)) verbs.Insert(0, LiftedPeople.LetVerb); // a pergunta vem primeiro: é o que o corpo mostra
                 if (npc.CarriedBy == other.Id.Value && other.Arms is { Lifted: true, AskedDownMs: null }) verbs.Insert(0, LiftedPeople.DownVerb);
             }
@@ -164,6 +165,7 @@ public static partial class PlayerInteractions
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
         LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
+        DoubleLife.Offers(world, npc, at, inside, household, offers); // #1369
         CarLift.Offers(world, npc, at, inside, offers); // #1369
         PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
         if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
@@ -206,6 +208,12 @@ public static partial class PlayerInteractions
         if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
         if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
+        if (kind == DoubleLife.Kind) // #1369: o verbo do começo pode trazer o nome escolhido
+        {
+            if (Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Verbs.Contains(verb.Split(':', 2)[0])) is null) return Fail($"{PlayerCommands.Conflict} interact: {verb} indisponível agora");
+            var worn = DoubleLife.Apply(world, ctx, npc, verb);
+            return worn.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(kind, npc.Id.Value, verb, 0, 0, "done", worn.Value)) : Fail(worn.Error!);
+        }
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
@@ -253,6 +261,7 @@ public static partial class PlayerInteractions
             ("person", "talk") => Talk(world, npc, world.FindNpc(new NpcId(id))!, offer),
             ("person", "strike") => PlayerCommands.Strike(world, ctx, npc.Id, npc.ControllerId!, new NpcId(id)) is { IsSuccess: false } hit
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
+            ("person", DoubleLife.ConfessVerb) => Confess(world, ctx, npc, offer),
             ("person", LiftedPeople.LiftVerb) => Lift(world, ctx, npc, offer),
             ("person", LiftedPeople.PutVerb) => PutDown(world, ctx, npc, offer),
             ("person", LiftedPeople.LetVerb) => LiftedPeople.Let(world, ctx, world.FindNpc(new NpcId(id))!, npc) is { IsSuccess: false } late
@@ -271,6 +280,12 @@ public static partial class PlayerInteractions
     {
         var asked = LiftedPeople.Ask(world, ctx, npc, world.FindNpc(new NpcId(offer.Id))!);
         return asked.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(offer.Kind, offer.Id, LiftedPeople.LiftVerb, 0, 0, "done", asked.Value)) : Fail(asked.Error!);
+    }
+
+    private static Result<InteractionResult> Confess(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        DoubleLife.Confess(world, ctx, npc, world.FindNpc(new NpcId(offer.Id))!); // #1369
+        return Done(offer, DoubleLife.ConfessVerb, 0, 0);
     }
 
     private static Result<InteractionResult> AskDown(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
