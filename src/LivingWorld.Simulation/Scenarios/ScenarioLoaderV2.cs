@@ -223,7 +223,7 @@ public static class ScenarioLoaderV2
         {
             var createdBuilding = new Building(
                 world.NextBuildingIdAndAdvance(), createdCityIds[building.CityIndex], building.BuildingTypeId,
-                completedAtTick: 0, position: building.Position, orientation: building.Orientation);
+                completedAtTick: 0, position: building.Position, orientation: building.Orientation, shape: world.ObjectCatalog?.Rooms?.ShapeFor(building.BuildingTypeId)); // #1369: a torre tem o tamanho declarado
             world.AddBuilding(createdBuilding);
             createdBuildingIds.Add(createdBuilding.Id);
         }

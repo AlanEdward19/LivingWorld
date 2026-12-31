@@ -148,6 +148,10 @@ public sealed record LivingScopeState(
     /// <summary>AD-176: as ruas de verdade do escopo (Cidade: as dela; Mundo: todas), as mesmas da camada <c>Roads</c>.</summary>
     public IReadOnlyList<LivingWorld.Simulation.Cities.StreetCellView> Roads { get; init; } = [];
 
+    /// <summary>#1369: as ruas asfaltadas, em linhas; nulo sem elas. Só vai no retrato: o traçado não muda, e fica fora da igualdade.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<AvenueRows>? Avenues { get; init; }
+
     /// <summary>AD-193: as obras em andamento da cidade em foco (casa, oficina, prédio da fila com lote): canteiro, fração, turma, quem
     /// está no lote agora, o que falta e por que parou. Mundo: vazio.</summary>
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.WorkSiteVisual> Works { get; init; } = [];

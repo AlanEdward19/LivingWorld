@@ -231,6 +231,7 @@ app.MapGet("/world/info", () =>
     return Results.Ok(new
     {
         name = world.Name,
+        worldId = LivingWorld.Api.World.WorldIdentity.WorldIdFor(world.Seed), // #1369: o cliente guarda por mundo o filme que já passou
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         names = world.DeclaredNames, // #732: os nomes que o cenário deste mundo soma aos do período; nulo sem diferença

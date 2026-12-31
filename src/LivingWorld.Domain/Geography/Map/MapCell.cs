@@ -40,4 +40,12 @@ public sealed record SettlementAnchor(
     string Name, CellCoord Cell, string Id = "", int Orientation = 0, IReadOnlyList<CellCoord>? Streets = null)
 {
     public IReadOnlyList<CellCoord> Streets { get; init; } = Streets ?? [];
+
+    /// <summary>#1369: o chão das ruas só deste assentamento (a cidade grande asfaltada ao lado da vila de cascalho); nulo = o do mundo.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Cities.PavementSeed? Pavement { get; init; }
+
+    /// <summary>#1369: a quantas células do ponto de fundação chega a rua desenhada; 0 sem rua desenhada.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int StreetReach { get; } = (Streets ?? []).Select(c => Math.Max(Math.Abs(c.X - Cell.X), Math.Abs(c.Y - Cell.Y))).DefaultIfEmpty(0).Max();
 }

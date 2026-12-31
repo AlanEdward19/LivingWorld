@@ -7,6 +7,7 @@ const LampPosts := preload("res://Scenes/render/lamp_posts.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const Dress := preload("res://Scenes/render/building_dress.gd")
 const NpcLook := preload("res://Scenes/npc_look.gd")
+const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
 const Grid := preload("res://Scenes/grid.gd")
 
 const SIDES: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
@@ -117,7 +118,7 @@ static func near(id: int, buildings: Dictionary) -> Dictionary:
 ## A forma (`house_forms.gd`) do prédio de planta retangular, com `form` = `Dress.body_of` do estado dele.
 static func made_of(info: Dictionary, form: Dictionary, span: Vector2i) -> Dictionary:
 	var home: bool = form.style == "dwelling" or (form.style == "" and info.type == -1) # #540: casa varia de forma; o resto, a altura da função
-	var shape_name := Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, info.floors, NpcLook.era)
+	var shape_name := "flat" if Tower.takes(info, form) else Forms.pick(int(info.id), String(form.style), info.type == -1, span.x * span.y, info.floors, NpcLook.era)
 	if home and form.roof != null and shape_name == "thatched": # #218: quem refez o telhado com técnica largou a palha
 		shape_name = "cottage"
 	return Forms.shape(shape_name, span, info.floors, Grid.floor_height(), 0.0 if home else float(form.pitch), Grid.units(1.0), int(info.id))

@@ -502,6 +502,9 @@ public static class HomeFreight
     public static List<CellCoord>? Path(WorldState world, Npc walker, CellCoord from, CellCoord to, IReadOnlySet<CellCoord>? blocked = null, int maxSteps = int.MaxValue, bool cars = true)
     {
         if (from == to) return [];
+        // #1369: de uma cidade à outra a busca célula a célula para no teto dela sem achar nada e se refaz a cada hora: ali vai a rota pelas ruas, guardada
+        if (blocked is null && maxSteps == int.MaxValue && world.StreetsOn && Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) > BetweenCities)
+            return LivingWorld.Simulation.Cities.Streets.StreetRoutes.GroundPathOf(world, from, to) is { Count: > 1 } far ? [.. far.Skip(1)] : null;
         var cache = _spots ?? []; // a tabela é a da busca anterior, vazia
         _spots = null;
         cache.Clear();
@@ -516,6 +519,9 @@ public static class HomeFreight
         _spots = cache;
         return path;
     }
+
+    /// <summary>Em células: mais que o lado de qualquer mapa de uma cidade só (180), onde a rota é a do passo do jogador.</summary>
+    private const int BetweenCities = 300;
 
     [ThreadStatic] private static Dictionary<CellCoord, PlayerGround.Spot?>? _spots;
 

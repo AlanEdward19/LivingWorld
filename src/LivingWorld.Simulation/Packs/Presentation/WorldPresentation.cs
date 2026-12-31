@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
 namespace LivingWorld.Simulation.Packs.Presentation;
@@ -5,7 +6,8 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>#106: os efeitos visuais e as formas que o cenário declara em <c>Presentation.effects</c> e <c>Presentation.forms</c>. Só aparência: o
 /// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JsonObject>? Films = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 

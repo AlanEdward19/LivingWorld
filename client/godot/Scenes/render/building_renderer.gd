@@ -18,6 +18,8 @@ const Damage := preload("res://Scenes/power/structure_damage.gd")
 const LampGlow := preload("res://Scenes/render/lamp_glow.gd")
 const Forms := preload("res://Scenes/render/house_forms.gd")
 const PartyWalls := preload("res://Scenes/render/party_walls.gd")
+const Tower := preload("res://Scenes/render/tower_front.gd") ## #1369
+const Urban := preload("res://Scenes/render/urban_front.gd") ## #1369
 const SurfaceTextures := preload("res://Scenes/render/surface_textures.gd")
 
 const MATERIAL_WALL_STONE := 0
@@ -58,6 +60,7 @@ func _init() -> void:
 
 func rebuild(store, center: Vector3 = Vector3.INF) -> void:
 	_store = store
+	Urban.roads = store.roads if store.kind == "City" else {}
 	_pending.clear()
 	_unplotted.clear()
 	glow.in_city = store.kind == "City"
@@ -999,6 +1002,9 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var rectangular: bool = cells.size() == span.x * span.y
 	var beside: Dictionary = _beside.get(int(info.id), {}) # #845: as células de vizinho em volta (vazio = casa isolada)
 	var form := Dress.body_of(state) # AD-188: corpo pela função; AD-189: a luz das janelas é o `lit` do motor
+	form.urban = Urban.look(info, String(form.name)) # #1369
+	if form.wall == null or not form.urban.is_empty() or form.style == "structure":
+		form.wall = Urban.wall_of(info, form)
 	var roof_color: Color = ROOF_COLORS[info.type % ROOF_COLORS.size()] if info.type >= 0 else ROOF_COLORS[0]
 	if form.roof != null:
 		roof_color = Color(form.roof)
@@ -1069,7 +1075,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 			var rect: Rect2 = panel.rect
 			solid.append(AABB(Vector3(rect.position.x, 0, rect.position.y), Vector3(rect.size.x, height, rect.size.y)))
 	else:
-		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, made, min_cell, home, float(form.pane))
+		var edged := _edge_walls(root, info, cells, height, wall_materials, trim, door, step, window_material, windows, walls, solid, made, min_cell, home and form.urban.is_empty(), float(form.pane), form)
 		if edged.door_at != Vector3.INF:
 			door_at = edged.door_at
 			door_out = edged.door_out
@@ -1084,6 +1090,11 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 	var roof := _shared_flat(roof_color, roof_kind(made, Dress.roof_craft(state)))
 	if rectangular:
 		_roof(root, made, min_cell, roof, wall_materials[_main_wall(info, cells)], legacy)
+		var share: float = root.get_meta("tower_top", 1.0) # #1369: a cobertura da torre com recuo é a do último trecho
+		if share < 1.0:
+			for node in root.get_children():
+				if String(node.name).begins_with("Roof") and node is MeshInstance3D:
+					node.scale *= Vector3(share, 1.0, share)
 	else:
 		for cell in cells:
 			var pyramid := CylinderMesh.new()
@@ -1181,10 +1192,11 @@ static func _tops(root: Node3D, cells: Dictionary, height: float, roof: Material
 ## #226: a parede de fora desenhada onde o motor diz (uma por aresta da borda, painel fino rente à borda por dentro) e a porta no vão que o motor
 ## deixa aberto (verga, laterais e folha). Devolve onde a porta abre ({door_at, door_out}; INF sem porta). Preenche `windows`, `walls` e `solid`.
 func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: float, wall_materials: Dictionary, trim: Material, door: Material,
-		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array, made: Dictionary, corner: Vector2i, home: bool, pane_scale := 1.0) -> Dictionary:
-	var floors: int = info.floors
+		step: Material, window_mat: Material, windows: Array, walls: Array, solid: Array, made: Dictionary, corner: Vector2i, home: bool, pane_scale := 1.0, form := {}) -> Dictionary:
+	var tall: bool = Tower.takes(info, form) and not made.is_empty() # #1369: só o térreo por peça; do primeiro andar para cima, uma caixa só
+	var floors: int = 1 if tall else int(info.floors)
 	var found := {"door_at": Vector3.INF, "door_out": Vector3(0, 0, 1)}
-	var wall_top: float = made.get("wall_top", height) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
+	var wall_top: float = Grid.floor_height() if tall else float(made.get("wall_top", height)) # #540: a parede desenhada vai até o beiral; a colisão segue a altura do motor
 	var finish: String = made.get("finish", "plain") if home else "plain"
 	var beam: Material = _shared_flat(Forms.TIMBER, Detail.PLANKS) if finish == "timber" else trim
 	var shutter: Material = _shared_flat(Forms.shutter_color(int(info.id)), Detail.BOARDS) if finish in ["planks", "plaster"] else null
@@ -1230,6 +1242,11 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 			_box(root, Vector3(size.x + 0.03, 0.1, size.z + 0.03), center + Vector3(0, wall_top - 0.05, 0), beam, ends | ABOVE, "Trim")
 		var on_gable: bool = not made.is_empty() and (outward.x != 0) == bool(made.axis_x)
 		var v := 0.0 if made.is_empty() else (center.z - corner.y - float(made.span) / 2.0 if made.axis_x else float(made.span) / 2.0 - (center.x - corner.x))
+		if tall and Urban.sells(form) and not shared: # #1369: a vitrine corrida no térreo
+			var glass := _box(root, along * (size.x + size.z - thickness - 0.1) + Vector3(0, Grid.floor_height() * 0.56, 0) + face.abs() * 0.04,
+				center + Vector3(0, Grid.floor_height() * 0.38, 0) + face * (thickness / 2.0 + 0.005), Urban.vitrine())
+			glass.name = "ShopWindow"
+			continue
 		for level in range(maxi(free_level, 0), floors):
 			var pane := Grid.units(Grid.window_meters * pane_scale) # ADR-0052: janela e peitoril em metros do motor; #218: a técnica a aumenta
 			var lintel_y := level * Grid.floor_height() + Grid.units(Grid.window_sill_meters) + pane
@@ -1286,6 +1303,10 @@ func _edge_walls(root: Node3D, info: Dictionary, cells: Dictionary, height: floa
 		_box(root, Vector3(door_w if outward.x == 0 else 0.1, door_h, door_w if outward.y == 0 else 0.1), middle + Vector3(0, door_h / 2.0, 0) + face * (depth / 2.0), door).name = "Door"
 		_box(root, Vector3(0.9 if outward.x == 0 else 0.3, 0.06, 0.9 if outward.y == 0 else 0.3), Grid.flat(cell, 0.03) + face * 0.78, step)
 		_lamp_post(root, LampPosts.spot(cell, face, cells)) # #636: encostado na fachada, fora da porta e da calçada
+	if tall:
+		var plot := Vector2i(made.along, made.span) if made.axis_x else Vector2i(made.span, made.along)
+		Tower.raise(root, info, form, corner, plot, height, found.door_out)
+		Urban.hang(self, root, form, corner, plot, found.door_at, found.door_out)
 	return found
 
 

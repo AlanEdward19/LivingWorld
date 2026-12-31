@@ -342,6 +342,7 @@ func _apply() -> void:
 		environment.adjustment_contrast = graded.contrast
 	if window_material != null:
 		window_material.emission_energy_multiplier = (1.0 - light) * 1.3
+		preload("res://Scenes/render/tower_front.gd").night((1.0 - light) * 1.3) # #1369
 	if lamp_material != null:
 		lamp_material.emission_energy_multiplier = (1.0 - light) * 3.0
 	if lamp_glow != null:

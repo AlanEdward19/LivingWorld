@@ -145,7 +145,8 @@ public class HeroPacksTests
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
         Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        Assert.InRange(card.InitialPopulation, 60, 80);
+        bool big = period == "campina-do-poente"; // #1369: este mundo tem duas cidades, a da roça e a grande
+        Assert.InRange(card.InitialPopulation, 60, big ? 125 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -155,7 +156,7 @@ public class HeroPacksTests
         Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(4, staffed.Count);
+        Assert.Equal(big ? 10 : 4, staffed.Count);
         Assert.All(staffed, w => Assert.NotNull(w.Building));
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos

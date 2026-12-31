@@ -181,7 +181,7 @@ func _scope_query() -> String:
 
 
 static func _query_of(kind: String, id: String) -> String:
-	return "scope=%s&refId=%s&mode=Spectator" % [kind, id.uri_encode()]
+	return "scope=%s&refId=%s&mode=Spectator%s" % [kind, id.uri_encode(), "&map=rows" if kind == "World" else ""] # #1369: o chão em linhas, não célula a célula
 
 
 func _set_state(new_state: String, retry_in: float = 0.0) -> void:

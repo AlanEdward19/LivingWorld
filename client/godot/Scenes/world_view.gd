@@ -115,8 +115,10 @@ func build_next() -> bool:
 			ground = GroundRenderer.new()
 			ground.name = "GroundRenderer"
 			ground.under_water = terrain.under_water
+			add_child(preload("res://Scenes/render/bridges.gd").new()) # #1369
 			terrain.attached.connect(_on_terrain)
 			add_child(ground)
+			ground.add_child(preload("res://Scenes/render/avenue_layer.gd").new()) # #1369: asfalto, faixa, calçada, placa e semáforo
 		1:
 			building_labels = BuildingLabels.new()
 			building_labels.name = "BuildingLabels"

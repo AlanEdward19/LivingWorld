@@ -1,6 +1,7 @@
 extends RefCounted
 ## Estado local do cliente: espelho do que o servidor projeta, reconstruível por snapshot + replay.
 ## Nenhuma regra de simulação aqui; só aplicar snapshot/deltas e avisar a cena.
+const MapRows := preload("res://Store/map_rows.gd")
 const LateFree := preload("res://Contract/late_free.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 
@@ -226,12 +227,14 @@ func _load_world(payload: Dictionary) -> void:
 	var layer = payload.get("layers", {}).get("Terrain")
 	var fresh_terrain: Dictionary = terrain
 	if layer != null and layer.get("isModeled", false):
-		fresh_terrain = {}
+		fresh_terrain = MapRows.cells(layer.rows) if layer.get("rows") is Array else {}
 		for entry in layer.payload:
 			fresh_terrain[cell_of(entry.key)] = int(entry.value.id)
 	var river_layer = payload.get("layers", {}).get("Rivers")
 	var fresh_rivers := {}
 	if river_layer != null and river_layer.get("isModeled", false):
+		if river_layer.get("rows") is Array:
+			fresh_rivers = MapRows.wet(river_layer.rows)
 		for entry in river_layer.payload:
 			fresh_rivers[cell_of(entry)] = true
 	if fresh_terrain != terrain or fresh_rivers != rivers:

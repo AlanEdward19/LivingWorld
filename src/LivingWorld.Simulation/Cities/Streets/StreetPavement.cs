@@ -12,11 +12,8 @@ public static class StreetPavement
 {
     public static void Seed(WorldState world)
     {
-        if (!world.StreetsOn || world.StreetRules.Pavement is not { } seed) return;
+        if (!world.StreetsOn || world.StreetRules.Pavement is null && world.Map.Settlements.All(s => s.Pavement is null)) return;
         var ground = world.Ground!;
-        var street = SurfaceOf(seed.Street);
-        var sidewalk = seed.Sidewalk is null ? GroundSurface.None : SurfaceOf(seed.Sidewalk);
-        if (street == GroundSurface.None) return;
 
         var occupied = new HashSet<CellCoord>();
         foreach (var building in world.Buildings)
@@ -39,6 +36,10 @@ public static class StreetPavement
 
         foreach (var city in world.ActiveCities().OrderBy(c => c.Id.Value))
         {
+            if ((world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location)?.Pavement ?? world.StreetRules.Pavement) is not { } seed) continue; // #1369
+            var street = SurfaceOf(seed.Street);
+            var sidewalk = seed.Sidewalk is null ? GroundSurface.None : SurfaceOf(seed.Sidewalk);
+            if (street == GroundSurface.None) continue;
             var network = CityStreets.Of(world, city);
             var streetCells = new HashSet<CellCoord>(network.Cells);
             foreach (var cell in network.Cells) Pave(cell, street);
@@ -67,10 +68,24 @@ public static class StreetPavement
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
 
+    /// <summary>#1369: a rua desta cidade é asfaltada (<c>Pavement.Street</c> = <c>Asphalt</c>): gasta e se conserta como a de pedra, e se desenha com faixa e calçada.</summary>
+    public static bool IsAsphalt(WorldState world, City city) =>
+        world.Map.Settlements.FirstOrDefault(s => s.Cell == city.Location)?.Pavement is { } own ? Asphalt(own.Street)
+        : world.StreetRules.Pavement is { } all && Asphalt(all.Street);
+
+    public static bool AnyAsphalt(WorldState world) =>
+        world.StreetRules.Pavement is { } all && Asphalt(all.Street) || world.Map.Settlements.Any(s => s.Pavement is { } own && Asphalt(own.Street));
+
+    /// <summary>As células das ruas desenhadas com asfalto: a estrada continua estrada no trecho mais perto da vila de terra.</summary>
+    public static IReadOnlySet<CellCoord> DrawnLanes(WorldState world) =>
+        world.Map.Settlements.Where(s => s.Pavement is { } own && Asphalt(own.Street)).SelectMany(s => s.Streets).ToHashSet();
+
+    private static bool Asphalt(string name) => name.Trim().ToLowerInvariant() is "asphalt" or "asfalto";
+
     private static GroundSurface SurfaceOf(string name) => name.Trim().ToLowerInvariant() switch
     {
         "gravel" or "cascalho" => GroundSurface.Gravel,
-        "stone" or "pedra" => GroundSurface.Stone,
+        "stone" or "pedra" or "asphalt" or "asfalto" => GroundSurface.Stone,
         _ => GroundSurface.None,
     };
 }

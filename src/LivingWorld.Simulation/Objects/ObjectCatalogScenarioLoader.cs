@@ -295,7 +295,7 @@ public static class ObjectCatalogScenarioLoader
                     return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}.floors: inteiro inválido");
                 var shape = new BuildingShape(width, depth, floors);
                 if (!shape.IsValid)
-                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxFloors}]");
+                    return Result<RoomCatalog?>.Fail($"Rooms.shapes.{key}: width e depth em [3,{BuildingShape.MaxSide}] e floors em [1,{BuildingShape.MaxDeclaredFloors}]");
                 shapes[key] = shape;
             }
         }

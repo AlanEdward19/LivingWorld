@@ -622,7 +622,7 @@ func interior_snapshot(building_id: int) -> Dictionary:
 
 ## Retrato do mundo pela rota sem estado (só leitura): a camada `Roads` é relida daqui sem recarregar a cena (AD-177).
 func world_snapshot() -> Dictionary:
-	return await _fetch("/visual/subscribe?scope=World&mode=Spectator", "world-subscribe")
+	return await _fetch("/visual/subscribe?scope=World&mode=Spectator&map=rows", "world-subscribe")
 
 
 func city_snapshot(city_id: String) -> Dictionary:

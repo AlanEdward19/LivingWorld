@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>Lê <c>Presentation.effects</c> e <c>Presentation.forms</c> do cenário (com ou sem pacote). Os outros campos do bloco são do menu
 /// (<c>Name</c>, <c>Era</c>, <c>Wardrobe</c>…) e não passam por aqui. Sem os dois, nulo: o mundo fica idêntico ao de antes.
 /// Campo desconhecido ou fora da faixa é recusado com o caminho dele. Faixas e padrões são os do interpretador do cliente (#692): o que passa aqui é desenhado como escrito.</summary>
-public static class PresentationLoader
+public static partial class PresentationLoader
 {
     public const string Block = "Presentation";
     public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3, MaxRuns = 100;
@@ -29,7 +29,7 @@ public static class PresentationLoader
     {
         if (root[Block] is null) return Result<WorldPresentation?>.Ok(null);
         if (root[Block] is not JsonObject block) return Result<WorldPresentation?>.Fail($"{Block}: precisa ser um objeto");
-        if (block["effects"] is null && block["forms"] is null && block["runs"] is null) return Result<WorldPresentation?>.Ok(null);
+        if (block["effects"] is null && block["forms"] is null && block["runs"] is null && block["films"] is null) return Result<WorldPresentation?>.Ok(null);
         try
         {
             var effects = List(block["effects"], $"{Block}.effects", MaxEffects, Effect);
@@ -41,7 +41,9 @@ public static class PresentationLoader
             for (int i = 0; i < forms.Count; i++)
                 if (forms[i].AuraId is { } aura && effects.All(e => e.Id != aura || e.Kind != "aura"))
                     throw new Invalid($"{Block}.forms[{i}].auraId: '{aura}' não é um efeito de tipo aura em {Block}.effects");
-            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) == 0 ? null : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null));
+            var films = Films(block["films"], effects);
+            return Result<WorldPresentation?>.Ok(effects.Count + forms.Count + (runs?.Count ?? 0) + (films?.Count ?? 0) == 0 ? null
+                : new WorldPresentation(effects, forms, runs is { Count: > 0 } ? runs : null, films));
         }
         catch (Invalid e)
         {

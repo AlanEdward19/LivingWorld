@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using LivingWorld.Api.Visual.Layers;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
@@ -23,13 +24,13 @@ public static class RealtimeEndpoints
     {
         app.UseWebSockets();
 
-        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
+        app.MapGet("/visual/subscribe", (VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, string? map, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
             IOptions<JsonOptions> json) =>
         {
             var visualScope = new VisualScope(scope, refId ?? "");
             if (!gateway.Authorize(visualScope, mode).IsSuccess) return Results.StatusCode(StatusCodes.Status403Forbidden);
 
-            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId, map);
             // #237: escopo que não resolve (cidade/prédio inexistente ou refId inválido) não é um snapshot: 404, nunca payload nulo
             if (projected.Payload is null) return Results.NotFound();
             // #548: o mesmo JSON de Results.Ok, mas inteiro com Content-Length. Escrito aos poucos ele saía em pedaços de ~4 KB
@@ -47,7 +48,7 @@ public static class RealtimeEndpoints
             return result.IsSuccess ? Results.Json(result.Value, VisualWire.For(result.Value)) : Results.StatusCode(StatusCodes.Status403Forbidden);
         });
 
-        app.MapGet("/visual/sse", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+        app.MapGet("/visual/sse", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, string? map, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
             var visualScope = new VisualScope(scope, refId ?? "");
             if (!gateway.Authorize(visualScope, mode).IsSuccess)
@@ -56,7 +57,7 @@ public static class RealtimeEndpoints
                 return;
             }
 
-            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId, map);
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot
@@ -82,7 +83,7 @@ public static class RealtimeEndpoints
         // MapGet (não Map genérico) — o handshake de WebSocket é uma requisição GET
         // com header Upgrade; MapGet é o verbo correto E o único que o gerador de OpenAPI
         // consegue documentar (Map genérico fica sem verbo, invisível pro doc).
-        app.MapGet("/visual/ws", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
+        app.MapGet("/visual/ws", async (HttpContext http, VisualScopeKind scope, string? refId, ViewerMode mode, long? playerNpcId, string? map, RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library, LivingWorld.Api.Visual.Observable.PresentationNameResolver names) =>
         {
             var visualScope = new VisualScope(scope, refId ?? "");
             if (!gateway.Authorize(visualScope, mode).IsSuccess)
@@ -97,7 +98,7 @@ public static class RealtimeEndpoints
                 return;
             }
 
-            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId);
+            var projected = Projected(gateway, host, library, names, visualScope, mode, playerNpcId, map);
             if (projected.Payload is null)
             {
                 http.Response.StatusCode = StatusCodes.Status404NotFound; // #237: escopo que não resolve não é snapshot
@@ -126,12 +127,13 @@ public static class RealtimeEndpoints
     /// <summary>#921: a leitura do escopo com o mundo parado (a mesma trava do laço de tick, como <c>/entities</c>): a projeção liga e lê índices que o motor mantém, e ver a
     /// tela não pode mudar o mundo. O cursor é tirado sob a mesma trava, então ele e a cena são do mesmo instante. Só para quem já foi autorizado.</summary>
     private static VisualSnapshotEnvelope<object?> Projected(RealtimeGateway gateway, WorldHost host, SavedWorldLibrary library,
-        LivingWorld.Api.Visual.Observable.PresentationNameResolver names, VisualScope scope, ViewerMode mode, long? playerNpcId)
+        LivingWorld.Api.Visual.Observable.PresentationNameResolver names, VisualScope scope, ViewerMode mode, long? playerNpcId, string? map)
     {
         lock (library.Gate)
         {
             var world = host.Current;
-            return WithProjectedPayload(gateway.Snapshot(scope, mode).Value!, world, playerNpcId, names.For(world));
+            var projected = WithProjectedPayload(gateway.Snapshot(scope, mode).Value!, world, playerNpcId, names.For(world));
+            return map == MapRows.Asked && projected.Payload is GlobalSnapshot whole ? projected with { Payload = whole with { Layers = MapRows.Of(world.Map, whole.Layers) } } : projected;
         }
     }
 
