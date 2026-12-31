@@ -1,0 +1,98 @@
+extends "res://tests/test_base.gd"
+## #1443: a 1ª pessoa de quem cai: desce com suavidade, para acima do chão e fora da parede, o horizonte quase não pende, olha-se em volta num limite e
+## de pé a vista volta à altura de sempre, para onde se olhava.
+
+const Fall := preload("res://Scenes/dev/fall_scene.gd")
+const CameraRig := preload("res://Scenes/camera_rig.gd")
+const Fallen := preload("res://Scenes/camera_fallen.gd")
+const Grid := preload("res://Scenes/grid.gd")
+
+const STEP_M := 0.09 ## o olho não anda mais que isto num quadro além do que o corpo andou
+const ROLL_S := 40.0 ## graus por segundo que o horizonte gira
+const FALLS := {"tropeço": [{"how": "fall"}, 3.0], "supervelocidade": [{"how": "fall"}, 12.0], "desmaio": [{"how": "fall", "out": true, "down": 6000.0}, 1.0],
+	"golpe": [{}, 6.0], "queda de altura": [{"height": 3.0}, 3.0], "contra o muro": [{"wall_at": 1.6}, 6.0]}
+
+
+func _rig(actor, walls: Array[AABB]) -> CameraRig:
+	var rig := CameraRig.new()
+	tree.root.add_child(rig)
+	rig.blockers = func() -> Array: return walls.map(func(b: AABB) -> Array: return [1, b, b, []])
+	rig.set_mode(rig.THIRD)
+	rig.follow(actor)
+	rig.set_mode(rig.FIRST)
+	rig.set_process(false)
+	return rig
+
+
+func test_the_eye_goes_down_and_back_up_without_a_jolt() -> void:
+	for tall in [175, 120]:
+		for name: String in FALLS:
+			var opts: Dictionary = FALLS[name][0]
+			var scene := Fall.new()
+			scene.build(tree)
+			var actor := scene.add(1, Vector2(4.5, 4.5), tall, {}, 0.7)
+			if opts.has("wall_at"):
+				scene.walls = [AABB(Vector3((4.5 + 1.6 + 0.3) * Grid.CELL, 0, 0), Vector3(2, 3, 20))]
+			var rig := _rig(actor, scene.walls)
+			for i in 30:
+				scene.frame()
+				rig._process(1.0 / 60.0)
+			var stood: float = rig._last_xf.origin.y
+			var yaw := rig.yaw
+			var path := scene.hit(1, Vector2(1, 0), FALLS[name][1], opts)
+			var eye: Vector3 = rig._last_xf.origin - rig.view_target
+			var roll := 0.0
+			var jolt := 0.0
+			var spin := 0.0
+			var least := INF
+			var most_roll := 0.0
+			var inside := 0
+			while scene.clock < path.up + 2500.0:
+				scene.frame()
+				rig._process(1.0 / 60.0)
+				var at: Vector3 = rig._last_xf.origin
+				jolt = maxf(jolt, eye.distance_to(at - rig.view_target))
+				eye = at - rig.view_target
+				var now := rad_to_deg(rig._last_xf.basis.get_euler().z)
+				spin = maxf(spin, absf(now - roll) * 60.0)
+				roll = now
+				most_roll = maxf(most_roll, absf(now))
+				least = minf(least, at.y)
+				for box: AABB in scene.walls:
+					inside += 1 if box.has_point(at) else 0
+			var what := "%s, %d cm" % [name, tall]
+			print("  %s: olho até %.2f m do chão, %.3f m por quadro, horizonte %.1f graus a %.0f graus/s" % [what, least / Grid.units(1.0), jolt / Grid.units(1.0), most_roll, spin])
+			check(least < stood * 0.6, "%s: o olho desce (%.2f de %.2f)" % [what, least, stood])
+			check(least >= Grid.units(Fallen.FLOOR_M) - 0.001, "%s: nunca no chão (%.3f)" % [what, least])
+			check(jolt < Grid.units(STEP_M), "%s: sem tranco (%.3f m num quadro)" % [what, jolt / Grid.units(1.0)])
+			check(spin < ROLL_S and most_roll < 8.0, "%s: horizonte %.1f graus, %.0f graus/s" % [what, most_roll, spin])
+			eq(inside, 0, what + ": fora da parede")
+			check(absf(rig._last_xf.origin.y - stood) < 0.01 and rig.yaw == yaw, "%s: de pé, a vista de antes (%.3f de %.3f)" % [what, rig._last_xf.origin.y, stood])
+			rig.free()
+			scene.free_all()
+
+
+func test_from_the_ground_the_mouse_looks_around_within_a_limit() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+	var rig := _rig(actor, [])
+	var yaw := rig.yaw
+	var path := scene.hit(1, Vector2(1, 0), 3.0, {"how": "fall"})
+	while scene.clock < path.up - 2000.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+	rig.look(Vector2(-100, 0))
+	check(rig.yaw != yaw, "o mouse vale no chão")
+	for i in 60:
+		rig.look(Vector2(-200, -200))
+	check(absf(absf(wrapf(rig.yaw - yaw, -PI, PI)) - Fallen.YAW_MOST) < 0.01, "até o limite do lado (%.0f graus)" % rad_to_deg(wrapf(rig.yaw - yaw, -PI, PI)))
+	check(rig.pitch <= Fallen.PITCH_HIGH + 0.001, "e para cima")
+	while scene.clock < path.up + 1500.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+	for i in 10:
+		rig.look(Vector2(-200, 0))
+	check(absf(wrapf(rig.yaw - yaw, -PI, PI)) > Fallen.YAW_MOST or not rig._fallen.down, "de pé, sem limite")
+	rig.free()
+	scene.free_all()

@@ -17,6 +17,7 @@ const InteriorCamera := preload("res://Scenes/interior_camera.gd")
 const ZoomFeel := preload("res://Scenes/zoom_feel.gd") ## #1376: o passo do zoom, igual ao do espaço
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: sensibilidade, inversão e teclas das Opções
 const HoldKey := preload("res://Scenes/hold_key.gd")
+const Fallen := preload("res://Scenes/camera_fallen.gd") ## #1443: a vista de quem está caído
 
 const ISO_PITCH := deg_to_rad(-35.264)
 const ISO := "iso"
@@ -267,7 +268,7 @@ func _apply() -> void:
 	else:
 		_pivot.position = Vector3(0, eye_height(), -eye_front())
 		camera.position = eye_push
-		camera.rotation = Vector3.ZERO
+		camera.rotation = Vector3(0, 0, _fallen.roll)
 	if Grid.hilly(): # #308: a câmera do jogador nunca entra na encosta atrás dele
 		var at := _world_xf().origin
 		position.y += maxf(0.0, Grid.lift_at(at.x, at.z) + Grid.units(HILL_CLEAR_M) - at.y)
@@ -687,6 +688,7 @@ func set_mode(value: String) -> void:
 			target = following.position # devagar até ele): senão a mola que segue o corpo voava dezenas de metros na altura da cabeça, por dentro dos prédios
 		_snap_view()
 		eye_push = Vector3.ZERO
+		_fallen.clear()
 		if mode == THIRD:
 			arm = third_distance()
 			lift = 0.0
@@ -700,6 +702,7 @@ func set_mode(value: String) -> void:
 	mode_changed.emit(mode)
 
 
+var _fallen := Fallen.new() ## #1443
 var eye_push := Vector3.ZERO ## AD-197s: na 1ª pessoa, o quanto o olho recua para não encostar na parede (espaço do pivô)
 var cursor_captured := false ## AD-197k: preso ao entrar no modo jogador (o mouse olha sem botão); Z solta e prende de novo
 
@@ -733,6 +736,10 @@ func look(relative: Vector2) -> void:
 		_indoor_pitch = clampf(_indoor_pitch - relative.y * LOOK_SPEED, InteriorCamera.PITCH_MIN, InteriorCamera.PITCH_MAX)
 		return
 	pitch = clampf(pitch - relative.y * LOOK_SPEED, pitch_floor(), MAX_PITCH)
+	if mode == FIRST and _fallen.down: # #1443: do chão se olha em volta, num limite
+		var held := _fallen.hold(yaw, pitch)
+		yaw = held.x
+		pitch = held.y
 
 
 ## #453: o giro do braço para o lado aberto agora (radianos; 0 fora de casa e fora da 3ª pessoa).
@@ -988,6 +995,12 @@ func _settle(delta: float = 0.0) -> void:
 		var eye := view_target + Basis(Vector3.UP, view_yaw) * Vector3(0, eye_height(), -eye_front())
 		var boxes: Array = _boxes
 		var pushed := clear_of_walls(push_out(eye, boxes), view_target + Vector3(0, eye_height(), 0), boxes) # #598: nem fora (prédio) nem dentro (painel da casa)
+		_fallen.step(following, target + (eye - view_target), view_yaw, delta)
+		if _fallen.offset != Vector3.ZERO:
+			var low := pushed + _fallen.offset
+			pushed = clear_of_walls(push_out(pushed.lerp(low, reach(pushed, low, boxes, eye_clear())), boxes), pushed, boxes)
+			if _fallen.down:
+				pushed.y = maxf(pushed.y, _fallen.lowest(following.loose, pushed))
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
 
