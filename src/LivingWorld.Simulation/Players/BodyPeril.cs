@@ -37,6 +37,7 @@ public static class BodyPeril
             else if (LivingWorld.Simulation.Fire.Fires.IsNear(world, npc)) (list ??= []).Add(new("fire", "Há fogo perto de você. Afaste-se ou ajude a apagar.", true));
         if (CareWatch.OfSun(world, world.CurrentDate.TotalMilliseconds) is > CareLevel.None and var sun) // #739: mata também dentro de casa
             (list ??= []).Add(sun == CareLevel.Early ? new("radiation", "O céu ainda se refaz da estrela que explodiu perto. O sol faz mal, com um risco pequeno de vida.", true) : new("radiation", "Perigo: uma estrela que explodiu perto tirou a proteção do céu. O sol pode matar, até de quem fica em casa, enquanto o céu não se refizer."));
+        if (Extraordinary.Realtime.PowerSickness.Feels(world, npc) is { } sick) (list ??= []).Add(new("sick", sick)); // #1323
         foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
             if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
@@ -115,6 +116,7 @@ public static class BodyPeril
         "fraqueza" => "morreu do que o enfraquecia",
         Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
         Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
+        Extraordinary.Realtime.PowerSickness.DeathCause => "morreu de uma doença que foi piorando",
         "impacto" => "morreu no impacto",
         "radiacao" => "morreu da radiação que veio do céu",
         "queda" => "morreu de uma queda",

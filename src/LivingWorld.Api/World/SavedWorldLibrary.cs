@@ -20,7 +20,8 @@ namespace LivingWorld.Api.World;
 public sealed record SavedWorldInfo(Guid WorldId, string Name, ulong Seed, long CreatedAt, long CurrentDate, long Population, DateTimeOffset LastSavedAtUtc,
     string? PeriodId = null, long? Year = null, string? Origin = null, DateTimeOffset? LastPlayedAtUtc = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedLine? Line = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedUniverse? Universe = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SavedUniverse? Universe = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<long>? Kept = null); // #1466: instantes que a poda não apaga
 
 /// <summary>#690 (ADR-0068): onde mora uma linha derivada: no arquivo do universo raiz (<paramref name="FileId"/>), no ramo
 /// <paramref name="Branch"/>, saída de <paramref name="ParentId"/> no instante gravado em <paramref name="DivergeTick"/>.</summary>
@@ -321,7 +322,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         return new SavedWorldInfo(id, world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
                 world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), now,
                 world.PeriodId, world.CurrentDate.Year,
-                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now, previous?.Line, previous?.Universe);
+                origin ?? previous?.Origin ?? (world.Seed == BootstrapSeed ? AutomaticOrigin : PlayerOrigin), now, previous?.Line, previous?.Universe, previous?.Kept);
     }
 
     /// <summary>#225: nome de um mundo que nasceu sem nome (o inicial da API, um criado por fora do jogo): a primeira cidade e o dia
@@ -472,7 +473,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         }
         var repository = new SqliteWorldRepository(context, resetOnTickZero: false);
         var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
-        found = new(connection, context, repository, null!, cold, new BranchLine(repository, BranchId.Root, cold: cold));
+        found = new(connection, context, repository, null!, cold, new BranchLine(repository, BranchId.Root, cold: cold) { Kept = known?.Kept ?? [] });
         found = found with { Runner = new PersistentWorldRunner(repository, BranchId.Root, 24, cold, found.Line) };
         _entries.Add(id, found);
         // a raiz precisa conhecer as filhas antes de gravar: é ela que guarda a base de quem divergiu no instante regravado
