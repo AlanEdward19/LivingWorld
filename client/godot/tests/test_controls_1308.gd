@@ -34,7 +34,7 @@ func _event(code: int, down := true, echo := false) -> InputEvent:
 
 ## Um evento pelo caminho do jogo: a moldura vê o aparelho, a janela aberta, o corpo, a câmera e por fim os atalhos.
 func _send(app: Node, event: InputEvent) -> void:
-	tree.root.push_input(event)
+	tree.root.push_input(event, true) # #1446: a posição de `_event` é a da vista; sem isto a escala da interface que outro teste deixou a desloca
 	await tree.process_frame
 
 
