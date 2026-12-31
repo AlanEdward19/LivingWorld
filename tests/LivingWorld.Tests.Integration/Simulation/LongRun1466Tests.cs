@@ -211,6 +211,50 @@ public class LongRun1466Tests : IClassFixture<LivingWorldApiFactory>
         finally { for (int i = 0; i < 2; i++) players.Logout(bench.World, $"p{i}"); }
     }
 
+    /// <summary>O admin acelera, o corpo de quem joga entra em perigo (velocidade 0) e o mundo para: quem olha vê a última hora, e o disco a tem.</summary>
+    [Fact]
+    public void When_the_players_body_stops_the_world_what_was_missing_is_shown_and_saved()
+    {
+        var time = new ManualTimeProvider();
+        var bench = Start(time, SimulationHost.SkipRung, 14669);
+        var (players, library, gateway) = (bench.Of<PlayerService>(), bench.Of<SavedWorldLibrary>(), bench.Of<RealtimeGateway>());
+        Assert.True(players.Incarnate(bench.World, bench.World.Npcs.First(n => n.IsAlive && n.ControllerId is null).Id, "p", PossessionMode.Full).IsSuccess);
+        var (reader, leave) = gateway.SubscribeChannel(new VisualScope(VisualScopeKind.World, ""));
+        try
+        {
+            bench.Host.SetAccelerated(true, Month);
+            for (int i = 0; i < 7; i++) // para entre dois envios e longe da gravação
+            {
+                time.Advance(TimeSpan.FromMilliseconds(10));
+                bench.Loop.RunLongSlice();
+            }
+            library.FinishDailySave(wait: true);
+            long at = bench.World.CurrentDate.TotalHours;
+            long OnDisk() => library.List().Single(w => w.WorldId == library.CurrentId).CurrentDate;
+            Assert.NotEqual(at, OnDisk()); // senão o teste não prova nada
+            while (reader.TryRead(out _)) { }
+
+            bench.Host.SetPlayerSpeed(0);
+            for (int i = 0; i < 3; i++)
+            {
+                time.Advance(TimeSpan.FromMilliseconds(10));
+                if (bench.Loop.RunLongSlice() is null) bench.Loop.RunOneCycle();
+            }
+            library.FinishDailySave(wait: true);
+
+            Assert.Equal(at, bench.World.CurrentDate.TotalHours);
+            Assert.True(reader.TryRead(out _), "ninguém viu onde o mundo parou");
+            Assert.Equal(at, OnDisk());
+            Assert.True(bench.Loop.AchievedHoursPerSecond == 0, "a régua segue dizendo a velocidade de antes");
+        }
+        finally
+        {
+            leave();
+            bench.Host.ResetRhythmOverrides();
+            players.Logout(bench.World, "p");
+        }
+    }
+
     /// <summary>O laço de verdade no máximo, sem descanso pedido: cada pedido entra na folga entre duas fatias.</summary>
     [Fact]
     [Trait("Speed", "Slow")]

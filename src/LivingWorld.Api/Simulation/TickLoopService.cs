@@ -167,6 +167,15 @@ public sealed class TickLoopService(
         SaveLong(world);
     }
 
+    /// <summary>O mundo parou, seja pela pausa do admin, por uma janela aberta ou pela velocidade 0 de quem joga (o corpo em perigo).</summary>
+    private void Halt(WorldState world)
+    {
+        SettleLong(world);
+        _meter.Reset();
+    }
+
+    private bool ShowDue => _publishedAt is not { } shown || Clock.GetElapsedTime(shown).TotalMilliseconds >= 1000 / LongRun.UpdatesPerSecond;
+
     private void SaveLong(WorldState world)
     {
         _savedAt = Clock.GetTimestamp();
@@ -183,7 +192,7 @@ public sealed class TickLoopService(
         bool day = date.MillisecondOfHour == 0 && date.Hour == 0;
         bool save = day && (_savedAt is not { } saved || Clock.GetElapsedTime(saved).TotalSeconds >= LongRun.SaveEverySeconds
             || (world.Multiverse is not null && (date.Day == 0 || library.SavesEachDay?.Invoke() == true)));
-        if (save || _publishedAt is not { } shown || Clock.GetElapsedTime(shown).TotalMilliseconds >= 1000 / LongRun.UpdatesPerSecond)
+        if (save || ShowDue)
             PublishDeltas(world); // também antes de gravar, que leva os eventos embora
         if (!save) return;
         SaveLong(world);
@@ -195,8 +204,10 @@ public sealed class TickLoopService(
     {
         if (plan != _metered) _meter.Reset();
         _metered = plan;
-        _meter.Note(Clock.GetElapsedTime(0, Clock.GetTimestamp()).TotalMilliseconds, world.CurrentDate.TotalMilliseconds);
+        NoteSpeed(world);
     }
+
+    private void NoteSpeed(WorldState world) => _meter.Note(Clock.GetElapsedTime(0, Clock.GetTimestamp()).TotalMilliseconds, world.CurrentDate.TotalMilliseconds);
 
     /// <summary>Um ciclo do loop: avança exatamente um tick se não pausado, depois publica delta
     /// nos escopos com assinante. Não paga custo nenhum de projeção/publish se pausado ou se
@@ -215,8 +226,7 @@ public sealed class TickLoopService(
         });
         if (simulationHost.IsPaused)
         {
-            SettleLong(worldHost.Current);
-            _meter.Reset();
+            Halt(worldHost.Current);
             long seen = Clock.GetTimestamp();
             simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, Math.Max(MaxPausedStepMs, 2000 / simulationHost.TicksPerSecond)) : 0);
             _pausedSeen = seen;
@@ -228,13 +238,27 @@ public sealed class TickLoopService(
         playerGateway.ReleaseDeadSessions();
 
         // #690: alguém atravessa ou vive outro universo sob demanda: o mundo aberto espera, com a pausa e a velocidade como estavam
-        if (library.Waits?.Invoke() == true) return;
+        if (library.Waits?.Invoke() == true)
+        {
+            // #1466: quem olha vê onde o mundo parou; a gravação fica para o fim da travessia, que tem as dela
+            if (_longBehind && ShowDue && worldHost.Current.CurrentDate.TotalHours != _publishedTick) PublishDeltas(worldHost.Current);
+            NoteSpeed(worldHost.Current);
+            return;
+        }
 
         // #240: popup aberto de quem joga sozinho: o mundo espera (sem tick, sem projeção); a pausa do admin acima tem precedência
-        if (playerGateway.PopupHolding) return;
+        if (playerGateway.PopupHolding)
+        {
+            Halt(worldHost.Current);
+            return;
+        }
 
         // #260: a pausa do jogador (velocidade 0, ele sozinho no mundo): sem tick; os comandos seguem aceitos para ele voltar a 1×
-        if (simulationHost.PlayerPaused(worldHost.Current)) return;
+        if (simulationHost.PlayerPaused(worldHost.Current))
+        {
+            Halt(worldHost.Current);
+            return;
+        }
 
         var world = worldHost.Current;
         // AD-197c: o ritmo do mundo escolhe o Δ (fino com jogador, uma hora sem ninguém ou acelerado); o fim do pulo de tempo e a troca

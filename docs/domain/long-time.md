@@ -26,11 +26,24 @@ Seção `LongRun` da configuração do servidor:
 | `SaveEverySeconds` | 10 | gravação, sempre numa virada de dia |
 
 - **Sem atraso acumulado**: o que não coube é esquecido (a dívida vai até duas fatias). A máquina lenta anda mais devagar.
-- **Pausar ou trocar de ritmo** mostra e grava o que faltava. Uma queda no meio perde no máximo o que se correu em `SaveEverySeconds`.
+- **Pausar, trocar de ritmo ou o corpo de quem joga parar o tempo** mostra e grava o que faltava. Uma queda no meio perde no máximo o que se correu em `SaveEverySeconds`.
 - **Multiverso**: grava em toda virada de mês (os instantes a que se volta) e todo dia se há outro universo no registro, que aprende na
   gravação (`SavedWorldLibrary.SavesEachDay`).
 - As consultas que percorriam o mundo sem trava (`/npcs`, comércio, tesouro, tecnologias, cérebro) agora esperam a fatia
   (`WithStillWorld`): no meio de um tick a lista mudava sob a leitura.
+
+## A tela não pisca (`day_cycle.steady`)
+Clarão de tela inteira a mais de 3 por segundo é risco para quem tem epilepsia fotossensível, e a 1 dia/s já há um por segundo. Nos ritmos
+longos, e acima de meio dia de mundo por segundo em qualquer ritmo, a luz anda até as 10 h e fica; na volta anda até a hora do relógio.
+- O tempo se vê na data, na estação, na neve do chão e na folhagem, que mudam no máximo a cada 2 s (`Store/time_lapse.gd`).
+- O que é de um dia só não se desenha: chuva, raio, vento, lama, geada, janela acesa, som da noite e da chuva. O dado do motor não se perde.
+- `test_time_lapse_1466` conta os ciclos de luz em 14 velocidades, de tempo real a mais de 1 ano/s: nunca mais de 1 por segundo.
+
+O pulo comum (8 h/s, um dia a cada 3 s) segue com o dia e a noite.
+
+## O mesmo mundo
+Provado por hash: 45 dias (`LongRun1466Tests`, na CI) e 2 anos da vila do menu (`LongPaceTwoYears1466Tests`, na suíte longa), no «Máximo» com
+gente olhando e no pulo de um tick por ciclo.
 
 ## Medida (`scripts/long-span.sh`; seed 7, 4 núcleos, contêiner na nuvem)
 Com a API no ar e o disco (`--api`). «Antes» é o laço antigo sem o teto de 8 horas por segundo; na tela, o pulo dava 0,3 dia/s.

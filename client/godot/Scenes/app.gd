@@ -459,7 +459,10 @@ func _on_clock_status(status: Dictionary) -> void:
 	world_ms = float(status.get("atMs", world_ms)) if status.get("atMs") != null else world_ms
 	api.set_tick(int(float(status.get("atMs", 0)) / 60000.0)) # #222: o cache da ficha vence por minuto do mundo (em tempo real a hora leva 1 h)
 	incursion_sky.heard(status.get("incursion") == true) # #912
-	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status))
+	day_cycle.sync(WorldTime.hours_f(status.get("atMs")), hours_per_second(status), clock_paused(status), {},
+		status.get("speed") != null and preload("res://Scenes/time_ruler.gd").is_long(int(status.speed)))
+	store.lapse.set_on(store, day_cycle.steady) # #1466
+	world_view.set_steady(day_cycle.steady)
 	brain_panel.on_world_tick(WorldTime.hours_of(status, "atMs"))
 	player_hud.set_paused(bool(status.isPaused), admin_window.pause_banner(status) if status.get("pausedBy") != null else "") # #63: quem pausou, também no modo jogador
 	player_hud.set_world_rate(hours_per_second(status)) # #241: a barra da ação em andamento segue o ritmo (acelerado até acabar)
@@ -546,6 +549,10 @@ func _update_house_lights() -> void:
 	view.set_lamp_level(lamp_level(day_cycle.daylight(), occupied))
 	view.set_daylight(day_cycle.daylight()) # #306: o céu na janela de dentro é o da hora do motor
 	view.shine_windows(day_cycle.air) # #1320: o sol que entra pela janela
+	if day_cycle.steady: # #1466: com dias por segundo a tela ligada e a luz de cada cômodo piscariam
+		view.set_in_use(null)
+		view.set_lit([])
+		return
 	view.set_in_use(store.interior.get("inUse")) # #306: o vapor, a fumaça e a tela acesa só enquanto o motor diz que a peça está em uso
 	view.set_lit(store.interior.get("lights") if store.interior.get("lights") is Array else null) # #258: as luzes ligadas, como o motor diz
 
@@ -651,11 +658,11 @@ func _update_time_label(status: Dictionary = {}) -> void:
 	# #557: o ano também sai da data mostrada (a partir de 1, `calendar_text.gd`) e do mesmo relógio do dia e da hora: na virada do ano,
 	# no pulo, o `year` do status ficava para trás do "Mês 1 · Dia 1"
 	var day: String = ("Ano %d · Mês %d · Dia %d" % [date.year, date.month, date.day]) if date_known else "Que dia é hoje?"
-	time_label.text = "%s · %s · %s%s" % [day, day_cycle.clock_text(),
-		day_cycle.phase_name(), "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
+	var at := "" if day_cycle.steady else " · %s · %s" % [day_cycle.clock_text(), day_cycle.phase_name()] # #1466: no tempo corrido, só a data
+	time_label.text = "%s%s%s" % [day, at, "  ⏸" if clock_paused(s) else ""] # #533: a estação e a temperatura foram para o clima (o relógio tem largura fixa)
 	_show_weather()
 	if player_frame != null: # #222: a hora do modo jogador, curta (dia, hora, fase e tempo)
-		player_frame.set_clock("%s · %s · %s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", day_cycle.clock_text(), day_cycle.phase_name(),
+		player_frame.set_clock("%s%s%s%s" % ["Dia %d" % date.day if date_known else "Dia ?", at,
 			(" · " + weather) if weather != "" else "", player_suffix(s, player_frame.clock_state())])
 
 
