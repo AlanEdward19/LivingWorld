@@ -230,6 +230,7 @@ public static partial class PlayerInteractions
             (_, PossessorLore.CraftVerb) => ChooseCraft(world, ctx, npc, offer, resourceId),
             ("door", RingVerb) => RingDoor(world, ctx, npc, offer),
             ("door", _) => Walk(world, ctx, npc, offer.Verbs.Count == 1 ? offer : offer with { Verbs = [verb] }),
+            ("elevator", _) => Ride(world, npc, offer, resourceId),
             ("stairs", _) => Climb(world, npc, offer, verb == "up" ? 1 : -1),
             (_, "steal") => Steal(world, ctx, npc, offer, resourceId),
             ("object", _) => Use(world, ctx, npc, offer, lookup, verb),

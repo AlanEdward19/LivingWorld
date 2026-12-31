@@ -34,7 +34,10 @@ public static partial class PlayerInteractions
             var verbs = new List<string>();
             if (floor + 1 < floors) verbs.Add("up");
             if (floor > 0) verbs.Add("down");
-            if (verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
+            if (world.ObjectCatalog?.Rooms?.HasElevator(floors) == true) // #1369: a caixa da escada é o elevador: escolhe-se o andar
+                offers.Add(Offer("elevator", stair.Building.Id.Value, "", ["ride"], at,
+                    Enumerable.Range(0, floors).Where(level => level != floor).Select(level => new InteractionResource(level, 1, 0)).ToList()));
+            else if (verbs.Count > 0) offers.Add(Offer("stairs", stair.Building.Id.Value, "", verbs, at));
         }
         ObjectOffers(world, npc, at, inside, household, offers);
         if (floor > 0) return; // fonte, lavoura, espólio e casas alheias são do térreo
@@ -322,6 +325,14 @@ public static partial class PlayerInteractions
 
     /// <summary>Nem dono nem empregado da oficina (de quem é da casa não se furta).</summary>
     private static bool Outsider(Npc npc, Workplace shop) => shop.Owner != npc.Id && !shop.Employees.Contains(npc.Id);
+
+    /// <summary>#1369: o elevador: vai direto ao andar escolhido.</summary>
+    private static Result<InteractionResult> Ride(WorldState world, Npc npc, InteractionOffer offer, int? floor)
+    {
+        if (floor is not { } to || offer.Resources.All(r => r.ResourceId != to)) return Fail("resourceId: escolha um andar deste elevador");
+        var done = Climb(world, npc, offer, to - PlayerGround.FloorOf(npc));
+        return done.IsSuccess ? Done(offer, "ride", 0, 0) : done;
+    }
 
     /// <summary>Subir ou descer pela escada: o mesmo lugar no andar de cima ou de baixo, se ninguém está ali.</summary>
     private static Result<InteractionResult> Climb(WorldState world, Npc npc, InteractionOffer offer, int step)

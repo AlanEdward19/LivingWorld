@@ -91,11 +91,11 @@ internal static class BuildingRooms
 
             var cells = layout.FloorLayouts[level].Cells;
             var all = cells.Select(c => c.Cell).ToArray();
-            var plan = catalog?.PlanFor(building.BuildingTypeId, level) ?? [];
+            var (plan, like) = catalog?.PlanOf(building.BuildingTypeId, level, floors.Length) ?? ([], level);
             var start = FurniturePlanner.StartOf(cells.ToDictionary(c => c.Cell, c => c.Material), level);
             floors[level] = plan.Count < 1 || start is not { } entry
                 ? FloorRooms.Single(all)
-                : RoomPlanner.Plan(all, entry, plan, wall, seed ^ (level * 0x5BD1L));
+                : RoomPlanner.Plan(all, entry, plan, wall, seed ^ (like * 0x5BD1L));
         }
 
         return new CachedRooms(layout, floors);

@@ -47,6 +47,7 @@ public static class WorldPackMerger
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
             var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
             foreach (var drawn in Map) mapless.Remove(drawn);
+            WithoutDrawings(mapless, before);
             long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
             if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
@@ -97,6 +98,17 @@ public static class WorldPackMerger
     /// <summary>As conferências já feitas: a prévia do mapa repete a mesma a cada passo do menu, e pedidos ao mesmo tempo esperam uma só. A resposta é sempre a que a conta
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
+
+    /// <summary>#1369: a conferência campo a campo não relê o desenho dos móveis que já estavam no cenário (as partes de <c>shape</c>): fica só a primeira de cada um. O desenho inteiro já foi conferido
+    /// com o cenário, e o do móvel que o pacote traz fica como veio.</summary>
+    private static void WithoutDrawings(JsonObject scenario, JsonObject before)
+    {
+        if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
+        var ids = known.Select(o => o?["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
+        foreach (var item in objects)
+            if (item?["shape"] is JsonArray { Count: > 1 } shape && ids.Contains(item["id"]?.ToString()))
+                for (int i = shape.Count - 1; i > 0; i--) shape.RemoveAt(i);
+    }
 
     internal static string? Unread(WorldPack pack, Func<PackProbe.Budget, string?> check, JsonObject before, PackProbe.Budget budget, CancellationToken cancel)
     {

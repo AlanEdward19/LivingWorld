@@ -13,6 +13,7 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
+const LiftMenu := preload("res://Scenes/lift_menu.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
@@ -2672,7 +2673,7 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
+	"stairs": "Escada", "elevator": "Elevador", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
 	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "lift": "Levar nos braços", "putdown": "Pôr no chão", "letlift": "Deixar que leve você", "getdown": "Pedir para descer", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
@@ -2966,6 +2967,9 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
 			continue
+		if kind == LIFT_KIND: # #1369: um item só; os andares vão na lista ao lado
+			entries.append({"text": "Elevador ▸", "kind": kind, "id": int(offer.id), "verb": "lift_menu", "resource": -1, "floors": (offer.get("resources", []) as Array).map(func(item) -> int: return int(item.resourceId))})
+			continue
 		if kind == PASSAGE_KIND: # #1167: o objeto que atravessa: o destino se escolhe na régua
 			var held: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
 			entries.append({"text": "Concentrar-se em %s" % held, "kind": kind, "id": int(offer.id), "verb": "concentrate", "resource": -1, "name": held,
@@ -3002,6 +3006,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 
 const PASSAGE_KIND := "crossing"
 const RIFT_KIND := "rift"
+const LIFT_KIND := "elevator" ## #1369: o elevador (o motor: `PlayerInteractions.Ride`), um recurso por andar
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
@@ -3150,6 +3155,13 @@ func interact(entry: Dictionary) -> void:
 				frame.show_menu(errands)
 			else:
 				show_menu(errands)
+			return
+		"lift_menu": # #1369
+			var stops := LiftMenu.entries(entry, floor_level, int(entry.get("from", -1)))
+			if frame != null:
+				frame.show_menu(stops)
+			else:
+				show_menu(stops)
 			return
 		"market_menu":
 			var shopping := market_entries(entry, wallet)
