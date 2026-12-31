@@ -222,6 +222,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
             var runner = Runner;
             runner.SnapshotBehind(world, _sink);
             _dailySave = (runner, CardOf(world), world);
+            Saving?.Invoke(id, world);
         }
     }
 

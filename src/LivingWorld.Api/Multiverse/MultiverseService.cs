@@ -41,6 +41,7 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.Saving = (_, world) => _asSaved = (world, world.CurrentDate.TotalHours, TravelersOf(world));
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
@@ -92,6 +93,7 @@ public sealed partial class MultiverseService
         _store.Save(registry);
     }
 
+    private (WorldState World, long Tick, IReadOnlyList<SavedTraveler> Travelers)? _asSaved; // #985: quem de fora estava vivo no instante que se grava
     private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
     private bool _behindWorld; // um parado se grava fora do portão, e o registro já sabe do dia dele: ninguém o grava antes (KeepAside). Só com o portão
     private MultiverseRegistry? _gathered;
@@ -177,6 +179,8 @@ public sealed partial class MultiverseService
 
     private void Told(Guid id, WorldState world)
     {
+        var then = _asSaved is { } saved && ReferenceEquals(saved.World, world) && saved.Tick == _library.Info(id)?.CurrentDate ? saved.Travelers : TravelersOf(world);
+        _asSaved = null;
         if (_turn is { } turn && ReferenceEquals(turn.World, world))
         {
             _turn = null;
@@ -187,7 +191,7 @@ public sealed partial class MultiverseService
         if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
         registry.Incursions?.Saved(id, world.Multiverse!, _library.Info(id)!.CurrentDate * WorldMillis.PerHour, DayMs(world)); // o save do dia corre ao lado: o mundo pode já estar adiante dele
-        if (!Slicing) Mourn(registry, id, world); // quem sai desta linha já sabe quem ficou nela
+        if (!Slicing) Mourn(registry, id, then); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
 

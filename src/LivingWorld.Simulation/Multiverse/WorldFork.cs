@@ -18,7 +18,8 @@ public static class WorldFork
         ulong motherSeed = tree[nameof(WorldState.Seed)].Deserialize<ulong>();
         long divergeMs = tree[nameof(WorldState.CurrentDate)].Deserialize<WorldDate>(WorldSnapshot.SnapshotJsonOptions).TotalMilliseconds;
         ulong seed = UniverseSeed.Branch(motherSeed, divergeMs, intervention);
-        var lineage = UniverseLineage.ChildOf(parent.Lineage, motherSeed, divergeMs, intervention, seed);
+        var lineage = UniverseLineage.ChildOf(parent.Lineage, motherSeed, divergeMs, intervention, seed,
+            tree[nameof(WorldState.NextMemoryId)]?.GetValue<long>(), tree[nameof(WorldState.NextFactId)]?.GetValue<long>());
         tree[nameof(WorldState.Seed)] = JsonValue.Create(seed);
         tree[nameof(WorldState.BranchId)] = JsonSerializer.SerializeToNode(branch, WorldSnapshot.SnapshotJsonOptions);
         var child = new MultiverseState(parent.Rules, lineage, parent.Travelers.Select(Split).ToList(),

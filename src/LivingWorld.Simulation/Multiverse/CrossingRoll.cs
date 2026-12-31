@@ -36,7 +36,7 @@ public static class CrossingRoll
         long fromTick = WorldMillis.ToHourFloor(to);
         double weight = 0;
         foreach (var fact in world.Facts)
-            if (fact.Tick > fromTick) weight += fact.Significance * (recorded.Contains(fact.Id) ? 1 + rules.WrittenBonus : 1);
+            if (fact.Tick > fromTick && world.HistoryIndex.Reads(fact.Id)) weight += fact.Significance * (recorded.Contains(fact.Id) ? 1 + rules.WrittenBonus : 1);
         double difficulty = rules.BaseDifficulty + rules.PerDecade * decades + rules.FactWeight * Math.Sqrt(weight);
         return (int)Math.Min(rules.MaxDifficulty, Math.Round(difficulty));
     }
