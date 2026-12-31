@@ -1927,7 +1927,7 @@ var _mouse_back := false ## e, fechada a última, ele volta a olhar
 func sync_cursor() -> void:
 	if rig == null or modal == null:
 		return
-	var open: bool = modal.active or (player_hud != null and player_hud.orders_open()) or (mind != null and mind.is_open)
+	var open: bool = modal.active or (player_hud != null and (player_hud.orders_open() or player_hud.menu != null and player_hud.menu.visible)) or (mind != null and mind.is_open)
 	if open:
 		if rig.cursor_captured or not _mouse_loose: # a câmera entrou no corpo com a janela já aberta: o mouse é dela quando fechar
 			_mouse_back = rig.cursor_captured

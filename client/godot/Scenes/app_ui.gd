@@ -521,7 +521,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui.add_child(hint)
 	app.rig.mode_changed.connect(app._on_camera_mode)
-	app.rig.mode_changed.connect(func(_mode: String): app.sync_cursor())
+	app.rig.mode_changed.connect(app.sync_cursor.unbind(1))
 	app.rig.blockers = app.camera_blockers # AD-197p: braço de mola contra os prédios desenhados
 	var rig = app.rig
 	app.stage.eye_in_body = func() -> bool: return rig.mode == rig.FIRST and not rig.blending() # #598: na 1ª pessoa assentada a casa não esmaece nada
