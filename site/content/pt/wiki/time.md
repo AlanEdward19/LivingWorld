@@ -8,7 +8,7 @@ As linhas do tempo são opcionais. No último passo de **Novo mundo**, marque **
 
 ## Voltar
 
-1. Aperte **F6** para abrir a régua dos dias gravados. Os fatos marcantes aparecem nela.
+1. Aperte **Tab**, depois **Tempo** e **Linhas do tempo**, para abrir a régua dos dias gravados. Os fatos marcantes aparecem nela.
 2. Escolha um dia. A tela diz quem estava vivo, quanto a viagem custa e o risco.
 3. Confirme, e uma linha nova começa naquele dia.
 

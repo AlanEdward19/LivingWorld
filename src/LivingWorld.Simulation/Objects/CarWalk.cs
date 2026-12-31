@@ -8,9 +8,10 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#1417: o caminho a pé dá a volta nos carros parados, com a mesma pegada que barra o corpo do jogador (<see cref="ParkedCars"/>). As vagas são lugar fixo (<see cref="CarBays"/>) e quem anda não passa por elas
 /// nem com o carro fora: assim ninguém muda de rumo no meio da ida quando um carro sai ou chega, e a volta de cada rota é achada uma vez só. O carro largado fora de vaga entra na conta enquanto está ali. A volta é
-/// curta (uma ou duas células de lado) e a chegada não muda de hora. Mundo sem carro no dado não paga nada.</summary>
+/// curta (uma ou duas células de lado) e a chegada não muda de hora; se ela passa de um terço do caminho, a ida leva o tempo dela (<see cref="Longer"/>). Mundo sem carro no dado não paga nada.</summary>
 internal static class CarWalk
 {
+    private const double LongerFrom = 4.0 / 3; // a volta que passa de um terço do caminho leva o tempo dela
     private const int Widen = 8; // quantas vezes se alarga o trecho em que se procura a volta, se de perto não há
     private const int Margin = 5, Lead = 2; // células em volta do trecho em que se procura a volta, e quantas antes e depois do carro ela começa e acaba
 
@@ -31,8 +32,7 @@ internal static class CarWalk
             if (home.Edit is not { } edit) continue;
             if (edit.Trip is { Lost: true, Off: false } trip && trip.Route.Count > 0)
             {
-                var (end, before) = (trip.Route[^1], trip.Route[Math.Max(0, trip.Route.Count - 2)]);
-                Cover(end, end.X != before.X ? (1, 0) : (0, 1));
+                Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1));
             }
             else if (edit is { Trip: null, Car: { } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home));
         }
@@ -55,6 +55,14 @@ internal static class CarWalk
 
     internal static Parked Taken(WorldState world) => CarBays.Of(world) is { } lot ? new Parked(lot.Cells, StraysOf(world, lot).Cells) : default;
 
+    /// <summary>As mesmas células num conjunto, para uma busca de caminho; nulo sem carro no mundo.</summary>
+    internal static IReadOnlySet<CellCoord>? Cells(WorldState world)
+    {
+        if (CarBays.Of(world) is not { } lot) return null;
+        var strays = StraysOf(world, lot).Cells;
+        return strays.Count == 0 ? lot.Cells : new HashSet<CellCoord>([.. lot.Cells, .. strays]);
+    }
+
     /// <summary>A rota <paramref name="path"/> com a volta em cada carro parado; a mesma lista se nenhum está no caminho.</summary>
     internal static IReadOnlyList<CellCoord> Round(WorldState world, IReadOnlyList<CellCoord> path)
     {
@@ -65,6 +73,17 @@ internal static class CarWalk
         known = Go(world, lot, strays.Cells, path);
         walks.AddOrUpdate(path, known);
         return known;
+    }
+
+    /// <summary>Quantas vezes a ida demora mais pela volta nos carros: 1 até <see cref="LongerFrom"/>, e daí para cima a proporção dos dois caminhos. Conta só as vagas, que são lugar fixo: a hora da chegada
+    /// não muda no meio da ida porque um carro largado saiu do lugar.</summary>
+    internal static double Longer(WorldState world, IReadOnlyList<CellCoord> path)
+    {
+        if (path.Count < 3 || CarBays.Of(world) is not { } lot) return 1;
+        if (!lot.Walks.TryGetValue(path, out var walk)) lot.Walks.AddOrUpdate(path, walk = Go(world, lot, [], path));
+        if (ReferenceEquals(walk, path)) return 1;
+        double longer = StreetRoutes.Length(walk) / StreetRoutes.Length(path);
+        return longer > LongerFrom ? longer : 1;
     }
 
     private static IReadOnlyList<CellCoord> Go(WorldState world, CarBays.Lot lot, HashSet<CellCoord> strays, IReadOnlyList<CellCoord> path)

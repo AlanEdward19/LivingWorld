@@ -10,6 +10,12 @@ func after() -> void:
 	pass
 
 
+## #1308: as teclas de antes, como as tem quem apertou "Voltar às minhas teclas antigas". O executor desfaz no fim do teste.
+func old_keys() -> void:
+	var prefs := preload("res://Scenes/play_prefs.gd")
+	prefs.use(1.0, false, 1.0, prefs.with_old_keys({}))
+
+
 func check(condition: bool, message: String = "check falhou") -> void:
 	if not condition:
 		failures.append(message)

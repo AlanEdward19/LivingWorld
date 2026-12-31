@@ -116,7 +116,7 @@ internal readonly struct ParkedCars
         if (edit.Trip is not { } trip) return Driven(world, home) ? null : new(home, new CellCoord(edit.Car!.X, edit.Car.Y), HomeFreight.HeadingAt(home).X != 0);
         long now = world.CurrentDate.TotalMilliseconds;
         if (trip.Off || DailyCar.InPark(trip, now) || DailyCar.Spot(trip, now) is not null) return null;
-        return new(home, trip.Route[^1], trip.Route[^1].X != trip.Route[Math.Max(0, trip.Route.Count - 2)].X);
+        return new(home, trip.Route[^1], trip.EndHeading.X != 0);
     }
 
     /// <summary>As células dos carros largados; nulo sem nenhum. O que fecharia uma porta ou um pedaço de rua não barra ninguém.</summary>

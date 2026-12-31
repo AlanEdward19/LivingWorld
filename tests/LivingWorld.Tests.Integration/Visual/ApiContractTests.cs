@@ -72,6 +72,9 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(19, Cell, 1, 0, "5b7fa6", new(1, 0, 3_600_000, 375, true) { Route = [Cell, new(5, 4)] })
         { SizeM = [4.2, 1.8, 1.5], Style = new Dictionary<string, string> { ["glass"] = "34495c" } };
 
+        // #1432: a ida com os pontos exatos da rota (a guardada antes não os tem)
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual FittedCar = Car with { Id = 21, Trip = Car.Trip! with { Line = [new(9, 9), new(10, 9)] } };
+
         // #194: poço de casa com todo campo preenchido
         public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
         { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
@@ -220,7 +223,7 @@ public class ApiContractTests
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
-            Cars = [ObservableSample.Car], // #296
+            Cars = [ObservableSample.Car, ObservableSample.FittedCar], // #296
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -291,6 +294,7 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
         {
@@ -535,7 +539,7 @@ public class ApiContractTests
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
-            CarUpserts = [ObservableSample.Car],
+            CarUpserts = [ObservableSample.Car, ObservableSample.FittedCar],
             FairRemoved = [17L],
             CarRemoved = [17L],
             FireUpserts = [ObservableSample.Fire],
@@ -715,7 +719,7 @@ public class ApiContractTests
             $"contrato {file} mudou — se foi de propósito, regrave com LW_RECORD_CONTRACT=1 e avise o cliente");
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))

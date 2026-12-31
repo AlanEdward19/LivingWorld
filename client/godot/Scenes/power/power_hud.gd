@@ -511,8 +511,8 @@ func panel_size() -> Vector2:
 	var wide := mini(shown, PER_ROW)
 	var slots := Vector2(wide * (SLOT + GAP), maxf(0.0, rows * (SLOT + GAP) - GAP))
 	var ring := RING * 2.0 if _has_ring() else 0.0
-	var inner := maxf(slots.x + ring, clampf(get_theme_default_font().get_string_size(_keys(), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 4.0, NARROW, WIDEST))
-	return Vector2(inner + PAD * 2.0, maxf(ring, slots.y) + PAD * 2.0 + 18.0 + (BAR if _has_bar() else 0.0) + _warning_height(inner))
+	var inner := maxf(slots.x + ring, clampf(_keys_width() + 4.0, NARROW, WIDEST))
+	return Vector2(inner + PAD * 2.0, maxf(ring, slots.y) + PAD * 2.0 + 18.0 + (BAR if _has_bar() else 0.0) + _warning_height(inner) + _foot_extra(inner))
 
 
 ## O medidor é de quem tem uma reserva de energia, ou de quem veste uma forma; quem só tem fôlego não tem arco nenhum.
@@ -522,6 +522,32 @@ func _has_ring() -> bool:
 
 func _has_bar() -> bool:
 	return breath >= 0.0 and not gauged
+
+
+## #1308: as teclas que não cabem numa linha vão para a de baixo, e o painel cresce para cima; nada delas se corta.
+func _foot_extra(width: float) -> float:
+	_keys_width()
+	if width != _extra_for:
+		_extra_for = width
+		var font := get_theme_default_font()
+		_extra = font.get_multiline_string_size(_measured, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
+	return _extra
+
+
+## A moldura pergunta o tamanho do painel a cada quadro: o texto só é medido quando muda.
+func _keys_width() -> float:
+	var keys := _keys()
+	if keys != _measured:
+		_measured = keys
+		_measured_width = get_theme_default_font().get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_extra_for = -1.0
+	return _measured_width
+
+
+var _measured := ""
+var _measured_width := 0.0
+var _extra_for := -1.0
+var _extra := 0.0
 
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
@@ -558,10 +584,14 @@ func _draw() -> void:
 		var n := i - first
 		var at := rect.position + Vector2(PAD + (n % PER_ROW) * (SLOT + GAP), PAD + top + (n / PER_ROW) * (SLOT + GAP))
 		_draw_slot(powers[i], Rect2(at, Vector2.ONE * SLOT), n + 1, i == selected)
+	var foot_extra := _foot_extra(rect.size.x - PAD * 2.0)
 	if _has_bar():
-		_draw_breath(Rect2(rect.position.x + PAD, rect.end.y - 18.0 - PAD - BAR + 8.0, rect.size.x - PAD * 2.0, BAR))
+		_draw_breath(Rect2(rect.position.x + PAD, rect.end.y - foot_extra - 18.0 - PAD - BAR + 8.0, rect.size.x - PAD * 2.0, BAR))
 	var foot := _foot()
-	_text(foot, Vector2(rect.position.x + PAD, rect.end.y - 8.0), 12, INK if hint != "" and _hint_left > 0.0 else DIM, rect.size.x - PAD * 2.0)
+	var foot_at := Vector2(rect.position.x + PAD, rect.end.y - 8.0 - foot_extra)
+	var foot_ink := INK if hint != "" and _hint_left > 0.0 else DIM
+	draw_multiline_string_outline(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, 4, Color(0, 0, 0, 0.7))
+	draw_multiline_string(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, foot_ink)
 	if wheel_open:
 		_draw_wheel(size / 2.0)
 
@@ -592,6 +622,8 @@ func _keys() -> String:
 		out.append("%s concentrar" % PlayPrefs.label("charge"))
 	if sprints:
 		out.append("%s 2×: super" % PlayPrefs.label("run"))
+	if not flying and powers.any(func(power: Dictionary) -> bool: return power.max_height_m > 0.0):
+		out.append("%s 2×: voar" % PlayPrefs.label("jump"))
 	if flying:
 		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
 		for state in [sun, hurt, weak]:

@@ -2,8 +2,10 @@ extends RefCounted
 ## #296: o carro de cada casa da cidade em foco: `livingState.cars` no retrato e `carUpserts`/`carRemoved` no delta. Só guarda o que o motor diz: a vaga, ou
 ## a ida em curso com a rota e o relógio dela (`at` faz a conta da posição).
 
+const Grid := preload("res://Scenes/grid.gd")
 const WorldTime := preload("res://Contract/world_time.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const AXLE_SHARE := 0.31 ## #1432: do meio do carro a cada eixo, em partes do comprimento: a do motor (`CarGround.AxleShare`), que só deixa o carro ir por onde a lataria cabe com esta conta
 
 
 ## CarVisual do servidor no formato do cliente (tempos em horas de mundo, como o relógio das rotas).
@@ -15,6 +17,10 @@ static func parse(raw: Dictionary) -> Dictionary:
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
 		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),
 			"cell_h": maxf(WorldTime.hours_f(trip.get("cellMs"), 0.0), 0.000001), "off": bool(trip.get("off", false)), "route": (trip.route as Array).map(_cell)}
+		var line: Variant = trip.get("line")
+		var halves: bool = line is Array and (line as Array).size() == car.trip.route.size() # #1432: os pontos exatos, em meias células
+		car.trip.points = (line as Array).map(func(p): return Vector2(_cell(p)) * 0.5) if halves else car.trip.route.map(func(p): return Vector2(p) + Vector2(0.5, 0.5))
+		car.trip.axle = float(car.look.sizeM[0]) / Grid.cell_meters * AXLE_SHARE * (2.0 if halves else 1.0) if not car.look.sizeM.is_empty() else 0.0 # em passos da linha
 	return car
 
 
@@ -32,16 +38,24 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 	var out: float = (now - trip.out) / trip.cell_h
 	var back: float = (trip.home - now) / trip.cell_h
 	if trip.driver < 0: # ninguém ao volante: parado no fim da rota, onde quem dirigia foi pego
-		var tail: Vector2i = trip.route[last]
-		return {"at": Vector2(tail) + Vector2(0.5, 0.5), "head": Vector2(tail - trip.route[last - 1]) if last > 0 else Vector2(car.head), "moving": false, "away": trip.off}
+		var tail: Vector2 = trip.points[last]
+		return {"at": tail, "head": tail - trip.points[last - 1] if last > 0 else Vector2(car.head), "moving": false, "away": trip.off}
 	var going := out < float(last)
 	if last < 1 or not going and back > float(last):
 		return {"at": Vector2(car.cell) + Vector2(0.5, 0.5), "head": Vector2(car.head), "moving": false, "away": trip.off}
 	var along := clampf(out if going else back, 0.0, float(last))
-	var i := mini(int(along), last - 1)
-	var a := Vector2(trip.route[i])
-	var b := Vector2(trip.route[i + 1])
-	return {"at": a.lerp(b, along - float(i)) + Vector2(0.5, 0.5), "head": (b - a) if going else (a - b), "moving": out >= 0.0 if going else back > 0.0, "away": false}
+	var front := _on(trip.points, along + trip.axle) # os dois eixos rodam em cima da linha: na curva o carro vira com eles
+	var rear := _on(trip.points, along - trip.axle)
+	if trip.axle <= 0.0:
+		front = _on(trip.points, minf(along + 0.01, last))
+		rear = _on(trip.points, maxf(along - 0.01, 0.0))
+	return {"at": (front + rear) * 0.5, "head": ((front - rear) if going else (rear - front)).normalized(), "moving": out >= 0.0 if going else back > 0.0, "away": false}
+
+
+## O ponto da linha a `s` passos do começo; antes e depois dela, em frente no rumo da ponta.
+static func _on(points: Array, s: float) -> Vector2:
+	var i := clampi(floori(s), 0, points.size() - 2)
+	return (points[i] as Vector2).lerp(points[i + 1], s - i)
 
 
 static func load_snapshot(store, state: Dictionary) -> void:

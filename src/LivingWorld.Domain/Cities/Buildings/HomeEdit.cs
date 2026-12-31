@@ -55,7 +55,17 @@ public sealed record CarTrip(long Driver, long OutMs, long HomeMs, long CellMs, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<CellCoord>? Foot = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] long FootCellMs = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Lost = false,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fetch = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Fetch = false)
+{
+    /// <summary>#1432: os pontos exatos de <c>Route</c>, um para cada célula dela, em meias células (o meio da célula 3 é 7): o carro passa também na divisa de duas. Nulo no save antigo: o meio de cada célula.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<CellCoord>? Line { get; init; }
+
+    /// <summary>O ponto <paramref name="i"/> da rota, em células.</summary>
+    public (double X, double Y) PointAt(int i) => Line is { } line ? (line[i].X / 2.0, line[i].Y / 2.0) : (Route[i].X + 0.5, Route[i].Y + 0.5);
+
+    /// <summary>Para onde o carro aponta no fim da rota (um passo por eixo); zero se ela é de uma célula só.</summary>
+    [JsonIgnore] public (int X, int Y) EndHeading => Route.Count < 2 ? (0, 0) : (PointAt(Route.Count - 2), PointAt(Route.Count - 1)) is var (a, b) ? (Math.Sign(b.X - a.X), Math.Sign(b.Y - a.Y)) : (0, 0);
+}
 
 /// <summary>#264: o que o morador mudou na casa (nulo no prédio = nada mudou, fora do snapshot e do hash). Móveis comprados (índice depois dos do catálogo, só cresce), movidos
 /// e vendidos; paredes levantadas ou derrubadas, portas, células de piso novas e pinturas; encomendas a caminho. A planta base e os cômodos do planejador continuam funções puras
