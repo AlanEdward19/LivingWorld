@@ -121,6 +121,8 @@ func time_entries() -> Array:
 		if growth is Dictionary and bool(growth.get("canGrow", false)):
 			for pair in [["birthday", hud.growth_row.birthday_button.text], ["playable", hud.growth_row.playable_button.text]]:
 				out.append({"id": "grow_%s" % pair[0], "text": pair[1], "run": func(): hud.grow(pair[0])})
+	out.append(LINE)
+	out.append({"id": "advance", "text": "Avançar anos, até…", "tip": "Você larga o corpo, que envelhece e vive sozinho", "run": func(): app.advance_window.open()}) # #1466
 	return out
 
 

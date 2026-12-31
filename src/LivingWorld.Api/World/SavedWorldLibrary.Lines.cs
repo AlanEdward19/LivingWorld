@@ -54,6 +54,7 @@ public sealed partial class SavedWorldLibrary
         var file = Open(at.FileId); // abre a raiz e, com ela, todas as linhas do arquivo
         if (_entries.TryGetValue(id, out var opened)) return opened;
         var line = Open(at.ParentId).Line.Child(new BranchId(at.Branch), at.DivergeTick, ColdOf(id));
+        line.Kept = _info.GetValueOrDefault(id)?.Kept ?? [];
         var cold = ColdOf(id);
         var entry = new Entry(file.Connection, file.Context, file.Repository, new PersistentWorldRunner(file.Repository, line.Branch, 24, cold, line), cold, line);
         _entries.Add(id, entry);
@@ -70,6 +71,26 @@ public sealed partial class SavedWorldLibrary
             var line = Open(id).Line;
             var owners = _entries.ToDictionary(e => e.Value.Line, e => e.Key);
             return [.. line.Instants().Select(i => (i.Tick, owners[i.Owner]))];
+        }
+    }
+
+    /// <summary>#1466: quantos instantes pedidos (<see cref="SaveToReturn"/>) um mundo guarda; o mais velho cede a vez.</summary>
+    public const int KeptInstants = 5;
+
+    /// <summary>#1466: grava o mundo aberto agora e guarda este instante da poda, para dar para voltar a ele quantos anos depois for. Devolve o instante;
+    /// nulo se este mundo não tem linhas do tempo, e portanto a que voltar.</summary>
+    public long? SaveToReturn(WorldState world)
+    {
+        lock (Gate)
+        {
+            Save(world);
+            if (world.Multiverse is null) return null;
+            long tick = world.CurrentDate.TotalHours;
+            var info = _info[_current];
+            long[] kept = [.. (info.Kept ?? []).Where(t => t != tick).TakeLast(KeptInstants - 1), tick];
+            Open(_current).Line.Kept = kept;
+            Store(info with { Kept = kept });
+            return tick;
         }
     }
 
@@ -126,7 +147,7 @@ public sealed partial class SavedWorldLibrary
             {
                 built.Runner.Commit(first);
                 _entries.Add(id, new Entry(mother.Connection, mother.Context, mother.Repository, built.Runner, built.Cold, built.Line));
-                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null });
+                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null, Kept = null });
                 Weigh(id, first.EventBytes);
                 return _info[id];
             }
@@ -327,7 +348,7 @@ public sealed partial class SavedWorldLibrary
     private SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
         WorldIdentity.WorldIdFor(world.Seed), world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
         world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), _time.GetUtcNow(), world.PeriodId, world.CurrentDate.Year,
-        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe);
+        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe, Kept: previous?.Kept);
 
     /// <summary>Grava a ficha sem marcar o mundo como o aberto (<see cref="Write"/> marca).</summary>
     private void Store(SavedWorldInfo info)

@@ -9,7 +9,14 @@ public sealed class BufferingWorldEventSink : IWorldEventSink
 {
     private readonly List<WorldEvent> _buffer = [];
 
-    public void Record(WorldEvent evt) => _buffer.Add(evt);
+    /// <summary>#1466: quem acompanha os acontecimentos à medida que chegam (o avanço de tempo); só lê.</summary>
+    public Action<WorldEvent>? Heard { get; set; }
+
+    public void Record(WorldEvent evt)
+    {
+        _buffer.Add(evt);
+        Heard?.Invoke(evt);
+    }
 
     public IReadOnlyList<WorldEvent> EventsAt(long tick) => _buffer.Where(evt => evt.Tick == tick).ToList();
 
