@@ -86,7 +86,8 @@ public class DeterminismTwoProcessTests
     [Fact]
     public void Same_seed_forms_the_same_cultures_in_the_same_order_across_two_separate_processes()
     {
-        var villages = new[] { 5, 6, 7 }.Select(seed => (A: RunCommand($"culture-hash {seed} 25920"), B: RunCommand($"culture-hash {seed} 25920"))).ToList();
+        var villages = new[] { 5, 6, 7 }.AsParallel().AsOrdered().WithDegreeOfParallelism(3)
+            .Select(seed => (A: RunCommand($"culture-hash {seed} 25920"), B: RunCommand($"culture-hash {seed} 25920"))).ToList();
 
         Assert.All(villages, v => Assert.Equal(v.A, v.B));
         Assert.True(villages.Any(v => v.A.Split(';')[1].Split(',').Length >= 3), $"menos de duas culturas novas, o teste não mediu a ordem: {string.Join(" ", villages)}");
