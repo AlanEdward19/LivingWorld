@@ -8,7 +8,6 @@ using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Packs;
 using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
-using static LivingWorld.Tests.Unit.Players.PlayerWalkTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Study;
 
