@@ -44,6 +44,7 @@ public static class PhoneWork
     /// <summary>Por que esta mensagem não sai agora (nulo = sai).</summary>
     internal static string? CannotSend(WorldState world, PhoneMessage message, Npc from, Npc to, long nowMs)
     {
+        if (message.Visit && !LeaseRules.MayInvite(world, from, to)) return "convite para casa entre adulto e menor só na família";
         if (Affection(world, to, from) < message.AffectionMin) return $"{to.GivenName} ainda não é próximo o bastante para isso".Replace("próximo", Gendered.Pick("próximo", "próxima", to.Sex));
         if (world.Careers?.Phone is { } notes)
             for (int i = notes.Count - 1; i >= 0; i--)
@@ -132,7 +133,11 @@ public static class PhoneWork
             case "rent" when parts.Length == 2:
                 return Done(RentalWork.Sign(world, npc, Number(1), nowMs), "Contrato assinado: vocês se mudaram.");
             case "leave" when parts.Length == 1:
-                return Done(RentalWork.Leave(world, npc), "Chaves entregues. O aluguel parou, e vocês estão sem teto até achar outro lugar.");
+                var harm = npc.Household is { } hid && world.FindHousehold(hid) is { } home ? PlayerOrders.SaleHarm(world, npc, home) : null; // como vender a casa: tira o teto de todos
+                if (harm is not null && PlayerOrders.Refusal(world, ctx, npc, harm, "não entrega as chaves") is { } no) return Result<(string, string)>.Fail(no);
+                var left = RentalWork.Leave(world, npc);
+                if (left is null && harm is not null) PlayerOrders.Objection(world, ctx, npc, harm);
+                return Done(left, "Chaves entregues. O aluguel parou, e vocês estão sem teto até achar outro lugar.");
             default:
                 return Fail("o celular não faz isso");
         }
@@ -170,7 +175,11 @@ public static class PhoneWork
 
             if (best is null) continue;
             if (best.ControllerId is null) { if (Reads(world, best)) Settle(world, ctx, social, message, npc, best, Wants(world, social, message, npc, best, nowMs), nowMs); }
-            else if (CannotSend(world, message, npc, best, nowMs) is null) Write(world, catalog, npc, best, message.Id, SocialInteractions.Format(message.Text, npc.GivenName, best.GivenName, 0, null), 0, nowMs);
+            else if (CannotSend(world, message, npc, best, nowMs) is null)
+            {
+                SocialInteractions.NoteContact(world, npc, best, nowMs); // o intervalo do hábito vale também para quem escreve a quem joga
+                Write(world, catalog, npc, best, message.Id, SocialInteractions.Format(message.Text, npc.GivenName, best.GivenName, 0, null), 0, nowMs);
+            }
         }
     }
 }

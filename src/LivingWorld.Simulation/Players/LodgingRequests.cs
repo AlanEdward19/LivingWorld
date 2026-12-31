@@ -34,11 +34,12 @@ internal static class LodgingRequests
     private static bool IsLodging(WorldState world, Building building) =>
         world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null && world.Workplaces.Any(w => w.Building == building.Id);
 
-    /// <summary>As hospedagens da cidade com vaga, em ordem de prédio.</summary>
-    private static IEnumerable<Building> WithRoom(WorldState world, Npc npc)
+    /// <summary>As hospedagens da cidade com vaga, em ordem de prédio; <paramref name="where"/> escolhe antes de contar os hóspedes. A assombrada ninguém procura (#217), como o morador.</summary>
+    private static IEnumerable<Building> WithRoom(WorldState world, Npc npc, Func<Building, bool>? where = null)
     {
         if (!world.EconomyRules.Enabled || !world.CityCatalog.HasLodging) return [];
-        return world.Buildings.Where(b => b.City == npc.City && b.Position is not null && b.UnderWork is null && IsLodging(world, b) && !Fires.Uninhabitable(world, b.Id.Value)
+        return world.Buildings.Where(b => b.City == npc.City && b.Position is not null && b.UnderWork is null && IsLodging(world, b) && where?.Invoke(b) != false
+            && !LivingWorld.Simulation.Extraordinary.Afterlife.Haunting.Shunned(world, b.Id) && !Fires.Uninhabitable(world, b.Id.Value)
             && world.Households.Count(h => h.Dwelling == b.Id && !h.IsEmpty) < DwellingCapacity.Of(world, b)).OrderBy(b => b.Id.Value);
     }
 
@@ -52,8 +53,8 @@ internal static class LodgingRequests
     {
         if (!world.CityCatalog.HasLodging || home is not null && !RentalWork.Decides(world, npc, home)) return;
         if (PlayerHome.LodgingOf(world, npc) is not null) add(LeaveVerb, "Sair do quarto da pensão");
-        foreach (var inn in WithRoom(world, npc))
-            if (home?.Dwelling != inn.Id && At(world, npc, inn)) add($"{RoomVerb}:{inn.Id.Value}", $"Alugar quarto ({RentOf(world, inn)} por mês)");
+        foreach (var inn in WithRoom(world, npc, b => home?.Dwelling != b.Id && At(world, npc, b)))
+            add($"{RoomVerb}:{inn.Id.Value}", $"Alugar quarto ({RentOf(world, inn)} por mês)");
     }
 
     /// <summary>Muda a família para o quarto; o motivo, se não dá.</summary>
@@ -61,8 +62,9 @@ internal static class LodgingRequests
     {
         if (world.FindBuilding(new BuildingId(long.Parse(building, CultureInfo.InvariantCulture))) is not { } inn || !IsLodging(world, inn)) return "a pensão já não existe";
         var home = npc.Household is { } h && world.FindHousehold(h) is { } own ? own : null;
-        if (home is not null && world.Careers?.TenancyOf(home.Id.Value) is not null && RentalWork.Leave(world, npc) is { } owes) return owes;
         long rent = RentOf(world, inn);
+        if (home is not null && LodgingSystem.WhyNot(world, home, inn.Id.Value, rent) is { } why) return why; // antes de entregar as chaves de onde mora
+        if (home is not null && world.Careers?.TenancyOf(home.Id.Value) is not null && RentalWork.Leave(world, npc) is { } owes) return owes;
         if (home is null && npc.Wallet.Amount < rent) return $"faltam {rent - npc.Wallet.Amount} moedas para o primeiro mês ({rent})";
         return LodgingSystem.Lodge(world, home ?? SoloHousehold.Found(world, npc), inn.Id.Value, rent);
     }

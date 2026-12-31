@@ -277,6 +277,7 @@ public static class BuildWorks
     internal static string? Occupy(WorldState world, TickContext ctx, Npc orderer, Household household, long building, long? most = null)
     {
         if (world.FindActiveCity(household.City) is not { } city) return "a cidade já não existe";
+        if (LivingWorld.Simulation.Phones.RentalWork.Owes(world, household.Id.Value) is { } owes) return owes; // #1366
         if (VacantHouses(world, city).Find(b => b.Id.Value == building) is not { } house) return "a casa já não está vazia";
         if (world.TenureOn)
         {

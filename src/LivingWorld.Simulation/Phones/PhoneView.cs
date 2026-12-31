@@ -23,8 +23,8 @@ public sealed record PhoneMoveView(string Text, long Amount, string When);
 
 public sealed record PhoneWorkView(bool Searched, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JobView? Job, IReadOnlyList<ListingView> Listings, IReadOnlyList<PhoneCareerView> Careers);
 
-/// <summary>Uma carreira do mundo e os cargos dela, do primeiro ao último: quem começa sabe aonde pode chegar.</summary>
-public sealed record PhoneCareerView(string Id, string Name, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Skill, IReadOnlyList<PhoneLevelView> Levels);
+/// <summary>Uma carreira do mundo e os cargos dela, do primeiro ao último: quem começa sabe aonde pode chegar. <c>Here</c>: a cidade tem quem contrate.</summary>
+public sealed record PhoneCareerView(string Id, string Name, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Skill, IReadOnlyList<PhoneLevelView> Levels, bool Here);
 
 public sealed record PhoneLevelView(string Title, long WagePerHour, int StartHour, int Hours, double MinSkill);
 
@@ -61,8 +61,9 @@ public static class PhoneViews
             .OrderByDescending(m => m.Ms).Take(Shown).Select(m => new PhoneMoveView(m.Text, m.Amount, CareerWork.When(world, m.Ms))).ToList();
 
         var careers = CareerWork.CatalogOf(world);
+        var employers = world.Workplaces.Where(w => !w.Closed && w.City == npc.City).Select(w => w.LocationType.Id).ToHashSet();
         var ladder = (careers?.Careers ?? []).Select(c => new PhoneCareerView(c.Id, c.Name, c.SkillName,
-            c.Levels.Select(l => new PhoneLevelView(l.TitleFor(npc.Sex), l.WagePerHour, l.StartHour, l.Hours, l.MinSkill)).ToList())).ToList();
+            c.Levels.Select(l => new PhoneLevelView(l.TitleFor(npc.Sex), l.WagePerHour, l.StartHour, l.Hours, l.MinSkill)).ToList(), employers.Contains(c.EmployerType))).ToList();
         bool searched = careers is not null && CareerWork.SearchIsValid(world, careers, npc, nowMs);
 
         var tenancy = home is null ? null : ledger?.TenancyOf(home.Id.Value);

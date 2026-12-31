@@ -20,6 +20,8 @@ public static class RentalWork
     /// <summary>A conta de aluguel do catálogo; nula quando o mundo não tem (aí nada se aluga).</summary>
     private static BillDef? RentBill(WorldState world) => CareerWork.CatalogOf(world)?.Bills.FirstOrDefault(b => b.TenantsOnly);
 
+    internal static bool IsRent(WorldState world, string bill) => RentBill(world)?.Id == bill;
+
     internal static int EveryDays(WorldState world) => RentBill(world)?.EveryDays ?? 0;
 
     /// <summary>O valor fixo da conta desta casa: o aluguel combinado, se ela alugou por anúncio; senão o do catálogo.</summary>
@@ -27,11 +29,11 @@ public static class RentalWork
         bill.TenantsOnly && ledger.TenancyOf(household) is { Rent: > 0 } deal ? deal.Rent : bill.Fixed;
 
     /// <summary>As moradias anunciadas com vaga na cidade, da mais barata à mais cara, com quantas vagas há.</summary>
-    internal static List<(Rental Rental, Building Building, int Free)> Offers(WorldState world, CityId city)
+    internal static List<(Rental Rental, Building Building, int Free)> Offers(WorldState world, CityId city, Dictionary<BuildingId, int>? lived = null)
     {
         var list = new List<(Rental, Building, int)>();
         if (world.Careers?.Rentals is not { } rentals || RentBill(world) is null) return list;
-        var tenants = DwellingCapacity.TenantsByBuilding(world);
+        var tenants = lived ?? DwellingCapacity.TenantsByBuilding(world);
         foreach (var rental in rentals)
             if (world.FindBuilding(new BuildingId(rental.Building)) is { Position: not null, UnderWork: null } building && building.City == city
                 && !Fires.Uninhabitable(world, rental.Building) && DwellingCapacity.Of(world, building) - tenants.GetValueOrDefault(building.Id) is > 0 and var free)
@@ -47,7 +49,7 @@ public static class RentalWork
         [first, .. home.Members.OrderBy(m => m.Value).Where(m => m != first.Id).Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive)];
 
     /// <summary>Por que esta família não pode deixar a moradia de agora (nulo = pode): deve aluguel.</summary>
-    private static string? Owes(WorldState world, long household)
+    internal static string? Owes(WorldState world, long household)
     {
         if (world.Careers is not { } ledger || RentBill(world) is not { } bill || ledger.BillOf(household, bill.Id) is not { Open: > 0 } open) return null;
         return $"há {bill.Name.ToLowerInvariant()} em aberto ({open.Open + open.Fee}): pague antes de sair";
@@ -57,16 +59,18 @@ public static class RentalWork
     internal static string? Sign(WorldState world, Npc npc, long building, long nowMs)
     {
         if (RentBill(world) is not { } bill) return "aqui não há aluguel";
-        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } home) return "você não tem família nesta cidade";
-        if (!Decides(world, npc, home)) return "quem decide onde a família mora é quem chefia a casa";
-        if (home.PendingRelocationCity is not null) return "a família está de mudança para outra cidade";
-        if (Offers(world, home.City).Find(o => o.Building.Id.Value == building) is not { Rental: { } rental, Building: { } house }) return "essa moradia já não está vaga";
-        if (home.Dwelling == house.Id) return "vocês já moram aí";
-        if (Owes(world, hid.Value) is { } owes) return owes;
-        if (home.Members.Any(m => m.Value == rental.Landlord)) return "a moradia já é da sua família";
-        var payers = Payers(world, npc, home);
+        var home = npc.Household is { } own ? world.FindHousehold(own) : null; // nulo: chegou sozinho; o domicílio nasce com o contrato
+        if (home is null ? world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is not (LifeStage.Adult or LifeStage.Elder) : !Decides(world, npc, home)) return "quem decide onde a família mora é quem chefia a casa";
+        if (home?.PendingRelocationCity is not null) return "a família está de mudança para outra cidade";
+        if (Offers(world, home?.City ?? npc.City).Find(o => o.Building.Id.Value == building) is not { Rental: { } rental, Building: { } house }) return "essa moradia já não está vaga";
+        if (home?.Dwelling == house.Id) return "vocês já moram aí";
+        if (home is not null && Owes(world, home.Id.Value) is { } owes) return owes;
+        if (rental.Landlord == npc.Id.Value || home?.Members.Any(m => m.Value == rental.Landlord) == true) return "a moradia já é da sua família";
+        List<Npc> payers = home is null ? [npc] : Payers(world, npc, home);
         long have = payers.Sum(n => n.Wallet.Amount);
         if (have < rental.Rent) return $"faltam {rental.Rent - have} moedas para o primeiro aluguel ({rental.Rent})";
+        home ??= LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc);
+        var hid = home.Id;
         Drop(world, hid.Value);
         long left = rental.Rent;
         foreach (var payer in payers)
@@ -129,12 +133,14 @@ public static class RentalWork
             world.CareersChanged();
         }
 
+        Dictionary<BuildingId, int>? lived = null; // contado uma vez, e de novo só depois de alguém se mudar
         foreach (var home in world.Households.Where(h => h.Dwelling is null && h.PendingRelocationCity is null && !h.IsEmpty).OrderBy(h => h.Id.Value).ToList())
         {
             if (world.FindNpc(home.Head) is not { IsAlive: true } head || home.Members.Any(m => world.FindNpc(m)?.ControllerId is not null)
                 || world.Fire?.Displaced.Exists(d => d.Household == home.Id.Value) == true) continue; // quem perdeu a casa no fogo espera a obra dela
-            var offers = Offers(world, home.City);
-            if (offers.Count > 0 && Payers(world, head, home).Sum(n => n.Wallet.Amount) >= 2 * offers[0].Rental.Rent) Sign(world, head, offers[0].Rental.Building, nowMs);
+            var offers = Offers(world, home.City, lived ??= DwellingCapacity.TenantsByBuilding(world));
+            if (offers.Count > 0 && Payers(world, head, home).Sum(n => n.Wallet.Amount) >= 2 * offers[0].Rental.Rent
+                && Sign(world, head, offers[0].Rental.Building, nowMs) is null) lived = null;
         }
     }
 }

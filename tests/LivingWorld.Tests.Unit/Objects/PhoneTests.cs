@@ -257,6 +257,86 @@ public class PhoneTests
     }
 
     [Fact]
+    public void The_lease_survives_the_fire_and_the_wedding_whole()
+    {
+        var p = Start();
+        var offer = p.View.Housing.Offers[0];
+        Assert.True(p.Do(offer.Verb).IsSuccess);
+        var home = p.Home;
+        var house = p.World.FindBuilding(home.Dwelling!.Value)!;
+        p.World.TouchFire();
+        LivingWorld.Simulation.Fire.FireHomes.Unhouse(p.World, p.Ctx, home, house);
+        Assert.Null(p.World.Careers!.TenancyOf(home.Id.Value)); // parado enquanto a casa não existe
+
+        LivingWorld.Simulation.Fire.FireHomes.Rehouse(p.World, p.Ctx, house);
+
+        var deal = p.World.Careers.TenancyOf(home.Id.Value)!;
+        Assert.Equal((offer.Rent, (long?)offer.Building), (deal.Rent, deal.Building));
+        Assert.NotNull(p.World.Careers.BillOf(home.Id.Value, "aluguel"));
+
+        // quem alugava sozinho casa: o domicílio é outro, o contrato e a conta são os mesmos
+        var couple = SoloFor(p.World, p.Person("Dona Lúcia"));
+        foreach (var member in home.Members.ToList()) { p.World.FindNpc(member)!.LeaveHousehold(p.World.CurrentDate); home.RemoveMember(member); }
+        p.World.MoveHousehold(couple, house.Id, house.Position!.Value);
+        LeaseRules.PassTo(p.World, couple, home.Id, null);
+        Assert.Null(p.World.Careers.TenancyOf(home.Id.Value));
+        Assert.Equal(offer.Rent, p.World.Careers.TenancyOf(couple.Id.Value)!.Rent);
+        Assert.NotNull(p.World.Careers.BillOf(couple.Id.Value, "aluguel"));
+    }
+
+    private static Household SoloFor(WorldState world, Npc npc)
+    {
+        if (npc.Household is { } old) { world.FindHousehold(old)!.RemoveMember(npc.Id); npc.LeaveHousehold(world.CurrentDate); }
+        return LivingWorld.Simulation.Population.Family.SoloHousehold.Found(world, npc);
+    }
+
+    [Fact]
+    public void A_tenant_does_not_sell_or_tear_down_what_belongs_to_the_landlord()
+    {
+        var p = Start();
+        Assert.True(p.Do(p.View.Housing.Offers[0].Verb).IsSuccess);
+        var house = p.World.FindBuilding(p.Home.Dwelling!.Value)!;
+        long before = p.Me.Wallet.Amount;
+
+        foreach (var verb in new[] { "sell:0", "discard:0", "stash:0" })
+            Assert.Contains("ela fica", LivingWorld.Simulation.Objects.HomeCommands.Check(p.World, p.Me, house.Id.Value, verb).Error);
+        Assert.Contains("só com o dono", LivingWorld.Simulation.Objects.HomeCommands.Check(p.World, p.Me, house.Id.Value, "storey:drop").Error);
+        Assert.Contains("alugada", PlayerOrders.SellHouse(p.World, p.Ctx, p.Me, p.Home, house).Error);
+
+        Assert.Equal(before, p.Me.Wallet.Amount);
+    }
+
+    [Fact]
+    public void Who_arrived_alone_signs_and_founds_a_household()
+    {
+        var p = Start();
+        p.Home.RemoveMember(p.Me.Id);
+        p.Me.LeaveHousehold(p.World.CurrentDate);
+        long before = p.Money;
+
+        var signed = p.Do(p.View.Housing.Offers[0].Verb);
+
+        Assert.True(signed.IsSuccess, signed.Error);
+        Assert.Equal([p.Me.Id], p.Home.Members);
+        Assert.Equal(before, p.Money);
+    }
+
+    [Fact]
+    public void An_adult_does_not_invite_a_child_who_is_not_family()
+    {
+        var (world, _) = World();
+        var adult = world.Npcs.First(n => n.Name.StartsWith("Marina", StringComparison.Ordinal));
+        var child = world.Npcs.First(n => n.Household is not null && n.Household != adult.Household);
+        Assert.True(LeaseRules.MayInvite(world, adult, child));
+        typeof(Npc).GetProperty(nameof(Npc.BirthDate))!.SetValue(child, world.CurrentDate.AddHours(-13 * world.Calendar.HoursPerYear));
+
+        Assert.False(LeaseRules.MayInvite(world, adult, child));
+        Assert.False(LeaseRules.MayInvite(world, child, adult));
+        var come = world.ObjectCatalog!.Phone!.Find("come")!;
+        Assert.Contains("só na família", PhoneWork.CannotSend(world, come, adult, child, world.CurrentDate.TotalMilliseconds));
+    }
+
+    [Fact]
     public void A_lonely_resident_writes_to_the_player_and_the_player_answers()
     {
         var p = Start(edit: root => { });

@@ -98,12 +98,19 @@ public sealed class LodgingSystem : ISimulationSystem
     /// <summary>#1187: a pensão que o jogador aceitou; o motivo, se já não dá.</summary>
     internal static string? Lodge(WorldState world, Household household, long buildingId, long rent)
     {
-        if (world.FindBuilding(new BuildingId(buildingId)) is not { Position: { } at } building || building.City != household.City) return "a pensão já não existe";
+        if (WhyNot(world, household, buildingId, rent) is { } why) return why;
+        var building = world.FindBuilding(new BuildingId(buildingId))!;
+        world.MoveHousehold(household, building.Id, DwellingCapacity.InteriorCellOf(building, building.Position!.Value));
+        return null;
+    }
+
+    /// <summary>#941: por que a família não entra na pensão agora (nulo = entra); não muda nada.</summary>
+    internal static string? WhyNot(WorldState world, Household household, long buildingId, long rent)
+    {
+        if (world.FindBuilding(new BuildingId(buildingId)) is not { Position: not null } building || building.City != household.City) return "a pensão já não existe";
         if (LivingWorld.Simulation.Fire.Fires.Uninhabitable(world, buildingId)) return "a pensão está em chamas ou em ruína";
         if (world.Households.Count(h => h.Dwelling == building.Id && !h.IsEmpty) >= DwellingCapacity.Of(world, building)) return "a pensão encheu";
-        if (world.FindNpc(household.Head) is not { IsAlive: true } head || head.Wallet.Amount < rent) return $"quem chefia a casa não tem as {rent} moedas do primeiro mês";
-        world.MoveHousehold(household, building.Id, DwellingCapacity.InteriorCellOf(building, at));
-        return null;
+        return world.FindNpc(household.Head) is not { IsAlive: true } head || head.Wallet.Amount < rent ? $"quem chefia a casa não tem as {rent} moedas do primeiro mês" : null;
     }
 
     private static void MoveInHomeless(

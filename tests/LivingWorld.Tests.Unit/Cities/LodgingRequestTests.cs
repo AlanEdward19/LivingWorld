@@ -134,6 +134,13 @@ public class LodgingRequestTests
         Assert.Contains("moedas", poor.Do($"room:{poor.Inn.Id.Value}").Error);
         Assert.True(poor.Home.IsHomeless);
 
+        var house = poor.World.Buildings.First(b => b.BuildingTypeId == -1); // quem já aluga e pede sem poder pagar não perde a casa
+        poor.World.MoveHousehold(poor.Home, house.Id, poor.Me.CurrentLocation);
+        poor.World.CareersLedger().SetTenancy(poor.Home.Id.Value, -1);
+        Assert.Contains("moedas", poor.Do($"room:{poor.Inn.Id.Value}").Error);
+        Assert.Equal(house.Id, poor.Home.Dwelling);
+        Assert.NotNull(poor.World.Careers!.TenancyOf(poor.Home.Id.Value));
+
         var full = AtTheInn(10 * Rent, beds: 1);
         var other = full.World.Npcs.First(n => n.IsAlive && n.Id != full.Me.Id && n.AgeYears(full.World.CurrentDate) >= 20);
         other.CreditWallet(new Money(10 * Rent));

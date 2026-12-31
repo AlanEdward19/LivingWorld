@@ -14,7 +14,7 @@ const PHONE := {"id": 7, "name": "Celular", "owner": "Marina",
 		"moves": [{"text": "Para Rafael", "amount": -20, "when": "ontem"}]},
 	"work": {"searched": true, "job": {"title": "Auxiliar", "wagePerHour": 9, "startHour": 9, "hours": 8, "nextTitle": "Analista", "nextWagePerHour": 14, "good": 1, "promoteAfter": 3, "promoteAt": 65},
 		"listings": [{"career": "ensino", "careerName": "Ensino", "employer": 4, "title": "Monitora", "wagePerHour": 8, "startHour": 8, "hours": 6, "free": 1, "chance": 0.55}],
-		"careers": [{"id": "ensino", "name": "Ensino", "levels": [{"title": "Monitora", "wagePerHour": 8, "startHour": 8, "hours": 6, "minSkill": 0}, {"title": "Professora", "wagePerHour": 15, "startHour": 8, "hours": 6, "minSkill": 20}]}]},
+		"careers": [{"id": "ensino", "name": "Ensino", "levels": [{"title": "Monitora", "wagePerHour": 8, "startHour": 8, "hours": 6, "minSkill": 0}, {"title": "Professora", "wagePerHour": 15, "startHour": 8, "hours": 6, "minSkill": 20}]}, {"id": "beleza", "name": "Beleza", "here": false, "levels": [{"title": "Aprendiz", "wagePerHour": 7, "startHour": 9, "hours": 8, "minSkill": 0}]}]},
 	"housing": {"now": "Vocês não pagam aluguel onde moram.", "canLeave": true, "everyDays": 28,
 		"offers": [{"verb": "rent:11", "building": 11, "name": "Casa do pomar", "rent": 240, "landlord": "Prefeitura", "free": 1, "floors": 1, "cells": 20, "x": 24, "y": 48}]}}
 
@@ -80,7 +80,7 @@ func test_bank_jobs_and_homes_show_the_engine_and_ask_before_the_serious_ones() 
 	_press(phone, "Pagar 240 moedas")
 	await wait_until(func() -> bool: return not phone.busy)
 	phone.show_app("jobs")
-	check(_text_of(phone).contains("Próximo cargo: Analista") and _text_of(phone).contains("Chance de 55%") and _text_of(phone).contains("Monitora (8/h) → Professora (15/h, habilidade 20)"), _text_of(phone))
+	check(_text_of(phone).contains("Próximo cargo: Analista") and _text_of(phone).contains("Chance de 55%") and _text_of(phone).contains("Monitora (8/h) → Professora (15/h, habilidade 20)") and _text_of(phone).contains("Beleza (sem vaga nesta cidade): "), _text_of(phone))
 	_press(phone, "Candidatar-se")
 	await wait_until(func() -> bool: return not phone.busy)
 	_press(phone, "Pedir demissão…")
@@ -99,6 +99,38 @@ func test_bank_jobs_and_homes_show_the_engine_and_ask_before_the_serious_ones() 
 	phone.queue_free()
 
 
+class Hud extends RefCounted:
+	var player_id := "p-1"
+	var is_active := true
+
+
+class Frame extends RefCounted:
+	var visible := true
+
+
+class FakeApp extends RefCounted:
+	var player_hud := Hud.new()
+	var player_frame := Frame.new()
+	var buy_mode = null
+
+
+func test_the_button_appears_only_after_the_engine_says_there_is_a_phone() -> void:
+	for case in [[{"status": 200, "body": PHONE}, true], [{"status": 404, "body": {"error": "not_found: sem celular"}}, false]]:
+		var made := _made(case[0])
+		var button := PhoneButton.new()
+		button.app = FakeApp.new()
+		button.phone = made[0]
+		check(not button.wanted(), "antes de saber, não mostra")
+		button._learn()
+		check(await wait_until(func() -> bool: return made[0].known_for == "p-1"), "perguntou")
+		eq(button.wanted(), case[1])
+		button.app.player_hud.is_active = false
+		button._learn()
+		eq(made[0].known_for, "")
+		button.free()
+		made[0].queue_free()
+
+
 func test_no_phone_in_this_world_says_why_and_the_key_is_n() -> void:
 	var made := _made({"status": 404, "body": {"error": "not_found: sem celular neste mundo ou nesta idade"}})
 	var phone = made[0]
@@ -106,6 +138,10 @@ func test_no_phone_in_this_world_says_why_and_the_key_is_n() -> void:
 	phone.warning.connect(func(text: String): said.append(text))
 	check(not await phone.open(), "não abre")
 	eq(said, ["Sem celular neste mundo ou nesta idade"])
-	eq(phone.missing_for, "p-1")
+	eq([phone.known_for, phone.exists], ["p-1", false])
+	await phone.ask()
+	eq(said.size(), 1, "perguntar para o botão não avisa nada")
+	phone.forget()
+	eq(phone.known_for, "", "outro corpo ou outro mundo: pergunta de novo")
 	eq(PhoneButton.key(), KEY_N)
 	phone.queue_free()

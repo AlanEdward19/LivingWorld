@@ -4,10 +4,12 @@ extends Button
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const PhoneView := preload("res://Scenes/phone/phone_view.gd")
 const FALLBACK := KEY_N
+const ASK_AGAIN := 60.0 ## segundos até perguntar de novo a quem não tem (a criança faz 12 anos, a rede volta)
 
 var app
 var phone: Control
 var _clock := 0.0
+var _ask := 0.0
 
 
 static func attach(p_app, parent: Node) -> Button:
@@ -42,7 +44,7 @@ static func key() -> int:
 
 
 func wanted() -> bool:
-	if phone.is_open or phone.missing_for == app.player_hud.player_id or not app.player_hud.is_active or not app.player_frame.visible:
+	if phone.is_open or phone.known_for != app.player_hud.player_id or not phone.exists or not app.player_hud.is_active or not app.player_frame.visible:
 		return false
 	return app.buy_mode == null or not app.buy_mode.is_open
 
@@ -52,10 +54,26 @@ func _process(delta: float) -> void:
 	if _clock > 0.0:
 		return
 	_clock = 0.25
+	_learn()
 	visible = wanted()
 	if visible:
 		var code := key()
 		text = "Celular" + ("  [%s]" % PlayPrefs.key_name(code) if code != KEY_NONE else "")
+
+
+## Corpo novo, mundo novo: o motor diz se há celular antes de o botão aparecer.
+func _learn() -> void:
+	if not app.player_hud.is_active or app.player_hud.player_id == "":
+		phone.forget()
+		_ask = 0.0
+		return
+	if phone.known_for == app.player_hud.player_id and phone.exists:
+		return
+	_ask -= 0.25
+	if _ask > 0.0 and phone.known_for in ["", app.player_hud.player_id]:
+		return
+	_ask = ASK_AGAIN if phone.known_for == app.player_hud.player_id else 3.0
+	phone.ask()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

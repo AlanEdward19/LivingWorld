@@ -15,7 +15,8 @@ signal warning(text: String)
 var api
 var player_of: Callable
 var is_open := false
-var missing_for := "" ## o jogador para quem o motor disse que não há celular
+var known_for := "" ## o jogador de quem o motor já disse se tem celular
+var exists := false ## o que ele disse: o mundo tem celular e esta pessoa tem idade
 var data: Dictionary = {}
 var app_id := "people"
 var contact := -1 ## a conversa aberta
@@ -100,15 +101,28 @@ func show_app(id: String) -> void:
 	_draw_app()
 
 
-func _read() -> bool:
+## Pergunta ao motor, sem aviso na tela, se quem se conduz agora tem celular: é o que mostra ou esconde o botão.
+func ask() -> void:
+	if not busy:
+		await _read(true)
+
+
+func forget() -> void:
+	known_for = ""
+	exists = false
+
+
+func _read(quiet := false) -> bool:
 	busy = true
 	var player: String = player_of.call()
 	var reply: Dictionary = await api.player_phone(player)
 	busy = false
+	if int(reply.status) in [200, 404]:
+		known_for = player
+		exists = int(reply.status) == 200
 	if int(reply.status) != 200 or not reply.body is Dictionary:
-		if int(reply.status) == 404:
-			missing_for = player
-		warning.emit(_why(reply, "O celular está sem sinal agora."))
+		if not quiet:
+			warning.emit(_why(reply, "O celular está sem sinal agora."))
 		return false
 	data = reply.body
 	return true
@@ -138,7 +152,11 @@ func act(verb: String, kind: String = "phone", id: int = 0) -> void:
 
 ## Vai a pé ver o imóvel: a rota é do motor.
 func visit(offer: Dictionary) -> void:
+	if busy:
+		return
+	busy = true
 	var reply: Dictionary = await api.player_go(player_of.call(), {"buildingId": int(offer.building)}, String(offer.name))
+	busy = false
 	if int(reply.status) == 200:
 		close()
 	else:
@@ -199,7 +217,7 @@ func _chat(person: Dictionary) -> void:
 		elif one.canAnswer:
 			var row := HBoxContainer.new()
 			_list.add_child(row)
-			row.add_child(_button("Responder com carinho", func(): act("answer:%d:yes" % int(one.id))))
+			row.add_child(_button("Responder bem", func(): act("answer:%d:yes" % int(one.id))))
 			row.add_child(_button("Agora não", func(): act("answer:%d:no" % int(one.id))))
 	_head("Mandar mensagem")
 	for choice in person.messages:
@@ -264,7 +282,7 @@ func _jobs() -> void:
 	_head("Aonde cada carreira leva")
 	for career in work.careers:
 		var steps: Array = career.levels.map(func(l: Dictionary) -> String: return "%s (%s/h%s)" % [l.title, NumText.integer(int(l.wagePerHour)), ", habilidade %d" % int(l.minSkill) if float(l.minSkill) > 0.0 else ""])
-		_say("%s: %s" % [career.name, " → ".join(steps)], SOFT)
+		_say("%s%s: %s" % [career.name, "" if career.get("here", true) else " (sem vaga nesta cidade)", " → ".join(steps)], SOFT)
 
 
 func _homes() -> void:
@@ -277,7 +295,7 @@ func _homes() -> void:
 		_say("Nada anunciado agora.")
 	for offer in housing.offers:
 		_say("%s  ·  %s a cada %d dias\n%s  ·  dono: %s  ·  %s" % [offer.name, coins(int(offer.rent)), int(housing.everyDays), NumText.count(int(offer.floors), "andar", "andares"), offer.landlord,
-			NumText.count(int(offer.free), "vaga", "vagas")])
+			"cabe mais %s" % NumText.count(int(offer.free), "família", "famílias")])
 		var row := HBoxContainer.new()
 		_list.add_child(row)
 		row.add_child(_button("Ir ver", func(): visit(offer)))

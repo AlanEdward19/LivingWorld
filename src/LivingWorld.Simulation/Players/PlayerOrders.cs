@@ -44,6 +44,7 @@ public static class PlayerOrders
     public static Result<long> SellHouse(WorldState world, TickContext ctx, Npc seller, Household home, Building house)
     {
         if (home.Dwelling != house.Id) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa não é dela");
+        if (world.Careers?.TenancyOf(home.Id.Value) is not null) return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é alugada: só o dono vende"); // #1366
         var title = world.TenureOn ? world.Titles?.HomeOf(house.Id.Value) : null; // #171: só o dono vende, e quem compra fica dono
         if (title is not null && LivingWorld.Simulation.Economy.Tenure.Deeds.TieOf(world, title.Owner, home) != "propria")
             return Result<long>.Fail($"{PlayerCommands.Conflict} a casa é de outra pessoa");

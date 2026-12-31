@@ -34,6 +34,7 @@ internal static class FireHomes
         if (world.Careers is { } ledger)
         {
             gone.Leased = ledger.TenancyOf(id) is not null;
+            gone.Lease = LivingWorld.Simulation.Phones.LeaseRules.Of(world, id); // #1366
             gone.Bills = ledger.Bills.Where(b => b.Household == id).ToList();
             ledger.Bills.RemoveAll(b => b.Household == id);
             EndTenancy(ledger, id);
@@ -121,7 +122,8 @@ internal static class FireHomes
         if (gone.Bills.Count == 0 && !gone.Leased) return;
         var ledger = world.CareersLedger();
         long away = ctx.CurrentMs - gone.SinceMs, days = away / (world.Calendar.HoursPerDay * (long)WorldMillis.PerHour);
-        if (gone.Leased && gone.Landlord is { } landlord && Deeds.Alive(world, landlord)) ledger.SetTenancy(gone.Household, landlord);
+        if (gone.Lease is { } deal) LivingWorld.Simulation.Phones.LeaseRules.Restore(ledger, deal, gone.Landlord ?? deal.Landlord); // #1366: o da cidade também volta
+        else if (gone.Leased && gone.Landlord is { } landlord && Deeds.Alive(world, landlord)) ledger.SetTenancy(gone.Household, landlord);
         ledger.Bills.RemoveAll(b => b.Household == gone.Household); // as da casa do parente ficam com o parente
         foreach (var bill in gone.Bills)
         {
