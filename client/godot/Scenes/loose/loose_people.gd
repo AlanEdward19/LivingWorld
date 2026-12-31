@@ -173,7 +173,7 @@ func _let_loose(state: Dictionary) -> void:
 	state.body = body
 	state.waits = false
 	a.loose = body
-	for piece in [a._tool, a._held]:
+	for piece in [a._tool, a._load, a._held]:
 		if piece != null and piece.is_visible_in_tree() and layer != null and state.props.size() < 2:
 			state.props.append(Prop.new(piece, layer, way, Grid.units(path.speed)))
 

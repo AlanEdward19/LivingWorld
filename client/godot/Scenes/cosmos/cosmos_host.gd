@@ -264,6 +264,15 @@ func city_ready(id: String) -> bool:
 	return app._city_drawn(id) and not scene.staging and scene.buildings.pending_count() == 0 and scene.buildings.batches.pending() == 0 and not scene.ground.drawing()
 
 
+## #1104: a cidade de onde se subiu, se a câmera do mapa ainda está sobre ela; "" = quem sobe veio do mapa do mundo.
+func town_left() -> String:
+	var id: String = app.session.left_city if app.session != null else ""
+	if id == "" or not app.store.cities.has(id):
+		return ""
+	var box: Rect2i = app.store.cities[id].bounds
+	return id if box.size != Vector2i.ZERO and box.grow(maxi(maxi(box.size.x, box.size.y) / 2, TOWN_NEAR)).has_point(Grid.to_cell(app.rig.target)) else ""
+
+
 ## A cidade que se vê com esta célula no meio da tela, a mais perto; "" = nenhuma.
 func town_by(cell: Vector2i) -> String:
 	var best := ""

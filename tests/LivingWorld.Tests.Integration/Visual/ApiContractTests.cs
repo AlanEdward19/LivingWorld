@@ -25,7 +25,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.NpcObservable Npc = new(
             "Ana", "Female",
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
-            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
+            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo", InHands: true)], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Events.EventTold Told = new("Ana e Beto se casaram em Alfa", "familia", 80, "Marriage", "{n} casais se casaram")
         { Small = true, Count = 3, People = new([1L, 2L]), Source = "Você viu" }; // #1465
