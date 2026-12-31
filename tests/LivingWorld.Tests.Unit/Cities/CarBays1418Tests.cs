@@ -68,6 +68,29 @@ public class CarBays1418Tests
         Assert.True(cars >= 3, $"{id}: {cars} carros");
     }
 
+    /// <summary>De toda porta se chega a pé a todo lugar com a vaga de cada carro ocupada: nenhuma vaga fecha uma rua estreita nem a saída de uma casa. Antes, dois carros em diagonal fechavam a rua do Altos do Varal.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData("sandbox-casal")]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    public void From_every_door_one_walks_everywhere_around_the_cars(string id)
+    {
+        var world = World(id);
+        var cars = world.ActiveCities().SelectMany(c => DailyCar.InCity(world, c.Id)).SelectMany(c => Under(world, c)).ToHashSet();
+        var doors = world.Buildings.Select(b => PlayerGround.DoorOf(b)?.Doorstep).OfType<CellCoord>().ToList();
+        var places = doors.Concat(world.Workplaces.Select(w => w.Location)).Concat(world.Buildings.Select(b => b.Position).OfType<CellCoord>()).Distinct().ToList();
+        foreach (var door in doors)
+            foreach (var place in places)
+                foreach (var (from, to) in new[] { (door, place), (place, door) })
+                {
+                    var path = CarWalk.Round(world, TravelPose.PathOf(world, from, to));
+                    for (int i = 1; i < path.Count - 1; i++) Assert.False(cars.Contains(path[i]), $"{id}: de {from} a {to} se passa por cima do carro em {path[i]}");
+                }
+    }
+
     /// <summary>#1417: em 14 dias nenhuma ida a pé passa por cima de carro parado, e de cada rota não some nem a saída nem a chegada, nem há salto.</summary>
     [Theory]
     [InlineData(275UL)]

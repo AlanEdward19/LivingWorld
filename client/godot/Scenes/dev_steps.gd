@@ -293,11 +293,15 @@ static func run(app: Node, steps: Array) -> void:
 							await app.api.transport.request("POST", "/simulation/accelerate", {"on": false})
 							await app.get_tree().create_timer(0.2).timeout
 						print("streetcar: ", app.player_frame.clock_label.text, " voltas em (min): ", app.store.cars.values().filter(func(c): return not c.trip.is_empty()).map(func(c): return snappedf((c.trip.home - clock.tick) * 60.0, 0.1)))
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 10})
 						await app.player_hud.set_speed(10)
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return not c.trip.is_empty() and c.trip.home > clock.tick and c.trip.home - clock.tick < 0.1): # poucos minutos para a volta (um quadro lento a 10× anda minutos)
 								break
 							await app.get_tree().create_timer(0.05).timeout
+						if not app.player_hud.is_active: # quem só observa muda o ritmo pela régua do admin
+							await app.api.transport.request("POST", "/simulation/observer-speed", {"speed": 1})
 						await app.player_hud.set_speed(1) # a 1× a volta na rua dura uns segundos
 						for i in 3000:
 							if app.store.cars.values().any(func(c): return layer.CarBook.at(c, clock.tick).moving):

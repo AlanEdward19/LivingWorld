@@ -3,6 +3,7 @@ using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Layout;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 
@@ -29,7 +30,8 @@ internal static class CarBays
     }
 
     private const int CornerCells = 1; // tantas células de folga até a esquina e entre dois carros
-    private const int PathCells = 12; // até onde a saída de uma porta procura a rua
+    private const int TurnCells = 4; // tantas células adiante, do outro lado da rua, em que outro carro parado obriga a manobrar
+    private const int PathCells = 16; // até onde a saída de uma porta procura a rua
     private const int NarrowCost = 40, SquareCost = 80; // em décimos de célula: a rua em que o parado aperta quem passa, e o largo
 
     private static readonly ConditionalWeakTable<object, Lot> Lots = new();
@@ -72,6 +74,7 @@ internal static class CarBays
         var steps = lot.Steps;
         var paths = new HashSet<CellCoord>(); // por onde cada porta chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua
+        var facing = new HashSet<CellCoord>(); // do outro lado da rua, logo adiante de uma vaga: a pé se passa entre os dois, de carro só com manobra
         var buildings = new List<(Building Building, CellCoord Step, (int X, int Y) Out, StreetNetwork Net)>();
         long now = world.CurrentDate.TotalHours;
         foreach (var building in world.Buildings)
@@ -81,39 +84,75 @@ internal static class CarBays
             (int X, int Y) outward = (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y);
             buildings.Add((building, door.Doorstep, outward, net));
             steps.Add(door.Doorstep);
-            for (int i = 0; i <= PathCells; i++)
-            {
-                var cell = new CellCoord(door.Doorstep.X + outward.X * i, door.Doorstep.Y + outward.Y * i);
-                paths.Add(cell);
-                if (net.Contains(cell)) break;
-            }
+            WayOut(world, door.Doorstep, outward, net, paths);
         }
 
         int contractor = world.ObjectCatalog!.Home!.Build.Contractor;
         var shops = world.Workplaces.Where(w => w.LocationType.Id == contractor && w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
         foreach (var (building, step, outward, net) in buildings.OrderBy(b => shops.Contains(b.Building.Id) ? 0 : 1)) // estável: o resto na ordem de antes
         {
-            var bay = Curb(world, step, net, reach, paths, near) ?? new Bay(HomeFreight.FrontParkFor(world, step, outward), HomeFreight.FacadeAxis(outward), false);
+            var bay = Curb(world, step, net, reach, paths, near, facing) ?? new Bay(HomeFreight.FrontParkFor(world, step, outward), HomeFreight.FacadeAxis(outward), false);
             lot.Of[building.Id.Value] = bay;
             (int X, int Y) side = (bay.Axis.Y, bay.Axis.X);
             foreach (var cell in HomeFreight.Covered(world, bay.At, bay.Axis, side))
             {
                 if (!steps.Contains(cell)) lot.Cells.Add(cell);
-                for (int k = -CornerCells; k <= CornerCells; k++)
-                {
-                    near.Add(new CellCoord(cell.X + bay.Axis.X * k, cell.Y + bay.Axis.Y * k));
-                    if (!bay.Curb) continue;
+                for (int k = -TurnCells; k <= TurnCells; k++)
                     for (int j = -2; j <= 2; j++)
-                        if (new CellCoord(cell.X + side.X * j, cell.Y + side.Y * j) is var across && net.Contains(across)) near.Add(across); // o carro da frente fecharia a rua
-                }
+                    {
+                        var across = new CellCoord(cell.X + bay.Axis.X * k + side.X * j, cell.Y + bay.Axis.Y * k + side.Y * j);
+                        bool close = Math.Abs(k) <= CornerCells;
+                        if (close && j == 0) near.Add(across);
+                        else if (net.Contains(across)) (close ? near : facing).Add(across); // o carro da frente, ou em diagonal, fecharia a rua
+                    }
             }
         }
 
         return lot;
     }
 
+    /// <summary>Por onde se vai da soleira à rua a pé, a volta nos prédios, quintais e cercas incluída, até a primeira célula dela: essas células nenhuma vaga tapa. Primeiro a saída reta, e senão a mais curta.</summary>
+    private static void WayOut(WorldState world, CellCoord step, (int X, int Y) outward, StreetNetwork net, HashSet<CellCoord> paths)
+    {
+        var line = new List<CellCoord>();
+        for (int i = 0; i <= PathCells; i++)
+        {
+            var cell = new CellCoord(step.X + outward.X * i, step.Y + outward.Y * i);
+            if (i > 0 && !Open(line[^1], cell)) break;
+            line.Add(cell);
+            if (!net.Contains(cell)) continue;
+            paths.UnionWith(line);
+            return;
+        }
+
+        var back = new Dictionary<CellCoord, CellCoord> { [step] = step };
+        var queue = new Queue<CellCoord>([step]);
+        while (queue.TryDequeue(out var at))
+        {
+            if (net.Contains(at))
+            {
+                for (var c = at; ; c = back[c])
+                {
+                    paths.Add(c);
+                    if (c == step) return;
+                }
+            }
+
+            foreach (var (dx, dy) in new[] { (outward.X, outward.Y), (outward.Y, outward.X), (-outward.Y, -outward.X), (-outward.X, -outward.Y) })
+                if (new CellCoord(at.X + dx, at.Y + dy) is var next && Math.Max(Math.Abs(next.X - step.X), Math.Abs(next.Y - step.Y)) <= PathCells && !back.ContainsKey(next) && Open(at, next))
+                {
+                    back[next] = at;
+                    queue.Enqueue(next);
+                }
+        }
+
+        paths.Add(step);
+
+        bool Open(CellCoord from, CellCoord to) => HomeFreight.Free(world, to) && StreetRoutes.YardOwnerAt(world, to) is null && !StreetRoutes.FenceBetween(world, from, to);
+    }
+
     /// <summary>A vaga no meio-fio mais perto da soleira, ou nula sem rua ao alcance. O empate é pela linha, a coluna e o eixo.</summary>
-    private static Bay? Curb(WorldState world, CellCoord step, StreetNetwork net, int reach, HashSet<CellCoord> paths, HashSet<CellCoord> near)
+    private static Bay? Curb(WorldState world, CellCoord step, StreetNetwork net, int reach, HashSet<CellCoord> paths, HashSet<CellCoord> near, HashSet<CellCoord> facing)
     {
         if (net.Count == 0) return null;
         Bay? best = null;
@@ -129,7 +168,7 @@ internal static class CarBays
                 {
                     (int X, int Y) axis = a == 0 ? (1, 0) : (0, 1);
                     if (Room(world, at, axis, net, paths, near) is not { } wide) continue;
-                    int cost = far + (wide ? 0 : NarrowCost);
+                    int cost = far + (wide ? 0 : NarrowCost) + (facing.Contains(at) ? NarrowCost : 0);
                     if (cost < least) (best, least) = (new Bay(at, axis, true), cost);
                 }
             }
