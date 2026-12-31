@@ -9,7 +9,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
-using LivingWorld.Simulation.Snapshot;
 using Xunit.Abstractions;
 using static LivingWorld.Tests.Unit.Crime.CrimeTestWorld;
 
