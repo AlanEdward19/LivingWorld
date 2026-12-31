@@ -29,7 +29,8 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | Segurar Shift | Corre |
 | Espaço | Pula, ou para o que está fazendo |
 | E; segurar E | Usa o que está na mira; tudo o que dá para fazer ali, com comprar e paredes em casa |
-| Clique | Vai até lá, ou usa de longe |
+| Clique | Usa o que você leva nas mãos, se servir para algo ali |
+| B, dentro da sua casa | Construir e mobiliar, nos mundos com loja de móveis |
 | Tab | Você: mochila, metas, carreira, vida e ficha, numa janela só |
 | C; segurar C | Primeira ou terceira pessoa; troca de ombro |
 | Roda; apertar a roda | Zoom; solta o cursor |
@@ -65,7 +66,7 @@ Estas teclas só funcionam se o corpo que você controla tem algum poder.
 | A | Pula; duas vezes, voa | Vê; de novo, entra |
 | B | Esquiva; no voo, desce | Volta |
 | X; segurar X | Usa; tudo o que dá para fazer ali | Ação principal; todas as ações |
-| Y | Vai até lá | Segue |
+| Y | | Segue |
 | LT, RT | Guarda, golpe | Zoom |
 | LB | Segurar concentra energia | Camadas do mapa |
 | RB; segurar RB | Usa o poder; abre a roda | Próximo acontecimento; só assistir |

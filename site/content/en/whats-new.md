@@ -1,8 +1,8 @@
 title: What's new in v0.2.0
 nav: What's new
-desc: Powers for anyone, winters that bite, house fires, simpler controls and gamepad support.
+desc: Powers for anyone, years that pass in seconds, a full home builder, winters that bite and gamepad support.
 ---
-[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so a new version opens the ones you already have. Button names are given in Portuguese, the game's language for now.
+[Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so they stay where they are when you update. If one of them is too old to open, it stays on the list, untouched, with a note saying so. Button names are given in Portuguese, the game's language for now.
 
 ## Powers for anyone
 
@@ -13,6 +13,24 @@ Give a power to any person, or take one away, in any world, even one that starte
 - The character creator has an optional **Poderes** step.
 
 The catalog gathers the powers of the open world, those of every installed pack and the ones you saved in the editor. You also choose where the power came from, which decides whether people nearby notice. More about [how powers work](page:wiki/powers).
+
+## Years in seconds
+
+- **New speeds.** While you watch, the speed button now goes up to a day, a week, a month or a year per second, and then to the fastest your computer can manage. The real speed shows next to it, because big towns take longer.
+- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event such as a birth, a wedding or an epidemic. While playing, it is on the speed button. The game stops early if someone you care about is in danger or dies, unless you turn that off.
+- **A summary at the end.** Who was born, who died, what was built and invented, and a link to each person and place.
+- **A way back.** In worlds with timelines, you can return to the moment before you skipped. What happened stays in another line.
+
+If you were playing someone, they live those years on their own. They grow older, and they may die.
+
+## Build the whole house
+
+In worlds with a furniture store, such as **Sandbox: casal**, go inside your home and choose **Construir e mobiliar**, or press **B**.
+
+- Draw walls, open windows, change the roof and add floors with stairs.
+- Drop in a ready-made bedroom, bathroom, kitchen or living room at the size you want.
+- Search the catalog and undo with **Ctrl+Z**.
+- See what the house still needs, what it costs and how much you would get back.
 
 ## A home in winter
 
@@ -31,6 +49,7 @@ A hearth, a lamp, a workshop, lightning or a grudge can start a fire. It spreads
 
 - **E** acts on what you are looking at. Hold it to see every option.
 - **Tab** opens everything about you, and **Esc** is the menu.
+- On foot, **a click never sends you walking**. It strikes the person in your sights during a fight, or uses what you are holding.
 - Two taps on **Space** take off, if you can fly.
 - **Gamepads work**, menus included. Zoom and freeing the cursor still need the keyboard or mouse.
 - The keys you had chosen still work. If you played before, the game offers the old set once, the first time you enter a world in this version.
@@ -39,6 +58,13 @@ Every key and button is on the [controls page](page:controls).
 
 ## Also in this build
 
+- A new logo, and a short opening film. Any key skips it.
+- The list of events says who, what and where. While you play, it shows only the news your character has heard.
+- Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall, but at full speed a wall can still kill.
+- A strange object can make a home ill. The family may blame the wrong thing before they find it.
+- Someone in jail with the right power may try to escape.
+- The interface fits large and ultrawide screens.
+- Coming home from another timeline works from any line, and the game says what is missing when you can't.
 - Running with powers uses up breath and food, and hitting a wall hurts. People with the same gift pay the same price.
 - Walls and parked cars stop everyone the same way.
 - People walk with a more natural swing of the arms.

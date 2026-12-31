@@ -5,6 +5,7 @@
 ## New in v0.2.0
 - **Powers for anyone.** Open a person's card and give them a power, or take one away, even in a world that started without any. The character creator has a step for it too. The catalog gathers every power from the installed packs and the ones you made yourself.
 - **Winter means something.** In new worlds started from Vila pequena, Vila or Cidade, homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
+- **Years in seconds.** Watch a day, a month or a year go by every second, or ask for a date, a wedding or an epidemic and read who was born, who died and what was built on the way.
 - **Fire.** A hearth, a lamp, lightning or a grudge can start one. It follows the wind from roof to roof while neighbors line up with buckets, and someone may go back in for a child.
 - **Three keys to play, or a gamepad.** **E** acts, **Tab** is you, **Esc** is the menu, and gamepads work, menus included. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
 

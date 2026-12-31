@@ -29,7 +29,8 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | Hold Shift | Run |
 | Space | Jump, or stop what you are doing |
 | E; hold E | Use what you are aiming at; everything you can do there, including buying and walls at home |
-| Click | Walk to it, or use it from afar |
+| Click | Use what you are holding, if it is good for something here |
+| B, inside your home | Build and furnish, in worlds with a furniture store |
 | Tab | You: backpack, goals, career, life and card, in one window |
 | C; hold C | First or third person; swap shoulder |
 | Wheel; press the wheel | Zoom; free the cursor |
@@ -65,7 +66,7 @@ These keys only work when the body you are in has a power.
 | A | Jump; twice to fly | See; again to enter |
 | B | Dodge; descend while flying | Back |
 | X; hold X | Use; everything you can do there | Main action; all actions |
-| Y | Walk to it | Follow |
+| Y | | Follow |
 | LT, RT | Guard, strike | Zoom |
 | LB | Hold to concentrate energy | Map layers |
 | RB; hold RB | Use the power; open the wheel | Next event; just watch |

@@ -1,8 +1,8 @@
 title: Novidades da v0.2.0
 nav: Novidades
-desc: Poderes para qualquer pessoa, inverno que pesa, casa que pega fogo, controles mais simples e controle de videogame.
+desc: Poderes para qualquer pessoa, anos que passam em segundos, a casa inteira para construir, inverno que pesa e controle de videogame.
 ---
-[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest). Os seus mundos ficam fora da pasta do jogo, então a versão nova abre os que você já tem.
+[Baixe a build mais recente](https://github.com/AlanEdward19/LivingWorld/releases/latest). Os seus mundos ficam fora da pasta do jogo, então continuam lá quando você atualiza. Se um deles for antigo demais para abrir, ele fica na lista, intacto, com um aviso.
 
 ## Poderes para qualquer pessoa
 
@@ -13,6 +13,24 @@ Dê um poder a qualquer pessoa, ou tire, em qualquer mundo, mesmo num que nasceu
 - O criador de personagem tem uma etapa opcional, **Poderes**.
 
 O catálogo junta os poderes do mundo aberto, os de todo pacote instalado e os que você guardou no editor. Você também escolhe de onde o poder veio, e isso decide se quem está perto percebe. Veja [como os poderes funcionam](page:wiki/powers).
+
+## Anos em segundos
+
+- **Velocidades novas.** Para quem observa, o botão de velocidade agora vai até um dia, uma semana, um mês ou um ano por segundo, e depois até o máximo do seu computador. A velocidade real aparece ao lado, porque cidade grande demora mais.
+- **Avançar até…** Em **Menu**, depois **Avançar o tempo**, peça 1, 10, 50 ou 100 anos, uma data ou um acontecimento, como um nascimento, um casamento ou uma epidemia. Jogando, fica no botão de velocidade. O jogo para antes se alguém importante para você correr perigo ou morrer, a não ser que você desligue isso.
+- **Um resumo no fim.** Quem nasceu, quem morreu, o que foi construído e inventado, com um link para cada pessoa e lugar.
+- **Um caminho de volta.** Nos mundos com linhas do tempo, dá para voltar ao momento antes do avanço. O que se passou fica guardado em outra linha.
+
+Se você estava jogando com alguém, essa pessoa vive esses anos sozinha. Ela envelhece e pode morrer.
+
+## Construa a casa inteira
+
+Nos mundos com loja de móveis, como o **Sandbox: casal**, entre na sua casa e escolha **Construir e mobiliar**, ou aperte **B**.
+
+- Levante paredes, abra janelas, troque o telhado e faça mais andares, com escada.
+- Ponha um quarto, um banheiro, uma cozinha ou uma sala já prontos, no tamanho que quiser.
+- Busque no catálogo e desfaça com **Ctrl+Z**.
+- Veja o que ainda falta na casa, quanto custa e quanto voltaria na revenda.
 
 ## Uma casa no inverno
 
@@ -31,6 +49,7 @@ Uma lareira, uma candeia, uma oficina, um raio ou uma mágoa podem começar um i
 
 - **E** age no que você está olhando. Segure para ver todas as opções.
 - **Tab** abre tudo sobre você, e **Esc** é o menu.
+- A pé, **o clique nunca manda você andar**. Ele golpeia quem está na mira durante uma briga, ou usa o que você leva nas mãos.
 - Dois toques em **Espaço** levantam voo, para quem voa.
 - **O controle de videogame funciona**, inclusive nos menus. Zoom e soltar o cursor ainda pedem teclado ou mouse.
 - As teclas que você tinha escolhido continuam valendo. Se você já jogava, o jogo oferece o conjunto antigo uma vez, na primeira vez que você entra num mundo nesta versão.
@@ -39,6 +58,13 @@ Todas as teclas e botões estão na [página de controles](page:controls).
 
 ## Também nesta build
 
+- Logo nova e uma abertura curta de cinema. Qualquer tecla pula.
+- A lista de acontecimentos diz quem, o quê e onde. Jogando, ela mostra só as notícias que o seu personagem ouviu.
+- A supervelocidade não derruba mais você em terreno livre, e criança também corre. Você desvia de quem está à vista e freia mais forte antes de uma parede, mas em velocidade máxima a parede ainda pode matar.
+- Um objeto estranho pode adoecer uma casa. A família pode culpar a coisa errada antes de descobrir.
+- Quem está preso e tem o poder certo pode tentar fugir.
+- A interface cabe em telas grandes e ultrawide.
+- A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
 - Correr com poder gasta fôlego e comida, e bater na parede machuca. Quem tem o mesmo dom paga o mesmo preço.
 - Parede e carro parado param todo mundo do mesmo jeito.
 - As pessoas andam com um balanço mais natural dos braços.
