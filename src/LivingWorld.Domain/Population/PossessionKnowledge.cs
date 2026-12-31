@@ -99,6 +99,7 @@ public sealed record PossessionKnowledge
         ["usual.sleep"] = "A esta hora {actor} costuma dormir",
         ["usual.eat"] = "A esta hora {actor} costuma comer",
         ["usual.socialize"] = "A esta hora {actor} costuma ver gente",
+        ["how.beyond"] = "Precisa de {level}, e este modo de possuir não chega lá: só se {actor} ceder de vez",
         ["how.swap"] = "{actor} não está aqui para lembrar: o corpo só guarda os hábitos",
     };
 

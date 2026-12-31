@@ -92,7 +92,7 @@ public static class PossessorLore
     {
         var access = rules.AccessRules;
         double cap = access.LimitsOf(mode).Cap;
-        string key = access.LevelAt(cap) >= wanted ? "how" : mode == MindAccessRules.Swap ? "how.swap" : "how.open";
+        string key = access.LevelAt(cap) >= wanted ? "how" : mode == MindAccessRules.Swap ? "how.swap" : wanted == MindLevel.Open ? "how.open" : "how.beyond";
         return Format(rules.Text(key), body, body).Replace("{level}", rules.Text("level." + Id(wanted)));
     }
 
