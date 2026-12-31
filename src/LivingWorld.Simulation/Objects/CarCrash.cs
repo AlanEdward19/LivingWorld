@@ -294,7 +294,7 @@ internal static class CarCrash
     }
 
     private static PlayerNature.Tree? Tree(WorldState world, CellCoord at) =>
-        Around(at).Select(c => PlayerNature.TreeAt(world, c)).FirstOrDefault(t => t is not null && PlayerNature.Left(world, t.Cell, world.CurrentDate.TotalMilliseconds) > 0);
+        Around(at).Select(c => PlayerNature.TreeAt(world, c)).FirstOrDefault(t => t is { } tree && PlayerNature.Left(world, tree.Cell, world.CurrentDate.TotalMilliseconds) > 0);
 
     /// <summary>A parede, ou a cerca do quintal, mais perto: a cerca é da casa, e o dano e o conserto vão na conta dela.</summary>
     private static (Building Of, bool Fence)? Wall(WorldState world, CellCoord at)
