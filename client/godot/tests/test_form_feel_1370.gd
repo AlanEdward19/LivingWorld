@@ -150,3 +150,63 @@ func test_who_has_no_forms_pays_nothing() -> void:
 	feel._process(DT)
 	eq(feel.get_child_count(), 0, "nenhum nó")
 	_end()
+
+
+func test_a_stopped_world_ends_nothing() -> void:
+	_setup(["barro-antigo", "vento-fino"])
+	_wear(["barro-antigo", "vento-fino"], "barro-antigo", 5000.0)
+	_run(0.05)
+	var heard: int = feel.warns
+	NpcActor.frozen = true
+	_run(3.0)
+	NpcActor.frozen = false
+	eq(feel.warns, heard, "com o mundo parado, nada avisa")
+	check(not feel.edge.visible, "e a borda some")
+	_end()
+
+
+func test_without_flashes_the_edge_is_steady() -> void:
+	_setup(["barro-antigo", "vento-fino"])
+	host.settings.reduce_flash = true
+	_wear(["barro-antigo", "vento-fino"], "barro-antigo", 3000.0)
+	_run(0.05)
+	var seen := {}
+	for _i in 60:
+		feel.step(DT)
+		seen[snappedf(feel.edge.modulate.a, 0.001)] = true
+	eq(seen.size(), 1, "a borda avisa sem piscar")
+	_end()
+
+
+func test_another_person_is_not_a_change() -> void:
+	var forms := ["barro-antigo", "vento-fino"]
+	_setup(forms)
+	_wear(forms, "barro-antigo", 60000.0)
+	_run(0.1)
+	var beats: int = feel.beats
+	host.world_view.npc_nodes[2] = host.world_view.npc_nodes[1]
+	host.player_hud.npc_id = 2
+	_wear(forms, "vento-fino", 60000.0)
+	_run(0.1)
+	eq(feel.beats, beats, "passar a viver outra pessoa não bate")
+	_end()
+
+
+func test_who_loses_the_forms_loses_the_warning() -> void:
+	_setup(["barro-antigo", "vento-fino"])
+	_wear(["barro-antigo", "vento-fino"], "barro-antigo", 5000.0)
+	feel._process(DT)
+	check(feel.edge.visible, "avisa enquanto tem")
+	_wear([], null, -1.0)
+	feel._process(DT)
+	check(not feel.edge.visible, "sem formas, some")
+	_end()
+
+
+func test_a_form_without_a_look_still_shows_a_person() -> void:
+	_setup(["forma-sem-figura", "vento-fino"])
+	view.open_wheel()
+	view.wheel_pick = 0
+	_run(0.3)
+	check(feel.ghost.visible and feel.ghost.get_child_count() > 0, "a silhueta de sempre, sem erro")
+	_end()
