@@ -12,7 +12,7 @@ const NEAR := 70.0 ## daqui para longe, fileiras inteiriças
 const FAR := 900.0
 const SLICE_MS := 4.0
 ## cultura -> [passo entre os pés na fileira, altura da fileira de longe, cor dela, quantos em cada cem lugares têm planta, quanto saem da linha]
-const CROPS := {"corn": [0.62, 1.25, Color("6f8a34"), 96, 0.18], "wheat": [0.3, 0.5, Color("cfa84c"), 100, 0.8], "soy": [0.6, 0.42, Color("4f7d36"), 97, 0.18], "sunflower": [0.8, 1.1, Color("8f9a35"), 95, 0.2],
+const CROPS := {"corn": [0.62, 1.25, Color("6f8a34"), 96, 0.18], "grain": [0.3, 0.5, Color("cfa84c"), 100, 0.8], "soy": [0.6, 0.42, Color("4f7d36"), 97, 0.18], "sunflower": [0.8, 1.1, Color("8f9a35"), 95, 0.2],
 	"hay": [1.0, 0.09, Color("c2a65e"), 1, 0.2]}
 const WINTER := Color(1.25, 1.02, 0.62) ## no inverno a palha fica em pé, seca
 
@@ -161,7 +161,7 @@ static func plant_mesh(crop: String) -> Mesh:
 		var tool := SurfaceTool.new()
 		tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match crop:
-			"wheat":
+			"grain":
 				for i in 9:
 					var turn := i * 2.4
 					var out := Vector3(cos(turn), 0, sin(turn))

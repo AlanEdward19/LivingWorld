@@ -66,7 +66,7 @@ public static partial class PresentationLoader
     }
 
     public const int MaxFields = 400;
-    public static readonly IReadOnlyList<string> Crops = ["corn", "wheat", "soy", "sunflower", "hay"];
+    public static readonly IReadOnlyList<string> Crops = ["corn", "grain", "soy", "sunflower", "hay"];
 
     private static PresentationField Field(JsonObject o, string at)
     {
