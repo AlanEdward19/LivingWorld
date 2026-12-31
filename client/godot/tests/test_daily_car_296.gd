@@ -72,6 +72,26 @@ func test_the_driver_sits_in_the_car_on_the_route_and_gets_out_when_it_leaves_th
 	eq(layer.get_child_count(), 0, "alguém o dirige na busca do móvel: quem desenha é o transporte")
 
 
+func test_who_parks_gets_out_beside_the_car_and_not_through_it() -> void: # #1418: descia na célula de trás e atravessava a lataria até a porta
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	var trip := car(true)
+	trip.trip.homeMs = 13 * HOUR
+	app.stream.delta_applied.emit(Sites.delta(10, {"carUpserts": [trip]}))
+	var node := layer.get_child(0) as MeshInstance3D
+	var actor = app.world_view.npc_nodes[DRIVER]
+	layer.step(app.store.cars, 12.9, 0.1)
+	check(actor.seated, "volta dirigindo")
+	actor.cell = Vector2i(3, 2) # a última célula que o motor mandou: a de trás do carro
+	layer.step(app.store.cars, 13.0, 0.1)
+	check(actor.seated, "parou, e ainda não se sabe onde ele desceu: segue no banco")
+	actor.cell = Vector2i(2, 3) # ao lado do carro
+	layer.step(app.store.cars, 13.01, 0.1)
+	check(not actor.seated, "desceu")
+	check(absf(actor.position.z - node.position.z) > Grid.units(0.9), "fora da lataria: %.2f" % absf(actor.position.z - node.position.z))
+	app.queue_free()
+
+
 func test_a_car_nobody_drives_stands_where_it_stopped_and_nobody_sits_in_it() -> void: # os ids começam em 0: a pessoa 0 não é "ninguém"
 	var app = await Sites.city_app(tree)
 	var layer = app.world_view.cars

@@ -11,6 +11,8 @@ const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
 const TURN := 8.0 ## por segundo: quanto o carro vira para o rumo da rota (a esquina não é um estalo)
 const LOOK_M := 4.6 ## #1418: até onde, do meio do carro, quem dirige olha se há gente na frente (m)
 const HALF_WIDTH_M := 1.25 ## ... e a que distância do rumo dele, para cada lado (m)
+const REACH_M := 3.8 ## do meio do carro, para a frente e para trás: a lataria (2,1 m) e a célula de onde ele veio
+const SIDE_M := 0.9 ## ... e para cada lado: a lataria
 const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem não sai do lugar
 const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 
@@ -89,11 +91,22 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			spot = CarBook.at(car, now)
 		_put(node, spot, clampf(delta * TURN, 0.0, 1.0) if spot.moving else 1.0)
 		var who = people.get(car.trip.driver) if spot.moving else null
+		if who == null and not spot.away and int(car.trip.get("driver", -1)) >= 0 and _under(node, _seated.get(id)):
+			continue # #1418: parou, e o motor ainda não disse onde ele desceu: de pé agora, atravessaria a lataria até a porta
 		if _seated.get(id) != who:
 			_stand(id)
 		if who != null and is_instance_valid(who):
 			_seated[id] = who
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
+
+
+## A célula desta figura (a última que o motor mandou) ainda fica debaixo do carro, ou logo atrás dele, por onde ele chegou?
+func _under(node: MeshInstance3D, who) -> bool:
+	if who == null or not is_instance_valid(who):
+		return false
+	var to: Vector3 = Grid.to_world(who.cell) - node.position
+	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+	return absf(to.x * ahead.x + to.z * ahead.z) < Grid.units(REACH_M) and absf(to.x * ahead.z - to.z * ahead.x) < Grid.units(SIDE_M)
 
 
 ## #1418: há gente a pé na frente deste carro? Só a olha quem está num carro andando.
