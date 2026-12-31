@@ -183,6 +183,7 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
 		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
 		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
+		"look": preload("res://Scenes/home_build/home_looks.gd").parse(raw.get("look")), # #1365: o telhado e as janelas que o morador mudou
 	}
 
 

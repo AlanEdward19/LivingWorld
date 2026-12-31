@@ -12,7 +12,7 @@ public static class HomeEditor
     /// <summary>A planta com as células novas (piso) e as paredes de fora refeitas em volta delas; a porta da rua e o resto ficam como estavam.</summary>
     public static BuildingLayout ApplyLayout(BuildingLayout layout, HomeEdit? edit, BuildingMaterial wall)
     {
-        if (edit is null || edit.Cells.Count == 0) return layout;
+        if (edit is null || edit.Cells.Count == 0) return Raise(layout, edit, wall);
         var floors = new List<FloorLayout>(layout.FloorLayouts.Count);
         foreach (var floor in layout.FloorLayouts)
         {
@@ -35,13 +35,41 @@ public static class HomeEditor
             floors.Add(new FloorLayout(floor.Level, cells, walls, floor.Doors));
         }
 
-        return new BuildingLayout(layout.Floors, floors);
+        return Raise(new BuildingLayout(layout.Floors, floors), edit, wall);
     }
+
+    /// <summary>#1365: os andares que o morador levantou: a planta do térreo por cima, com a escada no mesmo lugar em todos. A casa que nasceu térrea ganha a escada onde ele a pôs.</summary>
+    private static BuildingLayout Raise(BuildingLayout layout, HomeEdit? edit, BuildingMaterial wall)
+    {
+        int floors = Math.Min(BuildingShape.MaxFloors, layout.Floors + (edit?.Storeys ?? 0));
+        if (floors <= layout.Floors) return layout;
+        var ground = layout.FloorLayouts[0];
+        var cells = ground.Cells.ToArray();
+        if (layout.Floors == 1)
+        {
+            int at = edit!.Stair is { } stair ? Array.FindIndex(cells, c => c.Cell == stair && c.Material == BuildingMaterial.Floor) : -1;
+            if (at < 0) at = Array.FindIndex(cells, c => c.Material == BuildingMaterial.Floor);
+            if (at < 0) return layout;
+            cells[at] = cells[at] with { Material = BuildingMaterial.Stair };
+        }
+
+        var upper = cells.Select(c => c.Material == BuildingMaterial.Door ? c with { Material = BuildingMaterial.Floor } : c).ToArray();
+        var walls = (ground.Walls ?? []).Concat((ground.Doors ?? []).Select(d => d with { Material = wall })).ToArray();
+        var result = new List<FloorLayout>(floors) { ground with { Cells = cells } };
+        for (int level = 1; level < floors; level++)
+            result.Add(level < layout.Floors ? layout.FloorLayouts[level] : new FloorLayout(level, upper, walls, []));
+        return new BuildingLayout(floors, result);
+    }
+
+    /// <summary>#1365: a janela que a fachada mostra por conta própria nesta parede de fora (a mesma conta do cliente, <c>building_renderer.gd</c>): por célula do mundo, andar e lado.</summary>
+    public static bool DefaultWindow(CellCoord worldCell, int floor, CellCoord outward) => CellNoise.Of(worldCell, floor * 4 + Side(outward) + 11) < 0.5;
+
+    private static int Side(CellCoord d) => d.X == 1 ? 0 : d.X == -1 ? 1 : d.Y == 1 ? 2 : 3;
 
     /// <summary>Os cômodos do andar depois da obra: <paramref name="baseRooms"/> (o planejador na planta de antes) com as células novas e as arestas editadas.</summary>
     public static FloorRooms ApplyRooms(FloorRooms baseRooms, FloorLayout layout, HomeEdit? edit, int floor, BuildingMaterial wall)
     {
-        if (edit is null || (edit.Cells.Count == 0 && !edit.Edges.Any(e => e.Floor == floor))) return baseRooms;
+        if (edit is null || (edit.Cells.Count == 0 && !edit.Edges.Any(e => e.Floor == floor) && edit.Kinds?.Any(k => k.Floor == floor) != true)) return baseRooms;
         var cells = layout.Cells.Select(c => c.Cell).ToHashSet();
         var walls = baseRooms.Walls.Select(w => w.Edge).ToHashSet();
         var doors = baseRooms.Doors.Select(w => w.Edge).ToHashSet();
@@ -85,6 +113,10 @@ public static class HomeEditor
         var rooms = parts.OrderBy(p => p.Origin).ThenBy(p => p.Cells[0].Y).ThenBy(p => p.Cells[0].X)
             .Select(p => new Room(p.Origin >= 0 && p.Origin < baseRooms.Rooms.Count ? baseRooms.Rooms[p.Origin].Kind : baseRooms.Rooms.Count > 0 ? baseRooms.Rooms[0].Kind : null, p.Cells))
             .ToArray();
+        foreach (var mark in edit.Kinds ?? []) // #1365: o tipo que o morador deu ao cômodo
+            if (mark.Floor == floor)
+                for (int i = 0; i < rooms.Length; i++)
+                    if (rooms[i].Cells.Contains(new CellCoord(mark.X, mark.Y))) rooms[i] = rooms[i] with { Kind = mark.Kind };
         return new FloorRooms(rooms, Segments(walls, wall), Segments(doors, BuildingMaterial.Door));
     }
 

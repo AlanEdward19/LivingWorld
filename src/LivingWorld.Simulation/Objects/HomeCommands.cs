@@ -28,8 +28,10 @@ public static class HomeCommands
     /// <summary>Executa o comando de casa: 409 com o motivo se não vale (o mundo não muda), senão aplica e devolve o que custou.</summary>
     public static Result<InteractionResult> Apply(WorldState world, TickContext ctx, Npc npc, long buildingId, string verb)
     {
+        var before = HomeUndo.Before(world, npc, buildingId, verb); // #1365: quem joga pode desfazer
         var done = Run(world, ctx, npc, buildingId, verb, commit: true);
         if (!done.IsSuccess) return Result<InteractionResult>.Fail(done.Error!);
+        if (before is not null) HomeUndo.Note(world, npc, before, done.Value!);
         SleepPlace.AfterFurnitureChange(world, npc); // #314: a cama trocada, movida ou vendida sob quem dorme: ele vai para a peça de dormir que ficou
         var o = done.Value!;
         return Result<InteractionResult>.Ok(new InteractionResult("home", buildingId, verb, 1, o.Price > 0 ? o.Price : o.Refund, "done", o.Note));
@@ -48,7 +50,7 @@ public static class HomeCommands
         return (building, null);
     }
 
-    private static Result<HomeOutcome> Run(WorldState world, TickContext? ctx, Npc npc, long buildingId, string verb, bool commit)
+    internal static Result<HomeOutcome> Run(WorldState world, TickContext? ctx, Npc npc, long buildingId, string verb, bool commit)
     {
         var (building, error) = HomeOf(world, npc, buildingId);
         if (building is null) return Refuse(error!);
@@ -67,7 +69,7 @@ public static class HomeCommands
                 "extend" when parts.Length == 3 => Extend(world, npc, building, catalog, home, Int(parts[1]), Int(parts[2]), 1, 1, commit),
                 "extend" when parts.Length == 5 => Extend(world, npc, building, catalog, home, Int(parts[1]), Int(parts[2]), Int(parts[3]), Int(parts[4]), commit), // #272: um anexo de w×h células
                 "paint" when parts.Length == 6 => Paint(world, npc, building, catalog, home, parts[1], Int(parts[2]), Int(parts[3]), Int(parts[4]), parts[5], commit),
-                _ => HomeFreight.Run(world, ctx, npc, building, catalog, home, parts, commit) ?? Refuse($"comando de casa desconhecido: {verb}"),
+                _ => HomeBuilding.Run(world, npc, building, catalog, home, parts, commit) ?? HomeUndo.Run(world, ctx, npc, building, catalog, home, parts, commit) ?? HomeFreight.Run(world, ctx, npc, building, catalog, home, parts, commit) ?? Refuse($"comando de casa desconhecido: {verb}"),
             };
         }
         catch (FormatException)
@@ -286,13 +288,14 @@ public static class HomeCommands
         };
         if (state != need) return Refuse(wrong);
 
-        var simulated = Clone(building.Edit);
+        var simulated = building.Edit?.Copy() ?? new HomeEdit();
         simulated.Edges.RemoveAll(e => e.Floor == floor && e.Edge == edge);
         simulated.Edges.Add(new EdgeEdit(floor, edge.A.X, edge.A.Y, edge.B.X, edge.B.Y, result));
         var wall = BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId);
         var after = HomeEditor.ApplyRooms(BuildingRooms.BaseOf(building, catalog).Floors[floor], layout.FloorLayouts[floor], simulated, floor, wall);
         var pieces = HomeFurniture.Of(building, catalog);
         if (!HomeEditor.AllConnected(layout.FloorLayouts[floor], after, Occupied(building, catalog, pieces, floor))) return Refuse("deixaria parte da casa sem caminho até a porta");
+        if (result == "wall" && HomeBuilding.Splits(pieces, catalog, floor, edge) is { } piece) return Refuse($"a parede atravessaria: {catalog.Find(piece)?.Name ?? piece}");
         if (Pay(world, npc, home, price, commit, "a obra") is { } refusal) return Refuse(refusal);
         if (!commit) return Ok(price, 0, op switch { "wall" => "Levantar parede", "open" => "Derrubar parede", "door" => "Abrir porta", _ => "Fechar porta" });
 
@@ -308,33 +311,7 @@ public static class HomeCommands
     /// O preço é <c>Home.build.cell</c> por célula, pago à loja (sem dinheiro, recusa com o valor). A célula nova se junta ao cômodo vizinho (ampliar o banheiro é ampliar junto dele).</summary>
     private static Result<HomeOutcome> Extend(WorldState world, Npc npc, Building building, ObjectCatalog catalog, HomeCatalog home, int x, int y, int w, int h, bool commit)
     {
-        if (w < 1 || h < 1 || w * h > MaxAnnexCells) return Refuse($"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez");
-        var layout = BuildingLayoutCache.Of(building).Layout;
-        var cells = layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
-        var doorOutside = (layout.FloorLayouts[0].Doors ?? []).SelectMany(d => new[] { d.A, d.B }).FirstOrDefault(c => !cells.Contains(c));
-        bool hasDoor = layout.FloorLayouts[0].Doors is { Count: > 0 };
-        var origin = building.Position!.Value;
-        int extra = building.Edit?.Cells.Count ?? 0;
-        var added = new List<CellCoord>();
-        var pending = new List<CellCoord>();
-        for (int dy = 0; dy < h; dy++)
-            for (int dx = 0; dx < w; dx++)
-                if (!cells.Contains(new CellCoord(x + dx, y + dy))) pending.Add(new CellCoord(x + dx, y + dy));
-        // (o anexo pode encostar em células que já são casa: só as novas contam)
-        if (pending.Count == 0 && w * h == 1) return Refuse("aí já é casa");
-        while (pending.Count > 0)
-        {
-            int next = pending.FindIndex(c => HomeEditor.Around.Any(d => cells.Contains(new CellCoord(c.X + d.X, c.Y + d.Y)))); // a próxima célula que encosta na casa (ou no anexo já aceito)
-            var cell = pending[next < 0 ? 0 : next];
-            string where = w * h > 1 ? $" (célula {cell.X},{cell.Y})" : "";
-            if (next < 0) return Refuse($"a ampliação começa encostada na casa{where}");
-            if (ExtendCellRefusal(world, building, home, cells, origin, extra + added.Count, hasDoor, doorOutside, cell) is { } why) return Refuse(why + where);
-            pending.Remove(cell);
-            cells.Add(cell);
-            added.Add(cell);
-        }
-
-        if (added.Count == 0) return Refuse("aí já é casa");
+        if (Grow(world, building, home, x, y, w, h, out var added) is { } outside) return Refuse(outside);
         long price = home.Build.Cell * added.Count;
         if (Pay(world, npc, home, price, commit, added.Count > 1 ? $"a ampliação de {added.Count} células" : "a ampliação") is { } refusal) return Refuse(refusal);
         if (!commit) return Ok(price, 0, added.Count > 1 ? $"Ampliar a casa em {added.Count} células" : "Ampliar a casa");
@@ -344,6 +321,39 @@ public static class HomeCommands
         Touched(world, building);
         Building.TouchLayoutVersion();
         return Ok(price, 0, added.Count > 1 ? $"Casa ampliada em {added.Count} células" : "Casa ampliada");
+    }
+
+    /// <summary>As células novas do retângulo, na ordem em que encostam na casa, ou por que ele não vale; não muda nada.</summary>
+    internal static string? Grow(WorldState world, Building building, HomeCatalog home, int x, int y, int w, int h, out List<CellCoord> added)
+    {
+        added = [];
+        if (w < 1 || h < 1 || w * h > MaxAnnexCells) return $"a ampliação vai de 1 a {MaxAnnexCells} células de uma vez";
+        var layout = BuildingLayoutCache.Of(building).Layout;
+        var cells = layout.FloorLayouts[0].Cells.Select(c => c.Cell).ToHashSet();
+        var doorOutside = (layout.FloorLayouts[0].Doors ?? []).SelectMany(d => new[] { d.A, d.B }).FirstOrDefault(c => !cells.Contains(c));
+        bool hasDoor = layout.FloorLayouts[0].Doors is { Count: > 0 };
+        var origin = building.Position!.Value;
+        int extra = building.Edit?.Cells.Count ?? 0;
+        var pending = new List<CellCoord>();
+        for (int dy = 0; dy < h; dy++)
+            for (int dx = 0; dx < w; dx++)
+                if (!cells.Contains(new CellCoord(x + dx, y + dy))) pending.Add(new CellCoord(x + dx, y + dy));
+        // (o anexo pode encostar em células que já são casa: só as novas contam)
+        if (pending.Count == 0 && w * h == 1) return "aí já é casa";
+        while (pending.Count > 0)
+        {
+            int next = pending.FindIndex(c => HomeEditor.Around.Any(d => cells.Contains(new CellCoord(c.X + d.X, c.Y + d.Y)))); // a próxima célula que encosta na casa (ou no anexo já aceito)
+            var cell = pending[next < 0 ? 0 : next];
+            string where = w * h > 1 ? $" (célula {cell.X},{cell.Y})" : "";
+            if (next < 0) return $"a ampliação começa encostada na casa{where}";
+            if (ExtendCellRefusal(world, building, home, cells, origin, extra + added.Count, hasDoor, doorOutside, cell) is { } why) return why + where;
+            pending.Remove(cell);
+            cells.Add(cell);
+            added.Add(cell);
+        }
+
+        if (added.Count == 0) return "aí já é casa";
+        return null;
     }
 
     /// <summary>#274: por que a célula <paramref name="cell"/> (já encostada na casa) não pode virar casa agora, ou nulo se pode: o lote cheio, a frente da porta, o tamanho máximo, o lote que não vai até aí ou a rua. A mesma regra de <see cref="Extend"/>,
@@ -439,10 +449,10 @@ public static class HomeCommands
         return Ok(price, 0, $"Pintou de {paint.Name}");
     }
 
-    private static bool Same(PaintMark a, PaintMark b) => a.Kind == b.Kind && a.Floor == b.Floor && a.X == b.X && a.Y == b.Y && a.BX == b.BX && a.BY == b.BY;
+    internal static bool Same(PaintMark a, PaintMark b) => a.Kind == b.Kind && a.Floor == b.Floor && a.X == b.X && a.Y == b.Y && a.BX == b.BX && a.BY == b.BY;
 
     /// <summary>Quanto se paga à obra: da carteira para o caixa do empreiteiro (a loja de móveis). Nulo se pode; o motivo se não.</summary>
-    private static string? Pay(WorldState world, Npc npc, HomeCatalog home, long price, bool commit, string what)
+    internal static string? Pay(WorldState world, Npc npc, HomeCatalog home, long price, bool commit, string what)
     {
         if (Shop(world, home) is not { } shop) return "não há loja de móveis no bairro para fazer a obra";
         if (npc.Wallet.Amount < price) return $"falta dinheiro: {what} custa {price}, você tem {npc.Wallet.Amount}";
@@ -458,27 +468,13 @@ public static class HomeCommands
         return cells;
     }
 
-    private static HomeEdit Clone(HomeEdit? edit) => edit is null ? new HomeEdit() : new HomeEdit
-    {
-        Added = [.. edit.Added],
-        Moved = [.. edit.Moved],
-        Removed = [.. edit.Removed],
-        Edges = [.. edit.Edges],
-        Cells = [.. edit.Cells],
-        Paints = [.. edit.Paints],
-        Parcels = [.. edit.Parcels],
-        NextParcel = edit.NextParcel,
-        Car = edit.Car,
-        Trip = edit.Trip,
-    };
-
     internal static HomeEdit Editable(WorldState world, Building building)
     {
         building.Edit ??= new HomeEdit();
         return building.Edit;
     }
 
-    private static void Touched(WorldState world, Building building)
+    internal static void Touched(WorldState world, Building building)
     {
         building.Edit!.Touch();
         world.TouchBuildings();
