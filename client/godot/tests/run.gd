@@ -75,6 +75,7 @@ func _init() -> void:
 			instance.after()
 			load("res://Scenes/play_prefs.gd").reset() # #1308: teclas trocadas e "o último foi o controle" são estáticos
 			load("res://Scenes/pad_menus.gd").set_on(false)
+			load("res://lang/lang.gd").off() # #1373: quem abre o jogo inteiro põe o idioma do sistema
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():
