@@ -46,7 +46,11 @@ public sealed class PlayerLogStore(string? directory)
                 return;
             }
         }
-        if (LastConductedMs(worldKey) is { } last && directory is not null) File.WriteAllText(LastPath(worldKey), last.ToString(System.Globalization.CultureInfo.InvariantCulture)); // o registro recomeça; isto não
+        if (LastConductedMs(worldKey) is { } last && directory is not null) // o registro recomeça; isto não
+        {
+            File.WriteAllText(LastPath(worldKey) + ".tmp", last.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(LastPath(worldKey) + ".tmp", LastPath(worldKey), overwrite: true);
+        }
         Settle(); // a do mundo anterior, se ainda se escreve
         _worldKey = worldKey;
         _world = world;
@@ -116,9 +120,16 @@ public sealed class PlayerLogStore(string? directory)
             if (File.Exists(LastPath(worldKey)) && long.TryParse(File.ReadAllText(LastPath(worldKey)), System.Globalization.CultureInfo.InvariantCulture, out long before)) last = before;
             if (File.Exists(LogPath(worldKey)))
                 foreach (string line in File.ReadLines(LogPath(worldKey)))
-                    if (line.Length > 0 && ReadRecord(line) is var record && IsConducted(record)) last = Math.Max(last ?? long.MinValue, record.AtMs);
+                    if (TryReadRecord(line) is { } record && IsConducted(record)) last = Math.Max(last ?? long.MinValue, record.AtMs);
         }
         return _lastConducted[worldKey] = last;
+    }
+
+    /// <summary>Nulo na linha que a queda do servidor deixou pela metade: ela não pode impedir o próximo comando.</summary>
+    private static PlayerCommandRecord? TryReadRecord(string line)
+    {
+        try { return line.Length == 0 ? null : ReadRecord(line); }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { return null; }
     }
 
     private static bool IsConducted(PlayerCommandRecord record) =>

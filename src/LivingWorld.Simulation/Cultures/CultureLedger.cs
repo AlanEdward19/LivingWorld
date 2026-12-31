@@ -50,6 +50,9 @@ public sealed class CultureLedger
     /// <summary>#1226: o que cada um acha dos outros povos, por pessoa e povo. Nulo = ninguém tem opinião.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PeopleOpinion>? Opinions { get; set; }
 
+    /// <summary>#1226: quem, desde a última virada de ano, viu acabar o caso em que acusava alguém de outro povo (uma linha por crime). Nulo = ninguém.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PeopleBlame>? Blames { get; set; }
+
     /// <summary><see cref="Opinions"/> por chave: derivado, nunca guardado. Nulo = refazer.</summary>
     [JsonIgnore] internal Dictionary<(long Npc, int People), int>? OpinionIndex { get; set; }
 

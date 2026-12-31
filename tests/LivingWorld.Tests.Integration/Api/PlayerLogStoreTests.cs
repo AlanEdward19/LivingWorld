@@ -68,6 +68,7 @@ public class PlayerLogStoreTests
             store.BeforeCommand("mundo", world);
             store.Append(new PlayerCommandRecord(5000, 0, "ana", PlayerCommandKind.Release, world.Npcs[0].Id.Value));
             store.Settle();
+            File.AppendAllText(Path.Combine(dir, "mundo.players.log"), "{\"Tick\":12,\"Seq"); // o servidor caiu no meio da linha
 
             for (int restart = 0; restart < 2; restart++)
             {

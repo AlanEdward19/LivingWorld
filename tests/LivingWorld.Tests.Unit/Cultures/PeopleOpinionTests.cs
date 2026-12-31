@@ -1,7 +1,6 @@
 using LivingWorld.Domain.Cultures;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Cultures;
@@ -65,6 +64,7 @@ public class PeopleOpinionTests
             var thief = world.Npcs.First(n => n.Culture.Id == Other);
             world.Crime!.Cases.Add(new CrimeCase
             {
+                Closed = true, // a corte já decidiu: o caso sai do livro muito antes da virada do ano
                 Id = 1,
                 Kind = CrimeKind.Theft,
                 Offender = thief.Id.Value,
@@ -72,6 +72,8 @@ public class PeopleOpinionTests
                 Tick = world.CurrentDate.TotalHours,
                 Accused = suspect ? thief.Id.Value : -1,
             });
+            Justice.Daily(world, new LivingWorld.Simulation.Scheduling.TickContext(world, world.Rng, world.Scheduler), 1);
+            Assert.Empty(world.Crime.Cases);
         }, taught: 200);
         Assert.Equal(-0.2, Robbed(true), 3);
         Assert.Equal(0.2, Robbed(false), 3);
@@ -102,8 +104,8 @@ public class PeopleOpinionTests
             world.Cultures!.Opinions = [new(who.Id.Value, Other, opinion)];
             return CourtshipSystem.Wish(world, who, other).Want;
         }
-        var pairs = Enumerable.Range(1, Pairs).Select(s => (Wary: Want((ulong)s, -800), Open: Want((ulong)s, 800))).ToList();
-        Assert.True(pairs.Count(p => p.Wary < p.Open) >= Pass, string.Join(" ", pairs));
+        var pairs = Enumerable.Range(1, Pairs).Select(s => (Wary: Want((ulong)s, -800), Neutral: Want((ulong)s, 0), Open: Want((ulong)s, 800))).ToList();
+        Assert.True(pairs.Count(p => p.Wary < p.Neutral && p.Neutral < p.Open) >= Pass, string.Join(" ", pairs));
     }
 
     [Fact]

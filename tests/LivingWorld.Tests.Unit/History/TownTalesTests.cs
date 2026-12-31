@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Cities;
-using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.History.Distortion;
@@ -7,8 +6,6 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.History.Distortion;
-using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.Scenarios;
 

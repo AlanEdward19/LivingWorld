@@ -124,9 +124,9 @@ public class MutualAidSystemTests
             return helped;
         }
 
-        var pairs = Enumerable.Range(1, 20).Select(s => (Distrust: Helped((ulong)s, -800), Trust: Helped((ulong)s, 800))).ToList();
+        var pairs = Enumerable.Range(1, 20).Select(s => (Distrust: Helped((ulong)s, -800), Neutral: Helped((ulong)s, 0), Trust: Helped((ulong)s, 800))).ToList();
 
-        Assert.True(pairs.Count(p => p.Distrust < p.Trust) >= 18, string.Join(" ", pairs));
+        Assert.True(pairs.Count(p => p.Distrust < p.Neutral) >= 18, string.Join(" ", pairs));
     }
 
     [Fact]
