@@ -261,6 +261,7 @@
       "seasonKey": "string",
       "temperatureC": "number",
       "weather?": {
+        "cloudPm?": "number",
         "coldWave": "boolean",
         "daylightHours": "number",
         "drought": "boolean",
