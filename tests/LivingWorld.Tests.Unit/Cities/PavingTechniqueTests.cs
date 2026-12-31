@@ -68,9 +68,7 @@ public class PavingTechniqueTests
 
     private static string DefaultScenarioWith(string? key, string? block)
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scenarios", "default.json"))) dir = dir.Parent;
-        var root = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "default.json")))!.AsObject();
+        var root = JsonNode.Parse(File.ReadAllText(LivingWorld.Tests.Shared.RepoFolder.Of("scenarios", "default.json")))!.AsObject();
         root.Remove("Paving");
         if (key is not null) root[key] = JsonNode.Parse(block!);
         return root.ToJsonString();

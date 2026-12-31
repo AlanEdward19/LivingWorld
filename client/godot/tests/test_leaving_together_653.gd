@@ -239,7 +239,7 @@ func test_meeting_on_a_slanted_road_is_the_same_at_any_frame_rate() -> void:
 
 ## `outs` pessoas pela ida e `backs` pela volta da mesma estrada, uma a cada 1,1 s, a volta `delay_ms` depois, a partir do quadro `phase` da
 ## volta das olhadas. Devolve o par (um de cada lado) que mais se chegou, desenhado e sem o desvio, o que entrou na parede e quem chegou.
-func _groups(app, outs: int, backs: int, delay_ms: int, first: int, frame: float, phase := 0, speed := 1.0, walls: Array = [], seconds := 26.0) -> Dictionary:
+func _groups(app, outs: int, backs: int, delay_ms: int, first: int, frame: float, phase := 0, speed := 1.0, walls: Array = [], seconds := 26.0, out_way := SLANT, back_way := SLANT_BACK) -> Dictionary:
 	var npcs = app.world_view.npcs
 	var t0 := 11 * H + (first % 1000) * 100000
 	npcs.clock.set_status(float(t0) / H, speed / 3600.0, false)
@@ -252,7 +252,7 @@ func _groups(app, outs: int, backs: int, delay_ms: int, first: int, frame: float
 	for n in outs + backs:
 		var going := n < outs
 		var left := t0 + (n * 1100 if going else (n - outs) * 1100 + delay_ms)
-		legs.append(_leg(first + n, S.xy(SLANT if going else SLANT_BACK), left, left + SLANT.size() * 1150))
+		legs.append(_leg(first + n, S.xy(out_way if going else back_way), left, left + out_way.size() * 1150))
 	app.stream.delta_applied.emit(S.delta(11, {"npcUpserts": legs}))
 	var out := {"gap": INF, "control": INF, "wall": 0.0, "arrived": 0}
 	var there := {}
