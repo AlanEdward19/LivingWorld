@@ -45,9 +45,13 @@ internal static class StudyCouncils
         if (world.PowerStudy!.Commons is not { Charges.Count: > 0 } commons) return;
         foreach (var charge in commons.Charges.ToList())
         {
+            var npc = world.FindNpc(new NpcId(charge.Accused));
+            var served = npc is null ? null : world.Crime?.Court?.CustodyOf(npc.Id.Value);
+            // está longe, sequestrado ou à espera da corte da cidade: a acusação espera por ele; só a morte a encerra
+            if (npc is { IsAlive: true } && (npc.IsAway || world.Crime?.CaptivityOf(npc.Id.Value) is not null || served is { Kind: not CustodyKind.Sentence })) continue;
             commons.Charges.Remove(charge);
             world.TouchPowerStudy();
-            if (world.FindNpc(new NpcId(charge.Accused)) is not { IsAlive: true, IsAway: false } npc || world.Crime?.CaptivityOf(npc.Id.Value) is not null) continue;
+            if (npc is not { IsAlive: true }) continue;
             double doubt = 1;
             for (int i = 0; i < Math.Min(charge.Seers, 8); i++) doubt *= 0.35;
             bool guilty = world.CrimeOn && ctx.OneShot($"study-trial-{charge.Accused}-{charge.Tick}").NextDouble() >= doubt;
@@ -59,7 +63,9 @@ internal static class StudyCouncils
             if (!guilty) { StudySocietyLife.Notify(world, npc, $"{council.Name} não achou prova bastante, e você foi solto."); continue; }
             StudySchools.Score(world, page, -20);
             PowerMobility.Land(world, ctx, npc);
-            CourtCustody.Put(world, npc, CustodyKind.Sentence, CouncilCase, Cell(world, council, npc), ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+            long until = ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay;
+            if (served is null) CourtCustody.Put(world, npc, CustodyKind.Sentence, CouncilCase, Cell(world, council, npc), until, ctx.CurrentTick);
+            else if (served.UntilTick is { } end) served.UntilTick = Math.Max(end, until); // já cumpre uma pena: fica onde está e vale a maior
             LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc);
             PsycheMechanic.Experience(world, npc, LifeEventKind.Punished, -1, ctx.CurrentTick);
             StudySocietyLife.Notify(world, npc, $"{council.Name} condenou você a {days} dias em {council.PrisonName}.");

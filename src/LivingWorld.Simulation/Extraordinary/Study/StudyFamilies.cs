@@ -23,7 +23,8 @@ internal static class StudyFamilies
     internal static void Settle(WorldState world, TickContext ctx, PowerStudyRules rules, StudySociety society, Npc npc)
     {
         if (society.Kin is not { } kin || StudyPeople.Of(world, npc.Id) is { Kin: > 0 }) return;
-        int folk = Parent(npc.MotherId) + Parent(npc.FatherId);
+        int gone = world.PowerStudy?.Heirs?.GetValueOrDefault(npc.Id.Value) ?? 0;
+        int folk = Parent(npc.MotherId, 1) + Parent(npc.FatherId, 2);
         int found = folk == 2 ? Old : folk == 1 ? Mixed : First;
         if (npc.MotherId is null && npc.FatherId is null && npc.AgeYears(world.CurrentDate) >= 18)
         {
@@ -32,7 +33,7 @@ internal static class StudyFamilies
         }
         StudyPeople.Edit(world, npc.Id).Kin = found;
 
-        int Parent(NpcId? id) => id is { } parent && (StudyPeople.Has(world, parent, rules.Folk.Power) || StudyPeople.Of(world, parent) is { Kin: > 0 }) ? 1 : 0;
+        int Parent(NpcId? id, int bit) => (gone & bit) != 0 || id is { } parent && (StudyPeople.Has(world, parent, rules.Folk.Power) || StudyPeople.Of(world, parent) is { Kin: > 0 }) ? 1 : 0;
     }
 
     internal static string NameOf(StudyKin kin, int family) => family switch { Old => kin.Old, Mixed => kin.Mixed, First => kin.First, _ => kin.Outside };

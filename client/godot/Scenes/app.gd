@@ -1426,7 +1426,7 @@ func _resume_early() -> void:
 				job.city = await _body_city(id)
 				mark_entry("cidade_do_corpo")
 				if job.city != "" and not _city_drawn(job.city):
-					stream.prefetch("City", job.city)
+					stream.prefetch("City", job.city, id if has_node("VeilSync") else -1) # #1371
 					job.asked = true
 			else:
 				_seeking_body = false

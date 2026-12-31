@@ -27,15 +27,15 @@ public partial class PowerStudyTests
         var w = new Scene().World;
         var folk = w.Npcs.Where(n => w.CarrierOf(n.Id)?.PowerIds.Contains("dom-de-dentro") == true).ToList();
         Assert.All(folk, n => Assert.InRange(StudyPeople.Of(w, n.Id)!.Kin, 1, 3));
-        Assert.Equal(StudyFamilies.First, StudyPeople.Of(w, new(0))!.Kin); // Íris é a primeira da família
+        Assert.Equal(StudyFamilies.First, StudyPeople.Of(w, new(0))!.Kin); // Pedro é o primeiro da família
         Assert.Equal(2, folk.Select(n => StudyPeople.Of(w, n.Id)!.School).OfType<string>().Distinct().Count());
         Assert.True(folk.Select(n => StudyPeople.Of(w, n.Id)!.House).OfType<string>().Distinct().Count() >= 4);
         Assert.All(folk.Where(n => PowerArtifacts.Bears(w, n.Id, Wand)), n => Assert.NotNull(StudyPeople.Of(w, n.Id)!.Wand));
         Assert.Equal("Bento", Assert.Single(folk, n => StudyPeople.Of(w, n.Id)!.Circle).Name);
         Assert.Equal("mal-da-lua", StudyPeople.Of(w, Named(w, "Edgar").Id)!.Curse);
         Assert.Contains(w.PowerOrigins!.Artifacts, a => a.ArtifactId == "carro-alado");
-        foreach (var brother in folk.Where(n => n.MotherId is not null && StudyPeople.Of(w, n.Id)!.School is not null && StudyPeople.Of(w, n.MotherId.Value)?.School is not null))
-            Assert.Equal(StudyPeople.Of(w, brother.MotherId!.Value)!.School, StudyPeople.Of(w, brother.Id)!.School);
+        foreach (var child in folk.Where(n => n.MotherId is not null && StudyPeople.Of(w, n.Id)!.School is not null && StudyPeople.Of(w, n.MotherId.Value)?.School is not null)) // a escola da mãe ou a do pai
+            Assert.Contains(StudyPeople.Of(w, child.Id)!.School, new[] { child.MotherId, child.FatherId }.OfType<LivingWorld.Domain.Shared.NpcId>().Select(p => StudyPeople.Of(w, p)?.School));
     }
 
     [Fact]
@@ -116,6 +116,7 @@ public partial class PowerStudyTests
             page.LessonHours = 10;
             foreach (string matter in Teaches(w)) page.Skill[matter] = npc == pupils[0] ? 1000 : 0;
         }
+        w.PowerStudy!.Commons!.Points.Clear(); // as aulas do primeiro dia já deram pontos
         StudySchools.Exams(w, s.Ctx, w.Extraordinary.Study!, Society(w), pupils);
         Assert.Contains(StudyPeople.Of(w, pupils[0].Id)!.Grade, new[] { "brilhante", "firme" });
         Assert.All(pupils.Skip(1), n => Assert.Contains(StudyPeople.Of(w, n.Id)!.Grade, new[] { "apagado", "fraco" }));

@@ -31,7 +31,6 @@ internal static class StudyPeople
         return person;
     }
 
-    /// <summary>É do povo: porta o poder que marca.</summary>
     /// <summary>Quem o bloco diz que nasce com um poder, pelo nome (<see cref="StudyFolk.Born"/>). Falta alguém da lista neste mundo: ela não é dele, e ninguém recebe nada.</summary>
     internal static IEnumerable<(NpcId Id, IReadOnlyList<string> Powers)> Born(WorldState world)
     {
@@ -43,7 +42,11 @@ internal static class StudyPeople
             .Select(g => (g.Key, (IReadOnlyList<string>)[.. g.Select(p => p.Power).Order(StringComparer.Ordinal)]));
     }
 
-    internal static bool Folk(WorldState world, PowerStudyRules rules, Npc npc) => Has(world, npc.Id, rules.Folk.Power);
+    /// <summary>É do povo: porta o poder que marca. Antes da primeira hora do mundo ninguém o recebeu ainda: vale quem o dado diz que nasce com ele.</summary>
+    internal static bool Folk(WorldState world, PowerStudyRules rules, Npc npc) => Folk(world, rules, npc.Id);
+
+    private static bool Folk(WorldState world, PowerStudyRules rules, NpcId id) =>
+        Has(world, id, rules.Folk.Power) || world.PowerStudy is not { Started: true } && Born(world).Any(b => b.Id == id && b.Powers.Contains(rules.Folk.Power));
 
     /// <summary>Pode saber do segredo: é do povo ou mora com alguém que é.</summary>
     internal static bool Knows(WorldState world, PowerStudyRules rules, Npc npc)
@@ -51,7 +54,7 @@ internal static class StudyPeople
         if (Folk(world, rules, npc)) return true;
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         foreach (var member in home.Members)
-            if (Has(world, member, rules.Folk.Power) && world.FindNpc(member) is { IsAlive: true }) return true;
+            if (Folk(world, rules, member) && world.FindNpc(member) is { IsAlive: true }) return true;
         return false;
     }
 

@@ -21,7 +21,7 @@ internal static class StudySecrets
     /// <summary>Quem não acha este chão: é de fora e não mora, não trabalha nem está ali dentro.</summary>
     internal static bool Hidden(WorldState world, Npc npc, CellCoord cell)
     {
-        if (world.PowerStudy is null || StudyPeople.Rules(world) is not { Hidden.Count: > 0 } rules || PlaceOf(rules, cell) is not { } place || StudyPeople.Knows(world, rules, npc)) return false;
+        if (StudyPeople.Rules(world) is not { Hidden.Count: > 0 } rules || PlaceOf(rules, cell) is not { } place || StudyPeople.Knows(world, rules, npc)) return false;
         return !place.Has(npc.CurrentLocation) && !(npc.Employer is { } job && world.FindWorkplace(job) is { } post && place.Has(post.Location)) && !(npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } home && place.Has(home.Location));
     }
 

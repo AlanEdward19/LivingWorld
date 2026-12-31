@@ -9,7 +9,7 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 public static class StudyVeil
 {
     /// <summary>Há neste mundo lugar que nem todos acham.</summary>
-    public static bool Any(WorldState world) => world.PowerStudy is not null && StudyPeople.Rules(world) is { Hidden.Count: > 0 };
+    public static bool Any(WorldState world) => StudyPeople.Rules(world) is { Hidden.Count: > 0 };
 
     /// <summary>Os lugares que esta pessoa não acha agora, nem vê.</summary>
     public static IReadOnlyList<StudyHidden> HiddenFrom(WorldState world, Npc npc) =>

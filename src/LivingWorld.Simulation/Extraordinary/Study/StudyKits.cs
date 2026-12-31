@@ -117,6 +117,7 @@ internal static class StudyKits
             else world.FindActiveCity(npc.City)?.CreditTreasury(price); // sem loja no mundo, a encomenda vem de fora
         }
         PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: false);
+        if (StudySocietyLife.Rules(world) is { } society) StudyWands.Choose(world, ctx, society, npc); // é na loja que ela escolhe o dono
         return null;
     }
 

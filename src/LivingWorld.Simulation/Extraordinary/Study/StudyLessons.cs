@@ -27,7 +27,7 @@ internal static class StudyLessons
         if (rules.Society is { } society) StudyMatches.Call(world, ctx, rules, society, folk, busy);
         foreach (var lesson in rules.Classes)
         {
-            if (!lesson.Days.Contains(weekday)) continue;
+            if (!lesson.Days.Contains(weekday) || ctx.CurrentTick >= day * hpd + lesson.Hour + lesson.Hours) continue; // o mundo pode abrir com a aula de hoje já dada
             foreach (var city in folk.Select(n => n.City).Distinct().OrderBy(c => c.Value).ToList()) // cada cidade tem a turma dela
             {
                 string where = city.ToString();
@@ -62,10 +62,14 @@ internal static class StudyLessons
         int hpd = world.Calendar.HoursPerDay, hour = (int)(world.CurrentDate.TotalHours % hpd);
         long today = world.CurrentDate.TotalHours / hpd;
         for (int ahead = 0; ahead <= world.Calendar.DaysPerWeek; ahead++)
-            if (rules.Classes.Where(c => c.Days.Contains(world.Calendar.WeekdayOf(today + ahead)) && (ahead > 0 || hour < c.Hour + c.Hours) && Fits(world, c, npc) && StudyFoundations.Stands(world, c.Place, npc.City))
+            if (rules.Classes.Where(c => (ahead > 0 || Called(world, npc, c, today)) && c.Days.Contains(world.Calendar.WeekdayOf(today + ahead)) && (ahead > 0 || hour < c.Hour + c.Hours) && Fits(world, c, npc) && StudyFoundations.Stands(world, c.Place, npc.City))
                 .OrderBy(c => c.Hour).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault() is { } lesson) return (lesson, ahead * hpd + lesson.Hour - hour);
         return null;
     }
+
+    /// <summary>A turma de hoje existe e ela está nela? Antes da primeira hora do mundo, ninguém foi chamado ainda: vale o calendário.</summary>
+    private static bool Called(WorldState world, Npc npc, StudyClass lesson, long today) =>
+        world.PowerStudy is not { Started: true } book || book.Rosters.Exists(r => r.Class == lesson.Id && r.Day == today && r.Students.Contains(npc.Id.Value));
 
     internal static bool Fits(WorldState world, StudyClass lesson, Npc npc) => StudySchools.Admits(world, lesson, npc) && npc.AgeYears(world.CurrentDate) is var age && age >= lesson.FromAgeYears && age <= lesson.ToAgeYears;
 

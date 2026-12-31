@@ -72,3 +72,14 @@ func test_the_map_is_asked_with_the_body_too() -> void:
 	await app.stream.subscribe("World", "")
 	check("scope=World" in _asked(made[1])[-1] and "playerNpcId=7" in _asked(made[1])[-1], "o mapa grande também diz com que corpo se olha")
 	app.free()
+
+
+func test_the_city_asked_ahead_of_the_body_is_the_one_that_body_sees() -> void:
+	var made := _app()
+	var app: App = made[0]
+	await app.stream.prefetch("City", "1", 7)
+	check("playerNpcId=7" in _asked(made[1])[-1], "o pedido adiantado já diz o corpo")
+	app.stream.viewer = 7
+	await app.stream.subscribe("City", "1")
+	eq(_asked(made[1]).size(), 1, "e é ele que a assinatura usa")
+	app.free()

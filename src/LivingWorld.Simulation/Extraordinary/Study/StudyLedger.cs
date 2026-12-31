@@ -141,9 +141,16 @@ public sealed class StudyLedger
 
     public SortedDictionary<long, StudyPerson> People { get; set; } = [];
     public List<StudyRoster> Rosters { get; set; } = [];
+
+    /// <summary>As turmas do primeiro dia já foram chamadas (o mundo abre no meio da manhã, depois da hora da chamada).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Opened { get; set; }
+
     public List<StudySecret> Secrets { get; set; } = [];
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public StudyCommons? Commons { get; set; }
+
+    /// <summary>Os vivos que têm pai ou mãe do povo já morto (1 a mãe, 2 o pai): a página do morto sai, e a família do filho não se perde.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public SortedDictionary<long, int>? Heirs { get; set; }
 
     /// <summary>As regras do dado com as escolas de agora: conta guardada, refeita quando uma cai ou nasce. Fora do save.</summary>
     internal LivingWorld.Domain.Extraordinary.PowerStudyRules? Effective, EffectiveOf;

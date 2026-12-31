@@ -45,14 +45,14 @@ public partial class PowerStudyTests
 
         public Scene(int hours = 2, Action<JsonObject>? study = null)
         {
-            // o mundo pronto começa no dia da carta (PowerChapterTests); aqui a aluna já tem 17 anos, varinha e o primeiro feitiço
+            // o mundo pronto começa no dia da carta (PowerChapterTests); aqui o aluno já tem 17 anos, varinha e o primeiro feitiço
             var (world, clock) = PackFixtures.World(PackFixtures.Edit(Period(), root =>
             {
                 var hero = root["AuthoredHouseholds"]![0]!["Members"]![0]!;
                 (hero["AgeYears"], hero["ProfessionId"]) = (17, 1);
             }), Pack(block =>
             {
-                block["Folk"]!["Born"]!.AsArray().Insert(0, JsonNode.Parse("""{"Power": "acendalha", "People": ["Íris"]}"""));
+                block["Folk"]!["Born"]!.AsArray().Insert(0, JsonNode.Parse("""{"Power": "acendalha", "People": ["Pedro"]}"""));
                 study?.Invoke(block);
             }));
             World = world;

@@ -22,50 +22,50 @@ public partial class PowerStudyTests
         var sink = new AllEvents();
         var ctx = new TickContext(w, w.Rng, w.Scheduler, sink);
         clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, sink);
-        var iris = w.FindNpc(new(0))!;
-        iris.Incarnate("jogo");
+        var pedro = w.FindNpc(new(0))!;
+        pedro.Incarnate("jogo");
         clock.Run(w, 2);
 
-        // a carta chegou, e ela ainda não tem nada
-        Assert.Equal((11, false), (iris.AgeYears(w.CurrentDate), PowerArtifacts.Bears(w, iris.Id, Wand)));
-        var school = w.Extraordinary.Study!.Society!.School(StudyPeople.Of(w, iris.Id)!.School)!;
-        Assert.Contains(school.Letter, w.CareersLedger().Notices.Last(n => n.Npc == iris.Id.Value && n.Kind == "study").Text);
+        // a carta chegou, e ele ainda não tem nada
+        Assert.Equal((11, false), (pedro.AgeYears(w.CurrentDate), PowerArtifacts.Bears(w, pedro.Id, Wand)));
+        var school = w.Extraordinary.Study!.Society!.School(StudyPeople.Of(w, pedro.Id)!.School)!;
+        Assert.Contains(school.Letter, w.CareersLedger().Notices.Last(n => n.Npc == pedro.Id.Value && n.Kind == "study").Text);
 
         // a meta manda à loja; lá, comprar é um pedido da roda, pago pela avó
         var goal = Goal("study.kit.varinha");
         Assert.Contains(school.Name, goal.Reason);
         Assert.Equal("go", goal.Step!.Command);
-        Place(w, iris, new CellCoord(goal.Step.X, goal.Step.Y));
+        Place(w, pedro, new CellCoord(goal.Step.X, goal.Step.Y));
         goal = Goal("study.kit.varinha");
         Assert.Equal(("interact", "study-buy:varinha"), (goal.Step!.Command, goal.Step.Verb));
-        Assert.Contains(LifeRequests.ForSelf(w, iris), u => u.Id == goal.Step.Verb);
-        long home = w.FindHousehold(iris.Household!.Value)!.Members.Sum(m => w.FindNpc(m)!.Wallet.Amount);
-        var bought = StudyWheel.Do(w, ctx, iris, null, "study-buy", Wand);
+        Assert.Contains(LifeRequests.ForSelf(w, pedro), u => u.Id == goal.Step.Verb);
+        long home = w.FindHousehold(pedro.Household!.Value)!.Members.Sum(m => w.FindNpc(m)!.Wallet.Amount);
+        var bought = StudyWheel.Do(w, ctx, pedro, null, "study-buy", Wand);
         Assert.True(bought.IsSuccess, bought.Error);
-        Assert.True(PowerArtifacts.Bears(w, iris.Id, Wand));
-        Assert.True(w.FindHousehold(iris.Household!.Value)!.Members.Sum(m => w.FindNpc(m)!.Wallet.Amount) < home);
-        Assert.DoesNotContain(PlayerGoals.Of(w, iris), g => g.Kind == "study.kit.varinha");
+        Assert.True(PowerArtifacts.Bears(w, pedro.Id, Wand));
+        Assert.True(w.FindHousehold(pedro.Household!.Value)!.Members.Sum(m => w.FindNpc(m)!.Wallet.Amount) < home);
+        Assert.DoesNotContain(PlayerGoals.Of(w, pedro), g => g.Kind == "study.kit.varinha");
 
-        // a escola: a meta diz onde e quando, até ela aprender o primeiro feitiço
-        for (int h = 0; h < 24 * 8 && StudyPeople.Of(w, iris.Id)!.LessonHours == 0; h++)
+        // a escola: a meta diz onde e quando, e a primeira aula é ainda no primeiro dia: ele aprende o primeiro feitiço
+        for (int h = 0; w.CurrentDate.TotalHours < 24 && StudyPeople.Of(w, pedro.Id)!.LessonHours == 0; h++)
         {
-            Refresh(iris);
-            if (Goal("study.lesson").Step is { } step) Place(w, iris, new CellCoord(step.X, step.Y));
+            Refresh(pedro);
+            if (Goal("study.lesson").Step is { } step) Place(w, pedro, new CellCoord(step.X, step.Y));
             clock.Run(w, 1);
         }
-        var page = StudyPeople.Of(w, iris.Id)!;
+        var page = StudyPeople.Of(w, pedro.Id)!;
         Assert.True(page.LessonHours > 0);
         Assert.NotNull(page.Wand);
 
-        Refresh(iris);
+        Refresh(pedro);
         Assert.Contains("lume, sobe", Goal("study.first-spell").Reason);
-        PowerCommands.Use(w, ctx, iris, "acendalha", null, null); // pode errar: quem nunca treinou erra
-        Assert.DoesNotContain(PlayerGoals.Of(w, iris), g => g.Kind == "study.first-spell");
+        PowerCommands.Use(w, ctx, pedro, "acendalha", null, null); // pode errar: quem nunca treinou erra
+        Assert.DoesNotContain(PlayerGoals.Of(w, pedro), g => g.Kind == "study.first-spell");
 
         PlayerGoal Goal(string kind)
         {
-            Refresh(iris);
-            return Assert.Single(PlayerGoals.Of(w, iris), g => g.Kind == kind);
+            Refresh(pedro);
+            return Assert.Single(PlayerGoals.Of(w, pedro), g => g.Kind == kind);
         }
 
         void Refresh(Npc npc)
