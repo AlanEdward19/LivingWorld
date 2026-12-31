@@ -86,7 +86,7 @@ cenário de teste, o sistema de distorção não está ligado.
 
 O bloco `TownHistory` do cenário diz que marcos da cidade viram história e quanto pesam (`Milestone`, `Weight`). Fome, sede e partidas são contadas no
 ano: viram um fato só, a partir de `MinPerYear` casos que sejam ao menos `MinShare` da cidade. Sem o bloco, a cidade não conta; `{}` usa os números padrão.
-`Memory` (#987) faz a casa que pensa em mudar pesar o que ouviu de um conhecido de cada lugar (`TownTales`): fome, orgulho e rancor.
+`Memory` (#987) faz a casa que pensa em mudar pesar o que ouviu de um conhecido de cada lugar (`TownTales`): fome, orgulho e rancor. Do lugar de que nada ouviu, supõe o que sabe do seu.
 
 ## O que isso desbloqueia
 

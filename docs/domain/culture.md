@@ -52,7 +52,7 @@ O bloco `Ideologies`, dentro de `CultureValues`, liga as [ideologias](ideology.m
 
 ## Opinião sobre outro povo (#1226)
 `CultureValues.Opinions` (`{}` liga; ausente = ninguém tem opinião). Uma vez por ano, cada um tem de −1 a 1 sobre cada outro povo: o adulto começa pela
-estranheza entre os dois, a criança recebe a de quem a cria, amigo, cônjuge e vizinho de lá melhoram, e o crime de que se acusa alguém de lá piora.
+estranheza entre os dois, a criança recebe a de quem a cria, amigo, cônjuge e vizinho de lá melhoram, e o crime de que se acusa alguém de lá piora (quando o caso acaba).
 Pesa em socorrer uma casa e em querer casar. Contratar e acolher quem chega ainda não leem.
 
 ## Ver e medir

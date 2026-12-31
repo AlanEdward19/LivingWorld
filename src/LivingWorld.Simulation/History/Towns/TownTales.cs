@@ -16,7 +16,7 @@ internal sealed class TownTales
     private readonly TownMemoryRules _rules;
     private readonly Dictionary<CityId, Said> _said = [];
 
-    private sealed record Said(double Dread, bool Proud, IReadOnlyDictionary<CityId, int> Crimes);
+    private sealed record Said(double Dread, bool Proud, IReadOnlySet<CityId> CrimesFrom);
 
     private TownTales(WorldState world, TownMemoryRules rules) => (_world, _rules) = (world, rules);
 
@@ -24,7 +24,7 @@ internal sealed class TownTales
     public static TownTales? Of(WorldState world) =>
         world.HistoryRules is { Enabled: true, Towns.Memory: { } rules } ? new TownTales(world, rules) : null;
 
-    /// <summary>Fator da nota de <paramref name="city"/> para a casa que mora em <paramref name="home"/>; 1 = ninguém lhe contou nada que pese.</summary>
+    /// <summary>Fator da nota de <paramref name="city"/> para a casa que mora em <paramref name="home"/>; 1 = ninguém lhe contou nada que pese, daqui nem de lá.</summary>
     public double Pull(Household household, CityId home, CityId city)
     {
         double pull = 1;
@@ -35,8 +35,8 @@ internal sealed class TownTales
             pull /= 1 + _rules.DreadWeight * there.Dread;
             if (there.Proud && city == home) pull *= 1 + _rules.PrideWeight;
         }
-        if (city != home && SaidIn(home) is { } here && here.Crimes.TryGetValue(city, out int crimes) && IsTold(household, home))
-            pull /= 1 + _rules.GrudgeWeight * crimes;
+        if (city != home && SaidIn(home) is { } here && here.CrimesFrom.Contains(city) && IsTold(household, home))
+            pull /= 1 + _rules.GrudgeWeight;
         return pull;
     }
 
@@ -45,7 +45,7 @@ internal sealed class TownTales
         if (_said.TryGetValue(id, out var known)) return known;
         double dread = 0;
         bool founded = false, crisis = false;
-        var crimes = new Dictionary<CityId, int>();
+        var crimes = new HashSet<CityId>();
         if (_world.FindCity(id) is { CanonSlots.Count: > 0 } city)
         {
             foreach (var tale in SocietyTaleQuery.Of(_world, id).Value ?? [])
@@ -58,7 +58,7 @@ internal sealed class TownTales
                 }
                 else if (tale.Kind == nameof(WorldEventKind.SettlementFounded)) founded = true;
             }
-            foreach (var from in SocietyTaleQuery.CrimesFromElsewhere(_world, city)) crimes[from] = crimes.GetValueOrDefault(from) + 1;
+            foreach (var from in SocietyTaleQuery.CrimesFromElsewhere(_world, city)) crimes.Add(from);
         }
         return _said[id] = new Said(dread, founded && crisis, crimes);
     }

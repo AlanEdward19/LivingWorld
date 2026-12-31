@@ -44,13 +44,14 @@ public sealed record TownHistoryRules
 }
 
 /// <summary>#987: quanto pesa, na escolha de ficar ou mudar de cidade, o que se conta dela. Suposições, sem fonte: a ordem de grandeza é a dos outros
-/// pesos da mudança (o medo da doença, a estranheza de cultura). <see cref="DreadWeight"/>: a fome, a sede e o surto lembrados, que perdem metade da
+/// pesos da mudança (o medo da doença, a estranheza de cultura). <see cref="DreadWeight"/>: a pior fome, sede ou surto que se conta (não a soma), que perde metade da
 /// força a cada <see cref="DreadHalfLifeYears"/> anos. <see cref="PrideWeight"/>: a própria cidade que conta que nasceu ali e passou por uma crise.
-/// <see cref="GrudgeWeight"/>: cada crime que a cidade conta que alguém de lá cometeu. <see cref="TellAffection"/>: o afeto a partir do qual um
+/// <see cref="GrudgeWeight"/>: a cidade conta crime de alguém que mora lá, um ou dez. <see cref="TellAffection"/>: o afeto a partir do qual um
 /// conhecido conta.</summary>
 public sealed record TownMemoryRules
 {
-    /// <remarks>Calibrado em 3 vilas por 10 anos (6 sementes): mudanças por pessoa ao ano 0,56 sem os contos, 0,75 com 0,3 e 0,96 com 1.</remarks>
+    /// <remarks>Medido com <c>civ-report</c> no <c>test-civilization</c> (3 vilas, 10 anos, sementes 1 a 6), mudanças por pessoa ao ano: 0,56 sem os contos,
+    /// 0,75 com 0,3 e 0,96 com 1; ficou o menor dos dois. Acima de 0,32 o medo vence sozinho a margem de ida e volta da mudança (1,15 × 1,15).</remarks>
     public double DreadWeight { get; init; } = 0.3;
     public double DreadHalfLifeYears { get; init; } = 5;
     public double PrideWeight { get; init; } = 0.15;
