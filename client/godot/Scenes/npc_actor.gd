@@ -1349,6 +1349,11 @@ func set_display_name(value: String) -> void:
 	_refresh_label()
 
 
+func set_label(text: String) -> void:
+	label_text = text
+	_refresh_label()
+
+
 func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
@@ -1778,6 +1783,13 @@ func dash_to(new_cell: Vector2i, hours: float, bend := Vector3.INF) -> void:
 
 func dashing() -> bool:
 	return dash_hours > 0.0 and _t < 1.0 and walk == null and not driven and not routed
+
+
+## O caminho do último trecho corrido, enquanto a notícia seguinte ainda pode chegar; 0 para quem não vem correndo.
+func dash_reach() -> float:
+	if dash_hours <= 0.0 or walk != null or driven or routed or world_tick - _dash_tick > dash_hours * 2.0:
+		return 0.0
+	return _from.distance_to(_to) if _bend == Vector3.INF else _from.distance_to(_bend) + _bend.distance_to(_to)
 
 
 func _dash(dt: float) -> void:

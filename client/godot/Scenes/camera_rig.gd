@@ -218,6 +218,11 @@ func _init() -> void:
 	_apply()
 
 
+## #1361: a distância até o corpo é da placa, não desta cena: sem câmera de jogador, as copas do próximo mundo e do menu ficam inteiras.
+func _exit_tree() -> void:
+	Veil.tell(0.0)
+
+
 func _apply() -> void:
 	if mode != THIRD or build_view:
 		Veil.tell(0.0)
