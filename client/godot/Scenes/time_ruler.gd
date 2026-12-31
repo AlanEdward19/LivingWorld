@@ -1,9 +1,11 @@
 extends RefCounted
 ## #535 (AD-391): a régua do tempo, a mesma no observador, na Vila e no Sandbox. Os degraus vêm do motor (`speeds` do status do relógio e do
 ## tempo do jogador): 0 é a pausa, cada velocidade é "N×" = N vezes o tempo real (1× = 1 s de jogo por segundo, na escala `timeScale` do mundo)
-## e o último, "Pular", é o pulo (`skipHoursPerSecond` horas por segundo). As teclas são a ordem: 0 pausa, 1..N as velocidades, N+1 o pulo.
+## e o último, "Pular", é o pulo (`skipHoursPerSecond` horas por segundo). As teclas são a ordem: F1 a pausa, depois as velocidades e o pulo
+## (#1452; `PlayPrefs`, ações `speed_*`). Observando, os números também valem: 0 a pausa, 1..N, N+1 o pulo.
 
 const SKIP := -1 ## o degrau do pulo (o motor usa o mesmo número)
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: a vírgula decimal do pt-BR
 
 
@@ -51,19 +53,25 @@ static func _short(value: float) -> String:
 	return str(roundi(value)) if absf(value - roundf(value)) < 0.05 or value >= 10.0 else NumText.decimal(value)
 
 
-## A dica do degrau com a tecla e o que ele quer dizer em tempo de jogo por segundo.
-static func tooltip(value: int, key: int, view: Dictionary) -> String:
+## A tecla do degrau `rung` (0 = a pausa); "" = passou das que existem.
+static func key_text(rung: int) -> String:
+	return PlayPrefs.key_name(PlayPrefs.code("speed_%d" % rung)) if rung < PlayPrefs.RUNGS else ""
+
+
+## A dica do degrau com a tecla e o que ele quer dizer em tempo de jogo por segundo. `rung` é a ordem dele na régua.
+static func tooltip(value: int, rung: int, view: Dictionary) -> String:
+	var key := " (%s)" % key_text(rung) if key_text(rung) != "" else ""
 	if value == 0:
-		return "Pausa (0)"
+		return "Pausa%s" % key
 	if value == SKIP:
-		return "Pular (%d): o tempo corre %s de jogo por segundo, com o corpo parado; um número volta" % [key, rate_text(value, view)]
-	return "%s (%d): %s de jogo por segundo%s" % [label(value), key, rate_text(value, view), " · tempo real" if value == 1 else ""]
+		return "Pular%s: o tempo corre %s de jogo por segundo, com o corpo parado; outra velocidade volta" % [key, rate_text(value, view)]
+	return "%s%s: %s de jogo por segundo%s" % [label(value), key, rate_text(value, view), " · tempo real" if value == 1 else ""]
 
 
-## "0 pausa · 1: 1× · … · 6: pular": a linha da ajuda, montada da lista do motor.
+## "F1 pausa · F2: 1× · … · F7: pular": a linha da ajuda, montada da lista do motor.
 static func keys_text(view: Dictionary) -> String:
-	var parts: Array[String] = ["0 pausa"]
+	var parts: Array[String] = ["%s pausa" % key_text(0)]
 	var rungs := rungs_of(view)
-	for i in mini(rungs.size(), 9):
-		parts.append("%d: %s" % [i + 1, label(int(rungs[i])).to_lower() if int(rungs[i]) == SKIP else label(int(rungs[i]))])
+	for i in mini(rungs.size(), PlayPrefs.RUNGS - 1):
+		parts.append("%s: %s" % [key_text(i + 1), label(int(rungs[i])).to_lower() if int(rungs[i]) == SKIP else label(int(rungs[i]))])
 	return " · ".join(parts)

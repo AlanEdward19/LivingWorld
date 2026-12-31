@@ -37,17 +37,17 @@ func test_f1_help_lists_the_speeds_the_engine_declares() -> void:
 	app.player_hud.time_view = {"speed": 1, "speeds": SPEEDS, "canSetSpeed": true}
 	app.first_steps.open_help()
 	var text: String = app.first_steps.speed_cell.text
-	eq(text, "0 pausa · 1: 1× · 2: 3× · 3: 10× · 4: 60× · 5: 300× · 6: pular", "a linha das velocidades vem de `speeds` (#535: e o pulo depois)")
+	eq(text, "F1 pausa · F2: 1× · F3: 3× · F4: 10× · F5: 60× · F6: 300× · F7: pular", "a linha das velocidades vem de `speeds` (#535: e o pulo depois)")
 	check(not "1 normal · 2 · 3" in text, "nada da lista fixa antiga")
 	app.first_steps.close_help()
 	app.player_hud.time_view = {"speed": 1, "speeds": [1, 2], "canSetSpeed": true}
 	app.first_steps.open_help()
-	eq(app.first_steps.speed_cell.text, "0 pausa · 1: 1× · 2: 2× · 3: pular", "outro cenário, outra lista: a ajuda segue o motor")
+	eq(app.first_steps.speed_cell.text, "F1 pausa · F2: 1× · F3: 2× · F4: pular", "outro cenário, outra lista: a ajuda segue o motor")
 	app.queue_free()
 
 
 func test_the_key_hint_strip_counts_the_engine_speeds() -> void:
-	check(PlayerFrame.key_of(["time"], 5) == "0–5", "cinco velocidades: 0–5")
+	check(PlayerFrame.key_of(["time"], 5) == "F1–F6", "cinco velocidades: F1–F6")
 	var frame := PlayerFrame.new()
 	tree.root.add_child(frame)
 	frame.set_speed({"canSetSpeed": true, "speed": 1, "speeds": [1, 3]})

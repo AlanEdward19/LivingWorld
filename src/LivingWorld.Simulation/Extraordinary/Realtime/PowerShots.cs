@@ -54,7 +54,7 @@ public static class PowerShots
     {
         PowerStrike? last = null;
         if (world.FindNpc(carrier) is not { } npc || world.FindNpc(target) is not { } other) return null;
-        long release = world.CurrentDate.TotalMilliseconds + (world.FineTime ? power.Cast?.WindupMs ?? 0 : 0);
+        long release = world.CurrentDate.TotalMilliseconds + (world.FineTime ? PowerHolds.WindupMs(world, carrier, power) : 0);
         foreach (string effect in power.Effects)
         {
             if (!TryRead(effect, out var shot)) continue;
@@ -85,7 +85,7 @@ public static class PowerShots
         if (shot.Damage <= 0) return; // a tentativa falhou: pagou e não saiu nada
         shot = shot with { Damage = (int)Math.Round(shot.Damage * Inheritance.PowerGeneticsMechanic.Intensity(world, npc, use.PowerId)) };
         PowerCombat.NoteAttack(world, npc, target, world.CurrentDate.TotalMilliseconds); // começa quem mira primeiro, não quem acerta primeiro
-        long windup = PowerEffects.Find(world, use.PowerId)?.Cast?.WindupMs ?? 0;
+        long windup = PowerEffects.Find(world, use.PowerId) is { } power ? PowerHolds.WindupMs(world, npc.Id, power) : 0;
         long now = world.CurrentDate.TotalMilliseconds, due = now + windup;
         if (windup <= 0 || !world.FineTime)
         {
@@ -109,6 +109,10 @@ public static class PowerShots
         CellCoord? cell = int.TryParse(parts[6], out int x) && int.TryParse(parts[7], out int y) ? new CellCoord(x, y) : null;
         Release(world, ctx, npc, target, cell, parts[3], shot with { Damage = damage }, use);
     }
+
+    /// <summary>#1452: o disparo que não parou de sair: sem preparo, na mira de agora.</summary>
+    internal static void Stream(WorldState world, TickContext ctx, Npc npc, Npc target, CellCoord? cell, string token, PowerShot shot, ShotUse use) =>
+        Release(world, ctx, npc, target.Id.Value, cell, token, shot, use);
 
     /// <summary>Sai agora: mira onde o alvo está.</summary>
     private static void Release(WorldState world, TickContext ctx, Npc npc, long targetId, CellCoord? cell, string token, PowerShot shot, ShotUse use)

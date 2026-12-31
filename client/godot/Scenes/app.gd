@@ -503,7 +503,7 @@ static func player_suffix(status: Dictionary, state: String) -> String:
 static func realtime_notice(status: Dictionary) -> String:
 	var scale := float(status.get("timeScale", 1.0)) if status.get("timeScale") != null else 1.0
 	var pace := "1 segundo de jogo por segundo" if is_equal_approx(scale, 1.0) else "%s segundos de jogo por segundo" % preload("res://Scenes/num_text.gd").decimal(scale)
-	return "Agora o tempo corre em tempo real (%s). As teclas de número mudam a velocidade." % pace
+	return "Agora o tempo corre em tempo real (%s). As teclas F mudam a velocidade." % pace
 
 
 ## #260: o relógio parado: a pausa do admin ou a do jogador (velocidade 0, ele sozinho no mundo).
@@ -2214,7 +2214,7 @@ var minimap_wanted := false ## #222: o minimapa só aparece quando pedido (K)
 var _timeline_was_visible := false
 
 
-const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (F1 e o guia seguem explicando)
+const KEY_HINTS_FADE_AFTER_S := 20.0 ## #246: as duas linhas de teclas ficam cheias no começo e depois recuam (a ajuda e o guia seguem explicando)
 
 
 ## #246: a faixa de teclas do rodapé (13 atalhos) poluía a tela para sempre; depois de alguns segundos de jogo ela esmaece e deixa de competir com a cena.

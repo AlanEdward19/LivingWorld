@@ -121,6 +121,7 @@ static func _player_panel(app, has: bool) -> void:
 	play.catalog = func() -> Variant: return app.power_layer.catalog if app.power_layer != null else null
 	play.live = func() -> Dictionary: return app.store.npcs.get(hud.npc_id, {}).get("power", {}) if app.store != null else {}
 	play.aim = func(power: Dictionary) -> Dictionary: return aim_of(app, power)
+	play.sight = func(_power: Dictionary) -> float: return sight_of(app)
 	play.setup(hud, app.player_frame)
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
@@ -197,6 +198,20 @@ static func aim_of(app, power: Dictionary = {}) -> Dictionary:
 			return aim_at(body.position, look, power, closest, app.world_view.npc_nodes[closest].position)
 	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
 	return aim_at(body.position, look, power, -1, ground.get("position"))
+
+
+## #1452: a quantos metros está o que se aponta (a pessoa ou o chão); -1 = o céu, ou nada que a mira alcance.
+static func sight_of(app) -> float:
+	var body = app.world_view.npc_nodes.get(app.player_hud.npc_id)
+	if body == null:
+		return -1.0
+	var at: Vector2 = app.aim_point()
+	var hit: Dictionary = app.selection.hit_at(at)
+	if not hit.is_empty() and String(hit.kind) == Registry.PERSON:
+		var other = Indoors.body_of(app, int(hit.id))
+		return _flat(body.position, other.position) / Grid.units(1.0) if other != null and other != body else -1.0
+	var ground: Dictionary = {} if app.stage != null and app.stage.active else app.selection.raycast(at)
+	return _flat(body.position, ground.position) / Grid.units(1.0) if ground.has("position") else -1.0
 
 
 ## A pessoa à vista mais perto da mira, até AIM_HELP da altura da tela; -1 = nenhuma.

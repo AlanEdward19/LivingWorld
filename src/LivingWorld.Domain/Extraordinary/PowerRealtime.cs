@@ -42,8 +42,13 @@ public sealed record PowerFormDescriptor(
     string? EffectId = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Name = null);
 
-/// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha.</summary>
-public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0);
+/// <summary>ADR-0073: o tempo de um uso: preparo, duração visível e recarga, e o id do efeito que o cliente desenha. <c>Manner</c> (#1452, opcional): o jeito de usar
+/// (<c>tap</c>, <c>hold</c> ou <c>charge</c>); omitido, sai do tipo do disparo e dos tempos.</summary>
+public sealed record PowerCastDescriptor(string? EffectId, long WindupMs = 0, long DurationMs = 0, long CooldownMs = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Manner = null);
+
+/// <summary>#1452: o poder que se segura agora: desde quando, até onde o tempo já foi cobrado e o último aviso de que ainda se segura.</summary>
+public sealed record PowerHeld(string PowerId, long StartMs, long PaidMs, long LastMs);
 
 /// <summary>ADR-0073: instante (ms de mundo) em que <see cref="Key"/> (<c>power:id</c> ou <c>form:id</c>) volta a valer.</summary>
 public sealed record PowerTimer(string Key, long ReadyAtMs);
@@ -134,6 +139,9 @@ public sealed record PowerRuntime
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerTimer>? Timers { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerCast>? Casts { get; init; }
+
+    /// <summary>#1452: o poder que ele segura; nulo = nenhum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerHeld? Held { get; init; }
 
     /// <summary>#1158: o esforço de cada poder que cansa; nulo = descansado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public IReadOnlyList<PowerStrain>? Strain { get; init; }

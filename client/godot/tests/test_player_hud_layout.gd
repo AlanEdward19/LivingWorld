@@ -26,7 +26,7 @@ const NEEDS := {"health": 100, "hunger": 52, "thirst": 100, "sleep": 92,
 		"moments": [{"name": "Bem descansado", "value": 2, "hoursLeft": 3}, {"name": "Cheira mal", "value": -2}]}}
 const RAFAEL := {"kind": "person", "id": 8, "label": "Rafael", "relation": {"stateLabel": "Casados", "mood": "Bem", "affection": 72, "trust": 62,
 	"mineAffection": 72, "mineTrust": 62, "last": "Conversaram sobre o dia"}}
-const LONG_TOASTS := ["Agora o tempo corre em tempo real (1 segundo de jogo por segundo). As teclas de número mudam a velocidade.",
+const LONG_TOASTS := ["Agora o tempo corre em tempo real (1 segundo de jogo por segundo). As teclas F mudam a velocidade.",
 	"Não foi dessa vez: o Escritório escolheu outra pessoa para a vaga de Auxiliar administrativo. Tente outra vaga no painel da carreira (O)."]
 
 
@@ -295,10 +295,10 @@ func test_the_key_strip_says_only_what_works_now() -> void:
 	for key in ["golpe", "bloquear", "esquivar", "tempo", "comprar", "paredes", "subir", "descer"]:
 		check(not key in calm, "na rua, sem briga e sem o motor dizer as velocidades: sem '%s' (%s)" % [key, calm])
 	var home: String = whole.call("home", 5)
-	check("0–5 tempo" in home and "E segurado mais, comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
+	check("F1–F6 tempo" in home and "E segurado mais, comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
 	var fight: String = whole.call("fight")
 	check("Guarda + clique golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
-	eq(whole.call("fly"), "WASD andar   Espaço subir   Ctrl descer   F1 ajuda", "no ar, o voo")
+	eq(whole.call("fly"), "WASD andar   Espaço subir   Ctrl descer   ? ajuda", "no ar, o voo")
 	check(whole.call("busy").begins_with("Espaço parar"), "ocupado, como parar")
 	eq(PlayerFrame.wheel_title(1), "O que fazer\n1 escolhe · Esc fecha", "uma linha na roda: '1 escolhe', não '1–1'")
 	eq(PlayerFrame.wheel_title(8), "O que fazer\n1–8 escolhe · Esc fecha")

@@ -77,15 +77,15 @@ func test_the_number_keys_ask_the_engine_for_the_speed_and_the_answer_updates_th
 	var hud = made[0]
 	var transport = made[1]
 	transport.on("POST /players/p-1/speed", {"status": 200, "body": _time_view(3)})
-	hud._unhandled_input(_key(KEY_3))
+	hud._unhandled_input(_key(KEY_F4))
 	for i in 6:
 		await tree.process_frame
 	eq(transport.count_calls("POST /players/p-1/speed"), 0, "sem os botões visíveis (o motor não deixa), a tecla não pede nada")
 	hud.apply_time(_time_view(1))
-	hud._unhandled_input(_key(KEY_3))
+	hud._unhandled_input(_key(KEY_F4))
 	for i in 6:
 		await tree.process_frame
-	eq(transport.count_calls("POST /players/p-1/speed"), 1, "a tecla 3 pede a velocidade 3 ao motor")
+	eq(transport.count_calls("POST /players/p-1/speed"), 1, "a F4 pede a velocidade 3 ao motor")
 	eq(int(transport.bodies["POST /players/p-1/speed"].back().get("speed", -1)), 3, "o corpo do pedido leva a velocidade")
 	eq(hud.speed_now(), 3, "o HUD adota o que o motor respondeu")
 	eq(hud._time_scale(), 3.0, "a passada e as barras de ação contam o mundo 3× mais rápido")

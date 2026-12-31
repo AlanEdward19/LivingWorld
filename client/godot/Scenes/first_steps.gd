@@ -1,6 +1,6 @@
 extends Control
 ## Primeiros passos dentro do mundo: na primeira vez, 6 dicas curtas, uma por vez, presas perto da parte da tela de que
-## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; a Ajuda (F1) reabre. Também
+## falam (Enter: próxima · Esc: pular todas). Ficam lembradas nas preferências locais; a Ajuda («?») reabre. Também
 ## guarda o painel de Ajuda com todos os atalhos.
 
 signal finished()
@@ -22,12 +22,14 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Correr · pular ou parar a ação", "{run} · {jump}"],
 	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["O que está na sua frente · tudo o que dá para fazer", "{interact} · segure {interact}"],
-	["Usar o que leva nas mãos, se serve para algo agora", "{click}"],
+	["Usar o que está na mão: o poder, a comida, o que serve para algo agora", "{click}"],
+	["Barra de atalhos: escolher · arrumar", "{slots} · {person_menu}, na mochila"],
 	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
 	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
-	["Aproximar e afastar · soltar o cursor", "roda do mouse · {cursor}"],
+	["Aproximar e afastar · soltar o cursor", "{zoom} · {cursor}"],
 	["Guarda · golpe · esquiva", "{block} · {strike} · {dodge}"],
-	["Usar o poder · escolher outro", "{power} · segure {power}", "powers"], # só quem tem
+	["Poder na mão: usar · os que agem segurando", "{click} · segure o {click}", "powers"], # só quem tem
+	["Roda dos poderes", "{power}", "powers"],
 	["Concentrar", "segure {charge}", "charge"],
 	["Voar: decolar · subir · descer até pousar", "dois toques em {jump} · segure {jump} · segure {descend}", "fly"],
 	["Pausa e opções · esta ajuda", "Esc · {help}"],
@@ -74,7 +76,7 @@ const SHORTCUTS: Array[Array] = [
 	["Próximo acontecimento · só assistir", "{watch_next} · segure {watch_next}"],
 	["Camadas: por dentro, planta, passos, minimapa, chão", "{watch_layers}"],
 	["Mundo: pessoas, histórias, cidade e tempo", "{watch_window}"],
-	["Tempo", "0 a 9"],
+	["Tempo", "{speed_0} pausa, {speed_1} a {speed_6} · 0 a 9"],
 	["Fechar, e o menu · esta ajuda", "Esc · {help}"],
 ]
 

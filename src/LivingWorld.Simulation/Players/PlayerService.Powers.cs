@@ -1,4 +1,5 @@
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
@@ -11,7 +12,7 @@ namespace LivingWorld.Simulation.Players;
 /// a vontade da pessoa possuída e o registro para o replay.</summary>
 public sealed partial class PlayerService
 {
-    internal const string ChargeOn = "on", ChargeOff = "off";
+    internal const string ChargeOn = "on", ChargeOff = "off", HeldOn = "held";
 
     /// <summary>Lista os poderes, as formas e a energia do corpo do jogador; nulo se ele não conduz ninguém. Só lê.</summary>
     public PowersView? Powers(WorldState world, string playerId) =>
@@ -20,7 +21,8 @@ public sealed partial class PlayerService
     /// <summary>Usa um poder em si, numa pessoa ou numa célula. A recusa por outro motivo não muda o mundo e não entra no registro. A recusa da vontade (posse comum) entra no registro como a do golpe.</summary>
     /// <param name="seenDeathPercent">#1158: o risco de morrer que o jogador leu (%); se já é maior, recusa.</param>
     /// <param name="aloft">#1308: só vale para quem já voa por este poder, e sem altura fica na de agora: quem solta a tecla ao pousar não decola de novo.</param>
-    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null, bool aloft = false)
+    /// <param name="held">#1452: segurando (<c>true</c>, repetido enquanto segura) ou soltou (<c>false</c>); só muda o poder que age segurando ou que carrega (<see cref="PowerHolds"/>).</param>
+    public Result<PowerUseResult> UsePower(WorldState world, string playerId, string powerId, long? target, int? x, int? y, double? heightM = null, double? seenDeathPercent = null, bool aloft = false, bool? held = null)
     {
         var body = BodyFor(world, playerId, ActionType.UsePower);
         if (!body.IsSuccess) return Result<PowerUseResult>.Fail(body.Error!);
@@ -33,6 +35,15 @@ public sealed partial class PlayerService
         var ctx = Context(world);
         NpcId? aimed = target is { } id ? new NpcId(id) : null;
         CellCoord? cell = x is { } cx && y is { } cy ? new CellCoord(cx, cy) : null;
+        var power = PowerEffects.Find(world, powerId);
+        string manner = held is null || power is null || !world.FineTime ? PowerHolds.Tap : PowerHolds.MannerOf(power);
+        if (Holding(world, ctx, npc, power, manner, aimed, cell, held) is { } more)
+        {
+            if (more.IsSuccess)
+                Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower,
+                    PowerId: powerId, TargetId: target, Dx: x, Dy: y, Verb: HeldOn, Held: held));
+            return more;
+        }
         if (PowerCommands.Refusal(world, ctx, npc, powerId, aimed, cell, heightM) is { } refused) return Result<PowerUseResult>.Fail(refused);
         if (seenDeathPercent is not null && PowerPriceView.RiskRefusal(PowerPriceView.OfUse(world, ctx, npc, PowerEffects.Find(world, powerId)!), seenDeathPercent) is { } risen)
             return Result<PowerUseResult>.Fail(risen);
@@ -48,14 +59,40 @@ public sealed partial class PlayerService
         {
             if (result.IsSuccess)
             {
+                if (manner == PowerHolds.Hold && held == true && result.Value!.Applied && npc.IsAlive) PowerHolds.Begin(world, npc, power!);
                 LiftedPeople.Escaped(world, npc); // #1361
                 EndSkipOnCommand(world, playerId);
                 PossessorLore.RememberHome(world, npc, home);
             }
             Record(world, playerId, PlayerCommandKind.UsePower, npc.Id.Value, new PlayerCommandRecord(0, 0, playerId, PlayerCommandKind.UsePower,
-                PowerId: powerId, TargetId: target, Dx: x, Dy: y, HeightM: heightM, Refused: unwilling is not null, Reason: unwilling));
+                PowerId: powerId, TargetId: target, Dx: x, Dy: y, HeightM: heightM, Refused: unwilling is not null, Reason: unwilling, Held: held));
         }
         return result;
+    }
+
+    /// <summary>#1452: a parte do uso que não é um uso novo: carregar, continuar segurando ou soltar o que age enquanto se segura. Nulo = é um uso como os outros.</summary>
+    private static Result<PowerUseResult>? Holding(
+        WorldState world, TickContext ctx, Npc npc, PowerDescriptor? power, string manner, NpcId? target, CellCoord? cell, bool? held)
+    {
+        if (manner == PowerHolds.Tap) return null;
+        var kept = Result<PowerUseResult>.Ok(new PowerUseResult(power!.Id, true, null, 0));
+        bool live = PowerHolds.Live(world, npc.Id, power.Id);
+        if (held == false)
+        {
+            if (manner == PowerHolds.Charge) return null; // solta: é agora que ele sai
+            PowerHolds.Stop(world, npc, power);
+            return kept;
+        }
+        if (!live && manner == PowerHolds.Hold) return null;
+        if ((live ? PowerCommands.BodyRefusal(world, npc, power.Id) : PowerCommands.UseRefusal(world, ctx, npc, power.Id)) is { } refused) return Result<PowerUseResult>.Fail(refused);
+        if (manner == PowerHolds.Charge)
+        {
+            PowerHolds.Begin(world, npc, power);
+            return kept;
+        }
+        foreach (var victim in PowerCommands.Victims(world, npc, power.Id, target, cell)) // a vontade de quem é possuído vale a cada instante
+            if (PlayerCommands.HarmRefusal(world, npc, victim, ctx.CurrentTick) is { } unwilling) return Result<PowerUseResult>.Fail(unwilling);
+        return Result<PowerUseResult>.Ok(PowerHolds.Go(world, ctx, npc, power, target, cell));
     }
 
     /// <summary>Começa ou para de carregar a energia.</summary>

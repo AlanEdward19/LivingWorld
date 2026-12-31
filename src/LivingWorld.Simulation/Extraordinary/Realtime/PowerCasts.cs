@@ -28,7 +28,7 @@ public static class PowerCasts
 
     /// <summary>#825: usar é que ensina, e estar ligado não: o uso que gasta a reserva (no custo, ou no ar por este poder) treina quem a tem, seja de
     /// que poder for; o passivo, que age sozinho, nunca. Quanto ensina, diz o próprio poder; se ele não diz, a reserva que ele gasta.</summary>
-    private static double Practiced(WorldState world, PowerDescriptor power, ExtraordinaryCarrierState carrier, bool paid)
+    internal static double Practiced(WorldState world, PowerDescriptor power, ExtraordinaryCarrierState carrier, bool paid)
     {
         if (power.Mode == "Passive" || !paid && carrier.Runtime?.Air is not { EnergyPerSecond: > 0 }) return 0;
         bool flies = carrier.Runtime?.Air is { EnergyPerSecond: > 0 } air && air.PowerId == power.Id && air.StartMs == world.CurrentDate.TotalMilliseconds;
@@ -49,8 +49,10 @@ public static class PowerCasts
         if (practiced > 0) runtime = PowerEnergy.Settled(world, carrier) with { MasteryMilli = PowerEnergy.Practice(runtime.MasteryMilli, practiced) };
         if (power.Cast is { } cast)
         {
-            runtime = WithTimer(runtime, TimerKey(power.Id), now + cast.WindupMs + cast.CooldownMs, now);
-            long lasts = cast.WindupMs + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
+            long windup = PowerHolds.WindupMs(world, carrierId, power); // #1452: o que já carregou segurando não se prepara de novo
+            if (runtime.Held?.PowerId == power.Id) runtime = runtime with { Held = null };
+            runtime = WithTimer(runtime, TimerKey(power.Id), now + windup + cast.CooldownMs, now);
+            long lasts = windup + Math.Max(cast.DurationMs, strike is null ? 0 : strike.HitMs - strike.ReleaseMs);
             var casts = (runtime.Casts ?? []).Where(c => c.StartMs + c.DurationMs > now).ToList();
             if (cast.EffectId is { } effect && lasts > 0)
                 casts.Add(new PowerCast(castId, power.Id, effect, now, lasts, targetId == carrierId ? null : targetId.Value, cell?.X, cell?.Y, strike));

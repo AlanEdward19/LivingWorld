@@ -537,7 +537,8 @@ class CityPanel extends PanelContainer:
 
 
 class ClockPanel extends HBoxContainer:
-	const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
+	const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const TimeRuler := preload("res://Scenes/time_ruler.gd") ## #535: a mesma régua do jogador (rótulos, teclas, o pulo "Pular")
 	var api
 	var rungs: Array = [1, TimeRuler.SKIP] ## #535: o valor de cada item do seletor, da lista do motor (`speeds`) e o pulo; antes da 1ª leitura, só 1× e Pular
 	var status: Dictionary = {}
@@ -612,11 +613,15 @@ class ClockPanel extends HBoxContainer:
 		await refresh()
 		changed.emit()
 
-	## #535: as teclas do observador são as do jogador: 0 pausa, 1..N as velocidades, N+1 o pulo (só com a barra do observador à vista).
+	## #535, #1452: as teclas do tempo são as do jogador (F1 pausa, F2 em diante os degraus); observando não há barra de atalhos, e os números valem
+	## também: 0 pausa, 1..N as velocidades, N+1 o pulo (só com a barra do observador à vista).
 	func _unhandled_key_input(event: InputEvent) -> void:
 		if not (event is InputEventKey) or not event.pressed or event.echo or event.shift_pressed or event.ctrl_pressed or event.alt_pressed:
 			return
 		var digit: int = event.keycode - KEY_0
+		for rung in PlayPrefs.RUNGS:
+			if PlayPrefs.is_key(event, "speed_%d" % rung):
+				digit = rung
 		if digit < 0 or digit > 9 or not is_visible_in_tree() or not can_control or digit > rungs.size():
 			return
 		var focus := get_viewport().gui_get_focus_owner()

@@ -27,7 +27,7 @@ class FakeApi extends RefCounted:
 	func player_powers(_p: String) -> Dictionary:
 		sent.append(["list"])
 		return {"ok": true, "status": 200, "body": VIEW}
-	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0) -> Dictionary:
+	func player_power_use(_p: String, id: String, npc: int = -1, cell: Variant = null, height: float = -1.0, risk: float = -1.0, _held: Variant = null) -> Dictionary:
 		if risk >= 0.0:
 			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
@@ -80,10 +80,10 @@ func _play() -> Array:
 	return [hud, play, frame]
 
 
-## Um toque na tecla dos poderes: usa o escolhido.
+## #1452: o clique com o poder escolhido na mão.
 func _tap(play) -> void:
-	play.input(_key(KEY_R))
-	play.input(_key(KEY_R, false))
+	play.press(play.view.powers[play.view.selected].id)
+	play.let_go()
 
 
 func _key(code: int, pressed: bool = true) -> InputEventKey:
@@ -219,11 +219,12 @@ func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	play.aim = func(_power: Dictionary) -> Dictionary: return {"npc": 9}
 	hud.api.sent.clear()
 	check(play.input(_key(KEY_R)), "a tecla dos poderes é do painel")
-	check(play.input(_key(KEY_2)), "e arma os números")
-	check(play.input(_key(KEY_R, false)), "solta")
-	eq(hud.api.sent, [], "o número escolhe, não usa")
+	check(play.input(_key(KEY_R, false)), "um toque abre a roda")
+	check(play.input(_key(KEY_2)), "e os números são dela")
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [], "o número escolhe, não usa")
+	hud.api.sent.clear()
 	eq(play.view.selected, 1, "o segundo poder fica escolhido")
-	check(not play.input(_key(KEY_2)), "sem a tecla, o número é do jogo")
+	check(not play.input(_key(KEY_2)), "com a roda fechada, o número é do jogo")
 	_tap(play)
 	eq(hud.api.sent, [["use", "p-orbe", 9, null]], "um toque usa o escolhido em quem está sob a mira, uma vez")
 	eq(play.view.powers[1].ready_ms, 2000.0, "a recarga da resposta aparece")
@@ -239,29 +240,23 @@ func test_keys_use_powers_concentrate_and_open_the_wheel() -> void:
 	var shown: Array = []
 	play.view.wheel_shown.connect(func(open: bool) -> void: shown.append(open))
 	play.input(_key(KEY_R))
-	play._process(0.1)
-	check(not play.view.wheel_open, "um toque ainda não é segurar")
-	play._process(0.2)
-	check(play.view.wheel_open, "segurando, a roda abre")
+	play.input(_key(KEY_R, false))
+	check(play.view.wheel_open, "um toque abre a roda, e soltar não a fecha")
 	eq(shown, [true], "e avisa")
 	eq(play.view.wheel_entries().map(func(e: Dictionary) -> String: return e.get("power", e.get("form")).name), ["P feixe", "P orbe", "Forma solar", "Forma abissal"], "uma roda só, com o que este corpo tem")
 	var motion := InputEventMouseMotion.new()
 	motion.relative = Vector2(0, 60)
 	check(play.input(motion), "com a roda aberta o mouse é dela")
 	eq(play.view.wheel_pick, 2, "embaixo, a primeira forma")
-	play.input(_key(KEY_R, false))
-	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [["form", "solar"]], "soltar veste a forma, e nenhum poder sai")
+	play.input(_key(KEY_R))
+	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [["form", "solar"]], "outro toque veste a forma, e nenhum poder sai")
 	eq(shown, [true, false], "e avisa que fechou")
 	hud.api.sent.clear()
 	play.input(_key(KEY_R))
-	play._process(0.3)
 	play.input(_key(KEY_4))
-	play.input(_key(KEY_R, false))
 	eq(play.view.hint, "Ainda não aprendeu esta forma", "o motivo aparece")
 	play.input(_key(KEY_R))
-	play._process(0.3)
 	play.input(_key(KEY_ESCAPE))
-	play.input(_key(KEY_R, false))
 	eq([play.view.wheel_open, hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list")], [false, []], "Esc fecha sem escolher nem usar")
 	hud.free()
 
@@ -322,7 +317,7 @@ func test_what_is_held_lets_go_when_the_keys_stop_coming() -> void:
 		hud.api.sent.clear()
 		play.input(_key(KEY_F))
 		play.input(_key(KEY_R))
-		check(play.view.held, "%s: segurando" % why)
+		check(play.view.wheel_open, "%s: a roda aberta" % why)
 		match why:
 			"painel":
 				hud.popup = true
@@ -338,7 +333,7 @@ func test_what_is_held_lets_go_when_the_keys_stop_coming() -> void:
 			play._process(0.016)
 			play._process(0.016)
 		eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] != "list"), [["charge", true], ["charge", false]], "%s: a carga para uma vez e nenhum poder sai" % why)
-		check(not play.view.held, "%s: os números se desarmam" % why)
+		check(not play.view.wheel_open, "%s: a roda fecha" % why)
 		if why == "saiu":
 			play.free()
 		else:
@@ -407,7 +402,7 @@ func test_the_panel_fits_every_window_and_covers_nothing() -> void:
 			frame.set_prompt("Sofá: Sentar")
 			frame.set_combat(1500, "Block", 0)
 			frame.set_hint_context(true, true)
-			toasts.push("Agora o tempo corre em tempo real (1 segundo de jogo por segundo). As teclas de número mudam a velocidade.")
+			toasts.push("Agora o tempo corre em tempo real (1 segundo de jogo por segundo). As teclas F mudam a velocidade.")
 			for i in 4:
 				await tree.process_frame
 			var rects: Dictionary = frame.hud_layout()
