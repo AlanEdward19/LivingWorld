@@ -132,9 +132,16 @@ public static partial class PowerMobility
                     }
                     hit = below ?? Touching(nx, ny);
                     if (!Beyond(nx, ny)) Shock(vh, hit, null, t);
+                    double rise = sz - g * t, held = Beyond(nx, ny) ? 0 : rules.Friction * vh; // #1361: apertado contra a parede, o atrito come a subida: ninguém escorrega parede acima
                     vh = 0;
                     if (t > 0) End(ThrownLegKind.Air, t, ApexM(), wall: true);
                     Again();
+                    if (rise > 0) sz = Math.Max(0, rise - held);
+                    if (h <= 0 && sz <= 0)
+                    {
+                        End(ThrownLegKind.Slide, 0.05, wall: true);
+                        return;
+                    }
                     continue;
                 }
                 (x, y, h, t) = (nx, ny, nh, nt);
