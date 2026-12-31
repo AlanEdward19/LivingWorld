@@ -131,6 +131,9 @@ func goto_event(id: int) -> void:
 	jump_cursor = id
 	_watched[id] = true
 	var people: Array = app.registry.event_people(event)
+	for person in event.get("told", {}).get("people", []): # #1465: primeiro quem a frase diz
+		people.erase(int(person))
+	people = event.get("told", {}).get("people", []) + people
 	var followed := false
 	for person in people:
 		if person_node(int(person)) != null:
@@ -140,7 +143,10 @@ func goto_event(id: int) -> void:
 	if not followed:
 		target = {}
 		app.rig.release()
-		if bool(event.get("has_cell", false)):
+		if not bool(event.get("has_cell", false)) and not people.is_empty(): # #1465: sem lugar, a ficha da pessoa diz onde ela está
+			target = Registry.ref(Registry.PERSON, int(people[0]))
+			_clock = DETAIL_SECONDS
+		elif bool(event.get("has_cell", false)):
 			app.rig.focus(Grid.to_world(event.cell) + Vector3(0.5, 0, 0.5))
 	app.inspect(Registry.ref(Registry.EVENT, id))
 

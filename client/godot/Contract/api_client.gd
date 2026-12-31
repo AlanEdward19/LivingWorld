@@ -440,6 +440,12 @@ func player_diary(player_id: String) -> Dictionary:
 	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
 
 
+## #1465: o diário com `news`, as notícias do personagem: o que ele viu ou lhe contaram, na versão dele.
+func player_news(player_id: String) -> Dictionary:
+	var response: Dictionary = await transport.request("GET", "/players/%s/diary?news=true" % player_id.uri_encode(), null, _player_headers())
+	return _checked("/players/diary", {"status": response.status, "body": response.body}, "player-diary")
+
+
 ## AD-197d: interagir com uma oferta (porta, estoque, banca, cama, pessoa, casa); a recusa da vontade vem 409 com o motivo.
 func player_interact(player_id: String, kind: String, id: int, verb: String, resource_id: int = -1, quantity: int = -1) -> Dictionary:
 	var body := {"kind": kind, "id": id, "verb": verb}
