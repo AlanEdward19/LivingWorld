@@ -40,7 +40,7 @@
    **Memória:** quem passou por isso guarda o lugar como perigo (`KnowledgeKind.Danger`) e, por meses, vai menos lá a passeio ou visita.
    **Homicídio:** quem morre num fogo posto (à mão ou por poder) é vítima de homicídio, e o caso aberto passa a sê-lo com a lista dos mortos.
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o
-   grão em pé some sem o fato: ainda não é estoque). Móveis e peças feitas em casa se perdem na mesma parte, e a família depois repõe o que falta (#745). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
+   grão em pé some sem o fato: ainda não é estoque). Móveis e peças feitas em casa se perdem na mesma parte, e a família depois repõe o que falta (#745). No modo construção (#1365), a casa em chamas ou interditada recusa obra, venda de móvel e desfazer, e o que foi feito antes do estrago já não se desfaz: devolver o dinheiro pagaria pelo que se perdeu. A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
    lote, paga pelo dono (o senhorio, com ou sem carreiras no cenário; se ele morre, o herdeiro assume, e sem herdeiro a casa é de quem mora nela), e a família vai para a de um parente ou vizinho que a queira,
    ou para um abrigo, ou para a rua ([shelter.md](shelter.md)); quem estava de favor ou de aluguel na casa sai com ela; o que não é casa
    (igreja, hospedaria) fica em ruína até o conserto; a oficina produz menos até o conserto, feito por quem é dali ou por um

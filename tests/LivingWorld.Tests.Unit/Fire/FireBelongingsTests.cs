@@ -86,7 +86,7 @@ public class FireBelongingsTests
         var service = new LivingWorld.Simulation.Players.PlayerService(new FireWorlds.Sink());
         Assert.True(service.Incarnate(world, body.Id, "alan", LivingWorld.Domain.Population.PossessionMode.Full).IsSuccess);
         body.CreditWallet(new LivingWorld.Domain.Shared.Money(5000));
-        string? Try(string verb) => HomeCommands.Check(world, body, house.Id.Value, verb).Error;
+        string? Try(string verb) => HomeCommands.Check(world, body, house.Id.Value, verb).Error?.Replace("conflict: ", "");
         Assert.True(HomeCommands.Apply(world, Ctx(world), body, house.Id.Value, "roof:hipped").IsSuccess);
         Assert.Null(Try("undo"));
         string[] works = ["undo", "roof:slate", "storey:add", "room:bedroom:0:1:1:3:3", "wall:0:1:1:2:1", "window:0:0:0:0:1", "sell:0"];

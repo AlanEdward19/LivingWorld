@@ -11,6 +11,7 @@ using LivingWorld.Simulation.Cities.Houses;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Cognition;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
