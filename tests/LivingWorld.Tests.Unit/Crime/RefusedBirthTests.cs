@@ -432,8 +432,18 @@ public class RefusedBirthTests
         var neighbour = Add(world, Honest, sex: Sex.Female);
         neighbour.JoinCity(city.Id);
         world.GetOrCreateRelationship(new RelationshipKey(mother.Id, neighbour.Id), 0);
-        var crime = new CrimeCase { Id = 1, Kind = CrimeKind.Infanticide, Offender = mother.Id.Value, Accused = mother.Id.Value, Victim = -1, Tick = world.CurrentDate.TotalHours, City = city.Id.Value, Good = "crianca",
-            Knowers = [new CaseKnower { Npc = neighbour.Id.Value, Accused = mother.Id.Value }] };
+        var crime = new CrimeCase
+        {
+            Id = 1,
+            Kind = CrimeKind.Infanticide,
+            Offender = mother.Id.Value,
+            Accused = mother.Id.Value,
+            Victim = -1,
+            Tick = world.CurrentDate.TotalHours,
+            City = city.Id.Value,
+            Good = "crianca",
+            Knowers = [new CaseKnower { Npc = neighbour.Id.Value, Accused = mother.Id.Value }]
+        };
         world.Crime!.Cases.Add(crime);
         var sink = new Sink();
         for (int day = 1; day <= 6; day++) Justice.Daily(world, Ctx(world, sink), day);
