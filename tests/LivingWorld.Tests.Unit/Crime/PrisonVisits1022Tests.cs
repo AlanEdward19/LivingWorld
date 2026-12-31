@@ -76,7 +76,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
 
     private static long AllFood(WorldState world) =>
         world.Workplaces.Sum(w => w.Stock.GetValueOrDefault(Food(world))) + world.Households.Sum(h => h.Stock.GetValueOrDefault(Food(world)))
-        + world.Invention!.CarriedTotal(Food(world).Id) + world.Invention.GroundTotal(Food(world).Id) + (world.Crime?.Court?.Custody.Sum(c => c.Basket) ?? 0);
+        + world.Invention!.CarriedTotal(Food(world).Id) + world.Invention.GroundTotal(Food(world).Id) + (world.Crime?.Court?.Custody.Sum(c => c.FoodLeft) ?? 0);
 
     /// <summary>O preso com uma visita marcada: quem vai mora com ele e está em casa, com a despensa cheia.</summary>
     private static (WorldState World, Npc Prisoner, Npc Visitor, Household Home, Custody Held, Encounter Visit) Promised(VisitRules? visits = null, ulong seed = 3)
@@ -101,19 +101,19 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
 
         Assert.True(Encounters.WantsToGo(world, visitor, now, urgentOnly: false));
         Assert.Equal(pantry - 2, home.Stock.GetValueOrDefault(Food(world)));
-        Assert.Equal((total, 0), (AllFood(world), held.Basket));
+        Assert.Equal((total, 0), (AllFood(world), held.FoodLeft));
 
         var sink = new Sink();
         visitor.MoveTo(prisoner.CurrentLocation, now);
         Encounters.Settle(world, Ctx(world, sink), visitor);
-        Assert.Equal((total, 2), (AllFood(world), held.Basket));
+        Assert.Equal((total, 2), (AllFood(world), held.FoodLeft));
         Assert.Equal($"{visitor.Id.Value}|{prisoner.Id.Value}|2|-1", Assert.Single(sink.Of(WorldEventKind.PrisonVisited)).Payload);
         Assert.Null(Encounters.Current(world, visitor.Id.Value));
 
         pantry = home.Stock.GetValueOrDefault(Food(world));
         prisoner.SetHunger(5, now);
         CourtCustody.Hold(world, prisoner, now);
-        Assert.Equal((1, pantry), (held.Basket, home.Stock.GetValueOrDefault(Food(world)))); // come do que lhe trouxeram, não da despensa de casa outra vez
+        Assert.Equal((1, pantry), (held.FoodLeft, home.Stock.GetValueOrDefault(Food(world)))); // come do que lhe trouxeram, não da despensa de casa outra vez
 
         CourtCustody.Release(world, Ctx(world), held, "cumprida");
         Assert.Equal((total - 1, pantry + 1), (AllFood(world), home.Stock.GetValueOrDefault(Food(world)))); // o que sobrou volta para a casa dele
@@ -268,7 +268,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
     public void The_basket_and_the_last_visit_go_from_the_wait_to_the_sentence()
     {
         var (world, prisoner, _, home, held, _) = Promised();
-        (held.Kind, held.Basket, held.LastVisitTick) = (CustodyKind.Awaiting, 3, 40);
+        (held.Kind, held.FoodLeft, held.LastVisitTick) = (CustodyKind.Awaiting, 3, 40);
         long total = AllFood(world), pantry = home.Stock.GetValueOrDefault(Food(world));
         world.Crime!.Cases.Add(new CrimeCase { Id = 900, Kind = CrimeKind.Homicide, Accused = prisoner.Id.Value, Offender = prisoner.Id.Value, Victim = -1, City = prisoner.City.Value, ReportedBy = 1, Caught = true, Witnesses = 3 });
         var rules = world.CrimeRules!;
@@ -283,7 +283,7 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
             Assert.Equal(total, AllFood(w));
             if (w.Crime.Court!.CustodyOf(prisoner.Id.Value) is not { Kind: CustodyKind.Sentence } sentence) continue;
             jailed++;
-            Assert.Equal((3L, 40L, pantry), (sentence.Basket, sentence.LastVisitTick!.Value, w.FindHousehold(home.Id)!.Stock.GetValueOrDefault(Food(w))));
+            Assert.Equal((3L, 40L, pantry), (sentence.FoodLeft, sentence.LastVisitTick!.Value, w.FindHousehold(home.Id)!.Stock.GetValueOrDefault(Food(w))));
         }
         Assert.True(jailed > 0);
     }
@@ -296,8 +296,8 @@ public class PrisonVisits1022Tests(ITestOutputHelper output)
         var home = world.FindHousehold(prisoner.Household!.Value)!;
         foreach (var m in home.Members.Where(m => m != prisoner.Id).ToList())
             LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), world.FindNpc(m)!, WorldEventKind.Accident);
-        held.Basket = 5;
+        held.FoodLeft = 5;
         LivingWorld.Simulation.Population.Lifecycle.NpcDeath.Apply(world, Ctx(world), prisoner, WorldEventKind.Disease);
-        Assert.Equal((0L, 0L), (held.Basket, world.Invention!.CarriedQuantity(prisoner.Id.Value, Food(world).Id)));
+        Assert.Equal((0L, 0L), (held.FoodLeft, world.Invention!.CarriedQuantity(prisoner.Id.Value, Food(world).Id)));
     }
 }

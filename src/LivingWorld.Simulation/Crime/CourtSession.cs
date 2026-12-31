@@ -322,7 +322,7 @@ internal static class CourtSession
         var rules = world.CrimeRules!.CourtOn!;
         if (world.FindActiveCity(npc.City) is not { } city)
         {
-            if (from is not null) PrisonVisits.EmptyBasket(world, from);
+            if (from is not null) PrisonVisits.GiveBackFood(world, from);
             return;
         }
         double share = crime.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? 1
@@ -465,7 +465,7 @@ internal static class CourtSession
         var court = world.Crime!.Court ??= new CourtLedger();
         CellNursling.GoHome(world, npc, now);
         var was = court.CustodyOf(npc.Id.Value);
-        if (was is not null) PrisonVisits.EmptyBasket(world, was); // #1022
+        if (was is not null) PrisonVisits.GiveBackFood(world, was); // #1022
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Debts.RemoveAll(d => d.Npc == npc.Id.Value);
         if (court.OutlawOf(npc.Id.Value) is { } again) { again.SinceTick = now; return; }
@@ -512,7 +512,7 @@ internal static class CourtSession
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc)
         {
             if (JailBreak.Waits(world, world.FindNpc(new NpcId(held.Npc)))) return; // #1247: a cela espera quem saiu do jogo, com a cesta
-            PrisonVisits.EmptyBasket(world, held);
+            PrisonVisits.GiveBackFood(world, held);
             court.Custody.Remove(held);
             return;
         }
@@ -536,7 +536,7 @@ internal static class CourtSession
                 return;
             case CustodyKind.Asylum when now >= held.UntilTick || held.Unfed:
                 CellNursling.GoHome(world, npc, now);
-                PrisonVisits.EmptyBasket(world, held);
+                PrisonVisits.GiveBackFood(world, held);
                 court.Custody.Remove(held);
                 if (world.Crime!.Cases.Find(c => c.Id == held.CaseId && !c.Closed) is not { } crime) return;
                 if (rng.NextDouble() < rules.AsylumSurrenderChance) CourtCustody.Arrest(world, ctx, npc, crime.Id, Justice.KindName(crime.Kind), "entregou-se");

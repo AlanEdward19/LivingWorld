@@ -52,8 +52,8 @@ internal static class CourtCustody
     internal static ResourceType? Feed(WorldState world, Npc npc, Custody held, ResourceType resource, long now)
     {
         bool Take(HouseholdId? id) => id is { } h && world.FindHousehold(h) is { } home && home.Withdraw(resource, 1).IsSuccess;
-        bool fed = held.Basket > 0 && resource.Id == world.EconomyRules.FoodResourceId; // #1022: primeiro o que as visitas deixaram
-        if (fed) held.Basket--;
+        bool fed = held.FoodLeft > 0 && resource.Id == world.EconomyRules.FoodResourceId; // #1022: primeiro o que as visitas deixaram
+        if (fed) held.FoodLeft--;
         else fed = Take(npc.Household);
         if (!fed)
             foreach (var kin in Violence.KinOf(world, npc))
@@ -108,7 +108,7 @@ internal static class CourtCustody
             UntilTick = until,
             X = cell.X,
             Y = cell.Y,
-            Basket = before?.Basket ?? 0,
+            FoodLeft = before?.FoodLeft ?? 0,
             LastVisitTick = before?.LastVisitTick,
             Victim = crime is { Victim: >= 0 } ? crime.Victim : before?.Victim ?? fled?.Victim,
             Accuser = crime is { ReportedBy: >= 0 } ? crime.ReportedBy : before?.Accuser ?? fled?.Accuser,
@@ -132,7 +132,7 @@ internal static class CourtCustody
     {
         if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
-        if (!onward) PrisonVisits.EmptyBasket(world, held); // #1022: quem vai da espera à pena leva a cesta
+        if (!onward) PrisonVisits.GiveBackFood(world, held); // #1022: quem vai da espera à pena leva a cesta
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
         npc.SetCurrentAction(ActionType.Idle, ctx.CurrentTick);

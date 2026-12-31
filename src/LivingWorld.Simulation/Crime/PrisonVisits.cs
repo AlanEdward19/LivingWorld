@@ -156,7 +156,7 @@ internal static class PrisonVisits
         if (units > 0)
         {
             world.Invention!.Carry(visitor.Id.Value, food.Id, -(int)units);
-            held.Basket += units;
+            held.FoodLeft += units;
         }
         Meet(world, visitor, prisoner, ctx.CurrentTick);
         ctx.LogEvent(WorldEventKind.PrisonVisited, $"{visitor.Id.Value}|{prisoner.Id.Value}|{units}|{held.CaseId}", Theft.SourceName);
@@ -192,14 +192,14 @@ internal static class PrisonVisits
     // --- a cesta ---
 
     /// <summary>A prisão acabou: o que sobrou na cesta vai para a casa do preso; sem casa, para as mãos dele.</summary>
-    internal static void EmptyBasket(WorldState world, Custody held)
+    internal static void GiveBackFood(WorldState world, Custody held)
     {
-        if (held.Basket <= 0) return;
+        if (held.FoodLeft <= 0) return;
         var food = Food(world);
         var home = world.FindNpc(new NpcId(held.Npc)) is { } npc ? HomeOf(world, npc) : null;
-        if (home is not null) home.Deposit(food, held.Basket);
-        else world.Invention!.Carry(held.Npc, food.Id, (int)held.Basket);
-        held.Basket = 0;
+        if (home is not null) home.Deposit(food, held.FoodLeft);
+        else world.Invention!.Carry(held.Npc, food.Id, (int)held.FoodLeft);
+        held.FoodLeft = 0;
     }
 
     private static ResourceType Food(WorldState world) => new(world.EconomyRules.FoodResourceId);

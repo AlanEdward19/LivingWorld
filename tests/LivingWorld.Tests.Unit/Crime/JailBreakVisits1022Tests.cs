@@ -54,7 +54,7 @@ public class JailBreakVisits1022Tests
     public void The_time_out_of_the_game_does_not_count_as_time_without_visits_and_the_basket_waits()
     {
         var (a, held) = Cell(new CourtRules { JailVisits = new VisitRules() }, player: true);
-        (held.Basket, held.LastVisitTick) = (2, a.World.CurrentDate.TotalHours);
+        (held.FoodLeft, held.LastVisitTick) = (2, a.World.CurrentDate.TotalHours);
         PlayerAway.Leave(a.World, a.Ctx, a.Hero);
         for (int day = 1; day <= 10; day++)
         {
@@ -63,6 +63,6 @@ public class JailBreakVisits1022Tests
         }
         PlayerAway.Return(a.World, a.Ctx, a.Hero);
         Assert.Same(held, a.World.Crime!.Court!.CustodyOf(a.Hero.Id.Value));
-        Assert.Equal((2L, a.World.CurrentDate.TotalHours), (held.Basket, held.LastVisitTick!.Value));
+        Assert.Equal((2L, a.World.CurrentDate.TotalHours), (held.FoodLeft, held.LastVisitTick!.Value));
     }
 }

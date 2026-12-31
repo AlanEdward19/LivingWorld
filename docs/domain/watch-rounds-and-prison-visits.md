@@ -26,7 +26,7 @@ apareceu, o caso fica para a corte seguinte, uma vez só (`CrimeCase.Postponed`)
 - **Vontade:** por dia, `WillPerDay` × afeto × distância × saudade, menos a mágoa. O parente parte de pelo menos `KinDuty` (30). No máximo `MaxPerDay` (2).
 - **A ida** é um encontro ([presença](presence.md)): no tempo livre, a pé, na mesma fila da água entre casas.
 - **A comida:** até `FoodUnits` (2), só do que passa de `ReserveDays` (2) dias da casa de quem visita. Sai da despensa, vai nas mãos, fica na cesta do preso
-  (`Custody.Basket`). Ele come da cesta antes de comer da casa, então ninguém paga duas vezes. O que sobra na soltura vai para a casa dele.
+  (`Custody.FoodLeft`). Ele come da cesta antes de comer da casa, então ninguém paga duas vezes. O que sobra na soltura vai para a casa dele.
 - **O laço:** com o bloco, o preso não convive mais à distância com a casa. A visita renova o laço dos dois lados e tira solidão; cada dia sem ninguém
   soma `LonelinessPerDay`. Bebê que está na cela com a mãe segue convivendo com ela.
 - **O jogador:** preso, recebe a visita pelo mesmo caminho. Livre, conversar com quem está preso conta como visita.

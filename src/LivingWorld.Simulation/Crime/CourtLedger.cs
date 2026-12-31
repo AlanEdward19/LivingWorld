@@ -49,7 +49,7 @@ public sealed class Custody
 
     /// <summary>#1022: a comida que as visitas deixaram e o tick da última; ausentes sem nenhuma.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public long Basket { get; set; }
+    public long FoodLeft { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? LastVisitTick { get; set; }
 
