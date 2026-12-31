@@ -115,6 +115,21 @@ public class PowerMasteryTests
         Assert.Equal((PowerMastery.SlipReason, health), (Use(a).Reason, a.Hero.Health));
     }
 
+    /// <summary>O preço no corpo (ferida, idade, saúde do custo) é de quem usou; a quem o poder escapou, só o cansaço.</summary>
+    [Theory]
+    [InlineData("\"energy.spend:20\"")]
+    [InlineData("\"energy.spend:20\", \"carrier.health:8\"")]
+    public void Slipping_tires_but_never_hurts_ages_or_kills(string costs)
+    {
+        const string toll = "\"Toll\": { \"StrainPerUse\": 5, \"CostPercentPerStrain\": 1, \"HealthPerMissing\": 1, \"Harms\": [{ \"Harm\": \"wound:100\" }, { \"Harm\": \"age:3\" }] }";
+        var a = Of(3, Power("faisca", "\"combat.beam:luz:40:5\"", costs: costs, extra: "\"Energy\": { \"Max\": 1000, \"Start\": 1 }, " + toll), "faisca", block: Block(100));
+        Set(a, 0, new PowerPath { New = true });
+        var (health, life) = (a.Hero.Health, a.Hero.LifespanOffsetHours);
+        Assert.Equal(PowerMastery.SlipReason, Use(a).Reason);
+        Assert.Equal((true, health, life), (a.Hero.IsAlive, a.Hero.Health, a.Hero.LifespanOffsetHours));
+        Assert.True(PowerToll.StrainOf(a.World, a.State, PowerEffects.Find(a.World, "faisca")!) > 0);
+    }
+
     /// <summary>Quem já usava o poder num mundo salvo não passa a falhar de repente.</summary>
     [Fact]
     public void Who_already_used_the_power_in_a_saved_world_never_starts_to_slip()
@@ -390,6 +405,15 @@ public class PowerMasteryTests
         Assert.StartsWith("done", LifeRequests.Do(a.World, a.Ctx, a.Hero, a.Other.Id.Value, Ask).Value, StringComparison.Ordinal);
         Assert.Equal((3_000, 1), (a.State.Runtime!.MasteryMilli, Path(a)!.Lessons));
         Assert.DoesNotContain(LifeRequests.WithPerson(a.World, a.Hero, a.Other), u => u.Id == Ask); // descansa até amanhã
+    }
+
+    [Fact]
+    public void Nobody_teaches_through_a_body_another_player_controls()
+    {
+        var a = Pair(player: true);
+        a.Other.Incarnate("outro");
+        Assert.DoesNotContain(LifeRequests.WithPerson(a.World, a.Hero, a.Other), u => u.Id == Ask);
+        Assert.False(LifeRequests.Do(a.World, a.Ctx, a.Hero, a.Other.Id.Value, Ask).IsSuccess);
     }
 
     [Fact]

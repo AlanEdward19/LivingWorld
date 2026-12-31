@@ -49,8 +49,19 @@ public static class PowerMastery
         return null;
     }
 
-    private static PowerRuntime With(PowerRuntime runtime, PowerPath path) =>
-        runtime with { Paths = [.. (runtime.Paths ?? []).Where(p => p.PowerId != path.PowerId).Append(path).OrderBy(p => p.PowerId, StringComparer.Ordinal)] };
+    /// <summary>Troca ou põe o caminho deste poder, na ordem do id. Roda a cada uso: uma cópia só.</summary>
+    private static PowerRuntime With(PowerRuntime runtime, PowerPath path)
+    {
+        var old = runtime.Paths ?? [];
+        int at = 0;
+        while (at < old.Count && string.CompareOrdinal(old[at].PowerId, path.PowerId) < 0) at++;
+        int kept = at < old.Count && old[at].PowerId == path.PowerId ? at + 1 : at;
+        var paths = new PowerPath[old.Count + 1 - (kept - at)];
+        for (int i = 0; i < at; i++) paths[i] = old[i];
+        paths[at] = path;
+        for (int i = kept; i < old.Count; i++) paths[i - kept + at + 1] = old[i];
+        return runtime with { Paths = paths };
+    }
 
     /// <summary>Os caminhos das duas listas; do mesmo poder nas duas (o que ficou em casa e o que voltou de viagem) fica o mais longe a que se chegou em cada coisa.</summary>
     internal static IReadOnlyList<PowerPath>? Joined(IReadOnlyList<PowerPath>? kept, IReadOnlyList<PowerPath>? other) =>

@@ -4,6 +4,7 @@ using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Players;
@@ -92,14 +93,38 @@ internal static class PowerLessons
     {
         if (world.Extraordinary.Mastery is not { } rules || npc.ControllerId is not null || npc.CurrentAction is not (ActionType.Idle or ActionType.Socialize)
             || world.CarrierOf(npc.Id) is not { Runtime.Paths: { } paths } carrier || Rests(world, rules, carrier)) return;
-        bool rises = false;
-        for (int i = 0; i < paths.Count && !rises; i++) rises = PowerMastery.LevelOf(rules, paths[i]) + 1 < rules.Levels.Count;
-        if (!rises) return;
-        Npc? best = null;
-        foreach (var other in world.AliveNpcIndex.At(npc.CurrentLocation))
-            if (other.ControllerId is null && other.CurrentAction is ActionType.Idle or ActionType.Socialize && (best is null || other.Id.Value < best.Id.Value) && world.CarrierOf(other.Id) is not null
-                && Aware(npc, other) && Willing(world, other, npc) && Useful(world, rules, carrier, Teachable(world, other, npc)).Count > 0) best = other;
+        int lowest = int.MaxValue;
+        for (int i = 0; i < paths.Count; i++) lowest = Math.Min(lowest, PowerMastery.LevelOf(rules, paths[i]));
+        if (lowest + 1 >= rules.Levels.Count) return;
+        foreach (var power in PowerEffects.Powers(world, carrier)) lowest = Math.Min(lowest, PowerMastery.LevelOf(world, carrier, power.Id)); // o que ele ainda nem começou a viver
+        Npc? best = null; // só quem ele sabe que tem poder: a conta é pelos conhecidos dele, nunca pela multidão em volta
+        if (npc.Household is { } home && world.FindHousehold(home) is { } house)
+            for (int i = 0; i < house.Members.Count; i++) best = Better(world, rules, carrier, npc, lowest, best, house.Members[i].Value);
+        if (npc.Psyche?.Memories is { } memories)
+            for (int i = 0; i < memories.Count; i++)
+                if (memories[i].Kind == LifeEventKind.SawPower && memories[i].Other is { } seen) best = Better(world, rules, carrier, npc, lowest, best, seen);
         if (best is not null) Give(world, ctx, best, npc, Weakest(world, carrier, Useful(world, rules, carrier, Teachable(world, best, npc))).Id);
+    }
+
+    /// <summary>De dois que podem ensinar agora, o de menor id: o de antes, ou <paramref name="id"/>, se está ao lado, à toa, sabe mais e quer.</summary>
+    private static Npc? Better(WorldState world, PowerMasteryRules rules, ExtraordinaryCarrierState student, Npc npc, int lowest, Npc? best, long id) =>
+        best is not null && id >= best.Id.Value || world.FindNpc(new NpcId(id)) is not { IsAlive: true, ControllerId: null } other || other.CurrentAction is not (ActionType.Idle or ActionType.Socialize)
+        || world.CarrierOf(other.Id) is not { } knows || !AnyAbove(world, rules, knows, lowest) || !Beside(world, npc, other) || !Willing(world, other, npc)
+        || Useful(world, rules, student, Teachable(world, other, npc)).Count == 0 ? best : other;
+
+    private static bool Beside(WorldState world, Npc npc, Npc other)
+    {
+        var here = world.AliveNpcIndex.At(npc.CurrentLocation);
+        for (int i = 0; i < here.Count; i++)
+            if (ReferenceEquals(here[i], other)) return true;
+        return false;
+    }
+
+    private static bool AnyAbove(WorldState world, PowerMasteryRules rules, ExtraordinaryCarrierState carrier, int level)
+    {
+        foreach (var power in PowerEffects.Powers(world, carrier))
+            if (PowerMastery.LevelOf(rules, PowerMastery.PathOf(carrier.Runtime, power.Id)) > level) return true;
+        return false;
     }
 
     /// <summary>Quem o personagem sabe que poderia ensiná-lo, em ordem de id, e em que poderes: só gente da cidade dele que ele viu usar poder ou que mora com ele.</summary>

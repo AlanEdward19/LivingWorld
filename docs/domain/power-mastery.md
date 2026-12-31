@@ -31,7 +31,7 @@ Nenhum nível pode depender da lição nem do susto: treinar e usar quando valeu
 - **Escapar**: quem ganhou o poder dentro do mundo (`PowerPath.New`) e ainda não o controla pode vê-lo escapar: 30% com zero ponto,
   caindo em linha até zero em Controla. Escapou = paga o que o uso cobra e a recarga (o voo só cobra no ar: nada), nada sai, a pessoa se assusta, quem olhava viu, e ela aprende um
   pouco. O sorteio é do RNG do mundo, pela invocação. **Nunca escapa** de quem está no
-  ar, pendurado ou em supervelocidade, nem quando a saúde já paga o que falta, e escapar não aplica os danos de falha do poder (`FailureModes`).
+  ar, pendurado ou em supervelocidade, nem quando a saúde já paga o que falta, e escapar não aplica os danos de falha do poder (`FailureModes`) nem o preço no corpo (`Toll.Harms`, saúde): só cansa.
 - O que já existia segue: reserva maior (`MasteryScale`), formas por treino.
 - **Fora**: alcance e força por nível (cada efeito tem o seu número; não há um ponto só), e treino de poder passivo ou da corrida.
 

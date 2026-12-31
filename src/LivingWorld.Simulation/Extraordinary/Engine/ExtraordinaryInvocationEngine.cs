@@ -62,6 +62,8 @@ public static class ExtraordinaryInvocationEngine
         return result;
     }
 
+    private const string HealthCost = CarrierCostMechanic.KeyPrefix + "health:";
+
     public static Result<ExtraordinaryInvocationResult> Invoke(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
         IExtraordinaryMechanicRegistry? registry = null,
@@ -83,6 +85,7 @@ public static class ExtraordinaryInvocationEngine
         bool real = PowerMastery.IsReal(world, invocation.CarrierId, invocation.PowerId, invocation.TargetId); // #1444: antes de o efeito mudar a cena
         foreach (var cost in plan.Costs)
         {
+            if (plan.Slipped && cost.Token.StartsWith(HealthCost, StringComparison.Ordinal)) continue; // #1444: escapar cansa e gasta, nunca tira saúde
             cost.Apply(ResolutionResult.Success);
             priorId = ctx.LogEvent(
                 WorldEventKind.ExtraordinaryCostPaid, $"{prefix}{cost.Token}", source, priorId);
@@ -92,7 +95,8 @@ public static class ExtraordinaryInvocationEngine
         if (plan.Resolution is ResolutionResult.Failure or ResolutionResult.CriticalFailure)
         {
             if (!plan.Slipped) ApplyFailureModes(ctx, prefix, plan.FailureModes, attemptId); // #1444: escapar assusta, não fere
-            if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
+            if (toll.Body is not null && plan.Slipped) PowerToll.Tire(world, invocation.CarrierId, toll.Power); // só o cansaço: sem ferida, sem idade, sem saúde a cobrir o que faltou
+            else if (toll.Body is not null) PowerToll.Charge(world, ctx, toll.Body, toll.Power, plan.Missing, bled, prefix, attemptId);
             if (plan.Slipped) PowerMastery.Slipped(world, ctx, invocation.CarrierId, invocation.PowerId, attemptId);
             return Fail(ctx, prefix, plan.Slipped ? PowerMastery.SlipReason : $"resolution:{plan.Resolution}", attemptId);
         }
