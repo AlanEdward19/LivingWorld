@@ -22,6 +22,9 @@ internal sealed class StreetRoute
     /// <summary>#308: os pontos da trilha que contorna o morro (pontas inclusive), quando a rota não é a reta nem vai pela rede.</summary>
     public int[]? Trail;
 
+    /// <summary>#1221: os pontos de <see cref="Trail"/> são as células da rede, uma a uma (só as pontas são lances).</summary>
+    public bool ByStreets;
+
     /// <summary>#184: não se chega a pé: há água funda sem ponte no meio.</summary>
     public bool Blocked;
 
@@ -30,6 +33,10 @@ internal sealed class StreetRoute
 
     /// <summary>#179: o piso da rota para quem puxa carga; nulo = ainda não contado.</summary>
     public RouteGround? Ground;
+
+    /// <summary>#1221: o sobe e desce da rota e as rotas mais suaves de quem leva carga (<c>StreetRoutes.Slopes.cs</c>); nulos = ainda não contados.</summary>
+    public RouteSlope? Slope;
+    public GentleRoute[]? Gentle;
 }
 
 /// <summary>O piso de uma rota (#179): células por tipo (aberto, trilha, terra, cascalho, pedra), o quanto o terreno aberto é mais duro que
@@ -159,8 +166,8 @@ internal sealed class StreetRouteState
     public float[] Alt = []; // #308: degraus de altitude, ou metros no relevo contínuo (WorldMap.ClimbHeight)
     /// <summary>#308: relevo contínuo: a subida do meio do caminho conta (<see cref="HillTrail"/>); sem ele, só o desnível das pontas.</summary>
     public bool Relief;
-    public readonly Dictionary<long, int[]?> Trails = [];
-    public double TrailsFord = double.NaN;
+    public readonly Dictionary<long, int[]?> Trails = [], Gentle = [];
+    public double TrailsFord = double.NaN, GentleFord = double.NaN;
     public double[] TrailG = [];
     public int[] TrailPrev = [], TrailSeen = [];
     public int TrailStamp;
@@ -1732,7 +1739,7 @@ public static partial class StreetRoutes
             }
         }
         if (route.Internal || route.A < 0 || route.B < 0) Walk(state, Index(state, origin), Index(state, destination), ref visitor, straight: true);
-        else if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Walk(state, trail[i - 1], trail[i], ref visitor); // #308: a trilha que contorna o morro
+        else if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) { if (route.ByStreets && Beside(state, trail[i - 1], trail[i])) visitor.Visit(trail[i]); else Walk(state, trail[i - 1], trail[i], ref visitor); } // #308: a trilha que contorna o morro
         else if (route.E < 0) Walk(state, route.A, route.B, ref visitor);
         else
         {
@@ -1750,7 +1757,11 @@ public static partial class StreetRoutes
         if (!world.StreetsOn || origin == destination) return PlainDirt;
         var state = StateOf(world);
         if (Index(state, origin) < 0 || Index(state, destination) < 0) return PlainDirt;
-        var route = Get(world, origin, destination);
+        return GroundOf(world, state, Get(world, origin, destination), origin, destination);
+    }
+
+    private static RouteGround GroundOf(WorldState world, StreetRouteState state, StreetRoute route, CellCoord origin, CellCoord destination)
+    {
         if (route.Ground is { } known) return known;
         var found = new RouteGround();
         var count = new GroundCount(world, state, found);
@@ -1781,15 +1792,18 @@ public static partial class StreetRoutes
     }
 
     /// <summary>As células da ida, da origem ao destino. #308: com relevo, a que se anda de verdade (<see cref="HillPath"/>): em volta da mina e pela boca da gruta.</summary>
-    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false) =>
-        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination, stairs) : GroundPathOf(world, origin, destination, stairs);
+    public static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false) => PathOf(world, origin, destination, stairs, null);
 
-    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false)
+    /// <summary><paramref name="by"/> (#1221): a rota que não é a de sempre (a de quem leva carga pelo lado menos íngreme).</summary>
+    internal static IReadOnlyList<CellCoord> PathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs, StreetRoute? by) =>
+        world.Map.Geology is { } geology && origin != destination ? HillPath.Of(world, geology, origin, destination, stairs, by) : GroundPathOf(world, origin, destination, stairs, by);
+
+    internal static IReadOnlyList<CellCoord> GroundPathOf(WorldState world, CellCoord origin, CellCoord destination, bool stairs = false, StreetRoute? by = null)
     {
         if (!world.StreetsOn || origin == destination)
             return origin == destination ? [origin] : LinePath(null, world.Map.Width, origin, destination, stairs);
         var state = StateOf(world);
-        var route = Get(world, origin, destination);
+        var route = by ?? Get(world, origin, destination);
         int o = Index(state, origin), d = Index(state, destination);
         if (o < 0 || d < 0) return [origin, destination];
         if (route.Internal) return state.Kind[o] == Fenced ? CellsAt(InYard(state, o, d, stairs), state.W) : LinePath(state, state.W, origin, destination, stairs);
@@ -1810,7 +1824,13 @@ public static partial class StreetRoutes
         if (state.Kind[o] == Fenced) ByGate(state, o, Add, ref walked, stairs); // #684: pelo portão
         else Inside(o, route.A); // de dentro do prédio até a soleira
         Add(route.A);
-        if (route.Trail is { } trail) for (int i = 1; i < trail.Length; i++) Line(trail[i - 1], trail[i]);
+        if (route.Trail is { } trail)
+            for (int i = 1; i < trail.Length; i++)
+            {
+                if (!route.ByStreets || !Beside(state, trail[i - 1], trail[i])) { Line(trail[i - 1], trail[i]); continue; }
+                if (!stairs && Corner(state, all[^1], trail[i]) is >= 0 and var straight) Add(straight); // #660
+                Add(trail[i]);
+            }
         else if (route.E < 0) Line(route.A, route.B);
         else
         {

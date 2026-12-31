@@ -14,11 +14,11 @@ internal static class HillPath
 
     private static readonly (int Dx, int Dy)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1)];
 
-    internal static IReadOnlyList<CellCoord> Of(WorldState world, MapGeology g, CellCoord origin, CellCoord destination, bool stairs = false)
+    internal static IReadOnlyList<CellCoord> Of(WorldState world, MapGeology g, CellCoord origin, CellCoord destination, bool stairs = false, StreetRoute? by = null)
     {
         var from = BedOf(world, g, origin);
         var to = BedOf(world, g, destination);
-        if (from is null && to is null) return AroundMines(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs), stairs);
+        if (from is null && to is null) return AroundMines(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs, by), stairs);
         var path = new List<CellCoord>();
         if (from is { } a && to is { } b && a.Cave == b.Cave) // de um lugar a outro da mesma gruta: sem sair
         {

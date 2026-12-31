@@ -238,9 +238,10 @@ public static class LivingScopeProjector
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
+        bool stairs = leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc);
         var cells = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) // #210: quem foge do fogo sai pela porta
-            ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
-            stairs: leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc)); // a mesma da pose
+            ?? LivingWorld.Simulation.Invention.Transport.CellsFor(world, npc, npc.TravelOrigin, to, stairs) // #1221
+            ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to, stairs); // a mesma da pose
         if (leg is not null && npc.TravelStand == to) cells = LivingWorld.Simulation.Cities.StandReservation.WayTo(world, cells); // #772: contorna os prédios de pé, como a pose e o tempo
         long? arrival = leg?.Item2 ?? (world.FineTime
             ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)

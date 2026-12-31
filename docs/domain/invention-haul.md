@@ -8,6 +8,12 @@
   por composição (sem "carroça" no código): a sonda `PhysicsEvaluator.Pull` diz massa, quanto aguenta e quanto resiste.
 - **Força**: N = F · v. A força que o piso pede é (rolar × piso × tempo + eixo + subida) × peso; quem puxa anda no passo que a potência
   dele deixa, até o folgado. O que cabe é o que se puxa no **pior** piso da rota; num trecho curto (10%) vale o esforço de um momento.
+- **Sobe e desce** (#1221, só em mapa com `Relief`): a rota guarda quantos metros sobe e desce e em que parte dela. Na subida, quem puxa
+  vence também o peso; na descida mais íngreme que o rolar, segura o carro com a mesma força. O trecho pior manda na carga que cabe. O animal de
+  carga sobe a carga e o próprio corpo.
+- **Rota de quem leva carga** (#1221): procuram-se uma vez por par de lugares uma volta menos íngreme pelo campo e outra pela rua; quem leva carga
+  toma a que entrega em menos tempo, e o corpo anda por ela. Um metro de subida vale 18 m de chão plano nessa busca, e um de descida 9 (escolha
+  nossa: só diz onde procurar; quem decide é o tempo da ida). Leve ou vazio, vai pelo caminho de sempre.
 - **Piso**: aberto, trilha, terra, cascalho e pedra, contados na rota de verdade. A chuva multiplica o rolar no piso mole; a neve, em
   todos, e o patim desliza melhor nela.
 - **Vau**: a fundura sai da distância até a margem (o mapa não guarda profundidade). Carroça até 0,6 m, animal até 1,2 m.

@@ -20,7 +20,7 @@ internal readonly record struct Means(PullProfile Cart, int CartQualityPm, long 
 /// <summary>Levar carga por um caminho de verdade (#179, <see cref="HaulRules"/>): o piso da rota, a chuva, a neve, a subida e a fundura do vau
 /// dizem quanto cada meio leva e a que passo; quem sai para buscar carga escolhe o meio que gasta menos tempo no total (idas e voltas
 /// inteiras). Tudo é função do estado, sem sorteio.</summary>
-internal static class Transport
+internal static partial class Transport
 {
     /// <summary>Quanto alguém sobe em uma hora a pé (m; regra de Naismith): é o que traduz o custo de altitude do mapa em metros.</summary>
     private const double ClimbMetresPerHour = 600;
@@ -37,7 +37,8 @@ internal static class Transport
     /// <summary>O caminho para quem puxa: células por piso, o multiplicador do rolar e do deslizar em cada um (‰, com o tempo de hoje), a
     /// subida (‰) e a fundura do vau. <see cref="SoftWalk"/> e <see cref="HardWalk"/>: quanto o tempo já atrasa quem vai a pé no piso mole e no
     /// calçado (a viagem aplica isso a todos; o meio só soma o que passa daí).</summary>
-    internal readonly record struct Way(RouteGround Ground, int WeatherRollPm, int SnowRollPm, int SlidePm, int ClimbPm, double Km, double SoftWalk = 1, double HardWalk = 1)
+    internal readonly record struct Way(RouteGround Ground, int WeatherRollPm, int SnowRollPm, int SlidePm, int ClimbPm, double Km, double SoftWalk = 1, double HardWalk = 1,
+        RouteSlope? Slope = null, GentleRoute[]? Gentle = null, int OffRoad = 0)
     {
         public long RollPm(HaulRules r, int kind)
         {
@@ -74,7 +75,7 @@ internal static class Transport
         int climb = 0;
         if (km > 0 && world.Map.TryGetCell(from, out var a) && world.Map.TryGetCell(to, out var b) && b.Altitude > a.Altitude)
             climb = (int)Math.Min(1000, (b.Altitude - a.Altitude) * world.Map.Cost.AltitudeWeight * ClimbMetresPerHour / km);
-        return new Way(ground, soft, snow, slide, climb, km, softWalk, hardWalk);
+        return new Way(ground, soft, snow, slide, climb, km, softWalk, hardWalk, StreetRoutes.SlopeOf(world, from, to), StreetRoutes.GentleOf(world, from, to), world.StreetRules.HaulerOffRoadCells);
     }
 
     /// <summary>O comprimento da rota (km): as células dela na escala do mapa (o custo base de uma célula é o tempo de atravessá-la a pé).</summary>
@@ -110,6 +111,7 @@ internal static class Transport
     /// um momento), no que a peça aguenta; ou o lombo do animal.</summary>
     internal static long CapacityG(InventionRules rules, in Means m, in Way way)
     {
+        if (way.Slope is not null) return HillCapacityG(rules, m, way);
         if (!m.HasCart) return m.Animal is { } pack ? pack.PackKg * 1000L * m.TrainedPm / 1000 : 0;
         var haul = rules.Haul!;
         double best = m.Cart.HoldsG;
@@ -130,6 +132,7 @@ internal static class Transport
     {
         var rules = world.InventionRules!;
         if (!m.Any) return world.StreetsOn ? Mobility.LoadFactorOfKg(world.StreetRules, grams / 1000.0) : 1.0;
+        if (way.Slope is not null) return HillPace(world, m, way, grams);
         long on = Math.Min(grams, CapacityG(rules, m, way));
         double back = world.StreetsOn ? Mobility.LoadFactorOfKg(world.StreetRules, (grams - on) / 1000.0) : 1.0;
         double walk = WorldScale.ReferenceWalkMps * 1000, free = FreeMmS(m);
@@ -185,7 +188,7 @@ internal static class Transport
         if (!Laden(world, npc.Id.Value)) return Mobility.LoadFactor(world, npc);
         var held = HeldBy(world, npc);
         long grams = LoadGrams(world, npc);
-        return held.Any ? PaceFactor(world, held, WayOf(world, from, to), grams)
+        return held.Any ? PaceFactor(world, held, WayOf(world, from, to), grams) // #1221: no relevo, pela rota que ele toma (PathFor)
             : world.StreetsOn ? Mobility.LoadFactorOfKg(world.StreetRules, grams / 1000.0) : 1.0;
     }
 
@@ -340,8 +343,8 @@ internal static class Transport
         var held = HeldBy(world, npc);
         if (!held.Any) return;
         var rules = world.InventionRules!;
-        var way = WayOf(world, from, to);
         long grams = LoadGrams(world, npc);
+        var way = Taken(world, held, WayOf(world, from, to), grams);
         world.InventionTally.MeansKmGrams += (long)(way.Km * grams);
         if (!held.HasCart) return;
         foreach (var item in world.Invention!.Items) // laço, e não Find: a função anônima alocaria a cada chegada do mundo, com a regra ligada ou não

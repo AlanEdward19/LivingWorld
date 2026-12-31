@@ -9,7 +9,7 @@ internal static class HillTrail
     internal const int Step = 4;
 
     /// <summary>Subida no meio da reta (m, além do desnível) a partir da qual vale procurar outro caminho.</summary>
-    private const double WorthClimbM = 1.5;
+    internal const double WorthClimbM = 1.5;
 
     private static readonly (int Dx, int Dy)[] Sides = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)];
 
@@ -54,7 +54,23 @@ internal static class HillTrail
 
     private const int MaxKept = 20_000;
 
-    private static int[]? Search(StreetRouteState state, int a, int b)
+    /// <summary>#1221: a quantos metros de chão plano equivale, para quem leva carga, um metro subido e um descido (o freio). A carroça que rola a 3%
+    /// troca 1 m de subida por uns 30; o jumento carregado, por uns 18. Só escolhe por onde procurar: quem decide é o tempo da ida.</summary>
+    private const double LadenUp = 18, LadenDown = 9;
+
+    internal static double LadenHours(double up, double down) => (LadenUp * up + LadenDown * down) / (Domain.Geography.WorldScale.ReferenceWalkMps * 3600);
+
+    /// <summary>#1221: a trilha de quem leva carga: mais longa e menos íngreme que a de quem anda. Guardada como a outra (função pura do mapa).</summary>
+    internal static int[]? FindGentle(StreetRouteState state, int a, int b)
+    {
+        long key = ((long)a << 32) | (uint)b;
+        if (state.GentleFord != state.FordPerCell) { state.Gentle.Clear(); state.GentleFord = state.FordPerCell; }
+        if (state.Gentle.TryGetValue(key, out var known)) return known;
+        if (state.Gentle.Count >= MaxKept) state.Gentle.Clear();
+        return state.Gentle[key] = Search(state, a, b, laden: true);
+    }
+
+    private static int[]? Search(StreetRouteState state, int a, int b, bool laden = false)
     {
         int w = (state.W - 1) / Step + 1, h = (state.H - 1) / Step + 1, n = w * h;
         if (state.TrailG.Length != n) { state.TrailG = new double[n]; state.TrailPrev = new int[n]; state.TrailSeen = new int[n]; state.TrailStamp = 0; }
@@ -80,7 +96,7 @@ internal static class HillTrail
                 int nx = ax + dx, ny = ay + dy;
                 if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
                 int next = ny * w + nx;
-                double cost = g[at] + Cost(state, from, CellOf(state, next, w));
+                double cost = g[at] + Cost(state, from, CellOf(state, next, w), laden);
                 if (seen[next] == stamp && cost >= g[next]) continue;
                 seen[next] = stamp; g[next] = cost; prev[next] = at;
                 queue.Enqueue(next, (cost + Floor(next), next));
@@ -90,7 +106,7 @@ internal static class HillTrail
         for (int c = prev[goal]; c >= 0 && c != start; c = prev[c]) points.Add(CellOf(state, c, w));
         points.Add(a);
         points.Reverse();
-        var straight = Straighten(state, points);
+        var straight = Straighten(state, points, laden);
         return straight.Length == 2 ? null : straight;
 
         double Floor(int c)
@@ -102,17 +118,17 @@ internal static class HillTrail
     }
 
     /// <summary>Tira os cotovelos da grade: pula para o ponto mais longe (até oito à frente) cuja reta não custa mais que os lances.</summary>
-    private static int[] Straighten(StreetRouteState state, List<int> points)
+    private static int[] Straighten(StreetRouteState state, List<int> points, bool laden)
     {
         var kept = new List<int> { points[0] };
         for (int i = 0; i < points.Count - 1;)
         {
             int best = i + 1;
-            double run = Cost(state, points[i], points[i + 1]);
+            double run = Cost(state, points[i], points[i + 1], laden);
             for (int j = i + 2; j < points.Count && j <= i + 8; j++)
             {
-                run += Cost(state, points[j - 1], points[j]);
-                if (Cost(state, points[i], points[j]) <= run * (1 + 1e-9)) best = j;
+                run += Cost(state, points[j - 1], points[j], laden);
+                if (Cost(state, points[i], points[j], laden) <= run * (1 + 1e-9)) best = j;
             }
             kept.Add(points[best]);
             i = best;
@@ -121,12 +137,13 @@ internal static class HillTrail
     }
 
     /// <summary>Custo de um lance só pelo que não muda (terreno das pontas, distância, subida, vau): a trilha não depende de quando foi pedida.</summary>
-    private static double Cost(StreetRouteState state, int a, int b)
+    private static double Cost(StreetRouteState state, int a, int b, bool laden)
     {
         double dx = b % state.W - a % state.W, dy = b / state.W - a / state.W;
         var (extra, water) = Along(state, a, b);
+        double up = Math.Max(0, state.Alt[b] - state.Alt[a]) + extra;
         return state.Base * Math.Sqrt(dx * dx + dy * dy) * (state.Terrain[a] + state.Terrain[b]) / 2.0
-            + (Math.Max(0, state.Alt[b] - state.Alt[a]) + extra) * state.AltWeight
+            + up * state.AltWeight + (laden ? LadenHours(up, up - (state.Alt[b] - state.Alt[a])) : 0)
             + (water + (state.Water[b] ? 1 : 0)) * Math.Max(state.FordPerCell, state.Base);
     }
 
