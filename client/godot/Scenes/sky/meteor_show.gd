@@ -61,12 +61,15 @@ static func _streaks() -> ArrayMesh:
 	return _mesh
 
 
+const FASTEST := 12.0 ## #1466: horas do mundo por segundo a partir das quais os riscos virariam um pisca-pisca
+
+
 func _process(delta: float) -> void:
 	step(delta)
 
 
 func step(delta: float) -> void:
-	if host.paused:
+	if host.paused or host.rate >= FASTEST:
 		return
 	var now: float = host.now_ms()
 	if not is_nan(_from_ms) and now > _from_ms:
