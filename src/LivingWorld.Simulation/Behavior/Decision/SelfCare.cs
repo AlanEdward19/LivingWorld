@@ -22,7 +22,9 @@ public static class SelfCare
 
     /// <summary>Quanto dura a refeição desta pessoa (ms), sem o móvel que a encurta; nulo sem a regra.</summary>
     internal static long? MealMs(WorldState world, Npc npc) =>
-        world.NeedsRules.SelfCare is { MealMinutes: > 0 } rules ? (rules.DrinkMinutes > 0 && WithoutAppetite(world, npc) ? rules.DrinkMinutes : rules.MealMinutes) * MinuteMs : null;
+        world.NeedsRules.SelfCare is not { } rules ? null
+        : rules.DrinkMinutes > 0 && WithoutAppetite(world, npc) ? rules.DrinkMinutes * MinuteMs
+        : rules.MealMinutes > 0 ? rules.MealMinutes * MinuteMs : null;
 
     /// <summary>A pessoa está na ação de comer, mas se sentou sem apetite: só bebe.</summary>
     public static bool OnlyDrinks(WorldState world, Npc npc) =>

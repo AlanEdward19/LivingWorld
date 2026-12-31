@@ -82,7 +82,7 @@ public sealed record SelfCareRules
     /// <summary>O campo fora da faixa, ou nulo.</summary>
     public string? Problem() =>
         MealMinutes is < 0 or > 240 ? "SelfCare.MealMinutes: de 0 a 240"
-        : DrinkMinutes < 0 || DrinkMinutes > MealMinutes ? "SelfCare.DrinkMinutes: de 0 aos minutos da refeição"
+        : DrinkMinutes is < 0 or > 240 || MealMinutes > 0 && DrinkMinutes > MealMinutes ? "SelfCare.DrinkMinutes: de 0 a 240, sem passar dos minutos da refeição"
         : SupperLeadHours is < 0 or > 6 ? "SelfCare.SupperLeadHours: de 0 a 6"
         : WakesForDependentDeficit is < 0 or > 100 ? "SelfCare.WakesForDependentDeficit: de 0 a 100"
         : LeavesFoodForChildFrom is < 0 or > 101 ? "SelfCare.LeavesFoodForChildFrom: de 0 a 101"

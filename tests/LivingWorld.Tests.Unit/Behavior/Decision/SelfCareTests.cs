@@ -80,6 +80,20 @@ public sealed class SelfCareTests
         }
     }
 
+    // #1392: cada duração vale por si
+    [Fact]
+    public void A_short_drink_can_be_declared_without_the_short_meal()
+    {
+        var (world, _) = Village(SelfCareRules.Default with { DrinkMinutes = 10 });
+        Assert.Null(world.NeedsRules.SelfCare!.Problem());
+        Assert.NotNull((Meals with { DrinkMinutes = 31 }).Problem());
+        var npc = House(world, 50, 50, Mid, 30).People[0];
+        npc.SetHunger(95, world.CurrentDate.TotalHours);
+        Assert.Equal(10 * 60_000L, SelfCare.MealMs(world, npc));
+        npc.SetHunger(20, world.CurrentDate.TotalHours);
+        Assert.Null(SelfCare.MealMs(world, npc)); // com fome, as horas do catálogo
+    }
+
     // #1198
     [Fact]
     public void Resting_is_said_only_of_who_is_not_in_need()
