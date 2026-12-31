@@ -2374,6 +2374,15 @@
         "properties": {
           "on": {
             "type": "boolean"
+          },
+          "rung": {
+            "format": "int32",
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ]
           }
         },
         "required": [
@@ -5643,6 +5652,13 @@
             "required": true,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "news",
+            "schema": {
+              "type": "boolean"
             }
           }
         ],

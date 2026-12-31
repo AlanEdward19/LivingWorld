@@ -82,12 +82,17 @@ func test_floating_numbers_born_together_stack_in_lanes_and_never_overlap() -> v
 	fb.queue_free()
 
 
-func test_the_event_list_groups_equal_events_with_a_count() -> void:
-	const Timeline := preload("res://Scenes/event_timeline.gd")
+## #1465: os iguais viram uma frase (`many`), não mais "×3"; as contas da lista ficam em `event_story.gd`.
+func test_the_event_list_groups_equal_events_in_one_sentence() -> void:
+	const Story := preload("res://Scenes/event_story.gd")
+	var registry := preload("res://Store/entity_registry.gd").new()
 	var titles := {1: "Recursos foram perdidos", 2: "Recursos foram perdidos", 3: "Nasceu Ana", 4: "Recursos foram perdidos"}
-	var groups := Timeline.group_events([1, 2, 3, 4], func(id: int) -> String: return titles[id], 10, 80)
+	var events := {}
+	for id in titles:
+		events[id] = {"id": id, "label": titles[id], "tick": 5, "involved": {}, "record_only": false, "told": {}}
+	var groups := Story.lines(registry, events, [1, 2, 3, 4], 5, 24.0)
 	eq(groups.size(), 2, "três iguais viram uma linha")
-	eq(int(groups[0].id), 4, "a linha leva o mais recente do grupo")
-	eq(int(groups[0].count), 3, "×3")
+	eq(int(groups[0].ids[0]), 4, "a linha leva o mais recente do grupo")
+	eq(int(groups[0].count), 3)
+	eq(groups[0].text, "Recursos foram perdidos, 3 vezes", "servidor antigo, sem a frase de vários")
 	eq(int(groups[1].count), 1, "o outro fica sozinho")
-	eq(Timeline.group_events([1, 2, 3, 4], func(id: int) -> String: return titles[id], 1, 80).size(), 1, "o limite de linhas vale")

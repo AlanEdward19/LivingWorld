@@ -1,4 +1,5 @@
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
@@ -58,6 +59,7 @@ public static class NpcDirectoryEndpoints
                 .ToArray();
             return Results.Ok(new NpcDirectoryPage(items, matches.Length));
         })
+        .WithStillWorld()
         .Produces<NpcDirectoryPage>(StatusCodes.Status200OK)
         .Produces<string>(StatusCodes.Status400BadRequest);
 

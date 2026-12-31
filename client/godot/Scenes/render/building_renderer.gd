@@ -240,9 +240,20 @@ func _hurt(id: int, info: Dictionary) -> void:
 		_fade(id, FADE if faded.has(id) else 0.0)
 
 
+var steady := false ## #1466: tempo corrido: nenhuma janela acende e a fumaça fica como está
+
+
+func set_steady(on: bool, states: Dictionary) -> void:
+	steady = on
+	for id in nodes:
+		set_lit(int(id), bool(states.get(id, {}).get("lit", false)))
+		set_heated(int(id), bool(states.get(id, {}).get("heated", true)))
+
+
 ## AD-189: acende ou apaga as janelas do prédio pelo dado do motor, sem redesenhar. #527: as janelas do prédio são uma malha só
 ## (troca um material); no desenho peça a peça (`Detail`, translucidez da 3ª pessoa) cada janela troca o seu.
-func set_lit(id: int, lit: bool) -> void:
+func set_lit(id: int, wanted: bool) -> void:
+	var lit := wanted and not steady
 	var node: Node3D = nodes.get(id)
 	if node == null or bool(node.get_meta("lit", false)) == lit:
 		return
@@ -253,7 +264,7 @@ func set_lit(id: int, lit: bool) -> void:
 
 ## #189: a chaminé só fuma na casa com o fogo aceso (`heated` do motor); troca a fumaça do quadrado, sem redesenhar o prédio.
 func set_heated(id: int, heated: bool) -> void:
-	if nodes.has(id):
+	if nodes.has(id) and not steady:
 		batches.set_smoking(id, heated)
 
 
@@ -1073,7 +1084,7 @@ func _assemble(info: Dictionary, state: Dictionary) -> Node3D:
 		if edged.door_at != Vector3.INF:
 			door_at = edged.door_at
 			door_out = edged.door_out
-	var lit := Dress.lit_windows(state, windows.size())
+	var lit := 0 if steady else Dress.lit_windows(state, windows.size())
 	for i in range(lit, windows.size()):
 		windows[i].material_override = dark_window_material
 		windows[i].name = "WindowDark"

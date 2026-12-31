@@ -15,6 +15,7 @@ const UiSounds := preload("res://Scenes/menu/ui_sounds.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const StepArgs := preload("res://Scenes/dev/step_args.gd")
 const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
+const Intro := preload("res://Scenes/intro/intro.gd")
 
 const Lang := preload("res://lang/lang.gd")
 
@@ -32,6 +33,7 @@ const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a jan
 var menu
 var app
 var quit_fn: Callable
+var intro_wanted: Callable = Intro.wanted ## os testes trocam
 var quit_grace := QUIT_GRACE
 var app_reading: Callable = func() -> bool: return WarmReader.pending(APP) ## os testes trocam
 var _entering := false
@@ -67,6 +69,8 @@ func _ready() -> void:
 	prefs_applied = true
 	_show_menu()
 	preload("res://lang/pick.gd").first(self, settings) # #1373: na primeira abertura, por cima do título
+	if intro_wanted.call(): # #1374: por cima do menu, que continua se montando
+		add_child(Intro.new())
 
 
 func _show_menu() -> void:
