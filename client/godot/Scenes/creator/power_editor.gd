@@ -90,7 +90,7 @@ func _ready() -> void:
 	tuning.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	tuning.touched.connect(remember)
 	tuning.changed.connect(_tuned)
-	tuning.more.connect(func(): show_cards(true))
+	tuning.more.connect(join)
 	tuning.opened.connect(func(tab: String):
 		if powers.is_empty():
 			return
@@ -371,13 +371,23 @@ func _rename(text: String) -> void:
 
 # --- os passos -----------------------------------------------------------------------
 
+## Somar outro efeito: o motor diz antes quais combinam com o poder como ele está agora.
+func join() -> void:
+	if error == "conferindo" and not await _weigh(_generation):
+		return
+	if verdict.get("error") != null:
+		_say("Conserte este poder antes de somar outro efeito.", Kit.ERROR)
+		return
+	show_cards(true)
+
+
 func show_cards(joining: bool) -> void:
 	if maker.is_empty():
 		return
 	_joining = joining
 	cards.visible = true
 	tuning.visible = false
-	cards.refresh(String(powers[index].get("Mode", "")) if joining else "")
+	cards.refresh(joining, verdict.get("blocked", {}) if joining else {})
 	name_edit.editable = false
 	back_button.text = "Voltar aos ajustes"
 
@@ -531,10 +541,13 @@ func _weigh(mine: int) -> bool:
 	if _reprice and verdict.get("error") == null:
 		_reprice = false
 		var pay := Model.pay_of(maker, power)
+		if not verdict.get("price", {}).has(pay): # o poder faz algo que a conta não conhece: o custo fica como veio
+			pay = ""
 		var price := int(verdict.get("price", {}).get(pay, 0))
 		var before: String = WorldEditor.emit(power.get("Costs", []))
-		Model.set_price(maker, power, pay, price)
-		if WorldEditor.emit(power.Costs) != before:
+		if pay != "":
+			Model.set_price(maker, power, pay, price)
+		if WorldEditor.emit(power.get("Costs", [])) != before:
 			return await _weigh(mine)
 	var why := "" if verdict.get("error") == null else plain(String(verdict.error))
 	var at := String(verdict.errorAt) if verdict.get("errorAt") != null else ""

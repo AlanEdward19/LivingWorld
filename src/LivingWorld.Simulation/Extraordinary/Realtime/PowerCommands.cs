@@ -52,9 +52,12 @@ public static class PowerCommands
         var reached = ExtraordinaryInvocationEngine.ResolveEffectTargets(world, target ?? npc.Id, power, npc, effects);
         if (!reached.IsSuccess) return [];
         var hurt = new SortedDictionary<long, Npc>();
-        foreach (var who in reached.Value!)
+        bool around = AreaTargetResolver.HasSelector(power.Effects);
+        var aimed = target is { } wanted ? world.FindNpc(wanted) ?? npc : npc; // o que sai uma vez por uso não se repete em cada pessoa da área (#1440)
+        foreach (var who in around ? reached.Value!.Append(aimed) : reached.Value!)
             foreach (string effect in effects)
-                if (PowerShots.TryRead(effect, out var shot))
+                if (around && (ExtraordinaryMechanicRegistry.Default.Resolve(effect)?.OncePerUse == true) != ReferenceEquals(who, aimed)) continue;
+                else if (PowerShots.TryRead(effect, out var shot))
                     foreach (var body in PowerShots.WouldStrike(world, npc, who, cell, shot)) hurt[body.Id.Value] = body;
                 else if (who.Id != npc.Id && (PowerCombat.IsContact(effect) || GrabMechanic.Grab.TryParse(effect, out _))) hurt[who.Id.Value] = who;
         return [.. hurt.Values];

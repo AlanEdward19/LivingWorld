@@ -39,11 +39,12 @@ public sealed record MakerWords(double UpTo, string Text);
 public sealed record MakerPart(int At, int Count, string Card, string? Matter, IReadOnlyDictionary<string, double> Values, IReadOnlyDictionary<string, string> Says);
 
 /// <summary>O que o motor diz de um poder em construção. <see cref="Error"/> nulo = serve; <see cref="ErrorAt"/>, o campo que o causou. <see cref="Price"/>: quanto ele
-/// deveria custar em cada moeda. <see cref="Uses"/>: quantas vezes seguidas quem está inteiro o usa (nulo = sem limite). Os tempos e distâncias são os que o jogo usa.</summary>
+/// deveria custar em cada moeda; vazio = ele faz algo que a conta não conhece, e o preço dele fica como veio. <see cref="Blocked"/>: os cartões que não se somam a ele, com o
+/// motivo. <see cref="Uses"/>: quantas vezes seguidas quem está inteiro o usa (nulo = sem limite). Os tempos e distâncias são os que o jogo usa.</summary>
 public sealed record MakerVerdict(
     string? Error, string? ErrorAt, string Summary, IReadOnlyList<string> Does, IReadOnlyList<string> Costs, IReadOnlyList<string> WeakTo,
     IReadOnlyDictionary<string, int> Price, int? Uses, IReadOnlyList<MakerPart> Parts,
-    long WindupMs, long DurationMs, long CooldownMs, double? Mps, double? RangeM, double? RadiusM, long HoldMs);
+    long WindupMs, long DurationMs, long CooldownMs, double? Mps, double? RangeM, double? RadiusM, long HoldMs, IReadOnlyDictionary<string, string> Blocked);
 
 /// <summary>#1440: o dado de <c>scenarios/catalog/power-maker.json</c>, com que o jogador monta um poder, e a conta do que ele faz e custa. Nenhum sistema da simulação o
 /// lê: o que sai daqui é um poder comum, em tokens.</summary>
@@ -54,6 +55,9 @@ public sealed record PowerMaker(
 {
     private const string Matter = "materia", Trail = "rastro", EnergyToken = "energy.spend";
     private const int FullHealth = 100;
+
+    /// <summary>Quantos cartões cabem num poder.</summary>
+    public const int MostParts = 4;
 
     private static readonly Lazy<PowerMaker> Shipped = new(() =>
         HomeLifeLoader.Embedded("power-maker")?["PowerMaker"].Deserialize<PowerMaker>() ?? throw new InvalidOperationException("power-maker.json: vazio"));
@@ -80,12 +84,13 @@ public sealed record PowerMaker(
         var read = ExtraordinaryScenarioLoader.Load(PowerParcel.Of(block).ToJsonString());
         error ??= read.Error;
         if (!read.IsSuccess || read.Value!.Descriptors.FirstOrDefault() is not { } power)
-            return new MakerVerdict(Plain(error), At(error), "", [], [], [], new Dictionary<string, int>(), null, [], 0, 0, 0, null, null, null, 0);
+            return new MakerVerdict(Plain(error), At(error), "", [], [], [], new Dictionary<string, int>(), null, [], 0, 0, 0, null, null, null, 0, new Dictionary<string, string>());
         var data = PowerCatalogData.Embedded;
         var parts = PartsOf(power);
         double price = 0;
         foreach (var part in parts) price += PriceOf(part);
-        var prices = Pays.Where(p => p.Rate > 0).ToDictionary(p => p.Id, p => price <= 0 ? 0 : Math.Clamp((int)Math.Round(price * p.Rate, MidpointRounding.AwayFromZero), 1, p.Most));
+        bool whole = parts.Sum(p => p.Count) == power.Effects.Count;
+        Dictionary<string, int> prices = !whole ? [] : Pays.Where(p => p.Rate > 0).ToDictionary(p => p.Id, p => price <= 0 ? 0 : Math.Clamp((int)Math.Round(price * p.Rate, MidpointRounding.AwayFromZero), 1, p.Most));
         var aim = PowerAim.Of(power, strikeReachM);
         var shots = power.Effects.Select(e => PowerShots.TryRead(e, out var shot) ? shot : (PowerShot?)null).OfType<PowerShot>().ToList();
         long hold = power.Effects.Max(e => GrabMechanic.Grab.TryParse(e, out var grab) ? grab.HoldMs : 0);
@@ -94,7 +99,30 @@ public sealed record PowerMaker(
         IReadOnlyList<string> weak = [.. power.IntrinsicVulnerabilities.Select(v => data.NameOf(PowerCatalogData.Head(v))).Distinct()];
         return new MakerVerdict(Plain(error), At(error), Sentence(power, parts, does, costs, weak), does, costs, weak, prices, UsesOf(power), parts,
             cast?.WindupMs ?? 0, cast?.DurationMs ?? 0, cast?.CooldownMs ?? 0, shots.Where(s => s.Kind == PowerShotKind.Projectile).Select(s => (double?)s.Mps).FirstOrDefault(),
-            aim.RangeM, aim.RadiusM, hold);
+            aim.RangeM, aim.RadiusM, hold, BlockedFor(power, parts));
+    }
+
+    /// <summary>Os cartões que não se somam a este poder, e por quê. Quem decide o que sai junto é o motor (<see cref="PowerBlend"/>).</summary>
+    private Dictionary<string, string> BlockedFor(PowerDescriptor power, IReadOnlyList<MakerPart> parts)
+    {
+        var why = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var card in Cards)
+            if (Unfit(card) is { } reason) why[card.Id] = reason;
+        return why;
+
+        string? Unfit(MakerCard card) =>
+            parts.Count >= MostParts ? $"Um poder faz no máximo {MostParts} coisas. Tire uma, ou crie outro poder."
+            : card.Mode != power.Mode ? card.Mode == "Passive" ? "Este vale o tempo todo, e o poder só age quando é usado." : "Este só age quando é usado, e o poder vale o tempo todo."
+            : card.With is not null ? "Este tem um fôlego só dele: comece um poder novo por ele."
+            : PowerBlend.Refusal(power.Effects, Tokens(card));
+    }
+
+    /// <summary>Dois pedaços do mesmo poder que nunca sairiam juntos (um poder escrito à mão pode ter isso), ou nulo.</summary>
+    private static string? Clash(PowerDescriptor power, IReadOnlyList<MakerPart> parts)
+    {
+        for (int i = 1; i < parts.Count; i++)
+            if (PowerBlend.Refusal([.. power.Effects.Take(parts[i].At)], [.. power.Effects.Skip(parts[i].At).Take(parts[i].Count)]) is { } why) return why;
+        return null;
     }
 
     private string Sentence(PowerDescriptor power, IReadOnlyList<MakerPart> parts, IReadOnlyList<string> does, IReadOnlyList<string> costs, IReadOnlyList<string> weak)
@@ -107,6 +135,7 @@ public sealed record PowerMaker(
         if (power.Cast is { CooldownMs: > 0 } cast) text += $" Volta em {Brazil(cast.CooldownMs / 1000d)} s.";
         if (weak.Count > 0) text += $" Quem o tem sofre mais com {List(weak)}.";
         if (power.Reliability != "Guaranteed") text += " Às vezes falha.";
+        if (Clash(power, parts) is { } clash) text += $" Assim ele não sai: {clash}";
         return text;
     }
 
@@ -132,7 +161,7 @@ public sealed record PowerMaker(
     private List<MakerPart> PartsOf(PowerDescriptor power)
     {
         var parts = new List<MakerPart>();
-        var cards = Cards.OrderByDescending(c => c.Effects.Count).ToList();
+        var cards = Cards.OrderByDescending(c => c.Effects.Count).ThenByDescending(Fixed).ToList(); // o que fixa um número vence o que o deixa solto
         for (int at = 0; at < power.Effects.Count;)
         {
             var found = cards.Select(card => Match(card, power, at)).FirstOrDefault(p => p is not null);
@@ -141,6 +170,9 @@ public sealed record PowerMaker(
         }
         return parts;
     }
+
+    /// <summary>Quantos campos dos efeitos do cartão já vêm escritos.</summary>
+    private static int Fixed(MakerCard card) => card.Effects.Sum(e => e.Split(':').Count(field => !field.Contains('{')));
 
     private MakerPart? Match(MakerCard card, PowerDescriptor power, int at)
     {

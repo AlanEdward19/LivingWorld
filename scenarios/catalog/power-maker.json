@@ -250,12 +250,12 @@
         "Price": 16,
         "Cast": {"WindupMs": 0, "DurationMs": 1200, "CooldownMs": 0},
         "Shapes": [
-          {"Id": "pulso", "Name": "Pulso", "Kind": "burst", "Width": 0.5, "Scale": 2, "ScaleBy": "raio", "ScaleTimes": 0.45},
+          {"Id": "pulso", "Name": "Pulso", "Kind": "burst", "Width": 0.5, "Scale": 2, "ScaleBy": "raio", "ScaleTimes": 0.3},
           {"Id": "brilho", "Name": "Brilho em volta", "Kind": "aura", "Width": 0.6, "Scale": 1.4}
         ],
         "Controls": [
           {"Id": "forca", "Name": "Quanto cura", "Min": 1, "Max": 60, "Step": 1, "Start": 10, "Unit": "de saúde", "Weight": 1, "Measure": "cura"},
-          {"Id": "raio", "Name": "Tamanho", "Min": 1, "Max": 12, "Step": 1, "Start": 4, "Unit": "m em volta", "Weight": 0.8, "Measure": "raio"},
+          {"Id": "raio", "Name": "Tamanho", "Min": 1.5, "Max": 18, "Step": 1.5, "Start": 6, "Unit": "m em volta", "Weight": 0.8, "Measure": "raio", "Scale": 0.6666666666666666},
           {
             "Id": "recarga",
             "Name": "Espera para usar de novo",

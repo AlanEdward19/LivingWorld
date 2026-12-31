@@ -13,6 +13,8 @@ const FakeTransport := preload("res://tests/fake_transport.gd")
 const OLD := '{"Id":"Raio velho","Source":"uma tempestade","Effects":["combat.beam:raio:120:75.5","npc.mana:3"],"Mode":"Active","Costs":["energy.spend:9","carrier.health:1"],"Reliability":"Guaranteed","Cast":{"EffectId":"x","WindupMs":33,"DurationMs":1000,"CooldownMs":1234},"Manifestations":["faísca"],"Genetics":{"Mode":"Recessive","AlleleFrequency":0.05}}'
 
 var weighed: Array = []
+var blocked := {} ## o que o motor diz que não se soma
+var priced := true
 
 
 static func maker() -> Dictionary:
@@ -36,6 +38,7 @@ static func _camel(node: Variant, at: String) -> Variant:
 
 func _editor(powers: Array = []) -> PowerEditor:
 	weighed = []
+	blocked = {}
 	var transport := FakeTransport.new()
 	transport.on("GET /creator/templates", {"status": 200, "body": []})
 	transport.on("GET /authoring/extraordinary/primitives", {"status": 200, "body": {"primitives": [], "genetics": []}})
@@ -43,7 +46,7 @@ func _editor(powers: Array = []) -> PowerEditor:
 	transport.on("POST /creator/check", {"status": 200, "body": {"error": null}})
 	transport.on("POST /creator/power-maker/weigh", func(path):
 		weighed.append(JSON.parse_string(transport.bodies["POST " + path].back().block))
-		return {"status": 200, "body": {"error": null, "errorAt": null, "summary": "Atira gelo.", "costs": ["7 de energia por uso"], "uses": 14, "price": {"energia": 7, "sono": 5}, "parts": [{"says": {"forca": "mata em 9"}}]}})
+		return {"status": 200, "body": {"error": null, "errorAt": null, "summary": "Atira gelo.", "costs": ["7 de energia por uso"], "uses": 14, "price": {"energia": 7, "sono": 5} if priced else {}, "blocked": blocked, "parts": [{"says": {"forca": "mata em 9"}}]}})
 	var api := ApiClient.new(transport)
 	api.validate_shapes = false
 	var editor := PowerEditor.new()
@@ -151,12 +154,33 @@ func test_copy_duplicate_and_a_second_effect() -> void:
 	eq(editor.powers.map(func(p): return p.Id), ["Raio velho", "Raio velho 2"], "a cópia tem outro nome")
 	editor.remove_power()
 	editor._pick_card(_card("prender"))
-	editor.show_cards(true)
-	check(not editor.cards.grid.get_children().any(func(b): return b.get_meta("card") == "forte"), "só se soma o que age do mesmo jeito")
+	blocked = {"saltar": "Este precisa de um lugar.", "forte": "Este vale o tempo todo."}
+	Kit.find_button(editor.tuning, "+ Somar outro efeito").pressed.emit()
+	await tree.process_frame
+	var cards: Array = editor.cards.grid.get_children()
+	eq(cards.filter(func(b): return b.disabled).map(func(b): return b.get_meta("card")), ["saltar", "forte"], "só se soma o que o motor aceita")
+	check(cards[-1].disabled and cards[-2].disabled, "o que não dá fica no fim")
+	check("Este precisa de um lugar." in Kit.all_text(cards[-2]), "e diz por quê")
 	editor._pick_card(_card("curar"))
 	eq(editor.powers[0].Effects, ["combat.grab:12:6000", "npc.health:+20"], "os dois efeitos no mesmo poder")
 	check(editor.tuning.sliders.has("1/forca") and not editor.tuning.sliders.has("1/recarga"), "a espera é uma só")
 	editor.free()
+
+
+## Quem copia um poder que faz algo desconhecido da conta e troca a moeda não fica com ele de graça.
+func test_a_price_the_screen_cannot_know_stays_as_it_came() -> void:
+	var travel := OLD.replace('"energy.spend:9","carrier.health:1"', '"energy.spend:9"')
+	priced = false
+	var editor: PowerEditor = await _editor([JSON.parse_string(travel)])
+	editor.tuning.open("forca")
+	editor.tuning.sliders["0/alcance"].slider.value = 50.0
+	await editor.check()
+	eq(editor.powers[0].Costs, ["energy.spend:9"], "mexer no que se conhece não apaga o custo")
+	editor.tuning.open("preco")
+	check(Kit.find_button(editor.tuning._page("preco"), "Sono") == null, "a moeda não se troca aqui")
+	check("fica como veio" in Kit.all_text(editor.tuning._page("preco")), "e a tela diz por quê")
+	editor.free()
+	priced = true
 
 
 func test_a_refusal_shows_beside_what_caused_it() -> void:

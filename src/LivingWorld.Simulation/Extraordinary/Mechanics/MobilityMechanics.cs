@@ -42,6 +42,7 @@ internal static class TokenNumbers
 public abstract class LaunchMechanic : ExtraordinaryMechanic
 {
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
+    public override bool OncePerUse => true;
 
     protected static ExtraordinaryPrimitive<T> Token<T>(string key, string format, int required, int optional, Func<double[], T> build) => new(
         key, format, false, "carrier", PrimitiveSyntax.From<T>(

@@ -17,7 +17,8 @@ public sealed class PowerCatalogService(PackLibrary packs, CreatorTemplateLibrar
         world, packs.All().Where(p => p.Pack is not null).Select(p => new PowerSource(p.Id, p.Pack!.Name, p.Pack.Blocks)),
         templates.List("power").Where(t => t.Error is null).Select(t => JsonNode.Parse(t.Block)).OfType<JsonObject>(), skipped);
 
-    /// <summary>#1440: o criador de poderes com o que os pacotes do servidor somam a ele. O pacote com defeito, ou que repete um id, fica de fora e diz por quê.</summary>
+    /// <summary>#1440: o criador de poderes com o que os pacotes do servidor somam a ele. O pacote com defeito, ou que repete um id, fica de fora e diz por quê.
+    /// É lido ao abrir a tela; a conta de cada mexida usa <see cref="KnownMaker"/>.</summary>
     public PowerMaker Maker(ICollection<string>? skipped = null)
     {
         var maker = PowerMaker.Embedded;
@@ -28,8 +29,13 @@ public sealed class PowerCatalogService(PackLibrary packs, CreatorTemplateLibrar
             if (more.IsSuccess) maker = more.Value.Maker;
             else skipped?.Add($"{pack.Name}: {more.Error}");
         }
-        return maker;
+        return _maker = maker;
     }
+
+    private volatile PowerMaker? _maker;
+
+    /// <summary>O criador como foi lido da última vez, sem reler os pacotes: é o mesmo que a tela mostra.</summary>
+    public PowerMaker KnownMaker() => _maker ?? Maker();
 
     /// <summary>O recorte que leva o poder a este mundo; nulo se ele já o tem ou se ninguém o conhece (o motor diz qual dos dois).</summary>
     public JsonObject? ParcelOf(WorldState world, string powerId) => List(world).FirstOrDefault(e => e.Id == powerId)?.Parcel;

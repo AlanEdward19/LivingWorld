@@ -71,7 +71,10 @@ O bloco `PowerMaker` de um pacote soma ao criador de poderes. O modelo é `scena
 - `Matters[]`: nome, tipo de dano, três cores e som. `Sources[]`: frases de "de onde veio".
 
 Cada cartão é provado no motor com os deslizantes no começo, na partida e no fim. O que ele não executa, o id repetido e o campo desconhecido são recusados
-com o lugar do defeito. O cartão vale para quem tem o pacote no servidor; o poder feito com ele é um poder comum e funciona sem o pacote.
+com o lugar do defeito. Cada campo do efeito é um número escrito ou um deslizante só; dois cartões não têm o mesmo nome nem os mesmos efeitos.
+Limites por pacote: 60 cartões, 40 matérias, 60 origens; por cartão, 6 efeitos e 10 deslizantes. `Scale` leva o número da tela ao do motor (o raio de
+`area:radius` é em células de 1,5 m: `Scale` 0,667). Um poder soma até 4 cartões, e só os que o motor faz sair juntos (`PowerBlend`): a tela mostra os
+outros apagados, com o motivo. O preço de um poder com efeito que nenhum cartão conhece fica como veio. O cartão vale para quem tem o pacote no servidor; o poder feito com ele é um poder comum e funciona sem o pacote.
 
 ## Cliente
 

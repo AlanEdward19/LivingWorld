@@ -16,6 +16,9 @@ public static class PowerMakerPack
 {
     public const string Key = "PowerMaker";
 
+    /// <summary>Quanto um pacote pode somar, e quantos deslizantes e efeitos cabem num cartão.</summary>
+    public const int MostCards = 60, MostMatters = 40, MostSources = 60, MostControls = 10, MostEffects = 6;
+
     private static readonly JsonSerializerOptions Strict = new() { UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow };
     private static readonly string[] Fields = ["WindupMs", "CooldownMs"], Counted = ["", "dano", "cura"], White = ["ffffff"];
 
@@ -27,6 +30,9 @@ public static class PowerMakerPack
         catch (JsonException e) { return Fail(e.Message); }
         if (more is null) return Result<(PowerMaker, object?)>.Ok((maker, null));
 
+        if (more.Cards?.Count > MostCards) return Fail($"Cards: no máximo {MostCards}");
+        if (more.Matters?.Count > MostMatters) return Fail($"Matters: no máximo {MostMatters}");
+        if (more.Sources?.Count > MostSources) return Fail($"Sources: no máximo {MostSources}");
         var full = maker with
         {
             Matters = [.. maker.Matters, .. more.Matters ?? []],
@@ -52,6 +58,12 @@ public static class PowerMakerPack
         {
             var read = Read(full, one);
             if (!read.IsSuccess) return Fail($"Cards/{one.Id}{read.Error}");
+            foreach (var other in full.Cards.TakeWhile(c => c.Id != one.Id))
+            {
+                if (string.Equals(other.Name.Trim(), one.Name.Trim(), StringComparison.OrdinalIgnoreCase)) return Fail($"Cards/{one.Id}.Name: já há um cartão chamado '{other.Name}'");
+                if (Shape(other).SequenceEqual(Shape(one))) // ao reabrir o poder, não daria para saber de qual dos dois ele veio
+                    return Fail($"Cards/{one.Id}.Effects: são os mesmos do cartão '{other.Name}'; escreva um dos números no efeito, no lugar do deslizante");
+            }
             seen.Add(one with { Cast = null, With = null, Camera = null });
             seen.AddRange(read.Value!);
         }
@@ -60,6 +72,13 @@ public static class PowerMakerPack
 
         static Result<(PowerMaker, object?)> Fail(string why) => Result<(PowerMaker, object?)>.Fail($"{Key}: {why}");
     }
+
+    /// <summary>Os efeitos do cartão sem os nomes dos deslizantes.</summary>
+    private static IEnumerable<string> Shape(MakerCard card) =>
+        card.Effects.Select(e => string.Join(':', e.Split(':').Select(field => field.Contains('{') && field != "{materia}" ? "{}" : field)));
+
+    /// <summary>O campo é um texto escrito ou um deslizante só (com o sinal na frente, se tiver).</summary>
+    private static bool Whole(string field) => !field.Contains('{') && !field.Contains('}') || field.TrimStart('+') is ['{', .. var name, '}'] && !name.Contains('{') && !name.Contains('}');
 
     private static string? Twice(IEnumerable<string?> ids)
     {
@@ -74,12 +93,15 @@ public static class PowerMakerPack
         if (string.IsNullOrWhiteSpace(card.Name) || string.IsNullOrWhiteSpace(card.Description) || string.IsNullOrWhiteSpace(card.Icon) || string.IsNullOrWhiteSpace(card.Call))
             return Fail(": Name, Description, Icon e Call são obrigatórios");
         if (card.Effects is not { Count: > 0 } || card.Effects.Any(string.IsNullOrWhiteSpace)) return Fail(".Effects: ao menos um efeito");
+        if (card.Effects.Count > MostEffects) return Fail($".Effects: no máximo {MostEffects}");
+        if (card.Effects.FirstOrDefault(e => !e.Split(':').All(Whole)) is { } glued) return Fail($".Effects: '{glued}' tem de ter um deslizante só em cada campo, separado por ':'");
         if (card.Mode is not ("Active" or "Passive")) return Fail(".Mode: Active ou Passive");
         if (!(card.Price >= 0) || !double.IsFinite(card.Price)) return Fail(".Price: número de 0 em diante");
         if (card.Matter is { } id && maker.Matters.All(m => m.Id != id)) return Fail($".Matter: '{id}' não existe");
         if (card.Matter is null && card.Effects.Any(e => e.Contains("{materia}", StringComparison.Ordinal))) return Fail(".Matter: falta, e um efeito a usa");
         if (card.Controls is null || Twice(card.Controls.Select(c => c?.Id)) is not null) return Fail(".Controls: lista de deslizantes com ids diferentes");
         if (card.With?.FirstOrDefault(p => p.Key is "Id" or "Source" or "Effects" or "Mode" or "Costs" or "Cast" or "Look").Key is { } mine) return Fail($".With.{mine}: isto o criador preenche");
+        if (card.Controls.Count > MostControls) return Fail($".Controls: no máximo {MostControls}");
         foreach (var c in card.Controls)
         {
             string at = $".Controls/{c.Id}";

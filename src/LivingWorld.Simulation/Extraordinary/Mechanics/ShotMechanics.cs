@@ -21,6 +21,7 @@ public abstract class ShotMechanic(string key, string format, PowerShotKind kind
 {
     public override string Prefix => key;
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
+    public override bool OncePerUse => true;
 
     public ExtraordinaryPrimitive<PowerShot> Shot { get; } = new(key, format, false, "target", PrimitiveSyntax.From<PowerShot>(
         (string token, out PowerShot shot) =>
@@ -73,6 +74,7 @@ public sealed class GrabMechanic : ExtraordinaryMechanic
     private const string Format = "combat.grab:<alcance m>:<ms>";
     public override string Prefix => Key;
     public override ExtraordinaryMechanicKind Kind => ExtraordinaryMechanicKind.Effect;
+    public override bool OncePerUse => true;
 
     public static readonly ExtraordinaryPrimitive<PowerGrab> Grab = new(Key, Format, false, "target", PrimitiveSyntax.From<PowerGrab>(
         (string token, out PowerGrab grab) =>

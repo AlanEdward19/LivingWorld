@@ -54,7 +54,10 @@ static func matter_named(maker: Dictionary, id: String) -> Dictionary:
 static func parts(maker: Dictionary, power: Dictionary) -> Array:
 	var out: Array = []
 	var cards: Array = maker.cards.duplicate()
-	cards.sort_custom(func(a, b): return a.effects.size() > b.effects.size())
+	var order := {} # o maior primeiro, depois o que fixa mais números; no empate, a ordem do dado (`sort_custom` não a guarda)
+	for i in cards.size():
+		order[cards[i].id] = [-cards[i].effects.size(), -_fixed(cards[i]), i]
+	cards.sort_custom(func(a, b): return order[a.id] < order[b.id])
 	var effects: Array = power.get("Effects", [])
 	var at := 0
 	while at < effects.size():
@@ -67,6 +70,14 @@ static func parts(maker: Dictionary, power: Dictionary) -> Array:
 				break
 		at += step
 	return out
+
+
+static func _fixed(card: Dictionary) -> int:
+	var count := 0
+	for effect in card.effects:
+		for field in String(effect).split(":"):
+			count += int(not "{" in field)
+	return count
 
 
 static func _match(card: Dictionary, power: Dictionary, at: int) -> Dictionary:

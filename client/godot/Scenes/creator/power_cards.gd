@@ -12,7 +12,6 @@ const COLUMNS := 3
 
 var maker: Dictionary = {}
 var ready_ones: Array = []
-var only_mode := "" ## somando a um poder: só o que age do mesmo jeito
 var heading: Label
 var grid: GridContainer
 var shelf: VBoxContainer
@@ -65,20 +64,18 @@ static func _scroll(on: Control) -> ScrollContainer:
 func setup(p_maker: Dictionary, p_ready: Array) -> void:
 	maker = p_maker
 	ready_ones = p_ready
-	refresh("")
+	refresh(false)
 
 
-## `mode` vazio: um poder novo. Senão, o que se soma ao que já existe.
-func refresh(mode: String) -> void:
-	only_mode = mode
-	heading.text = "O que ele faz?" if mode == "" else "O que mais ele faz, junto?"
-	copy_tab.visible = mode == ""
+## `joining`: somando ao poder que já existe. `blocked`: os cartões que não se somam a ele, com o motivo, ditos pelo motor (`MakerVerdict.Blocked`); vão para o fim.
+func refresh(joining: bool, blocked: Dictionary = {}) -> void:
+	heading.text = "O que mais ele faz, junto?" if joining else "O que ele faz?"
+	copy_tab.visible = not joining
 	for child in grid.get_children():
 		grid.remove_child(child)
 		child.queue_free()
-	for card in maker.cards:
-		if mode == "" or card.mode == mode and card.id != "correr":
-			_card(card)
+	for card in maker.cards.filter(func(c): return not blocked.has(c.id)) + maker.cards.filter(func(c): return blocked.has(c.id)):
+		_card(card, String(blocked.get(card.id, "")))
 	_fill_shelf()
 	open(false)
 
@@ -97,15 +94,19 @@ func focus_first() -> void:
 		first.grab_focus()
 
 
-func _card(card: Dictionary) -> void:
+func _card(card: Dictionary, why_not := "") -> void:
 	var button := _tile(grid, 132)
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	button.set_meta("card", card.id)
+	button.disabled = why_not != ""
 	button.pressed.connect(func(): picked.emit(card))
 	var matter := Model.by_id(maker.matters, String(card.matter) if card.get("matter") != null else "")
 	var row := _inside(button)
 	row.add_child(Glyph.make(String(card.icon), 58, matter.get("colors")))
-	_words(row, String(card.name), String(card.description))
+	_words(row, String(card.name), String(card.description) if why_not == "" else why_not)
+	if why_not != "":
+		row.modulate.a = 0.6
+		return
 	var shown := func(): hovered.emit(Model.make(maker, card, String(card.name)), card)
 	button.focus_entered.connect(shown)
 	button.mouse_entered.connect(shown)

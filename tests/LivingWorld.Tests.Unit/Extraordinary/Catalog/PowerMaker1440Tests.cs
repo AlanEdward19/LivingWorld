@@ -1,7 +1,10 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Extraordinary.Catalog;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Packs.Presentation;
+using LivingWorld.Tests.Unit.Extraordinary.Realtime;
+using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Catalog;
 
@@ -141,12 +144,117 @@ public class PowerMaker1440Tests
     [InlineData("\"Price\"", "\"Preco\"", "Preco")]
     [InlineData("\"Min\":2", "\"Min\":9", "Controls/alcance")]
     [InlineData("\"Kind\":\"projectile\"", "\"Kind\":\"nada\"", "Shapes/caco")]
+    [InlineData("31:{alcance}", "{alcance}{alcance}:9", "'{alcance}{alcance}'")]
+    [InlineData("\"Estilhaçar\"", "\"atirar\"", ".Name")]
+    [InlineData("31:{alcance}:9", "{alcance}:{alcance}:{alcance}", ".Effects")]
     public void A_card_the_engine_would_not_run_stays_out(string from, string to, string expected)
     {
         var read = PowerMakerPack.Add(Maker, JsonNode.Parse(Shatter.Replace(from, to)));
         Assert.False(read.IsSuccess);
         Assert.StartsWith("PowerMaker: ", read.Error);
         Assert.Contains(expected, read.Error);
+    }
+
+    public static TheoryData<string, string> Pairs()
+    {
+        var pairs = new TheoryData<string, string>();
+        foreach (var first in Maker.Cards)
+            foreach (var more in Maker.Cards) pairs.Add(first.Id, more.Id);
+        return pairs;
+    }
+
+    /// <summary>Tudo o que "Somar outro efeito" oferece sai mesmo no motor, num uso só; e o que não oferece diz por quê.</summary>
+    [Theory]
+    [MemberData(nameof(Pairs))]
+    public void Every_pair_offered_is_used_in_the_engine(string first, string second)
+    {
+        MakerCard one = Maker.Cards.Single(c => c.Id == first), two = Maker.Cards.Single(c => c.Id == second);
+        var low = new Dictionary<string, double> { ["predio"] = 1 }; // a vila do teste só tem prédio baixo
+        var block = Power(one, low);
+        block.Remove("Cast");
+        if (Maker.Weigh(block, Reach).Blocked.TryGetValue(second, out string? why))
+        {
+            Assert.EndsWith(".", why);
+            return;
+        }
+        foreach (string token in Maker.Tokens(two, low)) block["Effects"]!.AsArray().Add(token);
+        var verdict = Maker.Weigh(block, Reach);
+        Assert.Null(verdict.Error);
+        Assert.Equal([first, second], verdict.Parts.Select(p => p.Card));
+        Assert.DoesNotContain("não sai", verdict.Summary);
+
+        var a = PowerArena.Of(3, block.ToJsonString(), "Teste");
+        if (one.Mode == "Passive") return; // dado a alguém, já vale
+        bool place = LivingWorld.Simulation.Extraordinary.Realtime.PowerAim.Of(a.World.Extraordinary.Descriptors.Single(d => d.Id == "Teste"), Reach).Kind == "cell";
+        if (place) Place(a.World, a.Hero, PowerMobilityTests.Crossing(a).Before);
+        var here = a.Hero.CurrentLocation;
+        a.Hero.SetHealth(50);
+        var used = a.Service.UsePower(a.World, "alan", "Teste", place ? null : a.Other.Id.Value, place ? here.X - 3 : null, place ? here.Y : null, 3);
+        Assert.True(used.IsSuccess && used.Value!.Applied, $"{first} + {second}: {used.Error ?? used.Value!.Reason}");
+    }
+
+    /// <summary>O que é impossível junto não se oferece, em nenhuma das duas ordens.</summary>
+    [Theory]
+    [InlineData("prender", "saltar")]
+    [InlineData("prender", "balancar")]
+    [InlineData("voar", "saltar")]
+    [InlineData("curar", "curar-em-volta")]
+    [InlineData("atirar", "forte")]
+    public void What_never_comes_out_together_is_not_offered(string first, string second)
+    {
+        foreach (var (has, more) in new[] { (first, second), (second, first) })
+            Assert.Contains(more, Maker.Weigh(Power(Maker.Cards.Single(c => c.Id == has)), Reach).Blocked.Keys);
+    }
+
+    [Fact]
+    public void A_burst_that_also_heals_around_goes_off_once()
+    {
+        const string Bang = "\"combat.burst:calor:6:40:20\"";
+        int Left(string effects)
+        {
+            var a = PowerArena.Of(3, PowerArena.Power("x", effects), "x");
+            var others = a.World.Npcs.Where(n => n.IsAlive && n.Id != a.Hero.Id && n.Id != a.Other.Id && n.AgeYears(a.World.CurrentDate) >= 18).Take(3).ToList();
+            foreach (var one in others) Place(a.World, one, new CellCoord(a.Hero.CurrentLocation.X + 1, a.Hero.CurrentLocation.Y));
+            a.Other.SetHealth(90);
+            Assert.True(a.Service.UsePower(a.World, "alan", "x", a.Other.Id.Value, null, null).Value!.Applied);
+            a.Fast(1000);
+            return a.Other.Health;
+        }
+
+        int alone = Left(Bang);
+        Assert.True(alone < 90);
+        Assert.Equal(alone + 1, Left($"{Bang}, \"area:radius:4\", \"npc.health:+1\""));
+    }
+
+    /// <summary>O preço de quem faz algo que a conta não conhece não é calculado: a tela mantém o que veio.</summary>
+    [Fact]
+    public void A_power_with_an_effect_no_card_knows_has_no_price()
+    {
+        var block = Power(Maker.Cards[0]);
+        Assert.NotEmpty(Maker.Weigh(block, Reach).Price);
+        block["Effects"]!.AsArray().Add("npc.mana:3");
+        Assert.Null(Maker.Weigh(block, Reach).Error);
+        Assert.Empty(Maker.Weigh(block, Reach).Price);
+    }
+
+    /// <summary>O raio em volta é contado em células no motor e em metros na tela.</summary>
+    [Fact]
+    public void The_size_around_is_shown_in_metres()
+    {
+        var card = Maker.Cards.Single(c => c.Id == "curar-em-volta");
+        Assert.Equal(1 / WorldScale.CellMeters, card.Controls.Single(c => c.Id == "raio").Scale, 6);
+        Assert.Equal("area:radius:4", Maker.Tokens(card, new Dictionary<string, double> { ["raio"] = 4 * WorldScale.CellMeters })[0]);
+    }
+
+    [Fact]
+    public void A_power_only_does_so_many_things()
+    {
+        var card = Maker.Cards.Single(c => c.Id == "forte");
+        var block = Power(card);
+        while (block["Effects"]!.AsArray().Count < PowerMaker.MostParts) block["Effects"]!.AsArray().Add(Maker.Tokens(card)[0]);
+        var verdict = Maker.Weigh(block, Reach);
+        Assert.Equal(Maker.Cards.Count, verdict.Blocked.Count);
+        Assert.Contains($"{PowerMaker.MostParts}", verdict.Blocked["forte"]);
     }
 
     private static JsonObject Looking(string name, string id, string color, string extra = "") => (JsonObject)JsonNode.Parse(

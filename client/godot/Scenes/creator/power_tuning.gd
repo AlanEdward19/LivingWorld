@@ -287,6 +287,10 @@ func _price_page() -> void:
 	if String(power.get("Mode", "")) == "Passive":
 		Kit.text("Vale sempre, então não cobra nada a cada uso." if power.get("Breath") == null else "Quem corre cansa: o fôlego desce com a corrida e volta com o descanso.", page)
 		return
+	if parts.is_empty() or not _loose().is_empty():
+		price_text = Kit.text("", page, 22, Color.WHITE)
+		Kit.text("Este poder faz algo que a conta do jogo não conhece, então o preço dele fica como veio. Para mudar o preço, use “Avançado”.", page, 14)
+		return
 	var pay := Model.pay_of(maker, power)
 	_choice(page, "O que gasta de quem usa?", maker.pays.map(func(p): return [p.id, p.name]), pay, func(id):
 		_change("pay", true, func(): Model.set_price(maker, power, id, 1)))

@@ -37,7 +37,7 @@ public static class PowerMakerEndpoints
             try { block = JsonNode.Parse(request.Block ?? "") as JsonObject; }
             catch (JsonException) { block = null; }
             if (block is null) return Results.BadRequest(new { error = "Block: precisa ser um poder em JSON" });
-            return Results.Ok(catalog.Maker().Weigh(block, host.Current.Players.StrikeReachM, CreatorBlocks.ErrorOf(CreatorBlocks.Power, request.Block)));
+            return Results.Ok(catalog.KnownMaker().Weigh(block, host.Current.Players.StrikeReachM, CreatorBlocks.ErrorOf(CreatorBlocks.Power, request.Block)));
         }).Produces<MakerVerdict>();
     }
 }
