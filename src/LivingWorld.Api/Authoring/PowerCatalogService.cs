@@ -17,6 +17,20 @@ public sealed class PowerCatalogService(PackLibrary packs, CreatorTemplateLibrar
         world, packs.All().Where(p => p.Pack is not null).Select(p => new PowerSource(p.Id, p.Pack!.Name, p.Pack.Blocks)),
         templates.List("power").Where(t => t.Error is null).Select(t => JsonNode.Parse(t.Block)).OfType<JsonObject>(), skipped);
 
+    /// <summary>#1440: o criador de poderes com o que os pacotes do servidor somam a ele. O pacote com defeito, ou que repete um id, fica de fora e diz por quê.</summary>
+    public PowerMaker Maker(ICollection<string>? skipped = null)
+    {
+        var maker = PowerMaker.Embedded;
+        foreach (var entry in packs.All())
+        {
+            if (entry.Pack is not { } pack || pack.Blocks[PowerMakerPack.Key] is not { } block) continue;
+            var more = PowerMakerPack.Add(maker, block);
+            if (more.IsSuccess) maker = more.Value.Maker;
+            else skipped?.Add($"{pack.Name}: {more.Error}");
+        }
+        return maker;
+    }
+
     /// <summary>O recorte que leva o poder a este mundo; nulo se ele já o tem ou se ninguém o conhece (o motor diz qual dos dois).</summary>
     public JsonObject? ParcelOf(WorldState world, string powerId) => List(world).FirstOrDefault(e => e.Id == powerId)?.Parcel;
 

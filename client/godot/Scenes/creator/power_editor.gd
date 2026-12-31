@@ -55,6 +55,7 @@ var _last_move := ["", 0]
 var _leaving := false
 var _check_at := 0.0
 var _generation := 0
+var _skipped := "" ## o que um pacote trouxe com defeito para o criador
 
 
 func _ready() -> void:
@@ -110,7 +111,7 @@ func _ready() -> void:
 		preview.show_power(powers[index], _seen(powers[index]))
 		changed())
 	form.rebuilt.connect(rebuild)
-	form.renamed.connect(func(_name): _fill_list())
+	form.name_typed.connect(func(_name): _fill_list())
 	tuning.advanced.add_child(form)
 	Kit.text("Modelos guardados, para usar em outros mundos", tuning.advanced, 15, Kit.GOLD)
 	shelf = TemplateShelf.new()
@@ -203,6 +204,8 @@ func setup(p_api, p_powers: Array) -> void:
 		maker = made.body.maker
 		tuning.maker = maker
 		cards.setup(maker, made.body.get("ready", []))
+		var bad: Array = made.body.get("skipped", [])
+		_skipped = "" if bad.is_empty() else "Ficou de fora: %s" % bad[0]
 	for id in tuning.buttons:
 		tuning.buttons[id].visible = id == "avancado" or not maker.is_empty()
 	back_button.visible = not maker.is_empty()
@@ -510,6 +513,9 @@ func check() -> void:
 	name_error.text = why if named else name_error.text
 	name_error.visible = name_error.text != ""
 	var good := _none_text() if powers.is_empty() else "O servidor aceita." if maker.is_empty() else ""
+	if good == "" and _skipped != "" and error == "":
+		_say(_skipped, Kit.GOLD)
+		return
 	_say(good if error == "" else error, Kit.OK if error == "" else Kit.ERROR)
 
 

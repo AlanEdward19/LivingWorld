@@ -1,8 +1,8 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Culture;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
@@ -178,7 +178,7 @@ public sealed record PowerMaker(
         var card = Cards.First(c => c.Id == part.Card);
         double price = card.Price;
         foreach (var control in card.Controls.Where(c => c.Weight != 0))
-            price *= Math.Pow(Math.Max(part.Values.GetValueOrDefault(control.Id, control.Start), control.Step) / Math.Max(control.Start, control.Step), control.Weight);
+            price *= DeterministicMath.Exp(control.Weight * DeterministicMath.Log(Math.Max(part.Values.GetValueOrDefault(control.Id, control.Start), control.Step) / Math.Max(control.Start, control.Step)));
         return price;
     }
 

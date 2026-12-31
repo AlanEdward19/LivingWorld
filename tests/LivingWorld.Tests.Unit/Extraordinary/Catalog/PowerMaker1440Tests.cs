@@ -115,6 +115,40 @@ public class PowerMaker1440Tests
         Assert.Equal("Effects", Maker.Weigh(block, Reach).ErrorAt);
     }
 
+    private const string Shatter = """{"Matters":[{"Id":"vidro","Name":"Vidro","Of":"de vidro","Type":"corte","Colors":["cfe8ff","8fb7d9","ffffff"],"Noise":0.1,"Light":1.5,"Intensity":1.6,"Sound":{"baseHz":900}}],"Cards":[{"Id":"estilhacar","Name":"Estilhaçar","Description":"Lança cacos que cortam.","Icon":"projectile","Effects":["combat.projectile:{materia}:31:{alcance}:9"],"Mode":"Active","Matter":"vidro","Call":"Caco","Price":4,"Cast":{"DurationMs":500},"Camera":{"shake":0.1},"Shapes":[{"Id":"caco","Name":"Caco","Kind":"projectile","Width":0.2,"Scale":1.2}],"Controls":[{"Id":"alcance","Name":"Alcance","Min":2,"Max":20,"Step":1,"Start":8,"Unit":"m","Measure":"distancia"}]}],"Sources":["um espelho partido"]}""";
+
+    /// <summary>Um pacote soma cartão e matéria, e o criador os usa como os do jogo.</summary>
+    [Fact]
+    public void A_pack_adds_cards_and_matters_that_work_like_the_shipped_ones()
+    {
+        var added = PowerMakerPack.Add(Maker, JsonNode.Parse(Shatter)).Value.Maker;
+        var tokens = added.Tokens(added.Cards.Single(c => c.Id == "estilhacar"));
+        Assert.Equal(["combat.projectile:corte:31:8:9"], tokens);
+        var block = Power(Maker.Cards[0]);
+        block["Effects"] = new JsonArray([.. tokens.Select(t => (JsonNode)t)]);
+        Assert.Null(added.Weigh(block, Reach).Error);
+        Assert.Single(added.Weigh(block, Reach).Parts);
+        Assert.Contains("um espelho partido", added.Sources);
+        Assert.Equal((Maker.Cards.Count + 1, Maker.Matters.Count + 1), (added.Cards.Count, added.Matters.Count));
+    }
+
+    /// <summary>O que o motor não executa é recusado, com o lugar do defeito.</summary>
+    [Theory]
+    [InlineData("combat.projectile:", "combat.nada:", "Cards/estilhacar")]
+    [InlineData("{alcance}", "{altura}", "Controls/alcance")]
+    [InlineData("\"Matter\":\"vidro\"", "\"Matter\":\"ar\"", "'ar'")]
+    [InlineData("\"estilhacar\"", "\"atirar\"", "'atirar'")]
+    [InlineData("\"Price\"", "\"Preco\"", "Preco")]
+    [InlineData("\"Min\":2", "\"Min\":9", "Controls/alcance")]
+    [InlineData("\"Kind\":\"projectile\"", "\"Kind\":\"nada\"", "Shapes/caco")]
+    public void A_card_the_engine_would_not_run_stays_out(string from, string to, string expected)
+    {
+        var read = PowerMakerPack.Add(Maker, JsonNode.Parse(Shatter.Replace(from, to)));
+        Assert.False(read.IsSuccess);
+        Assert.StartsWith("PowerMaker: ", read.Error);
+        Assert.Contains(expected, read.Error);
+    }
+
     private static JsonObject Looking(string name, string id, string color, string extra = "") => (JsonObject)JsonNode.Parse(
         "{\"Id\":\"" + name + "\",\"Source\":\"x\",\"Mode\":\"Active\",\"Reliability\":\"Guaranteed\",\"Effects\":[\"combat.projectile:frio:20:30:5\"],\"Cast\":{\"EffectId\":\"" + id
         + "\"},\"Look\":{\"effects\":[{\"id\":\"" + id + "\",\"kind\":\"projectile\",\"colors\":[\"" + color + "\"]" + extra + "}]}}")!;

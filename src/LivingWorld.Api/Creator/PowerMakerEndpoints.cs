@@ -10,8 +10,8 @@ namespace LivingWorld.Api.Creator;
 /// <summary>Um poder pronto para copiar: <see cref="Block"/> é ele em JSON, com a aparência junto.</summary>
 public sealed record ReadyPowerResponse(string Id, string Name, string Description, string From, string Type, string Icon, string Block);
 
-/// <summary>Tudo de que a tela precisa para montar um poder, e os prontos para copiar.</summary>
-public sealed record PowerMakerResponse(PowerMaker Maker, IReadOnlyList<ReadyPowerResponse> Ready);
+/// <summary>Tudo de que a tela precisa para montar um poder, e os prontos para copiar. <see cref="Skipped"/>: o que um pacote trouxe com defeito e ficou de fora.</summary>
+public sealed record PowerMakerResponse(PowerMaker Maker, IReadOnlyList<ReadyPowerResponse> Ready, IReadOnlyList<string> Skipped);
 
 public sealed record WeighPowerRequest(string Block);
 
@@ -23,10 +23,12 @@ public static class PowerMakerEndpoints
     {
         app.MapGet("/creator/power-maker", (WorldHost host, SavedWorldLibrary library) =>
         {
+            var skipped = new List<string>();
+            var maker = catalog.Maker(skipped);
             lock (library.Gate)
-                return Results.Ok(new PowerMakerResponse(PowerMaker.Embedded,
+                return Results.Ok(new PowerMakerResponse(maker,
                     [.. catalog.List(host.Current).Select(e => (Entry: e, Block: PowerMaker.Copyable(e))).Where(e => e.Block is not null)
-                        .Select(e => new ReadyPowerResponse(e.Entry.Id, e.Entry.Name, e.Entry.Description, e.Entry.From, e.Entry.Type, e.Entry.Icon, e.Block!.ToJsonString()))]));
+                        .Select(e => new ReadyPowerResponse(e.Entry.Id, e.Entry.Name, e.Entry.Description, e.Entry.From, e.Entry.Type, e.Entry.Icon, e.Block!.ToJsonString()))], skipped));
         }).Produces<PowerMakerResponse>();
 
         app.MapPost("/creator/power-maker/weigh", (WeighPowerRequest request, WorldHost host) =>
@@ -35,7 +37,7 @@ public static class PowerMakerEndpoints
             try { block = JsonNode.Parse(request.Block ?? "") as JsonObject; }
             catch (JsonException) { block = null; }
             if (block is null) return Results.BadRequest(new { error = "Block: precisa ser um poder em JSON" });
-            return Results.Ok(PowerMaker.Embedded.Weigh(block, host.Current.Players.StrikeReachM, CreatorBlocks.ErrorOf(CreatorBlocks.Power, request.Block)));
+            return Results.Ok(catalog.Maker().Weigh(block, host.Current.Players.StrikeReachM, CreatorBlocks.ErrorOf(CreatorBlocks.Power, request.Block)));
         }).Produces<MakerVerdict>();
     }
 }

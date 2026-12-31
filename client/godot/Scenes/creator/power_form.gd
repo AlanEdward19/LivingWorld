@@ -4,7 +4,7 @@ extends VBoxContainer
 
 signal changed
 signal rebuilt ## uma escolha mudou os campos: é para refazer
-signal renamed(name: String)
+signal name_typed(name: String) ## não "renamed": esse sinal o Node já tem
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const WorldEditor := preload("res://Scenes/world_editor.gd")
@@ -37,7 +37,7 @@ func fill(p_power: Dictionary) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	_text("Nome", String(power.Id), "Mão que cura", func(text: String): power.Id = text; renamed.emit(text))
+	_text("Nome", String(power.Id), "Mão que cura", func(text: String): power.Id = text; name_typed.emit(text))
 	_text("De onde vem", String(power.get("Source", "")), "dom de nascença, magia, máquina…", func(text: String): power.Source = text)
 	var mode := String(power.get("Mode", "Active"))
 	_pick("Quando age", _with_own(MODES, mode, OTHER), mode, func(id: String):

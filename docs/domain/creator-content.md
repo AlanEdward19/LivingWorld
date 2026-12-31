@@ -63,6 +63,16 @@ carga: o mesmo id conta uma vez e vale o do mundo. `socket` no efeito (`hands`, 
 - Num servidor que outra máquina alcança (ou com `PLAYER_AUTH=required`), guardar e apagar pedem `X-Admin-Token`: **401** sem ele, **403** com o
   errado. Só na própria máquina, não pedem; nenhuma dessas rotas muda um mundo.
 
+## Cartões e matérias novos, por pacote (#1440)
+
+O bloco `PowerMaker` de um pacote soma ao criador de poderes. O modelo é `scenarios/catalog/power-maker.json`, com os mesmos campos:
+
+- `Cards[]`: um "o que ele faz". `Effects` são os tokens do motor, com `{materia}` e `{id do deslizante}` no lugar dos números; `Controls`, os deslizantes.
+- `Matters[]`: nome, tipo de dano, três cores e som. `Sources[]`: frases de "de onde veio".
+
+Cada cartão é provado no motor com os deslizantes no começo, na partida e no fim. O que ele não executa, o id repetido e o campo desconhecido são recusados
+com o lugar do defeito. O cartão vale para quem tem o pacote no servidor; o poder feito com ele é um poder comum e funciona sem o pacote.
+
 ## Cliente
 
 "Personalizar" do Novo mundo: **Planta…** em cada local de trabalho, **Seus tipos de prédio**, **Criar poderes…**; em "Criar famílias",
