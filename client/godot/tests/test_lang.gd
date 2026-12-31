@@ -1,0 +1,213 @@
+extends "res://tests/test_base.gd"
+## #1373: a camada de idioma, sem catálogo de verdade: cada teste diz as suas frases.
+
+const Phrases := preload("res://lang/phrases.gd")
+const Lang := preload("res://lang/lang.gd")
+
+
+func after() -> void:
+	Lang.off()
+
+
+func _with(catalog: Dictionary) -> Phrases:
+	var made := Phrases.new()
+	made.learn(catalog)
+	return made
+
+
+func _is(made: Phrases, text: String, expected: String) -> void:
+	eq(String(made._get_message(text, "")), expected, "«%s»" % text)
+
+
+func test_whole_text_case_and_final_mark() -> void:
+	var made := _with({"Comer agora": "Eat now", "cadeira": "chair", "Você está com fome.": "You're hungry."})
+	_is(made, "Comer agora", "Eat now")
+	_is(made, "Comer agora:", "Eat now:")
+	_is(made, "COMER AGORA", "EAT NOW")
+	_is(made, "Cadeira", "Chair")
+	_is(made, " cadeira ", " chair ")
+	_is(made, "Você está com fome.", "You're hungry.")
+	_is(made, "Ana", "Ana")
+	_is(made, "", "")
+
+
+func test_holes_are_translated_and_can_swap_places() -> void:
+	var made := _with({"%s de %s": "{2}'s {1}", "casa": "house", "%s foi ao mercado.": "%s went to the market.", "%s, %d anos": "%s, %d years old"})
+	_is(made, "casa de Ana", "Ana's house")
+	_is(made, "Ana foi ao mercado.", "Ana went to the market.")
+	_is(made, "Ana, 32 anos", "Ana, 32 years old")
+	_is(made, "Ana, uns anos", "Ana, uns anos")
+
+
+func test_a_capital_first_letter_still_finds_the_model() -> void:
+	_is(_with({"casa de %s": "%s's house"}), "Casa de Ana", "Ana's house")
+	_is(_with({"uma casa em %s": "a house in %s"}), "Uma casa em Elvor", "A house in Elvor")
+
+
+func test_plural_follows_the_number() -> void:
+	var made := _with({"%d dias": "{1} {1|day|days}", "Faltam %s moedas": "{1} {1|coin|coins} short"})
+	_is(made, "1 dias", "1 day")
+	_is(made, "3 dias", "3 days")
+	_is(made, "Faltam 1.250 moedas", "1,250 coins short")
+
+
+func test_numbers_follow_the_language() -> void:
+	var made := _with({"%s m de altura": "%s m tall"})
+	_is(made, "1,75 m de altura", "1.75 m tall")
+	_is(made, "12.500", "12,500")
+	_is(made, "1.234.567", "1,234,567")
+	var pt := _with({})
+	pt.decimal_point = false
+	_is(pt, "1,75", "1,75")
+
+
+func test_the_model_that_leaves_less_portuguese_wins() -> void:
+	var made := _with({"%s comprou %s.": "%s bought %s.", "Ana comprou %s": "Ana got %s", "pão": "bread", "%s no mercado": "%s at the market"})
+	_is(made, "Ana comprou pão no mercado.", "Ana bought bread at the market.")
+
+
+func test_glued_pieces_are_cut_and_put_back() -> void:
+	var made := _with({"Fome": "Hunger", "Sede": "Thirst", "alta": "high", "Coma logo.": "Eat soon."})
+	_is(made, "Fome: alta · Sede: alta", "Hunger: high · Thirst: high")
+	_is(made, "Fome\nSede", "Hunger\nThirst")
+	_is(made, "Fome alta. Coma logo.", "Fome alta. Eat soon.")
+	_is(made, "[url=3]Fome[/url] (alta)", "[url=3]Hunger[/url] (high)")
+
+
+func test_icons_quotes_and_asides_stay_in_place() -> void:
+	var made := _with({"Voltar": "Back", "Correr": "Run", "segure": "hold", "dois toques": "double tap"})
+	_is(made, "◀ Voltar", "◀ Back")
+	_is(made, "«Voltar»", "«Back»")
+	_is(made, "Correr (segure; dois toques)", "Run (hold; double tap)")
+	_is(_with({"Mapa de %s": "%s map", "1 vila": "1 village"}), "Mapa de 83 m · 1 vila", "83 m map · 1 village")
+	_is(_with({"vilas": "villages", "Didática": "Teaching"}), "2 vilas", "2 villages")
+	_is(_with({"vilas": "villages", "Didática": "Teaching"}), "Didática 22,5", "Teaching 22.5")
+
+
+func test_key_with_an_open_end_takes_the_rest() -> void:
+	var made := _with({"Cometa ": "Comet ", " das águas": " of the waters"})
+	_is(made, "Cometa Halley", "Comet Halley")
+	_is(made, "Vila das águas", "Vila of the waters")
+
+
+func test_a_name_of_a_person_is_kept_inside_a_phrase() -> void:
+	var made := _with({"Rosa": "Pink", "%s saiu": "%s left"})
+	made.names = {"Rosa": true}
+	_is(made, "Rosa saiu", "Rosa left")
+	_is(made, "Rosa", "Pink")
+
+
+func test_article_before_a_vowel() -> void:
+	var made := _with({"Pegar um %s": "Take a %s", "machado": "axe", "balde": "bucket"})
+	_is(made, "Pegar um machado", "Take an axe")
+	_is(made, "Pegar um balde", "Take a bucket")
+
+
+func test_a_pack_adds_but_never_changes_the_game() -> void:
+	var made := _with({"Comida": "Food"})
+	made.learn({"Comida": "Junk", "Pele de vidro": "Glass skin"}, false)
+	_is(made, "Comida", "Food")
+	_is(made, "Pele de vidro", "Glass skin")
+
+
+func test_the_system_language() -> void:
+	eq(Lang.of_system("pt_PT"), "pt_BR")
+	eq(Lang.of_system("pt_BR.UTF-8"), "pt_BR")
+	eq(Lang.of_system("en_GB"), "en_US")
+	eq(Lang.of_system("fr_FR"), "en_US", "quem não lê português fica com o inglês")
+
+
+func test_switching_rewrites_the_open_screen_and_comes_back() -> void:
+	var label := Label.new()
+	label.text = "Novo mundo"
+	tree.root.add_child(label)
+	Lang.use("en_US")
+	eq(label.tr(label.text), "New world")
+	eq(label.text, "Novo mundo", "o código continua a ler o texto dele")
+	Lang.use("pt_BR")
+	eq(label.tr(label.text), "Novo mundo")
+	eq(label.tr("1,5"), "1,5")
+	label.queue_free()
+
+
+func _settings(path: String, saved: Dictionary = {}):
+	var file := ConfigFile.new()
+	for key in saved:
+		file.set_value("general", key, saved[key])
+	file.save(path)
+	return preload("res://Scenes/menu/game_settings.gd").load_from(path)
+
+
+func test_the_first_opening_follows_the_system_and_asks_once() -> void:
+	var path := "user://test_lang_first.cfg"
+	var settings = _settings(path)
+	Lang.start(settings, false)
+	eq(settings.language, Lang.of_system())
+	var root := Control.new()
+	tree.root.add_child(root)
+	var ask = preload("res://lang/pick.gd").first(root, settings)
+	check(ask != null, "primeira abertura pergunta")
+	ask.buttons["en_US"].pressed.emit()
+	eq(Lang.current, "en_US")
+	await tree.process_frame
+	check(not is_instance_valid(ask), "a tela some depois da escolha")
+	var again = preload("res://Scenes/menu/game_settings.gd").load_from(path)
+	eq(again.language, "en_US")
+	check(preload("res://lang/pick.gd").first(root, again) == null, "não pergunta de novo")
+	root.queue_free()
+	DirAccess.remove_absolute(path)
+
+
+func test_measures_and_captures_stay_in_portuguese() -> void:
+	var path := "user://test_lang_steps.cfg"
+	Lang.start(_settings(path, {"language": "en_US", "language_chosen": true}), true)
+	eq(Lang.current, "pt_BR")
+	DirAccess.remove_absolute(path)
+
+
+func test_the_options_switch_at_once_and_save() -> void:
+	var path := "user://test_lang_options.cfg"
+	var settings = _settings(path, {"language": "pt_BR", "language_chosen": true})
+	var pick := OptionButton.new()
+	pick.add_item("x")
+	pick.disabled = true
+	var note := Label.new()
+	preload("res://lang/pick.gd").wire(pick, note, settings)
+	eq(pick.item_count, 2)
+	check(not pick.disabled and not note.visible)
+	eq(pick.selected, 0)
+	pick.item_selected.emit(1)
+	eq(Lang.current, "en_US")
+	eq(preload("res://Scenes/menu/game_settings.gd").load_from(path).language, "en_US")
+	pick.free()
+	note.free()
+	DirAccess.remove_absolute(path)
+
+
+func test_packs_bring_their_own_texts() -> void:
+	Lang.learn_packs([{"id": "x", "texts": {"en_US": {"Pele de brasa rara": "Rare ember skin"}}}, {"id": "y"}, 3])
+	Lang.use("en_US")
+	eq(Lang.say("Pele de brasa rara"), "Rare ember skin")
+
+
+## Cada tradução usa os buracos da própria chave: %s na ordem, ou {1} por posição. O texto que falta quem lista é `scripts/i18n.py`.
+func test_every_catalog_fits_its_own_keys() -> void:
+	var hole := RegEx.create_from_string("%[sd]")
+	var named := RegEx.create_from_string("\\{(\\d)(?:\\|[^|{}]*\\|[^{}]*)?\\}")
+	for choice in Lang.CHOICES:
+		for file in Lang.FILES:
+			var path := Lang.FOLDER % choice[0] + file + ".json"
+			if FileAccess.file_exists(path):
+				assert_true(JSON.parse_string(FileAccess.get_file_as_string(path)) is Dictionary, path + " é JSON válido")
+			var catalog := Lang.read(choice[0], file)
+			for key: String in catalog:
+				var said := String(catalog[key])
+				var holes := hole.search_all(key.replace("%%", "")).size()
+				var ordered := hole.search_all(said.replace("%%", "")).size()
+				var places := named.search_all(said)
+				var fits := said.strip_edges() != "" and (ordered == holes if places.is_empty() else ordered == 0)
+				for place in places:
+					fits = fits and int(place.get_string(1)) >= 1 and int(place.get_string(1)) <= holes
+				if not fits:
+					assert_true(false, "%s/%s: «%s» -> «%s»" % [choice[0], file, key, said])
+	assert_true(Lang.read("en_US", "client").size() > 2500, "o catálogo do cliente está no jogo")

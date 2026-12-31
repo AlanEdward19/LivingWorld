@@ -505,7 +505,7 @@ func _set_links(links: Array) -> void:
 			_links.newline()
 		_links.push_meta(link_refs.size() - 1)
 		_links.push_color(Color(LINK_COLOR))
-		_links.add_text("› " + line)
+		_links.add_text(tr("› " + line))
 		_links.pop()
 		_links.pop()
 

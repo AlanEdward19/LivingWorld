@@ -1,0 +1,40 @@
+# Idiomas (#1373)
+
+O jogo sai em português e em inglês. Escreva o texto em português, como sempre: ele é a chave da tradução (ADR-0093).
+Na primeira abertura o jogo segue o idioma do sistema e pergunta; depois, Opções > Geral > Idioma. A troca vale na hora.
+
+## O que o Godot já traduz sozinho
+`text`, `tooltip_text`, `placeholder_text` e itens de Label, Button, OptionButton, RichTextLabel e Label3D, também com a frase montada
+(`"%s, %d anos" % […]`) e com o texto que veio da API. Não chame nada.
+
+## Onde é preciso `tr()`
+- `draw_string`, `draw_multiline_string`, `get_string_size` e `add_text`: `tr(texto)`.
+- Função estática (não tem `tr`): `algum_no.tr(texto)` ou `TranslationServer.translate(texto)`.
+- Nunca grave nem compare um texto já traduzido.
+
+## Os catálogos
+`lang/en_US/`: `client` (telas), `engine` (servidor), `worlds` (cenários), `words` (palavras soltas), `fixes` (vale por último) e `names`
+(palavra que também é nome de gente e não se traduz dentro de uma frase, como Rosa).
+
+| Na tradução | Vira |
+|---|---|
+| `%s`, `%d` | os buracos, na ordem da chave |
+| `{1}`, `{2}` | o buraco pela posição, para trocar a ordem |
+| `{1\|day\|days}` | a palavra no singular ou no plural, pelo número do buraco 1 |
+| `%%` | o sinal de porcento |
+
+Não misture `%s` com `{1}` na mesma tradução. Chave que termina em espaço ou em `: ` aceita qualquer resto. O artigo `a` vira `an` sozinho,
+`3,5` vira `3.5` e `1.234` vira `1,234`. A frase sem modelo é cortada (` · `, `. `, `: `…) e cada pedaço é traduzido.
+O pacote traz a tradução dele em `texts`, no próprio `pack.json` (`docs/domain/packs.md`).
+
+## Texto novo
+```bash
+python3 scripts/i18n.py                    # confere os catálogos e lista o que falta
+python3 scripts/i18n.py --new novos.json   # grava o que falta, para preencher (null = não é texto de tela)
+python3 scripts/i18n.py --add novos.json   # põe nos catálogos
+```
+O extrator acha frases; palavra solta e minúscula (`"forte"`) ele não sabe se é texto: ponha em `words.json`.
+
+## Conferir no jogo
+Com `--steps` o jogo fica em português, para medidas e fotos não mudarem. `LW_LANG=en_US` troca o idioma da execução, e
+`LW_LANG_MISSES=arquivo` grava, ao sair, cada texto que ficou (todo ou em parte) em português.

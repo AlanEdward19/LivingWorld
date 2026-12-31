@@ -188,7 +188,7 @@ func labels(font: Font, font_size: int) -> Array:
 		var text := Words.short_fact(entry)
 		if text.length() > 34:
 			text = text.left(33).strip_edges() + "…"
-		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var width := font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var left := clampf(x + 5.0, 4.0, maxf(size.x - width - 4.0, 4.0))
 		for row in LABEL_ROWS:
 			if taken[row].all(func(span): return left > span.y + 10.0 or left + width < span.x - 10.0):
@@ -216,7 +216,7 @@ func _draw() -> void:
 		var hot: bool = entry.fact == hover
 		var top: float = 22.0 + entry.row * 19.0
 		draw_line(Vector2(entry.x, top + 3.0), Vector2(entry.x, FACT_Y - 6.0), Color(1, 1, 1, 0.16), 1.0)
-		draw_string(font, Vector2(entry.left, top), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE if hot else Color(1, 1, 1, 0.78))
+		draw_string(font, Vector2(entry.left, top), tr(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE if hot else Color(1, 1, 1, 0.78))
 	for entry in facts:
 		var x := x_of(float(entry.atMs))
 		if x >= SIDE - 1.0 and x <= right + 1.0:
@@ -229,7 +229,7 @@ func _draw() -> void:
 	var now_x := x_of(now_ms)
 	if now_x <= right + 1.0:
 		draw_circle(Vector2(now_x, LINE_Y), 6.0, Color("9fe0a8"))
-		draw_string(font, Vector2(now_x - 34.0, LINE_Y - 11.0), "agora", HORIZONTAL_ALIGNMENT_RIGHT, 66, 13, Color("9fe0a8"))
+		draw_string(font, Vector2(now_x - 34.0, LINE_Y - 11.0), tr("agora"), HORIZONTAL_ALIGNMENT_RIGHT, 66, 13, Color("9fe0a8"))
 	if selected >= 0:
 		var x := x_of(at_ms())
 		draw_line(Vector2(x, 14.0), Vector2(x, LINE_Y + 10.0), Color(Kit.GOLD, 0.9), 2.0, true)
@@ -256,7 +256,7 @@ func _draw_dates(font: Font) -> void:
 		if not dated:
 			text = "" if at >= now_ms else "há " + Words.span(int(now_ms - at), calendar)
 		draw_line(Vector2(x, LINE_Y), Vector2(x, LINE_Y + 9.0), Color(1, 1, 1, 0.35), 1.0)
-		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
+		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), tr(text), HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
 		at += step
 
 

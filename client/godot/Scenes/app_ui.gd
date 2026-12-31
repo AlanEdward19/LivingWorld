@@ -136,7 +136,7 @@ const COMPACT_BELOW := 1500.0 ## #533: abaixo disso (janela 1280) o "◀ Mundo" 
 
 
 static func text_width(control: Control, sample: String, size: int) -> float:
-	return ceilf(control.get_theme_font("font").get_string_size(sample, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
+	return ceilf(control.get_theme_font("font").get_string_size(control.tr(sample), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 4.0
 
 
 ## #533: a barra do topo cabe em qualquer largura: #1190: são no máximo cinco controles (voltar ao mundo, o lugar, pausa, velocidade e o menu).

@@ -696,7 +696,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 		return 0.0
 	var font: Font = label.get_theme_font("font")
 	var size := label.get_theme_font_size("font_size")
-	return ceilf(font.get_string_size(WeatherLook.state_text(weather) + " · …", HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
+	return ceilf(font.get_string_size(label.tr(WeatherLook.state_text(weather) + " · …"), HORIZONTAL_ALIGNMENT_LEFT, -1, size).x) + 2.0
 
 
 func _exit_tree() -> void:

@@ -1654,7 +1654,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 	var n := texts.size()
 	var circle := true
 	for text in texts:
-		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+		if f.get_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
 			circle = false
 	if circle:
 		var radius := wheel_radius(n)
@@ -1670,7 +1670,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 		var heights: Array[float] = []
 		var total := gap * maxf(n - 1, 0)
 		for text in texts:
-			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var lines := mini(2, ceili(f.get_multiline_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
 			var h := maxf(line_h * lines + 8.0, 28.0)
 			heights.append(h)
 			total += h

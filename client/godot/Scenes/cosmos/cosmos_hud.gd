@@ -171,14 +171,14 @@ func _show_way(u: float, top: float) -> void:
 func _write_way(rung: int, place: Dictionary, living: Dictionary) -> void:
 	var text := ""
 	var font := get_theme_default_font()
-	for step in fit_path(view.path(), rung, size.x - 48.0, func(t: String) -> float: return font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
+	for step in fit_path(view.path(), rung, size.x - 48.0, func(t: String) -> float: return font.get_string_size(tr(t), HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
 		var name: String = step[0].replace("[", "[lb]")
 		text += (JOIN if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
 	if text != _path_text:
 		_path_text = text
 		_path.text = text
 	_called = view.place_called(place)
-	_called_wide = font.get_string_size(_called, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
+	_called_wide = font.get_string_size(tr(_called), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 44.0
 	var label := ("Onde estou (%s)" if view.host.has_character() else "Voltar para %s") % _called
 	if here_button.text != label:
 		here_button.text = label
@@ -231,7 +231,7 @@ func _draw_marker() -> void:
 	else:
 		var side := way.orthogonal() * 5.5
 		_arrow.draw_colored_polygon(PackedVector2Array([tip + way * 11.0, tip - way * 8.0 + side, tip - way * 4.0, tip - way * 8.0 - side]), tint)
-	_arrow.draw_string(get_theme_default_font(), Vector2(33.0, 20.0), _marker.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
+	_arrow.draw_string(get_theme_default_font(), Vector2(33.0, 20.0), tr(_marker.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE if hot else tint)
 
 
 func _label(size_px: int, color: Color) -> Label:
@@ -352,7 +352,7 @@ func _collect(u: float) -> void:
 	for w in wanted:
 		if w[4] < 0.2 or labels.size() >= MAX_LABELS:
 			continue
-		var width: float = font.get_string_size(w[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		var width: float = font.get_string_size(tr(w[1]), HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
 		var box := Rect2(w[2] + Vector2(-width * 0.5, minf(w[3], 260.0) + 7.0), Vector2(width, 18.0))
 		if box.end.y > size.y - 8.0:
 			box.position.y = w[2].y - w[3] - 26.0
@@ -390,8 +390,8 @@ func _draw() -> void:
 	for l in labels:
 		var tint := Color(1.0, 0.93, 0.72) if l.strong else Color(0.83, 0.89, 1.0)
 		tint.a = l.alpha * (1.0 if l.strong else 0.86)
-		draw_string_outline(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.0, 0.01, 0.04, 0.8 * tint.a))
-		draw_string(font, l.at, l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
+		draw_string_outline(font, l.at, tr(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0.0, 0.01, 0.04, 0.8 * tint.a))
+		draw_string(font, l.at, tr(l.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, tint)
 	if view.hovered.is_empty():
 		return
 	for group in [view.craft.seen if view.craft != null else {}, view.lights.seen, view.multiverse.seen, view.heavens.seen, view.bodies.on_screen]:

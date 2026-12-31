@@ -1,0 +1,400 @@
+extends Translation
+## #1373: a tradução de UM idioma. O texto em português é a chave; o Godot chama `_get_message` para todo texto de Label, Button,
+## OptionButton, dica e Label3D, já com a frase montada ("Ana, 32 anos"), e aqui ela é casada com os modelos do catálogo ("%s, %d anos").
+## Só apresentação: nada daqui volta ao servidor nem ao mundo. Como escrever o catálogo: docs/idiomas.md.
+
+const MEMO_MAX := 4096 ## frases já resolvidas; cheio, começa de novo
+const DEPTH_MAX := 5
+const SMALL := 24 ## candidatos olhados por frase, dos mais longos para os mais curtos
+const WORK_MAX := 160 ## pedaços olhados por frase: uma frase estranha não prende o quadro
+const LOWER := 4 ## o que pesa uma palavra minúscula sem tradução; a de inicial maiúscula pesa 1 (pode ser nome de gente)
+## Do mais forte ao mais fraco: a frase sem modelo é cortada no primeiro que aparecer, e cada pedaço é traduzido só.
+const CUTS: Array[String] = ["\n", " · ", " › ", " → ", "   ", " | ", " — ", " – ", ". ", "! ", "? ", "; ", ": ", " (", ", ", " + ", " / "]
+const LISTS: Array[String] = ["\n", " · ", " › ", " → ", "   "] ## destes para cá, cada pedaço é uma frase inteira
+const TAIL := ".!?…:,)"
+
+var pairs := {} ## texto em português -> tradução
+var names := {} ## palavras que também são nome de gente: dentro de uma frase ficam como estão
+var decimal_point := true ## 3,5 vira 3.5 e 1.234 vira 1,234
+var misses := {} ## o que ficou em português (só com `watch`)
+var watch := false
+var _models := {} ## palavra -> [[pedaços, tipos, tradução, letras], …]
+var _memo := {}
+var _work := 0
+var _said := {} ## pedaços já vistos nesta frase
+var _word := RegEx.create_from_string("[A-Za-zÀ-ÿ]+(?:_[a-z]+)*")
+var _hole := RegEx.create_from_string("%[sd]")
+var _number := RegEx.create_from_string("^[-−+±×]?\\d[\\d.,]*[%×]?$")
+var _edges := RegEx.create_from_string("^([^A-Za-zÀ-ÿ0-9]*)(.*?)([^A-Za-zÀ-ÿ0-9%]*)$") ## "🎲 Sortear", "◀ Voltar", "«Rua»"
+var _aside := RegEx.create_from_string("^([^()]+) \\((.+)\\)([.:!?]?)$") ## "Correr (segure; dois toques)"
+var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*%?)$") ## "2 vilas", "Didática 22"
+var _bullet := RegEx.create_from_string("^[•›▸◀▶✓✕+] ?(?=\\S)") ## "• Você está com fome"
+var _key := RegEx.create_from_string("^(\\S+) (?:(segurado): )?(.+)$") ## "Tab você", na linha das teclas
+var _tag := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
+var _slot := RegEx.create_from_string("%[sd%]|\\{(\\d)(?:\\|([^|}]*)\\|([^}]*))?\\}")
+var _thousand := RegEx.create_from_string("(?<![\\d.,])\\d{1,3}(?:\\.\\d{3})+(?![\\d.])")
+var _comma := RegEx.create_from_string("(\\d),(\\d)")
+
+
+## Junta um catálogo aos que já estão. `override`: quem chega por último vale (a correção); sem ele, vale o primeiro (os pacotes não trocam
+## o que é do jogo).
+func learn(catalog: Dictionary, override := true) -> void:
+	var fresh := {}
+	for key in catalog:
+		var said = catalog[key]
+		if said is String and said != "" and (override or not pairs.has(key)):
+			pairs[key] = said
+			fresh[key] = said
+	_index(fresh)
+	_memo.clear()
+
+
+func _index(catalog: Dictionary) -> void:
+	for key: String in catalog:
+		var open_end := key.ends_with(" ") or key.ends_with(": ") # "Cometa ": o código cola o resto no fim
+		var open_start := key.begins_with(" ")
+		if not key.contains("%"):
+			if key.strip_edges() == "" or not (open_end or open_start):
+				continue
+		var said: String = catalog[key]
+		var shape := ("%s" if open_start else "") + key + ("%s" if open_end else "")
+		if shape != key:
+			said = ("{0}" if open_start else "") + said + ("{9}" if open_end else "")
+		shape = shape.replace("%%", "\u0001")
+		var pieces := PackedStringArray()
+		var kinds := PackedByteArray()
+		var at := 0
+		for hit in _hole.search_all(shape):
+			pieces.append(shape.substr(at, hit.get_start() - at).replace("\u0001", "%"))
+			kinds.append(1 if hit.get_string() == "%d" else 0)
+			at = hit.get_end()
+		pieces.append(shape.substr(at).replace("\u0001", "%"))
+		var word := ""
+		var letters := 0
+		for i in pieces.size():
+			for hit in _word.search_all(pieces[i]):
+				var size := hit.get_end() - hit.get_start()
+				letters += size
+				# colada num buraco ("casa%s"), a palavra pode vir com outro fim: não serve de índice
+				if (hit.get_start() == 0 and i > 0) or (hit.get_end() == pieces[i].length() and i < pieces.size() - 1):
+					continue
+				if size > word.length():
+					word = hit.get_string()
+		if letters == 0:
+			continue
+		var model := [pieces, kinds, said, letters, 1 if open_start else 0]
+		if _models.has(word):
+			_models[word].append(model)
+		else:
+			_models[word] = [model]
+
+
+func _get_message(src: StringName, _context: StringName) -> StringName:
+	var text := String(src)
+	var known = _memo.get(text)
+	if known != null:
+		return known
+	if _memo.size() >= MEMO_MAX:
+		_memo.clear()
+	var out := src
+	if text.strip_edges() != "":
+		_work = 0
+		_said.clear()
+		var said := _say(text, 0)
+		out = StringName(said[0])
+		if watch and said[1] > 0:
+			misses[text] = said[1]
+	_memo[text] = out
+	return out
+
+
+## [tradução, o quanto ficou em português].
+func _say(text: String, depth: int) -> Array:
+	var id := "%d%s" % [depth, text]
+	if not _said.has(id):
+		_said[id] = _try(text, depth)
+	return _said[id].duplicate()
+
+
+func _try(text: String, depth: int) -> Array:
+	var whole = _exact(text, depth)
+	if whole != null:
+		return [whole, 0]
+	var words := _word.search_all(text)
+	if words.is_empty():
+		return [_figures(text), 0]
+	var best := [_figures(text), _left(words)]
+	_work += 1
+	if depth >= DEPTH_MAX or best[1] == 0 or _work > WORK_MAX:
+		return best
+	var mark := _bullet.search(text)
+	if mark != null:
+		var rest := _say(text.substr(mark.get_end()), depth)
+		return [mark.get_string() + rest[0], rest[1]]
+	var listed := _is_list(text) # uma lista: cada item é uma frase, e "Mapa de %s" não pode engolir o resto
+	if listed:
+		best = _better(best, _by_parts(text, depth))
+	var modeled := false
+	if best[1] > 0:
+		var said := _by_model(text, words, depth)
+		modeled = not said.is_empty() and said[1] < LOWER # só sobrou nome de gente ou de lugar: não vale procurar mais
+		best = _better(best, said, not listed)
+	if best[1] > 0 and not modeled and text[0] != text[0].to_lower() and not names.has(words[0].get_string()): # "Casa de Ana" onde a chave é "casa de %s"
+		var low := text[0].to_lower() + text.substr(1)
+		var said := _by_model(low, _word.search_all(low), depth)
+		if not said.is_empty():
+			best = _better(best, [_capital(said[0]), said[1]])
+	if best[1] > 0 and not listed and not modeled:
+		best = _better(best, _by_parts(text, depth))
+	return best
+
+
+static func _is_list(text: String) -> bool:
+	for cut in LISTS:
+		if text.contains(cut):
+			return true
+	return false
+
+
+## O que deixou menos em português; no empate fica o de antes, a não ser que `tie`.
+static func _better(best: Array, tried: Array, tie := false) -> Array:
+	return tried if not tried.is_empty() and (tried[1] < best[1] or (tie and tried[1] == best[1])) else best
+
+
+## A frase inteira no catálogo, tal e qual, com outra inicial, toda em maiúsculas ou com outra pontuação no fim.
+func _exact(text: String, depth: int) -> Variant:
+	var bare := text.strip_edges()
+	if bare == "" or (depth > 0 and names.has(bare)):
+		return text if bare == "" else null
+	var said = pairs.get(bare)
+	if said == null:
+		said = pairs.get(text)
+		if said != null:
+			return said
+		said = _other_case(bare)
+	if said == null and TAIL.contains(bare[-1]):
+		var stem := bare.left(-1)
+		said = pairs.get(stem)
+		if said == null:
+			said = _other_case(stem)
+		if said != null:
+			said += bare[-1]
+	if said == null:
+		return null
+	if bare.length() == text.length():
+		return said
+	var lead := text.length() - text.lstrip(" \n\t").length()
+	return text.left(lead) + String(said) + text.substr(lead + bare.length())
+
+
+func _other_case(text: String) -> Variant:
+	if text.is_empty():
+		return null
+	var first := text[0]
+	var low := first.to_lower()
+	if first != low:
+		var said = pairs.get(low + text.substr(1))
+		if said != null:
+			return _capital(said)
+		if text.length() > 1 and text == text.to_upper():
+			var calm := text.to_lower()
+			said = pairs.get(calm)
+			if said == null:
+				said = pairs.get(calm[0].to_upper() + calm.substr(1))
+			return null if said == null else String(said).to_upper()
+	elif first != first.to_upper():
+		var said = pairs.get(first.to_upper() + text.substr(1))
+		if said != null and not String(said).begins_with("I ") and not String(said).begins_with("I'"):
+			return said[0].to_lower() + String(said).substr(1)
+	return null
+
+
+static func _capital(text: String) -> String:
+	return text if text.is_empty() else text[0].to_upper() + text.substr(1)
+
+
+func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
+	var found := []
+	var seen := {}
+	for hit in words:
+		var word := hit.get_string()
+		if seen.has(word):
+			continue
+		seen[word] = true
+		if _models.has(word):
+			for model in _models[word]:
+				var caught := _fit(text, model)
+				if caught.size() > 0:
+					found.append([model, caught])
+	for model in _models.get("", []):
+		var caught := _fit(text, model)
+		if caught.size() > 0:
+			found.append([model, caught])
+	if found.is_empty():
+		return []
+	found.sort_custom(func(a, b): return a[0][3] > b[0][3])
+	var best := []
+	for i in mini(found.size(), SMALL):
+		var said := _fill(found[i][0], found[i][1], depth)
+		if best.is_empty() or said[1] < best[1]:
+			best = said
+			if best[1] < LOWER: # só sobrou nome de gente ou de lugar
+				break
+	if text[0] != text[0].to_lower():
+		best[0] = _capital(best[0])
+	return best
+
+
+## O que caiu em cada buraco do modelo, ou vazio se a frase não é dele.
+func _fit(text: String, model: Array) -> PackedStringArray:
+	var pieces: PackedStringArray = model[0]
+	var none := PackedStringArray()
+	var last := pieces.size() - 1
+	if last == 0 or not text.begins_with(pieces[0]) or not text.ends_with(pieces[last]):
+		return none
+	var end := text.length() - pieces[last].length()
+	var at := pieces[0].length()
+	var caught := PackedStringArray()
+	for i in range(1, last + 1):
+		var next := end
+		if i < last:
+			next = text.find(pieces[i], at) if pieces[i] != "" else at
+		if next < at or next > end:
+			return none
+		var piece := text.substr(at, next - at)
+		if model[1][i - 1] == 1 and _number.search(piece) == null:
+			return none
+		caught.append(piece)
+		at = next + pieces[i].length()
+	return caught
+
+
+func _fill(model: Array, caught: PackedStringArray, depth: int) -> Array:
+	var said: String = model[2]
+	var shift: int = 1 - int(model[4]) # {0} é o que veio antes de uma chave que começa com espaço
+	var out := ""
+	var at := 0
+	var turn := 0
+	var left := 0
+	var done := {}
+	for hit in _slot.search_all(said):
+		out += said.substr(at, hit.get_start() - at)
+		at = hit.get_end()
+		var mark := hit.get_string()
+		if mark == "%%":
+			out += "%"
+			continue
+		var i := turn
+		if mark[0] == "{":
+			var asked := int(hit.get_string(1))
+			i = caught.size() - 1 if asked == 9 else asked - shift
+		else:
+			turn += 1
+			if model[4] == 1:
+				i += 1
+		if i < 0 or i >= caught.size():
+			continue
+		if hit.get_start(2) >= 0:
+			var many := caught[i].strip_edges().trim_prefix("-").trim_prefix("+")
+			out += hit.get_string(2) if many in ["1", "um", "uma"] else hit.get_string(3)
+			continue
+		if not done.has(i):
+			done[i] = _say(caught[i], depth + 1)
+			left += done[i][1]
+		var piece: String = done[i][0]
+		if piece != "" and "aeio".contains(piece[0].to_lower()) and (out.ends_with(" a ") or out == "A " or out == "a "):
+			out = out.left(-1) + "n "
+		out += piece
+	return [out + said.substr(at), left]
+
+
+func _by_parts(text: String, depth: int) -> Array:
+	var colon := text.find(": ")
+	if colon > 0: # "Nome do pacote: a descrição inteira, com pontos"
+		var rest = _exact(text.substr(colon + 2), depth + 1)
+		if rest != null:
+			var head := _say(text.left(colon), depth + 1)
+			return [head[0] + ": " + rest, head[1]]
+	if text.contains("["):
+		var tags := _tag.search_all(text)
+		if not tags.is_empty():
+			var out := ""
+			var left := 0
+			var at := 0
+			for hit in tags:
+				var said := _say(text.substr(at, hit.get_start() - at), depth + 1) if hit.get_start() > at else ["", 0]
+				out += said[0] + hit.get_string()
+				left += said[1]
+				at = hit.get_end()
+			var rest := _say(text.substr(at), depth + 1) if at < text.length() else ["", 0]
+			return [out + rest[0], left + rest[1]]
+	var best := []
+	var single := not _is_list(text)
+	var edges := _edges.search(text) if single else null
+	if edges != null and (edges.get_string(1) != "" or not TAIL.contains(edges.get_string(3))):
+		var core := _say(edges.get_string(2), depth + 1)
+		best = [edges.get_string(1) + core[0] + edges.get_string(3), core[1]]
+	var aside := _aside.search(text) if single else null
+	if aside != null:
+		var before := _say(aside.get_string(1), depth + 1)
+		var inside := _say(aside.get_string(2), depth + 1)
+		best = _better(["", 1 << 30] if best.is_empty() else best, ["%s (%s)%s" % [before[0], inside[0], aside.get_string(3)], before[1] + inside[1]])
+	var counted := _counted.search(text) if single else null
+	if counted != null:
+		var ahead := counted.get_string(1) != ""
+		var noun := _say(counted.get_string(2 if ahead else 3), depth + 1)
+		best = _better(["", 1 << 30] if best.is_empty() else best, ["%s %s" % ([_figures(counted.get_string(1)), noun[0]] if ahead else [noun[0], _figures(counted.get_string(4))]), noun[1]])
+	if not best.is_empty() and best[1] == 0:
+		return best
+	for cut in CUTS:
+		if not text.contains(cut):
+			continue
+		var parts := text.split(cut)
+		var out := PackedStringArray()
+		var left := 0
+		var stop := cut[0] if ".!?".contains(cut[0]) else "" # o ponto final é da frase, e a chave o tem
+		for i in parts.size():
+			var part := parts[i]
+			if part == "":
+				out.append("")
+				continue
+			var ends := stop if i < parts.size() - 1 else ""
+			if depth == 0:
+				_work = 0
+			var said := _say(part + ends, depth + 1)
+			if cut == "   " and said[1] > 0:
+				var pair := _key.search(part)
+				if pair != null:
+					var key := _say(pair.get_string(1), depth + 1)
+					var does := _say(pair.get_string(3), depth + 1)
+					said = _better(said, ["%s %s%s" % [key[0], "(%s) " % _say(pair.get_string(2), depth + 1)[0] if pair.get_string(2) != "" else "", does[0]], key[1] + does[1]])
+			left += said[1]
+			out.append(String(said[0]).trim_suffix(ends) if ends != "" else String(said[0]))
+		if best.is_empty() or left < best[1]:
+			best = [cut.join(out), left]
+		if left == 0 or cut == "\n":
+			break
+	return best
+
+
+func _left(words: Array[RegExMatch]) -> int:
+	var left := 0
+	for hit in words:
+		if hit.subject[hit.get_start() - 1] == "{" and hit.get_start() > 0: # {interact}: a tecla ainda entra aqui
+			continue
+		var word := hit.get_string()
+		if (word.length() > 1 or word in ["e", "o", "a", "à", "é"]) and not names.has(word):
+			left += LOWER if word[0] == word[0].to_lower() else 1
+	return left
+
+
+func _figures(text: String) -> String:
+	if not decimal_point:
+		return text
+	var out := text
+	if out.contains("."):
+		for hit in _thousand.search_all(out):
+			out = out.replace(hit.get_string(), hit.get_string().replace(".", "\u0002"))
+	if out.contains(","):
+		out = _comma.sub(out, "$1.$2", true)
+	return out.replace("\u0002", ",")

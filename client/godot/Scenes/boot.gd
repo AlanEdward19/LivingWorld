@@ -16,6 +16,8 @@ const UserDir := preload("res://Contract/user_dir.gd")
 const StepArgs := preload("res://Scenes/dev/step_args.gd")
 const WarmReader := preload("res://Scenes/menu/warm_reader.gd")
 
+const Lang := preload("res://lang/lang.gd")
+
 const APP := "res://Scenes/app.gd"
 const TITLE_FRAMES := 2 ## quadros até o título estar desenhado
 const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
@@ -51,6 +53,7 @@ func _ready() -> void:
 	add_child(UiSounds.new()) # sons de interface do menu e da pausa (gerados por código; volume das Opções)
 	settings = GameSettings.load_from()
 	var steps := StepArgs.parse(OS.get_cmdline_user_args())
+	Lang.start(settings, not steps.is_empty()) # #1373
 	if not steps.is_empty():
 		print("user-dir: ", UserDir.dir()) # #587: onde esta execução guarda as preferências (nunca a pasta do jogador)
 	if not steps.is_empty() and String(steps[0]) == "menu":
@@ -63,6 +66,7 @@ func _ready() -> void:
 	settings.apply(get_tree())
 	prefs_applied = true
 	_show_menu()
+	preload("res://lang/pick.gd").first(self, settings) # #1373: na primeira abertura, por cima do título
 
 
 func _show_menu() -> void:
@@ -159,6 +163,7 @@ func _play() -> void:
 
 
 func _open_app(entry: Dictionary) -> void:
+	Lang.fetch_packs(ApiClient.new(_transport)) # #1373: os textos que os pacotes trazem
 	app = _app_script().new()
 	app.settings = settings
 	for key in entry:
@@ -174,6 +179,7 @@ func _open_app(entry: Dictionary) -> void:
 ## #587: a pasta descartável de uma execução `--steps` não sobra no temporário.
 func _exit_tree() -> void:
 	WarmReader.finish()
+	Lang.dump_misses()
 	UserDir.discard()
 
 

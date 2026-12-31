@@ -49,7 +49,8 @@ var full_card := false ## #1189: a ficha do corpo inteira o tempo todo (F2); sem
 var lessons := {} ## #1189: quantas vezes cada tecla da faixa de dicas foi usada (key_lessons.gd)
 var fullscreen := false
 var vsync := true
-var language := "pt_BR" ## só português por enquanto
+var language := "pt_BR" ## #1373: um dos `Lang.CHOICES`
+var language_chosen := false ## #1373: o jogador já escolheu; sem isso vale o idioma do sistema e o jogo pergunta uma vez
 var tips_done := false ## as dicas dos primeiros passos já foram vistas (ou puladas)
 var has_played := false ## já entrou em algum mundo: o Continuar faz sentido
 var played_worlds: PackedStringArray = [] ## #225: os mundos (worldId) em que o jogador já entrou; o mundo inicial da API só vira Continuar se estiver aqui
@@ -105,6 +106,7 @@ static func load_from(p_path: String = ""):
 	settings.fullscreen = bool(file.get_value("view", "fullscreen", false))
 	settings.vsync = bool(file.get_value("view", "vsync", true))
 	settings.language = String(file.get_value("general", "language", "pt_BR"))
+	settings.language_chosen = bool(file.get_value("general", "language_chosen", false))
 	settings.tips_done = bool(file.get_value("progress", "tips_done", false))
 	settings.has_played = bool(file.get_value("progress", "has_played", false))
 	settings.played_worlds = PackedStringArray(file.get_value("progress", "played_worlds", PackedStringArray()))
@@ -155,6 +157,7 @@ func save() -> void:
 	file.set_value("view", "full_card", full_card)
 	file.set_value("progress", "lessons", lessons)
 	file.set_value("general", "language", language)
+	file.set_value("general", "language_chosen", language_chosen)
 	file.set_value("progress", "tips_done", tips_done)
 	file.set_value("progress", "has_played", has_played)
 	file.set_value("progress", "played_worlds", played_worlds)

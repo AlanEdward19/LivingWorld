@@ -530,7 +530,7 @@ func _foot_extra(width: float) -> float:
 	if width != _extra_for:
 		_extra_for = width
 		var font := get_theme_default_font()
-		_extra = font.get_multiline_string_size(_measured, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
+		_extra = font.get_multiline_string_size(tr(_measured), HORIZONTAL_ALIGNMENT_LEFT, width, 12).y - font.get_height(12)
 	return _extra
 
 
@@ -539,7 +539,7 @@ func _keys_width() -> float:
 	var keys := _keys()
 	if keys != _measured:
 		_measured = keys
-		_measured_width = get_theme_default_font().get_string_size(keys, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_measured_width = get_theme_default_font().get_string_size(tr(keys), HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_extra_for = -1.0
 	return _measured_width
 
@@ -552,7 +552,7 @@ var _extra := 0.0
 
 ## O aviso do preço faz o painel crescer para cima, com o texto quebrado em linhas: nada dele se corta.
 func _warning_height(width: float) -> float:
-	return 0.0 if warning == "" else get_theme_default_font().get_multiline_string_size(warning, HORIZONTAL_ALIGNMENT_LEFT, width, 12).y + GAP
+	return 0.0 if warning == "" else get_theme_default_font().get_multiline_string_size(tr(warning), HORIZONTAL_ALIGNMENT_LEFT, width, 12).y + GAP
 
 
 var bottom_right := Vector2.ZERO: ## onde o painel acaba (a moldura diz)
@@ -575,7 +575,7 @@ func _draw() -> void:
 	var top := _warning_height(rect.size.x - PAD * 2.0)
 	if warning != "":
 		var font := get_theme_default_font()
-		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), warning, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
+		draw_multiline_string(font, rect.position + Vector2(PAD, PAD + font.get_ascent(12)), tr(warning), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, WARN)
 	var center := Vector2(rect.end.x - PAD - RING, rect.position.y + PAD + RING + top)
 	if _has_ring():
 		_draw_ring(center)
@@ -590,8 +590,8 @@ func _draw() -> void:
 	var foot := _foot()
 	var foot_at := Vector2(rect.position.x + PAD, rect.end.y - 8.0 - foot_extra)
 	var foot_ink := INK if hint != "" and _hint_left > 0.0 else DIM
-	draw_multiline_string_outline(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, 4, Color(0, 0, 0, 0.7))
-	draw_multiline_string(get_theme_default_font(), foot_at, foot, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, foot_ink)
+	draw_multiline_string_outline(get_theme_default_font(), foot_at, tr(foot), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, 4, Color(0, 0, 0, 0.7))
+	draw_multiline_string(get_theme_default_font(), foot_at, tr(foot), HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - PAD * 2.0, 12, -1, foot_ink)
 	if wheel_open:
 		_draw_wheel(size / 2.0)
 
@@ -726,7 +726,7 @@ func _draw_wheel(center: Vector2) -> void:
 		var at := center + Vector2.from_angle(mid) * (WHEEL_HOLE + outer) * 0.52
 		var title: String = item.name if known else "???"
 		var room := _room(at + Vector2(0, 26) - center, step)
-		var lines := split_name(title, get_theme_default_font(), 13, room)
+		var lines := split_name(tr(title), get_theme_default_font(), 13, room)
 		at.y -= 7.0 * (lines.size() - 1)
 		if form.is_empty():
 			Icons.draw(self, power.kind, at - Vector2(0, 12), 15.0, power.colors, 1.0 if open else 0.4)
@@ -817,19 +817,19 @@ static func _outline(color: Color, width: int) -> StyleBoxFlat:
 
 func _text(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
-	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, Color(0, 0, 0, 0.7))
-	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
+	draw_string_outline(font, at, tr(text), HORIZONTAL_ALIGNMENT_LEFT, width, font_size, 4, Color(0, 0, 0, 0.7))
+	draw_string(font, at, tr(text), HORIZONTAL_ALIGNMENT_LEFT, width, font_size, color)
 
 
 func _centered(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
-	while font_size > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+	while font_size > 9 and font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 		font_size -= 1
 	var from := at - Vector2(width / 2.0, 0)
-	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75))
-	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+	draw_string_outline(font, from, tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75))
+	draw_string(font, from, tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
 
 
 func _paragraph(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	if text != "":
-		draw_multiline_string(get_theme_default_font(), at - Vector2(width / 2.0, 0), text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, color)
+		draw_multiline_string(get_theme_default_font(), at - Vector2(width / 2.0, 0), tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, color)

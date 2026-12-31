@@ -298,6 +298,8 @@ public class ApiContractTests
             shape![0]!["requires"] = new JsonArray("string");
             shape[0]!["replaces"] = new JsonArray("string");
             Optional(shape[0]!, "error", "string");
+            shape[0]!.AsObject().Remove("texts");
+            Optional(shape[0]!, "texts", "object"); // #1373: idioma → texto em português → tradução; opcional: servidor anterior não o traz
         }
         if (name == "extraordinary-primitives")
         {
