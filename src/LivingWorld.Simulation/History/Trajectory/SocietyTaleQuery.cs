@@ -1,3 +1,5 @@
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Queries;
@@ -33,4 +35,19 @@ public static class SocietyTaleQuery
 
         return Result<IReadOnlyList<SocietyTale>>.Ok(tales.OrderBy(t => t.ToldTick).ThenBy(t => t.ReportId).ToList());
     }
+
+    /// <summary>#987: de cada crime que <paramref name="city"/> conta com a pessoa certa, a cidade de quem o fez, se é outra. Só a cidade: o nome não sai daqui.</summary>
+    internal static IEnumerable<CityId> CrimesFromElsewhere(WorldState world, City city)
+    {
+        foreach (var slot in city.CanonSlots)
+            if (world.FindFact(slot.OriginFactId) is { } fact && CulpritOf(fact) is { } who && world.FindNpc(who) is { } culprit && culprit.City != city.Id
+                && HistoryBeliefQuery.BeliefOf(world, city.Id, fact.Id).IsSuccess && FactPeople.AreRight(fact, world)) yield return culprit.City;
+    }
+
+    private static NpcId? CulpritOf(Fact fact) => fact.Kind switch
+    {
+        WorldEventKind.Assault or WorldEventKind.SexualAssault or WorldEventKind.TheftCommitted when fact.Participants.Count > 0 => fact.Participants[0],
+        WorldEventKind.Kidnapped when fact.Participants.Count > 1 => fact.Participants[1], // a vítima vem primeiro
+        _ => null,
+    };
 }

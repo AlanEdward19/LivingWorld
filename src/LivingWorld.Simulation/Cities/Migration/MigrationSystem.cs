@@ -108,6 +108,7 @@ public sealed class MigrationSystem : ISimulationSystem
         var fears = flight is null ? null : activeCities.ToDictionary(c => c.Id, c => Health.DiseaseEvolution.CityFear(world, c.Id));
         double Calm(CityId id) => fears is null ? 1 : 1 / (1 + flight!.FlightPerFear * fears.GetValueOrDefault(id));
 
+        var tales = LivingWorld.Simulation.History.Towns.TownTales.Of(world); // #987: o que se conta de cada cidade
         SafetyCache? safetyCache = null;
         var grownBounds = new Dictionary<CityId, (long Population, CityBounds Bounds)>();
         foreach (var household in world.Households.OrderBy(h => h.Id.Value).ToList())
@@ -131,7 +132,7 @@ public sealed class MigrationSystem : ISimulationSystem
 
             City? bestCity = null;
             var safety = safetyCache ??= new SafetyCache();
-            double bestScore = roofElsewhere ? double.NegativeInfinity : Calm(currentCity) * ScoreOf(world, rules, household, currentCity, safety, outlook);
+            double bestScore = roofElsewhere ? double.NegativeInfinity : Calm(currentCity) * (tales?.Pull(household, currentCity, currentCity) ?? 1) * ScoreOf(world, rules, household, currentCity, safety, outlook);
 
             // #1197: na carestia, a casa sem comida não troca a cidade da panela por uma com menos comida (nem por emprego: não haveria o que comprar)
             // #141: e quem tem trabalho não o larga por uma cidade que também passa falta. Antes ia por uma fração de ração a mais, que era a despensa
@@ -143,7 +144,7 @@ public sealed class MigrationSystem : ISimulationSystem
             {
                 if (candidate.Id == currentCity || (roofElsewhere && !HasRoof(candidate.Id, household))) continue;
                 if (leastFood > 0 && outlook.FoodLevel(candidate.Id, household) < leastFood) continue;
-                double score = Calm(candidate.Id) * ScoreOf(world, rules, household, candidate.Id, safety, outlook);
+                double score = Calm(candidate.Id) * (tales?.Pull(household, currentCity, candidate.Id) ?? 1) * ScoreOf(world, rules, household, candidate.Id, safety, outlook);
                 // Hysteresis: a candidate must beat bestScore by more than HysteresisMargin
                 // (relative) to be worth relocating for -- see HysteresisMargin doc above. When
                 // bestScore is double.NegativeInfinity (roof-elsewhere case above), the margin stays
