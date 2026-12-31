@@ -307,6 +307,8 @@ func edit(new_draft: String) -> void:
 
 
 func load_periods() -> void:
+	if period_ids.is_empty():
+		period_info.text = "Procurando os lugares…" # a primeira leitura do servidor leva alguns segundos
 	var response: Dictionary = await api.periods()
 	period_ids.clear()
 	periods.clear()
