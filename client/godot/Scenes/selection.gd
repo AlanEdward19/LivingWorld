@@ -190,7 +190,7 @@ func describe(hit: Dictionary) -> String:
 				text += "\npertence a %s" % app.registry.person_name(int(state.owner_id)) # #593: sem supor o gênero de quem é dono
 			if not state.get("residents", []).is_empty():
 				text += " · %d morador(es)" % state.residents.size()
-			return text + _price_lines(building) + _lot_hint(building) + "\nclique: ficha · duplo clique: entrar · Tab: o de trás"
+			return text + _price_lines(building) + _lot_hint(building) + "\nclique: ficha · duplo clique: entrar · de novo no mesmo ponto: o de trás"
 		Registry.CITY:
 			var city = store.cities.get(String(id))
 			if city != null:
@@ -415,11 +415,38 @@ func keep_name_clear() -> void:
 
 
 ## Clique simples abre a ficha; duplo clique entra (prédio ou cidade).
+const SAME_SPOT := 6.0 ## px: até aqui é o mesmo ponto
+const AGAIN_MS := 500 ## antes disto o segundo clique ainda pode ser o duplo
+var _picked_at := Vector2.INF
+var _picked_ms := 0
+
+
+## #1308: o clique repetido no mesmo ponto pega o prédio de trás do que já está na ficha.
+func _behind(at: Vector2, double_click: bool) -> void:
+	var now := Time.get_ticks_msec()
+	if not double_click and at.distance_to(_picked_at) <= SAME_SPOT and now - _picked_ms > AGAIN_MS and app.inspector.is_open():
+		app.reading.cycle(at, 1)
+	_picked_at = at
+	_picked_ms = now
+
+
+var _centered := {} ## o que o A do controle escolheu por último
+
+
+## #1308: no controle, o ponto do meio da tela; de novo no mesmo alvo, entra.
+func pick_center() -> void:
+	var at: Vector2 = app.aim_point()
+	var hit: Dictionary = hit_at(at)
+	var again: bool = not hit.is_empty() and hit.get("kind") == _centered.get("kind") and str(hit.get("id")) == str(_centered.get("id")) and app.inspector.is_open()
+	_centered = hit
+	pick(at, again)
+
+
 func pick(screen_position: Vector2, double_click: bool) -> void:
+	_behind(screen_position, double_click)
 	var hit: Dictionary = hit_at(screen_position)
 	if hit.is_empty():
-		if not Input.is_key_pressed(KEY_SHIFT): # Shift+arrastar gira a câmera: não é um clique no chão
-			app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
+		app.inspector.close() # #1190: clicar no chão vazio fecha a ficha
 		return
 	match String(hit.kind):
 		"cave":

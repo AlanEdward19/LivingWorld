@@ -66,8 +66,8 @@ Campo **opcional** (omitido sem briga, sem custo no delta): `retaliate`, `flee`,
 `ReactionUntilMs` não passou (`ObservableProjector.CombatOf`, só leitura, sem RNG). Mudar a reação muda o observável.
 
 ## Cliente Godot (`client/godot`)
-- **Comandos**: `player_dodge`/`player_block` (ws, como `walk`). O golpe é **R** (ou Shift+clique com o corpo parado; #267: o clique agora vai até/interage); botão direito ou **F** bloqueia (segure: renova
-  a guarda quando o motor deixa); **Ctrl/Alt** ou duplo toque numa direção esquiva. Q, E, I/Tab, C, J seguem livres.
+- **Comandos**: `player_dodge`/`player_block` (ws, como `walk`). O botão direito segura a guarda (renova
+  quando o motor deixa) e o clique com ela erguida golpeia; na briga, basta clicar em quem está nela (#1361); **Ctrl** com direção esquiva (#1308).
 - **Estado**: `Scenes/combat_view.gd` guarda só o que o motor disse (recarga, guarda, alcance, último golpe recebido, sem repetir).
 - **Corpo** (`npc_actor.gd`): golpe em três tempos (antecipação, impacto, recuo); ferida, esquiva, bloqueio e recuo são poses
   distintas; guarda visível enquanto `guard`. Pela projeção: fugir = correr, revidar = golpe, pedir ajuda = gesto de chamar.

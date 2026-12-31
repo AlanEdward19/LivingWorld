@@ -3,6 +3,7 @@ extends RefCounted
 ## "Mais". Só o que vale agora: sem emprego não há vendas, sem tecnologia não há a janela dela, o morador anônimo só pode ser conhecido.
 
 const Registry := preload("res://Store/entity_registry.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const FOLLOWABLE := [Registry.PERSON, Registry.HOUSEHOLD, Registry.CITY]
 const LINE := {"line": true}
 
@@ -41,7 +42,7 @@ static func more(sheet) -> Array:
 			links.append({"id": "link%d" % i, "text": sheet.link_texts[i], "run": func(): sheet.open_link(i)})
 		out.append({"text": "Ver a ficha de", "items": links})
 	if not sheet.history.is_empty():
-		out.append({"id": "back", "text": "Voltar para %s" % sheet.registry.title_of(sheet.history.back()), "key": KEY_BACKSPACE, "run": func(): sheet.back()})
+		out.append({"id": "back", "text": "Voltar para %s" % sheet.registry.title_of(sheet.history.back()), "key": PlayPrefs.code("watch_back"), "run": func(): sheet.back()})
 	out.append({"id": "close", "text": "Fechar a ficha (Esc)", "run": func(): sheet.close()})
 	return out
 
@@ -52,7 +53,7 @@ static func _follow(sheet) -> Dictionary:
 	if sheet.is_followed.call(sheet.current):
 		entry = {"id": "unfollow", "text": "Parar de seguir", "run": func(): sheet.unfollow_requested.emit()}
 	if person:
-		entry["key"] = KEY_F
+		entry["key"] = PlayPrefs.code("watch_follow")
 	return entry
 
 
@@ -64,9 +65,9 @@ static func _person(sheet, panel) -> Array:
 		return [{"id": "materialize", "text": "Ver em detalhe", "run": func(): panel.materialize()}]
 	var alone := "Você está só assistindo" if sheet.watching_only.call() else ""
 	var out: Array = [
-		{"id": "incarnate", "text": "Jogar com esta pessoa", "key": KEY_I, "off": alone, "run": func(): panel.incarnate_requested.emit(id)},
-		{"id": "talk", "text": "Conversar", "key": KEY_T, "run": func(): panel.conversation_requested.emit(id)},
-		{"id": "brain", "text": "O que pensa", "key": KEY_B, "run": func(): panel.brain_requested.emit(id)},
+		{"id": "incarnate", "text": "Jogar com esta pessoa", "key": PlayPrefs.code("watch_play"), "off": alone, "run": func(): panel.incarnate_requested.emit(id)},
+		{"id": "talk", "text": "Conversar", "key": PlayPrefs.code("watch_talk"), "run": func(): panel.conversation_requested.emit(id)},
+		{"id": "brain", "text": "O que pensa", "key": PlayPrefs.code("watch_brain"), "run": func(): panel.brain_requested.emit(id)},
 		{"id": "biography", "text": "Biografia", "run": func(): panel.biography_requested.emit(id)}]
 	for pair in [["give_power", "Dar poder…", false], ["take_power", "Tirar poder…", true]]: # #1368
 		out.append({"id": pair[0], "text": pair[1], "run": func(): sheet.powers_requested.emit(id, sheet.registry.title_of(sheet.current), pair[2])})

@@ -73,6 +73,8 @@ func _init() -> void:
 			finished[0] = true
 			await _clear("%s::%s" % [name, method.name])
 			instance.after()
+			load("res://Scenes/play_prefs.gd").reset() # #1308: teclas trocadas e "o último foi o controle" são estáticos
+			load("res://Scenes/pad_menus.gd").set_on(false)
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():

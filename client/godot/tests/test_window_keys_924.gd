@@ -153,7 +153,7 @@ func _key(code: int, down: bool) -> void:
 func _windows() -> Dictionary:
 	var frame = _app.player_frame
 	return {"pausa": _app.pause_menu, "ajuda": _app.first_steps.help, "conversa": _app.conversation, "criador": _app.creator, "loja": _app.buy_mode,
-		"mochila": frame.inventory, "metas": frame.goals, "roda de ações": frame.menu_panel, "guia": frame.guide, "volta": frame.return_panel}
+		"pessoa": frame.person, "aviso das teclas": _app.keys_notice, "roda de ações": frame.menu_panel, "guia": frame.guide, "volta": frame.return_panel}
 
 
 func test_a_held_walk_key_stops_the_body_while_any_window_is_open_and_resumes_without_a_jerk() -> void:
