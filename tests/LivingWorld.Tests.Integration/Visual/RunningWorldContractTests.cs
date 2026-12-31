@@ -16,23 +16,18 @@ public class RunningWorldContractTests
     [Fact]
     public void Every_snapshot_and_delta_of_a_running_world_matches_the_recorded_shapes()
     {
-        var samples = RunningWorldSamples.Collect(RunningWorldSamples.RecordedTicks + 60);
-        var checks = new (string File, IReadOnlyList<JsonNode> Items)[]
+        string[] files = ["shape.world-subscribe.json", "shape.city-subscribe.json", "shape.visual-delta.json"]; // na ordem de Kind
+        var shapes = files.Select(Recorded).ToArray();
+        var seen = new int[files.Length];
+        var divergences = new List<string>();
+        RunningWorldSamples.Collect(RunningWorldSamples.RecordedTicks + 60, (kind, sample) =>
         {
-            ("shape.world-subscribe.json", samples.WorldSnapshots),
-            ("shape.city-subscribe.json", samples.CitySnapshots),
-            ("shape.visual-delta.json", samples.Deltas),
-        };
+            int k = (int)kind;
+            divergences.AddRange(ContractShapes.Divergences(sample, shapes[k], $"{files[k]}#{seen[k]++}"));
+        });
 
-        var divergences = checks
-            .SelectMany(check =>
-            {
-                var shape = Recorded(check.File);
-                return check.Items.SelectMany((item, i) => ContractShapes.Divergences(item, shape, $"{check.File}#{i}"));
-            })
-            .ToList();
-
-        Assert.True(samples.Deltas.Count >= 2 * RunningWorldSamples.RecordedTicks, $"poucos deltas: {samples.Deltas.Count}");
+        int deltas = seen[(int)RunningWorldSamples.Kind.Delta];
+        Assert.True(deltas >= 2 * RunningWorldSamples.RecordedTicks, $"poucos deltas: {deltas}");
         Assert.True(divergences.Count == 0, $"{divergences.Count} divergências:\n{string.Join('\n', divergences.Distinct().Take(40))}");
     }
 }

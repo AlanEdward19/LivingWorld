@@ -1,6 +1,7 @@
 extends RefCounted
 ## #692 `ground`: a marca no chão: poeira ao abrir, rachaduras em brasa que esfriam e o queimado que some aos poucos.
 
+const Grid := preload("res://Scenes/grid.gd")
 const STAGE := "impact"
 const SOCKET := ""
 const HITS_AT_START := true
@@ -22,7 +23,7 @@ static func step(fx, _dt: float) -> void:
 	var on: float = smoothstep(0.0, 0.05, fx.age) * (1.0 - smoothstep(0.55, 1.0, fx.progress())) * (1.0 - smoothstep(0.0, fx.FADE_OUT, maxf(fx.leaving, 0.0)))
 	fx.put(0, at + Vector3(0, 0.02, 0))
 	if not fx.parts.is_empty():
-		fx.parts[0].basis = Basis(Vector3.UP, fx.seed_value * TAU)
+		fx.parts[0].basis = Grid.laid(Basis(Vector3.UP, fx.seed_value * TAU), at) # #1128: deitada na encosta
 	fx.p0(0, Vector4(0.0, 1.25 * s * (0.75 + 0.25 * smoothstep(0.0, 0.12, fx.age)), hot, 0.0))
 	fx.clock(0, fx.progress(), on)
 	var dust: float = clampf(fx.age / 1.1, 0.0, 1.0)

@@ -39,6 +39,16 @@ var _paused := true
 var _synced_at := 0.0
 var _error := 0.0 ## #241: com o tempo acelerado, o erro entre o céu e o motor se dilui em vez de saltar (sol sem trancos)
 var _synced_once := false
+## #1466: o tempo corrido. Acima de meio dia por segundo o dia e a noite se alternariam na tela inteira (clarão a mais de 3 por segundo é risco
+## para quem tem epilepsia fotossensível): a luz para numa hora clara e suave, e quem conta o tempo é a data. Volta abaixo de `LAPSE_BACK`, para
+## a velocidade medida que oscila em volta do limite não ligar e desligar.
+var steady := false
+var _returning := false ## saindo do tempo corrido: a luz anda até a hora do relógio em vez de saltar
+const LAPSE_DAYS := 0.5 ## dias de mundo por segundo
+const LAPSE_BACK := 0.35 ## o pulo comum (8 h/s, um terço de dia) fica abaixo: segue com o dia e a noite
+const LAPSE_HOUR := 10.0
+const LAPSE_EASE := 6.0 ## horas de luz por segundo até a hora fixa
+var _stopped_at := 0.0 ## o tique em que o tempo começou a correr
 const SMOOTH_RATE := 2.0 ## horas de mundo por segundo a partir das quais a leitura do motor corrige aos poucos
 const SMOOTH_MAX_ERROR := 3.0 ## erro maior que isto (horas) é salto de verdade (carga, outro mundo): corrige de uma vez
 
@@ -72,6 +82,7 @@ func set_weather(weather: Dictionary) -> void:
 	var rise := float(weather.get("sunrise", -1.0))
 	var set_hour := float(weather.get("sunset", -1.0))
 	var valid := rise >= 0.0 and set_hour > rise
+	valid = valid and not steady
 	sunrise = rise if valid else DEFAULT_SUNRISE
 	sunset = set_hour if valid else DEFAULT_SUNSET
 	sky = Look.sky(weather)
@@ -82,11 +93,19 @@ func set_weather(weather: Dictionary) -> void:
 	_apply()
 
 
-func sync(tick: float, ticks_per_second: float, paused: bool, calendar: Dictionary = {}) -> void:
+## `long`: o ritmo pedido é dos longos (`TimeRuler.is_long`), seja qual for a velocidade conseguida.
+func sync(tick: float, ticks_per_second: float, paused: bool, calendar: Dictionary = {}, long := false) -> void:
 	if not calendar.is_empty():
 		set_calendar(calendar)
 	var smooth := _synced_once and not paused and not _paused and ticks_per_second >= SMOOTH_RATE and _ticks_per_second >= SMOOTH_RATE \
 		and absf(tick - _tick) <= SMOOTH_MAX_ERROR
+	var was := steady
+	steady = not paused and (long or ticks_per_second / hours_per_day > (LAPSE_BACK if steady else LAPSE_DAYS))
+	if steady and not was:
+		_stopped_at = _tick
+	if steady:
+		_flash = 0.0
+	_returning = (was or _returning) and not steady
 	_synced_once = true
 	_ticks_per_second = ticks_per_second
 	_paused = paused
@@ -94,25 +113,61 @@ func sync(tick: float, ticks_per_second: float, paused: bool, calendar: Dictiona
 	if held_hour >= 0.0:
 		_tick = tick
 		return
-	if smooth:
+	if steady:
+		_error = 0.0
+		_tick = tick
+		_apply()
+		return
+	if smooth and not was:
 		_error = tick - _tick
 		return
 	_error = 0.0
 	_tick = tick
-	hour = _hour_of(tick)
+	if not _returning:
+		hour = _hour_of(tick)
 	_apply()
 
 
 func advance(seconds: float) -> void:
-	if _paused or held_hour >= 0.0:
+	if held_hour >= 0.0 or _paused and not _returning:
+		return
+	if _paused:
+		_return(seconds)
+		_apply()
 		return
 	_tick += seconds * _ticks_per_second
+	if steady:
+		if hour != LAPSE_HOUR:
+			hour = move_toward(hour, LAPSE_HOUR, LAPSE_EASE * seconds)
+			_apply()
+		return
 	if _error != 0.0:
 		var fix := _error * minf(1.0, seconds * 4.0) # a diferença com o motor some em ~meio segundo
 		_tick += fix
 		_error -= fix
-	hour = _hour_of(_tick)
+	if _returning:
+		_return(seconds)
+	else:
+		hour = _hour_of(_tick)
 	_apply()
+
+
+## O relógio do que gira no céu (`cosmos_host.gd`): parado no tempo corrido.
+func sky_tick() -> float:
+	return _stopped_at if steady else _tick
+
+
+func _return(seconds: float) -> void:
+	var left := wrapf(_hour_of(_tick) - hour, -CLOCK_HOURS / 2.0, CLOCK_HOURS / 2.0)
+	var pace := LAPSE_EASE + (0.0 if _paused else _ticks_per_second / hours_per_day * CLOCK_HOURS) # o relógio também anda
+	var step := minf(absf(left), pace * seconds)
+	hour = fposmod(hour + signf(left) * step, CLOCK_HOURS)
+	_returning = absf(left) > step
+
+
+## A hora do relógio, que no tempo corrido (e na volta dele) não é a da luz.
+func _clock_hour() -> float:
+	return _hour_of(_tick) if steady or _returning else hour
 
 
 func _process(delta: float) -> void:
@@ -173,17 +228,19 @@ func twilight_hours() -> float:
 
 func phase_name() -> String:
 	var twilight := twilight_hours()
-	if hour >= sunrise and hour < sunrise + twilight:
+	var at := _clock_hour()
+	if at >= sunrise and at < sunrise + twilight:
 		return "Amanhecer"
-	if hour >= sunrise + twilight and hour < sunset - twilight:
+	if at >= sunrise + twilight and at < sunset - twilight:
 		return "Dia"
-	if hour >= sunset - twilight and hour < sunset:
+	if at >= sunset - twilight and at < sunset:
 		return "Entardecer"
 	return "Noite"
 
 
 func clock_text() -> String:
-	return "%02d:%02d" % [int(hour), int(fmod(hour, 1.0) * 60.0)]
+	var at := _clock_hour()
+	return "%02d:%02d" % [int(at), int(fmod(at, 1.0) * 60.0)]
 
 
 const NIGHT_EXPOSURE := 0.9 ## a exposição de sempre (app_ui), à noite: a claridade mínima da noite (#225) fica como era
@@ -270,7 +327,7 @@ var _flash := 0.0
 
 ## #540: o clarão do raio (0..1) ilumina o chão, as casas e as nuvens juntos.
 func set_flash(level: float) -> void:
-	_flash = level
+	_flash = 0.0 if steady else level # #1466: nem o raio nem a queda do céu clareiam a tela no tempo corrido
 	_apply()
 
 
@@ -281,11 +338,11 @@ var _omen_flash := 0.0
 
 
 func set_omen(level: float, tint: Color, flash := 0.0) -> void:
-	if level == _omen and flash == _omen_flash and tint == _omen_tint:
+	if level == _omen and (0.0 if steady else flash) == _omen_flash and tint == _omen_tint:
 		return
 	_omen = level
 	_omen_tint = tint
-	_omen_flash = flash
+	_omen_flash = 0.0 if steady else flash
 	_apply()
 
 

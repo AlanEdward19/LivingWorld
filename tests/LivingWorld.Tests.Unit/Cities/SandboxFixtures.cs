@@ -6,12 +6,7 @@ namespace LivingWorld.Tests.Unit.Cities;
 /// objetos, interações do casal) querem só o casal: esta edição tira o comerciante e o mercado do JSON, sem mudar mais nada do cenário.</summary>
 public static class SandboxFixtures
 {
-    public static string RepoRoot()
-    {
-        var dir = AppContext.BaseDirectory;
-        while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln"))) dir = Directory.GetParent(dir)?.FullName;
-        return dir ?? throw new InvalidOperationException("LivingWorld.sln não encontrado");
-    }
+    public static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     /// <summary>#341: o tempo de antes, uma região a cada 5 células (7,5 m) em vez de uma para o bairro: o controle do frio de dentro de casa, e o mundo dos testes que precisam de duas soleiras com tempo
     /// diferente ou cujo achado (uma manhã fria, um dia de chuva da semente) é do tempo que aquelas regiões sorteavam.</summary>

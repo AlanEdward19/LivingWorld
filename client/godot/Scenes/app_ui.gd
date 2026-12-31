@@ -711,6 +711,7 @@ static func _bottom(app, ui: Control) -> void:
 	app.minimap.visible = false # #222: escondido até pedir (K): menos coisa sobre a cena
 	ui.add_child(app.minimap)
 	app.timeline = EventTimeline.new()
+	app.timeline.app = app # #1465: quem conduz um corpo lê as notícias dele
 	app.timeline.registry = app.registry
 	app.timeline.date_of = app._date_text
 	app.timeline.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)

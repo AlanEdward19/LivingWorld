@@ -102,6 +102,8 @@ func flash(level: float) -> void:
 
 
 func shake(amount: float) -> void:
+	if app.day_cycle.steady: # #1466
+		return
 	app.rig.shake_enabled = app.settings == null or app.settings.shake
 	app.rig.add_shake(amount)
 
