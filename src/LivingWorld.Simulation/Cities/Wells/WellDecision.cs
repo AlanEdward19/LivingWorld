@@ -215,17 +215,19 @@ internal static class WellDecision
             if (city.Treasury.Amount < cost) return;
             double draw = kind == WellKind.Well ? rules.WellDrawHours : rules.SpoutDrawHours;
             // quem passaria a tirar aqui: a casa para quem a ida fica mais curta; a fila de lá some e a daqui é a deles
-            var gains = new List<double>();
+            // #1466 (custo): quem já fica mais longe pelo piso do caminho não muda de fonte, e a rota dele até aqui nem é buscada
+            double trips = 0, saved = 0;
+            int gaining = 0;
             foreach (var use in fetching)
             {
+                if (StreetRoutes.CostFloor(world, use.Home.Location, cell) >= use.Source.Hours) continue;
                 double walk = StreetRoutes.CostOf(world, use.Home.Location, cell).Cost;
-                if (walk < use.Source.Hours) gains.Add(use.TripsPerYear * (use.HoursPerTrip - Walk(world, walk) - draw));
+                if (walk >= use.Source.Hours) continue;
+                saved += use.TripsPerYear * (use.HoursPerTrip - Walk(world, walk) - draw);
+                trips += use.TripsPerYear;
+                gaining++;
             }
-            double trips = 0, saved = 0;
-            foreach (double g in gains) saved += g;
-            foreach (var use in fetching)
-                if (StreetRoutes.CostOf(world, use.Home.Location, cell).Cost < use.Source.Hours) trips += use.TripsPerYear;
-            saved -= trips * rules.QueueHoursPerHouse * gains.Count;
+            saved -= trips * rules.QueueHoursPerHouse * gaining;
             double net = Worth(world, saved) - cost;
             if (net > 0) plans.Add(new WellPlan(kind, cell, null, depth, hours, material, saved, cost, net));
         }

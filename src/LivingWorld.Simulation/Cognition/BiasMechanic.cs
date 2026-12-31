@@ -184,22 +184,19 @@ internal static class BiasMechanic
         double units = Math.Max(1, household.Members.Count) * (double)BehaviorDecisionSystem.PurchaseDaysOfSupply;
         double hour = HourValue(world, npc);
         var best = nearest;
-        double bestCost = nearPrice * units + TripCost(world, from, nearest, hour);
+        double bestCost = nearPrice * units + 2 * hour * markets.TicksTo(from, markets.IndexOf(nearest));
         for (int i = 0; i < markets.Count; i++)
         {
             var market = markets[i];
             if (market == nearest || market.City != nearest.City || market.Stock.GetValueOrDefault(food) <= 0
                 || PriceKnown(world, npc, rules, market, tick) is not { } price || price >= nearPrice) continue;
-            double cost = price * units + TripCost(world, from, market, hour);
+            double cost = price * units + 2 * hour * markets.TicksTo(from, i);
             if (cost < bestCost) (best, bestCost) = (market, cost);
         }
         return best;
     }
 
     private const int CriticalNeed = 30;
-
-    private static double TripCost(WorldState world, CellCoord from, Workplace market, double hour) =>
-        2 * hour * LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(world, from, market.Location);
 
     /// <summary>O que vale uma hora dela: o salário do ofício (ou a média) pelas horas de um mês de trabalho.</summary>
     private static double HourValue(WorldState world, Npc npc)

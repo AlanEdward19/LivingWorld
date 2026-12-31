@@ -123,8 +123,11 @@ internal static class WellSources
         for (int i = 0; i < count; i++)
         {
             var well = world.Ground!.Wells![near[i]];
+            long price = well.Access == WellAccess.Paid ? well.Price : 0;
+            // #1466 (custo): o piso do caminho já não vence a melhor fonte, ou já passa do que se anda: a rota não é buscada
+            if (StreetRoutes.CostFloor(world, from, well.Cell) is { } floor && (2 * floor * hourValue + price >= bestCost || Math.Ceiling(floor) > rules.MaxWalkHours)) continue;
             double hours = StreetRoutes.CostOf(world, from, well.Cell).Cost;
-            double cost = 2 * hours * hourValue + (well.Access == WellAccess.Paid ? well.Price : 0);
+            double cost = 2 * hours * hourValue + price;
             if (cost >= bestCost) continue;
             long ticks = StreetRoutes.Ticks(world, from, well.Cell);
             if (ticks > rules.MaxWalkHours) continue;

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Perfil por sistema do tick (#158): onde vão o tempo e os bytes, e os contadores de despertar.
-# Uso: bash scripts/profile.sh [--pop N] [--ticks N] [--village ANOS]   (padrão: 1000 NPCs, 720 ticks, fixture de escala, seed 42)
+# Uso: bash scripts/profile.sh [--pop N] [--ticks N] [--village ANOS] [--world ID]   (padrão: 1000 NPCs, 720 ticks, fixture de escala, seed 42)
 # --village ANOS: a vila padrão (ScenarioRunner.Create(42)) depois de ANOS anos, o mundo dos testes de cenário (AD-167).
+# --world ID: um mundo do menu, com tudo ligado (vila-pequena, cidade-media, grande-metropole; #1466).
 # No fim, as maiores linhas da tabela "ação antes → depois" (#152); LW_PROFILE_TRANSITIONS=N mostra N de cada lado (padrão 8).
 # LW_PROFILE_POWERS=1 liga os poderes do cenário de referência (AD-156).
 # As parcelas fecham com o total; o que o relógio gasta sem sistema aparece como "fora dos sistemas". Não é gate: o teto por sistema é o
@@ -15,6 +16,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --pop) POP="${2:?--pop exige um número}"; shift;;
   --ticks) TICKS="${2:?--ticks exige um número}"; shift;;
   --village) VILLAGE="${2:?--village exige anos}"; shift;;
+  --world) export LW_PROFILE_PERIOD="${2:?--world exige o id do período}"; shift;;
   *) echo "arg desconhecido: $1" >&2; exit 2;;
 esac; shift; done
 OUT="$(mktemp)"

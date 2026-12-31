@@ -28,6 +28,8 @@ public sealed class MarketIndex
 
     public Workplace this[int index] => _markets[index];
 
+    public int IndexOf(Workplace market) => Array.IndexOf(_markets, market);
+
     /// <summary>Mercado mais próximo que de fato tem algo a vender (estoque e preço de pelo menos um dos
     /// <paramref name="resources"/>; estoque sem preço é só sobra de outra coisa, não é venda); ir ao mercado mais perto que está vazio não alimenta ninguém.
     /// Sem nenhum com estoque, cai no mais próximo.</summary>
@@ -36,15 +38,16 @@ public sealed class MarketIndex
         Workplace? best = null;
         long bestTicks = long.MaxValue;
         long bestId = long.MaxValue;
-        foreach (var market in _markets)
+        for (int m = 0; m < _markets.Length; m++)
         {
+            var market = _markets[m];
             bool sells = false;
             foreach (var resource in resources)
                 if (market.Stock.GetValueOrDefault(resource) > 0
                     && market.Prices.TryGetValue(resource, out var price) && price > 0) { sells = true; break; }
             if (!sells) continue;
 
-            long ticks = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(_world, origin, market.Location); // AD-176: pela rota
+            long ticks = TicksTo(origin, m); // AD-176: pela rota
             if (ticks < bestTicks || (ticks == bestTicks && market.Id.Value < bestId))
             {
                 bestTicks = ticks;
@@ -59,14 +62,18 @@ public sealed class MarketIndex
     /// array de parâmetros (a reposição da despensa consulta isso a cada despertar).</summary>
     public Workplace? NearestSelling(CellCoord origin, ResourceType first, ResourceType second)
     {
+        var row = RowOf(origin);
         Workplace? best = null;
         long bestTicks = long.MaxValue;
         long bestId = long.MaxValue;
-        foreach (var market in _markets)
+        for (int m = 0; m < _markets.Length; m++)
         {
+            var market = _markets[m];
+            // #1466 (custo): as horas já sabidas que não vencem dispensam olhar o estoque
+            long ticks = row.IsEmpty ? -1 : row[m];
+            if (ticks > bestTicks || (ticks == bestTicks && market.Id.Value > bestId)) continue;
             if (!Sells(market, first) && !Sells(market, second)) continue;
-
-            long ticks = LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(_world, origin, market.Location);
+            if (ticks < 0) ticks = TicksTo(origin, m);
             if (ticks < bestTicks || (ticks == bestTicks && market.Id.Value < bestId))
             {
                 bestTicks = ticks;
@@ -76,6 +83,27 @@ public sealed class MarketIndex
         }
 
         return best ?? NearestTo(origin);
+    }
+
+    /// <summary>As horas a pé de uma célula à banca <paramref name="index"/>: a conta de <c>StreetRoutes.Ticks</c>. #1466 (custo): a despensa pergunta
+    /// isso a cada despertar, da mesma casa às mesmas bancas; a resposta fica guardada enquanto nenhuma rota pode ter mudado, e a hora
+    /// inteira que o piso e o teto do caminho já dão (<see cref="KnownTicks"/>) dispensa a busca.</summary>
+    public long TicksTo(CellCoord origin, int index)
+    {
+        var row = RowOf(origin);
+        var to = _markets[index].Location;
+        if (row.IsEmpty) return LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(_world, origin, to);
+        if (row[index] < 0) row[index] = KnownTicks(_world, origin, to) ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.Ticks(_world, origin, to);
+        return row[index];
+    }
+
+    /// <summary>As horas guardadas da célula a cada banca (-1: ainda não se sabe). Vazia quando não há o que guardar: sem rua, célula fora do
+    /// mapa ou o cache de rotas desligado.</summary>
+    private Span<long> RowOf(CellCoord origin)
+    {
+        int cell = _memo.CellOf(origin);
+        if (cell < 0 || !_world.StreetsOn || _world.RouteCacheOff || !ReferenceEquals(_markets, _memo.Markets)) return default;
+        return _memo.TicksRow(cell, LivingWorld.Simulation.Cities.Streets.StreetRoutes.Stamp(_world));
     }
 
     private static bool Sells(Workplace market, ResourceType resource) =>
@@ -138,6 +166,29 @@ public sealed class MarketIndex
         public byte[] Known = [];
         public byte Valid = 1;
         public readonly Dictionary<CellCoord, Workplace?> OffNearest = new();
+
+        // #1466: uma linha de horas por célula que já perguntou, uma coluna por banca (-1: ainda não se sabe)
+        private readonly Dictionary<int, int> _rowOf = [];
+        private long[] _ticks = [];
+        private (long, int, bool) _ticksRoutes;
+        private Workplace[]? _ticksMarkets;
+
+        public Span<long> TicksRow(int cell, (long, int, bool) routes)
+        {
+            if (_ticksRoutes != routes || !ReferenceEquals(_ticksMarkets, Markets))
+            {
+                _rowOf.Clear();
+                (_ticksRoutes, _ticksMarkets) = (routes, Markets);
+            }
+            if (!_rowOf.TryGetValue(cell, out int row))
+            {
+                _rowOf[cell] = row = _rowOf.Count;
+                int end = (row + 1) * Markets.Length;
+                if (_ticks.Length < end) Array.Resize(ref _ticks, Math.Max(end, _ticks.Length * 2));
+                _ticks.AsSpan(row * Markets.Length, Markets.Length).Fill(-1);
+            }
+            return _ticks.AsSpan(row * Markets.Length, Markets.Length);
+        }
 
         public int CellOf(CellCoord c) => c.X >= 0 && c.Y >= 0 && c.X < W && c.Y < H ? c.Y * W + c.X : -1;
     }
