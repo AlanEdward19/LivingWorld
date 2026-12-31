@@ -35,7 +35,7 @@ uniform float stars = 0.0;
 uniform float cover = 0.35; // 0 céu limpo, 1 encoberto
 uniform vec2 drift = vec2(0.0);
 uniform float flash = 0.0;
-uniform float sea_level = -100000.0; // #1427: no mundo com mar, o que está além da borda é ele, neste nível
+uniform float sea_level = 0.0; // #1427: no mundo com mar, o que está além da borda é ele, neste nível
 varying vec2 ndc;
 SEA_CHUNK
 
@@ -86,18 +86,20 @@ void fragment() {
 	vec3 origin = (INV_VIEW_MATRIX * vec4(flat_view ? vec3(slope, 0.0) : vec3(0.0), 1.0)).xyz;
 	vec3 dir = normalize(mat3(INV_VIEW_MATRIX) * (flat_view ? vec3(0.0, 0.0, -1.0) : vec3(slope, -1.0)));
 	vec3 col;
-	bool at_sea = sea_level > -99999.0;
-	if (at_sea && dir.y < -0.0004) {
+#ifdef HAS_SEA
+	if (dir.y < -0.0004) {
 		float run = (origin.y - sea_level) / -dir.y;
 		vec2 p = origin.xz + dir.xz * run;
 		vec2 beyond = max(max(map_rect.xy - p, p - map_rect.xy - map_rect.zw), vec2(0.0));
 		float haze = 1.0 - exp(-max(length(beyond) - skirt, 0.0) / (haze_reach * 9.0)); // o horizonte do mar é limpo: a linha se vê
 		col = mix(sea_shade(p, dir, 9.0, TIME, run), horizon.rgb, haze * 0.85);
-	} else if (dir.y < -0.0004) {
+#else
+	if (dir.y < -0.0004) {
 		vec2 p = origin.xz - dir.xz * (origin.y / dir.y);
 		vec2 beyond = max(max(map_rect.xy - p, p - map_rect.xy - map_rect.zw), vec2(0.0));
 		float haze = 1.0 - exp(-max(length(beyond) - skirt, 0.0) / haze_reach);
 		col = haze > 0.995 ? horizon.rgb : mix(land_at(p), horizon.rgb, haze);
+#endif
 	} else {
 		float up = dir.y;
 		col = mix(horizon.rgb, zenith.rgb, pow(clamp(up, 0.0, 1.0), 0.55));
@@ -133,7 +135,7 @@ void fragment() {
 }
 """
 
-static var _shader: Shader ## compilado uma vez por execução
+static var _shaders := {} ## com mar e sem: o mundo sem mar não paga a conta dele
 
 var material: ShaderMaterial
 var map_rect := Rect2(0, 0, 30, 30)
@@ -142,11 +144,8 @@ var _look := {} ## o último céu mandado à placa: parado, custo zero por quadr
 
 func _init() -> void:
 	name = "SkyBackdrop"
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("SEA_CHUNK", Sea.CHUNK)
 	material = ShaderMaterial.new()
-	material.shader = _shader
+	material.shader = _shader(false)
 	material.set_shader_parameter("cloud_noise", noise_texture())
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -158,6 +157,13 @@ func _init() -> void:
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	custom_aabb = AABB(Vector3(-5000, -5000, -5000), Vector3(10000, 10000, 10000)) # nunca sai da vista
 	set_land(land_of(PackedColorArray(), 0, 0), Rect2(0, 0, 30, 30))
+
+
+static func _shader(at_sea: bool) -> Shader:
+	if not _shaders.has(at_sea):
+		_shaders[at_sea] = Shader.new()
+		_shaders[at_sea].code = SHADER.replace("SEA_CHUNK", "#define HAS_SEA\n" + Sea.CHUNK if at_sea else "")
+	return _shaders[at_sea]
 
 
 ## A borda do chão ({image, middle}) pela cor por canto de célula (`terrain_surface.build`), para o mapa seguir para fora sem emenda.
@@ -178,7 +184,11 @@ static func land_of(colors: PackedColorArray, nx: int, ny: int) -> Dictionary:
 
 func set_land(land: Dictionary, rect: Rect2) -> void:
 	map_rect = rect
-	material.set_shader_parameter("sea_level", Grid.sea_level if not Grid.sea.is_empty() else -100000.0)
+	var at_sea := not Grid.sea.is_empty()
+	if material.shader != _shader(at_sea):
+		material.shader = _shader(at_sea)
+	if at_sea:
+		material.set_shader_parameter("sea_level", Grid.sea_level)
 	var middle: Color = land.middle
 	material.set_shader_parameter("average", Vector3(middle.r, middle.g, middle.b))
 	material.set_shader_parameter("edge_colors", ImageTexture.create_from_image(land.image))

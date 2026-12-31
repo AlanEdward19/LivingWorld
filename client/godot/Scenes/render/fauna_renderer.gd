@@ -16,12 +16,17 @@ const JUMP := 3.0 ## acima disso (em células), sem atividade do motor, não des
 const WALKS := 45.0 ## com atividade, anda até esta distância; mais longe (entrou no escopo), aparece no lugar
 const HURRY := 14.0 ## segundos: longe do lugar novo, aperta o passo para chegar neste tempo
 const LOOK_S := 0.3 ## de quanto em quanto se vê quem vai dar uns passos
+const SHADOW_NEAR := 20.0 ## da câmera: só a espécie que tem alguém até aqui faz sombra e usa a malha inteira
+const DEEP := 0.5 ## metros: dali em diante o bicho de terra não entra no mar
+const CLEAR := 1.2 ## unidades de folga entre a ave e o que está embaixo dela
+const LOOKS := 4 ## bichos que veem o que há em volta, por quadro
 const STROLL := 1.3 ## até onde, em unidades, quem pasta se afasta do seu lugar
 
 var store
 var bounds_filter := Rect2i()
 var ground_at := Callable() ## #611: (ponto do mundo) -> altura do chão desenhado ou NAN (o plano); o world_view liga
 var blocked := Callable() ## #1427: (célula) -> bool: casa no caminho
+var roof_at := Callable() ## (célula) -> altura do telhado dali, ou -INF
 var positions: Dictionary = {} ## id do animal -> Vector3
 var group_positions: Dictionary = {} ## "espécie:região" -> Vector3
 var drawn: Dictionary = {} ## id do animal -> posição desenhada agora (testável)
@@ -34,6 +39,10 @@ var _place: Dictionary = {} ## id -> o lugar que o motor deu
 var _air: Dictionary = {} ## id -> quanto já está no ar (0..1)
 var _rising: Dictionary = {} ## id -> para onde vai (0 ou 1)
 var _next: Dictionary = {} ## id -> quando dá os próximos passos
+var _orbit: Dictionary = {} ## id -> [raio do círculo, altura do voo] agora
+var _aim: Dictionary = {} ## id -> o círculo para onde vai, sem salto
+var _unseen: Dictionary = {} ## id -> true: mudou de lugar, falta ver o que há em volta
+var _lost: Dictionary = {} ## id -> true: sem caminho simples; um por quadro procura a volta
 var _clock := 0.0
 var _wait := 0.0
 var _labels: Node3D
@@ -62,16 +71,17 @@ func _make(species: String, medium: String, given: Dictionary) -> Dictionary:
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	multi.use_colors = true
 	multi.use_custom_data = true
-	multi.mesh = AnimalMesh.build(look)
+	var full := AnimalMesh.build(look)
+	multi.mesh = full
 	var node := MultiMeshInstance3D.new()
 	node.name = "Fauna_%s" % species.validate_node_name()
 	node.multimesh = multi
 	node.material_override = AnimalMesh.material(look)
-	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if medium == "Land" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF # quem está perto liga (`_look_near`)
 	if medium != "Land": # o círculo é do shader: a caixa da malha não o conhece
 		node.extra_cull_margin = Grid.units(float(look.flightM)) + 20.0
 	add_child(node)
-	_kinds[species] = {"look": look, "medium": medium, "node": node, "multi": multi, "body": multi.mesh.get_aabb()}
+	_kinds[species] = {"look": look, "medium": medium, "node": node, "multi": multi, "body": full.get_aabb(), "full": full, "coarse": AnimalMesh.build(look, true)}
 	return _kinds[species]
 
 
@@ -123,7 +133,7 @@ static func rest_pose(animal: Dictionary, phase: float) -> Array:
 func rebuild() -> void:
 	for id in drawn.keys():
 		if not store.animals.has(id):
-			for bag: Dictionary in [drawn, moving, pose, _yaw, _place, _air, _rising, _next]:
+			for bag: Dictionary in [drawn, moving, pose, _yaw, _place, _air, _rising, _next, _orbit, _aim, _unseen, _lost]:
 				bag.erase(id)
 	_slots.clear()
 	positions.clear()
@@ -186,6 +196,8 @@ func _settle(id: int, animal: Dictionary, kind: Dictionary) -> void:
 		_rising[id] = up
 	var before: Vector3 = _place.get(id, Vector3.INF)
 	_place[id] = at
+	if kind.medium != "Land" and (before == Vector3.INF or before.distance_squared_to(at) > 0.0001):
+		_unseen[id] = true
 	if before != Vector3.INF and Vector2(at.x - before.x, at.z - before.z).length() < 0.01:
 		if doing in ["Sleep", "Hide"] and not moving.has(id): # volta ao lugar para deitar
 			_go(id, at, animal, kind)
@@ -200,10 +212,21 @@ func _settle(id: int, animal: Dictionary, kind: Dictionary) -> void:
 	positions[id] = drawn[id] + Vector3(0, 0.3, 0)
 
 
-## Começa a andar de onde está até `to`, no passo da espécie; correndo se foge.
-func _go(id: int, to: Vector3, animal: Dictionary, kind: Dictionary) -> void:
+## Começa a andar de onde está até `to`, no passo da espécie; correndo se foge. Sem caminho simples, fica na fila de quem procura a volta.
+func _go(id: int, to: Vector3, animal: Dictionary, kind: Dictionary, search := false) -> void:
 	var from: Vector3 = drawn[id]
-	var path := route(from, to) if kind.medium == "Land" else PackedVector3Array([from, to])
+	var path := route(from, to, kind)
+	if path.is_empty() and search:
+		path = _around(from, to, kind)
+		if path.is_empty(): # não há volta por perto: aparece no lugar que o motor deu
+			moving.erase(id)
+			drawn[id] = to
+			_write(id)
+			return
+	elif path.is_empty():
+		_lost[id] = true
+		return
+	_lost.erase(id)
 	var far := 0.0
 	for k in path.size() - 1:
 		far += Vector2(path[k + 1].x - path[k].x, path[k + 1].z - path[k].z).length()
@@ -216,24 +239,103 @@ func _go(id: int, to: Vector3, animal: Dictionary, kind: Dictionary) -> void:
 		"gait": clampf(0.7 + speed / maxf(run, 0.01), 0.7, 1.7), "hops": bool(kind.look.hops)}
 
 
-## O caminho em linha reta; se uma casa está no meio, por um ponto ao lado dela. Sem lado livre, a linha reta.
-func route(from: Vector3, to: Vector3) -> PackedVector3Array:
-	if not blocked.is_valid() or _open(from, to):
+## O caminho em linha reta; com casa, água ou terra no meio (o que não é do meio do bicho), por um ponto ao lado. Vazio: não há caminho simples.
+func route(from: Vector3, to: Vector3, kind := {}) -> PackedVector3Array:
+	if _open(from, to, kind):
 		return PackedVector3Array([from, to])
 	var side := (to - from).cross(Vector3.UP).normalized()
 	for off: float in [3.0, -3.0, 6.0, -6.0, 10.0, -10.0, 15.0, -15.0]:
 		var via := from.lerp(to, 0.5) + side * off
-		if _open(from, via) and _open(via, to):
+		if _passes(Grid.to_cell(via), kind) and _open(from, via, kind) and _open(via, to, kind):
 			return PackedVector3Array([from, via, to])
-	return PackedVector3Array([from, to])
+	return PackedVector3Array()
 
 
-func _open(from: Vector3, to: Vector3) -> bool:
-	var steps := ceili(Vector2(to.x - from.x, to.z - from.z).length() / 0.7)
+func _open(from: Vector3, to: Vector3, kind: Dictionary) -> bool:
+	if kind.get("medium", "Land") == "Air":
+		return true
+	var steps := ceili(Vector2(to.x - from.x, to.z - from.z).length() / 0.45)
+	var ends := [Grid.to_cell(from), Grid.to_cell(to)]
 	for k in range(1, steps):
-		if blocked.call(Grid.to_cell(from.lerp(to, float(k) / steps))):
+		var cell := Grid.to_cell(from.lerp(to, float(k) / steps))
+		if cell not in ends and not _passes(cell, kind):
 			return false
 	return true
+
+
+## O bicho passa nesta célula? O da água, onde o corpo cabe embaixo dela; o de terra, fora do rio, do mar fundo e das casas.
+func _passes(cell: Vector2i, kind: Dictionary) -> bool:
+	if kind.get("medium", "Land") == "Water":
+		if Grid.is_sea(cell):
+			var middle := Grid.to_world(cell)
+			return Grid.sea_level - Grid.bed_at(middle.x, middle.z) > float(kind.body.size.y) * 1.3 + 0.15
+		return store != null and store.rivers.has(cell)
+	if Grid.is_sea(cell):
+		var middle := Grid.to_world(cell)
+		return Grid.sea_level - Grid.bed_at(middle.x, middle.z) <= Grid.units(DEEP)
+	return not (store != null and store.rivers.has(cell)) and not (blocked.is_valid() and blocked.call(cell))
+
+
+## A volta de verdade, célula a célula, na caixa em volta dos dois pontos; vazia se não há.
+func _around(from: Vector3, to: Vector3, kind: Dictionary) -> PackedVector3Array:
+	var a := Grid.to_cell(from)
+	var b := Grid.to_cell(to)
+	var grid := AStarGrid2D.new()
+	grid.region = Rect2i(a, Vector2i.ONE).merge(Rect2i(b, Vector2i.ONE)).grow(12)
+	grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	grid.update()
+	for y in range(grid.region.position.y, grid.region.end.y):
+		for x in range(grid.region.position.x, grid.region.end.x):
+			var cell := Vector2i(x, y)
+			if cell != a and cell != b and not _passes(cell, kind):
+				grid.set_point_solid(cell)
+	var cells := grid.get_id_path(a, b)
+	if cells.is_empty():
+		return PackedVector3Array()
+	var out := PackedVector3Array([from])
+	for k in range(1, cells.size()): # estica: só ficam os pontos em que ele vira
+		var ahead: Vector3 = to if k == cells.size() - 1 else Grid.to_world(cells[k])
+		if not _open(out[-1], ahead, kind):
+			out.append(Grid.to_world(cells[k - 1]))
+	out.append(to)
+	return out
+
+
+## O círculo que cabe no lugar: o do peixe não sai da água funda; a ave sobe até passar por cima da encosta e do telhado.
+func _circle_at(id: int, kind: Dictionary) -> Array:
+	var look: Dictionary = kind.look
+	var at: Vector3 = _place[id]
+	if kind.medium == "Water":
+		var wide := Grid.units(float(look.lengthM)) * (1.6 + 1.2 * _roll(id, 2))
+		while wide > 0.25 and not _ring(at, wide * 1.3, func(p: Vector3) -> bool: return _passes(Grid.to_cell(p), kind)):
+			wide *= 0.7
+		return [wide if wide > 0.25 else 0.0, 0.0]
+	var wide := AnimalMesh.circle_of(look) * (0.7 + 0.7 * _roll(id, 2))
+	var spots: Array = [at]
+	for k in 8:
+		spots.append(at + Vector3(cos(TAU * k / 8.0), 0, sin(TAU * k / 8.0)) * wide * (1.25 if k % 2 == 0 else 0.7))
+	var over := -INF
+	for p: Vector3 in spots:
+		over = maxf(over, _top(p) - at.y)
+	if moving.has(id): # no caminho, a altura conta do chão de cada ponto
+		var path: PackedVector3Array = moving[id].path
+		for k in range(1, 6):
+			var p := path[0].lerp(path[-1], k / 6.0)
+			for off in [Vector3.ZERO, Vector3(wide, 0, 0), Vector3(-wide, 0, 0), Vector3(0, 0, wide), Vector3(0, 0, -wide)]:
+				over = maxf(over, _top(p + off) - Grid.lift_at(p.x, p.z))
+	return [wide, maxf(Grid.units(float(look.flightM)) * (0.75 + 0.5 * _roll(id, 3)), over / 0.9 + CLEAR)] # o shader desce até 10% abaixo
+
+
+static func _ring(at: Vector3, wide: float, good: Callable) -> bool:
+	for k in 12:
+		if not good.call(at + Vector3(cos(TAU * k / 12.0), 0, sin(TAU * k / 12.0)) * wide):
+			return false
+	return good.call(at)
+
+
+func _top(at: Vector3) -> float:
+	var ground := Grid.lift_at(at.x, at.z)
+	return maxf(ground, float(roof_at.call(Grid.to_cell(at)))) if roof_at.is_valid() else ground
 
 
 func _herd(key: String, kind: Dictionary) -> Array:
@@ -289,7 +391,8 @@ func _write(id: int) -> void:
 	var scale_of: Basis = slot[2]
 	var basis := scale_of if air > 0.0 else Basis(Vector3.UP, _yaw[id]) * scale_of
 	var at: Vector3 = drawn[id]
-	var hidden := String(store.animals[id].get("activity", "")) == "Hide"
+	var animal: Dictionary = store.animals.get(id, {}) # saiu do escopo entre um retrato e o desenho dele
+	var hidden := String(animal.get("activity", "")) == "Hide"
 	if hidden:
 		at.y -= kind.body.size.y * scale_of.y.y * 0.3 # agachado na moita, quase sumido
 	multi.set_instance_transform(slot[1], Transform3D(basis, at))
@@ -305,14 +408,18 @@ func _write(id: int) -> void:
 	var high := 0.0
 	var leap := 0.0
 	if air > 0.0:
+		if not _orbit.has(id): # recém-chegado: o peixe parado, a ave na altura da espécie, até ver o que há em volta
+			_orbit[id] = [0.0, 0.0] if kind.medium == "Water" else [AnimalMesh.circle_of(look) * 0.7, Grid.units(float(look.flightM))]
+			_unseen[id] = true
+		var orbit: Array = _orbit[id]
 		var by := 1.0 / maxf(scale_of.y.y, 0.01)
 		if kind.medium == "Water":
-			circle = Grid.units(float(look.lengthM)) * (1.6 + 1.2 * _roll(id, 2)) * by
+			circle = float(orbit[0]) * by
 			leap = by * 0.3 if float(look.lengthM) > 1.2 else 0.0
 		else:
-			circle = Grid.units(clampf(float(look.wingspanM) * 7.0, 3.0, 16.0)) * (0.7 + 0.7 * _roll(id, 2)) * air * by
-			high = Grid.units(float(look.flightM)) * (0.75 + 0.5 * _roll(id, 3)) * smoothstep(0.0, 1.0, air) * by
-	multi.set_instance_color(slot[1], Color(circle * (1.0 if _roll(id, 4) > 0.5 else -1.0), high, 0.75 if bool(store.animals[id].disease) else 1.0, leap))
+			circle = float(orbit[0]) * air * by
+			high = float(orbit[1]) * smoothstep(0.0, 1.0, air) * by
+	multi.set_instance_color(slot[1], Color(circle * (1.0 if _roll(id, 4) > 0.5 else -1.0), high, 0.75 if bool(animal.get("disease", false)) else 1.0, leap))
 	positions[id] = drawn[id] + Vector3(0, 0.3 + (high * scale_of.y.y), 0)
 
 
@@ -325,9 +432,10 @@ func step(delta: float) -> void:
 			_rising.erase(id)
 		if not moving.has(id):
 			_write(id)
+	_look_around(delta)
 	for id in moving.keys():
 		var trip: Dictionary = moving[id]
-		if not _slots.has(id):
+		if not _slots.has(id) or not store.animals.has(id):
 			moving.erase(id)
 			continue
 		trip.t = minf(1.0, float(trip.t) + delta / float(trip.span))
@@ -346,6 +454,8 @@ func step(delta: float) -> void:
 		var at := _grounded(flat, kind, length_of(store.animals[id]))
 		if trip.t >= 1.0:
 			moving.erase(id)
+			if kind.medium == "Air":
+				_unseen[id] = true # a altura do caminho já não vale
 		elif trip.hops:
 			at.y += absf(sin(_clock * 7.0 + float(id))) * kind.body.size.y * 0.35
 		drawn[id] = at
@@ -353,7 +463,46 @@ func step(delta: float) -> void:
 	_wait -= delta
 	if _wait <= 0.0:
 		_wait = LOOK_S
+		_look_near()
 		_stroll()
+
+
+## Um pouco por quadro: quem mudou de lugar vê o que há em volta, quem não achou caminho procura a volta, e o círculo muda sem salto.
+func _look_around(delta: float) -> void:
+	for id in _unseen.keys().slice(0, LOOKS):
+		_unseen.erase(id)
+		if _slots.has(id) and _place.has(id) and _kinds[_slots[id][0]].medium != "Land":
+			_aim[id] = _circle_at(id, _kinds[_slots[id][0]])
+	for id in _aim.keys():
+		var now: Array = _orbit.get(id, _aim[id])
+		now = [move_toward(now[0], _aim[id][0], delta * 3.0), move_toward(now[1], _aim[id][1], delta * 4.0)]
+		_orbit[id] = now
+		if now == _aim[id]:
+			_aim.erase(id)
+		if not moving.has(id):
+			_write(id)
+	if not _lost.is_empty():
+		var id: int = _lost.keys()[0]
+		_lost.erase(id)
+		if _slots.has(id) and store.animals.has(id):
+			_go(id, _place[id], store.animals[id], _kinds[_slots[id][0]], true)
+
+
+## Longe da câmera, a espécie inteira usa a malha simples e não faz sombra.
+func _look_near() -> void:
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera == null:
+		return
+	var close := {}
+	for id: int in _slots:
+		if not close.has(_slots[id][0]) and camera.global_position.distance_squared_to(drawn[id]) < SHADOW_NEAR * SHADOW_NEAR:
+			close[_slots[id][0]] = true
+	for species: String in _kinds:
+		var kind: Dictionary = _kinds[species]
+		var mesh: Mesh = kind.full if close.has(species) or kind.medium != "Land" else kind.coarse
+		if kind.multi.mesh != mesh:
+			kind.multi.mesh = mesh
+			kind.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if close.has(species) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Quem pasta ou caça dá uns passos em volta do lugar que o motor deu, um de cada vez; quem dorme, descansa ou se esconde fica.
@@ -373,6 +522,6 @@ func _stroll() -> void:
 		var angle := _roll(id, turn + 1) * TAU
 		var to: Vector3 = _place[id] + Vector3(cos(angle), 0, sin(angle)) * STROLL * (0.3 + 0.7 * _roll(id, turn + 2))
 		var cell := Grid.to_cell(to)
-		if store.rivers.has(cell) or (blocked.is_valid() and blocked.call(cell)):
+		if not _passes(cell, _kinds[_slots[id][0]]):
 			continue
 		_go(id, to, animal, _kinds[_slots[id][0]])

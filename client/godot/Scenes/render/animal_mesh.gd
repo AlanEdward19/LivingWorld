@@ -18,7 +18,7 @@ const SHADER := """
 shader_type spatial;
 uniform float rest = 0.0; // quanto o corpo baixa ao deitar
 uniform float fold = 0.5; // quanto a asa encolhe ao recolher
-uniform float cruise = 4.0; // unidades por segundo no ar e na água
+uniform float spin = 1.0; // radianos por segundo em volta do lugar: não depende do raio, que muda sem o bicho saltar
 varying float tone;
 varying vec3 coat;
 vec2 turn(vec2 v, float a) { return vec2(v.x * cos(a) - v.y * sin(a), v.x * sin(a) + v.y * cos(a)); }
@@ -68,7 +68,7 @@ void vertex() {
 	v.y -= low * rest;
 	if (abs(circle) > 0.001) { // em volta do seu lugar: no ar ou na água
 		float side = sign(circle);
-		float round_way = phase + side * TIME * cruise / max(abs(circle), 0.4);
+		float round_way = phase + side * TIME * spin;
 		float wide = abs(circle) * (1.0 + 0.25 * sin(round_way * 2.0 + phase * 5.0));
 		if (flying) { v.xy = turn(v.xy, side * 0.32); NORMAL.xy = turn(NORMAL.xy, side * 0.32); } // inclina para dentro da curva
 		vec2 ahead = side * vec2(-sin(round_way), cos(round_way)); // para onde vai (x, z)
@@ -86,6 +86,7 @@ void fragment() {
 """
 
 static var _shader: Shader
+static var _far := false
 
 
 ## O material da espécie: `rest` é quanto o corpo baixa ao deitar (a altura da perna).
@@ -96,9 +97,14 @@ static func material(look: Dictionary) -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = _shader
 	out.set_shader_parameter("rest", drop_of(look))
-	out.set_shader_parameter("cruise", Grid.units(float(look.runMps)) * (0.7 if look.body == "bird" else 0.35))
+	out.set_shader_parameter("spin", Grid.units(float(look.runMps)) * (0.7 if look.body == "bird" else 0.35) / maxf(circle_of(look), 0.4))
 	out.set_shader_parameter("fold", float(look.lengthM) * 0.62 / maxf(float(look.wingspanM) * 0.5, 0.01))
 	return out
+
+
+## O raio médio do círculo da espécie, no ar ou na água.
+static func circle_of(look: Dictionary) -> float:
+	return Grid.units(clampf(float(look.wingspanM) * 7.0, 3.0, 16.0)) if look.body == "bird" else Grid.units(float(look.lengthM)) * 2.2
 
 
 ## Quanto o corpo de quem está deitado baixa.
@@ -107,7 +113,7 @@ static func drop_of(look: Dictionary) -> float:
 
 
 static func leg_of(look: Dictionary) -> float:
-	return 0.0 if look.body == "fish" else maxf(Grid.units(float(look.heightM)) - Grid.units(float(look.lengthM)) * float(look.girth) * (0.62 if look.body == "bird" else 0.8), 0.01)
+	return 0.0 if look.body in ["fish", "turtle"] else maxf(Grid.units(float(look.heightM)) - Grid.units(float(look.lengthM)) * float(look.girth) * (0.62 if look.body == "bird" else 0.8), 0.01)
 
 
 ## O que faltar no dado vale o de um bicho médio (servidor antigo, teste).
@@ -119,15 +125,19 @@ static func whole(look: Dictionary) -> Dictionary:
 	return out
 
 
-static func build(given: Dictionary) -> ArrayMesh:
+## `far`: a mesma forma com menos lados e sem olhos, para quem está longe.
+static func build(given: Dictionary, far := false) -> ArrayMesh:
 	var look := whole(given)
+	_far = far
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_custom_format(0, SurfaceTool.CUSTOM_RGBA_HALF)
 	match String(look.body):
 		"bird": _bird(tool, look)
 		"fish": _fish(tool, look)
+		"turtle": _turtle(tool, look)
 		_: _quadruped(tool, look)
+	_far = false
 	tool.generate_normals()
 	return tool.commit()
 
@@ -135,6 +145,8 @@ static func build(given: Dictionary) -> ArrayMesh:
 ## Um tubo por anéis no plano do meio do corpo: cada anel é [centro (y, z), meia largura, meia altura], de través ao caminho; a cor vai da barriga
 ## (para baixo) ao dorso.
 static func _tube(tool: SurfaceTool, rings: Array, back: Color, belly: Color, part: float, pivot: Vector2, x := 0.0, sides := RING, wave := 0.0) -> void:
+	if _far:
+		sides = 4
 	var at: Array = []
 	var tones: Array = []
 	for r in rings.size():
@@ -263,6 +275,8 @@ static func _quadruped(tool: SurfaceTool, look: Dictionary) -> void:
 
 
 static func _eye(tool: SurfaceTool, at: Vector3, size: float, side: float, pivot: Vector2) -> void:
+	if _far:
+		return
 	var dark := Color(0.012, 0.010, 0.010)
 	var out := Vector3(side * size * 0.6, 0, 0)
 	var ring := [at + Vector3(0, size, 0), at + Vector3(0, 0, size), at + Vector3(0, -size, 0), at + Vector3(0, 0, -size)]
@@ -352,6 +366,57 @@ static func _bird(tool: SurfaceTool, look: Dictionary) -> void:
 	var wide := long * float(look.tailWidth)
 	var base := Vector3(0, mid + girth * 0.12, hind + trunk * 0.06)
 	_blade(tool, [base, base + Vector3(-wide * 0.5, -tail * 0.05, -tail), base + Vector3(wide * 0.5, -tail * 0.05, -tail)], coat.darkened(0.2), BODY, Vector2.ZERO)
+
+
+## A tartaruga: casco abaulado de placas, barriga chata, cabeça, cauda curta e quatro nadadeiras que remam (as da frente, maiores).
+static func _turtle(tool: SurfaceTool, look: Dictionary) -> void:
+	var long := Grid.units(float(look.lengthM))
+	var tall := Grid.units(float(look.heightM))
+	var wide := long * float(look.girth) * 0.5
+	var deep := long * 0.40
+	var coat := _color(look.coat)
+	var belly := _color(look.belly)
+	var mark := _color(look.mark)
+	var none := Vector2.ZERO
+	var sides := 6 if _far else 12
+	var rows: Array = []
+	for ring: Vector2 in [Vector2(0.86, 0.10), Vector2(1.0, 0.26), Vector2(0.86, 0.62), Vector2(0.50, 0.90), Vector2(0.0, 1.0)]: # parte do raio, altura
+		var row: Array = []
+		for k in sides:
+			var a := TAU * k / sides
+			row.append(Vector3(sin(a) * ring.x * wide, ring.y * tall, cos(a) * ring.x * deep * (1.0 + 0.12 * cos(a)))) # mais larga na frente
+		rows.append(row)
+	for r in rows.size() - 1:
+		tool.set_smooth_group(-1 if r > 0 else 0) # cada placa com a sua luz
+		for k in sides:
+			var n := (k + 1) % sides
+			var plate := belly.lerp(coat, 0.35) if r == 0 else (coat if (k / 2 + r) % 2 == 0 else mark)
+			for v: Vector3 in [rows[r][k], rows[r + 1][k], rows[r + 1][n], rows[r][k], rows[r + 1][n], rows[r][n]]:
+				_put(tool, v, plate, BODY, none)
+	tool.set_smooth_group(0)
+	var under := Vector3(0, tall * 0.06, 0)
+	for k in sides:
+		for v: Vector3 in [under, rows[0][k], rows[0][(k + 1) % sides]]:
+			_put(tool, v, belly, BODY, none)
+	var skin := coat.lerp(belly, 0.35)
+	var head := long * float(look.head)
+	var root := Vector2(tall * 0.34, deep * 0.90)
+	var pivot := Vector2(root.y, root.x)
+	var top := root + Vector2(tall * 0.16, long * float(look.neck))
+	_tube(tool, [[root, head * 0.30, head * 0.28], [top, head * 0.34, head * 0.30], [top + Vector2(0.06, 0.35) * head, head * 0.42, head * 0.40],
+		[top + Vector2(0.0, 0.75) * head, head * 0.30, head * 0.28], [top + Vector2(-0.08, 1.0) * head, head * 0.10, head * 0.12]], skin, belly, HEAD, pivot, 0.0, 7)
+	for side: float in [-1.0, 1.0]:
+		_eye(tool, Vector3(side * head * 0.36, top.x + head * 0.14, top.y + head * 0.52), head * 0.09, side, pivot)
+		var y := tall * 0.20
+		var arm := Vector3(side * wide * 0.72, y, deep * 0.62)
+		_blade(tool, [arm, arm + Vector3(side * long * 0.16, y * 0.1, long * 0.10), arm + Vector3(side * long * 0.36, -y * 0.75, -long * 0.06),
+			arm + Vector3(side * long * 0.40, -y * 0.85, -long * 0.20), arm + Vector3(side * long * 0.14, -y * 0.3, -long * 0.08)], skin, LEG if side > 0.0 else LEG_B, Vector2(arm.z, arm.y))
+		var foot := Vector3(side * wide * 0.62, y, -deep * 0.68)
+		_blade(tool, [foot, foot + Vector3(side * long * 0.15, -y * 0.5, 0.0), foot + Vector3(side * long * 0.19, -y * 0.8, -long * 0.14),
+			foot + Vector3(side * long * 0.04, -y * 0.6, -long * 0.15)], skin, LEG_B if side > 0.0 else LEG, Vector2(foot.z, foot.y))
+	var tail := long * float(look.tail)
+	if tail > 0.0:
+		_tube(tool, [[Vector2(tall * 0.2, -deep * 0.82), tail * 0.35, tail * 0.3], [Vector2(tall * 0.12, -deep * 0.86 - tail), tail * 0.06, tail * 0.06]], skin, belly, TAIL, Vector2(-deep * 0.82, tall * 0.2), 0.0, 5)
 
 
 static func _fish(tool: SurfaceTool, look: Dictionary) -> void:

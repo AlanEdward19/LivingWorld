@@ -199,7 +199,7 @@ public static class PlayerGround
         if (!world.Map.TryGetCell(to, out _)) return "move: fora do mapa";
         if (floor == 0 && world.Mines is not null && LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, to)
             && !LivingWorld.Simulation.Economy.Mining.MineSpoil.Blocks(world, from)) return "move: a mina (o poço ou o monte de rejeito)"; // #308: quem já estava ali sai
-        if (floor == 0 && world.Map.Geology is { HasSea: true } shore && shore.IsDeepSea(to) && !shore.IsDeepSea(from)) return "move: água funda demais para andar"; // #1427: quem já estava ali sai
+        if (floor == 0 && world.Map.Geology?.CanWade(from, to) == false) return "move: água funda demais para andar"; // #1427: quem caiu ali volta para a beira
         var here = at(from);
         var there = at(to);
         long hereId = here?.Building.Id.Value ?? -1, thereId = there?.Building.Id.Value ?? -1;

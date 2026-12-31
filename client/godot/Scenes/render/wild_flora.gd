@@ -1,7 +1,8 @@
 extends Node3D
 ## #1427: a flora do mundo por dado (`GET /world/info`, `nature.plants`): cada planta diz a forma, o tamanho, as cores, em que terreno, luz e
 ## distância da água nasce, e em que estação floresce. Planta nova não pede código. O sorteio é fixo por célula: a mesma moita a cada visita.
-## A cidade é copiada um pouco por quadro (`ROWS`) e a conta do plantio roda noutro fio; a placa recebe uma lista por forma e por grupo de pedaços.
+## A cidade é copiada um pouco por quadro (`ROWS`) e a conta do plantio roda noutro fio. O que pesa é cada desenho e cada ponto que a placa lê: a
+## planta só entra até onde ela própria alcança (`BANDS`), cada forma é um desenho só, e longe (`NEAR`) todas dividem uma malha de poucos triângulos.
 ## É só aparência: o pasto que o bicho come e a árvore que se corta são os do motor. `ground_cover.gd` segue com o detalhe de perto.
 
 const Levels := preload("res://Scenes/render/visual_levels.gd")
@@ -12,13 +13,22 @@ const Season := preload("res://Scenes/render/season_palette.gd")
 const Cover := preload("res://Scenes/render/ground_cover.gd")
 const PlantMesh := preload("res://Scenes/render/plant_mesh.gd")
 
-const CHUNK := 16
-const GROUP := 2
+const CHUNK := 8
 const ROWS := 4 ## fileiras da cidade copiadas por quadro
-const REACH := [0.0, 22.0, 34.0] ## da vista, por nível
+const REACH := [0.0, 16.0, 26.0] ## da vista, por nível
+const BANDS := [0.55, 0.78, 1.0] ## a parte do alcance até onde vai cada porte: miúda, média, alta
+const NEAR := 5.0 ## da vista ao pedaço: até aqui, a malha inteira
+const MARGIN := 2.0 ## o plantio só se refaz quando a vista anda isto
+const CHECKS := 3 ## pedaços conferidos por quadro quando a cidade muda
+const BATCH := 8 ## pedaços prontos antes de mandar à placa, se ainda falta plantar
+const FAR := "far"
+const FAR_BUSH := "far_bush"
+const SHORT := 0.40 ## metros: o capim até aqui é o de `ground_cover.gd`
 const AMOUNT := [0.0, 0.6, 1.0]
-const ZOOM_FAR := Vector2(24.0, 40.0) ## a altura da vista em que some
+const ZOOM_FAR := Vector2(12.0, 20.0) ## a altura da vista em que some
 const SEASONS := {"winter": 0, "spring": 1, "summer": 2, "autumn": 3}
+const STEEP := 0.80 ## o quanto o chão ainda olha para cima onde a planta se segura (37°)
+const SPLASH := 0.35 ## metros acima do mar em que o pé fica seco
 const STRAW := Color(0.42, 0.34, 0.15)
 
 const SHADER := """
@@ -45,7 +55,7 @@ void vertex() {
 	wnormal = normalize(NORMAL);
 	vec3 root = MODEL_MATRIX[3].xyz;
 	float tall = length(MODEL_MATRIX[1].xyz);
-	float far = length(root.xz - center.xz) / (reach * clamp(0.5 + tall * 1.2, 0.5, 1.0)); // a miúda some antes
+	float far = length(root.xz - center.xz) / (reach * (tall < SMALL ? BAND_0 : tall < MIDDLE ? BAND_1 : BAND_2)); // a miúda some antes
 	clouded = cloud_at(root);
 	float size = amount * (1.0 - smoothstep(0.78, 1.0, far)) * mix(1.0, 0.55, lw_snow * (1.0 - solid));
 	size *= mix(1.0, COLOR.a, accent); // fora da floração não há flor
@@ -63,15 +73,24 @@ void fragment() {
 }
 """
 
+const SMALL := 0.30 ## unidades: a altura do pé, já com o sorteio do tamanho, em que muda de porte
+const MIDDLE := 0.62
+
 static var _shader: Shader
+## A flora desligada, para medir o que ela custa (`LW_FLORA=0`, ou o passo `nature:flora,0` das capturas).
+static var off := OS.get_environment("LW_FLORA") == "0"
 
 var material := ShaderMaterial.new()
 var terrain ## `terrain_renderer.gd`
 var taken := Callable() ## (célula) -> bool: rua, lote ou prédio
 var plants: Array = [] ## as fichas, já na forma que o plantio lê
-var _chunks := {} ## Vector2i -> {old, <forma>: PackedFloat32Array}
-var _groups := {} ## Vector2i -> Node3D
+var _forms := {} ## as formas que esta camada planta: `ground_cover.gd` deixa de plantá-las
+var _chunks := {} ## Vector2i -> {old, band, <forma>: [lista por porte]}
+var _drawn := {} ## desenho (forma, FAR ou FAR_BUSH) -> MultiMeshInstance3D
+var _dirty: Array = [] ## os desenhos por refazer, um por quadro
+var _fresh := 0 ## pedaços prontos que ainda não foram à placa
 var _marks := {}
+var _check: Array = [] ## a cidade mudou: os pedaços por conferir
 var _key := ""
 var _revision := -1
 var _climate := {}
@@ -88,13 +107,27 @@ func _init() -> void:
 	name = "WildFlora"
 	if _shader == null:
 		_shader = Shader.new()
-		_shader.code = SHADER.replace("CLOUD_CHUNK", Clouds.chunk())
+		var code := SHADER.replace("CLOUD_CHUNK", Clouds.chunk()).replace("SMALL", "%.3f" % SMALL).replace("MIDDLE", "%.3f" % MIDDLE)
+		for k in BANDS.size():
+			code = code.replace("BAND_%d" % k, "%.3f" % BANDS[k])
+		_shader.code = code
 	material.shader = _shader
 	Clouds.use(material)
 
 
+func _enter_tree() -> void:
+	Grid.readers.append(_relief_changes)
+
+
 func _exit_tree() -> void:
+	Grid.readers.erase(_relief_changes)
 	_finish()
+
+
+## O relevo vai ser trocado no fio principal: a conta que o lê noutro fio acaba antes.
+func _relief_changes() -> void:
+	_finish()
+	_settled = false
 
 
 func _finish() -> void:
@@ -106,9 +139,14 @@ func _finish() -> void:
 func use(list: Array) -> void:
 	clear()
 	plants = []
+	_forms = {}
 	for i in list.size():
 		var raw: Dictionary = list[i]
-		plants.append({"form": String(raw.get("form", "grass")), "salt": 1000 + absi(hash(String(raw.id))) % 90000,
+		var form := String(raw.get("form", "grass"))
+		if form == "grass" and float(raw.get("heightM", 0.4)) < SHORT:
+			continue
+		_forms[form] = true
+		plants.append({"form": form, "salt": 1000 + absi(hash(String(raw.id))) % 90000,
 			"tall": Grid.units(float(raw.get("heightM", 0.4))), "wide": Grid.units(float(raw.get("widthM", 0.4))),
 			"color": Color(String(raw.get("color", "6a8a3a"))).srgb_to_linear(), "accent": Color(String(raw.get("accent", "e8d27a"))).srgb_to_linear(),
 			"bloom": _ints(raw.get("bloomSeasons")), "terrains": _ints(raw.get("terrains")), "light": String(raw.get("light", "any")),
@@ -125,28 +163,49 @@ static func _far(value: Variant) -> float:
 	return INF if value == null else Grid.units(float(value))
 
 
+## As formas que esta camada está plantando (vazio: desligada, ou mundo sem flora por dado).
+func forms() -> Dictionary:
+	return {} if off or not Levels.on("cover") else _forms
+
+
 func reach() -> float:
 	return REACH[clampi(Levels.of("cover"), 0, 2)]
 
 
+## O porte do pé pela altura dele: o mesmo corte do shader.
+static func band_of(tall: float) -> int:
+	return 0 if tall < SMALL else (1 if tall < MIDDLE else 2)
+
+
+## O menor porte que ainda se vê num pedaço a esta distância da vista (3: nenhum).
+static func band_at(away: float, far: float) -> int:
+	for k in BANDS.size():
+		if away <= far * float(BANDS[k]) + MARGIN:
+			return k
+	return BANDS.size()
+
+
 func settled() -> bool:
-	return _settled or _idle
+	return (_settled and _check.is_empty() and _dirty.is_empty()) or _idle
 
 
 func clear() -> void:
 	_finish()
-	for node: Node3D in _groups.values():
-		node.queue_free()
-	_groups.clear()
+	for drawn: Node in _drawn.values():
+		drawn.queue_free()
+	_drawn.clear()
+	_dirty.clear()
 	_chunks.clear()
 	_marks.clear()
+	_check.clear()
+	_fresh = 0
 	_key = ""
 	_settled = false
 
 
 func step(at: Vector3, zoom: float, wind: Vector2) -> void:
 	var shown: float = 1.0 - smoothstep(ZOOM_FAR.x, ZOOM_FAR.y, zoom)
-	if not Levels.on("cover") or plants.is_empty() or shown <= 0.0 or terrain == null or terrain.ground_mesh == null:
+	if off or not Levels.on("cover") or plants.is_empty() or shown <= 0.0 or terrain == null or terrain.ground_mesh == null:
 		if not _chunks.is_empty() or not _half.is_empty():
 			clear()
 		_idle = true
@@ -161,12 +220,23 @@ func step(at: Vector3, zoom: float, wind: Vector2) -> void:
 	if shown != _amount:
 		_amount = shown
 		material.set_shader_parameter("amount", shown)
-	if _key != "" and (not _settled or at.distance_squared_to(_planted_at) > 4.0):
+	for n in mini(CHECKS, _check.size()):
+		var spot: Vector2i = _check.pop_back()
+		if _chunks.has(spot) and _mark(spot) != _marks.get(spot, 0):
+			_chunks[spot].old = true
+			_settled = false
+	if _key != "" and (not _settled or at.distance_squared_to(_planted_at) > MARGIN * MARGIN):
+		if _settled: # andou: o que era longe pode ter ficado perto
+			_all_dirty()
 		_planted_at = at
 		_settled = not _work(at)
+	if not _dirty.is_empty() and (_settled or _fresh >= BATCH or _dirty.size() < PlantMesh.FORMS.size() + 2):
+		_draw(_dirty.pop_back())
+		if _dirty.is_empty():
+			_fresh = 0
 
 
-## Como em `ground_cover.season`: só o que mudou é replantado.
+## Como em `ground_cover.season`: só o que mudou é replantado; a conferência anda `CHECKS` pedaços por quadro.
 func season(climate: Dictionary, revision: int) -> void:
 	if terrain == null or terrain.ground_mesh == null:
 		return
@@ -177,15 +247,17 @@ func season(climate: Dictionary, revision: int) -> void:
 		_key = key
 		_climate = climate
 		_finish()
+		_check.clear()
+		_settled = false
 		material.set_shader_parameter("reach", reach())
 		for old: Dictionary in _chunks.values():
 			old.old = true
 	else:
-		for spot: Vector2i in _chunks:
-			if _mark(spot) != _marks.get(spot, 0):
-				_chunks[spot].old = true
+		_check = _chunks.keys()
+		if not _half.is_empty() and _mark(_half.spot) != _marks.get(_half.spot, 0):
+			_finish()
+			_settled = false
 	_revision = revision
-	_settled = false
 
 
 func _mark(spot: Vector2i) -> int:
@@ -204,10 +276,10 @@ func _work(at: Vector3) -> bool:
 	if _half.has("task"):
 		if WorkerThreadPool.is_task_completed(_half.task):
 			WorkerThreadPool.wait_for_task_completion(_half.task)
-			var spot: Vector2i = _half.spot
-			_chunks[spot] = _half.made
+			_chunks[_half.spot] = _half.made
 			_half = {}
-			_gather(spot)
+			_fresh += 1
+			_all_dirty()
 		return true
 	if not _half.is_empty():
 		_copy_rows()
@@ -220,22 +292,22 @@ func _work(at: Vector3) -> bool:
 		for y in range(floori((at.z - far) / CHUNK), floori((at.z + far) / CHUNK) + 1):
 			var spot := Vector2i(x, y)
 			var away := _away(spot, here)
-			if away > far or (_chunks.has(spot) and not _chunks[spot].old):
+			var known: Dictionary = _chunks.get(spot, {})
+			if away > far or (not known.is_empty() and not known.old and int(known.band) <= band_at(away, far)):
 				continue
-			if away + (1000.0 if _chunks.has(spot) else 0.0) < least:
-				least = away + (1000.0 if _chunks.has(spot) else 0.0)
+			if away + (0.0 if known.is_empty() else 1000.0) < least:
+				least = away + (0.0 if known.is_empty() else 1000.0)
 				best = spot
 	if best != Vector2i.MAX:
 		_marks[best] = _mark(best)
-		_half = {"spot": best, "row": 0, "land": {"kind": PackedInt32Array(), "color": PackedColorArray(), "shade": PackedFloat32Array(), "wet": PackedFloat32Array(), "sea": PackedFloat32Array()}}
+		_half = {"spot": best, "row": 0, "band": band_at(_away(best, here), far),
+			"land": {"kind": PackedInt32Array(), "color": PackedColorArray(), "shade": PackedFloat32Array(), "wet": PackedFloat32Array(), "sea": PackedFloat32Array()}}
 		_copy_rows()
 		return true
-	for spot: Vector2i in _chunks:
-		if _away(spot, here) > far + CHUNK * 0.5:
+	for spot: Vector2i in _chunks.keys():
+		if _away(spot, here) > far + CHUNK * 0.5: # o desenho já não o leva
 			_chunks.erase(spot)
 			_marks.erase(spot)
-			_gather(spot)
-			return true
 	return false
 
 
@@ -250,12 +322,15 @@ func _copy_rows() -> void:
 	var wide: int = maxi(Grid.hill_nx - 1, 0)
 	var high: int = maxi(Grid.hill_ny - 1, 0)
 	var woods = terrain.get("scenery")
+	var rock = terrain.get("bare_rock")
 	for y in range(_half.row, mini(_half.row + ROWS, CHUNK)):
 		for x in CHUNK:
 			var cell: Vector2i = _half.spot * CHUNK + Vector2i(x, y)
+			var i := cell.y * wide + cell.x
+			var inside := cell.x >= 0 and cell.y >= 0 and cell.x < wide and cell.y < high
 			var kind := int(store.terrain.get(cell, -1))
-			if kind >= 0 and (store.rivers.has(cell) or (taken.is_valid() and taken.call(cell))):
-				kind = -1
+			if kind >= 0 and (store.rivers.has(cell) or (inside and rock != null and i < rock.size() and rock[i] > 0) or (taken.is_valid() and taken.call(cell))):
+				kind = -1 # nada nasce na água, na pedra à mostra nem na cidade
 			land.kind.append(kind)
 			land.color.append(terrain.shown_color(cell) if kind >= 0 else Color.BLACK)
 			var trees := 0
@@ -265,8 +340,6 @@ func _copy_rows() -> void:
 				if woods.has_tree(cell):
 					trees += 10
 			land.shade.append(float(trees))
-			var i := cell.y * wide + cell.x
-			var inside := cell.x >= 0 and cell.y >= 0 and cell.x < wide and cell.y < high
 			land.wet.append(terrain.fresh_far[i] if inside and i < terrain.fresh_far.size() else (_to_river(cell) if kind >= 0 else INF))
 			land.sea.append(terrain.sea_far[i] if inside and i < terrain.sea_far.size() else INF)
 	_half.row += ROWS
@@ -274,7 +347,7 @@ func _copy_rows() -> void:
 		var season_now: int = SEASONS.get(Season.season_key(_climate), 2)
 		var bare := 1.0 - Season.leaf_fraction(_climate)
 		var white := Season.snow_cover(_climate) > 0.0
-		var made := {"old": false}
+		var made := {"old": false, "band": _half.band}
 		_half.made = made
 		_half.task = WorkerThreadPool.add_task(sow.bind(_half.spot, land, plants, season_now, bare, white, float(AMOUNT[clampi(Levels.of("cover"), 0, 2)]), made))
 
@@ -288,9 +361,11 @@ func _to_river(cell: Vector2i) -> float:
 	return least
 
 
-## O plantio de um pedaço (qualquer fio): enche `made` com a lista de cada forma, pronta para a placa.
+## O plantio de um pedaço (qualquer fio): enche `made` com as listas de cada forma, uma por porte, prontas para a placa. Os portes abaixo de
+## `made.band` não se veem dali e não são plantados.
 static func sow(spot: Vector2i, land: Dictionary, sheets: Array, season_now: int, bare: float, white: bool, much: float, made: Dictionary) -> void:
 	var lists := {}
+	var least := int(made.get("band", 0))
 	for n in CHUNK * CHUNK:
 		var kind: int = land.kind[n]
 		if kind < 0:
@@ -299,6 +374,8 @@ static func sow(spot: Vector2i, land: Dictionary, sheets: Array, season_now: int
 		var trees: float = land.shade[n]
 		var shade := clampf(fmod(trees, 10.0) * 0.4 + (0.45 if kind == 3 else 0.0), 0.0, 1.0)
 		for plant: Dictionary in sheets:
+			if band_of(plant.tall * 1.25) < least:
+				continue # nem o pé mais alto dela chega aqui
 			if not plant.terrains.is_empty() and kind not in plant.terrains:
 				continue
 			if land.wet[n] > plant.water or land.sea[n] < plant.sea_min or land.sea[n] > plant.sea_max:
@@ -315,18 +392,23 @@ static func sow(spot: Vector2i, land: Dictionary, sheets: Array, season_now: int
 			if trees >= 10.0 and plant.form == "bush":
 				many = 0.0 # o pé da árvore já está ali
 			for k in int(many + Scenery.cell_hash(cell, plant.salt + 1)):
-				_one(lists, plant, cell, k, land.color[n], season_now, bare)
+				_one(lists, plant, cell, k, land.color[n], season_now, bare, least)
 	for form: String in lists:
-		made[form] = Cover.packed(lists[form])
+		made[form] = (lists[form] as Array).map(func(list: Array) -> PackedFloat32Array: return Cover.packed(list))
 
 
-static func _one(lists: Dictionary, plant: Dictionary, cell: Vector2i, k: int, ground: Color, season_now: int, bare: float) -> void:
+static func _one(lists: Dictionary, plant: Dictionary, cell: Vector2i, k: int, ground: Color, season_now: int, bare: float, least: int) -> void:
 	var salt: int = plant.salt + 10 + k * 7
 	var roll := Scenery.cell_hash(cell, salt)
 	var size := 0.7 + 0.55 * roll
+	var band := band_of(plant.tall * size)
+	if band < least:
+		return
 	var place := Cover._at(cell, salt + 1, Vector3(plant.wide * size, plant.tall * size, plant.wide * size))
-	if place.basis.y.y < 0.72 * place.basis.y.length():
+	if place.basis.y.y < STEEP * place.basis.y.length():
 		return # paredão: a planta não se segura
+	if place.origin.y < Grid.sea_level + Grid.units(SPLASH):
+		return # o pé ficaria na água
 	var green: Color = (plant.color as Color).lerp(ground, 0.42)
 	green = green.lerp(STRAW, 0.0 if plant.green else bare * (0.75 if plant.form != "bush" else 0.55)).lightened(0.10 * Scenery.cell_hash(cell, salt + 2))
 	var bloom := 1.0 if (plant.bloom.is_empty() or season_now in plant.bloom) and (plant.form != "fern") else 0.0
@@ -334,51 +416,61 @@ static func _one(lists: Dictionary, plant: Dictionary, cell: Vector2i, k: int, g
 		bloom = 0.0 # nem todo pé está em flor
 	green.a = bloom
 	if not lists.has(plant.form):
-		lists[plant.form] = []
-	lists[plant.form].append([place, green, plant.accent, 0.12 if plant.form in ["bush", "creeper"] else 1.0])
+		lists[plant.form] = [[], [], []]
+	lists[plant.form][band].append([place, green, plant.accent, 0.12 if plant.form in ["bush", "creeper"] else 1.0])
 
 
-func _gather(spot: Vector2i) -> void:
-	var group := Vector2i((Vector2(spot) / GROUP).floor())
-	var node: Node3D = _groups.get(group)
-	var any := false
-	for form in PlantMesh.FORMS:
-		var all := PackedFloat32Array()
-		for y in GROUP:
-			for x in GROUP:
-				all.append_array(_chunks.get(group * GROUP + Vector2i(x, y), {}).get(form, PackedFloat32Array()))
-		var drawn: MultiMeshInstance3D = node.get_node_or_null(form) if node != null else null
-		if all.is_empty():
-			if drawn != null:
-				drawn.visible = false
+func _all_dirty() -> void:
+	_dirty = PlantMesh.FORMS + [FAR, FAR_BUSH]
+
+
+## Refaz um desenho: as listas dos pedaços que ele leva, já prontas para a placa, coladas uma na outra, sem o porte que dali não se vê.
+func _draw(what: String) -> void:
+	var here := Vector2(_planted_at.x, _planted_at.z)
+	var far := reach()
+	var close := what != FAR and what != FAR_BUSH
+	var kinds: Array = [what] if close else (["bush"] if what == FAR_BUSH else PlantMesh.FORMS.filter(func(form: String) -> bool: return form != "bush"))
+	var all := PackedFloat32Array()
+	for spot: Vector2i in _chunks:
+		var away := _away(spot, here)
+		if (away <= NEAR) != close:
 			continue
-		any = true
-		if node == null:
-			node = Node3D.new()
-			add_child(node)
-			_groups[group] = node
-		if drawn == null:
-			drawn = MultiMeshInstance3D.new()
-			drawn.name = form
-			drawn.multimesh = MultiMesh.new()
-			drawn.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			drawn.multimesh.use_colors = true
-			drawn.multimesh.use_custom_data = true
-			drawn.multimesh.mesh = PlantMesh.of(form)
-			drawn.material_override = material
-			drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			node.add_child(drawn)
-		drawn.visible = true
-		drawn.multimesh.instance_count = all.size() / Cover.STRIDE
-		drawn.multimesh.buffer = all
-	if not any and node != null:
-		node.queue_free()
-		_groups.erase(group)
+		var made: Dictionary = _chunks[spot]
+		for form: String in kinds:
+			if made.has(form):
+				for band in range(band_at(away, far), BANDS.size()):
+					all.append_array(made[form][band])
+	var drawn: MultiMeshInstance3D = _drawn.get(what)
+	if all.is_empty():
+		if drawn != null:
+			drawn.visible = false
+		return
+	if drawn == null:
+		drawn = MultiMeshInstance3D.new()
+		drawn.name = what
+		drawn.multimesh = MultiMesh.new()
+		drawn.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		drawn.multimesh.use_colors = true
+		drawn.multimesh.use_custom_data = true
+		drawn.multimesh.mesh = PlantMesh.of(what)
+		drawn.material_override = material
+		drawn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(drawn)
+		_drawn[what] = drawn
+	drawn.visible = true
+	drawn.multimesh.instance_count = all.size() / Cover.STRIDE
+	drawn.multimesh.buffer = all
 
 
 func instance_count() -> int:
 	var total := 0
-	for node: Node3D in _groups.values():
-		for drawn: MultiMeshInstance3D in node.get_children():
-			total += drawn.multimesh.instance_count if drawn.visible else 0
+	for drawn: MultiMeshInstance3D in _drawn.values():
+		total += drawn.multimesh.instance_count if drawn.visible else 0
+	return total
+
+
+func triangle_count() -> int:
+	var total := 0
+	for drawn: MultiMeshInstance3D in _drawn.values():
+		total += drawn.multimesh.instance_count * (drawn.multimesh.mesh.surface_get_array_len(0) / 3) if drawn.visible else 0
 	return total

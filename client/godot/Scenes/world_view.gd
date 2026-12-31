@@ -150,6 +150,7 @@ func build_next() -> bool:
 			fauna.name = "FaunaRenderer"
 			fauna.ground_at = ground_at
 			fauna.blocked = func(cell: Vector2i) -> bool: return _house_cells().has(cell) # #1427
+			fauna.roof_at = _roof_at
 			add_child(fauna)
 		4:
 			items = ItemRenderer.new()
@@ -405,6 +406,16 @@ func _house_cells() -> Dictionary:
 			for entry in building.footprint:
 				_houses[building.cell + entry.cell] = int(building.id)
 	return _houses
+
+
+## #1427: a altura do telhado sobre a célula, para a ave passar por cima; sem prédio, -INF.
+func _roof_at(cell: Vector2i) -> float:
+	var id = _house_cells().get(cell)
+	if id == null:
+		return -INF
+	var node = buildings.nodes.get(id)
+	var box: AABB = node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+	return box.end.y if box.size.y > 0.0 else Grid.lift_of(cell) + Grid.units(6.0) # ainda não está de pé no desenho
 
 
 ## #926: a caixa do prédio em volta do ponto (o olho de quem está dentro de casa); vazia na rua.

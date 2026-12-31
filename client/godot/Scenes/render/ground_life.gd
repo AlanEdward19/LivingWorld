@@ -187,6 +187,7 @@ func _look(at: Vector3, zoom: float) -> void:
 	if key != _taken_key:
 		_taken_key = key
 		_taken_revision += 1
+	cover.given = flora.forms()
 	cover.season(world.store.climate, _taken_revision)
 	flora.terrain = world.terrain
 	flora.taken = built

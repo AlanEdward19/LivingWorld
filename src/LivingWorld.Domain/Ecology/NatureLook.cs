@@ -23,6 +23,10 @@ public sealed record SpeciesHabitat
     public double? MaxSeaDistanceM { get; init; }
     public double? MinSeaDistanceM { get; init; }
 
+    /// <summary>O fundo de que a espécie da água precisa, em metros: o golfinho não vem ao raso. A água doce conta como <see cref="FreshDepthM"/>.</summary>
+    public double MinWaterDepthM { get; init; }
+    public const double FreshDepthM = 1;
+
     /// <summary>Células em volta da toca, do ninho ou do poleiro por onde anda no dia; 0 = pelo porte.</summary>
     public int HomeRangeCells { get; init; }
 
@@ -38,6 +42,7 @@ public sealed record SpeciesHabitat
         if (Terrains is null) return "Terrains: lista de terrenos";
         if (MaxSeaDistanceM is { } far && !(far >= 0 && double.IsFinite(far))) return "MaxSeaDistanceM: deve ser >= 0";
         if (MinSeaDistanceM is { } near && !(near >= 0 && double.IsFinite(near))) return "MinSeaDistanceM: deve ser >= 0";
+        if (MinWaterDepthM is not (>= 0 and <= 1000)) return "MinWaterDepthM: deve ficar em 0..1000";
         if (HomeRangeCells is < 0 or > 60) return "HomeRangeCells: deve ficar em 0..60";
         return FlyingShare is >= 0 and <= 1 ? null : "FlyingShare: deve ficar em 0..1";
     }
@@ -47,7 +52,7 @@ public sealed record SpeciesHabitat
 /// as partes do corpo em fração do comprimento.</summary>
 public sealed record AnimalLook
 {
-    /// <summary>O plano do corpo: <c>quadruped</c>, <c>bird</c> ou <c>fish</c>.</summary>
+    /// <summary>O plano do corpo: <c>quadruped</c>, <c>turtle</c> (casco e nadadeiras), <c>bird</c> ou <c>fish</c>.</summary>
     public string Body { get; init; } = "quadruped";
 
     /// <summary>Do focinho à anca (sem a cauda), e a altura na cernelha (na ave, das patas ao dorso).</summary>
@@ -87,7 +92,7 @@ public sealed record AnimalLook
 
     internal string? Problem()
     {
-        if (Body is not ("quadruped" or "bird" or "fish")) return "Body: quadruped, bird ou fish";
+        if (Body is not ("quadruped" or "turtle" or "bird" or "fish")) return "Body: quadruped, turtle, bird ou fish";
         if (Horns is not ("none" or "antlers" or "curved" or "tusks")) return "Horns: none, antlers, curved ou tusks";
         foreach (var (name, v, lo, hi) in new[]
                  {

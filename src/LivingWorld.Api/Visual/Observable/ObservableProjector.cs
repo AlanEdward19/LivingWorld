@@ -532,15 +532,19 @@ public static class ObservableProjector
     {
         var predators = ctx.World.AnimalSpeciesRules.GroupBy(r => r.Species).ToDictionary(g => g.Key, g => g.First().PredatorOf);
         // #1427: o lugar da hora (o escopo é o de onde ele está agora, não o da toca), e quem está na rua para ele perceber
-        var people = ctx.World.WildlifeRules is null || ctx.World.Fauna.Count == 0 ? null : new LivingWorld.Simulation.Wildlife.PeopleNearby(ctx.World);
+        var people = AroundAnimals(ctx.World);
         return ctx.World.Fauna.Where(a => a.IsAlive).Select(a => Animal(ctx.World, a, ctx.Tick, predators.GetValueOrDefault(a.Species), people))
             .Where(a => inScope(a.Position)).OrderBy(a => a.Id).ToList();
     }
 
+    /// <summary>#1427: quem os bichos percebem; a cena e a ficha perguntam com o mesmo (nulo = mundo sem bicho com vida própria).</summary>
+    public static LivingWorld.Simulation.Wildlife.PeopleNearby? AroundAnimals(WorldState world) =>
+        world.WildlifeRules is null || world.Fauna.Count == 0 ? null : new LivingWorld.Simulation.Wildlife.PeopleNearby(world);
+
     public static AnimalVisual Animal(
-        WorldState world, LivingWorld.Domain.Fauna.Animal a, long tick, string? predatorOf, LivingWorld.Simulation.Wildlife.PeopleNearby? people = null)
+        WorldState world, LivingWorld.Domain.Fauna.Animal a, long tick, string? predatorOf, LivingWorld.Simulation.Wildlife.PeopleNearby? people)
     {
-        var (cell, activity) = LivingWorld.Simulation.Wildlife.AnimalRoutine.Now(world, a, tick, people);
+        var (cell, activity) = LivingWorld.Simulation.Wildlife.FleeMemory.Of(world).Now(world, a, tick, people);
         var body = LivingWorld.Simulation.Wildlife.AnimalBody.BodyOf(world, a.Species); // #167
         return new(a.Id.Value, a.Species, cell, (int)(Math.Round(a.Energy.ValueAt(tick) / 10) * 10), a.VectorDisease is not null, predatorOf,
             body is null ? null : Math.Round(LivingWorld.Simulation.Wildlife.AnimalBody.Grams(world, body, a, tick) / (double)body.AdultGrams, 1),

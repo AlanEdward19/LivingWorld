@@ -79,6 +79,79 @@ public sealed class MapGeology
     /// <summary>Mar mais fundo do que se anda.</summary>
     public bool IsDeepSea(CellCoord c) => IsSea(c) && _fields.SeaLevelM - _height[IndexOf(c)] > WadeM;
 
+    /// <summary>Profundidade do mar na célula, em metros (0 fora dele).</summary>
+    public double SeaDepthM(CellCoord c) => IsSea(c) ? Math.Max(0, _fields.SeaLevelM - _height[IndexOf(c)]) : 0;
+
+    private double[]? _ashoreM; // de cada célula funda até a rasa ou seca mais perto; só o mundo com mar pergunta, e só quando alguém cai
+    private int[]? _landOf;
+
+    /// <summary>A regra única do mar para quem anda, de uma célula à vizinha: ninguém entra no fundo, nem passa em diagonal entre dois fundos; quem
+    /// está nele só vai para mais perto da beira.</summary>
+    public bool CanWade(CellCoord from, CellCoord to)
+    {
+        if (!HasSea) return true;
+        if (IsDeepSea(from)) return !IsDeepSea(to) || AshoreM(to) < AshoreM(from);
+        return !IsDeepSea(to) && (from.X == to.X || from.Y == to.Y || !IsDeepSea(new(from.X, to.Y)) || !IsDeepSea(new(to.X, from.Y)));
+    }
+
+    private double AshoreM(CellCoord c)
+    {
+        if (_ashoreM is null)
+        {
+            var shallow = new bool[_height.Length];
+            for (int i = 0; i < shallow.Length; i++) shallow[i] = !IsDeepSea(new CellCoord(i % Width, i / Width));
+            _ashoreM = SeaShaper.Distances(shallow, Width, Height);
+        }
+        return IndexOf(c) is >= 0 and var at ? _ashoreM[at] : double.PositiveInfinity;
+    }
+
+    /// <summary>De uma célula de mar fundo até a beira mais perto, célula a célula, sem a primeira.</summary>
+    public IReadOnlyList<CellCoord> WayAshore(CellCoord from)
+    {
+        var way = new List<CellCoord>();
+        for (var at = from; IsDeepSea(at);)
+        {
+            var best = at;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (new CellCoord(at.X + dx, at.Y + dy) is var next && IndexOf(next) >= 0 && AshoreM(next) < AshoreM(best)) best = next;
+            if (best == at) break; // mapa todo fundo
+            way.Add(at = best);
+        }
+        return way;
+    }
+
+    /// <summary>Dá para ir de uma à outra sem passar pelo mar fundo (a ilha não se alcança a pé).</summary>
+    public bool SameShore(CellCoord a, CellCoord b)
+    {
+        if (!HasSea) return true;
+        if (_landOf is null)
+        {
+            var land = new int[_height.Length];
+            var open = new Stack<int>();
+            for (int i = 0, next = 1; i < land.Length; i++)
+            {
+                if (land[i] != 0 || IsDeepSea(new CellCoord(i % Width, i / Width))) continue;
+                land[i] = next;
+                open.Push(i);
+                while (open.TryPop(out int at))
+                    foreach (var side in new CellCoord[] { new(at % Width + 1, at / Width), new(at % Width - 1, at / Width), new(at % Width, at / Width + 1), new(at % Width, at / Width - 1) })
+                        if (IndexOf(side) is >= 0 and var s && land[s] == 0 && !IsDeepSea(side)) { land[s] = next; open.Push(s); }
+                next++;
+            }
+            _landOf = land;
+        }
+        return IndexOf(a) is >= 0 and var ia && IndexOf(b) is >= 0 and var ib && _landOf[ia] != 0 && _landOf[ia] == _landOf[ib];
+    }
+
+    /// <summary>No mundo com mar, árvore não nasce na pedra à mostra, no costão nem onde a onda chega.</summary>
+    public bool HoldsTree(CellCoord c) =>
+        !HasSea || !(HasBareRock(c) || HeightM(c) - SeaLevelM < TreeAboveSeaM || (SeaDistanceM(c) < CliffBandM && Slope(c) > CliffSlope));
+
+    private const double TreeAboveSeaM = 1.2;
+    private const double CliffBandM = 40;
+    private const double CliffSlope = 0.55;
+
     /// <summary>Metros até o mar (0 dentro dele; infinito sem mar).</summary>
     public double SeaDistanceM(CellCoord c) => _fields.SeaDistanceM is { } d ? d[IndexOf(c)] : double.PositiveInfinity;
 

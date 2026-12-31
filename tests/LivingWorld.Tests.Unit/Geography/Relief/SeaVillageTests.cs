@@ -1,11 +1,13 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.Geography.Map;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Wildlife;
+using LivingWorld.Api.Visual.Observable;
 
 namespace LivingWorld.Tests.Unit.Geography.Relief;
 
@@ -92,6 +94,129 @@ public sealed class SeaVillageTests
     }
 
     [Fact]
+    public void Who_is_chased_keeps_running_away_and_goes_back_only_when_the_way_is_clear()
+    {
+        var world = Load();
+        long noon = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay * world.Calendar.HoursPerDay + 11;
+        var walker = world.Npcs.First(n => n.IsAlive);
+        static double Far(CellCoord a, CellCoord b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+        int runs = 0;
+        foreach (var deer in world.Fauna.Where(a => a.Species == "deer"))
+        {
+            var memory = new FleeMemory();
+            var at = AnimalRoutine.Now(world, deer, noon, null).Cell;
+            var pasture = at;
+            var from = new CellCoord(at.X - 2, at.Y);
+            for (int k = 0; k < 6; k++) // a pessoa vai atrás: fica sempre a dois passos de onde ele acabou de parar, do lado de onde veio
+            {
+                walker.MoveTo(from, noon);
+                var (to, doing) = memory.Now(world, deer, noon, new PeopleNearby(world));
+                if (doing != AnimalActivity.Flee) break;
+                Assert.True(Far(to, from) > Far(at, from), $"correu para mais perto: {at} para {to}, com gente em {from}");
+                Assert.True((to.X - at.X) * (at.X - from.X) + (to.Y - at.Y) * (at.Y - from.Y) > 0, "passou por quem o persegue");
+                runs++;
+                var step = (X: Math.Sign(to.X - at.X), Y: Math.Sign(to.Y - at.Y));
+                (at, from) = (to, new CellCoord(to.X - 2 * step.X, to.Y - 2 * step.Y));
+            }
+            walker.MoveTo(new CellCoord(0, 0), noon);
+            Assert.Equal(pasture, memory.Now(world, deer, noon, new PeopleNearby(world)).Cell); // foi embora: volta a pastar
+        }
+        Assert.True(runs > 10, $"só {runs} fugas");
+    }
+
+    [Fact]
+    public void Land_animals_do_not_cross_water_and_the_dolphin_stays_off_the_shallows_and_the_islets()
+    {
+        var world = Shared.Value;
+        var g = world.Map.Geology!;
+        long day = world.CurrentDate.TotalHours / world.Calendar.HoursPerDay * world.Calendar.HoursPerDay;
+        int trips = 0;
+        foreach (var animal in world.Fauna)
+        {
+            var body = BodyOf(world, animal.Species);
+            var medium = body.Habitat?.Medium ?? AnimalMedium.Land;
+            if (medium == AnimalMedium.Air) continue;
+            for (int hour = 0; hour < 24; hour += 2)
+            {
+                var to = AnimalRoutine.Now(world, animal, day + hour, null).Cell;
+                double steps = 4 * Math.Max(1, Math.Max(Math.Abs(to.X - animal.Position.X), Math.Abs(to.Y - animal.Position.Y)));
+                for (int k = 0; k <= steps; k++)
+                {
+                    var cell = new CellCoord((int)Math.Round(animal.Position.X + (to.X - animal.Position.X) * k / steps), (int)Math.Round(animal.Position.Y + (to.Y - animal.Position.Y) * k / steps));
+                    if (medium == AnimalMedium.Land) Assert.False(world.Map.CellAt(cell).HasWater, $"{animal.Species} na água em {cell}");
+                    else if (animal.Species == "dolphin") Assert.True(g.SeaDepthM(cell) >= 2.5, $"golfinho em {g.SeaDepthM(cell):0.0} m de água, {cell}");
+                    else Assert.True(world.Map.CellAt(cell).HasWater, $"peixe em terra em {cell}");
+                }
+                if (to != animal.Position) trips++;
+            }
+        }
+        Assert.True(trips > 300, $"só {trips} idas");
+    }
+
+    [Fact]
+    public void No_tree_grows_on_rock_on_the_cliff_or_where_the_waves_reach()
+    {
+        var world = Shared.Value;
+        var g = world.Map.Geology!;
+        var trees = world.Map.Cells.Select(c => c.Coord).Where(c => PlayerNature.TreeAt(world, c) is not null).ToList();
+        Assert.True(trees.Count > 300, $"só {trees.Count} árvores");
+        Assert.All(trees, c =>
+        {
+            Assert.False(g.HasBareRock(c), $"árvore na rocha em {c}");
+            Assert.True(g.HeightM(c) - g.SeaLevelM >= 1.2, $"árvore rente à água em {c}");
+            Assert.False(g.SeaDistanceM(c) < 40 && g.Slope(c) > 0.55, $"árvore no costão em {c}");
+        });
+    }
+
+    [Fact]
+    public void Who_falls_in_the_deep_goes_to_the_nearest_shore_and_every_rule_agrees()
+    {
+        var world = Shared.Value;
+        var g = world.Map.Geology!;
+        PlayerGround.Spot? Nothing(CellCoord _) => null;
+        var land = world.Map.Cells.Select(c => c.Coord).First(c => !g.IsWater(c) && g.SeaDistanceM(c) is > 5 and < 20 && c.Y > 40);
+        var deep = world.Map.Cells.Select(c => c.Coord).Where(g.IsDeepSea).ToList();
+        foreach (var start in deep.Where((_, i) => i % 97 == 0))
+        {
+            var way = g.WayAshore(start);
+            Assert.False(g.IsDeepSea(way[^1]));
+            var at = start;
+            foreach (var next in way)
+            {
+                Assert.Null(PlayerGround.TerrainRefusal(world, 0, null, at, next, Nothing));
+                at = next;
+            }
+            if (way.Count > 1) Assert.Contains("água funda", PlayerGround.TerrainRefusal(world, 0, null, way[0], start, Nothing)); // de volta para o fundo, não
+            Assert.Equal(way, StreetRoutes.PathOf(world, start, land).Skip(1).Take(way.Count)); // quem o motor anda sai pelo mesmo caminho
+        }
+        // o menor caminho do mapa também não entra no fundo, e a ilha não se alcança a pé
+        var beach = world.Map.Cells.Select(c => c.Coord).Where(c => !g.IsWater(c) && g.SeaDistanceM(c) <= 3 && g.SameShore(c, land)).OrderBy(c => c.X).ToList();
+        Assert.DoesNotContain(MapPathfinder.ShortestPath(world.Map, beach[0], beach[^1]).Value!, g.IsDeepSea);
+        var islet = world.Map.Cells.Select(c => c.Coord).First(c => !g.IsWater(c) && !g.SameShore(c, land));
+        Assert.False(MapPathfinder.IsReachable(world.Map, land, islet));
+        Assert.False(MapPathfinder.ShortestPath(world.Map, land, islet).IsSuccess);
+    }
+
+    [Fact]
+    public void The_card_of_an_animal_says_what_the_scene_shows()
+    {
+        var world = Load();
+        long now = world.CurrentDate.TotalHours;
+        var walker = world.Npcs.First(n => n.IsAlive);
+        int startled = 0;
+        foreach (var rabbit in world.Fauna.Where(a => a.Species == "rabbit").Take(10))
+        {
+            var pasture = AnimalRoutine.Now(world, rabbit, now, null);
+            walker.MoveTo(new CellCoord(pasture.Cell.X + 1, pasture.Cell.Y), now);
+            var scene = ObservableProjector.Animals(new ObservableContext(world), _ => true).Single(a => a.Id == rabbit.Id.Value);
+            var card = Assert.IsType<AnimalEntityState>(EntityInspectionQuery.Inspect(world, "animal", rabbit.Id.Value.ToString(), PresentationNames.None, null)!.State).Animal;
+            Assert.Equal((scene.Position, scene.Activity), (card.Position, card.Activity));
+            if (scene.Activity != pasture.Activity?.ToString()) startled++;
+        }
+        Assert.True(startled > 0, "ninguém se assustou: a prova não provou nada");
+    }
+
+    [Fact]
     public void Nobody_walks_into_the_deep_and_the_shallows_are_free()
     {
         var world = Shared.Value;
@@ -123,6 +248,7 @@ public sealed class SeaVillageTests
     [InlineData("Look", """{"Body":"dragon"}""", "Look.Body")]
     [InlineData("Look", """{"LengthM":-1}""", "Look.LengthM")]
     [InlineData("Habitat", """{"FlyingShare":2}""", "Habitat.FlyingShare")]
+    [InlineData("Habitat", """{"MinWaterDepthM":-1}""", "Habitat.MinWaterDepthM")]
     public void A_wrong_look_or_habitat_names_the_field(string block, string json, string field)
     {
         var error = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => Load(root => root["Wildlife"]!["Species"]![0]![block] = JsonNode.Parse(json)));

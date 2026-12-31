@@ -16,6 +16,8 @@ static func of(form: String) -> ArrayMesh:
 			"bush": _made[form] = _bush()
 			"reed": _made[form] = _reed()
 			"creeper": _made[form] = _creeper()
+			"far": _made[form] = _far()
+			"far_bush": _made[form] = _far_bush()
 			_: _made[form] = _grass()
 	return _made[form]
 
@@ -49,13 +51,52 @@ static func _out(k: int) -> Vector3:
 
 static func _grass() -> ArrayMesh:
 	var tool := _tool()
-	for k in 13:
+	for k in 10:
 		var foot := _out(k) * 0.020 * k
 		var end := _leaf(tool, foot, _out(k + 1), 0.62 + 0.30 * fmod(k * 0.37, 1.0), 0.12 + 0.02 * k, 0.022)
 		if k % 4 == 1: # a espiga
 			var side := _out(k + 3) * 0.022
 			for v: Array in [[end - Vector3.UP * 0.10, 0.8], [end + side + Vector3.UP * 0.02, 0.9], [end + Vector3.UP * 0.16, 1.0], [end - Vector3.UP * 0.10, 0.8], [end + Vector3.UP * 0.16, 1.0], [end - side + Vector3.UP * 0.02, 0.9]]:
 				_put(tool, v[0], v[1], 1.0)
+	return tool.commit()
+
+
+## De longe, qualquer planta que não é arbusto: cinco folhas de um triângulo e três pontos de flor.
+static func _far() -> ArrayMesh:
+	var tool := _tool()
+	for k in 5:
+		var foot := _out(k) * 0.07 * k
+		var side := _out(k + 1).cross(Vector3.UP) * 0.05
+		for v: Array in [[foot - side, 0.0], [foot + side, 0.0], [foot + _out(k + 1) * 0.16 + Vector3.UP * (0.70 + 0.06 * k), 1.0]]:
+			_put(tool, v[0], v[1])
+	for k in 3:
+		var at := _out(k * 2) * 0.12 * (k + 1) + Vector3.UP * (0.72 + 0.1 * k)
+		for v: Vector3 in [at + _out(k) * 0.13, at + _out(k + 1) * 0.13, at + _out(k + 2) * 0.13 + Vector3.UP * 0.1]:
+			_put(tool, v, 1.0, 1.0)
+	return tool.commit()
+
+
+## O arbusto de longe: uma copa de seis lados, com quatro pontos de flor.
+static func _far_bush() -> ArrayMesh:
+	var tool := _tool()
+	var rows: Array = []
+	for ring: Vector2 in [Vector2(0.34, 0.04), Vector2(0.50, 0.42), Vector2(0.30, 0.86)]: # raio, altura
+		var row: Array = []
+		for k in 6:
+			row.append(Vector3(cos(TAU * k / 6.0) * ring.x, ring.y, sin(TAU * k / 6.0) * ring.x))
+		rows.append(row)
+	for r in 2:
+		for k in 6:
+			var n := (k + 1) % 6
+			for v: Vector3 in [rows[r][k], rows[r + 1][k], rows[r + 1][n], rows[r][k], rows[r + 1][n], rows[r][n]]:
+				_put(tool, v, v.y, 0.0, 1.0, Vector3(v.x, 0.25, v.z).normalized())
+	for k in 6:
+		for v: Vector3 in [rows[2][k], Vector3(0, 1, 0), rows[2][(k + 1) % 6]]:
+			_put(tool, v, v.y, 0.0, 1.0, Vector3(v.x, 0.8, v.z).normalized())
+	for k in 4:
+		var at := _out(k) * 0.46 + Vector3.UP * (0.42 + 0.12 * k)
+		for v: Vector3 in [at + Vector3(0, 0.05, 0), at + _out(k + 1) * 0.06, at - _out(k + 1) * 0.06]:
+			_put(tool, v, 1.0, 1.0)
 	return tool.commit()
 
 

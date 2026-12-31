@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using LivingWorld.Domain.Ecology;
 using LivingWorld.Domain.Fauna;
 using LivingWorld.Domain.Geography;
@@ -16,8 +18,9 @@ public static class AnimalRoutine
     private const int HoursPerPlace = 2;
     private const int Tries = 10;
 
-    /// <summary>O lugar e a atividade agora. <paramref name="people"/>: quem está na rua, para o bicho perceber (nulo = ninguém).</summary>
-    public static (CellCoord Cell, AnimalActivity? Activity) Now(WorldState world, Animal animal, long tick, PeopleNearby? people)
+    /// <summary>O lugar e a atividade agora. <paramref name="people"/>: quem está na rua, para o bicho perceber (nulo = ninguém).
+    /// <paramref name="fled"/>: para onde ele já correu (<see cref="FleeMemory"/>): a ameaça se mede dali, e não do pasto que ele largou.</summary>
+    public static (CellCoord Cell, AnimalActivity? Activity) Now(WorldState world, Animal animal, long tick, PeopleNearby? people, CellCoord? fled = null)
     {
         if (!animal.IsAlive || AnimalBody.BodyOf(world, animal.Species) is not { } body) return (animal.Position, null);
         var activity = AnimalBody.ActivityOf(world, animal, tick);
@@ -29,10 +32,18 @@ public static class AnimalRoutine
             else if (medium == AnimalMedium.Air && Roll(animal.Id.Value, Slot(world, animal, tick), 91) < body.Habitat!.FlyingShare) activity = AnimalActivity.Fly;
         }
         if (activity == AnimalActivity.Fly) return (cell, activity);
-        if (people?.Nearest(cell, body.AlertCells) is not { } person) return (cell, activity);
+        if (people is null) return (cell, activity);
+        if (fled is { } last && last != cell)
+        {
+            if (people.Nearest(last, body.AlertCells) is { } chaser)
+                return Escape(world, body, animal, last, chaser) is { } on ? (on, AnimalActivity.Flee) : (last, medium == AnimalMedium.Land ? AnimalActivity.Hide : activity);
+            // a volta ao pasto não passa por quem o espantou: espera onde está
+            if (!ClearWay(people, last, cell, body.AlertCells)) return (last, activity == AnimalActivity.Sleep ? AnimalActivity.Rest : activity);
+        }
+        if (people.Nearest(cell, body.AlertCells) is not { } person) return (cell, activity);
         // quem tem toca ou moita à mão às vezes se agacha e espera passar; os outros correm, e o encurralado se encolhe
         bool crouches = medium == AnimalMedium.Land && body.Shelter > 0 && Roll(animal.Id.Value, Slot(world, animal, tick), 92) < 0.35;
-        if (!crouches && Escape(world, body, cell, person) is { } safe) return (safe, AnimalActivity.Flee);
+        if (!crouches && Escape(world, body, animal, cell, person) is { } safe) return (safe, AnimalActivity.Flee);
         return (cell, medium == AnimalMedium.Land ? AnimalActivity.Hide : activity);
     }
 
@@ -43,7 +54,7 @@ public static class AnimalRoutine
         var habitat = body.Habitat;
         switch (habitat?.Medium ?? AnimalMedium.Land)
         {
-            case AnimalMedium.Water when !here.HasWater: return false;
+            case AnimalMedium.Water when !Swims(world, habitat!, here.HasWater, cell): return false;
             case AnimalMedium.Land when here.HasWater: return false;
         }
         if (habitat is not null)
@@ -53,6 +64,35 @@ public static class AnimalRoutine
             if (strict && habitat.Terrains.Count > 0 && !here.HasWater && !habitat.Terrains.Contains(here.Terrain.Id)) return false;
         }
         return !BuildingGroundIndex.Covered(world, cell);
+    }
+
+    /// <summary>A água serve à espécie: tem o fundo de que ela precisa.</summary>
+    private static bool Swims(WorldState world, SpeciesHabitat habitat, bool water, CellCoord cell) =>
+        water && (habitat.MinWaterDepthM <= 0 || habitat.MinWaterDepthM <= (world.Map.Geology is { } g && g.IsSea(cell) ? g.SeaDepthM(cell) : SpeciesHabitat.FreshDepthM));
+
+    /// <summary>Vai em linha reta de uma célula à outra sem sair do seu meio: o de terra não cruza rio nem mar, o da água não passa por cima da ilha
+    /// nem pelo raso. A ave voa por cima.</summary>
+    public static bool Reaches(WorldState world, SpeciesBody body, CellCoord from, CellCoord to)
+    {
+        var medium = body.Habitat?.Medium ?? AnimalMedium.Land;
+        if (medium == AnimalMedium.Air) return true;
+        int dx = to.X - from.X, dy = to.Y - from.Y, steps = 2 * Math.Max(Math.Abs(dx), Math.Abs(dy)); // de meia em meia célula: não pula a quina
+        for (int k = 1; k < steps; k++)
+        {
+            var cell = new CellCoord(from.X + (int)Math.Round((double)dx * k / steps), from.Y + (int)Math.Round((double)dy * k / steps));
+            if (cell == from) continue;
+            if (!world.Map.TryGetCell(cell, out var here)) return false;
+            if (medium == AnimalMedium.Land ? here.HasWater : !Swims(world, body.Habitat!, here.HasWater, cell)) return false;
+        }
+        return true;
+    }
+
+    private static bool ClearWay(PeopleNearby people, CellCoord from, CellCoord to, int alert)
+    {
+        int dx = to.X - from.X, dy = to.Y - from.Y, steps = Math.Max(1, Math.Max(Math.Abs(dx), Math.Abs(dy)) / Math.Max(1, alert / 2));
+        for (int k = 1; k <= steps; k++)
+            if (people.Nearest(new CellCoord(from.X + dx * k / steps, from.Y + dy * k / steps), alert) is not null) return false;
+        return true;
     }
 
     /// <summary>Células do território: as do dado, ou pelo porte (coelho 6, lobo 13).</summary>
@@ -71,7 +111,7 @@ public static class AnimalRoutine
         for (int k = 0; k < Tries; k++)
         {
             var own = new CellCoord(meet.X + (int)(Roll(animal.Id.Value, slot, 2 * k) * 5) - 2, meet.Y + (int)(Roll(animal.Id.Value, slot, 2 * k + 1) * 5) - 2);
-            if (Fits(world, body, own)) return own;
+            if (Fits(world, body, own) && Reaches(world, body, meet, own)) return own;
         }
         return meet;
     }
@@ -88,25 +128,30 @@ public static class AnimalRoutine
             var cell = new CellCoord(
                 animal.Position.X + (int)(Roll(who, slot, 2 * k) * (2 * range + 1)) - range,
                 animal.Position.Y + (int)(Roll(who, slot, 2 * k + 1) * (2 * range + 1)) - range);
-            if (Fits(world, body, cell)) return cell;
-            if (loose is null && Fits(world, body, cell, strict: false)) loose = cell;
+            bool best = Fits(world, body, cell);
+            if ((!best && (loose is not null || !Fits(world, body, cell, strict: false))) || !Reaches(world, body, animal.Position, cell)) continue;
+            if (best) return cell;
+            loose = cell;
         }
         return loose ?? animal.Position;
     }
 
-    /// <summary>Para onde corre de <paramref name="person"/>: em linha reta para longe, ou de lado se ali não dá; nulo = encurralado, fica.</summary>
-    private static CellCoord? Escape(WorldState world, SpeciesBody body, CellCoord at, CellCoord person)
+    /// <summary>Para onde corre de <paramref name="person"/> quem está em <paramref name="at"/>: sempre para mais longe dela, reto ou aberto para um lado,
+    /// sem deixar de vez o seu território; nulo = encurralado, fica.</summary>
+    private static CellCoord? Escape(WorldState world, SpeciesBody body, Animal animal, CellCoord at, CellCoord person)
     {
-        int dx = at.X - person.X, dy = at.Y - person.Y;
+        int dx = at.X - person.X, dy = at.Y - person.Y, far = 3 * RangeOf(body) + body.AlertCells;
         if (dx == 0 && dy == 0) dx = 1;
-        double length = Math.Sqrt(dx * dx + dy * dy), run = body.AlertCells + 3;
-        foreach (var (cos, sin) in new[] { (1.0, 0.0), (0.7, 0.7), (0.7, -0.7), (0.0, 1.0), (0.0, -1.0) })
-        {
-            var to = new CellCoord(
-                person.X + (int)Math.Round((dx * cos - dy * sin) / length * run),
-                person.Y + (int)Math.Round((dx * sin + dy * cos) / length * run));
-            if (Fits(world, body, to, strict: false)) return to;
-        }
+        double length = Math.Sqrt(dx * dx + dy * dy);
+        foreach (double run in new[] { body.AlertCells + 3.0, 3.0 })
+            foreach (var (cos, sin) in new[] { (1.0, 0.0), (0.8, 0.6), (0.8, -0.6), (0.35, 0.94), (0.35, -0.94) })
+            {
+                var to = new CellCoord(
+                    at.X + (int)Math.Round((dx * cos - dy * sin) / length * run),
+                    at.Y + (int)Math.Round((dx * sin + dy * cos) / length * run));
+                if (Math.Max(Math.Abs(to.X - animal.Position.X), Math.Abs(to.Y - animal.Position.Y)) <= far
+                    && Fits(world, body, to, strict: false) && Reaches(world, body, at, to)) return to;
+            }
         return null;
     }
 
@@ -158,5 +203,25 @@ public sealed class PeopleNearby
                 }
             }
         return bestD2 <= (long)cells * cells ? best : null;
+    }
+}
+
+/// <summary>#1427: para onde cada bicho espantado correu, enquanto o mundo está aberto. É só do que se mostra: não entra no save nem na conta do dia,
+/// e quem reabre o mundo o acha no pasto da hora.</summary>
+public sealed class FleeMemory
+{
+    private static readonly ConditionalWeakTable<WorldState, FleeMemory> Worlds = [];
+    private readonly ConcurrentDictionary<long, CellCoord> _fled = [];
+
+    public static FleeMemory Of(WorldState world) => Worlds.GetOrCreateValue(world);
+
+    /// <summary>O lugar e a atividade agora, contando com a fuga em curso.</summary>
+    public (CellCoord Cell, AnimalActivity? Activity) Now(WorldState world, Animal animal, long tick, PeopleNearby? people)
+    {
+        CellCoord? fled = _fled.TryGetValue(animal.Id.Value, out var last) ? last : null;
+        var now = AnimalRoutine.Now(world, animal, tick, people, fled);
+        if (now.Activity == AnimalActivity.Flee || (fled is { } stays && now.Cell == stays)) _fled[animal.Id.Value] = now.Cell;
+        else if (fled is not null) _fled.TryRemove(animal.Id.Value, out _);
+        return now;
     }
 }

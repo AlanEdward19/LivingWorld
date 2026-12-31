@@ -22,6 +22,13 @@ internal static class HillPath
 
     internal static IReadOnlyList<CellCoord> Of(WorldState world, MapGeology g, CellCoord origin, CellCoord destination, bool stairs = false)
     {
+        if (g.IsDeepSea(origin)) // #1427: quem caiu no fundo vai primeiro à beira mais perto, e dali segue
+        {
+            List<CellCoord> ashore = [origin, .. g.WayAshore(origin)];
+            if (g.IsDeepSea(ashore[^1])) return ashore;
+            foreach (var cell in Of(world, g, ashore[^1], destination, stairs)) Add(ashore, cell);
+            return ashore;
+        }
         var from = BedOf(world, g, origin);
         var to = BedOf(world, g, destination);
         if (from is null && to is null) return AroundClosed(world, StreetRoutes.GroundPathOf(world, origin, destination, stairs), stairs);
@@ -150,6 +157,7 @@ internal static class HillPath
 
     private static List<CellCoord>? Detour(WorldState world, Closed closed, CellCoord from, CellCoord to, bool openOnly)
     {
+        if (world.Map.Geology is { HasSea: true } g && !g.IsDeepSea(from) && !g.SameShore(from, to)) return null; // a ilha: nem procura
         // a caixa cresce até conter o chão de mina que a reta corta: dois montes vizinhos também se contornam
         for (int slack = Slack; slack <= 2 * Math.Max(world.Map.Width, world.Map.Height); slack *= 2)
         {

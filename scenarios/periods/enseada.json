@@ -609,13 +609,20 @@
         "Terrain": 4,
         "Biome": 1,
         "MinSlope": 0.85,
-        "Trees": 0.03
+        "Trees": 0
       },
       {
         "Terrain": 2,
         "Biome": 1,
         "MaxSeaDistanceM": 19,
         "MaxSlope": 0.4,
+        "Trees": 0
+      },
+      {
+        "Terrain": 4,
+        "Biome": 1,
+        "MaxSeaDistanceM": 19,
+        "MinSlope": 0.4,
         "Trees": 0
       },
       {
@@ -937,6 +944,7 @@
         "Game": false,
         "Habitat": {
           "Medium": "Water",
+          "MinWaterDepthM": 0.8,
           "HomeRangeCells": 8,
           "Herd": true
         }
@@ -957,6 +965,7 @@
         "Game": false,
         "Habitat": {
           "Medium": "Water",
+          "MinWaterDepthM": 2.5,
           "HomeRangeCells": 24,
           "MaxSeaDistanceM": 0,
           "Herd": true

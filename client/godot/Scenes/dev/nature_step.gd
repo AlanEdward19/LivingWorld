@@ -2,6 +2,7 @@ extends RefCounted
 ## #1427: o passo `nature` das capturas: os olhos de ninguém num ponto do mundo.
 ##   nature:eye,X,Y[,ALTURA_M[,RUMO[,INCLINAÇÃO]]]  câmera na célula X,Y a ALTURA_M do chão, virada para RUMO (graus, 0 = norte), sem interface
 ##   nature:near,ESPÉCIE[,DISTÂNCIA_M[,QUAL]]       câmera de frente para o bicho número QUAL (0 = o primeiro) dessa espécie; quem voa, da altura dele
+##   nature:flora,0|1                              desliga e liga a flora por dado, para medir o que ela custa
 ##   nature:count                                   o que está desenhado: bichos, plantas, triângulos e chamadas
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -31,12 +32,14 @@ static func run(app: Node, arg: String) -> void:
 					print("nature: ", parts[1], " #", id, " em ", there)
 					return
 			print("nature: nenhum ", parts[1])
+		"flora": # medir com e sem
+			app.world_view.ground_life.flora.off = parts[1] == "0"
 		"count":
 			var kinds := {}
 			for id in app.store.animals:
 				var kind := String(app.store.animals[id].species)
 				kinds[kind] = int(kinds.get(kind, 0)) + 1
-			print("nature: bichos=", kinds, " desenhados=", app.world_view.fauna.instance_count(),
+			print("nature: bichos=", kinds, " desenhados=", app.world_view.fauna.instance_count(), " plantas=", app.world_view.ground_life.flora.instance_count(), " (", app.world_view.ground_life.flora.triangle_count(), " triangulos)",
 				" triangulos=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME),
 				" chamadas=", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
