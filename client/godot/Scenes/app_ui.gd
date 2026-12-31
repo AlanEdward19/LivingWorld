@@ -340,7 +340,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.player_id = app.player_id if app.player_id != "" else PlayerProfile.load_or_create()
 	app.player_hud.session_enabled = true
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
-	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
+	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))

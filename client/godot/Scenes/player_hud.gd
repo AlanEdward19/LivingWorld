@@ -2750,9 +2750,9 @@ func _e_step() -> void:
 			interact(_e_entries[0])
 
 
-# --- #267: clique = ir até / interagir (como o Sims) ---------------------------------------------------------------------------------------------------
+# --- #267: ir até / interagir de longe (#1446: não é mais o clique de quem anda com o corpo) ---------------------------------------------------------------------------------------------------
 
-## O clique do jogador (o cursor livre, ou a mira no centro com o cursor preso) numa pessoa, num móvel ou num prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
+## Leva o corpo a uma pessoa, a um móvel ou a um prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
 ## conversa; o móvel: os usos dele, e o motor leva o corpo até a peça); longe ou atrás de parede, o corpo anda até lá pela rota do motor (`POST /players/{id}/go`) e a roda abre ao chegar.
 ## WASD, Espaço ou outra ordem interrompem. O golpe é guarda + clique, e o clique em quem já está na briga (`click_strikes`).
 func click_target(hit: Dictionary, label: String = "", arrived: bool = false) -> void:
@@ -3385,12 +3385,31 @@ func click_strikes(id: int) -> bool:
 	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
 
 
+## #1446: a guarda está erguida (segurada) agora.
+func guard_up() -> bool:
+	return _block_held
+
+
+const HAND_KINDS := [PASSAGE_KIND, RIFT_KIND] ## as ofertas do motor que são do objeto nas mãos, não do que está em volta
+
+
+## #1446: usa o que o corpo leva nas mãos, se o motor disse, na última leitura do alcance, que ele serve para algo agora. Verdadeiro = havia o que usar.
+func use_in_hand() -> bool:
+	if not is_active or body_asleep:
+		return false
+	var entries := menu_entries(_hint_from.filter(func(offer): return String(offer.get("kind", "")) in HAND_KINDS), resource_name_of)
+	if entries.is_empty():
+		return false
+	interact(entries[0])
+	return true
+
+
 func _raise_guard() -> void:
 	_block_held = true
 	block()
 	if not guard_told and (settings == null or int(settings.lessons.get("strike", 0)) == 0):
 		guard_told = true
-		warning.emit("Guarda erguida: clique numa pessoa para golpear. Solte para voltar a interagir com o clique.")
+		warning.emit("Guarda erguida: clique numa pessoa para golpear.")
 
 
 ## #234: bloquear (botão direito, segure: o motor decide a janela e a recarga; recusa mostra o motivo dele.

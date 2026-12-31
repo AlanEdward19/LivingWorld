@@ -15,7 +15,7 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 ## #1308: a faixa de teclas: no máximo HINTS_MAX, só do que serve agora, cada uma [ação, o que ela faz]. A ordem é a da importância: o que se
 ## aprende sai e dá lugar à seguinte.
 const HINTS_MAX := 4
-const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["click", "ir até/interagir"], ["person_menu", "você"],
+const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"],
 	["run", "correr"], ["jump", "pular"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
 const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
@@ -524,8 +524,6 @@ static func key_of(hint: Array, speed_count: int = 0) -> String:
 	match String(hint[0]):
 		"move":
 			return PlayPrefs.move_label()
-		"click":
-			return PlayPrefs.label("go") if PlayPrefs.on_pad else "Clique"
 		"zoom":
 			return "" if PlayPrefs.on_pad else "Roda do mouse"
 		"time":
@@ -628,8 +626,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if (event is InputEventKey or event is InputEventJoypadButton) and event.pressed and not event.is_echo() and not _typing():
 		learn(lessons.pressed(event))
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		learn(lessons.used("click"))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 		learn(lessons.used("block"))
 

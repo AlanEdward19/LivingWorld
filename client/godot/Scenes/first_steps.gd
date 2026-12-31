@@ -22,7 +22,7 @@ const PLAYER_SHORTCUTS: Array[Array] = [
 	["Correr · pular ou parar a ação", "{run} · {jump}"],
 	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
 	["O que está na sua frente · tudo o que dá para fazer", "{interact} · segure {interact}"],
-	["Ir até, ou interagir de longe", "{click}"],
+	["Usar o que leva nas mãos, se serve para algo agora", "{click}"],
 	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
 	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
 	["Aproximar e afastar · soltar o cursor", "roda do mouse · {cursor}"],
@@ -48,7 +48,6 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Entrar, sair e subir", "na porta ou na escada do prédio: {interact}"],
 	["Recolher espólio", "onde alguém deixou coisas no chão: {interact}"],
 	["Furtar", "banca ou casa alheia: segure {interact} e escolha Furtar (tem consequência)"],
-	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele ({move} ou {jump} param)"],
 	["Entrar na mente", "{person_menu}, no alto da janela (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
 	["Bater e se defender", "{block} é a guarda; com ela, clique na pessoa; na briga, só o clique; {dodge} esquiva"],
 	["Tela na luta", "a interface se recolhe sozinha e volta depois; {person_menu} mostra tudo (Opções > Geral desliga)"], # #929

@@ -1335,6 +1335,7 @@ static func run(app: Node, steps: Array) -> void:
 					press.button_index = MOUSE_BUTTON_LEFT
 					press.pressed = true
 					press.double_click = name == "dblclick"
+					app.window_return.forget() # #1446: a janela da foto pode estar atrás de outra
 					Input.parse_input_event(press)
 					await app.get_tree().process_frame
 				await app.get_tree().create_timer(0.3).timeout
