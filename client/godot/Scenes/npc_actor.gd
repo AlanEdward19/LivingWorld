@@ -1412,7 +1412,7 @@ func name_clear_of(rect: Rect2) -> void:
 		var zoom := camera.get_camera_projection().y.y if camera.projection == Camera3D.PROJECTION_PERSPECTIVE else 1.0
 		var unit := _label.pixel_size * zoom * get_viewport().get_visible_rect().size.y / 2.0 # px de tela por px do texto (`fixed_size`)
 		var text_size := _label.font if _label.font != null else ThemeDB.fallback_font
-		var half := text_size.get_multiline_string_size(_label.text, HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
+		var half := text_size.get_multiline_string_size(tr(_label.text), HORIZONTAL_ALIGNMENT_CENTER, -1, _label.font_size).x / 2.0 * unit
 		shift = shift_for(camera.unproject_position(_label.global_position), half, rect) / unit
 	if absf(shift - _label.offset.x) > 0.5:
 		_label.offset.x = shift

@@ -16,7 +16,7 @@ public readonly record struct FurnitureBody(CellCoord Origin, int Width, int Dep
     }
 
     /// <summary>A pegada é um retângulo: a célula está dentro se fica entre os dois cantos (#304: sem montar conjunto, a busca de lugar pergunta isto em cada célula da casa).</summary>
-    internal bool Covers(CellCoord cell)
+    public bool Covers(CellCoord cell)
     {
         var far = At(Width - 1, Depth - 1);
         return cell.X >= Math.Min(Origin.X, far.X) && cell.X <= Math.Max(Origin.X, far.X) && cell.Y >= Math.Min(Origin.Y, far.Y) && cell.Y <= Math.Max(Origin.Y, far.Y);

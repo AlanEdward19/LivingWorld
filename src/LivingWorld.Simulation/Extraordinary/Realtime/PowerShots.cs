@@ -219,6 +219,10 @@ public static class PowerShots
     /// <summary>Nada de pé entre os dois: nem prédio, parede, porta fechada ou laje, nem construção de um poder.</summary>
     internal static bool InSight(WorldState world, Npc a, Npc b) => Clear(world, Muzzle(world, a), Muzzle(world, b));
 
+    /// <summary>#1053: o chão desta célula do andar em que ele está, sem parede, porta fechada nem laje no meio.</summary>
+    internal static bool SeesFloor(WorldState world, Npc npc, CellCoord cell) =>
+        Muzzle(world, npc) is var from && Clear(world, from, new ShotPoint(cell.X + 0.5, cell.Y + 0.5, PowerIndoors.StoreyM(world, npc, cell) + MuzzleM));
+
     internal static bool Clear(WorldState world, ShotPoint from, ShotPoint to) => Trace(world, from, to).Stop == to; // a construção de um poder barra sem ser prédio
 
     // --- geometria ---

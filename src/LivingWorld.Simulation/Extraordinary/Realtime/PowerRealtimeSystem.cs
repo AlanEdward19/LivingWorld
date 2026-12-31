@@ -23,7 +23,9 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         {
             if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerArrivals.Daily(world, ctx, origins); // #697
             PowerArtifacts.Hourly(world, ctx, origins);
+            PowerSkySources.Hourly(world, ctx, origins); // #1012
             PowerEmissions.Expose(world, ctx, origins);
+            PowerSickness.Hourly(world, ctx, origins); // #1323
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
         PowerSun.Schedule(world, ctx); // #1156
