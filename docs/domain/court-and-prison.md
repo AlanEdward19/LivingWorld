@@ -47,7 +47,7 @@ fugiu e voltou onde não há banimento cumpre cadeia. Sem o bloco, as penas da t
 ## Guarda (`CityWatch`)
 Moradores adultos contratados pela cidade (1 por 100, um quarto do menor salário), revistos a cada 30 dias; sem caixa, não há guarda.
 Cada unidade de densidade tira 20% do sucesso do furto e dissuade; a ronda passa na hora com 15% de chance: vê o autor e aparta a
-briga (metade do dano). A ronda é uma **chance por densidade**, não um caminho no mapa.
+briga (metade do dano). Com o bloco `Patrol` a ronda [anda no mapa](watch-rounds-and-prison-visits.md), no lugar da chance.
 
 ## Prisão, fiança e asilo (`CourtCustody`)
 - Denunciado por crime grave ou reincidente: preso se foi pego no ato, pela guarda (60% por densidade) ou pelos vizinhos (30%,

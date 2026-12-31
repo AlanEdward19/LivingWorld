@@ -24,6 +24,7 @@ public static class EventPeople
             or WorldEventKind.PassageWitnessed // #1166: quem reagiu e quem atravessa
             or WorldEventKind.DeathNewsHeard // #144: quem soube e quem morreu
             or WorldEventKind.Pardoned // #165: o perdoado e quem julga
+            or WorldEventKind.PrisonVisited // #1022: quem visita e quem está preso
             or WorldEventKind.EngagementStrained // #1186: quem espera e quem não responde
             or WorldEventKind.ChildStranded or WorldEventKind.ChildFound // #201: a pequena e quem a levava, ou quem a achou
             or WorldEventKind.WinterGarmentMade // #189: quem fez e para quem
@@ -115,7 +116,7 @@ public static class EventPeople
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.HuntingAccident or WorldEventKind.ServiceEnded
             or WorldEventKind.BedTaken // #186
             or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft // #204
-            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken or WorldEventKind.PrisonVisited // #165, #1022
+            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
             or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived // #691: a testemunha que conta ("x" = ninguém viu), ou quem vem à frente
             or WorldEventKind.AspirationFormed or WorldEventKind.AspirationEnded // #148
             or WorldEventKind.CustomCalled // #149
