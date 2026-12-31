@@ -10,7 +10,7 @@ namespace LivingWorld.Simulation.Objects;
 
 /// <summary>#1418: a vaga de cada prédio, onde uma pessoa deixaria o carro: encostado ao meio-fio, alinhado à rua, o mais perto da porta que couber, sem tapar soleira, a chegada de uma porta à rua, a esquina nem a vaga
 /// de outro prédio, e com a outra metade da rua livre para passar. Função só dos prédios de pé, do traçado das ruas e do dado (<c>Home.haul.curbSearchCells</c>), guardada com a foto dos prédios
-/// (<see cref="BuildingGroundIndex"/>): os prédios escolhem na ordem em que nasceram, então o novo quase nunca muda a vaga dos outros. Sem rua por perto, vale a regra da frente da porta.</summary>
+/// (<see cref="BuildingGroundIndex"/>): a loja de móveis (<c>Home.build.contractor</c>), onde se carrega o porta-malas, escolhe primeiro, e os outros na ordem em que nasceram, então o novo quase nunca muda a vaga dos outros. Sem rua por perto, vale a regra da frente da porta.</summary>
 internal static class CarBays
 {
     /// <summary>O meio da vaga e o eixo do comprimento do carro nela.</summary>
@@ -19,6 +19,7 @@ internal static class CarBays
     internal sealed class Lot
     {
         public readonly Dictionary<long, Bay> Of = [];
+        public int Places; // quantos locais de trabalho havia: um novo pode ser a loja de móveis
         /// <summary>As células que um carro na vaga cobre (menos as soleiras).</summary>
         public readonly HashSet<CellCoord> Cells = [];
         /// <summary>As soleiras: nunca tapadas.</summary>
@@ -37,11 +38,15 @@ internal static class CarBays
     internal static Lot? Of(WorldState world)
     {
         if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
-        return Lots.TryGetValue(cover, out var lot) ? lot : Made(world, cover, haul.CurbReach);
+        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count ? lot : Made(world, cover, haul.CurbReach);
     }
 
-    // à parte: o fecho da busca só nasce quando ela roda, e não a cada pergunta
-    private static Lot Made(WorldState world, object cover, int reach) => Lots.GetValue(cover, _ => Build(world, reach));
+    private static Lot Made(WorldState world, object cover, int reach)
+    {
+        var lot = Build(world, reach);
+        Lots.AddOrUpdate(cover, lot);
+        return lot;
+    }
 
     internal static Bay? For(WorldState world, Building building) => Of(world) is { } lot && lot.Of.TryGetValue(building.Id.Value, out var bay) ? bay : null;
 
@@ -63,7 +68,7 @@ internal static class CarBays
 
     private static Lot Build(WorldState world, int reach)
     {
-        var lot = new Lot();
+        var lot = new Lot { Places = world.Workplaces.Count };
         var steps = lot.Steps;
         var paths = new HashSet<CellCoord>(); // por onde cada porta chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua
@@ -84,7 +89,9 @@ internal static class CarBays
             }
         }
 
-        foreach (var (building, step, outward, net) in buildings)
+        int contractor = world.ObjectCatalog!.Home!.Build.Contractor;
+        var shops = world.Workplaces.Where(w => w.LocationType.Id == contractor && w.Building is not null).Select(w => w.Building!.Value).ToHashSet();
+        foreach (var (building, step, outward, net) in buildings.OrderBy(b => shops.Contains(b.Building.Id) ? 0 : 1)) // estável: o resto na ordem de antes
         {
             var bay = Curb(world, step, net, reach, paths, near) ?? new Bay(HomeFreight.FrontParkFor(world, step, outward), HomeFreight.FacadeAxis(outward), false);
             lot.Of[building.Id.Value] = bay;

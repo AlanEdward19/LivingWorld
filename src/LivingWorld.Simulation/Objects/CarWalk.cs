@@ -108,6 +108,7 @@ internal static class CarWalk
         var free = new sbyte[w * h];
         Array.Fill(cost, int.MaxValue);
         int goal = At(to), start = At(from), turn = 0;
+        var (inside, into) = (BuildingGroundIndex.Covering(world, from), BuildingGroundIndex.Covering(world, to)); // quem sai de um prédio encostado na vaga ainda anda dentro dele
         var open = new PriorityQueue<int, long>();
         cost[start] = 0;
         open.Enqueue(start, 0);
@@ -146,7 +147,7 @@ internal static class CarWalk
             if (i == goal || i == start) return true;
             if (free[i] != 0) return free[i] > 0;
             var cell = new CellCoord(x0 + i % w, y0 + i / w);
-            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && !BuildingGroundIndex.Covered(world, cell) && StreetRoutes.YardOwnerAt(world, cell) is null;
+            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && (BuildingGroundIndex.Covering(world, cell) is not { } building || building == inside || building == into) && StreetRoutes.YardOwnerAt(world, cell) is null;
             free[i] = ok ? (sbyte)1 : (sbyte)-1;
             return ok;
         }

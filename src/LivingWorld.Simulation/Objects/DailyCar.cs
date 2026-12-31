@@ -356,9 +356,10 @@ public static class DailyCar
                 return to.Building is null ? (InSight([park, .. path]), true) : ([park, .. path], false);
         }
 
-        if (bays && world.FindCity(home.City) is { } town) // #1418: deixa o mapa pela rua que chega à borda, a mais perto (e do lado do lugar, se ele tem ponto), sem sumir no meio do bairro
-            foreach (var end in CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))))
-                if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked) is { Count: > 0 } way) return ([park, .. way], true);
+        for (int pass = 0; bays && pass < 2; parked = Parked(world, home, tight: true), pass++) // presa entre carros numa rua estreita, passa rente a eles
+            if (world.FindCity(home.City) is { } town) // #1418: deixa o mapa pela rua que chega à borda, a mais perto (e do lado do lugar, se ele tem ponto), sem sumir no meio do bairro
+                foreach (var end in CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))))
+                    if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked) is { Count: > 0 } way) return ([park, .. way], true);
 
         List<CellCoord> best = [park];
         foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
@@ -443,8 +444,9 @@ public static class DailyCar
     internal static IReadOnlySet<CellCoord>? ParkedAhead(WorldState world, Npc npc) =>
         npc.BodyTask is { Building: { } id } task && HomeHaulTrip.InCar(task) && RulesOf(world) is not null && world.FindBuilding(new BuildingId(id)) is { } home ? Parked(world, home) : null;
 
-    /// <summary>As células em que o meio do carro de <paramref name="home"/> não passa sem encostar num carro parado (ou na vaga) de outra casa, em qualquer rumo (a pegada de <c>sizeM</c> dos dois).</summary>
-    private static HashSet<CellCoord> Parked(WorldState world, Building home)
+    /// <summary>As células em que o meio do carro de <paramref name="home"/> não passa sem encostar num carro parado (ou na vaga) de outra casa, em qualquer rumo (a pegada de <c>sizeM</c> dos dois).
+    /// <paramref name="tight"/>: rua estreita, de duas células: passa devagar ao lado do parado, rente a ele, e só não passa por cima.</summary>
+    private static HashSet<CellCoord> Parked(WorldState world, Building home, bool tight = false)
     {
         var blocked = new HashSet<CellCoord>();
         if (HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return blocked;
@@ -463,6 +465,7 @@ public static class DailyCar
         void Cover(CellCoord at, int headX)
         {
             double alongX = half + (headX != 0 ? half : side), alongY = half + (headX != 0 ? side : half);
+            if (tight) (alongX, alongY) = (headX != 0 ? alongX : 1, headX != 0 ? 1 : alongY);
             for (int dy = -(int)alongY; dy <= (int)alongY; dy++)
                 for (int dx = -(int)alongX; dx <= (int)alongX; dx++)
                     if (Math.Abs(dx) < alongX && Math.Abs(dy) < alongY) blocked.Add(new CellCoord(at.X + dx, at.Y + dy));
