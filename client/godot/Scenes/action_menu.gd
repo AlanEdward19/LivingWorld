@@ -46,7 +46,7 @@ static func build(entries: Array) -> PopupMenu:
 			popup.set_item_checked(i, bool(entry.on))
 		else:
 			popup.add_item(entry.text)
-		if entry.has("key"):
+		if int(entry.get("key", 0)) != KEY_NONE and int(entry.key) < 1 << 28: # do teclado; botão do mouse não é atalho de menu
 			popup.set_item_accelerator(i, entry.key)
 		var off := String(entry.get("off", ""))
 		if off != "":

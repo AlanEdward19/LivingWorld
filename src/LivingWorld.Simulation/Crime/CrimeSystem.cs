@@ -316,7 +316,8 @@ public sealed class CrimeSystem : ISimulationSystem
         var parts = (evt.Payload ?? "").Split('|');
         if (parts.Length < 3) return;
         // #164: a gravidez que aparece e a criança que nasceu são da vida da mãe, não um crime dela: seguem valendo para quem é conduzida
-        if (parts[0] is not (UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix)
+        // e a ida que já começou acaba aqui (Errands.OnEvent): senão o corpo, solto pelo jogador depois da hora, ficaria nela
+        if (parts[0] is not (UnwantedPregnancies.ShowsPrefix or UnwantedPregnancies.ChildPrefix or Errands.Prefix)
             && Find(world, parts[1]) is { ControllerId: not null }) return; // #923: o crime que o motor sorteou não é cometido por quem é conduzido (parts[1] é sempre o autor)
         var rng = ctx.OneShot($"crime-act-{evt.Id}");
         if (parts[0] == "T" && world.TheftRules.Enabled)

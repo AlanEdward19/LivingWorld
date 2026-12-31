@@ -81,6 +81,11 @@ internal static class UnwantedPregnancies
         string reaction = "sozinha";
         if (mother.Spouse is { } s && world.FindNpc(s) is { IsAlive: true } husband)
         {
+            if (HouseholdCare.IsPlayers(husband)) // o que o personagem do jogador sente é dele: o motor não sorteia
+            {
+                ctx.LogEvent(WorldEventKind.UnwantedPregnancy, $"{mother.Id.Value}|{offender.Id.Value}|marido", Theft.SourceName);
+                return;
+            }
             double affection = world.Relationships.TryGetValue(new RelationshipKey(husband.Id, mother.Id), out var tie) ? tie.Affection : 50;
             // aceita pelo afeto e pela amabilidade; a norma que culpa a mãe pesa contra
             double accepts = Math.Clamp(0.5 * affection / 100.0 + 0.5 * husband.Personality.Agreeableness / 100.0 + 0.4 * (0.5 - rules.ShameNorm), 0.05, 0.95);
@@ -130,9 +135,11 @@ internal static class UnwantedPregnancies
     internal static bool HandOver(WorldState world, TickContext ctx, Npc mother, Npc child, long now)
     {
         bool nursling = Lactation.Enabled(world) && Lactation.IsNursling(world, child, now);
+        var fathers = world.FindNpc(new NpcId(known.Father))?.Household; // nunca a casa do agressor
         var hosts = new List<Npc>(); // de outra casa da cidade; enquanto a criança mama, só quem a possa amamentar
         foreach (var host in world.AliveNpcIndex.Alive)
-            if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is not null && host.Household != child.Household
+            if (host.City == child.City && !world.IsHeld(host.Id) && host.Household is { } h && h != child.Household && h != fathers
+                && world.FindHousehold(h) is { } open && !HouseholdCare.IsPlayersHome(world, open) // na casa de quem joga, receber alguém é decisão dele
                 && world.LifeStageRules.LifeStageOf(host.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (!nursling || Lactation.CanNurse(world, host, now))) hosts.Add(host);
         hosts.Sort((a, b) => a.Id.Value.CompareTo(b.Id.Value));

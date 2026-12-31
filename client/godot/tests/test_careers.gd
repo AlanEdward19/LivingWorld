@@ -79,7 +79,7 @@ func test_the_frame_shows_the_card_line_and_toggles_the_panel() -> void:
 	frame.set_career(VIEW)
 	check(frame.career_label.visible, "a linha do emprego aparece")
 	check(frame.career_label.text.contains("próximo turno amanhã 09:00"), "o turno do motor")
-	check(PlayerFrame.hint_text().contains("O carreira"), "a tecla O nas dicas")
+	check(PlayerFrame.hint_text().contains("Tab você"), "a janela onde ela mora está nas dicas")
 	check(not frame.career_open(), "o painel nasce fechado")
 	frame.toggle_career()
 	check(frame.career_open(), "O abre a carreira")

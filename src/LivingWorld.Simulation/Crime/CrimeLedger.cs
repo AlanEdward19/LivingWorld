@@ -45,9 +45,9 @@ public sealed class Captivity
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? Searched { get; set; }
 
-    /// <summary>#164: quem leva a conversa do resgate entre a família e o sequestrador (0 = ninguém).</summary>
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
-    public long Broker { get; set; }
+    /// <summary>#164: quem leva a conversa do resgate entre a família e o sequestrador. Nulo = ninguém.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Broker { get; set; }
 
     /// <summary>#201: as crianças que ficaram sem adulto em casa e com quem estão até a vítima voltar. Nulo = nenhuma.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

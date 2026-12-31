@@ -124,6 +124,8 @@ internal static class Kidnapping
 
     private static long FamilyCoin(WorldState world, Npc victim, Npc? offender) => Payers(world, victim, offender).Sum(p => p.Wallet.Amount);
 
+    private static bool BothAdults(WorldState world, Npc a, Npc b) => SexualViolence.IsAdult(world, a) && SexualViolence.IsAdult(world, b);
+
     /// <summary>O sequestro na hora sorteada: quem estiver no lugar pode ver (caso aberto já); a vítima vai para a casa do
     /// sequestrador e fica presa.</summary>
     public static void Abduct(WorldState world, TickContext ctx, Npc offender, Npc victim, string motive, long ransom, WorldRng rng)
@@ -131,6 +133,7 @@ internal static class Kidnapping
         var ledger = world.Crime!;
         if (!offender.IsAlive || !victim.IsAlive || offender.City != victim.City || offender.Id == victim.Id) return;
         if (ledger.Holds(victim.Id.Value) || ledger.Holds(offender.Id.Value)) return;
+        if (motive == "posse" && !BothAdults(world, offender, victim)) return; // #164: vale também para o ato que um mundo salvo antigo já tinha marcado
         if (offender.Household is not { } h || world.FindHousehold(h) is not { } home || victim.Household == h) return;
         long now = ctx.CurrentTick;
         string category = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child ? "crianca" : "adulto";
@@ -218,6 +221,7 @@ internal static class Kidnapping
             int days = (int)((now - held.StartTick) / hpd);
             if (victim is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "morte", 0, null, days, rng); continue; }
             if (offender is not { IsAlive: true }) { End(world, ctx, held, victim, offender, "autor_saiu", 0, null, days, rng); continue; }
+            if (held.Motive == "posse" && !BothAdults(world, offender, victim)) { End(world, ctx, held, victim, offender, "soltura", 0, null, days, rng); continue; } // #164: o cativeiro que veio de um mundo salvo antigo
             bool child = world.LifeStageRules.LifeStageOf(victim.AgeYears(world.CurrentDate)) == LifeStage.Child;
             double escape = rules.EscapePerDay * (1.5 - victim.Personality.RiskAversion / 100.0) * (child ? rules.ChildEscapeFactor : 1.0);
             if (rng.NextDouble() < escape) { End(world, ctx, held, victim, offender, "fuga", 0, null, days, rng); continue; }
@@ -274,12 +278,12 @@ internal static class Kidnapping
     private static long Negotiate(WorldState world, RansomTalksRules talks, KidnappingRules rules, Captivity held, Npc victim, Npc offender, int talked, long now, WorldRng rng)
     {
         if (talked > talks.DeadlineDays) return 0;
-        if (held.Broker == 0 && rng.NextDouble() < talks.BrokerPerDay && Broker(world, talks, victim, offender) is { } trusted) held.Broker = trusted.Id.Value;
-        double share = Math.Max(talks.AcceptShareMin, 1 - talks.ConcessionPerDay * talked * (held.Broker == 0 ? 1 : 2));
+        if (held.Broker is null && rng.NextDouble() < talks.BrokerPerDay && Broker(world, talks, victim, offender) is { } trusted) held.Broker = trusted.Id.Value;
+        double share = Math.Max(talks.AcceptShareMin, 1 - talks.ConcessionPerDay * talked * (held.Broker is null ? 1 : 2));
         long asked = Math.Max(1, (long)Math.Ceiling(held.Ransom * share));
         if (rng.NextDouble() >= rules.RansomPayPerDay) return 0;
         long paid = Pay(world, victim, offender, asked);
-        if (paid > 0 && held.Broker > 0 && world.FindNpc(new NpcId(held.Broker)) is { IsAlive: true } broker
+        if (paid > 0 && held.Broker is { } go && world.FindNpc(new NpcId(go)) is { IsAlive: true } broker
             && Math.Min(offender.Wallet.Amount, (long)(paid * talks.BrokerShare)) is var fee and > 0 && offender.TryDebitWallet(new Money(fee)).IsSuccess)
             broker.CreditWallet(new Money(fee));
         return paid;
@@ -395,6 +399,6 @@ internal static class Kidnapping
             known.Knowers.Add(new CaseKnower { Npc = held.Victim, Accused = held.Offender, Value = paid });
 
         ctx.LogEvent(WorldEventKind.KidnappingEnded, $"{held.Victim}|{held.Offender}|{outcome}|{days}|{paid}|{caseId}"
-            + (rules.RansomTalks is { Enabled: true } && held.Motive == "resgate" ? $"|{held.Ransom}|{(held.Broker == 0 ? -1 : held.Broker)}" : ""), Theft.SourceName);
+            + (rules.RansomTalks is { Enabled: true } && held.Motive == "resgate" ? $"|{held.Ransom}|{(held.Broker ?? -1)}" : ""), Theft.SourceName);
     }
 }

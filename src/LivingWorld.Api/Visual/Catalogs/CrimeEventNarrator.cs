@@ -59,7 +59,7 @@ public static class CrimeEventNarrator
             WorldEventKind.KidnappingEnded => Freed(At, Who, G),
             // #164: a consequência na casa, sem detalhe de ato nenhum
             WorldEventKind.FledHome => $"{Who(0)} saiu de casa por causa da violência de {Who(1)} e {At(4) switch { "outra-vila" => "foi para outro povoado", "parente" => $"foi morar com {Who(5)}, da família", _ => $"foi morar com {Who(5)}" }}",
-            WorldEventKind.UnwantedPregnancy => $"A gravidez de {Who(0)} apareceu; {At(2) switch { "marido-aceita" => "o marido ficou ao lado dela", "marido-rejeita" => "o marido se afastou dela", "casamento" => $"a norma do lugar impôs o casamento com {Who(1)}", _ => "ela não tem marido" }}",
+            WorldEventKind.UnwantedPregnancy => $"A gravidez de {Who(0)} apareceu; {At(2) switch { "marido-aceita" => "o marido ficou ao lado dela", "marido-rejeita" => "o marido se afastou dela", "marido" => "o marido ficou sabendo", "casamento" => $"a norma do lugar impôs o casamento com {Who(1)}", _ => "ela não tem marido" }}",
             WorldEventKind.UnwantedChild => At(2) switch
             {
                 "aceita" => $"{Who(1)} decidiu criar {Who(0)}",

@@ -205,7 +205,7 @@ func test_the_app_hides_crosshair_ring_prompt_and_asks_for_the_hold_then_restore
 	app.player_frame.set_prompt("Banca: Comprar")
 	app.player_frame.visible = true
 
-	app.player_frame.inventory.visible = true # a mochila (I/Tab)
+	app.player_frame.person.visible = true # a mochila (Tab)
 	check(app.modal.active, "a mochila abre o registro")
 	check(not app.crosshair.visible, "mira some")
 	check(not app.aim_highlight.visible, "anel do alvo some")
@@ -217,7 +217,7 @@ func test_the_app_hides_crosshair_ring_prompt_and_asks_for_the_hold_then_restore
 	await tree.process_frame
 	eq(app.api.player_channel.sent.map(func(c): return c.on), [true], "pedido de hold enviado ao abrir")
 
-	app.player_frame.inventory.visible = false
+	app.player_frame.person.visible = false
 	check(not app.modal.active, "fechou")
 	check(app.crosshair.visible, "mira volta")
 	check(app.player_frame.prompt.visible, "dica volta")

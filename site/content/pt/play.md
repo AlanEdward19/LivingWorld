@@ -62,20 +62,20 @@ Para começar mais rápido, **Sandbox: casal**, na tela de título, abre um casa
 Você começa acima da vila, como observador. Antes de mexer em qualquer coisa:
 
 - Arraste com o botão direito para mover e use a roda para dar zoom.
-- Aperte **N** para ir ao último acontecimento, ou **V** para a câmera acompanhar os acontecimentos sozinha.
+- Aperte **Espaço** para ir ao último acontecimento, ou segure para a câmera acompanhar os acontecimentos sozinha.
 - Clique numa pessoa para abrir a ficha: família, casa, trabalho e história recente.
-- Aperte **B** para ver o que ela decidiu e o que pesou em cada decisão.
+- Com a ficha aberta, segure **E** e escolha **O que pensa** para ver o que ela decidiu e o que pesou em cada decisão.
 - Aperte de **1** a **5** para mudar a velocidade do tempo, e **0** para pausar.
 
 ## Entre na vida de alguém
 
-Com uma pessoa selecionada, aperte **I**. Agora você está no corpo dela, em terceira pessoa.
+Com uma pessoa selecionada, aperte **E**. Agora você está no corpo dela, em terceira pessoa.
 
 - Ande com **WASD** e olhe em volta com o mouse.
 - Mire em algo e aperte **E** para usar. Segure **E** para ver todas as opções.
 - Coma, beba e durma. O cartão na tela mostra a necessidade mais urgente.
-- Aperte **J** para metas e diário, **O** para a carreira e **I** para a mochila.
-- Aperte **P** para o menu do personagem, onde também fica a opção de sair dele.
+- Aperte **Tab** para a mochila, as metas, a carreira, a vida e a ficha.
+- Aperte **Esc** para o menu, onde também fica a opção de sair do personagem.
 
 ![Céu alaranjado e sol baixo sobre a rua de uma vila, com janelas acesas e gente entre as casas](media:town-dusk.webp "A rua de uma vila, com gente cuidando do trabalho.")
 
@@ -85,7 +85,7 @@ O jeito de sair faz diferença. Se você entrou em alguém que já morava ali, e
 
 - Dê dois cliques num prédio para entrar.
 - Afaste a câmera além da borda do mapa até chegar ao espaço. **Esc** traz você de volta.
-- Converse com alguém pela tecla **T**. A pessoa pode recusar se estiver ocupada ou não gostar de você.
+- Converse com alguém: mire e segure **E**. A pessoa pode recusar se estiver ocupada ou não gostar de você.
 - Comece um dos [mundos com poderes](page:wiki/powers).
 - [Crie o seu próprio mundo](page:create).
 

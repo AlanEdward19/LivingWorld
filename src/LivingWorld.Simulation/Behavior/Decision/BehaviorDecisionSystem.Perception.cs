@@ -18,7 +18,7 @@ public sealed partial class BehaviorDecisionSystem
     internal static ActionType ApplyPerceptionWithin(WorldState world, Npc npc, ActionType candidate, int radius)
     {
         if (radius < 0) return candidate;
-        if (AggressorInSight(world, npc, radius)) return ActionType.Travel; // #164
+        if (npc.ControllerId is null && AggressorInSight(world, npc, radius)) return ActionType.Travel; // #164: quem joga foge se quiser
 
         var index = world.AliveNpcIndex;
         // Sem ninguém em perigo no mundo não há ameaça a achar; com raio ≤ 1 a mera presença de outros

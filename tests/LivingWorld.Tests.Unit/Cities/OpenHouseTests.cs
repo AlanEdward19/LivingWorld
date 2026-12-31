@@ -61,32 +61,42 @@ public class OpenHouseTests
 
     internal static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount);
 
+    /// <summary>Na primeira vila que abre, a partir da semente 2 e sem pular nenhuma; a taxa fica com o cenário abaixo.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
-    public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain()
-    {
-        // cinco vilas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos)
-        int houses = 0;
-        for (ulong seed = 2; seed <= 6; seed++)
-        {
-            var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
-            for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
-            if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) continue;
-            houses++;
+    public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain() =>
+        Assert.Contains(Enumerable.Range(FirstSeed, Villages), seed => OpensWithTheWholeChain((ulong)seed));
 
-            var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
-            var done = Assert.Single(sink.Events, e => e.EventId == opened.CauseEventId);
-            Assert.Equal(WorldEventKind.BuildWorkDone, done.Kind);
-            var started = Assert.Single(sink.Events, e => e.EventId == done.CauseEventId);
-            Assert.Equal(WorldEventKind.BuildWorkStarted, started.Kind);
-            var f = done.Payload.Split('|');
-            Assert.Equal("reforma", f[2]);
-            Assert.True(long.Parse(f[6]) + long.Parse(f[7]) > 0, "a obra foi feita por gente: " + done.Payload);
-            var open = world.Buildings.Single(b => b.Id.Value == long.Parse(opened.Payload.Split('|')[0])).Open!;
-            Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
-            Assert.True(open.Seats >= 2 && open.Name.Length > 0);
-        }
-        Assert.True(houses >= 4, $"casas abertas em {houses} de 5 vilas");
+    /// <summary>A casa abre em ao menos 80% das vilas. São 80 sementes seguidas: com cinco, a mesma taxa passava ou reprovava por acaso.</summary>
+    [Fact]
+    [Trait("Category", "Scenario")]
+    public void In_at_least_four_of_five_villages_some_house_opens()
+    {
+        int houses = Enumerable.Range(FirstSeed, Villages).AsParallel().Count(seed => OpensWithTheWholeChain((ulong)seed));
+        Assert.True(houses * 5 >= Villages * 4, $"casas abertas em {houses} de {Villages} vilas");
+    }
+
+    private const int FirstSeed = 2, Villages = 80;
+
+    /// <summary>Abriu alguma casa em 540 dias? Se abriu, a cadeia inteira tem de estar lá: a falta, a obra paga e feita por gente, a casa.</summary>
+    private static bool OpensWithTheWholeChain(ulong seed)
+    {
+        var (world, clock, sink) = World(seed, r => r with { MonthlyChance = 1 });
+        for (int day = 0; day < 540 && !sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened); day++) clock.Run(world, 24);
+        if (!sink.Events.Exists(e => e.Kind == WorldEventKind.HouseOpened)) return false;
+
+        var opened = Assert.Single(sink.Events, e => e.Kind == WorldEventKind.HouseOpened);
+        var done = Assert.Single(sink.Events, e => e.EventId == opened.CauseEventId);
+        Assert.Equal(WorldEventKind.BuildWorkDone, done.Kind);
+        var started = Assert.Single(sink.Events, e => e.EventId == done.CauseEventId);
+        Assert.Equal(WorldEventKind.BuildWorkStarted, started.Kind);
+        var f = done.Payload.Split('|');
+        Assert.Equal("reforma", f[2]);
+        Assert.True(long.Parse(f[6]) + long.Parse(f[7]) > 0, "a obra foi feita por gente: " + done.Payload);
+        var open = world.Buildings.Single(b => b.Id.Value == long.Parse(opened.Payload.Split('|')[0])).Open!;
+        Assert.StartsWith("companhia:", open.Why, StringComparison.Ordinal); // a falta que levou a isso
+        Assert.True(open.Seats >= 2 && open.Name.Length > 0);
+        return true;
     }
 
     /// <summary>#165: quem está preso não atende uma casa nem procura mesa ou cama; solto, volta a contar.</summary>

@@ -318,19 +318,23 @@ public class ConductTests
         Assert.Equal(("soltura", 0L), End(null)); // o tudo ou nada de antes
     }
 
-    [Fact]
-    public void A_trusted_go_between_brings_the_ask_down_faster_and_keeps_a_share_of_what_was_paid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // o fundador de id 0 também serve de ponte
+    public void A_trusted_go_between_brings_the_ask_down_faster_and_keeps_a_share_of_what_was_paid(bool founder)
     {
         var world = New(crime: Rules(new JourneyRules { SpotChance = 0 }) with
         {
             RansomTalks = new RansomTalksRules { BrokerPerDay = 1, BrokerShare = 0.1 },
             Kidnapping = new KidnappingRules { RansomPayPerDay = 1, RansomDemandAfterDays = 1, EscapePerDay = 0, SearchFindPerDay = 0 },
         });
+        var first = founder ? Add(world, Average) : null;
+        Assert.True(first is null || first.Id.Value == 0);
         var captor = Add(world, Average, at: new CellCoord(6, 6));
         Home(world, new CellCoord(6, 6), captor);
         var father = Add(world, Average, wallet: 500);
         var kid = Kid(world, Home(world, Here, father), null, father, 10);
-        var friend = Add(world, Average);
+        var friend = first ?? Add(world, Average);
         world.GetOrCreateRelationship(new RelationshipKey(captor.Id, friend.Id), 0);
         var trust = world.GetOrCreateRelationship(new RelationshipKey(father.Id, friend.Id), 0);
         for (int i = 0; i < 40; i++) trust.ApplyEvent(RelationshipEventType.Help, world.FamilyRules);
@@ -485,6 +489,7 @@ public class ConductTests
     [InlineData("preso", false)]
     [InlineData("levado", false)]
     [InlineData("jogador", false)] // receber alguém na casa de quem joga é decisão dele
+    [InlineData("casa do jogador", false)] // também quando quem abriria a porta é outro da casa
     public void Only_someone_who_is_at_large_takes_in_a_child_or_shelters_who_flees(string host, bool takesIn)
     {
         WorldState World(AftermathRules rules, ulong seed, out Npc parent, out Npc aunt, out Household shelter)
@@ -496,6 +501,13 @@ public class ConductTests
             if (host == "preso") CourtCustody.Put(world, aunt, CustodyKind.Sentence, 0, Here, null, 0);
             if (host == "levado") world.Crime!.Captives = [new Captivity { Victim = aunt.Id.Value, Offender = parent.Id.Value }];
             if (host == "jogador") Assert.True(aunt.Incarnate("p").IsSuccess);
+            if (host == "casa do jogador")
+            {
+                var player = Add(world, Average, at: new CellCoord(5, 5));
+                player.JoinHousehold(shelter.Id);
+                shelter.AddMember(player.Id);
+                Assert.True(player.Incarnate("p").IsSuccess);
+            }
             Assert.Equal(host is "preso" or "levado", world.IsHeld(aunt.Id));
             return world;
         }
@@ -616,6 +628,105 @@ public class ConductTests
         Errands.OnEvent(world, ctx, thief, departed.ToString(System.Globalization.CultureInfo.InvariantCulture), world.Rng.OneShot("a"));
         Assert.Equal(Here, thief.CurrentLocation);
         Assert.Null(world.Crime.ErrandOf(thief.Id.Value));
+    }
+
+    /// <summary>A ida de quem um jogador assumiu acaba na hora dela, mesmo que ele já tenha soltado o corpo quando a rotina olhar.</summary>
+    [Fact]
+    public void An_errand_ends_on_time_when_a_player_holds_the_body()
+    {
+        var world = New(crime: Rules());
+        var thief = Add(world, Criminal);
+        Home(world, Here, thief);
+        var there = new CellCoord(6, 1);
+        var home = Home(world, there, Add(world, Average, wallet: 200, at: there));
+        var sink = new Sink();
+        Assert.True(TheftTrip.Go(world, Ctx(world, sink), thief, TheftMotive.Opportunity,
+            new TheftTarget(TheftTargetKind.House, world.FindNpc(home.Head)!, home, null, 0, 0, 50, 50, there), world.Rng.OneShot("go")));
+        Assert.True(thief.Incarnate("p").IsSuccess);
+        Run(world, sink, 6);
+        Assert.Null(world.Crime!.Errands);
+        Assert.Empty(sink.Of(WorldEventKind.TheftCommitted));
+    }
+
+    /// <summary>Quem tem sede e chega a pé leva os mesmos dias de água que planejou, e não as poucas unidades de um bem qualquer.</summary>
+    [Fact]
+    public void The_thirsty_thief_who_walks_carries_off_what_was_planned()
+    {
+        var world = New(crime: Rules());
+        var water = new ResourceType(world.EconomyRules.WaterResourceId);
+        var thief = Add(world, Criminal);
+        var home = Home(world, Here, thief);
+        for (int i = 0; i < 4; i++) Kid(world, home, null, thief, 5);
+        var there = new CellCoord(6, 1);
+        var other = Home(world, there, Add(world, Average, at: there));
+        other.Deposit(water, 100);
+        var target = Theft.FindTarget(world, thief, TheftMotive.Hunger, resourceId: world.EconomyRules.WaterResourceId)!.Value;
+        Assert.True(target.Units > world.TheftRules.GoodsUnitsTaken);
+        Assert.True(TheftTrip.Go(world, Ctx(world), thief, TheftMotive.Hunger, target, world.Rng.OneShot("go")));
+        Assert.Equal(target.Units, Theft.Planned(world, thief, world.Crime!.ErrandOf(thief.Id.Value)!)!.Value.Units);
+    }
+
+    /// <summary>O faminto que não pode sair, ou que tem a comida longe demais, não escolhe furtar no lugar de comer ou comprar.</summary>
+    [Fact]
+    public void The_starving_only_choose_to_steal_what_they_can_reach()
+    {
+        bool Wants(JourneyRules journey, bool dependent)
+        {
+            var world = New(crime: Rules(journey));
+            var thief = Add(world, Criminal, age: 70);
+            Home(world, Here, thief);
+            var there = new CellCoord(6, 1);
+            Home(world, there, Add(world, Average, at: there)).Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 100);
+            world.HouseholdCareBook.EnsureElder(thief.Id.Value, world.CurrentDate.TotalHours).Dependent = dependent;
+            thief.SetHunger(0, world.CurrentDate.TotalHours);
+            return LivingWorld.Simulation.Behavior.Decision.TheftResolver.Wants(world, thief, world.CurrentDate.TotalHours);
+        }
+
+        Assert.True(Wants(new JourneyRules(), dependent: false));
+        Assert.False(Wants(new JourneyRules(), dependent: true));
+        Assert.True(Wants(new JourneyRules { Enabled = false }, dependent: true)); // sem o caminho, como antes
+    }
+
+    /// <summary>A criança que a mãe não aceita nunca vai para a casa do agressor, nem pela mão de um parente dele.</summary>
+    [Fact]
+    public void A_child_given_away_never_goes_to_the_house_of_the_offender()
+    {
+        var world = New(crime: Rules(aftermath: new AftermathRules { RejectChance = 1, ShameNorm = 1 }));
+        var mother = Add(world, Hot, sex: Sex.Female);
+        var own = Home(world, Here, mother);
+        var there = new CellCoord(5, 5);
+        var grandmother = Add(world, Honest, wallet: 500, at: there, sex: Sex.Female, age: 60);
+        var offender = Add(world, Hot, at: there);
+        Home(world, there, grandmother, offender);
+        var child = Kid(world, own, mother, offender, 3);
+        world.Crime!.Unwanted = [new UnwantedConception { Mother = mother.Id.Value, Father = offender.Id.Value, Child = child.Id.Value }];
+        var sink = new Sink();
+        UnwantedPregnancies.Decide(world, Ctx(world, sink), mother, child, again: true);
+        Assert.Equal("sem-quem-acolha", sink.Of(WorldEventKind.UnwantedChild).Single().Payload.Split('|')[2]);
+        Assert.Equal(own.Id, child.Household);
+    }
+
+    /// <summary>O rapto por posse exige dois adultos de 18 anos também quando já vinha marcado, ou em curso, de um mundo salvo antigo.</summary>
+    [Theory]
+    [InlineData(17, 30, false)]
+    [InlineData(30, 17, false)]
+    [InlineData(18, 18, true)]
+    public void A_seizure_for_possession_from_an_old_save_never_involves_a_minor(int victimAge, int captorAge, bool holds)
+    {
+        var world = New(crime: Rules() with { Kidnapping = new KidnappingRules { EscapePerDay = 0, SearchFindPerDay = 0 } });
+        var there = new CellCoord(5, 5);
+        var captor = Add(world, Hot, at: there, age: captorAge);
+        Home(world, there, captor);
+        var victim = Add(world, Average, sex: Sex.Female, age: victimAge);
+        Home(world, Here, victim);
+        var sink = new Sink();
+        Ctx(world, sink).ScheduleEvent(world.CurrentDate.TotalHours, CrimeSystem.SystemName, $"K|{captor.Id.Value}|{victim.Id.Value}|posse|0");
+        Run(world, sink, 1);
+        Assert.Equal(holds, world.Crime!.CaptivityOf(victim.Id.Value) is not null);
+
+        world.Crime.Captives = [new Captivity { Victim = victim.Id.Value, Offender = captor.Id.Value, Motive = "posse", StartTick = world.CurrentDate.TotalHours }];
+        Kidnapping.Daily(world, Ctx(world, sink), 1);
+        Assert.Equal(holds, world.Crime.CaptivityOf(victim.Id.Value) is not null);
     }
 
     /// <summary>#192: o jovem que serve na casa de outro e apanha nela larga o serviço e volta para a casa dele.</summary>
@@ -826,9 +937,60 @@ public class ConductTests
         world.CurrentDate = world.CurrentDate.AddHours(3);
         victim.SetHealth(AliveNpcIndex.EndangeredHealth);
         Assert.Equal(ActionType.Eat, Seen());
-        world.CurrentDate = world.CurrentDate.AddHours(-3); // o agressor de novo à vista, e a regra desligada: ninguém larga a comida
+        world.CurrentDate = world.CurrentDate.AddHours(-3); // o agressor de novo à vista
+        Assert.True(neighbour.Incarnate("p").IsSuccess);
+        Assert.Equal(ActionType.Eat, Seen()); // quem joga foge se quiser: a ordem dele segue
+        neighbour.ReleaseController();
+        Assert.Equal(ActionType.Travel, Seen()); // e a regra desligada: ninguém larga a comida
         world.CrimeRules = world.CrimeRules! with { Danger = null };
         Assert.Equal(ActionType.Eat, Seen());
+    }
+
+    /// <summary>O que o marido sente, quando é de quem joga, não é o motor que sorteia.</summary>
+    [Fact]
+    public void The_engine_never_decides_how_a_played_husband_takes_the_pregnancy()
+    {
+        for (ulong s = 1; s <= 20; s++)
+        {
+            var world = New(crime: Rules() with { SexualViolence = new SexualViolenceRules { DisclosureChance = 0, SingleActFecundability = 1000 } }, seed: s);
+            var offender = Add(world, Hot);
+            var mother = Add(world, Average, sex: Sex.Female, age: 24);
+            var husband = Add(world, Average);
+            Home(world, Here, mother, husband);
+            Wed(mother, husband);
+            Assert.True(husband.Incarnate("p").IsSuccess);
+            var sink = new Sink();
+            SexualViolence.Commit(world, Ctx(world, sink), offender, mother, world.Rng.OneShot("s"));
+            if (world.Crime!.Unwanted is null) continue;
+            UnwantedPregnancies.Shows(world, Ctx(world, sink), mother, offender);
+            Assert.Equal("marido", Assert.Single(sink.Of(WorldEventKind.UnwantedPregnancy)).Payload.Split('|')[2]);
+            Assert.False(world.Crime.Unwanted.Single().Shunned);
+            Assert.Equal(0, husband.Union!.Grievance);
+            return;
+        }
+        Assert.Fail("nenhuma gravidez em 20 sementes");
+    }
+
+    /// <summary>Quem está de cama, ou depende de cuidado, não pega a estrada sozinho para outro povoado.</summary>
+    [Theory]
+    [InlineData("são", true)]
+    [InlineData("de cama", false)]
+    [InlineData("dependente", false)]
+    public void Only_a_body_that_can_travel_flees_to_another_village(string body, bool leaves)
+    {
+        var world = New(crime: Rules(aftermath: new AftermathRules { FleeChance = 1, FleeMaxChance = 1 }), cities: LivingWorld.Domain.Cities.CityRules.Disabled with { Enabled = true });
+        foreach (int x in new[] { 1, 9 })
+            world.AddCity(new LivingWorld.Domain.Cities.City(world.NextCityId(), new CellCoord(x, x), 0, null, LivingWorld.Domain.Cities.AggregatePopulationPool.Empty));
+        world.CurrentDate = world.CurrentDate.AddHours(100 * Hpd);
+        var son = Add(world, Hot);
+        var old = Add(world, Average, age: 70);
+        var home = Home(world, Here, son, old);
+        if (body == "de cama") world.AddInfection(new LivingWorld.Domain.Health.Infection(old.Id, 1, world.CurrentDate.TotalHours + 500) { Symptomatic = true, Bedridden = true });
+        if (body == "dependente") world.HouseholdCareBook.EnsureElder(old.Id.Value, world.CurrentDate.TotalHours).Dependent = true;
+        var sink = new Sink();
+        HomeFlight.Consider(world, Ctx(world, sink), son, old, "pai", 50, repeated: true, world.Rng.OneShot("f"));
+        Assert.Equal(leaves, sink.Of(WorldEventKind.FledHome).Any());
+        Assert.Equal(leaves, old.Household != home.Id);
     }
 
     [Theory]

@@ -15,17 +15,27 @@ const SCENE_LAYERS := ["xray", "plan", "heat", "labels", "minimap"]
 
 
 func _press(app: Node, code: Key) -> void:
-	var key := InputEventKey.new()
-	key.keycode = code
-	key.pressed = true
-	app._unhandled_input(key)
+	for down in [true, false]:
+		app._unhandled_input(_event(code, false, down))
 
 
 func _pad(app: Node, index: JoyButton) -> void:
-	var button := InputEventJoypadButton.new()
-	button.button_index = index
-	button.pressed = true
-	app._unhandled_input(button)
+	for down in [true, false]:
+		app._unhandled_input(_event(index, true, down))
+
+
+func _event(code: int, pad: bool, down: bool) -> InputEvent:
+	var event: InputEvent = InputEventJoypadButton.new() if pad else InputEventKey.new()
+	event.set("button_index" if pad else "keycode", code)
+	event.pressed = down
+	return event
+
+
+## #1308: segurar faz a segunda ação da tecla.
+func _hold(app: Node, code: int, pad := false) -> void:
+	app._unhandled_input(_event(code, pad, true))
+	await tree.create_timer(0.35).timeout
+	app._unhandled_input(_event(code, pad, false))
 
 
 func _buttons(root: Node) -> Array:
@@ -132,7 +142,7 @@ func test_the_person_sheet_reaches_every_old_action_and_the_links() -> void:
 	var ids := ActionMenu.ids(app.inspector.actions_now())
 	for id in ["incarnate", "follow", "talk", "brain", "biography", "trades", "technologies", "close", "link0"]:
 		check(id in ids, "a ficha oferece %s: %s" % [id, ids])
-	eq(app.inspector.main_button.text, "Jogar com esta pessoa (I)")
+	eq(app.inspector.main_button.text, "Jogar com esta pessoa (E)")
 	await app.inspector.choose("follow")
 	check(app.director.active(), "segue")
 	check("unfollow" in ActionMenu.ids(app.inspector.actions_now()), "seguindo, oferece parar")
@@ -149,7 +159,7 @@ func test_who_only_watches_gets_follow_as_the_main_action() -> void:
 	var app = await T.make_app(tree, T.transport())
 	await app.select_npc(7)
 	app.set_spectating(true)
-	eq(app.inspector.main_button.text, "Seguir (F)")
+	eq(app.inspector.main_button.text, "Seguir (E)")
 	eq(await app.inspector.choose("incarnate"), false, "encarnar fica apagado, com o motivo")
 	app.queue_free()
 
@@ -157,11 +167,11 @@ func test_who_only_watches_gets_follow_as_the_main_action() -> void:
 func test_a_city_seen_from_the_map_can_be_entered_from_its_sheet() -> void:
 	var app = await T.make_app(tree, T.transport())
 	await app.inspect(Registry.ref(Registry.CITY, "city-a"))
-	eq(app.inspector.main_button.text, "Entrar na cidade")
+	eq(app.inspector.main_button.text, "Entrar na cidade (E)")
 	await app.inspector.run_main()
 	eq(app.store.kind, "City", "entra")
 	await app.inspect(Registry.ref(Registry.CITY, "city-a"))
-	eq(app.inspector.main_button.text, "Crônica", "já dentro dela, a principal é a história")
+	eq(app.inspector.main_button.text, "Crônica (E)", "já dentro dela, a principal é a história")
 	for id in ["beliefs", "treasury", "follow"]:
 		check(id in ActionMenu.ids(app.inspector.actions_now()), id)
 	app.queue_free()
@@ -172,7 +182,7 @@ func test_keyboard_and_pad_open_the_menu_and_the_sheet_list_and_leave_no_node_be
 	await app.select_npc(7)
 	var nodes := func() -> int: return app._ui.find_children("*", "PopupMenu", true, false).size()
 	var idle: int = nodes.call()
-	for opener in [func(): _press(app, KEY_C), func(): _pad(app, JOY_BUTTON_BACK)]:
+	for opener in [func(): _press(app, KEY_C), func(): _pad(app, JOY_BUTTON_LEFT_SHOULDER)]:
 		opener.call()
 		eq(app.observer_menu.is_open(), true, "abre o menu")
 		check(app.observer_menu.popup.get_focused_item() >= 0, "já com um item em foco")
@@ -180,8 +190,8 @@ func test_keyboard_and_pad_open_the_menu_and_the_sheet_list_and_leave_no_node_be
 		app.observer_menu.popup.hide()
 		await tree.process_frame
 		eq(nodes.call(), idle, "fechada, nenhum nó")
-	for opener in [func(): _press(app, KEY_O), func(): _pad(app, JOY_BUTTON_Y)]:
-		opener.call()
+	for opener in [func(): await _hold(app, KEY_E), func(): await _hold(app, JOY_BUTTON_X, true)]:
+		await opener.call()
 		check(app.inspector.more_popup != null and app.inspector.more_popup.visible, "abre o Mais")
 		app.inspector.more_popup.hide()
 		await tree.process_frame
@@ -194,7 +204,7 @@ func test_enter_and_the_pad_run_the_main_action_and_esc_closes_the_sheet_before_
 	fake.on("GET /visual/subscribe?scope=Interior", {"status": 200, "body": T.interior_body()})
 	var app = await T.make_app(tree, fake)
 	await app.enter_scope("City", "city-a")
-	for go in [func(): _press(app, KEY_ENTER), func(): _pad(app, JOY_BUTTON_A)]:
+	for go in [func(): _press(app, KEY_E), func(): _pad(app, JOY_BUTTON_X)]:
 		await app.inspect(Registry.ref(Registry.BUILDING, 4))
 		go.call()
 		check(await wait_until(func() -> bool: return app.stage.active), "a ação principal do prédio é entrar")
@@ -254,6 +264,7 @@ func test_a_refresh_of_the_open_sheet_builds_nothing() -> void:
 
 ## #308: o corte do chão (U) e a gruta (G) estão no menu, com a tecla ao lado, só em mundo com relevo; o controle abre pelo menu e sai com B.
 func test_what_is_below_the_ground_is_in_the_menu_only_where_there_is_relief() -> void:
+	old_keys()
 	var flat = await T.make_app(tree, T.transport())
 	var ids := ActionMenu.ids(flat.observer_menu.entries())
 	check(not "section" in ids and not "cave" in ids, "mundo plano: nada disso no menu")
