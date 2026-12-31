@@ -95,7 +95,7 @@ internal static class PowerWeakness
     }
 
     /// <summary>É vulnerável ao tipo e é de quem a regra fala?</summary>
-    private static bool Subject(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerWeaknessRule rule)
+    internal static bool Subject(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerWeaknessRule rule)
     {
         if (Array.IndexOf(PowerEffects.Weaknesses(world, carrier), rule.Type) < 0) return false;
         if (rule.ActsOn.Count == 0) return true;

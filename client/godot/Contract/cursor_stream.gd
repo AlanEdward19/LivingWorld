@@ -316,10 +316,13 @@ func _joined_off_frame(work: Callable) -> void:
 ## (com o trabalho preso nela) era solta depois de o Godot desligar a linguagem, e o processo caía ao sair.
 static var _reads: Array[int] = []
 static var _reaping := false
+## #846: quantas tarefas já entraram no recolhedor. `_reads` só diz as que ainda correm: a que acaba depressa sai dela antes de alguém contar.
+static var _tracked := 0
 
 
 static func track(tree: SceneTree, task: int) -> void:
 	_reads.append(task)
+	_tracked += 1
 	if not _reaping:
 		_reaping = true
 		tree.process_frame.connect(_reap)

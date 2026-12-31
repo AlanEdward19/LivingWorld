@@ -25,7 +25,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.NpcObservable Npc = new(
             "Ana", "Female",
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
-            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
+            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo", InHands: true)], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Events.EventTold Told = new("Ana e Beto se casaram em Alfa", "familia", 80, "Marriage", "{n} casais se casaram")
         { Small = true, Count = 3, People = new([1L, 2L]), Source = "Você viu" }; // #1465
@@ -183,9 +183,9 @@ public class ApiContractTests
 
     /// <summary>AD-172: forma de um snapshot = a resposta canônica + cada snapshot de um mundo rodando + um <c>livingState</c> com
     /// todo registro preenchido (lista que o mundo não encheu ainda fica com a forma do elemento).</summary>
-    private static JsonNode RunningShape(string canonical, IReadOnlyList<JsonNode> running)
+    private static JsonNode RunningShape(string canonical, JsonNode running)
     {
-        var shape = ContractShapes.Merge(ContractShapes.Of(JsonNode.Parse(canonical)), RunningWorldSamples.ShapeOf(running));
+        var shape = ContractShapes.Merge(ContractShapes.Of(JsonNode.Parse(canonical)), running);
         var city = new LivingWorld.Domain.Shared.CityId(Guid.Parse("11111111-1111-1111-1111-111111111111"));
         var cell = new LivingWorld.Domain.Geography.CellCoord(2, 3);
         var filled = LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
@@ -266,7 +266,7 @@ public class ApiContractTests
 
         var shape = ShapeOf(JsonNode.Parse(await response.Content.ReadAsStringAsync()));
         if (name == "world-subscribe")
-            shape = RunningShape(await response.Content.ReadAsStringAsync(), RunningWorldSamples.ForRecording.WorldSnapshots);
+            shape = RunningShape(await response.Content.ReadAsStringAsync(), RunningWorldSamples.ForRecording.WorldShape);
         if (name == "simulation-status")
         {
             // Quem pausou, por quê, desde quando e até quando só existem com o mundo pausado por admin (ADR-0027).
@@ -476,7 +476,7 @@ public class ApiContractTests
         var city = JsonNode.Parse(cityText)!;
         var buildings = city["payload"]!["buildings"]!.AsArray();
         Assert.NotEmpty(buildings);
-        AssertMatchesContract("shape.city-subscribe.json", RunningShape(cityText, RunningWorldSamples.ForRecording.CitySnapshots));
+        AssertMatchesContract("shape.city-subscribe.json", RunningShape(cityText, RunningWorldSamples.ForRecording.CityShape));
         foreach (var marker in buildings)
         {
             Assert.True(marker!["floors"]!.GetValue<int>() >= 1);
@@ -562,7 +562,7 @@ public class ApiContractTests
         var minimal = ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(
             new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, MinimalSample.Delta(4)))));
         AssertMatchesContract("shape.visual-delta.json", ContractShapes.Merge(ContractShapes.Merge(sample, minimal),
-            RunningWorldSamples.ShapeOf(RunningWorldSamples.ForRecording.Deltas)));
+            RunningWorldSamples.ForRecording.DeltaShape));
         AssertMatchesContract("shape.interior-delta.json", ShapeOf(JsonNode.Parse(JsonSerializer.Serialize(interior, options))));
     }
 
