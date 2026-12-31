@@ -18,9 +18,11 @@ public static class CareWatch
     private const int LastDeficit = 95;
 
     /// <summary>Os perigos do corpo que espera a ordem, por necessidade. Vazio para quem se cuida, para o possuído e sem jogador.</summary>
-    public static IReadOnlyList<(string Id, CareLevel Level)> Of(WorldState world, Npc npc)
+    public static IReadOnlyList<(string Id, CareLevel Level)> Of(WorldState world, Npc npc) => BodyCare.Waits(world, npc) ? Dangers(world, npc) : [];
+
+    /// <summary>#1466: os mesmos perigos em qualquer pessoa, também na que se cuida sozinha.</summary>
+    public static IReadOnlyList<(string Id, CareLevel Level)> Dangers(WorldState world, Npc npc)
     {
-        if (!BodyCare.Waits(world, npc)) return [];
         var time = world.Players.Time;
         long hours = world.CurrentDate.TotalHours, ms = world.CurrentDate.TotalMilliseconds;
         List<(string, CareLevel)>? list = null;

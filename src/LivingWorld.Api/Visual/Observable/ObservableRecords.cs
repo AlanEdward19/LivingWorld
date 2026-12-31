@@ -111,6 +111,10 @@ public sealed record BuildingStateVisual(
     /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+
+    /// <summary>#1365: o telhado e as janelas que o morador mudou; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingLookVisual? Look { get; init; }
 }
 
 /// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
@@ -214,7 +218,7 @@ public sealed record WeatherVisual(
     bool HeatWave, bool ColdWave, double WindMs, double TemperatureNowC, double FeelsLikeC, double MinC, double MaxC,
     double DaylightHours, double SunriseHour, double SunsetHour, string Ground, int SnowCm, int GroundWetPm, int OutdoorLostDays,
     int? WindFromDeg = null, FoliageVisual? Foliage = null,
-    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null)
+    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null, int CloudPm = 0) // #1250: quanto do céu está coberto (0 a 1000)
 {
     /// <summary>AD-189: o mesmo tempo, sem a hora (a temperatura e a sensação de agora saem de <see cref="HourlyC"/>): o delta só
     /// reenvia o clima quando isto muda.</summary>

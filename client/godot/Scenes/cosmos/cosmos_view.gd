@@ -22,6 +22,7 @@ const Craft := preload("res://Scenes/cosmos/cosmos_craft.gd")
 const Voyage := preload("res://Scenes/cosmos/cosmos_voyage.gd")
 const Textures := preload("res://Scenes/cosmos/cosmos_textures.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
+const IMAGE_META := "lw_space_image"
 const Sharpness := preload("res://Scenes/cosmos/cosmos_sharpness.gd")
 const Ground := preload("res://Scenes/cosmos/cosmos_ground.gd")
 const Warm := preload("res://Scenes/cosmos/cosmos_warm.gd")
@@ -495,6 +496,7 @@ func step(delta: float) -> void:
 	var size := sharpness.size(host.pixels(), window, host.render_scale() * Quality.level(_quality).scale)
 	if _port.size != size:
 		_port.size = size
+		get_tree().root.set_meta(IMAGE_META, size) # #1442: as Opções dizem a imagem em uso
 	bodies.fine = maxf(size.y / window.y, 0.1)
 	_drawn += 1
 	_port.render_target_update_mode = SubViewport.UPDATE_ALWAYS if risen > 0.97 or _drawn <= WARM_FRAMES else SubViewport.UPDATE_DISABLED # sobre o mapa ainda aproximado não há o que ver daqui
