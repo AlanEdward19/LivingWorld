@@ -157,12 +157,30 @@ internal static class PowerOriginLoader
 
     private static PowerExposure Exposure(JsonNode? node, string at, HashSet<string> powers, IReadOnlyList<PowerEmitter> emitters)
     {
-        var block = Object(node, at, "Type", "Threshold", "Powers", "HealthPerDose", "DecayPerDay");
+        var block = Object(node, at, "Type", "Threshold", "Powers", "HealthPerDose", "DecayPerDay", "Sickness");
         string type = Required(block, at, "Type");
         if (!emitters.Any(e => e.Type == type && e.DosePerHour > 0)) throw new FieldError($"{at}.Type: nada emana '{type}' com dose");
         if (block["Threshold"] is null) throw new FieldError($"{at}.Threshold: campo obrigatório ausente");
         return new PowerExposure(type, Number(block, at, "Threshold", 0, 0.001, 1_000_000), Granted(block, at, powers),
-            Number(block, at, "HealthPerDose", 0, 0, 100), Number(block, at, "DecayPerDay", 0, 0, 1_000_000));
+            Number(block, at, "HealthPerDose", 0, 0, 100), Number(block, at, "DecayPerDay", 0, 0, 1_000_000)) { Sickness = Sickness(block["Sickness"], $"{at}.Sickness") };
+    }
+
+    private static PowerSicknessRule? Sickness(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        var block = Object(node, at, "From", "HealthPerDay", "NoticePercent", "MistakePercent", "AvoidDays", "Care");
+        foreach (string field in (string[])["From", "HealthPerDay"])
+            if (block[field] is null) throw new FieldError($"{at}.{field}: campo obrigatório ausente");
+        return new PowerSicknessRule(Number(block, at, "From", 0, 0.001, 1_000_000), Number(block, at, "HealthPerDay", 0, 0, 100), Number(block, at, "NoticePercent", 25, 0, 100),
+            Number(block, at, "MistakePercent", 30, 0, 100), Number(block, at, "AvoidDays", 365, 0, 100_000), Care(block["Care"], $"{at}.Care"));
+    }
+
+    private static PowerCareRule? Care(JsonNode? node, string at)
+    {
+        if (node is null) return null;
+        var block = Object(node, at, "Skill", "Level", "Fee", "CutsPercent");
+        if (block["Skill"] is null) throw new FieldError($"{at}.Skill: campo obrigatório ausente");
+        return new PowerCareRule((int)Whole(block, at, "Skill"), Number(block, at, "Level", 10, 0, 100), Whole(block, at, "Fee"), Number(block, at, "CutsPercent", 50, 0, 100));
     }
 
     private static List<string> Granted(JsonObject block, string at, HashSet<string> powers) =>

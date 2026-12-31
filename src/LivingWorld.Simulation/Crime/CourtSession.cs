@@ -228,6 +228,7 @@ internal static class CourtSession
         long now = ctx.CurrentTick;
         if (world.FindNpc(new NpcId(crime.Accused)) is not { IsAlive: true } accused)
         {
+            if (JailBreak.Waits(world, world.FindNpc(new NpcId(crime.Accused))) || JailBreak.Skipped(world, crime, now)) return; // #1247
             crime.Closed = true;
             if (world.Crime!.Court is not null) CourtCustody.SettleBond(world, crime.Accused, crime.Id, forfeited: false);
             return;
@@ -464,7 +465,12 @@ internal static class CourtSession
     private static void Watch(WorldState world, TickContext ctx, CourtLedger court, Custody held, bool courtDay, long now, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { court.Custody.Remove(held); return; }
+        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc)
+        {
+            if (!JailBreak.Waits(world, world.FindNpc(new NpcId(held.Npc)))) court.Custody.Remove(held); // #1247: a cela espera quem saiu do jogo
+            return;
+        }
+        if (JailBreak.Tried(world, ctx, court, held, npc)) return;
         if (held.Kind is CustodyKind.Awaiting or CustodyKind.Sentence) SupportHome(world, npc, now);
         CellNursling.GoHome(world, npc, now, onlyGrown: true);
         var outlaw = court.OutlawOf(held.Npc);

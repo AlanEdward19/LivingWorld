@@ -98,7 +98,7 @@ internal static class PowerAbsence
         long hours = WorldMillis.ToHourFloor(awayMs);
         world.SetPowerOrigins((origins ?? new PowerOriginState([], [])) with
         {
-            Doses = [.. (origins?.Doses ?? []).Where(d => d.NpcId != id.Value).Concat(doses.Select(d => new PowerDose(id.Value, d.Type, d.Milli, d.Tick + hours)))
+            Doses = [.. (origins?.Doses ?? []).Where(d => d.NpcId != id.Value).Concat(doses.Select(d => new PowerDose(id.Value, d.Type, d.Milli, d.Tick + hours) { Ill = d.Ill, Blames = d.Blames, BlamedTick = d.Blames is null ? 0 : d.BlamedTick + hours }))
                 .OrderBy(d => d.NpcId).ThenBy(d => d.Type, StringComparer.Ordinal)],
         });
     }

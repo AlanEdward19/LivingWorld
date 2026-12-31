@@ -311,4 +311,28 @@ public class PowerIndoorsTests
         a.Fast(1000);
         Assert.DoesNotContain("risco", JsonSerializer.Serialize(InteriorProjector.BuildOccupants(a.World, house.Id)!, web));
     }
+
+    /// <summary>#1053: a testemunha dentro do mesmo prédio enxerga pela planta: a parede do cômodo e a laje escondem, a não ser de quem vê através delas.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void In_the_same_house_only_who_has_a_clear_line_sees_the_power(bool sighted)
+    {
+        var a = Of(3, Bolt + ", " + Power("olho", "\"perception.see-through:20\"", mode: "Passive"), "tiro", player: false, objects: ObjectCatalogTests.SampleCatalog());
+        a.Other.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, a.World.CurrentDate.TotalMilliseconds);
+        if (sighted) Assert.True(LivingWorld.Simulation.Extraordinary.Systems.ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Other.Id, "olho").IsSuccess);
+        var (house, rooms) = House(a, r => r.Blocked[0].Any(e => Within(r, e)));
+        var wall = rooms.Blocked[0].Where(e => Within(rooms, e)).OrderBy(e => (e.A.Y, e.A.X, e.B.Y, e.B.X)).First();
+        Put(a.Hero, house, wall.A);
+        Put(a.Other, house, wall.A);
+        Assert.True(PowerWitness.Sees(a.World, a.Other, a.Hero)); // no mesmo cômodo
+        Put(a.Other, house, wall.B);
+        Assert.Equal(sighted, PowerWitness.Sees(a.World, a.Other, a.Hero));
+
+        (house, rooms) = House(a, r => r.Floors.Length >= 2);
+        var cell = rooms.Floors[0].Rooms[0].Cells[0];
+        Put(a.Hero, house, cell);
+        Put(a.Other, house, rooms.Floors[1].Rooms[0].Cells[0], 1);
+        Assert.Equal(sighted, PowerWitness.Sees(a.World, a.Other, a.Hero));
+    }
 }

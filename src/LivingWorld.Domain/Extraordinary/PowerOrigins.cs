@@ -53,7 +53,22 @@ public sealed record PowerEmitter(string Id, string Type, string Source, double 
 
 /// <summary>O que a dose acumulada de um tipo faz com qualquer pessoa: passado o limiar (a genética o aproxima ou afasta), os poderes; e o
 /// quanto fere.</summary>
-public sealed record PowerExposure(string Type, double Threshold, IReadOnlyList<string> Powers, double HealthPerDose, double DecayPerDay);
+public sealed record PowerExposure(string Type, double Threshold, IReadOnlyList<string> Powers, double HealthPerDose, double DecayPerDay)
+{
+    /// <summary>#1323: a doença que a dose dá; nulo = só o dano dela, que sozinho não mata.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerSicknessRule? Sickness { get; init; }
+}
+
+/// <summary>#1323: a doença da dose.</summary>
+/// <param name="From">A dose a partir da qual a pessoa adoece.</param>
+/// <param name="HealthPerDay">A saúde que perde por dia doente; pode matar.</param>
+/// <param name="NoticePercent">A chance por dia de o doente desconfiar do que lhe faz mal; cada adulto da casa tem metade dela.</param>
+/// <param name="MistakePercent">Quanto dessas vezes a desconfiança cai na coisa errada.</param>
+/// <param name="AvoidDays">Por quantos dias quem descobriu fica longe.</param>
+public sealed record PowerSicknessRule(double From, double HealthPerDay, double NoticePercent, double MistakePercent, double AvoidDays, PowerCareRule? Care);
+
+/// <summary>#1323: quem trata: a habilidade e o nível que pede, a paga e quanto da dose tira quem sabe tudo (quem sabe metade tira metade disso).</summary>
+public sealed record PowerCareRule(int Skill, double Level, long Fee, double CutsPercent);
 
 /// <summary>Um objeto que dá poder a quem o porta: peça comum do mundo, com casa dona, desgaste e furto.</summary>
 /// <param name="Bond">Quem o objeto aceita: <c>touch</c>, <c>hours:&lt;n&gt;</c> ou <c>genotype</c>.</param>
@@ -85,6 +100,11 @@ public sealed record PowerDose(long NpcId, string Type, long Milli, long Tick)
 {
     public long Milli { get; set; } = Milli;
     public long Tick { get; set; } = Tick;
+
+    /// <summary>#1323: está doente dela; o emissor de que desconfia (<c>?</c> = de outra coisa) e desde quando.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool Ill { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Blames { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BlamedTick { get; set; }
 }
 
 /// <summary>O que as origens guardam no mundo: os objetos já postos e as doses (em ordem de pessoa e tipo).</summary>

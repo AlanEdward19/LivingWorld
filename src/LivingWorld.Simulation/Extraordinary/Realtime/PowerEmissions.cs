@@ -314,10 +314,35 @@ internal static class PowerEmissions
             changed |= book.RemoveAll(d => world.FindNpc(new NpcId(d.NpcId)) switch
             {
                 { IsAway: true } => false,
-                { IsAlive: true } => rules.Exposures.FirstOrDefault(x => x.Type == d.Type) is not { } rule || Left(world, d, rule, ctx.CurrentTick) <= 0,
+                { IsAlive: true } => rules.Exposures.FirstOrDefault(x => x.Type == d.Type) is not { } rule || Left(world, d, rule, ctx.CurrentTick) <= 0 && !PowerSickness.Remembers(world, d, rule, ctx.CurrentTick),
                 _ => true,
             }) > 0;
         if (changed) world.SetPowerOrigins((world.PowerOrigins ?? new PowerOriginState([], book)) with { Doses = book });
+    }
+
+    internal static PowerEmitter? EmitterOf(WorldState world, string id) => world.Extraordinary.Origins?.Emitters.FirstOrDefault(e => e.Id == id);
+
+    /// <summary>#1323: o emissor <paramref name="id"/> alcança esta célula agora?</summary>
+    internal static bool Reaches(WorldState world, string id, CellCoord cell)
+    {
+        if (world.Extraordinary.Origins is not { } rules || Array.Find(FieldOf(world, rules).Sources, s => s.Emitter.Id == id) is not { } source) return false;
+        Locate(world, source);
+        return Reaches(source, cell);
+    }
+
+    /// <summary>#1323: o emissor com dose deste tipo que está mais perto da célula, ou nulo sem nenhum no mundo.</summary>
+    internal static string? NearestSource(WorldState world, CellCoord cell, string type)
+    {
+        string? best = null;
+        double least = double.MaxValue;
+        foreach (var source in FieldOf(world, world.Extraordinary.Origins!).Sources)
+        {
+            if (source.Emitter.Type != type || source.Emitter.DosePerHour <= 0) continue;
+            Locate(world, source);
+            foreach (var at in source.At)
+                if ((double)(at.X - cell.X) * (at.X - cell.X) + (double)(at.Y - cell.Y) * (at.Y - cell.Y) is var squared && squared < least) (best, least) = (source.Emitter.Id, squared);
+        }
+        return best;
     }
 
     /// <summary>#697: o que emana é um objeto que chegou ao mundo? O registro de quando chegou.</summary>
@@ -338,7 +363,7 @@ internal static class PowerEmissions
         return ~at;
     }
 
-    private static double Left(WorldState world, PowerDose dose, PowerExposure rule, long tick) =>
+    internal static double Left(WorldState world, PowerDose dose, PowerExposure rule, long tick) =>
         Math.Max(0, dose.Milli / 1000.0 - rule.DecayPerDay * (tick - dose.Tick) / world.Calendar.HoursPerDay);
 
     /// <summary>O dano da dose, inteiro quando a soma cruza cada ponto; a exposição sozinha deixa a pessoa por um fio, sem matar.</summary>
