@@ -114,7 +114,7 @@ static func _dress(app: Node, near: Array, cam: Camera3D, s: int) -> void:
 ## cabelo aparecer. Em `passo` andam e correm (um sim, um não); em `oficio` trabalham com a ferramenta na mão; em `conversa` são dois, frente a frente.
 const HOW := { # cena: [quem do elenco, distância da câmera, espaço entre eles, altura para onde ela olha] (unidades)
 	"fila": [[0, 1, 2, 3, 4, 5, 6, 7], 3.5, 0.56, 0.62], "perto": [[1, 3, 5, 6], 1.9, 0.46, 0.92], "conversa": [[4, 6], 1.35, 0.5, 0.95],
-	"passo": [[2, 6, 3, 4], 3.0, 0.95, 0.60], "oficio": [[4, 5, 1], 2.5, 0.95, 0.62]}
+	"passo": [[0, 4, 1, 6, 2], 3.1, 0.78, 0.60], "oficio": [[4, 5, 1], 2.5, 0.95, 0.62]}
 
 
 static func _line(app: Node, all: Array, view: Transform3D, scene: String) -> Array:
@@ -167,7 +167,7 @@ static func _line(app: Node, all: Array, view: Transform3D, scene: String) -> Ar
 			n.global_position = at - way * pace * DT * steps
 			n.glide_to(n.position + way * pace * DT * steps * 2.0, DT * steps * 2.0)
 			for k in steps:
-				n.animate(DT)
+				n.advance(DT)
 		else:
 			if scene == "oficio":
 				n.spec = n.spec.duplicate()
