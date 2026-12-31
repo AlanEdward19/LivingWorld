@@ -319,7 +319,8 @@ class NpcDetailPanel extends PanelContainer:
 			has_technologies = false
 		employer_id = int(npc.employer.value) if npc.get("employer") is Dictionary else -1
 		var named := String(npc.get("name", "")) != ""
-		_title.text = npc.name if named and not anonymous else "Pessoa anônima" # #593/#602: sem gênero suposto e sem o id interno
+		_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # nome de gente não se traduz
+		_title.text = npc.name if named and not anonymous else tr("Pessoa anônima") # #593/#602: sem gênero suposto e sem o id interno
 		_subtitle.text = "faz parte da multidão da cidade" if anonymous else "%d anos%s" % [int(npc.ageYears), (" · " + action_text) if action_text != "" else ""]
 		_why.text = "" if anonymous else why_of(npc)
 		_why.visible = _why.text != ""

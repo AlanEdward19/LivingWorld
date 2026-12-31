@@ -71,7 +71,7 @@ func _draw() -> void:
 		var key := PlayPrefs.key_name(PlayPrefs.code("slot_%d" % (i + 1)))
 		draw_string_outline(font, rect.position + Vector2(5, 14), key, HORIZONTAL_ALIGNMENT_LEFT, SLOT - 8.0, 12, 4, Color(0, 0, 0, 0.85))
 		draw_string(font, rect.position + Vector2(5, 14), key, HORIZONTAL_ALIGNMENT_LEFT, SLOT - 8.0, 12, GOLD if on else Color(1, 1, 1, 0.8))
-	var text: String = title() if bar.said == "" or editing else bar.said
+	var text: String = tr(title() if bar.said == "" or editing else bar.said)
 	if text != "":
 		draw_string_outline(font, Vector2(0, NAME_H - 5.0), text, HORIZONTAL_ALIGNMENT_CENTER, custom_minimum_size.x, 15, 5, Color(0, 0, 0, 0.85))
 		draw_string(font, Vector2(0, NAME_H - 5.0), text, HORIZONTAL_ALIGNMENT_CENTER, custom_minimum_size.x, 15, Color.WHITE if bar.said == "" or editing else PowerHud.WARN)

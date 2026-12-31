@@ -489,6 +489,11 @@ func _describe_object(object_id: String) -> Dictionary:
 	return {"text": "\n".join(lines), "links": links}
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_link_keys = [] # #1373: os vínculos são escritos uma vez; a próxima atualização os refaz no idioma
+
+
 func _set_links(links: Array) -> void:
 	var wanted: Array = links.map(func(link): return "%s|%s|%s" % [link[0], Registry.key(link[1]), registry.title_of(link[1])])
 	if wanted == _link_keys:
@@ -509,7 +514,7 @@ func _set_links(links: Array) -> void:
 			_links.newline()
 		_links.push_meta(link_refs.size() - 1)
 		_links.push_color(Color(LINK_COLOR))
-		_links.add_text("› " + line)
+		_links.add_text(tr("› " + line))
 		_links.pop()
 		_links.pop()
 
