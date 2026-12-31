@@ -13,8 +13,8 @@ Cada linha é uma vaga: troque o arquivo **com o mesmo nome e proporção**, e e
 | `people-close.webp`, `people-close-2.webp` | 1600×900 | gente de perto, com os corpos novos | README |
 | `world-embers.webp`, `world-hours.webp`, `world-threads.webp`, `world-sunset.webp` | 1200×675 | um herói de cada mundo com poderes | README, site |
 | `speedster.webp` | 1600×900 | quem corre: um exemplo entre os outros, nunca o destaque | README, site |
-| `origin-escape.webp`, `origin-fall.webp`, `origin-farm.webp` | 1600×900 e 1200×675 | a chegada de Campina do Poente | README |
-| `colliding-universes.webp` | 1600×829 | dois universos se encontrando, ainda fora da `main` | README, site |
+| `origin-escape.webp`, `origin-fall.webp`, `origin-farm.webp` | a primeira 1600×900, as outras 1200×675 | a chegada de Campina do Poente | README |
+| `colliding-universes.webp` | 1600×829 | dois universos se encontrando | README, site |
 
 **Vídeo com som**: o README do GitHub só toca animação WebP. No site cabe um MP4 (até 15 MB) aqui nesta pasta, com
 `<video src="media:trailer.mp4" controls width="1280" height="720"></video>` em `site/content/{en,pt}/index.html`.

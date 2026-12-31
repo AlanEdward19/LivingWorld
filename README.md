@@ -4,9 +4,9 @@
 
 ## New in v0.2.0
 - **Powers for anyone.** Open a person's card and give them a power, or take one away, even in a world that started without any. The character creator has a step for it too. The catalog gathers every power from the installed packs and the ones you made yourself.
-- **Winter means something.** Homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
+- **Winter means something.** In new worlds started from Vila pequena, Vila or Cidade, homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
 - **Fire.** A hearth, a lamp, lightning or a grudge can start one. It follows the wind from roof to roof while neighbors line up with buckets, and someone may go back in for a child.
-- **Three keys to play, or a gamepad.** **E** acts, **Tab** is you, **Esc** is the menu, and there is a full gamepad layout. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
+- **Three keys to play, or a gamepad.** **E** acts, **Tab** is you, **Esc** is the menu, and gamepads work, menus included. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
 
 ## From the multiverse to a front door
 Scroll out from a street and you reach the planet, then its star, the galaxy, and the other universes. Scroll back in and someone is still working the same field, in light that follows the hour and the weather, under drifting cloud shadows, until the lamps come on. The sky is not a backdrop: day length, year, seasons and tides are computed from the planet's size, tilt, orbit and moon. Change the numbers and you change the harvest.
@@ -16,6 +16,8 @@ Scroll out from a street and you reach the planet, then its star, the galaxy, an
 | <sub>The planet a town lives on, with its own weather and aurora.</sub> | <sub>A black hole in the same universe. The galaxy grows from the world's seed.</sub> |
 | <img alt="An orange sky and a low sun over a village street, with lit windows and people between the houses" src="docs/media/town-dusk.webp"> | <img alt="A blue river reflecting trees, with timber-framed houses on the bank above it" src="docs/media/river.webp"> |
 | <sub>The same sky, seen from a village street.</sub> | <sub>The river below the houses.</sub> |
+
+<p align="center"><img alt="The sky splits into glowing violet cracks and another universe's city towers hang through them, above a village house" src="docs/media/colliding-universes.webp" width="100%"><br><sub>Two universes can collide, and the street sees it first. Turn on <i>Linhas do tempo</i> (timelines) in a new world.</sub></p>
 
 ## People, not props
 Everyone has a body, needs, a temperament, a family, a job and a memory. They learn trades, earn wages, pay rent, marry, pass on their genes and grow old. Each one has a face, a build and hair of their own, drawn from the same seed as the rest of the world. Towns grow, shrink and found new towns. When the last witness dies, the facts turn into stories, and every retelling bends them a little more.
@@ -83,11 +85,9 @@ bash scripts/play.sh      # starts the world and opens the game
 Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the code? `bash scripts/verify.sh` is the gate and must exit 0; every other command is in [scripts](scripts/README.md).
 
 ## What's next
-<p align="center"><img alt="The sky splits into glowing violet cracks and another universe's city towers hang through them, above a village house" src="docs/media/colliding-universes.webp" width="100%"><br><sub>In development, not in <code>main</code> yet: two universes collide, seen from the street.</sub></p>
-
-- **Colliding universes.** Another world breaks through the sky, and both sides live with the outcome ([#691](https://github.com/AlanEdward19/LivingWorld/issues/691), [#912](https://github.com/AlanEdward19/LivingWorld/issues/912)).
-- **Time travel you live through.** Today it is a menu command that opens a new branch and leaves the original untouched. It is being redesigned as part of play ([#695](https://github.com/AlanEdward19/LivingWorld/issues/695)).
-- **Deeper civilizations.** Culture, organizations, government, law and diplomacy ([#111](https://github.com/AlanEdward19/LivingWorld/issues/111)).
+- **Bigger collisions.** Watch the other planet close in from every view, down to the street ([#1182](https://github.com/AlanEdward19/LivingWorld/issues/1182)), and let the right person hold it back with their own hands ([#1184](https://github.com/AlanEdward19/LivingWorld/issues/1184)).
+- **More ways through time.** Today a power or an object can open a passage, with a cost and a risk. A machine you build and a rift in the world come next ([#1168](https://github.com/AlanEdward19/LivingWorld/issues/1168)).
+- **Deeper civilizations.** Peoples that change across the ages, with their politics, religion and technology ([#333](https://github.com/AlanEdward19/LivingWorld/issues/333)).
 - **Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
 
 Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Images are captured in the game. The powered worlds and the farmhouse scene were captured before the current character models.

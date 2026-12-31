@@ -28,11 +28,11 @@ Não como recurso pronto. O mundo roda num servidor ao qual outro cliente pode s
 
 ## O que está sendo feito agora?
 
-- [Universos que colidem](https://github.com/AlanEdward19/LivingWorld/issues/691): outro mundo atravessa o céu.
-- [Viagem no tempo vivida no jogo](https://github.com/AlanEdward19/LivingWorld/issues/695), em vez de escolhida num menu.
-- [Civilizações mais profundas](https://github.com/AlanEdward19/LivingWorld/issues/111): cultura, governo, lei e diplomacia.
+- [Colisões entre universos](https://github.com/AlanEdward19/LivingWorld/issues/1182) vistas de todas as visões, não só da rua.
+- [Mais jeitos de atravessar o tempo](https://github.com/AlanEdward19/LivingWorld/issues/1168): uma máquina que se constrói, ou uma fenda que se abre no mundo.
+- [Civilizações mais profundas](https://github.com/AlanEdward19/LivingWorld/issues/333), que mudam ao longo das eras: política, religião e tecnologia.
 
-![Rachaduras violetas no céu, com torres de outro universo penduradas nelas acima de uma casa](media:colliding-universes.webp "Em desenvolvimento, ainda fora da versão principal: dois universos colidem, vistos da rua.")
+![Rachaduras violetas no céu, com torres de outro universo penduradas nelas acima de uma casa](media:colliding-universes.webp "Já está no jogo: dois universos colidem, vistos da rua. Vem mais por aí.")
 
 ## Como posso ajudar?
 

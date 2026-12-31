@@ -28,11 +28,11 @@ Not as a finished feature. The world runs on a server that a separate client can
 
 ## What is being worked on?
 
-- [Colliding universes](https://github.com/AlanEdward19/LivingWorld/issues/691): another world breaks through the sky.
-- [Time travel that you live through](https://github.com/AlanEdward19/LivingWorld/issues/695), instead of choosing it from a menu.
-- [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/111): culture, government, law and diplomacy.
+- [Collisions between universes](https://github.com/AlanEdward19/LivingWorld/issues/1182) seen from every view, not only from the street.
+- [More ways through time](https://github.com/AlanEdward19/LivingWorld/issues/1168): a machine you build, or a rift that opens in the world.
+- [Deeper civilizations](https://github.com/AlanEdward19/LivingWorld/issues/333) that change across the ages: politics, religion and technology.
 
-![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "In development, not in the main version yet: two universes collide, seen from the street.")
+![Violet cracks across the sky, with another universe's towers hanging through them above a house](media:colliding-universes.webp "Already in the game: two universes collide, seen from the street. More is on the way.")
 
 ## How can I help?
 

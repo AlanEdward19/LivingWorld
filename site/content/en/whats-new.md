@@ -1,6 +1,6 @@
 title: What's new in v0.2.0
 nav: What's new
-desc: Powers for anyone, winters that bite, house fires, simpler controls and full gamepad support.
+desc: Powers for anyone, winters that bite, house fires, simpler controls and gamepad support.
 ---
 [Download the latest build](https://github.com/AlanEdward19/LivingWorld/releases/latest). Your worlds are stored outside the game folder, so a new version opens the ones you already have. Button names are given in Portuguese, the game's language for now.
 
@@ -9,12 +9,14 @@ desc: Powers for anyone, winters that bite, house fires, simpler controls and fu
 Give a power to any person, or take one away, in any world, even one that started without any.
 
 - On someone's card, open **Mais** and choose **Dar poder…** or **Tirar poder…**.
-- While playing, look for **Ganhar ou perder um poder…** in the menu, to change your own.
+- While playing, press **Tab** and choose **Ganhar ou perder um poder…** at the top, to change your own.
 - The character creator has an optional **Poderes** step.
 
 The catalog gathers the powers of the open world, those of every installed pack and the ones you saved in the editor. You also choose where the power came from, which decides whether people nearby notice. More about [how powers work](page:wiki/powers).
 
 ## A home in winter
+
+This part runs in new worlds started from **Vila pequena**, **Vila** or **Cidade**. Worlds you already have keep the rules they were created with.
 
 - **Firewood.** Each home buys it or sends someone to gather it. Woods run out and grow back.
 - **Clothes and light.** People make winter clothes in the evenings and burn lamps after dark, if they can afford them.
@@ -30,8 +32,8 @@ A hearth, a lamp, a workshop, lightning or a grudge can start a fire. It spreads
 - **E** acts on what you are looking at. Hold it to see every option.
 - **Tab** opens everything about you, and **Esc** is the menu.
 - Two taps on **Space** take off, if you can fly.
-- **There is a full gamepad layout**, menus included.
-- The keys you had chosen still work, and the old set is one click away.
+- **Gamepads work**, menus included. Zoom and freeing the cursor still need the keyboard or mouse.
+- The keys you had chosen still work. If you played before, the game offers the old set once, the first time you open this version.
 
 Every key and button is on the [controls page](page:controls).
 
