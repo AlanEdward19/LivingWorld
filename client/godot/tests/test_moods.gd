@@ -70,7 +70,7 @@ func test_the_goals_panel_lists_aspiration_wishes_and_what_was_done_without_repe
 	panel.set_goals({"goals": [{"kind": "need.hunger", "reason": "Você está com fome", "urgency": 80, "step": null},
 		{"kind": "wish.hug", "reason": "Abraçar Rafael", "urgency": 25, "step": null}], "skills": [], "mood": MOOD})
 	var text := ""
-	for child in panel.box.get_children():
+	for child in panel.life.find_children("*", "Label", true, false): # #1444: metas e desejos ficam na aba Vida
 		text += (String(child.text) + "\n") if child is Label else ""
 	check("Desejos" in text and "★ Abraçar Rafael (+10)" in text and "★ Tomar banho (+10)" in text, "os desejos do motor, com a recompensa")
 	check("Aspiração: Conhecimento" in text and "✓ Cumprido: Cozinhar uma refeição +10" in text, "aspiração e o último cumprido")

@@ -202,7 +202,7 @@ func _draw() -> void:
 			draw_rect(Rect2(frame.position + Vector2(0, frame.size.y * 0.8), Vector2(frame.size.x * float(site.progress), frame.size.y * 0.16)), tone)
 		if cell_px >= 14.0 and not info.footprint.is_empty():
 			var at := cell_rect(info.cell + info.footprint[0].cell).position + Vector2(2, cell_px * 0.45)
-			draw_string(font, at, Labels.text_for(info, state, app.registry), HORIZONTAL_ALIGNMENT_LEFT, cell_px * 3.0,
+			draw_string(font, at, tr(Labels.text_for(info, state, app.registry)), HORIZONTAL_ALIGNMENT_LEFT, cell_px * 3.0,
 				int(clampf(cell_px * 0.4, 9, 14)), Color.WHITE)
 		_access_mark(info)
 	_people()
@@ -261,7 +261,7 @@ func _fences() -> void:
 
 func _legend(font: Font) -> void:
 	var title := "Planta de %s" % String(app.store.city.get("name", "")) if app.store.kind == "City" else "Planta do mundo"
-	draw_string(font, Vector2(16, TOP + 18), title, HORIZONTAL_ALIGNMENT_LEFT, LEGEND_WIDTH, 18, Color.WHITE)
+	draw_string(font, Vector2(16, TOP + 18), tr(title), HORIZONTAL_ALIGNMENT_LEFT, LEGEND_WIDTH, 18, Color.WHITE)
 	var rows: Array = []
 	for surface in Style.SURFACES:
 		rows.append([Style.SURFACES[surface].plan, "Rua: %s" % Style.SURFACES[surface].name])
@@ -288,9 +288,9 @@ func _legend(font: Font) -> void:
 	var y := TOP + 48.0
 	for row in rows:
 		draw_rect(Rect2(16, y - 12, 16, 16), row[0])
-		draw_string(font, Vector2(40, y + 1), row[1], HORIZONTAL_ALIGNMENT_LEFT, LEGEND_WIDTH - 30, 13, Color(1, 1, 1, 0.9))
+		draw_string(font, Vector2(40, y + 1), tr(row[1]), HORIZONTAL_ALIGNMENT_LEFT, LEGEND_WIDTH - 30, 13, Color(1, 1, 1, 0.9))
 		y += 22.0
-	draw_string(font, Vector2(16, y + 14), PlayPrefs.fill("Clique: ficha · {watch_layers}: camadas · %s: fecha" % ("B" if PlayPrefs.on_pad else "Esc")), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.6))
+	draw_string(font, Vector2(16, y + 14), tr(PlayPrefs.fill("Clique: ficha · {watch_layers}: camadas · %s: fecha" % ("B" if PlayPrefs.on_pad else "Esc"))), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 1, 1, 0.6))
 
 
 func update_tooltip(mouse: Vector2) -> void:
