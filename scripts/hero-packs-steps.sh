@@ -3,7 +3,7 @@
 # Uso: godot --path client/godot -- --steps "$(bash scripts/hero-packs-steps.sh <período>)"
 # Tudo passa pelo motor, como o jogador faria: `power:<id>` usa o poder, `form:<id>` assume a forma, `key:SPACE` sobe no voo.
 set -euo pipefail
-world="${1:?diga o período: vale-da-brasa, bairro-das-horas, altos-do-varal campina-do-poente ou noite-do-berco}"
+world="${1:?diga o período: vale-da-brasa, bairro-das-horas, altos-do-varal, campina-do-poente ou noite-do-berco}"
 case "$world" in
   vale-da-brasa) market="Armazém do Vale"
     show="key:F=2;form:brasa-acesa;wait:1.4;power:disparo-de-brasa;wait:0.9;power:feixe-da-aurora;wait:3.2;power:voo-de-brasa;key:SPACE=2;orbit:70,2.5" ;;

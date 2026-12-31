@@ -20,9 +20,10 @@
   },
   "Presentation": {
     "Wardrobe": "modern",
-    "Name": "A noite do berço",
-    "Era": "Interior de hoje",
-    "Description": "Alzira e Firmino nunca tiveram filhos. Nesta noite cai um berço de pedra no campo, com uma criança dentro. Ache-a, crie-a e veja a força acordar com a idade: ouvido, corrida, calor nos olhos e, um dia, o voo.",
+    "Name": "Alzira e a criança do céu",
+    "Menu": "career",
+    "Era": "Dias de hoje",
+    "Description": "Você é Alzira, 36 anos, casada com Firmino e sem filhos. Nesta noite cai um berço de pedra no campo, com uma criança dentro. Ache-a, crie-a e veja a força dela acordar com a idade.",
     "Technology": "Uma vila de roça de hoje, na noite em que o céu a encontra."
   },
   "Descriptors": {
