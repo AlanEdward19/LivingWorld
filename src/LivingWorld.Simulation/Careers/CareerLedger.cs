@@ -113,6 +113,13 @@ public sealed class Tenancy
 {
     public long Household { get; set; }
     public long Landlord { get; set; }
+
+    /// <summary>#1366: o aluguel combinado de quem alugou por anúncio (0 = o do catálogo de contas) e o prédio do contrato (nulo = o da casa autorada).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public long Rent { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? Building { get; set; }
 }
 
 /// <summary>#263: um aviso para a tela (a casa toda quando <see cref="Npc"/> é 0): pagamento, conta, promoção, hora do trabalho. <see cref="Id"/> cresce sempre, o cliente
@@ -325,7 +332,7 @@ public sealed class GoalSaving
 
 /// <summary>#263: o livro de carreiras e contas do mundo (esparso, ordenado por pessoa e por casa). Nulo no mundo enquanto o cenário não emprega ninguém: fora do
 /// snapshot e do hash. Quem muda é o motor (turno, pagamento, conta); o cliente só mostra o que ele diz.</summary>
-public sealed class CareerLedger
+public sealed partial class CareerLedger
 {
     public List<CareerJob> Jobs { get; set; } = [];
     public List<BillState> Bills { get; set; } = [];
