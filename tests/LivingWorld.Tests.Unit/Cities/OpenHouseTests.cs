@@ -66,7 +66,7 @@ public class OpenHouseTests
     public void House_with_lonely_neighbours_opens_after_a_paid_work_with_the_whole_causal_chain()
     {
         // cinco vilas: a de uma semente só pode não ter casa com sobra perto de quem está só (com a main de 23/12, a 4 não tem em três anos).
-        // #205: dois anos de espera, e não um e meio: a obra com ferramenta demora mais. Em 20 vilas, abrem em um ano e meio 17 sem essa regra e 16 com ela; em dois anos, 19 e 20
+        // #205: dois anos de espera, e não um e meio: a obra com ferramenta demora mais. Em 20 vilas, abrem em um ano e meio 17 sem essa regra e 16 com ela; em dois anos, 19 e 18
         int houses = 0;
         for (ulong seed = 2; seed <= 6; seed++)
         {
