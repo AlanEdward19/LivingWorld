@@ -274,6 +274,27 @@ static func sack(body: Node3D, spec: Dictionary) -> Node3D:
 	return node
 
 
+## #1273: a carga nas mãos (a madeira da obra, o insumo do frete): o feixe, o jarro ou o saco, com o meio na origem.
+static func load_in_hands(body: Node3D, spec: Dictionary) -> MeshInstance3D:
+	var name := String(spec.get("name", "")).to_lower()
+	var wood := "madeira" in name or "lenha" in name or "wood" in name
+	var mesh: Mesh
+	if wood:
+		var logs: Array = []
+		for at in [Vector3(0, -0.035, -0.04), Vector3(0, -0.035, 0.04), Vector3(0, 0.035, 0.0)]:
+			logs.append([_cylinder(0.036, 0.04, 0.34, 8), Transform3D(Basis(Vector3.BACK, PI / 2.0), at)])
+		mesh = _merged("load-wood", logs)
+	elif bool(spec.get("water", false)):
+		mesh = _merged("load-jar", [[_cylinder(0.06, 0.09, 0.2, 10), _at(Vector3.ZERO)], [_cylinder(0.05, 0.05, 0.02, 10), _at(Vector3(0, 0.11, 0))]])
+	else:
+		mesh = _merged("load-cloth", [[_sphere(0.13, 0.22), _at(Vector3.ZERO)], [_cylinder(0.03, 0.05, 0.06, 8), _at(Vector3(0, 0.13, 0))]])
+	var node := part(body, mesh, Color("8a6238") if wood else Color("9a6a43") if bool(spec.get("water", false)) else spec.color, Vector3.ZERO)
+	node.name = "Load"
+	node.scale = Vector3.ONE * float(spec.get("size", 1.0))
+	node.set_meta("turn", node.basis)
+	return node
+
+
 ## Recipiente que a pessoa leva (peça de um design): forma da peça raiz e cor do material; na mão esquerda.
 static func held(arm: Node3D, shape: String, color: Color) -> MeshInstance3D:
 	var node := part(arm, shape_mesh(shape, 0.14), color, Vector3(0, -0.4, 0.06))

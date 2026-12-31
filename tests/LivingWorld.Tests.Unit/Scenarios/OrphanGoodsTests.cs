@@ -9,12 +9,7 @@ namespace LivingWorld.Tests.Unit.Scenarios;
 /// <summary>#162: nenhum cenário produz bem que ninguém usa. O teste reprova com o nome do órfão.</summary>
 public sealed class OrphanGoodsTests
 {
-    private static string Root()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        return Path.Combine(dir!.FullName, "scenarios");
-    }
+    private static string Root() => LivingWorld.Tests.Shared.RepoFolder.Of("scenarios");
 
     public static TheoryData<string> Files()
     {

@@ -16,7 +16,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const LANE := 0.14 ## afastamento para a direita do rumo, no meio do trecho (some nas pontas)
 const BLEND := 0.6 ## em quantas células o boneco sai de onde estava desenhado e entra na rota
 const NEAR := 0.2 ## #597: até tanto (células) do começo, o BLEND cobre; além, anda até a rota no passo (o BLEND de 1,5 célula em 0,6 corria 3×)
-const CORNER := 0.3 ## #660 (AD-418): em quantas células antes e depois de cada esquina o lado da faixa (LANE) vira de um trecho para o outro
+const CORNER := 0.5 ## #660 (AD-418): em quantas células antes e depois de cada esquina o lado da faixa (LANE) vira de um trecho para o outro
 
 var cells: Array = [] ## Vector2i da rota, como veio
 var points := PackedVector3Array()
@@ -174,11 +174,11 @@ func step(tick: float) -> void:
 	taper = 1.0
 	if d < 0.5 or to_go < 0.5:
 		taper = maxf(minf(d, to_go) / 0.5, 0.0)
-	if _walks_side: # #660 (AD-418): o lado da faixa é o do trecho, misturado com o do vizinho perto da esquina (metade a metade nela)
+	if _walks_side: # #660 (AD-418): o lado da faixa é o do trecho, e perto da esquina vai até o ponto em que as duas faixas se cruzam (`_corner`)
 		if into < _reach:
-			position += _here.lerp(_before, 0.5 * (1.0 - into / _reach)) * lane * taper
+			position += _here.lerp(_before, 1.0 - into / _reach) * lane * taper
 		elif left_here < _reach:
-			position += _here.lerp(_after, 0.5 * (1.0 - left_here / _reach)) * lane * taper
+			position += _here.lerp(_after, 1.0 - left_here / _reach) * lane * taper
 		else:
 			position += _here * lane * taper
 	if d < BLEND:
@@ -235,7 +235,7 @@ var _ends := -1.0
 var _per_length := 0.0 ## 1 / comprimento; 0 no trecho sem comprimento
 var _reach := 0.0 ## até onde, das pontas do trecho, o lado é misturado com o do vizinho; 0 se os três são o mesmo (a reta)
 var _walks_side := false
-var _here := Vector3.ZERO ## a direita deste trecho, do de antes e do de depois
+var _here := Vector3.ZERO ## a direita deste trecho, a da esquina de antes e a da de depois
 var _before := Vector3.ZERO
 var _after := Vector3.ZERO
 
@@ -255,10 +255,17 @@ func _enter(d: float) -> void:
 	_reach = 0.0
 	if _walks_side:
 		_here = _side(cursor)
-		_before = _side(cursor, -1)
-		_after = _side(cursor, 1)
+		_before = _corner(_here, _side(cursor, -1))
+		_after = _corner(_here, _side(cursor, 1))
 		if _before != _here or _after != _here:
 			_reach = minf(CORNER, length * 0.5)
+
+
+## #1121: onde a faixa dobra, na esquina entre os lados `a` e `b`: o ponto em que as duas faixas se cruzam. A meio caminho entre os lados, como era,
+## ela encolhia para 0,7 da largura e quem se encontrava na quina passava a 0,25 m. Na volta em U não há esse ponto: a meio.
+static func _corner(a: Vector3, b: Vector3) -> Vector3:
+	var turn := a.dot(b)
+	return (a + b) / (1.0 + turn if turn > -0.2 else 2.0)
 
 
 ## A direita do trecho `i` (`by` 0), ou do primeiro trecho com comprimento antes (-1) ou depois (+1) dele, pulando as células repetidas.

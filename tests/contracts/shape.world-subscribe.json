@@ -460,6 +460,19 @@
           "location?": {
             "x": "number",
             "y": "number"
+          },
+          "told?": {
+            "count?": "number",
+            "group": "string",
+            "many": "string",
+            "people?": [
+              "number"
+            ],
+            "small": "boolean",
+            "source?": "string",
+            "text": "string",
+            "topic": "string",
+            "weight": "number"
           }
         }
       ],
@@ -602,6 +615,7 @@
             },
             "carried": [
               {
+                "inHands?": "boolean",
                 "quantity": "number",
                 "resourceId": "number",
                 "resourceName?": "string"
