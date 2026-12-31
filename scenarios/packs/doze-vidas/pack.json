@@ -173,6 +173,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["agua:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "barro-estoura", "WindupMs": 500, "DurationMs": 900, "CooldownMs": 2500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -184,6 +185,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["impact:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "vento-lamina", "WindupMs": 100, "DurationMs": 400, "CooldownMs": 500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -195,6 +197,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["vento:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "ardosia-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -206,6 +209,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["frio:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "mare-jato", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 2500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -217,6 +221,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:7"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["agua:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "lume-bola", "WindupMs": 250, "DurationMs": 600, "CooldownMs": 1000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -228,6 +233,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["frio:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "brejo-lingua", "WindupMs": 200, "DurationMs": 600, "CooldownMs": 3000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -250,6 +256,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["calor:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -272,6 +279,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["som:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -283,6 +291,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["impact:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "sussurro-anel", "WindupMs": 100, "DurationMs": 500, "CooldownMs": 900},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -294,6 +303,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["calor:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -316,6 +326,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["luz:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "trovao-cai", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -327,6 +338,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["luz:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "noite-agulha", "WindupMs": 150, "DurationMs": 500, "CooldownMs": 800},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -338,6 +350,7 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
+          "IntrinsicVulnerabilities": ["som:3"],
           "Manifestations": ["pele de vidro"],
           "Cast": {"EffectId": "vidro-lasca", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 1300},
           "Energy": {"Max": 1, "MasteryPerUse": 1}

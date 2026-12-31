@@ -19,6 +19,7 @@ const FrameCost := preload("res://Contract/frame_cost.gd")
 const DEV_CATALOG := "res://tests/fixtures/power_presentation.json" ## só para os passos `fx:` de desenvolvimento
 const FlightFeel := preload("res://Scenes/power/flight_feel.gd")
 const SenseView := preload("res://Scenes/power/sense_view.gd")
+const FormFeel := preload("res://Scenes/power/form_feel.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
 const AIM_HELP := 0.14 ## da altura da tela
 const AIM_M := 14.0 ## sem ninguém sob a mira, o poder vai para a célula a esta distância à frente
@@ -130,6 +131,7 @@ static func _player_panel(app, has: bool) -> void:
 	play.view.wheel_shown.connect(app.on_power_wheel)
 	hud.power_play = play
 	hud.add_child(play)
+	FormFeel.attach(app, play) # #1370: o relógio no pulso, a batida e o aviso do fim
 
 
 ## #1368: alguém ganhou (ou nasceu com) um poder que este mundo não tinha: a aparência dele chegou ao mundo depois de a tela ler o bloco. Um efeito ou

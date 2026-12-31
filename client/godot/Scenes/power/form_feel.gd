@@ -1,0 +1,309 @@
+extends Node3D
+## #1370: o relógio das formas na mão de quem joga. Com a roda aberta, um mostrador acende no pulso, gira até a forma apontada e ergue a silhueta dela,
+## com um clique por casa; a troca se confirma com uma batida dupla; no fim do tempo o pulso bate cada vez mais depressa e a borda da tela avisa.
+## Só lê a roda e o que o motor já disse da forma (`power_hud.gd`), e vale para qualquer poder com formas no dado. Nasce com o painel dos poderes e
+## morre com ele; quem não tem forma nenhuma não paga nada.
+
+const FormMesh := preload("res://Scenes/power/form_mesh.gd")
+const FrameCost := preload("res://Contract/frame_cost.gd")
+
+const WARN_S := 12.0 ## s de quem joga: daqui para baixo o corpo avisa
+const HURRY_S := 4.0
+const TURN := 14.0 ## 1/s: a pressa do mostrador
+const DIAL_R := 0.115 ## u
+const TALL := 0.3 ## u: a altura da silhueta de um corpo de tamanho 1
+const RISE_S := 0.16
+const BEAT_S := 0.5
+const RATE := 11025
+const EDGE := 0.42 ## alfa da borda no auge do aviso
+## A pessoa em poucas peças: [forma, tamanho, ponto], numa altura de 1.
+const FIGURE: Array[Array] = [["sphere", Vector3(0.15, 0.17, 0.15), Vector3(0, 0.88, 0)], ["box", Vector3(0.24, 0.32, 0.13), Vector3(0, 0.62, 0)],
+	["box", Vector3(0.09, 0.45, 0.1), Vector3(0.07, 0.23, 0)], ["box", Vector3(0.09, 0.45, 0.1), Vector3(-0.07, 0.23, 0)],
+	["box", Vector3(0.07, 0.38, 0.08), Vector3(0.17, 0.59, 0)], ["box", Vector3(0.07, 0.38, 0.08), Vector3(-0.17, 0.59, 0)]]
+## Onde cada âncora do dado cai nesse corpo.
+const PLACE := {"head": Vector3(0, 0.88, 0), "torso": Vector3(0, 0.62, 0), "back": Vector3(0, 0.72, -0.08), "waist": Vector3(0, 0.44, 0),
+	"handL": Vector3(0.17, 0.38, 0), "handR": Vector3(-0.17, 0.38, 0), "footL": Vector3(0.07, 0.03, 0), "footR": Vector3(-0.07, 0.03, 0)}
+
+var app
+var view ## power_hud.gd
+var dial: Node3D
+var ghost: Node3D
+var edge: TextureRect
+var player: AudioStreamPlayer
+var shown_form := "" ## de quem é a silhueta
+var clicks := 0
+var beats := 0
+var warns := 0
+var left_s := INF ## s de quem joga até o corpo voltar
+var _worn: Variant = null ## a forma do quadro anterior; nulo = ainda não se leu
+var _pick := -1
+var _angle := 0.0
+var _rise := 0.0
+var _beat := 0.0
+var _until := 0.0 ## s até a próxima batida do aviso
+var _pulse := 0.0
+var _said := false
+var _skin: StandardMaterial3D
+static var _click: AudioStreamWAV
+static var _knock: AudioStreamWAV
+
+
+static func attach(owner, play) -> Node3D:
+	var made := new()
+	made.name = "FormFeel"
+	made.app = owner
+	made.view = play.view
+	play.add_child(made)
+	return made
+
+
+func _process(delta: float) -> void:
+	if view == null or view.forms.size() < 2: # o corpo de sempre não conta
+		return
+	var started := Time.get_ticks_usec()
+	step(delta)
+	FrameCost.add("form_feel", started)
+
+
+func step(delta: float) -> void:
+	var actor = app.world_view.npc_nodes.get(app.player_hud.npc_id)
+	if actor == null or not is_instance_valid(actor):
+		_worn = null
+		_hide()
+		return
+	if _worn != null and view.form_id != _worn:
+		_changed()
+	_worn = view.form_id
+	_time()
+	_dial(actor, delta)
+	_warn(delta)
+
+
+## O corpo trocou: batida dupla (a volta ao corpo de sempre é uma só, mais grave).
+func _changed() -> void:
+	beats += 1
+	_beat = BEAT_S
+	_said = false
+	_until = 0.0
+	_play(_knocks(), 1.0 if view.form_id != "" else 0.72, 0.0)
+
+
+## O relógio do mundo corre a `rate`; o aviso é no tempo de quem joga.
+func _time() -> void:
+	left_s = view.form_left_ms / 1000.0 / maxf(float(view.rate), 0.001) if view.form_id != "" and view.form_left_ms >= 0.0 else INF
+
+
+func _picked() -> Dictionary:
+	if not view.wheel_open or view.wheel_pick < 0:
+		return {}
+	var shown: Array = view.wheel_entries()
+	return shown[view.wheel_pick].get("form", {}) if view.wheel_pick < shown.size() else {}
+
+
+## --- o mostrador ---------------------------------------------------------------------------------------------------------------
+
+func _dial(actor, delta: float) -> void:
+	var open: bool = view.wheel_open and view.wheel_entries().any(func(e: Dictionary) -> bool: return e.has("form"))
+	_beat = maxf(0.0, _beat - delta)
+	_pulse = maxf(0.0, _pulse - delta * 3.5)
+	_rise = move_toward(_rise, 1.0 if open else 0.0, delta / RISE_S)
+	var lit := maxf(maxf(_rise, _beat / BEAT_S), _pulse)
+	if lit <= 0.0:
+		if dial != null:
+			dial.visible = false
+		return
+	if dial == null:
+		_build_dial()
+	dial.visible = true
+	dial.global_position = wrist(actor) + Vector3(0, 0.05, 0)
+	var many := maxi(1, view.wheel_entries().size())
+	if open and view.wheel_pick != _pick:
+		_pick = view.wheel_pick
+		if _pick >= 0:
+			clicks += 1
+			_play(_clicks(), 0.9 + 0.03 * (_pick % 12), -8.0)
+	elif not open:
+		_pick = -1
+	if _pick >= 0:
+		_angle = lerp_angle(_angle, TAU * _pick / many, 1.0 - exp(-TURN * delta))
+	(dial.get_child(0) as Node3D).rotation.y = -_angle
+	dial.scale = Vector3.ONE * (0.6 + 0.4 * lit + 0.5 * sin(PI * _beat / BEAT_S))
+	var form := _picked()
+	var color: Color = form.color if not form.is_empty() else view._current_form().color
+	_skin.albedo_color = Color(color.lightened(0.25), (0.55 if form.get("usable", true) else 0.25) * lit)
+	_silhouette(form if open else {})
+
+
+## O pulso esquerdo, no corpo que estiver à vista.
+static func wrist(a) -> Vector3:
+	if a.skin != null and a.skin.stands():
+		return a.skin.holder("handL").global_position
+	if a._rig != null and a._rig.active:
+		return a._rig._hands[0].global_position
+	return a._arms[0].global_transform * Vector3(0, -0.29, 0)
+
+
+func _build_dial() -> void:
+	_skin = StandardMaterial3D.new()
+	_skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_skin.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_skin.cull_mode = BaseMaterial3D.CULL_DISABLED
+	dial = Node3D.new()
+	dial.top_level = true
+	add_child(dial)
+	var face := Node3D.new()
+	dial.add_child(face)
+	var ring := TorusMesh.new()
+	ring.inner_radius = DIAL_R * 0.86
+	ring.outer_radius = DIAL_R
+	ring.rings = 32
+	ring.ring_segments = 5
+	_piece(face, ring, Vector3.ZERO)
+	var marks := MultiMeshInstance3D.new() # as doze casas num desenho só
+	marks.multimesh = MultiMesh.new()
+	marks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	marks.multimesh.mesh = BoxMesh.new()
+	marks.multimesh.mesh.size = Vector3(0.008, 0.006, 0.024)
+	marks.multimesh.instance_count = 12
+	for i in 12:
+		var turn := Basis(Vector3.UP, TAU * i / 12.0)
+		marks.multimesh.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * (1.9 if i == 0 else 1.0)), turn * Vector3(0, 0, DIAL_R * 0.72)))
+	marks.material_override = _skin
+	marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	face.add_child(marks)
+	ghost = Node3D.new()
+	dial.add_child(ghost)
+
+
+func _piece(parent: Node3D, mesh: Mesh, at: Vector3) -> MeshInstance3D:
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.position = at
+	node.material_override = _skin
+	node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(node)
+	return node
+
+
+## A figura da forma em luz, no tamanho dela ao lado das outras, com as peças do dado (asas, casco, lâminas).
+func _silhouette(form: Dictionary) -> void:
+	var id := String(form.get("id", "")) if not form.is_empty() else "-"
+	ghost.visible = not form.is_empty()
+	if not ghost.visible:
+		return
+	var cam := get_viewport().get_camera_3d()
+	if cam != null:
+		var to := cam.global_position - dial.global_position
+		ghost.rotation.y = atan2(to.x, to.z)
+	if id == shown_form and ghost.get_child_count() > 0:
+		return
+	shown_form = id
+	for child in ghost.get_children():
+		ghost.remove_child(child)
+		child.queue_free()
+	var look: Dictionary = view.catalog.forms.get(id, {}) if view.catalog != null else {}
+	for piece in FIGURE:
+		_piece(ghost, FormMesh.part(piece[0], piece[1]), piece[2])
+	for data: Dictionary in look.get("parts", []):
+		for side: float in ([1.0, -1.0] if data.mirror else [1.0]):
+			var at: Vector3 = PLACE[data.anchor] + data.at
+			var node := _piece(ghost, FormMesh.part(data.shape, data.size), Vector3(at.x * side, at.y, at.z))
+			var turned: Vector3 = data.rot * (PI / 180.0)
+			node.rotation = Vector3(turned.x, turned.y * side, turned.z * side)
+	ghost.scale = Vector3.ONE * TALL * clampf(float(look.get("scale", 1.0)), 0.4, 2.2)
+	ghost.position.y = 0.04
+
+
+## --- o fim do tempo ------------------------------------------------------------------------------------------------------------
+
+func _warn(delta: float) -> void:
+	var near := left_s <= WARN_S and left_s > 0.0
+	if not near:
+		if edge != null:
+			edge.visible = false
+		return
+	if not _said:
+		_said = true
+		view.say("O corpo vai voltar ao de sempre.")
+	_until -= delta
+	if _until <= 0.0:
+		_until = 0.32 if left_s <= HURRY_S else 1.0
+		warns += 1
+		_pulse = 1.0
+		_play(_knocks(), 1.25 if left_s <= HURRY_S else 1.0, -5.0)
+	if edge == null:
+		_build_edge()
+	edge.visible = true
+	var steady: bool = app.settings != null and app.settings.reduce_flash
+	edge.modulate = Color(view._current_form().color, EDGE * (0.5 if steady else 0.25 + 0.75 * _pulse) * (1.0 - 0.5 * left_s / WARN_S))
+
+
+func _build_edge() -> void:
+	var canvas := CanvasLayer.new()
+	canvas.layer = 1 # por baixo da interface
+	add_child(canvas)
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.set_color(1, Color.WHITE)
+	fade.set_offset(0, 0.62)
+	var round_fade := GradientTexture2D.new()
+	round_fade.gradient = fade
+	round_fade.fill = GradientTexture2D.FILL_RADIAL
+	round_fade.fill_from = Vector2(0.5, 0.5)
+	round_fade.fill_to = Vector2(1.0, 1.0)
+	edge = TextureRect.new()
+	edge.texture = round_fade
+	edge.stretch_mode = TextureRect.STRETCH_SCALE
+	edge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	edge.set_anchors_preset(Control.PRESET_FULL_RECT)
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(edge)
+
+
+func _hide() -> void:
+	left_s = INF
+	if dial != null:
+		dial.visible = false
+	if edge != null:
+		edge.visible = false
+
+
+## --- som (feito aqui, sempre o mesmo, sem sorteio) ---------------------------------------------------------------------------------
+
+func _play(sound: AudioStream, pitch: float, db: float) -> void:
+	if player == null:
+		player = AudioStreamPlayer.new()
+		player.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+		player.max_polyphony = 3
+		add_child(player)
+	player.stream = sound
+	player.pitch_scale = pitch
+	player.volume_db = db
+	if player.is_inside_tree():
+		player.play()
+
+
+static func _clicks() -> AudioStreamWAV:
+	if _click == null:
+		_click = _wav(0.05, func(t: float) -> float: return 0.6 * sin(TAU * 2100.0 * t) * exp(-t * 130.0) + 0.3 * sin(TAU * 640.0 * t) * exp(-t * 90.0))
+	return _click
+
+
+static func _knocks() -> AudioStreamWAV:
+	if _knock == null:
+		var hit := func(t: float) -> float: return sin(TAU * (62.0 * t + 1.6 * (1.0 - exp(-t * 26.0)))) * exp(-t * 17.0) if t >= 0.0 else 0.0
+		_knock = _wav(0.42, func(t: float) -> float: return 0.9 * hit.call(t) + 0.65 * hit.call(t - 0.16))
+	return _knock
+
+
+static func _wav(length: float, wave: Callable) -> AudioStreamWAV:
+	var count := int(RATE * length)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for i in count:
+		data.encode_s16(i * 2, int(clampf(wave.call(float(i) / RATE), -1.0, 1.0) * 30000.0))
+	var made := AudioStreamWAV.new()
+	made.format = AudioStreamWAV.FORMAT_16_BITS
+	made.mix_rate = RATE
+	made.data = data
+	return made
