@@ -2,6 +2,51 @@
   "scenario": "string",
   "seeds": [
     {
+      "individuals": {
+        "bonds": "number",
+        "bonds_outside": "number",
+        "day_distance_1": "number",
+        "day_distance_7": "number",
+        "day_entropy": "number",
+        "guard_employment": "number",
+        "guard_hunger_deaths": "number",
+        "guard_pantry_days": "number",
+        "guard_population": "number",
+        "guard_wakes_per_day": "number",
+        "guard_wakes_without_effect": "number",
+        "idle_unexplained": "number",
+        "isolated": "number",
+        "life_craft_change": "number",
+        "life_crime_suffered": "number",
+        "life_diversity": "number",
+        "life_events": "number",
+        "life_marriage": "number",
+        "life_mourning": "number",
+        "life_move": "number",
+        "life_separation": "number",
+        "life_venture": "number",
+        "motive_emotion": "number",
+        "motive_evenness": "number",
+        "motive_memory": "number",
+        "motive_planning": "number",
+        "motive_routine": "number",
+        "motive_self": "number",
+        "motive_urgency": "number",
+        "peer_distance": "number",
+        "sync_peak": "number",
+        "time_buy": "number",
+        "time_cry": "number",
+        "time_eat": "number",
+        "time_evenness": "number",
+        "time_idle": "number",
+        "time_none": "number",
+        "time_sleep": "number",
+        "time_socialize": "number",
+        "time_steal": "number",
+        "time_travel": "number",
+        "time_use_power": "number",
+        "time_work": "number"
+      },
       "seed": "number",
       "years": [
         {
@@ -194,6 +239,223 @@
       "workshops": {
         "max": "number",
         "mean": "number",
+        "min": "number"
+      }
+    },
+    "individuals": {
+      "bonds": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "bonds_outside": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "day_distance_1": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "day_distance_7": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "day_entropy": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_employment": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_hunger_deaths": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_pantry_days": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_population": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_wakes_per_day": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "guard_wakes_without_effect": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "idle_unexplained": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "isolated": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_craft_change": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_crime_suffered": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_diversity": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_events": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_marriage": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_mourning": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_move": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_separation": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "life_venture": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_emotion": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_evenness": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_memory": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_planning": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_routine": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_self": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "motive_urgency": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "peer_distance": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "sync_peak": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_buy": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_cry": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_eat": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_evenness": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_idle": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_none": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_sleep": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_socialize": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_steal": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_travel": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_use_power": {
+        "max": "number",
+        "median": "number",
+        "min": "number"
+      },
+      "time_work": {
+        "max": "number",
+        "median": "number",
         "min": "number"
       }
     },
