@@ -17,7 +17,7 @@ public sealed class SeaVillageTests
     private static WorldState Load(Action<JsonObject>? edit = null)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.slnx")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scenarios", "periods", "enseada.json"))) dir = dir.Parent;
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "periods", "enseada.json")))!.AsObject();
         edit?.Invoke(root);
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

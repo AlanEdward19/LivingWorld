@@ -1,7 +1,6 @@
 # docs/ — contexto de domínio (para HUMANOS)
 
-Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelos que os
-sistemas implementam. O `AGENTS.md` só aponta para cá.
+Regras para a IA moram em `rules/`. Aqui é o **porquê** do domínio: os modelos que os sistemas implementam. O `AGENTS.md` só aponta para cá.
 
 > **Progressive loading**: abra **só** o doc que a tarefa exige. Não leia a pasta inteira.
 
@@ -22,8 +21,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Comprar, posicionar e construir: catálogo de móveis em dados, loja do bairro, beleza do cômodo, parede, porta, ampliar e pintar (#264); erguer a peça pesada com ajudante (#503) | [buy-and-build.md](domain/buy-and-build.md), [lift-helper.md](domain/lift-helper.md) |
 | Sintomas no corpo (náusea, febre, tontura, dor, fraqueza) com curva no tempo e desmaio de verdade, com quem acode (#320) | [symptoms.md](domain/symptoms.md) |
 | Roupa como estado: guarda-roupa, troca por motivo, cesto, lavar e varal, comprar a peça gasta (#316) | [clothes.md](domain/clothes.md) |
-| O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376) | [clothes-layers.md](domain/clothes-layers.md) |
-| Deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
+| O agasalho e a roupa em camadas: por cima na porta, pendurado em casa, calor somado; vestir para sair: o pijama fica em casa, a espera e o posto ao ar livre (#359, #361, #375, #376); deitar de pijama (o do cesto, a vez no guarda-roupa), o frio do destino em toda saída, lavar a peça que vai faltar (#384, #388, #389) | [clothes-layers.md](domain/clothes-layers.md), [clothes-bed-and-exits.md](domain/clothes-bed-and-exits.md) |
 | Comida que estraga (validade por lugar de guarda, geladeira sem luz), quem cheira e joga fora, intoxicação e vômito (#322); tipos de comida e desejos/aversões da gestante (#420): [pregnancy-cravings.md](domain/pregnancy-cravings.md); validade, saciedade, dieta e a lista pelo gosto (#505): [food-nutrition.md](domain/food-nutrition.md) | [food-spoilage.md](domain/food-spoilage.md) |
 | Móveis que gastam e quebram pelo uso: vida em horas, efeito no uso, conserto pago e troca (#424) | [furniture-wear.md](domain/furniture-wear.md) |
 | Quem conserta é uma pessoa: o morador que sabe compra só a peça; sem ele, o ofício chamado vai até a casa (#427) | [repair-by-person.md](domain/repair-by-person.md) |
@@ -93,9 +91,5 @@ Uma decisão por arquivo em [adr/](adr/). Nova dependência ou escolha estrutura
 Fases e critérios de aceite: [`../ROADMAP.md`](../ROADMAP.md) → `roadmap/phase-NN-*.md`.
 
 ## Os 12 princípios do projeto
-1. O mundo continua sem o jogador. 2. A LLM não simula o cotidiano. 3. A simulação é a
-fonte da verdade. 4. NPCs têm conhecimento limitado. 5. Eventos geram consequências.
-6. A história é emergente. 7. A escala determina o nível de detalhe. 8. O sistema suporta
-milhares de habitantes. 9. Jogadores influenciam, não controlam. 10. A arquitetura permite
-web, Unreal e outros clientes. 11. Sistemas simples produzem comportamento complexo.
-12. A LLM enriquece a experiência, não sustenta a simulação.
+1. O mundo continua sem o jogador. 2. A LLM não simula o cotidiano. 3. A simulação é a fonte da verdade. 4. NPCs têm conhecimento limitado. 5. Eventos geram consequências. 6. A história é emergente.
+7. A escala determina o nível de detalhe. 8. O sistema suporta milhares de habitantes. 9. Jogadores influenciam, não controlam. 10. A arquitetura permite web, Unreal e outros clientes. 11. Sistemas simples produzem comportamento complexo. 12. A LLM enriquece a experiência, não sustenta a simulação.

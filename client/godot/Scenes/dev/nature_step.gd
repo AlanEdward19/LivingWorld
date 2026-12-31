@@ -1,7 +1,7 @@
 extends RefCounted
 ## #1427: o passo `nature` das capturas: os olhos de ninguém num ponto do mundo.
 ##   nature:eye,X,Y[,ALTURA_M[,RUMO[,INCLINAÇÃO]]]  câmera na célula X,Y a ALTURA_M do chão, virada para RUMO (graus, 0 = norte), sem interface
-##   nature:near,ESPÉCIE[,DISTÂNCIA_M]              câmera de frente para o primeiro bicho dessa espécie
+##   nature:near,ESPÉCIE[,DISTÂNCIA_M[,QUAL]]       câmera de frente para o bicho número QUAL (0 = o primeiro) dessa espécie; quem voa, da altura dele
 ##   nature:count                                   o que está desenhado: bichos, plantas, triângulos e chamadas
 
 const Grid := preload("res://Scenes/grid.gd")
@@ -16,11 +16,16 @@ static func run(app: Node, arg: String) -> void:
 			_look(app, Grid.on_ground(at, Grid.units(_num(parts, 3, 1.7))), deg_to_rad(_num(parts, 4, 0.0)), deg_to_rad(_num(parts, 5, 0.0)))
 		"near":
 			var fauna = app.world_view.fauna
+			var skip := int(_num(parts, 3, 0.0))
 			for id in app.store.animals:
 				if String(app.store.animals[id].species) == parts[1] and fauna.positions.has(id):
+					if skip > 0:
+						skip -= 1
+						continue
 					var there: Vector3 = fauna.positions[id]
 					var far := Grid.units(_num(parts, 2, 4.0))
 					var from := Grid.on_ground(there + Vector3(0.6, 0, 0.8) * far, Grid.units(1.3))
+					from.y = maxf(from.y, there.y + Grid.units(0.4))
 					var way := there - from
 					_look(app, from, atan2(-way.x, -way.z), atan2(way.y, Vector2(way.x, way.z).length()))
 					print("nature: ", parts[1], " #", id, " em ", there)
