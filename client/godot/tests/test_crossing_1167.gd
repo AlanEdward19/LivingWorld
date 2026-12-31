@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## #1167: quem joga só atravessa pelo meio que tem: a régua dele, a passagem aberta enquanto segura, a desistência na hora, a chegada sem saber
-## que dia é e o diário, que não leva a lugar nenhum.
+## #1167/#1453: quem joga só atravessa pelo meio que tem: a escolha em passos, o corpo que se concentra depois de um toque, a desistência na hora, o mundo que
+## corre em volta dele, a chegada sem saber que dia é e o diário, que não leva a lugar nenhum.
 
 const App := preload("res://Scenes/app.gd")
 const Base := preload("res://tests/test_multiverse_695.gd")
@@ -19,8 +19,6 @@ const MEANS := {"id": "fio-das-horas", "name": "Fio das horas", "jump": true, "c
 const STEPS := [{"step": "prepare", "ms": 8000, "costs": ["carrier.sleep:5"], "lightM": 12, "soundM": 0, "tremorM": 0},
 	{"step": "open", "ms": 4000, "costs": [], "lightM": 30, "soundM": 60, "tremorM": 15}, {"step": "pass", "ms": 1500, "costs": [], "lightM": 30, "soundM": 0, "tremorM": 0},
 	{"step": "arrive", "ms": 6000, "costs": [], "lightM": 20, "soundM": 40, "tremorM": 0}]
-
-var held := true ## a tecla está segurada
 
 
 func _mine(step: String, more := {}) -> Dictionary:
@@ -69,12 +67,10 @@ func _choose(app) -> Object:
 	return screen
 
 
-## Segura o botão da régua até o motor aceitar.
+## Escolhe ir e espera o pedido chegar ao motor.
 func _hold(app, transport) -> Object:
 	var screen = await _choose(app)
-	held = true
-	screen.hold(0)
-	app.multiverse.stage.holding = func(): return held
+	screen.go()
 	check(await wait_until(func(): return transport.calls.any(func(c): return c.begins_with("POST /multiverse/jump"))), "o pedido saiu")
 	return app.multiverse.stage
 
@@ -144,42 +140,71 @@ func test_the_ruler_shows_only_what_the_means_reaches_and_what_he_knows() -> voi
 	check(transport.calls.any(func(c): return "/multiverse/preview" in c and "powerId=fio-das-horas" in c), "a prévia é deste poder, e não do melhor")
 	check(screen.ruler.dated and "ano 1" in Kit.all_text(screen.instant_box), "quem sabe que dia é lê a data")
 	var said := Kit.all_text(screen.passage_box)
-	check("75%" in said and "8 de saúde" in said and "Concentração: 8 s" in said, "risco, custo e etapas à vista: %s" % said)
+	check("75%" in said and "8 de saúde" in said and "14 segundos" in said, "risco, preço e quanto demora: %s" % said)
+	check(not "Concentração" in said and not "linha" in Kit.all_text(screen).to_lower() and not "régua" in Kit.all_text(screen).to_lower(), "sem jargão: %s" % Kit.all_text(screen))
 	check(not "Viviam" in Kit.all_text(screen.instant_box), "quantos viviam ele não tem como saber")
-	screen.show_tab(1)
-	check(await wait_until(func(): return not screen.preview.is_empty()), "a outra aba")
-	eq(screen.place_box.get_child_count(), 1, "só a linha que ele conhece, e nunca a em que está")
+	eq(screen.place_box.get_children().map(func(b): return b.text), ["Voltar ao presente"], "só o que ele conhece, e nunca onde está")
+	screen.place_box.get_child(0).pressed.emit()
+	check(await wait_until(func(): return not screen.preview.is_empty()), "e o presente também tem prévia")
+	screen.next()
+	eq(screen.heading.text, "Voltar ao presente")
 	app.queue_free()
 
 
-# --- segurar e soltar -----------------------------------------------------------
+# --- concentrar-se e desistir -----------------------------------------------------------
 
-func test_letting_go_gives_the_body_back_at_once_and_then_says_the_price() -> void:
+func test_giving_up_gives_the_body_back_at_once_and_then_says_the_price() -> void:
 	var transport = _transport()
 	transport.on("GET /multiverse/crossing", _heard(_mine("open")))
 	var app = await _play(transport)
 	var stage = await _hold(app, transport)
 	check(app.multiverse.screen == null and app.player_hud.input_blocked.call(), "a tela saiu e o corpo está preso à passagem")
-	check(await wait_until(func(): return "60%" in Kit.all_text(stage.panel)), "o risco é o de agora")
-	check("Soltar agora: tira 5 de saúde" in stage.notes.text, stage.notes.text)
-	held = false
-	check(await wait_until(func(): return not app.player_hud.input_blocked.call(), 3), "soltou: o corpo já anda")
+	check(await wait_until(func(): return "60%" in stage.ring.risk_label.text), "o risco é o de agora")
+	eq(stage.ring.hint.text, "Esc: desistir (tira 5 de saúde)", "a tecla e o que ela custa, sempre à vista")
+	stage._input(_press(KEY_W))
+	check(not stage.gone, "com o caminho a abrir-se já custa: uma tecla esbarrada não desiste")
+	stage._input(_press(KEY_ESCAPE))
+	check(await wait_until(func(): return not app.player_hud.input_blocked.call(), 3), "desistiu: o corpo já anda")
 	check(await wait_until(func(): return app.multiverse.stage == null), "a cena se foi")
 	eq(_asked(transport, "DELETE /multiverse/crossing"), 1, "o motor soube uma vez")
-	check("Você soltou" in app.toasts.history.back() and "5 de saúde" in app.toasts.history.back(), app.toasts.history.back())
+	check("Você desistiu" in app.toasts.history.back() and "5 de saúde" in app.toasts.history.back(), app.toasts.history.back())
 	check(app.multiverse.passage == null and app.rig.fx_fov == 0.0, "nada ficou aceso")
 	app.queue_free()
 
 
-func test_letting_go_before_the_engine_answered_still_gives_up() -> void:
+func _press(key: int) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = true
+	return event
+
+
+func test_nothing_needs_to_be_held_and_walking_away_gives_up() -> void:
+	old_keys()
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(_mine("prepare")))
+	var app = await _play(transport)
+	var stage = await _hold(app, transport)
+	check(await wait_until(func(): return stage.state.get("mine") != null), "o motor falou")
+	stage.notification(Node.NOTIFICATION_APPLICATION_FOCUS_OUT)
+	await tree.create_timer(0.3).timeout
+	check(not stage.gone, "sem tecla apertada, o corpo segue concentrado")
+	eq(stage.ring.spans.map(func(s): return s.step), ["prepare", "open", "pass"], "o anel tem uma parte por etapa")
+	stage._input(_press(KEY_W))
+	check(stage.gone, "andar enquanto se concentra desiste")
+	check(stage.ring.broken(), "e o anel se parte à vista")
+	app.queue_free()
+
+
+func test_giving_up_before_the_engine_answered_still_gives_up() -> void:
 	var transport = _transport()
 	var app = await _play(transport)
 	var stage = CrossingStage.new()
-	held = false
-	stage.holding = func(): return held
 	stage.setup(app, app.multiverse.data, "eu")
 	app.add_child(stage)
-	stage.prepare("Voltando", Base.RISK, 0)
+	stage.prepare(Base.RISK)
+	stage.let_go()
 	check(await wait_until(func(): return stage.gone, 3), "o corpo não espera a resposta")
 	eq(_asked(transport, "DELETE /multiverse/crossing"), 0, "ainda não há do que desistir")
 	stage.accepted()
@@ -194,7 +219,7 @@ func test_a_passage_that_history_refused_leaves_him_where_he_was() -> void:
 	app.crossed.connect(func(_a): check(false, "não foi a lugar nenhum"))
 	await _hold(app, transport)
 	check(await wait_until(func(): return app.multiverse.stage == null), "acabou")
-	check("A história não cedeu" in app.toasts.history.back() and "20 de saúde" in app.toasts.history.back(), app.toasts.history.back())
+	check("Não funcionou desta vez" in app.toasts.history.back() and "20 de saúde" in app.toasts.history.back(), app.toasts.history.back())
 	app.queue_free()
 
 
@@ -219,7 +244,6 @@ func test_comfort_options_quiet_the_camera_and_the_flash() -> void:
 	stage._shook = 1.0
 	stage._grow(0.2)
 	check(app.rig.shake_amount > 0.0 and app.rig.fx_fov < 0.0, "ligado, treme e se fecha")
-	held = false
 	app.queue_free()
 
 
@@ -233,15 +257,21 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	app.crossed.connect(func(arrival): arrivals.append(arrival))
 	await _hold(app, transport)
 	check(await wait_until(func(): return app.multiverse.passage != null), "o mundo começa a se desfazer")
-	held = false # já não há volta
-	app.multiverse.passage.undone = 0.999
+	check(app.multiverse.rewind != null and not app._ui.visible, "o mundo corre em volta do corpo, sem nada por cima")
+	var reel = app.world_view.npcs.clock
+	var from: float = reel.tick
+	await tree.create_timer(0.4).timeout
+	check(reel.tick < from, "para trás")
+	check(app.multiverse.passage.figure != null, "e quem viaja vai junto")
+	app.multiverse.passage.skip()
 	await wait_until(func(): return app.multiverse.stage == null)
 	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila · linha 2", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
 	transport.on("GET /multiverse/crossing", _heard(_mine("arrive"), {"universeId": "nova", "npcId": 41, "atMs": 60 * DAY, "dateKnown": false}))
 	check(await wait_until(func(): return not arrivals.is_empty()), "chegou")
 	eq([arrivals[0].npcId, arrivals[0].landed, arrivals[0].dateKnown], [41, true, false])
 	check(not "dia 1" in arrivals[0].text and "jornal" in arrivals[0].text, arrivals[0].text)
-	eq(_asked(transport, "DELETE /multiverse/crossing"), 0, "soltar depois disso não desiste de nada")
+	eq([arrivals[0].line.title, arrivals[0].line.back], ["Outro tempo", "Para voltar ao presente, use Fio das horas outra vez."], "a linha da chegada")
+	eq(_asked(transport, "DELETE /multiverse/crossing"), 0, "e não se desistiu de nada")
 	arrivals[0].passage.queue_free()
 	app.queue_free()
 
@@ -274,8 +304,7 @@ func test_who_lands_falls_and_gets_up() -> void:
 	app.multiverse.land()
 	var stage = app.multiverse.stage
 	check(stage != null and stage.arriving, "a tontura tem cena")
-	await tree.process_frame
-	check(stage.step_label.size.x >= 200.0 and stage.step_label.size.y < 80.0, "a frase da chegada cabe deitada, e não uma letra por linha: %s" % stage.step_label.size)
+	check(stage.ring == null, "sem anel nem janela")
 	check(not app.player_hud.input_blocked.call(), "quem o prende é o motor, não a tela")
 	transport.on("GET /multiverse/crossing", _heard(null))
 	check(await wait_until(func(): return app.multiverse.stage == null, 400), "e passa")
@@ -510,11 +539,10 @@ func test_a_stopped_clock_stops_the_bar() -> void:
 	stage._heard_ms = Time.get_ticks_msec() - 200
 	eq(stage.share(), 0.0, "parado, não anda")
 	stage._grow(0.1)
-	check("parado" in stage.step_label.text, stage.step_label.text)
+	check("parado" in stage.ring.step_label.text, stage.ring.step_label.text)
 	app.player_hud.paused = false
 	check(stage.share() > 0.0, "correndo, anda")
 	eq(app.player_hud.clock_state(), "running", "e o jogo não diz que há um menu aberto")
-	held = false
 	app.queue_free()
 
 
@@ -522,7 +550,7 @@ func test_a_paused_world_refuses_and_says_so() -> void:
 	var transport = _transport()
 	transport.on("POST /multiverse/jump", {"status": 409, "body": {"error": "O mundo está parado por quem o administra. A passagem só se abre com o tempo correndo."}})
 	var app = await _play(transport)
-	(await _choose(app)).hold(0)
+	(await _choose(app)).go()
 	check(await wait_until(func(): return app.multiverse.stage == null), "não fica fingindo")
 	check("parado" in app.toasts.history.back(), app.toasts.history.back())
 	app.queue_free()
@@ -552,23 +580,6 @@ func test_losing_the_body_is_not_the_world_going_silent() -> void:
 	app.queue_free()
 
 
-func test_any_key_that_presses_the_button_also_holds_it() -> void:
-	for code in [KEY_KP_ENTER, KEY_ENTER, KEY_SPACE]:
-		var press := InputEventKey.new()
-		press.keycode = code
-		press.pressed = true
-		Input.parse_input_event(press)
-		Input.flush_buffered_events()
-		eq(CrossingStage.pressing(), code, "a tecla %d" % code)
-		check(CrossingStage.is_held(code), "segurada")
-		var release: InputEventKey = press.duplicate()
-		release.pressed = false
-		Input.parse_input_event(release)
-		Input.flush_buffered_events()
-		check(not CrossingStage.is_held(code), "e solta")
-	check(not CrossingStage.is_held(CrossingStage.PAD), "sem controle, o botão A não segura nada")
-
-
 func test_the_speed_he_had_comes_back_after_the_passage() -> void:
 	var transport = _transport()
 	transport.on("GET /multiverse/crossing", _heard(_mine("prepare")))
@@ -578,7 +589,7 @@ func test_the_speed_he_had_comes_back_after_the_passage() -> void:
 	var stage = await _hold(app, transport)
 	check(await wait_until(func(): return stage.state.get("mine") != null), "o motor falou")
 	eq(_asked(transport, "POST /players/eu/speed"), 0, "durante a passagem é 1×")
-	held = false
+	stage.let_go()
 	check(await wait_until(func(): return _asked(transport, "POST /players/eu/speed") == 1), "desistiu: volta a 60×")
 	eq(transport.bodies["POST /players/eu/speed"][0].speed, 60)
 	transport.on("GET /multiverse/crossing", _heard(null))
@@ -599,7 +610,7 @@ func test_the_risk_for_the_body_is_read_and_goes_with_the_request() -> void:
 	screen.preview.passage.price = {"costs": [], "strain": 0, "health": 12, "dangerous": true, "deathPercent": 25.0, "harms": [], "wearPerDay": 0}
 	var said := " ".join(PackedStringArray(Words.price(screen.preview.passage)))
 	check("25% de chance de morrer" in said and "tira 12 de saúde" in said and "Custa ao todo" in said, said)
-	screen.hold(0)
+	screen.go()
 	check(await wait_until(func(): return app.multiverse.stage == null), "o risco subiu: não vai")
 	eq(transport.bodies["POST /multiverse/jump"][0].seenDeathPercent, 25.0)
 	eq(app.toasts.history.back(), "O risco de morrer subiu para 60%.")
@@ -612,9 +623,9 @@ func test_what_happens_is_said_plainly() -> void:
 	eq(Words.stages(STEPS)[0], "Concentração: 8 s · 5 de sono")
 	eq(Words.stages(STEPS)[2], "Atravessando: 1,5 s")
 	eq(Words.letting_go([]), "", "já não adianta soltar")
-	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": true, "swept": false, "dazeMs": 2000}]), "Soltar agora: deixa você tonto por 2 s e devolve o que pagou.")
-	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": false, "swept": false, "dazeMs": 0}], false), "Soltar agora: não custa nada.", "meio que não cobrou")
-	eq(Words.ended({"cause": "giveUp", "injury": 0, "refund": true, "paid": false}), "Você soltou.")
+	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": true, "swept": false, "dazeMs": 2000}]), "desistir (deixa você tonto por 2 s e devolve o que pagou)")
+	eq(Words.letting_go([{"cause": "giveUp", "injury": 0, "refund": false, "swept": false, "dazeMs": 0}], false), "desistir (não custa nada)", "meio que não cobrou")
+	eq(Words.ended({"cause": "giveUp", "injury": 0, "refund": true, "paid": false}), "Você desistiu.")
 	eq(Words.ended({"cause": "held", "injury": 0, "refund": true}), "Seguraram ou derrubaram você. O que pagou voltou.")
 	eq(Words.witnesses([{"name": "Rui", "doing": "watch"}, {"name": null, "doing": "approach"}, {"name": null, "doing": "watch"}]),
 		["Alguém vem na sua direção.", "Rui e alguém estão olhando."] as Array[String])
@@ -716,4 +727,74 @@ func test_who_dies_of_a_fall_when_leaving_reads_why() -> void:
 	end.stage = "failed"
 	check("Algo deu errado" in app.multiverse._why(end), "um defeito não se lê a quem joga")
 	app.multiverse.passage.queue_free()
+	app.queue_free()
+
+
+# --- a escolha para quem nunca viu a tela -------------------------------------------
+
+const CAL := {"hours": 24, "days": 30, "months": 12}
+
+
+func test_the_choice_goes_one_step_at_a_time_and_explains_itself_once() -> void:
+	var transport = _transport()
+	var app = await _play(transport)
+	app.settings = load("res://Scenes/menu/game_settings.gd").new()
+	var screen = await _choose(app)
+	check(screen.guide_box.visible and not screen.when_box.visible, "a primeira vez explica")
+	screen.next()
+	check(app.settings.has_seen_guide(app.multiverse.GUIDE), "e só a primeira")
+	check(screen.when_box.visible and not screen.go_button.visible, "depois, quando")
+	screen.next()
+	check(screen.risk_box.visible and screen.go_button.visible, "depois, o risco, e só então dá para ir")
+	screen.back()
+	check(screen.when_box.visible, "voltar volta um passo")
+	screen.back()
+	check(app.multiverse.screen == null, "e do primeiro, fecha")
+	screen = await _choose(app)
+	check(screen.when_box.visible, "a segunda vez já começa na escolha")
+	app.queue_free()
+
+
+func test_a_world_with_one_day_says_so_and_what_to_do() -> void:
+	var app = await _play(_transport())
+	var screen = await _choose(app)
+	eq(screen.ruler.instants.size(), 1)
+	check(not screen.ruler.visible and not screen.shortcut_box.visible, "uma linha do tempo de um dia só não ajuda ninguém")
+	check("um momento" in screen.heading.text and "Durma" in Kit.all_text(screen.instant_box), Kit.all_text(screen))
+	check(not screen.next_button.disabled, "e dá para ir a ele")
+	app.queue_free()
+
+
+func test_the_shortcuts_are_days_he_understands() -> void:
+	var now := 400 * DAY
+	var instants: Array[int] = []
+	for day in 400:
+		instants.append(day * DAY)
+	var facts := [{"id": 1, "atMs": 100 * DAY + 5, "kind": "Birth", "participants": [3, 7], "names": ["Ana", "Bia"], "significance": 0.2, "label": ""},
+		{"id": 2, "atMs": 200 * DAY + 5, "kind": "Death", "participants": [4], "names": ["Rui"], "significance": 0.9, "label": ""}]
+	var ways: Array = MeansScreen.shortcuts(instants, facts, now, CAL, 7)
+	eq(ways.map(func(w): return [w.text, w.index]), [["Ontem", 399], ["Há uma semana", 393], ["Há um mês", 370], ["Há um ano", 40], ["O dia em que você nasceu", 100], ["Antes de: Morreu Rui", 200]])
+	eq(MeansScreen.shortcuts([398 * DAY, 399 * DAY] as Array[int], [], now, CAL, 7).map(func(w): return w.text), ["Ontem", "O mais longe que dá"], "só o que existe")
+
+
+func test_times_and_changes_are_said_plainly() -> void:
+	eq(Words.ago(14 * 3600000, CAL), "há 14 horas")
+	eq(Words.ago(3 * DAY, CAL), "há 3 dias")
+	eq(Words.ago(5000, CAL), "há menos de uma hora")
+	eq(Words.hour(DAY + 8 * 3600000, CAL), "às 8h")
+	eq(Words.changed([{"name": "Ana", "known": true}, {"name": "X", "known": false}], [{"name": "Rui", "known": true}], 2), "Ana ainda vive. Rui ainda não nasceu.")
+	eq(Words.changed([], [], 1), "Um prédio ainda não existe.")
+
+
+func test_a_trip_that_failed_puts_the_world_back() -> void:
+	var app = await _play(_transport())
+	var real = app.world_view.npcs.clock
+	app.multiverse._cover_up()
+	app.multiverse.passage.skip()
+	await app.multiverse._leave_world(-1.0, {"asPlayer": true})
+	check(app.world_view.npcs.clock != real and app.day_cycle.held_hour >= 0.0, "correu para trás")
+	app.multiverse._stay("Não deu.")
+	check(app.world_view.npcs.clock == real and app.day_cycle.held_hour < 0.0 and app._ui.visible, "e tudo voltou ao lugar")
+	app.multiverse._say("Outra coisa.")
+	check(not app.toasts._items.any(func(item): return "Não deu." in item.label.text), "um aviso por vez")
 	app.queue_free()

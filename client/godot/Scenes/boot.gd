@@ -135,7 +135,7 @@ func _cross(arrival: Dictionary) -> void:
 	else:
 		await arrival.passage.remake()
 	if app != null:
-		app.toasts.push(String(arrival.text))
+		app.multiverse.greet(arrival)
 
 
 func _play() -> void:

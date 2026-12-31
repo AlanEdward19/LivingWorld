@@ -1,19 +1,20 @@
 extends Node
 ## #1167: a passagem no corpo e no lugar. Existe só enquanto quem joga abre uma passagem, ou enquanto passa a tontura de quem acabou de chegar.
-## A etapa, o risco, o custo, quem reage e o fim são do motor (`GET /multiverse/crossing`); aqui só se mostra. Soltar a tecla desiste, e o corpo
-## volta na hora: o que isso custou é dito quando o motor responder.
+## A etapa, o risco, o custo, quem reage e o fim são do motor (`GET /multiverse/crossing`); aqui só se mostra. #1453: um toque começa e o corpo se concentra
+## sozinho, com o anel enchendo em volta dele. Esc desiste a qualquer hora; andar também, enquanto ele só se concentra (depois já custa, e uma tecla
+## esbarrada não pode cobrar). O corpo volta na hora: o que isso custou é dito quando o motor responder.
 
 signal cover_wanted() ## já não há volta: o mundo começa a se desfazer
 signal over(why: String) ## acabou deste lado ("" = nada a dizer)
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
-const RiskBar := preload("res://Scenes/multiverse/risk_bar.gd")
+const Ring := preload("res://Scenes/multiverse/passage_ring.gd")
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Sound := preload("res://Scenes/multiverse/passage_sound.gd")
 const PortalDoor := preload("res://Scenes/multiverse/portal_door.gd")
 const Presentation := preload("res://Scenes/power/presentation.gd")
 const Glow := preload("res://Scenes/multiverse/passage_glow.gd")
-const PAD := -1
 const POLL_S := 0.25
 const MUTE_MS := 10000
 const FOV := 9.0 ## graus que a vista se fecha até a passagem se abrir
@@ -25,18 +26,12 @@ const EDGE := "shader_type canvas_item; uniform vec4 tint : source_color; unifor
 var app
 var data
 var player := ""
-var title := ""
-var key := 0 ## a tecla que segura (0 = o botão do mouse, `PAD` = o botão A do controle)
-var holding := Callable() ## () -> bool: ainda segura? (os testes trocam)
 var state := {} ## a última resposta do motor
 var arriving := false
 var gone := false ## o corpo já foi devolvido, ou o mundo já se desfaz: nada mais prende a entrada
 var force := 0.0 ## 0..1: quanto o corpo, a luz, a câmera e o som já cresceram
 var panel: CanvasLayer
-var step_label: Label
-var bar: ProgressBar
-var risk: RiskBar
-var notes: Label
+var ring: Ring ## nulo na chegada
 var edge: ColorRect
 var sound: Sound
 var _started := false ## o motor já aceitou o pedido
@@ -44,6 +39,7 @@ var _heard_ms := 0 ## quando a última resposta chegou (relógio da máquina)
 var _asked := false
 var _since := 0.0
 var _shook := 0.0
+var _may_walk_off := true ## andar ainda desiste (só na concentração)
 var _age := 0.0
 var glow: Glow
 
@@ -56,36 +52,22 @@ func setup(p_app, p_data, p_player: String) -> void:
 	glow = Glow.new(app)
 
 
-## Quem joga começou a segurar `p_key`; o pedido segue por quem chama, que diz `accepted` quando o motor aceitar.
-func prepare(p_title: String, passage: Dictionary, p_key: int) -> void:
-	title = p_title
-	key = p_key
-	if not holding.is_valid():
-		holding = func() -> bool: return is_held(key)
+## Quem joga começou; o pedido segue por quem chama, que diz `accepted` quando o motor aceitar.
+func prepare(passage: Dictionary) -> void:
 	sound = Sound.new()
 	sound.muted = app.ambience.muted
 	add_child(sound)
 	_build()
-	step_label.text = title
-	risk.show_chances(passage)
-	notes.text = "\n".join(PackedStringArray(Words.price(passage)))
+	ring = Ring.new(app)
+	ring.set_steps(passage.get("steps", []))
+	panel.add_child(ring)
+	ring.step_label.text = Words.NOW.prepare
+	ring.hint.text = "%s: desistir" % ("B" if PlayPrefs.on_pad else "Esc")
+	_tell_risk(passage)
 
 
-static func is_held(p_key: int) -> bool:
-	match p_key:
-		0:
-			return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		PAD:
-			return Input.get_connected_joypads().any(func(pad): return Input.is_joy_button_pressed(pad, JOY_BUTTON_A))
-	return Input.is_key_pressed(p_key)
-
-
-## Com o que se apertou o botão da tela, para saber quando soltar.
-static func pressing() -> int:
-	for candidate in [0, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER, PAD]:
-		if is_held(candidate):
-			return candidate
-	return KEY_ENTER
+func _tell_risk(chances: Dictionary) -> void:
+	ring.risk_label.text = "%d%% de chance de dar certo" % roundi(float(chances.success) * 100.0)
 
 
 ## Chegou: cai, se levanta e fica tonto enquanto o motor disser.
@@ -93,9 +75,6 @@ func arrive() -> void:
 	arriving = true
 	_started = true
 	_build()
-	step_label.text = "Você caiu em outro lugar."
-	risk.visible = false
-	bar.visible = false
 	var actor = app.player_actor()
 	if actor != null and PortalDoor.layer_of(app) != null:
 		app.world_view.npcs.powers.fall(actor)
@@ -121,32 +100,11 @@ func _build() -> void:
 	material.set_shader_parameter("force", 0.0)
 	edge.material = material
 	panel.add_child(edge)
-	var frame := PanelContainer.new()
-	frame.add_theme_stylebox_override("panel", Kit._panel_style())
-	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	frame.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT) # de lado: o corpo fica no meio da vista, e é ele que se olha
-	frame.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	frame.grow_vertical = Control.GROW_DIRECTION_BOTH
-	frame.offset_right = -20
-	panel.add_child(frame)
-	var box := VBoxContainer.new()
-	box.custom_minimum_size.x = 260 if arriving else 400
-	box.add_theme_constant_override("separation", 8)
-	frame.add_child(box)
-	step_label = Kit.text("", box, 20, Kit.GOLD)
-	bar = ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 10
-	bar.max_value = 1.0
-	box.add_child(bar)
-	risk = RiskBar.new()
-	box.add_child(risk)
-	notes = Kit.text("", box, 15)
 
 
 func _process(delta: float) -> void:
 	_age += delta
-	if not gone and not arriving and not (holding.call() and app.player_hud.is_active and not app.modal.active):
+	if not gone and not arriving and (not app.player_hud.is_active or app.modal.active):
 		let_go()
 		return
 	_since += delta
@@ -158,18 +116,17 @@ func _process(delta: float) -> void:
 		_grow(delta)
 
 
-func _notification(what: int) -> void:
-	if (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT) and not arriving and not gone and panel != null:
-		let_go()
-
-
 ## Com a passagem em curso só o olhar é livre: nenhuma tecla é do corpo.
 func _input(event: InputEvent) -> void:
 	if arriving or gone or event is InputEventMouseMotion:
 		return
-	if event.is_action_pressed("ui_cancel"):
+	if event.is_action_pressed("ui_cancel") or _may_walk_off and _walks(event):
 		let_go()
 	get_viewport().set_input_as_handled()
+
+
+static func _walks(event: InputEvent) -> bool:
+	return event is InputEventKey and event.pressed and not event.echo and PlayPrefs.step_keys().has(PlayPrefs.code_of(event))
 
 
 func _listen() -> void:
@@ -203,14 +160,15 @@ func hear(body: Dictionary) -> void:
 	elif mine == null:
 		_finish(Words.ended(body.last) if body.get("last") is Dictionary else "A passagem se fechou.")
 	else:
+		_may_walk_off = String(mine.step) == "prepare"
 		if mine.get("risk") is Dictionary:
-			risk.show_chances(mine.risk)
-		var lines: Array[String] = [Words.letting_go(mine.breaks, bool(mine.get("paid", true)))]
-		for stage in mine.steps:
-			if String(stage.step) != "prepare" and String(stage.step) != String(mine.step) and not (stage.costs as Array).is_empty():
-				lines.append_array(Words.stages([stage]))
-		lines.append_array(Words.witnesses(mine.witnesses))
-		notes.text = "\n".join(PackedStringArray(lines.filter(func(line): return line != "")))
+			_tell_risk(mine.risk)
+		if not (mine.get("steps", []) as Array).is_empty() and ring.spans.size() < 2:
+			ring.set_steps(mine.steps)
+		var seen := Words.witnesses(mine.witnesses)
+		ring.notes.text = seen[0] if not seen.is_empty() else "" # uma coisa de cada vez: quem vem para cima, quem foge, quem olha
+		var leaving := Words.letting_go(mine.breaks, bool(mine.get("paid", true)))
+		ring.hint.text = "%s: %s" % ["B" if PlayPrefs.on_pad else "Esc", leaving] if leaving != "" else ""
 
 
 ## O quanto da etapa já passou, entre uma resposta e outra, no ritmo do mundo.
@@ -226,11 +184,9 @@ func _grow(delta: float) -> void:
 	var mine: Variant = state.get("mine")
 	var step := String(mine.step) if mine is Dictionary else "prepare"
 	var part := share()
-	if mine is Dictionary:
-		step_label.text = "%s · %s · %s" % [title, Words.STEPS.get(step, step), Words.seconds((1.0 - part) * (float(mine.endsMs) - float(mine.sinceMs)))]
-		if Glow.rate(app) == 0.0:
-			step_label.text = "%s · o tempo está parado, e a passagem espera" % title
-		bar.value = part
+	ring.step = step
+	ring.part = part
+	ring.step_label.text = "O tempo está parado, e a passagem espera" if mine is Dictionary and Glow.rate(app) == 0.0 else String(Words.NOW.get(step, ""))
 	force = move_toward(force, Glow.goal(step, part), delta * 0.8)
 	glow.dress(app.player_actor(), step, force)
 	app.rig.fx_fov = -FOV * force if _moves() else 0.0
@@ -271,11 +227,12 @@ func _settle() -> void:
 		app.rig.fx_fov = sin(_age * 2.6) * 5.0 * left
 
 
-## Soltou: o corpo é devolvido já; o motor diz depois o que isso custou, ou que já não dava.
+## Desistiu: o corpo é devolvido já; o motor diz depois o que isso custou, ou que já não dava.
 func let_go() -> void:
 	if gone or arriving:
 		return
 	gone = true
+	_shatter()
 	_undress()
 	while not _started and is_inside_tree(): # o pedido ainda não voltou: só depois dele há do que desistir
 		await get_tree().process_frame
@@ -293,7 +250,7 @@ func let_go() -> void:
 		if bool(response.body.leaving) or mine is Dictionary:
 			cover_wanted.emit()
 			return
-		over.emit(Words.ended(response.body.last) if response.body.get("last") is Dictionary else "Você soltou, e a passagem se fechou.")
+		over.emit(Words.ended(response.body.last) if response.body.get("last") is Dictionary else "Você desistiu.")
 		return
 	over.emit(LOST if response.status == 404 else data.refusal(response))
 
@@ -306,8 +263,21 @@ func _cover() -> void:
 
 func _finish(why: String) -> void:
 	gone = true
+	_shatter()
 	_undress()
 	over.emit(why)
+
+
+## O anel se parte à vista, e some sozinho: a cena já pode ir embora.
+func _shatter() -> void:
+	if ring == null or ring.broken() or not is_inside_tree():
+		return
+	var old := panel
+	panel = null
+	edge.visible = false
+	old.reparent(app)
+	ring.break_up()
+	app.get_tree().create_timer(Ring.BREAK_S).timeout.connect(func(): if is_instance_valid(old): old.queue_free())
 
 
 ## Apaga o que esta cena acendeu.

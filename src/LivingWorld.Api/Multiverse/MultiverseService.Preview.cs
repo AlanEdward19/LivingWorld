@@ -15,6 +15,7 @@ namespace LivingWorld.Api.Multiverse;
 public sealed partial class MultiverseService
 {
     private const int PreviewPeople = 12;
+    private const int PreviewBuildings = 200;
 
     /// <summary>O que há no instante a que <paramref name="toMs"/> leva (ou no universo <paramref name="universeId"/>) e o que a passagem custa a quem
     /// <paramref name="playerId"/> conduz. Só lê: nada é sorteado, cobrado nem gravado. Montar o instante do disco fica fora do portão.</summary>
@@ -49,7 +50,7 @@ public sealed partial class MultiverseService
             Guid? home = npc is not null && world.Multiverse!.LinkOf(npc.Id) is { } link ? registry.Universes.FirstOrDefault(u => u.Seed == link.HomeSeed)?.Id : null;
             view = new PreviewView(universeId ?? here, at, 0, 0, 0, [], 0, [], home == here ? null : home,
                 npc is null || (toMs is null && universeId is null) ? null : PassageOf(world, voyager!, npc, at),
-                toMs is null ? null : Full(registry, world.Multiverse!.Rules));
+                toMs is null ? null : Full(registry, world.Multiverse!.Rules), at is { } instant ? Unbuilt(world, npc, instant) : null);
         }
         if (then is null) return view;
         var past = LineComparison.Between(then(), now!, oneLine: true);
@@ -62,6 +63,13 @@ public sealed partial class MultiverseService
             NotBornCount = past.OnlyInB.Count(p => p.Elsewhere == "neverBorn"),
             NotBorn = People(past.OnlyInB.Where(p => p.Elsewhere == "neverBorn"), known),
         };
+    }
+
+    private static List<long>? Unbuilt(WorldState world, Npc? npc, long at)
+    {
+        long tick = at / WorldMillis.PerHour;
+        List<long> later = [.. world.Buildings.Where(b => b.CompletedAtTick > tick && (npc is null || b.City == npc.City)).Select(b => b.Id.Value).Order().Take(PreviewBuildings)];
+        return later.Count == 0 ? null : later;
     }
 
     private static List<PreviewPerson> People(IEnumerable<OnlyHere> people, HashSet<long> known) =>

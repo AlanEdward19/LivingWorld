@@ -10,6 +10,7 @@ const SIDE := 36.0
 const LINE_Y := 118.0
 const FACT_Y := 92.0
 const LABEL_ROWS := 3
+const FONT := 15 ## o tamanho das datas e dos fatos
 const STEPS := [1, 5, 10] ## dias; depois meses e anos
 
 var calendar := {"hours": 24, "days": 30, "months": 12}
@@ -146,6 +147,9 @@ func _gui_input(event: InputEvent) -> void:
 				hover = entry
 				tooltip_text = "%s\n%s" % [Words.fact(entry), Words.date(int(entry.atMs), calendar) if dated else "há " + Words.span(now_ms - int(entry.atMs), calendar)] if not entry.is_empty() else ""
 				queue_redraw()
+	elif event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+		select(selected + (1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1))
+		accept_event()
 	elif event is InputEventKey and event.pressed:
 		match event.keycode:
 			KEY_LEFT: select(selected - 1)
@@ -181,6 +185,7 @@ func labels(font: Font, font_size: int) -> Array:
 	var out: Array = []
 	var ordered := facts.duplicate()
 	ordered.sort_custom(func(a, b): return float(a.significance) > float(b.significance) or (float(a.significance) == float(b.significance) and int(a.id) < int(b.id)))
+	var said := {}
 	for entry in ordered:
 		var x := x_of(float(entry.atMs))
 		if x < SIDE - 4.0 or x > size.x - SIDE + 4.0:
@@ -188,11 +193,14 @@ func labels(font: Font, font_size: int) -> Array:
 		var text := Words.short_fact(entry)
 		if text.length() > 34:
 			text = text.left(33).strip_edges() + "…"
+		if said.has(text): # #1453: a mesma frase duas vezes não diz mais que uma; o losango do outro continua lá
+			continue
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var left := clampf(x + 5.0, 4.0, maxf(size.x - width - 4.0, 4.0))
 		for row in LABEL_ROWS:
 			if taken[row].all(func(span): return left > span.y + 10.0 or left + width < span.x - 10.0):
 				taken[row].append(Vector2(left, left + width))
+				said[text] = true
 				out.append({"fact": entry, "x": x, "left": left, "row": row, "text": text})
 				break
 	return out
@@ -212,11 +220,11 @@ func _draw() -> void:
 		if x >= SIDE - 1.0 and x <= right + 1.0 and x - last >= 3.0:
 			draw_line(Vector2(x, LINE_Y - 4.0), Vector2(x, LINE_Y + 4.0), Color("a9c4e6", 0.7), 1.0)
 			last = x
-	for entry in labels(font, 13):
+	for entry in labels(font, FONT):
 		var hot: bool = entry.fact == hover
 		var top: float = 22.0 + entry.row * 19.0
 		draw_line(Vector2(entry.x, top + 3.0), Vector2(entry.x, FACT_Y - 6.0), Color(1, 1, 1, 0.16), 1.0)
-		draw_string(font, Vector2(entry.left, top), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE if hot else Color(1, 1, 1, 0.78))
+		draw_string(font, Vector2(entry.left, top), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color.WHITE if hot else Color(1, 1, 1, 0.78))
 	for entry in facts:
 		var x := x_of(float(entry.atMs))
 		if x >= SIDE - 1.0 and x <= right + 1.0:
@@ -229,7 +237,6 @@ func _draw() -> void:
 	var now_x := x_of(now_ms)
 	if now_x <= right + 1.0:
 		draw_circle(Vector2(now_x, LINE_Y), 6.0, Color("9fe0a8"))
-		draw_string(font, Vector2(now_x - 34.0, LINE_Y - 11.0), "agora", HORIZONTAL_ALIGNMENT_RIGHT, 66, 13, Color("9fe0a8"))
 	if selected >= 0:
 		var x := x_of(at_ms())
 		draw_line(Vector2(x, 14.0), Vector2(x, LINE_Y + 10.0), Color(Kit.GOLD, 0.9), 2.0, true)
@@ -248,6 +255,14 @@ func _draw_dates(font: Font) -> void:
 		if (to_ms - from_ms) / candidate * 104.0 <= room:
 			step = candidate
 			break
+	var free := size.x - 4.0 # #1453: até onde uma data cabe sem tocar na vizinha
+	if x_of(now_ms) <= size.x - SIDE + 1.0:
+		var wide := font.get_string_size("hoje", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
+		var left := minf(x_of(now_ms) - wide / 2.0, size.x - wide - 6.0)
+		draw_string(font, Vector2(left, LINE_Y + 38.0), "hoje", HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color("9fe0a8"))
+		free = left - 10.0
+	var used := 0.0
+	var last := ""
 	var at := ceilf(from_ms / step) * step if dated else now_ms - floorf((now_ms - from_ms) / step) * step
 	while at <= to_ms:
 		var x := x_of(at)
@@ -256,7 +271,12 @@ func _draw_dates(font: Font) -> void:
 		if not dated:
 			text = "" if at >= now_ms else "há " + Words.span(int(now_ms - at), calendar)
 		draw_line(Vector2(x, LINE_Y), Vector2(x, LINE_Y + 9.0), Color(1, 1, 1, 0.35), 1.0)
-		draw_string(font, Vector2(x - 40.0, LINE_Y + 38.0), text, HORIZONTAL_ALIGNMENT_CENTER, 80, 13, Color(1, 1, 1, 0.62))
+		var wide := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT).x
+		var left := maxf(x - wide / 2.0, 6.0)
+		if text != "" and text != last and left >= used and left + wide <= free:
+			draw_string(font, Vector2(left, LINE_Y + 38.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, FONT, Color(1, 1, 1, 0.75))
+			used = left + wide + 12.0
+			last = text
 		at += step
 
 

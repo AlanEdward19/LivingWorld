@@ -55,6 +55,7 @@ func _open(app, transport) -> Object:
 func _hurry(gate) -> void:
 	await wait_until(func(): return gate.passage != null)
 	if gate.passage != null:
+		gate.passage.skip()
 		gate.passage.undone = 0.999
 
 

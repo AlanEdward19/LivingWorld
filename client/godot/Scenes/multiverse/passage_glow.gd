@@ -61,6 +61,12 @@ func dress(actor, step: String, force: float) -> void:
 		_portal = layer.play_data(Presentation.parse({"effects": [look]}).effects[look.id], {"actor": actor, "to": at, "loop": true})
 
 
+## Onde ela está agora (INF = ainda não se abriu).
+func place() -> Vector3:
+	var live = app.power_layer.find(_portal) if _portal != 0 and app.power_layer != null else null
+	return live.to if live != null else Vector3.INF
+
+
 ## Onde a passagem se abre: à frente do corpo até onde a parede deixa; sem espaço ali, para o lado com mais. Olha a vizinhança uma vez só.
 func spot(actor) -> Vector3:
 	var from := Vector2(actor.position.x, actor.position.z) / Grid.CELL
