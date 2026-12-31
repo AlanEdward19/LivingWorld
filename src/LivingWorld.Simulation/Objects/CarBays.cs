@@ -41,7 +41,7 @@ internal static class CarBays
     }
 
     // à parte: o fecho da busca só nasce quando ela roda, e não a cada pergunta
-    private static Lot Made(WorldState world, BuildingGroundIndex.Snapshot cover, int reach) => Lots.GetValue(cover, _ => Build(world, reach));
+    private static Lot Made(WorldState world, object cover, int reach) => Lots.GetValue(cover, _ => Build(world, reach));
 
     internal static Bay? For(WorldState world, Building building) => Of(world) is { } lot && lot.Of.TryGetValue(building.Id.Value, out var bay) ? bay : null;
 
