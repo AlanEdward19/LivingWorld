@@ -43,11 +43,18 @@ func _tap(app: Node, code: int) -> void:
 	await _send(app, _event(code, false))
 
 
+## #1446: a primeira foto do mundo já chegou, como em todo jogo aberto (`session.gd`). O transporte de mentira não a manda: a tela de entrada ficava
+## por cima de tudo, voltava a cada aviso de conexão e levava o clique.
+func _shown(app: Node) -> void:
+	app.session.first_snapshot = true
+	app.loading.visible = false
+
+
 func _playing() -> Array:
 	var suite = Player.new()
 	suite.tree = tree
 	var made: Array = await suite._play()
-	made[0].loading.visible = false # #1446: com o mundo aberto a tela de entrada já saiu (`session.gd`); aqui não chega foto do mundo, e ela ficava com o clique
+	_shown(made[0])
 	return made
 
 
@@ -490,6 +497,7 @@ func test_an_action_moved_to_a_trigger_still_works() -> void:
 
 func test_watching_an_action_can_live_on_a_trigger_or_a_mouse_button() -> void:
 	var app = await T.make_app(tree, T.transport())
+	_shown(app)
 	var rt := PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT
 	var side := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON1
 	var other := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON2
