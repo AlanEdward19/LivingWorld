@@ -148,6 +148,27 @@ public sealed partial class PlayerCommandGateway(
         }
     }
 
+    /// <summary>#1466: o jogador larga o corpo, que segue vivendo no mundo enquanto o tempo avança. Quem o devolve é <see cref="Resume"/>.</summary>
+    public bool LetLive(string playerId)
+    {
+        bool left = Conducted(world => players.LetLive(world, playerId)).IsSuccess;
+        if (left) Mind.Forget(playerId);
+        return left;
+    }
+
+    /// <summary>#1466: o jogador volta ao corpo que deixou vivendo, já no passo fino de quem joga (como quem encarna, #600).</summary>
+    public bool Resume(string playerId, NpcId npcId, PossessionMode mode)
+    {
+        lock (library.Gate)
+        {
+            if (!Embody(playerId, npcId, mode)) return false;
+            var before = players.Log.Last;
+            simulation.AdoptRhythm(players);
+            if (!ReferenceEquals(players.Log.Last, before)) AppendSince(before);
+            return true;
+        }
+    }
+
     /// <summary>#690: o jogador chega ao universo aberto no corpo <paramref name="arrived"/>: o outro eu dele aqui segue a própria vida
     /// (<see cref="PlayerCommands.Supersede"/>).</summary>
     public void Supersede(string playerId, NpcId arrived, bool own)
@@ -226,6 +247,7 @@ public sealed partial class PlayerCommandGateway(
         {
             if (EnforcePause && simulation.IsPaused) return new PlayerReply(StatusCodes.Status409Conflict, null, PausedError);
             var world = host.Current;
+            if (command.Kind == PlayerCommandKind.Switch && OwnBody(world, playerId) is { } own) return own;
             if (command is { Kind: PlayerCommandKind.Incarnate, NpcId: { } wanted } && world.FindNpc(new NpcId(wanted))?.PlayerCharacterOf == playerId
                 && LostAbroad?.Invoke(new NpcId(wanted)) is { } lost) return new PlayerReply(StatusCodes.Status409Conflict, null, lost);
             log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs);

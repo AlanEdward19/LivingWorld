@@ -211,6 +211,8 @@ var site_work := false ## AD-193: no lote de uma obra (alvo `work` do motor): ma
 var _belly: MeshInstance3D
 var _sack: Node3D
 var _held: MeshInstance3D
+var _load: MeshInstance3D ## #1273: a carga que vai nas mãos, fora do recipiente
+var in_hands: MeshInstance3D ## o que as mãos seguram: `_load` se houver, senão `_held`
 var _pulled: Variant = null ## #47: onde a peça puxada fica no plano (Transform3D); null se não puxa nada
 var _held_design: Dictionary = {} ## #47: o design da peça levada, quando o motor diz como ela se leva
 var _face: Node3D
@@ -887,6 +889,8 @@ func _apply_look(before: Dictionary) -> void:
 			_sack = null
 		if not spec.sack.is_empty():
 			_sack = Props.sack(_body, spec.sack)
+	if before.get("load", {}) != spec.get("load", {}):
+		_refresh_load(spec.get("load", {}))
 	_refresh_held()
 	if spec.sick_pose == "bed" or _sickbed != null:
 		if _sickbed == null:
@@ -953,14 +957,41 @@ func wants_held() -> bool:
 ## #1188: a forma da carga que vai na mão: {box, turn, way (`Grips.carry_of`), handle}; vazio se vai nas costas ou puxada.
 var load_shape: Dictionary = {}
 func _measure_load() -> void:
-	var in_hand := held_pose() in ["", DesignMesh.HOLD]
-	if _held == null or _held.mesh == null or not in_hand:
+	if _load == null and (_held == null or _held.mesh == null or not held_pose() in ["", DesignMesh.HOLD]):
 		load_shape = {}
 		return
+	var turn: Basis = in_hands.get_meta("turn", Basis.IDENTITY)
+	var box: AABB = Transform3D(turn) * in_hands.mesh.get_aabb()
+	var handle: Variant = Grips.handle_of(_held_design) if _load == null else null
+	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+
+
+const LOAD_AT := Vector3(0, 0.62, 0.24) ## a carga à frente da barriga de quem é visto de longe, sem os braços dobrados
+
+## #1273: a carga das mãos entra ou sai: o recipiente que ia na mão passa para as costas, e volta.
+func _refresh_load(spec_load: Dictionary) -> void:
+	if _load != null:
+		_load.free()
+		_load = null
+	if not spec_load.is_empty():
+		_load = Props.load_in_hands(_body, spec_load)
+	in_hands = _load if _load != null else _held
+	if _held != null:
+		_held.set_meta("unit", 0.0)
+		if _held_design.is_empty() and _load == null:
+			_held.transform = Transform3D(Basis(), Vector3(0, -0.4, 0.06))
+			_reparent_held(_arms[0])
+			if _rig != null and _rig.active:
+				_rig.attach_new_prop(self, _held)
+	_measure_load()
+
+
+## O recipiente às costas de quem tem as mãos cheias: a borda de cima no ombro, encostado no corpo.
+func _held_to_back() -> void:
+	_reparent_held(_body)
 	var turn: Basis = _held.get_meta("turn", Basis.IDENTITY)
 	var box: AABB = Transform3D(turn) * _held.mesh.get_aabb()
-	var handle: Variant = Grips.handle_of(_held_design)
-	load_shape = {"box": box, "turn": turn, "way": Grips.carry_of(box, handle), "handle": handle}
+	_held.transform = Transform3D(turn, Vector3(-box.get_center().x, DesignMesh.SHOULDER - box.end.y, -DesignMesh.BACK - box.end.z))
 
 
 func _refresh_held() -> void:
@@ -968,6 +999,8 @@ func _refresh_held() -> void:
 	var wants: bool = not spec.get("held", {}).is_empty()
 	if wants and _held == null:
 		_held = Props.held(_arms[0], "cylinder", held_color)
+		if _load == null:
+			in_hands = _held
 		if _rig != null and _rig.active:
 			_rig.attach_new_prop(self, _held)
 		if not _held_design.is_empty():
@@ -981,8 +1014,13 @@ func _refresh_held() -> void:
 				_measure_load()
 		elif wants:
 			_place_held()
+		if _load != null and held_pose() in ["", DesignMesh.HOLD]:
+			_held_to_back()
+	if _load != null and (_rig == null or not _rig.active): # com o rig quem a mostra e a leva é `npc_holding`
+		_load.visible = has_hand(0) or has_hand(1)
+		_load.position = LOAD_AT
 	if _sack != null: # #47: a carga de quem leva a peça nas costas vai dentro dela, não num saco no mesmo lugar
-		_sack.visible = not (_held != null and _held.visible and held_pose() == DesignMesh.WEAR)
+		_sack.visible = not (_held != null and _held.visible and (held_pose() == DesignMesh.WEAR or _load != null and held_pose() != DesignMesh.PULL))
 
 
 ## #47: como o corpo leva a peça (`hold`, `wear`, `pull`); vazio = a forma genérica na mão (design ainda não lido, ou motor antigo).
@@ -1009,7 +1047,7 @@ func _place_held() -> void:
 			_reparent_held(_arms[0])
 			_held.position = Vector3(0, -0.4, 0.06) + place.origin
 		return
-	load_shape = {}
+	_measure_load()
 	_reparent_held(_body if pose == DesignMesh.WEAR else self)
 	_held.transform = place
 	_pulled = place if pose == DesignMesh.PULL else null
@@ -1085,6 +1123,7 @@ func set_held_look(shape: String, color: Color) -> void:
 		if _held != null:
 			_held.free()
 			_held = null
+			in_hands = _load
 			_refresh_held()
 	if _held != null:
 		_held.mesh = Props.shape_mesh(shape, 0.14)
