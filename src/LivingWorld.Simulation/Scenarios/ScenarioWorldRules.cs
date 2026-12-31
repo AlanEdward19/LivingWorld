@@ -155,6 +155,7 @@ public sealed record ScenarioWorldRules(
         if (players.Time.EarlyNeedDeficit is { } early && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
             return $"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)";
         if (players.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) return "Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C"; // #1187
+        if (players.Time.LongPaces is { } paces && LongPace.Read(paces, ScenarioRunner.DefaultCalendar) is { IsSuccess: false } wrong) return $"Players.Time.{wrong.Error}"; // #1466
         if (players.Offers?.Problem() is { } unfair) return $"Players.Offers.{unfair}"; // #955
         return players.Impact?.Validate() // #1191
             ?? players.Fast?.Validate(players.Impact is not null) // #1163

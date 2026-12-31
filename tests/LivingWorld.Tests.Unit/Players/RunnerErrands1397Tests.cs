@@ -21,10 +21,10 @@ public class RunnerErrands1397Tests
         public double Hunger => Goer.HungerNeed.ValueAtMs(Now);
     }
 
-    private static Street Load(bool runner)
+    private static Street Load(bool runner, CellCoord? shard = null)
     {
         var root = LivingWorld.Tests.Unit.Cities.SandboxFixtures.Parse();
-        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{Power("corredor", "\"movement.sprint:24\"", mode: "Passive")}}] }""");
+        root["Extraordinary"] = JsonNode.Parse($$"""{ "Enabled": true, "Descriptors": [{{Power("corredor", "\"movement.sprint:24\"", mode: "Passive", extra: "\"IntrinsicVulnerabilities\": [\"caco\"]")}}]{{(shard is { } at ? $", \"Origins\": {{ \"Emitters\": [{{ \"Id\": \"caco\", \"Type\": \"caco\", \"Source\": \"place:{at.X}:{at.Y}\", \"RadiusM\": 6 }}] }}" : "")}} }""");
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
@@ -63,6 +63,29 @@ public class RunnerErrands1397Tests
         }
         Assert.Equal("ring", Visits.Of(s.World, s.Goer.Id.Value)?.Stage);
         return (s.Now - from, top, before - s.Hunger);
+    }
+
+    /// <summary>#1464: o morador que corre passa pelo que o enfraquece no passo de qualquer pessoa, sem cair.</summary>
+    [Fact]
+    public void The_runner_slows_before_what_weakens_him_and_does_not_fall()
+    {
+        var plain = Load(runner: true);
+        var way = PlayerWalk.Route(plain.World, plain.Goer, 0, plain.Goer.CurrentLocation, plain.Host.CurrentLocation, c => PlayerGround.At(plain.World, c))!;
+        var s = Load(runner: true, shard: way[way.Count * 2 / 3]);
+        bool weak = false, down = false;
+        double top = 0;
+        long from = s.Now;
+        Assert.True(Visits.SeekOut(s.World, s.Ctx, s.Goer, s.Host, "teste", 1000, s.Now));
+        while (Visits.Of(s.World, s.Goer.Id.Value) is { Stage: "walk" } && s.Now - from < 600_000)
+        {
+            s.Clock.Tick(s.World, Fine);
+            top = Math.Max(top, HighSpeed.MpsOf(s.World, s.Goer));
+            weak |= LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Weakened(s.World, s.Goer);
+            down |= Impacts.Down(s.World, s.Goer);
+        }
+        Assert.True(weak && top > 9, $"{weak} {top} m/s em {way.Count} células");
+        Assert.True(!down && s.Goer.IsAlive);
+        Assert.Equal("ring", Visits.Of(s.World, s.Goer.Id.Value)?.Stage);
     }
 
     [Fact]

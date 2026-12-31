@@ -731,12 +731,7 @@ public class ChemistryTests(ITestOutputHelper output)
         return (result.IsSuccess ? result.Value.World : null, result.Error ?? "");
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(dir!.FullName, "LivingWorld.sln")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent!;
-        return dir.FullName;
-    }
+    private static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 
     /// <summary>Um mundo gravado pela <c>main</c> de antes da #177 reabre com o mesmo hash e segue sem química: ninguém passa a inventar preparado nele.</summary>
     [Fact]
