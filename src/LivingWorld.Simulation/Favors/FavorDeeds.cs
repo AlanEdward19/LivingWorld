@@ -17,12 +17,12 @@ namespace LivingWorld.Simulation.Favors;
 internal static class FavorDeeds
 {
     /// <summary>O que <paramref name="helper"/> pode dar sem se arruinar: o morador guarda para os seus; quem o jogador conduz dá o que tem.</summary>
-    private static long Spare(WorldState world, Npc helper, bool food)
+    private static long Spare(WorldState world, FavorRules rules, Npc helper, bool food)
     {
         var home = helper.Household is { } h ? world.FindHousehold(h) : null;
-        int mouths = Math.Max(1, home?.Members.Count ?? 1), days = helper.ControllerId is null ? 14 : 0;
-        return food ? home is null ? 0 : home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) - mouths * days
-            : helper.Wallet.Amount - 2 * mouths * days * FavorNeeds.UnitPrice(world);
+        int mouths = helper.ControllerId is null ? Math.Max(1, home?.Members.Count ?? 1) : 0;
+        return food ? home is null ? 0 : home.Stock.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) - (long)mouths * rules.KeepFoodDays
+            : helper.Wallet.Amount - (long)mouths * rules.KeepCoinDays * FavorNeeds.UnitPrice(world);
     }
 
     /// <summary>Quem <paramref name="helper"/> tem de ter ao lado para cumprir: quem pediu, ou quem espera a notícia ou a vingança.</summary>
@@ -34,36 +34,36 @@ internal static class FavorDeeds
     };
 
     /// <summary>O morador tem como cumprir?</summary>
-    internal static bool Able(WorldState world, Favor favor, Npc helper) => favor.Kind switch
+    internal static bool Able(WorldState world, FavorRules rules, Favor favor, Npc helper) => favor.Kind switch
     {
-        FavorKinds.Food => Spare(world, helper, food: true) > 0 || Spare(world, helper, food: false) >= FavorNeeds.UnitPrice(world),
-        FavorKinds.Debt or FavorKinds.Repair => Spare(world, helper, food: false) >= favor.Amount,
+        FavorKinds.Food => Spare(world, rules, helper, food: true) > 0 || Spare(world, rules, helper, food: false) >= FavorNeeds.UnitPrice(world),
+        FavorKinds.Debt or FavorKinds.Repair => Spare(world, rules, helper, food: false) >= favor.Amount,
         _ => true,
     };
 
     /// <summary>Faz. Devolve o que falta para poder (nulo = feito, ao menos em parte).</summary>
-    internal static string? Do(WorldState world, TickContext ctx, Favor favor, Npc helper, Npc from, FavorKindRule rule, long missing)
+    internal static string? Do(WorldState world, TickContext ctx, FavorRules rules, Favor favor, Npc helper, Npc from, FavorKindRule rule, long missing)
     {
         switch (favor.Kind)
         {
             case FavorKinds.Food:
                 {
                     var food = new ResourceType(world.EconomyRules.FoodResourceId);
-                    long give = Math.Min(missing, Spare(world, helper, food: true));
+                    long give = Math.Min(missing, Spare(world, rules, helper, food: true));
                     if (give > 0 && helper.Household is { } h && world.FindHousehold(h)!.Withdraw(food, give).IsSuccess)
                     {
                         world.FindHousehold(new HouseholdId(favor.Subject))!.Deposit(food, give);
                         Gave(ctx, helper, from, give, "|food");
                         return null;
                     }
-                    long coins = Math.Min(missing * FavorNeeds.UnitPrice(world), Spare(world, helper, food: false));
+                    long coins = Math.Min(missing * FavorNeeds.UnitPrice(world), Spare(world, rules, helper, food: false));
                     return coins > 0 && Pay(ctx, helper, from, coins) ? null : "a sua despensa e a sua carteira estão vazias";
                 }
             case FavorKinds.Repair:
-                return Spare(world, helper, food: false) >= missing && Pay(ctx, helper, from, missing) ? null : $"são {missing} moedas, e você não tem tanto";
+                return Spare(world, rules, helper, food: false) >= missing && Pay(ctx, helper, from, missing) ? null : $"são {missing} moedas, e você não tem tanto";
             case FavorKinds.Debt:
                 var loan = FavorNeeds.Loan(world, favor.Subject)!;
-                if (Spare(world, helper, food: false) < missing || !helper.TryDebitWallet(new Money(missing)).IsSuccess) return $"são {missing} moedas, e você não tem tanto";
+                if (Spare(world, rules, helper, food: false) < missing || !helper.TryDebitWallet(new Money(missing)).IsSuccess) return $"são {missing} moedas, e você não tem tanto";
                 Debts.PayLender(world, ctx, loan, missing);
                 loan.Missed = 0;
                 if (loan.Balance <= 0) Debts.Repaid(world, ctx, loan);
@@ -83,6 +83,7 @@ internal static class FavorDeeds
                 return null; // uma visita não é caridade: aproxima os dois (Thank), sem fama
             case FavorKinds.News:
                 if (world.FindNpc(new NpcId(favor.Amount)) is not { IsAlive: true } waiter) return "a pessoa não está mais aqui";
+                if (!FavorBook.Unheard(world, favor.Subject, waiter)) return "essa pessoa já sabe";
                 DeathNews.HeardOf(world, ctx, favor.Subject, waiter, helper.Id.Value);
                 return null;
             default: // vingança: o golpe em si é a luta de sempre (Favors.Struck vê quem bateu)

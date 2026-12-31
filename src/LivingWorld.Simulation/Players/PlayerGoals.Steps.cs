@@ -125,9 +125,7 @@ public static partial class PlayerGoals
         return target is null ? null : Go(c, PossessorLore.NameFor(world, npc, target), PlayerGround.PoseOf(world, target));
     }
 
-    /// <summary>#1444: a célula até onde se vê a pessoa; mais longe que isto, o que se sabe é onde ela mora.</summary>
-    private const int SightCells = 12;
-
+    /// <summary>#1444: cada promessa de pé, com o passo até a pessoa: à vista, ela; mais longe, a casa dela, que é o que se sabe.</summary>
     private static void FavorGoals(List<PlayerGoal> goals, Scene c)
     {
         var (world, npc) = (c.World, c.Npc);
@@ -136,7 +134,7 @@ public static partial class PlayerGoals
             string name = PossessorLore.NameFor(world, npc, partner), verb = $"{Favors.FavorBook.Kind}:{favor.Id}";
             var at = PlayerGround.PoseOf(world, partner);
             GoalStep? step = Offered(c, LifeRequests.Kind, verb, o => o.Id == partner.Id.Value) is { } here ? Use(c, here, verb, rule.Act)
-                : Distance(c.Pose, at) <= SightCells ? Go(c, name, at)
+                : Distance(c.Pose, at) <= Favors.FavorBook.Rules.SightCells ? Go(c, name, at)
                 : partner.Household is { } h && world.FindHousehold(h) is { } home ? Go(c, $"Casa de {name}", home.Location) : null;
             goals.Add(new PlayerGoal(Favors.FavorsView.GoalOf(favor), $"{PossessorLore.NameFor(world, npc, from)} espera a sua ajuda: {rule.Name.ToLowerInvariant()}", 60, step));
         }

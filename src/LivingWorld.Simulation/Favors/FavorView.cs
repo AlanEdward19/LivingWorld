@@ -29,10 +29,17 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
             if (FavorBook.Rules.Find(favor.Kind) is { } rule && (favor.From == npc.Id.Value ? Mine(world, npc, favor, rule) : favor.Of(npc.Id.Value) is { } oath ? Asked(world, npc, favor, oath, rule) : null) is { } card)
                 cards.Add(card);
         cards.Sort((a, b) => (Rank(a.State), b.Id).CompareTo((Rank(b.State), a.Id)));
-        var needs = FavorNeeds.All(world, FavorBook.Rules, npc).Where(n => world.Favors?.Entries.Exists(f => f.From == npc.Id.Value && f.Kind == n.Kind && f.Subject == n.Subject) != true)
-            .Select(n => new FavorNeedView(n.Kind, FavorBook.Rules.Find(n.Kind)!.Name, Text(world, npc, FavorBook.Rules.Find(n.Kind)!, n.Subject, n.Amount))).ToList();
-        return new FavorsView(cards, needs, needs.Count > 0 ? "Fique ao lado de alguém de fora da sua casa e escolha pedir ajuda." : "");
+        bool fresh = false;
+        var needs = FavorNeeds.All(world, FavorBook.Rules, npc).Where(n => FavorBook.Latest(world, n) is not { Open: true })
+            .Select(n =>
+            {
+                fresh |= !FavorBook.AskedLately(world, n);
+                return new FavorNeedView(n.Kind, FavorBook.Rules.Find(n.Kind)!.Name, Text(world, npc, FavorBook.Rules.Find(n.Kind)!, n.Subject, n.Amount));
+            }).ToList();
+        return new FavorsView(cards, needs, needs.Count == 0 ? "" : fresh ? "Fique ao lado de alguém de fora da sua casa e escolha pedir ajuda." : "Você já pediu isto há pouco. Espere uns dias para pedir de novo.");
     }
+
+    private static bool Late(Favor favor) => favor.EndTick >= favor.UntilTick;
 
     private static int Rank(string state) => state switch { "open" => 0, "promised" => 1, _ => 2 };
 
@@ -59,7 +66,7 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
             OathState.Broken => ("failed", "Você prometeu e não fez: a confiança caiu"),
             OathState.Caught => ("failed", "A sua mentira apareceu: a confiança caiu"),
             OathState.Refused or OathState.Excused => ("over", "Você disse que não"),
-            _ => ("over", favor.Oaths.Exists(o => o.State == OathState.Kept) ? "Outra pessoa resolveu antes" : "Já não é preciso"),
+            _ => ("over", favor.Oaths.Exists(o => o.State == OathState.Kept) ? "Outra pessoa resolveu antes" : Late(favor) ? "O prazo passou" : "Já não é preciso"),
         };
         long until = oath.State == OathState.Promised ? oath.ByTick : favor.UntilTick, start = oath.AtTick;
         bool live = state is "open" or "promised";
@@ -73,7 +80,7 @@ public sealed record FavorsView(IReadOnlyList<FavorCard> Cards, IReadOnlyList<Fa
         bool done = favor.Oaths.Exists(o => o.State == OathState.Kept), waits = favor.Oaths.Exists(o => o.State == OathState.Promised);
         var people = favor.Oaths.Select(o => world.FindNpc(new NpcId(o.Npc)) is { } other ? $"{PossessorLore.NameFor(world, npc, other)} {Said(world, o)}" : null).OfType<string>().ToList();
         return new FavorCard(favor.Id, favor.Kind, rule.Name, Text(world, npc, rule, favor.Subject, favor.Amount), "Você", true, !favor.Open ? done ? "done" : "over" : waits ? "promised" : "open",
-            !favor.Open ? done ? "Ajudaram você" : "Já não é preciso" : waits ? "Prometeram ajudar" : "Ninguém prometeu ainda", favor.Open ? Part(world, favor.AtTick, favor.UntilTick) : 0,
+            !favor.Open ? done ? "Ajudaram você" : Late(favor) ? "Ninguém ajudou a tempo" : "Já não é preciso" : waits ? "Prometeram ajudar" : "Ninguém prometeu ainda", favor.Open ? Part(world, favor.AtTick, favor.UntilTick) : 0,
             favor.Open ? Deadline(world, favor.UntilTick) : "", "", people, [], null);
     }
 

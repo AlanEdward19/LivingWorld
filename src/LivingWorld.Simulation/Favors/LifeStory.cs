@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Narrative;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 
 namespace LivingWorld.Simulation.Favors;
 
@@ -52,18 +53,21 @@ public static class LifeStory
     private static List<string> Family(WorldState world, Npc npc)
     {
         var lines = new List<string>();
-        var parents = new[] { npc.MotherId, npc.FatherId }.OfType<NpcId>().Select(world.FindNpc).OfType<Npc>().ToList();
+        var parents = new[] { npc.MotherId, Fatherhood.Lawful(world, npc) }.OfType<NpcId>().Select(world.FindNpc).OfType<Npc>().ToList();
         if (parents.Count == 0) lines.Add(Say("noParents"));
         else
         {
-            var gone = parents.Where(p => !p.IsAlive).ToList();
+            var gone = parents.Where(p => !p.IsAlive && !FavorBook.Unheard(world, p.Id.Value, npc)).ToList();
             string line = Say("parents", ("child", Gendered.Pick("filho", "filha", npc.Sex)), ("names", string.Join(" e ", parents.Select(p => NameOf(world, npc, p)))));
             if (gone.Count == 2) line += " " + Say("parentsDead");
             else if (gone.Count == 1) line += " " + Say("parentDead", ("names", NameOf(world, npc, gone[0])));
             lines.Add(line);
         }
-        if (npc.Spouse is { } s && world.FindNpc(s) is { IsAlive: true } spouse) lines.Add(Say("spouse", ("names", NameOf(world, npc, spouse))));
-        int children = world.AliveNpcIndex.Alive.Count(n => n.MotherId == npc.Id || n.FatherId == npc.Id);
+        long? Unheard(LifeEventKind kind) => world.DeathNews?.Entries.Find(e => e.Waiting.Exists(w => w.Id == npc.Id.Value && w.Kind == kind))?.Dead; // morreu longe, e ele ainda não sabe
+        var wed = npc.Spouse is { } s && world.FindNpc(s) is { IsAlive: true } living ? living : Unheard(LifeEventKind.SpouseDied) is { } far ? world.FindNpc(new NpcId(far)) : null;
+        if (wed is { } spouse) lines.Add(Say("spouse", ("names", NameOf(world, npc, spouse))));
+        int children = world.AliveNpcIndex.Alive.Count(n => n.MotherId == npc.Id || Fatherhood.Lawful(world, n) == npc.Id)
+            + (world.DeathNews?.Entries.Count(e => e.Waiting.Exists(w => w.Id == npc.Id.Value && w.Kind == LifeEventKind.ChildDied)) ?? 0);
         if (children > 0) lines.Add(Say("children", ("count", children == 1 ? "um" : children.ToString(CultureInfo.InvariantCulture)), ("children", children == 1 ? "filho ou filha" : "filhos")));
         return lines;
     }

@@ -21,14 +21,15 @@ falta de alguém querido, pede ao vizinho mais perto), `CanClaim` se dá para me
 
 ## O dia (`FavorSystem`, uma vez por dia na hora `AskHour`)
 1. **Confere** os pedidos de pé: a necessidade acabou → fim, promessas liberadas; prazo da promessa vencido → quebrada.
-2. **Nasce** o pedido de cada necessidade nova. O mesmo pedido não volta antes de `QuietDays`.
+2. **Nasce** o pedido de cada necessidade nova. O mesmo pedido não volta antes de `RetryDays`.
 3. **Pede** a uma pessoa por dia, até `MaxAsked`: crescida, de outra casa, na mesma cidade, perto, a mais querida primeiro.
 
 O morador decide por altruísmo, afeto, gratidão, fama de quem pede e recompensa. Pode prometer, pedir mais, recusar ou dar uma desculpa
-falsa. Quem prometeu cumpre conforme é responsável e tem com quê: guarda comida e moeda para os seus antes de dar.
+falsa. Quem prometeu cumpre conforme é responsável, está perto e tem com quê: guarda comida e moeda para os seus antes de dar.
 
 ## No que dá
 - **Cumprir**: o fato de sempre (`AidGiven`) traz a lembrança dos dois, a gratidão e a boa fama; a recompensa sai da carteira de quem pediu.
+- **Dar só uma parte**, por não ter mais, também cumpre; o resto se pede a outra pessoa. Quem cuida de um doente se expõe à doença.
 - **Falhar ou ser pego mentindo**: traição no laço, mágoa `promessa` e má fama (`BrokenGrudge`, `BrokenInfamy`). O que a mentira rendeu volta.
 - **Avisar que não vai fazer**: não é traição; a pessoa procura outra.
 
@@ -36,7 +37,8 @@ falsa. Quem prometeu cumpre conforme é responsável e tem com quê: guarda comi
 - `GET /players/{id}/goals` traz `favors`: `cards[]` (o que lhe pediram e o que ele pediu), `needs[]` (o que lhe falta) e `hint`. Só o que o
   personagem sabe: a desculpa e a mentira dos outros aparecem como eles as contaram.
 - Responder: `interact` com `kind: favor`, o número do pedido e `accept`, `haggle`, `refuse`, `excuse`, `quit` ou `claim`.
-- Cumprir e pedir é em pessoa: a oferta `life` da pessoa ao lado ganha `favor:<número>` e `ask-favor:<tipo>`.
+- Cumprir e pedir é em pessoa: a oferta `life` da pessoa ao lado ganha `favor:<número>` e `ask-favor:<tipo>`
+  (`ask-favor:pay-<tipo>` oferece moedas: sem isso, ele não paga nada).
 - A promessa vira a meta `favor.<número>`: o passo leva à pessoa se ela está à vista, senão à casa dela. Dá para fixar na tela.
 
 ## Minha história (`LifeStory`, palavras em `life-story.json`)

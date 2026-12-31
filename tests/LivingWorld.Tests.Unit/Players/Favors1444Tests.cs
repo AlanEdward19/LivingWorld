@@ -178,15 +178,141 @@ public class Favors1444Tests
         Assert.DoesNotContain(FavorNeeds.All(w, Rules, friend), n => n.Kind == FavorKinds.Revenge);
         Violence.AddGrudge(w, friend.Id.Value, target.Id.Value, "vinganca", 90, arm.Ctx.CurrentTick);
         var favor = Asked(arm, friend, FavorKinds.Revenge);
-        FavorBook.Struck(w, arm.Ctx, me.Id.Value, target.Id.Value);
+        Strike(arm, me, target);
         Assert.True(favor.Open); // sem promessa, o golpe é só um golpe
         Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
-        FavorBook.Struck(w, arm.Ctx, me.Id.Value, target.Id.Value);
+        Strike(arm, me, target);
         Assert.Equal(OathState.Kept, favor.Of(me.Id.Value)!.State);
     }
 
+    /// <summary>O golpe da luta de sempre: é ela que avisa o livro dos pedidos.</summary>
+    private static void Strike(Arm arm, Npc who, Npc whom) => Violence.Wound(arm.World, arm.Ctx, who, whom, "vinganca", 1, false, arm.Ctx.OneShot("favor-test"), false);
+
+    private static Npc Stranger(WorldState w, params Npc[] not) => w.Npcs.First(n => n.IsAlive && n.City == not[0].City && not.All(x => x.Id != n.Id && x.Household != n.Household) && FavorNeeds.Grown(w, n));
+
+    /// <summary>Uma morte que <paramref name="knower"/> já sabe e <paramref name="waiting"/> ainda não.</summary>
+    private static Npc Unheard(WorldState w, Npc knower, LifeEventKind kind, params Npc[] waiting)
+    {
+        var dead = Stranger(w, [knower, .. waiting]);
+        w.DeathNewsBook().Entries.Add(new Simulation.Cognition.UnheardDeath { Dead = dead.Id.Value, Tick = w.CurrentDate.TotalHours, Found = true, Knowers = [knower.Id.Value],
+            Waiting = [.. waiting.Select(n => new Simulation.Cognition.DeathMourner { Id = n.Id.Value, Kind = kind, Scale = 1 })] });
+        return dead;
+    }
+
     [Fact]
-    public void Company_eases_the_grief_and_the_news_reaches_who_was_waiting()
+    public void The_news_is_carried_once_paid_once_and_never_asked_of_who_is_waiting_for_it()
+    {
+        var (arm, me, friend, _) = Pair();
+        var w = arm.World;
+        var waiter = Stranger(w, me, friend);
+        Unheard(w, friend, LifeEventKind.FriendDied, waiter);
+        friend.CreditWallet(new Money(1000));
+        var favor = Asked(arm, friend, FavorKinds.News);
+        long reward = favor.Of(me.Id.Value)!.Reward, wallet = me.Wallet.Amount;
+        Assert.True(reward > 0);
+        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
+        Assert.True(Say(arm, me, favor.Id, FavorBook.Claim).IsSuccess); // mente, recebe...
+        Simulation.Cognition.DeathNews.HeardOf(w, arm.Ctx, favor.Subject, waiter, me.Id.Value); // ...e depois conta de verdade
+        Assert.Equal(OathState.Kept, favor.Of(me.Id.Value)!.State);
+        Assert.Equal(wallet + reward, me.Wallet.Amount);
+
+        var (other, mine, asker, _) = Pair();
+        Unheard(other.World, asker, LifeEventKind.SiblingDied, Stranger(other.World, mine, asker), mine);
+        FavorBook.Daily(other.World, other.Ctx);
+        Assert.All(other.World.Favors!.Entries, f => Assert.Null(f.Of(mine.Id.Value)));
+    }
+
+    [Fact]
+    public void Giving_all_one_has_keeps_the_promise_and_the_coins_close_the_need_at_once()
+    {
+        var (arm, me, friend, theirs) = Pair();
+        var w = arm.World;
+        Starve(w, theirs);
+        var favor = Asked(arm, friend, FavorKinds.Food);
+        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
+        Fill(w, w.FindHousehold(me.Household!.Value)!, 1);
+        Assert.True(LifeRequests.Do(w, arm.Ctx, me, friend.Id.Value, $"favor:{favor.Id}").IsSuccess);
+        Assert.Equal((true, OathState.Kept), (favor.Open, favor.Of(me.Id.Value)!.State)); // deu o que tinha; falta o resto, com outra pessoa
+        Assert.False(LifeRequests.Do(w, arm.Ctx, me, friend.Id.Value, $"favor:{favor.Id}").IsSuccess);
+
+        (arm, me, friend, theirs) = Pair();
+        w = arm.World;
+        Starve(w, theirs);
+        Fill(w, theirs, 1);
+        favor = Asked(arm, friend, FavorKinds.Food);
+        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
+        Fill(w, w.FindHousehold(me.Household!.Value)!, 0);
+        me.CreditWallet(new Money(100_000));
+        long wallet = me.Wallet.Amount, missing = favor.Amount;
+        Assert.True(LifeRequests.Do(w, arm.Ctx, me, friend.Id.Value, $"favor:{favor.Id}").IsSuccess);
+        Assert.False(favor.Open);
+        Assert.Equal(missing * FavorNeeds.UnitPrice(w), wallet - me.Wallet.Amount);
+    }
+
+    [Fact]
+    public void A_false_excuse_can_come_out_after_the_answer_and_a_true_one_never_does()
+    {
+        foreach (bool could in new[] { true, false })
+        {
+            bool caught = false;
+            for (int day = 0; day < 12 && !caught; day++) // cada volta é outro dia: outro sorteio
+            {
+                var (arm, me, friend, theirs) = Pair();
+                Starve(arm.World, theirs);
+                var favor = Asked(arm, friend, FavorKinds.Food);
+                favor.Id = 1000 + day;
+                Assert.True(Say(arm, me, favor.Id, FavorBook.Excuse).IsSuccess);
+                favor.Of(me.Id.Value)!.AtTick -= 100; // demorou a responder: a janela conta da resposta
+                if (!could) { Fill(arm.World, arm.World.FindHousehold(me.Household!.Value)!, 0); me.TryDebitWallet(me.Wallet); }
+                FavorBook.Daily(arm.World, arm.Ctx);
+                caught = favor.Of(me.Id.Value)!.State == OathState.Caught;
+            }
+            Assert.Equal(could, caught);
+        }
+    }
+
+    [Fact]
+    public void The_player_pays_only_if_he_offers_and_can_ask_again_after_a_few_days()
+    {
+        var (arm, me, friend, _) = Pair();
+        var w = arm.World;
+        me.CreditWallet(new Money(1000));
+        w.AddInfection(new Domain.Health.Infection(me.Id, 1, arm.Ctx.CurrentTick) { Symptomatic = true, Bedridden = true });
+        var uses = LifeRequests.WithPerson(w, me, friend).Select(u => u.Id).ToList();
+        Assert.Contains("ask-favor:sick", uses);
+        Assert.Contains("ask-favor:pay-sick", uses);
+        LifeRequests.Do(w, arm.Ctx, me, friend.Id.Value, "ask-favor:sick");
+        var favor = Assert.Single(w.Favors!.Entries, f => f.From == me.Id.Value);
+        Assert.Equal(0, favor.Of(friend.Id.Value)!.Reward);
+        Assert.DoesNotContain(FavorsView.For(w, me).Needs, n => n.Kind == FavorKinds.Sick);
+
+        favor.EndTick = favor.UntilTick = arm.Ctx.CurrentTick; // ninguém veio
+        Assert.DoesNotContain(LifeRequests.WithPerson(w, me, friend), u => u.Id.StartsWith("ask-favor:sick", StringComparison.Ordinal)); // não oferece o que recusaria
+        var view = FavorsView.For(w, me);
+        Assert.Contains(view.Needs, n => n.Kind == FavorKinds.Sick); // a falta continua à vista
+        Assert.Contains("há pouco", view.Hint, StringComparison.Ordinal);
+        Assert.Equal("Ninguém ajudou a tempo", Assert.Single(view.Cards, c => c.Mine).Status);
+        favor.EndTick -= Rules.RetryDays * w.Calendar.HoursPerDay;
+        Assert.Contains(LifeRequests.WithPerson(w, me, friend), u => u.Id == "ask-favor:pay-sick");
+    }
+
+    [Fact]
+    public void My_story_does_not_tell_what_the_character_has_not_heard()
+    {
+        var (arm, me, friend, _) = Pair();
+        var w = arm.World;
+        string before = Lines();
+        var dead = Unheard(w, friend, LifeEventKind.ChildDied, me);
+        dead.Die(w.CurrentDate);
+        Assert.NotEqual(before, Lines()); // o filho que morreu longe ainda conta como vivo
+        w.DeathNews!.Entries.Clear();
+        Assert.Equal(before, Lines());
+
+        string Lines() => string.Join("|", LifeStory.Of(w, me).First(c => c.Id == "family").Lines);
+    }
+
+    [Fact]
+    public void Company_eases_the_grief()
     {
         var (arm, me, friend, _) = Pair();
         var w = arm.World;
@@ -260,14 +386,14 @@ public class Favors1444Tests
         var (arm, me, friend, _) = Pair();
         var w = arm.World;
         long now = arm.Ctx.CurrentTick;
-        var brute = w.Npcs.First(n => n.IsAlive && n.Household != me.Household && n.Household != friend.Household && FavorNeeds.Grown(w, n));
+        var brute = w.FindNpc(new NpcId(0))!; // o número 0 é uma pessoa como as outras
         for (int i = 0; i < 3; i++) Simulation.Cognition.PsycheMechanic.Experience(w, friend, LifeEventKind.Violence, brute.Id.Value, now, 1);
         double fear = Simulation.Cognition.PsycheMechanic.EmotionOf(w, friend, Emotion.Fear, now);
         var favor = Asked(arm, friend, FavorKinds.Fear);
         Assert.Equal(brute.Id.Value, favor.Subject);
         Assert.False(FavorBook.CanAsk(w, favor, friend, brute));
-        Assert.True(Say(arm, me, favor.Id, FavorBook.Accept).IsSuccess);
-        Assert.True(LifeRequests.Do(w, arm.Ctx, me, friend.Id.Value, $"favor:{favor.Id}").IsSuccess);
+        Assert.Null(favor.Of(me.Id.Value)); // aqui foi quem o jogador conduz que bateu
+        FavorDeeds.Do(w, arm.Ctx, Rules, favor, Stranger(w, me, friend), friend, Rules.Find(FavorKinds.Fear)!, 1);
         Assert.True(Simulation.Cognition.PsycheMechanic.EmotionOf(w, friend, Emotion.Fear, now) < fear);
     }
 

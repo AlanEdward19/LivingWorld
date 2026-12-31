@@ -55,7 +55,12 @@ internal static class LifeRequests
             foreach (var power in PowerLessons.Teachable(world, npc, other)) Add($"{PowerLessons.Teach}:{power.Id}", $"Oferecer-se para ensinar: {PowerLessons.NameOf(power)}");
         }
         foreach (var (favor, rule) in FavorBook.Here(world, npc, other)) Add(string.Create(CultureInfo.InvariantCulture, $"{FavorBook.Kind}:{favor.Id}"), $"{rule.Act} (o que você prometeu)"); // #1444
-        foreach (var need in FavorBook.CouldAsk(world, npc, other)) Add($"{FavorBook.AskFor}:{need.Kind}", $"Pedir ajuda: {FavorBook.Rules.Find(need.Kind)!.Name.ToLowerInvariant()}");
+        foreach (var need in FavorBook.CouldAsk(world, npc, other))
+        {
+            string what = FavorBook.Rules.Find(need.Kind)!.Name.ToLowerInvariant();
+            Add($"{FavorBook.AskFor}:{need.Kind}", $"Pedir ajuda: {what}");
+            if (FavorBook.Offered(FavorBook.Rules, need.Kind, npc) is > 0 and var coins) Add($"{FavorBook.AskFor}:{FavorBook.Paying}{need.Kind}", $"Pedir ajuda: {what}, por {coins} moedas");
+        }
         return uses;
     }
 
