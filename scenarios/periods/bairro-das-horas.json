@@ -1,5 +1,6 @@
 {
   "Packs": ["doze-vidas"],
+  "Emergencies": {"Enabled": true, "HoldupPerYear": 240, "RobberyPerYear": 80, "LedgePerYear": 12},
   "Fire": {
     "Causes": [
       {"Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80},
@@ -21,7 +22,7 @@
     "Wardrobe": "modern",
     "Name": "Bairro das Horas",
     "Era": "Bairro de cidade, hoje",
-    "Description": "O avô de Nuno deixou um relógio que ninguém conseguiu consertar. Agora ele acordou, com doze corpos dentro. O vigia do museu procura a peça que sumiu, e gente com pele de vidro ronda a rua. Três minutos por corpo: escolha bem.",
+    "Description": "O avô de Nuno deixou um relógio que ninguém conseguiu consertar. Agora ele acordou, com dez corpos dentro. O vigia do museu procura a peça que sumiu, e gente com pele de vidro ronda a rua. Três minutos por corpo: escolha bem.",
     "Technology": "Casas de hoje, um museu de relógios e uma peça que não é daqui."
   },
   "Descriptors": {

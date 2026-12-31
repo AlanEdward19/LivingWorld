@@ -200,6 +200,12 @@ func _rebuild() -> void:
 			power.erase("Manifestations")
 		else:
 			power["Manifestations"] = marks)
+	_text("Fraco perto de", ", ".join(PackedStringArray(power.get("IntrinsicVulnerabilities", []))), "caco-do-poente, prata (o que um pacote do mundo emana)", func(text: String): # #1369
+		var weak: Array = Array(text.split(",", false)).map(func(m): return String(m).strip_edges()).filter(func(m): return m != "")
+		if weak.is_empty():
+			power.erase("IntrinsicVulnerabilities")
+		else:
+			power["IntrinsicVulnerabilities"] = weak)
 	_genetics(power)
 
 

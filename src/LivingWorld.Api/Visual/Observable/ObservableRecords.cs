@@ -42,7 +42,15 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     NoticeVisual? Notice = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    long? HeldBy = null);
+    long? HeldBy = null, PersonaVisual? Persona = null);
+
+/// <summary>#1369: está mascarado: o nome por que o chamam e, na máscara de pano, de que lado diz estar (<c>vigilant</c>, <c>outlaw</c>); nulo quando a máscara é uma forma de poder.</summary>
+public sealed record PersonaVisual(string Name, string? Side)
+{
+    public static PersonaVisual? Of(LivingWorld.Simulation.Core.WorldState world, LivingWorld.Domain.Population.Npc npc) =>
+        LivingWorld.Simulation.Players.DoubleLife.Masked(world, npc) && LivingWorld.Simulation.Players.DoubleLife.NameOf(world, npc) is { } name
+            ? new PersonaVisual(name, world.DoubleLifeOf(npc.Id.Value) is { Masked: true } life ? life.Side : null) : null;
+}
 
 /// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
 /// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>
@@ -58,8 +66,10 @@ public sealed record IllnessVisual(int DiseaseId, bool Symptomatic, bool Bedridd
 /// <summary>As seis emoções do <c>PsycheState</c> já decaídas para o tick, em décimos (0..1).</summary>
 public sealed record EmotionsVisual(double Grief, double Fear, double Anger, double Joy, double Shame, double Loneliness);
 
-/// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
-public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
+/// <summary>Carga pessoal (AD-147): recurso e unidades. #1273: <c>InHands</c> é verdadeiro no que vai nas mãos (a madeira da obra, o insumo do
+/// frete), como na ficha (<c>NpcPackView</c>); ausente no que vai no recipiente.</summary>
+public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? InHands = null);
 
 /// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
 /// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>
@@ -109,6 +119,10 @@ public sealed record BuildingStateVisual(
     /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+
+    /// <summary>#1365: o telhado e as janelas que o morador mudou; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingLookVisual? Look { get; init; }
 }
 
 /// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
@@ -212,7 +226,7 @@ public sealed record WeatherVisual(
     bool HeatWave, bool ColdWave, double WindMs, double TemperatureNowC, double FeelsLikeC, double MinC, double MaxC,
     double DaylightHours, double SunriseHour, double SunsetHour, string Ground, int SnowCm, int GroundWetPm, int OutdoorLostDays,
     int? WindFromDeg = null, FoliageVisual? Foliage = null,
-    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null)
+    IReadOnlyList<double>? HourlyC = null, IReadOnlyList<double>? HourlyFeelsLikeC = null, int CloudPm = 0) // #1250: quanto do céu está coberto (0 a 1000)
 {
     /// <summary>AD-189: o mesmo tempo, sem a hora (a temperatura e a sensação de agora saem de <see cref="HourlyC"/>): o delta só
     /// reenvia o clima quando isto muda.</summary>

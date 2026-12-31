@@ -18,6 +18,10 @@ public sealed record CarVisual(long Id, CellCoord Location, int HeadX, int HeadY
 {
     public IReadOnlyList<double> SizeM { get; init; } = ValueList<double>.Empty;
     public IReadOnlyDictionary<string, string>? Style { get; init; }
+
+    /// <summary>#1369: quem o tem erguido nas mãos: enquanto dura, o cliente o desenha com essa pessoa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HeldBy { get; init; }
 }
 
 public static class CarProjector
@@ -34,6 +38,6 @@ public static class CarProjector
             c.Trip is { } t ? new CarTripVisual(t.Lost ? NoDriver : t.Driver, t.Fetch ? t.OutMs - (t.Route.Count - 1) * t.CellMs : t.OutMs, // quem vai buscá-lo só o traz: a ida já passou
                  t.HomeMs, t.CellMs, t.Off)
             { Route = ValueList<CellCoord>.Of(t.Route) } : null)
-        { SizeM = size, Style = look.Style }).ToList();
+        { SizeM = size, Style = look.Style, HeldBy = world.FindBuilding(new BuildingId(c.Home))?.Edit?.Car?.By }).ToList();
     }
 }

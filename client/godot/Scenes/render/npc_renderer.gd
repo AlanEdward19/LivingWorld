@@ -7,8 +7,10 @@ extends Node3D
 ## Rota (AD-181): quem viaja anda célula a célula pela `npc.route`, chegando no `routeArrivalTick` pelo relógio do mundo
 ## (`clock`); enquanto anda, sai do espalhamento da célula de partida e entra no da chegada quando o motor o move.
 
+const PersonaMask := preload("res://Scenes/persona_mask.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const LyingPeople := preload("res://Scenes/render/lying_people.gd")
+const HouseRoom := preload("res://Scenes/render/house_room.gd")
 const NpcFigure := preload("res://Scenes/npc_figure.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const SpeedNotice := preload("res://Scenes/speed/speed_notice.gd")
@@ -34,6 +36,7 @@ const STEP_SECONDS := 1.0 ## duração visual de um passo; o servidor decide a p
 const WALK_MPS := 1.4 ## #597: o passo de referência do motor (`WorldScale.ReferenceWalkMps`) para quem muda de célula sem rota conhecida
 const LINK_SECONDS := 0.25
 const WORK := 2
+const SLEEP := 1
 const SOCIALIZE := 3
 ## #640 (AD-411): a linha de conversa só liga quem está ao alcance da voz de conversa (3 m). O motor diz "conversando com fulano" também
 ## de quem ainda vai até ele (ou com o cônjuge do outro lado da vila): a linha entre os dois virava um feixe de centenas de metros
@@ -822,9 +825,10 @@ func _leave(id: int, cell: Vector2i) -> void:
 	var members: Array = cell_members.get(cell, [])
 	members.erase(id)
 	var leaving = nodes.get(id)
-	if leaving != null and leaving.has_meta("in_cave"):
-		leaving.remove_meta("in_cave")
-		leaving.rest_yaw = NAN
+	for place: String in ["in_cave", "house_bed"]:
+		if leaving != null and leaving.has_meta(place):
+			leaving.remove_meta(place)
+			leaving.rest_yaw = NAN
 	if members.is_empty():
 		cell_members.erase(cell)
 	else:
@@ -856,6 +860,14 @@ func _respread(cell: Vector2i) -> void:
 	var sink := CavePlaces.sink(cell) # #308: o lugar de gruta fica no piso dela
 	var stall: Variant = stall_offsets(cell, members) if bank == null else null
 	var offsets: Dictionary = stall if stall != null else spread_offsets(members) if bank == null else bank_offsets(members, bank)
+	var homes := offsets # #673: quem golpeia parte da vaga de sempre: `_work_spot` já o põe onde a ferramenta e o corpo cabem entre as paredes
+	if room.walls.has(cell):
+		offsets = _indoors(cell, offsets)
+	else: # a casa saiu com alguém dormindo nela
+		for id in offsets:
+			if nodes.has(id) and nodes[id].has_meta("house_bed"):
+				nodes[id].remove_meta("house_bed")
+				nodes[id].rest_yaw = NAN
 	for id in offsets:
 		var actor = nodes.get(id)
 		if actor != null and sink != 0.0 and not actor.driven:
@@ -867,8 +879,43 @@ func _respread(cell: Vector2i) -> void:
 			if stall == null: # #788: a fila da barraca já fica fora da mesa; recuar para o centro juntaria os dois da frente
 				spot = clear_of_posts(spot, posts, Grid.to_world(actor.cell))
 			if actor.action == WORK:
+				var inside := spot
+				var home: Vector3 = Grid.to_world(cell) + homes[id]
+				if homes != offsets and actor._tool_kind != "" and room.walls.get(Grid.to_cell(home), -1) == room.walls[cell]:
+					spot = clear_of_posts(home, posts, Grid.to_world(cell))
 				spot = _work_spot(actor, spot, offsets)
+				if actor.work_arc == SwingRoom.HANDS:
+					spot = inside
 			actor.set_spread(spot - Grid.to_world(actor.cell), pace_seconds(id, actor.position, spot, NpcActor.SPREAD_S))
+			if _newborn.has(id): # #1111: ninguém ainda o viu: já aparece na vaga, sem sair do centro com os outros
+				actor.settle_on_hill()
+
+
+## #1103: dentro de um prédio o corpo inteiro fica do lado de dentro da parede (`HouseRoom`), e quem dorme deita ao longo da casa.
+func _indoors(cell: Vector2i, offsets: Dictionary) -> Dictionary:
+	var lying := {}
+	var yaw := HouseRoom.lie_yaw(room.walls, cell)
+	for id in offsets:
+		var actor = nodes.get(id)
+		if actor == null or actor.driven:
+			continue
+		if actor.action == SLEEP:
+			lying[id] = true
+			actor.rest_yaw = yaw
+			actor.set_meta("house_bed", true)
+		elif actor.has_meta("house_bed"):
+			actor.remove_meta("house_bed")
+			actor.rest_yaw = NAN
+	var out := HouseRoom.fit(offsets, room.walls, cell, lying, yaw, Grid.CELL)
+	for id in offsets:
+		if nodes.has(id) and nodes[id].driven: # o corpo do jogador está onde o motor o pôs
+			out[id] = offsets[id]
+	return out
+
+
+## O rumo de quem dorme em casa, de volta depois que outra pose (passar mal, o jogador que soltou o corpo) o apagou; NAN para os outros.
+func home_yaw(actor) -> float:
+	return HouseRoom.lie_yaw(room.walls, actor.cell) if actor.action == SLEEP and room.walls.has(actor.cell) else NAN
 
 
 var _kept_heights := {} ## #308: id -> alturas acima do chão de antes de o relevo mudar
@@ -906,7 +953,7 @@ func use_edges(ground) -> void:
 
 func _refit_workers(cells: Array) -> void:
 	for cell in cells:
-		if cell_members.get(cell, []).any(func(id) -> bool: return nodes.has(id) and nodes[id].action == WORK):
+		if room.walls.has(cell) or cell_members.get(cell, []).any(func(id) -> bool: return nodes.has(id) and (nodes[id].action == WORK or nodes[id].has_meta("house_bed"))):
 			_respread(cell)
 
 
@@ -1029,6 +1076,8 @@ func sync(center: Vector3 = Vector3.INF) -> void:
 			continue
 		if actor.cell != info.cell or actor.action != info.action or actor.walk != null or not info.get("route", []).is_empty():
 			on_changed(id, actor.cell, info.cell, info.action)
+		elif not actor.post_way.is_empty():
+			_renew_post(actor, info)
 		var obs_signature := _seen_signature(info)
 		if int(actor.get_meta("obs_signature", 0)) != obs_signature:
 			actor.set_meta("obs_signature", obs_signature)
@@ -1134,9 +1183,8 @@ func spawn(info: Dictionary) -> void:
 	nodes[info.id] = actor
 	if not _apply_route(actor, info):
 		actor.post_way = info.get("post_route", []) # #653: quem abre o mundo já no posto aparece nele e sai por este caminho
+		_newborn[int(info.id)] = true
 		_join(int(info.id), info.cell)
-		if actor.has_meta("in_cave"): # #308: aparece já no piso da gruta, sem descer pela pedra
-			actor.settle_on_hill()
 	else: # entrou no escopo no meio da viagem: já no ponto da rota pelo tempo decorrido, sem passar pela célula de partida
 		actor.walk.step(clock.tick)
 		actor.position = actor.walk.position
@@ -1184,6 +1232,7 @@ func apply_observable(id: int) -> void:
 			_apply_held(actor, int(held.design_id))
 	_aim(actor, npc)
 	_apply_body(actor, obs.get("body"))
+	PersonaMask.tell(actor, obs.get("persona", {})) # #1369
 	tell_thrown(id, actor, obs.get("thrown", {}))
 	if arms_told.is_valid() and (int(obs.get("held_by", -1)) >= 0 or actor.seated):
 		arms_told.call(id, int(obs.get("held_by", -1)))
@@ -1252,7 +1301,7 @@ func _apply_body(actor, body: Variant) -> void:
 	actor.carrier = nodes.get(int(body.with)) if (pose == "carried" or pose == "riding") and body.get("with") != null else null
 	actor.on_back = pose == "riding"
 	if pose == "":
-		actor.rest_yaw = NAN
+		actor.rest_yaw = home_yaw(actor)
 		actor.set_thought("", actor.mood_text, actor.mood_color)
 		return
 	var other = nodes.get(int(body.with)) if body.get("with") != null else null
@@ -1362,6 +1411,7 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 	if actor == null:
 		_be_born(id)
 		return
+	var turns_in: bool = action != actor.action and (action == SLEEP or actor.action == SLEEP) # #1103: deitou ou levantou
 	if action != actor.action:
 		actor.set_action(action, labels)
 		_aim(actor, store.npcs[id])
@@ -1374,6 +1424,9 @@ func on_changed(id: int, from_cell: Vector2i, to_cell: Vector2i, action: int) ->
 		actor.cell = to_cell
 		return
 	if was == null and to_cell == old_cell:
+		_renew_post(actor, store.npcs[id])
+		if turns_in and room.walls.has(to_cell):
+			_respread(to_cell)
 		return
 	if member and old_cell != to_cell:
 		_leave(id, old_cell)
@@ -1437,6 +1490,13 @@ func _clear(from: Vector3, to: Vector3) -> bool:
 		if room.walls.has(Grid.to_cell(from.lerp(to, float(i) / steps))):
 			return false
 	return true
+
+
+## #1039: parado no posto, e as ruas ou os prédios mudaram: a volta é pelo caminho que o motor diz agora.
+func _renew_post(actor, info: Dictionary) -> void:
+	var post: Array = info.get("post_route", [])
+	if not post.is_empty() and post[post.size() - 1] == actor.cell:
+		actor.post_way = post
 
 
 const STEP_CELLS := 1.5 ## #653: até aqui vai-se num passo; mais longe, por um caminho
@@ -1546,6 +1606,7 @@ func _be_born(id: int) -> void:
 
 
 var _born_frame := -1
+var _newborn: Dictionary = {} ## #1111: quem nasceu desde o último quadro desenhado e está parado numa célula
 var _born_usec := 0
 
 
@@ -1882,7 +1943,9 @@ var _eye := Vector3.INF
 
 func advance(delta: float, view_center: Vector3, view_radius: float, far_zoom: bool, bubble_zoom: bool) -> void:
 	_frame += 1
+	_newborn.clear()
 	spawn_step()
+	_newborn.clear() # estes são desenhados já neste quadro
 	_reap()
 	refit_near_posts()
 	# #564 (AD-394): o LOD da pose é pelo tamanho na tela (PoseLod). Na isométrica a figura de longe segue o zoom (AD-189); na vista de

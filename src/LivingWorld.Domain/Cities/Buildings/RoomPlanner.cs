@@ -4,7 +4,8 @@ using LivingWorld.Domain.Geography;
 namespace LivingWorld.Domain.Cities.Buildings;
 
 /// <summary>Um cômodo: o tipo do catálogo (nulo = andar sem divisão) e as células de piso dele (coordenadas locais da planta).</summary>
-public sealed record Room(string? Kind, IReadOnlyList<CellCoord> Cells);
+public sealed record Room(string? Kind, IReadOnlyList<CellCoord> Cells,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] RoomFloor? Floor = null);
 
 /// <summary>Os cômodos de um andar, as paredes de dentro (nas arestas entre cômodos) e as portas de dentro (aberturas nessas arestas).</summary>
 public sealed record FloorRooms(IReadOnlyList<Room> Rooms, IReadOnlyList<WallSegment> Walls, IReadOnlyList<WallSegment> Doors)

@@ -32,7 +32,7 @@ public sealed record ScenarioWorldRules(
     IReadOnlyList<BiomeSeasonTemperatureRules> BiomeSeasonTemperature, CombatRules Combat,
     AgricultureRules Agriculture, NaturalWaterRules NaturalWater,
     InventionRules? Invention, BrainRules? Brain, PlayerRules? Player, CosmosRules? Cosmos, PresenceRules? Presence,
-    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire)
+    DearthRules? Dearth, CultureRules? Culture, OrganizationRules? Organization, LivingWorld.Domain.Fire.FireRules? Fire, LivingWorld.Domain.Emergencies.EmergencyRules? Emergencies)
 {
     private static readonly string[] Switches = ["CropYear", "NaturalWater", "Invention", "Brain"];
 
@@ -91,6 +91,9 @@ public sealed record ScenarioWorldRules(
         var towns = LivingWorld.Simulation.History.Towns.TownHistoryScenarioBlock.Read(json); // #827
         if (!towns.IsSuccess) return Result<ScenarioWorldRules>.Fail(towns.Error!);
 
+        var emergencies = WorldRulesScenarioLoader.LoadEmergencies(json); // #1369
+        if (!emergencies.IsSuccess) return Result<ScenarioWorldRules>.Fail(emergencies.Error!);
+
         var fire = WorldRulesScenarioLoader.LoadFire(json); // #210: ausente = o mundo não pega fogo
         if (!fire.IsSuccess) return Result<ScenarioWorldRules>.Fail(fire.Error!);
 
@@ -121,7 +124,8 @@ public sealed record ScenarioWorldRules(
             rules.Over(nameof(WorldState.DearthRules), dearth.Value),
             rules.Over(nameof(WorldState.CultureRules), cultures.Value!.Rules, offBy: Given(root, "CultureValues")),
             rules.Over(nameof(WorldState.OrganizationRules), organizations.Value!.Rules, offBy: Given(root, "Organizations")),
-            rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null);
+            rules.Over(nameof(WorldState.FireRules), fire.Value, offBy: Given(root, "Fire")) is { Enabled: true } burning ? burning : null,
+            rules.Over(nameof(WorldState.EmergencyRules), emergencies.Value, offBy: Given(root, "Emergencies")));
         if (rules.Error is null && world.Culture is { } culture && CultureModel.Create(culture) is { IsSuccess: false } wrongCulture)
             return Result<ScenarioWorldRules>.Fail($"{ScenarioRules.BlockId}.Culture.{wrongCulture.Error}");
         if (rules.Error is null && world.History.Towns?.Events.FirstOrDefault(e => !SocietyMilestones.Names.Contains(e.Milestone)) is { } unknown) // #827
@@ -143,6 +147,7 @@ public sealed record ScenarioWorldRules(
     private static string? WrongPlayers(PlayerRules? players, PopulationCatalog people, GeographyCatalog ground)
     {
         if (players is null) return null;
+        if (players.Campaign?.Validate() is { } wrongCampaign) return wrongCampaign; // #1435
         if (players.Possession is not { } possession) return "Players.Possession: não pode ser nulo; tire o campo para o padrão";
         if (possession.Belief is not null) // #208: a crença saiu daqui para a cultura; o número antigo não some calado
             return $"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {CultureTargets.PossessionBelief})";
@@ -155,6 +160,7 @@ public sealed record ScenarioWorldRules(
         if (players.Time.EarlyNeedDeficit is { } early && (early < 1 || early > players.Time.CriticalNeedDeficit)) // #1187
             return $"Players.Time.EarlyNeedDeficit: deve ficar entre 1 e {players.Time.CriticalNeedDeficit} (CriticalNeedDeficit)";
         if (players.Time.EarlyColdNightC is { } chill && !(chill >= 0 && chill <= 30)) return "Players.Time.EarlyColdNightC: deve ficar entre 0 e 30 °C"; // #1187
+        if (players.Time.LongPaces is { } paces && LongPace.Read(paces, ScenarioRunner.DefaultCalendar) is { IsSuccess: false } wrong) return $"Players.Time.{wrong.Error}"; // #1466
         if (players.Offers?.Problem() is { } unfair) return $"Players.Offers.{unfair}"; // #955
         return players.Impact?.Validate() // #1191
             ?? players.Fast?.Validate(players.Impact is not null) // #1163

@@ -187,14 +187,32 @@ func cancel(id: String, player_id: String) -> void:
 	await api.transport.request("DELETE", "/multiverse/jobs/%s?playerId=%s" % [id, player_id.uri_encode()], null, api._player_headers() if player_id != "" else {})
 
 
+## #1463: sem frase do servidor, o que houve e o que fazer. O número fica no diário do jogo, para quem o conserta.
+const SILENT := "O mundo não respondeu. Espere um instante e tente de novo."
+const GARBLED := "O jogo não entendeu a resposta do mundo, e nada mudou: você continua aqui. Feche o jogo, abra de novo e tente outra vez."
+const GONE := "Esse lugar ou esse dia já não existe. Escolha outro."
+const STRANGER := "O mundo não reconheceu você. Volte ao menu, entre de novo neste mundo e tente outra vez."
+const BROKEN := "O mundo tropeçou ao abrir a passagem, e nada mudou: você continua aqui. Espere um instante e tente de novo."
+
+
+static func _without_words(response: Dictionary) -> String:
+	var status := int(response.get("status", 0))
+	push_warning("Passagem recusada sem frase: %d %s" % [status, response.get("errors", [])])
+	if status in [200, 202]:
+		return GARBLED
+	if status in [401, 403]:
+		return STRANGER
+	return GONE if status == 404 else BROKEN
+
+
 ## A recusa do servidor em português, sem o nome do campo na frente.
 static func refusal(response: Dictionary) -> String:
 	if int(response.get("status", 0)) == 0:
-		return "O mundo não respondeu."
+		return SILENT
 	var body: Variant = response.get("body")
 	var error := String(body.get("error", "")) if body is Dictionary else ""
 	if error == "":
-		return "A passagem não se abriu (erro %d)." % int(response.status)
+		return _without_words(response)
 	var cut := error.find(": ")
 	while cut > 0 and not " " in error.substr(0, cut): # o nome do campo (e o do tipo de recusa) é para quem lê o contrato
 		error = error.substr(cut + 2)

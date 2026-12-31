@@ -4,6 +4,7 @@ extends VBoxContainer
 ## vai ao motor (`/players/{id}/character/preview`, com atraso de ~0,4 s ou ao trocar de etapa), que valida e devolve a pessoa; a prévia,
 ## o resumo e o que as barras mostram do que ficou em branco vêm dessa resposta, nunca da escolha local. Criar só vale com a prévia aceita.
 
+const PersonaRow := preload("res://Scenes/persona_row.gd")
 const Preview := preload("res://Scenes/character_preview.gd")
 const NpcActor := preload("res://Scenes/npc_actor.gd")
 const MenuKit := preload("res://Scenes/menu/menu_kit.gd")
@@ -62,6 +63,7 @@ const DEFAULT_HEALTH_MIN := 90
 var seed_number := 1 ## #566: a 1ª pessoa sugerida parte de `startSeed` do motor (o mundo); 1 só se o motor não o diz
 var fields: Dictionary = {} ## chave -> {check, input, label, swatch, known}
 var name_edit: LineEdit
+var persona_row: PersonaRow ## #1369: a vida dupla
 var sex_select: OptionButton
 var profession_select: OptionButton
 var role_select: OptionButton
@@ -330,6 +332,9 @@ func _build_identity(box: VBoxContainer) -> void:
 	_money_range = Label.new()
 	_money_range.modulate = Color(1, 1, 1, 0.7)
 	box.add_child(_money_range)
+	persona_row = PersonaRow.new() # #1369: em qualquer mundo, com ou sem poderes
+	persona_row.changed.connect(_changed)
+	box.add_child(persona_row)
 
 
 func _build_look(box: VBoxContainer) -> void:
@@ -925,6 +930,8 @@ func spec() -> Dictionary:
 	var profession = profession_select.get_item_metadata(max(0, profession_select.selected))
 	if profession != null and int(profession) >= 0:
 		result["professionId"] = int(profession)
+	if not persona_row.value().is_empty():
+		result["persona"] = persona_row.value()
 	if _on("health"):
 		result["health"] = int(_value("health"))
 	if _on("money"):

@@ -63,10 +63,10 @@ esperam em disco e vivem o que faltou quando alguém os visita. O passado gravad
 | `diff`, `preview` | duas linhas no mesmo instante: números, primeiro fato diferente e quem vive só de um lado (`playerId`: marca os conhecidos dele); `/admin/diff` traz também os fatos mais marcantes que só um lado viveu; o que se acha num instante, o custo e o risco de ir |
 
 O viajante chega como um corpo novo, com vínculo para quem ele é lá; em casa consta como sumido e, na volta, retoma
-o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato; o admin manda sem rolar. Ramificar uma
+o próprio corpo. Quem conduz um personagem precisa de um poder ou de um artefato (o que só volta no tempo também leva para casa); o admin manda sem rolar. Ramificar uma
 linha com um visitante dentro faz dele dois, com a mesma casa: o corpo de lá espera o original, e a cópia chega como outro eu.
 O poder vai no ponto em que estava (recarga, energia, forma), e o objeto que o dá vai no corpo; o que as leis de lá não conhecem
-espera em casa. Quem morre longe não volta: o jogador dele fica sabendo, e em casa ele segue sumido. As lembranças e
+espera em casa. Quem morre longe não volta: o jogador dele fica sabendo, e em casa ele segue sumido; numa linha aberta antes dessa morte ele está vivo, e esse pode voltar. As lembranças e
 crenças vão com ele, mas o lugar ou a pessoa que não existe lá não pesa no que ele decide; em casa volta a pesar.
 
 ## Colapso de branch

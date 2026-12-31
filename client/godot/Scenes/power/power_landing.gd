@@ -45,6 +45,9 @@ func mark(cell: Vector2i, height_m: float, ground: Callable, roof := Callable())
 			if not is_nan(y):
 				over = maxf(over, y - at.y - rim.dot(lean))
 		at.y += over
+	elif height_m <= 0.0 and Grid.hilly(): # #1128: no chão da encosta o anel se deita nela
+		var tilt := Grid.tilt_at(at.x, at.z)
+		up = Vector3(-tilt.x, 1.0, -tilt.z).normalized()
 	basis = Basis(Quaternion(Vector3.UP, up)) * Basis.from_scale(FLAT)
 	position = at + up * OVER
 	visible = true

@@ -503,6 +503,7 @@ public static class DailyCar
 
     /// <summary>O carro da casa saiu com alguém: ninguém mais o usa até ele voltar (o texto da recusa), ou nulo.</summary>
     internal static string? Out(WorldState world, Building home) =>
+        CarLift.HolderOf(world, home) is { } strong ? $"{strong.GivenName} está com o carro nas mãos" : // #1369
         home.Edit?.Trip is not { } trip || trip is { Lost: true, Off: false } ? null // sem ninguém na rua: um carro parado longe da vaga
         : (world.FindNpc(new NpcId(trip.Driver))?.GivenName ?? "alguém da casa") is var who && trip.Lost && world.CurrentDate.TotalMilliseconds >= trip.HomeMs ? $"o carro saiu com {who} e não voltou"
         : !InPark(trip, world.CurrentDate.TotalMilliseconds) ? $"o carro saiu com {who}: volta {CareerWork.When(world, trip.HomeMs)}"

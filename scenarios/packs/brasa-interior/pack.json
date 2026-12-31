@@ -7,7 +7,27 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}},
+    "Players": {"Impact": {},
+      "Campaign": {"Bearer": "corpo-de-brasa", "Chapters": [
+        {"Id": "primeira-brasa", "Name": "A primeira brasa", "Text": "Uma pedra da família esquentou na sua mão, e o calor não foi embora. Descubra o que ele faz.", "Goals": [
+          {"Id": "usa", "Text": "Use um poder três vezes", "Counts": "did:UsePower", "Times": 3},
+          {"Id": "treina", "Text": "Treine até 5 pontos de domínio", "Counts": "mastery", "Times": 5}]},
+        {"Id": "alguem-na-vila", "Name": "Alguém na vila", "Text": "O calor não paga as contas nem faz companhia. Há uma vida para tocar.", "Needed": 2, "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work|day", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue|social", "Times": 10},
+          {"Id": "amor", "Text": "Conquiste alguém, ou case", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "brasa-rubra", "Name": "A cor da raiva", "Text": "O corpo pode queimar mais forte. Uns chegam lá com treino, outros com raiva.", "Needed": 1, "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa rubra", "Counts": "form:brasa-rubra"},
+          {"Id": "treina", "Text": "Treine até 15 pontos de domínio", "Counts": "mastery", "Times": 15}]},
+        {"Id": "a-outra-linhagem", "Name": "A outra linhagem", "Text": "Há quem guarde o mesmo fogo, frio como cinza, e não goste de dividi-lo.", "Needed": 1, "Goals": [
+          {"Id": "conhece", "Text": "Descubra quem tem o fogo da cinza: {who}", "Counts": "knows:jato-de-cinza", "Where": "carrier:jato-de-cinza"},
+          {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"}]},
+        {"Id": "violeta", "Name": "O que a perda acende", "Text": "A brasa violeta vem do luto, de muito treino ou de quem já a viveu.", "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa violeta", "Counts": "form:brasa-violeta"}]},
+        {"Id": "branca", "Name": "Brasa branca", "Text": "Anos de treino levam a um lugar que ninguém da família alcançou.", "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa branca", "Counts": "form:brasa-branca"}]}
+      ]
+      }},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -493,5 +513,23 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Brasa Interior", "Inner Ember"],
+      ["Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.", "Whoever carries the ember gathers energy in their own chest, flies, fires heat and changes body through training or when anger goes past the limit. Another lineage, the ash, keeps the same fire and doesn't like to share it."],
+      ["brasa ancestral", "ancestral ember"],
+      ["brasa à flor da pele", "embers under the skin"],
+      ["formas da brasa", "forms of the ember"],
+      ["linhagem da cinza", "ash lineage"],
+      ["cinza que respira", "breathing ash"],
+      ["a vila para e aplaude quem acende a brasa", "the village stops and applauds whoever lights the ember"],
+      ["fecham as portas à linhagem da cinza", "they close their doors to the ash lineage"],
+      ["Brasa acesa", "Lit ember"],
+      ["Brasa rubra", "Red ember"],
+      ["Brasa violeta", "Violet ember"],
+      ["Brasa branca", "White ember"],
+      ["Cinza viva", "Living ash"]
+    ]
   }
 }

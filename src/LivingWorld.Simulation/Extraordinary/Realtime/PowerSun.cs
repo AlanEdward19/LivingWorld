@@ -15,7 +15,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
 /// <summary>#1156: o que o sol rende ao corpo agora (em % do que o dado declara), por que, e o sol guardado no corpo.</summary>
-/// <param name="Why">O que o muda: <c>indoors</c>, <c>night</c>, <c>low</c>, <c>eclipse</c>, <c>rain</c>, <c>snow</c>, <c>storm</c> ou <c>star:&lt;nome da faixa&gt;</c>.</param>
+/// <param name="Why">O que o muda: <c>indoors</c>, <c>night</c>, <c>low</c>, <c>eclipse</c>, <c>rain</c>, <c>snow</c>, <c>storm</c>, <c>cloud</c> ou <c>star:&lt;nome da faixa&gt;</c>.</param>
 public sealed record PowerSunView(double Percent, IReadOnlyList<string> Why,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? Stored = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? StoredMax = null);
@@ -127,6 +127,7 @@ internal static class PowerSun
         { Storm: true } => cover.Storm / 100,
         { Kind: Precipitation.Rain } => cover.Rain / 100,
         { Kind: Precipitation.Snow } => cover.Snow / 100,
+        { } dry when cover.Cloud is { } passes => 1 - (1 - passes / 100) * WeatherNow.CloudPm(world, dry) / 1000.0,
         _ => 1,
     };
 
@@ -242,7 +243,7 @@ internal static class PowerSun
             if (height < 0.5) why.Add("low");
             if (Covered(world, sun, now, world.FineTime) > 0) why.Add("eclipse");
             if (Through(world, sun, npc.CurrentLocation) < 1)
-                why.Add(WeatherNow.RowAt(world, npc.CurrentLocation) is { Storm: true } ? "storm" : WeatherNow.RowAt(world, npc.CurrentLocation)!.Kind == Precipitation.Snow ? "snow" : "rain");
+                why.Add(WeatherNow.RowAt(world, npc.CurrentLocation)! switch { { Storm: true } => "storm", { Kind: Precipitation.Snow } => "snow", { Kind: Precipitation.Rain } => "rain", _ => "cloud" });
         }
         if (BandOf(world, sun) is { Name: { } name }) why.Add($"star:{name}");
         return new PowerSunView(Math.Round(100 * Yield(world, npc, carrier, energy), 1), why,

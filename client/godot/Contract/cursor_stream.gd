@@ -181,7 +181,7 @@ func _scope_query() -> String:
 
 
 static func _query_of(kind: String, id: String) -> String:
-	return "scope=%s&refId=%s&mode=Spectator" % [kind, id.uri_encode()]
+	return "scope=%s&refId=%s&mode=Spectator%s" % [kind, id.uri_encode(), "&map=rows" if kind == "World" else ""] # #1369: o chão em linhas, não célula a célula
 
 
 func _set_state(new_state: String, retry_in: float = 0.0) -> void:
@@ -313,10 +313,13 @@ func _joined_off_frame(work: Callable) -> void:
 ## (com o trabalho preso nela) era solta depois de o Godot desligar a linguagem, e o processo caía ao sair.
 static var _reads: Array[int] = []
 static var _reaping := false
+## #846: quantas tarefas já entraram no recolhedor. `_reads` só diz as que ainda correm: a que acaba depressa sai dela antes de alguém contar.
+static var _tracked := 0
 
 
 static func track(tree: SceneTree, task: int) -> void:
 	_reads.append(task)
+	_tracked += 1
 	if not _reaping:
 		_reaping = true
 		tree.process_frame.connect(_reap)

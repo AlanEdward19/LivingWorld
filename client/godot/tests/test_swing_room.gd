@@ -169,11 +169,9 @@ func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, wor
 				worst.left = tag
 			if actor._last_effective == "work" and (actor._tool.visible or actor.get("work_arc") == 2):
 				var tip := _tip(actor) # o golpe desenhado
-				if not swung.has(id):
-					swung[id] = [tip, 0.0]
-				swung[id][1] = maxf(swung[id][1], tip.distance_to(swung[id][0]))
+				swung.get_or_add(id, []).append(tip)
 	for id in view.npcs.nodes:
-		if not swung.has(id) or swung[id][1] < 0.08 and not Grips.stands(view.npcs.nodes[id]._tool_kind): # a lança e o cajado ficam em pé, apoiados
+		if not swung.has(id) or _span(swung[id]) < 0.1 and not Grips.stands(view.npcs.nodes[id]._tool_kind): # a lança e o cajado ficam em pé, apoiados
 			worst.idle += "%s parado na célula %s" % [trade, view.npcs.nodes[id].cell]
 		var hands := "%s %s" % [trade, view.npcs.nodes[id].cell]
 		if view.npcs.nodes[id].get("work_arc") == 2 and not hands in worst.hands:
@@ -181,6 +179,15 @@ func _sweep(places: Array, trade: String, body: Dictionary, toward: Vector3, wor
 		if view.npcs.nodes[id].get("work_arc") == 1 and not hands in worst.brief:
 			worst.brief.append(hands)
 	view.free()
+
+
+## O golpe inteiro: a maior distância entre dois pontos por onde a ponta passou (#1111: medir do primeiro visto dependia da fase em que a pessoa nasceu).
+static func _span(tips: Array) -> float:
+	var most := 0.0
+	for i in tips.size():
+		for k in range(i + 1, tips.size()):
+			most = maxf(most, tips[i].distance_to(tips[k]))
+	return most
 
 
 static func _none() -> Dictionary:

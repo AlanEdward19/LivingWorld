@@ -30,6 +30,7 @@ public static class NpcDeath
         var body = LivingWorld.Simulation.Players.LyingBodies.Fall(world, npc, killer is { } hand ? world.FindNpc(hand) : null); // #1188
         bool leavesChild = StrandedChildren.Fall(world, ctx, npc); // #201: quem ia no colo fica onde ele caiu, até alguém achar
         if (world.Stranded is not null) StrandedChildren.Forget(world, npc);
+        var pocket = PocketReturn.Empty(world, npc); // #853: antes do espólio, para a casa e os herdeiros receberem
         npc.Die(world.CurrentDate);
         if (body is not null) LivingWorld.Simulation.Players.LyingBodies.Lay(world, ctx, body);
         EstateSystem.Settle(world, ctx, npc);
@@ -37,6 +38,7 @@ public static class NpcDeath
         world.AliveNpcIndex.OnDied(npc);
         string id = npc.Id.Value.ToString();
         long deathEvent = ctx.LogEvent(kind, cause.Length == 0 ? id : id + "|" + cause, sourceSystem: "NpcDeath");
+        PocketReturn.Log(ctx, npc, pocket, deathEvent);
         if (leavesChild) StrandedChildren.CausedBy(world, npc, deathEvent);
         LivingWorld.Simulation.Organizations.OrganizationMechanic.OnDeath(world, ctx, npc, deathEvent); // #116: sai das filiações; se liderava, outro assume
         LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149: antes do velório, para quem ia à festa dele poder ir a ele

@@ -7,7 +7,25 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}},
+    "Players": {"Impact": {},
+      "Campaign": {"Bearer": "corpo-leve", "Chapters": [
+        {"Id": "o-tear", "Name": "O tear da família", "Text": "Um aparelho antigo da casa se prendeu ao seu pulso. O corpo ficou leve, e um arrepio avisa antes do perigo.", "Goals": [
+          {"Id": "usa", "Text": "Use um poder três vezes", "Counts": "did:UsePower", "Times": 3},
+          {"Id": "balanca", "Text": "Use o fio até 3 pontos de domínio", "Counts": "mastery", "Times": 3}]},
+        {"Id": "de-dia", "Name": "De dia, a vida comum", "Text": "De noite há telhados. De dia há gente, conta e trabalho.", "Needed": 2, "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work|day", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue|social", "Times": 10},
+          {"Id": "amor", "Text": "Conquiste alguém, ou case", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "o-soro", "Name": "O que vazou no chão", "Text": "Nos arredores do bairro o chão está doente, e quem mora perto está mudando.", "Needed": 1, "Goals": [
+          {"Id": "conhece", "Text": "Encontre alguém que o soro mudou: {who}", "Counts": "knows:garra-de-soro", "Where": "carrier:garra-de-soro"},
+          {"Id": "treina", "Text": "Treine até 10 pontos de domínio", "Counts": "mastery", "Times": 10}]},
+        {"Id": "alguem-em-perigo", "Name": "Quando o arrepio não é por você", "Text": "O fio serve para segurar quem cai e quem ataca.", "Needed": 1, "Goals": [
+          {"Id": "ajuda", "Text": "Leve alguém nos braços, empreste dinheiro ou acolha quem não tem casa", "Counts": "did:lift|lend|takein"},
+          {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"}]},
+        {"Id": "fio-dourado", "Name": "O fio dourado", "Text": "O tear guarda um fio mais forte. Ele sai com treino, ou no maior medo da vida.", "Goals": [
+          {"Id": "forma", "Text": "Alcance o fio dourado", "Counts": "form:fio-dourado"}]}
+      ]
+      }},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -143,7 +161,8 @@
           {"Id": "vazamento-da-varzea", "Type": "soro", "Source": "place:62:44", "RadiusM": 9, "DosePerHour": 1},
           {"Id": "vazamento-do-canto", "Type": "soro", "Source": "place:18:4", "RadiusM": 6, "DosePerHour": 1}
         ],
-        "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
+        "Exposures": [{"Type": "soro", "Threshold": 60, "Powers": ["garra-de-soro"], "HealthPerDose": 0.2, "DecayPerDay": 4,
+          "Sickness": {"From": 30, "HealthPerDay": 2, "Care": {"Skill": 9, "Level": 10, "Fee": 5}}}],
         "Artifacts": [
           {
             "Id": "tear-de-bolso",
@@ -353,5 +372,23 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Fio e Telhado", "Thread and Rooftop"],
+      ["De dia, conta para pagar; de noite, telhados. Um tear antigo deu a alguém corpo leve, fio próprio e um arrepio que avisa do perigo. Nos arredores, um soro vazou no chão e quem mora perto está mudando. Mostrar o fio na rua tem preço.", "By day, bills to pay; by night, rooftops. An old loom gave someone a light body, a thread of their own and a shiver that warns of danger. On the outskirts, a serum leaked into the ground and those who live nearby are changing. Showing the thread on the street has a price."],
+      ["o fio", "the thread"],
+      ["silhueta entre os telhados", "a silhouette between the rooftops"],
+      ["fio que prende gente", "a thread that binds people"],
+      ["fio dourado", "golden thread"],
+      ["soro vazado", "leaked serum"],
+      ["pele que borbulha", "bubbling skin"],
+      ["contam histórias da sombra que passa nos telhados", "they tell stories of the shadow that crosses the rooftops"],
+      ["desconfiam de quem prende gente na rua", "they distrust whoever ties people up on the street"],
+      ["correm e trancam as casas", "they run and lock their houses"],
+      ["Traje de telhado", "Rooftop suit"],
+      ["Fio dourado", "Golden thread"],
+      ["Pele de soro", "Serum skin"]
+    ]
   }
 }

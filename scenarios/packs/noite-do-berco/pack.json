@@ -8,7 +8,8 @@
     "filho-do-poente"
   ],
   "replaces": [
-    "Extraordinary.Origins.Artifacts/berco-de-pedra"
+    "Extraordinary.Origins.Artifacts/berco-de-pedra",
+    "Players.Campaign"
   ],
   "blocks": {
     "Cosmos": {
@@ -179,6 +180,108 @@
               "From": "stranger",
               "Share": 1
             }
+          }
+        ]
+      }
+    },
+    "Players": {
+      "Campaign": {
+        "Chapters": [
+          {
+            "Id": "uma-casa-para-tres",
+            "Name": "Uma casa para três",
+            "Text": "Você e Firmino têm casa, roça e um quarto vazio. A vida da vila já é muita coisa.",
+            "Needed": 1,
+            "Goals": [
+              {
+                "Id": "trabalho",
+                "Text": "Trabalhe três vezes",
+                "Counts": "did:work|day",
+                "Times": 3
+              },
+              {
+                "Id": "conversa",
+                "Text": "Converse dez vezes com as pessoas",
+                "Counts": "did:talk|dialogue|social",
+                "Times": 10
+              }
+            ]
+          },
+          {
+            "Id": "o-que-caiu",
+            "Name": "O que caiu do céu",
+            "Text": "Uma risca de fogo cortou a noite e acabou no pasto. Quem chegar primeiro decide muita coisa.",
+            "Needed": 1,
+            "Goals": [
+              {
+                "Id": "acha",
+                "Text": "Ache o berço, ou crie quem veio nele",
+                "Counts": "event:StrangerFound|StrangerRaised"
+              },
+              {
+                "Id": "pergunta",
+                "Text": "Pergunte pela vila: converse vinte vezes",
+                "Counts": "did:talk|dialogue|social",
+                "Times": 20
+              }
+            ]
+          },
+          {
+            "Id": "mais-forte",
+            "Name": "Mais forte do que devia",
+            "Text": "A criança do céu cresce como as outras. Um dia, por volta dos quatro anos, ela ergue o que ninguém ergue.",
+            "Needed": 1,
+            "Goals": [
+              {
+                "Id": "conhece",
+                "Text": "Conheça a criança quando a força acordar",
+                "Counts": "knows:corpo-de-outro-sol"
+              },
+              {
+                "Id": "vida",
+                "Text": "Se ela não estiver com você, siga a vida até os 42 anos",
+                "Counts": "age",
+                "Times": 42
+              }
+            ]
+          },
+          {
+            "Id": "ninguem-alcanca",
+            "Name": "Ninguém a alcança",
+            "Text": "Correr virou outra coisa. Falta ensinar quando parar.",
+            "Needed": 1,
+            "Goals": [
+              {
+                "Id": "corre",
+                "Text": "Veja-a correr mais que qualquer bicho",
+                "Counts": "knows:passo-do-poente"
+              },
+              {
+                "Id": "vida",
+                "Text": "Se ela não estiver com você, siga a vida até os 47 anos",
+                "Counts": "age",
+                "Times": 47
+              }
+            ]
+          },
+          {
+            "Id": "o-ceu-de-volta",
+            "Name": "O céu de volta",
+            "Text": "Ela veio de lá de cima. Um dia sobe sozinha, e o que ela faz com isso depende de quem a criou.",
+            "Needed": 1,
+            "Goals": [
+              {
+                "Id": "voa",
+                "Text": "Conheça-a no dia em que voar",
+                "Counts": "knows:voo-do-poente"
+              },
+              {
+                "Id": "vida",
+                "Text": "Se ela não estiver com você, siga a vida até os 54 anos",
+                "Counts": "age",
+                "Times": 54
+              }
+            ]
           }
         ]
       }

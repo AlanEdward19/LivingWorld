@@ -53,8 +53,8 @@ static func taken_by(a) -> Array[Rect2]:
 	if a.is_moving():
 		out.append(ground(part, Vector2(a._to.x, a._to.z), a.rest_yaw if not is_nan(a.rest_yaw) else a.rotation.y, a.scale.x))
 	var held = a._rig.holding if a._rig != null else null
-	if held != null and held.on_ground() and a._held != null and a._held.visible and not a.load_shape.is_empty():
-		var box: AABB = a.transform * (held.drawn() * a._held.mesh.get_aabb())
+	if held != null and held.on_ground() and a.in_hands != null and a.in_hands.visible and not a.load_shape.is_empty():
+		var box: AABB = a.transform * (held.drawn() * a.in_hands.mesh.get_aabb())
 		out.append(Rect2(box.position.x, box.position.z, box.size.x, box.size.z))
 	return out
 
@@ -70,10 +70,10 @@ func find(a, tool: bool, must: bool) -> bool:
 	var pose: String = a._last_effective
 	var kind: String = a._tool_kind if tool else ""
 	var arc: int = a.work_arc if tool else -1
-	var posed: bool = a._held.mesh == _mesh and pose == _pose and is_same(a.use_boxes, _boxes)
+	var posed: bool = a.in_hands.mesh == _mesh and pose == _pose and is_same(a.use_boxes, _boxes)
 	if posed and a.position == _at and a.rotation.y == _yaw and kind == _kind and arc == _arc:
 		return free
-	if a._held.mesh == _mesh:
+	if a.in_hands.mesh == _mesh:
 		var off := Vector2(a.position.x - _at.x, a.position.z - _at.z).length()
 		if absf(a.position.y - _at.y) < 0.1:
 			if free and off < LEFT_U and _keeps(a, kind, arc, posed and off < 0.02, pose):
@@ -83,8 +83,8 @@ func find(a, tool: bool, must: bool) -> bool:
 				return true
 			if not free and posed and kind == _kind and off < 0.05 and absf(angle_difference(_yaw, a.rotation.y)) < 0.2:
 				return false
-	var had: bool = _mesh == a._held.mesh and free
-	_at = a.position; _yaw = a.rotation.y; _mesh = a._held.mesh; _kind = kind; _arc = arc; _pose = pose; _boxes = a.use_boxes
+	var had: bool = _mesh == a.in_hands.mesh and free
+	_at = a.position; _yaw = a.rotation.y; _mesh = a.in_hands.mesh; _kind = kind; _arc = arc; _pose = pose; _boxes = a.use_boxes
 	_search(a, kind, must)
 	moved = had
 	return free

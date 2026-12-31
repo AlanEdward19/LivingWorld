@@ -256,7 +256,7 @@ func test_the_o_panel_shows_the_pantry_the_trips_and_the_house_notices_of_everyo
 	check("Rafael está no mercado" in pantry, "quem está no mercado agora")
 	var panel := CareerPanel.new()
 	panel.set_career(view)
-	var shown: Array = panel.box.get_children().map(func(c): return c.text)
+	var shown: Array = panel.home.find_children("*", "Label", true, false).map(func(c): return c.text)
 	check("Casa e compras" in shown and "Rafael saiu para a compra da semana no mercado." in shown, "o painel O mostra o bloco da casa")
 	panel.free()
 

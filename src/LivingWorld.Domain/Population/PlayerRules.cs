@@ -65,6 +65,10 @@ public sealed record PlayerRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public LifeOfferRules? Offers { get; init; }
 
+    /// <summary>#1435: a vida do personagem em capítulos. Nulo = sem campanha (e fora do snapshot).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public CampaignRules? Campaign { get; init; }
+
     /// <summary>AD-197c: ritmo do relógio com e sem jogador, passo fino e sono acelerado. Nulo = o padrão.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public TimeRules Time { get; init; } = TimeRules.Default;

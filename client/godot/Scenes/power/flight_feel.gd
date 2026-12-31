@@ -3,6 +3,9 @@ extends Node3D
 ## a câmera deita na curva; a freada fecha a câmera; o pouso forte abre um anel de pó. Só lê a altura e a pose que o motor já deu (`power_body.gd`).
 ## Dorme enquanto ninguém com poder está à vista (`power_wire.gd` o acorda); com a corrida extrema na tela, a câmera e as linhas são dela.
 
+const VAPOR := preload("res://shaders/power/vapor.gdshader")
+const BOOM_MPS := 200.0 ## perto do som o ar condensa em volta do corpo
+const CONE_S := 0.7
 const Grid := preload("res://Scenes/grid.gd")
 const SpeedFeel := preload("res://Scenes/speed/speed_feel.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
@@ -39,6 +42,10 @@ var canvas: CanvasLayer
 var lines: ColorRect
 var ribbons: MeshInstance3D
 var wind: AudioStreamPlayer
+var booms := 0 ## quantas vezes estourou a barreira
+var cone: MeshInstance3D
+var _cone_left := 0.0
+var _boomed := false
 var _ring_left := 0.0
 var _ring_size := 1.0
 var _last := Vector3.INF
@@ -99,7 +106,7 @@ func step(delta: float) -> void:
 	var air: Dictionary = _air(actor)
 	var flies: bool = air.get("kind", "") == "flight" or up and actor.power.lift > OFF_GROUND_U and air.is_empty()
 	var high: bool = flies and actor.power.lift > OFF_GROUND_U
-	if not up and not high and weight <= 0.0 and kick == 0.0 and _ring_left <= 0.0:
+	if not up and not high and weight <= 0.0 and kick == 0.0 and _ring_left <= 0.0 and _cone_left <= 0.0:
 		_give_camera_back()
 		if ribbons != null and ribbons.visible:
 			ribbons.visible = false
@@ -108,6 +115,7 @@ func step(delta: float) -> void:
 	var now := moved.length() / Grid.units(1.0) / delta
 	var sinks := maxf(-moved.y / Grid.units(1.0) / delta, 0.0)
 	pace = lerpf(pace, now, 1.0 - exp(-10.0 * delta))
+	_barrier(actor, moved, high, delta)
 	if high and not up:
 		_take_off(actor)
 	elif up and not high:
@@ -124,6 +132,47 @@ func step(delta: float) -> void:
 	_ribbons(actor, delta)
 	_sound()
 	_spread(delta)
+
+
+## Encostou na velocidade do som: o vapor abre em cone, o estrondo sacode quem está embaixo e a câmera leva o tranco. Uma vez por arrancada.
+func _barrier(actor, moved: Vector3, high: bool, delta: float) -> void:
+	if high and pace > BOOM_MPS and not _boomed:
+		_boomed = true
+		booms += 1
+		kick = KICK * 1.5
+		_cone_left = CONE_S
+		if cone == null:
+			_build_cone()
+		layer.thump(_last, 0.45)
+	elif pace < BOOM_MPS * 0.6:
+		_boomed = false
+	if _cone_left <= 0.0:
+		return
+	_cone_left = maxf(0.0, _cone_left - delta)
+	cone.visible = _cone_left > 0.0
+	var age := 1.0 - _cone_left / CONE_S
+	(cone.material_override as ShaderMaterial).set_shader_parameter("age", age)
+	var way := moved.normalized() if moved.length() > 0.001 else cone.basis.y.normalized()
+	var wide: float = (1.0 + 1.6 * age) * actor.scale.x
+	cone.global_transform = Transform3D(Basis(Quaternion(Vector3.UP, way)).scaled(Vector3(wide, wide, wide)), _last + Vector3(0, 0.5 * actor.scale.y, 0) - way * 0.35 * wide)
+
+
+func _build_cone() -> void:
+	cone = MeshInstance3D.new()
+	var shape := CylinderMesh.new()
+	shape.top_radius = 0.22
+	shape.bottom_radius = 1.15
+	shape.height = 1.1
+	shape.cap_top = false
+	shape.cap_bottom = false
+	shape.radial_segments = 40
+	cone.mesh = shape
+	cone.top_level = true
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var skin := ShaderMaterial.new()
+	skin.shader = VAPOR
+	cone.material_override = skin
+	add_child(cone)
 
 
 func _air(actor) -> Dictionary:
@@ -324,6 +373,10 @@ func _rest() -> void:
 	_ring_left = 0.0
 	if ring != null:
 		ring.visible = false
+	_cone_left = 0.0
+	_boomed = false
+	if cone != null:
+		cone.visible = false
 	if ribbons != null:
 		ribbons.visible = false
 	if lines != null:
