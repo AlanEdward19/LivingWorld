@@ -4,6 +4,8 @@ using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Cities.Wells;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Fire;
@@ -122,6 +124,30 @@ public class FirePlayerTests
         Assert.Equal(0, v.World.Invention!.CarriedQuantity(player.Id.Value, water.Id));
         Assert.True(fire.HeatPm < heat);
         Assert.False(PlayerInteractions.Interact(v.World, v.Ctx, player, "fire", fire.Id, "pour").IsSuccess);
+    }
+
+    [Fact]
+    public void The_bucket_filled_at_a_paid_well_lowers_it_and_pays_the_owner_like_any_jar()
+    {
+        var (v, house, fire, player) = Scene();
+        var world = v.World;
+        var owner = world.Households.First(h => !h.IsEmpty && h.Id != player.Household && h.Dwelling is { } d && d != house.Id && world.FindNpc(h.Head) is { IsAlive: true });
+        var at = player.CurrentLocation;
+        var well = new Well { Id = 9_999, City = house.City.Value, X = at.X, Y = at.Y, Building = owner.Dwelling!.Value.Value, Access = WellAccess.Paid, Price = 2, Level = 500, BuiltTick = world.CurrentDate.TotalHours };
+        (world.Ground!.Wells ??= []).Add(well);
+        world.Ground.WellVersion++;
+        player.CreditWallet(new Money(50));
+        var head = world.FindNpc(WellSources.Owner(world, well)!.Head)!;
+        long purse = player.Wallet.Amount, theirs = head.Wallet.Amount;
+
+        var fill = PlayerInteractions.Interact(world, v.Ctx, player, "fire", fire.Id, "bucket");
+        Assert.True(fill.IsSuccess, fill.Error);
+        Assert.Equal((500 - fill.Value!.Quantity, fill.Value.Quantity), (well.Level, well.Drawn));
+        Assert.Equal((purse - 2, theirs + 2), (player.Wallet.Amount, head.Wallet.Amount));
+
+        world.Invention!.Carry(player.Id.Value, world.EconomyRules.WaterResourceId, -(int)fill.Value.Quantity);
+        well.Dry = true; // seco, não há de onde encher
+        Assert.Null(Offered(v, player, "bucket"));
     }
 
     [Theory]

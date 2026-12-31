@@ -54,6 +54,9 @@ public static partial class PlayerInteractions
         {
             case BucketVerb:
                 long units = BucketRoom(world, npc, rules);
+                if (Cities.Wells.WellSources.At(world, new CellCoord(offer.X, offer.Y)) is { } well) // #194: sai do nível do poço, e quem cobra recebe, como no encher comum
+                    units = Cities.Wells.WellSources.Draw(world, npc, npc.Household is { } h ? world.FindHousehold(h) : null, well, units);
+                if (units <= 0) return Fail($"{PlayerCommands.Conflict} interact: o poço secou");
                 world.Invention!.Carry(npc.Id.Value, water.Id, (int)units);
                 world.RecordResourceProduced(water, units);
                 return Done(offer, verb, units, 0);

@@ -245,6 +245,12 @@ internal static class FireCrew
         var path = FireExit.Path(world, npc, from, to);
         var dash = mps > 0 ? null : Dash(world, ctx, rules, npc, path);
         long arrives = now + 1 + delayMs + (dash?.Ms ?? RunMs(world, mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, path));
+        if (FireExit.Breaks(world, path) is > 0 and var walls) // #1018: a parede não cai de graça: leva tempo e machuca
+        {
+            arrives += walls * rules.BreachSeconds * 1000L;
+            npc.SetHealth(Math.Max(Math.Min(1, npc.Health), npc.Health - walls * rules.BreachHarm));
+        }
+
         return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner, delayMs > 0 ? null : dash?.Mps);
     }
 
@@ -563,6 +569,7 @@ internal static class FireCrew
                 {
                     FireExit.Window => new BodyView("fleeing", "Saindo pela janela", "walk", null),
                     FireExit.Breach => new BodyView("fleeing", "Arrombando a passagem para sair", "walk", null),
+                    FireExit.Over => new BodyView("fleeing", "Passando por cima dos móveis", "walk", null),
                     _ => null,
                 };
         return task.Use == Fight ? new BodyView("firefighting", "Apagando o incêndio", "douse", null) : new BodyView("fleeing", "Fugindo do fogo", "watch", null);

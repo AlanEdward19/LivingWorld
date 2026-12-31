@@ -5,6 +5,7 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Simulation.Fire;
@@ -29,7 +30,8 @@ internal static class FireExit
         }
 
         // a parede, a porta e o móvel de dentro mudam só a obra daquele prédio (HomeEdit.Version), não a rua: a rota guardada vale para a obra em que foi achada
-        int works = (BuildingGroundIndex.Covering(world, from) ?? BuildingGroundIndex.Covering(world, to))?.Edit?.Version ?? -1;
+        var house = BuildingGroundIndex.Covering(world, from) ?? BuildingGroundIndex.Covering(world, to);
+        var works = (house?.Edit?.Version ?? -1, house?.FamilyBeds ?? 0);
         if (!cache.Exits.TryGetValue((from, to), out var known) || known.Works != works) cache.Exits[(from, to)] = known = (works, Find(world, npc, from, to));
         return known.Path;
     }
@@ -42,7 +44,7 @@ internal static class FireExit
         if (PlayerGround.DoorOf(inside) is not { } door) return Outdoors(world, from, to);
         if (goal == inside) return Within(world, npc, inside, from, to, door.Door);
         var path = new List<CellCoord> { from };
-        if (Indoors(world, npc, from, door.Doorstep) is { } indoors) path.AddRange(indoors);
+        if (Indoors(world, npc, inside, from, door.Doorstep) is { } indoors) path.AddRange(indoors);
         else if (Forced(world, inside, from, door.Doorstep) is { } way) // #1018: cômodo sem passagem até a porta: pela janela ou arrombando a parede mais fina
         {
             int street = way.Cells.FindIndex(c => BuildingGroundIndex.Covering(world, c)?.Id != inside.Id);
@@ -54,25 +56,44 @@ internal static class FireExit
         return path;
     }
 
-    /// <summary>De um cômodo a outro da mesma casa, pelas portas de dentro; se a cama ou o móvel fecha a chegada, pelo caminho que cada um tem até a porta da rua.</summary>
+    /// <summary>De um cômodo a outro da mesma casa, pelas portas de dentro; se a chegada só se alcança por ela, pelo caminho que cada um tem até a porta da rua.</summary>
     private static IReadOnlyList<CellCoord> Within(WorldState world, Npc npc, Building inside, CellCoord from, CellCoord to, CellCoord door)
     {
         if (from == to) return [from];
-        if (Indoors(world, npc, from, to) is { } straight) return [from, .. straight];
-        if (Indoors(world, npc, to, from) is { } back) return [.. back.AsEnumerable().Reverse(), to];
-        if (Indoors(world, npc, from, door) is { } mine && Indoors(world, npc, to, door) is { } theirs) return [from, .. mine, .. theirs.AsEnumerable().Reverse().Skip(1), to];
+        if (Indoors(world, npc, inside, from, to) is { } straight) return [from, .. straight];
+        if (Indoors(world, npc, inside, to, from) is { } back) return [.. back.AsEnumerable().Reverse(), to];
+        if (Indoors(world, npc, inside, from, door) is { } mine && Indoors(world, npc, inside, to, door) is { } theirs) return [from, .. mine, .. theirs.AsEnumerable().Reverse().Skip(1), to];
         return Forced(world, inside, from, to) is { } way ? [from, .. way.Cells] : [from]; // #1018: não há passagem: abre-se uma, nunca em linha reta pela parede
     }
 
-    /// <summary>Pelos cômodos. Não pergunta quem pula cerca: dentro de casa não há nenhuma, e a pergunta leva à pose de quem corre, que é esta mesma rota.</summary>
-    private static List<CellCoord>? Indoors(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    /// <summary>Pelos cômodos, contornando os móveis; se eles fecham a passagem, por cima deles (<see cref="Over"/>). Não pergunta quem pula cerca: dentro de casa não há nenhuma, e a
+    /// pergunta leva à pose de quem corre, que é esta mesma rota.</summary>
+    private static List<CellCoord>? Indoors(WorldState world, Npc npc, Building inside, CellCoord from, CellCoord to)
     {
         var spots = new Dictionary<CellCoord, PlayerGround.Spot?>();
-        return PlayerWalk.Route(world, npc, 0, from, to, cell => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell), blocked: null, hops: false);
+        PlayerGround.Spot? At(CellCoord cell) => spots.TryGetValue(cell, out var spot) ? spot : spots[cell] = PlayerGround.At(world, cell);
+        var pieces = Pieces(world, inside, from, to);
+        return (pieces is null ? null : PlayerWalk.Route(world, npc, 0, from, to, At, pieces, hops: false)) ?? PlayerWalk.Route(world, npc, 0, from, to, At, blocked: null, hops: false);
     }
 
-    /// <summary>#1018: como se passa onde a planta não dá passagem: <see cref="Window"/> (só a parede da rua no caminho) ou <see cref="Breach"/> (uma parede de dentro).</summary>
-    internal const string Window = "window", Breach = "breach";
+    /// <summary>As células do térreo com móvel, do mundo, sem a peça em que a pessoa está nem a em que ela chega (a cama de quem dorme); nulo se não há.</summary>
+    private static HashSet<CellCoord>? Pieces(WorldState world, Building inside, CellCoord from, CellCoord to)
+    {
+        if (world.ObjectCatalog is not { } catalog || inside.Position is not { } origin) return null;
+        HashSet<CellCoord>? taken = null;
+        foreach (var piece in HomeFurniture.Of(inside, catalog))
+        {
+            if (piece.Spot is not { Floor: 0 } spot) continue;
+            var cells = FurnitureBody.Of(catalog.Find(piece.Id), spot.Cell, spot.Facing).Cells.Select(c => new CellCoord(origin.X + c.X, origin.Y + c.Y)).ToList();
+            if (!cells.Contains(from) && !cells.Contains(to)) (taken ??= []).UnionWith(cells);
+        }
+
+        return taken;
+    }
+
+    /// <summary>#1018: como se passa onde não há passagem: <see cref="Over"/> (os móveis a fecham), <see cref="Window"/> (só a parede da rua no caminho) ou <see cref="Breach"/>
+    /// (uma parede de dentro).</summary>
+    internal const string Over = "over", Window = "window", Breach = "breach";
 
     /// <summary>O peso, em passos, de sair pela janela e de arrombar uma parede de dentro: a porta mais longe da casa ainda vence as duas, e a janela vence o arrombo.</summary>
     private const int WindowSteps = 1_000, BreachSteps = 100_000;
@@ -128,17 +149,30 @@ internal static class FireExit
         if (npc.CurrentAction != Domain.Behavior.ActionType.Travel || npc.TravelLegTo is not { } to || BuildingGroundIndex.Covering(world, npc.TravelOrigin) is not { } inside) return null;
         string? how = null;
         var path = Path(world, npc, npc.TravelOrigin, to);
+        var pieces = Pieces(world, inside, npc.TravelOrigin, to);
         for (int i = 1; i < path.Count; i++)
         {
-            var (here, there) = (PlayerGround.At(world, path[i - 1]), PlayerGround.At(world, path[i]));
-            if (here is null || here.Value.Building.Id != inside.Id) break;
-            if (Math.Abs(path[i].X - path[i - 1].X) + Math.Abs(path[i].Y - path[i - 1].Y) != 1 || !here.Value.Closed(path[i - 1], path[i])) continue;
-            if (there is not null) return Breach;
+            if (pieces?.Contains(path[i]) == true) how ??= Over;
+            if (PlayerGround.At(world, path[i - 1]) is not { } here || here.Building.Id != inside.Id) break;
+            if (!Crosses(here, path[i - 1], path[i])) continue;
+            if (BuildingGroundIndex.Covering(world, path[i]) is not null) return Breach;
             how = Window;
         }
 
         return how;
     }
+
+    /// <summary>Quantas paredes de dentro de um prédio este caminho arromba.</summary>
+    internal static int Breaks(WorldState world, IReadOnlyList<CellCoord> path)
+    {
+        int walls = 0;
+        for (int i = 1; i < path.Count; i++)
+            if (BuildingGroundIndex.Covering(world, path[i - 1]) is { } a && BuildingGroundIndex.Covering(world, path[i])?.Id == a.Id
+                && PlayerGround.At(world, path[i - 1]) is { } here && Crosses(here, path[i - 1], path[i])) walls++;
+        return walls;
+    }
+
+    private static bool Crosses(PlayerGround.Spot here, CellCoord a, CellCoord b) => Math.Abs(b.X - a.X) + Math.Abs(b.Y - a.Y) == 1 && here.Closed(a, b);
 
     /// <summary>Quanto o contorno pode se afastar do retângulo entre a saída e a chegada, em células.</summary>
     private const int Margin = 48;

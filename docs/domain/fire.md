@@ -36,7 +36,7 @@
    **Ninguém atravessa parede:** toda ida passa pela porta e contorna os prédios (`FireExit`), e na ladeira pesa a subida. O cativo sai com os
    outros e o cativeiro acaba. **A cerca não prende ninguém no fogo:** quem foge dele ou do vendaval, e quem acode, pula a cerca do quintal quando
    é mais curto que o portão (`Streets.FenceHopCells`, 4 células de esforço); a regra é a mesma para o jogador.
-   **Sem porta** (cômodo fechado por dentro) sai-se pela janela ou arrombando a passagem (#1018).
+   Os móveis se contornam; se fecham a passagem, por cima deles. **Sem porta** (cômodo fechado por dentro) sai-se pela janela ou arrombando a parede, que custa tempo e saúde (`BreachSeconds`, `BreachHarm`; #1018).
    **Memória:** quem passou por isso guarda o lugar como perigo (`KnowledgeKind.Danger`) e, por meses, vai menos lá a passeio ou visita.
    **Homicídio:** quem morre num fogo posto (à mão ou por poder) é vítima de homicídio, e o caso aberto passa a sê-lo com a lista dos mortos.
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o

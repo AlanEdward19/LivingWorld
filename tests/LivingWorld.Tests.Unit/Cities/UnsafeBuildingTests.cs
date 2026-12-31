@@ -179,6 +179,32 @@ public class UnsafeBuildingTests
         Assert.Equal(house.Id, home.Dwelling);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void The_family_of_a_player_who_lets_the_repair_lapse_does_not_wait_forever(bool family)
+    {
+        var v = Town();
+        var world = v.World;
+        bool Child(NpcId id) => world.FindNpc(id) is { IsAlive: true } npc && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child;
+        var home = world.Households.First(h => h.Dwelling is { } d && world.Workplaces.All(w => w.Building != d) && h.Members.Any(Child) && !Child(h.Head) && FireLosses.HomesOf(world, world.FindBuilding(d)!).Count == 1);
+        var house = world.FindBuilding(home.Dwelling!.Value)!;
+        var player = world.FindNpc(home.Head)!;
+        foreach (var id in home.Members.Where(m => m != player.Id && !(family && Child(m))).ToList()) home.RemoveMember(id);
+        Assert.True(player.Incarnate("p1").IsSuccess);
+        player.MarkPlayerCharacter("p1");
+        Hit(v, house, 600);
+        RepairWorks.Start(world, v.Ctx);
+        var offer = Assert.Single(world.LifeOffers!.Open, o => o.Kind == LifeOfferActs.Repair && o.Subject == house.Id.Value);
+        Assert.DoesNotContain(world.Ground!.Builds, w => w.Building == house.Id.Value); // o prazo é de quem joga
+
+        Assert.True(LifeOffers.Answer(world, v.Ctx, player, offer.Id, LifeOffers.DeclineVerb).IsSuccess); // o silêncio até o prazo vale o mesmo
+        RepairWorks.Start(world, v.Ctx);
+        var works = world.Ground.Builds.Where(w => w.Building == house.Id.Value).ToList();
+        if (family) Assert.Equal(BuildWork.CityPays, Assert.Single(works).Household);
+        else Assert.Empty(works); // sozinho, a casa fica como ele quis
+    }
+
     [Fact]
     public void Nobody_is_paid_or_counted_absent_for_a_shift_in_a_closed_shop()
     {

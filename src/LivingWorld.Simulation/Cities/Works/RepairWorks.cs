@@ -24,6 +24,7 @@ internal static class RepairWorks
                 if (OtherOf(world, building, conducted) is not { } other)
                 {
                     LivingWorld.Simulation.Players.LifeOfferActs.AskRepair(world, conducted, building, CostOf(world, building.DamagePm));
+                    if (Stranded(world, building, conducted)) Open(world, ctx, city, building, BuildWork.CityPays, BuildWork.CityPays);
                     continue;
                 }
                 owner = other.Id.Value;
@@ -31,6 +32,12 @@ internal static class RepairWorks
             Open(world, ctx, city, building, household, owner);
         }
     }
+
+    /// <summary>#754: a casa está interditada, quem a conserta recusou (ou deixou vencer a proposta) e há com ele quem não pode encomendar: a cidade conserta, para não esperarem sem prazo.</summary>
+    private static bool Stranded(WorldState world, Building building, Npc conducted) =>
+        UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Players.LifeOffers.Declined(world, conducted, LivingWorld.Simulation.Players.LifeOfferActs.Repair, subject: building.Id.Value)
+        && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) is { } home && home.Id == conducted.Household
+        && home.Members.Any(id => id != conducted.Id && world.FindNpc(id) is { IsAlive: true });
 
     private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
         conducted.Household is { } h && world.FindHousehold(h) is { } home
