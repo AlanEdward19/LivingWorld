@@ -33,14 +33,25 @@
 
 ## O plano do dia (#1428, `PsycheRules.KeepsDayPlan`; ausente = desligado, o save antigo segue como era)
 A utilidade não sabe que horas são. Quem tem idade de ofício segue o plano e só o larga com motivo:
-- **Falta de gente, sozinha, espera** o fim do turno ou da noite; fome, sede e sono não esperam. Antes, com o convívio no
-  zero, trabalhar vencia conversar e dormir a cada hora (58 h seguidas no posto).
+- **Falta de gente, sozinha, espera** o fim da noite; no turno, espera até um fundo (25 de 100, dez pontos a mais ou a
+  menos pelo temperamento). Fome, sede e sono não esperam. Antes, com o convívio no zero, trabalhar vencia conversar e
+  dormir a cada hora (58 h seguidas no posto).
+- **O temperamento segura ou larga** (`Resolve`): disciplina menos impulso anda o fim do turno em até 2 h, para mais ou
+  para menos; na média, zero. O salário não muda com essas horas.
 - **Trabalhar fora do turno** cede ao sono e à falta de gente; com fome ou sede fica (é de onde sai o pão).
 - **Sai atrás de alguém antes da solidão**: conta com 16 h (uma noite e um turno) até a próxima hora livre. A casa aberta
   (`OpenHouseDecision`) lê essa mesma falta.
 - **Quem tem um poder** ainda pesa usá-lo a qualquer hora; se não usa, segue o plano.
-- O bairro com a própria conversa (`ObjectCatalog.Social`) fica com as saídas dele: ali a pessoa não sai antes da solidão.
-- **Em casa, sem ninguém ao alcance, não "conversa"**: fica à toa, e volta à conversa quando alguém chega.
+- O bairro com a própria conversa (`ObjectCatalog.Social`) fica com as saídas dele: ali ninguém sai antes da solidão nem larga o posto por ela.
+- **Em casa, sem ninguém ao alcance, não "conversa"**: fica à toa, e volta à conversa quando alguém chega (menos
+  quem acabou de conversar: não recomeça a cada um que entra).
+
+### À toa em casa (`FreeHands`)
+De dia, quem está à toa em casa escolhe por 6 h, por peso e sorteio da pessoa: **treinar o ofício** (30% do ganho de um dia
+de serviço), **coser** a roupa de inverno que a casa já começou, **brincar com a criança** da casa (companhia e laço dos
+dois) ou **nada** (mais o impulsivo). Não vale para doente, enlutado, quem saiu para a mata, nem para o bairro, que tem os
+próprios passatempos. Nada fica gravado: a escolha sai do mundo. `PlayerTasks.ThoughtOf` conta na ficha e no balão, também
+"Na mata, catando lenha": essa gente parecia parada.
 
 ## Mais neurônios? (medido no #1428)
 Não. Com 4, 8 (hoje) e 33 grupos (um por termo) a vida sai igual; ver [os números](neural-brain-numbers.md#tamanho-da-rede-1428).
@@ -60,8 +71,9 @@ estado por parcela. API: `GET /npcs/{id}/brain`. Cliente: linha do painel Céreb
 - Vila com e sem: `LW_BRAIN_OUT=f LW_BRAIN_SEEDS=n LW_BRAIN_YEARS=a [LW_BRAIN_VARIANT=v] ... --filter BrainExperimentHarness`
   (variedade de dias, bytes, e `brainBytesShare`: bytes do cérebro no mesmo mundo).
 - Aflição: `demography-report` com `LW_BRAIN=0` (sem) e sem a variável (com); variantes em `BrainRules.Variant`.
-- Escolhas estranhas hora a hora (varar a noite no posto, conversar sozinho, vaivém, 8 h parado) e o quanto as pessoas se
-  distinguem: `LW_THOUGHT_OUT=f [LW_THOUGHT_PERIODS|SEEDS|DAYS|WARMUP|BRAIN|PLAN|FOLLOW=…] ... --filter ThoughtReport`.
+- Escolhas estranhas hora a hora (varar a noite no posto, conversar sozinho, vaivém, 8 h sem fazer nada) e o quanto as pessoas se
+  distinguem: `LW_THOUGHT_OUT=f [LW_THOUGHT_PERIODS|SEEDS|DAYS|WARMUP|BRAIN|PLAN|FOLLOW=…] ... --filter ThoughtReport`;
+  anos com e sem o plano (nascimentos, fome, emprego): `LW_YEARS_OUT=f ... --filter ThoughtYearsReport`.
 - Motor: `MeasureHarness` com `LW_MEASURE_BRAIN=off|1|<variante>`.
 
 ## Histórico

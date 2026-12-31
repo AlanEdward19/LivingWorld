@@ -21,6 +21,7 @@ public sealed class ThoughtProbe
         public ActionType? Doing;
         public ActionType? Purpose;
         public int Same;
+        public int Nothing;
         public readonly List<int[]> Days = [];
         public int[] Today = [];
         public int Profession;
@@ -101,6 +102,11 @@ public sealed class ThoughtProbe
             if (doing is ActionType.Work or ActionType.Socialize or ActionType.Idle && sleep < 10) Note("sono-no-fim", npc, d, h, $"{doing}; {State()}");
             if (doing == ActionType.Work && life.Same == 14) Note("turno-14h", npc, d, h, State());
             if (doing == ActionType.Idle && life.Same == 8) Note(npc.Employer is null ? "parado-8h-sem-emprego" : "parado-8h", npc, d, h, State());
+            // à toa de verdade: nem na mata atrás de lenha ou caça, nem com as mãos ocupadas em casa
+            bool nothing = doing == ActionType.Idle && !LivingWorld.Simulation.Hearth.HearthNow.Afield(world, npc) && FreeHands.Of(world, npc, out _) == FreeHands.Task.None;
+            life.Nothing = nothing ? life.Nothing + 1 : 0;
+            if (life.Nothing == 8) Note("sem-fazer-nada-8h", npc, d, h, State());
+            Share("sem-fazer-nada-de-dia", h is >= 7 and < 18, nothing);
             if (doing == ActionType.Idle && npc.Employer is null && npc.Wallet.Amount == 0 && food < 1 && h is > 8 and < 17) Note("sem-nada-e-parado", npc, d, h, State());
             if (doing == ActionType.Socialize)
             {

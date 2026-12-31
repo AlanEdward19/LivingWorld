@@ -6,7 +6,7 @@
     },
     "(total)": {
       "Time": 7.46551,
-      "BytesPerTick": 16942.4
+      "BytesPerTick": 16420.5
     },
     "Impact": {
       "Time": 0,
@@ -18,7 +18,7 @@
     },
     "behavior-decision": {
       "Time": 5.87701,
-      "BytesPerTick": 4234.4
+      "BytesPerTick": 4046.5
     },
     "behavior-work-hardening": {
       "Time": 0.00275,
@@ -38,7 +38,7 @@
     },
     "building-occupancy": {
       "Time": 0.42217,
-      "BytesPerTick": 31
+      "BytesPerTick": 24.9
     },
     "careers": {
       "Time": 0.00072,
@@ -136,7 +136,7 @@
     },
     "economy-input-supply": {
       "Time": 0.00322,
-      "BytesPerTick": 92.7
+      "BytesPerTick": 91.4
     },
     "economy-market-pricing": {
       "Time": 0.0187,
@@ -323,11 +323,11 @@
     },
     "population-skill-practice": {
       "Time": 0.07411,
-      "BytesPerTick": 1711.7
+      "BytesPerTick": 1709.5
     },
     "population-skill-teaching": {
       "Time": 0.07654,
-      "BytesPerTick": 2748.1
+      "BytesPerTick": 2744.7
     },
     "population-union": {
       "Time": 0.00368,

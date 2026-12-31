@@ -62,7 +62,7 @@ public class DayPlan1428Tests
     public void Missing_company_waits_for_the_free_hours(ActionType routine, bool waits)
     {
         var world = World();
-        Assert.Equal(waits, Waits(world, Person(world), routine));
+        Assert.Equal(waits, Waits(world, Person(world, social: 40), routine)); // falta, mas não no fundo: TemperAndFreeHands1428Tests
         var before = World(plan: false);
         Assert.False(Waits(before, Person(before), routine));
     }

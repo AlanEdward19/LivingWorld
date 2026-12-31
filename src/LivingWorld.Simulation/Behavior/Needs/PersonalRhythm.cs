@@ -184,7 +184,7 @@ internal static class PersonalRhythm
     {
         if (world.ActionCatalog.Rhythm is not { } r) return null;
         bool called = npc.Invitation is not null && npc.ControlledAction is null;
-        bool lasts = ExtraOf(npc) > 0 || FollowsTheLight(world, npc);
+        bool lasts = ExtraOf(npc) > 0 || FollowsTheLight(world, npc) || LivingWorld.Simulation.Cognition.Resolve.ShiftHours(world, npc) != 0; // #1428
         if (!called && !lasts) return null;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         ref var plan = ref PlanOf(world, npc, r, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)), world.CurrentDate.TotalHours);
@@ -485,7 +485,8 @@ internal static class PersonalRhythm
                 {
                     plan.Day[i].WorkStart = At(plan, midnight, start);
                     plan.Day[i].WorkEnd = plan.Day[i].WorkStart + plan.Extra * MinutesPerHour // #148: as horas a mais vêm depois do turno, curto ou longo
-                        + (shift!.Season is null ? shift.Hours * MinutesPerHour : Span(plan, shift.HoursIn((sunset - sunrise) * 24.0 / hpd) * hpd / 24.0)); // #149: a jornada segue a luz
+                        + (shift!.Season is null ? shift.Hours * MinutesPerHour : Span(plan, shift.HoursIn((sunset - sunrise) * 24.0 / hpd) * hpd / 24.0)) // #149: a jornada segue a luz
+                        + Span(plan, LivingWorld.Simulation.Cognition.Resolve.ShiftHours(world, npc)); // #1428: o disciplinado fica até acabar, o impulsivo larga antes
                 }
             }
             else
