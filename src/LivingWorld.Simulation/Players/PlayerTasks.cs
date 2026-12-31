@@ -152,6 +152,7 @@ public static class PlayerTasks
         if (Of(world, npc) is not { } busy || npc.BodyTask is not { } task)
             return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: não há ação em andamento");
         if (task.Action == LivingWorld.Simulation.Objects.Fainting.FaintAction) return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: sem sentidos"); // #320: desmaiado não se levanta por ordem
+        if (task.Action == LivingWorld.Simulation.Fire.FireCrew.Action && npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) return Result<BusyView>.Fail($"{PlayerCommands.Conflict} interrupt: saindo do fogo"); // #746: não se para no meio das chamas, com alguém nos braços
         long now = world.CurrentDate.TotalMilliseconds;
         if (task.Action == LivingWorld.Simulation.Objects.ObjectUsage.Action) // #255: o que já subiu fica; a fila vai embora com o uso
         {

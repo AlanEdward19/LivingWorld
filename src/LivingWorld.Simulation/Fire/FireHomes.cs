@@ -29,7 +29,7 @@ internal static class FireHomes
     private static void Suspend(WorldState world, TickContext ctx, Household home, Building burnt)
     {
         long id = home.Id.Value;
-        if (world.Fire!.Displaced.Exists(d => d.Household == id)) return; // ainda esperava a primeira: é para ela que volta
+        if (world.FireBook().Displaced.Exists(d => d.Household == id)) return; // ainda esperava a primeira: é para ela que volta
         var gone = new FireDisplaced { Household = id, Building = burnt.Id.Value, SinceMs = ctx.CurrentMs, Landlord = LandlordOf(world, home, burnt) };
         if (world.Careers is { } ledger)
         {
@@ -40,7 +40,8 @@ internal static class FireHomes
             world.CareersChanged();
         }
 
-        world.Fire!.Displaced.Add(gone);
+        world.FireBook().Displaced.Add(gone);
+        world.TouchFire();
     }
 
     private static void EndTenancy(CareerLedger ledger, long household)
@@ -60,7 +61,7 @@ internal static class FireHomes
     /// <summary>Quem paga e responde pela obra da casa perdida: o dono do imóvel, ou a cidade se ele é da comuna; a própria família, se a casa é dela.</summary>
     internal static (long Household, long Owner) Payer(WorldState world, Household home, Building house)
     {
-        var gone = world.Fire!.Displaced.Find(d => d.Household == home.Id.Value && d.Building == house.Id.Value);
+        var gone = world.Fire?.Displaced.Find(d => d.Household == home.Id.Value && d.Building == house.Id.Value);
         return PayerOf(world, home, gone is null ? LandlordOf(world, home, house) : gone.Landlord);
     }
 
@@ -90,13 +91,25 @@ internal static class FireHomes
     /// <summary>A casa dela está sendo erguida de novo: não procura nem começa outra.</summary>
     internal static bool IsAwaiting(WorldState world, long household) =>
         world.Fire is { Displaced.Count: > 0 } ledger
-        && ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { UnderWork: not null });
+        && ledger.Displaced.Exists(d => d.Household == household && world.FindBuilding(new BuildingId(d.Building)) is { } b && (b.UnderWork is not null || UnsafeBuildings.Closed(world, b.Id.Value)));
+
+    /// <summary>#754: a primeira família que saiu deste prédio e espera voltar.</summary>
+    internal static Household? AwaitingOf(WorldState world, Building building)
+    {
+        foreach (var gone in world.Fire?.Displaced ?? [])
+            if (gone.Building == building.Id.Value && world.FindHousehold(new HouseholdId(gone.Household)) is { IsEmpty: false } home) return home;
+        return null;
+    }
+
+    /// <summary>#754: a casa interditada para onde esta família espera voltar.</summary>
+    internal static BuildingId? ClosedHomeOf(WorldState world, Household? home) =>
+        home is not null && world.Fire?.Displaced.Find(d => d.Household == home.Id.Value) is { } gone && UnsafeBuildings.Closed(world, gone.Building) ? new BuildingId(gone.Building) : null;
 
     /// <summary>O prédio ficou de pé: quem o fogo tirou dali e ainda mora de favor (ou na rua) volta, com o aluguel e as contas de onde
     /// pararam. Devolve verdadeiro se a casa era de outro: a obra foi do dono, que não se muda para ela.</summary>
     internal static bool Rehouse(WorldState world, TickContext ctx, Building building)
     {
-        if (world.Fire is not { Displaced.Count: > 0 } fire || building.Position is not { } at) return false;
+        if (world.Fire is not { Displaced.Count: > 0 } fire || building.Position is not { } at || UnsafeBuildings.Closed(world, building.Id.Value)) return false;
         bool rented = false;
         foreach (var gone in fire.Displaced.Where(d => d.Building == building.Id.Value).ToList())
         {

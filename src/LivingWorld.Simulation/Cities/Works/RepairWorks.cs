@@ -8,7 +8,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Cities.Works;
 
 /// <summary>ADR-0073: o prédio danificado abre uma obra de reparo no mesmo lote, pela mesma regra das outras obras (material, turma,
-/// ajuda, tempo). O prédio segue de pé e em uso. As horas e o material são a parte destruída do que a casa inteira leva; quem é
+/// ajuda, tempo). O prédio segue de pé, e em uso até o limite do cenário (#754, <see cref="UnsafeBuildings"/>). As horas e o material são a parte destruída do que a casa inteira leva; quem é
 /// dono paga: os moradores, o dono da oficina ou, no que não tem dono, o tesouro da cidade.</summary>
 internal static class RepairWorks
 {
@@ -33,7 +33,8 @@ internal static class RepairWorks
     }
 
     private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
-        conducted.Household is { } h && world.FindHousehold(h) is { } home && home.Dwelling == building.Id
+        conducted.Household is { } h && world.FindHousehold(h) is { } home
+            && (home.Dwelling == building.Id || UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) == home)
             ? home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null
                 && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder).OrderBy(n => n.Id.Value).FirstOrDefault()
             : null;
@@ -75,10 +76,11 @@ internal static class RepairWorks
     }
 
     /// <summary>O dano que esta obra cobriu está reposto.</summary>
-    public static void Finish(WorldState world, Building building, BuildWork work)
+    public static void Finish(WorldState world, TickContext ctx, Building building, BuildWork work)
     {
         building.Mend(work.RepairPm);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Buildings));
+        UnsafeBuildings.Repaired(world, ctx, building); // #754: quem saiu volta
     }
 
     /// <summary>As horas de obra que este dano pede.</summary>
@@ -96,11 +98,13 @@ internal static class RepairWorks
         return Math.Max(1, (HoursOf(world, damagePm) * Streets.PavingDecision.DayWage(world) + day - 1) / day);
     }
 
-    /// <summary>A casa e a pessoa donas: a família moradora mais antiga; senão o dono da oficina; senão a cidade.</summary>
+    /// <summary>A casa e a pessoa donas: a família moradora mais antiga (ou a que espera voltar); senão o dono da oficina; senão a cidade.</summary>
     internal static (long Household, long Owner) OwnerOf(WorldState world, Building building)
     {
         foreach (var household in world.Households)
             if (household.Dwelling == building.Id && !household.IsEmpty) return (household.Id.Value, household.Head.Value);
+        if (UnsafeBuildings.Closed(world, building.Id.Value) && LivingWorld.Simulation.Fire.FireHomes.AwaitingOf(world, building) is { } away) // #754: a interdição a tirou de lá
+            return LivingWorld.Simulation.Fire.FireHomes.Payer(world, away, building);
         foreach (var shop in world.Workplaces)
             if (shop.Building == building.Id && !shop.Closed && shop.Owner is { } id && world.FindNpc(id) is { IsAlive: true, Household: { } home })
                 return (home.Value, id.Value);

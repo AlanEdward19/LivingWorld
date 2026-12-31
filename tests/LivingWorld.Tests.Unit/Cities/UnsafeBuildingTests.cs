@@ -1,0 +1,175 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population.Family;
+using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Works;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Realtime;
+using LivingWorld.Simulation.Fire;
+using LivingWorld.Simulation.Players;
+using LivingWorld.Tests.Unit.Fire;
+
+namespace LivingWorld.Tests.Unit.Cities;
+
+/// <summary>#754: o prédio danificado deixa de ser usado a partir do limite do cenário e desaba com 1000 milésimos, seja qual for a causa.</summary>
+public class UnsafeBuildingTests
+{
+    private const string Cause = "teste";
+
+    private static FireWorlds Town(ulong seed = 3, bool on = true, bool burns = true, int hours = 27) => new(seed, hours: hours, burns: burns, layout: CityLayoutRules.Default with
+    {
+        Streets = CityLayoutRules.Default.Streets with { Unsafe = on ? new UnsafeBuildingRules() : null },
+    });
+
+    private static long Hit(FireWorlds v, Building building, int pm)
+    {
+        long hurt = StructureDamage.Hurt(v.World, v.Ctx, building, pm, StructureDamage.NoAuthor, Cause);
+        v.Clock.Tick(v.World, 1_000);
+        return hurt;
+    }
+
+    private static (Building House, Household Home) Lived(WorldState world)
+    {
+        var home = world.Households.First(h => !h.IsEmpty && h.Dwelling is { } d && world.FindBuilding(d) is { UnderWork: null, Position: not null } && world.Workplaces.All(w => w.Building != d));
+        return (world.FindBuilding(home.Dwelling!.Value)!, home);
+    }
+
+    private static long Money(WorldState w) =>
+        w.Npcs.Sum(n => n.Wallet.Amount) + w.Workplaces.Sum(p => p.Treasury.Amount) + w.Cities.Sum(c => c.Treasury.Amount) + w.Ground!.Builds.Sum(b => b.Escrow);
+
+    private static long Goods(WorldState w) => w.Households.Sum(h => h.Stock.Values.Sum()) + w.Workplaces.Sum(p => p.Stock.Values.Sum());
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_house_past_the_limit_is_closed_with_its_cause_and_the_family_comes_back_when_the_paid_repair_ends(bool burns)
+    {
+        var v = Town(burns: burns);
+        var world = v.World;
+        var (house, home) = Lived(world);
+        long money = Money(world), goods = Goods(world);
+
+        StructureDamage.Hurt(world, v.Ctx, house, 499, StructureDamage.NoAuthor, Cause);
+        Assert.Equal(0, world.Scheduler.Snapshot().Count(e => e.Payload?.StartsWith("unsafe|", StringComparison.Ordinal) == true)); // abaixo do limite nada se marca
+        long hurt = StructureDamage.Hurt(world, v.Ctx, house, 1, StructureDamage.NoAuthor, Cause);
+        UnsafeBuildings.Handle(world, v.Ctx, $"unsafe|{house.Id.Value}|{hurt}");
+
+        var closed = Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.BuildingClosed);
+        Assert.Equal(hurt, closed.CauseEventId);
+        Assert.Equal($"{home.Id.Value}", closed.Payload.Split('|')[4]);
+        Assert.NotEqual(house.Id, home.Dwelling);
+        Assert.True(Fires.Uninhabitable(world, house.Id.Value));
+        Assert.DoesNotContain(world.AliveNpcIndex.Alive, n => PlayerGround.InsideBuilding(world, n) == house.Id.Value);
+        Assert.Equal((money, goods), (Money(world), Goods(world))); // sair de casa não custa nem perde nada
+
+        RepairWorks.Start(world, v.Ctx);
+        var work = Assert.Single(world.Ground!.Builds, w => w.Building == house.Id.Value);
+        Assert.Equal((BuildKind.Repair, home.Id.Value), (work.Kind, work.Household)); // quem espera voltar é quem manda consertar
+        BuildWorks.Finish(world, v.Ctx, work);
+        Assert.Equal(house.Id, home.Dwelling);
+        Assert.False(Fires.Uninhabitable(world, house.Id.Value));
+        Assert.Null(world.Ground.Closed);
+        Assert.True(world.Fire is null || world.Fire.Displaced.Count == 0);
+        Assert.Equal(money, Money(world));
+    }
+
+    [Fact]
+    public void A_collapse_hurts_who_is_inside_loses_part_of_the_goods_and_leaves_nobody_in_a_building_that_is_gone()
+    {
+        var v = Town();
+        var world = v.World;
+        var house = v.SleepingHouse();
+        var homes = FireLosses.HomesOf(world, house);
+        var inside = v.Sleepers(house.Id.Value).ToList();
+        Assert.NotEmpty(inside);
+        var health = inside.ToDictionary(n => n, n => n.Health);
+        var stock = homes.ToDictionary(h => h, h => h.Stock.ToDictionary());
+
+        long hurt = Hit(v, house, 1000);
+        var fell = Assert.Single(v.Log.Events, e => e.Kind == WorldEventKind.HouseDestroyed);
+        Assert.Equal((hurt, $"collapse|{house.Id.Value}|{house.City.Value}"), (fell.CauseEventId, fell.Payload));
+        Assert.All(inside, n => Assert.True(!n.IsAlive || n.Health < health[n]));
+        Assert.DoesNotContain(world.AliveNpcIndex.Alive, n => PlayerGround.InsideBuilding(world, n) == house.Id.Value);
+        Assert.DoesNotContain(world.Households, h => h.Dwelling == house.Id);
+        Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.BuildingClosed); // caiu de uma vez: não passa pela interdição
+        Assert.Null(world.Ground!.Closed);
+        var work = Assert.Single(world.Ground.Builds, w => w.Building == house.Id.Value);
+        Assert.Equal((BuildKind.House, work.Id), (work.Kind, house.UnderWork));
+
+        // o que se perdeu é a parte que o dado diz, e cada unidade tem o seu fato
+        foreach (var home in homes)
+            foreach (var (resource, units) in stock[home])
+            {
+                long lost = units * 600 / 1000;
+                Assert.Equal(lost, v.Log.Events.Where(e => e.Kind == WorldEventKind.ResourceLost && e.CauseEventId == hurt).Select(e => e.Payload.Split('|')).Where(p => p[0] == $"{home.Id.Value}" && p[1] == $"{resource.Id}").Sum(p => long.Parse(p[2])));
+            }
+
+        BuildWorks.Finish(world, v.Ctx, work);
+        Assert.Contains(homes, h => h.IsEmpty || h.Dwelling == house.Id);
+        Assert.Equal(0, house.DamagePm);
+    }
+
+    [Fact]
+    public void A_closed_workshop_makes_nothing_and_keeps_its_people_home_until_it_is_repaired()
+    {
+        var v = Town();
+        var world = v.World;
+        var shop = world.Workplaces.First(w => !w.Closed && w.Employees.Count > 0 && w.Building is { } b && world.FindBuilding(b) is { UnderWork: null, Position: not null });
+        var building = world.FindBuilding(shop.Building!.Value)!;
+        var worker = world.FindNpc(shop.Employees.First())!;
+        Assert.False(UnsafeBuildings.ShutOut(world, worker));
+
+        Hit(v, building, 600);
+        Assert.Equal(0, Fires.OutputFactor(world, shop));
+        Assert.True(UnsafeBuildings.ShutOut(world, worker));
+        Hit(v, building, 400); // a ruína do que não é casa fica de pé, fechada, até o reparo
+        Assert.NotNull(world.FindBuilding(building.Id));
+        Assert.True(UnsafeBuildings.Closed(world, building.Id.Value));
+
+        RepairWorks.Start(world, v.Ctx);
+        BuildWorks.Finish(world, v.Ctx, Assert.Single(world.Ground!.Builds, w => w.Building == building.Id.Value));
+        Assert.Equal(1, Fires.OutputFactor(world, shop));
+        Assert.False(UnsafeBuildings.ShutOut(world, worker));
+    }
+
+    [Fact]
+    public void Without_the_rule_a_damaged_house_stays_in_use_and_the_save_has_nothing_new()
+    {
+        var v = Town(on: false);
+        var (house, home) = Lived(v.World);
+        Hit(v, house, 1000);
+        Assert.Equal(house.Id, home.Dwelling);
+        string save = WorldSnapshot.Serialize(v.World);
+        Assert.DoesNotContain("\"Unsafe\"", save);
+        Assert.DoesNotContain("\"Closed\":[", save);
+        Assert.NotEqual(WorldSnapshot.CanonicalHash(Town().World), WorldSnapshot.CanonicalHash(Town(on: false).World)); // a regra declarada entra no hash
+    }
+
+    [Fact]
+    public void A_save_with_closed_houses_reopens_to_the_same_world()
+    {
+        FireWorlds a = Town(5, burns: false), b = Town(5, burns: false);
+        foreach (var v in new[] { a, b }) Hit(v, Lived(v.World).House, 700);
+        Assert.NotEmpty(a.World.Fire!.Displaced);
+        b.Reload();
+        for (int h = 0; h < 72; h++)
+        {
+            Assert.Equal(WorldSnapshot.CanonicalHash(a.World), WorldSnapshot.CanonicalHash(b.World));
+            foreach (var v in new[] { a, b }) v.Clock.Tick(v.World);
+        }
+    }
+
+    [Theory]
+    [InlineData("ClosedPm", 0)]
+    [InlineData("ClosedPm", 1001)]
+    [InlineData("LostPm", -1)]
+    [InlineData("HurtPerFloor", 101)]
+    public void A_limit_outside_its_range_is_refused_by_name(string field, int value)
+    {
+        var read = CityLayoutRanges.Read(JsonNode.Parse($"{{\"Streets\": {{\"Unsafe\": {{\"{field}\": {value}}}}}}}")!.AsObject());
+        Assert.False(read.IsSuccess);
+        Assert.Contains($"CityLayout.Streets.Unsafe.{field}", read.Error);
+    }
+}

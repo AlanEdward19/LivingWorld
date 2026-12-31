@@ -71,7 +71,8 @@ internal static class LifeRequests
                 Add("house-price", "Ver quanto custa uma casa");
                 Add("house-build", $"Encomendar uma casa (cerca de {BuildWorks.PriceOf(world, city)} moedas)");
             }
-            if (home?.Dwelling is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
+            // #754: a casa interditada segue sendo a que ele pode mandar consertar
+            if ((LivingWorld.Simulation.Fire.FireHomes.ClosedHomeOf(world, home) ?? home?.Dwelling) is { } mine && world.FindBuilding(mine) is { DamagePm: > 0, UnderWork: null } broken && !world.Ground!.Builds.Exists(w => w.Building == mine.Value))
                 Add($"repair:{mine.Value}", $"Consertar a casa (cerca de {RepairWorks.CostOf(world, broken.DamagePm)} moedas)");
         }
         foreach (var (building, host) in OpenHouses.AtDoor(world, npc)) // #186: à porta de uma casa que atende

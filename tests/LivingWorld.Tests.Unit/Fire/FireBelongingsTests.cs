@@ -1,5 +1,4 @@
 using LivingWorld.Domain.Cities.Buildings;
-using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Simulation.Core;
@@ -92,7 +91,7 @@ public class FireBelongingsTests
     public void A_wrong_rule_for_buying_back_is_refused_where_it_is_read()
     {
         var root = SandboxFixtures.Parse();
-        var plan = SandboxFixtures.LifeJson("DayPlan");
+        var plan = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
         plan["goals"]!["burnt"] = System.Text.Json.Nodes.JsonNode.Parse("""{"chance": 200, "reason": "x"}""");
         root["DayPlan"] = plan;
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());

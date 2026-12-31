@@ -26,11 +26,12 @@ internal sealed class FireWorlds
     public WorldClock Clock { get; }
     public Sink Log { get; } = new();
 
-    public FireWorlds(ulong seed = 3, FireRules? rules = null, int hours = 27, LivingRhythmRules? rhythm = null, NeedsRules? needs = null)
+    public FireWorlds(ulong seed = 3, FireRules? rules = null, int hours = 27, LivingRhythmRules? rhythm = null, NeedsRules? needs = null,
+        LivingWorld.Domain.Cities.CityLayoutRules? layout = null, bool burns = true)
     {
-        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs, actionCatalog: rhythm is null ? null : ScenarioRunner.DefaultActionCatalog with { Rhythm = rhythm });
+        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs, cityLayout: layout, actionCatalog: rhythm is null ? null : ScenarioRunner.DefaultActionCatalog with { Rhythm = rhythm });
         World = world;
-        world.UseFire(rules ?? Quiet);
+        world.UseFire(burns ? rules ?? Quiet : null);
         Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Log);
         Clock.Run(world, hours);
     }

@@ -10,6 +10,10 @@ public sealed class FireHand
 {
     public long Npc { get; set; }
     public long ArrivesMs { get; set; }
+
+    /// <summary>#748: veio do quartel, de turno: traz a mangueira, não o balde.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Brigade { get; set; }
 }
 
 /// <summary>#210: um foco aceso, estado canônico do mundo. Milésimos: <see cref="HeatPm"/> o fogo agora, <see cref="BurntPm"/> o que já queimou.</summary>
@@ -39,6 +43,8 @@ public sealed class ActiveFire
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Author { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public long? Case { get; set; }
     public List<FireHand> Crew { get; set; } = [];
+    /// <summary>#746: quem um jogador conduz e ajudou neste foco (jogou água, tirou alguém), ainda que já tenha largado o balde: a casa agradece no fim.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<long>? Helped { get; set; }
 }
 
 /// <summary>#210: onde um foco já acabou enquanto outros ainda ardem: queimado ou encharcado e vigiado, não reacende por fagulha. O livro se

@@ -1,6 +1,6 @@
 # Incêndio: causa, propagação, combate e perdas (#210)
 
-> Para humanos. Código: `Simulation/Fire/` (`Fires`, `FireSystem`, `FireSpread`, `FireCrew`, `FireCrowd`, `FireExit`, `FireLosses`, `FireHomes`, `Arson`, `FireWeather`) e
+> Para humanos. Código: `Simulation/Fire/` (`Fires`, `FireSystem`, `FireSpread`, `FireCrew`, `FireCrowd`, `FireExit`, `FireLosses`, `FireBelongings`, `FireHomes`, `FireStation`, `Arson`, `FireWeather`) e
 > `Domain/Fire/FireRules.cs`. Cliente: `render/fire_renderer.gd`. Dado: bloco opcional `Fire` do cenário; sem ele nada queima e o hash
 > não muda. `"Fire": {"Enabled": true}` liga tudo com os números padrão.
 
@@ -23,7 +23,8 @@
 4. **Gente**: cada um acorda por si, num sorteio por passo: a fumaça e o barulho crescem com o calor, o grito de quem está de pé cai com a
    distância, e a criança dorme mais fundo. Quem está dentro foge, quem vê grita, quem ouve levanta. Adultos saudáveis fazem a fila do balde do
    poço (cabe pouca gente na beira), da água encanada ou do estoque; sem água, abafam. Quem fica no fogo forte se fere e pode morrer. `Brigade`
-   chama os bombeiros. A brasa e a telha que cai ferem quem apaga, e às vezes o telhado mata. O exausto, o preso pelo poder de alguém e quem está no ar não são chamados.
+   chama os bombeiros: com `Station`, são os empregados de turno no quartel (`firefighters.json`), que saem de lá e só jogam água quando chegam (#748);
+   cidade sem quartel depende dos vizinhos. **O jogador** entra na fila, enche e joga o balde e tira gente do fogo pelos mesmos caminhos (#746). A brasa e a telha que cai ferem quem apaga, e às vezes o telhado mata. O exausto, o preso pelo poder de alguém e quem está no ar não são chamados.
    **Quem mora ali e está longe** (na festa, no posto, na roça) sabe no tempo de alguém correr até ele (`RunMps`), larga o que faz e vem, mesmo com a
    fila do balde cheia. A festa marcada na casa que queimou cai, e o velório vai para o largo.
    **Quem não sai sozinho** (menor de 5 anos, caído, acamado, quem não acordou; `FireRescue`): um adulto de dentro vai até o quarto e o traz,
@@ -35,16 +36,22 @@
    **Ninguém atravessa parede:** toda ida passa pela porta e contorna os prédios (`FireExit`), e na ladeira pesa a subida. O cativo sai com os
    outros e o cativeiro acaba. **A cerca não prende ninguém no fogo:** quem foge dele ou do vendaval, e quem acode, pula a cerca do quintal quando
    é mais curto que o portão (`Streets.FenceHopCells`, 4 células de esforço); a regra é a mesma para o jogador.
+   **Sem porta** (cômodo fechado por dentro) sai-se pela janela ou arrombando a passagem, mais devagar (#1018).
    **Memória:** quem passou por isso guarda o lugar como perigo (`KnowledgeKind.Danger`) e, por meses, vai menos lá a passeio ou visita.
    **Homicídio:** quem morre num fogo posto (à mão ou por poder) é vítima de homicídio, e o caso aberto passa a sê-lo com a lista dos mortos.
 5. **Perdas**: despensa, oficina e celeiro perdem na proporção do queimado, de décimo em décimo, com o fato `ResourceLost` na mesma hora (o
-   grão em pé some sem o fato: ainda não é estoque). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
+   grão em pé some sem o fato: ainda não é estoque). Móveis e peças feitas em casa se perdem na mesma parte, e a família depois repõe o que falta (#745). A partir de `RuinPm` ninguém mora nem é mandado para o prédio. Casa em chamas ou em ruína também não se vende nem se aluga, e quem estava nela sai. Vira obra no mesmo
    lote, paga pelo dono (o senhorio, com ou sem carreiras no cenário; se ele morre, o herdeiro assume, e sem herdeiro a casa é de quem mora nela), e a família vai para a de um parente ou vizinho que a queira,
    ou para um abrigo, ou para a rua ([shelter.md](shelter.md)); quem estava de favor ou de aluguel na casa sai com ela; o que não é casa
    (igreja, hospedaria) fica em ruína até o conserto; a oficina produz menos até o conserto, feito por quem é dali ou por um
    vizinho. Fica luto e medo; o criminoso visto responde à justiça e ganha a mágoa da vítima.
 6. **Volta** (`FireHomes`): aluguel e contas da casa param enquanto ela não existe. De pé outra vez, a família que ainda mora de favor volta,
    mesmo que quem a acolheu já tenha ido embora, e eles seguem de onde pararam.
+
+## Prédio perigoso, seja qual for a causa (#754)
+`CityLayout.Streets.Unsafe` (`UnsafeBuildings`): a partir de `ClosedPm` de dano (vento, golpe, explosão) o prédio é interditado: a família vai para
+onde vai quem o fogo desaloja, a oficina para, e os dois voltam quando o reparo pago acaba. Com 1000 ele desaba: fere quem está dentro pelos andares
+(`HurtPerFloor`, ou a física do impacto), leva `LostPm` do que havia e a casa vira obra no mesmo lote. Sem o bloco, tudo segue como antes.
 
 ## Tempo e custo
 - Os passos são eventos agendados só enquanto há foco; sem fogo sobra uma conta por dia para sortear as causas. `MaxActive` é o teto.

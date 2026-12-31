@@ -32,6 +32,7 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.FireStarted] = "Começou um incêndio",
             [WorldEventKind.FireSpread] = "O fogo se alastrou",
             [WorldEventKind.FireOut] = "Um incêndio acabou",
+            [WorldEventKind.BuildingClosed] = "Um prédio perigoso foi interditado",
             [WorldEventKind.BuildingBurned] = "Um prédio foi destruído pelo fogo",
             [WorldEventKind.AspirationFormed] = "Alguém passou a querer algo da vida",
             [WorldEventKind.AspirationEnded] = "Chegou ao fim o que alguém queria da vida",

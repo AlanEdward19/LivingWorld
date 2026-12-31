@@ -428,7 +428,7 @@ public enum WorldEventKind
     /// <summary>#688: um corpo do espaço caiu no planeta — payload: <c>eventoId|Mt de TNT|km daqui|frio no auge em centésimos de °C</c>.</summary>
     AsteroidImpact,
 
-    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
+    /// <summary>#688: uma casa veio abaixo ou pegou fogo — payload: <c>causa (blast, fire; #754: collapse)|prédioId|cidadeId</c>. Quem morava nela fica sem teto.</summary>
     HouseDestroyed,
 
     /// <summary>#688: uma tempestade solar derrubou a rede elétrica — payload: <c>eventoId|nT|horas</c>.</summary>
@@ -833,4 +833,7 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#754: um prédio danificado foi interditado — payload: <c>prédioId|cidadeId|x|y|casaId (-1 = ninguém morava)|dano (milésimos)</c>.</summary>
+    BuildingClosed,
 }

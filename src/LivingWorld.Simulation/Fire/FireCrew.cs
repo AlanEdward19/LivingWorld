@@ -63,6 +63,7 @@ internal static class FireCrew
 
         if (building is not null) Evacuate(world, ctx, rules, fire, building, crowd, rng, Spots, now);
         Arrive(world, ctx, rules, fire, crowd, rng, now);
+        if (fire.NoticedMs > 0 && rules.Brigade is { Station: not null } brigade) FireStation.Dispatch(world, ctx, rules, brigade, fire, crowd, Spots, now); // #748
         if (fire.NoticedMs > 0 && fire.Crew.Count < rules.MaxCrew) Muster(world, ctx, rules, fire, building, crowd, rng, Spots, now);
         if (fire.NoticedMs > 0 && building is not null) CallHome(world, ctx, rules, fire, building, crowd, Spots, now);
     }
@@ -402,7 +403,13 @@ internal static class FireCrew
         Shift(world, npc, new CellCoord(task.CellX, task.CellY), ctx.CurrentTick);
         npc.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
         if (task.Cmps is not null) npc.SetBodyTask(task = task with { Cmps = null }); // parou de correr
-        if (npc.ControllerId is not null) { Free(world, npc); return; } // #1338: fora do fogo, o corpo volta a ser do jogador
+        if (npc.ControllerId is not null) // #1338: fora do fogo, o corpo volta a ser do jogador
+        {
+            if (task.Use == FireRescue.Carry) FireRescue.Outside(world, ctx, npc, task, now); // #746: com quem ele trouxe
+            Free(world, npc);
+            return;
+        }
+
         if (task.Use == FireRescue.Fetch) FireRescue.Reached(world, ctx, npc, task, now);
         else if (task.Use is FireRescue.Carry or FireRescue.Carried) FireRescue.Outside(world, ctx, npc, task, now);
     }
@@ -413,14 +420,18 @@ internal static class FireCrew
     {
         long stepMs = rules.StepMinutes * 60_000L;
         double hands = 0; // gente × passo inteiro
-        foreach (var hand in fire.Crew) hands += Math.Clamp((now - hand.ArrivesMs) / (double)stepMs, hand.ArrivesMs <= now ? 0.2 : 0, 1);
-        if (fire.NoticedMs > 0)
-            foreach (var body in crowd.Players) // o corpo de um jogador ao lado do fogo, do lado de fora, também leva balde
-                if (body.IsAlive && CanFight(world, rules, body) && body.CurrentAction != ActionType.Sleep && Fires.Gap(world, fire, PlayerGround.PoseOf(world, body)) is > 0 and <= 4) hands++;
+        double hoses = 0; // #748: o mesmo, de quem veio do quartel
+        foreach (var hand in fire.Crew)
+        {
+            double there = Math.Clamp((now - hand.ArrivesMs) / (double)stepMs, hand.ArrivesMs <= now ? 0.2 : 0, 1);
+            if (hand.Brigade) hoses += there;
+            else hands += there;
+        }
+
         double litres = 0;
-        if (rules.Brigade is { } brigade && fire.NoticedMs > 0 && now >= fire.NoticedMs + brigade.ArrivesMinutes * 60_000L) litres += (double)brigade.LitresPerMinute * rules.StepMinutes;
-        // o fogo pequeno se alcança inteiro; no telhado em chamas quase toda a água se perde no caminho
-        double grip = rules.HeatPmPerLitre * 0.3 / (0.1 + fire.HeatPm / 1000.0);
+        if (hoses > 0 && rules.Brigade is { Crew: > 0 } team) litres += hoses * team.LitresPerMinute * rules.StepMinutes / team.Crew;
+        if (rules.Brigade is { Station: null } brigade && fire.NoticedMs > 0 && now >= fire.NoticedMs + brigade.ArrivesMinutes * 60_000L) litres += (double)brigade.LitresPerMinute * rules.StepMinutes;
+        double grip = Grip(rules, fire);
         if (hands <= 0) return litres * grip;
 
         double seconds = rules.StepMinutes * 60;
@@ -460,6 +471,33 @@ internal static class FireCrew
 
         return Math.Min(got, wanted);
     }
+
+    /// <summary>#746: quem um jogador conduz entra na fila dos baldes, onde está, até o fogo apagar, cansar ou largar. Se ninguém tinha visto o fogo, ele grita.</summary>
+    internal static void Join(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc)
+    {
+        npc.SetFine(npc.Fine is { } pose ? pose with { HeadingX = 0, HeadingY = 0 } : null);
+        Hold(npc, fire, ctx.CurrentMs, rules, Fight, PlayerGround.PoseOf(world, npc), 0);
+        if (fire.Crew.Find(h => h.Npc == npc.Id.Value) is { } hand) hand.ArrivesMs = ctx.CurrentMs;
+        else fire.Crew.Add(new FireHand { Npc = npc.Id.Value, ArrivesMs = ctx.CurrentMs });
+        Helped(world, fire, npc, ctx.CurrentMs);
+    }
+
+    /// <summary>#746: um balde jogado agora: tira o calor que essa água tira na mão de qualquer um. O fogo que ele acaba apaga no próximo passo.</summary>
+    internal static void Pour(WorldState world, FireRules rules, ActiveFire fire, Npc npc, double litres, long now)
+    {
+        fire.HeatPm = (int)Math.Max(0, fire.HeatPm - litres * Grip(rules, fire));
+        Helped(world, fire, npc, now);
+    }
+
+    internal static void Helped(WorldState world, ActiveFire fire, Npc npc, long now)
+    {
+        if (fire.NoticedMs == 0) fire.NoticedMs = now;
+        if (fire.Helped?.Contains(npc.Id.Value) != true) (fire.Helped ??= []).Add(npc.Id.Value);
+        world.TouchFire();
+    }
+
+    /// <summary>Quanto calor (milésimos) cada litro tira: o fogo pequeno se alcança inteiro; no telhado em chamas quase toda a água se perde no caminho.</summary>
+    private static double Grip(FireRules rules, ActiveFire fire) => rules.HeatPmPerLitre * 0.3 / (0.1 + fire.HeatPm / 1000.0);
 
     // ---------------------------------------------------------------- o fim
 
