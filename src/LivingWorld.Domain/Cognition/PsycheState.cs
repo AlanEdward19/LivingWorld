@@ -104,6 +104,8 @@ public enum LifeEventKind : byte
     GainedPower = 51,
     /// <summary>#1368: perdeu um poder que tinha (<c>Other</c> é ele mesmo).</summary>
     LostPower = 52,
+    /// <summary>#1444: o próprio poder escapou do controle (<c>Other</c> é ele mesmo; o impacto vem de <c>Extraordinary.Mastery.SlipFear</c>).</summary>
+    PowerSlipped = 53,
 }
 
 /// <summary>Uma lembrança episódica: o que aconteceu (<see cref="Kind"/>), com quem (<see cref="Other"/>, 0 = ninguém),

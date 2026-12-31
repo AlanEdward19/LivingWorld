@@ -311,6 +311,8 @@ func learn_entity(body: Dictionary) -> void:
 
 func _learn_name(kind: String, id: Variant, name: String) -> void:
 	entity_names[key(ref(kind, id_for(kind, id)))] = name
+	if kind == PERSON:
+		preload("res://lang/lang.gd").person(name) # #1373
 	if kind == PERSON and store != null and not store.names.has(int(id_for(kind, id))):
 		store.names[int(id_for(kind, id))] = name
 
