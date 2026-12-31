@@ -36,7 +36,7 @@ var _palm_y := 0.0
 
 ## Tem o que segurar (ou a mão ainda fechada, a abrir)? Quem anda de mãos vazias para aqui.
 static func needed(a, rig) -> bool:
-	return a._tool != null and a._tool.visible or a._held != null and not a.load_shape.is_empty() or rig._closed[0] or rig._closed[1]
+	return a._tool != null and a._tool.visible or a.in_hands != null and not a.load_shape.is_empty() or rig._closed[0] or rig._closed[1]
 
 
 func holds(i: int) -> bool:
@@ -61,11 +61,11 @@ func hold(a, rig, lying: bool) -> void:
 	if tool and m < 0: # sem mão nenhuma não segura nada
 		a._tool.visible = false
 		tool = false
-	var load: bool = a._held != null and not a.load_shape.is_empty() and a.wants_held()
+	var load: bool = a.in_hands != null and not a.load_shape.is_empty() and (a._load != null or a.wants_held())
 	var seat := -1
 	if load:
 		seat = _seat_for(a, rig, m, tool, lying)
-		a._held.visible = seat >= 0
+		a.in_hands.visible = seat >= 0
 	if seat != GROUND and _spot.free: # voltou à mão (ou a pessoa anda): da próxima vez procura de novo
 		_spot.forget()
 	if tool:
@@ -182,10 +182,10 @@ func _ease_to(a, goal: Transform3D) -> void:
 		var grounded := _seat == GROUND
 		var across := early if grounded else late
 		_was = Transform3D(Basis(turn).scaled_local(goal.basis.get_scale()), Vector3(lerpf(_from.origin.x, goal.origin.x, across), lerpf(_from.origin.y, goal.origin.y, w), lerpf(_from.origin.z, goal.origin.z, late if grounded else early)))
-	a._held.transform = a._body.transform.affine_inverse() * _was
+	a.in_hands.transform = a._body.transform.affine_inverse() * _was
 	if t < 1.0:
-		a._held.transform.origin += _way_out(a._held.transform, a._held.mesh.get_aabb(), _solids(a)) # por fora do corpo
-		_was = a._body.transform * a._held.transform
+		a.in_hands.transform.origin += _way_out(a.in_hands.transform, a.in_hands.mesh.get_aabb(), _solids(a)) # por fora do corpo
+		_was = a._body.transform * a.in_hands.transform
 
 
 ## O que as mãos fazem com a carga, para o corpo novo.
@@ -198,7 +198,7 @@ func _note(a, rig, h: int) -> void:
 			axis = a.load_shape.turn * (a.load_shape.handle.axis as Vector3)
 		Grips.FIST:
 			axis = Vector3.UP
-	held_by[h] = {"palm": _palm_at(a, rig, h), "axis": up * axis, "first": true, "prop": a._held, "at": a._held.transform}
+	held_by[h] = {"palm": _palm_at(a, rig, h), "axis": up * axis, "first": true, "prop": a.in_hands, "at": a.in_hands.transform}
 	if int(a.load_shape.way) == Grips.HANDLE:
 		held_by[h].hang = true
 	elif _busy[o] and held_by[o] == null:
@@ -284,29 +284,29 @@ func settle(a, rig) -> void:
 	if _tool_hand >= 0 and a._tool != null and a._tool.visible:
 		a._tool.transform = _hand(a, rig, _tool_hand) * _tool_rel
 		_moved(a, rig, _tool_hand, a._tool)
-	if _seat < 0 or a._held == null or a.load_shape.is_empty() or not a._held.visible:
+	if _seat < 0 or a.in_hands == null or a.load_shape.is_empty() or not a.in_hands.visible:
 		return
 	if _seat == GROUND:
 		_ease_to(a, a.transform.affine_inverse() * _spot.down) # o mesmo caminho da pose, sem salto
 		return
 	else:
 		var hand := _hand(a, rig, _seat)
-		a._held.transform = hand * _rel
+		a.in_hands.transform = hand * _rel
 		if a.load_shape.way == Grips.HANDLE: # pende da alça, qualquer que seja o giro da mão
 			var up: Basis = a._body.transform.basis.inverse() * (a.load_shape.turn as Basis)
-			a._held.transform = Transform3D(up, hand * Vector3(0, -PALM, 0) - up * (a.load_shape.handle.at as Vector3))
+			a.in_hands.transform = Transform3D(up, hand * Vector3(0, -PALM, 0) - up * (a.load_shape.handle.at as Vector3))
 		_clear_body(a, rig)
 		if a._clock - _from_at < EASE_S:
-			_ease_to(a, a._body.transform * a._held.transform)
-		_moved(a, rig, _seat, a._held)
-	_was = a._body.transform * a._held.transform
+			_ease_to(a, a._body.transform * a.in_hands.transform)
+		_moved(a, rig, _seat, a.in_hands)
+	_was = a._body.transform * a.in_hands.transform
 
 
 const SKIN := 0.96 ## do tamanho do tronco e da cabeça: a roupa cede este pouco
 
 ## A pose de poder (ou o tranco) levou a mão para junto do corpo: a carga sai dele pelo caminho mais curto, e a palma vai com ela.
 func _clear_body(a, rig) -> void:
-	var load: MeshInstance3D = a._held
+	var load: MeshInstance3D = a.in_hands
 	var box := load.mesh.get_aabb()
 	var solids := _solids(a)
 	var palm := _palm_at(a, rig, _seat)

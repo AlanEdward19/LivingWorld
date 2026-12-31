@@ -41,6 +41,7 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.SavesEachDay = () => _store.Of(_library.CurrentId) is { } known && (known.Universes.Count() > 1 || known.Crossings.Any() || known.Lost.Any());
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
@@ -391,7 +392,7 @@ public sealed partial class MultiverseService
                 [.. (registry?.Universes ?? []).Where(u => u.ParentId == id && Reads(u.Id)).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
                 [],
                 [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id) && (known is null || Heard(e))).Select(e =>
-                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
+                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, LineNames.Modern(e.Payload), e.CauseId))]);
         }
         if (blocks is not null) // fora do portão: abrir o bloco é o que demora
         {

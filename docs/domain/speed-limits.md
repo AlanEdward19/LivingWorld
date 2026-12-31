@@ -57,7 +57,7 @@ quase um minuto para cair. O degrau é uma velocidade: só chega lá quem tem te
 | perder a corrida | nenhum: o embalo | a forma acabou: freia em `StopM`; a energia: desce até a corrida que não a gasta; enfraquecido ou desmaiado, cai e se fere pela velocidade (`ScrapeShare`) |
 | chão | `DayGrip` (o tempo do dia) e `TerrainGrip` | lama, neve e gelo encolhem a curva segura e alongam a freada; a rua calçada segura na lama |
 | parada | `StopM` | em chão firme para nesta distância, por mais depressa que vá |
-| parede e gente | `Players.Impact` | o choque da velocidade, nos dois; a borda do mapa só o para |
+| parede e gente | `Players.Impact` | o choque do que ele [não segurou a tempo](speed-consequences.md), nos dois; a borda do mapa só o para |
 | o poder | `Origins.Emitters`, `Origins.Weaknesses` | cada poder com o seu: ver [powers.md](powers.md) |
 
 Os dois exemplos têm pontos fracos diferentes. Em `filho-do-poente`, o caco cala a corrida enquanto está perto. Em `doze-vidas`, o vidro dos caçadores corta

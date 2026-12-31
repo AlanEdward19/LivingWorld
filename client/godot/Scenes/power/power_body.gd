@@ -1001,11 +1001,12 @@ func _fold_hem(rig) -> void:
 	for step_down in range(1, 9):
 		var v: float = (rig._hem_len - TOP) * step_down / 8.0
 		var need := 0.0
+		var opened: float = 1.0 + rig._hem_open * rig.HEM_STEP * clampf(v / (rig._hem_len * 0.55), 0.0, 1.0) # #1213: a roda já aberta pela passada (`NpcMesh.skirt`)
 		for i in 2:
 			var down: Vector3 = (inverse * _actor._legs[i].basis * Vector3.DOWN).normalized() # a coxa vista do tronco
 			var reach: float = minf(v / maxf(-down.y, 0.05), _actor.thigh)
 			var x: float = (-1.0 if i == 0 else 1.0) * rig._leg_x + down.x * reach
-			need = maxf(need, sqrt(pow(x / free.x, 2.0) + pow(down.z * reach / (DEEP * free.z), 2.0)) + THIGH_R / (DEEP * free.z * maxf(-down.y, 0.4))) # #592: na roda deste corpo; a coxa inclinada ocupa mais que o raio
+			need = maxf(need, sqrt(pow(x / free.x, 2.0) + pow(down.z * reach / (DEEP * opened * free.z), 2.0)) + THIGH_R / (DEEP * opened * free.z * maxf(-down.y, 0.4))) # #592: na roda deste corpo; a coxa inclinada ocupa mais que o raio
 		var ratio: float = need / (rig._hem_waist + slope * (v + TOP))
 		if ratio > WIDEST:
 			length = v + TOP - (rig._hem_len - TOP) / 8.0
