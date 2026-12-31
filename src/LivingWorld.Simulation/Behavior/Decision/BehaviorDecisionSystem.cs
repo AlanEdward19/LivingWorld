@@ -315,7 +315,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 }
                 else if (urgent)
                 {
-                    bool recordTrace = ShouldRecordCognitionTrace(world, npc);
+                    var probe = world.DecisionProbe is { Listening: true } listening ? listening : null; // #143: só no observatório
+                    bool logTrace = ShouldRecordCognitionTrace(world, npc), recordTrace = logTrace || probe is not null;
                     var provision = ProvisionViewFor(world, npc, marketIndex); // AD-148
                     var decision = SelectByUtility(
                         DecisionContextBuilder.Build(world, npc, now, recordTrace ? null : _relations, // AD-197l: sem rastro, não sai da decisão
@@ -393,7 +394,8 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                                 EligibilityOf(world, npc), candidate, now);
                     }
 
-                    if (recordTrace)
+                    probe?.Urgent(decision.Terms, decision.Action, candidate);
+                    if (logTrace)
                         world.CognitionLog.Record(npc.Id, now, decision.Trace);
                 }
                 else
@@ -413,14 +415,18 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                         candidate = ActionType.Idle;
                     if (workHour) { diag.NonUrgentAtWork++; if (candidate == ActionType.Buy) diag.RestockAtWork++; }
                     var beforeMood = candidate;
-                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now); // AD-138: luto e vergonha recolhem
+                    candidate = MoodShapesRoutine(world, ctx, npc, candidate, now, out bool byBody); // AD-138: luto e vergonha recolhem
+                    var afterMood = candidate; // #143
                     // #147: quem o luto ou a vergonha recolheu fica recolhido; fora disso, a necessidade baixa escolhe o tempo livre
                     // #149: a hora do costume a que foi chamado é compromisso, não tempo livre: nem o que falta por dentro nem o gosto de ficar no posto a desfaz
                     bool atCustom = npc.Invitation is not null && candidate == ActionType.Socialize && LivingWorld.Simulation.Behavior.Needs.Customs.PlaceNow(world, npc) is not null;
                     if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
+                    bool bySelf = candidate != afterMood; // #143: o que falta por dentro escolheu; a ceia, logo abaixo, é costume da casa
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
+                    var beforeBrain = candidate;
                     if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (world.DecisionProbe is { Listening: true } probe) probe.Calm(beforeMood, afterMood, byBody, bySelf: bySelf || candidate != beforeBrain); // #143
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223
