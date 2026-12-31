@@ -302,6 +302,7 @@ public sealed class SimulationHost(WorldHost host)
     private RhythmPlan Adopt(WorldState world, PlayerService players, Action? beforeRecord)
     {
         var plan = Plan(world, players);
+        world.StepHeld = plan.Mode == RhythmMode.Manual;
         if (plan.DeltaMs == players.Log.TickDeltaMs && plan.DeltaMs == world.TickDeltaMs) return plan;
         if (plan.DeltaMs != players.Log.TickDeltaMs) beforeRecord?.Invoke();
         players.SetTickDelta(world, "host", plan.DeltaMs);

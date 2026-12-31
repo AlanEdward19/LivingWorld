@@ -39,6 +39,8 @@ public static class Passages
         : Portals.Waiting(world, npc.Id) is not null ? "Multiverse: já há um portal seu aberto: atravesse-o ou espere que se feche"
         : Impacts.Down(world, npc) ? "Multiverse: quem foi derrubado não abre passagem: espere levantar"
         : PowerCombat.IsHeld(world, npc) ? "Multiverse: quem está seguro por alguém não abre passagem"
+        : npc.ControllerId is not null && passage.Portal is not null && world.StepHeld && world.TickDeltaMs > world.Players.Time.WalkMaxStepMs
+            ? "Multiverse: quem administra o mundo fixou o tempo depressa demais para atravessar um portal a pé"
         : ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, source, [.. price, .. passage.Prepare.Costs]);
 
     /// <summary>Começa a etapa de preparo de quem <see cref="Refusal"/> deixou. O poder com dois efeitos que atravessam abre uma passagem só, a do primeiro.</summary>

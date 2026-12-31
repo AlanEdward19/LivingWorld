@@ -174,6 +174,24 @@ public class PortalTravelTests
         Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
     }
 
+    /// <summary>O passo que o administrador fixou não se desfaz: se é grande demais para alguém andar, a passagem é recusada antes do preço.</summary>
+    [Fact]
+    public void A_step_the_admin_fixed_too_wide_to_walk_refuses_before_the_price()
+    {
+        using var host = Host();
+        var me = Embodied(host);
+        host.Simulation.SetManualDelta(LivingWorld.Domain.Shared.WorldMillis.HourTick);
+        host.Simulation.Cycle(host.Players);
+        int health = me.Health;
+        var refused = host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player));
+        Assert.Contains("depressa demais", refused.Error, StringComparison.Ordinal);
+        Assert.Null(host.World.Multiverse!.OngoingOf(me.Id));
+        Assert.Equal(health, me.Health); // o poder cobra saúde: nada saiu
+        host.Simulation.SetManualDelta(null);
+        host.Simulation.Cycle(host.Players);
+        Assert.True(host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Ok);
+    }
+
     /// <summary>Quem ninguém conduz não abre portal nem muda o passo do tempo: vai no fim da abertura.</summary>
     [Fact]
     public void Who_nobody_drives_goes_at_once_and_leaves_the_clock_alone()
