@@ -1061,7 +1061,8 @@ public class DailyCar296Tests
     {
         var (run, home, trip) = Out();
         var (world, marina) = (run.World, run.Marina);
-        Until(run, () => DailyCar.OnRoad(world, marina) && !DailyCar.InPark(trip, Now(world)), 1);
+        Until(run, () => Now(world) >= trip.OutMs + (trip.Route.Count - 1) * trip.CellMs / 2); // no meio da ida
+        Assert.True(DailyCar.OnRoad(world, marina));
         var by = world.Npcs.First(n => n.IsAlive && n.Id != marina.Id);
         if (!world.FineTime) Assert.True(run.Service.SetTickDelta(world, "alan", 250).IsSuccess);
         PlayerCombat.React(world, Ctx(world), marina, by, Now(world));
