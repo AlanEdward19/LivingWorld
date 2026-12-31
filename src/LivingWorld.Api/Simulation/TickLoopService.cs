@@ -26,7 +26,8 @@ public sealed class TickLoopService(
     LivingWorld.Api.Visual.Observable.PresentationNameResolver names,
     LivingWorld.Simulation.Players.PlayerService players,
     LivingWorld.Api.Players.PlayerCommandGateway playerGateway,
-    ILogger<TickLoopService>? log = null) : IHostedService
+    ILogger<TickLoopService>? log = null,
+    LongRunOptions? longRun = null) : IHostedService
 {
     private readonly Dictionary<string, LivingScopeState> _lastStates = new();
     private ScopeProjectionFrame? _lastFrame; // AD-172: o NPC que não mudou reaproveita o registro do tick anterior
@@ -40,7 +41,26 @@ public sealed class TickLoopService(
     private Task? _loopTask;
 
     /// <summary>#1033: o relógio real que conta a pausa (um manual nos testes).</summary>
-    public TimeProvider Clock { get; set; } = TimeProvider.System;
+    public TimeProvider Clock
+    {
+        get => _clock;
+        set => (_clock, _sliceBegan, _publishedAt, _savedAt, _pausedSeen) = (value, null, null, null, null); // os instantes do relógio velho não dizem nada no novo
+    }
+
+    private TimeProvider _clock = TimeProvider.System;
+
+    /// <summary>#1466: como correr num ritmo longo.</summary>
+    public LongRunOptions LongRun { get; set; } = longRun ?? new();
+
+    /// <summary>#1466: horas de mundo por segundo real que o laço está conseguindo; 0 parado ou antes da primeira medida.</summary>
+    public double AchievedHoursPerSecond => _meter.HoursPerSecond;
+
+    private readonly SpeedMeter _meter = new();
+    private RhythmPlan _metered;
+    private double _owedTicks; // ticks que o ritmo longo pediu e ainda não rodaram; o que não coube é esquecido, nunca atraso
+    private long? _sliceBegan, _publishedAt, _savedAt;
+    private long _publishedTick;
+    private bool _longBehind; // num ritmo longo, o mundo andou além do que está gravado e do que se mostrou
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -70,6 +90,12 @@ public sealed class TickLoopService(
         var pacer = new LoopPacer();
         while (!token.IsCancellationRequested)
         {
+            if (RunLongSlice() is { } rest)
+            {
+                try { await RestAsync(rest, token); }
+                catch (OperationCanceledException) { }
+                continue;
+            }
             RunOneCycle();
 
             // AD-197c: a velocidade do laço é a do ritmo em vigor (tempo real: 20 ticks por segundo; rápido: a do admin)
@@ -82,6 +108,94 @@ public sealed class TickLoopService(
             }
             catch (OperationCanceledException) { }
         }
+    }
+
+    /// <summary>#1466: a espera entre duas fatias. A folga curta é ativa: o relógio do Windows arredonda 1 ms para 15, e cada fatia perderia um terço.</summary>
+    private static async Task RestAsync(double ms, CancellationToken token)
+    {
+        if (ms > 2)
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(ms), token);
+            return;
+        }
+        var spin = new SpinWait();
+        for (long from = System.Diagnostics.Stopwatch.GetTimestamp(); System.Diagnostics.Stopwatch.GetElapsedTime(from).TotalMilliseconds < ms;) spin.SpinOnce(sleep1Threshold: -1);
+        await Task.Yield();
+    }
+
+    /// <summary>#1466: uma fatia de um ritmo longo: os mesmos ciclos de um em um, tantos quantos o ritmo pede ou couberem em
+    /// <see cref="LongRunOptions.SliceMs"/>, com o mundo preso uma vez só. Devolve quantos ms descansar antes da próxima; nulo se o ritmo não é longo.</summary>
+    public double? RunLongSlice()
+    {
+        lock (library.Gate)
+        {
+            var plan = simulationHost.IsPaused ? default : simulationHost.Plan(worldHost.Current, players);
+            if (!plan.Long)
+            {
+                _sliceBegan = null;
+                _owedTicks = 0;
+                return null;
+            }
+            long began = Clock.GetTimestamp();
+            double sinceMs = _sliceBegan is { } last ? Clock.GetElapsedTime(last, began).TotalMilliseconds : 0;
+            // a dívida nunca passa do que duas fatias pediriam: a máquina que não acompanha corre mais devagar, não corre atrás
+            double most = Math.Max(1, plan.TicksPerSecond * 2 * LongRun.SliceMs / 1000);
+            _owedTicks = Math.Min(most, _owedTicks + (sinceMs > 0 ? plan.TicksPerSecond * sinceMs / 1000 : 1));
+            _sliceBegan = began;
+            while (_owedTicks >= 1)
+            {
+                long before = worldHost.Current.CurrentDate.TotalMilliseconds;
+                RunLockedCycle();
+                if (worldHost.Current.CurrentDate.TotalMilliseconds == before) return PausedRestMs; // algo segura o mundo (travessia, janela aberta)
+                _owedTicks--;
+                if (Clock.GetElapsedTime(began).TotalMilliseconds >= LongRun.SliceMs) return LongRun.BreathMs;
+                if (simulationHost.IsPaused || !simulationHost.Plan(worldHost.Current, players).Long) return 0;
+            }
+            return Math.Clamp((1 - _owedTicks) * 1000 / plan.TicksPerSecond, LongRun.BreathMs, PausedRestMs);
+        }
+    }
+
+    private const double PausedRestMs = 50;
+
+    /// <summary>#1466: o que ficou por mostrar e por gravar quando um ritmo longo acaba ou o mundo é pausado: ninguém fica olhando para um dia que já passou, e
+    /// uma queda depois de pausar não perde o que se viu.</summary>
+    private void SettleLong(WorldState world)
+    {
+        if (!_longBehind) return;
+        _longBehind = false;
+        PublishDeltas(world);
+        SaveLong(world);
+    }
+
+    private void SaveLong(WorldState world)
+    {
+        _savedAt = Clock.GetTimestamp();
+        Saving(() => library.SaveDaily(world));
+    }
+
+    /// <summary>#1466: depois de cada tick de um ritmo longo: envio e gravação no tempo real, não no do mundo. Um mundo com linhas do tempo grava também toda
+    /// virada de mês, os instantes a que dá para voltar (como o avanço de ano), e todo dia se há
+    /// outro universo no registro (<see cref="SavedWorldLibrary.SavesEachDay"/>).</summary>
+    private void AfterLongTick(WorldState world)
+    {
+        _longBehind = true;
+        var date = world.CurrentDate;
+        bool day = date.MillisecondOfHour == 0 && date.Hour == 0;
+        bool save = day && (_savedAt is not { } saved || Clock.GetElapsedTime(saved).TotalSeconds >= LongRun.SaveEverySeconds
+            || (world.Multiverse is not null && (date.Day == 0 || library.SavesEachDay?.Invoke() == true)));
+        if (save || _publishedAt is not { } shown || Clock.GetElapsedTime(shown).TotalMilliseconds >= 1000 / LongRun.UpdatesPerSecond)
+            PublishDeltas(world); // também antes de gravar, que leva os eventos embora
+        if (!save) return;
+        SaveLong(world);
+        _longBehind = false;
+    }
+
+    /// <summary>#1466: a medida da velocidade conseguida; a troca de ritmo recomeça a conta.</summary>
+    private void Meter(WorldState world, RhythmPlan plan)
+    {
+        if (plan != _metered) _meter.Reset();
+        _metered = plan;
+        _meter.Note(Clock.GetElapsedTime(0, Clock.GetTimestamp()).TotalMilliseconds, world.CurrentDate.TotalMilliseconds);
     }
 
     /// <summary>Um ciclo do loop: avança exatamente um tick se não pausado, depois publica delta
@@ -101,6 +215,8 @@ public sealed class TickLoopService(
         });
         if (simulationHost.IsPaused)
         {
+            SettleLong(worldHost.Current);
+            _meter.Reset();
             long seen = Clock.GetTimestamp();
             simulationHost.CountPausedTime(_pausedSeen is { } last ? Math.Min(Clock.GetElapsedTime(last, seen).TotalMilliseconds, Math.Max(MaxPausedStepMs, 2000 / simulationHost.TicksPerSecond)) : 0);
             _pausedSeen = seen;
@@ -126,6 +242,13 @@ public sealed class TickLoopService(
         int recorded = players.Log.Count;
         var plan = library.DuringLoop(() => simulationHost.Cycle(players, () => playerGateway.Log.BeforeCommand(library.CurrentId.ToString("D"), world, players.Log.TickDeltaMs)));
         foreach (var record in players.Log.Since(recorded)) playerGateway.Log.Append(record);
+        Meter(world, plan);
+        if (plan.Long)
+        {
+            AfterLongTick(world);
+            return;
+        }
+        SettleLong(world);
         // no tempo real (20 ticks por segundo) a projeção sai no máximo ~5 vezes por segundo real e sempre na hora cheia
         long every = Math.Max(1, (long)Math.Round(plan.TicksPerSecond / 5));
         if (world.CurrentDate.MillisecondOfHour == 0 || ++_cycles % every == 0)
@@ -149,7 +272,10 @@ public sealed class TickLoopService(
 
     private void PublishDeltas(WorldState world)
     {
-        long tick = world.CurrentDate.TotalHours;
+        long tick = world.CurrentDate.TotalHours, shown = _publishedTick;
+        _publishedTick = tick;
+        _publishedAt = Clock.GetTimestamp();
+        var events = tick - shown > 1 && _longBehind ? sink.EventsAfter(shown, LongRun.EventsPerUpdate) : null; // #1466: o que passou desde o último envio
         playerGateway.Ghosts.Tell(world, names); // #783: só a quem percebe; sem assombração não lê nada
 
         var subscribed = gateway.SubscribedScopeKeys;
@@ -176,7 +302,7 @@ public sealed class TickLoopService(
 
             var scope = ParseScope(scopeKey);
             frame ??= new ScopeProjectionFrame(world, names.For(world), _lastFrame);
-            var state = LivingScopeProjector.Build(frame, scope, sink.EventsAt(tick));
+            var state = LivingScopeProjector.Build(frame, scope, events ?? sink.EventsAt(tick));
             var before = _lastStates.TryGetValue(scopeKey, out var previous)
                 ? previous
                 : LivingScopeState.Empty;

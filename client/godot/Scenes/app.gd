@@ -485,7 +485,7 @@ func _on_clock_status(status: Dictionary) -> void:
 static func speed_suffix(status: Dictionary) -> String:
 	if clock_paused(status):
 		return "  ·  ⏸ pausado"
-	if status.get("speed") != null and int(status.speed) == preload("res://Scenes/time_ruler.gd").SKIP:
+	if status.get("speed") != null and int(status.speed) <= preload("res://Scenes/time_ruler.gd").SKIP:
 		return "  ·  pulando" # #535: no pulo o relógio não diz a velocidade de antes ("300×"), diz que pula
 	var speed := int(status.get("playerSpeed", 1)) if status.get("playerSpeed") != null else 1
 	return "  ·  %d×" % speed if speed > 1 else ""
