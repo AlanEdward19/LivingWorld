@@ -6,16 +6,16 @@ Regras: `SelfCareRules` (domínio) e `SelfCare` (motor). Nada aqui sorteia: tudo
 
 | Campo | Padrão | O que muda |
 |---|---|---|
-| `MealMinutes`, `DrinkMinutes` | 30, 10 | Comer e beber duram isto no tempo fino, e não duas horas; quem senta sem apetite só bebe e a ficha diz isso (#1390, #1392) |
+| `MealMinutes`, `DrinkMinutes` | 30, 10 | Comer e beber duram isto no tempo fino, e não duas horas; quem senta sem apetite só bebe, e o balão e a ficha dizem isso e que a fome só passa ao terminar (#1390, #1392) |
 | `SupperLeadHours` | 3 | Quem está à toa em casa e deitaria com fome ou sede ceia antes da cama (#999) |
-| `WakesForDependentDeficit` | 90 | A criança ou o doente de cama nesta falta de água ou comida acorda um adulto da casa, um só (#1292) |
-| `LeavesFoodForChildFrom`, `OwnHungerFirstHours` | 30, 72 | Com pouca comida, deixa a dele para a criança quem tem laço ou responsabilidade; não até morrer (#1358) |
+| `WakesForDependentDeficit` | 90 | A criança ou o doente de cama nesta falta de água ou comida acorda um adulto da casa, um só (#1292). Não vale para quem tem as necessidades do catálogo (a caixa de areia) |
+| `LeavesFoodForChildFrom`, `OwnHungerFirstHours` | 30, 72 | Com pouca comida, deixa a dele para a criança quem tem laço ou responsabilidade; não até morrer (#1358). Para quem cede, a despensa conta como vazia: não fica à mesa, vai comprar ou trabalhar |
 | `BuysAloneFromAgeYears` | 10 | Quem mora sem ninguém que saiba comprar compra para si (#1229) |
 | `EldersSeekHouse` | sim | O idoso sem teto ocupa casa vazia ou é acolhido por quem o quer; não abre obra sozinho (#1068) |
 | `DeathEndsTheDecision` | sim | Quem morreu no meio da decisão não começa outra ação (#1232) |
 | `TooYoungToSeekCompany` | sim | A solidão não mantém o bebê acordado: a companhia dele é quem está em casa (#978) |
 | `ChildSleep` | 13, 12, 10, 9 h | Sono por faixa: até 1, 4, 12 e 16 anos, com o mínimo de cada uma (#978) |
-| `Texts` | cinco frases | O motivo da rotina na ficha: `work`, `sleep`, `sick`, `meal`, `drink` (#1198). Só leitura |
+| `Texts` | seis frases | O motivo da rotina na ficha: `work`, `sleep`, `sick`, `meal`, `drink`, `rest` (#1198). Só leitura |
 
 ## O que mais mudou junto
 - **Carestia**: a criança (ou o doente) que foi junto ao celeiro come da panela antes de quem a levou, e a ração do trabalho vai

@@ -112,6 +112,7 @@ public sealed class SelfCareTests
             Assert.Equal(care is not null, seen.LeavesMeal);
             Assert.Equal(care is null, BehaviorDecisionSystem.EatUtilityOf(seen, world.EconomyRules) > 50); // a porção dela não o chama à mesa
             if (care is null) continue;
+            foreach (var p in people) world.ReplaceNpcWake(p.Id.Value, now + 1);
             for (int h = 0; h < 12 && people[1].HungerAt(world.CurrentDate.TotalHours) < 30; h++) clock.Run(world, 1);
             Assert.True(people[1].HungerAt(world.CurrentDate.TotalHours) >= 30, "a criança comeu a porção");
         }
@@ -250,28 +251,33 @@ public sealed class SelfCareTests
 
     // #1229
     [Fact]
-    public void The_young_who_live_alone_do_not_starve_beside_a_market_with_food()
+    public void The_young_who_live_alone_do_not_stay_hungry_beside_a_market_with_food()
     {
-        (bool Alive, long AtZero) Live(SelfCareRules? care)
+        int HoursToEat(SelfCareRules? care)
         {
             var (world, clock) = Village(care);
-            var npc = House(world, 0, 0, Mid, 12).People[0];
+            var (home, people) = House(world, 0, 20, Mid, 12);
+            var npc = people[0];
+            long now = world.CurrentDate.TotalHours;
             npc.CreditWallet(new Money(5_000));
+            npc.SetDevelopment(world.Npcs.First(n => n.AgeYears(world.CurrentDate) is >= 10 and < 14 && !world.OntogenyRules.IsEligible(n.Development, ActionType.Buy)).Development); // ainda não sabe comprar
+            npc.SetHunger(5, now);
+            npc.SetSleep(100, now);
             var food = new ResourceType(world.EconomyRules.FoodResourceId);
-            long zero = 0;
-            for (int h = 0; h < 24 * 10; h++)
+            foreach (var w in world.Workplaces) if (w.City == npc.City) w.Deposit(food, 50, world.EconomyRules);
+            world.ReplaceNpcWake(npc.Id.Value, now + 1);
+            for (int h = 1; h <= 20; h++)
             {
-                foreach (var w in world.Workplaces) if (w.City == npc.City && w.Stock.GetValueOrDefault(food) < 20) w.Deposit(food, 20, world.EconomyRules);
                 clock.Run(world, 1);
-                if (npc.IsAlive && npc.HungerAt(world.CurrentDate.TotalHours) <= 0) zero++;
+                Assert.True(npc.Household == home.Id && home.Members.Count == 1, "mora só o tempo todo da medida");
+                if (npc.HungerAt(world.CurrentDate.TotalHours) >= 30) return h;
             }
 
-            return (npc.IsAlive, zero);
+            return int.MaxValue;
         }
 
-        var (with, without) = (Live(SelfCareRules.Default), Live(null));
-        Assert.True(with.Alive && with.AtZero < 24, $"com {with}, sem {without}");
-        Assert.True(!without.Alive || without.AtZero > with.AtZero, $"com {with}, sem {without}");
+        var (with, without) = (HoursToEat(SelfCareRules.Default), HoursToEat(null));
+        Assert.True(with <= 12 && without == int.MaxValue, $"com a regra come em {with} h; sem, em {without} h");
     }
 
     // #999
