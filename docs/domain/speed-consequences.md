@@ -28,6 +28,15 @@ Acima da velocidade do som daquele ar (`SoundMps`: no frio, menor), quem corre a
 - Acima de 120 m/s o vento fere quem vai de carona; criança aguenta menos (70%; menor de 3 anos, 40%), e quem resiste a pancada resiste a ele. Num tombo os dois se machucam, e ele cai dos braços.
 - No save, é `Npc.Arms` com `Lifted`: as regras das crianças pequenas não valem para ele.
 
+## Ver a tempo (#1441)
+
+Quem corre vê no tempo dele: o de uma pessoa, vezes o quanto o mundo lhe anda devagar àquela velocidade, vezes `attribute.reaction-speed`. De quem está à vista no caminho (25 m; 8 m
+à noite) ele desvia, se teve meio segundo dele e se o chão segura o desvio. Quem sai de trás de uma casa em cima da hora é atropelado. Contra a parede, e nesse atropelo, a mesma folga
+divide o choque: fere e derruba, mas não mata quem está inteiro. Além do limite (`pace` acima de 100) só sobra o reflexo, e a batida mata; a tela avisa antes, no medidor.
+
+Perto do que enfraquece o corpo dele (um emissor de `Origins.Emitters` que corta o poder de uma vez), a força falta aos poucos: a velocidade cai na curva da arrancada e, na borda, é a que
+lhe sobra lá dentro. A pose diz `weakness`, e a tela avisa. Quem é apanhado de repente (um golpe, algo que veio até ele) perde a força de uma vez e cai, como antes.
+
 ## Além do limite (`HighSpeed.Beyond.cs`)
 
 - `pace` vai até 130. De 101 em diante a corrida passa do teto e ignora a falta de fôlego, e o corpo paga: até 8 de saúde por segundo, na medida do que passa do que ele aguenta agora.
