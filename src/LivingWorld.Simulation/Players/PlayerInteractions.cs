@@ -131,7 +131,8 @@ public static partial class PlayerInteractions
         int approachCells = socialCatalog is null ? 1 : Math.Max(1, (int)Math.Ceiling(socialCatalog.Rules.ApproachM / Math.Max(0.1, world.Players.CellM)) + 1); // #261: o menu social vale ao alcance da vista
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.Id == npc.Id || other.City != npc.City || (world.Careers is not null && CareerWork.IsAway(world, other))) continue; // #263: quem está no trabalho não está aqui
+            if (other.Id == npc.Id || other.City != npc.City) continue;
+            if (world.Careers is not null && CareerWork.IsAway(world, other)) { AtFairStall(world, npc, other, at, offers); continue; } // #868: na barraca da feira ela está à vista; // #263: quem está no trabalho não está aqui
             if (other.CurrentAction != ActionType.Travel && other.Interior is null && Chebyshev(other.CurrentLocation, at) > approachCells) continue;
             var pose = PlayerGround.PoseOf(world, other);
             if (Chebyshev(pose, at) > approachCells || !PlayerGround.SameLevel(npc, other)) continue;

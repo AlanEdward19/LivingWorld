@@ -76,7 +76,9 @@ public static partial class ScenarioRunner
         urgencyThreshold: 70, maxActionSelectionSteps: 10, hysteresisEnabled: true,
         continuityBonus: 5.0, homelessSleepEfficiency: 0.5,
         starvationSurvivalHours: NeedsRules.DefaultStarvationSurvivalHours)
-        .Value ?? throw new InvalidOperationException("needs rules default inválida — bug no cenário, não no gerador");
+        .Value is { } needsDefaults
+        ? needsDefaults with { SelfCare = SelfCareRules.Default } // mundo novo nasce com o cuidado do dia a dia
+        : throw new InvalidOperationException("needs rules default inválida — bug no cenário, não no gerador");
 
     // Criança até 14 (mesmo corte de fertilidade mínima não se aplica ainda), adulto até 64,
     // idoso dali em diante — coerente com DefaultLifeTable (mortalidade sobe de novo aos 60).
@@ -572,6 +574,7 @@ public static partial class ScenarioRunner
             },
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
             familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
+            needsRules: today ? null : DefaultNeedsRules with { SelfCare = null },
             hearthRules: today ? null : LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189
             climateRules: today ? null : LivingWorld.Domain.Climate.ClimateRules.Default, // #167, com as duas de baixo
             wildlifeRules: today ? null : LivingWorld.Domain.Ecology.WildlifeRules.Disabled,

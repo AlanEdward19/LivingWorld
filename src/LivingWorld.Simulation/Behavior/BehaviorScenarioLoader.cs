@@ -115,6 +115,7 @@ public static class BehaviorScenarioLoader
             created = Result<NeedsRules>.Ok(created.Value! with { Psyche = created.Value!.Psyche with { SeekCompanyMaxCells = company } });
         created = created.IsSuccess && (mealDeficit > 0 || recover > 0 || sleepHunger > 0 || sleepThirst > 0) ? Result<NeedsRules>.Ok(created.Value! with { MealDeficit = mealDeficit, SleepRecoverPerHour = recover, SleepHungerFactor = sleepHunger, SleepThirstFactor = sleepThirst, SleepNightHours = night }) : created;
         if (created.IsSuccess && needs is not null) created = Result<NeedsRules>.Ok(WithCatalog(created.Value!, needs));
+        if (created.IsSuccess) created = SelfCareScenarioBlock.Apply(root, created.Value!);
         if (created.IsSuccess && root.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block)) // #148: opcional
         {
             var aspirations = LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Parse(root[LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block]);
