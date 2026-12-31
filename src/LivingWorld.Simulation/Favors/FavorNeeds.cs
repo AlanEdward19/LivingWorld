@@ -24,12 +24,16 @@ internal static class FavorNeeds
     internal static List<FavorNeed> All(WorldState world, FavorRules rules, Npc? only = null)
     {
         var found = new List<FavorNeed>();
+        var people = only is null ? world.AliveNpcIndex.Alive : [only];
         foreach (var kind in rules.Kinds)
             switch (kind.Id)
             {
                 case FavorKinds.Food or FavorKinds.Repair:
-                    foreach (var home in only is null ? world.Households : only.Household is { } own && world.FindHousehold(own) is { } mine ? [mine] : [])
-                        if (SpeaksFor(world, home) is { } head)
+                    if (kind.Id == FavorKinds.Food ? !world.EconomyRules.Enabled : !world.StreetsOn) break;
+                    var homes = only is null ? world.Households : only.Household is { } own && world.FindHousehold(own) is { } mine ? [mine] : [];
+                    for (int i = 0; i < homes.Count; i++) // a conta barata primeiro: quase toda casa tem comida e está inteira
+                        if (homes[i] is { IsEmpty: false } home && (kind.Id == FavorKinds.Food ? Larder(world, home) < home.Members.Count * kind.Line
+                                : home.Dwelling is { } dwelling && world.FindBuilding(dwelling) is { } house && house.DamagePm >= kind.Line) && SpeaksFor(world, home) is { } head)
                             Add(kind, only ?? head, kind.Id == FavorKinds.Food ? home.Id.Value : home.Dwelling?.Value ?? 0);
                     break;
                 case FavorKinds.Debt when world.CreditOn:
@@ -41,11 +45,11 @@ internal static class FavorNeeds
                         if (infection is { Symptomatic: true, Bedridden: true, Caregiver: null } && (only is null || only.Id == infection.Npc) && world.FindNpc(infection.Npc) is { } sick) Add(kind, sick, infection.Disease);
                     break;
                 case FavorKinds.Loss or FavorKinds.Fear:
-                    foreach (var npc in only is null ? world.AliveNpcIndex.Alive : [only])
+                    foreach (var npc in people)
                         if (Felt(world, kind, npc) && Cause(world, kind.Id, npc) is { } other) Add(kind, npc, other);
                     break;
                 case FavorKinds.Company:
-                    foreach (var npc in only is null ? world.AliveNpcIndex.Alive : [only]) Add(kind, npc, 0);
+                    foreach (var npc in people) Add(kind, npc, 0);
                     break;
                 case FavorKinds.News when world.DeathNews is { } news:
                     foreach (var entry in news.Entries)
@@ -74,7 +78,7 @@ internal static class FavorNeeds
                 {
                     if (!world.EconomyRules.Enabled || world.FindHousehold(new HouseholdId(subject)) is not { } home || from.Household != home.Id) return null;
                     var (mouths, coins) = Means(world, home);
-                    long food = world.EconomyRules.FoodIn(home.Stock) + Shortfall.DryFood(world, home), missing = (long)(mouths * kind.Relief) - food - coins / UnitPrice(world);
+                    long food = Larder(world, home), missing = (long)(mouths * kind.Relief) - food - coins / UnitPrice(world);
                     return food < mouths * kind.Line && missing > 0 ? missing : null; // as moedas da casa contam como a comida que compram
                 }
             case FavorKinds.Debt:
@@ -129,6 +133,8 @@ internal static class FavorNeeds
             if (world.FindNpc(id) is { IsAlive: true, Service: null } member && Grown(world, member)) return member;
         return null;
     }
+
+    private static long Larder(WorldState world, Household home) => world.EconomyRules.FoodIn(home.Stock) + Shortfall.DryFood(world, home);
 
     private static (long Mouths, long Coins) Means(WorldState world, Household home)
     {
