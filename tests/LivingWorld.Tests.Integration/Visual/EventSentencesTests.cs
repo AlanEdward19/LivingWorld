@@ -6,7 +6,6 @@ using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Domain.Cognition;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Ecology;
 using LivingWorld.Simulation.Scenarios;

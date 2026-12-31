@@ -170,6 +170,13 @@ func test_old_news_of_the_same_week_are_one_line() -> void:
 	app.queue_free()
 
 
+func test_what_matters_stays_above_among_old_news() -> void:
+	var app = await _app([said(1, 24, "Lorim, seu amigo, morreu", "familia", "a", 95), said(2, 24 * 30, "Um idoso morreu", "familia", "b", 45),
+		said(3, 24 * 60, "Ana conseguiu trabalho", "trabalho", "c", 40)])
+	eq(_texts(app), ["Ana conseguiu trabalho", "Lorim, seu amigo, morreu", "Um idoso morreu"])
+	app.queue_free()
+
+
 func test_small_things_leave_first_when_the_memory_is_full() -> void:
 	var registry := Registry.new()
 	registry.remember_event({"id": 1, "told": {"small": false}})

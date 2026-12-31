@@ -3,6 +3,7 @@ extends RefCounted
 ## sobre o que a API mandou (`told`), sem nó de tela; servidor antigo, sem `told`, cai no rótulo do acontecimento.
 
 const DAY_COST := 12 ## peso que uma notícia perde por dia: a de hoje passa a de anteontem um pouco mais importante
+const OLD_DAYS := 5 ## daí em diante a notícia é velha e só o peso conta: a morte de um conhecido não afunda para sempre
 const PERIODS := ["de madrugada", "de manhã", "à tarde", "à noite"]
 
 
@@ -104,7 +105,7 @@ static func lines(registry, events: Dictionary, order: Array, now: int, hours_pe
 			index[key] = group
 			groups.append(group)
 	for group in groups:
-		group.rank = group.weight - DAY_COST * maxi(today - int(group.day), 0)
+		group.rank = group.weight - DAY_COST * clampi(today - int(group.day), 0, OLD_DAYS)
 		group.text = _group_text(registry, events, group)
 	groups.sort_custom(func(a, b): return a.rank > b.rank if a.rank != b.rank else a.tick > b.tick if a.tick != b.tick else a.at < b.at)
 	return groups
