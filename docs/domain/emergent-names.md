@@ -21,8 +21,8 @@ A coisa ganha nome **na hora em que nasce**, dado pelo povo de quem a fez; cada 
 
 A frase que diz o que é a coisa fica em `EmergentNames` (`Uses` e `Techniques`); função sem frase é dita sem inventar para que serve.
 Tipo novo de coisa entra com `AtBirth` onde ele nasce e uma linha em `EmergentNamingSystem.Sources`. O **fato** (cultura, coisa, token, quando, quem) é canônico
-(`Denominations`). O **texto** não: é uma palavra feita das sílabas da cultura e do token, sempre a mesma; a LLM pode propor outra, que só troca o
-rótulo ([regras de aceite](emergent-trades.md#nome)). Nada nasce por ter nome, e nada espera nome para existir.
+(`Denominations`). O **texto** não: é uma palavra feita das sílabas da cultura e do token, sempre a mesma; nenhuma LLM
+dá nome (#1458). Nada nasce por ter nome, e nada espera nome para existir.
 
 **O que muda no mundo**: ensinar uma invenção perde menos quando o povo de quem aprende já tem palavra para ela.
 

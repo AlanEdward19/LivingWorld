@@ -67,7 +67,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Event log, linha do tempo, dinastias, crônicas | [history.md](domain/history.md) |
 | Degradação do passado, relatos, livros, mito, cânone limitado | [historical-memory.md](domain/historical-memory.md) |
 | Montagem de contexto, prompt, DTO de saída, validação; o Claude pela conta do jogador (erros, gasto, benchmark) | [llm-contract.md](domain/llm-contract.md), [llm-claude.md](domain/llm-claude.md) |
-| Subir um servidor e ligar a conta Claude dele (`ant auth login`, crédito de API) | [server.md](server.md) |
+| Subir um servidor e ligar a sua conta Claude pelo jogo | [server.md](server.md) |
 | Cultura, conhecimento, tecnologia, política | [society.md](domain/society.md) |
 | Invenção por composição física: materiais, design, avaliador, difusão | [invention.md](domain/invention.md) |
 | Espólio de quem morre longe de casa: busca pela casa, furto, estrago | [leavings.md](domain/leavings.md) |
@@ -78,7 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-mastery.md](domain/power-mastery.md) (níveis e treino) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |
