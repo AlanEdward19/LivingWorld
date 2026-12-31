@@ -12,7 +12,7 @@ Sim, e em inglês também. Na primeira abertura o jogo pergunta o idioma, e dá 
 
 ## As pessoas usam IA?
 
-Não. Tudo o que elas fazem vem de regras e de sorteios com semente dentro do motor. Um modelo de linguagem é opcional e só ajuda na conversa. Sem ele, as pessoas conversam do mesmo jeito. Veja [motor e IA](page:wiki/engine).
+Não. Tudo o que elas fazem vem de regras e de sorteios com semente dentro do motor. Um modelo de linguagem é opcional e só ajuda nas suas conversas e, se você pedir, nas crônicas da cidade. Sem ele, as pessoas conversam do mesmo jeito. Veja [motor e IA](page:wiki/engine).
 
 ## Custa alguma coisa?
 

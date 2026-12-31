@@ -76,6 +76,7 @@ Todas as teclas e botões estão na [página de controles](page:controls).
 - A supervelocidade não derruba mais você em terreno livre, e criança também corre. Você desvia de quem está à vista e freia mais forte antes de uma parede. Bater machuca e, se você forçar além do limite, pode matar.
 - Em **Campina do Poente** e **Altos do Varal**, morar perto de certos lugares pode adoecer as pessoas. A família pode culpar a coisa errada antes de descobrir a causa.
 - Quem está preso e tem o poder certo pode tentar fugir.
+- Dá para ligar a sua própria conta Claude na tela de título, com teto de gasto por dia, para as pessoas responderem com as próprias palavras. É opcional. [Como funciona](page:wiki/engine).
 - A interface cabe em telas grandes e ultrawide.
 - A volta para casa funciona a partir de qualquer linha do tempo, e o jogo diz o que falta quando não dá.
 - Correr com poder gasta fôlego e comida, e bater na parede machuca. Quem tem o mesmo dom paga o mesmo preço.

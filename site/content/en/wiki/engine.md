@@ -22,7 +22,7 @@ It may not create, kill or move anyone, change a price or state a fact the engin
 
 ## Talking through Claude
 
-People can answer through the Claude account of whoever runs the server. The account stays on that computer and is never sent to the game. Usage is billed to that account, with daily limits. The [server guide](repo:docs/server.md) has the steps, in Portuguese.
+People can answer you through your own Claude account. Open **Conta Claude** (Claude account) on the title screen, paste an API key you created and choose a model and a daily spending limit. Usage is billed to you, and the key is never written to a save or a log. The account only answers whoever opened the game on that computer; anyone else talks by the rules. The town chronicles can use it too, if you turn that on. The [server guide](repo:docs/server.md) has the details, in Portuguese.
 
 ## More
 

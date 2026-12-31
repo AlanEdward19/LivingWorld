@@ -76,6 +76,7 @@ Every key and button is on the [controls page](page:controls).
 - Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall. Hitting one hurts, and if you push past your limit it can kill.
 - In **Sunset Meadow** and **Clothesline Heights**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
 - Someone in jail with the right power may try to escape.
+- You can connect your own Claude account from the title screen, with a daily spending limit, so people answer you in their own words. It is optional. [How it works](page:wiki/engine).
 - The interface fits large and ultrawide screens.
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.
 - Running with powers uses up breath and food, and hitting a wall hurts. People with the same gift pay the same price.

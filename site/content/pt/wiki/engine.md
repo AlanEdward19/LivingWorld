@@ -22,7 +22,7 @@ Ele não pode criar, matar nem mover ninguém, mudar um preço ou afirmar um fat
 
 ## Conversar pelo Claude
 
-As pessoas podem responder pela conta Claude de quem liga o servidor. A conta fica nesse computador e nunca é enviada ao jogo. O uso é cobrado nessa conta, com limite por dia. Os passos estão no [guia do servidor](repo:docs/server.md).
+As pessoas podem responder a você pela sua própria conta Claude. Abra **Conta Claude** na tela de título, cole uma chave de API que você criou e escolha um modelo e um teto de gasto por dia. O uso é cobrado de você, e a chave nunca vai para um save nem para um log. A conta só responde a quem abriu o jogo naquele computador; os outros conversam pelas regras. As crônicas da cidade também podem usá-la, se você ligar essa opção. Os detalhes estão no [guia do servidor](repo:docs/server.md).
 
 ## Mais
 

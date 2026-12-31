@@ -12,7 +12,7 @@ Yes. The first time you open it, the game asks for English or Portuguese, and yo
 
 ## Do the people use AI?
 
-No. Everything they do comes from rules and seeded chance inside the engine. A language model is optional and only helps with conversation. Without one, people still talk. See [engine and AI](page:wiki/engine).
+No. Everything they do comes from rules and seeded chance inside the engine. A language model is optional and only helps with your conversations and, if you ask, the town chronicles. Without one, people still talk. See [engine and AI](page:wiki/engine).
 
 ## Does it cost anything?
 
