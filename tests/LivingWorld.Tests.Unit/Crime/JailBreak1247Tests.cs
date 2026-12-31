@@ -76,6 +76,8 @@ public class JailBreak1247Tests
     [InlineData("\"npc.teleport:50\"", "\"energy.spend:40\"", 100, true)]
     [InlineData("\"movement.ascend:40:12:4\"", "", 5, false)] // o voo gasta por segundo: dez deles
     [InlineData("\"movement.ascend:40:12:4\"", "", 100, true)]
+    [InlineData("\"movement.climb:3:4\"", "", 5, false)]
+    [InlineData("\"movement.climb:3:4\"", "", 100, true)]
     public void Breaking_out_costs_what_the_power_always_costs(string effect, string costs, int energy, bool leaves)
     {
         var a = Of(3, Power("porta", effect, costs: costs, extra: "\"Energy\": { \"Max\": 100, \"Start\": 1 }"), "porta", player: false);
@@ -98,6 +100,32 @@ public class JailBreak1247Tests
         a.Hero.SetBodyTask(new LivingWorld.Domain.Population.BodyTask(LivingWorld.Simulation.Objects.Fainting.FaintAction, 0, long.MaxValue));
         Assert.True(LivingWorld.Simulation.Objects.Fainting.Down(a.Hero));
         Assert.False(JailBreak.Tried(a.World, a.Ctx, a.World.Crime!.Court!, a.World.Crime.Court!.CustodyOf(a.Hero.Id.Value)!, a.Hero));
+    }
+
+    /// <summary>A corte inteira: quem foi condenado depois de tentar fugir vai para a cela, qualquer que fosse a pena; o inocentado sai livre.</summary>
+    [Fact]
+    public void The_court_makes_the_convicted_pay_for_the_attempt_and_lets_the_innocent_go()
+    {
+        int convicted = 0;
+        for (ulong seed = 1; seed <= 12; seed++)
+        {
+            var a = Cell(seed, "porta", fear: 0, days: 10);
+            var court = a.World.Crime!.Court!;
+            var held = court.CustodyOf(a.Hero.Id.Value)!;
+            (held.Kind, held.UntilTick, held.Attempts) = (CustodyKind.Awaiting, null, 2);
+            var crime = a.World.Crime.Cases.Single(c => c.Id == held.CaseId);
+            (crime.Victim, crime.ReportedBy, crime.Witnesses, crime.Caught) = (a.Other.Id.Value, a.Other.Id.Value, 2, true);
+            CourtSession.Try(a.World, a.Ctx, crime, a.World.Rng.OneShot($"t{seed}"));
+            string verdict = a.Sink.Events.Single(e => e.Kind == WorldEventKind.Verdict).Payload;
+            var after = court.CustodyOf(a.Hero.Id.Value);
+            if (verdict.Contains("|culpado|", StringComparison.Ordinal) && !verdict.Contains("|banimento|", StringComparison.Ordinal) && !verdict.Contains("|forca|", StringComparison.Ordinal))
+            {
+                convicted++;
+                Assert.True(after!.UntilTick >= a.World.CurrentDate.TotalHours + 2 * JailBreakRules.Default.CaughtDays * a.World.Calendar.HoursPerDay, verdict);
+            }
+            else Assert.Null(after);
+        }
+        Assert.InRange(convicted, 1, 12);
     }
 
     /// <summary>Apanhado antes do julgamento: a tentativa espera a corte e pesa na pena, de cadeia ou não.</summary>

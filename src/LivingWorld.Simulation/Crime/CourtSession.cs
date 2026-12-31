@@ -288,7 +288,7 @@ internal static class CourtSession
             case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); break;
             case SentenceDegree.Flogging: // nunca abaixo do piso de perigo, de onde a vizinhança fugiria
                 accused.SetHealth(Math.Max(Math.Min(accused.Health, AliveNpcIndex.EndangeredHealth + 1), accused.Health - world.CrimeRules.Justice.CorporalHarm));
-                return;
+                break;
             case SentenceDegree.Banishment: Justice.Banish(world, ctx, accused, crime, "sentenca"); return;
             case SentenceDegree.Execution: NpcDeath.Apply(world, ctx, accused, WorldEventKind.Executed); return;
         }
@@ -306,6 +306,12 @@ internal static class CourtSession
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+        LeavesBehind(world, ctx, npc);
+    }
+
+    /// <summary>O que a cela tira do condenado: a criança que cuidava, a carreira e o emprego.</summary>
+    internal static void LeavesBehind(WorldState world, TickContext ctx, Npc npc)
+    {
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
         if (npc.Employer is not { } employer) return;

@@ -25,7 +25,7 @@ internal static class JailBreak
         var rules = world.CrimeRules!.CourtOn!.Breakout ?? JailBreakRules.Default;
         var rng = ctx.OneShot($"jailbreak-{npc.Id.Value}-{ctx.CurrentTick}");
         if (rng.NextDouble() >= Temptation(world, rules, held, npc, way)) return false;
-        // o poder cobra o que sempre cobra, dê certo ou não; o voo, o que gasta por segundo até sumir de vista
+        // o poder cobra o que sempre cobra, dê certo ou não; o voo e a escalada, o que gastam por segundo até sumir de vista
         double flight = FlightEnergy(way);
         if (flight > 0 && PowerEnergy.NowMilli(world, world.CarrierOf(npc.Id)!) < flight * 1000) return false;
         if (ExtraordinaryInvocationEngine.CostRefusal(world, ctx, npc, way.Id, way.Costs) is not null || !ExtraordinaryInvocationEngine.PayCosts(world, ctx, npc, way.Id, way.Costs).IsSuccess) return false;
@@ -57,7 +57,8 @@ internal static class JailBreak
         else
         {
             CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + more, ctx.CurrentTick);
-            Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
+            ctx.LogEvent(WorldEventKind.ExtraordinaryEffectApplied, $"{npc.Id.Value}|custody.breakout||preso", Theft.SourceName);
+            CourtSession.LeavesBehind(world, ctx, npc);
         }
     }
 
@@ -87,13 +88,16 @@ internal static class JailBreak
         return null;
     }
 
-    private const double FlightSeconds = 10; // escolhido: o voo que o tira dali e da vista da guarda
+    private const double FlightSeconds = 10; // escolhido: o voo ou a escalada que o tira dali e da vista da guarda
 
     private static double FlightEnergy(PowerDescriptor way)
     {
         double spends = 0;
         foreach (string effect in way.Effects)
+        {
             if (AscendMechanic.Ascend.TryParse(effect, out var ascend)) spends = Math.Max(spends, ascend.EnergyPerSecond * FlightSeconds);
+            if (ClimbMechanic.Climb.TryParse(effect, out var climb)) spends = Math.Max(spends, climb.EnergyPerSecond * FlightSeconds);
+        }
         return spends;
     }
 
