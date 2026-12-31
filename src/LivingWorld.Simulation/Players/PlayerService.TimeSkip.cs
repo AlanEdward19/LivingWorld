@@ -27,6 +27,10 @@ public sealed partial class PlayerService
     /// lido sem a trava do mundo.</summary>
     public static int PlayersPresent(WorldState world) => world.AliveNpcIndex.DrivenCount;
 
+    /// <summary>#1466: os corpos vivos que alguém conduz agora, por id.</summary>
+    public static IReadOnlyList<Npc> Bodies(WorldState world) =>
+        PlayersPresent(world) == 0 ? [] : [.. world.AliveNpcIndex.Driven.Where(n => n.IsAlive).OrderBy(n => n.Id.Value)];
+
     /// <summary>#1187: o corpo do único jogador do mundo; nulo sem nenhum ou com mais de um.</summary>
     internal static Npc? SoleBody(WorldState world)
     {

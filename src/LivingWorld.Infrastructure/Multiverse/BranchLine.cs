@@ -21,6 +21,9 @@ public sealed class BranchLine(IBranchRepository repository, BranchId branch, Br
     public BranchLine? Parent => parent;
     public long? DivergeTick => divergeTick;
 
+    /// <summary>#1466: instantes que a poda nunca apaga, porque alguém pediu para poder voltar a eles.</summary>
+    public IReadOnlyList<long> Kept { get; set; } = [];
+
     private BranchId Shelf => new(-branch.Value);
 
     /// <summary>A base gravada em <paramref name="tick"/> como este ramo a vê: prateleira, bloco completo próprio, ou a da mãe.</summary>
@@ -84,6 +87,7 @@ public sealed class BranchLine(IBranchRepository repository, BranchId branch, Br
     {
         var rows = repository.SnapshotIndex(branch);
         var needed = new HashSet<long> { rows[0].Tick, rows[^1].Tick };
+        needed.UnionWith(Kept);
         if (baseInUse is { } inUse) needed.Add(inUse);
         AddNeeds(needed);
         foreach (var (tick, baseTick) in rows.Where(r => needed.Contains(r.Tick) || InstantGrid.Keeps(calendar, rules, r.Tick, now)).ToArray())
