@@ -163,9 +163,9 @@ internal static class Felling
         return keeper >= 0 && Shop(world, work, tool) is { } shop ? new(keeper, shop.Id.Value, shop.Location, true, true) : null;
     }
 
-    /// <summary>A casa se tem uma peça livre (fora das que já estão na mão de alguém).</summary>
-    internal static Household? HomeWithTool(WorldState world, long home, ResourceType tool) =>
-        world.FindHousehold(new HouseholdId(home)) is { IsEmpty: false } h && h.Stock.GetValueOrDefault(tool) > InUse(world, home, -1) ? h : null;
+    /// <summary>A casa se tem uma peça livre (fora das que já estão na mão de alguém; a que já está com <paramref name="asks"/> serve a ele).</summary>
+    internal static Household? HomeWithTool(WorldState world, long home, ResourceType tool, long asks = -1) =>
+        world.FindHousehold(new HouseholdId(home)) is { IsEmpty: false } h && h.Stock.GetValueOrDefault(tool) > InUse(world, home, -1, asks) ? h : null;
 
     /// <summary>Mora ali alguém de um jogador: a ferramenta da casa não sai emprestada sem ele dizer. A família dele a usa, e a obra que a casa
     /// encomendou também.</summary>
@@ -183,12 +183,12 @@ internal static class Felling
         world.FindNpc(new NpcId(trip.Npc)) is not { ControllerId: not null } led || led.CurrentLocation == new CellCoord(trip.X, trip.Y);
 
     /// <summary>Quantas ferramentas da casa (ou do local) já estão com alguém na mata: quem corta para uma obra e o corpo conduzido que corta para si.</summary>
-    private static int InUse(WorldState world, long home, long shop)
+    private static int InUse(WorldState world, long home, long shop, long asks = -1)
     {
         int used = 0;
         foreach (var work in world.Ground!.Builds)
             foreach (var trip in work.Hauls)
-                if (((home >= 0 && trip.ToolHome == home) || (shop >= 0 && trip.ToolShop == shop)) && Holds(world, trip)) used++;
+                if (trip.Npc != asks && ((home >= 0 && trip.ToolHome == home) || (shop >= 0 && trip.ToolShop == shop)) && Holds(world, trip)) used++;
         if (home >= 0 && world.FindHousehold(new HouseholdId(home)) is { } house) // o jogador só leva a da própria casa
             foreach (var id in house.Members)
                 if (world.FindNpc(id) is { IsAlive: true, BodyTask: { Action: PlayerTasks.Gather, ToolHome: { } held } } && held == home) used++;

@@ -97,6 +97,9 @@ internal static class WorkHaul
                 if (ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay) { Felling.LeaveCut(world, work, trip); work.Hauls.RemoveAt(i); continue; }
                 if (!Felling.Collect(world, ctx, city, work, trip, npc)) continue;
             }
+            // #205: o conduzido que saiu da árvore largou a ferramenta: na volta, vê de novo se há uma livre
+            if (trip is { Stage: 0, Reached: true, Source: "natureza" } && npc.ControllerId is not null && npc.CurrentLocation != new CellCoord(trip.X, trip.Y)
+                && Felling.ToolOf(world) is not null) trip.Reached = false;
             if (trip.Stage == 0 && !trip.Reached && npc.CurrentLocation != new CellCoord(trip.X, trip.Y)
                 && ctx.CurrentTick - trip.Started > 3L * world.Calendar.HoursPerDay)
             {

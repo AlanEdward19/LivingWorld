@@ -91,7 +91,7 @@ public static class PlayerTasks
 
     /// <summary>#205: a casa do corpo conduzido, se ela tem uma ferramenta de corte livre (a que outro levou à mata não conta); nula, ele corta sem.</summary>
     internal static long? ToolHome(WorldState world, Npc npc) =>
-        Felling.ToolOf(world) is { } tool && npc.Household is { } h ? Felling.HomeWithTool(world, h.Value, new ResourceType(tool))?.Id.Value : null;
+        Felling.ToolOf(world) is { } tool && npc.Household is { } h ? Felling.HomeWithTool(world, h.Value, new ResourceType(tool), npc.Id.Value)?.Id.Value : null;
 
     /// <summary>#205: o que o jogador lê antes de cortar: o tempo da sessão e, sem ferramenta, o tempo com uma e por que não a tem; nulo sem a regra.</summary>
     internal static CutTime? CutOf(WorldState world, Npc npc, ResourceType resource, CellCoord from, CellCoord wood, long left)

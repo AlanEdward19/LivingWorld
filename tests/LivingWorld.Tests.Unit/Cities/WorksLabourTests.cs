@@ -497,8 +497,20 @@ public class WorksLabourTests
         var trip = Assert.Single(work.Hauls); // no lote, com ordem de trabalhar
         Assert.Equal((led.Id.Value, home.Id.Value), (trip.Npc, trip.ToolHome!.Value));
         Assert.NotNull(Felling.HomeWithTool(world, home.Id.Value, Tool)); // e a ferramenta segue livre enquanto ele não está na árvore
-        led.MoveTo(new CellCoord(trip.X, trip.Y), world.CurrentDate.TotalHours);
+        var (lot, tree) = (led.CurrentLocation, new CellCoord(trip.X, trip.Y));
+        led.MoveTo(tree, world.CurrentDate.TotalHours);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
         Assert.Null(Felling.HomeWithTool(world, home.Id.Value, Tool));
+        Assert.Equal(home.Id.Value, PlayerTasks.ToolHome(world, led)); // está com ele: cortar à mão ali usa a mesma peça
+
+        // sai da árvore, o outro pega a ferramenta, e na volta ele não corta com a mesma peça
+        led.MoveTo(lot, world.CurrentDate.TotalHours);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        work.Hauls.Add(new HaulTrip { Npc = mate.Id.Value, Source = "natureza", Units = 1, X = tree.X, Y = tree.Y, ToolHome = home.Id.Value, Started = world.CurrentDate.TotalHours });
+        work.Crew.Add(mate.Id.Value);
+        led.MoveTo(tree, world.CurrentDate.TotalHours);
+        WorkHaul.Tick(world, Ctx(world, sink), work);
+        Assert.False(Felling.HasTool(work.Hauls.Single(h => h.Npc == led.Id.Value)));
     }
 
     [Fact]
