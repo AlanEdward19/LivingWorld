@@ -54,6 +54,8 @@ public class EventSentencesTests
     [InlineData(WorldEventKind.FledHome, "Alguém saiu de casa e foi morar em outro lugar")]
     [InlineData(WorldEventKind.UnwantedPregnancy, "Uma gravidez pesou numa casa")]
     [InlineData(WorldEventKind.UnwantedChild, "Uma família decidiu quem cria uma criança")]
+    [InlineData(WorldEventKind.PregnancyEnded, "Uma gestação foi interrompida")] // #1436
+    [InlineData(WorldEventKind.NewbornRefused, "Um recém-nascido não foi criado")]
     public void What_followed_the_violence_is_told_without_names_and_not_as_a_crime(WorldEventKind kind, string said)
     {
         var told = Show(kind, string.Join('|', Adults.Take(6).Select(n => n.Id.Value))).Told!;
