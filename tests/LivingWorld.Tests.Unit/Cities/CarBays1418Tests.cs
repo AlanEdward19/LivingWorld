@@ -150,6 +150,26 @@ public class CarBays1418Tests
         Assert.True(roads >= 6, $"{id}: {roads} caminhos");
     }
 
+    /// <summary>Quem vai para fora do mapa anda pela rua até a borda dele: antes o carro sumia no limite do bairro, às vezes na própria vaga.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void A_car_that_leaves_drives_to_the_edge_of_the_map()
+    {
+        var run = Couple(body: false, 7, 275);
+        var trips = new HashSet<(long, long)>();
+        Live(run, 14, w =>
+        {
+            foreach (var home in w.Buildings)
+            {
+                if (home.Edit?.Trip is not { Off: true, Lost: false } trip || !trips.Add((home.Id.Value, trip.OutMs))) continue;
+                var end = trip.Route[^1];
+                Assert.True(end.X == 0 || end.Y == 0 || end.X == w.Map.Width - 1 || end.Y == w.Map.Height - 1, $"o carro da casa {home.Id.Value} some em {end}");
+                Assert.True(trip.HomeMs - trip.OutMs > 2 * (trip.Route.Count - 1) * trip.CellMs, "voltaria antes de sair do mapa");
+            }
+        });
+        Assert.True(trips.Count >= 10, $"{trips.Count} saídas");
+    }
+
     /// <summary>#1233: quem adoece ainda a caminho dá meia-volta ali: o carro anda de volta o que andou, sem salto.</summary>
     [Fact]
     public void Who_turns_back_on_the_way_drives_back_from_there()

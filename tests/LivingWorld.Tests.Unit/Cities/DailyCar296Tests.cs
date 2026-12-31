@@ -1034,16 +1034,16 @@ public class DailyCar296Tests
         CellCoord from = HomeFreight.FrontOf(world, home)!.Value.Park, to = HomeFreight.ShopFront(world, shop).Park;
 
         var before = DailyCar.Road(world, npc, from, to, [])!;
-        Assert.Equal(HomeFreight.Path(world, npc, from, to), before);
+        Assert.Equal(DailyCar.Search(world, npc, from, to, []), before); // #1418: a busca do carro segue a rua
         Assert.Same(before, DailyCar.Road(world, npc, from, to, [])); // a segunda ida não procura de novo
         var car = new HashSet<CellCoord> { before[before.Count / 2] };
-        Assert.Equal(HomeFreight.Path(world, npc, from, to, car), DailyCar.Road(world, npc, from, to, car)); // com um carro parado no meio, a rua é outra
+        Assert.Equal(DailyCar.Search(world, npc, from, to, car), DailyCar.Road(world, npc, from, to, car)); // com um carro parado no meio, a rua é outra
         Assert.DoesNotContain(car.Single(), DailyCar.Road(world, npc, from, to, car)!);
 
         world.AddBuilding(new Building(world.NextBuildingIdAndAdvance(), home.City, home.BuildingTypeId, world.CurrentDate.TotalHours, before[before.Count / 2], home.Orientation, shape: home.Shape)); // uma casa nova no meio da rua
         var after = DailyCar.Road(world, npc, from, to, []);
         Assert.NotEqual(before, after);
-        Assert.Equal(HomeFreight.Path(world, npc, from, to), after);
+        Assert.Equal(DailyCar.Search(world, npc, from, to, []), after);
     }
 
     [Fact]

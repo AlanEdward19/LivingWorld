@@ -347,21 +347,18 @@ public static class DailyCar
     private static (IReadOnlyList<CellCoord> Route, bool Off) RouteTo(WorldState world, Npc npc, Building home, CellCoord park, Workplace? to)
     {
         var parked = Parked(world, home);
-        if (to is not null)
+        bool bays = CarBays.Of(world) is not null;
+        if (to is not null && (to.Building is not null || !bays))
         {
             var goal = to.Building is null ? to.Location : BayAt(world, home, to);
-            int far = Math.Max(Math.Abs(goal.X - park.X), Math.Abs(goal.Y - park.Y));
+            int far = Far(goal, park);
             if (far is > 0 and <= RouteCells && Road(world, npc, park, goal, parked) is { Count: > 0 } path && (to.Building is not null || path.Count <= 2 * far)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
                 return to.Building is null ? (InSight([park, .. path]), true) : ([park, .. path], false);
         }
 
-        if (CarBays.Of(world) is not null && world.FindCity(home.City) is { } town) // #1418: deixa o bairro pela rua principal
-        {
-            List<CellCoord>? exit = null;
-            foreach (var end in CarRoad.Exits(CityStreets.Of(world, town)))
-                if (Math.Max(Math.Abs(end.X - park.X), Math.Abs(end.Y - park.Y)) is > 0 and <= RouteCells && Road(world, npc, park, end, parked) is { Count: > 0 } way && (exit is null || way.Count < exit.Count)) exit = way;
-            if (exit is not null && InSight([park, .. exit]) is { Count: > 1 } street) return (street, true);
-        }
+        if (bays && world.FindCity(home.City) is { } town) // #1418: deixa o mapa pela rua que chega à borda, a mais perto (e do lado do lugar, se ele tem ponto), sem sumir no meio do bairro
+            foreach (var end in CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))))
+                if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked) is { Count: > 0 } way) return ([park, .. way], true);
 
         List<CellCoord> best = [park];
         foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
@@ -372,6 +369,8 @@ public static class DailyCar
         }
 
         return (InSight(best), true);
+
+        static int Far(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
         // até a borda da cidade: além dela a pessoa sai do retrato, e o carro andaria sem ninguém
         List<CellCoord> InSight(List<CellCoord> route)
@@ -397,7 +396,7 @@ public static class DailyCar
         lock (known)
             foreach (var road in known)
                 if (road.From == from && road.To == to && road.Parked.SetEquals(parked)) return road.Path;
-        var path = CarBays.Of(world) is { } lot && world.FindCity(npc.City) is { } city ? CarRoad.Find(world, CityStreets.Of(world, city), from, AxisOf(lot, from), to, AxisOf(lot, to), parked) : ShortPath(world, npc, from, to, parked);
+        var path = Search(world, npc, from, to, parked);
         lock (known)
         {
             if (known.Count >= RoadsKept) known.Clear();
@@ -406,6 +405,10 @@ public static class DailyCar
 
         return path;
     }
+
+    /// <summary>A busca que <see cref="Road"/> guarda: pela rua, se as casas têm vaga nela (#1418).</summary>
+    internal static List<CellCoord>? Search(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked) =>
+        CarBays.Of(world) is { } lot && world.FindCity(npc.City) is { } city ? CarRoad.Find(world, CityStreets.Of(world, city), from, AxisOf(lot, from), to, AxisOf(lot, to), parked) : ShortPath(world, npc, from, to, parked);
 
     private static (int X, int Y)? AxisOf(CarBays.Lot lot, CellCoord at)
     {

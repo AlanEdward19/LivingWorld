@@ -37,8 +37,8 @@ com o carro: vai-se no que chega antes, e nunca nos dois.
 `HomeEdit.Trip` (`CarTrip`) guarda quem dirige, a hora de sair e de voltar, a rota pelas ruas e o tempo por célula
 (`streetMps`, 4 m/s). A posição é conta do relógio sobre a rota, então olhar não muda o mundo e um mundo salvo com o carro na
 rua continua igual. Quem sai de casa anda da porta até o lado do carro, à vista, no passo de gente, e na volta dele até a porta
-(`CarTrip.Foot`); os segundos saem do `parkMin`, então a hora de chegar e a de voltar não mudam. Ao volante, vai na mesma célula do carro. Destino sem ponto no mapa: o carro deixa o bairro pela ponta mais
-perto da rua principal, até a borda da cidade. A rota (`CarRoad`) segue a rua, com curva aberta, sai da vaga e entra nela ao comprido, e desvia da
+(`CarTrip.Foot`); os segundos saem do `parkMin`, então a hora de chegar e a de voltar não mudam. Ao volante, vai na mesma célula do carro. Destino fora do mapa: o carro sai pela rua mais perto que chega
+à borda do mapa, com quem dirige à vista até lá. A rota (`CarRoad`) segue a rua, com curva aberta, sai da vaga e entra nela ao comprido, e desvia da
 vaga e do carro parado das outras casas (a pegada de `sizeM`). Com a vaga do destino ocupada, para na livre mais perto da porta. Quem adoece a
 caminho dá meia-volta no ponto em que está (#1233); casa sem frente não tem vaga, e quem mora nela vai a pé no tempo da caminhada. A busca do móvel usa o mesmo desvio e
 a mesma caminhada: quem dirige e quem vai junto andam até o carro e, na volta, até a porta.

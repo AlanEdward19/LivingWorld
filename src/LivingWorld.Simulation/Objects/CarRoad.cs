@@ -73,20 +73,40 @@ internal static class CarRoad
         }
     }
 
-    /// <summary>As duas pontas da rua principal, por onde se deixa o bairro.</summary>
-    internal static List<CellCoord> Exits(StreetNetwork net)
+    /// <summary>Por onde se deixa o mapa: cada rua que chega à borda dele, no meio da largura dela. Sem nenhuma, as duas pontas da rua principal.</summary>
+    internal static List<CellCoord> Exits(StreetNetwork net, int width, int height)
     {
-        CellCoord? low = null, high = null;
-        var (min, max) = net.Extent;
-        bool wide = max.X - min.X >= max.Y - min.Y;
+        var exits = new List<CellCoord>();
+        Side(height, i => new CellCoord(0, i));
+        Side(height, i => new CellCoord(width - 1, i));
+        Side(width, i => new CellCoord(i, 0));
+        Side(width, i => new CellCoord(i, height - 1));
+        if (exits.Count > 0) return exits;
+
+        CellCoord? west = null, east = null, north = null, south = null;
         for (int i = 0; i < net.Count; i++)
         {
             if (!net.IsMain[i] || net.InSquare(i)) continue;
             var c = net.Cells[i];
-            int k = wide ? c.X : c.Y;
-            if (low is not { } l || k < (wide ? l.X : l.Y)) low = c;
-            if (high is not { } u || k > (wide ? u.X : u.Y)) high = c;
+            if (west is not { } w || c.X < w.X) west = c;
+            if (east is not { } e || c.X > e.X) east = c;
+            if (north is not { } n || c.Y < n.Y) north = c;
+            if (south is not { } s || c.Y > s.Y) south = c;
         }
-        return low is { } a && high is { } b ? a == b ? [a] : [a, b] : [];
+        if (west is not { } l || east is not { } r || north is not { } t || south is not { } d) return exits;
+        exits.AddRange(r.X - l.X >= d.Y - t.Y ? [l, r] : [t, d]); // para o lado em que a rua principal corre
+        return exits;
+
+        void Side(int length, Func<int, CellCoord> at)
+        {
+            for (int i = 0, first = -1; i <= length; i++)
+            {
+                bool street = i < length && net.Contains(at(i));
+                if (street && first < 0) first = i;
+                if (street || first < 0) continue;
+                exits.Add(at((first + i - 1) / 2));
+                first = -1;
+            }
+        }
     }
 }

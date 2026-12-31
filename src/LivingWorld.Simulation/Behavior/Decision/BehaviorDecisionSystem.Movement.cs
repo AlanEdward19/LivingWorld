@@ -141,7 +141,7 @@ public sealed partial class BehaviorDecisionSystem
                 if (OthersDwelling(world, npc, cell)) continue;
                 if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem entra no quintal do vizinho
                 if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.FenceBetween(world, npc.CurrentLocation, cell)) continue; // #684: nem pula a cerca do próprio
-                if (cars is not null && cars(cell)) continue; // #1417: nem sobe no carro parado
+                if (cars.Contains(cell)) continue; // #1417: nem sobe no carro parado
                 neighbors[count++] = cell;
             }
 

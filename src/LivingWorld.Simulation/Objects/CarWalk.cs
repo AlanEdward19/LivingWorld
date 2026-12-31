@@ -46,13 +46,13 @@ internal static class CarWalk
         }
     }
 
-    /// <summary>Quem responde se há carro parado (ou vaga) numa célula, para quem pergunta várias de uma vez; nulo sem carro no mundo.</summary>
-    internal static Func<CellCoord, bool>? Taken(WorldState world)
+    /// <summary>As células com carro parado (ou vaga), para quem pergunta várias de uma vez no passo quente: não aloca nada, e sem carro no mundo responde sempre que não.</summary>
+    internal readonly struct Parked(HashSet<CellCoord>? bays, HashSet<CellCoord>? strays)
     {
-        if (CarBays.Of(world) is not { } lot) return null;
-        var strays = StraysOf(world, lot).Cells;
-        return cell => lot.Cells.Contains(cell) || strays.Contains(cell);
+        public bool Contains(CellCoord cell) => bays is not null && (bays.Contains(cell) || strays!.Contains(cell));
     }
+
+    internal static Parked Taken(WorldState world) => CarBays.Of(world) is { } lot ? new Parked(lot.Cells, StraysOf(world, lot).Cells) : default;
 
     /// <summary>A rota <paramref name="path"/> com a volta em cada carro parado; a mesma lista se nenhum está no caminho.</summary>
     internal static IReadOnlyList<CellCoord> Round(WorldState world, IReadOnlyList<CellCoord> path)
