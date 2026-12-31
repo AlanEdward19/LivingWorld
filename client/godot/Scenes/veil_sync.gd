@@ -2,7 +2,13 @@ extends Node
 ## #1371: num mundo em que há lugar que nem todos acham (`veil` em `GET /world/info`), a cena é a de quem o jogador conduz. Ao entrar num corpo, trocar
 ## ou sair, o mapa, a cidade e a casa em foco são assinados de novo dizendo com que corpo se olha: o servidor tira o que ele não pode ver, aqui nada se esconde.
 
+const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd")
+const AGAIN_S := 30.0 ## quem é de fora pode passar a saber: pergunta de novo
+
 var app
+var _looks := -2 ## o corpo com que a aparência dos lugares foi pedida (-2 = nenhum ainda)
+var _next := 0.0
+var _known := 0 ## o que já foi mostrado: a mesma resposta não refaz a linha
 
 
 ## Liga (ou desliga) a vigia deste mundo.
@@ -22,8 +28,23 @@ static func watch(p_app: Node, on: bool) -> void:
 	p_app.add_child(sync)
 
 
-func _process(_delta: float) -> void:
+## A aparência dos lugares (a casca dos prédios e o trem), como este corpo a pode receber.
+func _look(body: int, delta: float) -> void:
+	_next -= delta
+	if app.get("api") == null or body == _looks and (body < 0 or _next > 0.0):
+		return
+	_looks = body
+	_next = AGAIN_S
+	var mine: int = app._starts
+	var response: Dictionary = await app.api.power_presentation(body)
+	if is_instance_valid(app) and mine == app._starts and body == _looks and response.ok and hash(response.body) != _known:
+		_known = hash(response.body)
+		ArcaneWire.learn(app, response.body)
+
+
+func _process(delta: float) -> void:
 	var body: int = int(app.player_hud.npc_id) if app.player_hud != null and app.player_hud.is_active else -1
+	_look(body, delta)
 	for stream in [app.stream, app.interior_stream]:
 		if stream == null or stream.viewer == body:
 			continue

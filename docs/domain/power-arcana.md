@@ -13,6 +13,7 @@ forma de cada prédio. A mesma semente dá o mesmo mundo.
 
 ## Como assenta (`Simulation/Packs/Arcana/`)
 - **Mapa plano** (`Annex`): o mapa cresce 80 células para leste. A rua fica do lado da vila e a escola na ponta do trilho, ao lado da água.
+- **Número de lugar já usado** pelo cenário (10 a 24), ou serra sem chão livre: o mundo é recusado com o motivo, em vez de sair estragado.
 - **Serra** (`Scatter`): cada lugar procura o chão plano mais perto, do maior para o menor, a 18 células ou mais da vila. O trilho some em túnel no morro.
 - O resultado é cenário comum: `Study`, `Society`, lugares, prédios, plantas e móveis. Vale a mesma conferência de tudo que se escreve à mão.
 - O limite da cidade vai até esses prédios (`CityOccupancy.AbsorbAll`): fora dele o prédio não entra em cena nem para quem está na porta. Por isso, neste mundo a vila
@@ -24,11 +25,12 @@ caixas de varinha, suporte de vassouras, balança, porta de cofre, barril, gaiol
 ler, conversar, acender). Os de treino ensinam feitiço a quem tem o dom, até um teto: dali em diante, só na aula.
 
 ## Trem
-`Society.Line` diz de onde, aonde, o ciclo e o tempo de viagem. A hora vem só do relógio do mundo (`StudyTrains`): meio ciclo ida, meio volta. Quem está na
-beirada quando ele parte vai junto; quem se afasta perde o trem e fica com o dinheiro. Os alunos vão à plataforma na hora da aula e aprendem na escola.
+`Society.Line` diz de onde, aonde, o ciclo e o tempo de viagem. A hora vem só do relógio do mundo (`StudyTrains`): meio ciclo ida, meio volta. Quem marcou
+lugar e está na beirada na partida paga e vai junto, também num pulo de tempo; quem se afasta perde o trem e fica com o dinheiro. Os alunos vão à plataforma na hora da aula e aprendem na escola.
 
 ## Desenho (`client/godot/Scenes/render/`)
-O motor manda planta, porta, janela e colisão; o cliente veste. `GET /extraordinary/presentation` traz `places` (tipo, casca, placa, onde a água cai) e `rails`.
+O motor manda planta, porta, janela e colisão; o cliente veste. `GET /extraordinary/presentation` traz `places` (tipo, casca, placa, onde a água cai) e `rails`,
+sem o que está escondido para quem não o acha (`PresentationVeil`).
 
 | Arquivo | O que faz |
 |---|---|

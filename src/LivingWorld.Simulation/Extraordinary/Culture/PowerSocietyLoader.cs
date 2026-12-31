@@ -73,13 +73,13 @@ internal static class PowerSocietyLoader
         StudyLine? Line((JsonNode Node, string At)? part)
         {
             if (part is not var (raw, at)) return null;
-            var o = Object(raw, at, "Name", "Platform", "From", "To", "Start", "End", "EveryMinutes", "RideSeconds", "Price", "School");
+            var o = Object(raw, at, "Name", "Platform", "From", "To", "Start", "End", "EveryMinutes", "RideSeconds", "Price", "School", "ReachCells", "WorthCells");
             LivingWorld.Domain.Geography.CellCoord Cell(string field) => o[field] is JsonArray { Count: 2 } xy && xy[0] is JsonValue a && a.TryGetValue(out int x) && xy[1] is JsonValue b && b.TryGetValue(out int y)
                 ? new(x, y) : throw new FieldError($"{at}.{field}: use [x, y]");
             int every = Int(o, at, "EveryMinutes", 3, 1, 1440), ride = Int(o, at, "RideSeconds", 18, 1, 86_400);
             if (ride * 2 >= every * 60) throw new FieldError($"{at}.RideSeconds: a ida e a volta não cabem em EveryMinutes");
             return new StudyLine(Need(o, at, "Name"), Text(o, at, "Platform") ?? "a plataforma", Cell("From"), Cell("To"), Cell("Start"), Cell("End"), every, ride,
-                Int(o, at, "Price", 0, 0, 1_000_000), Int(o, at, "School", 0, 0, short.MaxValue));
+                Int(o, at, "Price", 0, 0, 1_000_000), Int(o, at, "School", 0, 0, short.MaxValue), Int(o, at, "ReachCells", 6, 1, 100), Int(o, at, "WorthCells", 20, 0, 10_000));
         }
 
         StudyPassages? Passages((JsonNode Node, string At)? part)

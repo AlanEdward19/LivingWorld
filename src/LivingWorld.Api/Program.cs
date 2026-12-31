@@ -324,7 +324,7 @@ var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, p
     app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor, app.Services.GetRequiredService<ILogger<MultiverseService>>());
 app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
-LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
+LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary, savedWorlds.Gate);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
 LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46

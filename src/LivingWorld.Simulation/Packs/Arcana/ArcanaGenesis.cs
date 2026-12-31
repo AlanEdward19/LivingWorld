@@ -30,7 +30,9 @@ public static partial class ArcanaGenesis
         if (!map.IsSuccess) return Result<string>.Fail(map.Error!);
         var draw = new Draw(map.Value!.Seed);
         var places = Choose(recipe, draw);
+        if (!read.Value.Own && Clash(root, places) is { } clash) return Result<string>.Fail(clash);
         var layout = root["Relief"] is null ? Annex(root, map.Value, recipe, places, draw.Flag()) : Scatter(root, map.Value, recipe, places);
+        if (layout is null) return Result<string>.Fail($"{ArcanaPackBlock.Key}.Enabled: não há chão plano livre fora da vila para todos os lugares; use um mapa maior ou com menos relevo");
         Settle(root, map.Value);
         Build(root, study, recipe, layout, draw, read.Value.Own);
         return Result<string>.Ok(root.ToJsonString());
@@ -92,6 +94,21 @@ public static partial class ArcanaGenesis
         static bool IsExtra(JsonObject place) => place["extra"]?.GetValue<bool>() == true;
     }
 
+    /// <summary>O número de tipo de lugar que a receita usa e que o cenário já deu a outra coisa: trocar o sentido dele estragaria os prédios do cenário.</summary>
+    private static string? Clash(JsonObject root, IReadOnlyList<Place> places)
+    {
+        var labels = root["Descriptors"]?["LocationType"] as JsonArray ?? [];
+        var works = root["Workplaces"] as JsonArray ?? [];
+        foreach (var place in places)
+        {
+            var label = labels.FirstOrDefault(d => d?["Name"] is not null && Int(d, "Id") == place.Type);
+            if (label is not null || works.Any(w => Int(w!, "LocationTypeId") == place.Type))
+                return $"{ArcanaPackBlock.Key}.Enabled: o tipo de lugar {place.Type}{(label is null ? "" : $" («{Text(label["Name"])}»)")} já é do cenário, e o mundo mágico precisa dele; dê outro número ao seu";
+        }
+
+        return null;
+    }
+
     private readonly record struct Rect(int X, int Y, int Width, int Height)
     {
         public bool Contains(int x, int y) => x >= X && y >= Y && x < X + Width && y < Y + Height;
@@ -102,8 +119,6 @@ public static partial class ArcanaGenesis
 
     private static Rect Area(JsonNode node) => new(Int(node, "X"), Int(node, "Y"), Int(node, "Width"), Int(node, "Height"));
 
-    private const int Grass = 4;
-
     /// <summary>Abre o terreno: o mapa cresce para o leste, de pé ou de cabeça para baixo, sem mudar uma célula do que já havia. A plataforma fica do lado da cidade e a escola no fundo.</summary>
     private static Layout Annex(JsonObject root, WorldMap map, JsonObject recipe, IReadOnlyList<Place> places, bool flipped)
     {
@@ -111,7 +126,7 @@ public static partial class ArcanaGenesis
         int Top(int y, int high) => flipped ? Int(recipe, "Height") - y - high : y;
         Rect At(Rect r) => new(map.Width + r.X, Top(r.Y, r.Height), r.Width, r.Height);
         (int, int) Point(string field, int index = 0) => (map.Width + Int(recipe["Line"]![field]!, index), Top(Int(recipe["Line"]![field]!, index + 1), 1));
-        int land = (root["TerrainIds"] as JsonArray)?.Any(i => Number(i) == Grass) == true ? Grass : Commonest(map.Cells.Select(c => c.Terrain.Id)), biome = Commonest(map.Cells.Select(c => c.Biome.Id));
+        int land = (root["TerrainIds"] as JsonArray)?.Any(i => Number(i) == Int(recipe, "Ground")) == true ? Int(recipe, "Ground") : Commonest(map.Cells.Select(c => c.Terrain.Id)), biome = Commonest(map.Cells.Select(c => c.Biome.Id));
         var water = recipe["Water"]!.AsArray().Select(w => At(new Rect(Int(w!, 0), Int(w!, 1), Int(w!, 2), Int(w!, 3)))).ToList();
         var cells = new JsonArray();
         for (int y = 0; y < tall; y++)
@@ -131,11 +146,12 @@ public static partial class ArcanaGenesis
         static int Commonest(IEnumerable<int> ids) => ids.GroupBy(id => id).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).First().Key;
     }
 
-    private const int TownCells = 18, Yard = 2;
+    private const int Yard = 2;
 
     /// <summary>No relevo contínuo o mapa não cresce (a serra é uma conta só): cada lugar se esconde sozinho num canto da serra, no chão de obra inteiro mais perto da cidade, os maiores primeiro.</summary>
-    private static Layout Scatter(JsonObject root, WorldMap map, JsonObject recipe, IReadOnlyList<Place> places)
+    private static Layout? Scatter(JsonObject root, WorldMap map, JsonObject recipe, IReadOnlyList<Place> places)
     {
+        int apart = Int(recipe, "TownCells");
         var bad = new int[map.Width + 1, map.Height + 1]; // a soma, do canto até cada célula, das que não dão obra: um prédio inteiro se confere em quatro leituras
         for (int y = 0; y < map.Height; y++)
             for (int x = 0; x < map.Width; x++)
@@ -148,14 +164,16 @@ public static partial class ArcanaGenesis
             Place? found = null;
             for (int cut = 0; found is null && Math.Min(place.Width, place.Depth) - cut >= 5; cut++)
                 found = near.Select(c => place with { X = c.X, Y = c.Y, Width = place.Width - cut, Depth = place.Depth - cut }).FirstOrDefault(Clear);
-            done.Add(found ?? place with { X = town.X, Y = town.Y }); // sem canto nenhum: o motor lhe acha um lote na cidade
+            if (found is null) return null;
+            done.Add(found);
         }
 
         var areas = recipe["Hidden"]!.AsArray().Select(h => (Key: Text(h!["Key"]), At: Area(h))).ToList();
         var hidden = places.Select(p => (areas.Find(a => a.At.Contains(p.X, p.Y)).Key, Of(p.Type))).Where(h => h.Key is not null).Select(h => (h.Key, Around(h.Item2))).ToList();
         Place station = Of(places.First(p => p.Role == "station").Type), school = Of(places.First(p => p.Role == "school").Type);
         (int X, int Y) from = Door(station), to = Door(school);
-        hidden.Add(("platform", new Rect(from.X - 1, from.Y - 1, 3, 3)));
+        // da segunda fileira em diante: a soleira da estação é de todos
+        hidden.Add(("platform", station.Turn == 0 ? new Rect(from.X - 1, from.Y, 3, 2) : new Rect(from.X - 1, Math.Max(0, from.Y - 1), 3, Math.Min(2, from.Y + 1))));
         return new Layout([.. places.Select(p => Of(p.Type))], hidden, from, to, from, to, []);
 
         Place Of(int type) => done.Find(d => d.Type == type)!;
@@ -166,7 +184,7 @@ public static partial class ArcanaGenesis
             var yard = Around(p);
             int right = yard.X + yard.Width, low = yard.Y + yard.Height;
             return right <= map.Width && low <= map.Height && bad[right, low] - bad[yard.X, low] - bad[right, yard.Y] + bad[yard.X, yard.Y] == 0
-                && (p.X > town.X + TownCells || p.X + p.Width < town.X - TownCells || p.Y > town.Y + TownCells || p.Y + p.Depth < town.Y - TownCells)
+                && (p.X > town.X + apart || p.X + p.Width < town.X - apart || p.Y > town.Y + apart || p.Y + p.Depth < town.Y - apart)
                 && done.TrueForAll(o => p.X >= o.X + o.Width + 2 * Yard || o.X >= p.X + p.Width + 2 * Yard || p.Y >= o.Y + o.Depth + 2 * Yard || o.Y >= p.Y + p.Depth + 2 * Yard);
         }
     }

@@ -36,6 +36,7 @@ public class ArcanaTests
             Assert.True(pieces.Count >= 3 && pieces.Count(p => p.Spot is null) * 10 <= pieces.Count, $"{period}: {type} ({building.Shape!.Value.Width}×{building.Shape.Value.Depth}×{building.Shape.Value.Floors} em {building.Position}) tem {pieces.Count} móveis, sem lugar {string.Join(' ', pieces.Where(p => p.Spot is null).Select(p => p.Id))}");
             Assert.Contains(pieces, p => p.Spot is not null && world.ObjectCatalog!.Find(p.Id)!.Uses!.Any(u => u.Effects.Count > 0 || u.Toggle is not null || u.DurationMin > 1));
             if (type != 20) Assert.Contains(study.Hidden, h => h.Has(place.Location)); // só a estação está à vista de todos
+            else Assert.DoesNotContain(study.Hidden, h => h.Has(LivingWorld.Simulation.Players.PlayerGround.DoorOf(building)!.Value.Doorstep)); // e a soleira dela é de todos
         }
 
         var line = study.Society!.Line!;
@@ -65,6 +66,14 @@ public class ArcanaTests
         Assert.Same(plain, ArcanaGenesis.Expand(plain).Value);
         Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Castelo": 1}}""").Error);
         Assert.Contains("Extraordinary.Study", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true}}""").Error);
+    }
+
+    [Fact]
+    public void A_place_number_the_player_already_uses_is_refused_with_its_name()
+    {
+        var root = JsonNode.Parse(Packed("campina-do-poente", 5))!;
+        root["Descriptors"]!["LocationType"]!.AsArray().Add(JsonNode.Parse("""{"Id": 16, "Name": "Hospital"}"""));
+        Assert.Contains("16 («Hospital»)", ArcanaGenesis.Expand(root.ToJsonString()).Error);
     }
 
     private static string Names(string json)

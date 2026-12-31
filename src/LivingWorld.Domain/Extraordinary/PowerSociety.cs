@@ -93,5 +93,6 @@ public sealed record StudyWood(string Name, string Trait);
 public sealed record StudyPaper(string Name, int Keep);
 
 /// <summary>O trem do povo: sai da plataforma escondida (<see cref="From"/>) para a parada da escola (<see cref="To"/>) e volta, pela linha de <see cref="Start"/> a <see cref="End"/>. Um
-/// trem por sentido a cada <see cref="EveryMinutes"/>; <see cref="School"/> é o tipo de lugar a que ele serve. Onde ele está é conta do relógio do mundo, sem estado.</summary>
-public sealed record StudyLine(string Name, string Platform, CellCoord From, CellCoord To, CellCoord Start, CellCoord End, int EveryMinutes, int RideSeconds, int Price, int School);
+/// trem por sentido a cada <see cref="EveryMinutes"/>; <see cref="School"/> é o tipo de lugar a que ele serve. Onde ele está é conta do relógio do mundo, sem estado.
+/// <see cref="ReachCells"/>: a que distância da parada se embarca; <see cref="WorthCells"/>: daqui em diante o aluno prefere o trem a ir a pé.</summary>
+public sealed record StudyLine(string Name, string Platform, CellCoord From, CellCoord To, CellCoord Start, CellCoord End, int EveryMinutes, int RideSeconds, int Price, int School, int ReachCells = 6, int WorthCells = 20);

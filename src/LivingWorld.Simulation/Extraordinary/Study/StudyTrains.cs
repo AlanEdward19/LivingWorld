@@ -15,9 +15,8 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 /// alunos o tomam sozinhos para chegar à aula.</summary>
 internal static class StudyTrains
 {
-    private const int NearCells = 6, WorthCells = 20;
     private const long StepMs = 500;
-    private const string Tag = "train";
+    private const string Wait = "train", Aboard = "ride"; // espera na beira; já subiu e pagou
 
     /// <summary>Daqui a quantos ms sai o próximo trem deste sentido. Metade do ciclo é a ida (parado e depois andando), metade a volta.</summary>
     internal static long WaitMs(StudyLine line, long nowMs, bool toSchool)
@@ -32,7 +31,14 @@ internal static class StudyTrains
     internal static bool? Stop(WorldState world, StudyLine line, Npc npc)
     {
         var at = PlayerGround.PoseOf(world, npc);
-        return StudySecrets.Near(at, line.From, NearCells) ? true : StudySecrets.Near(at, line.To, NearCells) ? false : null;
+        return StudySecrets.Near(at, line.From, line.ReachCells) ? true : StudySecrets.Near(at, line.To, line.ReachCells) ? false : null;
+    }
+
+    /// <summary>Já tem lugar marcado neste sentido, ou está no trem?</summary>
+    internal static bool Taken(WorldState world, StudyLine line, Npc npc, bool toSchool)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        return StudyPeople.Of(world, npc.Id) is { } page && (page.RidingUntilMs > now || page.BoardsAtMs >= now && page.BoardsAtMs == now + WaitMs(line, now, toSchool));
     }
 
     /// <summary>Marca o lugar no próximo trem. O motivo, se não dá.</summary>
@@ -40,10 +46,12 @@ internal static class StudyTrains
     {
         if (rules.Society?.Line is not { } line || Stop(world, line, npc) is not { } toSchool) return "não há trem por perto";
         if (world.IsHeld(npc.Id)) return "você não pode sair daqui";
+        if (Taken(world, line, npc, toSchool)) return $"você já tem lugar: {line.Name}";
         if (line.Price > 0 && !CanPay(world, rules.Society, npc, line.Price)) return $"falta dinheiro para {line.Name}";
         long now = world.CurrentDate.TotalMilliseconds, leaves = now + WaitMs(line, now, toSchool);
         if (!world.FineTime) return StudyChimneys.Paid(world, rules.Society, npc, line.Price) ? Arrive(world, ctx, line, npc, toSchool) : "falta dinheiro para a passagem"; // sem passo fino a viagem cabe na hora
-        ctx.ScheduleEventAtMs(leaves, StudySystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Tag}|{npc.Id.Value}|{leaves}|{(toSchool ? 1 : 0)}"));
+        StudyPeople.Edit(world, npc.Id).BoardsAtMs = leaves; // um lugar só: marcar no outro sentido larga este
+        ctx.ScheduleEventAtMs(leaves, StudySystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{Wait}|{npc.Id.Value}|{leaves}|{(toSchool ? 1 : 0)}"));
         return null;
     }
 
@@ -52,11 +60,21 @@ internal static class StudyTrains
 
     internal static void OnDue(WorldState world, TickContext ctx, string? payload)
     {
-        if (payload?.Split('|') is not [Tag, var who, var when, var way] || StudyPeople.Rules(world)?.Society is not { Line: { } line } society
+        if (payload?.Split('|') is not [Wait or Aboard, var who, var when, var way] || StudyPeople.Rules(world)?.Society is not { Line: { } line } society
             || world.FindNpc(new NpcId(long.Parse(who, CultureInfo.InvariantCulture))) is not { IsAlive: true } npc || world.IsHeld(npc.Id)) return;
         long left = long.Parse(when, CultureInfo.InvariantCulture), now = world.CurrentDate.TotalMilliseconds, ride = line.RideSeconds * 1000L;
         bool toSchool = way == "1";
-        if (now - left < StepMs && (Stop(world, line, npc) != toSchool || !StudyChimneys.Paid(world, society, npc, line.Price))) return; // saiu da beira, ou não tem como pagar: o trem vai sem ele
+        if (payload.StartsWith(Wait, StringComparison.Ordinal))
+        {
+            // sobe quem ainda está na beira e paga, chegue a hora no segundo certo ou num pulo do tempo
+            if (StudyPeople.Of(world, npc.Id)?.BoardsAtMs != left) return;
+            var page = StudyPeople.Edit(world, npc.Id);
+            page.BoardsAtMs = 0;
+            if (Stop(world, line, npc) != toSchool || !StudyChimneys.Paid(world, society, npc, line.Price)) return; // o trem vai sem ele
+            page.RidingUntilMs = left + ride;
+            payload = Aboard + payload[Wait.Length..];
+        }
+
         if (now >= left + ride)
         {
             Arrive(world, ctx, line, npc, toSchool);
@@ -94,7 +112,7 @@ internal static class StudyTrains
         if (rules.Society is not { Line: { } line } society || line.School != place || !CanPay(world, society, npc, line.Price)) return null;
         var home = npc.Household is { } h && world.FindHousehold(h) is { IsHomeless: false } house ? house.Location : npc.CurrentLocation;
         int walk = Far(home, school);
-        return walk > WorthCells && Far(home, line.From) < walk ? line.From : null;
+        return walk > line.WorthCells && Far(home, line.From) < walk ? line.From : null;
     }
 
     /// <summary>A aula vai começar e ele está na plataforma: toma o trem, e o convite dele passa a ser o da escola.</summary>

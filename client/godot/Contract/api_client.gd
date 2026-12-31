@@ -772,8 +772,9 @@ func power_catalog() -> Dictionary:
 
 
 ## #692: o bloco `Presentation` do cenário (efeitos e formas por dado); 404 ou sem resposta = o mundo não tem.
-func power_presentation() -> Dictionary:
-	return await _fetch("/extraordinary/presentation")
+## `viewer` (#1371): o corpo com que se olha, -1 = só assistindo; sem dizer, vem sem os lugares escondidos.
+func power_presentation(viewer: Variant = null) -> Dictionary:
+	return await _fetch("/extraordinary/presentation" + ("" if viewer == null else "?playerNpcId=%d" % int(viewer)))
 
 
 ## ADR-0073: os poderes, as formas e a energia do corpo do jogador; usar (em si, numa pessoa ou numa célula), carregar e trocar de forma.

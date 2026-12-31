@@ -27,6 +27,10 @@ public sealed class StudyPerson
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BrewedAtMs { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<StudyVial>? Vials { get; set; }
 
+    /// <summary>A partida em que tem lugar marcado no trem, e até quando está nele.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long BoardsAtMs { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long RidingUntilMs { get; set; }
+
     // --- a sociedade do povo (Study.Society): tudo ausente sem ela ---
 
     /// <summary>De que família vem: 1 antiga, 2 um pai só, 3 o primeiro da família.</summary>

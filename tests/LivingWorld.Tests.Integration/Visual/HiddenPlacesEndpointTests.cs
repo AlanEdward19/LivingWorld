@@ -44,6 +44,27 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
         return (client, world, outsider, folk, world.ActiveCities().First().Id.Value);
     }
 
+    [Fact]
+    public async Task The_look_of_hidden_places_and_the_train_only_go_to_who_can_find_them()
+    {
+        var (client, world, outsider, folk, _) = await Begin();
+        const string path = "/extraordinary/presentation";
+        foreach (string blind in new[] { path, $"{path}?playerNpcId={outsider.Id.Value}" })
+        {
+            var seen = await client.GetFromJsonAsync<JsonElement>(blind);
+            Assert.False(seen.TryGetProperty("rails", out _), blind);
+            var types = seen.TryGetProperty("places", out var places) ? places.EnumerateArray().Select(p => p.GetProperty("type").GetInt32()).ToList() : [];
+            Assert.All(types, t => Assert.Contains(world.Workplaces, w => w.LocationType.Id == t && !world.Extraordinary.Study!.Hidden.Any(h => h.Has(w.Location))));
+        }
+
+        foreach (string open in new[] { $"{path}?playerNpcId=-1", $"{path}?playerNpcId={folk.Id.Value}" })
+        {
+            var seen = await client.GetFromJsonAsync<JsonElement>(open);
+            Assert.True(seen.GetProperty("rails").GetArrayLength() > 0, open);
+            Assert.Equal(world.Presentation!.Places!.Count, seen.GetProperty("places").GetArrayLength());
+        }
+    }
+
     private static async Task Step(HttpClient client)
     {
         var response = await client.PostAsync("/simulation/step", null);
@@ -78,7 +99,9 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
     public async Task The_street_is_covered_before_the_first_hour_of_the_world()
     {
         var client = _factory.CreateAdminClient();
-        var started = await client.PostAsJsonAsync("/worlds/create?startRunning=false", new CreateWorldRequest(DefaultPeriodSeeder.DataPayloadFor("ladeira-das-andorinhas")!, "Ladeira nova", "ladeira-das-andorinhas"));
+        var fresh = System.Text.Json.Nodes.JsonNode.Parse(DefaultPeriodSeeder.DataPayloadFor("ladeira-das-andorinhas")!)!;
+        fresh["Seed"] = 1494; // outro mundo: o dos outros testes da classe já pode estar salvo
+        var started = await client.PostAsJsonAsync("/worlds/create?startRunning=false", new CreateWorldRequest(fresh.ToJsonString(), "Ladeira nova", "ladeira-das-andorinhas"));
         Assert.True(started.IsSuccessStatusCode, await started.Content.ReadAsStringAsync());
         var world = _factory.Services.GetRequiredService<WorldHost>().Current;
         var folk = world.Npcs.Single(n => n.GivenName == "Pedro");

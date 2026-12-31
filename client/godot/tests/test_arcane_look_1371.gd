@@ -9,7 +9,7 @@ const Models := preload("res://Scenes/render/furniture_models.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Renderer := preload("res://Scenes/render/building_renderer.gd")
 
-const PLANS := {"castle": [Vector2i(26, 16), 90000], "shop": [Vector2i(7, 8), 16000], "tavern": [Vector2i(9, 9), 16000], "vault": [Vector2i(10, 9), 16000], "council": [Vector2i(11, 12), 16000],
+const PLANS := {"castle": [Vector2i(26, 16), 36000], "shop": [Vector2i(7, 8), 9000], "tavern": [Vector2i(9, 9), 9000], "vault": [Vector2i(10, 9), 9000], "council": [Vector2i(11, 12), 9000],
 	"prison": [Vector2i(9, 9), 8000], "station": [Vector2i(12, 5), 8000]} ## planta (células) e teto de triângulos de perto
 
 

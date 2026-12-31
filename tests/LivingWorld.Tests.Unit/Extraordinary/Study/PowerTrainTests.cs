@@ -71,6 +71,36 @@ public partial class PowerStudyTests
     }
 
     [Fact]
+    public void A_jump_in_time_never_carries_for_free_nor_who_left_and_one_seat_is_paid_once()
+    {
+        var (w, clock) = PackFixtures.World(Period(), Pack());
+        w.UsePlayers(w.Players with { BodyPace = false });
+        clock.Run(w, 1);
+        clock.Run(w, 1, 1000);
+        var (hero, line) = (w.FindNpc(new(0))!, w.Extraordinary.Study!.Society!.Line!);
+        hero.Incarnate("jogo");
+        var home = hero.CurrentLocation;
+        var ctx = new TickContext(w, w.Rng, w.Scheduler, new AllEvents());
+        string? Board() => StudyTrains.Board(w, ctx, StudyPeople.Rules(w)!, hero);
+        void Jump() => clock.Run(w, 1, line.EveryMinutes * 60_000);
+
+        StudyPeople.Edit(w, hero.Id).Purse = 100;
+        Place(w, hero, line.From);
+        Assert.Null(Board());
+        Place(w, hero, home);
+        Jump();
+        Assert.Equal((home, 100), (hero.CurrentLocation, StudyPeople.Of(w, hero.Id)!.Purse)); // foi embora: nem viaja nem paga
+
+        Place(w, hero, line.From);
+        Assert.Null(Board());
+        Assert.NotNull(Board()); // um lugar só
+        Assert.DoesNotContain(LifeRequests.ForSelf(w, hero), u => u.Id == "study-ride");
+        Jump();
+        Jump();
+        Assert.Equal((line.To, 100 - line.Price), (hero.CurrentLocation, StudyPeople.Of(w, hero.Id)!.Purse));
+    }
+
+    [Fact]
     public void Pupils_are_sent_to_the_platform_and_learn_at_the_school()
     {
         var (w, clock) = PackFixtures.World(Period(), Pack());

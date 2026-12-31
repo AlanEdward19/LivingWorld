@@ -12,7 +12,6 @@ const Grid := preload("res://Scenes/grid.gd")
 
 const CAR_M := 9.0
 const CARS := 3 ## vagões atrás da máquina
-const EASE_S := 3.0 ## arranca e freia; no meio, a conta do motor
 const TUNNEL := 14 ## células de trilho à vista em cada ponta, na serra
 
 var line: Dictionary

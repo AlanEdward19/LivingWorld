@@ -34,7 +34,7 @@ internal static class StudyWheel
                 foreach (long amount in Changes) if (npc.Wallet.Amount >= amount) Add($"{Change}:{amount}", $"Trocar {amount} moedas por {StudyMoney.Text(coin, amount * coin.PerCoin * (1000 - coin.FeePm) / 1000)}");
                 if (StudyPeople.Of(world, npc.Id)?.Purse >= coin.PerCoin) Add(Back, "Trocar o dinheiro do povo por moedas comuns");
             }
-            if (society.Line is { } line && StudyTrains.Stop(world, line, npc) is { } toSchool)
+            if (society.Line is { } line && StudyTrains.Stop(world, line, npc) is { } toSchool && !StudyTrains.Taken(world, line, npc, toSchool))
                 Add(Ride, $"Embarcar: {line.Name}, até {(toSchool ? PlaceName(world, line.School) : line.Platform)} (sai em {StudyTrains.WaitS(line, world.CurrentDate.TotalMilliseconds, toSchool)} s{(line.Price > 0 ? $", {(society.Coin is { } pay ? StudyMoney.Text(pay, line.Price) : $"{line.Price} moedas")}" : "")})");
             if (society.Passages is { } passages)
                 foreach (var (stop, _) in StudyChimneys.From(world, passages, npc))

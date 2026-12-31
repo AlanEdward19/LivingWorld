@@ -28,7 +28,8 @@ static func load_into(app, mine: int) -> void:
 	var response: Dictionary = await app.api.power_presentation()
 	if mine != app._starts:
 		return
-	ArcaneWire.learn(app, response.body if response.ok else null)
+	if app.get_node_or_null("VeilSync") == null: # com lugar escondido, é ele quem pede, dizendo com que corpo se olha
+		ArcaneWire.learn(app, response.body if response.ok else null)
 	var catalog = Presentation.parse(response.body if response.ok else null)
 	for line in catalog.errors:
 		push_warning("Presentation: " + line)

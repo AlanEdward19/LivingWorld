@@ -20,12 +20,8 @@
    "RideSeconds": 18,
    "Price": 4
   },
-  "Pitch": {
-   "X": 48,
-   "Y": 28,
-   "Width": 18,
-   "Height": 7
-  },
+  "Ground": 4,
+  "TownCells": 18,
   "Places": [
    {"role": "wands", "type": 10, "at": [4, 42], "turn": 0, "shape": [7, 8, 2], "look": "shop", "sign": "wands", "treasury": 5000, "rooms": ["loja-varinhas"], "up": ["dormitorio", "comum"], "furniture": ["arcana-wands", "arcana-wands", "arcana-wands", "arcana-wands", "arcana-wands", "arcana-counter", "arcana-candles"], "upper": ["arcana-bunk", "arcana-trunk", "arcana-books", "arcana-desk", "arcana-candles"]},
    {"role": "books", "type": 17, "at": [13, 42], "turn": 0, "shape": [7, 8, 2], "look": "shop", "sign": "books", "treasury": 4000, "rooms": ["loja"], "up": ["biblioteca"], "furniture": ["arcana-books", "arcana-books", "arcana-books", "arcana-books", "arcana-books", "arcana-counter", "arcana-candles", "arcana-cage"], "upper": ["arcana-books", "arcana-books", "arcana-books", "arcana-books", "arcana-lectern", "arcana-candles"]},

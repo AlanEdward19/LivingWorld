@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 ## #1371: num mundo com lugar escondido, a cena é pedida dizendo com que corpo se olha; nos outros, o pedido é o de sempre.
 
 const CursorStream := preload("res://Contract/cursor_stream.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
 const VeilSync := preload("res://Scenes/veil_sync.gd")
 const FakeTransport := preload("res://tests/fake_transport.gd")
 const Fx := preload("res://tests/fixtures.gd")
@@ -49,6 +50,16 @@ func test_the_scene_is_asked_again_when_the_player_enters_and_leaves_a_body() ->
 	await tree.process_frame
 	check(not "playerNpcId" in _asked(made[1])[-1], "saiu do corpo: volta a ver tudo")
 	app.free()
+
+
+func test_the_look_of_the_places_is_asked_with_the_body_and_never_without_saying() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /extraordinary/presentation", {"status": 200, "body": {"effects": [], "forms": []}})
+	var api := ApiClient.new(transport)
+	await api.power_presentation()
+	await api.power_presentation(-1)
+	await api.power_presentation(7)
+	eq(transport.calls.map(func(c: String) -> String: return c.get_slice("presentation", 1)), ["", "?playerNpcId=-1", "?playerNpcId=7"])
 
 
 func test_a_world_with_nothing_hidden_never_asks_twice() -> void:
