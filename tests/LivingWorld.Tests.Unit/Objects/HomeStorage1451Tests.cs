@@ -104,6 +104,29 @@ public class HomeStorage1451Tests
         Assert.Contains(plan.Objects.Catalog, o => o.Id == HomeStorage.Sack.Id && o.Model is not null);
     }
 
+    /// <summary>Casa abarrotada, sem móvel de guardar: ou o saco tem uma célula livre e a comida sai dele, ou não há lugar à vista e a ação não aparece.</summary>
+    [Fact]
+    public void A_packed_home_offers_food_only_from_a_place_one_can_see()
+    {
+        var world = World("vila-pequena", root => root["Furnishings"] = new JsonObject { ["default"] = new JsonArray([.. Enumerable.Repeat(0, 60).Select(_ => (JsonNode)"bench")]) });
+        int homes = 0;
+        foreach (var household in world.Households.Where(h => !h.IsEmpty && h.Dwelling is not null).OrderBy(h => h.Id.Value).Take(12))
+        {
+            if (world.FindBuilding(household.Dwelling!.Value) is not { Position: { } origin } home) continue;
+            if (household.Members.Select(world.FindNpc).FirstOrDefault(n => n is { IsAlive: true }) is not { } npc) continue;
+            homes++;
+            household.Deposit(new ResourceType(world.EconomyRules.FoodResourceId), 3);
+            var plan = InteriorProjector.Build(world, home.Id).Value!;
+            var sacks = plan.Objects!.Furniture.Where(p => p.Id == HomeStorage.Sack.Id).ToList();
+            var place = HomeStorage.Of(world, household);
+            Stand(world, npc, home, 0, place?.Cell ?? origin);
+            var stocks = PlayerInteractions.Offers(world, npc).Where(o => o.Kind == "stock").ToList();
+            Assert.Equal(place is null ? 0 : 1, stocks.Count);
+            Assert.Equal(place is null ? 0 : 1, sacks.Count);
+        }
+        Assert.True(homes > 0);
+    }
+
     /// <summary>Pegar da casa de outra família é furto, e a oferta diz de quem é.</summary>
     [Fact]
     public void Food_of_another_family_is_offered_as_theft_from_their_storage()

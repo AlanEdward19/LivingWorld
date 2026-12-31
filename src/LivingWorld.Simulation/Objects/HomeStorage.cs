@@ -30,6 +30,9 @@ public static class HomeStorage
     public static StoragePlace? Of(WorldState world, Household home) =>
         home.Dwelling is { } id && world.FindBuilding(id) is { } building ? Of(world, building) : null;
 
+    /// <summary>A casa tem planta com objetos: a comida dela só se pega de um lugar que se vê nela.</summary>
+    public static bool Planned(WorldState world, BuildingId dwelling) => world.ObjectCatalog is not null && world.FindBuilding(dwelling)?.Position is not null;
+
     public static StoragePlace? Of(WorldState world, Building building)
     {
         if (world.ObjectCatalog is not { } catalog || building.Position is not { } origin) return null;
@@ -60,18 +63,19 @@ public static class HomeStorage
         return catalog.Rooms?.Kinds.Any(k => rooms.Contains(k.Id) && k.Uses.Contains((int)ActionType.Eat)) == true ? 1 : 3;
     }
 
-    /// <summary>O canto do saco no térreo: piso livre com mais paredes em volta, longe da porta; nulo se a casa não tem uma célula livre.</summary>
+    /// <summary>O canto do saco no térreo: piso livre com mais paredes em volta, longe da porta (junto dela só se não sobra outro); nulo se a casa não tem uma célula livre.</summary>
     private static CellCoord? SackCell(Building building, ObjectCatalog catalog)
     {
         var floor = BuildingLayoutCache.Of(building).Layout.FloorLayouts[0];
         var materials = floor.Cells.ToDictionary(c => c.Cell, c => c.Material);
         var taken = HomeFurniture.CellsOf(HomeFurniture.Of(building, catalog), catalog, 0);
         var start = FurniturePlanner.StartOf(materials, 0);
-        CellCoord? best = null;
+        CellCoord? best = null, doorway = null;
         (int Walls, int Away) most = (-1, -1);
         foreach (var (cell, material) in materials.OrderBy(kv => kv.Key.Y).ThenBy(kv => kv.Key.X))
         {
-            if (material != BuildingMaterial.Floor || taken.Contains(cell) || cell == start) continue;
+            if (material != BuildingMaterial.Floor || taken.Contains(cell)) continue;
+            if (cell == start) { doorway = cell; continue; }
             int walls = 0;
             foreach (var side in (CellCoord[])[new(0, -1), new(-1, 0), new(1, 0), new(0, 1)])
                 if (!materials.TryGetValue(new CellCoord(cell.X + side.X, cell.Y + side.Y), out var next) || !InteriorWalkability.IsWalkable(next)) walls++;
@@ -79,6 +83,6 @@ public static class HomeStorage
             if ((walls, away).CompareTo(most) > 0) (best, most) = (cell, (walls, away));
         }
 
-        return best;
+        return best ?? doorway; // casa abarrotada: o saco fica junto da porta
     }
 }
