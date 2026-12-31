@@ -96,6 +96,20 @@ public sealed partial class PlayerCommandGateway
         }
     }
 
+    /// <summary>#1465: o diário com as notícias do personagem (<c>?news=true</c>): o mesmo de sempre mais <c>news</c>, o que ele viu ou lhe contaram, na versão dele.</summary>
+    public PlayerReply DiaryWithNews(string playerId)
+    {
+        lock (library.Gate)
+        {
+            var reply = Diary(playerId);
+            if (!reply.Ok) return reply;
+            var world = host.Current;
+            var fields = System.Text.Json.JsonSerializer.SerializeToElement(reply.Body).EnumerateObject().ToDictionary(p => p.Name, p => (object?)p.Value);
+            fields["news"] = PlayerNews.Of(world, PlayerCommands.ControlledBy(world, playerId)!, Names?.For(world) ?? Visual.Observable.PresentationNames.None);
+            return reply with { Body = fields };
+        }
+    }
+
     /// <summary>O diário: o que o mundo registrou sobre a pessoa e o que o jogador fez com o corpo, do mais novo para o mais velho.</summary>
     public PlayerReply Diary(string playerId)
     {

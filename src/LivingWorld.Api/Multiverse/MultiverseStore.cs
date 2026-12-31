@@ -21,7 +21,9 @@ public sealed class MultiverseStore
         {
             try
             {
-                if (JsonSerializer.Deserialize<MultiverseRegistry>(File.ReadAllText(file)) is { } registry) _byRoot[registry.RootId] = registry;
+                if (JsonSerializer.Deserialize<MultiverseRegistry>(File.ReadAllText(file)) is not { } registry) continue;
+                foreach (var line in registry.Universes) registry.Rename(line.Id, LineNames.Modern(line.Name));
+                _byRoot[registry.RootId] = registry;
             }
             catch (JsonException) { File.Move(file, file + ".corrupt", overwrite: true); }
         }
