@@ -182,7 +182,7 @@ func toggle(p: Dictionary) -> void:
 	elif picked.size() < MAX_PICKED:
 		var shown := String(p.id) == String(power().get("id", ""))
 		var from := origin() if shown else String(p.origins[0]) if not p.origins.is_empty() else ""
-		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown or not level_box.visible else String(levels[0].id)})
+		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown else String(levels[0].id) if has_levels(p) else ""})
 		picked.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
 	list.queue_redraw()
 	_show_details()
@@ -194,6 +194,11 @@ func clear_picks() -> void:
 	list.queue_redraw()
 	if not power().is_empty():
 		_show_details()
+
+
+## Este poder se treina, e o servidor deixa escolher o começo. O que age sozinho não tem nível.
+func has_levels(p: Dictionary) -> bool:
+	return levels.size() > 1 and top_mastery != "" and p.get("trains", true) != false
 
 
 ## O nível à vista; vazio quando não há o que escolher: o motor decide.
@@ -230,7 +235,7 @@ func _retune() -> void:
 ## O domínio com que se chega com este poder: cada poder tem o seu.
 func _list_levels(p: Dictionary) -> void:
 	level_pick.clear()
-	level_box.visible = levels.size() > 1 and top_mastery != ""
+	level_box.visible = has_levels(p)
 	var at := pick_at(String(p.id))
 	var over := false # já passou do que o administrador deixa
 	for l in levels:
@@ -534,8 +539,6 @@ func _say_origin() -> void:
 	for l in levels:
 		if level_pick.selected >= 0 and String(l.id) == String(level_pick.get_item_metadata(level_pick.selected)):
 			level_text.text = String(l.text)
-	if picked.size() > 1 and level_box.visible: # some quando o motor guardar um domínio por poder
-		level_text.text += " Por enquanto o corpo inteiro fica com o maior nível escolhido."
 	if top_mastery != "" and not levels.is_empty() and String(levels.back().id) != top_mastery:
 		level_text.text += " Neste mundo o administrador deixa chegar até “%s”." % String(levels.filter(func(l): return String(l.id) == top_mastery).map(func(l): return l.name).front())
 

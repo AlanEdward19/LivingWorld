@@ -152,7 +152,7 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
             Assert.Contains("“Controla”", (string)(await Body(await visitor.PostAsJsonAsync(route, With("mestre")), HttpStatusCode.Forbidden))["error"]!);
         Assert.Empty(world.ExtraordinaryCarriers);
         await Body(await visitor.PostAsJsonAsync("/players/visita/character", With("controla")));
-        Assert.Equal("controla", Assert.Single(world.ExtraordinaryCarriers).Runtime!.Path!.Known);
+        Assert.Equal("controla", Assert.Single(world.ExtraordinaryCarriers).Runtime!.Paths!.Single(p => p.PowerId == Flight).Known);
 
         var admin = exposed.CreateClient();
         admin.DefaultRequestHeaders.Add("X-Admin-Token", "chave-do-teste");

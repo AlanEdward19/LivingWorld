@@ -9,7 +9,7 @@ energia parado treina só isto. **Poder que age sozinho** (passivo, ou que não 
 
 ## Chegar já sabendo (#1435)
 Na criação do personagem e ao dar um poder, escolhe-se o nível de cada um (`mastery`, junto de `id` e `origin`). Os marcos continuam por viver. Sem dizer
-nada, quem nasceu com o poder já o controla e os outros acabam de descobri-lo. Enquanto o domínio for um só por corpo, vale o maior dos escolhidos.
+nada, quem nasceu com o poder já o controla e os outros acabam de descobri-lo. O poder que age sozinho não oferece nível (`trains: false` no catálogo).
 Num servidor que outras máquinas alcançam, só o administrador dá poderes. `PLAYER_POWERS_MAX=<nível>` (por exemplo `controla`) deixa um personagem novo chegar com
 eles até esse nível; sem isso, ninguém de fora chega com poder. O catálogo diz a cada um `mayArrive` e `masteryMax`.
 

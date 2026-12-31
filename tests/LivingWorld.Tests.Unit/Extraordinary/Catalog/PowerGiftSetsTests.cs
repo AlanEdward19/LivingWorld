@@ -59,24 +59,26 @@ public class PowerGiftSetsTests
         }
     }
 
-    /// <summary>#1435: chega-se com o domínio escolhido, o de cada poder em qualquer ordem; o corpo fica com o maior, e o replay repete a escolha.</summary>
+    /// <summary>#1435: chega-se com o domínio escolhido, cada poder com o seu, em qualquer ordem, e o replay repete a escolha.</summary>
     [Fact]
-    public void A_power_comes_with_the_mastery_that_was_chosen_and_the_highest_one_holds()
+    public void Each_power_comes_with_the_mastery_that_was_chosen_for_it()
     {
-        string LevelWith(string origin, params (string Power, string? Level)[] gifts)
+        string LevelsWith(string origin, params (string Power, string? Level)[] gifts)
         {
             var v = new GiftVillage();
             foreach (var (power, level) in gifts)
                 Assert.True(v.Service.GivePower(v.World, "local", v.Hero.Id, power, origin, GiftVillage.ParcelOf(power, v.World), level).IsSuccess);
             Assert.Equal(gifts.Select(g => g.Level), v.Service.Log.Records.Where(r => r.Kind == PlayerCommandKind.GivePower).Select(r => r.Mastery));
-            return PowersView.Of(v.World, v.Context, v.Hero)!.Domain!.Level;
+            return string.Join(" ", PowerMasteryView.For(v.World, v.Hero)!.Powers.OrderBy(p => p.Id, StringComparer.Ordinal).Select(p => $"{p.Id}={p.Level}"));
         }
 
-        Assert.Equal("descobriu", LevelWith("acidente", (Beam, null)));
-        Assert.Equal("domina", LevelWith("acidente", (Beam, "domina")));
-        Assert.Equal("descobriu", LevelWith("nascenca", (Beam, "descobriu"))); // nasceu com ele e ainda não o controla
-        Assert.Equal("mestre", LevelWith("acidente", (Beam, "descobriu"), (Flight, "mestre")));
-        Assert.Equal("mestre", LevelWith("acidente", (Flight, "mestre"), (Beam, "descobriu")));
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("acidente", (Beam, null)));
+        Assert.Equal($"{Beam}=domina", LevelsWith("acidente", (Beam, "domina")));
+        Assert.Equal($"{Beam}=descobriu", LevelsWith("nascenca", (Beam, "descobriu"))); // nasceu com ele e ainda não o controla
+        string both = LevelsWith("acidente", (Beam, "descobriu"), (Flight, "mestre"));
+        Assert.Contains($"{Beam}=descobriu", both);
+        Assert.Contains($"{Flight}=mestre", both);
+        Assert.Equal(both, LevelsWith("acidente", (Flight, "mestre"), (Beam, "descobriu")));
     }
 
     [Fact]

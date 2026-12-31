@@ -232,15 +232,6 @@ public static class PowerMastery
         return Result<PowerMasteryLevel>.Ok(rules.Levels[at]);
     }
 
-    /// <summary>#1435: chegar com um poder já neste nível. Enquanto o domínio for um só por corpo, vale o maior dos escolhidos, em qualquer ordem; o menor também
-    /// vale para quem só tem este poder (nascer com ele não obriga a já o controlar).</summary>
-    internal static void StartAt(WorldState world, NpcId id, string levelId)
-    {
-        if (world.Extraordinary.Mastery is not { } rules || world.CarrierOf(id) is not { } carrier) return;
-        if (carrier.PowerIds.Count(p => PowerEffects.Find(world, p) is not null && !Catalog.PowerCatalogData.Embedded.ComesAlong(p)) > 1 && LevelOf(rules, carrier.Runtime) >= IndexOf(rules, levelId)) return;
-        Begin(world, id, levelId);
-    }
-
     /// <summary>Os níveis deste mundo, ou os do catálogo num mundo que ainda não os tem: só para mostrar.</summary>
     public static PowerMasteryRules Shown(WorldState world) => world.Extraordinary.Mastery ?? PowerMasteryLoader.Default;
 }

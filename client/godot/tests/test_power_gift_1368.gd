@@ -522,7 +522,7 @@ func test_many_powers_are_marked_by_the_box_and_by_two_clicks() -> void:
 
 
 func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
-	var body := catalog().merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
+	var body := catalog([], true, [power("c", "Couro").merged({"trains": false})]).merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
 	var shelf := await _shelf(body)
 	shelf.pick("a", "acidente")
 	check(shelf.level_box.visible, "o servidor deixa escolher")
@@ -538,6 +538,10 @@ func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows()
 	eq(shelf.picked.map(shelf.pick_name), ["Asa (Controla)", "Brasa (Descobriu)"])
 	shelf.pick("a")
 	eq([shelf.level(), shelf.origin()], ["l2", "acidente"], "voltar a ele mostra o que se escolheu")
+	shelf.pick("c")
+	check(not shelf.level_box.visible, "o que age sozinho não tem nível")
+	shelf.toggle(shelf.power())
+	eq(Catalog.to_send(shelf.picked.back()), {"id": "c", "origin": "nascenca"}, "e vai sem ele")
 	shelf.free()
 
 

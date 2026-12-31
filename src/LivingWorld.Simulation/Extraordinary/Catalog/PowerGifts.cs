@@ -56,7 +56,7 @@ public static class PowerGifts
         var saw = kind.Seen ? PowerWitness.Watching(world, npc) : [];
         string seenBy = saw.Count == 0 ? "" : "|" + string.Join(',', saw.Select(n => n.Id.Value));
         ExtraordinaryStateSystem.Acquire(world, ctx, npc, powerId, $"{origin}{seenBy}", causeEventId: null, seen: saw.Count > 0, gift: true, settled: kind.Born); // sem ninguém por perto a cultura não tem a que reagir
-        if (mastery is not null) PowerMastery.StartAt(world, npcId, mastery);
+        if (mastery is not null) PowerMastery.Begin(world, npcId, powerId, mastery); // o que age sozinho não tem nível, e segue como veio
         PowerForms.Reschedule(world, ctx, npc);
 
         PsycheMechanic.Experience(world, npc, LifeEventKind.GainedPower, npcId.Value, ctx.CurrentTick, 1, new LifeEventImpact(kind.Salience, Joy: kind.Joy, Fear: kind.Fear));
