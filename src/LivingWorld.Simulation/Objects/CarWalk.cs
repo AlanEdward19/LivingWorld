@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Streets;

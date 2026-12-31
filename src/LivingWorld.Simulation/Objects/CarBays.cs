@@ -111,8 +111,8 @@ internal static class CarBays
         foreach (var home in world.Buildings)
         {
             if (home.Vehicle is not { } own) continue;
-            stamp = Domain.Shared.StableHash.Mix(unchecked((long)stamp) ^ home.Id.Value);
-            foreach (char c in own.Model) stamp = Domain.Shared.StableHash.Mix(unchecked((long)stamp) ^ c);
+            stamp = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)stamp) ^ home.Id.Value);
+            foreach (char c in own.Model) stamp = LivingWorld.Domain.Cities.Spatial.StableHash.Mix(unchecked((long)stamp) ^ c);
         }
         return stamp;
     }
