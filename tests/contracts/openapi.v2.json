@@ -2514,6 +2514,12 @@
             },
             "type": "array"
           },
+          "mastery": {
+            "items": {
+              "$ref": "#/components/schemas/PowerMasteryLevel"
+            },
+            "type": "array"
+          },
           "mayGive": {
             "type": "boolean"
           },
@@ -2548,7 +2554,8 @@
           "powers",
           "has",
           "types",
-          "skipped"
+          "skipped",
+          "mastery"
         ],
         "type": "object"
       },
@@ -2596,6 +2603,7 @@
         ],
         "type": "object"
       },
+<<<<<<< HEAD
       "PowerMaker": {
         "properties": {
           "any": {
@@ -2623,6 +2631,40 @@
             "type": "array"
           },
           "house": {
+=======
+      "PowerMasteryLevel": {
+        "properties": {
+          "cooldownPercent": {
+            "default": 100,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "costPercent": {
+            "default": 100,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "from": {
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "marks": {
+>>>>>>> origin/main
             "format": "int32",
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
@@ -2630,6 +2672,7 @@
               "string"
             ]
           },
+<<<<<<< HEAD
           "matters": {
             "items": {
               "$ref": "#/components/schemas/MakerMatter"
@@ -2731,6 +2774,30 @@
           "maker",
           "ready",
           "skipped"
+=======
+          "name": {
+            "type": "string"
+          },
+          "slipPercent": {
+            "default": 0,
+            "format": "double",
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?(?:[eE][\u002B-]?\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "text",
+          "from",
+          "marks"
+>>>>>>> origin/main
         ],
         "type": "object"
       },
