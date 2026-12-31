@@ -55,7 +55,7 @@ static func _enter(app: Node) -> void:
 	busy.sort_custom(func(x: Node3D, y: Node3D) -> bool: return around.call(x) > around.call(y))
 	var worker: Node3D = busy[0]
 	target = worker.npc_id
-	people.erase(worker)
+	people = busy.filter(func(n: Node3D) -> bool: return n != worker) if busy.size() > 1 else people.filter(func(n: Node3D) -> bool: return n != worker) # quem trabalha ao lado está no mesmo chão aberto
 	people.sort_custom(func(x: Node3D, y: Node3D) -> bool: return x.position.distance_to(worker.position) < y.position.distance_to(worker.position))
 	print("golpe: entro em ", people[0].npc_id, ", a ", snappedf(people[0].position.distance_to(worker.position) / Grid.units(1.0), 0.1), " m de ", worker.npc_id, " que trabalha com ", around.call(worker), " em volta")
 	await load("res://Scenes/dev_steps.gd").run(app, ["player:%d" % people[0].npc_id])
