@@ -114,7 +114,7 @@ var queue_names: Array = [] ## #1308: a fila de ações, pelo nome, para a janel
 var inventory: PanelContainer ## #233: a mochila (tecla I ou Tab)
 var inventory_box: VBoxContainer
 var goal_label: Label ## #235: a meta mais urgente, numa linha discreta sob o relógio
-var goals: PanelContainer ## #235: "Metas e diário" (aba Metas)
+var goals: PanelContainer ## #235: "Minha história" (e o alto da aba Vida)
 var relation: PanelContainer ## #259: a relação com a pessoa sob a mira (afeição, confiança, estado, humor, último fato)
 var catalog_box: VBoxContainer ## #255
 var catalog_bars: Dictionary = {} ## id da necessidade do catálogo -> {bar, name}
@@ -384,6 +384,7 @@ func _init() -> void:
 	goal_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
 	add_child(goal_label)
 	goals = GoalsPanel.new()
+	goals.pin_changed.connect(_refresh_goal_label)
 	career_panel = CareerPanel.new()
 	guide = PlayerGuide.new()
 	add_child(guide)
@@ -698,6 +699,7 @@ static func _label(size: int, color: Color) -> Label:
 func set_body(name: String, action: String, needs: Dictionary) -> void:
 	if name != name_label.text:
 		focus.greet() # #1189: corpo novo: a ficha inteira por uns segundos
+	name_label.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	name_label.text = name
 	_engine_action = action
 	_show_action()
@@ -1501,6 +1503,9 @@ func inventory_text() -> String:
 
 ## #235: as metas do motor: a mais urgente na linha do HUD e a lista toda no painel.
 func set_goals(body: Dictionary) -> void:
+	if int(body.get("npcId", -1)) != int(_goal_body.get("npcId", -1)):
+		goals.pinned = "" # #1444: outro corpo, outra vida
+		goals.open_power = ""
 	_goal_body = body
 	_refresh_goal_label()
 	goals.set_goals(body)
@@ -1508,7 +1513,7 @@ func set_goals(body: Dictionary) -> void:
 
 ## #238: a linha da meta aponta o lado e a distância do passo "andar até" (o motor diz o lugar; a direção é a da câmera, a do WASD).
 func set_goal_where(fine: Vector2, forward: Vector2) -> void:
-	var step: Variant = _goal_body.get("goals", [{}])[0].get("step") if _goal_body.get("goals") is Array and not _goal_body.goals.is_empty() else null
+	var step: Variant = GoalsPanel.shown_goal(_goal_body, goals.pinned).get("step") # #1444: a fixada, senão a mais urgente
 	var next := ""
 	if step is Dictionary and String(step.get("command", "")) == "go" and fine != Vector2.INF:
 		var offset := Vector2(float(step.get("x", 0)) + 0.5, float(step.get("y", 0)) + 0.5) - fine
@@ -1519,7 +1524,7 @@ func set_goal_where(fine: Vector2, forward: Vector2) -> void:
 
 
 func _refresh_goal_label() -> void:
-	var line := GoalsPanel.top_line(_goal_body, _goal_where == "")
+	var line := GoalsPanel.pinned_line(_goal_body, goals.pinned, _goal_where == "")
 	goal_label.text = line if _goal_where == "" or line == "" else "%s (%s)" % [line, _goal_where]
 
 
@@ -1649,7 +1654,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 	var n := texts.size()
 	var circle := true
 	for text in texts:
-		if f.get_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
+		if f.get_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > WHEEL_BUTTON.x - 24.0:
 			circle = false
 	if circle:
 		var radius := wheel_radius(n)
@@ -1665,7 +1670,7 @@ static func menu_layout(texts: Array, viewport: Vector2, font: Font = null, font
 		var heights: Array[float] = []
 		var total := gap * maxf(n - 1, 0)
 		for text in texts:
-			var lines := mini(2, ceili(f.get_multiline_string_size("%d   %s" % [n, String(text)], HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
+			var lines := mini(2, ceili(f.get_multiline_string_size(TranslationServer.translate("%d   %s" % [n, String(text)]), HORIZONTAL_ALIGNMENT_LEFT, width - 24.0, size).y / line_h))
 			var h := maxf(line_h * lines + 8.0, 28.0)
 			heights.append(h)
 			total += h

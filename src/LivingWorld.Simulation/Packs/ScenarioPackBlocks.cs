@@ -35,6 +35,7 @@ public static class ScenarioPackBlocks
         ("é o período que escolhe os pacotes; um pacote não liga outro (use requires)", PeriodPacks.Key),
         ("é encanamento do arquivo de cenário", "CatalogExtends objectsFormat BillUses ObjectUses Epoch"),
         ("são os nomes e as origens do catálogo do jogo; o poder do pacote já entra nele com Name e Source (#1368)", "PowerCatalog"),
+        ("é a regra do domínio do poder, a mesma em todo mundo (#1444)", "PowerMastery"),
         ("é limite de desempenho do motor", "MaxAliveNpcs MaxBytesPerNpcPerYear MaxActionSelectionSteps MaterializationIdleTicksBeforeEligible"));
 
     public static IEnumerable<IPackBlock> All =>

@@ -205,7 +205,7 @@ public static class PeriodDefinitionValidator
             behavior with { NeedsRules = rules.Over(nameof(WorldState.NeedsRules), behavior.NeedsRules) }, economy with { Rules = rules.Over(nameof(WorldState.EconomyRules), economy.Rules) },
             city with { Rules = rules.Over(nameof(WorldState.CityRules), city.Rules) }, dynamics,
             descriptorsResult.Value!, resourcesResult.Value!.Catalog, resourcesResult.Value!.Recipes,
-            extraordinaryResult.Value!, rules.Over(nameof(WorldState.PavingRules), pavingResult.Value!), rules.Over(nameof(WorldState.OntogenyRules), ontogenyResult.Value!),
+            PowerMasteryLoader.ForNewWorld(extraordinaryResult.Value!), rules.Over(nameof(WorldState.PavingRules), pavingResult.Value!), rules.Over(nameof(WorldState.OntogenyRules), ontogenyResult.Value!),
             rules.Over(nameof(WorldState.AppearanceRules), appearanceResult.Value), objectsResult.Value,
             rules.Over(nameof(WorldState.DiseaseRules), diseaseResult.Value!), rules.Over(nameof(WorldState.ClimateRules), climateResult.Value!), rules.Over(nameof(WorldState.TheftRules), theftResult.Value!),
             rules.Over(nameof(WorldState.CrimeRules), crimeResult.Value, offBy: "Crime"), presentationResult.Value,

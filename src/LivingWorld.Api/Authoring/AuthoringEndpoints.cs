@@ -3,11 +3,13 @@ using LivingWorld.Api.Admin;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.Repositories;
 using LivingWorld.Simulation.Authoring;
 using LivingWorld.Simulation.Extraordinary.Catalog;
+using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Hosting;
 
 namespace LivingWorld.Api.Authoring;
@@ -18,7 +20,7 @@ public sealed record PowerCommandRequest(string PowerId, string? Origin = null);
 /// <see cref="Has"/>: com <c>?npc=</c>, os poderes que essa pessoa já tem. <see cref="Types"/>: os grupos da lista, em ordem. <see cref="Skipped"/>: o que um
 /// pacote ou modelo trouxe e não deu para ler, com o motivo.</summary>
 public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOriginView> Origins, IReadOnlyList<PowerCatalogEntry> Powers, IReadOnlyList<string> Has,
-    IReadOnlyList<PowerType> Types, IReadOnlyList<string> Skipped);
+    IReadOnlyList<PowerType> Types, IReadOnlyList<string> Skipped, IReadOnlyList<PowerMasteryLevel> Mastery); // Mastery (#1444): os níveis de domínio, do mais baixo ao mais alto
 
 public sealed record PowerOriginView(string Id, string Name, string Description);
 
@@ -42,7 +44,7 @@ public static class AuthoringEndpoints
             lock (library.Gate)
                 return Results.Ok(new PowerCatalogResponse(catalog.MayGive(http, config),
                     [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current, skipped),
-                    npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : [], PowerCatalogData.Embedded.Types, skipped));
+                    npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : [], PowerCatalogData.Embedded.Types, skipped, PowerMastery.Shown(host.Current).Levels));
         }).Produces<PowerCatalogResponse>();
 
         // Sem origem é o comando antigo do operador, sobre um poder que o mundo já tem; com ela, o poder pode vir do catálogo e vira fato na vida da pessoa.

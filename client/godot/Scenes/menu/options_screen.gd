@@ -10,7 +10,7 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const GameSettings := preload("res://Scenes/menu/game_settings.gd")
 const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
-const TALK := "Conversas com IA"
+const TALK := "Conta Claude" ## o nome que a tela tem no título
 const SPACE_IMAGE := "lw_space_image" ## escrita por `cosmos_view.gd`
 const SCALE_NAMES: Array[String] = ["Pequena", "Normal", "Grande", "Maior", "Enorme"]
 const TAB_NAMES: Array[String] = ["Geral", "Gráficos", "Controles"]
@@ -28,7 +28,7 @@ const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
 var api ## #1458: o servidor, para a tela da conta; sem ele o item não aparece
-var talk_button: Button ## "Conversas com IA"
+var talk_button: Button ## a conta Claude
 var tab_buttons: Array[Button] = []
 var pages: Array[VBoxContainer] = []
 var current_tab := GENERAL
@@ -171,6 +171,7 @@ func _build_general(page: VBoxContainer) -> void:
 	_line(page, "Idioma", language_pick)
 	language_note = Kit.text(LANGUAGE_NOTE, page, 14, Kit.GOLD) # #225: por que está cinza, à vista (antes só numa dica de mouse)
 	language_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	preload("res://lang/pick.gd").wire(language_pick, language_note, settings) # #1373: liga a escolha
 
 
 func _build_graphics(page: VBoxContainer) -> void:

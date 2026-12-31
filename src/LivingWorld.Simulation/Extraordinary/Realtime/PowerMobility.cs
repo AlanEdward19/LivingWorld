@@ -91,7 +91,7 @@ public static partial class PowerMobility
         return Result<PowerLaunch>.Ok(new(new PowerAir(powerId, PowerAir.Flight, now, now + ClimbMs(Math.Abs(height - from), ascend.ClimbMps), Cm(from), Cm(height))
         {
             ClimbMps = ascend.ClimbMps,
-            EnergyPerSecond = ascend.EnergyPerSecond,
+            EnergyPerSecond = PowerMastery.InAir(world, npc.Id, powerId, ascend.EnergyPerSecond),
         }, null));
     }
 
