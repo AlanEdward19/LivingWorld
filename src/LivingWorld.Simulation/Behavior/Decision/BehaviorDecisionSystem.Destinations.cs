@@ -90,6 +90,8 @@ public sealed partial class BehaviorDecisionSystem
             ? visited // #204: a visita a outra cidade: ida, lugares de lá e volta
         : LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != npc.CurrentLocation
             ? meeting // #68: a ida ao encontro
+        : LivingWorld.Simulation.Crime.CivicDuty.Destination(world, npc) is { } duty && duty != npc.CurrentLocation
+            ? duty // #1020: a ronda da guarda e a hora da corte
         : RelocationDestinationOf(world, npc) is { } relocationDest
             ? relocationDest
             // AD-186: quem saiu atrás de companhia e a achou no caminho (ou perdeu o rumo) fica onde está, não segue à cama nem à banca
@@ -125,6 +127,7 @@ public sealed partial class BehaviorDecisionSystem
         if (LivingWorld.Simulation.Population.Presence.Encounters.ErrandDestination(world, npc) is { } meeting && meeting != here)
             return LivingWorld.Simulation.Cosmos.Landings.Target(world, npc) is { } fallen ? fallen : LivingWorld.Simulation.Population.Presence.Encounters.Bound(world, npc) is { } bound
                 ? bound.Person >= 0 ? Key("npc", bound.Person) : Key("household", bound.House) : CellKey("water", meeting);
+        if (LivingWorld.Simulation.Crime.CivicDuty.Destination(world, npc) is { } duty && duty != here) return CellKey("site", duty); // #1020
         if (RelocationDestinationOf(world, npc) is { } moving)
             return HomeOf(world, npc) is { } old && old.Location == moving ? Key("household", old.Id.Value) // #201: passa em casa para buscar a pequena
                 : world.FindHousehold(npc.Household!.Value)?.PendingRelocationCity is { } city ? "city:" + city.Value.ToString() : null;

@@ -833,4 +833,7 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#1022: alguém visitou quem está preso — payload: <c>visitanteId|presoId|porções de comida que deixou|casoId</c>.</summary>
+    PrisonVisited,
 }

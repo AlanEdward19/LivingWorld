@@ -115,7 +115,7 @@ public static class EventPeople
             or WorldEventKind.PowerAwakened or WorldEventKind.PowerWeakened or WorldEventKind.GaleInjury or WorldEventKind.HuntingAccident or WorldEventKind.ServiceEnded
             or WorldEventKind.BedTaken // #186
             or WorldEventKind.VisitorArrived or WorldEventKind.VisitorLeft // #204
-            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken // #165
+            or WorldEventKind.OfficeTaken or WorldEventKind.Arrested or WorldEventKind.Released or WorldEventKind.OutlawReturned or WorldEventKind.AsylumTaken or WorldEventKind.PrisonVisited // #165, #1022
             or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived // #691: a testemunha que conta ("x" = ninguém viu), ou quem vem à frente
             or WorldEventKind.AspirationFormed or WorldEventKind.AspirationEnded // #148
             or WorldEventKind.CustomCalled // #149

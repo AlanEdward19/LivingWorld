@@ -12,7 +12,7 @@
   "Width": 10,
   "Height": 10,
   "Seed": 101,
-  "Crime": { "Court": { "Penalties": { "Exists": ["trabalho", "acoite", "banimento", "forca"] } } },
+  "Crime": { "Court": { "Visits": {}, "Patrol": {}, "Penalties": { "Exists": ["trabalho", "acoite", "banimento", "forca"] } } },
   "Fire": { "Enabled": true },
   "RegionSize": 5,
   "TerrainIds": [

@@ -452,6 +452,7 @@ internal static class CourtSession
     {
         var court = world.Crime!.Court ??= new CourtLedger();
         CellNursling.GoHome(world, npc, now);
+        if (court.CustodyOf(npc.Id.Value) is { } was) PrisonVisits.EmptyBasket(world, was); // #1022
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Debts.RemoveAll(d => d.Npc == npc.Id.Value);
         if (court.OutlawOf(npc.Id.Value) is { } again) { again.SinceTick = now; return; }
@@ -473,6 +474,7 @@ internal static class CourtSession
         if (court.Custody.Count == 0 && court.Outlaws.Count == 0) return;
         var rng = ctx.OneShot($"court-day-{day}");
         foreach (var held in court.Custody.ToList()) Watch(world, ctx, court, held, courtDay, now, rng);
+        PrisonVisits.Daily(world, ctx, court, day); // #1022
 
         double back = rules.OutlawReturnPerYear * world.Calendar.HoursPerDay / world.Calendar.HoursPerYear;
         for (int i = 0; i < court.Outlaws.Count; i++)
@@ -493,7 +495,7 @@ internal static class CourtSession
     private static void Watch(WorldState world, TickContext ctx, CourtLedger court, Custody held, bool courtDay, long now, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { court.Custody.Remove(held); return; }
+        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { PrisonVisits.EmptyBasket(world, held); court.Custody.Remove(held); return; }
         if (held.Kind is CustodyKind.Awaiting or CustodyKind.Sentence) SupportHome(world, npc, now);
         CellNursling.GoHome(world, npc, now, onlyGrown: true);
         var outlaw = court.OutlawOf(held.Npc);
@@ -513,6 +515,7 @@ internal static class CourtSession
                 return;
             case CustodyKind.Asylum when now >= held.UntilTick || held.Unfed:
                 CellNursling.GoHome(world, npc, now);
+                PrisonVisits.EmptyBasket(world, held);
                 court.Custody.Remove(held);
                 if (world.Crime!.Cases.Find(c => c.Id == held.CaseId && !c.Closed) is not { } crime) return;
                 if (rng.NextDouble() < rules.AsylumSurrenderChance) CourtCustody.Arrest(world, ctx, npc, crime.Id, Justice.KindName(crime.Kind), "entregou-se");

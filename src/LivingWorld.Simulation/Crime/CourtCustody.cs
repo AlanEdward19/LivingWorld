@@ -52,7 +52,9 @@ internal static class CourtCustody
     internal static ResourceType? Feed(WorldState world, Npc npc, Custody held, ResourceType resource, long now)
     {
         bool Take(HouseholdId? id) => id is { } h && world.FindHousehold(h) is { } home && home.Withdraw(resource, 1).IsSuccess;
-        bool fed = Take(npc.Household);
+        bool fed = held.Basket > 0 && resource.Id == world.EconomyRules.FoodResourceId; // #1022: primeiro o que as visitas deixaram
+        if (fed) held.Basket--;
+        else fed = Take(npc.Household);
         if (!fed)
             foreach (var kin in Violence.KinOf(world, npc))
                 if (kin.City == npc.City && Take(kin.Household)) { fed = true; break; }
@@ -92,6 +94,7 @@ internal static class CourtCustody
     public static void Put(WorldState world, Npc npc, CustodyKind kind, long caseId, CellCoord cell, long? until, long now)
     {
         var court = world.Crime!.Court ??= new CourtLedger();
+        var before = court.CustodyOf(npc.Id.Value); // #1022: a cesta e a última visita seguem com ele (da espera à pena)
         court.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
         court.Custody.Add(new Custody
         {
@@ -103,6 +106,8 @@ internal static class CourtCustody
             UntilTick = until,
             X = cell.X,
             Y = cell.Y,
+            Basket = before?.Basket ?? 0,
+            LastVisitTick = before?.LastVisitTick,
         });
         Players.LiftedPeople.Freed(world, npc); // #1361: quem é preso sai dos braços de quem o levava
         Seizure.Take(world, npc, cell, now); // #296, #1264: a ida e o turno acabam ali
@@ -123,6 +128,7 @@ internal static class CourtCustody
     {
         if (world.FindNpc(new NpcId(held.Npc)) is { } leaving) CellNursling.GoHome(world, leaving, ctx.CurrentTick, freed: true);
         world.Crime!.Court!.Custody.Remove(held);
+        PrisonVisits.EmptyBasket(world, held); // #1022
         if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) return;
         LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, npc, ctx.CurrentTick);
         npc.SetCurrentAction(ActionType.Idle, ctx.CurrentTick);
