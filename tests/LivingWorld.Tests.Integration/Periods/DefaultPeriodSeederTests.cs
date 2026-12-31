@@ -696,6 +696,38 @@ public class DefaultPeriodSeederTests
         Assert.True(JsonNode.DeepEquals(old, upgraded), "o resto do payload gravado tem de ficar intacto");
     }
 
+    /// <summary>#666: o preset gravado com os locais de trabalho do código em pontos exatos ganha os "perto de" numa versão nova; o que alguém editou fica.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SeedIfEmpty_moves_the_stored_workplaces_off_the_street_unless_someone_edited_them(bool edited)
+    {
+        var (fresh, _) = EmptyRepository();
+        DefaultPeriodSeeder.SeedIfEmpty(fresh);
+        var old = JsonNode.Parse(fresh.FindLatestVersion(FirstPresetId())!.PayloadJson)!.AsObject(); // os pontos são os do próprio período
+        var (repository, _) = EmptyRepository();
+        foreach (var place in old["Workplaces"]!.AsArray()) Assert.True(place!.AsObject().Remove("Near"));
+        if (edited) old["Workplaces"]![0]!["Treasury"] = 123;
+        string periodId = FirstPresetId();
+        repository.Save(new LivingWorld.Infrastructure.Records.PeriodTemplateRecord
+        {
+            PeriodId = periodId,
+            Version = 1,
+            PayloadJson = old.ToJsonString(),
+            CreatedAtUtc = DateTime.UnixEpoch,
+            Source = FirstPresetSource(),
+        });
+
+        DefaultPeriodSeeder.SeedIfEmpty(repository);
+        DefaultPeriodSeeder.SeedIfEmpty(repository); // idempotente
+
+        var latest = repository.FindLatestVersion(periodId)!;
+        Assert.Equal(edited ? 1 : 2, latest.Version);
+        var now = JsonNode.Parse(latest.PayloadJson)!.AsObject();
+        foreach (var place in now["Workplaces"]!.AsArray()) Assert.Equal(!edited, place!.AsObject().Remove("Near"));
+        Assert.True(JsonNode.DeepEquals(old, now), "o resto do payload gravado tem de ficar intacto");
+    }
+
     /// <summary>#534: o preset gravado antes da forma feminina do ofício ganha "Lavradora"/"Artesã" numa versão nova; o resto do payload fica intacto
     /// e a segunda partida não cria outra versão.</summary>
     [Fact]

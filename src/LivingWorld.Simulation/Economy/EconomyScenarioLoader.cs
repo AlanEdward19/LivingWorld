@@ -38,6 +38,10 @@ public sealed record InitialWorkplace(
     /// <summary>#349: o lugar não tem prédio no mapa (a feira na rua, a loja fora do recorte do bairro); X e Y são o ponto do mapa por onde se vai a ele.</summary>
     public bool NoBuilding { get; init; }
 
+    /// <summary>#666: X e Y dizem perto de onde, sem saber por onde passam as ruas: o prédio que cairia sobre a rua (ou não coubesse) vai para o lote de rua
+    /// mais perto do ponto. Falso = a célula pedida, mesmo sobre a rua do traçado.</summary>
+    public bool Near { get; init; }
+
     /// <summary>#46: o prédio que o autor desenhou, na célula pedida (ali ou recusado); nulo = o do tipo. Com ele, <see cref="MaxVacancies"/> 0 (o campo ausente)
     /// quer dizer "os postos de trabalho da planta".</summary>
     public LivingWorld.Domain.Cities.Buildings.DrawnPlan? Plan { get; init; }
@@ -350,9 +354,15 @@ public static class EconomyScenarioLoader
         if (noBuilding && plan.Value is not null)
             return Result<InitialWorkplace>.Fail("Workplaces[].NoBuilding: um lugar com planta desenhada tem prédio");
 
+        bool near = false;
+        if (wp["Near"] is not null && !TryGetBool(wp, "Near", out near))
+            return Result<InitialWorkplace>.Fail("Workplaces[].Near: verdadeiro ou falso");
+        if (near && (noBuilding || plan.Value is not null))
+            return Result<InitialWorkplace>.Fail("Workplaces[].Near: um lugar sem prédio ou com planta desenhada fica na célula pedida");
+
         return Result<InitialWorkplace>.Ok(new InitialWorkplace(
             new LocationType(locationTypeId), new CellCoord(x, y), maxVacancies, stock, new Money(treasury), prices)
-        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Plan = plan.Value });
+        { Owner = owner, Orientation = orientation, NoBuilding = noBuilding, Near = near, Plan = plan.Value });
     }
 
     private static Result<IReadOnlyList<InitialWorkplace>> ParseWorkplaces(JsonObject root)

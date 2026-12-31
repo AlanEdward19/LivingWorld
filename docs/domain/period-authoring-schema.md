@@ -58,7 +58,7 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 | `Recipes` | objeto `{ "locationTypeId": { Inputs, Outputs, MaxWorkersPerCycle, RequiresCellResource? } }` | sim |
 | `MarketLocationTypeIds` | int[] | sim |
 | `LocationTypeByProfession` | objeto `{ "professionId": locationTypeId }` | sim |
-| `Workplaces[]` | array de `{ LocationTypeId, X, Y, Orientation?, MaxVacancies, Treasury, Stock, Prices }` (`Orientation` 0/90/180/270: para onde a porta olha, #258; `NoBuilding: true` com `MaxVacancies` 0: lugar sem prédio, [#349](meals-out.md)) | sim |
+| `Workplaces[]` | array de `{ LocationTypeId, X, Y, Orientation?, MaxVacancies, Treasury, Stock, Prices }` (`Orientation` 0/90/180/270: para onde a porta olha, #258; `NoBuilding: true` com `MaxVacancies` 0: lugar sem prédio, [#349](meals-out.md); `Near: true`: X e Y dizem perto de onde, e o prédio que cairia sobre a rua vai para o lote de rua mais perto, #666) | sim |
 
 `EconomyEnabled: false` ainda exige todos os campos acima presentes (objetos/arrays vazios
 quando não há dado) — o bloco inteiro é obrigatório, só o comportamento em runtime muda.

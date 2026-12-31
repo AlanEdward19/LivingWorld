@@ -71,6 +71,8 @@ public static class WorkplacePlacer
         // #659 (AD-421): o largo não recebe prédio, nem o autorado (a forja do miolo do menu cobria a praça): aí o lote de rua de sempre
         var streets = CityStreets.Of(world, city);
         if (fits && streets.Count > 0 && authoredFootprint.Exists(c => streets.IndexOf(c) is int i and >= 0 && streets.InSquare(i))) fits = false;
+        // #666: "perto daqui" não vale para cima da rua: quem escreveu o ponto não sabia por onde ela passa neste mapa
+        if (fits && workplace.Near && authoredFootprint.Exists(c => streets.IndexOf(c) >= 0)) fits = false;
         if (fits && CityOccupancy.IsFree(world, city, bounds, authoredFootprint, candidateId))
         {
             position = workplace.Location;
@@ -79,6 +81,8 @@ public static class WorkplacePlacer
         else
         {
             var candidate = new Building(candidateId, city.Id, buildingTypeId, completedAtTick: 0, shape: shape);
+            if (workplace.Near && NearestLot(world, city, bounds, candidate, workplace.Location) is { } close)
+                return Result<Workplace>.Ok(Open(close.Position, close.Orientation));
             // AD-173: porta para a rua; #214: sem chão seco para a planta que se quer, a menor do mesmo uso antes de cobrir rua ou água
             if (BuildingPlacementResolver.ResolveSized(candidate, city, world, bounds, chooseOrientation: true) is not { } found)
                 return Result<Workplace>.Fail("Workplaces: nenhuma célula livre para posicionar o edifício autorado");
@@ -87,15 +91,36 @@ public static class WorkplacePlacer
             orientation = found.Lot.Orientation;
         }
 
-        var building = new Building(
-            world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId, completedAtTick: 0, position, orientation, shape: shape);
-        world.AddBuilding(building);
-        var placed = new Workplace(
-            world.NextWorkplaceIdAndAdvance(), workplace.LocationType, position, workplace.MaxVacancies,
-            employees: [], workplace.Stock, workplace.Treasury, workplace.Prices, city.Id, building: building.Id, owner: workplace.Owner);
-        world.AddWorkplace(placed);
-        return Result<Workplace>.Ok(placed);
+        return Result<Workplace>.Ok(Open(position, orientation));
+
+        Workplace Open(CellCoord at, int turned)
+        {
+            var building = new Building(
+                world.NextBuildingIdAndAdvance(), city.Id, buildingTypeId, completedAtTick: 0, at, turned, shape: shape);
+            world.AddBuilding(building);
+            var placed = new Workplace(
+                world.NextWorkplaceIdAndAdvance(), workplace.LocationType, at, workplace.MaxVacancies,
+                employees: [], workplace.Stock, workplace.Treasury, workplace.Prices, city.Id, building: building.Id, owner: workplace.Owner);
+            world.AddWorkplace(placed);
+            return placed;
+        }
     }
+
+    /// <summary>#666: o lote de rua mais perto do ponto pedido, com a planta que se quer; nulo se não há (aí vale o de sempre).</summary>
+    private static (CellCoord Position, int Orientation)? NearestLot(WorldState world, City city, LivingWorld.Domain.Cities.Spatial.CityBounds bounds, Building candidate, CellCoord wanted)
+    {
+        (CellCoord Position, int Orientation)? best = null;
+        int apart = int.MaxValue;
+        foreach (var lot in CityOccupancy.CandidateLots(world, city, bounds, candidate.Id, candidate.BuildingTypeId, 0, Cities.Layout.LotProfile.Workshop, 0,
+                     LotsNear, [wanted], candidate.Shape))
+        {
+            int away = Math.Max(Math.Abs(lot.Origin.X - wanted.X), Math.Abs(lot.Origin.Y - wanted.Y));
+            if (away < apart) (best, apart) = ((lot.Origin, lot.Orientation), away); // empate: o primeiro, na ordem da rua
+        }
+        return best;
+    }
+
+    private const int LotsNear = 8;
 
     /// <summary>#46: ergue o prédio desenhado na célula e no giro pedidos, ou o recusa com o motivo; nulo sem planta. O cenário ergue os desenhados antes de
     /// colocar os outros locais: quem não tem planta pode ir para um lote vizinho, e não pode tomar o lugar do desenho.</summary>

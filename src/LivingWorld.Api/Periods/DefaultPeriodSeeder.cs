@@ -226,6 +226,9 @@ public static class DefaultPeriodSeeder
             if (coldHouses) LivingWorld.Simulation.Behavior.Needs.DefaultNeeds.FeelTheCold(stored);
             bool noAspirations = !stored.ContainsKey(LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.Block);
             LivingWorld.Simulation.Cognition.Aspirations.DefaultAspirations.AddTo(stored);
+            // #666: o preset gravado com os locais de trabalho do código em pontos exatos (a lavoura em cima da rua) ganha os de hoje (versão nova)
+            bool onTheStreet = OnlyWithout(stored["Workplaces"], WorkplacesOf(preset), "Near");
+            if (onTheStreet) stored["Workplaces"] = WorkplacesOf(preset);
             bool incomplete = !stored.ContainsKey("Presentation") || !stored.ContainsKey("Climate") || oldClimate || !stored.ContainsKey("Descriptors") || !stored.ContainsKey("StartHour");
             incomplete |= bodyOnly || noAspirations || ordinary;
             if (!stored.ContainsKey("StartHour")) stored["StartHour"] = StartOfDay; // #225: o preset gravado antes começava à meia-noite (versão nova)
@@ -249,9 +252,16 @@ public static class DefaultPeriodSeeder
             var completed = WithUniverse(stored, preset);
             bool skyless = !JsonNode.DeepEquals(completed, stored) && Unedited(completed, preset);
             if (skyless) stored = completed;
-            if (!coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
+            if (!onTheStreet && !coldHouses && !tame && !fireless && !allKnowing && !riteless && !skyless && !blindToLight && !indoors && !maleTrades && !oldScale && !oldRoutine && !unnamedPlaces && !sharedHouses && !quietForge && !oneBed && !softFloor && !incomplete) continue;
             Save(repository, preset, latest.Version + 1, stored.ToJsonString());
         }
+    }
+
+    /// <summary>O gravado é o do código de hoje sem o campo novo: ninguém o editou.</summary>
+    private static bool OnlyWithout(JsonNode? stored, JsonArray code, string field)
+    {
+        foreach (var item in code) item!.AsObject().Remove(field);
+        return JsonNode.DeepEquals(stored, JsonNode.Parse(code.ToJsonString()));
     }
 
     private const string FamilyBedsKey = "FamilyBeds";
@@ -556,6 +566,7 @@ public static class DefaultPeriodSeeder
                 ["LocationTypeId"] = 1,
                 ["X"] = c + dx * r,
                 ["Y"] = c + dy * r,
+                ["Near"] = true, // #666: o ponto não sabe por onde passam as ruas deste mapa
                 ["MaxVacancies"] = 160 * sets / farms,
                 ["Treasury"] = 500_000 * sets / farms, // o mesmo caixa de antes, dividido entre as lavouras
                 ["Stock"] = new JsonObject(),
@@ -569,6 +580,7 @@ public static class DefaultPeriodSeeder
                 ["LocationTypeId"] = 2,
                 ["X"] = c,
                 ["Y"] = c,
+                ["Near"] = true, // #666: o ponto não sabe por onde passam as ruas deste mapa
                 ["MaxVacancies"] = 40,
                 ["Treasury"] = 500_000,
                 ["Stock"] = new JsonObject(),
