@@ -3,8 +3,10 @@ extends "res://tests/test_base.gd"
 ## corre em volta dele, a chegada sem saber que dia é e o diário, que não leva a lugar nenhum.
 
 const App := preload("res://Scenes/app.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
 const Base := preload("res://tests/test_multiverse_695.gd")
 const Words := preload("res://Scenes/multiverse/multiverse_text.gd")
+const Data := preload("res://Scenes/multiverse/multiverse_data.gd")
 const MeansScreen := preload("res://Scenes/multiverse/means_screen.gd")
 const CrossingStage := preload("res://Scenes/multiverse/crossing_stage.gd")
 const PlayerHud := preload("res://Scenes/player_hud.gd")
@@ -149,6 +151,38 @@ func test_the_ruler_shows_only_what_the_means_reaches_and_what_he_knows() -> voi
 	screen.next()
 	eq(screen.heading.text, "Voltar ao presente")
 	app.queue_free()
+
+
+## #1463: a prévia de uma linha não tem instante (`atMs` nulo), como o motor a manda: a forma gravada a recusava, e ninguém voltava para casa.
+func test_the_way_home_is_open_and_says_who_died_where() -> void:
+	var transport = _transport()
+	var answer := {"universeId": "mae", "atMs": null, "population": 0, "populationNow": 0, "goneCount": 0, "gone": [], "notBornCount": 0, "notBorn": [], "homeId": "mae",
+		"passage": Base.RISK.merged({"steps": STEPS}, true), "full": null, "diedIn": "Vila, 1ª mudança"}
+	var by_day: Dictionary = transport.routes["GET /multiverse/preview"]
+	transport.on("GET /multiverse/preview", func(path): return {"status": 200, "body": answer} if "universeId=" in path else by_day)
+	var strict := ApiClient.new(transport)
+	var response: Dictionary = await strict._fetch("/multiverse/preview?universeId=mae", "multiverse-preview")
+	eq(response.errors, [], "a volta cumpre a forma combinada")
+	var diff: Dictionary = await strict._fetch("/multiverse/diff", "multiverse-diff")
+	check(not diff.ok, "a forma continua valendo: resposta sem os campos é recusada")
+	var app = await _play(transport)
+	check(await app.multiverse.open_means({"id": "salto", "name": "Salto", "jump": true, "cross": false}), "abre com um poder que só volta no tempo")
+	app.multiverse.data.api = strict # como no jogo: a resposta fora da forma é recusada
+	var screen = app.multiverse.screen
+	check(await wait_until(func(): return not screen.places.is_empty()), "a casa está entre as escolhas")
+	screen._pick_place(screen.places[0])
+	check(await wait_until(func(): return not screen.preview.is_empty()), "a prévia da volta chega")
+	check(not screen.go_button.disabled, "dá para ir")
+	var said := Kit.all_text(screen.instant_box)
+	check("morreu em Vila, 1ª mudança" in said and "voltar para casa" in said, said)
+	app.queue_free()
+
+
+func test_no_refusal_shows_an_error_number() -> void:
+	for status in [0, 200, 401, 403, 404, 409, 500, 503]:
+		var said := Data.refusal({"status": status, "body": null})
+		check(RegEx.create_from_string("\\d").search(said) == null and said.length() > 30, "%d: %s" % [status, said])
+	eq(Data.refusal({"status": 409, "body": {"error": "toMs: longe demais"}}), "Longe demais.", "a frase do servidor continua valendo")
 
 
 # --- concentrar-se e desistir -----------------------------------------------------------

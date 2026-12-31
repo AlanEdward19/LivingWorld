@@ -75,7 +75,8 @@ func _ready() -> void:
 	next_button.add_theme_color_override("font_color", Kit.GOLD)
 	go_button = Kit.button("Ir (%s)" % ("A" if PlayPrefs.on_pad else "Enter"), buttons, go)
 	go_button.add_theme_color_override("font_color", Kit.GOLD)
-	places = places.filter(func(line): return not bool(line.isCurrent)) if bool(means.cross) else []
+	# #1463: o meio que só volta no tempo também leva para casa, e só para lá: quem diz se pode é o motor
+	places = places.filter(func(line): return not bool(line.isCurrent) and (bool(means.cross) or bool(line.isHome)))
 	places.sort_custom(func(a, b): return bool(a.isHome) and not bool(b.isHome))
 	for line in places:
 		var way := Kit.button("Voltar ao presente" if bool(line.isHome) else "Ir para %s" % String(line.name), place_box, _pick_place.bind(line))
@@ -301,6 +302,8 @@ func _fill_instant() -> void:
 		Kit.title("O presente, de onde você saiu" if bool(place.isHome) else String(place.name), 24, instant_box)
 		for memory in (place.memories as Array).slice(0, 2):
 			Kit.title("Há %s: %s" % [Words.span(int(memory.agoMs), calendar), String(memory.text)], 16, instant_box, Kit.SOFT)
+	if preview.get("diedIn") != null:
+		Kit.title(Words.other_self(traveler, String(preview.diedIn)), 16, instant_box, Kit.GOLD)
 	var passage: Variant = preview.get("passage")
 	if passage is Dictionary:
 		if can_pay(passage) and preview.get("full") == null:
@@ -327,8 +330,8 @@ func _fill_risk(passage: Variant) -> void:
 	Kit.text("Você vai com o corpo de hoje: a mesma idade, as lembranças e o que leva nas mãos.", what_box)
 	if place.is_empty():
 		Kit.text("O presente fica guardado como está. O que você mudar lá não muda o que já aconteceu aqui.", what_box)
-		Kit.text("Para voltar ao presente, use %s outra vez." % String(means.name) if bool(means.cross) and not (passage is Dictionary and bool(passage.get("consumed", false)))
-			else "Atenção: este meio não traz você de volta ao presente.", what_box, 16, Kit.SOFT if bool(means.cross) and not (passage is Dictionary and bool(passage.get("consumed", false))) else Kit.GOLD)
+		Kit.text("Para voltar ao presente, use %s outra vez." % String(means.name) if not (passage is Dictionary and bool(passage.get("consumed", false)))
+			else "Atenção: este meio não traz você de volta ao presente.", what_box, 16, Kit.SOFT if not (passage is Dictionary and bool(passage.get("consumed", false))) else Kit.GOLD)
 	elif bool(place.isHome):
 		Kit.text("O mundo de lá viveu o tempo em que você esteve fora.", what_box)
 	Kit.text("O risco e o preço", passage_box, 19, Color.WHITE)
