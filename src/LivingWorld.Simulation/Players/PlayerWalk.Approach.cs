@@ -39,10 +39,14 @@ public static partial class PlayerWalk
             {
                 (wx, wy, toward) = (toX, toY, goal);
             }
+            else if (Route(world, npc, floor, cell, goal, At) is not { } route) return new Approached(pose with { X = x, Y = y }, false, true);
+            else if (route.Count == 0) // #1361: há um carro parado no ponto, e daqui não se chega mais perto
+            {
+                (wx, wy, toward) = (cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500, cell);
+                if (x == wx && y == wy) return new Approached(pose with { X = x, Y = y, HeadingX = 0, HeadingY = 0 }, true, false);
+            }
             else
             {
-                var route = Route(world, npc, floor, cell, goal, At);
-                if (route is null) return new Approached(pose with { X = x, Y = y }, false, true);
                 toward = route[0];
                 // o ponto onde a rota cruza para a próxima célula: o meio da aresta (passo reto) ou o canto (diagonal). Dentro da célula atual a reta até ele nunca
                 // sai dela; para entrar na vizinha de menor coordenada o ponto fica um milésimo para dentro dela
@@ -77,19 +81,47 @@ public static partial class PlayerWalk
     private const int MaxSearchCells = 12_000;
 
     /// <summary>Busca em largura de <paramref name="from"/> a <paramref name="to"/> pela regra do chão; devolve as células depois de <paramref name="from"/> até
-    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um se parte dele, se vai a ele ou se não há outro caminho. #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.</summary>
+    /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um se parte dele, se vai a ele ou se não há outro caminho. #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.
+    /// #1361: com um carro parado em cima de <paramref name="to"/>, vai à célula livre mais perto dele; vazia = já está nela.</summary>
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
-        Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around : Route(world, npc, floor, from, to, at, null);
+        Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around
+        : RouteBy(world, npc, floor, from, to, at, floor == 0 ? Objects.ParkedCars.Of(world, npc, many: true) : default);
+
+    private static List<CellCoord>? RouteBy(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, Objects.ParkedCars cars) =>
+        Route(world, npc, floor, from, to, at, null, cars: cars, beside: from != to && cars.At(to) ? Beside(world, from, to, at, cars) : null);
+
+    /// <summary>#1361: as células livres em volta do carro parado em cima de <paramref name="to"/>, com a distância (ao quadrado) até ela; nulo se quem anda está dentro do mesmo carro.</summary>
+    private static Dictionary<CellCoord, int>? Beside(WorldState world, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, Objects.ParkedCars cars)
+    {
+        var beside = new Dictionary<CellCoord, int>();
+        var seen = new HashSet<CellCoord> { to };
+        var queue = new Queue<CellCoord>([to]);
+        while (queue.Count > 0)
+        {
+            var cell = queue.Dequeue();
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    var next = new CellCoord(cell.X + dx, cell.Y + dy);
+                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, 0, null, cell, next, at) is not null) continue;
+                    if (!cars.At(next)) { beside[next] = (next.X - to.X) * (next.X - to.X) + (next.Y - to.Y) * (next.Y - to.Y); continue; }
+                    if (next == from) return null;
+                    seen.Add(next);
+                    queue.Enqueue(next);
+                }
+        }
+        return beside;
+    }
 
     /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>. Com <paramref name="maxSteps"/>, só as rotas de até tantos passos: a célula que não chega a <paramref name="to"/> dentro deles nem entra na fila.
     /// A rota achada é a mesma da busca inteira: quem descobre uma célula que fica também fica, então a ordem da fila não muda. <paramref name="hops"/> diz se o corpo pula cerca; nulo = pergunta a ele (<see cref="Escape.Hops"/>).</summary>
-    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null)
+    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null, Objects.ParkedCars cars = default, IReadOnlyDictionary<CellCoord, int>? beside = null)
     {
         bool met = false, over = hops ?? floor == 0 && Escape.Hops(world, npc);
-        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, ref met) : null);
+        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, beside, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, beside, ref met) : null);
     }
 
-    private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, ref bool met)
+    private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, IReadOnlyDictionary<CellCoord, int>? beside, ref bool met)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
         var own = npc.Interior?.Building;
@@ -100,6 +132,10 @@ public static partial class PlayerWalk
         previous[from] = from;
         queue.Enqueue(from);
         bool found = from == to;
+        int nearest = int.MaxValue, best = beside is { Count: > 0 } ? beside.Values.Min() : -1; // #1361: a mais perto do alvo entre as que se alcançam; a primeira achada, de rota mais curta
+        var end = to;
+        if (beside?.TryGetValue(from, out nearest) == true) (end, found) = (from, nearest == best);
+        else nearest = int.MaxValue;
         int steps = 0, level = 1; // os passos até as vizinhas da célula da vez, e quantas células deste passo ainda estão na fila
         while (!found && queue.Count > 0 && previous.Count < MaxSearchCells)
         {
@@ -110,7 +146,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null) continue;
+                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
                     if (skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
@@ -118,15 +154,21 @@ public static partial class PlayerWalk
                     }
                     previous[next] = cell;
                     queue.Enqueue(next);
+                    if (beside is not null)
+                    {
+                        if (!beside.TryGetValue(next, out int far) || far >= nearest) continue;
+                        (end, nearest, found) = (next, far, far == best);
+                        continue;
+                    }
                     found = next == to; // quem chega primeiro a uma célula fica com ela: o caminho já é este
                 }
         }
 
         List<CellCoord>? path = null;
-        if (found)
+        if (found || nearest != int.MaxValue)
         {
             path = [];
-            for (var c = to; c != from; c = previous[c]) path.Add(c);
+            for (var c = end; c != from; c = previous[c]) path.Add(c);
             path.Reverse();
         }
 
@@ -146,6 +188,9 @@ public static partial class PlayerWalk
         if (Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) * cellM > maxM) return false;
         var own = npc.Interior?.Building;
         bool hops = floor == 0 && Escape.Hops(world, npc);
+        var cars = floor == 0 ? Objects.ParkedCars.Of(world, npc, many: true) : default;
+        var beside = cars.At(to) ? Beside(world, from, to, at, cars) : null; // #1361: ao lado do carro em que o outro está já vale
+        if (beside?.ContainsKey(from) == true) return true;
         var seen = new HashSet<CellCoord> { from };
         var queue = new Queue<(CellCoord Cell, int Steps)>();
         queue.Enqueue((from, 0));
@@ -158,8 +203,8 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null) continue;
-                    if (next == to) return true;
+                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
+                    if (next == to || beside?.ContainsKey(next) == true) return true;
                     seen.Add(next);
                     queue.Enqueue((next, steps));
                 }

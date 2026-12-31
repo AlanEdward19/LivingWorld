@@ -19,6 +19,14 @@ varying float near;
 
 float hash(float n) { return fract(sin(n * 53.177) * 43758.5453); }
 
+float grain(vec2 at) { // ruído de valor, para rasgar a espuma
+	vec2 cell = floor(at);
+	vec2 k = fract(at);
+	k = k * k * (3.0 - 2.0 * k);
+	vec4 h = fract(sin(vec4(0.0, 1.0, 57.0, 58.0) + dot(cell, vec2(1.0, 57.0))) * 4375.85);
+	return mix(mix(h.x, h.y, k.x), mix(h.z, h.w, k.x), k.y);
+}
+
 void vertex() {
 	int slot = int(INSTANCE_CUSTOM.x + 0.5);
 	kind = INSTANCE_CUSTOM.y;
@@ -47,8 +55,9 @@ void vertex() {
 		} else { // a gota sai para o lado e cai
 			at += across * out_way * open * (0.3 + 0.7 * hash(s + 3.0)) + way * open * 0.8 * hash(s + 4.0);
 			at.y += (0.7 + 2.2 * hash(s + 2.0)) * (0.5 + w.z) * 2.0 * (f + 0.06) * (1.0 - f);
-			size = 0.02 + 0.07 * hash(s + 5.0) * open;
-			left = 0.85 * step(0.0, t) * (1.0 - f * f);
+			size = 0.008 + 0.026 * hash(s + 5.0) * hash(s + 6.0) * open; // gota é miúda: maior, virava bola de neve
+			corner *= vec2(0.7, 1.0 + 2.2 * abs(1.0 - 2.0 * f)); // e se estica enquanto sobe e enquanto cai
+			left = 0.7 * step(0.0, t) * (1.0 - f * f);
 		}
 	} else if (kind == 0.0) { // poeira: incha, sobe devagar e abre para os lados
 		float life = 1.0 + 0.5 * hash(s + 1.0);
@@ -88,7 +97,13 @@ void fragment() {
 	float r = length(q);
 	if (wet > 0.5) {
 		ALBEDO = foam.rgb * day;
-		ALPHA = left * smoothstep(1.0, 0.35, r) * (kind == 0.0 ? 1.0 : clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz)); // a deitada fica abaixo dos pés: não tapa o corpo
+		float torn = 1.0;
+		if (kind == 0.0) { // renda de bolhas que se abre e rareia: um disco liso parecia uma bola branca
+			vec2 at = q * 3.0 + tone * 61.0;
+			float lace = abs(grain(at) - 0.5) * 2.0 + 0.45 * grain(at * 3.7);
+			torn = smoothstep(0.85, 0.15, lace) * 0.9;
+		}
+		ALPHA = left * torn * smoothstep(1.0, kind == 0.0 ? 0.1 : 0.35, r) * (kind == 0.0 ? 1.0 : clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz)); // a deitada fica abaixo dos pés: não tapa o corpo
 	} else if (kind == 0.0) {
 		ALBEDO = mix(dust.rgb * day, lit.rgb, 0.12 * near);
 		ALPHA = left * smoothstep(1.0, 0.1, r) * clear_of(VERTEX, (VIEW_MATRIX * vec4(keep.xyz, 1.0)).xyz);

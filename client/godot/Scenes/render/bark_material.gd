@@ -3,11 +3,13 @@ extends RefCounted
 ## musgo no pé e do lado da sombra, molhado e neve do motor (a neve só pega no que olha para cima e num risco do lado do vento).
 
 const Shared := preload("res://Scenes/render/shared_make.gd")
+const Veil := preload("res://Scenes/render/arm_veil.gd")
 const Detail := preload("res://Scenes/render/material_detail.gd")
 
 const SHADER := """
 shader_type spatial;
 DETAIL_CHUNK
+VEIL_CHUNK
 uniform vec4 near_at = vec4(0.0); // x, z, alcance: dentro dele o tronco de longe se recolhe (entra o de `near_trees.gd`)
 varying vec3 wpos;
 varying float foot;
@@ -22,6 +24,7 @@ void vertex() {
 	clouded = cloud_at(root);
 }
 void fragment() {
+VEIL_CUT
 	vec3 col = paint * mix(0.5, 1.0, smoothstep(-0.05, 0.6, foot));
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float rough = 0.95;
@@ -51,7 +54,7 @@ static func make() -> ShaderMaterial:
 	var out := ShaderMaterial.new()
 	out.shader = Shared.once("bark", func() -> Shader:
 		var made := Shader.new()
-		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("BARK_LAYER", "%d.0" % Detail.BARK)
+		made.code = SHADER.replace("DETAIL_CHUNK", Detail.chunk()).replace("VEIL_CHUNK", Veil.CHUNK).replace("VEIL_CUT", Veil.CUT).replace("BARK_LAYER", "%d.0" % Detail.BARK)
 		return made)
 	Detail.use(out)
 	return out

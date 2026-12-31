@@ -292,6 +292,7 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
         {
@@ -716,7 +717,7 @@ public class ApiContractTests
             $"contrato {file} mudou — se foi de propósito, regrave com LW_RECORD_CONTRACT=1 e avise o cliente");
     }
 
-    private static string FindRepoRoot()
+    internal static string FindRepoRoot()
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null && !File.Exists(Path.Combine(dir, "LivingWorld.sln")))

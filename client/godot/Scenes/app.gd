@@ -696,6 +696,7 @@ static func weather_min_width(label: Label, weather: Dictionary) -> float:
 
 
 func _exit_tree() -> void:
+	_drop_fallen()
 	SpeedFeel.detach(self) # #1361: a escala do mundo e o som abafado de quem corria não vão para o próximo mundo
 	NpcActor.frozen = false # o estado pausado é do servidor, não deve vazar para o próximo mundo
 	if cosmos != null:
@@ -733,6 +734,7 @@ func refresh_trees() -> void:
 
 func _process(delta: float) -> void:
 	_step_glide(delta)
+	_step_fallen(delta)
 	if speed_feel != null:
 		speed_feel.step(delta)
 	elif SpeedFeel.wanted(self):
@@ -1800,9 +1802,55 @@ func player_released() -> void:
 		node.set_first_person(false)
 		if node.has_meta("orphan"):
 			world_view.npcs.on_removed(player_hud.npc_id) # #249: o corpo que sobrou de outro escopo some ao soltar a posse
+	set_player_mode(false)
+	if player_hud.fell and rig.mode != rig.ISO: # #1361: morreu na batida: a câmera fica com o corpo um pouco, em vez de saltar para o mapa no mesmo quadro
+		rig.set_cursor_captured(false)
+		if _fallen == null: # o boneco sai da cena logo depois (quem morreu passa a ser desenhado como corpo): a câmera se prende ao lugar
+			_fallen = Node3D.new()
+			_fallen.name = "FallenAnchor"
+			add_child(_fallen)
+		_fallen.position = node.position if node != null else rig.target # morrer de novo nesses segundos recomeça o lugar e o tempo
+		_fallen.scale = node.scale if node != null else Vector3.ONE
+		_fallen_left = FELL_S
+		unfollow()
+		rig.follow(_fallen)
+		return
+	_leave_body()
+
+
+const FELL_S := 4.0 ## #1361: quanto a câmera fica com quem o jogador acaba de perder
+
+
+var _fallen: Node3D = null ## onde caiu quem o jogador perdeu; nulo fora desses segundos
+var _fallen_left := 0.0
+
+
+## Os segundos com quem caiu. Quem passa a seguir outra pessoa, ou entra noutro corpo, já saiu dali: nada mais mexe na câmera dele.
+func _step_fallen(delta: float) -> void:
+	if _fallen == null:
+		return
+	if rig.following != _fallen:
+		_drop_fallen()
+		if not player_hud.is_active and _glide_t < 0.0:
+			rig.set_mode(rig.ISO) # o mapa, sem soltar quem ele escolheu seguir
+		return
+	_fallen_left -= delta
+	if _fallen_left <= 0.0:
+		_leave_body()
+
+
+func _drop_fallen() -> void:
+	if _fallen != null:
+		_fallen.queue_free()
+		_fallen = null
+
+
+func _leave_body() -> void:
+	_drop_fallen()
+	if player_hud.is_active: # já entrou noutro corpo
+		return
 	unfollow()
 	rig.set_mode(rig.ISO)
-	set_player_mode(false)
 
 
 ## #229: o que o corpo do jogador pode tocar ao redor de `center` (células): paredes de prédios num raio curto e quem está nas
@@ -1928,7 +1976,10 @@ func _on_player_target(kind: String, id: int, cell: Vector2) -> void:
 		aim_highlight.clear()
 		return
 	var person = world_view.npc_nodes.get(id) if kind == "person" else null
-	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y))
+	if person != null and person.seated and own.carries: # #1361: quem vai no colo não tem anel no chão
+		aim_highlight.clear()
+		return
+	aim_highlight.show_at(kind, id, aim_highlight.spot(cell, person.position if person != null else null, own.position.y), person)
 
 
 ## AD-197j: a mira do modo jogador é o centro da tela.
@@ -2399,6 +2450,32 @@ func _cover_body(body: Node3D) -> void:
 		world_view.buildings.clear_cover_segment()
 
 
+## #1361: quem está no colo do jogador, ou o leva, fica à vista por mais que a câmera se aproxime (na freada ela alcança o corpo e a pessoa sumia dos
+## braços); quem vai no colo de outro some e volta com ele, senão ficaria no ar sozinho.
+func _keep_who_is_carried(want: Dictionary) -> void:
+	var me: int = player_hud.npc_id
+	if rig.mode == rig.THIRD: # na 1ª pessoa o olho fica dentro do peito de quem o leva: esse segue escondido
+		want.erase(_bearer_of(me))
+	for id in want.keys():
+		var by := _bearer_of(id)
+		if by >= 0 and not want.has(by):
+			want.erase(id)
+	var arms = world_view.get_node_or_null("CarriedPeople")
+	if arms != null:
+		for id: int in arms.held:
+			if want.has(arms.held[id].by) and id != me and world_view.npc_nodes.has(id):
+				want[id] = true
+
+
+## Quem leva esta pessoa agora, nos braços ou às costas; -1 se ninguém.
+func _bearer_of(id: int) -> int:
+	var arms = world_view.get_node_or_null("CarriedPeople")
+	if arms != null and arms.held.has(id):
+		return arms.held[id].by
+	var body = world_view.npc_nodes.get(id)
+	return body.carrier.npc_id if body != null and is_instance_valid(body.carrier) else -1
+
+
 func _player_view_effects() -> void:
 	_keep_the_body()
 	_follow_body_scope()
@@ -2438,6 +2515,8 @@ func _player_view_effects() -> void:
 					if rel.length() < reach and toward.length() > 0.01 and rel.dot(toward.normalized()) > 0.0 \
 							and absf(rel.cross(toward.normalized())) < Grid.units(0.9):
 						want[id] = true
+	if own != null and not want.is_empty():
+		_keep_who_is_carried(want)
 	for id in _eye_hidden.keys():
 		if not want.has(id):
 			var back = world_view.npc_nodes.get(id)

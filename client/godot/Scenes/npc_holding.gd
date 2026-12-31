@@ -111,14 +111,17 @@ func _hold_tool(a, rig, m: int, single: bool) -> void:
 	if not _stands: # o quadril vai com o tronco no golpe: parado, ele furava a saia
 		var bow: Vector3 = a._body.rotation
 		rig._pelvis.rotation = Vector3(bow.x, bow.y, 0.0)
-	var way := Grips.place(kind, rig.swing, s, arm.position.y, a.work_arc == a.SwingRoom.BRIEF)
+	var arc: float = lerpf(rig.swing, Grips.LOW, rig.free_arm[1]) # #1419: quem anda leva a peça firme: ela não sobe e desce com o balanço do outro braço
+	var way := Grips.place(kind, arc, s, arm.position.y, a.work_arc == a.SwingRoom.BRIEF)
 	var grip := 0.0 # onde a mão pega, ao longo do cabo
 	if _stands: # em pé, a ponta no chão: não se inclina com o corpo; a mão pega na altura dela
 		grip = clampf((lean * arm.position).y - Grips.STAND_HAND - way.origin.y, 0.1, 1.0)
 		way = lean.affine_inverse() * way
 	if m == 0 and rig.run * rig.gait <= 0.6: # a outra mão, se a peça não a pede: solta (o braço do golpe era o dela); correndo, ela segue a passada
-		a._arms[1].rotation = Vector3(-0.08 if _stands else -0.5, 0, 0)
-		rig._elbows[1].basis = Basis(Vector3.RIGHT, rig.LOOSE_FLEX + 0.16)
+		var free: float = rig.free_arm[1] # #1419: andando, ela balança com o passo em vez de ir dura à frente
+		if free < 1.0:
+			a._arms[1].rotation = Vector3(-0.08 if _stands else -0.5, 0, 0).lerp(a._arms[1].rotation, free)
+			rig._elbows[1].basis = Basis(Vector3.RIGHT, lerpf(rig.LOOSE_FLEX + 0.16, rig._elbows[1].rotation.x, free))
 	var second := _second
 	if second != 0.0 and not single and a.has_hand(1 - m):
 		var from: Vector3 = a._arms[1 - m].position
