@@ -53,7 +53,7 @@ func start_clock(universe_ms: float, tick: float) -> void:
 
 ## Hora do universo: a do motor na leitura, mais o que o relógio do jogo andou (interpolado) desde então.
 func now_ms() -> float:
-	var tick: float = app.day_cycle._tick
+	var tick: float = app.day_cycle.sky_tick() # #1466: no tempo corrido os astros não giram vinte vezes por segundo
 	return tick * HOUR_MS if is_nan(base_ms) else base_ms + (tick - base_tick) * HOUR_MS
 
 
