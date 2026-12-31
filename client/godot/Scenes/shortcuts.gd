@@ -65,6 +65,12 @@ static func _guide(app) -> Control:
 	return app.player_frame.guide if app.player_frame != null else null
 
 
+## O gatilho puxado, como botão, pelo caminho dos outros: a câmera e depois os atalhos.
+static func unclaimed(app, button: InputEventJoypadButton) -> void:
+	app.rig._unhandled_input(button)
+	handle(app, button)
+
+
 static func click(app, at: Vector2) -> void:
 	var hit: Dictionary = app.selection.hit_at(at)
 	if String(hit.get("kind", "")) == app.Registry.PERSON and app.player_hud.click_strikes(int(hit.id)):
@@ -76,6 +82,11 @@ static func click(app, at: Vector2) -> void:
 
 
 static func handle(app, event: InputEvent) -> void:
+	if event is InputEventJoypadMotion:
+		var button: InputEventJoypadButton = app.triggers.pull(event) if not app.player_hud.is_active else null # com o corpo na mão, quem os lê é ele
+		if button != null:
+			unclaimed(app, button)
+		return
 	if _guide(app) != null and _guide(app).handle_enter(event): # #618: Enter passa o passo do guia só se nenhuma janela o quis antes
 		return
 	if event is InputEventKey and event.keycode == KEY_ESCAPE:
@@ -94,6 +105,9 @@ static func handle(app, event: InputEvent) -> void:
 	elif PlayPrefs.down(event, "timeline"): # #1167: o diário das linhas (sem corpo, a tela de quem administra)
 		if not app.modal.active and not app.player_hud.typing():
 			app.multiverse.visit()
+	elif PlayPrefs.down(event, "leave"):
+		if not app.modal.active and not app.player_hud.typing():
+			app.menu_requested.emit()
 	elif app.player_mode:
 		_play(app, event)
 	elif app.modal.active and not event is InputEventMouse: # #1308: com uma janela aberta (a pausa, a conversa) as teclas são dela
@@ -131,8 +145,8 @@ const ON_SHEET := {"watch_play": "incarnate", "watch_talk": "talk"}
 
 ## Quem observa. Verdadeiro = o comando valia.
 static func _watch(app, event: InputEvent) -> bool:
-	if event is InputEventMouseButton:
-		if event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
 			var focus: Control = app.get_viewport().gui_get_focus_owner()
 			if focus != null:
 				focus.release_focus() # o clique na cena devolve as letras a ela
@@ -159,6 +173,8 @@ static func _watch(app, event: InputEvent) -> bool:
 		app.selection.pick_center()
 	elif PlayPrefs.down(event, "watch_more"):
 		app.inspector.open_more()
+	elif PlayPrefs.down(event, "watch_behind"):
+		app.reading.cycle(app.get_viewport().get_mouse_position(), -1 if Input.is_key_pressed(KEY_SHIFT) else 1)
 	elif PlayPrefs.down(event, "watch_brain"):
 		app._toggle_brain()
 	elif PlayPrefs.down(event, "watch_back"):

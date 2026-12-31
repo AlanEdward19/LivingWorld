@@ -449,7 +449,8 @@ func _heights(hud) -> Array:
 
 ## #1308: o primeiro toque é o pulo, na hora; o segundo decola baixo; segurado, segue subindo; solto, fica.
 func test_two_taps_on_jump_take_off_and_holding_climbs() -> void:
-	var made: Array = await _flyer([{}])
+	var air := [{}]
+	var made: Array = await _flyer(air)
 	var hud = made[0]
 	var play = made[1]
 	check(not play.input(_key(KEY_SPACE)), "o primeiro toque é o pulo de sempre, sem esperar o segundo")
@@ -458,22 +459,71 @@ func test_two_taps_on_jump_take_off_and_holding_climbs() -> void:
 	check(play.input(_key(KEY_SPACE)), "o segundo decola")
 	for _i in 3:
 		await tree.process_frame
-	eq(_heights(hud), [play.HOVER_M, 30.0], "decola baixo e, com a tecla segurada, segue subindo")
+	eq(_heights(hud), [play.HOVER_M], "decola baixo; antes de o corpo voar, não sobe")
+	air[0] = {"kind": "flight", "height": 0.4}
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M, 30.0], "com a tecla segurada, segue subindo")
 	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M, 30.0, play.HOVER_M], "soltar rente ao chão para na altura da decolagem")
+	air[0] = {}
 	hud.busy = Acting.new()
 	play.input(_key(KEY_SPACE))
 	play.input(_key(KEY_SPACE, false))
 	check(play.input(_key(KEY_SPACE)), "ocupado também: o primeiro toque para a ação, o segundo decola")
+	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	air[0] = {"kind": "flight", "height": 2.5}
+	for _i in 3:
+		await tree.process_frame
+	air[0] = {}
 	hud.api.sent.clear()
 	play._steering = 0
-	play.input(_key(KEY_SPACE, false))
 	play._jump_at = Time.get_ticks_msec()
 	play.input(_key(KEY_SPACE))
 	play.input(_key(KEY_SPACE, false))
 	for _i in 3:
 		await tree.process_frame
-	eq(_heights(hud)[0], play.HOVER_M, "solto logo, fica baixo")
+	air[0] = {"kind": "flight", "height": 0.4}
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M], "solto antes de o corpo voar, fica baixo: nenhuma ordem de subir")
 	hud.free()
+
+
+## Revisão da #1421: a pose chega depois da resposta. Solto depois dela, para; com uma janela aberta no meio, também não sobe.
+func test_the_climb_of_the_take_off_always_ends_with_the_key() -> void:
+	for lost in ["solta", "janela"]:
+		var air := [{}]
+		var made: Array = await _flyer(air)
+		var hud = made[0]
+		var play = made[1]
+		play.input(_key(KEY_SPACE))
+		play.input(_key(KEY_SPACE, false))
+		play.input(_key(KEY_SPACE))
+		for _i in 3:
+			await tree.process_frame
+			play._process(0.016) # o quadro que zerava a ordem de subir
+		if lost == "janela":
+			hud.popup = true
+			play._process(0.016)
+		air[0] = {"kind": "flight", "height": 6.0}
+		for _i in 3:
+			await tree.process_frame
+		if lost == "janela":
+			eq(_heights(hud), [play.HOVER_M], "a janela abriu antes: não sobe")
+		else:
+			play._process(0.016)
+			play.input(_key(KEY_SPACE, false))
+			for _i in 3:
+				await tree.process_frame
+			eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] in ["height", "stay"]).map(func(call: Array) -> Variant: return call[0] if call[0] == "stay" else call[2]),
+				[play.HOVER_M, 30.0, "stay"], "soltar para onde está")
+		eq([play._steering, play._want, play._launching], [0, 0, false], lost)
+		hud.free()
 
 
 ## #1308: os dois toques separados demais, ou sem poder de voo, são dois pulos; no ar, dois toques nunca encerram o voo.

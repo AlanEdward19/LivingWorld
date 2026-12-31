@@ -1791,6 +1791,8 @@ static func covering(from: Vector3, body: Vector3, boxes: Array, kept: Dictionar
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and PlayPrefs.pad_watches(PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + event.axis):
+		return # o gatilho a que o jogador deu outra ação não aproxima
 	if event is InputEventJoypadMotion: # #1376, #1308: só a vista de cima os lê: os gatilhos aproximam, o esquerdo move, o direito gira
 		match event.axis:
 			JOY_AXIS_TRIGGER_RIGHT: _pad_in = event.axis_value
@@ -1820,13 +1822,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			wheel(ZoomFeel.clicks_of(event) if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] else float(way), event.position)
 		else:
 			wheel(float(way))
+	elif PlayPrefs.is_key(event, "watch_rotate"):
+		orbit(deg_to_rad(15))
+	elif PlayPrefs.is_key(event, "watch_rotate_back") and not _walked():
+		orbit(deg_to_rad(-15))
 	elif event is InputEventKey:
 		if walking.is_valid() and walking.call() and PlayPrefs.step_keys().has(event.keycode):
 			return # encarnado, as teclas de direção andam com o personagem (player_hud), não movem a câmera
-		if PlayPrefs.is_key(event, "watch_rotate"):
-			orbit(deg_to_rad(15))
-		elif PlayPrefs.step_keys().has(event.keycode):
+		if PlayPrefs.step_keys().has(event.keycode):
 			pan(Vector2(PlayPrefs.step_keys()[event.keycode]) * 30.0)
+
+
+func _walked() -> bool:
+	return walking.is_valid() and walking.call()
 
 
 var floor_wheel: Callable = Callable() ## #1308: (degrau) -> bool: com a tecla dos andares segurada, a roda troca o andar do prédio aberto
@@ -1870,6 +1878,8 @@ func _player_input(event: InputEvent) -> void:
 		if cursor_captured:
 			look(event.relative)
 		return
+	if window_open.is_valid() and window_open.call():
+		return # as teclas são da janela, e o cursor segue solto
 	if keys.handle(event, "camera", self, toggle_person, func(): if mode == THIRD: swap_shoulder()):
 		return
 	if not event.is_pressed():
@@ -1884,4 +1894,5 @@ func _player_input(event: InputEvent) -> void:
 		set_cursor_captured(not cursor_captured)
 
 
+var window_open: Callable = Callable() ## há janela aberta sobre a cena
 var keys := HoldKey.new()

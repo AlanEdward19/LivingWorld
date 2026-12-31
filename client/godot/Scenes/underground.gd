@@ -39,6 +39,8 @@ var _size := 60.0
 var _panel: PanelContainer
 var _title: Label
 var _under: Label
+var _told_pad := false
+const LEFT := 12.0
 var _legend: GridContainer
 var _wait := -1.0
 var _asked := 0
@@ -66,7 +68,7 @@ func bind(p_app, ui: Control) -> void:
 	_panel = PanelContainer.new()
 	_panel.visible = false
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	_panel.position = Vector2(12, 60)
+	_panel.position = Vector2(LEFT, 60)
 	_panel.custom_minimum_size = Vector2(250, 0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var column := VBoxContainer.new()
@@ -315,7 +317,7 @@ func explore(index := -1) -> bool:
 	pitch = -0.05
 	for child in _legend.get_children():
 		child.queue_free()
-	_under.text = "W A S D anda (Shift corre), o mouse com o botão direito olha · G ou Esc sai"
+	_tell_cave()
 	_panel.visible = true
 	set_process(true)
 	set_process_input(true)
@@ -406,8 +408,11 @@ func _process(delta: float) -> void:
 	if app.player_mode: # assumiu um corpo: a vista é dele
 		close()
 		return
+	_panel.global_position.x = app.world_window.get_global_rect().end.x + LEFT if app.world_window != null and app.world_window.visible else LEFT # a janela do mundo é da mesma coluna
 	if state == CAVE:
-		walk(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") if not _wasd() else _wasd_vector(), delta, Input.is_key_pressed(KEY_SHIFT))
+		if _told_pad != PlayPrefs.on_pad:
+			_tell_cave()
+		walk(Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down") if not _wasd() else _wasd_vector(), delta, PlayPrefs.held("run"))
 		_stand()
 		for figure in figures.values():
 			figure.advance(delta)
@@ -423,6 +428,11 @@ func _process(delta: float) -> void:
 	_camera.size = lerpf(_camera.size, _size, 1.0 - exp(-12.0 * delta))
 	if get_viewport() != null and _camera.current:
 		_under.text = "%s\nArraste move · rodinha aproxima · W e S levam o corte para o norte e para o sul · Esc fecha" % reading_at(get_viewport().get_mouse_position())
+
+
+func _tell_cave() -> void:
+	_told_pad = PlayPrefs.on_pad
+	_under.text = PlayPrefs.fill("{move} anda · B sai" if _told_pad else "{move} anda ({run} corre), o mouse com o botão direito olha · Esc sai")
 
 
 func _wasd_vector() -> Vector2:
@@ -454,7 +464,7 @@ func _input(event: InputEvent) -> void:
 				_camera.position.x += _size * 0.04 * way.x
 				if way.y != 0:
 					move_cut(way.y)
-		elif event.keycode != KEY_SHIFT:
+		elif not PlayPrefs.is_key(event, "run"):
 			return
 		_taken()
 	elif event is InputEventMouseMotion:

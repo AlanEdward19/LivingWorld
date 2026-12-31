@@ -567,6 +567,8 @@ func refresh_keys() -> void:
 	menu_button.tooltip_text = "Você: mochila, metas, carreira, vida e ficha (%s)" % PlayPrefs.label("person_menu")
 	go_now_button.text = "Ir agora (%s)" % PlayPrefs.label("interact")
 	fight_hint.text = fight_text()
+	if _queue_size > 0:
+		queue_label.text = queue_text(queue_names.map(func(text: String) -> Dictionary: return {"label": text}))
 	if _prompt_line != "":
 		set_prompt(_prompt_line)
 	_refresh_hints()

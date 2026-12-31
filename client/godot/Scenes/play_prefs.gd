@@ -42,8 +42,16 @@ const ACTIONS: Array[Array] = [
 	["watch_brain", "O que a pessoa pensa", KEY_NONE, WATCH], ["watch_more", "Mais da ficha", KEY_NONE, WATCH],
 	["watch_back", "Voltar na ficha", KEY_NONE, WATCH], ["floor_up", "Andar de cima", KEY_NONE, WATCH], ["floor_down", "Andar de baixo", KEY_NONE, WATCH],
 	["zoom_in", "Aproximar", MOUSE_CODE + MOUSE_BUTTON_WHEEL_UP, BOTH], ["zoom_out", "Afastar", MOUSE_CODE + MOUSE_BUTTON_WHEEL_DOWN, BOTH],
+	["person_menu_too", "Você (outra tecla)", KEY_NONE, PLAY], ["dodge_too", "Esquivar (outra tecla)", KEY_NONE, PLAY],
+	["zoom_in_too", "Aproximar (outra tecla)", KEY_NONE, BOTH], ["zoom_out_too", "Afastar (outra tecla)", KEY_NONE, BOTH],
+	["watch_rotate_back", "Girar a vista para o outro lado", KEY_NONE, WATCH], ["watch_behind", "Prédio de trás, sob o cursor", KEY_NONE, WATCH],
+	["leave", "Voltar ao menu principal", KEY_NONE, BOTH],
 	["help", "Ajuda", KEY_F1, BOTH], ["timeline", "Linhas do tempo", KEY_NONE, BOTH],
 ]
+## A segunda tecla de uma ação, para quem quer duas (as teclas de antes tinham).
+const TOO := {"person_menu": "person_menu_too", "dodge": "dodge_too", "zoom_in": "zoom_in_too", "zoom_out": "zoom_out_too"}
+## A mesma tecla noutro canto do teclado, enquanto ninguém a usa para outra coisa.
+const TWIN := {KEY_KP_ENTER: KEY_ENTER, KEY_PLUS: KEY_EQUAL, KEY_KP_ADD: KEY_EQUAL, KEY_KP_SUBTRACT: KEY_MINUS}
 ## Uma tecla, dois momentos que nunca se juntam: no chão ela esquiva, no voo ela desce.
 const SHARE: Array[Array] = [["dodge", "descend"]]
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
@@ -171,7 +179,20 @@ static func code_of(event: InputEvent) -> int:
 ## O evento é da ação, no teclado, no mouse ou no controle (`pressed` e `echo` o chamador confere, ou usa `down`).
 static func is_key(event: InputEvent, id: String) -> bool:
 	var got := code_of(event)
-	return got != KEY_NONE and got == (pad_code(id) if event is InputEventJoypadButton else code(id))
+	if got == KEY_NONE:
+		return false
+	if event is InputEventJoypadButton:
+		return got == pad_code(id)
+	return _is_code(got, code(id)) or TOO.has(id) and _is_code(got, code(TOO[id]))
+
+
+static func _is_code(got: int, want: int) -> bool:
+	return got == want or want != KEY_NONE and TWIN.get(got, KEY_NONE) == want and not _bound.values().has(got)
+
+
+## Alguma ação de quem observa está neste botão do controle?
+static func pad_watches(button: int) -> bool:
+	return _pad_map().keys().any(func(id: String) -> bool: return pad_code(id) == button and situation(id) != PLAY)
 
 
 ## A ação acabou de ser apertada (a repetição da tecla segurada não conta).
@@ -289,7 +310,7 @@ static func sanitize(bindings: Dictionary, pad := false) -> Dictionary:
 	var chosen := {}
 	for id in bindings:
 		var keycode := int(bindings[id])
-		if base.has(id) and keycode != KEY_NONE and not RESERVED.has(keycode) and (keycode >= PAD_CODE) == pad:
+		if base.has(id) and keycode != KEY_NONE and (not RESERVED.has(keycode) or OLD_KEYS.get(id) == keycode) and (keycode >= PAD_CODE) == pad:
 			full[id] = keycode
 			chosen[id] = keycode != base[id]
 	for _round in full.size():
@@ -375,6 +396,8 @@ static func clear(bindings: Dictionary, id: String) -> Dictionary:
 const OLD_KEYS := {
 	"backpack": KEY_I, "goals": KEY_J, "career": KEY_O, "show_all": KEY_F2, "buy": KEY_B, "walls": KEY_V, "shoulder": KEY_Q, "cursor": KEY_Z,
 	"switch_body": KEY_G, "free_will": KEY_U, "chat": KEY_T, "mind": KEY_M, "descend": KEY_Y, "timeline": KEY_F6,
+	"person_menu_too": KEY_P, "dodge_too": KEY_ALT, "zoom_in_too": KEY_EQUAL, "zoom_out_too": KEY_MINUS, "leave": KEY_F10,
+	"watch_act": KEY_ENTER, "watch_rotate_back": KEY_E, "watch_behind": KEY_TAB, "watch_window": KEY_C, "watch_layers": KEY_J, # C era o menu ☰; as camadas são novas
 	"watch_next": KEY_N, "watch_live": KEY_V, "watch_people": KEY_L, "watch_reports": KEY_R, "watch_sound": KEY_M, "watch_xray": KEY_X,
 	"watch_plan": KEY_P, "watch_heat": KEY_H, "watch_minimap": KEY_K, "watch_section": KEY_U, "watch_cave": KEY_G, "watch_play": KEY_I,
 	"watch_talk": KEY_T, "watch_brain": KEY_B, "watch_more": KEY_O, "watch_back": KEY_BACKSPACE, "floor_up": KEY_PAGEUP, "floor_down": KEY_PAGEDOWN}
@@ -399,16 +422,13 @@ static func retired(keycode: int, watching: bool) -> String:
 			way = [way[0], way[1], "watch_window"]
 		if not way.is_empty():
 			return "%s agora é %s." % [way[0], String(way[1]) % label(way[2]) if way.size() > 2 else String(way[1])]
-	if keycode == KEY_P and not watching:
-		return "O menu do personagem agora é %s." % label("person_menu")
-	if keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT] and not ([KEY_EQUAL, KEY_MINUS].has(code("zoom_in"))):
-		return "O zoom agora é a roda do mouse."
-	if keycode == KEY_F10:
-		return "Para sair do mundo, Esc e «Voltar ao menu»."
-	return ""
+	return retired(TWIN[keycode], watching) if TWIN.has(keycode) else ""
 
 
 const MOVED := {
+	"person_menu_too": ["O menu do personagem", "%s", "person_menu"], "dodge_too": ["Esquivar", "%s", "dodge"],
+	"zoom_in_too": ["O zoom", "a roda do mouse"], "zoom_out_too": ["O zoom", "a roda do mouse"], "leave": ["Sair do mundo", "Esc e «Voltar ao menu»"],
+	"watch_act": ["A ação da ficha", "%s", "watch_act"],
 	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Metas", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
 	"show_all": ["A ficha", "%s", "person_menu"], "switch_body": ["Trocar de pessoa", "%s", "person_menu"], "free_will": ["Cuidar de si sem ordem", "%s", "person_menu"],
 	"mind": ["Entrar na mente", "%s", "person_menu"], "timeline": ["Linhas do tempo", "%s", "person_menu"],

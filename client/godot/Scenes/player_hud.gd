@@ -57,11 +57,11 @@ signal sheet_read(body: Dictionary) ## #232: ficha do corpo lida do motor (núme
 signal busy_changed(action: String, seconds: float) ## #241: o motor diz que o corpo ocupou-se de `action` por `seconds` reais ("" = acabou ou parou); o app anima em laço
 signal pause_noticed() ## #942: o motor recusou por pausa e a tela ainda não sabia: o app relê o relógio
 signal mind_requested() ## #207: abrir a mente da pessoa possuída
+signal unclaimed(button: InputEventJoypadButton) ## #1308: o gatilho do controle que não era do corpo
 signal jumped(air_s: float) ## #222: o motor deixou o corpo pular por `air_s` segundos reais (o app anima o salto)
 
 const CHOICES := [["Eat", 0], ["Sleep", 1], ["Work", 2], ["Socialize", 3], ["Idle", 5], ["Buy", 6]] ## PlayerCommands.Choosable
 const VACANCIES_PAUSED_NOTE := "Tempo pausado enquanto você escolhe a vaga (Esc fecha e o tempo volta)."
-const RESUME_NOTE := "Aperte 1 para o tempo voltar a correr." ## #942: só para quem tem o relógio (`can_resume`)
 const PAUSED_NOTE := "Mundo pausado: suas ações só andam quando o tempo voltar."
 const HELD_SPEED_NOTE := "Tempo pausado enquanto a janela está aberta: ele volta a correr quando você a fechar." ## #634
 
@@ -1799,12 +1799,12 @@ func glide(direction: Vector2, delta: float) -> void:
 		direction = Vector2.ZERO # #261: em velocidade alta o corpo só anda por ordem do motor (usar móvel, interagir): volta a 1× para andar
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
-			warning.emit("Em velocidade alta o corpo só anda por ordem (use um móvel ou interaja). Aperte 1 para voltar ao tempo real.")
+			warning.emit("Em velocidade alta o corpo só anda por ordem (use um móvel ou interaja). Aperte %s para voltar ao tempo real." % time_key(-1))
 	if speed_now() == 0 and direction != Vector2.ZERO:
 		direction = Vector2.ZERO # #260: o tempo está pausado: o corpo não anda (o motor não roda tick); diz como voltar
 		if _busy_note_clock <= 0.0:
 			_busy_note_clock = 2.5
-			warning.emit("Tempo pausado: aperte 1 para continuar.")
+			warning.emit("Tempo pausado: aperte %s para continuar." % time_key(1))
 	if fine != Vector2.INF: # #538: o rumo não entra no móvel (mesa, escrivaninha, cama): desliza pela borda; o motor recebe o mesmo rumo
 		direction = body.steer(direction, speed_cells * STEER_LEAD)
 	var run_now := run.on and running
@@ -2084,7 +2084,7 @@ func _refused_step(response: Dictionary) -> void:
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	if response.status == 409 and (paused or "pausa" in error):
 		warning.emit("%s: o corpo só anda com o tempo correndo. %s" % [_pause_why.trim_suffix(".") if _pause_why != "" else "O mundo está pausado",
-			RESUME_NOTE if can_resume.call() else "Só quem administra o mundo solta o tempo."])
+			resume_note() if can_resume.call() else "Só quem administra o mundo solta o tempo."])
 		if not paused:
 			pause_noticed.emit()
 	elif error != "":
@@ -2142,6 +2142,9 @@ func clock_pace() -> float:
 
 ## #1308: o degrau seguinte (1) ou o anterior (-1) da lista de velocidades do motor, no controle.
 func step_speed(way: int) -> bool:
+	if way > 0 and paused and can_resume.call() and not popup_open():
+		unpause()
+		return true
 	if frame == null or not frame.speed_box.visible or popup_open():
 		return false
 	var at: int = frame.speed_values.find(speed_now())
@@ -2716,6 +2719,12 @@ func e_released() -> void:
 		return # a roda aberta fica até escolher (1–9, clique) ou Esc
 	_e_quick = true
 	_e_step()
+
+
+## Uma janela abriu: o E apertado antes dela não age nem abre a roda por baixo.
+func e_dropped() -> void:
+	_e_down = false
+	_e_quick = false
 
 
 func e_held(delta: float) -> void:
@@ -3545,6 +3554,16 @@ var resume_world: Callable = func() -> void: pass ## #942: o app liga: solta a p
 var _pause_why := ""
 
 
+## O que faz o tempo andar mais (+1) ou menos (-1): os números no teclado, o direcional no controle.
+static func time_key(way: int) -> String:
+	return PlayPrefs.label("time_up" if way > 0 else "time_down") if PlayPrefs.on_pad else "1"
+
+
+## #942: só para quem tem o relógio (`can_resume`).
+static func resume_note() -> String:
+	return "Aperte %s para o tempo voltar a correr." % time_key(1)
+
+
 func unpause() -> void:
 	await resume_world.call()
 	if is_active and speed_now() == 0: # o jogador também tinha pausado: um toque só solta as duas
@@ -3559,7 +3578,7 @@ func set_paused(value: bool, why: String = "") -> void:
 	_pause_why = why if value else ""
 	_pause.text = PAUSED_NOTE if why == "" else "%s. Suas ações só andam quando o tempo voltar." % why.trim_suffix(".")
 	if can_resume.call():
-		_pause.text += " " + RESUME_NOTE
+		_pause.text += " " + resume_note()
 	_pause.visible = value and is_active
 	if frame != null and frame.has_method("set_admin_paused"):
 		frame.set_admin_paused(value) # #634: a pausa do admin vence a faixa de janela e acende a pausa na régua

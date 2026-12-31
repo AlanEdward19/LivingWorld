@@ -343,6 +343,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
+	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
 	app.player_hud.warning.connect(func(text: String): app.toasts.push(text))
 	app.player_hud.can_resume = func() -> bool: return app.clock_panel != null and app.clock_panel.can_control # #942
 	app.player_hud.resume_world = func() -> void: await app.clock_panel.command("resume")
@@ -829,6 +830,7 @@ static func build_scene(app) -> void:
 	app.rig.city_at = func(point: Vector3) -> String: return app.world_view.city_at(point)
 	app.rig.covered = func() -> bool: return app.modal != null and app.modal.active # #1376
 	app.rig.walking = func() -> bool: return app.player_hud != null and app.player_hud.is_active # AD-197e: WASD/setas andam com o personagem
+	app.rig.window_open = func() -> bool: return app.modal.active
 	app.rig.pace_wheel = func(clicks: int) -> bool: return app.player_hud != null and app.player_hud.hold_pace(clicks) # #1361
 	app.rig.floor_wheel = func(step: int) -> bool:
 		if not app.stage.active:

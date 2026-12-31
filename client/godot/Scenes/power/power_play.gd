@@ -62,20 +62,21 @@ func release() -> void:
 		view.held = false
 		view.close_wheel(false)
 	_used_number = true
-	_rising = false
+	_want = 0
 	_jump_at = NEVER
 	if _charging:
 		_charging = false
 		api.player_power_charge(hud.player_id, false)
 	if _steering != 0:
+		var climbed := _steering > 0
 		_steering = 0
 		var id := _flight()
 		if id != "":
-			api.player_power_steer(hud.player_id, id)
+			api.player_power_steer(hud.player_id, id, _stay(climbed))
 
 
 func _held() -> bool:
-	return view.held or view.wheel_open or _charging or _steering != 0
+	return view.held or view.wheel_open or _charging or _steering != 0 or _want != 0
 
 
 ## Há o que fazer: volta a processar. `reread` = a lista do motor mudou.
@@ -203,7 +204,9 @@ func input(event: InputEvent) -> bool:
 const HOVER_M := 2.5 ## #1308: a altura da decolagem: fora do chão e ainda perto dele; segurar sobe o resto
 const NEVER := -100000
 var _jump_at := NEVER ## quando o pulo saiu do chão: o segundo toque dentro de `PlayPrefs.tap_ms` decola
-var _rising := false ## o segundo toque segue segurado: decolou, continua subindo
+const LAUNCH_MS := 3000 ## quanto a decolagem espera aparecer no corpo
+var _launching := false ## da decolagem até o motor dizer que o corpo voa: as teclas do voo já são dele, mas só dirigem depois
+var _want := 0 ## para onde a tecla segurada na decolagem aponta (+1, -1 ou 0)
 
 
 ## #1308: voar é dois toques no pulo. O primeiro é o pulo de sempre, na hora; o segundo decola, se algum poder do corpo tem altura. No ar, o pulo
@@ -220,13 +223,13 @@ func _flight_key(event: InputEvent) -> bool:
 		if not up and event.is_pressed() and hud.get("_block_held") == true:
 			return false # com a guarda erguida, a mesma tecla esquiva
 		_jump_at = NEVER
-		_rising = false
+		_want = 0
 		steer(0 if not event.is_pressed() else (1 if up else -1))
 		return true
-	if not up:
-		return false
-	if not event.is_pressed():
-		_rising = false
+	if _launching: # soltar antes de o voo aparecer também vale: o corpo fica na altura da decolagem
+		_want = 0 if not event.is_pressed() else (1 if up else -1)
+		return true
+	if not up or not event.is_pressed():
 		return false
 	var now := Time.get_ticks_msec()
 	if now - _jump_at > PlayPrefs.tap_ms:
@@ -241,13 +244,20 @@ func _take_off(id: String) -> void:
 	view.select(id)
 	if not view.confirm(id, view.find(id)): # #1158: o voo que cobra caro mostra o preço antes, como na tecla do poder
 		return
-	_rising = true
+	_want = 1
+	_launching = true
 	while hud.get("_interrupting") == true and is_inside_tree():
 		await get_tree().process_frame # a ação que o primeiro toque parou ainda responde
 	await _turn()
-	if await use(id, minf(HOVER_M, float(view.find(id).max_height_m))) == "" and _rising:
-		_rising = false
-		steer(1)
+	var up: bool = await use(id, minf(HOVER_M, float(view.find(id).max_height_m))) == ""
+	var until := Time.get_ticks_msec() + LAUNCH_MS
+	while up and is_inside_tree() and not _flies(live.call()) and Time.get_ticks_msec() < until:
+		await get_tree().process_frame # a pose chega depois da resposta; subir antes dela deixava o soltar sem efeito
+	_launching = false
+	var way := _want
+	_want = 0
+	if up and way != 0 and is_inside_tree() and _flies(live.call()):
+		steer(way)
 
 
 ## O número `i` (0 a 7) da roda; o 9 passa a página.
@@ -340,13 +350,20 @@ func _why_not(response: Dictionary) -> String:
 func steer(way: int) -> void:
 	if way == _steering:
 		return
+	var climbed := _steering > 0
 	_steering = way
 	await _turn()
 	var id := _flight()
 	if _steering != way or id == "":
 		return # a tecla já mudou (ou o voo acabou) enquanto o outro pedido voltava
-	var goal: float = -1.0 if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0) # parar é na altura do motor: a daqui chega atrasada
+	var goal: float = _stay(climbed) if way == 0 else (float(view.find(id).max_height_m) if way > 0 else 0.0) # parar é na altura do motor: a daqui chega atrasada
 	await _ask(func(): return await api.player_power_steer(hud.player_id, id, goal), way == 0)
+
+
+## Parar é na altura do motor (-1), que a daqui chega atrasada; quem solta a subida ainda rente ao chão fica na da decolagem.
+func _stay(climbed: bool) -> float:
+	var low := minf(HOVER_M, float(view.find(_flight()).get("max_height_m", HOVER_M)))
+	return low if climbed and float((live.call().get("air", {}) as Dictionary).get("height", 0.0)) < low else -1.0
 
 
 static func _flies(now: Dictionary) -> bool:

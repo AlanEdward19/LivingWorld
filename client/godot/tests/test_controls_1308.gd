@@ -23,6 +23,7 @@ func _event(code: int, down := true, echo := false) -> InputEvent:
 		var click := InputEventMouseButton.new()
 		click.button_index = (code - PlayPrefs.MOUSE_CODE) as MouseButton
 		click.pressed = down
+		click.position = tree.root.get_visible_rect().size / 2.0 # no meio da cena, longe dos painéis
 		return click
 	var key := InputEventKey.new()
 	key.keycode = code as Key
@@ -458,3 +459,95 @@ func test_buying_with_the_controller() -> void:
 	eq(mode.is_open, false, "B cancela e fecha")
 	mode.get_parent().queue_free()
 	await tree.process_frame
+
+
+func _axis(axis: int, value: float) -> InputEventJoypadMotion:
+	var motion := InputEventJoypadMotion.new()
+	motion.axis = axis as JoyAxis
+	motion.axis_value = value
+	return motion
+
+
+## Revisão da #1421: a ação levada para um gatilho vale como em qualquer botão, seja do corpo, da câmera ou dos atalhos.
+func test_an_action_moved_to_a_trigger_still_works() -> void:
+	var made := await _playing()
+	var app = made[0]
+	var lt := PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + JOY_AXIS_TRIGGER_LEFT
+	var rt := PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT
+	PlayPrefs.use(1.0, false, 1.0, {}, 1.0, PlayPrefs.TAP_MS, false, {"person_menu": lt, "camera": rt})
+	var before: String = app.rig.mode
+	for value in [1.0, 0.0]:
+		await _send(app, _axis(JOY_AXIS_TRIGGER_RIGHT, value))
+	check(app.rig.mode != before, "a câmera no RT")
+	for value in [1.0, 0.0]:
+		await _send(app, _axis(JOY_AXIS_TRIGGER_LEFT, value))
+	eq(app.player_frame.person.visible, true, "a janela da pessoa no LT")
+	app.player_hud.toggle_tab()
+	await _end(made)
+
+
+func test_watching_an_action_can_live_on_a_trigger_or_a_mouse_button() -> void:
+	var app = await T.make_app(tree, T.transport())
+	var rt := PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT
+	var side := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON1
+	var other := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON2
+	PlayPrefs.use(1.0, false, 1.0, {"watch_window": side, "watch_rotate": other}, 1.0, PlayPrefs.TAP_MS, false, {"watch_window": rt})
+	for value in [1.0, 0.0]:
+		await _send(app, _axis(JOY_AXIS_TRIGGER_RIGHT, value))
+	eq([app.world_window.visible, app.rig._pad_in], [true, 0.0], "a janela do mundo no RT, que deixa de aproximar")
+	await _tap(app, side)
+	eq(app.world_window.visible, false, "e no botão lateral do mouse")
+	var yaw: float = app.rig.yaw
+	await _tap(app, other)
+	check(app.rig.yaw != yaw, "girar a vista no outro botão")
+	app.queue_free()
+
+
+func test_with_a_window_open_the_camera_keys_wait() -> void:
+	var made := await _playing()
+	var app = made[0]
+	app.player_hud.toggle_tab()
+	var before := [app.rig.mode, app.rig.cursor_captured]
+	await _tap(app, KEY_C)
+	await _tap(app, PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_MIDDLE)
+	eq([app.rig.mode, app.rig.cursor_captured], before, "nem a câmera troca nem o cursor prende")
+	app.player_hud.toggle_tab()
+	await _end(made)
+
+
+func test_what_was_held_before_the_window_does_not_open_another_under_it() -> void:
+	var made := await _playing()
+	var app = made[0]
+	made[1].on("POST /players/p-1/reach", {"status": 200, "body": {"offers": []}})
+	var mode: String = app.rig.mode
+	await _send(app, _event(KEY_E))
+	await _send(app, _event(KEY_C))
+	await _tap(app, KEY_TAB)
+	eq(app.player_frame.person.visible, true, "a janela abriu")
+	app.player_hud.e_held(1.0)
+	await tree.create_timer(0.4, true, false, true).timeout
+	eq([app.player_frame.menu_open(), app.rig.mode, app.player_hud._e_down], [false, mode, false], "nem a roda do E nem a câmera por baixo")
+	app.player_hud.toggle_tab()
+	await _end(made)
+
+
+## As teclas da main de antes da #1308, uma a uma: depois de voltar, nenhuma avisa que mudou.
+func test_after_going_back_no_old_key_says_it_moved() -> void:
+	old_keys()
+	for key in [KEY_P, KEY_I, KEY_TAB, KEY_ALT, KEY_EQUAL, KEY_KP_ADD, KEY_MINUS, KEY_KP_SUBTRACT, KEY_F10, KEY_F6]:
+		eq(PlayPrefs.retired(key, false), "", OS.get_keycode_string(key))
+	for key in [KEY_ENTER, KEY_KP_ENTER, KEY_TAB, KEY_E, KEY_Q, KEY_C, KEY_P, KEY_EQUAL, KEY_MINUS, KEY_F10, KEY_B, KEY_O]:
+		eq(PlayPrefs.retired(key, true), "", "observando, " + OS.get_keycode_string(key))
+	check(PlayPrefs.is_key(_event(KEY_P), "person_menu") and PlayPrefs.is_key(_event(KEY_TAB), "person_menu"), "P e Tab")
+	check(PlayPrefs.is_key(_event(KEY_KP_ADD), "zoom_in") and PlayPrefs.is_key(_event(PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_WHEEL_UP), "zoom_in"), "+ e a roda")
+	check(PlayPrefs.is_key(_event(KEY_ALT), "dodge") and PlayPrefs.is_key(_event(KEY_CTRL), "dodge"), "Alt e Ctrl")
+	eq([PlayPrefs.code("watch_act"), PlayPrefs.code("watch_rotate_back"), PlayPrefs.code("watch_behind")], [KEY_ENTER, KEY_E, KEY_TAB])
+	PlayPrefs.reset()
+	eq(PlayPrefs.retired(KEY_P, false), "O menu do personagem agora é Tab.", "sem voltar, segue dizendo")
+
+
+func test_texts_name_the_key_of_now() -> void:
+	const Hud := preload("res://Scenes/player_hud.gd")
+	eq(Hud.resume_note(), "Aperte 1 para o tempo voltar a correr.")
+	PlayPrefs.on_pad = true
+	eq(Hud.resume_note(), "Aperte Direcional → para o tempo voltar a correr.")

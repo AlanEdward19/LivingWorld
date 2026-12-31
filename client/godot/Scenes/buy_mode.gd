@@ -519,6 +519,7 @@ static func effect_text(item: Dictionary) -> String:
 
 func _rebuild() -> void:
 	_cards_generation += 1 # #536: cartões ainda entrando do redesenho anterior param aqui
+	_keep_focus()
 	_money.text = "Dinheiro: %d" % int(home.get("wallet", 0))
 	for child in _category_row.get_children():
 		child.queue_free()
@@ -561,6 +562,35 @@ func _rebuild() -> void:
 ## (fatias sem limite), todos na hora.
 const CARD_SLICE_MS := 6.0
 var _cards_generation := 0
+
+
+## #1308: no controle, o botão apertado some no redesenho; o foco volta ao que nasceu no lugar dele.
+func _keep_focus() -> void:
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focus == null or not PlayPrefs.on_pad:
+		return
+	for box: Control in [_category_row, _list]:
+		if not box.is_ancestor_of(focus):
+			continue
+		var path: Array[int] = []
+		var node: Node = focus
+		while node != box:
+			path.push_front(node.get_index())
+			node = node.get_parent()
+		await get_tree().process_frame # os de antes saíram da árvore
+		if not is_instance_valid(box) or not is_open or get_viewport().gui_get_focus_owner() != null:
+			return
+		var spot: Node = box
+		for index in path:
+			if spot.get_child_count() > 0:
+				spot = spot.get_child(mini(index, spot.get_child_count() - 1))
+		var kit := preload("res://Scenes/menu/menu_kit.gd")
+		var next: Control = spot if spot is BaseButton else kit.first_focusable(spot)
+		if next == null:
+			next = kit.first_focusable(_top)
+		if next != null:
+			next.grab_focus()
+		return
 
 
 func _add_cards(items: Array, generation: int) -> void:

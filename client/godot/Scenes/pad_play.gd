@@ -48,15 +48,23 @@ func _axis(event: InputEventJoypadMotion, hud) -> bool:
 		JOY_AXIS_RIGHT_Y:
 			turn.y = event.axis_value if absf(event.axis_value) > DEAD else 0.0
 		JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT:
-			var pulled: bool = event.axis_value > PULL
-			if pulled != _pulled.get(event.axis, false):
-				_pulled[event.axis] = pulled
-				var button := InputEventJoypadButton.new()
-				button.device = event.device
-				button.button_index = (PlayPrefs.PAD_AXIS + event.axis) as JoyButton
-				button.pressed = pulled
-				hud._body_input(button)
+			var button := pull(event)
+			if button != null and not hud._body_input(button):
+				hud.unclaimed.emit(button) # a câmera e os atalhos, como qualquer botão
 	return false # os gatilhos também aproximam a vista de cima
+
+
+## O gatilho que passou do meio (ou voltou), como botão; nulo = nada mudou.
+func pull(event: InputEventJoypadMotion) -> InputEventJoypadButton:
+	var pulled: bool = event.axis_value > PULL
+	if not event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] or pulled == _pulled.get(event.axis, false):
+		return null
+	_pulled[event.axis] = pulled
+	var button := InputEventJoypadButton.new()
+	button.device = event.device
+	button.button_index = (PlayPrefs.PAD_AXIS + event.axis) as JoyButton
+	button.pressed = pulled
+	return button
 
 
 ## Quanto a vista gira neste quadro (px de mouse).

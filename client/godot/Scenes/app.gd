@@ -119,6 +119,7 @@ var top_bar: Control ## #222: a barra do espectador (some no modo jogador)
 var player_frame ## #222: PlayerFrame
 var world_window ## #1308: Scenes/world_window.gd, as pessoas, as histórias, a cidade e o tempo (Tab, observando)
 var keys_notice ## #1308: Scenes/keys_notice.gd, o aviso único das teclas que mudaram
+var triggers := preload("res://Scenes/pad_play.gd").new() ## #1308: os gatilhos do controle como botões, observando
 var watch_keys := preload("res://Scenes/hold_key.gd").new() ## #1308: toque ou segurar, observando
 var player_menu ## #1189: Scenes/player_menu.gd, o ☰ de quem joga e o menu do relógio
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
@@ -2147,6 +2148,11 @@ func _show_crosshair() -> void:
 
 func _on_modal(active: bool) -> void:
 	_show_crosshair()
+	if active: # #1308: a tecla que estava segurada antes da janela já não abre outra por cima
+		watch_keys.drop()
+		rig.keys.drop()
+		if player_hud != null:
+			player_hud.e_dropped()
 	if player_frame != null:
 		player_frame.blocked = active
 		if clock_panel != null:
