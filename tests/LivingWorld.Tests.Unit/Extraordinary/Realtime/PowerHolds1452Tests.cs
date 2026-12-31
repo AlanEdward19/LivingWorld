@@ -193,8 +193,10 @@ public class PowerHolds1452Tests
     {
         var a = Of(3, Ray.Replace("\"Max\": 1000", "\"Max\": 1000000").Replace(":40:10", ":40:1"), "raio");
         a.Fast(50);
+        var spot = a.Other.CurrentLocation;
         for (int i = 0; i < 8; i++)
         {
+            LivingWorld.Tests.Unit.Players.PlayerControlTests.Place(a.World, a.Other, spot); // a 300x passam minutos: ela não sai da mira andando
             var used = a.Service.UsePower(a.World, "alan", "raio", a.Other.Id.Value, null, null, held: true, pace: pace);
             Assert.True(used.IsSuccess && used.Value!.Applied, used.Error ?? used.Value?.Reason);
             for (int step = 0; step < 5; step++) // um quarto de segundo de quem joga
