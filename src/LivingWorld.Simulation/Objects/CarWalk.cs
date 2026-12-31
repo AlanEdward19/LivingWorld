@@ -32,17 +32,17 @@ internal static class CarWalk
             if (home.Edit is not { } edit) continue;
             if (edit.Trip is { Lost: true, Off: false } trip && trip.Route.Count > 0)
             {
-                Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1));
+                Cover(trip.Route[^1], trip.EndHeading.X != 0 ? (1, 0) : (0, 1), home);
             }
-            else if (edit is { Trip: null, Car: { } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home));
+            else if (edit is { Trip: null, Car: { } car }) Cover(new CellCoord(car.X, car.Y), HomeFreight.HeadingAt(home), home);
         }
         var fresh = new Strays(lot, cells);
         world.CarsStray = fresh;
         return fresh;
 
-        void Cover(CellCoord at, (int X, int Y) axis)
+        void Cover(CellCoord at, (int X, int Y) axis, Building home)
         {
-            foreach (var cell in HomeFreight.Covered(world, at, axis, (axis.Y, axis.X)))
+            foreach (var cell in HomeFreight.Covered(world, at, axis, (axis.Y, axis.X), home))
                 if (!lot.Steps.Contains(cell) && !BuildingGroundIndex.Covered(world, cell)) cells.Add(cell);
         }
     }

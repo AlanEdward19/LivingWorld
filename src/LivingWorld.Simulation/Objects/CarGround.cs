@@ -18,6 +18,9 @@ internal sealed class CarGround
             vehicle is { SizeM: { Count: >= 2 } size } && Math.Max(0.1, world.Players.CellM) is var cell ? new Body(size[0] / cell / 2, size[1] / cell / 2, size[0] / cell * AxleShare) : null;
     }
 
+    /// <summary>#1426: o corpo do veículo desta casa; sem casa, ou antes de ela ter o seu, o do primeiro da frota.</summary>
+    internal static Body? BodyOf(WorldState world, Domain.Cities.Buildings.Building? home) => HomeFreight.HaulOf(world) is { } haul ? Body.Of(world, Vehicles.Of(haul, home)) : null;
+
     internal const double AxleShare = 0.31; // do comprimento, do meio a cada eixo: o cliente desenha com a mesma conta (car_book.gd)
     private const double Gap = 0.03; // a folga mínima entre a lataria e o resto, em células
     private const double Trunk = 0.15; // meio tronco de árvore
@@ -31,7 +34,7 @@ internal sealed class CarGround
     private readonly HashSet<CellCoord> _water = [];
     private readonly Dictionary<CellCoord, List<Block>> _posts = [], _bays = [];
     private readonly byte[] _near; // quantas vagas há ao alcance de uma manobra que começa nesta célula
-    private const int Reach = 6; // em células: a manobra mais comprida e meio carro
+    private readonly int _reach; // em células: a manobra mais comprida deste carro e meio do maior parado
     public Body Car { get; }
 
     public CarGround(WorldState world, Body car, IEnumerable<(CellCoord Door, CellCoord Doorstep)> doors, Func<CellCoord, bool> street)
@@ -39,6 +42,7 @@ internal sealed class CarGround
         (_world, Car, _width, _height) = (world, car, world.Map.Width, world.Map.Height);
         _solid = new byte[_width * _height];
         _near = new byte[_width * _height];
+        _reach = (int)Math.Ceiling(1.5 + 2 * car.Axle + car.Half); // três meios passos e a reta até a curva seguinte (CarRoad)
         Street = street;
         foreach (var well in world.Ground?.Wells ?? []) _water.Add(new CellCoord(well.X, well.Y));
         foreach (var (door, step) in doors)
@@ -51,23 +55,24 @@ internal sealed class CarGround
     public Func<CellCoord, bool> Street { get; }
 
     /// <summary>A vaga <paramref name="bay"/> passa a ter carro: ninguém mais passa por ela.</summary>
-    public void Park(CellCoord at, (int X, int Y) axis, int bay)
+    public void Park(CellCoord at, (int X, int Y) axis, int bay, Body body)
     {
-        Add(_bays, new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, Car.Half, Car.Side, bay));
-        Mark(at, 1);
+        Add(_bays, new Block(at.X + 0.5, at.Y + 0.5, axis.X, axis.Y, body.Half, body.Side, bay));
+        Mark(at, body, 1);
     }
 
     /// <summary>A vaga <paramref name="bay"/>, que era em <paramref name="at"/>, mudou de lugar: ali já se passa.</summary>
-    public void Leave(CellCoord at, int bay)
+    public void Leave(CellCoord at, int bay, Body body)
     {
         foreach (var list in _bays.Values) list.RemoveAll(b => b.Bay == bay);
-        Mark(at, -1);
+        Mark(at, body, -1);
     }
 
-    private void Mark(CellCoord at, int by)
+    private void Mark(CellCoord at, Body body, int by)
     {
-        for (int y = Math.Max(0, at.Y - Reach); y <= Math.Min(_height - 1, at.Y + Reach); y++)
-            for (int x = Math.Max(0, at.X - Reach); x <= Math.Min(_width - 1, at.X + Reach); x++) _near[y * _width + x] = (byte)(_near[y * _width + x] + by);
+        int reach = _reach + (int)Math.Ceiling(body.Half);
+        for (int y = Math.Max(0, at.Y - reach); y <= Math.Min(_height - 1, at.Y + reach); y++)
+            for (int x = Math.Max(0, at.X - reach); x <= Math.Min(_width - 1, at.X + reach); x++) _near[y * _width + x] = (byte)(_near[y * _width + x] + by);
     }
 
     /// <summary>Há vaga ao alcance de quem está nesta célula?</summary>

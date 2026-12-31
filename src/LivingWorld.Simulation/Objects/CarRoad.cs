@@ -71,14 +71,15 @@ internal static class CarRoad
     /// <summary>Os pontos de <paramref name="from"/> até <paramref name="to"/> (as pontas inclusive); nulos sem passagem em que o carro caiba. <paramref name="leaves"/> e <paramref name="enters"/> são os eixos das vagas das pontas (nulo:
     /// qualquer rumo e, na chegada, também a célula ao lado: é a saída do mapa). <paramref name="parked"/>: onde o meio do carro não passa, por um carro largado fora de vaga. Os das vagas o <see cref="CarBays.Lot"/> já conta.
     /// <paramref name="since"/> (<see cref="Series"/>): a busca faz parte de uma série com os mesmos carros e a mesma chegada, em que as de antes falharam: por onde elas passaram não há saída.</summary>
-    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue)
+    internal static List<CellCoord>? Find(WorldState world, StreetNetwork net, CarBays.Lot lot, CarGround.Body body, CellCoord from, (int X, int Y)? leaves, CellCoord[] to, (int X, int Y)? enters, IReadOnlySet<CellCoord> parked, int since = int.MaxValue)
     {
-        var ground = lot.Ground;
+        var fit = lot.FitOf(body);
+        var ground = fit.Ground;
         double axle = ground.Car.Axle * 2;
         var (moves, last) = (MovesOf(axle, false), MovesOf(axle, true));
         int w = world.Map.Width * 2 + 1, h = world.Map.Height * 2 + 1;
         int own = lot.BayAt(from), aim = enters is null ? -1 : lot.BayAt(to[0]);
-        if (lot.Known.Length == 0) lot.Known = new byte[h][];
+        if (fit.Known.Length == 0) fit.Known = new byte[h][];
         var book = _book is { } kept && kept.Cost.Length >= w * h * 8 ? kept : _book = new Book(w * h * 8, world.Map.Width * world.Map.Height);
         int turn = book.Next();
         var open = book.Open;
@@ -103,13 +104,13 @@ internal static class CarRoad
             {
                 var move = moves[way][k];
                 if (enters is { } end && Arrives(ax, ay, last[way][k], end) && Clear(ax, ay, last[way][k])) return Path(at, last[way][k]);
-                var row = lot.Known[ay] ??= new byte[w * 8 * Moves.Length];
+                var row = fit.Known[ay] ??= new byte[w * 8 * Moves.Length];
                 ref byte known = ref row[(ax * 8 + way) * Moves.Length + k];
                 if (known == 0) known = Stands(ax, ay, move) ? (byte)1 : (byte)2;
                 if (known == 2) continue;
                 if (ground.BayNear(CellOf(world, ax, ay)))
                 {
-                    if (!lot.Room.TryGetValue(((long)at << 5) | (uint)k, out int hit)) lot.Room[((long)at << 5) | (uint)k] = hit = Blocker(ax, ay, move);
+                    if (!fit.Room.TryGetValue(((long)at << 5) | (uint)k, out int hit)) fit.Room[((long)at << 5) | (uint)k] = hit = Blocker(ax, ay, move);
                     if (hit == -2 || hit >= 0 && hit != own && hit != aim) continue;
                 }
                 int x = ax, y = ay, cost = spent + move.Cost;

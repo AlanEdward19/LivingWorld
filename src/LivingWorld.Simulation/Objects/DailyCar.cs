@@ -43,22 +43,22 @@ public static class DailyCar
     public static long? GoMs(WorldState world, Npc npc, long walkMs, long units, int stayMin, long nowMs)
     {
         if (RulesOf(world) is not { } rule || walkMs <= rule.ShortWalkMin * MinuteMs) return null; // perto: nem olha a casa
-        if (walkMs <= rule.MinWalkMin * MinuteMs && units < rule.LoadUnits && WeatherNow.RowAt(world, npc.CurrentLocation) is not { Kind: not Precipitation.None }) return null;
-        if (DriveMs(world, rule, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, nowMs) || !CanDrive(world, rule, npc) || HomeLife.HomeOf(world, npc) is not { } home || !AtHome(world, npc, home) || !CarBays.Leaves(world, home)) return null;
+        if (walkMs <= rule.MinWalkMin * MinuteMs && units < rule.LoadUnits && (WeatherNow.RowAt(world, npc.CurrentLocation) is not { Kind: not Precipitation.None } || Vehicles.IsOpen(world, npc))) return null; // #1426: de moto também se molha
+        if (DriveMs(world, rule, npc, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, nowMs) || !CanDrive(world, rule, npc) || HomeLife.HomeOf(world, npc) is not { } home || !AtHome(world, npc, home) || !CarBays.Leaves(world, home) || npc.Household is { } payer && Vehicles.Dry(world, home, payer.Value) is not null) return null;
         return Needed(world, rule, npc, nowMs, nowMs + 2 * go + stayMin * MinuteMs) ? null : go;
     }
 
     /// <summary>A ida ao turno: de carro, se a caminhada é longa e é desta pessoa que o carro é de manhã (<see cref="Commuter"/>); senão a pé. A hora de sair de casa sai desta conta.</summary>
     public static long CommuteMs(WorldState world, Npc npc, long walkMs)
     {
-        if (RulesOf(world) is not { } rule || walkMs <= rule.MinWalkMin * MinuteMs || DriveMs(world, rule, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, world.CurrentDate.TotalMilliseconds)) return walkMs; // #304: o veículo que a casa fez e que chega antes
-        return HouseOf(world, npc) is { } house && Commuter(world, rule, house)?.Id == npc.Id && HomeLife.HomeOf(world, npc) is { } home && AtHome(world, npc, home) && CarBays.Leaves(world, home) ? go : walkMs;
+        if (RulesOf(world) is not { } rule || walkMs <= rule.MinWalkMin * MinuteMs || DriveMs(world, rule, npc, walkMs) is not { } go || go >= Making.TripMs(world, npc, walkMs, world.CurrentDate.TotalMilliseconds)) return walkMs; // #304: o veículo que a casa fez e que chega antes
+        return HouseOf(world, npc) is { } house && Commuter(world, rule, house)?.Id == npc.Id && HomeLife.HomeOf(world, npc) is { } home && AtHome(world, npc, home) && CarBays.Leaves(world, home) && Vehicles.Dry(world, home, house.Id.Value) is null ? go : walkMs;
     }
 
-    private static long? DriveMs(WorldState world, HomeDaily rule, long walkMs) =>
-        HomeFreight.HaulOf(world) is { } haul && HomeFreight.VehicleOf(haul) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / car.Mps) : null;
+    private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>
+        HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / car.Mps) : null;
 
-    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= rule.MinAgeYears;
+    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= Math.Max(rule.MinAgeYears, HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { MinAge: { } own } ? own : 0);
 
     /// <summary>O carro está na vaga de casa, vazio e sem ninguém ao volante. #1233: casa sem frente não tem vaga, e quem mora nela vai a pé.</summary>
     private static bool AtHome(WorldState world, Npc npc, Building home)
@@ -99,7 +99,9 @@ public static class DailyCar
         if (RulesOf(world) is not { } rule || HomeLife.HomeOf(world, npc) is not { } home || HomeFreight.FrontOf(world, home) is not { } front) return;
         if (RouteTo(world, npc, home, front.Park, to) is not var (way, off)) return; // #1432: sem passagem em que o carro caiba
         var route = way.Cells;
-        long cellMs = Math.Max(1, (long)(Math.Max(0.1, world.Players.CellM) * (way.Line is null ? 1 : 0.5) / rule.StreetMps * 1000)), stepMs = FootCellMs(world);
+        double mps = HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, home) is { } car ? car.Mps : rule.StreetMps;
+        long cellMs = Math.Max(1, (long)(Math.Max(0.1, world.Players.CellM) * (way.Line is null ? 1 : 0.5) / Math.Min(rule.StreetMps, mps) * 1000)), stepMs = FootCellMs(world);
+        if (npc.Household is { } burns) Vehicles.Burn(world, home, burns.Value, 2 * Math.Max(0, goMs - rule.ParkMin * MinuteMs) / 1000.0 * mps); // #1426: ida e volta
         if (foot is null)
         {
             foot = ToCar(world, npc, npc.CurrentLocation, home, front) is { } path ? npc.CurrentLocation == front.Front && PlayerGround.DoorOf(home) is { } door ? [door.Door, .. path] : path : null;
@@ -357,7 +359,7 @@ public static class DailyCar
         {
             var goal = to.Building is null ? to.Location : BayAt(world, home, to);
             int far = Far(goal, park);
-            if (far is > 0 and <= RouteCells && Road(world, npc, park, goal, parked) is { } path && (to.Building is not null || path.Cells.Count <= 2 * far + 1)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
+            if (far is > 0 and <= RouteCells && Road(world, npc, park, goal, parked, home) is { } path && (to.Building is not null || path.Cells.Count <= 2 * far + 1)) // quem só deixa o mapa não dá a volta no bairro: sai por outro lado
                 return to.Building is null ? (new Way(InSight(path.Cells), null), true) : (path, false);
         }
 
@@ -365,7 +367,7 @@ public static class DailyCar
         {
             if (world.FindCity(home.City) is { } town)
                 foreach (var end in CarRoad.Exits(CityStreets.Of(world, town), world.Map.Width, world.Map.Height).OrderBy(e => Far(e, park) + (to is null ? 0 : Far(e, to.Location))))
-                    if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked) is { } way) return (way, true);
+                    if (Far(end, park) is > 0 and <= RouteCells && Road(world, npc, park, end, parked, home) is { } way) return (way, true);
             return null;
         }
 
@@ -393,37 +395,39 @@ public static class DailyCar
     }
 
     /// <summary>As ruas já achadas com os prédios desta foto (<see cref="Cities.BuildingGroundIndex"/>): o carro da casa faz quase sempre as mesmas idas. Fora do estado do mundo: a busca daria a mesma resposta.</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Cities.BuildingGroundIndex.Snapshot, List<(CellCoord From, CellCoord To, HashSet<CellCoord> Parked, Way? Path)>> Roads = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, List<(CellCoord From, CellCoord To, HashSet<CellCoord> Parked, CarGround.Body? Body, Way? Path)>> Roads = new();
 
     private const int RoadsKept = 64;
 
     /// <summary>Por onde o carro anda, da vaga ao fim: as células e, com vaga na rua, a linha de meia em meia célula de que elas saem (<see cref="CarTrip.Line"/>).</summary>
     internal sealed record Way(IReadOnlyList<CellCoord> Cells, IReadOnlyList<CellCoord>? Line);
 
-    internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked)
+    internal static Way? Road(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked, Building? home = null)
     {
+        var body = CarGround.BodyOf(world, home);
         Cities.BuildingGroundIndex.Covering(world, from); // confere a foto dos prédios
-        if (world.GroundCover is not { } cover || world.Mines is not null && CarBays.Of(world) is null) return Search(world, npc, from, to, parked); // a mina muda o chão sem mudar a foto
-        var known = Roads.GetValue(cover, static _ => []);
+        object? lot = CarBays.Of(world);
+        if (world.GroundCover is not { } cover || world.Mines is not null && lot is null) return Search(world, npc, from, to, parked, home); // a mina muda o chão sem mudar a foto
+        var known = Roads.GetValue(lot ?? cover, static _ => []);
         lock (known)
             foreach (var road in known)
-                if (road.From == from && road.To == to && road.Parked.SetEquals(parked)) return road.Path;
-        var path = Search(world, npc, from, to, parked);
+                if (road.From == from && road.To == to && road.Body == body && road.Parked.SetEquals(parked)) return road.Path;
+        var path = Search(world, npc, from, to, parked, home);
         lock (known)
         {
             if (known.Count >= RoadsKept) known.Clear();
-            known.Add((from, to, parked, path));
+            known.Add((from, to, parked, body, path));
         }
 
         return path;
     }
 
     /// <summary>A busca que <see cref="Road"/> guarda: pela rua, se as casas têm vaga nela (#1418).</summary>
-    internal static Way? Search(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked)
+    internal static Way? Search(WorldState world, Npc npc, CellCoord from, CellCoord to, HashSet<CellCoord> parked, Building? home = null)
     {
         if (CarBays.Of(world) is not { } lot || world.FindCity(npc.City) is not { } city) return ShortPath(world, npc, from, to, parked) is { Count: > 0 } path ? new Way([from, .. path], null) : null;
         List<CellCoord>? line;
-        lock (lot.Room) line = CarRoad.Find(world, CityStreets.Of(world, city), lot, from, AxisOf(lot, from), [to], AxisOf(lot, to), parked);
+        lock (lot) line = CarRoad.Find(world, CityStreets.Of(world, city), lot, CarGround.BodyOf(world, home)!.Value, from, AxisOf(lot, from), [to], AxisOf(lot, to), parked);
         return line is null ? null : new Way([.. line.Select(p => CarRoad.CellOf(world, p.X, p.Y))], line);
     }
 
@@ -465,23 +469,24 @@ public static class DailyCar
     private static HashSet<CellCoord> Parked(WorldState world, Building home)
     {
         var blocked = new HashSet<CellCoord>();
-        if (HomeFreight.HaulOf(world) is not { } haul || CarGround.Body.Of(world, HomeFreight.VehicleOf(haul)) is not { } body) return blocked;
+        if (CarGround.BodyOf(world, home) is not { } body) return blocked;
         var lot = CarBays.Of(world);
         long now = world.CurrentDate.TotalMilliseconds;
         foreach (var car in InCity(world, home.City))
         {
             if (car.Home == home.Id.Value) continue;
-            if (car.Trip is not { } trip) { Cover(car.Cell, car.HeadX); continue; }
-            Cover(trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? HomeFreight.HeadingAt(world, other).X : 1); // a vaga dele: ele pode voltar antes
-            if (!trip.Off && Spot(trip, now) is null) Cover(car.Cell, car.HeadX); // parado no destino
+            if (car.Trip is not { } trip) { Cover(car.Home, car.Cell, car.HeadX); continue; }
+            Cover(car.Home, trip.Route[0], world.FindBuilding(new BuildingId(car.Home)) is { } other ? HomeFreight.HeadingAt(world, other).X : 1); // a vaga dele: ele pode voltar antes
+            if (!trip.Off && Spot(trip, now) is null) Cover(car.Home, car.Cell, car.HeadX); // parado no destino
         }
 
         return blocked;
 
-        void Cover(CellCoord at, int headX)
+        void Cover(long owner, CellCoord at, int headX)
         {
             if (lot?.BayAt(at) >= 0) return;
-            double alongX = body.Half + (headX != 0 ? body.Half : body.Side), alongY = body.Half + (headX != 0 ? body.Side : body.Half);
+            var other = CarGround.BodyOf(world, world.FindBuilding(new BuildingId(owner))) ?? body;
+            double alongX = body.Half + (headX != 0 ? other.Half : other.Side), alongY = body.Half + (headX != 0 ? other.Side : other.Half);
             for (int dy = -(int)alongY; dy <= (int)alongY; dy++)
                 for (int dx = -(int)alongX; dx <= (int)alongX; dx++)
                     if (Math.Abs(dx) < alongX && Math.Abs(dy) < alongY) blocked.Add(new CellCoord(at.X + dx, at.Y + dy));

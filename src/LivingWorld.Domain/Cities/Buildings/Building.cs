@@ -88,7 +88,21 @@ public sealed class Building(
 
     /// <summary>#1426: o veículo da casa (o modelo do catálogo, a cor, a idade); nulo = ainda não escolhido, ou casa sem veículo no dado (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public LivingWorld.Domain.Objects.OwnedVehicle? Vehicle { get; set; }
+    public LivingWorld.Domain.Objects.OwnedVehicle? Vehicle
+    {
+        get => _vehicle;
+        set
+        {
+            if (_vehicle?.Model != value?.Model) Interlocked.Increment(ref s_vehicleVersion);
+            _vehicle = value;
+        }
+    }
+
+    private LivingWorld.Domain.Objects.OwnedVehicle? _vehicle;
+    private static long s_vehicleVersion;
+
+    /// <summary>#1426: muda quando alguma casa troca de modelo de veículo; só diz que é hora de conferir o que se guardou das vagas.</summary>
+    public static long VehicleVersion => Volatile.Read(ref s_vehicleVersion);
 
     /// <summary>#186: a casa atende gente de fora (mesa, venda, cama de aluguel); nulo = não atende (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

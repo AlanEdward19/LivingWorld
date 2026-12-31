@@ -126,7 +126,7 @@ internal readonly struct ParkedCars
         foreach (var car in cars)
         {
             var cells = new HashSet<CellCoord>();
-            foreach (var cell in HomeFreight.Covered(world, car.At, car.AlongX ? (1, 0) : (0, 1), car.AlongX ? (0, 1) : (1, 0)))
+            foreach (var cell in HomeFreight.Covered(world, car.At, car.AlongX ? (1, 0) : (0, 1), car.AlongX ? (0, 1) : (1, 0), car.Home))
                 if (BuildingGroundIndex.Covering(world, cell) is null && !IsDoorstep(world, cell)) cells.Add(cell);
             var others = away;
             bool Other(CellCoord c) => others?.Contains(c) == true || spots.TryGetValue(c, out var homes) && homes.Exists(h => !cars.Exists(o => ReferenceEquals(o.Home, h)));
