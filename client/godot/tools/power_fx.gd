@@ -132,6 +132,9 @@ func _look(kind: String) -> void:
 		from = Vector3(1.0, 0.3, 1.9)
 	elif args.cam == "low":
 		from.y = -0.45
+	if kind == "tether" and args.cam in ["close", "side"]: # quem foi preso, de frente e de perfil
+		focus = foe.position + Vector3(-0.2, 0.6, 0)
+		from = Vector3(-2.0, 0.25, 0.35) if args.cam == "close" else Vector3(0.0, 0.2, 2.0)
 	cam.position = focus + from
 	cam.look_at(focus)
 
@@ -141,6 +144,8 @@ func _spec(kind: String) -> Dictionary:
 		"beam", "projectile", "eyes":
 			return {"actor": caster, "target": foe}
 		"tether":
+			if args.cam in ["close", "side"]: # #1124: num corpo
+				return {"actor": caster, "target": foe}
 			return {"actor": caster, "to": WALL_AT, "normal": Vector3.BACK, "room": Vector4(0.8, 2.2, 0.42, 1.95)} # a fachada da casa do meio
 		"burst", "ground":
 			return {"actor": caster, "to": Vector3(0.7, 0.45 if kind == "burst" else 0.0, 0.2)}
@@ -239,7 +244,7 @@ func _run() -> void:
 		if effect.kind == "portal":
 			caster.rotation.y = 0.35 * PI
 		layer.clear()
-		if effect.kind == "tether":
+		if effect.kind == "tether" and not args.cam in ["close", "side"]:
 			caster.rotation.y = atan2(WALL_AT.x - caster.position.x, WALL_AT.z - caster.position.z)
 		if GESTURE.has(effect.kind):
 			caster.power = PowerBody.new(caster)

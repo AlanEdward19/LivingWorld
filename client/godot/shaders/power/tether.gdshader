@@ -1,4 +1,5 @@
-// #692: a teia. p0.w = estilo: 0 o fio (corda de fios trançados que voa até o alvo, treme e pende), 1 a teia aberta onde prendeu.
+// #692: a teia. p0.w = estilo: 0 o fio (corda de fios trançados que voa até o alvo, treme e pende), 1 a teia aberta onde prendeu, 2 a que abraça uma pessoa
+// (#1124; malha "ball", p1.xyz = meia largura, altura e fundura; sobe dos joelhos aos ombros com fx.y).
 // Fio: p0.xyz = até o alvo (u); p1.x = quanto já chegou 0..1; p1.y = folga (u). Teia: p1.y = meio tamanho (u); a base do nó dá o plano;
 // p0.xyz e p1.z = quanto de superfície há à esquerda, à direita, acima e abaixo do ponto (u): a teia se estica só até a beira dela.
 shader_type spatial;
@@ -6,6 +7,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #include "common.gdshaderinc"
 varying float along;
 varying float len;
+varying vec3 round_at;
 
 void vertex() {
 	vec3 base = MODEL_MATRIX[3].xyz;
@@ -22,6 +24,11 @@ void vertex() {
 		float shiver = exp(-fx.x * 3.2) * 0.35 + (1.0 - step(0.999, p1.x)) * 0.25; // chicoteia ao sair e assenta
 		world += side * sin(k * len * 2.6 - fx.x * 34.0) * shiver * misc.x * 5.0 * k * (1.0 - k) * 4.0;
 		world += side * (UV.y * 2.0 - 1.0) * misc.x * (1.0 + 0.8 * smoothstep(0.88, 1.0, k) + 0.5 * smoothstep(0.08, 0.0, k));
+	} else if (p0.w > 1.5) {
+		along = 0.0;
+		len = 1.0;
+		round_at = normalize(VERTEX);
+		world = base + mat3(MODEL_MATRIX) * (round_at * p1.xyz);
 	} else {
 		along = 0.0;
 		len = 1.0;
@@ -50,6 +57,23 @@ void fragment() {
 			cover = max(cover, in_);
 		}
 		shine = exp(-pow(fract(along * 0.12 - fx.x * 1.2) - 0.5, 2.0) * 90.0) * cover * 0.5;
+	} else if (p0.w > 1.5) {
+		float turn = atan(round_at.x, round_at.z) / 6.28318;
+		float h = asin(clamp(round_at.y, -1.0, 1.0)) / 3.14159 + 0.5; // 0 embaixo, 1 em cima
+		float wob = 0.035 * sin(turn * 25.13 + misc.z * 6.0);
+		float near = 1.0;
+		for (int i = 0; i < 2; i++) { // duas voltas cruzadas e, por cima, as faixas que apertam
+			float s = i == 0 ? 1.0 : -1.0;
+			near = min(near, abs(fract(turn * 3.0 * s + h * 4.0 + wob) - 0.5) * 0.25);
+		}
+		near = min(near, abs(fract(h * 7.0 + wob * 2.0 + turn) - 0.5) / 7.0);
+		float px = fwidth(h) * 0.8;
+		cover = smoothstep(0.013 + px, 0.004, near);
+		dark = smoothstep(0.034, 0.013, near) * (1.0 - cover) * 0.40;
+		float up = smoothstep(fx.y * 1.05 + 0.02, fx.y * 1.05 - 0.04, h) * smoothstep(0.04, 0.12, h) * smoothstep(0.98, 0.90, h); // sobe enrolando
+		cover *= up;
+		dark *= up;
+		shade = 0.75 + 0.2 * round_at.y;
 	} else {
 		vec2 p = UV * 2.0 - 1.0;
 		vec2 way = p / max(length(p), 0.0001);

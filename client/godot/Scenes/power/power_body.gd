@@ -1069,6 +1069,9 @@ static func socket(a, name: String) -> Vector3:
 		"hands":
 			var ends: Array = []
 			for i in 2:
+				if a.skin != null and a.skin.stands(): # #1124: no corpo novo, a mão dele: as proporções do boneco davam perto do cotovelo
+					ends.append(a.to_local(a.skin.holder("hand" + "LR"[i]).global_position))
+					continue
 				var arm: Transform3D = a._body.transform * a._arms[i].transform
 				var end := Vector3(0, -0.36, 0)
 				if a._rig != null and a._rig.active:
