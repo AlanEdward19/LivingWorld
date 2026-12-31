@@ -51,5 +51,13 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Fio das Horas", "Thread of Hours"],
+      ["Há quem sinta os dias vividos como um fio nas mãos e possa voltar por ele. A volta cobra saúde e sono, e pode dar errado.", "Some feel the days they've lived as a thread in their hands and can follow it back. Going back costs health and sleep, and it can go wrong."],
+      ["linhagem do fio", "thread lineage"],
+      ["fios de luz pálida entre os dedos", "threads of pale light between the fingers"]
+    ]
   }
 }

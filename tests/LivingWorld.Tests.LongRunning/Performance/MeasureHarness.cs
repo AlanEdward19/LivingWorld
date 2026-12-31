@@ -112,10 +112,10 @@ public class MeasureHarness
     /// <c>-none</c> declara o mesmo dado sem ninguém com poder; <c>-sight</c> soma ver através de parede e o bloco <c>Conduct</c> (#825);
     /// <c>-mineral</c> põe o que o enfraquece em 20 m no meio da cidade; <c>-weakness</c> dá a ele uma regra própria (#1155); <c>-weakness-town</c>, na cidade inteira.
     /// <c>-daily</c> troca o golpe por um efeito que o NPC usa no dia a dia e que cobra; <c>-toll</c> é o mesmo com o preço no corpo (#1158);
-    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156).</summary>
+    /// <c>-sun</c> dá à energia dele o bloco do céu (#1156); <c>-mastery-daily</c> soma a <c>-daily</c> o domínio do poder e as lições (#1444).</summary>
     private static string? Powers => Environment.GetEnvironmentVariable("LW_MEASURE_POWERS") is { Length: > 0 } mode ? mode : null;
 
-    private static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
+    internal static LivingWorld.Domain.Extraordinary.ExtraordinaryScenarioData? MeasuredPowers(string? asked = null)
     {
         if ((asked ?? Powers) is not { } mode) return null;
         bool real = mode.StartsWith("realtime", StringComparison.Ordinal);
@@ -150,10 +150,11 @@ public class MeasureHarness
         bool sight = mode.EndsWith("-sight", StringComparison.Ordinal);
         if (sight) origins += """, "Conduct": { "SightM": 100, "DefenseSeconds": 90, "SeenStrikes": true }""";
         string effects = (real && !daily ? "\"attribute.strength:2\", \"combat.beam:luz:40:10\"" : "\"attribute.strength:2\"") + (sight ? ", \"perception.see-through:30\"" : "");
+        string mastery = mode.Contains("-mastery", StringComparison.Ordinal) ? $", \"Mastery\": {LivingWorld.Simulation.Extraordinary.Culture.PowerMasteryLoader.Node().ToJsonString()}" : "";
         string reaction = real ? ", \"Reaction\": \"fear:40\"" : "";
         var loaded = LivingWorld.Simulation.Extraordinary.Culture.ExtraordinaryScenarioLoader.Load($$"""
             { "Extraordinary": { "Enabled": true, "Descriptors": [{ "Id": "medido", "Source": "medida", "Mode": "Active", "Reliability": "Guaranteed",
-              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }],
+              "Effects": [{{effects}}], "Costs": [{{(daily ? "\"energy.spend:2\"" : "")}}], "IntrinsicVulnerabilities": ["brasa"{{(near ? ", \"brasa-viva\"" : "")}}], "Manifestations": ["brilho"]{{blocks}} }]{{mastery}},
               "CulturalResponses": [{ "CultureId": 1, "Manifestation": "brilho", "Response": "costume"{{reaction}} }]{{origins}} } }
             """);
         Assert.True(loaded.IsSuccess, loaded.Error);

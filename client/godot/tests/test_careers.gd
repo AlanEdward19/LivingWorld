@@ -16,7 +16,7 @@ const VIEW := {"job": JOB, "bills": [BILL], "notices": [], "listings": [], "dayN
 
 func _texts(panel: Control) -> String:
 	var text := ""
-	for child in panel.box.get_children():
+	for child in panel.box.find_children("*", "Label", true, false) + panel.home.find_children("*", "Label", true, false): # #1444: as contas e a casa ficam na aba Vida
 		text += (String(child.text) + "\n") if child is Label else ""
 	return text
 
@@ -54,7 +54,7 @@ func test_the_panel_shows_the_job_the_bills_and_the_vacancies() -> void:
 	var panel := CareerPanel.new()
 	panel.set_career(VIEW)
 	var text := _texts(panel)
-	check(text.contains("Auxiliar administrativo · Escritório"), "cargo e carreira")
+	check(text.contains("Escritório\nAuxiliar administrativo"), "cargo e carreira")
 	check(text.contains("Salário: 9 por hora · Nível 1 de 3"), "salário e nível")
 	check(text.contains("Horário: 09:00 às 17:00 · Seg–Sex"), "horário")
 	check(text.contains("Próximo turno: amanhã 09:00"), "próximo turno")
@@ -65,7 +65,7 @@ func test_the_panel_shows_the_job_the_bills_and_the_vacancies() -> void:
 	panel.set_career(jobless)
 	text = _texts(panel)
 	check(text.contains("Sem emprego"), "sem emprego")
-	check(text.contains("Monitor escolar · Escola · 8/h · 08:00, 6h · chance 60%"), "a vaga com a chance do motor")
+	check(text.contains("Monitor escolar · Escola\n8/h · 08:00, 6h · chance 60%"), "a vaga com a chance do motor")
 	check(not panel.is_open(), "nasce fechado")
 	panel.toggle()
 	check(panel.is_open(), "O abre")
