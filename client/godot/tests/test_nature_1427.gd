@@ -5,7 +5,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const Sea := preload("res://Scenes/render/sea_renderer.gd")
 const Fauna := preload("res://Scenes/render/fauna_renderer.gd")
 const AnimalMesh := preload("res://Scenes/render/animal_mesh.gd")
-const Sky := preload("res://Scenes/render/sky_backdrop.gd")
+const SkyDrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Flora := preload("res://Scenes/render/wild_flora.gd")
 const PlantMesh := preload("res://Scenes/render/plant_mesh.gd")
 const Levels := preload("res://Scenes/render/visual_levels.gd")
@@ -408,8 +408,8 @@ func test_the_turtle_has_a_shell_and_flippers_and_the_far_mesh_is_simple() -> vo
 
 
 func test_only_the_world_with_a_sea_pays_for_it_in_the_sky() -> void:
-	var land: String = Sky._shader(false).code
-	var sea: String = Sky._shader(true).code
+	var land: String = SkyDrop._shader(false).code
+	var sea: String = SkyDrop._shader(true).code
 	check("#define HAS_SEA" in sea and "sea_shade(vec2" in sea and not "#define HAS_SEA" in land and not "sea_shade(vec2" in land, "a conta do mar só no céu dele")
 	for code: String in [land, sea]:
 		check(not "at_sea" in code and not "IS_SEA" in code and not "SEA_CHUNK" in code, "nada por trocar no texto")

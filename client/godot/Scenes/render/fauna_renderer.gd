@@ -415,7 +415,7 @@ func _write(id: int) -> void:
 		var by := 1.0 / maxf(scale_of.y.y, 0.01)
 		if kind.medium == "Water":
 			circle = float(orbit[0]) * by
-			leap = by * 0.3 if float(look.lengthM) > 1.2 else 0.0
+			leap = by * 0.55 if float(look.lengthM) > 1.2 else 0.0
 		else:
 			circle = float(orbit[0]) * air * by
 			high = float(orbit[1]) * smoothstep(0.0, 1.0, air) * by
