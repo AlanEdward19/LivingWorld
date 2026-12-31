@@ -1,0 +1,22 @@
+{
+  "PowerMastery": {
+    "Levels": [
+      { "Id": "descobriu", "Name": "Descobriu", "Text": "O poder é novo no corpo: às vezes escapa antes da hora.", "From": 0, "Marks": 0, "SlipPercent": 30 },
+      { "Id": "controla", "Name": "Controla", "Text": "O poder sai quando é chamado.", "From": 10, "Marks": 1 },
+      { "Id": "domina", "Name": "Domina", "Text": "O corpo aprendeu a gastar menos e a se refazer mais depressa.", "From": 40, "Marks": 2, "CostPercent": 85, "CooldownPercent": 85 },
+      { "Id": "mestre", "Name": "Mestre", "Text": "O poder já é parte do corpo, e dá para ensinar quase qualquer um que o tenha.", "From": 80, "Marks": 2, "CostPercent": 70, "CooldownPercent": 70 }
+    ],
+    "Marks": [
+      { "Id": "train", "Name": "Treinar por vontade", "How": "Use o poder com calma, gastando a reserva.", "Times": 10 },
+      { "Id": "real", "Name": "Usar quando valeu", "How": "Use o poder para se defender ou para acudir alguém ferido.", "Times": 3 },
+      { "Id": "lesson", "Name": "Aprender com quem sabe", "How": "Peça a quem tem o mesmo tipo de poder, sabe mais e gosta de você.", "Times": 1 },
+      { "Id": "scare", "Name": "Perder o controle e seguir", "How": "Acontece sozinho no começo: o poder escapa, assusta e ensina.", "Times": 1 }
+    ],
+    "Lesson": { "Points": 3, "RestHours": 20, "MinCare": 35 },
+    "Seasoned": "controla",
+    "PerUse": 0.5,
+    "RealFactor": 2,
+    "SlipFactor": 0.5,
+    "SlipFear": 0.35
+  }
+}
