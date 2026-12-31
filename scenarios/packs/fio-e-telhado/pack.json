@@ -7,7 +7,25 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}},
+    "Players": {"Impact": {},
+      "Campaign": {"Bearer": "corpo-leve", "Chapters": [
+        {"Id": "o-tear", "Name": "O tear da família", "Text": "Um aparelho antigo da casa se prendeu ao seu pulso. O corpo ficou leve, e um arrepio avisa antes do perigo.", "Goals": [
+          {"Id": "acorda", "Text": "Sinta o corpo ficar leve", "Counts": "power:corpo-leve"},
+          {"Id": "balanca", "Text": "Use o fio até 3 pontos de domínio", "Counts": "mastery", "Times": 3}]},
+        {"Id": "de-dia", "Name": "De dia, a vida comum", "Text": "De noite há telhados. De dia há gente, conta e trabalho.", "Needed": 2, "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue", "Times": 10},
+          {"Id": "amor", "Text": "Namore ou case com alguém", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "o-soro", "Name": "O que vazou no chão", "Text": "Nos arredores do bairro o chão está doente, e quem mora perto está mudando.", "Needed": 1, "Goals": [
+          {"Id": "conhece", "Text": "Encontre alguém que o soro mudou: {who}", "Counts": "knows:garra-de-soro", "Where": "carrier:garra-de-soro"},
+          {"Id": "treina", "Text": "Treine até 10 pontos de domínio", "Counts": "mastery", "Times": 10}]},
+        {"Id": "alguem-em-perigo", "Name": "Quando o arrepio não é por você", "Text": "O fio serve para segurar quem cai e quem ataca.", "Needed": 1, "Goals": [
+          {"Id": "ajuda", "Text": "Levante alguém do chão, empreste dinheiro ou acolha quem não tem casa", "Counts": "did:lift|lend|takein"},
+          {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"}]},
+        {"Id": "fio-dourado", "Name": "O fio dourado", "Text": "O tear guarda um fio mais forte. Ele sai com treino, ou no maior medo da vida.", "Goals": [
+          {"Id": "forma", "Text": "Alcance o fio dourado", "Counts": "form:fio-dourado"}]}
+      ]
+      }},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

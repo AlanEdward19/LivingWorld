@@ -7,7 +7,26 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6},
+      "Campaign": {"Bearer": "corpo-de-outro-sol", "Chapters": [
+        {"Id": "outro-sol", "Name": "O sol de outro lugar", "Text": "Você sempre foi mais forte do que devia. Agora sabe que o sol é que o enche.", "Goals": [
+          {"Id": "acorda", "Text": "Sinta a força chegar ao corpo", "Counts": "power:corpo-de-outro-sol"},
+          {"Id": "treina", "Text": "Treine até 3 pontos de domínio", "Counts": "mastery", "Times": 3}]},
+        {"Id": "vida-na-roca", "Name": "Um de nós", "Text": "Força nenhuma faz amigos. Viva um pouco como todo mundo.", "Needed": 2, "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue", "Times": 10},
+          {"Id": "amor", "Text": "Namore ou case com alguém", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "os-cacos", "Name": "O que faz mal", "Text": "Pedaços do lugar de onde você veio caíram por perto, e eles apagam a sua força.", "Needed": 1, "Goals": [
+          {"Id": "sente", "Text": "Descubra na pele o que um caco faz", "Counts": "event:PowerWeakened", "Where": "source:caco-do-pasto"},
+          {"Id": "conhece", "Text": "Encontre quem mudou perto deles: {who}", "Counts": "knows:mao-de-caco", "Where": "carrier:mao-de-caco"}]},
+        {"Id": "para-que-serve", "Name": "Para que serve tudo isso", "Text": "A vila tem gente em perigo todos os dias. Você decide se aparece.", "Needed": 1, "Goals": [
+          {"Id": "ajuda", "Text": "Levante alguém do chão, empreste dinheiro ou acolha quem não tem casa", "Counts": "did:lift|lend|takein"},
+          {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"},
+          {"Id": "treina", "Text": "Treine até 15 pontos de domínio", "Counts": "mastery", "Times": 15}]},
+        {"Id": "sol-inteiro", "Name": "Sol inteiro", "Text": "Dizem que o corpo pode guardar um sol inteiro. Falta chegar lá.", "Goals": [
+          {"Id": "forma", "Text": "Alcance o sol inteiro", "Counts": "form:sol-inteiro"}]}
+      ]
+      }},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

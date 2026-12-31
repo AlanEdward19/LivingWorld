@@ -11,6 +11,8 @@ public static class PlayerGoalsEndpoints
             PlayerEndpoints.Identify(http, tokens, policy.Required, playerId) is { } refused ? refused : Reply(gateway.Goals(playerId, start == true))); // #238: ?start=true acrescenta o ponto de partida
         app.MapGet("/players/{playerId}/diary", (HttpContext http, string playerId) =>
             PlayerEndpoints.Identify(http, tokens, policy.Required, playerId) is { } refused ? refused : Reply(gateway.Diary(playerId)));
+        app.MapGet("/players/{playerId}/campaign", (HttpContext http, string playerId) => // #1435: a vida em capítulos; corpo sem história: lista vazia
+            PlayerEndpoints.Identify(http, tokens, policy.Required, playerId) is { } refused ? refused : Reply(gateway.Campaign(playerId)));
         // #455: as falas da conversa com a pessoa, do motor; escolher uma é o interact de sempre com kind "dialogue" (id: a pessoa, verb: a fala)
         app.MapGet("/players/{playerId}/dialogue/{npcId:long}", (HttpContext http, string playerId, long npcId) =>
             PlayerEndpoints.Identify(http, tokens, policy.Required, playerId) is { } refused ? refused : Reply(gateway.Dialogue(playerId, npcId)));

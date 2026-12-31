@@ -1277,6 +1277,8 @@ var _goals_pending := false
 
 func _refresh_goals(delta: float) -> void:
 	_goals_clock += delta
+	if rpg and is_active:
+		preload("res://Scenes/campaign_book.gd").follow(self, delta) # #1435: a vida em capítulos
 	if not rpg or frame == null or _goals_pending or _goals_clock < GOALS_EVERY:
 		return
 	_goals_clock = 0.0

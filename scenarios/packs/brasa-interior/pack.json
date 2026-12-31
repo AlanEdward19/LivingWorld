@@ -7,7 +7,27 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
-    "Players": {"Impact": {}},
+    "Players": {"Impact": {},
+      "Campaign": {"Bearer": "corpo-de-brasa", "Chapters": [
+        {"Id": "primeira-brasa", "Name": "A primeira brasa", "Text": "Uma pedra da família esquentou na sua mão, e o calor não foi embora. Descubra o que ele faz.", "Goals": [
+          {"Id": "acorda", "Text": "Sinta o calor chegar ao corpo", "Counts": "power:corpo-de-brasa"},
+          {"Id": "treina", "Text": "Treine até 5 pontos de domínio", "Counts": "mastery", "Times": 5}]},
+        {"Id": "alguem-na-vila", "Name": "Alguém na vila", "Text": "O calor não paga as contas nem faz companhia. Há uma vida para tocar.", "Needed": 2, "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue", "Times": 10},
+          {"Id": "amor", "Text": "Namore ou case com alguém", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "brasa-rubra", "Name": "A cor da raiva", "Text": "O corpo pode queimar mais forte. Uns chegam lá com treino, outros com raiva.", "Needed": 1, "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa rubra", "Counts": "form:brasa-rubra"},
+          {"Id": "treina", "Text": "Treine até 15 pontos de domínio", "Counts": "mastery", "Times": 15}]},
+        {"Id": "a-outra-linhagem", "Name": "A outra linhagem", "Text": "Há quem guarde o mesmo fogo, frio como cinza, e não goste de dividi-lo.", "Needed": 1, "Goals": [
+          {"Id": "conhece", "Text": "Descubra quem tem o fogo da cinza: {who}", "Counts": "knows:jato-de-cinza", "Where": "carrier:jato-de-cinza"},
+          {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"}]},
+        {"Id": "violeta", "Name": "O que a perda acende", "Text": "A brasa violeta vem do luto, de muito treino ou de quem já a viveu.", "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa violeta", "Counts": "form:brasa-violeta"}]},
+        {"Id": "branca", "Name": "Brasa branca", "Text": "Anos de treino levam a um lugar que ninguém da família alcançou.", "Goals": [
+          {"Id": "forma", "Text": "Alcance a brasa branca", "Counts": "form:brasa-branca"}]}
+      ]
+      }},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

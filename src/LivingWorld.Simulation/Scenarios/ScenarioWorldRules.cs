@@ -143,6 +143,7 @@ public sealed record ScenarioWorldRules(
     private static string? WrongPlayers(PlayerRules? players, PopulationCatalog people, GeographyCatalog ground)
     {
         if (players is null) return null;
+        if (players.Campaign?.Validate() is { } wrongCampaign) return wrongCampaign; // #1435
         if (players.Possession is not { } possession) return "Players.Possession: não pode ser nulo; tire o campo para o padrão";
         if (possession.Belief is not null) // #208: a crença saiu daqui para a cultura; o número antigo não some calado
             return $"Players.Possession.Belief: não existe mais; declare a crença em CultureValues (alvo {CultureTargets.PossessionBelief})";
