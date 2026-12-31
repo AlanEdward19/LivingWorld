@@ -171,6 +171,7 @@ func _build_general(page: VBoxContainer) -> void:
 	_line(page, "Idioma", language_pick)
 	language_note = Kit.text(LANGUAGE_NOTE, page, 14, Kit.GOLD) # #225: por que está cinza, à vista (antes só numa dica de mouse)
 	language_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	preload("res://lang/pick.gd").wire(language_pick, language_note, settings) # #1373: liga a escolha
 
 
 func _build_graphics(page: VBoxContainer) -> void:

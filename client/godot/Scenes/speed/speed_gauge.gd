@@ -64,8 +64,8 @@ func _draw() -> void:
 	var words := "%d m/s · além do limite: uma batida agora mata" % roundi(mps) if forced else text_of(mps, left_s, gains > 0.0, hungry) + (" · ritmo %d%%" % pace if pace < 100 else "")
 	if slower_of(slow) > 1:
 		words += " · mundo %d× mais lento" % slower_of(slow)
-	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))
-	draw_string(font, Vector2((WIDE - WORDS) / 2.0, 12), words, HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, tint)
+	draw_string_outline(font, Vector2((WIDE - WORDS) / 2.0, 12), tr(words), HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, 5, Color(0, 0, 0, 0.8))
+	draw_string(font, Vector2((WIDE - WORDS) / 2.0, 12), tr(words), HORIZONTAL_ALIGNMENT_CENTER, WORDS, 15, tint)
 	draw_rect(Rect2(0, 19, WIDE, 6), Color(0, 0, 0, 0.55))
 	draw_rect(Rect2(1, 20, (WIDE - 2.0) * _shown, 4), tint)
 	draw_rect(Rect2(WIDE * NEAR, 18, 1, 8), Color(1, 1, 1, 0.7)) # onde o esforço começa a pesar

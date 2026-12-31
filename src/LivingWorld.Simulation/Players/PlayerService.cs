@@ -290,15 +290,16 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
         if (PlayerCommands.ControlledBy(world, playerId) is not { } npc)
             return Result<Unit>.Fail($"{PlayerCommands.NotFound} jogador não controla nenhum NPC");
         var asked = (X: dx, Y: dy);
+        long lastMs = npc.Fine?.CmdMs ?? 0;
         if (push) (dx, dy, run) = (0, 0, false); // #1448: quer ir para lá, e o desenho já o segura: o corpo fica
-        if (AwayRefusal(world, npc, dx != 0 || dy != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
+        if (AwayRefusal(world, npc, asked.X != 0 || asked.Y != 0 ? ActionType.Travel : null) is { } away) return Result<Unit>.Fail(away); // #263: no turno de trabalho o corpo não responde
         if (PlayerCustody.WalkRefusal(world, npc, dx, dy) is { } held) return Result<Unit>.Fail(held); // #165: na beira da cela, com o motivo e o prazo
         // #618 (AD-407): rumo zero é parar ou só perguntar a pose (o cliente pede a cada 1,5 s perto de prédio e ao fim de uma ação);
         // no pulo o corpo já está parado, então só o passo de verdade é o jogador agindo e encerra o pulo
         if (dx != 0 || dy != 0) EndSkipOnCommand(world, playerId);
         bool home = PossessorLore.SeesHome(world, npc); // #209
         var result = PlayerWalk.Walk(world, Context(world), npc, dx, dy, run, seq, pace);
-        if (push && result.IsSuccess) PlayerWalk.Push(world, Context(world), npc, asked.X, asked.Y);
+        if (push && result.IsSuccess) PlayerWalk.Push(world, Context(world), npc, asked.X, asked.Y, lastMs);
         if (result.IsSuccess && (dx != 0 || dy != 0)) LivingWorld.Simulation.Extraordinary.Realtime.PowerCommands.StopCharge(world, Context(world), npc); // ADR-0073: só carrega parado
         if (result.IsSuccess) PossessorLore.RememberHome(world, npc, home);
         if (result.IsSuccess)
