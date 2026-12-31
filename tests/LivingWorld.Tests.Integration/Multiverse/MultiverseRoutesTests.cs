@@ -72,6 +72,7 @@ public class MultiverseRoutesTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/multiverse/diff?b={Guid.NewGuid()}")).StatusCode);
 
         // #1463: por um dia e por uma linha. Para uma linha não há instante, e o cliente recusava toda prévia de volta para casa (atMs nulo onde a forma pedia número)
+        Assert.Null((await Json(await admin.GetAsync($"/multiverse/preview?universeId={universes[1]!["id"]}")))["atMs"]);
         foreach (string where in new[] { "toMs=0", $"universeId={universes[1]!["id"]}" })
             Contract("multiverse-preview", await Json(await admin.GetAsync("/multiverse/preview?" + where)), ("atMs", "number"), ("homeId", "string"), ("full", "string"), ("diedIn", "string"), ("unbuilt", new JsonArray("number")));
         // a prévia de um jogador diz quem ele conhece: só a sessão dele a lê (#1167: a linha do tempo filtrada por ele, também)

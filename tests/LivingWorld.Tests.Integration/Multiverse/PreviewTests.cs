@@ -84,8 +84,8 @@ public class PreviewTests
         Assert.Equal((home, (Guid?)home, (long?)null, 0), (away.UniverseId, away.HomeId, away.AtMs, away.Passage!.DriftDays));
     }
 
-    private static ExtraordinaryScenarioData Only(string effect) =>
-        new(true, [new PowerDescriptor(Power, "test", [effect], "Active", ["carrier.health:1"], "Guaranteed", [], [], [], [])]);
+    private static ExtraordinaryScenarioData Only(string effect, string cost = "carrier.health:1") =>
+        new(true, [new PowerDescriptor(Power, "test", [effect], "Active", [cost], "Guaranteed", [], [], [], [])]);
 
     private static Npc Self(MultiverseHost host) => PlayerCommands.ControlledBy(host.World, Player)!;
 
@@ -133,6 +133,21 @@ public class PreviewTests
         var other = host.Service.Jump(DayMs, false, "Outra", "admin").Value!.Universe!.Id;
         Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
         Assert.Equal("none", host.Service.Preview(null, other, Player).Value!.Passage!.Means);
+    }
+
+    /// <summary>#1463: quem está exausto lê o que fazer, e refeito o corpo a volta abre.</summary>
+    [Fact]
+    public void Who_cannot_pay_the_way_home_is_told_what_the_body_lacks()
+    {
+        using var host = new MultiverseHost(powers: Only("multiverse.cross", "carrier.sleep:25"));
+        host.Live(4);
+        var home = host.Library.CurrentId;
+        var me = Embodied(host, gifted: true);
+        Assert.True(host.Service.Jump(2 * DayMs, true, null, "admin", new Voyager(me.Id, Player, ByOrder: true)).Ok);
+        Self(host).SetSleep(0, host.World.CurrentDate.TotalHours);
+        Assert.Equal("Seu corpo não aguenta a passagem agora. Antes de partir: durma algumas horas.", host.Service.Preview(null, home, Player).Value!.Passage!.Refusal);
+        Self(host).SetSleep(100, host.World.CurrentDate.TotalHours);
+        Assert.Null(host.Service.Preview(null, home, Player).Value!.Passage!.Refusal);
     }
 
     /// <summary>#1463: morreu na primeira linha, e quem joga reabriu o dia de antes: o de lá está vivo, a tela diz o que houve com o outro, e ele volta.</summary>

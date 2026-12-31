@@ -320,7 +320,7 @@ static func _settle(app: Node, screen) -> void:
 
 static func _compared(app: Node, screen) -> void:
 	for _i in 300:
-		if not screen.lines.summary.text.begins_with("Comparando"):
+		if screen.lines == null or screen.lines.summary == null or not screen.lines.summary.text.begins_with("Comparando"):
 			return
 		await app.get_tree().create_timer(0.05).timeout
 	print("comparação: FALHOU, não chegou em 15 s")

@@ -87,6 +87,24 @@ public sealed partial class MultiverseService
         return passage is null ? ExtraordinaryInvocationEngine.CostsNow(world, ctx, npc, power.Id, power.Costs).Costs : ExtraordinaryInvocationEngine.PassageCostsNow(world, ctx, npc, power, passage).Costs;
     }
 
+    /// <summary>#1463: o que falta ao corpo para pagar a passagem e como resolver; nulo se ele paga.</summary>
+    private string? Lacking(WorldState world, Npc npc, string id, IReadOnlyList<string> costs)
+    {
+        string? Refused(IReadOnlyList<string> some) => ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, id, some);
+        if (Refused(costs) is null) return null;
+        string[] cures = [.. costs.GroupBy(c => c[..Math.Max(0, c.LastIndexOf(':'))], StringComparer.Ordinal).Where(g => Refused([.. g]) is not null)
+            .Select(g => g.Key switch
+            {
+                "carrier.sleep" => "durma algumas horas",
+                "carrier.hunger" => "coma",
+                "carrier.thirst" => "beba água",
+                "carrier.health" => "recupere a saúde",
+                _ => null,
+            }).OfType<string>()];
+        return cures.Length == 0 ? "Seu corpo não aguenta a passagem agora. Descanse, coma e tente de novo."
+            : $"Seu corpo não aguenta a passagem agora. Antes de partir: {string.Join(", ", cures)}.";
+    }
+
     /// <summary>O meio que <see cref="CrossingMeans"/> escolheria, com a dificuldade e as chances de <see cref="CrossingRoll"/>.</summary>
     private PassageView PassageOf(WorldState world, Voyager voyager, Npc npc, long? toMs, ulong? toSeed)
     {
@@ -99,9 +117,7 @@ public sealed partial class MultiverseService
         string? refusal = Unfit(world, voyager, out _, out _)
             ?? (means is null ? "Você precisa de um poder ou de um objeto que abra o caminho."
                 : toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach ? "É longe demais para esse poder."
-                : ExtraordinaryInvocationEngine.CostRefusal(world, ContextOf(world, new BufferingWorldEventSink()), npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId),
-                    [.. power?.Costs ?? [], .. passage?.Prepare.Costs ?? []]) is not null // o mesmo que o motor soma ao começar
-                    ? "Você não tem agora o que a passagem cobra. Veja o custo e se recupere antes." : null);
+                : Lacking(world, npc, power?.Id ?? CrossingMeans.ObjectId(means.Artifact!.ResourceId), [.. power?.Costs ?? [], .. passage?.Prepare.Costs ?? []])); // o mesmo que o motor soma ao começar
         return new PassageView(means is null ? "none" : power is null ? "object" : "power", means is null ? null : power?.Name ?? power?.Id ?? _players.Names?.For(world)?.Resource(means.Artifact!.ResourceId),
             means?.Artifact?.Consumed ?? false, power is null ? [] : CostsOf(world, npc, power, passage), power is { Reliability: not "Guaranteed" }, means?.ReachMs, refusal, difficulty,
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
