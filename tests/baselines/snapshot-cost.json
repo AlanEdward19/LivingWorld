@@ -44,7 +44,7 @@
           "Fauna": 100758,
           "Flora": 12848,
           "Ground": 978523,
-          "Hearth": 62430,
+          "Hearth": 53758,
           "HearthRules": 1795,
           "HistoryIndex": 40,
           "HistoryRules": 228,
@@ -116,7 +116,7 @@
           "WildlifeRules": 1463,
           "Workplaces": 20182
         },
-        "BlockBytes": 640395
+        "BlockBytes": 637936
       },
       "Clock": {
         "Millis": 109.48,
@@ -240,7 +240,7 @@
           "WildlifeRules": 1117,
           "Workplaces": 37989
         },
-        "BlockBytes": 560577
+        "BlockBytes": 558324
       },
       "Clock": {
         "Millis": 128.96,
@@ -248,7 +248,7 @@
         "AllocatedBytes": 5093064
       }
     },
-    "DeltaOverFull": 0.8753613004473801
+    "DeltaOverFull": 0.8752037821975872
   },
   "5000": {
     "Full": {
@@ -295,7 +295,7 @@
           "Fauna": 497039,
           "Flora": 119369,
           "Ground": 3232595,
-          "Hearth": 326850,
+          "Hearth": 280664,
           "HearthRules": 1795,
           "HistoryIndex": 40,
           "HistoryRules": 228,
@@ -367,7 +367,7 @@
           "WildlifeRules": 1463,
           "Workplaces": 93744
         },
-        "BlockBytes": 2913860
+        "BlockBytes": 2906873
       },
       "Clock": {
         "Millis": 508.18,
@@ -491,7 +491,7 @@
           "WildlifeRules": 1117,
           "Workplaces": 180254
         },
-        "BlockBytes": 2637800
+        "BlockBytes": 2631636
       },
       "Clock": {
         "Millis": 611.07,
@@ -499,6 +499,6 @@
         "AllocatedBytes": 29174024
       }
     },
-    "DeltaOverFull": 0.9052596898958769
+    "DeltaOverFull": 0.9053150928850349
   }
 }

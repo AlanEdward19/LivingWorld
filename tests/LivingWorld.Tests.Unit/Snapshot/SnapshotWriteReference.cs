@@ -237,7 +237,7 @@ internal static class SnapshotWriteReference
     }
 
     private const byte TagNull = 0, TagFalse = 1, TagTrue = 2, TagInt = 3, TagUInt = 4, TagDouble = 5, TagString = 6,
-        TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10;
+        TagArray = 7, TagObject = 8, TagTable = 9, TagColumns = 10, TagRows = 11;
 
     internal static byte[] Encode(JsonNode root, bool columns = true)
     {
@@ -284,6 +284,19 @@ internal static class SnapshotWriteReference
             }
         }
 
+        // #1338: listas só de inteiros, coluna a coluna: os tamanhos e depois as diferenças; a linha curta não tem as últimas colunas
+        void WriteRows(List<List<long>> rows)
+        {
+            tree.WriteByte(TagRows);
+            WriteVar(tree, (ulong)rows.Count);
+            foreach (var row in rows) WriteVar(tree, (ulong)row.Count);
+            for (int c = 0; c < rows.Max(r => r.Count); c++)
+            {
+                long previous = 0;
+                foreach (long value in rows.Where(r => r.Count > c).Select(r => r[c])) { Zigzag(unchecked(value - previous)); previous = value; }
+            }
+        }
+
         void Write(JsonElement node)
         {
             switch (node.ValueKind)
@@ -325,6 +338,7 @@ internal static class SnapshotWriteReference
                         foreach (var n in names) WriteVar(tree, (ulong)Intern(n));
                         foreach (var r in rows) foreach (var p in r.EnumerateObject()) Write(p.Value);
                     }
+                    else if (columns && IntegerRows(rows) is { } lists) WriteRows(lists);
                     else
                     {
                         tree.WriteByte(TagArray);
@@ -355,6 +369,14 @@ internal static class SnapshotWriteReference
         if (rows.Any(r => r.ValueKind != JsonValueKind.Object)) return false;
         var names = rows[0].EnumerateObject().Select(p => p.Name).ToList();
         return rows.All(r => r.EnumerateObject().Select(p => p.Name).SequenceEqual(names));
+    }
+
+    private static List<List<long>>? IntegerRows(List<JsonElement> rows)
+    {
+        if (rows.Count < 2 || rows.Any(r => r.ValueKind != JsonValueKind.Array)) return null;
+        var lists = rows.Select(r => r.EnumerateArray().Select(Integer).ToList()).ToList();
+        if (lists.Max(l => l.Count) is 0 or > 64 || lists.Any(l => l.Any(i => i is null))) return null;
+        return lists.Select(l => l.Select(i => i!.Value).ToList()).ToList();
     }
 
     private static long? Integer(JsonElement value)
