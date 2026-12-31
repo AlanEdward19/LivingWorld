@@ -26,6 +26,7 @@ internal static class WorldWithout
         ("biases", p => p with { Biases = BiasRules.Disabled }, p => p with { Biases = null }), // #163
         ("grief-by-affection", p => p with { GriefByAffection = 0 }, p => p with { GriefByAffection = null }), // #146
         ("personality", p => p with { Personality = PersonalityRules.Disabled }, p => p with { Personality = null }), // #150
+        ("day-plan", p => p with { KeepsDayPlan = false }, p => p with { KeepsDayPlan = null }), // #1428
     ];
 
     private static string BaselinesDir => Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "baselines");

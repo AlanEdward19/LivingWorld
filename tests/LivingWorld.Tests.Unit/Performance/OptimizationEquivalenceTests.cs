@@ -49,7 +49,7 @@ public class OptimizationEquivalenceTests
     // sem o bloco (`LW_CRIME_OFF=court`, comando `hash`) os hashes das sementes 1 e 2 são os de antes, byte a byte (conferido de novo sobre os poços do #194)
     // #1338 (#189, #167, #210, #674, #684): canônico e volátil regravados de propósito: a vila padrão ganha lenha, roupa de inverno, caça, celeiro que decide, fogo e quintal
     // cercado; sem as regras os hashes são os de antes (o teste das regras da Economia, logo abaixo, desliga todas)
-    [InlineData(1UL, "ddbadf1888ca7de37a3374d7a4eb052726bfe78523ed54758332247b2dad9ca4", "3d5d21d46d590cd8d802bc3765b518dc9361df1b603ceb0b48b589adec823207")]
+    [InlineData(1UL, "8faa863484fd5134980447c08d697fda883fd5428c62d8f10ef55894a37e23b6", "2784cf25a37a3529641c7cd88903ed0fbfdad566b865c5f5d0fe0433e8a527df")]
     // #172: só o canônico regravado de propósito: a vila padrão liga o trabalho por dia; sem a regra os hashes são os de antes (o teste logo abaixo)
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
@@ -57,7 +57,7 @@ public class OptimizationEquivalenceTests
     // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
     // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
-    [InlineData(2UL, "3aa66d32b195cc6bf5feb75686a524c3f3e593f33cc57e218fe50741bff0e9b3", "e7c2a8fccaf69b3cedcffabc45fcc2b680c2b0d132bbd802dc9548b4aeefb297")]
+    [InlineData(2UL, "cc3a009bc1f5fa6d95c0a4ed68e86a14db3f8a3fb49448cfdd8fe76558a4e376", "81e86e7de90d1b09d5d74e73f8c970fc53a7c9cb7892f8696999aa61d38973fb")]
     public void Default_scenario_ninety_days_keeps_the_recorded_hashes(
         ulong seed, string canonical, string volatileHash)
     {

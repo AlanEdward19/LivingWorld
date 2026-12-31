@@ -278,7 +278,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                 ActionType candidate;
                 int buySource = 0; // AD-148, só contagem: 1 utilidade, 2 rotina (despensa baixa ou choro)
                 ActionType? routineNow = null; // #353: a rotina com a antecipação da ida, contada uma vez por decisão (a escolha e o _onDuty)
-                bool urgent = HasUrgentNeedForDecision(npc, rules, now)
+                bool urgent = HasUrgentNeedForDecision(npc, rules, now) && !CompanyWaits(world, npc, rules, catalog, stage, now, ref routineNow) // #1428
                     || LivingWorld.Simulation.Extraordinary.Opportunity.AfterlifeOpportunity.Presses(world, npc, now); // #217: o morto que ela quer de volta tira da rotina
                 bool workHour = LivingWorld.Simulation.Observation.PurchaseTally.Diagnose && npc.Employer is not null
                     && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work;
@@ -323,6 +323,7 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (candidate == ActionType.Work && npc.ExtraNeeds is not null && npc.ControllerId is null && IsUrgent(npc.SleepAt(now), rules)
                         && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) != ActionType.Work)
                         candidate = ActionType.Sleep;
+                    if (candidate == ActionType.Work) candidate = WorkOutsideTheShift(world, npc, rules, catalog, stage, now, ref routineNow); // #1428
                     // #275: na hora de deitar (dado) quem está cansado e ninguém conduz não troca a cama por conversa: a utilidade punha "Socialize" às 03:00 com sono 15 e o casal vivia com a noite quebrada
                     // #336: e quem já dorme segue até descansar (a regra da rotina, RestedWake.ReBedLevel): quem mora só, com a companhia baixa, saía da cama de 10 em 10 min à meia-noite para "conversar" sozinho
                     // #359: e quem acordou descansado no escuro, perto da hora dele (o cochilo do bloco `wake`), segue deitado: o comerciante que mora só acordava às 01:50 com a companhia em 18 e "conversava" sozinho até as 04:00
@@ -406,7 +407,9 @@ public sealed partial class BehaviorDecisionSystem : IRunsBetweenHours
                     if (innerNeeds is not null && candidate == beforeMood && !atCustom) candidate = InnerNeeds.ShapeRoutine(world, innerNeeds, ctx, npc, candidate, justCompleted, now);
                     if (candidate is ActionType.Sleep && SupperBeforeSleep(world, npc, catalog, now)) candidate = ActionType.Eat; // AD-157b
                     if (workHour && candidate != beforeMood) diag.MoodAtWork++;
+                    var leisure = candidate;
                     if (brainOn && !atCustom) candidate = BrainWeighsRoutine(world, npc, candidate, now, justCompleted, catalog, stage); // AD-160b: tempo livre
+                    if (!atCustom) candidate = TalksOnlyWithSomeone(world, npc, leisure, candidate, now); // #1428
                 }
 
                 if (npc.ControlledAction is null && WashComesFirst(world, npc, candidate, justCompleted, now) && FetchesWashWater(world, npc, marketIndex)) candidate = ActionType.Buy; // #1223

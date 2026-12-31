@@ -3,25 +3,25 @@
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "4fd8e05853713c5063310c112dce10b50bf5596c4a9e1dac570d06c33066a900"
+    "CanonicalHash": "fc03f1f78668f94908faf55715529defa06925a202de29380ca896888714eae2"
   },
   {
     "Scenario": "default",
     "Seed": 43,
     "Ticks": 3650,
-    "CanonicalHash": "4b6516945a3e6a37252e997f2336360009c6e4aa58b411dcd9f6c25115f21653"
+    "CanonicalHash": "3541f6c1f6d46e8e98de6c17ae93d77e8366f2b35bf9b20be862fba70cf3175a"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 100,
-    "CanonicalHash": "a298c9c1e740fc175a213bf2cc5efa6f61136b24514cba8b67af81b330c144b0"
+    "CanonicalHash": "bc76f73ac16d09fff536217a6c1fa543078c86b31cff2d52594bbb708f2df201"
   },
   {
     "Scenario": "default",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "3ed1517271df1637311e2d8d3e91e33c79696e7aeab7cfaf635a6c6945128401"
+    "CanonicalHash": "86cf4b9c36c1fd1897f40a6c606b72d133aa154c7bebff4ac1066722f9db6086"
   },
   {
     "Scenario": "disease-evolution-off",
@@ -63,6 +63,30 @@
     "Scenario": "late-marriage",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "f1c6cd779f1e9762384a2337453c6f355bd3105d907ef57484b8aa30a7d5c445"
+    "CanonicalHash": "6b2e5ce14dfb76de35359b732b192ffde9963cdb8f4771b37003f92279739ce4"
+  },
+  {
+    "Scenario": "day-plan-off",
+    "Seed": 42,
+    "Ticks": 3650,
+    "CanonicalHash": "4fd8e05853713c5063310c112dce10b50bf5596c4a9e1dac570d06c33066a900"
+  },
+  {
+    "Scenario": "day-plan-off",
+    "Seed": 43,
+    "Ticks": 3650,
+    "CanonicalHash": "4b6516945a3e6a37252e997f2336360009c6e4aa58b411dcd9f6c25115f21653"
+  },
+  {
+    "Scenario": "day-plan-off",
+    "Seed": 42,
+    "Ticks": 100,
+    "CanonicalHash": "a298c9c1e740fc175a213bf2cc5efa6f61136b24514cba8b67af81b330c144b0"
+  },
+  {
+    "Scenario": "day-plan-off",
+    "Seed": 42,
+    "Ticks": 17280,
+    "CanonicalHash": "3ed1517271df1637311e2d8d3e91e33c79696e7aeab7cfaf635a6c6945128401"
   }
 ]

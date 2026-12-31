@@ -1,0 +1,57 @@
+using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Behavior.Decision;
+
+// Parte de BehaviorDecisionSystem — o plano do dia que se mantém ou é largado com motivo (#1428, PsycheRules.KeepsDayPlan).
+public sealed partial class BehaviorDecisionSystem
+{
+    /// <summary>Só quem já tem idade de ofício tem plano do dia: a criança, e mais ainda o bebê, sente falta de alguém e chama na hora, de dia ou de noite.</summary>
+    private static bool KeepsDayPlan(WorldState world, Npc npc) => world.NeedsRules.Psyche is { Enabled: true, KeepsDayPlan: true }
+        && world.PopulationRules.IsTradeAge(npc.AgeYears(world.CurrentDate));
+
+    private static bool BodyPresses(Npc npc, NeedsRules rules, long now) =>
+        IsUrgent(npc.HungerAt(now), rules) || IsUrgent(npc.ThirstAt(now), rules) || IsUrgent(npc.SleepAt(now), rules);
+
+    /// <summary>A falta de companhia é a única coisa que aperta e a hora é do turno ou da cama: espera a hora livre. Antes ela mandava a pessoa à
+    /// utilidade, que não sabe que horas são: o trabalho vencia a conversa e a cama, e quem mora só emendava dias no posto sem dormir nem ver gente.</summary>
+    internal static bool CompanyWaits(WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, LifeStage stage, long now, ref ActionType? routineNow) =>
+        KeepsDayPlan(world, npc) && !BodyPresses(npc, rules, now)
+        && (routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) is ActionType.Work or ActionType.Sleep;
+
+    /// <summary>A utilidade escolheu trabalhar numa hora que não é do turno: com sono, a pessoa se deita; só com falta de gente, vai atrás dela.
+    /// Com fome ou sede o trabalho fica (é de onde sai o pão).</summary>
+    internal static ActionType WorkOutsideTheShift(WorldState world, Npc npc, NeedsRules rules, ActionCatalog catalog, LifeStage stage, long now, ref ActionType? routineNow)
+    {
+        if (!KeepsDayPlan(world, npc) || npc.ControllerId is not null) return ActionType.Work;
+        bool tired = IsUrgent(npc.SleepAt(now), rules);
+        if (!tired && BodyPresses(npc, rules, now)) return ActionType.Work;
+        if ((routineNow ??= RoutineWithCommuteLead(world, npc, catalog, stage)) == ActionType.Work) return ActionType.Work;
+        if (tired) return ActionType.Sleep;
+        return npc.SocialAt(now) <= SocialCriticalNeed ? ConstrainByDevelopment(world, npc, ActionType.Socialize) : ActionType.Work;
+    }
+
+    /// <summary>A falta de gente aperta agora ou vai apertar antes da próxima hora livre (a noite e o turno vêm no meio): quem segue o plano do dia
+    /// sai atrás de alguém enquanto pode, em vez de esperar a solidão chegar.</summary>
+    internal static bool LacksCompany(WorldState world, Npc npc, long now) => KeepsDayPlan(world, npc)
+        && 100 - (npc.SocialAt(now) - HoursToNextFreeTime * npc.SocialNeed.DecayRatePerHour) > world.NeedsRules.UrgencyThreshold;
+
+    /// <summary>Uma noite e um turno, em horas, com que a pessoa conta ao pensar em companhia. Número do modelo.</summary>
+    private const int HoursToNextFreeTime = 16;
+
+    /// <summary>Em casa, sem ninguém ao alcance e sem falta de gente, ninguém passa a tarde "conversando": cuida das suas coisas, e volta à conversa
+    /// quando alguém chega. Com falta de gente segue como antes (tenta, sente a solidão e sai atrás de alguém, AD-186).</summary>
+    internal static ActionType TalksOnlyWithSomeone(WorldState world, Npc npc, ActionType routine, ActionType chosen, long now)
+    {
+        if (chosen is not (ActionType.Socialize or ActionType.Idle) || chosen == ActionType.Idle && routine != ActionType.Socialize) return chosen;
+        var psyche = world.NeedsRules.Psyche;
+        if (!KeepsDayPlan(world, npc) || !psyche.SocializeNeedsCompany || world.FamilyRules.Bonds is not { } bonds || psyche.GossipOrDefault.TalkWithoutPartner
+            || world.ObjectCatalog?.Social is not null // o local de verdade tem a própria conversa (#259)
+            || npc.CurrentAction == ActionType.Travel
+            || npc.Household is not { } hh || world.FindHousehold(hh) is not { IsHomeless: false } home || home.Location != npc.CurrentLocation
+            || LacksCompany(world, npc, now)) return chosen;
+        return SomeoneWithin(world, npc, npc.CurrentLocation, bonds.SocializeRadius) ? ActionType.Socialize : ActionType.Idle;
+    }
+}
