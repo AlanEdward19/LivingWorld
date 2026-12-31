@@ -499,7 +499,7 @@ func _click(shelf: Catalog, row: int, x: float, double := false) -> void:
 		event.double_click = double and down
 		event.position = at
 		event.global_position = at
-		tree.root.push_input(event)
+		tree.root.push_input(event, true) # já nas medidas da tela do jogo, seja qual for a janela do teste
 	await tree.process_frame
 
 
@@ -522,7 +522,7 @@ func test_many_powers_are_marked_by_the_box_and_by_two_clicks() -> void:
 
 
 func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
-	var body := catalog().merged({"mastery": LEVELS, "masteryMax": "l2"})
+	var body := catalog().merged({"mastery": LEVELS, "masteryMax": "l2"}, true)
 	var shelf := await _shelf(body)
 	shelf.pick("a", "acidente")
 	check(shelf.level_box.visible, "o servidor deixa escolher")
@@ -542,7 +542,7 @@ func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows()
 
 
 func test_without_the_servers_word_there_is_no_mastery_to_choose() -> void:
-	var shelf := await _shelf(catalog().merged({"mastery": LEVELS}))
+	var shelf := await _shelf(catalog().merged({"mastery": LEVELS, "masteryMax": ""}, true))
 	shelf.toggle(shelf.power())
 	eq([shelf.level_box.visible, shelf.picked.map(Catalog.to_send)], [false, [{"id": "a", "origin": "nascenca"}]])
 	shelf.free()
