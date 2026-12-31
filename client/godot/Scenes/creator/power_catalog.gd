@@ -57,6 +57,7 @@ var _shown: Array = []
 var _rows: Array = [] ## o que há em cada linha: o poder, ou {} no nome do grupo
 var _room := ImageTexture.create_from_image(Image.create_empty(ICON, ICON, false, Image.FORMAT_RGBA8)) ## guarda o lugar do desenho
 var _wide_room := ImageTexture.create_from_image(Image.create_empty(BOX + ICON, ICON, false, Image.FORMAT_RGBA8))
+var _click_x := 0.0 ## onde o botão desceu na lista; o Godot avisa o clique com o lugar do mouse, que pode já ser outro
 var _on_box := false ## o último clique foi na caixa: o segundo de um clique duplo não marca outra vez
 var _asked := 0
 var _pad_events := {} ## ação do Godot -> o botão do controle ligado a ela enquanto isto está à vista
@@ -150,8 +151,8 @@ static func _half(row: Control, heading_text: String) -> VBoxContainer:
 
 # --- marcar vários (#1435) ---------------------------------------------------------------
 
-func _on_click(at: int, where: Vector2, button: int) -> void:
-	_on_box = boxes and button == MOUSE_BUTTON_LEFT and where.x < BOX + 4
+func _on_click(at: int, _where: Vector2, button: int) -> void:
+	_on_box = boxes and button == MOUSE_BUTTON_LEFT and _click_x < BOX + 4
 	if _on_box and at < _rows.size() and not _rows[at].is_empty():
 		toggle(_rows[at])
 
@@ -278,6 +279,9 @@ func _to_right() -> void:
 
 ## A lista prende as setas: na ponta dela, a de cima vai ao filtro e a de baixo ao botão de criar; a da direita, ao que se faz com o escolhido.
 func _on_list_key(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		_click_x = event.position.x
+		return
 	var at := list.get_selected_items()
 	var to: Control = null
 	if event.is_action_pressed("ui_up", true) and (_shown.is_empty() or not at.is_empty() and _rows[at[0]] == _shown_first()):
