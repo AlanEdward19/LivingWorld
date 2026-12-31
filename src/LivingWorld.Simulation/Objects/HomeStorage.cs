@@ -40,7 +40,7 @@ public static class HomeStorage
                 (best, bestRank) = (i, rank);
         if (best >= 0)
         {
-            var spot = pieces[best].Spot!;
+            var spot = pieces[best].Spot!.Value;
             var descriptor = catalog.Find(pieces[best].Id)!;
             var cells = FurnitureBody.Of(descriptor, spot.Cell, spot.Facing).Cells.Select(c => new CellCoord(origin.X + c.X, origin.Y + c.Y)).ToList();
             return new StoragePlace(descriptor.Id, ObjectLooks.NameOf(descriptor), spot.Floor, new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y), cells, best);
