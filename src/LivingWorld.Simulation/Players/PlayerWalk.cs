@@ -293,11 +293,15 @@ public static partial class PlayerWalk
     private static bool Sidesteps(WorldState world, TickContext ctx, Npc npc, FinePose pose, ref long x, ref long y, double otherX, double otherY)
     {
         double ux = pose.HeadingX / 1000.0, uy = pose.HeadingY / 1000.0, clear = HighSpeed.ClearCells(world);
+        var from = (X: x, Y: y);
         double off = (otherX - x / (double)FinePose.PerCell) * -uy + (otherY - y / (double)FinePose.PerCell) * ux; // de que lado do rumo a pessoa está, em células
-        double near = off > 0 ? off - clear : off + clear, far = off > 0 ? off + clear : off - clear;
+        double near = off > 0 ? off - clear : off + clear, far = off > 0 ? off + clear : off - clear, sight = 6; // m: não troca a pessoa por uma parede logo adiante
+        if (Ahead(near) < sight && Ahead(far) > Ahead(near)) (near, far) = (far, near);
         foreach (double shift in (ReadOnlySpan<double>)[near, far])
             if (TryEnter(world, ctx, npc, ref x, ref y, x + (long)Math.Round(-uy * shift * FinePose.PerCell), y + (long)Math.Round(ux * shift * FinePose.PerCell))) return true;
         return false;
+
+        double Ahead(double shift) => HighSpeed.OpenM(world, npc, from.X / (double)FinePose.PerCell - uy * shift, from.Y / (double)FinePose.PerCell + ux * shift, ux, uy, sight);
     }
 
     /// <summary>#237: onde o corpo está AGORA, sem mudar nada: a pose gravada avançada pelo rumo desde o último comando (no máximo

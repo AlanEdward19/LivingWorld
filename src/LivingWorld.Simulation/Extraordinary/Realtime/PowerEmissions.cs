@@ -99,8 +99,8 @@ internal static class PowerEmissions
         Weakening(world, carrier, PlayerGround.PoseOf(world, npc), located: false) ?? PowerWeakness.Silencer(world, npc, carrier, powerId);
 
     /// <summary>#1441: o que ainda vem pela frente de quem corre: quantos metros faltam (0 = já lá) até onde o emissor corta os poderes desta pessoa de uma vez, e que parte deles sobra ali.
-    /// Entre vários, o que a deixa com menos por <paramref name="perM"/> (a parte que ela perde sozinha por metro). O que se move conta onde foi achado da última vez.</summary>
-    internal static (double Meters, double Keeps)? AheadOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, CellCoord cell, double within, double perM)
+    /// Só conta o que está no rumo (<paramref name="way"/>, de tamanho 1): o que ficou para trás ou ao lado do caminho não segura ninguém. Entre vários, o que a deixa com menos por <paramref name="perM"/> (a parte que ela perde sozinha por metro). O que se move conta onde foi achado da última vez.</summary>
+    internal static (double Meters, double Keeps)? AheadOf(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, CellCoord cell, (double X, double Y) way, double within, double perM)
     {
         if (world.Extraordinary.Origins is not { Emitters.Count: > 0 } rules) return null;
         (double Meters, double Keeps)? best = null;
@@ -110,7 +110,14 @@ internal static class PowerEmissions
             if (cut <= 0) continue;
             foreach (var at in source.At)
             {
-                double dx = at.X - cell.X, dy = at.Y - cell.Y, meters = Math.Max(0, Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM - full);
+                double dx = (at.X - cell.X) * world.Players.CellM, dy = (at.Y - cell.Y) * world.Players.CellM, meters = 0;
+                if (dx * dx + dy * dy > full * full)
+                {
+                    double along = dx * way.X + dy * way.Y, aside = Math.Abs(dy * way.X - dx * way.Y);
+                    if (along <= 0 || aside > full + world.Players.CellM) continue;
+                    meters = Math.Max(0, along - Math.Sqrt(Math.Max(0, full * full - aside * aside)));
+                }
+
                 if (meters >= within || best is { } had && 1 - cut + meters * perM >= had.Keeps + had.Meters * perM) continue; // quase sempre longe: a distância antes do resto
                 if (source.Rule is { } rule ? PowerWeakness.Subject(world, npc, carrier, rule) && !PowerBarriers.Walled(world, at, cell, rule)
                     : Array.IndexOf(PowerEffects.Weaknesses(world, carrier), source.Emitter.Type) >= 0) best = (meters, 1 - cut);

@@ -1,8 +1,7 @@
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
-using LivingWorld.Simulation.Cities;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -19,29 +18,26 @@ public class LeavingTown1441Tests(ITestOutputHelper output)
     private const int Far = 60; // células para fora
     private static readonly (int Dx, int Dy)[] Ways = [(1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707), (0, -1000), (707, -707)];
 
-    /// <summary>A última célula livre da cidade neste rumo e quantas, dali em diante, o passo aceita sem água.</summary>
+    /// <summary>Neste rumo, a partir do centro, a célula de onde sai o maior trecho em que o passo aceita ir sem água, e quantas células ele tem.</summary>
     private static (CellCoord From, int Free) Edge(WorldState world, Npc npc, CellCoord center, int dx, int dy)
     {
-        int sx = Math.Sign(dx), sy = Math.Sign(dy);
-        var town = world.Buildings.Where(b => b.Position is not null).SelectMany(b => LivingWorld.Domain.Cities.Buildings.BuildingFootprintGenerator.Generate(b)
-            .Select(c => new CellCoord(c.Cell.X + b.Position!.Value.X, c.Cell.Y + b.Position!.Value.Y))).ToHashSet();
-        int last = 0;
-        for (int i = 0; i < 400; i++)
-            for (int side = -3; side <= 3; side++)
-                if (town.Contains(new(center.X + sx * i - sy * side, center.Y + sy * i + sx * side))) last = i;
-        for (int i = last + 1; i < last + 20; i++)
-        {
-            var from = new CellCoord(center.X + sx * i, center.Y + sy * i);
-            int free = 0;
-            for (var at = from; free < Far; free++)
+        int sx = Math.Sign(dx), sy = Math.Sign(dy), most = 0;
+        var best = center;
+        for (int side = -12; side <= 12; side += 3)
+            for (int i = 0; i < 200; i++)
             {
-                var next = new CellCoord(at.X + sx, at.Y + sy);
-                if (!world.Map.TryGetCell(next, out var ground) || ground.HasWater || PlayerGround.StepRefusal(world, npc, at, next) is not null) break;
-                at = next;
+                var from = new CellCoord(center.X + sx * i - sy * side, center.Y + sy * i + sx * side);
+                int free = 0;
+                for (var at = from; free < Far; free++)
+                {
+                    var next = new CellCoord(at.X + sx, at.Y + sy);
+                    if (!world.Map.TryGetCell(next, out var ground) || ground.HasWater || PlayerGround.At(world, next) is not null || PlayerGround.StepRefusal(world, npc, at, next) is not null) break;
+                    at = next;
+                }
+                if (free > most && PlayerGround.At(world, from) is null) (best, most) = (from, free);
+                i += free; // o resto deste trecho é menor
             }
-            if (free >= 12) return (from, free);
-        }
-        return (center, 0);
+        return (best, most >= 12 ? most : 0);
     }
 
     [Theory]
@@ -78,7 +74,10 @@ public class LeavingTown1441Tests(ITestOutputHelper output)
                 {
                     PlayerControlTests.Place(world, who, from);
                     Leg(dx, dy, pace, age, from, free);
-                    Leg(-dx, -dy, pace, age, who.CurrentLocation, free);
+                    int far = Math.Clamp(Math.Max(Math.Abs(who.CurrentLocation.X - from.X), Math.Abs(who.CurrentLocation.Y - from.Y)), 8, free); // volta de onde parou, pela mesma linha
+                    var there = new CellCoord(from.X + Math.Sign(dx) * far, from.Y + Math.Sign(dy) * far);
+                    PlayerControlTests.Place(world, who, there);
+                    Leg(-dx, -dy, pace, age, there, far);
                 }
             }
             if (who.IsAlive) Assert.True(service.Logout(world, "alan").IsSuccess);
@@ -86,7 +85,8 @@ public class LeavingTown1441Tests(ITestOutputHelper output)
             void Leg(int dx, int dy, int pace, int age, CellCoord from, int free)
             {
                 if (!who.IsAlive) return;
-                if (who.Combat?.Thrown is not null) Impacts.CutShort(world, ctx, who);
+                if (who.Combat?.Thrown is not null) { Impacts.CutShort(world, ctx, who); PlayerControlTests.Place(world, who, from); }
+                if (!who.IsAlive) return;
                 who.SetHealth(100);
                 who.SetHunger(100, world.CurrentDate.TotalHours);
                 who.SetSleep(100, world.CurrentDate.TotalHours);
@@ -96,6 +96,7 @@ public class LeavingTown1441Tests(ITestOutputHelper output)
                 {
                     if (Math.Max(Math.Abs(who.CurrentLocation.X - from.X), Math.Abs(who.CurrentLocation.Y - from.Y)) >= free - 6) break;
                     int step = Math.Max(1, (int)Math.Round(50 * HighSpeed.ScalePercent(world) / 100));
+                    while (!WorldMillis.IsValidTickDelta(step)) step--;
                     service.SetTickDelta(world, "admin", step);
                     service.Walk(world, "alan", dx, dy, true, 0, pace);
                     clock.Tick(world, step);
@@ -109,7 +110,7 @@ public class LeavingTown1441Tests(ITestOutputHelper output)
                     if (t.Cause == HighSpeed.Crash && t.By is null) crashes++;
                 }
                 if (!who.IsAlive || who.Combat?.Thrown is { Cause: HighSpeed.Crash })
-                    lost.Add($"{age} anos, ritmo {pace}, de {from} para ({dx},{dy}): {(who.IsAlive ? "bateu" : "MORREU")} em {who.CurrentLocation}, choque {who.Combat?.Thrown?.ShockCmps / 100.0:0.0} m/s, dano {who.Combat?.Thrown?.Harm}, prédio {who.Combat?.Thrown?.Building}");
+                    lost.Add($"{age} anos, ritmo {pace}, de {from} para ({dx},{dy}): {(who.IsAlive ? "bateu" : "MORREU")} em {who.CurrentLocation}, choque {who.Combat?.Thrown?.ShockCmps / 100.0:0.0} m/s, causa {who.Combat?.Thrown?.Cause}, por {who.Combat?.Thrown?.By}, dano {who.Combat?.Thrown?.Harm}, prédio {who.Combat?.Thrown?.Building}, perto {string.Join(" ", world.Npcs.Where(o => o.IsAlive && o.Id != who.Id && PlayerCombat.MetersBetween(world, o, who) < 3).Select(o => $"{o.Id.Value} a {PlayerCombat.MetersBetween(world, o, who):0.0} m"))}, fina ({who.Fine?.X},{who.Fine?.Y}), de ({who.Combat?.Thrown?.FromX},{who.Combat?.Thrown?.FromY}) a {who.Combat?.Thrown?.Cmps / 100.0:0.0} m/s, livre {free}, adiante {string.Join("|", Enumerable.Range(0, 4).Select(k => (A: new CellCoord(who.CurrentLocation.X + Math.Sign(dx) * k, who.CurrentLocation.Y + Math.Sign(dy) * k), B: new CellCoord(who.CurrentLocation.X + Math.Sign(dx) * (k + 1), who.CurrentLocation.Y + Math.Sign(dy) * (k + 1)))).Select(c => PlayerGround.StepRefusal(world, who, c.A, c.B) ?? "ok"))}, noite {LivingWorld.Simulation.Extraordinary.Realtime.PowerSun.IsNight(world, world.CurrentDate.TotalMilliseconds)}, atropelou {string.Join(" ", world.Npcs.Where(o => o.Combat?.Thrown is { } u && u.By == who.Id.Value).Select(o => $"{o.Id.Value} {o.CurrentAction} {o.AgeYears(world.CurrentDate)} de ({o.Combat!.Thrown!.FromX},{o.Combat.Thrown.FromY})"))}");
             }
         }
         output.WriteLine($"{period} {seed}: {runs} saídas e voltas, {falls} quedas, {crashes} batidas em nada, até {best:0} m/s");

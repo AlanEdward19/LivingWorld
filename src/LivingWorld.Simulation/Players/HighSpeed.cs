@@ -104,8 +104,59 @@ public static partial class HighSpeed
         if (Sinks(world, npc)) // #1361: na água não há onde frear: ele afunda, e ela bate
             Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Sunk, null, defended: false, brake: world.Players.Fast!.BrakeG,
                 shockMps: Math.Min(mps, world.Players.Impact!.MaxMps) * (world.Players.Fast.ScrapeShare ?? 0.25) * world.Players.Impact.WaterShare);
-        else Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: BrakeOf(world, npc, mps));
+        else
+        {
+            var (brake, passed) = SeenBrake(world, npc, ux, uy, mps);
+            Impacts.Push(world, ctx, npc, ux, uy, Impacts.MassKg(world, npc) * mps, Brake, null, defended: false, brake: brake, passed: passed);
+        }
         Unmasked(world, ctx, npc, mps);
+    }
+
+    /// <summary>#1464: quem solta a corrida perto de uma parede ou de alguém vê o que vem, no tempo dele, e finca o pé para parar antes: freia mais, até tantas vezes quantas ele tem de tempo a
+    /// mais que uma pessoa. O que nem assim couber é batida.</summary>
+    /// <returns>A freada (em g) e de quem ele desvia no caminho.</returns>
+    private static (double Brake, HashSet<long>? Passed) SeenBrake(WorldState world, Npc npc, double ux, double uy, double mps)
+    {
+        double brake = BrakeOf(world, npc, mps), needs = mps * mps / (2 * 9.81 * brake), length = Math.Sqrt(ux * ux + uy * uy), cellM = world.Players.CellM;
+        if (world.Players.Fast is not { RampS: > 0 } || length < 1e-6 || PlayerGround.InsideBuilding(world, npc) is not null) return (brake, null);
+        (ux, uy) = (ux / length, uy / length);
+        var (x, y) = PlayerCombat.Where(world, npc);
+        double open = OpenM(world, npc, x, y, ux, uy, needs + TouchM);
+        bool sees = SeesInTime(world, npc, ((long)(x * FinePose.PerCell), (long)(y * FinePose.PerCell)), (int)Math.Round(ux * 1000), (int)Math.Round(uy * 1000), mps);
+        var near = InTheWay(world, npc, PlayerGround.PoseOf(world, npc), open);
+        HashSet<long>? passed = null;
+        foreach (var (other, ox, oy) in near)
+        {
+            double along = ((ox - x) * ux + (oy - y) * uy) * cellM, off = ((oy - y) * ux - (ox - x) * uy) * cellM;
+            if (along > open || Math.Abs(off) > PowerMobility.TouchM) continue;
+            if (along <= 0 || sees && (Beside(ox, oy, 1) || Beside(ox, oy, -1))) (passed ??= []).Add(other.Id.Value); // por quem já está ao lado, ele já passou
+            else open = Math.Min(open, along);
+        }
+        open -= PowerMobility.TouchM;
+        if (open >= needs || LiftedPeople.GentleOf(world, npc) is not null) return (brake, passed); // com alguém nos braços, só o que esse corpo aguenta
+        return (Math.Min(mps * mps / (2 * 9.81 * Math.Max(0.1, open)), brake * Quickness(world, npc, mps)), passed);
+
+        // há chão livre, sem outra pessoa, deste lado dela?
+        bool Beside(double ox, double oy, int side)
+        {
+            double aside = side * (PowerMobility.TouchM + 0.05) / cellM, sx = ox - uy * aside, sy = oy + ux * aside;
+            var cell = new CellCoord((int)Math.Floor(sx), (int)Math.Floor(sy));
+            return world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && PlayerGround.At(world, cell) is null && !near.Exists(o => Touches(world, sx, sy, o.X, o.Y));
+        }
+    }
+
+    /// <summary>Quantos metros de chão sem parede nem cerca há a partir deste ponto (em células), até <paramref name="most"/>.</summary>
+    internal static double OpenM(WorldState world, Npc npc, double x, double y, double ux, double uy, double most)
+    {
+        var at = new CellCoord((int)Math.Floor(x), (int)Math.Floor(y));
+        for (double gone = 0.25; gone * world.Players.CellM < most; gone += 0.25)
+        {
+            var next = new CellCoord((int)Math.Floor(x + ux * gone), (int)Math.Floor(y + uy * gone));
+            if (next == at) continue;
+            if (PlayerGround.At(world, next) is not null || PlayerGround.StepRefusal(world, npc, at, next) is not null) return (gone - 0.25) * world.Players.CellM; // deslizando ninguém acerta a porta
+            at = next;
+        }
+        return most;
     }
 
     private static bool Sinks(WorldState world, Npc npc) => world.Players.Fast is { RampS: > 0 } && PlayerGround.InsideBuilding(world, npc) is null && PowerMobility.Wet(world, PlayerGround.PoseOf(world, npc));
@@ -118,7 +169,8 @@ public static partial class HighSpeed
         if (world.Players.Fast is not { RampS: > 0 }) return mps;
         if (Soars(world, npc)) run = Math.Min(mps, Math.Max(run, PowerMobility.GlideMps(world, npc, pose.Run)));
         else if (!pose.Run || mps <= run || PowerMobility.AirOf(world, npc) is not null) return mps;
-        return Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
+        double eased = Eased(world, npc, Math.Max(run, (pose.Cmps ?? 0) / 100.0), mps, elapsedMs);
+        return eased > mps && Nearing(world, npc) is { } holds ? Math.Max(mps, Math.Min(eased, holds)) : eased; // #1464: diante do que o enfraquece ele freia, não espera o embalo acabar
     }
 
     /// <summary>A velocidade depois de <paramref name="elapsedMs"/>, indo da que ele tem para a que quer, pela arrancada de cada um.</summary>
@@ -286,13 +338,18 @@ public static partial class HighSpeed
 
     /// <summary>#1441: perto do que o enfraquece, quem corre sente a força faltar antes de chegar: a velocidade (m/s) que ainda tem ali é a que ele perde sozinho no espaço que resta, até a que
     /// lhe sobra lá dentro. Quem é apanhado de repente (um golpe, algo que veio até ele) cai como sempre. Nulo = nada por perto.</summary>
-    internal static double? Nearing(WorldState world, Npc npc)
+    internal static double? Nearing(WorldState world, Npc npc) => npc.Fine is { Run: true, Cmps: { } made } pose
+        && (pose.HeadingX != 0 || pose.HeadingY != 0) ? Nearing(world, npc, new CellCoord(pose.CellX, pose.CellY), (pose.HeadingX, pose.HeadingY), made / 100.0, world.TickDeltaMs) : null;
+
+    /// <summary>O mesmo para quem está em <paramref name="cell"/> a <paramref name="mps"/> e só volta a sentir daqui a <paramref name="sliceMs"/>.</summary>
+    private static double? Nearing(WorldState world, Npc npc, CellCoord cell, (double X, double Y) way, double mps, long sliceMs)
     {
-        if (world.Players.Fast is not { RampS: > 0 } || world.Extraordinary.Origins is not { Emitters.Count: > 0 } || npc.Fine is not { Run: true, Cmps: { } made } pose
+        if (world.Players.Fast is not { RampS: > 0 } || world.Extraordinary.Origins is not { Emitters.Count: > 0 }
             || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || PowerMobility.WholeSprint(world, npc) is not { } whole || whole <= world.Players.RunMaxMps) return null;
-        double run = world.Players.RunMaxMps, ramp = RampS(world, npc), step = made / 100.0 * world.TickDeltaMs / 1000 + world.Players.CellM; // o que anda até sentir de novo, e a folga da grade
-        if (PowerEmissions.AheadOf(world, npc, carrier, new CellCoord(pose.CellX, pose.CellY), ramp * whole + step, 1 / (ramp * whole)) is not var (left, keeps)) return null;
-        return Math.Max(run, whole * keeps) + Math.Max(0, left - step) / ramp;
+        double run = world.Players.RunMaxMps, room = world.Players.Fast.StopM > 0 ? world.Players.Fast.StopM : RampS(world, npc) * whole, length = Math.Max(1e-6, Math.Sqrt(way.X * way.X + way.Y * way.Y)), step = mps * sliceMs / 1000 + world.Players.CellM; // o que anda até sentir de novo, e a folga da grade
+        if (PowerEmissions.AheadOf(world, npc, carrier, cell, (way.X / length, way.Y / length), room + step, 1 / room) is not var (left, keeps)) return null;
+        double least = Math.Max(run, whole * keeps);
+        return Math.Sqrt(least * least + Math.Max(0, whole * whole - least * least) * Math.Max(0, left - step) / room);
     }
 
     /// <summary>#1361: vai tão acima do que as pernas dão que não para de uma vez?</summary>

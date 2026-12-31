@@ -20,7 +20,8 @@ internal sealed record ThrownCourse(List<ThrownLeg> Legs, CellCoord End, List<Th
 public static partial class PowerMobility
 {
     private const double ThrownStep = 0.125; // o caminho se confere a cada oitavo de célula
-    private const double TouchM = 0.6, BodyHighM = 1.6; // a que distância (no plano e na altura) dois corpos se tocam
+    internal const double TouchM = 0.6;
+    private const double BodyHighM = 1.6; // a que distância (no plano e na altura) dois corpos se tocam
     private const double HeadroomM = WorldScale.FloorMeters - BodyHighM; // dentro de casa os pés sobem até aqui: a cabeça bate no teto
     private const double RollMps = 2.5, WadeMps = 1.2;
     private const double Scrape = 0.7; // o que sobra da velocidade para a frente quando o corpo toca o chão
@@ -28,7 +29,7 @@ public static partial class PowerMobility
 
     /// <summary>Para onde vai o corpo que sai a <paramref name="mps"/> no rumo (<paramref name="ux"/>, <paramref name="uy"/>), de tamanho 1.</summary>
     internal static ThrownCourse Course(WorldState world, Npc npc, (double X, double Y) from, double fromM, double ux, double uy, double mps, ThrownHow how, double massKg,
-        BodyImpactRules rules, long now, long? pusher, double? brakeG = null, double riseMps = 0)
+        BodyImpactRules rules, long now, long? pusher, double? brakeG = null, double riseMps = 0, HashSet<long>? passed = null)
     {
         var legs = new List<ThrownLeg>();
         var shocks = new List<ThrownShock>();
@@ -48,6 +49,7 @@ public static partial class PowerMobility
         double at = now; // ms, com fração
         var good = start;
         var others = Near(world, npc, inside, floor, from, pusher, Math.Max(2, mps * mps / 4));
+        if (brakeG is not null && world.Players.Fast is { RampS: > 0 }) others.RemoveAll(o => Impacts.Down(world, o.Npc) || passed?.Contains(o.Npc.Id.Value) == true); // #1464: por cima de quem já está no chão ele passa, como quando corre
         Building? hit = null;
         var cars = inside is null ? Objects.ParkedCars.Of(world, npc, many: true) : default; // #1361
 
