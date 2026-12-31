@@ -165,7 +165,8 @@ func quick_start(period_id: String, fresh := false) -> void:
 ## servidor da mais nova gravação para a mais velha). Vazio se não há.
 static func saved_world_of(saved: Array, period_id: String) -> Dictionary:
 	for world in saved:
-		if world is Dictionary and String(world.get("periodId", "")) == period_id and String(world.get("origin", "")) == "player":
+		if world is Dictionary and String(world.get("periodId", "")) == period_id and String(world.get("origin", "")) == "player" \
+				and SavedWorldsMenu.unopenable_cause(world) in ["", "busy"]: # #1437: o que não abre não se retoma; cria outro
 			return world
 	return {}
 
@@ -444,6 +445,8 @@ func continue_info(_status_body: Dictionary = {}) -> Dictionary:
 	for world in list.body:
 		if bool(world.get("isCurrent", false)):
 			open = world
+		if title != null and SavedWorldsMenu.unopenable_cause(world) == "busy": # #1437: o servidor ligou com outro mundo; dizer por quê
+			title.set_status("O arquivo de “%s” está ocupado agora. Tente de novo em Meus mundos." % SavedWorldsMenu.display_name(world), false)
 	if open.is_empty():
 		return {}
 	_open_world_id = String(open.get("worldId", ""))
@@ -477,6 +480,7 @@ func show_new_world() -> void:
 
 
 func show_options() -> void:
+	options.api = api
 	_switch(options)
 
 

@@ -352,6 +352,17 @@ public static class PlayerCommands
         }
     }
 
+    /// <summary>#1466: o corpo segue no mundo por conta própria, envelhece e pode morrer, também quando é o personagem do jogador (que ao sair do jogo sairia
+    /// do mundo, <see cref="PlayerAway"/>). Ele continua sendo o personagem dele: quem volta o encarna de novo.</summary>
+    public static Result<Npc> LetLive(WorldState world, TickContext ctx, string playerId)
+    {
+        if (ControlledBy(world, playerId) is not { } npc) return Result<Npc>.Fail($"{NotFound} jogador não controla nenhum NPC");
+        PossessionWill.Release(world, npc, ctx.CurrentTick);
+        PossessionContest.End(world, npc, ctx.CurrentTick);
+        ReleaseBody(world, npc);
+        return Result<Npc>.Ok(npc);
+    }
+
     /// <summary>#690, #691: quem esperava fora do mundo pelo jogador volta a ele e retoma a própria vida.</summary>
     internal static void Rejoin(WorldState world, TickContext ctx, Npc npc)
     {

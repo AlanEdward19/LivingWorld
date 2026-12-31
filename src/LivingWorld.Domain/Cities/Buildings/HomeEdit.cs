@@ -19,6 +19,35 @@ public sealed record EdgeEdit(int Floor, int AX, int AY, int BX, int BY, string 
 /// <summary>#264: pintura (id de <c>Home.paints</c>) num piso (célula) ou numa parede (aresta).</summary>
 public sealed record PaintMark(string Kind, int Floor, int X, int Y, int BX, int BY, string Paint);
 
+/// <summary>#1365: a janela numa parede de fora que o morador abriu (<c>Open</c>) ou fechou; sem marca, vale a janela de sempre da fachada (<see cref="HomeEditor.DefaultWindow"/>).</summary>
+public sealed record WindowEdit(int Floor, int AX, int AY, int BX, int BY, bool Open)
+{
+    [JsonIgnore] public WallEdge Edge => WallEdge.Between(new CellCoord(AX, AY), new CellCoord(BX, BY));
+}
+
+/// <summary>#1365: o cômodo que tem a célula é deste tipo (<c>Rooms.kinds</c> do cenário); a última marca do cômodo vence.</summary>
+public sealed record RoomMark(int Floor, int X, int Y, string Kind);
+
+/// <summary>#1365: as partes da obra que uma mudança pôs ou tirou, para desfazer só o que ela fez.</summary>
+public sealed record WorkParts(IReadOnlyList<EdgeEdit>? Edges = null, IReadOnlyList<CellCoord>? Cells = null, IReadOnlyList<PaintMark>? Paints = null,
+    IReadOnlyList<WindowEdit>? Windows = null, IReadOnlyList<RoomMark>? Kinds = null);
+
+/// <summary>#1365: uma mudança que ainda dá para desfazer. A obra guarda o que pôs (<c>Came</c>), o que tirou (<c>Gone</c>) e, só se mudaram, o telhado e os andares de antes e de depois; o móvel guarda o
+/// comando que o devolve (<c>Verb</c>). <c>Paid</c> volta para quem pagou (<c>By</c>); negativo, é o que a venda deu e a pessoa devolve.</summary>
+public sealed record WorkUndo(long AtMs, long By, long Paid, string Note,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Verb = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkParts? Came = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WorkParts? Gone = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RoofChange? Roof = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StoreyChange? Storeys = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Did = null);
+
+/// <summary>#1365: o telhado antes e depois da obra (nulo = o original).</summary>
+public sealed record RoofChange(string? From, string? To);
+
+/// <summary>#1365: os andares levantados antes e depois da obra, e a escada de antes.</summary>
+public sealed record StoreyChange(int From, int To, CellCoord? Stair);
+
 /// <summary>#265: um móvel pago e ainda não posicionado, com o lugar físico em que está (<c>Where</c>): <c>shop</c> (reservado no estoque da loja em nome da casa; com <c>ReadyAtMs</c> no
 /// futuro a loja ainda o fabrica), <c>hands</c> (nas mãos de <c>Carrier</c>, com <c>Helper</c> se dois levam), <c>car</c> (no porta-malas do veículo da casa), <c>courier</c> (a caminho nas mãos do
 /// entregador <c>Courier</c>, de <c>DepartMs</c> a <c>DueMs</c>) ou <c>depot</c> (o depósito da casa, pronto para posicionar). <c>Seq</c> numera por casa (só cresce). <c>Buyer</c> (#278): o morador que fez o pedido pelo plano do dia (nulo = compra do jogador); só os pedidos marcados são entregues e postos no lugar pelo morador, e o presente vale na entrega.
@@ -89,11 +118,54 @@ public sealed class HomeEdit
     /// <summary>#296: a ida em curso com o carro da casa (<see cref="CarTrip"/>); nula com ele parado.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CarTrip? Trip { get; set; }
 
+    /// <summary>#1365: janelas abertas ou fechadas pelo morador; nulo = as de sempre.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<WindowEdit>? Windows { get; set; }
+
+    /// <summary>#1365: o tipo que o morador deu a cada cômodo; nulo = o do planejador.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<RoomMark>? Kinds { get; set; }
+
+    /// <summary>#1365: o telhado escolhido (id de <c>Home.build.roofs</c>); nulo = o de sempre da casa.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Roof { get; set; }
+
+    /// <summary>#1365: andares levantados por cima dos de origem.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int Storeys { get; set; }
+
+    /// <summary>#1365: onde fica a escada da casa que nasceu térrea e ganhou andar.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public CellCoord? Stair { get; set; }
+
+    /// <summary>#1365: quanto já se pagou de obra (o que se desfez não conta).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public long WorkPaid { get; set; }
+
+    /// <summary>#1365: as últimas mudanças feitas por quem joga, da mais antiga à mais nova.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<WorkUndo>? Undo { get; set; }
+
+    /// <summary>Cópia para experimentar uma mudança sem tocar na casa (sem o histórico de desfazer).</summary>
+    public HomeEdit Copy() => new()
+    {
+        Added = [.. Added],
+        Moved = [.. Moved],
+        Removed = [.. Removed],
+        Edges = [.. Edges],
+        Cells = [.. Cells],
+        Paints = [.. Paints],
+        Parcels = [.. Parcels],
+        NextParcel = NextParcel,
+        Car = Car,
+        Trip = Trip,
+        Windows = Windows is null ? null : [.. Windows],
+        Kinds = Kinds is null ? null : [.. Kinds],
+        Roof = Roof,
+        Storeys = Storeys,
+        Stair = Stair,
+        WorkPaid = WorkPaid,
+    };
+
     /// <summary>Contador de execução (fora do snapshot): invalida os caches derivados da planta e dos cômodos.</summary>
     [JsonIgnore] public int Version { get; private set; }
 
     public void Touch() => Version++;
 
     [JsonIgnore]
-    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null;
+    public bool IsEmpty => Added.Count == 0 && Moved.Count == 0 && Removed.Count == 0 && Edges.Count == 0 && Cells.Count == 0 && Paints.Count == 0 && Parcels.Count == 0 && Car is null && Trip is null
+        && Windows is not { Count: > 0 } && Kinds is not { Count: > 0 } && Roof is null && Storeys == 0 && Undo is not { Count: > 0 };
 }

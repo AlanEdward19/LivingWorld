@@ -212,7 +212,7 @@ func _draw_furniture(origin: Vector2, side: float, font: Font) -> void:
 		var along := Vector2(-back.y, back.x) * (box.size / 2.0)
 		draw_line(middle - along, middle + along, DOOR, 3.0)
 		var text: String = label_of.call(String(piece.Id))
-		draw_string(font, box.position + Vector2(3, box.size.y / 2.0 + 4), text, HORIZONTAL_ALIGNMENT_CENTER, box.size.x - 6, clampi(int(side / 4.5), 8, 12), Color.WHITE)
+		draw_string(font, box.position + Vector2(3, box.size.y / 2.0 + 4), tr(text), HORIZONTAL_ALIGNMENT_CENTER, box.size.x - 6, clampi(int(side / 4.5), 8, 12), Color.WHITE)
 
 
 ## O nome do cômodo na primeira célula dele que não tem móvel.
@@ -222,8 +222,8 @@ func _draw_room_names(origin: Vector2, side: float, marks: Array[String], font: 
 		if kind == "":
 			continue
 		var spot := _name_cell(mark)
-		draw_string_outline(font, origin + Vector2(spot) * side + Vector2(4, 14), kind.capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.65))
-		draw_string(font, origin + Vector2(spot) * side + Vector2(4, 14), kind.capitalize(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
+		draw_string_outline(font, origin + Vector2(spot) * side + Vector2(4, 14), tr(kind.capitalize()), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, 4, Color(0, 0, 0, 0.65))
+		draw_string(font, origin + Vector2(spot) * side + Vector2(4, 14), tr(kind.capitalize()), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE)
 
 
 func _name_cell(mark: String) -> Vector2i:
