@@ -4,7 +4,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Players;
-using static LivingWorld.Tests.Unit.Players.PlayerControlTests;
 
 namespace LivingWorld.Tests.Unit.Packs;
 

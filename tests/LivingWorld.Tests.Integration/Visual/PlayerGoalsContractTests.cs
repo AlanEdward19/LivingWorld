@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Hosting;
 using LivingWorld.Tests.Shared;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,6 +42,41 @@ public class PlayerGoalsContractTests : IClassFixture<LivingWorldApiFactory>
         ApiContractTests.AssertMatchesContract("shape.player-diary.json", ApiContractTests.ShapeOf(diaryBody));
 
         await client.PostAsync("/players/metas/logout", null);
+    }
+
+    /// <summary>#1435: <c>GET /players/{id}/campaign</c>: a vida em capítulos vem do dado do mundo; quem não tem uma recebe a lista vazia.</summary>
+    [Fact]
+    public async Task The_campaign_comes_from_the_data_of_the_world_and_counts_what_the_player_did()
+    {
+        var client = _factory.CreateClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/players/sem-corpo/campaign")).StatusCode);
+        var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/players/0/incarnate", new { playerId = "vida" })).StatusCode);
+        async Task<JsonNode> Read() => JsonNode.Parse(await client.GetStringAsync("/players/vida/campaign"))!;
+        Assert.Empty((await Read())["chapters"]!.AsArray());
+
+        var had = world.PlayerRules;
+        void Tell(int works) => world.UsePlayers((had ?? PlayerRules.Default) with
+        {
+            Campaign = new() { Chapters = [new("um", "Um", "Começo", [new("trabalha", "Trabalhe", "did:work", works)]), new("dois", "Dois", "Depois", [new("vive", "Viva", "age", 9999)])] },
+        });
+        try
+        {
+            Tell(99);
+            var before = await Read();
+            Assert.Equal(0, before["at"]!.GetValue<int>());
+            Tell(1 + (int)before["chapters"]![0]!["goals"]![0]!["count"]!.GetValue<double>()); // outro teste já pode ter trabalhado neste corpo
+            Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/players/vida/action", new { action = "Work" })).StatusCode);
+            var body = await Read();
+            Assert.Equal(1, body["at"]!.GetValue<int>());
+            Assert.Equal(["done", "now"], body["chapters"]!.AsArray().Select(c => c!["state"]!.GetValue<string>()));
+            Assert.Equal(9999, body["chapters"]![1]!["goals"]![0]!["times"]!.GetValue<double>());
+        }
+        finally
+        {
+            world.UsePlayers(had);
+            await client.PostAsync("/players/vida/logout", null);
+        }
     }
 
     /// <summary>#455: <c>GET /players/{id}/dialogue/{npcId}</c> segue a forma congelada, só existe para quem controla um corpo, e escolher a fala é o <c>interact</c> de sempre
