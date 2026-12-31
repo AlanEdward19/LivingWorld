@@ -670,13 +670,54 @@ func scope_picture(kind: String, ref_id: String = "") -> Dictionary:
 # --- mundos e períodos (menu principal) ---------------------------------------
 
 ## Cada período com o cartão do menu (AD-175): nome, época, descrição, pessoas, vilas, ofícios e tecnologia de partida.
-## #329: a conta Claude do servidor (estado, tipo de credencial, organização, orçamento). Nunca traz token: o jogo não vê credencial.
+func periods() -> Dictionary:
+	return await _fetch("/periods", "periods")
+
+
+# --- conta Claude do jogador (#1458) ------------------------------------------
+
+## O estado da conta: ligada ou não, modelo, teto e gasto. Nunca traz a chave.
 func llm_status() -> Dictionary:
 	return await _fetch("/llm/status", "llm-status")
 
 
-func periods() -> Dictionary:
-	return await _fetch("/periods", "periods")
+## Liga com a chave que o jogador colou. Ela só vai ao servidor deste computador; a de outro nunca a recebe (`not-local`).
+func llm_account_link(key: String, chosen: Dictionary) -> Dictionary:
+	if not is_local(String(transport.get("base_url")) if transport.get("base_url") != null else ""):
+		return {"ok": false, "status": 0, "body": {"error": "not-local"}}
+	return await _account("POST", "/link", chosen.merged({"key": key}))
+
+
+## `enabled`, `accepted`, `model`, `dailyCapCents` e `chronicles` (as crônicas da cidade pela IA): só o que vier muda.
+func llm_account_settings(body: Dictionary) -> Dictionary:
+	return await _account("POST", "/settings", body)
+
+
+func llm_account_test() -> Dictionary:
+	return await _account("POST", "/test", null)
+
+
+func llm_account_forget() -> Dictionary:
+	return await _account("DELETE", "", null)
+
+
+## A resposta boa é o estado novo; a recusa traz só `error`, o código do motivo.
+func _account(method: String, path: String, body: Variant) -> Dictionary:
+	var response: Dictionary = await transport.request(method, "/llm/account" + path, body)
+	if response.status != 200:
+		return {"ok": false, "status": response.status, "body": response.body}
+	return _checked("/llm/account" + path, {"status": response.status, "body": response.body}, "llm-status")
+
+
+## O endereço é deste computador ("" = transporte de teste, sem rede).
+static func is_local(url: String) -> bool:
+	if url == "":
+		return true
+	var host := url.get_slice("://", 1).get_slice("/", 0)
+	if "@" in host: # "localhost:x@outro" vai para "outro"
+		return false
+	host = host.substr(0, host.find("]") + 1) if host.begins_with("[") else host.get_slice(":", 0)
+	return host in ["localhost", "127.0.0.1", "[::1]"]
 
 
 ## #106: os pacotes de dado que o servidor tem. Servidor anterior: `ok` falso.

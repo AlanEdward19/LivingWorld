@@ -310,3 +310,25 @@ func test_the_app_hands_the_fence_and_the_gate_to_the_body() -> void:
 		check(plan.has(rect), "e da cerca (%s)" % rect)
 	view.queue_free()
 	app.queue_free()
+
+
+## #1448: o retrato da cidade traz o quintal só no estado vivo (`livingState.buildings`), não no marcador. Sem ler de lá, a cerca barra o corpo
+## e não aparece na tela.
+func test_entering_the_city_draws_the_fence_the_engine_closes() -> void:
+	var env := T.city()
+	env.payload.bounds = {"x": 0, "y": 0, "width": 12, "height": 12}
+	var house := {"id": {"value": 4}, "buildingTypeId": 3, "location": {"x": HOUSE.position.x, "y": HOUSE.position.y}, "orientation": 0, "floors": 1,
+		"groundFootprint": _cells(Rect2i(Vector2i.ZERO, HOUSE.size)).map(func(c: Dictionary) -> Dictionary: return {"cell": c, "material": 1}), "value": 100}
+	env.payload.buildings = [house]
+	var alive := house.duplicate(true)
+	alive["lot"] = {"croft": _cells(CROFT), "frontPath": [], "street": null, "gates": [{"cell": {"x": GATE.x, "y": GATE.y}, "to": {"x": GATE.x + GATE_DIR.x, "y": GATE.y + GATE_DIR.y}}]}
+	env.payload.livingState["buildings"] = [alive]
+	var store := Store.new()
+	var view := WorldView.new()
+	tree.root.add_child(view)
+	view.set_process(false)
+	view.bind(store, ActionLabels.new())
+	store.apply_snapshot(env)
+	check(store.buildings[4].lot.croft.size() == CROFT.get_area(), "o quintal do estado vivo chega à casa")
+	check(not view.ground.fences.is_empty(), "a cerca do quintal está na tela")
+	view.queue_free()
