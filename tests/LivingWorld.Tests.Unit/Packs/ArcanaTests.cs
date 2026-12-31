@@ -1,7 +1,5 @@
 using System.Text.Json.Nodes;
-using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
 using LivingWorld.Simulation.Packs.Arcana;

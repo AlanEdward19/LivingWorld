@@ -20,8 +20,14 @@ public static partial class ArcanaGenesis
         foreach (var place in places)
             works.Add(new JsonObject
             {
-                ["LocationTypeId"] = place.Type, ["X"] = place.X, ["Y"] = place.Y, ["Orientation"] = place.Turn, ["MaxVacancies"] = 0,
-                ["Treasury"] = place.Rule["treasury"]!.DeepClone(), ["Stock"] = new JsonObject(), ["Prices"] = new JsonObject(),
+                ["LocationTypeId"] = place.Type,
+                ["X"] = place.X,
+                ["Y"] = place.Y,
+                ["Orientation"] = place.Turn,
+                ["MaxVacancies"] = 0,
+                ["Treasury"] = place.Rule["treasury"]!.DeepClone(),
+                ["Stock"] = new JsonObject(),
+                ["Prices"] = new JsonObject(),
             });
         if (root["LocationTypeIds"] is JsonArray { Count: > 0 } types)
             foreach (var place in places)
@@ -174,8 +180,16 @@ public static partial class ArcanaGenesis
         static JsonArray Cell((int X, int Y) at) => [at.X, at.Y];
         society["Line"] = new JsonObject
         {
-            ["Name"] = draw.Text(bank["line"]), ["Platform"] = draw.Text(bank["platform"]), ["From"] = Cell(layout.From), ["To"] = Cell(layout.To), ["Start"] = Cell(layout.Start), ["End"] = Cell(layout.End),
-            ["EveryMinutes"] = line["EveryMinutes"]!.DeepClone(), ["RideSeconds"] = line["RideSeconds"]!.DeepClone(), ["Price"] = line["Price"]!.DeepClone(), ["School"] = layout.Places.First(p => p.Role == "school").Type,
+            ["Name"] = draw.Text(bank["line"]),
+            ["Platform"] = draw.Text(bank["platform"]),
+            ["From"] = Cell(layout.From),
+            ["To"] = Cell(layout.To),
+            ["Start"] = Cell(layout.Start),
+            ["End"] = Cell(layout.End),
+            ["EveryMinutes"] = line["EveryMinutes"]!.DeepClone(),
+            ["RideSeconds"] = line["RideSeconds"]!.DeepClone(),
+            ["Price"] = line["Price"]!.DeepClone(),
+            ["School"] = layout.Places.First(p => p.Role == "school").Type,
         };
     }
 

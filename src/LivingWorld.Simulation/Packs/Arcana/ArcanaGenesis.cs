@@ -178,7 +178,11 @@ public static partial class ArcanaGenesis
         var anchor = map.Settlements.Count > 0 ? map.Settlements[0] : null;
         root["Cities"] = new JsonArray(new JsonObject
         {
-            ["Name"] = anchor?.Name ?? "Vila", ["X"] = anchor?.Cell.X ?? Int(root, "VillageX"), ["Y"] = anchor?.Cell.Y ?? Int(root, "VillageY"), ["FoundedAtTick"] = 0, ["Treasury"] = 0,
+            ["Name"] = anchor?.Name ?? "Vila",
+            ["X"] = anchor?.Cell.X ?? Int(root, "VillageX"),
+            ["Y"] = anchor?.Cell.Y ?? Int(root, "VillageY"),
+            ["FoundedAtTick"] = 0,
+            ["Treasury"] = 0,
             ["AggregatePool"] = new JsonObject { ["Count"] = 0, ["WealthSum"] = 0, ["HealthSum"] = 0 },
         });
     }

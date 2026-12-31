@@ -4,7 +4,6 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Extraordinary.Study;
 using LivingWorld.Tests.Unit.Packs;
-using static LivingWorld.Tests.Unit.Players.PlayerAbsenceTests;
 
 namespace LivingWorld.Tests.Unit.Extraordinary.Study;
 
