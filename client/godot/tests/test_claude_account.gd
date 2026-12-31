@@ -203,6 +203,19 @@ func test_the_title_opens_the_account_screen_and_back_returns() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
 
 
+func test_the_pause_opens_the_account_and_back_returns_to_it() -> void:
+	var pause: Control = preload("res://Scenes/pause_menu.gd").new()
+	tree.root.add_child(pause)
+	pause.visible = true
+	Kit.find_button(pause, "Conta Claude").pressed.emit()
+	await tree.process_frame
+	check(pause.account != null and not pause.continue_button.is_visible_in_tree(), "a conta no lugar da coluna")
+	pause.account.back_button.pressed.emit()
+	eq(pause.account, null)
+	check(pause.visible and pause.continue_button.is_visible_in_tree(), "de volta à pausa")
+	pause.free()
+
+
 ## #60: a tela mostra o que a conta gastou nesta sessão e, depois de um limite (429), quando o Claude volta.
 func test_the_session_spend_and_the_wait_after_a_limit_are_shown() -> void:
 	var transport := FakeTransport.new()

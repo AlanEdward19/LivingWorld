@@ -63,6 +63,7 @@ public class NarrativeContractTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(HttpStatusCode.OK, chronicle.StatusCode);
         var chronicleShape = ApiContractTests.ShapeOf(JsonNode.Parse(await chronicle.Content.ReadAsStringAsync()))!;
         ApiContractTests.Optional(chronicleShape, "writer", "string"); // #1458: só com a IA nas crônicas ligada
+        ApiContractTests.Optional(chronicleShape, "writerWhy", "string"); // e só quando ela não pôde escrever
         ApiContractTests.AssertMatchesContract("shape.narrative-chronicle.json", chronicleShape);
 
         var reports = await client.GetAsync("/narratives/reports");

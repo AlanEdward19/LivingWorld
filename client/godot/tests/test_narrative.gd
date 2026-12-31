@@ -137,6 +137,17 @@ func test_chronicle_says_when_the_ai_told_it_and_nothing_when_the_game_did() -> 
 	window.free()
 
 
+func test_chronicle_says_why_the_ai_could_not_tell_it() -> void:
+	var transport := _transport()
+	var window := _window(transport)
+	for case in [["offline", "sem conexão"], ["no-credit", "sem crédito"], ["budget", "teto de gasto"], ["day-limit", "num dia"]]:
+		transport.on("GET /narratives/chronicles", {"status": 200, "body": CHRONICLE.merged({"writerWhy": case[0]}, true)})
+		await window.show_chronicle("city-a", "Alfa")
+		eq([window.prose, window._writer.visible], ["Um ano de colheitas.", true], "o texto do jogo fica")
+		check(case[1] in window._writer.text, "%s: %s" % [case[0], window._writer.text])
+	window.free()
+
+
 func test_chronicle_empty_period_message() -> void:
 	var transport := _transport()
 	transport.on("GET /narratives/chronicles", {"status": 200, "body": {"id": 1, "prose": "", "claims": []}})

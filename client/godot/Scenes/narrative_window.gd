@@ -3,6 +3,7 @@ extends PanelContainer
 ## O texto é o que o servidor escreveu a partir das crenças da comunidade; o cliente só o mostra, com as
 ## afirmações (`claims`) e os eventos que as sustentam. Datas dos períodos vêm do calendário do servidor.
 const WorldTime := preload("res://Contract/world_time.gd")
+const ConversationWindow := preload("res://Scenes/conversation_window.gd")
 const NumText := preload("res://Scenes/num_text.gd") ## #534: vírgula decimal, ponto de milhar e plural, num lugar só
 
 signal closed()
@@ -13,6 +14,8 @@ const MEDIA := {"LivingMemory": "memória viva", "OralTradition": "tradição or
 const TOP_K := 5
 const WRITERS := {"ai": "Contada pela IA, a partir dos fatos do mundo.", "writing": "A IA está recontando esta crônica…"} ## #1458: só com a opção ligada
 const AGAIN := [2.0, 4.0, 8.0] ## segundos até perguntar de novo se a IA terminou; depois disso fica o texto do jogo
+const WHY := "A IA não recontou esta crônica: %s. Fica o texto do jogo; abra de novo mais tarde para ela tentar outra vez."
+const DAY_LIMIT := "ela já recontou todas as que cabem num dia"
 
 var api
 var calendar_of: Callable = func() -> Dictionary: return {"hoursPerDay": 24, "daysPerMonth": 30, "monthsPerYear": 12}
@@ -76,6 +79,7 @@ func _init() -> void:
 	_writer = Label.new()
 	_writer.modulate = Color(1, 1, 1, 0.65)
 	_writer.add_theme_font_size_override("font_size", 13)
+	_writer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_writer.visible = false
 	body.add_child(_writer)
 	_empty = Label.new()
@@ -217,6 +221,9 @@ func _render(response: Dictionary) -> void:
 	claims = response.body.get("claims", [])
 	_prose.text = prose
 	_writer.text = String(WRITERS.get(response.body.get("writer"), "")) if mode == "chronicle" else ""
+	var why := String(response.body.get("writerWhy", "")) if mode == "chronicle" else ""
+	if why != "": # rede, limite, crédito ou teto: o motivo à vista, e o texto do jogo no lugar
+		_writer.text = WHY % (DAY_LIMIT if why == "day-limit" else String(ConversationWindow.FALLBACKS.get(why, ConversationWindow.FALLBACKS.error)))
 	_writer.visible = _writer.text != ""
 	if claims.is_empty():
 		_say("Nada foi registrado ainda sobre %s." % subject_name if mode == "biography" else "Nada de notável aconteceu neste período.")

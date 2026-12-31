@@ -42,15 +42,17 @@ public static class ChronicleProse
         var told = facts.OrderBy(f => f.Tick).ThenBy(f => f.Id.Value).ToList();
         var sentences = new List<string>();
         WorldDate? before = null;
+        bool ownDays = false; // a frase anterior deu um dia a cada pessoa: "no mesmo dia" não diria qual
         for (int i = 0; i < told.Count;)
         {
             int next = i + 1;
             while (next < told.Count && Together(world, told[i], told[next])) next++;
             var group = told.GetRange(i, next - i);
-            var when = WorldDate.FromHours(world.Calendar, group[0].Tick);
-            string body = group.Count > 1 ? Several(world, group) : One(world, group[0], told.Take(i).ToList());
-            sentences.Add($"{When(before, when)}, {body}.");
-            before = WorldDate.FromHours(world.Calendar, group[^1].Tick);
+            var (when, last) = (WorldDate.FromHours(world.Calendar, group[0].Tick), WorldDate.FromHours(world.Calendar, group[^1].Tick));
+            bool spread = when.Day != last.Day;
+            string body = group.Count > 1 ? Several(world, group, spread) : One(world, group[0], told.Take(i).ToList());
+            sentences.Add($"{(spread ? WhenInMonth(before, when) : When(before, when, ownDays))}, {body}.");
+            (before, ownDays) = (last, spread);
             i = next;
         }
         return string.Join(" ", sentences);
@@ -64,24 +66,33 @@ public static class ChronicleProse
         return a.Year == b.Year && a.Month == b.Month && NamesOf(world, first).Count > 0 && NamesOf(world, other).Count > 0;
     }
 
-    private static string When(WorldDate? before, WorldDate now) => before switch
+    private static string When(WorldDate? before, WorldDate now, bool ownDays) => before switch
     {
         null => $"No dia {now.Day + 1} do mês {now.Month + 1} do ano {CalendarText.ShownYear(now.Year)}",
         { } last when last.Year != now.Year => $"No mês {now.Month + 1} do ano {CalendarText.ShownYear(now.Year)}",
         { } last when last.Month != now.Month => $"No mês {now.Month + 1}",
-        { } last when last.Day != now.Day => $"No dia {now.Day + 1} do mesmo mês",
+        { } last when last.Day != now.Day || ownDays => $"No dia {now.Day + 1} do mesmo mês",
         _ => "No mesmo dia",
     };
 
-    private static string Several(WorldState world, List<Fact> facts)
+    /// <summary>O começo de uma frase que junta dias diferentes: só o mês, porque o dia vem com cada pessoa.</summary>
+    private static string WhenInMonth(WorldDate? before, WorldDate now) =>
+        before is not { } last || last.Year != now.Year ? $"No mês {now.Month + 1} do ano {CalendarText.ShownYear(now.Year)}"
+        : last.Month != now.Month ? $"No mês {now.Month + 1}" : "No mesmo mês";
+
+    private static string Several(WorldState world, List<Fact> facts, bool spread)
     {
-        var names = facts.Select(f => NamesOf(world, f)[0]).ToList();
+        var names = facts.Select(f => NamesOf(world, f)[0] + (spread ? $" (dia {WorldDate.FromHours(world.Calendar, f.Tick).Day + 1})" : "")).ToList();
         return facts[0].Kind switch
         {
             WorldEventKind.Birth => $"nasceram {Join(names)}",
             WorldEventKind.Starvation => $"a fome levou {Join(names)}",
             WorldEventKind.Dehydration => $"a sede levou {Join(names)}",
             WorldEventKind.Disease => $"a doença levou {Join(names)}",
+            WorldEventKind.Accident => $"acidentes mataram {Join(names)}",
+            WorldEventKind.OldAge => $"morreram de velhice {Join(names)}",
+            WorldEventKind.Exhaustion => $"morreram de exaustão {Join(names)}",
+            WorldEventKind.MaternalDeath => $"morreram no parto {Join(names)}",
             _ => $"a cidade enterrou {Join(names)}",
         };
     }
@@ -118,7 +129,7 @@ public static class ChronicleProse
             case WorldEventKind.PlayerDisappeared:
                 return $"{first} desapareceu sem deixar rastro";
             case WorldEventKind.Returned:
-                return $"{first} voltou para casa depois de muito tempo {by("desaparecido", "desaparecida")}";
+                return $"{first} voltou para casa {Away(world, fact)}{by("desaparecido", "desaparecida")}";
             case WorldEventKind.OrphanTakenIn:
                 return $"{first}, sem família, foi {by("acolhido", "acolhida")} por um adulto";
             case WorldEventKind.WorkplaceBankrupt:
@@ -138,7 +149,8 @@ public static class ChronicleProse
     {
         var id = fact.Participants[0];
         string way = Pick(fact, ways);
-        if (fact.Kind == WorldEventKind.Disease && earlier.Any(f => f.Kind == WorldEventKind.OutbreakStarted)) way = "não resistiu ao surto";
+        var outbreak = OutbreakOf(world, fact, earlier);
+        if (outbreak is not null) way = "não resistiu ao surto";
         var about = new List<string>();
         if (world.FindNpc(id) is { } dead && Years(world, dead.BirthDate.TotalHours, fact.Tick) is > 0 and var age)
             about.Add($"de {age} {(age == 1 ? "ano" : "anos")}");
@@ -150,8 +162,7 @@ public static class ChronicleProse
             if (fact.Tick - birth.Tick < world.Calendar.HoursPerMonth) name = $"{by("o recém-nascido", "a recém-nascida")} {name}";
             else if (born.Year == WorldDate.FromHours(world.Calendar, fact.Tick).Year) about.Add($"{by("nascido", "nascida")} no mês {born.Month + 1}");
         }
-        if (fact.Kind == WorldEventKind.Disease && earlier.LastOrDefault(f => f.Kind == WorldEventKind.OutbreakStarted) is { } outbreak
-            && outbreak.Participants.Count > 0 && outbreak.Participants[0] == id)
+        if (outbreak is { Participants.Count: > 0 } && outbreak.Participants[0] == id)
             about.Add(by("o primeiro a adoecer", "a primeira a adoecer"));
         string text = about.Count == 0 ? $"{name} {way}" : $"{name}, {string.Join(", ", about)}, {way}";
         var left = world.Npcs.Where(n => (n.MotherId == id || n.FatherId == id) && n.BirthDate.TotalHours <= fact.Tick
@@ -166,13 +177,32 @@ public static class ChronicleProse
         };
     }
 
+    /// <summary>O surto já contado que matou esta pessoa: a mesma doença (<c>pessoa|doença</c>), na cidade dela, sem o fim registrado antes da
+    /// morte. Fato antigo sem a doença não é ligado a surto nenhum.</summary>
+    private static Fact? OutbreakOf(WorldState world, Fact death, List<Fact> earlier)
+    {
+        if (death.Kind != WorldEventKind.Disease || death.Payload.Split('|') is not [_, var disease, ..]) return null;
+        string? town = (death.Location ?? world.FindNpc(death.Participants[0])?.City)?.Value.ToString();
+        return earlier.LastOrDefault(f => f.Kind == WorldEventKind.OutbreakStarted && f.Payload.Split('|') is [var started, _, var city, ..]
+            && started == disease && city == town
+            && !world.Facts.Any(e => e.Kind == WorldEventKind.OutbreakEnded && e.Tick < death.Tick && e.Payload == $"{disease}|{city}|{f.Tick}"));
+    }
+
+    /// <summary>Quanto tempo sumiu, como o registro guarda (<c>pessoa|dias|…</c>).</summary>
+    private static string Away(WorldState world, Fact fact)
+    {
+        if (fact.Payload.Split('|') is not [_, var text, ..] || !int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out int days) || days < 1) return "depois de um tempo ";
+        long year = world.Calendar.HoursPerYear / world.Calendar.HoursPerDay;
+        return days < year ? $"depois de {days} {(days == 1 ? "dia" : "dias")} " : $"depois de {days / year} {(days / year == 1 ? "ano" : "anos")} ";
+    }
+
     private static long Years(WorldState world, long from, long to) => (to - from) / world.Calendar.HoursPerYear;
 
     /// <summary>Os nomes de quem o fato cita, na ordem dele; vazio no crime e quando o número não é de gente (<see cref="FactPeople"/>).</summary>
     private static List<string> NamesOf(WorldState world, Fact fact) =>
         !FactPeople.AreRight(fact, world) || CrimeEventNarrator.Describe(world, new WorldEvent(fact.Tick, fact.Kind, fact.Payload)) is not null
         || fact.Participants.Count == 0 || NameOf(world, PeopleOf(fact)[0]) is null ? []
-        : [.. PeopleOf(fact).Select(id => NameOf(world, id)).OfType<string>().Distinct()];
+        : [.. PeopleOf(fact).Distinct().Select(id => NameOf(world, id)).OfType<string>()]; // pai e filho de mesmo nome são dois
 
     /// <summary>As pessoas do fato, com quem ele é primeiro: no nascimento o registro guarda o pai na frente, e quem nasceu é o primeiro campo.</summary>
     private static IReadOnlyList<NpcId> PeopleOf(Fact fact) =>

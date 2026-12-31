@@ -275,6 +275,28 @@ func test_apply_hands_over_the_zoom_step_and_the_effects() -> void:
 	eq(levels.of("water"), 0, "nas duas")
 
 
+## #1458: a conta Claude abre das Opções, em qualquer aba, e Voltar devolve a elas.
+func test_the_claude_account_opens_from_the_options_and_comes_back() -> void:
+	var screen := _screen()
+	screen.api = _Account.new()
+	screen.show_tab(screen.CONTROLS)
+	check(screen.account_button.is_visible_in_tree(), "à vista em qualquer aba")
+	screen.account_button.pressed.emit()
+	await tree.process_frame
+	check(screen.account != null and not screen.back_button.is_visible_in_tree(), "a conta por cima, sem as opções atrás")
+	eq(screen.account.state, "not-linked", "já perguntou o estado")
+	eq(screen.account.chronicles_box.button_pressed, false, "as crônicas pela IA ficam ali, desligadas")
+	screen.account.back_button.pressed.emit()
+	eq(screen.account, null)
+	check(screen.back_button.is_visible_in_tree(), "de volta às opções")
+	_restore(screen)
+
+
+class _Account extends RefCounted:
+	func llm_status() -> Dictionary:
+		return {"ok": true, "body": {"state": "not-linked", "account": {"accepted": false, "keySaved": false, "chronicles": false}}}
+
+
 ## #1320: a água de outro nível pode levar segundos na primeira vez: o aviso aparece antes da troca; os outros efeitos valem na hora.
 func test_the_heavy_water_level_says_so_before_it_is_applied() -> void:
 	var screen := _screen()

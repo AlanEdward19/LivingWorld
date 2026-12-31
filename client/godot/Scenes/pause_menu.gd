@@ -27,6 +27,7 @@ var save_button: Button
 var saving := false
 var last_saved_iso := "" ## última gravação conhecida (da lista de mundos ou do Salvar agora)
 var options: Control
+var account: Control ## #1458: "Conta Claude", aberta por cima da pausa
 var switch_button: Button ## #252: "Trocar para Rafael" (o outro da casa; só com alguém encarnado e outro na casa)
 var mind_button: Button ## #207: a mente da pessoa possuída (só com posse plena)
 var time_button: Button ## #695: "Viajar no tempo" (só em mundo com linhas do tempo)
@@ -67,7 +68,9 @@ func _ready() -> void:
 		app.multiverse.visit(), 42)
 	time_button.visible = false
 	save_button = Kit.big_button("Salvar agora", _box, save_now, 42)
-	Kit.big_button("Opções", _box, show_options, 42)
+	var choices := Kit.row(_box) # #1458: lado a lado, para a coluna não crescer em 720p
+	for button: Button in [Kit.big_button("Opções", choices, show_options, 42), Kit.big_button("Conta Claude", choices, show_account, 42)]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	Kit.big_button("Ajuda e atalhos", _box, func(): close(); help_pressed.emit(), 42)
 	Kit.spacer(_box, 8) # #260: sair fica separado do resto e menor (não pesa como Continuar)
 	menu_button = Kit.big_button(TO_MENU, _box, _to_menu, 42)
@@ -221,6 +224,7 @@ func _restore_clock() -> void:
 func show_options() -> void:
 	options = OptionsScreen.new()
 	options.settings = app.settings if app != null else null
+	options.api = app.api if app != null else null
 	_column_root.visible = false # a coluna da pausa some enquanto as opções estão abertas
 	add_child(options)
 	options.focus_default()
@@ -233,7 +237,24 @@ func show_options() -> void:
 		continue_button.grab_focus())
 
 
+## #1458: a mesma tela do título e das Opções, sem sair do mundo.
+func show_account() -> void:
+	if account != null:
+		return
+	account = load("res://Scenes/menu/claude_account_screen.gd").new()
+	account.api = app.api if app != null else null
+	_column_root.visible = false
+	add_child(account)
+	account.closed.connect(func():
+		account.queue_free()
+		account = null
+		_column_root.visible = true
+		continue_button.grab_focus())
+	account.focus_default()
+	await account.refresh()
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if visible and options == null and event.is_action_pressed("ui_cancel"):
+	if visible and options == null and account == null and event.is_action_pressed("ui_cancel"):
 		get_viewport().set_input_as_handled()
 		close()

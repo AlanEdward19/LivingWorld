@@ -35,9 +35,9 @@ public sealed class ChronicleRetellingTests : IDisposable
 
     private static int Asked(FakeApi api) => api.Bodies.Count(b => b.Contains("<registro>", StringComparison.Ordinal));
 
-    private async Task<ClaudeAccount> Linked(FakeApi api, bool chronicles = true)
+    private async Task<ClaudeAccount> Linked(FakeApi api, bool chronicles = true, TimeProvider? time = null)
     {
-        var account = new ClaudeAccount(new MemoryKeyVault(), _settings, new AnthropicOptions { BaseUrl = "http://fake.anthropic.local", Emotions = Emotions }, api, _ => { });
+        var account = new ClaudeAccount(new MemoryKeyVault(), _settings, new AnthropicOptions { BaseUrl = "http://fake.anthropic.local", Emotions = Emotions }, api, _ => { }, time);
         Assert.Null(await account.LinkAsync(Key, accepted: true, model: null, capCents: 100));
         if (chronicles) Assert.Null(account.Configure(null, false, null, null, chronicles: true));
         return account;
@@ -54,13 +54,19 @@ public sealed class ChronicleRetellingTests : IDisposable
 
         var account = await Linked(api, chronicles: false);
         Assert.False(account.View().Chronicles);
-        Assert.Equal((null, false), new ChronicleRetelling(account).Of(World(), Engine, true, () => Names));
+        Assert.Equal((null, false, null), new ChronicleRetelling(account).Of(World(), Engine, true, () => Names));
         Assert.Equal(0, Asked(api)); // ligar a conta, sozinho, não manda crônica nenhuma
 
         Assert.Null(account.Configure(null, false, null, null, chronicles: true));
         Assert.True(account.View().Chronicles);
         Assert.Null(account.Configure(false, false, null, null));
         Assert.Null(account.Chronicler); // conta desligada: nada sai
+        Assert.False(account.View().Chronicles); // e a opção cai junto
+        Assert.Null(account.Configure(true, false, null, null));
+        Assert.Null(account.Chronicler); // religar não volta a gastar sozinho
+        Assert.Null(account.Configure(null, false, null, null, chronicles: true));
+        Assert.Null(await account.LinkAsync(Key, accepted: true, model: null, capCents: 100));
+        Assert.False(account.View().Chronicles); // nem com uma chave nova
         Assert.Null(account.Forget());
         Assert.False(account.View().Chronicles);
     }
@@ -74,17 +80,17 @@ public sealed class ChronicleRetellingTests : IDisposable
         var world = World();
         string before = WorldSnapshot.CanonicalHash(world);
 
-        Assert.Equal((null, false), retelling.Of(world, Engine, mayAsk: false, () => Names)); // quem não é o dono da conta não a gasta
-        Assert.Equal((null, true), retelling.Of(world, Engine, true, () => Names));
-        Assert.Equal((null, true), retelling.Of(world, Engine, true, () => Names)); // a mesma, ainda sendo escrita
-        Assert.Equal((null, false), retelling.Of(world, Engine + " Fim.", true, () => Names)); // uma por vez
+        Assert.Equal((null, false, null), retelling.Of(world, Engine, mayAsk: false, () => Names)); // quem não é o dono da conta não a gasta
+        Assert.Equal((null, true, null), retelling.Of(world, Engine, true, () => Names));
+        Assert.Equal((null, true, null), retelling.Of(world, Engine, true, () => Names)); // a mesma, ainda sendo escrita
+        Assert.Equal((null, false, null), retelling.Of(world, Engine + " Fim.", true, () => Names)); // uma por vez
         gate.SetResult(Ok(Told, 500, 90, 0));
         await retelling.Work;
 
-        Assert.Equal((Told, false), retelling.Of(world, Engine, false, () => Names));
+        Assert.Equal((Told, false, null), retelling.Of(world, Engine, false, () => Names));
         Assert.Equal(1, Asked(api));
         Assert.Equal(before, WorldSnapshot.CanonicalHash(world));
-        Assert.Equal((null, false), retelling.Of(World(), Engine, false, () => Names)); // noutro mundo, nada
+        Assert.Equal((null, false, null), retelling.Of(World(), Engine, false, () => Names)); // noutro mundo, nada
     }
 
     [Theory]
@@ -101,7 +107,7 @@ public sealed class ChronicleRetellingTests : IDisposable
         var world = World();
         retelling.Of(world, Engine, true, () => Names);
         await retelling.Work;
-        Assert.Equal((null, false), retelling.Of(world, Engine, true, () => Names));
+        Assert.Equal((null, false, null), retelling.Of(world, Engine, true, () => Names));
         Assert.Equal(1, Asked(api));
     }
 
@@ -113,7 +119,8 @@ public sealed class ChronicleRetellingTests : IDisposable
         var world = World();
         broken.Of(world, Engine, true, () => Names);
         await broken.Work;
-        Assert.Equal((null, false), broken.Of(world, Engine, true, () => Names));
+        Assert.Equal((null, false, "offline"), broken.Of(world, Engine, true, () => Names)); // a tela diz por quê
+        Assert.Equal((null, false, null), broken.Of(world, Engine, false, () => Names)); // só a quem é dono da conta
 
         var api = Saying(Told);
         var retelling = new ChronicleRetelling(await Linked(api));
@@ -123,5 +130,35 @@ public sealed class ChronicleRetellingTests : IDisposable
             await retelling.Work;
         }
         Assert.Equal(ChronicleRetelling.PerDay, Asked(api));
+        Assert.Equal((null, false, ChronicleRetelling.DayLimit), retelling.Of(world, Engine + " Outra.", true, () => Names));
+    }
+
+    /// <summary>Rede, limite e crédito passam: a mesma crônica é pedida outra vez, com uma espera que cresce, e a que dá certo zera a conta.</summary>
+    [Fact]
+    public async Task A_passing_failure_is_tried_again_after_a_wait_that_grows()
+    {
+        bool up = false;
+        var time = new ManualTimeProvider();
+        var api = Api(_ => up ? Task.FromResult(Ok(Told, 500, 90, 0)) : throw new HttpRequestException("sem rede"));
+        var retelling = new ChronicleRetelling(await Linked(api, time: time), time);
+        var world = World();
+        async Task<int> Try()
+        {
+            retelling.Of(world, Engine, true, () => Names);
+            await retelling.Work;
+            return Asked(api);
+        }
+
+        int first = await Try();
+        Assert.Equal(first, await Try()); // na espera, ninguém bate na rede
+        time.Advance(TimeSpan.FromSeconds(31));
+        int second = await Try();
+        Assert.True(second > first);
+        time.Advance(TimeSpan.FromSeconds(31));
+        Assert.Equal(second, await Try()); // a segunda espera é maior
+        up = true;
+        time.Advance(TimeSpan.FromSeconds(31));
+        await Try();
+        Assert.Equal((Told, false, null), retelling.Of(world, Engine, true, () => Names));
     }
 }

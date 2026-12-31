@@ -11,9 +11,9 @@ namespace LivingWorld.Tests.Integration.Narrative;
 /// <summary>#1458: a crônica escrita pelo motor conta em ordem, com nome e ligação entre os fatos, e nunca muda o mundo.</summary>
 public class ChronicleProseTests
 {
-    /// <summary>No nascimento o motor escreve "filho|mãe|pai|casa" e guarda as pessoas como pai, filho, mãe.</summary>
+    /// <summary>No nascimento o motor escreve "filho|mãe|pai|casa" e guarda as pessoas como pai, filho, mãe; na morte por doença, "pessoa|doença".</summary>
     private static Fact Of(long id, long tick, WorldEventKind kind, params NpcId[] who) =>
-        new(new FactId(id), tick, kind, kind == WorldEventKind.Birth && who.Length == 3 ? [who[2], who[0], who[1]] : [.. who], null, 0.5, string.Join("|", who.Select(w => w.Value)) + (kind == WorldEventKind.Birth ? "|0" + (who.Length == 1 ? "|0|0" : "") : ""));
+        new(new FactId(id), tick, kind, kind == WorldEventKind.Birth && who.Length == 3 ? [who[2], who[0], who[1]] : [.. who], null, 0.5, string.Join("|", who.Select(w => w.Value)) + (kind switch { WorldEventKind.Birth => "|0" + (who.Length == 1 ? "|0|0" : ""), WorldEventKind.Disease => "|0", _ => "" }));
 
     [Fact]
     public void It_tells_in_order_with_names_and_links_the_child_to_the_wedding()
@@ -36,7 +36,15 @@ public class ChronicleProseTests
     {
         var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
         string told = ChronicleProse.Of(world, [Of(1, 0, WorldEventKind.Birth, world.Npcs[0].Id), Of(2, 24, WorldEventKind.Birth, world.Npcs[1].Id)]);
-        Assert.Contains($"nasceram {world.Npcs[0].Name} e {world.Npcs[1].Name}.", told);
+        Assert.StartsWith("No mês 1 do ano ", told); // dias diferentes: o dia vem com cada um, e a frase não diz o do primeiro
+        Assert.EndsWith($", nasceram {world.Npcs[0].Name} (dia 1) e {world.Npcs[1].Name} (dia 2).", told);
+        string after = ChronicleProse.Of(world, [Of(1, 0, WorldEventKind.Birth, world.Npcs[0].Id), Of(2, 24, WorldEventKind.Birth, world.Npcs[1].Id),
+            Of(3, 25, WorldEventKind.Marriage, world.Npcs[2].Id, world.Npcs[3].Id)]);
+        Assert.Contains(". No dia 2 do mesmo mês, ", after); // "no mesmo dia" não diria qual dos dois
+        Assert.DoesNotContain("No mesmo dia", after);
+        string same = ChronicleProse.Of(world, [Of(1, 0, WorldEventKind.Birth, world.Npcs[0].Id), Of(2, 3, WorldEventKind.Birth, world.Npcs[1].Id)]);
+        Assert.StartsWith("No dia 1 do mês 1 do ano ", same);
+        Assert.EndsWith($", nasceram {world.Npcs[0].Name} e {world.Npcs[1].Name}.", same);
         var town = world.Npcs[0].City;
         string famine = ChronicleProse.Of(world, [new Fact(new FactId(1), 0, WorldEventKind.Starvation, [], town, 0.9, $"famine|{town.Value}|37|0|0")]);
         Assert.EndsWith(", a fome matou várias pessoas no mesmo ano.", famine);
@@ -73,6 +81,70 @@ public class ChronicleProseTests
             ChronicleProse.Of(world, [outbreak(who.Id), death(month * 3)]));
         string stranger = ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), death(month * 3)]);
         Assert.EndsWith($"; {world.Npcs[0].Name} foi a primeira pessoa a adoecer. No mês 4, {who.Name} não resistiu ao surto.", stranger);
+    }
+
+    /// <summary>"Do surto" só com a mesma doença, na mesma cidade e sem o fim do surto registrado antes.</summary>
+    [Fact]
+    public void A_death_is_of_the_outbreak_only_when_the_record_ties_them()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var (who, town) = (world.Npcs[3], world.Npcs[3].City);
+        Fact outbreak(int disease, string city) => new(new FactId(1), 0, WorldEventKind.OutbreakStarted, [who.Id], town, 0.9, $"{disease}|{who.Id.Value}|{city}");
+        var death = Of(3, world.Calendar.HoursPerMonth, WorldEventKind.Disease, who.Id);
+        string here = town.Value.ToString();
+
+        Assert.EndsWith(", o primeiro a adoecer, não resistiu ao surto.".Replace("o primeiro", who.Sex == Sex.Female ? "a primeira" : "o primeiro"),
+            ChronicleProse.Of(world, [outbreak(0, here), death]).Split(" e deixou")[0].TrimEnd('.') + ".");
+        foreach (var other in new[] { outbreak(7, here), outbreak(0, Guid.Empty.ToString("D").Replace('0', '9')) })
+        {
+            string told = ChronicleProse.Of(world, [other, death]);
+            Assert.DoesNotContain("ao surto", told);
+            Assert.DoesNotContain("a adoecer,", told);
+        }
+        world.AddFact(new Fact(world.NextFactIdAndAdvance(), 48, WorldEventKind.OutbreakEnded, [], town, 0.6, $"0|{here}|0"));
+        Assert.DoesNotContain("ao surto", ChronicleProse.Of(world, [outbreak(0, here), death]));
+    }
+
+    [Theory]
+    [InlineData(WorldEventKind.Accident, "acidentes mataram ")]
+    [InlineData(WorldEventKind.OldAge, "morreram de velhice ")]
+    [InlineData(WorldEventKind.Exhaustion, "morreram de exaustão ")]
+    [InlineData(WorldEventKind.MaternalDeath, "morreram no parto ")]
+    public void Deaths_told_together_keep_their_cause(WorldEventKind kind, string words)
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        Assert.EndsWith($", {words}{world.Npcs[0].Name} e {world.Npcs[1].Name}.",
+            ChronicleProse.Of(world, [Of(1, 0, kind, world.Npcs[0].Id), Of(2, 1, kind, world.Npcs[1].Id)]));
+    }
+
+    [Theory]
+    [InlineData(1, "depois de 1 dia desaparecid")]
+    [InlineData(12, "depois de 12 dias desaparecid")]
+    [InlineData(100_000, " anos desaparecid")]
+    public void A_return_says_how_long_the_record_says(int days, string words)
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var who = world.Npcs[0];
+        string told = ChronicleProse.Of(world, [new Fact(new FactId(1), 0, WorldEventKind.Returned, [who.Id], who.City, 0.7, $"{who.Id.Value}|{days}|2|sozinho")]);
+        Assert.Contains(words, told);
+        Assert.DoesNotContain("muito tempo", told);
+    }
+
+    [Fact]
+    public void Father_and_son_of_the_same_name_are_two_people()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var father = world.Npcs[0];
+        var son = new Npc(new NpcId(9002), father.GivenName, Sex.Male, WorldDate.FromHours(world.Calendar, 0), father.Culture, father.BirthLocation, null, null, null, 90,
+            father.Personality, father.Profession, father.CurrentLocation, city: father.City);
+        world.AddNpc(son);
+        var twin = new Npc(new NpcId(9003), father.GivenName, Sex.Male, WorldDate.FromHours(world.Calendar, 0), father.Culture, father.BirthLocation, null, null, null, 90,
+            father.Personality, father.Profession, father.CurrentLocation, city: father.City);
+        world.AddNpc(twin);
+        Assert.Equal(son.Name, twin.Name);
+        string told = ChronicleProse.Of(world, [Of(2, 0, WorldEventKind.Birth, son.Id, world.Npcs[1].Id, twin.Id)]);
+        Assert.Equal(3, told.Split(son.Name).Length); // o filho e o pai
+        Assert.Contains(world.Npcs[1].Name, told);
     }
 
     [Fact]

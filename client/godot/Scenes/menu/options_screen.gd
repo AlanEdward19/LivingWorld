@@ -24,6 +24,9 @@ const WIDTH := 720.0
 const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
+var api ## #1458: com ele, "Conta Claude" abre daqui
+var account: Control ## a tela da conta, aberta por cima das opções
+var account_button: Button
 var tab_buttons: Array[Button] = []
 var pages: Array[VBoxContainer] = []
 var current_tab := GENERAL
@@ -112,8 +115,11 @@ func _ready() -> void:
 	_build_graphics(pages[GRAPHICS])
 	_build_controls(pages[CONTROLS])
 	_footer = Kit.row(box)
+	account_button = Kit.big_button("Conta Claude", _footer, open_account)
+	account_button.tooltip_text = "Ligar ou desligar as respostas dos moradores e as crônicas pelo Claude, com a sua conta"
 	back_button = Kit.big_button("Voltar", _footer, close)
-	back_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for button: Button in [account_button, back_button]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	get_viewport().size_changed.connect(fit)
 	show_tab(GENERAL)
 	_refresh_labels()
@@ -501,6 +507,25 @@ func _notice(text: String) -> void:
 
 func focus_default() -> void:
 	tab_buttons[current_tab].grab_focus()
+
+
+## #1458: a conta Claude por cima das opções; Voltar ou Esc devolve a elas.
+func open_account() -> void:
+	if account != null:
+		return
+	_cancel_listen()
+	var under := get_child(0) as Control
+	under.visible = false
+	account = load("res://Scenes/menu/claude_account_screen.gd").new()
+	account.api = api
+	add_child(account)
+	account.closed.connect(func():
+		account.queue_free()
+		account = null
+		under.visible = true
+		account_button.grab_focus())
+	account.focus_default()
+	await account.refresh()
 
 
 func close() -> void:

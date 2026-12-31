@@ -84,7 +84,7 @@ public sealed class ClaudeAccount
                 _log($"claude: o cofre não guardou a chave ({error.GetType().Name})");
                 return "vault";
             }
-            _saved = _saved with { Enabled = true, Accepted = true };
+            _saved = _saved with { Enabled = true, Accepted = true, Chronicles = false }; // ligar uma chave não volta a gastar nas crônicas sozinho
             _lastTest = outcome;
             Apply(model, capCents);
         }
@@ -100,7 +100,8 @@ public sealed class ClaudeAccount
             if (enabled == true && !_keySaved) return "no-key";
             if (enabled == true && !accepted && !_saved.Accepted) return "not-accepted";
             if (chronicles == true && _voice is null) return "off";
-            _saved = _saved with { Enabled = enabled ?? _saved.Enabled, Accepted = _saved.Accepted || (accepted && enabled == true), Chronicles = chronicles ?? _saved.Chronicles };
+            _saved = _saved with { Enabled = enabled ?? _saved.Enabled, Accepted = _saved.Accepted || (accepted && enabled == true),
+                Chronicles = enabled != false && (chronicles ?? (_saved.Enabled && _saved.Chronicles)) }; // desligar a conta desliga as crônicas; religar não as traz
             Apply(model, capCents);
         }
         return null;

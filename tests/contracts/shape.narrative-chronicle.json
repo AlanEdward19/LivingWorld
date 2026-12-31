@@ -9,5 +9,6 @@
   ],
   "id": "number",
   "prose": "string",
-  "writer?": "string"
+  "writer?": "string",
+  "writerWhy?": "string"
 }

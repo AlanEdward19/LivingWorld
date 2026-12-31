@@ -10,9 +10,11 @@ namespace LivingWorld.Api.Narrative;
 public sealed record NarrativeClaimDto(string Text, IReadOnlyList<long> EventIds);
 
 /// <summary><c>writer</c> (#1458, só acréscimo): <c>ai</c> = a IA do dono do mundo reescreveu os fatos; <c>writing</c> = ela está escrevendo, e o texto é
-/// o do motor; omitido quando é o do motor.</summary>
+/// o do motor; omitido quando é o do motor. <c>writerWhy</c>: por que a IA não a contou agora (códigos de <c>LlmFallbackCodes</c> ou
+/// <see cref="ChronicleRetelling.DayLimit"/>), só para o dono da conta.</summary>
 public sealed record ChronicleResponse(long Id, string Prose, IReadOnlyList<NarrativeClaimDto> Claims,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Writer = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Writer = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? WriterWhy = null);
 
 /// <summary><see cref="Trade"/> (#449, AD-348, só acréscimo): "ex-artesã, lavradora desde ..." da troca de ofício guardada pelo
 /// motor; omitido em quem nunca trocou.</summary>
@@ -105,7 +107,7 @@ public static class NarrativeEndpoints
         var facts = document.Claims.SelectMany(c => c.EventIds).Distinct().Select(id => world.FindFact(new FactId(id))).OfType<LivingWorld.Domain.History.Fact>().ToList();
         if (facts.Count == 0) return new(document.Id.Value, FactText.Prose(claims, document.Prose), claims);
         string engine = ChronicleProse.Of(world, facts);
-        var (text, writing) = retelling.Of(world, engine, owner, () => world.Npcs.SelectMany(n => n.Name.Split(' ')).Where(w => w.Length > 0 && char.IsUpper(w[0])).ToHashSet());
-        return new(document.Id.Value, text ?? engine, claims, text is not null ? "ai" : writing ? "writing" : null);
+        var (text, writing, why) = retelling.Of(world, engine, owner, () => world.Npcs.SelectMany(n => n.Name.Split(' ')).Where(w => w.Length > 0 && char.IsUpper(w[0])).ToHashSet());
+        return new(document.Id.Value, text ?? engine, claims, text is not null ? "ai" : writing ? "writing" : null, why);
     }
 }
