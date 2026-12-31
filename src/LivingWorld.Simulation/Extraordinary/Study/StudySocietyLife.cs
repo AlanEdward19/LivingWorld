@@ -49,6 +49,7 @@ internal static class StudySocietyLife
                 StudySchools.Enroll(world, ctx, rules, society, npc, opening: false);
                 StudyWands.Choose(world, ctx, society, npc);
             }
+        foreach (var npc in folk) StudySchools.KeepLetter(world, rules, society, npc);
         if (hour != NoonHour) return;
         StudySchools.Exams(world, ctx, rules, society, folk);
         StudyFamilies.Scorn(world, ctx, rules, society, folk);

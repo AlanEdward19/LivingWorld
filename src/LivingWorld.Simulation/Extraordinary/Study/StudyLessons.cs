@@ -56,6 +56,17 @@ internal static class StudyLessons
         }
     }
 
+    /// <summary>A aula em que ela cabe e que está acontecendo (0 ou menos), ou a próxima, e daqui a quantas horas.</summary>
+    internal static (StudyClass Lesson, int HoursAhead)? Next(WorldState world, PowerStudyRules rules, Npc npc)
+    {
+        int hpd = world.Calendar.HoursPerDay, hour = (int)(world.CurrentDate.TotalHours % hpd);
+        long today = world.CurrentDate.TotalHours / hpd;
+        for (int ahead = 0; ahead <= world.Calendar.DaysPerWeek; ahead++)
+            if (rules.Classes.Where(c => c.Days.Contains(world.Calendar.WeekdayOf(today + ahead)) && (ahead > 0 || hour < c.Hour + c.Hours) && Fits(world, c, npc) && StudyFoundations.Stands(world, c.Place, npc.City))
+                .OrderBy(c => c.Hour).ThenBy(c => c.Id, StringComparer.Ordinal).FirstOrDefault() is { } lesson) return (lesson, ahead * hpd + lesson.Hour - hour);
+        return null;
+    }
+
     internal static bool Fits(WorldState world, StudyClass lesson, Npc npc) => StudySchools.Admits(world, lesson, npc) && npc.AgeYears(world.CurrentDate) is var age && age >= lesson.FromAgeYears && age <= lesson.ToAgeYears;
 
     private static int Mastery(WorldState world, Npc npc, StudyClass lesson) => lesson.Teaches.Sum(what => StudyPeople.Skill(world, npc.Id, what));

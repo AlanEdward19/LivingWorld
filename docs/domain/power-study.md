@@ -56,3 +56,15 @@ Fatos na história: `SpellBackfired`, `PowerLessonHeld`, `PowerSecretBroken`, `P
   prédio, nem rua, nem gente, nem notícia. Quem só assiste, sem corpo, vê tudo; as leituras sem corpo (`/npcs/{id}`, livro de vendas) também.
 - Quem é de fora e trabalha no bairro escondido entra nele. Não ponha ali o único mercado do mundo: os outros não o acham.
 - Duelo é briga comum com feitiços: sem reverência, juiz nem prêmio.
+
+## O começo jogável
+Nada é missão escrita: o mundo pronto (`ladeira-das-andorinhas`) só diz quem começa e em que idade, e o resto sai das regras acima.
+- Quem fez a idade agora, foi criado por gente de fora e não sabe feitiço nenhum **não tem a peça em casa**: a carta chega na primeira manhã, e a varinha está na loja.
+- Para quem um jogador conduz, a carta não se perde: volta ao painel até ele comprar a peça ou ir à primeira aula.
+- As metas (`StudyGoals`, na lista de [player-goals.md](player-goals.md)) dizem o próximo passo: ir à loja e comprar (pelo menor paga quem na casa pode; quem
+  paga por si troca o dinheiro antes), chegar à próxima aula, experimentar o primeiro feitiço.
+- `Presentation.Lives` do período traz quatro vidas para o Modo carreira: a caloura, a quase formada, o do mal da lua e o do círculo proibido.
+
+## O desenho do castelo e da rua
+`client/godot/Scenes/render/arcane_forms.gd` é a receita: `castle(semente)` e `street(semente)` sorteiam planta, cores, torres, telhados e lojas. A mesma semente dá
+o mesmo desenho; outra dá outro. Fotos: `Scenes/dev/arcane_shots.gd`. O jogo ainda não a usa: espera a aprovação do estilo.

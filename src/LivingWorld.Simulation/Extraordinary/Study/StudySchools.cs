@@ -31,7 +31,19 @@ internal static class StudySchools
         (page.School, page.House) = (school.Id, house?.Id);
         ctx.LogEvent(WorldEventKind.PowerSchoolEntered, $"{npc.Id.Value}|{school.Id}|{house?.Id}", StudySystem.SystemName);
         PsycheMechanic.Feel(world, npc, ctx.CurrentTick, new LifeEventImpact(40, Joy: 0.3));
-        StudySocietyLife.Notify(world, npc, $"Uma carta para você, de {school.Name}. {school.Letter}{(house is null ? "" : $" Sua casa: {house.Name}{(house.Motto.Length > 0 ? $" («{house.Motto}»)" : "")}.")}".Trim());
+        StudySocietyLife.Notify(world, npc, Letter(school, house));
+    }
+
+    private static string Letter(StudySchool school, StudyHouse? house) =>
+        $"Uma carta para você, de {school.Name}. {school.Letter}{(house is null ? "" : $" Sua casa: {house.Name}{(house.Motto.Length > 0 ? $" («{house.Motto}»)" : "")}.")}".Trim();
+
+    /// <summary>Quem um jogador conduz e ainda não foi à escola nem comprou a peça tem a carta à mão, mesmo que o jogador tenha chegado depois dela ou outros recados a tenham empurrado para fora.</summary>
+    internal static void KeepLetter(WorldState world, PowerStudyRules rules, StudySociety society, Npc npc)
+    {
+        if (npc.ControllerId is null || StudyPeople.Of(world, npc.Id) is not { LessonHours: 0 } page || society.School(page.School) is not { } school
+            || !rules.Kits.Any(k => rules.Spells.Any(s => s.Conduit == k.Artifact) && StudyKits.Lacks(world, npc, k))) return;
+        string letter = Letter(school, HouseOf(society, page));
+        if (!world.CareersLedger().Notices.Any(n => n.Npc == npc.Id.Value && n.Text == letter)) StudySocietyLife.Notify(world, npc, letter);
     }
 
     private static (StudySchool? School, StudyHouse? House) Pick(WorldState world, PowerStudyRules rules, StudySociety society, Npc npc, int age, bool opening)

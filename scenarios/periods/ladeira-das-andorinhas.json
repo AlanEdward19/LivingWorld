@@ -21,7 +21,14 @@
     "Wardrobe": "modern",
     "Name": "Ladeira das Andorinhas",
     "Era": "Cidade pequena, hoje",
-    "Description": "Metade da ladeira acende a luz com uma palavra, e a outra metade não pode saber. Íris é a primeira da família dela a ter o dom: tem uma varinha, uma vassoura e tudo por aprender. A escola fica na Rua de Dentro, que os vizinhos não acham. Lá também há quem use o que o Conselho proíbe, e quem mude de corpo na lua cheia. À noite, a serpe-do-telhado caça a lebre-de-lume pela ladeira.",
+    "Description": "Metade da ladeira acende a luz com uma palavra, e a outra metade não pode saber. Íris tem 11 anos, é a primeira da família com o dom, e a carta da escola chega hoje cedo: falta comprar a varinha na Rua de Dentro, que os vizinhos não acham, e chegar a tempo da primeira aula. Lá também há quem use o que o Conselho proíbe, e quem mude de corpo na lua cheia. À noite, a serpe-do-telhado caça a lebre-de-lume pela ladeira.",
+    "Menu": "career",
+    "Lives": [
+      {"Id": "a-carta", "Person": "Íris", "Phase": "11 anos, o primeiro ano", "Text": "Você mora com a avó e a irmã, que não têm o dom. Hoje cedo chega uma carta: há uma escola, uma rua que ninguém vê e uma varinha à sua espera.", "Secret": "você tem o dom, e mais ninguém em casa tem.", "Dilemmas": ["Contar para a irmã, que vai ficar de fora?", "Mostrar o que aprendeu a quem não pode saber?"]},
+      {"Id": "ultimo-ano", "Person": "Lídia", "Phase": "17 anos, quase formada", "Text": "Você nasceu numa casa que tem o dom, tem a sua vassoura e já sabe tirar a varinha da mão do outro num duelo.", "Secret": "a sua casa inteira tem o dom, e os vizinhos não podem saber.", "Dilemmas": ["Ensinar quem está começando, ou ganhar a taça?", "Aceitar um convite do círculo proibido?"]},
+      {"Id": "lua-cheia", "Person": "Edgar", "Phase": "46 anos, com o mal da lua", "Text": "Você tem família, trabalho e um mal que volta toda lua cheia. O chá certo segura; sem ele, o corpo muda.", "Secret": "na lua cheia, você vira bicho.", "Dilemmas": ["Contar ao Conselho, ou trancar a porta e esperar passar?"]},
+      {"Id": "o-circulo", "Person": "Bento", "Phase": "40 anos, do lado proibido", "Text": "Você é marido e pai, e é do círculo que estuda o que o Conselho proíbe.", "Secret": "você sabe lançar os feitiços que levam alguém a julgamento.", "Dilemmas": ["Sair, e ser caçado pelos seus?", "Usar o que sabe, e ser julgado?"]}
+    ],
     "Technology": "Casas de hoje, e duas ruas escondidas com oficina de varinhas, banco, conselho e duas escolas de magia."
   },
   "Descriptors": {
@@ -137,8 +144,7 @@
         {
           "Name": "Íris",
           "Sex": "Female",
-          "AgeYears": 17,
-          "ProfessionId": 1,
+          "AgeYears": 11,
           "Personality": {
             "Extroversion": 65,
             "Agreeableness": 66,

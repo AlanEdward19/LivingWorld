@@ -10,11 +10,12 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 /// <summary>#1371: o que quem joga pede na roda «Sua vida»: ver o que sabe, comprar a peça, pôr uma poção no fogo, beber, apagar o que alguém viu.</summary>
 internal static class StudyWheel
 {
-    private const string Grades = "study-grades", Buy = "study-buy", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
-        Paper = "study-paper", Change = "study-change", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found";
+    private const string Grades = "study-grades", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
+        Paper = "study-paper", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found";
+    internal const string Buy = "study-buy", Change = "study-change";
     private const int ShopCells = 8, TrustToAsk = 30;
     private const int NewsShown = 5;
-    private static readonly long[] Changes = [10, 50, 200];
+    internal static readonly long[] Changes = [10, 50, 200];
 
     internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found;
 
@@ -57,7 +58,7 @@ internal static class StudyWheel
     }
 
     /// <summary>Perto da loja que vende a peça; se o mundo não tem nenhuma, a encomenda sai de qualquer lugar.</summary>
-    private static bool AtShop(WorldState world, Npc npc, StudyKit kit)
+    internal static bool AtShop(WorldState world, Npc npc, StudyKit kit)
     {
         var at = PlayerGround.PoseOf(world, npc);
         bool any = false;
@@ -125,15 +126,11 @@ internal static class StudyWheel
         return $"{belongs}Aulas: {page.LessonHours} h. {string.Join("; ", lines)}.{Next(world, rules, npc)}";
     }
 
-    /// <summary>A próxima aula em que a pessoa cabe: qual, quando e onde fica.</summary>
+    /// <summary>A próxima aula em que a pessoa cabe: qual e quando.</summary>
     private static string Next(WorldState world, PowerStudyRules rules, Npc npc)
     {
-        int hpd = world.Calendar.HoursPerDay, hour = (int)(world.CurrentDate.TotalHours % hpd);
-        long today = world.CurrentDate.TotalHours / hpd;
-        for (int ahead = 0; ahead <= world.Calendar.DaysPerWeek; ahead++)
-            foreach (var lesson in rules.Classes)
-                if (lesson.Days.Contains(world.Calendar.WeekdayOf(today + ahead)) && (ahead > 0 || hour < lesson.Hour) && StudyLessons.Fits(world, lesson, npc))
-                    return $" Próxima aula: {lesson.Name}, {(ahead == 0 ? "hoje" : ahead == 1 ? "amanhã" : $"em {ahead} dias")} às {lesson.Hour} h.";
-        return "";
+        if (StudyLessons.Next(world, rules, npc) is not { } next) return "";
+        long days = (world.CurrentDate.TotalHours + Math.Max(0, next.HoursAhead)) / world.Calendar.HoursPerDay - world.CurrentDate.TotalHours / world.Calendar.HoursPerDay;
+        return $" Próxima aula: {next.Lesson.Name}, {(next.HoursAhead <= 0 ? "agora, desde" : days == 0 ? "hoje" : days == 1 ? "amanhã" : $"em {days} dias")} {(next.HoursAhead <= 0 ? "as" : "às")} {next.Lesson.Hour} h.";
     }
 }

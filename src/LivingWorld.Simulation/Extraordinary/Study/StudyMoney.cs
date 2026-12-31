@@ -30,7 +30,7 @@ internal static class StudyMoney
     internal static string Price(WorldState world, long ordinary) =>
         StudySocietyLife.Rules(world)?.Coin is { } coin ? Text(coin, ordinary * coin.PerCoin) : $"{ordinary} moedas";
 
-    private static Workplace? Bank(WorldState world, StudyCoin coin, CityId city)
+    internal static Workplace? Bank(WorldState world, StudyCoin coin, CityId city)
     {
         Workplace? any = null;
         foreach (var place in world.Workplaces)

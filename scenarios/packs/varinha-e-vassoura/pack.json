@@ -290,7 +290,6 @@
           "Power": "dom-de-dentro",
           "Share": 300,
           "Born": [
-            {"Power": "acendalha", "People": ["Íris"]},
             {"Power": "apaga-lume", "People": ["Bento"]},
             {"Power": "apego-a-casa", "People": ["Xavier"]},
             {"Power": "dom-de-dentro", "People": ["Íris", "Tarsila", "Jurema", "Malu", "Gaspar", "Hélio", "Ester", "Matias", "Nestor", "Clarice", "Raul", "Dora", "Elisa", "Flora", "Silas", "Janete", "Ubaldo", "Lídia", "Valter", "Xavier", "Mirela", "Pilar", "Bento", "Cícero", "Quitéria", "Edgar", "Tainá", "Firmino", "Úrsula", "Violeta"]},

@@ -45,7 +45,16 @@ public partial class PowerStudyTests
 
         public Scene(int hours = 2, Action<JsonObject>? study = null)
         {
-            var (world, clock) = PackFixtures.World(Period(), Pack(study));
+            // o mundo pronto começa no dia da carta (PowerChapterTests); aqui a aluna já tem 17 anos, varinha e o primeiro feitiço
+            var (world, clock) = PackFixtures.World(PackFixtures.Edit(Period(), root =>
+            {
+                var hero = root["AuthoredHouseholds"]![0]!["Members"]![0]!;
+                (hero["AgeYears"], hero["ProfessionId"]) = (17, 1);
+            }), Pack(block =>
+            {
+                block["Folk"]!["Born"]!.AsArray().Insert(0, JsonNode.Parse("""{"Power": "acendalha", "People": ["Íris"]}"""));
+                study?.Invoke(block);
+            }));
             World = world;
             world.UsePlayers(world.Players with { BodyPace = false });
             Clock = new WorldClock(clock.Systems, clock.MaxIterationsPerTick, Sink);
@@ -345,7 +354,8 @@ public partial class PowerStudyTests
         StudyPeople.Edit(w, new(0));
         clock.Run(w, 1);
         Assert.True(w.PowerStudy!.People.Count > 5);
-        Assert.True(PowerArtifacts.Bears(w, new(0), Wand));
+        Assert.NotNull(StudyPeople.Of(w, new(0))!.School);
+        Assert.True(PowerArtifacts.Bears(w, Named(w, "Lídia").Id, Wand));
     }
 
     [Fact]

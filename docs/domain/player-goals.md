@@ -16,6 +16,7 @@ nascem do estado do motor, na hora do pedido. Só leitura, sem RNG novo, sem LLM
 | `money.rent-arrears` / `home.homeless` / `money.broke` | aluguel atrasado, sem teto, carteira zerada |
 | `home.lodging` | mora num quarto de pensão: quanto paga por mês (sem passo) |
 | `work.report` / `skill.grow` | tem emprego e não está no posto; ofício abaixo do teto |
+| `study.kit.*` / `study.lesson` / `study.first-spell` | do povo que estuda poder: falta a peça, a próxima aula, feitiço aprendido e nunca lançado ([power-study.md](power-study.md)) |
 
 ## O próximo passo (`step`)
 Sempre algo que os comandos de hoje fazem: `interact` (a oferta de `/reach` já está ao alcance: `kind`, `targetId`, `verb`,

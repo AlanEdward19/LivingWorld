@@ -51,9 +51,13 @@ internal static class StudyKits
         if (Outfits(world))
             foreach (var npc in folk)
                 foreach (var kit in rules.Kits)
-                    if (Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: true);
+                    if (Lacks(world, npc, kit) && !Newcomer(world, rules, npc, kit) && Wants(world, ctx, npc, kit)) PowerArtifacts.Give(world, ctx, npc, kit.Artifact, opening: true);
         StudySocietyLife.Start(world, ctx, rules, folk);
     }
+
+    /// <summary>Fez a idade agora, foi criado por gente de fora e não sabe feitiço nenhum: a carta chega hoje, e a peça ainda está na loja.</summary>
+    private static bool Newcomer(WorldState world, PowerStudyRules rules, Npc npc, StudyKit kit) =>
+        npc.AgeYears(world.CurrentDate) <= Math.Min(kit.FromAgeYears, AdultYears - 1) && !Raised(world, rules, npc) && !rules.Spells.Any(s => StudyPeople.Has(world, npc.Id, s.Power));
 
     /// <summary>Alguém do povo o criou.</summary>
     private static bool Raised(WorldState world, PowerStudyRules rules, Npc npc) =>
@@ -83,15 +87,26 @@ internal static class StudyKits
                 if (npc.ControllerId is null && Lacks(world, npc, kit) && Wants(world, ctx, npc, kit)) Buy(world, ctx, npc, kit);
     }
 
+    /// <summary>A loja que vende a peça; nula se não há nenhuma.</summary>
+    internal static LivingWorld.Domain.Economy.Workplace? ShopOf(WorldState world, StudyKit kit) => world.Workplaces.Where(w => !w.Closed && w.LocationType.Id == kit.Shop).OrderBy(w => w.Id.Value).FirstOrDefault();
+
+    /// <summary>Quem paga: o adulto, por si; pelo menor de idade, quem na casa tem mais e pode (nunca outro que um jogador conduz); se ninguém pode, ele mesmo.</summary>
+    internal static Npc Payer(WorldState world, Npc npc, StudyKit kit)
+    {
+        if (npc.AgeYears(world.CurrentDate) >= AdultYears || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return npc;
+        int fee = StudySocietyLife.Rules(world)?.Coin?.FeePm ?? 0;
+        return home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null && n.Wallet.Amount * (1000 - fee) >= kit.Price * 1000L)
+            .OrderByDescending(n => n.Wallet.Amount).ThenBy(n => n.Id.Value).FirstOrDefault() ?? npc;
+    }
+
     /// <summary>Paga e leva; o motivo, se não dá. Menor de idade: paga o adulto da casa que tem mais.</summary>
     internal static string? Buy(WorldState world, TickContext ctx, Npc npc, StudyKit kit)
     {
         if (npc.Household is null) return "sem casa, não há onde guardar"; // a peça é da casa (como todo objeto), e quem a leva é a pessoa
         if (kit.Price > 0)
         {
-            var shop = world.Workplaces.Where(w => !w.Closed && w.LocationType.Id == kit.Shop).OrderBy(w => w.Id.Value).FirstOrDefault();
-            var payer = npc.AgeYears(world.CurrentDate) >= AdultYears || npc.Household is not { } h || world.FindHousehold(h) is not { } home ? npc
-                : home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null || n?.Id == npc.Id).OrderByDescending(n => n.Wallet.Amount).ThenBy(n => n.Id.Value).FirstOrDefault() ?? npc;
+            var shop = ShopOf(world, kit);
+            var payer = Payer(world, npc, kit);
             var price = new Money(kit.Price);
             if (StudySocietyLife.Rules(world)?.Coin is { } coin)
             {
