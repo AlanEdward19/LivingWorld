@@ -127,6 +127,7 @@ public sealed partial class BehaviorDecisionSystem
         Span<CellCoord> neighbors = stackalloc CellCoord[8];
         int count = 0;
         bool yards = LivingWorld.Simulation.Cities.Streets.StreetRoutes.YardsAround(world, npc.CurrentLocation); // uma pergunta por passo, e não duas por vizinha
+        var cars = LivingWorld.Simulation.Objects.CarWalk.Taken(world); // #1417
         for (int dy = -1; dy <= 1; dy++)
             for (int dx = -1; dx <= 1; dx++)
             {
@@ -140,6 +141,7 @@ public sealed partial class BehaviorDecisionSystem
                 if (OthersDwelling(world, npc, cell)) continue;
                 if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674: nem entra no quintal do vizinho
                 if (yards && LivingWorld.Simulation.Cities.Streets.StreetRoutes.FenceBetween(world, npc.CurrentLocation, cell)) continue; // #684: nem pula a cerca do próprio
+                if (cars is not null && cars(cell)) continue; // #1417: nem sobe no carro parado
                 neighbors[count++] = cell;
             }
 

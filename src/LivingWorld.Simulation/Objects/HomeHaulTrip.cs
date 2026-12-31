@@ -328,7 +328,7 @@ public static class HomeHaulTrip
                 Finish(world, ctx, npc, home, seq, partner);
                 return;
             case DriveGo:
-                if (home.Edit is { } edit) { edit.Car = new CarSpot(goal.X, goal.Y); edit.Touch(); world.TouchBuildings(); } // estaciona na vaga da loja
+                if (home.Edit is { } edit) { edit.Car = CarBays.SpotAt(world, home, goal); world.CarsStray = null; edit.Touch(); world.TouchBuildings(); } // estaciona na vaga da loja
                 AtCounter(world, npc);
                 if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"load:{seq}") is not { IsSuccess: true } && HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"loadhelp:{seq}") is not { IsSuccess: true })
                     Counter(world, ctx, npc, home, seq); // #503: a peça pesada vai ao porta-malas com quem veio junto (ou o vendedor)
@@ -337,7 +337,7 @@ public static class HomeHaulTrip
                 Ride(world, ctx, npc, partner, npc.BodyTask!, now);
                 return;
             case DriveBack:
-                if (home.Edit is { } parked) { parked.Car = null; parked.Touch(); world.TouchBuildings(); } // de volta à vaga de casa
+                if (home.Edit is { } parked) { parked.Car = null; world.CarsStray = null; parked.Touch(); world.TouchBuildings(); } // de volta à vaga de casa
                 Noise.Outside(world, ctx, home, goal, npc.Id.Value, Noise.EventCar, now);
                 npc.SetBodyTask(null); // o corpo desce do carro: descarregar pede o corpo livre
                 if (HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unload:{seq}") is not { IsSuccess: true }) HomeCommands.Apply(world, ctx, npc, home.Id.Value, $"unloadhelp:{seq}"); // #503: a dois
@@ -418,6 +418,7 @@ public static class HomeHaulTrip
         Drop(world, npc, home, (int)task.Units);
         if (task.Action != HomeFreight.DriveAction || home.Edit is not { Car: not null } edit) return;
         edit.Car = null;
+        world.CarsStray = null;
         edit.Touch();
         world.TouchBuildings();
     }

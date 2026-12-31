@@ -43,8 +43,8 @@ public sealed record Parcel(int Seq, string Id, int Variation, long Paid, string
     public bool CarriedBy(long npc) => CarrierId == npc || HelperId == npc;
 }
 
-/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado. Nulo = no lugar de partida, em frente à porta.</summary>
-public sealed record CarSpot(int X, int Y);
+/// <summary>#265: o veículo da casa fora do lugar de partida (dirigido): a célula do mundo onde está parado e, em <c>AcrossY</c>, se o comprimento está no eixo Y (nulo no save antigo: paralelo à fachada da casa). Nulo = no lugar de partida, em frente à porta.</summary>
+public sealed record CarSpot(int X, int Y, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? AcrossY = null);
 
 /// <summary>#296: o carro da casa na rua numa ida do dia a dia. <c>Route</c>: da vaga de casa até onde ele para ou, com <c>Off</c>, até onde deixa o mapa; anda uma célula a cada <c>CellMs</c>, de <c>OutMs</c> em
 /// diante na ida e chegando à vaga em <c>HomeMs</c> na volta (a posição é conta do relógio). <c>RestX</c>, <c>RestY</c>: onde o corpo de quem dirige fica enquanto está fora, como em toda ida fora do mapa.

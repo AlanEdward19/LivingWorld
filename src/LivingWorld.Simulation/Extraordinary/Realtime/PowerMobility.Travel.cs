@@ -226,7 +226,7 @@ public static partial class PowerMobility
     /// <summary>As células do caminho de quem viaja: as do voo, se vai voando, ou as do chão.</summary>
     internal static IReadOnlyList<CellCoord> TripCells(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
         FlightPlan(world, npc, from, to)?.Cells
-        ?? (npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772
+        ?? Objects.CarWalk.Round(world, npc.TravelStand == to ? Cities.StandReservation.WayTo(world, TravelPose.PathOf(world, from, to)) : TravelPose.PathOf(world, from, to)); // #772, #1417
 
     /// <summary>O voo da viagem em curso, para quem desenha o corpo; nulo para quem não viaja voando.</summary>
     public static (IReadOnlyList<CellCoord> Cells, IReadOnlyList<double> HeightsM)? FlightOf(WorldState world, Npc npc) =>

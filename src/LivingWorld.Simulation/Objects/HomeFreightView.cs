@@ -110,7 +110,7 @@ public static class HomeFreightViews
             if (road is { } on) (x, y) = (on.X, on.Y);
             var (kg, liters) = HomeFreight.CarLoadOf(haul, building);
             var parked = driver is null && trip is null ? HomeFreight.ParkedAt(spot, building, homeFront, shopBuilding, shopSpot) : null;
-            var heading = parked is { } pk ? HomeFreight.HeadingAt(pk.Building) : ((int X, int Y)?)null;
+            var heading = parked is { } pk ? building.Edit?.Car is null ? HomeFreight.HeadingAt(world, pk.Building) : HomeFreight.HeadingAt(building) : ((int X, int Y)?)null;
             var footprint = parked is { } pf && pf.Front.Park == spot ? HomeFreight.ParkCells(world, pf.Building, pf.Front)?.Select(c => new HomeSpotView(c.X, c.Y)).ToList() : null;
             var course = driver?.Fine is { } moving && (moving.HeadingX != 0 || moving.HeadingY != 0) ? new HomeSpotView(moving.HeadingX, moving.HeadingY) : null; // #306: o rumo andando é o do motor
             if (road is { } dir) course = new HomeSpotView(dir.DirX * 1000, dir.DirY * 1000);

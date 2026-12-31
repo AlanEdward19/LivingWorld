@@ -265,7 +265,7 @@ static func run(app: Node, steps: Array) -> void:
 					eye.look_at_from_position(pose * Vector3(away * 0.35, 1.9, away), pose * Vector3(0, 1.1, 0.2))
 					eye.current = true
 					print("fairview: ", stalls, " compradores=", app.store.npcs.values().filter(func(n): return n.get("target") is Dictionary and n.target.get("kind") == "stall").map(func(n): return [n.get("name"), n.cell]))
-			"streetcar": # #296: `streetcar[:casa[,distância]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
+			"streetcar": # #296: `streetcar[:casa[,distância[,altura]]|wait|go|back]` põe uma câmera (só captura) que segue o carro da casa (sem casa, o 1º que estiver na rua); imprime os carros. `streetcar:off` os esconde (contar desenhos)
 				if arg in ["on", "off"]:
 					app.world_view.cars.visible = arg == "on"
 				elif arg == "go": # o corpo sai de carro para as compras, pela ordem do menu "Sair ▸" (para o `perf` da saída)
@@ -316,12 +316,13 @@ static func run(app: Node, steps: Array) -> void:
 						print("streetcar: nenhum carro na rua")
 					else:
 						var near := float(arg.get_slice(",", 1)) if arg.contains(",") else 3.0
+						var high := float(arg.get_slice(",", 2)) if arg.count(",") > 1 else 1.7 # #1418: de cima, para ver onde ele parou
 						var follow: Camera3D = car.get_node_or_null("CarEye")
 						if follow == null:
 							follow = Camera3D.new()
 							follow.name = "CarEye"
 							car.add_child(follow)
-						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, 1.7, -near)), car.to_global(Vector3(0, 0.9, 0)))
+						follow.look_at_from_position(car.to_global(Vector3(near * 0.8, high, -near)), car.to_global(Vector3(0, 0.9, 0)))
 						follow.current = true
 			"zoom":
 				app.rig.zoom_by(float(arg))

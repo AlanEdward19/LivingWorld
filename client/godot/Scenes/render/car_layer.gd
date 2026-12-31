@@ -9,11 +9,19 @@ const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 
 const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
 const TURN := 8.0 ## por segundo: quanto o carro vira para o rumo da rota (a esquina não é um estalo)
+const LOOK_M := 4.6 ## #1418: até onde, do meio do carro, quem dirige olha se há gente na frente (m)
+const HALF_WIDTH_M := 1.25 ## ... e a que distância do rumo dele, para cada lado (m)
+const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem não sai do lugar
+const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 
 var people := {} ## id -> figura (`NpcRenderer.nodes`): quem dirige senta no carro
 var _drawn: Dictionary = {} ## casa -> nó
 var _trips: Array = [] ## as casas com uma ida em curso
 var _seated: Dictionary = {} ## casa -> figura sentada ao volante
+var _late: Dictionary = {} ## #1418: casa -> horas de mundo que o carro está atrás do motor, por ter freado para alguém passar
+var _ending: Dictionary = {} ## casa -> o carro ainda na ida que o motor já deu por acabada, até chegar à vaga
+var _last_now := INF
+var _shown: Dictionary = {} ## casa -> o carro como a ida em curso o desenha
 
 
 ## Os carros do motor mudaram (saiu, voltou, entrou na cena): refaz só o que mudou.
@@ -23,6 +31,10 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			_stand(id)
 			_drawn[id].queue_free()
 			_drawn.erase(id)
+			_late.erase(id)
+			_ending.erase(id)
+	var before := _shown
+	_shown = {}
 	_trips.clear()
 	for id in cars:
 		var car: Dictionary = cars[id]
@@ -38,21 +50,43 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			node.mesh = VehicleModels.merged(car.look)
 			node.scale = Vector3.ONE * Grid.units(1.0)
 			node.set_meta("look", look)
+		var held: Dictionary = _ending.get(id, before.get(id, {}))
+		if car.trip.is_empty() and not fresh and _late.get(id, 0.0) > 0.0 and not held.is_empty() and CarBook.at(held, now - _late[id]).moving:
+			_ending[id] = held # freou no caminho: chega à vaga andando, e não num salto
+			_shown[id] = held
+			_trips.append(id)
+			continue
+		_ending.erase(id)
 		if car.trip.is_empty():
+			_late.erase(id)
 			_stand(id)
 		else:
+			_shown[id] = car
 			_trips.append(id)
-		_put(node, CarBook.at(car, now), 1.0 if fresh or car.trip.is_empty() else 0.0)
+		_put(node, CarBook.at(car, now - _late.get(id, 0.0)), 1.0 if fresh or car.trip.is_empty() else 0.0)
 
 
 ## Um quadro: anda quem está numa ida.
 func step(cars: Dictionary, now: float, delta: float) -> void:
+	var passed := maxf(now - _last_now, 0.0) if _last_now != INF else 0.0 # horas de mundo desde o último quadro
+	_last_now = now
 	for id in _trips:
-		var car: Dictionary = cars.get(id, {})
+		var car: Dictionary = _ending.get(id, cars.get(id, {}))
 		if car.is_empty() or not _drawn.has(id):
 			continue
 		var node: MeshInstance3D = _drawn[id]
-		var spot := CarBook.at(car, now)
+		var late: float = _late.get(id, 0.0)
+		if passed > 0.0 and passed * 3600.0 < 1.0 and _seated.has(id) and late * 3600.0 < WAIT_S and _someone_ahead(node, car.trip.driver): # acelerado demais para se ver, segue o relógio
+			late += passed
+		elif late > 0.0:
+			late = maxf(late - passed * CATCH, 0.0)
+		_late[id] = late
+		var spot := CarBook.at(car, now - late)
+		if _ending.has(id) and not spot.moving: # chegou à vaga
+			_ending.erase(id)
+			_late.erase(id)
+			car = cars.get(id, car)
+			spot = CarBook.at(car, now)
 		_put(node, spot, clampf(delta * TURN, 0.0, 1.0) if spot.moving else 1.0)
 		var who = people.get(car.trip.driver) if spot.moving else null
 		if _seated.get(id) != who:
@@ -60,6 +94,22 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 		if who != null and is_instance_valid(who):
 			_seated[id] = who
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
+
+
+## #1418: há gente a pé na frente deste carro? Só a olha quem está num carro andando.
+func _someone_ahead(node: MeshInstance3D, driver: int) -> bool:
+	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+	var look := Grid.units(LOOK_M)
+	var half := Grid.units(HALF_WIDTH_M)
+	for who in people:
+		var figure = people[who]
+		if who == driver or not is_instance_valid(figure) or not figure.visible or figure.seated:
+			continue
+		var to: Vector3 = figure.position - node.position
+		var forward := to.x * ahead.x + to.z * ahead.z
+		if forward > 0.0 and forward < look and absf(to.x * ahead.z - to.z * ahead.x) < half and absf(to.y) < Grid.units(2.0):
+			return true
+	return false
 
 
 ## Quem dirigia desceu (chegou, saiu do mapa): a figura volta a andar como todo mundo.
@@ -73,7 +123,10 @@ func _stand(id) -> void:
 func _put(node: MeshInstance3D, spot: Dictionary, turn: float) -> void:
 	node.visible = not spot.away
 	if spot.head != Vector2.ZERO and turn > 0.0:
-		node.rotation.y = lerp_angle(node.rotation.y, atan2(-spot.head.y, spot.head.x), turn)
+		var heading := atan2(-spot.head.y, spot.head.x)
+		if not spot.moving and cos(heading - node.rotation.y) < 0.0: # #1418: a vaga só diz o eixo: o carro fica virado para o lado em que chegou
+			heading += PI
+		node.rotation.y = lerp_angle(node.rotation.y, heading, turn)
 	node.position = Vector3(spot.at.x * Grid.CELL, 0.0, spot.at.y * Grid.CELL)
 	if Grid.hilly(): # #308: as quatro rodas na encosta: a altura e a inclinação são as do chão sob os dois eixos
 		var axle := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y)) * Grid.units(AXLE_M)

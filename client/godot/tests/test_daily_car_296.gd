@@ -175,3 +175,45 @@ func test_a_burst_of_deltas_rebuilds_the_cars_and_the_fairs_once() -> void: # #8
 	app.store.burst.hold(app.store, false)
 	eq([told.cars, told.fairs], [1, 1], "um aviso no fim dela")
 	check(not app.store.cars[HOUSE].trip.is_empty(), "com o último estado")
+
+
+## #1418: com gente na frente o carro para; quando ela passa, segue, e chega à vaga andando mesmo que o motor já tenha acabado a ida.
+func test_the_car_waits_for_whoever_is_in_front_and_still_drives_home() -> void:
+	var app = await Sites.city_app(tree)
+	var layer = app.world_view.cars
+	var driver = app.world_view.npc_nodes[DRIVER]
+	var walker := Walker.new()
+	tree.root.add_child(walker)
+	layer.people = {DRIVER: driver, 99: walker}
+	var trip := car(true, false)
+	trip.trip.outMs = 10 * HOUR
+	trip.trip.homeMs = 10 * HOUR + 60000
+	trip.trip.cellMs = 2000 # 8 s por perna
+	var cars := {HOUSE: CarBook.parse(trip)}
+	var second := 1.0 / 3600.0
+	var home := 10.0 + 60.0 * second
+	layer.rebuild(cars, home - 7.0 * second)
+	var node := layer.get_child(0) as MeshInstance3D
+	layer.step(cars, home - 6.9 * second, 0.1)
+	layer.step(cars, home - 6.8 * second, 0.1)
+	walker.position = node.position + Vector3(-Grid.units(3.0), 0.0, 0.0) # volta para a esquerda
+	var stopped := node.position
+	for i in 20:
+		layer.step(cars, home - (6.7 - i * 0.1) * second, 0.1)
+	check(node.position.distance_to(stopped) < Grid.units(0.3), "freou: %.2f" % node.position.distance_to(stopped))
+	walker.position = Vector3(500.0, 0.0, 500.0)
+	var done := {HOUSE: CarBook.parse(car())}
+	layer.rebuild(done, home)
+	check(node.position.distance_to(Grid.to_world(Vector2i(2, 2))) > Grid.units(1.0), "não salta para a vaga")
+	var at := node.position
+	for i in 80:
+		layer.step(done, home + i * 0.1 * second, 0.1)
+		check(node.position.distance_to(at) < Grid.units(0.7), "anda, sem salto")
+		at = node.position
+	check(Vector2(node.position.x, node.position.z).distance_to(Vector2(2.5, 2.5) * Grid.CELL) < 0.05, "na vaga")
+	check(not driver.seated, "e desceu")
+	walker.queue_free()
+
+
+class Walker extends Node3D:
+	var seated := false
