@@ -23,6 +23,7 @@ public class PackBlockCoverageTests
         ["ResourceIds"] = new("[91]", Invalid: "[\"x\"]"),
         ["CostWeights"] = new("""{"AltitudeWeight":0.09}""", "\"CostWeights.AltitudeWeight\""),
         ["Fire"] = new("""{"Causes":[{"Id":"fogueira","Kind":"hearth","Rate":0.01,"HeatPm":90}]}"""),
+        ["Wildlife"] = new("""{"Enabled":true,"Species":[{"Species":"bicho","InitialCount":2}],"Life":[{"Species":"bicho","HungerDecayPerTick":0.1,"ReproduceEnergyThreshold":60,"ReproduceRadius":4,"ReproduceProbability":0.05,"PredationProbability":0}]}"""),
         ["Cosmos"] = new("""{"UniverseId":"teste","Systems":[{"Id":"vizinha","Name":"Vizinha","PositionLy":[4,0,0]}]}"""),
         ["Presence"] = new("""{"Water":{"MaxWalkHours":5}}"""),
         ["Dearth"] = new("""{"Kitchen":{"MealsPerMouth":3},"Theft":{}}"""),

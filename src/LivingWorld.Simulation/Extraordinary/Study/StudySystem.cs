@@ -13,7 +13,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Simulation.Extraordinary.Study;
 
 /// <summary>#1371: a hora do povo que estuda poder: aula, caldeirão, segredo, compra da peça e os feitiços de casa. Sem o bloco <c>Study</c>, nada.</summary>
-[LivingCapability("POWER_STUDY", Events = [WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased,
+[LivingCapability("EXTRAORDINARY", Events = [WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased,
     WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, WorldEventKind.PowerSchoolEntered, WorldEventKind.PowerExamHeld, WorldEventKind.PowerCupWon,
     WorldEventKind.PowerMatchPlayed, WorldEventKind.PowerTrialHeld, WorldEventKind.PowerCircleJoined, WorldEventKind.PowerCurseCaught], Consumers = ["extraordinary.resolution", "behavior.customs", "player.powers", "life.requests"])]
 public sealed class StudySystem : ISimulationSystem

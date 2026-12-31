@@ -6631,6 +6631,18 @@
                 "string"
               ]
             }
+          },
+          {
+            "in": "query",
+            "name": "playerNpcId",
+            "schema": {
+              "format": "int64",
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ]
+            }
           }
         ],
         "responses": {
