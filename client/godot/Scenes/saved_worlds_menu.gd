@@ -94,9 +94,15 @@ func _card(world: Dictionary, is_current: bool) -> void:
 	var name_label := Kit.title(display_name(world), 22, info, Color.WHITE)
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Kit.text(describe(world, is_current), info, 15)
+	var broken := is_unopenable(world)
+	if broken:
+		var notice := Kit.text(String(world.unopenable), info, 15, Kit.ERROR)
+		notice.name = "unopenable"
 	var play := Kit.button("Jogar", row, func(): load_world(String(world.worldId)))
 	play.custom_minimum_size.x = 120
-	Kit.button("Renomear", row, func(): request_rename(String(world.worldId), display_name(world)))
+	play.disabled = broken
+	var rename := Kit.button("Renomear", row, func(): request_rename(String(world.worldId), display_name(world)))
+	rename.disabled = broken
 	var remove := Kit.button("Apagar", row, func(): request_delete(String(world.worldId), display_name(world)))
 	if is_current:
 		remove.disabled = true
@@ -106,6 +112,12 @@ func _card(world: Dictionary, is_current: bool) -> void:
 
 
 const OPEN_CANT_DELETE := "Apagar: este mundo está aberto agora. Jogue outro mundo antes (ou crie um novo) e volte aqui para apagar este."
+
+
+## #1437: o servidor diz, em frase para o jogador, por que este mundo não abre nesta versão (ausente = abre).
+static func is_unopenable(world: Dictionary) -> bool:
+	var why = world.get("unopenable")
+	return why != null and String(why) != ""
 
 
 ## #539: o mundo inicial que a API cria sozinha ("Isquarast" num jogo novo) não aparece em Meus mundos até o jogador entrar nele;
@@ -136,6 +148,8 @@ static func display_name(world: Dictionary) -> String:
 
 
 func describe(world: Dictionary, is_current: bool) -> String:
+	if is_unopenable(world) and int(world.get("population", 0)) == 0: # o cartão dele se perdeu: não há ano nem gente para contar
+		return when_played(String(world.get("lastPlayedAtUtc", "")))
 	var parts: PackedStringArray = []
 	parts.append(CalendarText.year_text(int(world.get("year", 0)), false)) # como o relógio do jogo: o mundo nasce no ano 1 (#557)
 	var people := int(world.get("population", 0))
@@ -179,7 +193,9 @@ func load_world(id: String) -> void:
 		loaded_id = id
 		loaded.emit()
 	else:
-		message.text = "Não deu para abrir este mundo. Atualize a lista e tente de novo."
+		var why := String(response.body.get("error", "")) if response.body is Dictionary else ""
+		await refresh_worlds() # #1437: o que não abre volta à lista com o aviso
+		message.text = why if why != "" else "Não deu para abrir este mundo. Atualize a lista e tente de novo."
 
 
 ## Apagar é para sempre: o diálogo diz o nome do mundo e o botão também; "Manter" é o foco inicial.

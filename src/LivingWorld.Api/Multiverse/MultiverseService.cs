@@ -59,8 +59,15 @@ public sealed partial class MultiverseService
 
     private void Reopened()
     {
-        LeaveEnded();
-        Resume();
+        try
+        {
+            LeaveEnded();
+            Resume();
+        }
+        catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _log?.LogError(error, "Um universo parado não abre; o mundo aberto segue sem ele"); // #1437: não derruba o jogo
+        }
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>

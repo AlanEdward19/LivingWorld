@@ -165,7 +165,8 @@ func quick_start(period_id: String, fresh := false) -> void:
 ## servidor da mais nova gravação para a mais velha). Vazio se não há.
 static func saved_world_of(saved: Array, period_id: String) -> Dictionary:
 	for world in saved:
-		if world is Dictionary and String(world.get("periodId", "")) == period_id and String(world.get("origin", "")) == "player":
+		if world is Dictionary and String(world.get("periodId", "")) == period_id and String(world.get("origin", "")) == "player" \
+				and not SavedWorldsMenu.is_unopenable(world): # #1437: o que não abre não se retoma; cria outro
 			return world
 	return {}
 
