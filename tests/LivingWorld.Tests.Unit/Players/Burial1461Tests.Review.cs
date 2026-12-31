@@ -1,4 +1,5 @@
 using LivingWorld.Api.Visual.Observable;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Health;
 using LivingWorld.Domain.History;
@@ -298,7 +299,7 @@ public partial class Burial1461Tests
     public void No_house_grows_over_a_grave()
     {
         var world = Cities.Playtest13Tests.Couple(body: false).World;
-        var home = HomePlan.Of(world)!;
+        var home = world.ObjectCatalog!.Home!;
         var building = world.Buildings.First(b => b.Position is not null && HomeCommands.ExtendOptions(world, b, home).Any(s => s.Cells.Count > 0));
         CellCoord First() => HomeCommands.ExtendOptions(world, building, home).SelectMany(s => s.Cells).Select(c => new CellCoord(c.X, c.Y)).First();
         var free = First();
