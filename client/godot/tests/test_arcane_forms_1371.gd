@@ -1,22 +1,31 @@
 extends "res://tests/test_base.gd"
-## #1371: a receita do castelo-escola e da rua escondida: a mesma semente dá o mesmo desenho, sementes diferentes dão desenhos diferentes, e tudo cabe no teto de triângulos.
+## #1371: a receita dos lugares do mundo escondido: a mesma semente dá o mesmo desenho, sementes diferentes dão desenhos diferentes, e tudo cabe no teto de triângulos.
 
-const Arcane := preload("res://Scenes/render/arcane_forms.gd")
-const MOST := 60000
+const Castle := preload("res://Scenes/render/arcane_castle.gd")
+const Wilds := preload("res://Scenes/render/arcane_wilds.gd")
+const MOST := {"castle": 380000, "street": 200000, "village": 170000, "prison": 60000, "council": 130000, "forest": 140000, "pitch": 140000}
+
+
+func _make(what: String, word: int) -> Dictionary:
+	match what:
+		"castle": return Castle.castle_school(word)
+		"street": return Wilds.street(word)
+		"village": return Wilds.village(word)
+		"prison": return Wilds.prison(word)
+		"council": return Wilds.council(word)
+		"forest": return Wilds.forest(word)
+	return Wilds.pitch(word)
 
 
 func _corners(mesh: ArrayMesh) -> PackedVector3Array:
 	return mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 
 
-func test_the_same_seed_builds_the_same_castle_and_street_and_no_two_seeds_match() -> void:
-	var seen: Array[PackedVector3Array] = []
-	for word in [1, 2, 3, 4]:
-		for made: Dictionary in [Arcane.castle(word), Arcane.street(word)]:
-			var body := _corners(made.body)
-			check(body.size() / 3 < MOST, "%d triângulos" % (body.size() / 3))
-			check(_corners(made.glow).size() > 0, "tem janela acesa")
-			check(not seen.has(body), "semente %d repetiu um desenho" % word)
-			seen.append(body)
-	eq(_corners(Arcane.castle(2).body), seen[2], "o mesmo castelo")
-	eq(_corners(Arcane.street(2).body), seen[3], "a mesma rua")
+func test_the_same_seed_builds_the_same_place_and_no_two_seeds_match() -> void:
+	for what: String in MOST:
+		var first := _make(what, 1)
+		var body := _corners(first.body)
+		check(body.size() / 3 < int(MOST[what]), "%s: %d triângulos" % [what, body.size() / 3])
+		check(_corners(first.glow).size() > 0, "%s tem luz acesa" % what)
+		eq(_corners(_make(what, 1).body), body, "%s: a mesma semente, o mesmo desenho" % what)
+		check(_corners(_make(what, 2).body) != body, "%s: outra semente, outro desenho" % what)

@@ -65,6 +65,7 @@ Nada é missão escrita: o mundo pronto (`ladeira-das-andorinhas`) só diz quem 
   paga por si troca o dinheiro antes), chegar à próxima aula, experimentar o primeiro feitiço.
 - `Presentation.Lives` do período traz quatro vidas para o Modo carreira: a caloura, a quase formada, o do mal da lua e o do círculo proibido.
 
-## O desenho do castelo e da rua
-`client/godot/Scenes/render/arcane_forms.gd` é a receita: `castle(semente)` e `street(semente)` sorteiam planta, cores, torres, telhados e lojas. A mesma semente dá
-o mesmo desenho; outra dá outro. Fotos: `Scenes/dev/arcane_shots.gd`. O jogo ainda não a usa: espera a aprovação do estilo.
+## O desenho dos lugares
+A receita sorteia tudo pela semente: a mesma dá o mesmo desenho, outra dá outro. `arcane_castle.gd` (`castle_school`: monte, muralhas, nave, torre-mestra com um
+de quatro sinais, aqueduto, cascata, cais), `arcane_places.gd` (`street`, `village`, `prison`) e `arcane_wilds.gd` (`council`, `forest`, `pitch`), em
+`client/godot/Scenes/render/`. Fotos: `Scenes/dev/arcane_shots.gd`. O jogo ainda não a usa: espera a aprovação do estilo.
