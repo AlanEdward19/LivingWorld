@@ -24,7 +24,11 @@ public sealed record PresentationRun(
 /// tamanho; <see cref="Noise"/> é a turbulência; <see cref="Light"/> é a luz lançada no lugar.</summary>
 public sealed record PresentationEffect(
     string Id, string Kind, IReadOnlyList<string> Colors, double Width, double Scale, double Intensity, double Noise, double Light,
-    int DurationMs, EffectSound? Sound, EffectCamera? Camera);
+    int DurationMs, EffectSound? Sound, EffectCamera? Camera)
+{
+    /// <summary>#1440: <c>hands</c>, <c>eyes</c> ou <c>chest</c>; nulo = de onde o tipo do efeito sempre sai.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Socket { get; init; }
+}
 
 /// <summary>Som por síntese: onda, altura em Hz, quanto a altura varre (oitavas), mistura de ruído e volume.</summary>
 public sealed record EffectSound(string Id, string Wave, double BaseHz, double Sweep, double Noise, double Gain);

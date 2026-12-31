@@ -41,6 +41,12 @@ opcional: à noite, dormindo…); `Triggered` é recusado, porque nada no mundo 
 brigaria com um pacote que traz poderes. Poder citado em `Extraordinary.Origins` é do próprio mundo: a tela diz que ele existe e não deixa mexer,
 porque sem ele a origem apontaria para o vazio e o mundo não abriria.
 
+**Criador visual (#1440)**. `GET /creator/power-maker` dá os cartões, as matérias, as moedas do preço (dado em `scenarios/catalog/power-maker.json`)
+e os poderes prontos para copiar; `POST /creator/power-maker/weigh` (`{block}`) diz, com as regras do motor, o que o poder faz, quanto deveria
+custar, quantas vezes seguidas se usa e, na recusa, o campo (`errorAt`). O teste monta cada cartão nas duas pontas de cada deslizante: cartão que
+o motor recusa não passa. O poder leva a própria aparência em `Look` (`effects` e `runs`, no formato de `Presentation`), somada à do mundo na
+carga: o mesmo id conta uma vez e vale o do mundo. `socket` no efeito (`hands`, `eyes`, `chest`) diz de onde ele sai; sem ele, é o de sempre.
+
 ## Modelos
 
 | Rota | O que faz |

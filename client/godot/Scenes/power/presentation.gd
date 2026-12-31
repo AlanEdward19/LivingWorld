@@ -5,6 +5,7 @@ extends RefCounted
 
 const SpeedLook := preload("res://Scenes/speed/speed_look.gd")
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
+const SOCKETS: Array[String] = ["hands", "eyes", "chest"]
 const KINDS: Array[String] = ["aura", "beam", "projectile", "burst", "trail", "tether", "transform", "shield", "eyes", "ground", "sky", "portal"]
 const WAVES: Array[String] = ["sine", "triangle", "saw", "square", "noise"]
 const DEFAULT_COLORS: Array[Color] = [Color("8fd0ff"), Color("3a6bff"), Color("ffffff")]
@@ -66,6 +67,7 @@ func _effect(raw: Variant, path: String) -> void:
 		errors.append("%s.kind: desconhecido '%s'" % [path, kind])
 		return
 	var effect := {"id": id, "kind": kind, "colors": _colors(raw.get("colors"), path + ".colors")}
+	effect.socket = String(raw.socket) if raw.get("socket") in SOCKETS else "" ## #1440: "" = de onde o tipo dele sempre sai
 	_numbers(effect, raw, NUMBERS, path)
 	for key in SOFT:
 		effect[key] = _soft(effect[key], SOFT[key][0], SOFT[key][1])

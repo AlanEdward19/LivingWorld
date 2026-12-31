@@ -671,6 +671,16 @@ func check_creator_block(kind: String, block: String, scenario: String = "") -> 
 	return _said(await transport.request("POST", "/creator/check", {"kind": kind, "block": block, "scenarioJson": scenario if scenario != "" else null}))
 
 
+## #1440: os cartões, as matérias, os preços e os poderes prontos com que se monta um poder.
+func power_maker() -> Dictionary:
+	return await _fetch("/creator/power-maker")
+
+
+## O que o motor diz do poder em construção: se serve, o que faz e quanto deveria custar. Não guarda nada.
+func weigh_power(block: String) -> Dictionary:
+	return _said(await transport.request("POST", "/creator/power-maker/weigh", {"block": block}))
+
+
 ## Tudo o que um poder em dado pode usar: efeitos, custos e os campos da genética (#64).
 func power_primitives() -> Dictionary:
 	return await _fetch("/authoring/extraordinary/primitives", "extraordinary-primitives")

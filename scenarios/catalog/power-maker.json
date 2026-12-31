@@ -1,0 +1,681 @@
+{
+  "PowerMaker": {
+    "Cards": [
+      {
+        "Id": "atirar",
+        "Name": "Atirar",
+        "Description": "Lança algo que voa até o alvo.",
+        "Icon": "projectile",
+        "Effects": ["combat.projectile:{materia}:{velocidade}:{alcance}:{forca}"],
+        "Mode": "Active",
+        "Matter": "fogo",
+        "Call": "Bola",
+        "Price": 6,
+        "Cast": {"WindupMs": 0, "DurationMs": 600, "CooldownMs": 0},
+        "From": ["hands", "eyes", "chest"],
+        "Shapes": [
+          {"Id": "bola", "Name": "Bola", "Kind": "projectile", "Width": 0.5, "Scale": 1.3},
+          {"Id": "agulha", "Name": "Agulha", "Kind": "projectile", "Width": 0.18, "Scale": 1.2},
+          {"Id": "bolona", "Name": "Bola grande", "Kind": "projectile", "Width": 0.8, "Scale": 1.7}
+        ],
+        "Controls": [
+          {"Id": "forca", "Name": "Força", "Min": 1, "Max": 60, "Step": 1, "Start": 12, "Unit": "de dano", "Weight": 1, "Measure": "dano"},
+          {"Id": "alcance", "Name": "Alcance", "Min": 3, "Max": 80, "Step": 1, "Start": 30, "Unit": "m", "Weight": 0.25, "Measure": "distancia"},
+          {"Id": "velocidade", "Name": "Velocidade", "Min": 8, "Max": 60, "Step": 1, "Start": 26, "Unit": "m/s", "Weight": 0.15, "Measure": "velocidade"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 1,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.25,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.18, "fov": 3, "hitStopMs": 40}
+      },
+      {
+        "Id": "raio",
+        "Name": "Soltar um raio",
+        "Description": "Um feixe reto que acerta na hora.",
+        "Icon": "beam",
+        "Effects": ["combat.beam:{materia}:{alcance}:{forca}"],
+        "Mode": "Active",
+        "Matter": "raio",
+        "Call": "Raio",
+        "Price": 12,
+        "Cast": {"WindupMs": 0, "DurationMs": 1000, "CooldownMs": 0},
+        "From": ["hands", "eyes", "chest"],
+        "Shapes": [
+          {"Id": "feixe", "Name": "Feixe", "Kind": "beam", "Width": 0.6, "Scale": 1.2},
+          {"Id": "fio", "Name": "Fio fino", "Kind": "beam", "Width": 0.2, "Scale": 1},
+          {"Id": "jorro", "Name": "Jorro largo", "Kind": "beam", "Width": 1.2, "Scale": 1.5}
+        ],
+        "Controls": [
+          {"Id": "forca", "Name": "Força", "Min": 1, "Max": 60, "Step": 1, "Start": 20, "Unit": "de dano", "Weight": 1, "Measure": "dano"},
+          {"Id": "alcance", "Name": "Alcance", "Min": 3, "Max": 80, "Step": 1, "Start": 35, "Unit": "m", "Weight": 0.25, "Measure": "distancia"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 2.5,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.4,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.35, "fov": 7, "hitStopMs": 60}
+      },
+      {
+        "Id": "explodir",
+        "Name": "Explodir",
+        "Description": "Acerta todo mundo em volta de um ponto.",
+        "Icon": "burst",
+        "Effects": ["combat.burst:{materia}:{raio}:{alcance}:{forca}"],
+        "Mode": "Active",
+        "Matter": "fogo",
+        "Call": "Explosão",
+        "Price": 14,
+        "Cast": {"WindupMs": 0, "DurationMs": 900, "CooldownMs": 0},
+        "Shapes": [
+          {"Id": "onda", "Name": "Explosão", "Kind": "burst", "Width": 0.5, "Scale": 2.2, "ScaleBy": "raio", "ScaleTimes": 0.45},
+          {"Id": "ceu", "Name": "Cai do céu", "Kind": "sky", "Width": 0.5, "Scale": 2.5, "ScaleBy": "raio", "ScaleTimes": 0.4}
+        ],
+        "Controls": [
+          {"Id": "forca", "Name": "Força", "Min": 1, "Max": 60, "Step": 1, "Start": 18, "Unit": "de dano", "Weight": 1, "Measure": "dano"},
+          {"Id": "raio", "Name": "Tamanho", "Min": 1, "Max": 15, "Step": 0.5, "Start": 5, "Unit": "m em volta", "Weight": 1, "Measure": "raio"},
+          {"Id": "alcance", "Name": "Alcance", "Min": 1, "Max": 60, "Step": 1, "Start": 10, "Unit": "m", "Weight": 0.25, "Measure": "distancia"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 4,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.5,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.45, "fov": 8, "hitStopMs": 70}
+      },
+      {
+        "Id": "prender",
+        "Name": "Prender",
+        "Description": "Segura alguém no lugar por um tempo.",
+        "Icon": "grab",
+        "Effects": ["combat.grab:{alcance}:{tempo}"],
+        "Mode": "Active",
+        "Matter": "teia",
+        "Call": "Laço",
+        "Price": 7,
+        "Cast": {"WindupMs": 0, "DurationMs": 700, "CooldownMs": 0},
+        "Shapes": [
+          {"Id": "fio", "Name": "Fio", "Kind": "tether", "Width": 0.14, "Scale": 1},
+          {"Id": "casulo", "Name": "Casulo", "Kind": "shield", "Width": 0.4, "Scale": 1},
+          {"Id": "chao", "Name": "Nasce do chão", "Kind": "ground", "Width": 0.5, "Scale": 2}
+        ],
+        "Controls": [
+          {"Id": "tempo", "Name": "Tempo preso", "Min": 0.5, "Max": 20, "Step": 0.5, "Start": 6, "Unit": "s", "Weight": 0.7, "Measure": "segura", "Scale": 1000},
+          {"Id": "alcance", "Name": "Alcance", "Min": 2, "Max": 30, "Step": 1, "Start": 12, "Unit": "m", "Weight": 0.3, "Measure": "distancia"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 4,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.2,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.12, "fov": 2, "hitStopMs": 30}
+      },
+      {
+        "Id": "curar",
+        "Name": "Curar",
+        "Description": "Devolve saúde a você ou a quem você tocar.",
+        "Icon": "heal",
+        "Effects": ["npc.health:+{forca}"],
+        "Mode": "Active",
+        "Matter": "luz",
+        "Call": "Toque",
+        "Price": 12,
+        "Cast": {"WindupMs": 0, "DurationMs": 1200, "CooldownMs": 0},
+        "Shapes": [{"Id": "brilho", "Name": "Brilho em volta", "Kind": "aura", "Width": 0.6, "Scale": 1.2}],
+        "Controls": [
+          {"Id": "forca", "Name": "Quanto cura", "Min": 1, "Max": 80, "Step": 1, "Start": 20, "Unit": "de saúde", "Weight": 1, "Measure": "cura"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 8,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.5,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ]
+      },
+      {
+        "Id": "curar-em-volta",
+        "Name": "Curar em volta",
+        "Description": "Devolve saúde a todos que estão por perto.",
+        "Icon": "aura",
+        "Effects": ["area:radius:{raio}", "npc.health:+{forca}"],
+        "Mode": "Active",
+        "Matter": "luz",
+        "Call": "Roda",
+        "Price": 16,
+        "Cast": {"WindupMs": 0, "DurationMs": 1200, "CooldownMs": 0},
+        "Shapes": [
+          {"Id": "pulso", "Name": "Pulso", "Kind": "burst", "Width": 0.5, "Scale": 2, "ScaleBy": "raio", "ScaleTimes": 0.45},
+          {"Id": "brilho", "Name": "Brilho em volta", "Kind": "aura", "Width": 0.6, "Scale": 1.4}
+        ],
+        "Controls": [
+          {"Id": "forca", "Name": "Quanto cura", "Min": 1, "Max": 60, "Step": 1, "Start": 10, "Unit": "de saúde", "Weight": 1, "Measure": "cura"},
+          {"Id": "raio", "Name": "Tamanho", "Min": 1, "Max": 12, "Step": 1, "Start": 4, "Unit": "m em volta", "Weight": 0.8, "Measure": "raio"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 12,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.6,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ]
+      },
+      {
+        "Id": "voar",
+        "Name": "Voar",
+        "Description": "Sai do chão e vai aonde quiser.",
+        "Icon": "wing",
+        "Effects": ["movement.ascend:{altura}:{velocidade}"],
+        "Mode": "Active",
+        "Matter": "vento",
+        "Call": "Voo",
+        "Price": 5,
+        "Cast": {"WindupMs": 0, "DurationMs": 0, "CooldownMs": 0},
+        "Shapes": [{"Id": "rastro", "Name": "Rastro no ar", "Kind": "trail", "Width": 0.6, "Scale": 1.3}],
+        "Controls": [
+          {"Id": "altura", "Name": "Altura", "Min": 3, "Max": 100, "Step": 1, "Start": 45, "Unit": "m", "Weight": 0.4, "Measure": "altura"},
+          {"Id": "velocidade", "Name": "Velocidade", "Min": 2, "Max": 30, "Step": 1, "Start": 10, "Unit": "m/s", "Weight": 0.5, "Measure": "velocidade"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 1,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          }
+        ]
+      },
+      {
+        "Id": "saltar",
+        "Name": "Saltar longe",
+        "Description": "Um pulo que passa por cima das casas.",
+        "Icon": "leap",
+        "Effects": ["movement.leap:{alcance}:{altura}"],
+        "Mode": "Active",
+        "Matter": "pedra",
+        "Call": "Salto",
+        "Price": 3,
+        "Cast": {"WindupMs": 0, "DurationMs": 700, "CooldownMs": 0},
+        "Shapes": [{"Id": "chao", "Name": "Marca no chão", "Kind": "ground", "Width": 0.5, "Scale": 1.4}],
+        "Controls": [
+          {"Id": "alcance", "Name": "Distância", "Min": 3, "Max": 60, "Step": 1, "Start": 22, "Unit": "m", "Weight": 0.6, "Measure": "distancia"},
+          {"Id": "altura", "Name": "Altura", "Min": 1, "Max": 30, "Step": 1, "Start": 8, "Unit": "m", "Weight": 0.3, "Measure": "altura"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 1,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.15,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ],
+        "Camera": {"shake": 0.15, "fov": 2, "hitStopMs": 10}
+      },
+      {
+        "Id": "balancar",
+        "Name": "Balançar",
+        "Description": "Lança um fio num prédio e se balança nele.",
+        "Icon": "tether",
+        "Effects": ["movement.tether:{alcance}:{predio}:{velocidade}"],
+        "Mode": "Active",
+        "Matter": "seda",
+        "Call": "Balanço",
+        "Price": 3,
+        "Cast": {"WindupMs": 0, "DurationMs": 800, "CooldownMs": 0},
+        "Shapes": [{"Id": "fio", "Name": "Fio", "Kind": "tether", "Width": 0.08, "Scale": 1}, {"Id": "corda", "Name": "Corda grossa", "Kind": "tether", "Width": 0.16, "Scale": 1}],
+        "Controls": [
+          {"Id": "alcance", "Name": "Tamanho do fio", "Min": 10, "Max": 80, "Step": 1, "Start": 45, "Unit": "m", "Weight": 0.5, "Measure": "distancia"},
+          {"Id": "velocidade", "Name": "Velocidade", "Min": 5, "Max": 30, "Step": 1, "Start": 15, "Unit": "m/s", "Weight": 0.4, "Measure": "velocidade"},
+          {"Id": "predio", "Name": "Menor prédio que serve", "Min": 2, "Max": 15, "Step": 1, "Start": 5, "Unit": "m de altura", "Measure": "altura"},
+          {
+            "Id": "recarga",
+            "Name": "Espera para usar de novo",
+            "Min": 0.3,
+            "Max": 30,
+            "Step": 0.1,
+            "Start": 0.6,
+            "Unit": "s",
+            "Weight": -0.25,
+            "Measure": "espera",
+            "Field": "CooldownMs",
+            "Scale": 1000
+          },
+          {
+            "Id": "preparo",
+            "Name": "Preparo antes de sair",
+            "Min": 0,
+            "Max": 3,
+            "Step": 0.05,
+            "Start": 0.15,
+            "Unit": "s",
+            "Weight": -0.1,
+            "Measure": "preparo",
+            "Field": "WindupMs",
+            "Scale": 1000
+          }
+        ]
+      },
+      {
+        "Id": "correr",
+        "Name": "Correr demais",
+        "Description": "Corre muito mais que qualquer pessoa. Cansa, e o fôlego volta sozinho.",
+        "Icon": "run",
+        "Effects": ["movement.sprint:{velocidade}", "movement.trail:{rastro}"],
+        "Mode": "Passive",
+        "Matter": "raio",
+        "Call": "Corrida",
+        "Price": 0,
+        "With": {"Breath": {"Max": 100, "SpendPerSecond": 5, "StillPerSecond": 6, "WalkPerSecond": 2}},
+        "Shapes": [
+          {"Id": "descarga", "Name": "Descargas", "Kind": "run", "Width": 0.05, "Scale": 1, "Run": "arc"},
+          {"Id": "veu", "Name": "Véu de vento", "Kind": "run", "Width": 0.07, "Scale": 1, "Run": "veil"},
+          {"Id": "cacos", "Name": "Cacos", "Kind": "run", "Width": 0.06, "Scale": 1, "Run": "shard"}
+        ],
+        "Controls": [{"Id": "velocidade", "Name": "Velocidade", "Min": 8, "Max": 120, "Step": 1, "Start": 28, "Unit": "m/s", "Measure": "velocidade"}]
+      },
+      {
+        "Id": "proteger",
+        "Name": "Aguentar golpes",
+        "Description": "O corpo sofre menos. Vale sempre, sem gastar nada.",
+        "Icon": "shield",
+        "Effects": ["combat.resist:{materia}:{porcento}"],
+        "Mode": "Passive",
+        "Matter": "tudo",
+        "Call": "Pele",
+        "Price": 0,
+        "Controls": [{"Id": "porcento", "Name": "Quanto aguenta", "Min": 5, "Max": 90, "Step": 5, "Start": 40, "Unit": "% a menos de dano", "Measure": "protege"}]
+      },
+      {
+        "Id": "perigo",
+        "Name": "Sentir o perigo",
+        "Description": "Sabe de um ataque antes de ele chegar. Vale sempre.",
+        "Icon": "mind",
+        "Effects": ["combat.danger-sense:{alcance}"],
+        "Mode": "Passive",
+        "Call": "Arrepio",
+        "Price": 0,
+        "Controls": [{"Id": "alcance", "Name": "Até onde sente", "Min": 3, "Max": 60, "Step": 1, "Start": 20, "Unit": "m", "Measure": "distancia"}]
+      },
+      {
+        "Id": "forte",
+        "Name": "Ficar mais forte",
+        "Description": "Bate mais forte e carrega mais peso. Vale sempre.",
+        "Icon": "strength",
+        "Effects": ["attribute.strength:{vezes}"],
+        "Mode": "Passive",
+        "Call": "Força",
+        "Price": 0,
+        "Controls": [{"Id": "vezes", "Name": "Força", "Min": 1.1, "Max": 6, "Step": 0.1, "Start": 2, "Unit": "vezes a de uma pessoa", "Measure": "vezes"}]
+      }
+    ],
+    "Matters": [
+      {
+        "Id": "fogo",
+        "Name": "Fogo",
+        "Of": "de fogo",
+        "Type": "calor",
+        "Colors": ["ffb13b", "ff5a1f", "fff3cf"],
+        "Noise": 0.6,
+        "Light": 6,
+        "Intensity": 2.8,
+        "Sound": {"wave": "saw", "baseHz": 300, "sweep": -1, "noise": 0.4, "gain": 0.7}
+      },
+      {
+        "Id": "gelo",
+        "Name": "Gelo",
+        "Of": "de gelo",
+        "Type": "frio",
+        "Colors": ["9fe3ff", "3f8fd6", "ffffff"],
+        "Noise": 0.15,
+        "Light": 3.5,
+        "Intensity": 2.2,
+        "Sound": {"wave": "triangle", "baseHz": 760, "sweep": -1.1, "noise": 0.25, "gain": 0.55}
+      },
+      {
+        "Id": "luz",
+        "Name": "Luz",
+        "Of": "de luz",
+        "Type": "luz",
+        "Colors": ["fff0c2", "ffcf5a", "ffffff"],
+        "Noise": 0.05,
+        "Light": 7,
+        "Intensity": 2.8,
+        "Sound": {"wave": "sine", "baseHz": 420, "sweep": 0.6, "noise": 0.05, "gain": 0.6}
+      },
+      {
+        "Id": "raio",
+        "Name": "Eletricidade",
+        "Of": "de trovão",
+        "Type": "raio",
+        "Colors": ["ffe14d", "5a55d6", "ffffff"],
+        "Noise": 0.95,
+        "Light": 7,
+        "Intensity": 3,
+        "Sound": {"wave": "square", "baseHz": 110, "sweep": -1.2, "noise": 0.7, "gain": 0.8}
+      },
+      {
+        "Id": "agua",
+        "Name": "Água",
+        "Of": "de água",
+        "Type": "agua",
+        "Colors": ["2fa8c9", "0f4f73", "c8f4ff"],
+        "Noise": 0.7,
+        "Light": 2,
+        "Intensity": 1.8,
+        "Sound": {"wave": "noise", "baseHz": 240, "sweep": 0.4, "noise": 0.9, "gain": 0.7}
+      },
+      {
+        "Id": "vento",
+        "Name": "Vento",
+        "Of": "de vento",
+        "Type": "vento",
+        "Colors": ["bfeee6", "4fb3a3", "ffffff"],
+        "Noise": 0.25,
+        "Light": 1.5,
+        "Intensity": 1.6,
+        "Sound": {"wave": "noise", "baseHz": 600, "sweep": -0.8, "noise": 0.85, "gain": 0.45}
+      },
+      {
+        "Id": "pedra",
+        "Name": "Pedra",
+        "Of": "de pedra",
+        "Type": "impact",
+        "Colors": ["b4703a", "6b3f1d", "e8c39a"],
+        "Noise": 0.7,
+        "Light": 1,
+        "Intensity": 1.8,
+        "Sound": {"wave": "sine", "baseHz": 60, "sweep": -0.6, "noise": 0.7, "gain": 0.9}
+      },
+      {
+        "Id": "teia",
+        "Name": "Teia",
+        "Of": "de teia",
+        "Type": "impact",
+        "Colors": ["f2f6ff", "9fb4d9", "ffffff"],
+        "Noise": 0.1,
+        "Light": 1.5,
+        "Intensity": 1.7,
+        "Sound": {"wave": "triangle", "baseHz": 420, "sweep": -0.9, "noise": 0.35, "gain": 0.5}
+      },
+      {
+        "Id": "seda",
+        "Name": "Seda",
+        "Of": "de seda",
+        "Type": "impact",
+        "Colors": ["efe2ff", "a27be0", "ffffff"],
+        "Noise": 0.05,
+        "Light": 2,
+        "Intensity": 2,
+        "Sound": {"wave": "triangle", "baseHz": 620, "sweep": 0.8, "noise": 0.2, "gain": 0.45}
+      },
+      {
+        "Id": "sombra",
+        "Name": "Sombra",
+        "Of": "de sombra",
+        "Type": "sombra",
+        "Colors": ["4b3b8f", "120d2e", "a99bff"],
+        "Noise": 0.35,
+        "Light": 1.2,
+        "Intensity": 2,
+        "Sound": {"wave": "sine", "baseHz": 140, "sweep": -1.4, "noise": 0.3, "gain": 0.6}
+      },
+      {
+        "Id": "som",
+        "Name": "Som",
+        "Of": "de som",
+        "Type": "som",
+        "Colors": ["fff2a8", "c9a227", "ffffff"],
+        "Noise": 0.1,
+        "Light": 2,
+        "Intensity": 1.6,
+        "Sound": {"wave": "sine", "baseHz": 900, "sweep": 0.6, "noise": 0.05, "gain": 0.5}
+      },
+      {
+        "Id": "acido",
+        "Name": "Ácido",
+        "Of": "de ácido",
+        "Type": "acido",
+        "Colors": ["9be33a", "3f7a10", "f2ffc9"],
+        "Noise": 0.8,
+        "Light": 3,
+        "Intensity": 2,
+        "Sound": {"wave": "noise", "baseHz": 200, "sweep": -0.7, "noise": 0.8, "gain": 0.6}
+      }
+    ],
+    "Any": {"Id": "tudo", "Name": "Qualquer golpe", "Of": "que aguenta tudo", "Type": "all"},
+    "Colors": ["ff5a1f", "ffb13b", "ffe14d", "9be33a", "4fd18b", "2fa8c9", "5a8bff", "8a5bff", "ff4fa0", "ffffff", "9aa3ad", "2a2438"],
+    "Tones": [
+      {"Id": "grave", "Name": "Grave", "Times": 0.5},
+      {"Id": "normal", "Name": "Normal", "Times": 1},
+      {"Id": "agudo", "Name": "Agudo", "Times": 2},
+      {"Id": "mudo", "Name": "Sem som", "Times": 0}
+    ],
+    "Sockets": [{"Id": "hands", "Name": "Das mãos"}, {"Id": "eyes", "Name": "Dos olhos"}, {"Id": "chest", "Name": "Do peito"}],
+    "Pays": [
+      {"Id": "energia", "Name": "Energia", "Token": "energy.spend", "Rate": 1, "Most": 1000},
+      {"Id": "sono", "Name": "Sono", "Token": "carrier.sleep", "Rate": 0.8, "Most": 100},
+      {"Id": "fome", "Name": "Fome", "Token": "carrier.hunger", "Rate": 0.8, "Most": 100},
+      {"Id": "saude", "Name": "Saúde", "Token": "carrier.health", "Rate": 0.5, "Most": 90},
+      {"Id": "nada", "Name": "Nada", "Token": "", "Rate": 0, "Most": 0}
+    ],
+    "Energy": {"Max": 100, "Regen": ["base:300", "rest:300"], "ChargePerSecond": 2, "MasteryScale": 1},
+    "Weaknesses": [
+      {"Id": "calor", "Name": "Fogo"},
+      {"Id": "frio", "Name": "Gelo"},
+      {"Id": "luz", "Name": "Luz"},
+      {"Id": "raio", "Name": "Eletricidade"},
+      {"Id": "agua", "Name": "Água"},
+      {"Id": "som", "Name": "Som"},
+      {"Id": "impact", "Name": "Pancada"}
+    ],
+    "WeakFactor": 2,
+    "Risks": [
+      {"Id": "certo", "Name": "Sempre dá certo", "Reliability": "Guaranteed", "Failures": []},
+      {"Id": "falha", "Name": "Às vezes não sai", "Reliability": "ResolutionCheck", "Failures": []},
+      {"Id": "machuca", "Name": "Às vezes falha e machuca você", "Reliability": "ResolutionCheck", "Failures": ["carrier.health:5"]}
+    ],
+    "Sources": ["Nasceu com ele", "Um acidente mudou o corpo", "Anos de treino", "Um presente que ninguém explica", "Uma máquina ou um remédio"],
+    "Heirs": [
+      {"Id": "nao", "Name": "Não passa para os filhos"},
+      {"Id": "basta-um", "Name": "Basta um dos pais ter", "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0}},
+      {"Id": "os-dois", "Name": "Só se os dois pais tiverem", "Genetics": {"Mode": "Recessive", "AlleleFrequency": 0}}
+    ],
+    "Measures": {
+      "distancia": [
+        {"UpTo": 2, "Text": "ao alcance do braço"},
+        {"UpTo": 8, "Text": "do outro lado de uma sala"},
+        {"UpTo": 16, "Text": "atravessa a rua"},
+        {"UpTo": 35, "Text": "alcança o fim do quarteirão"},
+        {"UpTo": 60, "Text": "atravessa uma praça"},
+        {"UpTo": 9999, "Text": "mais longe do que se reconhece um rosto"}
+      ],
+      "velocidade": [
+        {"UpTo": 3, "Text": "um passo apressado"},
+        {"UpTo": 8, "Text": "uma pessoa correndo"},
+        {"UpTo": 14, "Text": "um cavalo a galope"},
+        {"UpTo": 30, "Text": "um carro na estrada"},
+        {"UpTo": 60, "Text": "um trem veloz"},
+        {"UpTo": 9999, "Text": "um avião"}
+      ],
+      "altura": [
+        {"UpTo": 2, "Text": "a altura de uma porta"},
+        {"UpTo": 4, "Text": "o telhado de uma casa"},
+        {"UpTo": 12, "Text": "um prédio de três andares"},
+        {"UpTo": 30, "Text": "a torre de uma igreja"},
+        {"UpTo": 60, "Text": "um prédio de vinte andares"},
+        {"UpTo": 9999, "Text": "acima de toda a cidade"}
+      ],
+      "raio": [
+        {"UpTo": 1.5, "Text": "só quem está colado"},
+        {"UpTo": 3, "Text": "uma mesa cheia de gente"},
+        {"UpTo": 6, "Text": "um cômodo inteiro"},
+        {"UpTo": 10, "Text": "uma casa inteira"},
+        {"UpTo": 9999, "Text": "meio quarteirão"}
+      ],
+      "espera": [
+        {"UpTo": 0.5, "Text": "quase sem parar"},
+        {"UpTo": 1.5, "Text": "uma vez por respiração"},
+        {"UpTo": 5, "Text": "dá tempo de o outro reagir"},
+        {"UpTo": 12, "Text": "poucas vezes numa luta"},
+        {"UpTo": 9999, "Text": "uma vez por luta"}
+      ],
+      "preparo": [{"UpTo": 0.1, "Text": "sai na hora"}, {"UpTo": 0.4, "Text": "um gesto rápido"}, {"UpTo": 1, "Text": "quem presta atenção vê vindo"}, {"UpTo": 9999, "Text": "dá para fugir antes"}],
+      "segura": [{"UpTo": 2, "Text": "um tropeço"}, {"UpTo": 6, "Text": "dá para chegar perto"}, {"UpTo": 12, "Text": "dá para fugir com calma"}, {"UpTo": 9999, "Text": "fica à sua mercê"}],
+      "vezes": [
+        {"UpTo": 1.5, "Text": "um trabalhador forte"},
+        {"UpTo": 2.5, "Text": "levanta duas pessoas"},
+        {"UpTo": 4, "Text": "levanta um cavalo"},
+        {"UpTo": 9999, "Text": "empurra uma carroça cheia"}
+      ],
+      "protege": [{"UpTo": 20, "Text": "uma roupa grossa"}, {"UpTo": 45, "Text": "uma armadura leve"}, {"UpTo": 70, "Text": "uma armadura pesada"}, {"UpTo": 9999, "Text": "quase nada machuca"}]
+    },
+    "House": 9
+  }
+}

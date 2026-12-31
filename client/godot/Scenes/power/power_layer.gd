@@ -304,7 +304,7 @@ func _anchor(fx) -> void:
 		var lift: float = body.power.lift * unit if body.get("power") != null and fx.data.kind != "ground" else 0.0 # quem voa leva a aura junto; a marca fica no chão
 		var at := Room.at_of(body)
 		fx.feet = at + Vector3(0, lift, 0)
-		fx.from = at + _socket(body, String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
+		fx.from = at + _socket(body, String(fx.data.get("socket", "")) if fx.data.get("socket", "") != "" else String(fx.kind.SOCKET)) if fx.kind.SOCKET != "" else fx.feet
 	elif fx.age == 0.0:
 		fx.feet = Vector3(fx.from.x, height_under(fx.from), fx.from.z)
 	if fx.target != null and is_instance_valid(fx.target) and not fx.memory.fixed_to:

@@ -1,0 +1,204 @@
+extends "res://tests/test_base.gd"
+## #1440: o criador visual de poderes: o cartão vira um poder, cada controle troca só o pedaço dele, o preço é o do motor, um poder de antes abre e salva igual, e tudo se
+## alcança sem mouse. O dado é o do jogo (`scenarios/catalog/power-maker.json`), com os nomes como a API os manda.
+
+const PowerEditor := preload("res://Scenes/creator/power_editor.gd")
+const Model := preload("res://Scenes/creator/power_model.gd")
+const Presentation := preload("res://Scenes/power/presentation.gd")
+const WorldEditor := preload("res://Scenes/world_editor.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
+const ApiClient := preload("res://Contract/api_client.gd")
+const FakeTransport := preload("res://tests/fake_transport.gd")
+
+const OLD := '{"Id":"Raio velho","Source":"uma tempestade","Effects":["combat.beam:raio:120:75.5","npc.mana:3"],"Mode":"Active","Costs":["energy.spend:9","carrier.health:1"],"Reliability":"Guaranteed","Cast":{"EffectId":"x","WindupMs":33,"DurationMs":1000,"CooldownMs":1234},"Manifestations":["faísca"],"Genetics":{"Mode":"Recessive","AlleleFrequency":0.05}}'
+
+var weighed: Array = []
+
+
+static func maker() -> Dictionary:
+	return _camel(JSON.parse_string(FileAccess.get_file_as_string("res://../../scenarios/catalog/power-maker.json")).PowerMaker, "")
+
+
+## Como o servidor manda: a primeira letra minúscula, menos dentro do que é JSON de cenário; e os campos que o dado omite.
+static func _camel(node: Variant, at: String) -> Variant:
+	if node is Array:
+		return node.map(func(item): return _camel(item, at))
+	if not node is Dictionary:
+		return node
+	var out := {}
+	for key in node:
+		var name := String(key)[0].to_lower() + String(key).substr(1)
+		out[name] = node[key] if name in ["cast", "with", "energy", "genetics", "sound", "camera"] else _camel(node[key], name)
+	if at == "controls":
+		out.merge({"weight": 0.0, "measure": "", "field": "", "scale": 1.0})
+	return out
+
+
+func _editor(powers: Array = []) -> PowerEditor:
+	weighed = []
+	var transport := FakeTransport.new()
+	transport.on("GET /creator/templates", {"status": 200, "body": []})
+	transport.on("GET /authoring/extraordinary/primitives", {"status": 200, "body": {"primitives": [], "genetics": []}})
+	transport.on("GET /creator/power-maker", {"status": 200, "body": {"maker": maker(), "ready": [{"id": "velho", "name": "Raio velho", "description": "", "from": "", "type": "ataque", "icon": "beam", "block": OLD}]}})
+	transport.on("POST /creator/check", {"status": 200, "body": {"error": null}})
+	transport.on("POST /creator/power-maker/weigh", func(_m, _p, body, _h = {}):
+		weighed.append(JSON.parse_string(body.block))
+		return {"status": 200, "body": {"error": null, "errorAt": null, "summary": "Atira gelo.", "costs": ["7 de energia por uso"], "uses": 14, "price": {"energia": 7, "sono": 5}, "parts": [{"says": {"forca": "mata em 9"}}]}})
+	var api := ApiClient.new(transport)
+	api.validate_shapes = false
+	var editor := PowerEditor.new()
+	tree.root.add_child(editor)
+	await editor.setup(api, powers)
+	return editor
+
+
+func _card(id: String) -> Dictionary:
+	return Model.by_id(maker().cards, id)
+
+
+func test_every_card_dresses_a_power_the_game_can_draw_and_reads_back() -> void:
+	var data := maker()
+	for card in data.cards:
+		var power := Model.make(data, card, "X")
+		var found := Model.parts(data, power)
+		eq(found.size(), 1, "um pedaço só em " + card.id)
+		eq(found[0].card.id, card.id, "o cartão se reconhece")
+		for control in card.controls:
+			check(is_equal_approx(found[0].values[control.id], control.start), "%s/%s volta com o número de partida" % [card.id, control.id])
+		if card.get("shapes") == null:
+			continue
+		for shape in card.shapes:
+			for matter in data.matters:
+				Model.dress(data, power, card, {"matter": matter.id, "shape": shape.id, "tone": "agudo", "from": "hands", "color": ""})
+				if found[0].type != "":
+					Model.set_type(power, found[0], String(matter.type))
+				eq(Presentation.parse(power.Look).errors, [], "o jogo desenha %s/%s/%s" % [card.id, shape.id, matter.id])
+				var now := Model.chosen(data, power, Model.parts(data, power)[0])
+				eq([now.matter, now.shape], [matter.id, shape.id], "a escolha se lê do próprio poder (%s)" % card.id)
+
+
+func test_a_control_changes_only_its_piece() -> void:
+	var data := maker()
+	var power := Model.make(data, _card("explodir"), "X")
+	var part: Dictionary = Model.parts(data, power)[0]
+	var id: String = power.Cast.EffectId
+	Model.set_value(power, part, Model.by_id(part.card.controls, "raio"), 8.0)
+	eq(power.Effects, ["combat.burst:calor:8:10:18"], "só o tamanho")
+	check(is_equal_approx(power.Look.effects[0].scale, 3.6), "o desenho cresce com ele")
+	check(power.Cast.EffectId != id and power.Cast.EffectId == power.Look.effects[0].id, "outro desenho, outro nome, e o uso aponta para ele")
+	Model.set_value(power, part, Model.by_id(part.card.controls, "recarga"), 2.5)
+	eq(int(power.Cast.CooldownMs), 2500, "a espera vai em ms")
+	var heal := Model.make(data, _card("curar"), "X")
+	var healing: Dictionary = Model.parts(data, heal)[0]
+	Model.set_value(heal, healing, Model.by_id(healing.card.controls, "forca"), 33.0)
+	eq(heal.Effects, ["npc.health:+33"], "o sinal fica")
+
+
+func test_an_ice_ball_from_nothing() -> void:
+	var editor: PowerEditor = await _editor()
+	check(editor.cards.visible, "abre nos cartões")
+	var ball: Button = editor.cards.grid.get_children().filter(func(b): return b.get_meta("card") == "atirar")[0]
+	ball.pressed.emit()
+	check(editor.tuning.visible, "escolhido, vai aos ajustes")
+	eq(editor.powers[0].Id, "Bola de fogo", "já com um nome")
+	Kit.find_button(editor.tuning, "Gelo").pressed.emit()
+	eq(editor.powers[0].Id, "Bola de gelo", "o nome sugerido acompanha a matéria")
+	eq(editor.powers[0].Effects, ["combat.projectile:frio:26:30:12"], "o dano também")
+	await editor.check()
+	eq(editor.powers[0].Costs, ["energy.spend:7"], "o preço é o do motor")
+	eq(weighed.back().Costs, ["energy.spend:7"], "e o que se mostra é conferido já com ele")
+	eq(editor.summary.text, "Atira gelo.", "a frase é a do motor")
+	eq(editor.tuning.sliders["0/forca"].says.text, "mata em 9", "e o que o número quer dizer também")
+	editor.tuning.sliders["0/forca"].slider.value = 30.0
+	eq(editor.powers[0].Effects, ["combat.projectile:frio:26:30:30"], "o deslizante muda o poder")
+	editor._rename("Nevasca")
+	Kit.find_button(editor.tuning, "Fogo").pressed.emit()
+	eq(editor.powers[0].Id, "Nevasca", "o nome que a pessoa deu fica")
+	editor.undo()
+	eq(editor.powers[0].Effects, ["combat.projectile:frio:26:30:30"], "desfazer volta uma mexida")
+	await editor.check()
+	var got: Array = []
+	editor.done.connect(func(powers): got.append(powers))
+	editor.finish()
+	eq(got.size(), 1, "salva")
+	editor.free()
+
+
+func test_a_power_from_before_opens_and_is_saved_the_same() -> void:
+	var editor: PowerEditor = await _editor([JSON.parse_string(OLD)])
+	check(editor.tuning.visible, "vai direto aos ajustes")
+	for tab in editor.tuning.TABS:
+		editor.tuning.open(tab[0])
+	await editor.check()
+	eq(WorldEditor.emit(editor.powers[0]), OLD, "olhar cada aba não muda uma letra")
+	var row: Dictionary = editor.tuning.sliders["0/alcance"]
+	eq(row.slider.value, 120.0, "o que passa da régua aparece como é")
+	eq(editor.tuning.sliders["0/forca"].slider.value, 75.5, "e o quebrado também")
+	row.slider.value = 50.0
+	eq(editor.powers[0].Effects, ["combat.beam:raio:50:75.5", "npc.mana:3"], "mexer num número deixa o resto")
+	await editor.check()
+	eq(editor.powers[0].Costs, ["energy.spend:9", "carrier.health:1"], "quem cobra mais de uma coisa não tem o preço trocado calado")
+	editor.free()
+
+
+func test_copy_duplicate_and_a_second_effect() -> void:
+	var editor: PowerEditor = await _editor()
+	editor.cards.open(true)
+	editor.cards.shelf.get_child(0).pressed.emit()
+	eq(editor.powers.size(), 1, "copiar ocupa o lugar do rascunho")
+	eq(editor.powers[0].Effects[0], "combat.beam:raio:120:75.5", "com os números do pronto")
+	editor.duplicate_power()
+	eq(editor.powers.map(func(p): return p.Id), ["Raio velho", "Raio velho 2"], "a cópia tem outro nome")
+	editor.remove_power()
+	editor._pick_card(_card("prender"))
+	editor.show_cards(true)
+	check(not editor.cards.grid.get_children().any(func(b): return b.get_meta("card") == "forte"), "só se soma o que age do mesmo jeito")
+	editor._pick_card(_card("curar"))
+	eq(editor.powers[0].Effects, ["combat.grab:12:6000", "npc.health:+20"], "os dois efeitos no mesmo poder")
+	check(editor.tuning.sliders.has("1/forca") and not editor.tuning.sliders.has("1/recarga"), "a espera é uma só")
+	editor.free()
+
+
+func test_a_refusal_shows_beside_what_caused_it() -> void:
+	var editor: PowerEditor = await _editor()
+	editor._pick_card(_card("atirar"))
+	editor.tuning.refuse("Look", "Look.effects[0].kind: não serve")
+	check("(!)" in editor.tuning.buttons.aparencia.text, "a aba avisa")
+	check(editor.tuning._errors.aparencia.visible and not editor.tuning._errors.forca.visible, "o motivo está nela")
+	editor.tuning.refuse("", "")
+	check(not "(!)" in editor.tuning.buttons.aparencia.text, "e some quando se conserta")
+	editor.free()
+
+
+func test_everything_is_reached_without_a_mouse() -> void:
+	var editor: PowerEditor = await _editor()
+	check(editor.is_ancestor_of(editor.get_viewport().gui_get_focus_owner()), "abre com um cartão em foco")
+	for button in editor.cards.grid.get_children():
+		eq(button.focus_mode, Control.FOCUS_ALL, "todo cartão recebe o foco")
+	editor._pick_card(_card("atirar"))
+	var tab: String = editor.tuning.tab
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_RIGHT_SHOULDER
+	event.pressed = true
+	editor._unhandled_input(event)
+	check(editor.tuning.tab != tab, "RB troca de aba")
+	var chip: Button = editor.tuning._page("aparencia").find_children("*", "Button", true, false)[1]
+	editor.tuning.open("aparencia")
+	chip.grab_focus()
+	var key: String = chip.get_meta("key")
+	chip.pressed.emit()
+	eq(String(editor.get_viewport().gui_get_focus_owner().get_meta("key", "")), key, "a escolha feita não perde o foco")
+	editor.free()
+
+
+func test_the_preview_uses_the_numbers_of_the_power() -> void:
+	var editor: PowerEditor = await _editor()
+	editor._pick_card(_card("atirar"))
+	var view = editor.preview
+	for _i in 260:
+		view._process(1.0 / 60.0)
+		if view.uses > 0:
+			break
+	eq(view.health, 88.0, "o alvo perde o dano do poder")
+	eq(view.layer.catalog.effects.keys(), [editor.powers[0].Cast.EffectId], "e se vê o desenho dele")
+	editor.free()

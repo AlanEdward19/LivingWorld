@@ -12,8 +12,10 @@ extends RefCounted
 ##   creator-type:<nome>         cria um tipo de prédio próprio no Personalizar, com móveis e cômodos do lugar
 ##   creator-scroll:<px>         rola o Personalizar
 ##   creator-save:<nome>         guarda o modelo na tela aberta · creator-done  conclui a tela aberta
+##   creator-card, creator-tab, creator-slide…  o criador de poderes (`power_maker_steps.gd`)
 ##   creator-says                imprime a conferência do servidor na tela aberta
 
+const PowerMakerSteps := preload("res://Scenes/dev/power_maker_steps.gd")
 const HOUSE := {"Floors": [{"Rows": ["aaabbb", "aaabbb", "aaabbb", "aaabbb", "aaabbb"], "Rooms": {"a": "sala", "b": "quarto"}, "Doors": [[2, 2, 3, 2]]},
 	{"Rows": ["cccddd", "cccddd", "cccddd", "cccddd", "cccddd"], "Rooms": {"c": "quarto"}, "Doors": [[2, 2, 3, 2]]}], "Door": [1, 4], "Stair": [5, 0],
 	"Furniture": [{"Id": "table", "Floor": 0, "X": 0, "Y": 0}, {"Id": "bench", "Floor": 0, "X": 0, "Y": 2, "Facing": 90}, {"Id": "chest", "Floor": 1, "X": 0, "Y": 0}]}
@@ -66,7 +68,8 @@ static func run(boot: Node, name: String, arg: String) -> void:
 			await boot.get_tree().create_timer(1.0).timeout
 			print("criador: ", (screen.message if screen.get("message") != null else screen.status).text, " ", screen.counts.text.replace("\n", " | ") if screen.get("counts") != null else "")
 		_:
-			push_error("passo do criador desconhecido: " + name)
+			if screen == null or screen.get("tuning") == null or not await PowerMakerSteps.run(screen, name, arg): # #1440
+				push_error("passo do criador desconhecido: " + name)
 
 
 static func _screen(menu: Node) -> Node:
