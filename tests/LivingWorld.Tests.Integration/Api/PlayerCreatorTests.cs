@@ -148,6 +148,18 @@ public class PlayerCreatorTests : IClassFixture<LivingWorldApiFactory>
         Assert.Equal(40, npc.Wallet.Amount);
         Assert.Contains(_factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>().Log.Records,
             r => r.Kind == LivingWorld.Simulation.Players.PlayerCommandKind.Character && r.Spec!.Name == "Lia Torres");
+
+        // #1442: é o personagem dela: nem a troca de corpo nem a mente valem, e nada muda no mundo nem no registro
+        var gateway = _factory.Services.GetRequiredService<LivingWorld.Api.Players.PlayerCommandGateway>();
+        var other = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null);
+        string mine = WorldSnapshot.CanonicalHash(world);
+        int records = gateway.Log.Records.Count;
+        var swap = await client.PostAsJsonAsync("/players/criadora/switch", new { npcId = other.Id.Value });
+        Assert.Equal(HttpStatusCode.Conflict, swap.StatusCode);
+        Assert.Contains("seu personagem", await swap.Content.ReadAsStringAsync());
+        Assert.Equal(409, gateway.EnterMind("criadora", null, inside: true).Status);
+        Assert.Equal(409, gateway.EnterMind("criadora", npc.Id.Value, inside: true).Status);
+        Assert.Equal((mine, records, "criadora"), (WorldSnapshot.CanonicalHash(world), gateway.Log.Records.Count, npc.ControllerId));
         Assert.Equal(HttpStatusCode.OK, (await client.PostAsync("/players/criadora/logout", null)).StatusCode);
     }
 

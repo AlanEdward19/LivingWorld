@@ -222,16 +222,16 @@ func _draw_line(line: Dictionary) -> void:
 			var margin := MarginContainer.new()
 			margin.add_theme_constant_override("margin_left", 22)
 			var label := _label(size, THOUGHT)
-			label.text = "%s pensa%s: “%s”" % [npc_name, " (%s)" % _order(String(line.about)) if String(line.about) != "" else "", line.text]
+			label.text = "%s pensa%s: “%s”" % [npc_name, " (%s)" % _order(String(line.about)) if String(line.about) != "" else "", preload("res://lang/lang.gd").speech(line.text)] # #1373
 			margin.add_child(label)
 			_history.add_child(margin)
 		"say":
 			var own := _label(size, OWN)
-			own.text = "Você: %s" % line.text
+			own.text = "Você: %s" % preload("res://lang/lang.gd").speech(line.text)
 			_history.add_child(own)
 		_:
 			var said := _label(size, VOICE)
-			said.text = "%s: %s" % [npc_name, line.text]
+			said.text = "%s: %s" % [npc_name, preload("res://lang/lang.gd").speech(line.text)]
 			_history.add_child(said)
 
 

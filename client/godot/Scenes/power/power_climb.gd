@@ -288,13 +288,14 @@ func _far(box: AABB) -> float:
 	return (Vector2(box.get_center().x, box.get_center().z) - _foot).dot(_out) + (absf(_out.x) * box.size.x + absf(_out.y) * box.size.z) * 0.5
 
 
+const ROUND_TIP := 0.09 ## #1067: a mão e o pé têm tamanho: apoiados rente à beira da peça, a ponta entrava nela
 ## O que há ali para a mão pousar por fora da parede: a peça da fachada naquele ponto (0 = a própria parede).
 func _front(p: Vector2, y: float) -> float:
 	var out := 0.0
 	var side := Vector2(-_out.y, _out.x)
 	for box: AABB in skin.fronts:
 		var half := (absf(side.x) * box.size.x + absf(side.y) * box.size.z) * 0.5
-		if absf((Vector2(box.get_center().x, box.get_center().z) - p).dot(side)) < half + 0.05 and y > box.position.y - 0.05 and y < box.end.y + 0.05:
+		if absf((Vector2(box.get_center().x, box.get_center().z) - p).dot(side)) < half + ROUND_TIP and y > box.position.y - ROUND_TIP and y < box.end.y + ROUND_TIP:
 			out = maxf(out, _far(box))
 	return out
 

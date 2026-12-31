@@ -493,5 +493,23 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Brasa Interior", "Inner Ember"],
+      ["Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.", "Whoever carries the ember gathers energy in their own chest, flies, fires heat and changes body through training or when anger goes past the limit. Another lineage, the ash, keeps the same fire and doesn't like to share it."],
+      ["brasa ancestral", "ancestral ember"],
+      ["brasa à flor da pele", "embers under the skin"],
+      ["formas da brasa", "forms of the ember"],
+      ["linhagem da cinza", "ash lineage"],
+      ["cinza que respira", "breathing ash"],
+      ["a vila para e aplaude quem acende a brasa", "the village stops and applauds whoever lights the ember"],
+      ["fecham as portas à linhagem da cinza", "they close their doors to the ash lineage"],
+      ["Brasa acesa", "Lit ember"],
+      ["Brasa rubra", "Red ember"],
+      ["Brasa violeta", "Violet ember"],
+      ["Brasa branca", "White ember"],
+      ["Cinza viva", "Living ash"]
+    ]
   }
 }

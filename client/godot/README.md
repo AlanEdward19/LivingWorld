@@ -48,6 +48,7 @@ velocidade · **F1**: o que vale agora · **Esc**: menu. Tabela completa em [doc
 | Luz, matéria, água, ar, vida e movimento; níveis em Opções (#1320) | [docs/mundo-vivo.md](docs/mundo-vivo.md) |
 | Poderes: efeitos, formas, som, painel e passos `fx:` (#692) | [docs/poderes.md](docs/poderes.md) |
 | Viajar no tempo e mudar de linha (#695) | [docs/multiverso.md](docs/multiverso.md) |
+| Português e inglês: catálogos, extrator e como traduzir (#1373) | [docs/idiomas.md](docs/idiomas.md) |
 | O corpo das pessoas e como refazer o molde (#1188) | [docs/pessoas.md](docs/pessoas.md) |
 | Aparência pelo estado, rua, rota e tempo do dia | [docs/aparencia-e-cidade.md](docs/aparencia-e-cidade.md) |
 | Piso de desempenho (ADR-0047) e método de medição | [docs/desempenho.md](docs/desempenho.md) |

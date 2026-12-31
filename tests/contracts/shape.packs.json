@@ -15,6 +15,7 @@
     "requires": [
       "string"
     ],
+    "texts?": "object",
     "version": "number"
   }
 ]

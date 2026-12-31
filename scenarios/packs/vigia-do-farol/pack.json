@@ -52,5 +52,14 @@
         }
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Vigia do Farol", "Lighthouse Keeper"],
+      ["Uma linhagem rara acende a própria luz: aquece e cura quem está perto, ao preço do próprio fôlego.", "A rare lineage lights its own light: it warms and heals those nearby, at the cost of its own breath."],
+      ["linhagem do farol", "lighthouse lineage"],
+      ["luz âmbar na pele", "amber light on the skin"],
+      ["Farol aceso", "Lighthouse lit"]
+    ]
   }
 }
