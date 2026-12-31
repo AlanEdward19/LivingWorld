@@ -319,10 +319,5 @@ public class NeedCatalogTests
         Assert.Equal(count - 1, (catalog with { Needs = [.. catalog.Needs.Where(n => n.Id != "leisure")] }).Tables.Count);
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "scenarios", "test-scifi.json"))) dir = dir.Parent;
-        return dir?.FullName ?? throw new InvalidOperationException("raiz do repositório não encontrada");
-    }
+    private static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 }

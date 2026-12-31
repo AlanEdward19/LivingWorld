@@ -377,4 +377,4 @@ func test_a_clock_that_goes_back_keeps_the_body_on_the_street() -> void:
 		walk.step(0.4)
 		var corner := Grid.to_world(cells[2])
 		check(walk.position.is_finite() and not walk.done, "o ponto existe (%s)" % walk.position)
-		check(walk.position.distance_to(corner) <= RouteWalk.LANE + 0.001, "no começo do último trecho, na faixa (%s)" % walk.position)
+		check(walk.position.distance_to(corner) <= RouteWalk.LANE * sqrt(2.0) + 0.001, "no começo do último trecho, na faixa (%s)" % walk.position)

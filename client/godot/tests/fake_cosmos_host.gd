@@ -23,6 +23,7 @@ var built := true ## a cidade pedida já está montada?
 var settled := 0
 var settled_at := Vector2i(-1, -1) ## onde a câmera do mapa ficou: a queda, ou (-1, -1) = o meio da cidade
 var town := "" ## a vila à vista da queda
+var left := "" ## #1104: a cidade de onde se subiu
 var back := true ## depois de desistir, o mapa do mundo já voltou?
 var late: Array = [] ## os avisos de demora
 var towns: Array = [
@@ -73,6 +74,7 @@ func settle_city(spot := Vector2i(-1, -1)) -> void:
 	settled += 1
 	settled_at = spot
 func town_by(_cell: Vector2i) -> String: return town
+func town_left() -> String: return left
 func map_ready() -> bool: return back
 func city_late(name: String) -> void: late.append(name)
 
