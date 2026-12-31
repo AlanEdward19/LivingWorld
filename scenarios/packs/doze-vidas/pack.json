@@ -9,20 +9,18 @@
     "Crime": {"Enabled": true},
     "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1200, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 2.6, "StrainPower": 6},
       "Campaign": {"Bearer": "relogio-das-doze-vidas", "Chapters": [
-        {"Id": "o-relogio", "Name": "O relógio do avô", "Text": "Ninguém nunca o consertou. Hoje ele acordou no seu braço, com doze corpos dentro.", "Goals": [
-          {"Id": "acorda", "Text": "Ponha o relógio no braço", "Counts": "power:relogio-das-doze-vidas"},
+        {"Id": "o-relogio", "Name": "O relógio do avô", "Text": "Ninguém nunca o consertou. Hoje ele acordou no seu braço, com dez corpos dentro.", "Goals": [
           {"Id": "muda", "Text": "Troque de corpo pela primeira vez", "Counts": "did:Form"}]},
         {"Id": "tres-minutos", "Name": "Três minutos", "Text": "Cada corpo dura pouco, e a hora errada custa caro. Aprenda qual serve para quê.", "Needed": 1, "Goals": [
           {"Id": "muda", "Text": "Vista seis corpos diferentes", "Counts": "tried:Form", "Times": 6},
           {"Id": "treina", "Text": "Treine até 5 pontos de domínio", "Counts": "mastery", "Times": 5}]},
-        {"Id": "ser-o-nuno", "Name": "Quem você é sem o relógio", "Text": "O relógio dorme quase o dia todo. A sua vida, não.", "Needed": 2, "Goals": [
-          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work", "Times": 3},
-          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue", "Times": 10},
-          {"Id": "amor", "Text": "Namore ou case com alguém", "Counts": "event:CourtshipSucceeded|Marriage"}]},
+        {"Id": "ser-o-nuno", "Name": "Quem você é sem o relógio", "Text": "O relógio dorme quase o dia todo. A sua vida, não.", "Goals": [
+          {"Id": "trabalho", "Text": "Trabalhe três vezes", "Counts": "did:work|day", "Times": 3},
+          {"Id": "conversa", "Text": "Converse dez vezes com as pessoas", "Counts": "did:talk|dialogue|social", "Times": 10}]},
         {"Id": "cacadores", "Name": "Quem caça o relógio", "Text": "Gente com pele de vidro ronda a rua. Ela quer o que está no seu braço.", "Needed": 1, "Goals": [
           {"Id": "conhece", "Text": "Descubra quem é o caçador: {who}", "Counts": "knows:caca-de-vidro", "Where": "carrier:caca-de-vidro"},
           {"Id": "luta", "Text": "Lute corpo a corpo", "Counts": "did:Strike"}]},
-        {"Id": "decima-terceira", "Name": "A décima terceira vida", "Text": "O relógio aprende com o corpo de quem chega perto. Até com o de quem o caça.", "Goals": [
+        {"Id": "decima-terceira", "Name": "Mais uma vida", "Text": "O relógio aprende com o corpo de quem chega perto. Até com o de quem o caça.", "Goals": [
           {"Id": "forma", "Text": "Leia o corpo de vidro de um caçador", "Counts": "form:vidro-lido"}]}
       ]
       }},

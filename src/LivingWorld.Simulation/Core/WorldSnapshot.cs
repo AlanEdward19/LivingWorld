@@ -455,6 +455,9 @@ public static class WorldSnapshot
         rehydrated.RestoreLifts( // #1361: ausente = ninguém espera resposta para levar alguém nos braços
             node.TryGetPropertyValue("Lifts", out var liftsNode) && liftsNode is not null
                 ? liftsNode.Deserialize<LivingWorld.Simulation.Players.LiftLedger>(JsonOptions) : null);
+        rehydrated.RestoreCampaignDeeds( // #1435: ausente = nada feito pelos capítulos
+            node.TryGetPropertyValue("CampaignDeeds", out var deedsNode) && deedsNode is not null
+                ? deedsNode.Deserialize<List<LivingWorld.Simulation.Players.CampaignDeed>>(JsonOptions) : null);
         rehydrated.RestoreTrees( // #243: ausente = nenhuma árvore foi cortada
             node.TryGetPropertyValue("Trees", out var treesNode) && treesNode is not null
                 ? treesNode.Deserialize<LivingWorld.Simulation.Players.TreeLedger>(JsonOptions) : null);

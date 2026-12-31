@@ -109,13 +109,15 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     private void Record(WorldState world, string playerId, PlayerCommandKind kind, long? npcId, PlayerCommandRecord? with = null)
     {
         if (npcId is { } body && BodyCare.IsOrder(kind, with)) BodyCare.Yield(world, world.FindNpc(new NpcId(body))); // #908: a ordem aceita interrompe o cuidado do corpo
-        Log.Append((with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
+        var order = (with ?? new PlayerCommandRecord(0, 0, playerId, kind)) with
         {
             AtMs = world.CurrentDate.TotalMilliseconds,
             PlayerId = playerId,
             Kind = kind,
             NpcId = npcId,
-        });
+        };
+        Log.Append(order);
+        if (npcId is { } doer) CampaignDeeds.Note(world, doer, order); // #1435
     }
 
     /// <summary>#1187: o comando aceito é o jogador mandando no corpo (<see cref="BodyCare.IsOrder"/>), dormir e acelerar também.</summary>

@@ -69,26 +69,53 @@ public class HeroCampaign1435Tests
     {
         var world = World("campina-do-poente", "filho-do-poente");
         var hero = world.FindNpc(new(0))!;
-        var log = new PlayerSessionLog();
         void Did(PlayerCommandKind kind, string? verb = null, bool refused = false, long who = 0) =>
-            log.Append(new PlayerCommandRecord(0, 0, "ana", kind, who, Verb: verb, Refused: refused));
+            CampaignDeeds.Note(world, who, new PlayerCommandRecord(0, 0, "ana", kind, who, Verb: verb, Refused: refused));
+        world.UsePlayers(world.PlayerRules! with
+        {
+            Campaign = Rules(new("fala", "Fale", "did:talk", 10), new("trabalho", "Trabalhe", "did:work", 3), new("empresta", "Empreste", "did:lift|lend"), new("varia", "Varie", "tried:Interact", 4)),
+        });
         for (int i = 0; i < 10; i++) Did(PlayerCommandKind.Interact, "talk");
         Did(PlayerCommandKind.Interact, "work");
         Did(PlayerCommandKind.Interact, "work");
         Did(PlayerCommandKind.Interact, "work", refused: true);
         Did(PlayerCommandKind.Interact, "work", who: 5);
         Did(PlayerCommandKind.Interact, "lend:20");
-        world.UsePlayers(world.PlayerRules! with
-        {
-            Campaign = Rules(new("fala", "Fale", "did:talk", 10), new("trabalho", "Trabalhe", "did:work", 3), new("empresta", "Empreste", "did:lift|lend"), new("varia", "Varie", "tried:Interact", 4)),
-        });
 
-        var goals = PlayerGoals.CampaignOf(world, hero, log)!.Chapters[0].Goals.ToDictionary(g => g.Id);
+        var goals = PlayerGoals.CampaignOf(world, hero)!.Chapters[0].Goals.ToDictionary(g => g.Id);
 
         Assert.True(goals["fala"].Done);
         Assert.Equal(2, goals["trabalho"].Count);
         Assert.True(goals["empresta"].Done);
         Assert.Equal(3, goals["varia"].Count);
+
+        var reopened = WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)); // reabrir o mundo não perde nada
+        Assert.Equal(goals.Values.Select(g => g.Count), PlayerGoals.CampaignOf(reopened, reopened.FindNpc(new(0))!)!.Chapters[0].Goals.Select(g => g.Count));
+        Assert.DoesNotContain("CampaignDeeds", WorldSnapshot.Serialize(World("campina-do-poente", "filho-do-poente")), StringComparison.Ordinal); // e outro mundo não vê
+    }
+
+    [Fact]
+    public void An_order_given_through_the_game_counts()
+    {
+        var world = World("campina-do-poente", "filho-do-poente");
+        world.UsePlayers(world.PlayerRules! with { Campaign = Rules(new("dorme", "Descanse", "did:Sleep|idle|rest"), new("anda", "Ande", "did:Walk")) });
+        var service = new PlayerService(new AllEvents());
+        Assert.True(service.Incarnate(world, "ana", new(0)).IsSuccess);
+
+        Assert.True(service.Walk(world, "ana", 1000, 0).IsSuccess);
+
+        Assert.Equal([0, 1], PlayerGoals.CampaignOf(world, world.FindNpc(new(0))!)!.Chapters[0].Goals.Select(g => g.Count));
+    }
+
+    [Fact]
+    public void Love_is_only_a_goal_for_adults()
+    {
+        var world = World("bairro-das-horas", "doze-vidas");
+        var hero = world.FindNpc(new(0))!;
+        Assert.True(hero.AgeYears(world.CurrentDate) < 18);
+        world.UsePlayers(world.PlayerRules! with { Campaign = Rules(new("vive", "Viva", "age", 90), new("amor", "Case", "event:Marriage")) });
+
+        Assert.Equal(["vive"], PlayerGoals.CampaignOf(world, hero)!.Chapters[0].Goals.Select(g => g.Id));
     }
 
     [Fact]

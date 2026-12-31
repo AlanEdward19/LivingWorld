@@ -1,7 +1,8 @@
 # A vida em capítulos
 
 A campanha de um personagem (#1435) é um bloco de dado: `Players.Campaign`, no pacote do herói ou no período. O motor não conhece história nenhuma;
-ele lê o que já aconteceu e diz em que capítulo a pessoa está. Nada roda por tick, nada se grava no mundo e nenhum acontecimento nasce daqui.
+ele lê o que já aconteceu e diz em que capítulo a pessoa está. Nada roda por tick e nenhum acontecimento nasce daqui.
+O mundo só guarda, na hora da ordem, quantas vezes o jogador fez o que um objetivo conta (`CampaignDeeds`): reabrir não perde e outro mundo não vê.
 
 ## O dado
 
@@ -34,12 +35,13 @@ ou `source:<emissor>` (o lugar). Se o mundo não tem ninguém assim, o objetivo 
 ## Sair do caminho
 
 O que se faz fora da ordem conta quando o capítulo chega. Não há prazo, falha nem castigo. O mundo segue igual para quem ignora a história.
+Um mundo salvo antes da campanha abre sem capítulos. Objetivo de namoro ou casamento não aparece para quem tem menos de 18 anos.
 Um fato que se desfaz (perder o poder, esquecer alguém) pode reabrir um capítulo.
 
 ## Na tela
 
 `GET /players/{id}/campaign` devolve `at` e `chapters`; dos capítulos por vir, só o nome. `client/godot/Scenes/campaign_book.gd` mostra o cartaz
-quando o capítulo muda e a lista no alto da aba "Minha história".
+quando o capítulo muda e a lista no alto da aba "Metas".
 
 ## Conferir
 

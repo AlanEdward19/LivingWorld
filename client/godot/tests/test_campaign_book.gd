@@ -10,7 +10,7 @@ const Book := preload("res://Scenes/campaign_book.gd")
 const STEP := {"command": "go", "kind": "", "targetId": 0, "verb": "", "label": "Rosa", "x": 9, "y": 5, "distance": 6, "here": false}
 const FIRST := {"at": 0, "chapters": [
 	{"id": "a", "name": "A primeira brasa", "text": "O calor chegou.", "state": "now", "needed": 1, "goals": [
-		{"id": "x", "text": "Treine", "count": 2, "times": 5, "done": false, "step": null},
+		{"id": "x", "text": "Treine", "count": 0, "times": 5, "done": false, "step": null},
 		{"id": "y", "text": "Encontre Rosa", "count": 0, "times": 1, "done": false, "step": STEP}]},
 	{"id": "b", "name": "Alguém na vila", "text": "", "state": "next", "needed": 0, "goals": []}]}
 
@@ -45,9 +45,9 @@ func test_a_chapter_opens_closes_and_ends() -> void:
 	check(not book.visible, "a lista espera a aba da história")
 	hud.frame.goals.visible = true
 	check(book.visible, "na aba, a lista aparece")
-	eq(Book.goal_text(FIRST.chapters[0].goals[0]), "○ Treine · 2 de 5", "o que falta, contado")
+	eq(Book.goal_text(FIRST.chapters[0].goals[0]), "○ Treine · 0 de 5", "o que falta, contado")
 	check(Book.goal_text(FIRST.chapters[0].goals[1]).contains("Rosa · a "), "onde está")
-	book.step(Book.BANNER_S + 0.1)
+	book._fade.custom_step(Book.BANNER_S + 0.1)
 	check(not book.banner.visible, "o cartaz sai sozinho")
 	var second := FIRST.duplicate(true)
 	second.at = 1
@@ -68,4 +68,16 @@ func test_a_body_without_a_story_shows_nothing() -> void:
 	hud.frame.goals.visible = true
 	check(not book.visible, "nada na aba")
 	check(book.banner == null, "nenhum cartaz")
+	_free(hud)
+
+
+func test_who_comes_back_to_a_story_does_not_see_the_banner_again() -> void:
+	var going := FIRST.duplicate(true)
+	going.chapters[0].goals[0].count = 2
+	var hud = await _hud(going)
+	Book.follow(hud, 0.1)
+	await tree.process_frame
+	var book = hud.frame.get_meta("campaign_book")
+	eq(book.at, 0, "o mesmo capítulo")
+	check(book.banner == null, "sem cartaz ao reabrir o mundo")
 	_free(hud)

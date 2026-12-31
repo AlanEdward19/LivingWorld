@@ -11,7 +11,7 @@ public sealed partial class PlayerCommandGateway
         {
             var world = host.Current;
             if (PlayerCommands.ControlledBy(world, playerId) is not { } npc) return NoBody(playerId);
-            var view = PlayerGoals.CampaignOf(world, npc, players.Log);
+            var view = PlayerGoals.CampaignOf(world, npc);
             return new PlayerReply(StatusCodes.Status200OK, new { playerId, npcId = npc.Id.Value, at = view?.At ?? 0, chapters = view?.Chapters ?? [] }, null);
         }
     }

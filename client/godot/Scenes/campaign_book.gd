@@ -1,5 +1,5 @@
 extends VBoxContainer
-## #1435: a vida do personagem em capítulos, no alto da aba "Minha história", e o cartaz que abre cada capítulo. Só mostra o que o motor diz
+## #1435: a vida do personagem em capítulos, no alto da aba "Metas", e o cartaz que abre cada capítulo. Só mostra o que o motor diz
 ## (`GET /players/{id}/campaign`): o que já aconteceu, o que falta e onde. Nada prende: fazer fora da ordem conta, e largar não custa.
 
 const Goals := preload("res://Scenes/goals_panel.gd")
@@ -16,7 +16,7 @@ var body := -2 ## a pessoa de quem são os capítulos
 var banner: PanelContainer
 var asking := false
 var _clock := EVERY_S
-var _banner_left := 0.0
+var _fade: Tween
 var _shown := 0
 
 
@@ -46,11 +46,6 @@ func _init() -> void:
 
 
 func step(delta: float) -> void:
-	if _banner_left > 0.0:
-		_banner_left -= delta
-		if is_instance_valid(banner):
-			banner.modulate.a = clampf(_banner_left, 0.0, 1.0)
-			banner.visible = _banner_left > 0.0
 	if body != int(hud.npc_id): # outro corpo, outra vida
 		body = int(hud.npc_id)
 		chapters = []
@@ -83,9 +78,14 @@ func take(reply: Dictionary) -> void:
 		at = -1
 	else:
 		at = int(reply.get("at", 0))
-	if at >= 0 and at != before:
+	if at >= 0 and at != before and (before >= 0 or fresh()):
 		_announce(before)
 	_fill()
+
+
+## A história ainda não começou: só então o cartaz do capítulo aparece ao abrir o jogo. Quem volta a um mundo não o vê de novo.
+func fresh() -> bool:
+	return at == 0 and not (chapters[0].get("goals", []) as Array).any(func(g: Dictionary) -> bool: return bool(g.get("done", false)) or float(g.get("count", 0.0)) > 0.0)
 
 
 ## "Capítulo 2: Um de nós"; com a história toda vivida, o fim.
@@ -123,7 +123,12 @@ func _announce(before: int) -> void:
 		child.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner.modulate.a = 1.0
 	banner.visible = true
-	_banner_left = BANNER_S
+	if _fade != null:
+		_fade.kill()
+	_fade = banner.create_tween() # o relógio do cartaz é dele: a tela pausada ou outra aba não o congela
+	_fade.tween_interval(BANNER_S - 1.0)
+	_fade.tween_property(banner, "modulate:a", 0.0, 1.0)
+	_fade.tween_callback(banner.hide)
 
 
 func sync() -> void:
