@@ -359,7 +359,16 @@ static func event(raw: Dictionary, fallback_id: int) -> Dictionary:
 	return {"id": int(raw.eventId) if raw.get("eventId") != null else fallback_id, "label": _s(raw, "label", ""),
 		"kind": _i(raw, "kind", 0), "tick": WorldTime.hours_of(raw, "atMs"), "cell": cell_of(location),
 		"has_cell": location is Dictionary, "involved": involved,
-		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false)}
+		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false), "told": told(raw.get("told"))}
+
+
+## #1465: a frase da API ({text, topic, weight, group, many, small, count, people, source}); vazio = servidor antigo.
+static func told(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or _s(raw, "text", "") == "":
+		return {}
+	return {"text": String(raw.text), "topic": _s(raw, "topic", ""), "weight": _i(raw, "weight", 0), "group": _s(raw, "group", ""),
+		"many": _s(raw, "many", ""), "small": _b(raw, "small", false), "count": maxi(_i(raw, "count", 1), 1), "source": _s(raw, "source", ""),
+		"people": _ids(raw.people) if raw.get("people") is Array else []}
 
 
 ## AD-172: `rest` e `food` com tempo restante não são reenviados quando só andaram no relógio; o cliente faz a mesma conta
