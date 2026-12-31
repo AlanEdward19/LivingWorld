@@ -70,6 +70,7 @@ var stage
 var world_ms := 0.0 ## #322: a hora do mundo (ms) do último status do relógio
 var day_cycle
 var minimap
+var window_return := preload("res://Scenes/window_return.gd").new() ## #1446
 var toasts
 var sky_life
 var incursion_sky ## #912
@@ -2651,26 +2652,6 @@ var side_panel: Control ## AD-197p: inspetor e ficha (lado direito do espectador
 var help_label: Label ## AD-197p: rodapé de atalhos (espectador ou jogador)
 
 
-## #267: o clique encarnado é "ir até / interagir" com o que está sob a mira (pessoa, móvel ou prédio), como o Sims: a roda daquele alvo abre se ele está ao alcance, senão o corpo
-## anda até lá pela rota do motor. O golpe é guarda + clique (`Shortcuts.click`).
-func click_at(screen_position: Vector2) -> void:
-	var hit: Dictionary = selection.hit_at(screen_position)
-	if hit.is_empty():
-		return
-	var kind := String(hit.get("kind", ""))
-	var label := ""
-	match kind:
-		Registry.PERSON:
-			label = registry.person_name(int(hit.id))
-		Registry.BUILDING:
-			label = String(registry.entity_names.get("building:%d" % int(hit.id), ""))
-			if label == "":
-				label = world_view.building_labels.text_for(store.buildings.get(int(hit.id), {"id": int(hit.id)}), store.building_states.get(int(hit.id), {}), registry) if store != null else "o prédio"
-		Registry.OBJECT:
-			label = String(hit.get("name", ""))
-	await player_hud.click_target(hit, label)
-
-
 ## AD-197d: golpe no NPC sob a mira (a tecla de golpe das Opções); o motor valida o alcance.
 func strike_at(screen_position: Vector2) -> void:
 	var hit: Dictionary = selection.hit_at(screen_position)
@@ -2785,6 +2766,10 @@ func _date_text(tick: int) -> String:
 
 
 # --- teclado e mouse (Shortcuts) ---------------------------------------------
+
+func _notification(what: int) -> void:
+	window_return.note(what)
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	Shortcuts.handle(self, event)

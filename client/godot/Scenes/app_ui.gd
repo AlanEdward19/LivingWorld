@@ -129,6 +129,8 @@ static func cover(app) -> void:
 
 
 static func _loading(app, theme: Theme) -> void:
+	if app.loading != null and is_instance_valid(app.loading): # #1446: abrir o mundo de novo troca a tela de entrada; a de antes ficava por cima e levava o clique
+		app.loading.get_parent().get_parent().queue_free()
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingLayer"
 	layer.layer = 6
@@ -361,7 +363,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.player_id = app.player_id if app.player_id != "" else PlayerProfile.load_or_create()
 	app.player_hud.session_enabled = true
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
-	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
+	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))

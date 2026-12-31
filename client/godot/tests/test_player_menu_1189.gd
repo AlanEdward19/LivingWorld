@@ -264,7 +264,7 @@ func test_a_key_hint_leaves_when_learned_and_returns_on_a_wrong_key() -> void:
 	var frame = app.player_frame
 	var run := PlayPrefs.code("camera")
 	check("E interagir" in frame.hints.text and not "câmera" in frame.hints.text, "quatro de cada vez: %s" % frame.hints.text)
-	for id in ["move", "interact", "click", "person_menu"]:
+	for id in ["move", "interact", "person_menu"]:
 		made[2].lessons[id] = KeyLessons.LEARNED
 	frame._refresh_hints()
 	check("C câmera" in frame.hints.text and not "interagir" in frame.hints.text, "aprendidas, dão lugar às seguintes: %s" % frame.hints.text)
