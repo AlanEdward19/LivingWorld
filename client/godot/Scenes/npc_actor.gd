@@ -2612,6 +2612,7 @@ func play_jump(air_s: float) -> void:
 	var fell := air_s * (world_rate * 3600.0 if world_rate > 0.0 else 1.0)
 	_jump_rise = Grid.units(9.81 * fell * fell / 8.0) / maxf(scale.y, 0.01)
 	_jump_from = _clock
+	_jump_at = position
 	_jump_air = maxf(0.15, air_s)
 
 
@@ -2802,6 +2803,17 @@ func _apply_defense() -> void:
 var _jump_from := -1.0
 var _jump_air := 0.0
 var _jump_rise := 0.22 ## a altura do salto em unidades do boneco
+var _jump_at := Vector3.ZERO ## #1441: de onde saiu: quem salta para a frente encolhe as pernas
+const FENCE_TOP := 0.4 ## o alto da cerca de quintal (`ground_renderer._fence`)
+const HOP_TUCK := 0.1
+
+
+## #1441: quanto as pernas sobem além do salto: parado no lugar, pouco; indo para a frente, o que falta para o pé passar limpo por cima de uma cerca de quintal.
+func _jump_tuck(t: float) -> float:
+	var ahead := clampf(Vector2(position.x - _jump_at.x, position.z - _jump_at.z).length() / Grid.units(0.2), 0.0, 1.0)
+	var over := (FENCE_TOP + Grid.units(0.06)) / maxf(scale.y, 0.01) - _jump_rise * 0.8
+	var high := lerpf(HOP_TUCK, clampf(over, HOP_TUCK, hip_y * 0.85), ahead)
+	return high * smoothstep(0.0, 0.6, sin(t * PI))
 
 
 var _strike_until := -1.0
@@ -3034,7 +3046,7 @@ func _animate(dt: float) -> void:
 		var lift := 4.0 * _jump_rise * t * (1.0 - t)
 		_body.position.y += lift
 		if rig_on:
-			_rig.air(lift, sin(t * PI))
+			_rig.air(lift, _jump_tuck(t))
 		else:
 			for i in _legs.size():
 				_legs[i].position.y += lift

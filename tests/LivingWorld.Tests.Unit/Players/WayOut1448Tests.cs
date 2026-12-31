@@ -131,12 +131,20 @@ public class WayOut1448Tests(ITestOutputHelper output)
             who.SetFine(new FinePose(inside.X * 1000L + 500 + walls[0].X * 300, inside.Y * 1000L + 500 + walls[0].Y * 300, 0, 0, world.CurrentDate.TotalMilliseconds));
             who.SetSleep(100, world.CurrentDate.TotalHours);
             Assert.Null(PlayerGround.WayOut(world, who)); // pula: não está preso
-            who.SetSleep(1, world.CurrentDate.TotalHours);
+            who.SetSleep(1, world.CurrentDate.TotalHours); // cansado: o caminho guardado, por cima da cerca, já não serve
             Assert.False(PlayerGround.LeadsOut(world, who, inside, jumps: false));
             var free = PlayerGround.WayOut(world, who);
             Assert.NotNull(free);
             who.SetArms(new LivingWorld.Domain.Population.Family.ArmsLoad([held.Id.Value], (int)(held.Weight * 1000)) { Lifted = true, SinceMs = world.CurrentDate.TotalMilliseconds });
             held.SetCarriedBy(who.Id.Value);
+            var pose = who.Fine!;
+            who.SetCombat(new CombatState { HeldUntilMs = world.CurrentDate.TotalMilliseconds + 60_000, HeldBy = held.Id.Value });
+            Assert.False(service.Walk(world, "alan", walls[0].X * 1000, walls[0].Y * 1000, push: true).IsSuccess); // seguro por um poder: nem empurra
+            who.SetCombat(null);
+            who.SetFine(pose with { CmdMs = world.CurrentDate.TotalMilliseconds });
+            Assert.True(service.Walk(world, "alan", walls[0].X * 1000, walls[0].Y * 1000, push: true).IsSuccess);
+            Assert.Equal(inside, who.CurrentLocation); // já se procurou neste segundo
+            who.SetFine(pose);
             Assert.True(service.Walk(world, "alan", walls[0].X * 1000, walls[0].Y * 1000, push: true).IsSuccess);
             Assert.Equal((free, free), ((CellCoord?)who.CurrentLocation, (CellCoord?)held.CurrentLocation));
             Assert.Null(PlayerGround.At(world, free!.Value));

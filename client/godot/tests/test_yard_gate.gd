@@ -214,6 +214,34 @@ func test_the_jump_is_drawn_as_high_as_the_engine_says_at_any_world_speed() -> v
 		actor.free()
 
 
+## #1441: indo para a frente, os pés passam por cima do alto da cerca, no corpo do adulto e no da criança; e o corpo olha para onde salta.
+func test_the_feet_go_clean_over_the_fence_and_the_body_faces_the_way() -> void:
+	for who: Array in [["Child", 7, 124, 0.42], ["Adult", 30, 175, 0.56]]:
+		var actor := Actor.new()
+		tree.root.add_child(actor)
+		actor.setup(1, Vector2i.ZERO, 5, ActionLabels.new())
+		actor.apply_observable({"stage": who[0], "age": who[1], "sex": "Male", "height_cm": who[2]})
+		actor.set_detail(true)
+		actor.driven = true
+		var fence := 0.5
+		var x := fence - Actor.Grid.units(0.35)
+		actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
+		for i in 20:
+			actor.advance(1.0 / 60.0)
+		actor.play_jump(who[3])
+		var low := INF
+		for i in int(who[3] * 60.0):
+			x += Actor.Grid.units(1.4) / 60.0
+			actor.set_fine(Vector2(x, 0.0) / Actor.Grid.CELL)
+			actor.advance(1.0 / 60.0)
+			for ankle: Node3D in actor._rig._ankles:
+				if absf(ankle.global_position.x - fence) < 0.05:
+					low = minf(low, ankle.global_position.y - 0.02 * actor.scale.y)
+		check(low >= Actor.FENCE_TOP and low < INF, "%s: o pé passa a %.2f, a cerca tem %.2f" % [who[0], low, Actor.FENCE_TOP])
+		check(absf(angle_difference(actor.rotation.y, PI / 2.0)) < 0.1, "%s: virado para onde salta (%.2f)" % [who[0], actor.rotation.y])
+		actor.free()
+
+
 ## #1448: quem a cerca segura não fica calado: o rumo que ele pede vai ao motor, sem andar, e a tela diz o que barra, uma vez.
 class PushApi:
 	extends RefCounted

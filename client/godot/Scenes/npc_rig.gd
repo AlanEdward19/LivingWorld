@@ -504,6 +504,7 @@ func seat(foot_y: float, foot_z: float, toe: float = 0.0) -> void:
 	_sit_toe = toe
 
 
+## `tuck`: quanto o pé sobe além do corpo (unidades do boneco).
 func air(lift: float, tuck: float) -> void:
 	_air = lift
 	_tuck = tuck
@@ -636,7 +637,7 @@ func finalize(a, lying: bool) -> void:
 			ground = maxf(ground, a.foot_ground(_stride * 0.5, across))
 		if not a.probe_now: # a rota só vale andando; o chão medido vale parado também (o pé na margem)
 			ground *= g
-		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck * 0.10
+		var y := Pose.ANKLE_H + ground + floor_lift + fp.y * g + _foot_dy[i] + _air * 0.9 + _tuck
 		if _open > 0.0:
 			y += _kick(fp.x * g)
 		# pé chato no plano do chão (a sola acompanha o terreno, sem herdar a inclinação da perna); dedão sobe um pouco no balanço

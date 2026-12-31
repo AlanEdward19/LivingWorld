@@ -147,11 +147,15 @@ public static partial class PlayerGround
     }
 
     /// <summary>#255: o motivo de o corpo não poder dar o passo de <paramref name="from"/> a <paramref name="to"/> pela regra do chão (parede, fora do mapa), ou nulo.</summary>
-    internal static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to)
+    internal static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to) =>
+        StepRefusal(world, npc, from, to, FloorOf(npc) == 0 ? LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc) : default);
+
+    /// <summary>O mesmo, com os carros parados já lidos: quem pergunta por muitas células os lê uma vez.</summary>
+    private static string? StepRefusal(WorldState world, Npc npc, CellCoord from, CellCoord to, LivingWorld.Simulation.Objects.ParkedCars cars)
     {
         int floor = FloorOf(npc);
         return GroundRefusal(world, floor, npc.Interior?.Building, from, to, cell => At(world, cell, floor), Hops(world, npc))
-            ?? (floor == 0 && LivingWorld.Simulation.Objects.ParkedCars.Of(world, npc).Bar(from, to) ? CarThere : null);
+            ?? (floor == 0 && cars.Bar(from, to) ? CarThere : null);
     }
 
     private const string CarThere = "move: há um carro parado ali"; // #1361
