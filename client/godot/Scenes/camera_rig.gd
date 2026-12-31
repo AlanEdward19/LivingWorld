@@ -688,7 +688,8 @@ func set_mode(value: String) -> void:
 			target = following.position # devagar até ele): senão a mola que segue o corpo voava dezenas de metros na altura da cabeça, por dentro dos prédios
 		_snap_view()
 		eye_push = Vector3.ZERO
-		_fallen.clear()
+		if not Fallen.stands_in(following): # quem morreu caído continua no chão, também depois de o olhar de fora
+			_fallen.clear()
 		if mode == THIRD:
 			arm = third_distance()
 			lift = 0.0
@@ -915,6 +916,11 @@ func follow(node: Node3D) -> void:
 		_apply()
 
 
+## #1443: a vista de quem está caído acaba aqui (a câmera vai a outra pessoa).
+func stand_up() -> void:
+	_fallen.clear()
+
+
 func release() -> void:
 	following = null
 	_boxes = [] # #641: os prédios eram os de perto do corpo solto
@@ -1054,6 +1060,7 @@ func _spring_arm(delta: float) -> void:
 			_swing = by
 	else:
 		_swing_goal = float(plan.get("swing", 0.0))
+		_street_lift = 0.0
 	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
 		plan = following.power.climb.clear_arm(plan, eye, view_yaw + (_swing if street else 0.0), view_pitch, boxes)
 	var free: float = plan.arm
@@ -1248,10 +1255,11 @@ func _street_side(eye: Vector3, cap: float, row: Array, delta: float) -> void:
 			var cost := absf(at) + (0.0 if serves else absf(at - held) * 0.5) + (0.0 if sign == ots_side else 0.05)
 			if cost >= best_cost:
 				continue
-			var room := _side(eye, next, at, cap, row)[0]
+			var needs := cap * (STRAIGHT_KEEP if turn == 0.0 else SLIDE_COMFORT)
+			var room := _side(eye, next, at, cap, row, minf(needs, most_room))[0]
 			if turn == 0.0 and room < cap * SLIDE_COMFORT:
 				cost += 0.15 # curto, mas sem girar a vista: só perde para quem quase não a mexe
-			if room >= cap * (STRAIGHT_KEEP if turn == 0.0 else SLIDE_COMFORT) and cost < best_cost:
+			if room >= needs and cost < best_cost:
 				best = at
 				best_cost = cost
 			elif room > most_room:
@@ -1297,12 +1305,15 @@ var _rise_seen := -1.0
 
 
 ## (distância que o giro dá, braço que ele pede). O braço é o que sobra para trás depois do deslize; o quase cheio é cheio (o deslize e o `reach` cuidam do resto).
-func _side(eye: Vector3, next: Vector3, turn: float, cap: float, row: Array) -> PackedFloat64Array:
+## Quem já dá menos que `least` perdeu: o resto só tiraria mais, e a resposta incompleta não se guarda.
+func _side(eye: Vector3, next: Vector3, turn: float, cap: float, row: Array, least := 0.0) -> PackedFloat64Array:
 	if _side_seen.has(turn):
 		return _side_seen[turn]
 	var full := _slid_way(eye, turn, cap, row)
 	var room := full[0]
 	var kept := full[1]
+	if room < least:
+		return full
 	if next != eye:
 		full = _slid_way(next, turn, cap, row)
 		room = minf(room, full[0])
@@ -1417,16 +1428,18 @@ func _filled(eye: Vector3, boxes: Array, delta: float) -> Array:
 	var out := []
 	var shut := []
 	var far := eye + third_offset()
+	var way := -1.0 # o caminho é um só para todos os vãos: mede-se uma vez
 	for gap in _gaps:
 		var wide: AABB = gap[0]
 		var id: String = gap[1][0]
 		var spent: float = _open.get(id, 0.0)
 		if wide.has_point(eye):
 			spent = OPEN_S * 2.0
-		elif wide.intersects_segment(eye, far) != null and reach(eye, far, boxes, Grid.units(REACH_PAD_M)) >= 1.0:
-			spent = minf(spent + delta, OPEN_S * 2.0)
 		else:
-			spent = maxf(spent - delta, 0.0)
+			var looks := wide.intersects_segment(eye, far) != null
+			if looks and way < 0.0:
+				way = reach(eye, far, boxes, Grid.units(REACH_PAD_M))
+			spent = minf(spent + delta, OPEN_S * 2.0) if looks and way >= 1.0 else maxf(spent - delta, 0.0)
 		_open[id] = spent
 		if spent < OPEN_S:
 			out.append(gap[1])

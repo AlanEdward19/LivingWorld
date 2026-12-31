@@ -1777,6 +1777,7 @@ func _on_player_switched(old_id: int, new_id: int) -> void:
 	var old_scale: Vector3 = old_node.scale if old_node != null and is_instance_valid(old_node) else Vector3.ONE
 	_glide_anchor.scale = old_scale
 	add_child(_glide_anchor)
+	rig.stand_up() # #1443: a vista do chão era do corpo que ficou
 	rig.follow(_glide_anchor)
 	_glide_t = 0.0
 	var detail: Dictionary = await api.npc_detail(new_id) # os poderes da pessoa nova viram botões do HUD

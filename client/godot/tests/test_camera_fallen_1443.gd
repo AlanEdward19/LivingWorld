@@ -151,6 +151,11 @@ func test_who_dies_on_the_ground_keeps_the_view_down_there() -> void:
 		check(rig._last_xf.origin.distance_to(low.origin) < Grid.units(STEP_M) and rig._last_xf.basis.get_euler().distance_to(low.basis.get_euler()) < 0.02,
 			"quadro %d: a vista não salta nem se levanta (%s, era %s)" % [i, rig._last_xf.origin, low.origin])
 		rig._process(1.0 / 60.0)
+	for i in 2: # olha de fora e volta
+		rig.toggle_person()
+		for frame in 60:
+			rig._process(1.0 / 60.0)
+	check(rig.mode == rig.FIRST and rig._last_xf.origin.distance_to(low.origin) < Grid.units(STEP_M), "de volta da 3ª pessoa, no chão (%s, era %s)" % [rig._last_xf.origin, low.origin])
 	rig.follow(actor)
 	var was: Vector3 = rig._last_xf.origin
 	check(was.distance_to(low.origin) < Grid.units(STEP_M), "de volta ao corpo, sem salto")
