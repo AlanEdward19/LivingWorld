@@ -39,25 +39,25 @@
     "Scenario": "reproduction-extras-off",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "bf73e0241cf2adad7b168f9d92e0e1fe28d0a914e3c1b20fc1decbf414b14da1"
+    "CanonicalHash": "5228c56703b1412a0a9586dce42c3c441aaa569228b89fec6a123cce453b0584"
   },
   {
     "Scenario": "reproduction-extras-off",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "645553e6470dd68b03e3e33740f338297a851cf975eee5b086fcaf659c890e1e"
+    "CanonicalHash": "002004660791862234df01fb9c4a8f1c06ad125a9bff2497fa5f9a0733d9ffdc"
   },
   {
     "Scenario": "household-care-off",
     "Seed": 42,
     "Ticks": 3650,
-    "CanonicalHash": "3a542ef653b5dc870a3a5ec6822b9194313e4e9bd917232ea30c5c5ae57a58c1"
+    "CanonicalHash": "11ce4893f826a9449ba3d07df6050ca626a5a5ca70587f8bc3f923b6bca40a73"
   },
   {
     "Scenario": "household-care-off",
     "Seed": 42,
     "Ticks": 17280,
-    "CanonicalHash": "6c4151893e7cc7aebc4ba8ab925bf6ae20ef1cb7f47c067d33e7d31dac95acb8"
+    "CanonicalHash": "7a08901ba2aa9e26a6fb5f745e57adf77ab1bedf985d7dedaca669e1bcb10788"
   },
   {
     "Scenario": "late-marriage",

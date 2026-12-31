@@ -105,7 +105,15 @@ public sealed partial class SavedWorldLibrary
     {
         using var wal = connection.CreateCommand();
         wal.CommandText = "PRAGMA journal_mode=WAL;";
-        wal.ExecuteNonQuery();
+        if (wal.ExecuteScalar() as string is not "wal" and var mode) throw new IOException($"o banco seguiu no modo {mode}: quem lê o registro segura quem grava");
+    }
+
+    /// <summary>O mesmo num arquivo que já existia. Sem conseguir, o mundo segue aberto no modo antigo e o registro diz.</summary>
+    private void LetReadWhileWriting(Guid id, Entry entry)
+    {
+        if (_directory is null) return;
+        try { ReadWhileWriting(entry.Connection); }
+        catch (Exception error) when (error is SqliteException or IOException) { Tell(id, error, opened: true); }
     }
 
     /// <summary>Quantas leituras do registro correm agora.</summary>

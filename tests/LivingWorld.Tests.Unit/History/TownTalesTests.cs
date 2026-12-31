@@ -136,6 +136,9 @@ public class TownTalesTests
         Happened(s, s.Home, crime, $"{s.Away.Id.Value}|{s.Neighbour.Id.Value}", told: true, s.Away, s.Neighbour);
         Assert.True(Pull(s, s.Other) < 1);
         Assert.Equal(1, Pull(s, s.Home));
+        double once = Pull(s, s.Other);
+        Happened(s, s.Home, crime, $"{s.Away.Id.Value}|{s.Neighbour.Id.Value}", told: true, s.Away, s.Neighbour);
+        Assert.Equal(once, Pull(s, s.Other)); // dez crimes contados não fazem dez rancores
 
         var own = New(new());
         Happened(own, own.Home, crime, $"{own.Neighbour.Id.Value}|{own.Away.Id.Value}", told: true, own.Neighbour, own.Away);

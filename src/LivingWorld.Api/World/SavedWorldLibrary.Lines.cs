@@ -229,7 +229,7 @@ public sealed partial class SavedWorldLibrary
                 foreach (var evt in _sink.DrainAll().Concat(since)) leaving.Record(evt);
             }
             foreach (var evt in news?.DrainAll() ?? []) _sink.Record(evt);
-            Open(id);
+            LetReadWhileWriting(id, Open(id)); // a travessia não passa por Restore
             _current = id;
             host.Replace(world, clock);
             RecordInfo(world);

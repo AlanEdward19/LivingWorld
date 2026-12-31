@@ -436,7 +436,6 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             connection.Open();
             Migrate(id, context);
-            if (born) ReadWhileWriting(connection);
         }
         catch // o arquivo que não abre não fica preso
         {
@@ -447,6 +446,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         var repository = new SqliteWorldRepository(context, resetOnTickZero: false);
         var cold = _directory is null ? null : new ColdTierPersistence(DatabasePath(id) + ".coldtier");
         found = new(connection, context, repository, null!, cold, new BranchLine(repository, BranchId.Root, cold: cold));
+        if (born) LetReadWhileWriting(id, found);
         found = found with { Runner = new PersistentWorldRunner(repository, BranchId.Root, 24, cold, found.Line) };
         _entries.Add(id, found);
         // a raiz precisa conhecer as filhas antes de gravar: é ela que guarda a base de quem divergiu no instante regravado
