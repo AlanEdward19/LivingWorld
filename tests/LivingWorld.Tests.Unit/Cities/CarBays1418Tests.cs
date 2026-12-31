@@ -5,6 +5,7 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Behavior.Decision;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Cities;
+using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Packs;
@@ -20,12 +21,13 @@ public class CarBays1418Tests
 {
     private const long Minute = 60_000;
 
-    private static WorldState World(string id)
+    private static WorldState World(string id, ulong? seed = null)
     {
         string root = SandboxFixtures.RepoRoot();
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "periods", id + ".json")))!.AsObject();
         var packs = (node["Packs"] as JsonArray)?.Select(p => p!.ToString()).ToList() ?? [];
         node.Remove("Packs");
+        if (seed is { } s) node["Seed"] = s;
         string json = node.ToJsonString();
         foreach (var pack in packs)
             json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!]).Value!.Json;
@@ -66,6 +68,37 @@ public class CarBays1418Tests
             }
         }
         Assert.True(cars >= 3, $"{id}: {cars} carros");
+    }
+
+    /// <summary>Nenhuma vaga cerca um pedaço de chão: com todos os carros parados, a pé se chega a tudo a que se chegava sem eles.</summary>
+    [Theory]
+    [Trait("Speed", "Slow")]
+    [InlineData("sandbox-casal")]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    [InlineData("vale-da-brasa", 2UL)]
+    [InlineData("bairro-das-horas", 2UL)]
+    public void No_parked_car_shuts_a_piece_of_ground(string id, ulong? seed = null)
+    {
+        var world = World(id, seed);
+        var city = world.ActiveCities().First();
+        var cars = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
+        var start = CityStreets.Of(world, city).Cells.First(c => !cars.Contains(c));
+        var (before, after) = (Reach([]), Reach(cars));
+        Assert.Empty(before.Except(after).Except(cars));
+
+        HashSet<CellCoord> Reach(HashSet<CellCoord> parked)
+        {
+            var seen = new HashSet<CellCoord> { start };
+            var queue = new Queue<CellCoord>([start]);
+            while (queue.TryDequeue(out var at))
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                    if (new CellCoord(at.X + dx, at.Y + dy) is var next && world.Map.TryGetCell(next, out var ground) && !ground.HasWater && !parked.Contains(next) && PlayerGround.At(world, next) is null
+                        && !StreetRoutes.FenceBetween(world, at, next) && seen.Add(next)) queue.Enqueue(next);
+            return seen;
+        }
     }
 
     /// <summary>De toda porta se chega a pé a todo lugar com a vaga de cada carro ocupada: nenhuma vaga fecha uma rua estreita nem a saída de uma casa. Antes, dois carros em diagonal fechavam a rua do Altos do Varal.</summary>

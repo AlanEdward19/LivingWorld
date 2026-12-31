@@ -302,6 +302,7 @@ public sealed partial class BehaviorDecisionSystem
             if (street ? LivingWorld.Simulation.Cities.BuildingGroundIndex.Covered(world, cell) : OthersDwelling(world, npc, cell)) continue;
             if (LivingWorld.Simulation.Cities.HillGround.Takes(world, cell)) continue;
             if (LivingWorld.Simulation.Cities.Streets.StreetRoutes.OthersYard(world, npc, cell)) continue; // #674
+            if (LivingWorld.Simulation.Objects.CarBays.Of(world) is { } lot && lot.Cells.Contains(cell)) continue; // #1417: ninguém passeia até uma vaga de carro
             if (!RestPlaceResolver.IsReachable(world, anchor, cell)) continue;
             return cell;
         }

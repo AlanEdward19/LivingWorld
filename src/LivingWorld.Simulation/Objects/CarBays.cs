@@ -169,11 +169,26 @@ internal static class CarBays
                 {
                     (int X, int Y) axis = a == 0 ? (1, 0) : (0, 1);
                     if (Room(world, at, axis, net, paths, near) is not { } wide) continue;
-                    int cost = far + (wide ? 0 : NarrowCost) + (facing.Contains(at) ? FacingCost : 0);
+                    int cost = far + (wide ? 0 : NarrowCost) + (Shuts(world, at, axis, net) ? SquareCost : 0) + (facing.Contains(at) ? FacingCost : 0);
                     if (cost < least) (best, least) = (new Bay(at, axis, true), cost);
                 }
             }
         return best;
+    }
+
+    /// <summary>Há chão livre atrás do carro, na beira da rua, que só sai para ela por trás dele (a boca de um vão entre dois prédios ou quintais)?</summary>
+    private static bool Shuts(WorldState world, CellCoord at, (int X, int Y) axis, StreetNetwork net)
+    {
+        for (int s = -1; s <= 1; s += 2)
+        {
+            int open = 0;
+            for (int i = -1; i <= 1; i++) if (Ground(i, s)) open++;
+            if (open > 0 && !(Ground(-1, s) && Ground(-2, s)) && !(Ground(1, s) && Ground(2, s))) return true;
+        }
+        return false;
+
+        bool Ground(int i, int s) => new CellCoord(at.X + axis.X * i + axis.Y * s, at.Y + axis.Y * i + axis.X * s) is var cell
+            && !net.Contains(cell) && HomeFreight.Free(world, cell) && StreetRoutes.YardOwnerAt(world, cell) is null;
     }
 
     /// <summary>O carro cabe em <paramref name="at"/>, na rua e encostado à beira dela, longe da esquina? E sobra rua para outro passar (falso: passa apertado)? Nulo se não cabe.</summary>
