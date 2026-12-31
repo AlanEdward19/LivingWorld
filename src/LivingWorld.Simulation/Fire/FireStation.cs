@@ -3,6 +3,7 @@ using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Fire;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -20,9 +21,10 @@ internal static class FireStation
             if (hand.Brigade) sent++;
         if (sent >= brigade.Crew) return;
         var box = Fires.BoxOf(world, fire);
+        var town = TownOf(world, fire);
         List<(double Far, Workplace Station)>? stations = null;
         foreach (var place in world.Workplaces)
-            if (place.LocationType.Id == brigade.Station && !place.Closed && place.Employees.Count > 0)
+            if (place.LocationType.Id == brigade.Station && place.City == town && !place.Closed && place.Employees.Count > 0)
                 (stations ??= []).Add((Fires.Gap(box, (place.Location.X, place.Location.Y, place.Location.X, place.Location.Y)), place));
         if (stations is null) return;
         stations.Sort(static (a, b) => a.Far != b.Far ? a.Far.CompareTo(b.Far) : a.Station.Id.Value.CompareTo(b.Station.Id.Value)); // o mais perto primeiro
@@ -43,6 +45,18 @@ internal static class FireStation
                 fire.Crew.Add(new FireHand { Npc = id.Value, ArrivesMs = arrives, Brigade = true });
                 sent++;
             }
+    }
+
+    /// <summary>A cidade do foco: a do prédio ou, na lavoura e na mata, a mais perto. O quartel serve só à dele.</summary>
+    private static CityId? TownOf(WorldState world, ActiveFire fire)
+    {
+        if (fire.Kind == FireTarget.Building && world.FindBuilding(new BuildingId(fire.Target)) is { } building) return building.City;
+        CityId? town = null;
+        long near = long.MaxValue;
+        foreach (var city in world.Cities)
+            if (Math.Max(Math.Abs((long)city.Location.X - fire.X), Math.Abs((long)city.Location.Y - fire.Y)) is var far && (far < near || far == near && city.Id.Value < town!.Value.Value))
+                (near, town) = (far, city.Id);
+        return town;
     }
 
     /// <summary>De serviço num foco: a caminho ou apagando.</summary>

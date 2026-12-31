@@ -16,9 +16,16 @@ public class FireBelongingsTests
     private const int Step = 300_000;
 
     /// <summary>A casa do sandbox com fogo que ninguém apaga, a queimar <paramref name="perStep"/> milésimos por passo.</summary>
-    private static (WorldState World, WorldClock Clock, Household Home, Building House) Scene(int perStep = 100)
+    private static (WorldState World, WorldClock Clock, Household Home, Building House) Scene(int perStep = 100, bool burnt = true)
     {
         var root = SandboxFixtures.Parse();
+        if (!burnt)
+        {
+            var plan = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Path.Combine(SandboxFixtures.RepoRoot(), "scenarios", "catalog", "home-life.json")))!["DayPlan"]!.DeepClone();
+            Assert.True(plan["goals"]!.AsObject().Remove("burnt"));
+            root["DayPlan"] = plan;
+        }
+
         root["Seed"] = 263;
         var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
         world.UseFire(FireWorlds.Quiet with { MaxCrew = 0, SpreadPerStep = 0, RuinPm = 1000, BurnPmPerStep = perStep, HarmMin = 0, HarmMax = 0 });
@@ -118,5 +125,16 @@ public class FireBelongingsTests
         Assert.Contains(mine[^1], left);
         Assert.InRange(left.Count, 1, 7);
         Assert.Equal(10 - left.Count, fire.GoodsLost);
+    }
+
+    /// <summary>O save de antes desta regra traz o catálogo dele, sem <c>goals.burnt</c>: nada se perde que a família não tenha como repor.</summary>
+    [Fact]
+    public void A_world_without_the_rule_for_buying_back_loses_no_furniture()
+    {
+        var (world, clock, _, house) = Scene(burnt: false);
+        int before = Sold(world, house);
+        var fire = Burn(world, clock, house, 500);
+        Assert.Equal((before, 0), (Sold(world, house), fire.GoodsLost));
+        Assert.Null(house.Edit?.Burnt);
     }
 }

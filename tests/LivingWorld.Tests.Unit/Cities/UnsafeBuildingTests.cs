@@ -1,14 +1,19 @@
 using System.Text.Json.Nodes;
+using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population.Body;
 using LivingWorld.Domain.Population.Family;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Cities.Works;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Fire;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scenarios;
+using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Unit.Fire;
 
 namespace LivingWorld.Tests.Unit.Cities;
@@ -132,6 +137,93 @@ public class UnsafeBuildingTests
         BuildWorks.Finish(world, v.Ctx, Assert.Single(world.Ground!.Builds, w => w.Building == building.Id.Value));
         Assert.Equal(1, Fires.OutputFactor(world, shop));
         Assert.False(UnsafeBuildings.ShutOut(world, worker));
+    }
+
+    [Fact]
+    public void A_house_that_falls_while_it_burns_keeps_its_site_and_the_family_still_waits_for_it()
+    {
+        var v = Town();
+        var world = v.World;
+        var (house, home) = Lived(world);
+        var fire = Fires.IgniteBuilding(world, v.Ctx, "cozinha", house, 500)!;
+        fire.BurntPm = 460; // já passou de RuinPm
+        Hit(v, house, 1000);
+        for (int i = 0; i < 12 && world.Fire!.Burning; i++) v.Clock.Tick(world, 5 * 60_000);
+        Assert.False(world.Fire!.Burning);
+
+        var work = Assert.Single(world.Ground!.Builds, w => w.Building == house.Id.Value);
+        Assert.NotNull(world.FindBuilding(house.Id));
+        Assert.True(FireHomes.IsAwaiting(world, home.Id.Value));
+        Assert.DoesNotContain(v.Log.Events, e => e.Kind == WorldEventKind.BuildingBurned);
+        BuildWorks.Finish(world, v.Ctx, work);
+        Assert.Equal(house.Id, home.Dwelling);
+    }
+
+    [Fact]
+    public void A_closed_house_of_children_is_repaired_by_the_town()
+    {
+        var v = Town();
+        var world = v.World;
+        bool Child(NpcId id) => world.FindNpc(id) is { IsAlive: true } npc && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LifeStage.Child;
+        var home = world.Households.First(h => h.Dwelling is { } d && world.Workplaces.All(w => w.Building != d) && h.Members.Any(Child) && FireLosses.HomesOf(world, world.FindBuilding(d)!).Count == 1);
+        var house = world.FindBuilding(home.Dwelling!.Value)!;
+        foreach (var id in home.Members.Where(m => !Child(m)).ToList()) home.RemoveMember(id);
+        Assert.False(home.IsEmpty);
+        Assert.False(BuildWorks.CanOrder(world, home, elders: true));
+        Assert.Equal(house.Id, home.Dwelling);
+        Hit(v, house, 600);
+        RepairWorks.Start(world, v.Ctx);
+        var work = Assert.Single(world.Ground!.Builds, w => w.Building == house.Id.Value);
+        Assert.Equal(BuildWork.CityPays, work.Household);
+        BuildWorks.Finish(world, v.Ctx, work);
+        Assert.Equal(house.Id, home.Dwelling);
+    }
+
+    [Fact]
+    public void Nobody_is_paid_or_counted_absent_for_a_shift_in_a_closed_shop()
+    {
+        var root = SandboxFixtures.Parse();
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        clock.Run(world, 24);
+        var catalog = world.ObjectCatalog!.Careers!;
+        var (job, shop) = world.Careers!.Jobs.Where(j => catalog.Find(j.Career) is { OnSite: true })
+            .Select(j => (j, world.FindWorkplace(new WorkplaceId(j.Employer))!)).First(p => p.Item2.Building is not null);
+        var building = world.FindBuilding(shop.Building!.Value)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
+        StructureDamage.Hurt(world, ctx, building, 600, StructureDamage.NoAuthor, Cause);
+        clock.Tick(world, 1_000);
+        Assert.True(UnsafeBuildings.Closed(world, building.Id.Value));
+        world.Ground!.Builds.Clear();
+
+        var worker = world.FindNpc(new NpcId(job.Npc))!;
+        long day = job.ShiftDay;
+        for (int h = 0; h < 24 * 4 && UnsafeBuildings.Closed(world, building.Id.Value); h++)
+        {
+            clock.Tick(world);
+            Assert.False(worker.CurrentAction == ActionType.Work && worker.CurrentLocation == shop.Location, $"trabalhou na hora {h}");
+            Assert.False(job.ArriveMs > 0 && job.ShiftDay > day + 1, $"abriu turno na hora {h}");
+        }
+
+        Assert.NotNull(world.Careers.JobOf(job.Npc)); // e ninguém é demitido por faltar a um lugar fechado
+    }
+
+    [Fact]
+    public void What_was_left_in_a_closed_house_is_lost_when_it_falls()
+    {
+        var root = SandboxFixtures.Parse();
+        root["Seed"] = 263;
+        var (world, clock) = ScenarioLoaderV2.LoadWorld(root.ToJsonString()).Value;
+        clock.Run(world, 24);
+        var home = world.FindHousehold(world.Npcs.Single(n => n.Name == "Rafael").Household!.Value)!;
+        var house = world.FindBuilding(home.Dwelling!.Value)!;
+        var ctx = new TickContext(world, world.Rng, world.Scheduler, new FireWorlds.Sink());
+        StructureDamage.Hurt(world, ctx, house, 600, StructureDamage.NoAuthor, Cause);
+        clock.Tick(world, 1_000);
+        Assert.Null(house.Edit?.Burnt);
+        StructureDamage.Hurt(world, ctx, house, 400, StructureDamage.NoAuthor, Cause);
+        clock.Tick(world, 1_000);
+        Assert.NotEmpty(house.Edit!.Burnt!);
+        Assert.NotNull(house.UnderWork);
     }
 
     [Fact]

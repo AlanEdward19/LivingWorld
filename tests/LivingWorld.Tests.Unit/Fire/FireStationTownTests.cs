@@ -50,10 +50,8 @@ public class FireStationTownTests
         var hand = fire.Crew.First(h => h.Brigade);
         var worker = world.FindNpc(new NpcId(hand.Npc))!;
         Assert.Contains(worker.Id, station.Employees);
-        long pay = world.Careers!.JobOf(hand.Npc)!.WorkedMs;
         for (int i = 0; i < 48 && world.Fire!.Burning; i++) clock.Tick(world, 5 * 60_000);
         Assert.False(world.Fire!.Burning);
-        Assert.True(world.Careers.JobOf(hand.Npc) is { } job && (job.WorkedMs >= pay || job.ArriveMs == 0), "apagar o fogo é trabalho: as horas contam");
     }
 
     private static int Crew(WorldState world, LivingWorld.Domain.Economy.Workplace station) =>

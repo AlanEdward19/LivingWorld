@@ -101,6 +101,10 @@ internal static class FireHomes
         return null;
     }
 
+    /// <summary>#754: todas as famílias que saíram deste prédio e esperam voltar, na ordem em que saíram.</summary>
+    internal static List<Household> AllAwaiting(WorldState world, Building building) =>
+        [.. (world.Fire?.Displaced ?? []).Where(d => d.Building == building.Id.Value).Select(d => world.FindHousehold(new HouseholdId(d.Household))).OfType<Household>().Where(h => !h.IsEmpty)];
+
     /// <summary>#754: a casa interditada para onde esta família espera voltar.</summary>
     internal static BuildingId? ClosedHomeOf(WorldState world, Household? home) =>
         home is not null && world.Fire?.Displaced.Find(d => d.Household == home.Id.Value) is { } gone && UnsafeBuildings.Closed(world, gone.Building) ? new BuildingId(gone.Building) : null;

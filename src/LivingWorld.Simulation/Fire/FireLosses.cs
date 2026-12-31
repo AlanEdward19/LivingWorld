@@ -45,12 +45,16 @@ internal static class FireLosses
         }
 
         LoseStock(world, ctx, building, Share, FireSystem.SystemName, fire.EventId);
-        FireBelongings.Burn(world, fire, building, HomesOf(world, building), part, of);
+        FireBelongings.Burn(world, fire, building, FamiliesOf(world, building), part, of);
     }
 
     /// <summary>Quem mora no prédio: a dona da casa antes de quem mora de favor.</summary>
     internal static List<Household> HomesOf(WorldState world, Building building) => world.Households.Where(h => h.Dwelling == building.Id && !h.IsEmpty)
         .OrderBy(h => world.Ground?.Lodgers.Contains(h.Id.Value) == true).ThenBy(h => h.Id.Value).ToList();
+
+    /// <summary>#754: de quem são as coisas do prédio: quem mora nele ou, interditado, quem saiu e espera voltar.</summary>
+    internal static List<Household> FamiliesOf(WorldState world, Building building) =>
+        HomesOf(world, building) is { Count: > 0 } living ? living : UnsafeBuildings.Closed(world, building.Id.Value) ? FireHomes.AllAwaiting(world, building) : [];
 
     /// <summary>O que se guarda no prédio (despensa, estoque da oficina, celeiro e semente) perde a parte que <paramref name="share"/> diz, com o fato de cada perda.</summary>
     internal static void LoseStock(WorldState world, TickContext ctx, Building building, Func<long, long> share, string source, long cause)
@@ -80,19 +84,21 @@ internal static class FireLosses
         if (fire.Kind != FireTarget.Building || world.FindBuilding(new BuildingId(fire.Target)) is not { } building) return;
 
         var homes = HomesOf(world, building);
-        foreach (var home in homes) Thank(world, ctx, fire, home, now);
+        var families = FamiliesOf(world, building);
+        foreach (var home in building.UnderWork is null ? families : FireHomes.AllAwaiting(world, building)) Thank(world, ctx, fire, home, now);
+        if (building.UnderWork is not null) return; // #754: desabou enquanto ardia: as contas já se fizeram, e a obra que a ergue de novo segue
         world.Fire!.SetDamage(building.Id.Value, fire.BurntPm);
         bool ruined = fire.BurntPm >= world.FireRules!.RuinPm;
         if (!ruined)
         {
-            foreach (var home in homes) Tell(world, ctx, home, "house-fire", fire.BurntPm <= 20 ? "O fogo em casa foi apagado antes de se espalhar." : "O fogo estragou parte da casa: vai levar tempo para consertar." + FireBelongings.Told(fire));
+            foreach (var home in families) Tell(world, ctx, home, "house-fire", fire.BurntPm <= 20 ? "O fogo em casa foi apagado antes de se espalhar." : "O fogo estragou parte da casa: vai levar tempo para consertar." + FireBelongings.Told(fire));
             return;
         }
 
         world.Fire.Ruined++;
         long work = Raze(world, ctx, building, homes, fire.BurntPm, outEvent, "fogo");
         if (world.FindBuilding(building.Id) is not { UnderWork: null }) world.Fire.SetDamage(building.Id.Value, 0);
-        foreach (var home in homes)
+        foreach (var home in families)
         {
             Tell(world, ctx, home, "house-burned", "A casa queimou. " + (work >= 0 ? "Ela vai ser erguida de novo no mesmo lote." : "Vai levar muito tempo para consertar.") + FireBelongings.Told(fire));
             if (!world.NeedsRules.Psyche.Enabled) continue;
@@ -101,7 +107,7 @@ internal static class FireLosses
                     PsycheMechanic.Experience(world, npc, LivingWorld.Domain.Cognition.LifeEventKind.HouseFire, 0, ctx.CurrentTick, 1.0, world.FireRules.HomeLost, place: building.Position);
         }
 
-        ctx.LogEvent(WorldEventKind.BuildingBurned, $"{building.Id.Value}|{fire.X}|{fire.Y}|{fire.Id}|{(homes.Count > 0 ? homes[0].Id.Value : -1)}|{work}|{fire.Cause}",
+        ctx.LogEvent(WorldEventKind.BuildingBurned, $"{building.Id.Value}|{fire.X}|{fire.Y}|{fire.Id}|{(families.Count > 0 ? families[0].Id.Value : -1)}|{work}|{fire.Cause}",
             FireSystem.SystemName, outEvent);
     }
 
@@ -139,6 +145,10 @@ internal static class FireLosses
             npc.ExitBuilding();
             npc.SetFine(null);
             if (door is { } at) FireCrew.Shift(world, npc, at, ctx.CurrentTick);
+            if (LivingWorld.Simulation.Objects.ObjectUsage.Active(npc)) LivingWorld.Simulation.Objects.ObjectUsage.Stop(world, ctx, npc); // a cama e a mesa ficaram lá dentro
+            if (npc.ControllerId is not null || npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep) continue;
+            npc.SetCurrentActionAtMs(LivingWorld.Domain.Behavior.ActionType.Idle, ctx.CurrentMs); // acordou com o prédio
+            PlayerCommands.WakeNow(world, npc);
         }
 
         for (int piece = 0; world.Lights is { } lights && piece < lights.On.Count;)

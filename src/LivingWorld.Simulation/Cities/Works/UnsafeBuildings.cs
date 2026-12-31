@@ -2,7 +2,6 @@ using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cities.Buildings;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
-using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Fire;
@@ -59,9 +58,9 @@ internal static class UnsafeBuildings
     {
         if (world.Players.Impact is null) Crush(world, ctx, rules, building); // com as regras de impacto o entulho já caiu no instante do golpe
         var homes = FireLosses.HomesOf(world, building);
-        List<Household> told = homes.Count == 0 && Closed(world, building.Id.Value) && FireHomes.AwaitingOf(world, building) is { } away ? [away] : homes; // interditada, a família já estava fora
+        var told = FireLosses.FamiliesOf(world, building); // interditada, a família já estava fora
         FireLosses.LoseStock(world, ctx, building, units => units * rules.LostPm / 1000, BuildWorksSystem.SystemName, hurt);
-        var (goods, value) = FireBelongings.Take(world, $"{hurt}", building, homes, rules.LostPm, 1000);
+        var (goods, value) = FireBelongings.Take(world, $"{hurt}", building, told, rules.LostPm, 1000);
         long fell = ctx.LogEvent(WorldEventKind.HouseDestroyed, $"collapse|{building.Id.Value}|{building.City.Value}", BuildWorksSystem.SystemName, hurt);
         if (world.Fire?.OfBuilding(building.Id.Value) is { } fire) fire.HeatPm = 0; // o que ardia fica debaixo do entulho e apaga no próximo passo
         long work = FireLosses.Raze(world, ctx, building, homes, 0, fell, "desabou");
@@ -100,12 +99,12 @@ internal static class UnsafeBuildings
         if (!Fires.Uninhabitable(world, building.Id.Value)) FireHomes.Rehouse(world, ctx, building);
     }
 
-    /// <summary>Uma vez por dia, só com prédio interditado: o que deixou de existir ou já é outra obra sai da lista.</summary>
+    /// <summary>Uma vez por dia, só com prédio interditado ou família à espera: o que deixou de existir ou já é outra obra sai da lista.</summary>
     internal static void Daily(WorldState world)
     {
-        if (world.Ground?.Closed is not { Count: > 0 } closed) return;
-        foreach (long id in closed.ToList())
-            if (world.FindBuilding(new BuildingId(id)) is not { UnderWork: null }) Reopen(world, id);
+        if (world.Ground?.Closed is { Count: > 0 } closed)
+            foreach (long id in closed.ToList())
+                if (world.FindBuilding(new BuildingId(id)) is not { UnderWork: null }) Reopen(world, id);
         if (world.FireRules is null && world.Fire is { Displaced.Count: > 0 }) FireHomes.Daily(world);
     }
 

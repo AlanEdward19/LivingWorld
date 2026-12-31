@@ -79,7 +79,7 @@ public static class BuildWorks
         ground.Lodgers.RemoveAll(id => world.FindHousehold(new HouseholdId(id)) is not { IsEmpty: false } h
             || h.Dwelling is not { } d || !SharesDwelling(world, h, d));
         if (rules.HouseIsWork) StartHouses(world, ctx);
-        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio
+        if (world.Extraordinary.Enabled || LivingWorld.Simulation.Climate.WindDamage.RulesOf(world) is not null || ground.Closed is not null) RepairWorks.Start(world, ctx); // ADR-0073, #317: só poder e vento danificam prédio; #754: e o interditado por qualquer causa
         ReturnFromLeave(world, ctx);
         world.CanonicalHashCache.MarkPropertyDirty(nameof(WorldState.Ground));
     }
@@ -867,7 +867,11 @@ public static class BuildWorks
             return;
         }
         if (work.Kind == BuildKind.Repair) RepairWorks.Finish(world, ctx, building, work);
-        else if (work.Fit is null) building.Complete(now);
+        else if (work.Fit is null)
+        {
+            building.Complete(now);
+            if (building.DamagePm > 0) UnsafeBuildings.Struck(world, ctx, building, 0, work.StartEventId); // #754: o que a obra levou de dano conta quando fica pronta
+        }
         if (work.Fit is null) Streets.StreetGroundSystem.Occupied(world, now); // AD-192 (08d 182)
         if (work.Kind == BuildKind.House)
         {

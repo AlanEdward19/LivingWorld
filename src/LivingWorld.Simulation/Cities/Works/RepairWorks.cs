@@ -69,9 +69,10 @@ internal static class RepairWorks
             StartTick = ctx.CurrentTick,
             LastProgressTick = ctx.CurrentTick,
         };
+        if (BuildWorks.OwnerGone(world, work) && UnsafeBuildings.Closed(world, work.Building)) work.Household = work.Owner = BuildWork.CityPays; // #754: fechada e só de crianças: elas não esperam crescer para voltar, a cidade paga
         if (BuildWorks.OwnerGone(world, work)) return false; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
         work.Id = world.Ground!.NextWorkId++;
-        BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
+        BuildWorks.Register(world, ctx, work, $"{work.Household}|{hours}|0|0");
         return true;
     }
 

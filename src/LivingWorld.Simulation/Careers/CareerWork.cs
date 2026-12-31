@@ -389,7 +389,7 @@ public static class CareerWork
     /// em curso (o café, o banho) termina; do começo em diante o afazer é largado. Quem dorme é do despertador; a necessidade crítica (a bexiga) vem antes.</summary>
     private static void LeaveForPost(WorldState world, TickContext ctx, Npc npc, CareerLevel level, int hod, long nowMs)
     {
-        if (Fainting.Holds(npc) || PossessionTreatment.Busy(npc)) return; // #320: caído, ou acudindo quem caiu; #208: num ritual
+        if (Fainting.Holds(npc) || PossessionTreatment.Busy(npc) || LivingWorld.Simulation.Fire.Fires.Holds(npc)) return; // #748: quem está no fogo não o larga; #320: caído, ou acudindo quem caiu; #208: num ritual
         if (npc.CurrentAction is ActionType.Sleep or ActionType.Work || npc.CurrentAction == ActionType.Travel && npc.TravelPurpose == ActionType.Work) return;
         if (npc.ExtraNeeds is not null && (ObjectUsage.HasCriticalNeed(world, npc, nowMs) || CriticalNeeds.InCare(world, npc, nowMs))) return; // #368: nem desmancha o cuidado já começado
         bool busy = npc.BodyTask is not null || npc.UseQueue is { Count: > 0 };
@@ -406,8 +406,9 @@ public static class CareerWork
     /// <summary>#285: o corpo está no posto agora: no local do empregador trabalhando (a mesma conta da produção), ou, conduzido, ao alcance da porta do empregador.</summary>
     private static bool OnPostNow(WorldState world, CareerCatalog catalog, Npc npc, CareerJob job) =>
         world.FindWorkplace(new WorkplaceId(job.Employer)) is { } employer
-        && (npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer)
-            || job.ArriveMs > 0 && LivingWorld.Simulation.Fire.FireStation.OnCall(world, npc) // #748: o bombeiro no foco está de serviço
+        && ((npc.CurrentAction == ActionType.Work && npc.CurrentLocation == employer.Location || npc.ControllerId is not null && IsAtEmployer(world, catalog, npc, employer))
+                && !(employer.Building is { } place && LivingWorld.Simulation.Cities.Works.UnsafeBuildings.Closed(world, place.Value)) // #754: no prédio interditado ninguém trabalha
+            || LivingWorld.Simulation.Fire.FireStation.OnCall(world, npc) // #748: o bombeiro no foco está de serviço, também quando o turno dele começa lá
             || job.ArriveMs > 0 && HomeRepair.OnCall(world, npc)); // #427: o ofício no chamado (a caminho, na casa, consertando) está trabalhando
 
     /// <summary>#285: a passada horária do cargo no local. O corpo nunca sai do mapa: a rotina (<see cref="CareerRoutine"/>) o leva a pé ao posto no horário do cargo. O turno começa quando o corpo é
@@ -424,6 +425,7 @@ public static class CareerWork
             return;
         }
 
+        if (LivingWorld.Simulation.Cities.Works.UnsafeBuildings.ShutOut(world, npc)) return; // #754: fechado, não há turno nem falta
         long day = DayOf(world, nowMs);
         int hod = HourOfDay(world, nowMs);
         bool due = IsWorkday(world, catalog, level, day) && job.ShiftDay != day;

@@ -7,7 +7,7 @@ namespace LivingWorld.Simulation.Fire;
 
 /// <summary>#745: os móveis e os objetos da casa queimam com ela, na proporção do estrago. A peça que a loja vende sai da mobília (ou do depósito) com o valor contado e fica na lista
 /// do que falta (<see cref="HomeEdit.Burnt"/>), que o plano de compras repõe; o objeto inventado guardado em casa também se perde. A peça que ninguém vende não tem como ser reposta:
-/// é da construção, e volta com o conserto.</summary>
+/// é da construção, e volta com o conserto. Se o plano de compras do mundo não diz como repor (<c>goals.burnt</c>), nada disto se perde.</summary>
 internal static class FireBelongings
 {
     /// <summary>Leva <paramref name="part"/> de cada <paramref name="of"/> do que ainda resta na casa.</summary>
@@ -21,7 +21,7 @@ internal static class FireBelongings
     /// <summary>O mesmo por qualquer causa (#754: o desabamento); <paramref name="key"/> é a do sorteio. Devolve quantas peças se foram e quanto valiam.</summary>
     internal static (int Count, long Value) Take(WorldState world, string key, Building building, List<Household> homes, long part, long of)
     {
-        if (homes.Count == 0) return default;
+        if (homes.Count == 0 || HomePlan.Of(world)?.Goals is { Burnt: null }) return default; // o save de antes: a família compra pelo plano, e ele não diz como repor
         var lost = Furniture(world, key, building, homes, part, of);
         foreach (var home in homes) lost.Count += Crafted(world, key, home, part, of);
         return lost;
