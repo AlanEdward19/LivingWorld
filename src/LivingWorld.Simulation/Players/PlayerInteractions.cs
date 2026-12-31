@@ -32,6 +32,10 @@ public sealed record InteractionOffer(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public double? Fy { get; init; }
 
+    /// <summary>#1451: a comida está num saco no chão que não vem na planta da casa: o cliente o desenha no lugar da oferta.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Sack { get; init; }
+
     /// <summary>#255: os usos que o catálogo dá ao objeto (a roda mostra um item por objeto e os usos num submenu); o verbo de cada um é <c>use:{id}</c>.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<OfferUse>? Uses { get; init; }
@@ -111,9 +115,10 @@ public static partial class PlayerInteractions
             var verbs = new List<string>();
             if (!LivingWorld.Simulation.Invention.Hands.Busy(world, npc) && stock.Count > 0 && home?.Pantry is null) verbs.Add("take");
             if (LivingWorld.Simulation.Invention.Hands.Busy(world, npc) || Laden(world, npc)) verbs.Add("deposit");
-            if (verbs.Count > 0) offers.Add(Offer("stock", household.Id.Value, home?.Pantry ?? "", verbs, household.Location, stock));
+            if (verbs.Count > 0 && StockOffer(world, npc, at, inside, household, verbs, stock) is { } pantry) offers.Add(pantry);
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
-            if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling)) offers.Add(Offer("bed", household.Id.Value, "", ["sleep"], bed));
+            if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling))
+                offers.Add(world.ObjectCatalog is not null && inside is not null ? Offer("bed", household.Id.Value, FloorBed, ["sleep"], at) : Offer("bed", household.Id.Value, "", ["sleep"], bed)); // #1451: sem cama posta, dorme-se no chão, onde o corpo está
             if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && world.FindBuilding(dwelling) is { Position: { } spot })
                 sale = Offer("house", dwelling.Value, "", ["sell"], spot);
         }
@@ -184,6 +189,19 @@ public static partial class PlayerInteractions
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
+    /// <summary>#1451: a cama que a casa não tem.</summary>
+    private const string FloorBed = "Chão";
+
+    /// <summary>#1451: a despensa de uma casa é um móvel que se vê: a oferta sai dele, com o nome e no lugar dele, e só a até um passo. Fora de casa (quem dorme ao
+    /// relento) ou sem catálogo de objetos, é o saco no lugar da família, que o cliente desenha pela própria oferta (<c>Sack</c>).</summary>
+    private static InteractionOffer? StockOffer(WorldState world, Npc npc, CellCoord at, BuildingId? inside, Household home, IReadOnlyList<string> verbs,
+        IReadOnlyList<InteractionResource> stock, string suffix = "")
+    {
+        if (inside is not null && home.Dwelling == inside && Objects.HomeStorage.Of(world, home) is { } place)
+            return place.Within(at, PlayerGround.FloorOf(npc)) ? Offer("stock", home.Id.Value, place.Name + suffix, verbs, place.Cell, stock) : null;
+        return Offer("stock", home.Id.Value, Objects.HomeStorage.Sack.Name + suffix, verbs, home.Location, stock) with { Sack = true };
+    }
+
     /// <summary>#260: o que o catálogo do cenário já cobre na casa onde o corpo está: o nome do móvel que gasta da despensa (a geladeira) e se há cama
     /// com lugar na planta. Tudo vem do catálogo; sem ele (ou fora do dado) é nulo e as ofertas genéricas ficam como eram.</summary>
     private static (string? Pantry, bool HasBed)? CatalogHome(WorldState world, BuildingId dwelling)
@@ -194,7 +212,7 @@ public static partial class PlayerInteractions
         foreach (var piece in Objects.HomeFurniture.Of(building, catalog))
         {
             if (piece.Spot is null || catalog.Find(piece.Id) is not { } descriptor) continue;
-            if (descriptor.Uses?.Any(u => u.Consumes is { Count: > 0 }) == true && pantry is null) pantry = descriptor.Name ?? descriptor.Id;
+            if (descriptor.Uses?.Any(u => u.Consumes is { Count: > 0 }) == true && pantry is null) pantry = Objects.ObjectLooks.NameOf(descriptor);
             if (descriptor.Uses?.Any(u => u.Action == (int)ActionType.Sleep) == true || descriptor.UsePoints.Any(p => p.Action == (int)ActionType.Sleep)) hasBed = true;
         }
         return pantry is null && !hasBed ? null : (pantry, hasBed);

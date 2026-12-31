@@ -45,7 +45,7 @@ public static partial class PlayerInteractions
             {
                 if (other.Id == npc.Household || other.City != npc.City || other.IsEmpty || !Near(at, inside, other.Location, other.Dwelling)) continue;
                 var stock = other.Stock.Where(kv => kv.Value > 0).OrderBy(kv => kv.Key.Id).Select(kv => new InteractionResource(kv.Key.Id, kv.Value, 0)).ToList();
-                if (stock.Count > 0) offers.Add(Offer("stock", other.Id.Value, "", ["steal"], other.Location, stock));
+                if (stock.Count > 0 && StockOffer(world, npc, at, inside, other, ["steal"], stock, " de outra família") is { } theirs) offers.Add(theirs);
             }
 
         foreach (var farm in world.Workplaces.OrderBy(w => w.Id.Value))
@@ -134,7 +134,7 @@ public static partial class PlayerInteractions
                 long ddx = spotCell.X - at.X, ddy = spotCell.Y - at.Y;
                 var offerUses = catalogUses.Select(u => new OfferUse(u.Id, u.Name, ObjectUsage.PlannedMinutes(world, npc, u), u.Effects.Where(e => e.PerHour > 0).OrderByDescending(e => e.PerHour).Select(e => e.Need).FirstOrDefault(),
                     u.Occupies && ObjectUsage.OccupiedBy(world, here.Value, i, npc) is not null)).ToList();
-                found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
+                found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), catalogUses.Select(u => "use:" + u.Id).ToList(), spotCell) with { Uses = offerUses },
                     ddx * ddx + ddy * ddy, i));
                 continue;
             }
@@ -147,7 +147,7 @@ public static partial class PlayerInteractions
             if (i < pieces.Count && pieces[i].Id == furnishing[i] && pieces[i].Spot is { } spot && building.Position is { } origin)
                 cell = new CellCoord(origin.X + spot.Cell.X, origin.Y + spot.Cell.Y);
             long dx = cell.X - at.X, dy = cell.Y - at.Y;
-            found.Add((Offer("object", here.Value * 1000 + i, descriptor.Name ?? descriptor.Id, verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
+            found.Add((Offer("object", here.Value * 1000 + i, Objects.ObjectLooks.NameOf(descriptor), verbs, cell), dx * dx + dy * dy, i)); // #252: o nome do cenário, senão o id
         }
         foreach (var entry in found.OrderBy(f => f.Distance).ThenBy(f => f.Index)) offers.Add(entry.Offer);
     }

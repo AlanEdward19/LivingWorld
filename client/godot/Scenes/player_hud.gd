@@ -42,6 +42,7 @@ signal walls_cycled() ## #260: V pede outro modo das paredes (cortadas, inteiras
 signal passage_wanted(means: Dictionary) ## #1167: concentrou-se num poder ou objeto que atravessa {id, name, jump, cross}: o app abre a régua dele
 signal acted(verb: String) ## #224: o motor aceitou o verbo (o app toca o gesto no corpo)
 signal target_changed(kind: String, id: int, cell: Vector2) ## #233: o alvo do E sob a mira (cell = INF: nenhum); o app realça
+signal offered(offers: Array) ## #1451: a oferta nova do motor (o app desenha o saco de comida que não vem na planta)
 signal arrival_facing(direction: Vector2) ## #225: na primeira posse, o rumo da porta para fora que o motor diz (`start.facing`, grade x,y): o app vira o olhar para a rua
 signal doorbell_rang() ## #272: o motor avisou que alguém toca a campainha (o app toca o som discreto)
 signal refused() ## #232: o motor recusou uma ação (o app toca só o som discreto de recusa)
@@ -1150,6 +1151,7 @@ var offers: Array = []: ## a última oferta do motor (E)
 	set(value):
 		offers = value
 		Registry.learn_names(value) # #209
+		offered.emit(value)
 var menu: VBoxContainer ## as interações que o motor ofereceu; nada além delas
 
 

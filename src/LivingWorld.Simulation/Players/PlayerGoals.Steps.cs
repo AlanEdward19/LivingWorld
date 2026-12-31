@@ -77,7 +77,7 @@ public static partial class PlayerGoals
         if (Offered(c, "stall", "buy", CanBuy) is { } stall) return Use(c, stall, "buy", "Comprar comida na banca", food);
 
         if (c.KnownHome is { } home && home.Stock.GetValueOrDefault(new ResourceType(food)) > 0)
-            return Go(c, "Despensa de casa", home.Location);
+            return Go(c, "Despensa de casa", LivingWorld.Simulation.Objects.HomeStorage.Of(world, home)?.Cell ?? home.Location);
         var seller = world.Workplaces.Where(p => p.City == npc.City && !p.Closed && p.Prices.GetValueOrDefault(new ResourceType(food)) is > 0 and var price
                 && price <= wallet && p.Stock.GetValueOrDefault(new ResourceType(food)) > 0 && LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, p)) // #349: a feira fechada e o supermercado fora do mapa não têm banca
             .OrderBy(p => Distance(c.Pose, p.Location)).ThenBy(p => p.Id.Value).FirstOrDefault();

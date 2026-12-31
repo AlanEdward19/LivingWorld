@@ -31,6 +31,7 @@ const PlayerMenu := preload("res://Scenes/player_menu.gd") ## #1189
 const KeyLessons := preload("res://Scenes/key_lessons.gd")
 const BuyMode := preload("res://Scenes/buy_mode.gd")
 const AimHighlight := preload("res://Scenes/aim_highlight.gd")
+const GroundSacks := preload("res://Scenes/ground_sacks.gd")
 const ReachRing := preload("res://Scenes/reach_ring.gd")
 const HomeFreightLayer := preload("res://Scenes/home_freight_layer.gd")
 const CharacterCreator := preload("res://Scenes/character_creator.gd")
@@ -834,6 +835,11 @@ static func build_scene(app) -> void:
 	started = Time.get_ticks_usec()
 	app.aim_highlight = AimHighlight.new() # #233: o anel do alvo do E
 	app.world_view.add_child(app.aim_highlight)
+	var sacks := GroundSacks.new() # #1451
+	app.world_view.add_child(sacks)
+	app.player_hud.offered.connect(func(offers: Array):
+		var own: Node3D = app.player_actor()
+		sacks.sync(offers, own.position.y if own != null else 0.0))
 	app.reach_ring = ReachRing.new() # #234: o alcance do golpe em volta do corpo quando mira alguém
 	app.world_view.add_child(app.reach_ring)
 	app.home_freight = HomeFreightLayer.new() # #265: o móvel nas mãos, o carro da casa e o entregador, só do que o motor diz
