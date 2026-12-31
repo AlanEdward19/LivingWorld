@@ -50,7 +50,8 @@ public sealed record TownHistoryRules
 /// conhecido conta.</summary>
 public sealed record TownMemoryRules
 {
-    public double DreadWeight { get; init; } = 1;
+    /// <remarks>Calibrado em 3 vilas por 10 anos (6 sementes): mudanças por pessoa ao ano 0,56 sem os contos, 0,75 com 0,3 e 0,96 com 1.</remarks>
+    public double DreadWeight { get; init; } = 0.3;
     public double DreadHalfLifeYears { get; init; } = 5;
     public double PrideWeight { get; init; } = 0.15;
     public double GrudgeWeight { get; init; } = 0.3;

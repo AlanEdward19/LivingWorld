@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Towns;
 using LivingWorld.Simulation.Scenarios;
 
@@ -86,6 +87,29 @@ public class TownTalesTests
 
         Befriend(s.World, s.Head, s.Neighbour);
         Assert.True(Pull(s, s.Home) < 1);
+    }
+
+    [Fact]
+    public void Many_famines_told_weigh_as_the_worst_one()
+    {
+        var (one, three) = (New(new()), New(new()));
+        Famine(one, one.Home, told: true);
+        for (int i = 0; i < 3; i++) Famine(three, three.Home, told: true);
+        Assert.Equal(Pull(one, one.Home), Pull(three, three.Home));
+    }
+
+    /// <summary>Quem nada sabe da outra cidade não a supõe melhor: a fome da sua pesa igual nas duas, e a casa não vai e volta.</summary>
+    [Fact]
+    public void An_unknown_city_is_not_taken_for_a_better_one()
+    {
+        var s = New(new(), friends: false);
+        Befriend(s.World, s.Head, s.Neighbour);
+        Famine(s, s.Home, told: true);
+        Assert.True(Pull(s, s.Home) < 1);
+        Assert.Equal(Pull(s, s.Home), Pull(s, s.Other));
+
+        Befriend(s.World, s.Head, s.Away); // soube que lá não houve fome
+        Assert.True(Pull(s, s.Home) < Pull(s, s.Other));
     }
 
     [Fact]

@@ -28,7 +28,9 @@ internal sealed class TownTales
     public double Pull(Household household, CityId home, CityId city)
     {
         double pull = 1;
-        if (SaidIn(city) is { } there && (there.Dread > 0 || there.Proud && city == home) && IsTold(household, city))
+        // de onde ninguém lhe contou nada, supõe o que sabe da sua: senão todo lugar desconhecido pareceria melhor, e a casa viveria de mudança
+        var known = city != home && !IsTold(household, city) ? home : city;
+        if (SaidIn(known) is { } there && (there.Dread > 0 || there.Proud && city == home) && (known != home || IsTold(household, home)))
         {
             pull /= 1 + _rules.DreadWeight * there.Dread;
             if (there.Proud && city == home) pull *= 1 + _rules.PrideWeight;
@@ -51,7 +53,7 @@ internal sealed class TownTales
                 if (tale.Milestone is SocietyMilestones.Famine or SocietyMilestones.Thirst || tale.Kind == nameof(WorldEventKind.OutbreakStarted))
                 {
                     double years = Math.Max(0, _world.CurrentDate.TotalHours - tale.ToldTick) / (double)_world.Calendar.HoursPerYear;
-                    dread += tale.ToldMagnitude * DeterministicMath.Exp(-0.6931471805599453 * years / _rules.DreadHalfLifeYears);
+                    dread = Math.Max(dread, tale.ToldMagnitude * DeterministicMath.Exp(-0.6931471805599453 * years / _rules.DreadHalfLifeYears)); // o pior que se conta, e não a soma
                     crisis = true;
                 }
                 else if (tale.Kind == nameof(WorldEventKind.SettlementFounded)) founded = true;
