@@ -833,4 +833,8 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#739: uma oficina ou um prédio público veio abaixo e ficou em ruína no lugar — payload: <c>causa (blast)|prédioId|x|y</c>. Nada se produz ali até o
+    /// conserto, que é de quem trabalha nele.</summary>
+    BuildingWrecked,
 }

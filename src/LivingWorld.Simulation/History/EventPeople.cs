@@ -64,7 +64,7 @@ public static class EventPeople
             or WorldEventKind.AuthoredWorkplaceFounded or WorldEventKind.OutbreakEnded or WorldEventKind.StreetWorkStarted
             or WorldEventKind.StreetWorkDone or WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone or WorldEventKind.WorkStalled
             or WorldEventKind.WorkResumed or WorldEventKind.WorkAbandoned or WorldEventKind.WorkWeatherLost or WorldEventKind.WorkMaterialShort
-            or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.GridFailure
+            or WorldEventKind.SkySign or WorldEventKind.AsteroidImpact or WorldEventKind.HouseDestroyed or WorldEventKind.BuildingWrecked or WorldEventKind.GridFailure
             or WorldEventKind.WorldEnded or WorldEventKind.DistantWorldEnded or WorldEventKind.StrangerFell or WorldEventKind.StrangerLost
             or WorldEventKind.GranarySale // fazenda (#167)
             or WorldEventKind.FireStarted or WorldEventKind.FireSpread or WorldEventKind.FireOut // foco (#210)

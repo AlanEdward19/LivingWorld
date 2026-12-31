@@ -80,7 +80,7 @@ public static class CausalPolicy
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
-        WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.HouseDestroyed, WorldEventKind.BuildingWrecked, // #688, #739: vem do impacto
         WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
         WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
