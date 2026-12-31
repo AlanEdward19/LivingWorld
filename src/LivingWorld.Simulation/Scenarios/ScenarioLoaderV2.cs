@@ -334,6 +334,8 @@ public static class ScenarioLoaderV2
             powerIds: definition.Extraordinary.Descriptors.Select(d => d.Id).ToList());
         if (!authoredResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(authoredResult.Error!);
+        var rentalsRaised = LivingWorld.Simulation.Phones.RentalSeeding.RaiseLived(world, System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject(), authoredResult.Value!); // #1367
+        if (!rentalsRaised.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(rentalsRaised.Error!);
         int authoredIndex = 0;
         var gifted = new List<(NpcId Id, IReadOnlyList<string> Powers)>(); // #825
         foreach (var family in authoredResult.Value!)
@@ -347,7 +349,10 @@ public static class ScenarioLoaderV2
             var drawnLot = DrawnPlanRules.HomeLot(world, home, family, $"AuthoredHouseholds[{authoredIndex++}]"); // #46
             if (!drawnLot.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(drawnLot.Error!);
             long firstId = world.NextNpcId;
-            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value);
+            var rented = LivingWorld.Simulation.Phones.RentalSeeding.HomeOf(world, rentalsRaised.Value!, family, home); // #1367
+            if (!rented.IsSuccess) return Result<(WorldState, WorldClock)>.Fail($"AuthoredHouseholds[{authoredIndex - 1}].Rental: {rented.Error}");
+            PopulationSeeder.SeedAuthored(world, family, population.Culture, home.Location, home, drawnLot.Value, rented.Value);
+            if (rented.Value is { } flat) LivingWorld.Simulation.Phones.RentalSeeding.Let(world, flat, new NpcId(firstId));
             for (int i = 0; i < family.Members.Count; i++) // os ids seguem a ordem da lista
                 if (family.Members[i].Powers is { Count: > 0 } powers) gifted.Add((new NpcId(firstId + i), powers));
             // #258: quem o cenário põe já empregado (o comerciante do mercado) começa na folha do local; os outros procuram emprego

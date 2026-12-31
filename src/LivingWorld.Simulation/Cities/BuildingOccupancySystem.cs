@@ -241,6 +241,9 @@ public sealed class BuildingOccupancySystem : IRunsBetweenHours
         // #516: com a cama de cada um, quem não tem a sua dorme no piso, não na cama de outro
         if (world.ObjectCatalog is { } catalog && catalog.FamilyBedsFor(building) is not null && household.Dwelling == building.Id)
             return FloorRank(world, npc, building, catalog, HomeFurniture.BedSpots(building, catalog).Count + (FamilyBeds.FloorTurnOf(world, npc, household, building) ?? 0));
+        // #1367: sem a regra das camas, quem divide o prédio com outra família e não achou cama deita no piso livre, não na cama do vizinho
+        if (npc.ExtraNeeds is not null && npc.CurrentAction == ActionType.Sleep && world.ObjectCatalog is { } shared && household.Dwelling == building.Id && world.HouseholdsIn(building.Id).Count > 1)
+            return FloorRank(world, npc, building, shared, HomeFurniture.BedSpots(building, shared).Count);
         int rank = 0;
         var members = household.Members;
         for (int i = 0; i < members.Count; i++)

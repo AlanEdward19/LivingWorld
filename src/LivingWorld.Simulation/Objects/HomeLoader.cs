@@ -129,6 +129,7 @@ public static class HomeLoader
             var e = build.Essentials![i];
             if (!Named(e.Id, e.Name) || build.Essentials.Count(x => x.Id == e.Id) > 1 || e.PerResidents is < 0 or > 20 || e.Objects is not { Count: > 0 }) return $"Home.build.essentials[{i}]: {{id único, name (1 a 24), objects, perResidents de 0 a 20}}";
             if (e.Objects.FirstOrDefault(id => objects.All(o => o.Id != id)) is { } missing) return $"Home.build.essentials[{i}].objects: '{missing}' não existe em Objects";
+            if (e.Elsewhere?.FirstOrDefault(k => !Kind(k)) is { } nowhere) return $"Home.build.essentials[{i}].elsewhere: '{nowhere}' não existe em Rooms.kinds";
         }
 
         return null;

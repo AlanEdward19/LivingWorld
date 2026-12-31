@@ -35,6 +35,7 @@ internal static class BuildingSizes
     /// <paramref name="occupants"/>, meios da família em <paramref name="poor"/>/<paramref name="rich"/>.</summary>
     public static BuildingShape? For(WorldState world, BuildingId id, int buildingTypeId, int occupants = -1, bool poor = false, bool rich = false)
     {
+        if (buildingTypeId != Population.PopulationSeeder.InitialHouseBuildingTypeId && world.ObjectCatalog?.Rooms?.ShapeFor(buildingTypeId) is { } drawn) return drawn; // #1367: o tamanho que o dado dá ao tipo (o hospital de três andares)
         if (world.CityRules.EffectiveLayout().Sizes is not { } rules) return null;
         var use = UseOf(world, buildingTypeId);
         if (occupants < 0) occupants = use == BuildingUse.Dwelling ? 0 : WorkersOf(world, buildingTypeId);
