@@ -78,8 +78,9 @@ public static class Alterations
         var evt = new WorldEvent(ctx.CurrentTick, kind, payload, 0, null, source);
         var people = EventPeople.Of(evt, world);
         NpcId? outsider = null, other = null;
+        var author = AuthorOf(kind, parts);
         foreach (var id in people)
-            if (outsider is null && Outsider(world, state, id)) outsider = id;
+            if (outsider is null && (Mutual(kind) || id == author) && Outsider(world, state, id)) outsider = id;
             else other ??= id;
         if (outsider is not { } who) return;
         if (kind == WorldEventKind.Birth)
@@ -100,9 +101,16 @@ public static class Alterations
         or WorldEventKind.CrossingWentWrong or WorldEventKind.Death or WorldEventKind.Homicide or WorldEventKind.Starvation or WorldEventKind.Dehydration or WorldEventKind.Exhaustion
         or WorldEventKind.Disease or WorldEventKind.Accident or WorldEventKind.OldAge or WorldEventKind.MaternalDeath or WorldEventKind.Executed or WorldEventKind.PresumedDead or WorldEventKind.DeathNewsHeard;
 
+    /// <summary>Quem fez: o primeiro que o fato cita; no idoso acolhido, quem o acolheu. Ser atacado ou visto não é mexer na história.</summary>
+    private static NpcId? AuthorOf(WorldEventKind kind, string[] parts) =>
+        EventPeople.FieldsOf(kind) is { Length: > 0 } fields ? Id(parts, kind == WorldEventKind.ElderTakenIn ? fields[1] : fields[0]) : null;
+
+    /// <summary>O que dois fazem juntos: vale para quem for de fora, em qualquer dos lados.</summary>
+    private static bool Mutual(WorldEventKind kind) => kind is WorldEventKind.Birth or WorldEventKind.Marriage or WorldEventKind.CourtshipStarted or WorldEventKind.CourtshipSucceeded;
+
     /// <summary>O que acontece a alguém sem que ele faça nada: quem sofreu não mexeu na história. Agressão, furto e sequestro já citam só quem fez (<see cref="EventPeople"/>).</summary>
     private static bool Suffered(WorldEventKind kind) => kind is WorldEventKind.KidnappingEnded or WorldEventKind.TheftDiscovered or WorldEventKind.Verdict or WorldEventKind.Arrested or WorldEventKind.Banished or WorldEventKind.Pardoned
-        or WorldEventKind.Evicted or WorldEventKind.HouseAbandoned or WorldEventKind.BuildingBurned or WorldEventKind.StillBirth or WorldEventKind.ChildStranded or WorldEventKind.EngagementStrained
+        or WorldEventKind.StillBirth or WorldEventKind.ChildStranded or WorldEventKind.EngagementStrained
         or WorldEventKind.PlayerDisappeared or WorldEventKind.Returned or WorldEventKind.IncursionStage or WorldEventKind.IncursionEnded or WorldEventKind.RefugeesArrived or WorldEventKind.GaleInjury
         or WorldEventKind.OutbreakStarted or WorldEventKind.DiseaseIntroduced or WorldEventKind.PowerWeakened or WorldEventKind.PossessionExpelled or WorldEventKind.PossessionConcluded or WorldEventKind.AspirationEnded;
 

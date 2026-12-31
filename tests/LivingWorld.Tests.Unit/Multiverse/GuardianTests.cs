@@ -158,12 +158,20 @@ public class GuardianTests
             (WorldEventKind.Kidnapped, $"{other}|{me}|resgate|1|50|0|-1"),
             (WorldEventKind.KidnappingEnded, $"{me}|{other}|solto|3|0|-1"),
             (WorldEventKind.Banished, $"{me}|1|furto|expulso"),
+            (WorldEventKind.CombatEncounterStarted, $"7|{other}|{me}"),
+            (WorldEventKind.RunnerSeen, $"-1|{me}|1|1|20|correu"),
         })
         {
             Ctx(world).LogEvent(kind, payload, "test");
             Assert.True(before == Alterations.SignalOf(world), $"{kind}: a vítima não mexeu em nada");
         }
         Assert.Equal([GuardianStep.Warn], Until(world, GuardianStep.Follow, 10));
+        foreach (var (kind, payload) in new[] { (WorldEventKind.CombatEncounterStarted, $"8|{me}|{other}"), (WorldEventKind.Marriage, $"{other}|{me}") })
+        {
+            double was = Alterations.SignalOf(world);
+            Ctx(world).LogEvent(kind, payload, "test");
+            Assert.True(Alterations.SignalOf(world) > was, $"{kind}: quem fez mexeu");
+        }
         Ctx(world).LogEvent(WorldEventKind.Kidnapped, $"{me}|{other}|resgate|1|50|0|-1", "test");
         Assert.Contains(GuardianStep.Follow, Until(world, GuardianStep.Follow, 5)); // quem faz, sim
     }
