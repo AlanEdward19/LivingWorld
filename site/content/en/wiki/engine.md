@@ -22,7 +22,7 @@ It may not create, kill or move anyone, change a price or state a fact the engin
 
 ## Talking through Claude
 
-People can answer you through your own Claude account. Open **Conta Claude** (Claude account) on the title screen, paste an API key you created and choose a model and a daily spending limit. Usage is billed to you, and the key is never written to a save or a log. The account only answers whoever opened the game on that computer; anyone else talks by the rules. The town chronicles can use it too, if you turn that on. The [server guide](repo:docs/server.md) has the details, in Portuguese.
+People can answer you through your own Claude account. Open **Claude account** on the title screen or in **Options > General**, paste an API key you created and choose a model and a daily spending limit. Usage is billed to you, and the key is never written to a save or a log. On Windows the key is kept in the system's credential store. On macOS and Linux it lasts until you close the game. The account only answers whoever opened the game on that computer; anyone else talks by the rules. The town chronicles can use it too, if you turn that on. The [server guide](repo:docs/server.md) has the details, in Portuguese.
 
 ## More
 
