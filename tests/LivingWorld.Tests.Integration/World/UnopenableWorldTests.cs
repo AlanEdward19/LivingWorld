@@ -257,6 +257,28 @@ public sealed class UnopenableWorldTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(Saved(first.WorldId) + ".sem-ficha"));
     }
 
+    [Fact]
+    public async Task Creating_a_world_whose_seed_has_a_database_without_a_card_sets_it_aside()
+    {
+        var old = Assert.Single(await Play(71, 72), w => w.Seed == 71);
+        byte[] before = File.ReadAllBytes(Saved(old.WorldId));
+        File.Delete(Card(old.WorldId));
+
+        var made = Assert.Single(await Play(71), w => w.IsCurrent); // liga sem saber do antigo e cria outro com a mesma semente
+        Assert.Equal((71ul, old.WorldId), (made.Seed, made.WorldId));
+        Assert.Equal(before, File.ReadAllBytes(Saved(old.WorldId) + ".sem-ficha"));
+    }
+
+    [Fact]
+    public async Task A_card_with_an_old_line_name_is_listed_with_the_new_one()
+    {
+        var world = Assert.Single(await Play(71), w => w.IsCurrent);
+        File.WriteAllText(Card(world.WorldId), File.ReadAllText(Card(world.WorldId)).Replace("Mundo 71", "Isgard \\u00B7 linha 1", StringComparison.Ordinal));
+
+        await using var factory = Start();
+        Assert.Equal("Isgard, 1ª mudança", Assert.Single(await Worlds(factory.CreateClient()), w => w.WorldId == world.WorldId).Name);
+    }
+
     private static string HashIn(string file)
     {
         using var connection = new SqliteConnection($"Data Source={file};Pooling=False");

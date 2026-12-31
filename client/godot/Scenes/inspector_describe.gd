@@ -224,7 +224,7 @@ static func event(registry, id: int, date_of: Callable) -> Dictionary:
 	var event: Dictionary = registry.events.get(id, {})
 	if event.is_empty():
 		return {"text": "Evento", "links": []}
-	var lines: Array[String] = [registry.event_title(event), "%s · tipo %d" % [date_of.call(int(event.tick)), int(event.kind)]]
+	var lines: Array[String] = [registry.event_title(event), date_of.call(int(event.tick))]
 	var involved: Dictionary = event.get("involved", {})
 	if bool(event.record_only):
 		lines.append("Só registro: sem cena nem descrição (autor, vítima, caso e desfecho abaixo).")
@@ -236,8 +236,6 @@ static func event(registry, id: int, date_of: Callable) -> Dictionary:
 		lines.append("Motivo: %s" % Registry.motive_text(String(involved.motive)))
 	if involved.has("amount"):
 		lines.append("Valor: %d" % int(involved.amount))
-	if not bool(event.has_cell):
-		lines.append("Sem lugar no mapa.")
 	return {"text": "\n".join(lines), "links": registry.event_links(event)}
 
 

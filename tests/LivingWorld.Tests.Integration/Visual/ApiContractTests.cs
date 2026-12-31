@@ -27,6 +27,8 @@ public class ApiContractTests
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
             [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
+        public static readonly LivingWorld.Api.Visual.Events.EventTold Told = new("Ana e Beto se casaram em Alfa", "familia", 80, "Marriage", "{n} casais se casaram")
+        { Small = true, Count = 3, People = new([1L, 2L]), Source = "Você viu" }; // #1465
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
         { WellId = 13 };
@@ -204,7 +206,7 @@ public class ApiContractTests
             Processes = [new LivingWorld.Api.Visual.Scope.ProcessVisual(1, "rest", 1, 0.5, "sleep-bed", 1, 3, cell, [cell], "brilho")
                 { ResourceId = 1, ResourceName = "trigo" }],
             Events = [new LivingWorld.Api.Visual.Scope.NotableVisualEvent(4, LivingWorld.Domain.History.WorldEventKind.Marriage, "Casamento", cell)
-                { Involved = ObservableSample.Involved, EventId = 12 }],
+                { Involved = ObservableSample.Involved, EventId = 12, Told = ObservableSample.Told }],
             BuildingStates = [ObservableSample.BuildingState],
             Crops = [ObservableSample.Crop],
             Animals = [ObservableSample.Animal],
@@ -521,7 +523,7 @@ public class ApiContractTests
             [1L],
             [new LivingWorld.Api.Visual.Scope.IndicatorUpdate("population", 10)],
             [new LivingWorld.Api.Visual.Scope.NotableVisualEvent(4, LivingWorld.Domain.History.WorldEventKind.Marriage, "Casamento", cell)
-                { Involved = ObservableSample.Involved, EventId = 12 }])
+                { Involved = ObservableSample.Involved, EventId = 12, Told = ObservableSample.Told }])
         {
             BuildingStateUpserts = [ObservableSample.BuildingState],
             BuildingStateRemoved = [7L],
@@ -684,6 +686,13 @@ public class ApiContractTests
                 {
                     obj["fellMs?"] = "number";
                     var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
+                    obj.Clear();
+                    foreach (var (key, value) in ordered) obj[key] = value;
+                }
+                // #1465: na frase do acontecimento, quantos, quem e como se soube só vêm quando existem (a amostra tem os três)
+                if (obj.ContainsKey("many") && obj.ContainsKey("topic"))
+                {
+                    var ordered = obj.Select(p => (Key: p.Key is "count" or "people" or "source" ? p.Key + "?" : p.Key, p.Value)).OrderBy(p => p.Key, StringComparer.Ordinal).ToList();
                     obj.Clear();
                     foreach (var (key, value) in ordered) obj[key] = value;
                 }

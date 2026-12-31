@@ -379,6 +379,7 @@ public sealed partial class SavedWorldLibrary : IDisposable
         {
             if (Contains(world.Seed)) return false;
             RefuseIfMoving();
+            if (!SetOrphanAside(world.Seed)) throw new WorldBusyException(BusyFileText); // #1437: um .db sem ficha não recebe o mundo novo por cima
             _keepMark = false;
             Save(host.Current);
             var id = WorldIdentity.WorldIdFor(world.Seed);

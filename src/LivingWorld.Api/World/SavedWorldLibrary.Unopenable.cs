@@ -78,7 +78,7 @@ public sealed partial class SavedWorldLibrary
         {
             try
             {
-                if (JsonSerializer.Deserialize<SavedWorldInfo>(File.ReadAllText(file)) is { } info && info.WorldId == id) return info with { Name = info.Name ?? "" };
+                if (JsonSerializer.Deserialize<SavedWorldInfo>(File.ReadAllText(file)) is { } info && info.WorldId == id) return info with { Name = Multiverse.LineNames.Modern(info.Name ?? "") };
                 Tell(id, new InvalidDataException("o cartão do mundo não é deste arquivo"));
                 return null;
             }
@@ -108,7 +108,7 @@ public sealed partial class SavedWorldLibrary
         if (WorldIdentity.WorldIdFor(world.Seed) != id) throw new InvalidDataException("o banco do mundo não é deste arquivo");
         _info.Remove(id); // o de mentira não empresta nome nem origem
         var when = new DateTimeOffset(File.GetLastWriteTimeUtc(DatabasePath(id)));
-        var card = CardOf(world) with { LastSavedAtUtc = when, LastPlayedAtUtc = when };
+        var card = CardOf(world) with { Name = Multiverse.LineNames.Modern(world.Name), LastSavedAtUtc = when, LastPlayedAtUtc = when };
         _info[id] = card;
         _lostCards.Remove(id);
         Guarded(id, () => Store(card));
