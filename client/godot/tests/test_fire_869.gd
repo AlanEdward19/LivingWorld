@@ -155,6 +155,40 @@ func test_a_neighbour_on_fire_puts_nothing_inside_the_open_house() -> void:
 	app.stage.leave()
 
 
+## #1338: a vizinha em chamas que esmaece na frente da casa aberta leva junto as chamas, a fumaça, os vidros acesos e a fuligem; e tudo volta com ela.
+func test_the_fire_of_a_house_fades_with_the_house_and_comes_back_with_it() -> void:
+	var app = await Fire210.city_app(tree, [Fire210.fire(1, 900), Fire210.fire(2, 800, {"buildingId": null, "kind": "crop", "location": {"x": 20, "y": 20}})])
+	var fires: FireRenderer = app.world_view.fires
+	var buildings = app.world_view.buildings
+	var box: AABB = buildings.nodes[Fire210.HOUSE].get_meta("box")
+	buildings.nodes[Fire210.HOUSE].set_meta("panes", [[Vector3(box.get_center().x, box.position.y + 1.2, box.end.z), Vector3.BACK, 1.0, 0]])
+	fires.rebuild()
+	var of_house := func(key: String) -> Array:
+		return range(fires.opacity.get(key, []).size()).filter(func(i): return int(fires.drawn[key][i][2]) == Fire210.HOUSE).map(func(i): return fires.opacity[key][i])
+	for key: String in FireRenderer.LOTS:
+		check(not of_house.call(key).is_empty(), "há %s na casa" % key)
+		check(of_house.call(key).all(func(seen): return seen == 1.0), "%s: casa opaca, fogo opaco" % key)
+	var nodes: int = fires.get_child_count()
+	buildings.set_faded({Fire210.HOUSE: true})
+	for key: String in FireRenderer.LOTS:
+		check(of_house.call(key).all(func(seen): return seen <= 1.0 - buildings.FADE + 0.001), "%s esmaece com a parede: %s" % [key, of_house.call(key)])
+	for key in ["flames", "smoke", "soot"]:
+		for i in fires.opacity[key].size():
+			if int(fires.drawn[key][i][2]) < 0:
+				eq(fires.opacity[key][i], 1.0, "o fogo da lavoura não muda")
+	app.stream.delta_applied.emit(O.delta({"fireUpserts": [Fire210.fire(1, 1000)]}))
+	check(of_house.call("flames").all(func(seen): return seen < 0.5), "o fogo que cresce já nasce esmaecido")
+	eq(fires.get_child_count(), nodes, "nenhum nó novo")
+	var front := Vector3(box.get_center().x, box.position.y + 1.0, box.end.z)
+	buildings.set_cover_segment(front + Vector3(0, 0, 6), front - Vector3(0, 0, 0.5))
+	var cut: Array = of_house.call("flames") + of_house.call("soot")
+	check(cut.any(func(seen): return seen == 0.0) and cut.any(func(seen): return seen == 1.0), "recortada peça a peça: some só o fogo da parede que sumiu")
+	buildings.clear_cover_segment()
+	buildings.set_faded({})
+	for key: String in FireRenderer.LOTS:
+		check(of_house.call(key).all(func(seen): return seen == 1.0), "%s volta com a casa" % key)
+
+
 func test_windows_glow_on_the_floor_that_burns_and_go_dark_with_the_fire() -> void:
 	var renderer := FireRenderer.new()
 	tree.root.add_child(renderer)

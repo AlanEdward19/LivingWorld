@@ -26,6 +26,9 @@ var smoke: MultiMeshInstance3D
 var soot: MultiMeshInstance3D
 var panes: MultiMeshInstance3D ## #869: o clarão do cômodo em chamas nas janelas e no chão da rua em frente
 var building_nodes: Callable = Callable() ## id do prédio -> o nó dele (para achar as janelas)
+const LOTS: Array[String] = ["flames", "smoke", "panes", "soot"]
+var veil_at: Callable = Callable() ## #1338: (prédio, ponto, é vidro aceso?) -> quanto do prédio se vê ali (1 = opaco)
+var opacity := {} ## a opacidade posta em cada peça de cada lote, na ordem de `drawn`
 var covered := -1 ## #869: a casa aberta em foco: o fogo dela é o de dentro (`house_fire.gd`)
 var _dark := 0.0
 var drawn := {} ## o que foi para cada lote ([[Transform3D, Color]]): o teste mede a geometria daqui
@@ -49,6 +52,31 @@ func relift() -> void:
 	_soot_key = 0
 	if store != null:
 		rebuild()
+
+
+## #1338: este prédio ficou translúcido, foi recortado ou voltou: o que o fogo pôs nele acompanha (só a opacidade, sem redesenhar).
+func veil(id: int) -> void:
+	if _burnt.has(id):
+		for key: String in LOTS:
+			_veil(key, id)
+
+
+## A opacidade de cada peça do lote (de um prédio só, ou de todos): a do pedaço do prédio em que ela está.
+func _veil(key: String, only := -1) -> void:
+	var lot: MultiMeshInstance3D = get(key)
+	var marks: Array = drawn.get(key, [])
+	if lot == null or marks.is_empty():
+		opacity.erase(key)
+		return
+	var shown: PackedFloat32Array = opacity.get(key, PackedFloat32Array())
+	shown.resize(lot.multimesh.instance_count)
+	for i in shown.size():
+		var id := int(marks[i][2])
+		if only >= 0 and id != only:
+			continue
+		shown[i] = veil_at.call(id, (marks[i][0] as Transform3D).origin, key == "panes") if id >= 0 and veil_at.is_valid() else 1.0
+		lot.multimesh.set_instance_color(i, Color(1, 1, 1, shown[i]))
+	opacity[key] = shown
 
 
 ## #869: a casa aberta mostra o fogo por dentro; aqui ele some (volta igual ao sair).
@@ -84,6 +112,7 @@ func _rebuild_fires() -> void:
 				node.multimesh.instance_count = 0
 		drawn.erase("flames")
 		drawn.erase("smoke")
+		drawn.erase("panes")
 		for light in lights:
 			light.queue_free()
 		lights.clear()
@@ -107,15 +136,18 @@ func _rebuild_fires() -> void:
 		_burn(fire, thin, tongues, puffs)
 	drawn.flames = tongues
 	drawn.smoke = puffs
+	drawn.panes = _glows(fires)
 	Shaders.fill(flames, tongues, MAX_FLAMES)
 	Shaders.fill(smoke, puffs, MAX_SMOKE)
-	Shaders.fill(panes, _glows(fires), MAX_PANES)
+	Shaders.fill(panes, drawn.panes, MAX_PANES)
+	for key in ["flames", "smoke", "panes"]:
+		_veil(key)
 	_light(fires)
 	apply_wind(store.weather_at(fires[0].rect.position) if store.has_method("weather_at") else {})
 
 
 func _lot(node_name: String, code: String, priority: int) -> MultiMeshInstance3D:
-	var lot := Shaders.multi(node_name, code, priority)
+	var lot := Shaders.multi(node_name, code, priority, null, true)
 	lot.extra_cull_margin = 10.0 # o shader levanta a fumaça e dobra a chama para fora da caixa do lote
 	add_child(lot)
 	return lot
@@ -149,12 +181,12 @@ func _glows(fires: Array) -> Array:
 			var at: Vector3 = pane[0]
 			var seed_x := _roll(fire, number, 32)
 			var seed_y := _roll(fire, number, 33)
-			out.append([Transform3D(Basis(along * size * 0.96, Vector3.UP * size * 0.96, face), at + face * 0.035 - Vector3.UP * size * 0.48), Color(seed_x, seed_y, 0.0, force)])
+			out.append([Transform3D(Basis(along * size * 0.96, Vector3.UP * size * 0.96, face), at + face * 0.035 - Vector3.UP * size * 0.48), Color(seed_x, seed_y, 0.0, force), int(fire.building_id)])
 			if int(pane[3]) == 0: # só a do térreo clareia o chão em frente
 				var reach := 1.6 + 2.2 * force
 				var foot := Grid.on_ground(at + face * 0.03, 0.07)
 				var ahead := Grid.on_ground(at + face * reach, 0.07) - foot # deitada na rua em frente, na encosta também
-				out.append([Transform3D(Basis(along * size * 2.4, ahead, Vector3.UP), foot), Color(seed_x, seed_y, 1.0, force)])
+				out.append([Transform3D(Basis(along * size * 2.4, ahead, Vector3.UP), foot), Color(seed_x, seed_y, 1.0, force), int(fire.building_id)])
 	return out
 
 
@@ -195,7 +227,7 @@ func _burn(fire: Dictionary, thin: float, tongues: Array, puffs: Array) -> void:
 				var edge: Array = shape.edges[int(u * shape.edges.size()) % shape.edges.size()]
 				at = edge[0] + edge[1] * 0.3 + Vector3(0, float(shape.height) * (0.25 + 0.55 * v), 0)
 		var tall := base * (0.55 + heat * 1.35) * (0.7 + 0.6 * _roll(fire, i, 4))
-		tongues.append([Transform3D(Basis.from_scale(Vector3(tall * 0.95, tall, 1.0)), at), Color(_roll(fire, i, 5), _roll(fire, i, 6), 0, 0)])
+		tongues.append([Transform3D(Basis.from_scale(Vector3(tall * 0.95, tall, 1.0)), at), Color(_roll(fire, i, 5), _roll(fire, i, 6), 0, 0), int(fire.building_id)])
 	var top := float(shape.get("height", 0.4 * base)) + float(shape.get("rise", 0.0)) * 0.6
 	for i in int(ceilf(_share(fire, SMOKE_FULL) * thin)):
 		if puffs.size() >= MAX_SMOKE:
@@ -203,7 +235,7 @@ func _burn(fire: Dictionary, thin: float, tongues: Array, puffs: Array) -> void:
 		var spot := Vector3(rect.position.x + (0.2 + 0.6 * _roll(fire, i, 7)) * rect.size.x, 0.0, rect.position.y + (0.2 + 0.6 * _roll(fire, i, 8)) * rect.size.y)
 		spot.y = top + (Grid.lift_at(spot.x, spot.z) if shape.is_empty() else float(shape.level))
 		puffs.append([Transform3D(Basis.IDENTITY, spot),
-			Color(_roll(fire, i, 9), _roll(fire, i, 10), 3.0 + 5.0 * heat, (0.9 + 1.3 * heat) * maxf(1.0, base * 0.8))])
+			Color(_roll(fire, i, 9), _roll(fire, i, 10), 3.0 + 5.0 * heat, (0.9 + 1.3 * heat) * maxf(1.0, base * 0.8)), int(fire.building_id)])
 
 
 func _light(fires: Array) -> void:
@@ -276,6 +308,7 @@ func _rebuild_soot() -> void:
 		soot = _lot("Soot", Shaders.SOOT_CODE, 0)
 	drawn.soot = marks
 	Shaders.fill(soot, marks, MAX_SOOT)
+	_veil("soot")
 
 
 static func _char(id: int, shape: Dictionary, damage: float, marks: Array) -> void:
@@ -288,14 +321,14 @@ static func _char(id: int, shape: Dictionary, damage: float, marks: Array) -> vo
 		var out: Vector3 = edge[1]
 		var size := 0.9 + 0.9 * _roll(who, i, 12) * (0.5 + damage)
 		var basis := Basis(Vector3(out.z, 0, -out.x) * size, Vector3.UP * size, out)
-		marks.append([Transform3D(basis, edge[0] + out * 0.045 + Vector3(0, float(shape.height) * (0.45 + 0.4 * _roll(who, i, 13)) - size * 0.5, 0)), _seed(who, i)])
+		marks.append([Transform3D(basis, edge[0] + out * 0.045 + Vector3(0, float(shape.height) * (0.45 + 0.4 * _roll(who, i, 13)) - size * 0.5, 0)), _seed(who, i), id])
 	for j in int(ceilf(damage * 16.0)):
 		var on := _roof_point(shape, 0.08 + 0.84 * _roll(who, j, 14), 0.08 + 0.84 * _roll(who, j, 15))
 		var size := 1.0 + 1.5 * _roll(who, j, 16) * (0.4 + damage)
 		var normal: Vector3 = on.normal
 		var right := Vector3.UP.cross(normal).normalized() if absf(normal.y) < 0.99 else Vector3.RIGHT
 		var up := normal.cross(right)
-		marks.append([Transform3D(Basis(right * size, up * size, normal), on.at + normal * 0.04 - up * size * 0.5), _seed(who, 100 + j)])
+		marks.append([Transform3D(Basis(right * size, up * size, normal), on.at + normal * 0.04 - up * size * 0.5), _seed(who, 100 + j), id])
 
 
 ## A terra queimada debaixo da lavoura e da mata em chamas, em volta das mesmas manchas; cresce com o que já queimou.
@@ -307,7 +340,7 @@ static func _ash(fire: Dictionary, marks: Array) -> void:
 		var at := Vector3(rect.position.x + clampf(_roll(fire, hot, 21) + (_roll(fire, i, 24) - 0.5) * 0.4, 0.05, 0.95) * rect.size.x, 0.05,
 			rect.position.y + clampf(_roll(fire, hot, 22) + (_roll(fire, i, 25) - 0.5) * 0.4, 0.05, 0.95) * rect.size.y)
 		var flat := Basis(Vector3.RIGHT * size, Vector3.FORWARD * size, Vector3.UP)
-		marks.append([Transform3D(Grid.laid(flat, at), Grid.on_ground(at, at.y) + Grid.laid(Basis.from_scale(Vector3.ONE * size), at).z * 0.5), _seed(fire, i)])
+		marks.append([Transform3D(Grid.laid(flat, at), Grid.on_ground(at, at.y) + Grid.laid(Basis.from_scale(Vector3.ONE * size), at).z * 0.5), _seed(fire, i), -1])
 
 
 static func _seed(who: Dictionary, i: int) -> Color:

@@ -34,7 +34,7 @@ void fragment() {
 	vec3 color = mix(vec3(0.86, 0.17, 0.03), vec3(1.0, 0.48, 0.07), smoothstep(0.05, 0.4, core));
 	color = mix(color, vec3(1.0, 0.86, 0.38), smoothstep(0.45, 0.85, core));
 	ALBEDO = color * (1.05 + core * 0.5);
-	ALPHA = smoothstep(0.02, 0.2, body) * smoothstep(0.0, 0.16, up - across * across * 0.12) * smoothstep(1.0, 0.86, across) * 0.92;
+	ALPHA = smoothstep(0.02, 0.2, body) * smoothstep(0.0, 0.16, up - across * across * 0.12) * smoothstep(1.0, 0.86, across) * 0.92 * COLOR.a;
 }
 """
 
@@ -67,7 +67,7 @@ void fragment() {
 	float n = noise(UV * 3.2 + seed * 19.0) * 0.6 + noise(UV * 7.0 + seed * 7.0) * 0.4;
 	float puff = smoothstep(0.5, 0.12, length(p) + (n - 0.5) * 0.28);
 	ALBEDO = mix(vec3(0.13, 0.12, 0.115), vec3(0.42, 0.41, 0.40), age * 0.8 + n * 0.2);
-	ALPHA = puff * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.45, 1.0, age)) * 0.62;
+	ALPHA = puff * smoothstep(0.0, 0.12, age) * (1.0 - smoothstep(0.45, 1.0, age)) * 0.62 * COLOR.a;
 }
 """
 
@@ -87,7 +87,7 @@ void fragment() {
 	float mark = smoothstep(1.0, 0.35, length(p) + (n - 0.5) * 0.9);
 	if (mark < 0.03) discard;
 	ALBEDO = vec3(0.045, 0.04, 0.038);
-	ALPHA = mark * (0.55 + 0.35 * seed.y);
+	ALPHA = mark * (0.55 + 0.35 * seed.y) * COLOR.a;
 }
 """
 
@@ -118,7 +118,7 @@ void fragment() {
 		level = smoothstep(1.0, 0.2, side) * smoothstep(1.0, 0.0, away) * smoothstep(0.0, 0.06, away) * 0.55 * dark;
 	}
 	ALBEDO = color;
-	ALPHA = clamp(level * beat * who.w, 0.0, 1.0);
+	ALPHA = clamp(level * beat * who.w, 0.0, 1.0) * COLOR.a;
 }
 """
 
@@ -193,11 +193,12 @@ static func quad() -> ArrayMesh:
 	return mesh
 
 
-## Um lote (uma chamada de desenho) com o shader `code`.
-static func multi(node_name: String, code: String, priority: int, mesh: Mesh = null) -> MultiMeshInstance3D:
+## Um lote (uma chamada de desenho) com o shader `code`. `veiled`: cada peça tem a sua opacidade (a cor da instância), que quem enche o lote põe.
+static func multi(node_name: String, code: String, priority: int, mesh: Mesh = null, veiled := false) -> MultiMeshInstance3D:
 	var lot := MultiMesh.new()
 	lot.transform_format = MultiMesh.TRANSFORM_3D
 	lot.use_custom_data = true
+	lot.use_colors = veiled
 	lot.mesh = quad() if mesh == null else mesh
 	var shader := Shader.new()
 	shader.code = code

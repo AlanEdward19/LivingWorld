@@ -218,6 +218,8 @@ func bind(p_store, p_labels) -> void:
 	store.items_changed.connect(_rebuild_items)
 	store.wells_changed.connect(_refresh_wells)
 	fires.building_nodes = func(id: int): return buildings.nodes.get(id) # #869: as janelas de onde sai o clarão
+	fires.veil_at = buildings.opacity_at # #1338: o fogo da casa que esmaece esmaece com ela
+	buildings.veiled.connect(fires.veil)
 	store.fairs_changed.connect(_rebuild_fairs)
 	store.cars_changed.connect(_rebuild_cars)
 	store.fires_changed.connect(fires.rebuild)
