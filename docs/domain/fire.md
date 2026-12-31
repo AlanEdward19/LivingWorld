@@ -30,7 +30,8 @@
    mais devagar (`CarryMps`). Se não há, alguém da rua entra: a família sempre, o vizinho conforme a coragem e o tamanho do fogo, e pode se
    queimar. Um por viagem; acima de `RescueBelowPm` ninguém entra mais.
    **Preso e dono do corpo:** o preso não sai para pôr fogo nem para acudir; na cela em chamas ele só sai se alguém a abre, e volta para ela depois do fogo; o bebê que está lá sai com a mãe. O corpo
-   que outro conduz obedece a quem o conduz.
+   que outro conduz obedece a quem o conduz. **Quem corre por poder** foge, acode e vai pôr fogo na velocidade dele (`HighSpeed.Dash`), com a fome e o fôlego que isso custa; com
+   alguém no colo, no passo de todos.
    **Ninguém atravessa parede:** toda ida passa pela porta e contorna os prédios (`FireExit`), e na ladeira pesa a subida. O cativo sai com os
    outros e o cativeiro acaba. **A cerca não prende ninguém no fogo:** quem foge dele ou do vendaval, e quem acode, pula a cerca do quintal quando
    é mais curto que o portão (`Streets.FenceHopCells`, 4 células de esforço); a regra é a mesma para o jogador.

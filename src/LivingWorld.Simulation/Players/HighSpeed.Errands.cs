@@ -102,6 +102,22 @@ public static partial class HighSpeed
         Passed(world, ctx, npc, [npc.CurrentLocation], mps);
     }
 
+    /// <summary>#1338: a corrida por poder de quem foge ou acode (<paramref name="way"/>, de <paramref name="meters"/> metros), já paga; nula se ele vai no passo de qualquer pessoa
+    /// (<paramref name="footMps"/>). Ao contrário da ida à loja, com pressa vale correr por qualquer tempo poupado, e ele gasta a fome que a prudência dele deixar.</summary>
+    internal static (double Mps, long Ms)? Dash(WorldState world, TickContext ctx, Npc npc, IReadOnlyList<CellCoord> way, double meters, double footMps)
+    {
+        double walk = world.Players.WalkMps;
+        if (world.Players.Fast is not { RampS: > 0 } || way.Count < 2 || walk <= 0 || npc.Arms is not null || world.CarrierOf(npc.Id) is not { IsManifested: true } || !WholeSprint(world, npc)
+            || Drives(world, npc) || !PlayerWalk.CanExert(world, npc) || PowerMobility.RunFor(world, npc, meters / walk * 1000, way[0], footMps / walk, way) is not { } run) return null;
+        double load = HomeFreight.LoadFactor(world, npc), mps = run.Mps / load;
+        long takes = (long)Math.Ceiling(run.Ms * load);
+        if (mps <= world.Players.RunMaxMps || takes >= meters / footMps * 1000) return null;
+        PowerMobility.PaySprint(world, ctx, npc, takes, mps);
+        Exert(world, ctx, npc, mps, meters);
+        Passed(world, ctx, npc, way, mps);
+        return (mps, takes);
+    }
+
     /// <summary>Abaixo desta amabilidade, o estrondo que ele deixa na cidade não o segura.</summary>
     private const int RudeBelow = 30;
 

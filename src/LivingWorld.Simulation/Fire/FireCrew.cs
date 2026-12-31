@@ -241,15 +241,17 @@ internal static class FireCrew
         long partner = 0, double mps = 0)
     {
         if (from == to && use is (Fight or Flee)) { Hold(npc, fire, ctx.CurrentMs, rules, use, to, 0); return now; }
-        long arrives = now + 1 + delayMs + RunMs(world, mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, FireExit.Path(world, npc, from, to));
-        return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner);
+        var path = FireExit.Path(world, npc, from, to);
+        var dash = mps > 0 ? null : Dash(world, ctx, rules, npc, path);
+        long arrives = now + 1 + delayMs + (dash?.Ms ?? RunMs(world, mps > 0 ? mps : npc.Arms is null ? rules.RunMps : rules.CarryMps, path));
+        return Escort(world, ctx, rules, fire, npc, use, to, arrives, partner, delayMs > 0 ? null : dash?.Mps);
     }
 
     /// <summary>O corpo parte de onde está e chega em <paramref name="arrives"/> (quem é levado chega junto com quem o leva).</summary>
-    internal static long Escort(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, string use, CellCoord to, long arrives, long partner)
+    internal static long Escort(WorldState world, TickContext ctx, FireRules rules, ActiveFire fire, Npc npc, string use, CellCoord to, long arrives, long partner, double? dashMps = null)
     {
         long clock = ctx.CurrentMs;
-        Hold(npc, fire, clock, rules, use, to, partner);
+        Hold(npc, fire, clock, rules, use, to, partner, dashMps);
         npc.SetCurrentActionAtMs(ActionType.Travel, clock);
         npc.SetTravelLeg(to, Math.Max(clock + 1, arrives));
         ctx.ScheduleEventAtMs(arrives, FireSystem.SystemName, $"{FireSystem.LandPayload}|{npc.Id.Value}|{fire.Id}");
@@ -265,8 +267,11 @@ internal static class FireCrew
         npc.ExitBuilding();
         npc.SetFine(null);
         npc.MoveTo(from, ctx.CurrentTick);
-        long now = ctx.CurrentMs, arrives = now + 1 + RunMs(world, rules.RunMps, FireExit.Path(world, npc, from, to));
-        npc.SetBodyTask(new BodyTask(Action, now, arrives + 1) { Use = Arsonist, Building = building, CellX = to.X, CellY = to.Y });
+        long now = ctx.CurrentMs, arrives = now + 1;
+        var path = FireExit.Path(world, npc, from, to);
+        var dash = Dash(world, ctx, rules, npc, path);
+        arrives += dash?.Ms ?? RunMs(world, rules.RunMps, path);
+        npc.SetBodyTask(new BodyTask(Action, now, arrives + 1) { Use = Arsonist, Building = building, CellX = to.X, CellY = to.Y, Cmps = Cm(dash?.Mps) });
         npc.Step(arrives + 1, 0, now);
         if (from != to)
         {
@@ -287,13 +292,19 @@ internal static class FireCrew
         return true;
     }
 
+    /// <summary>#1338: quem corre por poder também corre assim do fogo e para ele, pela regra de quem corre à visita (#1397), e paga na saída.</summary>
+    private static (double Mps, long Ms)? Dash(WorldState world, TickContext ctx, FireRules rules, Npc npc, IReadOnlyList<CellCoord> path) =>
+        world.Players.Fast is null ? null : HighSpeed.Dash(world, ctx, npc, path, Cities.Streets.Escape.Steps(world, path) * WorldScale.CellMeters, rules.RunMps);
+
+    private static int? Cm(double? mps) => mps is { } dash ? (int)Math.Round(dash * 100) : null;
+
     private static long RunMs(WorldState world, double mps, IReadOnlyList<CellCoord> path) =>
         (long)(Cities.Streets.Escape.Steps(world, path) * WorldScale.CellMeters / mps * 1000);
 
-    private static void Hold(Npc npc, ActiveFire fire, long now, FireRules rules, string use, CellCoord to, long partner)
+    private static void Hold(Npc npc, ActiveFire fire, long now, FireRules rules, string use, CellCoord to, long partner, double? dashMps = null)
     {
         long until = now + rules.MaxHoldMinutes * 60_000L;
-        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use, Units = fire.Id, Building = fire.Kind == FireTarget.Building ? fire.Target : 0, CellX = to.X, CellY = to.Y, Partner = partner });
+        npc.SetBodyTask(new BodyTask(Action, now, until) { Use = use, Units = fire.Id, Building = fire.Kind == FireTarget.Building ? fire.Target : 0, CellX = to.X, CellY = to.Y, Partner = partner, Cmps = Cm(dashMps) });
         npc.Step(until, 0, now);
     }
 
@@ -390,6 +401,7 @@ internal static class FireCrew
         if (world.FindNpc(new NpcId(id)) is not { IsAlive: true, CurrentAction: ActionType.Travel, BodyTask: { Action: Action } task } npc || task.Units != fire) return;
         Shift(world, npc, new CellCoord(task.CellX, task.CellY), ctx.CurrentTick);
         npc.SetCurrentActionAtMs(ActionType.Idle, ctx.CurrentMs);
+        if (task.Cmps is not null) npc.SetBodyTask(task = task with { Cmps = null }); // parou de correr
         if (npc.ControllerId is not null) { Free(world, npc); return; } // #1338: fora do fogo, o corpo volta a ser do jogador
         if (task.Use == FireRescue.Fetch) FireRescue.Reached(world, ctx, npc, task, now);
         else if (task.Use is FireRescue.Carry or FireRescue.Carried) FireRescue.Outside(world, ctx, npc, task, now);
