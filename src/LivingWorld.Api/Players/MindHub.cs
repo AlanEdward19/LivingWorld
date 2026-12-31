@@ -83,7 +83,7 @@ public sealed class MindHub
             transcript = session.Lines.Where(l => l.Kind != "thought").TakeLast(12).Select(l => new DialogueLine(l.Kind == "say", l.Text)).ToList();
             Keep(session, mind, new MindMessage("say", mind.NpcId, text, "neutral", "player", "none"));
         }
-        Later(playerId, session, mind, "reply", () => MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), null, stillHeld);
+        Later(playerId, session, mind, "reply", () => MindSpeech.Context(mind, text, transcript), () => MindSpeech.Reply(mind, text, turn), null, stillHeld, text);
         return true;
     }
 
@@ -102,16 +102,16 @@ public sealed class MindHub
     }
 
     /// <summary>Fora de quem chama: o comando do corpo segura a trava do mundo, e a LLM nunca corre dentro dela.</summary>
-    private void Later(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld) =>
-        _ = Task.Run(() => Speak(playerId, session, mind, kind, context, engine, about, stillHeld));
+    private void Later(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld, string? asked = null) =>
+        _ = Task.Run(() => Speak(playerId, session, mind, kind, context, engine, about, stillHeld, asked));
 
-    private async Task Speak(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld)
+    private async Task Speak(string playerId, Session session, MindSnapshot mind, string kind, Func<LlmContext> context, Func<MindLine> engine, string? about, Func<bool> stillHeld, string? asked)
     {
         MindLine line;
         try
         {
             var (said, reason) = Provider is { } provider
-                ? await MindSpeech.Ask(provider, ProviderName, mind, context(), Emotions, Budget)
+                ? await MindSpeech.Ask(provider, ProviderName, mind, context(), Emotions, Budget, asked: asked)
                 : (null, LlmFallbackReason.None);
             line = said ?? engine() with { Fallback = reason };
         }

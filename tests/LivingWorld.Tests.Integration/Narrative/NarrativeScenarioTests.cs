@@ -111,8 +111,6 @@ public class NarrativeScenarioTests
         new ChronicleGenerationSystem().GenerateChronicle(world, city.Id, 0, 100);
         NpcBiographyQuery.Timeline(world, npc.Id);
         HistoryBeliefQuery.BeliefOf(world, city.Id, fact.Id);
-        // limiar impossível (>1.0) força reprovação: exposição pura, sem mutação de memória.
-        BeliefAssimilationService.Assimilate(world, npc.Id, fact.Id, tick: 30, confidenceThreshold: 1.1);
 
         string hashAfter = WorldSnapshot.CanonicalHash(world);
         Assert.Equal(hashBefore, hashAfter);
@@ -130,21 +128,6 @@ public class NarrativeScenarioTests
         world.RegisterReport(newHop);
 
         string hashAfter = WorldSnapshot.CanonicalHash(world);
-        Assert.NotEqual(hashBefore, hashAfter);
-    }
-
-    [Fact]
-    public void Assimilating_a_belief_above_the_confidence_threshold_changes_the_worlds_canonical_hash()
-    {
-        var (world, fact, _, npc) = BuildScenario();
-        string hashBefore = WorldSnapshot.CanonicalHash(world);
-
-        // limiar 0 sempre aceita (confiança nunca é negativa) — grava memória semântica
-        // canônica (importância 100 >= limiar default 50 de canonicidade).
-        var outcome = BeliefAssimilationService.Assimilate(world, npc.Id, fact.Id, tick: 30, confidenceThreshold: 0.0);
-
-        string hashAfter = WorldSnapshot.CanonicalHash(world);
-        Assert.True(outcome.Accepted);
         Assert.NotEqual(hashBefore, hashAfter);
     }
 

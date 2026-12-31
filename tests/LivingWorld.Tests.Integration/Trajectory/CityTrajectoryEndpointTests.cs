@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using LivingWorld.Api.Admin;
 using LivingWorld.Api.Narrative;
+using LivingWorld.Api.Players;
 using LivingWorld.Api.Trajectory;
 using LivingWorld.Api.Visual.Catalogs;
 using LivingWorld.Api.World;
@@ -13,10 +14,12 @@ using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EfCore;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Infrastructure.Repositories;
+using Microsoft.AspNetCore.Http;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.History.Books;
 using LivingWorld.Simulation.History.Trajectory;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Tests.Integration.Visual;
 using LivingWorld.Tests.Shared;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -173,6 +176,7 @@ public class CityTrajectoryEndpointTests
         using var factory = NewFactory();
         var city = NewCity(factory.Services.GetRequiredService<WorldHost>().Current);
         var client = factory.CreateClient();
+        Someone(factory).Incarnate("alan"); // alguém joga neste mundo: sem a credencial não há verdade
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/cities/{city.Id.Value}/trajectory?view=truth")).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/cities/{city.Id.Value}/trajectory?view=tudo")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory")).StatusCode);
@@ -188,7 +192,10 @@ public class CityTrajectoryEndpointTests
         var city = NewCity(world);
         var client = factory.CreateClient();
         string truth = $"/cities/{city.Id.Value}/trajectory?view=truth";
-        await client.GetAsync(truth); // sem credencial
+        var player = Someone(factory);
+        player.Incarnate("alan");
+        await client.GetAsync(truth); // sem credencial, num mundo com jogador
+        player.ReleaseController();
         await client.GetAsync($"/cities/{city.Id.Value}/trajectory");
         client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
         await client.GetAsync($"/cities/{Guid.NewGuid()}/trajectory?view=truth"); // não leu nada
@@ -202,6 +209,114 @@ public class CityTrajectoryEndpointTests
         string target = city.Id.Value.ToString();
         Assert.Equal([("ana", target, $"hits={read}"), (CityTrajectoryEndpoints.UnnamedReader, target, $"hits={read}")], entries.Select(a => (a.Actor, a.Target, a.Detail)));
         Assert.All(entries, a => Assert.Equal(world.CurrentDate.TotalHours, a.Tick));
+    }
+
+    private static Domain.Population.Npc Someone(WebApplicationFactory<Program> factory) =>
+        factory.Services.GetRequiredService<WorldHost>().Current.Npcs.First(n => n.IsAlive);
+
+    /// <summary>#1196: quem só assiste lê a verdade de um mundo que ninguém joga. Quem conduz alguém não a lê, nem logo depois de largar o corpo, nem dizendo que assiste.</summary>
+    [Fact]
+    public async Task Whoever_only_watches_reads_the_truth_and_whoever_plays_does_not()
+    {
+        using var factory = NewFactory();
+        var world = factory.Services.GetRequiredService<WorldHost>().Current;
+        var city = NewCity(world);
+        var client = factory.CreateClient();
+        string[] truths = [$"/cities/{city.Id.Value}/trajectory?view=truth", $"/cities/{city.Id.Value}/indicators/history"];
+        async Task All(HttpStatusCode expected, string why)
+        {
+            foreach (string truth in truths) Assert.True(expected == (await client.GetAsync(truth)).StatusCode, $"{why}: {truth}");
+        }
+
+        await All(HttpStatusCode.OK, "ninguém joga");
+        using (var scope = factory.Services.CreateScope())
+            Assert.All(scope.ServiceProvider.GetRequiredService<AdminAuditStore>().Read(BranchId.Root, 0).TakeLast(2), a => Assert.Equal(CityTrajectoryEndpoints.Spectator, a.Actor));
+
+        var body = Someone(factory);
+        body.Incarnate("alan");
+        await All(HttpStatusCode.Forbidden, "alguém conduz uma pessoa");
+        body.ReleaseController();
+        var log = factory.Services.GetRequiredService<PlayerCommandGateway>().Log;
+        log.BeforeCommand(factory.Services.GetRequiredService<SavedWorldLibrary>().CurrentId.ToString("D"), world);
+        log.Append(new PlayerCommandRecord(world.CurrentDate.TotalMilliseconds, 0, "alan", PlayerCommandKind.Logout, body.Id.Value));
+        await All(HttpStatusCode.Forbidden, "acabou de largar o corpo");
+        client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+        await All(HttpStatusCode.OK, "a credencial vale sempre");
+        client.DefaultRequestHeaders.Remove(HistoryEndpoints.ScopeHeader);
+        world.CurrentDate = world.CurrentDate.AddHours(CityTrajectoryEndpoints.SpectatorWaitDays * world.Calendar.HoursPerDay);
+        await All(HttpStatusCode.OK, "ninguém joga há um mês do mundo");
+    }
+
+    /// <summary>#1194: enquanto se lê um registro grande, o mundo anda: quem quer a trava espera pouco, e o que ele grava não entra na leitura. Trocado o mundo no meio,
+    /// quem pediu ouve isso em vez de receber dois mundos misturados, e o arquivo em leitura não se apaga. <c>LW_EVENTS</c> muda o tamanho do registro.</summary>
+    [Fact]
+    public async Task The_world_goes_on_while_a_long_log_is_read()
+    {
+        string directory = Directory.CreateTempSubdirectory("lw-1194").FullName;
+        try
+        {
+            using var factory = NewFactory().WithWebHostBuilder(b => 
+            {
+                b.UseSetting("ConnectionStrings:World", $"Data Source={Path.Combine(directory, "legacy.db")};Pooling=False");
+                b.UseSetting("WorldsDirectory", Path.Combine(directory, "worlds"));
+            });
+            var host = factory.Services.GetRequiredService<WorldHost>();
+            var library = factory.Services.GetRequiredService<SavedWorldLibrary>();
+            var sink = factory.Services.GetRequiredService<BufferingWorldEventSink>();
+            var world = host.Current;
+            var city = NewCity(world);
+            library.SaveNow(world);
+            int events = int.TryParse(Environment.GetEnvironmentVariable("LW_EVENTS"), out int asked) ? asked : 100_000;
+            Fill(Path.Combine(directory, "worlds", $"{library.CurrentId:D}.db"), events, city.Id);
+            var client = factory.CreateClient();
+            client.DefaultRequestHeaders.Add(HistoryEndpoints.ScopeHeader, Token);
+            string truth = $"/cities/{city.Id.Value}/trajectory?view=truth";
+            await client.GetAsync(truth); // o primeiro pedido paga a subida do servidor
+
+            var asking = Task.Run(() => client.GetStringAsync(truth));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            double worst = 0;
+            int turns = 0;
+            for (; !asking.IsCompleted; turns++)
+            {
+                double before = clock.Elapsed.TotalMilliseconds;
+                lock (library.Gate) worst = Math.Max(worst, clock.Elapsed.TotalMilliseconds - before);
+                Thread.Sleep(1);
+            }
+            string said = await asking;
+            if (Environment.GetEnvironmentVariable("LW_EVENTS_OUT") is { Length: > 0 } path)
+                File.AppendAllText(path, $"{events} eventos: leitura {clock.ElapsedMilliseconds} ms, pior espera pela trava {worst:F1} ms em {turns} voltas\n");
+            Assert.Contains("famine", said);
+            Assert.True(turns > 3, "a trava ficou presa durante a leitura");
+
+            using (var reading = library.ReadEvents(SocietyMilestones.EventKinds))
+            {
+                sink.Record(new WorldEvent(world.CurrentDate.TotalHours, WorldEventKind.Starvation, $"7|fome|{city.Id.Value}", 9_900_001, null, "NpcDeath"));
+                library.SaveNow(world); // o mundo grava no meio da leitura
+                Assert.Equal(StatusCodes.Status409Conflict, library.Delete(library.CurrentId));
+                Assert.DoesNotContain(reading.Events(), e => e.EventId == 9_900_001);
+            }
+            Assert.Contains(library.EventsWithCauses(SocietyMilestones.EventKinds), e => e.EventId == 9_900_001);
+
+            var late = Task.Run(() => client.GetAsync(truth));
+            Assert.True(SpinWait.SpinUntil(() => library.Reading > 0, TimeSpan.FromSeconds(20)));
+            lock (library.Gate) host.Replace(WorldSnapshot.Deserialize(WorldSnapshot.Serialize(world)), host.Clock);
+            Assert.Equal(HttpStatusCode.Conflict, (await late).StatusCode);
+        }
+        finally { Directory.Delete(directory, recursive: true); }
+
+        static void Fill(string file, int events, CityId city)
+        {
+            using var other = new SqliteConnection($"Data Source={file};Pooling=False");
+            other.Open();
+            using var command = other.CreateCommand();
+            command.CommandText = $"""
+                WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < {events})
+                INSERT INTO EventLog (BranchId, Tick, Sequence, Kind, Payload, EventId, CauseEventId, SourceSystem)
+                SELECT 0, 0, 1000000 + i, CASE i % 10 WHEN 0 THEN 'Starvation' ELSE 'Trade' END, (i % 90) || '|fome|' || CASE i % 500 WHEN 0 THEN '{city.Value}' ELSE '{Guid.NewGuid()}' END, 1000000 + i, NULL, 'NpcDeath' FROM n
+                """;
+            command.ExecuteNonQuery();
+        }
     }
 
     /// <summary>Ninguém lê a verdade sem ficar registrado: se a auditoria não grava, a resposta não sai, e o mundo não fica preso.</summary>
