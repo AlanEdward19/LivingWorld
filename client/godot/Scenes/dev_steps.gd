@@ -1192,8 +1192,13 @@ static func run(app: Node, steps: Array) -> void:
 				await app.conversation.send(arg)
 			"follow":
 				app.follow_selected()
-			"pause":
-				await app.pause_menu.open()
+			"pause": # #1458: `pause:options` já nas Opções; `pause:close` fecha tudo
+				if arg == "options":
+					app.pause_menu.show_options()
+				elif arg == "close":
+					app.pause_menu.close()
+				else:
+					await app.pause_menu.open()
 			"tips":
 				app.first_steps.start(true)
 				for _i in int(arg):
