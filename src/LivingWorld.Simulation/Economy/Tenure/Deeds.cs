@@ -54,14 +54,17 @@ internal static class Deeds
 
     internal static bool Grown(WorldState world, Npc npc) => world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != Domain.Population.Body.LifeStage.Child;
 
-    /// <summary>A família mais antiga de cada prédio, no dicionário de rascunho do livro (vale até a próxima chamada).</summary>
+    /// <summary>A família mais antiga de cada prédio (#1434: quem está ali de favor, só se não há outra), no dicionário de rascunho do livro (vale até a próxima chamada).</summary>
     public static Dictionary<BuildingId, Household> FirstHouseholds(WorldState world)
     {
         var first = world.TitleBook.Scratch;
         first.Clear();
         foreach (var h in world.Households)
-            if (!h.IsEmpty && h.Dwelling is { } d && (!first.TryGetValue(d, out var other) || h.Id.Value < other.Id.Value)) first[d] = h;
+            if (!h.IsEmpty && h.Dwelling is { } d && (!first.TryGetValue(d, out var other)
+                || (Lodges(h), h.Id.Value).CompareTo((Lodges(other), other.Id.Value)) < 0)) first[d] = h;
         return first;
+
+        bool Lodges(Household h) => world.Ground?.Lodgers.Contains(h.Id.Value) == true;
     }
 
     public static bool Alive(WorldState world, long npc) => npc >= 0 && world.FindNpc(new NpcId(npc)) is { IsAlive: true };

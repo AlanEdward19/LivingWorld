@@ -41,12 +41,12 @@ internal static class HousePricing
 
     public static int Cells(Building house) => house.Shape is { } s ? s.Width * s.Depth * s.Floors : 0;
 
-    /// <summary>De 1 (nova) ao pior estado, pela idade.</summary>
+    /// <summary>De 1 (nova) ao pior estado, pela idade; e só a parte que o fogo deixou de pé (#1434), até o conserto ou o fim da obra.</summary>
     public static double State(WorldState world, Building house)
     {
         var rules = world.EconomyRules.Tenure!;
         double years = Math.Max(0, world.CurrentDate.TotalHours - house.CompletedAtTick) / (double)world.Calendar.HoursPerYear;
-        return Math.Max(rules.WorstState, 1 - years / rules.HouseLifeYears * (1 - rules.WorstState));
+        return Math.Max(rules.WorstState, 1 - years / rules.HouseLifeYears * (1 - rules.WorstState)) * LivingWorld.Simulation.Fire.FireHomes.Standing(world, house);
     }
 
     public static long Of(WorldState world, Building house, double demand)
