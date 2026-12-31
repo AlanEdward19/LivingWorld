@@ -162,8 +162,10 @@ public static partial class ArcanaGenesis
         foreach (var place in places.OrderByDescending(p => p.Width * p.Depth).ThenBy(p => p.Type))
         {
             Place? found = null;
-            for (int cut = 0; found is null && Math.Min(place.Width, place.Depth) - cut >= 5; cut++)
-                found = near.Select(c => place with { X = c.X, Y = c.Y, Width = place.Width - cut, Depth = place.Depth - cut }).FirstOrDefault(Clear);
+            // serra apertada: antes de desistir, aceita chegar mais perto da vila, até a metade da distância
+            for (apart = Int(recipe, "TownCells"); found is null && apart >= Int(recipe, "TownCells") / 2; apart -= 3)
+                for (int cut = 0; found is null && Math.Min(place.Width, place.Depth) - cut >= 5; cut++)
+                    found = near.Select(c => place with { X = c.X, Y = c.Y, Width = place.Width - cut, Depth = place.Depth - cut }).FirstOrDefault(Clear);
             if (found is null) return null;
             done.Add(found);
         }

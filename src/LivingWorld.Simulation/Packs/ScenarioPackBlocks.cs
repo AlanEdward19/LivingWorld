@@ -56,7 +56,7 @@ public static class ScenarioPackBlocks
         .. Group(PeriodDynamicsLoader.Load, "Dynamics"),
         .. Group(PeriodDescriptorsLoader.Load, "Descriptors"),
         .. Group(ResourceProcessCatalogLoader.Load, "Resources[] ProcessRecipes[]"),
-        .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary"),
+        .. Group(ExtraordinaryScenarioLoader.Load, "Extraordinary", readsItself: true),
         .. Group(PavingScenarioLoader.Load, "Paving"),
         .. Group(json => PavingScenarioLoader.Load(json) is { IsSuccess: true, Value: { } paving } ? KnownTechnologies.Load(json, paving) // #183
             : Result<IReadOnlyList<(string, LivingWorld.Domain.Emergence.TechnologyVector)>>.Fail(PavingScenarioLoader.Load(json).Error!), "Known[]"),
@@ -90,11 +90,11 @@ public static class ScenarioPackBlocks
     ];
 
     // no texto das listas acima: "[]" = lista, "?" = sim ou não, "=" = texto, "#" = número, nada = objeto
-    private static IPackBlock Block(string mark, Func<JsonObject, Result<object?>> read, bool readsMap = false)
+    private static IPackBlock Block(string mark, Func<JsonObject, Result<object?>> read, bool readsMap = false, bool readsItself = false)
     {
         var kind = mark[^1] switch { ']' => PackValue.List, '?' => PackValue.Boolean, '=' => PackValue.Text, '#' => PackValue.Number, _ => PackValue.Object };
         var id = mark.TrimEnd('[', ']', '?', '=', '#');
-        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, read, readsMap);
+        return new ScenarioPackBlock(id, Shapes(id) with { Kind = kind }, read, readsMap, readsItself);
     }
 
     private static PackShape Shapes(string id) => id switch
@@ -124,12 +124,12 @@ public static class ScenarioPackBlocks
         _ => PackShape.Default,
     };
 
-    private static IEnumerable<IPackBlock> Group<T>(Func<string, Result<T>> load, string ids, bool readsMap = false) =>
+    private static IEnumerable<IPackBlock> Group<T>(Func<string, Result<T>> load, string ids, bool readsMap = false, bool readsItself = false) =>
         Names(ids).Select(id => Block(id, root =>
         {
             var loaded = load(root.ToJsonString());
             return loaded.IsSuccess ? Result<object?>.Ok(new[] { loaded.Value }) : Result<object?>.Fail(loaded.Error!);
-        }, readsMap));
+        }, readsMap, readsItself));
 
     /// <summary>Os blocos que só ligam ou desligam uma regra: o motor lê <c>Enabled</c> e mais nada.</summary>
     private static Result<object?> Toggle(JsonObject root, string id)
@@ -161,13 +161,15 @@ public static class ScenarioPackBlocks
     private static Dictionary<string, string> Reasons(params (string Why, string Ids)[] groups) =>
         groups.SelectMany(g => Names(g.Ids).Select(id => (id, g.Why))).ToDictionary(p => p.id, p => p.Why);
 
-    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, Result<object?>> read, bool readsMap = false) : IPackBlock
+    private sealed class ScenarioPackBlock(string id, PackShape shape, Func<JsonObject, Result<object?>> read, bool readsMap = false, bool readsItself = false) : IPackBlock
     {
         public string Id => id;
 
         public PackShape Shape => shape;
 
         public bool ReadsMap => readsMap;
+
+        public bool ReadsItself => readsItself;
 
         public Result<Unit> Validate(JsonObject scenario) => read(scenario) is { IsSuccess: false } wrong ? Result<Unit>.Fail(wrong.Error!) : Result<Unit>.Ok(Unit.Value);
 

@@ -3,6 +3,7 @@ extends Node
 ## ou sair, o mapa, a cidade e a casa em foco são assinados de novo dizendo com que corpo se olha: o servidor tira o que ele não pode ver, aqui nada se esconde.
 
 const ArcaneWire := preload("res://Scenes/power/arcane_wire.gd")
+const RETRY_S := 5.0
 const AGAIN_S := 30.0 ## quem é de fora pode passar a saber: pergunta de novo
 
 var app
@@ -31,13 +32,17 @@ static func watch(p_app: Node, on: bool) -> void:
 ## A aparência dos lugares (a casca dos prédios e o trem), como este corpo a pode receber.
 func _look(body: int, delta: float) -> void:
 	_next -= delta
-	if app.get("api") == null or body == _looks and (body < 0 or _next > 0.0):
+	if app.get("api") == null or body == _looks and _next > 0.0:
 		return
 	_looks = body
-	_next = AGAIN_S
+	_next = INF if body < 0 else AGAIN_S # quem só assiste vê tudo, e isso não muda
 	var mine: int = app._starts
 	var response: Dictionary = await app.api.power_presentation(body)
-	if is_instance_valid(app) and mine == app._starts and body == _looks and response.ok and hash(response.body) != _known:
+	if not is_instance_valid(app) or mine != app._starts or body != _looks:
+		return
+	if not response.ok:
+		_next = RETRY_S # a rede falhou: sem isto, quem só assiste ficava sem castelo e sem trem
+	elif hash(response.body) != _known:
 		_known = hash(response.body)
 		ArcaneWire.learn(app, response.body)
 

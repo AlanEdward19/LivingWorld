@@ -26,6 +26,8 @@ var _a: Vector3
 var _b: Vector3
 var _tunnel := false
 var _look_in := 0.0
+var _task := -1 ## o desenho em curso
+var _made: Dictionary = {} ## peça -> malhas
 
 
 ## As linhas que o mundo traz (`Presentation.rails`).
@@ -45,7 +47,28 @@ func setup(raw: Dictionary) -> void:
 	_b = _spot(raw.end)
 	_tunnel = absf(_a.x - _b.x) > 0.5 and absf(_a.z - _b.z) > 0.5
 	visible = false
+
+
+## As peças não dependem do chão: desenham-se uma vez, fora da linha principal, e só quando a escola entra em cena.
+func _draw_pieces() -> void:
+	var long := _a.distance_to(_b) if not _tunnel else float(TUNNEL)
+	_task = WorkerThreadPool.add_task(func() -> void: _made = {"track": _track(long, _tunnel), "hidden": _platform(true), "open": _platform(false), "engine": _engine(), "car": _car()}, false, "linha arcana")
+
+
+## Espera o desenho e assenta a linha.
+func finish() -> void:
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	for piece: String in _made:
+		_made[piece] = _made[piece]._made()
 	_build()
+
+
+func _exit_tree() -> void:
+	if _task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_task)
+		_task = -1
+		_made = {}
 
 
 ## Assenta a linha no chão que se conhece agora; o relevo da serra pode chegar depois, e aí ela se refaz.
@@ -60,24 +83,22 @@ func _build() -> void:
 	var way := (_b - _a).normalized()
 	var ends := [[_a, way], [_b, -way]] if _tunnel else [[_a, way]]
 	for end: Array in ends:
-		var long := _a.distance_to(_b) if not _tunnel else float(TUNNEL)
-		_place(_track(long, _tunnel), Transform3D(_facing(end[1]), end[0]), 160.0)
+		_place(_made.track, Transform3D(_facing(end[1]), end[0]), 160.0)
 	for stop: Array in [[_from, str(line.get("platform", "")), true], [_to, str(line.get("name", "")), false]]:
 		var at: Vector3 = stop[0]
 		var on := _a + way * (at - _a).dot(way) # o ponto do trilho em frente à parada
 		var side := (at - on)
 		side = way.cross(Vector3.UP) if side.length() < 0.2 else side.normalized()
 		var here := Transform3D(Basis(way if side.cross(way).y > 0.0 else -way, Vector3.UP, side).orthonormalized(), Vector3(on.x, _ground(on), on.z))
-		_place(_platform(stop[2]), here * Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters)), 120.0)
+		_place(_made.hidden if stop[2] else _made.open, here * Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters)), 120.0)
 		_name(here, stop[1])
 	add_child(train)
 	if train.get_child_count() > 0: # a serra chegou: só o chão muda, o trem é o mesmo
 		return
 	train.name = "Train"
-	_place(_engine(), Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters), _units(Vector3(0, 0, CAR_M * (CARS + 1) / 2.0))), 160.0, train)
-	var car := _car()
+	_place(_made.engine, Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters), _units(Vector3(0, 0, CAR_M * (CARS + 1) / 2.0))), 160.0, train)
 	for i in CARS:
-		_place(car, Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters), _units(Vector3(0, 0, CAR_M * ((CARS - 1) / 2.0 - i)))), 160.0, train)
+		_place(_made.car, Transform3D(Basis.from_scale(Vector3.ONE / Grid.cell_meters), _units(Vector3(0, 0, CAR_M * ((CARS - 1) / 2.0 - i)))), 160.0, train)
 	train.add_child(_smoke())
 
 
@@ -113,9 +134,14 @@ func _process(delta: float) -> void:
 	_look_in -= delta
 	if _look_in <= 0.0:
 		_look_in = 0.5
-		if _hills != Grid.hill_top:
+		var here := school_here.is_valid() and bool(school_here.call())
+		if here and _made.is_empty() and _task < 0:
+			_draw_pieces()
+		if _task >= 0 and WorkerThreadPool.is_task_completed(_task):
+			finish()
+		elif _task < 0 and not _made.is_empty() and _hills != Grid.hill_top:
 			_build()
-		visible = school_here.is_valid() and bool(school_here.call())
+		visible = here and _task < 0
 	if not visible or not clock_ms.is_valid():
 		return
 	move(float(clock_ms.call()))
@@ -172,7 +198,7 @@ static func _maker(word: int):
 
 
 ## Trilho ao longo de +Z, a partir da origem.
-static func _track(units: float, tunnel: bool) -> Dictionary:
+static func _track(units: float, tunnel: bool) -> Places:
 	var made = _maker(3)
 	var long := units * Grid.cell_meters
 	var iron := Forms.kind(Color("5a5f63"), Detail.METAL)
@@ -189,11 +215,11 @@ static func _track(units: float, tunnel: bool) -> Dictionary:
 		for s: float in [-1.0, 1.0]:
 			made.box(Transform3D(Basis(), Vector3(s * 3.1, 0.8, long)), Vector3(1.0, 2.2, 2.0), made.stone)
 		made.box(Transform3D(Basis(), Vector3(0, 2.0, long + 0.6)), Vector3(5.4, 4.4, 0.4), Color("0c0e10"))
-	return made._made()
+	return made
 
 
 ## A plataforma, com o trilho em x (o meio dela em frente à origem) e as pessoas do lado +Z. `hidden` = a da cidade: entra-se por um arco com cartaz rasgado.
-static func _platform(hidden: bool) -> Dictionary:
+static func _platform(hidden: bool) -> Places:
 	var made = _maker(11 if hidden else 12)
 	var iron := Forms.kind(Color("2f3d3a"), Detail.METAL)
 	var long := 24.0
@@ -227,7 +253,7 @@ static func _platform(hidden: bool) -> Dictionary:
 		for i in 7:
 			var a := PI * (i + 0.5) / 7
 			made.box(Transform3D(Basis(Vector3.BACK, a + PI / 2), Vector3(cos(a) * 1.4, 3.1 + sin(a) * 1.1, 5.4)), Vector3(0.75, 0.45, 0.7), made.lime)
-	return made._made()
+	return made
 
 
 static func _wheels(made, count: int, radius: float, iron: Color) -> void:
@@ -237,7 +263,7 @@ static func _wheels(made, count: int, radius: float, iron: Color) -> void:
 
 
 ## O vagão: azul de noite, friso de metal, janelas acesas e portas de correr.
-static func _car() -> Dictionary:
+static func _car() -> Places:
 	var made = _maker(21)
 	var iron := Forms.kind(Color("23292b"), Detail.METAL)
 	var coat := Forms.kind(Color("24486b"), Detail.METAL)
@@ -254,11 +280,11 @@ static func _car() -> Dictionary:
 			made.panes(side * Transform3D(Basis(), Vector3(0, 0.05, 0.03)), 0.85, 1.0, made.metal, 1, 2)
 	_wheels(made, 4, 0.36, iron)
 	made.box(Transform3D(Basis(), Vector3(0, 0.75, CAR_M / 2 - 0.1)), Vector3(0.3, 0.2, 0.7), iron)
-	return made._made()
+	return made
 
 
 ## A máquina: caldeira comprida, chaminé em sino, cabine e o farol na frente (+Z).
-static func _engine() -> Dictionary:
+static func _engine() -> Places:
 	var made = _maker(22)
 	var iron := Forms.kind(Color("23292b"), Detail.METAL)
 	var coat := Forms.kind(Color("1f3a56"), Detail.METAL)
@@ -278,7 +304,7 @@ static func _engine() -> Dictionary:
 		made.box(Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(-0.8 + i * 0.4, 0.6, 4.4)), Vector3(0.12, 0.8, 0.12), made.metal)
 	made.lantern(Vector3(0, 2.1, 4.35), 0.7, Color("ffe9b0"))
 	_wheels(made, 4, 0.52, iron)
-	return made._made()
+	return made
 
 
 static func _smoke() -> GPUParticles3D:

@@ -59,6 +59,24 @@ public class ArcanaTests
         Assert.Equal(names.Count, names.Distinct().Count());
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void The_hills_of_any_seed_have_room_for_every_place_away_from_the_town(int seed)
+    {
+        var made = ArcanaGenesis.Expand(Packed("vale-da-serra", seed));
+        Assert.True(made.IsSuccess, made.Error);
+        var root = JsonNode.Parse(made.Value!)!;
+        var town = root["Cities"]![0]!;
+        var spots = root["Workplaces"]!.AsArray().Where(w => Always.Contains((int)w!["LocationTypeId"]!)).ToList();
+        Assert.Equal(Always.Length, spots.Count);
+        Assert.All(spots, w => Assert.True(Math.Max(Math.Abs((int)w!["X"]! - (int)town["X"]!), Math.Abs((int)w["Y"]! - (int)town["Y"]!)) >= 9, $"semente {seed}: {w}"));
+    }
+
     [Fact]
     public void Without_the_block_the_scenario_is_untouched_and_a_wrong_field_is_refused()
     {
@@ -87,14 +105,14 @@ public class ArcanaTests
     private static string Packed(string period, int? seed)
     {
         var root = JsonNode.Parse(PackFixtures.Read("periods", $"{period}.json"))!.AsObject();
+        // como no menu: o pacote que o período já pede fica marcado, e o de magia soma com ele
+        var ids = (root[PeriodPacks.Key]?.AsArray() ?? []).Select(p => (string)p!).Append("varinha-e-vassoura").Distinct().ToList();
         root.Remove(PeriodPacks.Key);
         if (seed is { } s) root["Seed"] = s;
-        var packed = WorldPackMerger.Apply(root.ToJsonString(), [Pack()]);
+        var packed = WorldPackMerger.Apply(root.ToJsonString(), [.. ids.Select(id => WorldPack.Parse(PackFixtures.Read("packs", id, "pack.json")).Value!)]);
         Assert.True(packed.IsSuccess, packed.Error);
         return packed.Value!.Json;
     }
-
-    private static WorldPack Pack() => WorldPack.Parse(PackFixtures.Read("packs", "varinha-e-vassoura", "pack.json")).Value!;
 
     private static WorldState World(string period, int? seed)
     {

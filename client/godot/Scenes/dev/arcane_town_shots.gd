@@ -63,6 +63,8 @@ func _init() -> void:
 			rails.setup(line)
 			rails.school_here = func() -> bool: return true
 			root.add_child(rails)
+			rails._draw_pieces()
+			rails.finish()
 			rails.move(0.0)
 			rails.visible = true
 		"furniture":

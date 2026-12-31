@@ -4,17 +4,17 @@ Quem marca o pacote «Varinha e vassoura» no criador do mundo recebe um mundo m
 pacote pede isso; sem ele, o cenário fica idêntico. A receita é dado: `scenarios/catalog/arcana.json`. O motor só sorteia, assenta e confere.
 
 ## O que nunca falta
-Loja de varinhas, de livros, de vassouras, de roupas, de doces e de lanternas; taverna; banco com cofres; conselho; prisão; duas escolas-castelo; estação;
-plataforma escondida e o trem até a escola. Tudo mobiliado. Só a estação fica à vista de quem não tem magia.
+Loja de varinhas, de livros, de vassouras e de roupas; taverna; banco com cofres; conselho; prisão; duas escolas-castelo; estação;
+plataforma escondida e o trem até a escola. E mais duas lojas, que a semente escolhe: doces ou ervas, lanternas ou correio. Tudo mobiliado. Só a estação fica à vista de quem não tem magia.
 
 ## O que muda com a semente
-Nomes (escolas, casas, ruas, loja, trem, plataforma, moeda), quantas casas a escola tem (2 a 5), a ordem das lojas, de que lado ficam a rua e a escola, e a
+Nomes (escolas, casas, ruas, loja, trem, plataforma, moeda), quantas casas a escola tem (3 a 5), a ordem das lojas, de que lado ficam a rua e a escola, e a
 forma de cada prédio. A mesma semente dá o mesmo mundo.
 
 ## Como assenta (`Simulation/Packs/Arcana/`)
 - **Mapa plano** (`Annex`): o mapa cresce 80 células para leste. A rua fica do lado da vila e a escola na ponta do trilho, ao lado da água.
 - **Número de lugar já usado** pelo cenário (10 a 24), ou serra sem chão livre: o mundo é recusado com o motivo, em vez de sair estragado.
-- **Serra** (`Scatter`): cada lugar procura o chão plano mais perto, do maior para o menor, a 18 células ou mais da vila. O trilho some em túnel no morro.
+- **Serra** (`Scatter`): cada lugar procura o chão plano mais perto, do maior para o menor, a 18 células ou mais da vila (até 9, se faltar chão). O trilho some em túnel no morro.
 - O resultado é cenário comum: `Study`, `Society`, lugares, prédios, plantas e móveis. Vale a mesma conferência de tudo que se escreve à mão.
 - O limite da cidade vai até esses prédios (`CityOccupancy.AbsorbAll`): fora dele o prédio não entra em cena nem para quem está na porta. Por isso, neste mundo a vila
   não se divide em outra.

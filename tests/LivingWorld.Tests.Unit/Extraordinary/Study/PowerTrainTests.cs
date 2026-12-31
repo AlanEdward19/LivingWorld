@@ -122,6 +122,29 @@ public partial class PowerStudyTests
     }
 
     [Fact]
+    public void A_pupil_with_a_seat_waits_at_the_edge_until_the_train_leaves()
+    {
+        var (w, clock) = PackFixtures.World(Period(), Pack());
+        w.UsePlayers(w.Players with { BodyPace = false });
+        clock.Run(w, 1);
+        clock.Run(w, 1, 1000);
+        var (rules, ctx) = (StudyPeople.Rules(w)!, new TickContext(w, w.Rng, w.Scheduler, new AllEvents()));
+        var line = rules.Society!.Line!;
+        var pupil = w.FindNpc(new(w.PowerStudy!.Rosters.SelectMany(r => r.Students).First()))!;
+        StudyPeople.Edit(w, pupil.Id).Purse = 100;
+        Place(w, pupil, line.From);
+        pupil.SetCurrentActionAtMs(ActionType.Idle, w.CurrentDate.TotalMilliseconds);
+        pupil.Invite(new Invitation(CustomKind.Lesson, line.From.X, line.From.Y, 0, long.MaxValue, 0));
+        CellCoord Called() => new(pupil.Invitation!.X, pupil.Invitation.Y);
+
+        Assert.True(StudyTrains.ToClass(w, ctx, rules, pupil, line.School));
+        Assert.Equal(line.From, Called());
+        clock.Run(w, 1, line.EveryMinutes * 60_000);
+        Assert.NotEqual(line.From, Called());
+        Assert.Equal(100 - line.Price, StudyPeople.Of(w, pupil.Id)!.Purse);
+    }
+
+    [Fact]
     public void A_training_piece_teaches_only_who_has_magic_and_only_up_to_its_limit()
     {
         var (w, clock) = PackFixtures.World(Period(), Pack());

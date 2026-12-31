@@ -90,7 +90,13 @@ func test_the_train_is_where_the_clock_says() -> void:
 	var ground := [NAN] # o plano, como o terreno do jogo responde
 	rails.ground_at = func(_at: Vector3) -> float: return ground[0]
 	rails.setup(line)
+	rails.school_here = func() -> bool: return false
+	rails._process(1.0)
+	check(rails._made.is_empty() and rails._task < 0, "longe da escola, nada se desenha")
 	rails.school_here = func() -> bool: return true
+	rails._process(1.0)
+	check(rails._task >= 0 and not rails.visible, "o desenho corre fora da linha principal")
+	rails.finish()
 	rails._process(1.0)
 	var pieces := rails.get_child_count()
 	check(rails.visible and pieces > 5 and rails.train.position.is_finite(), "no mundo plano a linha aparece: %d peças" % pieces)

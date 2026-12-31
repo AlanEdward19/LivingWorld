@@ -70,6 +70,8 @@ internal static class StudyTrains
             if (StudyPeople.Of(world, npc.Id)?.BoardsAtMs != left) return;
             var page = StudyPeople.Edit(world, npc.Id);
             page.BoardsAtMs = 0;
+            if (npc.Invitation is { Kind: CustomKind.Lesson } call && new CellCoord(call.X, call.Y) == line.From && StudyLessons.PlaceOf(world, line.School, npc) is { } school)
+                npc.Invite(call with { X = school.X, Y = school.Y }); // o trem saiu: daqui em diante a aula é na escola
             if (Stop(world, line, npc) != toSchool || !StudyChimneys.Paid(world, society, npc, line.Price)) return; // o trem vai sem ele
             page.RidingUntilMs = left + ride;
             payload = Aboard + payload[Wait.Length..];
@@ -115,13 +117,14 @@ internal static class StudyTrains
         return walk > line.WorthCells && Far(home, line.From) < walk ? line.From : null;
     }
 
-    /// <summary>A aula vai começar e ele está na plataforma: toma o trem, e o convite dele passa a ser o da escola.</summary>
+    /// <summary>A aula vai começar e ele está na plataforma: toma o trem. O convite passa a ser o da escola quando o trem sai (ou já, se ele não tem lugar).</summary>
     internal static bool ToClass(WorldState world, TickContext ctx, PowerStudyRules rules, Npc npc, int place)
     {
         if (npc.ControllerId is not null || rules.Society?.Line is not { } line || line.School != place || npc.Invitation is not { Kind: CustomKind.Lesson } call
             || new CellCoord(call.X, call.Y) != line.From || StudyLessons.PlaceOf(world, place, npc) is not { } school) return false;
-        npc.Invite(call with { X = school.X, Y = school.Y });
-        return Stop(world, line, npc) == true && npc.CurrentAction is not ActionType.Sleep && Board(world, ctx, rules, npc) is null;
+        bool boards = Stop(world, line, npc) == true && npc.CurrentAction is not ActionType.Sleep && Board(world, ctx, rules, npc) is null;
+        if (!boards || StudyPeople.Of(world, npc.Id)?.BoardsAtMs is null or 0) npc.Invite(call with { X = school.X, Y = school.Y }); // com lugar marcado, espera na beira até a partida
+        return boards;
     }
 
     private static int Far(CellCoord a, CellCoord b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
