@@ -184,9 +184,9 @@ public static class ObservableProjector
         // AD-195: o que leva nas mãos (o material da obra a caminho do lote) também é carga visível
         if (npc.IsCarrying)
         {
-            var hands = new CarriedVisual(npc.CarriedResourceId, (int)Math.Min(int.MaxValue, npc.CarriedQuantity), ctx.Names.Resource(npc.CarriedResourceId));
+            var hands = new CarriedVisual(npc.CarriedResourceId, (int)Math.Min(int.MaxValue, npc.CarriedQuantity), ctx.Names.Resource(npc.CarriedResourceId), InHands: true);
             var all = new CarriedVisual[loads.Count + 1];
-            for (int i = 0; i < loads.Count; i++) all[i] = new CarriedVisual(loads[i].ResourceId, loads[i].Quantity, ctx.Names.Resource(loads[i].ResourceId));
+            for (int i = 0; i < loads.Count; i++) all[i] = VisualOf(ctx, loads[i]);
             all[^1] = hands;
             var fresh = new ValueList<CarriedVisual>(all);
             return previous is ValueList<CarriedVisual> before && before.Equals(fresh) ? previous : fresh;
@@ -197,15 +197,21 @@ public static class ObservableProjector
             bool same = true;
             for (int i = 0; i < loads.Count && same; i++)
                 same = old[i].ResourceId == loads[i].ResourceId && old[i].Quantity == loads[i].Quantity
-                    && old[i].ResourceName == ctx.Names.Resource(loads[i].ResourceId);
+                    && old[i].InHands == InHands(loads[i]) && old[i].ResourceName == ctx.Names.Resource(loads[i].ResourceId);
             if (same) return old;
         }
 
         var items = new CarriedVisual[loads.Count];
         for (int i = 0; i < items.Length; i++)
-            items[i] = new CarriedVisual(loads[i].ResourceId, loads[i].Quantity, ctx.Names.Resource(loads[i].ResourceId));
+            items[i] = VisualOf(ctx, loads[i]);
         return new ValueList<CarriedVisual>(items);
     }
+
+    private static CarriedVisual VisualOf(ObservableContext ctx, CarriedLoad load) =>
+        new(load.ResourceId, load.Quantity, ctx.Names.Resource(load.ResourceId), InHands(load));
+
+    /// <summary>#1273: o mesmo critério da ficha (<c>NpcPackView</c>): só o lanche e a água da pessoa vão no recipiente.</summary>
+    private static bool? InHands(CarriedLoad load) => load.Owner != LivingWorld.Simulation.Invention.Hands.Pack ? true : null;
 
     private static PregnancyVisual? PregnancyOf(WorldState world, Npc npc, long tick, PregnancyVisual? previous)
     {

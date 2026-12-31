@@ -74,6 +74,15 @@ public sealed record TimeRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? MaxPlayerSpeedValue { get; init; }
 
+    /// <summary>#1466: os ritmos longos depois do pulo, na ordem da régua (<see cref="LongPace.Read"/>: <c>day</c>, <c>week</c>, <c>month</c>, <c>year</c>,
+    /// <c>max</c>, <c>3 month</c>…). Nulo = <see cref="LongPace.Defaults"/>; lista vazia desliga.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? LongPaces { get; init; }
+
+    /// <summary>#1466: os ritmos longos no calendário do mundo (a lista já foi conferida ao carregar o cenário).</summary>
+    public IReadOnlyList<LongPace> LongPacesOn(WorldCalendar calendar) =>
+        LongPace.Read((IReadOnlyList<string>?)LongPaces ?? LongPace.Defaults, calendar) is { IsSuccess: true, Value: { } paces } ? paces : [];
+
     /// <summary>#261: o maior Δ do tick em velocidade alta (ms de mundo). Acima disso o motor roda MAIS ticks por segundo em vez de Δ maior,
     /// e andar do corpo, usos, interações e sono seguem corretos (nada pula mais que isto). Nulo = 2000.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]

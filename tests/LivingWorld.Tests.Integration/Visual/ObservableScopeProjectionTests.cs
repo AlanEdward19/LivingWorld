@@ -118,6 +118,24 @@ public class ObservableScopeProjectionTests
         Assert.Equal((1, 3, 77), (seen.Carried.Single().ResourceId, seen.Carried.Single().Quantity, seen.Held!.DesignId));
     }
 
+    /// <summary>#1273: o que vai nas mãos é marcado; o do recipiente sai sem o campo, e o pousado em casa (#1242) não sai.</summary>
+    [Fact]
+    public void The_load_in_the_hands_is_told_from_the_one_in_the_container()
+    {
+        var (world, scope, npc) = CityWorld();
+        if (world.Invention is null) world.UseInvention(InventionRules.Default);
+        long id = npc.Id.Value;
+        world.Invention!.Carried.Add(new CarriedLoad(id, 1, 3));
+        world.Invention.Carried.Add(new CarriedLoad(id, 2, 5) { Owner = LivingWorld.Simulation.Invention.Hands.Work });
+        world.Invention.Carried.Add(new CarriedLoad(id, 3, 7) { Owner = LivingWorld.Simulation.Invention.Hands.Work | LivingWorld.Simulation.Invention.Hands.Laid });
+
+        var seen = ObservableOf(world, scope, npc.Id).Carried;
+
+        Assert.Equal([(1, null), (2, true)], seen.Select(c => (c.ResourceId, c.InHands)));
+        Assert.DoesNotContain("inHands", System.Text.Json.JsonSerializer.Serialize(seen[0], System.Text.Json.JsonSerializerOptions.Web));
+        Assert.Contains("\"inHands\":true", System.Text.Json.JsonSerializer.Serialize(seen[1], System.Text.Json.JsonSerializerOptions.Web));
+    }
+
     /// <summary>#47 (ADR-0081): a peça levada diz como o corpo a leva, e o design diz o ponto de uso e o que a sonda mediu; sem função que ande, os campos não saem.</summary>
     [Fact]
     public void The_held_piece_says_how_it_is_carried_and_the_design_what_it_measures()

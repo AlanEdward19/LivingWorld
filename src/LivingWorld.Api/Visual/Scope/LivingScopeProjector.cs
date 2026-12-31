@@ -1,4 +1,5 @@
 using LivingWorld.Api.Visual.Catalogs;
+using LivingWorld.Api.Visual.Events;
 using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Domain.Behavior;
@@ -138,7 +139,7 @@ public static class LivingScopeProjector
         var climateCell = focusedCity is { } climateCity && world.FindCity(climateCity) is { } focused
             ? focused.Location
             : new CellCoord(world.Map.Width / 2, world.Map.Height / 2);
-        return new LivingScopeState(npcs, cities, buildings, processes, indicators, Events(world, events))
+        return new LivingScopeState(npcs, cities, buildings, processes, indicators, Events(world, events, observable.Names))
         {
             BodyReach = BodyReach.Cells,
             BuildingStates = frame.BuildingStates(visibleBuildings),
@@ -364,7 +365,7 @@ public static class LivingScopeProjector
         return true;
     }
 
-    private static List<NotableVisualEvent> Events(WorldState world, IReadOnlyList<WorldEvent>? events)
+    private static List<NotableVisualEvent> Events(WorldState world, IReadOnlyList<WorldEvent>? events, PresentationNames names)
     {
         var logged = (events ?? [])
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind).ThenBy(evt => evt.Payload, StringComparer.Ordinal)
@@ -374,19 +375,22 @@ public static class LivingScopeProjector
                 return new NotableVisualEvent(
                     evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? WildlifeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
                     EventInvolvementReader.LocationOf(world, evt, involved))
-                { Involved = involved, EventId = evt.EventId };
+                { Involved = involved, EventId = evt.EventId, Told = EventTeller.Tell(world, evt, involved, names) };
             });
         var founding = world.ActiveCities()
             .Where(city => city.FoundedFromCityId is not null)
-            .Select(city => new NotableVisualEvent(
-                city.FoundedAtTick,
-                WorldEventKind.SettlementFounded,
-                LivingEventPresentationCatalog.Describe(WorldEventKind.SettlementFounded),
-                city.Location)
-            { Involved = new EventInvolved(SubjectId: city.FounderId, CityId: city.Id.ToString(), Motive: city.FounderId is null ? null : "fundador") });
+            .Select(city =>
+            {
+                var involved = new EventInvolved(SubjectId: city.FounderId, CityId: city.Id.ToString(), Motive: city.FounderId is null ? null : "fundador");
+                var evt = new WorldEvent(city.FoundedAtTick, WorldEventKind.SettlementFounded, $"{city.Id.Value}|{city.FoundedFromCityId}|{city.FounderId ?? -1}|");
+                return new NotableVisualEvent(evt.Tick, evt.Kind, LivingEventPresentationCatalog.Describe(evt.Kind), city.Location)
+                { Involved = involved, Told = EventTeller.Tell(world, evt, involved, names) };
+            });
         return logged
             .Concat(founding)
-            .DistinctBy(evt => (evt.Tick, evt.Kind, evt.Label))
+            // #1465: dois nascimentos na mesma hora são dois; a miudeza igual da mesma hora segue numa linha só, agora com a conta
+            .GroupBy(evt => (evt.Tick, evt.Kind, evt.Label, Own: evt.Told is { Small: false } && evt.EventId > 0 ? evt.EventId : 0, evt.Told!.Group))
+            .Select(same => same.Skip(1).Any() && same.MinBy(evt => evt.EventId) is { EventId: > 0, Told: { } told } first ? first with { Told = told with { Count = same.Count() } } : same.First()) // o menor número não muda quando chega mais um: o cliente troca a linha, não soma outra
             .OrderBy(evt => evt.Tick).ThenBy(evt => evt.Kind)
             .ToList();
     }
