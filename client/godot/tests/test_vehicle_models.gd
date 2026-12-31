@@ -25,7 +25,7 @@ func test_the_scenario_car_has_real_dimensions_and_the_model_is_drawn_at_that_si
 	tree.root.add_child(node)
 	var box := FurnitureModels.node_bounds(node)
 	var m := Grid.cell_meters
-	check(absf(box.size.x * m - 4.2) < 0.35, "comprimento ~4,2 m (com para-choques): %.2f" % (box.size.x * m))
+	check(absf(box.size.x * m - 4.2) < 0.02, "comprimento 4,2 m com os para-choques, o mesmo que o motor reserva: %.2f" % (box.size.x * m))
 	check(box.size.z * m > 1.78 and box.size.z * m < 2.3, "largura 1,8 m (mais os retrovisores): %.2f" % (box.size.z * m))
 	check(absf(box.size.y * m - 1.5) < 0.06 and box.position.y > -0.001, "altura 1,5 m, sobre o chão: %.2f" % (box.size.y * m))
 	check(box.size.x * m > 2.2 * 1.7, "bem maior que uma pessoa (1,7 m): ao menos 2,2 vezes")

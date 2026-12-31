@@ -253,6 +253,60 @@ public class CarBays1418Tests
         Assert.True(seen.Count >= 12 && walked >= 6, $"{id}: {seen.Count} idas, {walked} com caminhada");
     }
 
+    /// <summary>#1432: em dois dias de vida, a qualquer hora, dois carros parados (na vaga de casa, no trabalho ou onde alguém os deixou) nunca ficam a menos de 75 cm um do outro: entre eles se passa a pé.</summary>
+    [Theory]
+    [InlineData("sandbox-casal")]
+    [InlineData("campina-do-poente")]
+    [InlineData("altos-do-varal")]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    public void No_two_parked_cars_are_ever_bumper_to_bumper(string id)
+    {
+        var world = World(id);
+        var host = new SimulationHost(new WorldHost(world, _clock!));
+        host.SetAccelerated(true);
+        var service = new PlayerService(new NoSink());
+        var city = world.ActiveCities().First();
+        var bad = new SortedSet<string>(StringComparer.Ordinal);
+        for (long stop = world.CurrentDate.TotalMilliseconds + 2 * 24 * 60 * Minute; world.CurrentDate.TotalMilliseconds < stop; host.Cycle(service))
+        {
+            long now = world.CurrentDate.TotalMilliseconds;
+            var parked = new List<(long Home, CellCoord Cell, Box Body)>();
+            foreach (var car in DailyCar.InCity(world, city.Id))
+            {
+                if (car.Trip is not { } trip) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
+                else if (DailyCar.InPark(trip, now)) parked.Add((car.Home, trip.Route[0], CarAt(trip.Route[0], HomeFreight.HeadingAt(world, world.FindBuilding(new(car.Home))!).X)));
+                else if (!trip.Off && DailyCar.Spot(trip, now) is null) parked.Add((car.Home, car.Cell, CarAt(car.Cell, car.HeadX)));
+            }
+            for (int i = 0; i < parked.Count; i++)
+                for (int j = i + 1; j < parked.Count; j++)
+                    if (Cross(parked[i].Body with { Half = Half + 0.5, Side = Side + 0.5 }, parked[j].Body)) bad.Add($"casa {parked[i].Home} em {parked[i].Cell} e casa {parked[j].Home} em {parked[j].Cell}");
+        }
+        Assert.True(bad.Count == 0, $"{id}: {string.Join("; ", bad)}");
+    }
+
+    /// <summary>#1432: um carro largado perto da vaga do trabalho, sem estar bem em cima dela, também a ocupa: quem chega para onde a lataria não encosta nele, ou vai a pé.</summary>
+    [Fact]
+    public void Who_arrives_never_parks_against_a_car_left_beside_the_bay()
+    {
+        var world = World("campina-do-poente");
+        var homes = DailyCar.InCity(world, world.ActiveCities().First().Id).Select(c => world.FindBuilding(new(c.Home))!).ToList();
+        int moved = 0;
+        foreach (var work in world.Workplaces.Where(w => w.Building is not null))
+        {
+            var park = HomeFreight.ShopFront(world, work).Park;
+            if (DailyCar.BayAt(world, homes[0], work) != park) continue;
+            homes[1].Edit = new HomeEdit { Car = new CarSpot(park.X + 1, park.Y + 1) };
+            var left = DailyCar.InCity(world, homes[1].City).Single(c => c.Home == homes[1].Id.Value);
+            var at = DailyCar.BayAt(world, homes[0], work);
+            Assert.NotEqual(park, at);
+            if (at is { } bay) Assert.False(Cross(CarAt(bay, HomeFreight.HeadingAt(world, world.Buildings.First(b => HomeFreight.FrontOf(world, b)?.Park == bay)).X), CarAt(left.Cell, left.HeadX)));
+            homes[1].Edit = null;
+            moved++;
+        }
+        Assert.True(moved > 0);
+    }
+
     private sealed class NoSink : IWorldEventSink { public void Record(WorldEvent evt) { } }
 
     /// <summary>#1417: quem foge do fogo também dá a volta nos carros, e nunca fica preso por causa deles: sem volta possível, passa.</summary>
