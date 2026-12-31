@@ -411,7 +411,7 @@ def apron(raw, name, kind, t):
         if y > w and not bib: break
         r = t.rows[i]
         n = 2 if y > w else 3
-        out = .010 if y < w else .034 if y == w and bib else .004 if y == w else .014
+        out = .018 if y < w else .026 if y == w and bib else .004 if y == w else .018
         p = [x + unit(x * [1, 0, 1] - SPIN) * out for x in r[:n]]
         if n == 2: p.append(mix(p[1], r[2] + unit(r[2] * [1, 0, 1] - SPIN) * out, .40))
         rows.append(g.add(p))
@@ -511,7 +511,7 @@ def biggest(p, t):
     return t[sums[to[t[:, 0]]] > sums.max() * .12]
 
 
-def lump(raw, goal, r=.0155, step=.0095, skin=.0062):
+def lump(raw, goal, r=.0115, step=.0088, skin=.0062):
     """cabelo e barba: as mechas soltas viram um volume só, com poucos cantos"""
     s = np.concatenate([raw.p, raw.p[raw.t].mean(1), (raw.p[raw.t[:, 0]] + raw.p[raw.t[:, 1]]) / 2]).astype(F)
     _, i = np.unique(np.round(s / .006).astype(int), axis=0, return_index=True); s = s[i]

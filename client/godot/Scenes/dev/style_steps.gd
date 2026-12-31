@@ -76,6 +76,8 @@ static func run(app: Node, a: PackedStringArray) -> void:
 			n.visible = true
 	Style.use("")
 	Figure.body_material()
+	app.world_view.process_mode = Node.PROCESS_MODE_INHERIT
+	app.rig.process_mode = Node.PROCESS_MODE_INHERIT
 
 
 static func _dress(app: Node, near: Array, cam: Camera3D, s: int, still: bool) -> void:
