@@ -197,7 +197,15 @@ public static class InteriorProjector
             .Select((piece, i) => piece.Spot is { } spot
                 ? new PlacedObject(piece.Id, piece.Variation, spot.Floor, spot.Cell, spot.Facing, world.LightIsOn(building.Id.Value, i) ? true : null) // #258: a luz ligada, como o motor a guarda
                 : new PlacedObject(piece.Id, piece.Variation))
-            .ToArray();
-        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects), furniture); // #427: a peça que se conserta mostra o uso de consertar
+            .ToList();
+        var served = LivingWorld.Simulation.Objects.HomeRepair.Served(world, catalog.Objects);
+        if (building.Position is { } origin && world.Households.Any(h => h.Dwelling == building.Id && !h.IsEmpty)
+            && LivingWorld.Simulation.Objects.HomeStorage.Of(world, building) is { Piece: null } sack) // #1451: a casa sem móvel de guardar guarda a comida num saco no chão
+        {
+            furniture.Add(new PlacedObject(sack.Id, 0, sack.Floor, new CellCoord(sack.Cell.X - origin.X, sack.Cell.Y - origin.Y), 0));
+            served = [.. served, LivingWorld.Simulation.Objects.HomeStorage.Sack];
+        }
+
+        return new InteriorObjects(catalog.Format, LivingWorld.Simulation.Objects.ObjectLooks.Dressed(served), furniture); // #427: a peça que se conserta mostra o uso de consertar
     }
 }

@@ -12,7 +12,8 @@ const WALL_HALF := 0.11 ## unidades: meia espessura da parede (wall_panels.gd TH
 const WALL_GAP_M := 0.012 ## folga em metros entre o fundo do móvel e a parede
 const DETAIL_RANGE := 11.0 ## unidades: as peças pequenas (livros, botões, almofadas) somem de longe; o corpo fica (LOD barato)
 const LIT_SHADE_GLOW := 2.4 ## #306: a cúpula acesa brilha (o motor diz se a luz está ligada; apagada fica com o brilho baixo de sempre)
-const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride"]
+const KINDS := ["bed", "pallet", "sofa", "armchair", "table", "chair", "fridge", "freezer", "stove", "sink", "shower", "toilet", "tv", "lamp", "floorlamp", "plant", "bookshelf", "rug", "painting", "computer", "bathtub", "wardrobe", "washer", "ride",
+	"bench", "crate", "barrel", "counter", "shelf", "chest", "anvil", "sack", "basket", "hearth", "log", "stone"] ## #1451: os móveis simples de toda época
 
 static var _meshes: Dictionary = {}
 static var _materials: Dictionary = {}
@@ -82,6 +83,18 @@ static func _generate(body: Node3D, model: Dictionary, size: Vector3, descriptor
 		"wardrobe": _wardrobe(body, size, style, variation)
 		"washer": _washer(body, size, style, variation)
 		"ride": _ride(body, size, style)
+		"bench": _bench(body, size, style)
+		"crate": _crate(body, size, style)
+		"barrel": _barrel(body, size, style)
+		"counter": _counter(body, size, style)
+		"shelf": _shelf(body, size, style)
+		"chest": _chest(body, size, style)
+		"anvil": _anvil(body, size, style)
+		"sack": _sack(body, size, style)
+		"basket": _basket(body, size, style)
+		"hearth": _hearth(body, size, style)
+		"log": _log(body, size, style)
+		"stone": _ball(body, 0.5, Vector3(0, size.y * 0.5, 0), _mat("ceramic", _color(style, "stone", "7d7a74")), size)
 
 
 ## #315: onde fica o assento de quem usa a peça (z em metros no referencial do `Body`): o lugar do primeiro uso do catálogo (`slot`, metros a
@@ -789,3 +802,117 @@ static func _washer(b: Node3D, s: Vector3, st: Dictionary, v: int) -> void:
 	_cyl(b, 0.15, 0.15, 0.04, Vector3(0, door_y, d / 2.0 + 0.002), glass, Vector3(90, 0, 0))
 	_cyl(b, 0.13, 0.13, 0.01, Vector3(0, door_y, d / 2.0 - 0.03), drum, Vector3(90, 0, 0), Vector3.ONE, true)
 	_box(b, Vector3(0.03, 0.08, 0.03), Vector3(0.17, door_y, d / 2.0 + 0.02), accent, 0.008, Vector3.ZERO, true)
+
+
+# ---------- #1451: os móveis simples ----------
+
+static func _bench(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "7a5a38"))
+	_box(b, Vector3(s.x, 0.05, s.z), Vector3(0, s.y - 0.025, 0), wood, 0.014)
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(0.05, s.y - 0.05, s.z - 0.06), Vector3(sx * (s.x / 2.0 - 0.13), (s.y - 0.05) / 2.0, 0), wood, 0.01)
+
+
+## Tábuas com vão entre elas e os quatro cantos.
+static func _crate(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "a27b52"))
+	var dark := _mat("wood", _color(st, "wood", "a27b52").darkened(0.45))
+	_box(b, Vector3(s.x - 0.05, s.y - 0.03, s.z - 0.05), Vector3(0, s.y / 2.0, 0), dark, 0.006)
+	var board := s.y / 3.0
+	for k in 3:
+		_no_shadow(_box(b, Vector3(s.x, board - 0.025, s.z), Vector3(0, board * (k + 0.5), 0), wood, 0.008))
+
+
+static func _barrel(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "7d5733"))
+	var hoop := _mat("metal", _color(st, "metal", "4c4a47"))
+	var r := minf(s.x, s.z) / 2.0
+	for sy in [0.0, 1.0]: # a barriga: dois troncos de cone, base com base
+		_cyl(b, r if sy == 0.0 else r * 0.82, r * 0.82 if sy == 0.0 else r, s.y / 2.0, Vector3(0, s.y * (0.25 + 0.5 * sy), 0), wood)
+	for at in [0.16, 0.84]:
+		_no_shadow(_cyl(b, r * 0.92, r * 0.92, 0.035, Vector3(0, s.y * at, 0), hoop))
+	_cyl(b, r * 0.72, r * 0.72, 0.02, Vector3(0, s.y, 0), _mat("wood", _color(st, "wood", "7d5733").lightened(0.12)), Vector3.ZERO, Vector3.ONE, true)
+
+
+static func _counter(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "6d5238"))
+	var dark := _mat("wood", _color(st, "wood", "6d5238").darkened(0.2))
+	_box(b, Vector3(s.x - 0.08, s.y - 0.05, s.z - 0.08), Vector3(0, (s.y - 0.05) / 2.0, 0), dark, 0.01)
+	_box(b, Vector3(s.x, 0.05, s.z), Vector3(0, s.y - 0.025, 0), wood, 0.014)
+	for k in 3:
+		_box(b, Vector3((s.x - 0.2) / 3.0, s.y - 0.25, 0.02), Vector3((k - 1) * (s.x - 0.1) / 3.0, s.y / 2.0 - 0.03, -s.z / 2.0 + 0.035), wood, 0.006, Vector3.ZERO, true)
+
+
+## Aberta, com a comida à vista: sacos embaixo, potes e tigelas nas tábuas.
+static func _shelf(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "7a5b3a"))
+	var cloth := _mat("fabric", _color(st, "fabric", "b59a6a"))
+	var clay := _mat("ceramic", _color(st, "ceramic", "b87955"))
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(0.05, s.y, s.z), Vector3(sx * (s.x / 2.0 - 0.025), s.y / 2.0, 0), wood, 0.01)
+	var gap := (s.y - 0.08) / 3.0
+	for k in 4:
+		_box(b, Vector3(s.x - 0.1, 0.035, s.z), Vector3(0, 0.06 + gap * k, 0), wood, 0.008)
+	for sx in [-1.0, 1.0]:
+		_ball(b, 0.5, Vector3(sx * s.x * 0.2, 0.06 + 0.15, 0), cloth, Vector3(s.x * 0.34, 0.34, s.z * 0.85))
+	for k in 3:
+		_cyl(b, 0.055, 0.075, 0.2, Vector3((k - 1) * s.x * 0.27, 0.06 + gap + 0.12, 0), clay)
+	for k in 2:
+		_cyl(b, 0.12, 0.07, 0.1, Vector3((k - 0.5) * s.x * 0.42, 0.06 + gap * 2.0 + 0.07, 0), wood if k == 0 else clay, Vector3.ZERO, Vector3.ONE, true)
+
+
+static func _chest(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var wood := _mat("wood", _color(st, "wood", "5f4329"))
+	var metal := _mat("metal", _color(st, "metal", "6f6a60"))
+	var low := s.y * 0.62
+	_box(b, Vector3(s.x, low, s.z), Vector3(0, low / 2.0, 0), wood, 0.012)
+	_cyl(b, s.z / 2.0, s.z / 2.0, s.x, Vector3(0, low, 0), wood, Vector3(0, 0, 90), Vector3(1, (s.y - low) / (s.z / 2.0), 1))
+	for sx in [-1.0, 1.0]:
+		_box(b, Vector3(0.05, low, s.z + 0.012), Vector3(sx * s.x * 0.3, low / 2.0, 0), metal, 0.004, Vector3.ZERO, true)
+	_box(b, Vector3(0.09, 0.11, 0.03), Vector3(0, low - 0.02, s.z / 2.0 + 0.008), metal, 0.008, Vector3.ZERO, true)
+
+
+static func _anvil(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var metal := _mat("metal", _color(st, "metal", "5b6068"))
+	var stump := s.y * 0.6
+	_cyl(b, s.z * 0.55, s.z * 0.6, stump, Vector3(0, stump / 2.0, 0), _mat("wood", _color(st, "wood", "5c4630")))
+	_box(b, Vector3(s.x * 0.45, s.y - stump, s.z * 0.45), Vector3(0, (s.y + stump) / 2.0, 0), metal, 0.02)
+	_box(b, Vector3(s.x * 0.7, 0.12, s.z * 0.6), Vector3(-s.x * 0.05, s.y - 0.06, 0), metal, 0.012)
+	_cyl(b, 0.012, 0.07, s.x * 0.3, Vector3(s.x * 0.42, s.y - 0.06, 0), metal, Vector3(0, 0, -90))
+
+
+## Boca amarrada: o corpo cheio, o gargalo e a corda.
+static func _sack(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var cloth := _mat("fabric", _color(st, "fabric", "b59a6a"))
+	var body := s.y * 0.8
+	_ball(b, 0.5, Vector3(0, body * 0.55, 0), cloth, Vector3(s.x, body * 1.1, s.z))
+	_cyl(b, s.x * 0.24, s.x * 0.12, s.y * 0.22, Vector3(0, s.y * 0.89, 0), cloth)
+	_cyl(b, s.x * 0.15, s.x * 0.15, 0.03, Vector3(0, s.y * 0.8, 0), _mat("fabric", _color(st, "accent", "7d6640")), Vector3.ZERO, Vector3.ONE, true)
+
+
+static func _basket(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var weave := _mat("fabric", _color(st, "fabric", "b08d57"))
+	var rim := _mat("fabric", _color(st, "accent", "8a6a3c"))
+	var r := minf(s.x, s.z) / 2.0
+	_cyl(b, r * 0.94, r * 0.74, s.y - 0.04, Vector3(0, (s.y - 0.04) / 2.0, 0), weave)
+	_cyl(b, r, r, 0.05, Vector3(0, s.y - 0.045, 0), rim)
+	_cyl(b, r * 0.86, r * 0.86, 0.015, Vector3(0, s.y - 0.015, 0), _mat("fabric", _color(st, "accent", "8a6a3c").darkened(0.4)), Vector3.ZERO, Vector3.ONE, true)
+
+
+static func _hearth(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var stone := _mat("ceramic", _color(st, "stone", "77726b"))
+	var r := minf(s.x, s.z) / 2.0
+	for k in 8:
+		var a := TAU * k / 8.0
+		_ball(b, 0.5, Vector3(cos(a) * (r - 0.13), 0.09, sin(a) * (r - 0.13)), stone, Vector3(0.24, 0.18, 0.2), Vector3(0, -rad_to_deg(a), 0))
+	_cyl(b, r * 0.6, r * 0.6, 0.03, Vector3(0, 0.015, 0), _mat("ceramic", Color("2b2724")))
+	for k in 3:
+		_cyl(b, 0.035, 0.045, r * 1.1, Vector3(0, 0.1, 0), _mat("wood", _color(st, "wood", "4a3423")), Vector3(0, 60.0 * k, 78))
+	_ball(b, 0.5, Vector3(0, 0.09, 0), _mat("ceramic", _color(st, "accent", "e8823a"), 1.6), Vector3(0.24, 0.12, 0.24), Vector3.ZERO, true)
+
+
+static func _log(b: Node3D, s: Vector3, st: Dictionary) -> void:
+	var r := minf(s.y, s.z) / 2.0
+	_cyl(b, r, r * 0.94, s.x, Vector3(0, r, 0), _mat("wood", _color(st, "wood", "6b4f33")), Vector3(0, 0, 90))
+	for sx in [-1.0, 1.0]:
+		_cyl(b, r * 0.86, r * 0.86, 0.012, Vector3(sx * s.x / 2.0, r, 0), _mat("wood", _color(st, "wood", "6b4f33").lightened(0.35)), Vector3(0, 0, 90), Vector3.ONE, true)
