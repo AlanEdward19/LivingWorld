@@ -7,6 +7,7 @@ const Grid := preload("res://Scenes/grid.gd")
 const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
+const PowerSynth := preload("res://Scenes/power/power_synth.gd")
 
 const LOOK_M := 2.5 ## #1418: até onde, da frente do carro, quem dirige olha se há gente (m)
 const ROOM_M := 0.35 ## ... e a folga para cada lado (m)
@@ -15,6 +16,10 @@ const WAIT_S := 20.0 ## segundos de mundo que o carro espera no máximo por quem
 const CATCH := 0.3 ## quanto anda a mais que o motor para recuperar a espera
 const LAST_WAIT_S := 3.0 ## #1418: ... e quando o motor já o tem na vaga: espera pouco e recupera logo, com quem dirige ainda ao volante
 const LAST_CATCH := 0.8
+const CRASH := {"wave": "noise", "baseHz": 190.0, "noise": 0.9} ## #1433: a lataria que bate: o golpe, o ruído e os cacos
+const CRASH_NEAR_M := 14.0
+const CRASH_FAR_M := 160.0
+const LOOSE_S := 2.2 ## quanto dura a peça que solta, em segundos de quem joga
 
 var people := {} ## id -> figura (`NpcRenderer.nodes`): quem dirige senta no carro
 var indoors: Callable ## (Vector3) -> bool: o ponto fica dentro de um prédio (quem está em casa não para o carro na rua)
@@ -24,6 +29,7 @@ var _seated: Dictionary = {} ## casa -> figura sentada ao volante
 var _late: Dictionary = {} ## #1418: casa -> horas de mundo que o carro está atrás do motor, por ter freado para alguém passar
 var _ending: Dictionary = {} ## casa -> o carro ainda na ida que o motor já deu por acabada, até chegar à vaga
 var _last_now := INF
+static var _crash_sound: AudioStreamWAV
 var _shown: Dictionary = {} ## casa -> o carro como a ida em curso o desenha
 
 
@@ -51,7 +57,10 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			_drawn[id] = node
 		if fresh or node.get_meta("look", "") != look:
 			node.mesh = VehicleModels.merged(car.look)
-			VehicleModels.VehicleShape.dress(node, car.look.color, car.look.get("wear", 0) * 0.01)
+			VehicleModels.VehicleShape.dress(node, car.look.color, car.look.get("wear", 0) * 0.01, car.look.get("dent", 0) * 0.01)
+			if not fresh and int(car.look.get("dent", 0)) > int(node.get_meta("dent", 0)):
+				_crash(node)
+			node.set_meta("dent", int(car.look.get("dent", 0)))
 			node.set_meta("ride", VehicleRider.ride_of(VehicleModels.model_of(car.look)))
 			node.scale = Vector3.ONE * Grid.units(1.0)
 			node.set_meta("look", look)
@@ -108,6 +117,43 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 				who.sit_in(VehicleRider.spot(node, ride), node.rotation.y + PI / 2.0, -node.rotation.z, ride)
 				continue
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
+
+
+## #1433: bateu agora, à vista: o som ali e um pedaço da lataria que salta e cai.
+func _crash(node: MeshInstance3D) -> void:
+	if not is_inside_tree():
+		return
+	if _crash_sound == null:
+		_crash_sound = PowerSynth.stream(CRASH, "impact")
+	var voice := AudioStreamPlayer3D.new()
+	voice.bus = "SFX" if AudioServer.get_bus_index("SFX") >= 0 else "Master"
+	voice.unit_size = Grid.units(CRASH_NEAR_M)
+	voice.max_distance = Grid.units(CRASH_FAR_M)
+	voice.stream = _crash_sound
+	voice.finished.connect(voice.queue_free)
+	add_child(voice)
+	voice.position = node.position
+	voice.play()
+	var piece := MeshInstance3D.new()
+	var plate := BoxMesh.new()
+	plate.size = Vector3(0.12, 0.1, 0.7) * Grid.units(1.0)
+	var skin := StandardMaterial3D.new()
+	skin.albedo_color = Color(0.2, 0.2, 0.21)
+	plate.material = skin
+	piece.mesh = plate
+	add_child(piece)
+	var ahead := Vector3(cos(node.rotation.y), 0.0, -sin(node.rotation.y))
+	var from := node.position + ahead * _half(node).x + Vector3.UP * Grid.units(0.5)
+	var to := from + ahead * Grid.units(1.4) + ahead.cross(Vector3.UP) * Grid.units(0.9)
+	to.y = node.position.y + Grid.units(0.06)
+	piece.position = from
+	piece.rotation.y = node.rotation.y
+	var fall := create_tween()
+	fall.tween_method(func(t: float) -> void:
+		piece.position = from.lerp(to, t) + Vector3.UP * Grid.units(1.1) * t * (1.0 - t) * 2.0
+		piece.rotation.x = t * TAU, 0.0, 1.0, 0.7)
+	fall.tween_interval(LOOSE_S)
+	fall.tween_callback(piece.queue_free)
 
 
 ## #1426: metade do comprimento e da largura deste modelo, em unidades do mundo.

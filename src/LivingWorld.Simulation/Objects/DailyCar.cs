@@ -56,9 +56,9 @@ public static class DailyCar
     }
 
     private static long? DriveMs(WorldState world, HomeDaily rule, Npc npc, long walkMs) =>
-        HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / car.Mps) : null;
+        HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { } car ? (long)(rule.ParkMin * MinuteMs + walkMs * Math.Max(0.3, world.Players.WalkMps) / (car.Mps * CarCrash.Pace(world, HomeLife.HomeOf(world, npc)))) : null;
 
-    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= Math.Max(rule.MinAgeYears, HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { MinAge: { } own } ? own : 0);
+    private static bool CanDrive(WorldState world, HomeDaily rule, Npc npc) => npc.IsAlive && !CarCrash.Afraid(world, HomeLife.HomeOf(world, npc), npc) && !world.IsHeld(npc.Id) && npc.AgeYears(world.CurrentDate) >= Math.Max(rule.MinAgeYears, HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, HomeLife.HomeOf(world, npc)) is { MinAge: { } own } ? own : 0);
 
     /// <summary>O carro está na vaga de casa, vazio e sem ninguém ao volante. #1233: casa sem frente não tem vaga, e quem mora nela vai a pé.</summary>
     private static bool AtHome(WorldState world, Npc npc, Building home)
@@ -99,7 +99,7 @@ public static class DailyCar
         if (RulesOf(world) is not { } rule || HomeLife.HomeOf(world, npc) is not { } home || HomeFreight.FrontOf(world, home) is not { } front) return;
         if (RouteTo(world, npc, home, front.Park, to) is not var (way, off)) return; // #1432: sem passagem em que o carro caiba
         var route = way.Cells;
-        double mps = HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, home) is { } car ? car.Mps : rule.StreetMps;
+        double mps = HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, home) is { } car ? car.Mps * CarCrash.Pace(world, home) : rule.StreetMps;
         long cellMs = Math.Max(1, (long)(Math.Max(0.1, world.Players.CellM) * (way.Line is null ? 1 : 0.5) / Math.Min(rule.StreetMps, mps) * 1000)), stepMs = FootCellMs(world);
         if (npc.Household is { } burns) Vehicles.Burn(world, home, burns.Value, 2 * Math.Max(0, goMs - rule.ParkMin * MinuteMs) / 1000.0 * mps); // #1426: ida e volta
         if (foot is null)
@@ -116,6 +116,7 @@ public static class DailyCar
         long walked = (foot?.Count ?? 0) * stepMs;
         Set(world, home, new CarTrip(npc.Id.Value, nowMs + walked, backMs - walked, cellMs, rest.X, rest.Y, route, off, foot, foot is null ? 0 : stepMs) { Line = way.Line });
         if (foot is null) Noise.Outside(world, ctx, home, front.Park, npc.Id.Value, Noise.EventCar, nowMs); // de longe, o motor só liga quando ela chega ao carro
+        CarCrash.Plan(world, ctx, home, npc, nowMs + walked, route.Count, (route.Count - 1) * cellMs);
         Step(world, ctx, home, nowMs + walked);
         world.TouchBuildings();
     }
@@ -201,12 +202,33 @@ public static class DailyCar
         world.TouchBuildings();
     }
 
+    /// <summary>#1433: bateu e não segue: o carro fica onde está, e quem dirigia continua a pé.</summary>
+    internal static void Halt(WorldState world, TickContext ctx, Building home, long whenMs)
+    {
+        if (home.Edit?.Trip is { Lost: false } trip) Strand(world, ctx, home, trip, whenMs);
+    }
+
+    internal static bool TripUnderWay(Building home) => home.Edit?.Trip is { Lost: false };
+
+    /// <summary>Quem está ao volante na célula <paramref name="cell"/> desta saída, de onde vinha e a que velocidade; nulo se a saída já é outra ou ninguém dirige.</summary>
+    internal static (Npc Driver, CellCoord From, CellCoord At, double Mps)? DriverAt(WorldState world, Building home, long outMs, int cell)
+    {
+        if (home.Edit?.Trip is not { Lost: false, Fetch: false } trip || trip.OutMs != outMs || cell < 1 || cell >= trip.Route.Count || world.FindNpc(new NpcId(trip.Driver)) is not { } driver || !Moves(world, home, driver)) return null;
+        return (driver, trip.Route[cell - 1], trip.Route[cell], Math.Max(0.1, world.Players.CellM) * (trip.Line is null ? 1 : 0.5) * 1000 / trip.CellMs);
+    }
+
     /// <summary>O carro ficou sem ninguém na rua e já devia ter voltado: um adulto livre em casa anda até ele pela rota e o traz. Sem ninguém agora, tenta de hora em hora. Se na casa só há corpo conduzido por jogador, que
     /// não sai sem ordem, o carro que estava fora do mapa fica parado na entrada do bairro, ao alcance dele (<c>drive</c>).</summary>
     private static void Fetch(WorldState world, TickContext ctx, Building home, CarTrip trip, HomeDaily rule)
     {
         long now = world.CurrentDate.TotalMilliseconds, step = FootCellMs(world), leg = LegMs(trip);
         long back = now + trip.Route.Count * step + (long)(rule.ParkMin * MinuteMs / 2) + leg;
+        if (CarCrash.Stuck(world, home) is not null) // #1433: batido, espera o conserto onde parou
+        {
+            Schedule(ctx, home, now + WorldMillis.PerHour, trip.OutMs);
+            return;
+        }
+
         bool conducted = false, others = false;
         foreach (var who in world.AliveNpcIndex.LivingIn(home.City))
         {

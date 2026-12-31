@@ -36,10 +36,11 @@ static func mesh_of(data: Dictionary) -> ArrayMesh:
 	return _models[key]
 
 
-## O que é deste veículo e não do modelo: a cor, o desgaste (0 a 1) e os metros rodados.
-static func dress(node: GeometryInstance3D, color: String, wear: float) -> void:
+## O que é deste veículo e não do modelo: a cor, o desgaste (0 a 1), os metros rodados e o amassado da batida (0 a 1, #1433).
+static func dress(node: GeometryInstance3D, color: String, wear: float, dent := 0.0) -> void:
 	node.set_instance_shader_parameter("paint", Color(color))
 	node.set_instance_shader_parameter("wear", wear)
+	node.set_instance_shader_parameter("dent", dent)
 
 
 static func roll(node: GeometryInstance3D, meters: float) -> void:

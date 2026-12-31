@@ -354,6 +354,13 @@ public static class HomeFreight
     private static Result<HomeOutcome> Drive(WorldState world, TickContext? ctx, Npc npc, Building building, HomeCatalog home, HomeHaul haul, string to, bool commit)
     {
         if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+        if (to == "repair") // #1433
+        {
+            if (CarCrash.Order(world, haul, building, npc, commit) is { } no) return HomeCommands.Refuse(no);
+            long cost = CarCrash.RulesOf(world) is { } crash ? CarCrash.CostOf(crash, car, building.Vehicle?.DamagePm ?? 0) : 0;
+            return HomeCommands.Ok(cost, 0, commit ? "Veículo no conserto" : $"Consertar o veículo: {cost}");
+        }
+
         if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);
         if (PlayerTasks.Of(world, npc) is not null || npc.BodyTask is { Action: DriveAction }) return HomeCommands.Refuse("o corpo está ocupado");
         if (HomeCommands.Shop(world, home) is not { } shop) return HomeCommands.Refuse("não há loja de móveis no bairro");
@@ -373,10 +380,12 @@ public static class HomeFreight
         PlayerCommands.TakeTheWheel(world, npc);
         npc.SetFine(new FinePose(carCell.X * FinePose.PerCell + 500, carCell.Y * FinePose.PerCell + 500, 0, 0, now)); // entra no carro: o corpo vai para onde ele está
         if (PlayerGround.PoseOf(world, npc) != carCell) npc.MoveTo(carCell, world.CurrentDate.TotalHours);
-        long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / car.Mps * 1000) + 8000;
+        double pace = car.Mps * CarCrash.Pace(world, building);
+        long estimate = (long)(Cheb(carCell, target) * 1.6 * world.Players.CellM / pace * 1000) + 8000;
         if (npc.Household is { } burns) Vehicles.Burn(world, building, burns.Value, Cheb(carCell, target) * 1.6 * world.Players.CellM);
         npc.SetBodyTask(new BodyTask(DriveAction, now, now + estimate) { Building = building.Id.Value, CellX = target.X, CellY = target.Y, LastMs = now });
         ctx?.ScheduleEventAtMs(now + 1, BodyTaskSystem.SystemName, $"{npc.Id.Value}|{now}|f");
+        if (ctx is not null) CarCrash.Plan(world, ctx, building, npc, now, 0, estimate - 8000);
         if (ctx is not null) Noise.Outside(world, ctx, building, carCell, npc.Id.Value, Noise.EventCar, now); // #283: o motor do carro na frente da casa
         return HomeCommands.Ok(0, 0, to == "shop" ? "A caminho da loja" : "A caminho de casa");
     }
@@ -419,6 +428,13 @@ public static class HomeFreight
         ctx.ScheduleEventAtMs(now + Math.Max(1, world.TickDeltaMs), BodyTaskSystem.SystemName, $"{npc.Id.Value}|{task.StartedAtMs}|f");
     }
 
+    /// <summary>#1433: o jogador bateu e o carro não anda mais: fica ali.</summary>
+    internal static void StopAt(WorldState world, TickContext ctx, Npc npc, Building building, CellCoord at)
+    {
+        if (npc.Fine is { } pose) npc.SetFine(pose with { HeadingX = 0, HeadingY = 0, AtMs = world.CurrentDate.TotalMilliseconds });
+        Park(world, ctx, npc, building, at);
+    }
+
     private static void Park(WorldState world, TickContext ctx, Npc npc, Building building, CellCoord at)
     {
         npc.SetBodyTask(null);
@@ -439,7 +455,7 @@ public static class HomeFreight
 
     /// <summary>A velocidade do corpo que dirige (m/s do veículo, em dado); nula se não dirige.</summary>
     public static double? DrivingMps(WorldState world, Npc npc) =>
-        npc.BodyTask is { Action: DriveAction } task && HaulOf(world) is { } haul && Vehicles.Of(haul, world.FindBuilding(new BuildingId(task.Building))) is { } car ? car.Mps : null;
+        npc.BodyTask is { Action: DriveAction } task && HaulOf(world) is { } haul && world.FindBuilding(new BuildingId(task.Building)) is var home && Vehicles.Of(haul, home) is { } car ? car.Mps * CarCrash.Pace(world, home) : null;
 
     /// <summary>Quanto a carga nas mãos alonga o passo (1 = sem carga): proporcional ao peso, dividido entre os dois que levam.</summary>
     public static double LoadFactor(WorldState world, Npc npc)

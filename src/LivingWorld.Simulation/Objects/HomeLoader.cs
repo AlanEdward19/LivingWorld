@@ -122,6 +122,7 @@ public static class HomeLoader
         for (int i = 0; i < haul.Vehicles.Count; i++)
             if (VehicleLoader.Error(haul.Vehicles[i], $"Home.haul.vehicles[{i}]") is { } wrong) return wrong;
         if (haul.Pick is { } pick && VehicleLoader.Error(pick) is { } odd) return odd;
+        if (haul.Crash is { } crash && VehicleLoader.Error(crash) is { } bad) return bad;
 
         if (haul.Choice is { } c && (c.WalkMaxMin is < 0 or > 240 || !double.IsFinite(c.IdleCoinsPerHour) || c.IdleCoinsPerHour < 0 || c.StayMin is < 0 or > 120 || c.WaitHours is < 0 or > 24 * 14))
             return "Home.haul.choice: {walkMaxMin 0 a 240, idleCoinsPerHour >= 0, stayMin 0 a 120, waitHours 0 a 336}";

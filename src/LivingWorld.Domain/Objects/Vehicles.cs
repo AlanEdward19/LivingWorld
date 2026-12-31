@@ -40,5 +40,8 @@ public static class VehicleMatter
 /// <c>UsedYears</c>: até quantos anos de uso ele já tinha. Sem o bloco, todas as casas têm o primeiro de <c>fleet</c>.</summary>
 public sealed record HomeVehiclePick(double IncomeMonths = 6, double Seat = 3, double Spare = 0.25, double Trade = 2.5, double Price = 1.5, double Taste = 2.5, double UsedYears = 12);
 
-/// <summary>#1426: o veículo que a casa tem: o modelo do catálogo, a cor e desde quando existe (ms do mundo; antes do começo, já veio usado).</summary>
-public sealed record OwnedVehicle(string Model, string Color, long MadeMs);
+/// <summary>#1426: o veículo que a casa tem: o modelo do catálogo, a cor e desde quando existe (ms do mundo; antes do começo, já veio usado). #1433: <c>DamagePm</c>, o estrago da batida em milésimos; <c>MendMs</c>, quando o conserto em curso
+/// acaba, e <c>MendTo</c>, o estrago que sobra dele; <c>Shy</c> não quer dirigir até <c>ShyMs</c>.</summary>
+public sealed record OwnedVehicle(string Model, string Color, long MadeMs,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DamagePm = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? MendMs = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MendTo = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Shy = null, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? ShyMs = null);

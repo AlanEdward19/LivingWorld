@@ -269,3 +269,22 @@ func test_whoever_is_indoors_does_not_stop_the_car() -> void: # #1418: gente em 
 	layer.indoors = func(_at: Vector3) -> bool: return true
 	check(not layer._someone_ahead(node, DRIVER), "em casa: segue")
 	app.queue_free()
+
+
+func test_a_crash_dents_the_car_with_a_sound_and_a_loose_piece_only_when_it_happens() -> void: # #1433
+	var layer := preload("res://Scenes/render/car_layer.gd").new()
+	tree.root.add_child(layer)
+	var whole := CarBook.parse(car())
+	var hit := car()
+	hit.dent = 40
+	layer.rebuild({HOUSE: whole}, 9.0)
+	eq(layer.get_child_count(), 1, "inteiro: só o carro")
+	layer.rebuild({HOUSE: CarBook.parse(hit)}, 9.0)
+	eq(layer.get_child_count(), 3, "bateu: o som e a peça que solta")
+	check(is_equal_approx(layer.get_child(0).get_instance_shader_parameter("dent"), 0.4), "o amassado que o motor diz")
+	layer.free()
+	var later := preload("res://Scenes/render/car_layer.gd").new()
+	tree.root.add_child(later)
+	later.rebuild({HOUSE: CarBook.parse(hit)}, 9.0)
+	eq(later.get_child_count(), 1, "quem chega depois só vê o amassado")
+	later.free()

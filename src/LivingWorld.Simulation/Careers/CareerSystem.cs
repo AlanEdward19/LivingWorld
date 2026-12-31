@@ -37,6 +37,7 @@ public sealed class CareerSystem : ISimulationSystem
         Workshop.Hourly(world, ledger, catalog, nowMs); // #498: as encomendas da freguesia de fora chegam à oficina
 
         LivingWorld.Simulation.Objects.Vehicles.Hourly(world, nowMs); // #1426: a casa nova escolhe o veículo dela
+        LivingWorld.Simulation.Objects.CarCrash.Hourly(world, ctx, nowMs); // #1433: o conserto do que bateu
         if (hod == catalog.Rules.BillHour) CareerWork.TickBills(world, ctx, nowMs);
         if (hod == catalog.Rules.BillHour) { LivingWorld.Simulation.Objects.Visits.Prune(world); LivingWorld.Simulation.Objects.HomePlan.Prune(world); } // #278: a intenção de quem morreu ou se mudou, o hábito de quem morreu e a compra de casa sem moradores saem do livro
         if (catalog.Plain is { } plain && world.ObjectCatalog?.Needs is not null) // #279: o turno comum (sem carreira) tem pausas e efeitos hora a hora; só quem tem catálogo de necessidades (o sandbox)

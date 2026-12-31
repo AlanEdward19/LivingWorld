@@ -40,6 +40,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.WinterGarmentMade] = "Alguém acabou uma roupa de inverno",
             [WorldEventKind.AnimalHunted] = "Alguém voltou da mata com caça",
             [WorldEventKind.HuntingAccident] = "Alguém se feriu caçando",
+            [WorldEventKind.VehicleCrashed] = "Alguém bateu com o veículo",
+            [WorldEventKind.VehicleMended] = "Um veículo voltou do conserto",
             [WorldEventKind.GranarySale] = "O dono do celeiro vendeu a sobra da safra",
             [WorldEventKind.TravelerDeparted] = "Alguém partiu para outro universo",
             [WorldEventKind.TravelerArrived] = "Alguém chegou de outro universo",

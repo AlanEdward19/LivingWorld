@@ -76,7 +76,7 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.CarVisual FittedCar = Car with { Id = 21, Trip = Car.Trip! with { Line = [new(9, 9), new(10, 9)] } };
 
         // #1426: o modelo da casa e o desgaste, e a forma que o cliente monta uma vez por modelo
-        public static readonly LivingWorld.Api.Visual.Observable.CarVisual OwnCar = Car with { Id = 22, Model = "car", Wear = 12 };
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual OwnCar = Car with { Id = 22, Model = "car", Wear = 12, Dent = 30 };
         public static readonly LivingWorld.Api.Visual.Observable.VehicleModelVisual VehicleModel = new("car", "Carro", [4.2, 1.8, 1.5], new Dictionary<string, string> { ["glass"] = "34495c" },
             [new("drive", [0.1, 0.4, 0.3], 0, 1, "sit")],
             [new("box", [1, 1, 1], [0, 0, 0], "5b7fa6", "porta", "paint", "x", [0, 0, 0], [0, 0, 0], "glass", 5, 2, new("spin", [0, 0], 3, 1, 1), "dent", 900), new("sphere", [1], [0, 0, 0], "5b7fa6")], true);

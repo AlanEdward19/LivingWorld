@@ -38,9 +38,9 @@ public static class Vehicles
         if (HomeFreight.HaulOf(world) is { } haul && Of(haul, home)?.LitersPer100 is > 0 and var per) Careers.CareerWork.Meter(world, household, Fuel, meters / 100_000 * per);
     }
 
-    /// <summary>O motivo de o veículo não sair: a conta do combustível cortada, num modelo que o gasta; nulo se ele anda.</summary>
+    /// <summary>O motivo de o veículo não sair: a conta do combustível cortada, num modelo que o gasta; nulo se ele anda. #1433: ou quebrado, ou no conserto.</summary>
     internal static string? Dry(WorldState world, Building home, long household) =>
-        HomeFreight.HaulOf(world) is { } haul && Of(haul, home)?.LitersPer100 is > 0 && Careers.CareerWork.ServiceCut(world, household, Fuel) ? "sem combustível: conta em atraso (pague nas Contas)" : null;
+        CarCrash.Stuck(world, home) is { } stuck ? stuck : HomeFreight.HaulOf(world) is { } haul && Of(haul, home)?.LitersPer100 is > 0 && Careers.CareerWork.ServiceCut(world, household, Fuel) ? "sem combustível: conta em atraso (pague nas Contas)" : null;
 
     /// <summary>O veículo da casa desta pessoa é aberto (moto, bicicleta, carroça): quem vai nele toma chuva.</summary>
     internal static bool IsOpen(WorldState world, Npc npc) =>
@@ -109,7 +109,7 @@ public static class Vehicles
     {
         if (catalog?.Home is not { Haul: { Pick: null, Daily: not null, Fleet: ["car"] } haul } home || haul.Vehicle("car") is not { Shape: null, Color: "5b7fa6" } old || Fleet.Value is not { } fleet) return catalog;
         var now = fleet.Vehicle("car")! with { TrunkKg = old.TrunkKg, TrunkLiters = old.TrunkLiters, Mps = old.Mps, SizeM = old.SizeM };
-        return catalog with { Home = home with { Haul = haul with { Pick = fleet.Pick, Fleet = fleet.Fleet, Vehicles = [.. haul.Vehicles.Select(v => v.Id == "car" ? now : v), .. fleet.Vehicles.Where(v => haul.Vehicle(v.Id) is null)] } } };
+        return catalog with { Home = home with { Haul = haul with { Pick = fleet.Pick, Crash = fleet.Crash, Fleet = fleet.Fleet, Vehicles = [.. haul.Vehicles.Select(v => v.Id == "car" ? now : v), .. fleet.Vehicles.Where(v => haul.Vehicle(v.Id) is null)] } } };
     }
 
     private static readonly Lazy<HomeHaul?> Fleet = new(() => HomeLifeLoader.Embedded("home-build")?["Home"]?.Deserialize<HomeCatalog>(new JsonSerializerOptions(JsonSerializerDefaults.Web)) is { } home ? VehicleLoader.WithReadyModels(home).Haul : null);
