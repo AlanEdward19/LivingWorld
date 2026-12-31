@@ -93,6 +93,7 @@ internal static class WorkPlaces
         private readonly List<(CellCoord Home, double Already)> _neighbours = [];
         private int _crew;
         private double _strength;
+        private ShopCustom? _custom;
         private bool _field;
         private bool[]? _taken;
         private long[] _nearest = [];
@@ -111,12 +112,14 @@ internal static class WorkPlaces
                 foreach (var h in world.Households)
                     if (h.City == city.Id && !h.IsEmpty && h.Dwelling is not null) needs._neighbours.Add((h.Location, NuisanceAt(world, h.Location)));
             if (needs._field) needs._taken = Taken(world, city, bounds);
+            else needs._custom = ShopCustom.Of(world, city, locationType);
 
             if (founder?.Household is { } own && world.FindHousehold(own) is { } home) needs.Anchors.Add(home.Location);
             if (needs._workers.Count > 0) needs.AddAnchor(Middle(needs._workers));
             foreach (var (place, _) in needs._trade.OrderByDescending(t => t.Trips).ThenBy(t => t.Place.Y).ThenBy(t => t.Place.X).Take(1)) needs.AddAnchor(place);
             // junto de outro do mesmo ofício: onde a vizinhança já ouve o martelo
-            foreach (var w in world.Workplaces)
+            if (needs._custom is { } custom) needs.AddAnchor(custom.Busiest); // #900: onde a freguesia compara
+            else foreach (var w in world.Workplaces)
                 if (w.City == city.Id && !w.Closed && w.LocationType.Id == locationType) { needs.AddAnchor(w.Location); break; }
             return needs;
         }
@@ -237,6 +240,7 @@ internal static class WorkPlaces
             var rules = world.StreetRules.Places!;
             foreach (var (home, already) in _neighbours)
                 cost += Math.Max(0, NuisanceTo(rules, _strength, Apart(home, cell)) - already) * rules.NuisanceDaysPerYear * dayWage;
+            if (_custom is { } custom) cost += custom.LostAt(cell);
             return _field ? cost + Land(world, cell, days, hourValue, dayWage) : cost;
         }
 

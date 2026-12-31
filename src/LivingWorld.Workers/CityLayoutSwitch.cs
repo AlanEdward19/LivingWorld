@@ -23,15 +23,17 @@ public static class CityLayoutSwitch
         string? ad192 = Environment.GetEnvironmentVariable("LW_AD192");
         string? ad195 = Environment.GetEnvironmentVariable("LW_AD195"); // AD-195: off|nowalk|nohome
         bool placesOff = Environment.GetEnvironmentVariable("LW_195") == "off"; // #195: a oficina no lote mais perto do largo
+        bool shopOff = Environment.GetEnvironmentVariable("LW_900") == "off"; // #900: todos sabem de longe o preço de cada oficina
         bool wellsOff = Environment.GetEnvironmentVariable("LW_194") == "off"; // #194: sem poço nem chafariz
         bool river = Environment.GetEnvironmentVariable("LW_RIVER") == "on"; // #184
-        if (!river && !layoutOff && !placesOff && !wellsOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
+        if (!river && !layoutOff && !placesOff && !shopOff && !wellsOff && !streetsOff && !ad179Off && !Ad185Off && !ad184Off && !ad184Part && ad192 is null && !ad194Off && ad195 is null) return null;
         var rules = layoutOff ? CityLayoutRules.Off : LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultCityLayout;
         if (streetsOff) return rules with { Streets = StreetRules.Off };
         if (river) rules = rules with { Streets = rules.Streets with { Crossing = new RiverCrossingRules(), LineByCell = true } };
         if (Ad185Off) rules = rules with { Streets = rules.Streets with { NearestJob = false } };
         if (ad184Off) rules = rules with { Streets = rules.Streets.WithoutAd184() }; // AD-184: obra como na AD-179
         if (placesOff) rules = rules with { Streets = rules.Streets with { Places = null } };
+        if (shopOff && rules.Streets.Places is { } shops) rules = rules with { Streets = rules.Streets with { Places = shops with { Compare = null } } };
         if (wellsOff) rules = rules with { Streets = rules.Streets with { Wells = null } };
         if (ad194Off) rules = rules with { Streets = rules.Streets.WithoutAd194() };
         if (ad184 == "nohelpers") rules = rules with { Streets = rules.Streets with { HelpersBuild = false } };

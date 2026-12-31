@@ -61,7 +61,8 @@ public sealed class HomeWaresSystem : ISimulationSystem
                 long missing = (long)Math.Ceiling(kit) - home.Stock.GetValueOrDefault(ware);
                 if (missing <= 0) continue;
                 long spare = PavingDecision.MeansOf(world, home.Id.Value, PavingDecision.NobodyOrdered) - keepPerHead * home.Members.Count;
-                missing -= Buy(world, ctx, city, makers, home, ware, missing, ref spare);
+                var sellers = Cities.ShopCustom.Arrange(world, home.Location, makers, w => Math.Max(1, w.Prices[ware]), missing); // #900
+                missing -= Buy(world, ctx, city, sellers, home, ware, missing, ref spare);
                 long price = makers.Count == 0 ? long.MaxValue : Math.Max(1, makers[0].Prices[ware]);
                 if (spare >= price) orders += Math.Min(missing, spare / price);
             }
@@ -94,7 +95,7 @@ public sealed class HomeWaresSystem : ISimulationSystem
         if (worn > 0 && home.Withdraw(ware, worn).IsSuccess) world.RecordResourceConsumed(ware, worn);
     }
 
-    private static long Buy(WorldState world, TickContext ctx, City city, List<Workplace> makers, Household home, ResourceType ware, long wanted, ref long spare)
+    private static long Buy(WorldState world, TickContext ctx, City city, IReadOnlyList<Workplace> makers, Household home, ResourceType ware, long wanted, ref long spare)
     {
         long bought = 0;
         foreach (var shop in makers)

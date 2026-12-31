@@ -64,6 +64,10 @@ internal static class Freight
     {
         Workplace? seller = null;
         long price = 0;
+        if (sellers.Count > 1 && Cities.ShopCustom.RulesOf(world) is not null) // #900: escolhe o lugar e, nele, o mais barato
+            sellers = [.. Cities.ShopCustom.Arrange(world, buyer?.Location ?? city.Location,
+                [.. sellers.Where(w => w != buyer && !w.Closed && w.Stock.GetValueOrDefault(resource) > 0)],
+                w => InputSupplySystem.PriceOf(world.EconomyRules, w, resource), wanted).Take(1)];
         foreach (var w in sellers)
         {
             if (w == buyer || w.Closed || w.Stock.GetValueOrDefault(resource) <= 0) continue;

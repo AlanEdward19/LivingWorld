@@ -15,6 +15,14 @@ Tudo na moeda da escolha da casa: horas pela rota × o valor da hora (jornal ÷ 
 
 A casa nova também paga o incômodo na escolha dela, então a moradia se afasta da ferraria e a ferraria da moradia.
 
+## A rua do ofício (#900, `CompareRules`, `ShopCustom`)
+O freguês (casa, oficina, cidade) não sabe de longe o preço do dia: vai a um lugar e compra do mais barato que vê ali; o que faltar, no lugar
+seguinte. Escolhe o lugar pela ida menos o que espera poupar comparando: o menor de n preços com desvio-padrão de 0,19 (o piso da faixa de 0,19 a
+0,36 de [Kaplan e Menzio, 2015](https://www.nber.org/papers/w19877)). É a explicação de [Wolinsky, 1983](https://ideas.repec.org/a/rje/bellje/v14y1983ispringp275-282.html)
+para lojas iguais ficarem juntas. Quem abre soma ao custo do lote a venda de um ano que ficaria com os outros. Em 20 sementes, três ferrarias
+abertas em seguida ficam mais perto umas das outras em 14, mais longe em nenhuma e no mesmo lugar em 6. Ir só ao mais perto fazia o contrário
+(mais longe em 13). O alcance da vista (`SightCells`, 30 m) é estimativa. `LW_900=off` ou `Compare` ausente (mundo salvo antes): como antes.
+
 ## Quem usa
 A oficina de quem empreende ([venture](venture.md)) e a obra da fila da cidade que tem local de trabalho. O que nasce com o mundo
 (cenário, semeadura) fica onde o cenário pôs.
@@ -26,8 +34,6 @@ centro. O valor da casa e os lotes seguintes já partem do largo. Quem funda sem
 `City.FounderHouse` guarda o prédio; o cliente recebe `houseOfFounderId` no prédio e o link na ficha da cidade.
 
 ## Limites
-- **Bairro de ofício ainda não se forma.** A vizinhança que já ouve um martelo não aproxima a ferraria nova da outra em nenhuma de 20
-  sementes (eram 2 no traçado antigo): havendo lote longe das casas, ela vai para lá. Falta um motivo para ofícios iguais se juntarem (freguês que compara, carga dividida).
 - Vale só com a rua e a busca de água de verdade e com água no mapa; sem isso, o lote mais perto do largo, como antes.
 - `StreetRules.Places` nulo (`LW_195=off`) devolve a colocação de antes.
 - Os números do incômodo (raio, dias de jornal) são estimativas sem fonte firme. **Precisam de conferência.**

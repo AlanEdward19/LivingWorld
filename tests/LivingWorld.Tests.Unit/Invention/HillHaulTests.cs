@@ -2,7 +2,6 @@ using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.Invention;
 using LivingWorld.Simulation.Cities.Streets;
 using LivingWorld.Simulation.Core;
-using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Tests.Unit.Economy.Mining;
 

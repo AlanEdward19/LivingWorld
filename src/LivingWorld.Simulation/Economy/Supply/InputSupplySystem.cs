@@ -52,7 +52,7 @@ public sealed class InputSupplySystem : ISimulationSystem
                 long missing = target - city.Stock.GetValueOrDefault(resource);
                 if (missing <= 0) continue;
                 if (freight) { Freight.Request(world, city, null, resource, missing, workplaces, city.Treasury); continue; }
-                long bought = Buy(rules, workplaces, null, resource, missing,
+                long bought = Buy(world, workplaces, null, city.Location, resource, missing,
                     city.Treasury, out var paid);
                 if (bought <= 0) continue;
                 city.TryDebitTreasury(paid);
@@ -90,7 +90,7 @@ public sealed class InputSupplySystem : ISimulationSystem
             var makers = workplaces.Where(w => !(catalog.Recipes.TryGetValue(w.LocationType.Id, out var r) && r.Tool?.ResourceId == tool.ResourceId)).ToList();
             if (freight is not null) Freight.Request(world, freight, buyer, toolResource, Math.Min(lacking, toolRoom), makers, buyer.Treasury);
             var paidTools = Money.Zero;
-            long boughtTools = freight is not null ? 0 : Buy(rules, makers, buyer, toolResource, Math.Min(lacking, toolRoom), buyer.Treasury, out paidTools);
+            long boughtTools = freight is not null ? 0 : Buy(world, makers, buyer, buyer.Location, toolResource, Math.Min(lacking, toolRoom), buyer.Treasury, out paidTools);
             if (boughtTools > 0)
             {
                 buyer.TryDebitTreasury(paidTools);
@@ -107,7 +107,7 @@ public sealed class InputSupplySystem : ISimulationSystem
 
             long room = rules.CapacityOf(resource, buyer.LocationType) - buyer.Stock.GetValueOrDefault(resource);
             if (freight is not null) { Freight.Request(world, freight, buyer, resource, Math.Min(missing, room), workplaces, buyer.Treasury); continue; }
-            long bought = Buy(rules, workplaces, buyer, resource, Math.Min(missing, room),
+            long bought = Buy(world, workplaces, buyer, buyer.Location, resource, Math.Min(missing, room),
                 buyer.Treasury, out var paid);
             if (bought <= 0) continue;
             buyer.TryDebitTreasury(paid);
@@ -115,22 +115,23 @@ public sealed class InputSupplySystem : ISimulationSystem
         }
     }
 
-    /// <summary>Compra até <paramref name="wanted"/> unidades dos vendedores mais baratos (desempate pelo menor id),
+    /// <summary>Compra até <paramref name="wanted"/> unidades dos vendedores mais baratos (desempate pelo menor id; com o freguês que compara no lugar, #900, um lugar de cada vez),
     /// limitado ao caixa do comprador. Retira o estoque e credita o caixa de cada vendedor; devolve a quantidade e o
     /// total pago, que o chamador debita do comprador.</summary>
     private static long Buy(
-        EconomyRules rules, List<Workplace> workplaces, Workplace? buyer, ResourceType resource, long wanted,
+        WorldState world, List<Workplace> workplaces, Workplace? buyer, LivingWorld.Domain.Geography.CellCoord at, ResourceType resource, long wanted,
         Money buyerTreasury, out Money paid)
     {
         paid = Money.Zero;
         if (wanted <= 0) return 0;
 
+        var rules = world.EconomyRules;
         long remainingFunds = buyerTreasury.Amount;
         long bought = 0;
         long total = 0;
-        foreach (var seller in workplaces
-                     .Where(w => w != buyer && w.Stock.GetValueOrDefault(resource) > 0)
-                     .OrderBy(w => PriceOf(rules, w, resource)).ThenBy(w => w.Id.Value))
+        var cheapestFirst = workplaces.Where(w => w != buyer && w.Stock.GetValueOrDefault(resource) > 0)
+            .OrderBy(w => PriceOf(rules, w, resource)).ThenBy(w => w.Id.Value).ToList();
+        foreach (var seller in Cities.ShopCustom.Arrange(world, at, cheapestFirst, w => PriceOf(rules, w, resource), wanted)) // #900: um lugar de cada vez
         {
             if (bought >= wanted) break;
             long price = PriceOf(rules, seller, resource);
