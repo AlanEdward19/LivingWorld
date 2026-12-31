@@ -54,7 +54,7 @@ public sealed record StudySchool(string Id, string Name, int Place, string Lette
 public sealed record StudyFounding(int Pupils, int FromAgeYears, long Cost, int BuildDays)
 {
     /// <summary>O que vale no mundo que não diz.</summary>
-    public static readonly StudyFounding Default = new(6, 30, 600, 20);
+    public static readonly StudyFounding Default = new(6, 30, 300, 20);
 }
 
 /// <summary>Uma casa da escola e o traço de quem ela recebe (<c>ambition</c>, <c>loyalty</c>...).</summary>

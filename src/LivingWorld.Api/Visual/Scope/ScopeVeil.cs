@@ -4,6 +4,7 @@ using LivingWorld.Api.Visual.Projection;
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -132,6 +133,10 @@ public sealed class ScopeVeil
         _shown = Cover(_whole, _places);
         return delta with { Payload = ScopeDeltaBuilder.Diff(change.Tick, before, _shown) };
     }
+
+    /// <summary>Notícia do povo que este corpo, sendo de fora, ouviria só de boca: não chega a ele. O que ele viu, sim, e a magia feita em público corre como qualquer boato.</summary>
+    public static bool Hushes(WorldState world, Npc npc, WorldEventKind kind, int hops) =>
+        hops > 0 && kind != WorldEventKind.PowerSecretBroken && Told.Contains(kind) && StudyVeil.HiddenFrom(world, npc).Count > 0;
 
     private static readonly WorldEventKind[] Told =
         [WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased, WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, WorldEventKind.SpellBackfired,

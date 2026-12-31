@@ -18,6 +18,13 @@ public partial class PowerStudyTests
     private static Building Hall(WorldState w, int type) => w.FindBuilding(w.Workplaces.First(p => p.LocationType.Id == type).Building!.Value)!;
     private static void Bring(Scene s, Building building) => StructureDamage.Hurt(s.World, s.Ctx, building, 1000, StructureDamage.NoAuthor, "teste");
     private static void Watch(Scene s) => StudyFoundations.Hourly(s.World, s.Ctx, StudyPeople.Rules(s.World)!, FolkOf(s.World), 3);
+    private static void OnlyClassesWithAHall(JsonObject b)
+    {
+        b.Remove("Society");
+        var classes = b["Classes"]!.AsArray();
+        foreach (var c in classes.Where(c => (int?)c!["Place"] is not (11 or 15)).ToList()) classes.Remove(c); // a turma do largo não tem prédio para cair
+    }
+
     private static void OneChildIsEnough(JsonObject b) => b["Society"]!["Founding"] = new JsonObject { ["Pupils"] = 1, ["Cost"] = 200, ["BuildDays"] = 2 };
 
     [Fact]
@@ -59,7 +66,7 @@ public partial class PowerStudyTests
     {
         Scene Run()
         {
-            var s = new Scene(study: society ? OneChildIsEnough : b => b.Remove("Society"));
+            var s = new Scene(study: society ? OneChildIsEnough : OnlyClassesWithAHall);
             foreach (int type in new[] { 11, 15 }) Bring(s, Hall(s.World, type));
             s.Clock.Run(s.World, 56 * 24);
             return s;
@@ -68,6 +75,9 @@ public partial class PowerStudyTests
         var w = s.World;
         Assert.Contains(s.Sink.Events, e => e.Kind == WorldEventKind.PowerSchoolFounded);
         var school = w.PowerStudy!.Commons!.Founded!.First(f => f.Opened);
+        if (society) Assert.True(StudyPeople.Rules(w)!.Society!.School("escola-de-dentro")!.Ruined); // o prédio da nova não reergue a antiga
+        Assert.All(s.Sink.Events.Where(e => e.Kind == WorldEventKind.PowerSchoolEntered), e => // só quem tem idade de aluno
+            Assert.InRange(w.FindNpc(new NpcId(long.Parse(e.Payload.Split('|')[0])))!.AgeYears(w.CurrentDate), 11, 25));
         var place = w.FindWorkplace(new WorkplaceId(school.Workplace))!;
         var study = StudyPeople.Rules(w)!;
         Assert.Contains(study.Hidden, h => h.Has(place.Location)); // o povo tem lugar escondido com chão livre
@@ -80,6 +90,19 @@ public partial class PowerStudyTests
         Watch(s);
         Assert.True(StudyPeople.Rules(w)!.Society!.School(school.Id)!.Ruined);
         Assert.DoesNotContain(StudyPeople.Rules(w)!.Classes, c => c.Id.StartsWith(school.Id + ":", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Classes_open_to_all_count_as_room_until_their_building_falls()
+    {
+        var s = new Scene(study: b => b.Remove("Society"));
+        var w = s.World;
+        var rules = StudyPeople.Rules(w)!;
+        int before = StudyFoundations.Unserved(w, rules, FolkOf(w), s.Folk.City).Count;
+        Assert.True(before < Children(w).Count);
+        foreach (int type in new[] { 11, 15 }) Bring(s, Hall(w, type));
+        Assert.False(StudyFoundations.Stands(w, 11, s.Folk.City));
+        Assert.True(StudyFoundations.Unserved(w, rules, FolkOf(w), s.Folk.City).Count > before);
     }
 
     [Fact]

@@ -32,6 +32,7 @@ internal static class StudyLessons
             {
                 string where = city.ToString();
                 if (rules.Society?.OwnerOf(lesson.Id)?.City is { } only && only != where) continue; // a fundada no jogo é de uma cidade só
+                if (!StudyFoundations.Stands(world, lesson.Place, city)) continue; // o prédio da aula está no chão
                 var free = folk.FindAll(n => n.City == city && !busy.Contains(n.Id.Value) && !Customs.Called(world, n, day) && !world.IsHeld(n.Id));
                 var roster = world.PowerStudy!.Rosters.Find(r => r.Class == lesson.Id && r.City == where);
                 var teachers = free.FindAll(n => n.ControllerId is null && n.AgeYears(world.CurrentDate) >= TeacherYears && Mastery(world, n, lesson) > 0 && StudySchools.MayTeach(world, lesson, n));
@@ -65,7 +66,7 @@ internal static class StudyLessons
     /// <summary>O lugar deste tipo na cidade dela; nulo se não há.</summary>
     internal static LivingWorld.Domain.Economy.Workplace? Building(WorldState world, int type, Npc npc) =>
         type < 0 ? world.FindWorkplace(new WorkplaceId(-type)) : // o lugar da escola fundada no jogo
-        world.Workplaces.Where(w => !w.Closed && w.City == npc.City && w.LocationType.Id == type).OrderBy(w => w.Id.Value).FirstOrDefault();
+        world.Workplaces.Where(w => !w.Closed && w.City == npc.City && w.LocationType.Id == type && !StudyFoundations.IsFounded(world, w)).OrderBy(w => StudyFoundations.HurtPm(world, w) >= 1000).ThenBy(w => w.Id.Value).FirstOrDefault();
 
     /// <summary>A hora que acabou foi de aula? Quem estava lá com quem ensina aprende o que menos sabe da matéria.</summary>
     internal static void Teach(WorldState world, TickContext ctx, PowerStudyRules rules)

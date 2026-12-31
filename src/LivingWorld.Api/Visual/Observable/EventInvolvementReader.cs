@@ -45,7 +45,8 @@ public static class EventInvolvementReader
             WorldEventKind.SnareSet => new(AuthorId: L(0)), // #1361
             WorldEventKind.PowerSecretErased => new(AuthorId: L(0), VictimId: L(1)), // #1371
             WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk
-                or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerTrialHeld or WorldEventKind.PowerCircleJoined or WorldEventKind.PowerSchoolFounded => new(AuthorId: L(0)),
+                or WorldEventKind.PowerSchoolEntered or WorldEventKind.PowerExamHeld or WorldEventKind.PowerCircleJoined or WorldEventKind.PowerSchoolFounded => new(AuthorId: L(0)),
+            WorldEventKind.PowerTrialHeld => new(L(0)), // o réu: quem decide é o conselho
             WorldEventKind.PowerSchoolFell => new(BuildingId: L(1)),
             WorldEventKind.PowerCurseCaught => new(AuthorId: L(2), VictimId: L(0)),
             WorldEventKind.BodyTaken => new(SubjectId: L(0), OtherId: L(1), BuildingId: L(5) is >= 0 and var home ? home : null), // #1188

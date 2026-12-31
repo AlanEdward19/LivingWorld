@@ -16,7 +16,7 @@ internal static class StudySchools
     {
         if (society.Schools.Count == 0 || StudyPeople.Of(world, npc.Id)?.School is not null) return;
         int age = npc.AgeYears(world.CurrentDate);
-        var (school, house) = Pick(world, rules, society, npc, age);
+        var (school, house) = Pick(world, rules, society, npc, age, opening);
         if (school is null) return;
         if (opening && age >= 18) (StudyPeople.Edit(world, npc.Id).School, StudyPeople.Edit(world, npc.Id).House) = (school.Id, house?.Id);
         else Join(world, ctx, npc, school, house);
@@ -34,9 +34,15 @@ internal static class StudySchools
         StudySocietyLife.Notify(world, npc, $"Uma carta para você, de {school.Name}. {school.Letter}{(house is null ? "" : $" Sua casa: {house.Name}{(house.Motto.Length > 0 ? $" («{house.Motto}»)" : "")}.")}".Trim());
     }
 
-    private static (StudySchool? School, StudyHouse? House) Pick(WorldState world, PowerStudyRules rules, StudySociety society, Npc npc, int age)
+    private static (StudySchool? School, StudyHouse? House) Pick(WorldState world, PowerStudyRules rules, StudySociety society, Npc npc, int age, bool opening)
     {
-        var open = society.Schools.Where(s => !s.Ruined && (s.City is null || s.City == npc.City.ToString()) && rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.FromAgeYears).DefaultIfEmpty(11).Min() <= age).ToList();
+        bool Takes(StudySchool s)
+        {
+            var own = rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).ToList();
+            return own.Count == 0 ? age >= 11 : own.Min(c => c.FromAgeYears) <= age && (opening || own.Max(c => c.ToAgeYears) >= age); // depois do começo do mundo, quem já passou da idade não vira aluno
+        }
+
+        var open = society.Schools.Where(s => !s.Ruined && (s.City is null || s.City == npc.City.ToString()) && Takes(s)).ToList();
         if (open.Count == 0) return (null, null);
         var kin = (npc.Household is { } h ? world.FindHousehold(h)?.Members ?? [] : []).Append(npc.MotherId ?? npc.Id).Append(npc.FatherId ?? npc.Id)
             .Where(id => id != npc.Id && world.FindNpc(id) is { } other && (other.Id == npc.MotherId || other.Id == npc.FatherId || other.MotherId is { } m && m == npc.MotherId)).OrderBy(id => id.Value);

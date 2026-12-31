@@ -48,7 +48,9 @@ internal static class StudyFoundations
     /// <summary>Devolve verdadeiro se alguma escola caiu, reabriu ou nasceu: quem lê as regras lê de novo.</summary>
     internal static bool Hourly(WorldState world, TickContext ctx, PowerStudyRules rules, List<Npc> folk, long hour)
     {
-        bool changed = Watch(world, ctx, rules, folk);
+        bool changed = Settle(world);
+        if (changed) rules = StudyPeople.Rules(world)!;
+        changed |= Watch(world, ctx, rules, folk);
         if (hour == RaidHour && rules.Society is { Circle: { RaidPm: > 0 } circle, Council: { } council }) Raid(world, ctx, rules, circle, council, folk);
         if (hour == OpenHour) changed |= Open(world, ctx, folk);
         if (hour == FoundHour && StudySocietyLife.Day(world, ctx) % world.Calendar.DaysPerMonth == 0) Needed(world, ctx, rules, folk);
@@ -61,6 +63,37 @@ internal static class StudyFoundations
         world.TouchPowerStudy();
     }
 
+    /// <summary>A cidade da escola fundada é a do lugar dela, mesmo depois de uma fusão ou de uma divisão.</summary>
+    private static bool Settle(WorldState world)
+    {
+        bool moved = false;
+        foreach (var school in world.PowerStudy?.Commons?.Founded ?? [])
+        {
+            var at = world.FindWorkplace(new WorkplaceId(school.Workplace))?.City ?? new CityId(Guid.Parse(school.City));
+            if (world.FindActiveCity(at) is not { } city || city.Id.ToString() == school.City) continue;
+            school.City = city.Id.ToString();
+            moved = true;
+        }
+        if (moved) Changed(world);
+        return moved;
+    }
+
+    /// <summary>O lugar é de uma escola fundada no jogo, e não das do dado.</summary>
+    internal static bool IsFounded(WorldState world, Workplace place) => world.PowerStudy?.Commons?.Founded?.Exists(f => f.Workplace == place.Id.Value) == true;
+
+    /// <summary>Dá para ter aula num lugar deste tipo nesta cidade: há um de pé, ou nunca houve prédio e a turma se reúne no largo.</summary>
+    internal static bool Stands(WorldState world, int type, CityId city)
+    {
+        bool any = false;
+        foreach (var place in world.Workplaces)
+        {
+            if (type <= 0 || place.LocationType.Id != type || place.City != city || place.Building is null || place.Closed || IsFounded(world, place)) continue;
+            if (HurtPm(world, place) < Full) return true;
+            any = true;
+        }
+        return !any;
+    }
+
     // --- cair e reabrir ---
 
     /// <summary>Os lugares com prédio em que a escola funciona; vazio para a que se reúne ao ar livre (essa não cai).</summary>
@@ -68,7 +101,7 @@ internal static class StudyFoundations
     {
         if (school.Place < 0) return world.FindWorkplace(new WorkplaceId(-school.Place)) is { Building: not null } own ? [own] : [];
         var halls = new List<Workplace>();
-        foreach (var place in world.Workplaces) if (school.Place > 0 && place.LocationType.Id == school.Place && place.Building is not null && !place.Closed) halls.Add(place);
+        foreach (var place in world.Workplaces) if (school.Place > 0 && place.LocationType.Id == school.Place && place.Building is not null && !place.Closed && !IsFounded(world, place)) halls.Add(place);
         return halls;
     }
 
@@ -123,7 +156,7 @@ internal static class StudyFoundations
     internal static void Raid(WorldState world, TickContext ctx, PowerStudyRules rules, StudyCircle circle, StudyCouncil council, List<Npc> folk)
     {
         var luck = ctx.OneShot($"study-raid-{ctx.CurrentTick}");
-        if (luck.NextDouble() * 1000 * world.Calendar.DaysPerMonth >= circle.RaidPm) return;
+        if (council.Forbidden.Count == 0 || luck.NextDouble() * 1000 * world.Calendar.DaysPerMonth >= circle.RaidPm) return;
         foreach (var school in rules.Society!.Schools)
         {
             if (school.Ruined || Halls(world, school).Find(h => HurtPm(world, h) < Full) is not { } hall || world.FindBuilding(hall.Building!.Value) is not { } building) continue;
@@ -168,8 +201,9 @@ internal static class StudyFoundations
     internal static List<Npc> Unserved(WorldState world, PowerStudyRules rules, List<Npc> folk, CityId city)
     {
         string here = city.ToString();
-        var near = (rules.Society?.Schools ?? []).Where(s => !s.Ruined && (s.City is { } at ? at == here : Halls(world, s).Exists(h => h.City == city))).ToList();
+        var near = (rules.Society?.Schools ?? []).Where(s => !s.Ruined && (s.City is null || s.City == here)).ToList(); // a do dado recebe de qualquer cidade
         int room = near.Sum(s => rules.Classes.Where(c => s.Classes.Contains(c.Id, StringComparer.Ordinal)).Select(c => c.Size).DefaultIfEmpty(DefaultSize).Min())
+            + rules.Classes.Where(c => rules.Society?.OwnerOf(c.Id) is null && c.FromAgeYears < GrownYears && Stands(world, c.Place, city)).Select(c => c.Size).DefaultIfEmpty(0).Min() // e a turma aberta a todos
             + (world.PowerStudy!.Commons?.Founded?.Where(f => !f.Opened && f.City == here).Sum(_ => DefaultSize) ?? 0);
         var children = folk.FindAll(n => n.City == city && n.AgeYears(world.CurrentDate) is >= ChildYears and < GrownYears);
         return children.OrderByDescending(n => StudyPeople.Of(world, n.Id)?.School is not { } id || !near.Exists(s => s.Id == id)).ThenByDescending(n => n.Id.Value).Take(Math.Max(0, children.Count - room)).ToList();
@@ -246,10 +280,10 @@ internal static class StudyFoundations
         foreach (var school in founded)
         {
             if (school.Opened || ctx.CurrentTick < school.OpensTick) continue;
-            any = true;
             var rules = StudyPeople.Rules(world)!;
-            var city = world.ActiveCities().First(c => c.Id == (world.FindNpc(new NpcId(school.Founder))?.City ?? c.Id));
+            if (world.FindActiveCity(new CityId(Guid.Parse(school.City))) is not { } city) continue; // a cidade acabou antes da obra
             var waiting = Unserved(world, rules, folk, city.Id); // antes de ela contar como vaga
+            any = true;
             school.City = city.Id.ToString();
             school.Workplace = Raise(world, ctx, rules, city)?.Id.Value ?? 0;
             school.Opened = true;

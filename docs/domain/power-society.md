@@ -35,7 +35,7 @@ O feitiço que mata usa o dano comum do motor. Todo feitiço proibido **cobra de
 ## Escolas que caem e nascem
 Vale para qualquer mundo com `Study`, com ou sem `Society` (`StudyFoundations`).
 - **Cai** quando o prédio chega ao chão, seja qual for a causa (fogo, tempestade, poder, ataque do círculo): as aulas param, os alunos mudam de
-  escola e a notícia corre. Reabre quando a obra de reparo da cidade acaba. A que se reúne no largo não tem prédio, e não cai.
+  escola e a notícia corre. Reabre quando a obra de reparo da cidade acaba. A que se reúne no largo não tem prédio, e não cai. A turma sem escola também para com o prédio no chão.
 - **Nasce** uma vez por mês onde sobra criança sem vaga: quem sabe ensinar e se importa põe metade do que tem, as famílias ajudam, a obra leva
   dias e o prédio fica num lugar escondido com chão livre (senão, num lote da cidade). As casas levam o nome do fundador e de quem mais ajudou.
 - O jogador que sabe o bastante funda a dele na roda «Sua vida» e paga tudo.

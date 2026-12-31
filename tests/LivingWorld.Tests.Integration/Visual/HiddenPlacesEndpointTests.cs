@@ -8,6 +8,7 @@ using LivingWorld.Api.Visual.Observable;
 using LivingWorld.Api.Visual.Scope;
 using LivingWorld.Api.World;
 using LivingWorld.Domain.Geography;
+using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities.Queries;
 using LivingWorld.Simulation.Core;
@@ -85,6 +86,17 @@ public class HiddenPlacesEndpointTests : IClassFixture<LivingWorldApiFactory>
         string inside = $"/visual/subscribe?scope=Interior&refId={shut.Id.Value}&mode=Spectator";
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync(inside)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{inside}&playerNpcId={outsider.Id.Value}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Hearsay_about_the_hidden_folk_does_not_reach_an_outsider_but_open_magic_does()
+    {
+        var (_, world, outsider, folk, _) = await Begin();
+        Assert.True(ScopeVeil.Hushes(world, outsider, WorldEventKind.PowerSchoolFell, hops: 1));
+        Assert.False(ScopeVeil.Hushes(world, outsider, WorldEventKind.PowerSchoolFell, hops: 0)); // viu com os próprios olhos
+        Assert.False(ScopeVeil.Hushes(world, outsider, WorldEventKind.PowerSecretBroken, hops: 2));
+        Assert.False(ScopeVeil.Hushes(world, outsider, WorldEventKind.Marriage, hops: 2));
+        Assert.False(ScopeVeil.Hushes(world, folk, WorldEventKind.PowerSchoolFell, hops: 1));
     }
 
     [Fact]
