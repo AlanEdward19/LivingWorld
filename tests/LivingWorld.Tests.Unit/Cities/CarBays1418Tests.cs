@@ -23,15 +23,16 @@ public class CarBays1418Tests
 {
     private const long Minute = 60_000;
 
-    [ThreadStatic] private static WorldClock? _clock; // o do último mundo aberto
+    [ThreadStatic] internal static WorldClock? _clock; // o do último mundo aberto
 
-    private static WorldState World(string id, ulong? seed = null)
+    internal static WorldState World(string id, ulong? seed = null, Action<JsonObject>? edit = null)
     {
         string root = SandboxFixtures.RepoRoot();
         var node = JsonNode.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "periods", id + ".json")))!.AsObject();
         var packs = (node["Packs"] as JsonArray)?.Select(p => p!.ToString()).ToList() ?? [];
         node.Remove("Packs");
         if (seed is { } s) node["Seed"] = s;
+        edit?.Invoke(node);
         string json = node.ToJsonString();
         foreach (var pack in packs)
             json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(root, "scenarios", "packs", pack, "pack.json"))).Value!]).Value!.Json;
@@ -338,7 +339,7 @@ public class CarBays1418Tests
             }
     }
 
-    private static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
+    internal static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
         HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0));
 
     [Theory]
