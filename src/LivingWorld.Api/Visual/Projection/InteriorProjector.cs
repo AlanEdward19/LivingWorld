@@ -94,7 +94,7 @@ public static class InteriorProjector
         var plan = BuildingLayoutGenerator.Generate(building);
         return world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(plan, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
             .Concat(Dead(world, buildingId))
             .ToArray();
     }
@@ -121,7 +121,7 @@ public static class InteriorProjector
         var layout = BuildingLayoutGenerator.Generate(building);
         var occupants = world.Npcs
             .Where(n => n.IsAlive && n.Interior is { } interior && interior.Building == buildingId && IsInside(layout, interior))
-            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, n.CurrentAction, n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
+            .Select(n => new InteriorOccupant(n.Id, n.Interior!.Floor, n.Interior!.LocalCell, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), n.Appearance, UsingObjectOf(world, building, n), UsingUseOf(world, building, n), SocialOf(world, n), ThoughtOf(world, n), MoodOf(world, n), InteriorBody.Of(world, n), InteriorBody.SymptomsOf(world, n), InteriorOutfit.Of(world, n), Catalogs.PowerVisual.Of(world, n.Id), Catalogs.ThrownVisual.Of(world, n), LivingWorld.Simulation.Players.LiftedPeople.BearerOf(world, n)?.Id.Value))
             .Concat(Dead(world, buildingId))
             .ToArray();
 

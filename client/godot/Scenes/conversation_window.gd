@@ -7,6 +7,8 @@ extends PanelContainer
 
 signal closed()
 signal warning(text: String)
+signal stayed() ## #1450: parou de andar ainda perto: a conversa segue, e a janela volta a segurar o mundo
+signal walked() ## #1450: o jogador apertou para andar: a janela larga o mundo e o corpo; quem encerra é o motor, ao se afastar
 
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
@@ -63,6 +65,10 @@ var _send_button: Button
 var _scroll: ScrollContainer
 var _deadline: Timer
 var _request := 0
+const WATCH_S := 0.5 ## #1450: s entre perguntas ao motor se os dois ainda conversam
+var walking := false ## #1450: saiu andando com a conversa aberta
+var _watch: Timer
+var _known := false ## o motor já disse que esta conversa existe (servidor antigo não diz nada)
 
 
 func _init() -> void:
@@ -126,6 +132,10 @@ func _init() -> void:
 	_deadline.wait_time = REPLY_TIMEOUT
 	_deadline.timeout.connect(_on_deadline)
 	add_child(_deadline)
+	_watch = Timer.new()
+	_watch.wait_time = WATCH_S
+	_watch.timeout.connect(check_talk)
+	add_child(_watch)
 
 
 const UiTheme := preload("res://Scenes/ui_theme.gd")
@@ -165,6 +175,8 @@ func _open(id: int, name: String, session: int) -> void:
 	lines = []
 	waiting = false
 	is_open = true
+	walking = false
+	_known = false
 	visible = true
 	_title.text = "Conversando com %s" % name
 	_rebuild()
@@ -179,7 +191,30 @@ func _open(id: int, name: String, session: int) -> void:
 	if is_inside_tree() and not game_style:
 		input.grab_focus()
 	if game_style:
+		if player_id != "" and _watch.is_inside_tree():
+			_watch.start()
 		await refresh_choices()
+
+
+## #1450: a conversa é do motor: se um dos dois foi embora, a janela fecha e diz como acabou.
+func check_talk() -> void:
+	if not is_open or player_id == "":
+		return
+	var asked := session_id
+	var response: Dictionary = await api.player_pose(player_id)
+	if not is_open or session_id != asked or not response.ok or not response.body is Dictionary:
+		return
+	var talk: Variant = response.body.get("talk")
+	var on: bool = talk is Dictionary and int(talk.get("with", -1)) == npc_id and not bool(talk.get("ended", false))
+	if on:
+		_known = true
+		if walking and not bool(talk.get("apart", false)) and not PlayPrefs.step_keys().keys().any(PlayPrefs.is_down):
+			walking = false
+			stayed.emit()
+	elif _known or talk is Dictionary and int(talk.get("with", -1)) == npc_id:
+		var words: Variant = talk.get("words") if talk is Dictionary else null
+		_finish("%s." % words if words != null else "A conversa acabou.")
+		await api.conversation_end(asked)
 
 
 ## #455: relê do motor as falas de agora (a relação, as metas, a hora mudam a cada fala); sem resposta válida, nenhuma fala pronta (o texto livre continua).
@@ -288,6 +323,12 @@ func pick(index: int) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if is_open and game_style and not walking and not input.has_focus() and _walks(event):
+		walking = true
+		walked.emit() # #1450: a tecla segue para o corpo
+		return
+	if walking: # as teclas são do corpo
+		return
 	if not (is_open and game_style and event is InputEventKey and event.pressed and not event.echo) or input.has_focus():
 		return
 	if event.keycode >= KEY_1 and event.keycode < KEY_1 + choices.size():
@@ -296,6 +337,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 		get_viewport().set_input_as_handled()
 		input.grab_focus()
+
+
+static func _walks(event: InputEvent) -> bool:
+	if event is InputEventKey:
+		return event.pressed and not event.echo and PlayPrefs.step_keys().keys().any(func(code): return event.keycode == code or event.physical_keycode == code)
+	return event is InputEventJoypadMotion and event.axis in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y] and absf(event.axis_value) > 0.5
 
 
 func end_conversation() -> void:
@@ -322,6 +369,8 @@ func _finish(reason: String) -> void:
 func _close() -> void:
 	is_open = false
 	waiting = false
+	walking = false
+	_watch.stop()
 	_request += 1
 	visible = false
 	session_id = -1

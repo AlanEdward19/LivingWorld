@@ -77,7 +77,7 @@ public static class CityProjector
         var residents = world.Npcs
             .Where(n => n.IsAlive && n.City == cityId && (!LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, n) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(world, n))) // #263: quem está no turno de trabalho não está no mapa; #296: quem dirige na rota, sim
             .Select(n => new CityResidentMarker(
-                n.Id, LivingWorld.Simulation.Objects.FairGround.StallOf(world, n)?.Cell ?? n.CurrentLocation, n.CurrentAction, ExtraordinaryNpcVisualProjector.Build(world, n.Id), n.Appearance))
+                n.Id, LivingWorld.Simulation.Objects.FairGround.StallOf(world, n)?.Cell ?? n.CurrentLocation, LivingWorld.Simulation.Players.Talks.ShownAction(world, n), ExtraordinaryNpcVisualProjector.Build(world, n.Id), n.Appearance))
             .ToList();
 
         // Bounds resolvidos antes dos marcadores de prédio -- Resolve agora precisa deles pra

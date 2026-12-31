@@ -33,7 +33,7 @@ internal static class TravelerBody
         nameof(Npc.StepReadyAtMs), nameof(Npc.Fine), nameof(Npc.JumpUntilMs), nameof(Npc.Combat), nameof(Npc.BodyTask), nameof(Npc.UseQueue),
         nameof(Npc.Interior), nameof(Npc.ControllerId), nameof(Npc.ControlledAction), nameof(Npc.ControlledPowerId), nameof(Npc.ControlMode),
         nameof(Npc.Captive), nameof(Npc.Will), nameof(Npc.DisappearedAtTick), nameof(Npc.AwaySinceMs), nameof(Npc.ArrivedAtTick), nameof(Npc.Wallet),
-        nameof(Npc.Arms), nameof(Npc.CarriedBy), nameof(Npc.PaidNight),
+        nameof(Npc.Arms), nameof(Npc.CarriedBy), nameof(Npc.PaidNight), nameof(Npc.Talk),
     ];
 
     internal static JsonObject Of(Npc npc) => JsonSerializer.SerializeToNode(npc, WorldSnapshot.SnapshotJsonOptions)!.AsObject();

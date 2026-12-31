@@ -216,6 +216,7 @@ public static partial class PlayerInteractions
         if (kind == "queue") return ObjectUsage.Dequeue(npc, (int)id) is { IsSuccess: false } gone ? Fail(gone.Error!) : Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0)); // #255: tirar da fila
         if (kind == DialogueOffers.Kind) return DialogueOffers.Choose(world, ctx, npc, id, verb); // #455: a fala escolhida na conversa, validada contra a oferta do motor
         if (kind == "person" && verb.StartsWith("social:", StringComparison.Ordinal)) return Social(world, ctx, npc, id, verb[7..]); // #259
+        if (kind == "person" && verb == Talks.GoodbyeVerb) return Talks.Goodbye(world, npc, id) ? Result<InteractionResult>.Ok(new InteractionResult(kind, id, verb, 0, 0)) : Fail($"{PlayerCommands.Conflict} interact: não há conversa"); // #1450
         if (kind == "person" && verb == "call") return CallOver(world, ctx, npc, id); // #268: chamar quem está num móvel
         string lookup = verb.StartsWith("queue:", StringComparison.Ordinal) ? "use:" + verb[6..] : verb; // #255: pôr na fila vale para o que a roda oferece como uso
         var offer = Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Id == id && o.Verbs.Contains(lookup));
@@ -247,7 +248,7 @@ public static partial class PlayerInteractions
             ("stall", _) => Sell(world, npc, world.FindWorkplace(new WorkplaceId(id))!, offer),
             ("bed", _) => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Sleep) is { IsSuccess: false } refused
                 ? Fail(refused.Error!) : Done(offer, verb, 0, 0),
-            ("person", "talk") => Talk(world, npc, world.FindNpc(new NpcId(id))!, offer),
+            ("person", "talk") => Talk(world, ctx, npc, world.FindNpc(new NpcId(id))!, offer),
             ("person", "strike") => PlayerCommands.Strike(world, ctx, npc.Id, npc.ControllerId!, new NpcId(id)) is { IsSuccess: false } hit
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
             ("person", LiftedPeople.LiftVerb) => Lift(world, ctx, npc, offer),
@@ -406,7 +407,7 @@ public static partial class PlayerInteractions
 
     /// <summary>Puxar conversa: a pessoa aceita ou não pela disponibilidade de sempre (ocupada, hostil); aceitando, o encontro conta como
     /// conversa no laço dos dois e quem foi chamado reage já.</summary>
-    private static Result<InteractionResult> Talk(WorldState world, Npc npc, Npc other, InteractionOffer offer)
+    private static Result<InteractionResult> Talk(WorldState world, TickContext ctx, Npc npc, Npc other, InteractionOffer offer)
     {
         long hours = world.CurrentDate.TotalHours;
         var decision = LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.Evaluate(other, world.NeedsRules,
@@ -424,6 +425,7 @@ public static partial class PlayerInteractions
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
         LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
+        Talks.Begin(world, ctx, npc, other); // #1450
         return Done(offer, "talk", 0, 0);
     }
 

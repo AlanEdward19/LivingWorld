@@ -563,3 +563,56 @@ func test_the_spend_line_shows_latency_and_tokens_and_hides_without_claude() -> 
 	eq(ConversationWindow._seconds(12345), "12,3 s", "acima de 10 s")
 	eq(ConversationWindow._seconds(0), "0,0 s", "zero")
 	window.free()
+
+
+## #1450: a janela do jogador larga o corpo ao andar, volta a segurar se ele parou perto, e fecha quando o motor diz que a conversa acabou.
+func test_walking_away_closes_the_window_when_the_engine_says_so() -> void:
+	var transport := _accepting()
+	var pose := {"npcId": 1, "playerId": "p-1", "talk": {"with": 7, "ended": false}}
+	transport.on("GET /players/p-1/pose", func(_path: String) -> Dictionary: return {"status": 200, "body": pose})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	var seen: Array = []
+	window.walked.connect(func(): seen.append("andou"))
+	window.stayed.connect(func(): seen.append("parou"))
+	window.closed.connect(func(): seen.append("fechou"))
+	window.warning.connect(func(text: String): seen.append(text))
+	await window.attach(7, "Ana", 9)
+	await window.check_talk()
+	eq(window.is_open, true, "os dois ainda conversam")
+
+	var key := InputEventKey.new()
+	key.keycode = KEY_W
+	key.physical_keycode = KEY_W
+	key.pressed = true
+	window._unhandled_input(key)
+	eq([window.walking, window.is_open, seen], [true, true, ["andou"]], "andar larga o corpo, e a conversa segue até o motor encerrar")
+	await window.check_talk()
+	eq([window.walking, seen], [false, ["andou", "parou"]], "parou perto: a janela volta a segurar")
+
+	window._unhandled_input(key)
+	pose.talk = {"with": 7, "ended": false, "apart": true}
+	await window.check_talk()
+	eq([window.walking, window.is_open], [true, true], "longe, mas ainda dentro do tempo")
+	pose.talk = {"with": 7, "ended": true, "words": "Ana fica falando sozinha"}
+	await window.check_talk()
+	eq([window.is_open, window.visible, window.walking], [false, false, false], "o motor encerrou: a janela some")
+	eq(seen.slice(-2), ["fechou", "Ana fica falando sozinha."], "e diz como acabou")
+	eq(transport.bodies["POST /conversations/end"], [{"sessionId": 9}], "a sessão do servidor também")
+	window.free()
+
+
+## #1450: servidor que não fala de conversa (mais antigo) não fecha a janela sozinho.
+func test_a_server_without_the_talk_never_closes_the_window() -> void:
+	var transport := _accepting()
+	transport.on("GET /players/p-1/pose", {"status": 200, "body": {"npcId": 1, "playerId": "p-1"}})
+	var window := _window(transport)
+	window.game_style = true
+	window.player_id = "p-1"
+	tree.root.add_child(window)
+	await window.attach(7, "Ana", 9)
+	await window.check_talk()
+	eq(window.is_open, true)
+	window.free()
