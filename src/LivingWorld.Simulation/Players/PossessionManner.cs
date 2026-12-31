@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using LivingWorld.Domain.Behavior;
+using LivingWorld.Domain.Objects;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
