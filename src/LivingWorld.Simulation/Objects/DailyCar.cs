@@ -538,7 +538,7 @@ public static class DailyCar
     internal static bool InPark(CarTrip trip, long nowMs) => trip.Foot is not null && (nowMs < trip.OutMs || nowMs >= trip.HomeMs);
 
     /// <summary>A ida de carro em curso desta pessoa, com a casa dona do carro (a dela, ou a que deixou no meio da ida), ou nula (também se ela já não volta com ele, <see cref="Lose"/>).</summary>
-    private static (Building Home, CarTrip Trip)? TripOf(WorldState world, Npc npc) =>
+    internal static (Building Home, CarTrip Trip)? TripOf(WorldState world, Npc npc) =>
         Index(world) is { Count: > 0 } index && index.TryGetValue(npc.Id.Value, out var id) && world.FindBuilding(id) is { Edit.Trip: { Lost: false } trip } home && trip.Driver == npc.Id.Value ? (home, trip) : null;
 
     /// <summary>O carro ainda vai (e não volta): na busca de um que ficou na rua, só há volta.</summary>
