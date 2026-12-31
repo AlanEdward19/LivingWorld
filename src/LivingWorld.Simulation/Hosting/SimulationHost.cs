@@ -90,7 +90,7 @@ public sealed class SimulationHost(WorldHost host)
     public RhythmPlan LastPlan { get; private set; } = new(RhythmMode.Fast, WorldMillis.HourTick, 1.0);
 
     /// <param name="rung">#1466: o ritmo longo em que o admin acelera (com vários jogadores, só ele pode); <see cref="SkipRung"/> = o do pulo.</param>
-    public void SetAccelerated(bool on, int rung = SkipRung) => (Accelerated, _acceleratedRung) = (on, rung);
+    public void SetAccelerated(bool on, int rung = SkipRung) => (Accelerated, _acceleratedRung, SlowedByPassage) = (on, rung, false);
 
     private int _acceleratedRung = SkipRung;
 
@@ -116,7 +116,26 @@ public sealed class SimulationHost(WorldHost host)
     public void SetPlayerSpeed(int speed)
     {
         PlayerSpeed = speed;
-        HeldForCare = false;
+        HeldForCare = SlowedByPassage = false;
+    }
+
+    /// <summary>#1453: o tempo corria depressa e voltou a 1× porque quem joga abriu uma passagem; até alguém o acelerar de novo. Para a tela o dizer.</summary>
+    public bool SlowedByPassage { get; private set; }
+
+    private void TakeOwnPace(WorldState world, PlayerService players, Action? beforeRecord)
+    {
+        if (!world.OwnPaceRequested) return;
+        world.OwnPaceRequested = false;
+        bool before = SlowedByPassage && world.Multiverse?.Portals?.Any(p => !p.Used) == true; // a abertura do portal não apaga o que o começo da passagem já fez
+        bool slowed = before || Accelerated || players.Skip is not null || PlayerSpeed > 1;
+        if (players.Skip is not null)
+        {
+            beforeRecord?.Invoke();
+            players.EndSkip(world, "passagem");
+        }
+        SetAccelerated(false);
+        if (PlayerSpeed > 1) PlayerSpeed = 1;
+        SlowedByPassage = slowed;
     }
 
     /// <summary>#1187: o tempo parou pelo perigo do corpo que espera a ordem (não foi o jogador que pausou): uma ordem dele o solta.</summary>
@@ -258,8 +277,10 @@ public sealed class SimulationHost(WorldHost host)
             beforeRecord?.Invoke();
             players.EndSkip(world, reason);
         }
+        TakeOwnPace(world, players, beforeRecord); // o que uma ordem começou já anda no passo dela
         var plan = Adopt(world, players, beforeRecord);
         host.Clock.Tick(world, plan.DeltaMs);
+        TakeOwnPace(world, players, beforeRecord);
         if (world.SlowRequested) // #272: a campainha tocou para o jogador: o tempo volta a 1× (o jogador ouve e atende antes de o visitante desistir)
         {
             world.SlowRequested = false;

@@ -538,6 +538,9 @@ public partial class TravelerTests
         Assert.True(LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryInvocationEngine.InvokeAuthored(host.World, Context(host.World), me.Id, JumpPower, me.Id).IsSuccess);
         before?.Invoke(me);
         host.Host.Clock.Tick(host.World);
+        host.StepInto(me, Assert.Single(host.World.Multiverse!.Portals!)); // #1453: só vai quem atravessa
+        for (int i = 0; i < 100 && (host.World.Multiverse.Portals!.Any(p => !p.Used) || host.World.Multiverse.OngoingOf(me.Id) is not null || host.World.Multiverse.Requests.Count > 0); i++)
+            host.Host.Clock.Tick(host.World, 100);
         return (me, host.Library.CurrentId, line);
     }
 

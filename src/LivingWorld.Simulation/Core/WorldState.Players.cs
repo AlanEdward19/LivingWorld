@@ -24,6 +24,9 @@ public sealed partial class WorldState
     /// (<see cref="LivingWorld.Simulation.Hosting.SimulationHost.Cycle"/>); a nova velocidade entra no registro de Δ como qualquer troca. Fora do snapshot e do hash.</summary>
     internal bool SlowRequested { get; set; }
 
+    /// <summary>#1453: quem alguém conduz começou uma passagem, ou tem um portal à espera: o hospedeiro solta o pulo e o acelerado também, porque só com as próprias pernas ele o atravessa. Fora do snapshot e do hash.</summary>
+    internal bool OwnPaceRequested { get; set; }
+
     /// <summary>AD-197c: o tick é fino (Δ menor que a hora) e o cenário quer decisão, ação e rota finas. Com Δ = 1 h é sempre falso:
     /// o mundo que anda de hora em hora segue a conta de antes, byte a byte.</summary>
     internal bool FineTime => TickDeltaMs < WorldMillis.PerHour && Players.Time.FineDecisions;

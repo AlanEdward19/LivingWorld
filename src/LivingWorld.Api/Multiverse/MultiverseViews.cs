@@ -116,10 +116,11 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 
 /// <summary>#1166: as passagens em etapas de quem joga. <c>Mine</c>: a que ele abre (nulo = nenhuma); <c>Near</c>: as que ele percebe; <c>Marks</c>: onde o
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
-/// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
+/// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu; <c>Slowed</c> (#1453): o tempo corria depressa e voltou ao normal por causa dela.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
     Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last, IReadOnlyList<PortalView> Portals,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WayHomeView? WayHome = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WayHomeView? WayHome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Slowed = false);
 
 /// <summary>#1463: ele não tem mais com que voltar para casa: a célula onde chegou, e o instante a partir do qual ela se abre quando ele a pisa.</summary>
 public sealed record WayHomeView(int X, int Y, long FromMs);

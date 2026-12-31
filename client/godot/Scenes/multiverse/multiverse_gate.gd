@@ -343,6 +343,14 @@ func hear_portals(body: Dictionary) -> void:
 			_say("O portal se fechou e você não passou. O que pagou se perdeu.")
 			_speed_up())
 	portals.hear(body)
+	for view in body.get("portals", []):
+		if bool(view.mine) and not bool(view.used) and int(view.number) != _told_portal:
+			_told_portal = int(view.number)
+			if bool(body.get("slowed", false)):
+				_say("O tempo voltou ao normal: atravesse o portal antes que ele se feche.")
+
+
+var _told_portal := -1 ## o último portal seu de que se avisou
 
 
 ## O corpo passou por um portal: o que ele mesmo abriu leva aonde escolheu; qualquer outro, aonde o motor disser.

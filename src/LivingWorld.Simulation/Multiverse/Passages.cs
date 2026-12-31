@@ -49,6 +49,7 @@ public static class Passages
         long now = world.CurrentDate.TotalMilliseconds;
         StandStill(world, ctx, npc);
         AtOwnPace(world, npc);
+        world.OwnPaceRequested |= npc.ControllerId is not null;
         var state = world.TouchMultiverse();
         var crossing = new OngoingCrossing(npc.Id, state.TakeCrossingNumber(), passage.Id, source, PassageStep.Prepare, now, now, PlayerGround.PoseOf(world, npc),
             npc.Health, toMs, toSeed, lineName, artifact);
@@ -147,7 +148,7 @@ public static class Passages
                     break;
                 case PassageStep.Open:
                     if (Cede(world, ctx, npc, crossing) is not { } open) break;
-                    if (npc.ControllerId is not null && Portals.Walkable(world) && RulesOf(world, open).Portal is { } portal)
+                    if (npc.ControllerId is not null && RulesOf(world, open).Portal is { } portal)
                     {
                         End(world, open);
                         Portals.Open(world, ctx, npc, open, portal);

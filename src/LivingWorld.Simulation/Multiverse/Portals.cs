@@ -36,17 +36,15 @@ public static class Portals
     public static long StaysMs(WorldState world, NpcId npc, PassagePortal portal) =>
         portal.StaysMs + (long)Math.Round(portal.MasteryMs * PowerEnergy.MasteryShare(world.CarrierOf(npc)));
 
-    /// <summary>O tempo corre devagar o bastante para alguém andar até um portal? De hora em hora ele se abriria e se fecharia no mesmo passo, com o preço perdido: aí quem o abriu vai no fim da abertura.</summary>
-    internal static bool Walkable(WorldState world) => world.TickDeltaMs <= world.Players.Time.WalkMaxStepMs;
-
-    /// <summary>A história cedeu: o portal está aberto, e o corpo de quem o abriu fica livre para andar até ele.</summary>
+    /// <summary>A história cedeu: o portal está aberto, e o corpo de quem o abriu fica livre para andar até ele. O prazo conta do fim do passo do relógio: no de uma hora, o portal se fecharia antes de alguém o ver.</summary>
     internal static void Open(WorldState world, TickContext ctx, Npc npc, OngoingCrossing crossing, PassagePortal rule)
     {
         var state = world.TouchMultiverse();
-        long now = crossing.EndsMs, number = state.TakeCrossingNumber();
+        long now = world.CurrentDate.TotalMilliseconds, number = state.TakeCrossingNumber();
         Put(world, ctx, new WorldPortal(number, string.Create(CultureInfo.InvariantCulture, $"{world.Seed:x}-{number}"), npc.Id, crossing.Passage, crossing.Source, SpotFor(world, npc),
             PlayerGround.FloorOf(npc), now, now + StaysMs(world, npc.Id, rule), crossing.Rolled!.Value, PlayerGround.InsideBuilding(world, npc), crossing.ToMs, crossing.ToSeed,
             crossing.LineName, crossing.Costs, crossing.Spent));
+        world.OwnPaceRequested = true;
     }
 
     /// <summary>#1463: a marca de quem não tem com que voltar se abre para a casa dele. Não custa nada nem falha: é o mesmo caminho por onde veio.</summary>

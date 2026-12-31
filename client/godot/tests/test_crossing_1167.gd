@@ -373,6 +373,18 @@ func test_a_portal_nobody_crossed_closes_and_says_what_was_lost() -> void:
 	app.queue_free()
 
 
+## #1453: com o tempo acelerado o motor o traz ao normal para o portal ser atravessado; a tela diz isso uma vez.
+func test_a_portal_opened_in_fast_time_says_the_clock_is_back_to_normal() -> void:
+	var transport = _transport()
+	var slowed := _heard(null, {"portals": [_portal()], "slowed": true})
+	transport.on("GET /multiverse/crossing", slowed)
+	var app = await _play(transport)
+	app.multiverse.hear_portals(slowed.body)
+	app.multiverse.hear_portals(slowed.body)
+	eq(app.toasts.history.filter(func(text): return "O tempo voltou ao normal" in text).size(), 1, "uma vez")
+	app.queue_free()
+
+
 ## #1453: o mundo de lá nasce escondido, com o de cá ainda à vista e correndo; depois um toma o lugar do outro, e o antigo sai.
 func test_the_other_world_is_built_behind_the_one_that_runs() -> void:
 	var old = await _play(_transport())

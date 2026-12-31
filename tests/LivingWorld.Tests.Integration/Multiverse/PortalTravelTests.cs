@@ -6,6 +6,7 @@ using LivingWorld.Domain.Multiverse;
 using LivingWorld.Domain.Population;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Hosting;
 using LivingWorld.Simulation.Multiverse;
 using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
@@ -146,19 +147,48 @@ public class PortalTravelTests
         Assert.Same(home, host.World); // fechado, já não leva ninguém
     }
 
-    /// <summary>De hora em hora ninguém chega a pé: o portal não se abre só para se fechar com o preço dentro.</summary>
-    [Fact]
-    public void With_the_clock_running_by_the_hour_who_opened_it_goes_at_once()
+    /// <summary>Com o tempo acelerado o jogo volta ao ritmo normal, e o portal espera por quem joga o prazo inteiro: ele nunca vai sem o atravessar.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // a passagem acaba de se abrir dentro de um passo de uma hora
+    public void Opened_while_time_runs_fast_the_clock_slows_and_the_portal_waits_for_the_player(bool byTheHour)
     {
         using var host = Host();
-        Embodied(host);
+        var me = Embodied(host);
         var home = host.World;
+        host.Simulation.SetAccelerated(true);
+        Assert.False(host.Service.Passages(Player)!.Slowed);
         Assert.Equal(MultiverseService.Preparing, host.Service.Jump(3 * DayMs, true, "A volta", Player, host.Service.VoyagerOf(Player)).Value!.Outcome);
-        host.Host.Clock.Tick(home);
-        host.Service.Following.GetAwaiter().GetResult();
-        Assert.DoesNotContain(host.Lived, e => e.Kind == Domain.History.WorldEventKind.PortalClosed);
-        Assert.NotSame(home, host.World);
+        if (byTheHour) host.Host.Clock.Tick(home);
+        for (int i = 0; i < 400 && home.Multiverse!.Portals is null; i++) host.Simulation.Cycle(host.Players);
+        var portal = Assert.Single(home.Multiverse!.Portals!);
+        Assert.Equal(StaysMs, portal.ClosesMs - portal.OpenedMs);
+        host.Simulation.Cycle(host.Players);
+        Assert.Equal((false, RhythmMode.RealTime), (host.Simulation.Accelerated, host.Simulation.LastPlan.Mode));
+        Assert.True(host.Service.Passages(Player)!.Slowed);
+        for (int i = 0; i < 2000 && home.CurrentDate.TotalMilliseconds < portal.ClosesMs - 500; i++) host.Simulation.Cycle(host.Players);
+        Assert.Same(home, host.World);
+        Assert.NotNull(home.Multiverse.PortalOf(portal.Number)); // o prazo inteiro, em tempo normal
+        host.StepInto(me, portal);
+        Go(host, 1000, () => !ReferenceEquals(home, host.World));
         Assert.Equal("A volta", host.View(host.Library.CurrentId).Name);
+    }
+
+    /// <summary>Quem ninguém conduz não abre portal nem muda o passo do tempo: vai no fim da abertura.</summary>
+    [Fact]
+    public void Who_nobody_drives_goes_at_once_and_leaves_the_clock_alone()
+    {
+        using var host = Host();
+        var npc = Embodied(host);
+        var home = host.World;
+        npc.ReleaseController();
+        host.Simulation.SetAccelerated(true);
+        Assert.True(LivingWorld.Simulation.Extraordinary.Engine.ExtraordinaryInvocationEngine.InvokeAuthored(home, Context(home), npc.Id, Power, npc.Id).IsSuccess);
+        host.Host.Clock.Tick(home);
+        Assert.DoesNotContain(host.Lived, e => e.Kind == Domain.History.WorldEventKind.PortalOpened);
+        Assert.True(npc.IsAway);
+        Assert.Same(home, host.World);
+        Assert.Equal((true, false), (host.Simulation.Accelerated, home.OwnPaceRequested));
     }
 
     [Fact]
