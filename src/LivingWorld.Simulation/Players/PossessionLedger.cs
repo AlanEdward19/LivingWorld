@@ -31,6 +31,10 @@ public sealed class Suspicion
     /// <summary>#1059: quem mora com <see cref="Observer"/> e ainda não ouviu o boato dele (dormia, ou não estava por perto). Nulo = ninguém falta.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public List<long>? Untold { get; set; }
+
+    /// <summary>#1085: o que <see cref="Observer"/> ainda não viu porque dormia: a cama vazia, a noite em claro de quem mora com ele. Repara ao acordar.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public double Overnight { get; set; }
 }
 
 /// <summary>#1059: a célula, o andar e o prédio (<see cref="Street"/> = na rua) em que o corpo foi visto, e quando (ms do mundo).</summary>
@@ -49,6 +53,10 @@ public sealed class RiteCase
     public const long Nobody = -1;
 
     public long Body { get; set; }
+
+    /// <summary>#1279: o jogador que disse sim a tratar, conduzindo <see cref="Healer"/>. Nulo = quem trata decide por si.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? LedBy { get; set; }
     public long Seeker { get; set; }
     public long Healer { get; set; }
     public RiteStage Stage { get; set; }

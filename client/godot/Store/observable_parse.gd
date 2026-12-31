@@ -83,6 +83,8 @@ static func observable(raw: Variant) -> Dictionary:
 	for load in raw.get("carried", []) if raw.get("carried") is Array else []:
 		carried.append({"resource_id": _i(load, "resourceId", -1), "quantity": _i(load, "quantity", 0),
 			"name": _s(load, "resourceName", "") if load.get("resourceName") != null else ""})
+		if load.get("inHands") == true: # #1273: o que vai nas mãos; sem o campo (motor antigo), tudo vai nas costas
+			carried[-1]["in_hands"] = true
 	var pregnancy = raw.get("pregnancy")
 	var illness = raw.get("illness")
 	var held = raw.get("held")
@@ -183,6 +185,7 @@ static func building_state(raw: Dictionary) -> Dictionary:
 		"use": building_use(raw.use) if raw.get("use") is Dictionary else {}, # #186: o que o prédio faz para quem é de fora
 		"fabric": building_fabric(raw.fabric) if raw.get("fabric") is Array else {}, # #218: com que técnica cada parte foi feita
 		"fabric_names": building_fabric_names(raw.fabric) if raw.get("fabric") is Array else [],
+		"look": preload("res://Scenes/home_build/home_looks.gd").parse(raw.get("look")), # #1365: o telhado e as janelas que o morador mudou
 	}
 
 
@@ -281,6 +284,7 @@ static func climate(raw: Variant) -> Dictionary:
 static func weather(raw: Variant) -> Dictionary:
 	if not raw is Dictionary:
 		return {}
+	var cloud := {"cloud": _f(raw, "cloudPm", 0.0) / 1000.0} if raw.has("cloudPm") else {} # #1250: ausente = servidor antigo
 	return {"precipitation": _s(raw, "precipitation", "none"), "intensity": _s(raw, "intensity", "none"),
 		"mm": _f(raw, "precipitationMm", 0.0), "storm": _b(raw, "storm", false), "hail": _b(raw, "hail", false),
 		"frost": _b(raw, "frost", false), "drought": _b(raw, "drought", false), "heat_wave": _b(raw, "heatWave", false),
@@ -292,7 +296,7 @@ static func weather(raw: Variant) -> Dictionary:
 		# AD-189: de onde o vento vem (graus do norte = −y do mapa; -1 = o motor não disse), a folhagem e a curva do dia por hora
 		"wind_from": _f(raw, "windFromDeg", -1.0) if raw.get("windFromDeg") != null else -1.0,
 		"foliage": foliage(raw.get("foliage")), "hourly": _floats(raw.get("hourlyC")),
-		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}
+		"hourly_feels": _floats(raw.get("hourlyFeelsLikeC"))}.merged(cloud)
 
 
 ## AD-189: folhagem da região {fraction 0..1, phase bare|budding|full|falling, turning 0..1}; {} = o motor não mandou.
@@ -358,7 +362,16 @@ static func event(raw: Dictionary, fallback_id: int) -> Dictionary:
 	return {"id": int(raw.eventId) if raw.get("eventId") != null else fallback_id, "label": _s(raw, "label", ""),
 		"kind": _i(raw, "kind", 0), "tick": WorldTime.hours_of(raw, "atMs"), "cell": cell_of(location),
 		"has_cell": location is Dictionary, "involved": involved,
-		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false)}
+		"record_only": raw_involved is Dictionary and _b(raw_involved, "recordOnly", false), "told": told(raw.get("told"))}
+
+
+## #1465: a frase da API ({text, topic, weight, group, many, small, count, people, source}); vazio = servidor antigo.
+static func told(raw: Variant) -> Dictionary:
+	if not raw is Dictionary or _s(raw, "text", "") == "":
+		return {}
+	return {"text": String(raw.text), "topic": _s(raw, "topic", ""), "weight": _i(raw, "weight", 0), "group": _s(raw, "group", ""),
+		"many": _s(raw, "many", ""), "small": _b(raw, "small", false), "count": maxi(_i(raw, "count", 1), 1), "source": _s(raw, "source", ""),
+		"people": _ids(raw.people) if raw.get("people") is Array else []}
 
 
 ## AD-172: `rest` e `food` com tempo restante não são reenviados quando só andaram no relógio; o cliente faz a mesma conta

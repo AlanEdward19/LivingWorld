@@ -32,11 +32,14 @@ func _init() -> void:
 	add_child(ring)
 
 
-## Onde fica o alvo no mundo: a pessoa onde ela está desenhada; a coisa na célula que o motor ofereceu.
-static func spot(cell: Vector2, person_at: Variant, base_y: float) -> Vector3:
-	if person_at is Vector3:
-		return Vector3(person_at.x, base_y + 0.05, person_at.z)
-	return Vector3((cell.x + 0.5) * Grid.CELL, base_y + 0.05, (cell.y + 0.5) * Grid.CELL)
+## Onde fica o alvo no mundo: a pessoa onde ela está desenhada; a coisa na célula que o motor ofereceu. `base_y` é a altura de quem está em `from`
+## (#1128: na encosta o alvo está mais acima ou mais abaixo que ele); sem `from`, a do próprio alvo.
+static func spot(cell: Vector2, person_at: Variant, base_y: float, from: Variant = null) -> Vector3:
+	var at := Vector3(person_at.x, 0.0, person_at.z) if person_at is Vector3 else Vector3((cell.x + 0.5) * Grid.CELL, 0.0, (cell.y + 0.5) * Grid.CELL)
+	at.y = base_y + 0.05
+	if from is Vector3 and Grid.hilly() and absf(from.y - Grid.lift_at(from.x, from.z)) < 0.3: # no piso da gruta e no andar de cima o chão é reto
+		at.y += Grid.lift_at(at.x, at.z) - Grid.lift_at(from.x, from.z)
+	return at
 
 
 func show_at(p_kind: String, id: int, at: Vector3, who = null) -> void:
@@ -58,7 +61,7 @@ func clear() -> void:
 
 func _process(delta: float) -> void:
 	if body != null and is_instance_valid(body):
-		position = spot(Vector2.ZERO, body.position, position.y - 0.05)
+		position = spot(Vector2.ZERO, body.position, position.y - 0.05, position)
 	_t += delta
 	var pulse := 1.0 + 0.08 * sin(_t * 5.0)
-	ring.scale = Vector3(pulse, 0.12, pulse)
+	ring.basis = Grid.laid(Basis.from_scale(Vector3(pulse, 0.12, pulse)), position)
