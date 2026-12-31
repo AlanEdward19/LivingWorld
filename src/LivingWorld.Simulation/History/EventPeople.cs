@@ -99,10 +99,9 @@ public static class EventPeople
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
             or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.PowerMastered or WorldEventKind.AidGiven or WorldEventKind.Trade
-            or WorldEventKind.EstateSettled or WorldEventKind.TheftDiscovered or WorldEventKind.TheftCommitted or WorldEventKind.Assault
+            or WorldEventKind.EstateSettled or WorldEventKind.TheftDiscovered or WorldEventKind.TheftCommitted
             or WorldEventKind.CrimeReported or WorldEventKind.Verdict or WorldEventKind.Banished or WorldEventKind.InheritanceDisputed
-            or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.KidnappingEnded or WorldEventKind.SexualAssault
-            or WorldEventKind.PlayerIncarnated or WorldEventKind.PlayerDisappeared or WorldEventKind.DisappearedFound or WorldEventKind.SearchGaveUp
+            or WorldEventKind.PlayerIncarnated or WorldEventKind.PlayerDisappeared or WorldEventKind.SearchGaveUp
             or WorldEventKind.Returned or WorldEventKind.LearnedAlive or WorldEventKind.MilestoneRegressed or WorldEventKind.OrphanTakenIn
             or WorldEventKind.UnionEnded or WorldEventKind.AffairStarted or WorldEventKind.AffairDiscovered or WorldEventKind.UnwedPregnancy
             or WorldEventKind.VocationChosen or WorldEventKind.DesignPrototyped or WorldEventKind.PrototypeFailed or WorldEventKind.DesignLearned
@@ -110,7 +109,7 @@ public static class EventPeople
             or WorldEventKind.PieceInvented or WorldEventKind.PieceTrialFailed or WorldEventKind.PieceCopied
             or WorldEventKind.HelpAsked or WorldEventKind.HelpHeard
             or WorldEventKind.PrototypeEnded or WorldEventKind.Emigrated or WorldEventKind.SupportPaid or WorldEventKind.SiteWorkJoined
-            or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.ChildAbandoned or WorldEventKind.CharacterArrived
+            or WorldEventKind.SiteWorkLeft or WorldEventKind.HouseSold or WorldEventKind.CharacterArrived
             or WorldEventKind.CharacterJoinedFamily or WorldEventKind.TravelerDeparted or WorldEventKind.TravelerArrived
             or WorldEventKind.CrossingWentWrong or WorldEventKind.PassageStage or WorldEventKind.PassageBroken or WorldEventKind.DeadReturned or WorldEventKind.EstateReclaimed or WorldEventKind.GhostNoticed
             or WorldEventKind.GhostDeparted or WorldEventKind.PastLifeRecalled
@@ -127,6 +126,8 @@ public static class EventPeople
             or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
+        WorldEventKind.Assault or WorldEventKind.DomesticViolence or WorldEventKind.Kidnapped or WorldEventKind.SexualAssault // #991: quem fez e quem sofreu
+            or WorldEventKind.KidnappingEnded or WorldEventKind.ChildAbandoned or WorldEventKind.DisappearedFound => FirstTwo, // a vítima e quem a levou; quem deixou e a criança; quem sumiu e quem achou
         _ => null,
     };
 
@@ -190,6 +191,7 @@ public static class EventPeople
             foreach (string part in parts[field].Split(','))
                 if (long.TryParse(part, NumberStyles.Integer, CultureInfo.InvariantCulture, out long id) && id >= firstPerson) people.Add(new NpcId(id));
         }
+        if (evt.Kind == WorldEventKind.SexualAssault) people.RemoveAll(id => id != people[0] && !(world.FindNpc(id)?.AgeYears(world.CurrentDate) >= 18)); // nunca se registra uma vítima menor de idade
         return people;
     }
 

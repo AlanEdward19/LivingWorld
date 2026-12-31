@@ -112,8 +112,9 @@ var playerService = new LivingWorld.Simulation.Players.PlayerService(worldSink);
 builder.Services.AddSingleton(playerService);
 // ADR-0048 (AD-197a): sessão do jogador por token do hospedeiro (quando ela é exigida: PlayerAuthPolicy, AD-197e)
 var playerTokens = new LivingWorld.Api.Players.PlayerSessionTokens(TimeProvider.System);
+var playerLog = new LivingWorld.Api.Players.PlayerLogStore(savedWorlds.WorldsDirectory);
 var playerGateway = new LivingWorld.Api.Players.PlayerCommandGateway(
-    worldHost, simulationHost, playerService, savedWorlds, new LivingWorld.Api.Players.PlayerLogStore(savedWorlds.WorldsDirectory), sessions);
+    worldHost, simulationHost, playerService, savedWorlds, playerLog, sessions);
 builder.Services.AddSingleton(playerTokens);
 builder.Services.AddSingleton(playerGateway);
 builder.Services.AddSingleton(simulationHost);
@@ -340,7 +341,7 @@ app.MapActionLabelEndpoints();
 app.MapNpcDirectoryEndpoints(worldHost);
 app.MapTradeEndpoints(worldHost);
 app.MapTreasuryEndpoints(worldHost);
-LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
+LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost, playerLog); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Advance.AdvanceEndpoints.MapAdvanceEndpoints(app, app.Services.GetRequiredService<LivingWorld.Api.Advance.AdvanceService>(), worldHost, playerTokens, playerPolicy); // #1466
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);

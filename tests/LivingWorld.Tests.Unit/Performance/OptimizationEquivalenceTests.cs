@@ -54,6 +54,7 @@ public class OptimizationEquivalenceTests
     // Fatia Economia (#903, #168, #170, #171; ADR-0086 e a moeda do começo repartida, ADR-0088): canônico e volátil regravados uma vez só, de propósito: a vila padrão liga a contratação com três meses de folha, o destino da moeda da cidade,
     // o salário e o preço que reagem e a posse de casa e terra; sem as quatro os hashes são os de antes (o teste logo abaixo)
     // #175: canônico e volátil regravados de propósito: as regras da tecnologia por cidade saíram do estado e entraram as de calçar (`PavingRules`); a vida da vila é a mesma
+    // #764: só o canônico das duas sementes regravado de propósito: a vila padrão liga a fuga da epidemia, e a regra vai no mundo salvo; sem ela os hashes são os de antes
     // #1339 (#186, #218, #204): canônico e volátil regravados de propósito: a vila padrão liga a casa aberta, a técnica do prédio e a visita a outra cidade, e quem trabalha na
     // oficina dentro da própria casa dorme e descansa ali; sem as três os hashes são os de antes (os testes logo abaixo)
     // #354 (AD-294): semente 2 regravada de propósito: quem acabou o turno e segue no lugar fica no posto (Npc.Interior); ações, células, moeda e estoques iguais dia a dia
@@ -96,6 +97,7 @@ public class OptimizationEquivalenceTests
         var (world, clock) = ScenarioRunner.Create(seed, economyRules: economy,
             familyRules: ScenarioRunner.DefaultFamilyRules with { Marriage = null, Kin = null, SmallChild = null }, // #192, #173 e #201 vieram depois: os hashes são de antes delas
             crimeRules: LivingWorld.Tests.Unit.Cognition.WorldWithout.CrimeBeforeConduct, // #164 também
+            diseaseRules: LivingWorld.Tests.Unit.Cognition.WorldWithout.BeforeTheFlight, // #764 também
             hearthRules: LivingWorld.Domain.Hearth.HearthRules.Disabled, // #189 e #167 também
             climateRules: LivingWorld.Domain.Climate.ClimateRules.Default, wildlifeRules: LivingWorld.Domain.Ecology.WildlifeRules.Disabled,
             agricultureRules: LivingWorld.Domain.Economy.AgricultureRules.Default,

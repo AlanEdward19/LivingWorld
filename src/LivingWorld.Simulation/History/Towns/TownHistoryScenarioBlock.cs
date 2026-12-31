@@ -26,6 +26,7 @@ public static class TownHistoryScenarioBlock
         TownHistoryRules rules;
         try { rules = block.Deserialize<TownHistoryRules>(Options)!; }
         catch (JsonException e) { return Result<TownHistoryRules?>.Fail($"{Key}: {e.Path}: {e.Message}"); }
+        if (block["Memory"] is null && block.AsObject().All(f => !f.Key.Equals("Memory", StringComparison.OrdinalIgnoreCase))) rules = rules with { Memory = new() }; // #987: `"Memory": null` desliga
         if (rules.Problem() is { } wrong) return Result<TownHistoryRules?>.Fail($"{Key}.{wrong}");
         for (int i = 0; i < rules.Events.Count; i++)
             if (!SocietyMilestones.Names.Contains(rules.Events[i].Milestone))

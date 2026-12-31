@@ -25,8 +25,9 @@ public static class MindSpeech
     /// <summary>Por que a fala foi recusada, ou nulo se ela só diz o que o estado diz. A regra é o que se permite, não o que se proíbe:
     /// a frase que toca um assunto do estado ou é a exata do motor, ou usa só as palavras permitidas em volta de um assunto que ela tem
     /// (<see cref="PossessionMind.Affirms"/>), sem negar nem perguntar; parentesco, prazo, lugar, ordem e o que ela quer, só a exata. O que
-    /// não toca assunto nenhum segue livre dentro do vocabulário sem fato.</summary>
-    public static string? Check(string text, MindSnapshot mind)
+    /// não toca assunto nenhum segue livre dentro do vocabulário sem fato. <paramref name="asked"/>, a pergunta que ela responde: um "Sim" ou
+    /// "Não" sozinho afirma ou nega o assunto perguntado (#859).</summary>
+    public static string? Check(string text, MindSnapshot mind, string? asked = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return "vazia";
         if (text.Length > 400) return "comprida demais";
@@ -47,6 +48,7 @@ public static class MindSpeech
         bool Bound(Clause c) => c.Raw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
             .Any(raw => Words(raw).Any(w => bound.Contains(w) && (!plain.Contains(w) || char.IsUpper(raw[0]))));
         bool[] touches = [.. clauses.Select((c, i) => exact[i] || Bound(c) || c.Words.Any(mind.Rules.Touches))];
+        if (asked is not null && ShortAnswer(clauses, exact, touches) is { } answer && !Agrees(answer, asked, mind)) return $"a resposta curta não combina com o estado: {asked}";
         var stating = clauses.Where((_, i) => touches[i]).Select(c => c.Sentence).ToHashSet();
 
         bool after = false; // acabou de dizer um fato: um "não" ou um "você também" solto o desdiz
@@ -70,6 +72,41 @@ public static class MindSpeech
             if (clause.Words.Length > 2) after = false;
         }
         return null;
+    }
+
+    private enum Answer { Yes, No, Unsure }
+
+    private static readonly HashSet<string> Assents = new(StringComparer.Ordinal)
+        { "sim", "claro", "certo", "muito", "muita", "demais", "bastante", "sempre", "estou", "tenho", "sinto", "sou", "ainda", "tanto", "tanta" };
+
+    private static readonly HashSet<string> Doubts = new(StringComparer.Ordinal) { "talvez", "pouco", "pouca", "quase", "vezes", "sei" };
+
+    /// <summary>O que ela respondeu antes de dizer qualquer fato: a primeira fala de até três palavras que concorda, nega ou hesita.</summary>
+    private static Answer? ShortAnswer(List<Clause> clauses, bool[] exact, bool[] touches)
+    {
+        for (int i = 0; i < clauses.Count && !exact[i] && !touches[i]; i++)
+        {
+            string[] words = clauses[i].Words;
+            if (words.Length > 3) continue;
+            if (words.Any(Doubts.Contains)) return Answer.Unsure;
+            if (words.Any(Denials.Contains)) return Answer.No;
+            if (words.Any(Assents.Contains)) return Answer.Yes;
+        }
+        return null;
+    }
+
+    /// <summary>A resposta curta diz a verdade sobre o que foi perguntado? "Sim" pede todos os assuntos no estado; "Não", nenhum. A pergunta negada, a que
+    /// fala de outra pessoa e a de parentesco, casa, prazo ou vontade têm resposta que uma palavra não dá: aí vale a frase do motor.</summary>
+    private static bool Agrees(Answer answer, string asked, MindSnapshot mind)
+    {
+        var words = Words(asked).ToList();
+        var topics = mind.Rules.Topics.Where(t => mind.Rules.WordsOf(t).Any(stem => words.Any(w => PossessionMind.Matches(stem, w)))).ToList();
+        bool names = mind.Facts.SelectMany(f => Words(f.Slot ?? "")).Any(s => s.Length > 3 && char.IsLetter(s[0]) && words.Contains(s));
+        if (topics.Count == 0 && !names) return !words.Any(mind.Rules.Touches);
+        if (answer == Answer.Unsure || names || words.Any(w => Denials.Contains(w) || w is "ele" or "ela" or "eles" or "elas" or "dele" or "dela" or "deles" or "delas")
+            || topics.Any(t => !mind.Rules.YesOrNo(t, words))) return false;
+        var known = mind.Facts.Select(f => f.Topic).ToHashSet(StringComparer.Ordinal);
+        return answer == Answer.Yes ? topics.All(known.Contains) : !topics.Any(known.Contains);
     }
 
     /// <summary>A frase do motor inteira, e cada frase dela que diga algo por si ("Não!" sozinho não diz).</summary>
@@ -142,14 +179,14 @@ public static class MindSpeech
 
     /// <summary>Uma tentativa na LLM. Fora do prazo, com erro, com ação ou lembrança proposta, ou com fala fora do estado: nulo e o motivo.</summary>
     public static async Task<(MindLine? Line, LlmFallbackReason Reason)> Ask(
-        ILlmProvider provider, string providerName, MindSnapshot mind, LlmContext context, IReadOnlyList<string> emotions, TimeSpan budget, TimeProvider? time = null)
+        ILlmProvider provider, string providerName, MindSnapshot mind, LlmContext context, IReadOnlyList<string> emotions, TimeSpan budget, TimeProvider? time = null, string? asked = null)
     {
         using var cut = new CancellationTokenSource(budget, time ?? TimeProvider.System);
         try
         {
             var said = await provider.GetResponseAsync(context, cut.Token);
             bool words = said is { Dialogue: { } text, Emotion: { } emotion, ProposedActions: { Count: 0 }, MemoryCandidates: { Count: 0 } }
-                && emotions.Contains(emotion) && Check(text, mind) is null;
+                && emotions.Contains(emotion) && Check(text, mind, asked) is null;
             return words ? (new MindLine(said.Dialogue.Trim(), said.Emotion, providerName), LlmFallbackReason.None) : (null, LlmFallbackReason.Invalid);
         }
         catch (OperationCanceledException) { return (null, LlmFallbackReason.Timeout); }

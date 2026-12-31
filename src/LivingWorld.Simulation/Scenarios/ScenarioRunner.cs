@@ -568,7 +568,10 @@ public static partial class ScenarioRunner
         bool today = scenario is "default" or LateMarriage;
         // cada cena desligada desliga também a regra que veio depois da dela: o hash gravado segue provando o mundo de antes dela
         var (world, clock) = Create(seed,
-            diseaseRules: scenario == DiseaseEvolutionOff ? LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with { Evolution = null } : null,
+            diseaseRules: today ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial with
+            {
+                Evolution = scenario == DiseaseEvolutionOff ? null : LivingWorld.Domain.Health.DiseasePresets.PreIndustrial.Evolution! with { HouseholdFlightFear = null }, // #764
+            },
             populationRules: scenario is ReproductionExtrasOff or DiseaseEvolutionOff ? DefaultPopulationRules with { Transitions = null } : null,
             familyRules: before192 ? DefaultFamilyRules with { Care = null, Marriage = null, Kin = null, SmallChild = null } : scenario switch { "default" => null, LateMarriage => LateMarriageFamilyRules, _ => FamilyRulesWithout(scenario) }, // recusa a cena desconhecida
             needsRules: today ? null : DefaultNeedsRules with { SelfCare = null },
