@@ -515,12 +515,18 @@ internal static class FireCrew
     }
 
     /// <summary>O corpo diante do fogo, para o cliente: apagando ou esperando do lado de fora; no caminho, quem leva alguém no colo e quem é levado (#869).</summary>
-    internal static BodyView? ViewOf(Npc npc)
+    internal static BodyView? ViewOf(WorldState world, Npc npc)
     {
         if (npc.BodyTask is not { Action: Action } task) return null;
         if (npc.CurrentAction == ActionType.Travel) // correndo para lá, é quem viaja
             return task.Use == FireRescue.Carry ? new BodyView("carrying", "Tirando alguém do fogo", "carry", task.Partner)
-                : task.Use == FireRescue.Carried ? new BodyView("carried", "No colo", "carried", task.Partner) : null;
+                : task.Use == FireRescue.Carried ? new BodyView("carried", "No colo", "carried", task.Partner)
+                : task.Use == Arsonist ? null : FireExit.HowOf(world, npc) switch // #1018: por onde sai quem não tem porta
+                {
+                    FireExit.Window => new BodyView("fleeing", "Saindo pela janela", "walk", null),
+                    FireExit.Breach => new BodyView("fleeing", "Arrombando a passagem para sair", "walk", null),
+                    _ => null,
+                };
         return task.Use == Fight ? new BodyView("firefighting", "Apagando o incêndio", "douse", null) : new BodyView("fleeing", "Fugindo do fogo", "watch", null);
     }
 }
