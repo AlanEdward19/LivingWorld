@@ -85,6 +85,8 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 | Placas tectônicas: relevo de continente, terra e mar, vulcão, sismo e rocha (#310) | [planet-tectonics.md](domain/planet-tectonics.md) |
 | Sistema estelar, órbitas, contato alienígena, colônias | [cosmos.md](domain/cosmos.md) |
 | Filmes de abertura do mundo e do herói, por dado (#1369) | [films.md](domain/films.md) |
+| Rodovias, avenidas, placas e plantações por dado (#1369) | [drawn-roads.md](domain/drawn-roads.md) |
+| Prédios mobiliados, postos de trabalho e elevador por dado (#1369) | [furnished-places.md](domain/furnished-places.md) |
 
 ## Decisões de arquitetura
 Uma decisão por arquivo em [adr/](adr/). Nova dependência ou escolha estrutural → novo ADR.

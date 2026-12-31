@@ -26,7 +26,7 @@ nada; nenhum filme entra no save nem muda a simulação.
 | `fx` | até 12 efeitos de `Presentation.effects`, no segundo `t` |
 
 ## Uma peça
-- `shape`: `box`, `sphere`, `cylinder`, `cone`, `capsule`, `ring`, `dome`. `skin`: `plain`, `metal`, `planet`, `rock`,
+- `shape`: `box`, `sphere`, `cylinder`, `cone`, `capsule`, `ring`, `dome` ou `model` (um desenho pronto do jogo). `skin`: `plain`, `metal`, `planet`, `rock`,
   `windows`, `cloud`. `color` e `second` pintam.
 - Anda de `at` a `to`, cresce de `size` a `grow`, gira `turn` graus por segundo.
 - `glow` acende; `alpha`→`fadeTo` some; `crack`→`crackTo` abre rachaduras de fogo.

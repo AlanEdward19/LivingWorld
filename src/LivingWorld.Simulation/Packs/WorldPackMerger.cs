@@ -47,7 +47,7 @@ public static class WorldPackMerger
             catch (PackMerge.Refused e) { return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, e.Message)); }
             var mapless = root!.DeepClone().AsObject(); // o que a conferência dos blocos lê (IPackBlock.ReadsMap); o cenário inteiro é conferido uma vez por pacote, abaixo
             foreach (var drawn in Map) mapless.Remove(drawn);
-            WithoutDrawings(mapless, before);
+            WithoutDrawings(mapless, before, pack);
             long whole = root.ToJsonString().Length, length = mapless.ToJsonString().Length;
             if (!budget.Spend(whole)) return Result<PackedScenario>.Fail(WorldPack.Error(pack.Id, PackProbe.Budget.Over));
             foreach (var (key, _) in pack.Blocks)
@@ -73,8 +73,9 @@ public static class WorldPackMerger
         return Result<PackedScenario>.Ok(new PackedScenario(root!.ToJsonString(), [.. packs.Select(p => new AppliedPack(p.Id, p.Version, p.Name))]));
     }
 
-    /// <summary>O mapa desenhado: o chão e os prédios postos à mão (#1369). Os prédios só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
-    private static readonly string[] Map = ["Cells", "Buildings"];
+    /// <summary>O mapa desenhado: o chão, os prédios e as famílias postos à mão (#1369). Só valem com a cidade inteira, que a conferência do cenário somado já lê.</summary>
+    private static readonly string[] Map = ["Cells", "Buildings", "AuthoredHouseholds"];
+    private static readonly string[] Shown = ["films", "fields", "highways"];
 
     /// <summary>#812: só a soma, sem conferir nada: é o que o cartão do menu mostra de um período com pacotes. Nulo se algo não se soma. O mundo sai sempre de <see cref="Apply(string, IReadOnlyList{WorldPack}, PackBlockRegistry?, CancellationToken, Action{string, Exception}?)"/>.</summary>
     internal static string? Sum(string scenarioJson, IReadOnlyList<WorldPack> packs)
@@ -99,10 +100,11 @@ public static class WorldPackMerger
     /// refeita daria: o gasto guardado também sai do que o pedido tem.</summary>
     private static readonly ConcurrentDictionary<string, Lazy<Answer>> Answers = new(StringComparer.Ordinal);
 
-    /// <summary>#1369: a conferência campo a campo não relê o desenho dos móveis que já estavam no cenário (as partes de <c>shape</c>): fica só a primeira de cada um. O desenho inteiro já foi conferido
-    /// com o cenário, e o do móvel que o pacote traz fica como veio.</summary>
-    private static void WithoutDrawings(JsonObject scenario, JsonObject before)
+    /// <summary>#1369: a conferência campo a campo não relê o que já estava desenhado no cenário: as partes de <c>shape</c> dos móveis (fica só a primeira de cada um), as plantações, as rodovias e os filmes. Tudo isso é conferido uma vez, no cenário somado; o que o pacote traz fica como veio.</summary>
+    private static void WithoutDrawings(JsonObject scenario, JsonObject before, WorldPack pack)
     {
+        if (!pack.Blocks.ContainsKey(Presentation.PresentationLoader.Block) && scenario[Presentation.PresentationLoader.Block] is JsonObject shown)
+            foreach (var drawn in Shown) shown.Remove(drawn);
         if (before["Objects"] is not JsonArray known || scenario["Objects"] is not JsonArray objects) return;
         var ids = known.Select(o => o?["id"]?.ToString()).ToHashSet(StringComparer.Ordinal);
         foreach (var item in objects)

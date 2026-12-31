@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Cities;
 using LivingWorld.Simulation.Core;
@@ -17,7 +18,7 @@ public sealed class WorkPlaces1369Tests
 {
     private const int Newspaper = 20;
 
-    private static WorldState Town(int hours = 0)
+    private static WorldState Town(Func<WorldState, bool>? until = null)
     {
         string scenarios = Path.Combine(SandboxFixtures.RepoRoot(), "scenarios");
         var root = JsonNode.Parse(File.ReadAllText(Path.Combine(scenarios, "periods", "campina-do-poente.json")))!.AsObject();
@@ -27,7 +28,7 @@ public sealed class WorkPlaces1369Tests
         foreach (var id in ids)
             json = WorldPackMerger.Apply(json, [WorldPack.Parse(File.ReadAllText(Path.Combine(scenarios, "packs", id, "pack.json"))).Value!]).Value!.Json;
         var (world, clock) = ScenarioLoaderV2.LoadWorld(json).Value;
-        for (int h = 0; h < hours; h++) clock.Tick(world); // as vagas se preenchem no primeiro dia
+        for (int h = 0; h < 72 && until?.Invoke(world) == false; h++) clock.Tick(world); // as vagas se preenchem nos primeiros dias
         return world;
     }
 
@@ -74,8 +75,11 @@ public sealed class WorkPlaces1369Tests
     [Fact]
     public void Each_journalist_has_a_place_of_their_own()
     {
-        var world = Town(hours: 12);
-        var paper = world.Workplaces.First(w => w.LocationType.Id == Newspaper);
+        static Workplace Paper(WorldState w) => w.Workplaces.First(p => p.LocationType.Id == Newspaper);
+        static int Busy(WorldState w) => Paper(w).Employees.Count(id => WorkPosts.At(w, w.FindBuilding(Paper(w).Building!.Value)!, w.FindNpc(id)!) is not null);
+        var world = Town(until: w => Busy(w) > 3); // a redação enche no expediente: ninguém trabalha fora do mapa
+        Assert.True(Busy(world) > 3, $"{Busy(world)} na mesa, de {Paper(world).Employees.Count}");
+        var paper = Paper(world);
         var building = world.FindBuilding(paper.Building!.Value)!;
         var spots = paper.Employees.Select(id => WorkPosts.For(world, world.FindNpc(id)!, building, paper)).ToList();
         Assert.True(spots.Count > 1, $"{spots.Count} no jornal");
