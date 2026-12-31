@@ -124,7 +124,8 @@ static func build(box: Control, power: Dictionary, pin_into: Callable) -> void:
 	Cards.text(words, String(power.get("name", "")), 26, Cards.GOLD)
 	if rising:
 		pin_into.call(head)
-	Cards.text(top, String(power.get("text", "")), 15)
+	if String(power.get("text", "")) != "":
+		Cards.text(top, String(power.text), 15)
 	var levels: Array = power.get("levels", [])
 	if not levels.is_empty():
 		top.add_child(Trail.new(levels, int(power.get("at", 0)), float(power.get("fraction", 0.0))))

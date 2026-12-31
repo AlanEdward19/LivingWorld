@@ -45,7 +45,8 @@ public class PowerMasteryTests
     [InlineData(5, 10, 3, "descobriu")] // nem viver sem os pontos
     [InlineData(10, 10, 0, "controla")]
     [InlineData(40, 10, 3, "domina")]
-    [InlineData(90, 10, 3, "domina")] // o mestre pede três marcos
+    [InlineData(90, 10, 0, "controla")] // só treinar não basta
+    [InlineData(90, 10, 3, "mestre")] // sem professor e sem susto
     public void The_level_needs_both_the_points_and_what_was_lived(int points, int trained, int real, string level)
     {
         var a = Village();
@@ -224,6 +225,39 @@ public class PowerMasteryTests
         Assert.True(Path(a, "asa")!.Milli > before);
     }
 
+    /// <summary>Quem viajou, treinou e voltou não perde o que treinou para a prática mais velha que ficou em casa.</summary>
+    [Fact]
+    public void What_was_kept_at_home_never_undoes_what_was_learned_away()
+    {
+        PowerPath home = new() { PowerId = "faisca", New = true, Milli = 12_000, Train = 10, Scares = 1, Told = 1 }, back = new() { PowerId = "faisca", New = true, Milli = 45_000, Train = 8, Real = 3, Told = 2 };
+        var expected = home with { Milli = 45_000, Real = 3, Told = 2 };
+        Assert.Equal((expected, expected), (PowerMastery.Joined([home], [back])!.Single(), PowerMastery.Joined([back], [home])!.Single()));
+    }
+
+    [Fact]
+    public void Whoever_was_born_with_the_power_and_loses_it_does_not_come_back_as_a_beginner()
+    {
+        var a = Village();
+        ExtraordinaryStateSystem.RevokeAuthored(a.World, a.Ctx, a.Hero.Id, "faisca");
+        ExtraordinaryStateSystem.Acquire(a.World, a.Ctx, a.Hero, "faisca", "acidente", null);
+        Assert.Equal("controla", Level(a));
+    }
+
+    [Fact]
+    public void A_world_saved_before_the_levels_never_says_what_did_not_happen()
+    {
+        var a = Of(3, Spark, "faisca");
+        Assert.Equal((false, "", 0), (View(a).Knew, View(a).Text, View(a).Marks.Count));
+    }
+
+    [Fact]
+    public void Beginning_refuses_a_power_that_acts_alone()
+    {
+        var a = TwoPowers(Skin);
+        ExtraordinaryStateSystem.GrantAuthored(a.World, a.Ctx, a.Hero.Id, "couro");
+        Assert.False(PowerMastery.Begin(a.World, a.Hero.Id, "couro", "mestre").IsSuccess);
+    }
+
     [Fact]
     public void Beginning_refuses_a_power_the_person_does_not_have()
     {
@@ -386,6 +420,49 @@ public class PowerMasteryTests
         a.Other.MoveTo(a.Hero.CurrentLocation, a.Ctx.CurrentTick);
         PowerLessons.Hourly(a.World, a.Ctx, a.Hero);
         Assert.Equal(lessons, Path(a)!.Lessons);
+    }
+
+    [Fact]
+    public void A_child_too_small_to_use_the_power_is_not_taught()
+    {
+        var a = Pair(player: false, care: 40);
+        var child = a.World.Npcs.First(n => n.IsAlive && PlayerBody.Refusal(a.World, n, ActionType.UsePower) is not null);
+        ExtraordinaryStateSystem.Acquire(a.World, a.Ctx, child, "faisca", "acidente", null);
+        Assert.Empty(PowerLessons.Teachable(a.World, a.Other, child));
+        Assert.NotEmpty(PowerLessons.Teachable(a.World, a.Other, a.Hero));
+    }
+
+    /// <summary>Uma lição marcada adiante, por quem veio de um universo mais tarde no calendário, não o deixa sem professor por décadas.</summary>
+    [Fact]
+    public void A_lesson_from_a_later_calendar_does_not_block_the_next()
+    {
+        var a = Pair(player: true, care: 40);
+        Set(a, 0, new PowerPath { New = true, Lessons = 1, LessonTick = a.World.CurrentDate.TotalHours + 400_000 });
+        Assert.NotEmpty(PowerLessons.Teachable(a.World, a.Other, a.Hero));
+    }
+
+    [Fact]
+    public void Residents_stop_the_lessons_when_only_living_is_missing()
+    {
+        var a = Pair(player: false, care: 40);
+        Set(a, 50, new PowerPath { New = true, Lessons = 1 });
+        foreach (var npc in new[] { a.Hero, a.Other }) npc.SetCurrentAction(ActionType.Idle, a.Ctx.CurrentTick);
+        a.Other.MoveTo(a.Hero.CurrentLocation, a.Ctx.CurrentTick);
+        PowerLessons.Hourly(a.World, a.Ctx, a.Hero);
+        Assert.Equal(1, Path(a)!.Lessons);
+    }
+
+    [Fact]
+    public void Another_seed_slips_another_way()
+    {
+        static string Run(ulong seed)
+        {
+            var a = Of(seed, Spark, "faisca", block: Block(50));
+            var slips = new System.Text.StringBuilder();
+            for (int i = 0; i < 24; i++) { Set(a, 0, new PowerPath { New = true }); slips.Append(Use(a).Applied ? '1' : '0'); a.Fast(1_500); }
+            return slips.ToString();
+        }
+        Assert.NotEqual(Run(3), Run(4));
     }
 
     [Fact]

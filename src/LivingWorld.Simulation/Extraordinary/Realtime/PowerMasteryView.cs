@@ -60,8 +60,8 @@ public sealed record PowerMasteryView(
         var gains = Changes(level, counts, waits).ToList();
 
         double slip = PowerMastery.SlipChance(world, carrier, power);
-        return new PowerMasteryView(power.Id, PowerLessons.NameOf(power), level.Id, level.Name, level.Text, Math.Round(points, 1), next is null ? 1 : Math.Clamp((points - level.From) / (rules.Levels[at + 1].From - level.From), 0, 1),
-            path is null or { New: false }, Math.Round(slip * 100, 1), gains, next,
+        return new PowerMasteryView(power.Id, PowerLessons.NameOf(power), level.Id, level.Name, counts ? level.Text : "", Math.Round(points, 1), next is null ? 1 : Math.Clamp((points - level.From) / (rules.Levels[at + 1].From - level.From), 0, 1),
+            counts && path is not { New: true }, Math.Round(slip * 100, 1), gains, next,
             counts ? [.. rules.Marks.Select(m => (Rule: m, Count: path?.Of(m.Id) ?? 0))
                 .Where(m => m.Rule.Id != PowerMarks.Scare || m.Count > 0 || slip > 0) // quem já não perde o controle não tem mais como viver esse marco
                 .Select(m => new PowerMarkView(m.Rule.Id, m.Rule.Name, m.Rule.How, Math.Min(m.Count, m.Rule.Times), m.Rule.Times, m.Count >= m.Rule.Times))] : [],

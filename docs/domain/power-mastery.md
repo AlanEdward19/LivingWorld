@@ -20,7 +20,7 @@ daqui. O cenário pode trazer o seu em `Extraordinary.Mastery` (`PowerMasteryLoa
 | `PerUse`, `RealFactor` | quanto ensina um uso quando o poder não diz, e quantas vezes mais numa situação de verdade |
 | `SlipFactor`, `SlipFear` | que parte de um uso ensina a vez em que ele escapou, e o medo que deixa |
 
-Nenhum nível pode depender da lição: sem professor por perto ainda se chega a Mestre (o carregador recusa o contrário).
+Nenhum nível pode depender da lição nem do susto: treinar e usar quando valeu bastam para chegar a Mestre (o carregador recusa o contrário).
 
 ## Quem usa o bloco
 - **Mundo novo** com poderes: entra no carregamento do cenário (`ForNewWorld`). Mundo sem poderes: chega no recorte do primeiro poder dado.
@@ -29,7 +29,7 @@ Nenhum nível pode depender da lição: sem professor por perto ainda se chega a
 ## O que muda com o nível (`PowerMastery`)
 - **Gasto** da reserva (`energy.spend` e o que o voo e a escalada cobram por segundo) e **recarga**: 85% em Domina, 70% em Mestre. A tela lê o custo já com o desconto.
 - **Escapar**: quem ganhou o poder dentro do mundo (`PowerPath.New`) e ainda não o controla pode vê-lo escapar: 30% com zero ponto,
-  caindo em linha até zero em Controla. Escapou = paga energia e recarga, nada sai, a pessoa se assusta, quem olhava viu, e ela aprende um
+  caindo em linha até zero em Controla. Escapou = paga o que o uso cobra e a recarga (o voo só cobra no ar: nada), nada sai, a pessoa se assusta, quem olhava viu, e ela aprende um
   pouco. O sorteio é do RNG do mundo, pela invocação. **Nunca escapa** de quem está no
   ar, pendurado ou em supervelocidade, nem quando a saúde já paga o que falta, e escapar não aplica os danos de falha do poder (`FailureModes`).
 - O que já existia segue: reserva maior (`MasteryScale`), formas por treino.
@@ -44,13 +44,13 @@ Subir de nível vira fato (`PowerMastered`), uma vez por nível, e entra no diá
 ## Aprender com quem sabe (`PowerLessons`)
 Aprende-se um poder por vez. Ensina quem tem o mesmo poder, ou um que faz a mesma coisa, num nível acima, e gosta de quem aprende (`CareFor` ≥ `MinCare`). Só pede quem **sabe** que o
 outro tem poder: viu-o usar ou mora com ele. Uma lição por dia, de que poder for (`PowerTaught`).
-- Moradores: na varredura horária, à toa ou conversando no mesmo lugar.
+- Moradores: na varredura horária, à toa ou conversando no mesmo lugar, e só enquanto a lição leva adiante. Criança que ainda não pode usar o poder não aprende.
 - Jogador: só quando pede ("Pedir que ensine: <poder>") ou se oferece, na roda da pessoa. O outro pode recusar.
 
 ## Começar sabendo (criação do personagem, #1435)
 `PowerMastery.Begin(world, npcId, powerId, levelId)` põe, só naquele poder, os pontos do nível e marca `PowerPath.Known`: **sem** os marcos, sem fato de ter subido, e a
 tela diz "Você já convivia com ele antes desta história". Precisa ser chamado de dentro de um comando registrado, para o replay repetir.
-Sem escolha: nascença e quem já tinha no começo do mundo = Controla; quem ganha depois = Descobriu.
+Sem escolha: nascença, quem já tinha no começo do mundo e o poder dado pela autoria sem dizer a origem = Controla; quem ganha depois = Descobriu.
 
 ## API
 - `GET /powers/catalog` → `mastery[]`: os níveis, do mais baixo ao mais alto (para a criação).

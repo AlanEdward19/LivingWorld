@@ -72,7 +72,7 @@ public static class ExtraordinaryInvocationEngine
         var attemptId = ctx.LogEvent(
             WorldEventKind.ExtraordinaryUseAttempted, $"{prefix}attempt", source, causeEventId);
 
-        var prepared = Prepare(world, ctx, invocation, registry ?? ExtraordinaryMechanicRegistry.Default);
+        var prepared = Prepare(world, ctx, invocation, registry ?? ExtraordinaryMechanicRegistry.Default, attemptId);
         if (!prepared.IsSuccess)
             return Fail(ctx, prefix, prepared.Error!, attemptId);
 
@@ -132,7 +132,7 @@ public static class ExtraordinaryInvocationEngine
 
     private static Result<InvocationPlan> Prepare(
         WorldState world, TickContext ctx, ExtraordinaryInvocation invocation,
-        IExtraordinaryMechanicRegistry registry)
+        IExtraordinaryMechanicRegistry registry, long attemptId)
     {
         if (!world.Extraordinary.Enabled)
             return Result<InvocationPlan>.Fail("Extraordinary.Enabled: false");
@@ -181,7 +181,7 @@ public static class ExtraordinaryInvocationEngine
         var resolution = ResolveDeclaredOutcome(
             world, descriptor, invocation, carrier, primaryTarget, ctx);
         if (!resolution.IsSuccess) return Result<InvocationPlan>.Fail(resolution.Error!);
-        bool slipped = invocation.Origin == ExtraordinaryInvocationOrigin.Authored && costs.Value.Missing == 0 && PowerMastery.Slips(world, ctx, carrierState, descriptor, invocation.InvocationId); // #1444: nunca quando a saúde já paga o que falta
+        bool slipped = invocation.Origin == ExtraordinaryInvocationOrigin.Authored && costs.Value.Missing == 0 && PowerMastery.Slips(world, ctx, carrierState, descriptor, attemptId); // #1444: nunca quando a saúde já paga o que falta
         return Result<InvocationPlan>.Ok(new InvocationPlan(
             costs.Value.Paid, effects.Value!, failureModes.Value!, slipped ? ResolutionResult.Failure : resolution.Value, costs.Value.Missing, slipped));
     }

@@ -57,8 +57,8 @@ public static class PowerMasteryLoader
             if (!PowerMarks.All.Contains(id, StringComparer.Ordinal) || marks.Exists(m => m.Id == id)) throw new FieldError($"{at}.Id: use uma vez cada um de {string.Join(", ", PowerMarks.All)}");
             marks.Add(new PowerMarkRule(id, Need(one, at, "Name"), Need(one, at, "How"), (int)Number(one, at, "Times", 1, 1, 10_000)));
         }
-        // sem professor por perto ninguém pode ficar parado: a lição ajuda, mas nenhum nível depende dela
-        if (levels[^1].Marks > marks.Count(m => m.Id != PowerMarks.Lesson)) throw new FieldError($"{Root}.Levels[].Marks: pede mais marcos do que se vive sem quem ensine");
+        // ninguém pode ficar parado: a lição pede quem ensine, e o susto não vem a quem já chegou sabendo nem a quem teve sorte; ajudam, mas nenhum nível depende deles
+        if (levels[^1].Marks > marks.Count(m => m.Id is PowerMarks.Real or PowerMarks.Train)) throw new FieldError($"{Root}.Levels[].Marks: pede mais marcos do que se vive sem quem ensine e sem susto");
         string seasoned = Need(block, Root, "Seasoned");
         if (!levels.Exists(l => l.Id == seasoned)) throw new FieldError($"{Root}.Seasoned: nível desconhecido '{seasoned}'");
         var lesson = Object(block["Lesson"], $"{Root}.Lesson", "Points", "RestHours", "MinCare");

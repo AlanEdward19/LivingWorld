@@ -52,9 +52,27 @@ public static class PowerMastery
     private static PowerRuntime With(PowerRuntime runtime, PowerPath path) =>
         runtime with { Paths = [.. (runtime.Paths ?? []).Where(p => p.PowerId != path.PowerId).Append(path).OrderBy(p => p.PowerId, StringComparer.Ordinal)] };
 
-    /// <summary>Os caminhos das duas listas; o mesmo poder nas duas fica com o de <paramref name="kept"/>, que é o vivido.</summary>
+    /// <summary>Os caminhos das duas listas; do mesmo poder nas duas (o que ficou em casa e o que voltou de viagem) fica o mais longe a que se chegou em cada coisa.</summary>
     internal static IReadOnlyList<PowerPath>? Joined(IReadOnlyList<PowerPath>? kept, IReadOnlyList<PowerPath>? other) =>
-        kept is null ? other : other is null ? kept : [.. kept.Concat(other).DistinctBy(p => p.PowerId).OrderBy(p => p.PowerId, StringComparer.Ordinal)];
+        kept is null ? other : other is null ? kept : [.. kept.Concat(other).GroupBy(p => p.PowerId, StringComparer.Ordinal).Select(g => g.Aggregate(Farthest)).OrderBy(p => p.PowerId, StringComparer.Ordinal)];
+
+    private static PowerPath Farthest(PowerPath a, PowerPath b) => a with
+    {
+        New = a.New && b.New,
+        Known = a.Known ?? b.Known,
+        Milli = Math.Max(a.Milli, b.Milli),
+        Real = Math.Max(a.Real, b.Real),
+        Train = Math.Max(a.Train, b.Train),
+        Lessons = Math.Max(a.Lessons, b.Lessons),
+        Scares = Math.Max(a.Scares, b.Scares),
+        Told = Math.Max(a.Told, b.Told),
+        LessonTick = a.LessonTick is { } last && b.LessonTick is { } other ? Math.Max(last, other) : a.LessonTick ?? b.LessonTick,
+    };
+
+    /// <summary>Vai perder este poder: quem já convivia com ele e nunca o contou aqui leva isso consigo, para não voltar a ele como novato.</summary>
+    internal static ExtraordinaryCarrierState Remembered(WorldState world, ExtraordinaryCarrierState carrier, string powerId) =>
+        world.Extraordinary.Mastery is not { } rules || PathOf(carrier.Runtime, powerId) is not null || PowerEffects.Find(world, powerId) is not { } power || !Teaches(power) ? carrier
+            : carrier with { Runtime = With(carrier.Runtime ?? new PowerRuntime(), Seasoned(rules, powerId)) };
 
     private static PowerPath Seasoned(PowerMasteryRules rules, string powerId) => new() { PowerId = powerId, Told = StartOf(rules, null) };
 
@@ -187,6 +205,7 @@ public static class PowerMastery
     {
         if (world.Extraordinary.Mastery is not { } rules) return Result<PowerMasteryLevel>.Fail("mastery: este mundo não tem níveis de domínio");
         if (world.FindNpc(id) is not { IsAlive: true } npc || world.CarrierOf(id) is not { } carrier || !carrier.PowerIds.Contains(powerId, StringComparer.Ordinal)) return Result<PowerMasteryLevel>.Fail("powerId: a pessoa não tem esse poder");
+        if (PowerEffects.Find(world, powerId) is not { } power || !Teaches(power)) return Result<PowerMasteryLevel>.Fail("powerId: este poder age sozinho e não tem nível");
         int at = IndexOf(rules, levelId);
         if (rules.Levels[at].Id != levelId) return Result<PowerMasteryLevel>.Fail($"mastery: use {string.Join(", ", rules.Levels.Select(l => l.Id))}");
         var runtime = PowerEnergy.Settled(world, carrier);

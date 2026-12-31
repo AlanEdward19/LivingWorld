@@ -33,7 +33,8 @@ internal static class PowerLessons
     {
         var found = new List<PowerDescriptor>();
         if (world.Extraordinary.Mastery is not { } rules || !teacher.IsAlive || !student.IsAlive || teacher.Id == student.Id
-            || world.CarrierOf(teacher.Id) is not { IsManifested: true } knows || world.CarrierOf(student.Id) is not { PowerIds.Count: > 0 } learns || Rests(world, rules, learns)) return found;
+            || world.CarrierOf(teacher.Id) is not { IsManifested: true } knows || world.CarrierOf(student.Id) is not { PowerIds.Count: > 0 } learns || Rests(world, rules, learns)
+            || PlayerBody.Refusal(world, student, ActionType.UsePower) is not null || PlayerBody.Refusal(world, teacher, ActionType.UsePower) is not null) return found; // #220: pequeno demais para usar
         foreach (var mine in PowerEffects.Powers(world, learns))
         {
             if (!PowerMastery.Teaches(mine)) continue;
@@ -44,6 +45,13 @@ internal static class PowerLessons
         return found;
     }
 
+    /// <summary>O que o morador vai aprender sozinho: só enquanto a lição ainda o leva adiante; com os pontos prontos, falta viver, não ouvir.</summary>
+    private static List<PowerDescriptor> Useful(WorldState world, PowerMasteryRules rules, ExtraordinaryCarrierState student, List<PowerDescriptor> powers)
+    {
+        powers.RemoveAll(p => PowerMastery.PathOf(student.Runtime, p.Id) is { Lessons: > 0 } path && path.Milli >= rules.Levels[PowerMastery.LevelOf(rules, path) + 1].From * 1000);
+        return powers;
+    }
+
     private static bool Alike(PowerDescriptor mine, PowerDescriptor theirs) =>
         mine.Id == theirs.Id || mine.Effects.Any(e => theirs.Effects.Any(t => PowerCatalogData.Head(e) == PowerCatalogData.Head(t)));
 
@@ -51,7 +59,7 @@ internal static class PowerLessons
     {
         if (student.Runtime?.Paths is not { } paths) return false;
         for (int i = 0; i < paths.Count; i++)
-            if (paths[i].LessonTick is { } last && world.CurrentDate.TotalHours - last < rules.Lesson.RestHours) return true;
+            if (paths[i].LessonTick is { } last && world.CurrentDate.TotalHours - last is >= 0 and var since && since < rules.Lesson.RestHours) return true; // o calendário de outro universo pode estar adiante
         return false;
     }
 
@@ -90,8 +98,8 @@ internal static class PowerLessons
         Npc? best = null;
         foreach (var other in world.AliveNpcIndex.At(npc.CurrentLocation))
             if (other.ControllerId is null && other.CurrentAction is ActionType.Idle or ActionType.Socialize && (best is null || other.Id.Value < best.Id.Value) && world.CarrierOf(other.Id) is not null
-                && Aware(npc, other) && Willing(world, other, npc) && Teachable(world, other, npc).Count > 0) best = other;
-        if (best is not null) Give(world, ctx, best, npc, Weakest(world, carrier, Teachable(world, best, npc)).Id);
+                && Aware(npc, other) && Willing(world, other, npc) && Useful(world, rules, carrier, Teachable(world, other, npc)).Count > 0) best = other;
+        if (best is not null) Give(world, ctx, best, npc, Weakest(world, carrier, Useful(world, rules, carrier, Teachable(world, best, npc))).Id);
     }
 
     /// <summary>Quem o personagem sabe que poderia ensiná-lo, em ordem de id, e em que poderes: só gente da cidade dele que ele viu usar poder ou que mora com ele.</summary>

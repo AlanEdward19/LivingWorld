@@ -249,7 +249,8 @@ public sealed class ExtraordinaryStateSystem : ISimulationSystem
             existing = world.CarrierOf(npcId)!;
         }
         PowerBreath.Settle(world, npc); // #1361: sem o poder não há mais como fazer a conta do fôlego
-        existing = world.CarrierOf(npcId)!;
+        existing = PowerMastery.Remembered(world, world.CarrierOf(npcId)!, powerId); // #1444
+        world.UpsertExtraordinaryCarrier(existing);
         var ids = existing.PowerIds.Where(id => !string.Equals(id, powerId, StringComparison.Ordinal)).ToList();
         ExtraordinaryCarrierState? resolved = null;
         if (ids.Count == 0 && !(falls && existing.Runtime?.Air is not null)) Cease(world, ctx, npc);
