@@ -349,7 +349,7 @@ func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
 			found.append([model, caught])
 	if found.is_empty():
 		return []
-	found.sort_custom(func(a, b): return a[0][3] > b[0][3])
+	found.sort_custom(func(a, b): return a[0][3] > b[0][3] or (a[0][3] == b[0][3] and _size(a[0][0]) > _size(b[0][0]))) # com as mesmas letras, o que leva o ponto final
 	var best := []
 	for i in mini(found.size(), SMALL):
 		if _hurry():
@@ -362,6 +362,10 @@ func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
 	if not best.is_empty() and text[0] != text[0].to_lower(): # vazio: o tempo do quadro acabou antes do primeiro modelo
 		best[0] = _capital(best[0])
 	return best
+
+
+static func _size(pieces: PackedStringArray) -> int:
+	return "".join(pieces).length()
 
 
 ## O que caiu em cada buraco do modelo, ou vazio se a frase não é dele.

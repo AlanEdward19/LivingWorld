@@ -52,6 +52,14 @@ func test_a_correction_takes_the_place_of_the_model() -> void:
 	_is(made, "casa dos Barkar", "the Barkar house")
 
 
+func test_the_full_stop_belongs_to_the_sentence() -> void:
+	for order in [["Do pacote %s", "Do pacote %s."], ["Do pacote %s.", "Do pacote %s"]]:
+		var catalog := {"Doze Vidas": "Twelve Lives"}
+		for key: String in order:
+			catalog[key] = "From the %s pack" + ("." if key.ends_with(".") else "")
+		_is(_with(catalog), "Do pacote Doze Vidas.", "From the Twelve Lives pack.")
+
+
 func test_a_key_is_not_a_word() -> void:
 	var made := _with({"e": "and", "Aperte %s": "Press %s", "interagir": "interact", "mais": "more", "segurado": "held"})
 	_is(made, "Aperte E", "Press E")
