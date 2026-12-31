@@ -1,5 +1,6 @@
 using LivingWorld.Api.Narrative;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Narrative;
@@ -48,6 +49,30 @@ public class ChronicleProseTests
         var (who, town) = (world.Npcs[3], world.Npcs[3].City);
         string told = ChronicleProse.Of(world, [new Fact(new FactId(1), 0, WorldEventKind.OutbreakStarted, [who.Id], town, 0.9, $"0|{who.Id.Value}|{town.Value}")]);
         Assert.EndsWith($", um surto de doença começou na cidade; {who.Name} foi a primeira pessoa a adoecer.", told);
+    }
+
+    /// <summary>Quem o texto já citou é ligado ao que veio antes: nasceu nele, ou foi o primeiro doente.</summary>
+    [Fact]
+    public void A_death_remembers_the_birth_and_the_first_case_the_text_already_told()
+    {
+        var (world, _) = ScenarioRunner.Create(1458, initialPopulation: 6);
+        var (kin, town) = (world.Npcs[3], world.Npcs[3].City);
+        var who = new Npc(new NpcId(9001), "Alis", Sex.Female, WorldDate.FromHours(world.Calendar, 0), kin.Culture, kin.BirthLocation, null, null, null, 90,
+            kin.Personality, kin.Profession, kin.CurrentLocation, city: town);
+        world.AddNpc(who);
+        long month = world.Calendar.HoursPerMonth, day = world.Calendar.HoursPerDay;
+        Fact born(long at) => Of(1, at, WorldEventKind.Birth, who.Id);
+        Fact outbreak(NpcId first) => new(new FactId(2), month * 2, WorldEventKind.OutbreakStarted, [first], town, 0.9, $"0|{first.Value}|{town.Value}");
+        Fact death(long at) => Of(3, at, WorldEventKind.Disease, who.Id);
+
+        Assert.EndsWith($", a recém-nascida {who.Name} não resistiu ao surto.",
+            ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), born(month * 3), death(month * 3 + day * 5)]));
+        Assert.EndsWith($", {who.Name}, nascida no mês 1, não resistiu ao surto.",
+            ChronicleProse.Of(world, [born(0), outbreak(world.Npcs[0].Id), death(month * 6)]));
+        Assert.EndsWith($", {who.Name}, a primeira a adoecer, não resistiu ao surto.",
+            ChronicleProse.Of(world, [outbreak(who.Id), death(month * 3)]));
+        string stranger = ChronicleProse.Of(world, [outbreak(world.Npcs[0].Id), death(month * 3)]);
+        Assert.EndsWith($"; {world.Npcs[0].Name} foi a primeira pessoa a adoecer. No mês 4, {who.Name} não resistiu ao surto.", stranger);
     }
 
     [Fact]

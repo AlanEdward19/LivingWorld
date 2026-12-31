@@ -139,9 +139,21 @@ public static class ChronicleProse
         var id = fact.Participants[0];
         string way = Pick(fact, ways);
         if (fact.Kind == WorldEventKind.Disease && earlier.Any(f => f.Kind == WorldEventKind.OutbreakStarted)) way = "não resistiu ao surto";
-        string text = $"{name} {way}";
+        var about = new List<string>();
         if (world.FindNpc(id) is { } dead && Years(world, dead.BirthDate.TotalHours, fact.Tick) is > 0 and var age)
-            text = $"{name}, de {age} {(age == 1 ? "ano" : "anos")}, {way}";
+            about.Add($"de {age} {(age == 1 ? "ano" : "anos")}");
+        // quem o mesmo texto já citou não volta como desconhecido: o que nasceu nele, o primeiro doente do surto
+        string by(string male, string female) => SexOf(world, id) is { } sex ? Gendered.Pick(male, female, sex) : male;
+        if (earlier.LastOrDefault(f => f.Kind == WorldEventKind.Birth && PeopleOf(f)[0] == id) is { } birth && about.Count == 0)
+        {
+            var born = WorldDate.FromHours(world.Calendar, birth.Tick);
+            if (fact.Tick - birth.Tick < world.Calendar.HoursPerMonth) name = $"{by("o recém-nascido", "a recém-nascida")} {name}";
+            else if (born.Year == WorldDate.FromHours(world.Calendar, fact.Tick).Year) about.Add($"{by("nascido", "nascida")} no mês {born.Month + 1}");
+        }
+        if (fact.Kind == WorldEventKind.Disease && earlier.LastOrDefault(f => f.Kind == WorldEventKind.OutbreakStarted) is { } outbreak
+            && outbreak.Participants.Count > 0 && outbreak.Participants[0] == id)
+            about.Add(by("o primeiro a adoecer", "a primeira a adoecer"));
+        string text = about.Count == 0 ? $"{name} {way}" : $"{name}, {string.Join(", ", about)}, {way}";
         var left = world.Npcs.Where(n => (n.MotherId == id || n.FatherId == id) && n.BirthDate.TotalHours <= fact.Tick
             && (n.DeathDate is null || n.DeathDate.Value.TotalHours > fact.Tick) && Years(world, n.BirthDate.TotalHours, fact.Tick) < SmallChildYears)
             .OrderBy(n => n.Id.Value).Select(n => n.GivenName).ToList();
