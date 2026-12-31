@@ -21,7 +21,7 @@ public sealed partial class MultiverseService
     /// <summary>O meio de quem vai leva tempo? Então começa agora e parte quando a passagem se abrir. Nulo = atravessa na hora, como sempre.</summary>
     private Outcome<Prepared>? Prepare(WorldState world, Npc npc, Voyager voyager, long? toMs, ulong? toSeed, string? name)
     {
-        if (voyager.ByOrder || voyager.Paid || CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId) is not { } means || means.PassageIn(world, npc) is null) return null;
+        if (voyager.ByOrder || voyager.Paid || CrossingMeans.Of(world, npc, jump: toMs is not null, voyager.PowerId, CrossingMeans.IsHome(world, npc, toSeed)) is not { } means || means.PassageIn(world, npc) is null) return null;
         if (toMs is { } to && means.ReachMs is { } reach && world.CurrentDate.TotalMilliseconds - to > reach)
             return Outcome<Prepared>.Refuse(409, "toMs: longe demais para esse poder");
         if (_players.PauseRefusal() is not null) return Outcome<Prepared>.Refuse(409, "O mundo está parado por quem o administra. A passagem só se abre com o tempo correndo.");

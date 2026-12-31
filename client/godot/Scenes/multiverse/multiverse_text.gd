@@ -11,6 +11,15 @@ const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Che
 const UNSEEN := {"sound": "Um estrondo veio de perto, e você não sabe explicar.", "tremor": "O chão tremeu, e você não sabe por quê."}
 
 
+## #1463: a regra de morrer numa linha, dita onde se escolhe: a morte vale onde aconteceu; quem estava vivo antes dela segue vivo na linha aberta antes.
+const DEAD_THEN_ALIVE := "Quem morreu depois daquele dia está vivo lá. Aqui, continua morto."
+
+
+## Quem volta para casa é o de antes da morte: `line` é onde o outro morreu.
+static func other_self(who: String, line: String) -> String:
+	return "%s morreu em %s, e lá isso não muda. Aqui segue com vida, e pode voltar para casa." % [who, line]
+
+
 static func upper(text: String) -> String:
 	return text[0].to_upper() + text.substr(1) if text != "" else text
 

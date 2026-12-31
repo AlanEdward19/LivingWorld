@@ -55,10 +55,12 @@ public sealed record AdminDiffFacts(int Total, IReadOnlyList<TruthFactView> Item
 /// <summary>Resposta de <c>GET /multiverse/preview</c>: o que se acha ao voltar a <c>AtMs</c> (o instante gravado que vale para o pedido) e o que a
 /// passagem custa. <c>Gone</c>: quem vivia lá e já não vive aqui (primeiro quem o viajante conhece); <c>NotBorn</c>: quem vive aqui e lá ainda não
 /// existia. <c>HomeId</c>: o universo de onde é quem viaja, quando está longe dele. Ao perguntar por um universo não há instante nem gente. <c>Full</c>: já não
-/// cabe outra linha (a frase da recusa); nulo = cabe.</summary>
+/// cabe outra linha (a frase da recusa); nulo = cabe. <c>DiedIn</c> (#1463, omitido se não há): ao olhar para casa, a linha em que ele morreu; quem
+/// pergunta é o que seguia vivo antes disso, e pode voltar.</summary>
 public sealed record PreviewView(
     Guid UniverseId, long? AtMs, long Population, long PopulationNow, int GoneCount, IReadOnlyList<PreviewPerson> Gone,
-    int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage, string? Full = null);
+    int NotBornCount, IReadOnlyList<PreviewPerson> NotBorn, Guid? HomeId, PassageView? Passage, string? Full = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? DiedIn = null);
 
 public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool Known);
 

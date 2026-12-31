@@ -141,7 +141,7 @@ public sealed partial class MultiverseService
                     long number = registry.TakeForkNumber();
                     Persist(registry); // o número está gasto antes de a linha existir: nem uma queda aqui o repete
                     plan = _library.PlanFork(from.Owner, from.Tick, checked((int)number), numbered ? $"{source}-{number}" : source,
-                        UniqueName(string.IsNullOrWhiteSpace(name) ? $"{Short(registry.Find(from.Owner)!.Name)} · linha {number}" : name.Trim()));
+                        UniqueName(string.IsNullOrWhiteSpace(name) ? LineNames.Of(OriginOf(registry, from.Owner).Name, number) : name.Trim()));
                 }
                 if (plan is null) continue;
                 var built = plan.Build();
@@ -168,7 +168,13 @@ public sealed partial class MultiverseService
         catch (InvalidDataException e) { return Outcome<Branch>.Refuse(409, e.Message); }
     }
 
-    private static string Short(string name) => name.Length <= 20 ? name : name[..20].TrimEnd();
+    /// <summary>O universo de que <paramref name="id"/> descende, por quantas linhas forem.</summary>
+    private static UniverseRecord OriginOf(MultiverseRegistry registry, Guid id)
+    {
+        var record = registry.Find(id)!;
+        while (record.ParentId is { } parent && registry.Find(parent) is { } mother) record = mother;
+        return record;
+    }
 
     /// <summary>Entra em <paramref name="id"/>. Se ele ficou parado, vive antes o que faltou (até o orçamento do cenário por pedido),
     /// em segundo plano; o universo de partida espera. <paramref name="voyager"/> paga e rola antes (só quando dá para chegar
