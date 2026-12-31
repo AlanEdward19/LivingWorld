@@ -722,8 +722,9 @@ public static class Groceries
             if (world.FindNpc(id) is { IsAlive: true } clerk && clerk.Id != npc.Id && store.Building is { } b && LivingWorld.Simulation.Players.PlayerGround.InsideBuilding(world, clerk) == b.Value)
                 Illness.OnContact(world, ctx, npc, clerk, "shop", nowMs);
         LivingWorld.Simulation.Careers.WorkTalk.AtCounter(world, npc, store, nowMs); // #357: o freguês e quem atende trocam umas palavras no balcão
-        var seller = trip.Stall is null ? null : FairSellers.At(world, store, trip.Stall, nowMs); // #1027; #1201: também a compra de sempre feita na feira
-        if (seller is null && FairGround.RuleOf(world, store)?.Sellers is not null) { Say(world, npc, nowMs, "noBuy", 0, 0); return; } // quem vendia foi embora
+        bool atFair = trip.Fair || world.NeedsRules.SelfCare is not null; // #1201: com o bloco, também a compra de sempre feita na feira
+        var seller = !atFair || trip.Stall is null && !trip.Fair ? null : FairSellers.At(world, store, trip.Stall, nowMs); // #1027
+        if (seller is null && atFair && FairGround.RuleOf(world, store)?.Sellers is not null) { Say(world, npc, nowMs, "noBuy", 0, 0); return; } // quem vendia foi embora
         long price = store.Prices.GetValueOrDefault(resource), till = store.Treasury.Amount;
         if (trip.KindOnly) // #420: a ida só pelo desejo: o tipo no balcão (a prateleira do dado), pelo preço dele
         {

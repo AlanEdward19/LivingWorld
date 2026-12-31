@@ -72,7 +72,48 @@ public sealed class SelfCareTests
             people[0].SetThirst(20, now);
             people[0].SetCurrentAction(ActionType.Eat, now);
             Assert.Equal(care is not null, SelfCare.OnlyDrinks(world, people[0]));
+            Assert.Equal(care?.Texts["drink"], LivingWorld.Simulation.Players.PlayerTasks.ThoughtOf(world, people[0])); // o balão diz que bebe, não que come
             if (care is not null) Assert.Equal(10 * 60_000L, SelfCare.MealMs(world, people[0]));
+        }
+    }
+
+    // #1198
+    [Fact]
+    public void Resting_is_said_only_of_who_is_not_in_need()
+    {
+        var (world, _) = Village(SelfCareRules.Default);
+        long now = world.CurrentDate.TotalHours;
+        var npc = House(world, 5, 5, Mid, 30).People[0];
+        npc.SetSleep(100, now);
+        npc.SetCurrentAction(ActionType.Idle, now);
+        Assert.Equal("rest", RoutineWhy.Reason(world, npc));
+        npc.SetHunger(5, now);
+        Assert.Null(RoutineWhy.Reason(world, npc));
+    }
+
+    // #1358
+    [Fact]
+    public void Who_leaves_the_portion_does_not_sit_at_the_table_in_the_childs_place()
+    {
+        foreach (var care in new[] { SelfCareRules.Default, null })
+        {
+            var (world, clock) = Village(care);
+            long now = world.CurrentDate.TotalHours;
+            var (home, people) = House(world, 1, 50, Mid, 40, 3);
+            Fond(world, people[0], people[1]);
+            foreach (var p in people)
+            {
+                p.SetHunger(5, now);
+                p.SetSleep(100, now);
+                p.SetSocial(100, now);
+            }
+
+            var seen = DecisionContextBuilder.Build(world, people[0], now);
+            Assert.Equal(care is not null, seen.LeavesMeal);
+            Assert.Equal(care is null, BehaviorDecisionSystem.EatUtilityOf(seen, world.EconomyRules) > 50); // a porção dela não o chama à mesa
+            if (care is null) continue;
+            for (int h = 0; h < 12 && people[1].HungerAt(world.CurrentDate.TotalHours) < 30; h++) clock.Run(world, 1);
+            Assert.True(people[1].HungerAt(world.CurrentDate.TotalHours) >= 30, "a criança comeu a porção");
         }
     }
 
@@ -207,6 +248,57 @@ public sealed class SelfCareTests
         }
     }
 
+    // #1229
+    [Fact]
+    public void The_young_who_live_alone_do_not_starve_beside_a_market_with_food()
+    {
+        (bool Alive, long AtZero) Live(SelfCareRules? care)
+        {
+            var (world, clock) = Village(care);
+            var npc = House(world, 0, 0, Mid, 12).People[0];
+            npc.CreditWallet(new Money(5_000));
+            var food = new ResourceType(world.EconomyRules.FoodResourceId);
+            long zero = 0;
+            for (int h = 0; h < 24 * 10; h++)
+            {
+                foreach (var w in world.Workplaces) if (w.City == npc.City && w.Stock.GetValueOrDefault(food) < 20) w.Deposit(food, 20, world.EconomyRules);
+                clock.Run(world, 1);
+                if (npc.IsAlive && npc.HungerAt(world.CurrentDate.TotalHours) <= 0) zero++;
+            }
+
+            return (npc.IsAlive, zero);
+        }
+
+        var (with, without) = (Live(SelfCareRules.Default), Live(null));
+        Assert.True(with.Alive && with.AtZero < 24, $"com {with}, sem {without}");
+        Assert.True(!without.Alive || without.AtZero > with.AtZero, $"com {with}, sem {without}");
+    }
+
+    // #999
+    [Fact]
+    public void Who_is_getting_hungry_has_supper_in_the_last_hours_before_bed()
+    {
+        int Suppers(SelfCareRules? care, int hunger)
+        {
+            var (world, _) = Village(care);
+            var npc = House(world, 20, 20, Mid, 30).People[0];
+            int n = 0;
+            for (int h = 0; h < 24; h++)
+            {
+                world.CurrentDate = world.CurrentDate.AddHours(1);
+                long now = world.CurrentDate.TotalHours;
+                npc.SetHunger(hunger, now);
+                if (SelfCare.SupperBeforeBed(world, npc, ActionType.Idle, world.ActionCatalog, world.LifeStageRules.LifeStageOf(30), now)) n++;
+            }
+
+            return n;
+        }
+
+        Assert.InRange(Suppers(SelfCareRules.Default, 45), 1, SelfCareRules.Default.SupperLeadHours);
+        Assert.Equal(0, Suppers(SelfCareRules.Default, 100)); // sem fome não se janta de novo
+        Assert.Equal(0, Suppers(null, 45));
+    }
+
     // #1010
     [Fact]
     public void An_idle_order_that_has_run_out_does_not_hide_the_next_need()
@@ -214,11 +306,11 @@ public sealed class SelfCareTests
         var (world, _) = Village(SelfCareRules.Default);
         var (_, people) = House(world, 5, 5, Mid, 30);
         var npc = people[0];
-        Assert.Equal(1_000, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 1_000, 5_000)); // ninguém conduz: o fim é o fim
+        Assert.Equal(1_000, SelfCare.IdleOrderEndMs(world, npc, ActionType.Idle, 1_000, 5_000)); // ninguém conduz: o fim é o fim
         Assert.True(npc.Incarnate("quem-joga").IsSuccess);
         npc.SetControlledAction(ActionType.Idle);
-        Assert.Equal(5_000 + WorldMillis.PerHour, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 1_000, 5_000));
-        Assert.Equal(9_000, SelfCare.IdleOrderEndMs(npc, ActionType.Idle, 9_000, 5_000));
+        Assert.Equal(5_000 + WorldMillis.PerHour, SelfCare.IdleOrderEndMs(world, npc, ActionType.Idle, 1_000, 5_000));
+        Assert.Equal(9_000, SelfCare.IdleOrderEndMs(world, npc, ActionType.Idle, 9_000, 5_000));
     }
 
     // #1232
@@ -292,29 +384,31 @@ public sealed class SelfCareTests
     [Fact]
     public void A_baby_sleeps_through_the_night_and_no_loneliness_keeps_it_up()
     {
-        double Hours(SelfCareRules? care)
+        double[] Hours(SelfCareRules? care)
         {
             var (world, clock) = Village(care);
             clock.Run(world, 24 * 20);
-            long asleep = 0, all = 0;
+            var (asleep, all) = (new long[3], new long[3]);
             for (int h = 0; h < 24 * 20; h++)
             {
                 clock.Run(world, 1);
                 foreach (var n in world.AliveNpcIndex.Alive)
                 {
-                    if (n.AgeYears(world.CurrentDate) >= 4) continue;
-                    all++;
-                    if (n.CurrentAction == ActionType.Sleep) asleep++;
+                    int age = n.AgeYears(world.CurrentDate), band = age < 4 ? 0 : age < 12 ? 1 : 2;
+                    if (age >= 16) continue;
+                    all[band]++;
+                    if (n.CurrentAction == ActionType.Sleep) asleep[band]++;
                 }
             }
 
-            Assert.True(all > 24 * 20, "a vila precisa de crianças pequenas");
-            return 24.0 * asleep / all;
+            Assert.All(all, a => Assert.True(a > 24 * 20, "a vila precisa de crianças de cada idade"));
+            return [.. all.Select((a, i) => 24.0 * asleep[i] / a)];
         }
 
         var (with, without) = (Hours(SelfCareRules.Default), Hours(null));
-        Assert.True(with is > 10 and < 15, $"dormem {with:F1} h por dia");
-        Assert.True(without < 8, $"o controle dorme {without:F1} h por dia");
+        string told = $"com: {string.Join(' ', with.Select(h => h.ToString("F1")))}; sem: {string.Join(' ', without.Select(h => h.ToString("F1")))}";
+        Assert.True(with[0] is > 10 and < 15 && without[0] < 8, told);
+        Assert.True(with[1] is > 8.5 and < 12 && with[2] is > 7.5 and < 11, told); // dos 4 aos 11 e dos 12 aos 15
     }
 
     // #1392, caso 1

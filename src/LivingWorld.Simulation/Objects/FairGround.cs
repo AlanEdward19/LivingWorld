@@ -177,7 +177,7 @@ public static class FairGround
         if (world.Food is not { Out: > 0 } food || npc.ControllerId is not null || npc.Household is not { } home || food.TripOf(home.Value, npc.Id.Value) is not { } trip) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         if (now < trip.AtMs || now >= trip.BackMs || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { } store || RuleOf(world, store) is not { } fair
-            || fair.Sellers is not null && trip.Stall is null // #1201: sem quem venda, ninguém fica diante de uma banca vazia
+            || fair.Sellers is not null && trip.Stall is null && world.NeedsRules.SelfCare is not null // #1201: sem quem venda, ninguém fica diante de uma banca vazia
             || now >= trip.AtMs + fair.StayMin * MinuteMs || !Groceries.HasStallNow(world, store)) return null;
         var stalls = PlacesOf(world, store);
         return stalls.Count == 0 ? null : stalls[(int)((trip.Stall ?? npc.Id.Value) % stalls.Count)];

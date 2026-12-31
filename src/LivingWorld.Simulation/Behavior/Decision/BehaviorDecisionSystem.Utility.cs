@@ -379,7 +379,7 @@ public sealed partial class BehaviorDecisionSystem
         if (!economy.Enabled) return deficit;
         if (ctx.Household is not { } household) return deficit;
 
-        bool hasFood = economy.FoodIn(household.Stock) >= 1;
+        bool hasFood = !ctx.LeavesMeal && economy.FoodIn(household.Stock) >= 1; // #1358: a porção da criança não é comida para ele
         bool hasWater = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId)) >= 1;
         if (!hasFood && !hasWater) return NonNeedBaselineUtility / 2;
 
@@ -395,7 +395,7 @@ public sealed partial class BehaviorDecisionSystem
         if (ctx.Household is not { } household)
             return NonNeedBaselineUtility;
 
-        long food = economy.FoodIn(household.Stock);
+        long food = ctx.LeavesMeal ? 0 : economy.FoodIn(household.Stock);
         long water = household.Stock.GetValueOrDefault(new ResourceType(economy.WaterResourceId));
         // AD-148 (item 46): sem moeda para uma unidade de comida a fome não leva ao mercado; a água sem moeda ainda sai do poço
         bool needsFood = food < 1 && ctx.CanPayFood;

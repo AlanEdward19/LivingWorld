@@ -299,7 +299,7 @@ public static class ObjectUsage
     /// <summary>#830: entre a escolha e a chegada outra pessoa pode ter fechado a porta: a privacidade se confere de novo, e quem chega depois larga o uso (tenta de novo, ou outra coisa).</summary>
     private static bool Taken(WorldState world, TickContext ctx, Npc npc, UseTarget target, long now)
     {
-        if (Privacy(world, ctx, npc, target) is null) return false;
+        if (world.NeedsRules.SelfCare is null || Privacy(world, ctx, npc, target) is null) return false;
         Finish(world, ctx, npc, now, startNext: true);
         return true;
     }

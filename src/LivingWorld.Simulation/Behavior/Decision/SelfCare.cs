@@ -122,9 +122,12 @@ public static class SelfCare
 
     /// <summary>A despensa não dá para todos e há criança pequena com fome: quem gosta dela e é responsável não come a porção dela. Quem está há muito mais tempo sem
     /// comer que ela come; e quem não se importa também.</summary>
-    internal static bool LeavesForChild(WorldState world, Household? home, Npc eater, long now)
+    internal static bool LeavesForChild(WorldState world, Household? home, Npc eater, long now) =>
+        home is not null && !FoodGone(world, home) && Yields(world, home, eater, now);
+
+    private static bool Yields(WorldState world, Household home, Npc eater, long now)
     {
-        if (world.NeedsRules.SelfCare is not { LeavesFoodForChildFrom: <= 100 } rules || home is not { Members.Count: > 1 } || eater.ControllerId is not null
+        if (world.NeedsRules.SelfCare is not { LeavesFoodForChildFrom: <= 100 } rules || home.Members.Count < 2 || eater.ControllerId is not null
             || world.EconomyRules.FoodIn(home.Stock) is var stock && stock >= home.Members.Count) return false;
         int until = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).UntilAgeYears, waiting = 0;
         if (eater.AgeYears(world.CurrentDate) < until) return false;
@@ -144,7 +147,7 @@ public static class SelfCare
     /// <summary>A ração do trabalho, com a criança faminta ali ao lado e nada em casa: quem deixaria a porção da despensa dá esta também. Nulo: quem trabalha come.</summary>
     internal static Npc? ChildToFeedHere(WorldState world, Household? home, Npc eater, long now)
     {
-        if (home is null || !LeavesForChild(world, home, eater, now)) return null;
+        if (home is null || !Yields(world, home, eater, now)) return null;
         int until = (world.FamilyRules.SmallChild ?? SmallChildRules.Default).UntilAgeYears;
         Npc? hungriest = null;
         for (int i = 0; i < home.Members.Count; i++)
@@ -170,6 +173,6 @@ public static class SelfCare
     // ---------------------------------------------------------------- o corpo conduzido à toa (#1010)
 
     /// <summary>A ordem "à toa" do jogador não acaba: passadas as horas dela, o fim da ação não é um instante a esperar, só o olhar de hora em hora.</summary>
-    internal static long IdleOrderEndMs(Npc npc, ActionType action, long endMs, long nowMs) =>
-        endMs <= nowMs && npc.ControllerId is not null && action == ActionType.Idle && npc.ControlledAction == ActionType.Idle ? nowMs + WorldMillis.PerHour : endMs;
+    internal static long IdleOrderEndMs(WorldState world, Npc npc, ActionType action, long endMs, long nowMs) =>
+        world.NeedsRules.SelfCare is not null && endMs <= nowMs && npc.ControllerId is not null && action == ActionType.Idle && npc.ControlledAction == ActionType.Idle ? nowMs + WorldMillis.PerHour : endMs;
 }

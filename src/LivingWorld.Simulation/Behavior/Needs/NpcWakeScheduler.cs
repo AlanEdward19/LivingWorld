@@ -256,7 +256,7 @@ public static class NpcWakeScheduler
 
         bool arrivalPending = travelArrivalMs is { } pendingArrival && pendingArrival > nowMs;
         if (npc.CurrentAction is { } action && !arrivalPending)
-            Consider(ref next, ref cause, SelfCare.IdleOrderEndMs(npc, action, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog), nowMs), // #1010
+            Consider(ref next, ref cause, SelfCare.IdleOrderEndMs(world, npc, action, npc.ActionStartedAtMs + LivingWorld.Simulation.Objects.ObjectUse.DurationMs(world, npc, action, catalog), nowMs), // #1010
                 WakeCause.ActionEnd); // AD-197h: a duração em ms (a mesma conta da conclusão)
         if (npc.SleepRecoverPerHour > 0) Consider(ref next, ref cause, LivingWorld.Simulation.Objects.ObjectUse.RestedAtMs(world, npc, nowMs), WakeCause.ActionEnd); // playtest 7: acorda descansado
         if (!waterBound)

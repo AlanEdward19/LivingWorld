@@ -161,8 +161,11 @@ public static partial class SocialInteractions
 
     private static bool Adult(WorldState world, SocialCatalog catalog, Npc npc) => npc.AgeYears(world.CurrentDate) >= catalog.Rules.AdultYears;
 
+    /// <summary>#830: no passo fino, também quem ninguém conduz espera o próprio passo acabar e conversa (com <c>SelfCare</c>; mundo salvo antes segue como era).</summary>
+    private static bool WaitsForStep(WorldState world) => world.FineTime && world.NeedsRules.SelfCare is not null;
+
     private static bool Busy(WorldState world, Npc npc, long nowMs, bool starts = false) =>
-        PlayerTasks.Of(world, npc) is not null || (starts && (npc.ControllerId is not null || world.FineTime) ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
+        PlayerTasks.Of(world, npc) is not null || (starts && (npc.ControllerId is not null || WaitsForStep(world)) ? PlayerInteractions.LongStep(npc, nowMs) : nowMs < npc.StepReadyAtMs) || npc.CurrentAction == ActionType.Travel
         || (npc.Fine is { } f && (f.HeadingX != 0 || f.HeadingY != 0) && npc.ControllerId is not null);
 
     /// <summary>#300: o par ainda está na pausa entre uma interação e outra (<see cref="SocialRules.CooldownMin"/>), a mesma da iniciativa.</summary>
@@ -424,7 +427,7 @@ public static partial class SocialInteractions
         }
 
         bool light = def.CompatibleWithUse && targetSits; // o alvo segue no uso dele; só quem começou anda até ele
-        long start = world.FineTime ? Math.Max(now, actor.StepReadyAtMs) : now; // #604, #830 (e o morador): o passo em curso acaba primeiro; a ida até a pessoa conta dali
+        long start = world.FineTime && (actor.ControllerId is not null || WaitsForStep(world)) ? Math.Max(now, actor.StepReadyAtMs) : now; // #604, #830 (e o morador): o passo em curso acaba primeiro; a ida até a pessoa conta dali
         var mine = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = target.Id.Value, Initiator = true, LastMs = start };
         var theirs = new BodyTask(Action, start, start + GiveUpMs) { Use = def.Id, Partner = actor.Id.Value };
         if (!light)

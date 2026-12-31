@@ -290,7 +290,8 @@ public sealed partial class BehaviorDecisionSystem
         }
         if (appetite && meal.Id > 0 && (ownMeal || TryRation(world, npc, meal)))
         {
-            npc.SetHunger(Math.Max(npc.HungerAt(tick), ObjectUse.ConsumeLevel(world, meal, ObjectEffectTargets.Hunger)), tick);
+            var eats = ownMeal ? npc : SelfCare.ChildToFeedHere(world, household, npc, tick) ?? npc; // #1358: a ração do trabalho
+            eats.SetHunger(Math.Max(eats.HungerAt(tick), ObjectUse.ConsumeLevel(world, meal, ObjectEffectTargets.Hunger)), tick);
             world.RecordResourceConsumed(meal, 1);
             if (npc.ExtraNeeds is not null) world.InventionTally.PantryMealsBesideUses++; // #410
             fed = true;

@@ -65,7 +65,7 @@ public static class FairSellers
     internal static bool WaitsForStall(WorldState world, TickContext ctx, Npc npc, GroceryTrip trip)
     {
         long now = world.CurrentDate.TotalMilliseconds;
-        if (world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store || FairGround.RuleOf(world, store) is not { Sellers: not null } fair
+        if (world.NeedsRules.SelfCare is null || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store || FairGround.RuleOf(world, store) is not { Sellers: not null } fair
             || At(world, store, trip.Stall, now) is not null) return false;
         if (FairGround.Pick(world, store, npc, now) is { } open) { trip.Stall = open; return false; }
         long opens = now + LookAgainMs, last = Math.Min(trip.BackMs, trip.AtMs + fair.StayMin * MinuteMs);

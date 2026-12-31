@@ -17,8 +17,16 @@ public static class RoutineWhy
             ActionType.Sleep when LivingWorld.Simulation.Health.SickBehavior.IsBedridden(world, npc.Id) => "sick",
             ActionType.Sleep => "sleep",
             ActionType.Work => "work",
+            ActionType.Idle when !Pressed(world, npc) => "rest",
             _ => null,
         };
+    }
+
+    /// <summary>Fome, sede ou sono urgentes: quem está parado assim não descansa, e a frase não diz que sim.</summary>
+    private static bool Pressed(WorldState world, Npc npc)
+    {
+        long now = world.CurrentDate.TotalHours;
+        return 100 - Math.Min(npc.HungerAt(now), Math.Min(npc.ThirstAt(now), npc.SleepAt(now))) > world.NeedsRules.UrgencyThreshold;
     }
 
     public static string? Text(WorldState world, Npc npc) =>

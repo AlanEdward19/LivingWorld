@@ -40,11 +40,12 @@ public sealed record SelfCareRules
     /// <summary>O sono por idade dentro da infância, em ordem; quem não cabe em nenhuma faixa dorme as horas da fase da vida (<c>Rhythm.Stages</c>).</summary>
     public IReadOnlyList<SleepBand> ChildSleep { get; init; } = [new(1, 13, 12), new(4, 12, 11), new(12, 10, 9), new(16, 9, 8)];
 
-    /// <summary>O que a ficha diz de quem segue a rotina (#1198): <c>work</c>, <c>sleep</c>, <c>sick</c>, <c>meal</c>, <c>drink</c>. Chave ausente = nada dito.</summary>
+    /// <summary>O que a ficha diz de quem segue a rotina (#1198): <c>work</c>, <c>sleep</c>, <c>sick</c>, <c>meal</c>, <c>drink</c>, <c>rest</c>. Chave ausente = nada dito.</summary>
     public IReadOnlyDictionary<string, string> Texts { get; init; } = new SortedDictionary<string, string>(StringComparer.Ordinal)
     {
         ["drink"] = "Só tem sede: parou para beber",
-        ["meal"] = "É hora de comer",
+        ["meal"] = "Está comendo: a fome passa ao terminar",
+        ["rest"] = "Está descansando",
         ["sick"] = "Está doente e ficou de cama",
         ["sleep"] = "É a hora de dormir",
         ["work"] = "É a hora do trabalho",
