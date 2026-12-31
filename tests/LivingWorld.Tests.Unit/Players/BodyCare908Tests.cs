@@ -63,6 +63,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
     {
         var root = SandboxFixtures.Parse();
         root["Seed"] = seed;
+        SmallMaps.OldNeighborhood(root); // #468: no bairro em que o piso foi medido: quem chega sem casa quase morre em dez dias na maioria das sementes, nos dois bairros (#1223)
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;
@@ -207,6 +208,7 @@ public class BodyCare908Tests(ITestOutputHelper output)
     {
         var (left, city) = Newcomer(scenario, seed);
         var (world, _, npc, _) = left;
+        npc.ChooseCare(true); // #1187: criada pelo jogador, é personagem próprio: só se cuida sozinha com o cuidado automático ligado
 
         Leave(left, TenDays, $"recém-chegada {scenario}/{seed}");
 

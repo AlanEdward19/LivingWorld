@@ -49,7 +49,7 @@ internal static class RawMaterials
             long perUnit = 0; // minutos de colher uma unidade: a taxa do próprio design (só o que sobra da peça conta, como no avaliador)
             foreach (var g in gather) if (g.MaterialId == material) perUnit = grams > 0 ? CeilDiv(g.Minutes * source.UnitGrams, grams) : 0;
 
-            long got = Math.Min(units, home.Stock.GetValueOrDefault(resource));
+            long got = Math.Min(units, LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.SpareOf(world, home, resource));
             if (got > 0) home.Withdraw(resource, got);
             var seller = SellerOf(world, npc.City, resource);
             bool buyFirst = seller is not null && seller.Prices[resource] <= perUnit / 60.0 * InventionMarket.HourlyWage(world, npc);
@@ -88,7 +88,7 @@ internal static class RawMaterials
         if (world.InventionRules!.Cargo?.MaterialOf(material.Id) is not { } source) return true;
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
         var resource = new ResourceType(source.Resource);
-        if (world.Invention!.StoredGrams(h.Value, material.Id) > 0 || home.Stock.GetValueOrDefault(resource) > 0) return true;
+        if (world.Invention!.StoredGrams(h.Value, material.Id) > 0 || LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.SpareOf(world, home, resource) > 0) return true;
         if (SellerOf(world, npc.City, resource) is not null) return true;
         return source.Source == MaterialSource.Tree
             ? PlayerNature.NearestLive(world, home.Location, world.InventionRules.Cargo.TreeRadiusCells) is not null
@@ -107,7 +107,7 @@ internal static class RawMaterials
             long missing = grams - world.Invention!.StoredGrams(h.Value, material);
             if (missing <= 0 || rules.Cargo!.MaterialOf(material) is not { } source) continue;
             var resource = new ResourceType(source.Resource);
-            long units = CeilDiv(missing, source.UnitGrams) - home.Stock.GetValueOrDefault(resource);
+            long units = CeilDiv(missing, source.UnitGrams) - LivingWorld.Simulation.Economy.Circulation.HomeWaresSystem.SpareOf(world, home, resource);
             if (units <= 0) continue;
             if (source.Source == MaterialSource.Tree && PlayerNature.NearestLive(world, home.Location, rules.Cargo.TreeRadiusCells) is not null) continue;
             if (source.Source != MaterialSource.Tree) units -= Left(world, home.City, source) / source.UnitGrams;
@@ -141,7 +141,15 @@ internal static class RawMaterials
         if (food <= 0) food = InventionMarket.MarketFor(world, npc)?.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)) ?? 1;
         long spare = npc.Wallet.Amount - home.Members.Count * InventionMarket.FoodReserveDays * Math.Max(1, food);
         long bought = Math.Min(Math.Min(units, seller.Stock.GetValueOrDefault(resource)), Math.Max(0, spare) / price);
+        LivingWorld.Simulation.Players.LifeAnswer? agreed = null;
+        if (npc.ControllerId is not null && bought > 0) // #1088: gastar no material é de quem conduz: ele diz até quanto
+        {
+            agreed = LivingWorld.Simulation.Players.LifeOffers.Agreed(world, npc, LivingWorld.Simulation.Players.LifeOfferActs.Material, null, resource.Id);
+            if (agreed is null) LivingWorld.Simulation.Players.LifeOfferActs.AskMaterial(world, npc, resource.Id, bought * price);
+            bought = Math.Min(bought, (agreed?.Amount ?? 0) / price);
+        }
         if (bought <= 0 || !npc.TryDebitWallet(new Money(bought * price)).IsSuccess) return 0;
+        if (agreed is not null) LivingWorld.Simulation.Players.LifeOffers.Spend(world, agreed);
         seller.Withdraw(resource, bought);
         seller.CreditTreasury(new Money(bought * price));
         coins += bought * price;

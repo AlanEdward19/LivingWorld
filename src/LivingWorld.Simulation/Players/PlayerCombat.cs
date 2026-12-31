@@ -40,11 +40,17 @@ public static class PlayerCombat
 
     private static double Capacity(WorldState world, Npc npc) => Math.Clamp(BodyMechanic.WorkCapacityMultiplier(world, npc), 0.8, 1.2);
 
-    /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose.</summary>
+    /// <summary>Posição do corpo em células (fracionária): a pose fina de quem anda solto, senão o centro da célula da pose. #722: dentro de um prédio a célula é a
+    /// do cômodo em que está (o lugar da pessoa no mapa é o do prédio inteiro).</summary>
     internal static (double X, double Y) Where(WorldState world, Npc npc)
     {
+        if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return (moving.X, moving.Y); // #1191: no trajeto de um impacto
+        if (npc.CarriedBy is not null && world.FineTime && Population.Family.ChildCare.BearerOf(world, npc) is { } bearer) return Where(world, bearer); // #201 com a #615: nos braços, no ponto de quem a leva
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.ArcPoint(world, npc) is { } arc) return arc; // ADR-0073: no meio de um salto
-        var cell = world.AliveNpcIndex.PoseOf(npc) ?? npc.CurrentLocation; // a mesma pose do alcance em células (TravelPose.Reach)
+        if ((npc.Fine is null || npc.ControllerId is null) && BodyPoint.OnTheWay(world, npc) is { } way) return way; // #615: a pé, entre duas células
+        var cell = BodyPoint.AtPost(world, npc) ? BodyPoint.StandOf(world, npc) : npc.Interior is { } inside && world.FindBuilding(inside.Building) is { Position: { } origin }
+            ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
+            : world.AliveNpcIndex.PoseOf(npc) ?? BodyPoint.StandOf(world, npc); // a mesma pose do alcance em células (TravelPose.Reach); #615: na feira, na barraca
         if (npc.Fine is { } fine && fine.CellX == cell.X && fine.CellY == cell.Y)
             return (fine.X / (double)FinePose.PerCell, fine.Y / (double)FinePose.PerCell);
         return (cell.X + 0.5, cell.Y + 0.5);
@@ -58,19 +64,32 @@ public static class PlayerCombat
         double dx = ax - bx, dy = ay - by;
         double flat = Math.Sqrt(dx * dx + dy * dy) * world.Players.CellM; // a raiz é exata (IEEE): vale na regra de determinismo
         double dz = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.HeightM(world, b);
+        dz += LivingWorld.Simulation.Extraordinary.Realtime.PowerIndoors.StoreyM(a) - LivingWorld.Simulation.Extraordinary.Realtime.PowerIndoors.StoreyM(b); // #722: o andar de cada um
         return dz == 0 ? flat : Math.Sqrt(flat * flat + dz * dz); // ADR-0073: quem voa está longe do chão; no chão a conta é a de sempre
     }
 
-    private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM;
+    private static bool InReach(WorldState world, Npc a, Npc b) => MetersBetween(world, a, b) <= world.Players.StrikeReachM && !Walled(world, a, b);
 
-    /// <summary>Por que o golpe não sai agora (alcance, recarga), ou nulo. O alcance recusa com 400, a recarga com 409.</summary>
+    /// <summary>#722: com alguém dentro de um prédio (pela planta: o corpo do jogador no térreo não guarda o prédio), há parede, porta fechada ou laje entre os
+    /// dois. Pela porta da rua aberta o golpe passa. Entre duas pessoas na rua vale só a distância.</summary>
+    private static bool Walled(WorldState world, Npc a, Npc b)
+    {
+        long? inA = PlayerGround.InsideBuilding(world, a), inB = PlayerGround.InsideBuilding(world, b);
+        if (inA is null && inB is null || LivingWorld.Simulation.Extraordinary.Realtime.PowerShots.InSight(world, a, b)) return false;
+        return inA is not null && inB is not null
+            || !LivingWorld.Simulation.Extraordinary.Realtime.PowerIndoors.ThroughFront(world, new BuildingId((inA ?? inB)!.Value), inA is null ? b : a, inA is null ? a : b);
+    }
+
+    /// <summary>Por que o golpe não sai agora (alcance, parede, recarga), ou nulo. O alcance e a parede recusam com 400, a recarga com 409.</summary>
     public static string? StrikeRefusal(WorldState world, Npc npc, Npc target)
     {
-        if (!world.Players.CombatOn) return null;
+        const string wall = "strike: há uma parede no caminho";
+        if (!world.Players.CombatOn) return Walled(world, npc, target) ? wall : null;
         double meters = MetersBetween(world, npc, target);
         if (meters > world.Players.StrikeReachM)
             return string.Create(CultureInfo.InvariantCulture,
                 $"strike: alvo fora do alcance (a {meters:0.0} m; o golpe alcança {world.Players.StrikeReachM:0.0} m)");
+        if (Walled(world, npc, target)) return wall;
         long wait = (npc.Combat?.StrikeReadyAtMs ?? 0) - Now(world);
         return wait > 0
             ? string.Create(CultureInfo.InvariantCulture, $"{PlayerCommands.Conflict} strike: {npc.Name} ainda se recupera do golpe (faltam {wait} ms)")
@@ -86,8 +105,9 @@ public static class PlayerCombat
         if (rules.CombatOn)
             body.SetCombat((body.Combat ?? new CombatState()) with
             {
-                StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body)),
+                StrikeReadyAtMs = now + (long)Math.Ceiling(rules.StrikeCooldownMs / Capacity(world, body) / HighSpeed.Hands(world, body)),
             });
+        if (rules.CombatOn) HighSpeed.PayHands(world, ctx, body, (body.Combat?.StrikeReadyAtMs ?? now) - now); // #1361
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Senses(world, target, body)) // ADR-0073: quem sente o perigo já se esquiva
         {
             LivingWorld.Simulation.Extraordinary.Realtime.PowerCombat.Alert(world, target, body, now);
@@ -132,8 +152,9 @@ public static class PlayerCombat
             Guard = guard,
             GuardFromMs = now,
             GuardUntilMs = now + window,
-            GuardReadyAtMs = now + rules.GuardCooldownMs,
+            GuardReadyAtMs = now + (long)Math.Ceiling(rules.GuardCooldownMs / HighSpeed.Hands(world, body)),
         });
+        HighSpeed.PayHands(world, null, body, body.Combat!.GuardReadyAtMs - now); // #1361
         return Result<Unit>.Ok(Unit.Value);
     }
 
@@ -220,6 +241,7 @@ public static class PlayerCombat
 
     internal static CombatReaction React(WorldState world, TickContext ctx, Npc victim, Npc aggressor, long now)
     {
+        if (Impacts.Down(world, victim)) return CombatReaction.None; // #1191: reage ao se levantar
         var reaction = Decide(world, ctx, victim, aggressor, now);
         long until;
         switch (reaction)
@@ -261,7 +283,7 @@ public static class PlayerCombat
     internal static long ScheduleRetaliation(WorldState world, Npc who, Npc target, long now, Npc? defends = null)
     {
         double calm = 1.5 - who.Personality.Impulsivity / 100.0;
-        long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm));
+        long at = now + Math.Max(1, (long)Math.Round(world.Players.RetaliateWindupMs * calm / HighSpeed.Hands(world, who)));
         who.SetCombat((who.Combat ?? new CombatState()) with
         {
             RetaliateAtMs = at,
@@ -296,7 +318,7 @@ public static class PlayerCombat
 
     /// <summary>Afasta a pessoa do agressor até <paramref name="cells"/> células, pela mesma regra de chão do passo do jogador (parede,
     /// porta, gente na célula). Quem caminhava para onde está; dentro de prédio não se afasta.</summary>
-    private static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
+    internal static void StepAway(WorldState world, TickContext ctx, Npc who, Npc from, int cells)
     {
         if (who.Interior is not null || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.StopFlight(world, ctx, who)
             || LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.AirOf(world, who) is { Kind: not LivingWorld.Domain.Extraordinary.PowerAir.Flight }) return; // ADR-0073: quem voava cai; no meio do arco, na parede ou no telhado não há onde pisar
@@ -319,7 +341,9 @@ public static class PlayerCombat
                 }
             if (best is not { } step) return;
             if (who.CurrentAction == ActionType.Travel) who.SetCurrentActionAtMs(ActionType.Idle, Now(world));
+            var left = who.CurrentLocation;
             who.MoveTo(step, ctx.CurrentTick);
+            LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, who, left, ctx.CurrentTick); // #201
         }
     }
 

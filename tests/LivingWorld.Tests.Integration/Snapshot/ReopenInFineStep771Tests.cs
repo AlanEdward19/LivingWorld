@@ -345,7 +345,8 @@ public class ReopenInFineStep771Tests
         }
 
         int chosen = 0, foreseen = 0;
-        for (int point = 0; point < 40; point++)
+        // sem comando a visão vale em poucos pontos (2 de 40 na `main`, 0 de 40 com os vieses da #163, 5 de 160 nos dois): a amostra maior mede sempre
+        for (int point = 0; point < (commanded ? 40 : 160); point++)
         {
             clock.Run(world, 700 + point % 5, StepMs);
             if (world.ChosenPowers is not null) chosen++;
@@ -371,6 +372,13 @@ public class ReopenInFineStep771Tests
             : File.ReadAllText(Path.Combine(RepoRoot(), "scenarios", "periods", $"{period}.json")))!;
         root["Seed"] = seed;
         if (powers is not null) root["Extraordinary"] = JsonNode.Parse(powers);
+        if (powers is not null && period == "sandbox-casal") // #305: a cena dos poderes no mundo em que foi achada, sem a fé: a necessidade só leva a usar poder em parte das sementes (nenhum uso em 7 de 24 sem a fé e em 8 com ela)
+        {
+            var catalogs = root["CatalogExtends"]!.AsArray();
+            catalogs.Remove(catalogs.Single(c => c!.ToString() == "faith"));
+            foreach (var member in root["AuthoredHouseholds"]!.AsArray().SelectMany(f => f!["Members"]!.AsArray())) member!.AsObject().Remove("Powers");
+        }
+
         if (urgency is not null) root["UrgencyThreshold"] = urgency; // quanto falta para a pessoa decidir pela necessidade, e não pela rotina
         var loaded = ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         return loaded.IsSuccess ? loaded.Value : throw new InvalidOperationException(loaded.Error);

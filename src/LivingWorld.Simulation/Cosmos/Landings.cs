@@ -10,6 +10,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Population.Presence;
 using LivingWorld.Simulation.Scheduling;
 
@@ -93,6 +94,13 @@ public static class Landings
         return leaving;
     }
 
+    /// <summary>#904: quando este objeto do chão caiu do céu; nulo = não veio de lá.</summary>
+    public static long? FellMs(WorldState world, long leavingId)
+    {
+        foreach (var f in world.Sky?.Falls ?? []) if (f.Leaving == leavingId) return f.AtMs;
+        return null;
+    }
+
     /// <summary>Isto não se leva: o casco não sai do lugar, e a pedra só vai com quem tem casa onde a guardar.</summary>
     internal static bool StaysPut(WorldState world, long leavingId, Npc npc)
     {
@@ -173,9 +181,11 @@ public static class Landings
     private static double Will(Personality p) => (p.Openness + p.Altruism - p.RiskAversion - (100 - p.EmotionalStability)) / 200.0;
 
     /// <summary>Pode decidir ir agora: crescido, acordado, de pé, dono do próprio corpo e do próprio tempo. O corpo que o jogador conduz só vai se ele for.</summary>
-    private static bool Free(WorldState world, Npc npc, long now) =>
+    /// <param name="onTheWay">Quem está a caminho de outra coisa também pode.</param>
+    /// <param name="asleep">Quem dorme também: levanta para isso.</param>
+    internal static bool Free(WorldState world, Npc npc, long now, bool onTheWay = false, bool asleep = false) =>
         npc.IsAlive && Present(npc) && npc.ControllerId is null && npc.ControlledAction is null && npc.BodyTask is null
-        && npc.CurrentAction is not (ActionType.Sleep or ActionType.Travel)
+        && (asleep || npc.CurrentAction != ActionType.Sleep) && (onTheWay || npc.CurrentAction != ActionType.Travel)
         && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) != LifeStage.Child
         && 100 - Math.Min(npc.HungerAt(now), npc.ThirstAt(now)) < world.NeedsRules.UrgencyThreshold
         && WaterFetch.CanFetch(world, npc)
@@ -183,7 +193,7 @@ public static class Landings
         && !Extraordinary.Realtime.PowerCombat.IsHeld(world, npc)
         && !(world.Careers is not null && Careers.CareerWork.IsAway(world, npc))
         && !Objects.Visits.Holds(world, npc) && !Objects.HomeHaulTrip.Holds(world, npc)
-        && !Encounters.Carries(world, npc.Id.Value) && Of(world, npc.Id.Value) is null;
+        && !Encounters.Carries(world, npc.Id.Value) && Of(world, npc.Id.Value) is null && StrandedChildren.Heading(world, npc) is null;
 
     private static void Wake(WorldState world, Npc npc)
     {
@@ -205,16 +215,26 @@ public static class Landings
     private static CellCoord? PlaceOf(WorldState world, SkyFall fall) => fall.Npc is not { } id ? new CellCoord(fall.X, fall.Y)
         : world.FindNpc(new NpcId(id)) is { IsAlive: true } npc ? npc.CurrentLocation : null;
 
+    /// <summary>#1191: quem leva esta pessoa nos braços, ou nulo; e quem esta pessoa leva.</summary>
+    internal static Npc? CarrierOf(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried, Seeker: { } by } && carried == npc.Id.Value
+        ? world.FindNpc(new NpcId(by)) : null;
+
+    internal static Npc? CarriedBy(WorldState world, Npc npc) => Of(world, npc.Id.Value) is { Stage: SkyFallStage.Carried, Npc: { } carried } && carried != npc.Id.Value
+        ? world.FindNpc(new NpcId(carried)) : null;
+
+    /// <summary>#1191: o que caiu do céu e ainda está ali, à espera de quem foi buscar.</summary>
+    internal static bool Awaits(WorldState world, long leaving) => world.Sky?.Falls?.Any(f => f.Stage == SkyFallStage.Waiting && f.Leaving == leaving) == true;
+
     /// <summary>Para onde esta pessoa vai por causa de uma queda; nulo = nenhuma a leva a lugar nenhum.</summary>
     internal static CellCoord? Heading(WorldState world, Npc npc)
     {
-        if (Of(world, npc.Id.Value) is not { } fall) return null;
+        if (Of(world, npc.Id.Value) is not { } fall) return StrandedChildren.Heading(world, npc); // #201: ou por causa de uma pequena que ficou só
         if (fall.Stage == SkyFallStage.Waiting) return fall.Seeker == npc.Id.Value ? PlaceOf(world, fall) : null;
         return fall.House is { } house ? world.FindHousehold(new HouseholdId(house))?.Location : null;
     }
 
     /// <summary>O alvo da ida, para a intenção que o cliente mostra: o que caiu, ou a casa.</summary>
-    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? null
+    internal static string? Target(WorldState world, Npc npc) => Of(world, npc.Id.Value) is not { } fall ? StrandedChildren.Target(world, npc)
         : fall is { Stage: SkyFallStage.Carried, House: { } house } ? string.Create(CultureInfo.InvariantCulture, $"household:{house}")
         : fall.Leaving is { } leaving ? string.Create(CultureInfo.InvariantCulture, $"leaving:{leaving}")
         : string.Create(CultureInfo.InvariantCulture, $"site:{fall.X},{fall.Y}");
@@ -239,6 +259,7 @@ public static class Landings
     /// <summary>A cada chegada e a cada despertar de quem vai: se já está lá, acontece.</summary>
     internal static void Settle(WorldState world, TickContext ctx, Npc npc)
     {
+        if (world.Stranded is not null) StrandedChildren.Settle(world, ctx, npc); // #201
         if (Of(world, npc.Id.Value) is not { } fall || fall.Seeker != npc.Id.Value) return;
         if (Heading(world, npc) is not { } to)
         {
@@ -289,12 +310,18 @@ public static class Landings
     /// <summary>O jogador andou: quem ele leva nos braços vai junto, e à porta de casa entra.</summary>
     internal static void WalkedBy(WorldState world, TickContext ctx, Npc npc)
     {
+        if (world.Stranded is not null) StrandedChildren.Settle(world, ctx, npc); // #201: a pequena que ele achou, que já foi com ele
         if (Of(world, npc.Id.Value) is not { Stage: SkyFallStage.Carried, Npc: { } carried } fall || fall.Seeker != npc.Id.Value) return;
         world.FindNpc(new NpcId(carried))!.MoveTo(npc.CurrentLocation, ctx.CurrentTick);
         Settle(world, ctx, npc);
     }
 
     // ---- quem olha de fora ----
+
+    /// <summary>#1181: o que alguém deste mundo sabe do céu: quem vem de outro mundo ninguém espera; a chegada só se conhece depois da queda. O que
+    /// se vê antes é a luz (<see cref="CraftSights"/>).</summary>
+    public static IReadOnlyList<CosmosEvent> Known(IReadOnlyList<CosmosEvent> events, long nowMs) =>
+        [.. events.Where(e => e.Kind != CosmosEventKind.Arrival || e.StartMs <= nowMs)];
 
     /// <summary>A mesma janela de <see cref="CosmosEvents.Window"/>, com o que só o mundo sabe: onde cai, o que ficou no chão e as pedras.</summary>
     public static IReadOnlyList<CosmosEvent> Window(WorldState world, long from, long to, Predicate<CosmosEventKind>? wanted)
@@ -314,10 +341,12 @@ public static class Landings
             if (f.Kind != CosmosEventKind.Fall || f.AtMs < from || f.AtMs >= to) continue;
             var (azimuth, altitude) = cosmos.Events.Entry(f.Id);
             var (lat, lon) = SkyDamage.At(world, SkyDamage.Site(world), cosmos.World.RadiusKm, new CellCoord(f.X, f.Y));
+            double? size = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts);
             events.Add(new CosmosEvent(f.Id, f.Kind, cosmos.WorldBodyId, f.AtMs, f.AtMs, lat, lon, 0, new CosmosEventData
             {
                 PeakMs = f.AtMs,
-                DiameterM = CosmosEvents.SizeM(world.Extraordinary.Origins?.Artifacts.FirstOrDefault(a => a.Id == f.Artifact)?.Parts),
+                DiameterM = size,
+                CraterKm = cosmos.Events.PitKm(size),
                 EntryAzimuthDeg = azimuth,
                 EntryAltitudeDeg = altitude,
                 Cell = [f.X, f.Y],

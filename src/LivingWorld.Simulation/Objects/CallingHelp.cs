@@ -55,7 +55,7 @@ public static class CallingHelp
 
         if (worst < help.UnwellAbove || state.HelpedMs > 0 && ms - state.HelpedMs < help.EveryH * WorldMillis.PerHour) return;
         if (Helper(world, rules, help, npc, ms) is not { } helper) return;
-        Come(world, ctx, helper, npc, ms, ms + help.CheckMin * 60_000L);
+        if (!Groceries.FetchesFor(world, ctx, helper, npc, ms)) Come(world, ctx, helper, npc, ms, ms + help.CheckMin * 60_000L);
         npc.SetSymptoms((npc.Symptoms ?? SymptomState.Empty) with { HelpedMs = ms });
         Tell(world, npc, helper, ms, "help-checked", help.Texts?.GetValueOrDefault("checked"));
         if (worst >= help.CallAbove && state.CallMs == 0 && !Illness.UnderCare(world, npc, state, ms)) Call(world, ctx, helper, npc, ms); // #487: com a ligação ainda esperando o posto, quem vem ver não liga de novo (a cada visita o diário repetia a ligação)

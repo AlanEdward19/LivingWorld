@@ -97,12 +97,14 @@ internal static class SnapshotTreeDiff
         }
 
         var orders = delta[OrderKey]!.AsObject();
-        foreach (var (name, changed) in delta[EntitiesKey]!.AsObject())
+        // Lista de que só saiu alguém, ou que só mudou de ordem, não tem entrada em Entities: a saída e a ordem valem do mesmo jeito.
+        var entities = delta[EntitiesKey]!.AsObject();
+        foreach (var name in entities.Select(e => e.Key).Concat(removed.Select(e => e.Key)).Concat(orders.Select(e => e.Key)).Distinct().ToList())
         {
-            var target = merged[name]!.AsArray();
+            if (merged[name] is not JsonArray target) continue; // dicionário: as chaves que saíram já saíram acima
             TryIndex(target, out var byId);
             var goneIds = removed[name] is JsonArray g ? g.Select(x => x!.GetValue<long>()).ToHashSet() : [];
-            foreach (var entry in changed!.AsArray())
+            foreach (var entry in entities[name] as JsonArray ?? new JsonArray())
             {
                 var obj = entry!.AsObject();
                 long id = obj["Id"]!["Value"]!.GetValue<long>();

@@ -51,10 +51,10 @@ static func _overlaps(box: AABB, x0: float, x1: float, z0: float, z1: float) -> 
 
 
 ## O topo (m) mais alto das partes sob o retângulo [x0,x1]×[z0,z1] que não passam de `ceiling` (o encosto acima do assento não conta),
-## já com o afundar do macio. {top: -1 sem nada; front: a face da frente (z máx) da parte que dá o topo}. `cover` (0..1): a parte só apoia se
+## já com o afundar do macio. {top: -1 sem nada; front: a face da frente (z máx) da parte que dá o topo, soft: ela é macia}. `cover` (0..1): a parte só apoia se
 ## cobre ao menos essa fração do retângulo (#600: a almofada solta que toca o canto do quadril não é o assento).
 static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, ceiling: float, cover: float = 0.0) -> Dictionary:
-	var out := {"top": -1.0, "front": 0.0}
+	var out := {"top": -1.0, "front": 0.0, "soft": false}
 	for entry in boxes:
 		var box: AABB = entry.box
 		if box.end.y > ceiling or not _overlaps(box, x0, x1, z0, z1):
@@ -63,7 +63,7 @@ static func top_under(boxes: Array, x0: float, x1: float, z0: float, z1: float, 
 			continue
 		var top: float = box.end.y - (SINK_M if bool(entry.soft) else 0.0)
 		if top > float(out.top):
-			out = {"top": top, "front": box.end.z}
+			out = {"top": top, "front": box.end.z, "soft": bool(entry.soft)}
 	return out
 
 

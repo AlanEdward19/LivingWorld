@@ -15,16 +15,22 @@ const FaunaRenderer := preload("res://Scenes/render/fauna_renderer.gd")
 const MineRenderer := preload("res://Scenes/render/mine_renderer.gd")
 const ItemRenderer := preload("res://Scenes/render/item_renderer.gd")
 const WellRenderer := preload("res://Scenes/render/well_renderer.gd")
+const FireRenderer := preload("res://Scenes/render/fire_renderer.gd")
 const GroundRenderer := preload("res://Scenes/render/ground_renderer.gd")
 const RouteLine := preload("res://Scenes/render/route_line.gd")
 const BuildingLabels := preload("res://Scenes/render/building_labels.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const WeatherRenderer := preload("res://Scenes/render/weather_renderer.gd")
+const GroundLife := preload("res://Scenes/render/ground_life.gd")
+const AirLight := preload("res://Scenes/render/air_light.gd")
+const DawnMist := preload("res://Scenes/render/dawn_mist.gd")
 const WeatherLook := preload("res://Scenes/render/weather_look.gd")
+const MaterialDetail := preload("res://Scenes/render/material_detail.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Works := preload("res://Store/work_book.gd")
 const FairStalls := preload("res://Scenes/render/fair_stalls.gd")
+const CarLayer := preload("res://Scenes/render/car_layer.gd")
 
 signal weather_changed(weather: Dictionary) ## tempo sob a câmera mudou (o app atualiza o sol e o indicador)
 
@@ -45,6 +51,7 @@ var mines ## MineRenderer (#308)
 var items: ItemRenderer
 var wells: WellRenderer ## poços e chafarizes (#194)
 var fairs: FairStalls ## #788
+var cars: CarLayer ## #296
 var ground: GroundRenderer ## ruas e lotes que o motor expõe (AD-177)
 var building_labels: BuildingLabels ## função/nome dos prédios, só de perto
 var route_line: RouteLine ## rota restante de quem está selecionado ou sendo seguido (AD-181)
@@ -52,6 +59,10 @@ var followed_npc := -1 ## o app informa: pessoa seguida (F) — a rota dela tamb
 var registry ## EntityRegistry (nomes dos tipos de prédio para os rótulos)
 var zoom_size := 20.0 ## o app informa: rótulos só aparecem perto
 var _ground_dirty := false
+var ground_life: GroundLife ## #1320: capim, pegada, folha ao vento
+var air_light: AirLight ## #1320: a luz que se vê no ar
+var mist: DawnMist ## #926: a névoa baixa do amanhecer e do anoitecer
+var fires: FireRenderer ## #210: chamas, fumaça e fuligem do incêndio que o motor diz
 var weather: WeatherRenderer ## chuva, neve e granizo do tempo do motor (AD-180)
 var snow: GPUParticles3D:
 	get:
@@ -122,6 +133,7 @@ func build_next() -> bool:
 			npcs.ground_probe = ground_at # #611: os pés no chão desenhado, onde ele não é plano (o leito e a margem do rio)
 			npcs.ground_zone = terrain.relief
 			npcs.posts = buildings.posts # #636: quem anda ou é espalhado numa célula cheia não atravessa o poste de lampião
+			npcs.nature = terrain.solid_near # #1188: a carga não pousa dentro do tronco nem da pedra
 			npcs.room.water = terrain.under_water # #653: ninguém se desvia para dentro do rio
 			add_child(npcs)
 		3:
@@ -152,9 +164,24 @@ func build_next() -> bool:
 			fairs.name = "FairStalls"
 			fairs.posts = buildings.posts
 			add_child(fairs)
+			cars = CarLayer.new() # #296
+			cars.name = "CarLayer"
+			cars.people = npcs.nodes
+			add_child(cars)
 			route_line = RouteLine.new()
 			route_line.name = "RouteLineRenderer"
 			add_child(route_line)
+			mist = DawnMist.new()
+			terrain.land_drawn.connect(mist.set_land)
+			add_child(mist)
+			fires = FireRenderer.new()
+			fires.name = "FireRenderer"
+			add_child(fires)
+			air_light = AirLight.new()
+			add_child(air_light)
+			ground_life = GroundLife.new()
+			ground_life.world = self
+			add_child(ground_life)
 			weather = WeatherRenderer.new()
 			weather.name = "Weather"
 			add_child(weather)
@@ -176,6 +203,7 @@ func bind(p_store, p_labels) -> void:
 	fauna.store = store
 	items.store = store
 	wells.store = store
+	fires.store = store
 	ground.store = store
 	store.roads_changed.connect(_mark_ground)
 	store.building_removed.connect(_on_building_gone)
@@ -189,10 +217,16 @@ func bind(p_store, p_labels) -> void:
 	store.fauna_changed.connect(_rebuild_fauna)
 	store.items_changed.connect(_rebuild_items)
 	store.wells_changed.connect(_refresh_wells)
+	fires.building_nodes = func(id: int): return buildings.nodes.get(id) # #869: as janelas de onde sai o clarão
+	fires.veil_at = buildings.opacity_at # #1338: o fogo da casa que esmaece esmaece com ela
+	buildings.veiled.connect(fires.veil)
 	store.fairs_changed.connect(_rebuild_fairs)
+	store.cars_changed.connect(_rebuild_cars)
+	store.fires_changed.connect(fires.rebuild)
 	store.climate_changed.connect(_apply_climate)
 	store.npc_changed.connect(npcs.on_changed)
 	store.npc_removed.connect(npcs.on_removed)
+	store.lying_changed.connect(npcs.sync_lying)
 	store.cities_changed.connect(func(): # #536: o retrato do mundo já refez as cidades no redesenho; só o que mudou de lá para cá
 		if not staging and _layer_changed("cities", [store.kind, store.cities]): # na troca de escopo, a etapa das cidades refaz
 			_rebuild_cities())
@@ -278,8 +312,11 @@ func _on_reloaded(kind: String) -> void:
 	_refresh_wells()
 	if _layer_changed("fairs", [scope_key, store.fairs], scope_changed):
 		_rebuild_fairs()
+	if _layer_changed("cars", [scope_key, store.cars], scope_changed):
+		_rebuild_cars()
 	FrameCost.add("reload.layers", started)
 	started = Time.get_ticks_usec()
+	fires.rebuild()
 	_apply_climate()
 	FrameCost.add("reload.climate", started)
 	if staged and not await _next_stage(generation):
@@ -307,7 +344,9 @@ func relief_changed() -> void:
 	_rebuild_fauna()
 	_rebuild_items()
 	_rebuild_fairs()
+	_rebuild_cars()
 	mines.redraw()
+	fires.relift()
 	wells.rebuild() # #194: a assinatura do desenho não olha a altura
 	npcs.reseat()
 	cities.relift(store)
@@ -332,6 +371,11 @@ func ground_at(point: Vector3) -> float:
 	return terrain.height_at(point)
 
 
+## #1361: o ponto está sobre o rio ou o lago desenhado?
+func over_water(point: Vector3) -> bool:
+	return terrain.under_water(Grid.to_cell(point))
+
+
 ## #611: o terreno monta em segundo plano: quando entra, a trilha que cruza a água dele some sob ela e a margem se acerta às ruas.
 func _on_terrain() -> void:
 	if ground.crosses_water():
@@ -344,19 +388,30 @@ func _on_terrain() -> void:
 		_rebuild_fauna()
 
 
-var _houses = null ## #611: as células dos prédios (para a margem); null = mudaram, refaz na próxima
+var _houses = null ## #611: célula -> prédio (para a margem e a névoa); null = mudaram, refaz na próxima
+
+
+func _house_cells() -> Dictionary:
+	if _houses == null:
+		_houses = {}
+		for building in store.buildings.values():
+			for entry in building.footprint:
+				_houses[building.cell + entry.cell] = int(building.id)
+	return _houses
+
+
+## #926: a caixa do prédio em volta do ponto (o olho de quem está dentro de casa); vazia na rua.
+func house_box_at(point: Vector3) -> AABB:
+	var node = buildings.nodes.get(_house_cells().get(Grid.to_cell(point), -1))
+	var box: AABB = node.get_meta("box", AABB()) if node != null and is_instance_valid(node) else AABB()
+	return box if box.has_point(point) else AABB()
 
 
 ## #611: a margem se acerta ao que é construído na beira dela (as ruas, os lotes e os prédios de agora).
 func _fit_shore() -> void:
 	if store == null or terrain.quoin_count() == 0:
 		return
-	if _houses == null:
-		_houses = {}
-		for building in store.buildings.values():
-			for entry in building.footprint:
-				_houses[building.cell + entry.cell] = true
-	var houses: Dictionary = _houses
+	var houses := _house_cells()
 	terrain.fit_shore(func(cell: Vector2i) -> bool: return ground.drawn_roads.has(cell) or ground.lot_cells.has(cell) or houses.has(cell))
 	_reground()
 
@@ -410,6 +465,11 @@ func _rebuild_fairs() -> void:
 	fairs.rebuild(store.fairs if store.kind == "City" else {})
 
 
+## #296: um carro saiu, voltou ou entrou na cena (só no escopo Cidade).
+func _rebuild_cars() -> void:
+	cars.rebuild(store.cars if store.kind == "City" else {}, npcs.clock.tick)
+
+
 ## Estado novo de prédio: só redesenha os que mudaram de aparência (função, placa, fechado).
 func _on_building_states(ids: Array) -> void:
 	if store.kind != "City":
@@ -417,6 +477,7 @@ func _on_building_states(ids: Array) -> void:
 	for id in ids:
 		if store.buildings.has(id):
 			buildings.restyle(store.buildings[id], store.building_states.get(id, {}))
+	fires.scorch(ids)
 	_relabel()
 
 
@@ -445,8 +506,15 @@ func _apply_climate() -> void:
 	_set_weather(store.weather_at(Vector2i(int(view_center.x), int(view_center.z))))
 
 
+## #1320: o molhado e a neve são deste mundo: o título e o mundo seguinte começam secos.
+func _exit_tree() -> void:
+	MaterialDetail.weather(0.0, 0.0)
+
+
 func _set_weather(here: Dictionary) -> void:
 	weather.apply(here)
+	fires.apply_wind(here)
+	MaterialDetail.weather(MaterialDetail.wetness(here), Season.snow_cover(store.climate) if store != null else 0.0) # #1320
 	weather_changed.emit(here)
 
 
@@ -555,6 +623,8 @@ func set_lod(level: String) -> void:
 
 func _process(delta: float) -> void:
 	var started := Time.get_ticks_usec()
+	if store != null:
+		cars.step(store.cars, npcs.clock.tick, delta) # antes das pessoas: quem dirige já está no banco ao posar
 	npcs.advance(delta, view_center, view_radius, far_zoom, bubble_zoom)
 	FrameCost.add("npcs", started)
 	route_line.step(delta, [npcs.selected, followed_npc], npcs.nodes)

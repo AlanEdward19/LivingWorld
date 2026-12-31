@@ -29,6 +29,7 @@ internal static class FoodCredit
             {
                 if (world.FindNpc(id) is not { IsAlive: true } m) continue;
                 members++;
+                if (m.Service is not null) continue; // #192: a bolsa e o crédito do criado não são da casa
                 if (world.IsHeld(id)) continue; // #165: a boca conta, a carteira e o salário de quem está preso não
                 cash += m.Wallet.Amount;
                 if (m.Employer is not { } job || world.FindWorkplace(job) is not { PayrollFailed: false }) continue;
@@ -41,7 +42,7 @@ internal static class FoodCredit
             long need = month - cash;
             if (need <= 0) continue;
             if (world.Credit?.Loans.Any(l => l.Borrower == earner.Id.Value && l.Purpose == LoanPurpose.Food) == true) continue;
-            if (Lending.Find(world, earner, need, rules.FoodTermMonths, collateral: false, wage) is not { } offer) continue;
+            if (Lending.Find(world, earner, need, rules.FoodTermMonths, collateral: false, wage, purpose: LoanPurpose.Food) is not { } offer) continue;
             Lending.Grant(world, ctx, offer, earner, LoanPurpose.Food, workplace: 0);
         }
     }

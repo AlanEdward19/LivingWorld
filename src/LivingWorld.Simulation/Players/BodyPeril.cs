@@ -8,7 +8,8 @@ using LivingWorld.Simulation.Objects;
 namespace LivingWorld.Simulation.Players;
 
 /// <summary>#908: um perigo de vida do corpo conduzido, agora: <c>thirst</c>, <c>hunger</c> ou <c>cold</c>, com a frase que o cliente mostra.</summary>
-public sealed record BodyDangerView(string Id, string Text);
+public sealed record BodyDangerView(string Id, string Text,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Early = false);
 
 /// <summary>#908: a morte do corpo que o jogador conduzia: quem, por quê (o id da causa e a frase, "morreu de sede") e quando.</summary>
 public sealed record BodyLossView(long NpcId, string Cause, string Text, long AtMs);
@@ -29,8 +30,25 @@ public static class BodyPeril
             (list ??= []).Add(new("hunger", "Perigo: você está morrendo de fome. Coma já."));
         if (WeatherSystem.RoughNightC(world, npc) is < 0)
             (list ??= []).Add(new("cold", "Perigo de frio: a noite está abaixo de zero e você não tem casa. Dormir ao relento assim pode matar."));
+        if (npc.CurrentAction != LivingWorld.Domain.Behavior.ActionType.Sleep && LivingWorld.Simulation.Fire.Fires.Burning(world)) // #1338: o corpo não foge sozinho sem o jogador deixar
+            if (LivingWorld.Simulation.Fire.Fires.Threatens(world, npc))
+                (list ??= []).Add(new("fire", LivingWorld.Simulation.Fire.FireCrew.Locked(world, npc) ? "Perigo: há fogo onde você está e a porta está trancada. Só alguém de fora pode abrir."
+                    : "Perigo: há fogo onde você está. Saia já."));
+            else if (LivingWorld.Simulation.Fire.Fires.IsNear(world, npc)) (list ??= []).Add(new("fire", "Há fogo perto de você. Afaste-se ou ajude a apagar.", true));
+        foreach (var (id, level) in CareWatch.Of(world, npc)) // #1187: o corpo que espera a ordem é avisado antes do perigo
+            if (Heads(id, level == CareLevel.Early) is { } text && !CatalogWarns(world, npc, id) && list?.Any(d => d.Id == id) != true) (list ??= []).Add(new(id, text, level == CareLevel.Early));
         return list;
     }
+
+    private static string? Heads(string id, bool early) => (id, early) switch
+    {
+        ("thirst", true) => "Você está com sede. Beba água logo.",
+        ("hunger", true) => "Você está com fome. Coma logo.",
+        ("sleep", true) => "Você está com sono. Procure uma cama.",
+        ("cold", true) => "A noite vai esfriar e você não tem casa. Procure um teto ou um agasalho.",
+        ("sleep", false) => "Perigo: o seu corpo está no limite do sono. Durma já.",
+        _ => null,
+    };
 
     private static bool CatalogWarns(WorldState world, Npc npc, string need) =>
         npc.ExtraNeeds is not null && world.Careers is not null && CriticalNeeds.RulesOf(world) is { } rules && rules.Below.ContainsKey(need);
@@ -54,8 +72,9 @@ public static class BodyPeril
     internal static (string Id, string Text) CauseOf(WorldState world, Npc dead)
     {
         long tick = dead.DeathDate!.Value.TotalHours;
-        for (int i = world.Facts.Count - 1; i >= 0 && world.Facts[i].Tick >= tick; i--)
-            if (world.Facts[i] is { } fact && fact.Participants.Contains(dead.Id) && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
+        foreach (var id in world.HistoryIndex.ByEntity(dead.Id).Reverse()) // só os dele: a lista do mundo não está na ordem do tempo (#827, o fato do ano)
+            if (world.FindFact(id) is { } fact && fact.Tick >= tick && Told(dead, fact.Kind, fact.Payload) is { } told) return told;
+        if (dead.Combat?.Thrown is { By: null } moved) return Told(dead, WorldEventKind.Death, "|" + Impacts.DeathOf(moved))!.Value; // #1361: morreu com o corpo ainda levado pela queda
         if (dead.ThirstNeed.ValueAt(tick) <= 0) return Told(dead, WorldEventKind.Dehydration, "")!.Value;
         if (dead.HungerZeroSinceTick is not null) return Told(dead, WorldEventKind.Starvation, "")!.Value;
         return ("unknown", "morreu");
@@ -72,8 +91,10 @@ public static class BodyPeril
             WorldEventKind.Exhaustion => (id, "morreu de exaustão"),
             WorldEventKind.Disease => (id, "morreu de doença"),
             WorldEventKind.MaternalDeath => (id, "morreu no parto"),
+            WorldEventKind.Accident when payload.EndsWith("|fogo", StringComparison.Ordinal) => ("fogo", "morreu no incêndio"),
             WorldEventKind.Accident => (id, "morreu em um acidente"),
             WorldEventKind.OldAge => (id, "morreu de velhice"),
+            WorldEventKind.Homicide when payload.EndsWith("|fogo", StringComparison.Ordinal) => (id, "morreu num incêndio que alguém pôs"),
             WorldEventKind.Homicide => (id, Gender("foi morto por alguém", "foi morta por alguém")),
             WorldEventKind.Executed => (id, Gender("foi executado", "foi executada")),
             WorldEventKind.PresumedDead => (id, Gender("foi dado como morto", "foi dada como morta")),
@@ -93,6 +114,8 @@ public static class BodyPeril
         Extraordinary.Realtime.PowerToll.UseCause => "morreu por usar o próprio poder",
         Extraordinary.Realtime.PowerToll.WearCause => "morreu do desgaste do poder que portava",
         "impacto" => "morreu no impacto",
+        "queda" => "morreu de uma queda",
+        HighSpeed.Crash => "morreu de uma batida",
         "fim-do-mundo" => "morreu no fim do mundo",
         "debilidade" => "morreu de debilidade",
         "convulsoes" => "morreu de convulsões",

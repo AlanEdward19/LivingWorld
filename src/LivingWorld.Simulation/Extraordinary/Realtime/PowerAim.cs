@@ -33,7 +33,7 @@ public readonly record struct PowerAim(string? Kind, double? RangeM, bool Requir
             else if (GrabMechanic.Grab.TryParse(effect, out var grab)) Add(Npc, grab.RangeM, true);
             else if (LeapMechanic.Leap.TryParse(effect, out var leap)) Add(Cell, leap.RangeM, true);
             else if (TetherMechanic.Tether.TryParse(effect, out var tether)) Add(Cell, 2 * tether.RangeM, true); // o fio alcança dos dois lados do prédio
-        if (!AreaTargetResolver.HasSelector(power.Effects) && power.Effects.Any(PowerCombat.IsContact)) Add(Npc, strikeReachM, true); // de perto: o alcance do braço
+        if (!AreaTargetResolver.HasSelector(power.Effects) && power.Effects.Any(PowerCombat.Touches)) Add(Npc, strikeReachM, true); // de perto: o alcance do braço
         return new PowerAim(kind, range, required, radius);
     }
 }

@@ -11,15 +11,29 @@ namespace LivingWorld.Simulation.Core;
 /// de dicionário.</summary>
 public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int maxIterationsPerTick = 1000, IWorldEventSink? sink = null)
 {
-    private readonly Dictionary<string, ISimulationSystem> _byName = systems.ToDictionary(s => s.Name);
-    private readonly IRunsBetweenHours[] _betweenHours = systems.OfType<IRunsBetweenHours>().ToArray();
+    private Dictionary<string, ISimulationSystem> _byName = systems.ToDictionary(s => s.Name);
+    private IRunsBetweenHours[] _betweenHours = systems.OfType<IRunsBetweenHours>().ToArray();
 
     public IReadOnlyList<ISimulationSystem> Systems => systems;
     public int MaxIterationsPerTick => maxIterationsPerTick;
 
+    /// <summary>#1368: alguém ganhou um poder num mundo que não tinha nenhum: os sistemas dos poderes entram no fim da lista, onde estariam se o mundo tivesse
+    /// nascido com eles (<see cref="LivingWorld.Simulation.Scenarios.ScenarioRunner.PowerSystems"/>).</summary>
+    private void TakePowers()
+    {
+        var missing = LivingWorld.Simulation.Scenarios.ScenarioRunner.PowerSystems().Where(s => !_byName.ContainsKey(s.Name)).ToList();
+        if (missing.Count == 0) return;
+        systems = [.. systems, .. missing];
+        _byName = systems.ToDictionary(s => s.Name);
+        _betweenHours = systems.OfType<IRunsBetweenHours>().ToArray();
+    }
+
     /// <summary>#690: avisado depois do tick que chega à virada do dia, com o mundo parado nela. É o instante fixo em que o hospedeiro faz o
     /// que o mundo sozinho não pode (levar quem atravessa universos), qualquer que seja o ritmo ou a hora de gravar.</summary>
     public Action<WorldState>? DayTurned { get; set; }
+
+    /// <summary>#691: avisado depois do tick que chega a uma hora cheia que não é a virada do dia: quem foge de um universo que acabou chega aos poucos, na hora marcada.</summary>
+    public Action<WorldState>? HourTurned { get; set; }
 
     /// <summary>Roda <paramref name="ticks"/> ticks de 1 hora.</summary>
     public void Run(WorldState world, long ticks)
@@ -48,13 +62,20 @@ public sealed class WorldClock(IReadOnlyList<ISimulationSystem> systems, int max
         world.ObservationRegistry.PinForTick();
         try { TickCore(world, deltaMs); }
         finally { world.ObservationRegistry.UnpinTick(); }
-        if (DayTurned is { } turned && world.CurrentDate is { Hour: 0, MillisecondOfHour: 0 }) turned(world);
+        bool full = world.CurrentDate.MillisecondOfHour == 0;
+        if (full && world.CurrentDate.Hour != 0) HourTurned?.Invoke(world);
+        if (DayTurned is { } turned && (full && world.CurrentDate.Hour == 0 || world.Multiverse is { PassageOpen: true })) turned(world); // #1166: quem já passou não espera a virada
     }
 
     private void TickCore(WorldState world, int deltaMs)
     {
         int intoHour = world.CurrentDate.MillisecondOfHour;
         world.TickDeltaMs = deltaMs;
+        if (world.PowersArrived)
+        {
+            TakePowers();
+            world.PowersSettled();
+        }
         bool fine = world.FineTime;
         if (fine && world.InFineStep is null)
         {

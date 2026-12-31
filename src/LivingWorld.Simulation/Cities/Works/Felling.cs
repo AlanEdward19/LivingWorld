@@ -60,6 +60,14 @@ internal static class Felling
         return hardness * (1 - r.FellShare + r.FellShare * r.ReferenceHeightMeters / height);
     }
 
+    /// <summary>As horas de uma carga desta árvore até a obra, para quem escolhe qual cortar: ir, cortar (com ferramenta e sem prática) e voltar.</summary>
+    internal static double LoadHours(WorldState world, CellCoord site, CellCoord tree)
+    {
+        long units = Math.Max(1, Math.Min(world.StreetRules.BuildUnitsPerLoad, PlayerNature.Left(world, tree, world.CurrentDate.TotalMilliseconds)));
+        double wood = world.StreetRules.Felling is { } r ? WoodFactor(world, r, tree) : 1;
+        return (WorkHaul.CutHours(world, site, tree, units) * wood + StreetRoutes.CostOf(world, site, tree).Cost + StreetRoutes.CostOf(world, tree, site).Cost) / units;
+    }
+
     /// <summary>Refaz as horas da viagem para a árvore, a pessoa e a ferramenta de agora.</summary>
     public static void Retime(WorldState world, BuildWork work, HaulTrip trip, Npc npc)
     {
@@ -128,7 +136,9 @@ internal static class Felling
             && !place.Prices.ContainsKey(tool)) // a do estoque de quem a vende compra-se
             return new(-1, job.Value, place.Location, true, false);
         if (FriendWithTool(world, npc, tool) is { } friend) return new(friend.Id.Value, -1, friend.Location, true, false);
-        return Shop(world, work, tool) is { } shop ? new(orderer, shop.Id.Value, shop.Location, true, true) : null;
+        // a obra da cidade não tem despensa: a peça que o tesouro compra fica na casa de quem corta por ela
+        long keeper = world.FindHousehold(new HouseholdId(orderer)) is { IsEmpty: false } ? orderer : npc.Household?.Value ?? -1;
+        return keeper >= 0 && Shop(world, work, tool) is { } shop ? new(keeper, shop.Id.Value, shop.Location, true, true) : null;
     }
 
     /// <summary>A casa se tem uma peça livre (fora das que já estão na mão de alguém).</summary>

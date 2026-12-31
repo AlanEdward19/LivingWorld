@@ -43,8 +43,14 @@ public sealed partial class WorldState
     /// <summary>#353: muda a cada prédio que entra ou sai do mundo (a origem guardada de um prédio vale enquanto ele não muda). Volátil.</summary>
     internal long BuildingsStamp { get; private set; }
 
+    /// <summary>#186: o índice derivado das casas abertas.</summary>
+    internal readonly LivingWorld.Simulation.Cities.Houses.OpenHouses.Index OpenHouseIndex = new();
+
     /// <summary>#496 (custo): a foto do índice de células de prédio (<see cref="LivingWorld.Simulation.Cities.BuildingGroundIndex"/>). Derivada, fora do estado canônico; trocada inteira (quem lê em paralelo não trava).</summary>
     internal LivingWorld.Simulation.Cities.BuildingGroundIndex.Snapshot? GroundCover;
+
+    /// <summary>#296: de quem dirige à casa do carro (<see cref="LivingWorld.Simulation.Objects.DailyCar"/>); fora do estado salvo, refeito dos prédios.</summary>
+    internal Dictionary<long, LivingWorld.Domain.Shared.BuildingId>? CarsOut;
 
     /// <summary>#1059 (custo): os caminhos guardados de quem persegue um corpo possuído. Derivados, fora do estado canônico; nulo enquanto ninguém persegue.</summary>
     internal LivingWorld.Simulation.Players.PursuitPaths? PursuitPaths;
@@ -80,6 +86,17 @@ public sealed partial class WorldState
         _buildingById.Remove(building.Id);
         BuildingsStamp++;
         Building.TouchLayoutVersion();
+        LivingWorld.Simulation.Cities.Wells.WellSources.HouseGone(this, building.Id.Value);
+    }
+
+    /// <summary>#186: o prédio cresceu: o de agora entra no lugar do de antes (mesmo id, mesma posição na lista).</summary>
+    internal void ReplaceBuilding(Building old, Building grown)
+    {
+        int at = _buildings.IndexOf(old);
+        if (at < 0) return;
+        _buildings[at] = grown;
+        _buildingById[grown.Id] = grown;
+        BuildingsStamp++;
     }
 
     public City? FindCity(CityId id) => _cityById.GetValueOrDefault(id);
@@ -97,6 +114,7 @@ public sealed partial class WorldState
     /// permanece em <c>AdoptedBy</c>; <c>OriginCity</c> segue apontando a filha (história).</summary>
     internal IReadOnlyList<int> MergeCityInto(City daughter, City mother)
     {
+        History.Towns.TownHistory.BeforeMerge(this, daughter.Id);
         if (daughter.Culture.Values is { } theirs && mother.Culture.Values is { } ours) // #115: média pela população das duas
         {
             long a = Math.Max(1, LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, mother.Id)), b = LivingWorld.Simulation.Cities.Queries.CityPopulationQuery.Population(this, daughter.Id);

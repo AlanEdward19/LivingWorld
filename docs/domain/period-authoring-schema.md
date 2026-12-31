@@ -33,10 +33,11 @@ os blocos abaixo vêm no mesmo nível (raiz do objeto), exceto onde indicado.
 
 | Campo | Tipo | Obrigatório |
 |---|---|---|
-| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui ou no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) |
+| `HungerDecayPerHour`, `ThirstDecayPerHour`, `SleepDecayPerHour`, `SocialDecayPerHour` | double | sim, aqui, no bloco `Needs` ([needs-and-objects](needs-and-objects.md)) ou em `NeedCatalog` ([inner-needs](inner-needs.md)) |
 | `UrgencyThreshold`, `MaxActionSelectionSteps` | int | sim |
 | `HysteresisEnabled` | bool | sim |
 | `ContinuityBonus`, `HomelessSleepEfficiency` | double | sim |
+| `SeekCompanyMaxCells` | int, até onde da casa se procura companhia (células de 1,5 m) | não (12) |
 | `MaxDurationHours` | objeto `{ "AçãoConhecida": horas }` | sim |
 | `RoutineSlots[]` | array de `{ ProfessionId?, Stage, HourStart, HourEnd, Action }` | sim |
 | `DefaultAction` | string (nome de ação conhecida do motor) | sim |

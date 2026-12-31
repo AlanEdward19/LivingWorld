@@ -46,6 +46,8 @@ public sealed record ScopeTickDelta(
     public IReadOnlyList<string> FaunaGroupRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.LeavingVisual> LeavingUpserts { get; init; } = [];
     public IReadOnlyList<long> LeavingRemoved { get; init; } = [];
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.LyingVisual> LyingUpserts { get; init; } = [];
+    public IReadOnlyList<long> LyingRemoved { get; init; } = [];
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.ObjectVisual> ObjectUpserts { get; init; } = [];
     public IReadOnlyList<long> ObjectRemoved { get; init; } = [];
     public LivingWorld.Api.Visual.Observable.ScopeClimateVisual? Climate { get; init; }
@@ -61,6 +63,12 @@ public sealed record ScopeTickDelta(
     // #788: a feira de rua que abriu ou mudou (estoque); a que fechou sai
     public IReadOnlyList<LivingWorld.Api.Visual.Observable.FairVisual> FairUpserts { get; init; } = [];
     public IReadOnlyList<long> FairRemoved { get; init; } = [];
+    // #296: o carro da casa que saiu, voltou ou mudou de vaga
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.CarVisual> CarUpserts { get; init; } = [];
+    public IReadOnlyList<long> CarRemoved { get; init; } = [];
+    // #210: foco aceso, só o que mudou; o que apagou sai
+    public IReadOnlyList<LivingWorld.Api.Visual.Observable.FireVisual> FireUpserts { get; init; } = [];
+    public IReadOnlyList<long> FireRemoved { get; init; } = [];
 
     public static ScopeTickDelta Empty(long tick) => new(tick, [], [], [], [], [], [], [], [], [], []);
 }

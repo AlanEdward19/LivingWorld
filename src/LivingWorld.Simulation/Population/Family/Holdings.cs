@@ -65,10 +65,11 @@ public static class Holdings
         return (int)Math.Floor((arable - LandInUse(world, city, rules)) / SeedPerHolding(world, rules));
     }
 
-    /// <summary>Ofício fora da lavoura que paga salário: o artesão monta casa sem terra.</summary>
+    /// <summary>Ofício fora da lavoura que paga salário: o artesão monta casa sem terra. O lenheiro não (#189): é gente do campo no frio, e a família segue na terra.</summary>
     public static bool HasCraft(WorldState world, Npc npc) =>
-        npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
+        world.Careers?.JobOf(npc.Id.Value) is not null || npc.Employer is { } employer && world.FindWorkplace(employer) is { } workplace
         && world.FindCropAt(workplace.Location) is null
+        && !LivingWorld.Simulation.Hearth.HearthWorkshop.IsYard(world, workplace)
         && world.EconomyRules.WageByProfession.GetValueOrDefault(npc.Profession.Id) > 0;
 
     /// <summary>O casal tem do que viver: ofício fora da lavoura, a casa que um dos dois chefia (e deixa, levando os
@@ -86,14 +87,14 @@ public static class Holdings
     }
 
     /// <summary>Chefia a casa e os outros moradores são só filhos menores dele, que vão junto: a posse muda com ele.</summary>
-    private static bool HoldsOwnHome(WorldState world, Npc npc)
+    internal static bool HoldsOwnHome(WorldState world, Npc npc)
     {
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } home || home.Head != npc.Id) return false;
         int childMax = world.LifeStageRules.ChildMaxAge;
         foreach (var memberId in home.Members)
         {
             if (memberId == npc.Id) continue;
-            if (world.FindNpc(memberId) is not { IsAlive: true } m) continue;
+            if (world.FindNpc(memberId) is not { IsAlive: true, Service: null } m) continue; // o criado volta para a casa dele (#192)
             bool ownChild = m.MotherId == npc.Id || m.FatherId == npc.Id;
             if (!ownChild || m.AgeYears(world.CurrentDate) > childMax) return false;
         }

@@ -34,8 +34,8 @@ const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas troc
 ## #574: cada dica de tecla é "<tecla> <palavra>" (o texto acima traz as padrão); trocada nas Opções, a faixa diz a nova.
 const KEYED_HINTS: Array[Array] = [["run", "correr"], ["jump", "pular"], ["interact", "interagir"], ["backpack", "mochila"],
 	["goals", "metas"], ["career", "carreira"], ["camera", "câmera"], ["shoulder", "ombro"], ["buy", "comprar"], ["walls", "paredes"],
-	["strike", "golpe"], ["person_menu", "menu"]]
-const COMBAT_HINTS := "   R golpe   Botão direito/F bloquear   Ctrl esquivar" ## #234: combate (o golpe é R ou Shift+clique parado); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
+	["strike", "golpe"], ["block", "bloquear"], ["person_menu", "menu"]]
+const COMBAT_HINTS := "   Botão direito bloquear   Guarda + clique golpe   Ctrl esquivar" ## #234, #1361: combate (guarda + clique golpeia; na briga, só o clique); #543: só numa briga (o motor diz o golpe, a guarda ou o golpe recebido)
 ## #543 (auditoria AAA): o leiaute do HUD do jogador. O cartão tem largura fixa no canto de baixo à esquerda (o texto quebra em vez de alargar
 ## e invadir a faixa de teclas); a faixa de teclas e os avisos moram à direita dele, embaixo; a dica do E fica logo abaixo do miolo da tela.
 ## O miolo (40% x 40%) é do corpo e da mira: nada do HUD fica nele.
@@ -131,9 +131,12 @@ var will_label: Label ## #268: "U · Livre-arbítrio: ligado" (some sem necessid
 
 
 ## #268: o motor diz se o corpo se cuida sozinho sem ordem (`career.freeWill`); nulo esconde a linha.
-func set_free_will(on: Variant) -> void:
+func set_free_will(on: Variant, own := false) -> void:
 	will_label.visible = on is bool
 	if on is bool:
+		if own: # #1187
+			will_label.text = "U · Cuidado automático: %s" % ("ligado (seu personagem se cuida sem ordem)" if on else "desligado (ele espera a sua ordem)")
+			return
 		will_label.text = "U · Livre-arbítrio: %s" % ("ligado (cuida de si sem precisar de ordem)" if on else "desligado (só o que você manda)")
 
 
@@ -311,7 +314,7 @@ func _init() -> void:
 	away_skip.add_theme_font_size_override("font_size", 16)
 	away_skip.pressed.connect(func(): skip_requested.emit())
 	away_box.add_child(away_skip)
-	busy_panel = PanelContainer.new() # #241: "Cortando lenha — 40%" e a barra, acima do cartão; só enquanto o motor diz que o corpo está ocupado
+	busy_panel = PanelContainer.new() # #241: "Cortando madeira — 40%" e a barra, acima do cartão; só enquanto o motor diz que o corpo está ocupado
 	busy_panel.add_theme_stylebox_override("panel", _style(Color(0.05, 0.06, 0.09, 0.72), 8))
 	busy_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 	busy_panel.offset_left = EDGE
@@ -516,7 +519,7 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 ## de um "0–3" inventado que virava "0–5"), o combate só numa briga, comprar e paredes só dentro de casa.
 static func hint_text(speed_count: int = 0, combat: bool = false, inside: bool = false) -> String:
 	var lines := HINTS.split("\n")
-	var first := lines[0] + (COMBAT_HINTS if combat else "")
+	var first := lines[0].replace("   Clique ir até/interagir", "") + COMBAT_HINTS if combat else lines[0] # #1361: na briga, o clique que importa é o do golpe
 	var second := (HOME_HINTS if inside else "") + lines[1] + ("   0–%d tempo" % speed_count if speed_count > 0 else "")
 	return keyed(first + "\n" + second)
 
@@ -526,11 +529,10 @@ static func keyed(text: String) -> String:
 	var defaults := PlayPrefs.defaults()
 	for pair in KEYED_HINTS:
 		var now := PlayPrefs.label(pair[0])
-		var before := PlayPrefs.key_name(int(defaults[pair[0]]))
+		var before := String(PlayPrefs.MOUSE.get(pair[0], PlayPrefs.key_name(int(defaults[pair[0]]))))
 		if now != before:
 			text = text.replace("%s %s" % [before, pair[1]], "%s %s" % [now, pair[1]])
-	text = text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
-	return text.replace("/F bloquear", "/%s bloquear" % PlayPrefs.label("block"))
+	return text.replace("WASD andar", "%s andar" % PlayPrefs.move_label())
 
 
 var _hint_speeds := 0
@@ -605,6 +607,8 @@ func _input(event: InputEvent) -> void:
 		learn(lessons.pressed(event))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		learn(lessons.used("click"))
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
+		learn(lessons.used("block"))
 
 
 func _typing() -> bool:
@@ -968,7 +972,7 @@ static func queue_text(list: Array) -> String:
 	return "Fila: " + " · ".join(parts) + "\n(Shift+%s tira da fila)" % ("1" if list.size() == 1 else "1–%d" % list.size()) # #543: um item, "Shift+1" (não "1–1")
 
 
-## #241: a ação em andamento ("Cortando lenha — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
+## #241: a ação em andamento ("Cortando madeira — 40%", `fraction` 0..1); texto vazio esconde a barra. Fica logo acima do cartão do corpo.
 func set_busy(text: String, fraction: float) -> void:
 	busy_panel.visible = text != ""
 	var doing := text.get_slice(" — ", 0).trim_suffix("…") if text != "" else "" # #246: o cartão diz o que faz, não "Parado" com a barra acima; #268: nem quando o motor leva o corpo ("Indo: Escritório")

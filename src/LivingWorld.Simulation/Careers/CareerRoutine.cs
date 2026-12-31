@@ -53,6 +53,36 @@ internal static class CareerRoutine
         return ((hour + until) * LivingWorld.Domain.Shared.WorldMillis.PerHour, At(world, npc, catalog, profession, stage, hour + until));
     }
 
+    /// <summary>#167 (custo): <see cref="HoursUntilChange"/> e a ação dali, com o cargo e o plano da pessoa lidos uma vez.</summary>
+    public static (int Hours, ActionType Next) NextChange(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
+    {
+        if (catalog.Rhythm is { } rhythm && CareerWork.OnSiteOf(world, npc) is null) return PersonalRhythm.NextChange(world, npc, rhythm, profession, stage, absHour);
+        int until = HoursUntilChange(world, npc, catalog, profession, stage, absHour);
+        return (until, At(world, npc, catalog, profession, stage, absHour + until));
+    }
+
+    /// <summary>#167 (custo): <see cref="At"/> para as várias horas que uma decisão olha, com o cargo e o plano da pessoa lidos uma vez.</summary>
+    internal readonly ref struct Rota
+    {
+        private readonly PersonalRhythm.Reading _personal;
+        private readonly WorldState _world;
+        private readonly Npc _npc;
+        private readonly ActionCatalog _catalog;
+        private readonly ProfessionType? _profession;
+        private readonly LifeStage _stage;
+        private readonly bool _isPersonal;
+
+        public Rota(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
+        {
+            (_world, _npc, _catalog, _profession, _stage) = (world, npc, catalog, profession, stage);
+            if (catalog.Rhythm is not { } rhythm || CareerWork.OnSiteOf(world, npc) is not null) return;
+            _isPersonal = true;
+            _personal = new PersonalRhythm.Reading(world, npc, rhythm, profession, stage, absHour);
+        }
+
+        public ActionType At(long absHour) => _isPersonal ? _personal.At(absHour) : CareerRoutine.At(_world, _npc, _catalog, _profession, _stage, absHour);
+    }
+
     /// <summary>Horas até a ação de rotina mudar (1..horas do dia), como <see cref="RoutineBoundaries.HoursUntilChange"/>.</summary>
     public static int HoursUntilChange(WorldState world, Npc npc, ActionCatalog catalog, ProfessionType? profession, LifeStage stage, long absHour)
     {

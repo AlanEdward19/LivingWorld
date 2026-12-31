@@ -10,10 +10,13 @@ extends RefCounted
 ## o rio corta em diagonal (`QUOIN`) baixa um pouco, para a água seguir sem escada, e volta ao plano se há rua, lote ou prédio nela
 ## (`shore_heights`).
 
+const Shared := preload("res://Scenes/render/shared_make.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const Palette := preload("res://Scenes/render/palette.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
+const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 
 const BED_COLOR := Color("6d7f5a") ## leito e margem molhada (a estação não muda)
 const NARROW_BED := 0.11 ## #611: o fundo no centro da célula com terra dos dois lados (o rio de uma célula): meio leito, a mesma inclinação da margem
@@ -22,23 +25,21 @@ const QUOIN := 0.09 ## #611: quanto baixa a quina de terra entre duas células d
 const SHADER := """
 shader_type spatial;
 const float SKIRT_END = SHADE_END;
+DETAIL_CHUNK
+uniform sampler2D wide_noise : filter_linear_mipmap, repeat_enable; // a variação larga (a mesma do horizonte, `sky_backdrop.gd`)
 uniform vec3 tint_scale = vec3(1.0);
 uniform vec3 tint_offset = vec3(0.0);
 uniform float variation = 0.15;
 uniform float max_saturation = 0.55;
 uniform vec4 map_rect = vec4(-100000.0, -100000.0, 200000.0, 200000.0); // x, z, largura, fundo do mapa (unidades)
 uniform vec3 water = vec3(0.2, 0.4, 0.55); // o rio que sai do mapa (a cor vista da água, `water_renderer.edge_color`)
+#ifdef CUT
+uniform float cut_level = 0.0; // o espelho d'água não vê o que está abaixo dele
+#endif
 varying vec3 wpos;
+varying vec3 up;
+varying vec3 clouded;
 varying float off; // unidades além da borda do mapa (negativo: dentro dele)
-float hash(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
-}
-float vnoise(vec2 p) {
-	vec2 i = floor(p);
-	vec2 f = fract(p);
-	vec2 u = f * f * (3.0 - 2.0 * f);
-	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
 vec3 muted(vec3 c) {
 	float v = max(c.r, max(c.g, c.b));
 	float s = v > 0.0 ? (v - min(c.r, min(c.g, c.b))) / v : 0.0;
@@ -46,19 +47,82 @@ vec3 muted(vec3 c) {
 }
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	up = NORMAL;
 	vec2 past = max(map_rect.xy - wpos.xz, wpos.xz - map_rect.xy - map_rect.zw);
+	clouded = cloud_at(wpos);
 	off = max(past.x, past.y) > 0.0 ? length(max(past, vec2(0.0))) : max(past.x, past.y);
 }
 void fragment() {
+#ifdef CUT
+	if (wpos.y < cut_level) discard;
+#endif
 	float land = COLOR.a;
-	float n = vnoise(wpos.xz * 0.09) * 0.6 + vnoise(wpos.xz * 0.37 + 17.0) * 0.4;
+	float n = WIDE_NOISE(wpos.xz);
 	vec3 base = COLOR.rgb * (1.0 + (n - 0.5) * 2.0 * variation * land);
 	base = mix(base, base * vec3(1.08, 1.03, 0.80), smoothstep(0.55, 0.8, n) * 0.6 * land);
 	ALBEDO = mix(base, muted(base * tint_scale + tint_offset), land);
 	if (off > -0.5) { // desde a última meia célula: ali o leito do rio de uma célula já subiu ao plano (#611) e cobriria a água
 		ALBEDO = mix(ALBEDO, water, smoothstep(0.35, 0.75, 1.0 - land) * smoothstep(-0.5, 0.5, off));
 	}
+	// o barranco em pé não segura capim: a terra aparece, em manchas, e escurece rente à água
+	float broken = (1.0 - smoothstep(0.62, 0.86, normalize(up).y + (n - 0.5) * 0.35)) * (1.0 - smoothstep(0.3, 0.7, lw_snow));
+	float tinted = max(ALBEDO.r, max(ALBEDO.g, ALBEDO.b));
+	ALBEDO = mix(ALBEDO, tinted * vec3(0.72, 0.56, 0.38), broken * 0.75 * smoothstep(0.06, 0.2, (tinted - min(ALBEDO.r, min(ALBEDO.g, ALBEDO.b))) / max(tinted, 0.01)));
+	ALBEDO *= mix(0.82, 1.0, smoothstep(0.0, 1.0, land)); // de leve: `land` salta de canto em canto na margem em diagonal, e escurecer forte desenhava listras
+	ALBEDO *= mix(clouded, vec3(1.0), smoothstep(0.0, SKIRT_END, off)); // fora do mapa a mancha some, com o horizonte que não a recebe
 	ROUGHNESS = 0.95;
+	SPECULAR = 0.35;
+	vec3 far_x = dFdx(wpos);
+	vec3 far_y = dFdy(wpos);
+	if (detail_on > 0.5 && (lw_wet > 0.0 || detail_seen(far_x, far_y, SCALES[int(SNOW_LAYER)]) > 0.0)) { // além do alcance da camada mais larga nada se vê: nem a conta se faz
+		// o tipo de chão sai da própria cor do motor: verde é capim, cinza (ou encosta em pé) é rocha, claro é areia (só no plano: ondinha de areia não para em barranco), o resto é terra
+		float v = max(COLOR.r, max(COLOR.g, COLOR.b));
+		float s = (v - min(COLOR.r, min(COLOR.g, COLOR.b))) / max(v, 0.01);
+		vec3 face = normalize(up);
+		float rock = max(1.0 - smoothstep(0.1, 0.2, s), 1.0 - smoothstep(0.62, 0.8, face.y));
+		float grass = smoothstep(-0.02, 0.07, (COLOR.g - COLOR.r) / max(v, 0.01)) * (1.0 - rock);
+		float covered = smoothstep(0.35, 0.8, lw_snow);
+		float bare = rock > 0.5 ? ROCK_LAYER : v > 0.62 && face.y > 0.88 ? SAND_LAYER : SOIL_LAYER;
+		vec3 side = vec3(1.0, 0.0, 0.0);
+		vec3 rise = vec3(0.0, 0.0, -1.0);
+		vec2 at = wpos.xz;
+		vec3 plane = abs(normalize(cross(far_x, far_y))); // a face de verdade: pela normal lisa, o lado errado esticaria o desenho em listra
+		bool steep = plane.y < 0.6;
+		bool east = plane.x > plane.z;
+		if (steep) { // paredão: olha-se de lado, por um eixo fixo (eixos tirados da normal lisa torceriam o desenho longe da origem)
+			side = east ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+			rise = vec3(0.0, 1.0, 0.0);
+			at = vec2(east ? wpos.z : wpos.x, -wpos.y);
+		}
+		float first = covered > 0.5 ? SNOW_LAYER : grass > 0.5 ? GRASS_LAYER : bare;
+		float scale = SCALES[int(first)];
+		float seen = detail_seen(far_x, far_y, scale);
+		vec4 d = vec4(0.5, 0.5, 0.5, 0.95);
+		vec2 dx = steep ? vec2(east ? far_x.z : far_x.x, -far_x.y) : far_x.xz;
+		vec2 dy = steep ? vec2(east ? far_y.z : far_y.x, -far_y.y) : far_y.xz;
+		if (seen > 0.0) {
+			d = textureGrad(detail, vec3(at * scale, first), dx * scale, dy * scale);
+		}
+		float blend = covered > 0.5 ? 0.0 : grass > 0.5 ? 1.0 - grass : grass;
+		if (rock > 0.5 && covered < 0.5) { // de perto a pedra ganha um grão mais miúdo; sem ele a dobra larga parece borrada
+			float close = detail_seen(far_x, far_y, scale * GRAIN);
+			if (close > 0.0) {
+				vec4 g = textureGrad(detail, vec3(at.yx * scale * GRAIN, first), dx.yx * scale * GRAIN, dy.yx * scale * GRAIN);
+				d.rgb += (g.rgb - 0.5) * vec3(0.8, 0.8, 0.7) * close;
+			}
+		}
+		if (blend > 0.02 && seen > 0.0) { // só na faixa em que um chão vira o outro se lê a segunda camada
+			float other = grass > 0.5 ? bare : GRASS_LAYER;
+			d = mix(d, textureGrad(detail, vec3(at * SCALES[int(other)], other), dx * SCALES[int(other)], dy * SCALES[int(other)]), blend);
+		}
+		d = calm(d, seen, 0.95);
+		float keep = 0.35 + 0.65 * land; // o leito molhado é mais liso
+		vec2 slope = (d.rg * 2.0 - 1.0) * keep;
+		NORMAL = normalize((VIEW_MATRIX * vec4(normalize(face + side * slope.x - rise * slope.y), 0.0)).xyz);
+		ALBEDO *= mix(1.0, d.b * 2.0, keep);
+		float low = smoothstep(0.52, 0.40, d.b) * smoothstep(0.5, 0.75, n); // a água para nas partes baixas do chão largo
+		ROUGHNESS = mix(d.a, mix(0.6, 0.12, low), lw_wet);
+	}
 }
 float grazing(float u) {
 	float m = 1.0 - u;
@@ -71,8 +135,10 @@ void light() {
 	float edge = 2.0 * half_way * half_way * ROUGHNESS - 0.5;
 	float body = (1.0 + edge * grazing(clamp(dot(NORMAL, VIEW), 0.0, 1.0))) * (1.0 + edge * grazing(to_light)) * to_light / PI;
 	float shade = ATTENUATION;
-	if (off > 0.0 && LIGHT_IS_DIRECTIONAL) {
-		shade = mix(ATTENUATION, 1.0, smoothstep(0.0, SKIRT_END, off));
+	if (LIGHT_IS_DIRECTIONAL) {
+		// o barranco em dobras faria sombra em si mesmo com o sol rasante, em lajes retas: ali vale a luz da superfície lisa
+		float leaning = 1.0 - smoothstep(0.70, 0.93, normalize(up).y);
+		shade = mix(ATTENUATION, 1.0, max(smoothstep(0.0, SKIRT_END, off), leaning * 0.85));
 	}
 	DIFFUSE_LIGHT += LIGHT_COLOR * body * shade;
 }
@@ -465,16 +531,33 @@ static func _beyond(at: int, count: int) -> float:
 	return SKIRT_RINGS[at - count] if at >= count else 0.0
 
 
-static var _shader: Shader ## compilado uma vez por execução
+## A variação larga do chão: ruído pronto (duas leituras no lugar de oito senos por ponto), a mesma conta no terreno e no horizonte.
+const WIDE_NOISE := "float wide_noise_at(vec2 p) { return texture(NOISE, p * 0.022).r * 0.6 + texture(NOISE, p * 0.09 + 0.37).r * 0.4; }"
+static var _cut_shader: Shader ## o do chão que o espelho d'água vê
+
+
+static func cut_shader() -> Shader:
+	if _cut_shader == null:
+		_cut_shader = Shader.new()
+		_cut_shader.code = code().replace("shader_type spatial;", "shader_type spatial;\n#define CUT")
+	return _cut_shader
+
+
+static func code() -> String:
+	return SHADER.replace("SHADE_END", str(SHADE_END)).replace("DETAIL_CHUNK", Detail.chunk()).replace("vec3 muted(", WIDE_NOISE.replace("NOISE", "wide_noise") + "\nvec3 muted(") \
+		.replace("WIDE_NOISE(", "wide_noise_at(").replace("ROCK_LAYER", "%d.0" % Detail.ROCK).replace("SAND_LAYER", "%d.0" % Detail.SAND) \
+		.replace("SOIL_LAYER", "%d.0" % Detail.SOIL).replace("SNOW_LAYER", "%d.0" % Detail.SNOW).replace("GRASS_LAYER", "%d.0" % Detail.GRASS)
 
 
 ## `data`: o que `build` devolveu (a borda do mapa, de onde a faixa de fora conta a distância).
 static func material(data: Dictionary = {}) -> ShaderMaterial:
-	if _shader == null:
-		_shader = Shader.new()
-		_shader.code = SHADER.replace("SHADE_END", str(SHADE_END))
 	var made := ShaderMaterial.new()
-	made.shader = _shader
+	made.shader = Shared.once("ground", func() -> Shader:
+		var program := Shader.new()
+		program.code = code()
+		return program)
+	made.set_shader_parameter("wide_noise", SkyNoise.texture())
+	Detail.use(made)
 	if not data.is_empty():
 		made.set_shader_parameter("map_rect", Vector4(data.lo.x, data.lo.y, data.nx - 1, data.ny - 1) * Grid.CELL)
 		made.set_shader_parameter("water", Water.edge_color(0.0))

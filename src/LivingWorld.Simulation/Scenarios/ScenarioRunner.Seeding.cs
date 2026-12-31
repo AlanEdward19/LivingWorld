@@ -57,7 +57,7 @@ public static partial class ScenarioRunner
     /// preço que reage a custo e demanda é a fatia 8. A 5 (o valor antigo) o desgaste da vila não pagava nem um ferreiro.</summary>
     public const long ForgeToolPrice = 20;
 
-    private static void SeedDefaultWorkplaces(WorldState world, City city, int vacancyMultiplier = 1)
+    internal static void SeedDefaultWorkplaces(WorldState world, City city, int vacancyMultiplier = 1)
     {
         int mult = Math.Max(1, vacancyMultiplier);
         // Treasury inicial grande (capital de giro do dono, estado inicial declarado — não
@@ -76,6 +76,15 @@ public static partial class ScenarioRunner
             employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(500_000),
             prices: new Dictionary<ResourceType, long> { [new ResourceType(4)] = ForgeToolPrice }, city: city.Id,
             building: forgeBuilding));
+        if (world.HearthRules is { } hearth) // #189: o lenheiro (a mata fica à volta; aqui se racha, empilha e vende)
+        {
+            var (yardLocation, yardBuilding) = PlaceDefaultWorkplaceBuilding(world, city, hearth.Yard.LocationTypeId, workers: hearth.Yard.MaxVacancies * mult);
+            world.AddWorkplace(new Workplace(
+                world.NextWorkplaceIdAndAdvance(), new LocationType(hearth.Yard.LocationTypeId), yardLocation, maxVacancies: hearth.Yard.MaxVacancies * mult,
+                employees: [], stock: new Dictionary<ResourceType, long>(), treasury: new Money(hearth.Yard.Treasury * mult),
+                prices: new Dictionary<ResourceType, long> { [new ResourceType(hearth.FuelResourceId)] = hearth.FuelPrice }, city: city.Id,
+                building: yardBuilding));
+        }
     }
 
     private static (CellCoord Position, BuildingId Building) PlaceDefaultWorkplaceBuilding(WorldState world, City city, int buildingTypeId, int workers)
@@ -117,6 +126,7 @@ public static partial class ScenarioRunner
 
         foreach (var npc in world.Npcs)
             npc.CreditWallet(new Money(world.EconomyRules.InitialWalletPerNpc ?? 50L)); // #274: dado do cenário (50 se ausente)
+        LivingWorld.Simulation.Economy.Circulation.InitialCoin.Spread(world); // #168: só com EconomyRules.InitialCoin
         CropSystem.SeedFirstAgriculturalYear(world); // AD-135: trigo semeado no outono anterior e celeiro até a safra
     }
 }

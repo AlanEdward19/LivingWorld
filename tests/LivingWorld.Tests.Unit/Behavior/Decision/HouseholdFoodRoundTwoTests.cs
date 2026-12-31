@@ -78,6 +78,7 @@ public sealed class HouseholdFoodRoundTwoTests
         home.Withdraw(food, home.Stock.GetValueOrDefault(food));
         child.MoveTo(home.Location, now);
         child.SetHunger(5, now);
+        child.CreditWallet(new Money(500)); // #168: a moeda do começo fica com os crescidos; a fome de quem não pode pagar é de outra regra (DependentHungerSendsShopper)
         grown.CreditWallet(new Money(500));
         world.Workplaces.First(w => w.City == grown.City).Deposit(food, 50, world.EconomyRules); // uma banca com comida
         Assert.True(LivingWorld.Simulation.Crime.Theft.CanBuy(world, grown, food.Id));
@@ -128,20 +129,39 @@ public sealed class HouseholdFoodRoundTwoTests
         Assert.True(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
     }
 
+    /// <summary>#1338: o velho que foi à banca sem uma moeda fica lá parado e não traz pão: a casa manda quem pode pagar, em vez de contar com ele.</summary>
+    [Fact]
+    public void Whoever_stands_at_the_stall_without_a_coin_is_not_the_shopper_of_the_house()
+    {
+        var (world, home, elder, earner) = ElderAndEarner(true);
+        long now = world.CurrentDate.TotalHours;
+        elder.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Buy, now);
+        Assert.False(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+        Assert.True(BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
+
+        elder.CreditWallet(new Money(5));
+        Assert.True(BehaviorDecisionSystem.HouseholdShopperOut(world, earner, home));
+    }
+
     /// <summary>A prova da issue: por dois meses, quem ganha o pão é sozinho e gosta tanto do trabalho (personalidade e ganho aprendido) que a nota de trabalhar passa a de
     /// encher a despensa. Com a regra o velho sem moeda come; sem ela, a mesma casa o deixa com fome, com dinheiro no bolso e comida na banca.</summary>
     [Fact]
     [Trait("Speed", "Slow")]
     public void The_elder_eats_even_when_the_only_earner_would_rather_work()
     {
-        var (with, without) = (HungryHours(true), HungryHours(false));
-        Assert.True(with == 0, $"horas de fome crítica do velho: {with} (sem a regra {without})");
-        Assert.True(without > 24, $"o controle tem de passar fome: {without}");
+        // #150: dezesseis casas, e não a da semente 7: sem a regra o velho só passa fome em parte delas (9 de 16 antes da personalidade viva, 4 de 16 com ela), e com a regra quase nunca.
+        // #1338: sobra a madrugada. Quem ganha o pão sai do turno à meia-noite, acha a banca fechada e compra às 10h: até 3 horas numa casa. Em 160 casas de 60 dias isso acontece em 10 na
+        // main (2f6314c2b) e em 9 aqui. A segunda trava, no máximo duas casas das dezesseis, pega a piora que se espalha sem passar das 3 horas.
+        var houses = Enumerable.Range(1, 16).Select(i => (ulong)i).ToArray();
+        var with = houses.AsParallel().AsOrdered().Select(seed => HungryHours(true, seed)).ToList();
+        var without = houses.AsParallel().AsOrdered().Select(seed => HungryHours(false, seed)).ToList();
+        Assert.True(with.All(h => h <= 3) && with.Count(h => h > 0) <= 2, $"horas de fome crítica do velho: {string.Join(" ", with)} (sem a regra {string.Join(" ", without)})");
+        Assert.True(without.Count(h => h > 24) >= 2, $"o controle tem de passar fome: {string.Join(" ", without)}");
     }
 
-    private static int HungryHours(bool rule)
+    private static int HungryHours(bool rule, ulong seed)
     {
-        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule);
+        var (world, home, elder, earner, clock) = ElderAndEarnerRunning(rule, seed);
         var gains = new short[LivingWorld.Domain.Cognition.BrainState.Actions * LivingWorld.Domain.Cognition.BrainState.Groups];
         for (int g = 0; g < LivingWorld.Domain.Cognition.BrainState.Groups; g++) gains[(int)LivingWorld.Domain.Behavior.ActionType.Work * LivingWorld.Domain.Cognition.BrainState.Groups + g] = 900;
         foreach (var id in home.Members.Where(m => m != elder.Id && m != earner.Id).ToList()) // a casa é só dos dois
@@ -163,14 +183,33 @@ public sealed class HouseholdFoodRoundTwoTests
         return hungry;
     }
 
+    /// <summary>#168, vila 16, ano 79: um homem de 19 anos com 2.264 moedas morreu de fome com comida na banca e um irmão que podia comprar. O
+    /// raciocínio dele não alcançava a compra, e a carteira cheia fazia a casa achar que ele se virava. E quem não sabe comprar não é mandado à banca.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Who_never_learned_to_buy_depends_on_the_house_even_with_coin(bool learned)
+    {
+        var (world, _, dependent, earner) = ElderAndEarner(rule: true);
+        long now = world.CurrentDate.TotalHours;
+        dependent.CreditWallet(new Money(2_264));
+        var slow = new LivingWorld.Domain.Ontogeny.DevelopmentState(1, 0.92, 0.99, 0.81, 0.79, learned ? 1 : 0.47);
+        dependent.SetDevelopment(slow);
+        Assert.True(LivingWorld.Simulation.Crime.Theft.CanBuy(world, dependent, world.EconomyRules.FoodResourceId));
+        Assert.Equal(!learned, BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
+
+        earner.SetDevelopment(slow with { Abstraction = 0.47 });
+        Assert.False(BehaviorDecisionSystem.HouseHungerSendsShopper(world, earner, LivingWorld.Domain.Behavior.ActionType.Work, now));
+    }
+
     /// <summary>A casa de um velho sem moeda (com a despensa vazia e fome) e de um crescido que pode pagar, com uma banca com comida.</summary>
     private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner) ElderAndEarner(bool rule) =>
         ElderAndEarnerRunning(rule) is var (world, home, elder, earner, _) ? (world, home, elder, earner) : default;
 
-    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule)
+    private static (WorldState World, LivingWorld.Domain.Population.Family.Household Home, Npc Elder, Npc Earner, LivingWorld.Simulation.Core.WorldClock Clock) ElderAndEarnerRunning(bool rule, ulong seed = 7)
     {
         var needs = ScenarioRunner.DefaultNeedsRules;
-        var (world, clock) = ScenarioRunner.Create(7, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
+        var (world, clock) = ScenarioRunner.Create(seed, needsRules: needs with { Provisioning = needs.Provisioning with { DependentHungerSendsShopper = rule } });
         var food = new ResourceType(world.EconomyRules.FoodResourceId);
         long now = world.CurrentDate.TotalHours;
         var home = world.Households.Where(h => !h.IsEmpty && !h.IsHomeless).OrderBy(h => h.Id.Value).First(h =>

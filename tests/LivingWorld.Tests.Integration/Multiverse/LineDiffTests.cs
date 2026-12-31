@@ -215,6 +215,25 @@ public class LineDiffTests
             new Fact(new FactId(id), host.World.CurrentDate.TotalHours, WorldEventKind.Homicide, [host.World.Npcs[0].Id], null, significance, what));
     }
 
+    /// <summary>#827: a fome do ano, na lista de fatos da linha e na primeira diferença entre duas, é de muita gente, e a frase não traz a contagem.</summary>
+    [Fact]
+    public void The_bad_year_of_a_town_is_told_as_of_many_in_the_timeline_and_in_the_comparison()
+    {
+        const string OfTheYear = "A fome matou várias pessoas no mesmo ano";
+        using var host = new MultiverseHost();
+        int days = (int)(host.World.Calendar.HoursPerYear / MultiverseHost.Day);
+        host.World.CurrentDate = WorldDate.FromHours(host.World.Calendar, (days - 4) * MultiverseHost.Day);
+        host.Live(6, wait: true);
+        var mother = host.Library.CurrentId;
+        var child = host.Service.Jump((days - 1) * DayMs, enter: true, null, "admin").Value!.Universe!.Id;
+        var town = host.World.Npcs[0].City;
+        host.World.AddFact(new Fact(new FactId(900), host.World.CurrentDate.TotalHours, WorldEventKind.Starvation, [], town, 0.9, $"famine|{town.Value}|37|0|0"));
+        host.Live(3, wait: true);
+
+        Assert.Equal(OfTheYear, host.Service.Timeline(null, 500)!.Facts.Single(f => f.Id == 900).Label);
+        Assert.Equal(OfTheYear, host.Service.Diff(mother, child, null, 5).Value!.InB.FirstDivergence!.Label);
+    }
+
     /// <summary>A linha que parou antes não "deixou de viver" o que veio depois: só conta a hora a que as duas chegaram.</summary>
     [Fact]
     public void What_only_the_older_line_had_time_to_live_is_not_a_difference()

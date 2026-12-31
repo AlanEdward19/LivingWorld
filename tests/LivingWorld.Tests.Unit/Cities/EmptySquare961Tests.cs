@@ -122,7 +122,7 @@ public class EmptySquare961Tests
     private static (int Back, int Trips) Square(ulong seed)
     {
         var run = Couple(body: false, 7, seed, r => SandboxFixtures.WithoutFoodKinds505(r));
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var at = new Dictionary<NpcId, CellCoord>();
         var arrived = new Dictionary<NpcId, long>();
         int back = 0, trips = 0;

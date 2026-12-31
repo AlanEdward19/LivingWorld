@@ -56,10 +56,11 @@ public class SleepFirst396Tests
     [Fact]
     public void The_shopkeeper_who_washed_at_midnight_sleeps_every_night_and_keeps_the_job_and_without_the_rule_he_does_not()
     {
-        var now = Measure();
+        // #468: a semana do achado é a da semente 263 no bairro antigo, nos três braços; no de hoje a medida é a de catorze sementes, no teste abaixo
+        var now = Measure(r => SmallMaps.OldNeighborhood(r));
         // #412: com a rotina da noite numa hora só (bedtime.chain) o mundo sem a regra também dorme (21 h de vigília, 2 h exausto): o efeito dela se mede nos dois braços do mundo de antes, um cuidado por hora
-        var ruled = Measure(BedtimeChain412Tests.NoChain);
-        var before = Measure(root => { BedtimeChain412Tests.NoChain(root); NoSleepFirst(root); });
+        var ruled = Measure(root => { SmallMaps.OldNeighborhood(root); BedtimeChain412Tests.NoChain(root); });
+        var before = Measure(root => { SmallMaps.OldNeighborhood(root); BedtimeChain412Tests.NoChain(root); NoSleepFirst(root); });
         string table = $"hoje {now}; um cuidado por hora: com sleepFirst {ruled}; sem {before}";
         foreach (var kept in new[] { now, ruled })
             Assert.True(kept.SleepHours >= 4 * 6 && kept.LongestAwake <= 24 && kept.ExhaustedAwake <= 2 && !kept.Fired, table); // dorme toda noite (31 h em 5 dias), nenhum dia inteiro acordado, quase nunca exausto de pé, segue no emprego
@@ -70,5 +71,30 @@ public class SleepFirst396Tests
         // #495 (AD-355): com o mercado na escolha do tempo livre também de casa vazia, a semana diverge no 1º dia (ele fica a hora depois do turno no mercado) e numa madrugada a fome crítica e o
         // vaso (bexiga 19) o levantam às 2 h e às 4 h com o sono abaixo de 12: horas da regra, que não contam como exaustão de pé (sem o filtro, 3 horas; com ele, 2)
         // os avisos da conta no livro no fim do mesmo mundo: o Careers263Tests
+    }
+
+    /// <summary>#468: no bairro de hoje, os mesmos limites na média de catorze sementes (a 263 e mais treze). Uma semana só varia: nos dois bairros, duas das catorze têm uma vigília de 25 h.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void In_todays_neighbourhood_the_rule_keeps_the_same_limits_on_average_and_without_it_the_vigil_is_long()
+    {
+        var seeds = new ulong[] { 263, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+        var now = new Night[seeds.Length];
+        var ruled = new Night[seeds.Length]; // #412: um cuidado por hora, os dois braços em que o efeito da regra se vê
+        var before = new Night[seeds.Length];
+        Parallel.For(0, seeds.Length * 3, i => new[] { now, ruled, before }[i % 3][i / 3] = Measure(r =>
+        {
+            r["Seed"] = seeds[i / 3];
+            if (i % 3 != 0) BedtimeChain412Tests.NoChain(r);
+            if (i % 3 == 2) NoSleepFirst(r);
+        }));
+        string table = string.Join("\n", seeds.Select((s, i) => $"{s}: hoje {now[i]}; um cuidado por hora: com {ruled[i]}, sem {before[i]}"));
+        foreach (var kept in new[] { now, ruled })
+        {
+            Assert.All(kept, n => Assert.True(n.SleepHours >= 4 * 6 && !n.Fired, table));
+            Assert.True(kept.Average(n => n.LongestAwake) <= 24 && kept.Average(n => n.ExhaustedAwake) <= 2, table);
+        }
+
+        Assert.True(before.Average(n => n.LongestAwake) > 24 && before.Average(n => n.ExhaustedAwake) >= 24, table);
     }
 }

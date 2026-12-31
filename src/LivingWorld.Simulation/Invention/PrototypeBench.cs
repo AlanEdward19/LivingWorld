@@ -114,14 +114,6 @@ public static class PrototypeBench
         Start(world, ctx, npc, payload, steps);
     }
 
-    /// <summary>O protótipo da técnica de locomoção (<c>TechDiscoverySystem</c>): o material da cidade se busca no largo e a peça se monta
-    /// na bancada de quem é mais hábil.</summary>
-    internal static void OpenTechnique(WorldState world, TickContext ctx, Npc npc, string payload, CellCoord store, long minutes)
-    {
-        var bench = BenchFor(world, npc, floats: false);
-        Start(world, ctx, npc, payload, [new("colher", store.X, store.Y, false, 60), new("montar", bench.X, bench.Y, bench.Indoors, Math.Max(60, minutes))]);
-    }
-
     private static void Add(List<PrototypeStep> steps, PrototypeStep step)
     {
         int same = steps.FindIndex(s => s.X == step.X && s.Y == step.Y && s.Task == step.Task);
@@ -189,10 +181,18 @@ public static class PrototypeBench
         if (Of(world, npc) is not { } work) return false;
         int hour = world.CurrentDate.Hour, end = work.Steps[0].Indoors ? world.InventionRules!.BenchIndoorEndHour : world.StreetRules.BuildDaylightEndHour;
         if (hour < world.Calendar.HoursPerDay / 4 || hour >= end || BlockedBy(world, npc, work) is not null) return false;
-        if (npc.Employer is null) return true;
+        if (!world.HasWork(npc)) return true;
         var stage = world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate));
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         return Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, stage) is not (ActionType.Work or ActionType.Sleep);
+    }
+
+    /// <summary>Só a companhia falta a quem tem a peça por fazer agora (fome, sede e sono não chamam): vai trabalhar nela em vez de ficar à toa.</summary>
+    internal static bool FillsLoneliness(WorldState world, Npc npc, double urgency)
+    {
+        if (npc.ControllerId is not null || Of(world, npc) is null) return false;
+        long now = world.CurrentDate.TotalHours;
+        return 100 - Math.Min(npc.HungerAt(now), Math.Min(npc.ThirstAt(now), npc.SleepAt(now))) < urgency && Now(world, npc);
     }
 
     /// <summary>Onde a etapa de agora se faz, se é hora dela.</summary>
@@ -245,7 +245,7 @@ public static class PrototypeBench
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         bool carry = work.Payload[0] == 'C';
-        if (!carry && work.Payload[0] != 'P') return; // a técnica é da cidade: espalha-se por vínculo
+        if (!carry && work.Payload[0] is not ('P' or 'A')) return;
         int r = rules.SightRadius, looked = 0;
         for (int dy = -r; dy <= r; dy++)
             for (int dx = -r; dx <= r; dx++)
@@ -270,8 +270,8 @@ public static class PrototypeBench
         var ledger = world.Invention!;
         long now = ctx.CurrentTick;
         Remove(ledger, work);
-        int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou (ou é a técnica da cidade)
-        Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 || work.Payload[0] == 'M' ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
+        int made = InventionSystem.Conclude(world, ctx, npc, work.Payload); // 0 = não funcionou
+        Log(ctx, WorldEventKind.PrototypeEnded, work, last, $"{(made > 0 ? "funcionou" : "falhou")}|{made}|{Days(world, now - work.StartTick)}", work.StartEventId);
         if (made == 0 || work.Watchers is not { } watchers) return;
         bool carry = work.Payload[0] == 'C';
         foreach (long id in watchers)

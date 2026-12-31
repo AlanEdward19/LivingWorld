@@ -62,7 +62,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         Assert.True(small.TimeCost < small.Fee, $"o tempo da ida ({small.Minutes:0.#} min = {small.TimeCost:0.##}) custa menos que a taxa ({small.Fee})");
         Assert.Equal(HomeHaulTrip.Way.Car, HomeHaulTrip.Choose(world, marina, home, sofa, now).Way); // 45 kg não vai nas mãos; o porta-malas leva
 
-        var noCar = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => h["fleet"] = new JsonArray()));
+        var noCar = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => { h["fleet"] = new JsonArray(); h.Remove("daily"); }));
         var plain = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => h["choice"] = null));
         var free = Couple(body: false, startHour: 10, seed: 4221, edit: Haul(h => h["delivery"]!["fee"] = 0));
         foreach (var (r, expectRug, expectSofa) in new[] { (noCar, HomeHaulTrip.Way.Hands, HomeHaulTrip.Way.Delivery), (plain, HomeHaulTrip.Way.Delivery, HomeHaulTrip.Way.Delivery), (free, HomeHaulTrip.Way.Delivery, HomeHaulTrip.Way.Delivery) })
@@ -145,7 +145,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         Assert.True(car.Placed);
         Assert.Equal(0, car.Fee);
 
-        var none = Follow("rug", Haul(h => h["fleet"] = new JsonArray()), seed: Rainy);
+        var none = Follow("rug", Haul(h => { h["fleet"] = new JsonArray(); h.Remove("daily"); }), seed: Rainy);
         output.WriteLine($"chuva, sem carro: {none}");
         Assert.Equal("courier", none.Way); // choveu as 30 h de espera
         Assert.Equal(0, none.AwayMs); // ninguém saiu a pé na chuva
@@ -161,7 +161,7 @@ public class NpcFetchesFurniture422Tests(ITestOutputHelper output)
         Assert.True(car.Placed);
         Assert.Equal(0, car.Fee);
 
-        var none = Follow("armchair", Haul(h => h["fleet"] = new JsonArray()));
+        var none = Follow("armchair", Haul(h => { h["fleet"] = new JsonArray(); h.Remove("daily"); }));
         output.WriteLine($"sem carro: {none}");
         Assert.Equal("courier", none.Way);
         Assert.True(none.Fee > 0);

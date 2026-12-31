@@ -263,12 +263,13 @@ public static partial class SocialInteractions
         // Interior): "dentro" é o prédio de cada um (a regra do InSight), para jogador e NPC. Antes, entre dois NPCs valia o campo Interior e o casal na mesma sala não se falava
         // #431: e os dois sem Interior quando um deles está no posto (quem trabalha no balcão da loja está no prédio pela célula, sem cômodo): o ofício na loja ao lado do largo não é companhia
         // de quem espera na rua
-        if ((o.Interior is null) != (npc.Interior is null) || o.Interior is null && (o.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Work))
+        // #468: no passo fino, sempre: quem está em casa, no térreo, a até 3 células do largo não é companhia através da parede (as casas do bairro antigo ficavam longe dele)
+        if ((o.Interior is null) != (npc.Interior is null) || o.Interior is null && (world.FineTime || o.CurrentAction == ActionType.Work || npc.CurrentAction == ActionType.Work))
         {
             if (!insideKnown) (inside, insideKnown) = (PlayerGround.InsideBuilding(world, npc), true);
             if (PlayerGround.InsideBuilding(world, o) != inside) return false;
         }
-        return true;
+        return HandReach.Level(world, npc, o); // #1368
     }
 
     /// <summary>#259: quem ninguém conduz procura companhia: com a necessidade do catálogo (<see cref="SocialRules.InitiateNeed"/>) abaixo do limite, à toa, escolhe entre as
@@ -281,7 +282,15 @@ public static partial class SocialInteractions
         long now = world.CurrentDate.TotalMilliseconds;
         SettleDue(world, ctx, npc);
         if (Busy(world, npc, now) || npc.CurrentAction == ActionType.Sleep || !Adult(world, catalog, npc)) return false;
-        return Pick(world, ctx, npc, catalog, now) is { } pick && Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess;
+        if (SocialGifts.TryInitiate(world, ctx, npc, catalog, now)) return true; // #305: um doente e um dom ao alcance vêm antes da conversa
+        if (Pick(world, ctx, npc, catalog, now) is not { } pick || !Start(world, ctx, npc, pick.With, pick.Def.Id).IsSuccess) return false;
+        if (pick.Def.Initiative!.OncePerDay)
+        {
+            world.CareersLedger().MarkHabitDone(npc.Id.Value, pick.Def.InvitedKey, now / DayMs(world), now);
+            world.CareersChanged();
+        }
+
+        return true;
     }
 
     /// <summary>#279 (P1-e): com quem e o quê a pessoa puxaria conversa agora (a de maior utilidade ao alcance), sem começar. O mesmo cálculo de <see cref="TryInitiate"/>: o ranking do passatempo e a iniciativa social não divergem.</summary>
@@ -292,13 +301,17 @@ public static partial class SocialInteractions
         if (!lonely && !MoodMechanic.HasSocialWish(world, npc, now)) return null; // #279 (15c): todos agem pelo que querem (um desejo aberto de abraçar, elogiar, conversar), não só por solidão: o ranking do plano e a iniciativa leem o mesmo
         // #583: a vontade é da pessoa, não do par: só as interações de que ela tem falta (ou desejo) agora entram na conta de cada candidato
         int many = catalog.Interactions.Count, wanted = 0;
+        double? faith = null;
         Span<(int At, double Level, bool Wish)> wants = many <= 64 ? stackalloc (int, double, bool)[many] : new (int, double, bool)[many];
         for (int k = 0; k < many; k++)
         {
             if (catalog.Interactions[k] is not { Initiative: { } init } def) continue;
             double below = init.Below ?? rules.InitiateBelow, level = HomeLife.Value(world, npc, init.Need ?? rules.InitiateNeed, now) ?? below;
             bool wish = MoodMechanic.WishesInteraction(world, npc, def.Id, null, now);
-            if (level < below || wish) wants[wanted++] = (k, level, wish);
+            if (level >= below && !wish) continue;
+            if (init.FaithMin > 0 && (faith ??= FaithMechanic.LevelOf(world, npc, now) ?? 0) < init.FaithMin // #305: só quem crê chama para rezar
+                || init.OncePerDay && world.Careers?.HabitDoneOf(npc.Id.Value, def.InvitedKey)?.Day == now / DayMs(world)) continue;
+            wants[wanted++] = (k, level, wish);
         }
 
         if (wanted == 0) return null;
@@ -322,6 +335,7 @@ public static partial class SocialInteractions
                 var (at, level, wish) = wants[k];
                 var def = catalog.Interactions[at];
                 if (def.Initiative is not { } init || (other.ControllerId is not null && !init.ToPlayer) || affection < init.AffectionMin) continue;
+                if (init.FaithMin > 0 && BodyCare.Waits(world, other)) continue; // #1187: rezar é escolha do personagem próprio; ele começa pelo menu
                 double below = init.Below ?? rules.InitiateBelow;
                 bool wished = wish && MoodMechanic.WishesInteraction(world, npc, def.Id, other.Id.Value, now);
                 if (level >= below && !wished) continue;
@@ -334,6 +348,8 @@ public static partial class SocialInteractions
 
         return best is not null && bestWith is not null ? (best, bestWith) : null;
     }
+
+    private static long DayMs(WorldState world) => world.Calendar.HoursPerDay * (long)WorldMillis.PerHour;
 
     private const string BedtimeKey = "bedtime:", BedtimeWaitKey = "bedtime-wait:";
 

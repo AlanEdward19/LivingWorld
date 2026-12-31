@@ -13,7 +13,9 @@ const SOUNDS := {
 	"wind": [12.0, true, -22.0], "rain": [10.0, true, -22.0], "rain_roof": [10.0, true, -23.0], "stream": [10.0, true, -24.0],
 	"crickets": [8.0, true, -27.0], "murmur": [12.0, true, -25.0],
 	"bird_1": [1.6, false, -24.0], "bird_2": [2.2, false, -24.0], "bird_3": [2.6, false, -24.0], "owl": [4.6, false, -24.0],
-	"thunder_near": [6.5, false, -17.0], "thunder_far": [7.5, false, -21.0],
+	"thunder_near": [6.5, false, -17.0], "thunder_far": [7.5, false, -21.0], "rift": [12.0, true, -18.0],
+	"skyfall_near": [8.0, false, -16.0], "skyfall_far": [9.0, false, -20.0],
+	"fire_roar": [9.0, true, -19.0], "fire_crackle": [11.0, true, -24.0],
 }
 
 var _rng := RandomNumberGenerator.new()
@@ -91,7 +93,12 @@ static func _render(name: String, rng: RandomNumberGenerator) -> PackedFloat32Ar
 		"rain_roof": _rain_roof(x, rng)
 		"stream": _stream(x, rng)
 		"crickets": _crickets(x, rng)
+		"rift": _rift(x, rng)
 		"murmur": _murmur(x, rng)
+		"skyfall_near": _skyfall(x, rng, true)
+		"skyfall_far": _skyfall(x, rng, false)
+		"fire_roar": _fire_roar(x, rng)
+		"fire_crackle": _fire_crackle(x, rng)
 		"bird_1": # chapim: duas notas que se repetem
 			for i in 4:
 				_whistle(x, 0.05 + i * 0.34, 0.11, [5200.0, 5000.0], 0.8)
@@ -205,6 +212,24 @@ static func _stream(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 		_drop(x, rng.randi_range(0, x.size() - 1), freq, rng.randf_range(0.008, 0.03) * 700.0 / freq + 0.004, pow(rng.randf(), 2.2) * 0.17, rng.randf_range(0.0, 0.0007))
 
 
+## #912: o céu rachado: um ronco grave (notas que batem entre si, com harmônicos que uma caixa pequena alcança) sobre pedra rangendo.
+## As frequências são múltiplos de 1/12 Hz: o laço de 12 s fecha sem emenda.
+static func _rift(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var low := 0.0
+	var slow := 0.0
+	for i in x.size():
+		var t := float(i) / RATE
+		var swell := 0.7 + 0.3 * sin(TAU * t / 6.0)
+		var v := 0.0
+		for note: Array in [[36.5, 0.5], [37.0, 0.45], [55.25, 0.3], [73.5, 0.26], [110.25, 0.14], [147.5, 0.07]]:
+			v += sin(TAU * float(note[0]) * t) * float(note[1])
+		low += (rng.randf() * 2.0 - 1.0 - low) * 0.03
+		slow += (low - slow) * 0.08
+		x[i] = v * swell * 0.4 + slow * 2.2 * (0.6 + 0.4 * sin(TAU * t / 4.0 + 1.0))
+	for _d in 26: # estalos de vidro ao longe
+		_drop(x, rng.randi_range(0, x.size() - 1), rng.randf_range(900.0, 2600.0), rng.randf_range(0.02, 0.09), pow(rng.randf(), 2.0) * 0.1)
+
+
 ## Grilos: três bichos, cada um com a sua altura e o seu passo; cada canto são três ou quatro pulsos.
 static func _crickets(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
 	for voice: Array in [[4350.0, 0.46, 4, 1.0], [4720.0, 0.61, 3, 0.45], [4080.0, 0.83, 4, 0.3]]:
@@ -293,6 +318,41 @@ static func _hoot(x: PackedFloat32Array, at: float, seconds: float, freq: float,
 
 
 ## Trovão: estrondos sobrepostos de ruído cada vez mais grave; o de perto começa num estalo.
+## #904: o que cai do céu: o estalo duplo da onda de choque (a frente e a cauda), a pancada no chão e o ronco que rola e volta dos morros. De
+## perto, ainda a terra que chove de volta; de longe só passa o grave, sem estalo.
+static func _skyfall(x: PackedFloat32Array, rng: RandomNumberGenerator, near: bool) -> void:
+	var a := 0.0
+	var b := 0.0
+	var c := 0.0
+	var deep := 0.0
+	var hiss := 0.0
+	var echoes: Array = []
+	var at := 0.55
+	for i in 6:
+		echoes.append([at, 0.62 * pow(0.72, i) * rng.randf_range(0.7, 1.2), rng.randf_range(0.5, 1.1)])
+		at += rng.randf_range(0.35, 0.9)
+	for i in x.size():
+		var t := float(i) / RATE
+		var level := minf(t / (0.004 if near else 0.10), 1.0) * exp(-t / (0.55 if near else 1.1))
+		level += (0.9 * minf((t - 0.13) / 0.004, 1.0) * exp(-(t - 0.13) / 0.5)) if near and t > 0.13 else 0.0
+		for echo: Array in echoes:
+			var since := t - float(echo[0])
+			if since > 0.0:
+				level += float(echo[1]) * minf(since / 0.18, 1.0) * exp(-since / float(echo[2]))
+		var n := rng.randf() * 2.0 - 1.0
+		var k := 1.0 - exp(-TAU * ((170.0 + 2600.0 * exp(-t * 7.0)) if near else (120.0 + 60.0 * exp(-t))) / RATE)
+		a += (n - a) * k
+		b += (a - b) * k
+		c += (b - c) * k
+		deep += (b * 0.5 + c - deep) * (1.0 - exp(-TAU * 42.0 / RATE))
+		var thump := sin(TAU * (62.0 * t + 38.0 * (1.0 - exp(-t * 9.0)) / 9.0)) * exp(-t * 5.0) * minf(t / 0.004, 1.0)
+		x[i] = (b * 0.5 + c - deep) * level + thump * (0.10 if near else 0.03)
+		if near and t > 0.5:
+			hiss += (n - hiss) * 0.35
+			var grain := 1.0 if rng.randf() < 0.004 * exp(-(t - 0.5) * 0.9) else 0.0
+			x[i] += (n - hiss) * 0.010 * exp(-(t - 0.5) * 1.1) + grain * (rng.randf() - 0.5) * 0.10
+
+
 static func _thunder(x: PackedFloat32Array, rng: RandomNumberGenerator, near: bool) -> void:
 	var claps: Array = []
 	var at := 0.05
@@ -320,3 +380,61 @@ static func _thunder(x: PackedFloat32Array, rng: RandomNumberGenerator, near: bo
 		deep += (b * 0.4 + c - deep) * cut
 		deeper += (b * 0.4 + c - deep - deeper) * cut
 		x[i] = (b * 0.4 + c - deep - deeper) * level + ((n - a) * 0.05 * exp(-t * 9.0) * minf(t / 0.05, 1.0) if near else 0.0)
+
+
+## #869: o ronco do fogo: ruído grave que bate depressa e sem compasso (a chama puxando ar), com um sopro por cima.
+static func _fire_roar(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var a := 0.0
+	var b := 0.0
+	var deep := 0.0
+	var beat := 0.0
+	var goal := 0.5
+	var slow := 0.5
+	var next := 0
+	var cut := 1.0 - exp(-TAU * 45.0 / RATE)
+	for i in x.size():
+		if i >= next: # a língua de fogo muda de tamanho de 40 a 180 ms
+			next = i + int(rng.randf_range(0.04, 0.18) * RATE)
+			goal = pow(rng.randf(), 1.5)
+		beat += (goal - beat) * 0.0016
+		slow += (goal - slow) * 0.00006
+		var k := 1.0 - exp(-TAU * (150.0 + 420.0 * beat) / RATE)
+		var n := rng.randf() * 2.0 - 1.0
+		a += (n - a) * k
+		b += (a - b) * k
+		deep += (b - deep) * cut # abaixo de ~45 Hz só gastaria o volume
+		x[i] = (b - deep) * (0.45 + 0.9 * beat + 0.5 * slow) + (n - a) * 0.012 * beat
+
+
+## #869: a madeira estalando: estalidos secos em rajadas, alguns estouros com corpo, um chiado de seiva. Quase nada de grave: é a parte do
+## fogo que uma parede segura.
+static func _fire_crackle(x: PackedFloat32Array, rng: RandomNumberGenerator) -> void:
+	var a := 0.0
+	var hiss := 0.4
+	for i in x.size():
+		var n := rng.randf() * 2.0 - 1.0
+		a += (n - a) * 0.5
+		hiss += (rng.randf() - hiss) * 0.0002
+		x[i] = (n - a) * 0.012 * hiss
+	var at := 0.0
+	var seconds := x.size() / float(RATE)
+	while at < seconds:
+		for snap in rng.randi_range(1, 9): # uma rajada
+			_snap(x, rng, int((at + rng.randf() * 0.35) * RATE), rng.randf_range(0.0006, 0.003), pow(rng.randf(), 2.0) * 0.5 + 0.05)
+		if rng.randf() < 0.16:
+			var pop := int(at * RATE)
+			_snap(x, rng, pop, rng.randf_range(0.006, 0.014), rng.randf_range(0.5, 0.9))
+			_drop(x, pop, rng.randf_range(320.0, 900.0), rng.randf_range(0.004, 0.011), 0.35)
+		at += rng.randf_range(0.05, 0.5)
+
+
+## Um estalo: ruído de ataque seco que morre em `decay` segundos.
+static func _snap(x: PackedFloat32Array, rng: RandomNumberGenerator, at: int, decay: float, amount: float) -> void:
+	var fade := exp(-1.0 / (decay * RATE))
+	var level := amount
+	var last := 0.0
+	for i in range(at, mini(at + int(decay * RATE * 6.0), x.size())):
+		var n := rng.randf() * 2.0 - 1.0
+		x[i] += (n - last * 0.6) * level
+		last = n
+		level *= fade

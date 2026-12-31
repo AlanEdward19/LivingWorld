@@ -172,6 +172,16 @@ func squeeze(r: float, k: float) -> float:
 	return a_ref * pow(r / a_ref, lerpf(1.0, SQUEEZE, k)) if r > 0.0 else 0.0
 
 
+## #1376: a altura `h` da vista em metros de verdade, sem a compressão das órbitas. Ela muda de tamanho com o corpo em foco; esta não: trocar de
+## um planeta a outro na escala do sistema não muda o que se vê nem o número na tela.
+func real_height(h: float, u: float) -> float:
+	var k := squeeze_at(u) if at_home() else 0.0
+	if k <= 0.0 or u >= Scale.STARS:
+		return h
+	k *= 1.0 - smoothstep(Scale.SYSTEM + 0.05, Scale.STARS - 0.05, u) # daí para cima mandam as distâncias entre estrelas
+	return a_ref * pow(h / a_ref, 1.0 / lerpf(1.0, SQUEEZE, k))
+
+
 static func squeeze_at(u: float) -> float:
 	return smoothstep(1.2, Scale.SYSTEM, u)
 
@@ -203,10 +213,25 @@ func compute(t_ms: float, hour: float, u: float) -> void:
 		bases[id] = axis * Basis(Vector3.UP, spin)
 
 
+## #1181: onde se desenha o que está a `gone` metros do mundo, no rumo `way`: comprimido como as órbitas na escala do sistema, na distância
+## de verdade entre as estrelas.
+func off_home(way: Vector3, gone: float, t_ms: float, u: float) -> PackedFloat64Array:
+	var home: Dictionary = data.systems[data.universe.system].bodies[data.universe.body]
+	var real := M.add(M.orbit_position(home, t_ms), M.from3(way, gone))
+	var far := M.length(real)
+	if system_id != data.universe.system:
+		return M.add(real, home_offset, -1.0)
+	return M.mul(real, squeeze(far, squeeze_at(u) * (1.0 - smoothstep(2.05, 2.45, u))) / maxf(far, 1.0))
+
+
 ## Giro do planeta da casa: ao meio-dia do mapa o sol passa no meridiano do mapa.
 func _home_spin(axis: Basis, at: PackedFloat64Array, hour: float) -> float:
+	return spin_at(axis, at, site(), hour)
+
+
+static func spin_at(axis: Basis, at: PackedFloat64Array, place: Vector2, hour: float) -> float:
 	var sun := axis.inverse() * -M.to3(M.mul(at, 1.0 / maxf(M.length(at), 1.0)))
-	return atan2(-sun.z, sun.x) - (site().y - (hour - 12.0) / 24.0 * TAU)
+	return atan2(-sun.z, sun.x) - (place.y - (hour - 12.0) / 24.0 * TAU)
 
 
 ## Centro da galáxia em foco, a partir da estrela em foco (m, na eclíptica).

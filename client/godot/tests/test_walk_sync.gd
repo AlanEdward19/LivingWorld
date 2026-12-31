@@ -161,7 +161,7 @@ class FakeApi:
 	var sent: Array = []
 	var next_token := 0
 
-	func player_walk(_player_id, dx, dy, run, wseq) -> Dictionary:
+	func player_walk(_player_id, dx, dy, run, wseq, _pace = 100) -> Dictionary:
 		next_token += 1
 		var token := next_token
 		sent.append({"token": token, "dx": dx, "dy": dy, "run": run, "seq": wseq})

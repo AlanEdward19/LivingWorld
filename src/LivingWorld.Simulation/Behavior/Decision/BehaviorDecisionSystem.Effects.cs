@@ -103,27 +103,38 @@ public sealed partial class BehaviorDecisionSystem
     }
 
     /// <summary>#606: a noite que a luz encurta também descansa. Quem deixa a cama antes do fim da ação (a hora de acordar, a fome) recupera do que falta para o teto do lugar
-    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela.
+    /// de descanso a parte das horas dormidas; antes não recuperava nada, porque o sono só subia com a ação inteira. O hóspede paga a diária se dormiu metade dela, e a cama fica paga até a hora em que a noite dele acabaria.
     /// No mundo em que o sono já sobe enquanto se dorme (<c>SleepRecoverPerHour</c>) não há o que acertar.</summary>
-    private static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
+    internal static void RestForHoursSlept(WorldState world, Npc npc, ActionCatalog catalog, long tick, long nowMs)
     {
         if (npc.SleepRecoverPerHour > 0) return;
-        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
-        var rest = RestPlaceResolver.Resolve(world, npc);
-        if (!(share > 0) || rest.Location != npc.CurrentLocation) return;
+        double hours = LivingWorld.Simulation.Objects.ObjectUse.DurationHours(world, npc, ActionType.Sleep, catalog);
+        double share = (nowMs - npc.ActionStartedAtMs) / (double)WorldMillis.PerHour / hours;
+        if (!(share > 0) || RestWhereHeSleeps(world, npc) is not { } rest) return;
         double best = rest.RecoveryEfficiency;
-        if (rest.Kind == RestPlaceKind.Lodging
-            && !(share >= 0.5 && GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
-            best = world.RestPlaceCatalog.GroundEfficiency;
+        if (rest.Kind == RestPlaceKind.Lodging)
+        {
+            if (GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is not { } room
+                || !(room.Paid || share >= 0.5 && GuestLodging.TryCharge(world, npc, room))) best = world.RestPlaceCatalog.GroundEfficiency;
+            else if (!room.Paid) npc.SetPaidNight(new PaidNight(room.Building.Id.Value, npc.ActionStartedAtMs + (long)(hours * WorldMillis.PerHour)));
+        }
         int before = npc.SleepAt(tick);
         double missing = 100 * best - before;
         if (missing > 0) npc.SetSleep(before + (int)(missing * Math.Min(1, share)), tick);
     }
 
-    private static void ApplySleep(WorldState world, Npc npc, long tick)
+    /// <summary>O lugar de descanso, se é ali que ele dorme. Quem passou da noite que pagou e não tem com que pagar outra descansa como no
+    /// chão: a cama já não é dele, mas o sono não se perde. Nulo: dorme fora do lugar dele, e não descansa.</summary>
+    private static RestPlaceRef? RestWhereHeSleeps(WorldState world, Npc npc)
     {
         var rest = RestPlaceResolver.Resolve(world, npc);
-        if (rest.Location != npc.CurrentLocation) return;
+        if (AtRestPlace(world, npc, rest)) return rest;
+        return GuestLodging.SleptInto(npc) ? new RestPlaceRef(RestPlaceKind.Ground, 0, npc.CurrentLocation, world.RestPlaceCatalog.GroundEfficiency) : null;
+    }
+
+    internal static void ApplySleep(WorldState world, Npc npc, long tick)
+    {
+        if (RestWhereHeSleeps(world, npc) is not { } rest) return;
         if (npc.SleepRecoverPerHour > 0) // #270: o sono já subiu aos poucos enquanto dormia; ao fim da ação só o teto do lugar de descanso vale (nada de salto)
         {
             if (npc.SleepAt(tick) > 100 * rest.RecoveryEfficiency) npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);
@@ -132,12 +143,13 @@ public sealed partial class BehaviorDecisionSystem
 
         // Diária de hospedagem (lodging-and-rent): paga ao fim da noite; sem pagar, dorme no chão onde está.
         if (rest.Kind == RestPlaceKind.Lodging
-            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(npc, room)))
+            && !(GuestLodging.FindRoom(world, npc, world.FindHousehold(npc.Household!.Value)!.Location) is { } room && GuestLodging.TryCharge(world, npc, room)))
         {
             npc.SetSleep((int)(100 * world.RestPlaceCatalog.GroundEfficiency), tick);
             return;
         }
 
+        npc.SetPaidNight(null); // dormiu até o fim: a noite paga acabou
         npc.SetSleep((int)(100 * rest.RecoveryEfficiency), tick);
     }
 
@@ -261,6 +273,7 @@ public sealed partial class BehaviorDecisionSystem
             if (!packed && !rationed) world.InventionTally.CriticalAwayFromPack++;
             return packed || rationed;
         }
+        if (household is not null && !justBought && !LivingWorld.Simulation.Population.Family.ChildCare.SomeoneServes(world, household, npc, tick)) return false; // #201: a pequena não se serve sozinha
         bool fed = false;
         var meal = household is null ? new ResourceType(econ.FoodResourceId) : FoodResolver.ResolveMeal(world, household);
         // AD-157b: com a despensa em casa (e a hora da refeição), quem foi só beber não come a ração inteira sem fome; antes a sede,
@@ -316,7 +329,7 @@ public sealed partial class BehaviorDecisionSystem
     /// AD-151: a comida é parte do pagamento (salário "com comida"): vai à caderneta do local ao preço da venda e sai do próximo
     /// salário (<see cref="Economy.Labor.WagePaymentSystem"/>); sem salário no ofício ou com a caderneta no teto, não há refeição. A
     /// água do poço da propriedade segue livre, como o poço da aldeia (<c>DrawFromWell</c>).</summary>
-    private static bool TryRation(WorldState world, Npc npc, ResourceType resource)
+    internal static bool TryRation(WorldState world, Npc npc, ResourceType resource)
     {
         if (npc.Employer is not { } employerId || world.FindWorkplace(employerId) is not { } workplace) return false;
         if (workplace.Location != npc.CurrentLocation) return false;
@@ -341,6 +354,7 @@ public sealed partial class BehaviorDecisionSystem
         var market = NearestEssentialsMarket(world, npc, marketIndex);
         if (market is null) return false; // vendedor indisponível
         if (market.Location != npc.CurrentLocation) return false; // comprar é estar no mercado, não pedir de longe
+        LivingWorld.Simulation.Cognition.BiasMechanic.SawPrice(world, npc, market, marketIndex); // #163: quem está na banca vê o preço
         if (npc.Household is not { } householdId || world.FindHousehold(householdId) is not { } household)
             return false;
 
@@ -386,10 +400,13 @@ public sealed partial class BehaviorDecisionSystem
                 Mobility.HouseholdTicks(world, household, household.Location, market.Location),
                 world.CurrentDate.Calendar.HoursPerDay);
             // AD-138: quem passou fome compra para mais dias
-            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours));
+            purchaseDays = (int)Math.Ceiling(purchaseDays * LivingWorld.Simulation.Cognition.PsycheMechanic.HoardFactor(world, npc, world.CurrentDate.TotalHours)
+                * LivingWorld.Simulation.Cognition.BiasMechanic.PatienceOf(world, npc)); // #163: e quem desconta o futuro, para menos
             // AD-145: compra o que falta para a meta, não a meta inteira por cima do que já há. Antes cada ida ao mercado por
             // comida trazia a água da meta de novo, e a casa ao lado do rio (que já bebe de graça) juntava milhares de água.
-            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays);
+            long quantity = Math.Max(MinimumPurchaseQuantity, household.Members.Count * purchaseDays)
+                + (isFood ? LivingWorld.Simulation.Cities.Houses.OpenHouses.Larder(world, household, purchaseDays) : 0); // #186: e o que ela serve a quem vem de fora
+            if (isFood) quantity = (long)Math.Ceiling(quantity * LivingWorld.Simulation.Economy.Market.CraftPricing.DemandShare(world, market, unitPrice)); // #170: caro, compra menos
             var provisioning = world.NeedsRules.Provisioning;
             if (provisioning.TopUp || world.FamilyRules.Pressure?.TopUpPurchases == true) quantity -= (isFood ? econ.FreshIn(household.Stock) : 0) + LivingWorld.Simulation.Objects.FoodSpoilage.UsableStock(world, household, resourceId, world.CurrentDate.TotalMilliseconds); // #322: o estragado não conta como o que já há
             if (quantity <= 0) { if (isFood) tally.FoodTargetMet++; continue; }
@@ -567,6 +584,8 @@ public sealed partial class BehaviorDecisionSystem
         Npc? best = null;
         double bestAppeal = double.NegativeInfinity;
         var leaning = LivingWorld.Simulation.Cognition.SocialLeaning.Of(world, npc, tick);
+        double ownAppeal = LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OwnAppeal(world, npc); // #147: quem sente falta dos seus os procura
+        double bestAffection = 0;
         // #144: o extrovertido se interessa por quem não conhece e puxa conversa; o introvertido fica com os seus
         double outgoing = (npc.Personality.Extroversion - 50) / 50.0;
         Npc? newFace = null;
@@ -575,10 +594,11 @@ public sealed partial class BehaviorDecisionSystem
         {
             double chance = (LivingWorld.Domain.Cities.Spatial.StableHash.Mix(other.Id.Value ^ (long)salt) >> 11) * (1.0 / (1UL << 53));
             double appeal = affection
-                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality)
+                + 50.0 * LivingWorld.Domain.Population.Family.SocialBondRules.Likability(npc.Personality, other.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale)
                 + 20.0 * chance
                 + leaning.AppealToward(world, npc, other, affection, tick)
                 + (stranger ? gossip.StrangerPull * outgoing : 0.0);
+            if (ownAppeal > 0 && (affection > 0 || LivingWorld.Simulation.Population.Family.RelationshipSystem.IsKin(npc, other))) appeal += ownAppeal;
             if (stranger && (appeal > newFaceAppeal || (appeal == newFaceAppeal && newFace is not null && other.Id.Value < newFace.Id.Value)))
             {
                 newFaceAppeal = appeal;
@@ -587,6 +607,7 @@ public sealed partial class BehaviorDecisionSystem
             if (appeal > bestAppeal || (appeal == bestAppeal && best is not null && other.Id.Value < best.Id.Value))
             {
                 bestAppeal = appeal;
+                bestAffection = affection;
                 best = other;
             }
         }
@@ -600,14 +621,20 @@ public sealed partial class BehaviorDecisionSystem
         // Conhecidos que estão por perto entram sempre: quem tem amigo ao lado conversa com o amigo.
         var targets = world.RelationshipTargetsOf(npc.Id);
         var owned = world.RelationshipsFrom(npc.Id);
+        var (index, from) = (world.AliveNpcIndex, npc.CurrentLocation);
         for (int i = 0; i < targets.Count; i++)
-            if (world.AliveNpcIndex.MayBeWithin(targets[i], npc.CurrentLocation, radius)
+            if (index.MayBeWithin(targets[i], from, radius)
                 && world.FindNpc(targets[i]) is { IsAlive: true } friend && friend.City == npc.City
                 && Math.Abs(friend.CurrentLocation.X - npc.CurrentLocation.X) <= radius
                 && Math.Abs(friend.CurrentLocation.Y - npc.CurrentLocation.Y) <= radius)
                 Consider(friend, owned![i].Affection);
 
         if (best is null) return false;
+        if (world.NeedsRules.Catalog is not null) // #147: a conversa alimenta os dois
+        {
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, npc, best, bestAffection);
+            LivingWorld.Simulation.Behavior.Needs.InnerNeeds.OnCompany(world, best, npc, bestAffection);
+        }
         // AD-186: quem recebeu visita em casa (o visitante está fora da casa dele, o anfitrião na dele) conversou também: a falta de
         // gente dele passa e ele não sai atrás de outro
         if (world.NeedsRules.Psyche.SeekCompany && npc.Household is { } vh && world.FindHousehold(vh) is { } visitorHome

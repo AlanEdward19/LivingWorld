@@ -2,6 +2,7 @@ extends Node3D
 ## #689: os corpos do sistema em foco. Cada um é um quadrado (dois triângulos) em que o shader resolve a esfera por pixel: planeta com a
 ## superfície do servidor, rocha, gigante, estrela ou buraco negro. Um desenho por corpo, e só dos que cabem na escala de agora.
 
+const SkyNoise := preload("res://Scenes/render/sky_noise.gd")
 const Quality := preload("res://Scenes/cosmos/cosmos_quality.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Land := preload("res://Scenes/cosmos/cosmos_land.gd")
@@ -286,7 +287,7 @@ func update(model, camera, screen: Vector2, delta: float) -> void:
 			"hole":
 				m.set_shader_parameter("body_to_sky", model.galaxy_basis.transposed() * axes)
 		if ahead > 0.0:
-			on_screen[id] = {"at": _project(spot, view, camera.fov, screen), "px": px, "depth": far, "show": show, "way": spot.normalized()}
+			on_screen[id] = {"at": _project(spot, view, camera.fov, screen), "px": px, "depth": far, "show": show, "way": spot.normalized(), "size": minf(radius / far, 1.0)}
 	_cover(model, camera)
 	_incursion(model, camera, screen, view, pixel, sun_light)
 
@@ -302,6 +303,19 @@ func _cover(model, camera) -> void:
 	for id in on_screen:
 		if id != model.body_id and on_screen[id].depth > far and on_screen[id].way.dot(to / far) > limb:
 			on_screen[id].show = 0.0
+
+
+## Um corpo está na frente do que fica no rumo `way`, a `far` metros? Vale o tamanho desenhado.
+func hides(way: Vector3, far: float) -> bool:
+	for id in on_screen:
+		var s: Dictionary = on_screen[id]
+		if not s.has("size") or s.show < 0.5:
+			continue
+		var along: float = way.dot(s.way)
+		var inside: float = along * along - 1.0 + s.size * s.size
+		if along > 0.0 and inside > 0.0 and far > s.depth * (along - sqrt(inside)):
+			return true
+	return false
 
 
 func _hide(id: String) -> void:
@@ -373,6 +387,7 @@ func _planet(m: ShaderMaterial, model, camera, b: Dictionary, inward: Basis, tow
 		m.set_shader_parameter("map_light", ground.lit) # perto, a luz do mapa; subindo, uma vez só, a do sol e do ar (`close_up`)
 		m.set_shader_parameter("body_m", b.radius)
 		m.set_shader_parameter("site_snow", ground.snow)
+		m.set_shader_parameter("ground_noise", SkyNoise.texture())
 		m.set_shader_parameter("crown", ground.crown)
 		var land: Dictionary = ground.land
 		m.set_shader_parameter("map_ground", Land.edge_color(land) if land.has("average") else ground.color)

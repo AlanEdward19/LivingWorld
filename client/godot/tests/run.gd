@@ -1,5 +1,5 @@
 extends SceneTree
-## Runner headless. Uso: godot --headless --path client/godot --script res://tests/run.gd -- [--filter arquivo::teste]
+## Runner headless. Uso: godot --headless --path client/godot --script res://tests/run.gd -- [--filter arquivo::teste] [--files arquivo,arquivo]
 ## Cada tests/test_*.gd define métodos test_* (podem usar await). Sai com 1 se algo falhar.
 
 
@@ -20,10 +20,13 @@ class ScriptErrorLogger extends Logger:
 func _init() -> void:
 	await process_frame # a árvore só existe de verdade após o primeiro frame
 	var filter := ""
+	var only: PackedStringArray = []
 	var args := OS.get_cmdline_user_args()
 	for i in args.size():
 		if args[i] == "--filter" and i + 1 < args.size():
 			filter = args[i + 1]
+		if args[i] == "--files" and i + 1 < args.size():
+			only = args[i + 1].split(",", false) # #1329: a parte deste runner
 	var file_filter := filter.get_slice("::", 0)
 	var test_filter := filter.get_slice("::", 1) if "::" in filter else ""
 
@@ -41,6 +44,8 @@ func _init() -> void:
 	for file in files:
 		var name := file.trim_suffix(".gd")
 		if file_filter != "" and name != file_filter:
+			continue
+		if not only.is_empty() and name not in only:
 			continue
 		var script: GDScript = load("res://tests/" + file)
 		for method in script.get_script_method_list():
@@ -67,6 +72,7 @@ func _init() -> void:
 			await instance.call(method.name)
 			finished[0] = true
 			await _clear("%s::%s" % [name, method.name])
+			instance.after()
 			for message in script_errors.messages.slice(errors_before):
 				instance.failures.append("SCRIPT ERROR: " + message)
 			if instance.failures.is_empty():

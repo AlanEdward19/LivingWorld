@@ -51,7 +51,7 @@ public class CareBeforeLeaving508Tests
     {
         var run = Couple(body: false, 7, seed, edit);
         var tomas = run.World.Npcs.Single(n => n.Name == "Seu Tomás");
-        var square = new CellCoord(12, 12);
+        var square = run.World.Cities.First().Location; // #468: o largo de cada mapa (era a célula fixa do antigo)
         var perDay = new Dictionary<long, int>();
         var at = new Dictionary<NpcId, CellCoord>();
         var arrived = new Dictionary<NpcId, long>();
@@ -62,17 +62,18 @@ public class CareBeforeLeaving508Tests
             foreach (var npc in world.Npcs)
             {
                 if (!npc.IsAlive) continue;
-                var here = npc.CurrentLocation;
                 bool known = at.TryGetValue(npc.Id, out var before);
+                var here = SquareOutingTurnedBack493Tests.StillAt(square, before, npc.CurrentLocation);
                 at[npc.Id] = here;
                 if (!known || before == here) continue;
-                if (npc == tomas && (here == square || before == square))
+                var home = npc.Household is { } hid ? world.FindHousehold(hid)?.Location : null;
+                // #150: só casa ↔ largo, o vaivém da issue; o passo do largo a um canto vizinho e de volta, na mesma saída, também contava (6 num dia de uma saída só, das 6:20 às 8:20)
+                if (npc == tomas && (here == square && before == home || before == square && here == home))
                 {
                     long day = now / WorldMillis.PerHour / 24;
                     perDay[day] = perDay.GetValueOrDefault(day) + 1;
                 }
 
-                var home = npc.Household is { } hid ? world.FindHousehold(hid)?.Location : null;
                 if (here == square && before == home) arrived[npc.Id] = now;
                 else if (before == square && arrived.Remove(npc.Id, out long since) && here == home && now - since < soonMin * 60_000L) turnedBack++;
             }
@@ -103,6 +104,8 @@ public class CareBeforeLeaving508Tests
                 if (i % 2 != 0) WithoutWorth(r);
                 if (k >= n) SandboxFixtures.WithoutMaking304(SandboxFixtures.WithoutMealsOut349(r)); // #304: o mundo em que foi medido também não inventava
                 SandboxFixtures.WithoutFoodKinds505(r);
+                if (k >= n) SandboxFixtures.WithoutDailyCar(r); // #296: nem carro; hoje, com ele
+                SandboxFixtures.WithoutFaith(r); // #305: a roda de domingo é uma ida a mais ao largo (pior dia 6 na semente 3); em 8 sementes com ela, 1 volta em menos de 15 min contra 2 sem
             });
         });
         string table = $"com o dado {string.Join(" ", with)}; sem {string.Join(" ", without)}";

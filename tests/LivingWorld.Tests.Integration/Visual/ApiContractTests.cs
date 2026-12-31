@@ -25,13 +25,16 @@ public class ApiContractTests
         public static readonly LivingWorld.Api.Visual.Observable.NpcObservable Npc = new(
             "Ana", "Female",
             30, "Adult", 1, "lavrador", 165, 1, new(0.5, 1), new(3, true, true), new(0.6, 0, 0, 0, 0, 0.2), "grief", true,
-            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77));
+            [new LivingWorld.Api.Visual.Observable.CarriedVisual(1, 3, "trigo")], new(9, 77, "hold"));
         public static readonly LivingWorld.Api.Visual.Observable.CityDensityVisual Density = new(12, 30, [new(ActionType.Work, 5)], 14.5, 4);
         public static readonly LivingWorld.Api.Visual.Observable.EventInvolved Involved = new(
             1, 2, 3, 4, [5L], 6, 7, 8, 9, 10, 11, "city", 12, "levou", true)
         { WellId = 13 };
         public static readonly LivingWorld.Api.Visual.Observable.BuildingStateVisual BuildingState = new(
-            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false);
+            7, -1, "casa", "dwelling,workplace", 1, 2, "fazenda", 3, [4L], [5L], [6L], [new(1, 20, "trigo")], 40, false,
+            Heated: true, FirewoodUnits: 12, LampUnits: 3) // #189
+        { BurntPm = 300 };
+        public static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(13, "building", Cell, 4, 3, 450, 100, "cozinha", 6) { BuildingId = 7, Seat = new(0, Cell) };
         public static readonly LivingWorld.Api.Visual.Observable.CropVisual Crop = new(
             3, Cell, 1, "Growing", "growing", 0.4, false, 1.2, 2.5, 0, "trigo", 1, 2, 300);
         public static readonly LivingWorld.Api.Visual.Observable.AnimalVisual Animal = new(5, "wolf", Cell, 80, false, "deer");
@@ -65,6 +68,10 @@ public class ApiContractTests
             LastWorkedTick = 4,
             Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(3, "madeira", 20, 5) { OnSite = 4 }]),
         };
+        // #296: o carro da casa numa ida, com o desenho inteiro do dado
+        public static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(19, Cell, 1, 0, "5b7fa6", new(1, 0, 3_600_000, 375, true) { Route = [Cell, new(5, 4)] })
+        { SizeM = [4.2, 1.8, 1.5], Style = new Dictionary<string, string> { ["glass"] = "34495c" } };
+
         // #194: poço de casa com todo campo preenchido
         public static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(13, "poco", "00000000-0000-0000-0000-000000000001", Cell, "pago", false)
         { BuildingId = 7, HouseholdId = 2, Fill = 0.7, Condition = 0.9, DepthM = 6, Price = 1, BuiltTick = 3 };
@@ -123,11 +130,16 @@ public class ApiContractTests
         private static readonly LivingWorld.Api.Visual.Observable.WorkSiteVisual Work = new(12, "predio-1", "22222222-2222-2222-2222-222222222222", Cell, 0)
         { Materials = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.WorkMaterialVisual>.Of([new(9, null, 1, 0)]) };
 
+        // #296: o carro parado na vaga, sem tamanho nem estilo no dado
+        private static readonly LivingWorld.Api.Visual.Observable.CarVisual Car = new(20, Cell, 0, 1, "9aa5b1");
+
         // #194: chafariz da cidade (sem casa nem quintal)
         private static readonly LivingWorld.Api.Visual.Observable.WellVisual Well = new(14, "chafariz", "22222222-2222-2222-2222-222222222222", Cell, "livre", true);
         // #788: a feira sem nome nem horário no dado, com um produto sem nome
         private static readonly LivingWorld.Api.Visual.Observable.FairVisual Fair = new(18, null, Cell, null, null)
         { Goods = LivingWorld.Api.Visual.Observable.ValueList<LivingWorld.Api.Visual.Observable.FairGoodVisual>.Of([new(9, null, 0, 1)]) };
+        // #210: mata em chamas, sem prédio
+        private static readonly LivingWorld.Api.Visual.Observable.FireVisual Fire = new(14, "woods", Cell, 8, 8, 50, 0, "raio", 0);
 
         public static LivingWorld.Api.Visual.Scope.LivingScopeState State => LivingWorld.Api.Visual.Scope.LivingScopeState.Empty with
         {
@@ -145,6 +157,8 @@ public class ApiContractTests
             Works = [Work],
             Wells = [Well],
             Fairs = [Fair],
+            Cars = [Car],
+            Fires = [Fire],
         };
 
         public static LivingWorld.Api.Visual.Scope.ScopeTickDelta Delta(long tick) =>
@@ -160,6 +174,8 @@ public class ApiContractTests
                 WorkUpserts = [Work],
                 WellUpserts = [Well],
                 FairUpserts = [Fair],
+                CarUpserts = [Car],
+                FireUpserts = [Fire],
             };
     }
 
@@ -196,6 +212,7 @@ public class ApiContractTests
             Leavings = [ObservableSample.Leaving],
             Objects = [ObservableSample.Object],
             Climate = ObservableSample.Climate,
+            Fires = [ObservableSample.Fire],
             // AD-173: um lote completo (quintal, caminho e rua), para a forma conhecer o elemento das listas em todo escopo
             Buildings = [new LivingWorld.Api.Visual.Scope.BuildingVisual(new LivingWorld.Domain.Shared.BuildingId(3), city, -1, cell)
                 { Lot = new([cell], [cell], cell) { Access = "street" },
@@ -203,6 +220,7 @@ public class ApiContractTests
             Works = [ObservableSample.Work], // AD-193
             Wells = [ObservableSample.Well], // #194
             Fairs = [ObservableSample.Fair], // #788
+            Cars = [ObservableSample.Car], // #296
         };
         var living = ContractShapes.Merge(
             ContractShapes.Of(JsonNode.Parse(LivingWorld.Api.Realtime.VisualWire.Serialize(filled))),
@@ -264,6 +282,7 @@ public class ApiContractTests
             Optional(shape!, "speeds", new JsonArray { "number" });
             Optional(shape!, "speed", "number");
             Optional(shape!, "skipHoursPerSecond", "number");
+            Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)
         if (name == "world-info")
@@ -396,6 +415,7 @@ public class ApiContractTests
         var started = ShapeOf(JsonNode.Parse(await start.Content.ReadAsStringAsync()))!;
         long sessionId = JsonNode.Parse(await start.Content.ReadAsStringAsync())!["sessionId"]!.GetValue<long>();
         Optional(started, "sessionId", "number"); // nulo quando o NPC recusa
+        Optional(started, "why", "string"); // #1295: o motivo, só na recusa hostil
         AssertMatchesContract("shape.conversation-start.json", started);
 
         var send = await client.PostAsJsonAsync("/conversations/send", new { sessionId, message = "olá" });
@@ -516,7 +536,11 @@ public class ApiContractTests
             WellUpserts = [ObservableSample.Well],
             WellRemoved = [13L],
             FairUpserts = [ObservableSample.Fair],
+            CarUpserts = [ObservableSample.Car],
             FairRemoved = [17L],
+            CarRemoved = [17L],
+            FireUpserts = [ObservableSample.Fire],
+            FireRemoved = [13L],
         };
         var occupant = new LivingWorld.Api.Visual.Projection.InteriorOccupant(npc, new LivingWorld.Domain.Geography.Spatial.FloorLevel(1), cell, null);
         var world = new LivingWorld.Api.Visual.Scope.VisualDeltaEnvelope<object?>(scope, from, to, delta);
@@ -600,7 +624,7 @@ public class ApiContractTests
         ("actionTarget", () => new JsonObject { ["id"] = "string", ["kind"] = "string" }),
         ("pregnancy", () => new JsonObject { ["babies"] = "number", ["fraction"] = "number" }),
         ("illness", () => new JsonObject { ["bedridden"] = "boolean", ["diseaseId"] = "number", ["symptomatic"] = "boolean" }),
-        ("held", () => new JsonObject { ["designId"] = "number", ["itemId"] = "number" }),
+        ("held", () => new JsonObject { ["designId"] = "number", ["itemId"] = "number", ["pose?"] = "string" }),
         ("dominantEmotion", () => "string"), ("typeName", () => "string"), ("locationTypeName", () => "string"),
         ("workplaceId", () => "number"), ("locationTypeId", () => "number"), ("ownerId", () => "number"), ("treasuryCents", () => "number"),
         ("resourceName", () => "string"), ("farmId", () => "number"), ("resourceId", () => "number"),
@@ -646,6 +670,14 @@ public class ApiContractTests
                     obj["body?"] = new JsonObject { ["label"] = "string", ["pose"] = "string", ["state"] = "string", ["with?"] = "number" };
                     obj["combat?"] = "string";
                     obj["outfit?"] = new JsonObject { ["color"] = "string", ["condition"] = "number", ["dirt"] = "number", ["kind"] = "string", ["name"] = "string" };
+                    var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
+                    obj.Clear();
+                    foreach (var (key, value) in ordered) obj[key] = value;
+                }
+                // #904: `fellMs` do objeto no chão só vem no que caiu do céu (a amostra não tem): opcional tipado
+                if (obj.ContainsKey("deadId") && obj.ContainsKey("units") && !obj.ContainsKey("fellMs?"))
+                {
+                    obj["fellMs?"] = "number";
                     var ordered = obj.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => (p.Key, p.Value)).ToList();
                     obj.Clear();
                     foreach (var (key, value) in ordered) obj[key] = value;

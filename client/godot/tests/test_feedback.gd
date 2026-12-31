@@ -47,6 +47,11 @@ func test_steps_follow_the_stride_phase() -> void:
 	fb.step_tick(0.0, 1.0, 0.0, Vector3.ZERO)
 	fb.step_tick(PI + 0.01, 1.0, 0.0, Vector3.ZERO)
 	eq(fb.played[fb.played.size() - 1], "step_stone", "o som segue o tipo de chão")
+	fb.step_tick(2.0 * PI + 0.01, 1.0, 1.0, Vector3.ZERO)
+	var raised := fb.puff_log
+	check(raised > 0, "correndo, o pé levanta poeira")
+	fb.step_tick(3.0 * PI + 0.01, 1.0, 1.0, Vector3.ZERO, true)
+	eq(fb.puff_log, raised, "#1361: sobre a água, não")
 	fb.queue_free()
 
 
@@ -91,6 +96,17 @@ func test_particle_and_label_pools_do_not_grow() -> void:
 		if child is CPUParticles3D:
 			particles += 1
 	eq(particles, Feedback.PUFFS, "o pool de poeira continua do mesmo tamanho")
+	fb.queue_free()
+
+
+## #1361: a poeira do passo era uma placa lisa: atrás de quem corre viam-se quadrados brancos.
+func test_the_dust_of_a_step_is_a_soft_disc_that_fades() -> void:
+	var fb := _feedback()
+	for puff: CPUParticles3D in fb._puffs:
+		var dot := ((puff.mesh as QuadMesh).material as StandardMaterial3D).albedo_texture as GradientTexture2D
+		check(dot != null and dot.fill == GradientTexture2D.FILL_RADIAL, "um disco, sem quina")
+		eq(dot.gradient.sample(1.0).a, 0.0, "transparente na borda")
+		eq(puff.color_ramp.sample(1.0).a, 0.0, "e some aos poucos")
 	fb.queue_free()
 
 

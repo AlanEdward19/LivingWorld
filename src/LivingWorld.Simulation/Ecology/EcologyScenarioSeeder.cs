@@ -47,7 +47,7 @@ public static class EcologyScenarioSeeder
             for (int i = 0; i < wolves; i++)
             {
                 var cell = cells[(i * 3 + origin.X + origin.Y) % cells.Count];
-                world.AddAnimal(new Animal(
+                AddGrown(world, new Animal(
                     world.NextAnimalIdAndAdvance(),
                     "wolf",
                     cell,
@@ -62,7 +62,7 @@ public static class EcologyScenarioSeeder
             for (int i = 0; i < rabbits; i++)
             {
                 var cell = cells[((i / 2) * 7 + origin.X + 2) % cells.Count]; // aos pares, no pasto semeado: coelho vive em colônia
-                world.AddAnimal(new Animal(
+                AddGrown(world, new Animal(
                     world.NextAnimalIdAndAdvance(),
                     "rabbit",
                     cell,
@@ -86,6 +86,46 @@ public static class EcologyScenarioSeeder
                     cell,
                     GrowthStage: stage));
             }
+        }
+    }
+
+    /// <summary>#167: a fauna de partida tem idades e portes diferentes (sorteio do mundo), do recém-adulto ao de meia vida.</summary>
+    internal static void AddGrown(WorldState world, Animal animal)
+    {
+        if (LivingWorld.Simulation.Wildlife.AnimalBody.BodyOf(world, animal.Species) is { } body)
+        {
+            double age = body.BreedAgeDays + world.Rng.DrawFor("fauna-start-age", animal.Id.Value) * Math.Max(0, body.LifespanDays / 2 - body.BreedAgeDays);
+            animal = animal with { BornTick = world.CurrentDate.TotalHours - (long)age * world.Calendar.HoursPerDay };
+        }
+        world.AddAnimal(animal);
+    }
+
+    /// <summary>#167: a fauna que o cenário JSON declara (<c>Wildlife.Species[].InitialCount</c>), espalhada fora das cidades por sorteio do
+    /// mundo, com pasto crescido em volta se nenhuma planta existe.</summary>
+    public static void SeedDeclared(WorldState world)
+    {
+        if (world.WildlifeRules is not { } wild) return;
+        var cells = new List<CellCoord>(world.Map.Cells.Select(c => c.Coord).OrderBy(c => c.X).ThenBy(c => c.Y));
+        if (cells.Count == 0) return;
+        var life = FaunaLifecycleSystem.IndexRules(world);
+        foreach (var body in wild.Species)
+        {
+            if (body.InitialCount <= 0 || !life.TryGetValue(body.Species, out var rules)) continue;
+            for (int i = 0; i < body.InitialCount; i++)
+            {
+                var id = world.NextAnimalIdAndAdvance();
+                // aos pares na mesma célula: com um só por lugar ninguém acha par
+                var cell = cells[(int)(world.Rng.DrawFor("fauna-start-cell-" + body.Species, i / 2) * cells.Count)];
+                AddGrown(world, new Animal(id, body.Species, cell, true, null, LazyNeed.Initial(100, world.CurrentDate.TotalHours, rules.HungerDecayPerTick)));
+            }
+        }
+        if (world.PlantSpeciesRules.Count == 0 || world.Fauna.Count == 0) return;
+        for (int i = 0; i < wild.InitialPasture; i++) // o pasto nasce em volta de onde os bichos estão
+        {
+            var near = world.Fauna[i % world.Fauna.Count].Position;
+            var cell = new CellCoord(near.X + i / world.Fauna.Count % 5 - 2, near.Y + i / world.Fauna.Count / 5 % 5 - 2);
+            if (!world.Map.TryGetCell(cell, out _)) continue;
+            world.AddPlant(new Plant(world.NextPlantIdAndAdvance(), world.PlantSpeciesRules[0].Species, cell, GrowthStage: Math.Max(0, world.PlantSpeciesRules[0].MaturityStage)));
         }
     }
 }

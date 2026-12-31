@@ -22,25 +22,56 @@ public static class SignificanceCalculator
             [WorldEventKind.PresumedDead] = 0.85, // AD-196: pesa como uma morte
             [WorldEventKind.Returned] = 0.75,
             [WorldEventKind.CultureEmerged] = 0.95, // #115: um povo novo
+            [WorldEventKind.TradeEmerged] = 0.7, // #96: um ofício que não existia
+            [WorldEventKind.TradeForgotten] = 0.5,
+            [WorldEventKind.ThingNamed] = 0.2, // #61
+            [WorldEventKind.LineageSplit] = 0.95,
+            [WorldEventKind.IdeologyFounded] = 0.7,
+            [WorldEventKind.IdeologyAdopted] = 0.15,
+            [WorldEventKind.IdeologyFaded] = 0.5,
             [WorldEventKind.OrganizationFounded] = 0.55, // #116
             [WorldEventKind.OrganizationJoined] = 0.15,
             [WorldEventKind.OrganizationLeft] = 0.15,
             [WorldEventKind.OrganizationLeaderChanged] = 0.45,
             [WorldEventKind.OrganizationDissolved] = 0.5,
             [WorldEventKind.LearnedAlive] = 0.6, // #63
+            [WorldEventKind.HouseWentCold] = 0.2, // #189
+            [WorldEventKind.WinterGarmentMade] = 0.05,
+            [WorldEventKind.AnimalHunted] = 0.05, // #167
+            [WorldEventKind.HuntingAccident] = 0.3,
+            [WorldEventKind.GranarySale] = 0.2,
             [WorldEventKind.TravelerDeparted] = 0.85, // #690: como um sumiço
             [WorldEventKind.TravelerArrived] = 0.75,
             [WorldEventKind.CrossingWentWrong] = 0.6,
+            [WorldEventKind.PassageStage] = 0.1, // #1166: o que marca é a partida, a chegada ou a interrupção
+            [WorldEventKind.PassageBroken] = 0.5,
+            [WorldEventKind.PassageWitnessed] = 0.2,
+            [WorldEventKind.IncursionStage] = 0.95, // #691: ninguém esquece
+            [WorldEventKind.IncursionEnded] = 1.0,
+            [WorldEventKind.RefugeesArrived] = 0.85,
+            [WorldEventKind.FireStarted] = 0.55, // #210
+            [WorldEventKind.FireSpread] = 0.5,
+            [WorldEventKind.FireOut] = 0.4,
+            [WorldEventKind.BuildingBurned] = 0.8,
             [WorldEventKind.SkySign] = 0.6, // #688: a crônica guarda o eclipse e o cometa
             [WorldEventKind.AsteroidImpact] = 1.0,
             [WorldEventKind.HouseDestroyed] = 0.6,
             [WorldEventKind.WindStorm] = 0.6,
             [WorldEventKind.GaleBegan] = 0.5,
+            [WorldEventKind.BodyThrown] = 0.2,
+            [WorldEventKind.BodyTaken] = 0.1, // #1188: o fato é a morte
+            [WorldEventKind.StreakSeen] = 0.2,
+            [WorldEventKind.SonicBoom] = 0.6, // #1361: a cidade inteira ouviu, e ninguém precisa saber de onde veio
+            [WorldEventKind.SnareSet] = 0.8, // #1361: quem viu conta, e pode chegar a quem corre; com uma pessoa só, menos que isto não vira fato
+            [WorldEventKind.RunnerSeen] = 0.8, // #1361: a primeira vez que alguém vê é assunto da cidade; uma pessoa ou duas, abaixo disto não passa do limiar
             [WorldEventKind.GaleInjury] = 0.5,
             [WorldEventKind.GaleWarning] = 0.4,
             [WorldEventKind.GalePassed] = 0.4,
             [WorldEventKind.GridFailure] = 0.8,
             [WorldEventKind.WorldEnded] = 1.0,
+            [WorldEventKind.AspirationFormed] = 0.1, // #148: querer é da vida de todo dia; o desfecho é da biografia
+            [WorldEventKind.AspirationEnded] = 0.7, // uma pessoa só: abaixo disto o fato não passa do limiar do cenário
+            [WorldEventKind.CustomCalled] = 0.1, // #149: o fato que fica é o que convocou
             [WorldEventKind.DeadReturned] = 0.95, // #217: um morto de volta marca a cidade mais que uma morte
             [WorldEventKind.EstateReclaimed] = 0.45,
             [WorldEventKind.GhostNoticed] = 0.5,
@@ -65,7 +96,14 @@ public static class SignificanceCalculator
             [WorldEventKind.PossessionSuspected] = 0.3,
             [WorldEventKind.PossessionConcluded] = 0.7,
             [WorldEventKind.PossessionConfronted] = 0.6,
+            [WorldEventKind.RiteSought] = 0.4, // #208
+            [WorldEventKind.RiteHeld] = 0.6,
             [WorldEventKind.HouseSold] = 0.6, // AD-197d
+            [WorldEventKind.HouseOpened] = 0.4, // #186
+            [WorldEventKind.HouseClosed] = 0.35,
+            [WorldEventKind.BedTaken] = 0.3,
+            [WorldEventKind.BedLeft] = 0.2,
+            [WorldEventKind.BuildingImproved] = 0.3, // #218
             [WorldEventKind.ChildAbandoned] = 0.8,
             [WorldEventKind.Death] = 0.90,
             [WorldEventKind.Starvation] = 0.75,
@@ -119,9 +157,21 @@ public static class SignificanceCalculator
             [WorldEventKind.SupportPaid] = 0.20, // AD-165: sustento mensal de rotina
             [WorldEventKind.Hired] = 0.35,
             [WorldEventKind.Fired] = 0.40,
+            [WorldEventKind.WageChanged] = 0.20, // #170
             [WorldEventKind.Emigrated] = 0.55,
             [WorldEventKind.WageUnpaid] = 0.45,
+            [WorldEventKind.LifeProposalMade] = 0.05, // #955: o que aconteceu depois tem o fato próprio (o casamento, a mudança)
+            [WorldEventKind.LifeProposalAnswered] = 0.05,
+            [WorldEventKind.DayJobTaken] = 0.15, // #172
+            [WorldEventKind.DayJobEnded] = 0.10,
+            [WorldEventKind.MovedForWork] = 0.45,
+            [WorldEventKind.PropertyTransferred] = 0.35, // #171
+            [WorldEventKind.HouseOccupied] = 0.20,
+            [WorldEventKind.LandRentPaid] = 0.10,
+            [WorldEventKind.DebtJudged] = 0.45,
             [WorldEventKind.ProfitDrawn] = 0.10, // retirada mensal de rotina (AD-144)
+            [WorldEventKind.HomeWaresBought] = 0.05, // #168: compra de casa
+            [WorldEventKind.CommonsShared] = 0.15,
             [WorldEventKind.VentureFounded] = 0.60, // alguém abriu o próprio negócio (AD-152)
             [WorldEventKind.LoanGranted] = 0.20, // AD-155: empréstimo (o de comida é rotina)
             [WorldEventKind.LoanRepaid] = 0.15,
@@ -132,6 +182,9 @@ public static class SignificanceCalculator
             [WorldEventKind.ResourceLost] = 0.25,
             [WorldEventKind.CourtshipStarted] = 0.20,
             [WorldEventKind.CourtshipRejected] = 0.15,
+            [WorldEventKind.ChildStranded] = 0.7, // #201
+            [WorldEventKind.ChildFound] = 0.6,
+            [WorldEventKind.EngagementStrained] = 0.65, // #1186: só há com jogador; fica no registro e no diário dele
             [WorldEventKind.FactRecorded] = 1.0,
             [WorldEventKind.ReportConverted] = 0.5,
             [WorldEventKind.CompensatingCorrection] = 1.0,
@@ -159,7 +212,8 @@ public static class SignificanceCalculator
 
     /// <summary>#166: o que acontece ao povo inteiro e não a alguém: pesa por si, sem contar gente.</summary>
     private static bool IsCollective(WorldEventKind kind) => kind is WorldEventKind.DiseaseEmerged or WorldEventKind.DiseaseBecameEndemic
-        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced;
+        or WorldEventKind.DiseaseExtinct or WorldEventKind.DiseaseIntroduced or WorldEventKind.TradeForgotten // #96: a cidade perdeu um ofício
+        or WorldEventKind.LineageSplit or WorldEventKind.IdeologyFaded; // #61
 
     private static double Weigh(WorldEventKind kind, int people, bool anyoneAlive)
     {

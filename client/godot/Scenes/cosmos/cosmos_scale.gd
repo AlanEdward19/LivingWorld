@@ -9,10 +9,11 @@ const SYSTEM := 2.0
 const STARS := 2.5
 const GALAXY := 3.0
 const MULTIVERSE := 4.0
+const EDGE := 0.002 ## a beira de uma escala, do lado de baixo dela
 const INNER_DISK := 0.74 ## raio do disco da galáxia dentro da bolha (raios de bolha)
 
 ## [botão, nível de destino, até que nível vale, título]
-const RUNGS := [["Casa", MAP, 0.35, "Região"], ["Planeta", PLANET, 1.35, "Planeta"], ["Sistema", SYSTEM, 2.25, "Sistema"], ["Estrelas", STARS, 2.7, "Estrelas vizinhas"], ["Galáxia", GALAXY, 3.45, "Galáxia"], ["Multiverso", MULTIVERSE, INF, "Multiverso"]]
+const RUNGS := [["Mapa", MAP, 0.35, "Região"], ["Planeta", PLANET, 1.35, "Planeta"], ["Sistema", SYSTEM, 2.25, "Sistema"], ["Estrelas", STARS, 2.7, "Estrelas vizinhas"], ["Galáxia", GALAXY, 3.45, "Galáxia"], ["Multiverso", MULTIVERSE, INF, "Multiverso"]]
 
 ## Inclinação de cada estação da viagem (rad): [nível, inclinação]. O jogador gira a partir daqui.
 const PITCH := [[0.0, -0.61547], [0.35, -0.62], [1.0, -1.02], [2.0, -0.56], [2.5, -0.40], [3.0, -0.72], [4.0, -0.58]]
@@ -85,6 +86,39 @@ func height(u: float) -> float:
 	var y := (2.0 * t3 - 3.0 * t2 + 1.0) * logs[i] + (t3 - 2.0 * t2 + t) * w * slopes[i] \
 		+ (3.0 * t2 - 2.0 * t3) * logs[i + 1] + (t3 - t2) * w * slopes[i + 1]
 	return pow(10.0, y)
+
+
+## O nível (de 0 para cima) em que a vista tem `h` metros de altura.
+func level_of(h: float) -> float:
+	var low := 0.0
+	var high := MULTIVERSE
+	for _i in 24:
+		var mid := (low + high) * 0.5
+		if height(mid) < h:
+			low = mid
+		else:
+			high = mid
+	return high
+
+
+## #1376: o nível depois de a altura mudar `decades` (log10): o mesmo tanto da tela em qualquer escala.
+func stepped(u: float, decades: float) -> float:
+	if decades == 0.0:
+		return u
+	var h := height(u) * pow(10.0, decades)
+	return level_below(h) if h <= height(MAP) * (1.0 + 1e-6) else level_of(h)
+
+
+## #1376: indo de um nível a outro, onde parar antes de trocar de escala (INF = é a mesma). Uma passagem por vez: a primeira do caminho.
+static func edge(from: float, to: float) -> float:
+	var out := INF
+	for rung in RUNGS:
+		var line: float = rung[2]
+		if from < line and to >= line:
+			return maxf(from, line - EDGE) # já encostado nela, fica onde está
+		if from >= line and to < line:
+			out = line
+	return out
 
 
 ## Quantas vezes 10 a altura muda por nível em `u`.

@@ -5,6 +5,7 @@ using LivingWorld.Api.Periods;
 using LivingWorld.Domain.Behavior;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
+using LivingWorld.Domain.Multiverse.Incursions;
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Population.Skills;
 using LivingWorld.Domain.Shared;
@@ -13,6 +14,7 @@ using LivingWorld.Simulation.Extraordinary.Engine;
 using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Extraordinary.Realtime;
 using LivingWorld.Simulation.Extraordinary.Systems;
+using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Population.Lifecycle;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
@@ -35,8 +37,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
     private static IReadOnlyList<(string Id, string Token, bool Cost)> Tokens { get; } =
         [.. Catalog.Select((p, i) => ($"p{i}", ExtraordinaryPrimitiveCatalogTests.CaseFor(p.Prefix).Valid, p.Kind == "cost"))];
 
-    /// <summary>Golpe e movimento só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
-    private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal);
+    /// <summary>Golpe, movimento e o alívio de uma doença (#305) só saem por vontade: a carga não os aceita num poder que age sozinho.</summary>
+    private static bool ActsAlone(string token) => !token.StartsWith("combat.", StringComparison.Ordinal) && !token.StartsWith("movement.", StringComparison.Ordinal) && !token.StartsWith("illness.", StringComparison.Ordinal);
 
     /// <summary>#217: o que a carga exige no mesmo poder (o que volta e em que prazo; o que passa a outra vida; o fantasma que assombra e parte).</summary>
     private static readonly Dictionary<string, string[]> Partners = new()
@@ -122,8 +124,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         string.Join(",", after.Where(f => before.GetValueOrDefault(f.Key) != f.Value).Select(f => f.Key).Order(StringComparer.Ordinal));
 
     /// <summary>O que cada primitiva muda no corpo de quem usa e de quem recebe (campos gravados da pessoa). Fora da lista: nada, o efeito é no mundo
-    /// ou no estado do portador, e a prova dele é o teste da mecânica. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido,
-    /// e quem leva a pessoa é o hospedeiro.</summary>
+    /// ou no estado do portador, e a prova dele é o teste da mecânica. <c>InnerNeeds</c> (#147): quem sente algo relê as necessidades no despertar seguinte, e o tempo
+    /// de morto não as gasta. As de travessia (<c>multiverse.</c>) também não mudam ninguém: só deixam o pedido (de atravessar, de juntar dois universos ou de tirar
+    /// força da fenda), e quem o cumpre é o hospedeiro.</summary>
     private static readonly Dictionary<string, (string Carrier, string Target)> Declared = new()
     {
         ["bond.oath:"] = ("", "Health"),
@@ -137,11 +140,11 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["carrier.sleep"] = ("SleepNeed", ""),
         ["carrier.social"] = ("SocialNeed", ""),
         ["carrier.thirst"] = ("ThirstNeed", ""),
-        ["combat.beam"] = ("", "Combat,Health,Psyche"),
-        ["combat.burst"] = ("", "Combat,Health,Psyche"),
+        ["combat.beam"] = ("", "Combat,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
+        ["combat.burst"] = ("", "Combat,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
         ["combat.grab"] = ("", "Combat"),
-        ["combat.projectile"] = ("", "Combat,Health,Psyche"),
-        ["combat.strike:"] = ("", "Combat,Health,Psyche"),
+        ["combat.projectile"] = ("", "Combat,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
+        ["combat.strike:"] = ("", "Combat,Health,InnerNeeds,Personality,Psyche,TraitDrift"),
         ["control.body-swap"] = ("Personality", "Personality"),
         ["control.possess"] = ("", "Will"),
         ["mind.alter-trait:"] = ("", "Personality"),
@@ -155,8 +158,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["skill.copy:"] = ("Skills", ""),
         ["soul.hold-age"] = ("", "BirthDate"),
         ["soul.release"] = ("", "IsGhost"),
-        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
-        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore"] = ("", "DeathDate,Health,HungerNeed,InnerNeeds,SleepNeed,SocialNeed,ThirstNeed"),
+        ["soul.restore-within"] = ("", "DeathDate,Health,HungerNeed,InnerNeeds,SleepNeed,SocialNeed,ThirstNeed"),
         ["transfer.health"] = ("Health", "Health"),
         ["transfer.hunger"] = ("HungerNeed", "HungerNeed"),
         ["transfer.lifespan-years"] = ("LifespanOffsetHours", "LifespanOffsetHours"),
@@ -196,6 +199,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["luck.capacity-bonus:"] = ("ExtraordinaryInvocationEngine e o combate: a chance de acertar", typeof(LuckMechanicTests)),
         ["movement.flight"] = ("ExtraordinaryLocomotion: a viagem sem estrada", typeof(ExtraordinaryLocomotionTests)),
         ["movement.speed-multiplier"] = ("ExtraordinaryLocomotion: a velocidade da viagem", typeof(ExtraordinaryLocomotionTests)),
+        ["movement.trail"] = ("ObservableProjector: a aparência da corrida, só para a tela", typeof(LivingWorld.Tests.Unit.Packs.PresentationLoaderTests)),
+        ["time.scale"] = ("SimulationHost: o ritmo do relógio de quem joga sozinho", typeof(LivingWorld.Tests.Unit.Players.HighSpeedTests)),
         ["movement.sprint"] = ("PowerMobility e PlayerWalk: a corrida", typeof(PowerMobilityTests)),
         ["npc.reincarnate"] = ("NpcDeath e NatalitySystem: volta num recém-nascido", typeof(NpcInstantiationMechanicTests)),
         ["npc.split-on-death"] = ("NpcDeath: quem morre vira cópias", typeof(NpcInstantiationMechanicTests)),
@@ -250,8 +255,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             var ctx = new TickContext(world, world.Rng, world.Scheduler);
             var field = OpenField(world, wall: Catalog[i].Prefix == ClimbMechanic.Key); // escalar pede uma parede ao lado
             carrier.ExitBuilding();
-            TeleportMechanic.Move(carrier, field, tick);
-            TeleportMechanic.Move(target, new CellCoord(field.X + 1, field.Y), tick);
+            TeleportMechanic.Move(world, ctx, carrier, field);
+            TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {
@@ -271,6 +276,9 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 foreach (var stat in NpcStatAccessors.All) stat.AddClamped(target, 10 - (int)stat.Read(target, tick), tick); // o corpo refeito não traz o que o matou
                 NpcDeath.Apply(world, ctx, target, WorldEventKind.Accident);
             }
+            var rift = Rift(world);
+            if (token.StartsWith(MultiverseMechanic.MendPrefix, StringComparison.Ordinal)) world.TouchMultiverse().Reflect(rift); // fechar a fenda pede uma fenda aberta
+            int deeds = Deeds(world).Count;
             var (people, money, stock) = (People(world, tick), Money(world), Stock(world));
 
             string? error = null;
@@ -287,6 +295,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
                 (used, error, done) = (result.IsSuccess, result.Error, result.Value);
                 if (used) break;
             }
+            if (Catalog[i].Prefix == "illness.ease:") // #305: a doença vive no corpo do sandbox (o bloco Needs) e nesta vila ninguém adoece: o dom recusa e diz por quê; o alívio de fato é de Faith305Tests
+            {
+                if (used || error?.Contains("não tem doença", StringComparison.Ordinal) != true) wrong.Add($"{token} em quem está são: {(used ? "foi usado" : error)}");
+                continue;
+            }
+
             if (!used) { wrong.Add($"{token}: {error}"); continue; }
 
             if (done!.CostsPaid != 1) wrong.Add($"{token}: {done.CostsPaid} custos cobrados, era 1");
@@ -295,9 +309,8 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem não muda o corpo de ninguém muda o mundo ou o portador, ou responde (ler a mente, prever): o registro leva a resposta
             if (!passive && !cost && !Declared.ContainsKey(Catalog[i].Prefix) && worldBefore == Rest(world) && told.Events.Count(e => e.Kind == WorldEventKind.ExtraordinaryEffectApplied) < 2)
                 wrong.Add($"{token} disse que funcionou e não mudou nada");
-            if (Catalog[i].Prefix.StartsWith("multiverse.", StringComparison.Ordinal) // o pedido é de quem usou, por este poder, e só o salto diz a que instante volta
-                && !(world.Multiverse!.Requests is [var crossing] && (crossing.Npc, crossing.Source, crossing.ToMs is null) == (carrier.Id, id, token == MultiverseMechanic.CrossToken)))
-                wrong.Add($"{token} não deixou um pedido de travessia de quem o usou");
+            if (Catalog[i].Prefix.StartsWith("multiverse.", StringComparison.Ordinal)) wrong.AddRange(AskedWrong(world, token, id, carrier.Id, rift, Deeds(world).Skip(deeds).ToList()));
+            if (IncursionActs.Ongoing(world) is not null) world.TouchMultiverse().Reflect(rift with { EndMs = world.CurrentDate.TotalMilliseconds }); // as primitivas seguintes vivem sem ela
             // a energia acerta a hora dela em todo uso, então o que vale é a quantidade (as duas tiram 5: 5000 milésimos)
             if (token.StartsWith("energy.", StringComparison.Ordinal) && energyBefore - Energy(world) != 5000) wrong.Add($"{token} mudou a energia em {Energy(world) - energyBefore}");
             // só o que a primitiva declara muda em quem usa e em quem recebe, e muda de fato
@@ -314,9 +327,12 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             // quem traz de volta alguém que conhecia vê o morto de pé e reage (alegria ou medo): então a psique tem de mudar, e por isso; a de quem traz um desconhecido, não
             if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && Knew(world, target, carrier))
             {
-                onCarrier = string.Join(",", onCarrier.Split(',').Append("Psyche").Order(StringComparer.Ordinal));
+                onCarrier = string.Join(",", onCarrier.Split(',').Concat(carrier.InnerNeeds is null ? ["Psyche"] : ["InnerNeeds", "Psyche"]).Order(StringComparer.Ordinal)); // #147: quem sente relê as necessidades
                 if (!Startled(carrier, target)) wrong.Add($"{token}: quem usou conhecia o morto e não guardou a volta dele");
             }
+            // #147: e quem volta sem nunca ter tido necessidades de dentro não tem o que reler (o par depende da ordem do catálogo)
+            if (Catalog[i].Prefix is "soul.restore" or "soul.restore-within" && target.InnerNeeds is null)
+                onTarget = string.Join(",", onTarget.Split(',').Where(f => f != "InnerNeeds"));
             if ((carrierNow, targetNow) != (onCarrier, onTarget)) wrong.Add($"{token} mudou em quem usa [{carrierNow}] e em quem recebe [{targetNow}]; o declarado é [{onCarrier}] e [{onTarget}]");
             if (money != Money(world)) wrong.Add($"{token} mudou o dinheiro da vila");
             if (Catalog[i].Target != "household" && stock != Stock(world)) wrong.Add($"{token} mudou o estoque da vila");
@@ -351,7 +367,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var ctx = new TickContext(world, world.Rng, world.Scheduler);
         Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, user.Id, id).IsSuccess);
         NpcDeath.Apply(world, ctx, dead, WorldEventKind.Accident);
-        TeleportMechanic.Move(dead, user.CurrentLocation, tick);
+        TeleportMechanic.Move(world, ctx, dead, user.CurrentLocation);
         var before = Traits(user);
 
         var result = ExtraordinaryInvocationEngine.Invoke(world, ctx, new ExtraordinaryInvocation(1, user.Id, id, dead.Id));
@@ -365,6 +381,36 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
 
     private static bool Dodges(WorldState world, Npc npc) =>
         world.CarrierOf(npc.Id) is { } power && Tokens.Any(t => power.PowerIds.Contains(t.Id) && t.Token.StartsWith("combat.danger-sense", StringComparison.Ordinal));
+
+    private static IReadOnlyList<IncursionDeed> Deeds(WorldState world) => [.. world.Multiverse!.Deeds ?? []];
+
+    /// <summary>A incursão que o hospedeiro mostra a este mundo, na primeira etapa.</summary>
+    private static WorldIncursion Rift(WorldState world)
+    {
+        var rules = IncursionActs.RulesOf(world)!;
+        var order = rules.Causes.First(c => c.Kind == IncursionCauseKind.Order);
+        return new WorldIncursion("incursion-1", order.Id, order.Name, 4242, "O outro mundo", world.CurrentDate.TotalMilliseconds, IncursionReaction.SpotFor(world, "incursion-1"), rules.Stages);
+    }
+
+    /// <summary>O pedido é um só, de quem usou, e do tipo que a primitiva declara: atravessar (por este poder; só o salto diz a que instante volta), juntar dois
+    /// universos (com a causa e a força) ou tirar força da fenda aberta.</summary>
+    private static IEnumerable<string> AskedWrong(WorldState world, string token, string power, NpcId carrier, WorldIncursion rift, List<IncursionDeed> deeds)
+    {
+        var crossings = world.Multiverse!.Requests;
+        long now = world.CurrentDate.TotalMilliseconds;
+        IncursionDeed? asked = MultiverseMechanic.Tear.TryParse(token, out int force)
+            ? new IncursionDeed(IncursionDeedKind.Tear, force / 100.0, now, IncursionActs.RulesOf(world)!.Causes.First(c => c.Kind == IncursionCauseKind.Being).Id, null, carrier, null)
+            : MultiverseMechanic.Mend.TryParse(token, out int relief) ? new IncursionDeed(IncursionDeedKind.Mend, relief / 100.0, now, null, rift.Id, carrier, null) : null;
+        if (asked is not null)
+        {
+            if (!deeds.Select(d => d with { Number = 0 }).SequenceEqual([asked])) yield return $"{token} deixou [{string.Join("; ", deeds)}]; o declarado é {asked}";
+            if (crossings.Count != 0) yield return $"{token} pediu uma travessia";
+            yield break;
+        }
+        if (!(crossings is [var crossing] && (crossing.Npc, crossing.Source, crossing.ToMs is null) == (carrier, power, token == MultiverseMechanic.CrossToken)))
+            yield return $"{token} não deixou um pedido de travessia de quem o usou";
+        if (deeds.Count != 0) yield return $"{token} mexeu na fronteira entre os universos";
+    }
 
     /// <summary>O chão livre mais longe de todo mundo: quem não é da dupla não está perto por acaso.</summary>
     /// <remarks>E com a linha livre: o raio atinge todos nela até uma parede.</remarks>
@@ -485,13 +531,14 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         var watch = new StockAroundEachUse(world);
         var clock = new WorldClock(loaded.Systems, sink: watch);
         long money = Money(world), ticks = 10L * world.Calendar.HoursPerYear;
-        for (long tick = 1; tick <= ticks; tick++)
+        // quem segura o poder de trazer de volta depende de alguém morrer perto dele: a semente em que a década passou sem isso segue, com a mesma conta a cada tick, até acontecer
+        for (long tick = 1; tick <= ticks || tick <= 2 * ticks && !watch.Seen.ContainsKey(WorldEventKind.DeadReturned); tick++)
         {
             clock.Run(world, 1);
             if (money != Money(world)) Assert.Fail($"tick {tick}: {Money(world) - money} a mais");
         }
         output.WriteLine($"{string.Join(", ", watch.Applied.Select(a => $"{a.Key} {a.Value}"))} | {string.Join(", ", new[] { WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.GhostDeparted, WorldEventKind.HouseAbandoned, WorldEventKind.PastLifeRecalled }.Select(k => $"{k} {watch.Seen.GetValueOrDefault(k)}"))} | vivos {world.Npcs.Count(n => n.IsAlive)} de {world.Npcs.Count}");
         Assert.Empty(watch.Wrong);
-        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 10 anos");
+        Assert.True(watch.Seen.GetValueOrDefault(WorldEventKind.DeadReturned) > 0, "ninguém voltou em 20 anos");
     }
 }

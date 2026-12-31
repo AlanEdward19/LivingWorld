@@ -15,17 +15,19 @@ internal sealed class CachedBuildingLayout
     public CachedBuildingLayout(BuildingLayout layout)
     {
         Layout = layout;
-        _ground = [.. layout.FloorLayouts[0].Cells.Select(c => c.Cell)];
+        _ground = new HashSet<CellCoord>(layout.FloorLayouts[0].Cells.Count); // tamanhos de saída: crescer do zero dobrava os bytes da planta
+        foreach (var cell in layout.FloorLayouts[0].Cells) _ground.Add(cell.Cell);
         WalkableByFloor = new FootprintCell[layout.FloorLayouts.Count][];
         _walkableSets = new HashSet<CellCoord>[layout.FloorLayouts.Count];
         _materials = new Dictionary<CellCoord, BuildingMaterial>[layout.FloorLayouts.Count];
         for (int level = 0; level < WalkableByFloor.Length; level++)
         {
-            var walkable = new List<FootprintCell>();
+            var walkable = new List<FootprintCell>(layout.FloorLayouts[level].Cells.Count);
             foreach (var cell in layout.FloorLayouts[level].Cells)
                 if (InteriorWalkability.IsWalkable(cell.Material)) walkable.Add(cell);
             WalkableByFloor[level] = walkable.ToArray();
-            _walkableSets[level] = [.. walkable.Select(c => c.Cell)];
+            _walkableSets[level] = new HashSet<CellCoord>(walkable.Count);
+            foreach (var cell in walkable) _walkableSets[level].Add(cell.Cell);
             var materials = new Dictionary<CellCoord, BuildingMaterial>(layout.FloorLayouts[level].Cells.Count);
             foreach (var cell in layout.FloorLayouts[level].Cells) materials.TryAdd(cell.Cell, cell.Material); // a primeira da planta vale (como a busca linear que isto troca)
             _materials[level] = materials;
@@ -39,6 +41,9 @@ internal sealed class CachedBuildingLayout
 
     /// <summary>O material da célula (local) no andar; a mesma resposta da busca linear pela planta, sem alocar (o chão do passo chama isto a cada célula olhada).</summary>
     public BuildingMaterial MaterialAt(int floor, CellCoord localCell) => _materials[floor][localCell];
+
+    /// <summary>#147 (custo): o material de cada célula do andar (só se lê): quem procura a porta não monta outra tabela.</summary>
+    public IReadOnlyDictionary<CellCoord, BuildingMaterial> MaterialsOf(int floor) => _materials[floor];
 
     public bool IsWalkable(int floor, CellCoord localCell) => _walkableSets[floor].Contains(localCell);
 

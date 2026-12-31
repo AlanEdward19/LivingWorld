@@ -14,7 +14,7 @@ using LivingWorld.Simulation.Scheduling;
 namespace LivingWorld.Tests.Unit.Economy;
 
 /// <summary>AD-155: empréstimo em moeda que existe, parcela, calote, capital de giro e falência.</summary>
-public sealed class CreditTests
+public sealed partial class CreditTests
 {
     private const int Forge = 2;
 
@@ -325,7 +325,8 @@ public sealed class CreditTests
             v.World.FindNpc(id)!.Fire();
         }
         var founder = Smith(v, Person(v.World, "fundador", 30, riskAversion: 50), 0);
-        founder.CreditWallet(new Money(VentureCapital.ReserveOf(v.World, v.Rules, founder) + needed / 2));
+        // metade para cima: com capital ímpar, a metade para baixo pede uma moeda além do teto do empréstimo
+        founder.CreditWallet(new Money(VentureCapital.ReserveOf(v.World, v.Rules, founder) + (needed + 1) / 2));
         Person(v.World, "rico", 50).CreditWallet(new Money(1_000_000));
         var plan = Plan(v, founder);
         bool opened = Found(v, founder) is not null;

@@ -30,7 +30,10 @@ public static partial class PowerMobility
     /// <summary>Altura do corpo agora (m): a do estado no ar; a do cruzeiro de quem viaja voando; 0 no chão.</summary>
     public static double HeightM(WorldState world, Npc npc)
     {
-        if (!world.Extraordinary.Enabled || !npc.IsAlive || world.CarrierOf(npc.Id) is not { } carrier) return 0;
+        if ((npc.Combat?.Thrown is not null || npc.CarriedBy is not null) && Impacts.Moving(world, npc) is { } moving) return moving.H; // #1191
+        if (!world.Extraordinary.Enabled || !npc.IsAlive) return 0;
+        if (Impacts.BearerOf(world, npc) is { } bearer) return HeightM(world, bearer); // #1368: nos braços de quem voa, no alto com ele
+        if (world.CarrierOf(npc.Id) is not { } carrier) return 0;
         return carrier.Runtime?.Air is { } air ? HeightM(air, world.CurrentDate.TotalMilliseconds) : CruiseM(world, npc);
     }
 
@@ -70,7 +73,8 @@ public static partial class PowerMobility
     private static string? Grounded(WorldState world, Npc npc, bool perched = true)
     {
         if (Aloft(world, npc) && !(perched && AirOf(world, npc) is { Kind: PowerAir.Climb })) return $"movement: {npc.Name} já está no ar";
-        if (PowerCombat.IsHeld(world, npc) || world.Crime?.Holds(npc.Id.Value) == true) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}";
+        if (PowerCombat.IsHeld(world, npc)) return $"movement: {npc.Name} está {PowerCombat.HeldWord(npc)}";
+        if (world.IsHeld(npc.Id)) return $"movement: {npc.Name} está {LivingWorld.Domain.Objects.Gendered.Pick("preso", "presa", npc.Sex)}"; // #165
         if (npc.Interior is not null || PlayerGround.InsideBuilding(world, npc) is not null) return "movement: precisa de céu aberto";
         return null;
     }
@@ -326,7 +330,9 @@ public static partial class PowerMobility
 
     private static void Place(WorldState world, TickContext ctx, Npc npc, CellCoord cell, (long X, long Y)? exact)
     {
+        var left = npc.CurrentLocation;
         npc.MoveTo(cell, ctx.CurrentTick);
+        LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, left, ctx.CurrentTick); // #201
         if (npc.Fine is not { } pose) return;
         var (x, y) = exact ?? (cell.X * FinePose.PerCell + 500, cell.Y * FinePose.PerCell + 500);
         npc.SetFine(pose with { X = x, Y = y, AtMs = world.CurrentDate.TotalMilliseconds });

@@ -7,7 +7,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 
 | Bloco | Campos |
 |---|---|
-| `Energy` | `Max`, `Start` (0–1), `Regen[]` (`base`, `rest`, `sun`, `food` ou `training`, `:<por hora>`), `ChargePerSecond`, `MasteryPerUse`, `MasteryPerChargeSecond`, `MasteryScale`, `WeakBelow`, `Sun` ([power-sun.md](power-sun.md)) |
+| `Energy` | `Max`, `Start` (0–1), `Regen[]` (`base`, `rest`, `sun`, `food` ou `training`, `:<por hora>`), `ChargePerSecond`, `MasteryPerUse`, `MasteryPerChargeSecond`, `MasteryScale`, `WeakBelow`, `Sun` ([power-sun.md](power-sun.md)), `Breath` ([speed-limits.md](speed-limits.md)). Sem `ChargePerSecond`, o corpo não concentra energia por vontade |
 | `Forms[]` | `Id`, `Effects[]` (só contínuos), `Powers[]`, `Costs[]`, `Learn[]`, `Loss[]`, `DrainPerSecond`, `DurationMs`, `CooldownMs`, `Scale`, `EnergyFactor`, `EffectId`, `Name` |
 | `Cast` | `EffectId` (o id do bloco de apresentação), `WindupMs`, `DurationMs`, `CooldownMs` |
 
@@ -28,7 +28,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `movement.leap:<alcance>:<ápice>` | salto em arco; o prédio mais alto que o arco o barra |
 | `movement.tether:<alcance>:<altura mín.>:<m/s>` | balanço preso à borda de um prédio alto que alcance o corpo e o alvo, sem o fio cortar prédio algum |
 | `movement.climb:<m/s>[:<energia/s>]` | gruda na parede ao lado e sobe por fora, até `z` ou até ficar de pé no telhado; também pousa em telhado |
-| `movement.sprint:<m/s>[:<energia/s>]` | corrida longa, também nas viagens do NPC |
+| `movement.sprint:<m/s>[:<energia/s>]`, `time.scale:<m/s>:<%>`, `movement.trail:<id>` | corrida longa, também nas viagens do NPC; o mundo devagar para quem corre; a aparência da corrida ([impact-and-speed](impact-and-speed.md)) |
 | `combat.projectile:<tipo>:<m/s>:<alcance>:<dano>` | voa até o alvo; sair do caminho é esquiva |
 | `combat.beam:<tipo>:<alcance>:<dano>` · `combat.burst:<tipo>:<raio>:<alcance>:<dano>` | feixe na hora · área em volta do ponto |
 | `combat.grab:<alcance>:<ms>` | prende: não anda, não salta, não viaja |
@@ -37,6 +37,9 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
 | `perception.see-through:<m>` | vê através de parede até essa distância: reage ao poder, é olhar de que o portador se esconde e testemunha o crime |
 
 - O projétil para no primeiro corpo ou parede do caminho. A parede também abriga da área e do dano direto.
+- Dentro do prédio (#722) valem a parede do cômodo, a porta fechada e a laje; a porta aberta deixa passar. A janela conta como parede: o motor não tem janela que abre. A altura do disparo conta o andar.
+- Quem é teleportado, ou passa por um portal, chega de pé no chão do destino: o cômodo, o telhado, o salto e a viagem em curso ficam para trás.
+  O dano continua do prédio inteiro (`damagePm`), não por cômodo.
 - `combat.strike`, `npc.health:-n` e `transfer.*:from-target` pedem o alcance do braço (2,2 m por padrão) e linha de visão.
 - Todo dano dá guarda a quem é atingido, mágoa, caso com testemunha e, se matar, homicídio.
 - O prédio ferido perde milésimos; o conserto entra nas obras de sempre, com hora, material e salário pagos. É crime de dano contra o dono, no
@@ -51,6 +54,7 @@ O que um descritor pode declarar além de [powers.md](powers.md). Tudo é opcion
   paredes não tem saída). Quem cai vai à célula assim mais perto, até 64 células, em arco se couber; sem nenhuma, ao chão aberto mais perto. O salto e a teia
   param antes da água e do vão, ou são recusados com o motivo; quem voa por cima deles não desce até o chão, e quem já desce não passa para cima deles.
   Quem escala desce para a água se quiser, mas não para um vão se outra beira do telhado dá para a rua.
+- **As mãos alcançam em três dimensões** (`HandReach`): do ar ou do telhado, nada de 2,2 m para baixo se toca, fala ou furta, nem o contrário; porta, escada e objeto pedem os pés no chão.
 - Preso, ferido ou tomado pelo jogador no alto de uma viagem voando, o corpo cai dali até a rua, nunca para dentro da casa de baixo.
 
 ## O NPC e a cidade
@@ -85,7 +89,7 @@ dá poder sai do mundo com ele: não se solta, não se larga, não passa a outro
 Quem parte para outro universo desce antes até a rua (`PowerMobility.StepDown`): do telhado, do ar ou do meio de uma viagem voando. Na volta (#984) ele
 está na rua que deixou, ou no chão seguro mais perto se algo se ergueu ali ou a cercou, ou se é água; quem saiu de dentro de casa volta para dentro dela.
 
-`GET /players/{id}/powers` (`sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
+`GET /players/{id}/powers` (`charges`: sabe concentrar energia; `breath`: o fôlego, de 0 a 1; `sun`: [power-sun.md](power-sun.md); `weakened`, só enquanto algo o enfraquece: `strength` de 0 a 100 e `type` se ele já descobriu o que é; cada poder traz `name`, `aim`, `rangeM`, `radiusM` da explosão, `maxHeightM` do voo e `needsTarget`; a forma, `name`; `price` e `harms`: o preço no corpo); `POST …/powers/use {powerId, npcId?, x?, y?, z?, seenDeathPercent?}`, `…/charge {on}`, `…/form {formId?, seenDeathPercent?}`. A pessoa projetada traz
 `power {manifested, formId, charge, energy, energyMax, casts[], air?}`; o prédio ferido, `damagePm`.
 
 `air.kind` é `flight`, `leap`, `tether`, `climb` (na parede: `anchorBuildingId` e o ponto `anchor`) ou `roof` (de pé no telhado; `height` é a do alto da

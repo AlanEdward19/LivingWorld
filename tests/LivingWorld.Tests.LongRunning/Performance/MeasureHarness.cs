@@ -65,16 +65,46 @@ public class MeasureHarness
         // LW_MEASURE_CHEMISTRY=1 liga o bloco opcional Invention.Chemistry (#177): mede o custo dele ligado
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CHEMISTRY") == "1")
             world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Chemistry = new LivingWorld.Domain.Invention.ChemistryRules() });
+        // LW_MEASURE_SIGNALS=1 liga o bloco opcional Invention.Signals (#187): mede o custo dele ligado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_SIGNALS") == "1")
+            world.UseInvention((world.InventionRules ?? LivingWorld.Simulation.Scenarios.ScenarioRunner.DefaultInventionRules) with { Signals = LivingWorld.Domain.Invention.SignalRules.Default });
         // LW_MEASURE_CARGO=1 liga a carga como coisa física (#176): peça num lugar só, tampa, material, peixe e vista
         if (Environment.GetEnvironmentVariable("LW_MEASURE_CARGO") == "1" && world.InventionRules is { } invention)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(invention));
+        // LW_MEASURE_AIR=1 liga ir pelo ar (#178) sobre a carga puxada: compare com LW_MEASURE_HAUL=1
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_AIR") == "1" && world.InventionRules is { } flown)
+            world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(flown) with { Haul = new LivingWorld.Domain.Invention.HaulRules(), Air = new LivingWorld.Domain.Invention.AirRules() });
         // LW_MEASURE_HAUL=1 liga a carga puxada (#179) sobre a de cima: compare com LW_MEASURE_CARGO=1
         else if (Environment.GetEnvironmentVariable("LW_MEASURE_HAUL") == "1" && world.InventionRules is { } hauled)
             world.UseInvention(new LivingWorld.Domain.Invention.CargoRules().ApplyTo(hauled) with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
         // LW_MEASURE_MULTIVERSE=1 liga o bloco Multiverse (#690): mede o custo dele na mesma árvore
         if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "1") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules());
+        // LW_MEASURE_MULTIVERSE=incursions liga também as incursões (#691), sem nenhuma em curso
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "incursions") world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Incursions = LivingWorld.Domain.Multiverse.Incursions.IncursionRules.Default });
+        // LW_MEASURE_MULTIVERSE=passages declara também uma travessia em etapas (#1166), sem ninguém atravessando
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_MULTIVERSE") == "passages")
+            world.UseMultiverse(new LivingWorld.Domain.Multiverse.MultiverseRules { Passages = [new LivingWorld.Domain.Multiverse.PassageRules { Id = "medida" }] });
+        // LW_MEASURE_IMPACT=1 liga Players.Impact e Players.Fast (#1191, #1163): mede os blocos presentes sem ninguém ser empurrado
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_IMPACT") == "1")
+            world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(world.Players)); // #1383: a regra de um mundo novo
+        // LW_MEASURE_FIRE=1 liga o incêndio com as causas padrão (#210): mede o custo dele e a vila com e sem fogo, nas mesmas seeds
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "1") world.UseFire(new LivingWorld.Domain.Fire.FireRules());
+        // LW_MEASURE_FIRE=quieto sorteia todo dia as mesmas causas com chance ínfima: o custo de ter o bloco sem ninguém queimando
+        else if (Environment.GetEnvironmentVariable("LW_MEASURE_FIRE") == "quieto")
+        {
+            var rules = new LivingWorld.Domain.Fire.FireRules();
+            world.UseFire(rules with { Causes = [.. rules.Causes.Select(c => c with { Rate = c.Rate * 1e-9 })] });
+        }
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
+        // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_TRADES") == "1") world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        // LW_MEASURE_NAMES=1 liga nomes por cultura, limiar de novidade e linhagens (#61)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_NAMES") == "1")
+        {
+            world.UseEmergentNames(new LivingWorld.Domain.Naming.EmergentNameRules(), new LivingWorld.Domain.Invention.NoveltyRules());
+            world.UseLineages(new LivingWorld.Domain.Population.Lineages.LineageRules());
+        }
     }
 
     /// <summary>ADR-0073: LW_MEASURE_POWERS=plain mede com um poder antigo em 1 de cada 20 pessoas; =realtime dá às mesmas o poder com energia, formas,
@@ -197,6 +227,16 @@ public class MeasureHarness
         File.WriteAllText(Environment.GetEnvironmentVariable("LW_MEASURE_OUT") ?? Path.Combine(Path.GetTempPath(), "lw-measure.txt"), line + Environment.NewLine);
     }
 
+    /// <summary>LW_MEASURE_PLAYER=1 põe um personagem próprio de jogador no mundo (#1187, #955): mede a espera, os avisos e as propostas.</summary>
+    private static void MaybePlayer(WorldState world)
+    {
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_PLAYER") != "1") return;
+        var me = world.Npcs.First(n => n.IsAlive && n.AgeYears(world.CurrentDate) is >= 20 and <= 40);
+        var service = new LivingWorld.Simulation.Players.PlayerService(new LivingWorld.Infrastructure.EventLog.BufferingWorldEventSink());
+        Assert.True(service.Incarnate(world, me.Id, "p1").IsSuccess);
+        me.MarkPlayerCharacter("p1");
+    }
+
     [Fact]
     public void Measure()
     {
@@ -209,6 +249,7 @@ public class MeasureHarness
             var (world, clock) = ScaleScenarioFixture.CreateWorld(42, population, objectCatalog: MeasuredCatalog(), climateRules: MeasuredClimate(42), extraordinary: MeasuredPowers());
             MaybeBrain(world);
             GrantPowers(world);
+            MaybePlayer(world);
             GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect();
             long alive = 0, before = GC.GetTotalAllocatedBytes(true);
             var cpuBefore = Process.GetCurrentProcess().TotalProcessorTime; // AD-160b: CPU do processo, menos sensível à máquina cheia

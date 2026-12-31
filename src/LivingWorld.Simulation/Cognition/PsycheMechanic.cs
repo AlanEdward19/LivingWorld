@@ -166,19 +166,27 @@ public static class PsycheMechanic
         int salience = (int)Math.Round(Math.Clamp(impact.Salience * scale, 0, 100));
         Remember(world, npc, kind, other, tick, salience, place);
         Feel(world, npc, tick, impact, scale);
-        Imprint(rules, npc, kind, impact, salience);
+        Imprint(rules, npc, kind, impact, salience, scale);
+        LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Lived(npc); // #147: o que ela viveu entra logo no que enche e gasta
         LivingWorld.Simulation.Objects.MoodMechanic.OnLife(world, npc, kind, other); // #262: o fato da vida também pode dar um momento do catálogo
     }
 
+    private static readonly TraitShift NoShift = new();
+
     /// <summary>O que devasta deixa marca na estabilidade emocional; o casamento a firma um pouco (investimento social).</summary>
-    private static void Imprint(PsycheRules rules, Npc npc, LifeEventKind kind, LifeEventImpact impact, int salience)
+    private static void Imprint(PsycheRules rules, Npc npc, LifeEventKind kind, LifeEventImpact impact, int salience, double scale)
     {
-        if (rules.ImprintPoints == 0) return;
-        var p = npc.Personality;
         int delta = 0;
         if (salience >= rules.ImprintSalience && (impact.Grief > 0 || impact.Anger > 0 || impact.Shame > 0)) delta = -rules.ImprintPoints;
         else if (kind == LifeEventKind.Married) delta = rules.ImprintPoints / 2;
+        if (rules.PersonalityOrDefault is { LifeShifts.Count: > 0 } life) // #150: os outros traços também mudam com a vida
+        {
+            if (life.LifeShifts.TryGetValue(kind, out var shift)) PersonalityMechanic.Live(npc, life, shift, scale, delta);
+            else if (delta != 0) PersonalityMechanic.Live(npc, life, NoShift, 1, delta);
+            return;
+        }
         if (delta == 0) return;
+        var p = npc.Personality;
         npc.ImprintPersonality(p with { EmotionalStability = Math.Clamp(p.EmotionalStability + delta, 0, 100) });
     }
 
@@ -208,7 +216,7 @@ public static class PsycheMechanic
                 continue;
             }
 
-            if (other != 0 && memory.Other == other)
+            if (other is not (0 or Knowledge.Nobody) && memory.Other == other)
             {
                 int boosted = (int)Math.Min(100, Math.Round(strength + rules.RehearsalBoost / 2.0));
                 kept.Add(memory with { Salience = Math.Max(memory.Salience, boosted), RehearsedTick = tick });
@@ -344,11 +352,16 @@ public static class PsycheMechanic
         return Math.Max(direct, 0.3 * any) / 100.0;
     }
 
-    /// <summary>Meta de despensa multiplicada pela lembrança de fome: quem passou fome guarda mais.</summary>
-    public static double HoardFactor(WorldState world, Npc npc, long tick)
+    /// <summary>Meta de despensa da pessoa: a lembrança de fome e (#150) a aversão ao risco guardam mais.</summary>
+    public static double HoardFactor(WorldState world, Npc npc, long tick) => FamineFactor(world, npc, tick)
+        * PersonalityRules.Lean(world.NeedsRules.Psyche.PersonalityOrDefault.CautiousPantry, npc.Personality.RiskAversion);
+
+    /// <summary>Quem passou fome fica mais prudente.</summary>
+    public static double FamineFactor(WorldState world, Npc npc, long tick)
     {
         double famine = Strongest(world, npc, LifeEventKind.Famine, tick);
-        return famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        double factor = famine <= 0 ? 1.0 : 1.0 + world.NeedsRules.Psyche.HoardGain * famine / 100.0;
+        return factor + LivingWorld.Simulation.Behavior.Needs.InnerNeeds.Hoard(world, npc); // #147: quem não se sente seguro também guarda mais
     }
 
     /// <summary>Recolhimento (0..0,9): fração do trabalho que luto e vergonha tiram.</summary>

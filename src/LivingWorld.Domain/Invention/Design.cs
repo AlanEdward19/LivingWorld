@@ -11,7 +11,12 @@ public enum PartShape : byte { Box = 0, Cylinder = 1, Sphere = 2, Capsule = 3 }
 public enum JointKind : byte { Fixed = 0, Axle = 1, Hinge = 2, Slider = 3, Flexible = 4 }
 
 /// <summary>Como a pessoa chegou a conhecer um design.</summary>
-public enum DesignOrigin : byte { Invented = 0, Taught = 1, Copied = 2, ReverseEngineered = 3 }
+public enum DesignOrigin : byte
+{
+    Invented = 0, Taught = 1, Copied = 2, ReverseEngineered = 3,
+    /// <summary>#187: partiu de outra peça conhecida para outra necessidade, ou para superá-la (o pai diz qual).</summary>
+    Derived = 4
+}
 
 /// <summary>Uma parte primitiva (ADR-0045). Medidas em mm: <see cref="LengthMm"/> no eixo X; caixa usa largura (Y) e altura (Z);
 /// cilindro e cápsula têm diâmetro = <see cref="WidthMm"/>; esfera tem diâmetro = <see cref="LengthMm"/>. <see cref="WallMm"/> 0 =
@@ -106,9 +111,11 @@ public readonly record struct CraftedItem(long Id, int DesignId, long HouseholdI
 
 /// <summary>Lápide pequena (decisão 5 do ADR-0045): design que ninguém sabe e de que não sobrou instância. <see cref="City"/> é onde
 /// nasceu; <see cref="Accounts"/>, quantos fatos e relatos da história ainda falam dele quando se perdeu (AD-143): os relatos
-/// apontam para a lápide pelo id do design.</summary>
+/// apontam para a lápide pelo id do design. <see cref="Culture"/> (#175): a cultura de quem inventou ou, se já saiu do mundo, a do último que
+/// sabia; nula nas lápides antigas.</summary>
 public readonly record struct DesignTombstone(int DesignId, long InventorId, long InventedTick, long LostTick, int PartCount,
-    CityId City = default, int Accounts = 0);
+    CityId City = default, int Accounts = 0,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Culture = null);
 
 /// <summary>Material bruto guardado numa casa (g): sobra de uma construção que falhou ou o que veio de fora (AD-143).</summary>
 public readonly record struct HouseholdMaterial(long HouseholdId, int MaterialId, long Grams);

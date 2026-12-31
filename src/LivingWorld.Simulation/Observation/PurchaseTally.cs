@@ -12,6 +12,10 @@ public sealed class PurchaseTally
 
     // comida: o que impediu ou cortou a compra
     public long FoodNoMoney, FoodTargetMet, FoodWalletCapped, FoodCargoCut, FoodStockShort, FoodBought, FoodUnits, FoodWantedUnits;
+    /// <summary>#163: moeda que os impacientes gastaram no dia do pagamento.</summary>
+    public long PaydaySplurge;
+    /// <summary>#150: lições do próprio ofício que a gente pagou.</summary>
+    public long Training;
     public long FoodPantryUnitsBefore, FoodPantryMembers, MarketFoodAtShort;
 
     // água
@@ -33,6 +37,12 @@ public sealed class PurchaseTally
 
     // AD-182 (08c item 148): compras de comida cortadas à ração da carestia
     public long FoodDearthCapped;
+
+    // #168: a circulação da moeda — ferro vendido às casas, minério cavado, grão pago como salário, a cidade cobrindo a fazenda e a partilha
+    public long HomeWaresUnits, HomeWaresCoin, OreDug, WageKindUnits, FarmTopUps, FarmTopUpCoin, CommonsSharedCoin, GranariesRenewed;
+
+    // #168: a moeda que saiu do mundo com quem partiu sem deixar parente, na hora em que o arquivo frio guarda a ficha dele
+    public long ArchivedCoin;
 
     // Diagnóstico da hora de trabalho (só a sonda liga): o empregado na hora da rotina de trabalho, o que a decisão fez dela
     public static bool Diagnose;

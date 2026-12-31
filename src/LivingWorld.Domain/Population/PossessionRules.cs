@@ -62,10 +62,12 @@ public sealed record PossessionRules
     /// <summary>Estranhamento a partir do qual o observador comenta (o boato chega a quem convive com ele, pela metade).</summary>
     public double RumorAt { get; init; } = 40;
 
-    /// <summary>Estranhamento para concluir possessão num lugar de crença plena; dividido pela crença do lugar.</summary>
+    /// <summary>Estranhamento para concluir possessão em quem crê plenamente nela; dividido pela crença de quem estranha (#208: ela sai
+    /// dos valores da pessoa, o alvo <c>belief.possession</c> da cultura).</summary>
     public double ConcludeAt { get; init; } = 100;
 
-    /// <summary>Crença do lugar em possessão (0..1); nulo = 1 onde o extraordinário existe no mundo, 0,5 onde não.</summary>
+    /// <summary>Resíduo do mundo salvo antes da #208, que gravava aqui a crença do lugar: guardado só para ele abrir com o mesmo hash.
+    /// Ninguém lê, e cenário que o declare é recusado: a crença é a da cultura (<c>belief.possession</c>).</summary>
     public double? Belief { get; init; }
 
     // --- reação ---
@@ -93,6 +95,10 @@ public sealed record PossessionRules
     /// <summary>#209: o que quem possui não sabe da vida da pessoa e quanto cada lacuna desvia. Nulo = a regra não existe neste mundo.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PossessionKnowledge? Knowledge { get; init; }
+
+    /// <summary>#208: o ofício de tratar possessão e o ritual. Nulo = ninguém trata.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PossessionRite? Rite { get; init; }
 
     // --- ordens contra o que a pessoa valoriza (AD-197d) ---
     // Nulos no JSON enquanto valem o padrão: o mundo com regras de jogador declaradas guarda os bytes (e o hash) de antes.

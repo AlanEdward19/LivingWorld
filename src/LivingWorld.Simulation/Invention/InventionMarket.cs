@@ -168,14 +168,38 @@ public static class InventionMarket
         // que sai) × o preço da hora de quem compra × os meses que a peça ainda dura
         double hoursPerMonth = frustration * (1000 - rules.FrustrationKeepPm) / 1000.0 / 60.0;
         double monthsLeft = Math.Max(0, listing.ExpiresTick - now) / (double)world.Calendar.HoursPerMonth;
-        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft;
+        double worth = hoursPerMonth * HourlyWage(world, buyer) * monthsLeft
+            * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, buyer, other => OwnsOne(world, other, function), outside: true); // #163: ver os seus usando convence
         long foodReserve = household.Members.Count * FoodReserveDays
             * Math.Max(1, market.Prices.GetValueOrDefault(new ResourceType(world.EconomyRules.FoodResourceId)));
         bool affordable = buyer.Wallet.Amount - listing.Price >= foodReserve;
         if (worth < listing.Price || !affordable) { ledger.Want(household.Id.Value, household.City, false, function); return; }
 
+        if (buyer.ControllerId is not null) // #1088: a compra é de quem conduz
+        {
+            LivingWorld.Simulation.Players.LifeOfferActs.AskPiece(world, buyer, listing.Id, listing.Price);
+            return;
+        }
+        Purchase(world, ctx, buyer, household, market, best, function);
+    }
+
+    /// <summary>#1088: a peça exposta que o jogador aceitou comprar; o motivo, se já não dá.</summary>
+    internal static string? BuyListed(WorldState world, TickContext ctx, Npc buyer, long itemId, long price)
+    {
+        var ledger = world.Invention!;
+        int index = ledger.Items.FindIndex(i => i.Id == itemId);
+        if (index < 0 || ledger.Items[index] is not { MarketId: { } at } item || world.FindWorkplace(new WorkplaceId(at)) is not { } market
+            || buyer.Household is not { } home || world.FindHousehold(home) is not { } household) return "a peça já foi vendida";
+        if (item.Price > price) return $"o preço subiu para {item.Price}";
+        return Purchase(world, ctx, buyer, household, market, index, ledger.FunctionOf(item.DesignId)) ? null : $"faltam moedas: custa {item.Price}";
+    }
+
+    private static bool Purchase(WorldState world, TickContext ctx, Npc buyer, Household household, Workplace market, int best, byte function)
+    {
+        var ledger = world.Invention!;
+        var listing = ledger.Items[best];
         var price = new Money(listing.Price);
-        if (!buyer.TryDebitWallet(price).IsSuccess) return;
+        if (!buyer.TryDebitWallet(price).IsSuccess) return false;
         PaySeller(world, listing, market, price);
         ledger.Items[best] = listing with { HouseholdId = household.Id.Value, City = household.City, SellerId = 0, MarketId = null, Price = 0 };
         ledger.Touch();
@@ -186,6 +210,21 @@ public static class InventionMarket
         world.InventionTally.SaleCoins += listing.Price;
         ctx.LogEvent(WorldEventKind.DesignSold, string.Create(CultureInfo.InvariantCulture,
             $"{buyer.Id.Value}|{listing.SellerId}|{listing.DesignId}|{listing.Price}"), SourceSystem);
+        return true;
+    }
+
+    /// <summary>#163: a chance do mês de quem sabe fazer e precisa fazer a peça para a própria casa: maior se os seus já usam.</summary>
+    internal static double WillToMake(WorldState world, Npc npc, byte function) =>
+        world.InventionRules!.BuildChancePm / 1000.0 * LivingWorld.Simulation.Cognition.BiasMechanic.PeerPull(world, npc, other => OwnsOne(world, other, function), outside: true);
+
+    /// <summary>A casa de <paramref name="npc"/> tem uma peça desta função.</summary>
+    internal static bool OwnsOne(WorldState world, Npc npc, byte function)
+    {
+        if (npc.Household is not { } home) return false;
+        var rules = world.InventionRules!;
+        var ledger = world.Invention!;
+        return function == 0 ? ledger.BestCraftSpeed(home.Value, rules) > 0
+            : function == CarryInvention.Function ? ledger.BestCarrier(home.Value, rules).Exists : ledger.BestHauler(home.Value, rules).Exists;
     }
 
     /// <summary>Quem fez recebe; se morreu, alguém vivo da casa dele; sem ninguém, o caixa do mercado (a moeda não some).</summary>
@@ -194,7 +233,7 @@ public static class InventionMarket
         if (world.FindNpc(new NpcId(listing.SellerId)) is { IsAlive: true } seller) { seller.CreditWallet(price); return; }
         if (world.FindHousehold(new HouseholdId(listing.HouseholdId)) is { } home)
             foreach (var member in home.Members.OrderBy(m => m.Value))
-                if (world.FindNpc(member) is { IsAlive: true } heir) { heir.CreditWallet(price); return; }
+                if (world.FindNpc(member) is { IsAlive: true, Service: null } heir) { heir.CreditWallet(price); return; }
         market.CreditTreasury(price);
     }
 

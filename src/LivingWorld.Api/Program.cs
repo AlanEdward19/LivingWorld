@@ -77,6 +77,7 @@ if (world is null)
     // famílias na mesma célula (LIVE-POLISH). 20 casa com o preset "Pequeno" do World Creator
     // pro mesmo tamanho de mapa.
     (world, _) = ScenarioRunner.Create(seed: 1, initialPopulation: 20, historyRules: HistoryRules.Default);
+    world.UsePlayers(LivingWorld.Domain.Population.PlayerRules.ForNewWorld(null)); // #1383: como todo mundo novo
 
     // Bugfix real (usuário, 2026-08-15): o comentário acima sempre disse "já persiste", mas
     // nada chamava Snapshot aqui — só `PersistentWorldRunner.Run` salva, e só a cada 24 ticks
@@ -179,6 +180,9 @@ builder.Services.AddHostedService(sp => new WorldShutdown(() =>
 {
     try
     {
+        playerGateway.Log.Settle();
+        try { savedWorlds.Closing?.Invoke(); }
+        catch (Exception error) { sp.GetRequiredService<ILogger<WorldShutdown>>().LogError(error, "O que estava em curso não acabou; fica para a próxima abertura"); }
         savedWorlds.Close(worldHost.Current, error => sp.GetRequiredService<ILogger<WorldShutdown>>()
             .LogError(error, "O save do dia não entrou no banco; tentando o save final"));
     }
@@ -230,7 +234,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
         periodId = world.PeriodId,
         packs = world.Packs ?? [], // #106: os pacotes que entraram na criação
         names = resolver.OwnNames(world), // #732: os nomes que o cenário deste mundo soma aos do período, e o da habilidade de obra (#205); nulo sem diferença
-        technologyAxes = world.EmergenceRules.AxisNames,
+        technologyAxes = Array.Empty<string>(), // #175: obsoleto: os eixos saíram com a tecnologia antiga; fica, vazio, para não quebrar quem lê
         // ADR-0052: a escala do mundo (metros por célula e as medidas de prédio que o cliente desenha)
         scale = new
         {
@@ -261,7 +265,7 @@ app.MapGet("/world/info", (LivingWorld.Api.Visual.Observable.PresentationNameRes
             },
         },
     });
-});
+}).WithDescription("`technologyAxes` está obsoleto: vem sempre vazio desde a #175 e só fica para não quebrar quem o lê.");
 
 // #243: as árvores cortadas (em parte ou até o toco), com a madeira de cada uma: o cliente desenha o estado do motor
 app.MapGet("/world/trees", () => Results.Ok(playerGateway.Trees()));
@@ -328,6 +332,14 @@ playerGateway.Mind.Budget = llm.Budget;
 app.MapNarrativeEndpoints(worldHost, chronicles, savedWorlds.Gate);
 app.MapHistoryEndpoints(worldHost, savedWorlds.Gate);
 app.MapPeriodsEndpoints(packLibrary);
+app.MapNameEndpoints(worldHost); // #61: como cada povo chama o que nasceu no mundo
+app.MapWorldCatalogEndpoints(worldHost); // #96: o catálogo do mundo aberto, com os ofícios que nasceram nele
+if (LivingWorld.Api.Naming.EmergentNamingService.Proposes(llm.Name))
+{
+    var naming = new LivingWorld.Api.Naming.EmergentNamingService(worldHost, savedWorlds,
+        app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), llm.Provider, llm.Name, llm.Budget, app.Logger);
+    app.Lifetime.ApplicationStarted.Register(() => _ = naming.RunAsync(app.Lifetime.ApplicationStopping));
+}
 app.MapWorldStartEndpoints(packLibrary);
 app.MapWorldCreateEndpoints(worldHost, savedWorlds, simulationHost, packLibrary, new HostedSystems(sessions, chronicles));
 WorldClock ClockFor(WorldState restored) => new(
@@ -335,11 +347,14 @@ WorldClock ClockFor(WorldState restored) => new(
 app.MapSavedWorldEndpoints(worldHost, savedWorlds, simulationHost, ClockFor);
 // #690: linhas do tempo e universos (desligado sem o bloco `Multiverse` no cenário)
 var multiverse = new MultiverseService(worldHost, savedWorlds, simulationHost, playerGateway, packLibrary,
-    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor);
+    app.Services.GetRequiredService<LivingWorld.Api.Visual.Observable.PresentationNameResolver>(), ClockFor, app.Services.GetRequiredService<ILogger<MultiverseService>>());
 app.MapMultiverseEndpoints(multiverse, worldHost, playerTokens, playerPolicy);
 app.MapWorldPreviewEndpoints(packLibrary);
 LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibrary);
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
+var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
+LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
+playerGateway.Catalog = new PowerCatalogService(packLibrary, creatorTemplates, playerPolicy); // #1368
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapCultureEndpoints(worldHost); // #115
 app.MapOrganizationEndpoints(worldHost); // #116
@@ -355,7 +370,7 @@ app.MapTreasuryEndpoints(worldHost);
 LivingWorld.Api.Trajectory.CityTrajectoryEndpoints.MapCityTrajectoryEndpoints(app, worldHost); // #125: a história de uma cidade
 app.MapPlayerEndpoints(playerGateway, playerTokens, playerPolicy);
 LivingWorld.Api.Players.PlayerChannelEndpoints.MapPlayerChannelEndpoints(app, playerGateway, playerTokens);
-app.MapAuthoringEndpoints();
+app.MapAuthoringEndpoints(playerGateway.Catalog);
 app.MapWatchlistEndpoints(worldHost);
 app.MapDecisionSandboxEndpoints(worldHost);
 app.MapBrainEndpoints(worldHost); // AD-160b: ler o cérebro

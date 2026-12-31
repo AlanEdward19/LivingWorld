@@ -32,7 +32,21 @@ public sealed record NpcObservable(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     LivingWorld.Simulation.Objects.OutfitView? Outfit = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    LivingWorld.Simulation.Objects.BodyView? Body = null);
+    LivingWorld.Simulation.Objects.BodyView? Body = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    LivingWorld.Api.Visual.Catalogs.ThrownVisual? Thrown = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    bool? Blur = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Run = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    NoticeVisual? Notice = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    long? HeldBy = null);
+
+/// <summary>#1361: a reação a quem passou correndo: <c>look</c>, <c>startle</c>, <c>fear</c> ou <c>awe</c>, o ponto (células) para onde a pessoa olha, quando foi (ms de mundo), se o vento
+/// levou o chapéu e o que estava solto, e se ela comenta com quem está ao lado.</summary>
+public sealed record NoticeVisual(string Kind, double X, double Y, long AtMs, bool Gust, bool Talks);
 
 /// <summary>Gravidez só depois de aparecer (<c>Intimacy.ShowsAfterDays</c>, o mesmo marco em que a vila reage); fração da gestação
 /// em vigésimos.</summary>
@@ -47,8 +61,10 @@ public sealed record EmotionsVisual(double Grief, double Fear, double Anger, dou
 /// <summary>Carga pessoal (AD-147): recurso e unidades.</summary>
 public sealed record CarriedVisual(int ResourceId, int Quantity, string? ResourceName = null);
 
-/// <summary>Recipiente que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>).</summary>
-public sealed record HeldObjectVisual(long ItemId, int DesignId);
+/// <summary>Peça que a pessoa levou de casa (AD-157): a peça e o design (forma e material em <c>/designs/{id}</c>). #47 (ADR-0081): <c>Pose</c> é como o
+/// corpo a leva, o nome do ponto de uso (<c>hold</c> na mão, <c>wear</c> nas costas, <c>pull</c> puxada, <c>ride</c> dentro); ausente se não funciona.</summary>
+public sealed record HeldObjectVisual(long ItemId, int DesignId,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Pose = null);
 
 /// <summary>Densidade de uma cidade no escopo Mundo: quantos materializados estão dentro dos limites, quantos ainda são pool, as
 /// ações mais comuns e a temperatura do lugar. O mapa-múndi vê a cidade viva sem receber cada morador. #242: <c>Inside</c> conta quem está dentro dos
@@ -60,7 +76,8 @@ public sealed record ActionCount(ActionType? Action, int Count);
 
 /// <summary>Função legível e ocupação de um prédio (só o que muda; planta e andares ficam em <c>BuildingVisual</c>). AD-189:
 /// <see cref="Lit"/> = no escuro, há luz ligada no prédio (onde o catálogo modela a luz) ou gente acordada dentro; casa com todos dormindo
-/// ou vazia fica escura.</summary>
+/// ou vazia fica escura; na casa sem candeia nem fogo, também (#189). <see cref="Heated"/> = o fogo da casa ardeu hoje (a fumaça da chaminé);
+/// <see cref="FirewoodUnits"/> e <see cref="LampUnits"/> = lenha e luz no estoque dela. Nulos no prédio sem casa e no mundo sem a regra.</summary>
 public sealed record BuildingStateVisual(
     long BuildingId,
     int BuildingTypeId,
@@ -76,7 +93,60 @@ public sealed record BuildingStateVisual(
     IReadOnlyList<StockLine> Stock,
     long PantryUnits,
     bool Closed,
-    bool Lit = false);
+    bool Lit = false,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Heated = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? FirewoodUnits = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? LampUnits = null)
+{
+    /// <summary>#210: milésimos do prédio que o fogo levou e ninguém consertou ainda; ausente = inteiro.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? BurntPm { get; init; }
+
+    /// <summary>#186: o que o prédio faz para quem é de fora, lido do que rende nele; ausente quando ele só tem a função de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingUseVisual? Use { get; init; }
+
+    /// <summary>#218: as partes feitas com técnica inventada; ausente na casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<BuildingPartVisual>? Fabric { get; init; }
+}
+
+/// <summary>#210: um foco aceso como o motor o tem: o que queima (<c>building</c>, <c>crop</c>, <c>woods</c>), o retângulo no mapa, a força das chamas
+/// e quanto já se foi (milésimos, em degraus de <see cref="FireProjector.Step"/>), a causa do dado e quanta gente já está apagando.</summary>
+public sealed record FireVisual(long Id, string Kind, CellCoord Location, int Width, int Height, int HeatPm, int BurntPm, string Cause, int Crew)
+{
+    public long? BuildingId { get; init; }
+
+    /// <summary>#869: onde o foco começou dentro do prédio (andar e célula local da planta); ausente fora de prédio.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Simulation.Fire.FireSeat? Seat { get; init; }
+}
+
+/// <summary>#218: uma parte do prédio. <c>Look</c> é o que o cliente desenha (<c>wall</c>, <c>roof</c>, <c>window</c>, <c>hearth</c>,
+/// <c>drain</c>); <c>Level</c>, quão boa é a técnica; <c>Tech</c>, a tecnologia de que veio.</summary>
+public sealed record BuildingPartVisual(string Part, string Look, int Level, string Tech, long DoneTick);
+
+/// <summary>#186: o uso emergente do prédio. <c>Label</c> compõe-se do que rende, do maior para o menor (mesa, pouso, venda, ofício); não há
+/// lista de estabelecimentos. <c>Name</c> é o que o povo dá à casa aberta, na língua de quem atende. O cliente desenha pelo que há
+/// (<c>Seats</c>, <c>Beds</c>, <c>Trades</c>), nunca pelo nome.</summary>
+public sealed record BuildingUseVisual(string Label, string? Name, int Trades)
+{
+    public long? KeeperId { get; init; }
+    public int Seats { get; init; }
+    public int Beds { get; init; }
+    /// <summary>Domicílios que moram de aluguel aqui.</summary>
+    public IReadOnlyList<long> GuestHouseholdIds { get; init; } = [];
+    public long MealPrice { get; init; }
+    public long BedRent { get; init; }
+    /// <summary>Moeda que cada verbo rendeu no último ano (refeições, comida levada, camas).</summary>
+    public long MealIncome { get; init; }
+    public long GoodsIncome { get; init; }
+    public long BedIncome { get; init; }
+    public long SinceTick { get; init; }
+    /// <summary>A falta que levou a abrir (<c>companhia:N</c>, <c>cama:N</c>) e o evento da abertura.</summary>
+    public string? Why { get; init; }
+    public long? CauseEventId { get; init; }
+}
 
 /// <summary>Uma linha de estoque resumido: até 10 unidades exato, acima disso dois algarismos significativos.</summary>
 public sealed record StockLine(int ResourceId, long Quantity, string? ResourceName = null);
@@ -88,8 +158,10 @@ public sealed record CropVisual(
     long Id, CellCoord Plot, int ResourceId, string Status, string Stage, double Fraction, bool Thirsty,
     double SownHectares, double ArableHectares, long Standing, string? ResourceName, long? FarmId, long? OwnerId, long ExpectedHarvest);
 
-/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador.</summary>
-public sealed record AnimalVisual(long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf);
+/// <summary>Animal no escopo Cidade: espécie, célula, energia em dezenas, se carrega doença e de quem é predador. #167: com a vida selvagem
+/// ligada, também o porte (décimos do adulto da espécie), se é filhote e o que faz agora (Rest, Sleep, Graze, Hunt, Flee); nulos sem ela.</summary>
+public sealed record AnimalVisual(
+    long Id, string Species, CellCoord Position, int Energy, bool CarriesDisease, string? PredatorOf, double? Size = null, bool? Young = null, string? Activity = null);
 
 /// <summary>Fauna agregada no escopo Mundo: espécie por região, quantos e o centro do bando.</summary>
 public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, CellCoord Center);
@@ -97,7 +169,12 @@ public sealed record FaunaGroupVisual(string Species, int RegionId, int Count, C
 /// <summary>Espólio no chão (AD-168): onde, de quem era, de que casa, unidades, o recipiente e quem foi buscar ou leva.</summary>
 public sealed record LeavingVisual(
     long Id, CellCoord Location, long DeadId, long? HouseholdId, long? HeirHouseholdId, long Tick, long Units,
-    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId);
+    long? ItemId, int? DesignId, long? FetcherId, long? CarrierId)
+{
+    /// <summary>#904: a hora em que caiu do céu; ausente = não veio de lá. Este é mandado também fora do recorte da cidade: a cova se vê de longe.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? FellMs { get; init; }
+}
 
 /// <summary>Objeto inventado (peça feita de um design): casa dona, quem o leva agora, onde está, se está à venda; forma e material
 /// da peça raiz aqui e o resto em <c>/designs/{id}</c>.</summary>

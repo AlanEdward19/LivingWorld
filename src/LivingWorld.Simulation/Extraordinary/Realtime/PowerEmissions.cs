@@ -245,6 +245,7 @@ internal static class PowerEmissions
         PowerForms.CheckLoss(world, ctx, npc);
         if (falls) PowerMobility.ForceDown(world, ctx, npc);
         PowerForms.Reschedule(world, ctx, npc);
+        HighSpeed.Falter(world, ctx, npc); // #1361
     }
 
     /// <summary>O poder que o tem no ar (ou, viajando, todos com que voa) fica calado por inteiro?</summary>

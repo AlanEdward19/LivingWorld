@@ -4,6 +4,7 @@ extends Node3D
 ## fora (`cosmos_fringe.gd`); (2) uma foto do mapa e da faixa, tirada do ângulo em que ele está, segue pintada no planeta: na troca do 3D pela
 ## foto cada telhado e cada copa fica onde estava.
 
+const SkyLight := preload("res://Scenes/render/sky_light.gd")
 const BACKDROP := preload("res://shaders/cosmos/backdrop.gdshader")
 const SEAM := preload("res://shaders/cosmos/seam.gdshader")
 const Fringe := preload("res://Scenes/cosmos/cosmos_fringe.gd")
@@ -80,7 +81,7 @@ func follow(shown: float, covered: bool, light: Vector3, delta: float, ground_li
 			m.set_shader_parameter("show", smoothstep(0.0, 0.7, shown))
 			m.set_shader_parameter("exposure", env.tonemap_exposure)
 			m.set_shader_parameter("white", env.tonemap_white)
-			m.set_shader_parameter("contrast", env.adjustment_contrast if env.adjustment_enabled else 1.0)
+			m.set_shader_parameter("contrast", SkyLight.CONTRAST if env.adjustment_enabled else 1.0)
 			m.set_shader_parameter("saturation", env.adjustment_saturation if env.adjustment_enabled else 1.0)
 	_seam.material_override.set_shader_parameter("ground_light", ground_light)
 	if _waiting > 0:

@@ -144,6 +144,9 @@ func building_type_name(type_id: int) -> String:
 func building_name(id: int, server_name: String = "") -> String:
 	var state: Dictionary = store.building_states.get(id, {}) if store != null else {}
 	var building = store.buildings.get(id) if store != null else null
+	var use: Dictionary = state.get("use", {})
+	if String(use.get("name", "")) != "": # #186: o nome que o povo deu à casa aberta
+		return String(use.name)
 	if String(state.get("location_type_name", "")) != "":
 		return String(state.location_type_name)
 	var typed := String(state.get("type_name", ""))
@@ -222,6 +225,8 @@ func title_of(entity: Dictionary) -> String:
 			return "Bando de %s (%d)" % [species_name(String(group.species)), int(group.count)] if group != null else "Bando"
 		LEAVING:
 			var leaving = store.leavings.get(int(id)) if store != null else null
+			if leaving != null and float(leaving.get("fell_ms", -1.0)) >= 0.0: # #904
+				return "Caiu do céu"
 			return "Espólio de %s" % person_name(int(leaving.dead_id)) if leaving != null and int(leaving.dead_id) >= 0 else "Espólio"
 		ITEM:
 			return String(entity_names.get(key(entity), "Objeto nº %d" % int(id)))
@@ -352,7 +357,7 @@ func work_kind_text(kind: String) -> String:
 	if kind.begins_with("predio-"):
 		var name := building_type_name(kind.trim_prefix("predio-").to_int())
 		return name.to_lower() if name != "" else "prédio da cidade"
-	return {"casa": "casa", "oficina": "oficina", "poco": "poço", "chafariz": "chafariz", "calcamento": "calçamento", "desfeita": "obra desfeita",
+	return {"casa": "casa", "oficina": "oficina", "reforma": "reforma", "poco": "poço", "chafariz": "chafariz", "calcamento": "calçamento", "ponte": "ponte", "desfeita": "obra desfeita",
 		"sem-pagamento": "sem pagamento", "emprego": "voltou ao emprego"}.get(kind, kind.replace("-", " "))
 
 

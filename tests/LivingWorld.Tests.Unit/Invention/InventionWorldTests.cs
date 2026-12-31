@@ -20,10 +20,15 @@ public class InventionWorldTests
     internal const int Years = 6;
 
     internal sealed record Observed(ulong Seed, IReadOnlyList<Design> Designs, IReadOnlyList<DesignTombstone> Tombstones,
-        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0);
+        IReadOnlyList<KnownDesign> Known, long FirstTick, string Hash, long NextNpcId, long CraftInventions, long FootWaterTrips = 0,
+        IReadOnlySet<long>? Pressed = null, IReadOnlyList<long>? CraftInventors = null);
 
     /// <summary>Corrida compartilhada (ADR-0044): só valores observados saem daqui; o teste de equivalência confere o hash.</summary>
     private static readonly Lazy<Observed[]> Runs = new(() => [Run(1, Eager), Run(2, Eager)]);
+
+    /// <summary>#1338: quem o motor deixa tentar: tem idade e não depende da casa. Na semente 5 só alguém de 83 anos, cuidado pela família, chega ao limiar.</summary>
+    private static bool MayInvent(WorldState world, long id) => world.FindNpc(new(id)) is { IsAlive: true } npc
+        && npc.AgeYears(world.CurrentDate) >= world.InventionRules!.MinInventorAgeYears && !PrototypeBench.TooFrail(world, npc);
 
     /// <summary>#291: no mapa de região, onde a água no caminho custa minutos a pé (célula de ~250 m); <paramref name="costWeights"/>
     /// troca a escala (a vila de 1,5 m é o controle negativo da medida de taxa).</summary>
@@ -31,10 +36,16 @@ public class InventionWorldTests
     {
         var (world, clock) = ScenarioRunner.Create(seed, inventionRules: rules, costWeights: costWeights ?? ScenarioRunner.RegionalCostWeights);
         long firstTick = world.Invention!.Designs.Count;
-        clock.Run(world, Years * world.Calendar.HoursPerYear);
+        var pressed = new HashSet<long>(); // quem chegou a perder no vau, a pé, os minutos que fazem pensar numa saída
+        for (int step = world.Calendar.HoursPerDay / 4, h = 0; h < Years * world.Calendar.HoursPerYear; h += step)
+        {
+            clock.Run(world, step);
+            foreach (var mind in world.Invention.Minds) if (mind.FrustrationMinutes >= rules.FrustrationThresholdMinutes && MayInvent(world, mind.NpcId)) pressed.Add(mind.NpcId);
+        }
         var ledger = world.Invention!;
         return new Observed(seed, ledger.Designs.ToList(), ledger.Tombstones.ToList(), ledger.Known.ToList(), firstTick, WorldSnapshot.CanonicalHash(world), world.NextNpcId,
-            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips);
+            world.InventionTally.Inventions, world.InventionTally.FootWaterTrips, pressed,
+            [.. ledger.Designs.Where(d => d.Origin == DesignOrigin.Invented && ledger.FunctionOf(d.Id) == 0).Select(d => d.InventorId)]);
     }
 
     [Fact]

@@ -6,15 +6,15 @@ namespace LivingWorld.Simulation.Objects;
 // Parte de HomePlanLoader — #297 (AD-326): o gosto pelo passatempo (caráter, aspiração, prática), a saída de casa e o nome das habilidades que só os passatempos exercitam.
 public static partial class HomePlanLoader
 {
-    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square, PastimeOuting.Fair];
+    private static readonly string[] OutingPlaces = [PastimeOuting.Walk, PastimeOuting.Shop, PastimeOuting.Square, PastimeOuting.Fair, PastimeOuting.Trip];
 
-    /// <summary><c>taste: {traits?: {traço: peso -20..20}, aspirations?: {id: pontos 0..100}, skill?: id, perSkill?: 0..10}</c>; ausente, nulo.</summary>
+    /// <summary><c>taste: {traits?: {traço: peso -20..20}, aspirations?: {id: pontos 0..100}, skill?: id, perSkill?: 0..10, faith?: -100..100}</c>; ausente, nulo.</summary>
     private static bool ParseTaste(JsonNode? node, string at, out PlanTaste? taste, out string? error)
     {
         taste = null;
         error = null;
         if (node is null) return true;
-        if (node is not JsonObject t) { error = $"{at}: {{traits?, aspirations?, skill?, perSkill?}}"; return false; }
+        if (node is not JsonObject t) { error = $"{at}: {{traits?, aspirations?, skill?, perSkill?, faith?}}"; return false; }
         Dictionary<string, double>? traits = null, aspirations = null;
         if (t["traits"] is { } tn)
         {
@@ -38,14 +38,15 @@ public static partial class HomePlanLoader
             }
         }
 
-        double skill = 0, perSkill = 0;
+        double skill = 0, perSkill = 0, faith = 0;
+        if (!Opt(t, "faith", -100, 100, ref faith, $"{at}.faith: peso de -100 a 100", out error)) return false; // #305
         if (!Opt(t, "skill", 0, 10_000, ref skill, $"{at}.skill: id de habilidade", out error) || !Opt(t, "perSkill", 0, 10, ref perSkill, $"{at}.perSkill: de 0 a 10", out error)) return false;
         if (perSkill > 0 && skill <= 0) { error = $"{at}.skill: perSkill pede a habilidade"; return false; }
-        taste = new PlanTaste(traits, aspirations, (int)skill, perSkill);
+        taste = new PlanTaste(traits, aspirations, (int)skill, perSkill, faith);
         return true;
     }
 
-    /// <summary><c>outing: {place: walk|shop|square|fair, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?}</c>.</summary>
+    /// <summary><c>outing: {place: walk|shop|square|fair|trip, stayMin: [mín, máx], effects[], practice[]?, walkMin?, store? (shop), daylight?, dry?}</c>.</summary>
     private static bool ParseOuting(JsonNode? node, string at, Func<string, bool> knownNeed, out PlanOuting? outing, out string? error)
     {
         outing = null;

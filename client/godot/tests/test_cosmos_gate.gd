@@ -253,9 +253,11 @@ func test_leaving_the_world_frees_the_gate() -> void:
 	var app = await _app()
 	var gate: WeakRef = weakref(app.cosmos)
 	var data: WeakRef = weakref(app.cosmos.data)
+	var watch: WeakRef = weakref(app.sky_watch)
 	await _drop(app)
 	eq(gate.get_ref(), null, "a porta morreu")
 	eq(data.get_ref(), null, "e o leitor também")
+	eq(watch.get_ref(), null, "e quem vigia o céu visto do chão (#904)")
 
 
 func test_the_view_speaks_the_name_of_the_saved_world() -> void:

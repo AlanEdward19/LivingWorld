@@ -170,6 +170,20 @@ public sealed record WeatherRules
     public double RoughSleepVulnerableFactor { get; init; } = 3;
     public double RoughSleepHealthPerDegNight { get; init; } = 1;
 
+    /// <summary>#167: a estação no corpo: a parte da morte que nenhuma doença nomeada explica cresce tanto por °C que o mês fica abaixo da média do
+    /// ano, e cai outro tanto acima dela (a média do ano não muda). Nulo = sem estação, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SeasonDeathPerC { get; init; }
+
+    /// <summary>#167: no frio a gente vive junta dentro de casa: a doença que o frio favorece passa tanto mais por °C que o mês fica abaixo da média
+    /// do ano. Nulo = só a estação declarada no perfil da doença, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? IndoorContagionPerC { get; init; }
+
+    /// <summary>#167: em dia de geada, quem dorme ao relento pega as doenças que o frio favorece tantas vezes mais. Nulo = o relento não muda o contágio, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? RoughSleepContagion { get; init; }
+
     /// <summary>Seca: a fonte natural dá só esta fração da água por dia de seca severa (a fração de chuva sobre o limiar).</summary>
     public double DroughtSpringFloor { get; init; } = 0.2;
 

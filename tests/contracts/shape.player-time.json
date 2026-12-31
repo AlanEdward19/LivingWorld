@@ -2,6 +2,7 @@
   "canSkip": "boolean",
   "danger?": [
     {
+      "early?": "boolean",
       "id": "string",
       "text": "string"
     }
@@ -18,6 +19,7 @@
     "talks": "boolean",
     "walks": "boolean"
   },
+  "heldForCare?": "boolean",
   "lastWakeReason?": "string",
   "lodging?": {
     "buildingId": "number",
@@ -31,7 +33,19 @@
     "text": "string"
   },
   "playersPresent": "number",
+  "proposals?": [
+    {
+      "change": "string",
+      "deadline": "string",
+      "id": "number",
+      "kind": "string",
+      "later": "boolean",
+      "text": "string",
+      "untilMs": "number"
+    }
+  ],
   "rhythm": "string",
+  "selfCare?": "boolean",
   "skipping": "boolean",
   "sleeping": "boolean",
   "tickDeltaMs": "number",

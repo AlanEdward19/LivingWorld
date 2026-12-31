@@ -22,6 +22,10 @@ public sealed class CareerJob
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
     public int Unpaid { get; set; }
 
+    /// <summary>#694: quando a pessoa foi contratada, no mundo com a folga da folha (<c>cashReserveDays</c>): quem sai primeiro é o mais novo de casa. Nulo: sem a regra, ou contratada antes dela.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public long? HiredMs { get; set; }
+
     /// <summary>Último dia (do calendário do mundo) com turno cumprido ou falta registrada: um turno por dia.</summary>
     public long ShiftDay { get; set; } = -1;
 
@@ -165,6 +169,10 @@ public sealed class VisitState
     public long UntilMs { get; set; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public long? Asker { get; set; }
+
+    /// <summary>#305: a interação do catálogo que levou a pessoa até lá (pedir a bênção); nula na visita de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Purpose { get; set; }
 }
 
 /// <summary>#277: a intenção de visita que não se cumpriu (ninguém atendeu, ou o motivo era passageiro): quem queria ir, a qual casa (<see cref="HomeId"/>: #278, a intenção é para o domicílio, quem atende varia), quantas vezes tentou, a última tentativa e por que não deu. <c>GaveUpMs</c> &gt; 0: desistiu

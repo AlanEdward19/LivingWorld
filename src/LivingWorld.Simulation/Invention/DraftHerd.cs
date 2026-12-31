@@ -177,7 +177,7 @@ internal static class DraftHerd
                 if (world.FindNpc(id) is { IsAlive: true } n && n.AgeYears(world.CurrentDate) >= rules.MinInventorAgeYears && ledger.DroverSkill(id.Value) > skill)
                     (best, skill) = (n, ledger.DroverSkill(id.Value));
             if (best is null) continue;
-            long handling = (haul.NoviceHandlingPm + (1000L - haul.NoviceHandlingPm) * skill / 1000) * InventionSystem.FreeHours(best, rules) / Math.Max(1, rules.FreeHoursIdle);
+            long handling = (haul.NoviceHandlingPm + (1000L - haul.NoviceHandlingPm) * skill / 1000) * InventionSystem.FreeHours(world, best, rules) / Math.Max(1, rules.FreeHoursIdle);
             for (int i = 0; i < herd.Count; i++)
             {
                 var a = herd[i];
@@ -250,7 +250,7 @@ internal static class VehicleRepair
             var maker = MakerFor(world, home, design.Id);
             if (maker is null) continue;
             long hours = Math.Max(1, ledger.PullOf(design, rules).BuildMinutes * (long)rules.Haul!.RepairWorkPm / 1000 * worn / Math.Max(1, life) / 60);
-            if (hours > (long)InventionSystem.FreeHours(maker, rules) * world.Calendar.DaysPerMonth) continue;
+            if (hours > (long)InventionSystem.FreeHours(world, maker, rules) * world.Calendar.DaysPerMonth) continue;
             long wage = maker.Household == home.Id ? 0 : (long)Math.Ceiling(hours * InventionMarket.HourlyWage(world, maker));
             if (head.Wallet.Amount < wage + (wage > 0 ? home.Members.Count * InventionMarket.FoodReserveDays : 0)) continue;
             int zMin = design.Parts.Min(p => p.OffsetZMm);

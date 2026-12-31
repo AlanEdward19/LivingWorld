@@ -1,4 +1,7 @@
 using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Population.Body;
+using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Scheduling;
 
@@ -16,27 +19,59 @@ internal static class RepairWorks
         {
             if (world.Ground!.Builds.Exists(w => w.Building == building.Id.Value) || world.FindActiveCity(building.City) is not { } city) continue;
             var (household, owner) = OwnerOf(world, building);
-            int pm = building.DamagePm;
-            long hours = HoursOf(world, pm);
-            var work = new BuildWork
+            if (world.FindNpc(new NpcId(owner)) is { ControllerId: not null } conducted) // #923, #1065: gastar no conserto é de quem conduz; outro adulto da casa pode encomendar
             {
-                City = city.Id.Value,
-                Kind = BuildKind.Repair,
-                Building = building.Id.Value,
-                X = building.Position!.Value.X,
-                Y = building.Position.Value.Y,
-                Household = household,
-                Owner = owner,
-                HoursTotal = hours,
-                HoursLeft = hours,
-                RepairPm = pm,
-                StartTick = ctx.CurrentTick,
-                LastProgressTick = ctx.CurrentTick,
-            };
-            if (BuildWorks.OwnerGone(world, work)) continue; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
-            work.Id = world.Ground.NextWorkId++;
-            BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
+                if (OtherOf(world, building, conducted) is not { } other)
+                {
+                    LivingWorld.Simulation.Players.LifeOfferActs.AskRepair(world, conducted, building, CostOf(world, building.DamagePm));
+                    continue;
+                }
+                owner = other.Id.Value;
+            }
+            Open(world, ctx, city, building, household, owner);
         }
+    }
+
+    private static Npc? OtherOf(WorldState world, Building building, Npc conducted) =>
+        conducted.Household is { } h && world.FindHousehold(h) is { } home && home.Dwelling == building.Id
+            ? home.Members.Select(world.FindNpc).OfType<Npc>().Where(n => n.IsAlive && n.ControllerId is null
+                && world.LifeStageRules.LifeStageOf(n.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder).OrderBy(n => n.Id.Value).FirstOrDefault()
+            : null;
+
+    /// <summary>#1065: o conserto que <paramref name="orderer"/> mandou fazer no prédio dele; o motivo, se não cabe.</summary>
+    internal static string? Order(WorldState world, TickContext ctx, Npc orderer, long buildingId)
+    {
+        if (!world.StreetsOn || world.FindBuilding(new BuildingId(buildingId)) is not { DamagePm: > 0, UnderWork: null, Position: not null } building
+            || world.FindActiveCity(building.City) is not { } city) return "não há o que consertar";
+        if (world.Ground!.Builds.Exists(w => w.Building == buildingId)) return "a casa já está em obra";
+        var (household, owner) = OwnerOf(world, building);
+        if (owner != orderer.Id.Value && orderer.Household?.Value != household) return "a casa não é sua";
+        return Open(world, ctx, city, building, household, orderer.Id.Value) ? null : "ninguém da casa pode encomendar a obra";
+    }
+
+    private static bool Open(WorldState world, TickContext ctx, LivingWorld.Domain.Cities.City city, Building building, long household, long owner)
+    {
+        int pm = building.DamagePm;
+        long hours = HoursOf(world, pm);
+        var work = new BuildWork
+        {
+            City = city.Id.Value,
+            Kind = BuildKind.Repair,
+            Building = building.Id.Value,
+            X = building.Position!.Value.X,
+            Y = building.Position.Value.Y,
+            Household = household,
+            Owner = owner,
+            HoursTotal = hours,
+            HoursLeft = hours,
+            RepairPm = pm,
+            StartTick = ctx.CurrentTick,
+            LastProgressTick = ctx.CurrentTick,
+        };
+        if (BuildWorks.OwnerGone(world, work)) return false; // casa só de crianças: espera alguém que possa encomendar, sem abrir e desfazer todo dia
+        work.Id = world.Ground!.NextWorkId++;
+        BuildWorks.Register(world, ctx, work, $"{household}|{hours}|0|0");
+        return true;
     }
 
     /// <summary>O dano que esta obra cobriu está reposto.</summary>

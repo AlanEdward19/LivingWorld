@@ -107,8 +107,7 @@ public class PackLimitsTests
     /// <summary>A vila num mapa autorado célula a célula, como o de um mundo do menu.</summary>
     private static string Authored(int side) => PackFixtures.Edit(PackFixtures.Village, r =>
     {
-        r["Width"] = side;
-        r["Height"] = side;
+        LivingWorld.Tests.Unit.Cities.SmallMaps.Shrink(r, side, center: side / 2);
         r["Cells"] = new JsonArray([.. Enumerable.Range(0, side * side).Select(i => new JsonObject { ["X"] = i % side, ["Y"] = i / side, ["Terrain"] = 1, ["Biome"] = 1, ["Altitude"] = 0 })]);
     });
 

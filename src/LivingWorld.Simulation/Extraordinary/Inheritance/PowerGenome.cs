@@ -84,6 +84,22 @@ public static class PowerGenome
         return genome;
     }
 
+    /// <summary>#305: quem o cenário dotou de um poder com genética própria (<c>Descriptors[].Genetics</c>) tem o genótipo que o explica, e o passa aos filhos: uma cópia no dominante, as que manifestam no recessivo. Quem já o
+    /// manifesta pelos genes, e o poder poligênico (o escore é de muitos loci), ficam como estão.</summary>
+    internal static void Explain(WorldState world, Npc npc, IReadOnlyList<string> powers)
+    {
+        if (world.Extraordinary.InheritanceRules?.PerPower is not { } declared) return;
+        ulong genome = Of(world, npc), before = genome;
+        foreach (var locus in Layout(world.Extraordinary))
+        {
+            if (!powers.Contains(locus.PowerId, StringComparer.Ordinal) || !declared.ContainsKey(locus.PowerId) || locus.Genetics.Mode == PowerInheritanceMode.Polygenic) continue;
+            int needed = locus.Genetics.Mode is PowerInheritanceMode.Dominant or PowerInheritanceMode.XLinkedDominant || locus.Genetics.IsXLinked && npc.Sex == Sex.Male ? 1 : 2;
+            if (Dose(locus, genome) < needed) genome = With(genome, locus.FirstLocus, needed);
+        }
+
+        if (genome != before) npc.SetPowerGenome(genome);
+    }
+
     /// <summary>Genótipo do filho. A mãe dá um dos seus dois alelos; o pai, um dos dois no autossomo e o seu único X à filha
     /// (ao filho dá o Y). Pai desconhecido dá um alelo da população. O alelo sem o poder muta com a taxa do poder.</summary>
     public static ulong Inherit(IReadOnlyList<PowerLocus> layout, ulong mother, ulong? father, Sex childSex, WorldRng rng)

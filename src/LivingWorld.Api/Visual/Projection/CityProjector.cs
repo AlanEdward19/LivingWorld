@@ -75,7 +75,7 @@ public static class CityProjector
             return Result<CitySnapshot>.Fail($"cidade {cityId} não encontrada");
 
         var residents = world.Npcs
-            .Where(n => n.IsAlive && n.City == cityId && !LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, n)) // #263: quem está no turno de trabalho não está no mapa
+            .Where(n => n.IsAlive && n.City == cityId && (!LivingWorld.Simulation.Objects.FairGround.OutOfSight(world, n) || LivingWorld.Simulation.Objects.DailyCar.OnRoad(world, n))) // #263: quem está no turno de trabalho não está no mapa; #296: quem dirige na rota, sim
             .Select(n => new CityResidentMarker(
                 n.Id, LivingWorld.Simulation.Objects.FairGround.StallOf(world, n)?.Cell ?? n.CurrentLocation, n.CurrentAction, ExtraordinaryNpcVisualProjector.Build(world, n.Id), n.Appearance))
             .ToList();

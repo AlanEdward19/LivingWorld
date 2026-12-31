@@ -27,7 +27,7 @@ public static class FishingOuting
 
     /// <summary>As horas de hoje da pessoa: quem tem emprego pesca depois do turno.</summary>
     private static int FreeToday(WorldState world, Npc npc) =>
-        npc.Employer is null ? world.InventionRules!.FreeHoursIdle : world.InventionRules!.FreeHoursEmployed;
+        InventionSystem.FreeHours(world, npc, world.InventionRules!);
 
     private static int SpentToday(WorldState world, in Fisher f) =>
         f.Day == world.CurrentDate.TotalHours / world.Calendar.HoursPerDay ? f.HoursToday : 0;
@@ -52,14 +52,14 @@ public static class FishingOuting
         var f = list[i];
         if (f.HoursLeft <= 0 || npc.Household is not { } h || h.Value != f.HouseholdId || SpentToday(world, f) >= FreeToday(world, npc)) return false;
         int hpd = world.Calendar.HoursPerDay, hour = world.CurrentDate.Hour;
-        if (hour >= world.StreetRules.BuildDaylightEndHour || hour < (npc.Employer is null ? hpd / 4 : hpd / 2)) return false;
+        if (hour >= world.StreetRules.BuildDaylightEndHour || hour < (world.HasWork(npc) ? hpd / 2 : hpd / 4)) return false;
         long now = world.CurrentDate.TotalHours;
         if (npc.HungerAt(now) < world.StreetRules.HelperNeedFloor || npc.ThirstAt(now) < world.StreetRules.HelperNeedFloor) return false;
         if (world.FindHousehold(h) is not { IsHomeless: false } home
             || world.EconomyRules.FoodIn(home.Stock) >= (long)home.Members.Count * world.Calendar.DaysPerMonth
             || WaterFetch.HomeNeedsWater(world, npc) || !WeatherNow.OutdoorWorkable(world, new CellCoord(f.X, f.Y))) return false;
         if (Gear.IsHome(world, npc, home) && !HasCraft(world, npc, f.HouseholdId, atHome: true)) return false; // alguém da casa está com a peça
-        if (npc.Employer is null) return true;
+        if (!world.HasWork(npc)) return true;
         var profession = npc.Profession == ProfessionType.None ? (ProfessionType?)null : npc.Profession;
         return Careers.CareerRoutine.Now(world, npc, world.ActionCatalog, profession, world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)))
             is not (Domain.Behavior.ActionType.Work or Domain.Behavior.ActionType.Sleep);
@@ -116,8 +116,10 @@ public static class FishingOuting
         var craft = Gear.CraftOf(world, npc, f.HouseholdId);
         if (craft.SpeedMmS <= 0) return; // sem a peça à mão, a tarde passou e nada veio
         int unitG = rules.UnitGramsOf(Fish(world).Id);
-        double grams = Math.Min(Fishing.GramsPerHour(world, npc.City, craft) * hours * (0.75 + 0.5 * ctx.DrawFor("fishing-luck", unchecked(npc.Id.Value * 1_000_003L + now))),
+        double skilled = Population.Trades.TradeWork.Output(world, npc, Domain.Population.Trades.TradeActivity.Fishing); // #96: quem sabe tira mais
+        double grams = Math.Min(Fishing.GramsPerHour(world, npc.City, craft) * skilled * hours * (0.75 + 0.5 * ctx.DrawFor("fishing-luck", unchecked(npc.Id.Value * 1_000_003L + now))),
             Math.Max(0, craft.PayloadG - ledger.CarriedGrams(npc.Id.Value, rules)));
+        if (grams > 0) NotePractice(world, npc, f, hours, now); // antes do sorteio da ração inteira: a mesma tarde não pode valer num dia e no outro não
         long units = CropSystem.RoundStochastic(grams / unitG, ctx, "fishing-catch", npc.Id.Value, now);
         units = Math.Min(units, Fishing.Take(world, npc.City, units * unitG) / unitG);
         if (units <= 0) return;
@@ -125,6 +127,17 @@ public static class FishingOuting
         world.RecordResourceProduced(Fish(world), units);
         world.InventionTally.FishGrams += units * unitG;
         world.InventionTally.FishFoodUnits += units;
+    }
+
+    /// <summary>#96: a pescaria com a peça na mão e peixe na água é prática de pesca, mesmo no dia em que nada mordeu. A ida e a volta
+    /// (uma vez no dia) também são a jornada de quem vive da água, mas andar não ensina a pescar.</summary>
+    private static void NotePractice(WorldState world, Npc npc, in Fisher before, int hours, long now)
+    {
+        if (world.EmergentTradeRules is null) return;
+        long walked = 0;
+        if (before.Day != now / world.Calendar.HoursPerDay && world.FindHousehold(new HouseholdId(before.HouseholdId)) is { IsHomeless: false } home)
+            walked = (long)Math.Round(2 * Emergence.Mobility.TravelMs(world, npc, home.Location, new CellCoord(before.X, before.Y), 1.0, sheltered: true) / (double)WorldMillis.PerHour);
+        Population.Trades.TradeWork.Note(world, npc, Domain.Population.Trades.TradeActivity.Fishing, hours, Math.Min(walked, world.Calendar.HoursPerDay - hours));
     }
 
     /// <summary>Quem leva peixe e já não pesca volta para casa com ele antes do que não é urgente.</summary>
@@ -182,8 +195,13 @@ public static class FishingOuting
         near.Sort((a, b) => a.Days != b.Days ? a.Days.CompareTo(b.Days) : a.Id.CompareTo(b.Id)); // quem tem menos comida em casa primeiro
         foreach (var (_, _, other) in near)
         {
-            if (Grown(world, other, price) is not { } buyer) continue;
+            if ((Grown(world, other, price, free: true) ?? Grown(world, other, price)) is not { } buyer) continue;
             long units = Math.Min(Math.Min(spare, other.Members.Count - other.Stock.GetValueOrDefault(fish)), buyer.Wallet.Amount / price);
+            if (buyer.ControllerId is not null) // #1088: a carteira de quem um jogador conduz só abre se ele quiser: o vizinho oferece
+            {
+                if (units > 0) LivingWorld.Simulation.Players.LifeOfferActs.AskFish(world, buyer, seller, units, units * price);
+                continue;
+            }
             if (units <= 0 || !buyer.TryDebitWallet(new Money(units * price)).IsSuccess) continue;
             seller.CreditWallet(new Money(units * price));
             home.Withdraw(fish, units);
@@ -194,12 +212,27 @@ public static class FishingOuting
         }
     }
 
+    /// <summary>#1088: o peixe que o vizinho ofereceu e o jogador aceitou, pelo preço dito; o motivo, se já não dá.</summary>
+    internal static string? BuyOffered(WorldState world, Npc buyer, Npc seller, long units, long cost)
+    {
+        var fish = new ResourceType(world.InventionRules!.Cargo!.FishResourceId);
+        if (buyer.Household is not { } to || world.FindHousehold(to) is not { } home || seller.Household is not { } from || world.FindHousehold(from) is not { } theirs
+            || theirs.Stock.GetValueOrDefault(fish) < units) return "o vizinho já não tem o peixe";
+        if (!buyer.TryDebitWallet(new Money(cost)).IsSuccess) return $"faltam moedas: custa {cost}";
+        seller.CreditWallet(new Money(cost));
+        theirs.Withdraw(fish, units);
+        home.Deposit(fish, units);
+        world.InventionTally.FishSold += units;
+        world.InventionTally.FishCoins += cost;
+        return null;
+    }
+
     /// <summary>O crescido da casa com mais moeda (empate no menor id), com pelo menos <paramref name="coins"/>.</summary>
-    private static Npc? Grown(WorldState world, Household home, long coins)
+    private static Npc? Grown(WorldState world, Household home, long coins, bool free = false)
     {
         Npc? best = null;
         foreach (var id in home.Members)
-            if (world.FindNpc(id) is { IsAlive: true } npc && npc.Wallet.Amount >= coins
+            if (world.FindNpc(id) is { IsAlive: true } npc && npc.Wallet.Amount >= coins && !(free && npc.ControllerId is not null)
                 && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) is LifeStage.Adult or LifeStage.Elder
                 && (best is null || npc.Wallet.Amount > best.Wallet.Amount || (npc.Wallet.Amount == best.Wallet.Amount && npc.Id.Value < best.Id.Value)))
                 best = npc;

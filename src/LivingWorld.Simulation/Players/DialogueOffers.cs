@@ -76,6 +76,7 @@ public static class DialogueOffers
     public static Result<InteractionResult> Choose(WorldState world, TickContext ctx, Npc actor, long otherId, string choiceId)
     {
         if (world.FindNpc(new NpcId(otherId)) is not { } other) return Fail($"{PlayerCommands.NotFound} fala: pessoa desconhecida");
+        if (!HandReach.Level(world, actor, other)) return Fail($"{PlayerCommands.Conflict} fala: {PossessorLore.NameFor(world, actor, other)} está longe"); // #1368
         var choice = For(world, actor, other).FirstOrDefault(c => c.Id == choiceId) ?? Called(world, actor, other, choiceId);
         if (choice is null) return Fail($"{PlayerCommands.Conflict} fala: '{choiceId}' não está na conversa de agora");
         if (!choice.Available) return Fail($"{PlayerCommands.Conflict} fala: {choice.Reason}");

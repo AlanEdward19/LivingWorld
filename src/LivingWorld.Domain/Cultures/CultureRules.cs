@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace LivingWorld.Domain.Cultures;
 
 /// <summary>Um eixo de valor coletivo (#115): id livre, declarado pelo cenário (nunca <c>enum</c>). <see cref="Default"/> é a norma
@@ -60,10 +62,11 @@ public sealed record CultureRules
     public double MaxExperiencePerYear { get; init; } = 3;
 
     /// <summary>Cisão: a cidade cuja distância média (pontos) à referência da própria cultura passa de <see cref="SplitDistance"/> por
-    /// <see cref="SplitYears"/> anos seguidos forma cultura nova, se tiver <see cref="SplitMinResidents"/> moradores.</summary>
+    /// <see cref="SplitYears"/> anos seguidos forma cultura nova, se tiver <see cref="SplitMinResidents"/> moradores. Os anos são
+    /// uma geração: quem nasceu já no jeito novo é adulto. O mínimo de gente existe porque a média de um vilarejo oscila por acaso (#785).</summary>
     public double SplitDistance { get; init; } = 3;
-    public int SplitYears { get; init; } = 5;
-    public int SplitMinResidents { get; init; } = 20;
+    public int SplitYears { get; init; } = 25;
+    public int SplitMinResidents { get; init; } = 50;
 
     /// <summary>A referência da cultura acompanha as cidades dela por esta fração ao ano: a cultura inteira muda sem se dividir.</summary>
     public double ReferencePerYear { get; init; } = 0.1;
@@ -76,6 +79,10 @@ public sealed record CultureRules
     public double DissonanceWeight { get; init; } = 5;
     public double DissonanceTolerance { get; init; } = 0.06;
     public double DissonanceLeavePerYear { get; init; } = 2;
+
+    /// <summary>Ideologias (#61). Nulo = nenhuma nasce e o campo fica fora do snapshot e do hash.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IdeologyRules? Ideologies { get; init; }
 
     /// <summary>Preset medieval: os 11 eixos de <c>docs/domain/society.md</c>.</summary>
     public static CultureRules Medieval { get; } = new();
@@ -95,6 +102,8 @@ public static class CultureTargets
     public const string Separation = "norm.separation";
     /// <summary>Parte do cônjuge na herança (perfil da cidade).</summary>
     public const string SpouseShare = "norm.spouse-share";
+    /// <summary>#208: o quanto a pessoa crê que alguém possa ser possuído (valores de quem estranha, de quem procura e de quem trata).</summary>
+    public const string PossessionBelief = "belief.possession";
 
-    public static IReadOnlyList<string> Named { get; } = [AidGive, VocationPressure, Separation, SpouseShare];
+    public static IReadOnlyList<string> Named { get; } = [AidGive, VocationPressure, Separation, SpouseShare, PossessionBelief];
 }

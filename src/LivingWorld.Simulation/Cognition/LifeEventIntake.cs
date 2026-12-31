@@ -123,6 +123,24 @@ public static class LifeEventIntake
                     if (mother.FatherId is { } gf) Experience(world, gf.Value, LifeEventKind.ChildUnwedPregnancy, motherId, tick, parents);
                     return;
                 }
+            case WorldEventKind.ServiceBegan:
+                // #192: ir servir marca como um primeiro emprego, com quem manda na casa na lembrança
+                Experience(world, IdAt(payload, 0), LifeEventKind.Hired, IdAt(payload, 1), tick);
+                return;
+            case WorldEventKind.DowryPaid:
+                Experience(world, IdAt(payload, 1), LifeEventKind.AidReceived, IdAt(payload, 0), tick);
+                Experience(world, IdAt(payload, 0), LifeEventKind.AidGiven, IdAt(payload, 1), tick);
+                return;
+            case WorldEventKind.VentureFounded or WorldEventKind.WorkplaceBankrupt when world.NeedsRules.Psyche.PersonalityOrDefault is { LifeShifts.Count: > 0 } life:
+                // #150: o negócio próprio que abre, ou que quebra, muda quem o tem
+                if (world.FindNpc(new NpcId(IdAt(payload, 1))) is { IsAlive: true } owner)
+                    PersonalityMechanic.Live(owner, life, kind == WorldEventKind.VentureFounded ? life.VentureOpened : life.VentureFailed, 1);
+                return;
+            case WorldEventKind.AspirationEnded when world.NeedsRules.Aspirations is not null && Field(payload, 2) is "achieved" or "abandoned":
+                bool achieved = Field(payload, 2) == "achieved";
+                Experience(world, IdAt(payload, 0), achieved ? LifeEventKind.AspirationAchieved : LifeEventKind.AspirationAbandoned, 0, tick, 1.0,
+                    achieved ? world.NeedsRules.Aspirations!.Achieved : world.NeedsRules.Aspirations!.Abandoned);
+                return;
             case WorldEventKind.OrphanTakenIn:
             case WorldEventKind.ElderTakenIn: // #151: quem é acolhido guarda quem o acolheu
                 Experience(world, IdAt(payload, 0), LifeEventKind.TakenIn, IdAt(payload, 1), tick);
@@ -170,6 +188,9 @@ public static class LifeEventIntake
         void Offer(Npc? who, LifeEventKind kind, double scale)
         {
             if (who is not { IsAlive: true } || who.Id == dead.Id) return;
+            // #146: na família o afeto também pesa; sem vínculo registrado (o bebê, o irmão que mal conheceu) vale o parentesco
+            if (kind != LifeEventKind.FriendDied && rules.GriefByAffectionOrDefault > 0
+                && world.Relationships.TryGetValue(new RelationshipKey(who.Id, dead.Id), out var felt)) scale *= rules.ClosenessOf(felt.Affection);
             double current = mourned.TryGetValue(who.Id.Value, out var had) ? rules.ImpactOf(had.Kind).Salience * had.Scale : -1;
             if (rules.ImpactOf(kind).Salience * scale > current) mourned[who.Id.Value] = (kind, scale);
         }
@@ -178,11 +199,14 @@ public static class LifeEventIntake
             Offer(spouse, LifeEventKind.SpouseDied, 1.0);
         if (dead.MotherId is { } m) Offer(world.FindNpc(m), LifeEventKind.ChildDied, 1.0);
         if (dead.FatherId is { } f) Offer(world.FindNpc(f), LifeEventKind.ChildDied, 1.0);
+        bool social = world.FamilyRules.Kin is not null; // #173: quem criou enluta como pai, e quem foi criado como filho
+        if (social && Population.Family.Fatherhood.Role(world, dead) is { } reared) Offer(world.FindNpc(reared), LifeEventKind.ChildDied, 1.0);
 
         double namesakeGrief = world.FamilyRules.Names.NamesakeGriefScale;
         foreach (var other in world.AliveNpcIndex.Alive)
         {
-            if (other.MotherId == dead.Id || other.FatherId == dead.Id)
+            if (other.MotherId == dead.Id || other.FatherId == dead.Id
+                || (social && other.SocialFather?.Father == dead.Id.Value && Population.Family.Fatherhood.Role(world, other) == dead.Id))
                 Offer(other, LifeEventKind.ParentDied, 1.0);
             else if ((dead.MotherId is { } dm && other.MotherId == dm) || (dead.FatherId is { } df && other.FatherId == df))
                 Offer(other, LifeEventKind.SiblingDied, 1.0);

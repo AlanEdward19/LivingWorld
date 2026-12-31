@@ -43,6 +43,24 @@ public enum UtilityTerm : byte
 
     /// <summary>#115: os valores da pessoa (o que o povo dela acha certo) puxam ou seguram a ação.</summary>
     Culture,
+
+    /// <summary>#163: descontar o futuro muda quanto a despensa pesa.</summary>
+    FutureDiscount,
+
+    /// <summary>#163: gastar é perder; pesa em quem sente a perda mais que a mediana.</summary>
+    LossAversion,
+
+    /// <summary>#163: o que ela costuma fazer nesta parte do dia.</summary>
+    Habit,
+
+    /// <summary>#163: o que a casa está fazendo ali.</summary>
+    PeerImitation,
+
+    /// <summary>#163: o que ela acredita do lugar aonde iria.</summary>
+    Belief,
+
+    /// <summary>#147: o que as necessidades de dentro que estão baixas (segurança, pertencer, estima, propósito, descanso, lazer) puxam.</summary>
+    InnerNeed,
 }
 
 /// <summary>Quanto um termo somou (ou tirou) da utilidade de uma ação.</summary>
@@ -137,7 +155,9 @@ public sealed partial class BehaviorDecisionSystem
         where TLens : struct, IBrainLens
     {
         lens.Begin(action);
-        double baseValue = BaseTermOf(ctx, action, economy, eligibility, sink is not null || knockout is not null, out var baseTerm);
+        double baseValue = BaseTermOf(
+            ctx, action, economy, eligibility, sink is not null || knockout is not null || rules.BodyWeights is not null, out var baseTerm);
+        if (rules.BodyWeights is { } bodyWeights) baseValue *= BodyWeightOf(bodyWeights, baseTerm); // #147: o peso declarado no catálogo
         if (knockout is { } k && k == baseTerm) baseValue = 0;
         lens.Credit(UtilityGroup.Base, baseValue);
         Note(sink, action, baseTerm, baseValue, ref lens, UtilityGroup.Base);
@@ -176,6 +196,13 @@ public sealed partial class BehaviorDecisionSystem
 
         score += InnerLifeTerms(ctx, action, rules.Psyche, economy, baseValue, sink, knockout, ref lens);
         score += HormoneTerms(ctx, action, baseValue, sink, knockout, ref lens);
+        score += BiasTerms(ctx, action, rules.Psyche, economy, baseValue, sink, knockout, ref lens);
+        if (ctx.Inner?.NeedPulls is { } pulls && pulls[(int)action] is not 0 and var pull && knockout != UtilityTerm.InnerNeed)
+        {
+            score += pull;
+            lens.Credit(UtilityGroup.Pressure, pull);
+            Note(sink, action, UtilityTerm.InnerNeed, pull, ref lens, UtilityGroup.Pressure);
+        }
         if (action == ActionType.Work && ctx.SiteOffer > 0 && knockout != UtilityTerm.SiteWork)
         {
             // AD-179: a obra que paga quem precisa puxa para o trabalho, como a necessidade de renda (grupo Pressão)
@@ -271,6 +298,15 @@ public sealed partial class BehaviorDecisionSystem
         return value;
     }
 
+    private static double BodyWeightOf(BodyNeedWeights weights, UtilityTerm term) => term switch
+    {
+        UtilityTerm.Hunger => weights.Hunger,
+        UtilityTerm.Thirst => weights.Thirst,
+        UtilityTerm.Sleep => weights.Sleep,
+        UtilityTerm.Social => weights.Social,
+        _ => 1,
+    };
+
     private static UtilityTerm EatTermOf(DecisionContext ctx, EconomyRules economy)
     {
         bool hungerLeads = SurvivalDeficit(ctx.Needs.Hunger) >= SurvivalDeficit(ctx.Needs.Thirst);
@@ -347,7 +383,13 @@ public sealed partial class BehaviorDecisionSystem
     {
         if (value == 0 || knockout == term) return;
         sum += value;
-        var group = term is UtilityTerm.IncomeNeed or UtilityTerm.FamineMemory ? UtilityGroup.Pressure : UtilityGroup.Affect;
+        var group = term switch
+        {
+            UtilityTerm.IncomeNeed or UtilityTerm.FamineMemory or UtilityTerm.FutureDiscount or UtilityTerm.LossAversion => UtilityGroup.Pressure,
+            UtilityTerm.Habit => UtilityGroup.Continuity,
+            UtilityTerm.PeerImitation or UtilityTerm.Belief => UtilityGroup.Context,
+            _ => UtilityGroup.Affect,
+        };
         lens.Credit(group, value);
         Note(sink, action, term, value, ref lens, group);
     }
@@ -371,6 +413,33 @@ public sealed partial class BehaviorDecisionSystem
         double sum = 0;
         AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.Menstruation, menstruation);
         AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.Adolescence, adolescence);
+        return sum;
+    }
+
+    /// <summary>#163: os vieses, termo a termo. Hábito e casa somam à ação; em Comprar, descontar o futuro muda o peso da despensa, e a dor de
+    /// pagar e o perigo que ela atribui à banca tiram. O corpo não discute: com fome ou sede crítica os três não entram.</summary>
+    private static double BiasTerms<TLens>(
+        DecisionContext ctx, ActionType action, PsycheRules psyche, EconomyRules economy, double baseValue,
+        List<UtilityContribution>? sink, UtilityTerm? knockout, ref TLens lens)
+        where TLens : struct, IBrainLens
+    {
+        var bias = ctx.Bias;
+        if (bias == default) return 0;
+        var rules = psyche.BiasesOrDefault;
+        double sum = 0;
+        if (bias.HabitPull > 0 && bias.HabitAction == action)
+            AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.Habit, rules.HabitPoints * bias.HabitPull);
+        if (bias.Company > 0 && action is ActionType.Eat or ActionType.Sleep or ActionType.Socialize or ActionType.Idle && baseValue > 0)
+            AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.PeerImitation, rules.PeerPoints * bias.PeersDoing(action));
+        if (action != ActionType.Buy || ctx.Household is null || !economy.Enabled
+            || SurvivalDeficit(ctx.Needs.Hunger) > CriticalDeficit || SurvivalDeficit(ctx.Needs.Thirst) > CriticalDeficit) return sum;
+        if (bias.PatienceGap != 0)
+            AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.FutureDiscount, BuyUtilityOf(ctx, economy, bias.Patience) - baseValue);
+        if (bias.LossGap != 0 && ctx.FoodUnitPrice > 0 && ctx.WalletAmount > 0)
+            AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.LossAversion, -rules.PainOfPayingPoints * bias.LossGap
+                * Math.Min(1, ctx.FoodUnitPrice * ctx.Household.Value.Members.Count * ctx.ProvisionTargetDays / ctx.WalletAmount));
+        if (bias.MarketDanger > 0)
+            AddInner(ref sum, ref lens, sink, action, knockout, UtilityTerm.Belief, -rules.BelievedDangerPoints * bias.MarketDanger);
         return sum;
     }
 

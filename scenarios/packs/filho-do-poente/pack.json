@@ -3,10 +3,11 @@
   "id": "filho-do-poente",
   "version": 1,
   "name": "Filho do Poente",
-  "description": "O mundo dele acabou num poente e um berço de pedra caiu no quintal de uma família daqui. O corpo, feito para outra gravidade, bebe o sol: força, velocidade, calor nos olhos e voo. Os cacos que caíram junto o deixam fraco e mudam quem mora perto.",
+  "description": "Um berço de pedra caiu do poente no quintal de uma família daqui. O corpo de outra gravidade bebe o sol: força, velocidade, calor nos olhos e voo. A supervelocidade gasta o fôlego, que volta com o descanso; quanto mais depressa, mais cansa. Os cacos que caíram junto o enfraquecem.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}, "Fast": {"WeakHunger": 40, "FaintHunger": 4, "QuickHands": true, "TurnM": 2, "SkidDeg": 60, "FallDeg": 130, "SkidLoss": 0.6, "ScrapeShare": 0.25, "TerrainGrip": {"2": 0.6}, "WeakSleep": 30, "SleepShare": 0.25, "PaceCost": 1120, "RampS": 0.15, "HungerShare": 0.1, "StopM": 14, "StiffBelowC": 8, "StiffSpanC": 30, "ColdDamage": "frio", "CeilingSpread": 0.1, "CeilingGain": 0.5, "Strain": 0.1, "StrainPower": 6}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [
@@ -21,9 +22,7 @@
           "Energy": {
             "Max": 120,
             "Start": 0.8,
-            "Regen": ["sun:400", "base:20", "food:20"],
-            "ChargePerSecond": 2,
-            "MasteryPerChargeSecond": 0.1,
+            "Regen": ["sun:3600", "base:20", "food:20"],
             "MasteryScale": 2
           },
           "Forms": [
@@ -66,11 +65,12 @@
         {
           "Id": "passo-do-poente",
           "Source": "sangue do poente",
-          "Effects": ["movement.sprint:28:1"],
+          "Effects": ["movement.sprint:260", "time.scale:12:70", "time.scale:24:46", "time.scale:240:7", "movement.trail:risca-do-poente"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
           "IntrinsicVulnerabilities": ["caco-do-poente:3"],
-          "Manifestations": ["força que não é daqui"]
+          "Manifestations": ["força que não é daqui"],
+          "Breath": {"Max": 100, "SpendPerSecond": 95, "StillPerSecond": 9, "WalkPerSecond": 3}
         },
         {
           "Id": "sopro-de-inverno",
@@ -117,7 +117,7 @@
           "Reliability": "Guaranteed",
           "Manifestations": ["veias de caco"],
           "Cast": {"EffectId": "caco-lanca", "WindupMs": 300, "DurationMs": 500, "CooldownMs": 1400},
-          "Energy": {"Max": 70, "Regen": ["base:40", "rest:60"], "ChargePerSecond": 2, "MasteryPerUse": 1},
+          "Energy": {"Max": 70, "Regen": ["base:900", "rest:300"], "MasteryPerUse": 1},
           "Forms": [
             {
               "Id": "casca-de-caco",
@@ -145,8 +145,8 @@
       "Origins": {
         "Environment": {"GravityG": 1, "Star": 1},
         "Emitters": [
-          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:33:8", "RadiusM": 10, "DosePerHour": 1},
-          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:74:34", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-pasto", "Type": "caco-do-poente", "Source": "place:58:37", "RadiusM": 10, "DosePerHour": 1},
+          {"Id": "caco-do-morro", "Type": "caco-do-poente", "Source": "place:52:8", "RadiusM": 10, "DosePerHour": 1},
           {"Id": "caco-do-mato", "Type": "caco-do-poente", "Source": "place:4:4", "RadiusM": 7, "DosePerHour": 1}
         ],
         "Exposures": [{"Type": "caco-do-poente", "Threshold": 60, "Powers": ["mao-de-caco"], "HealthPerDose": 0.2, "DecayPerDay": 4}],
@@ -166,6 +166,19 @@
       }
     },
     "Presentation": {
+      "runs": [
+        {
+          "id": "risca-do-poente",
+          "form": "arc",
+          "colors": ["ffb03a", "e0361c", "fff3cf"],
+          "width": 0.05,
+          "jag": 0.55,
+          "discharge": 0.75,
+          "lastsS": 0.75,
+          "light": 2.4,
+          "bands": 6
+        }
+      ],
       "effects": [
         {
           "id": "olhar-feixe",

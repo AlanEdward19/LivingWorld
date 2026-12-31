@@ -41,6 +41,7 @@ não tem quem negue.
 - A sujeira em volta passa para a água; a borda gasta deixa entrar mais (`FoulWhenWorn`). Beber dela pesa na saúde como a sujeira do bairro
   (ver [dense-quarter](dense-quarter.md)).
 - A condição cai todo ano; abaixo de `RepairBelowPm` o dono compara o conserto com o que o poço ainda poupa.
+- Casa que sai do mundo (queimou vazia, a obra foi largada) deixa o poço para a cidade, junto com o lote: todos tiram água, e o tesouro o conserta se vale.
 
 ## De onde vêm os números
 Nenhum deles foi tirado de uma medição citável: são ordem de grandeza e **precisam de conferência** antes de virar argumento histórico.

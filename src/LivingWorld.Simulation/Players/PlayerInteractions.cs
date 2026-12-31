@@ -6,6 +6,7 @@ using LivingWorld.Domain.Population.Family;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Careers;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Multiverse.Incursions;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 
@@ -49,6 +50,10 @@ public sealed record InteractionOffer(
     /// <summary>#205 (mata): quanto o corte leva e, sem ferramenta, por que demora.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public CutTime? Cut { get; init; }
+
+    /// <summary>#955 (só em <c>proposal</c>): a proposta que a vida fez: o que muda, até quando e que sem resposta vale a recusa.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LifeOfferView? Proposal { get; init; }
 }
 
 /// <summary>#205: o tempo de mundo do corte oferecido (<c>Ms</c>). Sem ferramenta, o tempo com uma (<c>TooledMs</c>) e o motivo (<c>NoTool</c>): <c>none</c>, a casa não
@@ -79,7 +84,8 @@ public static partial class PlayerInteractions
     {
         var offers = new List<InteractionOffer>();
         var at = PlayerGround.PoseOf(world, npc);
-        var inside = PlayerGround.At(world, at)?.Building.Id;
+        bool aloft = LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc);
+        var inside = aloft ? null : PlayerGround.At(world, at)?.Building.Id; // #1368: por cima do prédio, não dentro
         var household = npc.Household is { } h ? world.FindHousehold(h) : null;
 
         int floor = PlayerGround.FloorOf(npc);
@@ -121,6 +127,7 @@ public static partial class PlayerInteractions
                 if (stall.Prices.Count == 0 || (stall.Building is not null && !Near(at, inside, stall.Location, stall.Building)) || !Objects.Groceries.HasStallNow(world, stall)) continue;
                 var counter = Objects.FairGround.CounterNear(world, stall, at); // #788: na feira, a frente da barraca mais perto
                 if (!Near(at, inside, counter, stall.Building)) continue;
+                if (stall.Building is null && inside is { } indoors && PlayerGround.BuildingIdAt(world, counter) != indoors.Value) continue; // #349: a barraca encostada na parede de fora não se alcança de dentro de casa
                 var goods = stall.Prices.Where(p => p.Value > 0).OrderBy(p => p.Key.Id)
                     .Select(p => new InteractionResource(p.Key.Id, stall.Stock.GetValueOrDefault(p.Key), p.Value)).ToList();
                 var verbs = new List<string>();
@@ -138,7 +145,7 @@ public static partial class PlayerInteractions
             if (other.CurrentAction != ActionType.Travel && other.Interior is null && Chebyshev(other.CurrentLocation, at) > approachCells) continue;
             var pose = PlayerGround.PoseOf(world, other);
             if (Chebyshev(pose, at) > approachCells || !PlayerGround.SameLevel(npc, other)) continue;
-            bool adjacent = Chebyshev(pose, at) <= 1;
+            bool adjacent = Chebyshev(pose, at) <= 1 && HandReach.Touches(world, npc, other);
             if (!adjacent && (socialCatalog is null || !SocialInteractions.InSight(world, socialCatalog, npc, other))) continue; // longe: só o menu social, e com linha de visão
             var verbs = new List<string>();
             if (adjacent)
@@ -146,6 +153,10 @@ public static partial class PlayerInteractions
                 verbs.Add("talk");
                 if (world.CrimeOn) verbs.Add("strike");
                 if (PlayerOrders.DependentChild(world, npc, other)) verbs.Add("abandon");
+                if (LiftedPeople.Offered(world, npc, other)) verbs.Add(LiftedPeople.LiftVerb); // #1361
+                else if (other.CarriedBy == npc.Id.Value && LiftedPeople.Held(world, npc)?.Id == other.Id) verbs.Add(LiftedPeople.PutVerb);
+                if (LiftedPeople.Asked(world, other, npc)) verbs.Insert(0, LiftedPeople.LetVerb); // a pergunta vem primeiro: é o que o corpo mostra
+                if (npc.CarriedBy == other.Id.Value && other.Arms is { Lifted: true, AskedDownMs: null }) verbs.Insert(0, LiftedPeople.DownVerb);
             }
 
             bool unnamed = PossessorLore.NameUnknown(world, npc, other); // #209: o corpo conhece, quem possui não sabe o nome
@@ -161,9 +172,16 @@ public static partial class PlayerInteractions
         ErrandOffers(world, npc, at, inside, household, offers); // #298: ir ao mercado, ir ao posto
         VisitOffers(world, npc, offers); // #272
         LoanOffers(world, npc, at, offers); // #360: o pedido de ajuda de quem está no aperto
+        LifeChoices(world, npc, at, offers); // #955
         FreightOffers(world, npc, at, offers); // #265
+        PlayerRite.Offers(world, npc, offers); // #208: chamar quem trate, recusar o ritual
+        if (LivingWorld.Simulation.Multiverse.CrossingMeans.HeldArtifact(world, npc) is { } key) // #1167: o que leva nas mãos abre passagem; o destino se escolhe na régua
+            offers.Add(Offer(CrossingKind, key.ResourceId, "", [.. new[] { key.Jump ? "jump" : null, key.Cross ? "cross" : null }.OfType<string>()], at, [new InteractionResource(key.ResourceId, 1, 0)]));
+        if (IncursionActs.InHand(world, npc) is { } rift) // #695: o artefato que rasga a fronteira, o remédio que fecha a fenda
+            offers.Add(Offer(RiftKind, rift.ResourceId, "", [rift.Verb], at, [new InteractionResource(rift.ResourceId, 1, 0)]));
         // #267: vender a casa só do menu dela (de dentro): na soleira, o E principal nunca é "Vender · Sua casa"
         if (sale is not null) offers.Add(sale);
+        if (aloft) offers = HandReach.FromTheAir(world, npc, offers); // #1368
         return PlayerCustody.Offers(world, npc, offers); // #165: preso, só o que cabe na cela e os pedidos à corte
     }
 
@@ -183,16 +201,25 @@ public static partial class PlayerInteractions
         return pantry is null && !hasBed ? null : (pantry, hasBed);
     }
 
+    /// <summary>#1167: o objeto que atravessa. A oferta só diz que dá: quem abre a passagem, com o destino, é <c>POST /multiverse/jump</c> ou <c>/enter</c>.</summary>
+    public const string CrossingKind = "crossing";
+
+    /// <summary>#695: rasgar a fronteira entre universos, ou fechar a fenda, com o que se leva nas mãos. O poder que faz o mesmo é um poder como outro qualquer.</summary>
+    public const string RiftKind = "rift";
+
     /// <summary>Faz a interação, se ela está na oferta de agora. Erros começam como os de <see cref="PlayerCommands"/> (a borda mapeia
     /// 404, 409, 400); a recusa da vontade começa com <see cref="PlayerCommands.Refused"/>.</summary>
     public static Result<InteractionResult> Interact(WorldState world, TickContext ctx, Npc npc, string kind, long id, string verb,
         int? resourceId = null, long? quantity = null)
     {
         if (kind == PlayerCustody.Kind) return PlayerCustody.Apply(world, ctx, npc, verb); // #165
+        if (kind == PlayerRite.Kind) return PlayerRite.Apply(world, ctx, npc, id, verb); // #208
         if (kind == WillKind) return FreeWillSwitch(world, npc, verb); // #268: o livre-arbítrio do corpo, ligado ou desligado no HUD
         if (kind is JobKind or BillsKind or RepairKind) return CareerInteract(world, ctx, npc, kind, id, verb); // #263; #427: consertar
         if (kind == ErrandsKind) return ErrandInteract(world, ctx, npc, id, verb, quantity); // #298
         if (kind == LoanKind) return LoanAnswer(world, ctx, npc, id, verb); // #360
+        if (kind == LifeOffers.Kind) return LifeAnswered(LifeOffers.Answer(world, ctx, npc, id, verb), kind, id, verb); // #955
+        if (kind == LifeRequests.Kind) return LifeAsked(world, ctx, npc, id, verb);
         if (kind == FreightKind && verb == GoShopVerb) return GoShop(world, ctx, npc); // #268
         if (kind == FreightKind) return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #265: o transporte do móvel, pela roda do E
         if (kind == "home") return Objects.HomeCommands.Apply(world, ctx, npc, id, verb); // #264: comprar, mover, vender e construir na própria casa
@@ -202,6 +229,7 @@ public static partial class PlayerInteractions
         if (kind == "person" && verb == "call") return CallOver(world, ctx, npc, id); // #268: chamar quem está num móvel
         string lookup = verb.StartsWith("queue:", StringComparison.Ordinal) ? "use:" + verb[6..] : verb; // #255: pôr na fila vale para o que a roda oferece como uso
         var offer = Offers(world, npc).FirstOrDefault(o => o.Kind == kind && o.Id == id && o.Verbs.Contains(lookup));
+        if (offer is null && LivingWorld.Simulation.Extraordinary.Realtime.PowerMobility.Aloft(world, npc)) return Fail($"{PlayerCommands.Conflict} interact: não se alcança do ar: pouse antes"); // #1368
         if (offer is null) return Fail($"{PlayerCommands.Conflict} interact: {kind} {id} {verb} fora do alcance ou indisponível agora");
         if (quantity is <= 0) return Fail("interact: quantidade deve ser > 0");
         return (kind, verb) switch
@@ -219,9 +247,10 @@ public static partial class PlayerInteractions
             ("workshop" or "field", "work") => PlayerCommands.Act(world, npc.Id, npc.ControllerId!, ActionType.Work) is { IsSuccess: false } busy
                 ? Fail(busy.Error!) : Done(offer, verb, 0, 0),
             ("nature", "gather") => Gather(world, ctx, npc, offer, quantity),
+            (PlayerFirewood.Kind, _) => GatherFirewood(world, ctx, npc, offer, quantity),
             ("water", _) => Water(world, npc, offer, verb),
             ("leaving", _) => Collect(world, ctx, npc, offer),
-            (FallenKind, _) => PickUp(world, ctx, npc, offer),
+            (FallenKind or LivingWorld.Simulation.Population.Family.StrandedChildren.OfferKind, _) => PickUp(world, ctx, npc, offer),
             ("stock", "take") => Take(world, npc, world.FindHousehold(new HouseholdId(id))!, resourceId, quantity, offer),
             ("stock", _) => Deposit(world, ctx, npc, world.FindHousehold(new HouseholdId(id))!, offer),
             ("stall", "buy") => Buy(world, npc, world.FindWorkplace(new WorkplaceId(id))!, resourceId, quantity ?? 1, offer),
@@ -231,10 +260,37 @@ public static partial class PlayerInteractions
             ("person", "talk") => Talk(world, npc, world.FindNpc(new NpcId(id))!, offer),
             ("person", "strike") => PlayerCommands.Strike(world, ctx, npc.Id, npc.ControllerId!, new NpcId(id)) is { IsSuccess: false } hit
                 ? Fail(hit.Error!) : Done(offer, verb, 0, 0),
+            ("person", LiftedPeople.LiftVerb) => Lift(world, ctx, npc, offer),
+            ("person", LiftedPeople.PutVerb) => PutDown(world, ctx, npc, offer),
+            ("person", LiftedPeople.LetVerb) => LiftedPeople.Let(world, ctx, world.FindNpc(new NpcId(id))!, npc) is { IsSuccess: false } late
+                ? Fail(late.Error!) : Done(offer, verb, 0, 0),
+            ("person", LiftedPeople.DownVerb) => AskDown(world, ctx, npc, offer),
             ("person", _) => PlayerOrders.AbandonChild(world, ctx, npc, world.FindNpc(new NpcId(id))!) is { IsSuccess: false } left
                 ? Fail(left.Error!) : Done(offer, verb, 0, 0),
+            (RiftKind, _) => (verb == IncursionActs.TearVerb ? IncursionActs.Tear(world, ctx, npc) : IncursionActs.Mend(world, ctx, npc)) is { IsSuccess: false } kept
+                ? Fail($"{PlayerCommands.Conflict} {kept.Error}") : Done(offer, verb, 0, 0),
+            (CrossingKind, _) => Fail("interact: a passagem se abre com o destino escolhido"),
             _ => Sale(world, ctx, npc, new BuildingId(id), offer),
         };
+    }
+
+    private static Result<InteractionResult> Lift(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        var asked = LiftedPeople.Ask(world, ctx, npc, world.FindNpc(new NpcId(offer.Id))!);
+        return asked.IsSuccess ? Result<InteractionResult>.Ok(new InteractionResult(offer.Kind, offer.Id, LiftedPeople.LiftVerb, 0, 0, "done", asked.Value)) : Fail(asked.Error!);
+    }
+
+    private static Result<InteractionResult> AskDown(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        LiftedPeople.AskDown(world, ctx, world.FindNpc(new NpcId(offer.Id))!, npc);
+        return Done(offer, LiftedPeople.DownVerb, 0, 0);
+    }
+
+    private static Result<InteractionResult> PutDown(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
+    {
+        if (npc.Fine is { } pose && (pose.HeadingX != 0 || pose.HeadingY != 0) || Impacts.Down(world, npc)) return Fail($"{PlayerCommands.Conflict} interact: pare antes de pôr {offer.Label} no chão");
+        LiftedPeople.PutDown(world, npc, ctx);
+        return Done(offer, LiftedPeople.PutVerb, 0, 0);
     }
 
     /// <summary>#259: uma interação social do catálogo com a pessoa ao alcance (o mesmo <see cref="SocialInteractions.Start"/> que a iniciativa de quem ninguém conduz usa). A recusa do alvo
@@ -363,11 +419,11 @@ public static partial class PlayerInteractions
     private static Result<InteractionResult> Talk(WorldState world, Npc npc, Npc other, InteractionOffer offer)
     {
         long hours = world.CurrentDate.TotalHours;
-        var toward = world.Relationships.TryGetValue(new RelationshipKey(other.Id, npc.Id), out var bond) ? bond : null;
         var decision = LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.Evaluate(other, world.NeedsRules,
-            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules, toward, hours);
+            LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules,
+            LivingWorld.Simulation.Llm.Hostility.Against(world, other, npc, LivingWorld.Simulation.Llm.ConversationAvailabilityPolicy.PlayerRules), hours);
         if (decision.Result != LivingWorld.Domain.Llm.ConversationStartDecision.Accepted)
-            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}");
+            return Fail($"{PlayerCommands.Conflict} conversa recusada: {decision.Result}{(decision.Why is { } why ? $": {why}" : "")}");
         foreach (var key in new[] { new RelationshipKey(npc.Id, other.Id), new RelationshipKey(other.Id, npc.Id) })
         {
             var relationship = world.GetOrCreateRelationship(key, hours);
@@ -376,6 +432,7 @@ public static partial class PlayerInteractions
         }
         // #255: quem está com higiene baixa (ou outra necessidade do catálogo com peso nos laços) piora a conversa: o laço de quem ouve cai
         HomeLife.WeighBond(world, npc, other, world.CurrentDate.TotalMilliseconds);
+        LivingWorld.Simulation.Multiverse.LostInTime.Talked(world, npc, other); // #1167: quem caiu de outro tempo descobre que dia é
         PlayerCommands.WakeNow(world, other);
         return Done(offer, "talk", 0, 0);
     }
@@ -387,7 +444,7 @@ public static partial class PlayerInteractions
     private static int Chebyshev(CellCoord a, CellCoord b) => Math.Max(Math.Abs(a.X - b.X), Math.Abs(a.Y - b.Y));
 
     /// <summary>Casa própria: não é vaga de hospedagem (essas são da oficina que aluga).</summary>
-    private static bool OwnedHome(WorldState world, BuildingId dwelling) =>
+    internal static bool OwnedHome(WorldState world, BuildingId dwelling) =>
         world.FindBuilding(dwelling) is { } building
         && !(world.CityCatalog.BuildingRecipes.TryGetValue(building.BuildingTypeId, out var recipe) && recipe.Lodging is not null);
 

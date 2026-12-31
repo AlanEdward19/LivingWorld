@@ -6,6 +6,7 @@ extends Node
 
 const Synth := preload("res://Scenes/feedback_synth.gd")
 const Grid := preload("res://Scenes/grid.gd")
+const UseFx := preload("res://Scenes/render/use_fx.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const VOICES := 6
@@ -60,6 +61,7 @@ var _ages: Array[float] = []
 var _lanes: Array[int] = [] ## #273: a faixa de cada número (os que nascem juntos sobem um em cima do outro, nunca no mesmo lugar)
 var _next_label := 0
 const LANE_PX := 30.0
+var near_bus := "" ## #1164: o barramento do próprio passo quando o mundo anda devagar: soa em primeiro plano
 const STEP_DB := -14.0 ## passos bem abaixo dos golpes e portas (dono: passos alto demais)
 var _step_index := -1
 var _lands: Array[float] = [] ## tempo que falta para cada pouso confirmado
@@ -85,14 +87,10 @@ func _ready() -> void:
 		voice.bus = "SFX"
 		add_child(voice)
 		_voices.append(voice)
-	var puff_mesh := QuadMesh.new()
-	puff_mesh.size = Vector2(0.18, 0.18)
-	var material := StandardMaterial3D.new()
-	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	material.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	material.vertex_color_use_as_albedo = true
-	puff_mesh.material = material
+	var puff_mesh := UseFx._puff(0.24) # #1361: disco macio; a placa lisa aparecia como quadrados atrás de quem corre
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color(1, 1, 1, 0))
 	for i in PUFFS:
 		var puff := CPUParticles3D.new()
 		puff.emitting = false
@@ -107,6 +105,7 @@ func _ready() -> void:
 		puff.initial_velocity_max = 0.9
 		puff.gravity = Vector3(0, -0.6, 0)
 		puff.color = Color(0.72, 0.66, 0.55, 0.55)
+		puff.color_ramp = fade
 		puff.scale_amount_min = 0.5
 		puff.scale_amount_max = 1.1
 		add_child(puff)
@@ -156,7 +155,7 @@ func _process(delta: float) -> void:
 	if body != null and is_instance_valid(body) and body.has_method("step_state"):
 		var state: Array = body.step_state()
 		if not state.is_empty():
-			step_tick(float(state[0]), float(state[1]), float(state[2]), body.position)
+			step_tick(float(state[0]), float(state[1]), float(state[2]), body.position, body.has_method("skims") and body.skims())
 	for i in range(_lands.size() - 1, -1, -1):
 		_lands[i] -= delta
 		if _lands[i] <= 0.0:
@@ -212,15 +211,15 @@ static func step_of(phase: float) -> int:
 
 ## Tempo dos passos: chamada a cada quadro com a fase do rig do corpo. Soa quando o índice avança com a passada de pé;
 ## a fase que volta (a volta do ciclo do rig) só reajusta o contador. Devolve se houve passo.
-func step_tick(phase: float, gait: float, run: float, pos: Vector3) -> bool:
+func step_tick(phase: float, gait: float, run: float, pos: Vector3, wet := false) -> bool:
 	var index := step_of(phase)
 	var advanced := _step_index >= 0 and index == _step_index + 1
 	_step_index = index
 	if not advanced or gait < 0.35:
 		return false
 	var kind := Synth.step_kind(String(surface_at.call(pos)))
-	play(kind, pos, STEP_DB + (0.0 if run < 0.5 else 2.5))
-	if run >= 0.6:
+	play(kind, pos, STEP_DB + (0.0 if run < 0.5 else 2.5), near_bus)
+	if run >= 0.6 and not wet: # sobre a água não há poeira (#1361)
 		puff(pos, 0.5)
 	return true
 
@@ -388,7 +387,7 @@ func _body_pos() -> Vector3:
 	return body.position if body != null and is_instance_valid(body) else listener_pos.call()
 
 
-func play(kind: String, at: Vector3, extra_db: float = 0.0) -> void:
+func play(kind: String, at: Vector3, extra_db: float = 0.0, bus := "") -> void:
 	var db := gain_db(Vector2(at.x - listener_pos.call().x, at.z - listener_pos.call().z).length() * _meters_per_unit()) + extra_db
 	if db <= -60.0 or not _streams.has(kind):
 		return
@@ -400,6 +399,7 @@ func play(kind: String, at: Vector3, extra_db: float = 0.0) -> void:
 	var voice := _voices[_next_voice]
 	_next_voice = (_next_voice + 1) % _voices.size()
 	voice.stream = _streams[kind]
+	voice.bus = bus if bus != "" else "SFX"
 	voice.volume_db = db - 12.0
 	voice.pitch_scale = 0.94 + 0.12 * float((played.size() * 7) % 5) / 4.0
 	voice.play()

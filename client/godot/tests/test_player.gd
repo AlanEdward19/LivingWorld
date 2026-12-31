@@ -234,6 +234,54 @@ func test_the_boarding_house_is_told_once_with_the_rent() -> void: # #908
 	hud.free()
 
 
+func test_each_step_of_the_one_who_waits_to_marry_is_told_once() -> void: # #1186
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var notice := func(stage: String, text: String) -> Dictionary:
+		return _time({"engagement": {"npcId": 9, "name": "Rui", "stage": stage, "text": text}})
+
+	for step in [["Asked", "Rui pergunta quando vocês se casam"], ["Ultimatum", "Ultimato de Rui"]]:
+		transport.on("GET /players/p-1/time", notice.call(step[0], step[1]))
+		await hud.refresh_time()
+		await hud.refresh_time()
+	eq(held, ["Rui pergunta quando vocês se casam", "Ultimato de Rui"], "cada degrau uma vez, não a cada leitura")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq(held.size(), 2, "casaram: nada a dizer")
+	hud.free()
+
+
+func test_the_notice_to_leave_the_house_is_told_when_it_comes_and_in_the_last_week_and_stays_on_the_bar() -> void: # #171
+	var transport := _transport()
+	var hud := _hud(transport)
+	var held: Array = []
+	hud.held_warning.connect(func(text: String): held.append(text))
+	await hud.incarnate(7, "Ana")
+	var day := 24.0 * 3600 * 1000
+	var notice := func(days: int) -> Dictionary:
+		return _time({"homeNotice": {"buildingId": 12, "untilMs": 9, "remainingMs": days * day, "progress": 0.5, "owed": 12, "text": "Aviso de despejo: faltam %d dias para sair" % days}})
+
+	transport.on("GET /players/p-1/time", notice.call(20))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held, ["Aviso de despejo: faltam 20 dias para sair"], "dito uma vez quando chega")
+	eq(String(hud.home_notice.get("text", "")), "Aviso de despejo: faltam 20 dias para sair", "o prazo fica à mão para a barra")
+
+	transport.on("GET /players/p-1/time", notice.call(6))
+	await hud.refresh_time()
+	await hud.refresh_time()
+	eq(held.size(), 2, "de novo na última semana, uma vez")
+
+	transport.on("GET /players/p-1/time", _time({}))
+	await hud.refresh_time()
+	eq([held.size(), hud.home_notice], [2, {}], "a família pagou: o aviso some")
+	hud.free()
+
+
 func test_logout_posts_and_shows_that_the_character_disappeared_without_an_internal_tick() -> void:
 	var transport := _transport()
 	var hud := _hud(transport)
@@ -421,6 +469,31 @@ func test_a_positional_hint_leaves_the_screen_as_soon_as_the_body_is_out_of_the_
 	hud.set_reach_hint([{"kind": "stall", "id": 3, "verbs": ["buy"], "x": 4, "y": 5, "resources": [{"resourceId": 1, "quantity": 2, "price": 4}]}])
 	hud.fine = Vector2(80.5, 80.5)
 	eq(hud.hint_out_of_reach(), false, "oferta sem alcance no motor: o cliente não inventa um")
+	hud.free()
+
+
+## #1368: por cima do telhado a tela não oferece a porta nem a despensa lá de baixo; quem pousa lê de novo o alcance, no mesmo lugar.
+func test_leaving_the_ground_takes_the_hint_of_the_door_below_and_landing_asks_again() -> void:
+	var transport := _transport()
+	var door := {"kind": "door", "id": 3, "verbs": ["enter", "ring"], "x": 10, "y": 20, "resources": []}
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": [door]}})
+	var hud := _hud(transport)
+	await hud.incarnate(7, "Ana")
+	hud.set_rpg(true)
+	hud.fine = Vector2(10.5, 21.5)
+	await hud._refresh_reach_hint(PlayerHud.REACH_HINT_EVERY)
+	check(hud.reach_hint.text != "", "no chão: a porta é oferecida")
+
+	hud.note_power({"air": {"kind": "flight"}, "casts": []})
+	eq([hud.reach_hint.text, hud.reach_hint.visible], ["", false], "saiu do chão: a dica some já, sem esperar o motor")
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": []}})
+	await hud._refresh_reach_hint(0.0)
+	eq(hud.reach_hint.text, "", "no ar vale o que o motor diz de lá")
+
+	transport.on("GET /players/p-1/reach", {"status": 200, "body": {"offers": [door]}})
+	hud.note_power({"air": {}, "casts": []})
+	await hud._refresh_reach_hint(0.0)
+	check(hud.reach_hint.text != "", "pousou na mesma célula: a porta volta")
 	hud.free()
 
 

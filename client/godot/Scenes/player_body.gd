@@ -20,6 +20,17 @@ const CORRECT_SHARE := 0.25 ## #660: fração do passo do quadro que a correçã
 const CORRECT_FAR := 0.35 ## #660: células de erro a partir das quais a correção não espera (o corpo longe do motor importa mais que o passo parelho)
 const DEADBAND := 0.01 ## #248: células de erro que não vale corrigir
 
+## #1361: muito acima de uma pessoa, um tique do motor vale quase um metro: a pose que cai entre dois tiques não é erro, e segurar o corpo por ela fazia a corrida
+## engasgar. Entre estas duas velocidades (células por segundo de tela) a correção passa a só empurrar para a frente, e quase nada para trás.
+const SWIFT_FROM := 3.0
+const SWIFT_FULL := 4.5
+const SWIFT_SLACK_S := 0.06 ## s de corrida que a pose pode errar ao longo do rumo
+const SWIFT_FAR_S := 0.25 ## s de corrida a partir dos quais é erro de verdade
+const SWIFT_BACK := 0.007 ## fração do passo do quadro que a correção pode tirar
+const SWIFT_TURN := 0.12 ## 1/s
+const SWIFT_CLEAR := 0.36 ## células entre o centro de quem corre e a parede à frente: onde o motor o põe ao começar a subi-la
+const SWIFT_AHEAD := 0.016 ## e a que pode somar: mais que isto se via como um arranco e uma freada
+
 var pos := Vector2.INF
 var velocity := Vector2.ZERO
 var radius := RADIUS
@@ -28,6 +39,7 @@ var walls: Array[Rect2] = [] ## paredes sólidas (células, absolutas) da vizinh
 var people: Array[Vector2] = [] ## quem está ao redor (posição fina), sem o próprio corpo
 var furniture: Array[Rect2] = [] ## #538: a planta dos móveis ao redor (células, absolutas): o rumo não entra neles (`steer`)
 const FURNITURE_RADIUS := 0.16 ## #538: células (0,24 m) do centro do corpo à borda do móvel: meia largura dos ombros com o braço
+var _boost := 0.0 ## #1361: quanto a correção muda agora a velocidade de quem vai depressa (fração): cresce e some aos poucos
 var _correction := Vector2.ZERO ## erro pendente a absorver aos poucos
 const CARRY_S := 0.15 ## #660: o intervalo entre poses do motor antes de haver um medido (e o teto CARRY_MAX_S quando elas rareiam)
 const CARRY_MAX_S := 0.5
@@ -125,6 +137,14 @@ func _absorb(delta: float, speed := 0.0) -> Vector2:
 	var nudge := _correction * share
 	if speed > 0.0 and _carry_left <= 0.0 and share < 1.0 and _correction.length() < CORRECT_FAR:
 		nudge = nudge.limit_length(speed * delta * CORRECT_SHARE)
+	var swift := smoothstep(SWIFT_FROM, SWIFT_FULL, speed)
+	if swift > 0.0 and _carry_left <= 0.0 and velocity.length_squared() > 0.0001 and _correction.length() < speed * SWIFT_FAR_S:
+		var way := velocity.normalized()
+		var along := nudge.dot(way)
+		_boost = move_toward(_boost, clampf(along / (speed * delta), -SWIFT_BACK, SWIFT_AHEAD), SWIFT_TURN * delta)
+		nudge += way * (lerpf(along, _boost * speed * delta, swift) - along)
+	else:
+		_boost = 0.0
 	_correction -= nudge
 	return nudge
 
@@ -207,10 +227,29 @@ func _advance_on_ground(direction: Vector2, speed: float, delta: float) -> Vecto
 	var start := pos
 	if direction != Vector2.ZERO and speed > 0.0:
 		pos = walk_through(pos, direction, speed * delta)
+		if speed > SWIFT_FROM:
+			pos = _clear_of_walls(start, pos)
 	velocity = (pos - start) / delta
 	if nudge.length_squared() > 0.0:
+		var walked := pos
 		pos = walk_through(pos, nudge.normalized(), nudge.length())
+		if speed > SWIFT_FROM:
+			pos = _clear_of_walls(walked, pos)
 	return pos
+
+
+## #1361: a célula em que se pode estar vai até a parede, e de perto dela o corpo entrava pela casa num quadro e voltava no outro. Quem corre depressa para onde cabe.
+func _clear_of_walls(from: Vector2, to: Vector2) -> Vector2:
+	var cell := Vector2i(floori(to.x), floori(to.y))
+	if to.x > from.x and not ground.can_step(cell, cell + Vector2i.RIGHT):
+		to.x = maxf(from.x, minf(to.x, cell.x + 1.0 - SWIFT_CLEAR))
+	elif to.x < from.x and not ground.can_step(cell, cell + Vector2i.LEFT):
+		to.x = minf(from.x, maxf(to.x, cell.x + SWIFT_CLEAR))
+	if to.y > from.y and not ground.can_step(cell, cell + Vector2i.DOWN):
+		to.y = maxf(from.y, minf(to.y, cell.y + 1.0 - SWIFT_CLEAR))
+	elif to.y < from.y and not ground.can_step(cell, cell + Vector2i.UP):
+		to.y = minf(from.y, maxf(to.y, cell.y + SWIFT_CLEAR))
+	return to
 
 
 ## #248: anda `distance` células de `from` no rumo unitário `heading`, como o motor: trechos de no máximo CHUNK; em cada um tenta o passo
@@ -263,10 +302,16 @@ func replay(from: Vector2, segments: Array) -> Vector2:
 ## #248: `target` é onde o motor deve estar AGORA (pose dele mais o que ele ainda não viu, reaplicado): o corpo converge a isso aos poucos;
 ## erro grande salta (teleporte do motor).
 func reconcile_to(target: Vector2) -> void:
-	if pos == Vector2.INF or pos.distance_to(target) > SNAP_DISTANCE:
+	var fast := velocity.length() if ground != null else 0.0
+	if pos == Vector2.INF or pos.distance_to(target) > maxf(SNAP_DISTANCE, fast * SWIFT_FAR_S * 1.5):
 		place(target)
 		return
 	var error := target - pos
+	if fast > SWIFT_FROM:
+		var way := velocity / fast
+		var slack := fast * SWIFT_SLACK_S * smoothstep(SWIFT_FROM, SWIFT_FULL, fast)
+		var along := error.dot(way)
+		error -= way * clampf(along, -slack, slack)
 	_correction = error if error.length() > DEADBAND else Vector2.ZERO
 	_carry_left = 0.0
 

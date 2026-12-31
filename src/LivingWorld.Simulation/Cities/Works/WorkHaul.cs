@@ -139,7 +139,9 @@ internal static class WorkHaul
                         if (got < ready)
                         {
                             // a árvore acabou: segue para a árvore viva mais perto (a mata da obra muda), ou larga a viagem para planejar de novo
-                            if (PlayerNature.NearestLive(world, new CellCoord(trip.X, trip.Y), NextTreeRadius) is { } next)
+                            var felled = new CellCoord(trip.X, trip.Y);
+                            if ((Felling.ToolOf(world) is null ? PlayerNature.NearestLive(world, felled, NextTreeRadius)
+                                : LiveTree(world, site)) is { } next)
                             {
                                 (trip.X, trip.Y, work.WoodsX, work.WoodsY) = (next.X, next.Y, next.X, next.Y);
                                 trip.Reached = false;
@@ -168,6 +170,7 @@ internal static class WorkHaul
             }
             else if (trip.Stage == 1 && npc.CurrentLocation == site)
             {
+                if (LivingWorld.Simulation.Invention.Hands.LeftAtHome(world, npc, resource.Id)) continue; // #1228: a carga ficou em casa, vem na próxima saída
                 var (res, units) = LivingWorld.Simulation.Invention.Hands.Take(world, npc);
                 work.Hauls.RemoveAt(i);
                 if (res != work.MaterialResource || units <= 0) continue;
@@ -344,6 +347,9 @@ internal static class WorkHaul
     /// <summary>Até onde, em células do lote, a obra procura a árvore viva mais perto (a mata fica fora do contorno da cidade).</summary>
     private const int TreeSearchRadius = 12;
 
+    /// <summary>#205: até onde quem escolhe a árvore a procura (48 m na escala padrão: a mata longe que ainda se vê do lote).</summary>
+    private const int ChoiceRadius = 32;
+
     /// <summary>Até onde, em células, o corte procura outra árvore viva quando a da viagem acaba.</summary>
     private const int NextTreeRadius = 6;
 
@@ -375,20 +381,9 @@ internal static class WorkHaul
     internal static CellCoord WoodsFor(WorldState world, LivingWorld.Domain.Cities.City city, CellCoord site, ResourceType resource)
     {
         // #243: a árvore viva mais perto do lote (a mesma que o jogador vê e corta, com madeira que se esgota), alcançável a pé
+        if (LiveTree(world, site) is { } live) return live;
         var map = world.Map;
-        long now = world.CurrentDate.TotalMilliseconds;
         int tried = 0;
-        for (int r = 1; r <= TreeSearchRadius && tried < 6; r++)
-            for (int dy = -r; dy <= r && tried < 6; dy++)
-                for (int dx = -r; dx <= r; dx++)
-                {
-                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
-                    var tree = new CellCoord(site.X + dx, site.Y + dy);
-                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
-                    tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, tree)) return tree;
-                }
-        tried = 0;
         // a célula mais perto do lote onde o mapa tem o material (a mata de verdade), alcançável a pé
         for (int r = 1; r <= 24 && tried < 6; r++)
             for (int dy = -r; dy <= r && tried < 6; dy++)
@@ -398,10 +393,45 @@ internal static class WorkHaul
                     var cell = new CellCoord(site.X + dx, site.Y + dy);
                     if (!map.TryGetCell(cell, out var mapCell) || !mapCell.Resources.Contains(resource) || HillGround.Takes(world, cell)) continue;
                     tried++;
-                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(map, site, cell)) return cell;
+                    if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
                     if (tried >= 6) break;
                 }
         return EdgeWoods(world, city, site);
+    }
+
+    /// <summary>A árvore viva mais perto do lote que se alcança a pé. #205: com ferramenta no mundo, das seis mais perto, a que custa menos horas
+    /// por unidade posta na obra: árvore nova é trabalho para pouca madeira, e vale andar até uma mata melhor.</summary>
+    private static CellCoord? LiveTree(WorldState world, CellCoord site)
+    {
+        if (Felling.ToolOf(world) is null) return LiveTrees(world, site, TreeSearchRadius, first: true) is [var nearest, ..] ? nearest : null;
+        (CellCoord Tree, double Hours)? best = null;
+        foreach (var tree in LiveTrees(world, site, ChoiceRadius))
+        {
+            double hours = Felling.LoadHours(world, site, tree);
+            if (best is not { } b || hours < b.Hours) best = (tree, hours);
+        }
+        return best?.Tree;
+    }
+
+    /// <summary>As árvores com madeira mais perto do lote, em anéis, que se alcançam a pé; das seis primeiras que aparecem, ou só a primeira.</summary>
+    internal static List<CellCoord> LiveTrees(WorldState world, CellCoord site, int radius, bool first = false)
+    {
+        long now = world.CurrentDate.TotalMilliseconds;
+        var found = new List<CellCoord>();
+        int tried = 0;
+        for (int r = 1; r <= radius && tried < 6; r++)
+            for (int dy = -r; dy <= r && tried < 6; dy++)
+                for (int dx = -r; dx <= r; dx++)
+                {
+                    if (Math.Max(Math.Abs(dx), Math.Abs(dy)) != r) continue;
+                    var tree = new CellCoord(site.X + dx, site.Y + dy);
+                    if (PlayerNature.TreeAt(world, tree) is null || PlayerNature.Left(world, tree, now) <= 0 || HillGround.Takes(world, tree)) continue;
+                    tried++;
+                    if (!LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, tree)) continue;
+                    found.Add(tree);
+                    if (first) return found;
+                }
+        return found;
     }
 
     /// <summary>Sem mata no mapa por perto: a borda da cidade mais perto, alcançável.</summary>
@@ -421,7 +451,7 @@ internal static class WorkHaul
             var cell = new CellCoord(Math.Clamp(raw.X, 0, world.Map.Width - 1), Math.Clamp(raw.Y, 0, world.Map.Height - 1));
             if (HillGround.Takes(world, cell)) continue;
             first ??= cell;
-            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world.Map, site, cell)) return cell;
+            if (LivingWorld.Simulation.Behavior.Resolvers.RestPlaceResolver.IsReachable(world, site, cell)) return cell;
         }
         return first ?? site;
     }
@@ -432,9 +462,10 @@ internal static class WorkHaul
     /// <summary>Quem sai da obra com a carga a leva para a despensa de casa (ou a segura, sem casa).</summary>
     private static void KeepLoad(WorldState world, Npc npc, ResourceType resource)
     {
-        var (held, units) = LivingWorld.Simulation.Invention.Hands.Of(world, npc);
-        if (held != resource.Id || npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
-        LivingWorld.Simulation.Invention.Hands.GiveTo(world, npc, home);
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
+        long units = LivingWorld.Simulation.Invention.Hands.TakeBack(world, npc, resource.Id); // #1228: a que ficou pousada em casa também
+        if (units <= 0) return;
+        home.Deposit(resource, units);
         world.RecordResourceProduced(resource, units); // AD-195: o que era da obra volta à despensa
     }
 

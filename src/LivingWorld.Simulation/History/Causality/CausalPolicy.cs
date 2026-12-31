@@ -27,7 +27,7 @@ public static class CausalPolicy
         WorldEventKind.Exhaustion, WorldEventKind.Disease, WorldEventKind.MaternalDeath,
         WorldEventKind.Accident, WorldEventKind.OldAge, WorldEventKind.PresumedDead, // AD-196: a declaração vem do sumiço
         // Trabalho, renda e moradia
-        WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.WageUnpaid,
+        WorldEventKind.Hired, WorldEventKind.Fired, WorldEventKind.WageUnpaid, WorldEventKind.WageChanged,
         WorldEventKind.RentUnpaid, WorldEventKind.Evicted, WorldEventKind.EstateSettled, WorldEventKind.Emigrated,
         WorldEventKind.AidGiven, WorldEventKind.TheftDiscovered,
         WorldEventKind.OrganizationLeaderChanged, WorldEventKind.OrganizationDissolved, // #116: a saída de alguém
@@ -39,10 +39,11 @@ public static class CausalPolicy
         WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.KidnappingEnded, WorldEventKind.SexualAssault,
         WorldEventKind.Arrested, WorldEventKind.Released, WorldEventKind.Pardoned, WorldEventKind.OutlawReturned, WorldEventKind.AsylumTaken, // #165
         // Família
-        WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn,
+        WorldEventKind.CourtshipSucceeded, WorldEventKind.Marriage, WorldEventKind.OrphanTakenIn, WorldEventKind.ChildFound, // #201
         WorldEventKind.ElderTakenIn, WorldEventKind.RetiredFromWork, // #151: vêm da queda da capacidade
         WorldEventKind.PowerInherited, WorldEventKind.MilestoneRegressed,
         WorldEventKind.UnionEnded, WorldEventKind.AffairDiscovered, WorldEventKind.SupportPaid,
+        WorldEventKind.ServiceEnded, WorldEventKind.DowryPaid, // #192: o fim vem do contrato; o dote, do casamento combinado
         // Cidade, saúde e tecnologia
         WorldEventKind.SettlementFounded, WorldEventKind.CityMerged, WorldEventKind.OutbreakStarted,
         WorldEventKind.OutbreakEnded,
@@ -52,8 +53,11 @@ public static class CausalPolicy
         WorldEventKind.BuildWorkDone, WorldEventKind.WorkStalled, WorldEventKind.WorkResumed, WorldEventKind.WorkAbandoned, // AD-184: causa = a obra aberta
         WorldEventKind.WorkMaterialArrived, WorldEventKind.WorkWeatherLost, WorldEventKind.WorkMaterialShort, // AD-194: idem
         WorldEventKind.WellDried, WorldEventKind.WellRefilled, WorldEventKind.WellAbandoned, // #194: causa = a obra que o ergueu
-        WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned,
+        WorldEventKind.HouseOpened, WorldEventKind.HouseClosed, WorldEventKind.BedTaken, WorldEventKind.BedLeft, // #186: a obra que abriu a casa; daí em diante, a abertura
+        WorldEventKind.BuildingImproved, // #218: a obra que a fez
+        WorldEventKind.DesignPrototyped, WorldEventKind.PrototypeFailed, WorldEventKind.DesignLearned, WorldEventKind.FlightFell,
         WorldEventKind.PrototypeStalled, WorldEventKind.PrototypeResumed, WorldEventKind.PrototypeEnded, // #196: causa = o protótipo aberto
+        WorldEventKind.HelpHeard, // #187: causa = o pedido que saiu
         // AD-168: o espólio no chão vem da morte de quem o levava
         WorldEventKind.LeavingsLeft,
         // Extraordinário e combate (cadeia pela invocação)
@@ -72,33 +76,54 @@ public static class CausalPolicy
         WorldEventKind.DeadReturned, WorldEventKind.EstateReclaimed, WorldEventKind.GhostNoticed, WorldEventKind.HouseAbandoned,
         WorldEventKind.GhostDeparted, WorldEventKind.PastLifeRecalled,
         WorldEventKind.DeathNewsHeard, // #144: vem da morte (ver, ouvir ou procurar)
+        WorldEventKind.FireSpread, WorldEventKind.FireOut, WorldEventKind.BuildingBurned, // #210: vêm do foco
         WorldEventKind.LearnedAlive, // #63 (AD-366): vem da volta (ver ou ouvir de quem viu)
         WorldEventKind.ReportConverted, WorldEventKind.CompensatingCorrection,
         WorldEventKind.BookRediscovered,
         WorldEventKind.HouseDestroyed, // #688: vem do impacto
+        WorldEventKind.AspirationEnded, // #148: vem de quando ela passou a querer
+        WorldEventKind.CustomCalled, // #149: vem do casamento, da morte ou do nascimento
         WorldEventKind.StrangerFound, WorldEventKind.StrangerRaised, WorldEventKind.StrangerLost, WorldEventKind.RelicFound, // #697: cada elo vem do anterior
+        WorldEventKind.IdeologyFounded, WorldEventKind.IdeologyAdopted, WorldEventKind.IdeologyFaded, // #61: do que marcou a cidade; da fundação
         WorldEventKind.CultureEmerged, // #115: vem do que mais marcou a cidade desde que ela tem aquele povo
+        WorldEventKind.VisitorLeft, // #204: causa = a chegada
     ];
 
     private static readonly WorldEventKind[] Roots =
     [
+        WorldEventKind.FireStarted, // #210: acidente, raio ou mão de alguém (outra causa o motor liga por causeEventId)
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
         WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.WindStorm, WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed, // #317: vem do tempo
+        WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet, // #1163: correr não é ato que se registre
+        WorldEventKind.BodyTaken, // #1188: vem da morte, que já tem o próprio evento
+        WorldEventKind.BodyThrown, // #1191: o vento derruba sem ninguém ter feito nada; o golpe já tem o próprio evento
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,
+        WorldEventKind.VisitorArrived, // #204: a pessoa decidiu ir
         WorldEventKind.CourtshipStarted, WorldEventKind.CourtshipRejected,
         WorldEventKind.DiseaseEmerged, WorldEventKind.DiseaseIntroduced, // #166: a mudança sorteada e a mão de quem solta
         WorldEventKind.AffairStarted, WorldEventKind.VocationChosen, WorldEventKind.UnwedPregnancy,
+        WorldEventKind.EngagementStrained, // #1186: a paciência de quem espera
+        WorldEventKind.ChildStranded, // #201: da morte de quem a levava, ou de se separarem
+        WorldEventKind.ServiceBegan, // #192: a decisão do jovem de servir em outra casa
+        WorldEventKind.AnimalHunted, WorldEventKind.HuntingAccident, WorldEventKind.GranarySale, // #167: vêm do estado da casa e da mata
         WorldEventKind.ResourceLost, WorldEventKind.Minted, WorldEventKind.Destroyed,
         WorldEventKind.Trade, WorldEventKind.BookLost, WorldEventKind.DesignSold, WorldEventKind.ProfitDrawn, WorldEventKind.VentureFounded,
+        WorldEventKind.HouseWentCold, WorldEventKind.WinterGarmentMade, // #189: vêm do estado da casa, não de um evento
         WorldEventKind.DraftAnimalBorn, WorldEventKind.DraftAnimalDied, WorldEventKind.DraftAnimalSold, // #179: o rebanho é da natureza e da venda
+        WorldEventKind.HomeWaresBought, WorldEventKind.CommonsShared, // #168: compra da casa e partilha do cofre (rotina de moeda)
         WorldEventKind.LeavingsCollected, // AD-168: recolher o espólio é contabilidade, como a venda
         WorldEventKind.LoanGranted,
         WorldEventKind.OfficeTaken, // #165: a escolha de quem julga e o contrato da guarda não vêm de um evento anterior
         WorldEventKind.OrganizationFounded, WorldEventKind.OrganizationJoined, WorldEventKind.OrganizationLeft, // #116: a vontade de quem funda, entra e muda de vida
+        WorldEventKind.PropertyTransferred, WorldEventKind.HouseOccupied, WorldEventKind.LandRentPaid, WorldEventKind.DebtJudged, // #171
+
+        WorldEventKind.TradeEmerged, WorldEventKind.TradeForgotten, WorldEventKind.ThingNamed, WorldEventKind.LineageSplit, // #96, #61: vem de anos de prática (estado), não de um evento
         WorldEventKind.StreetWorkStarted, // AD-176: decisão de calçar (quem paga decide pelo uso do trecho)
+        WorldEventKind.DayJobTaken, WorldEventKind.DayJobEnded, WorldEventKind.MovedForWork, // #172
         WorldEventKind.SiteWorkJoined, WorldEventKind.SiteWorkLeft, // AD-179: a decisão do diarista (entrar ou sair da obra)
         WorldEventKind.PieceInvented, WorldEventKind.PieceTrialFailed, WorldEventKind.PieceCopied, // #304: a falta que a pessoa sente
+        WorldEventKind.HelpAsked, // #187: a necessidade da casa
         WorldEventKind.BuildWorkStarted, // AD-184: a decisão de quem encomenda (casa, oficina, a cidade)
         WorldEventKind.PrototypeStarted, // #196: a decisão de quem inventa
         WorldEventKind.ExtraordinaryUseAttempted, WorldEventKind.ExtraordinaryAcquired,
@@ -111,9 +136,13 @@ public static class CausalPolicy
         WorldEventKind.PlayerIncarnated, WorldEventKind.PlayerDisappeared,
         WorldEventKind.CharacterArrived, WorldEventKind.CharacterJoinedFamily, // AD-197t: o criador de personagem é comando externo
         WorldEventKind.Returned, // AD-196: a volta é decisão de quem conduz (o jogador ou o motor que o reassume)
-        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, // #690: a causa está em outro universo (ou em quem conduz)
+        WorldEventKind.TravelerDeparted, WorldEventKind.TravelerArrived, WorldEventKind.CrossingWentWrong, WorldEventKind.PassageStage, WorldEventKind.PassageBroken, WorldEventKind.PassageWitnessed, // #1166; #690: a causa está em outro universo (ou em quem conduz)
+        WorldEventKind.IncursionStage, WorldEventKind.IncursionEnded, WorldEventKind.RefugeesArrived, // #691: a causa está no registro do multiverso
         WorldEventKind.PossessionExpelled, WorldEventKind.PossessionSuspected, WorldEventKind.PossessionConcluded, // AD-197f: a conduta e a vontade
         WorldEventKind.PossessionConfronted,
+        WorldEventKind.LifeProposalMade, WorldEventKind.LifeProposalAnswered, // #955: a pergunta a quem conduz e a resposta dele
+        WorldEventKind.RiteSought, WorldEventKind.RiteHeld, // #208: decisão de quem crê
+        WorldEventKind.AspirationFormed, // #148: o que ela quer sai do estado dela
         WorldEventKind.HouseSold, WorldEventKind.ChildAbandoned, // AD-197d: ordem de quem conduz o corpo
     ];
 

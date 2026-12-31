@@ -132,6 +132,18 @@ public static partial class CosmosValidation
                 ?? In($"{at}.Health", h.Health, 0, 10) ?? In($"{at}.DelayDays", h.DelayDays, 0, 36525) ?? In($"{at}.OffKm", h.OffKm, 0, 1e6)
                 ?? (h.NearStarLy is not null && (h.PerLy > 0 || h.PerYear > 0) ? $"{at}.NearStarLy: não se junta a PerLy nem PerYear" : null)) is { } wrong) return wrong;
         }
+        return c.Glow is { } glow ? Glow(glow) : null;
+    }
+
+    private static string? Glow(GlowRules g)
+    {
+        const string At = "Events.Exodus.Craft.Glow";
+        if ((In($"{At}.DryKg", g.DryKg, 1, 1e15) ?? In($"{At}.Share", g.Share, 0, 1) ?? In($"{At}.BeamDeg", g.BeamDeg, 0.01, 180)) is { } bad) return bad;
+        for (int i = 0; i < g.Aids.Count; i++)
+        {
+            if (g.Aids[i].LocationType <= 0) return $"{At}.Aids[{i}].LocationType: diga o tipo de local que é o observatório";
+            if (In($"{At}.Aids[{i}].Magnitude", g.Aids[i].Magnitude, -30, 60) is { } wrong) return wrong;
+        }
         return null;
     }
 

@@ -286,13 +286,20 @@ public sealed partial class Afterlife217Tests
         [LifeEventKind.KinAssaulted] = null,
         [LifeEventKind.KinDisappeared] = null,
         [LifeEventKind.Reunited] = null,
+        [LifeEventKind.AspirationAchieved] = null, // #148: o que o morto quis da vida fica com ele
+        [LifeEventKind.AspirationAbandoned] = null,
         [LifeEventKind.Possessed] = null,
         [LifeEventKind.Social] = null,
         [LifeEventKind.SawPower] = null,
+        [LifeEventKind.HouseFire] = null, // #210: o susto fica com o morto, como as outras dores
+        [LifeEventKind.GainedPower] = null,
+        [LifeEventKind.LostPower] = null,
         [LifeEventKind.SawDesign] = null,
         [LifeEventKind.DeadReturned] = null,
         [LifeEventKind.SawGhost] = null,
         [LifeEventKind.PastLifeMet] = null,
+        [LifeEventKind.RiftSeen] = null,
+        [LifeEventKind.RiftStruck] = null,
     };
 
     [Fact]

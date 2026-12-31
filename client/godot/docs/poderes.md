@@ -10,7 +10,7 @@
 | `power_layer.gd` · `power_fx.gd` · `kinds/*.gd` | camada única com orçamento e reaproveitamento; um efeito vivo; um desenho por `kind` |
 | `power_body.gd` · `power_poses.gd` · `form_mesh.gd` | forma vestida no corpo; poses com IK; cabelos e peças gerados |
 | `power_director.gd` | traduz `NpcVisual.power` em efeito, forma e pose; um por mundo |
-| `power_landing.gd` | o anel no chão de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
+| `power_landing.gd` | o anel no chão, ou deitado na água do telhado, de onde o corpo do jogador vai pousar (`air.toCell`), só durante o arco |
 | `power_room.gd` | paredes, telhados, cercas e postes em volta: corpo e fio não entram neles |
 | `structure_damage.gd` | o prédio ferido (`damagePm`): trincas, reboco caído, rombos e entulho |
 | `power_synth.gd` · `power_sound.gd` | gera as camadas de som do dado; toca no lugar do efeito |
@@ -38,13 +38,24 @@ Rotas lidas: `GET /extraordinary/presentation` (o bloco), `GET /players/{id}/pow
   bate (projétil, explosão, marca no chão, feixe) chega no fim do uso, no alvo. Som, tremor e queda por distância saem do ponto do estouro.
 - Junto de parede o corpo se afasta só no desenho e dobra braço e cotovelo; sem espaço para o corpo deitado, paira.
 
+## Dentro de casa (#722, `power_indoors.gd`)
+
+O ocupante traz o mesmo `power` de quem está na rua, e a casa aberta o entrega ao diretor quando muda, nunca por quadro. O efeito fica no
+cômodo: as peças usam a variante do programa presa à caixa dele (a da rua não muda), e o que vai de um ponto a outro ocupa os cômodos das
+duas pontas (só da mesma casa). O golpe e a luz param na parede, do lado de quem golpeou. A luz não tem sombra (uma só
+custava 5% do quadro): alcança até a parede mais próxima e, perto de uma, recua até 1 m para o meio do cômodo. O som
+perde volume e agudo a cada parede ou laje até o corpo do jogador; pelo vão da porta passa inteiro. Na casa fechada nada aparece na rua, nenhuma luz sai e o som chega abafado. O rastro não é cortado.
+No relevo (#308), andar, piso e paredes contam do patamar do lote, e o boneco da casa aberta entra na conta pela posição no mundo.
+
 ## Teclas (só com poder no corpo; trocáveis em Opções > Controles)
 
-**X** segurada + **1–8** usa o poder; X sozinha repete o último; X+9 vira a página · **H** segurada carrega · **N** segurada abre a roda de
-formas (mouse ou 1–9; Esc cancela) · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Painel aberto, texto, janela sem
+**R**: um toque usa o poder escolhido; segurada, abre a roda única com os poderes e as formas daquele corpo (mouse ou 1–8; a roda do mouse ou
+o 9 passa a página; Esc cancela): soltar num poder o escolhe, numa forma a veste · **F** segurada concentra energia, só em quem sabe
+(`charges`); nos outros não faz nada nem aparece · **Shift** duas vezes, segurando a segunda: supervelocidade, e a roda do mouse segura um ritmo
+menor · voando, **Espaço** segurado sobe, **Y** desce, soltar fica na altura. Quem corre tem a barra de **fôlego** (`breath`). Painel aberto, texto, janela sem
 foco ou corpo largado soltam tudo. A mira segue `aim`, `rangeM` e `needsTarget` do poder: além do alcance, vai até ele; o que não precisa de
 alvo (explosão) sai em volta de si. O motor decide; a recusa aparece no painel. Opções > Vídeo: **Reduzir clarões** vale na hora, também
-no que já está aceso, na troca de forma e no pouso. Quem já usava X, H, N ou Y fica com a tecla; a ação nova vai para uma livre.
+no que já está aceso, na troca de forma e no pouso. Quem tinha posto outra ação em R, F ou Y fica com a tecla; a ação nova vai para uma livre, e quem já jogava é avisado uma vez.
 
 ## Ver e medir sem jogar
 

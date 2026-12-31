@@ -1,10 +1,18 @@
 extends RefCounted
 ## #695: as frases da tela do multiverso (tempo, custo e risco), em português simples. Puro e testável.
 
+const PowerHud := preload("res://Scenes/power/power_hud.gd")
 const COSTS := {"carrier.health": "%d de saúde", "carrier.sleep": "%d de sono", "carrier.hunger": "%d de fome", "carrier.thirst": "%d de sede",
 	"energy.spend": "%d de energia"}
 const OUTCOMES := [["success", "Chega certo", Color("9fe0a8")], ["partial", "Chega torto", Color("ffd27a")],
 	["failure", "Não abre", Color("e89a6a")], ["critical", "Dá muito errado", Color("ff6f61")]]
+
+## A passagem de alguém que ele não viu.
+const UNSEEN := {"sound": "Um estrondo veio de perto, e você não sabe explicar.", "tremor": "O chão tremeu, e você não sabe por quê."}
+
+
+static func upper(text: String) -> String:
+	return text[0].to_upper() + text.substr(1) if text != "" else text
 
 
 static func plural(count: int, one: String, many: String) -> String:
@@ -62,7 +70,10 @@ static func price(passage: Dictionary) -> Array[String]:
 	for token in passage.get("costs", []):
 		costs[cost(String(token))] = true
 	if not costs.is_empty():
-		lines.append("Custa %s." % " e ".join(PackedStringArray(costs.keys())))
+		lines.append(("Custa ao todo %s." if not (passage.get("steps", []) as Array).is_empty() else "Custa %s.") % " e ".join(PackedStringArray(costs.keys())))
+	var toll: Dictionary = PowerHud.price_of(passage.get("price")) # #1158: o que ela faz ao corpo, contadas todas as etapas
+	if String(toll.get("text", "")) != "":
+		lines.append("Para o seu corpo: %s." % toll.text)
 	if bool(passage.get("consumed", false)):
 		lines.append("O objeto se gasta na passagem.")
 	if int(passage.injury) > 0:
@@ -71,6 +82,81 @@ static func price(passage: Dictionary) -> Array[String]:
 		lines.append("Se chegar torto, erra a data em até %s." % plural(int(passage.driftDays), "dia", "dias"))
 	if bool(passage.get("mayFizzle", false)):
 		lines.append("O poder também pode falhar antes de a passagem se abrir.")
+	return lines
+
+
+const STEPS := {"prepare": "Concentração", "open": "A passagem se abre", "pass": "Atravessando", "arrive": "Chegada"}
+const BROKE := {"injury": "O golpe quebrou a sua concentração", "held": "Seguraram ou derrubaram você", "energy": "As forças acabaram", "giveUp": "Você soltou"}
+const DOING := {"watch": ["%s está olhando", "%s estão olhando"], "flee": ["%s foge", "%s fogem"], "approach": ["%s vem na sua direção", "%s vêm na sua direção"]}
+
+
+static func seconds(ms: float) -> String:
+	return "%s s" % String.num(ceilf(ms / 100.0) / 10.0, 1).replace(".", ",").trim_suffix(",0")
+
+
+## O tempo e o preço de cada etapa, uma frase por linha.
+static func stages(steps: Array) -> Array[String]:
+	var lines: Array[String] = []
+	for step in steps:
+		if int(step.ms) <= 0:
+			continue
+		var paid := {}
+		for token in step.costs:
+			paid[cost(String(token))] = true
+		lines.append("%s: %s%s" % [STEPS.get(step.step, step.step), seconds(float(step.ms)), " · %s" % " e ".join(PackedStringArray(paid.keys())) if not paid.is_empty() else ""])
+	return lines
+
+
+## O que soltar agora faz, pelo que o motor declara para esta etapa ("" = já não adianta soltar).
+static func letting_go(breaks: Array, paid := true) -> String:
+	for entry in breaks:
+		if String(entry.cause) == "giveUp":
+			var parts: Array[String] = []
+			if int(entry.injury) > 0:
+				parts.append("tira %d de saúde" % int(entry.injury))
+			if int(entry.dazeMs) > 0:
+				parts.append("deixa você tonto por %s" % seconds(float(entry.dazeMs)))
+			if bool(entry.swept):
+				parts.append("a passagem leva você assim mesmo, para o lugar errado")
+			elif paid:
+				parts.append("devolve o que pagou" if bool(entry.refund) else "o que pagou se perde")
+			elif parts.is_empty():
+				parts.append("não custa nada")
+			return "Soltar agora: %s." % " e ".join(PackedStringArray(parts))
+	return ""
+
+
+## Como acabou deste lado a última passagem aberta.
+static func ended(last: Dictionary) -> String:
+	var text: String = BROKE.get(last.get("cause"), "") if last.get("cause") != null else "A história não cedeu, e a passagem não se abriu"
+	if text == "":
+		text = "A passagem se fechou"
+	text += "."
+	if int(last.injury) > 0:
+		text += " Custou %d de saúde." % int(last.injury)
+	if last.get("cause") != null:
+		text += " O que pagou voltou." if bool(last.refund) and bool(last.get("paid", true)) else ""
+	return text
+
+
+## Quem reage à passagem, em frases; quem ele não conhece é só alguém.
+static func witnesses(list: Array) -> Array[String]:
+	var lines: Array[String] = []
+	for doing in ["approach", "flee", "watch"]:
+		var known: Array = []
+		var strangers := 0
+		for person in list:
+			if String(person.doing) == doing:
+				if person.get("name") != null:
+					known.append(String(person.name))
+				else:
+					strangers += 1
+		if strangers > 0:
+			known.append("alguém" if strangers == 1 else "%d desconhecidos" % strangers)
+		if known.is_empty():
+			continue
+		var line: String = DOING[doing][0 if known.size() == 1 and strangers < 2 else 1] % names(known, 3)
+		lines.append(line[0].to_upper() + line.substr(1) + ".")
 	return lines
 
 

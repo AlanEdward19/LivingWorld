@@ -32,8 +32,8 @@ traçado": a rua efetiva é o chão pisado. O traçado vira rua quando as pessoa
 
 ## Calçar é obra (`PavingTechnique`, `PavingDecision`, `PavingWorksSystem`)
 AD-179: a obra só anda pelas horas de diaristas presentes no trecho, que aceitam pela utilidade ([site-work](site-work.md)).
-- **Técnica**: `TechDiscoverySystem` (anual) abre um trecho de teste numa cidade com `PavingDirtCells` de terra batida e alguém
-  hábil; nasce a tecnologia `paving` (espalha por vínculo, como a de mobilidade). Eixo de habilidade ≥ `StoneSkillAxis` → pedra.
+- **Técnica**: `PavingTechniqueSystem` (anual, bloco `Paving` do cenário) abre um trecho de teste numa cidade com `PavingDirtCells` de terra batida e alguém
+  hábil; nasce a tecnologia `paving` (espalha por vínculo entre cidades da mesma cultura). Eixo de habilidade ≥ `StoneSkillAxis` → pedra.
 - **Decisão** (mensal): o trecho de terra mais passado vira obra se o tempo poupado em `PaybackYears` paga a mão de obra.
   Pagam as **casas de frente** (soleira no trecho) se todas podem; senão o **tesouro** (pavage).
 - **Material e mão de obra**: horas de assentar + buscar o material pela rota (`LoadsPerCell` idas e voltas): pedra comprada no
@@ -48,7 +48,7 @@ existir). A passagem por cima tem custo próprio na rota (`OverPm`).
 
 ## Lote (`Layout/LotPlanner`, `LotProfiles`) e degraus (`PlacementPolicy`)
 Como na AD-173: oficina/mercado na principal; pobre casebre parede-meia; artesão; lavrador com quintal; centro sem quintal salvo
-remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`. Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
+remediado; degraus 0–5 quando falta terra. Quintal: `Building.CroftCells`, cercado (#674, AD-428): rota, passeio, trilha e lavoura o contornam (`YardMap`, `StreetRoutes.Yards`); a cerca é a aresta e cada cercado tem um portão só (`StreetRoutes.Gates`, `lot.gates`), no lado da rua mais perto da porta da casa: dono, vizinho e jogador só passam por ele, e de toda célula se chega à rua (#684; `StreetRules.OpenYards` desliga, para o controle). Tamanhos em metros (#214), viela de 3 m e vão de 2 células na frente e no fundo entre fileiras (#659): [building-size](building-size.md).
 
 ## Cidade-filha pela causa real
 O aglomerado que nasceu longe por falta de lote perto só funda cidade se, pela rota, quem mora nele gasta em média
@@ -97,4 +97,4 @@ ofício mais perto de casa (`NearestJob`). Contrato: `routeDepartedTick`, `route
 `accessState`. `LW_AD185=off` desliga. **Busca na rede (AD-187, só custo)**: A* no índice compacto da rede, campos dos polos (AD-345: também
 as entradas das células em volta de cada oficina), até 32 marcos (6 por busca; todos no piso que poupa a busca que perderia), empate da estimativa a 1e-10 h pelo mais fundo (muda só o desempate
 entre caminhos de custo igual); a volta é a ida ao contrário; pedaços sem ligação nem buscam; "é longe de casa?" pelo piso do custo.
-**Medir**: `... --filter CityLayoutReport` (`LW_CITY_LAYOUT_OUT=arq`); `LW_STREETS=off` desliga a rua de verdade.
+**Medir**: `... --filter CityLayoutReport` (`LW_CITY_LAYOUT_OUT=arq`); `LW_STREETS=off` desliga a rua de verdade. Vau e ponte: [river-crossing](river-crossing.md). Fonte dos números: [city-layout-sources](city-layout-sources.md).

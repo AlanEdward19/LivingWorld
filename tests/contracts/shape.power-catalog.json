@@ -1,0 +1,48 @@
+{
+  "has": [
+    "string"
+  ],
+  "mayGive": "boolean",
+  "origins": [
+    {
+      "description": "string",
+      "id": "string",
+      "name": "string"
+    }
+  ],
+  "powers": [
+    {
+      "brings": "string",
+      "costs": [
+        "string"
+      ],
+      "description": "string",
+      "does": [
+        "string"
+      ],
+      "find": [
+        "string"
+      ],
+      "from": "string",
+      "icon": "string",
+      "id": "string",
+      "inherits": "boolean",
+      "kind": "string",
+      "name": "string",
+      "origins": [
+        "string"
+      ],
+      "passive": "boolean",
+      "type": "string",
+      "weakTo": "[]"
+    }
+  ],
+  "skipped": "[]",
+  "types": [
+    {
+      "color": "string",
+      "id": "string",
+      "name": "string"
+    }
+  ]
+}

@@ -54,6 +54,9 @@ O espalhamento no tempo vem do ritmo; no espaço, do canteiro de cada lavrador e
 [work-stands.md](work-stands.md)). Depois do turno, quem fica no lugar fica no posto (#354, AD-294). A ida de segundos não ocupa a
 hora: sai na hora do turno e começa nela ([hourly-travel](hourly-travel.md), #353).
 
+## O que é de todos (#149)
+Dia de descanso, feira, festa, casamento, velório e a jornada da roça que segue a luz: [social-calendar.md](social-calendar.md).
+
 ## Testes
 `PersonalRhythmTests` (cotovia e coruja, turno e folga do lugar, noite longa, cansaço, cônjuge, snapshot, semente), `OutingsTests`
 (escuro, com controle `DarkOutingFactor` 0), `HouseholdProvisioningTests` (nada a comprar), `WorkStandsTests` (canteiros; turma da cidade-media espalhada no tempo e no espaço),

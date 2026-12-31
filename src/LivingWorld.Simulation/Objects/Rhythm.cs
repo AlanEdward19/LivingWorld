@@ -74,6 +74,16 @@ internal static class Rhythm
         return Math.Min(ExpectedWakeMs(world, npc, r, nowMs / DayMs(world)), nowMs);
     }
 
+    /// <summary>#289: desde quando a pessoa está de pé: o acordar do livro (<see cref="AnchorMs"/>) ou, se ela acaba de levantar do sono do dia e o livro ainda não a olhou (<see cref="Sync"/>), o fim desse sono.
+    /// Sem isto o vigia que levantava às 13:45 contava, até a olhada, como de pé desde a madrugada, e a vizinha saía para a casa dele.</summary>
+    internal static long UpSinceMs(WorldState world, Npc npc, long nowMs)
+    {
+        long anchor = AnchorMs(world, npc, nowMs);
+        if (Rules(world) is not { } r || npc.CurrentAction == ActionType.Sleep || world.Careers?.RhythmOf(npc.Id.Value) is not { Asleep: true, PendingWokeMs: 0, SleptMs: > 0 } rec) return anchor;
+        long up = Math.Min(npc.SleepNeed.MsOfLastEvent, nowMs);
+        return up - rec.SleptMs >= Min(r.MinSleepHours * 60) ? Math.Max(anchor, up) : anchor;
+    }
+
     /// <summary>O instante em que a pessoa que dorme (ou acabou de descansar) em <paramref name="atMs"/> costuma levantar: a hora esperada mais próxima depois de meio dia antes dela. Se já passou, levanta já. Substitui o fim do bloco de sono da rotina.</summary>
     public static long WakeTargetMs(WorldState world, Npc npc, long atMs)
     {
@@ -151,10 +161,10 @@ internal static class Rhythm
     }
 
     /// <summary>A pessoa vai (ou continua) para a cama em <paramref name="ms"/>: o sono está abaixo da linha de agora e não está cheio. O estado manda; nenhum relógio.</summary>
-    public static bool WantsBed(WorldState world, Npc npc, long ms)
+    public static bool WantsBed(WorldState world, Npc npc, long ms, long tiredMs = 0)
     {
         if (!Applies(world, npc) || Rules(world) is not { } r) return false;
-        double sleep = HomeLife.Value(world, npc, "sleep", ms) ?? 100;
+        double sleep = HomeLife.Value(world, npc, "sleep", ms + tiredMs) ?? 100; // tiredMs: a conta de quem se cansa mais que o previsto (a folga da lavagem, #384)
         return sleep < r.Bed.NeverAbove && sleep < BedLine(world, npc, ms, r, sleep) && !CommitmentTooSoon(world, npc, ms, r);
     }
 

@@ -29,12 +29,17 @@ internal static class Quarter
 
     private static readonly ConditionalWeakTable<WorldState, Cache> Caches = new();
 
+    /// <summary>De que a sujeira de um lugar depende: com a mesma chave, <see cref="PlaceSqualor"/> dá o mesmo valor.</summary>
+    internal static (object State, long Version, long Wells) PlaceKey(WorldState world)
+    {
+        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        return world.StreetsOn && StreetRoutes.StateOf(world) is var state ? (state, state.RouteVersion, wells) : (world.Map, Building.LayoutVersion, wells);
+    }
+
     private static Cache CacheOf(WorldState world)
     {
         var cache = Caches.GetOrCreateValue(world);
-        object? state = world.StreetsOn ? StreetRoutes.StateOf(world) : world.Map;
-        long version = world.StreetsOn ? ((StreetRouteState)state).RouteVersion : Building.LayoutVersion;
-        long wells = Wells.WellSources.Version(world); // #194: a fonte de cada casa muda com os poços
+        var (state, version, wells) = PlaceKey(world);
         if (!ReferenceEquals(cache.State, state) || cache.Version != version || cache.Wells != wells)
         {
             cache.Wells = wells;
@@ -160,7 +165,7 @@ internal static class Quarter
     /// andar, acima de <see cref="StreetRules.CrowdPersonsPerFloor"/>, ou a parte dela sem leito, #182). Sem casa (ao relento), 1.</summary>
     public static double HomeSqualor(WorldState world, Household household)
     {
-        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.IsHomeless ? 1 : 0;
+        if (household.Dwelling is not { } id || world.FindBuilding(id) is not { } house) return household.LostHome ? 1 : 0;
         var rules = world.StreetRules;
         int people = 0;
         var families = world.HouseholdsIn(id); // #182: só as da casa, sem percorrer a cidade a cada pergunta
@@ -169,21 +174,27 @@ internal static class Quarter
         double crowd = rules.CrowdPersonsPerFloor <= 0 ? 0 : Math.Clamp((perFloor - rules.CrowdPersonsPerFloor) / rules.CrowdPersonsPerFloor, 0, 1);
         if (rules.CrowdPersonsPerFloor > 0) crowd = Math.Max(crowd, LivingWorld.Simulation.Objects.FamilyBeds.FloorShare(world, house)); // #182: gente dormindo no chão também é aperto
         double weights = rules.SqualorCloseWeight + rules.SqualorDrainWeight + rules.SqualorWaterWeight + rules.SqualorCrowdWeight;
-        return PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        double all = PlaceSqualor(world, house) + (weights <= 0 ? 0 : rules.SqualorCrowdWeight * crowd / weights);
+        return house.Fabric is null ? all : all * (1 - Crafts.BuildingCraft.Air(world, house)); // #218
     }
 
     /// <summary>Fator da higiene sobre os casos do ambiente: 1 + ganho × (sujeira − referência), entre o piso e o teto.</summary>
     public static double HygieneFactor(StreetRules rules, double squalor) =>
         Math.Clamp(1 + rules.HygieneGain * (squalor - rules.HygieneReference), rules.HygieneFloor, rules.HygieneMax);
 
+    /// <summary>A parte da aversão que vem do temperamento: medo de risco e pouca estabilidade somam, a abertura tira.</summary>
+    internal static double TraitRegard(StreetRules rules, Npc npc)
+    {
+        var p = npc.Personality;
+        return rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+    }
+
     /// <summary>Aversão (−1 curiosidade … +1 medo e nojo) de <paramref name="npc"/> à parte suja da cidade <paramref name="city"/>.</summary>
     public static double Aversion(WorldState world, Npc npc, City city, CityBounds bounds)
     {
         var rules = world.StreetRules;
         bool local = bounds.Contains(npc.BirthLocation);
-        var p = npc.Personality;
-        double value = (local ? rules.RegardLocal : rules.RegardOutsider)
-            + rules.RegardTraitWeight * ((p.RiskAversion - 50) / 50.0 + (50 - p.EmotionalStability) / 50.0 - (p.Openness - 50) / 50.0);
+        double value = (local ? rules.RegardLocal : rules.RegardOutsider) + TraitRegard(rules, npc);
         if (npc.Household is { } h && world.FindHousehold(h) is { } home && home.City == city.Id)
             value -= rules.RegardHabit * Math.Min(1, HomeSqualor(world, home));
         value += Math.Min(rules.RegardCrimeMax, rules.RegardPerCrime * KnownCrimesOfDense(world, npc, city));

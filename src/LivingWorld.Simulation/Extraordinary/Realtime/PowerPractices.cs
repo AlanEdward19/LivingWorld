@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Extraordinary;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Catalog;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
 
@@ -11,7 +12,11 @@ internal static class PowerPractices
     internal static void Keep(WorldState world, NpcId id, ExtraordinaryCarrierState carrier)
     {
         var runtime = PowerEnergy.Settled(world, carrier);
-        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms));
+        // #1368: tirar e dar de novo não enche a reserva nem o fôlego
+        bool gifted = carrier.Gifts is not null || carrier.PowerIds.Any(PowerCatalogData.Embedded.ComesAlong);
+        long? spent = gifted && runtime.EnergyMilli is { } energy
+            && (PowerEnergy.DescriptorOf(world, carrier) is null || energy < PowerEnergy.MaxMilli(world, carrier)) ? runtime.EnergyMilli : null;
+        Bring(world, id, new PowerPractice(id.Value, runtime.MasteryMilli, runtime.LearnedForms, spent, gifted ? PowerBreath.Spent(world, carrier) : null));
     }
 
     /// <summary>Junta <paramref name="learned"/> ao que a pessoa já guardava.</summary>
@@ -30,7 +35,9 @@ internal static class PowerPractices
         Forget(world, carrier.CarrierId);
         var runtime = carrier.Runtime ?? new PowerRuntime();
         var all = Merge(kept, new PowerPractice(kept.NpcId, runtime.MasteryMilli, runtime.LearnedForms))!;
-        return carrier with { Runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms } };
+        runtime = runtime with { MasteryMilli = all.MasteryMilli, LearnedForms = all.Forms };
+        if (runtime.BreathMilli is null && kept.BreathMilli is { } breath) runtime = runtime with { BreathMilli = breath, BreathAtMs = world.CurrentDate.TotalMilliseconds };
+        return carrier with { Runtime = runtime.EnergyMilli is null && kept.EnergyMilli is { } left ? runtime with { EnergyMilli = left, EnergyAtMs = world.CurrentDate.TotalMilliseconds } : runtime };
     }
 
     /// <summary>Já não é daqui o que ela guardava: voltou a ter poder, ou saiu de vez do mundo (quem só morreu ainda pode voltar, e lembra).</summary>
@@ -49,6 +56,8 @@ internal static class PowerPractices
     {
         var forms = (a?.Forms ?? []).Union(b.Forms ?? [], StringComparer.Ordinal).OrderBy(f => f, StringComparer.Ordinal).ToList();
         int mastery = Math.Max(a?.MasteryMilli ?? 0, b.MasteryMilli);
-        return mastery == 0 && forms.Count == 0 ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null);
+        long? energy = b.EnergyMilli ?? a?.EnergyMilli;
+        long? breath = b.BreathMilli ?? a?.BreathMilli;
+        return mastery == 0 && forms.Count == 0 && energy is null && breath is null ? null : new PowerPractice(b.NpcId, mastery, forms.Count > 0 ? forms : null, energy, breath);
     }
 }

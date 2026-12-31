@@ -25,7 +25,7 @@ public static class FamilyBeds
     /// <summary>O lugar em que <paramref name="npc"/> se deita na cama dele (andar e célula local); nulo sem a regra no dado, fora da casa dele ou sem cama que caiba.</summary>
     public static FurnitureSpot? SpotOf(WorldState world, Npc npc, Building home)
     {
-        if (world.ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
+        if (world.ObjectCatalog?.FamilyBedsFor(home) is null || home.Position is not { } origin) return null;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household || household.Dwelling != home.Id) return null;
         return PieceOf(world, npc, household, home) is { } bed ? LyingOn(world, home, world.ObjectCatalog, origin, bed) : null;
     }
@@ -33,7 +33,7 @@ public static class FamilyBeds
     /// <summary>#894: onde quem chega se deita agora (<see cref="VacantBedOf"/>), andar e célula. Nulo: o chão.</summary>
     internal static FurnitureSpot? VacantSpotOf(WorldState world, Npc npc, Building home)
     {
-        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is null || home.Position is not { } origin) return null;
+        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home) is null || home.Position is not { } origin) return null;
         if (npc.Household is not { } id || world.FindHousehold(id) is not { } household) return null;
         return VacantBedOf(world, npc, household, home) is { } bed ? LyingOn(world, home, catalog, origin, bed) : null;
     }
@@ -50,7 +50,7 @@ public static class FamilyBeds
             var spots = SleepPlace.SpotsOf(catalog, pieces);
             for (int i = 0; i < spots.Length; i++)
                 if (spots[i] is { IsBed: true, Use.SleepPlaces: 1 } other && SleepPlace.Taken(world, home, catalog, pieces, i, npc) == 0) return other;
-            if (home.FamilyBeds >= catalog.FamilyBedsFor(home.BuildingTypeId)!.Max) return null;
+            if (home.FamilyBeds >= catalog.FamilyBedsFor(home)!.Max) return null;
             home.FamilyBeds++;
             world.TouchBuildings();
             pieces = HomeFurniture.Of(home, catalog);
@@ -170,7 +170,7 @@ public static class FamilyBeds
     /// chefe sozinho) fica com a primeira cama de casal livre e cada um dos outros com a primeira cama livre; depois das camas, o chão, um lugar para cada um.</summary>
     private static (SleepPlace.Spot? Bed, int FloorTurn) PlaceOf(WorldState world, Npc npc, Household household, Building home)
     {
-        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home.BuildingTypeId) is not { } rule) return (null, -1);
+        if (world.ObjectCatalog is not { } catalog || catalog.FamilyBedsFor(home) is not { } rule) return (null, -1);
         var families = world.HouseholdsIn(home.Id);
         int count = HomeFurniture.Of(home, catalog).Count; // a cama a mais não muda o número de peças: o lugar dela já estava reservado
         Span<bool> free = count <= 256 ? stackalloc bool[count] : new bool[count];

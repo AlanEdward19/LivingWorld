@@ -7,6 +7,7 @@
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
+    "Players": {"Impact": {}},
     "Extraordinary": {
       "Enabled": true,
       "Descriptors": [

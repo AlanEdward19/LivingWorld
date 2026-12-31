@@ -87,7 +87,7 @@ public sealed class UnionSystem : ISimulationSystem
     private static void Strain(WorldState world, UnionRules rules, Npc self, Npc spouse, bool poor)
     {
         var me = self.Personality;
-        double conflict = (1 - SocialBondRules.Likability(me, spouse.Personality))
+        double conflict = (1 - SocialBondRules.Likability(me, spouse.Personality, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale))
             * Math.Clamp(0.5 + (50.0 - me.EmotionalStability) / Scale + (50.0 - spouse.Personality.Agreeableness) / Scale, 0, 1.5);
         double g = self.Union!.Grievance + rules.QuarrelPerMonth * conflict;
         if (poor) g += rules.PovertyPerMonth * (1.5 - me.EmotionalStability / Scale);
@@ -97,7 +97,7 @@ public sealed class UnionSystem : ISimulationSystem
         if (clamped != self.Union.Grievance) self.SetUnion(self.Union with { Grievance = clamped });
     }
 
-    private static bool IsPoor(WorldState world, Npc member)
+    internal static bool IsPoor(WorldState world, Npc member)
     {
         if (member.Household is not { } id || world.FindHousehold(id) is not { } home) return true;
         long floor = world.FamilyRules.ConceptionResourceFloor.GetValueOrDefault(world.EconomyRules.FoodResourceId);
@@ -113,7 +113,7 @@ public sealed class UnionSystem : ISimulationSystem
         if (self.Union is not { Grievance: > 0 } union) return;
         if (!world.Relationships.TryGetValue(new RelationshipKey(self.Id, spouse.Id), out var rel)) return;
         var bonds = world.FamilyRules.Bonds;
-        double affection = bonds?.AffectionCeiling(self.Personality, spouse.Personality, sameHousehold: true) ?? Scale;
+        double affection = bonds?.AffectionCeiling(self.Personality, spouse.Personality, sameHousehold: true, world.NeedsRules.Psyche.PersonalityOrDefault.GapScale) ?? Scale;
         double trust = bonds?.TrustCeiling(spouse.Personality) ?? Scale;
         var (a, t) = MaritalCeilings(affection, trust, union.Grievance);
         rel.CoolTo(a, t);
@@ -146,7 +146,7 @@ public sealed class UnionSystem : ISimulationSystem
 
         if (self.ControllerId is not null) return false; // #923: começar um caso é de quem conduz
         double lovelessness = Math.Clamp(2 * (1 - Love(world, self, spouse) / Scale), 0, 2);
-        double chance = rules.AffairPerYear / world.Calendar.MonthsPerYear * Propensity(self.Personality) * lovelessness;
+        double chance = (world.FamilyRules.Kin?.AffairPerYear ?? rules.AffairPerYear) / world.Calendar.MonthsPerYear * Propensity(self.Personality) * lovelessness;
         if (rng.NextDouble() >= chance) return false;
         if (FindLover(world, rules, self, spouse, rng) is not { } partner) return false;
 
@@ -270,7 +270,7 @@ public sealed class UnionSystem : ISimulationSystem
         double discontent = (rules.LoveLostBelow - love) / rules.LoveLostBelow;
         double temper = (0.5 + p.Impulsivity / Scale) * (1.5 - p.Loyalty / Scale) * (1.5 - p.RiskAversion / Scale);
         double barrier = HasYoungChild(world, rules, self, spouse) ? rules.YoungChildBarrier : 1.0;
-        if (self.Employer is null && self.Wallet.Amount <= 0) barrier *= rules.DependencyBarrier;
+        if (!world.HasWork(self) && self.Wallet.Amount <= 0) barrier *= rules.DependencyBarrier;
         double chance = rules.SeparationPerYear / world.Calendar.MonthsPerYear * discontent * temper * barrier
             * LivingWorld.Simulation.Cultures.CultureMechanic.CityFactor(world, static m => m.Separation, self); // #115: o que a cidade aceita
         var rng = ctx.StreamFor("union-leave", unchecked(self.Id.Value * 1_000_003L + month));

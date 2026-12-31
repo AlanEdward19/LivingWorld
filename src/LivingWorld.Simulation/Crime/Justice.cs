@@ -71,6 +71,12 @@ internal static class Justice
     internal static bool LineageWeighed(WorldState world, long npc, long now) =>
         world.FamilyRules.Names.LineageInfamySpill > 0 && ReputationOf(world, npc, now) > InfamyOf(world, npc, now).All;
 
+    /// <summary>#171: a cobrança na corte é pública: fica na fama do devedor.</summary>
+    internal static void Shame(WorldState world, long npc, int amount, long now)
+    {
+        if (world.Crime is not null) AddInfamy(world, npc, amount, false, now);
+    }
+
     internal static void AddInfamy(WorldState world, long npc, int amount, bool violent, long now)
     {
         if (npc < 0 || amount <= 0) return;
@@ -163,6 +169,87 @@ internal static class Justice
         // AD-154: o crime de dentro de casa ou às escondidas só mancha a fama quando alguém de fora viu ou quando é denunciado
         if (!IsPersonal(kind) || seers > 0) AddInfamy(world, accused, rules.InfamyPerCrime, !IsProperty(kind), now);
         return new CrimeOutcome(crime.Id, seers, accused);
+    }
+
+    /// <summary>#210: o caso de dano aberto hoje contra <paramref name="offender"/> nesta cidade (o prédio que o poder dele atingiu), ou nulo.</summary>
+    internal static long? OpenCaseOf(WorldState world, Npc offender, CityId city, long now)
+    {
+        if (!world.CrimeOn) return null;
+        for (int i = world.Crime!.Cases.Count - 1; i >= 0; i--)
+            if (world.Crime.Cases[i] is { Closed: false, Kind: CrimeKind.Damage } c && c.Offender == offender.Id.Value && c.City == city.Value
+                && c.Tick / world.Calendar.HoursPerDay == now / world.Calendar.HoursPerDay) return c.Id;
+        return null;
+    }
+
+    /// <summary>#210: alguém morreu do fogo que <paramref name="offender"/> pôs. O caso do incêndio vira de homicídio e guarda os mortos; o de dano (o poder que
+    /// acendeu a casa) segue e o homicídio abre com o que já se sabe dele; sem caso nenhum, a família do morto desconfia como em qualquer morte. Devolve o
+    /// caso, e os parentes guardam mágoa de quem é apontado.</summary>
+    internal static long? Killed(WorldState world, TickContext ctx, long? caseId, long offender, Npc dead, CellCoord where, WorldRng rng)
+    {
+        if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled || world.FindNpc(new NpcId(offender)) is not { } author || author.Id == dead.Id) return caseId;
+        long now = ctx.CurrentTick;
+        var known = caseId is { } id ? world.Crime!.Cases.Find(c => c.Id == id && !c.Closed) : null;
+        if (known is { Kind: CrimeKind.Damage })
+        {
+            var told = known;
+            world.Crime!.Cases.Add(known = new CrimeCase
+            {
+                Id = world.Crime.NextCaseId++,
+                Kind = CrimeKind.Homicide,
+                Offender = offender,
+                Victim = dead.Id.Value,
+                Tick = now,
+                City = told.City,
+                Good = "corpo",
+                Motive = "incendio",
+                Accused = told.Accused,
+                Witnesses = told.Witnesses,
+                Caught = told.Caught,
+                Knowers = told.Knowers.ConvertAll(k => new CaseKnower { Npc = k.Npc, Accused = k.Accused }),
+            });
+        }
+        else if (known is null)
+        {
+            var opened = OnCrime(world, ctx, CrimeKind.Homicide, author, dead, dead.Id.Value, where, 0, "corpo", "incendio", caught: false, rng);
+            known = opened.CaseId < 0 ? null : world.Crime!.Cases.Find(c => c.Id == opened.CaseId);
+            if (known is null) return null; // ninguém sabe quem foi
+        }
+
+        known.Kind = CrimeKind.Homicide;
+        (known.Dead ??= []).Add(dead.Id.Value);
+        if (known.Accused >= 0)
+            foreach (var kin in Violence.KinOf(world, dead))
+                if (kin.Id.Value != known.Accused) Violence.AddGrudge(world, kin.Id.Value, known.Accused, "vinganca", world.CrimeRules.Violence.KinKilledGrudge, now);
+        return known.Id;
+    }
+
+    /// <summary>#1361: soube depois, pela boca de outro, quem lhe fez mal (ou a alguém da família): o caso abre com quem ouviu, e ele denuncia ou cala como sempre.
+    /// O nome pode ter chegado trocado. Se a justiça já tem o caso, quem ouviu passa a saber dele.</summary>
+    internal static void OnNews(WorldState world, TickContext ctx, CrimeKind kind, LivingWorld.Simulation.Players.SprungSnare fall, Npc accused, Npc knower, string motive)
+    {
+        if (!world.CrimeRules!.Justice.Enabled) return;
+        var ledger = world.Crime!;
+        var knows = new CaseKnower { Npc = knower.Id.Value, Accused = accused.Id.Value, Value = fall.Harm };
+        if (ledger.Cases.Find(c => c.Kind == kind && c.Victim == fall.Victim && c.Offender == fall.By && c.Tick == fall.Tick) is { } open)
+        {
+            if (!open.Knowers.Exists(k => k.Npc == knows.Npc)) open.Knowers.Add(knows);
+            return;
+        }
+        ledger.Cases.Add(new CrimeCase
+        {
+            Id = ledger.NextCaseId++,
+            Kind = kind,
+            Offender = fall.By,
+            Victim = fall.Victim,
+            Tick = fall.Tick,
+            City = (world.FindNpc(new NpcId(fall.By)) ?? accused).City.Value,
+            Value = fall.Harm,
+            Good = "corpo",
+            Motive = motive,
+            Accused = accused.Id.Value,
+            Knowers = [knows],
+        });
+        AddInfamy(world, accused.Id.Value, Math.Max(1, world.CrimeRules.Justice.InfamyPerCrime / 10), !IsProperty(kind), ctx.CurrentTick); // ouvi dizer, como em todo boato
     }
 
     private static long? Suspect(WorldState world, Npc suspector, Npc offender, long now)
@@ -389,6 +476,8 @@ internal static class Justice
             return (rng.NextDouble() < rules.ExecutionShare ? "forca" : "banimento", 0);
         if (crime.Kind == CrimeKind.Kidnapping)
             return (rng.NextDouble() < world.CrimeRules.Kidnapping!.ExecutionShare ? "forca" : "banimento", 0);
+        if (crime.Kind == CrimeKind.Arson)
+            return (rng.NextDouble() < (world.FireRules?.ArsonExecutionShare ?? 0) ? "forca" : "banimento", 0); // #210
         if (crime.Kind == CrimeKind.SexualAssault)
         {
             var sexual = world.CrimeRules.SexualViolence!;
@@ -441,19 +530,21 @@ internal static class Justice
             LivingWorld.Simulation.Players.PossessionContest.End(world, npc, ctx.CurrentTick);
             npc.ReleaseController();
         }
+        LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         npc.LeaveWorld(world.CurrentDate);
         long bundle = world.CrimeRules!.Justice.BanishBundleCoin ?? world.TheftRules.MaxCoinTaken;
         var keeper = Keeper(world, npc);
         long toCity = EstateSystem.Forfeit(world, ctx, npc, keeper, bundle);
         world.AliveNpcIndex.OnDied(npc);
+        LivingWorld.Simulation.Behavior.Needs.Customs.CallOff(world, npc); // #149
         world.ForgetHealthOf(npc.Id);
         ctx.LogEvent(WorldEventKind.Banished,
             $"{npc.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|{mode}" + (toCity > 0 ? $"|{toCity}" : ""), Theft.SourceName);
         if (world.CrimeRules.CourtOn is not null) CourtSession.OnBanished(world, npc, crime, ctx.CurrentTick);
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
         {
-            home.RemoveMember(npc.Id);
-            if (home.IsEmpty) EstateSystem.ForfeitPantry(world, home, keeper, npc.City); // morava só: a despensa segue os outros bens
+            HouseholdHead.Leave(world, home, npc);
+            LivingWorld.Simulation.Population.Family.ServiceSystem.AfterLeaving(world, ctx, home, keeper, npc.City); // morava só ou com criados: a despensa segue os outros bens
             HouseholdCleanup.DissolveIfEmpty(world, ctx, home);
         }
     }
@@ -462,7 +553,7 @@ internal static class Justice
     {
         if (npc.Household is { } homeId && world.FindHousehold(homeId) is { } home)
             foreach (var memberId in home.Members.OrderBy(id => id.Value))
-                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true } member
+                if (memberId != npc.Id && world.FindNpc(memberId) is { IsAlive: true, Service: null } member // #192: o criado não fica com o que é do patrão
                     && world.LifeStageRules.LifeStageOf(member.AgeYears(world.CurrentDate)) != LivingWorld.Domain.Population.Body.LifeStage.Child)
                     return member;
         return EstateSystem.HeirsOf(world, npc).FirstOrDefault();
@@ -475,12 +566,50 @@ internal static class Justice
         CrimeKind.DomesticAssault => "violencia_domestica",
         CrimeKind.Kidnapping => "sequestro",
         CrimeKind.SexualAssault => "violencia_sexual",
+        CrimeKind.Poaching => "caca_proibida",
         CrimeKind.Damage => "dano",
+        CrimeKind.Escape => "fuga",
+        CrimeKind.Arson => "incendio",
         _ => "homicidio",
     };
 
-    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor.</summary>
-    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage;
+    /// <summary>Crime contra o que é dos outros: mancha a fama sem a tornar violenta, e a pena repõe o valor. #167: a caça do senhor também.</summary>
+    public static bool IsProperty(CrimeKind kind) => kind is CrimeKind.Theft or CrimeKind.Damage or CrimeKind.Poaching;
+
+    /// <summary>#167: o guarda da cidade pegou quem caçava a caça do senhor: o caso já nasce denunciado, em flagrante, e vai à corte do dia
+    /// dela. Sem autoridade ou sem guarda vivo na cidade, ninguém pega. Verdadeiro se o caso abriu.</summary>
+    public static bool CaughtPoaching(WorldState world, TickContext ctx, Npc hunter, long value)
+    {
+        if (!world.CrimeOn || world.CrimeRules!.Justice is not { Enabled: true } rules || rules.Authority == JusticeAuthority.None) return false;
+        Npc? warden = null;
+        foreach (var npc in world.AliveNpcIndex.Alive)
+            if (npc.Profession.Id == world.TheftRules.GuardProfessionId && npc.City == hunter.City && npc.Id != hunter.Id
+                && world.LifeStageRules.LifeStageOf(npc.AgeYears(world.CurrentDate)) == LivingWorld.Domain.Population.Body.LifeStage.Adult
+                && (warden is null || npc.Id.Value < warden.Id.Value)) warden = npc;
+        if (warden is null) return false;
+        var ledger = world.Crime!;
+        var crime = new CrimeCase
+        {
+            Id = ledger.NextCaseId++,
+            Kind = CrimeKind.Poaching,
+            Offender = hunter.Id.Value,
+            Victim = -1,
+            Tick = ctx.CurrentTick,
+            City = hunter.City.Value,
+            Value = value,
+            Good = "caca",
+            Motive = "fome",
+            Accused = hunter.Id.Value,
+            Witnesses = 1,
+            Caught = true,
+            ReportedBy = warden.Id.Value,
+            Knowers = [new CaseKnower { Npc = warden.Id.Value, Accused = hunter.Id.Value, Value = value }],
+        };
+        ledger.Cases.Add(crime);
+        AddInfamy(world, hunter.Id.Value, Math.Max(1, rules.InfamyPerCrime / 10), violent: false, ctx.CurrentTick); // caçar para comer mancha pouco
+        ctx.LogEvent(WorldEventKind.CrimeReported, $"{warden.Id.Value}|{hunter.Id.Value}|{crime.Id}|{KindName(crime.Kind)}|1", Theft.SourceName);
+        return true;
+    }
 
     /// <summary>Crime contra a pessoa em que a vítima conhece o autor e decide ela mesma (ou quem fala por ela) se denuncia.</summary>
     public static bool IsPersonal(CrimeKind kind) => kind is CrimeKind.DomesticAssault or CrimeKind.Kidnapping or CrimeKind.SexualAssault;

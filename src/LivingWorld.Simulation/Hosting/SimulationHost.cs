@@ -103,7 +103,48 @@ public sealed class SimulationHost(WorldHost host)
     public bool PlayerPaused(WorldState world) => AutoRhythm && ManualDeltaMs is null && EffectiveSpeed(world) == 0;
 
     /// <summary>Escolhe a velocidade do jogador; a validação (só quem joga sozinho, valor do dado) é de <see cref="PlayerService.SetSpeed"/>.</summary>
-    public void SetPlayerSpeed(int speed) => PlayerSpeed = speed;
+    public void SetPlayerSpeed(int speed)
+    {
+        PlayerSpeed = speed;
+        HeldForCare = false;
+    }
+
+    /// <summary>#1187: o tempo parou pelo perigo do corpo que espera a ordem (não foi o jogador que pausou): uma ordem dele o solta.</summary>
+    public bool HeldForCare { get; private set; }
+
+    private readonly Dictionary<string, CareLevel> _warned = new(StringComparer.Ordinal);
+    private long _warnedBody;
+
+    /// <summary>#1187: o jogador deu uma ordem: o tempo que o perigo parou volta a correr a 1×.</summary>
+    public void ReleaseCareHold()
+    {
+        if (HeldForCare) SetPlayerSpeed(1);
+    }
+
+    /// <summary>#1187: com um jogador sozinho, cada perigo do corpo que espera a ordem age no tempo uma vez por degrau: o primeiro aviso o traz a 1×
+    /// (salvo quem dorme), o perigo o para. O que melhorou volta a contar do começo.</summary>
+    private void WatchCare(WorldState world, PlayerService players, Action? beforeRecord)
+    {
+        if (!world.Players.Time.HoldsOnDanger || !AutoRhythm || ManualDeltaMs is not null || PlayerService.SoleBody(world) is not { } npc) { _warned.Clear(); return; }
+        if (_warnedBody != npc.Id.Value) { _warned.Clear(); _warnedBody = npc.Id.Value; }
+        var now = CareWatch.Of(world, npc);
+        if (now.Count == 0) { _warned.Clear(); return; }
+        var worst = CareLevel.None;
+        foreach (var (id, level) in now)
+            if (level > _warned.GetValueOrDefault(id) && level > worst) worst = level;
+        _warned.Clear();
+        foreach (var (id, level) in now) _warned[id] = level;
+        bool sleeping = players.Skip is { Sleeping: true };
+        if (worst == CareLevel.None || (worst == CareLevel.Early && sleeping)) return;
+        if (players.Skip is not null)
+        {
+            beforeRecord?.Invoke();
+            players.EndSkip(world, worst == CareLevel.Early ? "aviso" : "perigo");
+        }
+        if (worst == CareLevel.Early) { if (PlayerSpeed > 1) PlayerSpeed = 1; return; }
+        PlayerSpeed = 0;
+        HeldForCare = true;
+    }
 
     public void SetManualDelta(int? deltaMs) => ManualDeltaMs = deltaMs;
 
@@ -143,7 +184,14 @@ public sealed class SimulationHost(WorldHost host)
         Accelerated = false;
         PlayerSpeed = 1;
         ObserverSpeed = null;
+        HeldForCare = false;
+        _warned.Clear();
     }
+
+    /// <summary>#1163: quanto do tempo de todos (0 a 1) o mundo anda agora porque quem joga corre; nulo = o de sempre. Para a tela.</summary>
+    public double? WorldScale(WorldState world, PlayerService players) =>
+        AutoRhythm && ManualDeltaMs is null && !Accelerated && players.Skip is null && EffectiveSpeed(world) == 1 && world.Players.Time.FineDecisions
+        && HighSpeed.ScalePercent(world) is < 100 and var percent ? percent / 100 : null;
 
     /// <summary>O ritmo agora (ADR-0050, decisão 3): Δ fixado pelo admin; acelerado (admin, ou o pulo de quem joga sozinho): uma
     /// hora por tick; com jogador: tempo real na escala do mundo (<see cref="TimeRules.TimeScale"/>); sem ninguém: o
@@ -168,7 +216,8 @@ public sealed class SimulationHost(WorldHost host)
 
         // #535 (AD-391): sem jogador, o degrau do observador anda na mesma régua do jogador (1× = tempo real)
         int speed = alone && ObserverSpeed is > 0 and var chosen ? chosen : EffectiveSpeed(world);
-        var (stepMs, tps) = time.SpeedPlan(Math.Max(1, speed));
+        double scale = !alone && speed == 1 && time.FineDecisions ? HighSpeed.ScalePercent(world) : 100; // #1163: o poder de quem joga sozinho segura o relógio de todos
+        var (stepMs, tps) = scale < 100 ? time.SlowPlan(scale) : time.SpeedPlan(Math.Max(1, speed));
         var real = new RhythmPlan(RhythmMode.RealTime, stepMs, tps);
         if (!alone || ObserverSpeed is > 0) return real;
         return time.IdleRhythm == IdleRhythm.RealTime ? real : new RhythmPlan(RhythmMode.Fast, WorldMillis.HourTick, TicksPerSecond);
@@ -193,6 +242,7 @@ public sealed class SimulationHost(WorldHost host)
             if (PlayerSpeed > 1) PlayerSpeed = 1;
         }
 
+        WatchCare(world, players, beforeRecord);
         LastPlan = plan;
         return plan;
     }

@@ -141,6 +141,77 @@ public class WorksLabourTests
         Assert.True(Felling.HasTool(trip));
     }
 
+    [Fact]
+    public void The_treasury_buys_the_tool_of_a_work_of_the_city_and_who_cuts_keeps_it()
+    {
+        var (world, clock, sink) = Village();
+        clock.Run(world, 24);
+        StripTools(world);
+        var home = Homes(world)[0];
+        var work = Work(world, home);
+        (work.Household, work.Owner) = (BuildWork.CityPays, BuildWork.CityPays);
+        var npc = AdultOf(world, home);
+        world.RemoveRelationshipsOf(npc.Id);
+        npc.Fire();
+        var shop = world.Workplaces.First(w => w.City == home.City && !w.Closed);
+        shop.Deposit(Tool, 1, world.EconomyRules);
+        shop.SetPrice(Tool, 5);
+        var city = world.FindActiveCity(home.City)!;
+        city.CreditTreasury(new Money(50));
+        long before = Coins(world), chest = city.Treasury.Amount;
+        var trip = new HaulTrip { Npc = npc.Id.Value, Source = "natureza", Units = 2, X = 0, Y = 0 };
+        Felling.Equip(world, work, trip, npc);
+        npc.MoveTo(shop.Location, world.CurrentDate.TotalHours);
+        Assert.True(Felling.Collect(world, Ctx(world, sink), city, work, trip, npc));
+        Assert.Equal((home.Id.Value, false, 1L), (trip.ToolHome!.Value, work.ToolShort, home.Stock.GetValueOrDefault(Tool)));
+        Assert.Equal((before, chest - 5), (Coins(world), city.Treasury.Amount));
+    }
+
+    /// <summary>Quem escolhe a árvore pesa a caminhada e o corte: a primeira que aparece, se é nova, dá trabalho demais para a madeira que tem.</summary>
+    [Fact]
+    public void The_crew_walks_past_a_sapling_to_a_grown_tree()
+    {
+        var (world, clock, _) = Village();
+        clock.Run(world, 24);
+        var ground = world.StreetRules.Felling!;
+        int better = 0;
+        foreach (var home in Homes(world))
+        {
+            var site = home.Location;
+            var near = WorkHaul.LiveTrees(world, site, 32);
+            if (near.Count == 0) continue;
+            var chosen = WorkHaul.WoodsFor(world, world.FindActiveCity(home.City)!, site, new ResourceType(1));
+            Assert.Equal(near.Min(t => Felling.LoadHours(world, site, t)), Felling.LoadHours(world, site, chosen));
+            if (Felling.WoodFactor(world, ground, chosen) < Felling.WoodFactor(world, ground, near[0])) better++;
+        }
+        Assert.True(better > 0, "a primeira árvore era sempre a melhor");
+    }
+
+    /// <summary>A prática de obra (#169) e o ofício que nasce dela (#96) são a mesma coisa: contam uma vez, no rendimento e no jornal.</summary>
+    [Fact]
+    public void Practice_and_the_trade_born_of_it_count_once()
+    {
+        var (world, clock, _) = Village();
+        clock.Run(world, 24);
+        var npc = AdultOf(world, Homes(world)[0]);
+        Assert.Equal(1, LivingWorld.Simulation.Cities.Streets.SiteWork.CraftOf(world, npc));
+        npc.GainSkill(new SkillType(world.StreetRules.WorkSkillId!.Value), 100, 100);
+        double practised = LivingWorld.Simulation.Cities.Streets.SiteWork.CraftOf(world, npc);
+        Assert.Equal(1 + world.StreetRules.WorkSkillGain!.Value, practised, 9);
+
+        var trade = new LivingWorld.Domain.Population.Trades.EmergentTrade
+        {
+            Key = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork),
+            Activity = LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork, ProfessionId = 7001, SkillId = 7002, City = npc.City,
+        };
+        world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
+        world.TradesToWrite().Trades.Add(trade);
+        npc.GainSkill(new SkillType(trade.SkillId), 100, 100);
+        double born = LivingWorld.Simulation.Population.Trades.TradeWork.Output(world, npc, LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork);
+        Assert.True(born > 1);
+        Assert.Equal(Math.Max(practised, born), LivingWorld.Simulation.Cities.Streets.SiteWork.CraftOf(world, npc), 9);
+    }
+
     private static long Coins(WorldState world) => world.Npcs.Sum(n => n.Wallet.Amount) + world.Workplaces.Sum(w => w.Treasury.Amount) + world.Cities.Sum(c => c.Treasury.Amount);
 
     [Fact]
@@ -223,6 +294,7 @@ public class WorksLabourTests
         root["Seed"] = 1;
         foreach (var shift in root["Rhythm"]!["Shifts"]!.AsArray())
             shift!["RestWeekdays"] = new System.Text.Json.Nodes.JsonArray(rest);
+        LivingWorld.Tests.Shared.Behavior.RoutineProbe.WithoutCalendar(root.AsObject()); // com folga no calendário social (#149), é ela que vale
         var loaded = LivingWorld.Simulation.Scenarios.ScenarioLoaderV2.LoadWorld(root.ToJsonString());
         Assert.True(loaded.IsSuccess, loaded.Error);
         var (world, clock) = loaded.Value;

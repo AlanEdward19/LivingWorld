@@ -28,6 +28,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         }
         PowerSun.Schedule(world, ctx); // #1156
         if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerToll.Daily(world, ctx); // #1158
+        if (world.Players.Fast is not null) LivingWorld.Simulation.Players.HighSpeed.ArmSnares(world, ctx); // #1361
         foreach (var (state, npc) in world.LivingCarriers())
         {
             if (!npc.IsAlive || !Uses(world, state)) continue;
@@ -72,6 +73,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
+        else if (kind == "cease") Systems.ExtraordinaryStateSystem.CeaseOnTheGround(world, ctx, npc);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);
         else if (kind == "born" && parts.Length == 5) PowerArtifacts.OnOpened(world, ctx, npc, parts[3], manifests: parts[4] == "1");
         else if (kind == "aim") PowerShots.OnAim(world, ctx, npc, parts);

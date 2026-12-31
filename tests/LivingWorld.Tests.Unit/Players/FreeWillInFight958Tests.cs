@@ -35,6 +35,7 @@ public class FreeWillInFight958Tests
         var root = SandboxFixtures.Parse();
         root["Seed"] = 11;
         root["StartHour"] = 14;
+        SmallMaps.OldNeighborhood(root); // #468: numa planta em cada cinco a pia não cabe e ninguém bebe em casa; no bairro de hoje, na semente 11, é a da Dona Lúcia
         root["Extraordinary"] = JsonNode.Parse($$"""
             { "Enabled": true, "Descriptors": [ { "Id": "brasa", "Source": "teste", "Mode": "Active", "Reliability": "Guaranteed", "Effects": ["attribute.strength:1"], "Costs": [],
               "Energy": { "Max": 100, "Start": 0.5, "ChargePerSecond": 1 },
@@ -547,7 +548,7 @@ public class FreeWillInFight958Tests
         string json = WorldSnapshot.Serialize(old);
         Assert.DoesNotContain(field, json, StringComparison.OrdinalIgnoreCase);
         foreach (var reopened in new[] { old, WorldSnapshot.Deserialize(json), PositionalSnapshot.DecodeFull(PositionalSnapshot.EncodeFull(old, out _)) })
-            Assert.Equal(OldSaves.SandboxHash, WorldSnapshot.CanonicalHash(reopened));
+            Assert.Equal(OldSaves.SandboxHash, OldSaves.HashBeforeConversion(reopened));
     }
 
     /// <summary>Na forma o aviso crítico pede tempo normal uma vez. Se o jogador acelera de novo, o motor mantém a velocidade e não repete o aviso, nem depois de <c>repeatHours</c>, enquanto a

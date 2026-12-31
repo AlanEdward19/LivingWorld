@@ -146,12 +146,15 @@ public static class LivingScopeProjector
             Animals = focusedCity is not null ? ObservableProjector.Animals(observable, InScope) : [],
             FaunaGroups = isWorld ? frame.FaunaGroups : [],
             Leavings = ObservableProjector.Leavings(observable, InScope),
+            Lying = LivingWorld.Api.Visual.Observable.LyingVisual.In(observable, InScope),
             Objects = focusedCity is { } objectCity ? ObservableProjector.Objects(observable, objectCity) : [],
             Climate = ObservableProjector.Climate(world, climateCell),
             Roads = RoadsOf(world, focusedCity, isWorld),
             Wells = focusedCity is { } wellCity ? WellProjector.InCity(world, wellCity) : [],
             Works = focusedCity is { } workCity ? WorkSiteProjector.InCity(world, workCity, observable.Names) : [],
+            Cars = focusedCity is { } carCity ? CarProjector.InCity(world, carCity) : [],
             Fairs = focusedCity is { } fairCity ? FairProjector.InCity(world, fairCity, observable.Names) : [],
+            Fires = FireProjector.InScope(world, InScope),
             Tick = frame.Tick,
         };
     }
@@ -165,20 +168,22 @@ public static class LivingScopeProjector
         var power = PowerVisual.Of(frame.World, npc.Id);
         var stand = StandOf(frame.World, npc);
         var postRoute = PostRouteOf(frame.World, npc, stand);
-        if (postRoute is { Count: 0 }) (stand, postRoute) = (npc.CurrentLocation, null); // #653: posto sem caminho a pé: fica na entrada, não atravessa parede
+        var carrier = npc.CarriedBy is null ? null : LivingWorld.Simulation.Population.Family.ChildCare.OnTheWayWith(frame.World, npc); // #201: no colo, faz o caminho de quem a leva
+        if (postRoute is { Count: 0 }) postRoute = null; // #653: sem caminho a pé (o posto assim já fica na entrada: BodyPoint.StandOf)
         if (previous is not null && frame.WeatherAsBefore && ReferenceEquals(previous.Observable, observable) && ReferenceEquals(previous.ActionTarget, target)
             && previous.Location == stand && ReferenceEquals(previous.PostRoute, postRoute) && previous.CurrentAction == npc.CurrentAction && previous.City == npc.City
             && previous.RelocationDestination == scoped.Relocation && Equals(previous.Extraordinary, extraordinary) && Equals(previous.Power, power)
             && Equals(previous.Appearance, npc.Appearance) && previous.ActionStartedAtTick == npc.ActionStartedAtTick
-            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget)
+            && previous.Intent == npc.CurrentIntent && previous.IntentKey == npc.IntentTarget
+            && (npc.CurrentAction == ActionType.Travel || previous.RouteDepartedAtMs == carrier?.ActionStartedAtMs))
             return previous; // AD-172: nada visível mudou desde o tick anterior
-        var (route, arrival, over, intentTarget) = RouteOf(frame, npc, previous);
+        var (route, arrival, over, intentTarget) = RouteOf(frame, carrier ?? npc, carrier is null ? previous : null);
         return new NpcVisual(
             npc.Id, stand, npc.CurrentAction, npc.City, scoped.Relocation, extraordinary, npc.Appearance)
         {
             Route = route,
             RouteArrivalAtMs = arrival,
-            RouteDepartedAtMs = route is null ? null : npc.ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
+            RouteDepartedAtMs = route is null ? null : (carrier ?? npc).ActionStartedAtMs, // AD-185: a saída da viagem, explícita (#597: com a fase da hora)
             RouteOver = over,
             PostRoute = postRoute,
             Observable = observable,
@@ -186,7 +191,7 @@ public static class LivingScopeProjector
             ActionStartedAtTick = npc.ActionStartedAtTick,
             ActionTarget = target,
             Intent = npc.CurrentIntent,
-            IntentTarget = intentTarget,
+            IntentTarget = intentTarget, // #201: o da pequena no colo é o de quem a leva: onde a rota acaba
             IntentKey = npc.IntentTarget,
         };
     }
@@ -197,10 +202,8 @@ public static class LivingScopeProjector
     /// uma célula e meia da entrada; vazio sem caminho a pé.</summary>
     private static IReadOnlyList<CellCoord>? PostRouteOf(WorldState world, Npc npc, CellCoord stand)
     {
-        int dx = stand.X - npc.CurrentLocation.X, dy = stand.Y - npc.CurrentLocation.Y;
-        if (dx * dx + dy * dy <= 2) return null;
-        var path = LivingWorld.Simulation.Behavior.Decision.TravelPose.PathOf(world, npc.CurrentLocation, stand);
-        return CornersOf.GetValue(LivingWorld.Simulation.Cities.Streets.StreetRoutes.AroundBuildings(world, path), Corners);
+        if (LivingWorld.Simulation.Players.BodyPoint.Beside(npc.CurrentLocation, stand)) return null;
+        return CornersOf.GetValue(LivingWorld.Simulation.Players.BodyPoint.PostPath(world, npc, stand), Corners);
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<CellCoord>, IReadOnlyList<CellCoord>> CornersOf = new();
@@ -235,8 +238,10 @@ public static class LivingScopeProjector
             || to == npc.CurrentLocation)
             return (null, null, null, null);
         string? intentTarget = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelIntentTargetFor(world, npc, frame.Markets);
-        var cells = LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.CurrentLocation, to,
+        var cells = LivingWorld.Simulation.Fire.FireExit.RouteOf(world, npc, to) // #210: quem foge do fogo sai pela porta
+            ?? LivingWorld.Simulation.Cities.Streets.StreetRoutes.PathOf(world, npc.TravelOrigin, to,
             stairs: leg is not null && LivingWorld.Simulation.Behavior.Decision.TravelPose.HourlyLeg(npc)); // a mesma da pose
+        if (leg is not null && npc.TravelStand == to) cells = LivingWorld.Simulation.Cities.StandReservation.WayTo(world, cells); // #772: contorna os prédios de pé, como a pose e o tempo
         long? arrival = leg?.Item2 ?? (world.FineTime
             ? LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalMs(world, npc, frame.Markets)
             : LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.TravelArrivalTick(world, npc, frame.Markets) is { } hour
@@ -270,9 +275,8 @@ public static class LivingScopeProjector
     /// <summary>#223: onde o corpo fica desenhado. Quem trabalha no prédio do ofício fica no posto que o motor lhe deu (a célula do campo
     /// ou do piso, com lotação por célula) em vez de no ladrilho do prédio inteiro; o resto, no lugar de sempre.</summary>
     private static CellCoord StandOf(WorldState world, Npc npc) =>
-        npc is { CurrentAction: ActionType.Work, Interior: { Floor.Value: 0 } inside } && world.FindBuilding(inside.Building) is { Position: { } origin }
-            ? new CellCoord(origin.X + inside.LocalCell.X, origin.Y + inside.LocalCell.Y)
-            : LivingWorld.Simulation.Objects.FairGround.StallOf(world, npc)?.Cell ?? npc.CurrentLocation; // #788: na barraca da feira
+        npc.CarriedBy is not null && LivingWorld.Simulation.Population.Family.ChildCare.BearerOf(world, npc) is { } bearer ? StandOf(world, bearer) // #201: a pequena fica com quem a tem
+        : LivingWorld.Simulation.Players.BodyPoint.StandOf(world, npc);
 
     private static NpcActionTargetDto? TargetOf(WorldState world, Npc npc, NpcVisual? previous)
     {
@@ -368,7 +372,7 @@ public static class LivingScopeProjector
             {
                 var involved = EventInvolvementReader.Read(world, evt);
                 return new NotableVisualEvent(
-                    evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt.Kind),
+                    evt.Tick, evt.Kind, CrimeEventNarrator.Describe(world, evt) ?? WildlifeEventNarrator.Describe(world, evt) ?? LivingEventPresentationCatalog.Describe(evt),
                     EventInvolvementReader.LocationOf(world, evt, involved))
                 { Involved = involved, EventId = evt.EventId };
             });
@@ -400,6 +404,6 @@ public static class LivingScopeProjector
     /// <summary>AD-173: o lote com listas de igualdade por conteúdo, para o diff de escopo não reenviar o prédio a cada tick.</summary>
     private static LotView? LotOf(WorldState world, LivingWorld.Domain.Cities.City city, Building building, CellCoord position, int croft) =>
         CityStreets.LotOf(world, city, building, position, croft) is { } lot
-            ? lot with { Croft = ValueList<CellCoord>.Of(lot.Croft), FrontPath = ValueList<CellCoord>.Of(lot.FrontPath), AccessCells = ValueList<CellCoord>.Of(lot.AccessCells) }
+            ? lot with { Croft = ValueList<CellCoord>.Of(lot.Croft), FrontPath = ValueList<CellCoord>.Of(lot.FrontPath), AccessCells = ValueList<CellCoord>.Of(lot.AccessCells), Gates = ValueList<LotGate>.Of(lot.Gates) }
             : null;
 }

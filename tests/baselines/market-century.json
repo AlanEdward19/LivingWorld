@@ -1,0 +1,11 @@
+{
+  "habilidade_salario": [0.641, 0.736],
+  "berco_riqueza_aos_40": [-0.19, 0.331],
+  "donos_nascidos_pobres": [0.0076, 0.0603],
+  "donos_nascidos_ricos": [0.0, 0.1225],
+  "gini_ano_100": [0.523, 0.832],
+  "carteiras_ano_100": [80.3, 90.2],
+  "_why": {
+    "donos_nascidos_pobres": "#1394: sem causa provada numa regra. Sem a casa aberta (#186) saem outros pontos da moeda, também por pouco, e os donos nascidos pobres vão de 4,1% a 3,0% (diferença de 1,1 ± 0,7): é o sorteio das vinte vilas"
+  }
+}

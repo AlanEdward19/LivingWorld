@@ -31,8 +31,24 @@ func test_the_shadow_fades_out_before_the_end_of_the_ground_mesh() -> void:
 	var ground: ShaderMaterial = app.world_view.terrain.ground_material
 	eq(ground.get_shader_parameter("map_rect"), Vector4(0, 0, 14, 9), "o chão sabe onde o mapa acaba")
 	check(Surface.SHADE_END < Surface.SKIRT_RINGS[-1] and Surface.SHADE_END > 4.0, "a sombra acaba antes da malha (%.1f de %.1f)" % [Surface.SHADE_END, Surface.SKIRT_RINGS[-1]])
-	var code := ground.shader.code
-	check("mix(ATTENUATION, 1.0, smoothstep(0.0, SKIRT_END, off))" in code and "SKIRT_END = 9.0" in code, "e some aos poucos, só a do sol")
+	# a conta sai do shader e se confere pelos valores: `sun` é a sombra do sol, a das outras luzes fica como veio
+	var found := RegEx.create_from_string("float shade = ATTENUATION;\\s*if \\(LIGHT_IS_DIRECTIONAL\\) \\{[^}]*\\bshade = ([^;]+);\\s*\\}\\s*DIFFUSE_LIGHT \\+= LIGHT_COLOR \\* body \\* shade;").search(ground.shader.code)
+	check(found != null, "só a sombra do sol muda")
+	var limit := RegEx.create_from_string("SKIRT_END = ([0-9.]+);").search(ground.shader.code)
+	eq(limit.get_string(1).to_float(), Surface.SHADE_END, "e some onde a sombra acaba")
+	var sum := Expression.new()
+	eq(sum.parse(found.get_string(1).replace("mix(", "lerp("), ["ATTENUATION", "SKIRT_END", "off", "leaning"]), OK)
+	var sun := func(off: float, leaning: float) -> float: return sum.execute([0.0, Surface.SHADE_END, off, leaning])
+	for inside: float in [-20.0, -0.5, 0.0]:
+		check(is_zero_approx(sun.call(inside, 0.0)), "dentro do mapa a sombra é inteira")
+	for leaning: float in [0.0, 0.5, 1.0]: # no plano e no barranco
+		var last: float = sun.call(0.0, leaning)
+		check(last < 0.9, "nem no barranco ela some de todo")
+		for step in range(1, 19):
+			var now: float = sun.call(Surface.SHADE_END * step / 18.0, leaning)
+			check(now >= last and now - last < 0.1, "some aos poucos, sem degrau")
+			last = now
+		check(is_equal_approx(last, 1.0), "e acabou antes do fim da malha")
 	app.queue_free()
 
 
@@ -117,7 +133,7 @@ func test_nothing_falls_between_the_camera_and_the_open_room() -> void:
 	for falling in [weather.rain, weather.snow]:
 		var made: ShaderMaterial = falling.draw_pass_1.material
 		eq([made.get_shader_parameter("room_min"), made.get_shader_parameter("room_max")], [box.position, box.end], "%s sabe onde é o cômodo" % falling.name)
-		check("room_max - wpos" in made.shader.code, "e a conta do raio está na placa")
+		check("enters_room(wpos, ray, room_min, room_max)" in made.shader.code, "e a conta do raio está na placa")
 	weather.shelter(AABB())
 	eq(weather.rain.draw_pass_1.material.get_shader_parameter("room_max"), Vector3.ZERO, "casa fechada: a chuva volta inteira")
 	app.queue_free()

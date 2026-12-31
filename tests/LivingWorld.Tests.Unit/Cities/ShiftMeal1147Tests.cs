@@ -190,12 +190,14 @@ public class ShiftMeal1147Tests
     }
 
     [Theory]
-    [InlineData(30, true)]
-    [InlineData(5, false)]
-    public void Critical_hunger_beats_nausea(double hunger, bool refuses)
+    [InlineData(60, 60, true)]
+    [InlineData(60, 30, false)] // a linha do dado (yields)
+    [InlineData(60, 5, false)]
+    [InlineData(85, 5, true)] // o enjoo forte recusa tudo
+    public void Hunger_beats_moderate_nausea_only(double nausea, double hunger, bool refuses)
     {
         var (world, _, _, rafael, _) = Hourly(10);
-        Assert.True(BodySymptoms.Start(world, rafael, new SymptomCause("test-nausea", [new SymptomPeak("nausea", 60)], RiseMin: 0, HoldMin: 600, FallMin: 60), Now(world)));
+        Assert.True(BodySymptoms.Start(world, rafael, new SymptomCause("test-nausea", [new SymptomPeak("nausea", nausea)], RiseMin: 0, HoldMin: 600, FallMin: 60), Now(world)));
         Set(world, rafael, "hunger", hunger);
         Assert.True(BodySymptoms.Intensity(world, rafael, "nausea", Now(world)) >= 40);
         Assert.Equal(refuses, BodySymptoms.Refusing(world, rafael, "hunger", Now(world)) is not null);

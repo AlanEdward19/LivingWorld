@@ -12,6 +12,7 @@ using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Economy.Supply;
 using LivingWorld.Simulation.Invention;
 using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Population.Family;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Players;
@@ -100,6 +101,11 @@ public static partial class PlayerInteractions
         // #697: quem caiu do céu e ninguém achou ainda: levar nos braços, a pé, até uma casa
         if (inside is null && Cosmos.Landings.Within(world, npc, at) is { Npc: { } fallen } && world.FindNpc(new NpcId(fallen)) is { } child)
             offers.Add(Offer(FallenKind, fallen, "", ["carry"], child.CurrentLocation));
+        // #201: a pequena que ficou só fora de casa: o mesmo gesto, e a escolha é dele
+        if (StrandedChildren.Within(world, npc, at) is { } lone)
+            offers.Add(Offer(StrandedChildren.OfferKind, lone.Child, "", ["carry"], world.FindNpc(new NpcId(lone.Child))!.CurrentLocation));
+        if (world.Stranded is not null && StrandedChildren.HandOverAt(world, npc, out _) is { } held)
+            offers.Add(Offer(StrandedChildren.OfferKind, held.Child, "", ["handover"], npc.CurrentLocation));
     }
 
     /// <summary>AD-197k: a mobília do prédio onde o corpo está (a casa dele ou a oficina em que trabalha), pelo catálogo de objetos
@@ -110,7 +116,7 @@ public static partial class PlayerInteractions
         if (world.ObjectCatalog is not { } catalog || inside is not { } here || world.FindBuilding(here) is not { } building) return;
         bool mine = household?.Dwelling == here || (npc.Employer is { } e && world.FindWorkplace(e)?.Building == here);
         if (!mine) return;
-        var baseFurnishing = catalog.FurnishingFor(building.BuildingTypeId);
+        var baseFurnishing = catalog.FurnishingFor(building);
         // #252: cada móvel oferecido no lugar onde o motor o pôs (a mira e a roda escolhem pelo que está à frente e mais perto), do mais perto
         // do corpo ao mais longe; sem lugar (a peça não coube), na célula do corpo como antes
         var pieces = building.Position is not null ? Objects.HomeFurniture.Of(building, catalog) : [];
@@ -138,7 +144,7 @@ public static partial class PlayerInteractions
             }
 
             var verbs = descriptor.UsePoints.Where(p => p.Action is int a && PlayerCommands.Choosable.Contains((ActionType)a)
-                    && (ActionType)a != ActionType.UsePower && Objects.ObjectUse.Allows(descriptor, (ActionType)a, npc))
+                    && (ActionType)a != ActionType.UsePower && Objects.ObjectUse.Allows(world, descriptor, (ActionType)a, npc))
                 .Select(p => ((ActionType)p.Action!.Value).ToString().ToLowerInvariant()).Distinct().ToList();
             if (verbs.Count == 0) continue;
             var cell = at;
@@ -247,19 +253,40 @@ public static partial class PlayerInteractions
     private static void GatherOffers(WorldState world, Npc npc, CellCoord at, List<InteractionOffer> offers)
     {
         var rules = world.StreetRules;
-        if (!world.StreetsOn || rules.HouseGatherHours <= 0 || rules.HouseMaterialUnits <= 0
-            || HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return;
+        if (!world.StreetsOn || HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return;
         var resource = new ResourceType(rules.HouseMaterialResourceId);
-        if (PlayerTasks.Room(world, npc, resource) <= 0) return; // mãos cheias, ou com outra coisa
+        bool timber = rules.HouseGatherHours > 0 && rules.HouseMaterialUnits > 0 && PlayerTasks.Room(world, npc, resource) > 0; // mãos cheias, ou com outra coisa
+        var firewood = PlayerFirewood.Session(world, npc, null);
+        if (!timber && firewood is null) return;
         if (PlayerNature.NearestWithinReach(world, at, npc.Fine is { } f && f.CellX == at.X && f.CellY == at.Y ? PlayerWalk.Projected(world, npc, f) : npc.Fine) is not { } tree) return;
+        if (timber) offers.Add(Timber(world, npc, resource, tree));
+        if (firewood is { } day) offers.Add(AtTree(Offer(PlayerFirewood.Kind, WaterId(tree.Cell), "Galhos secos", [PlayerFirewood.Verb], tree.Cell, [new InteractionResource(world.HearthRules!.FuelResourceId, day.Units, 0)]), tree));
+    }
+
+    private static InteractionOffer AtTree(InteractionOffer offer, PlayerNature.Tree tree) =>
+        offer with { Fx = tree.FineX / (double)FinePose.PerCell, Fy = tree.FineY / (double)FinePose.PerCell };
+
+    private static InteractionOffer Timber(WorldState world, Npc npc, ResourceType resource, PlayerNature.Tree tree)
+    {
         var home = npc.Household is { } h ? world.FindHousehold(h)?.Location : null;
         long left = PlayerNature.Left(world, tree.Cell, world.CurrentDate.TotalMilliseconds);
         var (units, _) = PlayerTasks.CutSession(world, npc, resource, home ?? tree.Cell, tree.Cell, null, left);
-        var offer = Offer("nature", WaterId(tree.Cell), "Árvore", ["gather"], tree.Cell, [new InteractionResource(resource.Id, units, 0)]);
-        offers.Add(offer with { Fx = tree.FineX / (double)FinePose.PerCell, Fy = tree.FineY / (double)FinePose.PerCell, Cut = PlayerTasks.CutOf(world, npc, resource, home ?? tree.Cell, tree.Cell, left) });
+        return AtTree(Offer("nature", WaterId(tree.Cell), "Árvore", ["gather"], tree.Cell, [new InteractionResource(resource.Id, units, 0)]), tree)
+            with { Cut = PlayerTasks.CutOf(world, npc, resource, home ?? tree.Cell, tree.Cell, left) };
     }
 
-    /// <summary>#239/#241/#243: cortar lenha na árvore ao alcance. O corte leva o tempo dos NPCs da obra por unidade
+    /// <summary>#1338: catar lenha para o fogo de casa, na mata comum, como os vizinhos sem emprego fazem (<see cref="PlayerFirewood"/>).</summary>
+    private static Result<InteractionResult> GatherFirewood(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer, long? quantity)
+    {
+        if (HeldFromGather(world, npc, world.CurrentDate.TotalMilliseconds)) return Fail($"{PlayerCommands.Conflict} gather_fuel: o corpo ainda está ocupado");
+        if (PlayerFirewood.Session(world, npc, quantity) is not { } session) return Fail($"{PlayerCommands.Conflict} gather_fuel: não dá para catar lenha agora");
+        LivingWorld.Simulation.Objects.ObjectUsage.YieldAuto(world, ctx, npc);
+        PlayerCommands.TakeTheWheel(world, npc);
+        PlayerTasks.BeginGather(world, ctx, npc, new ResourceType(offer.Resources[0].ResourceId), new CellCoord(offer.X, offer.Y), session.Units, session.PerUnitMs, PlayerFirewood.Verb);
+        return Done(offer, PlayerFirewood.Verb, session.Units, 0);
+    }
+
+    /// <summary>#239/#241/#243: cortar madeira na árvore ao alcance. O corte leva o tempo dos NPCs da obra por unidade
     /// (<c>WorkHaul.CutHours</c>, <see cref="PlayerTasks.CutSession"/>: no máximo uma jornada, a carga que o corpo aguenta e a madeira que a
     /// árvore ainda tem); só o corte, a viagem o jogador anda. O corpo fica ocupado esse tempo (<see cref="BodyTask"/>: nem anda nem corta de
     /// novo antes) e a madeira sai unidade a unidade, da árvore (estado do mundo, finita) para as mãos, a cada unidade de tempo
@@ -366,6 +393,18 @@ public static partial class PlayerInteractions
     /// <summary>#697: toma nos braços quem caiu: o achado é dele, e a casa também, se tem uma; senão, a de quem a acolher. A entrega é ao chegar lá.</summary>
     private static Result<InteractionResult> PickUp(WorldState world, TickContext ctx, Npc npc, InteractionOffer offer)
     {
+        if (offer.Verbs.Contains("handover"))
+        {
+            if (StrandedChildren.HandOverAt(world, npc, out var why) is not { } held) return Fail($"{PlayerCommands.Conflict} interact: não é esta a casa dela");
+            if (why is not null) return Fail($"{PlayerCommands.Conflict} interact: {why}");
+            return StrandedChildren.GiveBack(world, ctx, held, npc) ? Done(offer, "handover", 1, 0) : Fail($"{PlayerCommands.Conflict} interact: não há ninguém em casa que a receba agora");
+        }
+        if (offer.Kind == StrandedChildren.OfferKind)
+        {
+            if (StrandedChildren.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } lone) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
+            StrandedChildren.Take(world, ctx, lone, npc);
+            return Done(offer, "carry", 1, 0);
+        }
         if (Cosmos.Landings.Within(world, npc, PlayerGround.PoseOf(world, npc)) is not { } fall) return Fail($"{PlayerCommands.Conflict} interact: já não está ali");
         Cosmos.Strangers.Found(world, ctx, fall, npc);
         return Done(offer, "carry", 1, 0);

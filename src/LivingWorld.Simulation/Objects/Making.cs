@@ -58,7 +58,7 @@ public static class Making
 
     /// <summary>A ida até a loja no que a casa tem: a pé (<paramref name="walkMs"/>) ou no veículo que ninguém levou.</summary>
     internal static long TripMs(WorldState world, Npc npc, long walkMs, long nowMs) =>
-        RideAtHome(world, npc, nowMs) is { Item.Ride: { } ride } ? Math.Max(60_000L, (long)(walkMs * Math.Max(0.3, world.Players.WalkMps) / ride.Mps)) : walkMs;
+        RideAtHome(world, npc, nowMs) is { Item.Ride: { } ride } ? Math.Min(walkMs, Math.Max(60_000L, (long)(walkMs * Math.Max(0.3, world.Players.WalkMps) / ride.Mps))) : walkMs; // #1397: quem corre mais que ele vai a pé
 
     /// <summary>Alguém saiu para a loja: num veículo da casa, que só volta com a pessoa, ou a pé, e as horas somam na casa.</summary>
     internal static void SetOut(WorldState world, Npc npc, (long AtMs, long BackMs) plan, bool toStore, long nowMs)

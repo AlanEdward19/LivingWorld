@@ -102,6 +102,11 @@ public sealed record AgricultureRules(
 
     public double BarnPriceExponent { get; init; } = 2.5;
 
+    /// <summary>#167: quem guarda decide guardar ou vender o que passa da próxima colheita. Nulo = o celeiro acumula tudo, como antes.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    [System.Text.Json.Serialization.JsonConverter(typeof(GranaryRules.Compact))]
+    public GranaryRules? Granary { get; init; }
+
     /// <summary>Lote diário antigo (trigo em 24 h): padrão de mundo construído à mão e de snapshot antigo.</summary>
     public static AgricultureRules Disabled { get; } = new(false);
 

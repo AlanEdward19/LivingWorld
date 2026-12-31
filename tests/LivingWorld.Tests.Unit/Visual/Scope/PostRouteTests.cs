@@ -44,7 +44,7 @@ public class PostRouteTests
             if (Foreign(Straight(corners[0], corners[^1])).Count > 0) straightThrough++;
             far++;
             List<CellCoord> Foreign(IEnumerable<CellCoord> way) => way.Where(c => owner.TryGetValue(c, out long id)
-                && id != owner.GetValueOrDefault(corners[0]) && id != owner.GetValueOrDefault(corners[^1])).ToList();
+                && id != owner.GetValueOrDefault(corners[0], -1) && id != owner.GetValueOrDefault(corners[^1], -1)).ToList(); // o primeiro prédio tem o número 0
         }
         Assert.True(far > 10, $"gente em posto longe da entrada: {far}");
         Assert.True(straightThrough > 0, "controle: nenhuma linha reta cruzava prédio, o caso não prova nada");

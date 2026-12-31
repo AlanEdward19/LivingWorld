@@ -6,6 +6,7 @@ using LivingWorld.Simulation.Core;
 using LivingWorld.Simulation.Economy.Market;
 using LivingWorld.Simulation.Emergence;
 using LivingWorld.Simulation.Invention;
+using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Behavior.Decision;
 
@@ -76,12 +77,27 @@ public sealed partial class BehaviorDecisionSystem
     /// <summary>AD-157b: a última saída arrumada (mundo, pessoa, instante, destino, ida), só memória do mesmo tick. #771: o instante em ms, não a hora.</summary>
     [ThreadStatic] private static (WorldState? World, long Npc, long AtMs, CellCoord From, ActionType? Purpose, CellCoord Destination, long Leg) _departure;
 
+    /// <summary>#201: a saída de casa pergunta por quem ficaria só; quem vai junto entra na carga antes de ela ser arrumada.</summary>
+    internal static void TakeSmallChildren(WorldState world, TickContext ctx, Npc npc, MarketIndex marketIndex, long now)
+    {
+        if (RelocationDestinationOf(world, npc) is { } city && city != npc.CurrentLocation && TravelDestinationOf(world, npc, marketIndex) == city)
+        {
+            LivingWorld.Simulation.Population.Family.ChildCare.TakeAllOnMove(world, npc, now); // a casa toda vai: ninguém fica para trás
+            return;
+        }
+        if (!LivingWorld.Simulation.Population.Family.ChildCare.WouldBeAlone(world, npc)
+            || TravelDestinationOf(world, npc, marketIndex) is not { } to || to == npc.CurrentLocation) return;
+        long stay = npc.TravelPurpose is { } purpose ? Objects.ObjectUse.DurationHours(world, npc, purpose, world.ActionCatalog) : 0;
+        LivingWorld.Simulation.Population.Family.ChildCare.OnDeparture(world, ctx, npc, to, stay, now, byChoice: npc.TravelPurpose is ActionType.Idle or ActionType.Socialize);
+    }
+
     internal static void PackOnDeparture(WorldState world, Npc npc, MarketIndex marketIndex, long now)
     {
         if (!world.InventionOn || !world.InventionRules!.PantryNeedsPresence) return; // sem despensa em casa, levar não muda nada
         if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return;
         if (npc.TravelPurpose == ActionType.Eat || PersonalCarry.PantryOutOfReach(world, npc, home)) return; // só sai de casa quem está nela
         if (TravelDestinationOf(world, npc, marketIndex) is not { } destination || destination == npc.CurrentLocation) return;
+        if (npc.CurrentLocation == home.Location) Hands.AtTheDoor(world, npc); // #1228
         // AD-157b: o destino e a ida ficam para a conta da chegada logo a seguir (TravelArrivalTick), que os refazia
         // #353: a chegada agendada conta o que a ida ocupa no passo (LegTicks); o lanche, as horas de cima do caminho
         // #469: as horas de cima só entram na conta do lanche: quem fica perto de casa (o normal) nem as calcula. Na ida às compras

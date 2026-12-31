@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Os números exatos que a trajetória do mundo grava e que o verify.sh de rotina não roda (`[Trait("Baseline", "World")]`): diversidade
-# de civilização, goldens de 2 anos, trocas de ação por dia, colapso da história e bytes do cânone. ~1 min em 4 núcleos.
-# #583: sem isto, dois PRs que mudam o mundo entravam verdes e a noite ficava vermelha dias depois, sem dono. Roda no job `integration` de todo PR.
+# de civilização, goldens de 2 anos, trocas de ação por dia, colapso da história, bytes do cânone e do disco, vínculos e lembranças em 10 anos. ~3 min.
+# #583: sem isto, dois PRs que mudam o mundo entravam verdes e a noite ficava vermelha dias depois, sem dono. Roda no job `world-baselines` de todo PR.
 # Uso: bash scripts/world-baselines.sh [--no-build]   vermelho por mudança de propósito: bash scripts/refresh-world-hashes.sh e explique no PR.
 set -uo pipefail
 cd "$(dirname "$0")/.."

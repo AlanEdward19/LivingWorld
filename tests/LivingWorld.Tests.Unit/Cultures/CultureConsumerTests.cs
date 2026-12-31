@@ -1,5 +1,6 @@
 using LivingWorld.Domain.Cities;
 using LivingWorld.Domain.Cultures;
+using LivingWorld.Domain.Economy;
 using LivingWorld.Domain.Geography;
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Population;
@@ -10,6 +11,7 @@ using LivingWorld.Simulation.Population.Skills;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Simulation.Scheduling;
 using LivingWorld.Tests.Shared;
+using LivingWorld.Tests.Shared.Statistics;
 using static LivingWorld.Tests.Unit.Cultures.CultureWorlds;
 
 namespace LivingWorld.Tests.Unit.Cultures;
@@ -21,22 +23,60 @@ public class CultureConsumerTests(Xunit.Abstractions.ITestOutputHelper output)
     private const int Pass = 18;
     private static readonly CultureRules Rules = CultureRules.Medieval;
 
+    /// <summary>#1262: quantas ajudas de gente (parente, conhecido, vizinho; comida, moeda ou água) cada pedido recebe, em quatro anos. Contam todos os pedidos,
+    /// também os que ninguém atendeu: se a cultura mudasse a chance de alguém ajudar, e não só quantos ajudam, a conta veria. A esmola da cidade fica fora:
+    /// ela cobre o que a gente não deu, e a cultura não a decide. Por pedido, porque o número de casas em aperto muda por acaso de um braço para o outro e
+    /// esconde o efeito. A vila é a de moeda escassa, sem a moeda inicial repartida nem o
+    /// destino da moeda (#168): com eles nenhuma casa fica sem moeda, e ninguém pede comida. Sem a venda da sobra do celeiro (#167) também: ela é medida no teste de baixo.
+    /// <para>A #115 pedia a conta por casa. Ela sobe na média, mas oscila de um motor para o outro (de 16 a 19 das 20 sementes), porque depende de quantas casas
+    /// passam aperto. A troca está na #1262. A conta por pedido foi escolhida olhando as sementes 1 a 20; por isso o teste roda nas 21 a 40.</para></summary>
     [Trait("Category", "Scenario")]
     [Trait("Speed", "Slow")]
     [Fact]
-    public void Forced_collectivism_brings_more_aid_per_house()
+    public void Forced_collectivism_brings_more_aid_per_request_and_per_house_on_average()
     {
-        double AidPerHouse(ulong seed, CultureRules rules)
+        var pairs = AidPairs(20, granary: false);
+        string seen = Seen(pairs);
+        output.WriteLine(seen);
+        Assert.True(pairs.Count(p => p.High.PerAsk > p.Preset.PerAsk) >= Pass, seen);
+        Assert.True(pairs.Average(p => p.High.PerHouse) > pairs.Average(p => p.Preset.PerHouse), seen);
+    }
+
+    /// <summary>#1338: a mesma conta com o celeiro que vende a sobra, nas vilas fora da carestia (menos de <see cref="Dearth"/> pedidos em quatro anos, nos dois braços). Na carestia
+    /// quase toda casa pede quase todo dia, e ninguém tem para dar: a ajuda por pedido passa a medir a falta de pão, e não a cultura.</summary>
+    [Trait("Category", "Scenario")]
+    [Trait("Speed", "Slow")]
+    [Fact]
+    public void Forced_collectivism_brings_more_aid_per_request_outside_a_dearth_when_the_barn_sells_its_surplus()
+    {
+        var pairs = AidPairs(24, granary: true);
+        output.WriteLine(Seen(pairs));
+        PairedRise.Holds([.. pairs.Where(p => p.Preset.Asks < Dearth && p.High.Asks < Dearth).Select(p => (p.Preset.PerAsk, p.High.PerAsk))]);
+    }
+
+    private const long Dearth = 1000;
+
+    /// <summary>A vila de moeda escassa a partir da semente 21, com a cultura do cenário e com o coletivismo a 95. Sem o celeiro (#167), a cena mede só a cultura.</summary>
+    private static List<(AidSeen Preset, AidSeen High)> AidPairs(int seeds, bool granary)
+    {
+        var scarce = ScenarioRunner.DefaultEconomyRules with { InitialCoin = null, Circulation = null };
+        var fields = granary ? null : AgricultureRules.Default with { Granary = null };
+        AidSeen Aid(ulong seed, CultureRules rules)
         {
-            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 100, cultureRules: rules);
+            var (world, _) = ScenarioRunner.Create(seed, initialPopulation: 100, economyRules: scarce, cultureRules: rules, agricultureRules: fields);
             var sink = new Sink();
             new WorldClock(ScenarioRunner.DefaultSystems(), 1000, sink).Run(world, 4L * world.Calendar.HoursPerYear);
-            return (double)sink.Count(WorldEventKind.AidGiven) / world.Households.Count;
+            double people = sink.Events.Count(e => e.Kind == WorldEventKind.AidGiven && !e.Payload.StartsWith("city-", StringComparison.Ordinal));
+            return new(people / Math.Max(1, world.InventionTally.AidAsked), people / world.Households.Count, world.InventionTally.AidAsked);
         }
-        var pairs = ParallelSeeds.Map(1, Seeds, seed =>
-            (Preset: AidPerHouse(seed, Rules), High: AidPerHouse(seed, Rules.With((1, "coletivismo", 95)))));
-        Assert.True(pairs.Count(p => p.High > p.Preset) >= Pass, string.Join(" ", pairs.Select(p => $"{p.Preset:F2}->{p.High:F2}")));
+        return [.. ParallelSeeds.Map(21, (ulong)(20 + seeds), seed => (Preset: Aid(seed, Rules), High: Aid(seed, Rules.With((1, "coletivismo", 95)))))];
     }
+
+    private sealed record AidSeen(double PerAsk, double PerHouse, long Asks);
+
+    private static string Seen(List<(AidSeen Preset, AidSeen High)> pairs) =>
+        $"por casa sobe em {pairs.Count(p => p.High.PerHouse > p.Preset.PerHouse)}, média {pairs.Average(p => p.Preset.PerHouse):F2}->{pairs.Average(p => p.High.PerHouse):F2}: "
+            + string.Join(" ", pairs.Select(p => $"{p.Preset.PerAsk:F2}->{p.High.PerAsk:F2} (por casa {p.Preset.PerHouse:F2}->{p.High.PerHouse:F2}; pedidos {p.Preset.Asks}->{p.High.Asks})"));
 
     /// <summary>O preset, com pessoas de verdade (sem virar perfil do avesso): vizinhos de um povo 15 pontos distante saem mais do que
     /// quem vive entre os seus, e quem vive entre os seus quase não sai.</summary>

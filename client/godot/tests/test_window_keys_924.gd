@@ -78,6 +78,7 @@ var _motor: Motor
 var _now := 0
 
 
+## #1361: golpe e guarda não têm tecla de fábrica; aqui, a de quem pôs uma.
 func _enter() -> void:
 	_motor = Motor.new()
 	_now = 1000
@@ -96,6 +97,7 @@ func _enter() -> void:
 	_app = App.new()
 	_app.player_id = "p-1"
 	tree.root.add_child(_app)
+	PlayPrefs.use(1.0, false, 1.0, {"block": KEY_X, "strike": KEY_H})
 	await _app.start(transport, false)
 	_app.clock_panel.set_control_enabled(true) # como no jogo local: quem joga tem o relógio, e o menu de Pausa pausa o mundo
 	await _app.clock_panel.refresh()
@@ -116,8 +118,9 @@ func _enter() -> void:
 
 
 func _leave() -> void:
-	for code in [KEY_W, KEY_D, KEY_F, KEY_SHIFT, KEY_SPACE, KEY_R, KEY_1]:
+	for code in [KEY_W, KEY_D, KEY_X, KEY_SHIFT, KEY_SPACE, KEY_H, KEY_1]:
 		_key(code, false)
+	PlayPrefs.reset()
 	_app.queue_free()
 	_app = null
 
@@ -295,7 +298,7 @@ func test_jump_strike_guard_and_powers_do_not_fire_while_any_window_is_open() ->
 		var window: Control = windows[name]
 		_key(PlayPrefs.code("block"), true) # a guarda segurada antes de a janela abrir
 		await _frames(3)
-		check(_motor.count(["block"]) > 0, "%s: preparo, F levanta a guarda" % name)
+		check(_motor.count(["block"]) > 0, "%s: preparo, a tecla dela levanta a guarda" % name)
 		window.visible = true
 		await _frames(3) # o pedido de guarda que já estava a caminho
 		_motor.seen.clear()
@@ -327,7 +330,7 @@ func test_the_guard_still_held_when_the_window_closes_comes_back() -> void:
 	_motor.seen.clear()
 	_app.pause_menu.visible = false
 	await _frames(4)
-	check(_motor.count(["block"]) > 0, "F ainda apertado: a guarda volta")
+	check(_motor.count(["block"]) > 0, "a tecla ainda apertada: a guarda volta")
 	_leave()
 
 

@@ -2,7 +2,12 @@ namespace LivingWorld.Domain.Invention;
 
 /// <summary>Por que um design não cumpre a sonda: inválido (a natureza não dá a peça), afunda, vira, quebra ou não anda (travessia);
 /// pesado demais para levar ou oco pequeno demais para guardar uma unidade de nada (conter e carregar, AD-147).</summary>
-public enum FailureMode : byte { None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7, NoEffect = 8, Poisons = 9 }
+public enum FailureMode : byte
+{
+    None = 0, Invalid = 1, Sinks = 2, Capsizes = 3, Breaks = 4, TooSlow = 5, TooHeavy = 6, TooSmall = 7, NoEffect = 8, Poisons = 9,
+    /// <summary>#187: não se ouve além da voz.</summary>
+    Faint = 10
+}
 
 /// <summary>O que o avaliador mediu de um design com uma pessoa a bordo (volátil: recomputável do design).</summary>
 public readonly record struct Performance(
@@ -199,7 +204,7 @@ public static partial class PhysicsEvaluator
         foreach (var p in parts)
         {
             if (rules.Material(p.Material) is not { } m) continue;
-            long outer = OuterVolume(p);
+            long outer = OuterVolume(p) - (rules.Air?.IsSheet(m.Id) == true && p.IsHollow ? CavityVolume(p) : 0); // #178: a lâmina leve não se escava
             grams[m.Id] = grams.GetValueOrDefault(m.Id) + outer * m.DensityKgM3 / Million; // a cavidade sai do tronco inteiro
             if (p.Coating > 0 && rules.Material(p.Coating) is { } c)
                 grams[c.Id] = grams.GetValueOrDefault(c.Id) + Surface(p) * rules.CoatingMm * c.DensityKgM3 / Million;
@@ -262,7 +267,8 @@ public static partial class PhysicsEvaluator
         {
             PartShape.Box => (long)(p.LengthMm - 2 * w) * (p.WidthMm - 2 * w) * (p.HeightMm - w),
             PartShape.Sphere => Sphere(p.LengthMm - 2 * w),
-            _ => Cylinder(p.WidthMm - 2 * w, Math.Max(0, p.LengthMm - 2 * w)),
+            PartShape.Cylinder => Cylinder(p.WidthMm - 2 * w, Math.Max(0, p.LengthMm - 2 * w)),
+            _ => OuterVolume(p with { LengthMm = (short)Math.Max(0, p.LengthMm - 2 * w), WidthMm = (short)(p.WidthMm - 2 * w) }), // #178: as pontas redondas também por dentro
         };
     }
 

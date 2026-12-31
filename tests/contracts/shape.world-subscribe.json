@@ -186,6 +186,7 @@
     "livingState": {
       "animals": [
         {
+          "activity?": "null",
           "carriesDisease": "boolean",
           "energy": "number",
           "id": "number",
@@ -194,7 +195,9 @@
             "y": "number"
           },
           "predatorOf?": "string",
-          "species": "string"
+          "size?": "null",
+          "species": "string",
+          "young?": "null"
         }
       ],
       "bodyReach": "number",
@@ -202,11 +205,15 @@
         {
           "buildingId": "number",
           "buildingTypeId": "number",
+          "burntPm?": "number",
           "closed": "boolean",
+          "firewoodUnits?": "number",
           "function": "string",
+          "heated?": "boolean",
           "householdIds": [
             "number"
           ],
+          "lampUnits?": "number",
           "lit": "boolean",
           "locationTypeId?": "number",
           "locationTypeName?": "string",
@@ -264,6 +271,7 @@
                 "y": "number"
               }
             ],
+            "gates?": "[]",
             "street?": {
               "x": "number",
               "y": "number"
@@ -284,6 +292,37 @@
             "progress": "number",
             "stalled": "boolean",
             "startedAtMs": "number"
+          }
+        }
+      ],
+      "cars?": [
+        {
+          "color": "string",
+          "headX": "number",
+          "headY": "number",
+          "id": "number",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "sizeM": [
+            "number"
+          ],
+          "style?": {
+            "glass": "string"
+          },
+          "trip?": {
+            "cellMs": "number",
+            "driver": "number",
+            "homeMs": "number",
+            "off": "boolean",
+            "outMs": "number",
+            "route": [
+              {
+                "x": "number",
+                "y": "number"
+              }
+            ]
           }
         }
       ],
@@ -458,6 +497,30 @@
           "species": "string"
         }
       ],
+      "fires?": [
+        {
+          "buildingId?": "number",
+          "burntPm": "number",
+          "cause": "string",
+          "crew": "number",
+          "heatPm": "number",
+          "height": "number",
+          "id": "number",
+          "kind": "string",
+          "location": {
+            "x": "number",
+            "y": "number"
+          },
+          "seat?": {
+            "cell": {
+              "x": "number",
+              "y": "number"
+            },
+            "floor": "number"
+          },
+          "width": "number"
+        }
+      ],
       "indicators": "[]",
       "leavings": [
         {
@@ -465,6 +528,7 @@
           "carrierId?": "number",
           "deadId": "number",
           "designId?": "number",
+          "fellMs?": "number",
           "fetcherId?": "number",
           "heirHouseholdId?": "number",
           "householdId?": "number",
@@ -477,6 +541,7 @@
           "units": "number"
         }
       ],
+      "lying?": "[]",
       "npcs": [
         {
           "actionStartedAtMs": "number",
@@ -550,7 +615,8 @@
             "heightCm": "number",
             "held?": {
               "designId": "number",
-              "itemId": "number"
+              "itemId": "number",
+              "pose?": "string"
             },
             "illness?": {
               "bedridden": "boolean",

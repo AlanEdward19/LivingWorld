@@ -39,15 +39,16 @@ internal static class DesignSights
         var rules = world.InventionRules!;
         var ledger = world.Invention!;
         if (designId <= 0 || npc.AgeYears(world.CurrentDate) < rules.MinInventorAgeYears) return;
-        long now = world.CurrentDate.TotalHours;
         int salience = rules.Cargo!.SightSalience;
+        if (salience <= 0) return; // a vista não marca ninguém: nem lembrança, nem design guardado para copiar
+        long now = world.CurrentDate.TotalHours;
         // vista de novo há pouco: a lembrança ainda está fresca, nada a gravar
         if (PsycheMechanic.Strongest(world, npc, LifeEventKind.SawDesign, now, -designId) < salience / 2.0)
         {
             PsycheMechanic.Remember(world, npc, LifeEventKind.SawDesign, -designId, now, salience);
             world.InventionTally.SightsRemembered++;
         }
-        if (ledger.FunctionOf(designId) == 0)
+        if (ledger.FunctionOf(designId) is 0 or AirInvention.Function) // #178: o que voa também resolve a travessia
         {
             if (ledger.MindIndex(npc.Id.Value) is >= 0 and var m && ledger.Minds[m].SeenDesignId == 0) ledger.PutMind(ledger.Minds[m] with { SeenDesignId = designId });
             else return;
@@ -72,7 +73,7 @@ internal static class DesignSights
         for (int i = 0; i < psyche.Memories.Count; i++)
         {
             var memory = psyche.Memories[i];
-            if (memory.Kind != LifeEventKind.SawDesign || ledger.FindDesign((int)-memory.Other) is not { } design || (ledger.FunctionOf(design.Id) != 0) != carry) continue;
+            if (memory.Kind != LifeEventKind.SawDesign || ledger.FindDesign((int)-memory.Other) is not { } design || CarryInvention.IsCarryFamily(ledger.FunctionOf(design.Id)) != carry) continue;
             double strength = PsycheMechanic.StrengthOf(rules, memory, now, world.Calendar.HoursPerDay);
             if (strength > top) (top, best) = (strength, design);
         }

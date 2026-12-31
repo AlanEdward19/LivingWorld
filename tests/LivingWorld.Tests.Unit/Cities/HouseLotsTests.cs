@@ -91,17 +91,24 @@ public class HouseLotsTests
         Assert.Equal(["sala", "cozinha", "quarto"], snapshot.Rooms![0].Rooms.Select(r => r.Kind).OrderBy(k => k switch { "sala" => 0, "cozinha" => 1, _ => 2 }));
     }
 
-    /// <summary>#1147/#517: e as casas do menu em que uma peça do térreo subiu para o andar vazio, uma de três andares e uma pequena: a câmera de dentro do cliente é medida nelas.</summary>
+    /// <summary>#1147/#517: e as casas do menu em que uma peça do térreo subiu para o andar vazio, uma de três andares e uma pequena: a câmera de dentro do cliente é medida nelas.
+    /// Na vila pequena, a primeira a partir da semente 7 em que isso acontece: com o pátio de lenha (#189) é em 7 de 60, e a de semente 7 deixou de ser uma delas.</summary>
     [Theory]
     [InlineData("altos-do-varal", "upstairs_house_altos", 3)]
     [InlineData("vila-pequena", "upstairs_house_vila", 2)]
     public void The_client_fixture_of_the_house_with_a_piece_sent_upstairs_is_what_the_engine_sends(string scenario, string fixture, int floors)
     {
-        var world = scenario == "vila-pequena" ? MenuWorlds.Load(scenario, 7).World : CityOnly(scenario, 7);
+        var worlds = scenario == "vila-pequena" ? Enumerable.Range(7, 60).Select(seed => MenuWorlds.Load(scenario, (ulong)seed).World) : [CityOnly(scenario, 7)];
+        var (world, home) = worlds.Select(w => (World: w, Home: Sent(w))).First(h => h.Home is not null);
+        Assert.Equal(floors, ClientFixture(world, home!.Id, fixture).Layout.Floors);
+    }
+
+    /// <summary>A primeira casa com uma peça que não coube no térreo.</summary>
+    private static Building? Sent(LivingWorld.Simulation.Core.WorldState world)
+    {
         var catalog = world.ObjectCatalog!;
-        var home = world.Buildings.OrderBy(b => b.Id.Value)
-            .First(b => HomeFurniture.Of(b, catalog).Take(catalog.FurnishingFor(b.BuildingTypeId).Count).Any(p => p.Spot is { Floor: > 0 }));
-        Assert.Equal(floors, ClientFixture(world, home.Id, fixture).Layout.Floors);
+        return world.Buildings.OrderBy(b => b.Id.Value)
+            .FirstOrDefault(b => HomeFurniture.Of(b, catalog).Take(catalog.FurnishingFor(b.BuildingTypeId).Count).Any(p => p.Spot is { Floor: > 0 }));
     }
 
     /// <summary>O mundo de período sem os pacotes dele: só a cidade.</summary>

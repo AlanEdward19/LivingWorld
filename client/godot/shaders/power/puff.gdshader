@@ -42,6 +42,9 @@ void fragment() {
 	float gone = smoothstep(0.25, 1.0, k);
 	float mask = smoothstep(0.18 + gone * 0.55, 0.52 + gone * 0.55, shape) * smoothstep(1.0, 0.82, r);
 	float raw = texture(depth_tex, SCREEN_UV).r;
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	raw = raw * 2.0 - 1.0; // no OpenGL a profundidade da tela vai de -1 a 1: sem isto a nuvem sumia
+	#endif
 	vec4 back = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
 	mask *= smoothstep(0.0, 0.28, VERTEX.z - back.z / back.w);
 	float temp = clamp((1.0 - k * 2.1) + (shape - 0.45) * 0.80 + (fine - 0.5) * 0.35, 0.0, 1.0) * p1.x;

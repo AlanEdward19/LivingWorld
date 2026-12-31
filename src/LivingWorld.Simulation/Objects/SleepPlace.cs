@@ -33,7 +33,7 @@ public static class SleepPlace
         if (npc.CurrentLocation != household.Location && Players.PlayerGround.InsideBuilding(world, npc) != dwelling.Value) return false; // #316: em casa é também a célula da casa em que o corpo anda (o guarda-roupa da troca para o pijama), não só a da porta
         if (world.FindBuilding(dwelling) is not { Position: not null } home) return false;
         var pieces = HomeFurniture.Of(home, catalog);
-        bool eachHasOwn = catalog.FamilyBedsFor(home.BuildingTypeId) is not null; // #516: a cama é a da pessoa, e não a primeira com lugar
+        bool eachHasOwn = catalog.FamilyBedsFor(home) is not null; // #516: a cama é a da pessoa, e não a primeira com lugar
         var own = eachHasOwn ? FamilyBeds.VacantBedOf(world, npc, household, home) : null; // #894: ou outra, se alguém que não é o cônjuge ainda dorme nela
         pieces = HomeFurniture.Of(home, catalog); // a casa pode ter ganhado uma cama
         if (Under(world, home, catalog, pieces, npc) is { } here && (here.IsBed ? !eachHasOwn || here.Piece == own?.Piece : Exhausted(world, npc)))

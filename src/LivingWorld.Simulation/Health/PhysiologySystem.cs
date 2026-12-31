@@ -39,7 +39,13 @@ public sealed class PhysiologySystem : ISimulationSystem
     {
         bool mends = false;
         for (int i = 0; i < harms.Count; i++) mends |= harms[i].HealMilli > 0;
-        if (!mends || SickBehavior.ChooseCaregiver(world, world.DiseaseRules, npc, now) is null) return;
+        if (!mends) return;
+        if (SickBehavior.ChooseCaregiver(world, world.DiseaseRules, npc, now) is null)
+        {
+            if (world.Players.Fast is { RampS: > 0 } && harms.Any(h => h.Kind == BodyHarm.Hearing && h.HealMilli > 0)) // #1361: o zumbido no ouvido passa sozinho
+                npc.SetHarms([.. harms.Select(h => h.Kind == BodyHarm.Hearing ? h with { LostMilli = h.LostMilli - h.HealMilli } : h).Where(h => h.LostMilli > 0)]);
+            return;
+        }
         npc.SetHarms([.. harms.Select(h => h with { LostMilli = h.LostMilli - (long)Math.Round(h.HealMilli * (1 + world.DiseaseRules.CareLevel)) }).Where(h => h.LostMilli > 0)]);
     }
 

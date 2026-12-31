@@ -65,7 +65,7 @@ quem já joga.
 - `GET /world/section?y=`: o corte de oeste a leste, todas as colunas até a mesma base.
 
 ## No cliente
-Prédio, gente, bicho, árvore, rua e lavoura pousam na altura do motor (`Grid.to_world`, `Grid.lift_at`). **U** abre o corte do chão (W e S
+Prédio, gente, bicho, árvore, rua e lavoura pousam na altura do motor (`Grid.to_world`, `Grid.lift_at`); a névoa do amanhecer segue o chão, junta no fundo do vale e some encosta acima. **U** abre o corte do chão (W e S
 movem a linha, a rodinha aproxima, o mouse diz a camada). **G**, ou o clique na boca, entra na gruta. O clique na mina abre o corte na
 linha da frente de lavra. Passos de captura: `underground:section,75`, `underground:cave,2`, `underground:walk,4`, `hills`.
 

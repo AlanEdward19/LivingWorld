@@ -23,9 +23,9 @@ public class WorkPlacesTests
     private const int Farm = 1, Forge = 2, Quiet = 99;
     private static readonly ulong[] Seeds = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-    private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4)
+    private static (CellCoord At, WorldState World, City City) Place(ulong seed, int type, bool on, Func<PlaceRules, PlaceRules>? change = null, int crew = 4, bool marriage = true, bool hearth = true)
     {
-        var (world, _) = MenuWorlds.Load("cidade-media", seed, streets: r => r with { Places = on ? (change ?? (p => p))(r.Places!) : null });
+        var (world, _) = MenuWorlds.Load("cidade-media", seed, r => { if (!hearth) r.Remove("Hearth"); if (!marriage) r.Remove("Marriage"); }, streets: r => r with { Places = on ? (change ?? (p => p))(r.Places!) : null });
         return (Choose(world, type, crew).Lot, world, world.ActiveCities().OrderBy(c => c.Id.Value).First());
     }
 
@@ -80,6 +80,7 @@ public class WorkPlacesTests
         Assert.True(better >= 9 && sumOn < sumOff, $"incomoda menos ou igual em {better} de {Seeds.Length}: {sumOn:F1} contra {sumOff:F1}");
     }
 
+    /// <summary>Na vila em que todo adulto já casou, a da medida. Com o costume (#192) e 60 sementes ela acerta 56 (sem ele, 58), e em 10 o acaso já dá 8.</summary>
     [Fact]
     public void Without_nuisance_the_forge_goes_where_the_walk_of_workers_and_customers_is_shorter()
     {
@@ -87,8 +88,8 @@ public class WorkPlacesTests
         double sumOn = 0, sumOff = 0;
         foreach (ulong seed in Seeds)
         {
-            var (at, world, _) = Place(seed, Forge, on: true, p => p with { NuisanceByLocationType = new Dictionary<int, double>() });
-            var (old, _, _) = Place(seed, Forge, on: false);
+            var (at, world, _) = Place(seed, Forge, on: true, p => p with { NuisanceByLocationType = new Dictionary<int, double>() }, marriage: false);
+            var (old, _, _) = Place(seed, Forge, on: false, marriage: false);
             // as horas de caminho num ano: a turma (quatro adultos sem ofício, os mais perto) vem todo dia; a lavoura que compra a ferramenta, uma vez por mês
             double days = world.Calendar.DaysPerMonth * world.Calendar.MonthsPerYear;
             var idle = world.Households.Where(h => !h.IsEmpty).SelectMany(h => h.Members.Select(m => world.FindNpc(m))
@@ -131,19 +132,23 @@ public class WorkPlacesTests
 
     /// <summary>A vizinhança que já ouve o martelo custa menos à ferraria nova. O par é o mesmo mundo com um ofício que não incomoda no mesmo lote.
     /// Isso não basta para juntar os ofícios (#900): com lote longe das casas a ferraria vai para lá (medido: mais perto em 2 de 20 no traçado antigo e
-    /// em 0 de 20 com as ruas do #681), mas nunca se afasta por causa da outra.</summary>
-    [Fact]
+    /// em 0 de 20 com as ruas do #681), mas nunca se afasta por causa da outra.
+    /// O prédio vizinho é o mesmo nos dois lados e só o ofício muda: o de outro tipo tem outra planta, e a da ferraria tomava um lote que o quieto deixava livre.
+    /// Com o pátio de lenha (#189) as três vilas em que ninguém ouviria o martelo novo não têm o que baratear.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     [Trait("Speed", "Slow")] // um par de mundos por semente, vinte sementes
-    public void A_new_forge_is_never_farther_from_a_forge_than_from_a_quiet_shop_on_the_same_lot()
+    public void A_new_forge_is_never_farther_from_a_forge_than_from_a_quiet_shop_on_the_same_lot(bool hearth)
     {
-        int nearer = 0, farther = 0, cheaper = 0, dearer = 0;
+        int nearer = 0, farther = 0, cheaper = 0, dearer = 0, heard = 0;
         for (ulong seed = 1; seed <= 20; seed++)
         {
             (int Cells, double Added) Gap(int neighbour)
             {
-                var (_, world, city) = Place(seed, Forge, on: true);
+                var (_, world, city) = Place(seed, Forge, on: true, hearth: hearth);
                 var at = BySquare(world, city); // no meio das casas
-                var shop = new Building(world.NextBuildingIdAndAdvance(), city.Id, neighbour, 0, at);
+                var shop = new Building(world.NextBuildingIdAndAdvance(), city.Id, Forge, 0, at);
                 world.AddBuilding(shop);
                 world.AddWorkplace(new Workplace(world.NextWorkplaceIdAndAdvance(), new LocationType(neighbour), at, 4, [],
                     new Dictionary<ResourceType, long>(), Money.Zero, new Dictionary<ResourceType, long>(), city.Id, shop.Id));
@@ -152,10 +157,11 @@ public class WorkPlacesTests
             var (forge, quiet) = (Gap(Forge), Gap(Quiet));
             if (forge.Cells < quiet.Cells) nearer++;
             if (forge.Cells > quiet.Cells) farther++;
+            if (quiet.Added > 0) heard++;
             if (forge.Added < quiet.Added) cheaper++;
             if (forge.Added > quiet.Added) dearer++;
         }
-        Assert.True(cheaper >= 18 && dearer == 0 && farther == 0, $"incômodo novo menor em {cheaper}, maior em {dearer}, mais perto em {nearer}, mais longe em {farther} de 20");
+        Assert.True(heard >= (hearth ? 17 : 18) && cheaper == heard && dearer == 0 && farther == 0, $"incômodo novo menor em {cheaper} de {heard} que ouvem, maior em {dearer}, mais perto em {nearer}, mais longe em {farther} de 20");
     }
 
     /// <summary>Sem água no mapa a vila é a de antes: a oficina fica no lote de sempre e a casa não ouve ofício nenhum.</summary>

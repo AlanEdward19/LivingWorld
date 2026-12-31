@@ -61,7 +61,7 @@ Passou a ser: (1) a reação dos outros no instante da saída é byte a byte a d
 Testes: `PlayerLifeTests`, `PlayerAbsenceTests`, `PlayerIncarnationTests`. Entre dois processos (#544, AD-376): o
 `player-hash` toma uma vida e sai (ela retoma a vida) e cria o próprio e sai (ele some); os dois dão o mesmo hash.
 Quem conduz decide (#923): o motor não o faz emigrar, casar, separar-se, ter filho, largar o emprego, emprestar, empenhar a oficina, mudar de casa nem acolher. O noivo
-espera `Unions.EngagementWaitMonths` (6) meses pela pessoa conduzida e desiste; solto o corpo, vale a regra de todos.
+espera pela pessoa conduzida o que a [paciência dele](engagement.md) der (#1186), avisa e desiste; solto o corpo, vale a regra de todos.
 
 ## Respostas da API
 - Logout: `{npcId, playerId, disappearedAtMs?, away, dazed}` (`shape.player-logout.json`).
@@ -75,6 +75,7 @@ Ao voltar: o painel da volta (popup, o mundo espera), montado só com o que o mo
 no modo jogador diz quem pausou. Testes: `client/godot/tests/test_player_life.gd`.
 
 ## O corpo sem ordem se cuida (#908)
+Vale para a vida possuída; o personagem próprio espera a ordem (`player-choices.md`, #1187).
 Conduzido e sem ordem ("à toa"), o corpo decide como um morador quando a sede, a fome ou o sono ficam
 urgentes: a água da casa ou da fonte, a despensa, a compra paga, a cama (`BodyCare`). Não trabalha, não
 conversa, não usa poder nem furta. Começa 10 min de mundo depois da última ordem; uma ordem o para na hora.
@@ -96,5 +97,4 @@ Sem jogador nada roda (o ledger é nulo; o evento `news` só existe depois de um
 contra a `feat/gameplay` (831420dd), 3 rodadas alternadas: CPU 2,167 → 2,092 µs/NPC-tick (0,97), alocação
 60 668 → 60 669 B/tick (1,00002). Controle A/A da base: CPU 1,13 (ruído da máquina dividida), alocação 1,0.
 
-## Fora do escopo
-Autenticação e multiplayer: #511.
+Fora do escopo: autenticação e multiplayer (#511).

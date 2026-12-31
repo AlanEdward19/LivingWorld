@@ -16,7 +16,8 @@ public sealed record GroceryRun(double BelowDays, double TargetDays, int StayMin
 /// <c>HungryBelow</c> (#404): com a casa sem comida e a fome de quem vai abaixo disto, a ida (ou a entrega) não espera a cama: ninguém deita com fome e a despensa vazia com o mercado aberto; 0 desliga.
 /// <c>FirstBelowDays</c> (#475): com a casa abaixo destes dias de comida e uma ida devida, a compra entra na decisão antes do cuidado que pode esperar (o banho, a roupa, a TV), e não só no despertar
 /// sem nada a fazer; 0 desliga (só a casa sem comida, a linha de #404). <c>Stores</c> (#349): os outros lugares do bairro que vendem o mesmo alimento; <c>MinuteCost</c>: quantas moedas vale um minuto de
-/// caminhada (a casa escolhe a loja pelo preço da lista mais o caminho); <c>ShelfWear</c>: a fração da validade que o fresco do mercado já viveu na prateleira.</summary>
+/// caminhada (a casa escolhe a loja pelo preço da lista mais o caminho); <c>ShelfWear</c>: a fração da validade que o fresco do mercado já viveu na prateleira.
+/// <c>AloneMinAgeYears</c> (#694): na casa sem ninguém de <c>MinAgeYears</c>, o mais velho vai com esta idade ou mais; 0 = ninguém vai.</summary>
 public sealed record GroceryRules(
     int Resource, int MealResource, double PerMemberPerDay, int LocationType, GroceryRun Big, GroceryRun TopUp,
     int WalkMin = 10, int SlackMin = 30, int MinAgeYears = 16, double LeaveHungerAbove = 40, int RetryMin = 30,
@@ -26,7 +27,8 @@ public sealed record GroceryRules(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double FirstBelowDays = 0,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<GroceryStore>? Stores = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double MinuteCost = 0,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] double ShelfWear = 0,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int AloneMinAgeYears = 0);
 
 /// <summary>#349: outro lugar que vende o alimento da lista (<c>groceries.stores</c>): o supermercado longe e barato, a feira de rua. O horário e os dias são os do tipo de lugar (<c>Careers.places</c>), o preço
 /// e o estoque os do local. <c>WalkMin</c>: a caminhada do canto do mapa até ele, somada à de casa até esse canto. <c>FreshOnly</c>: só vende o fresco (não entra na compra grande). <c>ShelfWear</c>: a fração

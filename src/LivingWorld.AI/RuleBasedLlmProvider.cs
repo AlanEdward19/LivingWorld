@@ -34,6 +34,9 @@ public sealed class RuleBasedLlmProvider : ILlmProvider
             _ => Pick(variety, ["Hum... não sei bem o que dizer a respeito.", "Não entendi direito. Pode falar de outro jeito?"]),
         };
 
+        // #1186: quem espera um casamento, ou desistiu dele, fala disso
+        if (state?.Betrothal is { } wait && kind != Kind.Offer) dialogue = kind == Kind.Farewell ? $"{wait} {dialogue}" : $"{dialogue} {wait}";
+
         string emotion = unwell || need is "hunger" or "thirst" ? "concerned"
             : need == "sleep" ? "annoyed"
             : warm ? "friendly"

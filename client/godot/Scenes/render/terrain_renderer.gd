@@ -6,9 +6,11 @@ const Grid := preload("res://Scenes/grid.gd")
 const Scenery := preload("res://Scenes/scenery.gd")
 const Season := preload("res://Scenes/render/season_palette.gd")
 const Surface := preload("res://Scenes/render/terrain_surface.gd")
+const Detail := preload("res://Scenes/render/material_detail.gd")
 const Backdrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Water := preload("res://Scenes/render/water_renderer.gd")
 const HillMesh := preload("res://Scenes/render/hill_mesh.gd")
+const MistSheets := preload("res://Scenes/render/mist_sheets.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const TERRAIN_COLORS: Array[Color] = [
@@ -71,6 +73,7 @@ func rebuild(p_store) -> void:
 	# #536: o chão, a água e as árvores do mapa inteiro (170×170 na metrópole: ~600 ms) montam numa tarefa em segundo plano, fora da
 	# árvore de cena; o quadro segue e o terreno de antes (se havia) fica até o novo entrar inteiro, num quadro só (`_process`).
 	var box: Array = [null]
+	Detail.begin()
 	_tasks.append({"task": WorkerThreadPool.add_task(func() -> void: box[0] = job.call()), "box": box, "mine": _building})
 
 
@@ -124,7 +127,7 @@ func _process(_delta: float) -> void:
 		if not WorkerThreadPool.is_task_completed(entry.task):
 			i += 1
 			continue
-		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_join(entry)
 		_tasks.remove_at(i)
 		var started := Time.get_ticks_usec()
 		if int(entry.mine) == _building:
@@ -132,6 +135,12 @@ func _process(_delta: float) -> void:
 			FrameCost.add("terrain_attach", started)
 		else:
 			_discard(entry.box[0]) # um terreno mais novo foi pedido enquanto este montava
+
+
+## Une a tarefa; os materiais nascidos nela passam a receber a textura do relevo e as Opções quando nada mais estiver em montagem.
+static func _join(entry: Dictionary) -> void:
+	WorkerThreadPool.wait_for_task_completion(entry.task)
+	Detail.finish()
 
 
 ## #536: o terreno montado que não vai entrar (superado, ou o desenho saiu da cena) é solto: os nós dele nunca entraram na árvore.
@@ -144,7 +153,7 @@ static func _discard(made: Variant) -> void:
 ## depois que o desenho saiu, e nada fica órfão (vazava malhas e instâncias de desenho no fim do processo).
 func _exit_tree() -> void:
 	for entry in _tasks:
-		WorkerThreadPool.wait_for_task_completion(entry.task)
+		_join(entry)
 		_discard(entry.box[0])
 	_tasks.clear()
 
@@ -200,6 +209,8 @@ func _job(cells: Dictionary, rivers: Dictionary, rects: Array) -> Callable:
 		made_scenery.build(cells, rivers, rects, no_trees, hill_width if not no_trees.is_empty() else 0)
 		var land := Backdrop.land_of(data.colors, data.nx, data.ny) if not data.is_empty() else {} # #540: a borda do horizonte, fora do fio principal
 		land["skirt"] = reach
+		if not blocks.is_empty(): # #926: a névoa baixa segue a encosta
+			land["mist"] = MistSheets.build(Rect2(Vector2.ZERO, Vector2(data.nx - 1, data.ny - 1) * Grid.CELL))
 		return {"root": root, "ground": ground, "data": data, "material": made_material, "water": made_water, "scenery": made_scenery, "land": land, "blocks": blocks}
 
 
@@ -227,6 +238,7 @@ func _attach(made: Dictionary) -> void:
 	ground_material = made.material
 	water = made.water
 	water.set_far(water_far)
+	water.land = ground_mesh
 	scenery = made.scenery
 	_surface = made.data
 	_blocks = made.blocks
@@ -298,6 +310,11 @@ func fit_shore(built: Callable) -> void:
 	else: # #308: na serra o chão são blocos: só os vértices das células tocadas, em cada bloco que as tem
 		HillMesh.move_vertices(_blocks, _surface, Grid.hills, cells)
 	_fill_relief()
+
+
+## #1188: os troncos e as pedras em volta da célula (nada enquanto o terreno monta).
+func solid_near(cell: Vector2i) -> Array[Rect2]:
+	return scenery.solid_near(cell) if is_instance_valid(scenery) else [] as Array[Rect2]
 
 
 ## #589: a altura do chão de terreno desenhado no ponto (unidades do mundo), pelos mesmos triângulos da malha (`Surface.height_in`); NAN

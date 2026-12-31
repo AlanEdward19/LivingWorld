@@ -14,7 +14,7 @@ public sealed class AliveNpcIndex
     /// <summary>ADR-0073: avisa, no instante em que muda, quem mudou de ação ou de lugar (rua ou prédio): a energia dos poderes rende por isso. Nulo com
     /// os poderes desligados.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    internal Action<Npc>? ConditionObserver { get; }
+    internal Action<Npc>? ConditionObserver { get; private set; }
     private readonly Dictionary<CellCoord, OccupiedCell> _byCell = new(); // #496: a célula guarda o balde e quem ali está fora do turno
 
     // AD-197h: no passo fino, quem viaja está na célula da rota em que a pose de agora o põe (TravelPose), não na origem: percepção,
@@ -27,6 +27,7 @@ public sealed class AliveNpcIndex
     // AD-197l: os viajantes em ordem de id, mantidos pelo aviso do NPC só enquanto o passo fino precisa deles (de hora em hora o aviso
     // fica desligado e nada é mantido)
     private readonly SortedDictionary<long, Npc> _travellers = new();
+    private Npc[]? _travellerList; // #772 (custo): a mesma lista pronta; o passo fino a percorre a cada tick, e ela só muda quando alguém sai ou chega
     private bool _tracking;
 
     // #353: de hora em hora, só quem saiu numa ida de mais de uma hora (a perna gravada na saída) tem pose: uma lista curta, na ordem das
@@ -264,7 +265,7 @@ public sealed class AliveNpcIndex
             _placedStamp = long.MinValue;
             foreach (var npc in _alive)
             {
-                npc.InteriorObserver = OnInteriorChanged;
+                npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
                 if (npc.Interior is { } inside) AddInterior(inside.Building.Value, npc);
             }
             // #496: quem está fora de prédio, por célula (o aviso de entrar e sair de prédio vale daqui em diante)
@@ -303,33 +304,29 @@ public sealed class AliveNpcIndex
     /// <summary>#921: como <see cref="LivingIn"/>, sem ligar: nulo se o acompanhamento está desligado.</summary>
     internal IReadOnlyList<Npc>? LivingInIfTracked(CityId city) => _byCity is null ? null : _byCity.TryGetValue(city, out var people) ? people : [];
 
-    private List<Npc>? _driven;
+    private readonly List<Npc> _driven = [];
+    private int _drivenCount;
 
-    /// <summary>#956: os vivos que um jogador conduz, sem ordem; liga o acompanhamento na primeira vez (uma varredura dos vivos), como <see cref="LivingIn"/>. Depois disso, num mundo
-    /// sem jogador, a pergunta não custa nada.</summary>
-    internal IReadOnlyList<Npc> Driven
-    {
-        get
-        {
-            if (_driven is not null) return _driven;
-            var ready = new List<Npc>();
-            foreach (var npc in _alive)
-                if (npc.ControllerId is not null) ready.Add(npc);
-            foreach (var npc in _alive) npc.ControllerObserver = OnControllerChanged;
-            return _driven = ready;
-        }
-    }
+    /// <summary>#956: os vivos que um jogador conduz, sem ordem, mantidos pelo aviso do próprio corpo desde a montagem do índice. Só com a trava do mundo.</summary>
+    internal IReadOnlyList<Npc> Driven => _driven;
+
+    /// <summary>#1246: quantos são. Pode ser lido sem a trava do mundo (o status do jogo): é um número publicado no instante em que um corpo ganha ou perde quem o conduz,
+    /// morre, sai do mundo ou volta, nunca uma volta por lista que o laço pode estar mudando.</summary>
+    internal int DrivenCount => Volatile.Read(ref _drivenCount);
 
     private void TrackController(Npc npc)
     {
-        npc.ControllerObserver = _driven is null ? null : OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
-        if (npc.ControllerId is not null) _driven?.Add(npc);
+        npc.ControllerObserver = _onControllerChanged ??= OnControllerChanged; // um índice anterior (reconstruído) não segue avisando este NPC
+        if (npc.ControllerId is not null) OnControllerChanged(npc);
     }
+
+    private Action<Npc>? _onControllerChanged;
 
     private void OnControllerChanged(Npc npc)
     {
-        _driven!.Remove(npc);
-        if (npc.ControllerId is not null) _driven.Add(npc);
+        _driven.Remove(npc);
+        if (npc is { IsAlive: true, ControllerId: not null }) _driven.Add(npc);
+        Volatile.Write(ref _drivenCount, _driven.Count);
     }
 
     private static readonly Comparer<Npc> ById = Comparer<Npc>.Create((a, b) => a.Id.Value.CompareTo(b.Id.Value));
@@ -351,6 +348,13 @@ public sealed class AliveNpcIndex
     }
 
     private Action<Npc, CityId>? _onCityChanged;
+
+    // #147 (custo): um aviso de cada tipo por índice, dividido por todas as pessoas: um objeto por pessoa era uma ida fria à memória a cada aviso
+    private Action<Npc, BuildingId?>? _onInterior;
+    private Action<Npc>? _onTravel;
+    private Action<Npc, CellCoord>? _onMoved;
+    private Action<Npc, int>? _onHealth;
+    private Action<Npc, LivingWorld.Domain.Behavior.ActionType?>? _onAction;
 
     /// <summary>#1143: muda a cada vivo que troca de cidade; com <see cref="Version"/>, a marca da população de cada cidade.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
@@ -424,14 +428,17 @@ public sealed class AliveNpcIndex
         _inside.Clear();
         foreach (var npc in _alive)
         {
-            npc.InteriorObserver = OnInteriorChanged;
+            npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
             if (npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
         }
     }
 
-    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions)
+    private readonly Action<Npc, HouseholdId?> _onHouseholdChanged; // #1228
+
+    private AliveNpcIndex(List<Npc> alive, Action<Npc>? conditions, Action<Npc, HouseholdId?> household)
     {
         _alive = alive;
+        _onHouseholdChanged = household;
         ConditionObserver = conditions;
         foreach (var npc in alive)
         {
@@ -508,20 +515,21 @@ public sealed class AliveNpcIndex
 
     /// <summary>AD-197l: quem viaja agora, em ordem de id. Liga o acompanhamento na primeira vez (uma varredura dos vivos); depois o
     /// NPC avisa ao começar ou deixar de viajar.</summary>
-    public IReadOnlyCollection<Npc> Travellers()
+    public Npc[] Travellers()
     {
         {
             if (!_tracking)
             {
                 _tracking = true;
                 _travellers.Clear();
+                _travellerList = null;
                 foreach (var npc in _alive)
                 {
-                    npc.TravelObserver = OnTravelChanged;
+                    npc.TravelObserver = _onTravel ??= OnTravelChanged;
                     if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
                 }
             }
-            return _travellers.Values;
+            return _travellerList ??= [.. _travellers.Values];
         }
     }
 
@@ -535,11 +543,13 @@ public sealed class AliveNpcIndex
         if (!_tracking) return;
         _tracking = false;
         _travellers.Clear();
+        _travellerList = null;
         foreach (var npc in _alive) npc.TravelObserver = null;
     }
 
     private void OnTravelChanged(Npc npc)
     {
+        _travellerList = null;
         if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel && npc.IsAlive) _travellers[npc.Id.Value] = npc;
         else _travellers.Remove(npc.Id.Value);
     }
@@ -559,7 +569,15 @@ public sealed class AliveNpcIndex
     {
         var alive = world.Npcs.Where(n => n.IsAlive).OrderBy(n => n.Id.Value).ToList();
         return new AliveNpcIndex(alive, world.Extraordinary.Enabled
-            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null);
+            ? npc => LivingWorld.Simulation.Extraordinary.Realtime.PowerEnergy.OnCondition(world, npc) : null,
+            (npc, before) => LivingWorld.Simulation.Invention.Hands.LeftHouse(world, npc, before));
+    }
+
+    /// <summary>#1368: os poderes chegaram ao mundo depois do índice: o corpo de cada um passa a avisar do que muda nele.</summary>
+    internal void WatchCondition(Action<Npc> observer)
+    {
+        ConditionObserver = observer;
+        foreach (var npc in _alive) npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
     }
 
     public void OnBorn(Npc npc)
@@ -591,20 +609,22 @@ public sealed class AliveNpcIndex
     private void Track(Npc npc)
     {
         AddToBucket(npc, npc.CurrentLocation);
-        npc.LocationObserver = OnMoved;
+        npc.LocationObserver = _onMoved ??= OnMoved;
+        npc.HouseholdObserver = _onHouseholdChanged;
         TrackCity(npc);
         TrackController(npc);
         if (_tracking)
         {
-            npc.TravelObserver = OnTravelChanged;
+            npc.TravelObserver = _onTravel ??= OnTravelChanged;
             if (npc.CurrentAction == LivingWorld.Domain.Behavior.ActionType.Travel) _travellers[npc.Id.Value] = npc;
+            _travellerList = null;
         }
         else npc.TravelObserver = null;
-        npc.HealthObserver = OnHealthChanged;
-        npc.ActionObserver = OnActionChanged;
+        npc.HealthObserver = _onHealth ??= OnHealthChanged;
+        npc.ActionObserver = _onAction ??= OnActionChanged;
         if (_trackingInside || _trackingInterior || ConditionObserver is not null)
         {
-            npc.InteriorObserver = OnInteriorChanged;
+            npc.InteriorObserver = _onInterior ??= OnInteriorChanged;
             if (_trackingInside && npc.Interior is { } inside) AddInside(inside.Building.Value, npc);
             if (_trackingInterior && npc.Interior is { } entered) AddInterior(entered.Building.Value, npc);
         }
@@ -617,12 +637,14 @@ public sealed class AliveNpcIndex
         SetPose(npc, null);
         RemoveFromBucket(npc, npc.CurrentLocation);
         npc.LocationObserver = null;
+        npc.HouseholdObserver = null;
         npc.CityObserver = null;
         npc.ControllerObserver = null;
-        _driven?.Remove(npc);
+        if (_driven.Remove(npc)) Volatile.Write(ref _drivenCount, _driven.Count);
         UntrackCity(npc, npc.City);
         npc.TravelObserver = null;
         _travellers.Remove(npc.Id.Value);
+        _travellerList = null;
         npc.HealthObserver = null;
         npc.ActionObserver = null;
         npc.InteriorObserver = null;
@@ -779,6 +801,7 @@ public sealed class AliveNpcIndex
 
     /// <summary>#525: falso só se a pessoa é viva e está a mais de <paramref name="radius"/> células de <paramref name="at"/> (<see cref="Npc.CurrentLocation"/>, sem as poses); quem não está no
     /// arranjo (morto, id fora dele) dá verdadeiro, e quem pergunta confere na pessoa.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public bool MayBeWithin(NpcId id, CellCoord at, int radius)
     {
         if ((ulong)id.Value >= (ulong)_places.Length) return true;

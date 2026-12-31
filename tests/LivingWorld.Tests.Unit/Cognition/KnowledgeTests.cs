@@ -13,6 +13,7 @@ using LivingWorld.Simulation.Llm;
 using LivingWorld.Simulation.Scenarios;
 using LivingWorld.Tests.Shared;
 using LivingWorld.Tests.Shared.Baselines;
+using LivingWorld.Tests.Shared.Snapshot;
 using LivingWorld.Tests.Unit.Population;
 
 namespace LivingWorld.Tests.Unit.Cognition;
@@ -316,12 +317,13 @@ public class KnowledgeTests
         string dir = Path.Combine(LivingWorld.Tests.Unit.Cities.SandboxFixtures.RepoRoot(), "tests", "fixtures", "mente");
         using var text = new StreamReader(new System.IO.Compression.GZipStream(
             File.OpenRead(Path.Combine(dir, "mundo-antes-do-tipo.json.gz")), System.IO.Compression.CompressionMode.Decompress));
-        var json = WorldSnapshot.Deserialize(text.ReadToEnd());
+        string saved = text.ReadToEnd();
+        var json = WorldSnapshot.Deserialize(saved);
         var positional = LivingWorld.Simulation.Snapshot.PositionalSnapshot.DecodeFull(File.ReadAllBytes(Path.Combine(dir, "mundo-antes-do-tipo.bin")));
 
         foreach (var world in new[] { json, positional })
         {
-            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", WorldSnapshot.CanonicalHash(world));
+            Assert.Equal("2beb3951800acb3e1343039ddad902fa25e44515b5a058ec7b1ac85d2c83bae9", OldSaves.HashBeforeConversion(world));
             Assert.Equal(5, world.CanonicalMemories.Count);
             Assert.All(world.CanonicalMemories, m => Assert.Null(m.Kind));
         }
@@ -533,6 +535,7 @@ public class KnowledgeTests
     /// <summary>Mundo sem jogador, 10 anos, 20 sementes: os adultos lembram, dentro do teto, e a distribuição é a gravada.</summary>
     [Fact]
     [Trait("Category", "Scenario")]
+    [Trait("Baseline", "World")] // #583: conferido em todo PR (scripts/world-baselines.sh)
     public void Adults_of_a_world_without_players_remember_within_the_budget()
     {
         var actual = Measured();
@@ -545,8 +548,12 @@ public class KnowledgeTests
         BaselineFixture.AssertMatches(BaselinesDir, "episodic-memory", actual);
     }
 
-    [Fact(Skip = "regrava tests/baselines/episodic-memory.json — rode à mão quando o comportamento mudar de propósito")]
-    public void Record_episodic_memory_baseline() => BaselineFixture.Record(BaselinesDir, "episodic-memory", Measured());
+    /// <summary>Regrava só com <c>LW_RECORD_VILLAGE_DECADE=1</c> (<c>scripts/refresh-world-hashes.sh</c>).</summary>
+    [Fact, Trait("Category", "Scenario")]
+    public void Record_village_decade_memories_when_explicitly_requested()
+    {
+        if (Environment.GetEnvironmentVariable("LW_RECORD_VILLAGE_DECADE") == "1") BaselineFixture.Record(BaselinesDir, "episodic-memory", Measured());
+    }
 
     private static Dictionary<int, DefaultVillageDecade.Memories> Measured() =>
         DefaultVillageDecade.Runs.ToDictionary(r => (int)r.Seed, r => r.Remembered);

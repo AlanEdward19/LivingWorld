@@ -39,7 +39,7 @@ internal static class Kidnapping
         else if (CrimeSystem.IsPoor(world, npc) && (victim = RansomTarget(world, rules, npc, out ransom)) is not null) (motive, weight) = ("resgate", 1.0);
         else if ((victim = Desired(world, rules, npc)) is not null) (motive, weight) = ("posse", 1.0);
         if (victim is null) return 0;
-        return rules.PerYear * weight * Violence.Propensity(world, violence, npc, now) * Callousness(npc.Personality) * Math.Max(0, 1 - deterrence);
+        return rules.PerYear * weight * Violence.Propensity(world, violence, npc, now) * Callousness(PersonalityMechanic.AgainstPeers(world, npc)) * Math.Max(0, 1 - deterrence);
     }
 
     /// <summary>A mágoa mais forte (acima do mínimo) contra alguém vivo da cidade: leva o filho pequeno da casa dele, ou ele.</summary>
@@ -147,10 +147,15 @@ internal static class Kidnapping
             Ransom = ransom,
             CaseId = outcome.CaseId,
         });
-        Put(victim, home.Location, now);
-        victim.SetCurrentAction(ActionType.Sleep, now);
-        ctx.LogEvent(WorldEventKind.Kidnapped,
+        var road = LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.RoadOf(world, victim); // #872: antes de parar o corpo no caminho
+        bool leavesChild = LivingWorld.Simulation.Population.Family.StrandedChildren.Fall(world, ctx, victim); // #201: a que ele levava fica ali, até alguém achar
+        LivingWorld.Simulation.Population.Family.ChildCare.Release(world, victim); // e ele mesmo, se ia no colo, é tirado dele
+        if (world.Stranded is not null) LivingWorld.Simulation.Population.Family.StrandedChildren.Forget(world, victim); // e se estava só, ou com quem a achou, já não é procurada
+        Seizure.Take(world, victim, home.Location, now, road); // #296, #1264
+        LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
+        long taken = ctx.LogEvent(WorldEventKind.Kidnapped,
             $"{offender.Id.Value}|{victim.Id.Value}|{motive}|{category}|{ransom}|{outcome.Seers}|{outcome.CaseId}", Theft.SourceName);
+        if (leavesChild) LivingWorld.Simulation.Population.Family.StrandedChildren.CausedBy(world, victim, taken);
     }
 
     /// <summary>#1050: a vítima muda de lugar sem andar até lá: sai do cômodo em que estava e larga o passo fino, senão a pose, o alcance e o
@@ -187,6 +192,14 @@ internal static class Kidnapping
             world.RecordResourceConsumed(water, 1);
         }
         return true;
+    }
+
+    /// <summary>#210: a casa do cativeiro pegou fogo e a vítima saiu com os outros: o cativeiro acaba ali mesmo, na rua.</summary>
+    internal static void FreedByFire(WorldState world, TickContext ctx, Npc victim)
+    {
+        if (world.Crime?.CaptivityOf(victim.Id.Value) is not { } held) return;
+        End(world, ctx, held, victim, world.FindNpc(new NpcId(held.Offender)), "incendio", 0, null, (int)((ctx.CurrentTick - held.StartTick) / world.Calendar.HoursPerDay),
+            ctx.OneShot($"kidnap-fire-{held.Victim}-{ctx.CurrentTick}"));
     }
 
     /// <summary>Um dia de cada cativeiro, em ordem de vítima: morte (de fome ou sede, ou do sequestrador), sequestrador fora do
@@ -253,6 +266,16 @@ internal static class Kidnapping
         return ransom - left;
     }
 
+    /// <summary>#1166: a vítima some do cativeiro por uma passagem: é fuga, e não morte. Fica de pé ali mesmo, de onde vai partir.</summary>
+    internal static void Escape(WorldState world, TickContext ctx, Captivity held, Npc victim)
+    {
+        var from = victim.CurrentLocation;
+        long now = ctx.CurrentTick;
+        End(world, ctx, held, victim, world.FindNpc(new NpcId(held.Offender)), "fuga", 0, null, (int)((now - held.StartTick) / world.Calendar.HoursPerDay),
+            ctx.OneShot($"kidnap-escape-{held.Victim}-{now}"));
+        Put(victim, from, now);
+    }
+
     /// <summary>Fim do cativeiro: a vítima volta para casa (ou morre), lembra; a família sente e quer vingança quando sabe quem
     /// foi; o caso abre (ou ganha a vítima e os parentes como quem sabe) para a justiça comum.</summary>
     private static void End(WorldState world, TickContext ctx, Captivity held, Npc? victim, Npc? offender, string outcome, long paid,
@@ -275,9 +298,11 @@ internal static class Kidnapping
                     paid, category, held.Motive, caught: finder is not null, rng, victimKnows: true).CaseId;
             Violence.AddGrudge(world, victim.Id.Value, offender.Id.Value, "sequestro", rules.Violence.AssaultGrudge, now);
             if (world.NeedsRules.Psyche.Enabled) PsycheMechanic.Experience(world, victim, LifeEventKind.Kidnapped, offender.Id.Value, now, place: heldAt);
-            if (victim.Household is { } h && world.FindHousehold(h) is { } home) Put(victim, home.Location, now);
+            if (outcome != "incendio" && victim.Household is { } h && world.FindHousehold(h) is { } home) Put(victim, home.Location, now);
             victim.SetCurrentAction(ActionType.Idle, now);
+            LivingWorld.Simulation.Health.Lactation.OnTakenOrBack(world, victim, now); // #1258
         }
+        if (alive && held.Wards is { } wards) foreach (var ward in wards) CourtCustody.GoBack(world, ward); // #201: e as crianças que outro acolheu
 
         // a família sabe quem foi quando a vítima volta ou quando alguém viu o sequestro
         var known = caseId >= 0 ? ledger.Cases.Find(c => c.Id == caseId) : null;

@@ -104,7 +104,9 @@ public static class PowerConduct
     private static void Transform(WorldState world, TickContext ctx, Npc npc, Npc? loved)
     {
         var carrier = world.CarrierOf(npc.Id)!;
-        static double Worth(PowerFormDescriptor? form) => form is null ? 1 : form.EnergyFactor * form.Scale + form.Powers.Count + form.Effects.Count;
+        // #1361: correr muito, desacelerar o mundo e deixar rastro não ganham briga: a forma que só faz isso não serve aqui
+        static double Worth(PowerFormDescriptor? form) => form is null ? 1 : form.EnergyFactor * form.Scale + form.Powers.Count + form.Effects.Count(e => !e.StartsWith("movement.sprint:", StringComparison.Ordinal)
+            && !e.StartsWith("time.scale:", StringComparison.Ordinal) && !e.StartsWith("movement.trail:", StringComparison.Ordinal));
         double best = Worth(PowerEffects.ActiveForm(world, carrier));
         string? chosen = null;
         foreach (var (power, form) in PowerForms.All(world, carrier))

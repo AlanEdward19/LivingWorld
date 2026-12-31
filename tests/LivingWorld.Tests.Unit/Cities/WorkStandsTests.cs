@@ -212,8 +212,9 @@ public class WorkStandsTests
         static int Peak(bool linger) => new ulong[] { 1, 2, 3 }.Sum(seed => Peak1(seed, linger));
         static int Peak1(ulong seed, bool linger)
         {
-            var (world, clock) = MenuWorlds.Load("cidade-media", seed);
+            var (world, clock) = MenuWorlds.Load("cidade-media", seed); // a vila do jogo, com a estação (#149) e a lenha (#189)
             world.UsePlayers(world.Players with { LingerAtPostValue = linger });
+            clock.Run(world, 240 * 24); // no fim do verão: no inverno o turno é de 6 h e faz frio, e às 16 h a turma já foi embora
             int peak = 0;
             for (int hour = 0; hour < 24 * 2; hour++)
             {

@@ -62,7 +62,7 @@ public static class FairSellers
     /// <summary>A decisão da manhã, uma por pessoa e dia de feira: sai do acaso semeado, sem mexer no sorteio de mais nada.</summary>
     private static bool Decided(WorldState world, Npc npc, FairSellerRules rules, long ms)
     {
-        bool jobless = world.Careers?.JobOf(npc.Id.Value) is null && npc.Employer is null;
+        bool jobless = !world.HasWork(npc);
         return world.Rng.OneShot($"fair-sell-{npc.Id.Value}-{ms / DayMs(world)}").NextDouble() < rules.Chance + (jobless ? rules.Jobless : 0);
     }
 
@@ -116,7 +116,7 @@ public static class FairSellers
 
     private static void Begin(WorldState world, TickContext ctx, Npc npc, OutingState state, (long AtMs, long BackMs) plan, Workplace store, long nowMs)
     {
-        ShopTrip.Leave(world, ctx, npc, plan, "oa", "ob", nowMs, store.Location);
+        ShopTrip.Leave(world, ctx, npc, plan, "oa", "ob", nowMs, store.Location, store);
         state.Stage = PastimeOuting.Away;
         state.LeftMs = nowMs;
         state.AtMs = plan.AtMs;
@@ -138,22 +138,27 @@ public static class FairSellers
         else if (stage == "op" && trip.Place == Selling && atMs > trip.AtMs && atMs < trip.AtMs + trip.StayMs)
         {
             foreach (var gain in rules.PauseGains) HomeLife.Add(world, npc, gain.Need, gain.Amount, atMs);
+            if (CriticalNeeds.HourChain(world) && CriticalNeeds.HungryNow(world, npc, world.CurrentDate.TotalMilliseconds)) MealsOut.EatPacked(world, npc, world.CurrentDate.TotalMilliseconds); // #1147: a banca vende o que tem, e pode não ter: a comida é a que trouxe de casa
             Snack(world, npc, store, rules, null); // o que come da própria banca ela paga à feira, sem parte
         }
     }
 
-    /// <summary>Uma unidade da banca, comida ali: paga da carteira; sem dinheiro ou sem estoque, não come.</summary>
+    /// <summary>Uma unidade da banca, comida ali (mais, no passo de uma hora, enquanto há fome): paga da carteira; sem dinheiro ou sem estoque, não come.</summary>
     private static void Snack(WorldState world, Npc npc, Workplace store, FairSellerRules rules, Npc? seller)
     {
         if (Groceries.RulesOf(world)?.Groceries is not { } g || rules.Snack <= 0) return;
         var resource = new ResourceType(g.Resource);
         long now = world.CurrentDate.TotalMilliseconds, price = store.Prices.GetValueOrDefault(resource);
-        if (price <= 0 || store.Stock.GetValueOrDefault(resource) < 1 || (HomeLife.Value(world, npc, "hunger", now) ?? 100) > 100 - rules.Snack || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
-        store.Withdraw(resource, 1);
-        store.CreditTreasury(new Money(price));
-        LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, 1, price);
-        HomeLife.Add(world, npc, "hunger", rules.Snack, now);
-        if (seller is not null) Pay(world, store, seller, price, now);
+        do
+        {
+            if (price <= 0 || store.Stock.GetValueOrDefault(resource) < 1 || (HomeLife.Value(world, npc, "hunger", now) ?? 100) > 100 - rules.Snack || !npc.TryDebitWallet(new Money(price)).IsSuccess) return;
+            store.Withdraw(resource, 1);
+            store.CreditTreasury(new Money(price));
+            LivingWorld.Simulation.Behavior.Decision.BehaviorDecisionSystem.NoteTrade(world, npc, store, resource, 1, price);
+            HomeLife.Add(world, npc, "hunger", rules.Snack, now);
+            if (seller is not null) Pay(world, store, seller, price, now);
+        }
+        while (CriticalNeeds.HourChain(world) && CriticalNeeds.HungryNow(world, npc, now)); // #1147: a manhã na banca é longa: quem está com fome compra outra, até passar a fome
     }
 
     /// <summary>O freguês foi atendido: a parte de quem vende, o contato (a gripe pega na banca) e as palavras do balcão.</summary>

@@ -65,6 +65,7 @@ public sealed class SettlementFoundingSystem : ISimulationSystem
             world.NextCityId(), foundingSite.Value, ctx.CurrentTick, motherCityId, extractedPool,
             name: CityNameGenerator.Generate(world, CityNameGenerator.FoundingCulture(world, motherCity), motherCity), poolNpcIds: extractedPoolNpcIds);
         world.AddCity(newCity);
+        History.Towns.TownHistory.Founded(world, ctx, newCity); // #827: aqui a fundação não vai ao log
         FoundingDotation.Transfer(motherCity, newCity, extractedPool.Count, extractedPool.Count + CityPopulationQuery.Population(world, motherCityId));
     }
 
@@ -73,6 +74,8 @@ public sealed class SettlementFoundingSystem : ISimulationSystem
         long population = CityPopulationQuery.Population(world, city.Id);
         const double unmeasuredLevel = 1.0; // ver SPEC_DEVIATION acima
 
+        // #173: a cidade-filha que sai do pool agregado leva gente bastante
+        if (world.FamilyRules.Kin is { } kin && city.AggregatePool.Count < kin.FoundingPeople) return false;
         return FoundingConcentration.ClearsThreshold(population, rules)
             && unmeasuredLevel >= rules.FoundingResourceThreshold
             && unmeasuredLevel >= rules.FoundingRouteThreshold

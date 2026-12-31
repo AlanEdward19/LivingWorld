@@ -1,0 +1,655 @@
+{
+  "1000": {
+    "(fora dos sistemas)": {
+      "Time": 0.06365,
+      "BytesPerTick": 88.8
+    },
+    "(total)": {
+      "Time": 7.46551,
+      "BytesPerTick": 16942.4
+    },
+    "Impact": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "LyingDead": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "behavior-decision": {
+      "Time": 5.87701,
+      "BytesPerTick": 4234.4
+    },
+    "behavior-work-hardening": {
+      "Time": 0.00275,
+      "BytesPerTick": 0
+    },
+    "body-growth": {
+      "Time": 0.00155,
+      "BytesPerTick": 33
+    },
+    "body-task": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "build-works": {
+      "Time": 0.00354,
+      "BytesPerTick": 14
+    },
+    "building-occupancy": {
+      "Time": 0.42217,
+      "BytesPerTick": 31
+    },
+    "careers": {
+      "Time": 0.00072,
+      "BytesPerTick": 24
+    },
+    "cities-building-crafts": {
+      "BytesPerTick": 0
+    },
+    "cities-construction": {
+      "Time": 8E-05,
+      "BytesPerTick": 0
+    },
+    "cities-construction-demand": {
+      "Time": 6E-05,
+      "BytesPerTick": 0
+    },
+    "cities-growth": {
+      "Time": 6E-05,
+      "BytesPerTick": 0
+    },
+    "cities-lodging": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "cities-materialization": {
+      "Time": 0.00799,
+      "BytesPerTick": 843.9
+    },
+    "cities-migration": {
+      "Time": 0.00028,
+      "BytesPerTick": 10.7
+    },
+    "cities-open-houses": {
+      "BytesPerTick": 47.4
+    },
+    "cities-relocation-arrival": {
+      "Time": 0.00052,
+      "BytesPerTick": 40
+    },
+    "cities-settlement-founding": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "cities-shelter": {
+      "Time": 0.0003,
+      "BytesPerTick": 1.7
+    },
+    "cities-spatial-settlement-founding": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "climate-year": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "cosmos": {
+      "Time": 9E-05,
+      "BytesPerTick": 0
+    },
+    "crime": {
+      "Time": 0.01787,
+      "BytesPerTick": 220.2
+    },
+    "crop-lifecycle": {
+      "Time": 0.00456,
+      "BytesPerTick": 541.7
+    },
+    "culture": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "death-news": {
+      "Time": 0.00052,
+      "BytesPerTick": 3.3
+    },
+    "economy-city-purse": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "economy-credit": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "economy-day-labour": {
+      "Time": 8E-05,
+      "BytesPerTick": 0
+    },
+    "economy-employment": {
+      "Time": 0.00814,
+      "BytesPerTick": 283.5
+    },
+    "economy-home-wares": {
+      "Time": 1E-05,
+      "BytesPerTick": 0.1
+    },
+    "economy-input-supply": {
+      "Time": 0.00322,
+      "BytesPerTick": 92.7
+    },
+    "economy-market-pricing": {
+      "Time": 0.0187,
+      "BytesPerTick": 427.3
+    },
+    "economy-owner-draw": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "economy-production": {
+      "Time": 0.02991,
+      "BytesPerTick": 522.6
+    },
+    "economy-shop-management": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "economy-tenure": {
+      "Time": 0.00039,
+      "BytesPerTick": 0
+    },
+    "economy-trade-ledger": {
+      "Time": 0.00125,
+      "BytesPerTick": 91.7
+    },
+    "economy-venture": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "economy-wage-payment": {
+      "Time": 0.00119,
+      "BytesPerTick": 14.7
+    },
+    "economy-working-capital": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "emergent-naming": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "fauna-lifecycle": {
+      "Time": 0.0022,
+      "BytesPerTick": 142.3
+    },
+    "fire": {
+      "Time": 8E-05,
+      "BytesPerTick": 0
+    },
+    "flora-lifecycle": {
+      "Time": 0.01009,
+      "BytesPerTick": 545.9
+    },
+    "gale": {
+      "Time": 0.00046,
+      "BytesPerTick": 0
+    },
+    "health-outbreak": {
+      "Time": 0.02293,
+      "BytesPerTick": 343.5
+    },
+    "health-physiology": {
+      "Time": 0.00766,
+      "BytesPerTick": 15.6
+    },
+    "hearth": {
+      "Time": 0.04092,
+      "BytesPerTick": 64.5
+    },
+    "history-book-rediscovery": {
+      "Time": 0.00027,
+      "BytesPerTick": 0
+    },
+    "history-fact-to-report": {
+      "Time": 0.0003,
+      "BytesPerTick": 0
+    },
+    "ideology": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "incursion": {
+      "Time": 0.0004,
+      "BytesPerTick": 0
+    },
+    "invention": {
+      "Time": 0.00038,
+      "BytesPerTick": 1.7
+    },
+    "life-offers": {
+      "Time": 0.00068,
+      "BytesPerTick": 24
+    },
+    "lineages": {
+      "Time": 1E-05,
+      "BytesPerTick": 0.1
+    },
+    "llm-conversation-expiry": {
+      "Time": 0.00043,
+      "BytesPerTick": 32
+    },
+    "narrative-chronicle-generation": {
+      "Time": 0.0003,
+      "BytesPerTick": 1.7
+    },
+    "natural-water": {
+      "Time": 0.00014,
+      "BytesPerTick": 0
+    },
+    "needs-decay": {
+      "Time": 0.07585,
+      "BytesPerTick": 0
+    },
+    "ontogeny-milestone-progress": {
+      "Time": 0.00312,
+      "BytesPerTick": 1047.7
+    },
+    "organizations": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "passages": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "paving-technique": {
+      "BytesPerTick": 0
+    },
+    "paving-works": {
+      "Time": 9E-05,
+      "BytesPerTick": 0
+    },
+    "period-evolution": {
+      "Time": 0.00096,
+      "BytesPerTick": 0
+    },
+    "player-search": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "player-walk": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "population-cold-archive": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "population-courtship": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "population-emigration": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "population-household-care": {
+      "Time": 7E-05,
+      "BytesPerTick": 0
+    },
+    "population-mortality": {
+      "Time": 0.01403,
+      "BytesPerTick": 46.4
+    },
+    "population-mutual-aid": {
+      "Time": 0.00917,
+      "BytesPerTick": 295.3
+    },
+    "population-natality": {
+      "Time": 0.00195,
+      "BytesPerTick": 104.1
+    },
+    "population-orphan-care": {
+      "Time": 0.00449,
+      "BytesPerTick": 3.7
+    },
+    "population-relationship": {
+      "Time": 0.39655,
+      "BytesPerTick": 839.1
+    },
+    "population-service": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "population-skill-practice": {
+      "Time": 0.07411,
+      "BytesPerTick": 1711.7
+    },
+    "population-skill-teaching": {
+      "Time": 0.07654,
+      "BytesPerTick": 2748.1
+    },
+    "population-union": {
+      "Time": 0.00368,
+      "BytesPerTick": 115.8
+    },
+    "possession": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "resource-process": {
+      "Time": 0.00245,
+      "BytesPerTick": 88
+    },
+    "street-ground": {
+      "Time": 0.05107,
+      "BytesPerTick": 508.5
+    },
+    "temperature-season": {
+      "Time": 9E-05,
+      "BytesPerTick": 0
+    },
+    "town-history": {
+      "Time": 0,
+      "BytesPerTick": 0
+    },
+    "trade-emergence": {
+      "Time": 1E-05,
+      "BytesPerTick": 0
+    },
+    "weather": {
+      "Time": 0.04126,
+      "BytesPerTick": 0
+    },
+    "wells": {
+      "Time": 8E-05,
+      "BytesPerTick": 0
+    },
+    "wildlife-hunting": {
+      "Time": 0.00089,
+      "BytesPerTick": 1.7
+    },
+    "work-haul": {
+      "Time": 0.00249,
+      "BytesPerTick": 72
+    }
+  },
+  "5000": {
+    "(fora dos sistemas)": {
+      "Time": 0.54495
+    },
+    "(total)": {
+      "Time": 54.32921
+    },
+    "behavior-decision": {
+      "Time": 44.64458
+    },
+    "behavior-work-hardening": {
+      "Time": 0.02941
+    },
+    "body-growth": {
+      "Time": 0.00811
+    },
+    "body-task": {
+      "Time": 0
+    },
+    "build-works": {
+      "Time": 0.26637
+    },
+    "building-occupancy": {
+      "Time": 3.25036
+    },
+    "careers": {
+      "Time": 0.00196
+    },
+    "cities-construction": {
+      "Time": 9E-05
+    },
+    "cities-construction-demand": {
+      "Time": 6E-05
+    },
+    "cities-growth": {
+      "Time": 7E-05
+    },
+    "cities-lodging": {
+      "Time": 2E-05
+    },
+    "cities-materialization": {
+      "Time": 0.03889
+    },
+    "cities-migration": {
+      "Time": 0.00046
+    },
+    "cities-relocation-arrival": {
+      "Time": 0.00135
+    },
+    "cities-settlement-founding": {
+      "Time": 1E-05
+    },
+    "cities-shelter": {
+      "Time": 0.00145
+    },
+    "cities-spatial-settlement-founding": {
+      "Time": 0
+    },
+    "climate-year": {
+      "Time": 0
+    },
+    "cosmos": {
+      "Time": 9E-05
+    },
+    "crime": {
+      "Time": 0.10447
+    },
+    "crop-lifecycle": {
+      "Time": 0.01818
+    },
+    "culture": {
+      "Time": 0
+    },
+    "death-news": {
+      "Time": 0.00034
+    },
+    "economy-city-purse": {
+      "Time": 0
+    },
+    "economy-credit": {
+      "Time": 1E-05
+    },
+    "economy-day-labour": {
+      "Time": 7E-05
+    },
+    "economy-employment": {
+      "Time": 0.08208
+    },
+    "economy-home-wares": {
+      "Time": 1E-05
+    },
+    "economy-input-supply": {
+      "Time": 0.00363
+    },
+    "economy-market-pricing": {
+      "Time": 0.07422
+    },
+    "economy-owner-draw": {
+      "Time": 1E-05
+    },
+    "economy-production": {
+      "Time": 0.17723
+    },
+    "economy-shop-management": {
+      "Time": 1E-05
+    },
+    "economy-tenure": {
+      "Time": 0.00099
+    },
+    "economy-trade-ledger": {
+      "Time": 0.00387
+    },
+    "economy-venture": {
+      "Time": 1E-05
+    },
+    "economy-wage-payment": {
+      "Time": 0.00564
+    },
+    "economy-working-capital": {
+      "Time": 1E-05
+    },
+    "emergent-naming": {
+      "Time": 1E-05
+    },
+    "fauna-lifecycle": {
+      "Time": 0.00351
+    },
+    "fire": {
+      "Time": 9E-05
+    },
+    "flora-lifecycle": {
+      "Time": 0.04006
+    },
+    "gale": {
+      "Time": 0.00127
+    },
+    "health-outbreak": {
+      "Time": 0.12274
+    },
+    "health-physiology": {
+      "Time": 0.05541
+    },
+    "hearth": {
+      "Time": 0.26393
+    },
+    "history-book-rediscovery": {
+      "Time": 0.00072
+    },
+    "history-fact-to-report": {
+      "Time": 0.00073
+    },
+    "ideology": {
+      "Time": 0
+    },
+    "Impact": {
+      "Time": 0
+    },
+    "incursion": {
+      "Time": 0.00058
+    },
+    "invention": {
+      "Time": 0.00032
+    },
+    "life-offers": {
+      "Time": 0.00158
+    },
+    "lineages": {
+      "Time": 1E-05
+    },
+    "llm-conversation-expiry": {
+      "Time": 0.00114
+    },
+    "LyingDead": {
+      "Time": 0
+    },
+    "narrative-chronicle-generation": {
+      "Time": 0.00034
+    },
+    "natural-water": {
+      "Time": 0.00015
+    },
+    "needs-decay": {
+      "Time": 0.64688
+    },
+    "ontogeny-milestone-progress": {
+      "Time": 0.01555
+    },
+    "organizations": {
+      "Time": 1E-05
+    },
+    "passages": {
+      "Time": 0
+    },
+    "paving-works": {
+      "Time": 0.00011
+    },
+    "period-evolution": {
+      "Time": 0.00243
+    },
+    "player-search": {
+      "Time": 0
+    },
+    "player-walk": {
+      "Time": 0
+    },
+    "population-cold-archive": {
+      "Time": 0
+    },
+    "population-courtship": {
+      "Time": 0
+    },
+    "population-emigration": {
+      "Time": 1E-05
+    },
+    "population-household-care": {
+      "Time": 0.00012
+    },
+    "population-mortality": {
+      "Time": 0.03381
+    },
+    "population-mutual-aid": {
+      "Time": 0.05294
+    },
+    "population-natality": {
+      "Time": 0.0109
+    },
+    "population-orphan-care": {
+      "Time": 0.04134
+    },
+    "population-relationship": {
+      "Time": 2.2122
+    },
+    "population-service": {
+      "Time": 1E-05
+    },
+    "population-skill-practice": {
+      "Time": 0.30571
+    },
+    "population-skill-teaching": {
+      "Time": 0.52218
+    },
+    "population-union": {
+      "Time": 0.0149
+    },
+    "possession": {
+      "Time": 0
+    },
+    "resource-process": {
+      "Time": 0.00599
+    },
+    "street-ground": {
+      "Time": 0.30466
+    },
+    "tech-discovery": {
+      "Time": 0
+    },
+    "temperature-season": {
+      "Time": 0.0001
+    },
+    "town-history": {
+      "Time": 0
+    },
+    "trade-emergence": {
+      "Time": 1E-05
+    },
+    "weather": {
+      "Time": 0.20011
+    },
+    "wells": {
+      "Time": 8E-05
+    },
+    "wildlife-hunting": {
+      "Time": 0.00569
+    },
+    "work-haul": {
+      "Time": 0.0059
+    }
+  }
+}

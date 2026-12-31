@@ -26,7 +26,7 @@ public static class FairGround
 
     private static readonly (int X, int Y)[] Sides = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
-    private sealed record Layout((long Buildings, long Plans, long Living, long Moves, CityId City, long Pool, int Count) Key, IReadOnlyList<FairStall> Stalls);
+    private sealed record Layout((long Buildings, long Plans, long Living, long Moves, CityId City, long Pool, int Count) Key, IReadOnlyList<FairStall> Stalls, IReadOnlyList<CellCoord>? Beside);
 
     /// <summary>As barracas já escolhidas, por local: derivado do chão (fora do estado e do hash), refeito quando os prédios, a gente ou a cidade do local mudam (#1143: não quando a hora vira).</summary>
     private static readonly ConditionalWeakTable<Workplace, Layout> Known = new();
@@ -73,15 +73,21 @@ public static class FairGround
     internal static IReadOnlyList<FairStall> PlacesOf(WorldState world, Workplace store)
     {
         if (RuleOf(world, store) is not { Stalls: > 0 and var count }) return [];
-        var city = world.FindActiveCity(store.City);
-        var key = (world.BuildingsStamp, Building.LayoutVersion, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves, city?.Id ?? default, (long)(city?.AggregatePool.Count ?? 0), count);
-        if (Known.TryGetValue(store, out var known) && known.Key == key) return known.Stalls;
-        var stalls = Choose(world, store, count);
-        Known.AddOrUpdate(store, new Layout(key, stalls));
-        return stalls;
+        return LayoutOf(world, store, count).Stalls;
     }
 
-    private static List<FairStall> Choose(WorldState world, Workplace store, int count)
+    private static Layout LayoutOf(WorldState world, Workplace store, int count)
+    {
+        var city = world.FindActiveCity(store.City);
+        var key = (world.BuildingsStamp, Building.LayoutVersion, world.AliveNpcIndex.Version, world.AliveNpcIndex.CityMoves, city?.Id ?? default, (long)(city?.AggregatePool.Count ?? 0), count);
+        if (Known.TryGetValue(store, out var known) && known.Key == key) return known;
+        var stalls = Choose(world, store, count, RuleOf(world, store)?.Sellers is not null);
+        var layout = new Layout(key, stalls, Besides(world, stalls));
+        Known.AddOrUpdate(store, layout);
+        return layout;
+    }
+
+    private static List<FairStall> Choose(WorldState world, Workplace store, int count, bool sellers)
     {
         var center = store.Location;
         int reach = ReachOf(world);
@@ -109,10 +115,20 @@ public static class FairGround
         var stalls = new List<FairStall>(count);
         foreach (var cell in ordered) // encostada numa parede
             for (int side = 0; side < Sides.Length && stalls.Count < count; side++)
-                if (BuildingGroundIndex.Covered(world, new CellCoord(cell.X + Sides[side].X, cell.Y + Sides[side].Y))) { stalls.Add(new FairStall(cell, side)); break; }
+                if (BuildingGroundIndex.Covered(world, new CellCoord(cell.X + Sides[side].X, cell.Y + Sides[side].Y))) { Take(new FairStall(cell, side), sellers); break; }
         foreach (var cell in ordered) // sem parede que chegue: no aberto, de costas para fora
-            if (stalls.Count < count && !stalls.Exists(s => s.Cell == cell)) stalls.Add(new FairStall(cell, Outward(center, cell)));
+            if (!stalls.Exists(s => s.Cell == cell)) Take(new FairStall(cell, Outward(center, cell)), sellers);
+        foreach (var cell in ordered) // sem chão que chegue para quem vende: a barraca abre do mesmo jeito, e quem vende fica na frente dela
+            if (!stalls.Exists(s => s.Cell == cell)) Take(new FairStall(cell, Outward(center, cell)), beside: false);
         return stalls;
+
+        // #468: três barracas seguidas na mesma parede deixavam quem vende na do meio em cima do freguês: o lugar só serve se cada vendedor tem a célula dele
+        void Take(FairStall stall, bool beside)
+        {
+            if (stalls.Count >= count) return;
+            stalls.Add(stall);
+            if (beside && Besides(world, stalls) is null) stalls.RemoveAt(stalls.Count - 1);
+        }
     }
 
     private static int Outward(CellCoord center, CellCoord cell)
@@ -157,7 +173,7 @@ public static class FairGround
     {
         if (FairSellers.AtFair(world, npc) is { } outing) // #1027: quem vende ou passeia
             return npc.ControllerId is null && world.FindWorkplace(new WorkplaceId(outing.Store)) is { } fairStore && PlacesOf(world, fairStore) is { Count: > 0 } places
-                ? outing.Place == FairSellers.Selling ? BesideOf(world, places, outing.Stall % places.Count) : places[outing.Stall % places.Count] : null;
+                ? outing.Place == FairSellers.Selling ? BesideOf(world, fairStore, places, outing.Stall % places.Count) : places[outing.Stall % places.Count] : null;
         if (world.Food is not { Out: > 0 } food || npc.ControllerId is not null || npc.Household is not { } home || food.TripOf(home.Value, npc.Id.Value) is not { } trip) return null;
         long now = world.CurrentDate.TotalMilliseconds;
         if (now < trip.AtMs || now >= trip.BackMs || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { } store || RuleOf(world, store) is not { } fair
@@ -167,18 +183,45 @@ public static class FairGround
     }
 
     /// <summary>#1027: onde fica quem vende: ao lado da mesa, na célula vizinha junto da mesma parede, para a frente dela ficar livre ao freguês; sem vizinha livre, na frente.</summary>
-    private static FairStall BesideOf(WorldState world, IReadOnlyList<FairStall> places, int index)
+    private static FairStall BesideOf(WorldState world, Workplace store, IReadOnlyList<FairStall> places, int index) =>
+        LayoutOf(world, store, RuleOf(world, store)!.Stalls).Beside is { } beside ? places[index] with { Cell = beside[index] }
+            : NextTo(world, places, places[index]) is [var cell, ..] ? places[index] with { Cell = cell } : places[index];
+
+    /// <summary>As células vizinhas à mesa, junto da mesma parede, em que cabe quem vende.</summary>
+    private static List<CellCoord> NextTo(WorldState world, IReadOnlyList<FairStall> places, FairStall stall)
     {
-        var stall = places[index];
         var (dx, dy) = Sides[stall.Side];
+        var cells = new List<CellCoord>(2);
         foreach (int way in (int[])[1, -1])
         {
             var beside = new CellCoord(stall.Cell.X - dy * way, stall.Cell.Y + dx * way);
             if (PlayerGround.Walkable(world, beside) && !BuildingGroundIndex.Covered(world, beside) && !places.Any(p => p.Cell == beside)
-                && !world.Buildings.Any(b => PlayerGround.DoorOf(b) is { } door && door.Doorstep == beside)) return stall with { Cell = beside };
+                && !world.Buildings.Any(b => PlayerGround.DoorOf(b) is { } door && door.Doorstep == beside)) cells.Add(beside);
         }
 
-        return stall;
+        return cells;
+    }
+
+    /// <summary>Uma célula por vendedor, sem dois na mesma (a primeira combinação, na ordem das barracas); nulo se não cabe um ao lado de cada mesa.</summary>
+    private static List<CellCoord>? Besides(WorldState world, IReadOnlyList<FairStall> places)
+    {
+        var options = places.Select(p => NextTo(world, places, p)).ToList();
+        var taken = new List<CellCoord>(places.Count);
+        return Fits(0) ? taken : null;
+
+        bool Fits(int i)
+        {
+            if (i == options.Count) return true;
+            foreach (var cell in options[i])
+            {
+                if (taken.Contains(cell)) continue;
+                taken.Add(cell);
+                if (Fits(i + 1)) return true;
+                taken.RemoveAt(taken.Count - 1);
+            }
+
+            return false;
+        }
     }
 
     /// <summary>A célula do lado da mesa, no texto dos alvos por célula ("x,y").</summary>

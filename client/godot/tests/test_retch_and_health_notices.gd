@@ -58,7 +58,7 @@ func _occupant(npc: int, body: Variant = null) -> Dictionary:
 func _check_retching(actor, who: String) -> void:
 	var rig = actor._rig
 	var hip: float = rig._pelvis.position.y
-	check(hip > UseMotion.KNEEL_HIP + 0.03 and hip < BodyPose.HIP_Y - 0.03, "%s: em pé com os joelhos dobrados, não ajoelhado (quadril %.3f)" % [who, hip])
+	check(hip > UseMotion.kneel_hip(actor) + 0.03 and hip < BodyPose.HIP_Y - 0.03, "%s: em pé com os joelhos dobrados, não ajoelhado (quadril %.3f)" % [who, hip])
 	for i in 2:
 		var knee: Vector3 = actor.to_local(rig._knees[i].global_position)
 		check(knee.y > 0.09, "%s: o joelho %d fora do chão (%.3f)" % [who, i, knee.y])

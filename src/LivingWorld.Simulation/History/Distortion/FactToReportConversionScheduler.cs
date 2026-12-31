@@ -44,10 +44,23 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
 
             foreach (var communityId in ResolveCommunities(fact, world))
             {
-                string payload = $"{fact.Id.Value}|{communityId.Value}";
-                ctx.ScheduleEvent(ctx.CurrentTick, SystemName, payload);
+                if (world.HistoryRules.Towns is not null && IsTold(world, communityId, factId)) continue; // #827: o que é da cidade ela já conta
+                Schedule(world, ctx, factId, communityId);
             }
         }
+    }
+
+    /// <summary>Agenda o relato de um fato numa cidade, para a próxima hora: o que acontece fora da passada da hora (o jogador, o passo fino)
+    /// cairia numa hora já despachada e se perderia. Mundo salvo antes da #827 segue agendando para a hora de agora.</summary>
+    internal static void Schedule(WorldState world, TickContext ctx, FactId fact, CityId community) =>
+        ctx.ScheduleEvent(ctx.CurrentTick + (world.HistoryRules.Towns is null ? 0 : 1), SystemName, $"{fact.Value}|{community.Value}");
+
+    private static bool IsTold(WorldState world, CityId community, FactId fact)
+    {
+        if (world.FindCity(community) is not { } city) return false;
+        foreach (var slot in city.CanonSlots)
+            if (slot.OriginFactId == fact) return true;
+        return false;
     }
 
     internal static void Convert(WorldState world, TickContext ctx, FactId factId, CityId communityId)
@@ -55,6 +68,7 @@ public sealed class FactToReportConversionScheduler : ISimulationSystem
         var fact = world.FindFact(factId);
         var city = world.FindCity(communityId);
         if (fact is null || city is null) return;
+        if (world.HistoryRules.Towns is not null && IsTold(world, communityId, factId)) return; // #827: agendado duas vezes na mesma hora, pela cidade e por quem morreu
 
         var report = new ReportState(
             world.NextReportIdAndAdvance(),

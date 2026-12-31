@@ -153,7 +153,8 @@ public class NpcBuysFurniture299Tests
     [Fact]
     public void A_replacement_is_bought_only_if_the_new_piece_fits_where_the_old_one_stands()
     {
-        var run = Couple(body: false, startHour: 3, seed: 2995, edit: Only("better-stove"));
+        // #468: a casa apertada é a da planta antiga (a de hoje, em metros reais, tem lugar para os dois fogões)
+        var run = Couple(body: false, startHour: 3, seed: 2995, edit: r => { SmallMaps.OldNeighborhood(r); Only("better-stove")(r); });
         var world = run.World;
         var catalog = world.ObjectCatalog!;
         bool Fits(Building b)

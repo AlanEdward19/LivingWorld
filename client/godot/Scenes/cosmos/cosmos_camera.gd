@@ -5,9 +5,12 @@ extends RefCounted
 
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
+const ZoomFeel := preload("res://Scenes/zoom_feel.gd")
 
 const REACH := 10.0 ## unidades da cena entre a câmera e o foco, em toda escala
-const WHEEL := 0.075 ## nível por clique da roda
+const HAND_DECADES := 3.0 ## #1376: a altura não muda mais que isto por segundo (log10) com o zoom na mão do jogador
+const HAND_SPEED := 0.6 ## nem o nível: a cena gira devagar enquanto se procura
+const HAND_ACCEL := 3.5 ## como `ACCEL`, mais que EASE × HAND_SPEED
 const EASE := 5.0 ## por segundo
 const AT_SWITCH := 0.0012 ## só troca de foco parado na altura em que a troca não se vê
 const LAST_SPEED := 0.008 ## níveis por segundo no fim: o resto da chegada não se arrasta
@@ -17,6 +20,8 @@ const ACCEL := 5.0 ## níveis por segundo²: a câmera arranca e para, não pula
 const SUN_SIDE := 0.85 ## de lado para o sol (rad): dia, terminador e um fio de noite
 const PAN_S := 1.2 ## o deslize de uma estrela à outra
 const BODY_FLOOR := 0.74 ## até onde se desce num corpo que não tem mapa
+const TIE_S := 1.5 ## o deslize até o que se segue, e de volta
+const AROUND := 1.5 ## quantas vezes a distância entre os dois cabe na altura da vista
 const FOREIGN_FLOOR := 2.86 ## e num universo que o servidor não descreve por dentro
 
 var model
@@ -31,6 +36,8 @@ var map_yaw := PI / 4.0 ## giro e inclinação da câmera do mapa na hora em que
 var map_offset := Vector2.ZERO ## do centro do mapa ao alvo da câmera do mapa (m, leste/sul)
 var hold := -INF ## #1087: a viagem para casa não desce deste nível enquanto a cidade não está montada
 var route := {} ## viagem: {universe, system, body, level}
+var follow: Callable = Callable() ## #1181: segue algo: devolve onde ele está agora (m, como `positions`), ou vazio
+var follow_level := true ## a altura também é dela: enquadra o que se segue e o corpo em foco, até o jogador mexer na roda
 var need_system: Callable = Callable() ## pede ao dado um sistema ainda não lido
 
 # saída do quadro
@@ -48,6 +55,8 @@ var _pan := PackedFloat64Array([0.0, 0.0, 0.0])
 var _pan_t := 1.0
 var _slip := 0.0 ## quanto o planeta girou sob a câmera desde que ela deixou de acompanhar o chão
 var _last_spin := NAN
+var _tie := 0.0 ## 0..1: quanto o foco já é o do que se segue
+var _tied := PackedFloat64Array([0.0, 0.0, 0.0]) ## do corpo em foco a ele
 
 
 func _init(p_model) -> void:
@@ -67,9 +76,62 @@ func floor_level() -> float:
 	return low if model.on_home_body() else BODY_FLOOR
 
 
+## `clicks` de uma vez, sem a aceleração do giro nem as paradas entre escalas (essas são da vista: `cosmos_view.zoom`).
 func zoom(clicks: float) -> void:
+	zoom_to(model.scale.stepped(wanted(), clicks * log(ZoomFeel.STEP) / log(10.0)))
+
+
+## `toward` ({universe, system, body}): para onde se aproxima. O passo é o de sempre; o foco só troca quando a descida passa pelo nível em que a
+## troca não se vê (`switch_level`), sem ir até lá e voltar.
+func zoom_to(to: float, toward := {}) -> void:
+	aim = toward
 	route = {}
-	goal = clampf(goal + clicks * WHEEL, floor_level(), Scale.MULTIVERSE)
+	follow_level = false
+	_hand = true
+	goal = clampf(to, floor_level(), Scale.MULTIVERSE)
+	if (goal - level) * _speed < 0.0: # a inércia de uma viagem não leva para o lado contrário do que a mão pediu
+		_speed = 0.0
+
+
+## Em que nível se troca o foco de agora por `to`, sem que a imagem mude (ADR-0074, 6).
+func switch_level(to: Dictionary) -> float:
+	if to.universe != model.universe_id:
+		return Scale.MULTIVERSE
+	return Scale.STARS if to.system != model.system_id else Scale.SYSTEM
+
+
+## A descida da mão chega a `next`: passando pelo nível da troca, para nele, troca e segue até a mesma altura pedida, agora na escala do alvo.
+func _reach(next: float) -> float:
+	var at := switch_level(aim)
+	if next > at or goal >= at:
+		return next
+	if aim.universe == model.data.universe.id and not model.data.systems.has(aim.system):
+		if model.data.gave_up(aim.system):
+			aim = {}
+			return next
+		if need_system.is_valid():
+			need_system.call(aim.system)
+		_speed = 0.0
+		return at # o sistema ainda vem do servidor
+	var asked: float = model.real_height(model.scale.height(goal), goal)
+	level = at
+	_switch(aim.universe, aim.system, aim.body)
+	aim = {}
+	var low_end := floor_level()
+	var high := at
+	for _i in 30:
+		var mid := (low_end + high) * 0.5
+		if model.real_height(model.scale.height(mid), mid) < asked:
+			low_end = mid
+		else:
+			high = mid
+	goal = high
+	return at
+
+
+## De onde o próximo passo do zoom conta: a altura já pedida ou, quando quem leva a vista é uma viagem ou a nave seguida, a de agora.
+func wanted() -> float:
+	return goal if route.is_empty() and not (follow.is_valid() and follow_level) else level
 
 
 func orbit(delta: Vector2) -> void:
@@ -77,7 +139,18 @@ func orbit(delta: Vector2) -> void:
 	pitch_goal = clampf(pitch_goal - delta.y, -1.5 - Scale.pitch_at(level), 1.3 - Scale.pitch_at(level))
 
 
+## Passa a enquadrar, junto do corpo em foco, o que `where` diz; a vista desce sozinha conforme os dois se aproximam.
+func keep_with(where: Callable) -> void:
+	route = {}
+	aim = {}
+	follow = where
+	follow_level = true
+
+
 func travel(to: Dictionary) -> void:
+	follow = Callable()
+	_hand = false
+	aim = {}
 	route = {"universe": to.get("universe", model.universe_id), "system": to.get("system", model.system_id), "body": to.get("body", ""), "level": float(to.level)}
 
 
@@ -117,6 +190,16 @@ func _step_route() -> void:
 		route = {}
 
 
+func _step_follow(delta: float) -> void:
+	var on := follow.is_valid()
+	_tie = move_toward(_tie, 1.0 if on else 0.0, delta / TIE_S)
+	if not on or not follow_level or not route.is_empty():
+		return
+	var gap := M.length(_tied)
+	if _tie > 0.0 and gap > 0.0:
+		goal = clampf(model.scale.level_of(maxf(gap * AROUND, model.scale.height(Scale.PLANET))), Scale.PLANET, Scale.GALAXY)
+
+
 ## Troca o foco sem mover a imagem: a diferença entre o foco velho e o novo vira um deslize que se desfaz devagar.
 func _switch(universe: String, system: String, body: String) -> void:
 	var before := focus
@@ -133,6 +216,8 @@ func _switch(universe: String, system: String, body: String) -> void:
 		_pan_t = 0.0
 
 
+var aim := {} ## #1376: o que estava sob o ponteiro ao aproximar; vira o foco quando a descida passa pelo nível da troca
+var _hand := false ## a altura pedida veio da mão do jogador, não de uma viagem
 var _speed := 0.0 ## níveis por segundo
 var _t_ms := 0.0
 var _hour := 12.0
@@ -143,10 +228,15 @@ func step(delta: float, t_ms: float, hour: float) -> void:
 	_hour = hour
 	model.settle(delta)
 	_step_route()
-	var top := minf(MAX_SPEED, MAX_DECADES / maxf(model.scale.steepness(level), 0.01))
+	_step_follow(delta)
+	var top := minf(HAND_SPEED if _hand else MAX_SPEED, (HAND_DECADES if _hand else MAX_DECADES) / maxf(model.scale.steepness(level), 0.01))
 	var left := goal - level
-	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), ACCEL * delta)
-	level = clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
+	_speed = move_toward(_speed, clampf(left * EASE + signf(left) * LAST_SPEED, -top, top), (HAND_ACCEL if _hand else ACCEL) * delta)
+	var next := clampf(level + _speed * delta, minf(low, 0.0), Scale.MULTIVERSE)
+	if _hand and left * (goal - next) < 0.0: # e não passa do que ela pediu
+		next = goal
+		_speed = 0.0
+	level = next if aim.is_empty() else _reach(next)
 	if absf(goal - level) < 0.0004:
 		level = goal
 		_speed = 0.0
@@ -181,7 +271,20 @@ func place(t_ms: float, hour: float) -> void:
 	frame = _frame(u)
 	basis = (frame * Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)).orthonormalized()
 	focus = M.add(_focus_at(u), _pan, 1.0 - smoothstep(0.0, 1.0, _pan_t))
+	if _tie > 0.0 or follow.is_valid():
+		_look_between()
 	eye = M.add(focus, M.from3(basis.z, distance))
+
+
+## O meio do caminho entre o corpo em foco e o que se segue; ao soltar, volta sem pulo.
+func _look_between() -> void:
+	var here: PackedFloat64Array = model.positions[model.body_id] if model.at_home() else focus
+	if follow.is_valid():
+		var there: PackedFloat64Array = follow.call()
+		if there.size() == 3:
+			_tied = M.add(there, here, -1.0)
+	var middle := M.add(here, _tied, 0.5)
+	focus = M.add(focus, M.add(middle, focus, -1.0), smoothstep(0.0, 1.0, _tie))
 
 
 ## Os eixos em que a câmera gira: o chão do mapa, a eclíptica, o disco da galáxia.

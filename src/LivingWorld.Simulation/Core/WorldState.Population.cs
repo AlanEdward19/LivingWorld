@@ -30,7 +30,7 @@ public sealed partial class WorldState
     internal int RelationshipOwnerCount => _relationships.OwnerCount;
 
     /// <summary>Alvos das relações já existentes de <paramref name="from"/>, em ordem crescente de Id.</summary>
-    internal IReadOnlyList<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
+    internal List<NpcId> RelationshipTargetsOf(NpcId from) => _relationships.TargetsOf(from);
 
     /// <summary>As relações de <paramref name="from"/> na mesma ordem de <see cref="RelationshipTargetsOf"/>, sem busca por
     /// chave: quem só precisa varrer os eixos do dono (<c>"tem vínculo forte?"</c>) não paga uma busca por relação.</summary>
@@ -39,6 +39,12 @@ public sealed partial class WorldState
     /// <summary>Versão das relações de <paramref name="from"/>: igual à da última consulta = nenhuma relação dele foi
     /// criada, removida nem teve eixo alterado.</summary>
     internal long RelationshipAxesVersionOf(NpcId from) => _relationships.VersionOf(from);
+
+    /// <summary>#147 (custo): a pessoa do outro lado desta relação, sem buscar pelo id a cada volta pelos conhecidos.</summary>
+    internal Npc? OtherOf(Relationship relationship) => relationship.Other ??= FindNpc(relationship.To);
+
+    /// <summary>#147: a relação com quem <paramref name="from"/> mais gosta, afeto acima de zero, empate pelo menor id; nula sem ninguém.</summary>
+    internal Relationship? DearestOf(NpcId from) => _relationships.DearestOf(from);
 
     internal void AddNpcWake(Npc npc) => _npcWakeBatch.Add(npc);
 
@@ -107,7 +113,7 @@ public sealed partial class WorldState
 
     internal void AddNpc(Npc npc)
     {
-        npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
         _npcs.Add(npc);
         _npcById[npc.Id] = npc;
         Household.TouchResidents();
@@ -120,9 +126,10 @@ public sealed partial class WorldState
     {
         int at = _npcs.FindIndex(n => n.Id == returned.Id);
         if (at < 0 || !_npcs[at].IsAway) throw new InvalidOperationException($"NPC {returned.Id.Value} não está fora do mundo");
-        returned.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+        returned.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
         _npcs[at] = returned;
         _npcById[returned.Id] = returned;
+        _relationships.ForgetPerson(returned.Id); // quem o conhece aponta para o corpo que ficou para trás
         Household.TouchResidents(); // #182: o corpo que voltou pode não ter leito
         AliveNpcIndex.OnBorn(returned);
         CanonicalHashCache.MarkNpcsStructureDirty();
@@ -221,8 +228,9 @@ public sealed partial class WorldState
     /// <summary>#894: a família vai morar em <paramref name="building"/>. Se já mora outra lá e o dado dá a cada um a sua cama, fica gravado desde quando: quem chegou depois fica com o que sobra.</summary>
     internal void MoveHousehold(Household household, BuildingId building, LivingWorld.Domain.Geography.CellCoord interior)
     {
-        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home.BuildingTypeId) is not null
+        bool joins = FindBuilding(building) is { } home && ObjectCatalog?.FamilyBedsFor(home) is not null
             && _households.Any(h => h.Dwelling == building && h.Id != household.Id && !h.IsEmpty);
+        LivingWorld.Simulation.Invention.Hands.HouseMoves(this, household, interior); // #1228
         household.MoveIn(building, interior);
         if (!joins) return;
         household.JoinedHomeAtTick = CurrentDate.TotalHours;
@@ -247,6 +255,8 @@ public sealed partial class WorldState
             AliveNpcIndex.OnDied(npc);
         _npcs.RemoveAll(n => n.Id == id);
         _npcById.Remove(id);
+        // quem o conhece não segue apontando para a linha que saiu (a relação pode ficar: a pessoa desmaterializada volta com o mesmo id)
+        _relationships.ForgetPerson(id);
         Household.TouchResidents();
         LivingWorld.Simulation.Extraordinary.Realtime.PowerPractices.Forget(this, id); // #825
         CanonicalHashCache.MarkNpcsStructureDirty();
@@ -255,8 +265,10 @@ public sealed partial class WorldState
     private void BindNpcCanonicalNotifiers()
     {
         foreach (var npc in _npcs)
-            npc.CanonicalMutationNotifier = MarkNpcCanonicalDirty;
+            npc.CanonicalMutationNotifier = _onNpcMutated ??= MarkNpcCanonicalDirty;
     }
+
+    private Action<NpcId>? _onNpcMutated; // #147 (custo): um aviso só para todas as pessoas do mundo
 
     private void MarkNpcCanonicalDirty(NpcId id) => CanonicalHashCache.MarkNpcDirty(id.Value);
 
@@ -278,6 +290,7 @@ public sealed partial class WorldState
     {
         Invention?.ForgetArchived(id.Value);
         if (Invention is not null) LivingWorld.Simulation.Invention.ChemistryInvention.Forget(this, id.Value, CurrentDate.TotalHours); // #177: o que o emigrado sabia preparar e tomava
+        LivingWorld.Simulation.Invention.Messages.Forget(this, id.Value); // #187: quem foi embora não espera mais resposta
         if (Crime?.RecordOf(id.Value) is { } record)
         {
             Crime.Records.Remove(record);

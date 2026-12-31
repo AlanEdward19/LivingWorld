@@ -73,7 +73,7 @@ public sealed partial class WorldState
 
     /// <summary>Ids de cultura/profissão/tipo-de-local válidos para este cenário
     /// — decide quem pode nascer com qual cultura e barra literal de conteúdo em C#.</summary>
-    [Canonical] public PopulationCatalog PopulationCatalog { get; }
+    [Canonical] public PopulationCatalog PopulationCatalog { get; private set; }
 
     /// <summary>Tabela de vida e janela de fertilidade do cenário — alimenta
     /// toda decisão de nascimento e morte.</summary>
@@ -103,7 +103,7 @@ public sealed partial class WorldState
     [Canonical] public EconomyRules EconomyRules { get; private set; }
 
     /// <summary>Recipe de produção por local e vínculo profissão→local do cenário.</summary>
-    [Canonical] public EconomyCatalog EconomyCatalog { get; }
+    [Canonical] public EconomyCatalog EconomyCatalog { get; private set; }
 
     /// <summary>Todo peso/limiar/duração/flag de relações e famílias — mesmo grupo de
     /// <see cref="NeedsRules"/>/<see cref="EconomyRules"/>: cenário-driven, entra no hash canônico
@@ -137,7 +137,7 @@ public sealed partial class WorldState
     [Canonical] public HistoryRules HistoryRules { get; }
 
     /// <summary>Descritores extraordinários do cenário; desligado continua estado explícito vazio.</summary>
-    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; }
+    [Canonical] public ExtraordinaryScenarioData Extraordinary { get; private set; }
 
     private readonly List<ExtraordinaryCarrierState> _extraordinaryCarriers;
 
@@ -216,7 +216,7 @@ public sealed partial class WorldState
     [Canonical] public TheftRules TheftRules { get; }
 
     /// <summary>Regras da emergência aberta (emergence-first-slice); desligadas por padrão: nenhuma tecnologia emerge.</summary>
-    [Canonical] public EmergenceRules EmergenceRules { get; }
+    [Canonical] public PavingRules PavingRules { get; }
 
     /// <summary>Marcos de desenvolvimento do cenário (ontogeny-model, Fase 21); desligadas por padrão no construtor, ligadas pelo cenário.</summary>
     [Canonical] public LivingWorld.Domain.Ontogeny.OntogenyRules OntogenyRules { get; }
@@ -504,7 +504,7 @@ public sealed partial class WorldState
         ClimateRules? climateRules = null,
         IReadOnlyList<ClimateYear>? climateYears = null,
         TheftRules? theftRules = null,
-        EmergenceRules? emergenceRules = null,
+        PavingRules? pavingRules = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null,
         IReadOnlyList<Technology>? technologies = null,
         LivingWorld.Domain.Population.AppearanceRules? appearanceRules = null,
@@ -565,7 +565,7 @@ public sealed partial class WorldState
         AgricultureRules = agricultureRules ?? LivingWorld.Domain.Economy.AgricultureRules.Disabled;
         NaturalWaterRules = naturalWaterRules ?? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled;
         TheftRules = theftRules ?? TheftRules.Disabled;
-        EmergenceRules = emergenceRules ?? EmergenceRules.Disabled;
+        PavingRules = pavingRules ?? PavingRules.Disabled;
         OntogenyRules = ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyRules.Disabled;
         AppearanceRules = appearanceRules;
         ObjectCatalog = objectCatalog;
@@ -686,7 +686,7 @@ public sealed partial class WorldState
         ClimateRules? climateRules = null,
         IReadOnlyList<ClimateYear>? climateYears = null,
         TheftRules? theftRules = null,
-        EmergenceRules? emergenceRules = null,
+        PavingRules? pavingRules = null,
         LivingWorld.Domain.Ontogeny.OntogenyRules? ontogenyRules = null,
         IReadOnlyList<Technology>? technologies = null,
         LivingWorld.Domain.Population.AppearanceRules? appearanceRules = null,
@@ -778,7 +778,7 @@ public sealed partial class WorldState
         AgricultureRules = agricultureRules ?? LivingWorld.Domain.Economy.AgricultureRules.Disabled;
         NaturalWaterRules = naturalWaterRules ?? LivingWorld.Domain.Economy.NaturalWaterRules.Disabled;
         TheftRules = theftRules ?? TheftRules.Disabled;
-        EmergenceRules = emergenceRules ?? EmergenceRules.Disabled;
+        PavingRules = pavingRules ?? PavingRules.Disabled;
         OntogenyRules = ontogenyRules ?? LivingWorld.Domain.Ontogeny.OntogenyRules.Disabled;
         AppearanceRules = appearanceRules;
         ObjectCatalog = objectCatalog;

@@ -69,6 +69,13 @@ internal static class Noise
         Core(world, ctx, home, [(0, worldCell.X - origin.X, worldCell.Y - origin.Y)], e.Db, sourceId, nowMs, nz, e.Name, -1, Doors.Outer(world, home), "-" + ev);
     }
 
+    /// <summary>#1361: um estrondo que chega ao prédio com <paramref name="loud"/> dB na parede de fora: quem dorme ali acorda ou não, pela regra de sempre.</summary>
+    public static void Blast(WorldState world, TickContext ctx, Building home, double loud, long sourceId, long nowMs)
+    {
+        if (Rhythm.Rules(world)?.Noise is not { } nz) return;
+        Core(world, ctx, home, [(0, 0, 0)], loud, sourceId, nowMs, nz, "um estrondo", -1, Doors.Outer(world, home), "-boom");
+    }
+
     /// <summary>#325: os passos de quem anda pela casa, um sorteio por trajeto (não por passo): o som sai do ponto do trajeto mais perto de cada um que dorme (o começo, as portas do caminho, o fim). O volume vem do dado
     /// (<see cref="PlanFootsteps"/>): no escuro, ou entrando no cômodo onde alguém dorme, quem anda pisa leve (<c>nightDb</c>), com pressa pisa mais forte (uma necessidade crítica: <c>hurryDb</c>, que soma); a compleição (<c>weightDb</c>), a escada e o piso da casa (a madeira range).
     /// A mesma regra para o NPC e o corpo do jogador.</summary>
