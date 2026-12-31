@@ -915,10 +915,16 @@ static func run(app: Node, steps: Array) -> void:
 				var quiet = preload("res://Scenes/menu/game_settings.gd").new()
 				quiet.path = "user://quietui.cfg"
 				if arg == "known":
-					for lesson in app.AppUi.KeyLessons.TAUGHT.values() + ["show_all"]:
+					for lesson in app.AppUi.KeyLessons.TAUGHT:
 						quiet.lessons[lesson] = 9
 				app.AppUi.quiet_player(app, quiet)
 				app.player_frame.focus.refresh()
+				if arg == "keys": # #1308: `quietui:keys` o aviso das teclas novas, como o vê quem já tinha trocado algumas
+					quiet.bindings_before = {"goals": KEY_K, "strike": KEY_F}
+					quiet.bindings = quiet.bindings_before.duplicate()
+					quiet.keys_changed = true
+					app.settings = quiet
+					app.keys_notice.offer()
 			"playermenu": # #1189: abre o menu da pessoa (`playermenu:time` o do relógio)
 				if arg == "time":
 					app.player_menu.open_time()
@@ -1959,6 +1965,16 @@ static func run(app: Node, steps: Array) -> void:
 				var kup: InputEventKey = kdown.duplicate()
 				kup.pressed = false
 				Input.parse_input_event(kup)
+			"pad": # #1308: `pad:2` ou `pad:0=1.5` aperta o botão do controle (número do Godot), como o jogador
+				var button := InputEventJoypadButton.new()
+				button.button_index = int(arg.get_slice("=", 0))
+				button.pressed = true
+				button.pressure = 1.0
+				Input.parse_input_event(button)
+				await app.get_tree().create_timer(float(arg.get_slice("=", 1)) if "=" in arg else 0.1).timeout
+				var let_go: InputEventJoypadButton = button.duplicate()
+				let_go.pressed = false
+				Input.parse_input_event(let_go)
 			"walkstats": # #248: imprime a medida do passo (puxões > 0,3 m, saltos, pior deslocamento extra); `walkstats:reset` zera
 				if arg == "reset":
 					app.player_hud.walk_stats = {"frames": 0, "pulls": 0, "pull_m": 0.0, "replies": 0, "snaps": 0, "worst_m": 0.0, "back_m": 0.0, "back_events": 0, "gap_mean_m": 0.0, "gap_worst_m": 0.0}

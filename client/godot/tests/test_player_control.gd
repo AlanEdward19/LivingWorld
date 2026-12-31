@@ -38,6 +38,13 @@ func _hud_with_channel() -> Array:
 	return [hud, transport]
 
 
+## #1308: o toque vale ao soltar (segurar é outra ação).
+func _tap(rig, event: InputEvent) -> void:
+	for down in [true, false]:
+		event.pressed = down
+		rig._unhandled_input(event)
+
+
 func test_the_player_camera_is_third_person_by_default_c_switches_to_first_and_leaving_goes_back_to_iso() -> void:
 	var rig := CameraRig.new()
 	eq(rig.camera.projection, Camera3D.PROJECTION_ORTHOGONAL, "espectador: isométrica")
@@ -47,12 +54,12 @@ func test_the_player_camera_is_third_person_by_default_c_switches_to_first_and_l
 	var key := InputEventKey.new()
 	key.keycode = KEY_C
 	key.pressed = true
-	rig._unhandled_input(key)
+	_tap(rig, key)
 	eq(rig.mode, rig.FIRST, "C troca para a 1ª pessoa")
 	for i in 8: # #231: a troca é animada; terminada, a câmera está nos olhos
 		rig._process(0.05)
 	eq(rig.camera.position.z, 0.0, "1ª pessoa: nos olhos")
-	rig._unhandled_input(key)
+	_tap(rig, key)
 	eq(rig.mode, rig.THIRD, "C volta para a 3ª")
 	rig.set_mode(rig.ISO)
 	eq(rig.camera.projection, Camera3D.PROJECTION_ORTHOGONAL, "sair do personagem volta à isométrica")
@@ -233,13 +240,13 @@ func test_in_the_app_the_crosshair_strike_pace_and_resource_names_follow_the_eng
 	eq(app.rig.cursor_captured, false, "o menu de interações solta o cursor")
 	app.player_hud.close_menu()
 	eq(app.rig.cursor_captured, true, "fechado, prende de novo")
-	var z := InputEventKey.new()
-	z.keycode = KEY_Z
+	var z := InputEventMouseButton.new()
+	z.button_index = MOUSE_BUTTON_MIDDLE
 	z.pressed = true
 	app.rig._unhandled_input(z)
-	eq(app.rig.cursor_captured, false, "Z solta para os menus")
+	eq(app.rig.cursor_captured, false, "apertar a roda solta para os menus")
 	app.rig._unhandled_input(z)
-	eq(app.rig.cursor_captured, true, "e Z prende de novo")
+	eq(app.rig.cursor_captured, true, "e prende de novo")
 	app.player_hud.settled.emit(Vector2(3.25, 1.5))
 	check(node.position.distance_to(Vector3(3.25, node.position.y, 1.5)) < 0.001 and node.driven, "o boneco anda pela posição fina")
 	await app.player_hud.logout()

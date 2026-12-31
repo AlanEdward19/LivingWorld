@@ -50,7 +50,7 @@ Para experimentar, entre no Elias, na Campina do Poente, toque duas vezes em Shi
 
 ## Como usar
 
-Aperte **R** para usar o poder escolhido e segure **R** para abrir a roda de poderes e formas. Segure **F** para concentrar energia, nos poderes que têm isso. O resto está na [página de controles](page:controls#poderes).
+Aperte **R** para usar o poder escolhido e segure **R** para abrir a roda de poderes e formas. Segure **F** para concentrar energia, nos poderes que têm isso. Quem sabe voar levanta voo com dois toques em **Espaço**. O resto está na [página de controles](page:controls#poderes).
 
 ## Mais
 

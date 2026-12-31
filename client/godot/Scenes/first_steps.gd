@@ -9,42 +9,49 @@ const Kit := preload("res://Scenes/menu/menu_kit.gd")
 
 ## Cada dica: texto e de qual controle do App ela fala ("" = meio da tela).
 const TIPS: Array[Dictionary] = [
-	{"text": "Arraste com o botão direito do mouse para andar pelo mundo. A rodinha aproxima e afasta (ou use W A S D e Q/E).", "anchor": ""},
+	{"text": "Arraste com o botão direito do mouse para andar pelo mundo ({move} também). A rodinha aproxima e afasta, e {watch_rotate} gira.", "anchor": ""},
 	{"text": "Clique numa pessoa para saber quem ela é: nome, família e o que está fazendo agora.", "anchor": "inspector"},
-	{"text": "Na ficha, o botão grande é a ação principal e o resto fica em Mais. A tecla F segue a pessoa com a câmera.", "anchor": "inspector"},
+	{"text": "{watch_act} faz a ação principal da ficha; segurando, mostra todas. {watch_follow} segue a pessoa com a câmera.", "anchor": "inspector"},
 	{"text": "Aqui fica o tempo: pausar e acelerar.", "anchor": "clock_panel"},
-	{"text": "Aperte N para ir ao próximo acontecimento, ou V para só assistir o mundo acontecer.", "anchor": "minimap"},
-	{"text": "Tudo o mais está neste menu: camadas do mapa, lista de pessoas, ajuda e opções (tecla C).", "anchor": "menu_button"},
+	{"text": "{watch_next} leva ao próximo acontecimento. Segure para só assistir o mundo acontecer.", "anchor": "minimap"},
+	{"text": "{watch_window} abre o mundo (pessoas, histórias, cidade e tempo) e {watch_layers}, as camadas do mapa. Tudo está também neste botão.", "anchor": "menu_button"},
 ]
 ## #222: com um personagem, a ajuda mostra os comandos do jogo (o resto é do observador).
 const PLAYER_SHORTCUTS: Array[Array] = [
-	["Andar e olhar", "W A S D · mexer o mouse (Shift corre, Espaço pula)"],
-	["Interagir com o que está na mira", "E (segure E para a roda de ações)"],
+	["Andar e olhar", "{move} · {look}"],
+	["Correr · pular ou parar a ação", "{run} · {jump}"],
 	["Velocidade do tempo (só com um jogador no mundo)", ""], # #436: montada das velocidades que o motor declara (speed_cell)
-	["Paredes: cortadas, inteiras ou baixas", "V"],
-	["Câmera: 1ª ou 3ª pessoa, zoom", "C · + e −"],
-	["Menu do personagem (mochila, metas, carreira, opções, sair)", "P"], # #1189
-	["Pausa", "Esc"],
+	["O que está na sua frente · tudo o que dá para fazer", "{interact} · segure {interact}"],
+	["Ir até, ou interagir de longe", "{click}"],
+	["Você: mochila, metas, carreira, vida e ficha", "{person_menu}"], # #1189
+	["Câmera de perto ou de longe · outro ombro", "{camera} · segure {camera}"],
+	["Aproximar e afastar · soltar o cursor", "roda do mouse · {cursor}"],
+	["Guarda · golpe · esquiva", "{block} · {strike} · {dodge}"],
+	["Usar o poder · escolher outro", "{power} · segure {power}", "powers"], # só quem tem
+	["Concentrar", "segure {charge}", "charge"],
+	["Voar: decolar · subir · descer até pousar", "dois toques em {jump} · segure {jump} · segure {descend}", "fly"],
+	["Pausa e opções · esta ajuda", "Esc · {help}"],
 ]
 ## #238: "O que dá para fazer": os tipos de oferta que o motor tem (`/reach`), onde cada um acontece e a tecla. A oferta só aparece
 ## com o corpo ao lado do alvo; esta lista diz o que procurar e onde.
 const PLAYER_ACTIONS: Array[Array] = [
-	["Conversar", "perto de alguém: E, ou segure E e escolha Conversar"],
-	["Comer e guardar", "na despensa de casa: E (pegar), E de novo com a carga (guardar)"],
-	["Dormir", "na cama de casa: E e escolha Dormir"],
-	["Comprar e vender", "junto à banca de uma oficina: E e o número da opção"],
-	["Trabalhar", "no posto do seu emprego (oficina ou lavoura): segure E e escolha Trabalhar"],
-	["Beber e encher o cântaro", "colado na água (rio, lago, fonte): E"],
-	["Cortar madeira", "junto de uma árvore, fora da cidade: segure E e escolha Cortar madeira"],
+	["Conversar", "perto de alguém: {interact}, ou segure {interact} e escolha Conversar"],
+	["Comer e guardar", "na despensa de casa: {interact} (pegar), {interact} de novo com a carga (guardar)"],
+	["Dormir", "na cama de casa: {interact} e escolha Dormir"],
+	["Comprar e vender", "junto à banca de uma oficina: {interact} e o número da opção"],
+	["Trabalhar", "no posto do seu emprego (oficina ou lavoura): segure {interact} e escolha Trabalhar"],
+	["Beber e encher o cântaro", "colado na água (rio, lago, fonte): {interact}"],
+	["Cortar madeira", "junto de uma árvore, fora da cidade: segure {interact} e escolha Cortar madeira"],
 	["Catar lenha", "no mesmo lugar: a lenha guardada na despensa mantém o fogo de casa aceso no frio"],
-	["Usar a mobília", "dentro da sua casa ou do seu posto, junto ao objeto: E"],
-	["Entrar, sair e subir", "na porta ou na escada do prédio: E"],
-	["Recolher espólio", "onde alguém deixou coisas no chão: E"],
-	["Furtar", "banca ou casa alheia: segure E e escolha Furtar (tem consequência)"],
-	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele (WASD ou Espaço param)"],
-	["Entrar na mente", "M (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
-	["Bater e se defender", "segure o botão direito (guarda) e clique na pessoa; na briga, só o clique; Ctrl ou Alt esquiva"],
-	["Tela na luta", "a interface se recolhe sozinha e volta depois; F2 mostra tudo (Opções > Geral desliga)"], # #929
+	["Comprar móveis e mudar as paredes", "dentro de casa: segure {interact} e escolha"],
+	["Usar a mobília", "dentro da sua casa ou do seu posto, junto ao objeto: {interact}"],
+	["Entrar, sair e subir", "na porta ou na escada do prédio: {interact}"],
+	["Recolher espólio", "onde alguém deixou coisas no chão: {interact}"],
+	["Furtar", "banca ou casa alheia: segure {interact} e escolha Furtar (tem consequência)"],
+	["Ir até", "clique numa pessoa, móvel ou prédio vai até lá e abre a roda dele ({move} ou {jump} param)"],
+	["Entrar na mente", "{person_menu}, no alto da janela (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
+	["Bater e se defender", "{block} é a guarda; com ela, clique na pessoa; na briga, só o clique; {dodge} esquiva"],
+	["Tela na luta", "a interface se recolhe sozinha e volta depois; {person_menu} mostra tudo (Opções > Geral desliga)"], # #929
 ]
 var spectator_grid: GridContainer
 var player_grid: GridContainer
@@ -58,35 +65,18 @@ const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: a ajuda diz as teclas trocadas nas Opções
 const SPEED_ROW := 2 ## a linha "Velocidade do tempo" em PLAYER_SHORTCUTS
 const SHORTCUTS: Array[Array] = [
-	["Andar pelo mundo", "botão direito e arrastar · W A S D ou setas"],
-	["Aproximar e afastar", "rodinha do mouse · + e −"],
-	["Girar a câmera", "Shift + botão direito · Q e E"],
-	["Ver quem é", "clique numa pessoa, casa ou cidade"],
-	["Voltar na ficha", "Backspace"],
-	["Entrar numa casa", "duplo clique · PgUp/PgDn troca o andar"],
-	["Menu", "C (no controle, Select)"],
-	["Mais opções da ficha · ação principal", "O · Enter (no controle, Y · A)"],
-	["Seguir", "F"],
-	["Próximo acontecimento", "N"],
-	["Só assistir", "V"],
-	["Lista de pessoas", "L"],
-	["Conversar", "T"],
-	["Pensamentos da pessoa", "B"],
-	["Jogar com a pessoa", "I"],
-	["Histórias que circulam", "R"],
-	["Ver por dentro (raio-x)", "X"],
-	["Planta da cidade (ruas, obras, acessos, pessoas)", "P"],
-	["Mapa de calor do pisoteio das ruas", "H"],
-	["Corte do chão: solo, rocha, minério e minas (mundo com relevo)", "U"],
-	["Andar por dentro da gruta mais perto (mundo com relevo)", "G · clique na boca"],
-	["Prédio de trás sob o cursor", "Tab · Alt + rodinha"],
-	["Som liga/desliga", "M"],
-	["Minimapa", "K"],
-	["Fechar janela ou ficha · menu de pausa", "Esc"],
-	["Diário das linhas do tempo (mundo que as tem)", "F6"], # #1167
-	["Console do mundo", "F8"],
-	["Esta ajuda", "F1"],
-	["Voltar ao menu principal", "F10"],
+	["Andar pelo mundo", "arraste com o botão direito · {move} ou setas"],
+	["Aproximar e afastar", "roda do mouse"],
+	["Girar a vista", "{watch_rotate} · arraste com a roda apertada"],
+	["Ver quem é, ou o que é", "clique (de novo no mesmo ponto: o que está atrás)"],
+	["Entrar num prédio · trocar o andar", "duplo clique · {watch_floor} + roda do mouse"],
+	["Ação principal da ficha · todas", "{watch_act} · segure {watch_act}"],
+	["Seguir quem está na ficha (no espaço: voltar)", "{watch_follow}"],
+	["Próximo acontecimento · só assistir", "{watch_next} · segure {watch_next}"],
+	["Camadas: por dentro, planta, passos, minimapa, chão", "{watch_layers}"],
+	["Mundo: pessoas, histórias, cidade e tempo", "{watch_window}"],
+	["Tempo", "0 a 9"],
+	["Fechar, e o menu · esta ajuda", "Esc · {help}"],
 ]
 
 var app
@@ -139,7 +129,7 @@ func next_tip() -> void:
 		return
 	var tip: Dictionary = TIPS[index]
 	counter.text = "Dica %d de %d" % [index + 1, TIPS.size()]
-	bubble_text.text = tip.text
+	bubble_text.text = PlayPrefs.fill(tip.text)
 	next_button.text = "Entendi ✔" if index == TIPS.size() - 1 else "Próxima ▶"
 	bubble.visible = true
 	bubble_text.size = Vector2(360, 0) # texto quebrado: a altura mínima depende da largura já valer
@@ -206,7 +196,7 @@ func _build_help() -> Control:
 	Kit.button("Rever o guia", row, review_guide).visible = false
 	_guide_button = row.get_child(row.get_child_count() - 1)
 	Kit.button("Ver as dicas de novo", row, func(): start(true))
-	Kit.button("Fechar (Esc)", row, close_help)
+	Kit.button("Fechar", row, close_help)
 	return layer
 
 
@@ -256,19 +246,19 @@ func refresh_speeds() -> void:
 	speed_cell.text = PlayerFrame.speed_keys_text(view)
 
 
-## #574: as teclas do jogador como estão nas Opções (as linhas fixas trazem as padrão: sem troca, o texto é o mesmo).
+## #574, #1308: cada linha com as teclas de agora, do teclado ou do controle; a de poder, só para o corpo que o tem.
 func refresh_keys() -> void:
-	var spaced := " ".join(PackedStringArray([PlayPrefs.label("forward"), PlayPrefs.label("left"), PlayPrefs.label("back"), PlayPrefs.label("right")]))
-	var cells := {0: "%s · mexer o mouse (%s corre, duas vezes: supervelocidade; %s pula)" % [spaced, PlayPrefs.label("run"), PlayPrefs.label("jump")],
-		1: "%s (segure %s para a roda de ações)" % [PlayPrefs.label("interact"), PlayPrefs.label("interact")],
-		3: PlayPrefs.label("walls"), 4: "%s · + e −" % PlayPrefs.label("camera")}
-	for row in cells:
-		(player_grid.get_child(row * 2 + 1) as Label).text = cells[row]
-	var key := RegEx.create_from_string("\\bE\\b")
-	for row in PLAYER_ACTIONS.size():
-		var text: String = key.sub(String(PLAYER_ACTIONS[row][1]), PlayPrefs.label("interact"), true)
-		text = text.replace("WASD ou Espaço", "%s ou %s" % [PlayPrefs.move_label(), PlayPrefs.label("jump")])
-		(actions_grid.get_child(row * 2 + 1) as Label).text = text
+	var hud = app.get("player_hud") if app != null else null
+	var play = hud.get("power_play") if hud != null else null
+	var has := {"powers": play != null and not play.view.entries.is_empty(), "charge": play != null and play.view.charges,
+		"fly": play != null and play.can_fly()}
+	for pair in [[spectator_grid, SHORTCUTS], [player_grid, PLAYER_SHORTCUTS], [actions_grid, PLAYER_ACTIONS]]:
+		for row in pair[1].size():
+			var line: Array = pair[1][row]
+			if line[1] != "":
+				(pair[0].get_child(row * 2 + 1) as Label).text = PlayPrefs.fill(line[1])
+			for side in 2:
+				pair[0].get_child(row * 2 + side).visible = line.size() < 3 or has[line[2]]
 
 
 ## #238: alterna entre os atalhos e a lista "O que dá para fazer" (só no modo jogador).

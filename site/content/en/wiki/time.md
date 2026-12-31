@@ -8,7 +8,7 @@ Timelines are optional. In the last step of **Novo mundo** (new world), mark **L
 
 ## Going back
 
-1. Press **F6** to open the ruler of recorded days. Notable events are marked on it.
+1. Press **Tab**, then **Tempo** (time) and **Linhas do tempo**, to open the ruler of recorded days. Notable events are marked on it.
 2. Choose a day. The screen tells you who was alive then, what the trip costs and the risk.
 3. Confirm, and a new line begins on that day.
 
