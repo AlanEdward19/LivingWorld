@@ -37,6 +37,8 @@ func _process(delta: float) -> void:
 	var some: bool = app.player_hud.is_active and app.store.emergencies.values().any(func(one: Dictionary) -> bool: return one.kind != "flight")
 	if not some and alerts.is_empty() and _left <= -30.0:
 		return
+	var above: Node = get_parent().get_node_or_null("SecretView")
+	offset_top = maxf(102.0, maxf(app.toasts.bottom() + 6.0, above.get_rect().end.y + 6.0 if above != null and above.visible else 0.0))
 	_left -= delta
 	if not alerts.is_empty():
 		_turn()

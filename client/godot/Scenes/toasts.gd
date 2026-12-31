@@ -21,6 +21,15 @@ func _init() -> void:
 	alignment = BoxContainer.ALIGNMENT_END
 
 
+## #1369: até onde (px) a pilha de avisos do alto da tela desce agora; 0 sem aviso ou com a pilha no rodapé.
+func bottom() -> float:
+	var last := 0.0
+	for item in _items:
+		if is_instance_valid(item.label) and item.label.is_visible_in_tree():
+			last = maxf(last, item.label.get_global_rect().end.y)
+	return last if is_inside_tree() and last < get_viewport_rect().size.y * 0.4 else 0.0
+
+
 ## #222: acontecimento do mundo só entra no histórico (a lista "Acontecimentos" mostra e avisa quantos chegaram); a tela fica livre.
 func record(text: String) -> void:
 	history.append(text)

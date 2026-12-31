@@ -55,7 +55,7 @@ static var gap: Node ## #598: entre as cenas (entrar, sair, carregar) o jogo seg
 
 
 ## Os nomes dos passos daqui (o test-gameplay-reel.sh confere o roteiro contra eles e os do dev_steps/menu_steps).
-const GAME_STEPS := ["rec", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin", "fx", "fxstress", "power", "form", "film"]
+const GAME_STEPS := ["rec", "gocell", "cut", "snap", "orbit", "dolly", "tilt", "walk", "pace", "creatorlook", "audit", "workfollow", "economy", "tohour", "closeall", "inside", "skin", "fx", "fxstress", "power", "form", "film"]
 const MENU_STEPS := ["rec", "cut", "snap", "worldseed", "createplay"]
 
 
@@ -109,8 +109,7 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 						for down in [false, true]:
 							var again: InputEventKey = old.duplicate()
 							again.pressed = down
-							Input.parse_input_event(again)
-							await app.get_tree().process_frame
+							Input.parse_input_event(again) # #1369: no mesmo quadro: com poucos quadros por segundo o segundo toque chegaria tarde
 						one = ""
 						break
 				if one == "":
@@ -129,6 +128,18 @@ static func run_step(app: Node, name: String, arg: String) -> bool:
 				var release: InputEventKey = key.duplicate()
 				release.pressed = false
 				Input.parse_input_event(release)
+		"gocell": # #1369: `gocell:X,Y[,s]`: a ordem "ir até ali" do jogo, pelas portas, e espera chegar (até s segundos de relógio, padrão 90)
+			var end := Time.get_ticks_msec() + int(float(arg.get_slice(",", 2)) * 1000.0 if arg.get_slice_count(",") > 2 else 90000.0)
+			var goal := Vector2i(int(arg.get_slice(",", 0)), int(arg.get_slice(",", 1)))
+			while Time.get_ticks_msec() < end and Vector2i(app.player_hud.fine.floor()) != goal: # o que ele fazia por conta própria para, e a ordem se repete se outra a tomou
+				await app.player_hud.interrupt()
+				var sent: Dictionary = await app.player_hud.api.player_go(app.player_hud.player_id, {"x": goal.x, "y": goal.y}, "")
+				if not sent.ok:
+					print("gocell: ", sent.get("status"), " ", str(sent.get("body")).left(160))
+				var again := Time.get_ticks_msec() + 25000
+				while Time.get_ticks_msec() < mini(end, again) and Vector2i(app.player_hud.fine.floor()) != goal:
+					await app.get_tree().process_frame
+			print("gocell: ", goal, " parou em ", app.player_hud.fine)
 		"pace":
 			await _pace(app, arg)
 		"observerspeed": # #615: `observerspeed:<n>`: o degrau da régua de quem observa, sem o ritmo da gravação (`pace`)

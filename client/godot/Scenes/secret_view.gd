@@ -14,6 +14,10 @@ var known := {} ## id -> porcentagem já avisada
 var _left := 1.0
 var _asking := false
 var _whose := -1
+var _sky := ""
+
+
+const TOP := 64.0
 
 
 static func attach(owner, layer: Node) -> PanelContainer:
@@ -29,7 +33,7 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	offset_top = 64
+	offset_top = TOP
 	var back := StyleBoxFlat.new()
 	back.bg_color = Color(0.05, 0.06, 0.09, 0.62)
 	back.set_corner_radius_all(12)
@@ -43,6 +47,8 @@ func _init() -> void:
 
 
 func _process(delta: float) -> void:
+	if visible:
+		offset_top = maxf(TOP, app.toasts.bottom() + 6.0) # abaixo dos avisos, nunca por cima
 	_left -= delta
 	if _left > 0.0 or _asking or app.player_hud == null:
 		return
@@ -60,6 +66,11 @@ func _ask() -> void:
 	if not is_inside_tree():
 		return
 	_asking = false
+	if response.ok and response.body is Dictionary: # o sol do painel de poderes muda ao entrar e sair de casa, e ele só relê depois de um uso
+		var sky := str(response.body.get("sun", {}).get("why", "")) if response.body.get("sun") is Dictionary else ""
+		if sky != _sky and app.player_hud.power_play != null:
+			app.player_hud.power_play.refresh()
+		_sky = sky
 	var secret: Variant = response.body.get("secret") if response.ok and response.body is Dictionary else null
 	_left = ASK_S if secret is Dictionary else RARE_S
 	tell(id, secret if secret is Dictionary else {})

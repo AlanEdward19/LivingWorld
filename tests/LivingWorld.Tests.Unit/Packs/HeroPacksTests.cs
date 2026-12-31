@@ -57,6 +57,10 @@ public class HeroPacksTests
 
         Assert.True(PowerMobility.SprintOf(world, first) is { Mps: >= 20 }, first.Name);
         Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
+
+        // e já tem braço para o avião da ponte aérea daquele mundo
+        var plane = world.EmergencyRules!.Flights!.Single();
+        Assert.True(CarLift.MostKg(world, first) >= plane.MassKg * 0.15, $"ergue {CarLift.MostKg(world, first):0} kg, o avião pesa {plane.MassKg}");
     }
 
     private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();

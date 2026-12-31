@@ -46,6 +46,17 @@ public class PowerPlaceTests
     }
 
     [Fact]
+    public void An_address_this_map_does_not_have_falls_near_the_town()
+    {
+        var a = Of(3, Frail, "p", block: Emitter("place:9000:9000"));
+        var stone = Assert.Single(PowerEmissions.StonesOf(a.World, "poeira"));
+        var at = new CellCoord((int)stone[0], (int)stone[1]);
+        Assert.InRange(FromTown(a.World, at), 7.5, 8.5);
+        Place(a.World, a.Hero, at);
+        Assert.Equal("poeira", PowerEmissions.WeaknessOf(a.World, a.Hero, a.State, "p"));
+    }
+
+    [Fact]
     public void An_object_near_the_town_is_born_on_open_ground_and_two_do_not_fall_together()
     {
         var a = Of(3, Frail, "p", block: Object("\"near:town:10\""));

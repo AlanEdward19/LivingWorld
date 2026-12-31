@@ -47,6 +47,11 @@ conversas como qualquer outro: pode chegar com a pessoa ou com o tipo trocado, e
 Numa briga, o NPC pesa em dobro o poder cujo tipo de dano é o que ele **acredita** que enfraquece o alvo (ou que a regra desse tipo conta como contato).
 Quem ouviu errado escolhe errado; quem não sabe escolhe como antes.
 
+## Em outro mapa
+
+O mesmo pacote serve a qualquer mundo: a fonte escrita com um endereço (`place:<x>:<y>`) que o mapa não tem cai perto da cidade, a 8 células a primeira, 16 a segunda, e assim por diante. No
+criador de poderes, o campo «Fraco perto de» é o `IntrinsicVulnerabilities`.
+
 ## Como roda
 
 Nada roda por tick. O contato é conferido quando a pessoa muda de célula e na hora cheia; dose e saúde são contas a partir do último acerto. No passo fino,

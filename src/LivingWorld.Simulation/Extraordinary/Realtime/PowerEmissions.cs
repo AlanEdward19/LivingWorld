@@ -40,6 +40,9 @@ internal static class PowerEmissions
     private static Field FieldOf(WorldState world, PowerOriginRules rules) =>
         world.Emitting is { } had && ReferenceEquals(had.Rules, rules) ? had : Build(world, rules);
 
+    /// <summary>Quanto mais longe da cidade fica cada fonte que o mapa não tem.</summary>
+    private const int StrayCells = 8;
+
     private static Field Build(WorldState world, PowerOriginRules rules)
     {
         var sources = new List<Source>();
@@ -47,11 +50,14 @@ internal static class PowerEmissions
         foreach (var emitter in rules.Emitters)
             if (PowerFormTokens.Emission(emitter.Source) is { IsSuccess: true, Value: var emission })
             {
-                CellCoord? near = emission.Kind == PowerEmissionKind.Near ? PowerPlaces.Near(world, emission.X, emitter.Id, ground: false) : null;
-                settled &= emission.Kind != PowerEmissionKind.Near || near is not null;
+                // #1369: o pacote escrito para outro mapa: o endereço que este não tem vira um lugar perto da cidade, cada um mais longe que o anterior
+                bool stray = emission.Kind == PowerEmissionKind.Place && !world.Map.TryGetCell(new CellCoord(emission.X, emission.Y), out _);
+                bool sought = emission.Kind == PowerEmissionKind.Near || stray;
+                CellCoord? near = sought ? PowerPlaces.Near(world, stray ? Math.Min(StrayCells * (sources.Count + 1), PowerFormTokens.MaxNearCells) : emission.X, emitter.Id, ground: false) : null;
+                settled &= !sought || near is not null;
                 sources.Add(new Source(emitter, emission, emission.Kind switch
                 {
-                    PowerEmissionKind.Near => near is { } at ? [at] : [],
+                    _ when sought => near is { } at ? [at] : [],
                     PowerEmissionKind.Place => [new CellCoord(emission.X, emission.Y)],
                     PowerEmissionKind.Resource => Deposits(world.Map, emission.X),
                     _ => [],
