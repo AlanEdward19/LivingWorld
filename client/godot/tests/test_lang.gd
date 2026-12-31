@@ -298,6 +298,32 @@ func test_the_frame_is_never_held() -> void:
 	label.free()
 
 
+## O relógio que acaba na n-ésima olhada.
+class OutOfTime extends "res://lang/phrases.gd":
+	var looks := 0
+
+	func _hurry() -> bool:
+		looks -= 1
+		_is_late = _is_late or looks < 0
+		return _is_late
+
+
+func test_the_time_may_end_at_any_point() -> void:
+	var made := OutOfTime.new()
+	for file in Lang.FILES:
+		made.learn(Lang.read("en_US", file))
+	made.paced = true
+	made.looks = 1 << 20
+	var text := "Ana foi ver Rui, 32 anos. Casa de Ana · Norela (dia 3)"
+	made.whole(text)
+	var all: int = (1 << 20) - made.looks
+	check(all > 20, "a frase pede várias olhadas: %d" % all)
+	for n in all:
+		made.looks = n
+		made.whole(text) # um erro de script aqui derruba o teste
+		check(made._is_late, "parou na olhada %d" % n)
+
+
 func test_a_window_that_left_the_tree_is_skipped() -> void:
 	Lang.use("en_US")
 	var gone := Window.new()

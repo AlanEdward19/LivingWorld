@@ -351,7 +351,7 @@ func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
 			best = said
 			if best[1] < LOWER: # só sobrou nome de gente ou de lugar
 				break
-	if text[0] != text[0].to_lower():
+	if not best.is_empty() and text[0] != text[0].to_lower(): # vazio: o tempo do quadro acabou antes do primeiro modelo
 		best[0] = _capital(best[0])
 	return best
 
