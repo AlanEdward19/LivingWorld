@@ -55,7 +55,12 @@ public sealed record InteriorSnapshot(BuildingId Id, CityId City, int BuildingTy
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<FloorRooms>? Rooms = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] InteriorPaint? Paint = null,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PieceInUse>? InUse = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DoorView>? Doors = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<LivingWorld.Simulation.Objects.DoorView>? Doors = null)
+{
+    /// <summary>#1365: as janelas que o morador abriu ou fechou; ausente = as da casa de sempre.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Observable.WindowLook>? Windows { get; init; }
+}
 
 /// <summary>#325: <c>Doors</c> são as portas do prédio e o estado de cada uma (<c>{floor, a, b, front, state: open|closed|locked, why?}</c>; <c>a</c>/<c>b</c> é a aresta local, como em <c>rooms[].doors</c>; <c>front</c> é a da rua).
 /// O cliente desenha a folha aberta ou fechada onde o motor diz; ausente sem o bloco <c>DayPlan.rhythm.doors</c> no dado.</summary>
@@ -141,7 +146,8 @@ public static class InteriorProjector
 
         return Result<InteriorSnapshot>.Ok(new InteriorSnapshot(building.Id, building.City, building.BuildingTypeId, OccupancyModeled: true, occupants,
             layout, BuildObjects(world, building), LivingWorld.Simulation.Cities.BuildingRooms.Of(building, world.ObjectCatalog).Floors, PaintOf(world, building),
-            InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null, InteriorDoors.Of(world, building)));
+            InUsePieces(world, building.Id) is { Count: > 0 } inUse ? inUse : null, InteriorDoors.Of(world, building))
+        { Windows = building.Edit?.Windows is { Count: > 0 } windows ? Observable.HomeLooks.WindowsOf(windows) : null });
     }
 
     /// <summary>Id do primeiro objeto da mobília do tipo de prédio que atende à ação do NPC e que ele pode usar (mesma regra do motor,
