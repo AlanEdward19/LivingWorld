@@ -16,7 +16,9 @@ mundo de antes, com o mesmo hash. Padrões, limites e o que cada número quer di
   da #201; à taverna ninguém vai deixando uma só. Quem está de visita noutra cidade, em travessia ou no colo de alguém não sai.
 - **Espólio sabido** (`KnownLeavings`): quem viu onde ficou o que um morto levava conta a um conhecido (0,2 por dia), e isso vira alvo.
 - **Peça inventada** de outra casa é alvo do furto de oportunidade; muda de dono e o uso segue com a casa do ladrão. À venda, na mão de
-  alguém ou no chão, não. Furto de animal: quando houver rebanho com dono.
+  alguém ou no chão, não.
+- **Animal do rebanho** (#179) no curral de outra casa: só o adulto, domado e que ninguém está levando. Na escolha pesa 0,1 do preço
+  (`LivestockLure`: é vivo e todos sabem de quem é); na justiça, o preço inteiro. Passa ao curral do ladrão.
 
 ## Depois da violência (`Aftermath`)
 - **Fuga de casa** (`HomeFlight`, evento `FledHome`): o filho a partir de 7 anos, o velho ou outro morador agredido pode sair (0,15 no

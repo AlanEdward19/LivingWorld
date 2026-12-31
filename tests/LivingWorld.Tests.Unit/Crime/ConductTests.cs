@@ -212,6 +212,39 @@ public class ConductTests
         Assert.True(taken > 0, "nenhuma peça foi levada");
     }
 
+    [Fact]
+    public void A_tame_animal_in_the_pen_of_another_house_is_led_away_only_with_the_rule()
+    {
+        (bool Taken, string Good, long Value) Steal(ulong seed, bool livestock, short trained = 1000, long holder = -1)
+        {
+            var world = New(crime: Rules(new JourneyRules { Livestock = livestock }), seed: seed);
+            world.UseInvention(ScenarioRunner.DefaultInventionRules with { Haul = new LivingWorld.Domain.Invention.HaulRules() });
+            var thief = Add(world, Criminal);
+            long pen = Home(world, Here, thief).Id.Value;
+            long robbed = Home(world, new CellCoord(6, 6), Add(world, Average, at: new CellCoord(6, 6))).Id.Value;
+            world.Invention!.Herd = [new LivingWorld.Domain.Invention.DraftAnimal(1, world.InventionRules!.Haul!.Animals[0].Id, robbed, thief.City, -2000 * Hpd, true, trained, 1000, HolderId: holder)];
+            world.Invention.TouchHerd();
+            var sink = new Sink();
+            if (Theft.FindTarget(world, thief, TheftMotive.Opportunity, rng: world.Rng.OneShot("alvo")) is { } target)
+                TheftTrip.Go(world, Ctx(world, sink), thief, TheftMotive.Opportunity, target, world.Rng.OneShot("go"));
+            Run(world, sink, 6);
+            var done = sink.Of(WorldEventKind.TheftCommitted).Select(e => e.Payload.Split('|')).FirstOrDefault(f => f[7] == "levou");
+            return (Assert.Single(world.Invention.Herd!).HouseholdId == pen, done is null ? "" : done[2] + "/" + done[4], done is null ? 0 : long.Parse(done[6]));
+        }
+
+        int taken = 0;
+        for (ulong s = 1; s <= Seeds; s++)
+        {
+            var with = Steal(s, true);
+            Assert.Equal(with.Good == "animal/animal", with.Taken);
+            if (with.Taken) { taken++; Assert.True(with.Value > 1, "vale o preço de venda"); }
+            Assert.False(Steal(s, false).Taken);
+            Assert.False(Steal(s, true, trained: 0).Taken, "o que não obedece não sai do curral");
+            Assert.False(Steal(s, true, holder: 999).Taken, "o que está com alguém não está no curral");
+        }
+        Assert.True(taken > 0, "nenhum animal foi levado");
+    }
+
     // --- a busca a pé ---
 
     [Fact]

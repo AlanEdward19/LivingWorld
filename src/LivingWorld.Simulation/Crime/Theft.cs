@@ -36,10 +36,13 @@ internal enum TheftTargetKind : byte
 
     /// <summary>Peça inventada de outra casa (#164).</summary>
     Item = 8,
+
+    /// <summary>Animal do rebanho de outra casa (#164, #179).</summary>
+    Animal = 9,
 }
 
 /// <summary>O que um furto pode levar: de quem (pessoa, casa, banca ou caixa de oficina, espólio no chão), o quê e quanto, e onde
-/// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo); <see cref="ItemId"/>: a peça (#164).</summary>
+/// acontece. <see cref="LeavingId"/>: o espólio (AD-168; 0 = outro alvo); <see cref="ItemId"/>: a peça ou o animal (#164).</summary>
 internal readonly record struct TheftTarget(
     TheftTargetKind Kind, Npc? Person, Household? House, Workplace? Shop, int ResourceId, long Units, long Coin, long Value,
     CellCoord Where, long LeavingId = 0, long ItemId = 0)
@@ -47,7 +50,7 @@ internal readonly record struct TheftTarget(
     public long VictimId => Kind switch
     {
         TheftTargetKind.Person => Person!.Id.Value,
-        TheftTargetKind.House or TheftTargetKind.Item or TheftTargetKind.Artifact => Person?.Id.Value ?? House!.Head.Value,
+        TheftTargetKind.House or TheftTargetKind.Item or TheftTargetKind.Artifact or TheftTargetKind.Animal => Person?.Id.Value ?? House!.Head.Value,
         TheftTargetKind.Ground => Person?.Id.Value ?? House?.Head.Value ?? -1,
         _ => Shop!.Owner?.Value ?? -1,
     };
@@ -142,17 +145,17 @@ internal static class Theft
             return pocket ?? KnownLeavings.Target(world, thief) ?? Purse(world, thief) ?? (thief.Household is not null ? Food(world, thief, world.EconomyRules.FoodResourceId) : null);
 
         // oportunidade: o que estiver à mão e valer a pena, na chance do valor descontada a distância (sem sorteio, o maior)
-        Span<double> scores = stackalloc double[7];
-        // o objeto que dá poder (ADR-0073) é nulo sem objetos no cenário; a peça e o espólio conhecido (#164), sem os blocos deles
+        Span<double> scores = stackalloc double[8];
+        // o objeto que dá poder (ADR-0073) é nulo sem objetos no cenário; a peça, o animal e o espólio conhecido (#164), sem os blocos deles
         var candidates = new[]
         {
             pocket, Purse(world, thief), Till(world, thief), Goods(world, thief), KnownLeavings.Target(world, thief), Item(world, thief),
-            LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Loot(world, thief),
+            LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Loot(world, thief), Animal(world, thief),
         };
         double total = 0;
         for (int i = 0; i < candidates.Length; i++)
         {
-            scores[i] = candidates[i] is { } c ? c.Value / (1.0 + Distance(thief.CurrentLocation, c.Where) / 20.0) : 0;
+            scores[i] = candidates[i] is { } c ? c.Value * (c.Kind == TheftTargetKind.Animal ? world.CrimeRules!.Journey!.LivestockLure : 1.0) / (1.0 + Distance(thief.CurrentLocation, c.Where) / 20.0) : 0;
             total += scores[i];
         }
         if (total <= 0) return null;
@@ -353,6 +356,23 @@ internal static class Theft
         return best;
     }
 
+    /// <summary>#164: o animal de maior preço no curral de outra casa da cidade (empate: o menor id).</summary>
+    private static TheftTarget? Animal(WorldState world, Npc thief)
+    {
+        if (world.CrimeRules?.JourneyOn is not { Livestock: true } || world.InventionRules?.Haul is not { } haul || world.Invention?.Herd is not { Count: > 0 } herd
+            || thief.Household is not { } own || world.FindHousehold(own) is not { IsHomeless: false }) return null;
+        TheftTarget? best = null;
+        foreach (var animal in herd)
+        {
+            if (!LivingWorld.Simulation.Invention.DraftHerd.CanBeStolen(world, animal, thief)) continue;
+            long value = LivingWorld.Simulation.Invention.DraftHerd.PriceOf(world, animal, haul.SpeciesOf(animal.Species)!);
+            if (best is { } b && (value < b.Value || (value == b.Value && animal.Id > b.ItemId))) continue;
+            if (world.FindHousehold(new HouseholdId(animal.HouseholdId)) is not { IsEmpty: false } house) continue;
+            best = new TheftTarget(TheftTargetKind.Animal, world.FindNpc(house.Head), house, null, 0, 1, 0, value, house.Location, ItemId: animal.Id);
+        }
+        return best;
+    }
+
     /// <summary>#164: o que há agora do alvo que o ladrão saiu para buscar; nulo = não há mais nada ali.</summary>
     internal static TheftTarget? Planned(WorldState world, Npc thief, Errand errand)
     {
@@ -387,6 +407,13 @@ internal static class Theft
                         && owner.Location == where && owner.Id != thief.Household)
                         return new TheftTarget(TheftTargetKind.Item, world.FindNpc(owner.Head), owner, null, 0, 1, 0,
                             item.Price > 0 ? item.Price : Math.Max(1, world.CrimeRules!.Journey!.CraftedItemValue * item.QualityPm / 1000), where, ItemId: item.Id);
+                return null;
+            case TheftTargetKind.Animal when world.InventionRules?.Haul is { } haul && world.Invention?.Herd is { } herd:
+                foreach (var animal in herd)
+                    if (animal.Id == errand.TargetId && LivingWorld.Simulation.Invention.DraftHerd.CanBeStolen(world, animal, thief)
+                        && world.FindHousehold(new HouseholdId(animal.HouseholdId)) is { IsEmpty: false } keeps && keeps.Location == where)
+                        return new TheftTarget(TheftTargetKind.Animal, world.FindNpc(keeps.Head), keeps, null, 0, 1, 0,
+                            LivingWorld.Simulation.Invention.DraftHerd.PriceOf(world, animal, haul.SpeciesOf(animal.Species)!), where, ItemId: animal.Id);
                 return null;
             default:
                 return null;
@@ -431,7 +458,7 @@ internal static class Theft
         if (qty <= 0) took = false;
         if (!took) value = target.Value;
 
-        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground or TheftTargetKind.Item or TheftTargetKind.Artifact ? target.Person : null;
+        var victim = target.Kind is TheftTargetKind.Person or TheftTargetKind.House or TheftTargetKind.Ground or TheftTargetKind.Item or TheftTargetKind.Artifact or TheftTargetKind.Animal ? target.Person : null;
         string good = GoodName(world, target);
         long caseId = -1;
         int seers = 0;
@@ -445,7 +472,7 @@ internal static class Theft
             int convictions = world.Crime?.RecordOf(thief.Id.Value)?.Convictions ?? 0;
             if (world.CrimeRules.Justice.CustomaryValue && convictions < world.CrimeRules.Justice.CustomaryMercyConvictions
                 && (target.ResourceId == economy.FoodResourceId || target.ResourceId == economy.WaterResourceId)
-                && target.Kind is not (TheftTargetKind.Person or TheftTargetKind.Item) && target.Coin == 0)
+                && target.Kind is not (TheftTargetKind.Person or TheftTargetKind.Item or TheftTargetKind.Animal) && target.Coin == 0)
                 judged = Math.Min(value, (took ? qty : target.Units) * Math.Max(1, economy.PriceFloor.GetValueOrDefault(target.ResourceId, 1)));
             bool fromRelieved = target.Kind == TheftTargetKind.House && LivingWorld.Simulation.Economy.Relief.DearthKitchen.RelievedLately(world, target.House, tick);
             if (fromRelieved) judged = (long)Math.Ceiling(judged * world.DearthRules!.Theft!.ReliefTheftGravity); // #191: furtar de quem acabou de ser socorrido
@@ -497,6 +524,7 @@ internal static class Theft
         TheftTargetKind.Stall => "banca",
         TheftTargetKind.Ground => "espolio",
         TheftTargetKind.Item => "peca",
+        TheftTargetKind.Animal => "animal",
         TheftTargetKind.Artifact => "artefato",
         TheftTargetKind.Barn => "celeiro",
         _ => "caixa",
@@ -506,6 +534,7 @@ internal static class Theft
     {
         if (target.Kind == TheftTargetKind.Ground && target.ResourceId == 0) return "recipiente"; // AD-168: só a peça no chão
         if (target.Kind == TheftTargetKind.Item) return "peca"; // #164
+        if (target.Kind == TheftTargetKind.Animal) return "animal";
         if (target.Kind == TheftTargetKind.Artifact) return "artefato";
         if (target.ResourceId == 0) return "moeda";
         var economy = world.EconomyRules;
@@ -528,6 +557,8 @@ internal static class Theft
             world.Invention!.GiveItem(target.ItemId, owner.Value, thief.City);
             return (1, target.Value);
         }
+        if (target.Kind == TheftTargetKind.Animal) // #164: o animal passa ao curral do ladrão
+            return thief.Household is { } pen && LivingWorld.Simulation.Invention.DraftHerd.Take(world, target.ItemId, pen.Value) ? (1, target.Value) : (0, 0);
         if (target.Kind == TheftTargetKind.Artifact) return LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Steal(world, ctx, thief, target);
         if (target.ResourceId == 0)
         {

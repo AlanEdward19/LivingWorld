@@ -85,11 +85,11 @@ public static class CrimeEventNarrator
             "banca" => $"da oficina de {who(1)}",
             "espolio" => "do que ficou no chão", // #164
             "artefato" => $"de {who(1)}",
-            "peca" => $"da casa de {who(1)}",
+            "peca" or "animal" => $"da casa de {who(1)}",
             "celeiro" => "do celeiro",
             _ => $"da caixa da oficina de {who(1)}",
         };
-        string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };
+        string what = at(4) switch { "moeda" => $"{at(5)} moedas", "peca" => "uma peça", "animal" => "um animal de tração", "artefato" => "um objeto que dá poder", _ => $"{at(5)} de {at(4)}" };
         string way = at(11) is "" or "0" ? "" : $"; {at(11)} {(at(11) == "1" ? "pessoa notou" : "pessoas notaram")} a passagem dele"; // #164
         if (way.Length > 0) way = way.Replace("dele", g(0, "dele", "dela"), StringComparison.Ordinal);
         return at(7) == "levou"

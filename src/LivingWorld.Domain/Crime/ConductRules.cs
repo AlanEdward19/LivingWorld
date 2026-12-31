@@ -30,6 +30,11 @@ public sealed record JourneyRules
     public bool CraftedItems { get; init; } = true;
     public long CraftedItemValue { get; init; } = 15;
 
+    /// <summary>O animal do rebanho de outra casa (#179) é alvo do furto de oportunidade. Vale o preço de venda, mas é vivo, grande e todos sabem de
+    /// quem é: na escolha do alvo só esta parte do valor pesa. Na justiça vale inteiro.</summary>
+    public bool Livestock { get; init; } = true;
+    public double LivestockLure { get; init; } = 0.1;
+
     public string? Invalid() =>
         !(MaxTheftHours > 0) ? "MaxTheftHours: deve ser positivo"
         : SightCells < 0 ? "SightCells: deve ser >= 0"
@@ -39,7 +44,8 @@ public sealed record JourneyRules
         ?? ConductChecks.Chance(SpotChance, nameof(SpotChance))
         ?? (SearcherMinAgeYears < 0 ? "SearcherMinAgeYears: deve ser >= 0" : null)
         ?? ConductChecks.Chance(LeavingRumorPerDay, nameof(LeavingRumorPerDay))
-        ?? (CraftedItemValue < 1 ? "CraftedItemValue: deve ser >= 1" : null);
+        ?? (CraftedItemValue < 1 ? "CraftedItemValue: deve ser >= 1" : null)
+        ?? ConductChecks.Chance(LivestockLure, nameof(LivestockLure));
 }
 
 /// <summary>#164: o que a violência faz depois, na casa e na vila: a fuga de quem apanha, a agressividade aprendida na infância, a reação à
