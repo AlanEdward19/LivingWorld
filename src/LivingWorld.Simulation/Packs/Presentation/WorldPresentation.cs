@@ -5,7 +5,9 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>#106: os efeitos visuais e as formas que o cenário declara em <c>Presentation.effects</c> e <c>Presentation.forms</c>. Só aparência: o
 /// cliente desenha por aqui e nenhum sistema decide por eles. Nada é fixo no código: o id e os números são do dado.</summary>
 public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects, IReadOnlyList<PresentationForm> Forms,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRun>? Runs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationPlace>? Places = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<PresentationRail>? Rails = null)
 {
     public static WorldPresentation Empty { get; } = new([], []);
 
@@ -13,6 +15,13 @@ public sealed record WorldPresentation(IReadOnlyList<PresentationEffect> Effects
 
     public PresentationForm? Form(string id) => Forms.FirstOrDefault(f => f.Id == id);
 }
+
+/// <summary>#1371: o feitio de um tipo de prédio (castelo, loja torta, cofre...): por fora, no cliente. A planta e as paredes são as do motor.</summary>
+public sealed record PresentationPlace(int Type, string Kind);
+
+/// <summary>#1371: uma linha de trem para desenhar: as pontas do trilho, as duas paradas e o horário. Onde o trem está sai do relógio do mundo, como no motor.</summary>
+public sealed record PresentationRail(
+    string Name, string Platform, IReadOnlyList<int> From, IReadOnlyList<int> To, IReadOnlyList<int> Start, IReadOnlyList<int> End, int EveryMinutes, int RideSeconds);
 
 /// <summary>#1361: a passagem de quem corre muito (<c>movement.trail:&lt;id&gt;</c> no poder). <see cref="Form"/> é a forma do rastro; <see cref="Discharge"/>, quanta descarga
 /// salta dele; <see cref="LastsS"/>, os segundos de mundo que ele fica no ar; <see cref="Steps"/>, as quatro velocidades (m/s) em que a corrida muda de degrau.</summary>

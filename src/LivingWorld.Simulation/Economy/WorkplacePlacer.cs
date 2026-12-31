@@ -51,7 +51,7 @@ public static class WorkplacePlacer
 
         int buildingTypeId = workplace.LocationType.Id;
         var candidateId = new BuildingId(world.NextBuildingId);
-        var shape = BuildingSizes.For(world, candidateId, buildingTypeId, workplace.MaxVacancies); // #214: pelo que é e pela turma
+        var shape = world.ObjectCatalog?.Rooms?.ShapeFor(buildingTypeId) ?? BuildingSizes.For(world, candidateId, buildingTypeId, workplace.MaxVacancies); // #1371: a planta que o cenário declara para o tipo vence; // #214: pelo que é e pela turma
         var candidateShape = BuildingFootprintGenerator.Generate(candidateId, buildingTypeId, orientation: workplace.Orientation, shape)
             .Select(cell => cell.Cell)
             .ToList();

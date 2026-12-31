@@ -69,5 +69,5 @@ public sealed class StudySystem : ISimulationSystem
         }
     }
 
-    public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt) { }
+    public void HandleEvent(WorldState world, TickContext ctx, ScheduledEvent evt) => StudyTrains.OnDue(world, ctx, evt.Payload); // a única coisa marcada é a viagem de trem
 }

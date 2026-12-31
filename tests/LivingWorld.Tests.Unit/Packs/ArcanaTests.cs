@@ -1,0 +1,97 @@
+using System.Text.Json.Nodes;
+using LivingWorld.Domain.Cities.Buildings;
+using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Study;
+using LivingWorld.Simulation.Objects;
+using LivingWorld.Simulation.Packs;
+using LivingWorld.Simulation.Packs.Arcana;
+using LivingWorld.Simulation.Scenarios;
+
+namespace LivingWorld.Tests.Unit.Packs;
+
+/// <summary>#1371: ligar a magia no criador (escolher o pacote) dá, em qualquer período, um mundo mágico inteiro: parecido entre os mundos, nunca igual, sem faltar lugar nenhum.</summary>
+public class ArcanaTests
+{
+    /// <summary>Loja de varinha, escola, banco, conselho, vassouras, segunda escola, prisão, livraria, roupas, taverna e estação.</summary>
+    private static readonly int[] Always = [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+
+    public static TheoryData<string> Periods()
+    {
+        var data = new TheoryData<string>();
+        foreach (var file in Directory.GetFiles(Path.Combine(Cities.SandboxFixtures.RepoRoot(), "scenarios", "periods"), "*.json").Order(StringComparer.Ordinal)) data.Add(Path.GetFileNameWithoutExtension(file));
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Periods))]
+    public void Every_period_with_the_pack_gets_the_whole_magic_world_furnished(string period)
+    {
+        var world = World(period, null);
+        var study = world.Extraordinary.Study!;
+        foreach (int type in Always)
+        {
+            var place = Assert.Single(world.Workplaces, w => w.LocationType.Id == type);
+            var building = world.FindBuilding(place.Building!.Value)!;
+            Assert.True(building.Shape is not null, $"{period}: {type} sem planta");
+            var pieces = HomeFurniture.Of(building, world.ObjectCatalog!).Where(p => p.Id.StartsWith("arcana-", StringComparison.Ordinal)).ToList();
+            Assert.True(pieces.Count >= 3 && pieces.Count(p => p.Spot is null) * 10 <= pieces.Count, $"{period}: {type} ({building.Shape!.Value.Width}×{building.Shape.Value.Depth}×{building.Shape.Value.Floors} em {building.Position}) tem {pieces.Count} móveis, sem lugar {string.Join(' ', pieces.Where(p => p.Spot is null).Select(p => p.Id))}");
+            Assert.Contains(pieces, p => p.Spot is not null && world.ObjectCatalog!.Find(p.Id)!.Uses!.Any(u => u.Effects.Count > 0 || u.Toggle is not null || u.DurationMin > 1));
+            if (type != 20) Assert.Contains(study.Hidden, h => h.Has(place.Location)); // só a estação está à vista de todos
+        }
+
+        var line = study.Society!.Line!;
+        Assert.Contains(study.Hidden, h => h.Has(line.From));
+        Assert.Contains(study.Hidden, h => h.Has(line.To));
+        Assert.True(world.Map.TryGetCell(line.From, out var platform) && !platform.HasWater);
+        Assert.Equal(2, study.Society.Schools.Count);
+        Assert.All(study.Society.Schools, s => Assert.InRange(s.Houses.Count, 2, 5));
+        Assert.Equal(study.Society.Schools.Count, study.Society.Schools.Select(s => s.Name).Distinct().Count());
+        Assert.NotNull(world.Presentation!.Rails);
+        Assert.True(Always.All(t => world.Presentation.Places!.Any(p => p.Type == t)));
+    }
+
+    [Fact]
+    public void The_same_seed_is_the_same_world_and_another_seed_is_another()
+    {
+        string first = Expanded(5), again = Expanded(5);
+        Assert.Equal(first, again);
+        var names = Enumerable.Range(1, 8).Select(seed => Names(Expanded(seed))).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+    }
+
+    [Fact]
+    public void Without_the_block_the_scenario_is_untouched_and_a_wrong_field_is_refused()
+    {
+        string plain = PackFixtures.Read("periods", "medieval.json");
+        Assert.Same(plain, ArcanaGenesis.Expand(plain).Value);
+        Assert.Contains("Arcana.Castelo", ArcanaGenesis.Expand("""{"Arcana": {"Castelo": 1}}""").Error);
+        Assert.Contains("Extraordinary.Study", ArcanaGenesis.Expand("""{"Arcana": {"Enabled": true}}""").Error);
+    }
+
+    private static string Names(string json)
+    {
+        var root = JsonNode.Parse(json)!;
+        return string.Join('|', root["Extraordinary"]!["Study"]!["Society"]!["Schools"]!.AsArray().Select(s => (string)s!["Name"]!).Concat(root["Descriptors"]!["LocationType"]!.AsArray().Select(d => (string)d!["Name"]!)));
+    }
+
+    private static string Expanded(int seed) => ArcanaGenesis.Expand(Packed("campina-do-poente", seed)).Value!;
+
+    private static string Packed(string period, int? seed)
+    {
+        var root = JsonNode.Parse(PackFixtures.Read("periods", $"{period}.json"))!.AsObject();
+        root.Remove(PeriodPacks.Key);
+        if (seed is { } s) root["Seed"] = s;
+        var packed = WorldPackMerger.Apply(root.ToJsonString(), [Pack()]);
+        Assert.True(packed.IsSuccess, packed.Error);
+        return packed.Value!.Json;
+    }
+
+    private static WorldPack Pack() => WorldPack.Parse(PackFixtures.Read("packs", "varinha-e-vassoura", "pack.json")).Value!;
+
+    private static WorldState World(string period, int? seed)
+    {
+        var loaded = ScenarioLoaderV2.LoadWorld(Packed(period, seed));
+        Assert.True(loaded.IsSuccess, $"{period}: {loaded.Error}");
+        return loaded.Value.World;
+    }
+}

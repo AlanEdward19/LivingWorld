@@ -5,6 +5,7 @@
   "name": "Varinha e vassoura",
   "description": "Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
   "blocks": {
+    "Arcana": {"Enabled": true},
     "Invention": {"Enabled": true, "Chemistry": {}},
     "Crime": {"Enabled": true},
     "Players": {"Impact": {}},
@@ -498,11 +499,6 @@
             "Size": 14,
             "PerHour": 60
           }
-        ],
-        "Hidden": [
-          {"Name": "Rua de Dentro", "X": 47, "Y": 38, "Width": 16, "Height": 25},
-          {"Name": "Ladeira do Vento", "X": 46, "Y": 2, "Width": 17, "Height": 17},
-          {"Name": "Ilha Calada", "X": 2, "Y": 50, "Width": 12, "Height": 12}
         ],
         "Secrecy": {"FinePerWitness": 15},
         "Brews": [

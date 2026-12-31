@@ -36,7 +36,7 @@ internal static class StudyChimneys
         return null;
     }
 
-    private static bool Paid(WorldState world, StudySociety society, Npc npc, int price)
+    internal static bool Paid(WorldState world, StudySociety society, Npc npc, int price)
     {
         if (society.Coin is { } coin) return StudyMoney.Pay(world, coin, npc, price, null);
         if (!npc.TryDebitWallet(new Money(price)).IsSuccess) return false;

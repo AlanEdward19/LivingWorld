@@ -11,13 +11,13 @@ namespace LivingWorld.Simulation.Extraordinary.Study;
 internal static class StudyWheel
 {
     private const string Grades = "study-grades", Brew = "study-brew", Drink = "study-drink", Erase = "study-erase",
-        Paper = "study-paper", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found";
+        Paper = "study-paper", Back = "study-back", Travel = "study-go", Join = "study-join", Found = "study-found", Ride = "study-ride";
     internal const string Buy = "study-buy", Change = "study-change";
     private const int ShopCells = 8, TrustToAsk = 30;
     private const int NewsShown = 5;
     internal static readonly long[] Changes = [10, 50, 200];
 
-    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found;
+    internal static bool Owns(string head) => head is Grades or Buy or Brew or Drink or Erase or Paper or Change or Back or Travel or Join or Found or Ride;
 
     internal static void ForSelf(WorldState world, Npc npc, List<OfferUse> uses)
     {
@@ -34,6 +34,8 @@ internal static class StudyWheel
                 foreach (long amount in Changes) if (npc.Wallet.Amount >= amount) Add($"{Change}:{amount}", $"Trocar {amount} moedas por {StudyMoney.Text(coin, amount * coin.PerCoin * (1000 - coin.FeePm) / 1000)}");
                 if (StudyPeople.Of(world, npc.Id)?.Purse >= coin.PerCoin) Add(Back, "Trocar o dinheiro do povo por moedas comuns");
             }
+            if (society.Line is { } line && StudyTrains.Stop(world, line, npc) is { } toSchool)
+                Add(Ride, $"Embarcar: {line.Name}, até {(toSchool ? PlaceName(world, line.School) : line.Platform)} (sai em {StudyTrains.WaitS(line, world.CurrentDate.TotalMilliseconds, toSchool)} s{(line.Price > 0 ? $", {(society.Coin is { } pay ? StudyMoney.Text(pay, line.Price) : $"{line.Price} moedas")}" : "")})");
             if (society.Passages is { } passages)
                 foreach (var (stop, _) in StudyChimneys.From(world, passages, npc))
                     Add($"{Travel}:{stop}", $"{Capital(passages.Name)}: {(stop == StudyChimneys.Home ? "para casa" : $"até {PlaceName(world, stop)}")}{(passages.Price > 0 ? $" ({(society.Coin is { } money ? StudyMoney.Text(money, passages.Price) : $"{passages.Price} moedas")})" : "")}");
@@ -88,6 +90,7 @@ internal static class StudyWheel
                 return Said(StudyMoney.Buy(world, coin, npc, long.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Você leva agora {StudyMoney.Text(coin, StudyPeople.Of(world, npc.Id)?.Purse ?? 0)}.");
             case Back: return Said(StudyMoney.Sell(world, rules.Society!.Coin!, npc), "Você trocou tudo por moedas comuns.");
             case Travel: return Said(StudyChimneys.Go(world, ctx, rules, npc, int.Parse(arg, System.Globalization.CultureInfo.InvariantCulture)), $"Um punhado de {rules.Society!.Passages!.Name}, e você já chegou.");
+            case Ride: return Said(StudyTrains.Board(world, ctx, rules, npc), $"Espere na beira: {rules.Society!.Line!.Name} já vem.");
             case Found: return Said(StudyFoundations.Refusal(world, rules, npc) ?? StudyFoundations.Found(world, ctx, rules, npc, []), "A obra da sua escola começou.");
             case Join:
                 StudyCircles.Join(world, ctx, rules.Society!.Council!, npc, other);

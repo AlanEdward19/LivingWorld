@@ -18,7 +18,7 @@ internal static class PowerStudyLoader
         if (extraordinary["Study"] is not { } node) return Result<PowerStudyRules?>.Ok(null);
         try
         {
-            var block = Object(node, Root, "Folk", "Spells", "Kits", "Classes", "Hidden", "Secrecy", "Brews", "Society");
+            var block = Object(node, Root, "Folk", "Spells", "Kits", "Classes", "Hidden", "Secrecy", "Brews", "Society", "Desks");
             var folk = Object(block["Folk"] ?? throw new FieldError($"{Root}.Folk: campo obrigatório ausente"), $"{Root}.Folk", "Power", "Share", "StartPerYear", "Born");
             var brews = List(block, Root, "Brews", Brew);
             var spells = List(block, Root, "Spells", Spell);
@@ -26,7 +26,7 @@ internal static class PowerStudyLoader
                 new StudyFolk(Power(folk, $"{Root}.Folk", "Power"), Int(folk, $"{Root}.Folk", "Share", 0, 0, 1000), Int(folk, $"{Root}.Folk", "StartPerYear", 60, 0, 1000),
                     folk["Born"] is null ? null : List(folk, $"{Root}.Folk", "Born", Born)),
                 spells, List(block, Root, "Kits", Kit), List(block, Root, "Classes", Class), List(block, Root, "Hidden", Hidden), brews, Secrecy(block["Secrecy"]));
-            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers) };
+            rules = rules with { Society = PowerSocietyLoader.Load(block["Society"], rules, powers), Desks = block["Desks"] is null ? null : List(block, Root, "Desks", Desk) };
             Unique(rules.Spells.Select(s => s.Power), "Spells", "Power");
             Unique(rules.Kits.Select(k => k.Artifact), "Kits", "Artifact");
             Unique(rules.Classes.Select(c => c.Id), "Classes", "Id");
@@ -104,6 +104,14 @@ internal static class PowerStudyLoader
         {
             var o = Object(entry, at, "Name", "X", "Y", "Width", "Height");
             return new StudyHidden(Need(o, at, "Name"), Int(o, at, "X", 0, 0, 100_000), Int(o, at, "Y", 0, 0, 100_000), Int(o, at, "Width", 1, 1, 100_000), Int(o, at, "Height", 1, 1, 100_000));
+        }
+
+        StudyDesk Desk(JsonNode? entry, string at)
+        {
+            var o = Object(entry, at, "Use", "Of", "PerHour", "UpTo");
+            string of = Need(o, at, "Of");
+            if (of is not ("spell" or "brew")) throw new FieldError($"{at}.Of: use spell ou brew");
+            return new StudyDesk(Need(o, at, "Use"), of, Int(o, at, "PerHour", 20, 1, 1000), Int(o, at, "UpTo", 500, 1, 1000));
         }
 
         StudyBrew Brew(JsonNode? entry, string at)

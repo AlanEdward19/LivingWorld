@@ -67,6 +67,9 @@ public static class ScenarioLoaderV2
     {
         progress?.Invoke(ScenarioLoadStages.Terrain);
         if (LivingWorld.Simulation.Packs.PeriodPacks.NotApplied(json) is { } packs) return Result<(WorldState, WorldClock)>.Fail(packs); // #812
+        var whole = LivingWorld.Simulation.Packs.Arcana.ArcanaGenesis.Expand(json); // #1371: o mundo mágico entra antes de o mundo existir; sem o bloco, o mesmo texto
+        if (!whole.IsSuccess) return Result<(WorldState, WorldClock)>.Fail(whole.Error!);
+        json = whole.Value!;
         var definitionResult = PeriodDefinitionValidator.Validate(json, codeRules);
         if (!definitionResult.IsSuccess)
             return Result<(WorldState, WorldClock)>.Fail(definitionResult.Error!);

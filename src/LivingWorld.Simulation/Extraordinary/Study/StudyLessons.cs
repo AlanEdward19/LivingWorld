@@ -50,7 +50,7 @@ internal static class StudyLessons
                 foreach (var npc in students.Prepend(teacher))
                 {
                     busy.Add(npc.Id.Value);
-                    if (npc.ControllerId is null) Customs.Accept(world, npc, call);
+                    if (npc.ControllerId is null) Customs.Accept(world, npc, StudyTrains.ByRail(world, rules, npc, lesson.Place, place) is { } platform ? call with { X = platform.X, Y = platform.Y } : call);
                 }
             }
         }
@@ -91,9 +91,9 @@ internal static class StudyLessons
         long hour = ctx.CurrentTick - day * hpd;
         foreach (var roster in world.PowerStudy!.Rosters)
         {
-            if (rules.Society?.Passages is not null && ctx.CurrentTick / hpd == roster.Day && rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is { } soon && ctx.CurrentTick % hpd == soon.Hour)
+            if (rules.Society is { } ways && (ways.Passages ?? (object?)ways.Line) is not null && ctx.CurrentTick / hpd == roster.Day && rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is { } soon && ctx.CurrentTick % hpd == soon.Hour)
                 foreach (long id in roster.Students.Prepend(roster.Teacher))
-                    if (world.FindNpc(new NpcId(id)) is { IsAlive: true } late && !There(world, late, PlaceOf(world, soon.Place, late) ?? late.CurrentLocation)) StudyChimneys.ToClass(world, ctx, rules, late, soon.Place);
+                    if (world.FindNpc(new NpcId(id)) is { IsAlive: true } late && !There(world, late, PlaceOf(world, soon.Place, late) ?? late.CurrentLocation)) { if (!StudyTrains.ToClass(world, ctx, rules, late, soon.Place)) StudyChimneys.ToClass(world, ctx, rules, late, soon.Place); }
             if (roster.Day != day || rules.Classes.FirstOrDefault(c => c.Id == roster.Class) is not { } lesson || hour <= lesson.Hour || hour > lesson.Hour + lesson.Hours
                 || world.FindNpc(new NpcId(roster.Teacher)) is not { IsAlive: true } teacher || PlaceOf(world, lesson.Place, teacher) is not { } place || !There(world, teacher, place)) continue;
             int learned = 0;

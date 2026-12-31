@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using LivingWorld.Domain.Geography;
 
 namespace LivingWorld.Domain.Extraordinary;
 
@@ -7,7 +8,7 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record StudySociety(
     IReadOnlyList<StudySchool> Schools, IReadOnlyList<StudyCurse> Curses,
     StudyKin? Kin = null, StudyCoin? Coin = null, StudyExams? Exams = null, StudyMatch? Match = null, StudyCouncil? Council = null, StudyCircle? Circle = null,
-    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null)
+    StudyPassages? Passages = null, StudyWands? Wands = null, StudyPaper? Paper = null, StudyFounding? Founding = null, StudyLine? Line = null)
 {
     public StudySchool? School(string? id)
     {
@@ -90,3 +91,7 @@ public sealed record StudyWood(string Name, string Trait);
 
 /// <summary>O jornal do povo e quantas notícias ele guarda.</summary>
 public sealed record StudyPaper(string Name, int Keep);
+
+/// <summary>O trem do povo: sai da plataforma escondida (<see cref="From"/>) para a parada da escola (<see cref="To"/>) e volta, pela linha de <see cref="Start"/> a <see cref="End"/>. Um
+/// trem por sentido a cada <see cref="EveryMinutes"/>; <see cref="School"/> é o tipo de lugar a que ele serve. Onde ele está é conta do relógio do mundo, sem estado.</summary>
+public sealed record StudyLine(string Name, string Platform, CellCoord From, CellCoord To, CellCoord Start, CellCoord End, int EveryMinutes, int RideSeconds, int Price, int School);

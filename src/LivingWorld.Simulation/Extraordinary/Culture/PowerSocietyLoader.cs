@@ -14,9 +14,9 @@ internal static class PowerSocietyLoader
     internal static StudySociety? Load(JsonNode? node, PowerStudyRules study, IReadOnlyList<PowerDescriptor> powers)
     {
         if (node is null) return null;
-        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding");
+        var block = Object(node, Root, "Kin", "Coin", "Schools", "Exams", "Match", "Council", "Circle", "Curses", "Passages", "Wands", "Paper", "Founding", "Line");
         var society = new StudySociety(List(block, Root, "Schools", School), List(block, Root, "Curses", Curse), Kin(Part("Kin")), Coin(Part("Coin")), Exams(Part("Exams")), Match(Part("Match")),
-            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")));
+            Council(Part("Council")), Circle(Part("Circle")), Passages(Part("Passages")), Wands(Part("Wands")), Paper(Part("Paper")), Founding(Part("Founding")), Line(Part("Line")));
         Unique(society.Schools.Select(s => s.Id), "Society.Schools", "Id");
         Unique(society.Schools.SelectMany(s => s.Houses).Select(h => h.Id), "Society.Schools[].Houses", "Id");
         Unique(society.Schools.SelectMany(s => s.Classes), "Society.Schools[].Classes", "Id");
@@ -68,6 +68,18 @@ internal static class PowerSocietyLoader
             if (forbidden.FirstOrDefault(f => study.Spell(f) is null) is { } unknown) throw new FieldError($"{at}.Forbidden: '{unknown}' não é feitiço deste bloco");
             return new StudyCouncil(Need(o, at, "Name"), forbidden, Int(o, at, "TrialHour", 10, 0, 23), Int(o, at, "JailDays", 30, 1, 36_500),
                 Int(o, at, "Prison", 0, 0, short.MaxValue), Text(o, at, "PrisonName") ?? "a prisão");
+        }
+
+        StudyLine? Line((JsonNode Node, string At)? part)
+        {
+            if (part is not var (raw, at)) return null;
+            var o = Object(raw, at, "Name", "Platform", "From", "To", "Start", "End", "EveryMinutes", "RideSeconds", "Price", "School");
+            LivingWorld.Domain.Geography.CellCoord Cell(string field) => o[field] is JsonArray { Count: 2 } xy && xy[0] is JsonValue a && a.TryGetValue(out int x) && xy[1] is JsonValue b && b.TryGetValue(out int y)
+                ? new(x, y) : throw new FieldError($"{at}.{field}: use [x, y]");
+            int every = Int(o, at, "EveryMinutes", 3, 1, 1440), ride = Int(o, at, "RideSeconds", 18, 1, 86_400);
+            if (ride * 2 >= every * 60) throw new FieldError($"{at}.RideSeconds: a ida e a volta não cabem em EveryMinutes");
+            return new StudyLine(Need(o, at, "Name"), Text(o, at, "Platform") ?? "a plataforma", Cell("From"), Cell("To"), Cell("Start"), Cell("End"), every, ride,
+                Int(o, at, "Price", 0, 0, 1_000_000), Int(o, at, "School", 0, 0, short.MaxValue));
         }
 
         StudyPassages? Passages((JsonNode Node, string At)? part)

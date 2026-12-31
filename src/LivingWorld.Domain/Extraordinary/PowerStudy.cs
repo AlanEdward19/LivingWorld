@@ -8,7 +8,8 @@ namespace LivingWorld.Domain.Extraordinary;
 public sealed record PowerStudyRules(
     StudyFolk Folk, IReadOnlyList<StudySpell> Spells, IReadOnlyList<StudyKit> Kits, IReadOnlyList<StudyClass> Classes, IReadOnlyList<StudyHidden> Hidden,
     IReadOnlyList<StudyBrew> Brews, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySecrecy? Secrecy = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySociety? Society = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] StudySociety? Society = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<StudyDesk>? Desks = null)
 {
     public StudySpell? Spell(string power)
     {
@@ -61,3 +62,6 @@ public sealed record StudySecrecy(long FinePerWitness, int SuspendAfter, int Sus
 public sealed record StudyBrew(string Id, string Name, string Axis, IReadOnlyList<StudyDose> Substances, int Minutes, int Difficulty, int PerBrew, int FromAgeYears, IReadOnlyList<string> Effects);
 
 public sealed record StudyDose(int Substance, int Doses);
+
+/// <summary>Uma peça em que se treina: o uso do objeto, o que ele treina (<c>spell</c> ou <c>brew</c>), quanto (‰) por hora e até que ponto: dali em diante só com aula ou praticando.</summary>
+public sealed record StudyDesk(string Use, string Of, int PerHour, int UpTo);

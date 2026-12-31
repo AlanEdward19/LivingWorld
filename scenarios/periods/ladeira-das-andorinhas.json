@@ -1,5 +1,6 @@
 {
   "Packs": ["varinha-e-vassoura"],
+  "Arcana": {"Names": "own"},
   "Fire": {
     "Causes": [
       {"Id": "cozinha", "Kind": "hearth", "Rate": 0.002, "HeatPm": 80},
@@ -1719,14 +1720,7 @@
     {"LocationTypeId": 6, "NoBuilding": true, "X": 37, "Y": 27, "MaxVacancies": 0, "Treasury": 8000, "Stock": {"1": 600}, "Prices": {"1": 2}},
     {"LocationTypeId": 7, "NoBuilding": true, "X": 32, "Y": 35, "MaxVacancies": 0, "Treasury": 1500, "Stock": {"1": 120}, "Prices": {"1": 2}},
     {"LocationTypeId": 8, "NoBuilding": true, "X": 27, "Y": 27, "MaxVacancies": 0, "Treasury": 2000, "Stock": {"3": 30}, "Prices": {"3": 9}},
-    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}},
-    {"LocationTypeId": 10, "X": 51, "Y": 46, "Orientation": 0, "MaxVacancies": 0, "Treasury": 5000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 11, "X": 51, "Y": 55, "Orientation": 180, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 12, "X": 58, "Y": 46, "Orientation": 0, "MaxVacancies": 0, "Treasury": 40000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 14, "X": 58, "Y": 55, "Orientation": 180, "MaxVacancies": 0, "Treasury": 5000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 15, "X": 51, "Y": 6, "Orientation": 0, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 13, "X": 58, "Y": 6, "Orientation": 0, "MaxVacancies": 0, "Treasury": 20000, "Stock": {}, "Prices": {}},
-    {"LocationTypeId": 16, "X": 7, "Y": 55, "Orientation": 0, "MaxVacancies": 0, "Treasury": 1000, "Stock": {}, "Prices": {}}
+    {"LocationTypeId": 9, "NoBuilding": true, "X": 27, "Y": 37, "MaxVacancies": 0, "Treasury": 3000, "Stock": {"3": 30}, "Prices": {"3": 15}}
   ],
   "WageTaxRate": 0.09,
   "Marriage": {"Common": {"UsualAgeWomen": 28, "UsualAgeMen": 30, "DowryShare": 0, "Service": null}},
