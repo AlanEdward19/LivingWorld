@@ -142,9 +142,9 @@ func test_the_prefetch_check_is_a_background_read_joined_like_the_others() -> vo
 	stream.contract_error.connect(func(e): errors.append(e))
 	var snapshots: Array = []
 	stream.snapshot_received.connect(func(e): snapshots.append(e))
-	var before: int = CursorStream._reads.size()
+	var before: int = CursorStream._tracked
 	stream.prefetch("World")
-	eq(CursorStream._reads.size(), before + 1, "a conferência do pedido adiantado está no recolhedor")
+	eq(CursorStream._tracked, before + 1, "a conferência do pedido adiantado está no recolhedor")
 	CursorStream.join_reads() # o que o transporte faz ao sair da árvore
 	eq(CursorStream._reads.size(), 0, "unida")
 	await stream.subscribe("World")
