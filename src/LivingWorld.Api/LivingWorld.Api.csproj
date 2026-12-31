@@ -23,7 +23,7 @@
     <!-- #697: de onde um poder pode vir nos mundos do menu, e com que raridade -->
     <EmbeddedResource Include="..\..\scenarios\extraordinary\menu.json" LogicalName="extraordinary.menu.json" />
     <!-- #1465: as frases da lista de acontecimentos -->
-    <EmbeddedResource Include="..\..\scenarios\events\sentences.json" LogicalName="event.sentences.json" />
+    <EmbeddedResource Include="Visual\Events\sentences.json" LogicalName="event.sentences.json" />
   </ItemGroup>
 
   <PropertyGroup>

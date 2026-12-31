@@ -5,7 +5,7 @@
 ## Onde mora cada coisa
 | O quê | Onde |
 |---|---|
-| Uma frase por espécie de acontecimento (`WorldEventKind`) | `scenarios/events/sentences.json` |
+| Uma frase por espécie de acontecimento (`WorldEventKind`) | `src/LivingWorld.Api/Visual/Events/sentences.json` |
 | Preencher a frase com gente, casa, obra e cidade | `src/LivingWorld.Api/Visual/Events/` |
 | O que o personagem do jogador sabe | `src/LivingWorld.Api/Players/PlayerNews.cs` |
 | Juntar iguais, ordenar, hora em palavras | `client/godot/Scenes/event_story.gd` |

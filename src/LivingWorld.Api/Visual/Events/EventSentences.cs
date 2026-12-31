@@ -19,7 +19,7 @@ public sealed record YoungSentence(IReadOnlyList<int> Who, EventSentence Sentenc
 
 public sealed record KindSentences(EventSentence Main, IReadOnlyList<SentenceVariant> Variants, YoungSentence? Young, bool Deed);
 
-/// <summary>#1465: as frases da lista de acontecimentos, uma por espécie, do dado <c>scenarios/events/sentences.json</c> (embutido). A linguagem das
+/// <summary>#1465: as frases da lista de acontecimentos, uma por espécie, do dado <c>src/LivingWorld.Api/Visual/Events/sentences.json</c> (embutido). A linguagem das
 /// frases está em <c>docs/domain/event-sentences.md</c>.</summary>
 public sealed class EventSentences
 {
