@@ -164,6 +164,9 @@ public static class SignificanceCalculator
             [WorldEventKind.WageUnpaid] = 0.45,
             [WorldEventKind.LifeProposalMade] = 0.05, // #955: o que aconteceu depois tem o fato próprio (o casamento, a mudança)
             [WorldEventKind.LifeProposalAnswered] = 0.05,
+            [WorldEventKind.FavorAsked] = 0.05, // #1444: o que muda a vida (a ajuda dada, a briga) tem o fato próprio
+            [WorldEventKind.FavorAnswered] = 0.05,
+            [WorldEventKind.FavorEnded] = 0.10,
             [WorldEventKind.DayJobTaken] = 0.15, // #172
             [WorldEventKind.DayJobEnded] = 0.10,
             [WorldEventKind.MovedForWork] = 0.45,

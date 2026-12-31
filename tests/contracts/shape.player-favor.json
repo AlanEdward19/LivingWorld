@@ -1,0 +1,20 @@
+{
+  "choices": [
+    {
+      "text": "string",
+      "verb": "string"
+    }
+  ],
+  "deadline": "string",
+  "id": "number",
+  "kind": "string",
+  "left": "number",
+  "mine": "boolean",
+  "name": "string",
+  "people": "[]",
+  "reward": "string",
+  "state": "string",
+  "status": "string",
+  "text": "string",
+  "who": "string"
+}

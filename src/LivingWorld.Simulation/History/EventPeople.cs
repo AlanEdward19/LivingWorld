@@ -124,6 +124,7 @@ public static class EventPeople
             or WorldEventKind.DayJobTaken or WorldEventKind.DayJobEnded or WorldEventKind.MovedForWork // #172
             or WorldEventKind.LifeProposalMade or WorldEventKind.LifeProposalAnswered // #955
             or WorldEventKind.ThingNamed => First, // #61: quem deu o nome (-1 = ninguém em particular)
+        WorldEventKind.FavorAsked or WorldEventKind.FavorAnswered or WorldEventKind.FavorEnded => FirstTwo, // #1444
         WorldEventKind.ElderTakenIn => FirstTwo, // #151: o velho e quem o acolheu
         _ => null,
     };

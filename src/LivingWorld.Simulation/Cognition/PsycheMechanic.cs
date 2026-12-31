@@ -100,6 +100,15 @@ public static class PsycheMechanic
         if (world.Extraordinary.Enabled) LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Notice(world, npc, LivingWorld.Simulation.Extraordinary.Realtime.PowerForms.Emotion); // #825: a emoção ensina ou derruba uma forma já
     }
 
+    /// <summary>#1444: a companhia de quem veio alivia uma parte (<paramref name="share"/>, 0 a 1) do luto ou do medo que se sente agora; a lembrança fica.</summary>
+    internal static void Eased(WorldState world, Npc npc, Emotion emotion, double share, long tick)
+    {
+        if (!world.NeedsRules.Psyche.Enabled) return;
+        var now = AffectOf(world, npc, tick);
+        double left = 1 - Math.Clamp(share, 0, 1);
+        Store(world, npc, tick, emotion == Emotion.Grief ? now.Grief * left : now.Grief, emotion == Emotion.Fear ? now.Fear * left : now.Fear, now.Anger, now.Joy, now.Shame, now.Loneliness * left);
+    }
+
     private static double Add(double current, double amount) =>
         amount <= 0 ? current : Math.Clamp(current + amount * (1 - current), 0, 1);
 

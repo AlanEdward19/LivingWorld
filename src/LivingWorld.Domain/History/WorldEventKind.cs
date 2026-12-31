@@ -839,4 +839,13 @@ public enum WorldEventKind
 
     /// <summary>#1444: alguém ensinou outro a lidar com o poder — payload: <c>npcId|mestreId|poderId</c>.</summary>
     PowerTaught,
+
+    /// <summary>#1444: alguém pediu ajuda a outra pessoa — payload: <c>quemPede|paraQuemId|tipo|pedidoId</c>.</summary>
+    FavorAsked,
+
+    /// <summary>#1444: a resposta a um pedido, ou o que foi feito dele — payload: <c>ajudanteId|quemPede|tipo|pedidoId|Promised, Refused, Claimed, Kept, Broken ou Caught</c>.</summary>
+    FavorAnswered,
+
+    /// <summary>#1444: um pedido acabou — payload: <c>quemPede|ajudanteId|tipo|pedidoId|cumprido, resolvido ou prazo</c> (ajudante -1 = ninguém).</summary>
+    FavorEnded,
 }

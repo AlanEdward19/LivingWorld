@@ -8,15 +8,23 @@ const Grid := preload("res://Scenes/grid.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PowerCard := preload("res://Scenes/power_card.gd") ## #1444
 const Cards := preload("res://Scenes/objective_cards.gd")
+const FavorCards := preload("res://Scenes/favor_cards.gd")
 const FaithText := preload("res://Scenes/faith_text.gd") ## #305
 const URGENT := 70 ## fallback da linha de urgência; o motor manda a dele em `urgencyLine`
 const DIARY_SHOWN := 4 ## linhas do diário à vista, as mais novas primeiro; o resto (o motor manda até 60) abre no botão
 const PRACTICE_ICON := "▲"
 
+signal favor_answered(id: int, verb: String) ## #1444: a resposta do jogador a um pedido
+signal favors_changed
+signal favor_arrived(card: Dictionary) ## #1444: alguém acabou de pedir ajuda
 signal pin_changed ## #1444: o jogador escolheu ou largou o objetivo da linha da tela
 
 var box: VBoxContainer
 var life: VBoxContainer ## #1444: o que a aba Vida mostra no alto (a janela da pessoa a adota)
+var favors_box: VBoxContainer ## #1444: a aba Pedidos
+var favors: Dictionary = {} ## #1444: os pedidos (`favors` da resposta de metas)
+var story: Array = [] ## #1444: os capítulos do passado (`story` do diário)
+var _known_favors := {} ## os pedidos que já foram avisados
 var power: Dictionary = {} ## #1444: os poderes, cada um com o seu nível (`power` da resposta de metas)
 var open_power := "" ## #1444: o poder aberto na tela; vazio = o primeiro que ainda sobe
 var pinned := "" ## #1444: o objetivo escolhido (o `kind` da meta ou `PowerCard.PIN` com o id do poder); vazio = o mais urgente
@@ -44,12 +52,17 @@ func _init() -> void:
 	life = VBoxContainer.new()
 	life.add_theme_constant_override("separation", 10)
 	life.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	favors_box = VBoxContainer.new()
+	favors_box.add_theme_constant_override("separation", 10)
+	favors_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_rebuild()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and is_instance_valid(life) and life.get_parent() == null:
-		life.free() # ninguém a adotou
+	if what == NOTIFICATION_PREDELETE:
+		for page in [life, favors_box]:
+			if is_instance_valid(page) and page.get_parent() == null:
+				page.free() # ninguém a adotou
 
 
 static func _style(color: Color, radius: int) -> StyleBoxFlat:
@@ -184,14 +197,21 @@ func set_goals(body: Dictionary) -> void:
 	power = body.get("power", {}) if body.get("power") is Dictionary else {}
 	mood = body.get("mood", {}) if body.get("mood") is Dictionary else {}
 	faith = body.get("faith", {}) if body.get("faith") is Dictionary else {}
+	favors = body.get("favors", {}) if body.get("favors") is Dictionary else {}
 	goals = plain_goals(body.get("goals", []) if body.get("goals") is Array else [])
 	skills = body.get("skills", []) if body.get("skills") is Array else []
 	urgent_line = int(body.get("urgencyLine", URGENT))
 	_rebuild()
+	favors_changed.emit()
+	for card: Dictionary in favors.get("cards", []):
+		if String(card.get("state", "")) == "open" and not bool(card.get("mine", false)) and not _known_favors.has(card.id):
+			_known_favors[card.id] = true
+			favor_arrived.emit(card)
 
 
 func set_diary(body: Dictionary) -> void:
 	entries = body.get("entries", []) if body.get("entries") is Array else []
+	story = body.get("story", []) if body.get("story") is Array else []
 	_rebuild()
 
 
@@ -214,23 +234,25 @@ func _pin_button(parent: Control, kind: String, what: String) -> void:
 
 func _focused() -> String:
 	var owner_now := get_viewport().gui_get_focus_owner() if is_inside_tree() else null
-	return String(owner_now.name) if owner_now != null and String(owner_now.name).begins_with("pin_") and (box.is_ancestor_of(owner_now) or life.is_ancestor_of(owner_now)) else ""
+	return String(owner_now.name) if owner_now != null and String(owner_now.name).begins_with("pin_") and (box.is_ancestor_of(owner_now) or life.is_ancestor_of(owner_now) or favors_box.is_ancestor_of(owner_now)) else ""
 
 
 func _rebuild() -> void:
-	var now := hash([goals, skills, entries, faith, mood, power, pinned, urgent_line, diary_open, open_power])
+	var now := hash([goals, skills, entries, faith, mood, power, pinned, urgent_line, diary_open, open_power, favors, story])
 	if now == _shown:
 		return
 	_shown = now
 	var focus := _focused()
-	for part: Control in [box, life]:
+	for part: Control in [box, life, favors_box]:
 		for child in part.get_children():
 			part.remove_child(child)
 			child.queue_free()
 	_fill_story()
 	_fill_life()
+	FavorCards.build(favors_box, favors, func(id: int, verb: String) -> void: favor_answered.emit(id, verb),
+		func(where: Control, kind: String) -> void: _pin_button(where, kind, "O caminho até a pessoa na linha sob o relógio"))
 	if focus != "":
-		for part: Control in [box, life]:
+		for part: Control in [box, life, favors_box]:
 			var again := part.find_child(focus, true, false)
 			if again is Button and again.is_visible_in_tree():
 				again.grab_focus()
@@ -241,6 +263,14 @@ func _fill_story() -> void:
 	if not power.is_empty():
 		var id := String(PowerCard.open_power(power, open_power).get("id", ""))
 		PowerCard.build_story(box, power, open_power, _open_power, func(where: Control) -> void: _pin_button(where, PowerCard.PIN + id, "O próximo nível deste poder na linha sob o relógio"))
+	if not story.is_empty(): # #1444: o que o passado dele já escreveu
+		Cards.heading(box, "Sua vida até aqui")
+		var chapters := Cards.grid(box)
+		for chapter: Dictionary in story:
+			var told := Cards.card(chapters)
+			Cards.text(told, String(chapter.get("title", "")), 16, Cards.GOLD)
+			for line: String in chapter.get("lines", []):
+				Cards.text(told, line, 14, Color(1, 1, 1, 0.88))
 	if not faith.is_empty(): # #305
 		Cards.text(Cards.card(box), FaithText.line(faith), 15, Color("d8c7ff"))
 	if not skills.is_empty():

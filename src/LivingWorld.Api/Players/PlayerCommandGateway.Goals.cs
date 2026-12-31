@@ -71,6 +71,7 @@ public sealed partial class PlayerCommandGateway
             if (LivingWorld.Simulation.Objects.MoodMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } mood) result["mood"] = mood; // #262: aspiração, pontos, desejos e o que acabou de cumprir
             if (LivingWorld.Simulation.Objects.FaithMechanic.ViewOf(world, npc, world.CurrentDate.TotalMilliseconds) is { } faith) result["faith"] = faith; // #305: a fé do corpo e o dom que ele tem
             if (LivingWorld.Simulation.Extraordinary.Realtime.PowerMasteryView.For(world, npc) is { } power) result["power"] = power; // #1444: o nível no poder, o que falta e como treinar
+            result["favors"] = LivingWorld.Simulation.Favors.FavorsView.For(world, npc); // #1444: o que lhe pediram, o que ele pediu e o que falta
             return new PlayerReply(StatusCodes.Status200OK, result, null);
         }
     }
@@ -104,6 +105,7 @@ public sealed partial class PlayerCommandGateway
                 npcId = npc.Id.Value,
                 name = npc.Name,
                 controlledSinceMs = since ?? 0L,
+                story = LivingWorld.Simulation.Favors.LifeStory.Of(world, npc), // #1444: os capítulos que o passado dele já tem
                 entries = PlayerDiary.Of(world, npc, playerId, players.Log, since).Select(e =>
                 {
                     long hours = e.AtMs / WorldMillis.PerHour;
