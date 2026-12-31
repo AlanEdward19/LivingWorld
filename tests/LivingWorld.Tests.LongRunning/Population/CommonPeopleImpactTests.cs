@@ -16,11 +16,16 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
 
     private sealed class Tally : IWorldEventSink
     {
-        public int Assaults, Homicides, Deaths, Falls, Throws, ByWind, ByRubble, Hurt, GaleHurt, FallDeaths;
+        public int Assaults, Domestic, DomesticDeaths, Homicides, Deaths, Falls, Throws, ByWind, ByRubble, Hurt, GaleHurt, FallDeaths;
 
         public void Record(WorldEvent e)
         {
             if (e.Kind == WorldEventKind.Assault) Assaults++;
+            else if (e.Kind == WorldEventKind.DomesticViolence)
+            {
+                Domestic++;
+                if (e.Payload.Split('|')[5] == "morto") DomesticDeaths++;
+            }
             else if (e.Kind == WorldEventKind.GaleInjury) GaleHurt++;
             else if (e.Kind == WorldEventKind.BodyThrown)
             {
@@ -39,7 +44,7 @@ public class CommonPeopleImpactTests(ITestOutputHelper output)
             }
         }
 
-        public override string ToString() => $"brigas {Assaults}, homicídios {Homicides}, mortes {Deaths} (de queda {FallDeaths}), feridos do vento {GaleHurt}; quedas {Falls}, "
+        public override string ToString() => $"brigas {Assaults}, agressões em casa {Domestic} (mortes {DomesticDeaths}), homicídios {Homicides}, mortes {Deaths} (de queda {FallDeaths}), feridos do vento {GaleHurt}; quedas {Falls}, "
             + $"lançados {Throws}, do vento {ByWind}, de desabamento {ByRubble}, com ferimento no choque {Hurt}";
     }
 
