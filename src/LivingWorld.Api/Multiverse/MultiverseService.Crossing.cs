@@ -455,6 +455,7 @@ public sealed partial class MultiverseService
                 changed = true;
             }
         Mourn(registry, id, TravelersOf(world));
+        _mourned = (new(world), now);
         changed |= Route(place, known);
         return Answer(place, world.Multiverse!.Requests, known) || changed;
     }

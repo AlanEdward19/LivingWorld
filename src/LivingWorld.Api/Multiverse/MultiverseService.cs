@@ -97,6 +97,7 @@ public sealed partial class MultiverseService
     }
 
     private (WorldState World, long Tick, IReadOnlyList<SavedTraveler> Travelers)? _asSaved; // #985: quem de fora estava vivo no instante que se grava
+    private (WeakReference<WorldState> World, long Ms)? _mourned; // sem segurar o mundo: a última virada em que se olhou quem de fora vivia: um save que acaba depois dela conta um instante mais velho
     private bool _gathering; // o que o save do dia solta (OnSaved) muda o registro várias vezes: ele se grava uma, no fim. Só com o portão
     private bool _behindWorld; // um parado se grava fora do portão, e o registro já sabe do dia dele: ninguém o grava antes (KeepAside). Só com o portão
     private MultiverseRegistry? _gathered;
@@ -195,7 +196,8 @@ public sealed partial class MultiverseService
         if (id != _library.CurrentId) return; // o último dia de quem acabou, codificado ao lado: o aberto já é outro
         if (Sync(id, world) is not { } registry) return;
         registry.Incursions?.Saved(id, world.Multiverse!, _library.Info(id)!.CurrentDate * WorldMillis.PerHour, DayMs(world)); // o save do dia corre ao lado: o mundo pode já estar adiante dele
-        if (!Slicing) Mourn(registry, id, then); // quem sai desta linha já sabe quem ficou nela
+        bool old = _mourned is { } seen && seen.World.TryGetTarget(out var turned) && ReferenceEquals(turned, world) && then.Any(t => t.AtMs < seen.Ms);
+        if (!Slicing && !old) Mourn(registry, id, then); // quem sai desta linha já sabe quem ficou nela
         Persist(registry);
     }
 
