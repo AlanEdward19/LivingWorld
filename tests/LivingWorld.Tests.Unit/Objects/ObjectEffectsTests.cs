@@ -35,7 +35,8 @@ public class ObjectEffectsTests
         ObjectCatalogScenarioLoader.Load(Root(bedEffect, tableEffect, tweak)).Value!;
 
     private static (WorldState World, WorldClock Clock) World(ulong seed, ObjectCatalog? catalog, int population = 30) =>
-        ScenarioRunner.Create(seed: seed, initialPopulation: population, objectCatalog: catalog);
+        ScenarioRunner.Create(seed: seed, initialPopulation: population, objectCatalog: catalog,
+            needsRules: ScenarioRunner.DefaultNeedsRules with { SelfCare = null }); // a duração vem do catálogo de ações; a da refeição do SelfCare está em SelfCareTests
 
     private static Npc Resident(WorldState world) => world.Npcs.First(n => n.IsAlive && n.Household is not null);
 

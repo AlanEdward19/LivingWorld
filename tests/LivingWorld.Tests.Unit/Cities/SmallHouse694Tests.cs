@@ -132,10 +132,11 @@ public class SmallHouse694Tests
             Assert.True(BodySymptoms.Start(world, marina, new LivingWorld.Domain.Objects.SymptomCause("test-bed", [new("fever", 100), new("weakness", 100)], RiseMin: 0, HoldMin: 3_000, FallMin: 60), now));
         if (taken)
             world.UseCrime(LivingWorld.Domain.Crime.CrimeRules.Default, new LivingWorld.Simulation.Crime.CrimeLedger { Captives = [new() { Victim = rafael.Id.Value, Offender = -1 }] });
-        long before = rafael.Wallet.Amount;
-        Live(run, 1, _ => { });
+        long before = rafael.Wallet.Amount, left = before;
+        Assert.Equal(taken, world.IsHeld(rafael.Id));
+        Live(run, 1, _ => { if (!taken || world.IsHeld(rafael.Id)) left = rafael.Wallet.Amount; }); // o levado é solto na virada do dia: só conta enquanto está preso
         Assert.Equal(inBed, BodySymptoms.WantsRest(world, marina, now + 3_600_000));
-        Assert.Equal(moves, rafael.Wallet.Amount < before);
+        Assert.Equal(moves, left < before);
     }
 
     /// <summary>A criança acolhida, sem pai nem mãe na casa, paga só a parte dela da lista; o filho cobre a lista toda.</summary>
