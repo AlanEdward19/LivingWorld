@@ -100,7 +100,7 @@ internal static class Theft
         var resource = new ResourceType(resourceId);
         foreach (var shop in world.Workplaces)
         {
-            if (shop.City != npc.City || shop.Stock.GetValueOrDefault(resource) < 1) continue;
+            if (shop.City != npc.City || shop.Stock.GetValueOrDefault(resource) < 1 || !Sells(world, shop)) continue;
             if (npc.Wallet.Amount >= Math.Max(1, shop.Prices.GetValueOrDefault(resource))) return true;
         }
         return false;
@@ -165,9 +165,13 @@ internal static class Theft
     {
         var resource = new ResourceType(resourceId);
         foreach (var shop in world.Workplaces)
-            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1) return true;
+            if (shop.City == city && shop.Stock.GetValueOrDefault(resource) >= 1 && Sells(world, shop)) return true;
         return false;
     }
+
+    /// <summary>#1122: há quem venda ali: a oficina fechada e a feira sem banca aberta não vendem nada.</summary>
+    private static bool Sells(WorldState world, Workplace shop) => !shop.Closed
+        && (LivingWorld.Simulation.Objects.FairGround.RuleOf(world, shop) is null || LivingWorld.Simulation.Objects.Groceries.HasStallNow(world, shop));
 
     private static int Distance(CellCoord a, CellCoord b) => Math.Abs(a.X - b.X) + Math.Abs(a.Y - b.Y);
 

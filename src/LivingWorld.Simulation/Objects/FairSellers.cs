@@ -30,7 +30,7 @@ public static class FairSellers
     }
 
     private static bool There(WorldState world, OutingState o, long store, long atMs) =>
-        o.Place == Selling && o.Store == store && atMs >= o.AtMs && atMs < o.AtMs + o.StayMs && world.FindNpc(new NpcId(o.Npc)) is { IsAlive: true };
+        o.Place == Selling && o.Store == store && atMs >= o.AtMs && atMs < o.AtMs + o.StayMs && world.FindNpc(new NpcId(o.Npc)) is { IsAlive: true } && !world.IsHeld(new NpcId(o.Npc)); // #1122: quem foi preso ou levado não está na barraca
 
     /// <summary>As barracas (o índice do lugar) com alguém vendendo em <paramref name="atMs"/>.</summary>
     public static IReadOnlyList<int> StallsAt(WorldState world, Workplace store, long atMs)
@@ -131,7 +131,8 @@ public static class FairSellers
         if (!npc.IsAlive || world.FindWorkplace(new WorkplaceId(trip.Store)) is not { Closed: false } store || FairGround.RuleOf(world, store)?.Sellers is not { } rules) return;
         if (stage == "oa" && trip.Place == PastimeOuting.Fair && trip.AtMs == atMs)
         {
-            if (At(world, store, trip.Stall, atMs) is not { } seller) return;
+            if (Arrive(world, store, npc, HouseOf(world, npc), trip.Stall, atMs) is not { } stall || At(world, store, stall, atMs) is not { } seller) return;
+            if (trip.Stall != stall) { trip.Stall = stall; world.CareersChanged(); }
             Snack(world, npc, store, rules, seller);
             WorkTalk.AtStall(world, npc, seller, atMs);
         }
@@ -203,6 +204,39 @@ public static class FairSellers
 
     // ------------------------------------------------------------------------------------------------ quem vai
 
+    /// <summary>#1122: esta casa conta com alguém vendendo na feira de hoje? Não sabe de longe: conta, até dar com a feira vazia. Cada ida perdida seguida divide a vontade (<c>doubt</c>), e quem conhece
+    /// alguém que saiu para vender hoje ouviu dele. Uma decisão por casa e dia, do acaso semeado.</summary>
+    internal static bool Expects(WorldState world, GroceryStore rule, Workplace store, Household household, HouseFood? house, long ms)
+    {
+        if (rule.Fair?.Sellers is not { } rules || house is not { FairEmpty: > 0 and var lost } || Told(world, store, household)) return true;
+        double will = 1;
+        for (int i = 0; i < lost; i++) will *= 1 - (rules.Doubt ?? DefaultDoubt);
+        return world.Rng.OneShot($"fair-hope-{household.Id.Value}-{ms / DayMs(world)}").NextDouble() < will;
+    }
+
+    /// <summary>Sem <c>doubt</c> no dado: cada ida perdida corta a vontade pela metade.</summary>
+    private const double DefaultDoubt = 0.5;
+
+    private static bool Told(WorldState world, Workplace store, Household household)
+    {
+        if (world.Careers?.Outings is not { } list) return false;
+        foreach (var o in list)
+            if (o.Place == Selling && o.Store == store.Id.Value)
+                foreach (var member in household.Members)
+                    if (member.Value == o.Npc || world.Relationships.ContainsKey(new RelationshipKey(member, new NpcId(o.Npc)))) return true;
+        return false;
+    }
+
+    /// <summary>#1122: na chegada: a barraca escolhida na saída ou, se ali não há ninguém, outra aberta; nula e a casa se lembra quando a feira está vazia.</summary>
+    internal static int? Arrive(WorldState world, Workplace store, Npc npc, HouseFood? house, int? stall, long nowMs)
+    {
+        if (At(world, store, stall, nowMs) is null) stall = FairGround.Pick(world, store, npc, nowMs);
+        if (house is null || stall is not null && house.FairEmpty == 0) return stall;
+        house.FairEmpty = stall is null ? house.FairEmpty + 1 : 0;
+        world.FoodChanged();
+        return stall;
+    }
+
     /// <summary>A hora em que esta casa quer ir à feira de hoje: espalhada pela manhã, uma por casa e dia, e mais cedo quanto menos fresco ela tem (sem nada, na abertura).</summary>
     internal static long WantMs(WorldState world, GroceryRules g, GroceryStore rule, Household household, long ms)
     {
@@ -228,14 +262,17 @@ public static class FairSellers
         return next;
     }
 
-    /// <summary>O passeio na feira cabe agora? A feira do dado (<c>outing.store</c>), aberta e com alguém vendendo na chegada, a pé de casa.</summary>
+    private static HouseFood? HouseOf(WorldState world, Npc npc) => npc.Household is { } home ? world.Food?.Of(home.Value) : null;
+
+    /// <summary>O passeio na feira cabe agora? A feira do dado (<c>outing.store</c>), aberta na chegada, a pé de casa, e em que a casa conta com quem venda (<see cref="Expects"/>).</summary>
     internal static (Workplace Store, (long AtMs, long BackMs) Plan, int Stall)? Stroll(WorldState world, Npc npc, PlanOuting o, int slackMin, int stayMin, long nowMs)
     {
         if (Groceries.RulesOf(world)?.Groceries is not { } g || Today(world, o.Store, nowMs) is not var (_, closes) || nowMs >= closes) return null;
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { } home || g.Stores?.FirstOrDefault(r => r.LocationType == o.Store) is not { } rule) return null;
         foreach (var store in world.Workplaces)
             if (!store.Closed && store.LocationType.Id == o.Store && FairGround.RuleOf(world, store) is { Sellers: not null } fair && Groceries.WalkMs(world, g, npc, store) is var walk && walk <= fair.NearMin * MinuteMs
-                && nowMs + walk + stayMin * MinuteMs <= closes && FairGround.Pick(world, store, npc, nowMs + walk) is { } stall
-                && ShopTrip.Plan(world, npc, walk, stayMin, slackMin, nowMs, o.Store) is { } plan) return (store, plan, stall);
+                && nowMs + walk + stayMin * MinuteMs <= closes && FairGround.PlacesOf(world, store).Count > 0 && Expects(world, rule, store, home, HouseOf(world, npc), nowMs)
+                && ShopTrip.Plan(world, npc, walk, stayMin, slackMin, nowMs, o.Store) is { } plan) return (store, plan, FairGround.Pick(world, store, npc, nowMs + walk) ?? 0);
         return null;
     }
 
