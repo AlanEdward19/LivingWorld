@@ -30,23 +30,17 @@ Each one appears under **Novo mundo** (new world), with its pack already on. Ent
 
 ![A young woman shooting a white thread across a paved square](media:world-threads.webp "Lívia in Altos do Varal.")
 
-## One example: super speed
+## Give one to anyone
 
-Above a certain speed, the world slows down for the runner. In the fastest pack it drops to 7% of its normal pace at 240 meters per second. This only happens when you play alone. Ordinary eyes see a blur with a trail behind it and cannot tell who it was.
+A power does not have to come with the world. On someone's card, open **Mais** and choose **Dar poder…** to pick one from the catalog, or **Tirar poder…** to take it away. Nobody is special: neighbors, rivals and you all follow the same rules.
 
-- **Your own limit.** Top speed varies from person to person. Practice raises it.
-- **Breath.** It drops while you run and comes back on its own, fast when you stand still and slowly when you walk. The faster you go, the more it costs.
-- **Hunger and sleep.** Running burns food and makes you sleepy. Hungry, tired or cold, you run slower. Keep pushing on an empty stomach and you faint.
-- **Turns and ground.** Mud, snow and ice make safe turns wider and braking longer. You skid first, then fall.
-- **Impact.** Hitting a wall or a person hurts both sides.
-- **Water and walls.** Go fast enough and you cross water on foot. Jump at a wall while running and you run up it. Too slow, and you sink or fall.
-- **Weak points.** Each power has its own. Someone who learns yours can use it against you.
+## Every gift has a price
 
-NPCs follow the same rules and weigh hunger, distance and risk before they run.
-
-![A fair-haired runner crossing a paved square with thin glowing lines trailing behind](media:speedster.webp "A runner and the trail he leaves.")
-
-To try it, become Elias in Campina do Poente, tap Shift twice and hold the second tap. A single press is an ordinary run. In Bairro das Horas, one of Nuno's twelve bodies runs too.
+- **Fire you charge** runs out, and only practice makes it better.
+- **A borrowed body** lasts a few minutes and then leaves you as you were.
+- **A strong thread** does not make you tough: you still fall, and you still get hurt.
+- **Speed** slows the world around the runner when you play alone. It burns breath and food, needs wide turns on mud and ice, and hurts both sides in a crash. To try it, become Elias in Campina do Poente, tap Shift twice and hold the second tap.
+- **A weak point** belongs to each power. Someone who learns yours can use it against you.
 
 ## Using them
 

@@ -127,6 +127,16 @@ def resolve(text, pages, lang, slug, up):
     return re.sub(r'(href|src|srcset)="(page|repo|media):([^"]*)"', link, text)
 
 
+def game_data(page, t, url):
+    """Os dados estruturados da página inicial: a busca entende que isto é um jogo, para quais sistemas e quanto custa."""
+    data = {"@context": "https://schema.org", "@type": "VideoGame", "name": "Living World", "description": page["desc"], "url": url,
+            "image": BASE + "og.jpg", "genre": ["Simulation", "Sandbox"], "gamePlatform": ["Windows", "Linux", "macOS"],
+            "operatingSystem": "Windows, Linux, macOS", "applicationCategory": "GameApplication", "inLanguage": "pt-BR",
+            "downloadUrl": f"{REPO}/releases/latest", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+            "author": {"@type": "Person", "name": t["license"].split("2026 ")[1].split(".")[0]}}
+    return '<script type="application/ld+json">' + json.dumps(data, ensure_ascii=False).replace("<", "\\u003c") + "</script>"
+
+
 def render(pages, lang, slug, template):
     page, t = pages[lang, slug], CFG["langs"][lang]
     here = path_of(lang, slug)
@@ -154,7 +164,8 @@ def render(pages, lang, slug, template):
         "desc": html.escape(page["desc"]), "url": BASE + here, "base": BASE, "alt": alt, "up": up, "repo": REPO, "other": other,
         "body_class": "home" if page["home"] else "docs", "home": f"{up}{path_of(lang, 'index')}" or "./",
         "menu": "".join(a(s) for s in CFG["menu"] if (lang, s) in pages), "main": main,
-        **{k: t[k] for k in ("skip", "foot", "license", "source", "issues", "language")},
+        "data": game_data(page, t, BASE + here) if page["home"] else "",
+        **{k: t[k] for k in ("locale", "og_alt", "skip", "foot", "license", "source", "issues", "language")},
     }
     out = re.sub(r"\{\{(\w+)\}\}", lambda m: values[m[1]], template)
     return resolve(out, pages, lang, slug, up)

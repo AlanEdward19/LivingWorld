@@ -1,6 +1,12 @@
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.svg"><img alt="Living World" src="docs/media/cover-light.svg" width="100%"></picture></p><h2 align="center">Any world. Any universe. Endless possibilities.</h2><p align="center"><b>Living World is a persistent life and society simulator with a 3D sandbox client:</b> NPCs with families, jobs and memories, economies, growing towns, planets and a multiverse, all on one deterministic engine.</p><p align="center">Describe a world in data. Press play. People are born in it, work, fall in love, hold grudges and die, and it all keeps going whether you are watching or not.</p>
-<p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/releases/latest"><b>Download</b></a> · <a href="#play">Play</a> · <a href="#build-your-own-world">Build a world</a> · <a href="#how-it-works">How it works</a> · <a href="#whats-next">What's next</a> · <a href="docs/README.md">Docs</a> · <a href="CONTRIBUTING.md">Contributing</a></p><p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/AlanEdward19/LivingWorld/ci.yml?branch=main&style=flat-square&label=CI"></a> <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-2f4577?style=flat-square"> <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-4f86b8?style=flat-square"> <img alt="Simulation: deterministic" src="https://img.shields.io/badge/simulation-deterministic-dd8d62?style=flat-square"> <img alt="LLM: optional" src="https://img.shields.io/badge/LLM-optional-a4553a?style=flat-square"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/cover-dark.svg"><img alt="Living World. Seven doorways, each opening onto a different world: a camp, a village, a castle, a universe, a city, a forest and another planet" src="docs/media/cover-light.svg" width="100%"></picture></p><h2 align="center">Any world. Any universe. Endless possibilities.</h2><p align="center"><b>If you can describe a world, you can switch it on.</b> A stone-age camp. A medieval valley. A city where one person can fly. A town on a planet you designed.</p><p align="center">Living World is a persistent life and society simulator with a 3D game client. People are born, work, fall in love, hold grudges and die in it, and it all keeps going whether you are watching or not. Watch from the stars, or become any one of them.</p>
+<p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/releases/latest"><b>Download</b></a> · <a href="#new-in-v020">What's new</a> · <a href="#play">Play</a> · <a href="#build-your-own-world">Build a world</a> · <a href="#how-it-works">How it works</a> · <a href="#whats-next">What's next</a> · <a href="docs/README.md">Docs</a> · <a href="CONTRIBUTING.md">Contributing</a></p><p align="center"><a href="https://github.com/AlanEdward19/LivingWorld/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/AlanEdward19/LivingWorld/ci.yml?branch=main&style=flat-square&label=CI"></a> <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-2f4577?style=flat-square"> <img alt="Godot 4.7" src="https://img.shields.io/badge/Godot-4.7-4f86b8?style=flat-square"> <img alt="Simulation: deterministic" src="https://img.shields.io/badge/simulation-deterministic-dd8d62?style=flat-square"> <img alt="LLM: optional" src="https://img.shields.io/badge/LLM-optional-a4553a?style=flat-square"></p><!-- Photo and video slots, sizes and shot list: docs/media/README.md. Replace a file under the same name and it changes here and on the site. -->
 <p align="center"><img alt="One continuous camera move: linked universes, a galaxy, a solar system with a comet, a planet, then farmland around a town" src="docs/media/descent.webp" width="100%"><br><sub>From the multiverse to the fields around one town, in a single zoom. Captured in the game.</sub></p>
+
+## New in v0.2.0
+- **Powers for anyone.** Open a person's card and give them a power, or take one away, even in a world that started without any. The character creator has a step for it too. The catalog gathers every power from the installed packs and the ones you made yourself.
+- **Winter means something.** Homes buy or gather firewood, dress for the cold and light lamps. A cold house brings illness, and on the worst days some people stay home from work. Families hunt, and the town decides each year how much grain to keep.
+- **Fire.** A hearth, a lamp, lightning or a grudge can start one. It follows the wind from roof to roof while neighbors line up with buckets, and someone may go back in for a child.
+- **Three keys to play, or a gamepad.** **E** acts, **Tab** is you, **Esc** is the menu, and there is a full gamepad layout. [Everything new, and how to try it](https://alanedward19.github.io/LivingWorld/whats-new/).
 
 ## From the multiverse to a front door
 Scroll out from a street and you reach the planet, then its star, the galaxy, and the other universes. Scroll back in and someone is still working the same field, in light that follows the hour and the weather, under drifting cloud shadows, until the lamps come on. The sky is not a backdrop: day length, year, seasons and tides are computed from the planet's size, tilt, orbit and moon. Change the numbers and you change the harvest.
@@ -27,7 +33,7 @@ Everyone has a body, needs, a temperament, a family, a job and a memory. They le
 |:---:|:---:|
 | <sub>Falling toward someone else's sky.</sub> | <sub>Two people look up at the right moment.</sub> |
 
-An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, a thread that swings, a body that changes shape and a runner's speed.
+An origin, a gift, a weakness, a town that has to live with it. The four worlds below run on the same engine as the quiet medieval village. Their heroes, rivals, weaknesses and frightened neighbors come from JSON files. There is no code for any of them. The same generic rules cover flight, heat, speed, a thread that swings and a body that changes shape, for you and for everyone else.
 
 | <img alt="A red-haired fighter firing a blinding beam of energy" src="docs/media/world-embers.webp"> | <img alt="A figure wrapped in teal flames on a city square while neighbors watch" src="docs/media/world-hours.webp"> |
 |:---:|:---:|
@@ -38,7 +44,7 @@ An origin, a gift, a weakness, a town that has to live with it. The four worlds 
 | <sub><b>A runner.</b> So fast that the world slows down around him.</sub> | <sub>Describe it in a file, like the others.</sub> |
 
 ## Build your own world
-If you can describe it, you can try to live in it. Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
+Start from a prehistoric, medieval, modern, futuristic or creature setting, then change the map, the people, the prices, the powers, the planet or the sky. This is the heat vision from Campina do Poente, above, straight from [`filho-do-poente/pack.json`](scenarios/packs/filho-do-poente/pack.json):
 
 ```json
 {
@@ -82,8 +88,7 @@ Or double-click `Jogar.cmd` on Windows, `Jogar.command` on macOS. Changing the c
 - **Colliding universes.** Another world breaks through the sky, and both sides live with the outcome ([#691](https://github.com/AlanEdward19/LivingWorld/issues/691), [#912](https://github.com/AlanEdward19/LivingWorld/issues/912)).
 - **Time travel you live through.** Today it is a menu command that opens a new branch and leaves the original untouched. It is being redesigned as part of play ([#695](https://github.com/AlanEdward19/LivingWorld/issues/695)).
 - **Deeper civilizations.** Culture, organizations, government, law and diplomacy ([#111](https://github.com/AlanEdward19/LivingWorld/issues/111)).
-
-**Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
+- **Rough edges in this build.** The first time you enter a world the picture can freeze for about three seconds ([#1389](https://github.com/AlanEdward19/LivingWorld/issues/1389)).
 
 Phases and acceptance criteria live in the [ROADMAP](ROADMAP.md). Images are captured in the game. The powered worlds and the farmhouse scene were captured before the current character models.
 
@@ -92,5 +97,3 @@ Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), o
 
 ## License
 All rights reserved ([LICENSE](LICENSE)). The code is public to read; copying, modifying or distributing it requires written permission from the author.
-
-<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/media/logo-dark.svg"><img alt="Living World" src="docs/media/logo-light.svg" width="260"></picture></p>
