@@ -61,9 +61,10 @@ Mediana, mínimo e máximo de 20 sementes: vila padrão (10 anos) e cenário de 
    regrava nada**. Se a piora é o preço aceito da mudança, repita com `--aceita-desvio "<motivo>"`: o motivo e os desvios ficam em
    `LastAccepted`, à vista de quem revisa o PR.
 
-## Retrato de partida (2026-12-23)
+## Retrato de partida (2026-12-31)
 
-- Vila padrão: 19% dos despertares mantêm a ação (eram 42 a 45% no AD-126); 71% das decisões são rotina e 2% têm
-  emoção no motivo.
-- **Cenário de referência**: 59% do tempo na estrada e, em algumas sementes, a vila morre no primeiro ano. É o defeito da #141, que o
-  PR 773 corrige. Enquanto alguma semente se extingue, a faixa dele não serve de régua, e o `civ-report` diz isso em vez de comparar.
+- **Vila padrão**: 12% dos despertares mantêm a ação (eram 42 a 45% no AD-126); 78% das decisões são rotina e 2% têm emoção no motivo.
+- **Cenário de referência**: nenhuma das 20 sementes se extingue desde a #141 (mínimo de 94 pessoas), então a faixa dele também é régua.
+- **Contra a primeira medida (2026-12-23)**, a vila padrão gasta 2% do tempo na estrada em vez de 21%, e o tempo foi para trabalho, sono,
+  conversa e ócio. As pessoas do mesmo ofício ficaram mais parecidas (55% → 45% das horas diferentes), mais gente troca de ação na mesma
+  hora (53% → 63%) e o ócio sem motivo subiu (4% → 11%). É a `main` que mudou; os desvios estão em `LastAccepted`.

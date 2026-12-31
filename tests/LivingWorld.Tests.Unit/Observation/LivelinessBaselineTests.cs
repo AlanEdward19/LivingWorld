@@ -108,8 +108,7 @@ public class LivelinessMutationTests
         var village = LivelinessRuler.Bands(LivelinessRuler.Village)[metric];
         Assert.True(idle < village.Min, $"{metric}: o mundo ocioso ({idle}) cabe na faixa [{village.Min} a {village.Max}]");
         Assert.True(noise > village.Max, $"{metric}: o mundo de ruído ({noise}) cabe na faixa [{village.Min} a {village.Max}]");
-        // O cenário de referência só serve de régua quando nenhuma semente perde a vila inteira (#141): mundo extinto é o próprio "mundo morto".
-        if (LivelinessRuler.Bands(LivelinessRuler.Reference)["guard_population"].Min <= 0) return;
+        Assert.True(LivelinessRuler.Bands(LivelinessRuler.Reference)["guard_population"].Min > 0, "a referência só serve de régua se nenhuma semente perde a vila (#141)");
         var reference = LivelinessRuler.Bands(LivelinessRuler.Reference)[metric];
         Assert.True(idle < reference.Min && noise > reference.Max, $"{metric}: a faixa da referência [{reference.Min} a {reference.Max}] deixa passar {idle} ou {noise}");
     }
@@ -183,16 +182,18 @@ public class LivelinessMutationTests
         Assert.Empty(LivelinessVerdict.Compare(before, Reseeded(metric, (v, _) => v - step)));
     }
 
-    /// <summary>Os dois casos que passavam: população 22 para 17 e emprego 1,00 para 0,82, os dois dentro da faixa entre sementes.</summary>
+    /// <summary>Os dois casos que passavam: população 22 para 17 e emprego 1,00 para 0,82. O emprego 5% menor cabe na faixa entre sementes, e também é acusado.</summary>
     [Fact]
     public void A_village_with_five_people_less_or_a_fifth_less_jobs_does_not_pass()
     {
         var smaller = Reseeded("guard_population", (v, _) => v - 5);
         var jobless = Reseeded("guard_employment", (v, _) => v * 0.82);
         Assert.InRange(smaller["guard_population"].Median, Village["guard_population"].Min, Village["guard_population"].Max);
-        Assert.InRange(jobless["guard_employment"].Median, Village["guard_employment"].Min, Village["guard_employment"].Max);
+        var fewerJobs = Reseeded("guard_employment", (v, _) => v * 0.95);
+        Assert.InRange(fewerJobs["guard_employment"].Median, Village["guard_employment"].Min, Village["guard_employment"].Max);
         Assert.Equal("guard_population", Assert.Single(LivelinessVerdict.Compare(Village, smaller)).Metric);
         Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, jobless)).Metric);
+        Assert.Equal("guard_employment", Assert.Single(LivelinessVerdict.Compare(Village, fewerJobs)).Metric);
     }
 
     [Fact]
