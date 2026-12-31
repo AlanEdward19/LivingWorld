@@ -60,6 +60,7 @@ public class PortalTravelTests
         {
             host.Host.Clock.Tick(host.World, Step);
             host.Service.Following.GetAwaiter().GetResult();
+            host.Service.Running.GetAwaiter().GetResult(); // o outro lado vive antes o tempo em que ficou parado
         }
     }
 
@@ -195,13 +196,19 @@ public class PortalTravelTests
         void Step1() { there.SetFine(null); if (there.Interior is not null) there.ExitBuilding(); there.MoveTo(spot, past.CurrentDate.TotalHours); Portals.Stepped(past, Context(past), there, spot); }
         Step1();
         Assert.Null(past.Multiverse!.Portals); // cedo demais
-        host.LiveHours((int)((way.FromMs - past.CurrentDate.TotalMilliseconds) / 3_600_000) + 1);
+        while (past.CurrentDate.TotalMilliseconds < way.FromMs) // ele come, bebe e dorme enquanto espera
+        {
+            foreach (string need in new[] { "hunger", "thirst", "sleep" }) there.SetBuiltinNeedAtMs(need, 100, past.CurrentDate.TotalMilliseconds);
+            host.LiveHours(1);
+        }
         Assert.Same(past, host.World);
+        Assert.True(there.IsAlive && there.ControllerId == Player, $"vivo: {there.IsAlive}; de quem: {there.ControllerId}; {host.StoryOf(there.Id)}");
         Step1();
         var portal = Assert.Single(past.Multiverse.Portals!);
         Assert.Equal(home.Seed, portal.ToSeed);
         host.StepInto(there, portal);
         Go(host, 3000, () => !ReferenceEquals(past, host.World));
+        Assert.False(ReferenceEquals(past, host.World), $"não partiu: {past.Multiverse.OngoingOf(there.Id)}; fim {past.Multiverse.EndOf(there.Id)}; portais {string.Join(' ', past.Multiverse.Portals ?? [])}; andamento {host.Service.CurrentJob}; agora {past.CurrentDate.TotalMilliseconds}, em {PlayerGround.PoseOf(past, there)}; {host.StoryOf(there.Id)}");
         Assert.Equal((line, me.Id), (host.Library.CurrentId, PlayerCommands.ControlledBy(host.World, Player)!.Id));
         Assert.Null(host.Service.Passages(Player)!.WayHome);
     }

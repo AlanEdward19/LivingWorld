@@ -61,8 +61,9 @@ public static class Portals
         ScheduleClose(ctx, portal);
     }
 
+    /// <summary>Um milésimo depois, como em <see cref="Stepped"/>: numa hora cheia, o que se marca para o próprio instante cai no balde que o relógio já esvaziou, e não acontece nunca.</summary>
     private static void ScheduleClose(TickContext ctx, WorldPortal portal) =>
-        ctx.ScheduleEventAtMs(portal.ClosesMs, PassageSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{CloseEvent}|{portal.Number}"));
+        ctx.ScheduleEventAtMs(portal.ClosesMs + 1, PassageSystem.SystemName, string.Create(CultureInfo.InvariantCulture, $"{CloseEvent}|{portal.Number}"));
 
     private static void Log(TickContext ctx, WorldEventKind kind, WorldPortal portal, string last) =>
         ctx.LogEvent(kind, string.Create(CultureInfo.InvariantCulture, $"{portal.Owner.Value}|{portal.Passage}|{portal.Cell.X}|{portal.Cell.Y}|{last}"), sourceSystem: Crossing.SourceSystem);
@@ -76,7 +77,7 @@ public static class Portals
         foreach (var portal in portals)
             if (portal.Cell == cell && SamePlace(world, npc, portal))
             {
-                ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds, PassageSystem.SystemName,
+                ctx.ScheduleEventAtMs(world.CurrentDate.TotalMilliseconds + 1, PassageSystem.SystemName,
                     string.Create(CultureInfo.InvariantCulture, $"{StepEvent}|{portal.Number}|{npc.Id.Value}"));
                 return;
             }
