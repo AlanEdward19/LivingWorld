@@ -32,7 +32,7 @@ const ACTIONS: Array[Array] = [
 	["watch_act", "Ação principal da ficha (segure: todas)", KEY_E, WATCH], ["watch_rotate", "Girar a vista", KEY_Q, WATCH],
 	["watch_follow", "Seguir (no espaço: voltar)", KEY_F, WATCH], ["watch_next", "Próximo acontecimento (segure: só assistir)", KEY_SPACE, WATCH],
 	["watch_layers", "Camadas do mapa", KEY_C, WATCH], ["watch_window", "Mundo: pessoas, histórias, cidade e linhas do tempo", KEY_TAB, WATCH],
-	["watch_floor", "Andar do prédio (segure e gire a roda)", KEY_SHIFT, WATCH], ["admin", "Console do mundo", KEY_F8, WATCH],
+	["watch_floor", "Andar do prédio (segure e gire a roda)", KEY_SHIFT, WATCH], ["admin", "Console do mundo", KEY_APOSTROPHE, WATCH],
 	["watch_people", "Lista de pessoas", KEY_NONE, WATCH], ["watch_reports", "Histórias que circulam", KEY_NONE, WATCH],
 	["watch_live", "Só assistir", KEY_NONE, WATCH], ["watch_sound", "Som", KEY_NONE, WATCH],
 	["watch_xray", "Ver por dentro (raio-x)", KEY_NONE, WATCH], ["watch_plan", "Planta da cidade", KEY_NONE, WATCH],
@@ -53,11 +53,12 @@ const ACTIONS: Array[Array] = [
 	["slot_7", "Espaço 7", KEY_7, PLAY], ["slot_8", "Espaço 8", KEY_8, PLAY], ["slot_9", "Espaço 9", KEY_9, PLAY],
 	["speed_0", "Pausar o tempo", KEY_F1, BOTH], ["speed_1", "Tempo: 1ª velocidade", KEY_F2, BOTH], ["speed_2", "Tempo: 2ª velocidade", KEY_F3, BOTH],
 	["speed_3", "Tempo: 3ª velocidade", KEY_F4, BOTH], ["speed_4", "Tempo: 4ª velocidade", KEY_F5, BOTH], ["speed_5", "Tempo: 5ª velocidade", KEY_F6, BOTH],
-	["speed_6", "Tempo: 6ª velocidade (ou o pulo)", KEY_F7, BOTH],
+	["speed_6", "Tempo: 6ª velocidade (ou o pulo)", KEY_F7, BOTH], ["speed_7", "Tempo: 7º degrau", KEY_F8, BOTH], ["speed_8", "Tempo: 8º degrau", KEY_F9, BOTH],
+	["speed_9", "Tempo: 9º degrau", KEY_F10, BOTH], ["speed_10", "Tempo: 10º degrau", KEY_F11, BOTH], ["speed_11", "Tempo: 11º degrau", KEY_F12, BOTH],
 	["zoom_hold", "Zoom ao jogar (segure e gire a roda)", KEY_ALT, PLAY], ["map", "Mapa", KEY_N, PLAY],
 ]
 const SLOTS := 9 ## os espaços da barra de atalhos
-const RUNGS := 7 ## os degraus do tempo que têm tecla
+const RUNGS := 12 ## os degraus do tempo que têm tecla
 ## A segunda tecla de uma ação, para quem quer duas (as teclas de antes tinham).
 const TOO := {"person_menu": "person_menu_too", "dodge": "dodge_too", "zoom_in": "zoom_in_too", "zoom_out": "zoom_out_too"}
 ## A mesma tecla noutro canto do teclado, enquanto ninguém a usa para outra coisa.
@@ -91,7 +92,7 @@ const PAD: Array[Array] = [
 const GROUPS: Array[Array] = [
 	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "person_menu", "camera", "cursor", "map"]],
 	["Barra de atalhos", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_9", "slot_next", "slot_prev"]],
-	["Tempo", ["speed_0", "speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6", "time_up", "time_down"]],
+	["Tempo", ["speed_0", "speed_1", "speed_2", "speed_3", "speed_4", "speed_5", "speed_6", "speed_7", "speed_8", "speed_9", "speed_10", "speed_11", "time_up", "time_down"]],
 	["Briga", ["block", "strike", "dodge"]],
 	["Poderes (para quem os tem)", ["power", "charge", "descend", "pace_up", "pace_down"]],
 	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
@@ -104,7 +105,7 @@ const ARROWS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Ve
 const MOVES := {"forward": Vector2i(0, -1), "back": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2i(1, 0)}
 ## #1361: o que faz a ação que não tem tecla de fábrica: o mouse.
 const MOUSE := {"strike": "Guarda + clique", "block": "Botão direito"}
-const NAMES := {KEY_NONE: "Sem tecla", KEY_SPACE: "Espaço", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt", KEY_SLASH: "?",
+const NAMES := {KEY_NONE: "Sem tecla", KEY_SPACE: "Espaço", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt", KEY_SLASH: "?", KEY_APOSTROPHE: "Aspas",
 	MOUSE_CODE + MOUSE_BUTTON_LEFT: "Clique", MOUSE_CODE + MOUSE_BUTTON_RIGHT: "Botão direito", MOUSE_CODE + MOUSE_BUTTON_MIDDLE: "Apertar a roda",
 	MOUSE_CODE + MOUSE_BUTTON_WHEEL_UP: "Roda para cima", MOUSE_CODE + MOUSE_BUTTON_WHEEL_DOWN: "Roda para baixo",
 	MOUSE_CODE + MOUSE_BUTTON_XBUTTON1: "Botão lateral 1", MOUSE_CODE + MOUSE_BUTTON_XBUTTON2: "Botão lateral 2",
@@ -430,7 +431,7 @@ const OLD_KEYS := {
 	"watch_talk": KEY_T, "watch_brain": KEY_B, "watch_more": KEY_O, "watch_back": KEY_BACKSPACE, "floor_up": KEY_PAGEUP, "floor_down": KEY_PAGEDOWN}
 
 
-const TIME_KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7] ## #1452: as de antes que caíam aqui não voltam: são do tempo
+const TIME_KEYS := [KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12] ## #1452: as de antes que caíam aqui não voltam: são do tempo
 
 
 static func with_old_keys(bindings: Dictionary) -> Dictionary:

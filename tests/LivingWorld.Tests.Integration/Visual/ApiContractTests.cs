@@ -284,6 +284,12 @@ public class ApiContractTests
             Optional(shape!, "speeds", new JsonArray { "number" });
             Optional(shape!, "speed", "number");
             Optional(shape!, "skipHoursPerSecond", "number");
+            // #1466: os ritmos longos (sem horas por segundo no «Máximo») e a velocidade conseguida, nula com o mundo parado
+            var pace = new JsonObject { ["rung"] = "number", ["label"] = "string" };
+            Optional(pace, "hoursPerSecond", "number");
+            if (shape!["longPaces"]?[0] is JsonObject observed) Optional(observed, "hoursPerSecond", "number");
+            Optional(shape!, "longPaces", new JsonArray { pace });
+            Optional(shape!, "achievedHoursPerSecond", "number");
             Optional(shape!, "incursion", "boolean"); // #912: só com este mundo em colisão
         }
         // #106: listas que podem vir vazias e o erro de um pacote que não serve (nulo nos que servem)

@@ -557,6 +557,7 @@ class ClockPanel extends HBoxContainer:
 
 	var play_button: Button ## #222: um botão só: ▶ quando pausado, ⏸ quando rodando
 	var speed_picker: OptionButton ## #222: a velocidade num seletor (cabia mal em cinco botões)
+	var pace_label: Label ## #1466: num ritmo longo, quanto o mundo anda de fato (o pedido pode passar do que a máquina aguenta)
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 4)
@@ -576,6 +577,11 @@ class ClockPanel extends HBoxContainer:
 		speed_picker.item_selected.connect(func(index: int): choose(int(rungs[index])))
 		add_child(speed_picker)
 		_speed_buttons.append(speed_picker)
+		pace_label = Label.new()
+		pace_label.tooltip_text = "Quanto tempo de jogo passa de fato por segundo nesta máquina"
+		pace_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		pace_label.visible = false
+		add_child(pace_label)
 		_timer = Timer.new()
 		_timer.wait_time = 1.0
 		_timer.autostart = true
@@ -614,15 +620,15 @@ class ClockPanel extends HBoxContainer:
 		changed.emit()
 
 	## #535, #1452: as teclas do tempo são as do jogador (F1 pausa, F2 em diante os degraus); observando não há barra de atalhos, e os números valem
-	## também: 0 pausa, 1..N as velocidades, N+1 o pulo (só com a barra do observador à vista).
+	## também: 0 pausa, 1 a 9 os primeiros degraus (só com a barra do observador à vista).
 	func _unhandled_key_input(event: InputEvent) -> void:
 		if not (event is InputEventKey) or not event.pressed or event.echo or event.shift_pressed or event.ctrl_pressed or event.alt_pressed:
 			return
-		var digit: int = event.keycode - KEY_0
+		var digit: int = event.keycode - KEY_0 if event.keycode >= KEY_0 and event.keycode <= KEY_9 else -1
 		for rung in PlayPrefs.RUNGS:
 			if PlayPrefs.is_key(event, "speed_%d" % rung):
 				digit = rung
-		if digit < 0 or digit > 9 or not is_visible_in_tree() or not can_control or digit > rungs.size():
+		if digit < 0 or not is_visible_in_tree() or not can_control or digit > rungs.size():
 			return
 		var focus := get_viewport().gui_get_focus_owner()
 		if focus is LineEdit or focus is TextEdit:
@@ -682,6 +688,8 @@ class ClockPanel extends HBoxContainer:
 					speed_picker.select(i)
 			if can_control:
 				speed_picker.tooltip_text = "Velocidade do tempo · " + TimeRuler.tooltip(now, rungs.find(now) + 1, live)
+			pace_label.text = "" if bool(status.isPaused) else TimeRuler.achieved_text(status)
+			pace_label.visible = pace_label.text != ""
 			play_button.text = "▶" if bool(status.isPaused) else "⏸"
 			status_changed.emit(status)
 		_label.text = status_text
