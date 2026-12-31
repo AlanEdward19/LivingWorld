@@ -52,9 +52,9 @@ const Prewarm := preload("res://Scenes/render/prewarm.gd")
 
 ## A linha do rodapé, com as teclas de agora. AD-197p: no modo jogador, as dele no lugar das do espectador.
 static func help_text(playing := false) -> String:
-	return PlayPrefs.fill("{move}: andar · Mouse: olhar · {interact}: interagir · {person_menu}: você · Esc: pausa" if playing
-		else ("A: ver, de novo: entrar · Analógicos: mover e girar · LT/RT: zoom · {watch_window}: mundo · {watch_layers}: camadas" if PlayPrefs.on_pad
-		else "Clique: ver · Duplo clique: entrar · Botão direito: mover · Roda: zoom · {watch_window}: mundo · {watch_layers}: camadas · {help}: ajuda"))
+	return PlayPrefs.fill("{move}: andar · {interact}: interagir · {person_menu}: você · Esc: pausa" if playing
+		else ("A: ver, de novo: entrar · {watch_window}: mundo · {watch_layers}: camadas · Start: menu" if PlayPrefs.on_pad
+		else "Clique: ver, duplo: entrar · {watch_window}: mundo · {watch_layers}: camadas · {help}: ajuda"))
 
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")

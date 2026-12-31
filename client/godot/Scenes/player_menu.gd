@@ -35,7 +35,9 @@ const ON_TOP := ["switch", "free_will", "mind", "powers", "time_travel"] ## o qu
 
 
 func actions() -> Array:
-	return entries().filter(func(entry: Dictionary) -> bool: return String(entry.get("id", "")) in ON_TOP)
+	var out := entries().filter(func(entry: Dictionary) -> bool: return String(entry.get("id", "")) in ON_TOP)
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return ON_TOP.find(String(a.id)) < ON_TOP.find(String(b.id)))
+	return out
 
 
 func open_time() -> void:

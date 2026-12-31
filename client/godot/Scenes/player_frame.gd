@@ -17,12 +17,13 @@ const BARS := [["health", "Saúde", Color("5fb36b")], ["hunger", "Fome", Color("
 const HINTS_MAX := 4
 const HINTS_WALK: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["click", "ir até/interagir"], ["person_menu", "você"],
 	["run", "correr"], ["jump", "pular"], ["camera", "câmera"], ["zoom", "zoom"], ["help", "ajuda"]]
-const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["interact_hold", "comprar e paredes"], ["person_menu", "você"],
+const HINTS_HOME: Array[Array] = [["move", "andar"], ["interact", "interagir"], ["interact_hold", "mais, comprar e paredes"], ["person_menu", "você"],
 	["camera", "câmera"], ["help", "ajuda"]]
+const HINTS_GUEST: Array[Array] = [["move", "andar"], ["interact", "interagir (segure: mais)"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]] ## na casa dos outros não se compra
 const HINTS_FIGHT: Array[Array] = [["block", "bloquear"], ["strike", "golpe"], ["dodge", "esquivar"], ["move", "andar"]]
 const HINTS_FLY: Array[Array] = [["move", "andar"], ["jump", "subir"], ["descend", "descer"], ["help", "ajuda"]]
 const HINTS_BUSY: Array[Array] = [["jump", "parar"], ["person_menu", "você"], ["camera", "câmera"], ["help", "ajuda"]]
-const HINTS_OF := {"": HINTS_WALK, "home": HINTS_HOME, "fight": HINTS_FIGHT, "fly": HINTS_FLY, "busy": HINTS_BUSY}
+const HINTS_OF := {"": HINTS_WALK, "home": HINTS_HOME, "guest": HINTS_GUEST, "fight": HINTS_FIGHT, "fly": HINTS_FLY, "busy": HINTS_BUSY}
 const GoalsPanel := preload("res://Scenes/goals_panel.gd")
 const KeyLessons := preload("res://Scenes/key_lessons.gd") ## #1189
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #263: emprego, desempenho, contas e vagas (tecla O)
@@ -513,7 +514,7 @@ static func _style(color: Color, radius: int) -> StyleBoxFlat:
 ## #1308: as dicas de agora: [ação, palavra]. O tempo só quando o motor já disse quantas velocidades há (`speed_count`) e nada mais urge.
 static func hint_list(speed_count: int = 0, place: String = "") -> Array:
 	var out: Array = HINTS_OF[place].duplicate()
-	if speed_count > 0 and place in ["", "home"]:
+	if speed_count > 0 and place in ["", "home", "guest"]:
 		out.append(["time", "tempo"])
 	return out.filter(func(hint: Array) -> bool: return key_of(hint, speed_count) != "")
 
@@ -547,7 +548,7 @@ static func join_hints(list: Array, speed_count: int = 0) -> String:
 var _hint_speeds := 0
 var _hint_combat := false
 var _hint_inside := false
-var _hint_doing := "" ## #1308: "fly" ou "busy": o que o corpo faz e muda as teclas
+var _hint_doing := "" ## #1308: "fly", "busy" ou "guest": o que muda as teclas
 
 
 ## #543: o contexto da faixa de teclas, do motor: o corpo está dentro de um prédio (`placed`) e numa briga (golpe, guarda ou golpe recebido

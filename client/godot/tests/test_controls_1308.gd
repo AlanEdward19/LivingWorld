@@ -108,7 +108,10 @@ func test_the_place_wheel_brings_buying_and_walls_only_at_home_and_never_on_a_ta
 	hud.frame.set_hint_context(true, false)
 	hud.building_id = -1
 	eq(hud.place_entries(offer).size(), 1, "na rua, só o que está ao alcance")
+	var many: Array = range(12).map(func(i): return {"text": str(i), "kind": "bed", "id": i, "verb": "v%d" % i, "resource": -1})
 	hud.building_id = 4
+	hud.home_building = 4
+	check(hud.place_entries(many).slice(0, 7).any(func(e): return e.verb == "walls"), "com muita coisa em volta, ainda na primeira página")
 	hud.home_building = 9
 	eq(hud.place_entries(offer).map(func(e): return e.verb), ["sleep", "walls"], "na casa dos outros, só as paredes")
 	hud.home_building = 4
@@ -169,6 +172,39 @@ func test_camera_tap_and_hold() -> void:
 	rig._player_input(_event(KEY_C, false))
 	eq(rig.mode, rig.FIRST, "o toque troca a câmera")
 	rig.free()
+
+
+func test_the_window_stays_whole_on_the_screen_in_every_tab() -> void:
+	var made := await _playing()
+	var app = made[0]
+	var window = app.player_frame.person
+	window.toggle("backpack")
+	for id in window.pages:
+		if window.pages[id] is VBoxContainer:
+			for i in 40:
+				window._line(window.pages[id], "linha", 15, Color.WHITE)
+		window.show_tab(id)
+		for i in 4:
+			await tree.process_frame
+		check(window.get_viewport_rect().encloses(window.get_global_rect()), "%s cabe: %s" % [id, window.get_global_rect()])
+	window.close()
+	await _end(made)
+
+
+func test_pinning_the_card_is_the_choice_and_not_what_the_screen_shows() -> void:
+	var frame := PlayerFrame.new()
+	tree.root.add_child(frame)
+	var kept := [false]
+	frame.focus.rest_wanted = func() -> bool: return not kept[0]
+	frame.focus.keep_open = func(open: bool) -> void: kept[0] = open
+	frame.focus.greet()
+	eq([frame.focus.card_open(), frame.focus.pinned()], [true, false], "a apresentação mostra tudo, mas ninguém fixou")
+	frame.focus.pin(true)
+	frame.focus._calm()
+	eq([frame.focus.card_open(), frame.focus.pinned()], [true, true], "fixada, fica")
+	frame.focus.pin(false)
+	eq(frame.focus.card_open(), false)
+	frame.queue_free()
 
 
 # --- as dicas ------------------------------------------------------------------------------------------------------------------------------------

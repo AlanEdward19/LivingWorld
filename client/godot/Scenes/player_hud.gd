@@ -1221,7 +1221,7 @@ func _process(delta: float) -> void:
 	_hold_guard()
 	_paused_note_clock = maxf(0.0, _paused_note_clock - delta)
 	if frame != null and rpg: # #543: a faixa de teclas diz só o que vale agora: casa (comprar, paredes) e briga (golpe, guarda, esquiva), do motor
-		frame.set_hint_context(building_id >= 0, combat.fighting(Time.get_ticks_msec()), "fly" if power_play != null and power_play.view.flying else ("busy" if busy.active() else ""))
+		frame.set_hint_context(building_id >= 0, combat.fighting(Time.get_ticks_msec()), "fly" if power_play != null and power_play.view.flying else ("busy" if busy.active() else ("guest" if building_id >= 0 and building_id != home_building else "")))
 
 
 ## #238: o guia da primeira posse neste mundo: abre sozinho uma vez (e lembra); `force` (F1 → "Rever o guia") abre sempre.
@@ -2872,13 +2872,15 @@ func _reach_entries() -> Array:
 func place_entries(list: Array) -> Array:
 	if not _indoors() or building_id < 0:
 		return list
-	var out := list.duplicate()
+	var home: Array = []
 	if building_id == home_building:
-		out.append({"text": "Comprar para a casa", "kind": PLACE_KIND, "id": building_id, "verb": "shop", "resource": -1})
-	out.append({"text": "Mudar as paredes", "kind": PLACE_KIND, "id": building_id, "verb": "walls", "resource": -1})
-	return out
+		home.append({"text": "Comprar para a casa", "kind": PLACE_KIND, "id": building_id, "verb": "shop", "resource": -1})
+	home.append({"text": "Mudar as paredes", "kind": PLACE_KIND, "id": building_id, "verb": "walls", "resource": -1})
+	var at := mini(PLACE_AT, list.size())
+	return list.slice(0, at) + home + list.slice(at)
 
 
+const PLACE_AT := 5 ## depois do que está mais perto, mas ainda na primeira página da roda (sete linhas e "Mais")
 const PLACE_KIND := "place" ## do cliente: a vista e a compra, nada disso vai ao motor como interação
 
 

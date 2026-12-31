@@ -1,5 +1,5 @@
 extends RefCounted
-## Atalhos de teclado e clique do App (ver a linha de ajuda em AppUi.HELP). Só traduz a tecla em ação do App.
+## Atalhos de teclado e clique do App (ver a linha de ajuda em AppUi.help_text). Só traduz a tecla em ação do App.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: o golpe do jogador tem a tecla das Opções
 
@@ -96,6 +96,8 @@ static func handle(app, event: InputEvent) -> void:
 			app.multiverse.visit()
 	elif app.player_mode:
 		_play(app, event)
+	elif app.modal.active and not event is InputEventMouse: # #1308: com uma janela aberta (a pausa, a conversa) as teclas são dela
+		return
 	elif not _watch(app, event):
 		_tell_moved(app, event, true)
 

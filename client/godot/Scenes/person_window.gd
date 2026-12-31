@@ -41,6 +41,7 @@ func _init(p_frame) -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	custom_minimum_size.x = WIDTH
+	minimum_size_changed.connect(func() -> void: fit.call_deferred()) # o texto que quebra em linhas só sabe a altura depois de desenhado
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 10)
 	add_child(_box)
@@ -190,6 +191,7 @@ func fit() -> void:
 	var room := get_viewport_rect().size.y - MARGIN * 2.0 - 32.0 - chrome
 	scroll.custom_minimum_size.y = clampf(pages[tab].get_combined_minimum_size().y, 60.0, maxf(room, 60.0))
 	reset_size()
+	position = ((get_viewport_rect().size - size) / 2.0).round() # `reset_size` cresce só para baixo: a janela fica no meio
 
 
 # --- o alto: quem é, o que pode e a fila --------------------------------------------------------------------------------------------------------
@@ -277,8 +279,8 @@ func _fill_card() -> void:
 	_clear(card_box)
 	pin = CheckButton.new()
 	pin.text = "Fixar na tela"
-	pin.button_pressed = frame.focus.card_open()
-	pin.toggled.connect(func(_on: bool): frame.focus.toggle())
+	pin.button_pressed = frame.focus.pinned()
+	pin.toggled.connect(func(on: bool): frame.focus.pin(on))
 	card_box.add_child(pin)
 	for text in frame.card_lines():
 		_line(card_box, text, 15, Color.WHITE)

@@ -295,7 +295,7 @@ func test_the_key_strip_says_only_what_works_now() -> void:
 	for key in ["golpe", "bloquear", "esquivar", "tempo", "comprar", "paredes", "subir", "descer"]:
 		check(not key in calm, "na rua, sem briga e sem o motor dizer as velocidades: sem '%s' (%s)" % [key, calm])
 	var home: String = whole.call("home", 5)
-	check("0–5 tempo" in home and "E segurado comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
+	check("0–5 tempo" in home and "E segurado mais, comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
 	var fight: String = whole.call("fight")
 	check("Guarda + clique golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
 	eq(whole.call("fly"), "WASD andar   Espaço subir   Ctrl descer   F1 ajuda", "no ar, o voo")

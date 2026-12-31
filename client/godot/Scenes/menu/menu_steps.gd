@@ -117,6 +117,8 @@ static func run(boot: Node, steps: Array) -> void:
 				menu.show_options()
 				if arg != "":
 					menu.options.show_tab(int(arg))
+			"optscroll": # #1308: `optscroll:N` rola a aba aberta das Opções até N px
+				menu.options.scroll.scroll_vertical = int(arg)
 			"volume": # #587: `volume:N` move o controle de volume das Opções abertas (grava como o jogador, na pasta isolada)
 				menu.options.volume_slider.value = float(arg)
 			"prefs": # #587: onde as preferências desta execução foram gravadas, e o que ficou
