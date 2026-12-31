@@ -19,7 +19,9 @@ const SUBTITLE_SAMPLE := "Marina: Bom dia! O pão da padaria acabou de sair do f
 const GRAPHICS_NOTE := "Sombras mais simples e escala 3D menor deixam cada quadro mais leve: mais FPS em placas de vídeo modestas."
 const APPLYING := "Aplicando…"
 const FULLSCREEN_NOTE := "Em tela cheia o jogo usa a resolução do monitor; para mais FPS, baixe a escala 3D."
-const LISTEN_TEXT := "Aperte uma tecla… (Esc cancela)"
+const LISTEN_TEXT := "Aperte… (Esc cancela)"
+const WIDTH := 720.0
+const KEY_W := 190.0 ## a coluna de cada aparelho
 
 var settings
 var tab_buttons: Array[Button] = []
@@ -61,9 +63,15 @@ var invert_check: CheckButton
 var subtitle_pick: OptionButton
 var subtitle_sample: Label
 var key_buttons := {} ## id da ação -> botão com a tecla
+var pad_buttons := {} ## #1308: id da ação -> botão com o do controle
+var clear_buttons := {} ## atalho direto -> tirar a tecla
+var tap_dodge_check: CheckButton
+var direct_button: Button ## mostra os atalhos diretos
+var direct_box: VBoxContainer
 var key_notice: Label
 var restore_keys_button: Button
 var listening := "" ## a ação esperando a tecla nova ("" = nenhuma)
+var listening_pad := false ## espera o controle, não o teclado
 var back_button: Button
 var _resolutions: Array[Vector2i] = []
 var _title: Label
@@ -75,7 +83,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if settings == null:
 		settings = GameSettings.load_from()
-	var box := Kit.screen(self, 620)
+	var box := Kit.screen(self, WIDTH)
 	_title = Kit.title("Opções", 36, box, Kit.GOLD)
 	_tabs_row = Kit.row(box, 8)
 	_tabs_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -88,6 +96,7 @@ func _ready() -> void:
 		tab_buttons.append(tab)
 	scroll = ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
 	box.add_child(scroll)
 	var holder := VBoxContainer.new()
 	holder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -144,7 +153,7 @@ func _build_general(page: VBoxContainer) -> void:
 	loose_check.tooltip_text = "Quem um golpe ou uma explosão derruba cai com o corpo solto; desligado, a queda é uma pose só (mais leve)"
 	_line(page, "Quedas com o corpo solto", loose_check)
 	fight_check = _check(settings.fight_focus, func(on: bool): settings.fight_focus = on; _changed())
-	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("show_all")
+	fight_check.tooltip_text = "Durante a luta ficam só a saúde, os poderes, o relógio e os avisos; %s mostra tudo" % PlayPrefs.label("person_menu")
 	_line(page, "Recolher a interface na luta", fight_check)
 	language_pick = OptionButton.new()
 	language_pick.add_item("Português (Brasil)")
@@ -263,6 +272,9 @@ func _build_controls(page: VBoxContainer) -> void:
 	toggle_check = _check(settings.run_toggles, func(on: bool): settings.run_toggles = on; _changed())
 	toggle_check.tooltip_text = "Um toque liga a corrida e outro desliga, sem segurar; dois toques seguidos ligam a supervelocidade"
 	_line(page, "Correr sem segurar a tecla", toggle_check)
+	tap_dodge_check = _check(settings.tap_dodge, func(on: bool): settings.tap_dodge = on; _changed())
+	tap_dodge_check.tooltip_text = "Na briga, dois toques numa direção também esquivam para lá"
+	_line(page, "Esquivar com dois toques", tap_dodge_check)
 	subtitle_pick = OptionButton.new()
 	for i in GameSettings.SUBTITLE_SCALES.size():
 		subtitle_pick.add_item("%s (%d%%)" % [SUBTITLE_NAMES[i], int(round(GameSettings.SUBTITLE_SCALES[i] * 100))])
@@ -271,18 +283,73 @@ func _build_controls(page: VBoxContainer) -> void:
 	_line(page, "Tamanho das legendas", subtitle_pick)
 	subtitle_sample = Kit.text(SUBTITLE_SAMPLE, page, 15, Color.WHITE) # a fala de exemplo no tamanho escolhido
 	Kit.title("Teclas", 20, page, Kit.GOLD)
-	for action in PlayPrefs.ACTIONS:
-		var id: String = action[0]
-		var key := Button.new()
-		key.custom_minimum_size = Vector2(0, 34)
-		key.focus_mode = Control.FOCUS_ALL
-		key.pressed.connect(listen.bind(id))
-		key_buttons[id] = key
-		_line(page, String(action[1]), key)
-	Kit.text("As setas também andam e o Tab também abre a mochila. Esc, F1, os números e o zoom (+ −) não mudam.", page, 14)
 	key_notice = Kit.text("", page, 15, Kit.GOLD)
 	key_notice.visible = false
+	var known: Array = PlayPrefs.ACTIONS.map(func(action: Array) -> String: return action[0])
+	var pads: Array = PlayPrefs.PAD.map(func(action: Array) -> String: return action[0])
+	var grouped := {}
+	for group: Array in PlayPrefs.GROUPS:
+		var head := Kit.row(page)
+		_cell(head, group[0], Kit.GOLD).size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for device in ["Teclado e mouse", "Controle"]:
+			_cell(head, device, Kit.SOFT).custom_minimum_size.x = KEY_W
+		for id: String in group[1]:
+			grouped[id] = true
+			_key_row(page, id, id in known and (PlayPrefs.defaults()[id] != KEY_NONE or PlayPrefs.MOUSE.has(id)), id in pads)
+	direct_button = Kit.button("", page, func(): direct_box.visible = not direct_box.visible; _direct_text())
+	direct_box = VBoxContainer.new()
+	direct_box.add_theme_constant_override("separation", 12)
+	direct_box.visible = false
+	page.add_child(direct_box)
+	Kit.text("Tudo isto já tem lugar nas janelas e nas rodas. Ponha uma tecla só no que quiser abrir direto.", direct_box, 14)
+	for id: String in known:
+		if not grouped.has(id) or PlayPrefs.defaults()[id] == KEY_NONE and not PlayPrefs.MOUSE.has(id):
+			_key_row(direct_box, id, true, false)
+	_direct_text()
+	Kit.text("As setas também andam. Esc e Start abrem o menu; os números escolhem e mudam o tempo. No controle, os analógicos andam e olham.", page, 14)
 	restore_keys_button = Kit.button("Restaurar teclas padrão", page, restore_keys)
+
+
+func _direct_text() -> void:
+	direct_button.text = "Atalhos diretos (opcionais) %s" % ("▴" if direct_box.visible else "▾")
+	fit()
+
+
+func _cell(row: Control, caption: String, color: Color) -> Label:
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", color)
+	row.add_child(label)
+	return label
+
+
+## #1308: uma ação, a tecla (ou botão do mouse) e o botão do controle; "–" onde ela não existe.
+func _key_row(parent: Control, id: String, keyboard: bool, pad: bool) -> void:
+	var row := Kit.row(parent)
+	var caption := _cell(row, PlayPrefs.action_name(id), Color.WHITE)
+	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	caption.custom_minimum_size.x = 200
+	for on_pad in [false, true]:
+		if not (pad if on_pad else keyboard):
+			if parent != direct_box:
+				var none := _cell(row, "–", Kit.SOFT)
+				none.custom_minimum_size.x = KEY_W
+				none.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			continue
+		var key := Button.new()
+		key.custom_minimum_size = Vector2(KEY_W, 34)
+		key.clip_text = true
+		key.focus_mode = Control.FOCUS_ALL
+		key.pressed.connect(listen.bind(id, on_pad))
+		row.add_child(key)
+		(pad_buttons if on_pad else key_buttons)[id] = key
+	if parent == direct_box:
+		var clear := Kit.button("✕", row, func(): settings.bindings = PlayPrefs.clear(settings.bindings, id); _changed())
+		clear.custom_minimum_size = Vector2(38, 34)
+		clear.tooltip_text = "Tirar a tecla"
+		clear_buttons[id] = clear
 
 
 func _line(parent: Control, caption: String, control: Control) -> void:
@@ -345,7 +412,7 @@ func show_tab(index: int) -> void:
 
 ## A página rola num quadro da altura que sobra depois do título, das abas, do Voltar e das margens (cabe em qualquer janela).
 func fit() -> void:
-	if scroll == null or not is_inside_tree():
+	if _footer == null or not is_inside_tree(): # ainda montando as páginas
 		return
 	var box := scroll.get_parent() as VBoxContainer
 	var frame := box.get_parent() as Control
@@ -373,19 +440,28 @@ func _refresh_labels() -> void:
 	resolution_pick.disabled = settings.fullscreen
 	resolution_note.visible = settings.fullscreen
 	subtitle_sample.add_theme_font_size_override("font_size", roundi(get_theme_default_font_size() * settings.subtitle_scale)) # a base é a da conversa
-	for id in key_buttons:
-		if id != listening:
-			key_buttons[id].text = PlayPrefs.key_name(int(settings.bindings.get(id, PlayPrefs.defaults()[id])))
+	for pad in [false, true]:
+		var buttons: Dictionary = pad_buttons if pad else key_buttons
+		var base: Dictionary = PlayPrefs.pad_defaults() if pad else PlayPrefs.defaults()
+		var chosen: Dictionary = settings.pad_bindings if pad else settings.bindings
+		for id in buttons:
+			if id == listening and pad == listening_pad:
+				continue
+			var code := int(chosen.get(id, base[id]))
+			buttons[id].text = PlayPrefs.MOUSE[id] if code == KEY_NONE and not pad and PlayPrefs.MOUSE.has(id) else PlayPrefs.key_name(code)
+	for id in clear_buttons:
+		clear_buttons[id].disabled = not settings.bindings.has(id)
 
 
 ## Espera a próxima tecla para a ação `id` (apertar de novo o mesmo botão cancela).
-func listen(id: String) -> void:
-	if listening == id:
-		_cancel_listen()
-		return
+func listen(id: String, pad := false) -> void:
+	var again := listening == id and listening_pad == pad
 	_cancel_listen()
+	if again:
+		return
 	listening = id
-	key_buttons[id].text = LISTEN_TEXT
+	listening_pad = pad
+	(pad_buttons if pad else key_buttons)[id].text = LISTEN_TEXT
 
 
 func _cancel_listen() -> void:
@@ -394,14 +470,17 @@ func _cancel_listen() -> void:
 		_refresh_labels()
 
 
-## Tenta pôr `keycode` na ação que espera: reservada é recusada; a de outra ação troca as duas. A frase diz o que houve.
+## Tenta pôr `keycode` na ação que espera: reservada é recusada; a de outra ação do mesmo momento troca as duas. A frase diz o que houve.
 func bind_key(keycode: int) -> void:
 	var id := listening
 	listening = ""
-	var result := PlayPrefs.assign(settings.bindings, id, keycode)
+	var result := PlayPrefs.assign(settings.pad_bindings if listening_pad else settings.bindings, id, keycode, listening_pad)
 	_notice(String(result.message))
 	if bool(result.ok):
-		settings.bindings = result.bindings
+		if listening_pad:
+			settings.pad_bindings = result.bindings
+		else:
+			settings.bindings = result.bindings
 		_changed()
 	else:
 		_refresh_labels()
@@ -410,6 +489,7 @@ func bind_key(keycode: int) -> void:
 func restore_keys() -> void:
 	_cancel_listen()
 	settings.bindings = {}
+	settings.pad_bindings = {}
 	_changed()
 	_notice("Teclas de volta ao padrão.")
 
@@ -429,16 +509,29 @@ func close() -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if listening == "" or not visible or not (event is InputEventKey) or not event.pressed or event.echo:
+	if listening == "" or not visible:
+		return
+	if event is InputEventKey and event.keycode == KEY_ESCAPE:
+		if event.pressed:
+			_cancel_listen()
+			_notice("Troca cancelada.")
+	elif listening_pad and event is InputEventJoypadMotion:
+		if not event.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] or event.axis_value < 0.5:
+			return
+		bind_key(PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + event.axis)
+	elif not event.is_pressed() or event.is_echo() or listening_pad != event is InputEventJoypadButton:
+		return
+	elif event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index > MOUSE_BUTTON_MIDDLE and event.button_index < MOUSE_BUTTON_XBUTTON1 and not listening.begins_with("zoom"):
+			return # o clique é da tela, e a roda gira a lista
+		bind_key(PlayPrefs.code_of(event))
+	elif event is InputEventKey:
+		bind_key(event.keycode if event.keycode != KEY_NONE else DisplayServer.keyboard_get_keycode_from_physical(event.physical_keycode))
+	elif event is InputEventJoypadButton:
+		bind_key(PlayPrefs.code_of(event))
+	else:
 		return
 	get_viewport().set_input_as_handled() # a tecla é a escolha, não um atalho (nem o Esc fecha as Opções)
-	var key := event as InputEventKey
-	if key.keycode == KEY_ESCAPE:
-		_cancel_listen()
-		_notice("Troca cancelada.")
-		return
-	var code := key.keycode if key.keycode != KEY_NONE else DisplayServer.keyboard_get_keycode_from_physical(key.physical_keycode)
-	bind_key(code)
 
 
 func _unhandled_input(event: InputEvent) -> void:

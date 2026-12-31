@@ -5,6 +5,7 @@ extends PanelContainer
 
 signal closed()
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o laço no sexo de quem mora com você
 const WIDTH := 380.0 ## #541: estreito, para ficar no canto
 const MARGIN := 16.0
@@ -164,16 +165,18 @@ static func steps_for(start: Dictionary, name: String, fine: Vector2, forward: V
 	var livelihood := _livelihood(start, fine, forward, child)
 	if livelihood != "":
 		out.append({"title": "Trabalho e dinheiro" if not child else "O que fazer", "text": livelihood})
-	out.append({"title": "Teclas que você vai usar", "text": "W A S D andam (Shift corre, Espaço pula). Quem tem a velocidade no corpo só precisa segurar Shift para acelerar. E faz a ação sob a mira; segure E para abrir a roda de ações. J mostra metas e diário, I a mochila. F1 lista tudo o que dá para fazer e reabre este guia."})
+	out.append({"title": "Teclas que você vai usar", "text": "{move} anda ({run} corre, {jump} pula). {interact} faz o que está sob a mira; segure para ver tudo o que dá para fazer. {person_menu} abre você: mochila, metas, carreira, vida e ficha. {help} lista os comandos e reabre este guia."})
+	for step: Dictionary in out:
+		step.text = PlayPrefs.fill(step.text)
 	return out
 
 
 static func _who(start: Dictionary, home: Variant, name: String, fine: Vector2, forward: Vector2, child: bool) -> String:
 	var who := "Você é %s%s." % [name if name != "" else "uma pessoa", ", ainda sem idade de adulto" if child else ""]
 	if home is Dictionary:
-		var place := "Sua casa fica %s. Na porta, aperte E para entrar." % where(home, fine, forward)
+		var place := "Sua casa fica %s. Na porta, aperte {interact} para entrar." % where(home, fine, forward)
 		if bool(home.get("inside", false)): # #260: já está dentro: nada de "entrar"; o que fazer lá dentro vem do estado do motor
-			place = "Você está em casa. Ande pelos cômodos e aperte E perto de um móvel para usá-lo (segure E para a roda de ações)."
+			place = "Você está em casa. Ande pelos cômodos e aperte {interact} perto de um móvel para usá-lo (segure {interact} para a roda de ações)."
 		var members: Array = home.get("members", []) if home.get("members") is Array else []
 		if members.is_empty() or bool(home.get("alone", false)):
 			return "%s Você mora só: ninguém vai cuidar de você, então comer, beber e dormir ficam por sua conta. %s" % [who, place]
@@ -207,16 +210,16 @@ static func _needs(start: Dictionary, home: Variant, fine: Vector2, forward: Vec
 		for item in home.pantry.slice(0, 3):
 			var label := String(name_of.call(int(item.get("resourceId", 0)))) if name_of.is_valid() else ""
 			items.append("%d %s" % [int(item.get("quantity", 0)), label if label != "" else "item"])
-		pantry = "A despensa de casa tem %s: chegue perto e aperte E para pegar." % ", ".join(items)
+		pantry = "A despensa de casa tem %s: chegue perto e aperte {interact} para pegar." % ", ".join(items)
 	elif home is Dictionary:
-		pantry = "A despensa de casa está vazia: compre comida numa banca (E perto dela) ou trabalhe para ter dinheiro."
+		pantry = "A despensa de casa está vazia: compre comida numa banca ({interact} perto dela) ou trabalhe para ter dinheiro."
 	match String(start.get("pressing", "none")):
 		"hunger":
-			return "Você está com fome. %s" % (pantry if pantry != "" else "Compre comida numa banca (E perto dela).")
+			return "Você está com fome. %s" % (pantry if pantry != "" else "Compre comida numa banca ({interact} perto dela).")
 		"thirst":
-			return "Você está com sede. Vá até a água e aperte E para beber."
+			return "Você está com sede. Vá até a água e aperte {interact} para beber."
 		"sleep":
-			return "Você está com sono. Na cama de casa, aperte E e escolha Dormir."
+			return "Você está com sono. Na cama de casa, aperte {interact} e escolha Dormir."
 		"money":
 			return "Sua carteira está vazia. Trabalhe para ganhar dinheiro."
 	return pantry
@@ -224,20 +227,20 @@ static func _needs(start: Dictionary, home: Variant, fine: Vector2, forward: Vec
 
 static func _livelihood(start: Dictionary, fine: Vector2, forward: Vector2, child: bool) -> String:
 	if child:
-		return "Quem ainda não é adulto não trabalha. Fique perto de casa, converse com quem estiver ao lado (E) e peça comida a quem cuida de você."
+		return "Quem ainda não é adulto não trabalha. Fique perto de casa, converse com quem estiver ao lado ({interact}) e peça comida a quem cuida de você."
 	if bool(start.get("retired", false)): # #434: idoso sem emprego: nada de vaga; vive de renda, casa e gente
 		var rent := "A aposentadoria cai na sua carteira nos dias de pagamento. " if bool(start.get("pension", false)) else ""
-		return rent + "Você não precisa procurar emprego. Cuide da casa e da despensa, fale com a família e os vizinhos (E) e compre o que faltar numa banca."
+		return rent + "Você não precisa procurar emprego. Cuide da casa e da despensa, fale com a família e os vizinhos ({interact}) e compre o que faltar numa banca."
 	var parts: Array[String] = []
 	var job: Variant = start.get("job")
 	var vacancy: Variant = start.get("vacancy")
 	if job is Dictionary:
-		parts.append("Seu emprego fica %s. Chegue ao posto e segure E para Trabalhar." % where(job, fine, forward))
+		parts.append("Seu emprego fica %s. Chegue ao posto e segure {interact} para Trabalhar." % where(job, fine, forward))
 	elif vacancy is Dictionary:
-		parts.append("Você está sem emprego. Há uma vaga %s: vá até lá e fale com quem cuida do lugar (E)." % where(vacancy, fine, forward))
+		parts.append("Você está sem emprego. Há uma vaga %s: vá até lá e fale com quem cuida do lugar ({interact})." % where(vacancy, fine, forward))
 	else:
 		parts.append("Você está sem emprego e não há vaga aberta por perto.")
 	var wild: Variant = start.get("wild")
 	if wild is Dictionary:
-		parts.append("Outra saída: a árvore mais perto, %s. Fora da cidade, chegue a 1,5 m do tronco, segure E e escolha Cortar madeira." % where(wild, fine, forward))
+		parts.append("Outra saída: a árvore mais perto, %s. Fora da cidade, chegue a 1,5 m do tronco, segure {interact} e escolha Cortar madeira." % where(wild, fine, forward))
 	return " ".join(parts)

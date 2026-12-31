@@ -23,7 +23,7 @@ Cada vez que é recontada, a história pode se entortar de um jeito próprio. O 
 
 ## Como ler isso no jogo
 
-- Aperte **R** para ver os relatos que circulam e quanto se acredita em cada um.
+- Aperte **Tab** e abra **Histórias** para ver os relatos que circulam e quanto se acredita em cada um.
 - A ficha da pessoa tem uma biografia, e a da cidade, uma crônica por mês, ano ou década.
 - **O que a cidade acredita** mostra a distância entre a crença e o fato.
 

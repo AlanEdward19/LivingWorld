@@ -117,6 +117,7 @@ func _in_space(body := "home_p6") -> Node:
 
 ## As teclas de verdade, pelo caminho do jogo: o que está aberto por cima fecha primeiro; sem nada, voltam.
 func test_the_back_keys_close_what_is_on_top_first() -> void:
+	old_keys()
 	for event in [_key(KEY_ESCAPE), _key(KEY_BACKSPACE), _pad_button(JOY_BUTTON_B)]:
 		var app = await _in_space()
 		var view = app.cosmos.view

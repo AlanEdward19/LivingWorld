@@ -163,6 +163,7 @@ func _app_on_the_street() -> Node:
 
 ## #267 (3º teste): o B fora de casa não fazia nada; agora não abre o modo comprar e diz por quê.
 func test_b_outside_the_house_does_not_open_the_buy_mode_and_tells_the_player_why() -> void:
+	old_keys()
 	var app: Node = await _app_on_the_street()
 	check(app.player_hud.is_active and not app.stage.active, "o corpo está encarnado e na rua (sem casa em cena)")
 	var key := InputEventKey.new()

@@ -57,7 +57,7 @@ func test_a_blow_folds_the_routine_and_it_comes_back() -> void:
 	eq(_rows(frame), ["health"], "no cartão, a saúde")
 	check(frame.card.size.y < tall * 0.4, "o cartão encolhe (%d de %d px)" % [frame.card.size.y, tall])
 	check(rects.has("clock") and rects.has("toast0"), "o relógio e os avisos ficam: %s" % [rects.keys()])
-	check("F2" in frame.fight_hint.text and frame.fight_hint.is_visible_in_tree(), "e a tecla que traz tudo de volta")
+	check("Tab" in frame.fight_hint.text and frame.fight_hint.is_visible_in_tree(), "e a tecla que traz tudo de volta")
 	await wait_until(func() -> bool: return not frame.focus.on)
 	await _settled(frame)
 	check(_open(frame) and _rows(frame).size() == 5, "passada a luta, volta tudo")
@@ -147,11 +147,11 @@ func test_the_key_brings_everything_back_until_the_fight_ends() -> void:
 func test_what_the_player_opened_stays_and_a_stopped_world_waits() -> void:
 	var made := await _screen()
 	var frame: PlayerFrame = made[1]
-	for panel: Control in [frame.goals, frame.inventory]:
+	for panel: Control in [frame.person, frame.goals]:
 		panel.visible = true
 	frame.focus.note()
 	await _settled(frame)
-	check(frame.goals.visible and frame.inventory.visible, "o que o jogador abriu não se fecha")
+	check(frame.person.visible and frame.goals.visible, "o que o jogador abriu não se fecha")
 	frame.blocked = true
 	await wait_until(func() -> bool: return not frame.focus.on, 60)
 	check(frame.focus.on, "com o mundo parado, a luta também está parada")

@@ -32,6 +32,9 @@ class FakeApi extends RefCounted:
 			risks.append(risk)
 		sent.append(["use", id, npc, cell] if height < 0.0 else ["height", id, height])
 		return answer
+	func player_power_steer(_p: String, id: String, height: float = -1.0) -> Dictionary:
+		sent.append(["stay", id] if height < 0.0 else ["height", id, height])
+		return answer
 	func player_power_charge(_p: String, on: bool) -> Dictionary:
 		sent.append(["charge", on])
 		return answer
@@ -42,7 +45,13 @@ class FakeApi extends RefCounted:
 		return answer
 
 
+class Acting extends RefCounted:
+	func active() -> bool:
+		return true
+
+
 class FakeHud extends Node:
+	var busy = null
 	var api = FakeApi.new()
 	var player_id := "p1"
 	var is_active := true
@@ -353,13 +362,13 @@ func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 12.34}}
 	check(play.input(_key(KEY_SPACE)), "no ar é do voo")
 	play.input(_key(KEY_SPACE, false))
-	play.input(_key(KEY_Y))
-	play.input(_key(KEY_Y, false))
-	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["height", "p-orbe", 12.3], ["height", "p-orbe", 0.0], ["height", "p-orbe", 12.3]], "sobe até o teto do poder, para, desce até o chão, para")
+	play.input(_key(KEY_CTRL))
+	play.input(_key(KEY_CTRL, false))
+	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["stay", "p-orbe"], ["height", "p-orbe", 0.0], ["stay", "p-orbe"]], "sobe até o teto do poder, para, desce até o chão, para; parar não leva a altura daqui, que chega atrasada")
 	play.input(_key(KEY_SPACE))
 	hud.popup = true
 	play._process(0.016)
-	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height")[-1], ["height", "p-orbe", 12.3], "abrir um painel para a subida")
+	eq(hud.api.sent[-1], ["stay", "p-orbe"], "abrir um painel para a subida")
 	hud.free()
 
 
@@ -416,11 +425,155 @@ func test_the_wheel_sectors_and_the_keys_are_unique() -> void:
 	eq(PowerHud.sector_at(Vector2(30, 0), 4), 1, "à direita")
 	eq(PowerHud.sector_at(Vector2(0, 30), 4), 2, "embaixo")
 	eq(PowerHud.sector_at(Vector2(-30, 0), 4), 3, "à esquerda")
-	var used := {}
 	for action in PlayPrefs.ACTIONS:
-		check(action[2] == KEY_NONE or not used.has(action[2]), "tecla repetida em %s" % action[0])
-		used[action[2]] = true
+		for other in PlayPrefs.ACTIONS:
+			check(action[2] == KEY_NONE or action[2] != other[2] or not PlayPrefs.clash(action[0], other[0]), "tecla repetida: %s e %s" % [action[0], other[0]])
 	eq(PowerHud.label_of({"id": "raio-de_luz"}), "Raio de luz", "id escrito como gente")
+
+
+## O corpo com um poder de voo; `air` é o que o motor diz do ar, e o teste muda.
+func _flyer(air: Array) -> Array:
+	var made: Array = await _play()
+	var view: Dictionary = VIEW.duplicate(true)
+	view.powers[1].effects = ["movement.ascend:30:6:1"]
+	made[1].view.set_view(view)
+	made[0].api.answer = {"ok": true, "status": 200, "body": {"powers": view, "use": {"applied": true}}}
+	made[0].api.sent.clear()
+	made[1].live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": air[0]}
+	return made
+
+
+func _heights(hud) -> Array:
+	return hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height").map(func(call: Array) -> float: return call[2])
+
+
+## #1308: o primeiro toque é o pulo, na hora; o segundo decola baixo; segurado, segue subindo; solto, fica.
+func test_two_taps_on_jump_take_off_and_holding_climbs() -> void:
+	var air := [{}]
+	var made: Array = await _flyer(air)
+	var hud = made[0]
+	var play = made[1]
+	check(not play.input(_key(KEY_SPACE)), "o primeiro toque é o pulo de sempre, sem esperar o segundo")
+	play.input(_key(KEY_SPACE, false))
+	eq(_heights(hud), [], "um toque não voa")
+	check(play.input(_key(KEY_SPACE)), "o segundo decola")
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M], "decola baixo; antes de o corpo voar, não sobe")
+	air[0] = {"kind": "flight", "height": 0.4}
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M, 30.0], "com a tecla segurada, segue subindo")
+	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M, 30.0, play.HOVER_M], "soltar rente ao chão para na altura da decolagem")
+	air[0] = {}
+	hud.busy = Acting.new()
+	play.input(_key(KEY_SPACE))
+	play.input(_key(KEY_SPACE, false))
+	check(play.input(_key(KEY_SPACE)), "ocupado também: o primeiro toque para a ação, o segundo decola")
+	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	air[0] = {"kind": "flight", "height": 2.5}
+	for _i in 3:
+		await tree.process_frame
+	air[0] = {}
+	hud.api.sent.clear()
+	play._steering = 0
+	play._jump_at = Time.get_ticks_msec()
+	play.input(_key(KEY_SPACE))
+	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	air[0] = {"kind": "flight", "height": 0.4}
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M], "solto antes de o corpo voar, fica baixo: nenhuma ordem de subir")
+	hud.free()
+
+
+## Revisão da #1421: a pose chega depois da resposta. Solto depois dela, para; com uma janela aberta no meio, também não sobe.
+func test_the_climb_of_the_take_off_always_ends_with_the_key() -> void:
+	for lost in ["solta", "janela"]:
+		var air := [{}]
+		var made: Array = await _flyer(air)
+		var hud = made[0]
+		var play = made[1]
+		play.input(_key(KEY_SPACE))
+		play.input(_key(KEY_SPACE, false))
+		play.input(_key(KEY_SPACE))
+		for _i in 3:
+			await tree.process_frame
+			play._process(0.016) # o quadro que zerava a ordem de subir
+		if lost == "janela":
+			hud.popup = true
+			play._process(0.016)
+		air[0] = {"kind": "flight", "height": 6.0}
+		for _i in 3:
+			await tree.process_frame
+		if lost == "janela":
+			eq(_heights(hud), [play.HOVER_M], "a janela abriu antes: não sobe")
+		else:
+			play._process(0.016)
+			play.input(_key(KEY_SPACE, false))
+			for _i in 3:
+				await tree.process_frame
+			eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] in ["height", "stay"]).map(func(call: Array) -> Variant: return call[0] if call[0] == "stay" else call[2]),
+				[play.HOVER_M, 30.0, "stay"], "soltar para onde está")
+		eq([play._steering, play._want, play._launching], [0, 0, false], lost)
+		hud.free()
+
+
+## #1308: os dois toques separados demais, ou sem poder de voo, são dois pulos; no ar, dois toques nunca encerram o voo.
+func test_slow_taps_and_bodies_that_do_not_fly_only_jump_and_two_taps_in_the_air_never_land() -> void:
+	var air := [{}]
+	var made: Array = await _flyer(air)
+	var hud = made[0]
+	var play = made[1]
+	play.input(_key(KEY_SPACE))
+	play._jump_at -= PlayPrefs.tap_ms + 1
+	check(not play.input(_key(KEY_SPACE)), "devagar: outro pulo")
+	air[0] = {"kind": "flight", "height": 5.0}
+	for _i in 2:
+		play.input(_key(KEY_SPACE))
+		play.input(_key(KEY_SPACE, false))
+	check(not _heights(hud).has(0.0), "no ar, dois toques não derrubam: %s" % [_heights(hud)])
+	air[0] = {}
+	play.release()
+	play.view.set_view(VIEW)
+	hud.api.sent.clear()
+	for _i in 2:
+		check(not play.input(_key(KEY_SPACE)), "quem não voa: cada toque é um pulo")
+	eq(_heights(hud), [], "e nada vai ao motor")
+	hud.free()
+
+
+## #1308: no controle, os mesmos dois toques no A; B desce.
+func test_the_controller_takes_off_with_a_and_comes_down_with_b() -> void:
+	var air := [{}]
+	var made: Array = await _flyer(air)
+	var hud = made[0]
+	var play = made[1]
+	for button in [JOY_BUTTON_A, JOY_BUTTON_A]:
+		play.input(_pad_button(button))
+		play.input(_pad_button(button, false))
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud)[0], play.HOVER_M, "decolou")
+	air[0] = {"kind": "flight", "height": 5.0}
+	hud.api.sent.clear()
+	check(play.input(_pad_button(JOY_BUTTON_B)), "B é do voo")
+	eq(_heights(hud), [0.0], "e desce até o chão")
+	hud.free()
+
+
+func _pad_button(button: int, pressed := true) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button as JoyButton
+	event.pressed = pressed
+	return event
 
 
 ## Revisão do #698, D5: quem pousa com a tecla de descer segurada volta a voar com a tecla valendo na primeira vez.
@@ -434,14 +587,14 @@ func test_landing_with_the_key_held_does_not_eat_the_next_press() -> void:
 	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
 	var air := [{"kind": "flight", "height": 5.0}]
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": air[0]}
-	play.input(_key(KEY_Y))
+	play.input(_key(KEY_CTRL))
 	air[0] = {}
 	play._process(0.016) # pousou
-	play.input(_key(KEY_Y, false)) # soltou no chão
+	play.input(_key(KEY_CTRL, false)) # soltou no chão
 	air[0] = {"kind": "flight", "height": 8.0}
 	hud.api.sent.clear()
 	play._process(0.016)
-	play.input(_key(KEY_Y))
+	play.input(_key(KEY_CTRL))
 	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height"), [["height", "p-orbe", 0.0]], "desce já na primeira")
 	hud.free()
 
@@ -589,4 +742,22 @@ func test_long_names_fit_inside_the_wheel() -> void:
 			var at: Vector2 = Vector2.from_angle(-PI / 2.0 + TAU / n * i) * (view.WHEEL_HOLE + view.WHEEL_R) * 0.52 + Vector2(0, 26)
 			var half: float = view._room(at, TAU / n) / 2.0
 			check(Vector2(absf(at.x) + half, at.y).length() <= view.WHEEL_R, "%d de %d passa da borda" % [i, n])
+	made[0].free()
+
+
+## #1308: as teclas que não cabem numa linha descem para outra, e o painel cresce; ao mudarem, a medida guardada se refaz.
+func test_keys_that_do_not_fit_get_another_line() -> void:
+	var made: Array = await _flyer([{}])
+	var view = made[1].view
+	view.flying = false
+	view.sprints = false
+	view.charges = false
+	var short: float = view.panel_size().y
+	view.sprints = true
+	view.charges = true
+	var long: float = view.panel_size().y
+	check(long > short, "outra linha: %s > %s em \"%s\"" % [long, short, view._keys()])
+	view.sprints = false
+	view.charges = false
+	eq(view.panel_size().y, short, "e volta")
 	made[0].free()
