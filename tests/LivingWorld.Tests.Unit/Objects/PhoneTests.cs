@@ -304,6 +304,13 @@ public class PhoneTests
         Assert.Contains("alugada", PlayerOrders.SellHouse(p.World, p.Ctx, p.Me, p.Home, house).Error);
 
         Assert.Equal(before, p.Me.Wallet.Amount);
+
+        // a nova já está em casa: a do locador sai para dar lugar, sem render nada (é o que o plano da casa de um morador faz)
+        (house.Edit ??= new LivingWorld.Domain.Cities.Buildings.HomeEdit()).Parcels.Add(new LivingWorld.Domain.Cities.Buildings.Parcel(99, "bed-single", 0, 0, "depot"));
+        Assert.Contains("ela fica", LivingWorld.Simulation.Objects.HomeCommands.Check(p.World, p.Me, house.Id.Value, "sell:0").Error);
+        var out0 = LivingWorld.Simulation.Objects.HomeCommands.Apply(p.World, p.Ctx, p.Me, house.Id.Value, "discard:0");
+        Assert.True(out0.IsSuccess, out0.Error);
+        Assert.Equal(before, p.Me.Wallet.Amount);
     }
 
     [Fact]

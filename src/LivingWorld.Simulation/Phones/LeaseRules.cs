@@ -48,16 +48,31 @@ internal static class LeaseRules
     }
 
     /// <summary>Por que quem mora de aluguel não faz isto na casa (nulo = pode): a mobília que veio com o imóvel fica, e parede, anexo e andar são do dono. Comprar, arrumar, pintar e vender o que se
-    /// comprou seguem livres.</summary>
+    /// comprou seguem livres. A peça do imóvel só sai, sem render nada, se quebrou ou se a que toma o lugar dela já está em casa.</summary>
     internal static string? Forbids(WorldState world, Npc npc, Building building, ObjectCatalog catalog, IReadOnlyList<string> verb)
     {
-        if (npc.Household is not { } home || Of(world, home.Value) is not { } deal || deal.Building != building.Id.Value) return null;
+        if (!BelongsToAnother(world, npc, building.Id.Value)) return null;
+        bool fixture = verb.Count == 2 && int.TryParse(verb[1], out int piece) && IsFixture(building, catalog, piece);
         return verb[0] switch
         {
-            "sell" or "discard" or "stash" when verb.Count == 2 && int.TryParse(verb[1], out int piece) && piece < HomeFurniture.BaseCount(building, catalog) => "essa peça é do imóvel alugado: ela fica",
+            "discard" when fixture && (building.Edit?.Parcels.Exists(p => p.Where == "depot") == true || IsBroken(world, npc, building, catalog, int.Parse(verb[1], System.Globalization.CultureInfo.InvariantCulture))) => null,
+            "sell" or "discard" or "stash" when fixture => "essa peça é do imóvel alugado: ela fica",
             "wall" or "open" or "door" or "shut" or "extend" or "window" or "unwindow" or "line" or "room" or "roof" or "storey" => "o imóvel é alugado: obra só com o dono",
             _ => null,
         };
+    }
+
+    internal static bool IsFixture(Building building, ObjectCatalog catalog, int piece) => piece < HomeFurniture.BaseCount(building, catalog);
+
+    private static bool IsBroken(WorldState world, Npc npc, Building building, ObjectCatalog catalog, int piece) =>
+        npc.Household is { } home && HomeFurniture.Of(building, catalog) is var pieces && piece >= 0 && piece < pieces.Count && FoodSpoilage.RepairCostOf(world, home.Value, pieces[piece].Id) is not null;
+
+    /// <summary>A casa em que esta pessoa mora é de um locador: a família paga aluguel, ou mora de favor num imóvel anunciado que não é dela.</summary>
+    internal static bool BelongsToAnother(WorldState world, Npc npc, long building)
+    {
+        if (world.Careers is not { } ledger || npc.Household is not { } hid) return false;
+        if (ledger.TenancyOf(hid.Value) is { } deal) return deal.Building is null || deal.Building == building;
+        return ledger.Rentals?.Find(r => r.Building == building) is { } let && world.FindHousehold(hid)?.Members.Any(m => m.Value == let.Landlord) != true;
     }
 
     /// <summary>Convite para ir à casa de alguém entre adulto e menor só vale na família: quem mora junto, ou pai, mãe e filho.</summary>

@@ -65,13 +65,16 @@ public class NpcBuysFurniture299Tests
             if (world.FindNpc(m) is { } member && member.Wallet.Amount > 0) Assert.True(member.TryDebitWallet(member.Wallet).IsSuccess);
     }
 
-    [Fact]
-    public void A_broken_fridge_whose_repair_costs_more_than_a_new_one_is_replaced_the_broken_one_goes_to_the_trash_and_the_repair_is_never_paid()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)] // #1366: de aluguel, a peça do locador também dá lugar à nova
+    public void A_broken_fridge_whose_repair_costs_more_than_a_new_one_is_replaced_the_broken_one_goes_to_the_trash_and_the_repair_is_never_paid(bool rented)
     {
         var run = Couple(body: false, startHour: 3, seed: 2991, edit: Only("broken-fridge"));
         var (world, marina) = (run.World, run.Marina);
         var home = HomeOf(world, marina);
         long household = marina.Household!.Value.Value;
+        if (rented) world.CareersLedger().SetTenancy(household, -1);
         BreakFridge(world, marina);
         Assert.True(world.ObjectCatalog!.Home!.Item("fridge")!.Price < FoodSpoilage.RepairCostOf(world, household, "fridge"), "o dado: o conserto sai mais caro que uma geladeira nova");
 

@@ -107,7 +107,7 @@ public static partial class PlayerInteractions
             if (verbs.Count > 0) offers.Add(Offer("stock", household.Id.Value, home?.Pantry ?? "", verbs, household.Location, stock));
             var bed = world.BedOf(household.Id)?.Location ?? household.Location;
             if (home?.HasBed != true && Near(at, inside, bed, household.Dwelling)) offers.Add(Offer("bed", household.Id.Value, "", ["sleep"], bed));
-            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && world.Careers?.TenancyOf(household.Id.Value) is null && world.FindBuilding(dwelling) is { Position: { } spot })
+            if (household.Dwelling is { } dwelling && OwnedHome(world, dwelling) && !LivingWorld.Simulation.Phones.LeaseRules.BelongsToAnother(world, npc, dwelling.Value) && world.FindBuilding(dwelling) is { Position: { } spot })
                 sale = Offer("house", dwelling.Value, "", ["sell"], spot);
         }
 

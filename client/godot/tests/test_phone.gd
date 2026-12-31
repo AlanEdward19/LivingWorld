@@ -101,6 +101,7 @@ func test_bank_jobs_and_homes_show_the_engine_and_ask_before_the_serious_ones() 
 
 class Hud extends RefCounted:
 	var player_id := "p-1"
+	var npc_id := 7
 	var is_active := true
 
 

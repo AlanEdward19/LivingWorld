@@ -104,13 +104,19 @@ public static class RentalWork
     /// <summary>A família entrega a moradia alugada: sem dívida, o aluguel para e ela fica sem teto até achar outro lugar.</summary>
     internal static string? Leave(WorldState world, Npc npc)
     {
-        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: not null } home || world.Careers?.TenancyOf(hid.Value) is null) return "vocês não moram de aluguel";
-        if (!Decides(world, npc, home)) return "quem decide onde a família mora é quem chefia a casa";
-        if (Owes(world, hid.Value) is { } owes) return owes;
-        Drop(world, hid.Value);
+        if (WhyNotLeave(world, npc) is { } why) return why;
+        var home = world.FindHousehold(npc.Household!.Value)!;
+        Drop(world, home.Id.Value);
         home.Evict(world.CurrentDate.TotalHours, onItsOwn: true);
         world.CareersChanged();
         return null;
+    }
+
+    /// <summary>Por que esta pessoa não entrega as chaves agora (nulo = entrega); não muda nada.</summary>
+    internal static string? WhyNotLeave(WorldState world, Npc npc)
+    {
+        if (npc.Household is not { } hid || world.FindHousehold(hid) is not { Dwelling: not null } home || world.Careers?.TenancyOf(hid.Value) is null) return "vocês não moram de aluguel";
+        return !Decides(world, npc, home) ? "quem decide onde a família mora é quem chefia a casa" : Owes(world, hid.Value);
     }
 
     /// <summary>O contrato acaba: a casa sai do livro de inquilinos e a conta de aluguel dela some (quem chama já viu que não há dívida, ou a família já não mora lá).</summary>

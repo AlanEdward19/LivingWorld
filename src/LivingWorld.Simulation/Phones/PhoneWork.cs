@@ -133,6 +133,7 @@ public static class PhoneWork
             case "rent" when parts.Length == 2:
                 return Done(RentalWork.Sign(world, npc, Number(1), nowMs), "Contrato assinado: vocês se mudaram.");
             case "leave" when parts.Length == 1:
+                if (RentalWork.WhyNotLeave(world, npc) is { } stays) return Fail(stays);
                 var harm = npc.Household is { } hid && world.FindHousehold(hid) is { } home ? PlayerOrders.SaleHarm(world, npc, home) : null; // como vender a casa: tira o teto de todos
                 if (harm is not null && PlayerOrders.Refusal(world, ctx, npc, harm, "não entrega as chaves") is { } no) return Result<(string, string)>.Fail(no);
                 var left = RentalWork.Leave(world, npc);
@@ -168,7 +169,7 @@ public static class PhoneWork
             double most = message.AffectionMin;
             foreach (var bond in world.RelationshipsFrom(npc.Id) ?? [])
             {
-                if (bond.Affection < most || world.FindNpc(bond.To) is not { } friend || !Has(world, catalog, friend) || friend.Household is not null && friend.Household == npc.Household) continue;
+                if (bond.Affection < most || world.FindNpc(bond.To) is not { } friend || !Has(world, catalog, friend) || friend.Household is not null && friend.Household == npc.Household || message.Visit && !LeaseRules.MayInvite(world, npc, friend)) continue;
                 if (best is not null && bond.Affection == most && friend.Id.Value > best.Id.Value || SocialInteractions.HoursSinceContact(world, npc, friend, nowMs) < habit.QuietHours) continue;
                 (best, most) = (friend, bond.Affection);
             }

@@ -10,6 +10,7 @@ var app
 var phone: Control
 var _clock := 0.0
 var _ask := 0.0
+var _body := -1 ## de quem foi a última pergunta: trocar de corpo pergunta de novo
 
 
 static func attach(p_app, parent: Node) -> Button:
@@ -69,8 +70,12 @@ func _learn() -> void:
 		return
 	if phone.known_for == app.player_hud.player_id and phone.exists:
 		return
+	if phone.known_for not in ["", app.player_hud.player_id] or _body != app.player_hud.npc_id:
+		_body = app.player_hud.npc_id
+		phone.forget()
+		_ask = 0.0
 	_ask -= 0.25
-	if _ask > 0.0 and phone.known_for in ["", app.player_hud.player_id]:
+	if _ask > 0.0:
 		return
 	_ask = ASK_AGAIN if phone.known_for == app.player_hud.player_id else 3.0
 	phone.ask()
