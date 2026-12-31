@@ -94,6 +94,8 @@ func _grounded(at: Vector3, kind: Dictionary, size: float) -> Vector3:
 			return Vector3(at.x, maxf(Grid.sea_level - tall - 0.12, Grid.bed_at(at.x, at.z) + 0.03), at.z)
 		return Vector3(at.x, lift + Water.LEVEL - tall * 0.9, at.z)
 	var y: float = ground_at.call(at) if ground_at.is_valid() else NAN
+	if Grid.is_sea(Grid.to_cell(at)): # no mar, boia na tona: a gaivota pousada na água; no raso, pisa
+		return Vector3(at.x, maxf(lift if is_nan(y) else y, Grid.sea_level - kind.body.get_center().y * size), at.z)
 	if is_nan(y):
 		return Vector3(at.x, lift, at.z)
 	y -= lift

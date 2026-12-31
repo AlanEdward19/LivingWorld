@@ -136,6 +136,20 @@ func test_the_animal_walks_to_its_new_place_at_its_own_pace_and_lies_down_to_sle
 	fauna.free()
 
 
+func test_the_bird_at_rest_on_the_sea_floats_and_the_fish_stays_under() -> void:
+	_beach()
+	var fauna := Fauna.new()
+	fauna.store = Store.new()
+	fauna.use_nature([{"species": "ave", "medium": "Air", "look": {"body": "bird", "lengthM": 0.4, "heightM": 0.3, "wingspanM": 1.0, "flightM": 9.0}},
+		{"species": "peixe", "medium": "Water", "look": {"body": "fish", "lengthM": 0.4, "heightM": 0.2}}])
+	fauna.store.animals = {1: _animal(1, "ave", Vector2i(5, 2), "Rest"), 2: _animal(2, "peixe", Vector2i(5, 2), "Swim")}
+	fauna.rebuild()
+	var back: float = fauna.drawn[1].y + fauna._kinds["ave"].body.end.y
+	check(back > Grid.sea_level and fauna.drawn[1].y < Grid.sea_level, "a ave boia: o dorso fora d'água (%.2f, mar %.2f)" % [back, Grid.sea_level])
+	check(fauna.drawn[2].y < Grid.sea_level, "o peixe fica embaixo (%.2f)" % fauna.drawn[2].y)
+	fauna.free()
+
+
 func test_the_animal_goes_around_the_house() -> void:
 	var fauna := Fauna.new()
 	fauna.blocked = func(cell: Vector2i) -> bool: return cell.x == 6 and absi(cell.y - 2) < 2
