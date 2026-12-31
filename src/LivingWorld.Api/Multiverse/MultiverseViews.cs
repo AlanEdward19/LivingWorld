@@ -41,7 +41,7 @@ public sealed record DiffSide(
     IReadOnlyList<DiffPerson> OnlyHere, DiffFact? FirstDivergence);
 
 /// <summary><c>Elsewhere</c>: o que houve com a mesma pessoa do outro lado: dead, away (está em outra linha, ou veio de uma)
-/// ou neverBorn. <c>Known</c>: quem joga conhece (falso sem <c>playerId</c>); os conhecidos vêm primeiro.</summary>
+/// ou neverBorn. <c>Known</c>: quem joga conhece; os conhecidos vêm primeiro. Os outros só vão a quem administra (#1064).</summary>
 public sealed record DiffPerson(long NpcId, string Name, int AgeYears, string Elsewhere, bool Known);
 
 public sealed record DiffFact(long AtMs, string Kind, string Label, IReadOnlyList<long> Participants, bool Known);

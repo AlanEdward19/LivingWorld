@@ -573,10 +573,15 @@ public class IncursionHostTests
             Assert.Equal((line, lived), (host.Library.CurrentId, host.World.CurrentDate.TotalHours));
             Assert.Equal(once, Mends()); // abrir não conta nada
             long acts = host.World.Multiverse!.Acts;
-            host.LiveWaiting(1);
-            int mended = (int)(host.World.Multiverse!.Acts - acts);
-            Assert.True(mended > counted, $"{mended} {counted}");
-            Assert.Equal(once.Told + mended - counted, Mends().Told);
+            host.LiveWaiting(0, hours: MultiverseHost.Day - 1);
+            host.Library.Settling!();
+            lock (host.Library.Gate) // #1395: a virada põe a fatia do outro universo a correr, e lá também se remenda: com o portão preso, a conta é só do dia vivido aqui
+            {
+                host.LiveWaiting(0, hours: 1);
+                int mended = (int)(host.World.Multiverse!.Acts - acts);
+                Assert.True(mended > counted, $"{mended} {counted}");
+                Assert.Equal(once.Told + mended - counted, Mends().Told);
+            }
         }
         finally
         {
@@ -1116,6 +1121,61 @@ public class IncursionHostTests
 
         string open = Tell("aberto");
         foreach (string how in new[] { "fechado", "queda", "dez horas", "registro" }) Assert.Equal($"{how}: {open}", $"{how}: {Tell(how)}");
+    }
+
+    /// <summary>#1060: o processo cai na virada do prazo, depois de o mundo entrar no banco e antes de o registro saber: reaberto, a colisão se refaz antes do primeiro tick, com o mesmo desfecho, a
+    /// mesma data de fim e o mesmo mundo de quem nunca caiu.</summary>
+    [Fact]
+    [Trait("Speed", "Slow")]
+    public void Crash_at_the_deadline_between_the_world_and_the_registry_ends_on_the_same_day()
+    {
+        static (string Story, int Days) Tell(int? crashAt)
+        {
+            string directory = Directory.CreateTempSubdirectory("lw-prazo-").FullName;
+            var rules = With(Short);
+            var host = new MultiverseHost(directory, rules);
+            try
+            {
+                host.Live(4);
+                var line = Sibling(host);
+                Ordered(host, with: line);
+                IncursionRecord Record() => host.Service.Registry()!.Incursions!.Records.Single();
+                int days = 1;
+                for (; days < (crashAt ?? 40); days++)
+                {
+                    host.LiveWaiting(1);
+                    if (crashAt is null && Record() is { SettledElapsedMs: not null } or { EndedElapsedMs: not null }) break;
+                }
+                bool crash = crashAt is not null;
+                if (crash) host.LiveWaiting(0, hours: MultiverseHost.Day - 1);
+                host.Library.Settling!();
+                if (crash) Assert.Null(Record().EndedElapsedMs);
+                string file = Assert.Single(Directory.GetFiles(directory, "*.multiverse.json"));
+                string before = File.ReadAllText(file);
+                if (crash)
+                {
+                    lock (host.Library.Gate) // com o portão preso, nada do que vem depois da virada corre
+                    {
+                        host.Host.Clock.Tick(host.World);
+                        host.Library.Dispose();
+                    }
+                    host.Library.Closing!();
+                    File.WriteAllText(file, before);
+                    host = new MultiverseHost(directory, rules);
+                    host.Library.Closing!();
+                }
+                var ended = Only(host);
+                Assert.NotNull(ended.EndedMs); // sem tick nenhum depois de reabrir
+                host.LiveWaiting(2);
+                host.Library.Settling!();
+                var view = Only(host);
+                return ($"{view.OutcomeKind} {ended.EndedMs} {view.EndedMs} {WorldSnapshot.CanonicalHash(host.World)} {string.Join(',', host.Service.Universes().Select(u => $"{u.Seed}:{u.SimulatedToMs}:{u.Ended?.Dead}"))}", days);
+            }
+            finally { host.Dispose(); Directory.Delete(directory, true); }
+        }
+
+        var (story, days) = Tell(null);
+        Assert.Equal(story, Tell(days).Story);
     }
 
     // --- salvar no meio e determinismo ---

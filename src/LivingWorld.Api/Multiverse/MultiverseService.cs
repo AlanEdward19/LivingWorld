@@ -45,6 +45,7 @@ public sealed partial class MultiverseService
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
+        library.Leaving = () => Busy || _waiting > 0;
         library.Settling = Quiet;
         library.Closing = Finish;
         library.Opened = Reopened;
@@ -53,6 +54,7 @@ public sealed partial class MultiverseService
         host.OnDayTurned(DayTurned);
         host.OnHourTurned(HourTurned);
         players.LostAbroad = LostAbroad;
+        Redo();
         lock (library.Gate) // o processo pode ter caído no meio de uma travessia
             if (Registry() is { } registry && Recover(registry, host.Current, library.ContextOf(host.Current))) library.Save(host.Current);
         Reopened();
@@ -60,6 +62,7 @@ public sealed partial class MultiverseService
 
     private void Reopened()
     {
+        Redo();
         LeaveEnded();
         Resume();
     }

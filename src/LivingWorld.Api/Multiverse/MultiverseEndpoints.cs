@@ -24,14 +24,15 @@ public static class MultiverseEndpoints
             : multiverse.Timeline(universeId, limit ?? DefaultFacts, playerId) is { } timeline ? Results.Ok(timeline)
             : Results.NotFound(new { error = "universeId: universo desconhecido" }));
 
-        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http) =>
+        // #1064: quem não se conhece só vai com nome a quem administra; a quem joga, os conhecidos; a quem não diz quem é, os números
+        group.MapGet("/diff", (Guid? a, Guid b, long? atMs, int? limit, string? playerId, HttpContext http, IConfiguration config) =>
             playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece
             : limit is < 1 or > MaxFacts ? Results.BadRequest(new { error = $"limit: de 1 a {MaxFacts}" })
-            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId), _ => false));
+            : Reply(multiverse.Diff(a, b, atMs, limit ?? DefaultFacts, playerId, strangers: SeesAll(http, config, playerId)), _ => false));
 
-        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, string? powerId, HttpContext http) =>
+        group.MapGet("/preview", (long? toMs, Guid? universeId, string? playerId, string? powerId, HttpContext http, IConfiguration config) =>
             playerId is not null && PlayerEndpoints.Identify(http, tokens, players.Required, playerId) is { } refused ? refused // diz quem ele conhece e o que o corpo dele pode
-            : Reply(multiverse.Preview(toMs, universeId, playerId, powerId), _ => false));
+            : Reply(multiverse.Preview(toMs, universeId, playerId, powerId, strangers: SeesAll(http, config, playerId)), _ => false));
 
         // #1166: a travessia em etapas de quem joga, e as que ele percebe
         group.MapGet("/crossing", (string? playerId, HttpContext http) => PlayerOf(http, tokens, players, playerId, out string player)
@@ -112,6 +113,9 @@ public static class MultiverseEndpoints
         return multiverse.VoyagerOf(player) is { } voyager ? run(player, voyager)
             : Results.Json(new { error = "Só atravessa quem conduz alguém neste universo." }, statusCode: StatusCodes.Status409Conflict);
     }
+
+    /// <summary>#1064: vê também quem é estranho. Quem joga sozinho tem o token de quem administra (#1078): o pedido em nome de um personagem vale pelo que ele sabe.</summary>
+    private static bool SeesAll(HttpContext http, IConfiguration config, string? playerId) => playerId is null && AdminEndpoints.Authorize(http, config) is not null;
 
     /// <summary>Quem vai por conta própria diz com qual poder; por ordem, não há meio a escolher.</summary>
     private static Voyager? With(Voyager? voyager, string? powerId, double? seen) => voyager is { ByOrder: false } ? voyager with { PowerId = powerId, SeenDeathPercent = seen } : voyager;

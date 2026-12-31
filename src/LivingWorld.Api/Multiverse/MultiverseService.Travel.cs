@@ -262,12 +262,16 @@ public sealed partial class MultiverseService
         return new JumpResponse(View(registry, registry.Find(registry.ActiveId)!), from, job);
     }
 
+    /// <summary>A linha parada que se passa a viver, para os testes: ninguém a segura depois.</summary>
+    public Action<WorldState>? Visiting { get; set; }
+
     /// <summary>Enquanto a simulação corre, o mundo aberto espera (<see cref="SavedWorldLibrary.Waits"/>) e não pode ser trocado
     /// (<see cref="SavedWorldLibrary.Moving"/>); a pausa e a velocidade de quem joga não são tocadas.</summary>
     private void Start(MultiverseJobView job, WorldState world, BufferingWorldEventSink? sink, Voyager? voyager, Func<NpcId?>? arrive, List<LeftBehind> lost)
     {
         (_job, _jobPlayer, _cancel) = (job, voyager?.PlayerId, _cancelled == job.JobId);
-        Running = Task.Run(() =>
+        if (sink is not null) Visiting?.Invoke(world);
+        Running = Task.Factory.StartNew(() => // #870: numa thread só dela, que leva consigo a memória por thread que o motor guarda do mundo que viveu
         {
             try
             {
@@ -297,7 +301,7 @@ public sealed partial class MultiverseService
                 lock (_library.Gate) _job = _job! with { Stage = "failed", Done = true, Failed = true, Error = e.Message };
             }
             finally { if (sink is not null) _library.KeepOpen(null); } // só o parado tem arquivo preso; o do aberto não é daqui, e pode ser o de uma fatia
-        });
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>Vive <paramref name="world"/> hora a hora até o alvo; falso se parou antes (cancelado). O aberto (sem

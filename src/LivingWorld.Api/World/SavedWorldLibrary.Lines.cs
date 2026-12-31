@@ -23,6 +23,9 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
 
+    /// <summary>#870: quem joga está de partida deste mundo, que não anda mais até ele ir. Quem avança muitos dias de uma vez para aqui.</summary>
+    public Func<bool>? Leaving { get; set; }
+
     /// <summary>#690: apagar este mundo perderia alguém ou algo que ele segura (nulo: não). Vale para o menu como para a rota do multiverso.</summary>
     public Func<Guid, string?>? Held { get; set; }
 
