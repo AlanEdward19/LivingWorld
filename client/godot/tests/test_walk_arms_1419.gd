@@ -38,7 +38,7 @@ func _walker(who: Dictionary, speed: float, tool := "", running := false, id := 
 	return actor
 
 
-## Por quadro, no peito: {phase, up: [giro do braço], fore: [giro do antebraço], hand: [punho], out: [quanto o cotovelo sai da linha ombro–punho para fora], foot: [avanço do pé]}.
+## Por quadro, no peito: {phase, up: [giro do braço], fore: [giro do antebraço], hand: [punho], out: [quanto o cotovelo sai da linha ombro–punho para fora], wide: [quanto ele fica ao lado do ombro], foot: [avanço do pé]}.
 func _record(actor: NpcActor, seconds := 5.0) -> Array:
 	var out := []
 	for f in int((2.0 + seconds) * FPS):
@@ -48,13 +48,14 @@ func _record(actor: NpcActor, seconds := 5.0) -> Array:
 			continue
 		var r: Rig = actor.skin.fig.rig
 		var chest: Basis = r.turn[Rig.CHEST].inverse()
-		var now := {"phase": actor._rig.phase, "up": [], "fore": [], "hand": [], "out": [], "foot": []}
+		var now := {"phase": actor._rig.phase, "up": [], "fore": [], "hand": [], "out": [], "wide": [], "foot": []}
 		for i in 2: # 0 = a direita
 			var root := Rig.ARM_R if i == 0 else Rig.ARM_L
 			now.up.append((chest * r.turn[root]).get_rotation_quaternion())
 			now.fore.append((chest * r.turn[root + 1]).get_rotation_quaternion())
 			now.hand.append(chest * (r.at[root + 2] - r.at[root]))
 			now.out.append((chest * (r.at[root + 1] - r.at[root].lerp(r.at[root + 2], 0.5))).x * (-1.0 if i == 0 else 1.0))
+			now.wide.append((chest * (r.at[root + 1] - r.at[root])).x * (-1.0 if i == 0 else 1.0))
 			now.foot.append((r.at[Rig.FOOT_R if i == 0 else Rig.FOOT_L] - r.at[Rig.PELVIS]).z)
 		out.append(now)
 	return out
@@ -157,6 +158,8 @@ func test_the_runner_has_no_jolt_either() -> void:
 	for i in 2:
 		var worst := _worst(frames, i)
 		check(worst.x < 14.0 and worst.y < 4.5, "correndo, braço %d: %.1f graus num quadro, tranco %.1f" % [i, worst.x, worst.y])
+		var wide: float = frames.map(func(f): return f.wide[i]).max()
+		check(wide < 0.13, "correndo, braço %d: o cotovelo vai junto do corpo, não abre como asa (%.2f m)" % [i, wide])
 	actor.free()
 
 

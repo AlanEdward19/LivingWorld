@@ -748,7 +748,7 @@ func _arm(r: Rig, i: int, rig, body: Transform3D, lean: Basis) -> void:
 		return
 	if rig != null and rig.run > 0.0: # #1361: correndo, o cotovelo dobrado vai para trás, junto do corpo, e a mão fecha
 		var runs: float = rig.run * rig.gait
-		pole = pole.lerp(lean * Vector3(s * 0.30, -0.35, -1.0), runs)
+		pole = pole.lerp(chest.x.cross((hand - base).normalized()) + chest.x * s * 0.2, runs) # #1419: no eixo do peito: com a mão à frente ele abria como asa
 		grip = lerpf(grip, 0.8, runs)
 	var long := base.distance_to(hand)
 	var soft := reach * 0.94

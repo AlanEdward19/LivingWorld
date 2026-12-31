@@ -34,4 +34,4 @@
   - Memória de vídeo na praça, mediana de 10 aberturas por lado: 187,39 → 189,78 MB (+1,3%, limite +3%). A placa reserva em degraus de uns 5 MB, que mudam de abertura para abertura:
     um bloco anterior, de 6 por lado, deu +3,3% por causa deles.
   - Borrão da lente em quem corre com poder: +0,06 a +0,09 ms por quadro em 4 pares (`speed_shots.gd -- <pasta> medir-lente`); por isso ele fica desligado nessa corrida.
-- #1419 (os braços de quem anda), 5 pares alternados contra `57b0244e80`: `stress:500` 134,8 → 133,8 FPS (-0,7%, sem regressão), 264 chamadas de desenho dos dois lados.
+- #1419 (os braços de quem anda), 5 pares alternados contra `57b0244e80`: `stress:500` 129,4 → 130,1 FPS (+0,5%, sem regressão), 264 chamadas de desenho dos dois lados.
