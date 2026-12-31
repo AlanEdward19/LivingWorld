@@ -20,10 +20,16 @@ public sealed record PeriodCard(
     bool InventionEnabled,
     bool QuickStart = false,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    IReadOnlyList<LivingWorld.Api.Packs.PeriodPack>? Packs = null); // #812: os pacotes que o período já traz ligados; ausente se nenhum
+    IReadOnlyList<LivingWorld.Api.Packs.PeriodPack>? Packs = null, // #812: os pacotes que o período já traz ligados; ausente se nenhum
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    string? Menu = null); // #1435: onde o período entra no menu (Presentation.Menu); ausente: Mundo livre
 
 public static class PeriodCards
 {
+    /// <summary>#1435: valores de <c>Presentation.Menu</c>: <c>career</c> (Modo carreira: o jogador já entra na primeira pessoa da primeira família) e
+    /// <c>hidden</c> (fora do menu; o mundo salvo dele e os testes seguem abrindo). Sem o campo, Mundo livre.</summary>
+    public const string Career = "career", Hidden = "hidden";
+
     /// <summary>Cartão do período; um payload que não valida mais ainda tem nome, época e descrição, com os números zerados.</summary>
     /// <remarks><paramref name="packs"/> (#812): com ele, os números são os do período já com os pacotes que ele pede.</remarks>
     public static PeriodCard From(string periodId, string source, string payloadJson, LivingWorld.Api.Packs.PackLibrary? packs = null,
@@ -53,11 +59,12 @@ public static class PeriodCards
         string description = Text(presentation, "Description");
         string technology = Text(presentation, "Technology");
         bool invention = root?["Invention"]?["Enabled"]?.GetValue<bool>() != false;
+        string? menu = Text(presentation, "Menu") is { Length: > 0 } place ? place : null;
         bool quick = presentation?["QuickStart"] is JsonValue q && q.TryGetValue<bool>(out bool quickValue) && quickValue;
 
         var validation = PeriodDefinitionValidator.Validate(payloadJson);
         if (!validation.IsSuccess)
-            return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked), false);
+            return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked, menu), false);
 
         var definition = validation.Value!;
         var catalog = PeriodCatalog.From(definition);
@@ -70,7 +77,7 @@ public static class PeriodCards
             .Where(catalog.ProfessionNames.ContainsKey)
             .Select(id => catalog.ProfessionNames[id])
             .ToList();
-        return (new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick, asked), true);
+        return (new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick, asked, menu), true);
     }
 
     /// <summary>Só o nome legível (para listas que não precisam do cartão inteiro, como <c>GET /worlds</c>).</summary>

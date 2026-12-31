@@ -2,8 +2,8 @@
   "format": 1,
   "id": "fio-e-telhado",
   "version": 1,
-  "name": "Fio e Telhado",
-  "description": "De dia, conta para pagar; de noite, telhados. Um tear antigo deu a alguém corpo leve, fio próprio e um arrepio que avisa do perigo. Nos arredores, um soro vazou no chão e quem mora perto está mudando. Mostrar o fio na rua tem preço.",
+  "name": "O herói das teias",
+  "description": "Uma pessoa lança teias, se balança entre as casas e sente o perigo antes. Quem trabalha perto do soro derramado também muda.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},

@@ -2,8 +2,8 @@
   "format": 1,
   "id": "brasa-interior",
   "version": 1,
-  "name": "Brasa Interior",
-  "description": "Quem carrega a brasa junta energia no próprio peito, voa, dispara calor e muda de corpo quando treina ou quando a raiva passa do limite. Outra linhagem, a da cinza, guarda o mesmo fogo e não gosta de dividi-lo.",
+  "name": "Guerreiros de energia",
+  "description": "Uma pessoa guarda energia no corpo, voa e dispara calor. Com treino ou raiva, ela muda de forma e fica mais forte.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},

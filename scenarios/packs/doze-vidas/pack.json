@@ -2,8 +2,8 @@
   "format": 1,
   "id": "doze-vidas",
   "version": 1,
-  "name": "Doze Vidas",
-  "description": "Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.",
+  "name": "O relógio das transformações",
+  "description": "Um relógio troca o corpo de quem o usa por doze outros. Cada corpo dura três minutos e tem o seu poder.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},

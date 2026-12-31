@@ -2,6 +2,7 @@
   "Fire": { "Enabled": true },
   "Presentation": {
     "Name": "Vale da serra",
+    "Menu": "hidden",
     "Era": "Aldeias agrícolas, antes da indústria",
     "Description": "Uma aldeia no fundo de um vale, com serra dos dois lados, um rio e uma mina de ferro na encosta.",
     "Technology": "Ferramentas de mão e fogo. A ferraria só trabalha com o minério que a mina tira."
