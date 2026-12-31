@@ -159,6 +159,7 @@ var resource_names: Dictionary:
 var _local_event_id := 0 ## evento sem id do servidor (servidor antigo): ids negativos locais
 var contract_errors: Array = [] ## última divergência de contrato do stream (faixa do topo)
 var _ui: Control
+var wide_ui: Control ## #1442: as janelas de tela cheia, por cima do que mora na área central (`app_ui.gd`)
 var _hover_clock := 0.0
 var _sun: DirectionalLight3D
 var _environment: Environment
@@ -841,9 +842,7 @@ func _on_events(events: Array) -> void:
 		multiverse.note(event)
 		ids.append(int(event.id))
 	if timeline != null:
-		timeline.refresh()
-		if player_mode:
-			timeline.visible = false # AD-197p: a lista de acontecimentos é do espectador
+		timeline.refresh() # AD-197p: no modo jogador ela mesma se esconde
 	director.on_events(ids)
 	FrameCost.add("events", started) # AD-189: diagnóstico do bench
 
@@ -878,8 +877,19 @@ func _leave_space_for(id: int) -> void:
 	var event: Dictionary = registry.events.get(id, {})
 	if bool(event.get("has_cell", false)):
 		cosmos.visit(Grid.to_world(event.cell))
+	elif not director.target.is_empty():
+		cosmos.view.go_home() # #1465: sem lugar, mas com gente: a câmera do mapa já segue a pessoa
 	elif not event.is_empty():
 		cosmos.view.hud.say("Este acontecimento não tem um lugar no mapa.")
+
+
+## #1465: a notícia do personagem leva ao lugar, se ele sabe onde foi; onde a pessoa está agora ele não sabe, e a tela não entrega.
+func goto_news(event: Dictionary) -> void:
+	if bool(event.get("has_cell", false)):
+		director.release()
+		rig.focus(Grid.to_world(event.cell) + Vector3(0.5, 0, 0.5))
+	else:
+		toasts.push("Você não sabe onde foi.")
 
 
 func next_event() -> void:
@@ -1483,7 +1493,7 @@ func open_powers(id: int, who: String, take: bool = false) -> void:
 		power_gift = load("res://Scenes/creator/power_gift.gd").new()
 		power_gift.api = api
 		power_gift.before = resume_for_play
-		router.host.add_child(power_gift)
+		wide_ui.add_child(power_gift)
 		router.floating[power_gift] = true
 		power_gift.closed.connect(func(): router.closed(power_gift))
 		power_gift.changed.connect(_on_powers_given)
@@ -1920,10 +1930,30 @@ func _on_player_fine(at: Vector2) -> void:
 			_anchor_player(node, true) # #589: o corpo chegou ao lugar do uso depois do começo: mede de novo de lá
 
 
-## AD-197k: menu de interações ou conversa abertos soltam o cursor; fechados (ainda no modo jogador), prendem de novo.
+var _mouse_loose := false ## há janela com o mouse solto
+var _mouse_back := false ## e, fechada a última, ele volta a olhar
+
+
+## #1449: a regra única do mouse: com qualquer janela aberta ele fica solto; quando a última fecha, volta a como estava. Janela nova só
+## precisa entrar no `modal`: nenhuma mexe no cursor por conta própria.
+func sync_cursor() -> void:
+	if rig == null or modal == null:
+		return
+	var open: bool = modal.active or (player_hud != null and (player_hud.orders_open() or player_hud.menu != null and player_hud.menu.visible)) or (mind != null and mind.is_open)
+	if open:
+		if rig.cursor_captured or not _mouse_loose: # a câmera entrou no corpo com a janela já aberta: o mouse é dela quando fechar
+			_mouse_back = rig.cursor_captured
+		_mouse_loose = true
+		rig.set_cursor_captured(false)
+	elif _mouse_loose:
+		_mouse_loose = false
+		if _mouse_back:
+			rig.set_cursor_captured(true)
+
+
+## AD-197k: com a roda ou outra janela da pessoa aberta, a etiqueta dos nomes sai de cena.
 func _on_player_menu(open: bool) -> void:
-	if rig.mode != rig.ISO:
-		rig.set_cursor_captured(not open)
+	sync_cursor()
 	NpcActor.labels_muted = open # #260: a roda aberta esconde o nome sobre a pessoa
 	for node in world_view.npc_nodes.values():
 		if is_instance_valid(node):
@@ -2150,6 +2180,7 @@ func _show_crosshair() -> void:
 
 
 func _on_modal(active: bool) -> void:
+	sync_cursor()
 	_show_crosshair()
 	if active: # #1308: a tecla que estava segurada antes da janela já não abre outra por cima
 		watch_keys.drop()

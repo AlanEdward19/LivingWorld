@@ -391,7 +391,7 @@ public sealed partial class MultiverseService
                 [.. (registry?.Universes ?? []).Where(u => u.ParentId == id && Reads(u.Id)).OrderBy(u => u.DivergeMs).ThenBy(u => u.Id).Select(u => new TimelineBranch(u.Id, u.DivergeMs))],
                 [],
                 [.. (registry?.Journal ?? []).Where(e => e.Universes.Contains(id) && (known is null || Heard(e))).Select(e =>
-                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, e.Payload, e.CauseId))]);
+                    new TimelineEvent(e.Id, e.Kind, e.AtMs[e.Universes.ToList().IndexOf(id)], e.Universes, LineNames.Modern(e.Payload), e.CauseId))]);
         }
         if (blocks is not null) // fora do portão: abrir o bloco é o que demora
         {

@@ -125,6 +125,7 @@ const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir.
 const HELD_TEXT := "O tempo parou: "
 const HELD_WHY := "seu personagem precisa de você."
 const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_body := false ## #1442: o corpo é o personagem do jogador, não alguém possuído: não há para quem trocar nem mente a visitar
 var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
 var proposal_count := 0
 var _proposals: Dictionary = {}
@@ -418,6 +419,9 @@ func _note_own_care(care: Variant, held: bool) -> void:
 		if frame != null:
 			frame.set_free_will(care, true)
 	own_care = care if care is bool else null
+	if care is bool and not own_body: # o Continuar devolveu o personagem: é o motor quem diz que ele é do jogador
+		own_body = true
+		_sync_switch()
 	if held != _held_for_care:
 		_held_for_care = held
 		if held:
@@ -878,7 +882,7 @@ func incarnate(id: int, name: String) -> bool:
 	_busy = false
 	if response.ok:
 		var report = response.body.get("returned") if response.body is Dictionary else null
-		_became(id, String(report.get("name", name)) if report is Dictionary else name)
+		_became(id, String(report.get("name", name)) if report is Dictionary else name, report is Dictionary) # só o personagem próprio volta de fora
 		if report is Dictionary:
 			_came_back(report)
 		return true
@@ -889,7 +893,8 @@ func incarnate(id: int, name: String) -> bool:
 	return false
 
 
-func _became(id: int, name: String) -> void:
+func _became(id: int, name: String, own := false) -> void:
+	own_body = own
 	_offer_guide.call_deferred(false)
 	stale_session = false
 	_set_actions_enabled(true)
@@ -968,8 +973,15 @@ func refresh_housemates() -> void:
 	_sync_switch()
 
 
-## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém.
+## #1442: dá para entrar na mente de quem se conduz? Só na de outra pessoa, e com a posse plena.
+func can_enter_mind() -> bool:
+	return is_active and full_possession and not own_body
+
+
+## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém ou com o personagem próprio (#1442).
 func next_housemate() -> Dictionary:
+	if own_body:
+		return {}
 	for other in housemates:
 		if int(other.id) > npc_id:
 			return other
@@ -1037,7 +1049,7 @@ func create_character(spec: Dictionary) -> Dictionary:
 	var response: Dictionary = await api.player_character(player_id, spec)
 	_busy = false
 	if response.ok:
-		_became(int(response.body.npcId), String(response.body.character.name))
+		_became(int(response.body.npcId), String(response.body.character.name), true)
 		return response.body
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	return {"error": error if error != "" else "Não foi possível criar a pessoa (erro %d)." % response.status}
@@ -1598,6 +1610,8 @@ func _note_both_away(away: bool, job: Variant, list: Variant, errand: Dictionary
 
 ## #298: há alguém da casa em casa para conduzir (uma pessoa da casa que a lista `mates` do motor não dá como fora)?
 func _someone_home(list: Variant) -> bool:
+	if own_body:
+		return false # #1442
 	for other in housemates:
 		var out := false
 		for mate in list if list is Array else []:
@@ -2609,11 +2623,11 @@ func _shortcut(event: InputEvent) -> bool:
 			return true
 	if blocked:
 		return false
-	if PlayPrefs.down(event, "switch_body") and not housemates.is_empty():
+	if PlayPrefs.down(event, "switch_body") and not next_housemate().is_empty():
 		switch_body() # #252: passa a conduzir a outra pessoa da casa
 	elif PlayPrefs.down(event, "chat") and chat_offer() >= 0:
 		start_chat()
-	elif PlayPrefs.down(event, "mind") and full_possession:
+	elif PlayPrefs.down(event, "mind") and can_enter_mind():
 		mind_requested.emit() # #207: a mente da pessoa possuída
 	elif PlayPrefs.down(event, "show_all") and frame != null and frame.focus.toggle():
 		pass # #929: na luta, mostra tudo (ou recolhe de novo)

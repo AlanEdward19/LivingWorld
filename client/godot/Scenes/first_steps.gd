@@ -50,7 +50,7 @@ const PLAYER_ACTIONS: Array[Array] = [
 	["Entrar, sair e subir", "na porta ou na escada do prédio: {interact}"],
 	["Recolher espólio", "onde alguém deixou coisas no chão: {interact}"],
 	["Furtar", "banca ou casa alheia: segure {interact} e escolha Furtar (tem consequência)"],
-	["Entrar na mente", "{person_menu}, no alto da janela (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens"],
+	["Entrar na mente", "{person_menu}, no alto da janela (só com posse plena): fale com a pessoa presa e leia o que ela pensa das suas ordens", "mind"],
 	["Bater e se defender", "{block} é a guarda; com ela, clique na pessoa; na briga, só o clique; {dodge} esquiva"],
 	["Tela na luta", "a interface se recolhe sozinha e volta depois; {person_menu} mostra tudo (Opções > Geral desliga)"], # #929
 ]
@@ -252,7 +252,7 @@ func refresh_keys() -> void:
 	var hud = app.get("player_hud") if app != null else null
 	var play = hud.get("power_play") if hud != null else null
 	var has := {"powers": play != null and not play.view.entries.is_empty(), "charge": play != null and play.view.charges,
-		"fly": play != null and play.can_fly()}
+		"fly": play != null and play.can_fly(), "mind": hud == null or not hud.own_body} # #1442
 	for pair in [[spectator_grid, SHORTCUTS], [player_grid, PLAYER_SHORTCUTS], [actions_grid, PLAYER_ACTIONS]]:
 		for row in pair[1].size():
 			var line: Array = pair[1][row]
