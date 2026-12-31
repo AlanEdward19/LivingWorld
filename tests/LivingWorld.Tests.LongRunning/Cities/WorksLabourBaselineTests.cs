@@ -33,7 +33,7 @@ public class WorksLabourBaselineTests
         private readonly Dictionary<string, long> _start = [];
         public void Record(WorldEvent evt)
         {
-            if (evt.Kind == WorldEventKind.Starvation) tally.Starved++;
+            if (evt.SourceSystem == LivingWorld.Simulation.Observation.YearEventTally.DeathSource && evt.Kind == WorldEventKind.Starvation) tally.Starved++; // de gente: bicho tem o mesmo evento (#856)
             if (evt.Kind is not (WorldEventKind.BuildWorkStarted or WorldEventKind.BuildWorkDone)) return;
             var f = evt.Payload.Split('|');
             if (evt.Kind == WorldEventKind.BuildWorkStarted) _start[f[0]] = evt.Tick;

@@ -202,7 +202,10 @@ public class WorksLabourTests
         var trade = new LivingWorld.Domain.Population.Trades.EmergentTrade
         {
             Key = LivingWorld.Domain.Population.Trades.EmergentTrade.ActivityKey(LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork),
-            Activity = LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork, ProfessionId = 7001, SkillId = 7002, City = npc.City,
+            Activity = LivingWorld.Domain.Population.Trades.TradeActivity.SiteWork,
+            ProfessionId = 7001,
+            SkillId = 7002,
+            City = npc.City,
         };
         world.UseTrades(null, new LivingWorld.Domain.Population.Trades.EmergentTradeRules());
         world.TradesToWrite().Trades.Add(trade);

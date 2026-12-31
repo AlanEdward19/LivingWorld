@@ -9,7 +9,9 @@ Nos testes e relatórios, `LW_205=off` desliga todas, e `nofelling|noqueue|nofav
   emprestar nem comprar.
 - **De quem**: a da casa de quem corta; a de quem encomenda; a de um colega da obra; a do lugar onde trabalha; a de um amigo que a empreste
   (afeto do mutirão). Sem nenhuma livre, quem encomenda compra a mais barata da cidade, paga com moeda. Quem não a tem em casa passa para pegá-la.
-  A mesma peça não vai com duas pessoas.
+  A mesma peça não vai com duas pessoas. Na obra paga pela cidade, o tesouro compra e a peça fica na casa de quem corta.
+- **Qual árvore**: das seis vivas mais perto do lote (até 32 células), a que custa menos horas por unidade posta na obra, contando a ida, o corte e a
+  volta. Uma árvore nova dá três vezes mais trabalho por unidade, e quem corta passa por ela.
 - **Gasto**: cada hora de corte gasta a parte de uma hora do desgaste anual da ferramenta (`WearPerWorkerYear` ÷ horas do ano de trabalho). A gasta
   de vez sai do mundo; se era emprestada, quem encomenda paga outra. Quem não acha nenhuma entra no livro de encomendas do ferreiro.
 - **Tempo** de uma carga = as horas de `HouseGatherHours` × ferramenta × prática × madeira ÷ corpo:
@@ -36,6 +38,7 @@ a da AD-184.
 ## Levantar parede (#169)
 
 - Quem trabalha em obra ganha prática (`WorkSkillId`, com o nome de tela em `WorkSkillName`) e rende até +50%; é chamado primeiro.
+- Onde a obra virou ofício (#96), a habilidade do ofício e a prática são a mesma coisa: vale a maior das duas, uma vez, e é ela que faz o jornal subir.
 - A obra da vez na fila da cidade é a de maior nota: falta de moradia × 3, gente sem vaga × 2 (só quem poderia ser contratado: fora aposentado,
   dependente, acamado e preso), obra de todos 0,5, parte já paga × 1. A que está em
   andamento só cede a vez a outra que passe dela por 0,5. A escolha é diária.
@@ -46,7 +49,7 @@ a da AD-184.
 - Quem deve favor quer ajudar mais a casa que o ajudou, e as horas dele pagam. A obra pronta deixa a lembrança dos dois lados (`AidGiven|work`, em horas).
 - Sem volta em 360 dias, cada mês tira 2 de afeto e confiança de quem ajudou, e o assunto aparece na conversa. No dobro do prazo, ninguém cobra mais.
 - Quem recebe dá uma refeição a cada 6 h, da despensa, se sobra. A mesa pesa para quem decide ir.
-- O dia de mutirão é o descanso da cultura (o dia em que os ofícios do cenário param); sem ele, o dia de cada um.
+- O dia de mutirão é a folga do calendário social (#149); sem ela, o dia em que os ofícios da cultura param; sem os dois, o dia de cada um.
 
 ## Calçar por lama e tráfego (#244)
 
