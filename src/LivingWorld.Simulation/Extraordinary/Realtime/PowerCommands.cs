@@ -29,6 +29,7 @@ public static class PowerCommands
             return $"{PlayerCommands.NotFound} powerId: {npc.Name} não porta o poder '{powerId}'";
         if (!ExtraordinaryInvocationEngine.IsAvailable(power.Mode, ExtraordinaryInvocationOrigin.Authored, carrier.IsManifested))
             return $"{PlayerCommands.Conflict} powerId: o poder age sozinho ou não está manifestado";
+        if (Study.SpellCasting.Refusal(world, npc, powerId) is { } wandless) return wandless; // #1371
         if (PowerEmissions.WeaknessOf(world, npc, carrier, powerId) is { } type) return $"{PlayerCommands.Conflict} powerId: '{type}' enfraquece {npc.Name}";
         if (PowerSun.CutPm(world, carrier, power) >= 1000) return $"{PlayerCommands.Conflict} powerId: sem energia, ou sob esta estrela, o poder não faz nada"; // #1156
         long wait = PowerCasts.ReadyInMs(world, carrier, PowerCasts.TimerKey(powerId));
@@ -89,6 +90,7 @@ public static class PowerCommands
         PowerEmissions.Refresh(world, ctx, npc);
         StopCharge(world, ctx, npc);
         var done = ExtraordinaryInvocationEngine.InvokeAuthored(world, ctx, npc.Id, powerId, target ?? npc.Id, cell, targetHeightM: heightM);
+        Study.SpellCasting.After(world, ctx, npc, powerId, done.IsSuccess, done.Error); // #1371
         if (done.IsSuccess && npc.IsAlive) PowerArtifacts.Wear(world, ctx, npc);
         long ready = world.CarrierOf(npc.Id) is { } after ? PowerCasts.ReadyInMs(world, after, PowerCasts.TimerKey(powerId)) : 0;
         return Result<PowerUseResult>.Ok(new PowerUseResult(powerId, done.IsSuccess, done.Error, ready));

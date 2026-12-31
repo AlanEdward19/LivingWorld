@@ -95,7 +95,7 @@ public static class CausalPolicy
         WorldEventKind.SkySign, WorldEventKind.AsteroidImpact, WorldEventKind.GridFailure, WorldEventKind.WorldEnded, WorldEventKind.DistantWorldEnded, // #688: vem do céu
         WorldEventKind.StrangerFell, // #697: vem do fim de um mundo, que quem partiu no primeiro aviso ainda não viu
         WorldEventKind.WindStorm, WorldEventKind.GaleBegan, WorldEventKind.GaleInjury, WorldEventKind.GaleWarning, WorldEventKind.GalePassed, // #317: vem do tempo
-        WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet, // #1163: correr não é ato que se registre
+        WorldEventKind.StreakSeen, WorldEventKind.RunnerSeen, WorldEventKind.SonicBoom, WorldEventKind.SnareSet, WorldEventKind.SpellBackfired, WorldEventKind.PowerLessonHeld, WorldEventKind.PowerSecretBroken, WorldEventKind.PowerSecretErased, WorldEventKind.PotionBrewed, WorldEventKind.PotionDrunk, // #1371 e #1163: correr não é ato que se registre
         WorldEventKind.BodyTaken, // #1188: vem da morte, que já tem o próprio evento
         WorldEventKind.BodyThrown, // #1191: o vento derruba sem ninguém ter feito nada; o golpe já tem o próprio evento
         WorldEventKind.Birth, WorldEventKind.StillBirth, WorldEventKind.PlantMatured,

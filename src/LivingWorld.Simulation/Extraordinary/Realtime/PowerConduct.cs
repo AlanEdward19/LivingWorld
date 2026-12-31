@@ -90,6 +90,7 @@ public static class PowerConduct
     /// (não tem, não alcança, está em recarga ou prefere não mostrar).</summary>
     internal static bool Answer(WorldState world, TickContext ctx, Npc npc, Npc target, long defends = 0)
     {
+        if (Study.SpellCasting.Duel(world, ctx, npc, target)) return true; // #1371
         if (!world.Extraordinary.Enabled || world.CarrierOf(npc.Id) is not { IsManifested: true } carrier || !Armed(world, carrier)) return false;
         if (npc.Health > DesperateHealth && Hides(world, npc) && PowerWitness.AnyoneSees(world, npc, target.Id)) return false;
         long now = world.CurrentDate.TotalMilliseconds;

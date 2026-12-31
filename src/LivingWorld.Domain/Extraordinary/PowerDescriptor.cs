@@ -141,6 +141,9 @@ public sealed record ExtraordinaryScenarioData
     /// <summary>#825: como a gente vê e julga quem usa poder. Nulo = os números de sempre.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerConductRules? Conduct { get; init; }
 
+    /// <summary>#1371: o poder que se estuda (feitiços, peça na mão, aulas, segredo, poções). Nulo = nada disso no mundo.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public PowerStudyRules? Study { get; init; }
+
     /// <summary>#217: a reação das pessoas a quem volta da morte, assombra ou lembra de outra vida. Nulo = o padrão, fora do save e do hash.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AfterlifeRules? Afterlife { get; init; }

@@ -149,6 +149,7 @@ public static class PowerWitness
     /// <summary>O poder apareceu (uso ou forma): cada pessoa que vê reage uma vez por dia ao mesmo portador.</summary>
     internal static void Shown(WorldState world, TickContext ctx, Npc npc, PowerDescriptor power)
     {
+        Study.StudySecrets.Seen(world, ctx, npc, power.Id); // #1371
         if (power.Manifestations.Count == 0 || !Reacts(world) || world.CarrierOf(npc.Id) is not { } carrier) return;
         long day = ctx.CurrentTick / world.Calendar.HoursPerDay;
         var runtime = carrier.Runtime ?? new PowerRuntime();
@@ -161,12 +162,13 @@ public static class PowerWitness
         int next = 0;
         int? culture = null;
         (ExtraordinaryCulturalResponseRule Rule, PowerReaction Reaction)? found = null; // a regra da última cultura vista: a vila costuma ter uma só
+        var study = Study.StudyPeople.Rules(world); // #1371: quem é do povo, ou mora com ele, não se espanta
         foreach (var observer in world.AliveNpcIndex.Alive)
         {
             while (before is not null && next < before.Count && before[next] < observer.Id.Value) next++;
             if (before is not null && next < before.Count && before[next] == observer.Id.Value) continue;
             if (culture != observer.Culture.Id) (culture, found) = (observer.Culture.Id, RuleFor(world, observer.Culture.Id, power));
-            if (found is not { } rule || SameHome(observer, npc) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc)) continue;
+            if (found is not { } rule || SameHome(observer, npc) || study is not null && Study.StudyPeople.Knows(world, study, observer) || !InView(world, observer, npc, here, inside, sight, through) || !HighSpeed.Recognizes(world, observer, npc)) continue;
             (fresh ??= []).Add((observer, rule.Rule, rule.Reaction));
         }
         if (fresh is null) return;

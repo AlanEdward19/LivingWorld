@@ -833,4 +833,22 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#1371: o feitiço errado voltou contra quem lançou — payload: <c>quem|poder|dano</c>.</summary>
+    SpellBackfired,
+
+    /// <summary>#1371: uma turma teve aula — payload: <c>quem ensinou|turma|quantos aprenderam</c>.</summary>
+    PowerLessonHeld,
+
+    /// <summary>#1371: gente de fora viu — payload: <c>quem mostrou|poder|quantas testemunhas|multa paga</c>.</summary>
+    PowerSecretBroken,
+
+    /// <summary>#1371: a testemunha esqueceu — payload: <c>quem apagou|testemunha</c>.</summary>
+    PowerSecretErased,
+
+    /// <summary>#1371: uma poção saiu do fogo — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>
+    PotionBrewed,
+
+    /// <summary>#1371: alguém bebeu — payload: <c>quem|poção|força (‰)|veneno (‰)</c>.</summary>
+    PotionDrunk,
 }

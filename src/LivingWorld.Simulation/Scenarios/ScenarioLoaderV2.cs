@@ -384,6 +384,7 @@ public static class ScenarioLoaderV2
         LivingWorld.Simulation.Hearth.HearthSetup.SeedStart(world); // #189
         ExtraordinaryPrevalenceSeeder.Seed(world);
         if (LivingWorld.Simulation.Extraordinary.Realtime.PowerArtifacts.Problem(world) is { } artifacts) return Result<(WorldState, WorldClock)>.Fail(artifacts);
+        if (LivingWorld.Simulation.Extraordinary.Study.StudyBrews.Problem(world) is { } brews) return Result<(WorldState, WorldClock)>.Fail(brews); // #1371
         if (world.Extraordinary.Enabled) // depois da genética: quem o cenário dotou também herda o que os genes dele dão
             foreach (var (id, powers) in gifted)
             {

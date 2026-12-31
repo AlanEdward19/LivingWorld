@@ -1,0 +1,390 @@
+{
+  "format": 1,
+  "id": "varinha-e-vassoura",
+  "version": 1,
+  "name": "Varinha e vassoura",
+  "description": "Uma gente com um dom estuda feitiços com varinha, voa de vassoura, faz poções e esconde tudo dos vizinhos.",
+  "blocks": {
+    "Invention": {"Enabled": true, "Chemistry": {}},
+    "Crime": {"Enabled": true},
+    "Players": {"Impact": {}},
+    "Extraordinary": {
+      "Enabled": true,
+      "Descriptors": [
+        {
+          "Id": "dom-de-dentro",
+          "Name": "Dom de Dentro",
+          "Source": "magia de Dentro",
+          "Mode": "Passive",
+          "Reliability": "Guaranteed",
+          "Effects": ["attribute.reaction-speed:1.02"],
+          "Energy": {"Max": 100, "Start": 1, "Regen": ["base:40", "rest:80", "food:30"], "MasteryScale": 1},
+          "Genetics": {"Mode": "Dominant", "AlleleFrequency": 0.02, "Penetrance": 0.95, "OnsetAgeMeanYears": 10, "OnsetAgeStdDevYears": 1}
+        },
+        {
+          "Id": "acendalha",
+          "Name": "Acendalha",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.light:30"],
+          "Costs": ["energy.spend:2"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 350, "DurationMs": 0, "CooldownMs": 1500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "abre-tranca",
+          "Name": "Abre-tranca",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.open:8"],
+          "Costs": ["energy.spend:6"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 500, "DurationMs": 0, "CooldownMs": 2500},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "casca-de-ar",
+          "Name": "Casca de ar",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.ward:20:60"],
+          "Costs": ["energy.spend:10"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "casca", "WindupMs": 250, "DurationMs": 0, "CooldownMs": 9000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "junta-caco",
+          "Name": "Junta-caco",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.mend:10:120"],
+          "Costs": ["energy.spend:15"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "lume-sobe", "WindupMs": 900, "DurationMs": 0, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "mao-vazia",
+          "Name": "Mão-vazia",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.disarm:15:12"],
+          "Costs": ["energy.spend:12"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-rubra", "WindupMs": 300, "DurationMs": 0, "CooldownMs": 6000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "puxa-e-leva",
+          "Name": "Puxa-e-leva",
+          "Source": "magia de Dentro",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.move:12:260"],
+          "Costs": ["energy.spend:8"],
+          "Manifestations": ["luz na ponta da varinha"],
+          "Cast": {"EffectId": "faisca-azul", "WindupMs": 350, "DurationMs": 0, "CooldownMs": 3000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        },
+        {
+          "Id": "faisca",
+          "Name": "Faísca",
+          "Source": "varinha",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["spell.light:1"],
+          "Costs": ["energy.spend:1"],
+          "Cast": {"EffectId": "faisca-azul", "WindupMs": 150, "DurationMs": 0, "CooldownMs": 800}
+        },
+        {
+          "Id": "voo-de-vassoura",
+          "Name": "Voo de vassoura",
+          "Source": "vassoura",
+          "Mode": "Active",
+          "Reliability": "Guaranteed",
+          "Effects": ["movement.ascend:45:12:0.3"],
+          "Costs": ["energy.spend:3"],
+          "Manifestations": ["gente voando"],
+          "Cast": {"EffectId": "rastro-de-palha", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
+          "Energy": {"Max": 1, "MasteryPerUse": 1}
+        }
+      ],
+      "CulturalResponses": [
+        {"CultureId": 1, "Manifestation": "luz na ponta da varinha", "Response": "juram que viram uma luz sair de um graveto", "Reaction": "fear:40"},
+        {"CultureId": 1, "Manifestation": "gente voando", "Response": "apontam para o céu e chamam os outros", "Reaction": "awe:55"}
+      ],
+      "Origins": {
+        "Artifacts": [
+          {
+            "Id": "varinha",
+            "Parts": [
+              {"Shape": "Cylinder", "LengthMm": 310, "WidthMm": 12, "HeightMm": 12, "WallMm": 0, "Material": 1, "XMm": 0, "YMm": 0, "ZMm": 0},
+              {"Shape": "Cylinder", "LengthMm": 90, "WidthMm": 20, "HeightMm": 20, "WallMm": 0, "Material": 1, "XMm": 0, "YMm": 0, "ZMm": 14}
+            ],
+            "Powers": ["faisca"],
+            "Bond": "touch",
+            "LifeHours": 262800,
+            "WearHoursPerUse": 20,
+            "Value": 60
+          },
+          {
+            "Id": "vassoura",
+            "Parts": [
+              {"Shape": "Cylinder", "LengthMm": 1400, "WidthMm": 32, "HeightMm": 32, "WallMm": 0, "Material": 1, "XMm": 0, "YMm": 0, "ZMm": 0},
+              {"Shape": "Cylinder", "LengthMm": 420, "WidthMm": 190, "HeightMm": 190, "WallMm": 0, "Material": 1, "XMm": 0, "YMm": 0, "ZMm": 100}
+            ],
+            "Powers": ["voo-de-vassoura"],
+            "Bond": "touch",
+            "LifeHours": 175200,
+            "WearHoursPerUse": 10,
+            "Value": 140
+          }
+        ]
+      },
+      "Study": {
+        "Folk": {"Power": "dom-de-dentro", "Share": 300, "StartPerYear": 70},
+        "Spells": [
+          {
+            "Power": "acendalha",
+            "Conduit": "varinha",
+            "Word": "lume, sobe",
+            "Gesture": "a ponta para cima, sem pressa",
+            "Difficulty": 450,
+            "Floor": 5,
+            "PerCast": 14,
+            "FromAgeYears": 11,
+            "Backfire": []
+          },
+          {
+            "Power": "puxa-e-leva",
+            "Conduit": "varinha",
+            "Word": "vem que eu levo",
+            "Gesture": "um laço no ar",
+            "Difficulty": 600,
+            "Floor": 10,
+            "PerCast": 14,
+            "FromAgeYears": 11,
+            "Backfire": [{"Harm": "wound:2", "Chance": 150, "CareDays": 1}]
+          },
+          {
+            "Power": "abre-tranca",
+            "Conduit": "varinha",
+            "Word": "dá licença",
+            "Gesture": "meia volta, como chave",
+            "Difficulty": 650,
+            "Floor": 10,
+            "PerCast": 14,
+            "FromAgeYears": 12,
+            "Backfire": []
+          },
+          {
+            "Power": "casca-de-ar",
+            "Conduit": "varinha",
+            "Word": "daqui não passa",
+            "Gesture": "um círculo curto",
+            "Difficulty": 700,
+            "Floor": 15,
+            "PerCast": 14,
+            "FromAgeYears": 13,
+            "Backfire": []
+          },
+          {
+            "Power": "junta-caco",
+            "Conduit": "varinha",
+            "Word": "volta a ser um",
+            "Gesture": "dois pontos e uma linha",
+            "Difficulty": 750,
+            "Floor": 15,
+            "PerCast": 14,
+            "FromAgeYears": 13,
+            "Backfire": [{"Harm": "wound:3", "Chance": 200, "CareDays": 2}]
+          },
+          {
+            "Power": "mao-vazia",
+            "Conduit": "varinha",
+            "Word": "larga",
+            "Gesture": "um golpe seco de lado",
+            "Difficulty": 800,
+            "Floor": 20,
+            "PerCast": 14,
+            "FromAgeYears": 14,
+            "Backfire": [{"Harm": "wound:5", "Chance": 250, "CareDays": 3}]
+          }
+        ],
+        "Kits": [
+          {"Artifact": "varinha", "FromAgeYears": 11, "Shop": 10, "Price": 60, "Look": "varinha-na-mao"},
+          {"Artifact": "vassoura", "FromAgeYears": 15, "Shop": 10, "Price": 140, "Look": "na-vassoura", "Ride": true}
+        ],
+        "Classes": [
+          {
+            "Id": "primeiras-luzes",
+            "Name": "Primeiras luzes",
+            "Days": [0, 2, 4],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["acendalha", "puxa-e-leva", "abre-tranca"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "guarda-e-reparo",
+            "Name": "Guarda e reparo",
+            "Days": [1, 3],
+            "Hour": 16,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["casca-de-ar", "mao-vazia", "junta-caco"],
+            "FromAgeYears": 13,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 45
+          },
+          {
+            "Id": "caldeirao",
+            "Name": "Caldeirão",
+            "Days": [5],
+            "Hour": 10,
+            "Hours": 2,
+            "Place": 11,
+            "Teaches": ["xarope-de-peito", "agua-de-folego", "caldo-forte"],
+            "FromAgeYears": 11,
+            "ToAgeYears": 24,
+            "Size": 14,
+            "PerHour": 60
+          }
+        ],
+        "Hidden": [{"Name": "Rua de Dentro", "X": 46, "Y": 44, "Width": 17, "Height": 19}],
+        "Secrecy": {"FinePerWitness": 15, "SuspendAfter": 3, "SuspendHours": 24, "EraseAfterHours": 4, "EraseCells": 12},
+        "Brews": [
+          {
+            "Id": "xarope-de-peito",
+            "Name": "xarope de peito",
+            "Axis": "peito",
+            "Substances": [{"Substance": 5, "Doses": 3}, {"Substance": 6, "Doses": 3}],
+            "Minutes": 90,
+            "Difficulty": 400,
+            "PerBrew": 70,
+            "FromAgeYears": 11,
+            "Effects": ["npc.health:+18"]
+          },
+          {
+            "Id": "agua-de-folego",
+            "Name": "água de fôlego",
+            "Axis": "febre",
+            "Substances": [{"Substance": 1, "Doses": 3}, {"Substance": 2, "Doses": 2}],
+            "Minutes": 60,
+            "Difficulty": 500,
+            "PerBrew": 70,
+            "FromAgeYears": 12,
+            "Effects": ["energy.restore:60"]
+          },
+          {
+            "Id": "caldo-forte",
+            "Name": "caldo forte",
+            "Axis": "dor",
+            "Substances": [{"Substance": 2, "Doses": 3}, {"Substance": 8, "Doses": 1}],
+            "Minutes": 180,
+            "Difficulty": 700,
+            "PerBrew": 80,
+            "FromAgeYears": 14,
+            "Effects": ["npc.health:+40"]
+          }
+        ]
+      }
+    },
+    "Presentation": {
+      "effects": [
+        {
+          "id": "lume-sobe",
+          "kind": "burst",
+          "colors": ["ffe9a8", "ffb84d", "ffffff"],
+          "width": 0.12,
+          "scale": 0.9,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 700,
+          "sound": {"wave": "sine", "baseHz": 620, "sweep": 0.5, "noise": 0.15, "gain": 0.45}
+        },
+        {
+          "id": "faisca-azul",
+          "kind": "burst",
+          "colors": ["9fd4ff", "4c8dff", "ffffff"],
+          "width": 0.12,
+          "scale": 0.8,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 500,
+          "sound": {"wave": "triangle", "baseHz": 480, "sweep": 0.8, "noise": 0.15, "gain": 0.5}
+        },
+        {
+          "id": "faisca-rubra",
+          "kind": "burst",
+          "colors": ["ff8a7a", "d63a3a", "ffe6dc"],
+          "width": 0.12,
+          "scale": 1.0,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 500,
+          "sound": {"wave": "saw", "baseHz": 360, "sweep": -0.5, "noise": 0.15, "gain": 0.5}
+        },
+        {
+          "id": "casca",
+          "kind": "burst",
+          "colors": ["bfe8ff", "7fb6e6", "ffffff"],
+          "width": 0.12,
+          "scale": 1.8,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 4,
+          "durationMs": 900,
+          "sound": {"wave": "sine", "baseHz": 240, "sweep": 0.3, "noise": 0.15, "gain": 0.5}
+        },
+        {
+          "id": "rastro-de-palha",
+          "kind": "trail",
+          "colors": ["e8c980", "a9803f", "fff4d6"],
+          "width": 0.35,
+          "scale": 0.7,
+          "intensity": 2,
+          "noise": 0.2,
+          "light": 0.5,
+          "durationMs": 0,
+          "sound": {"wave": "noise", "baseHz": 260, "sweep": 0.2, "noise": 0.15, "gain": 0.4}
+        }
+      ],
+      "forms": [
+        {
+          "id": "varinha-na-mao",
+          "name": "Varinha na mão",
+          "parts": [
+            {"shape": "cylinder", "anchor": "handR", "size": [0.018, 0.3, 0.018], "at": [0, -0.17, 0.04], "color": "5a3a22"},
+            {"shape": "cylinder", "anchor": "handR", "size": [0.03, 0.09, 0.03], "at": [0, -0.04, 0.01], "color": "8a5f34"},
+            {"shape": "sphere", "anchor": "handR", "size": [0.03, 0.03, 0.03], "at": [0, -0.33, 0.07], "color": "ffe9a8", "glow": 1.2}
+          ]
+        },
+        {
+          "id": "na-vassoura",
+          "name": "Na vassoura",
+          "parts": [
+            {"shape": "box", "anchor": "waist", "size": [0.045, 0.045, 1.5], "at": [0, -0.12, 0.15], "color": "6b4526"},
+            {"shape": "box", "anchor": "waist", "size": [0.2, 0.16, 0.4], "at": [0, -0.12, -0.72], "color": "c79a4b"},
+            {"shape": "box", "anchor": "waist", "size": [0.1, 0.09, 0.06], "at": [0, -0.12, -0.5], "color": "8a2f2f"}
+          ]
+        }
+      ]
+    }
+  }
+}

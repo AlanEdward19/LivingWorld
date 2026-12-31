@@ -78,7 +78,7 @@ sistemas implementam. O `AGENTS.md` só aponta para cá.
 ### Escopo extra — spec, bloqueado até a Fase 8 fechar
 | Você vai mexer em… | Leia |
 |---|---|
-| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) |
+| Mutantes, magos, poderes, custo e falha de potência; herança (genótipo, Mendel, penetrância, custo) | [powers.md](domain/powers.md) · [powers-genetics.md](domain/powers-genetics.md) · [power-catalog.md](domain/power-catalog.md) (dar a qualquer pessoa) · [power-study.md](domain/power-study.md) (estudar: feitiço, aula, segredo, poção) |
 | Deuses, culto, economia de crença, cisma | [divinity-and-belief.md](domain/divinity-and-belief.md) |
 | Viagem no tempo, ramificação, âncora e colapso de branch | [timelines.md](domain/timelines.md) |
 | Planeta e lua como dado: calendário, luz do dia, estação, luar e maré (#309) | [planet-astronomy.md](domain/planet-astronomy.md) |

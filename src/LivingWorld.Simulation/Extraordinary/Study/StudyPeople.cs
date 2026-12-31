@@ -1,0 +1,60 @@
+using LivingWorld.Domain.Extraordinary;
+using LivingWorld.Domain.Population;
+using LivingWorld.Domain.Shared;
+using LivingWorld.Simulation.Core;
+
+namespace LivingWorld.Simulation.Extraordinary.Study;
+
+/// <summary>#1371: quem é do povo que estuda poder e o que cada um sabe.</summary>
+internal static class StudyPeople
+{
+    internal const int Full = 1000;
+
+    internal static PowerStudyRules? Rules(WorldState world) => world.Extraordinary is { Enabled: true, Study: { } rules } ? rules : null;
+
+    internal static StudyPerson? Of(WorldState world, NpcId id) => world.PowerStudy?.People.GetValueOrDefault(id.Value);
+
+    /// <summary>A página dela no livro, para mudar.</summary>
+    internal static StudyPerson Edit(WorldState world, NpcId id)
+    {
+        if (world.PowerStudy is null) world.SetPowerStudy(new StudyLedger());
+        world.TouchPowerStudy();
+        if (!world.PowerStudy!.People.TryGetValue(id.Value, out var person)) world.PowerStudy.People[id.Value] = person = new StudyPerson { Id = id.Value };
+        return person;
+    }
+
+    /// <summary>É do povo: porta o poder que marca.</summary>
+    internal static bool Folk(WorldState world, PowerStudyRules rules, Npc npc) => Has(world, npc.Id, rules.Folk.Power);
+
+    /// <summary>Pode saber do segredo: é do povo ou mora com alguém que é.</summary>
+    internal static bool Knows(WorldState world, PowerStudyRules rules, Npc npc)
+    {
+        if (Folk(world, rules, npc)) return true;
+        if (npc.Household is not { } h || world.FindHousehold(h) is not { } home) return false;
+        foreach (var member in home.Members)
+            if (Has(world, member, rules.Folk.Power) && world.FindNpc(member) is { IsAlive: true }) return true;
+        return false;
+    }
+
+    internal static bool Has(WorldState world, NpcId id, string power) => world.CarrierOf(id)?.PowerIds.Contains(power, StringComparer.Ordinal) == true;
+
+    internal static int Skill(WorldState world, NpcId id, string what) => Of(world, id)?.Skill.GetValueOrDefault(what) ?? 0;
+
+    /// <summary>Treinar rende menos a quem já sabe muito.</summary>
+    internal static void Train(StudyPerson person, string what, double amount)
+    {
+        int had = person.Skill.GetValueOrDefault(what);
+        if (amount <= 0 || had >= Full) return;
+        person.Skill[what] = Math.Min(Full, had + Math.Max(1, (int)Math.Round(amount * (Full - had) / Full)));
+    }
+
+    /// <summary>Os vivos do povo, em ordem de id.</summary>
+    internal static List<Npc> All(WorldState world, PowerStudyRules rules)
+    {
+        var all = new List<Npc>();
+        foreach (var (state, npc) in world.LivingCarriers())
+            if (npc.IsAlive && !npc.IsAway && state.PowerIds.Contains(rules.Folk.Power, StringComparer.Ordinal)) all.Add(npc);
+        all.Sort(static (a, b) => a.Id.Value.CompareTo(b.Id.Value));
+        return all;
+    }
+}

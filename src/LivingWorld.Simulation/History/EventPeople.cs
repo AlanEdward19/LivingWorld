@@ -93,6 +93,7 @@ public static class EventPeople
             or WorldEventKind.ExtraordinaryConstructRemoved or WorldEventKind.ExtraordinaryRevoked or WorldEventKind.ExtraordinaryFailureApplied
             or WorldEventKind.CombatResolved or WorldEventKind.NpcInstantiated or WorldEventKind.IdentityChanged or WorldEventKind.PowerInherited
             or WorldEventKind.SnareSet // #1361: quem armou
+            or WorldEventKind.SpellBackfired or WorldEventKind.PowerLessonHeld or WorldEventKind.PowerSecretBroken or WorldEventKind.PotionBrewed or WorldEventKind.PotionDrunk // #1371
             or WorldEventKind.PowerInvoked or WorldEventKind.PossessionResisted or WorldEventKind.PossessionExpelled
             or WorldEventKind.PossessionSuspected or WorldEventKind.PossessionConcluded or WorldEventKind.PossessionConfronted
             or WorldEventKind.PowerFormChanged or WorldEventKind.PowerFormLearned or WorldEventKind.AidGiven or WorldEventKind.Trade
