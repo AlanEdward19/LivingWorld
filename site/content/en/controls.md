@@ -19,7 +19,7 @@ Three keys carry the same idea everywhere. **E** acts on what is in front of you
 | C | Map layers: see-through buildings, floor plan, footfall, names, minimap |
 | Tab | The world: people, stories, town and timelines |
 | Shift and wheel | Change floors inside a building |
-| 0 to 5 | Pause and speeds |
+| 0 to 9 | Pause and speeds, up to a month per second; the rest are on the speed button |
 
 ## Playing a person
 

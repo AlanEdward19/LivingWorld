@@ -19,7 +19,7 @@ Três teclas têm a mesma ideia em todo lugar. **E** age no que está na sua fre
 | C | Camadas do mapa: raio-x, planta, pisoteio, nomes, minimapa |
 | Tab | O mundo: pessoas, histórias, cidade e linhas do tempo |
 | Shift e roda | Troca o andar dentro de um prédio |
-| 0 a 5 | Pausa e velocidades |
+| 0 a 9 | Pausa e velocidades, até um mês por segundo; as outras ficam no botão de velocidade |
 
 ## Controlando uma pessoa
 

@@ -17,8 +17,8 @@ The catalog gathers the powers of the open world, those of every installed pack 
 ## Years in seconds
 
 - **New speeds.** While you watch, the speed button now goes up to a day, a week, a month or a year per second, and then to the fastest your computer can manage. The real speed shows next to it, because big towns take longer.
-- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event such as a birth, a wedding or an epidemic. While playing, it is on the speed button. The game stops early if someone you care about is in danger or dies, unless you turn that off.
-- **A summary at the end.** Who was born, who died, what was built and invented, and a link to each person and place.
+- **Avançar até…** Under **Menu**, then **Avançar o tempo**, ask for 1, 10, 50 or 100 years, a date, or an event: an epidemic, an invention, a new town, or a child or a wedding for the person you are playing or have selected. While playing, click the speed button and choose **Avançar anos, até…**. The game stops early if that person is in danger, or if someone close to them dies. You can turn off either one.
+- **A summary at the end.** Who was born, who died, what was built and invented, with links to the people and places.
 - **A way back.** In worlds with timelines, you can return to the moment before you skipped. What happened stays in another line.
 
 If you were playing someone, they live those years on their own. They grow older, and they may die.
@@ -30,7 +30,7 @@ In worlds with a furniture store, such as **Sandbox: casal**, go inside your hom
 - Draw walls, open windows, change the roof and add floors with stairs.
 - Drop in a ready-made bedroom, bathroom, kitchen or living room at the size you want.
 - Search the catalog and undo with **Ctrl+Z**.
-- See what the house still needs, what it costs and how much you would get back.
+- See what the house still needs, what it costs and how much the furniture would sell for.
 
 ## A home in winter
 
@@ -49,7 +49,7 @@ A hearth, a lamp, a workshop, lightning or a grudge can start a fire. It spreads
 
 - **E** acts on what you are looking at. Hold it to see every option.
 - **Tab** opens everything about you, and **Esc** is the menu.
-- On foot, **a click never sends you walking**. It strikes the person in your sights during a fight, or uses what you are holding.
+- On foot, **a click never sends you walking**. It strikes the person in your sights during a fight, or uses what you are holding, if it is good for something there.
 - Two taps on **Space** take off, if you can fly.
 - **Gamepads work**, menus included. Zoom and freeing the cursor still need the keyboard or mouse.
 - The keys you had chosen still work. If you played before, the game offers the old set once, the first time you enter a world in this version.
@@ -60,8 +60,8 @@ Every key and button is on the [controls page](page:controls).
 
 - A new logo, and a short opening film. Any key skips it.
 - The list of events says who, what and where. While you play, it shows only the news your character has heard.
-- Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall, but at full speed a wall can still kill.
-- A strange object can make a home ill. The family may blame the wrong thing before they find it.
+- Super speed no longer trips you on open ground, and children can run too. You steer around people you can see and brake harder before a wall. Hitting one hurts, and if you push past your limit it can kill.
+- In **Campina do Poente** and **Altos do Varal**, living near certain places can make people ill. The family may blame the wrong thing before they find the cause.
 - Someone in jail with the right power may try to escape.
 - The interface fits large and ultrawide screens.
 - Coming home from another timeline works from any line, and the game says what is missing when you can't.
