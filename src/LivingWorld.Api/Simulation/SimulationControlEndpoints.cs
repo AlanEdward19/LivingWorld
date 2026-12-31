@@ -14,10 +14,14 @@ public sealed record SetSpeedRequest(double TicksPerSecond);
 public sealed record SetTickDeltaRequest(int DeltaMs);
 
 /// <summary>AD-197c: o admin acelera o mundo (uma hora por tick), com ou sem jogador.</summary>
-public sealed record SetAcceleratedRequest(bool On);
+/// #1466: <paramref name="Rung"/> é o ritmo longo (o <c>rung</c> de <see cref="LongPaceView"/>); sem ele, o do pulo.
+public sealed record SetAcceleratedRequest(bool On, int? Rung = null);
+
+/// <summary>#1466: um ritmo longo da régua: o degrau, o nome e as horas de mundo por segundo que ele pede (nulo = o máximo da máquina).</summary>
+public sealed record LongPaceView(int Rung, string Label, double? HoursPerSecond);
 
 /// <summary>#535 (AD-391): o degrau da régua do tempo que o observador escolhe: uma velocidade da lista do mundo (vezes o tempo real) ou −1, o
-/// pulo; nulo devolve o mundo ao ritmo ocioso dele.</summary>
+/// pulo; #1466: ou um ritmo longo (−2, −3…); nulo devolve o mundo ao ritmo ocioso dele.</summary>
 public sealed record SetObserverSpeedRequest(int? Speed);
 
 /// <summary><see cref="AtMs"/> é o instante do mundo em milissegundos (ADR-0050); <see cref="TickDeltaMs"/>, a duração do tick em
@@ -26,13 +30,16 @@ public sealed record SetObserverSpeedRequest(int? Speed);
 /// velocidade do laço nesse modo, <see cref="TimeScale"/> a escala do mundo com jogador e <see cref="PlayersPresent"/> quantos jogam.
 /// #535 (AD-391): a régua do tempo, a mesma em todo modo: <see cref="Speeds"/> (vezes o tempo real; 1× = 1 s de jogo por s), o degrau em
 /// vigor <see cref="Speed"/> (−1 = o pulo, em horas por segundo) e quantas horas por segundo o pulo corre (<see cref="SkipHoursPerSecond"/>).
+/// #1466: <see cref="LongPaces"/> são os degraus depois do pulo e <see cref="AchievedHoursPerSecond"/>, as horas de mundo por segundo que o laço está
+/// conseguindo de fato (nulo antes da primeira medida ou parado). Num ritmo longo, <see cref="LoopTicksPerSecond"/> é o conseguido, não o pedido.
 /// #912: <see cref="Incursion"/> é verdadeiro enquanto este mundo colide com outro, e nulo fora disso.
 public sealed record SimulationStatusResponse(
     bool IsPaused, double TicksPerSecond, long AtMs, long Year, int TickDeltaMs,
     string? PausedBy = null, string? PauseReason = null, long? PausedAtTick = null, long? PauseMaxTicks = null,
     string? Rhythm = null, double? LoopTicksPerSecond = null, double? TimeScale = null, int? PlayersPresent = null, bool? Accelerated = null, int? PlayerSpeed = null,
     IReadOnlyList<int>? Speeds = null, int? Speed = null, double? SkipHoursPerSecond = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? WorldScale = null, bool? Incursion = null,
+    IReadOnlyList<LongPaceView>? LongPaces = null, double? AchievedHoursPerSecond = null);
 
 /// <summary>Tradução fina de <see cref="SimulationHost"/> sobre HTTP. Pausa, retomada, velocidade, passo e avanço de ano
 /// mexem no relógio de todo o branch, então são exclusivos do admin (ADR-0015): exigem <c>X-Admin-Token</c>, vão para a
@@ -150,8 +157,11 @@ public static class SimulationControlEndpoints
             SimulationHost host, WorldHost worldHost) =>
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
-            host.SetAccelerated(request.On);
-            audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.accelerate", "world", $"on={request.On}");
+            if (request.Rung is { } rung && !IsLongRung(worldHost.Current, rung) && rung != SimulationHost.SkipRung)
+                return Results.BadRequest($"rung: {Rungs(worldHost.Current)}");
+            host.SetAccelerated(request.On, request.Rung ?? SimulationHost.SkipRung);
+            audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.accelerate", "world",
+                request.Rung is null ? $"on={request.On}" : $"on={request.On};rung={request.Rung}");
             return Results.Ok(new { accelerated = request.On });
         });
 
@@ -162,21 +172,24 @@ public static class SimulationControlEndpoints
         {
             if (AdminEndpoints.Authorize(http, config) is not { } access) return Results.StatusCode(StatusCodes.Status403Forbidden);
             var time = worldHost.Current.Players.Time;
-            if (request.Speed is { } speed && speed != SimulationHost.SkipRung && !time.SpeedList.Contains(speed))
-                return Results.BadRequest($"speed: um de {string.Join(", ", time.SpeedList)}, {SimulationHost.SkipRung} (pular) ou nulo");
+            if (request.Speed is { } speed && speed != SimulationHost.SkipRung && !time.SpeedList.Contains(speed) && !IsLongRung(worldHost.Current, speed))
+                return Results.BadRequest($"speed: um de {string.Join(", ", time.SpeedList)}, {Rungs(worldHost.Current)} ou nulo");
             host.SetObserverSpeed(request.Speed);
             audit.Append(BranchId.Root, worldHost.Current.CurrentDate.TotalHours, access.Actor, "world.observer-speed", "world",
                 $"speed={request.Speed?.ToString() ?? "auto"}");
             return Results.Ok(new { speed = request.Speed });
         });
 
-        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players) =>
+        app.MapGet("/simulation/status", (HttpContext http, IConfiguration config, SimulationHost host, WorldHost worldHost, LivingWorld.Simulation.Players.PlayerService players, TickLoopService loop) =>
         {
             if (host.IsPaused && AdminEndpoints.Authorize(http, config) is not null) host.SignalPause(); // #1033: o cliente que tem o relógio segue lá
             // #256: o ritmo é o que o motor adotaria AGORA (quem possui, troca ou entra muda o ritmo antes do próximo ciclo do laço): o
             // cliente relê o status logo depois de possuir e não extrapola o relógio na velocidade do ritmo velho.
             var world = worldHost.Current;
             var plan = host.Plan(world, players);
+            double? achieved = loop.AchievedHoursPerSecond is > 0 and var measured ? measured : null;
+            // #1466: num ritmo longo o cliente prevê o relógio pelo que o laço consegue; antes da primeira medida, pelo ritmo do pulo
+            double loopTicks = plan.Long ? Math.Min(plan.TicksPerSecond, (achieved ?? host.SkipHoursPerSecond(world)) * WorldMillis.PerHour / plan.DeltaMs) : plan.TicksPerSecond;
             return Results.Ok(new SimulationStatusResponse(
                 host.IsPaused,
                 host.TicksPerSecond,
@@ -188,7 +201,7 @@ public static class SimulationControlEndpoints
                 host.IsPaused ? host.AdminPause?.PausedAtTick : null,
                 host.IsPaused ? host.AdminPause?.MaxTicks : null,
                 plan.Mode.ToString(),
-                plan.TicksPerSecond,
+                loopTicks,
                 world.Players.Time.TimeScale,
                 LivingWorld.Simulation.Players.PlayerService.PlayersPresent(world),
                 host.Accelerated,
@@ -197,9 +210,16 @@ public static class SimulationControlEndpoints
                 host.Rung(world, players),
                 host.SkipHoursPerSecond(world),
                 host.WorldScale(world, players),
-                InCollision(world) ? true : null));
+                InCollision(world) ? true : null,
+                [.. world.Players.Time.LongPacesOn(world.Calendar).Select(p => new LongPaceView(p.Rung, p.Label, p.HoursPerSecond))],
+                achieved));
         });
     }
+
+    private static bool IsLongRung(WorldState world, int rung) => world.Players.Time.LongPacesOn(world.Calendar).Any(p => p.Rung == rung);
+
+    private static string Rungs(WorldState world) => string.Join(", ",
+        world.Players.Time.LongPacesOn(world.Calendar).Select(p => $"{p.Rung} ({p.Label})").Prepend($"{SimulationHost.SkipRung} (pular)"));
 
     /// <summary>#912: este mundo colide com outro agora? O cliente só pergunta pela incursão quando o status, que ele já lê, diz que há uma. Lê por índice: o laço pode acrescentar
     /// uma enquanto isto corre.</summary>

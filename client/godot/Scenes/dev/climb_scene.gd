@@ -37,6 +37,7 @@ var here := Vector2.ZERO ## a posição que o motor daria (células)
 var clock := 0.0 ## ms
 var cost: Array[int] = [] ## us de cada quadro (diretor e pose)
 var _scale_before: Dictionary = {}
+var doors: Array = [] ## #1067: as portas da planta, como o motor as manda ({a, b}); com porta há poste
 
 
 ## A casa na forma pedida (o id é o que a sorteia); `size` em células.
@@ -59,9 +60,9 @@ func build(tree: SceneTree, form: String, floors: int, size: Vector2i, legacy_st
 			var cell := Vector2i(x, y)
 			plan.append({"cell": cell, "material": 3})
 			for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-				if not Rect2i(Vector2i.ZERO, size).has_point(cell + step):
+				if not Rect2i(Vector2i.ZERO, size).has_point(cell + step) and not doors.any(func(d: Dictionary) -> bool: return d.a == cell.min(cell + step) and d.b == cell.max(cell + step)):
 					walls.append({"a": cell.min(cell + step), "b": cell.max(cell + step), "material": 1})
-	house = made.make_building({"id": id, "cell": AT, "floors": floors, "type": -1, "footprint": plan, "walls": walls, "doors": []}, legacy_state)
+	house = made.make_building({"id": id, "cell": AT, "floors": floors, "type": -1, "footprint": plan, "walls": walls, "doors": doors}, legacy_state)
 	made.add_child(house)
 	NpcLook.era = era
 	layer = PowerLayer.new()

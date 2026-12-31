@@ -33,6 +33,7 @@ public static class SavedWorldEndpoints
                 if (!library.Load(worldId, host, simulation, clockFor)) return Results.NotFound();
             }
             catch (WorldBusyException busy) { return Results.Conflict(new { error = busy.Message }); } // #690
+            catch (WorldUnopenableException bad) { return Results.Conflict(new { error = bad.Message }); } // #1437: o mundo aberto segue como estava
             if (fromDisk) players.ReleaseBodiesOnOpen(); // #542 (AD-382): o corpo conduzido que o save trouxe sai pela regra da saída
             if (fromDisk) library.Opened?.Invoke(); // #691: o universo que já acabou não se joga, joga-se onde a gente dele foi
             if (access is not null) WorldCreation.Start(access, simulation, host, audit);
@@ -53,6 +54,7 @@ public static class SavedWorldEndpoints
             return library.Rename(worldId, name, host) switch
             {
                 RenameOutcome.NotFound => Results.NotFound(new { error = "Este mundo não existe mais." }),
+                RenameOutcome.Unopenable => Results.Conflict(new { error = library.Summary(worldId, PeriodNames(periods))?.Unopenable ?? SavedWorldLibrary.BusyFileText }),
                 RenameOutcome.Duplicate => Results.Conflict(new { error = $"Já existe um mundo chamado “{name}”." }),
                 _ => Results.Ok(library.Summary(worldId, PeriodNames(periods))),
             };

@@ -13,9 +13,7 @@ internal static class MountainVillage
 
     internal static JsonObject Scenario()
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.slnx")) && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        return JsonNode.Parse(File.ReadAllText(Path.Combine(dir!.FullName, "scenarios", "periods", "vale-da-serra.json")))!.AsObject();
+        return JsonNode.Parse(File.ReadAllText(LivingWorld.Tests.Shared.RepoFolder.Of("scenarios", "periods", "vale-da-serra.json")))!.AsObject();
     }
 
     internal static (WorldState World, WorldClock Clock) Load(Action<JsonObject>? edit = null)
