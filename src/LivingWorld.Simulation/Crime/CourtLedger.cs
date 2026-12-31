@@ -59,6 +59,10 @@ public sealed class Custody
     public long? Victim { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Accuser { get; set; }
+
+    /// <summary>#1247: quantas vezes foi apanhado tentando fugir antes do julgamento: pesa na pena.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int Attempts { get; set; }
 }
 
 /// <summary>Fiança no caixa da cidade: de quem, por quem foi paga e quanto. Volta a quem pagou no julgamento.</summary>

@@ -70,7 +70,8 @@ func entries() -> Array:
 	if app.clock_panel.can_control:
 		out.append({"text": "Avançar o tempo", "items": [
 			{"id": "hour", "text": "Uma hora", "run": func(): app.clock_panel.command("step")},
-			{"id": "year", "text": "Um ano", "run": func(): app.clock_panel.command("advance-year")}]})
+			{"id": "year", "text": "Um ano", "run": func(): app.clock_panel.command("advance-year")},
+			{"id": "advance", "text": "Avançar até…", "tip": "Anos, uma data ou um acontecimento, com resumo no fim", "run": func(): app.advance_window.open()}]}) # #1466
 	if app.multiverse != null and app.multiverse.offered and app.clock_panel.can_control: # #1167: sem corpo, só quem administra muda de linha
 		out.append({"id": "time_travel", "text": "Linhas do tempo", "key": PlayPrefs.code("timeline"), "run": func(): app.multiverse.visit()})
 	out.append(LINE)

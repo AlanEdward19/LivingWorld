@@ -79,8 +79,15 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>Diante da casa toda, acordada e ao lado dele (#1085: só repara quem vê).</summary>
     private static void ActStrange(Town t, Npc body)
     {
+        var kin = t.World.FindHousehold(body.Household!.Value)!.Members.Where(m => m != body.Id).Select(m => t.World.FindNpc(m)!).Where(n => n.IsAlive).ToList();
+        foreach (var one in kin)
+        {
+            if (one.CurrentAction is LivingWorld.Domain.Behavior.ActionType.Sleep) one.SetCurrentAction(LivingWorld.Domain.Behavior.ActionType.Idle, t.World.CurrentDate.TotalHours);
+            PlayerAbsenceTests.Beside(one, body, t.World.CurrentDate.TotalHours);
+        }
         for (int i = 0; i < 3; i++) PossessionWitness.OnOrder(t.World, t.Ctx, body, 100);
     }
 
@@ -258,7 +265,7 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
     private static void Free(WorldState world, Npc npc) => world.Crime!.Court!.Custody.RemoveAll(c => c.Npc == npc.Id.Value);
 
     [Fact]
-    public void Nobody_leaves_a_cell_to_treat_and_a_jailed_body_waits_until_it_is_out()
+    public void Nobody_leaves_a_cell_to_treat()
     {
         var t = Build(2, Rite);
         Jail(t.World, t.Healer);
@@ -274,15 +281,72 @@ public class PossessionTreatment208Tests(ITestOutputHelper output)
         t.Clock.Run(t.World, 48);
         Assert.Equal(PossessionTreatment.Stopped, Assert.Single(t.Of(WorldEventKind.RiteHeld))[3]);
 
-        t = Build(2, Rite);
-        Jail(t.World, t.Bodies[0]);
-        Possess(t);
-        int held = 0;
-        for (int h = 0; h < 72; h++) { t.Clock.Run(t.World, 1); if (Holding(t)) held++; }
-        Assert.Equal(0, held);
-        Free(t.World, t.Bodies[0]);
-        Until(t, () => Holding(t));
     }
+
+    /// <summary>#1279: a guarda deixa quem trata entrar na cela de dia; o preso não sai dela nem durante nem depois.</summary>
+    [Fact]
+    public void A_jailed_body_is_treated_inside_the_cell_by_day_and_stays_jailed()
+    {
+        var t = Build(2, Rite);
+        Possess(t);
+        var body = t.Bodies[0];
+        var cell = body.CurrentLocation;
+        t.World.Possession!.Rites?.ForEach(r => Assert.NotEqual(RiteStage.Holding, r.Stage));
+        Jail(t.World, body);
+        var hours = new List<int>();
+        for (int h = 0; h < 72 && t.Count(WorldEventKind.RiteHeld) == 0; h++)
+        {
+            t.Clock.Run(t.World, 1);
+            Assert.True(PossessionTreatment.Jailed(t.World, body));
+            Assert.Equal(cell, body.CurrentLocation);
+            if (Holding(t)) hours.Add(t.World.CurrentDate.Hour);
+        }
+        Assert.NotEmpty(hours);
+        Assert.InRange(hours[0], 7, 21);
+        Assert.Contains(t.Of(WorldEventKind.RiteHeld).First()[3], new[] { PossessionTreatment.Strengthened, PossessionTreatment.Failed });
+        Assert.True(PossessionTreatment.Jailed(t.World, body));
+        Assert.False(PossessionTreatment.Jailed(t.World, t.Healer));
+    }
+
+    /// <summary>#1279: o corpo conduzido que sabe tratar recebe o pedido e, com o sim do jogador, faz o ritual pela regra de todos.</summary>
+    [Fact]
+    public void A_led_healer_is_asked_and_by_the_players_yes_treats_and_earns()
+    {
+        var t = Build(2, Rite with { Fee = 300 });
+        Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, t.Healer.Id, "medica", PossessionMode.Full).IsSuccess);
+        Possess(t);
+        Until(t, () => Asked(t) is not null);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        long coins = t.Healer.Wallet.Amount;
+        double skill = t.Healer.Skills.Get(new SkillType(Rites));
+        Assert.True(LifeOffers.Answer(t.World, t.Ctx, t.Healer, Asked(t)!.Id, LifeOffers.AcceptVerb).IsSuccess);
+        Until(t, () => Holding(t));
+        Until(t, () => t.Count(WorldEventKind.RiteHeld) > 0);
+        Assert.Equal(t.Healer.Id.Value.ToString(), t.Of(WorldEventKind.RiteHeld).First()[0]);
+        Assert.Contains(t.Of(WorldEventKind.RiteHeld).First()[3], new[] { PossessionTreatment.Strengthened, PossessionTreatment.Failed });
+        Assert.True(t.Healer.Wallet.Amount >= coins + 250);
+        Assert.True(t.Healer.Skills.Get(new SkillType(Rites)) > skill);
+        Assert.Equal("medica", t.Healer.ControllerId);
+    }
+
+    [Fact]
+    public void When_the_player_says_no_who_asked_goes_to_someone_else()
+    {
+        var t = Build(2, Rite);
+        var second = t.World.Npcs.First(n => n.IsAlive && n.Id != t.Healer.Id && n.City == t.Healer.City && n.Household != t.Bodies[0].Household && n.Household != t.Healer.Household
+            && t.World.LifeStageRules.LifeStageOf(n.AgeYears(t.World.CurrentDate)) == LifeStage.Adult);
+        second.GainSkill(new SkillType(Rites), 40, 100);
+        Assert.True(PlayerCommands.Incarnate(t.World, t.Ctx, t.Healer.Id, "medica", PossessionMode.Full).IsSuccess);
+        Possess(t);
+        Until(t, () => Asked(t) is not null);
+        Assert.Equal(0, t.Count(WorldEventKind.RiteHeld));
+        Assert.True(LifeOffers.Answer(t.World, t.Ctx, t.Healer, Asked(t)!.Id, LifeOffers.DeclineVerb).IsSuccess);
+        Until(t, () => t.Count(WorldEventKind.RiteHeld) > 0);
+        Assert.Equal(second.Id.Value.ToString(), t.Of(WorldEventKind.RiteHeld).First()[0]);
+        Assert.Null(Asked(t));
+    }
+
+    private static LifeOffer? Asked(Town t) => LifeOffers.OpenOf(t.World, t.Healer, RiteVisits.Offer);
 
     [Fact]
     public void Who_treats_and_falls_does_not_finish_the_rite_and_whoever_falls_on_the_way_does_not_arrive()

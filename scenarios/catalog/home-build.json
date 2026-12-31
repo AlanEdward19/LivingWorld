@@ -1038,7 +1038,35 @@
    "door": 3,
    "demolish": 1,
    "cell": 6,
-   "maxExtraCells": 12
+   "maxExtraCells": 12,
+   "window": {"price": 5, "close": 2, "beauty": 1},
+   "storey": 7,
+   "maxStoreys": 3,
+   "storeyKind": "quarto",
+   "undoMin": 60,
+   "roofs": [
+    {"id": "clay", "name": "Telha de barro", "form": "gable", "color": "a4553a", "price": 2, "beauty": 1},
+    {"id": "hipped", "name": "Quatro águas", "form": "hipped", "color": "7d4a3a", "price": 3, "beauty": 1.5},
+    {"id": "slate", "name": "Ardósia", "form": "saltbox", "color": "4c5561", "price": 3, "beauty": 1.5},
+    {"id": "gambrel", "name": "Mansarda", "form": "gambrel", "color": "6b3f35", "price": 4, "beauty": 2},
+    {"id": "shed", "name": "Uma água", "form": "shed", "color": "8a8f94", "price": 1, "beauty": 0},
+    {"id": "flat", "name": "Laje", "form": "flat", "color": "b9b4aa", "price": 2, "beauty": 0.5}
+   ],
+   "rooms": [
+    {"id": "bedroom", "name": "Quarto", "kind": "quarto", "width": 3, "depth": 3, "floor": "wood", "wall": "cream"},
+    {"id": "bathroom", "name": "Banheiro", "kind": "banheiro", "width": 2, "depth": 2, "floor": "tile", "wall": "sky"},
+    {"id": "kitchen", "name": "Cozinha", "kind": "cozinha", "width": 3, "depth": 2, "floor": "tile", "wall": "cream"},
+    {"id": "living", "name": "Sala", "kind": "sala", "width": 3, "depth": 3, "floor": "wood", "wall": "cream"}
+   ],
+   "essentials": [
+    {"id": "sleep", "name": "Lugar para dormir", "objects": ["bed", "bed-deluxe"], "sleeps": true},
+    {"id": "toilet", "name": "Vaso sanitário", "objects": ["toilet"]},
+    {"id": "wash", "name": "Banho", "objects": ["shower", "bathtub"]},
+    {"id": "sink", "name": "Pia", "objects": ["sink"]},
+    {"id": "food", "name": "Geladeira", "objects": ["fridge"]},
+    {"id": "cook", "name": "Fogão", "objects": ["stove", "stove-pro"]},
+    {"id": "light", "name": "Luz", "objects": ["lamp", "bedside", "floorlamp"]}
+   ]
   },
   "haul": {
    "reachM": 4.5,

@@ -129,6 +129,10 @@ public sealed record CourtRules
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public PatrolRules? Patrol { get; init; }
 
+    /// <summary>#1247: a fuga de quem tem um poder que o tira da cela; nulo = <see cref="JailBreakRules.Default"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public JailBreakRules? Breakout { get; init; }
+
     /// <summary>O primeiro campo fora da faixa, com o nome dele, ou nulo se todos valem.</summary>
     public string? Invalid()
     {
@@ -144,6 +148,7 @@ public sealed record CourtRules
             (nameof(HireRefusal), HireRefusal), (nameof(MarriageRefusal), MarriageRefusal), (nameof(AidRefusal), AidRefusal),
         })
             if (value is not (>= 0 and <= 1)) return $"{name}: fora de [0,1]";
+        if (Breakout?.Invalid() is { } breakout) return $"{nameof(Breakout)}.{breakout}";
         foreach (var (name, value) in new[]
         {
             (nameof(GuardsPerHundred), GuardsPerHundred), (nameof(BailMultiple), BailMultiple), (nameof(LabourFrom), LabourFrom), (nameof(PriorWeight), PriorWeight),

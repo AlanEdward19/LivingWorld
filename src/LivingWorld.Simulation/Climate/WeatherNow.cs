@@ -19,6 +19,22 @@ public static class WeatherNow
     public static WeatherRegionRow? RowAt(WorldState world, CellCoord cell) =>
         world.Weather is { } ledger && world.Map.TryGetBaseClimate(cell, out _, out var region) ? ledger.Find(region.Value) : null;
 
+    /// <summary>#1250: quanto do céu está coberto hoje na região (0 a 1000). Com chuva ou neve, todo. Sem elas, sai de um sorteio do mundo para o dia e a região,
+    /// em torno de quanto o mês costuma ser molhado: dias limpos e dias fechados são mais comuns que os do meio. Não se guarda: refaz-se igual.</summary>
+    public static int CloudPm(WorldState world, WeatherRegionRow row)
+    {
+        if (row.Kind != Precipitation.None) return 1000;
+        var cal = world.Calendar;
+        long tick = world.CurrentDate.TotalHours, day = tick / cal.HoursPerDay;
+        var wet = world.ClimateRules.Weather!.WetDaysPerMonth;
+        int month = (int)(tick / cal.HoursPerMonth % cal.MonthsPerYear);
+        double share = wet.Count == 0 ? 0.35 : Math.Clamp(wet[month * wet.Count / cal.MonthsPerYear] / 30.4, 0, 1);
+        double draw = world.Rng.DrawFor("weather-cloud", unchecked(day * 1_000_003L + row.Region));
+        return (int)Math.Round(1000 * Math.Clamp((draw - (1 - share)) / CloudEdge + 0.5, 0, 1));
+    }
+
+    private const double CloudEdge = 0.4; // a parte dos dias com o céu nem limpo nem fechado (escolhido)
+
     /// <summary>#341: a célula cujo tempo o corpo sente. Na rua, a dele; dentro de um prédio, em qualquer cômodo e andar, a da soleira da porta: o ar de
     /// fora que a casa recebe é um só, e o abrigo (<c>indoorC</c>, <c>indoorDropC</c>) soma por cima, igual na casa inteira.</summary>
     public static CellCoord FeltCell(WorldState world, Npc npc) =>
