@@ -89,7 +89,17 @@ public sealed class SimulationHost(WorldHost host)
     /// <summary>O plano do último ciclo (modo, Δ e velocidade do laço).</summary>
     public RhythmPlan LastPlan { get; private set; } = new(RhythmMode.Fast, WorldMillis.HourTick, 1.0);
 
-    public void SetAccelerated(bool on) => Accelerated = on;
+    /// <param name="rung">#1466: o ritmo longo em que o admin acelera (com vários jogadores, só ele pode); <see cref="SkipRung"/> = o do pulo.</param>
+    public void SetAccelerated(bool on, int rung = SkipRung) => (Accelerated, _acceleratedRung) = (on, rung);
+
+    private int _acceleratedRung = SkipRung;
+
+    /// <summary>#1466: o que os controles do tempo pedem agora, para devolver depois de um avanço.</summary>
+    public (bool Accelerated, int Rung, int? ObserverSpeed) Controls
+    {
+        get => (Accelerated, _acceleratedRung, ObserverSpeed);
+        set => (Accelerated, _acceleratedRung, ObserverSpeed) = value;
+    }
 
     /// <summary>Velocidades que o jogador escolhe (#260): 0 pausa, 1 normal, 2 e 3 vezes o ritmo do mundo. Os valores vêm de dado
     /// (<see cref="TimeRules.MaxPlayerSpeed"/>); aqui só se guarda a escolha.</summary>
@@ -152,7 +162,7 @@ public sealed class SimulationHost(WorldHost host)
     public const int SkipRung = -1;
 
     /// <summary>#535 (AD-391): o degrau da régua que o observador escolheu (uma velocidade de <see cref="TimeRules.SpeedList"/>, em vezes o tempo
-    /// real, ou <see cref="SkipRung"/>); nulo = o ritmo ocioso do mundo (<see cref="TimeRules.IdleRhythm"/>, ADR-0050). Só vale sem jogador: com
+    /// real, <see cref="SkipRung"/> ou um ritmo longo, <see cref="LongPace"/>); nulo = o ritmo ocioso do mundo (<see cref="TimeRules.IdleRhythm"/>, ADR-0050). Só vale sem jogador: com
     /// alguém conduzindo um corpo o relógio é o dele.</summary>
     public int? ObserverSpeed { get; private set; }
 
@@ -170,10 +180,22 @@ public sealed class SimulationHost(WorldHost host)
     /// (pulo, acelerado ou o ritmo rápido ocioso); com jogador, a velocidade dele; sem, a do observador ou 1 (tempo real ocioso).</summary>
     public int Rung(WorldState world, PlayerService players)
     {
+        if (LongPaceNow(world, players) is { } pace) return pace.Rung;
         var mode = Plan(world, players).Mode;
         if (mode is RhythmMode.Accelerated or RhythmMode.Fast) return SkipRung;
         if (PlayerService.PlayersPresent(world) > 0) return EffectiveSpeed(world);
         return ObserverSpeed is > 0 and var chosen ? chosen : 1;
+    }
+
+    /// <summary>#1466: o ritmo longo em vigor: o do admin que acelera ou, sem jogador, o do observador. O pulo de quem joga segue no ritmo dele.</summary>
+    public LongPace? LongPaceNow(WorldState world, PlayerService players)
+    {
+        if (!AutoRhythm || ManualDeltaMs is not null) return null;
+        int rung = Accelerated ? _acceleratedRung : players.Skip is null && PlayerService.PlayersPresent(world) == 0 ? ObserverSpeed ?? 0 : 0;
+        if (rung > LongPace.FirstRung) return null;
+        foreach (var pace in world.Players.Time.LongPacesOn(world.Calendar))
+            if (pace.Rung == rung) return pace;
+        return null;
     }
 
     /// <summary>#256: criar ou abrir outro mundo larga o que o admin fixou no mundo anterior (Δ manual e acelerado). Sem isto o Δ de
@@ -181,7 +203,7 @@ public sealed class SimulationHost(WorldHost host)
     public void ResetRhythmOverrides()
     {
         ManualDeltaMs = null;
-        Accelerated = false;
+        SetAccelerated(false);
         PlayerSpeed = 1;
         ObserverSpeed = null;
         HeldForCare = false;
@@ -208,9 +230,11 @@ public sealed class SimulationHost(WorldHost host)
         }
 
         bool alone = PlayerService.PlayersPresent(world) == 0;
-        if (Accelerated || players.Skip is not null || (alone && ObserverSpeed == SkipRung)) // #535: o pulo do observador é o mesmo do jogador
+        if (Accelerated || players.Skip is not null || (alone && ObserverSpeed <= SkipRung)) // #535: o pulo do observador é o mesmo do jogador
         {
             var (step, ticks) = body ? time.CapStep(WorldMillis.HourTick) : (WorldMillis.HourTick, 1);
+            if (LongPaceNow(world, players) is { } pace) // #1466: os mesmos ticks do pulo, só mais por segundo real
+                return new RhythmPlan(RhythmMode.Accelerated, step, (pace.HoursPerSecond ?? double.PositiveInfinity) * ticks, Long: true);
             return new RhythmPlan(RhythmMode.Accelerated, step, SkipHoursPerSecond(world) * ticks);
         }
 
@@ -275,8 +299,9 @@ public sealed class SimulationHost(WorldHost host)
 /// (admin ou pulo de quem joga sozinho) ou manual (Δ fixado pelo admin, ou ritmo automático desligado).</summary>
 public enum RhythmMode { Fast, RealTime, Accelerated, Manual }
 
-/// <summary>Δ do tick e velocidade do laço (ticks por segundo real) de um ciclo.</summary>
-public readonly record struct RhythmPlan(RhythmMode Mode, int DeltaMs, double TicksPerSecond);
+/// <summary>Δ do tick e velocidade do laço (ticks por segundo real) de um ciclo. <paramref name="Long"/> (#1466): um ritmo longo, em que o laço roda
+/// quantos ticks couberem (<paramref name="TicksPerSecond"/> é o teto pedido; infinito = o máximo da máquina).</summary>
+public readonly record struct RhythmPlan(RhythmMode Mode, int DeltaMs, double TicksPerSecond, bool Long = false);
 
 /// <summary>Pausa global de admin (ADR-0015): estado do hospedeiro, fora do snapshot e do hash. <see cref="MaxTicks"/>: horas de tempo real até
 /// soltar sozinha, contadas da pausa ou, com <see cref="WhileSignalled"/>, do último sinal do cliente (#1033).</summary>

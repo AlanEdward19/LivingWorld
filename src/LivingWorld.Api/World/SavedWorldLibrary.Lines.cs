@@ -20,6 +20,10 @@ public sealed partial class SavedWorldLibrary
     /// <summary>Verdadeiro enquanto o mundo aberto espera uma travessia: o relógio dele não anda.</summary>
     public Func<bool>? Waits { get; set; }
 
+    /// <summary>#1466: o mundo aberto tem de ser gravado a cada dia, em qualquer ritmo: há outro universo no registro, que aprende (quem morreu longe, quem
+    /// voltou) no dia de cada gravação. Sozinho, ele pode gravar mais espaçado.</summary>
+    public Func<bool>? SavesEachDay { get; set; }
+
     /// <summary>#690: apagar este mundo perderia alguém ou algo que ele segura (nulo: não). Vale para o menu como para a rota do multiverso.</summary>
     public Func<Guid, string?>? Held { get; set; }
 
@@ -50,6 +54,7 @@ public sealed partial class SavedWorldLibrary
         var file = Open(at.FileId); // abre a raiz e, com ela, todas as linhas do arquivo
         if (_entries.TryGetValue(id, out var opened)) return opened;
         var line = Open(at.ParentId).Line.Child(new BranchId(at.Branch), at.DivergeTick, ColdOf(id));
+        line.Kept = _info.GetValueOrDefault(id)?.Kept ?? [];
         var cold = ColdOf(id);
         var entry = new Entry(file.Connection, file.Context, file.Repository, new PersistentWorldRunner(file.Repository, line.Branch, 24, cold, line), cold, line);
         _entries.Add(id, entry);
@@ -66,6 +71,26 @@ public sealed partial class SavedWorldLibrary
             var line = Open(id).Line;
             var owners = _entries.ToDictionary(e => e.Value.Line, e => e.Key);
             return [.. line.Instants().Select(i => (i.Tick, owners[i.Owner]))];
+        }
+    }
+
+    /// <summary>#1466: quantos instantes pedidos (<see cref="SaveToReturn"/>) um mundo guarda; o mais velho cede a vez.</summary>
+    public const int KeptInstants = 5;
+
+    /// <summary>#1466: grava o mundo aberto agora e guarda este instante da poda, para dar para voltar a ele quantos anos depois for. Devolve o instante;
+    /// nulo se este mundo não tem linhas do tempo, e portanto a que voltar.</summary>
+    public long? SaveToReturn(WorldState world)
+    {
+        lock (Gate)
+        {
+            Save(world);
+            if (world.Multiverse is null) return null;
+            long tick = world.CurrentDate.TotalHours;
+            var info = _info[_current];
+            long[] kept = [.. (info.Kept ?? []).Where(t => t != tick).TakeLast(KeptInstants - 1), tick];
+            Open(_current).Line.Kept = kept;
+            Store(info with { Kept = kept });
+            return tick;
         }
     }
 
@@ -122,7 +147,7 @@ public sealed partial class SavedWorldLibrary
             {
                 built.Runner.Commit(first);
                 _entries.Add(id, new Entry(mother.Connection, mother.Context, mother.Repository, built.Runner, built.Cold, built.Line));
-                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null });
+                Store(InfoOf(world, _info[plan.Owner]) with { Line = new SavedLine(plan.FileId, plan.Branch, plan.Owner, plan.Tick), Universe = null, Kept = null });
                 Weigh(id, first.EventBytes);
                 return _info[id];
             }
@@ -250,7 +275,7 @@ public sealed partial class SavedWorldLibrary
     {
         lock (Gate)
         {
-            if (!_info.TryGetValue(rootId, out var root)) return;
+            if (!_info.TryGetValue(rootId, out var root) || _lostCards.Contains(rootId)) return;
             var known = root.Universe ?? new SavedUniverse();
             if (forks <= known.Forks && events <= known.Events) return;
             Store(root with { Universe = known with { Forks = Math.Max(forks, known.Forks), Events = Math.Max(events, known.Events) } });
@@ -286,13 +311,8 @@ public sealed partial class SavedWorldLibrary
         lock (Gate)
         {
             if (_directory is null) return; // em memória o banco É a conexão
-            var inUse = _info.GetValueOrDefault(_current)?.Line?.FileId ?? _current;
-            foreach (var (id, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray())
-            {
-                foreach (var line in _entries.Where(e => ReferenceEquals(e.Value.Context, entry.Context)).Select(e => e.Key).ToArray()) _entries.Remove(line);
-                entry.Context.Dispose();
-                entry.Connection.Dispose();
-            }
+            var inUse = FileInUse;
+            foreach (var (_, entry) in _entries.Where(e => e.Value.Line.Parent is null && e.Key != inUse && e.Key != _kept && !_held.Contains(e.Key)).ToArray()) CloseFile(entry);
         }
     }
 
@@ -305,7 +325,8 @@ public sealed partial class SavedWorldLibrary
     private int DeleteLine(Guid id)
     {
         if (_info.Values.Any(w => w.Line?.ParentId == id)) return 409; // outra linha saiu desta: a base dela está aqui
-        Open(id).Line.Delete();
+        try { Open(id).Line.Delete(); }
+        catch (Exception error) when (_unopenable.Contains(id)) { Tell(id, error); } // #1437: o arquivo não se lê; o ramo sai com ele, quando a raiz for apagada
         Forget(id);
         Deleted?.Invoke(id);
         return 204;
@@ -315,7 +336,11 @@ public sealed partial class SavedWorldLibrary
     {
         _entries.Remove(id);
         _info.Remove(id);
+        _unopenable.Remove(id);
+        _lostCards.Remove(id);
+        _busy.Remove(id);
         if (_directory is null) return;
+        File.Delete(MarkPath(id));
         File.Delete(Path.Combine(_directory, $"{id:D}.json"));
         File.Delete(DatabasePath(id) + ".coldtier");
     }
@@ -323,7 +348,7 @@ public sealed partial class SavedWorldLibrary
     private SavedWorldInfo InfoOf(WorldState world, SavedWorldInfo? previous) => new(
         WorldIdentity.WorldIdFor(world.Seed), world.Name, world.Seed, 0, world.CurrentDate.TotalHours,
         world.Npcs.Count(n => n.IsAlive) + world.Cities.Sum(c => c.AggregatePool.Count), _time.GetUtcNow(), world.PeriodId, world.CurrentDate.Year,
-        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe);
+        previous?.Origin ?? PlayerOrigin, previous?.LastPlayedAtUtc, Universe: previous?.Universe, Kept: previous?.Kept);
 
     /// <summary>Grava a ficha sem marcar o mundo como o aberto (<see cref="Write"/> marca).</summary>
     private void Store(SavedWorldInfo info)

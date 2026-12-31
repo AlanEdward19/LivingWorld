@@ -96,6 +96,7 @@ internal static class Justice
         if (!world.CrimeOn || !world.CrimeRules!.Justice.Enabled) return new CrimeOutcome(-1, 0, -1);
         var rules = world.CrimeRules.Justice;
         long now = ctx.CurrentTick;
+        victimKnows = LivingWorld.Simulation.Players.DoubleLife.Crime(world, ctx, offender, victim, caught, victimKnows); // #1369: mascarado
         var present = LivingWorld.Simulation.Extraordinary.Realtime.PowerWitness.Of(world, offender, where, motive); // #825: o golpe de poder se vê de longe
         var named = new SortedDictionary<long, int>();
         var knowers = new List<CaseKnower>();
@@ -115,7 +116,7 @@ internal static class Justice
             knowers.Add(new CaseKnower { Npc = witness.Id.Value, Accused = pointed, Value = value });
         }
         // #165: a ronda que passa na hora vê quem foi (o crime de dentro de casa ou às escondidas a rua não vê)
-        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, offender, victim, rng) is { } guard && !knowers.Exists(k => k.Npc == guard.Id.Value))
+        if (!IsPersonal(kind) && CityWatch.OnRound(world, offender.City, offender, victim, rng) is { } guard && !LivingWorld.Simulation.Players.DoubleLife.Fools(world, guard, offender) && !knowers.Exists(k => k.Npc == guard.Id.Value))
         {
             seers++;
             named[offender.Id.Value] = named.GetValueOrDefault(offender.Id.Value) + 1;

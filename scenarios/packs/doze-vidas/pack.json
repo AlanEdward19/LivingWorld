@@ -721,5 +721,44 @@
         {"id": "cacador-de-vidro", "name": "Caçador de vidro", "scale": 1.15, "tint": "2d7f78", "hair": {"color": "1f8f86", "style": "spikes", "glow": 0.4}, "eyes": "ff6a5a", "outfit": "0f3a38", "auraId": "vidro-aura", "creature": {"skin": "crystal", "colors": ["2d7f78", "123f3c", {"color": "7ff0e2", "glow": 0.7}, {"color": "ff4a3a", "glow": 3}], "gait": "two", "joints": {"hip": [0, 0.9, -0.06], "chest": [0, 1.16, 0.04], "neck": [0, 1.42, 0.1], "head": [0, 1.6, 0.16], "eyes": [0, 1.64, 0.22], "jaw": [0, 1.5, 0.22], "arm": [0.18, 1.36, 0.1], "elbow": [0.36, 1.2, 0.3], "hand": [0.34, 1.02, 0.56], "leg": [0.12, 0.88, -0.06], "knee": [0.24, 0.6, 0.1], "foot": [0.24, 0.24, -0.14]}, "bones": [{"id": "back", "on": "hip", "at": [0, 0.92, -0.14], "move": "sway", "swing": 5, "rate": 0.4}, {"id": "feel", "on": "head", "at": [0.05, 1.74, 0.2], "move": "sway", "swing": 9, "rate": 0.8, "mirror": true}, {"id": "mid", "on": "hip", "at": [0.12, 0.96, -0.1], "move": "copy", "swing": 75, "rate": 1, "mirror": true, "of": "leg"}], "flesh": [{"on": "hip", "from": [0, 0.92, -0.06], "r": [0.11]}, {"on": "chest", "from": [0, 1.04, 0.0], "to": [0, 1.34, 0.08], "r": [0.09, 0.15], "flat": [1.05, 1, 0.85]}, {"on": "neck", "from": [0, 1.4, 0.1], "to": [0, 1.52, 0.14], "r": [0.045, 0.045], "color": 1}, {"on": "head", "from": [0, 1.65, 0.14], "to": [0, 1.52, 0.24], "r": [0.11, 0.035], "flat": [1.35, 0.9, 0.9]}, {"on": "back", "from": [0, 0.94, -0.16], "to": [0, 0.8, -0.62], "r": [0.13, 0.04]}, {"on": "arm", "from": [0.18, 1.36, 0.1], "to": [0.35, 1.22, 0.28], "r": [0.07, 0.05], "mirror": true}, {"on": "elbow", "from": [0.36, 1.2, 0.3], "to": [0.34, 1.04, 0.54], "r": [0.055, 0.04], "color": 1, "mirror": true}, {"on": "leg", "from": [0.12, 0.88, -0.06], "to": [0.24, 0.62, 0.09], "r": [0.075, 0.045], "mirror": true}, {"on": "knee", "from": [0.24, 0.6, 0.1], "to": [0.24, 0.26, -0.13], "r": [0.045, 0.03], "color": 1, "mirror": true}, {"on": "foot", "from": [0.24, 0.22, -0.14], "to": [0.24, 0.03, 0.02], "r": [0.028, 0.02], "mirror": true}, {"on": "mid", "from": [0.12, 0.96, -0.1], "to": [0.42, 0.86, -0.3], "r": [0.05, 0.032], "mirror": true}, {"on": "mid", "from": [0.42, 0.86, -0.3], "to": [0.52, 0.06, -0.42], "r": [0.032, 0.012], "color": 1, "mirror": true}, {"on": "feel", "from": [0.05, 1.74, 0.2], "to": [0.16, 1.98, 0.12], "r": [0.014, 0.006], "color": 1, "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.115, 1.655, 0.2], "size": [0.12, 0.14, 0.09], "rot": [0, 46, -16], "color": 3, "mirror": true}, {"on": "hand", "shape": "blade", "at": [0.34, 1.05, 0.54], "size": [0.16, 0.72, 0.04], "rot": [118, 0, 0], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0.12, 1.44, 0.0], "size": [0.07, 0.34, 0.07], "rot": [-34, 0, -30], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0, 1.4, -0.08], "size": [0.07, 0.3, 0.07], "rot": [-54, 0, 0], "color": 2}, {"on": "chest", "shape": "crystal", "at": [0.06, 1.22, -0.08], "size": [0.07, 0.24, 0.07], "rot": [-74, 0, -16], "color": 2, "mirror": true}, {"on": "back", "shape": "crystal", "at": [0, 0.96, -0.36], "size": [0.08, 0.2, 0.08], "rot": [-40, 0, 0], "color": 2}]}}
       ]
     }
+  },
+  "texts": {
+    "en_US": [
+      ["Doze Vidas", "Twelve Lives"],
+      ["Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.", "An old watch chose a resident and holds twelve bodies: clay, wind, tide, silk, thunder and more. Each body lasts three minutes and has its own power. Some hunt the watch, and what it learns from the hunters becomes the thirteenth life."],
+      ["relógio das doze vidas", "watch of twelve lives"],
+      ["corpo que não é o seu", "a body that isn't their own"],
+      ["barro antigo", "ancient clay"],
+      ["vento fino", "fine wind"],
+      ["asa de ardósia", "slate wing"],
+      ["casco de maré", "tide shell"],
+      ["lume errante", "wandering flame"],
+      ["mola do brejo", "swamp spring"],
+      ["fiandeira lunar", "moon spinner"],
+      ["geodo rosa", "pink geode"],
+      ["raiz mansa", "gentle root"],
+      ["mão que cura", "a healing hand"],
+      ["trovão oco", "hollow thunder"],
+      ["noite líquida", "liquid night"],
+      ["caçadores de vidro", "glass hunters"],
+      ["pele de vidro", "glass skin"],
+      ["as pessoas se afastam e comentam que não era ele", "people back away and whisper that it wasn't him"],
+      ["trazem os doentes à porta", "they bring the sick to the door"],
+      ["apedrejam quem tem pele de vidro", "they stone whoever has glass skin"],
+      ["Barro antigo", "Ancient clay"],
+      ["Vento fino", "Fine wind"],
+      ["Asa de ardósia", "Slate wing"],
+      ["Casco de maré", "Tide shell"],
+      ["Lume errante", "Wandering flame"],
+      ["Mola do brejo", "Swamp spring"],
+      ["Fiandeira lunar", "Moon spinner"],
+      ["Geodo rosa", "Pink geode"],
+      ["Sussurro", "Whisper"],
+      ["Raiz mansa", "Gentle root"],
+      ["Trovão oco", "Hollow thunder"],
+      ["Noite líquida", "Liquid night"],
+      ["Vidro lido", "Glass read"],
+      ["Caçador de vidro", "Glass hunter"]
+    ]
   }
 }

@@ -107,7 +107,7 @@ internal static class PowerRealtimeLoader
         foreach (var entry in array)
         {
             string any = At(id, "Forms[]");
-            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name");
+            var block = Object(entry, any, "Id", "Effects", "Powers", "Costs", "Learn", "Loss", "DrainPerSecond", "DurationMs", "CooldownMs", "Scale", "EnergyFactor", "EffectId", "Name", "Persona");
             string formId = Text(block, any, "Id") ?? throw new FieldError($"{any}.Id: campo obrigatório ausente");
             string at = At(id, $"Forms[{formId}]");
             forms.Add(new PowerFormDescriptor(
@@ -123,7 +123,8 @@ internal static class PowerRealtimeLoader
                 Number(block, at, "Scale", 1, 0.1, 20),
                 Number(block, at, "EnergyFactor", 1, 0.01, 1000),
                 Text(block, at, "EffectId"),
-                Text(block, at, "Name")));
+                Text(block, at, "Name"),
+                Text(block, at, "Persona")));
         }
         return forms;
     }

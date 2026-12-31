@@ -3,11 +3,11 @@ using LivingWorld.Domain.Shared;
 
 namespace LivingWorld.Simulation.Packs.Presentation;
 
-/// <summary>#106: <c>Presentation</c> num pacote: só efeitos e formas. O nome e o texto do menu (<c>Name</c>, <c>Era</c>…) são do cenário.</summary>
+/// <summary>#106: <c>Presentation</c> num pacote: efeitos, formas, rastros, filmes, plantações e rodovias. O nome e o texto do menu (<c>Name</c>, <c>Era</c>…) são do cenário.</summary>
 public sealed class PresentationPackBlock : IPackBlock
 {
-    // os três primeiros são do pacote; os outros, do cartão do cenário no menu
-    private static readonly string[] Known = ["effects", "forms", "runs", "Name", "Era", "Description", "Technology", "Wardrobe", "Menu", "QuickStart"];
+    // os sete primeiros são do pacote; os outros, do cartão do cenário no menu
+    private static readonly string[] Known = ["effects", "forms", "runs", "films", "fields", "highways", "stones", "Name", "Era", "Description", nameof(LivingWorld.Domain.Emergence.Technology), "Wardrobe", "Menu", "QuickStart"];
 
     public string Id => PresentationLoader.Block;
 
@@ -19,6 +19,6 @@ public sealed class PresentationPackBlock : IPackBlock
         return loaded.IsSuccess ? Result<Unit>.Ok(Unit.Value) : Result<Unit>.Fail(loaded.Error!);
     }
 
-    /// <summary>#1370: nulo porque o validador já recusa, pelo nome, todo campo que não conhece: uma criatura tem centenas de números, e trocar um a um custaria reler o cenário a cada vez.</summary>
+    /// <summary>#1370: nulo porque o validador já recusa, pelo nome, todo campo que não conhece: um filme e uma criatura têm centenas de números, e trocar um a um custaria reler o cenário a cada vez.</summary>
     public object? Read(JsonObject scenario) => null;
 }

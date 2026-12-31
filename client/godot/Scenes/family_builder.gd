@@ -199,13 +199,12 @@ func _line(label_text: String, parent: Control, control: Control) -> Control:
 
 ## Prévia 3D do boneco com a aparência escolhida (o mesmo ator do mundo, num viewport próprio).
 func _build_preview() -> Control:
-	var container := SubViewportContainer.new()
+	var container := TextureRect.new()
 	container.custom_minimum_size = Vector2(160, 190)
-	container.stretch = true
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(160, 190)
 	viewport.transparent_bg = true
-	container.add_child(viewport)
+	preload("res://Scenes/menu/menu_kit.gd").sharp_port(container, viewport)
 	var camera := Camera3D.new()
 	viewport.add_child(camera)
 	camera.position = Vector3(0, 0.75, 2.1)

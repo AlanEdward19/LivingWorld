@@ -49,27 +49,27 @@ internal static class PowerWeakness
         if (npc.IsAway) return had; // fora do mundo o corpo está parado
         long now = world.CurrentDate.TotalMilliseconds;
         List<PowerWeakened>? next = null;
-        bool stars = rules is not null && PowerEffects.FeelsStars(world, carrier);
+        bool? stars = PowerEffects.NoStars(world) ? false : null;
         int had0 = had?.Count ?? 0, kept = 0; // quantas de had seguem iguais, na mesma ordem: a lista só se monta na primeira diferença
         for (int i = 0; i < (rules?.Count ?? 0); i++)
         {
             var rule = rules![i];
             var old = Find(had, rule.Type);
             int near = PowerEmissions.NearPm(world, cell, rule, located);
-            if (near < Full && stars) near = Math.Max(near, PowerSun.SickPm(world, npc, carrier, rule)); // #1156
+            if (near < Full && (stars ??= PowerEffects.FeelsStars(world, carrier))) near = Math.Max(near, PowerSun.SickPm(world, npc, carrier, rule)); // #1156
             if (near == 0 && old is null) continue;
             bool subject = Subject(world, npc, carrier, rule);
-            Keep(Step(rule, old, subject ? near : 0, subject, now));
+            Keep(Step(rule, old, subject ? near : 0, subject, now, out bool same), same);
         }
         for (int i = 0; i < had0; i++)
-            if (RuleOf(world, had![i].Type) is null) Keep(Over(had[i])); // as leis daqui não a conhecem
+            if (RuleOf(world, had![i].Type) is null) Keep(Over(had[i]), false); // as leis daqui não a conhecem
         if (next is null && kept == had0) return had;
         return next ?? (kept == 0 ? null : Start());
 
-        void Keep(PowerWeakened? item)
+        void Keep(PowerWeakened? item, bool same)
         {
             if (item is not { } at) return;
-            if (next is null && kept < had0 && at == had![kept]) kept++;
+            if (next is null && kept < had0 && (same ? ReferenceEquals(had![kept].Type, at.Type) : at == had![kept])) kept++;
             else (next ??= Start()).Add(at);
         }
 
@@ -95,7 +95,7 @@ internal static class PowerWeakness
     }
 
     /// <summary>É vulnerável ao tipo e é de quem a regra fala?</summary>
-    private static bool Subject(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerWeaknessRule rule)
+    internal static bool Subject(WorldState world, Npc npc, ExtraordinaryCarrierState carrier, PowerWeaknessRule rule)
     {
         if (Array.IndexOf(PowerEffects.Weaknesses(world, carrier), rule.Type) < 0) return false;
         if (rule.ActsOn.Count == 0) return true;
@@ -112,8 +112,9 @@ internal static class PowerWeakness
         return false;
     }
 
-    private static PowerWeakened? Step(PowerWeaknessRule rule, PowerWeakened? old, int near, bool subject, long now)
+    private static PowerWeakened? Step(PowerWeaknessRule rule, PowerWeakened? old, int near, bool subject, long now, out bool unchanged)
     {
+        unchanged = false;
         if (old is null && near == 0) return null;
         long dose = old is { } o ? DoseAt(rule, o, now) : 0, until = old?.UntilMs ?? 0;
         int had = old?.StrengthPm ?? 0, was = old?.NearPm ?? 0, there = StrengthPm(rule, dose, near > 0 ? near : was);
@@ -123,7 +124,11 @@ internal static class PowerWeakness
         int strength = until > now ? Math.Max(had, there) : near > 0 ? there : 0;
         if (near == 0 && (!subject || strength == 0)) return Over(Accrued(rule, old!.Value, now));
         if (until <= now) until = 0;
-        if (old is { } same && (was, had, same.UntilMs) == (near, strength, until)) return old;
+        if (old is { } same && (was, had, same.UntilMs) == (near, strength, until))
+        {
+            unchanged = true;
+            return old;
+        }
         return (old is { } before ? Accrued(rule, before, now) : new PowerWeakened(rule.Type, 0, now)) with { NearPm = near, StrengthPm = strength, UntilMs = until };
     }
 
@@ -149,6 +154,7 @@ internal static class PowerWeakness
 
     private static long HurtAt(PowerWeaknessRule rule, PowerWeakened at, long now)
     {
+        if (rule.HealthPerHour == 0) return at.HurtMicro;
         long end = at.NearPm > 0 ? now : Math.Min(now, at.UntilMs);
         double hours = Math.Max(0, end - at.AtMs) / (double)WorldMillis.PerHour;
         return at.HurtMicro + (long)Math.Round(rule.HealthPerHour * at.StrengthPm / Full * hours * MicroPerPoint);
@@ -279,9 +285,9 @@ internal static class PowerWeakness
     }
 
     /// <summary>Remarca o próximo instante sem mudar mais nada.</summary>
-    internal static void Reschedule(WorldState world, TickContext ctx, Npc npc)
+    internal static void Reschedule(WorldState world, TickContext ctx, Npc npc, ExtraordinaryCarrierState? known = null)
     {
-        if (world.CarrierOf(npc.Id) is not { Runtime: { } runtime } carrier) return;
+        if ((known ?? world.CarrierOf(npc.Id)) is not { Runtime: { } runtime } carrier) return;
         long due = DueOf(world, carrier, runtime.Weakened, world.CurrentDate.TotalMilliseconds);
         if (due == runtime.WeakDueMs) return;
         runtime.WeakDueMs = due;
@@ -311,15 +317,14 @@ internal static class PowerWeakness
     }
 
     /// <summary>Acerta o corpo com o que age agora: a saúde que já se perdeu, o traço, a emoção, a forma e quem viu.</summary>
-    internal static void Settle(WorldState world, TickContext ctx, Npc npc, bool located = false)
+    internal static void Settle(WorldState world, TickContext ctx, Npc npc, bool located = false, ExtraordinaryCarrierState? known = null)
     {
-        PowerEmissions.Refresh(world, ctx, npc, located, settling: true);
-        if (npc.IsAway || world.CarrierOf(npc.Id) is not { Runtime.Weakened: { } all } carrier) return;
+        if (PowerEmissions.Refreshed(world, ctx, npc, known ?? world.CarrierOf(npc.Id), located, settling: true) is not { Runtime.Weakened: { } all } carrier || npc.IsAway) return;
         long now = world.CurrentDate.TotalMilliseconds, points = 0;
         if (Steady(world, carrier, all, now))
         {
             for (int i = 0; i < all.Count; i++) Feel(world, npc, all[i], ctx.CurrentTick);
-            Reschedule(world, ctx, npc);
+            Reschedule(world, ctx, npc, carrier);
             return;
         }
         string? force = null, seen = null;
@@ -399,8 +404,17 @@ internal static class PowerWeakness
     }
 
     private static (string Name, int Amount) Wanted(WorldState world, PowerWeakened at) =>
-        RuleOf(world, at.Type)?.Trait is { } token && PowerFormTokens.Trait(token) is { IsSuccess: true, Value: var trait }
+        RuleOf(world, at.Type) is { Trait: not null } rule && Read(rule) is { Trait: { } trait }
             ? (trait.Name, (int)Math.Round(trait.Amount * at.StrengthPm / (double)Full)) : ("", 0);
+
+    /// <summary>#1224: o traço e a emoção da regra, já lidos: a última regra que esta linha de execução leu, porque quase todos os portadores perguntam da mesma.</summary>
+    private sealed record Told(PowerWeaknessRule Rule, (string Name, int Amount)? Trait, (string Name, int Amount)? Emotion);
+
+    [ThreadStatic] private static Told? _told;
+
+    private static Told Read(PowerWeaknessRule rule) => _told is { } had && ReferenceEquals(had.Rule, rule) ? had : _told = new Told(rule,
+        rule.Trait is { } trait && PowerFormTokens.Trait(trait) is { IsSuccess: true, Value: var sway } ? (sway.Name, sway.Amount) : null,
+        rule.Emotion is { } emotion && PowerFormTokens.Emotion(emotion) is { IsSuccess: true, Value: var felt } ? (felt.Item1, felt.Item2) : null);
 
     private static void Unsway(Npc npc, IReadOnlyList<PowerWeakened> all)
     {
@@ -414,7 +428,7 @@ internal static class PowerWeakness
     /// <summary>Sustenta a emoção em volta desse nível: só soma o que falta, quando falta mais de um quinto.</summary>
     private static void Feel(WorldState world, Npc npc, PowerWeakened at, long tick)
     {
-        if (at.StrengthPm == 0 || RuleOf(world, at.Type)?.Emotion is not { } token || PowerFormTokens.Emotion(token) is not { IsSuccess: true, Value: var (emotion, amount) }) return;
+        if (at.StrengthPm == 0 || RuleOf(world, at.Type) is not { Emotion: not null } rule || Read(rule).Emotion is not var (emotion, amount)) return;
         double level = amount / 100.0 * at.StrengthPm / Full;
         double missing = level - PowerForms.Feels(world, npc, emotion, tick) / 100;
         if (missing <= level / 5) return; // a emoção esfria devagar: um quinto a menos ainda é ela
@@ -450,7 +464,7 @@ internal static class PowerWeakness
         bool news = !Knows(npc, npc, type);
         for (int i = 0; i < seers.Count && !news; i++) news = !Knows(seers[i], npc, type);
         if (!news) return;
-        ctx.LogEvent(WorldEventKind.PowerWeakened, $"{npc.Id.Value}|{type}", PowerRealtimeSystem.SystemName);
+        ctx.LogEvent(WorldEventKind.PowerWeakened, $"{npc.Id.Value}|{type}", PowerRealtimeSystem.SystemName, PowerSkySources.CauseOf(world, type, npc.CurrentLocation));
         if (Known(npc, npc, type) is not { } told) return;
         foreach (var seer in seers)
             if (!Knows(seer, npc, type)) Gossip.Learn(world, seer, told, gossip);

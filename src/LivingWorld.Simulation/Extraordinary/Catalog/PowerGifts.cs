@@ -47,7 +47,7 @@ public static class PowerGifts
         if (kind.Born && PowerInheritanceRules.Resolve(world.Extraordinary.InheritanceRules).For(powerId).Penetrance > 0) PowerGenome.Explain(world, npc, [powerId]);
         var saw = kind.Seen ? PowerWitness.Watching(world, npc) : [];
         string seenBy = saw.Count == 0 ? "" : "|" + string.Join(',', saw.Select(n => n.Id.Value));
-        ExtraordinaryStateSystem.Acquire(world, ctx, npc, powerId, $"{origin}{seenBy}", causeEventId: null, seen: saw.Count > 0, gift: true); // sem ninguém por perto a cultura não tem a que reagir
+        ExtraordinaryStateSystem.Acquire(world, ctx, npc, powerId, $"{origin}{seenBy}", causeEventId: null, seen: saw.Count > 0, gift: true, settled: kind.Born); // sem ninguém por perto a cultura não tem a que reagir
         PowerForms.Reschedule(world, ctx, npc);
 
         PsycheMechanic.Experience(world, npc, LifeEventKind.GainedPower, npcId.Value, ctx.CurrentTick, 1, new LifeEventImpact(kind.Salience, Joy: kind.Joy, Fear: kind.Fear));

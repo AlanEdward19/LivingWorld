@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Living World"><defs>
+<linearGradient id="an" x1="0.15" y1="0.1" x2="0.8" y2="0.95"><stop offset="0" stop-color="#2b4a80"/><stop offset="0.6" stop-color="#182a52"/><stop offset="1" stop-color="#101c3a"/></linearGradient>
+<linearGradient id="as" x1="0.75" y1="0" x2="0.1" y2="1"><stop offset="0" stop-color="#ffe3a0"/><stop offset="0.45" stop-color="#ffb454"/><stop offset="1" stop-color="#ee6a4c"/></linearGradient>
+<linearGradient id="aw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff6da"/><stop offset="1" stop-color="#ffd061"/></linearGradient>
+<radialGradient id="ag" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#ffc45c" stop-opacity="0.75"/><stop offset="1" stop-color="#ffc45c" stop-opacity="0"/></radialGradient>
+<clipPath id="ac"><circle cx="512" cy="512" r="470"/></clipPath></defs><circle cx="512" cy="512" r="470" fill="url(#as)"/>
+<g clip-path="url(#ac)"><circle cx="620" cy="600" r="462" fill="#182a52"/></g>
+<path fill="#ffdc7d" d="M448 800V500a128 128 0 0 1 256 0V800Z"/></svg>

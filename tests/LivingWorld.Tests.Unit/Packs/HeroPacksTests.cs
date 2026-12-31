@@ -57,6 +57,10 @@ public class HeroPacksTests
 
         Assert.True(PowerMobility.SprintOf(world, first) is { Mps: >= 20 }, first.Name);
         Assert.Equal("risca-do-poente", TrailMechanic.Of(world, first));
+
+        // e já tem braço para o avião da ponte aérea daquele mundo
+        var plane = world.EmergencyRules!.Flights!.Single();
+        Assert.True(CarLift.MostKg(world, first) >= plane.MassKg * 0.15, $"ergue {CarLift.MostKg(world, first):0} kg, o avião pesa {plane.MassKg}");
     }
 
     private static HashSet<string> PowersOf(WorldPack pack) => pack.Blocks["Extraordinary"]!["Descriptors"]!.AsArray().Select(d => d!["Id"]!.GetValue<string>()).ToHashSet();
@@ -145,7 +149,8 @@ public class HeroPacksTests
         Assert.False(card.QuickStart); // cada um tomaria uma linha do título: estes ficam em Novo mundo
         Assert.Equal([id], PeriodPacks.Split(PackFixtures.Read("periods", $"{period}.json")).Value!.Ids);
         Assert.InRange(card.Description.Length, 1, 300);
-        Assert.InRange(card.InitialPopulation, 60, 80);
+        bool big = period == "campina-do-poente"; // #1369: este mundo tem duas cidades, a da roça e a grande
+        Assert.InRange(card.InitialPopulation, 60, big ? 125 : 80);
         var scene = new Scene(Read(id), hours: 2, scenario: text);
         var world = scene.World;
         Assert.Equal(0, scene.Hero.Id.Value); // `player:0` dos passos de cena
@@ -155,7 +160,7 @@ public class HeroPacksTests
         Assert.True(families.Count == homes, $"{homes} casas para {families.Count} famílias: " // ninguém divide a casa por falta de lote
             + string.Join("; ", world.Buildings.Select(b => $"{b.Id.Value} tipo {b.BuildingTypeId} em {b.Position}")));
         var staffed = world.Workplaces.Where(w => w.MaxVacancies > 0).ToList();
-        Assert.Equal(4, staffed.Count);
+        Assert.Equal(big ? 10 : 4, staffed.Count);
         Assert.All(staffed, w => Assert.NotNull(w.Building));
         int grown = world.AliveNpcIndex.Alive.Count(n => n.AgeYears(world.CurrentDate) is >= 18 and <= 64);
         Assert.True(staffed.Sum(w => w.MaxVacancies) >= grown, $"{staffed.Sum(w => w.MaxVacancies)} vagas para {grown} adultos"); // há trabalho para todos
@@ -597,6 +602,7 @@ public class HeroPacksTests
         var scene = Runner(id, period);
         var (world, hero) = (scene.World, scene.Hero);
         scene.Reset(3, form);
+        if (LivingWorld.Simulation.Objects.HomeLife.HomeOf(world, hero)?.Edit is { } garage) garage.Car = null; // de carro com a família ele não corre: aqui a ida é com as pernas
         Assert.True(new PlayerService(scene.Sink).SetTickDelta(world, "admin", 2000).IsSuccess); // correndo, uma ida dura segundos
         Assert.True(world.FineTime);
         Sky(scene, -5, 0);
@@ -650,9 +656,12 @@ public class HeroPacksTests
         var service = new PlayerService(scene.Sink);
         scene.Reset(3);
         Sky(scene, -5, 0);
+        var way = new[] { (X: 1, Y: 0), (X: -1, Y: 0), (X: 0, Y: 1), (X: 0, Y: -1) }.First(w => Enumerable.Range(1, 25).All(n => // corre para onde não há parede nem carro
+            new CellCoord(scene.Start.X + w.X * n, scene.Start.Y + w.Y * n) is var cell && PlayerGround.Walkable(world, cell) && PlayerGround.At(world, cell) is null
+            && !LivingWorld.Simulation.Objects.ParkedCars.Of(world, scene.Hero).At(cell)));
         for (int i = 0; i < 10; i++)
         {
-            Assert.True(service.Walk(world, "alan", 1000, 0, run: true).IsSuccess);
+            Assert.True(service.Walk(world, "alan", way.X * 1000, way.Y * 1000, run: true).IsSuccess);
             scene.Fast(Fine);
         }
         scene.Hero.SetBuiltinNeedAtMs("hunger", 12, world.CurrentDate.TotalMilliseconds);
@@ -743,15 +752,18 @@ public class HeroPacksTests
     private static void AssertTownReacted(Scene scene) =>
         Assert.Contains(scene.Sink.Events, e => e.Kind == WorldEventKind.ExtraordinaryCulturalReaction && e.Payload.StartsWith($"{scene.Hero.Id.Value}|", StringComparison.Ordinal));
 
+    private static CellCoord Shard(WorldState world) =>
+        world.Extraordinary.Origins!.Emitters.First(e => e.Type == "caco-do-poente").Source.Split(':') is var at ? new(int.Parse(at[1]), int.Parse(at[2])) : default;
+
     /// <summary>A pedra que veio com ele o enfraquece: perto do caco nenhum poder sai; longe, volta.</summary>
     [Fact]
     public void The_shard_weakens_the_sunset_child()
     {
         var scene = new Scene("filho-do-poente");
         var world = scene.World;
-        Place(world, scene.Hero, new CellCoord(58, 37));
+        Place(world, scene.Hero, Shard(scene.World));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
-        Assert.Equal("caco-do-poente", scene.State.Runtime!.WeakenedBy);
+        Assert.Equal(("caco-do-poente", 1000), Assert.Single(scene.State.Runtime!.Weakened!) is var felt ? (felt.Type, felt.StrengthPm) : default);
         Assert.Contains("enfraquece", PowerCommands.UseRefusal(world, scene.Ctx, scene.Hero, "voo-do-poente"));
         Assert.Null(PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM);
         Place(world, scene.Hero, scene.Start);
@@ -761,14 +773,14 @@ public class HeroPacksTests
 
     /// <summary>#1369: os outros dois cacos não calam: o de cinza tira metade da força, com o contato, e o de aurora não tira nada, só o gênio.</summary>
     [Theory]
-    [InlineData("caco-de-cinza", 50)]
+    [InlineData("caco-de-cinza", 10)]
     [InlineData("caco-de-aurora", 0)]
     public void The_other_shards_do_not_silence_the_sunset_child(string type, int cut)
     {
         var scene = new Scene(Read("filho-do-poente"), hours: 5, scenario: Period("campina-do-poente"));
         var world = scene.World;
         double through = PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value;
-        var at = world.Extraordinary.Origins!.Emitters.Single(e => e.Type == type).Source.Split(':');
+        var at = world.Extraordinary.Origins!.Emitters.First(e => e.Type == type).Source.Split(':');
         Place(world, scene.Hero, new CellCoord(int.Parse(at[1]), int.Parse(at[2])));
         PowerEmissions.Refresh(world, scene.Ctx, scene.Hero);
         scene.Fast(35_000);
@@ -833,7 +845,7 @@ public class HeroPacksTests
         sunset.Reset(3);
         Sky(sunset, 20, 0);
         Assert.Null(HighSpeed.HoldOf(sunset.World, sunset.Hero));
-        Place(sunset.World, sunset.Hero, new CellCoord(58, 37));
+        Place(sunset.World, sunset.Hero, Shard(sunset.World));
         PowerEmissions.Refresh(sunset.World, sunset.Ctx, sunset.Hero);
         Assert.Equal(new HighSpeed.Hold(0, "weakness"), HighSpeed.HoldOf(sunset.World, sunset.Hero));
 
@@ -972,6 +984,7 @@ public class HeroPacksTests
         double number = parts[0] == "movement.trail" ? 0 : double.Parse(parts[^1], System.Globalization.CultureInfo.InvariantCulture); // #1361: a aparência não é número; o resto tem de ser
         bool acts = parts[0] switch
         {
+            "attribute.lift" => AttributeMechanic.LiftMultiplier(world, hero) >= number - 1e-6 && CarLift.MostKg(world, hero) > hero.MuscleMass * number,
             "attribute.strength" => AttributeMechanic.StrengthMultiplier(world, hero) >= number - 1e-6,
             "attribute.reaction-speed" => AttributeMechanic.ReactionSpeedMultiplier(world, hero) >= number - 1e-6,
             "attribute.perception" => AttributeMechanic.PerceptionRadius(world, hero) >= number,

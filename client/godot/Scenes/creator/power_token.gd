@@ -15,7 +15,7 @@ const LABEL := {
 	"mind.alter-trait:": "Muda o jeito de alguém", "mind.erase-memory:": "Apaga uma lembrança", "mind.implant-memory:": "Planta uma lembrança",
 	"movement.flight:": "Voa", "movement.speed-multiplier:": "Anda mais depressa", "npc.force-action:": "Obriga alguém a agir", "npc.teleport:": "Leva para outro lugar",
 	"skill.copy:": "Copia uma habilidade", "skill.learn-rate:": "Aprende mais depressa", "household.resource.": "Gasta coisas da casa",
-	"attribute.fertility:": "Muda a fertilidade", "attribute.reaction-speed:": "Reage mais depressa", "attribute.strength:": "Dá força", "body.native:": "Corpo de outro mundo",
+	"attribute.fertility:": "Muda a fertilidade", "attribute.reaction-speed:": "Reage mais depressa", "attribute.strength:": "Dá força", "attribute.lift:": "Ergue mais peso", "body.native:": "Corpo de outro mundo",
 	"bond.share:health:": "Divide a saúde", "bond.share:hunger:": "Divide a fome", "bond.share:sleep:": "Divide o sono", "bond.share:social:": "Divide a companhia", "bond.share:thirst:": "Divide a sede",
 	"combat.beam:": "Dispara um raio", "combat.burst:": "Causa uma explosão", "combat.danger-sense:": "Pressente o perigo", "combat.grab:": "Agarra alguém",
 	"combat.projectile:": "Lança um projétil", "combat.resist:": "Resiste a dano", "control.body-swap:": "Troca de corpo", "energy.restore:": "Devolve energia", "energy.spend:": "Gasta energia",

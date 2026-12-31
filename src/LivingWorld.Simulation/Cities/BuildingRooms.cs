@@ -73,7 +73,7 @@ internal static class BuildingRooms
     private static readonly ConditionalWeakTable<Building, Entry> BaseCache = new();
 
     private static CachedRooms Compute(Building building, CachedBuildingLayout cached, ObjectCatalog? catalog) =>
-        building.Edit is null ? BaseOf(building, catalog) : Edited(building, cached, BaseOf(building, catalog));
+        building.Edit is null ? BaseOf(building, catalog) : Edited(building, cached.Layout, BaseOf(building, catalog), building.Edit, catalog);
 
     private static CachedRooms Plan(Building building, CachedBuildingLayout cached, RoomCatalog? catalog)
     {
@@ -91,23 +91,34 @@ internal static class BuildingRooms
 
             var cells = layout.FloorLayouts[level].Cells;
             var all = cells.Select(c => c.Cell).ToArray();
-            var plan = catalog?.PlanFor(building.BuildingTypeId, level) ?? [];
+            var (plan, like) = catalog?.PlanOf(building.BuildingTypeId, level, floors.Length) ?? ([], level);
             var start = FurniturePlanner.StartOf(cells.ToDictionary(c => c.Cell, c => c.Material), level);
             floors[level] = plan.Count < 1 || start is not { } entry
                 ? FloorRooms.Single(all)
-                : RoomPlanner.Plan(all, entry, plan, wall, seed ^ (level * 0x5BD1L));
+                : RoomPlanner.Plan(all, entry, plan, wall, seed ^ (like * 0x5BD1L));
         }
 
         return new CachedRooms(layout, floors);
     }
 
-    private static CachedRooms Edited(Building building, CachedBuildingLayout cached, CachedRooms origin)
+    /// <summary>#1365: a planta e os cômodos como ficariam com a obra <paramref name="edit"/>, sem guardar nada: é o que a validação da obra experimenta.</summary>
+    internal static (BuildingLayout Layout, CachedRooms Rooms) With(Building building, HomeEdit edit, ObjectCatalog? catalog)
     {
-        var layout = cached.Layout;
+        var layout = HomeEditor.ApplyLayout(BuildingLayoutCache.BaseOf(building).Layout, edit, BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId));
+        return (layout, Edited(building, layout, BaseOf(building, catalog), edit, catalog));
+    }
+
+    private static CachedRooms Edited(Building building, BuildingLayout layout, CachedRooms origin, HomeEdit edit, ObjectCatalog? catalog)
+    {
         var wall = BuildingFootprintGenerator.WallMaterialOf(building.BuildingTypeId);
         var floors = new FloorRooms[layout.FloorLayouts.Count];
         for (int level = 0; level < floors.Length; level++)
-            floors[level] = HomeEditor.ApplyRooms(origin.Floors[level], layout.FloorLayouts[level], building.Edit, level, wall);
+        {
+            var from = level < origin.Floors.Length ? origin.Floors[level] // #1365: o andar que o morador levantou começa com um cômodo só
+                : new FloorRooms([new Room(catalog?.Home?.Build.StoreyKind, [.. layout.FloorLayouts[level].Cells.Select(c => c.Cell)])], [], []);
+            floors[level] = HomeEditor.ApplyRooms(from, layout.FloorLayouts[level], edit, level, wall);
+        }
+
         return new CachedRooms(layout, floors);
     }
 }

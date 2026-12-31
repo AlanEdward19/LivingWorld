@@ -1,6 +1,7 @@
 extends PanelContainer
 ## HUD do jogador encarnado (`/players/*`): o NPC controlado, a barra de ações que o motor aceita e a saída.
 ## O motor decide se a ação cabe: aqui só se pede. Sair não congela o personagem: ele desaparece do mundo.
+const PersonaRow := preload("res://Scenes/persona_row.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const PlayerFrame := preload("res://Scenes/player_frame.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd") ## #574: as teclas do jogador (Opções > Controles)
@@ -13,6 +14,7 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
+const LiftMenu := preload("res://Scenes/lift_menu.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
@@ -110,11 +112,11 @@ var _busy := false
 ## diz que valem (quem joga sozinho, mundo andando). O que acorda (golpe, fogo, fome, sede, chamado) vem do motor.
 const RHYTHM_TEXT := {"Fast": "Tempo rápido", "Accelerated": "Tempo acelerado", "Manual": "Tempo fixado pelo admin"}
 ## #593: sem pronome que suponha o gênero ("A fome acordou você"); a única palavra que concorda tem as duas formas ([homem, mulher]).
-const WAKE_TEXT := {"golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
+const WAKE_TEXT := {"doenca": "Você acordou doente e mais fraco.", "golpe": "Você acordou com um golpe.", "fogo": "Você acordou com o calor do fogo.", "fome": "A fome acordou você.",
 	"sede": "A sede acordou você.", "chamado": "Alguém chamou você.", "hora": "Chegou a hora marcada.",
 	"descansado": ["Você acordou descansado.", "Você acordou descansada."], "outro jogador": "Outro jogador chegou: o tempo voltou ao normal.",
 	"aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.", "perigo": "Seu personagem está em perigo e acordou."}
-const TASK_WAKE_TEXT := {"golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
+const TASK_WAKE_TEXT := {"doenca": "Você está doente e mais fraco: o tempo voltou ao normal.", "golpe": "Um golpe interrompeu o tempo acelerado.", "fogo": "O calor do fogo trouxe o tempo ao normal.",
 	"fome": "A fome trouxe o tempo ao normal.", "sede": "A sede trouxe o tempo ao normal.", "chamado": "Alguém chamou você: o tempo voltou ao normal.",
 	"outro jogador": "Outro jogador chegou: o tempo voltou ao normal.", "aviso": "Seu personagem começa a precisar de cuidado: o tempo voltou ao normal.",
 	"perigo": "Seu personagem está em perigo: o tempo parou."}
@@ -125,6 +127,7 @@ const LIFE_EMPTY := "Agora não há proposta para responder nem nada para pedir.
 const HELD_TEXT := "O tempo parou: "
 const HELD_WHY := "seu personagem precisa de você."
 const HELD_THEN := " Dê uma ordem ou solte o tempo."
+var own_body := false ## #1442: o corpo é o personagem do jogador, não alguém possuído: não há para quem trocar nem mente a visitar
 var own_care: Variant = null ## #1187: o cuidado automático do personagem próprio (nulo: corpo possuído ou sem corpo)
 var proposal_count := 0
 var _proposals: Dictionary = {}
@@ -416,6 +419,9 @@ func _note_own_care(care: Variant, held: bool) -> void:
 		if frame != null:
 			frame.set_free_will(care, true)
 	own_care = care if care is bool else null
+	if care is bool and not own_body: # o Continuar devolveu o personagem: é o motor quem diz que ele é do jogador
+		own_body = true
+		_sync_switch()
 	if held != _held_for_care:
 		_held_for_care = held
 		if held:
@@ -876,7 +882,7 @@ func incarnate(id: int, name: String) -> bool:
 	_busy = false
 	if response.ok:
 		var report = response.body.get("returned") if response.body is Dictionary else null
-		_became(id, String(report.get("name", name)) if report is Dictionary else name)
+		_became(id, String(report.get("name", name)) if report is Dictionary else name, report is Dictionary) # só o personagem próprio volta de fora
 		if report is Dictionary:
 			_came_back(report)
 		return true
@@ -887,7 +893,8 @@ func incarnate(id: int, name: String) -> bool:
 	return false
 
 
-func _became(id: int, name: String) -> void:
+func _became(id: int, name: String, own := false) -> void:
+	own_body = own
 	_offer_guide.call_deferred(false)
 	stale_session = false
 	_set_actions_enabled(true)
@@ -966,8 +973,15 @@ func refresh_housemates() -> void:
 	_sync_switch()
 
 
-## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém.
+## #1442: dá para entrar na mente de quem se conduz? Só na de outra pessoa, e com a posse plena.
+func can_enter_mind() -> bool:
+	return is_active and full_possession and not own_body
+
+
+## O próximo da casa depois de quem se conduz (em círculo, por id); vazio sem ninguém ou com o personagem próprio (#1442).
 func next_housemate() -> Dictionary:
+	if own_body:
+		return {}
 	for other in housemates:
 		if int(other.id) > npc_id:
 			return other
@@ -1035,7 +1049,7 @@ func create_character(spec: Dictionary) -> Dictionary:
 	var response: Dictionary = await api.player_character(player_id, spec)
 	_busy = false
 	if response.ok:
-		_became(int(response.body.npcId), String(response.body.character.name))
+		_became(int(response.body.npcId), String(response.body.character.name), true)
 		return response.body
 	var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
 	return {"error": error if error != "" else "Não foi possível criar a pessoa (erro %d)." % response.status}
@@ -1587,6 +1601,8 @@ func _note_both_away(away: bool, job: Variant, list: Variant, errand: Dictionary
 
 ## #298: há alguém da casa em casa para conduzir (uma pessoa da casa que a lista `mates` do motor não dá como fora)?
 func _someone_home(list: Variant) -> bool:
+	if own_body:
+		return false # #1442
 	for other in housemates:
 		var out := false
 		for mate in list if list is Array else []:
@@ -2579,11 +2595,11 @@ func _shortcut(event: InputEvent) -> bool:
 			return true
 	if blocked:
 		return false
-	if PlayPrefs.down(event, "switch_body") and not housemates.is_empty():
+	if PlayPrefs.down(event, "switch_body") and not next_housemate().is_empty():
 		switch_body() # #252: passa a conduzir a outra pessoa da casa
 	elif PlayPrefs.down(event, "chat") and chat_offer() >= 0:
 		start_chat()
-	elif PlayPrefs.down(event, "mind") and full_possession:
+	elif PlayPrefs.down(event, "mind") and can_enter_mind():
 		mind_requested.emit() # #207: a mente da pessoa possuída
 	elif PlayPrefs.down(event, "show_all") and frame != null and frame.focus.toggle():
 		pass # #929: na luta, mostra tudo (ou recolhe de novo)
@@ -2672,9 +2688,9 @@ func latency_median_ms() -> float:
 const OBJECT_TEXT := {"table": "Mesa", "bench": "Banco", "crate": "Caixote", "barrel": "Barril", "counter": "Balcão", "shelf": "Prateleira",
 	"bed": "Cama", "chest": "Baú", "anvil": "Bigorna"}
 const KIND_TEXT := {"counter": "Balcão", "door": "Porta", "stock": "Despensa", "stall": "Banca", "bed": "Cama", "person": "", "house": "Sua casa",
-	"stairs": "Escada", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
+	"stairs": "Escada", "elevator": "Elevador", "workshop": "Oficina", "water": "Fonte", "field": "Lavoura", "leaving": "Espólio", "nature": "Árvore", "woods": "Galhos secos", "persona": "Vida dupla", "emergency": "Socorro", "visit": "Visita", "loan": "Empréstimo", "fallen": "Quem caiu do céu", "lone-child": "Criança sozinha"}
 const VERB_TEXT := {"enter": "Entrar", "exit": "Sair", "take": "Pegar", "deposit": "Guardar o que leva", "buy": "Comprar",
-	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "up": "Subir",
+	"sell": "Vender", "sleep": "Dormir", "talk": "Conversar", "strike": "Bater", "abandon": "Abandonar", "confess": "Contar seu segredo", "up": "Subir",
 	"down": "Descer", "drink": "Beber", "fill": "Encher o cântaro", "work": "Trabalhar", "collect": "Recolher", "carry": "Levar nos braços", "lift": "Levar nos braços", "putdown": "Pôr no chão", "letlift": "Deixar que leve você", "getdown": "Pedir para descer", "gather": "Cortar madeira", "gather_fuel": "Catar lenha", "steal": "Furtar", "handover": "Entregar", "return": "Devolver", "eat": "Comer",
 	"socialize": "Conversar", "idle": "Descansar", "home": "Entrar como quem mora aqui", "make": "Fazer", "tear": "Rasgar a fronteira", "mend": "Fechar a fenda"} # #209: a porta e o serviço para quem não sabe a vida da pessoa
 
@@ -2750,9 +2766,9 @@ func _e_step() -> void:
 			interact(_e_entries[0])
 
 
-# --- #267: clique = ir até / interagir (como o Sims) ---------------------------------------------------------------------------------------------------
+# --- #267: ir até / interagir de longe (#1446: não é mais o clique de quem anda com o corpo) ---------------------------------------------------------------------------------------------------
 
-## O clique do jogador (o cursor livre, ou a mira no centro com o cursor preso) numa pessoa, num móvel ou num prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
+## Leva o corpo a uma pessoa, a um móvel ou a um prédio. Ao alcance, abre a roda daquele alvo (a pessoa: o menu social e a
 ## conversa; o móvel: os usos dele, e o motor leva o corpo até a peça); longe ou atrás de parede, o corpo anda até lá pela rota do motor (`POST /players/{id}/go`) e a roda abre ao chegar.
 ## WASD, Espaço ou outra ordem interrompem. O golpe é guarda + clique, e o clique em quem já está na briga (`click_strikes`).
 func click_target(hit: Dictionary, label: String = "", arrived: bool = false) -> void:
@@ -2962,9 +2978,12 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 			# #255: um item por objeto (os usos vão num submenu), para cadeira, mesa e sofá não sumirem da roda
 			entries.append({"text": "%s ▸" % title, "kind": kind, "id": int(offer.id), "verb": "menu", "resource": -1, "uses": offer.uses, "title": title})
 			continue
-		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
+		if (kind in ["job", "bills", "freight", "visit", "loan", "repair", "custody", "rite", "car", "persona", "emergency"] or kind == "door" and "ring" in offer.get("verbs", [])) and offer.get("uses") != null: # #427: consertar a peça quebrada (o texto da peça e da peça nova vem do motor). #360: o pedido de empréstimo (emprestar, não emprestar). #272: visita à porta e campainha também trazem o texto do dado. #263: o texto de cada verbo (ir ao trabalho, candidatar-se, pagar a conta) é do dado, o motor o manda
 			for use in offer.uses:
 				entries.append({"text": String(use.name), "kind": kind, "id": int(offer.id), "verb": String(use.id), "resource": -1})
+			continue
+		if kind == LIFT_KIND: # #1369: um item só; os andares vão na lista ao lado
+			entries.append({"text": "Elevador ▸", "kind": kind, "id": int(offer.id), "verb": "lift_menu", "resource": -1, "floors": (offer.get("resources", []) as Array).map(func(item) -> int: return int(item.resourceId))})
 			continue
 		if kind == PASSAGE_KIND: # #1167: o objeto que atravessa: o destino se escolhe na régua
 			var held: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
@@ -2974,7 +2993,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 		if kind == RIFT_KIND: # #695: rasga a fronteira, ou fecha a fenda, com o que leva nas mãos
 			var tool: String = name_of.call(int(offer.id)) if name_of.is_valid() else "o que leva nas mãos"
 			for verb in offer.verbs:
-				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1})
+				entries.append({"text": "%s com %s" % [VERB_TEXT[verb], tool], "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": -1, "grave": true})
 			continue
 		for verb in offer.get("verbs", []):
 			if has_social and String(verb) == "talk":
@@ -3002,6 +3021,7 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 
 const PASSAGE_KIND := "crossing"
 const RIFT_KIND := "rift"
+const LIFT_KIND := "elevator" ## #1369: o elevador (o motor: `PlayerInteractions.Ride`), um recurso por andar
 const ERRANDS_KIND := "errands" ## #298: a oferta de sair de casa (o motor: `PlayerInteractions.Errands`)
 const MARKET_VERB := "market"
 const CRAVING_VERB := "craving" ## #420: a ida ao mercado só pelo desejo da gestante ("Comprar sorvete para Marina (desejo)"): vai direto, sem a lista
@@ -3141,6 +3161,15 @@ func interact(entry: Dictionary) -> void:
 		if frame != null:
 			frame.show_menu(LifeMenu.entries(entry))
 		return
+	if String(entry.get("verb", "")) == "leave_it": # #1446: não quis
+		close_menu()
+		return
+	if bool(entry.get("grave", false)): # #1446: o que mexe no mundo e não se desfaz pergunta antes
+		if frame != null:
+			frame.show_menu(sure_entries(entry))
+		else:
+			show_menu(sure_entries(entry))
+		return
 	if (String(entry.get("verb", "")).begins_with("use:") or String(entry.get("verb", "")).begins_with("queue:")) and String(entry.get("name", "")) != "":
 		_use_needs[String(entry.name)] = String(entry.get("need", "")) # #260: para o aviso de fim
 	match String(entry.get("verb", "")): # #298: "Sair ▸": as idas, a lista do mercado e a volta
@@ -3150,6 +3179,13 @@ func interact(entry: Dictionary) -> void:
 				frame.show_menu(errands)
 			else:
 				show_menu(errands)
+			return
+		"lift_menu": # #1369
+			var stops := LiftMenu.entries(entry, floor_level, int(entry.get("from", -1)))
+			if frame != null:
+				frame.show_menu(stops)
+			else:
+				show_menu(stops)
 			return
 		"market_menu":
 			var shopping := market_entries(entry, wallet)
@@ -3194,6 +3230,18 @@ func interact(entry: Dictionary) -> void:
 	if busy.active() and String(entry.get("verb", "")).begins_with("use:"):
 		entry = entry.duplicate()
 		entry["verb"] = "queue:" + String(entry.verb).substr(4) # o corpo está ocupado: a ação entra na fila
+	if String(entry.kind) == "persona" and String(entry.verb) in ["vigilant", "outlaw"]: # #1369: a máscara nasce com um nome
+		close_menu()
+		PersonaRow.ask_name(self, String(entry.verb), func(called: String) -> void:
+			var named := entry.duplicate()
+			named["verb"] = "%s:%s" % [entry.verb, called]
+			interact(named))
+		return
+	if String(entry.kind) == "car" and String(entry.verb) == "throw" and aim_look.is_valid(): # #1369: arremessa para onde se olha
+		var way: Vector2 = aim_look.call()
+		if way.length() > 0.001:
+			entry = entry.duplicate()
+			entry["resource"] = posmod(roundi(rad_to_deg(atan2(way.x, -way.y))), 360)
 	close_menu()
 	_busy = true
 	var started := Time.get_ticks_usec()
@@ -3380,9 +3428,44 @@ func fights_with(id: int) -> bool:
 	return Time.get_ticks_msec() - int(_foes.get(id, -CombatView.FIGHT_MS)) < CombatView.FIGHT_MS
 
 
+## #1446: está numa briga agora, com quem for.
+func fighting() -> bool:
+	return _foes.keys().any(fights_with)
+
+
 ## #1361: clicar numa pessoa golpeia? Com a guarda erguida, sempre; sem ela, só quem está na briga. Correr nunca vira golpe.
 func click_strikes(id: int) -> bool:
 	return is_active and rpg and not body_keys_off() and id != npc_id and (_block_held or fights_with(id))
+
+
+## #1446: a guarda está erguida (segurada) agora.
+func guard_up() -> bool:
+	return _block_held
+
+
+const HAND_KINDS := [PASSAGE_KIND, RIFT_KIND] ## as ofertas do motor que são do objeto nas mãos, não do que está em volta
+
+
+## #1446: "tem certeza?" do que mexe no mundo e não se desfaz (`grave`): não fazer vem primeiro, para um toque distraído não valer.
+static func sure_entries(entry: Dictionary) -> Array:
+	var yes := entry.duplicate()
+	yes.erase("grave")
+	yes["text"] = "Sim: %s" % entry.text
+	return [{"text": "Não fazer", "kind": "", "id": -1, "verb": "leave_it", "resource": -1}, yes]
+
+
+## #1446: usa o que o corpo leva nas mãos, se o motor disse, na última leitura do alcance, que ele serve para algo agora. Verdadeiro = havia o que usar.
+## O que mexe no mundo e não se desfaz (`grave`) não sai de um clique solto: só com `chosen` (a coisa foi escolhida para usar), e pergunta antes.
+func use_in_hand(chosen := false) -> bool:
+	if not is_active or body_asleep:
+		return false
+	var entries := menu_entries(_hint_from.filter(func(offer): return String(offer.get("kind", "")) in HAND_KINDS), resource_name_of)
+	if not chosen:
+		entries = entries.filter(func(entry): return not entry.get("grave", false))
+	if entries.is_empty():
+		return false
+	interact(entries[0])
+	return true
 
 
 func _raise_guard() -> void:
@@ -3390,7 +3473,7 @@ func _raise_guard() -> void:
 	block()
 	if not guard_told and (settings == null or int(settings.lessons.get("strike", 0)) == 0):
 		guard_told = true
-		warning.emit("Guarda erguida: clique numa pessoa para golpear. Solte para voltar a interagir com o clique.")
+		warning.emit("Guarda erguida: clique numa pessoa para golpear.")
 
 
 ## #234: bloquear (botão direito, segure: o motor decide a janela e a recarga; recusa mostra o motivo dele.

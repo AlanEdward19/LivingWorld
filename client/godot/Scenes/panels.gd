@@ -319,7 +319,8 @@ class NpcDetailPanel extends PanelContainer:
 			has_technologies = false
 		employer_id = int(npc.employer.value) if npc.get("employer") is Dictionary else -1
 		var named := String(npc.get("name", "")) != ""
-		_title.text = npc.name if named and not anonymous else "Pessoa anônima" # #593/#602: sem gênero suposto e sem o id interno
+		_title.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED # nome de gente não se traduz
+		_title.text = npc.name if named and not anonymous else tr("Pessoa anônima") # #593/#602: sem gênero suposto e sem o id interno
 		_subtitle.text = "faz parte da multidão da cidade" if anonymous else "%d anos%s" % [int(npc.ageYears), (" · " + action_text) if action_text != "" else ""]
 		_why.text = "" if anonymous else why_of(npc)
 		_why.visible = _why.text != ""
@@ -556,6 +557,7 @@ class ClockPanel extends HBoxContainer:
 
 	var play_button: Button ## #222: um botão só: ▶ quando pausado, ⏸ quando rodando
 	var speed_picker: OptionButton ## #222: a velocidade num seletor (cabia mal em cinco botões)
+	var pace_label: Label ## #1466: num ritmo longo, quanto o mundo anda de fato (o pedido pode passar do que a máquina aguenta)
 
 	func _init() -> void:
 		add_theme_constant_override("separation", 4)
@@ -575,6 +577,11 @@ class ClockPanel extends HBoxContainer:
 		speed_picker.item_selected.connect(func(index: int): choose(int(rungs[index])))
 		add_child(speed_picker)
 		_speed_buttons.append(speed_picker)
+		pace_label = Label.new()
+		pace_label.tooltip_text = "Quanto tempo de jogo passa de fato por segundo nesta máquina"
+		pace_label.mouse_filter = Control.MOUSE_FILTER_STOP
+		pace_label.visible = false
+		add_child(pace_label)
 		_timer = Timer.new()
 		_timer.wait_time = 1.0
 		_timer.autostart = true
@@ -677,6 +684,8 @@ class ClockPanel extends HBoxContainer:
 					speed_picker.select(i)
 			if can_control:
 				speed_picker.tooltip_text = "Velocidade do tempo · " + TimeRuler.tooltip(now, rungs.find(now) + 1, live)
+			pace_label.text = "" if bool(status.isPaused) else TimeRuler.achieved_text(status)
+			pace_label.visible = pace_label.text != ""
 			play_button.text = "▶" if bool(status.isPaused) else "⏸"
 			status_changed.emit(status)
 		_label.text = status_text

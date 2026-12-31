@@ -10,6 +10,10 @@ namespace LivingWorld.Api.Visual.Layers;
 /// render não quebra sessão, só não tem conteúdo até o domínio ganhar esse conceito.</summary>
 public sealed record LayerBuildResult(bool IsModeled, object? Payload)
 {
+    /// <summary>#1369: a camada em linhas de letras (<see cref="MapRows"/>), só para quem pediu assim; a lista então vem vazia.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Rows { get; init; }
+
     public static LayerBuildResult Available(object payload) => new(true, payload);
 
     public static readonly LayerBuildResult NotYetModeled = new(false, null);

@@ -228,6 +228,7 @@ internal static class CourtSession
         long now = ctx.CurrentTick;
         if (world.FindNpc(new NpcId(crime.Accused)) is not { IsAlive: true } accused)
         {
+            if (JailBreak.Waits(world, world.FindNpc(new NpcId(crime.Accused))) || JailBreak.Skipped(world, crime, now)) return; // #1247
             crime.Closed = true;
             if (world.Crime!.Court is not null) CourtCustody.SettleBond(world, crime.Accused, crime.Id, forfeited: false);
             return;
@@ -284,13 +285,14 @@ internal static class CourtSession
         if (!guilty) return;
         switch (degree)
         {
-            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); return;
+            case SentenceDegree.Jail: Jail(world, ctx, accused, crime, gravity); break;
             case SentenceDegree.Flogging: // nunca abaixo do piso de perigo, de onde a vizinhança fugiria
                 accused.SetHealth(Math.Max(Math.Min(accused.Health, AliveNpcIndex.EndangeredHealth + 1), accused.Health - world.CrimeRules.Justice.CorporalHarm));
-                return;
+                break;
             case SentenceDegree.Banishment: Justice.Banish(world, ctx, accused, crime, "sentenca"); return;
             case SentenceDegree.Execution: NpcDeath.Apply(world, ctx, accused, WorldEventKind.Executed); return;
         }
+        JailBreak.Owed(world, ctx, accused, crime, held); // #1247
     }
 
     /// <summary>Só a prova fraca se discute de novo: até uma testemunha e sem flagrante.</summary>
@@ -304,6 +306,12 @@ internal static class CourtSession
             : Math.Clamp((gravity - rules.JailFrom) / Math.Max(0.01, rules.FlogFrom - rules.JailFrom), 0, 1);
         int days = rules.JailDaysMin + (int)Math.Round((rules.JailDaysMax - rules.JailDaysMin) * share);
         CourtCustody.Put(world, npc, CustodyKind.Sentence, crime.Id, city.Location, ctx.CurrentTick + (long)days * world.Calendar.HoursPerDay, ctx.CurrentTick);
+        LeavesBehind(world, ctx, npc);
+    }
+
+    /// <summary>O que a cela tira do condenado: a criança que cuidava, a carreira e o emprego.</summary>
+    internal static void LeavesBehind(WorldState world, TickContext ctx, Npc npc)
+    {
         LivingWorld.Simulation.Population.Family.ChildCare.HandOver(world, ctx, npc); // #201
         LivingWorld.Simulation.Careers.CareerWork.Jailed(world, ctx, npc);
         if (npc.Employer is not { } employer) return;
@@ -464,7 +472,12 @@ internal static class CourtSession
     private static void Watch(WorldState world, TickContext ctx, CourtLedger court, Custody held, bool courtDay, long now, WorldRng rng)
     {
         var rules = world.CrimeRules!.CourtOn!;
-        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc) { court.Custody.Remove(held); return; }
+        if (world.FindNpc(new NpcId(held.Npc)) is not { IsAlive: true } npc)
+        {
+            if (!JailBreak.Waits(world, world.FindNpc(new NpcId(held.Npc)))) court.Custody.Remove(held); // #1247: a cela espera quem saiu do jogo
+            return;
+        }
+        if (JailBreak.Tried(world, ctx, court, held, npc)) return;
         if (held.Kind is CustodyKind.Awaiting or CustodyKind.Sentence) SupportHome(world, npc, now);
         CellNursling.GoHome(world, npc, now, onlyGrown: true);
         var outlaw = court.OutlawOf(held.Npc);

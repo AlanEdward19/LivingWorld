@@ -1,6 +1,7 @@
 using LivingWorld.Domain.History;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Players;
 using LivingWorld.Simulation.Scheduling;
 
 namespace LivingWorld.Simulation.Extraordinary.Realtime;
@@ -8,7 +9,8 @@ namespace LivingWorld.Simulation.Extraordinary.Realtime;
 /// <summary>ADR-0073: o lado em tempo real dos poderes. O que tem hora marcada (fim da forma, aprendizado, pouso, impacto) é evento em ms; de hora em hora, só
 /// para portador vivo, acerta a energia, confere a perda da forma e o aprendizado. Só é registrado com poderes ligados.</summary>
 [LivingCapability("EXTRAORDINARY", Events = [WorldEventKind.PowerFormChanged, WorldEventKind.PowerFormLearned, WorldEventKind.StructureDamaged,
-    WorldEventKind.RelicFell, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened],
+    WorldEventKind.RelicFell, WorldEventKind.RelicFound, WorldEventKind.RelicMade, WorldEventKind.PowerAwakened, WorldEventKind.PowerWeakened,
+    WorldEventKind.PowerMastered, WorldEventKind.PowerTaught],
     Consumers = ["extraordinary.attributes", "movement.pose", "player.powers", "crime.violence", "works.repair"])]
 public sealed class PowerRealtimeSystem : ISimulationSystem
 {
@@ -23,7 +25,9 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         {
             if (ctx.CurrentTick % world.Calendar.HoursPerDay == 0) PowerArrivals.Daily(world, ctx, origins); // #697
             PowerArtifacts.Hourly(world, ctx, origins);
+            PowerSkySources.Hourly(world, ctx, origins); // #1012
             PowerEmissions.Expose(world, ctx, origins);
+            PowerSickness.Hourly(world, ctx, origins); // #1323
             PowerEmissions.RefreshAll(world, ctx, origins);
         }
         PowerSun.Schedule(world, ctx); // #1156
@@ -37,6 +41,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
             PowerMobility.CheckHold(world, ctx, npc, hourly: true);
             PowerForms.LearnDue(world, ctx, npc);
             PowerConduct.Rest(world, ctx, npc);
+            if (state.Runtime?.Paths is not null) PowerLessons.Hourly(world, ctx, npc); // #1444
         }
     }
 
@@ -72,6 +77,7 @@ public sealed class PowerRealtimeSystem : ISimulationSystem
         if (kind == "hit") PowerShots.OnHit(world, ctx, npc, parts); // o que já saiu da mão chega, mesmo que quem disparou tenha morrido
         if (!npc.IsAlive) return;
         if (kind == "form") PowerForms.OnDue(world, ctx, npc, due);
+        else if (kind == DoubleLife.Event) DoubleLife.OnDue(world, ctx, npc, due, parts); // #1369
         else if (kind == "air") PowerMobility.OnDue(world, ctx, npc, due);
         else if (kind == "cease") Systems.ExtraordinaryStateSystem.CeaseOnTheGround(world, ctx, npc);
         else if (kind == "learn" && parts.Length == 4) PowerForms.OnLearn(world, ctx, npc, parts[3]);

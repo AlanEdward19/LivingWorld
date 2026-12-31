@@ -230,7 +230,7 @@ static func _set_layers(piece: MeshInstance3D, value: int) -> void:
 
 
 func _mute(node: Node) -> void:
-	if node == a._tool or node == a._held or node == a._sack or node == a._zzz or node is Label3D:
+	if node == a._tool or node == a._held or node == a._load or node == a._sack or node == a._zzz or node is Label3D:
 		return
 	if node is MeshInstance3D:
 		_hidden.append([node, node.layers, node.cast_shadow])
@@ -413,7 +413,7 @@ func _appear() -> void:
 
 func _dim(value: float) -> void:
 	fade(value)
-	for thing in [a._tool, a._held, a._sack]:
+	for thing in [a._tool, a._held, a._load, a._sack]:
 		if thing != null and is_instance_valid(thing):
 			for part in [thing] + thing.find_children("*", "GeometryInstance3D", true, false):
 				if part is GeometryInstance3D:
@@ -568,7 +568,7 @@ func waits(now: int) -> bool:
 ## Alguma peça do boneco mudou desde a última pose? A nova não fica um quadro no ar.
 func changed() -> bool:
 	return _state.is_empty() or a._face != _was_face or a._beard != _was_beard or a._hat != _was_hat or a._rig != _was_rig \
-			or a._tool_kind != _was_kind or a._held != _was_held
+			or a._tool_kind != _was_kind or a._held != _was_held or a._load != _was_load
 
 
 const SLOWEST := 120 ## o maior intervalo de `pace_for`
@@ -577,6 +577,7 @@ var _was_beard: Variant
 var _was_hat: Variant
 var _was_rig: Variant
 var _was_held: Variant
+var _was_load: Variant
 var _was_kind := ""
 
 
@@ -605,10 +606,10 @@ func follow() -> void:
 		if on and (due or Time.get_ticks_msec() - _checked >= CHECK_MS):
 			check()
 		return
-	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred, a._tool_kind, a._held]
+	var now := [a.far_lod, a.bubble, a._first_person, a.near_detail, a._rig, a._face, a._beard, a._hat, a.blurred, a._tool_kind, a._held, a._load]
 	if now != _state: # o LOD do jogo mudou de peças: esconde as de agora
 		_state = now
-		_was_rig = a._rig; _was_face = a._face; _was_beard = a._beard; _was_hat = a._hat; _was_kind = a._tool_kind; _was_held = a._held
+		_was_rig = a._rig; _was_face = a._face; _was_beard = a._beard; _was_hat = a._hat; _was_kind = a._tool_kind; _was_held = a._held; _was_load = a._load
 		_posed = -1000
 		sync()
 	if not stands(): # quem corre borrado continua posando: o rastro sai da pose dele
@@ -884,7 +885,7 @@ func echo() -> Node3D:
 	body.transform = fig.mesh_node.global_transform
 	out.add_child(body)
 	var rest := find_children("*", "MeshInstance3D", true, false)
-	for prop in [a._tool, a._held, a._sack]:
+	for prop in [a._tool, a._held, a._load, a._sack]:
 		if prop != null and prop.visible:
 			rest.append_array([prop] + prop.find_children("*", "MeshInstance3D", true, false))
 	for piece in rest:

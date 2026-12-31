@@ -34,7 +34,7 @@ func _event(code: int, down := true, echo := false) -> InputEvent:
 
 ## Um evento pelo caminho do jogo: a moldura vê o aparelho, a janela aberta, o corpo, a câmera e por fim os atalhos.
 func _send(app: Node, event: InputEvent) -> void:
-	tree.root.push_input(event)
+	tree.root.push_input(event, true) # #1446: a posição de `_event` é a da vista; sem isto a escala da interface que outro teste deixou a desloca
 	await tree.process_frame
 
 
@@ -43,10 +43,19 @@ func _tap(app: Node, code: int) -> void:
 	await _send(app, _event(code, false))
 
 
+## #1446: a primeira foto do mundo já chegou, como em todo jogo aberto (`session.gd`). O transporte de mentira não a manda: a tela de entrada ficava
+## por cima de tudo, voltava a cada aviso de conexão e levava o clique.
+func _shown(app: Node) -> void:
+	app.session.first_snapshot = true
+	app.loading.visible = false
+
+
 func _playing() -> Array:
 	var suite = Player.new()
 	suite.tree = tree
-	return await suite._play()
+	var made: Array = await suite._play()
+	_shown(made[0])
+	return made
 
 
 func _end(made: Array) -> void:
@@ -300,8 +309,8 @@ func test_every_action_can_be_swapped_on_the_keyboard_the_mouse_and_the_controll
 	screen.listen("jump", true)
 	tree.root.push_input(_event(KEY_K))
 	eq(screen.listening, "jump", "esperando o controle, o teclado não conta")
-	tree.root.push_input(_event(PlayPrefs.PAD_CODE + JOY_BUTTON_Y))
-	eq(screen.settings.pad_bindings, {"jump": PlayPrefs.PAD_CODE + JOY_BUTTON_Y, "go": PlayPrefs.PAD_CODE + JOY_BUTTON_A}, "no controle as duas trocam")
+	tree.root.push_input(_event(PlayPrefs.PAD_CODE + JOY_BUTTON_X))
+	eq(screen.settings.pad_bindings, {"jump": PlayPrefs.PAD_CODE + JOY_BUTTON_X, "interact": PlayPrefs.PAD_CODE + JOY_BUTTON_A}, "no controle as duas trocam")
 	screen.listen("backpack")
 	tree.root.push_input(_event(KEY_I))
 	eq(screen.settings.bindings.backpack, KEY_I, "um atalho direto")
@@ -488,6 +497,7 @@ func test_an_action_moved_to_a_trigger_still_works() -> void:
 
 func test_watching_an_action_can_live_on_a_trigger_or_a_mouse_button() -> void:
 	var app = await T.make_app(tree, T.transport())
+	_shown(app)
 	var rt := PlayPrefs.PAD_CODE + PlayPrefs.PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT
 	var side := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON1
 	var other := PlayPrefs.MOUSE_CODE + MOUSE_BUTTON_XBUTTON2

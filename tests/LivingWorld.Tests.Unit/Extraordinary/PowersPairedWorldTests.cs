@@ -185,6 +185,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
         ["area:radius:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
         ["area:region:"] = ("AreaTargetResolver: quem os outros efeitos do poder alcançam", typeof(AreaTargetResolverTests)),
         ["attribute.fertility"] = ("NatalitySystem: a chance de gravidez", typeof(FertilityMechanicTests)),
+        ["attribute.lift"] = ("CarLift: quanto peso a pessoa ergue", typeof(Players.CarLift1369Tests)),
         ["attribute.perception"] = ("BehaviorDecisionSystem: a que distância percebe os outros", typeof(BehaviorPerceptionTests)),
         ["attribute.reaction-speed"] = ("NpcWakeScheduler: em quanto tempo volta a decidir", typeof(BehaviorPerceptionTests)),
         ["attribute.strength"] = ("ProductionSystem, CropSystem e o combate: a força do trabalho e do golpe", typeof(AttributeStrengthProductionTests)),
@@ -257,6 +258,7 @@ public class PowersPairedWorldTests(ITestOutputHelper output)
             carrier.ExitBuilding();
             TeleportMechanic.Move(world, ctx, carrier, field);
             TeleportMechanic.Move(world, ctx, target, new CellCoord(field.X + 1, field.Y));
+            if (token.StartsWith("bond.oath:", StringComparison.Ordinal)) carrier.SetCurrentAction(ActionType.Idle, tick); // a condição dele é lida quando o poder chega, a qualquer hora do dia
             Assert.True(ExtraordinaryStateSystem.GrantAuthored(world, ctx, carrier.Id, id).IsSuccess, token);
             if (token.StartsWith("bond.", StringComparison.Ordinal)) // o vínculo pede um par: quem usa cumpre o juramento, o outro o quebra
             {

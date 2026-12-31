@@ -540,10 +540,5 @@ public class ImpactTests
         Assert.Contains(name, loaded.Error);
     }
 
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null && !Directory.Exists(Path.Combine(dir.FullName, "scenarios"))) dir = dir.Parent;
-        return dir!.FullName;
-    }
+    private static string RepoRoot() => LivingWorld.Tests.Shared.RepoFolder.Root;
 }
