@@ -4,6 +4,7 @@ extends PanelContainer
 ## enquanto aberto, tem links clicáveis e histórico (Voltar). Etapa 3: todo tipo com rota usa `GET /entities/{kind}/{id}`
 ## (nome real, vínculos e história recente) por cima do que a store já tem. Só lê (WorldReader e store).
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const Registry := preload("res://Store/entity_registry.gd")
 const Describe := preload("res://Scenes/inspector_describe.gd")
@@ -132,7 +133,7 @@ func _actions_row(box: Control) -> void:
 	row.add_child(main_button)
 	more_button = Button.new()
 	more_button.text = "Mais ▾"
-	more_button.tooltip_text = "O resto do que dá para fazer aqui (O)"
+	more_button.tooltip_text = "O resto do que dá para fazer aqui"
 	more_button.pressed.connect(open_more)
 	row.add_child(more_button)
 
@@ -146,8 +147,7 @@ func update_actions() -> void:
 	if actions.is_empty():
 		return
 	var label := String(actions[0].text)
-	if actions[0].has("key"):
-		label += " (%s)" % OS.get_keycode_string(actions[0].key)
+	label += " (%s)" % PlayPrefs.label("watch_act") # #1308: a principal é sempre da mesma tecla
 	if main_button.text != label:
 		main_button.text = label
 		main_button.tooltip_text = label

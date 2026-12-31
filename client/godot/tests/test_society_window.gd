@@ -176,7 +176,7 @@ func test_the_sheet_of_an_absorbed_city_opens_its_own_history() -> void:
 	var offered := ActionMenu.ids(app.inspector.actions_now())
 	for id in ["enter_city", "treasury", "anonymous"]:
 		check(not id in offered, "a cidade que acabou não oferece %s: %s" % [id, offered])
-	eq(app.inspector.main_button.text, "História da cidade", "a principal da cidade que acabou")
+	eq(app.inspector.main_button.text, "História da cidade (E)", "a principal da cidade que acabou")
 	check("não existe mais" in app.city_panel.text, app.city_panel.text)
 
 	await app.inspector.choose("history")

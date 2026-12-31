@@ -66,9 +66,15 @@ var zoom_sensitivity := 1.0 ## #1376: o passo do zoom, da rua ao espaço
 var invert_y := false ## #574
 var subtitle_scale := 1.0 ## #574: tamanho das falas da conversa
 var bindings := {} ## #574: id da ação -> tecla, só as trocadas (PlayPrefs.ACTIONS)
-const KEYS_VERSION := 2 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse
+var pad_bindings := {} ## #1308: id da ação -> botão do controle, só os trocados (PlayPrefs.PAD)
+var tap_dodge := false ## #1308: dois toques numa direção também esquivam
+var bindings_before := {} ## #1308: as trocas como estavam antes do esquema novo: nunca se perdem
+var retired_told := {} ## #1308: tecla aposentada -> quantas vezes já se disse onde aquilo está
+const RETIRED_TIMES := 3
+const KEYS_VERSION := 3 ## #1361: 2 = R usa os poderes, F concentra, e o golpe e a guarda são do mouse; #1308: 3 = E, Tab e Esc
 var tap_ms := PlayPrefs.TAP_MS ## #1361: a janela dos dois toques da corrida
 var run_toggles := false ## #1361: alternar a corrida em vez de segurar
+var _keys_from := KEYS_VERSION ## o esquema com que este arquivo foi gravado
 var keys_changed := false ## #1361: quem já jogava com as teclas de antes ainda não foi avisado
 var _applied_resolution := Vector2i.ZERO ## a janela só muda de tamanho quando a escolha muda (o volume não mexe na janela)
 var _applied_shadows := -1 ## idem: as luzes só são revistas quando o nível muda
@@ -118,9 +124,17 @@ static func load_from(p_path: String = ""):
 	settings.subtitle_scale = clampf(float(file.get_value("controls", "subtitle_scale", 1.0)), SUBTITLE_SCALES[0], SUBTITLE_SCALES[-1])
 	var keys = file.get_value("controls", "bindings", {})
 	settings.bindings = PlayPrefs.sanitize(keys) if keys is Dictionary else {}
+	var pad = file.get_value("controls", "pad_bindings", {})
+	settings.pad_bindings = PlayPrefs.sanitize(pad, true) if pad is Dictionary else {}
+	settings.tap_dodge = bool(file.get_value("controls", "tap_dodge", false))
+	var told = file.get_value("progress", "retired_told", {})
+	settings.retired_told = told if told is Dictionary else {}
 	settings.tap_ms = clampi(int(file.get_value("controls", "tap_ms", PlayPrefs.TAP_MS)), PlayPrefs.TAP_MIN, PlayPrefs.TAP_MAX)
 	settings.run_toggles = bool(file.get_value("controls", "run_toggles", false))
-	settings.keys_changed = settings.has_played and int(file.get_value("controls", "keys_version", 1)) < KEYS_VERSION
+	settings._keys_from = int(file.get_value("controls", "keys_version", 1))
+	settings.keys_changed = settings.has_played and settings._keys_from < KEYS_VERSION
+	var before = file.get_value("controls", "bindings_before", keys if settings._keys_from < KEYS_VERSION else {})
+	settings.bindings_before = before if before is Dictionary else {}
 	return settings
 
 
@@ -158,7 +172,11 @@ func save() -> void:
 	file.set_value("controls", "bindings", bindings)
 	file.set_value("controls", "tap_ms", tap_ms)
 	file.set_value("controls", "run_toggles", run_toggles)
-	file.set_value("controls", "keys_version", 1 if keys_changed else KEYS_VERSION)
+	file.set_value("controls", "keys_version", _keys_from if keys_changed else KEYS_VERSION)
+	file.set_value("controls", "pad_bindings", pad_bindings)
+	file.set_value("controls", "tap_dodge", tap_dodge)
+	file.set_value("controls", "bindings_before", bindings_before)
+	file.set_value("progress", "retired_told", retired_told)
 	file.save(path)
 
 
@@ -167,16 +185,36 @@ func body_of(world_key: String) -> int:
 	return int(last_body.get(world_key, -1)) if world_key != "" else -1
 
 
-## #1361: o aviso das teclas que mudaram, uma vez só; "" = nada a dizer.
+## #1361, #1308: o que dizer a quem jogava com as teclas de antes, uma vez só; "" = nada. O esquema de onde ele vem diz o quanto mudou.
 func tell_keys() -> String:
 	if not keys_changed:
 		return ""
 	keys_changed = false
-	for lesson in ["strike", "block", "run"]: # mudaram: a dica delas volta
+	for lesson in ["strike", "block", "run", "interact", "person_menu", "dodge", "camera"]: # mudaram: a dica delas volta
 		lessons.erase(lesson)
+	var said := PackedStringArray([PlayPrefs.fill("{person_menu} abre você: mochila, metas, carreira, vida e ficha."),
+		PlayPrefs.fill("{interact} é o que está na sua frente; segurado, mostra tudo, e em casa também comprar e paredes."),
+		PlayPrefs.fill("Quem voa: dois toques em {jump} decolam; segurar {jump} sobe e {descend} desce até pousar."),
+		PlayPrefs.fill("Observando: {watch_act} age na pessoa escolhida, {watch_window} abre o mundo, {watch_layers} as camadas e {watch_next} o próximo acontecimento.")])
+	if _keys_from < 2:
+		said.append("%s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
+			PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")])
+	for id in bindings:
+		if not bindings_before.has(id): # a tecla de fábrica era a que o jogador já tinha posto em outra coisa
+			said.append("A sua escolha ficou; «%s» foi para %s." % [PlayPrefs.action_name(id), PlayPrefs.key_name(bindings[id])])
+	_keys_from = KEYS_VERSION
 	save()
-	return "Teclas novas: %s usa o poder escolhido (segure: roda), %s concentra energia. Golpear: segure o botão direito (guarda) e clique. Dois toques em %s, segurando o segundo: supervelocidade." % [
-		PlayPrefs.label("power"), PlayPrefs.label("charge"), PlayPrefs.label("run")]
+	return "\n".join(said)
+
+
+## #1308: vale dizer onde foi parar o que esta tecla fazia? Até RETIRED_TIMES vezes por tecla.
+func tell_moved(keycode: int) -> bool:
+	var times := int(retired_told.get(keycode, 0))
+	if times >= RETIRED_TIMES:
+		return false
+	retired_told[keycode] = times + 1
+	save()
+	return true
 
 
 func remember_body(world_key: String, npc_id: int) -> void:
@@ -200,7 +238,7 @@ func mark_guide_seen(key: String) -> void:
 ## Aplica na janela, no som, na imagem 3D, nas sombras e nos controles. Sem janela de verdade (testes headless) o modo da
 ## janela, o vsync e o tamanho dela ficam de fora; o resto vale igual.
 func apply(tree: SceneTree) -> void:
-	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles)
+	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles, pad_bindings, tap_dodge)
 	Levels.restore(effects)
 	if tree != null and tree.root != null:
 		tree.root.content_scale_factor = ui_scale

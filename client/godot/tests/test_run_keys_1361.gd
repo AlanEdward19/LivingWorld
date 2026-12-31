@@ -154,7 +154,7 @@ func test_the_pad_walks_runs_guards_and_holds_the_pace() -> void:
 	l3.button_index = JOY_BUTTON_LEFT_STICK
 	for down in [true, false, true]:
 		l3.pressed = down
-		hud.pad.input(l3, hud)
+		hud._body_input(l3) # #1308: o botão segue o caminho da tecla
 	eq([hud.pad.runs, hud.run.asked()], [true, 100], "dois toques em L3")
 	var pace := InputEventJoypadButton.new()
 	pace.button_index = JOY_BUTTON_DPAD_DOWN

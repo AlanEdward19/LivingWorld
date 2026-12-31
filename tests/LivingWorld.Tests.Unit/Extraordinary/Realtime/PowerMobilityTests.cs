@@ -67,6 +67,27 @@ public class PowerMobilityTests
         Assert.Equal(0, PowerMobility.HeightM(a.World, a.Hero));
     }
 
+    /// <summary>#1308: a altura que o jogador vê chega atrasada. Soltar a tecla no ar para na altura de agora; soltá-la ao pousar não decola de novo.</summary>
+    [Fact]
+    public void Letting_go_of_the_key_stays_at_the_height_of_now_and_never_takes_off_again()
+    {
+        var a = Of(3, Wings, "asas");
+        Assert.StartsWith(PlayerCommands.Conflict, a.Service.UsePower(a.World, "alan", "asas", null, null, null, 10, aloft: true).Error);
+        Assert.Null(a.State.Runtime?.Air);
+        Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, 20).Value!.Applied);
+        a.Fast(500);
+        Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, aloft: true).IsSuccess);
+        double stopped = PowerMobility.HeightM(a.World, a.Hero);
+        a.Fast(1000);
+        Assert.Equal(stopped, PowerMobility.HeightM(a.World, a.Hero), 1);
+        Assert.InRange(stopped, 4.5, 5.1);
+        Assert.True(a.Service.UsePower(a.World, "alan", "asas", null, null, null, 0, aloft: true).IsSuccess);
+        a.Fast(2000);
+        Assert.StartsWith(PlayerCommands.Conflict, a.Service.UsePower(a.World, "alan", "asas", null, null, null, aloft: true).Error);
+        Assert.Null(a.State.Runtime!.Air);
+        Assert.Equal(0, PowerMobility.HeightM(a.World, a.Hero));
+    }
+
     [Fact]
     public void A_low_flight_is_stopped_by_the_building_it_does_not_clear()
     {

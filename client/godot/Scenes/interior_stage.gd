@@ -11,6 +11,7 @@ const PartyWalls := preload("res://Scenes/render/party_walls.gd")
 var interior_view
 var active := false
 var floor_label: Label
+var floor_buttons := {} ## #1308: ▼ (-1) e ▲ (1) ao lado do rótulo, para quem observa trocar de andar com o mouse
 var world: Node3D ## o mundo desenhado (WorldView): segue visível e vivo; só o prédio em foco sai do desenho
 var covered_building := -1 ## #249: prédio do mundo que a casa em foco substitui (some do desenho enquanto ela está)
 var eye_in_body: Callable = Callable() ## #598: verdadeiro com o olho no corpo (1ª pessoa assentada): a casa não esmaece nem corta nada perto dele
@@ -41,6 +42,17 @@ func _init() -> void:
 	floor_label.add_theme_constant_override("outline_size", 6) # #595: legível sobre o chão claro, como as outras dicas
 	floor_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	add_child(floor_label)
+	for step in [-1, 1]:
+		var button := Button.new()
+		button.text = "▲" if step > 0 else "▼"
+		button.tooltip_text = "Andar de cima" if step > 0 else "Andar de baixo"
+		button.focus_mode = Control.FOCUS_NONE
+		button.set_anchors_preset(Control.PRESET_CENTER_RIGHT if step > 0 else Control.PRESET_CENTER_LEFT)
+		button.grow_horizontal = Control.GROW_DIRECTION_BEGIN if step > 0 else Control.GROW_DIRECTION_END
+		button.grow_vertical = Control.GROW_DIRECTION_BOTH
+		button.pressed.connect(func() -> void: set_floor(interior_view.current_floor + step))
+		floor_label.add_child(button)
+		floor_buttons[step] = button
 	dock_floor_label(null)
 
 
@@ -170,6 +182,8 @@ func dock_floor_label(slot) -> void:
 		left = slot.left
 		right = slot.right
 		bottom = slot.bottom
+	for step: int in floor_buttons:
+		floor_buttons[step].visible = anchor == 0.5 # quem joga troca de andar pela escada
 	floor_label.anchor_left = anchor
 	floor_label.anchor_right = anchor_right
 	floor_label.anchor_top = 1.0
@@ -190,7 +204,9 @@ func _slot() -> Dictionary:
 
 func _update_floor_label() -> void:
 	floor_label.visible = floor_label_wanted()
-	floor_label.text = "Andar %d de %d  (PgUp/PgDn)" % [interior_view.current_floor + 1, interior_view.floor_count]
+	floor_label.text = "Andar %d de %d" % [interior_view.current_floor + 1, interior_view.floor_count]
+	floor_buttons[-1].disabled = interior_view.current_floor <= 0
+	floor_buttons[1].disabled = interior_view.current_floor >= interior_view.floor_count - 1
 
 
 ## #246: casa de um andar não ganha "Andar 1 de 1" (cobria as dicas de teclas). #658: com um popup aberto (a conversa) também não: o rótulo

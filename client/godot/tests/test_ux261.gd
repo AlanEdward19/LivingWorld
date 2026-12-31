@@ -118,6 +118,7 @@ func test_the_person_wheel_has_one_talk_entry_the_catalog_chat_and_it_offers_the
 
 
 func test_an_accepted_chat_offers_the_text_conversation_with_t() -> void:
+	old_keys()
 	var made: Array = await _hud()
 	var hud = made[0]
 	var transport = made[1]
@@ -126,7 +127,7 @@ func test_an_accepted_chat_offers_the_text_conversation_with_t() -> void:
 	var warnings: Array = []
 	hud.warning.connect(func(t: String): warnings.append(t))
 	await hud.interact({"kind": "person", "id": 9, "verb": "social:chat", "resource": -1, "text": "Bater papo · 40 s"})
-	check("T para escrever" in String(warnings.back()), "o aviso oferece a conversa por texto: %s" % [warnings.back()])
+	check("E para escrever" in String(warnings.back()), "o aviso oferece a conversa por texto: %s" % [warnings.back()])
 	transport.on("POST /players/p-1/interact", {"status": 200, "body": {"kind": "person", "id": 9, "verb": "talk", "quantity": 0, "value": 0, "sessionId": 5,
 		"pose": {"x": 5, "y": 5, "npcId": 7, "playerId": "p-1"}}})
 	var opened: Array = []
