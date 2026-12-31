@@ -9,8 +9,9 @@ public sealed record AdvanceHappening(string Id, string Label, IReadOnlyList<Wor
     public const string Child = "child", Self = "self";
 }
 
-/// <summary>#1466: uma parada que se liga ou desliga. <paramref name="OfThoseWhoMatter"/>: só a morte de quem importa a quem avança.</summary>
-public sealed record AdvanceStop(string Id, string Label, IReadOnlyList<WorldEventKind> Kinds, bool On, bool OfThoseWhoMatter = false);
+/// <summary>#1466: uma parada que se liga ou desliga. <paramref name="OfThoseWhoMatter"/>: só a morte de quem importa a quem avança. <paramref name="Danger"/>: o corpo
+/// de quem avança (ou da pessoa escolhida) chega ao limite, ou ela é a vítima, a segunda pessoa de <paramref name="Kinds"/>.</summary>
+public sealed record AdvanceStop(string Id, string Label, IReadOnlyList<WorldEventKind> Kinds, bool On, bool OfThoseWhoMatter = false, bool Danger = false);
 
 /// <summary>#1466: uma parte do resumo e os acontecimentos que entram nela.</summary>
 public sealed record AdvanceSection(string Id, string Label, IReadOnlyList<WorldEventKind> Kinds);
@@ -48,6 +49,8 @@ public sealed record AdvanceOptions
 
     public IReadOnlyList<AdvanceStop> Stops { get; init; } =
     [
+        new("danger", "Meu personagem, ou quem escolhi, correr perigo", [WorldEventKind.Assault, WorldEventKind.DomesticViolence, WorldEventKind.Kidnapped, WorldEventKind.SexualAssault],
+            On: true, Danger: true),
         new("someone", "Morrer alguém que importa", Deaths, On: true, OfThoseWhoMatter: true),
         new("hunger", "Alguém morrer de fome", [WorldEventKind.Starvation], On: false),
         new("disaster", "Acontecer um desastre", Disasters, On: false),
@@ -63,6 +66,10 @@ public sealed record AdvanceOptions
         new("places", "Cidades e grupos", [WorldEventKind.SettlementFounded, WorldEventKind.CityMerged, WorldEventKind.OrganizationFounded]),
         new("crises", "Crises", [WorldEventKind.OutbreakStarted, .. Disasters]),
     ];
+
+    /// <summary>A saúde abaixo da qual um corpo corre perigo. Medido em 218 adultos por um ano: cair abaixo de 50 é raro (0,06 por pessoa-ano), e a fome que já é
+    /// perigo para quem espera uma ordem (80 de déficit) acontece uma vez por ano a quem só perdeu uma refeição; por isso, na necessidade, vale o quase no fim.</summary>
+    public int DangerHealth { get; init; } = 50;
 
     /// <summary>Quantas linhas cada parte do resumo guarda dos outros (as de quem importa ficam à parte, no mesmo tanto); a contagem é sempre a inteira.</summary>
     public int EntriesPerSection { get; init; } = 40;

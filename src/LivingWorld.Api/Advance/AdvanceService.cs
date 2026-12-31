@@ -1,3 +1,4 @@
+using System.Globalization;
 using LivingWorld.Api.Multiverse;
 using LivingWorld.Api.Players;
 using LivingWorld.Api.Simulation;
@@ -7,7 +8,9 @@ using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Infrastructure.EventLog;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Health;
 using LivingWorld.Simulation.Hosting;
+using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Players;
 
 namespace LivingWorld.Api.Advance;
@@ -79,6 +82,7 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
         public AdvanceSummary? Summary;
         public string? Ended, EndedText;
         public readonly Dictionary<long, string> Matter = [];
+        public readonly HashSet<(long, string)> Dangers = []; // os perigos que já estavam lá: só um novo para o tempo
         public readonly SpeedMeter Meter = new(10_000);
     }
 
@@ -96,11 +100,14 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
     /// <summary>O avanço conduz o mundo: janela aberta de um jogador não o segura.</summary>
     public bool Running => _run?.Phase == "running";
 
-    /// <summary>O mundo espera: o avanço está em pausa, ou acabou e o resumo ainda está aberto. Quem some por <see cref="AdvanceOptions.SilentMinutes"/> não prende o mundo.</summary>
+    /// <summary>Antes de cada tick: quem entrou num corpo com o tempo voando não vive dias sem ser ouvido, e o avanço acaba ali. O mundo espera: o avanço está em pausa, ou acabou e o resumo ainda está aberto. Quem some por <see cref="AdvanceOptions.SilentMinutes"/> não prende o mundo.</summary>
     public bool Holds()
     {
-        if (_run is not { Phase: "paused" or "done" } run) return false;
-        if (Left(run)) return false;
+        if (_run is not { } run || Left(run)) return false;
+        if (run.Phase == "waiting") Settle(run);
+        else if (run.Phase is "running" or "paused" && PlayerService.Bodies(host.Current) is [var taken, ..])
+            Finish(run, "joined", $"Alguém entrou em {taken.Name}: o tempo volta ao ritmo de quem joga.");
+        if (_run is not { Phase: "paused" or "done" }) return false;
         if (Clock.GetElapsedTime(_signal).TotalMinutes < Options.SilentMinutes) return true;
         if (run.Phase == "paused") Finish(run, "silence", "Ninguém deu mais sinal, e o avanço acabou aqui.");
         else _run = null;
@@ -192,7 +199,16 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
     }
 
     private static List<Seat> SeatsOf(WorldState world) =>
-        [.. world.Npcs.Where(n => n.IsAlive && n.ControllerId is not null).Select(n => new Seat(n.ControllerId!, n, Live))];
+        [.. PlayerService.Bodies(world).Select(n => new Seat(n.ControllerId!, n, Live))];
+
+    /// <summary>Quem saiu do jogo não segura os outros, e quem chegou também decide. Se quem pediu saiu, o pedido cai; se já não falta ninguém, o tempo anda.</summary>
+    private void Settle(Run run)
+    {
+        var world = host.Current;
+        run.Seats = [.. SeatsOf(world).Select(now => run.Seats.FirstOrDefault(s => s.Player == now.Player && s.Npc == now.Npc) ?? now)];
+        if (run.Seats.All(s => s.Player != run.AskedBy)) _run = null;
+        else if (run.Seats.All(s => s.Agreed) && !simulation.IsPaused && library.Waits?.Invoke() != true) Begin(run, world);
+    }
 
     private static string GoalOf(AdvanceRequest request, AdvanceHappening? happening, Npc? person, WorldState world) =>
         happening is { } h ? h.Of is null ? $"Até {Lower(h.Label)}" : $"Até {Lower(h.Label)} ({person!.Name})"
@@ -207,7 +223,8 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
         {
             if (_run is not { Phase: "waiting" } run || Left(run)) return No(409, "Não há pedido de avanço esperando resposta.");
             var world = host.Current;
-            run.Seats = [.. SeatsOf(world).Select(now => run.Seats.FirstOrDefault(s => s.Player == now.Player && s.Npc == now.Npc) ?? now)]; // quem saiu não segura os outros; quem chegou também decide
+            Settle(run);
+            if (run.Phase != "waiting" || _run is null) return No(409, "Não há pedido de avanço esperando resposta.");
             if (run.Seats.FirstOrDefault(s => s.Player == player) is not { } seat) return No(403, "Só quem está num personagem responde.");
             if (body is not (null or Live or Watch)) return No(400, $"body: {Live} ou {Watch}");
             if (!agree)
@@ -224,14 +241,15 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
         }
     }
 
-    /// <summary>Pausar, continuar, desistir ou fechar o resumo: o administrador ou quem está no avanço.</summary>
+    /// <summary>Pausar, continuar, desistir ou fechar o resumo: o administrador, quem está no avanço ou quem conduz um corpo.</summary>
     public AdvanceReply Order(string order, string? player, bool admin)
     {
         lock (library.Gate)
         {
             _signal = Clock.GetTimestamp();
             if (_run is not { } run || Left(run)) return No(409, "Não há avanço de tempo em curso.");
-            if (!admin && run.Seats.All(s => s.Player != player)) return No(403, "Só o administrador, ou quem está no avanço, o conduz.");
+            if (!admin && run.Seats.All(s => s.Player != player) && (player is null || PlayerCommands.ControlledBy(host.Current, player) is null))
+                return No(403, "Só o administrador, ou quem está num personagem, o conduz.");
             switch (order, run.Phase)
             {
                 case ("pause", "running"): run.Phase = "paused"; run.Meter.Reset(); break;
@@ -262,6 +280,7 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
         Care(run, world);
         foreach (var seat in run.Seats) gateway.LetLive(seat.Player);
         run.Tally = new AdvanceTally(world, Options, id => run.Matter.GetValueOrDefault(id.Value)).Begin();
+        NewDanger(run, world); // o que já aflige o corpo não para o tempo na primeira hora
         var paces = world.Players.Time.LongPacesOn(world.Calendar);
         simulation.SetAccelerated(true, paces.FirstOrDefault(p => p.HoursPerSecond is null)?.Rung ?? paces.LastOrDefault()?.Rung ?? SimulationHost.SkipRung);
         simulation.Resume();
@@ -318,9 +337,47 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
             if (people is null || (wanted.Of == AdvanceHappening.Child ? people.Skip(1) : people).Any(p => p == run.Person)) return "happened";
         }
         foreach (var stop in run.Stops)
-            if (stop.Kinds.Contains(evt.Kind) && (!stop.OfThoseWhoMatter || AdvanceTally.PeopleIn(world, evt).Any(p => run.Matter.ContainsKey(p.Value)))) return stop.Id;
+            if (stop.Danger ? stop.Kinds.Contains(evt.Kind) && evt.Payload.Split('|') is { Length: > 1 } said && long.TryParse(said[1], CultureInfo.InvariantCulture, out long victim) && Mine(run).Any(p => p.Value == victim)
+                : stop.Kinds.Contains(evt.Kind) && (!stop.OfThoseWhoMatter || AdvanceTally.PeopleIn(world, evt).Any(p => run.Matter.ContainsKey(p.Value)))) return stop.Id;
         return evt.Kind == WorldEventKind.WorldEnded ? "ended" : null;
     }
+
+    /// <summary>Os corpos de quem avança e a pessoa escolhida.</summary>
+    private static IEnumerable<NpcId> Mine(Run run)
+    {
+        foreach (var seat in run.Seats) yield return seat.Npc;
+        if (run.Person is { } person && run.Seats.All(s => s.Npc != person)) yield return person;
+    }
+
+    /// <summary>O perigo que um desses corpos não corria no tick anterior: necessidade quase no fim, fogo ou frio que já fere, cama ou saúde baixa. O que passou volta a
+    /// contar. Só lê o mundo; nulo sem perigo novo.</summary>
+    private string? NewDanger(Run run, WorldState world)
+    {
+        string? told = null;
+        foreach (var id in Mine(run))
+        {
+            if (world.FindNpc(id) is not { IsAlive: true } npc) continue;
+            var now = new List<(string Id, string Text)>();
+            foreach (var (need, level) in CareWatch.Dangers(world, npc))
+                if (level == CareLevel.Last || (level == CareLevel.Danger && need is not ("hunger" or "thirst" or "sleep"))) now.Add((need, DangerText(world, need)));
+            if (npc.Health < Options.DangerHealth) now.Add(("health", $"a saúde caiu a {npc.Health}"));
+            if (SickBehavior.IsBedridden(world, id)) now.Add(("bed", "doença, de cama"));
+            run.Dangers.RemoveWhere(d => d.Item1 == id.Value && now.All(n => n.Id != d.Item2));
+            foreach (var (danger, text) in now)
+                if (run.Dangers.Add((id.Value, danger))) told ??= $"{npc.Name} corre perigo: {text}.";
+        }
+        return told;
+    }
+
+    private static string DangerText(WorldState world, string id) => id switch
+    {
+        "hunger" => "fome",
+        "thirst" => "sede",
+        "sleep" => "exaustão",
+        "cold" => "frio",
+        "fire" => "fogo por perto",
+        _ => HomeLife.Catalog(world)?.Find(id)?.Name.ToLowerInvariant() ?? id,
+    };
 
     /// <summary>Depois de cada tick do laço, com o mundo preso: chegou, aconteceu, ou segue.</summary>
     public void AfterTick(WorldState world)
@@ -333,6 +390,7 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
             Care(run, world);
             if (date.Day == 0) run.Tally!.Sample();
         }
+        if (run.Ended is null && run.Stops.FirstOrDefault(s => s.Danger) is { } watch && NewDanger(run, world) is { } danger) (run.Ended, run.EndedText) = (watch.Id, danger);
         if (run.Ended is { } why) Finish(run, why, run.EndedText!);
         else if (date.TotalMilliseconds >= run.UntilMs)
             Finish(run, run.Happening is null ? "arrived" : "never", run.Happening is null ? "Chegou a data." : $"Não aconteceu em {Options.MaxYears} anos.");
@@ -357,7 +415,18 @@ public sealed class AdvanceService(WorldHost host, SimulationHost simulation, Pl
             (seat.Back, seat.Note) = (false, $"{seat.Name} morreu durante o avanço.");
             return;
         }
+        if (PlayerCommands.ControlledBy(world, seat.Player) is { } now) // voltou por conta própria, ou já joga com outra pessoa
+        {
+            seat.Back = now.Id == seat.Npc;
+            if (seat.Back == false) seat.Note = $"{seat.Name} segue a própria vida: você já está em {now.Name}.";
+            return;
+        }
         if (seat.Body == Watch) return;
+        if (world.FindNpc(seat.Npc)!.ControllerId is not null)
+        {
+            (seat.Back, seat.Note) = (false, $"Outra pessoa já joga com {seat.Name}.");
+            return;
+        }
         seat.Back = gateway.Resume(seat.Player, seat.Npc, seat.Mode);
         if (seat.Back == false) seat.Note = $"{seat.Name} não aceitou você de volta.";
     }

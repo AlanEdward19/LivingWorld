@@ -144,7 +144,7 @@ func _seat() -> Dictionary:
 
 
 func _can_order() -> bool:
-	return app.clock_panel.can_control or not _seat().is_empty()
+	return app.clock_panel.can_control or not _seat().is_empty() or app.player_hud.is_active # quem entrou num corpo no meio também para
 
 
 func _show(next: String) -> void:
@@ -400,7 +400,7 @@ static func left_text(seconds: float) -> String:
 
 
 func _order(order: String) -> void:
-	var answer: Dictionary = await app.api.advance_order(order, app.player_hud.player_id if not _seat().is_empty() else "")
+	var answer: Dictionary = await app.api.advance_order(order, app.player_hud.player_id if not _seat().is_empty() or app.player_hud.is_active else "")
 	if answer.ok and order != "close":
 		_apply(answer.body)
 	elif not answer.ok and order != "close": # ao fechar, quem só assistia não manda no mundo: a tela dele fecha do mesmo jeito

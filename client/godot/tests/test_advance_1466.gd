@@ -150,6 +150,26 @@ func test_another_player_is_asked_and_may_refuse() -> void:
 	app.queue_free()
 
 
+func test_who_enters_a_body_in_the_middle_may_stop_and_close() -> void:
+	var made: Array = await PlayerMenuTest.new().play_on(tree)
+	var app = made[0]
+	app.clock_panel.can_control = false
+	var now := {"view": _view("running")} # o avanço é de outro: este jogador não está nele
+	_routes(made[1], now)
+	var window = app.advance_window
+	window.poll_s = 1000.0
+	window.heard("running")
+	check(await wait_until(func(): return window.phase == "running"), "a tela abre para quem chegou")
+	check(app.player_hud.is_active, "e não lhe tira o corpo")
+	check(window.fields.has("stop"), "com o botão de parar")
+	now.view = _done()
+	await window._order("stop")
+	eq(_sent(made[1], "/stop").get("playerId"), "p-1")
+	window.close()
+	check(await wait_until(func(): return _sent(made[1], "/close").get("playerId") == "p-1"), "fecha o resumo e solta o mundo")
+	app.queue_free()
+
+
 func test_nobody_walks_while_the_days_run() -> void:
 	var app = await T.make_app(tree, T.transport())
 	var status := {"isPaused": false, "ticksPerSecond": 200.0, "atMs": 5 * HOUR, "tickDeltaMs": HOUR, "speed": -6, "rhythm": "Accelerated"}

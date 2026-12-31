@@ -264,6 +264,144 @@ public class AdvanceUntil1466Tests : IClassFixture<LivingWorldApiFactory>
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Whoever_enters_a_body_ends_the_run_before_another_day_flies_by(bool same)
+    {
+        Open(same ? 146611ul : 146621ul);
+        _loop.LongRun = new LongRunOptions { SliceMs = 0 };
+        var me = Incarnate("a");
+        try
+        {
+            Ask(new AdvanceRequest("a", Years: 10, Stops: []), "a", admin: false);
+            Go(5);
+            long at = World.CurrentDate.TotalMilliseconds;
+            string who = same ? "a" : "b"; // quem assiste clica noutra pessoa, ou chega outro jogador
+            var taken = Incarnate(who, 3);
+            Assert.NotEqual(me.Id, taken.Id);
+            Go(1);
+            var view = _advance.View();
+            Assert.Equal(("done", "joined", at), (view.Phase, view.Ended, World.CurrentDate.TotalMilliseconds));
+            Assert.Contains(taken.Name, view.EndedText);
+            Assert.Equal((!same, who), (view.Players!.Single().Back, taken.ControllerId));
+            Assert.Equal(same ? null : "a", me.ControllerId);
+            Assert.True(_advance.Order("close", who, admin: false).Ok);
+            Assert.False(_host.Plan(World, _players).Long);
+            Assert.Equal(RhythmMode.RealTime, _host.Plan(World, _players).Mode);
+        }
+        finally
+        {
+            Leave("a");
+            Leave("b");
+        }
+    }
+
+    [Fact]
+    public void Whoever_has_a_body_may_stop_a_run_they_were_not_asked_about()
+    {
+        Open(146612);
+        _loop.LongRun = new LongRunOptions { SliceMs = 0 };
+        try
+        {
+            Ask(new AdvanceRequest(Years: 10, Stops: []));
+            Go(3);
+            Assert.Equal(403, _advance.Order("stop", "b", admin: false).Status);
+            Incarnate("b");
+            Assert.Equal("stopped", _advance.Order("stop", "b", admin: false).View!.Ended);
+        }
+        finally { Leave("b"); }
+    }
+
+    [Theory]
+    [InlineData("hunger", "fome")]
+    [InlineData("health", "saúde")]
+    [InlineData("assault", "")]
+    public void A_danger_to_any_of_the_bodies_stops_it_while_they_still_live(string what, string said)
+    {
+        Open(what switch { "hunger" => 146613ul, "health" => 146623ul, _ => 146633ul });
+        _loop.LongRun = new LongRunOptions { SliceMs = 0 };
+        Incarnate("a");
+        var second = Incarnate("b", 1); // com dois corpos, o segundo também conta
+        var stranger = World.Npcs.First(n => n.IsAlive && n.ControllerId is null);
+        void Strike(Npc npc)
+        {
+            if (what == "hunger") npc.SetHunger(2, World.CurrentDate.TotalHours);
+            else if (what == "health") npc.SetHealth(30);
+            else _sink.Record(new WorldEvent(World.CurrentDate.TotalHours, WorldEventKind.Assault, $"{(npc == second ? stranger : second).Id.Value}|{npc.Id.Value}|ofensa|5|ferido|0|1", 0, null, "CrimeSystem"));
+        }
+        try
+        {
+            Assert.True(_advance.Options.Stops.Single(s => s.Id == "danger").On);
+            Ask(new AdvanceRequest("a", UntilMs: Days(300), Stops: ["danger"]), "a");
+            Go(2);
+            Strike(stranger);
+            Go(1);
+            Assert.True(_advance.Running, _advance.View().ToString());
+            Strike(second);
+            Go(1);
+            var view = _advance.View();
+            Assert.Equal(("done", "danger"), (view.Phase, view.Ended));
+            Assert.Contains(said, view.EndedText);
+            Assert.True(second.IsAlive);
+            Assert.Equal("b", second.ControllerId); // quem corre perigo o recebe a tempo de agir
+        }
+        finally
+        {
+            Leave("a");
+            Leave("b");
+        }
+    }
+
+    [Fact]
+    public void A_danger_that_was_already_there_does_not_stop_it_and_looking_changes_nothing()
+    {
+        Open(146614);
+        var me = Incarnate("p");
+        me.SetHealth(40);
+        try
+        {
+            Ask(new AdvanceRequest("p", UntilMs: Days(10), Stops: ["danger"]), "p");
+            Go();
+            Assert.Equal("arrived", _advance.View().Ended);
+            string hash = WorldSnapshot.CanonicalHash(World);
+            foreach (var npc in World.Npcs.Where(n => n.IsAlive)) CareWatch.Dangers(World, npc);
+            Assert.Equal(hash, WorldSnapshot.CanonicalHash(World));
+        }
+        finally { Leave("p"); }
+    }
+
+    [Fact]
+    public void Who_leaves_the_game_does_not_hold_the_request()
+    {
+        Open(146617);
+        Incarnate("a");
+        Incarnate("b", 1);
+        try
+        {
+            var request = new AdvanceRequest("a", UntilMs: Days(5), Stops: []);
+            Assert.Equal("waiting", Ask(request, "a", admin: false).Phase);
+            _loop.RunOneCycle();
+            Assert.Equal("waiting", _advance.Phase);
+            _players.Logout(World, "b"); // era o único que faltava
+            _loop.RunOneCycle();
+            Assert.Equal("running", _advance.Phase);
+            Leave("a");
+
+            Incarnate("a");
+            Incarnate("b", 1);
+            Ask(request with { UntilMs = Days(5) }, "a", admin: false);
+            _players.Logout(World, "a"); // quem pediu saiu: não há mais pedido
+            _loop.RunOneCycle();
+            Assert.Equal("none", _advance.Phase);
+        }
+        finally
+        {
+            Leave("a");
+            Leave("b");
+        }
+    }
+
     [Fact]
     public void Pause_holds_the_world_and_who_vanishes_does_not_hold_it_forever()
     {
