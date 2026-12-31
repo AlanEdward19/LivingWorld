@@ -22,6 +22,14 @@ Raça é proporção no dado (`spec`), nunca um nome no código.
 O boneco antigo continua por baixo: a pose é calculada nele e copiada em `follow()`. Ele desenha a multidão distante e a primeira pessoa.
 `stands()` diz qual dos dois se desenha; nunca os dois. Só quem corre borrado fica sem nenhum: dele se vê o rastro.
 
+## Os braços de quem anda (#1419)
+
+- `npc_rig.gd` balança cada braço como um pêndulo (`arm_wave`), contra a perna do mesmo lado; o cotovelo dobra para a frente. O passo curto balança menos, e
+  cada pessoa tem o seu jeito, tirado do id (`own_swing`).
+- `free_arm` diz quanto o braço é só do passo. Gesto, golpe, peça ou colo o tomam aos poucos; só com ele solto `person_skin.gd` prende o cotovelo para trás.
+- Quem leva ferramenta de uma mão balança a outra. Junto do móvel a mão do jogador para antes dele, como o pé.
+- Teste: `test_walk_arms_1419.gd` mede giro e tranco por quadro, fechamento do ciclo e simetria.
+
 ## O que segura o custo
 
 - **Detalhe**: quatro malhas pelo tamanho na tela (`SIZES`). A cheia fica com duas pessoas por vez (`CLOSEST`) e com o jogador e o selecionado.

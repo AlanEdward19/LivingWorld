@@ -203,26 +203,34 @@ public class ParkedCarsWay1361Tests
         Assert.Empty(failed);
     }
 
-    /// <summary>A mina abre e o monte cresce sem mudar prédio nenhum: a vaga muda de lugar, e o carro é sólido onde está agora.</summary>
+    /// <summary>A mina abre e o monte cresce sem mudar prédio nenhum: se com eles o carro passa a ser a única saída de alguém, já não a fecha.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_place_of_the_car_follows_the_mine(bool heap)
+    public void The_check_follows_the_mine(bool heap)
     {
         var game = Couple(body: false, 7, 275);
         var (world, marina) = (game.World, game.Marina);
-        var car = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell));
-        var home = world.FindBuilding(new BuildingId(car.Home))!;
+        var lot = ParkedCars.Of(world, marina);
+        var car = DailyCar.InCity(world, marina.City).First(c => c.Trip is null && ParkedCars.Of(world, marina).At(c.Cell)).Cell;
+        var side = car;
+        while (lot.At(side)) side = new(side.X, side.Y + 1);
+        if (!Free(world, lot, side)) for (side = car; lot.At(side);) side = new(side.X, side.Y - 1);
+        Assert.True(Free(world, lot, side) && Reach(world, lot.At, side, 300) >= 300);
         var ledger = world.MineBook();
-        var cut = new MineCut { X = heap ? car.Cell.X + 40 : car.Cell.X, Y = car.Cell.Y, Shaft = true, SpoilX = car.Cell.X, SpoilY = car.Cell.Y, SpoilCells = heap ? 2 : 0 };
-        ledger.Add(ledger.Open(1), cut);
+        var cuts = new List<MineCut>();
+        for (int k = 0; k < 9; k++)
+        {
+            var cell = new CellCoord(side.X + k % 3 - 1, side.Y + k / 3 - 1);
+            if (cell == side || !Free(world, lot, cell)) continue;
+            cuts.Add(heap ? new MineCut { X = -100 - k, Y = -100, Shaft = true, SpoilX = cell.X, SpoilY = cell.Y, SpoilCells = 1 } : new MineCut { X = cell.X, Y = cell.Y, Shaft = true });
+            ledger.Add(ledger.Open(1), cuts[^1]);
+        }
         if (heap)
         {
-            Assert.True(ParkedCars.Of(world, marina).At(car.Cell)); // ainda sem monte
-            cut.SpoilLitres = 20_000;
+            Assert.True(ParkedCars.Of(world, marina).At(car)); // ainda sem monte nenhum
+            foreach (var cut in cuts) cut.SpoilLitres = 1;
         }
-        var now = HomeFreight.CarCell(world, home);
-        Assert.NotEqual(car.Cell, now);
-        Assert.True(ParkedCars.Of(world, marina).At(now), $"o carro está em {now}");
+        Assert.True(Reach(world, ParkedCars.Of(world, marina).At, side, 300) >= 300, $"preso em {side}");
     }
 }

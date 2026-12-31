@@ -87,6 +87,7 @@ func _lay(id: int, info: Dictionary, actor, loose, seen: bool) -> void:
 	actor.set_far(false)
 	actor.set_detail(true)
 	actor.set_thought("")
+	actor.set_label("") # quem morreu não faz nada: a etiqueta é só o nome, sem o que ele fazia (nem "À toa")
 	var root := _root(info)
 	if not seen:
 		actor.position = root
