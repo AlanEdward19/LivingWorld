@@ -32,7 +32,7 @@ public sealed record HomeBuildView(long Wall, long Door, long Demolish, long Cel
 /// Só leitura, sob pedido (nunca por tick).</summary>
 public sealed record HomeView(
     long Building, long Wallet, string? Shop, string? ShopNote, IReadOnlyList<HomeCategory> Categories, IReadOnlyList<HomeItemView> Items, IReadOnlyList<HomePieceView> Pieces,
-    IReadOnlyList<HomeRoomView> Rooms, IReadOnlyList<HomePaintView> Paints, HomeBuildView Build, IReadOnlyList<HomeOrderView> Orders, int Floors, int ResalePercent, HomeHaulView? Haul = null)
+    IReadOnlyList<HomeRoomView> Rooms, IReadOnlyList<HomePaintView> Paints, HomeBuildView Build, IReadOnlyList<HomeOrderView> Orders, int Floors, int ResalePercent, HomeHaulView? Haul = null, HomeStudioView? Studio = null)
 {
     public static HomeView? Of(WorldState world, Npc npc)
     {
@@ -73,7 +73,7 @@ public sealed record HomeView(
         var floors = BuildingLayoutCache(building);
         return new HomeView(building.Id.Value, npc.Wallet.Amount, shop is null ? null : $"Loja de móveis {shop.Id.Value}", shop is null ? "Sem loja de móveis no bairro" : null,
             home.Categories, items, pieces, rooms, paints,
-            new HomeBuildView(home.Build.Wall, home.Build.Door, home.Build.Demolish, home.Build.Cell, building.Edit?.Cells.Count ?? 0, home.Build.MaxExtraCells, HomeCommands.ExtendOptions(world, building, home)), orders, floors, home.Rules.ResalePercent, HomeFreightViews.Of(world, npc, building, catalog, home));
+            new HomeBuildView(home.Build.Wall, home.Build.Door, home.Build.Demolish, home.Build.Cell, building.Edit?.Cells.Count ?? 0, home.Build.MaxExtraCells, HomeCommands.ExtendOptions(world, building, home)), orders, floors, home.Rules.ResalePercent, HomeFreightViews.Of(world, npc, building, catalog, home), HomeLiving.Of(world, npc, building, catalog, home));
     }
 
     private static int BuildingLayoutCache(Building building) => Cities.BuildingLayoutCache.Of(building).Layout.Floors;
