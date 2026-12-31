@@ -78,8 +78,12 @@ public class PowerHolds1452Tests
         double left = a.Energy;
         a.Fast(1000);
         Assert.Equal((hurt, left), (100 - a.Other.Health, a.Energy));
-        var crime = Assert.Single(a.World.Crime!.Cases); // um raio que não parou é uma agressão só, com o ferimento todo
-        Assert.Equal(hurt, crime.Value);
+        // um raio que não parou é uma agressão só, que fica mais grave; a parede de trás, se ele a alcança, é outro crime, também um só
+        var cases = a.World.Crime!.Cases;
+        Assert.Equal(cases.Count, cases.Select(c => (c.Kind, c.Offender, c.Victim)).Distinct().Count());
+        var crime = Assert.Single(cases, c => c.Kind == LivingWorld.Simulation.Crime.CrimeKind.Assault && c.Victim == a.Other.Id.Value);
+        Assert.InRange(crime.Value, once + 1, hurt);
+        Assert.All(crime.Knowers, k => Assert.Equal(crime.Value, k.Value));
     }
 
     [Fact]

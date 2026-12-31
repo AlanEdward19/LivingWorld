@@ -115,7 +115,7 @@ func test_while_paused_the_body_does_not_walk_and_the_hud_says_how_to_continue()
 	hud.glide(Vector2(0, -1), 0.1)
 	hud.glide(Vector2(0, -1), 0.1)
 	eq(warnings.size(), 1, "um aviso só, sem repetir a cada quadro")
-	check("aperte 1" in String(warnings[0]), "diz como voltar (%s)" % [warnings])
+	check("aperte F2" in String(warnings[0]), "diz como voltar (%s)" % [warnings])
 	eq(hud._walk_dir, Vector2.ZERO, "nenhum rumo vai ao motor")
 	_free(made)
 

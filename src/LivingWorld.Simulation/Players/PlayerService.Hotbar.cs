@@ -85,7 +85,7 @@ public sealed partial class PlayerService
     {
         if (!Hands.Busy(world, npc)) return Result<Unit>.Ok(Unit.Value);
         if (npc.IsCarrying || Hands.OwnerOf(world, npc) != Hands.Own)
-            return Result<Unit>.Fail($"{PlayerCommands.Conflict} hold: {npc.Name} está de mãos cheias com uma carga que não cabe na mochila");
+            return Result<Unit>.Fail($"{PlayerCommands.Conflict} hold: {npc.Name} está de mãos cheias com uma carga que não tem onde guardar");
         var (resource, quantity) = Hands.Take(world, npc);
         world.Invention!.Carry(npc.Id.Value, resource, (int)quantity);
         return Result<Unit>.Ok(Unit.Value);

@@ -51,7 +51,7 @@ func test_the_key_hint_strip_counts_the_engine_speeds() -> void:
 	var frame := PlayerFrame.new()
 	tree.root.add_child(frame)
 	frame.set_speed({"canSetSpeed": true, "speed": 1, "speeds": [1, 3]})
-	check(PlayerFrame.key_of(["time"], frame._hint_speeds) == "0–3", "a faixa de teclas segue a lista do motor (#535: e o pulo): %s" % frame._hint_speeds)
+	check(PlayerFrame.key_of(["time"], frame._hint_speeds) == "F1–F4", "a faixa de teclas segue a lista do motor (#535: e o pulo): %s" % frame._hint_speeds)
 	frame.queue_free()
 
 

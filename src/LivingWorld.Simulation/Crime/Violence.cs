@@ -95,6 +95,7 @@ internal static class Violence
         var known = world.Crime!.Cases.FindLast(c => c.Kind == CrimeKind.Assault && c.Offender == aggressor.Id.Value && c.Victim == victim.Id.Value && c.Tick >= now - 1);
         if (known is null) return false;
         known.Value += harm;
+        foreach (var knower in known.Knowers) knower.Value += harm;
         return true;
     }
 
