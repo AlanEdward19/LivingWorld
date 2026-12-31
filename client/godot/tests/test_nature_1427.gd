@@ -9,6 +9,7 @@ const SkyDrop := preload("res://Scenes/render/sky_backdrop.gd")
 const Flora := preload("res://Scenes/render/wild_flora.gd")
 const PlantMesh := preload("res://Scenes/render/plant_mesh.gd")
 const Levels := preload("res://Scenes/render/visual_levels.gd")
+const Scenery := preload("res://Scenes/scenery.gd")
 
 const N := 20
 
@@ -405,6 +406,29 @@ func test_the_bird_flies_over_the_slope_beside_it() -> void:
 	check(top > 8.0, "a volta dela passa pelo paredão (%.1f)" % top)
 	check(fauna._place[2].y + fauna._orbit[2][1] * 0.9 > top, "e por cima dele (%.1f)" % fauna._orbit[2][1])
 	fauna.free()
+
+
+func test_the_foot_of_the_tree_is_under_the_ground_on_the_slope() -> void:
+	var corners := PackedFloat32Array()
+	var land := {}
+	for y in N + 1:
+		for x in N + 1:
+			corners.append(x * 0.6 * Grid.cell_meters)
+			if x < N and y < N:
+				land[Vector2i(x, y)] = 3
+	Grid.use_hills(corners.to_byte_array(), N, N)
+	var woods := Scenery.new()
+	woods.build(land, {}, [])
+	check(woods._trunk_raw.size() > 10, "há árvores (%d)" % woods._trunk_raw.size())
+	for i in woods._trunk_raw.size():
+		var at: Transform3D = woods._trunk_raw[i]
+		var wide := Scenery.TRUNK_RADIUS * at.basis.x.length() * 2.0
+		for k in 8:
+			var ground := Grid.lift_at(at.origin.x + cos(TAU * k / 8.0) * wide, at.origin.z + sin(TAU * k / 8.0) * wide)
+			check(at.origin.y <= ground + 0.001, "a raiz não fica no ar (%.3f, chão %.3f)" % [at.origin.y, ground])
+		var stump := woods.trunk_at(i, true)
+		check(stump.origin.y + Scenery.TRUNK_HEIGHT * 0.5 * stump.basis.y.y > Grid.lift_at(at.origin.x, at.origin.z) + 0.02, "o toco aparece")
+	woods.free()
 
 
 func test_the_turtle_has_a_shell_and_flippers_and_the_far_mesh_is_simple() -> void:
