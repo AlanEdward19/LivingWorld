@@ -111,7 +111,6 @@ public static class PlayerCommands
         var npc = world.FindNpc(npcId);
         if (npc is null || npc.ControllerId != playerId) return Result<Unit>.Fail($"{NotFound} jogador não controla este NPC");
         if (ActRefusal(world, npc, action, powerId) is { } refused) return refused;
-        if (action == ActionType.Work && PossessorLore.WorkRefusal(world, npc) is { } unknown) return Result<Unit>.Fail(unknown);
         bool caring = action != npc.CurrentAction && BodyCare.Underway(world, npc);
         npc.SetControlledAction(action, powerId);
         if (action == ActionType.Idle) BodyCare.Yield(world, npc); // #908: parar é parar: nem o cuidado segue, nem a refeição ou o sono ordenados viram cuidado
@@ -120,8 +119,7 @@ public static class PlayerCommands
         return Result<Unit>.Ok(Unit.Value);
     }
 
-    /// <summary>Por que a ordem não vale para este corpo agora, sem mudar o mundo; nulo se vale. O que quem possui ainda não sabe
-    /// do ofício (#209) fica com quem chama.</summary>
+    /// <summary>Por que a ordem não vale para este corpo agora, sem mudar o mundo; nulo se vale.</summary>
     internal static Result<Unit>? ActRefusal(WorldState world, Npc npc, ActionType? action, string? powerId = null)
     {
         if (PossessedByPower(world, npc) is { } taken) return taken;

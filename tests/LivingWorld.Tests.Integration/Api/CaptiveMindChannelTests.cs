@@ -121,7 +121,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         try
         {
             var world = World();
-            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge { Access = new LivingWorld.Domain.Population.MindAccessRules { Modes = new Dictionary<string, LivingWorld.Domain.Population.MindModeLimits> { ["full"] = new(0, 0) } } } } });
             long tick = world.CurrentDate.TotalHours;
             var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
             var loved = world.FindNpc(body.Spouse!.Value)!;
@@ -179,7 +179,7 @@ public class CaptiveMindChannelTests : IClassFixture<LivingWorldApiFactory>
         try
         {
             var world = World();
-            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge() } });
+            world.UsePlayers(rules with { Possession = rules.Possession with { Knowledge = new LivingWorld.Domain.Population.PossessionKnowledge { Access = new LivingWorld.Domain.Population.MindAccessRules { Modes = new Dictionary<string, LivingWorld.Domain.Population.MindModeLimits> { ["full"] = new(0, 0) } } } } });
             var body = world.Npcs.First(n => n.IsAlive && n.ControllerId is null && n.DisappearedAtTick is null && n.Spouse is { } s && world.FindNpc(s) is { IsAlive: true, DisappearedAtTick: null });
             var loved = world.FindNpc(body.Spouse!.Value)!;
             foreach (var one in (LivingWorld.Domain.Population.Npc[])[body, loved]) if (one.Interior is not null) one.ExitBuilding();

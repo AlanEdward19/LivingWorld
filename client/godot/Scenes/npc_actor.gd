@@ -1358,7 +1358,7 @@ func _refresh_label() -> void:
 	if _label == null and not (_selected or _hovered):
 		return
 	var label := _get_label()
-	var shown: String = Registry.unnamed.get(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
+	var shown: String = Registry.shown_name(npc_id, display_name) # #209: quem possui não lê o nome que não sabe
 	label.text = ("%s\n%s" % [shown, label_text]) if shown != "" else label_text
 	label.visible = (_selected or _hovered) and not is_self and not labels_muted and not _card
 

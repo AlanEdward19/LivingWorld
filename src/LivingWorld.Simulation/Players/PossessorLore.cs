@@ -1,6 +1,7 @@
 using LivingWorld.Domain.Population;
 using LivingWorld.Domain.Shared;
 using LivingWorld.Simulation.Core;
+using LivingWorld.Simulation.Extraordinary.Mechanics;
 using LivingWorld.Simulation.Objects;
 using LivingWorld.Simulation.Scheduling;
 
@@ -16,39 +17,135 @@ public sealed class PossessorMemory
     public List<int> Crafts { get; set; } = [];
 }
 
-/// <summary>#209: quem possui não sabe o que a pessoa saberia. A oferta esconde o que falta e traz as escolhas (nomes, portas,
-/// serviços); a escolha certa ensina, a errada é uma lacuna: ensina também (alguém corrige) e quem convive estranha
-/// (<see cref="PossessionWitness.OnGap"/>). Sem sorteio de resultado: a lacuna é sempre escolha de quem possui. Ligada pelo dado
-/// <see cref="PossessionRules.Knowledge"/>; o personagem próprio (não é possuído) sabe tudo.</summary>
+/// <summary>#1462: o acesso de quem possui à mente da pessoa agora, para a tela: o modo da posse, o nível com nome, os pontos (0 a 100), quanto falta para o
+/// seguinte, o que este nível dá, o que o seguinte dá e como chegar lá.</summary>
+public sealed record MindAccessView(string Mode, string Level, string Name, double Access, string Reach,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Next = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? NextAt = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? How = null);
+
+/// <summary>#209, revista na #1462 (decisões do dono de 2026-12-31): o que quem conduz um corpo sabe do mundo dele. São duas perguntas. <b>O corpo sabe?</b>
+/// Família, colegas, vizinhos de porta e quem ele já encontrou, pelo nome; os outros, pelo ofício, pela vizinhança ou pela aparência. <b>Quem conduz alcança?</b>
+/// O personagem próprio, sempre. Numa pessoa possuída, conforme o êxito e o modo da posse (<see cref="LevelOf"/>), que saem da disputa de vontade já existente
+/// (<see cref="PossessionContest"/>), sem estado novo; o que ele já aprendeu num corpo (<see cref="PossessorMemory"/>) fica com ele. Não há o que adivinhar; um
+/// nome errado, escrito à mão, ainda levanta suspeita. Vale em todo mundo, sem chave.</summary>
 public static class PossessorLore
 {
-    public const string NameVerb = "name:", HomeVerb = "home", CraftVerb = "make";
+    public const string NameVerb = "name:";
 
-    /// <summary>A regra que vale para o corpo agora, ou nula (desligada, sem possuidor, personagem próprio).</summary>
+    /// <summary>Células entre as casas: até a primeira, vizinho de porta (sabe-se o nome); até a segunda, gente da redondeza (conhece-se de vista).</summary>
+    private const int NextDoorCells = 12, AroundCells = 40, SightCells = 40;
+
+    internal static PossessionKnowledge Texts(WorldState world) => world.Players.Possession.Knowledge ?? PossessionKnowledge.Default;
+
+    /// <summary>As regras do alcance para o corpo agora, ou nulas (sem jogador, sem quem conduza, personagem próprio).</summary>
     internal static PossessionKnowledge? RulesFor(WorldState world, Npc body) =>
-        world.Players.Enabled && world.Players.Possession.Knowledge is { } rules && body.ControllerId is { } possessor
-        && body.PlayerCharacterOf != possessor ? rules : null;
+        world.Players.Enabled && PossessorOf(world, body) is { } possessor && body.PlayerCharacterOf != possessor ? Texts(world) : null;
 
-    private static PossessorMemory? MemoryOf(WorldState world, Npc body) => world.Possession?.LoreOf(body.ControllerId!);
+    /// <summary>O jogador que conduz o corpo, ou o que conduz quem o possui por poder.</summary>
+    private static string? PossessorOf(WorldState world, Npc body) => body.ControllerId
+        ?? (ControlMechanic.IsPossessed(world, body) && world.CarrierOf(body.Id)?.PossessedBy is { } owner ? world.FindNpc(owner)?.ControllerId : null);
+
+    // --- o alcance ---
+
+    /// <summary>Como a pessoa é possuída: plena (administrador), em corpo trocado, de quem cedeu de vez, por poder ou comum.</summary>
+    internal static string ModeOf(WorldState world, Npc body, long tick) =>
+        body.ControlMode == PossessionMode.Full ? MindAccessRules.Full
+        : world.Extraordinary.Enabled && world.CarrierOf(body.Id)?.BodySwapPartner is not null ? MindAccessRules.Swap
+        : PossessionContest.On(world) && body.Will is { Controlled: true } && PossessionContest.Resistance(world, body, tick) < PossessionContest.Rules(world).ResumeWill ? MindAccessRules.Yielded
+        : ControlMechanic.IsPossessed(world, body) ? MindAccessRules.Power : MindAccessRules.Common;
+
+    /// <summary>Pontos de acesso (0 a 100): a parte do controle na disputa de vontade, entre o piso e o teto do modo. Só lê.</summary>
+    internal static double AccessOf(WorldState world, Npc body)
+    {
+        long tick = world.CurrentDate.TotalHours;
+        var limits = Texts(world).AccessRules.LimitsOf(ModeOf(world, body, tick));
+        double control = PossessionContest.Control(world, body, tick), against = PossessionContest.Resistance(world, body, tick);
+        return Math.Clamp(control + against <= 0 ? 0 : 100 * control / (control + against), limits.Floor, limits.Cap);
+    }
+
+    /// <summary>Até onde quem conduz alcança; a mente aberta para o personagem próprio e para quem ninguém conduz.</summary>
+    public static MindLevel LevelOf(WorldState world, Npc body) =>
+        RulesFor(world, body) is { } rules ? rules.AccessRules.LevelAt(AccessOf(world, body)) : MindLevel.Open;
+
+    /// <summary>O alcance para a tela; nulo se a pessoa não é possuída.</summary>
+    public static MindAccessView? ViewOf(WorldState world, Npc body)
+    {
+        if (RulesFor(world, body) is not { } rules) return null;
+        double access = AccessOf(world, body);
+        string mode = ModeOf(world, body, world.CurrentDate.TotalHours);
+        var level = rules.AccessRules.LevelAt(access);
+        string Say(string key) => Format(rules.Text(key), body, body);
+        string? next = null, how = null;
+        if (level != MindLevel.Open)
+        {
+            string id = Id(level + 1);
+            next = $"{Say("level." + id)}: {Say("reach." + id)}";
+            how = How(rules, mode, level + 1, body);
+        }
+        return new MindAccessView(mode, Id(level), Say("level." + Id(level)), Math.Round(access, 1), Say("reach." + Id(level)), next, rules.AccessRules.NextAt(level), how);
+    }
+
+    private static string Id(MindLevel level) => level.ToString().ToLowerInvariant();
+
+    private static string How(PossessionKnowledge rules, string mode, MindLevel wanted, Npc body)
+    {
+        var access = rules.AccessRules;
+        double cap = access.LimitsOf(mode).Cap;
+        string key = access.LevelAt(cap) >= wanted ? "how" : mode == MindAccessRules.Swap ? "how.swap" : "how.open";
+        return Format(rules.Text(key), body, body).Replace("{level}", rules.Text("level." + Id(wanted)));
+    }
 
     // --- nomes ---
 
-    /// <summary>O corpo conhece <paramref name="other"/> e quem o possui ainda não sabe o nome? (De quem o corpo não conhece, não saber é normal.)</summary>
+    /// <summary>Quem conduz <paramref name="body"/> não tem o nome de <paramref name="other"/>: o corpo não sabe, ou ele ainda não alcança.</summary>
     public static bool NameUnknown(WorldState world, Npc body, Npc other) =>
-        RulesFor(world, body) is not null && other.Id != body.Id && Acquainted(world, body, other)
-        && !Has(MemoryOf(world, body)?.Names, other.Id.Value);
+        world.Players.Enabled && other.Id != body.Id && PossessorOf(world, body) is not null && (!Acquainted(world, body, other) || Unreached(world, body, other));
 
-    /// <summary>O corpo conhece <paramref name="other"/>: mora com ele, é parente ou já tem relação.</summary>
-    public static bool Acquainted(WorldState world, Npc body, Npc other) =>
+    /// <summary>O corpo sabe o nome, e quem o possui ainda não o alcança (nem aprendeu).</summary>
+    public static bool Unreached(WorldState world, Npc body, Npc other) =>
+        RulesFor(world, body) is not null && other.Id != body.Id && !Has(MemoryOf(world, body)?.Names, other.Id.Value)
+        && Acquainted(world, body, other) && LevelOf(world, body) < Needed(body, other);
+
+    /// <summary>A frase de falta de acesso, com o nível que abre e como chegar; nula se não falta nada ao alcance.</summary>
+    public static string? UnreachedText(WorldState world, Npc body, Npc other) =>
+        Unreached(world, body, other) ? Missing(world, body, Needed(body, other)) : null;
+
+    private static string Missing(WorldState world, Npc body, MindLevel needed)
+    {
+        var rules = Texts(world);
+        return $"{Format(rules.Text("unreached"), body, body)}. {How(rules, ModeOf(world, body, world.CurrentDate.TotalHours), needed, body)}.";
+    }
+
+    private static MindLevel Needed(Npc body, Npc other) => Family(body, other) ? MindLevel.Memories : MindLevel.Most;
+
+    internal static bool Family(Npc body, Npc other) =>
         (body.Household is { } home && other.Household == home) || body.Spouse == other.Id
         || body.MotherId == other.Id || body.FatherId == other.Id || other.MotherId == body.Id || other.FatherId == body.Id
-        || SocialInteractions.Acquainted(world, body, other);
+        || (body.MotherId is { } mother && other.MotherId == mother) || (body.FatherId is { } father && other.FatherId == father);
 
-    /// <summary>Como quem possui o corpo vê <paramref name="other"/>: o nome, ou "alguém que ela conhece".</summary>
-    public static string NameFor(WorldState world, Npc body, Npc other) =>
-        NameUnknown(world, body, other) ? Format(RulesFor(world, body)!.Text("someone"), body, other) : other.Name;
+    /// <summary>O corpo conhece <paramref name="other"/> pelo nome: é da família ou da casa, trabalha no mesmo lugar, é vizinho de porta ou já tem relação.</summary>
+    public static bool Acquainted(WorldState world, Npc body, Npc other) =>
+        Family(body, other) || (body.Employer is { } post && other.Employer == post)
+        || SocialInteractions.Acquainted(world, body, other) || HomesApart(world, body, other) <= NextDoorCells;
 
-    /// <summary>Uma frase do motor sobre <paramref name="other"/> sem o nome que quem possui ainda não sabe.</summary>
+    /// <summary>Como o corpo chama <paramref name="other"/> numa frase: o nome, ou "a padeira", "um homem alto de cabelo preto".</summary>
+    public static string NameFor(WorldState world, Npc body, Npc other)
+    {
+        if (!NameUnknown(world, body, other)) return other.Name;
+        bool seen = Seen(world, body, other);
+        return $"{(other.Sex == Sex.Female ? seen ? "a" : "uma" : seen ? "o" : "um")} {Description(world, body, other)}";
+    }
+
+    /// <summary>O mesmo, como rótulo: o nome, ou a descrição sem artigo e com maiúscula ("Padeira", "Homem alto de cabelo preto").</summary>
+    public static string LabelFor(WorldState world, Npc body, Npc other)
+    {
+        if (!NameUnknown(world, body, other)) return other.Name;
+        string text = Description(world, body, other);
+        return char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    /// <summary>Uma frase do motor sobre <paramref name="other"/> sem o nome que quem conduz não tem.</summary>
     [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
     internal static string? Mask(WorldState world, Npc body, Npc other, string? text) =>
         text is not null && NameUnknown(world, body, other) ? text.Replace(other.Name, NameFor(world, body, other)) : text;
@@ -56,99 +153,52 @@ public static class PossessorLore
     internal static IReadOnlyList<SocialOption>? Mask(WorldState world, Npc body, Npc other, IReadOnlyList<SocialOption>? options) =>
         options?.Select(o => o with { Name = Mask(world, body, other, o.Name), Reason = Mask(world, body, other, o.Reason), FreeAtText = Mask(world, body, other, o.FreeAtText) }).ToList();
 
-    /// <summary>Os nomes entre os quais escolher (o certo entre eles), sempre os mesmos para o mesmo par: gente viva da cidade, do
-    /// mesmo sexo, de idade perto e de outro nome. Só lê; sai da semente do mundo.</summary>
-    public static IReadOnlyList<Npc> NameChoices(WorldState world, Npc body, Npc other)
-    {
-        if (RulesFor(world, body) is not { } rules) return [];
-        int age = other.AgeYears(world.CurrentDate);
-        string purpose = $"possessor-name-{body.Id.Value}-{other.Id.Value}";
-        var picked = world.AliveNpcIndex.Alive
-            .Where(n => n.Id != other.Id && n.Id != body.Id && n.City == other.City && n.Sex == other.Sex && n.Name != other.Name)
-            .OrderBy(n => Math.Abs(n.AgeYears(world.CurrentDate) - age) / 10).ThenBy(n => world.Rng.DrawFor(purpose, n.Id.Value)).ThenBy(n => n.Id.Value)
-            .DistinctBy(n => n.Name).Take(rules.NameChoices - 1).ToList();
-        picked.Add(other);
-        return picked.OrderBy(n => world.Rng.DrawFor(purpose, n.Id.Value)).ThenBy(n => n.Id.Value).ToList();
-    }
-
-    /// <summary>Chama <paramref name="other"/> pelo nome de <paramref name="named"/>: certo, aprende; errado, a pessoa corrige e estranha.</summary>
+    /// <summary>Chama <paramref name="other"/> pelo nome de <paramref name="named"/>, escrito à mão: certo, aprende; errado, a pessoa corrige e estranha.</summary>
     internal static (bool Right, string Note) CallByName(WorldState world, TickContext ctx, Npc body, Npc other, Npc named)
     {
-        var rules = RulesFor(world, body)!;
+        var rules = Texts(world);
         bool right = named.Name == other.Name;
         string note = Format(rules.Text(right ? "nameRight" : "nameWrong"), body, other, named.Name);
         Learn(world, body).Names.AddSorted(other.Id.Value);
-        if (!right) PossessionWitness.OnGap(world, ctx, body, rules.NameDeviation, other);
+        if (!right) PossessionWitness.OnGap(world, ctx, body, rules.NameDeviation, other, PossessionManner.WrongName);
         return (right, note);
+    }
+
+    /// <summary>Perguntou com jeito o nome de quem o corpo conhece: aprende, e a pessoa estranha um pouco.</summary>
+    internal static string AskName(WorldState world, TickContext ctx, Npc body, Npc other, string note)
+    {
+        Learn(world, body).Names.AddSorted(other.Id.Value);
+        PossessionWitness.OnGap(world, ctx, body, Texts(world).AccessRules.AskDeviation, other, PossessionManner.AskedName);
+        return note;
+    }
+
+    /// <summary>Quem está à vista de quem conduz o corpo (até <see cref="SightCells"/>) e de quem ele não tem o nome, como o vê: para o rótulo, o mapa e a ficha.</summary>
+    public static IReadOnlyList<InteractionOffer> StrangersAround(WorldState world, Npc body)
+    {
+        var around = new List<InteractionOffer>();
+        var at = body.CurrentLocation;
+        foreach (var other in world.AliveNpcIndex.Alive)
+            if (other.City == body.City && Math.Max(Math.Abs(other.CurrentLocation.X - at.X), Math.Abs(other.CurrentLocation.Y - at.Y)) <= SightCells && NameUnknown(world, body, other))
+                around.Add(new InteractionOffer("person", other.Id.Value, LabelFor(world, body, other), [], other.CurrentLocation.X, other.CurrentLocation.Y, []) { Unnamed = true });
+        return around;
     }
 
     // --- casa ---
 
-    /// <summary>Quem possui ainda não sabe qual é a casa do corpo? Estar dentro dela já é saber.</summary>
+    /// <summary>Quem possui ainda não alcança onde o corpo mora? Estar dentro da casa já é saber.</summary>
     public static bool HomeUnknown(WorldState world, Npc body) =>
         RulesFor(world, body) is not null && body.Household is { } home && world.FindHousehold(home)?.Dwelling is { } dwelling
-        && !Has(MemoryOf(world, body)?.Homes, home.Value) && !InsideHome(world, body, dwelling);
+        && !Has(MemoryOf(world, body)?.Homes, home.Value) && LevelOf(world, body) < MindLevel.Memories && !InsideHome(world, body, dwelling);
+
+    /// <summary>A frase de falta de acesso à casa; nula se ele sabe.</summary>
+    public static string? HomeUnreachedText(WorldState world, Npc body) => HomeUnknown(world, body) ? Missing(world, body, MindLevel.Memories) : null;
 
     private static bool InsideHome(WorldState world, Npc body, BuildingId dwelling) => PlayerGround.InsideBuilding(world, body) == dwelling.Value;
-
-    /// <summary>Uma moradia (de quem for) à frente de quem não sabe onde o corpo mora: as portas todas oferecem o mesmo.</summary>
-    internal static bool UnsureDoor(WorldState world, Npc body, BuildingId building)
-    {
-        if (!HomeUnknown(world, body)) return false;
-        foreach (var h in world.Households)
-            if (h.Dwelling == building && !h.IsEmpty) return true;
-        return false;
-    }
-
-    /// <summary>Escolheu a porta como sendo a de casa (ou tocou a campainha dela): certo ou errado, já sabe um pouco mais.</summary>
-    internal static (bool Right, string Note) ChooseHome(WorldState world, TickContext ctx, Npc body, BuildingId building, bool ringing)
-    {
-        var rules = RulesFor(world, body)!;
-        bool own = world.FindHousehold(body.Household!.Value)?.Dwelling == building;
-        if (own) Learn(world, body).Homes.AddSorted(body.Household.Value.Value);
-        bool right = own && !ringing;
-        if (!right) PossessionWitness.OnGap(world, ctx, body, rules.HomeDeviation, null);
-        return (right, Format(rules.Text(right ? "homeRight" : own ? "ringOwn" : "homeWrong"), body, body));
-    }
-
-    // --- ofício ---
-
-    /// <summary>O corpo tem ofício com produto e quem o possui ainda não sabe o que ele faz lá?</summary>
-    public static bool CraftUnknown(WorldState world, Npc body) =>
-        RulesFor(world, body) is not null && Craft(world, body) is { } craft && !Has(MemoryOf(world, body)?.Crafts, craft.Type);
-
-    /// <summary>O local de trabalho do corpo e o que ele produz (a receita do cenário); nulo sem emprego ou sem produto.</summary>
-    private static (int Type, IReadOnlyDictionary<int, long> Outputs)? Craft(WorldState world, Npc body) =>
-        body.Employer is { } employer && world.FindWorkplace(employer) is { } place
-        && world.EconomyCatalog.Recipes.TryGetValue(place.LocationType.Id, out var recipe) && recipe.Outputs.Count > 0
-            ? (place.LocationType.Id, recipe.Outputs) : null;
-
-    /// <summary>Os serviços entre os quais escolher: tudo o que os ofícios do mundo produzem. Com um só, não há o que errar.</summary>
-    internal static IReadOnlyList<InteractionResource> CraftChoices(WorldState world) =>
-        world.EconomyCatalog.Recipes.OrderBy(r => r.Key).SelectMany(r => r.Value.Outputs.Keys).Distinct().Order()
-            .Select(id => new InteractionResource(id, 1, 0)).ToList();
-
-    /// <summary>Escolheu o serviço: certo, sabe o ofício e o corpo trabalha; errado, quem está por perto corrige e estranha.</summary>
-    internal static (bool Right, string Note) ChooseCraft(WorldState world, TickContext ctx, Npc body, int resourceId)
-    {
-        var rules = RulesFor(world, body)!;
-        var craft = Craft(world, body)!.Value;
-        bool right = craft.Outputs.ContainsKey(resourceId);
-        if (right) Learn(world, body).Crafts.AddSorted(craft.Type);
-        else PossessionWitness.OnGap(world, ctx, body, rules.CraftDeviation, null);
-        return (right, Format(rules.Text(right ? "craftRight" : "craftWrong"), body, body));
-    }
-
-    /// <summary>Mandar o corpo trabalhar sem saber o que ele faz: a recusa diz como aprender. Nula se sabe.</summary>
-    internal static string? WorkRefusal(WorldState world, Npc body) =>
-        CraftUnknown(world, body) ? $"{PlayerCommands.Conflict} {Format(RulesFor(world, body)!.Text("craftUnknown"), body, body)}" : null;
-
-    // --- aprender sem errar ---
 
     /// <summary>O corpo está em casa e quem possui ainda não guardou onde ela é? Lido antes do comando (que pode tirá-lo de lá).</summary>
     internal static bool SeesHome(WorldState world, Npc body) =>
         RulesFor(world, body) is not null && body.Household is { } home && !Has(MemoryOf(world, body)?.Homes, home.Value)
-        && world.FindHousehold(home)?.Dwelling is { } dwelling && InsideHome(world, body, dwelling);
+        && world.FindHousehold(home)?.Dwelling is { } dwelling && InsideHome(world, body, dwelling) && LevelOf(world, body) < MindLevel.Memories;
 
     /// <summary>O comando foi aceito e o corpo estava em casa: quem possui passa a saber onde é. Só com comando aceito (o recusado não
     /// muda o mundo nem vai ao registro).</summary>
@@ -157,7 +207,9 @@ public static class PossessorLore
         if (seen && body.Household is { } home && RulesFor(world, body) is not null) Learn(world, body).Homes.AddSorted(home.Value);
     }
 
-    /// <summary>A pessoa cedeu à persuasão e lembra uma coisa que falta: onde mora, o que faz, ou o nome de quem lhe é mais próximo.</summary>
+    // --- vasculhar a memória ---
+
+    /// <summary>A pessoa cedeu um pouco e lembra uma coisa que falta: onde mora, ou o nome de quem lhe é mais próximo.</summary>
     internal static string? Tell(WorldState world, Npc body)
     {
         if (RulesFor(world, body) is not { } rules) return null;
@@ -166,22 +218,19 @@ public static class PossessorLore
             Learn(world, body).Homes.AddSorted(body.Household!.Value.Value);
             return Format(rules.Text("toldHome"), body, body);
         }
-        if (CraftUnknown(world, body))
-        {
-            Learn(world, body).Crafts.AddSorted(Craft(world, body)!.Value.Type);
-            return Format(rules.Text("toldCraft"), body, body);
-        }
-        var closest = world.AliveNpcIndex.Alive.Where(n => n.City == body.City && NameUnknown(world, body, n))
+        var closest = world.AliveNpcIndex.Alive.Where(n => n.City == body.City && Unreached(world, body, n))
             .OrderByDescending(n => PossessionWill.CareFor(world, body, n)).ThenBy(n => n.Id.Value).FirstOrDefault();
         if (closest is null) return null;
         Learn(world, body).Names.AddSorted(closest.Id.Value);
         return Format(rules.Text("toldName"), body, closest, closest.Name);
     }
 
+    private static PossessorMemory? MemoryOf(WorldState world, Npc body) => world.Possession?.LoreOf(PossessorOf(world, body)!);
+
     /// <summary>A memória do possuidor para escrever: o corpo que ele conduz (ou conduziu) ele sabe quem é.</summary>
     private static PossessorMemory Learn(WorldState world, Npc body)
     {
-        var memory = world.PossessionBook().LearnerOf(body.ControllerId!);
+        var memory = world.PossessionBook().LearnerOf(PossessorOf(world, body)!);
         memory.Names.AddSorted(body.Id.Value);
         return memory;
     }
@@ -196,4 +245,53 @@ public static class PossessorLore
 
     private static string Format(string text, Npc actor, Npc target, string name = "") =>
         text.Replace("{actor}", actor.Name).Replace("{target}", target.Name).Replace("{name}", name);
+
+    // --- como se vê quem não se sabe o nome ---
+
+    private static bool Seen(WorldState world, Npc body, Npc other) => TradeOf(world, other) is not null || Acquainted(world, body, other) || HomesApart(world, body, other) <= AroundCells;
+
+    private static string Description(WorldState world, Npc body, Npc other)
+    {
+        if (TradeOf(world, other) is { } trade) return trade; // o ofício que se exerce na cidade todo mundo vê
+        bool she = other.Sex == Sex.Female;
+        int age = other.AgeYears(world.CurrentDate);
+        string look = Hair(other, age) is { } hair ? $"de cabelo {hair}" : $"de uns {Math.Max(1, age / 10) * 10} anos";
+        if (age >= 13 && HomesApart(world, body, other) <= AroundCells && !Unreached(world, body, other)) return $"{(she ? "vizinha" : "vizinho")} {look}";
+        string who = age switch
+        {
+            < 3 => "bebê",
+            < 13 => she ? "menina" : "menino",
+            < 20 => she ? "moça" : "rapaz",
+            < 60 => she ? "mulher" : "homem",
+            _ => she ? "senhora" : "senhor",
+        };
+        string build = age < 13 ? "" : other.Appearance?.Build switch
+        {
+            < 25 => she ? "magra " : "magro ",
+            > 75 => she ? "robusta " : "robusto ",
+            _ => "",
+        };
+        return $"{who} {build}{look}";
+    }
+
+    private static string? TradeOf(WorldState world, Npc npc) =>
+        world.Careers?.JobOf(npc.Id.Value) is { } job && world.ObjectCatalog?.Careers?.Find(job.Career) is { } career && job.Level < career.Levels.Count
+            ? career.Levels[job.Level].TitleFor(npc.Sex).ToLowerInvariant() : null;
+
+    /// <summary>A cor na mesma rampa que o cliente pinta: claro a escuro, e branco com a idade.</summary>
+    private static string? Hair(Npc npc, int age) => age >= 65 ? "grisalho" : npc.Appearance?.HairTone switch
+    {
+        null => null,
+        < 38 => "loiro",
+        < 63 => "ruivo",
+        < 85 => "castanho",
+        _ => "preto",
+    };
+
+    private static int HomesApart(WorldState world, Npc a, Npc b) =>
+        a.City == b.City && HomeAt(world, a) is { } mine && HomeAt(world, b) is { } theirs
+            ? Math.Max(Math.Abs(mine.X - theirs.X), Math.Abs(mine.Y - theirs.Y)) : int.MaxValue;
+
+    private static Domain.Geography.CellCoord? HomeAt(WorldState world, Npc npc) =>
+        npc.Household is { } id && world.FindHousehold(id) is { IsHomeless: false } home ? home.Location : null;
 }

@@ -13,6 +13,7 @@ const BodyBusy := preload("res://Scenes/body_busy.gd")
 const GenderText := preload("res://Scenes/gender_text.gd") ## #593: o texto ao jogador no gênero do corpo conduzido (AD-402)
 const GrowthRowScript := preload("res://Scenes/growth_row.gd") ## #220: a linha da criança pequena
 const CareerPanel := preload("res://Scenes/career_panel.gd")
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const SocialMenu := preload("res://Scenes/social_menu.gd")
 const GroundGrid := preload("res://Scenes/ground_grid.gd")
 
@@ -905,6 +906,7 @@ func _became(id: int, name: String) -> void:
 	_reset_combat()
 	is_active = true
 	Registry.unnamed.clear() # #209: o que se sabe é de cada corpo
+	mind_access = {}
 	notice_closed = false # #633: o aviso de "Sem personagem" é de cada saída
 	_notice_until_ms = 0
 	ground = null # #248: o chão é o do corpo novo
@@ -1290,12 +1292,50 @@ func load_goals() -> void:
 	_goals_pending = true
 	var goals: Dictionary = await api.player_goals(player_id)
 	if rpg and goals.ok and goals.body is Dictionary:
+		mind_access = goals.body.get("mindAccess") if goals.body.get("mindAccess") is Dictionary else {}
+		_show_suspicion(goals.body.get("suspicion"))
+		Registry.learn_strangers(goals.body.get("strangers") if goals.body.get("strangers") is Array else [])
 		frame.set_goals(goals.body)
 	if rpg and frame.goals_open():
 		var diary: Dictionary = await api.player_diary(player_id)
 		if rpg and diary.ok and diary.body is Dictionary:
 			frame.set_diary(diary.body)
 	_goals_pending = false
+
+
+var suspicion := SuspicionView.new() ## #1462
+
+
+## #1462: quem estranhou agora: o aviso diz quem e por quê, e a pessoa fala por cima da cabeça.
+func _show_suspicion(value: Variant) -> void:
+	var now := Time.get_ticks_msec()
+	for text in suspicion.update(npc_id, value, now):
+		warning.emit(text)
+	for id in suspicion.speakers(now):
+		var actor: Node3D = actor_of.call(int(id))
+		if actor != null and is_instance_valid(actor) and actor.has_method("set_thought"):
+			actor.set_thought(suspicion.said(int(id), now))
+			_ballooned[int(id)] = true
+
+
+var mind_access: Dictionary = {} ## #1462: o acesso à mente da pessoa possuída, do motor {mode, level, name, access, reach, next, nextAt, how}; vazio no personagem próprio
+
+
+## #1462: vasculha a memória da pessoa possuída: o motor diz o que ela lembrou, e os nomes aprendidos voltam na hora.
+func search_memory() -> void:
+	if not is_active or api == null:
+		return
+	var response: Dictionary = await api.player_persuade(player_id)
+	if not is_active:
+		return
+	if not response.ok:
+		var error := String(response.body.get("error", "")) if response.body is Dictionary else ""
+		warning.emit("A memória não cedeu: %s" % (error.get_slice(": ", error.get_slice_count(": ") - 1) if error != "" else "erro %d" % response.status))
+		return
+	var told: Variant = response.body.get("told") if response.body is Dictionary else null
+	warning.emit(String(told) if told != null else "Nada novo lhe veio à memória, mas a pessoa resiste menos.")
+	Registry.unnamed.clear()
+	await load_goals()
 
 
 ## #1308: a janela da pessoa (Tab), na aba `id` ou na última usada; o corpo e as metas são lidos na hora ao abrir.
@@ -1349,6 +1389,10 @@ func _balloon_for(id: int, body: Dictionary) -> void:
 	_ballooned[id] = true
 	if actor.has_method("apply_outfit"):
 		actor.apply_outfit(body.get("outfit")) # #316: a roupa vestida pela ficha (no sandbox a casa é desenhada na rua: o corpo e quem mora com ele não são ocupantes do interior)
+	var startled: String = suspicion.said(id, Time.get_ticks_msec())
+	if startled != "":
+		actor.set_thought(startled)
+		return
 	var text := String(body.get("thought", "")) if body.get("thought") != null else ""
 	if text == "" and labels != null and body.get("currentAction") != null and int(body.currentAction) != IDLE_ACTION:
 		text = labels.label_for(int(body.currentAction))
@@ -1377,7 +1421,7 @@ func _balloon_ids() -> Array:
 ## #287: tira o balão de quem este HUD parou de ler: o texto velho nunca fica no ar enquanto o motor diz outra coisa.
 func _drop_stale_balloons(keep: Array) -> void:
 	for id in _ballooned.keys():
-		if not keep.has(id):
+		if not keep.has(id) and suspicion.said(int(id), Time.get_ticks_msec()) == "":
 			_clear_balloon(int(id))
 
 
@@ -2991,6 +3035,8 @@ static func menu_entries(from: Array, name_of: Callable = Callable()) -> Array:
 					entries.append({"text": line, "kind": kind, "id": int(offer.id), "verb": String(verb), "resource": int(item.resourceId)})
 			else:
 				var act := String(VERB_TEXT.get(String(verb), String(verb)))
+				if String(verb) == "strike":
+					act = SuspicionView.marked(act, offer.get("oddStrike"))
 				entries.append({"text": act if String(verb) == "handover" else "%s: %s" % [title, act], "kind": kind, # #201: quem ela é, ele já sabe: está nos braços dele
 					"id": int(offer.id), "verb": String(verb), "resource": -1})
 		if kind == "person": # #259: o menu social da pessoa ("Interagir ▸"), junto do Conversar de sempre

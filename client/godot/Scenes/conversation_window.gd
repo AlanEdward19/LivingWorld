@@ -10,6 +10,7 @@ signal warning(text: String)
 signal stayed() ## #1450: parou de andar ainda perto: a conversa segue, e a janela volta a segurar o mundo
 signal walked() ## #1450: o jogador apertou para andar: a janela larga o mundo e o corpo; quem encerra é o motor, ao se afastar
 
+const SuspicionView := preload("res://Scenes/suspicion_view.gd")
 const BodyBusy := preload("res://Scenes/body_busy.gd")
 const HISTORY_MIN_HEIGHT := 110.0 ## #237: o histórico nunca encolhe a ponto de cortar linhas (cabem as últimas falas)
 const REPLY_TIMEOUT := 10.0 ## orçamento do servidor (até 7 s com o Claude) + margem
@@ -52,7 +53,12 @@ var usage_text := "" ## #60: o que a conta Claude do jogador gastou (turno, conv
 var input: LineEdit
 var game_style := false ## #233: modo jogador: a fala do NPC em destaque, escolhas numeradas (1–9) e texto livre com Enter
 var player_id := "" ## #455: quem joga (as falas são do corpo dele); vazio = sem falas prontas, só o texto livre
-var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor
+var choices: Array = [] ## #455: [{id, text, interaction, available, reason, effect, end}] na ordem do motor; #1462: só as que estão na tela
+var _all: Array = [] ## #1462: todas as do motor; as `more` ficam em "Mais"
+var _told := {} ## #1462: as falas de só conversa já ditas nesta conversa: não se repetem
+var _expanded := false
+var top_room := -1.0 ## #1462: até que altura da tela a janela cresce; negativo: a faixa fixa do observador
+var _gap: Label ## #1462: a lembrança que falta ("Você ainda não alcança esta lembrança...")
 var choices_row: VBoxContainer ## #631: as falas numa lista (uma por linha, quebrando), como cabe na coluna da direita do modo jogador
 var _said: Label ## #543: a última fala do NPC no histórico, em destaque (antes uma segunda cópia dela ficava embaixo: a fala aparecia duas vezes)
 const SAID_SIZE := 17 ## px da fala em destaque
@@ -89,6 +95,12 @@ func _init() -> void:
 	end_button.text = "Encerrar (Esc)"
 	end_button.pressed.connect(func(): end_conversation())
 	header.add_child(end_button)
+	_gap = Label.new()
+	_gap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_gap.add_theme_font_size_override("font_size", 14)
+	_gap.add_theme_color_override("font_color", Color("c9b6f2"))
+	_gap.visible = false
+	box.add_child(_gap)
 	_scroll = ScrollContainer.new()
 	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -99,6 +111,8 @@ func _init() -> void:
 	_history.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_history.alignment = BoxContainer.ALIGNMENT_END # #631: as falas assentam embaixo, junto das escolhas (a coluna alta não deixa um vão entre elas)
 	_scroll.add_child(_history)
+	_history.minimum_size_changed.connect(func(): fit.call_deferred())
+	box.minimum_size_changed.connect(func(): fit.call_deferred())
 	_status = Label.new()
 	_status.modulate = Color(1, 1, 1, 0.7)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -146,6 +160,23 @@ static func _panel_style() -> StyleBoxFlat:
 	return UiTheme._box(Color(0.07, 0.09, 0.13, 0.96), 10)
 
 
+## #1462: a altura do histórico é a do que foi dito, até o que a tela dá; além disso, rola. Sem fala nenhuma, não ocupa nada.
+func fit() -> void:
+	if top_room < 0.0:
+		_scroll.visible = true
+		_scroll.custom_minimum_size.y = HISTORY_MIN_HEIGHT
+		return
+	if not is_inside_tree():
+		return
+	_scroll.visible = not lines.is_empty()
+	var others := get_combined_minimum_size().y - (_scroll.get_combined_minimum_size().y if _scroll.visible else 0.0)
+	var room := maxf(get_viewport_rect().size.y - top_room + offset_bottom - others, HISTORY_MIN_HEIGHT)
+	var wanted := minf(_history.get_combined_minimum_size().y, room)
+	if not is_equal_approx(_scroll.custom_minimum_size.y, wanted):
+		_scroll.custom_minimum_size.y = wanted
+		_scroll_down()
+
+
 ## Pede a conversa; só `Accepted` abre a janela, os demais mostram o motivo em português.
 func start(id: int, name: String) -> void:
 	if is_open:
@@ -183,7 +214,10 @@ func _open(id: int, name: String, session: int) -> void:
 	fallback_text = ""
 	_set_status("")
 	_show_usage(null)
-	choices = []
+	_all = []
+	_told = {}
+	_expanded = false
+	_gap.visible = false
 	_show_choices()
 	choices_row.visible = game_style
 	_said = null
@@ -229,11 +263,38 @@ func refresh_choices() -> void:
 	if known != "" and known != npc_name: # #209: quem possui não sabia o nome (ou acaba de aprender): o título segue o que o motor diz que se sabe
 		npc_name = known
 		_title.text = "Conversando com %s" % known
-	choices = (response.body.get("choices", []) as Array).slice(0, MAX_KEYS) if response.ok and response.body is Dictionary and response.body.get("choices") is Array else []
+	_all = response.body.get("choices", []) if response.ok and response.body is Dictionary and response.body.get("choices") is Array else []
+	var missing: Variant = response.body.get("unreached") if response.ok and response.body is Dictionary else null
+	_gap.text = String(missing) if missing != null else ""
+	_gap.visible = _gap.text != ""
+	_show_choices()
+
+
+## #1462: as falas da tela: as que o motor pôs na frente, menos as já ditas, com as seguintes no lugar destas; "Mais" mostra o resto.
+func _arrange() -> bool:
+	var fresh: Array = _all.filter(func(c: Dictionary) -> bool: return not _told.has(c.get("id")))
+	var front: int = _all.filter(func(c: Dictionary) -> bool: return not c.get("more", false)).size()
+	var room: int = front - fresh.filter(func(c: Dictionary) -> bool: return not c.get("more", false)).size()
+	var hidden := false
+	choices = []
+	for choice: Dictionary in fresh:
+		if choice.get("more", false) and not _expanded:
+			if room <= 0:
+				hidden = true
+				continue
+			room -= 1
+		choices.append(choice)
+	choices = choices.slice(0, MAX_KEYS)
+	return hidden
+
+
+func _show_more() -> void:
+	_expanded = true
 	_show_choices()
 
 
 func _show_choices() -> void:
+	var hidden := _arrange()
 	for child in choices_row.get_children():
 		choices_row.remove_child(child)
 		child.queue_free()
@@ -243,6 +304,9 @@ func _show_choices() -> void:
 		var button := Button.new()
 		var reason := String(choice.get("reason", "")) if choice.get("reason") != null else ""
 		button.text = "%d  %s" % [i + 1, String(choice.get("text", ""))] + ("  (%s)" % reason if not ok and reason != "" else "")
+		if choice.get("odd") != null: # #1462: foge do jeito da pessoa possuída: dito antes de escolher
+			button.text = SuspicionView.marked(button.text, choice.odd)
+			button.add_theme_color_override("font_color", SuspicionView.AMBER)
 		button.tooltip_text = reason
 		button.modulate = Color.WHITE if ok else DIM # a que não vale agora fica esmaecida, com o motivo do motor
 		button.focus_mode = Control.FOCUS_NONE
@@ -250,6 +314,13 @@ func _show_choices() -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART # #631: a fala longa quebra dentro da coluna
 		button.pressed.connect(func(): pick(i))
 		choices_row.add_child(button)
+	if hidden:
+		var more := Button.new()
+		more.text = "%d  Mais" % (choices.size() + 1)
+		more.focus_mode = Control.FOCUS_NONE
+		more.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		more.pressed.connect(_show_more)
+		choices_row.add_child(more)
 
 
 func send(text: String) -> void:
@@ -317,6 +388,8 @@ func pick(index: int) -> void:
 			return
 		if done.body is Dictionary and done.body.get("note") != null:
 			_add_line("", String(done.body.note), "") # o que aconteceu, com as palavras do motor
+	if choice.get("effect") in [null, "talk"] and not bool(choice.get("end", false)):
+		_told[choice.get("id")] = true
 	await send(String(choice.get("text", "")))
 	if bool(choice.get("end", false)) and is_open:
 		await end_conversation()
@@ -334,6 +407,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.keycode >= KEY_1 and event.keycode < KEY_1 + choices.size():
 		get_viewport().set_input_as_handled()
 		pick(event.keycode - KEY_1)
+	elif event.keycode == KEY_1 + choices.size() and choices_row.get_child_count() > choices.size():
+		get_viewport().set_input_as_handled()
+		_show_more()
 	elif event.keycode == KEY_ENTER or event.keycode == KEY_KP_ENTER:
 		get_viewport().set_input_as_handled()
 		input.grab_focus()

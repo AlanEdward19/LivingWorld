@@ -15,7 +15,8 @@ namespace LivingWorld.Simulation.Objects;
 /// <summary>Uma interação social como o cliente a lê para quem está perto: id, nome, categoria, se vale agora e, se não, o motivo.</summary>
 public sealed record SocialOption(string Id, string Name, string Category, string CategoryName, bool Available, string? Reason, int Seconds,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool CanCall = false,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FreeAtText = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? FreeAtText = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string? Odd = null); // #1462
 
 /// <summary>A relação vista de quem pergunta: o que a outra pessoa sente (afeto e confiança, 0–100), o que quem pergunta sente, o estado do par, o humor dela
 /// e a última coisa que aconteceu entre os dois (texto do catálogo, com o instante em ms de mundo).</summary>

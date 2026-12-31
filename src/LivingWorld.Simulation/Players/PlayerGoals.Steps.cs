@@ -136,7 +136,7 @@ public static partial class PlayerGoals
         }
         var work = c.Offers.FirstOrDefault(o => o.Id == w.Id.Value && o.Kind is "workshop" or "field" && o.Verbs.Contains("work"));
         if (work is not null) return Use(c, work, "work", "Trabalhar");
-        if (npc.CurrentLocation == w.Location && !PossessorLore.CraftUnknown(world, npc)) return Act(c, ActionType.Work, "Trabalhar");
+        if (npc.CurrentLocation == w.Location) return Act(c, ActionType.Work, "Trabalhar");
         return Go(c, "Seu posto de trabalho", w.Location);
     }
 }
