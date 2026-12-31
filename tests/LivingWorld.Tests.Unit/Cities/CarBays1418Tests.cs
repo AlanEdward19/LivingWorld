@@ -38,6 +38,23 @@ public class CarBays1418Tests
         return world;
     }
 
+    /// <summary>A vaga é função do mundo, e não de quando se pergunta: quem perguntou antes de os quintais serem marcados vê depois a mesma vaga que um mundo aberto agora.</summary>
+    [Theory]
+    [InlineData("bairro-das-horas")]
+    [InlineData("vale-da-brasa")]
+    public void The_bays_do_not_depend_on_when_they_were_first_asked(string id)
+    {
+        var (early, late) = (World(id), World(id));
+        long tick = early.Ground!.ObstacleTick;
+        early.Ground.ObstacleTick = -1;
+        var before = All(early);
+        early.Ground.ObstacleTick = tick;
+        Assert.Equal(All(late), All(early));
+        Assert.NotEqual(before, All(early)); // os quintais mudam mesmo alguma vaga
+
+        static List<CarBays.Bay?> All(WorldState world) => [.. world.Buildings.Select(b => CarBays.For(world, b))];
+    }
+
     private static IReadOnlyList<CellCoord> Under(WorldState world, (long Home, CellCoord Cell, int HeadX, int HeadY, CarTrip? Trip) car) =>
         HomeFreight.Covered(world, car.Cell, car.HeadX != 0 ? (1, 0) : (0, 1), car.HeadX != 0 ? (0, 1) : (1, 0));
 

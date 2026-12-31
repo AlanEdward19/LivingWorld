@@ -21,6 +21,8 @@ internal static class CarBays
     {
         public readonly Dictionary<long, Bay> Of = [];
         public int Places; // quantos locais de trabalho havia: um novo pode ser a loja de móveis
+        public long Tick; // de quando são os quintais lidos: eles se refazem na virada do mês, e não com os prédios
+        public ulong Yards;
         /// <summary>As células que um carro na vaga cobre (menos as soleiras).</summary>
         public readonly HashSet<CellCoord> Cells = [];
         /// <summary>As soleiras: nunca tapadas.</summary>
@@ -40,7 +42,17 @@ internal static class CarBays
     internal static Lot? Of(WorldState world)
     {
         if (HomeFreight.HaulOf(world) is not { CurbReach: > 0 } haul || HomeFreight.VehicleOf(haul) is not { SizeM: { Count: >= 2 } } || BuildingGroundIndex.Current(world) is not { } cover) return null;
-        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count ? lot : Made(world, cover, haul.CurbReach);
+        return Lots.TryGetValue(cover, out var lot) && lot.Places == world.Workplaces.Count && SameYards(world, lot) ? lot : Made(world, cover, haul.CurbReach);
+    }
+
+    /// <summary>Os quintais são os que as vagas leram? Sem isto a vaga dependeria de quando alguém perguntou por ela, e o save aberto daria outra.</summary>
+    private static bool SameYards(WorldState world, Lot lot)
+    {
+        long tick = world.Ground?.ObstacleTick ?? 0;
+        if (lot.Tick == tick) return true;
+        if (lot.Yards != StreetRoutes.YardStampOf(world)) return false;
+        lot.Tick = tick;
+        return true;
     }
 
     private static Lot Made(WorldState world, object cover, int reach)
@@ -70,7 +82,7 @@ internal static class CarBays
 
     private static Lot Build(WorldState world, int reach)
     {
-        var lot = new Lot { Places = world.Workplaces.Count };
+        var lot = new Lot { Places = world.Workplaces.Count, Tick = world.Ground?.ObstacleTick ?? 0, Yards = StreetRoutes.YardStampOf(world) };
         var steps = lot.Steps;
         var paths = new HashSet<CellCoord>(); // por onde cada porta e cada portão de quintal chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua
