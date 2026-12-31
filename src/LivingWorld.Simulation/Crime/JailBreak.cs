@@ -69,7 +69,8 @@ internal static class JailBreak
         if (!pays) return 0;
         double nerve = (100 - npc.Personality.RiskAversion) / 100.0;
         double days = held.UntilTick is { } until ? (until - world.CurrentDate.TotalHours) / (double)world.Calendar.HoursPerDay
-            : world.Crime!.Cases.Find(c => c.Id == held.CaseId)?.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? rules.LongDays : world.CrimeRules!.CourtOn!.JailDaysMin;
+            : world.Crime!.Cases.Find(c => c.Id == held.CaseId)?.Kind is CrimeKind.Homicide or CrimeKind.Kidnapping or CrimeKind.SexualAssault ? rules.LongDays
+            : world.CrimeRules!.CourtOn!.Penalties?.DaysFor(world.CrimeRules.CourtOn.JailFrom) ?? world.CrimeRules.CourtOn.JailDaysMin; // #1023: a cadeia mais leve da época
         double stake = Math.Clamp(days / Math.Max(1, rules.LongDays), 0, 1);
         bool leaves = npc.Household is { } id && world.FindHousehold(id) is { } home && home.Members.Any(m => m != npc.Id && world.FindNpc(m) is { IsAlive: true });
         return rules.ChancePerDay * nerve * nerve * stake * (leaves ? 1 - rules.FamilyHolds * npc.Personality.Loyalty / 100.0 : 1) * (1 - Math.Clamp(danger, 0, 1));

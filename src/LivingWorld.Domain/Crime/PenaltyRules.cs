@@ -4,7 +4,7 @@ namespace LivingWorld.Domain.Crime;
 
 /// <summary>#1023: as penas que a época tem (<see cref="CourtRules.Penalties"/>): quais existem, quanto dura a cadeia em cada faixa de gravidade e a fração de
 /// cada pena nos crimes mais graves. Pena que a época não tem vira a mais próxima que ela tem; repor o que tirou existe sempre. Nulo = as penas de sempre.
-/// De onde vêm os números de cada época: <c>docs/domain/court-and-prison.md</c>.</summary>
+/// De onde vêm os números de cada época: <c>docs/domain/penalties-by-era.md</c>.</summary>
 public sealed record PenaltyRules
 {
     /// <summary>Os nomes das penas (os do veredito), da mais leve à mais grave; a posição + 1 é o degrau.</summary>

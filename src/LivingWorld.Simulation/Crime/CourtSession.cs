@@ -455,6 +455,7 @@ internal static class CourtSession
             court.Outlaws.Remove(outlaw);
             CourtCustody.Release(world, ctx, held, "sentenca", silent: true, onward: epoch.Has((int)SentenceDegree.Jail));
             if (epoch.Has((int)SentenceDegree.Jail)) Jail(world, ctx, npc, asCase, world.CrimeRules.CourtOn!.BanishFrom, held);
+            JailBreak.Owed(world, ctx, npc, asCase, held); // #1247
         }
         else Justice.Banish(world, ctx, npc, asCase, "reincidente");
     }

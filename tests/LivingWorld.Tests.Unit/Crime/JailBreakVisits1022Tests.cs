@@ -1,6 +1,8 @@
 using LivingWorld.Domain.Crime;
+using LivingWorld.Domain.Geography;
 using LivingWorld.Simulation.Crime;
 using LivingWorld.Simulation.Players;
+using LivingWorld.Simulation.Scheduling;
 using static LivingWorld.Tests.Unit.Extraordinary.Realtime.PowerArena;
 
 namespace LivingWorld.Tests.Unit.Crime;
@@ -64,5 +66,20 @@ public class JailBreakVisits1022Tests
         PlayerAway.Return(a.World, a.Ctx, a.Hero);
         Assert.Same(held, a.World.Crime!.Court!.CustodyOf(a.Hero.Id.Value));
         Assert.Equal((2L, a.World.CurrentDate.TotalHours), (held.FoodLeft, held.LastVisitTick!.Value));
+    }
+
+    /// <summary>Dado por morto enquanto está fora do jogo: a comida da cela vai com o que é dele para os seus, e não some na volta da corte.</summary>
+    [Fact]
+    public void The_food_left_to_someone_given_up_for_dead_goes_home()
+    {
+        var (a, held) = Cell(new CourtRules { JailVisits = new VisitRules() }, player: true);
+        var home = a.World.FindHousehold(a.Hero.Household!.Value)!;
+        var food = new ResourceType(a.World.EconomyRules.FoodResourceId);
+        held.FoodLeft = 2;
+        PlayerAway.Leave(a.World, a.Ctx, a.Hero);
+        long before = home.Stock.GetValueOrDefault(food), since = a.Hero.DisappearedAtTick!.Value;
+        new PlayerSearchSystem().HandleEvent(a.World, a.Ctx, new ScheduledEvent(since, 0, PlayerSearchSystem.SystemName, $"presume|{a.Hero.Id.Value}|{since}"));
+        Assert.NotNull(a.Hero.PresumedDeadAtTick);
+        Assert.Equal((0L, before + 2), (held.FoodLeft, home.Stock.GetValueOrDefault(food)));
     }
 }

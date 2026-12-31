@@ -141,9 +141,12 @@ public class Penalties1023Tests
         var court = world.Crime!.Court ??= new CourtLedger();
         CourtSession.OnBanished(world, npc, new CrimeCase { Id = 7, Kind = CrimeKind.Homicide, Accused = npc.Id.Value, City = city.Id.Value, Victim = hurt.Id.Value, ReportedBy = told.Id.Value }, 0);
         CourtCustody.Put(world, npc, CustodyKind.Awaiting, 7, Here, null, world.CurrentDate.TotalHours);
+        court.CustodyOf(npc.Id.Value)!.Attempts = 1; // #1247: tentou fugir enquanto esperava
         CourtSession.Daily(world, Ctx(world), 1, courtDay: true);
         Assert.Null(court.OutlawOf(npc.Id.Value));
         var sentence = court.CustodyOf(npc.Id.Value)!;
+        int days = rules.Court!.Penalties!.Gravest!["homicidio"].JailDays + JailBreakRules.Default.CaughtDays;
+        Assert.Equal((long)days * world.Calendar.HoursPerDay, sentence.UntilTick - sentence.StartTick);
         Assert.Equal((CustodyKind.Sentence, hurt.Id.Value, told.Id.Value), (sentence.Kind, sentence.Victim, sentence.Accuser)); // #1022: nenhum dos dois o visita
         Assert.True(npc.IsAlive);
         Assert.Equal(city.Id, npc.City);
