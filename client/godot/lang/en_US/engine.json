@@ -1574,6 +1574,7 @@
 "move: parede": "move: wall",
 "move: parede (entra e sai só pela porta)": "move: wall (you only go in and out through the door)",
 "move: parede (no andar de cima só se anda dentro do prédio)": "move: wall (upstairs you can only walk inside the building)",
+"move: água funda demais para andar": "move: the water is too deep to walk in",
 "movement: %s está %s": "movement: %s is %s",
 "movement: %s já está no ar": "movement: %s is already in the air",
 "movement: ali só há água ou vão sem saída a pé; mire em chão seco": "movement: there's only water or a gap with no way out on foot there; aim for dry ground",

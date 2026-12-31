@@ -387,6 +387,26 @@ func test_the_land_animal_goes_around_the_river_and_the_house_is_under_the_bird(
 	fauna.free()
 
 
+func test_the_bird_flies_over_the_slope_beside_it() -> void:
+	var corners := PackedFloat32Array() # um paredão de 9 ao lado do lugar da ave
+	for y in N + 1:
+		for x in N + 1:
+			corners.append((9.0 if x >= 14 else 0.0) * Grid.cell_meters)
+	Grid.use_hills(corners.to_byte_array(), N, N)
+	var fauna := _wild([{"species": "ave", "medium": "Air", "look": {"body": "bird", "lengthM": 0.4, "heightM": 0.3, "wingspanM": 1.0, "flightM": 5.0}}])
+	fauna.store.animals = {2: _animal(2, "ave", Vector2i(12, 12), "Fly")}
+	fauna.rebuild()
+	for k in 60:
+		fauna.step(0.1)
+	var top := -INF
+	for k in 48:
+		var at: Vector3 = fauna._place[2] + Vector3(cos(TAU * k / 48.0), 0, sin(TAU * k / 48.0)) * float(fauna._orbit[2][0]) * 1.2
+		top = maxf(top, Grid.lift_at(at.x, at.z))
+	check(top > 8.0, "a volta dela passa pelo paredão (%.1f)" % top)
+	check(fauna._place[2].y + fauna._orbit[2][1] * 0.9 > top, "e por cima dele (%.1f)" % fauna._orbit[2][1])
+	fauna.free()
+
+
 func test_the_turtle_has_a_shell_and_flippers_and_the_far_mesh_is_simple() -> void:
 	var look := {"body": "turtle", "lengthM": 0.9, "heightM": 0.3, "girth": 0.72, "head": 0.17, "neck": 0.12, "tail": 0.06}
 	var mesh := AnimalMesh.build(look)
