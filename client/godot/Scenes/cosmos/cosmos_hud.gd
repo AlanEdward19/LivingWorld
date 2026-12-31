@@ -149,12 +149,12 @@ func _show_way(u: float, top: float) -> void:
 		_way_key = key
 		_way_age = _age
 		_write_way(rung, place, living)
-	_path.position = Vector2(24.0, top + 54.0)
+	_path.position = Vector2(_side() + 24.0, top + 54.0)
 	here_button.visible = rung > 0 or not view.at_place(place)
-	here_button.position = Vector2(24.0, top + 82.0)
+	here_button.position = Vector2(_side() + 24.0, top + 82.0)
 	house_button.visible = here_button.visible and living != place
 	house_button.position = here_button.position + Vector2(here_button.size.x + 8.0, 0.0)
-	card.position = Vector2(24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
+	card.position = Vector2(_side() + 24.0, top + (82.0 + PLACE_H + 8.0 if here_button.visible else 82.0))
 	_marker = view.pointer_here(_marker_room())
 	marker_box = Rect2()
 	if not _marker.is_empty():
@@ -171,7 +171,7 @@ func _show_way(u: float, top: float) -> void:
 func _write_way(rung: int, place: Dictionary, living: Dictionary) -> void:
 	var text := ""
 	var font := get_theme_default_font()
-	for step in fit_path(view.path(), rung, size.x - 48.0, func(t: String) -> float: return font.get_string_size(tr(t), HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
+	for step in fit_path(view.path(), rung, size.x - _side() * 2.0 - 48.0, func(t: String) -> float: return font.get_string_size(tr(t), HORIZONTAL_ALIGNMENT_LEFT, -1, PATH_SIZE).x):
 		var name: String = step[0].replace("[", "[lb]")
 		text += (JOIN if text != "" else "") + ("[color=#ffe0a0]%s[/color]" if step[1] == rung else "[color=#a9b8d6]%s[/color]") % name
 	if text != _path_text:
@@ -210,10 +210,15 @@ static func fit_path(steps: Array, rung: int, room: float, wide: Callable) -> Ar
 	return []
 
 
+## #1442: no ultrawide os textos e botões ficam na área central, como no resto do jogo.
+func _side() -> float:
+	return preload("res://Scenes/menu/menu_kit.gd").side_room(size)
+
+
 ## Onde a seta pode ficar: fora do título, da escada e da ficha aberta.
 func _marker_room() -> Rect2:
-	var left: float = card.position.x + card.size.x + MARGIN.x if card.visible else MARGIN.x
-	return Rect2(left, MARGIN.y, maxf(size.x - left - 170.0 - 70.0, 1.0), maxf(size.y - MARGIN.y - 70.0, 1.0))
+	var left: float = card.position.x + card.size.x + MARGIN.x if card.visible else _side() + MARGIN.x
+	return Rect2(left, MARGIN.y, maxf(size.x - _side() - left - 170.0 - 70.0, 1.0), maxf(size.y - MARGIN.y - 70.0, 1.0))
 
 
 func _draw_marker() -> void:
@@ -267,17 +272,17 @@ func follow(delta: float) -> void:
 	_title.text = view.place_name()
 	_measure.text = "%s  ·  altura da vista: %s" % [view.scale_name(), Text.length(view.model.real_height(view.camera.height, u))]
 	var top := 66.0
-	_title.position = Vector2(24.0, top)
-	_measure.position = Vector2(24.0, top + 32.0)
-	_hint.position = Vector2(24.0, size.y - 38.0)
+	_title.position = Vector2(_side() + 24.0, top)
+	_measure.position = Vector2(_side() + 24.0, top + 32.0)
+	_hint.position = Vector2(_side() + 24.0, size.y - 38.0)
 	_hint.modulate.a = 1.0 if _saying > 0.0 else 1.0 - 0.6 * smoothstep(12.0, 16.0, _age)
-	_ladder.position = Vector2(size.x - 132.0, (size.y - _ladder.size.y) * 0.5)
+	_ladder.position = Vector2(size.x - _side() - 132.0, (size.y - _ladder.size.y) * 0.5)
 	_show_way(u, top)
 	card.tick()
 	if _oversee != null:
-		_oversee.position = Vector2(size.x - 24.0 - _oversee.size.x, top)
+		_oversee.position = Vector2(size.x - _side() - 24.0 - _oversee.size.x, top)
 		if orders != null:
-			orders.position = Vector2(size.x - 156.0 - orders.size.x, top + 44.0)
+			orders.position = Vector2(size.x - _side() - 156.0 - orders.size.x, top + 44.0)
 			if orders.visible:
 				orders.tick()
 				orders.fit(size.y - orders.position.y - ORDERS_END)
@@ -339,7 +344,7 @@ func _collect(u: float) -> void:
 				wanted.append([float(city.people), city.name, s.at, s.px, s.show * (1.0 - smoothstep(0.42, 0.62, u)), hovered.get("id", "") == city.id])
 	wanted.sort_custom(func(a, b): return a[0] > b[0] or a[0] == b[0] and a[1] < b[1]) # empate decidido sempre igual: o nome não pisca
 	labels.clear()
-	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(16, 60), Vector2(460, 126)), Rect2(Vector2(16, size.y - 44.0), Vector2(700, 40)), Rect2(Vector2(0, size.y - 88.0), Vector2(430, 88))] # a ajuda e, sobre ela, os Acontecimentos
+	var used: Array[Rect2] = [Rect2(_ladder.position, _ladder.size).grow(6.0), Rect2(Vector2(_side() + 16.0, 60), Vector2(460, 126)), Rect2(Vector2(_side() + 16.0, size.y - 44.0), Vector2(700, 40)), Rect2(Vector2(_side(), size.y - 88.0), Vector2(430, 88))] # a ajuda e, sobre ela, os Acontecimentos
 	if card.visible:
 		used.append(card.get_rect())
 	if marker_box.has_area():

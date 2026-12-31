@@ -5,6 +5,7 @@ const WorldTime := preload("res://Contract/world_time.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const GUEST_BALLOON_M := 10.0 ## playtest 9: até onde a pessoa perto do corpo recebe balão (o visitante)
 
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Panels := preload("res://Scenes/panels.gd")
 const UiTheme := preload("res://Scenes/ui_theme.gd")
 const ObserverMenu := preload("res://Scenes/observer_menu.gd") ## #1190: o ☰ da barra
@@ -78,23 +79,40 @@ static func build(app) -> void:
 	app.stage.interior_view.furniture_outdated.connect(func(): app.session.refresh_interior()) # #516: a enxerga posta na hora de deitar aparece para quem já olhava a casa
 	ui.add_child(app.stage)
 	app.stage.world = app.world_view # #227: o mundo que a casa em foco esconde
+	var center := _layer_of(ui, "Center") # #1442: barra, HUD e janelas numa área central: na tela ultrawide não vão parar nos cantos
+	app.wide_ui = _layer_of(ui, "Wide")
+	var fit := func() -> void:
+		var room: float = Kit.side_room(ui.size)
+		center.offset_left = room
+		center.offset_right = -room
+	ui.resized.connect(fit)
+	fit.call()
 	FrameCost.add("app.build_ui", started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
-	_top_bar(app, ui)
-	await _side(app, ui, started)
+	_top_bar(app, center)
+	await _side(app, center, started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
-	await _windows(app, ui, started)
+	await _windows(app, center, started)
 	await _breathe(app)
 	started = Time.get_ticks_usec()
-	_bottom(app, ui)
+	_bottom(app, center)
 	_overlays(app, ui)
 	app.underground.bind(app, ui)
 	app.minimap.visibility_changed.connect(func(): place_list(app)) # #436: a lista desce quando o minimapa aparece
 	place_list(app)
 	hold_hover_on_open(app)
 	FrameCost.add("app.build_ui", started) # #536: cada quadro do nascimento do jogo (diagnóstico do `meter`)
+
+
+static func _layer_of(ui: Control, called: String) -> Control:
+	var layer := Control.new()
+	layer.name = called
+	layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(layer)
+	return layer
 
 
 ## #536: o jogo nasce em vários quadros (antes, um só de 300–700 ms com a tela parada), atrás da tela de entrada, que nasce primeiro.
@@ -111,6 +129,8 @@ static func cover(app) -> void:
 
 
 static func _loading(app, theme: Theme) -> void:
+	if app.loading != null and is_instance_valid(app.loading): # #1446: abrir o mundo de novo troca a tela de entrada; a de antes ficava por cima e levava o clique
+		app.loading.get_parent().get_parent().queue_free()
 	var layer := CanvasLayer.new()
 	layer.name = "LoadingLayer"
 	layer.layer = 6
@@ -167,7 +187,7 @@ static func _top_bar(app, ui: Control) -> void:
 	app.breadcrumb.text = "Mundo"
 	app.breadcrumb.add_theme_font_size_override("font_size", 19)
 	app.breadcrumb.clip_text = true # #222: nome longo corta em vez de empurrar os botões para fora da tela
-	app.breadcrumb.draw.connect(func(): fit_name(app.breadcrumb, CRUMB_CAP, app._ui.size.x)) # #1225: a largura do nome, não uma fatia da sobra
+	app.breadcrumb.draw.connect(func(): fit_name(app.breadcrumb, CRUMB_CAP, ui.size.x)) # #1225: a largura do nome, não uma fatia da sobra
 	app.breadcrumb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	app.breadcrumb.mouse_filter = Control.MOUSE_FILTER_STOP # #222: clicar no nome da cidade abre a ficha dela
 	app.breadcrumb.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -186,8 +206,11 @@ static func _top_bar(app, ui: Control) -> void:
 	app.follow_label.add_theme_color_override("font_color", Color("9fe0a8"))
 	app.follow_label.clip_text = true
 	app.follow_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	app.follow_label.draw.connect(func(): fit_name(app.follow_label, FOLLOW_CAP, app._ui.size.x)) # #1225: sem isto a largura era zero e o texto não aparecia
+	app.follow_label.draw.connect(func(): fit_name(app.follow_label, FOLLOW_CAP, ui.size.x)) # #1225: sem isto a largura era zero e o texto não aparecia
 	bar.add_child(app.follow_label)
+	bar.pre_sort_children.connect(func(): # #1442: a janela mudou de largura: o nome se mede antes de a barra se arrumar, não um quadro depois
+		fit_name(app.breadcrumb, CRUMB_CAP, ui.size.x)
+		fit_name(app.follow_label, FOLLOW_CAP, ui.size.x))
 	var left_spacer := Control.new()
 	left_spacer.custom_minimum_size.x = 12
 	bar.add_child(left_spacer)
@@ -340,7 +363,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	app.player_hud.player_id = app.player_id if app.player_id != "" else PlayerProfile.load_or_create()
 	app.player_hud.session_enabled = true
 	app.player_hud.turned.connect(func(by: Vector2): app.rig.look(by)) # #1361: o analógico direito
-	app.player_hud.strike_wanted.connect(func(): app.strike_at(app.aim_point()))
+	app.player_hud.strike_wanted.connect(func(): app.Shortcuts.click(app, app.aim_point(), true))
 	app.player_hud.settings = app.settings # #238: o guia da primeira posse lembra, nas preferências locais, em que mundo já foi visto
 	app.player_hud.full_possession = app.admin_enabled # #222: jogo local (admin): posse plena, sem recusa de vontade # AD-197a: sessão por token e canal persistente; o id local fica só como reserva
 	app.player_hud.unclaimed.connect(func(button: InputEventJoypadButton): app.Shortcuts.unclaimed(app, button))
@@ -503,6 +526,7 @@ static func _side(app, ui: Control, started: int = 0) -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	ui.add_child(hint)
 	app.rig.mode_changed.connect(app._on_camera_mode)
+	app.rig.mode_changed.connect(app.sync_cursor.unbind(1))
 	app.rig.blockers = app.camera_blockers # AD-197p: braço de mola contra os prédios desenhados
 	var rig = app.rig
 	app.stage.eye_in_body = func() -> bool: return rig.mode == rig.FIRST and not rig.blending() # #598: na 1ª pessoa assentada a casa não esmaece nada
@@ -614,7 +638,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 		await _breathe(app)
 		started = Time.get_ticks_usec()
 		window.warning.connect(func(text: String): app.toasts.push(text))
-		ui.add_child(window)
+		(app.wide_ui if window == app.creator else ui).add_child(window)
 		if window == app.creator: # #222: o criador é a janela central da tela toda: não se encaixa nem se arrasta, só vem para a frente
 			app.router.floating[window] = true
 			window.closed.connect(func(): app.router.closed(window))
@@ -647,13 +671,14 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.mind.offset_right = -PlayerFrame.EDGE
 	app.mind.offset_top = CONVERSATION_TOP
 	app.mind.offset_bottom = -PlayerFrame.EDGE
-	app.player_hud.mind_requested.connect(func(): if not app.modal.active: app.mind.toggle()) # nunca por cima de um popup
+	app.player_hud.mind_requested.connect(func(): if not app.modal.active and app.player_hud.can_enter_mind(): app.mind.toggle()) # nunca por cima de um popup
 	app.modal.changed.connect(func(open: bool): if open: app.mind.close()) # a coluna é a mesma da mochila e da conversa: uma de cada vez
 	app.player_hud.released.connect(app.mind.forget)
 	app.player_hud.switched.connect(func(_a = null, _b = null): app.mind.forget())
 	if app.player_frame != null: # a faixa de teclas quebra a linha antes da coluna em vez de passar por baixo dela
 		app.mind.visibility_changed.connect(func(): app.player_frame.hints.offset_right = -PlayerFrame.EDGE * (2 if app.mind.visible else 1) - (CONVERSATION_W if app.mind.visible else 0.0))
 	ui.add_child(app.mind)
+	app.mind.visibility_changed.connect(app.sync_cursor)
 	FrameCost.add("app.build_ui", started)
 
 
@@ -748,7 +773,7 @@ static func _bottom(app, ui: Control) -> void:
 	app.tooltip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	app.tooltip_label = Label.new()
 	app.tooltip.add_child(app.tooltip_label)
-	ui.add_child(app.tooltip)
+	app.wide_ui.add_child(app.tooltip) # segue o mouse, em qualquer canto da tela
 	app.tooltip.visibility_changed.connect(app.selection.sync_card) # #642: cartão à vista, a etiqueta da mesma pessoa some
 
 

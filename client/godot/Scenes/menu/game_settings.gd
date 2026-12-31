@@ -6,12 +6,14 @@ extends RefCounted
 ## tamanho das legendas). Tudo vale na hora (`apply`) e volta igual ao reabrir o jogo.
 
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
+const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const Music := preload("res://Scenes/music.gd")
 const UserDir := preload("res://Contract/user_dir.gd")
 const DEFAULT_PATH := "user://settings.cfg"
 const UI_SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
 ## Janela (fora da tela cheia): só as que cabem no monitor aparecem nas Opções. A do projeto (1600×900) é o padrão.
-const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1440)]
+const RESOLUTIONS: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(2560, 1080),
+	Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160), Vector2i(5120, 1440)]
 const DEFAULT_RESOLUTION := Vector2i(1600, 900)
 ## Sombras: 0 desligadas · 1 baixas · 2 médias · 3 altas (o que o jogo sempre teve; o padrão). Por nível: fração da distância
 ## da sombra do sol (a que a cena deu), divisões em cascata, atlas do sol, filtro suave do sol, atlas das luzes de dentro de casa.
@@ -31,6 +33,7 @@ const RENDER_SCALES: Array[float] = [1.0, 0.85, 0.75, 0.67, 0.5]
 const SENSITIVITY_MIN := 0.25
 const SENSITIVITY_MAX := 3.0
 const SUBTITLE_SCALES: Array[float] = [0.85, 1.0, 1.25, 1.5]
+const UI_SCALE_META := "lw_ui_scale" ## #1442: a escolha do jogador, na janela: quando ela muda de tamanho a interface se refaz por ela
 const NO_SHADOW_META := "lw_no_shadow" ## #575: um sol sem sombra por escolha da cena (o do título): o nível das Opções não a liga
 const SUN_DISTANCE_META := "lw_shadow_distance" ## a distância de sombra que a cena deu ao sol (os níveis são frações dela)
 
@@ -244,7 +247,10 @@ func apply(tree: SceneTree) -> void:
 	PlayPrefs.use(mouse_sensitivity, invert_y, subtitle_scale, bindings, zoom_sensitivity, tap_ms, run_toggles, pad_bindings, tap_dodge)
 	Levels.restore(effects)
 	if tree != null and tree.root != null:
-		tree.root.content_scale_factor = ui_scale
+		tree.root.set_meta(UI_SCALE_META, ui_scale)
+		if not tree.root.size_changed.is_connected(fit_interface):
+			tree.root.size_changed.connect(fit_interface)
+		fit_interface()
 		apply_render_scale(tree.root)
 		var shadow_choice := shadows * 2 + Levels.of("penumbra")
 		if shadow_choice != _applied_shadows:
@@ -259,11 +265,26 @@ func apply(tree: SceneTree) -> void:
 	AudioServer.set_bus_mute(music, music_volume <= 0.001)
 	if DisplayServer.get_name() == "headless":
 		return
-	DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+	var chosen := not fullscreen and _applied_resolution != Vector2i.ZERO and resolution != _applied_resolution
+	if fullscreen or chosen or DisplayServer.window_get_mode() != DisplayServer.WINDOW_MODE_MAXIMIZED: # #1442: mexer no volume encolhia a janela maximizada
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if vsync else DisplayServer.VSYNC_DISABLED)
 	if not fullscreen and resolution != _applied_resolution:
 		_applied_resolution = resolution
 		apply_resolution()
+
+
+## #1442: o tamanho da interface nesta janela: a escolha do jogador vezes o conforto (`Kit.comfort`).
+static func fit_interface() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var wanted: float = float(root.get_meta(UI_SCALE_META, 1.0)) * Kit.comfort(root.size)
+	if not is_equal_approx(root.content_scale_factor, wanted):
+		root.content_scale_factor = wanted
+
+
+## #1442: a imagem 3D de agora, em pixels (as Opções a dizem).
+static func image_in_use(root: Window) -> Vector2i:
+	return Vector2i((Vector2(root.size) * root.scaling_3d_scale).round())
 
 
 ## #574: a escala 3D na janela (a interface 2D não muda). FSR 1 abaixo de 100%; a 100%, nada a reamostrar.

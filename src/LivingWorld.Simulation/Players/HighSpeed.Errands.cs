@@ -53,6 +53,7 @@ public static partial class HighSpeed
         }
 
         mps = Eased(world, npc, Math.Max(world.Players.RunMaxMps, (had ?? 0) / 100.0), mps, now - sinceMs);
+        if (Nearing(world, npc, here, (route[Math.Min(route.Count, 12) - 1].X - here.X, route[Math.Min(route.Count, 12) - 1].Y - here.Y), mps, Math.Max(HopSliceMs, now - sinceMs)) is { } holds) mps = Math.Min(mps, holds); // #1441
         int cells = (int)Math.Clamp((long)Math.Round((now - sinceMs) / 1000.0 * mps / cellM), 1, route.Count);
         double meters = cells * cellM;
         npc.MoveTo(route[cells - 1], ctx.CurrentTick);
