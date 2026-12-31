@@ -14,6 +14,15 @@ const MISSES := "LW_LANG_MISSES" ## arquivo que recebe o que ficou sem traduçã
 static var _made := {} ## idioma -> Phrases, lido uma vez
 static var _on: Translation
 static var current := PT
+static var _heard := {} ## os nomes que o mundo mandou: gente e lugar
+static var _task := -1 ## a tradução em segundo plano
+static var _asked: Array = []
+static var _kept := 0 ## quantos nomes havia quando ela começou
+static var _answers: Array = []
+static var _fresh := {} ## o que acabou de ser traduzido e a tela ainda não pegou
+static var _visit: Array = [] ## nós ainda por visitar atrás de `_fresh`
+static var _scene: Array = [] ## os do mundo 3D, depois dos da tela
+const VISIT_US := 500 ## por quadro: avisar a árvore inteira de uma vez custa dezenas de ms
 
 
 ## O idioma do sistema: português de qualquer país fica em português; o resto, em inglês.
@@ -33,9 +42,12 @@ static func use(id: String) -> void:
 	var wanted: Translation = phrases(id)
 	if _on == wanted and current == id:
 		return
+	_wait()
 	if _on != null:
 		TranslationServer.remove_translation(_on)
 	_on = wanted
+	for name in _heard if id != PT else {}:
+		wanted.keep(name)
 	current = id
 	var root: Window = Engine.get_main_loop().root if Engine.get_main_loop() is SceneTree else null
 	if root != null and not root.tree_exiting.is_connected(_let_go):
@@ -47,10 +59,15 @@ static func use(id: String) -> void:
 
 ## O tradutor é um script: preso no TranslationServer depois do fim dos scripts, derruba o processo na saída.
 static func _let_go() -> void:
+	_wait()
+	_asked = []
+	_visit = []
+	_scene = []
 	if _on != null:
 		TranslationServer.remove_translation(_on)
 	_on = null
 	_made.clear()
+	_heard.clear()
 
 
 ## Devolve o jogo ao estado de fábrica (testes).
@@ -87,16 +104,120 @@ static func say(text: String) -> String:
 	return String(TranslationServer.translate(text))
 
 
-## A fala da conversa: a que o jogo escreveu sai traduzida; a digitada (ou a da IA) fica como foi dita.
-static func spoken(text: String) -> String:
-	if not _on is Phrases or not text.strip_edges().contains(" "):
-		return text
-	var said: Array = _on.whole(text)
-	return said[0] if said[1] < Phrases.LOWER else text
+## Fala de gente dentro de um texto de tela: a que o jogo escreveu sai traduzida; a digitada (ou a da IA) fica como foi dita.
+static func speech(text: String) -> String:
+	return text if current == PT else Phrases.FREE + text + Phrases.FREE_END
+
+
+## Nome de gente ou de lugar, dito por quem o recebe do mundo: "Morena" e "Ela" são nomes, não palavras. O lugar de cenário com nome
+## composto ("Vale da Brasa") tem tradução própria e não passa por aqui.
+static func person(name: String) -> void:
+	if name != "" and not _heard.has(name):
+		for part in name.split(" ", false):
+			_hear(part)
+		_heard[name] = true
+
+
+static func place(name: String) -> void:
+	if not name.contains(" "):
+		_hear(name)
+
+
+static func _hear(name: String) -> void:
+	if not _heard.has(name):
+		_heard[name] = true
+		if current != PT and _on is Phrases:
+			_on.keep(name)
+
+
+## Com o jogo aberto, a tradução nunca passa de `Phrases.FRAME_US` por quadro: o resto é traduzido em outro fio e a tela é avisada.
+static func pace(tree: SceneTree) -> void:
+	for choice in CHOICES:
+		phrases(choice[0]).paced = true
+	if not tree.process_frame.is_connected(_step):
+		tree.process_frame.connect(_step)
+
+
+static func _step() -> void:
+	if _task >= 0:
+		if WorkerThreadPool.is_task_completed(_task):
+			_fresh.clear()
+			for text in _asked:
+				_fresh[text] = true
+			_wait()
+			_visit = [Engine.get_main_loop().root]
+	elif not _visit.is_empty() or not _scene.is_empty():
+		_deliver(Time.get_ticks_usec() + VISIT_US)
+	elif _on is Phrases and not _on.later.is_empty():
+		_asked = _on.later.keys()
+		_on.later.clear()
+		_answers = []
+		_kept = _on.kept.size()
+		_task = WorkerThreadPool.add_task(_work.bind(_on.twin(), _asked, _answers))
+
+
+## Procura, aos poucos, quem mostra um texto que acabou de ser traduzido, e só a ele avisa.
+static func _deliver(until: int) -> void:
+	while Time.get_ticks_usec() < until:
+		if _visit.is_empty():
+			if _scene.is_empty():
+				return
+			_visit = _scene
+			_scene = []
+		var node = _visit.pop_back()
+		if not is_instance_valid(node):
+			continue
+		for child in node.get_children(true):
+			if child is Node3D and not node is Node3D:
+				_scene.append(child)
+			else:
+				_visit.append(child)
+		var text = node.get(&"text")
+		if text is String:
+			if _fresh.has(text) or (node is Control and _fresh.has(node.tooltip_text)) or node is OptionButton or node is LineEdit:
+				node.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+		elif node is Control and not node is Container or node is Window and node != node.get_tree().root:
+			node.notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+		if node.get_script() != null:
+			if text is not String and node is Container:
+				node.notification(Node.NOTIFICATION_TRANSLATION_CHANGED) # o que ela escreveu uma vez, ela refaz
+			if node is CanvasItem and node.has_method(&"_draw"):
+				node.queue_redraw()
+
+
+static func _work(maker: RefCounted, texts: Array, out: Array) -> void:
+	for text in texts:
+		out.append(maker.whole(text))
+
+
+static func _wait() -> void:
+	if _task < 0:
+		return
+	WorkerThreadPool.wait_for_task_completion(_task)
+	_task = -1
+	if _on is Phrases and _on.kept.size() != _kept: # chegou nome novo no meio: de novo, sabendo dele
+		for text in _asked:
+			_on.later[text] = true
+	elif _on is Phrases:
+		for i in mini(_asked.size(), _answers.size()):
+			_on.remember(_asked[i], _answers[i])
+
+
+## Avisa a tela de que há tradução nova: os controles se reescrevem, e quem desenha o próprio texto desenha de novo.
+static func refresh() -> void:
+	if not Engine.get_main_loop() is SceneTree:
+		return
+	var root: Window = Engine.get_main_loop().root
+	root.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+	for item in root.find_children("*", "Control", true, false):
+		if item.get_script() != null and item.has_method(&"_draw"):
+			item.queue_redraw()
 
 
 ## Na partida. Com `--steps` (medidas e capturas) o jogo fica em português, a não ser que LW_LANG diga outro.
 static func start(settings, steps: bool) -> void:
+	if not steps and Engine.get_main_loop() is SceneTree:
+		pace(Engine.get_main_loop())
 	var forced := OS.get_environment(ENV)
 	if forced != "":
 		use(forced)
@@ -112,6 +233,7 @@ static func start(settings, steps: bool) -> void:
 static func learn_packs(packs: Variant) -> void:
 	if not packs is Array:
 		return
+	_wait()
 	for pack in packs:
 		var texts = pack.get("texts") if pack is Dictionary else null
 		if not texts is Dictionary:
@@ -125,8 +247,8 @@ static func fetch_packs(api) -> void:
 	var answer: Dictionary = await api.packs()
 	if answer.ok:
 		learn_packs(answer.body)
-		if current != PT and Engine.get_main_loop() is SceneTree:
-			Engine.get_main_loop().root.propagate_notification(Node.NOTIFICATION_TRANSLATION_CHANGED)
+		if current != PT:
+			refresh()
 
 
 ## O que apareceu na tela e não tem tradução (LW_LANG_MISSES=arquivo): uma linha JSON por texto.

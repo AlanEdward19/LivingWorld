@@ -534,6 +534,11 @@ func _foot_extra(width: float) -> float:
 	return _extra
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED:
+		_measured = "" # #1373
+
+
 ## A moldura pergunta o tamanho do painel a cada quadro: o texto só é medido quando muda.
 func _keys_width() -> float:
 	var keys := _keys()
@@ -733,7 +738,7 @@ func _draw_wheel(center: Vector2) -> void:
 		else:
 			Icons.figure(self, at - Vector2(0, 12), 17.0, color, 1.0 if open else 0.4, known)
 		for l in lines.size():
-			_centered(lines[l], at + Vector2(0, 23 + 14 * l), 13, INK if open else DIM, room)
+			_centered_as_is(lines[l], at + Vector2(0, 23 + 14 * l), 13, INK if open else DIM, room)
 		at.y += 14.0 * (lines.size() - 1)
 		var state := seconds(item.ready_ms) if item.ready_ms > 0.0 else ("ativa" if not form.is_empty() else "escolhido") if on else ""
 		_centered("%d%s" % [i + 1, " · " + state if state != "" else ""], at + Vector2(0, 38), 12, color.lightened(0.45), 90.0)
@@ -822,12 +827,16 @@ func _text(text: String, at: Vector2, font_size: int, color: Color, width: float
 
 
 func _centered(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
+	_centered_as_is(tr(text), at, font_size, color, width)
+
+
+func _centered_as_is(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:
 	var font := get_theme_default_font()
-	while font_size > 9 and font.get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
+	while font_size > 9 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > width:
 		font_size -= 1
 	var from := at - Vector2(width / 2.0, 0)
-	draw_string_outline(font, from, tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75))
-	draw_string(font, from, tr(text), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
+	draw_string_outline(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, 4, Color(0, 0, 0, 0.75))
+	draw_string(font, from, text, HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color)
 
 
 func _paragraph(text: String, at: Vector2, font_size: int, color: Color, width: float) -> void:

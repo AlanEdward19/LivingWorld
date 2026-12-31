@@ -6,7 +6,11 @@ extends Translation
 const MEMO_MAX := 4096 ## frases já resolvidas; cheio, começa de novo
 const DEPTH_MAX := 5
 const SMALL := 24 ## candidatos olhados por frase, dos mais longos para os mais curtos
-const WORK_MAX := 160 ## pedaços olhados por frase: uma frase estranha não prende o quadro
+const WORK_MAX := 400 ## pedaços olhados por texto inteiro, com todas as frases dele
+const FRAME_US := 1000 ## o que a tradução gasta num quadro, com `paced`; o que não coube espera em `later`
+const LATER_MAX := 2048
+const FREE := "\u2068" ## começo e fim de uma fala livre (`Lang.speech`): caracteres que o Unicode reserva para texto alheio e que não aparecem
+const FREE_END := "\u2069"
 const LOWER := 4 ## o que pesa uma palavra minúscula sem tradução; a de inicial maiúscula pesa 1 (pode ser nome de gente)
 ## Do mais forte ao mais fraco: a frase sem modelo é cortada no primeiro que aparecer, e cada pedaço é traduzido só.
 const CUTS: Array[String] = ["\n", " · ", " › ", " → ", "   ", " | ", " — ", " – ", ". ", "! ", "? ", "; ", ": ", " (", ", ", " + ", " / ", " e "]
@@ -20,6 +24,15 @@ var misses := {} ## o que ficou em português (só com `watch`)
 var watch := false
 var _models := {} ## palavra -> [[pedaços, tipos, tradução, letras], …]
 var _memo := {}
+var kept := {} ## nomes de gente e de lugar deste mundo que também são palavra: o mundo disse que são nomes, nunca se traduzem
+var paced := false ## no jogo aberto: o que passa de FRAME_US por quadro vai para `later`, e outro fio traduz
+var later := {}
+var _quoted := {} ## trechos entre “ ” que o próprio catálogo escreve
+var _frame := -1
+var _spent := 0
+var _until := 0 ## a hora de parar (0 = sem pressa)
+var _is_late := false
+var _held: Array[String] = [] ## as falas livres tiradas da frase, já resolvidas
 var _work := 0
 var _said := {} ## pedaços já vistos nesta frase
 var _word := RegEx.create_from_string("[A-Za-zÀ-ÿ]+(?:_[a-z]+)*")
@@ -31,6 +44,7 @@ var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^
 var _bullet := RegEx.create_from_string("^[•›▸◀▶✓✕+] ?(?=\\S)") ## "• Você está com fome"
 var _key := RegEx.create_from_string("^(\\S+) (?:(segurado): )?(.+)$") ## "Tab você", na linha das teclas
 var _tag := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
+var _speech := RegEx.create_from_string("(?s)\u2068(.*?)\u2069|“([^“”\u2068]*)”")
 var _slot := RegEx.create_from_string("%[sd%]|\\{(\\d)(?:\\|([^|}]*)\\|([^}]*))?\\}")
 var _thousand := RegEx.create_from_string("(?<![\\d.,])\\d{1,3}(?:\\.\\d{3})+(?![\\d.])")
 var _comma := RegEx.create_from_string("(\\d),(\\d)")
@@ -62,6 +76,8 @@ func _index(catalog: Dictionary) -> void:
 		if not key.contains("%"):
 			if key.strip_edges() == "" or not (open_end or open_start):
 				continue
+		for hit in _speech.search_all(key):
+			_quoted[hit.get_string(2)] = true
 		var said: String = catalog[key]
 		var shape := ("%s" if open_start else "") + key + ("%s" if open_end else "")
 		if shape != key:
@@ -102,24 +118,99 @@ func _get_message(src: StringName, _context: StringName) -> StringName:
 	var known = _memo.get(text)
 	if known != null:
 		return known
+	if text.strip_edges() == "":
+		return src
+	if not paced:
+		return remember(text, whole(text))
+	var frame := Engine.get_process_frames()
+	if frame != _frame:
+		_frame = frame
+		_spent = 0
+	var began := Time.get_ticks_usec()
+	var at_once = _exact(text, 0)
+	if at_once != null:
+		return remember(text, [at_once, 0])
+	_until = began + FRAME_US - _spent
+	var said := whole(text)
+	_until = 0
+	_spent += Time.get_ticks_usec() - began
+	if not _is_late:
+		return remember(text, said)
+	if later.size() >= LATER_MAX:
+		later.erase(later.keys()[0])
+	later[text] = true
+	return src
+
+
+func remember(text: String, said: Array) -> StringName:
 	if _memo.size() >= MEMO_MAX:
 		_memo.clear()
-	var out := src
-	if text.strip_edges() != "":
-		_work = 0
-		_said.clear()
-		var said := _say(text, 0)
-		out = StringName(said[0])
-		if watch and said[1] > 0:
-			misses[text] = said[1]
-	_memo[text] = out
-	return out
+	if watch and said[1] > 0:
+		misses[text] = said[1]
+	_memo[text] = StringName(said[0])
+	return _memo[text]
 
 
+## O texto inteiro: [tradução, o quanto ficou em português]. A fala livre sai antes, para não se misturar com a frase em volta.
 func whole(text: String) -> Array:
 	_work = 0
+	_is_late = false
 	_said.clear()
-	return _say(text, 0) if not pairs.is_empty() else [text, 0]
+	_held.clear()
+	if pairs.is_empty() or not (text.contains(FREE) or text.contains("“")):
+		return _say(text, 0) if not pairs.is_empty() else [text, 0]
+	var out := ""
+	var at := 0
+	for hit in _speech.search_all(text):
+		var free := hit.get_start(1) >= 0
+		if not free and _quoted.has(hit.get_string(2)):
+			continue
+		var inner := hit.get_string(1 if free else 2)
+		_held.append(_spoken(inner) if free or inner.contains(" ") else String(_say(inner, 1)[0]))
+		out += text.substr(at, hit.get_start() - at) + ("" if free else "“") + char(0xE000 + _held.size() - 1) + ("" if free else "”")
+		at = hit.get_end()
+	var said := _say(out + text.substr(at), 0)
+	for i in _held.size():
+		said[0] = String(said[0]).replace(char(0xE000 + i), _held[i])
+	return said
+
+
+## Quem fala é gente (ou a IA): ou a fala é do jogo e sai inteira traduzida, ou fica como foi dita.
+func _spoken(text: String) -> String:
+	if not text.strip_edges().contains(" "):
+		return text
+	var said := _say(text, 0)
+	return said[0] if said[1] < LOWER else text
+
+
+## Um nome que o mundo mandou. Só interessa o que também é palavra; os outros o catálogo já não traduz. Devolve se é um desses.
+func keep(name: String) -> bool:
+	if name == "" or kept.has(name) or name[0] == name[0].to_lower() or (pairs.get(name) == null and _other_case(name) == null):
+		return false
+	kept[name] = true
+	_memo.clear()
+	return true
+
+
+## Um tradutor igual para outro fio: os catálogos são os mesmos, e só os nomes são cópia.
+func twin() -> RefCounted:
+	var made = get_script().new()
+	made.pairs = pairs
+	made.names = names
+	made.decimal_point = decimal_point
+	made._models = _models
+	made._quoted = _quoted
+	made.kept = kept.duplicate()
+	return made
+
+
+func _hurry() -> bool:
+	_is_late = _is_late or (_until > 0 and Time.get_ticks_usec() > _until)
+	return _is_late
+
+
+func _is_name(text: String, depth: int) -> bool:
+	return kept.has(text) or (depth > 0 and names.has(text))
 
 
 ## [tradução, o quanto ficou em português].
@@ -131,9 +222,11 @@ func _say(text: String, depth: int) -> Array:
 
 
 func _try(text: String, depth: int) -> Array:
-	var whole = _exact(text, depth)
-	if whole != null:
-		return [whole, 0]
+	if _hurry():
+		return [text, 0]
+	var known = _exact(text, depth)
+	if known != null:
+		return [known, 0]
 	var words := _word.search_all(text)
 	if words.is_empty():
 		return [_figures(text), 0]
@@ -153,7 +246,7 @@ func _try(text: String, depth: int) -> Array:
 		var said := _by_model(text, words, depth)
 		modeled = not said.is_empty() and said[1] < LOWER # só sobrou nome de gente ou de lugar: não vale procurar mais
 		best = _better(best, said, not listed)
-	if best[1] > 0 and not modeled and text[0] != text[0].to_lower() and not names.has(words[0].get_string()): # "Casa de Ana" onde a chave é "casa de %s"
+	if best[1] > 0 and not modeled and text[0] != text[0].to_lower() and not _is_name(words[0].get_string(), 1): # "Casa de Ana" onde a chave é "casa de %s"
 		var low := text[0].to_lower() + text.substr(1)
 		var said := _by_model(low, _word.search_all(low), depth)
 		if not said.is_empty():
@@ -178,7 +271,7 @@ static func _better(best: Array, tried: Array, tie := false) -> Array:
 ## A frase inteira no catálogo, tal e qual, com outra inicial, toda em maiúsculas ou com outra pontuação no fim.
 func _exact(text: String, depth: int) -> Variant:
 	var bare := text.strip_edges()
-	if bare == "" or (depth > 0 and names.has(bare)):
+	if bare == "" or _is_name(bare, depth) or (TAIL.contains(bare[-1]) and _is_name(bare.left(-1), depth)):
 		return text if bare == "" else null
 	var said = pairs.get(bare)
 	if said == null:
@@ -235,6 +328,8 @@ func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
 		if seen.has(word):
 			continue
 		seen[word] = true
+		if _hurry():
+			return []
 		if _models.has(word):
 			for model in _models[word]:
 				var caught := _fit(text, model)
@@ -249,6 +344,8 @@ func _by_model(text: String, words: Array[RegExMatch], depth: int) -> Array:
 	found.sort_custom(func(a, b): return a[0][3] > b[0][3])
 	var best := []
 	for i in mini(found.size(), SMALL):
+		if _hurry():
+			break
 		var said := _fill(found[i][0], found[i][1], depth)
 		if best.is_empty() or said[1] < best[1]:
 			best = said
@@ -394,8 +491,6 @@ func _by_parts(text: String, depth: int) -> Array:
 				out.append("")
 				continue
 			var ends := stop if i < parts.size() - 1 else ""
-			if depth == 0:
-				_work = 0
 			var said := _say(part + ends, depth + 1)
 			var span := _span(part) if cut == " e " else []
 			said = said if span.is_empty() else span
@@ -420,7 +515,7 @@ func _left(words: Array[RegExMatch]) -> int:
 		if hit.subject[hit.get_start() - 1] == "{" and hit.get_start() > 0: # {interact}: a tecla ainda entra aqui
 			continue
 		var word := hit.get_string()
-		if (word.length() > 1 or word in ["e", "o", "a", "à", "é"]) and not names.has(word):
+		if (word.length() > 1 or word in ["e", "o", "a", "à", "é"]) and not _is_name(word, 1):
 			left += LOWER if word[0] == word[0].to_lower() else 1
 	return left
 

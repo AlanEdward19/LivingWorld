@@ -26,7 +26,10 @@ Na primeira abertura o jogo segue o idioma do sistema e pergunta; depois, Opçõ
 Não misture `%s` com `{1}` na mesma tradução. Chave que termina em espaço ou em `: ` aceita qualquer resto. O artigo `a` vira `an` sozinho,
 `3,5` vira `3.5` e `1.234` vira `1,234`. A frase sem modelo é cortada (` · `, `. `, `: `…) e cada pedaço é traduzido.
 A chave `…%d anos` diz como o prazo sai dentro de outra frase ("3 years"); sozinha, `%d anos` é idade. `{9}` é o resto de uma chave aberta.
-Nome de gente e fala digitada não se traduzem: `auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED` no rótulo e `Lang.spoken(fala)`.
+Fala de gente dentro de um texto: `"%s: %s" % [nome, Lang.speech(fala)]`; a do jogo sai inteira traduzida, a outra fica como foi dita.
+Nome de gente ou de lugar não se traduz: quem o recebe do servidor chama `Lang.person(nome)` ou `Lang.place(nome)`. Rótulo que só mostra um
+nome dado pelo jogador: `auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED`. `names.json` é a reserva para quem só aparece numa frase.
+A tradução gasta até 1 ms por quadro; o que passar disso aparece em português e troca sozinho uns quadros depois, vindo de outro fio.
 O pacote traz a tradução dele em `texts`, no próprio `pack.json` (`docs/domain/packs.md`).
 
 ## Texto novo

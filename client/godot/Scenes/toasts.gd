@@ -76,6 +76,12 @@ func _fit(label: Label) -> void:
 	label.custom_minimum_size.x = max_width if wide else 0.0
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and compact: # #1373
+		for item in _items:
+			_fit(item.label)
+
+
 func _text_width(text: String) -> float:
 	return get_theme_default_font().get_string_size(tr(text), HORIZONTAL_ALIGNMENT_LEFT, -1, COMPACT_SIZE).x
 

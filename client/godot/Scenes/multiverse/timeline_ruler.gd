@@ -216,7 +216,7 @@ func _draw() -> void:
 		var hot: bool = entry.fact == hover
 		var top: float = 22.0 + entry.row * 19.0
 		draw_line(Vector2(entry.x, top + 3.0), Vector2(entry.x, FACT_Y - 6.0), Color(1, 1, 1, 0.16), 1.0)
-		draw_string(font, Vector2(entry.left, top), tr(entry.text), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE if hot else Color(1, 1, 1, 0.78))
+		draw_string(font, Vector2(entry.left, top), entry.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color.WHITE if hot else Color(1, 1, 1, 0.78))
 	for entry in facts:
 		var x := x_of(float(entry.atMs))
 		if x >= SIDE - 1.0 and x <= right + 1.0:

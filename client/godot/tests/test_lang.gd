@@ -200,12 +200,114 @@ func test_the_game_in_english() -> void:
 	eq(String(Lang.phrases("pt_BR")._get_message("Há 5 dias, 3,5 m", "")), "Há 5 dias, 3,5 m", "o português sai como entrou")
 
 
-func test_what_the_player_types_is_kept() -> void:
+const LONG := "Hoje eu acordei cedo e fui ao mercado. Comprei pão, queijo e um pouco de sal. Depois encontrei a Clara na praça, e ela me contou da festa. Acho que vou com meu irmão."
+
+
+func _shown(text: String) -> String:
+	return String(Lang.phrases("en_US")._get_message(text, "")).replace(Lang.Phrases.FREE, "").replace(Lang.Phrases.FREE_END, "")
+
+
+func test_what_people_say_is_whole_or_untouched() -> void:
+	eq(Lang.speech("Oi, tudo bem?"), "Oi, tudo bem?", "em português nada é marcado")
 	Lang.use("en_US")
-	for typed in ["No, I live here.", "No.", "Eu moro com minha mãe e gosto de peixe."]:
-		eq(Lang.spoken(typed), typed)
-	eq(Lang.spoken("Quero que isto pare."), "I want this to stop.")
-	Lang.off()
+	for said in ["No, I live here.", "No.", "Eu moro com minha mãe e gosto de peixe.", "Será que o meu pai ainda gosta de mim?", LONG]:
+		eq(_shown("Você: %s" % Lang.speech(said)), "You: " + said)
+		eq(_shown("Norela Karick pensa: “%s”" % Lang.speech(said)), "Norela Karick thinks: “%s”" % said)
+	eq(_shown("Norela pensa: “Será que o meu pai ainda gosta de mim?”"), "Norela thinks: “Será que o meu pai ainda gosta de mim?”", "sem marca, as aspas bastam")
+	eq(_shown("Você: %s" % Lang.speech("Quero que isto pare.")), "You: I want this to stop.", "a fala do jogo sai traduzida")
+	eq(_shown("“%s” foi apagado." % Lang.speech("Terra")), "“Terra” was deleted.")
+
+
+func test_the_mind_window_keeps_the_thought() -> void:
+	Lang.use("en_US")
+	var mind = preload("res://Scenes/mind_window.gd").new()
+	tree.root.add_child(mind)
+	mind.npc_name = "Morena"
+	mind.is_open = true
+	mind._add({"kind": "thought", "text": "Será que o meu pai ainda gosta de mim?", "about": ""})
+	mind._add({"kind": "say", "text": "No, I live here.", "about": ""})
+	var labels: Array = mind._history.find_children("*", "Label", true, false)
+	eq(_shown(labels[0].text), "Morena thinks: “Será que o meu pai ainda gosta de mim?”")
+	eq(_shown(labels[1].text), "You: No, I live here.")
+	mind.free()
+
+
+func test_a_name_the_world_sent_is_never_a_word() -> void:
+	Lang.use("en_US")
+	eq(_shown("Qua"), "Wed", "sem ninguém com esse nome, é o dia da semana")
+	for name in ["Morena", "Ela", "Ele", "Pele", "Clara"]:
+		Lang.person(name + " Karick")
+		eq(_shown(name), name)
+		eq(_shown("%s, 32 anos" % name), "%s, 32 years old" % name)
+		eq(_shown("%s." % name), "%s." % name)
+	for name in ["Cor", "Os", "Qua"]:
+		Lang.place(name)
+		eq(_shown(name), name)
+	Lang.place("Vale da Brasa")
+	eq(_shown("Vale da Brasa"), "Ember Vale", "o lugar de cenário tem tradução própria")
+	eq(_shown("Ela mora com vocês, come da despensa e ajuda no que precisa. No fim do ano você paga 30 moedas."),
+			"She will live with you, eat from the pantry and help where needed. At the end of the year you pay 30 coins.")
+
+
+func test_the_store_says_which_words_are_names() -> void:
+	Lang.use("en_US")
+	var registry = preload("res://Store/entity_registry.gd").new()
+	registry._learn_name("person", 7, "Morena")
+	eq(_shown("Morena"), "Morena")
+
+
+func test_the_speed_gauge() -> void:
+	eq(_shown("8 m/s · 295 s de fôlego"), "8 m/s · 295 s of breath left")
+	eq(_shown("120 m/s · 9 s até desmaiar de fome"), "120 m/s · 9 s until you faint from hunger")
+
+
+func test_a_drawn_text_is_translated_once() -> void:
+	Lang.use("en_US")
+	var ruler := FileAccess.get_file_as_string("res://Scenes/multiverse/timeline_ruler.gd")
+	check(not ruler.contains("tr(entry.text)"), "labels() já traduz")
+	var hud := FileAccess.get_file_as_string("res://Scenes/power/power_hud.gd")
+	check(hud.contains("_centered_as_is(lines[l]"), "split_name já recebeu o nome traduzido")
+
+
+## O pior caso: uma tela inteira de textos longos e novos. O quadro gasta o combinado, e o resto chega por outro fio, igual ao feito na hora.
+func test_the_frame_is_never_held() -> void:
+	Lang.use("en_US")
+	Lang.pace(tree)
+	var made: Object = Lang.phrases("en_US")
+	var best := 1 << 30
+	for turn in 5: # o menor de cinco: a máquina de teste está ocupada
+		await tree.process_frame
+		var began := Time.get_ticks_usec()
+		for i in 8:
+			made._get_message("%s Dia %d%d. Ana foi ver o irmão dela." % [LONG, turn, i], "")
+		best = mini(best, Time.get_ticks_usec() - began)
+	print("  pior quadro: %d us" % best)
+	check(best < 2000, "o quadro gastou %d us" % best)
+	var long := "Norela pensa: “%s”" % Lang.speech("Quero que isto pare.") + " · " + LONG
+	var label := Label.new()
+	label.text = long
+	tree.root.add_child(label)
+	check(await wait_until(func(): return made._memo.has(long)), "o texto adiado chega")
+	check(await wait_until(func(): return label.get_minimum_size().x == label.get_theme_font("font").get_string_size(Lang.say(long), HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x), "e o rótulo o mostra")
+	var calm := Phrases.new()
+	for file in Lang.FILES:
+		calm.learn(Lang.read("en_US", file))
+	for name in Lang.read("en_US", "names"):
+		calm.names[name] = true
+	eq(String(made._get_message(long, "")), String(calm._get_message(long, "")), "o resultado não depende do relógio")
+	label.free()
+
+
+func test_a_name_that_arrives_during_the_work_is_respected() -> void:
+	Lang.use("en_US")
+	Lang.pace(tree)
+	var made: Object = Lang.phrases("en_US")
+	var text := "Morena, 32 anos"
+	made.later[text] = true
+	Lang._step()
+	Lang.place("Cor")
+	check(await wait_until(func(): return made._memo.has(text)), "o texto volta para a fila e chega")
+	eq(_shown("Cor"), "Cor")
 
 
 func test_every_catalog_fits_its_own_keys() -> void:

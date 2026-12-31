@@ -639,7 +639,7 @@ static func _windows(app, ui: Control, started: int = 0) -> void:
 	app.mind.api = app.api
 	app.api.mind_said.connect(app.mind.receive)
 	app.mind.warning.connect(func(text: String): app.toasts.push(text))
-	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, text], false, 2.0, MindWindow.THOUGHT))
+	app.mind.thought.connect(func(name: String, text: String): app.toasts.push("%s pensa: “%s”" % [name if name != "" else app.player_hud.npc_name, preload("res://lang/lang.gd").speech(text)], false, 2.0, MindWindow.THOUGHT))
 	app.mind.anchor_left = 1.0
 	app.mind.anchor_right = 1.0
 	app.mind.anchor_bottom = 1.0
