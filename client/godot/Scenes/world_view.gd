@@ -506,6 +506,15 @@ func _apply_climate() -> void:
 	_set_weather(store.weather_at(Vector2i(int(view_center.x), int(view_center.z))))
 
 
+## #1466: o tempo corrido: janelas e chaminés paradas e a rua na cor da estação, como o resto do chão (`Store/time_lapse.gd`).
+func set_steady(on: bool) -> void:
+	if ground.steady == on:
+		return
+	ground.steady = on
+	buildings.set_steady(on, store.building_states)
+	_mark_ground()
+
+
 ## #1320: o molhado e a neve são deste mundo: o título e o mundo seguinte começam secos.
 func _exit_tree() -> void:
 	MaterialDetail.weather(0.0, 0.0)

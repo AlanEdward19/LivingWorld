@@ -41,6 +41,7 @@ public sealed partial class MultiverseService
         (_host, _library, _simulation, _players, _packs, _names, _clockFor, _log) = (host, library, simulation, players, packs, names, clockFor, log);
         _store = new MultiverseStore(library.WorldsDirectory);
         library.Saved = OnSaved;
+        library.SavesEachDay = () => _store.Of(_library.CurrentId) is { } known && (known.Universes.Count() > 1 || known.Crossings.Any() || known.Lost.Any());
         library.Adopted = Restored;
         library.Moving = () => Busy || _moving > 0 || Slicing ? BusyError : null;
         library.Waits = () => Busy || _waiting > 0 || Behind(_host.Current);
@@ -59,8 +60,15 @@ public sealed partial class MultiverseService
 
     private void Reopened()
     {
-        LeaveEnded();
-        Resume();
+        try
+        {
+            LeaveEnded();
+            Resume();
+        }
+        catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or Microsoft.Data.Sqlite.SqliteException)
+        {
+            _log?.LogError(error, "Um universo parado não abre; o mundo aberto segue sem ele"); // #1437: não derruba o jogo
+        }
     }
 
     /// <summary>Até ser solto, o mundo aberto não é trocado e, com <paramref name="waits"/>, também não anda.</summary>

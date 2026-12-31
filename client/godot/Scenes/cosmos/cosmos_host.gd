@@ -53,7 +53,7 @@ func start_clock(universe_ms: float, tick: float) -> void:
 
 ## Hora do universo: a do motor na leitura, mais o que o relógio do jogo andou (interpolado) desde então.
 func now_ms() -> float:
-	var tick: float = app.day_cycle._tick
+	var tick: float = app.day_cycle.sky_tick() # #1466: no tempo corrido os astros não giram vinte vezes por segundo
 	return tick * HOUR_MS if is_nan(base_ms) else base_ms + (tick - base_tick) * HOUR_MS
 
 
@@ -262,6 +262,15 @@ func city_late(name: String) -> void:
 func city_ready(id: String) -> bool:
 	var scene = app.world_view
 	return app._city_drawn(id) and not scene.staging and scene.buildings.pending_count() == 0 and scene.buildings.batches.pending() == 0 and not scene.ground.drawing()
+
+
+## #1104: a cidade de onde se subiu, se a câmera do mapa ainda está sobre ela; "" = quem sobe veio do mapa do mundo.
+func town_left() -> String:
+	var id: String = app.session.left_city if app.session != null else ""
+	if id == "" or not app.store.cities.has(id):
+		return ""
+	var box: Rect2i = app.store.cities[id].bounds
+	return id if box.size != Vector2i.ZERO and box.grow(maxi(maxi(box.size.x, box.size.y) / 2, TOWN_NEAR)).has_point(Grid.to_cell(app.rig.target)) else ""
 
 
 ## A cidade que se vê com esta célula no meio da tela, a mais perto; "" = nenhuma.

@@ -68,7 +68,7 @@ func offer() -> void:
 ## O céu leu as colisões (#912): só há pedido com uma à vista. Outro universo vem vindo, mudou de etapa, ou o mundo aberto já é outro? O fim de um
 ## universo troca o mundo no servidor sem pedido daqui.
 func hear_sky(list: Array, universes: Array) -> void:
-	if busy() or universes.is_empty():
+	if busy() or _still or universes.is_empty(): # `_still`: este mundo já se desfez, e o próximo App é quem ouve
 		return
 	data.incursions = list
 	data.collides = true
@@ -186,8 +186,6 @@ func open() -> bool:
 		_resume()
 		app.toasts.push(NO_LINES if data.asked and not data.available else "O mundo não respondeu.")
 		return false
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	screen = TimeScreen.new()
 	screen.data = data
 	screen.calendar = calendar()
@@ -271,8 +269,6 @@ func open_means(means: Dictionary) -> bool:
 func _show_screen(control: Control) -> void:
 	if is_instance_valid(_line_shown): # a linha da chegada não fica por cima da janela
 		_line_shown.queue_free()
-	if app.rig.cursor_captured:
-		app.rig.set_cursor_captured(false)
 	app._ui.add_child(control)
 	app.modal.watch(control) # jogando, o motor segura o tempo como em qualquer janela
 
