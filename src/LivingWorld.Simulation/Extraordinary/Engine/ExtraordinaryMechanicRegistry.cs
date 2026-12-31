@@ -73,6 +73,7 @@ public sealed class ExtraordinaryMechanicRegistry : IExtraordinaryMechanicRegist
         new BurstMechanic(),
         new GrabMechanic(),
         new ResistMechanic(),
+        new CombatWeakMechanic(),
         new DangerSenseMechanic(),
         new SeeThroughMechanic(),
         new NativeBodyMechanic(),

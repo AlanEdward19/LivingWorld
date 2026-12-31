@@ -780,29 +780,49 @@ public class HeroPacksTests
         Assert.Equal(through * (100 - cut) / 100, PowersView.Of(world, scene.Ctx, scene.Hero).SeesThroughM!.Value, 1); // a tela mostra o alcance já cortado
     }
 
-    /// <summary>#1370: o corpo certo na hora errada. Cada forma do relógio se fere mais com uma coisa, que vem e vai com ela; e nenhuma repete a outra no que faz.</summary>
+    /// <summary>#1370: o corpo certo na hora errada. Cada forma do relógio sofre mais com algo que o mundo dela causa (a pancada, a luz dos caçadores ou o frio), que vem e vai com
+    /// ela; e nenhuma repete a outra no que faz.</summary>
     [Fact]
     public void Every_body_of_the_watch_has_its_own_powers_and_its_own_weak_spot()
     {
-        string[] kinds = ["impact", "agua", "calor", "frio", "luz", "som", "vento"];
+        string[] real = [ResistMechanic.Impact, "luz", "frio"];
         var scene = new Scene("doze-vidas");
         var world = scene.World;
-        int Factor(string kind) => PowerWeakness.DamageFactor(world, scene.Hero, scene.State, kind, null);
+        double Hurts(string kind) => PowerCombat.Passes(world, scene.Hero, kind);
         var watch = PowerForms.All(world, scene.State).Select(f => f.Form).ToList();
-        Assert.Equal(13, watch.Count);
+        Assert.Equal(10, watch.Count);
         Assert.Equal(watch.Count, watch.Select(f => string.Join(' ', f.Effects) + string.Join(' ', f.Powers)).Distinct().Count());
         scene.Reset(3);
-        Assert.All(kinds, kind => Assert.Equal(1, Factor(kind)));
+        Assert.All(real, kind => Assert.Equal(1, Hurts(kind)));
 
         foreach (var form in watch)
         {
             scene.Reset(3, form.Id);
             Assert.Equal(form.Id, scene.State.Runtime!.FormId);
-            Assert.True(Factor(Assert.Single(kinds, kind => Factor(kind) > 1)) is 2 or 3, form.Id);
+            Assert.True(real.Any(kind => Hurts(kind) > 1), form.Id);
         }
 
         scene.Reset(3);
-        Assert.All(kinds, kind => Assert.Equal(1, Factor(kind)));
+        Assert.All(real, kind => Assert.Equal(1, Hurts(kind)));
+    }
+
+    /// <summary>#1370: o mesmo soco fere mais o miúdo e menos o gigante.</summary>
+    [Fact]
+    public void The_same_punch_hurts_the_small_body_more_and_the_giant_less()
+    {
+        var scene = new Scene("doze-vidas");
+        int Lost(string? form)
+        {
+            scene.Reset(1, form);
+            int before = scene.Hero.Health;
+            PowerCombat.Wounds(scene.World, scene.Ctx, scene.Other, scene.Hero, ResistMechanic.Impact, 10);
+            return before - scene.Hero.Health;
+        }
+
+        int plain = Lost(null);
+        Assert.True(plain > 0);
+        Assert.True(Lost("sussurro") > plain);
+        Assert.True(Lost("barro-antigo") < plain);
     }
 
     /// <summary>#1361: cada corredor tem o seu ponto fraco. O caco cala a corrida enquanto está perto; o vidro corta parte dela, e segue depois do contato.</summary>
@@ -956,6 +976,8 @@ public class HeroPacksTests
             "attribute.reaction-speed" => AttributeMechanic.ReactionSpeedMultiplier(world, hero) >= number - 1e-6,
             "attribute.perception" => AttributeMechanic.PerceptionRadius(world, hero) >= number,
             "combat.resist" => PowerCombat.Passes(world, hero, parts[1] == "all" ? "qualquer" : parts[1]) <= 1 - number / 100 + 1e-6,
+            "skill.learn-rate" => SkillMechanic.ManifestedLearnRate(world, hero) >= number - 1e-6,
+            "combat.weak" => PowerCombat.Passes(world, hero, parts[1]) > PowerCombat.Passes(world, hero, "qualquer"),
             "combat.danger-sense" => PowerCombat.Senses(world, hero, s.Other),
             "movement.sprint" => PowerMobility.SprintOf(world, hero) is { Mps: > 5 },
             "movement.trail" => TrailMechanic.Of(world, hero) is { } run && world.Presentation!.Runs!.Any(r => r.Id == run && run == parts[1]),

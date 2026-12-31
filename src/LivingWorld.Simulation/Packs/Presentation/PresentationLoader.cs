@@ -8,7 +8,7 @@ namespace LivingWorld.Simulation.Packs.Presentation;
 /// <summary>Lê <c>Presentation.effects</c> e <c>Presentation.forms</c> do cenário (com ou sem pacote). Os outros campos do bloco são do menu
 /// (<c>Name</c>, <c>Era</c>, <c>Wardrobe</c>…) e não passam por aqui. Sem os dois, nulo: o mundo fica idêntico ao de antes.
 /// Campo desconhecido ou fora da faixa é recusado com o caminho dele. Faixas e padrões são os do interpretador do cliente (#692): o que passa aqui é desenhado como escrito.</summary>
-public static class PresentationLoader
+public static partial class PresentationLoader
 {
     public const string Block = "Presentation";
     public const int MaxEffects = 500, MaxForms = 200, MaxParts = 12, MaxColors = 3, MaxRuns = 100;
@@ -95,12 +95,12 @@ public static class PresentationLoader
 
     private static PresentationForm Form(JsonObject o, string at)
     {
-        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId");
+        Only(o, at, "id", "name", "scale", "tint", "hair", "eyes", "glow", "outfit", "parts", "auraId", "creature");
         string id = Id(o, at);
         string name = o["name"] is null ? id : Text(o["name"]) is { Length: > 0 and <= 80 } text ? text : throw new Invalid($"{at}.name: texto de 1 a 80 letras");
         return new PresentationForm(id, name, Number(o, "scale", at, 0.2, 4, 1), OptionalColor(o, "tint", at), Hair(o["hair"], $"{at}.hair"),
             OptionalColor(o, "eyes", at), Glow(o["glow"], $"{at}.glow"), Outfit(o["outfit"], $"{at}.outfit"),
-            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"));
+            List(o["parts"], $"{at}.parts", MaxParts, Part), o["auraId"] is null ? null : Id(o, at, "auraId"), Child(o, "creature", at, Creature));
     }
 
     /// <summary>Só a cor, ou <c>{color, style, lift, glow}</c>.</summary>
@@ -135,11 +135,16 @@ public static class PresentationLoader
     private static FormPart Part(JsonObject o, string at)
     {
         Only(o, at, "shape", "anchor", "size", "at", "rot", "color", "glow", "mirror");
-        bool mirror = false;
-        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
         return new FormPart(OneOf(o, "shape", at, Shapes, "box"), OneOf(o, "anchor", at, Anchors, "torso"),
             Vector(o, "size", at, 0.005, 2, 0.1), Vector(o, "at", at, -2, 2, 0), Vector(o, "rot", at, -360, 360, 0),
-            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), mirror);
+            OptionalColor(o, "color", at), Number(o, "glow", at, 0, 4, 0), Mirror(o, at));
+    }
+
+    private static bool Mirror(JsonObject o, string at)
+    {
+        bool mirror = false;
+        if (o["mirror"] is { } flag && (flag is not JsonValue v || !v.TryGetValue(out mirror))) throw new Invalid($"{at}.mirror: use true ou false");
+        return mirror;
     }
 
     private static IReadOnlyList<double> Vector(JsonObject o, string key, string at, double min, double max, double fallback)

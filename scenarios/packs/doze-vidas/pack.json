@@ -2,8 +2,8 @@
   "format": 1,
   "id": "doze-vidas",
   "version": 1,
-  "name": "Doze Vidas",
-  "description": "Um relógio velho escolheu um morador e guarda doze corpos: barro, vento, maré, seda, trovão e outros. Cada corpo dura três minutos e tem o poder dele. Há quem cace o relógio, e o que ele aprende dos caçadores vira a décima terceira vida.",
+  "name": "Dez Vidas",
+  "description": "Um relógio que não é daqui prende no braço de quem o acha e guarda dez corpos de outros mundos: o que queima, o que corre, o de quatro braços, o que voa e outros. Cada corpo dura três minutos; o décimo só se aprende com quem o caça.",
   "blocks": {
     "Invention": {"Enabled": true},
     "Crime": {"Enabled": true},
@@ -13,7 +13,7 @@
       "Descriptors": [
         {
           "Id": "relogio-das-doze-vidas",
-          "Source": "relógio das doze vidas",
+          "Source": "relógio das dez vidas",
           "Effects": ["attribute.reaction-speed:1.1"],
           "Mode": "Passive",
           "Reliability": "Guaranteed",
@@ -25,18 +25,18 @@
             {
               "Id": "barro-antigo",
               "EffectId": "vira-barro-antigo",
-              "Effects": ["attribute.strength:4", "combat.resist:impact:50"],
+              "Effects": ["attribute.strength:4", "combat.resist:impact:50", "combat.weak:luz:60"],
               "Powers": ["punho-de-barro"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
-              "Scale": 2,
+              "Scale": 1.7,
               "DurationMs": 180000,
               "CooldownMs": 12000
             },
             {
               "Id": "vento-fino",
               "EffectId": "vira-vento-fino",
-              "Effects": ["movement.sprint:20", "time.scale:10:82", "time.scale:18:58", "movement.trail:fita-de-vento", "attribute.reaction-speed:2"],
+              "Effects": ["movement.sprint:20", "time.scale:10:82", "time.scale:18:58", "movement.trail:fita-de-vento", "attribute.reaction-speed:2", "combat.weak:impact:100"],
               "Powers": ["rajada-fina"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -47,8 +47,8 @@
             {
               "Id": "asa-de-ardosia",
               "EffectId": "vira-asa-de-ardosia",
-              "Effects": ["attribute.strength:1.4", "combat.resist:frio:40"],
-              "Powers": ["voo-de-ardosia"],
+              "Effects": ["attribute.strength:1.4", "combat.resist:frio:40", "combat.weak:impact:60"],
+              "Powers": ["voo-de-ardosia", "cuspe-de-mosca"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
               "Scale": 1.2,
@@ -58,7 +58,7 @@
             {
               "Id": "casco-de-mare",
               "EffectId": "vira-casco-de-mare",
-              "Effects": ["combat.resist:all:65", "attribute.strength:2"],
+              "Effects": ["combat.resist:all:65", "attribute.strength:2", "combat.weak:luz:200"],
               "Powers": ["jato-de-mare"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -69,7 +69,7 @@
             {
               "Id": "lume-errante",
               "EffectId": "vira-lume-errante",
-              "Effects": ["combat.resist:calor:90"],
+              "Effects": ["combat.resist:calor:90", "combat.weak:impact:30", "combat.weak:frio:120"],
               "Powers": ["bola-de-lume"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -79,62 +79,29 @@
             {
               "Id": "mola-do-brejo",
               "EffectId": "vira-mola-do-brejo",
-              "Effects": ["attribute.reaction-speed:1.8"],
+              "Effects": ["attribute.strength:2", "attribute.reaction-speed:1.8", "attribute.perception:8", "combat.danger-sense:20", "combat.weak:impact:80"],
               "Powers": ["lingua-de-brejo", "salto-de-mola"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
-              "Scale": 0.7,
-              "DurationMs": 180000,
-              "CooldownMs": 12000
-            },
-            {
-              "Id": "fiandeira-lunar",
-              "EffectId": "vira-fiandeira-lunar",
-              "Effects": ["attribute.reaction-speed:1.5", "combat.danger-sense:12"],
-              "Powers": ["balanco-de-seda", "casulo-de-seda"],
-              "Costs": ["energy.spend:12"],
-              "Loss": ["asleep", "health:12"],
-              "Scale": 1.1,
-              "DurationMs": 180000,
-              "CooldownMs": 12000
-            },
-            {
-              "Id": "geodo-rosa",
-              "EffectId": "vira-geodo-rosa",
-              "Effects": ["combat.resist:impact:60", "combat.resist:luz:80"],
-              "Powers": ["raio-de-quartzo"],
-              "Costs": ["energy.spend:12"],
-              "Loss": ["asleep", "health:12"],
-              "Scale": 1.5,
+              "Scale": 1,
               "DurationMs": 180000,
               "CooldownMs": 12000
             },
             {
               "Id": "sussurro",
               "EffectId": "vira-sussurro",
-              "Effects": ["combat.danger-sense:25", "attribute.perception:6"],
+              "Effects": ["combat.danger-sense:25", "attribute.perception:6", "skill.learn-rate:3", "combat.weak:impact:200"],
               "Powers": ["zunido"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
-              "Scale": 0.45,
-              "DurationMs": 180000,
-              "CooldownMs": 12000
-            },
-            {
-              "Id": "raiz-mansa",
-              "EffectId": "vira-raiz-mansa",
-              "Effects": ["attribute.strength:2.2", "combat.resist:impact:30"],
-              "Powers": ["abraco-de-raiz", "seiva"],
-              "Costs": ["energy.spend:12"],
-              "Loss": ["asleep", "health:12"],
-              "Scale": 1.6,
+              "Scale": 0.4,
               "DurationMs": 180000,
               "CooldownMs": 12000
             },
             {
               "Id": "trovao-oco",
               "EffectId": "vira-trovao-oco",
-              "Effects": ["attribute.strength:1.8", "combat.resist:som:90"],
+              "Effects": ["attribute.strength:1.8", "combat.resist:som:90", "combat.weak:luz:100"],
               "Powers": ["trovoada"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -145,7 +112,7 @@
             {
               "Id": "noite-liquida",
               "EffectId": "vira-noite-liquida",
-              "Effects": ["movement.speed-multiplier:1.5", "combat.resist:all:35"],
+              "Effects": ["movement.speed-multiplier:1.5", "combat.resist:all:35", "perception.see-through:15", "combat.weak:luz:150"],
               "Powers": ["agulha-de-noite"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
@@ -155,11 +122,11 @@
             {
               "Id": "vidro-lido",
               "EffectId": "vira-vidro-lido",
-              "Effects": ["attribute.reaction-speed:1.6", "combat.resist:luz:60"],
+              "Effects": ["attribute.strength:2.2", "combat.resist:impact:40", "combat.resist:luz:60", "combat.weak:som:200", "combat.weak:frio:80"],
               "Powers": ["estilhaco"],
               "Costs": ["energy.spend:12"],
               "Loss": ["asleep", "health:12"],
-              "Scale": 1.15,
+              "Scale": 1.25,
               "DurationMs": 180000,
               "CooldownMs": 12000,
               "Learn": ["contact:cacador-de-vidro"]
@@ -168,79 +135,74 @@
         },
         {
           "Id": "punho-de-barro",
-          "Source": "barro antigo",
+          "Source": "quatro-muques",
           "Effects": ["combat.burst:impact:4:5:30"],
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["agua:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "barro-estoura", "WindupMs": 500, "DurationMs": 900, "CooldownMs": 2500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "rajada-fina",
-          "Source": "vento fino",
+          "Source": "zás-trás",
           "Effects": ["combat.projectile:vento:40:30:9"],
           "Mode": "Active",
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["impact:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "vento-lamina", "WindupMs": 100, "DurationMs": 400, "CooldownMs": 500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "voo-de-ardosia",
-          "Source": "asa de ardósia",
+          "Source": "moscão",
           "Effects": ["movement.ascend:50:10"],
           "Mode": "Active",
           "Costs": ["energy.spend:4"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["vento:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "ardosia-rastro", "WindupMs": 200, "DurationMs": 0, "CooldownMs": 1000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
+        {"Id": "cuspe-de-mosca", "Source": "moscão", "Effects": ["combat.projectile:acido:22:20:14"], "Mode": "Active", "Costs": ["energy.spend:6"], "Reliability": "Guaranteed", "Manifestations": ["corpo que não é o seu"], "Cast": {"EffectId": "mosca-cuspe", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 900}, "Energy": {"Max": 1, "MasteryPerUse": 1}},
         {
           "Id": "jato-de-mare",
-          "Source": "casco de maré",
+          "Source": "bocarra",
           "Effects": ["combat.beam:agua:22:16"],
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["frio:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "mare-jato", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 2500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "bola-de-lume",
-          "Source": "lume errante",
+          "Source": "fogaréu",
           "Effects": ["combat.projectile:calor:24:35:18"],
           "Mode": "Active",
           "Costs": ["energy.spend:7"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["agua:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "lume-bola", "WindupMs": 250, "DurationMs": 600, "CooldownMs": 1000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "lingua-de-brejo",
-          "Source": "mola do brejo",
+          "Source": "faro-cego",
           "Effects": ["combat.grab:9:4000"],
           "Mode": "Active",
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["frio:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "brejo-lingua", "WindupMs": 200, "DurationMs": 600, "CooldownMs": 3000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "salto-de-mola",
-          "Source": "mola do brejo",
+          "Source": "faro-cego",
           "Effects": ["movement.leap:26:9"],
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
@@ -256,7 +218,6 @@
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["calor:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "seda-fio", "WindupMs": 150, "DurationMs": 800, "CooldownMs": 700},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -279,19 +240,17 @@
           "Mode": "Active",
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["som:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "quartzo-raio", "WindupMs": 700, "DurationMs": 1200, "CooldownMs": 4000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "zunido",
-          "Source": "sussurro",
+          "Source": "miolinho",
           "Effects": ["combat.burst:som:4:4:6"],
           "Mode": "Active",
           "Costs": ["energy.spend:3"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["impact:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "sussurro-anel", "WindupMs": 100, "DurationMs": 500, "CooldownMs": 900},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -303,7 +262,6 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["calor:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "raiz-cresce", "WindupMs": 400, "DurationMs": 1200, "CooldownMs": 6000},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -321,24 +279,22 @@
         },
         {
           "Id": "trovoada",
-          "Source": "trovão oco",
+          "Source": "gambiarra",
           "Effects": ["combat.burst:som:7:20:24"],
           "Mode": "Active",
           "Costs": ["energy.spend:14"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["luz:2"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "trovao-cai", "WindupMs": 600, "DurationMs": 900, "CooldownMs": 4500},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
         },
         {
           "Id": "agulha-de-noite",
-          "Source": "noite líquida",
+          "Source": "assombrado",
           "Effects": ["combat.projectile:frio:34:30:14"],
           "Mode": "Active",
           "Costs": ["energy.spend:6"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["luz:3"],
           "Manifestations": ["corpo que não é o seu"],
           "Cast": {"EffectId": "noite-agulha", "WindupMs": 150, "DurationMs": 500, "CooldownMs": 800},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -350,7 +306,6 @@
           "Mode": "Active",
           "Costs": ["energy.spend:8"],
           "Reliability": "Guaranteed",
-          "IntrinsicVulnerabilities": ["som:3"],
           "Manifestations": ["pele de vidro"],
           "Cast": {"EffectId": "vidro-lasca", "WindupMs": 250, "DurationMs": 500, "CooldownMs": 1300},
           "Energy": {"Max": 1, "MasteryPerUse": 1}
@@ -502,46 +457,10 @@
           "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
         },
         {
-          "id": "vira-fiandeira-lunar",
-          "kind": "transform",
-          "colors": ["efe2ff", "a27be0", "ffffff"],
-          "scale": 1.2,
-          "intensity": 2.6,
-          "noise": 0.4,
-          "light": 7,
-          "durationMs": 1100,
-          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
-          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
-        },
-        {
-          "id": "vira-geodo-rosa",
-          "kind": "transform",
-          "colors": ["ff9fd6", "b0408a", "fff0fa"],
-          "scale": 1.6,
-          "intensity": 2.6,
-          "noise": 0.4,
-          "light": 7,
-          "durationMs": 1100,
-          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
-          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
-        },
-        {
           "id": "vira-sussurro",
           "kind": "transform",
           "colors": ["fff2a8", "c9a227", "ffffff"],
           "scale": 1,
-          "intensity": 2.6,
-          "noise": 0.4,
-          "light": 7,
-          "durationMs": 1100,
-          "sound": {"wave": "square", "baseHz": 180, "sweep": 1.6, "noise": 0.25, "gain": 0.7},
-          "camera": {"shake": 0.3, "fov": 8, "hitStopMs": 50}
-        },
-        {
-          "id": "vira-raiz-mansa",
-          "kind": "transform",
-          "colors": ["6fae5a", "2f5a2a", "d9f2c4"],
-          "scale": 1.7,
           "intensity": 2.6,
           "noise": 0.4,
           "light": 7,
@@ -633,6 +552,7 @@
           "durationMs": 0,
           "sound": {"wave": "noise", "baseHz": 150, "sweep": 0.2, "noise": 0.7, "gain": 0.3}
         },
+        {"id": "mosca-cuspe", "kind": "projectile", "colors": ["b6d92a", "5f7d1e", "f4ffc0"], "width": 0.35, "scale": 1, "intensity": 1.6, "noise": 0.7, "light": 2, "durationMs": 500, "sound": {"wave": "noise", "baseHz": 240, "sweep": -0.6, "noise": 0.7, "gain": 0.5}, "camera": {"shake": 0.1, "fov": 1, "hitStopMs": 20}},
         {
           "id": "mare-jato",
           "kind": "beam",
@@ -843,287 +763,17 @@
         }
       ],
       "forms": [
-        {
-          "id": "barro-antigo",
-          "name": "Barro antigo",
-          "scale": 2,
-          "tint": "9a6236",
-          "hair": {"color": "5a3a1c", "style": "crest"},
-          "eyes": "ffcf7a",
-          "outfit": "6b3f1d",
-          "parts": [
-            {"shape": "box", "anchor": "handR", "size": [0.17, 0.2, 0.17], "at": [0, -0.04, 0], "color": "8a5429", "mirror": true},
-            {"shape": "sphere", "anchor": "back", "size": [0.28, 0.2, 0.2], "at": [0, 0.1, -0.08], "color": "7a4a24"},
-            {"shape": "box", "anchor": "torso", "size": [0.3, 0.1, 0.2], "at": [0, 0.13, 0], "color": "6b3f1d"},
-            {"shape": "cylinder", "anchor": "head", "size": [0.2, 0.05, 0.2], "at": [0, 0.12, 0], "color": "4f6b2a"}
-          ]
-        },
-        {
-          "id": "vento-fino",
-          "name": "Vento fino",
-          "scale": 0.95,
-          "tint": "cfeee8",
-          "hair": {"color": "bfeee6", "style": "mane", "lift": 0.4, "glow": 0.4},
-          "eyes": "ffffff",
-          "outfit": {"color": "2c6f66", "glow": 0.2},
-          "parts": [
-            {
-              "shape": "blade",
-              "anchor": "footL",
-              "size": [0.03, 0.14, 0.08],
-              "at": [0.03, 0.05, -0.05],
-              "color": "bfeee6",
-              "glow": 0.8,
-              "mirror": true
-            },
-            {"shape": "cone", "anchor": "head", "size": [0.07, 0.2, 0.07], "at": [0, 0.06, -0.12], "rot": [-110, 0, 0], "color": "4fb3a3"}
-          ]
-        },
-        {
-          "id": "asa-de-ardosia",
-          "name": "Asa de ardósia",
-          "scale": 1.2,
-          "tint": "7d8da6",
-          "hair": {"color": "2f3d55", "style": "crest", "lift": 0.2},
-          "eyes": "ffd76a",
-          "outfit": "3a4a63",
-          "parts": [
-            {
-              "shape": "blade",
-              "anchor": "back",
-              "size": [0.5, 0.26, 0.03],
-              "at": [0.3, 0.14, -0.1],
-              "rot": [0, 20, 20],
-              "color": "6d7f99",
-              "mirror": true
-            },
-            {"shape": "cone", "anchor": "head", "size": [0.06, 0.1, 0.06], "at": [0, 0, 0.13], "rot": [90, 0, 0], "color": "c9a24a"},
-            {"shape": "blade", "anchor": "waist", "size": [0.18, 0.22, 0.02], "at": [0, -0.12, -0.14], "rot": [30, 0, 0], "color": "2f3d55"}
-          ]
-        },
-        {
-          "id": "casco-de-mare",
-          "name": "Casco de maré",
-          "scale": 1.4,
-          "tint": "3a9bb5",
-          "hair": {"color": "0f4f73", "style": "crest"},
-          "eyes": "e8ffff",
-          "outfit": "0f4f73",
-          "parts": [
-            {"shape": "sphere", "anchor": "back", "size": [0.4, 0.46, 0.22], "at": [0, 0.02, -0.1], "color": "1c6a86"},
-            {"shape": "ring", "anchor": "back", "size": [0.36, 0.05, 0.36], "at": [0, 0.02, -0.12], "rot": [90, 0, 0], "color": "c8f4ff", "glow": 0.6},
-            {"shape": "box", "anchor": "handR", "size": [0.1, 0.18, 0.06], "at": [0, -0.04, 0], "color": "2fa8c9", "glow": 0.2, "mirror": true}
-          ]
-        },
-        {
-          "id": "lume-errante",
-          "name": "Lume errante",
-          "scale": 1,
-          "tint": "ff9a4a",
-          "hair": {"color": "ffb13b", "style": "flame", "lift": 0.7, "glow": 2.6},
-          "eyes": "fff3cf",
-          "glow": {"color": "ff7a2a", "strength": 1.4},
-          "outfit": {"color": "7a2410", "glow": 0.8},
-          "auraId": "lume-aura",
-          "parts": [{"shape": "sphere", "anchor": "handR", "size": [0.09, 0.09, 0.09], "at": [0, -0.03, 0], "color": "ffcf6a", "glow": 3, "mirror": true}]
-        },
-        {
-          "id": "mola-do-brejo",
-          "name": "Mola do brejo",
-          "scale": 0.7,
-          "tint": "8fbf4a",
-          "hair": {"color": "3d6b14", "style": "crest"},
-          "eyes": "ffdf5a",
-          "outfit": "4f7a22",
-          "parts": [
-            {
-              "shape": "sphere",
-              "anchor": "head",
-              "size": [0.09, 0.09, 0.09],
-              "at": [0.08, 0.12, 0.04],
-              "color": "eaffb8",
-              "glow": 0.3,
-              "mirror": true
-            },
-            {"shape": "box", "anchor": "footL", "size": [0.12, 0.03, 0.2], "at": [0, 0, 0.05], "color": "6fa32c", "mirror": true},
-            {"shape": "sphere", "anchor": "torso", "size": [0.22, 0.2, 0.16], "at": [0, -0.03, 0.05], "color": "d6e8a0"}
-          ]
-        },
-        {
-          "id": "fiandeira-lunar",
-          "name": "Fiandeira lunar",
-          "scale": 1.1,
-          "tint": "d9cdf0",
-          "hair": {"color": "efe2ff", "style": "mane", "glow": 0.5},
-          "eyes": "a27be0",
-          "outfit": {"color": "4b3a7a", "glow": 0.2},
-          "parts": [
-            {
-              "shape": "capsule",
-              "anchor": "back",
-              "size": [0.03, 0.4, 0.03],
-              "at": [0.16, 0.18, -0.12],
-              "rot": [-30, 0, -50],
-              "color": "a27be0",
-              "glow": 0.4,
-              "mirror": true
-            },
-            {
-              "shape": "capsule",
-              "anchor": "back",
-              "size": [0.03, 0.34, 0.03],
-              "at": [0.18, -0.02, -0.12],
-              "rot": [-30, 0, -110],
-              "color": "a27be0",
-              "glow": 0.4,
-              "mirror": true
-            },
-            {"shape": "ring", "anchor": "waist", "size": [0.24, 0.03, 0.24], "at": [0, 0, 0], "color": "efe2ff", "glow": 1}
-          ]
-        },
-        {
-          "id": "geodo-rosa",
-          "name": "Geodo rosa",
-          "scale": 1.5,
-          "tint": "8a7f8c",
-          "hair": {"color": "ff9fd6", "style": "spikes", "glow": 1},
-          "eyes": "fff0fa",
-          "glow": {"color": "ff9fd6", "strength": 0.5},
-          "outfit": "5a4a60",
-          "parts": [
-            {
-              "shape": "cone",
-              "anchor": "back",
-              "size": [0.1, 0.32, 0.1],
-              "at": [0.1, 0.16, -0.08],
-              "rot": [-35, 0, -20],
-              "color": "ff9fd6",
-              "glow": 1.4,
-              "mirror": true
-            },
-            {"shape": "cone", "anchor": "torso", "size": [0.08, 0.16, 0.08], "at": [0, 0.06, 0.12], "rot": [90, 0, 0], "color": "ffd0ec", "glow": 2},
-            {
-              "shape": "box",
-              "anchor": "handR",
-              "size": [0.13, 0.14, 0.13],
-              "at": [0, -0.03, 0],
-              "rot": [20, 30, 0],
-              "color": "6b5a70",
-              "mirror": true
-            }
-          ]
-        },
-        {
-          "id": "sussurro",
-          "name": "Sussurro",
-          "scale": 0.45,
-          "tint": "f2e2a0",
-          "hair": {"color": "c9a227", "style": "crest", "lift": 0.3},
-          "eyes": "3a2a00",
-          "outfit": "7a5f14",
-          "parts": [
-            {
-              "shape": "blade",
-              "anchor": "back",
-              "size": [0.34, 0.3, 0.01],
-              "at": [0.2, 0.14, -0.08],
-              "rot": [0, 25, 25],
-              "color": "fff8d0",
-              "glow": 1.2,
-              "mirror": true
-            },
-            {
-              "shape": "capsule",
-              "anchor": "head",
-              "size": [0.015, 0.16, 0.015],
-              "at": [0.04, 0.16, 0.04],
-              "rot": [20, 0, -20],
-              "color": "c9a227",
-              "glow": 0.4,
-              "mirror": true
-            }
-          ]
-        },
-        {
-          "id": "raiz-mansa",
-          "name": "Raiz mansa",
-          "scale": 1.6,
-          "tint": "7a6a44",
-          "hair": {"color": "6fae5a", "style": "mane", "lift": 0.5},
-          "eyes": "d9f2c4",
-          "outfit": "3f5a2c",
-          "parts": [
-            {"shape": "cylinder", "anchor": "torso", "size": [0.26, 0.28, 0.2], "at": [0, 0, 0], "color": "5f4a2a"},
-            {"shape": "sphere", "anchor": "head", "size": [0.3, 0.18, 0.3], "at": [0, 0.14, 0], "color": "5f9a48"},
-            {"shape": "capsule", "anchor": "handR", "size": [0.05, 0.24, 0.05], "at": [0, -0.08, 0], "color": "6b5530", "mirror": true},
-            {"shape": "cone", "anchor": "footL", "size": [0.12, 0.1, 0.12], "at": [0, 0, 0], "color": "5f4a2a", "mirror": true}
-          ]
-        },
-        {
-          "id": "trovao-oco",
-          "name": "Trovão oco",
-          "scale": 1.3,
-          "tint": "6a66b0",
-          "hair": {"color": "ffe14d", "style": "spikes", "lift": 0.8, "glow": 1.6},
-          "eyes": "ffffff",
-          "glow": {"color": "5a55d6", "strength": 0.6},
-          "outfit": {"color": "25235a", "glow": 0.3},
-          "auraId": "trovao-aura",
-          "parts": [
-            {"shape": "ring", "anchor": "torso", "size": [0.24, 0.07, 0.24], "at": [0, 0.05, 0.08], "rot": [90, 0, 0], "color": "ffe14d", "glow": 1.4},
-            {"shape": "cylinder", "anchor": "back", "size": [0.16, 0.3, 0.16], "at": [0, 0.06, -0.14], "color": "3a388a"}
-          ]
-        },
-        {
-          "id": "noite-liquida",
-          "name": "Noite líquida",
-          "scale": 1,
-          "tint": "2a2350",
-          "hair": {"color": "4b3b8f", "style": "mane", "lift": 0.3, "glow": 0.4},
-          "eyes": "a99bff",
-          "glow": {"color": "4b3b8f", "strength": 0.5},
-          "outfit": "120d2e",
-          "auraId": "noite-aura",
-          "parts": [{"shape": "cape", "anchor": "back", "size": [0.36, 0.5, 0.03], "at": [0, -0.05, -0.1], "color": "1a1440", "glow": 0.1}]
-        },
-        {
-          "id": "vidro-lido",
-          "name": "Vidro lido",
-          "scale": 1.15,
-          "tint": "a8e6dc",
-          "hair": {"color": "a8fff0", "style": "crest", "glow": 1},
-          "eyes": "ffffff",
-          "glow": {"color": "a8fff0", "strength": 0.6},
-          "outfit": {"color": "1f5f5a", "glow": 0.3},
-          "auraId": "vidro-aura",
-          "parts": [
-            {"shape": "blade", "anchor": "handR", "size": [0.05, 0.26, 0.02], "at": [0, 0.08, 0], "color": "d8fffa", "glow": 1.6, "mirror": true},
-            {
-              "shape": "cone",
-              "anchor": "back",
-              "size": [0.06, 0.24, 0.06],
-              "at": [0.1, 0.14, -0.08],
-              "rot": [-30, 0, -25],
-              "color": "a8fff0",
-              "glow": 1.2,
-              "mirror": true
-            }
-          ]
-        },
-        {
-          "id": "cacador-de-vidro",
-          "name": "Caçador de vidro",
-          "scale": 1.15,
-          "tint": "7fbdb4",
-          "hair": {"color": "1f8f86", "style": "spikes", "glow": 0.4},
-          "eyes": "ff6a5a",
-          "outfit": "0f3a38",
-          "auraId": "vidro-aura",
-          "parts": [
-            {"shape": "blade", "anchor": "handR", "size": [0.05, 0.3, 0.02], "at": [0, 0.1, 0], "color": "a8fff0", "glow": 1},
-            {"shape": "box", "anchor": "head", "size": [0.18, 0.05, 0.04], "at": [0, 0.03, 0.09], "color": "1f8f86", "glow": 0.6}
-          ]
-        }
+        {"id": "barro-antigo", "name": "Quatro-Muques", "scale": 1.7, "tint": "b4431f", "hair": {"color": "5a3a1c", "style": "crest"}, "eyes": "ffcf7a", "outfit": "6b3f1d", "creature": {"skin": "hide", "colors": ["b4431f", "e08a4a", "2a1d1a", {"color": "ffd23a", "glow": 1.2}], "gait": "two", "joints": {"hip": [0, 0.86, 0], "chest": [0, 1.18, 0.02], "neck": [0, 1.5, 0.04], "head": [0, 1.62, 0.1], "eyes": [0, 1.66, 0.2], "jaw": [0, 1.55, 0.16], "arm": [0.34, 1.46, 0.02], "elbow": [0.52, 1.14, 0.0], "hand": [0.52, 0.82, 0.14], "leg": [0.15, 0.84, 0], "knee": [0.19, 0.48, 0.05], "foot": [0.2, 0.1, 0]}, "bones": [{"id": "low", "on": "chest", "at": [0.27, 1.16, 0.06], "move": "copy", "swing": 70, "rate": 1, "mirror": true, "of": "arm"}, {"id": "lowfore", "on": "low", "at": [0.46, 0.9, 0.12], "move": "copy", "swing": 90, "rate": 1, "mirror": true, "of": "elbow"}], "flesh": [{"on": "hip", "from": [0, 0.88, 0], "r": [0.19], "color": 2}, {"on": "chest", "from": [0, 1.08, 0.02], "to": [0, 1.36, 0.0], "r": [0.22, 0.29], "flat": [1.2, 1, 0.8]}, {"on": "chest", "from": [0.13, 1.34, 0.16], "r": [0.13], "color": 1, "mirror": true, "flat": [1, 0.8, 0.7]}, {"on": "chest", "from": [0.06, 1.12, 0.19], "r": [0.075], "color": 1, "mirror": true}, {"on": "chest", "from": [0.06, 1.0, 0.17], "r": [0.07], "color": 1, "mirror": true}, {"on": "neck", "from": [0, 1.48, 0.03], "to": [0, 1.56, 0.07], "r": [0.14, 0.12]}, {"on": "head", "from": [0, 1.66, 0.09], "r": [0.135], "flat": [0.95, 1.05, 1]}, {"on": "jaw", "from": [0, 1.55, 0.16], "r": [0.095], "color": 1, "flat": [1.15, 0.7, 0.9]}, {"on": "head", "from": [0, 1.78, 0.0], "to": [0, 1.9, -0.12], "r": [0.06, 0.03], "color": 2}, {"on": "head", "from": [0, 1.9, -0.12], "to": [0, 1.72, -0.24], "r": [0.045, 0.012], "color": 2}, {"on": "head", "from": [0, 1.72, 0.17], "r": [0.07], "flat": [1.7, 0.4, 0.8]}, {"on": "arm", "from": [0.34, 1.46, 0.02], "r": [0.16], "mirror": true}, {"on": "arm", "from": [0.38, 1.38, 0.01], "to": [0.51, 1.17, 0.0], "r": [0.125, 0.09], "mirror": true}, {"on": "elbow", "from": [0.52, 1.14, 0], "to": [0.52, 0.9, 0.1], "r": [0.1, 0.075], "mirror": true}, {"on": "elbow", "from": [0.52, 0.92, 0.09], "r": [0.088], "color": 2, "mirror": true, "flat": [1, 0.5, 1]}, {"on": "hand", "from": [0.52, 0.8, 0.15], "r": [0.095], "mirror": true, "flat": [0.8, 1, 1]}, {"on": "hand", "from": [0.49, 0.72, 0.19], "to": [0.48, 0.66, 0.2], "r": [0.04, 0.035], "mirror": true}, {"on": "hand", "from": [0.55, 0.72, 0.19], "to": [0.55, 0.66, 0.2], "r": [0.04, 0.035], "mirror": true}, {"on": "low", "from": [0.27, 1.16, 0.06], "to": [0.45, 0.93, 0.11], "r": [0.11, 0.078], "mirror": true}, {"on": "lowfore", "from": [0.46, 0.9, 0.12], "to": [0.42, 0.7, 0.27], "r": [0.085, 0.062], "mirror": true}, {"on": "lowfore", "from": [0.43, 0.74, 0.24], "r": [0.075], "color": 2, "mirror": true, "flat": [1, 0.5, 1]}, {"on": "lowfore", "from": [0.41, 0.64, 0.32], "r": [0.08], "mirror": true}, {"on": "leg", "from": [0.15, 0.84, 0], "to": [0.19, 0.5, 0.05], "r": [0.155, 0.1], "color": 2, "mirror": true}, {"on": "knee", "from": [0.19, 0.48, 0.05], "to": [0.2, 0.16, -0.01], "r": [0.1, 0.075], "mirror": true}, {"on": "foot", "from": [0.2, 0.07, 0.0], "to": [0.21, 0.06, 0.19], "r": [0.085, 0.07], "color": 2, "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.055, 1.675, 0.2], "size": [0.06, 0.045, 0.05], "rot": [0, 14, -8], "color": 3, "mirror": true}, {"on": "eyes", "shape": "eye", "at": [0.05, 1.62, 0.215], "size": [0.045, 0.035, 0.04], "rot": [0, 12, -8], "color": 3, "mirror": true}, {"on": "jaw", "shape": "horn", "at": [0.055, 1.56, 0.24], "size": [0.03, 0.08, 0.03], "rot": [10, 0, 0], "color": 1, "mirror": true}]}},
+        {"id": "vento-fino", "name": "Zás-Trás", "scale": 0.95, "tint": "2f8f86", "hair": {"color": "bfeee6", "style": "mane", "lift": 0.4, "glow": 0.4}, "eyes": "ffffff", "outfit": {"color": "2c6f66", "glow": 0.2}, "creature": {"skin": "hide", "colors": ["2f8f86", "d5fbf4", "123b3c", {"color": "7dfff0", "glow": 2.4}], "gait": "two", "joints": {"hip": [0, 0.98, -0.02], "chest": [0, 1.2, 0.16], "neck": [0, 1.38, 0.26], "head": [0, 1.6, 0.34], "eyes": [0, 1.64, 0.42], "jaw": [0, 1.57, 0.38], "arm": [0.15, 1.3, 0.2], "elbow": [0.21, 1.1, 0.08], "hand": [0.2, 0.98, 0.28], "leg": [0.11, 0.96, -0.02], "knee": [0.14, 0.66, 0.2], "foot": [0.14, 0.3, -0.08]}, "bones": [{"id": "tail1", "on": "hip", "at": [0, 1.0, -0.16], "move": "sway", "swing": 10, "rate": 0.7}, {"id": "tail2", "on": "tail1", "at": [0, 1.06, -0.5], "move": "sway", "swing": 14, "rate": 0.7}, {"id": "tail3", "on": "tail2", "at": [0, 1.16, -0.84], "move": "sway", "swing": 18, "rate": 0.7}, {"id": "crest", "on": "head", "at": [0, 1.7, 0.26], "move": "sway", "swing": 6, "rate": 1.6}], "flesh": [{"on": "hip", "from": [0, 0.99, -0.05], "to": [0, 1.05, 0.04], "r": [0.125, 0.12]}, {"on": "chest", "from": [0, 1.14, 0.1], "to": [0, 1.3, 0.22], "r": [0.12, 0.13], "flat": [1, 1, 0.9]}, {"on": "chest", "from": [0, 1.12, 0.2], "to": [0, 1.27, 0.31], "r": [0.08, 0.08], "color": 1}, {"on": "neck", "from": [0, 1.36, 0.26], "to": [0, 1.54, 0.32], "r": [0.07, 0.055]}, {"on": "neck", "from": [0, 1.36, 0.32], "to": [0, 1.5, 0.37], "r": [0.04, 0.03], "color": 1}, {"on": "head", "from": [0, 1.63, 0.33], "to": [0, 1.58, 0.62], "r": [0.095, 0.028], "flat": [0.85, 0.8, 1]}, {"on": "head", "from": [0, 1.68, 0.24], "to": [0, 1.78, 0], "r": [0.07, 0.015], "color": 2, "flat": [0.6, 1, 1]}, {"on": "jaw", "from": [0, 1.55, 0.4], "to": [0, 1.55, 0.56], "r": [0.045, 0.02], "color": 1}, {"on": "arm", "from": [0.15, 1.3, 0.2], "to": [0.21, 1.12, 0.09], "r": [0.05, 0.036], "mirror": true}, {"on": "elbow", "from": [0.21, 1.1, 0.08], "to": [0.2, 0.99, 0.27], "r": [0.036, 0.026], "mirror": true}, {"on": "hand", "from": [0.2, 0.98, 0.28], "to": [0.19, 0.96, 0.4], "r": [0.026, 0.01], "color": 2, "mirror": true}, {"on": "hand", "from": [0.22, 0.98, 0.28], "to": [0.25, 0.95, 0.39], "r": [0.022, 0.01], "color": 2, "mirror": true}, {"on": "leg", "from": [0.11, 0.96, 0], "to": [0.14, 0.68, 0.18], "r": [0.12, 0.065], "mirror": true}, {"on": "knee", "from": [0.14, 0.66, 0.2], "to": [0.14, 0.32, -0.07], "r": [0.058, 0.03], "mirror": true}, {"on": "foot", "from": [0.14, 0.3, -0.08], "to": [0.14, 0.05, 0.05], "r": [0.032, 0.032], "color": 2, "mirror": true}, {"on": "foot", "from": [0.14, 0.03, 0.05], "to": [0.14, 0.025, 0.2], "r": [0.035, 0.016], "color": 2, "mirror": true}, {"on": "foot", "from": [0.14, 0.03, 0.05], "to": [0.2, 0.025, 0.17], "r": [0.028, 0.014], "color": 2, "mirror": true}, {"on": "tail1", "from": [0, 1.0, -0.14], "to": [0, 1.06, -0.5], "r": [0.095, 0.06]}, {"on": "tail2", "from": [0, 1.06, -0.5], "to": [0, 1.16, -0.84], "r": [0.06, 0.038]}, {"on": "tail3", "from": [0, 1.16, -0.84], "to": [0, 1.3, -1.16], "r": [0.038, 0.01], "color": 2}, {"on": "tail1", "from": [0, 1.03, -0.3], "r": [0.082], "color": 2, "flat": [1, 1, 0.4]}, {"on": "tail2", "from": [0, 1.1, -0.62], "r": [0.058], "color": 2, "flat": [1, 1, 0.4]}, {"on": "leg", "from": [0.12, 0.84, 0.06], "r": [0.105], "color": 2, "mirror": true, "flat": [1, 0.35, 1]}, {"on": "chest", "from": [0, 1.15, 0.1], "r": [0.142], "color": 2, "flat": [1, 0.3, 1]}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.066, 1.645, 0.42], "size": [0.06, 0.05, 0.05], "rot": [0, 48, 0], "color": 3, "mirror": true}, {"on": "tail3", "shape": "blade", "at": [0, 1.2, -0.95], "size": [0.2, 0.34, 0.04], "rot": [-60, 90, 0], "color": 3}, {"on": "elbow", "shape": "blade", "at": [0.23, 1.1, 0.05], "size": [0.1, 0.3, 0.03], "rot": [-70, 20, -14], "color": 3, "mirror": true}, {"on": "knee", "shape": "blade", "at": [0.15, 0.62, 0.12], "size": [0.1, 0.32, 0.03], "rot": [-65, 0, 0], "color": 3, "mirror": true}, {"on": "chest", "shape": "blade", "at": [0, 1.38, 0.1], "size": [0.12, 0.3, 0.03], "rot": [-70, 90, 0], "color": 3}, {"on": "foot", "shape": "sphere", "at": [0.14, 0.05, 0.02], "size": [0.11, 0.11, 0.11], "color": 2, "mirror": true}, {"on": "head", "shape": "sphere", "at": [0, 1.665, 0.38], "size": [0.17, 0.075, 0.24], "rot": [-8, 0, 0], "color": 2}]}},
+        {"id": "asa-de-ardosia", "name": "Moscão", "scale": 1.2, "tint": "5f7d1e", "hair": {"color": "2f3d55", "style": "crest", "lift": 0.2}, "eyes": "ffd76a", "outfit": "3a4a63", "creature": {"skin": "shell", "colors": ["5f7d1e", "d8c94a", "26300f", {"color": "ff8a2a", "glow": 1.4}, {"color": "e9ffd0", "glow": 0.35}], "gait": "two", "hover": 0.05, "joints": {"hip": [0, 0.8, -0.04], "chest": [0, 1.06, 0.06], "neck": [0, 1.22, 0.2], "head": [0, 1.34, 0.32], "eyes": [0, 1.42, 0.36], "jaw": [0, 1.24, 0.4], "arm": [0.17, 1.12, 0.16], "elbow": [0.34, 0.98, 0.2], "hand": [0.3, 0.74, 0.38], "leg": [0.12, 0.78, -0.04], "knee": [0.32, 0.62, 0.06], "foot": [0.28, 0.18, -0.04]}, "bones": [{"id": "wa", "on": "chest", "at": [0.1, 1.24, -0.06], "move": "flap", "swing": 22, "rate": 6, "mirror": true}, {"id": "wb", "on": "chest", "at": [0.1, 1.16, -0.1], "move": "flap", "swing": 18, "rate": 6, "mirror": true}, {"id": "st", "on": "head", "at": [0.09, 1.42, 0.32], "move": "sway", "swing": 7, "rate": 0.9, "mirror": true}, {"id": "su", "on": "head", "at": [0.05, 1.46, 0.26], "move": "sway", "swing": 9, "rate": 0.7, "mirror": true}, {"id": "ab", "on": "hip", "at": [0, 0.8, -0.14], "move": "sway", "swing": 6, "rate": 0.6}, {"id": "ab2", "on": "ab", "at": [0, 0.66, -0.5], "move": "sway", "swing": 9, "rate": 0.6}, {"id": "mid", "on": "chest", "at": [0.15, 0.98, 0.02], "move": "copy", "swing": 75, "rate": 1, "mirror": true, "of": "arm"}, {"id": "mid2", "on": "mid", "at": [0.4, 0.84, 0.02], "move": "copy", "swing": 75, "rate": 1, "mirror": true, "of": "elbow"}], "flesh": [{"on": "chest", "from": [0, 1.06, 0.02], "to": [0, 1.14, 0.1], "r": [0.19, 0.18], "flat": [1.05, 1, 1]}, {"on": "chest", "from": [0, 1.0, 0.14], "r": [0.13], "color": 1}, {"on": "hip", "from": [0, 0.84, -0.04], "r": [0.12], "color": 2}, {"on": "ab", "from": [0, 0.78, -0.16], "to": [0, 0.68, -0.46], "r": [0.17, 0.16]}, {"on": "ab", "from": [0, 0.7, -0.3], "r": [0.18], "color": 1, "flat": [1, 1, 0.35]}, {"on": "ab2", "from": [0, 0.66, -0.5], "to": [0, 0.58, -0.78], "r": [0.15, 0.07]}, {"on": "ab2", "from": [0, 0.63, -0.6], "r": [0.14], "color": 1, "flat": [1, 1, 0.35]}, {"on": "ab2", "from": [0, 0.58, -0.8], "to": [0, 0.66, -1.02], "r": [0.05, 0.008], "color": 2}, {"on": "neck", "from": [0, 1.2, 0.18], "to": [0, 1.28, 0.27], "r": [0.08, 0.08], "color": 2}, {"on": "head", "from": [0, 1.34, 0.33], "r": [0.145], "flat": [1.15, 0.9, 1]}, {"on": "jaw", "from": [0, 1.22, 0.42], "to": [0, 1.14, 0.54], "r": [0.055, 0.02], "color": 2}, {"on": "st", "from": [0.09, 1.42, 0.32], "to": [0.22, 1.56, 0.4], "r": [0.03, 0.028], "mirror": true}, {"on": "st", "from": [0.23, 1.58, 0.41], "r": [0.068], "mirror": true}, {"on": "su", "from": [0.05, 1.46, 0.26], "to": [0.1, 1.68, 0.26], "r": [0.026, 0.024], "mirror": true}, {"on": "su", "from": [0.1, 1.71, 0.27], "r": [0.055], "mirror": true}, {"on": "arm", "from": [0.17, 1.12, 0.16], "to": [0.33, 0.99, 0.2], "r": [0.05, 0.034], "color": 2, "mirror": true}, {"on": "elbow", "from": [0.34, 0.98, 0.2], "to": [0.3, 0.77, 0.36], "r": [0.036, 0.022], "color": 2, "mirror": true}, {"on": "mid", "from": [0.15, 0.98, 0.02], "to": [0.39, 0.85, 0.02], "r": [0.045, 0.03], "color": 2, "mirror": true}, {"on": "mid2", "from": [0.4, 0.84, 0.02], "to": [0.4, 0.56, 0.14], "r": [0.03, 0.014], "color": 2, "mirror": true}, {"on": "leg", "from": [0.12, 0.78, -0.04], "to": [0.31, 0.63, 0.05], "r": [0.06, 0.042], "color": 2, "mirror": true}, {"on": "knee", "from": [0.32, 0.62, 0.06], "to": [0.28, 0.2, -0.03], "r": [0.044, 0.026], "color": 2, "mirror": true}, {"on": "foot", "from": [0.28, 0.16, -0.04], "to": [0.28, 0.04, 0.1], "r": [0.028, 0.018], "color": 2, "mirror": true}], "parts": [{"on": "st", "shape": "eye", "at": [0.245, 1.585, 0.455], "size": [0.11, 0.11, 0.07], "rot": [0, 22, 0], "color": 3, "mirror": true}, {"on": "su", "shape": "eye", "at": [0.105, 1.715, 0.305], "size": [0.085, 0.085, 0.06], "rot": [-10, 14, 0], "color": 3, "mirror": true}, {"on": "wa", "shape": "petal", "at": [0.08, 1.24, -0.06], "size": [0.38, 1.25, 0.06], "rot": [-16, 22, -66], "color": 4, "mirror": true}, {"on": "wb", "shape": "petal", "at": [0.08, 1.16, -0.1], "size": [0.28, 0.85, 0.05], "rot": [-26, 26, -102], "color": 4, "mirror": true}, {"on": "ab2", "shape": "horn", "at": [0, 0.63, -0.96], "size": [0.035, 0.16, 0.035], "rot": [-62, 0, 0], "color": 1}]}},
+        {"id": "casco-de-mare", "name": "Bocarra", "scale": 1.4, "tint": "47788c", "hair": {"color": "0f4f73", "style": "crest"}, "eyes": "e8ffff", "outfit": "0f4f73", "creature": {"skin": "scales", "colors": ["47788c", "c9dcd2", "1d3544", {"color": "aaff6a", "glow": 2}, "f2efe0"], "gait": "two", "joints": {"hip": [0, 0.82, 0], "chest": [0, 1.1, 0.06], "neck": [0, 1.32, 0.14], "head": [0, 1.44, 0.2], "eyes": [0, 1.56, 0.3], "jaw": [0, 1.36, 0.16], "arm": [0.24, 1.26, 0.08], "elbow": [0.36, 0.98, 0.06], "hand": [0.36, 0.7, 0.2], "leg": [0.13, 0.8, 0], "knee": [0.17, 0.46, 0.1], "foot": [0.18, 0.12, -0.02]}, "bones": [{"id": "lure", "on": "head", "at": [0, 1.68, 0.22], "move": "sway", "swing": 9, "rate": 0.8}, {"id": "lure2", "on": "lure", "at": [0, 1.88, 0.42], "move": "sway", "swing": 14, "rate": 0.8}, {"id": "tail1", "on": "hip", "at": [0, 0.82, -0.12], "move": "sway", "swing": 12, "rate": 0.5}, {"id": "tail2", "on": "tail1", "at": [0, 0.62, -0.46], "move": "sway", "swing": 18, "rate": 0.5}], "flesh": [{"on": "hip", "from": [0, 0.84, 0], "r": [0.16]}, {"on": "chest", "from": [0, 1.04, 0.04], "to": [0, 1.24, 0.06], "r": [0.19, 0.22], "flat": [1.1, 1, 0.9]}, {"on": "chest", "from": [0, 1.04, 0.16], "to": [0, 1.22, 0.2], "r": [0.12, 0.12], "color": 1}, {"on": "neck", "from": [0, 1.3, 0.1], "to": [0, 1.4, 0.16], "r": [0.16, 0.15]}, {"on": "head", "from": [0, 1.5, 0.16], "to": [0, 1.51, 0.4], "r": [0.17, 0.11], "flat": [1.1, 0.85, 1]}, {"on": "jaw", "from": [0, 1.33, 0.18], "to": [0, 1.27, 0.46], "r": [0.14, 0.1], "color": 1, "flat": [1.2, 0.55, 1]}, {"on": "lure", "from": [0, 1.66, 0.22], "to": [0, 1.88, 0.42], "r": [0.03, 0.016], "color": 2}, {"on": "lure2", "from": [0, 1.88, 0.42], "to": [0, 1.78, 0.62], "r": [0.016, 0.012], "color": 2}, {"on": "arm", "from": [0.24, 1.26, 0.08], "to": [0.35, 1.0, 0.06], "r": [0.1, 0.066], "mirror": true}, {"on": "elbow", "from": [0.36, 0.98, 0.06], "to": [0.36, 0.74, 0.18], "r": [0.07, 0.055], "mirror": true}, {"on": "hand", "from": [0.36, 0.69, 0.21], "r": [0.072], "color": 2, "mirror": true}, {"on": "leg", "from": [0.13, 0.8, 0], "to": [0.17, 0.48, 0.1], "r": [0.125, 0.08], "mirror": true}, {"on": "knee", "from": [0.17, 0.46, 0.1], "to": [0.18, 0.16, -0.01], "r": [0.078, 0.048], "mirror": true}, {"on": "foot", "from": [0.18, 0.07, 0.0], "to": [0.24, 0.04, 0.24], "r": [0.055, 0.03], "color": 2, "mirror": true}, {"on": "foot", "from": [0.18, 0.07, 0.0], "to": [0.13, 0.04, 0.25], "r": [0.055, 0.03], "color": 2, "mirror": true}, {"on": "tail1", "from": [0, 0.82, -0.1], "to": [0, 0.62, -0.46], "r": [0.11, 0.06]}, {"on": "tail2", "from": [0, 0.62, -0.46], "to": [0, 0.58, -0.74], "r": [0.06, 0.025], "color": 2}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.1, 1.565, 0.33], "size": [0.07, 0.055, 0.05], "rot": [-10, 30, -16], "color": 3, "mirror": true}, {"on": "lure2", "shape": "sphere", "at": [0, 1.77, 0.65], "size": [0.09, 0.09, 0.09], "color": 3}, {"on": "chest", "shape": "blade", "at": [0, 1.3, -0.1], "size": [0.34, 0.4, 0.04], "rot": [-42, 90, 0], "color": 2}, {"on": "elbow", "shape": "blade", "at": [0.41, 0.92, 0.0], "size": [0.16, 0.28, 0.03], "rot": [-60, 40, -20], "color": 2, "mirror": true}, {"on": "tail2", "shape": "blade", "at": [0, 0.6, -0.66], "size": [0.3, 0.34, 0.03], "rot": [-50, 90, 0], "color": 2}, {"on": "tail2", "shape": "blade", "at": [0, 0.58, -0.66], "size": [0.24, 0.28, 0.03], "rot": [-125, 90, 0], "color": 2}, {"on": "head", "shape": "horn", "at": [0.04, 1.44, 0.5], "size": [0.035, 0.12, 0.035], "rot": [178, 0, 0], "color": 4, "mirror": true}, {"on": "head", "shape": "horn", "at": [0.1, 1.44, 0.44], "size": [0.035, 0.12, 0.035], "rot": [178, 0, 0], "color": 4, "mirror": true}, {"on": "head", "shape": "horn", "at": [0.135, 1.44, 0.35], "size": [0.035, 0.12, 0.035], "rot": [178, 0, 0], "color": 4, "mirror": true}, {"on": "jaw", "shape": "horn", "at": [0.075, 1.3, 0.51], "size": [0.032, 0.11, 0.032], "rot": [4, 0, 0], "color": 4, "mirror": true}, {"on": "jaw", "shape": "horn", "at": [0.125, 1.3, 0.42], "size": [0.032, 0.11, 0.032], "rot": [4, 0, 0], "color": 4, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.32, 0.65, 0.25], "size": [0.028, 0.13, 0.028], "rot": [140, 0, 0], "color": 4, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.36, 0.65, 0.25], "size": [0.028, 0.13, 0.028], "rot": [140, 0, 0], "color": 4, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.4, 0.65, 0.25], "size": [0.028, 0.13, 0.028], "rot": [140, 0, 0], "color": 4, "mirror": true}]}},
+        {"id": "lume-errante", "name": "Fogaréu", "scale": 1, "tint": "33170f", "hair": {"color": "ffb13b", "style": "flame", "lift": 0.7, "glow": 2.6}, "eyes": "fff3cf", "glow": {"color": "ff7a2a", "strength": 1.4}, "outfit": {"color": "7a2410", "glow": 0.8}, "auraId": "lume-aura", "creature": {"skin": "ember", "colors": ["33170f", {"color": "ff7a1c", "glow": 0.9}, {"color": "ffb02e", "glow": 1.5}, {"color": "fff0b0", "glow": 2.2}], "gait": "two", "joints": {"hip": [0, 0.9, 0], "chest": [0, 1.16, 0], "neck": [0, 1.42, 0.02], "head": [0, 1.54, 0.04], "eyes": [0, 1.56, 0.14], "jaw": [0, 1.49, 0.08], "arm": [0.21, 1.36, 0], "elbow": [0.27, 1.1, -0.02], "hand": [0.27, 0.86, 0.03], "leg": [0.1, 0.88, 0], "knee": [0.12, 0.5, 0.03], "foot": [0.13, 0.1, -0.02]}, "bones": [{"id": "flame", "on": "head", "at": [0, 1.62, 0.0], "move": "sway", "swing": 12, "rate": 1.4}, {"id": "tip", "on": "flame", "at": [0, 1.86, -0.04], "move": "sway", "swing": 22, "rate": 1.4}, {"id": "sleeve", "on": "hand", "at": [0.27, 0.86, 0.03], "move": "sway", "swing": 14, "rate": 1.7, "mirror": true}], "flesh": [{"on": "hip", "from": [0, 0.9, 0], "r": [0.13]}, {"on": "chest", "from": [0, 1.1, 0], "to": [0, 1.34, 0], "r": [0.13, 0.185], "flat": [1.05, 1, 0.75]}, {"on": "neck", "from": [0, 1.4, 0.01], "to": [0, 1.48, 0.03], "r": [0.07, 0.07], "color": 1}, {"on": "head", "from": [0, 1.55, 0.04], "r": [0.12], "flat": [0.95, 1.1, 1]}, {"on": "jaw", "from": [0, 1.47, 0.1], "r": [0.05], "color": 1}, {"on": "flame", "from": [0, 1.62, 0], "to": [0, 1.84, -0.04], "r": [0.13, 0.09], "color": 1}, {"on": "tip", "from": [0, 1.86, -0.04], "to": [0.03, 2.14, -0.09], "r": [0.09, 0.012], "color": 2}, {"on": "flame", "from": [0.08, 1.64, 0.0], "to": [0.15, 1.9, -0.03], "r": [0.07, 0.012], "color": 1, "mirror": true}, {"on": "flame", "from": [0, 1.66, 0.08], "to": [0, 1.86, 0.06], "r": [0.06, 0.012], "color": 2}, {"on": "arm", "from": [0.21, 1.36, 0], "to": [0.27, 1.12, -0.02], "r": [0.075, 0.052], "mirror": true}, {"on": "elbow", "from": [0.27, 1.1, -0.02], "to": [0.27, 0.9, 0.02], "r": [0.055, 0.065], "mirror": true}, {"on": "hand", "from": [0.27, 0.85, 0.03], "to": [0.27, 0.78, 0.05], "r": [0.075, 0.04], "color": 1, "mirror": true}, {"on": "sleeve", "from": [0.28, 0.92, -0.02], "to": [0.32, 1.16, -0.16], "r": [0.06, 0.01], "color": 2, "mirror": true}, {"on": "leg", "from": [0.1, 0.88, 0], "to": [0.12, 0.52, 0.03], "r": [0.1, 0.066], "mirror": true}, {"on": "knee", "from": [0.12, 0.5, 0.03], "to": [0.13, 0.14, -0.02], "r": [0.066, 0.055], "mirror": true}, {"on": "foot", "from": [0.13, 0.06, 0.0], "to": [0.13, 0.045, 0.14], "r": [0.06, 0.04], "color": 1, "mirror": true}, {"on": "chest", "from": [0.17, 1.44, -0.04], "to": [0.25, 1.66, -0.12], "r": [0.07, 0.01], "color": 2, "mirror": true}, {"on": "chest", "from": [0.2, 1.4, 0], "r": [0.11], "mirror": true}, {"on": "elbow", "from": [0.27, 0.96, 0.0], "r": [0.085], "mirror": true}, {"on": "knee", "from": [0.125, 0.3, 0.01], "r": [0.085], "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.046, 1.565, 0.135], "size": [0.062, 0.05, 0.05], "rot": [0, 14, -14], "color": 3, "mirror": true}]}},
+        {"id": "mola-do-brejo", "name": "Faro-Cego", "scale": 1, "tint": "c98a2e", "hair": {"color": "3d6b14", "style": "crest"}, "eyes": "ffdf5a", "outfit": "4f7a22", "creature": {"skin": "hide", "colors": ["c98a2e", "6a3a14", "f0d8a0", "2b1208", "fff6e0"], "gait": "four", "joints": {"hip": [0, 0.72, -0.42], "chest": [0, 0.84, 0.12], "neck": [0, 0.94, 0.36], "head": [0, 0.98, 0.5], "jaw": [0, 0.9, 0.5], "arm": [0.22, 0.8, 0.2], "elbow": [0.3, 0.46, 0.12], "hand": [0.29, 0.12, 0.22], "leg": [0.18, 0.7, -0.42], "knee": [0.24, 0.44, -0.28], "foot": [0.23, 0.12, -0.48]}, "bones": [{"id": "tail1", "on": "hip", "at": [0, 0.78, -0.6], "move": "sway", "swing": 14, "rate": 1.1}, {"id": "gill", "on": "neck", "at": [0.17, 0.96, 0.34], "move": "flap", "swing": 9, "rate": 0.9, "mirror": true}], "flesh": [{"on": "hip", "from": [0, 0.72, -0.42], "to": [0, 0.8, -0.12], "r": [0.17, 0.2]}, {"on": "chest", "from": [0, 0.82, 0.1], "r": [0.27], "flat": [1.05, 1, 1]}, {"on": "chest", "from": [0, 0.68, 0.1], "r": [0.18], "color": 2}, {"on": "chest", "from": [0, 1.0, -0.02], "to": [0, 1.02, 0.26], "r": [0.17, 0.18], "color": 1}, {"on": "neck", "from": [0, 0.94, 0.32], "r": [0.21], "color": 1}, {"on": "head", "from": [0, 1.0, 0.5], "to": [0, 0.98, 0.72], "r": [0.17, 0.12], "flat": [1.15, 0.8, 1]}, {"on": "jaw", "from": [0, 0.86, 0.48], "to": [0, 0.82, 0.72], "r": [0.12, 0.09], "color": 2, "flat": [1.25, 0.55, 1]}, {"on": "arm", "from": [0.22, 0.82, 0.18], "to": [0.3, 0.5, 0.12], "r": [0.15, 0.095], "mirror": true}, {"on": "elbow", "from": [0.3, 0.46, 0.12], "to": [0.29, 0.17, 0.19], "r": [0.1, 0.08], "mirror": true}, {"on": "hand", "from": [0.29, 0.08, 0.24], "to": [0.29, 0.06, 0.32], "r": [0.095, 0.07], "color": 3, "mirror": true}, {"on": "leg", "from": [0.18, 0.7, -0.42], "to": [0.24, 0.46, -0.29], "r": [0.16, 0.09], "mirror": true}, {"on": "knee", "from": [0.24, 0.44, -0.28], "to": [0.23, 0.18, -0.46], "r": [0.08, 0.055], "mirror": true}, {"on": "foot", "from": [0.23, 0.07, -0.46], "to": [0.24, 0.055, -0.3], "r": [0.07, 0.06], "color": 3, "mirror": true}, {"on": "tail1", "from": [0, 0.78, -0.58], "to": [0, 0.86, -0.78], "r": [0.06, 0.02], "color": 1}], "parts": [{"on": "head", "shape": "horn", "at": [0.045, 0.93, 0.815], "size": [0.035, 0.11, 0.035], "rot": [180, 0, 0], "color": 4, "mirror": true}, {"on": "head", "shape": "horn", "at": [0.1, 0.93, 0.77], "size": [0.035, 0.11, 0.035], "rot": [180, 0, 0], "color": 4, "mirror": true}, {"on": "head", "shape": "horn", "at": [0.13, 0.93, 0.68], "size": [0.035, 0.11, 0.035], "rot": [180, 0, 0], "color": 4, "mirror": true}, {"on": "jaw", "shape": "horn", "at": [0.075, 0.85, 0.79], "size": [0.035, 0.12, 0.035], "rot": [6, 0, 0], "color": 4, "mirror": true}, {"on": "jaw", "shape": "horn", "at": [0.125, 0.85, 0.7], "size": [0.035, 0.12, 0.035], "rot": [6, 0, 0], "color": 4, "mirror": true}, {"on": "gill", "shape": "petal", "at": [0.17, 0.9, 0.3], "size": [0.07, 0.2, 0.02], "rot": [-50, 20, -70], "color": 3, "mirror": true}, {"on": "gill", "shape": "petal", "at": [0.17, 0.98, 0.3], "size": [0.07, 0.2, 0.02], "rot": [-50, 20, -70], "color": 3, "mirror": true}, {"on": "gill", "shape": "petal", "at": [0.17, 1.06, 0.3], "size": [0.07, 0.2, 0.02], "rot": [-50, 20, -70], "color": 3, "mirror": true}, {"on": "chest", "shape": "horn", "at": [0, 1.14, -0.12], "size": [0.09, 0.2, 0.09], "rot": [-50, 0, 0], "color": 1}, {"on": "chest", "shape": "horn", "at": [0, 1.14, 0.06], "size": [0.09, 0.2, 0.09], "rot": [-50, 0, 0], "color": 1}, {"on": "chest", "shape": "horn", "at": [0, 1.14, 0.22], "size": [0.09, 0.2, 0.09], "rot": [-50, 0, 0], "color": 1}, {"on": "hand", "shape": "horn", "at": [0.24, 0.07, 0.36], "size": [0.03, 0.11, 0.03], "rot": [110, 0, 0], "color": 4, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.29, 0.07, 0.36], "size": [0.03, 0.11, 0.03], "rot": [110, 0, 0], "color": 4, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.34, 0.07, 0.36], "size": [0.03, 0.11, 0.03], "rot": [110, 0, 0], "color": 4, "mirror": true}]}},
+        {"id": "sussurro", "name": "Miolinho", "scale": 0.4, "tint": "8f9b86", "hair": {"color": "c9a227", "style": "crest", "lift": 0.3}, "eyes": "3a2a00", "outfit": "7a5f14", "creature": {"skin": "slime", "colors": ["8f9b86", "c9d2b8", "2d4a63", {"color": "ffc23a", "glow": 0.9}], "gait": "two", "joints": {"hip": [0, 0.56, 0], "chest": [0, 0.78, 0], "neck": [0, 0.94, 0.02], "head": [0, 1.14, 0.04], "eyes": [0, 1.2, 0.24], "jaw": [0, 1.0, 0.14], "arm": [0.13, 0.88, 0], "elbow": [0.24, 0.68, 0.0], "hand": [0.24, 0.48, 0.1], "leg": [0.08, 0.54, 0], "knee": [0.15, 0.32, 0.1], "foot": [0.15, 0.08, -0.02]}, "flesh": [{"on": "hip", "from": [0, 0.56, 0], "r": [0.11], "color": 2}, {"on": "chest", "from": [0, 0.68, 0], "to": [0, 0.86, 0], "r": [0.115, 0.12], "color": 2}, {"on": "neck", "from": [0, 0.92, 0.01], "to": [0, 1.0, 0.03], "r": [0.055, 0.06]}, {"on": "head", "from": [0, 1.26, -0.02], "r": [0.28], "flat": [1.12, 0.9, 1]}, {"on": "head", "from": [0, 1.08, 0.08], "r": [0.17], "flat": [1.25, 0.7, 1]}, {"on": "head", "from": [0.09, 1.42, -0.08], "r": [0.12], "mirror": true}, {"on": "jaw", "from": [0, 1.0, 0.14], "r": [0.1], "color": 1, "flat": [1.4, 0.5, 1]}, {"on": "eyes", "from": [0.15, 1.21, 0.15], "r": [0.12], "mirror": true}, {"on": "arm", "from": [0.13, 0.88, 0], "to": [0.23, 0.7, 0], "r": [0.042, 0.034], "color": 2, "mirror": true}, {"on": "elbow", "from": [0.24, 0.68, 0], "to": [0.24, 0.52, 0.09], "r": [0.032, 0.028], "mirror": true}, {"on": "hand", "from": [0.24, 0.47, 0.1], "to": [0.21, 0.4, 0.15], "r": [0.032, 0.02], "mirror": true}, {"on": "hand", "from": [0.24, 0.47, 0.1], "to": [0.28, 0.4, 0.14], "r": [0.03, 0.02], "mirror": true}, {"on": "leg", "from": [0.08, 0.54, 0], "to": [0.15, 0.34, 0.09], "r": [0.062, 0.042], "color": 2, "mirror": true}, {"on": "knee", "from": [0.15, 0.32, 0.1], "to": [0.15, 0.12, -0.01], "r": [0.04, 0.03], "mirror": true}, {"on": "foot", "from": [0.15, 0.05, -0.01], "to": [0.17, 0.035, 0.16], "r": [0.042, 0.03], "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.165, 1.215, 0.225], "size": [0.2, 0.2, 0.12], "rot": [0, 22, 0], "color": 3, "mirror": true}, {"on": "chest", "shape": "ring", "at": [0, 0.7, 0], "size": [0.27, 0.03, 0.27], "color": 3}]}},
+        {"id": "trovao-oco", "name": "Gambiarra", "scale": 1.3, "tint": "17181c", "hair": {"color": "ffe14d", "style": "spikes", "lift": 0.8, "glow": 1.6}, "eyes": "ffffff", "glow": {"color": "5a55d6", "strength": 0.6}, "outfit": {"color": "25235a", "glow": 0.3}, "auraId": "trovao-aura", "creature": {"skin": "circuit", "colors": ["17181c", {"color": "ff8a1f", "glow": 1.1}, "3a3f4a", {"color": "fff1d6", "glow": 2.4}], "gait": "two", "joints": {"hip": [0, 0.9, 0], "chest": [0, 1.18, 0], "neck": [0, 1.42, 0.02], "head": [0, 1.56, 0.05], "eyes": [0, 1.57, 0.16], "arm": [0.24, 1.36, 0], "elbow": [0.34, 1.06, 0], "hand": [0.34, 0.76, 0.08], "leg": [0.11, 0.88, 0], "knee": [0.14, 0.48, 0.03], "foot": [0.15, 0.08, 0]}, "bones": [{"id": "wire", "on": "chest", "at": [0.16, 1.4, -0.1], "move": "sway", "swing": 12, "rate": 0.7, "mirror": true}, {"id": "wire2", "on": "wire", "at": [0.34, 1.68, -0.24], "move": "sway", "swing": 20, "rate": 0.7, "mirror": true}], "flesh": [{"on": "hip", "from": [0, 0.92, 0], "r": [0.13]}, {"on": "chest", "from": [0, 1.1, 0], "to": [0, 1.34, 0], "r": [0.13, 0.21], "flat": [1.1, 1, 0.7]}, {"on": "neck", "from": [0, 1.4, 0.01], "to": [0, 1.5, 0.04], "r": [0.09, 0.1]}, {"on": "head", "from": [0, 1.57, 0.04], "r": [0.15], "flat": [1, 0.95, 1]}, {"on": "head", "from": [0, 1.62, -0.06], "to": [0, 1.5, -0.22], "r": [0.1, 0.02]}, {"on": "arm", "from": [0.24, 1.36, 0], "to": [0.33, 1.09, 0], "r": [0.09, 0.06], "mirror": true}, {"on": "elbow", "from": [0.34, 1.06, 0], "to": [0.34, 0.84, 0.05], "r": [0.065, 0.1], "mirror": true}, {"on": "hand", "from": [0.34, 0.74, 0.09], "r": [0.09], "mirror": true}, {"on": "hand", "from": [0.3, 0.68, 0.13], "to": [0.29, 0.58, 0.18], "r": [0.035, 0.018], "mirror": true}, {"on": "hand", "from": [0.38, 0.68, 0.13], "to": [0.39, 0.58, 0.18], "r": [0.035, 0.018], "mirror": true}, {"on": "leg", "from": [0.11, 0.88, 0], "to": [0.14, 0.5, 0.03], "r": [0.1, 0.066], "mirror": true}, {"on": "knee", "from": [0.14, 0.48, 0.03], "to": [0.15, 0.14, 0], "r": [0.07, 0.09], "mirror": true}, {"on": "foot", "from": [0.15, 0.06, 0.02], "to": [0.16, 0.05, 0.16], "r": [0.085, 0.06], "mirror": true}, {"on": "wire", "from": [0.16, 1.4, -0.1], "to": [0.34, 1.68, -0.24], "r": [0.045, 0.028], "mirror": true}, {"on": "wire2", "from": [0.34, 1.68, -0.24], "to": [0.52, 1.5, -0.2], "r": [0.028, 0.012], "color": 1, "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0, 1.575, 0.165], "size": [0.17, 0.17, 0.08], "color": 3}, {"on": "eyes", "shape": "ring", "at": [0, 1.575, 0.17], "size": [0.22, 0.03, 0.22], "rot": [90, 0, 0], "color": 1}, {"on": "chest", "shape": "ring", "at": [0, 1.28, 0.12], "size": [0.19, 0.03, 0.19], "rot": [90, 0, 0], "color": 1}, {"on": "elbow", "shape": "ring", "at": [0.34, 0.9, 0.04], "size": [0.23, 0.03, 0.23], "rot": [15, 0, 0], "color": 1, "mirror": true}, {"on": "knee", "shape": "ring", "at": [0.145, 0.28, 0.02], "size": [0.2, 0.03, 0.2], "color": 1, "mirror": true}]}},
+        {"id": "noite-liquida", "name": "Assombrado", "scale": 1, "tint": "b9b4c4", "hair": {"color": "4b3b8f", "style": "mane", "lift": 0.3, "glow": 0.4}, "eyes": "a99bff", "glow": {"color": "4b3b8f", "strength": 0.5}, "outfit": "120d2e", "auraId": "noite-aura", "creature": {"skin": "hide", "colors": ["b9b4c4", "4a4358", "e6e2ee", {"color": "c04bff", "glow": 2}], "gait": "none", "hover": 0.24, "joints": {"hip": [0, 0.8, 0], "chest": [0, 1.12, 0.02], "neck": [0, 1.36, 0.08], "head": [0, 1.54, 0.12], "eyes": [0, 1.54, 0.28], "jaw": [0, 1.42, 0.16], "arm": [0.21, 1.32, 0.06], "elbow": [0.38, 1.04, 0.06], "hand": [0.38, 0.68, 0.22]}, "bones": [{"id": "rag1", "on": "hip", "at": [0, 0.74, -0.04], "move": "sway", "swing": 10, "rate": 0.5}, {"id": "rag2", "on": "rag1", "at": [0, 0.46, -0.1], "move": "sway", "swing": 18, "rate": 0.5}, {"id": "rag3", "on": "rag2", "at": [0, 0.2, -0.22], "move": "sway", "swing": 26, "rate": 0.5}, {"id": "strip", "on": "hip", "at": [0.13, 0.74, 0.0], "move": "sway", "swing": 14, "rate": 0.6, "mirror": true}, {"id": "cowl", "on": "head", "at": [0, 1.68, -0.08], "move": "sway", "swing": 10, "rate": 0.45}], "flesh": [{"on": "chest", "from": [0, 1.0, 0], "to": [0, 1.3, 0.02], "r": [0.12, 0.17], "flat": [1.15, 1, 0.75]}, {"on": "hip", "from": [0, 0.84, 0], "r": [0.12]}, {"on": "rag1", "from": [0, 0.76, -0.02], "to": [0, 0.46, -0.1], "r": [0.13, 0.1]}, {"on": "rag2", "from": [0, 0.46, -0.1], "to": [0, 0.2, -0.22], "r": [0.1, 0.055]}, {"on": "rag3", "from": [0, 0.2, -0.22], "to": [0, 0.06, -0.42], "r": [0.055, 0.008], "color": 1}, {"on": "strip", "from": [0.13, 0.76, 0], "to": [0.2, 0.4, -0.04], "r": [0.06, 0.01], "color": 1, "mirror": true}, {"on": "neck", "from": [0, 1.34, 0.06], "to": [0, 1.44, 0.1], "r": [0.07, 0.07]}, {"on": "head", "from": [0, 1.58, 0.1], "to": [0, 1.46, 0.18], "r": [0.175, 0.11], "flat": [0.95, 1.05, 1]}, {"on": "cowl", "from": [0, 1.7, -0.04], "to": [0, 1.62, -0.34], "r": [0.13, 0.015]}, {"on": "jaw", "from": [0, 1.4, 0.2], "r": [0.05], "color": 1, "flat": [1.5, 0.4, 1]}, {"on": "head", "from": [0.0, 1.62, 0.255], "to": [0.1, 1.74, 0.12], "r": [0.02, 0.014], "color": 1}, {"on": "head", "from": [0.0, 1.48, 0.27], "to": [-0.1, 1.36, 0.16], "r": [0.02, 0.012], "color": 1}, {"on": "chest", "from": [0.0, 1.2, 0.13], "to": [0.12, 1.36, 0.1], "r": [0.018, 0.014], "color": 1}, {"on": "chest", "from": [0.0, 1.2, 0.13], "to": [-0.1, 1.02, 0.08], "r": [0.018, 0.014], "color": 1}, {"on": "arm", "from": [0.21, 1.32, 0.06], "to": [0.37, 1.06, 0.06], "r": [0.062, 0.042], "mirror": true}, {"on": "elbow", "from": [0.38, 1.04, 0.06], "to": [0.38, 0.74, 0.19], "r": [0.04, 0.036], "mirror": true}, {"on": "hand", "from": [0.38, 0.68, 0.22], "r": [0.05], "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0, 1.55, 0.265], "size": [0.17, 0.19, 0.08], "color": 3}, {"on": "hand", "shape": "horn", "at": [0.34, 0.66, 0.24], "size": [0.03, 0.24, 0.03], "rot": [158, 0, 0], "bend": -0.15, "color": 1, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.38, 0.66, 0.26], "size": [0.03, 0.24, 0.03], "rot": [150, 0, 0], "bend": -0.15, "color": 1, "mirror": true}, {"on": "hand", "shape": "horn", "at": [0.42, 0.66, 0.24], "size": [0.03, 0.24, 0.03], "rot": [158, 0, 0], "bend": -0.15, "color": 1, "mirror": true}]}},
+        {"id": "vidro-lido", "name": "Vidraça", "scale": 1.25, "tint": "3fae9a", "hair": {"color": "a8fff0", "style": "crest", "glow": 1}, "eyes": "ffffff", "glow": {"color": "a8fff0", "strength": 0.6}, "outfit": {"color": "1f5f5a", "glow": 0.3}, "auraId": "vidro-aura", "creature": {"skin": "crystal", "colors": ["3fae9a", "1d5f5c", {"color": "9ffff0", "glow": 0.5}, {"color": "ffe08a", "glow": 1.4}], "gait": "two", "joints": {"hip": [0, 0.88, 0], "chest": [0, 1.16, 0], "neck": [0, 1.44, 0.02], "head": [0, 1.58, 0.05], "eyes": [0, 1.6, 0.17], "arm": [0.29, 1.4, 0], "elbow": [0.4, 1.08, 0], "hand": [0.4, 0.74, 0.08], "leg": [0.13, 0.86, 0], "knee": [0.17, 0.48, 0.03], "foot": [0.18, 0.1, 0]}, "flesh": [{"on": "hip", "from": [0, 0.88, 0], "r": [0.15], "color": 1}, {"on": "chest", "from": [0, 1.08, 0], "to": [0, 1.34, 0], "r": [0.17, 0.25], "flat": [1.15, 1, 0.75]}, {"on": "neck", "from": [0, 1.42, 0.01], "to": [0, 1.5, 0.03], "r": [0.09, 0.09]}, {"on": "head", "from": [0, 1.6, 0.04], "to": [0, 1.52, 0.09], "r": [0.13, 0.09]}, {"on": "arm", "from": [0.29, 1.4, 0], "to": [0.39, 1.11, 0], "r": [0.13, 0.085], "mirror": true}, {"on": "elbow", "from": [0.4, 1.08, 0], "to": [0.4, 0.82, 0.05], "r": [0.09, 0.12], "color": 1, "mirror": true}, {"on": "hand", "from": [0.4, 0.7, 0.09], "r": [0.11], "mirror": true}, {"on": "leg", "from": [0.13, 0.86, 0], "to": [0.17, 0.5, 0.03], "r": [0.13, 0.09], "mirror": true}, {"on": "knee", "from": [0.17, 0.48, 0.03], "to": [0.18, 0.16, 0], "r": [0.09, 0.1], "color": 1, "mirror": true}, {"on": "foot", "from": [0.18, 0.07, 0.02], "to": [0.19, 0.06, 0.17], "r": [0.085, 0.065], "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.055, 1.61, 0.155], "size": [0.07, 0.045, 0.05], "rot": [0, 16, -10], "color": 3, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0.12, 1.46, -0.12], "size": [0.14, 0.56, 0.14], "rot": [-30, 0, -22], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0.26, 1.44, -0.08], "size": [0.13, 0.4, 0.13], "rot": [-22, 0, -52], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0.09, 1.22, -0.16], "size": [0.12, 0.36, 0.12], "rot": [-66, 0, -14], "color": 2, "mirror": true}, {"on": "head", "shape": "crystal", "at": [0, 1.68, 0.02], "size": [0.1, 0.3, 0.1], "rot": [-16, 0, 0], "color": 2}, {"on": "head", "shape": "crystal", "at": [0.07, 1.66, 0.02], "size": [0.075, 0.2, 0.075], "rot": [-14, 0, -26], "color": 2, "mirror": true}, {"on": "hand", "shape": "blade", "at": [0.4, 0.68, 0.13], "size": [0.17, 0.44, 0.08], "rot": [150, 0, 0], "color": 2, "mirror": true}, {"on": "elbow", "shape": "crystal", "at": [0.47, 0.94, 0], "size": [0.09, 0.26, 0.09], "rot": [0, 0, -56], "color": 2, "mirror": true}, {"on": "knee", "shape": "crystal", "at": [0.18, 0.46, 0.09], "size": [0.08, 0.18, 0.08], "rot": [50, 0, -8], "color": 2, "mirror": true}]}},
+        {"id": "cacador-de-vidro", "name": "Caçador de vidro", "scale": 1.15, "tint": "2d7f78", "hair": {"color": "1f8f86", "style": "spikes", "glow": 0.4}, "eyes": "ff6a5a", "outfit": "0f3a38", "auraId": "vidro-aura", "creature": {"skin": "crystal", "colors": ["2d7f78", "123f3c", {"color": "7ff0e2", "glow": 0.7}, {"color": "ff4a3a", "glow": 3}], "gait": "two", "joints": {"hip": [0, 0.9, -0.06], "chest": [0, 1.16, 0.04], "neck": [0, 1.42, 0.1], "head": [0, 1.6, 0.16], "eyes": [0, 1.64, 0.22], "jaw": [0, 1.5, 0.22], "arm": [0.18, 1.36, 0.1], "elbow": [0.36, 1.2, 0.3], "hand": [0.34, 1.02, 0.56], "leg": [0.12, 0.88, -0.06], "knee": [0.24, 0.6, 0.1], "foot": [0.24, 0.24, -0.14]}, "bones": [{"id": "back", "on": "hip", "at": [0, 0.92, -0.14], "move": "sway", "swing": 5, "rate": 0.4}, {"id": "feel", "on": "head", "at": [0.05, 1.74, 0.2], "move": "sway", "swing": 9, "rate": 0.8, "mirror": true}, {"id": "mid", "on": "hip", "at": [0.12, 0.96, -0.1], "move": "copy", "swing": 75, "rate": 1, "mirror": true, "of": "leg"}], "flesh": [{"on": "hip", "from": [0, 0.92, -0.06], "r": [0.11]}, {"on": "chest", "from": [0, 1.04, 0.0], "to": [0, 1.34, 0.08], "r": [0.09, 0.15], "flat": [1.05, 1, 0.85]}, {"on": "neck", "from": [0, 1.4, 0.1], "to": [0, 1.52, 0.14], "r": [0.045, 0.045], "color": 1}, {"on": "head", "from": [0, 1.65, 0.14], "to": [0, 1.52, 0.24], "r": [0.11, 0.035], "flat": [1.35, 0.9, 0.9]}, {"on": "back", "from": [0, 0.94, -0.16], "to": [0, 0.8, -0.62], "r": [0.13, 0.04]}, {"on": "arm", "from": [0.18, 1.36, 0.1], "to": [0.35, 1.22, 0.28], "r": [0.07, 0.05], "mirror": true}, {"on": "elbow", "from": [0.36, 1.2, 0.3], "to": [0.34, 1.04, 0.54], "r": [0.055, 0.04], "color": 1, "mirror": true}, {"on": "leg", "from": [0.12, 0.88, -0.06], "to": [0.24, 0.62, 0.09], "r": [0.075, 0.045], "mirror": true}, {"on": "knee", "from": [0.24, 0.6, 0.1], "to": [0.24, 0.26, -0.13], "r": [0.045, 0.03], "color": 1, "mirror": true}, {"on": "foot", "from": [0.24, 0.22, -0.14], "to": [0.24, 0.03, 0.02], "r": [0.028, 0.02], "mirror": true}, {"on": "mid", "from": [0.12, 0.96, -0.1], "to": [0.42, 0.86, -0.3], "r": [0.05, 0.032], "mirror": true}, {"on": "mid", "from": [0.42, 0.86, -0.3], "to": [0.52, 0.06, -0.42], "r": [0.032, 0.012], "color": 1, "mirror": true}, {"on": "feel", "from": [0.05, 1.74, 0.2], "to": [0.16, 1.98, 0.12], "r": [0.014, 0.006], "color": 1, "mirror": true}], "parts": [{"on": "eyes", "shape": "eye", "at": [0.115, 1.655, 0.2], "size": [0.12, 0.14, 0.09], "rot": [0, 46, -16], "color": 3, "mirror": true}, {"on": "hand", "shape": "blade", "at": [0.34, 1.05, 0.54], "size": [0.16, 0.72, 0.04], "rot": [118, 0, 0], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0.12, 1.44, 0.0], "size": [0.07, 0.34, 0.07], "rot": [-34, 0, -30], "color": 2, "mirror": true}, {"on": "chest", "shape": "crystal", "at": [0, 1.4, -0.08], "size": [0.07, 0.3, 0.07], "rot": [-54, 0, 0], "color": 2}, {"on": "chest", "shape": "crystal", "at": [0.06, 1.22, -0.08], "size": [0.07, 0.24, 0.07], "rot": [-74, 0, -16], "color": 2, "mirror": true}, {"on": "back", "shape": "crystal", "at": [0, 0.96, -0.36], "size": [0.08, 0.2, 0.08], "rot": [-40, 0, 0], "color": 2}]}}
       ]
     }
   }

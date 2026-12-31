@@ -857,7 +857,7 @@ func _dress_up(r: Rig) -> void:
 	if lit != _aura:
 		_aura = lit
 		fig.mesh_node.set_instance_shader_parameter("aura", Vector4(lit.r, lit.g, lit.b, lit.a))
-	var raised: bool = a.power != null and not a.power.form.is_empty() and a.power.raises_hair()
+	var raised: bool = a.power != null and (a.power.creature == null or not a.power.creature.visible) and not a.power.form.is_empty() and a.power.raises_hair()
 	if raised:
 		if _crest == null:
 			_crest = MeshInstance3D.new()
@@ -878,6 +878,8 @@ func echo() -> Node3D:
 	var out := Node3D.new()
 	if fig == null:
 		return out
+	if a.power != null and a.power.creature != null and a.power.creature.visible: # #1370: o rastro é da criatura
+		return a.power.creature.echo(out)
 	var body: MeshInstance3D = Echo.of(fig)
 	body.transform = fig.mesh_node.global_transform
 	out.add_child(body)

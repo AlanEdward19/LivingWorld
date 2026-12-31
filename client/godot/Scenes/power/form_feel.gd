@@ -5,6 +5,8 @@ extends Node3D
 ## morre com ele; quem não tem forma nenhuma não paga nada.
 
 const FormMesh := preload("res://Scenes/power/form_mesh.gd")
+const CreatureMesh := preload("res://Scenes/power/creature_mesh.gd")
+const NpcActor := preload("res://Scenes/npc_actor.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 
 const WARN_S := 12.0 ## s de quem joga: daqui para baixo o corpo avisa
@@ -12,6 +14,7 @@ const HURRY_S := 4.0
 const TURN := 14.0 ## 1/s: a pressa do mostrador
 const DIAL_R := 0.115 ## u
 const TALL := 0.98 ## u: a altura da silhueta de um corpo de tamanho 1
+const METRE := 1.0 / 1.5 ## u por metro (PersonSkin.UNIT)
 const BESIDE_U := 1.0 ## u: a que distância do corpo, para a esquerda da tela
 const GHOST := 0.42 ## alfa
 const RISE_S := 0.16
@@ -38,6 +41,7 @@ var beats := 0
 var warns := 0
 var left_s := INF ## s de quem joga até o corpo voltar
 var _worn: Variant = null ## a forma do quadro anterior; nulo = ainda não se leu
+var _body := -1 ## de quem é a forma lida
 var _pick := -1
 var _angle := 0.0
 var _rise := 0.0
@@ -45,6 +49,8 @@ var _beat := 0.0
 var _until := 0.0 ## s até a próxima batida do aviso
 var _pulse := 0.0
 var _said := false
+var _seen_ms := -1.0
+var _fresh := true ## o tempo lido já é o da forma vestida
 var _skin: StandardMaterial3D
 var _light: StandardMaterial3D ## a pele da silhueta
 static var _click: AudioStreamWAV
@@ -62,6 +68,9 @@ static func attach(owner, play) -> Node3D:
 
 func _process(delta: float) -> void:
 	if view == null or view.forms.size() < 2: # o corpo de sempre não conta
+		if _worn != null: # perdeu as formas e o painel ficou
+			_worn = null
+			_hide()
 		return
 	var started := Time.get_ticks_usec()
 	step(delta)
@@ -74,9 +83,15 @@ func step(delta: float) -> void:
 		_worn = null
 		_hide()
 		return
+	if _body != app.player_hud.npc_id: # outra pessoa: o que ela veste não é uma troca
+		_body = app.player_hud.npc_id
+		_worn = null
+		_hide()
 	if _worn != null and view.form_id != _worn:
 		_changed()
 	_worn = view.form_id
+	_fresh = _fresh or view.form_left_ms > _seen_ms
+	_seen_ms = view.form_left_ms
 	_time()
 	_dial(actor, delta)
 	_warn(delta)
@@ -84,6 +99,7 @@ func step(delta: float) -> void:
 
 ## O corpo trocou: batida dupla (a volta ao corpo de sempre é uma só, mais grave).
 func _changed() -> void:
+	_fresh = view.form_id == "" or view.form_left_ms < 0.0 or view.form_left_ms > _seen_ms # a forma chega antes do tempo dela: o resto da anterior não vale
 	beats += 1
 	_beat = BEAT_S
 	_said = false
@@ -91,9 +107,9 @@ func _changed() -> void:
 	_play(_knocks(), 1.0 if view.form_id != "" else 0.72, 0.0)
 
 
-## O relógio do mundo corre a `rate`; o aviso é no tempo de quem joga.
+## O relógio do mundo corre a `rate`; o aviso é no tempo de quem joga, e com o mundo parado nada acaba.
 func _time() -> void:
-	left_s = view.form_left_ms / 1000.0 / maxf(float(view.rate), 0.001) if view.form_id != "" and view.form_left_ms >= 0.0 else INF
+	left_s = view.form_left_ms / 1000.0 / maxf(float(view.rate), 0.001) if view.form_id != "" and view.form_left_ms >= 0.0 and _fresh and not NpcActor.frozen else INF
 
 
 func _picked() -> Dictionary:
@@ -110,7 +126,7 @@ func _dial(actor, delta: float) -> void:
 	_beat = maxf(0.0, _beat - delta)
 	_pulse = maxf(0.0, _pulse - delta * 3.5)
 	_rise = move_toward(_rise, 1.0 if open else 0.0, delta / RISE_S)
-	var lit := maxf(maxf(_rise, _beat / BEAT_S), _pulse)
+	var lit := maxf(maxf(_rise, _beat / BEAT_S), 0.0 if _calm() else _pulse)
 	if lit <= 0.0:
 		if dial != null:
 			dial.visible = false
@@ -133,13 +149,17 @@ func _dial(actor, delta: float) -> void:
 	(dial.get_child(0) as Node3D).rotation.y = -_angle
 	dial.scale = Vector3.ONE * (0.6 + 0.4 * lit + 0.5 * sin(PI * _beat / BEAT_S))
 	var form := _picked()
-	var color: Color = form.color if not form.is_empty() else view._current_form().color
+	var color: Color = (form.color if form.get("known", true) else Color("8a8f99")) if not form.is_empty() else view._current_form().color
 	_skin.albedo_color = Color(color.lightened(0.25), (0.55 if form.get("usable", true) else 0.25) * lit)
-	_silhouette(actor, form if open else {}, color)
+	_silhouette(actor, form if open and form.get("known", true) else {}, color) # a que ainda não se sabe segue segredo, como na roda
 
 
 ## O pulso esquerdo, no corpo que estiver à vista.
 static func wrist(a) -> Vector3:
+	if a.power != null and a.power.get("creature") != null:
+		var paw: Variant = a.power.creature.point("handL")
+		if paw != null:
+			return paw
 	if a.skin != null and a.skin.stands():
 		return a.skin.holder("handL").global_position
 	if a._rig != null and a._rig.active:
@@ -163,14 +183,15 @@ func _build_dial() -> void:
 	ring.rings = 32
 	ring.ring_segments = 5
 	_piece(face, ring, Vector3.ZERO)
-	var marks := MultiMeshInstance3D.new() # as doze casas num desenho só
+	var marks := MultiMeshInstance3D.new() # uma casa por forma, num desenho só
 	marks.multimesh = MultiMesh.new()
 	marks.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	marks.multimesh.mesh = BoxMesh.new()
 	marks.multimesh.mesh.size = Vector3(0.008, 0.006, 0.024)
-	marks.multimesh.instance_count = 12
-	for i in 12:
-		var turn := Basis(Vector3.UP, TAU * i / 12.0)
+	var many := maxi(4, view.wheel_entries().size())
+	marks.multimesh.instance_count = many
+	for i in many:
+		var turn := Basis(Vector3.UP, TAU * i / many)
 		marks.multimesh.set_instance_transform(i, Transform3D(turn.scaled(Vector3.ONE * (1.9 if i == 0 else 1.0)), turn * Vector3(0, 0, DIAL_R * 0.72)))
 	marks.material_override = _skin
 	marks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -206,11 +227,20 @@ func _silhouette(actor, form: Dictionary, color: Color) -> void:
 	_light.albedo_color = Color(color.lightened(0.5), GHOST * _rise * (1.0 if form.get("usable", true) else 0.5))
 	if id == shown_form and ghost.get_child_count() > 0:
 		return
-	shown_form = id
+	var look := _look(id)
+	var other: Dictionary = look.get("creature", {})
+	var body: Dictionary = CreatureMesh.of(other) if not other.is_empty() else {}
 	for child in ghost.get_children():
 		ghost.remove_child(child)
 		child.queue_free()
-	var look := _look(id)
+	if not other.is_empty():
+		if body.is_empty(): # a malha ainda se faz na linha de trabalho: tenta no quadro que vem
+			return
+		shown_form = id
+		_piece(ghost, body.mesh, Vector3.ZERO, _light)
+		ghost.scale = Vector3.ONE * METRE * size
+		return
+	shown_form = id
 	for piece in FIGURE:
 		_piece(ghost, FormMesh.part(piece[0], piece[1]), piece[2], _light)
 	for data: Dictionary in look.get("parts", []):
@@ -246,8 +276,11 @@ func _warn(delta: float) -> void:
 	if edge == null:
 		_build_edge()
 	edge.visible = true
-	var steady: bool = app.settings != null and app.settings.reduce_flash
-	edge.modulate = Color((view._current_form().color as Color).lightened(0.35), EDGE * (0.5 if steady else 0.25 + 0.75 * _pulse) * (1.0 - 0.5 * left_s / WARN_S))
+	edge.modulate = Color((view._current_form().color as Color).lightened(0.35), EDGE * (0.5 if _calm() else 0.25 + 0.75 * _pulse) * (1.0 - 0.5 * left_s / WARN_S))
+
+
+func _calm() -> bool:
+	return app.settings != null and app.settings.reduce_flash
 
 
 func _build_edge() -> void:
