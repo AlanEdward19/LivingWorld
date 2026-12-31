@@ -1,8 +1,8 @@
 extends RefCounted
-## #1189: os dois menus de quem joga, montados ao abrir e só com o que vale agora. O ☰ da pessoa (tecla P, ou Select no controle) guarda o
-## que é raro: mochila, metas, carreira, casa, câmera, trocar de pessoa, opções e sair. O do relógio (clique na velocidade) guarda as
-## velocidades do motor, dormir, crescer e parar o pulo. Tudo numa lista só, sem submenu: abrir e escolher são os dois passos.
-## Abertos, contam como janela (#240): o cursor solta e o motor segura o mundo de quem joga sozinho.
+## #1189, #1308: o que quem joga pode pedir além do corpo: `entries` é a lista inteira, só com o que vale agora. As do alto (`ON_TOP`) vão para a
+## janela da pessoa; as outras já têm lugar nela (as abas), na roda do E (casa), na câmera ou no menu do Esc. O menu do relógio (clique na
+## velocidade) guarda as velocidades do motor, dormir, crescer e parar o pulo. Aberto, conta como janela (#240): o cursor solta e o motor
+## segura o mundo de quem joga sozinho.
 
 const ActionMenu := preload("res://Scenes/action_menu.gd")
 const PlayPrefs := preload("res://Scenes/play_prefs.gd")
@@ -17,6 +17,7 @@ var popup: PopupMenu = null
 func _init(p_app) -> void:
 	app = p_app
 	app.player_frame.menu_button.pressed.connect(open)
+	app.player_frame.person.actions_of = actions
 	app.player_frame.speed_button.pressed.connect(open_time)
 
 
@@ -24,8 +25,17 @@ func is_open() -> bool:
 	return popup != null and is_instance_valid(popup) and popup.visible
 
 
+## #1308: o ☰ abre a janela da pessoa, a mesma do Tab.
 func open() -> void:
-	_show(app.player_frame.menu_button, entries())
+	if app.player_hud.is_active and (app.player_frame.person.visible or not app.modal.active):
+		app.player_hud.toggle_tab()
+
+
+const ON_TOP := ["switch", "free_will", "mind", "powers", "time_travel"] ## o que fica no alto da janela, se existe agora
+
+
+func actions() -> Array:
+	return entries().filter(func(entry: Dictionary) -> bool: return String(entry.get("id", "")) in ON_TOP)
 
 
 func open_time() -> void:
@@ -85,12 +95,12 @@ func entries() -> Array:
 	if hud.full_possession:
 		out.append(_item("mind", "Entrar na mente", "mind", func(): hud.mind_requested.emit()))
 	if app.multiverse != null and app.multiverse.offered:
-		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": KEY_F6, "run": func(): app.multiverse.open()})
-	out.append({"id": "help", "text": "Ajuda e atalhos", "key": KEY_F1, "run": func(): app.first_steps.toggle_help()})
+		out.append({"id": "time_travel", "text": "Viajar no tempo", "key": PlayPrefs.code("timeline"), "run": func(): app.multiverse.open()})
+	out.append({"id": "help", "text": "Ajuda e atalhos", "key": PlayPrefs.code("help"), "run": func(): app.first_steps.toggle_help()})
 	out.append({"id": "options", "text": "Opções", "run": func():
 		await app.pause_menu.open()
 		app.pause_menu.show_options()})
-	out.append({"id": "pause", "text": "Pausa e salvar (Esc)", "run": func(): app.pause_menu.open()})
+	out.append({"id": "pause", "text": "Pausa e salvar", "run": func(): app.pause_menu.open()})
 	out.append(LINE)
 	out.append({"id": "leave", "text": "Sair do personagem", "run": func(): hud.logout()})
 	return out

@@ -247,6 +247,7 @@ func _app_transport() -> Object:
 
 
 func test_app_buttons_and_r_key_open_the_windows_and_esc_closes() -> void:
+	old_keys()
 	var transport := _app_transport()
 	var app := App.new()
 	tree.root.add_child(app)

@@ -592,6 +592,8 @@ func _keys() -> String:
 		out.append("%s concentrar" % PlayPrefs.label("charge"))
 	if sprints:
 		out.append("%s 2×: super" % PlayPrefs.label("run"))
+	if not flying and powers.any(func(power: Dictionary) -> bool: return power.max_height_m > 0.0):
+		out.append("%s 2×: voar" % PlayPrefs.label("jump"))
 	if flying:
 		out = ["%s subir   %s descer (segure)" % [PlayPrefs.label("jump"), PlayPrefs.label("descend")]]
 		for state in [sun, hurt, weak]:

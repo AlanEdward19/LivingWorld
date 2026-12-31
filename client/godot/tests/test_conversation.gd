@@ -203,6 +203,7 @@ func test_the_covered_hint_is_hidden_while_the_conversation_is_open() -> void:
 
 
 func test_app_button_and_t_key_start_a_conversation_and_esc_ends_it() -> void:
+	old_keys()
 	var transport := FakeTransport.new()
 	transport.on("GET /visual/catalog/actions", {"status": 200, "body": []})
 	transport.on("GET /simulation/status", {"status": 200, "body": {"isPaused": false, "ticksPerSecond": 1.0, "atMs": 0 * 3600000, "tickDeltaMs": 3600000, "year": 0}})

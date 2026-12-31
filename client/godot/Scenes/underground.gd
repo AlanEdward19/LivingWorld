@@ -4,6 +4,7 @@ extends Node3D
 ## de trás continua à vista. **Gruta** (G, ou clique na boca): andar por dentro em primeira pessoa, com uma lamparina, só nas células que o
 ## motor diz que são gruta. É leitura de quem assiste: não move corpo nenhum. Custo zero fechado (nem processa, nem pede nada).
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const Levels := preload("res://Scenes/render/visual_levels.gd")
 const Solid := preload("res://Scenes/render/solid_material.gd")
 const Grid := preload("res://Scenes/grid.gd")
@@ -421,11 +422,11 @@ func _process(delta: float) -> void:
 			_load()
 	_camera.size = lerpf(_camera.size, _size, 1.0 - exp(-12.0 * delta))
 	if get_viewport() != null and _camera.current:
-		_under.text = "%s\nArraste move · rodinha aproxima · W e S levam o corte para o norte e para o sul · U ou Esc fecha" % reading_at(get_viewport().get_mouse_position())
+		_under.text = "%s\nArraste move · rodinha aproxima · W e S levam o corte para o norte e para o sul · Esc fecha" % reading_at(get_viewport().get_mouse_position())
 
 
 func _wasd_vector() -> Vector2:
-	return Vector2(float(Input.is_key_pressed(KEY_D)) - float(Input.is_key_pressed(KEY_A)), float(Input.is_key_pressed(KEY_S)) - float(Input.is_key_pressed(KEY_W)))
+	return Vector2(float(PlayPrefs.held("right")) - float(PlayPrefs.held("left")), float(PlayPrefs.held("back")) - float(PlayPrefs.held("forward")))
 
 
 func _wasd() -> bool:
@@ -440,24 +441,21 @@ func _input(event: InputEvent) -> void:
 		var focus := get_viewport().gui_get_focus_owner()
 		if not event.pressed or focus is LineEdit or focus is TextEdit: # quem digita num campo não anda nem fecha
 			return
-		match event.keycode:
-			KEY_ESCAPE:
-				close()
-			KEY_U:
-				toggle_section()
-			KEY_G:
-				explore()
-			KEY_W, KEY_UP:
-				if state == SECTION:
-					move_cut(-1)
-			KEY_S, KEY_DOWN:
-				if state == SECTION:
-					move_cut(1)
-			KEY_A, KEY_D, KEY_LEFT, KEY_RIGHT, KEY_SHIFT:
-				if state == SECTION:
-					_camera.position.x += _size * 0.04 * (-1.0 if event.keycode in [KEY_A, KEY_LEFT] else (0.0 if event.keycode == KEY_SHIFT else 1.0))
-			_:
-				return
+		var steps: Dictionary = PlayPrefs.step_keys()
+		if event.keycode == KEY_ESCAPE:
+			close()
+		elif PlayPrefs.is_key(event, "watch_section"):
+			toggle_section()
+		elif PlayPrefs.is_key(event, "watch_cave"):
+			explore()
+		elif steps.has(event.keycode):
+			if state == SECTION:
+				var way: Vector2i = steps[event.keycode]
+				_camera.position.x += _size * 0.04 * way.x
+				if way.y != 0:
+					move_cut(way.y)
+		elif event.keycode != KEY_SHIFT:
+			return
 		_taken()
 	elif event is InputEventMouseMotion:
 		if state == CAVE and event.button_mask & MOUSE_BUTTON_MASK_RIGHT:

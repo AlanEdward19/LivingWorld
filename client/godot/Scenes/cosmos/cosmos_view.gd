@@ -7,6 +7,7 @@ signal closed
 signal arrived_city(id: String) ## a viagem a uma cidade chegou ao mapa
 signal universe_chosen(id: String) ## o jogador escolheu um universo no Multiverso (a entrada da #695)
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const M := preload("res://Scenes/cosmos/cosmos_math.gd")
 const Scale := preload("res://Scenes/cosmos/cosmos_scale.gd")
 const Model := preload("res://Scenes/cosmos/cosmos_model.gd")
@@ -874,30 +875,20 @@ func _button(event: InputEventMouseButton) -> bool:
 	return true
 
 
+## As teclas de mover e girar são as da vista de cima; o resto (voltar, menu, próximo acontecimento, ajuda) é de `Shortcuts`.
 func _key(event: InputEventKey) -> bool:
-	match event.keycode:
-		KEY_ESCAPE, KEY_BACKSPACE:
-			return false # `Shortcuts` fecha primeiro o que está aberto por cima e só então chama `back`
-		KEY_HOME:
-			go_here()
-		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
-			zoom(-1.0)
-		KEY_MINUS, KEY_KP_SUBTRACT:
-			zoom(1.0)
-		KEY_A, KEY_LEFT, KEY_Q:
-			camera.orbit(Vector2(-0.14, 0.0))
-		KEY_D, KEY_RIGHT, KEY_E:
-			camera.orbit(Vector2(0.14, 0.0))
-		KEY_W, KEY_UP:
-			camera.orbit(Vector2(0.0, 0.10))
-		KEY_S, KEY_DOWN:
-			camera.orbit(Vector2(0.0, -0.10))
-		KEY_M:
-			return false # o mudo é do jogo, e vale aqui também
-		KEY_N:
-			return false # #1376: o próximo acontecimento: a câmera desce até ele
-		KEY_F1, KEY_F8, KEY_F10:
-			return false
+	var steps: Dictionary = PlayPrefs.step_keys()
+	if steps.has(event.keycode):
+		var way := Vector2(steps[event.keycode])
+		camera.orbit(Vector2(way.x * 0.14, -way.y * 0.10))
+	elif PlayPrefs.is_key(event, "watch_rotate"):
+		camera.orbit(Vector2(-0.14, 0.0))
+	elif PlayPrefs.is_key(event, "zoom_in"):
+		zoom(-1.0)
+	elif PlayPrefs.is_key(event, "zoom_out"):
+		zoom(1.0)
+	else:
+		return false
 	return true
 
 

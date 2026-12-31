@@ -3,34 +3,78 @@ extends RefCounted
 ## multiplica o próprio `LOOK_SPEED`), tamanho das legendas (as falas da conversa) e as teclas do jogador, remapeáveis.
 ## Quem escreve é só `GameSettings.apply` (Opções); sem ela (testes, medidas `--steps`) tudo fica no padrão de sempre.
 
-## As ações do jogador que dá para trocar de tecla: [id, nome nas Opções, tecla padrão]. As setas seguem andando, o Tab
-## segue abrindo a mochila e os números, o Esc, o F1 e o F10 não mudam (reservados abaixo).
+## As ações que dá para trocar de tecla: [id, nome nas Opções, tecla de fábrica, situação]. A situação diz com quem ela disputa a tecla (`clash`):
+## jogando, observando, ou nas duas. Ação sem tecla de fábrica é atalho direto: existe para quem quiser pôr uma. Um id nunca é apagado, porque
+## `sanitize` descarta o que não conhece e a tecla que o jogador escolheu sumiria.
+const PLAY := "play"
+const WATCH := "watch"
+const BOTH := "both"
+const MOUSE_CODE := 1 << 28 ## #1308: botão do mouse como tecla: MOUSE_CODE + índice
+const PAD_CODE := 1 << 29 ## botão do controle: PAD_CODE + índice
+const PAD_AXIS := 100 ## os gatilhos entre os botões: PAD_AXIS + eixo
 const ACTIONS: Array[Array] = [
-	["forward", "Andar para a frente", KEY_W], ["back", "Andar para trás", KEY_S],
-	["left", "Andar para a esquerda", KEY_A], ["right", "Andar para a direita", KEY_D],
-	["run", "Correr (segure; dois toques: supervelocidade)", KEY_SHIFT], ["jump", "Pular / parar a ação", KEY_SPACE],
-	["interact", "Interagir (segure: roda)", KEY_E], ["backpack", "Mochila", KEY_I],
-	["goals", "Metas e diário", KEY_J], ["career", "Carreira", KEY_O],
-	["buy", "Comprar (em casa)", KEY_B], ["walls", "Paredes (em casa)", KEY_V],
-	["strike", "Golpe", KEY_NONE], ["block", "Bloquear (segurar)", KEY_NONE], # #1361: do mouse; a tecla é de quem quiser pôr uma
-	["camera", "Câmera 1ª/3ª pessoa", KEY_C], ["shoulder", "Trocar o ombro", KEY_Q],
-	["cursor", "Prender/soltar o cursor", KEY_Z], ["switch_body", "Conduzir outra pessoa da casa", KEY_G],
-	["free_will", "Livre-arbítrio", KEY_U], ["chat", "Conversar depois do papo", KEY_T],
-	["power", "Usar poder (segure: roda)", KEY_R], ["charge", "Concentrar energia (segurar)", KEY_F], # #692: só valem com poder no corpo
-	["forms", "Roda de poderes direto", KEY_NONE], ["descend", "Descer no voo (segurar)", KEY_Y],
-	["mind", "Entrar na mente de quem possui", KEY_M], # #207
-	["show_all", "Mostrar ou recolher a ficha", KEY_F2], # #929, #1189
-	["person_menu", "Menu do personagem", KEY_P], # #1189
+	["forward", "Andar para a frente", KEY_W, BOTH], ["back", "Andar para trás", KEY_S, BOTH],
+	["left", "Andar para a esquerda", KEY_A, BOTH], ["right", "Andar para a direita", KEY_D, BOTH],
+	["run", "Correr (segure; dois toques: supervelocidade)", KEY_SHIFT, PLAY], ["jump", "Pular, parar a ação (dois toques: voar, quem voa)", KEY_SPACE, PLAY],
+	["interact", "Interagir (segure: tudo o que dá para fazer)", KEY_E, PLAY], ["person_menu", "Você: mochila, metas, carreira, vida e ficha", KEY_TAB, PLAY], # #1189
+	["camera", "Câmera 1ª/3ª pessoa (segure: outro ombro)", KEY_C, PLAY], ["cursor", "Prender/soltar o cursor", MOUSE_CODE + MOUSE_BUTTON_MIDDLE, PLAY],
+	["strike", "Golpe", KEY_NONE, PLAY], ["block", "Bloquear (segurar)", KEY_NONE, PLAY], # #1361: do mouse; a tecla é de quem quiser pôr uma
+	["dodge", "Esquivar", KEY_CTRL, PLAY],
+	["power", "Usar poder (segure: roda)", KEY_R, PLAY], ["charge", "Concentrar energia (segurar)", KEY_F, PLAY], # #692: só valem com poder no corpo
+	["descend", "Descer no voo (segurar)", KEY_CTRL, PLAY],
+	["backpack", "Mochila", KEY_NONE, PLAY], ["goals", "Metas e diário", KEY_NONE, PLAY], ["career", "Carreira", KEY_NONE, PLAY],
+	["life", "Sua vida e propostas", KEY_NONE, PLAY], ["show_all", "Fixar a ficha na tela", KEY_NONE, PLAY], # #929, #1189
+	["buy", "Comprar (em casa)", KEY_NONE, PLAY], ["walls", "Paredes (em casa)", KEY_NONE, PLAY],
+	["shoulder", "Trocar o ombro", KEY_NONE, PLAY], ["switch_body", "Conduzir outra pessoa da casa", KEY_NONE, PLAY],
+	["free_will", "Livre-arbítrio", KEY_NONE, PLAY], ["chat", "Conversar depois do papo", KEY_NONE, PLAY],
+	["mind", "Entrar na mente de quem possui", KEY_NONE, PLAY], # #207
+	["forms", "Roda de poderes direto", KEY_NONE, PLAY],
+	["watch_act", "Ação principal da ficha (segure: todas)", KEY_E, WATCH], ["watch_rotate", "Girar a vista", KEY_Q, WATCH],
+	["watch_follow", "Seguir (no espaço: voltar)", KEY_F, WATCH], ["watch_next", "Próximo acontecimento (segure: só assistir)", KEY_SPACE, WATCH],
+	["watch_layers", "Camadas do mapa", KEY_C, WATCH], ["watch_window", "Mundo: pessoas, histórias, cidade e linhas do tempo", KEY_TAB, WATCH],
+	["watch_floor", "Andar do prédio (segure e gire a roda)", KEY_SHIFT, WATCH], ["admin", "Console do mundo", KEY_F8, WATCH],
+	["watch_people", "Lista de pessoas", KEY_NONE, WATCH], ["watch_reports", "Histórias que circulam", KEY_NONE, WATCH],
+	["watch_live", "Só assistir", KEY_NONE, WATCH], ["watch_sound", "Som", KEY_NONE, WATCH],
+	["watch_xray", "Ver por dentro (raio-x)", KEY_NONE, WATCH], ["watch_plan", "Planta da cidade", KEY_NONE, WATCH],
+	["watch_heat", "Por onde mais se anda", KEY_NONE, WATCH], ["watch_minimap", "Minimapa", KEY_NONE, WATCH],
+	["watch_section", "Corte do chão", KEY_NONE, WATCH], ["watch_cave", "Gruta por dentro", KEY_NONE, WATCH],
+	["watch_play", "Jogar com a pessoa", KEY_NONE, WATCH], ["watch_talk", "Conversar com a pessoa", KEY_NONE, WATCH],
+	["watch_brain", "O que a pessoa pensa", KEY_NONE, WATCH], ["watch_more", "Mais da ficha", KEY_NONE, WATCH],
+	["watch_back", "Voltar na ficha", KEY_NONE, WATCH], ["floor_up", "Andar de cima", KEY_NONE, WATCH], ["floor_down", "Andar de baixo", KEY_NONE, WATCH],
+	["zoom_in", "Aproximar", MOUSE_CODE + MOUSE_BUTTON_WHEEL_UP, BOTH], ["zoom_out", "Afastar", MOUSE_CODE + MOUSE_BUTTON_WHEEL_DOWN, BOTH],
+	["help", "Ajuda", KEY_F1, BOTH], ["timeline", "Linhas do tempo", KEY_NONE, BOTH],
 ]
-const LATER: Array[String] = ["power", "charge", "descend", "show_all", "person_menu"] ## ações que chegaram depois de haver teclas guardadas: cedem a delas
+## Uma tecla, dois momentos que nunca se juntam: no chão ela esquiva, no voo ela desce.
+const SHARE: Array[Array] = [["dodge", "descend"]]
 ## Teclas que não viram outra ação: o que elas já fazem e não muda.
 const RESERVED := {
-	KEY_ESCAPE: "o menu", KEY_F1: "a ajuda", KEY_F6: "a viagem no tempo", KEY_F10: "o menu", KEY_TAB: "a mochila", KEY_ENTER: "a confirmação",
-	KEY_KP_ENTER: "a confirmação", KEY_BACKSPACE: "o voltar da ficha", KEY_UP: "o andar pelas setas", KEY_DOWN: "o andar pelas setas",
-	KEY_LEFT: "o andar pelas setas", KEY_RIGHT: "o andar pelas setas", KEY_EQUAL: "o zoom", KEY_PLUS: "o zoom", KEY_MINUS: "o zoom",
-	KEY_KP_ADD: "o zoom", KEY_KP_SUBTRACT: "o zoom", KEY_CTRL: "a esquiva", KEY_ALT: "a esquiva", KEY_META: "o sistema",
-	KEY_SLASH: "a ajuda", KEY_QUESTION: "a ajuda", KEY_CAPSLOCK: "o sistema",
+	KEY_ESCAPE: "o menu", KEY_ENTER: "a confirmação", KEY_KP_ENTER: "a confirmação", KEY_UP: "o andar pelas setas", KEY_DOWN: "o andar pelas setas",
+	KEY_LEFT: "o andar pelas setas", KEY_RIGHT: "o andar pelas setas", KEY_META: "o sistema", KEY_CAPSLOCK: "o sistema",
+	MOUSE_CODE + MOUSE_BUTTON_LEFT: "o clique", MOUSE_CODE + MOUSE_BUTTON_RIGHT: "a guarda",
+	PAD_CODE + JOY_BUTTON_START: "o menu",
 }
+## #1308: o controle: [id, nome só para quem não está em ACTIONS, botão, situação]. Os analógicos andam e olham; observando, os gatilhos são o zoom.
+const PAD: Array[Array] = [
+	["jump", "", PAD_CODE + JOY_BUTTON_A, PLAY], ["interact", "", PAD_CODE + JOY_BUTTON_X, PLAY], ["go", "Ir até, ou interagir com o que está na mira", PAD_CODE + JOY_BUTTON_Y, PLAY],
+	["run", "", PAD_CODE + JOY_BUTTON_LEFT_STICK, PLAY], ["person_menu", "", PAD_CODE + JOY_BUTTON_BACK, PLAY], ["camera", "", PAD_CODE + JOY_BUTTON_RIGHT_STICK, PLAY],
+	["block", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_LEFT, PLAY], ["strike", "", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT, PLAY],
+	["dodge", "", PAD_CODE + JOY_BUTTON_B, PLAY], ["descend", "", PAD_CODE + JOY_BUTTON_B, PLAY],
+	["power", "", PAD_CODE + JOY_BUTTON_RIGHT_SHOULDER, PLAY], ["charge", "", PAD_CODE + JOY_BUTTON_LEFT_SHOULDER, PLAY],
+	["pace_up", "Supervelocidade: mais ritmo", PAD_CODE + JOY_BUTTON_DPAD_UP, PLAY], ["pace_down", "Supervelocidade: menos ritmo", PAD_CODE + JOY_BUTTON_DPAD_DOWN, PLAY],
+	["time_up", "Tempo mais depressa", PAD_CODE + JOY_BUTTON_DPAD_RIGHT, PLAY], ["time_down", "Tempo mais devagar", PAD_CODE + JOY_BUTTON_DPAD_LEFT, PLAY],
+	["watch_see", "Ver (de novo: entrar)", PAD_CODE + JOY_BUTTON_A, WATCH], ["watch_act", "", PAD_CODE + JOY_BUTTON_X, WATCH],
+	["watch_follow", "", PAD_CODE + JOY_BUTTON_Y, WATCH], ["watch_next", "", PAD_CODE + JOY_BUTTON_RIGHT_SHOULDER, WATCH],
+	["watch_layers", "", PAD_CODE + JOY_BUTTON_LEFT_SHOULDER, WATCH], ["watch_window", "", PAD_CODE + JOY_BUTTON_BACK, WATCH],
+	["floor_up", "", PAD_CODE + JOY_BUTTON_DPAD_UP, WATCH], ["floor_down", "", PAD_CODE + JOY_BUTTON_DPAD_DOWN, WATCH],
+]
+## #1308: como as Opções juntam as ações. As que ficam de fora (sem tecla de fábrica) são os atalhos diretos, à parte.
+const GROUPS: Array[Array] = [
+	["Corpo", ["forward", "back", "left", "right", "run", "jump", "interact", "go", "person_menu", "camera", "cursor", "time_up", "time_down"]],
+	["Briga", ["block", "strike", "dodge"]],
+	["Poderes (para quem os tem)", ["power", "charge", "descend", "pace_up", "pace_down"]],
+	["Observando o mundo", ["watch_see", "watch_act", "watch_follow", "watch_next", "watch_layers", "watch_window", "watch_rotate", "watch_floor", "floor_up", "floor_down"]],
+	["Sempre", ["zoom_in", "zoom_out", "help"]],
+]
 const TAP_MS := 300
 const TAP_MIN := 150
 const TAP_MAX := 600
@@ -38,7 +82,16 @@ const ARROWS := {KEY_UP: Vector2i(0, -1), KEY_DOWN: Vector2i(0, 1), KEY_LEFT: Ve
 const MOVES := {"forward": Vector2i(0, -1), "back": Vector2i(0, 1), "left": Vector2i(-1, 0), "right": Vector2i(1, 0)}
 ## #1361: o que faz a ação que não tem tecla de fábrica: o mouse.
 const MOUSE := {"strike": "Guarda + clique", "block": "Botão direito"}
-const NAMES := {KEY_NONE: "Sem tecla", KEY_SPACE: "Espaço", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt"}
+const NAMES := {KEY_NONE: "Sem tecla", KEY_SPACE: "Espaço", KEY_SHIFT: "Shift", KEY_CTRL: "Ctrl", KEY_ALT: "Alt",
+	MOUSE_CODE + MOUSE_BUTTON_LEFT: "Clique", MOUSE_CODE + MOUSE_BUTTON_RIGHT: "Botão direito", MOUSE_CODE + MOUSE_BUTTON_MIDDLE: "Apertar a roda",
+	MOUSE_CODE + MOUSE_BUTTON_WHEEL_UP: "Roda para cima", MOUSE_CODE + MOUSE_BUTTON_WHEEL_DOWN: "Roda para baixo",
+	MOUSE_CODE + MOUSE_BUTTON_XBUTTON1: "Botão lateral 1", MOUSE_CODE + MOUSE_BUTTON_XBUTTON2: "Botão lateral 2",
+	PAD_CODE + JOY_BUTTON_A: "A", PAD_CODE + JOY_BUTTON_B: "B", PAD_CODE + JOY_BUTTON_X: "X", PAD_CODE + JOY_BUTTON_Y: "Y",
+	PAD_CODE + JOY_BUTTON_BACK: "Select", PAD_CODE + JOY_BUTTON_START: "Start", PAD_CODE + JOY_BUTTON_LEFT_STICK: "L3", PAD_CODE + JOY_BUTTON_RIGHT_STICK: "R3",
+	PAD_CODE + JOY_BUTTON_LEFT_SHOULDER: "LB", PAD_CODE + JOY_BUTTON_RIGHT_SHOULDER: "RB",
+	PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_LEFT: "LT", PAD_CODE + PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT: "RT",
+	PAD_CODE + JOY_BUTTON_DPAD_UP: "Direcional ↑", PAD_CODE + JOY_BUTTON_DPAD_DOWN: "Direcional ↓",
+	PAD_CODE + JOY_BUTTON_DPAD_LEFT: "Direcional ←", PAD_CODE + JOY_BUTTON_DPAD_RIGHT: "Direcional →"}
 
 static var look_scale := 1.0 ## multiplica o LOOK_SPEED da câmera (1 = o de sempre)
 static var zoom_scale := 1.0 ## #1376: multiplica o passo do zoom da vista de cima, da 3ª pessoa e do espaço
@@ -46,14 +99,23 @@ static var invert_y := false ## mouse para cima olha para baixo
 static var subtitle_scale := 1.0 ## multiplica o tamanho das falas da conversa
 static var tap_ms := TAP_MS ## #1361: quanto tempo os dois toques da corrida têm
 static var run_toggles := false ## um toque liga a corrida e outro desliga, em vez de segurar
+static var tap_dodge := false ## #1308: dois toques numa direção também esquivam (opção; desligada, ninguém esquiva sem querer)
+static var on_pad := false ## o último comando veio do controle: as dicas falam dele
 static var _bound := {} ## id -> tecla, só as trocadas
+static var _pad_bound := {} ## id -> botão do controle, só os trocados
 static var _steps := {} ## tecla -> direção de grade (as quatro de andar e as setas), refeito a cada troca
 static var _defaults := {}
+static var _pad_defaults := {}
+static var _situations := {}
 
 
 ## id -> tecla padrão (cópia: quem recebe pode mudar).
 static func defaults() -> Dictionary:
 	return _default_map().duplicate()
+
+
+static func pad_defaults() -> Dictionary:
+	return _pad_map().duplicate()
 
 
 static func _default_map() -> Dictionary:
@@ -63,18 +125,89 @@ static func _default_map() -> Dictionary:
 	return _defaults
 
 
+static func _pad_map() -> Dictionary:
+	if _pad_defaults.is_empty():
+		for action in PAD:
+			_pad_defaults[action[0]] = int(action[2])
+	return _pad_defaults
+
+
+## Jogando, observando ou nas duas.
+static func situation(id: String) -> String:
+	if _situations.is_empty():
+		for action in PAD + ACTIONS:
+			_situations[action[0]] = action[3]
+	return String(_situations.get(id, PLAY))
+
+
+## As duas ações disputariam a mesma tecla no mesmo momento do jogo?
+static func clash(a: String, b: String) -> bool:
+	if a == b or [a, b] in SHARE or [b, a] in SHARE:
+		return false
+	var where := [situation(a), situation(b)]
+	return where[0] == where[1] or BOTH in where
+
+
 ## A tecla da ação agora (lida a cada quadro: sem alocar).
 static func code(id: String) -> int:
 	return int(_bound.get(id, _default_map().get(id, KEY_NONE)))
 
 
-## O evento é a tecla da ação (`pressed` e `echo` o chamador confere, como antes com a tecla fixa).
+static func pad_code(id: String) -> int:
+	return int(_pad_bound.get(id, _pad_map().get(id, KEY_NONE)))
+
+
+## O que foi apertado, no número que as ações usam (tecla, botão do mouse ou do controle); KEY_NONE = nada disso.
+static func code_of(event: InputEvent) -> int:
+	if event is InputEventKey:
+		return (event as InputEventKey).keycode
+	if event is InputEventMouseButton:
+		return MOUSE_CODE + int((event as InputEventMouseButton).button_index)
+	if event is InputEventJoypadButton:
+		return PAD_CODE + int((event as InputEventJoypadButton).button_index)
+	return KEY_NONE
+
+
+## O evento é da ação, no teclado, no mouse ou no controle (`pressed` e `echo` o chamador confere, ou usa `down`).
 static func is_key(event: InputEvent, id: String) -> bool:
-	return event is InputEventKey and (event as InputEventKey).keycode == code(id) and code(id) != KEY_NONE
+	var got := code_of(event)
+	return got != KEY_NONE and got == (pad_code(id) if event is InputEventJoypadButton else code(id))
+
+
+## A ação acabou de ser apertada (a repetição da tecla segurada não conta).
+static func down(event: InputEvent, id: String) -> bool:
+	return is_key(event, id) and event.is_pressed() and not event.is_echo()
+
+
+static func up(event: InputEvent, id: String) -> bool:
+	return is_key(event, id) and not event.is_pressed()
 
 
 static func held(id: String) -> bool:
-	return code(id) != KEY_NONE and Input.is_key_pressed(code(id))
+	return is_down(code(id)) or on_pad and is_down(pad_code(id))
+
+
+## A tecla ou o botão desse número está apertado agora.
+static func is_down(what: int) -> bool:
+	if what == KEY_NONE:
+		return false
+	if what >= PAD_CODE:
+		var button := what - PAD_CODE
+		return Input.get_connected_joypads().any(func(pad: int) -> bool:
+			return Input.get_joy_axis(pad, button - PAD_AXIS) > 0.5 if button >= PAD_AXIS else Input.is_joy_button_pressed(pad, button))
+	return Input.is_mouse_button_pressed(what - MOUSE_CODE) if what >= MOUSE_CODE else Input.is_key_pressed(what)
+
+
+## #1308: de onde veio o último comando. Verdadeiro = mudou, e as dicas se reescrevem. O analógico solto treme: só conta o que passou do meio.
+static func note_device(event: InputEvent) -> bool:
+	var now := on_pad
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion and absf(event.axis_value) > 0.5:
+		now = true
+	elif event is InputEventKey or event is InputEventMouseButton or event is InputEventMouseMotion and event.relative.length() > 4.0:
+		now = false
+	var changed := now != on_pad
+	on_pad = now
+	return changed
 
 
 ## As teclas de andar (as quatro escolhidas e as setas) e a direção de cada uma; cacheado (o `_process` lê todo quadro).
@@ -90,12 +223,17 @@ static func key_name(keycode: int) -> String:
 	return String(NAMES.get(keycode, OS.get_keycode_string(keycode)))
 
 
+## A tecla da ação como se lê na tela: a do controle, se foi ele o último usado.
 static func label(id: String) -> String:
+	if on_pad and pad_code(id) != KEY_NONE:
+		return key_name(pad_code(id))
 	return String(MOUSE.get(id, key_name(KEY_NONE))) if code(id) == KEY_NONE else key_name(code(id))
 
 
 ## "WASD" com as teclas padrão; trocadas, as quatro como estão ("ZQSD"), separadas se alguma tem nome comprido.
 static func move_label() -> String:
+	if on_pad:
+		return "Analógico"
 	var parts: PackedStringArray = []
 	for id in ["forward", "left", "back", "right"]:
 		parts.append(label(id))
@@ -105,51 +243,82 @@ static func move_label() -> String:
 	return "".join(parts)
 
 
-static func action_name(id: String) -> String:
+## Um texto com as teclas de agora: "{interact}" vira a tecla de interagir, "{move}" as de andar.
+static func fill(text: String) -> String:
+	if not text.contains("{"):
+		return text
+	text = text.replace("{move}", move_label()).replace("{look}", "analógico direito" if on_pad else "mexer o mouse").replace("{click}", label("go") if on_pad else "clique")
 	for action in ACTIONS:
-		if action[0] == id:
+		if text.contains("{%s}" % action[0]):
+			text = text.replace("{%s}" % action[0], label(action[0]))
+	return text
+
+
+static func action_name(id: String) -> String:
+	for action in ACTIONS + PAD:
+		if action[0] == id and action[1] != "":
 			return String(action[1])
 	return id
 
 
 ## Liga as preferências (só `GameSettings.apply` chama). `bindings` já validado por `sanitize`.
-static func use(p_look_scale: float, p_invert_y: bool, p_subtitle_scale: float, bindings: Dictionary, p_zoom_scale := 1.0, p_tap_ms := TAP_MS, p_run_toggles := false) -> void:
+static func use(p_look_scale: float, p_invert_y: bool, p_subtitle_scale: float, bindings: Dictionary, p_zoom_scale := 1.0, p_tap_ms := TAP_MS, p_run_toggles := false, pad := {}, p_tap_dodge := false) -> void:
 	tap_ms = p_tap_ms
 	run_toggles = p_run_toggles
 	zoom_scale = p_zoom_scale
 	look_scale = p_look_scale
 	invert_y = p_invert_y
 	subtitle_scale = p_subtitle_scale
+	tap_dodge = p_tap_dodge
 	_bound = sanitize(bindings)
+	_pad_bound = sanitize(pad, true)
 	_steps = {}
 
 
 static func reset() -> void:
+	on_pad = false
 	use(1.0, false, 1.0, {})
 
 
-## Só ações conhecidas, teclas não reservadas e sem duas ações na mesma tecla (arquivo editado à mão ou de outra versão:
-## o que não serve volta ao padrão). Guarda só o que difere do padrão.
-static func sanitize(bindings: Dictionary) -> Dictionary:
-	var base := _default_map()
+## Só ações conhecidas, teclas não reservadas e sem duas ações na mesma tecla no mesmo momento do jogo. A tecla que o jogador escolheu vence a de
+## fábrica: a outra ação vai para uma livre. Duas escolhidas na mesma tecla (arquivo editado à mão) voltam as duas ao padrão. Guarda só o que
+## difere do padrão. `pad` = a tabela do controle.
+static func sanitize(bindings: Dictionary, pad := false) -> Dictionary:
+	var base := _pad_map() if pad else _default_map()
 	var full := base.duplicate()
+	var chosen := {}
 	for id in bindings:
 		var keycode := int(bindings[id])
-		if base.has(id) and keycode != KEY_NONE and not RESERVED.has(keycode):
+		if base.has(id) and keycode != KEY_NONE and not RESERVED.has(keycode) and (keycode >= PAD_CODE) == pad:
 			full[id] = keycode
-	_give_way(full)
-	for _round in ACTIONS.size(): # tecla repetida: as trocadas que caem nela voltam ao padrão, até não sobrar repetida
-		var owners := {}
-		for id in full:
-			owners[full[id]] = owners.get(full[id], []) + [id]
-		var clean := true
-		for keycode in owners:
-			if keycode != KEY_NONE and owners[keycode].size() > 1:
-				clean = false
-				for id in owners[keycode]:
-					full[id] = base[id]
-		if clean:
+			chosen[id] = keycode != base[id]
+	for _round in full.size():
+		var pair := _first_clash(full)
+		if pair.is_empty():
 			break
+		if chosen.get(pair[0], false) and chosen.get(pair[1], false):
+			for id in pair:
+				full[id] = base[id]
+				chosen.erase(id)
+		else:
+			var gives: String = pair[1] if chosen.get(pair[0], false) else pair[0]
+			full[gives] = _free_key(full, pad)
+	return _changed_only(full, base)
+
+
+static func _first_clash(full: Dictionary) -> Array:
+	var owners := {}
+	for id in full:
+		if full[id] == KEY_NONE:
+			continue
+		for other in owners.get(full[id], []):
+			if clash(id, other):
+				return [other, id]
+		owners[full[id]] = owners.get(full[id], []) + [id]
+	return []
+
+
+static func _changed_only(full: Dictionary, base: Dictionary) -> Dictionary:
 	var out := {}
 	for id in full:
 		if full[id] != base[id]:
@@ -157,45 +326,99 @@ static func sanitize(bindings: Dictionary) -> Dictionary:
 	return out
 
 
-## #692: quem já usava a tecla de uma ação nova fica com ela; a nova vai para uma tecla livre (quase sempre a que a outra ação deixou), e a
-## troca aparece nas Opções. K, L, M e P são do minimapa, da lista, da mente (ou do som) e da planta.
-static func _give_way(full: Dictionary) -> void:
-	for id in LATER:
-		if full[id] != _default_map()[id] or full.values().count(full[id]) < 2:
-			continue
-		full[id] = _free_key(full)
-
-
-static func _free_key(full: Dictionary) -> int:
+static func _free_key(full: Dictionary, pad := false) -> int:
+	if pad:
+		for action in PAD:
+			if not full.values().has(action[2]):
+				return int(action[2])
+		return KEY_NONE
 	for keycode in range(KEY_A, KEY_Z + 1) + [KEY_COMMA, KEY_PERIOD, KEY_SEMICOLON, KEY_APOSTROPHE]:
-		if not full.values().has(keycode) and not keycode in [KEY_K, KEY_L, KEY_M, KEY_P]:
+		if not full.values().has(keycode):
 			return keycode
 	return KEY_NONE
 
 
 ## Troca a tecla de `id` em `bindings` (as trocas guardadas). Devolve {ok, bindings, message, swapped}: tecla reservada é
-## recusada (e diz o que ela faz); tecla de outra ação troca as duas (nenhuma fica sem tecla) e diz isso.
-static func assign(bindings: Dictionary, id: String, keycode: int) -> Dictionary:
-	var full := defaults()
-	var kept := sanitize(bindings)
-	for k in kept:
-		full[k] = int(kept[k])
-	if not full.has(id) or keycode == KEY_NONE:
+## recusada (e diz o que ela faz); tecla de outra ação do mesmo momento troca as duas (nenhuma fica sem tecla) e diz isso.
+static func assign(bindings: Dictionary, id: String, keycode: int, pad := false) -> Dictionary:
+	var base := _pad_map() if pad else _default_map()
+	var full := base.duplicate()
+	full.merge(sanitize(bindings, pad), true)
+	if not full.has(id) or keycode == KEY_NONE or (keycode >= PAD_CODE) != pad:
 		return {"ok": false, "bindings": bindings, "message": "", "swapped": ""}
-	if RESERVED.has(keycode):
-		return {"ok": false, "bindings": bindings, "swapped": "",
-			"message": "%s fica com %s: escolha outra tecla." % [key_name(keycode), String(RESERVED[keycode])]}
+	var taken := String(RESERVED.get(keycode, "as escolhas e o tempo" if keycode >= KEY_0 and keycode <= KEY_9 else ""))
+	if taken != "":
+		return {"ok": false, "bindings": bindings, "swapped": "", "message": "%s fica com %s: escolha outra tecla." % [key_name(keycode), taken]}
 	var swapped := ""
 	var message := "%s agora é «%s»." % [key_name(keycode), action_name(id)]
 	for other in full:
-		if other != id and full[other] == keycode:
-			full[other] = full[id] if full[id] != KEY_NONE or _default_map()[other] == KEY_NONE else _free_key(full)
+		if full[other] == keycode and clash(id, other):
+			var left: int = full[id]
+			if left == KEY_NONE and base[other] != KEY_NONE or left != KEY_NONE and full.keys().any(func(third: String) -> bool: return third != id and full[third] == left and clash(other, third)):
+				left = _free_key(full, pad)
+			full[other] = left
 			swapped = other
-			message = "%s agora é «%s»; «%s» ficou com %s." % [key_name(keycode), action_name(id), action_name(other), key_name(full[other])]
+			message = "%s agora é «%s»; «%s» ficou com %s." % [key_name(keycode), action_name(id), action_name(other), key_name(left)]
 	full[id] = keycode
-	var base := defaults()
-	var out := {}
-	for k in full:
-		if full[k] != base[k]:
-			out[k] = full[k]
-	return {"ok": true, "bindings": out, "message": message, "swapped": swapped}
+	return {"ok": true, "bindings": _changed_only(full, base), "message": message, "swapped": swapped}
+
+
+## Tira a tecla de um atalho direto (os que não têm tecla de fábrica); as outras ações nunca ficam sem nenhuma.
+static func clear(bindings: Dictionary, id: String) -> Dictionary:
+	var out := sanitize(bindings)
+	if int(_default_map().get(id, 1)) == KEY_NONE:
+		out.erase(id)
+	return out
+
+
+## #1308: as teclas de antes, para quem as quer de volta: preenche os atalhos diretos e respeita o que o jogador já trocou.
+const OLD_KEYS := {
+	"backpack": KEY_I, "goals": KEY_J, "career": KEY_O, "show_all": KEY_F2, "buy": KEY_B, "walls": KEY_V, "shoulder": KEY_Q, "cursor": KEY_Z,
+	"switch_body": KEY_G, "free_will": KEY_U, "chat": KEY_T, "mind": KEY_M, "descend": KEY_Y, "timeline": KEY_F6,
+	"watch_next": KEY_N, "watch_live": KEY_V, "watch_people": KEY_L, "watch_reports": KEY_R, "watch_sound": KEY_M, "watch_xray": KEY_X,
+	"watch_plan": KEY_P, "watch_heat": KEY_H, "watch_minimap": KEY_K, "watch_section": KEY_U, "watch_cave": KEY_G, "watch_play": KEY_I,
+	"watch_talk": KEY_T, "watch_brain": KEY_B, "watch_more": KEY_O, "watch_back": KEY_BACKSPACE, "floor_up": KEY_PAGEUP, "floor_down": KEY_PAGEDOWN}
+
+
+static func with_old_keys(bindings: Dictionary) -> Dictionary:
+	var out := sanitize(bindings)
+	for id in OLD_KEYS:
+		if out.has(id) or out.keys().any(func(other: String) -> bool: return out[other] == OLD_KEYS[id] and clash(id, other)):
+			continue
+		out[id] = OLD_KEYS[id]
+	return sanitize(out)
+
+
+## #1308: a tecla que já não faz nada: o que ela fazia e onde isso está agora ("Mochila agora é Tab"). "" = nunca fez, ou alguém a usa.
+static func retired(keycode: int, watching: bool) -> String:
+	for id in OLD_KEYS:
+		if OLD_KEYS[id] != keycode or situation(id) != (WATCH if watching else PLAY) and situation(id) != BOTH or code(id) == keycode:
+			continue
+		var way: Array = MOVED.get(id, [])
+		if id == "timeline" and watching:
+			way = [way[0], way[1], "watch_window"]
+		if not way.is_empty():
+			return "%s agora é %s." % [way[0], String(way[1]) % label(way[2]) if way.size() > 2 else String(way[1])]
+	if keycode == KEY_P and not watching:
+		return "O menu do personagem agora é %s." % label("person_menu")
+	if keycode in [KEY_EQUAL, KEY_PLUS, KEY_MINUS, KEY_KP_ADD, KEY_KP_SUBTRACT] and not ([KEY_EQUAL, KEY_MINUS].has(code("zoom_in"))):
+		return "O zoom agora é a roda do mouse."
+	if keycode == KEY_F10:
+		return "Para sair do mundo, Esc e «Voltar ao menu»."
+	return ""
+
+
+const MOVED := {
+	"backpack": ["A mochila", "%s", "person_menu"], "goals": ["Metas", "%s", "person_menu"], "career": ["Carreira", "%s", "person_menu"],
+	"show_all": ["A ficha", "%s", "person_menu"], "switch_body": ["Trocar de pessoa", "%s", "person_menu"], "free_will": ["Cuidar de si sem ordem", "%s", "person_menu"],
+	"mind": ["Entrar na mente", "%s", "person_menu"], "timeline": ["Linhas do tempo", "%s", "person_menu"],
+	"buy": ["Comprar", "segurar %s, em casa", "interact"], "walls": ["Paredes", "segurar %s, em casa", "interact"], "chat": ["Conversar", "%s", "interact"],
+	"shoulder": ["Trocar o ombro", "segurar %s", "camera"], "cursor": ["Soltar o cursor", "%s", "cursor"], "descend": ["Descer no voo", "%s", "descend"],
+	"watch_next": ["Próximo acontecimento", "%s", "watch_next"], "watch_live": ["Só assistir", "segurar %s", "watch_next"],
+	"watch_people": ["Pessoas", "%s", "watch_window"], "watch_reports": ["Histórias", "%s", "watch_window"], "watch_sound": ["Som", "Esc › Opções"],
+	"watch_xray": ["Raio-x", "%s", "watch_layers"], "watch_plan": ["Planta", "%s", "watch_layers"], "watch_heat": ["Por onde se anda", "%s", "watch_layers"],
+	"watch_minimap": ["Minimapa", "%s", "watch_layers"], "watch_section": ["Corte do chão", "%s", "watch_layers"], "watch_cave": ["Gruta", "%s", "watch_layers"],
+	"watch_play": ["Jogar com a pessoa", "%s na ficha dela", "watch_act"], "watch_talk": ["Conversar", "segurar %s", "watch_act"],
+	"watch_brain": ["O que ela pensa", "segurar %s", "watch_act"], "watch_more": ["Mais da ficha", "segurar %s", "watch_act"],
+	"watch_back": ["Voltar na ficha", "segurar %s", "watch_act"], "floor_up": ["Andar do prédio", "%s + roda do mouse", "watch_floor"],
+	"floor_down": ["Andar do prédio", "%s + roda do mouse", "watch_floor"]}

@@ -13,7 +13,7 @@ const UseMotion := preload("res://Scenes/use_motion.gd")
 const CavePlaces := preload("res://Scenes/cave_places.gd") ## #308: quem dorme na gruta fica dentro dela
 const CareerPanel := preload("res://Scenes/career_panel.gd") ## #298: os avisos da pessoa e os da casa (o lixo de quem jogou comida fora)
 
-signal menu_requested() ## F10 ou "Voltar ao menu" na pausa: o Boot volta ao menu principal
+signal menu_requested() ## "Voltar ao menu" na pausa: o Boot volta ao menu principal
 signal crossed(arrival: Dictionary) ## #695: chegou a outro universo: o Boot monta o App de lá sob a passagem
 signal quit_requested() ## "Sair do jogo" na pausa: o Boot fecha com calma
 
@@ -117,6 +117,9 @@ var follow_label: Label
 var time_label: Label
 var top_bar: Control ## #222: a barra do espectador (some no modo jogador)
 var player_frame ## #222: PlayerFrame
+var world_window ## #1308: Scenes/world_window.gd, as pessoas, as histórias, a cidade e o tempo (Tab, observando)
+var keys_notice ## #1308: Scenes/keys_notice.gd, o aviso único das teclas que mudaram
+var watch_keys := preload("res://Scenes/hold_key.gd").new() ## #1308: toque ou segurar, observando
 var player_menu ## #1189: Scenes/player_menu.gd, o ☰ de quem joga e o menu do relógio
 var aim_highlight ## #233: AimHighlight, o anel do alvo do E
 var reach_ring ## #234: ReachRing, o alcance do golpe em volta do corpo quando mira alguém
@@ -916,6 +919,15 @@ func on_world_shown() -> void:
 		cover_entry(false, 0.6)
 	if settings != null and first_steps != null and DevSteps.parse(OS.get_cmdline_user_args()).is_empty():
 		first_steps.start()
+		_tell_keys()
+
+
+## #1308: o aviso das teclas que mudaram espera a cortina abrir e nenhuma janela à frente.
+func _tell_keys() -> void:
+	while is_inside_tree() and settings.keys_changed and (modal.active or first_steps.active() or curtain != null and curtain.visible):
+		await get_tree().create_timer(0.25).timeout
+	if is_inside_tree():
+		keys_notice.offer()
 
 
 ## #537 (AD-401): o mundo recém-criado (Criar mundo do assistente) abre DENTRO da primeira vila, como o duplo clique, sob a cortina:
@@ -1163,7 +1175,7 @@ func _info_windows() -> Array:
 
 ## #1190: a lista de pessoas (L); aberta pelo menu, o foco vai para ela: quem está no controle ou no teclado já anda pelos nomes.
 func toggle_people(focus: bool = false) -> void:
-	list_panel.visible = not list_panel.visible
+	world_window.toggle("people")
 	if not list_panel.visible:
 		return
 	if list_panel.rows.is_empty():
@@ -2067,9 +2079,21 @@ func _on_player_incoming(outcome: String, _damage: int, by: int) -> void:
 
 
 ## #240: abriu ou fechou o último popup: a mira, o anel, a dica do E e os números flutuantes saem do centro e voltam ao fechar.
-func _on_modal(active: bool) -> void:
+## #1308: teclado ou controle: a ajuda do rodapé fala do último usado, e quem observa pelo controle vê o ponto que o A escolhe.
+func on_device() -> void:
+	if help_label != null:
+		help_label.text = AppUi.help_text(player_mode)
+	_show_crosshair()
+
+
+func _show_crosshair() -> void:
 	if crosshair != null:
-		crosshair.visible = rig.mode != rig.ISO and not active
+		crosshair.visible = (rig.mode != rig.ISO or preload("res://Scenes/play_prefs.gd").on_pad) and not (modal != null and modal.active)
+	preload("res://Scenes/pad_menus.gd").set_on(not player_mode or modal == null or modal.active) # A e B são do menu, menos com o corpo na mão
+
+
+func _on_modal(active: bool) -> void:
+	_show_crosshair()
 	if player_frame != null:
 		player_frame.blocked = active
 		if clock_panel != null:
@@ -2088,7 +2112,7 @@ func _on_modal(active: bool) -> void:
 		feedback.suppressed = active
 
 
-## #264: B abre ou fecha o modo comprar e construir (só em casa, com o corpo dentro; o motor diz se há loja e casa própria).
+## #264: abre ou fecha o modo comprar e construir (só em casa, com o corpo dentro; o motor diz se há loja e casa própria).
 func toggle_buy_mode() -> void:
 	if buy_mode == null:
 		return
@@ -2096,7 +2120,7 @@ func toggle_buy_mode() -> void:
 		buy_mode.close()
 		return
 	if player_hud == null or not player_hud.is_active or not stage.active:
-		toasts.push("Entre em casa para arrumar: comprar e construir só dentro da sua casa (B).") # #267: fora de casa o B diz por que não abre
+		toasts.push("Entre em casa para arrumar: comprar e construir só dentro da sua casa.") # #267: fora de casa o atalho diz por que não abre
 		return
 	buy_mode.player_id = player_hud.player_id
 	await buy_mode.open()
@@ -2112,8 +2136,7 @@ func on_home_changed(note: String) -> void:
 
 ## AD-197j: a mira (uma cruz no centro) só no modo jogador.
 func _on_camera_mode(mode: String) -> void:
-	if crosshair != null:
-		crosshair.visible = mode != rig.ISO and not (modal != null and modal.active)
+	_show_crosshair()
 	set_player_mode(mode != rig.ISO and player_hud != null and player_hud.is_active)
 	if world_view != null and world_view.building_labels != null:
 		world_view.building_labels.set_street_view(mode != rig.ISO) # #998
@@ -2173,8 +2196,8 @@ func set_player_mode(on: bool) -> void:
 		reading.set_labels(true) # #1190: os nomes desligados são de quem observa; quem joga vê as placas
 	if side_panel != null:
 		side_panel.visible = not on
-	if list_panel != null and on:
-		list_panel.visible = false
+	if world_window != null and on:
+		world_window.close()
 	if minimap != null:
 		minimap.visible = not on and minimap_wanted
 	if timeline != null:
@@ -2188,7 +2211,8 @@ func set_player_mode(on: bool) -> void:
 	if world_view != null and world_view.events != null:
 		world_view.events.visible = not on # AD-197p: os marcadores de acontecimento (alfinetes) são do espectador
 	if help_label != null:
-		help_label.text = AppUi.PLAYER_HELP if on else AppUi.HELP
+		help_label.text = AppUi.help_text(on)
+	_show_crosshair()
 	sync_chrome() # #222: a moldura mostra as teclas e a hora do jogador
 	if world_view != null and world_view.cities != null:
 		world_view.cities.set_labels_visible(not on and reading.labels_on) # #246: a placa 3D da cidade ("1 na cidade · 0 na rua · parado 1") cobria a tela em 3ª pessoa

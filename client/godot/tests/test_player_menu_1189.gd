@@ -153,18 +153,19 @@ func test_the_menu_opens_by_key_and_pad_frees_the_cursor_and_leaves_nothing_behi
 	var app = made[0]
 	app.rig.set_cursor_captured(true)
 	_press(app, PlayPrefs.code("person_menu"))
-	eq([app.player_menu.is_open(), app.rig.cursor_captured, app.modal.active], [true, false, true], "aberto: cursor solto e jogo seguro")
-	check(app.player_menu.popup.get_focused_item() >= 0, "já com um item em foco")
-	app.player_menu.popup.hide()
+	var window = app.player_frame.person
+	eq([window.visible, app.rig.cursor_captured, app.modal.active], [true, false, true], "aberto: cursor solto e jogo seguro")
+	check(window.tab_buttons[window.tab].has_focus(), "já com a aba em foco")
+	app.player_hud.toggle_tab()
 	await tree.process_frame
-	eq([app.rig.cursor_captured, app.modal.active], [true, false], "fechado: o mouse volta a olhar")
+	eq([window.visible, app.rig.cursor_captured, app.modal.active], [false, true, false], "fechado: o mouse volta a olhar")
 	eq(app.player_frame.find_children("*", "PopupMenu", true, false).size(), 0, "e nenhum nó fica")
 	var pad := InputEventJoypadButton.new()
 	pad.button_index = JOY_BUTTON_BACK
 	pad.pressed = true
 	app._unhandled_input(pad)
-	eq(app.player_menu.is_open(), true, "Select abre")
-	app.player_menu.popup.hide()
+	eq(window.visible, true, "Select abre")
+	app.player_hud.toggle_tab()
 	await tree.process_frame
 	app.player_menu.open_time()
 	eq(app.player_menu.is_open(), true, "e o relógio também")
@@ -183,7 +184,7 @@ func test_after_the_menu_running_striking_and_powers_still_reach_the_engine() ->
 	app.player_hud.set_powers(["salto"])
 	_press(app, PlayPrefs.code("person_menu"))
 	eq(app.player_hud.body_keys_off(), true, "aberto: as teclas do corpo esperam")
-	app.player_menu.popup.hide()
+	app.player_hud.toggle_tab()
 	await tree.process_frame
 	eq(app.player_hud.body_keys_off(), false, "fechado: voltam")
 	await app.player_hud.send_walk(Vector2(0, -1), true)
@@ -222,6 +223,7 @@ func test_at_rest_the_card_keeps_health_and_what_is_urgent() -> void:
 
 
 func test_the_key_opens_the_whole_card_and_remembers_it() -> void:
+	old_keys()
 	var made := await _play()
 	var app = made[0]
 	var frame = app.player_frame
@@ -260,19 +262,22 @@ func test_a_key_hint_leaves_when_learned_and_returns_on_a_wrong_key() -> void:
 	var made := await _play()
 	var app = made[0]
 	var frame = app.player_frame
-	var bag := PlayPrefs.code("backpack")
-	check("I mochila" in frame.hints.text, frame.hints.text)
+	var run := PlayPrefs.code("camera")
+	check("E interagir" in frame.hints.text and not "câmera" in frame.hints.text, "quatro de cada vez: %s" % frame.hints.text)
+	for id in ["move", "interact", "click", "person_menu"]:
+		made[2].lessons[id] = KeyLessons.LEARNED
+	frame._refresh_hints()
+	check("C câmera" in frame.hints.text and not "interagir" in frame.hints.text, "aprendidas, dão lugar às seguintes: %s" % frame.hints.text)
 	for i in KeyLessons.LEARNED:
-		_press(app, bag)
-		_press(app, KEY_ESCAPE) if frame.inventory_open() else null
-	check(not "mochila" in frame.hints.text and "J metas" in frame.hints.text, "aprendida, só ela sai: %s" % frame.hints.text)
-	eq(int(GameSettings.load_from(made[2].path).lessons.get("backpack", 0)), KeyLessons.LEARNED, "e fica guardado")
+		_press(app, run)
+	check(not "câmera" in frame.hints.text and "Shift correr" in frame.hints.text, "aprendida, só ela sai: %s" % frame.hints.text)
+	eq(int(GameSettings.load_from(made[2].path).lessons.get("camera", 0)), KeyLessons.LEARNED, "e fica guardado")
 	_press(app, KEY_SEMICOLON)
-	check("I mochila" in frame.hints.text, "tecla que não faz nada: a faixa inteira volta")
+	check("E interagir" in frame.hints.text, "tecla que não faz nada: a faixa volta")
 	frame.lessons.recalled_until = 0
 	frame._refresh_hints()
-	check(not "mochila" in frame.hints.text, "e recua de novo")
-	for id in KeyLessons.TAUGHT.values():
+	check(not "interagir" in frame.hints.text, "e recua de novo")
+	for id in KeyLessons.TAUGHT:
 		made[2].lessons[id] = KeyLessons.LEARNED
 	frame._refresh_hints()
 	eq(frame.hints.text, "", "sabendo tudo, não sobra faixa")
@@ -282,9 +287,10 @@ func test_a_key_hint_leaves_when_learned_and_returns_on_a_wrong_key() -> void:
 ## Toda dica da faixa tem lição: uma dica nova sem lição nunca sairia da tela.
 func test_every_hint_of_the_strip_can_be_learned() -> void:
 	var settings = _settings()
-	for id in KeyLessons.TAUGHT.values():
+	for id in KeyLessons.TAUGHT:
 		settings.lessons[id] = KeyLessons.LEARNED
-	eq(KeyLessons.new(settings).trim(PlayerFrame.hint_text(5, true, true)), "")
+	for place in ["", "home", "fight"]:
+		eq(KeyLessons.new(settings).missing(PlayerFrame.hint_list(5, place)), [], place)
 	eq(KeyLessons.lesson_of(KEY_SEMICOLON), "", "tecla sem função")
 	for action in PlayPrefs.ACTIONS:
 		check(KeyLessons.lesson_of(PlayPrefs.code(action[0])) != "", "%s não é erro" % action[0])
@@ -323,6 +329,7 @@ func test_the_time_list_says_it_is_paused_and_which_speed_comes_back() -> void:
 
 ## #308: o corte do chão e a gruta são de quem observa: com um corpo, U é o livre-arbítrio e G troca de pessoa, e o menu não os oferece.
 func test_the_views_below_the_ground_are_not_offered_with_a_body() -> void:
+	old_keys()
 	var made := await _play()
 	var app = made[0]
 	var heights := PackedFloat32Array()

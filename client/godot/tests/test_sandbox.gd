@@ -171,7 +171,7 @@ func test_switching_bodies_releases_the_old_one_without_logging_out_and_takes_th
 
 	eq(hud.housemates, [{"id": 8, "name": "Rafael"}] as Array, "a outra pessoa da casa, lida do motor")
 	eq(hud.switch_button.visible, true, "o botão aparece com alguém para trocar")
-	eq(hud.switch_button.text, "Trocar para Rafael (G)", "diz para quem")
+	eq(hud.switch_button.text, "Trocar para Rafael", "diz para quem")
 
 	var switched: bool = await hud.switch_body()
 

@@ -353,8 +353,8 @@ func test_flying_goes_up_and_down_with_the_height_of_the_engine() -> void:
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": {"kind": "flight", "height": 12.34}}
 	check(play.input(_key(KEY_SPACE)), "no ar é do voo")
 	play.input(_key(KEY_SPACE, false))
-	play.input(_key(KEY_Y))
-	play.input(_key(KEY_Y, false))
+	play.input(_key(KEY_CTRL))
+	play.input(_key(KEY_CTRL, false))
 	eq(hud.api.sent, [["height", "p-orbe", 30.0], ["height", "p-orbe", 12.3], ["height", "p-orbe", 0.0], ["height", "p-orbe", 12.3]], "sobe até o teto do poder, para, desce até o chão, para")
 	play.input(_key(KEY_SPACE))
 	hud.popup = true
@@ -416,11 +416,100 @@ func test_the_wheel_sectors_and_the_keys_are_unique() -> void:
 	eq(PowerHud.sector_at(Vector2(30, 0), 4), 1, "à direita")
 	eq(PowerHud.sector_at(Vector2(0, 30), 4), 2, "embaixo")
 	eq(PowerHud.sector_at(Vector2(-30, 0), 4), 3, "à esquerda")
-	var used := {}
 	for action in PlayPrefs.ACTIONS:
-		check(action[2] == KEY_NONE or not used.has(action[2]), "tecla repetida em %s" % action[0])
-		used[action[2]] = true
+		for other in PlayPrefs.ACTIONS:
+			check(action[2] == KEY_NONE or action[2] != other[2] or not PlayPrefs.clash(action[0], other[0]), "tecla repetida: %s e %s" % [action[0], other[0]])
 	eq(PowerHud.label_of({"id": "raio-de_luz"}), "Raio de luz", "id escrito como gente")
+
+
+## O corpo com um poder de voo; `air` é o que o motor diz do ar, e o teste muda.
+func _flyer(air: Array) -> Array:
+	var made: Array = await _play()
+	var view: Dictionary = VIEW.duplicate(true)
+	view.powers[1].effects = ["movement.ascend:30:6:1"]
+	made[1].view.set_view(view)
+	made[0].api.answer = {"ok": true, "status": 200, "body": {"powers": view, "use": {"applied": true}}}
+	made[0].api.sent.clear()
+	made[1].live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": air[0]}
+	return made
+
+
+func _heights(hud) -> Array:
+	return hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height").map(func(call: Array) -> float: return call[2])
+
+
+## #1308: o primeiro toque é o pulo, na hora; o segundo decola baixo; segurado, segue subindo; solto, fica.
+func test_two_taps_on_jump_take_off_and_holding_climbs() -> void:
+	var made: Array = await _flyer([{}])
+	var hud = made[0]
+	var play = made[1]
+	check(not play.input(_key(KEY_SPACE)), "o primeiro toque é o pulo de sempre, sem esperar o segundo")
+	play.input(_key(KEY_SPACE, false))
+	eq(_heights(hud), [], "um toque não voa")
+	check(play.input(_key(KEY_SPACE)), "o segundo decola")
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud), [play.HOVER_M, 30.0], "decola baixo e, com a tecla segurada, segue subindo")
+	hud.api.sent.clear()
+	play._steering = 0
+	play.input(_key(KEY_SPACE, false))
+	play._jump_at = Time.get_ticks_msec()
+	play.input(_key(KEY_SPACE))
+	play.input(_key(KEY_SPACE, false))
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud)[0], play.HOVER_M, "solto logo, fica baixo")
+	hud.free()
+
+
+## #1308: os dois toques separados demais, ou sem poder de voo, são dois pulos; no ar, dois toques nunca encerram o voo.
+func test_slow_taps_and_bodies_that_do_not_fly_only_jump_and_two_taps_in_the_air_never_land() -> void:
+	var air := [{}]
+	var made: Array = await _flyer(air)
+	var hud = made[0]
+	var play = made[1]
+	play.input(_key(KEY_SPACE))
+	play._jump_at -= PlayPrefs.tap_ms + 1
+	check(not play.input(_key(KEY_SPACE)), "devagar: outro pulo")
+	air[0] = {"kind": "flight", "height": 5.0}
+	for _i in 2:
+		play.input(_key(KEY_SPACE))
+		play.input(_key(KEY_SPACE, false))
+	check(not _heights(hud).has(0.0), "no ar, dois toques não derrubam: %s" % [_heights(hud)])
+	air[0] = {}
+	play.release()
+	play.view.set_view(VIEW)
+	hud.api.sent.clear()
+	for _i in 2:
+		check(not play.input(_key(KEY_SPACE)), "quem não voa: cada toque é um pulo")
+	eq(_heights(hud), [], "e nada vai ao motor")
+	hud.free()
+
+
+## #1308: no controle, os mesmos dois toques no A; B desce.
+func test_the_controller_takes_off_with_a_and_comes_down_with_b() -> void:
+	var air := [{}]
+	var made: Array = await _flyer(air)
+	var hud = made[0]
+	var play = made[1]
+	for button in [JOY_BUTTON_A, JOY_BUTTON_A]:
+		play.input(_pad_button(button))
+		play.input(_pad_button(button, false))
+	for _i in 3:
+		await tree.process_frame
+	eq(_heights(hud)[0], play.HOVER_M, "decolou")
+	air[0] = {"kind": "flight", "height": 5.0}
+	hud.api.sent.clear()
+	check(play.input(_pad_button(JOY_BUTTON_B)), "B é do voo")
+	eq(_heights(hud), [0.0], "e desce até o chão")
+	hud.free()
+
+
+func _pad_button(button: int, pressed := true) -> InputEventJoypadButton:
+	var event := InputEventJoypadButton.new()
+	event.button_index = button as JoyButton
+	event.pressed = pressed
+	return event
 
 
 ## Revisão do #698, D5: quem pousa com a tecla de descer segurada volta a voar com a tecla valendo na primeira vez.
@@ -434,14 +523,14 @@ func test_landing_with_the_key_held_does_not_eat_the_next_press() -> void:
 	hud.api.answer = {"ok": true, "status": 200, "body": {"powers": view}}
 	var air := [{"kind": "flight", "height": 5.0}]
 	play.live = func() -> Dictionary: return {"manifested": true, "form": "", "charge": 0.0, "energy": 9.0, "energy_max": 10.0, "casts": [], "air": air[0]}
-	play.input(_key(KEY_Y))
+	play.input(_key(KEY_CTRL))
 	air[0] = {}
 	play._process(0.016) # pousou
-	play.input(_key(KEY_Y, false)) # soltou no chão
+	play.input(_key(KEY_CTRL, false)) # soltou no chão
 	air[0] = {"kind": "flight", "height": 8.0}
 	hud.api.sent.clear()
 	play._process(0.016)
-	play.input(_key(KEY_Y))
+	play.input(_key(KEY_CTRL))
 	eq(hud.api.sent.filter(func(call: Array) -> bool: return call[0] == "height"), [["height", "p-orbe", 0.0]], "desce já na primeira")
 	hud.free()
 

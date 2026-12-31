@@ -1,5 +1,5 @@
 extends PanelContainer
-## #235: "Metas e diário" (tecla J no modo jogador). Só mostra o que o motor diz: as metas nascem do estado do corpo (fome, família,
+## #235: "Metas e diário" (aba Metas da janela da pessoa). Só mostra o que o motor diz: as metas nascem do estado do corpo (fome, família,
 ## trabalho, dívida...), cada uma com motivo, urgência e o próximo passo; as habilidades com nível e o que falta; o diário com o que
 ## aconteceu enquanto o jogador controla e os marcos da vida. Nada aqui é escrito à mão nem inventado pelo cliente.
 
@@ -189,7 +189,6 @@ func _rebuild() -> void:
 	for entry in entries.slice(0, DIARY_SHOWN):
 		box.add_child(_label("%s  %s" % [when_text(entry), entry_text(entry)], 13,
 			Color("ffe9a6") if bool(entry.get("milestone", false)) else Color(1, 1, 1, 0.85 if bool(entry.get("whileControlled", false)) else 0.55)))
-	box.add_child(_label("J fecha", 12, Color(1, 1, 1, 0.55)))
 
 
 func toggle() -> void:

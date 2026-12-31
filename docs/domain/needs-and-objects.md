@@ -39,7 +39,7 @@ Oferta `object`: `uses:[{id,name,minutes,need,busy}]`, verbos `use:<id>`. Pose: 
 Ficha: `catalogNeeds:[{id,name,value,urgent,color}]`, `needHint:{need,alert,object,use}`. Interior: `usingUse` no ocupante. Descritor: `uses`, `rooms`; catálogo: `Needs`.
 
 ## Cliente
-`player_frame.gd`: uma barra por necessidade do catálogo (a mais urgente com seta), a dica ("Você está com a bexiga cheia → Vaso"), a fila (Shift+1–4 tira) e a roda com **um item
+`player_frame.gd`: uma barra por necessidade do catálogo (a mais urgente com seta), a dica ("Você está com a bexiga cheia → Vaso"), a fila (o ✕ na janela da pessoa tira) e a roda com **um item
 por objeto** (usos num submenu) e páginas (`Mais ▸`). `body_busy.gd`: "Indo: Tomar banho…" e a barra do progresso; a pose do catálogo escolhe o gesto que já existe.
 Passos de captura: `useverb:Objeto|Uso`, `needs`, `needslog:S`, `waituse:S`, `cancelq:N`, `sleepfast`, `theother`.
 

@@ -12,7 +12,7 @@ O personagem próprio nunca decide sozinho. O corpo possuído é de outra pessoa
 | Vida (casar, mudar, emprego) | proposta | proposta; sem emprego, segue a procurar como antes |
 
 ## Cuidado automático (personagem próprio)
-Desligado de início (`Players.OwnCharacterCare` muda isso no cenário). A tecla U, ou o menu do personagem, liga e
+Desligado de início (`Players.OwnCharacterCare` muda isso no cenário). O alto da janela da pessoa (**Tab**) liga e
 desliga; a escolha fica na pessoa (`Npc.CareChoice`, nulo enquanto ninguém escolheu). Ligado, vale o cuidado de
 qualquer corpo conduzido. Uma ordem dada segue até o fim, e o caminho dela não é uma decisão.
 

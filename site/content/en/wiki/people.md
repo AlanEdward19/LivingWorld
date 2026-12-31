@@ -24,7 +24,7 @@ Hunger, thirst, sleep, company, safety, purpose and others wear down over time. 
 
 Each possible action gets a score from the person's needs, their situation (time, distance, money) and their temperament. Grief, fear, shame and joy weigh in too. The highest score wins, and an action already under way has a small advantage, so people finish what they start.
 
-You can see this in the game. Select someone and press **B** to read what they noticed, how they weighed it and what they chose. **E se…?** (what if…?) replays a decision with different circumstances and changes nothing in the world.
+You can see this in the game. Select someone, hold **E** and choose **O que pensa** (their thoughts) to read what they noticed, how they weighed it and what they chose. **E se…?** (what if…?) replays a decision with different circumstances and changes nothing in the world.
 
 ## Learning a trade
 

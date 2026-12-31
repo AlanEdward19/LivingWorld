@@ -48,13 +48,12 @@ func _screen(size: Vector2i, floors := false) -> Array:
 		host.add_child(stage)
 		stage.active = true
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		stage.slot_sources.append(frame)
 		frame.floor_label = stage.floor_label
 	frame.set_speed({"canSetSpeed": true, "speed": 1, "speeds": [1, 3, 10, 60, 300]})
 	frame.set_body("Marina Albuquerque", "Parado", NEEDS)
 	frame.set_busy("Indo: Beber água…", 0.3)
-	frame.set_switch("Rafael")
 	frame.set_purse(120, null, Callable())
 	frame.set_free_will(true)
 	frame.set_relation(RAFAEL, 0)
@@ -143,7 +142,7 @@ func test_the_floor_label_stacks_above_the_buy_footer() -> void:
 		stage.slot_sources.append(mode)
 		stage.active = true
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		mode.visible = true
 		mode._reason.text = "Não cabe aqui: a peça encosta na parede do banheiro e bloqueia a porta."
 		mode._hint.text = "Compre na loja: o móvel fica reservado em seu nome. Traga nas mãos, de carro ou peça a entrega; depois ele vai para o depósito da casa."
@@ -165,7 +164,7 @@ func test_the_floor_label_clears_the_observer_help_line() -> void:
 		var stage := InteriorStage.new()
 		host.add_child(stage)
 		stage.floor_label.visible = true
-		stage.floor_label.text = "Andar 1 de 2  (PgUp/PgDn)"
+		stage.floor_label.text = "Andar 1 de 2"
 		for i in 3:
 			await tree.process_frame
 		var rect: Rect2 = stage.floor_label.get_global_rect()
@@ -291,17 +290,20 @@ func _texts(node: Node, out: Array) -> void:
 
 
 func test_the_key_strip_says_only_what_works_now() -> void:
-	var calm := PlayerFrame.hint_text(0, false, false)
-	for key in ["R golpe", "bloquear", "esquivar", "tempo", "B comprar", "V paredes"]:
+	var whole := func(place: String, speeds := 0) -> String: return "   ".join(PlayerFrame.hint_list(speeds, place).map(func(hint: Array) -> String: return "%s %s" % [PlayerFrame.key_of(hint, speeds), hint[1]]))
+	var calm: String = whole.call("")
+	for key in ["golpe", "bloquear", "esquivar", "tempo", "comprar", "paredes", "subir", "descer"]:
 		check(not key in calm, "na rua, sem briga e sem o motor dizer as velocidades: sem '%s' (%s)" % [key, calm])
-	var home := PlayerFrame.hint_text(5, false, true)
-	check("0–5 tempo" in home and "B comprar" in home and "V paredes" in home, "em casa e com o tempo do motor: %s" % home)
-	var fight := PlayerFrame.hint_text(0, true, false)
+	var home: String = whole.call("home", 5)
+	check("0–5 tempo" in home and "E segurado comprar e paredes" in home, "em casa e com o tempo do motor: %s" % home)
+	var fight: String = whole.call("fight")
 	check("Guarda + clique golpe" in fight and "bloquear" in fight and "esquivar" in fight, "numa briga, o combate: %s" % fight)
+	eq(whole.call("fly"), "WASD andar   Espaço subir   Ctrl descer   F1 ajuda", "no ar, o voo")
+	check(whole.call("busy").begins_with("Espaço parar"), "ocupado, como parar")
 	eq(PlayerFrame.wheel_title(1), "O que fazer\n1 escolhe · Esc fecha", "uma linha na roda: '1 escolhe', não '1–1'")
 	eq(PlayerFrame.wheel_title(8), "O que fazer\n1–8 escolhe · Esc fecha")
-	eq(PlayerFrame.queue_text([{"label": "Beber água"}]), "Fila: 1 Beber água\n(Shift+1 tira da fila)", "fila de um: 'Shift+1', não 'Shift+1–1'")
-	eq(PlayerFrame.queue_text([{"label": "Beber água"}, {"label": "Dormir"}]), "Fila: 1 Beber água · 2 Dormir\n(Shift+1–2 tira da fila)")
+	eq(PlayerFrame.queue_text([{"label": "Beber água"}]), "Fila: 1 Beber água\n(Tab: tirar da fila)")
+	eq(PlayerFrame.queue_text([{"label": "Beber água"}, {"label": "Dormir"}]), "Fila: 1 Beber água · 2 Dormir\n(Tab: tirar da fila)")
 
 
 func test_the_e_prompt_names_what_is_at_hand_not_a_trip_to_the_shop() -> void:

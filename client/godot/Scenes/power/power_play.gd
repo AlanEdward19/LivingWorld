@@ -62,6 +62,8 @@ func release() -> void:
 		view.held = false
 		view.close_wheel(false)
 	_used_number = true
+	_rising = false
+	_jump_at = NEVER
 	if _charging:
 		_charging = false
 		api.player_power_charge(hud.player_id, false)
@@ -170,20 +172,21 @@ func aims(relative: Vector2) -> bool:
 func input(event: InputEvent) -> bool:
 	if not view.visible:
 		return false
-	if event is InputEventKey:
+	var got := PlayPrefs.code_of(event)
+	if got != KEY_NONE:
 		wake()
 	if view.wheel_open:
 		return _wheel_input(event)
 	var charges: bool = view.charges
-	if not event is InputEventKey or event.echo:
-		return event is InputEventKey and (PlayPrefs.is_key(event, "power") and not view.entries.is_empty() or PlayPrefs.is_key(event, "charge") and charges or PlayPrefs.is_key(event, "forms"))
-	for way in [["jump", 1], ["descend", -1]]:
-		if PlayPrefs.is_key(event, way[0]) and _flies(live.call()) and _flight() != "":
-			steer(way[1] if event.pressed else 0)
-			return true
+	if got == KEY_NONE:
+		return false
+	if event.is_echo():
+		return PlayPrefs.is_key(event, "power") and not view.entries.is_empty() or PlayPrefs.is_key(event, "charge") and charges or PlayPrefs.is_key(event, "forms")
+	if _flight_key(event):
+		return true
 	if PlayPrefs.is_key(event, "power"):
 		return power_key(event.pressed)
-	if view.held and event.keycode >= KEY_1 and event.keycode <= KEY_9:
+	if view.held and event is InputEventKey and event.keycode >= KEY_1 and event.keycode <= KEY_9:
 		if event.pressed:
 			_pick(event.keycode - KEY_1)
 		return true
@@ -195,6 +198,54 @@ func input(event: InputEvent) -> bool:
 		view.open_wheel()
 		return true
 	return false
+
+
+const HOVER_M := 2.5 ## #1308: a altura da decolagem: fora do chão e ainda perto dele; segurar sobe o resto
+const NEVER := -100000
+var _jump_at := NEVER ## quando o pulo saiu do chão: o segundo toque dentro de `PlayPrefs.tap_ms` decola
+var _rising := false ## o segundo toque segue segurado: decolou, continua subindo
+
+
+## #1308: voar é dois toques no pulo. O primeiro é o pulo de sempre, na hora; o segundo decola, se algum poder do corpo tem altura. No ar, o pulo
+## segurado sobe e a de descer desce até o chão, que pousa. Outros dois toques no ar só sobem um pouco: desligar o voo ali derrubaria quem
+## apertou uma vez a mais.
+func _flight_key(event: InputEvent) -> bool:
+	var up: bool = PlayPrefs.is_key(event, "jump")
+	if not up and not PlayPrefs.is_key(event, "descend"):
+		return false
+	var flight := _flight()
+	if flight == "":
+		return false
+	if _flies(live.call()):
+		if not up and event.is_pressed() and hud.get("_block_held") == true:
+			return false # com a guarda erguida, a mesma tecla esquiva
+		_jump_at = NEVER
+		_rising = false
+		steer(0 if not event.is_pressed() else (1 if up else -1))
+		return true
+	if not up:
+		return false
+	if not event.is_pressed():
+		_rising = false
+		return false
+	var now := Time.get_ticks_msec()
+	if now - _jump_at > PlayPrefs.tap_ms:
+		_jump_at = NEVER if hud.get("busy") != null and hud.busy.active() else now # ocupado, o toque só para a ação
+		return false
+	_jump_at = NEVER
+	_take_off(flight)
+	return true
+
+
+func _take_off(id: String) -> void:
+	view.select(id)
+	if not view.confirm(id, view.find(id)): # #1158: o voo que cobra caro mostra o preço antes, como na tecla do poder
+		return
+	_rising = true
+	await _turn()
+	if await use(id, minf(HOVER_M, float(view.find(id).max_height_m))) == "" and _rising:
+		_rising = false
+		steer(1)
 
 
 ## O número `i` (0 a 7) da roda; o 9 passa a página.
@@ -217,7 +268,15 @@ func _wheel_input(event: InputEvent) -> bool:
 		_used_number = true
 		view.close_wheel(event.button_index == MOUSE_BUTTON_LEFT)
 		return true
-	if event is InputEventKey and not event.echo:
+	if event is InputEventJoypadButton and event.pressed:
+		if event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			view.turn_page(1 if event.button_index == JOY_BUTTON_DPAD_RIGHT else -1)
+			return true
+		if event.button_index in [JOY_BUTTON_A, JOY_BUTTON_B]:
+			_used_number = true
+			view.close_wheel(event.button_index == JOY_BUTTON_A)
+			return true
+	if PlayPrefs.code_of(event) != KEY_NONE and not event.is_echo():
 		if not event.pressed and PlayPrefs.is_key(event, "power"):
 			return power_key(false)
 		if not event.pressed and PlayPrefs.is_key(event, "charge") and _charging:
@@ -226,6 +285,8 @@ func _wheel_input(event: InputEvent) -> bool:
 		if PlayPrefs.is_key(event, "forms") and not event.pressed:
 			view.close_wheel(true)
 			return true
+		if not event is InputEventKey:
+			return false
 		if event.pressed and event.keycode == KEY_ESCAPE:
 			_used_number = true
 			view.close_wheel(false)
@@ -243,8 +304,8 @@ func press(id: String) -> void:
 		use(id)
 
 
-## Usa o poder. "" = o motor aplicou; senão, por que não.
-func use(id: String) -> String:
+## Usa o poder; `height` só no voo, a altura a que decola (sem ela, a do poder). "" = o motor aplicou; senão, por que não.
+func use(id: String, height := -1.0) -> String:
 	wake()
 	view.select(id)
 	var power: Dictionary = view.find(id)
@@ -255,7 +316,7 @@ func use(id: String) -> String:
 		hud.note_power_use() # #956: o salto, o fio e o teletransporte movem o corpo por ordem dele
 	var at: Dictionary = aim.call(view.find(id))
 	var risk: float = view.risk_read(id, view.find(id))
-	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), -1.0, risk))
+	var response: Dictionary = await _ask(func(): return await api.player_power_use(hud.player_id, id, int(at.get("npc", -1)), at.get("cell"), height, risk))
 	if response.is_empty() or not response.ok:
 		return _why_not(response)
 	var use_result: Dictionary = response.body.get("use", {}) if response.body.get("use") is Dictionary else {}
@@ -295,6 +356,11 @@ func _height() -> float:
 
 
 ## O poder que sustenta o voo: o que o motor diz ou, sem isso, o do corpo que tem altura.
+## O corpo tem algum poder que o tira do chão?
+func can_fly() -> bool:
+	return view.powers.any(func(power: Dictionary) -> bool: return power.max_height_m > 0.0)
+
+
 func _flight() -> String:
 	var said := String((live.call().get("air", {}) as Dictionary).get("power", ""))
 	if float(view.find(said).get("max_height_m", 0.0)) > 0.0:

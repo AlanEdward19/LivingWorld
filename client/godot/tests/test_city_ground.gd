@@ -182,6 +182,7 @@ func test_tab_cycles_the_buildings_stacked_under_the_cursor() -> void:
 
 
 func test_xray_turns_every_building_translucent_but_keeps_it_clickable() -> void:
+	old_keys()
 	var app = await city_app(tree)
 	Shortcuts.handle(app, _key(KEY_X))
 	var renderer = app.world_view.buildings
@@ -200,6 +201,7 @@ func test_xray_turns_every_building_translucent_but_keeps_it_clickable() -> void
 
 
 func test_plan_shows_streets_lots_and_buildings_with_legend_and_esc_closes_it() -> void:
+	old_keys()
 	var app = await city_app(tree)
 	Shortcuts.handle(app, _key(KEY_P))
 	var plan = app.reading.plan
