@@ -135,13 +135,13 @@ func step(now_s: float) -> void:
 				run.trail.let_go()
 			continue
 		var seen: bool = NpcActor.world_share < 1.0
-		var moving: bool = run.on and (run.moving if Clock.stopped() else actor.is_moving()) # na pausa, a passagem fica como estava
+		var moving: bool = (run.on or actor.dashing()) and (run.moving if Clock.stopped() else actor.is_moving()) # na pausa, a passagem fica como estava
 		run.moving = moving
 		if dt > 0.0:
 			var moved: Vector3 = actor.position - run.at
 			moved.y = 0.0
 			run.at = actor.position
-			if moved.length() > 0.002 and moved.length() < 8.0:
+			if moved.length() > 0.002 and (moved.length() < 8.0 or actor.dashing() or actor.walk != null):
 				run.way = moved.normalized()
 				run.mps = lerpf(run.mps, moved.length() * Grid.cell_meters / dt, 0.3)
 		var trail = run.trail
@@ -163,7 +163,7 @@ func step(now_s: float) -> void:
 				_marks = Marks.new()
 				parent.add_child(_marks)
 			_marks.put(actor, run.way, run.mps, _look(id))
-		if not run.on:
+		if not run.on and not actor.dashing(): # o motor já o parou, mas o desenho ainda faz o último trecho
 			forget(id)
 	if _marks != null:
 		_marks.end()

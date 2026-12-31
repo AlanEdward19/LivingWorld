@@ -1750,10 +1750,50 @@ func move_to(new_cell: Vector2i, duration: float, real_time := false) -> void:
 	_duration = maxf(duration, 0.001)
 	_rate0 = 0.0 if real_time else -1.0
 	_t = 0.0
+	dash_hours = 0.0
 	if frozen: # pausado (passo manual): sem caminhada, o NPC aparece no destino
 		position = _to
 		_t = 1.0
 		SkipVeil.put(self, _from) # #782: as primeiras mudanças do pulo chegam com o relógio ainda parado
+
+
+## #1361: quem corre sem rota (o corpo solto de outro jogador) anda até `new_cell` em `hours` horas de mundo, no relógio do motor: ele conta uma célula a cada
+## tanto, e entre duas ninguém sabe mais. `bend`: a esquina por onde passa quando a reta entraria numa parede.
+var dash_hours := 0.0 ## 0 = o passo de sempre
+var _dash_tick := 0.0
+var _bend := Vector3.INF
+var _bend_t := 0.0
+func dash_to(new_cell: Vector2i, hours: float, bend := Vector3.INF) -> void:
+	walk = null
+	move_to(new_cell, 1.0)
+	if driven or frozen:
+		return
+	dash_hours = maxf(hours, 0.0000001)
+	_dash_tick = world_tick
+	_bend = bend
+	if bend != Vector3.INF:
+		var first := _from.distance_to(bend)
+		_bend_t = clampf(first / maxf(first + bend.distance_to(_to), 0.001), 0.001, 0.999)
+
+
+func dashing() -> bool:
+	return dash_hours > 0.0 and _t < 1.0 and walk == null and not driven and not routed
+
+
+func _dash(dt: float) -> void:
+	_t = clampf((world_tick - _dash_tick) / dash_hours, 0.0, 1.0)
+	var a := _from
+	var b := _to
+	var part := _t
+	if _bend != Vector3.INF:
+		if _t < _bend_t:
+			b = _bend
+			part = _t / _bend_t
+		else:
+			a = _bend
+			part = (_t - _bend_t) / (1.0 - _bend_t)
+	var at := a.lerp(b, part)
+	_draw_at(_on_slope(at) if Grid.hilly() else at, b - a if a.distance_squared_to(b) > 0.0001 else Vector3.ZERO, dt)
 
 
 ## #653/#660: o motor segura o mundo (a conversa, a janela aberta) com a pessoa no meio de um passo: ela para em pé, em vez de ficar a marcar
@@ -1945,7 +1985,9 @@ func advance_motion(dt: float, plain := false) -> void:
 			if walk.done and not turning:
 				_calm_down()
 		return
-	if _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
+	if dash_hours > 0.0 and _t < 1.0:
+		_dash(dt)
+	elif _t < 1.0: # #653: no tempo do mundo (a duração foi feita no ritmo da largada; parado ou sem relógio na largada, no tempo real)
 		if _rate0 < 0.0: # o ritmo lido no quadro (o mesmo relógio que deu a duração; o de antes do 1º quadro podia ser de outro mundo)
 			_rate0 = world_rate
 		_t = minf(1.0, _t + (dt * world_rate / _rate0 if _rate0 > 0.0 else dt) / _duration)
