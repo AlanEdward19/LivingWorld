@@ -22,7 +22,7 @@ var names := {} ## palavras que também são nome de gente: dentro de uma frase 
 var decimal_point := true ## 3,5 vira 3.5 e 1.234 vira 1,234
 var misses := {} ## o que ficou em português (só com `watch`)
 var watch := false
-var _models := {} ## palavra -> [[pedaços, tipos, tradução, letras], …]
+var _models := {} ## palavra -> [[pedaços, tipos, tradução, letras, começo aberto, chave], …]
 var _memo := {}
 var kept := {} ## nomes de gente e de lugar deste mundo que também são palavra: o mundo disse que são nomes, nunca se traduzem
 var paced := false ## no jogo aberto: o que passa de FRAME_US por quadro vai para `later`, e outro fio traduz
@@ -42,7 +42,7 @@ var _edges := RegEx.create_from_string("^([^A-Za-zÀ-ÿ0-9]*)(.*?)([^A-Za-zÀ-ÿ
 var _aside := RegEx.create_from_string("^([^()]+) \\((.+)\\)([.:!?]?)$") ## "Correr (segure; dois toques)"
 var _counted := RegEx.create_from_string("^([-−+±×]?\\d[\\d.,]*%?) (\\D+)$|^(\\D+) ([-−+±×]?\\d[\\d.,]*(?:%|/h| kg| km| m)?)$") ## "2 vilas", "Didática 22"
 var _bullet := RegEx.create_from_string("^[•›▸◀▶✓✕+] ?(?=\\S)") ## "• Você está com fome"
-var _key := RegEx.create_from_string("^(\\S+) (?:(segurado): )?(.+)$") ## "Tab você", na linha das teclas
+var _key := RegEx.create_from_string("^(\\S+) (?:(segurado):? )?(.+)$") ## "Tab você", na linha das teclas
 var _tag := RegEx.create_from_string("\\[/?[a-z_]+[^\\]]*\\]")
 var _speech := RegEx.create_from_string("(?s)\u2068(.*?)\u2069|“([^“”\u2068]*)”")
 var _slot := RegEx.create_from_string("%[sd%]|\\{(\\d)(?:\\|([^|}]*)\\|([^}]*))?\\}")
@@ -54,17 +54,23 @@ var _comma := RegEx.create_from_string("(\\d),(\\d)")
 ## o que é do jogo).
 func learn(catalog: Dictionary, override := true) -> void:
 	var fresh := {}
+	var old := {}
 	for key in catalog:
 		var said = catalog[key]
 		if not override and said is String and _hole.search_all(key).size() != _hole.search_all(said).size() and not said.contains("{"):
 			continue # o pacote de outra pessoa com buraco errado: fica o português inteiro
 		if said is String and said != "" and (override or not pairs.has(key)):
+			if pairs.has(key) and pairs[key] != said:
+				old[key] = true
 			pairs[key] = said
 			fresh[key] = said
 			var core := _edges.search(key) if not key.contains("%") and key == key.strip_edges() else null # "▸ Acontecimentos" também ensina "Acontecimentos"
 			var core_said := _edges.search(said) if core != null and core.get_string(2) != "" else null
 			if core_said != null and core.get_string(2) != key and not pairs.has(core.get_string(2)):
 				pairs[core.get_string(2)] = core_said.get_string(2)
+	if not old.is_empty(): # a correção toma o lugar do modelo: com os dois guardados, valeria o de antes
+		for word in _models:
+			_models[word] = _models[word].filter(func(model: Array) -> bool: return not old.has(model[5]))
 	_index(fresh)
 	_memo.clear()
 
@@ -104,7 +110,7 @@ func _index(catalog: Dictionary) -> void:
 					word = hit.get_string()
 		if letters == 0:
 			continue
-		var model := [pieces, kinds, said, letters, 1 if open_start else 0]
+		var model := [pieces, kinds, said, letters, 1 if open_start else 0, key]
 		if _models.has(word):
 			_models[word].append(model)
 		else:
@@ -300,6 +306,8 @@ func _other_case(text: String) -> Variant:
 	var first := text[0]
 	var low := first.to_lower()
 	if first != low:
+		if text.length() == 1: # "E" é a tecla, não o "e" do meio da frase
+			return null
 		var said = pairs.get(low + text.substr(1))
 		if said != null:
 			return _capital(said)

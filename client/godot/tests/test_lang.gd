@@ -44,6 +44,21 @@ func test_a_capital_first_letter_still_finds_the_model() -> void:
 	_is(_with({"uma casa em %s": "a house in %s"}), "Uma casa em Elvor", "A house in Elvor")
 
 
+func test_a_correction_takes_the_place_of_the_model() -> void:
+	var made := _with({"casa dos %s": "house of the %s", "mapa": "map"})
+	made.learn({"casa dos %s": "the %s house"})
+	_is(made, "casa dos Barkar", "the Barkar house")
+	made.learn({"casa dos %s": "%s's"}, false)
+	_is(made, "casa dos Barkar", "the Barkar house")
+
+
+func test_a_key_is_not_a_word() -> void:
+	var made := _with({"e": "and", "Aperte %s": "Press %s", "interagir": "interact", "mais": "more", "segurado": "held"})
+	_is(made, "Aperte E", "Press E")
+	_is(made, "E interagir   Q mais", "E interact   Q more")
+	_is(made, "E segurado mais   Q mais", "E (held) more   Q more")
+
+
 func test_plural_follows_the_number() -> void:
 	var made := _with({"%d dias": "{1} {1|day|days}", "Faltam %s moedas": "{1} {1|coin|coins} short"})
 	_is(made, "1 dias", "1 day")
