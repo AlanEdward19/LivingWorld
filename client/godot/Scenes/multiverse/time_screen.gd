@@ -266,7 +266,7 @@ func _ask_jump() -> void:
 	var at := int(preview.atMs)
 	_ask({"kind": "jump", "atMs": at, "asPlayer": as_player(), "title": "Voltando ao %s" % Words.date(at, calendar)},
 		"Voltar %s, para o %s?" % [Words.span(ruler.now_ms - at, calendar), Words.date(at, calendar)],
-		"Nasce uma linha nova a partir daquele dia. O que você mudar lá só vale lá.", preview.get("passage") if as_player() else null)
+		"Nasce uma linha nova a partir daquele dia. O que você mudar lá só vale lá." + ("\n" + Words.DEAD_THEN_ALIVE if int(preview.goneCount) > 0 else ""), preview.get("passage") if as_player() else null)
 
 
 ## Ir para uma linha que já existe: a de casa, ou a escolhida na árvore.
@@ -288,6 +288,8 @@ func _ask_enter(goal: Dictionary) -> void:
 	var detail := "Esta linha fica guardada e você pode voltar a ela."
 	if behind >= int(calendar.hours) * 3600000:
 		detail += "\n" + ("Você esteve fora %s: o mundo vive esse tempo antes de você chegar." if home else "Faz %s que ninguém visita: o mundo de lá vive esse tempo antes de você chegar.") % Words.span(behind, calendar)
+	if response.ok and response.body.get("diedIn") != null:
+		detail += "\n" + Words.other_self(traveler, String(response.body.diedIn))
 	_ask({"kind": "enter", "universeId": id, "asPlayer": pays, "title": "Voltando para casa" if home else "Indo para %s" % String(goal.name)},
 		("Voltar para %s?" if home else "Ir para %s?") % String(goal.name), detail, passage if pays else null)
 

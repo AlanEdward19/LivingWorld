@@ -70,6 +70,7 @@ var works: Dictionary = {} ## AD-193: id da obra -> obra em andamento (Works.par
 var wells: Dictionary = {} ## #194: id -> poço ou chafariz (Wells.parse), só no escopo Cidade
 var climate: Dictionary = {} ## estação e clima do escopo (Parse.climate); vazio = não modelado
 var burst := Burst.new() ## #838: numa fatia de deltas, junta os avisos: cada pessoa e cada camada redesenha uma vez
+var lapse := preload("res://Store/time_lapse.gd").new() ## #1466: com o tempo corrido, o clima e a lavoura mudam na tela devagar
 var last_tick := -1 ## tick do último snapshot ou delta aplicado (AD-172: processos rest/food avançam sozinhos)
 var climate_regions: Array = [] ## camada Climate do mundo (Parse.climate_regions): [{region, cell, temperature, drought, weather}]
 
@@ -106,7 +107,7 @@ func weather_at(cell: Vector2i) -> Dictionary:
 				best_d = d
 				best = region.weather
 		if not best.is_empty():
-			return best
+			return lapse.calm(best) if lapse.on else best
 	return climate.get("weather", {})
 
 
@@ -203,7 +204,7 @@ func _adopt(draft, scope: String) -> void:
 	wells = draft.wells
 	fairs = draft.fairs
 	cars = draft.cars
-	climate = draft.climate
+	lapse.climate(self, draft.climate)
 	body_reach = draft.body_reach
 	if scope == "City":
 		city = draft.city
