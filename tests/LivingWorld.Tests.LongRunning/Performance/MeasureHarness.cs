@@ -95,6 +95,9 @@ public class MeasureHarness
             var rules = new LivingWorld.Domain.Fire.FireRules();
             world.UseFire(rules with { Causes = [.. rules.Causes.Select(c => c with { Rate = c.Rate * 1e-9 })] });
         }
+        // LW_MEASURE_REFUSED=1 liga a gestação interrompida e o infanticídio com os costumes padrão (#1436)
+        if (Environment.GetEnvironmentVariable("LW_MEASURE_REFUSED") == "1")
+            world.UseCrime(world.CrimeRules! with { RefusedBirth = new LivingWorld.Domain.Crime.RefusedBirthRules() });
         // LW_MEASURE_COSMOS=1 declara o universo padrão (#688): mede o bloco presente com o céu calmo
         if (Environment.GetEnvironmentVariable("LW_MEASURE_COSMOS") == "1") world.UseCosmos(new LivingWorld.Domain.Cosmos.CosmosRules());
         // LW_MEASURE_TRADES=1 liga o nascimento de ofícios (#96)
