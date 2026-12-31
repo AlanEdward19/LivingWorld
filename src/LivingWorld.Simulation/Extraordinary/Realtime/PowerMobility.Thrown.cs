@@ -49,6 +49,7 @@ public static partial class PowerMobility
         var good = start;
         var others = Near(world, npc, inside, floor, from, pusher, Math.Max(2, mps * mps / 4));
         Building? hit = null;
+        var cars = inside is null ? Objects.ParkedCars.Of(world, npc) : default; // #1361
 
         if (vz > 0 || h > 0) Fly();
         if (vh > 0 && (brakeG is not null || !Wet(CellOf(x, y))) && h <= 0) Slide(brakeG is { } grip ? grip * StandardGravity / g : how == ThrownHow.Step ? rules.Friction / 4 : rules.Friction);
@@ -78,6 +79,7 @@ public static partial class PowerMobility
                 return BuildingGroundIndex.Covering(world, CellOf(nx, ny))?.Id != inside.Id
                     || PowerIndoors.Stops(world, inside, rooms!, new ShotPoint(x, y, chest), new ShotPoint(nx, ny, chest));
             }
+            if (height < Objects.ParkedCars.HighM && cars.Bar(CellOf(x, y), CellOf(nx, ny))) return true;
             double after = Gap(world, nx, ny, height, clearance, off);
             return after < clearance && !Passes(Gap(world, x, y, height, clearance, off), after, clearance);
         }

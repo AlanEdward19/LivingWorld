@@ -79,17 +79,18 @@ public static partial class PlayerWalk
     /// <summary>Busca em largura de <paramref name="from"/> a <paramref name="to"/> pela regra do chão; devolve as células depois de <paramref name="from"/> até
     /// <paramref name="to"/>, ou nulo sem caminho. Vizinhas em ordem fixa (determinismo). #674: contorna o quintal cercado dos outros; só passa por um se parte dele, se vai a ele ou se não há outro caminho. #296: quem dirige desvia dos carros parados; se eles fecham a rua, passa como antes.</summary>
     internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at) =>
-        Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around : Route(world, npc, floor, from, to, at, null);
+        Objects.DailyCar.ParkedAhead(world, npc) is { Count: > 0 } parked && Route(world, npc, floor, from, to, at, parked) is { } around ? around
+        : Route(world, npc, floor, from, to, at, null, cars: floor == 0 ? Objects.ParkedCars.Of(world, npc) : default);
 
     /// <summary>A mesma busca, sem pisar em <paramref name="blocked"/>. Com <paramref name="maxSteps"/>, só as rotas de até tantos passos: a célula que não chega a <paramref name="to"/> dentro deles nem entra na fila.
     /// A rota achada é a mesma da busca inteira: quem descobre uma célula que fica também fica, então a ordem da fila não muda. <paramref name="hops"/> diz se o corpo pula cerca; nulo = pergunta a ele (<see cref="Escape.Hops"/>).</summary>
-    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null)
+    internal static List<CellCoord>? Route(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps = int.MaxValue, bool? hops = null, Objects.ParkedCars cars = default)
     {
         bool met = false, over = hops ?? floor == 0 && Escape.Hops(world, npc);
-        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, ref met) : null);
+        return Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: true, over, cars, ref met) ?? (met ? Search(world, npc, floor, from, to, at, blocked, maxSteps, skirt: false, over, cars, ref met) : null);
     }
 
-    private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, ref bool met)
+    private static List<CellCoord>? Search(WorldState world, Npc npc, int floor, CellCoord from, CellCoord to, Func<CellCoord, PlayerGround.Spot?> at, IReadOnlySet<CellCoord>? blocked, int maxSteps, bool skirt, bool hops, Objects.ParkedCars cars, ref bool met)
     {
         long? leaves = skirt ? StreetRoutes.YardOwnerAt(world, from) : null, enters = skirt ? StreetRoutes.YardOwnerAt(world, to) : null;
         var own = npc.Interior?.Building;
@@ -110,7 +111,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null) continue;
+                    if (previous.ContainsKey(next) || blocked?.Contains(next) == true || steps + 1 + Math.Max(Math.Abs(to.X - next.X), Math.Abs(to.Y - next.Y)) > (long)maxSteps || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
                     if (skirt && floor == 0 && !hops && StreetRoutes.OthersYard(world, npc, next) && StreetRoutes.YardOwnerAt(world, next) is var yard && yard != leaves && yard != enters)
                     {
                         met = true;
@@ -146,6 +147,7 @@ public static partial class PlayerWalk
         if (Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) * cellM > maxM) return false;
         var own = npc.Interior?.Building;
         bool hops = floor == 0 && Escape.Hops(world, npc);
+        var cars = floor == 0 ? Objects.ParkedCars.Of(world, npc) : default;
         var seen = new HashSet<CellCoord> { from };
         var queue = new Queue<(CellCoord Cell, int Steps)>();
         queue.Enqueue((from, 0));
@@ -158,7 +160,7 @@ public static partial class PlayerWalk
                 {
                     if (dx == 0 && dy == 0) continue;
                     var next = new CellCoord(cell.X + dx, cell.Y + dy);
-                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null) continue;
+                    if (seen.Contains(next) || PlayerGround.GroundRefusal(world, floor, own, cell, next, at, hops) is not null || cars.Bar(cell, next)) continue;
                     if (next == to) return true;
                     seen.Add(next);
                     queue.Enqueue((next, steps));

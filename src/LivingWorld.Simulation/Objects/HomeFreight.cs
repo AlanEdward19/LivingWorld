@@ -99,15 +99,21 @@ public static class HomeFreight
     /// <summary>A mesma pegada, com a frente do prédio já calculada (a view a calcula uma vez só).</summary>
     internal static IReadOnlyList<CellCoord>? ParkCells(WorldState world, Building building, (CellCoord Front, CellCoord Park) front)
     {
-        if (PlayerGround.DoorOf(building) is not { } door || HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return null;
+        if (PlayerGround.DoorOf(building) is not { } door || HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } }) return null;
         (int X, int Y) outward = (door.Doorstep.X - door.Door.X, door.Doorstep.Y - door.Door.Y);
-        var axis = FacadeAxis(outward);
+        return Covered(world, front.Park, FacadeAxis(outward), outward);
+    }
+
+    /// <summary>#1361: as células que o carro parado em <paramref name="at"/> cobre, com o comprimento em <paramref name="axis"/> e a largura em <paramref name="side"/>; vazio sem carro com tamanho no dado.</summary>
+    internal static IReadOnlyList<CellCoord> Covered(WorldState world, CellCoord at, (int X, int Y) axis, (int X, int Y) side)
+    {
+        if (HaulOf(world) is not { } haul || VehicleOf(haul) is not { SizeM: { Count: >= 2 } size }) return [];
         double cell = Math.Max(0.1, world.Players.CellM);
         int along = Spill(size[0] / cell, haul.ParkMinOverlap), across = Spill(size[1] / cell, haul.ParkMinOverlap);
         var cells = new List<CellCoord>();
         for (int i = -along; i <= along; i++)
             for (int j = -across; j <= across; j++)
-                cells.Add(new CellCoord(front.Park.X + axis.X * i + outward.X * j, front.Park.Y + axis.Y * i + outward.Y * j));
+                cells.Add(new CellCoord(at.X + axis.X * i + side.X * j, at.Y + axis.Y * i + side.Y * j));
         return cells;
     }
 
