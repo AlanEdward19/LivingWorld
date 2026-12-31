@@ -126,6 +126,89 @@ func test_who_falls_looking_down_does_not_see_the_view_jump() -> void:
 	scene.free_all()
 
 
+## Quem morre caído, ou sai do desenho caído: a câmera passa a um ponto de apoio no mesmo lugar, e a vista fica no chão; de volta ao corpo, sobe com ele.
+func test_who_dies_on_the_ground_keeps_the_view_down_there() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+	var rig := _rig(actor, [])
+	for i in 30:
+		rig._process(1.0 / 60.0)
+	var stood: float = rig._last_xf.origin.y
+	var path := scene.hit(1, Vector2(1, 0), 3.0, {"how": "fall"})
+	while scene.clock < path.up - 1500.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+	var low: Transform3D = rig._last_xf
+	check(low.origin.y < stood * 0.6, "está no chão")
+	var place := Node3D.new()
+	tree.root.add_child(place)
+	place.position = actor.position
+	place.scale = actor.scale
+	rig.release()
+	rig.follow(place)
+	for i in 240:
+		check(rig._last_xf.origin.distance_to(low.origin) < Grid.units(STEP_M) and rig._last_xf.basis.get_euler().distance_to(low.basis.get_euler()) < 0.02,
+			"quadro %d: a vista não salta nem se levanta (%s, era %s)" % [i, rig._last_xf.origin, low.origin])
+		rig._process(1.0 / 60.0)
+	rig.follow(actor)
+	var was: Vector3 = rig._last_xf.origin
+	check(was.distance_to(low.origin) < Grid.units(STEP_M), "de volta ao corpo, sem salto")
+	while scene.clock < path.up + 2500.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+		check(was.distance_to(rig._last_xf.origin) < Grid.units(STEP_M), "nem ao se levantar")
+		was = rig._last_xf.origin
+	check(absf(was.y - stood) < 0.01, "e fica de pé")
+	place.free()
+	rig.free()
+	scene.free_all()
+
+
+## O limite do mouse é o do corpo de agora: de um caído a outro caído ao lado, a vista não é puxada para o rumo do primeiro.
+func test_from_one_fallen_body_to_another_the_mouse_limit_is_the_second_ones() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var bodies := [scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0), scene.add(2, Vector2(4.5, 5.5), 175, {}, 0.0)]
+	var rig := _rig(bodies[0], [])
+	var path := scene.hit(1, Vector2(1, 0), 3.0, {"how": "fall"})
+	scene.hit(2, Vector2(1, 0), 3.0, {"how": "fall"})
+	while scene.clock < path.up - 1500.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+	rig.yaw = wrapf(rig.yaw + PI, -PI, PI)
+	rig.follow(bodies[1])
+	rig._process(1.0 / 60.0)
+	var yaw := rig.yaw
+	rig.look(Vector2(1, 0))
+	check(absf(wrapf(rig.yaw - yaw, -PI, PI)) < 0.05, "a vista não é puxada (%.0f graus)" % rad_to_deg(wrapf(rig.yaw - yaw, -PI, PI)))
+	rig.free()
+	scene.free_all()
+
+
+## Caído, a tecla da câmera leva à 3ª pessoa, que mostra o corpo de fora, e volta.
+func test_who_is_on_the_ground_can_choose_the_third_person() -> void:
+	var scene := Fall.new()
+	scene.build(tree)
+	var actor := scene.add(1, Vector2(4.5, 4.5), 175, {}, 0.0)
+	var rig := _rig(actor, [])
+	var path := scene.hit(1, Vector2(1, 0), 3.0, {"how": "fall"})
+	while scene.clock < path.up - 2500.0:
+		scene.frame()
+		rig._process(1.0 / 60.0)
+	rig.toggle_person()
+	for i in 60:
+		rig._process(1.0 / 60.0)
+	var out: Vector3 = rig._last_xf.origin
+	check(rig.mode == rig.THIRD and out.distance_to(actor.position) > Grid.units(1.5), "de fora (%.1f m)" % (out.distance_to(actor.position) / Grid.units(1.0)))
+	rig.toggle_person()
+	for i in 60:
+		rig._process(1.0 / 60.0)
+	check(rig.mode == rig.FIRST and rig._last_xf.origin.y < out.y, "e de volta ao chão")
+	rig.free()
+	scene.free_all()
+
+
 ## Os vãos entre casas que ficaram para trás não se acumulam na memória.
 func test_the_gaps_left_behind_are_forgotten() -> void:
 	var rig := CameraRig.new()

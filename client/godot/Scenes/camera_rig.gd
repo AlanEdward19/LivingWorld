@@ -900,9 +900,13 @@ func set_zoom(size: float) -> void:
 
 
 func follow(node: Node3D) -> void:
+	var was = following
 	following = node
 	if node != null and mode != ISO: # AD-197s: corpo novo (encarnou, chegou no delta): vai direto ao enquadramento, sem quadro na posição velha
-		if _tracked and node.position.distance_to(view_target) > Grid.units(3.0):
+		var far := node.position.distance_to(view_target) > Grid.units(3.0)
+		if far or not (is_same(was, node) or Fallen.stands_in(node) or Fallen.stands_in(was)): # #1443: a vista do chão é de um corpo só, e fica com o ponto de apoio dele
+			_fallen.clear()
+		if _tracked and far:
 			begin_blend(REVEAL_S, true) # #231: outro lugar: a câmera chega descendo, sem corte seco
 		target = node.position
 		_snap = true
@@ -1000,7 +1004,7 @@ func _settle(delta: float = 0.0) -> void:
 		if _fallen.offset != Vector3.ZERO:
 			var low := pushed + _fallen.offset
 			pushed = clear_of_walls(push_out(pushed.lerp(low, reach(pushed, low, boxes, eye_clear())), boxes), pushed, boxes)
-			if _fallen.down:
+			if _fallen.down and not Fallen.stands_in(following):
 				pushed.y = maxf(pushed.y, _fallen.lowest(following.loose, pushed))
 		eye_push = (Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch)).inverse() * (pushed - eye)
 
@@ -1030,8 +1034,6 @@ func _spring_arm(delta: float) -> void:
 	if now_indoor and not _indoor: # #250: entrou na casa: o olhar de dentro nasce da planta e o braço é refeito com ele
 		_indoor_pitch = float(plan.pitch)
 		plan = plan_third(eye, view_yaw, scene_pitch(), cap, boxes, body_scale(), _in_room, _swing_goal, _talk_limit)
-	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
-		plan = following.power.climb.clear_arm(plan, eye, view_yaw, view_pitch, boxes)
 	if now_indoor != _indoor:
 		_trans = INDOOR_TRANSITION_S
 	_in_room = bool(plan.get("room", false))
@@ -1052,6 +1054,8 @@ func _spring_arm(delta: float) -> void:
 			_swing = by
 	else:
 		_swing_goal = float(plan.get("swing", 0.0))
+	if fx_lifts and following != null and following.get("power") != null and following.power.climb != null: # #953
+		plan = following.power.climb.clear_arm(plan, eye, view_yaw + (_swing if street else 0.0), view_pitch, boxes)
 	var free: float = plan.arm
 	var body_center := target + Vector3(0, eye_height() * 0.55, 0)
 	var within := containing(body_center, boxes)
@@ -1197,6 +1201,9 @@ func _street_side(eye: Vector3, cap: float, row: Array, delta: float) -> void:
 	_side_wait -= delta
 	if delta > 0.0 and _side_wait > 0.0 and eye.distance_to(_side_at) < Grid.units(SIDE_MOVED_M) and absf(wrapf(view_yaw - _side_yaw, -PI, PI)) < SIDE_TURNED and is_same(_side_row, _gaps_of):
 		return # o corpo e o olhar quase não mudaram de lugar: vale a resposta de há pouco
+	if delta <= 0.0: # outro lugar ou outro corpo: a subida e a espera eram de lá
+		_street_lift = 0.0
+		_ease = 0.0
 	_side_at = eye
 	_side_yaw = view_yaw
 	_side_row = _gaps_of
@@ -1204,9 +1211,16 @@ func _street_side(eye: Vector3, cap: float, row: Array, delta: float) -> void:
 	var next := eye + Vector3(going.x, 0.0, going.z)
 	if reach(eye, next, row, Grid.units(REACH_PAD_M)) < 1.0:
 		next = eye
+	var asked := [eye, next, view_yaw, view_pitch, cap, snappedf(_ots, 0.001), body_scale()]
+	if asked != _side_asked or not is_same(_side_asked_row, row): # parado, o que já foi medido vale
+		_side_asked = asked
+		_side_asked_row = row
+		_side_seen.clear()
+		_rise_seen = -1.0
 	var held := _swing_goal
-	var now := _side_room(eye, next, held, cap, row)
-	_street_arm_goal = _arm_of(eye, next, held, cap, row) if _street_lift <= 0.0 else cap
+	var here := _side(eye, next, held, cap, row)
+	var now := here[0]
+	_street_arm_goal = here[1] if _street_lift <= 0.0 else cap
 	if delta > 0.0 and _side_wait > 0.0 and (_poor or now >= cap * SIDE_KEEP): # o que deixou de servir se troca na hora
 		return
 	var spent := SIDE_EVERY_S - _side_wait
@@ -1234,7 +1248,7 @@ func _street_side(eye: Vector3, cap: float, row: Array, delta: float) -> void:
 			var cost := absf(at) + (0.0 if serves else absf(at - held) * 0.5) + (0.0 if sign == ots_side else 0.05)
 			if cost >= best_cost:
 				continue
-			var room := _side_room(eye, next, at, cap, row)
+			var room := _side(eye, next, at, cap, row)[0]
 			if turn == 0.0 and room < cap * SLIDE_COMFORT:
 				cost += 0.15 # curto, mas sem girar a vista: só perde para quem quase não a mexe
 			if room >= cap * (STRAIGHT_KEEP if turn == 0.0 else SLIDE_COMFORT) and cost < best_cost:
@@ -1253,8 +1267,9 @@ func _street_side(eye: Vector3, cap: float, row: Array, delta: float) -> void:
 			return
 	_ease = 0.0
 	_swing_goal = best
-	_poor = _side_room(eye, next, best, cap, row) < cap * SIDE_KEEP # nem o melhor serve: não se refaz a conta a cada quadro
-	_street_arm_goal = _arm_of(eye, next, best, cap, row)
+	var chosen := _side(eye, next, best, cap, row)
+	_poor = chosen[0] < cap * SIDE_KEEP # nem o melhor serve: não se refaz a conta a cada quadro
+	_street_arm_goal = chosen[1]
 
 
 const SIDE_MOVED_M := 0.3 ## a conta dos lados se refaz a cada tanto que o corpo anda, a cada SIDE_TURNED que o olhar gira, ou a cada SIDE_EVERY_S
@@ -1274,54 +1289,66 @@ var _street_lift := 0.0
 var _poor := false
 
 
-## O braço do enquadramento: o que sobra dele para trás depois do deslize; o quase cheio é cheio (o deslize e o `reach` cuidam do resto).
-func _arm_of(eye: Vector3, next: Vector3, turn: float, cap: float, row: Array) -> float:
-	var kept := _slid_back(eye, turn, cap, row)
-	if next != eye:
-		kept = minf(kept, _slid_back(next, turn, cap, row))
-	return cap if kept >= SLIDE_COMFORT else clampf(kept * cap, min_arm(), cap)
+var _row_shut := [] ## os vãos tapados de `_row`
+var _side_asked := [] ## de onde e para onde se olhou a rua
+var _side_asked_row: Array = []
+var _side_seen := {} ## giro -> `_side`
+var _rise_seen := -1.0
 
 
-func _side_room(eye: Vector3, next: Vector3, turn: float, cap: float, row: Array) -> float:
-	var room := _slid_room(eye, turn, cap, row)
+## (distância que o giro dá, braço que ele pede). O braço é o que sobra para trás depois do deslize; o quase cheio é cheio (o deslize e o `reach` cuidam do resto).
+func _side(eye: Vector3, next: Vector3, turn: float, cap: float, row: Array) -> PackedFloat64Array:
+	if _side_seen.has(turn):
+		return _side_seen[turn]
+	var full := _slid_way(eye, turn, cap, row)
+	var room := full[0]
+	var kept := full[1]
 	if next != eye:
-		room = minf(room, _slid_room(next, turn, cap, row))
-	if room >= cap * SLIDE_COMFORT:
-		return room
-	return minf(room, _slid_room(eye, turn, _arm_of(eye, next, turn, cap, row), row)) # o braço curto desliza por outra face: vale a distância que ele dá, não a que o cheio daria
+		full = _slid_way(next, turn, cap, row)
+		room = minf(room, full[0])
+		kept = minf(kept, full[1])
+	var pull := cap if kept >= SLIDE_COMFORT else clampf(kept * cap, min_arm(), cap)
+	if room < cap * SLIDE_COMFORT:
+		room = minf(room, _slid_way(eye, turn, pull, row)[0]) # o braço curto desliza por outra face: vale a distância que ele dá, não a que o cheio daria
+	var out := PackedFloat64Array([room, pull]) # não `Vector2`: em 32 bits dois lados iguais deixam de empatar
+	_side_seen[turn] = out
+	return out
 
 
 ## A subida que passa por cima de um muro baixo com o braço cheio, sem girar a vista; 0 se nenhuma passa.
 func _rise_over(eye: Vector3, next: Vector3, cap: float, row: Array) -> float:
+	if _rise_seen >= 0.0:
+		return _rise_seen
+	_rise_seen = 0.0
 	var asked := Basis(Vector3.UP, view_yaw) * Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, cap)
 	for option in third_options(body_scale()):
 		var up := Vector3(0, option[0], 0)
 		if option[0] <= 0.0 or option[1] != 0.0:
 			continue
 		if reach(eye, eye + up + asked, row, arm_margin()) >= 1.0 and reach(next, next + up + asked, row, arm_margin()) >= 1.0:
-			return option[0]
-	return 0.0
+			_rise_seen = option[0]
+			break
+	return _rise_seen
 
 
 func _slid(eye: Vector3, turn: float, length: float, row: Array) -> Vector3:
 	return slide(eye, Basis(Vector3.UP, view_yaw + turn) * (Vector3(_ots, 0, 0) + Basis(Vector3.RIGHT, view_pitch) * Vector3(0, 0, length)), row, Grid.units(SLIDE_LEAD_M))
 
 
-func _slid_room(eye: Vector3, turn: float, length: float, row: Array) -> float:
+## (a distância que a câmera ganha, a fração (0..1) do braço que fica para trás do corpo) depois do deslize e do `reach`.
+func _slid_way(eye: Vector3, turn: float, length: float, row: Array) -> PackedFloat64Array:
 	var path := _slid(eye, turn, length, row)
-	var room := minf(path.length() * reach(eye, eye + path, row, arm_margin()), length)
-	var back := Basis(Vector3.UP, view_yaw + turn).z
+	var open := reach(eye, eye + path, row, arm_margin())
+	var room := minf(path.length() * open, length)
+	var back3 := Basis(Vector3.UP, view_yaw + turn).z
+	var back := Vector2(back3.x, back3.z)
 	var kept := Vector2(path.x, path.z)
-	if kept.dot(Vector2(back.x, back.z)) < length * cos(view_pitch) * 0.3: # por cima da cabeça não é longe
-		return minf(room, length * 0.3)
-	return room if absf(kept.cross(Vector2(back.x, back.z))) < length * 0.35 else minf(room, length * 0.5) # o deslize curto é de graça; o longo já é outro enquadramento
-
-
-## A fração (0..1) do braço que fica para trás do corpo depois do deslize e do `reach`.
-func _slid_back(eye: Vector3, turn: float, length: float, row: Array) -> float:
-	var path := _slid(eye, turn, length, row)
-	var back := Basis(Vector3.UP, view_yaw + turn).z
-	return clampf(Vector2(path.x, path.z).dot(Vector2(back.x, back.z)) / (length * cos(view_pitch)), 0.0, 1.0) * reach(eye, eye + path, row, arm_margin())
+	var behind := kept.dot(back)
+	if behind < length * cos(view_pitch) * 0.3: # por cima da cabeça não é longe
+		room = minf(room, length * 0.3)
+	elif absf(kept.cross(back)) >= length * 0.35: # o deslize curto é de graça; o longo já é outro enquadramento
+		room = minf(room, length * 0.5)
+	return PackedFloat64Array([room, clampf(behind / (length * cos(view_pitch)), 0.0, 1.0) * open])
 
 
 ## #1443: o ombro que saiu porque o lado apertou só volta depois de o lado ficar livre por OTS_BACK_S.
@@ -1384,9 +1411,11 @@ func _filled(eye: Vector3, boxes: Array, delta: float) -> Array:
 	_row_s = 0.0
 	_row_at = eye
 	if _gaps.is_empty():
-		_row = boxes
-		return boxes
+		if not same:
+			_row = boxes
+		return _row
 	var out := []
+	var shut := []
 	var far := eye + third_offset()
 	for gap in _gaps:
 		var wide: AABB = gap[0]
@@ -1401,6 +1430,10 @@ func _filled(eye: Vector3, boxes: Array, delta: float) -> Array:
 		_open[id] = spent
 		if spent < OPEN_S:
 			out.append(gap[1])
+			shut.append(id)
+	if same and shut == _row_shut: # a mesma lista: quem mediu por ela não mede de novo
+		return _row
+	_row_shut = shut
 	out.append_array(boxes) # as fachadas inteiras primeiro: o deslize corre por elas
 	_row = out
 	return out

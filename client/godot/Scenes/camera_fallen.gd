@@ -27,6 +27,8 @@ var _pitch := 0.0
 
 ## `standing` = o olho de quem está de pé onde o corpo está agora; `yaw` = para onde se olha.
 func step(body, standing: Vector3, yaw: float, delta: float) -> void:
+	if stands_in(body):
+		return # fica como estava: o corpo saiu do desenho (ou morreu), não se levantou
 	var loose = body.get("loose") if is_instance_valid(body) else null
 	var fallen: bool = loose != null and loose.weight >= 1.0
 	if fallen and not down:
@@ -40,6 +42,8 @@ func step(body, standing: Vector3, yaw: float, delta: float) -> void:
 		goal = Vector3(aside.x, minf(maxf(head.y, lowest(loose, head)) - standing.y, 0.0), aside.z)
 		lean = clampf(-loose.spine().dot(Basis(Vector3.UP, yaw).x), -1.0, 1.0) * ROLL_MOST
 	if delta <= 0.0:
+		if offset != Vector3.ZERO:
+			return # o mesmo corpo, de volta ao desenho: segue pela mola de onde a vista está
 		offset = goal
 		roll = lean
 		_v = Vector3.ZERO
@@ -56,6 +60,11 @@ func step(body, standing: Vector3, yaw: float, delta: float) -> void:
 	var turned := _spring(roll, _v_roll, lean, ROLL_OMEGA, delta)
 	roll = turned.x
 	_v_roll = turned.y
+
+
+## O ponto de apoio da câmera no lugar de um corpo que já não se desenha: não é uma pessoa.
+static func stands_in(body) -> bool:
+	return is_instance_valid(body) and not ("loose" in body)
 
 
 ## A altura mínima do olho em `at`: a mola atrasada não o põe dentro do chão nem da ladeira.
