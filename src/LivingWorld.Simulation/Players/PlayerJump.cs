@@ -16,7 +16,7 @@ public static class PlayerJump
 {
     private const double Gravity = 9.81, GrownM = 1.7, FitMuscleShare = 0.4; // m
     internal const double FenceM = 0.62; // a cerca do quintal, como o cliente a desenha
-    private const double TuckShare = 0.3; // o quanto da própria altura ele encolhe as pernas no alto
+    private const double TuckShare = 0.35; // o quanto da própria altura ele encolhe as pernas no alto
 
     /// <summary>#1441: a que altura (m) este corpo sobe agora: a do adulto médio (a do <see cref="PlayerRules.JumpAirMs"/>), pelo músculo, pelo tamanho, pelo peso que move, pelo sono e pelo
     /// embalo de quem vem correndo, que sobe um pouco mais.</summary>
