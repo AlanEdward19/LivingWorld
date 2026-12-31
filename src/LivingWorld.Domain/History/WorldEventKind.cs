@@ -834,6 +834,12 @@ public enum WorldEventKind
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
 
+    /// <summary>#1444: alguém subiu de nível no domínio de um dos seus poderes — payload: <c>npcId|nível (id do dado)|poderId</c>.</summary>
+    PowerMastered,
+
+    /// <summary>#1444: alguém ensinou outro a lidar com o poder — payload: <c>npcId|mestreId|poderId</c>.</summary>
+    PowerTaught,
+
     /// <summary>#1453: um portal se abriu — payload: <c>donoId|passagem|x|y|fecha em (ms do mundo)</c>.</summary>
     PortalOpened,
 

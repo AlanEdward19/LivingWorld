@@ -246,6 +246,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.GridFailure] = "Uma tempestade solar derrubou a rede elétrica",
             [WorldEventKind.PowerFormChanged] = "Um habitante mudou de forma",
             [WorldEventKind.PowerFormLearned] = "Um habitante aprendeu uma forma nova",
+            [WorldEventKind.PowerMastered] = "Um habitante passou a dominar melhor o próprio poder",
+            [WorldEventKind.PowerTaught] = "Alguém aprendeu a lidar com o poder com quem sabe mais",
             [WorldEventKind.StructureDamaged] = "Um prédio foi danificado",
             [WorldEventKind.WindStorm] = "O vento forte danificou prédios",
             [WorldEventKind.GaleBegan] = "Vendaval: todos correm para debaixo de teto",
