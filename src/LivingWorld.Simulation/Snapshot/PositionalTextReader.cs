@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -14,7 +15,7 @@ internal sealed class PositionalText : IDisposable
 
     public PositionalText(byte[] body)
     {
-        _json = new PooledBufferWriter(Math.Max(1 << 16, body.Length * 8)); // o texto costuma ter seis a oito vezes o corpo: sem dobrar pelo caminho
+        _json = new PooledBufferWriter(Math.Max(1 << 16, body.Length * 8), LooseBuffer.Pool); // o texto costuma ter seis a oito vezes o corpo: sem dobrar pelo caminho
         try
         {
             using (var writer = new Utf8JsonWriter(_json, WorldJsonCapture.WriterOptions)) PositionalTreeCodec.WriteText(body, writer);
@@ -37,6 +38,18 @@ internal sealed class PositionalText : IDisposable
         _document.Dispose();
         _json.Dispose();
     }
+}
+
+/// <summary>O último texto lido, guardado só até a próxima coleta: quem abre vários mundos seguidos reaproveita a memória, e um jogo que já abriu o seu não fica com ela presa (#1303).</summary>
+internal sealed class LooseBuffer : ArrayPool<byte>
+{
+    public static LooseBuffer Pool { get; } = new();
+    private WeakReference<byte[]>? _last;
+
+    public override byte[] Rent(int minimumLength) =>
+        Interlocked.Exchange(ref _last, null) is { } last && last.TryGetTarget(out byte[]? kept) && kept.Length >= minimumLength ? kept : GC.AllocateUninitializedArray<byte>(minimumLength);
+
+    public override void Return(byte[] array, bool clearArray = false) => Volatile.Write(ref _last, new WeakReference<byte[]>(array));
 }
 
 /// <summary>A leitura para texto do codec posicional: as mesmas marcas de <see cref="Decode"/>, na mesma ordem.</summary>
