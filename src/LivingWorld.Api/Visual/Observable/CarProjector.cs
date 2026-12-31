@@ -18,7 +18,15 @@ public sealed record CarVisual(long Id, CellCoord Location, int HeadX, int HeadY
 {
     public IReadOnlyList<double> SizeM { get; init; } = ValueList<double>.Empty;
     public IReadOnlyDictionary<string, string>? Style { get; init; }
+    /// <summary>#1426: o modelo (<see cref="VehicleModelVisual"/>); nulo num mundo de um carro só.</summary>
+    public string? Model { get; init; }
+    /// <summary>#1426: o desgaste pela idade, de 0 (novo) a 100.</summary>
+    public int Wear { get; init; }
 }
+
+/// <summary>#1426: a forma de um modelo de veículo, como está no dado (docs/domain/vehicle-shapes.md). O cliente a monta uma vez por modelo.</summary>
+public sealed record VehicleModelVisual(string Id, string Name, IReadOnlyList<double> SizeM, IReadOnlyDictionary<string, string>? Style, IReadOnlyList<LivingWorld.Domain.Objects.ObjectUsePoint>? UsePoints,
+    IReadOnlyList<LivingWorld.Domain.Objects.VehiclePart> Shape, bool Open);
 
 public static class CarProjector
 {
@@ -28,12 +36,18 @@ public static class CarProjector
     public static IReadOnlyList<CarVisual> InCity(WorldState world, CityId city)
     {
         var cars = DailyCar.InCity(world, city);
-        if (cars.Count == 0 || HomeFreight.HaulOf(world) is not { } haul || HomeFreight.VehicleOf(haul) is not { } look) return [];
-        var size = ValueList<double>.Of(look.SizeM ?? []);
-        return cars.Select(c => new CarVisual(c.Home, c.Cell, c.HeadX, c.HeadY, look.Color,
+        if (cars.Count == 0 || HomeFreight.HaulOf(world) is not { } haul) return [];
+        return cars.Select(c =>
+        {
+            var (look, color, wear) = Vehicles.Look(world, haul, world.FindBuilding(new BuildingId(c.Home)));
+            return new CarVisual(c.Home, c.Cell, c.HeadX, c.HeadY, color,
             c.Trip is { } t ? new CarTripVisual(t.Lost ? NoDriver : t.Driver, t.Fetch ? t.OutMs - (t.Route.Count - 1) * t.CellMs : t.OutMs, // quem vai buscá-lo só o traz: a ida já passou
                  t.HomeMs, t.CellMs, t.Off)
             { Route = ValueList<CellCoord>.Of(t.Route) } : null)
-        { SizeM = size, Style = look.Style }).ToList();
+            { SizeM = ValueList<double>.Of(look.SizeM ?? []), Style = look.Style, Model = look.Shape is null ? null : look.Id, Wear = wear };
+        }).ToList();
     }
+
+    public static IReadOnlyList<VehicleModelVisual> Models(WorldState world) =>
+        HomeFreight.HaulOf(world) is not { } haul ? [] : [.. haul.Vehicles.Where(v => v.Shape is not null).Select(v => new VehicleModelVisual(v.Id, v.Name, v.SizeM ?? [], v.Style, v.UsePoints, v.Shape!, v.Open == true))];
 }

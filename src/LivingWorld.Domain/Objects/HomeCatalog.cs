@@ -75,7 +75,8 @@ public sealed record HomeBuild(int Contractor, long Wall = 0, long Door = 0, lon
 public sealed record HomeHaul(
     HomeHands Hands, HomeDelivery Delivery, IReadOnlyList<HomeVehicle> Vehicles, IReadOnlyList<string> Fleet, IReadOnlyDictionary<string, HomeHeft> Heft, double ReachM = 4.5, int ParkSearchCells = 4, double ParkMinOverlap = 0.25,
     HomeHaulChoice? Choice = null, [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeDaily? Daily = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CurbSearchCells = null)
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? CurbSearchCells = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] HomeVehiclePick? Pick = null)
 {
     /// <summary>#1418: até tantas células da porta o carro procura vaga no meio-fio (<c>CurbSearchCells</c>); sem o campo, 14; 0 = sem vaga na rua, em frente à porta como antes.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public int CurbReach => CurbSearchCells ?? 14;
@@ -102,8 +103,25 @@ public sealed record HomeHeft(double Kg, double Liters);
 public sealed record HomeHands(double MaxKg, double MaxLiters, int SlowPercent, double HelperFactor = 2.0, double LiftKg = 0);
 
 /// <summary>Veículo em dado: o porta-malas (<c>TrunkKg</c>, <c>TrunkLiters</c>), a velocidade (m/s) e a cor com que o cliente o desenha. #276: <c>SizeM</c> [comprimento, largura, altura] em metros e
-/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) são só do desenho; o cliente cabe o modelo nessa pegada e o motor não a lê.</summary>
-public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null);
+/// <c>Style</c> (vidro, pneu, farol, lanterna, friso: cor por papel) as medidas valem para a vaga e a rota.
+/// #1426: rodas, lugares (com quem dirige), massa, raio de curva, consumo (litros por 100 km), preço, vida em anos, <c>Open</c> (quem vai nele se molha), idade mínima, os ofícios a que serve (<c>TradeOnly</c>: só eles o têm), as
+/// cores em que se vende, onde se senta e segura (<c>UsePoints</c>: <c>drive</c>, <c>hands</c>, <c>feet</c>, <c>ride</c>) e a forma (<see cref="VehiclePart"/>). Um modelo novo é só dado.</summary>
+public sealed record HomeVehicle(string Id, string Name, double TrunkKg, double TrunkLiters, double Mps, string Color = "9aa5b1", IReadOnlyList<double>? SizeM = null, IReadOnlyDictionary<string, string>? Style = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Wheels = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? Seats = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? MassKg = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? TurnRadiusM = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? LitersPer100 = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Price = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? LifeYears = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? Open = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] int? MinAge = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] double? Weight = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? TradeOnly = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Trades = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Colors = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<ObjectUsePoint>? UsePoints = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<VehiclePart>? Shape = null);
 
 /// <summary>A entrega pela loja: <c>Fee</c> fixa mais <c>PerKg</c> por quilo; sai no horário da própria loja (#281: <c>Careers.places</c> do tipo de local dela, não mais um horário único), <c>PrepMin</c> depois do pedido; o entregador anda a <c>Mps</c> (m/s) carregando.</summary>
 public sealed record HomeDelivery(long Fee, long PerKg, int PrepMin, double Mps);

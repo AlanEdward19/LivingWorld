@@ -102,14 +102,14 @@ public static class HomeHaulTrip
             if (walk is { } dry && !Wet(world, npc)) return dry;
         }
 
-        if (HomeFreight.VehicleOf(haul) is { } car && heft.Kg <= car.TrunkKg && heft.Liters <= car.TrunkLiters && DriveMs(world, home, shop, car) is { } drive)
+        if (Vehicles.Of(haul, home) is { } car && heft.Kg <= car.TrunkKg && heft.Liters <= car.TrunkLiters && DriveMs(world, home, shop, car) is { } drive)
         {
             double minutes = 2 * drive / (double)MinuteMs + 2 * rule.StayMin; // ida, volta, o balcão e pôr/tirar do porta-malas
             // #503: a peça que uma pessoa não ergue sozinha só vai de carro com alguém da casa junto (o vendedor ajuda a pôr no porta-malas, mas não vem tirar em casa), e o tempo dele também custa
             double lift = haul.Hands.LiftKg;
             bool heavy = lift > 0 && heft.Kg > lift;
             var helper = heavy && heft.Kg <= lift * haul.Hands.HelperFactor ? Companion(world, npc, shop, drive, rule, nowMs) : null;
-            if (!heavy || helper is not null)
+            if (!heavy || helper is not null && car.Seats is not 1)
             {
                 double cost = minutes / 60.0 * (perHour + (helper is null ? 0 : PerHour(world, rule, helper)));
                 if (cost < fee) return new Choice(Way.Car, minutes, fee, cost, helper?.Id.Value); // na chuva, o carro antes da caminhada
@@ -196,7 +196,7 @@ public static class HomeHaulTrip
         if (PregnancyBody.Spared(world, npc, nowMs)) return false; // a gestante poupada dos afazeres não carrega móvel: fica para quem mais da casa olhar o pedido
         if (way == Way.Hands && Wet(world, npc)) return false; // ninguém leva o tapete a pé na chuva (nem volta com o agasalho encharcado): espera estiar; de carro, vai
         if (HomeFreight.ShopBuilding(world, shop) is not { } shopBuilding || PlayerGround.DoorOf(shopBuilding) is not { } shopDoor) return false;
-        var car = HomeFreight.VehicleOf(haul);
+        var car = Vehicles.Of(haul, home);
         long goMs = way == Way.Car && car is not null ? DriveMs(world, home, shop, car) ?? 0 : ShopTrip.WalkMs(world, npc, shop, rule.WalkMaxMin);
         if (ShopTrip.Plan(world, npc, goMs, rule.StayMin * (way == Way.Car ? 2 : 1), rule.StayMin, nowMs, shop.LocationType.Id) is not { } plan) return false;
         if (HomePlan.MealAtHand(world, npc, plan.BackMs)) return false; // o móvel não é urgente: quem voltaria com a refeição da casa já na mesa vai depois dela
@@ -276,7 +276,7 @@ public static class HomeHaulTrip
     private static long CellMs(WorldState world, Npc npc, BodyTask task)
     {
         double cell = Math.Max(0.1, world.Players.CellM);
-        if (task.Action == HomeFreight.DriveAction && HomeFreight.HaulOf(world) is { } haul && HomeFreight.VehicleOf(haul) is { } car) return Math.Max(100, (long)(cell / car.Mps * 1000));
+        if (task.Action == HomeFreight.DriveAction && HomeFreight.HaulOf(world) is { } haul && Vehicles.Of(haul, world.FindBuilding(new BuildingId(task.Building))) is { } car) return Math.Max(100, (long)(cell / car.Mps * 1000));
         return Math.Max(200, (long)(cell / Math.Max(0.3, world.Players.WalkMps) * HomeFreight.LoadFactor(world, npc) * 1000));
     }
 

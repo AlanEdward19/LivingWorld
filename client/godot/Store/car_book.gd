@@ -3,12 +3,14 @@ extends RefCounted
 ## a ida em curso com a rota e o relógio dela (`at` faz a conta da posição).
 
 const WorldTime := preload("res://Contract/world_time.gd")
+const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
 
 
 ## CarVisual do servidor no formato do cliente (tempos em horas de mundo, como o relógio das rotas).
 static func parse(raw: Dictionary) -> Dictionary:
 	var car := {"id": int(raw.get("id", -1)), "cell": _cell(raw.get("location")), "head": Vector2i(int(raw.get("headX", 0)), int(raw.get("headY", 0))),
-		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {}}, "trip": {}}
+		"look": {"color": String(raw.get("color", "")), "sizeM": raw.get("sizeM", []), "style": raw.get("style") if raw.get("style") is Dictionary else {},
+			"model": raw.get("model") if raw.get("model") is String else "", "wear": int(raw.get("wear", 0))}, "trip": {}}
 	var trip: Variant = raw.get("trip")
 	if trip is Dictionary and trip.get("route") is Array and not (trip.route as Array).is_empty():
 		car.trip = {"driver": int(trip.get("driver", -1)), "out": WorldTime.hours_f(trip.get("outMs"), 0.0), "home": WorldTime.hours_f(trip.get("homeMs"), 0.0),
@@ -44,6 +46,12 @@ static func at(car: Dictionary, now: float) -> Dictionary:
 
 static func load_snapshot(store, state: Dictionary) -> void:
 	store.cars.clear()
+	var models: Variant = state.get("vehicleModels")
+	if models is Array and not models.is_empty(): # #1426: antes dos carros que os citam
+		VehicleModels.catalog.clear()
+		for model in models:
+			if model is Dictionary:
+				VehicleModels.catalog[String(model.get("id", ""))] = model
 	for raw in state.get("cars", []) if state.get("cars") is Array else []:
 		if raw is Dictionary:
 			store.cars[int(raw.get("id", -1))] = parse(raw)

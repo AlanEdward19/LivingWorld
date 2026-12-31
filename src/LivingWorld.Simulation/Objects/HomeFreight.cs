@@ -311,7 +311,7 @@ public static class HomeFreight
         WithParcel(building, seq, p =>
         {
             if (p.Where != "shop" || p.ReadyAtMs > world.CurrentDate.TotalMilliseconds) return HomeCommands.Refuse(p.Where == "shop" ? "a loja ainda está fazendo esse móvel" : "esse móvel não está na loja");
-            if (VehicleOf(haul) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+            if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
             if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);
             if (HomeCommands.Shop(world, home) is not { } shop || !AtShop(world, npc, shop, haul)) return HomeCommands.Refuse("chegue até a loja com o carro para carregar");
             var carCell = CarCell(world, building);
@@ -327,7 +327,7 @@ public static class HomeFreight
             if (LiftRefusal(haul, name, kg, helped, loading: true) is { } heavy) return HomeCommands.Refuse(heavy);
             Npc? helper = null;
             if (helped && (helper = LiftHelper(world, npc, building, haul, shop)) is null) return HomeCommands.Refuse("ninguém da casa nem da loja está aqui para ajudar a carregar");
-            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Carregar {name} no {car.Name.ToLowerInvariant()}" : $"Carregar {name} com {helper.Name}");
+            if (!commit) return HomeCommands.Ok(0, 0, helper is null ? $"Carregar {name}: {car.Name.ToLowerInvariant()}" : $"Carregar {name} com {helper.Name}");
             Update(world, building, p, p with { Where = "car" });
             return HomeCommands.Ok(0, 0, helper is null ? $"{name} no porta-malas" : $"{name} no porta-malas, com a ajuda de {helper.Name}");
         });
@@ -353,7 +353,7 @@ public static class HomeFreight
 
     private static Result<HomeOutcome> Drive(WorldState world, TickContext? ctx, Npc npc, Building building, HomeCatalog home, HomeHaul haul, string to, bool commit)
     {
-        if (VehicleOf(haul) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
+        if (Vehicles.Of(haul, building) is not { } car) return HomeCommands.Refuse("a casa não tem carro");
         if (DailyCar.Out(world, building) is { } gone) return HomeCommands.Refuse(gone);
         if (PlayerTasks.Of(world, npc) is not null || npc.BodyTask is { Action: DriveAction }) return HomeCommands.Refuse("o corpo está ocupado");
         if (HomeCommands.Shop(world, home) is not { } shop) return HomeCommands.Refuse("não há loja de móveis no bairro");
@@ -365,7 +365,7 @@ public static class HomeFreight
         else if (to == "home" && FrontOf(world, building) is { } front) target = front.Park;
         else return HomeCommands.Refuse("dirija para a loja (shop) ou para casa (home)");
         if (target == carCell) return HomeCommands.Refuse(to == "shop" ? "o carro já está na loja" : "o carro já está em casa");
-        if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir o {car.Name.ToLowerInvariant()} até a loja" : $"Dirigir o {car.Name.ToLowerInvariant()} para casa");
+        if (!commit) return HomeCommands.Ok(0, 0, to == "shop" ? $"Dirigir até a loja: {car.Name.ToLowerInvariant()}" : $"Dirigir para casa: {car.Name.ToLowerInvariant()}");
 
         long now = world.CurrentDate.TotalMilliseconds;
         DailyCar.TakeOver(world, building); // #296: o que ficou na rua sem ninguém
@@ -437,7 +437,7 @@ public static class HomeFreight
 
     /// <summary>A velocidade do corpo que dirige (m/s do veículo, em dado); nula se não dirige.</summary>
     public static double? DrivingMps(WorldState world, Npc npc) =>
-        npc.BodyTask is { Action: DriveAction } && HaulOf(world) is { } haul && VehicleOf(haul) is { } car ? car.Mps : null;
+        npc.BodyTask is { Action: DriveAction } task && HaulOf(world) is { } haul && Vehicles.Of(haul, world.FindBuilding(new BuildingId(task.Building))) is { } car ? car.Mps : null;
 
     /// <summary>Quanto a carga nas mãos alonga o passo (1 = sem carga): proporcional ao peso, dividido entre os dois que levam.</summary>
     public static double LoadFactor(WorldState world, Npc npc)

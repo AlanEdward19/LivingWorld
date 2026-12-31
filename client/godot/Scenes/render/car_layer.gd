@@ -6,6 +6,7 @@ extends Node3D
 const Grid := preload("res://Scenes/grid.gd")
 const CarBook := preload("res://Store/car_book.gd")
 const VehicleModels := preload("res://Scenes/render/vehicle_models.gd")
+const VehicleRider := preload("res://Scenes/render/vehicle_rider.gd")
 
 const AXLE_M := 1.3 ## do meio do carro a cada eixo (m)
 const TURN := 8.0 ## por segundo: quanto o carro vira para o rumo da rota (a esquina não é um estalo)
@@ -50,6 +51,8 @@ func rebuild(cars: Dictionary, now: float) -> void:
 			_drawn[id] = node
 		if fresh or node.get_meta("look", "") != look:
 			node.mesh = VehicleModels.merged(car.look)
+			VehicleModels.VehicleShape.dress(node, car.look.color, car.look.get("wear", 0) * 0.01)
+			node.set_meta("ride", VehicleRider.ride_of(VehicleModels.model_of(car.look)))
 			node.scale = Vector3.ONE * Grid.units(1.0)
 			node.set_meta("look", look)
 		var held: Dictionary = _ending.get(id, before.get(id, {}))
@@ -97,6 +100,11 @@ func step(cars: Dictionary, now: float, delta: float) -> void:
 			_stand(id)
 		if who != null and is_instance_valid(who):
 			_seated[id] = who
+			var ride: Dictionary = node.get_meta("ride", {})
+			if not ride.is_empty(): # #1426: no banco do modelo dele
+				ride.roll = node.get_meta("roll", 0.0)
+				who.sit_in(VehicleRider.spot(node, ride), node.rotation.y + PI / 2.0, -node.rotation.z, ride)
+				continue
 			who.sit_in(node.position + node.basis * VehicleModels.DRIVER_SEAT_M, node.rotation.y + PI / 2.0, -node.rotation.z) # a figura olha para +z, o carro para +x
 
 
@@ -135,6 +143,7 @@ func _stand(id) -> void:
 
 func _put(node: MeshInstance3D, spot: Dictionary, turn: float) -> void:
 	node.visible = not spot.away
+	var from := node.position
 	if spot.head != Vector2.ZERO and turn > 0.0:
 		var heading := atan2(-spot.head.y, spot.head.x)
 		if not spot.moving and cos(heading - node.rotation.y) < 0.0: # #1418: a vaga só diz o eixo: o carro fica virado para o lado em que chegou
@@ -149,3 +158,8 @@ func _put(node: MeshInstance3D, spot: Dictionary, turn: float) -> void:
 		node.rotation.z = atan2(front - back, axle.length() * 2.0)
 	else:
 		node.rotation.z = 0.0
+	var moved := Vector2(node.position.x - from.x, node.position.z - from.z).length() / Grid.units(1.0)
+	if moved > 0.0001 and moved < 20.0: # #1426: as rodas giram com o que ele andou
+		var rolled: float = node.get_meta("roll", 0.0) + moved
+		node.set_meta("roll", rolled)
+		VehicleModels.VehicleShape.roll(node, rolled)

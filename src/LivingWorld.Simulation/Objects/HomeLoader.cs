@@ -31,7 +31,7 @@ public static class HomeLoader
     {
         if (baseHome["haul"] is not JsonObject baseHaul) return;
         if (own["haul"] is not JsonObject haul) { own["haul"] = baseHaul.DeepClone(); return; }
-        foreach (var key in new[] { "hands", "delivery", "reachM", "fleet" })
+        foreach (var key in new[] { "hands", "delivery", "reachM", "fleet", "pick" })
             if (haul[key] is null && baseHaul[key] is { } value) haul[key] = value.DeepClone();
         if (!haul.ContainsKey("choice") && baseHaul["choice"] is { } choice) haul["choice"] = choice.DeepClone(); // #422: "choice": null no cenário desliga a escolha (o plano sempre pede a entrega)
         MergeList(haul, baseHaul, "vehicles", "id");
@@ -117,6 +117,10 @@ public static class HomeLoader
             if (v.Style is { } style && style.Any(kv => kv.Value.Length != 6 || !kv.Value.All(Uri.IsHexDigit)))
                 return $"Home.haul.vehicles[{i}].style: cor de 6 dígitos hexadecimais por papel";
         }
+
+        for (int i = 0; i < haul.Vehicles.Count; i++)
+            if (VehicleLoader.Error(haul.Vehicles[i], $"Home.haul.vehicles[{i}]") is { } wrong) return wrong;
+        if (haul.Pick is { } pick && VehicleLoader.Error(pick) is { } odd) return odd;
 
         if (haul.Choice is { } c && (c.WalkMaxMin is < 0 or > 240 || !double.IsFinite(c.IdleCoinsPerHour) || c.IdleCoinsPerHour < 0 || c.StayMin is < 0 or > 120 || c.WaitHours is < 0 or > 24 * 14))
             return "Home.haul.choice: {walkMaxMin 0 a 240, idleCoinsPerHour >= 0, stayMin 0 a 120, waitHours 0 a 336}";

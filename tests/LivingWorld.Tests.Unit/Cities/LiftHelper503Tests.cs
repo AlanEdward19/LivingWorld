@@ -54,6 +54,7 @@ public class LiftHelper503Tests(ITestOutputHelper output)
         var world = run.World;
         var buyer = world.Npcs.Single(n => n.Name == who);
         var home = HomeOf(world, buyer);
+        home.Vehicle = new LivingWorld.Domain.Objects.OwnedVehicle("car", "5b7fa6", 0); // #1426: a regra medida é a de erguer; numa bicicleta o sofá não iria
         var parcel = BuyAsPlan(world, buyer, objectId);
         var members = world.FindHousehold(buyer.Household!.Value)!.Members.Select(m => world.FindNpc(m)!).ToList();
         string way = "";

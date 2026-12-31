@@ -86,6 +86,10 @@ public sealed class Building(
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public HomeEdit? Edit { get; set; }
 
+    /// <summary>#1426: o veículo da casa (o modelo do catálogo, a cor, a idade); nulo = ainda não escolhido, ou casa sem veículo no dado (fora do snapshot e do hash).</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LivingWorld.Domain.Objects.OwnedVehicle? Vehicle { get; set; }
+
     /// <summary>#186: a casa atende gente de fora (mesa, venda, cama de aluguel); nulo = não atende (fora do snapshot e do hash).</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public OpenHouse? Open
