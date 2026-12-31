@@ -30,7 +30,7 @@ You arrive as a new body, connected to whoever you are in that line. At home you
 
 ## When universes collide
 
-Too many crossings, a death or a power can bring two universes together. The other world grows in the sky, part of a town overlaps, and people have some days to stop it. If they fail, one world may merge into the other or end.
+Too many crossings, a death or a power can bring two universes together. The other world appears through cracks in the sky, part of a town overlaps, and people have some days to stop it. If they fail, one world may merge into the other or end.
 
 ## What comes next
 

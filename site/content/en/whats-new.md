@@ -33,7 +33,7 @@ A hearth, a lamp, a workshop, lightning or a grudge can start a fire. It spreads
 - **Tab** opens everything about you, and **Esc** is the menu.
 - Two taps on **Space** take off, if you can fly.
 - **Gamepads work**, menus included. Zoom and freeing the cursor still need the keyboard or mouse.
-- The keys you had chosen still work. If you played before, the game offers the old set once, the first time you open this version.
+- The keys you had chosen still work. If you played before, the game offers the old set once, the first time you enter a world in this version.
 
 Every key and button is on the [controls page](page:controls).
 

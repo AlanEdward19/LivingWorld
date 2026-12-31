@@ -30,7 +30,7 @@ Você chega num corpo novo, com vínculo com quem você é naquela linha. Em cas
 
 ## Quando universos colidem
 
-Travessias demais, uma morte ou um poder podem juntar dois universos. O outro mundo cresce no céu, parte de uma cidade se sobrepõe, e as pessoas têm alguns dias para impedir. Se não conseguem, um mundo pode se fundir ao outro ou acabar.
+Travessias demais, uma morte ou um poder podem juntar dois universos. O outro mundo aparece por fendas no céu, parte de uma cidade se sobrepõe, e as pessoas têm alguns dias para impedir. Se não conseguem, um mundo pode se fundir ao outro ou acabar.
 
 ## O que vem depois
 

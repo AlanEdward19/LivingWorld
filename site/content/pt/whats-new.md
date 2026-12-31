@@ -33,7 +33,7 @@ Uma lareira, uma candeia, uma oficina, um raio ou uma mágoa podem começar um i
 - **Tab** abre tudo sobre você, e **Esc** é o menu.
 - Dois toques em **Espaço** levantam voo, para quem voa.
 - **O controle de videogame funciona**, inclusive nos menus. Zoom e soltar o cursor ainda pedem teclado ou mouse.
-- As teclas que você tinha escolhido continuam valendo. Se você já jogava, o jogo oferece o conjunto antigo uma vez, na primeira abertura desta versão.
+- As teclas que você tinha escolhido continuam valendo. Se você já jogava, o jogo oferece o conjunto antigo uma vez, na primeira vez que você entra num mundo nesta versão.
 
 Todas as teclas e botões estão na [página de controles](page:controls).
 
