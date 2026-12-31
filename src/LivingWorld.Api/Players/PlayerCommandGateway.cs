@@ -398,8 +398,8 @@ public sealed partial class PlayerCommandGateway(
     }
 
     /// <summary>#1368: quem conduz o mundo dá ou tira um poder; vai ao registro do jogador, porque o replay do mundo precisa dele.</summary>
-    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState> GivePower(string actor, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel) =>
-        Conducted(world => players.GivePower(world, actor, npcId, powerId, origin, parcel));
+    public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState> GivePower(string actor, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel, string? mastery = null) =>
+        Conducted(world => players.GivePower(world, actor, npcId, powerId, origin, parcel, mastery));
 
     public Result<LivingWorld.Domain.Extraordinary.ExtraordinaryCarrierState?> TakePower(string actor, NpcId npcId, string powerId) =>
         Conducted(world => players.TakePower(world, actor, npcId, powerId));

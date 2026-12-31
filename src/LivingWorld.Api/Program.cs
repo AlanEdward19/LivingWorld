@@ -354,7 +354,7 @@ LivingWorld.Api.Packs.PacksEndpoints.MapPacksEndpoints(app, worldHost, packLibra
 LivingWorld.Api.Packs.PowerPrimitivesEndpoints.MapPowerPrimitivesEndpoints(app); // #64
 var creatorTemplates = new LivingWorld.Api.Creator.CreatorTemplateLibrary(savedWorlds.WorldsDirectory);
 LivingWorld.Api.Creator.CreatorTemplateEndpoints.MapCreatorTemplateEndpoints(app, creatorTemplates, playerPolicy); // #46
-playerGateway.Catalog = new PowerCatalogService(packLibrary, creatorTemplates, playerPolicy); // #1368
+playerGateway.Catalog = new PowerCatalogService(packLibrary, creatorTemplates, playerPolicy, builder.Configuration["PLAYER_POWERS_MAX"]); // #1368
 app.MapCultureTechnologyEndpoints(worldHost);
 app.MapCultureEndpoints(worldHost); // #115
 app.MapOrganizationEndpoints(worldHost); // #116

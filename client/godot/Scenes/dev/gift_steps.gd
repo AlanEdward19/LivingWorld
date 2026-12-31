@@ -28,6 +28,13 @@ static func run(app: Node, name: String, arg: String) -> void:
 		else:
 			push_error("creatorpower: sem o poder %s" % a[0])
 		return
+	if name == "creatorlevel": # #1435: o domínio do poder à vista: `creatorlevel:mestre`
+		var pick = app.creator.designer.powers.level_pick
+		for i in pick.item_count:
+			if String(pick.get_item_metadata(i)) == a[0]:
+				pick.select(i)
+				pick.item_selected.emit(i)
+		return
 	match a[0]:
 		"me":
 			await app.player_menu.choose("powers")

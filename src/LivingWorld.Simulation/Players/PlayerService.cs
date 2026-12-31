@@ -46,7 +46,8 @@ public sealed record PlayerCommandRecord(
     Guid? CityId = null, long? SampleNumber = null, CharacterFilter? Filter = null, int? Count = null,
     CharacterSpec? Spec = null, bool? Run = null, int? Seq = null, double? HeightM = null, int? Pace = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] System.Text.Json.Nodes.JsonObject? Parcel = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Mastery = null);
 
 /// <summary>Registro de sessões do hospedeiro (AD-196): quem encarnou, agiu, andou, golpeou e saiu, na ordem em que o mundo
 /// aplicou. Fica fora do snapshot e do hash (não é fato do mundo); reaplicar o registro a partir do snapshot do começo reproduz o
@@ -417,12 +418,12 @@ public sealed partial class PlayerService(IWorldEventSink sink, PlayerSessionLog
     }
 
     /// <summary>#1368: quem conduz o mundo dá um poder a alguém. O registro leva o recorte: o replay não depende dos arquivos de pacote.</summary>
-    public Result<ExtraordinaryCarrierState> GivePower(WorldState world, string requestedBy, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel)
+    public Result<ExtraordinaryCarrierState> GivePower(WorldState world, string requestedBy, NpcId npcId, string powerId, string origin, System.Text.Json.Nodes.JsonObject? parcel, string? mastery = null)
     {
-        var result = PowerGifts.Give(world, Context(world), npcId, powerId, origin, parcel);
+        var result = PowerGifts.Give(world, Context(world), npcId, powerId, origin, parcel, mastery);
         if (result.IsSuccess)
             Record(world, requestedBy, PlayerCommandKind.GivePower, npcId.Value,
-                new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.GivePower, PowerId: powerId, Origin: origin, Parcel: parcel));
+                new PlayerCommandRecord(0, 0, requestedBy, PlayerCommandKind.GivePower, PowerId: powerId, Origin: origin, Parcel: parcel, Mastery: mastery));
         return result;
     }
 
@@ -483,7 +484,7 @@ public static class PlayerReplay
                 PlayerCommandKind.UsePower => service.UsePower(world, record.PlayerId, record.PowerId!, record.TargetId, record.Dx, record.Dy, record.HeightM).IsSuccess, // ADR-0073
                 PlayerCommandKind.Charge => service.Charge(world, record.PlayerId, record.Verb == PlayerService.ChargeOn).IsSuccess,
                 PlayerCommandKind.Form => service.Form(world, record.PlayerId, record.Interaction).IsSuccess,
-                PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel).IsSuccess, // #1368
+                PlayerCommandKind.GivePower => service.GivePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!, record.Origin!, record.Parcel, record.Mastery).IsSuccess, // #1368
                 PlayerCommandKind.TakePower => service.TakePower(world, record.PlayerId, new NpcId(record.NpcId!.Value), record.PowerId!).IsSuccess,
                 PlayerCommandKind.Release => service.ReleaseDead(world, record.PlayerId).IsSuccess, // #271
                 PlayerCommandKind.Grow => service.Grow(world, record.PlayerId, record.UntilMs).IsSuccess, // #220

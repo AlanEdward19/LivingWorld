@@ -530,6 +530,8 @@ func _say_origin() -> void:
 	for l in levels:
 		if level_pick.selected >= 0 and String(l.id) == String(level_pick.get_item_metadata(level_pick.selected)):
 			level_text.text = String(l.text)
+	if picked.size() > 1 and level_box.visible: # some quando o motor guardar um domínio por poder
+		level_text.text += " Por enquanto o corpo inteiro fica com o maior nível escolhido."
 	if top_level != "" and not levels.is_empty() and String(levels.back().id) != top_level:
 		level_text.text += " Neste mundo o administrador deixa chegar até “%s”." % String(levels.filter(func(l): return String(l.id) == top_level).map(func(l): return l.name).front())
 

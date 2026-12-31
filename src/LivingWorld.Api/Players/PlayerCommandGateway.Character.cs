@@ -13,6 +13,14 @@ public sealed partial class PlayerCommandGateway
     /// <summary>#1368: de onde saem os poderes que a pessoa nova pode trazer; nulo só em teste sem servidor.</summary>
     public Authoring.PowerCatalogService? Catalog { get; set; }
 
+    /// <summary>#1435: quem cria pode chegar com estes poderes e este domínio? Nulo se pode; a escolha volta com o domínio de cada um.</summary>
+    public IResult? Arrive(HttpContext http, IConfiguration config, ref CharacterSpec spec)
+    {
+        if (Catalog is not { } catalog) return null;
+        (spec, var refused) = catalog.Arrive(http, config, host.Current, spec);
+        return refused;
+    }
+
     /// <summary>Prévia: a pessoa que a escolha daria, validada e com o que ficou em branco sorteado pela mesma chave. Não registra.</summary>
     public PlayerReply Preview(string playerId, CharacterSpec spec)
     {

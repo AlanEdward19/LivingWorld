@@ -14,13 +14,15 @@ using LivingWorld.Simulation.Hosting;
 
 namespace LivingWorld.Api.Authoring;
 
-public sealed record PowerCommandRequest(string PowerId, string? Origin = null);
+public sealed record PowerCommandRequest(string PowerId, string? Origin = null, string? Mastery = null);
 
 /// <summary>#1368: o catálogo inteiro, com as origens possíveis e se quem pergunta pode dar poderes neste servidor.
 /// <see cref="Has"/>: com <c>?npc=</c>, os poderes que essa pessoa já tem. <see cref="Types"/>: os grupos da lista, em ordem. <see cref="Skipped"/>: o que um
-/// pacote ou modelo trouxe e não deu para ler, com o motivo.</summary>
+/// pacote ou modelo trouxe e não deu para ler, com o motivo. #1435: <see cref="MayArrive"/>: se quem pergunta pode criar um personagem com poderes;
+/// <see cref="MasteryMax"/>: até que domínio (vazio: não se escolhe).</summary>
 public sealed record PowerCatalogResponse(bool MayGive, IReadOnlyList<PowerOriginView> Origins, IReadOnlyList<PowerCatalogEntry> Powers, IReadOnlyList<string> Has,
-    IReadOnlyList<PowerType> Types, IReadOnlyList<string> Skipped, IReadOnlyList<PowerMasteryLevel> Mastery); // Mastery (#1444): os níveis de domínio, do mais baixo ao mais alto
+    IReadOnlyList<PowerType> Types, IReadOnlyList<string> Skipped, IReadOnlyList<PowerMasteryLevel> Mastery,
+    bool MayArrive, string MasteryMax); // Mastery (#1444): os níveis de domínio, do mais baixo ao mais alto
 
 public sealed record PowerOriginView(string Id, string Name, string Description);
 
@@ -44,7 +46,8 @@ public static class AuthoringEndpoints
             lock (library.Gate)
                 return Results.Ok(new PowerCatalogResponse(catalog.MayGive(http, config),
                     [.. PowerCatalogData.Embedded.Origins.Select(o => new PowerOriginView(o.Id, o.Name, o.Description))], catalog.List(host.Current, skipped),
-                    npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : [], PowerCatalogData.Embedded.Types, skipped, PowerMastery.Shown(host.Current).Levels));
+                    npc is { } id && host.Current.CarrierOf(new NpcId(id)) is { } carrier ? carrier.PowerIds : [], PowerCatalogData.Embedded.Types, skipped, PowerMastery.Shown(host.Current).Levels,
+                    catalog.MayArrive(http, config, host.Current), catalog.MasteryMax(http, config, host.Current)));
         }).Produces<PowerCatalogResponse>();
 
         // Sem origem é o comando antigo do operador, sobre um poder que o mundo já tem; com ela, o poder pode vir do catálogo e vira fato na vida da pessoa.
@@ -52,7 +55,7 @@ public static class AuthoringEndpoints
             (HttpContext http, IConfiguration config, long id, PowerCommandRequest request, WorldHost host, SimulationHost simulation, SavedWorldLibrary library,
                 WorldAuthoringService commands, PlayerCommandGateway gateway, AdminAuditStore audit) =>
                 Conduct(http, config, simulation, host, library, catalog, audit, "power.give", $"{id}|{request.PowerId}", () => request.Origin is { } origin
-                    ? gateway.GivePower(Actor(http), new NpcId(id), request.PowerId, origin, catalog.ParcelOf(host.Current, request.PowerId))
+                    ? gateway.GivePower(Actor(http), new NpcId(id), request.PowerId, origin, catalog.ParcelOf(host.Current, request.PowerId), request.Mastery)
                     : commands.Grant(host.Current, new NpcId(id), request.PowerId)));
 
         app.MapPost("/authoring/npcs/{id:long}/extraordinary/revoke",

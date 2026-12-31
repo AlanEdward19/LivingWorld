@@ -1108,7 +1108,7 @@ static func run(app: Node, steps: Array) -> void:
 				await _creator_set(app, arg)
 			"creatorstep": # #222: `creatorstep:N` vai à etapa N do criador (1 Origem … 5 Poderes, 6 Revisar), com a prévia do motor
 				await app.creator.designer.go_to(int(arg) - 1)
-			"gift", "creatorpower": # #1368: dar e tirar poder pela tela
+			"gift", "creatorpower", "creatorlevel": # #1368: dar e tirar poder pela tela
 				await preload("res://Scenes/dev/gift_steps.gd").run(app, name, arg)
 			"creatorrandom": # #222: sorteia a aparência no cliente (o motor valida)
 				app.creator.designer._randomize_look(app.creator.designer._all_look_keys())

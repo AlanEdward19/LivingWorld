@@ -4,6 +4,12 @@ Quem tem um poder está num de quatro níveis: **Descobriu, Controla, Domina, Me
 (`MasteryMilli`, 0 a 100, que já existiam) **e** do que a pessoa viveu com o poder (os marcos). Vale igual para o corpo do
 jogador e para qualquer morador. O domínio é **um só por pessoa**, não por poder.
 
+## Chegar já sabendo (#1435)
+Na criação do personagem e ao dar um poder, escolhe-se o nível de cada um (`mastery`, junto de `id` e `origin`). Os marcos continuam por viver. Sem dizer
+nada, quem nasceu com o poder já o controla e os outros acabam de descobri-lo. Enquanto o domínio for um só por corpo, vale o maior dos escolhidos.
+Num servidor que outras máquinas alcançam, só o administrador dá poderes. `PLAYER_POWERS_MAX=<nível>` (por exemplo `controla`) deixa um personagem novo chegar com
+eles até esse nível; sem isso, ninguém de fora chega com poder. O catálogo diz a cada um `mayArrive` e `masteryMax`.
+
 ## O dado: um lugar só
 `scenarios/catalog/power-mastery.json` define os níveis, os marcos e como se treina. A tela, a criação do personagem e o motor leem
 daqui. O cenário pode trazer o seu em `Extraordinary.Mastery` (`PowerMasteryLoader`, estrito: o erro cita o campo).

@@ -135,6 +135,30 @@ public sealed class PowerCatalogEndpointTests : IClassFixture<LivingWorldApiFact
         Assert.Contains(Flight, world.CarrierOf(who)!.PowerIds);
     }
 
+    /// <summary>#1435: com vários jogadores, o administrador diz se um personagem novo chega com poder e até que domínio; dar poder a alguém segue só dele.</summary>
+    [Fact]
+    public async Task The_administrator_says_up_to_which_mastery_a_visitor_arrives()
+    {
+        using var exposed = _factory.WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(
+            new Dictionary<string, string?> { ["PLAYER_AUTH"] = "required", ["ADMIN_TOKEN"] = "chave-do-teste", ["PLAYER_POWERS_MAX"] = "controla" })));
+        var visitor = exposed.CreateClient();
+        visitor.DefaultRequestHeaders.Authorization = new("Bearer", exposed.Services.GetRequiredService<LivingWorld.Api.Players.PlayerSessionTokens>().Create("visita").Token);
+        var world = Open(exposed);
+        var seen = await Body(await visitor.GetAsync("/powers/catalog"));
+        Assert.Equal((false, true, "controla"), ((bool)seen["mayGive"]!, (bool)seen["mayArrive"]!, (string)seen["masteryMax"]!));
+
+        object With(string? level) => new { cityId = world.ActiveCities().First().Id.Value, seed = 3, powers = new[] { new { id = Flight, origin = "nascenca", mastery = level } } };
+        foreach (string route in new[] { "/players/visita/character/preview", "/players/visita/character" })
+            Assert.Contains("“Controla”", (string)(await Body(await visitor.PostAsJsonAsync(route, With("mestre")), HttpStatusCode.Forbidden))["error"]!);
+        Assert.Empty(world.ExtraordinaryCarriers);
+        await Body(await visitor.PostAsJsonAsync("/players/visita/character", With("controla")));
+        Assert.Equal("controla", Assert.Single(world.ExtraordinaryCarriers).Runtime!.Path!.Known);
+
+        var admin = exposed.CreateClient();
+        admin.DefaultRequestHeaders.Add("X-Admin-Token", "chave-do-teste");
+        Assert.Equal("mestre", (string)(await Body(await admin.GetAsync("/powers/catalog")))["masteryMax"]!);
+    }
+
     /// <summary>A prévia do criador roda sob a trava do mundo: quem não pode chegar com poder nem faz o catálogo ser lido, e a lista tem teto e não repete.</summary>
     [Fact]
     public async Task The_preview_of_a_character_refuses_powers_like_the_creation_does()
