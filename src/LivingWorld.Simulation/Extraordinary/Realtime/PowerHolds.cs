@@ -62,7 +62,14 @@ public static class PowerHolds
         long now = world.CurrentDate.TotalMilliseconds;
         long? kept = keep > KeepMs ? keep : null;
         var held = Live(world, npc.Id, power.Id, keep) ? carrier.Runtime!.Held! with { LastMs = now, KeepMs = kept } : new PowerHeld(power.Id, now, FirstMs(power, now), now, kept, firstCase);
-        Save(world, npc, carrier, (carrier.Runtime ?? new PowerRuntime()) with { Held = held });
+        var runtime = (carrier.Runtime ?? new PowerRuntime()) with { Held = held };
+        if (kept is not null && MannerOf(power) == Hold) // com o tempo acelerado o primeiro disparo acabava antes do aviso seguinte
+            runtime = runtime with
+            {
+                Casts = runtime.Casts?.Select(c => c.PowerId != power.Id || c.StartMs != held.StartMs ? c
+                    : c with { DurationMs = Math.Max(c.DurationMs, now - c.StartMs + keep) }).ToList(),
+            };
+        Save(world, npc, carrier, runtime);
     }
 
     private static long FirstMs(PowerDescriptor power, long startMs) => startMs + power.Cast!.WindupMs + power.Cast.DurationMs;
