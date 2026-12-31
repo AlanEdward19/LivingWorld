@@ -209,6 +209,24 @@ func test_world_info_and_pause_status_shapes_are_frozen() -> void:
 	var api := ApiClient.new(transport)
 	eq((await api.world_info()).ok, true)
 	eq((await api.clock_status()).ok, true, "pausa de admin preenchida passa")
+	# #1427: a natureza é opcional (o servidor de antes dela não a manda), mas quando vem tem de cumprir a forma inteira
+	var look := {"belly": "ffffff", "body": "bird", "coat": "888888", "ears": 0.0, "flightM": 9.0, "girth": 0.4, "head": 0.3, "heightM": 0.3, "hops": false,
+		"hornSize": 0.0, "horns": "none", "leg": 0.3, "lengthM": 0.4, "mark": "222222", "neck": 0.1, "neckUp": 0.5, "runMps": 9.0, "snout": 0.1, "tail": 0.2,
+		"tailWidth": 0.1, "walkMps": 1.0, "wingspanM": 1.2}
+	var plant := {"accent": "e8d27a", "bloomSeasons": [1], "color": "6a8a3a", "density": 0.5, "evergreen": false, "form": "grass", "heightM": 0.4, "id": "junco",
+		"light": "any", "maxSeaDistanceM": null, "maxWaterDistanceM": 6.0, "minSeaDistanceM": null, "patchM": 8.0, "terrains": [1], "widthM": 0.4}
+	var nature := {"animals": [{"look": look, "medium": "Air", "species": "gaivota"}], "plants": [plant]}
+	var world := {"name": "Vale", "periodId": "", "technologyAxes": ["pace"], "scale": scale, "nature": nature}
+	transport.on("GET /world/info", {"status": 200, "body": world})
+	eq((await api.world_info()).ok, true, "com a natureza passa")
+	var wrong := world.duplicate(true)
+	wrong["nature"]["plants"][0]["maxWaterDistanceM"] = "perto"
+	transport.on("GET /world/info", {"status": 200, "body": wrong})
+	eq((await api.world_info()).ok, false, "distância com tipo errado reprova")
+	wrong = world.duplicate(true)
+	wrong["nature"]["animals"][0].erase("look")
+	transport.on("GET /world/info", {"status": 200, "body": wrong})
+	eq((await api.world_info()).ok, false, "bicho sem aparência reprova")
 	# #639 (AD-411): a largura da copa do motor faz parte do contrato; sem ela o cliente desenharia a copa por conta própria
 	var no_spread := scale.duplicate(true)
 	no_spread["trees"].erase("broadleafSpread")

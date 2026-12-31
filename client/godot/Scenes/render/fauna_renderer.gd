@@ -175,6 +175,8 @@ func _settle(id: int, animal: Dictionary, kind: Dictionary) -> void:
 	var phase := _roll(id, 1)
 	var doing := String(animal.get("activity", ""))
 	pose[id] = rest_pose(animal, phase)
+	if Grid.is_sea(Grid.to_cell(at)): # quem boia não deita: deitar baixa o corpo
+		pose[id][2] = 0.0
 	if not _yaw.has(id):
 		_yaw[id] = phase * TAU
 	var up := 1.0 if doing in ["Fly", "Swim"] else 0.0

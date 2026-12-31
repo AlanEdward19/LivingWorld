@@ -1,7 +1,7 @@
 {
   "name": "string",
   "names?": "object",
-  "nature": {
+  "nature?": {
     "animals": [
       {
         "look": {
@@ -45,9 +45,9 @@
         "heightM": "number",
         "id": "string",
         "light": "string",
-        "maxSeaDistanceM": "null",
-        "maxWaterDistanceM": "null",
-        "minSeaDistanceM": "null",
+        "maxSeaDistanceM?": "number",
+        "maxWaterDistanceM?": "number",
+        "minSeaDistanceM?": "number",
         "patchM": "number",
         "terrains": [
           "number"
