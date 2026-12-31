@@ -1,7 +1,8 @@
 # ADR-0057: Conversa com NPC pelo Claude (SDK oficial, chave local, orçamento e reserva nas regras)
 
 - **Status**: aceito; emendado em 2026-12-07 (#329: a conta Claude do servidor substitui a chave como caminho principal) e em
-  2026-12-17 (#60: a conta é do jogador; erros da conta, gasto visível e benchmark)
+  2026-12-17 (#60: a conta é do jogador; erros da conta, gasto visível e benchmark) e em **2026-12-31 (#1458: ligada pela tela, com a
+  chave do jogador no cofre do sistema, e só na conversa dele; vale sobre o que as partes anteriores dizem de login, chave e teto)**
 - **Data**: 2026-12-07
 - **Decisores**: dono (pedido em #303), agente de implementação
 
@@ -74,3 +75,19 @@ travar a conversa quando a rede falha.
 - **Benchmark fora do gate**: `scripts/llm-benchmark.sh` (comando `llm-benchmark` dos Workers) roda 5 conversas fixas de 4 turnos
   com a conta de quem o roda e reporta latência p50/p95/máx, taxa de reserva, de rejeitadas e tokens. O gate o testa contra um
   servidor falso local (`scripts/test-llm-benchmark.sh`); a medida com a conta real é do jogador: o projeto não tem conta.
+
+## Emenda (#1458, 2026-12-31): ligar pelo jogo, e a IA só na conversa do jogador
+- **Decisão do dono**: a IA só é chamada quando um jogador conversa com um morador, a mente que ele possui incluída. Nomes, narrativa,
+  pensamento e conversa entre moradores saem das regras. `AiOnlyInConversationTests` falha se outro código chamar um provedor.
+- **O login permitido é a chave de API do próprio jogador**, criada no Console:
+  - a assinatura do claude.ai é proibida a produto de terceiro ([termos](https://code.claude.com/docs/en/legal-and-compliance));
+  - "Sign in with Claude" só identifica, não paga chamada ([doc](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude));
+  - a cobrança vinculada exige aplicativo registrado, segredo num servidor nosso e a nossa organização na frente
+    ([doc](https://platform.claude.com/docs/en/manage-claude/oauth-apps/linked-billing)): fica para o dono decidir;
+  - a chave pessoal é o caminho indicado para ferramenta que só a pessoa usa ([doc](https://platform.claude.com/docs/en/manage-claude/api-keys)).
+- **Cofre** (`IKeyVault`): Gerenciador de Credenciais do Windows, por `advapi32`, sem dependência nova. Nos outros sistemas a chave vale só
+  até fechar o jogo; nunca vai a disco. `ANTHROPIC_API_KEY`, user-secrets e `LLM_PROVIDER=claude` não ligam mais nada no jogo (o benchmark
+  segue pela cadeia do SDK).
+- **Quem paga** (`AccountOwner`): só a fala de quem abriu o servidor, no mesmo computador e com o token da sessão. Os outros jogadores
+  conversam pelas regras; levar a conta deles pediria a chamada sair do jogo de cada um (não feito).
+- **Teto por dia em dinheiro** (padrão US$ 0,25), reservado pelo pior caso antes de cada chamada, no lugar dos tetos de tokens por conversa e dia.

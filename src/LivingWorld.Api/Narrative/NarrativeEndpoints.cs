@@ -61,7 +61,7 @@ public static class NarrativeEndpoints
             long periodEnd = timeline.Value.Count > 0 ? timeline.Value[^1].Tick + 1 : 0;
             var draft = new NarrativeDraft(null, periodStart, periodEnd, claims);
 
-            var document = await NarrativeRenderer.RenderAsync(new NarrativeId(npcId), NarrativeType.Biography, draft);
+            var document = NarrativeRenderer.Render(new NarrativeId(npcId), NarrativeType.Biography, draft);
             lock (gate) // dizer o fato lê o mundo
             {
                 var told = FactText.Claims(world, document.Claims);

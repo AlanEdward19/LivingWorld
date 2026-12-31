@@ -1,6 +1,6 @@
 extends "res://tests/test_base.gd"
-## #329: "Conta Claude" no menu: o estado da conta do servidor (`GET /llm/status`), o passo para ligar e "Verificar de novo". O jogo
-## nunca vê nem manda credencial: só lê o estado.
+## #1458: "Conta Claude": ligar com a chave do jogador, o aceite, o teto, o modelo, testar, desligar e esquecer, contra um servidor de mentira. A
+## chave sai do campo ao enviar, nunca aparece na tela e não vai a um servidor de fora deste computador.
 
 const AccountScreen := preload("res://Scenes/menu/claude_account_screen.gd")
 const MainMenu := preload("res://Scenes/main_menu.gd")
@@ -10,87 +10,150 @@ const FakeTransport := preload("res://tests/fake_transport.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 
 const SETTINGS_PATH := "user://test-account-settings.cfg"
+const KEY := "sk-ant-falsa-NAO-VAZAR"
 
 
-## #60: `usage` é o gasto da sessão do servidor (zerado por padrão) e `retry` quanto falta para o Claude voltar a ser chamado.
-static func status(state: String, credential := "profile", fallback := "none", usage := {}, retry := 0) -> Dictionary:
+class RemoteTransport extends "res://tests/fake_transport.gd":
+	var base_url := "http://192.168.0.9:5214"
+
+
+## O corpo de `GET /llm/status`; `account` troca campos da conta (nula = quem pergunta não é o dono dela).
+static func status(state: String, account: Variant = {}, fallback := "none", usage := {}, retry := 0) -> Dictionary:
 	var spent := {"calls": 0, "answered": 0, "inputTokens": 0, "outputTokens": 0, "cachedTokens": 0, "tokens": 0, "latencyP50Ms": 0,
 		"latencyP95Ms": 0, "turns": 0, "fallbacks": 0, "rateLimited": 0, "noCredit": 0, "offline": 0, "timeouts": 0, "rejected": 0}
 	spent.merge(usage, true)
-	return {"status": 200, "body": {"provider": "claude", "state": state, "credential": credential, "profile": "default",
-		"organization": "org-teste" if state != "not-linked" else "", "workspace": "wrkspc_teste" if state != "not-linked" else "",
-		"model": "claude-haiku-5-5", "budgetLeftToday": 299000, "budgetPerDay": 300000, "lastFallback": fallback,
-		"help": "No computador do servidor, rode `ant auth login`.", "retryInSeconds": retry, "usage": spent}}
+	var saved := state in ["linked", "off", "expired"]
+	var body := {"provider": "rules", "state": state, "credential": "key" if saved else "none", "profile": "", "organization": "", "workspace": "",
+		"model": "claude-haiku-5-5", "budgetLeftToday": 0, "budgetPerDay": 0, "lastFallback": fallback, "help": "", "retryInSeconds": retry, "usage": spent}
+	if account != null:
+		body["account"] = {"accepted": saved, "keySaved": saved, "vault": "windows", "dailyCapCents": 25, "spentTodayMicros": 0, "lastTest": "",
+			"models": [{"id": "claude-haiku-5-5", "name": "Haiku 5.5", "perConversationMicros": 1380}, {"id": "claude-sonnet-5-6", "name": "Sonnet 5.6", "perConversationMicros": 45600}]}
+		body.account.merge(account, true)
+	return {"status": 200, "body": body}
 
 
 func _screen(transport: RefCounted) -> Control:
 	var screen := AccountScreen.new()
 	screen.api = ApiClient.new(transport) # contrato ligado: a forma do servidor é conferida (tests/contracts/shape.llm-status.json)
+	screen.open_page = func(_url: String) -> void: pass # nunca o navegador de quem roda os testes
 	tree.root.add_child(screen)
 	return screen
 
 
-func _text(screen: Control) -> String:
-	return Kit.all_text(screen)
-
-
-func test_linked_shows_the_account_by_name_model_and_budget() -> void:
+func test_linking_asks_for_the_consent_and_the_key_and_never_shows_the_key() -> void:
 	var transport := FakeTransport.new()
-	transport.on("GET /llm/status", status("linked"))
+	transport.on("GET /llm/status", status("not-linked"))
+	transport.on("POST /llm/account/link", status("linked", {"lastTest": "ok"}))
 	var screen := _screen(transport)
+	var pages: Array = []
+	screen.open_page = func(url: String) -> void: pages.append(url)
 	await screen.refresh()
-	eq(screen.state, "linked", "ligada")
-	check("Conta Claude ligada" in screen.headline.text, screen.headline.text)
-	check("org-teste" in screen.details.text and "wrkspc_teste" in screen.details.text, "organização e workspace: " + screen.details.text)
-	check("login no navegador" in screen.details.text, "de onde vem: " + screen.details.text)
-	check("299000 de 300000" in screen.details.text, "orçamento do dia: " + screen.details.text)
-	eq(screen.step_label.visible, false, "ligada: sem passo a seguir")
-	check("outra pessoa" in _text(screen), "cada servidor usa a conta de quem o liga")
-	screen.free()
-
-
-func test_not_linked_shows_the_one_step_and_checking_again_picks_up_a_new_login() -> void:
-	var transport := FakeTransport.new()
-	var linked := [false]
-	transport.on("GET /llm/status", func(_path: String) -> Dictionary: return status("linked" if linked[0] else "not-linked", "profile" if linked[0] else "none"))
-	var screen := _screen(transport)
-	await screen.refresh()
-	eq(screen.state, "not-linked", "sem conta")
 	check("Nenhuma conta" in screen.headline.text, screen.headline.text)
-	check(screen.step_label.visible and "ant auth login" in screen.step_label.text, "o passo: " + screen.step_label.text)
-	check("navegador" in screen.step_label.text, "abre o navegador")
-	linked[0] = true # o dono rodou `ant auth login` no computador do servidor
-	screen.check_button.pressed.emit()
-	await tree.process_frame
-	await tree.process_frame
-	eq(screen.state, "linked", "Verificar de novo pega o login novo")
-	eq(transport.count_calls("GET /llm/status"), 2, "perguntou de novo ao servidor")
-	for call in transport.calls:
-		check(call.begins_with("GET "), "o jogo só lê o estado, nunca manda credencial: " + call)
+	var said := Kit.all_text(screen)
+	check("Quem paga é você" in said and "O que é enviado" in said and "US$ 0,0014" in said and "cofre do Windows" in said, "quem paga, o que vai, quanto custa e onde a chave fica: " + said)
+	check(not ("ant auth" in said or "terminal" in said), "nada de terminal")
+	screen.keys_button.pressed.emit()
+	eq(pages, ["https://platform.claude.com/keys/api-keys"], "a página oficial das chaves")
+
+	screen.key_input.text = KEY
+	screen.key_input.text_changed.emit(KEY)
+	eq([screen.key_input.secret, screen.link_button.disabled], [true, true], "campo escondido; sem o aceite não liga")
+	await screen.link()
+	eq(transport.count_calls("POST /llm/account/link"), 0, "nem apertando Enter")
+	screen.accept_box.button_pressed = true
+	eq(screen.link_button.disabled, false, "com a chave e o aceite, liga")
+	screen.cap_pick.select(1) # US$ 0,10
+	await screen.link()
+	eq(transport.bodies["POST /llm/account/link"], [{"accepted": true, "model": "claude-haiku-5-5", "dailyCapCents": 10, "key": KEY}], "o que foi ao servidor deste computador")
+	eq([screen.state, screen.key_input.text], ["linked", ""], "ligada, e a chave saiu do campo")
+	check("Conexão testada" in screen.notice.text, screen.notice.text)
+	check(not ("NAO-VAZAR" in Kit.all_text(screen)), "a chave não aparece em lugar nenhum")
+	eq([screen.link_button.visible, screen.key_input.visible, screen._consent.visible], [false, false, false], "ligada: sem o formulário")
 	screen.free()
 
 
-func test_expired_says_so_and_shows_the_step_again() -> void:
+func test_a_refused_key_says_why_and_the_form_stays() -> void:
 	var transport := FakeTransport.new()
-	transport.on("GET /llm/status", status("expired", "profile", "auth-expired"))
+	transport.on("GET /llm/status", status("not-linked"))
 	var screen := _screen(transport)
 	await screen.refresh()
-	eq(screen.state, "expired", "expirada")
-	check("expirou" in screen.headline.text, screen.headline.text)
-	check(screen.step_label.visible and "ant auth login" in screen.step_label.text, "o passo de novo")
+	screen.accept_box.button_pressed = true
+	for case in [["key-refused", "recusou essa chave"], ["wrong-key-kind", "não é uma chave comum"], ["no-workspace", "workspace"], ["vault", "cofre"]]:
+		transport.on("POST /llm/account/link", {"status": 400, "body": {"error": case[0]}})
+		screen.key_input.text = KEY
+		screen.key_input.text_changed.emit(KEY)
+		await screen.link()
+		check(case[1] in screen.notice.text, "%s: %s" % [case[0], screen.notice.text])
+		eq([screen.state, screen.key_input.visible, screen.key_input.text], ["not-linked", true, ""], "%s: dá para tentar de novo" % case[0])
 	screen.free()
 
 
-func test_rules_server_and_unreachable_server_are_told_apart() -> void:
+func test_the_key_never_goes_to_a_server_on_another_computer() -> void:
+	var transport := RemoteTransport.new()
+	transport.on("GET /llm/status", status("not-linked"))
+	transport.on("POST /llm/account/link", status("linked"))
+	var screen := _screen(transport)
+	await screen.refresh()
+	screen.accept_box.button_pressed = true
+	screen.key_input.text = KEY
+	screen.key_input.text_changed.emit(KEY)
+	await screen.link()
+	eq(transport.count_calls("POST /llm/account/link"), 0, "nada foi enviado")
+	check("no computador onde o mundo está ligado" in screen.notice.text, screen.notice.text)
+	for case in [["http://localhost:5214", true], ["http://127.0.0.1:80", true], ["http://[::1]:5214/x", true], ["https://exemplo.test", false],
+		["http://localhost.exemplo.test:80", false], ["http://localhost:1@exemplo.test", false]]:
+		eq(ApiClient.is_local(case[0]), case[1], case[0])
+	transport.on("GET /llm/status", status("remote", null))
+	await screen.refresh()
+	check("não vale neste mundo" in screen.headline.text and not screen.key_input.visible and not screen.link_button.visible, "no mundo de outro: sem formulário")
+	screen.free()
+
+
+func test_linked_tests_changes_switches_off_on_and_forgets_after_a_second_press() -> void:
+	var transport := FakeTransport.new()
+	transport.on("GET /llm/status", status("linked", {"spentTodayMicros": 31200}))
+	transport.on("POST /llm/account/test", status("linked", {"lastTest": "auth-expired"}))
+	var screen := _screen(transport)
+	await screen.refresh()
+	check("US$ 0,04 de US$ 0,25" in screen.details.text, "gasto e teto, para cima: " + screen.details.text)
+	await screen.check()
+	check("recusou a chave" in screen.notice.text, screen.notice.text)
+
+	transport.on("POST /llm/account/settings", status("linked", {"dailyCapCents": 100}))
+	screen.model_pick.select(1)
+	screen.cap_pick.select(4)
+	await screen._changed()
+	transport.on("POST /llm/account/settings", status("off"))
+	screen.off_button.pressed.emit()
+	await tree.process_frame
+	eq(screen.state, "off", "desligou")
+	transport.on("POST /llm/account/settings", status("linked"))
+	eq(screen.link_button.disabled, false, "ligar de novo não pede a chave nem o aceite outra vez")
+	await screen.link()
+	eq(transport.bodies["POST /llm/account/settings"], [{"model": "claude-sonnet-5-6", "dailyCapCents": 100}, {"enabled": false},
+		{"accepted": true, "model": "claude-haiku-5-5", "dailyCapCents": 25, "enabled": true}], "modelo e teto; desligar; ligar")
+
+	transport.on("DELETE /llm/account", status("not-linked"))
+	await screen.forget()
+	eq(transport.count_calls("DELETE /llm/account"), 0, "o primeiro aperto só pergunta")
+	await screen.forget()
+	eq([transport.count_calls("DELETE /llm/account"), screen.state], [1, "not-linked"], "esqueceu")
+	screen.free()
+
+
+func test_without_a_server_it_says_so_and_a_memory_vault_says_the_key_does_not_stay() -> void:
 	var screen := _screen(FakeTransport.new()) # nenhuma rota: o servidor não respondeu
 	await screen.refresh()
 	eq(screen.state, "offline", "sem resposta")
 	check("Não deu para falar" in screen.headline.text, screen.headline.text)
-	screen.show_status({"provider": "rules", "state": "off"}, true)
-	eq(screen.state, "off", "servidor pelas regras")
-	check("regras" in screen.headline.text, screen.headline.text)
-	eq(screen.step_label.visible, false, "sem passo de conta num servidor que não usa o Claude")
+	screen.show_status(status("not-linked", {"vault": "memory"}).body, true)
+	check("vale até fechar o jogo" in screen.details.text, screen.details.text)
 	screen.free()
+
+
+func test_money_never_says_less_than_what_was_spent() -> void:
+	for case in [[0, "US$ 0,00"], [1, "US$ 0,0001"], [1380, "US$ 0,0014"], [10000, "US$ 0,01"], [45600, "US$ 0,05"], [250000, "US$ 0,25"], [5000001, "US$ 5,01"]]:
+		eq(AccountScreen.money(case[0]), case[1], str(case[0]))
 
 
 func test_the_title_opens_the_account_screen_and_back_returns() -> void:
@@ -113,10 +176,10 @@ func test_the_title_opens_the_account_screen_and_back_returns() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(SETTINGS_PATH))
 
 
-## #60: a conta é do jogador: a tela mostra o que ela gastou nesta sessão e, depois de um limite (429), quando o Claude volta.
+## #60: a tela mostra o que a conta gastou nesta sessão e, depois de um limite (429), quando o Claude volta.
 func test_the_session_spend_and_the_wait_after_a_limit_are_shown() -> void:
 	var transport := FakeTransport.new()
-	transport.on("GET /llm/status", status("linked", "profile", "rate-limited", {"calls": 12, "answered": 10, "inputTokens": 9000,
+	transport.on("GET /llm/status", status("linked", {}, "rate-limited", {"calls": 12, "answered": 10, "inputTokens": 9000,
 		"outputTokens": 800, "cachedTokens": 11500, "tokens": 21300, "latencyP50Ms": 820, "latencyP95Ms": 1450, "turns": 14, "fallbacks": 3,
 		"rateLimited": 2, "rejected": 1}, 20))
 	var screen := _screen(transport)

@@ -291,6 +291,17 @@ public class ApiContractTests
             shape!.AsObject().Remove("packs"); // vazia neste mundo (a lista cheia está em PackEndpointsTests); opcional: o cliente novo abre um servidor de antes dos pacotes
             Optional(shape!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["version"] = "number" }));
         }
+        if (name == "llm-status") // #1458: só o jogador que abriu o servidor, no mesmo computador, recebe a conta
+            Optional(shape!, "account", new JsonObject
+            {
+                ["accepted"] = "boolean",
+                ["keySaved"] = "boolean",
+                ["vault"] = "string",
+                ["dailyCapCents"] = "number",
+                ["spentTodayMicros"] = "number",
+                ["lastTest"] = "string",
+                ["models"] = new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string", ["perConversationMicros"] = "number" }),
+            });
         if (name == "npc-directory") Optional(shape!["items"]![0]!, "professionId", "number"); // #1424: nulo em quem não tem ofício (a criança)
         if (name == "periods") Optional(shape![0]!["card"]!, "packs", new JsonArray(new JsonObject { ["id"] = "string", ["name"] = "string" })); // #694: só o período que liga pacote
         if (name == "packs")
