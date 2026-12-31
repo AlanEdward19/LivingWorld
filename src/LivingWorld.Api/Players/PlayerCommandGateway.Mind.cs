@@ -18,9 +18,9 @@ public sealed partial class PlayerCommandGateway
     /// <summary>#783: o fantasma que o corpo conduzido vê ou ouve.</summary>
     public GhostHub Ghosts { get; } = new();
 
-    /// <summary>Entra (ou sai, com <paramref name="inside"/> falso) na mente de <paramref name="npcId"/>, ou da pessoa que o jogador possui. 403 se
+    /// <summary>Entra na mente de <paramref name="npcId"/>, ou da pessoa que o jogador possui. 403 se
     /// quem a possui é outro; 404 sem posse.</summary>
-    public PlayerReply EnterMind(string playerId, long? npcId, bool inside)
+    public PlayerReply EnterMind(string playerId, long? npcId)
     {
         lock (library.Gate)
         {
@@ -28,7 +28,7 @@ public sealed partial class PlayerCommandGateway
             if (refused is not null) return refused;
             var world = host.Current;
             var mind = MindState.Of(world, npc!)!;
-            var lines = Mind.Enter(playerId, mind, inside);
+            var lines = Mind.Enter(playerId, mind);
             return new(StatusCodes.Status200OK, new
             {
                 npcId = mind.NpcId,
@@ -41,7 +41,7 @@ public sealed partial class PlayerCommandGateway
     }
 
     /// <summary>Uma fala de quem possui para a pessoa presa. Aceita, a resposta vem depois pelo canal.</summary>
-    public PlayerReply SayToMind(string playerId, long? npcId, string? text)
+    public PlayerReply SayToMind(string playerId, long? npcId, string? text, MindVoice? own = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return new(StatusCodes.Status400BadRequest, null, "text: vazio");
         if (text.Length > MindTextLimit) return new(StatusCodes.Status400BadRequest, null, $"text: até {MindTextLimit} letras");
@@ -52,7 +52,7 @@ public sealed partial class PlayerCommandGateway
             if (refused is not null) return refused;
             mind = MindState.Of(host.Current, npc!)!;
         }
-        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId))
+        return Mind.Say(playerId, mind, text.Trim(), () => Holds(playerId, mind.NpcId), own)
             ? new(StatusCodes.Status200OK, new { npcId = mind.NpcId, accepted = true }, null)
             : new(StatusCodes.Status409Conflict, null, $"{PlayerCommands.Conflict} {mind.Name} ainda responde");
     }
@@ -100,7 +100,7 @@ public sealed partial class PlayerCommandGateway
         };
         var order = MindState.Judge(world, before.Npc, before.Captive, action, before.Urgent);
         if (MindState.Of(world, before.Npc, order) is not { } mind) return;
-        Mind.Think(playerId, mind, OrderText(world, players.Log.Last, before.Npc), () => Holds(playerId, mind.NpcId));
+        Mind.Think(playerId, mind, OrderText(world, players.Log.Last, before.Npc));
     }
 
     /// <summary>O que o corpo fez, com as mesmas palavras do diário e sem o nome que o possuidor ainda não sabe (#209).</summary>
