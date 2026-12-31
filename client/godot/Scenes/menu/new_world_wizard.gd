@@ -35,6 +35,8 @@ var periods: Array = [] ## os do Mundo livre, que viram cartão
 var every: Array = [] ## #1435: todos os que o servidor tem: um roteiro (`period:`) ainda abre os que não estão no menu
 var period_ids: Array[String] = []
 var selected_period := ""
+var life_id := "" ## #1435: a vida escolhida no Modo carreira
+var start_npc := -1 ## em quem se entra, dito pelo servidor ao criar
 var world_name := ""
 var seed_value := 1
 var draft := "" ## cenário do período em texto cru, com as escolhas aplicadas (ver WorldEditor)
@@ -308,7 +310,7 @@ func load_periods() -> void:
 	var response: Dictionary = await api.periods()
 	period_ids.clear()
 	periods.clear()
-	every.clear()
+	every = [] # troca a lista em vez de esvaziar: a de antes é a própria resposta do servidor
 	if not response.ok:
 		period_info.text = "Não deu para ver os lugares disponíveis. O mundo está ligado?"
 		return
@@ -421,7 +423,7 @@ func knows(id: String) -> bool:
 
 ## #252: início rápido: o período como o servidor o declara (casal, casa e móveis vêm dele), só com semente nova e o nome do cartão,
 ## criado e aberto direto, sem o assistente. Devolve true se o servidor criou; o erro fica em `message_label`.
-func quick_create(id: String, display_name: String) -> bool:
+func quick_create(id: String, display_name: String, life := "") -> bool:
 	if busy:
 		return false
 	busy = true # #539: ocupado já no pedido do cenário (antes só na criação: dois cliques nesse meio criavam dois mundos)
@@ -439,7 +441,9 @@ func quick_create(id: String, display_name: String) -> bool:
 	draft = scenario
 	pack_picker.clear() # #106: o início rápido é o período como ele é (o que se marcou no assistente não entra) …
 	pack_picker.open_with(_packs_of(draft)) # … com os pacotes que ele já traz (#812)
+	life_id = life
 	await create()
+	life_id = ""
 	return message_label.text == ""
 
 
@@ -601,6 +605,7 @@ func create() -> void:
 	var response: Dictionary = await _create_on_server() if draft != "" else {"ok": false, "status": 0, "body": "lugar indisponível"}
 	busy = false
 	if response.ok:
+		start_npc = int(response.body.startNpcId) if response.get("body") is Dictionary and response.body.get("startNpcId") != null else -1
 		UiSounds.cue(self, "confirm")
 		created.emit(touchup_after)
 		return
@@ -619,9 +624,9 @@ func create() -> void:
 func _create_on_server() -> Dictionary:
 	var chosen := world_name.strip_edges()
 	var scenario := WorldEditor.with_timelines(draft) if timelines else draft
-	var started: Dictionary = await api.world_create_async(scenario, chosen, selected_period, start_running, pack_picker.ids())
+	var started: Dictionary = await api.world_create_async(scenario, chosen, selected_period, start_running, pack_picker.ids(), life_id)
 	if int(started.status) == 404 or int(started.status) == 405:
-		return await api.world_create(scenario, chosen, selected_period, start_running, pack_picker.ids())
+		return await api.world_create(scenario, chosen, selected_period, start_running, pack_picker.ids(), life_id)
 	if not started.ok:
 		return started
 	var url := String(started.body.get("statusUrl", "")) if started.body is Dictionary else ""

@@ -42,7 +42,9 @@ public static class WorldCreation
         CreateWorldRequest request, WorldHost host, SavedWorldLibrary library, SimulationHost simulation, PackLibrary packs, PresentationNameResolver names, HostedSystems shared,
         Action<string>? progress = null, CancellationToken cancel = default)
     {
-        var packed = packs.Apply(request.ScenarioJson, request.PackIds, cancel); // #106: sem pacote, o texto do pedido sem tocar
+        var (scenario, wrong) = CareerLives.Apply(request.ScenarioJson, request.LifeId); // #1435: a fase da vida escolhida
+        if (wrong is not null) return (400, wrong, null);
+        var packed = packs.Apply(scenario, request.PackIds, cancel); // #106: sem pacote, o texto do pedido sem tocar
         if (!packed.IsSuccess) return (400, packed.Error!, null);
         string periodId = request.PeriodId?.Trim() ?? "";
         var result = packs.Guard(packed.Value!, () => ScenarioLoaderV2.LoadWorld(packed.Value!.Json, progress: progress,
@@ -54,7 +56,9 @@ public static class WorldCreation
         world.AssignPeriod(periodId);
         world.AssignPacks(packed.Value!.Packs);
         // #1435: o objeto da família dá o poder na primeira hora do mundo; quem escolheu ser aquela pessoa entra com ela já vivida, e não uma hora de relógio antes
-        if (PeriodCards.IsCareer(packed.Value!.Json)) clock.Run(world, 1);
+        bool career = PeriodCards.IsCareer(packed.Value!.Json);
+        long? start = career ? CareerLives.StartOf(world, packed.Value!.Json, request.LifeId) : null;
+        if (career) clock.Run(world, 1);
         progress?.Invoke("saving");
         try
         {
@@ -66,7 +70,7 @@ public static class WorldCreation
         var initialScope = new VisualScope(VisualScopeKind.World, "").ScopeKey;
         progress?.Invoke("ready");
         return (200, "", new CreateWorldResponse(
-            world.Npcs.Count, WorldIdentity.WorldIdFor(world.Seed), world.Name, world.CurrentDate.TotalHours, initialScope));
+            world.Npcs.Count, WorldIdentity.WorldIdFor(world.Seed), world.Name, world.CurrentDate.TotalHours, initialScope, start));
     }
 
     /// <summary><c>startRunning=true</c> mexe no relógio, que é do admin (ADR-0015): exige o mesmo token de

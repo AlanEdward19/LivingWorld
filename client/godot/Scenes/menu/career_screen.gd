@@ -4,12 +4,13 @@ extends Control
 ## nele ou começa outro. Nenhum mundo é conhecido pelo nome: um arquivo novo aparece sozinho.
 
 signal cancelled()
-signal play_pressed(period_id: String, fresh: bool)
+signal play_pressed(period_id: String, fresh: bool, life: String)
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
 const PeriodArt := preload("res://Scenes/menu/period_art.gd")
 const CalendarText := preload("res://Scenes/calendar_text.gd")
 const SHELF_HEIGHT := 440.0 ## duas fileiras; com mais, rola por dentro
+const LIVES_ROOM := 104.0 ## o que a prateleira cede às vidas do lugar escolhido, para o rodapé não sair da tela
 
 var api
 var places: Array = [] ## os períodos de carreira
@@ -17,6 +18,9 @@ var saved: Dictionary = {} ## id do período -> o mundo salvo do jogador
 var selected := ""
 var saved_of: Callable = func(_list: Array, _id: String) -> Dictionary: return {} ## quem sabe qual mundo salvo é deste período (o menu)
 var cards: GridContainer
+var shelf: ScrollContainer
+var lives_row: HFlowContainer ## as vidas do lugar escolhido (`card.lives`), quando há mais de uma
+var life := "" ## a vida escolhida; vazio = a primeira
 var info: Label
 var message_label: Label
 var back_button: Button
@@ -32,7 +36,7 @@ func _ready() -> void:
 	Kit.title("Quem você quer ser?", 28, box)
 	var hint := Kit.text("Você já começa no corpo da pessoa.", box, 16)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var shelf := ScrollContainer.new()
+	shelf = ScrollContainer.new()
 	shelf.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	shelf.follow_focus = true
 	shelf.custom_minimum_size.y = SHELF_HEIGHT
@@ -43,6 +47,10 @@ func _ready() -> void:
 	cards.add_theme_constant_override("h_separation", 14)
 	cards.add_theme_constant_override("v_separation", 14)
 	shelf.add_child(cards)
+	lives_row = HFlowContainer.new()
+	lives_row.alignment = FlowContainer.ALIGNMENT_CENTER
+	lives_row.add_theme_constant_override("h_separation", 10)
+	box.add_child(lives_row)
 	info = Kit.text("", box, 15)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info.custom_minimum_size.y = 22
@@ -89,6 +97,7 @@ func _fill() -> void:
 		card.focus_entered.connect(func(): select(id)) # o foco e a escolha andam juntos, como no Mundo livre
 	if not places.any(func(p): return String(p.periodId) == selected):
 		selected = String(places[0].periodId) if not places.is_empty() else ""
+	_fill_lives()
 	_sync()
 
 
@@ -107,7 +116,10 @@ var _picked := "" ## o cartão já apertado uma vez
 func select(id: String) -> void:
 	if id != selected:
 		_picked = ""
+	if id != selected:
+		life = ""
 	selected = id
+	_fill_lives()
 	_sync()
 
 
@@ -119,12 +131,66 @@ func _sync() -> void:
 	play_button.text = "Jogar ▶" if world.is_empty() else "Continuar de onde parei ▶"
 	play_button.disabled = selected == "" or _busy
 	fresh_button.disabled = play_button.disabled
-	var place: Dictionary = {}
+	var place := _place()
+	var starts := PeriodArt.starts_with(place)
+	info.text = "Nenhuma história neste servidor." if places.is_empty() else (_life_text() if _life_text() != "" else starts) if world.is_empty() else "Você já tem este mundo salvo: %s." % CalendarText.year_text(int(world.get("year", 0)), false)
+
+
+func _place() -> Dictionary:
 	for p in places:
 		if String(p.periodId) == selected:
-			place = p
-	var starts := PeriodArt.starts_with(place)
-	info.text = "Nenhuma história neste servidor." if places.is_empty() else starts if world.is_empty() else "Você já tem este mundo salvo: %s." % CalendarText.year_text(int(world.get("year", 0)), false)
+			return p
+	return {}
+
+
+## As vidas que o servidor diz que se pode jogar no lugar escolhido.
+func _lives() -> Array:
+	var card = _place().get("card")
+	return card.lives if card is Dictionary and card.get("lives") is Array else []
+
+
+func _life() -> Dictionary:
+	for l in _lives():
+		if String(l.id) == life:
+			return l
+	return _lives()[0] if not _lives().is_empty() else {}
+
+
+func _fill_lives() -> void:
+	for child in lives_row.get_children():
+		lives_row.remove_child(child)
+		child.queue_free()
+	var all := _lives()
+	lives_row.visible = all.size() > 1
+	for l in all if lives_row.visible else []:
+		var id := String(l.id)
+		var b := Kit.button("%s · %s" % [l.person, l.phase] if String(l.phase) != "" else String(l.person), lives_row, func(): pick_life(id))
+		b.toggle_mode = true
+		b.name = "life_" + id
+		b.set_pressed_no_signal(id == String(_life().id))
+	shelf.custom_minimum_size.y = SHELF_HEIGHT - (LIVES_ROOM if not all.is_empty() else 0.0)
+
+
+func pick_life(id: String) -> void:
+	life = id
+	for b: Button in lives_row.get_children():
+		b.set_pressed_no_signal(b.name == "life_" + id)
+	_sync()
+
+
+## Quem é, o que só ela sabe e o que pesa sobre ela.
+func _life_text() -> String:
+	var l := _life()
+	if l.is_empty():
+		return ""
+	var lines: PackedStringArray = []
+	if String(l.text) != "":
+		lines.append(String(l.text))
+	if String(l.secret) != "":
+		lines.append("Só você sabe: " + String(l.secret))
+	if not l.dilemmas.is_empty():
+		lines.append("O que pesa: " + " ".join(PackedStringArray(l.dilemmas)))
+	return "\n".join(lines)
 
 
 func set_busy(busy: bool) -> void:
@@ -139,7 +205,7 @@ func say(text: String) -> void:
 
 func _play(fresh: bool) -> void:
 	if selected != "" and not _busy:
-		play_pressed.emit(selected, fresh)
+		play_pressed.emit(selected, fresh, life)
 
 
 func focus_default() -> void:

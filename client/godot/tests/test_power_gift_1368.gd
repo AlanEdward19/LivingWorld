@@ -218,8 +218,7 @@ func test_the_character_only_carries_powers_that_were_chosen() -> void:
 	check(designer.powers.pick("a", "acidente"), "o catálogo foi lido ao chegar na etapa")
 	designer.powers.press()
 	eq(designer.spec().powers, [{"id": "a", "origin": "acidente"}])
-	eq([designer.powers.action.text, designer.powers.list.get_item_text(1)], ["Chegar sem ele", "✓ Asa"])
-	eq([designer.powers.origin(), designer.powers.origin_pick.disabled], ["acidente", true], "a origem à vista é a escolhida")
+	eq([designer.powers.action.text, designer.powers.origin()], ["Desmarcar", "acidente"], "a origem à vista é a escolhida")
 	await designer.go_to(5)
 	check("5 · Poderes: Asa." in designer._review.text, designer._review.text)
 	await designer.go_to(4)
@@ -302,7 +301,7 @@ func _walk(inside: Control, needed: Array, what: String) -> void:
 		check(control in seen, "%s: Tab não chega a %s" % [what, control.text if "text" in control else control])
 
 
-func _by_hand(step: Callable, next: Callable, ok: Callable, code_name: String) -> void:
+func _by_hand(step: Callable, right: Callable, next: Callable, ok: Callable, code_name: String) -> void:
 	var transport := SlowTransport.new()
 	var has: Array = []
 	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog(has.duplicate())})
@@ -316,8 +315,8 @@ func _by_hand(step: Callable, next: Callable, ok: Callable, code_name: String) -
 	eq(_focus(), shelf.list, "%s: começa na lista" % code_name)
 	await step.call()
 	eq(shelf.power().id, "b", "%s: a seta escolhe na lista" % code_name)
-	await ok.call()
-	eq(_focus(), shelf.origin_pick, "%s: confirmar vai à origem" % code_name)
+	await right.call()
+	eq(_focus(), shelf.origin_pick, "%s: a seta da direita vai à origem" % code_name)
 	await next.call()
 	eq(_focus(), shelf.action, "%s: e dali ao botão" % code_name)
 	await ok.call()
@@ -338,11 +337,11 @@ func _by_hand(step: Callable, next: Callable, ok: Callable, code_name: String) -
 
 
 func test_giving_and_taking_only_with_the_keyboard() -> void:
-	await _by_hand(_key.bind(KEY_DOWN), _key.bind(KEY_TAB), _key.bind(KEY_ENTER), "teclado")
+	await _by_hand(_key.bind(KEY_DOWN), _key.bind(KEY_RIGHT), _key.bind(KEY_TAB), _key.bind(KEY_ENTER), "teclado")
 
 
 func test_giving_and_taking_only_with_the_gamepad_buttons() -> void:
-	await _by_hand(_pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_A), "controle")
+	await _by_hand(_pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_DPAD_RIGHT), _pad.bind(JOY_BUTTON_DPAD_DOWN), _pad.bind(JOY_BUTTON_A), "controle")
 	check(not _pad_event(JOY_BUTTON_A).is_action("ui_accept"), "fechada a janela, o botão volta a ser só do jogo")
 
 
@@ -430,11 +429,17 @@ func test_the_step_of_the_creator_only_with_the_keyboard() -> void:
 	await _walk(creator, [shelf.search, shelf.list, shelf.create_button, shelf.origin_pick, shelf.action], "criador")
 	shelf.list.grab_focus()
 	await _key(KEY_ENTER)
-	eq(_focus(), shelf.origin_pick, "Enter vai à origem")
+	eq(designer.spec().get("powers", []).map(func(p): return p.id), ["a"], "Enter marca")
+	await _key(KEY_DOWN)
+	await _key(KEY_SPACE)
+	eq(designer.spec().get("powers", []).map(func(p): return p.id), ["a", "b"], "Espaço marca outro")
+	eq(_focus(), shelf.list, "e o foco segue na lista, para marcar mais")
+	await _key(KEY_SPACE)
+	await _key(KEY_UP)
+	await _key(KEY_RIGHT)
+	eq(_focus(), shelf.origin_pick, "a seta da direita vai ao que se ajusta")
 	await _key(KEY_TAB)
-	await _key(KEY_ENTER)
-	eq(designer.spec().get("powers", []).map(func(p): return p.id), ["a"], "e escolhe")
-	eq(_focus(), shelf.action, "o botão agora desfaz o mesmo poder")
+	eq([_focus(), shelf.action.text], [shelf.action, "Desmarcar"], "o botão desfaz o mesmo poder")
 	await _key(KEY_ENTER)
 	check(not designer.spec().has("powers"), "desfeito pelo teclado")
 	suite._free(creator)
@@ -464,3 +469,101 @@ func test_the_talk_offered_in_the_air_is_on_the_menu() -> void:
 	check(entries.size() == 1 and "Rafael" in String(entries[0].text), str(entries))
 	entries = PlayerHud.menu_entries([{"kind": "person", "id": 8, "label": "Rafael", "verbs": ["talk"], "x": 1, "y": 1, "resources": []}])
 	eq(entries.map(func(e): return e.verb), ["talk"], "sem menu social no mundo, a conversa")
+
+
+# --- #1435: vários poderes, cada um com o seu domínio ----------------------------------------------------
+
+const LEVELS := [{"id": "l1", "name": "Descobriu", "text": "Ainda escapa."}, {"id": "l2", "name": "Controla", "text": "Sai quando se chama."}, {"id": "l3", "name": "Domina", "text": "Gasta menos."}]
+
+
+func _shelf(body: Dictionary) -> Catalog:
+	var transport := SlowTransport.new()
+	transport.on("GET /powers/catalog", {"status": 200, "body": body})
+	var shelf := Catalog.new()
+	shelf.boxes = true
+	shelf.arriving = true
+	shelf.api = ApiClient.new(transport)
+	shelf.api.validate_shapes = false
+	tree.root.add_child(shelf)
+	await shelf.load_list()
+	await tree.process_frame
+	return shelf
+
+
+func _click(shelf: Catalog, row: int, x: float, double := false) -> void:
+	var at := shelf.list.get_global_transform_with_canvas() * (shelf.list.get_item_rect(row).position + Vector2(x, 10))
+	for down in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.double_click = double and down
+		event.position = at
+		event.global_position = at
+		tree.root.push_input(event)
+	await tree.process_frame
+
+
+func test_many_powers_are_marked_by_the_box_and_by_two_clicks() -> void:
+	var shelf := await _shelf(catalog([], true, [power("z", "Água"), power("y", "Zelo")]))
+	eq(range(shelf.list.item_count).map(func(i): return shelf.list.get_item_text(i)), ["Ataque", "Água", "Asa", "Brasa", "Zelo"], "em ordem, sem o acento atrapalhar")
+	var ids := func() -> Array: return shelf.picked.map(func(p): return p.id)
+	await _click(shelf, 3, 12)
+	eq(ids.call(), ["b"], "um clique na caixa marca")
+	await _click(shelf, 1, 80)
+	eq([ids.call(), shelf.power().id], [["b"], "z"], "um clique no nome só mostra")
+	await _click(shelf, 1, 80, true)
+	eq(ids.call(), ["z", "b"], "dois marcam, e os marcados ficam em ordem de nome")
+	await _click(shelf, 3, 12)
+	eq(ids.call(), ["z"], "outro clique na caixa desmarca")
+	await _click(shelf, 3, 12)
+	await _click(shelf, 3, 12, true)
+	eq(ids.call(), ["z"], "dois cliques na caixa marcam e desmarcam")
+	shelf.free()
+
+
+func test_each_power_has_its_own_starting_mastery_up_to_what_the_server_allows() -> void:
+	var body := catalog().merged({"mastery": LEVELS, "masteryMax": "l2"})
+	var shelf := await _shelf(body)
+	shelf.pick("a", "acidente")
+	check(shelf.level_box.visible, "o servidor deixa escolher")
+	eq(range(3).map(func(i): return shelf.level_pick.is_item_disabled(i)), [false, false, true], "acima do que ele deixa não se escolhe")
+	check("deixa chegar até “Controla”" in shelf.level_text.text, shelf.level_text.text)
+	shelf.toggle(shelf.power())
+	shelf.level_pick.select(1)
+	shelf.level_pick.item_selected.emit(1)
+	shelf.pick("b")
+	eq(shelf.level(), "l1", "o outro começa do começo, não com o nível do primeiro")
+	shelf.toggle(shelf.power())
+	eq(shelf.picked.map(Catalog.to_send), [{"id": "a", "origin": "acidente", "mastery": "l2"}, {"id": "b", "origin": "nascenca", "mastery": "l1"}])
+	eq(shelf.picked.map(shelf.pick_name), ["Asa (Controla)", "Brasa (Descobriu)"])
+	shelf.pick("a")
+	eq([shelf.level(), shelf.origin()], ["l2", "acidente"], "voltar a ele mostra o que se escolheu")
+	shelf.free()
+
+
+func test_without_the_servers_word_there_is_no_mastery_to_choose() -> void:
+	var shelf := await _shelf(catalog().merged({"mastery": LEVELS}))
+	shelf.toggle(shelf.power())
+	eq([shelf.level_box.visible, shelf.picked.map(Catalog.to_send)], [false, [{"id": "a", "origin": "nascenca"}]])
+	shelf.free()
+
+
+func test_the_marked_ones_are_given_one_after_the_other() -> void:
+	var transport := SlowTransport.new()
+	var has: Array = []
+	transport.on("GET /powers/catalog?npc=7", func(_p): return {"status": 200, "body": catalog(has.duplicate(), true, [power("c", "Cor")])})
+	transport.on(GRANT, func(_p):
+		var id: String = transport.bodies[GRANT].back().powerId
+		if id == "c":
+			return {"status": 409, "body": {"error": "não cabe"}}
+		has.append(id)
+		return {"status": 200, "body": {}})
+	var gift := _gift(transport)
+	await gift.open(7, "Ana")
+	for id in ["a", "b", "c"]:
+		gift.catalog.pick(id)
+		gift.catalog.toggle(gift.catalog.power())
+	eq(gift.catalog.action.text, "Dar os 3 marcados a Ana")
+	await gift._send_all()
+	eq([has, gift.catalog.picked.map(func(p): return p.id), gift.status.text], [["a", "b"], ["c"], "não cabe"], "o recusado fica marcado, com o motivo")
+	gift.free()

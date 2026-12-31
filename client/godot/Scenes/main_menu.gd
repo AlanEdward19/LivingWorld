@@ -122,6 +122,7 @@ func _ready() -> void:
 
 
 var _quick_start := false ## a criação em andamento veio do Modo carreira (#252), não do assistente
+var _resuming := false ## o início rápido abre um mundo salvo, não um recém-criado
 var _quick_busy := false ## #539: um início rápido está a caminho do servidor (outro clique não cria outro mundo)
 
 
@@ -130,10 +131,15 @@ func is_quick_start() -> bool:
 	return _quick_start
 
 
+## #1435: em quem o Modo carreira entra; -1: a primeira pessoa da casa (mundo retomado, servidor que não diz).
+func quick_npc() -> int:
+	return wizard.start_npc if _quick_start and wizard != null and wizard.busy == false and not _resuming else -1
+
+
 ## #252: um período jogado direto (Modo carreira): cria o mundo com o cenário do servidor e já entra nele, no corpo da pessoa.
 ## #539 (AD-390): RETOMA o mundo salvo desse período (o do jogador jogado por último) em vez de criar outro a cada clique; `fresh`
 ## ("Começar do zero") cria outro, com nome numerado. Enquanto o pedido está no servidor outra chamada não faz nada.
-func quick_start(period_id: String, fresh := false) -> void:
+func quick_start(period_id: String, fresh := false, life := "") -> void:
 	if _quick_busy:
 		return
 	_quick_busy = true
@@ -153,10 +159,12 @@ func quick_start(period_id: String, fresh := false) -> void:
 		display = period_id
 	var resumable := {} if fresh else saved_world_of(saved, period_id)
 	if not resumable.is_empty():
+		_resuming = true
 		await _resume_quick(resumable)
+		_resuming = false
 	else:
 		_quick_start = true
-		await wizard.quick_create(period_id, fresh_name(saved, display) if fresh else display)
+		await wizard.quick_create(period_id, fresh_name(saved, display) if fresh else display, life)
 		_quick_start = false
 	_quick_busy = false
 	if is_instance_valid(career):

@@ -41,6 +41,43 @@ public class WorldMenuEndpointsTests : IClassFixture<LivingWorldApiFactory>
         Assert.Contains(power, world.CarrierOf(person.Id)?.PowerIds ?? []);
     }
 
+    /// <summary>#1435: cada vida do cartão abre no corpo dela, e a fase da vida muda só o que ela diz, no mesmo mapa.</summary>
+    [Fact]
+    public async Task Each_life_of_a_career_world_starts_in_its_own_body_and_phase()
+    {
+        var client = _factory.CreateClient();
+        var card = Assert.Single((await client.GetFromJsonAsync<PeriodSummaryResponse[]>("/periods", Web))!, p => p.PeriodId == "campina-do-poente").Card;
+        Assert.Equal(["elias", "alzira"], card.Lives!.Select(l => l.Id));
+        var stored = System.Text.Json.Nodes.JsonNode.Parse(await client.GetStringAsync("/periods/campina-do-poente"))!;
+        var scenario = (stored["periodDefinition"] ?? stored["PeriodDefinition"])!.AsObject();
+        ((System.Text.Json.Nodes.JsonArray)scenario["Presentation"]!["Lives"]!).Add(System.Text.Json.Nodes.JsonNode.Parse(
+            """{"Id":"menino","Person":"Elias","Phase":"9 anos","Members":{"Elias":{"AgeYears":9,"ProfessionId":null},"Alzira":{"AgeYears":45}}}"""));
+
+        foreach (var (life, name, age) in new[] { (null, "Elias", 18), ("alzira", "Alzira", 54), ("menino", "Elias", 9) })
+        {
+            scenario["Seed"] = 14350 + age;
+            var answer = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = $"Vida de {name} aos {age}", periodId = "campina-do-poente", lifeId = life });
+            Assert.True(answer.StatusCode == HttpStatusCode.OK, await answer.Content.ReadAsStringAsync());
+            var made = (await answer.Content.ReadFromJsonAsync<CreateWorldResponse>(Web))!;
+            var world = _factory.Services.GetRequiredService<WorldHost>().Current;
+            var person = Assert.Single(world.Npcs, n => n.Id.Value == made.StartNpcId);
+            Assert.StartsWith(name, person.Name);
+            Assert.Equal(age, person.AgeYears(world.CurrentDate));
+        }
+
+        var unknown = await client.PostAsJsonAsync("/worlds/create", new { scenarioJson = scenario.ToJsonString(), name = "Ninguém", lifeId = "outra" });
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Contains("'outra'", await unknown.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData("""[{"Id":"a","Person":"Ninguém"}]""", "Lives[0].Person")]
+    [InlineData("""[{"Id":"a","Person":"Ana"},{"Id":"a","Person":"Ana"}]""", "Lives[1].Id")]
+    [InlineData("""[{"Id":"a","Person":"Ana","Members":{"Rui":{"AgeYears":3}}}]""", "Lives[0].Members")]
+    [InlineData("""[{"Id":"a","Person":"Ana","Members":{"Ana":{"Name":"Bia"}}}]""", "Members.Ana")]
+    public void A_broken_life_says_the_field(string lives, string field) =>
+        Assert.Contains(field, CareerLives.Problem($$$"""{"Presentation":{"Lives":{{{lives}}}},"AuthoredHouseholds":[{"Members":[{"Name":"Ana"}]}]}"""));
+
     private static readonly string[] Shipped = ["vila-pequena", "cidade-media", "grande-metropole", "vale-da-brasa", "bairro-das-horas", "altos-do-varal",
         "campina-do-poente", "sandbox-casal", "bairro", "vale-da-serra", "acampamento"];
 

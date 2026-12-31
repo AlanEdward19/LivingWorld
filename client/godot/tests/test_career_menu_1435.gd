@@ -61,7 +61,7 @@ func test_the_cards_say_who_you_are_and_the_data_apart() -> void:
 func test_playing_starts_fresh_or_resumes_the_saved_world() -> void:
 	var screen: Control = await _screen([{"worldId": "w", "name": "Ana, a pescadora", "periodId": "vida", "origin": "player", "year": 2}])
 	var asked: Array = []
-	screen.play_pressed.connect(func(id: String, fresh: bool): asked.append([id, fresh]))
+	screen.play_pressed.connect(func(id: String, fresh: bool, _life: String): asked.append([id, fresh]))
 	check(screen.fresh_button.visible, "há um salvo: dá para começar outro")
 	check("Você já tem este mundo salvo" in screen.info.text, screen.info.text)
 	screen.play_button.pressed.emit()
@@ -82,7 +82,7 @@ func test_playing_starts_fresh_or_resumes_the_saved_world() -> void:
 func test_the_first_press_chooses_and_the_second_plays() -> void:
 	var screen: Control = await _screen()
 	var asked: Array = []
-	screen.play_pressed.connect(func(id: String, _fresh: bool): asked.append(id))
+	screen.play_pressed.connect(func(id: String, _fresh: bool, _life: String): asked.append(id))
 	screen.pick("outra")
 	eq(asked, [], "o primeiro aperto só escolhe")
 	screen.pick("outra")
@@ -101,3 +101,49 @@ func test_a_hidden_period_is_not_offered_but_still_opens_by_its_id() -> void:
 	eq(wizard.selected_period, "velho", "quem pede pelo id (roteiro, mundo antigo) ainda o abre")
 	check(wizard.draft != "", "com o cenário dele")
 	wizard.free()
+
+
+## #1405: o texto do cartão inteiro dentro dele, por maior que seja, nas telas em que se joga.
+func test_the_whole_text_of_a_card_fits_in_it() -> void:
+	const LONG := "Uma aldeia de lavradores à beira do rio, com ferraria, moinho e feira aos sábados, onde todo mundo sabe da vida de todo mundo e quase ninguém vai embora."
+	for size in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]:
+		var host := Control.new()
+		host.size = size
+		tree.root.add_child(host)
+		var row := HBoxContainer.new()
+		row.size = Vector2(minf(size.x - 48, 900), 0)
+		host.add_child(row)
+		var card := Kit.card("Vila pequena", LONG, PeriodArt.picture(4, 3), row, func(): pass, "40 pessoas · mapa de 83 m")
+		Kit.card("Outra", LONG, PeriodArt.picture(4, 3), row, func(): pass, "9 pessoas")
+		Kit.card("Mais uma", LONG, PeriodArt.picture(4, 3), row, func(): pass, "9 pessoas")
+		var wide := Kit.wide_card("Ana", LONG + " " + LONG + " " + LONG, "12 pessoas", PeriodArt.picture(4, 3), row, func(): pass)
+		for i in 6:
+			await tree.process_frame
+		for b in [card, wide]:
+			for label: Label in b.find_children("*", "Label", true, false):
+				check(b.get_global_rect().encloses(label.get_global_rect()), "%s: “%s…” passa do cartão %s %s" % [size, label.text.left(20), b.get_global_rect(), label.get_global_rect()])
+				check(label.get_line_count() * label.get_line_height() <= label.size.y + 1, "%s: “%s…” cortado" % [size, label.text.left(20)])
+		host.free()
+
+
+func test_the_lives_of_a_place_are_a_choice_and_the_chosen_one_goes_with_the_request() -> void:
+	var screen: Control = await _screen()
+	check(not screen.lives_row.visible, "sem vidas declaradas, nada a escolher")
+	screen.places[0] = screen.places[0].duplicate(true)
+	screen.places[0].card.lives = [
+		{"id": "moca", "person": "Ana", "phase": "20 anos", "text": "O barco é seu.", "secret": "o rio fala com você.", "dilemmas": ["Contar a Rui?"]},
+		{"id": "menina", "person": "Ana", "phase": "9 anos", "text": "Seu pai ainda pesca.", "secret": "", "dilemmas": []}]
+	screen.select("outra")
+	screen.select("vida")
+	eq(screen.lives_row.get_children().map(func(b): return b.text), ["Ana · 20 anos", "Ana · 9 anos"])
+	eq(screen.info.text, "O barco é seu.\nSó você sabe: o rio fala com você.\nO que pesa: Contar a Rui?")
+	var asked: Array = []
+	screen.play_pressed.connect(func(id: String, _fresh: bool, life: String): asked.append([id, life]))
+	screen.play_button.pressed.emit()
+	screen.lives_row.get_child(1).pressed.emit()
+	eq(screen.info.text, "Seu pai ainda pesca.")
+	screen.play_button.pressed.emit()
+	screen.select("outra")
+	screen.play_button.pressed.emit()
+	eq(asked, [["vida", ""], ["vida", "menina"], ["outra", ""]], "sem escolher vale a primeira; trocar de lugar esquece a vida")
+	screen.free()

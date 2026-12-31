@@ -104,6 +104,12 @@ static func run(boot: Node, steps: Array) -> void:
 					menu.career.select(arg)
 			"custom":
 				await menu.wizard.go_to(menu.wizard.CUSTOM_STEP)
+			"population": # #1435: em Personalizar, `population:N` troca o número de pessoas
+				menu.wizard.custom.population_spin.value = int(arg)
+			"settlement": # #1435: em Personalizar, funda mais uma vila em `settlement:x,y`
+				var customs = menu.wizard.custom
+				customs.add_settlement()
+				customs.change_settlement(load("res://Scenes/world_editor.gd").read(menu.wizard.draft).settlements.size() - 1, {"x": int(arg.get_slice(",", 0)), "y": int(arg.get_slice(",", 1))})
 			"trade": # #96: em Personalizar, cria um ofício próprio (com o nome, se vier) e rola até ele
 				var trades = menu.wizard.custom.trades
 				trades.add_trade()
@@ -141,7 +147,7 @@ static func run(boot: Node, steps: Array) -> void:
 				return
 			"sandbox", "quick": # #252: "Sandbox: casal" do título e entra no mundo; o resto são passos do jogo. #539: `sandbox` cria sempre um
 				# do zero (o "Novo"; o client-stress mede a mesma casa nova a cada rodada), `quick` é o botão principal (retoma o salvo)
-				await menu.quick_start(arg if arg != "" else "sandbox-casal", name == "sandbox")
+				await menu.quick_start(arg.get_slice(",", 0) if arg != "" else "sandbox-casal", name == "sandbox", arg.get_slice(",", 1) if "," in arg else "") # `quick:<lugar>,<vida>` (#1435)
 				await _entered(boot)
 				await boot.get_tree().create_timer(0.5).timeout
 				for _i in 400: # #256: o início rápido entra sozinho no corpo da primeira pessoa da casa; espera isso terminar (até ~40 s)

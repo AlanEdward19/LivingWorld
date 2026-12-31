@@ -22,7 +22,9 @@ public sealed record PeriodCard(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<LivingWorld.Api.Packs.PeriodPack>? Packs = null, // #812: os pacotes que o período já traz ligados; ausente se nenhum
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    string? Menu = null); // #1435: onde o período entra no menu (Presentation.Menu); ausente: Mundo livre
+    string? Menu = null, // #1435: onde o período entra no menu (Presentation.Menu); ausente: Mundo livre
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    IReadOnlyList<CareerLife>? Lives = null); // #1435: as vidas que se pode jogar nele (Presentation.Lives)
 
 public static class PeriodCards
 {
@@ -59,12 +61,13 @@ public static class PeriodCards
         string description = Text(presentation, "Description");
         string technology = Text(presentation, "Technology");
         bool invention = root?["Invention"]?["Enabled"]?.GetValue<bool>() != false;
+        var lives = CareerLives.Of(presentation);
         string? menu = Text(presentation, "Menu") is { Length: > 0 } place ? place : null;
         bool quick = presentation?["QuickStart"] is JsonValue q && q.TryGetValue<bool>(out bool quickValue) && quickValue;
 
         var validation = PeriodDefinitionValidator.Validate(payloadJson);
         if (!validation.IsSuccess)
-            return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked, menu), false);
+            return (new(name, era, description, technology, 0, 0, 0, [], invention, quick, asked, menu, lives), false);
 
         var definition = validation.Value!;
         var catalog = PeriodCatalog.From(definition);
@@ -77,7 +80,7 @@ public static class PeriodCards
             .Where(catalog.ProfessionNames.ContainsKey)
             .Select(id => catalog.ProfessionNames[id])
             .ToList();
-        return (new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick, asked, menu), true);
+        return (new(name, era, description, technology, population, settlements, catalog.ProfessionIds.Count, professions, invention, quick, asked, menu, lives), true);
     }
 
     /// <summary>Só o nome legível (para listas que não precisam do cartão inteiro, como <c>GET /worlds</c>).</summary>

@@ -4,6 +4,7 @@ extends HBoxContainer
 
 signal chosen(power: Dictionary, origin: String) ## o botão do poder à vista
 signal loaded()
+signal picks_changed() ## #1435: marcou, desmarcou ou mudou a origem ou o domínio de um marcado
 
 const Icons := preload("res://Scenes/power/power_icons.gd")
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
@@ -11,6 +12,8 @@ const POWER_EDITOR := "res://Scenes/creator/power_editor.gd" ## lido só quando 
 const WorldEditor := preload("res://Scenes/world_editor.gd")
 const FROM := {"world": "Já existe neste mundo", "own": "Criado por você"}
 const ICON := 24 ## pontos
+const BOX := 28 ## a faixa da caixa de marcar, à esquerda do desenho
+const MAX_PICKED := 12 ## com quantos poderes o motor deixa alguém chegar (CharacterSpec.MaxPowers)
 const PLAIN := {"áàâã": "a", "éê": "e", "í": "i", "óôõ": "o", "ú": "u", "ç": "c"} ## quem procura não precisa do acento
 
 var api
@@ -23,9 +26,12 @@ var has: Array = [] ## os ids dos poderes da pessoa consultada
 var error := ""
 var loading := false ## a primeira leitura ainda não voltou
 var showing: Callable = func(_power: Dictionary) -> bool: return true ## quais entram na lista
-var marked: Callable = func(_id: String) -> bool: return false ## os que levam ✓
+var boxes := false ## #1435: cada linha leva uma caixa: um clique nela, dois na linha, Enter ou A marcam; dá para levar vários
+var arriving := false ## a pessoa ainda vai chegar: vale a licença de quem cria um personagem, não a de quem conduz o mundo
+var picked: Array = [] ## os marcados, em ordem de nome: {id, name, origin, mastery}
+var levels: Array = [] ## os níveis de domínio que o servidor tem, do menor ao maior: {id, name, text}; vazio num servidor sem eles
+var top_level := "" ## o maior nível que o servidor deixa escolher; vazio = ele não deixa (ou ainda não sabe) escolher, e a escolha nem aparece
 var action_of: Callable = func(_power: Dictionary) -> String: return "Escolher" ## o texto do botão
-var origin_of: Callable = func(_id: String) -> String: return "" ## a origem já escolhida para o poder; vazio = a primeira da lista
 var with_origin := true
 var editor: Control
 
@@ -43,10 +49,15 @@ var retry: Button
 var origin_row: Control
 var origin_pick: OptionButton
 var origin_text: Label
+var level_box: Control ## #1435: quanto a pessoa já domina este poder ao chegar
+var level_pick: OptionButton
+var level_text: Label
 var action: Button
 var _shown: Array = []
 var _rows: Array = [] ## o que há em cada linha: o poder, ou {} no nome do grupo
 var _room := ImageTexture.create_from_image(Image.create_empty(ICON, ICON, false, Image.FORMAT_RGBA8)) ## guarda o lugar do desenho
+var _wide_room := ImageTexture.create_from_image(Image.create_empty(BOX + ICON, ICON, false, Image.FORMAT_RGBA8))
+var _on_box := false ## o último clique foi na caixa: o segundo de um clique duplo não marca outra vez
 var _asked := 0
 var _pad_events := {} ## ação do Godot -> o botão do controle ligado a ela enquanto isto está à vista
 
@@ -73,7 +84,8 @@ func _init() -> void:
 	list.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	list.draw.connect(_draw_icons)
 	list.item_selected.connect(func(_i: int): _show_details())
-	list.item_activated.connect(func(_i: int): _to_right())
+	list.item_clicked.connect(_on_click)
+	list.item_activated.connect(func(_i: int): _on_activated())
 	list.gui_input.connect(_on_list_key)
 	left.add_child(list)
 	create_button = Kit.button("Criar um poder novo…", left, open_editor)
@@ -108,15 +120,126 @@ func _init() -> void:
 	more = Kit.text("", about, 15)
 	retry = Kit.button("Tentar de novo", right, func(): load_list(_read_for, _read_select))
 	retry.visible = false
-	origin_row = VBoxContainer.new()
+	origin_row = HBoxContainer.new()
+	origin_row.add_theme_constant_override("separation", 14)
 	right.add_child(origin_row)
-	Kit.text("De onde veio", origin_row, 15)
+	var from := _half(origin_row, "De onde veio")
 	origin_pick = OptionButton.new()
 	origin_pick.custom_minimum_size.y = 38
-	origin_pick.item_selected.connect(func(_i: int): _say_origin())
-	origin_row.add_child(origin_pick)
-	origin_text = Kit.text("", origin_row, 14)
+	origin_pick.item_selected.connect(func(_i: int): _retune())
+	from.add_child(origin_pick)
+	origin_text = Kit.text("", from, 14)
+	level_box = _half(origin_row, "Quanto já domina")
+	level_pick = OptionButton.new()
+	level_pick.custom_minimum_size.y = 38
+	level_pick.item_selected.connect(func(_i: int): _retune())
+	level_box.add_child(level_pick)
+	level_text = Kit.text("", level_box, 14)
 	action = Kit.big_button("", right, press, 46)
+
+
+static func _half(row: Control, heading_text: String) -> VBoxContainer:
+	var half := VBoxContainer.new()
+	half.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	half.size_flags_stretch_ratio = 1.0
+	half.custom_minimum_size.x = 200
+	row.add_child(half)
+	Kit.text(heading_text, half, 15)
+	return half
+
+
+# --- marcar vários (#1435) ---------------------------------------------------------------
+
+func _on_click(at: int, where: Vector2, button: int) -> void:
+	_on_box = boxes and button == MOUSE_BUTTON_LEFT and where.x < BOX + 4
+	if _on_box and at < _rows.size() and not _rows[at].is_empty():
+		toggle(_rows[at])
+
+
+func _on_activated() -> void:
+	if not boxes:
+		_to_right()
+	elif not _on_box:
+		toggle(power())
+	_on_box = false
+
+
+func pick_at(id: String) -> int:
+	for i in picked.size():
+		if String(picked[i].id) == id:
+			return i
+	return -1
+
+
+## Marca ou desmarca; os marcados ficam em ordem de nome.
+func toggle(p: Dictionary) -> void:
+	if p.is_empty() or not may_give:
+		return
+	var at := pick_at(String(p.id))
+	if at >= 0:
+		picked.remove_at(at)
+	elif picked.size() < MAX_PICKED:
+		var shown := String(p.id) == String(power().get("id", ""))
+		var from := origin() if shown else String(p.origins[0]) if not p.origins.is_empty() else ""
+		picked.append({"id": String(p.id), "name": String(p.name), "origin": from, "mastery": level() if shown or not level_box.visible else String(levels[0].id)})
+		picked.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
+	list.queue_redraw()
+	_show_details()
+	picks_changed.emit()
+
+
+func clear_picks() -> void:
+	picked = []
+	list.queue_redraw()
+	if not power().is_empty():
+		_show_details()
+
+
+## O nível à vista; vazio quando não há o que escolher: o motor decide.
+func level() -> String:
+	return String(level_pick.get_item_metadata(level_pick.selected)) if level_box.visible and level_pick.selected >= 0 else ""
+
+
+## O que se manda ao servidor de um poder marcado: o domínio só quando foi escolhido.
+static func to_send(p: Dictionary) -> Dictionary:
+	var out := {"id": p.id, "origin": p.origin}
+	if String(p.get("mastery", "")) != "":
+		out["mastery"] = p.mastery
+	return out
+
+
+## O nome do marcado, com o nível quando foi escolhido: "Voo (Mestre)".
+func pick_name(p: Dictionary) -> String:
+	for l in levels:
+		if String(l.id) == String(p.get("mastery", "")):
+			return "%s (%s)" % [p.name, l.name]
+	return String(p.name)
+
+
+## Trocou a origem ou o domínio do que está à vista: se já está marcado, a escolha dele muda junto.
+func _retune() -> void:
+	_say_origin()
+	var at := pick_at(String(power().get("id", "")))
+	if at >= 0:
+		picked[at].origin = origin()
+		picked[at].mastery = level()
+		picks_changed.emit()
+
+
+## O domínio com que se chega com este poder: cada poder tem o seu.
+func _list_levels(p: Dictionary) -> void:
+	level_pick.clear()
+	level_box.visible = levels.size() > 1 and top_level != ""
+	var at := pick_at(String(p.id))
+	var over := false # já passou do que o administrador deixa
+	for l in levels:
+		level_pick.add_item(String(l.name))
+		var i := level_pick.item_count - 1
+		level_pick.set_item_metadata(i, String(l.id))
+		level_pick.set_item_disabled(i, over)
+		if at >= 0 and String(picked[at].get("mastery", "")) == String(l.id):
+			level_pick.select(i)
+		over = over or String(l.id) == top_level
 
 
 # --- teclado e controle ---------------------------------------------------------------
@@ -234,9 +357,11 @@ func load_list(npc: int = -1, select: String = "") -> void:
 	left_out.visible = not bad.is_empty()
 	left_out.text = "" if bad.is_empty() else "Ficou de fora: %s%s" % [bad[0], "" if bad.size() == 1 else " (e mais %d)" % (bad.size() - 1)]
 	_list_types()
-	may_give = bool(body.get("mayGive", false))
+	may_give = bool(body.get("mayArrive", body.get("mayGive", false)) if arriving else body.get("mayGive", false))
+	levels = body.get("mastery", []) if body.get("mastery") is Array else []
+	top_level = String(body.masteryMax) if body.get("masteryMax") != null else ""
 	has = body.get("has", []) if body.get("has") is Array else []
-	create_button.disabled = not may_give
+	create_button.disabled = not bool(body.get("mayGive", false))
 	_fill(select)
 	loaded.emit()
 
@@ -260,7 +385,7 @@ func pick(id: String, from: String = "") -> bool:
 			for at in origin_pick.item_count:
 				if String(origin_pick.get_item_metadata(at)) == from:
 					origin_pick.select(at)
-					_say_origin()
+					_retune()
 			return true
 	return false
 
@@ -280,6 +405,7 @@ func _fill(select: String = "") -> void:
 	var wanted := plain(search.text.strip_edges())
 	var only := type_shown()
 	_shown = entries.filter(func(p): return showing.call(p) and (String(p.get("sameAs", "")) == "" or String(p.id) in has) and (only == "" or type_of(p) == only) and (wanted == "" or wanted in _words(p)))
+	_shown.sort_custom(func(a, b): return plain(a.name).naturalnocasecmp_to(plain(b.name)) < 0)
 	_rows = []
 	list.clear()
 	for t in types if not types.is_empty() else [{}]:
@@ -292,7 +418,7 @@ func _fill(select: String = "") -> void:
 			list.set_item_custom_fg_color(at, _color(t))
 			_rows.append({})
 		for p in here:
-			list.add_item(("✓ " if marked.call(String(p.id)) else "") + String(p.name), _room)
+			list.add_item(String(p.name), _wide_room if boxes else _room)
 			_rows.append(p)
 	if not _shown.is_empty() and not pick(before):
 		pick(String(_rows.filter(func(p): return not p.is_empty())[0].id))
@@ -341,9 +467,21 @@ func _draw_icons() -> void:
 		for t in types:
 			if String(t.id) == id:
 				color = _color(t)
+		if boxes:
+			_draw_box(mid, pick_at(String(_rows[i].id)) >= 0)
+			mid.x += BOX
 		list.draw_set_transform(mid, 0.0, Vector2.ONE * ICON / 40.0) # os desenhos são feitos para um botão maior
 		Icons.draw(list, String(_rows[i].get("icon", "")), Vector2.ZERO, 14.0, [color, color.darkened(0.25), color.lightened(0.5)], 1.0)
 	list.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_box(mid: Vector2, on: bool) -> void:
+	list.draw_set_transform(Vector2.ZERO)
+	var box := Rect2(mid - Vector2(8, 8), Vector2(16, 16))
+	list.draw_rect(box, Kit.GOLD if on else Color(1, 1, 1, 0.08))
+	list.draw_rect(box, Kit.GOLD if on else Color(1, 1, 1, 0.65), false, 1.5)
+	if on:
+		list.draw_polyline(PackedVector2Array([mid + Vector2(-4.5, 0), mid + Vector2(-1.5, 3.5), mid + Vector2(5, -4)]), Color(0.1, 0.08, 0.03), 2.2, true)
 
 
 static func plain(text: String) -> String:
@@ -371,14 +509,16 @@ func _show_details() -> void:
 		return
 	action.text = String(action_of.call(p))
 	action.disabled = not may_give
+	var at := pick_at(String(p.id))
+	var chosen_from := String(picked[at].origin) if at >= 0 else ""
+	_list_levels(p)
 	origin_pick.clear()
 	for o in origins:
 		if String(o.id) in p.origins:
 			origin_pick.add_item(String(o.name))
 			origin_pick.set_item_metadata(origin_pick.item_count - 1, String(o.id))
-			if String(o.id) == String(origin_of.call(String(p.id))):
+			if String(o.id) == chosen_from:
 				origin_pick.select(origin_pick.item_count - 1)
-	origin_pick.disabled = String(origin_of.call(String(p.id))) != "" # para trocar, tira e escolhe de novo
 	_say_origin()
 
 
@@ -387,6 +527,11 @@ func _say_origin() -> void:
 	for o in origins:
 		if String(o.id) == id:
 			origin_text.text = String(o.description)
+	for l in levels:
+		if level_pick.selected >= 0 and String(l.id) == String(level_pick.get_item_metadata(level_pick.selected)):
+			level_text.text = String(l.text)
+	if top_level != "" and not levels.is_empty() and String(levels.back().id) != top_level:
+		level_text.text += " Neste mundo o administrador deixa chegar até “%s”." % String(levels.filter(func(l): return String(l.id) == top_level).map(func(l): return l.name).front())
 
 
 func _show_facts(p: Dictionary) -> void:

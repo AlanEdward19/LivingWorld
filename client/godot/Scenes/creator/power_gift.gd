@@ -45,8 +45,9 @@ func _init() -> void:
 	catalog.host = self
 	catalog.custom_minimum_size.y = 440
 	catalog.showing = func(p: Dictionary) -> bool: return (String(p.id) in catalog.has) == taking
-	catalog.action_of = func(p: Dictionary) -> String: return ("Tirar de %s" if taking else "Dar a %s") % npc_name
-	catalog.chosen.connect(_send)
+	catalog.action_of = func(_p: Dictionary) -> String: return "Dar os %d marcados a %s" % [catalog.picked.size(), npc_name] if catalog.picked.size() > 1 \
+		else ("Tirar de %s" if taking else "Dar a %s") % npc_name
+	catalog.chosen.connect(func(p: Dictionary, from: String): _send(p, from) if catalog.picked.is_empty() else _send_all())
 	box.add_child(catalog)
 	status = Kit.text("", box, 16)
 	status.custom_minimum_size.y = 24
@@ -57,6 +58,7 @@ func open(id: int, who: String, take: bool = false) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	npc_id = id
 	npc_name = who
+	catalog.clear_picks()
 	catalog.api = api
 	catalog.search.text = ""
 	is_open = true
@@ -78,6 +80,8 @@ func show_side(take: bool) -> void:
 	tabs[1].set_pressed_no_signal(take)
 	title.text = ("Tirar poder de %s" if take else "Dar poder a %s") % npc_name
 	catalog.with_origin = not take
+	catalog.boxes = not take
+	catalog.clear_picks()
 	catalog.create_button.visible = not take
 	catalog.sync()
 	_chain()
@@ -86,7 +90,7 @@ func show_side(take: bool) -> void:
 ## Tab dá a volta só pela janela. Refeito a cada mudança do que está à vista.
 func _chain() -> void:
 	Kit.chain_focus([tabs[0], tabs[1], _close_button, catalog.search, catalog.type_pick, catalog.list, catalog.create_button, catalog.preview,
-		catalog.origin_pick if catalog.origin_row.visible else null, catalog.action])
+		catalog.origin_pick if catalog.origin_row.visible else null, catalog.level_pick if catalog.origin_row.visible and catalog.level_box.visible else null, catalog.action])
 
 
 ## O mundo e os botões atrás da janela não recebem o foco enquanto ela está aberta.
@@ -112,9 +116,25 @@ func close() -> void:
 	closed.emit()
 
 
-func _send(power: Dictionary, origin: String) -> void:
+## #1435: os marcados, um depois do outro; o primeiro recusado para a fila, e o motivo fica na tela com os que faltam ainda marcados.
+func _send_all() -> void:
+	var id := npc_id
+	var names: PackedStringArray = []
+	for p in catalog.picked.duplicate():
+		if not await _send(p, String(p.origin), String(p.mastery)) or not is_open or npc_id != id:
+			return
+		names.append(String(p.name))
+		var at := catalog.pick_at(String(p.id))
+		if at >= 0:
+			catalog.picked.remove_at(at)
+	catalog.sync()
+	if names.size() > 1:
+		_say("%s agora tem: %s." % [npc_name, ", ".join(names)], Kit.OK)
+
+
+func _send(power: Dictionary, origin: String, mastery: String = catalog.level()) -> bool:
 	if _busy:
-		return
+		return false
 	_busy = true
 	# a janela pode trocar de pessoa ou de lado enquanto o mundo responde: o pedido e a resposta são de quem estava nela
 	var id := npc_id
@@ -125,24 +145,25 @@ func _send(power: Dictionary, origin: String) -> void:
 	if take:
 		response = await api.revoke_power(id, String(power.id))
 	else:
-		response = await api.grant_power(id, String(power.id), origin)
+		response = await api.grant_power(id, String(power.id), origin, mastery)
 	_busy = false
 	var here := is_open and npc_id == id
 	if not response.ok:
 		var why := String(response.body.get("error", "")) if response.body is Dictionary else ""
 		if here:
 			_say(why if why != "" else "O mundo não respondeu (erro %d)." % int(response.status), Kit.ERROR)
-		return
+		return false
 	changed.emit(id)
 	if not here:
-		return
+		return true
 	_say(("%s não tem mais “%s”." if take else "%s agora tem “%s”.") % [who, String(power.name)], Kit.OK)
 	await catalog.open_for(id)
 	if not is_open or npc_id != id:
-		return
+		return true
 	_chain()
 	if catalog.editor == null: # o botão já fala de outro poder (ou sumiu): Enter outra vez não dá um segundo sem querer
 		catalog.list.grab_focus()
+	return true
 
 
 func _say(text: String, color: Color = Kit.SOFT) -> void:

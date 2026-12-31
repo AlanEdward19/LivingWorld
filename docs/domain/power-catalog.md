@@ -24,7 +24,7 @@ O tipo não se escreve em cada poder: sai do primeiro efeito dele que esteja em 
 Poder de pacote ou criado pelo jogador entra no grupo certo sozinho. A procura lê nome, frase, efeitos e essas palavras, sem acento.
 
 ## Só com o teclado
-Setas na lista, Enter leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
+Setas na lista, Enter, Espaço ou A marcam (vários de uma vez; no mouse, a caixa ou dois cliques), a seta da direita leva à origem e ao botão, Tab dá a volta na janela e Esc fecha; no controle, a seta sai da lista pelas
 pontas, A confirma e B fecha. O foco não passa para o que está atrás. Conferido por teste automático, inclusive com botões de controle simulados; falta
 experimentar com um controle de verdade.
 

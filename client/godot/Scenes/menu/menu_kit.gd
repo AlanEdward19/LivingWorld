@@ -121,6 +121,7 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 8)
 	b.add_child(box)
+	_fits(b, box, 12)
 	if picture != null:
 		var image := TextureRect.new()
 		image.texture = picture
@@ -142,6 +143,12 @@ static func card(heading: String, line: String, picture: Texture2D, parent: Cont
 	return b
 
 
+## #1405: o cartão cresce com o que tem dentro: um texto maior nunca passa do pé dele.
+static func _fits(card: Button, inside: Control, margin: float) -> void:
+	var least := card.custom_minimum_size.y
+	inside.minimum_size_changed.connect(func(): card.custom_minimum_size.y = maxf(least, inside.get_combined_minimum_size().y + margin * 2.0))
+
+
 ## Cartão largo (#1435): a foto à esquerda; à direita o título, a frase e, separados dela, os dados.
 static func wide_card(heading: String, line: String, data: String, picture: Texture2D, parent: Control, action: Callable) -> Button:
 	var b := Button.new()
@@ -156,6 +163,7 @@ static func wide_card(heading: String, line: String, data: String, picture: Text
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_theme_constant_override("separation", 12)
 	b.add_child(box)
+	_fits(b, box, 10)
 	var image := TextureRect.new()
 	image.texture = picture
 	image.custom_minimum_size.x = 236

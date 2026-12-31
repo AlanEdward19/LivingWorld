@@ -144,6 +144,7 @@ func _play() -> void:
 	# antes da espera: o menu apaga estas marcas assim que o pedido de entrar volta
 	var continued: bool = menu != null and menu.is_continue() # #273: Continuar devolve o corpo da última sessão
 	var quick: bool = menu != null and menu.is_quick_start() # #256: o início rápido já entra no corpo de uma pessoa da casa
+	var quick_npc: int = menu.quick_npc() if menu != null else -1 # #1435
 	var fresh: bool = menu != null and menu.is_fresh_world() and not quick and not continued # #537: Criar mundo abre na vila
 	if menu != null and app_reading.call():
 		_entering = true
@@ -155,7 +156,7 @@ func _play() -> void:
 	if menu != null:
 		menu.queue_free()
 		menu = null
-	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
+	_open_app({"quick_start": quick, "quick_npc": quick_npc, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
 
 
 func _open_app(entry: Dictionary) -> void:
