@@ -126,4 +126,18 @@ public class SeenInTime1441Tests
         Come(a, 227, 60, until: () => { told.Add(HighSpeed.HoldOf(a.World, a.Hero)?.Why); return PowerMobility.Weakened(a.World, a.Hero); });
         Assert.True(told.TakeWhile((_, i) => i < told.Count - 1).Count(w => w == "weakness") > 5, string.Join(",", told));
     }
+
+    /// <summary>O que o enfraquece ao lado do caminho, ou atrás dele, não segura a corrida.</summary>
+    [Theory]
+    [InlineData(12, 9)]
+    [InlineData(-8, 0)]
+    public void What_is_beside_or_behind_him_does_not_hold_him(int dx, int dy)
+    {
+        var (free, open) = Arena();
+        var (a, _) = Arena($$"""{ "Emitters": [{ "Id": "caco", "Type": "caco", "Source": "place:{{open.X + dx}}:{{open.Y + dy}}", "RadiusM": 10 }] }""");
+        Assert.True(a.World.Map.TryGetCell(new CellCoord(open.X + dx, open.Y + dy), out _));
+        foreach (var arena in new[] { free, a }) Come(arena, 227, 30);
+        Assert.Equal(HighSpeed.MpsOf(free.World, free.Hero), HighSpeed.MpsOf(a.World, a.Hero), 6);
+        Assert.NotEqual("weakness", HighSpeed.HoldOf(a.World, a.Hero)?.Why);
+    }
 }

@@ -34,8 +34,11 @@ Quem corre vê no tempo dele: o de uma pessoa, vezes o quanto o mundo lhe anda d
 à noite) ele desvia, se teve meio segundo dele e se o chão segura o desvio. Quem sai de trás de uma casa em cima da hora é atropelado. Contra a parede, e nesse atropelo, a mesma folga
 divide o choque: fere e derruba, mas não mata quem está inteiro. Além do limite (`pace` acima de 100) só sobra o reflexo, e a batida mata; a tela avisa antes, no medidor.
 
-Perto do que enfraquece o corpo dele (um emissor de `Origins.Emitters` que corta o poder de uma vez), a força falta aos poucos: a velocidade cai na curva da arrancada e, na borda, é a que
-lhe sobra lá dentro. A pose diz `weakness`, e a tela avisa. Quem é apanhado de repente (um golpe, algo que veio até ele) perde a força de uma vez e cai, como antes.
+Quem solta a corrida e vê uma parede ou alguém antes de onde pararia finca o pé: freia mais, até tantas vezes quanto o tempo dele rende sobre o de uma pessoa, e passa ao lado de quem
+está à vista, se há chão ali. Por cima de quem já está caído ele passa.
+
+O que o enfraquece no rumo dele (um emissor de `Origins.Emitters` que corta o poder de uma vez) ele sente a uma parada (`StopM`) da borda: freia, e entra com a velocidade que lhe sobra lá
+dentro. O que está ao lado do caminho ou atrás não o segura. A pose diz `weakness`, e a tela avisa. Quem é apanhado de repente (um golpe, algo que veio até ele) cai, como antes.
 
 ## Além do limite (`HighSpeed.Beyond.cs`)
 

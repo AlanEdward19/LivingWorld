@@ -23,7 +23,9 @@ var ground_of := Callable() ## (Vector3) -> altura do chão
 var solids_of := Callable() ## (Vector3, alcance) -> Array[AABB]
 var allowed := Callable() ## () -> bool: a opção do jogador
 var carried := Callable() ## (id, células, acabou, ms de mundo em que o motor o põe no fim): o corpo do jogador vai junto
+var fell := Callable() ## #1441: (corpo de quem joga, trajeto; vazio = acabou)
 var clatter = null ## `LooseClatter`: o que é leve em volta
+var ring = null ## #1441: `fall_ring.gd`: quanto falta para quem joga se levantar
 var thump := Callable() ## (ponto, força 0..1): o choque
 var gravity_m := Body.GRAVITY_M
 var cost_us := 0
@@ -56,6 +58,7 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 		return
 	if state != null and state.path.start == path.start:
 		state.path = path # o motor pode adiantar o levantar (quem foi acudido)
+		_tell_fall(actor, path)
 		return
 	var was: Vector3 = actor.position
 	if state == null:
@@ -79,6 +82,12 @@ func observe(id: int, actor, path: Dictionary, now_ms: float) -> void:
 	# o corredor que outro vê vem um trecho atrás do motor (`dash_to`): a queda dele começa até um trecho adiante do desenho
 	state.off = gap if gap.length() < maxf(JUMP_U + ran, Grid.units(path.speed) * NEWS_S) else Vector3.ZERO # #1361: a 190 m/s a notícia da freada chega 8 m atrasada, e o corpo saltava
 	state.waits = Path.falls(path) and now_ms < path.land + LATE_MS
+	_tell_fall(actor, path)
+
+
+func _tell_fall(actor, path: Dictionary) -> void:
+	if fell.is_valid() and actor.driven:
+		fell.call(actor, path)
 
 
 func forget(id: int) -> void:
@@ -89,6 +98,7 @@ func forget(id: int) -> void:
 	for prop in state.props:
 		prop.back()
 	if is_instance_valid(state.actor):
+		_tell_fall(state.actor, {})
 		state.actor.loose = null
 		state.actor.routed = false
 		state.actor.stepping = false
