@@ -194,7 +194,7 @@ func test_giving_up_gives_the_body_back_at_once_and_then_says_the_price() -> voi
 	var stage = await _hold(app, transport)
 	check(app.multiverse.screen == null and app.player_hud.input_blocked.call(), "a tela saiu e o corpo está preso à passagem")
 	check(await wait_until(func(): return "60%" in stage.ring.risk_label.text), "o risco é o de agora")
-	eq(stage.ring.hint.text, "Esc: desistir (tira 5 de saúde)", "a tecla e o que ela custa, sempre à vista")
+	eq(stage.ring.hint.text, "Esc: desistir (tira 5 de saúde e o que pagou se perde)", "a tecla e o que ela custa, sempre à vista")
 	stage._input(_press(KEY_W))
 	check(not stage.gone, "com o caminho a abrir-se já custa: uma tecla esbarrada não desiste")
 	stage._input(_press(KEY_ESCAPE))
@@ -292,15 +292,12 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	app.player_actor()._set_cloth(Color("6b4a2f"))
 	app.player_actor().apply_outfit({"kind": "work", "color": "#7a5a3a", "dirt": 0, "condition": 100})
 	await _hold(app, transport)
-	check(await wait_until(func(): return app.multiverse.passage != null), "o mundo começa a se desfazer")
+	check(await wait_until(func(): return app.multiverse.passage != null), "o mundo começa a correr")
 	check(app.multiverse.rewind != null and not app._ui.visible, "o mundo corre em volta do corpo, sem nada por cima")
 	var reel = app.world_view.npcs.clock
 	var from: float = reel.tick
 	await tree.create_timer(0.4).timeout
 	check(reel.tick < from, "para trás")
-	check(app.multiverse.passage.figure != null, "e quem viaja vai junto")
-	eq(app.multiverse.passage.figure.actor.worn, app.player_actor().worn, "com a roupa do corpo")
-	eq(app.multiverse.passage.figure.actor._cloth_base, app.player_actor()._cloth_base, "e a cor dela")
 	app.multiverse.passage.skip()
 	await wait_until(func(): return app.multiverse.stage == null)
 	transport.on("GET /multiverse/universes", {"status": 200, "body": [Base.HOME, {"id": "nova", "parentId": "filha", "name": "Vila, 2ª mudança", "isCurrent": true, "nowMs": 60 * DAY, "simulatedToMs": 60 * DAY}]})
@@ -315,6 +312,85 @@ func test_the_engine_takes_him_and_the_date_is_not_told() -> void:
 	eq(_asked(transport, "DELETE /multiverse/crossing"), 0, "e não se desistiu de nada")
 	arrivals[0].passage.queue_free()
 	app.queue_free()
+
+
+func _portal(more := {}) -> Dictionary:
+	return {"number": 3, "x": 3, "y": 1, "floor": 0, "openedMs": 90 * DAY, "closesMs": 90 * DAY + 30000, "mine": true, "used": false, "toMs": 60 * DAY}.merged(more, true)
+
+
+## #1453: o poder abre o portal no lugar que o motor diz; o corpo fica livre, e a viagem só começa quando ele passa.
+func test_the_portal_waits_for_the_body_to_walk_in() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/preview", {"status": 200, "body": {"universeId": "filha", "atMs": 60 * DAY, "population": 12, "populationNow": 11, "goneCount": 0, "gone": [], "notBornCount": 0,
+		"notBorn": [], "homeId": null, "passage": Base.RISK.merged({"steps": STEPS, "portalMs": 30000}, true)}})
+	transport.on("GET /multiverse/crossing", _heard(_mine("open")))
+	var app = await _play(transport)
+	var screen = await _choose(app)
+	check("Ele fica aberto por 30 s" in Kit.all_text(screen.passage_box) and "o que você pagou se perde" in Kit.all_text(screen.passage_box), "antes de pagar já se sabe: %s" % Kit.all_text(screen.passage_box))
+	screen.go()
+	check(await wait_until(func(): return app.multiverse.stage != null and app.multiverse.stage.state.get("mine") is Dictionary), "abre-se")
+	check(not app.multiverse.stage.glow.door, "sem desenhar um portal onde o motor não disse")
+	transport.on("GET /multiverse/crossing", _heard(null, {"portals": [_portal()]}))
+	check(await wait_until(func(): return app.multiverse.portals != null and app.multiverse.stage == null), "o portal está no mundo")
+	var gate = app.multiverse
+	check(gate.passage == null and not gate.holds_body() and gate.portals.waiting(), "ninguém viajou ainda, e o corpo anda")
+	eq(Vector2(gate.portals.place(_portal()).x, gate.portals.place(_portal()).z), Vector2(3.5, 1.5) * preload("res://Scenes/grid.gd").CELL, "onde o motor o pôs")
+	check(gate.portals._say().begins_with("Ande até o portal para viajar · fecha em "), gate.portals._say())
+	transport.on("GET /multiverse/crossing", _heard(_mine("pass"), {"portals": [_portal({"used": true})]}))
+	check(await wait_until(func(): return gate.passage != null and gate.rewind != null), "passou: o mundo começa a correr")
+	eq(gate.rewind.way, -1.0, "para trás")
+	check(gate.portals == null or gate.portals.open.is_empty(), "e o portal some deste lado")
+	gate.passage.queue_free()
+	app.queue_free()
+
+
+func test_a_portal_nobody_crossed_closes_and_says_what_was_lost() -> void:
+	var transport = _transport()
+	transport.on("GET /multiverse/crossing", _heard(null, {"portals": [_portal()]}))
+	var app = await _play(transport)
+	app.multiverse._trip = {"kind": "jump", "atMs": 60 * DAY, "asPlayer": true}
+	app.multiverse.hear_portals(_heard(null, {"portals": [_portal()]}).body)
+	check(app.multiverse.portals.waiting(), "está aberto")
+	transport.on("GET /multiverse/crossing", _heard(null, {"portals": []}))
+	check(await wait_until(func(): return app.multiverse.portals.open.is_empty()), "fechou-se sozinho")
+	check("não passou" in app.toasts.history.back() and "pagou" in app.toasts.history.back(), app.toasts.history.back())
+	check(app.multiverse._trip.is_empty() and app.multiverse.passage == null, "e ninguém viajou")
+	app.multiverse.hear_portals(_heard(null, {"portals": []}).body)
+	check(app.multiverse.portals == null, "sem portal não fica nada")
+	app.queue_free()
+
+
+## #1453: o mundo de lá nasce escondido, com o de cá ainda à vista e correndo; depois um toma o lugar do outro, e o antigo sai.
+func test_the_other_world_is_built_behind_the_one_that_runs() -> void:
+	var old = await _play(_transport())
+	old.multiverse._cover_up()
+	var passage = old.multiverse.passage
+	passage.skip()
+	old.multiverse._leave_world(-1.0, {"asPlayer": true})
+	var worlds = load("res://Scenes/multiverse/two_worlds.gd").new(old, passage)
+	tree.root.add_child(worlds)
+	worlds.leave()
+	var next := App.new()
+	worlds.veil(next)
+	tree.root.add_child(next)
+	await next.start(_transport(), false)
+	await tree.process_frame
+	await tree.process_frame
+	check(not next.world_view.visible and not next._sun.visible and next.get_children().all(func(part): return not part is CanvasLayer or not part.visible), "nada do novo aparece")
+	check(old.world_view.visible and tree.root.get_camera_3d() == old.rig.camera, "vê-se o de cá")
+	var hour: float = old.day_cycle.hour
+	await tree.create_timer(0.3).timeout
+	check(old.day_cycle.hour != hour, "que continua a correr, por mais que o outro demore")
+	var hidden: bool = next.underground.visible
+	await worlds.turn()
+	check(next.world_view.visible and next._sun.visible and tree.root.get_camera_3d() == next.rig.camera, "o novo toma o lugar")
+	check(not old.world_view.visible, "e o antigo sai da vista")
+	check(is_equal_approx(old.day_cycle.hour, next.day_cycle.hour) or absf(old.day_cycle.hour - next.day_cycle.hour) > 23.9, "parou na hora de lá: %s e %s" % [old.day_cycle.hour, next.day_cycle.hour])
+	check(not hidden or next.underground.visible, "o que o novo queria à vista está")
+	await worlds.dismiss()
+	check(not is_instance_valid(old), "e se foi")
+	passage.queue_free()
+	next.queue_free()
 
 
 func test_the_clock_hides_the_day_until_he_finds_it_out() -> void:
@@ -797,7 +873,9 @@ func test_the_choice_goes_one_step_at_a_time_and_explains_itself_once() -> void:
 
 
 func test_a_world_with_one_day_says_so_and_what_to_do() -> void:
-	var app = await _play(_transport())
+	var transport = _transport()
+	transport.on("GET /multiverse/known", {"status": 200, "body": [{"id": "filha", "name": "Vila", "isCurrent": true, "isHome": false, "memories": []}]})
+	var app = await _play(transport)
 	var screen = await _choose(app)
 	eq(screen.ruler.instants.size(), 1)
 	check(not screen.ruler.visible and not screen.shortcut_box.visible, "uma linha do tempo de um dia só não ajuda ninguém")
@@ -832,7 +910,7 @@ func test_a_trip_that_failed_puts_the_world_back() -> void:
 	var real = app.world_view.npcs.clock
 	app.multiverse._cover_up()
 	app.multiverse.passage.skip()
-	await app.multiverse._leave_world(-1.0, {"asPlayer": true})
+	app.multiverse._leave_world(-1.0, {"asPlayer": true})
 	check(app.world_view.npcs.clock != real and app.day_cycle.held_hour >= 0.0, "correu para trás")
 	app.multiverse._stay("Não deu.")
 	check(app.world_view.npcs.clock == real and app.day_cycle.held_hour < 0.0 and app._ui.visible, "e tudo voltou ao lugar")
@@ -849,7 +927,7 @@ func test_the_world_that_comes_down_stops_changing_until_the_trip_fails() -> voi
 	check(app.store.npcs.has(9001), "antes de partir, o mundo muda")
 	app.multiverse._cover_up()
 	app.multiverse.passage.skip()
-	await app.multiverse._leave_world(-1.0, {"asPlayer": true})
+	app.multiverse._leave_world(-1.0, {"asPlayer": true})
 	app._on_delta(delta.call(9002))
 	app._on_delta(delta.call(9003))
 	check(not app.store.npcs.has(9002), "a desfazer-se, não")

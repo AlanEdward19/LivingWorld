@@ -56,7 +56,6 @@ func _hurry(gate) -> void:
 	await wait_until(func(): return gate.passage != null)
 	if gate.passage != null:
 		gate.passage.skip()
-		gate.passage.undone = 0.999
 
 
 # --- frases ------------------------------------------------------------------
@@ -213,7 +212,7 @@ func test_a_jump_ends_in_another_world_and_says_where() -> void:
 	await app.multiverse.travel({"kind": "jump", "atMs": 60 * DAY, "asPlayer": false, "title": "Voltando"})
 	eq(arrivals.size(), 1, "o Boot é avisado uma vez")
 	check("2ª mudança" in arrivals[0].text and "dia 1 do mês 3" in arrivals[0].text, arrivals[0].text)
-	check(arrivals[0].passage.undone >= 1.0, "o mundo só é trocado com a tela toda coberta")
+	check(app.multiverse.rewind != null and is_instance_valid(app), "o mundo de cá continua à vista, a correr, até o de lá estar pronto")
 	check(arrivals[0].has("view"), "e a câmera volta ao mesmo lugar")
 	arrivals[0].passage.queue_free()
 	app.queue_free()
@@ -289,7 +288,7 @@ func test_a_mute_server_gives_the_game_back_with_the_reason() -> void:
 		app.crossed.connect(func(_a): check(false, "não chegou a lugar nenhum"))
 		_hurry(app.multiverse)
 		app.multiverse.travel({"kind": "enter", "universeId": "mae", "asPlayer": false, "title": "Voltando para casa"})
-		check(await wait_until(func(): return app.multiverse.passage != null and app.multiverse.passage.undone >= 1.0), "o mundo se desfez")
+		check(await wait_until(func(): return app.multiverse.rewind != null), "o mundo corre no tempo")
 		var talking = app.api.transport
 		if not refuses:
 			app.api.transport = Silent.new()
@@ -451,7 +450,7 @@ func test_a_new_world_only_has_timelines_if_asked() -> void:
 
 
 func test_shader_and_sound_are_ready_to_play() -> void:
-	check(Passage.SHADER.get_shader_uniform_list().any(func(u): return u.name == "undone"), "o shader compila")
+	check(Passage.SHADER.get_shader_uniform_list().any(func(u): return u.name == "film"), "o shader compila")
 	for part in ["undo", "between", "remake"]:
 		var wave := PassageSound.samples(part)
 		var peak := 0.0

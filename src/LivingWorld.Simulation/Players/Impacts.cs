@@ -385,6 +385,7 @@ public static class Impacts
             npc.MoveWithinBuilding(new CellCoord(cell.X - origin.X, cell.Y - origin.Y));
         }
         else npc.MoveTo(cell, ctx.CurrentTick);
+        LivingWorld.Simulation.Multiverse.Portals.Stepped(world, ctx, npc, cell); // #1453: arremessado para dentro de um portal, passa
         if (npc.Fine is { } pose) npc.SetFine(pose with { X = end.X, Y = end.Y, HeadingX = 0, HeadingY = 0, Run = false, AtMs = world.CurrentDate.TotalMilliseconds });
     }
 

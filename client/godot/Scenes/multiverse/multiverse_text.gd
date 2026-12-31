@@ -104,6 +104,8 @@ static func price(passage: Dictionary) -> Array[String]:
 		lines.append("Se der meio certo, você também chega até %s fora da data." % plural(int(passage.driftDays), "dia", "dias"))
 	if bool(passage.get("mayFizzle", false)):
 		lines.append("O poder também pode falhar logo no começo.")
+	if passage.get("portalMs") != null:
+		lines.append("Você viaja ao atravessar o portal. Ele fica aberto por %s: se ninguém passar, fecha-se, e o que você pagou se perde." % seconds(float(passage.portalMs)))
 	return lines
 
 

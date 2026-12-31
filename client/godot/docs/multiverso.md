@@ -40,19 +40,21 @@ A aba **Colisão** mostra etapas, prazo, causa e desfecho provável (uma faixa s
 | `incursion_panel.gd`, `incursion_track.gd`, `incursion_text.gd` | a aba da colisão: as etapas, a causa, o desfecho provável e os botões de quem administra (`/multiverse/incursions`); só existe se o servidor conhece a rota |
 | `portal_door.gd` | a passagem na rua: desenho da #692, lugar alcançável a pé; só existe (e só tem `_process`) enquanto aberta |
 | `multiverse_text.gd` | as frases (tempo, custo, gente), puras e testadas |
-| `world_rewind.gd` | o mundo de onde se sai a correr para trás: troca o relógio que o desenho lê, prende o céu e desfaz os prédios de `unbuilt`; `restore` devolve tudo |
-| `passage.gd`, `passage.gdshader`, `traveler_figure.gd`, `passage_sound.gd` | a travessia: mora no `Boot`, acima dos dois mundos, com o corpo de quem viaja num mundo só dele; som por síntese, numa tarefa |
+| `portals_open.gd` | os portais abertos que o corpo vê, onde o motor os põe; ouve o motor enquanto há algum e percebe quando ele passa |
+| `world_rewind.gd` | o mundo de onde se sai a correr no tempo, pelo tempo que for preciso: troca o relógio que o desenho lê, prende o céu e desfaz os prédios de `unbuilt`; à noite veste a estação e o tempo de lá; `settle` para na hora de lá; `restore` devolve tudo |
+| `two_worlds.gd` | a troca: o App de cá segue à vista enquanto o de lá é montado escondido; depois um dá lugar ao outro e o antigo sai aos poucos |
+| `passage.gd`, `passage.gdshader`, `passage_sound.gd` | a travessia: mora no `Boot`, acima dos dois mundos: a cor, as barras de cinema, a espera e a última imagem do mundo de cá; som por síntese, numa tarefa |
 | `arrival_line.gd` | a linha da chegada (`greet`) |
-| `dismantle.gd` | tira o mundo antigo em fatias de 6 ms |
+| `dismantle.gd` | tira o mundo antigo em fatias (3 ms por quadro), já fora da vista |
 
-**A travessia**: `travel` cobre a tela → `POST /multiverse/jump` ou `/enter` → (simulação longa: `GET /multiverse/jobs/{id}`) →
-`app.crossed` → o `Boot` desmonta o App antigo, monta o novo e espera `app.on_stage()` → `passage.remake()`. Recusa ou desistência
-refaz o mundo de antes, com o motivo num aviso; 10 s sem ouvir o servidor, também (e resposta perdida não perde a chegada). O cliente não calcula chance, custo nem chegada: só repassa o que o motor diz.
+**A travessia**: `travel` põe o mundo a correr → `POST /multiverse/jump` ou `/enter` → (simulação longa: `GET /multiverse/jobs/{id}`) →
+`app.crossed` → o `Boot` monta o App novo escondido e espera `app.on_stage()` (3 s ao menos; `Espaço` pula) → `two_worlds.turn()` → `passage.clear()`. Recusa ou desistência
+põe o mundo de antes no lugar, com o motivo num aviso; 10 s sem ouvir o servidor, também (e resposta perdida não perde a chegada). O cliente não calcula chance, custo nem chegada: só repassa o que o motor diz.
 
-**A passagem de quem joga**: `begin` cria a cena → `POST` com `powerId` (`preparing`) → o motor conta as etapas → em `pass`, o mundo corre para trás (`film`) e se desfaz (`undo`) → quando
-`universeId` muda, `app.crossed` → o corpo cai com o mundo pela metade (`land`), e o motor fica parado até aí. Tremor, clarão e câmera seguem as Opções.
+**A passagem de quem joga**: `begin` cria a cena → `POST` com `powerId` (`preparing`) → o motor conta as etapas → com `Portal` no dado, o corpo fica livre e o portal espera por ele no mundo (`portals`) → em `pass`, o mundo corre (`film`) → quando
+`universeId` muda, `app.crossed` → o corpo cai quando o lugar aparece (`land`), e o motor fica parado até aí. Tremor, clarão e câmera seguem as Opções.
 
-O portal procura lugar uma vez, ao abrir (`passage_glow.spot`): 2,2 m à frente; com parede ou barranco, mais perto ou para outro lado; num corredor, menor.
+Sem `Portal` no dado, a passagem procura lugar uma vez, ao abrir (`passage_glow.spot`): 2,2 m à frente; com parede ou barranco, mais perto ou para outro lado; num corredor, menor.
 A prévia traz o preço da travessia **inteira** no corpo e a chance de morrer (`price`, #1158), e o pedido leva o risco lido: se subiu, o motor recusa.
 Com o tempo parado a barra para e diz isso. Quem está perto vê, ouve ou sente a passagem dos outros (`passage_watch.gd`), com a mesma luz.
 
@@ -61,7 +63,7 @@ grava nada; `full` diz que já não cabe outra linha; `unbuilt`, os prédios que
 
 ## Capturas e medida (`--steps`)
 
-`mvmeans[:object]` (abre a escolha do poder, ou do objeto) · `mvnext` (o passo seguinte) · `mvto:N` (o N-ésimo lugar que conhece) · `mvhold[:segundos]` (vai até chegar, ou desiste antes; mede como o `mvgo`) · `mvdiary` · `mvplace:wall|slope` (leva o corpo à parede mais perto, ou à ladeira mais forte, e diz a que distância a passagem se abriria) · `mvother:poder` (a passagem de quem está perto) · `mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
+`mvmeans[:object]` (abre a escolha do poder, ou do objeto) · `mvnext` (o passo seguinte) · `mvto:N` (o N-ésimo lugar que conhece) · `mvhold[:segundos]` (vai até chegar, ou até o portal abrir, ou desiste antes; mede como o `mvgo`) · `mvcross[:rótulo]` (anda até o portal, entra e mede) · `mvdiary` · `mvplace:wall|slope` (leva o corpo à parede mais perto, ou à ladeira mais forte, e diz a que distância a passagem se abriria) · `mvother:poder` (a passagem de quem está perto) · `mvopen` · `mvpick:N` (instante; negativo conta do fim) · `mvfact:N` · `mvask` · `mvhome` · `mvback` · `mvclose` · `mvinfo` ·
 `mvphoto:pasta` (a próxima travessia grava uma foto por etapa; estraga a medida) · `mvcancel` (a próxima desiste assim que der) · `mvgo[:rótulo]` (atravessa, imprime os piores quadros
 com a etapa e a memória, e segue o roteiro no mundo de chegada) · `mvname:nome` · `mvtab:0|1` · `mvline:N` · `mvpin` · `mventer` ·
 `mvdelete` · `mvyes` · `mvdoor` (abre na rua) · `mvwalk[:rótulo]` (abre na rua, anda até lá e mede como o `mvgo`) · `mvcollide[:N]` · `mvmend` · `mvswept[:rótulo]` (espera o mundo acabar e mede). No menu: `timelines` marca a opção.

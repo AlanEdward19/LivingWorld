@@ -833,4 +833,10 @@ public enum WorldEventKind
 
     /// <summary>#210: um prédio se perdeu no fogo — payload: <c>prédioId|x|y|focoId|casaId (-1 = ninguém morava)|obraId (-1 = sem obra)|causa</c>.</summary>
     BuildingBurned,
+
+    /// <summary>#1453: um portal se abriu — payload: <c>donoId|passagem|x|y|fecha em (ms do mundo)</c>.</summary>
+    PortalOpened,
+
+    /// <summary>#1453: um portal se fechou — payload: <c>donoId|passagem|x|y|used ou unused</c>.</summary>
+    PortalClosed,
 }

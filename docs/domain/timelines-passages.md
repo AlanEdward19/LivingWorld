@@ -18,6 +18,7 @@ pode ser interrompida. Vale igual para quem o jogador conduz e para os outros.
     "Breaks": { "Injury": { "Injury": 5 }, "Held": { "Injury": 5 }, "Energy": { "Injury": 10 }, "GiveUp": { "Injury": 5 } } },
   "Pass": { "Ms": 1500, "LightM": 30, "Breaks": { "Injury": { "Injury": 5, "Swept": true } } },
   "Arrive": { "Ms": 6000, "LightM": 20, "SoundM": 40 },
+  "Portal": { "StaysMs": 30000, "MasteryMs": 30000, "AfterMs": 8000 },
   "HurtFrom": 5, "GiveUpFear": 0.9,
   "Reactions": { "Flee": 1, "Stop": 1, "Follow": 0.6, "HoldMs": 4000, "MaxFollowers": 1 },
   "Mark": { "RadiusM": 2, "Days": 30, "Ease": 3 },
@@ -34,7 +35,7 @@ Campo fora da faixa, custo que não existe ou poder que o cenário não tem são
 |---|---|---|
 | `Prepare` | a pessoa se concentra, parada | começa a abrir |
 | `Open` | o caminho se forma | a história cede ou não (`CrossingRoll`); o objeto que se gasta se gasta aqui |
-| `Pass` | está aberto | ela vai, com quem estiver ao lado e quis ir (até `MaxFollowers`, por ordem de chegada) |
+| `Pass` | está aberto, ou ela cruzou o portal ([timelines-portals.md](timelines-portals.md)) | ela vai, com quem estiver ao lado e quis ir (até `MaxFollowers`, por ordem de chegada) |
 | `Arrive` | já do outro lado, tonta | anda de novo |
 
 `Costs` é cobrado no começo da etapa, na mesma linguagem dos custos de um poder, além do que o próprio poder cobra ao ser usado.

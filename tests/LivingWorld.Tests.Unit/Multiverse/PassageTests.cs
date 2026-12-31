@@ -725,6 +725,7 @@ public class PassageTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "LivingWorld.sln"))) dir = dir.Parent;
         string gate = File.ReadAllText(Path.Combine(dir!.FullName, "client", "godot", "Scenes", "multiverse", "multiverse_gate.gd"));
         Assert.Contains($"const PASSAGE_STAGE := {(int)WorldEventKind.PassageStage} ", gate, StringComparison.Ordinal);
+        Assert.Contains($"const PORTAL_OPENED := {(int)WorldEventKind.PortalOpened} ", gate, StringComparison.Ordinal);
     }
 
     [Fact]

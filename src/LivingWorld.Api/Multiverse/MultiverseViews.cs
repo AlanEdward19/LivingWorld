@@ -69,11 +69,13 @@ public sealed record PreviewPerson(long NpcId, string Name, int AgeYears, bool K
 /// <summary>Com o que o corpo do jogador atravessa e o risco. <c>Means</c>: power, object ou none; <c>Refusal</c>: por que não dá (nulo = dá).
 /// As quatro chances somam 1; <c>MayFizzle</c>: o próprio poder pode falhar antes da passagem. <c>Injury</c> é a saúde que a falha custa (a crítica, o
 /// dobro) e <c>DriftDays</c> o quanto a chegada torta erra. <c>Steps</c>: as etapas que a passagem leva (#1167). <c>Costs</c> e <c>Price</c>
-/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira.</summary>
+/// (#1158, omitido no poder que não cobra do corpo) são os da travessia inteira. <c>PortalMs</c> (#1453): quanto o portal fica aberto
+/// à espera de quem o abriu; o que se pagou por ele não volta se ninguém o atravessar. Omitido: a passagem leva a pessoa de onde está.</summary>
 public sealed record PassageView(
     string Means, string? Name, bool Consumed, IReadOnlyList<string> Costs, bool MayFizzle, long? ReachMs, string? Refusal,
     int Difficulty, double Success, double Partial, double Failure, double Critical, int Injury, int DriftDays, IReadOnlyList<PassageStepView> Steps,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] PowerPriceView? Price = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? PortalMs = null);
 
 /// <summary>Andamento de uma travessia ou simulação sob demanda. <c>Done</c> sem <c>Entered</c> e com <c>Partial</c>: o orçamento
 /// acabou antes de chegar a agora; o que foi vivido está gravado, é só pedir de novo. <c>NpcId</c>: quem viaja (na chegada, o corpo de
@@ -116,7 +118,11 @@ public readonly record struct Outcome<T>(T? Value, int Status, string Error) whe
 /// chão à vista dele ainda guarda a de alguém. <c>UniverseId</c> e <c>NpcId</c>: onde e em que corpo ele está agora. <c>Leaving</c>: já passou, e o mundo de lá
 /// está sendo aberto; <c>DateKnown</c> falso: caiu de outro tempo e ainda não sabe que dia é (#1167); <c>Last</c>: como acabou deste lado a última que ele abriu.</summary>
 public sealed record PassagesView(long AtMs, PassageCrossingView? Mine, IReadOnlyList<PassageNearView> Near, IReadOnlyList<GroundMarkView> Marks,
-    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last);
+    Guid UniverseId, long NpcId, bool Leaving, bool DateKnown, PassageEndView? Last, IReadOnlyList<PortalView> Portals);
+
+/// <summary>#1453: um portal aberto que ele vê (ou o que ele mesmo abriu). <c>Mine</c>: foi ele quem o abriu; <c>Used</c>: já o atravessaram, e fecha-se logo.
+/// <c>ToMs</c>: volta no tempo ainda por fazer; nulo = dá para outra linha.</summary>
+public sealed record PortalView(long Number, int X, int Y, int Floor, long OpenedMs, long ClosesMs, bool Mine, bool Used, long? ToMs);
 
 /// <summary><c>Cause</c> (como em <c>PassageBreakView</c>) nulo: foi até o fim e a história não cedeu. <c>Injury</c>: a saúde que isso custou.</summary>
 public sealed record PassageEndView(long AtMs, string Step, string? Cause, int Injury, bool Refund, bool Paid);

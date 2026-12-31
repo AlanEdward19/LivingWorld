@@ -123,6 +123,7 @@ public sealed partial class MultiverseService
             Chance(ResolutionResult.Success) + Chance(ResolutionResult.CriticalSuccess), Chance(ResolutionResult.PartialSuccess),
             Chance(ResolutionResult.Failure), Chance(ResolutionResult.CriticalFailure), rules.Travel.Injury, toMs is null ? 0 : rules.Travel.DriftDays,
             passage is null ? [] : StepsOf(passage),
-            power is null ? null : PowerPriceView.OfUse(world, ContextOf(world, new BufferingWorldEventSink()), npc, power));
+            power is null ? null : PowerPriceView.OfUse(world, ContextOf(world, new BufferingWorldEventSink()), npc, power),
+            passage?.Portal is { } portal ? LivingWorld.Simulation.Multiverse.Portals.StaysMs(world, npc.Id, portal) : null);
     }
 }

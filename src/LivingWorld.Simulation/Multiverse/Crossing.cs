@@ -57,7 +57,7 @@ public static partial class Crossing
         var capsule = new TravelerCapsule(crossing, link?.HomeSeed ?? world.Seed, link?.Home ?? npc.Id, world.Seed, npc.Id, world.PeriodId,
             world.CurrentDate.TotalMilliseconds, npc.Wallet.Amount, TravelerBody.Leaving(world, npc), MemoriesOf(world, npc.Id), BondsOf(world, npc.Id), PowerAbsence.Leaving(world, npc.Id),
             link is null ? state.Lineage : link.HomeLineage, state.Lineage, link?.SplitAt, powers, state.Rules.Words, state.WaitingOf(npc.Id),
-            PassageGround.Depart(world, ctx, npc, request), LostInTime.Is(world, npc.Id) ? true : null, FaithMechanic.Pack(world, npc.Id));
+            PassageGround.Depart(world, ctx, npc, request, toSeed), LostInTime.Is(world, npc.Id) ? true : null, FaithMechanic.Pack(world, npc.Id));
 
         var coin = npc.Wallet;
         if (coin.Amount > 0 && npc.TryDebitWallet(coin).IsSuccess) world.BurnCirculatingMoney(ctx, coin, "multiverse-departure");
@@ -138,7 +138,7 @@ public static partial class Crossing
         PassageGround.Arrive(world, ctx, body, capsule, lost);
         Told(world, ctx, body, capsule, counterpart, lost);
         LostInTime.Lose(world, ctx, body, capsule);
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         return body;
     }
 
@@ -180,7 +180,7 @@ public static partial class Crossing
         LateReturn.Apply(world, ctx, body, LateReturn.ByPlayer);
         body.Reappear();
         LostInTime.Lose(world, ctx, body, capsule);
-        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage.Rules);
+        if (capsule.Passage is { } passage) Passages.Land(world, ctx, body, passage);
         return body;
     }
 

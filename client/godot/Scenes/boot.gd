@@ -23,7 +23,6 @@ const MENU_STEPS := "res://Scenes/menu/menu_steps.gd"
 signal _quit_ready()
 
 const CROSS_WAIT_MS := 30000 ## #695: a passagem abre depois disto mesmo que o mundo de lá não termine de ser desenhado
-const LAND_AT := 0.5 ## #1167: quanto do mundo ainda falta aparecer quando quem chegou cai
 const HIDE_MS := 700 ## #1093: se a parte dos scripts em leitura passar disto ao fechar, a janela é minimizada enquanto ela acaba
 const QUIT_GRACE := 2.0 ## no máximo isto à espera do servidor ao fechar a janela
 
@@ -110,30 +109,28 @@ func _wait_app() -> void:
 		await get_tree().process_frame
 
 
-## #695: quem atravessou chega a outro universo: o App de cá sai e o de lá é montado, tudo sob a passagem (que não é filha de nenhum dos
-## dois). O corpo não é solto: o servidor já pôs o jogador no que chegou.
+## #695/#1453: quem atravessou chega a outro universo: o App de lá é montado escondido enquanto o de cá ainda corre no tempo à vista, e só então um dá lugar
+## ao outro (`two_worlds.gd`). O corpo não é solto: o servidor já pôs o jogador no que chegou.
 func _cross(arrival: Dictionary) -> void:
 	var old = app
 	app = null
 	if old.observer != null:
 		await old.observer.clear()
-	arrival.passage.stage = "desmontar"
-	await load("res://Scenes/multiverse/dismantle.gd").run(old)
+	var worlds = load("res://Scenes/multiverse/two_worlds.gd").new(old, arrival.passage)
+	add_child(worlds)
+	worlds.leave()
 	arrival.passage.stage = "montar"
-	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0, "date_known": bool(arrival.get("dateKnown", true))})
+	_open_app({"arrival": arrival, "resume_body": int(arrival.npcId) >= 0, "date_known": bool(arrival.get("dateKnown", true))}, worlds.veil)
+	move_child(arrival.passage, -1) # é dela a primeira palavra sobre as teclas
 	var until := Time.get_ticks_msec() + CROSS_WAIT_MS
-	while app != null and not app.on_stage() and Time.get_ticks_msec() < until:
+	while not (app.on_stage() and arrival.passage.seen_enough()) and Time.get_ticks_msec() < until:
 		await get_tree().process_frame
+	arrival.passage.stage = "parar"
+	await worlds.turn()
 	if bool(arrival.get("landed", false)): # #1167: o corpo cai quando o lugar começa a aparecer
-		arrival.passage.remake()
-		while arrival.passage.undone > LAND_AT:
-			await get_tree().process_frame
-		if app != null:
-			app.multiverse.land(int(arrival.get("speed", 0)))
-		while arrival.passage.undone > 0.0:
-			await get_tree().process_frame
-	else:
-		await arrival.passage.remake()
+		app.multiverse.land(int(arrival.get("speed", 0)))
+	await arrival.passage.clear()
+	worlds.dismiss()
 	if app != null:
 		app.multiverse.greet(arrival)
 
@@ -158,7 +155,7 @@ func _play() -> void:
 	_open_app({"quick_start": quick, "resume_body": continued, "fresh_world": fresh, "early_world": early_world})
 
 
-func _open_app(entry: Dictionary) -> void:
+func _open_app(entry: Dictionary, veil := Callable()) -> void:
 	app = _app_script().new()
 	app.settings = settings
 	for key in entry:
@@ -168,6 +165,8 @@ func _open_app(entry: Dictionary) -> void:
 	app.quit_requested.connect(quit_gracefully)
 	if prefs_applied: # #574: o sol do mundo nasce durante a montagem da cena; recebe o nível de sombras escolhido ao entrar
 		app.child_entered_tree.connect(func(node: Node): if node is DirectionalLight3D: settings.apply_light(node))
+	if veil.is_valid():
+		veil.call(app)
 	add_child(app)
 
 

@@ -336,6 +336,7 @@ public static partial class PlayerWalk
         }
         if (to != from) LivingWorld.Simulation.Cosmos.Landings.WalkedBy(world, ctx, npc); // #697: quem ele leva nos braços vai junto
         if (to != from) LivingWorld.Simulation.Population.Family.ChildCare.Follow(world, npc, from, ctx.CurrentTick); // #201: e a pequena da casa que já estava no colo
+        if (to != from) LivingWorld.Simulation.Multiverse.Portals.Stepped(world, ctx, npc, to); // #1453
         x = nx;
         y = ny;
         return true;

@@ -20,6 +20,7 @@ const SHARE := {"prepare": 0.45, "open": 1.0} ## a força da cena no fim de cada
 
 var app
 var _actor = null
+var door := true ## a passagem se desenha aqui, enquanto se abre; falso = é um portal do mundo, que o motor põe no lugar (`portals_open.gd`)
 var size := 1.0 ## quanto da passagem inteira coube no último `spot`
 var _aura := 0
 var _portal := 0
@@ -54,7 +55,7 @@ func dress(actor, step: String, force: float) -> void:
 	var live = layer.find(_aura)
 	if live != null:
 		live.charge = force
-	if step == "open" and _portal == 0:
+	if door and step == "open" and _portal == 0:
 		var at := spot(actor)
 		var look := PortalDoor.LOOK.duplicate()
 		look.scale *= size

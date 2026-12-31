@@ -55,6 +55,13 @@ func advance(delta: float) -> void:
 	shade.step(delta, wind)
 
 
+## #1453: o céu corre tantos segundos de vento de uma vez (negativo = para trás), sem tempestade nem raio.
+func run(seconds: float) -> void:
+	_drift -= wind * DRIFT * seconds
+	backdrop.set_drift(_drift)
+	shade.step(seconds, wind)
+
+
 func _step_flash(delta: float) -> void:
 	if _flash_age >= 0.0:
 		_flash_age += delta

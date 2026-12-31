@@ -5,6 +5,8 @@ extends Node
 ## esbarrada não pode cobrar). O corpo volta na hora: o que isso custou é dito quando o motor responder.
 
 signal cover_wanted() ## já não há volta: o mundo começa a se desfazer
+signal told(body: Dictionary) ## o que o motor contou a quem chegou
+signal opened(body: Dictionary) ## o portal está aberto: quem o abriu tem de andar até ele
 signal over(why: String) ## acabou deste lado ("" = nada a dizer)
 
 const Kit := preload("res://Scenes/menu/menu_kit.gd")
@@ -57,6 +59,7 @@ func prepare(passage: Dictionary) -> void:
 	sound = Sound.new()
 	sound.muted = app.ambience.muted
 	add_child(sound)
+	glow.door = passage.get("portalMs") == null
 	_build()
 	_clear_view(true)
 	ring = Ring.new(app)
@@ -161,11 +164,14 @@ func hear(body: Dictionary) -> void:
 	_heard_ms = Time.get_ticks_msec()
 	var mine: Variant = body.get("mine")
 	if arriving:
+		told.emit(body)
 		if _age >= DAZE_S and (mine == null or String(mine.step) != "arrive"):
 			_finish("")
 		return
 	if bool(body.leaving) or mine is Dictionary and String(mine.step) == "pass" or mine is Dictionary and String(mine.step) == "arrive":
 		_cover()
+	elif mine == null and _waits_outside(body):
+		_open_out(body)
 	elif mine == null:
 		_finish(Words.ended(body.last) if body.get("last") is Dictionary else "A passagem se fechou.")
 	else:
@@ -178,6 +184,17 @@ func hear(body: Dictionary) -> void:
 		ring.notes.text = seen[0] if not seen.is_empty() else "" # uma coisa de cada vez: quem vem para cima, quem foge, quem olha
 		var leaving := Words.letting_go(mine.breaks, bool(mine.get("paid", true)))
 		ring.hint.text = "%s: %s" % ["B" if PlayPrefs.on_pad else "Esc", leaving] if leaving != "" else ""
+
+
+static func _waits_outside(body: Dictionary) -> bool:
+	return body.get("portals", []).any(func(portal): return bool(portal.mine) and not bool(portal.used))
+
+
+## O portal está no mundo: o corpo é devolvido, e a cena sai da frente.
+func _open_out(body: Dictionary) -> void:
+	gone = true
+	_undress()
+	opened.emit(body)
 
 
 ## O quanto da etapa já passou, entre uma resposta e outra, no ritmo do mundo.

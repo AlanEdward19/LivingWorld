@@ -46,6 +46,8 @@ public static class LivingEventPresentationCatalog
             [WorldEventKind.CrossingWentWrong] = "Uma travessia entre universos deu errado",
             [WorldEventKind.PassageStage] = "Uma passagem entre universos está se formando",
             [WorldEventKind.PassageBroken] = "Uma passagem entre universos foi interrompida",
+            [WorldEventKind.PortalOpened] = "Um portal se abriu",
+            [WorldEventKind.PortalClosed] = "Um portal se fechou",
             [WorldEventKind.PassageWitnessed] = "Alguém reagiu a uma passagem que se abria",
             [WorldEventKind.DeadReturned] = "Uma pessoa morta voltou à vida",
             [WorldEventKind.EstateReclaimed] = "Um herdeiro prestou contas a quem voltou da morte",

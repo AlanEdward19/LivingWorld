@@ -44,13 +44,15 @@ internal static class PassageGround
     }
 
     /// <summary>A passagem se fecha atrás de <paramref name="npc"/>: o que vai com ele. Só quem a abriu marca e arrasta.</summary>
-    internal static CapsulePassage? Depart(WorldState world, TickContext ctx, Npc npc, CrossingRequest? request)
+    internal static CapsulePassage? Depart(WorldState world, TickContext ctx, Npc npc, CrossingRequest? request, ulong toSeed)
     {
-        if (request?.Passage is not { } id || Passages.RulesOf(world, id) is not { } rules) return null;
+        var portal = request?.Portal is { } number ? world.Multiverse!.PortalOf(number) : null;
+        if (request?.Passage is not { } id || (portal?.Rules ?? Passages.RulesOf(world, id)) is not { } rules) return null;
         var cell = PlayerGround.PoseOf(world, npc);
         if (request.Npc != npc.Id) return new CapsulePassage(rules, cell);
+        var end = portal is null ? null : Portals.Left(world, ctx, portal.Number, toSeed);
         Mark(world, ctx, rules, cell);
-        return new CapsulePassage(rules, cell, request.Crooked, Leads: true, Drag(world, rules, cell));
+        return new CapsulePassage(rules, cell, request.Crooked, Leads: true, Drag(world, rules, cell), end);
     }
 
     /// <summary>Recolhe do chão, do mais perto para o mais longe, o que cabe; o recipiente fica (é peça da casa, não carga).</summary>

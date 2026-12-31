@@ -105,6 +105,12 @@ public sealed partial class MultiverseService
                 var who = PersonOf(place.World, npc.Id, npc.BirthDate);
                 known.Add(() => Stayed(place.Registry, place.Id, npc.Name, who, CrossingRefusal.Gone, now));
             }
+        foreach (var portal in (place.World.Multiverse!.Portals ?? []).Where(p => p.ToSeed is not null).ToArray()) // #1453
+            if (place.Registry.Universes.FirstOrDefault(u => u.Seed == portal.ToSeed) is not { } to || !Stands(place.Registry, to))
+            {
+                LivingWorld.Simulation.Multiverse.Portals.Unmake(place.World, place.Context, portal);
+                changed = true;
+            }
         return changed;
     }
 
