@@ -72,7 +72,7 @@ internal static class CarBays
     {
         var lot = new Lot { Places = world.Workplaces.Count };
         var steps = lot.Steps;
-        var paths = new HashSet<CellCoord>(); // por onde cada porta chega à rua
+        var paths = new HashSet<CellCoord>(); // por onde cada porta e cada portão de quintal chega à rua
         var near = new HashSet<CellCoord>(); // as vagas já dadas, com a folga entre dois carros e o outro lado da rua
         var facing = new HashSet<CellCoord>(); // do outro lado da rua, logo adiante de uma vaga: a pé se passa entre os dois, de carro só com manobra
         var buildings = new List<(Building Building, CellCoord Step, (int X, int Y) Out, StreetNetwork Net)>();
@@ -85,6 +85,7 @@ internal static class CarBays
             buildings.Add((building, door.Doorstep, outward, net));
             steps.Add(door.Doorstep);
             WayOut(world, door.Doorstep, outward, net, paths);
+            foreach (var gate in StreetRoutes.GatesOf(world, building.Id.Value)) paths.Add(gate.To); // nem o portão do quintal
         }
 
         int contractor = world.ObjectCatalog!.Home!.Build.Contractor;

@@ -87,7 +87,8 @@ public class CarBays1418Tests
         var cars = DailyCar.InCity(world, city.Id).SelectMany(c => Under(world, c)).ToHashSet();
         var start = CityStreets.Of(world, city).Cells.First(c => !cars.Contains(c));
         var (before, after) = (Reach([]), Reach(cars));
-        Assert.Empty(before.Except(after).Except(cars));
+        var shut = before.Except(after).Except(cars).ToHashSet();
+        Assert.True(shut.Count == 0, $"{id}: {string.Join(' ', shut)} fechado por {string.Join(' ', DailyCar.InCity(world, city.Id).Where(c => Under(world, c).Any(u => shut.Any(s => Math.Abs(s.X - u.X) + Math.Abs(s.Y - u.Y) == 1))))}");
 
         HashSet<CellCoord> Reach(HashSet<CellCoord> parked)
         {
@@ -119,8 +120,10 @@ public class CarBays1418Tests
             foreach (var place in places)
                 foreach (var (from, to) in new[] { (door, place), (place, door) })
                 {
-                    var path = CarWalk.Round(world, TravelPose.PathOf(world, from, to));
+                    var straight = TravelPose.PathOf(world, from, to);
+                    var path = CarWalk.Round(world, straight);
                     for (int i = 1; i < path.Count - 1; i++) Assert.False(cars.Contains(path[i]), $"{id}: de {from} a {to} se passa por cima do carro em {path[i]}");
+                    if (!ReferenceEquals(path, straight)) Assert.All(path, c => Assert.True(BuildingGroundIndex.Covering(world, c) is not { } wall || straight.Contains(c) || PlayerGround.DoorOf(wall) is { } way && !straight.Contains(way.Doorstep), $"{id}: de {from} a {to} a volta atravessa a parede em {c}"));
                 }
     }
 

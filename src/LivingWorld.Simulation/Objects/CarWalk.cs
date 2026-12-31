@@ -81,12 +81,18 @@ internal static class CarWalk
             {
                 while (from > done && i - from < Lead && Open(path[from - 1])) from--;
                 while (to < path.Count - 1 && to - last < Lead && Open(path[to + 1])) to++;
-                var around = Detour(world, path[from], path[to], Car);
-                for (int wide = 0; around is null && wide < Widen && (from > done || to < path.Count - 1); wide++) // o carro tapa a boca de um vão: sai da rota antes e volta a ela depois
+                var (near, far) = (from, to);
+                List<CellCoord>? around = null;
+                for (int inside = 0; around is null && inside < 2; inside++) // por fora dos prédios; só a rota que já saía pela parede dá a volta por dentro do prédio em que começa ou acaba
                 {
-                    do from = Math.Max(done, from - 1); while (from > done && !Open(path[from]));
-                    do to = Math.Min(path.Count - 1, to + 1); while (to < path.Count - 1 && !Open(path[to]));
-                    if (!Car(path[from]) && !Car(path[to])) around = Detour(world, path[from], path[to], Car);
+                    (from, to) = (near, far);
+                    around = Detour(world, path[from], path[to], Car, path, inside > 0);
+                    for (int wide = 0; around is null && wide < Widen && (from > done || to < path.Count - 1); wide++) // o carro tapa a boca de um vão: sai da rota antes e volta a ela depois
+                    {
+                        do from = Math.Max(done, from - 1); while (from > done && !Open(path[from]));
+                        do to = Math.Min(path.Count - 1, to + 1); while (to < path.Count - 1 && !Open(path[to]));
+                        if (!Car(path[from]) && !Car(path[to])) around = Detour(world, path[from], path[to], Car, path, inside > 0);
+                    }
                 }
 
                 if (around is not null)
@@ -108,8 +114,9 @@ internal static class CarWalk
     }
 
     /// <summary>A volta mais curta de <paramref name="from"/> a <paramref name="to"/> (as duas inclusive) por chão livre, sem carro, prédio, água, quintal alheio nem quina cortada; nula sem ela na janela.</summary>
-    private static List<CellCoord>? Detour(WorldState world, CellCoord from, CellCoord to, Func<CellCoord, bool> car)
+    private static List<CellCoord>? Detour(WorldState world, CellCoord from, CellCoord to, Func<CellCoord, bool> car, IReadOnlyList<CellCoord> path, bool indoors)
     {
+        var (inside, into) = indoors ? (BuildingGroundIndex.Covering(world, from), BuildingGroundIndex.Covering(world, to)) : default;
         int x0 = Math.Min(from.X, to.X) - Margin, y0 = Math.Min(from.Y, to.Y) - Margin;
         int w = Math.Max(from.X, to.X) + Margin - x0 + 1, h = Math.Max(from.Y, to.Y) + Margin - y0 + 1;
         var cost = new int[w * h];
@@ -117,7 +124,6 @@ internal static class CarWalk
         var free = new sbyte[w * h];
         Array.Fill(cost, int.MaxValue);
         int goal = At(to), start = At(from), turn = 0;
-        var (inside, into) = (BuildingGroundIndex.Covering(world, from), BuildingGroundIndex.Covering(world, to)); // quem sai de um prédio encostado na vaga ainda anda dentro dele
         var open = new PriorityQueue<int, long>();
         cost[start] = 0;
         open.Enqueue(start, 0);
@@ -156,7 +162,7 @@ internal static class CarWalk
             if (i == goal || i == start) return true;
             if (free[i] != 0) return free[i] > 0;
             var cell = new CellCoord(x0 + i % w, y0 + i / w);
-            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && (BuildingGroundIndex.Covering(world, cell) is not { } building || building == inside || building == into) && StreetRoutes.YardOwnerAt(world, cell) is null;
+            bool ok = world.Map.TryGetCell(cell, out var ground) && !ground.HasWater && !car(cell) && (BuildingGroundIndex.Covering(world, cell) is not { } building || building == inside || building == into || path.Contains(cell)) && StreetRoutes.YardOwnerAt(world, cell) is null;
             free[i] = ok ? (sbyte)1 : (sbyte)-1;
             return ok;
         }
