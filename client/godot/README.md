@@ -32,9 +32,9 @@ Um cliente aberto à parte (`godot --path client/godot`) acha essa API pelo `api
 
 ## Teclas essenciais
 
-Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **I**: encarnar a pessoa selecionada ·
-**WASD**: andar · **E**: interagir · **Tab**: ordens · **C**: 1ª/3ª pessoa · **0 1 2 3**: pausa e velocidade ·
-**F1**: todos os atalhos · **Esc**: pausa. Tabela completa em [docs/controles.md](docs/controles.md).
+Clique: ver · duplo clique: entrar · botão direito: mover · roda: zoom · **WASD**: andar · **E**: agir no que está na frente (observando,
+jogar com a pessoa escolhida; segurar: tudo o que dá) · **Tab**: quem você é, ou o mundo · **C**: câmera, ou camadas · **0 1 2 3**: pausa e
+velocidade · **F1**: o que vale agora · **Esc**: menu. Tabela completa em [docs/controles.md](docs/controles.md).
 
 ## Índice
 

@@ -256,7 +256,7 @@ func note_sheet(body: Dictionary) -> void:
 
 
 static func notice_text(entry: Dictionary) -> String:
-	return "Seu pedido chegou: %s (%s o deixou no depósito da casa; tecla B)" % [String(entry.get("item", "")), String(entry.get("by", "o entregador"))]
+	return "Seu pedido chegou: %s (%s o deixou no depósito da casa: segure %s dentro dela e escolha Comprar)" % [String(entry.get("item", "")), String(entry.get("by", "o entregador")), preload("res://Scenes/play_prefs.gd").label("interact")]
 
 
 # --- o móvel nas mãos ---------------------------------------------------------------------------------------------------------------------------------

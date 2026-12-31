@@ -153,7 +153,7 @@ func test_the_app_wires_the_button_and_the_warning_toast() -> void:
 	await app.start(transport, false)
 
 	await app.select_npc(9)
-	eq(app.inspector.main_button.text, "Ver em detalhe", "a ação principal do anônimo")
+	eq(app.inspector.main_button.text, "Ver em detalhe (E)", "a ação principal do anônimo")
 	eq(ActionMenu.ids(app.inspector.actions_now()), ["materialize", "follow", "close"], "e nada do que só vale para quem já é conhecido")
 	app.inspector.main_button.pressed.emit()
 	await tree.process_frame

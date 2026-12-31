@@ -1,9 +1,10 @@
 extends Control
 ## #264: modo comprar e construir. A câmera sobe sobre a própria casa; o painel mostra o catálogo que o motor diz (móveis à venda por categoria, com miniatura
 ## desenhada por código, preço, efeito, beleza e o estoque da loja), a lista do que a casa tem (mover, vender, descartar) e a obra (parede, porta, ampliar,
-## pintar). O fantasma do móvel segue o mouse em grade, gira com Q/E (ou R) e fica verde ou vermelho pelo que o MOTOR responde (`/home/check`), com o motivo
+## pintar). O fantasma do móvel segue o mouse em grade, gira com Q/E (LB/RB) e fica verde ou vermelho pelo que o MOTOR responde (`/home/check`), com o motivo
 ## quando não pode. Nada daqui decide: o cliente pergunta, mostra a resposta e manda o comando `interact {kind:"home"}`; o motor valida e aplica.
 
+const PlayPrefs := preload("res://Scenes/play_prefs.gd")
 const FrameCost := preload("res://Contract/frame_cost.gd")
 const Grid := preload("res://Scenes/grid.gd")
 const ObjectFactory := preload("res://Scenes/object_factory.gd")
@@ -156,7 +157,7 @@ func _build_ui() -> void:
 	_money.autowrap_mode = TextServer.AUTOWRAP_OFF
 	top_row.add_child(_money)
 	var close_button := Button.new()
-	close_button.text = "Fechar (B)"
+	close_button.text = "Fechar"
 	close_button.pressed.connect(close)
 	top_row.add_child(close_button)
 	add_child(_top)
@@ -388,7 +389,7 @@ func start_place(seq: int) -> void:
 	verdict_for = ""
 	fit = {}
 	_update_ghost()
-	_hint.text = "Q / E giram · clique põe no lugar · botão direito ou Esc cancela"
+	_hint.text = how("põe no lugar")
 
 
 func start_move(piece: int) -> void:
@@ -402,7 +403,7 @@ func start_move(piece: int) -> void:
 	verdict = {}
 	verdict_for = ""
 	_update_ghost()
-	_hint.text = "Movendo %s: Q / E giram · clique põe aqui · botão direito cancela" % String(data.name)
+	_hint.text = "Movendo %s: %s" % [String(data.name), how("põe aqui")]
 
 
 func use_tool(tool_name: String) -> void:
@@ -518,6 +519,7 @@ static func effect_text(item: Dictionary) -> String:
 
 func _rebuild() -> void:
 	_cards_generation += 1 # #536: cartões ainda entrando do redesenho anterior param aqui
+	_keep_focus()
 	_money.text = "Dinheiro: %d" % int(home.get("wallet", 0))
 	for child in _category_row.get_children():
 		child.queue_free()
@@ -560,6 +562,35 @@ func _rebuild() -> void:
 ## (fatias sem limite), todos na hora.
 const CARD_SLICE_MS := 6.0
 var _cards_generation := 0
+
+
+## #1308: no controle, o botão apertado some no redesenho; o foco volta ao que nasceu no lugar dele.
+func _keep_focus() -> void:
+	var focus: Control = get_viewport().gui_get_focus_owner() if is_inside_tree() else null
+	if focus == null or not PlayPrefs.on_pad:
+		return
+	for box: Control in [_category_row, _list]:
+		if not box.is_ancestor_of(focus):
+			continue
+		var path: Array[int] = []
+		var node: Node = focus
+		while node != box:
+			path.push_front(node.get_index())
+			node = node.get_parent()
+		await get_tree().process_frame # os de antes saíram da árvore
+		if not is_instance_valid(box) or not is_open or get_viewport().gui_get_focus_owner() != null:
+			return
+		var spot: Node = box
+		for index in path:
+			if spot.get_child_count() > 0:
+				spot = spot.get_child(mini(index, spot.get_child_count() - 1))
+		var kit := preload("res://Scenes/menu/menu_kit.gd")
+		var next: Control = spot if spot is BaseButton else kit.first_focusable(spot)
+		if next == null:
+			next = kit.first_focusable(_top)
+		if next != null:
+			next.grab_focus()
+		return
 
 
 func _add_cards(items: Array, generation: int) -> void:
@@ -1088,19 +1119,28 @@ func _input(event: InputEvent) -> void:
 	if not is_open:
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if preload("res://Scenes/play_prefs.gd").is_key(event, "buy"): # #574: a tecla que abriu (a das Opções) fecha
+		if PlayPrefs.is_key(event, "buy"): # #574: a tecla que abriu (a das Opções) fecha
 			close()
 			get_viewport().set_input_as_handled()
 			return
 		match event.keycode:
 			KEY_Q:
 				rotate_by(-1)
-			KEY_E, KEY_R:
+			KEY_E:
 				rotate_by(1)
 			KEY_ESCAPE:
 				cancel()
 			_:
 				return
+		get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed:
+		if _pad_button(event.button_index):
+			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadMotion:
+		if event.axis == JOY_AXIS_LEFT_X:
+			_pad_way.x = event.axis_value
+		elif event.axis == JOY_AXIS_LEFT_Y:
+			_pad_way.y = event.axis_value
 		get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and event.pressed and not over_panel(event.position):
 		match event.button_index:
@@ -1117,6 +1157,66 @@ func _input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+# --- #1308: no controle, o direcional e A são dos painéis até o analógico esquerdo mexer; daí ele leva a mira pela casa e A põe -----------
+
+const PAD_SPEED := 620.0 ## px por segundo no fim do curso
+const PAD_DEAD := 0.25
+var _pad_way := Vector2.ZERO
+var _pad_at := Vector2.INF ## a mira na tela; INF = no meio
+var _pad_mark: Label
+
+
+static func how(place: String) -> String:
+	return ("LB / RB giram · A %s · B cancela" if PlayPrefs.on_pad else "Q / E giram · clique %s · botão direito cancela") % place
+
+
+func _pad_button(button: int) -> bool:
+	var focus := get_viewport().gui_get_focus_owner()
+	match button:
+		JOY_BUTTON_LEFT_SHOULDER:
+			rotate_by(-1)
+		JOY_BUTTON_RIGHT_SHOULDER:
+			rotate_by(1)
+		JOY_BUTTON_B:
+			cancel()
+		JOY_BUTTON_A:
+			if focus != null:
+				return false # aperta o botão em foco
+			click()
+		JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT:
+			var first: Control = null if focus != null else preload("res://Scenes/menu/menu_kit.gd").first_focusable(_top)
+			if first == null:
+				return false
+			first.grab_focus()
+		_:
+			return false
+	return true
+
+
+## Onde a mira está: a do controle, se foi ele o último usado, ou o mouse.
+func _aim(delta: float) -> Vector2:
+	var on := PlayPrefs.on_pad
+	if _pad_mark != null:
+		_pad_mark.visible = on
+	if not on:
+		return get_viewport().get_mouse_position()
+	var view := get_viewport_rect().size
+	if not _pad_at.is_finite():
+		_pad_at = view / 2.0
+	if _pad_way.length() > PAD_DEAD:
+		_pad_at = (_pad_at + _pad_way.limit_length(1.0) * PAD_SPEED * delta).clamp(Vector2.ZERO, view)
+		var focus := get_viewport().gui_get_focus_owner()
+		if focus != null:
+			focus.release_focus()
+	if _pad_mark == null:
+		_pad_mark = _label("+", 26, Color.WHITE)
+		_pad_mark.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_pad_mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_pad_mark)
+	_pad_mark.position = _pad_at - _pad_mark.size / 2.0
+	return _pad_at
+
+
 func _zoom(factor: float) -> void:
 	_view_size = clampf(_view_size * factor, 5.0, 40.0)
 	if rig != null:
@@ -1124,10 +1224,10 @@ func _zoom(factor: float) -> void:
 		rig._apply()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_open or not is_inside_tree():
 		return
-	var mouse := get_viewport().get_mouse_position()
+	var mouse := _aim(delta)
 	if mouse_follow and not over_panel(mouse):
 		point_hovered(floor_point(mouse))
 	var verb := current_verb()

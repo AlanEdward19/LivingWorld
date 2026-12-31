@@ -148,7 +148,7 @@ func _hud_transport() -> RefCounted:
 	transport.on("GET /entities/npc/8", {"status": 200, "body": {"kind": "npc", "id": "8", "name": "Rafael", "links": [], "recentEvents": [],
 		"state": {"npc": {"household": {"value": 3}}}}})
 	transport.on("GET /entities/household/3", {"status": 200, "body": {"kind": "household", "id": "3", "name": "Casa", "links": [], "recentEvents": [],
-		"state": {"memberIds": [8, 7]}}})
+		"state": {"memberIds": [8, 7], "dwellingId": 4}}})
 	return transport
 
 
@@ -170,8 +170,9 @@ func test_switching_bodies_releases_the_old_one_without_logging_out_and_takes_th
 	await hud.refresh_housemates()
 
 	eq(hud.housemates, [{"id": 8, "name": "Rafael"}] as Array, "a outra pessoa da casa, lida do motor")
+	eq(hud.home_building, 4, "e o prédio da casa, para a compra e a câmera")
 	eq(hud.switch_button.visible, true, "o botão aparece com alguém para trocar")
-	eq(hud.switch_button.text, "Trocar para Rafael (G)", "diz para quem")
+	eq(hud.switch_button.text, "Trocar para Rafael", "diz para quem")
 
 	var switched: bool = await hud.switch_body()
 
