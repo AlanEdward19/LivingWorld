@@ -272,6 +272,52 @@ func test_asking_for_home_while_the_map_is_still_coming_back_ends_at_home() -> v
 		await _drop(view)
 
 
+func _waiting_for(id: String) -> Node:
+	var view: Node = await Kit.view(tree)
+	view.set_process(false)
+	view.home_town = "c1"
+	view.camera.level = 1.0
+	view.camera.goal = 1.0
+	view.step(Kit.DT)
+	view.host.built = false
+	view.go_to({"kind": "city", "id": id})
+	for i in int(6.0 / Kit.DT): # até parar no alto, à espera da cidade
+		view.step(Kit.DT)
+	check(view.camera.level < view.CITY_HOLD + 0.002 and view.cover >= 1.0, "%s: parada no alto (%.4f)" % [id, view.camera.level])
+	return view
+
+
+## #1104: Casa com a câmera já parada à espera de outra cidade; e, com a volta ainda pendente, o pedido seguinte vale mais que ela.
+func test_home_from_the_waiting_height_and_the_next_wish_wins() -> void:
+	var view: Node = await _waiting_for("c2")
+	view.go_home()
+	var went: Array = []
+	view.arrived_city.connect(func(id: String) -> void: went.append(id))
+	view.host.built = true
+	for i in int(25.0 / Kit.DT):
+		if not went.is_empty():
+			break
+		view.step(Kit.DT)
+	eq(went, ["c1"], "volta à vila de onde se subiu")
+	await _drop(view)
+	for wish: String in ["mapa", "planeta", "lugar"]:
+		view = await _waiting_for("c2")
+		view.go_home()
+		check(view._home_due, "a volta espera o mapa")
+		match wish:
+			"mapa":
+				view.go_map()
+			"planeta":
+				view._travel_to({"universe": view.here().universe, "system": view.here().system, "body": "home_p6"}, 1.0)
+			"lugar":
+				view.visit(Vector2i(77, 88))
+		check(not view._home_due, "%s: a volta foi esquecida" % wish)
+		for i in 120:
+			view.step(Kit.DT)
+		check(view.to_city != "c1" and view._asked != "c1", "%s: não vai à vila de antes" % wish)
+		await _drop(view)
+
+
 ## #1104: o jogo guarda a vila de que se saiu, deixa a câmera sobre ela, e a esquece quando a câmera vai para longe.
 func test_the_game_remembers_the_town_the_camera_left() -> void:
 	var T := preload("res://tests/test_street_life.gd")

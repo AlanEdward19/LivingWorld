@@ -238,6 +238,7 @@ func craft_of(id: String) -> Dictionary:
 
 ## A câmera passa a seguir a nave: enquadra os dois, ela e o mundo, e desce com ela.
 func follow_craft(id: String) -> void:
+	_home_due = false
 	var c := craft_of(id)
 	if c.is_empty():
 		return
@@ -390,6 +391,7 @@ func visit(cell: Vector2i) -> void:
 
 
 func _travel_to(place: Dictionary, level: float) -> void:
+	_home_due = false
 	to_city = ""
 	spot = Vector2i(-1, -1)
 	release_craft()
@@ -683,11 +685,12 @@ func go_home() -> void:
 
 ## Ainda alto o bastante para a cidade montar sem ser vista?
 func _town_unseen() -> bool:
-	return cover >= 1.0 and camera.level > CITY_HOLD
+	return cover >= 1.0 and camera.level > CITY_HOLD - 0.001 # à espera de uma cidade a câmera para bem ali
 
 
 ## Ao mapa do mundo, sem cidade de destino.
 func go_map() -> void:
+	_home_due = false
 	var home: Dictionary = data.universe
 	to_city = ""
 	spot = Vector2i(-1, -1)
@@ -698,7 +701,6 @@ func go_map() -> void:
 ## Ao mapa do mundo por escolha (seguir alguém, assistir, a escada): a vila de onde se subiu já não é a volta.
 func go_world() -> void:
 	home_town = ""
-	_home_due = false
 	go_map()
 
 

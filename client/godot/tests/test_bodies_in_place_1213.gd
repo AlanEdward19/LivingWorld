@@ -405,6 +405,8 @@ func test_the_rings_lie_on_the_slope() -> void:
 				var rim := ring.global_transform * Vector3(cos(TAU * k / 16.0) * radius, 0, sin(TAU * k / 16.0) * radius)
 				var over := rim.y - Grid.lift_at(rim.x, rim.z)
 				check(over > 0.02 and over < 0.08, "%d%%: a beira do anel a %.3f do chão" % [grade * 100, over])
+		var floor_at := me - Vector3(0, 0.6, 0) # o piso raso de uma gruta: reto, qualquer que seja a encosta em cima
+		check(absf(aim.spot(Vector2.ZERO, Vector3(12.5, 0, 10.5), floor_at.y, floor_at).y - floor_at.y - 0.05) < 0.001, "%d%%: na gruta o anel fica no piso dela" % (grade * 100))
 		for node in [aim, reach, body, landing]:
 			node.free()
 	Grid.clear_hills()
